@@ -139,6 +139,7 @@ func _ready() -> void:
 	$BlackApparitionEncounter.set_physics_process(false)
 	director = DIRECTOR.new()
 	director.world = self
+	director.clock = clock
 	add_child(director)
 	_prepare_take.call_deferred()
 

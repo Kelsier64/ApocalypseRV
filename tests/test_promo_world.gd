@@ -36,7 +36,10 @@ func _run() -> void:
 			"On a cold launch the distant terrain starts past the whole preloaded window")
 		var initial: Dictionary = world.rv.inventory.duplicate(true)
 		var initial_position: Vector3 = world.actor.global_position
-		var initial_hour: float = world.get_node("WorldClock").hour_of_day()
+		var clock: WorldClock = world.director.clock
+		var initial_hour := clock.hour_of_day()
+		var initial_weather := clock.weather.sample()
+		var initial_wind := clock.wind.override_tier
 		_check(world.actor.is_on_floor() and world.rv.handbrake, "R2 begins standing inside the parked workshop RV")
 		_check(world.get_node("StartRun").phase == "sealed" and not world.get_node("StartRun").tutorial_enabled(), "R2 bypasses tutorial")
 		_check(is_equal_approx(initial_hour, world.shot.hour), "R2 has its configured start time")
@@ -72,7 +75,9 @@ func _run() -> void:
 		if world != null:
 			_check(world.rv.inventory == initial and world.station.jobs.is_empty(), "Restart restores spent materials and clears the queue")
 			_check(_output(WorldEntities.get_container(world), outputs.get(recipe.recipe_id, "")) == null, "Restart removes the printed item")
-			_check(world.actor.global_position.distance_to(initial_position) < 0.08 and is_equal_approx(world.get_node("WorldClock").hour_of_day(), initial_hour), "Restart restores placement and lighting")
+			clock = world.director.clock
+			_check(world.actor.global_position.distance_to(initial_position) < 0.08 and is_equal_approx(clock.hour_of_day(), initial_hour), "Restart restores placement and lighting")
+			_check(clock.weather.sample().is_equal_approx(initial_weather) and clock.wind.override_tier == initial_wind, "Restart restores weather and wind")
 			world.reload_take("B2")
 			world = await _wait_for_take("B2", world)
 			if world != null: await _check_bunker(world)
@@ -125,10 +130,37 @@ func _check_timelines() -> void:
 
 func _check_director(world: Node) -> void:
 	var director: Node = world.director
+	var panel: Control = director._panel
+	var clock: WorldClock = director.clock
+	var starting_sun := clock.sun.global_basis
+	var weather_state := clock.weather.capture()
 	director.open_panel()
 	_check(paused, "The director panel pauses the take")
+	_check(clock.weather.capture() == weather_state, "Opening the panel does not change the weather segment")
+	panel._time.value = panel._time.max_value
+	_check(is_equal_approx(clock.hour_of_day(), 23.0 + 59.0 / 60.0) and panel._time_readout.text == "23:59" and not clock.sun.global_basis.is_equal_approx(starting_sun),
+		"Time slider lights the paused world at the displayed time")
+	var fog_index := -1
+	for index in range(1, panel._weather.item_count):
+		if panel._weather.get_item_metadata(index) == "heavy_fog": fog_index = index
+	_check(fog_index > 0, "The weather menu offers dense fog")
+	if fog_index > 0:
+		var clear_depth := clock.environment.fog_depth_end
+		panel._weather.select(fog_index)
+		panel._weather.item_selected.emit(fog_index)
+		_check(clock.weather.sample() == director.WEATHER_PRESETS.heavy_fog and clock.environment.fog_depth_end < clear_depth,
+			"The weather menu applies dense fog while the take is paused")
+	panel._wind.select(WorldWind.GALE + 1)
+	panel._wind.item_selected.emit(panel._wind.selected)
+	_check(clock.wind.target_tier() == WorldWind.GALE, "The wind menu applies the selected tier")
+	panel._time.value = 65
+	_check(clock.label.text.ends_with("01:05"), "The world clock and slider agree at an exact minute boundary")
 	director.close_panel_and(func(): pass)
 	_check(not paused, "Closing the panel resumes the take")
+	director.open_panel()
+	_check(panel._time_readout.text == "01:05" and panel._weather.selected == fog_index and panel._wind.selected == WorldWind.GALE + 1,
+		"Reopening the panel shows the current environment")
+	director.close_panel_and(func(): pass)
 	_check(director.use_free_camera() and world.actor.is_gameplay_input_blocked(), "Free camera takes the keyboard from the player")
 	_check(director.follow_preset("chase", world.rv) and not world.actor.is_gameplay_input_blocked(), "Follow camera leaves the player in control")
 	var original: Basis = world.rv.global_basis

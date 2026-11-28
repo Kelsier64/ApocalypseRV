@@ -7,6 +7,7 @@ const RAIL := preload("res://tests/playgrounds/promo/promo_rail.gd")
 const PANEL := preload("res://tests/playgrounds/promo/promo_panel.gd")
 const SHOT_RAIL := "res://tests/playgrounds/promo/rails/%s.json"
 const SLOW_SCALES := [1.0, 0.5, 0.25]
+const WEATHER_PRESETS := RVTerminalCommands.WEATHER_PRESETS
 const FOLLOW_PRESETS := {
 	"chase": Vector3(0.0, 3.4, 12.0),
 	"side": Vector3(-10.0, 2.4, 1.0),
@@ -17,6 +18,7 @@ const NOTICE_SECONDS := 3.0
 const FOV_STEP := 2.0
 
 var world: Node3D
+var clock: WorldClock
 var rail: RefCounted = RAIL.new()
 var view: Camera3D
 var clean := false
@@ -106,6 +108,23 @@ func set_invulnerable(value: bool) -> void:
 func set_slow_index(index: int) -> void:
 	slow_index = posmod(index, SLOW_SCALES.size())
 	Engine.time_scale = SLOW_SCALES[slow_index]
+
+func set_time_of_day(minutes: float) -> void:
+	if not world.take_ready: return
+	# Keep the clock on an exact minute boundary, including in the HUD.
+	var state := clock.capture()
+	state.elapsed_seconds = (clock.day_number() - 1) * WorldClock.DAY_SECONDS + minutes * 60.0
+	clock.restore(state)
+
+func set_weather_preset(preset: String) -> void:
+	if not world.take_ready or not WEATHER_PRESETS.has(preset): return
+	clock.weather.set_weather(WEATHER_PRESETS[preset], true)
+	clock.apply_time()
+
+func set_wind_tier(tier: int) -> void:
+	if not world.take_ready: return
+	clock.wind.set_override(tier)
+	clock.apply_time()
 
 # --- Cameras ---
 

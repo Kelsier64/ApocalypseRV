@@ -1,5 +1,5 @@
 extends PanelContainer
-## Director panel: pick a shot, run it, choose cameras and edit the camera rail.
+## Director panel: pick a shot, set its environment, choose cameras and edit the rail.
 ## Shown on a top layer while the game is paused; never part of the footage.
 
 signal load_requested(id: String, variant: int)
@@ -13,6 +13,10 @@ var _error: Label
 var _invulnerable: CheckButton
 var _clean: CheckButton
 var _slow: OptionButton
+var _time: HSlider
+var _time_readout: Label
+var _weather: OptionButton
+var _wind: OptionButton
 var _fov: HSlider
 var _rail_info: Label
 var _duration: SpinBox
@@ -54,10 +58,15 @@ func build(shot_rows: Array) -> void:
 	load_row.add_child(_variant)
 	load_row.add_child(_button("Load shot", _load_selected))
 
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	columns.add_child(scroll)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 10)
-	columns.add_child(right)
+	scroll.add_child(right)
 	_title = Label.new()
 	_title.add_theme_font_size_override("font_size", 22)
 	right.add_child(_title)
@@ -87,6 +96,8 @@ func build(shot_rows: Array) -> void:
 	for scale in director.SLOW_SCALES: _slow.add_item("%sx" % str(scale))
 	_slow.item_selected.connect(_relay.bind("set_slow_index"))
 	take.add_child(_slow)
+
+	_build_environment(right)
 
 	right.add_child(_heading("Camera  [F4 cycles Player / Free / Follow]"))
 	var camera := HFlowContainer.new()
@@ -137,6 +148,50 @@ func build(shot_rows: Array) -> void:
 	keys.size_flags_vertical = Control.SIZE_SHRINK_END
 	right.add_child(keys)
 
+func _build_environment(parent: VBoxContainer) -> void:
+	parent.add_child(_heading("Environment"))
+	var controls := HFlowContainer.new()
+	controls.add_theme_constant_override("h_separation", 16)
+	parent.add_child(controls)
+	var time := HBoxContainer.new()
+	controls.add_child(time)
+	time.add_child(_text("Time"))
+	_time = HSlider.new()
+	_time.max_value = WorldClock.DAY_SECONDS / 60.0 - 1.0
+	_time.step = 1.0
+	_time.custom_minimum_size.x = 160
+	_time.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_time.value_changed.connect(_on_time_changed)
+	time.add_child(_time)
+	_time_readout = _text("00:00")
+	time.add_child(_time_readout)
+	var weather := HBoxContainer.new()
+	controls.add_child(weather)
+	weather.add_child(_text("Weather"))
+	_weather = OptionButton.new()
+	_weather.add_item("Custom")
+	_weather.set_item_disabled(0, true)
+	for preset: String in director.WEATHER_PRESETS:
+		_weather.add_item(preset.replace("_", " ").capitalize())
+		_weather.set_item_metadata(_weather.item_count - 1, preset)
+	_weather.item_selected.connect(func(index: int): _relay(_weather.get_item_metadata(index), "set_weather_preset"))
+	weather.add_child(_weather)
+	var wind := HBoxContainer.new()
+	controls.add_child(wind)
+	wind.add_child(_text("Wind"))
+	_wind = OptionButton.new()
+	_wind.add_item("Natural")
+	for description: String in WorldWind.DESCRIPTIONS: _wind.add_item(description)
+	_wind.item_selected.connect(func(index: int): _relay(index - 1, "set_wind_tier"))
+	wind.add_child(_wind)
+
+func _on_time_changed(minutes: float) -> void:
+	_update_time_readout(roundi(minutes))
+	_relay(minutes, "set_time_of_day")
+
+func _update_time_readout(minutes: int) -> void:
+	_time_readout.text = "%02d:%02d" % [floori(minutes / 60.0), minutes % 60]
+
 func refresh() -> void:
 	_syncing = true
 	var world: Node = director.world
@@ -151,6 +206,15 @@ func refresh() -> void:
 	_clean.button_pressed = director.clean
 	_invulnerable.button_pressed = is_instance_valid(world.actor) and world.actor.invulnerable
 	_slow.selected = director.slow_index
+	var clock: WorldClock = director.clock
+	var minutes := floori(fposmod(clock.elapsed_seconds, WorldClock.DAY_SECONDS) / 60.0)
+	_time.set_value_no_signal(minutes)
+	_update_time_readout(minutes)
+	_time.editable = world.take_ready
+	_weather.disabled = not world.take_ready
+	_weather.select(director.WEATHER_PRESETS.values().find(clock.weather.sample()) + 1)
+	_wind.disabled = not world.take_ready
+	_wind.select(clock.wind.override_tier + 1)
 	_fov.value = director.current_fov()
 	var rail: RefCounted = director.rail
 	_duration.value = rail.duration
