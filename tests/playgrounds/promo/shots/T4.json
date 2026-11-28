@@ -1,11 +1,11 @@
 {
   "title": "Scene 21: wide road pursuit",
-  "steps": "Press F3 to follow the giant as it closes in and lands three blows. Hold the wide shot through the third blow so the opening in the rear roof is visible.",
+  "steps": "Press F3 to follow the giant as it closes in and breaks the rear roof with one blow. Hold the wide shot briefly to show the opening.",
   "action": "Start the wide pursuit",
   "chase_take": "exterior",
   "seed": 42,
   "distance": 393,
-  "start": { "s": 222, "lateral": -1.8 },
+  "start": { "s": 282, "lateral": -1.8 },
   "hour": 15,
   "weather": [0, 0, 0.7],
   "seat": true,
@@ -13,15 +13,15 @@
   "invulnerable": true,
   "radio": false,
   "initial_speed": 28,
-  "roof": { "slot": "roof_2", "hits": 3 },
+  "roof": { "slot": "roof_2", "hits": 1 },
   "tail": 0.8,
   "framing": { "offset": [10, 10, 13], "aim": [0, 5, 0], "fov": 72 },
   "timeline": [
     { "at": 0, "do": "wind", "tier": 0 },
     { "at": 0, "do": "gear", "gear": 3 },
     { "at": 0, "do": "drive", "speed": 29, "lateral": -1.8 },
-    { "at": 0, "do": "giant", "s": 211, "lateral": -2.7, "speed": 30, "fade": false },
+    { "at": 0, "do": "giant", "s": 271, "lateral": -2.7, "speed": 30, "fade": false },
     { "at": 0, "do": "giant_wake" },
-    { "at": 22.0, "do": "end" }
+    { "at": 13.0, "do": "end" }
   ]
 }
