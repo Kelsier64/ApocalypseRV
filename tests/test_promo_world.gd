@@ -371,11 +371,16 @@ func _verify_weather_drive(world: Node, speaker: DispatchSpeaker) -> void:
 func _verify_chase_take(world: Node) -> void:
 	var stage = world.stage
 	stage.unattended = true
+	var slots: RVStructureSlots = world.rv.get_node("StructureSlots")
+	var exterior: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(world.SHOT_PATH % "T4"))
+	var roof_slot := str(exterior.roof.slot)
+	if world.shot.chase_take != "exterior":
+		_check(slots.occupant(roof_slot) == null, world.shot_id + " starts with the roof opening carried over from T4")
 	if world.shot.chase_take == "cabin":
 		_check(world.actor.rv_support.rv == world.rv, "T6 begins supported by the crashed RV's floor")
 		await _verify_execution(world)
 		_check(float(stage._marked_phases.get("roof_open", INF)) < float(stage._marked_phases.get(SlenderSpeaker.Phase.GRAB, -INF)),
-			"T6 physically opens the front roof before the grab")
+			"T6 grabs through the opening in the crashed RV")
 		return
 	var framed := 0
 	while stage.timeline.running:
@@ -388,6 +393,7 @@ func _verify_chase_take(world: Node) -> void:
 			framed += 1
 	_check(stage.autoplay_error(world).is_empty(), world.shot_id + " completes the configured chase action: " + stage.autoplay_error(world))
 	if world.shot.chase_take == "exterior":
+		_check(slots.occupant(roof_slot) == null, "T4 leaves the hit roof slot physically open")
 		var camera: Camera3D = world.director.view
 		_check(is_instance_valid(camera) and camera.follow_target == world.rv and camera.follow_companion == stage.giant,
 			"T4 follows both the RV and the giant")
@@ -401,9 +407,9 @@ func _verify_chase_take(world: Node) -> void:
 		_check(absf(float(stop[key]) - float(cabin.start[key])) < 0.2, "T6 reuses the collision's final " + key)
 	for axis in 3:
 		_check(absf(float(stop.rotation[axis]) - float(cabin.start.rotation[axis])) < 1.0, "T6 reuses the collision's final rotation")
-	_check(stop.panels.keys().size() == cabin.cabin.panels.keys().size(), "T6 restores every damaged panel from the collision")
+	_check(stop.panels.keys().size() == cabin.panels.keys().size(), "T6 restores every damaged panel from the collision")
 	for panel in stop.panels:
-		_check(is_equal_approx(float(stop.panels[panel]), float(cabin.cabin.panels.get(panel, -1.0))), "T6 restores collision damage on " + panel)
+		_check(is_equal_approx(float(stop.panels[panel]), float(cabin.panels.get(panel, -1.0))), "T6 restores collision damage on " + panel)
 
 ## T2, unattended: the driver looks as they pass the wreck, then hears the giant before seeing it.
 func _verify_chase(world: Node) -> void:
