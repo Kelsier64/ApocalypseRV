@@ -57,24 +57,29 @@ func _fire(world, cue: Dictionary) -> bool:
 			# momentum, then let production steering and reach take over.
 			giant.velocity = _road_ahead(world.field, giant.global_position) * (float(cue.speed) / 3.6)
 			giant._set_phase(SlenderSpeaker.Phase.CHASE)
-		if world.shot.chase_take == "exterior":
-			var framing: Dictionary = world.shot.framing
-			return world.director.follow_framed(world.rv, giant, _vector(framing.offset), _vector(framing.aim), float(framing.fov))
-		elif world.shot.chase_take == "collision":
+		if world.shot.chase_take in ["exterior", "collision"]:
 			giant.attack_landed.connect(func(collider: Node, _attack: String) -> void:
 				if _roof_hit >= 0.0 or not collider is RVStructurePanel or collider.structure_kind != "roof": return
 				_roof_hit = timeline.clock
 				world.director.mark("roof_hit")
+				if world.shot.chase_take == "exterior": return
 				if is_instance_valid(world.actor.seated_in): world.actor.seated_in.cabin_impact(Vector3.DOWN, 0.6)
 				# In a straight pursuit the rear bulkhead obscures the giant;
 				# the driver's side mirror shows its approach during the turn.
 				_fire(world, {"do": "look", "yaw": 49, "pitch": 0, "lean": [-0.42, 0.04, -0.14], "seconds": 0.45}))
+		if world.shot.chase_take == "exterior":
+			var framing: Dictionary = world.shot.framing
+			return world.director.follow_framed(world.rv, giant, _vector(framing.offset), _vector(framing.aim), float(framing.fov))
 	return true
 
 func tick(world, delta: float) -> void:
 	super.tick(world, delta)
 	if not triggered: return
 	match world.shot.chase_take:
+		"exterior":
+			if not _marked_phases.has("roof_windup") and is_instance_valid(giant) and giant.phase == SlenderSpeaker.Phase.SMASH:
+				_marked_phases["roof_windup"] = timeline.clock
+				world.director.mark("roof_windup")
 		"collision": _drive_into_crash(world)
 		"cabin": _watch_cabin_roof(world)
 
@@ -172,6 +177,9 @@ func autoplay_error(world) -> String:
 	match world.shot.chase_take:
 		"exterior":
 			if not _marked_phases.has("chase"): return "The giant never chased the RV"
+			var windup_at := float(_marked_phases.get("roof_windup", INF))
+			if windup_at + giant.settings.smash_windup > timeline.length():
+				return "The wide shot ended before the giant's first swing at the roof"
 		"collision":
 			if _roof_hit < 0.0: return "The giant never hit the roof"
 			if not _stopped: return "The RV never hit the wreck and settled"
