@@ -91,7 +91,7 @@ T 組的鏡頭照[宣傳片劇本](../plans/promo-trailer.md)拍，F3 開始鏡�
 
 第 21–23 幕可在 F2 面板各自載入，或用 `./scripts/promo-capture.ps1 -Shot T4 -Preview -Movie`。換成 `T5` 或 `T6` 就能逐幕輸出。現場拍 T5 的回頭和 T6 的抬頭用滑鼠操作，自動演出會跟著事件移動鏡頭。
 
-T4 的 `take.json` 用 `roof_windup_1` 標記巨人起手，`roof_hit_1` 和 `roof_open` 落在同一格。破口出現後保留約 0.8 秒，再接 T5。T5 標記轉回前方、閃避、撞車與停車。Godot 日誌的 `PROMO CRASH STATE` 記錄停車時的路面位置、角度和面板耐久，可用來校對 T6，面板耐久為 0 代表該處仍有破口。T6 標記開場已有的後車頂破口和抓取各階段。
+T4 的 `take.json` 用 `roof_windup_1` 標記巨人起手，`roof_hit_1` 和 `roof_open` 落在同一格。從 `roof_open` 起保留 3.8 秒的跟拍，再接 T5。T5 標記轉回前方、閃避、撞車與停車。Godot 日誌的 `PROMO CRASH STATE` 記錄停車時的路面位置、角度和面板耐久，可用來校對 T6，面板耐久為 0 代表該處仍有破口。T6 標記開場已有的後車頂破口和抓取各階段。
 
 鏡頭檔有 `timeline` 時（T 組、D6、W4 和 W5），F3 開始時間軸，見[時間軸](#時間軸)。其他鏡頭用 `setup` 指定佈置與 F3 動作，例如 `tree_row`、`spike_strip`、`monster`、`recycler`，同一個 `setup` 可以給新鏡頭或變體重用；可用的名稱與各自讀取的欄位在 `promo_outdoor.gd`、`promo_bunker.gd`、`promo_workshop.gd` 的 `prepare` 裡。這些鏡頭的 F3 動作多半要等條件成立（Raker 抓到人、分解機處理完、第二次按 F3 放千斤頂），所以不寫成依秒數觸發的時間軸。其他共用欄位：`drives`（RV 保留物理，不凍結）、`rv_frozen`（保留物理但在動作前先固定）、`autoplay_seconds`（自動演出的錄影長度）、`autoplay_gears`（自動演出的換檔時間）、`dark_room` 與 `bunker_population`（地堡選點條件）、`player_camera`（F3 前切回玩家視角）。
 
