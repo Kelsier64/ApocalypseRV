@@ -5,10 +5,10 @@ description: Maintain ApocalypseRV Codex instructions, project skills, hooks, an
 
 # ApocalypseRV Codex Harness
 
-- Keep persistent Codex instructions in `AGENTS.md`, reusable workflows in `.codex/skills/`, and native hooks and tool settings in `.codex/`.
-- `AGENTS.md` "Project rules" mirrors `CLAUDE.md` "Hard Rules" and "Git". Carry a change to one into the other when it applies to both; `check-staged.ps1` warns when a commit changes one side only.
-- Keep executable project tools under `scripts/`. Give each tool a normal command-line entry point so agents, developers, and CI can run it independently.
-- Keep Codex guidance self-contained. Use project code and neutral guides for shared facts. Scope broad searches to the relevant game directories and Codex harness files.
-- Keep Markdown instructions in English, player-facing text in English, and project docs in Traditional Chinese.
+- Keep persistent Codex guidance in [AGENTS.md](../../../AGENTS.md), situational workflows in `.codex/skills/`, and native hooks and tool settings in `.codex/`. Put live versions, counts, and Git state in [session-context.ps1](../../../scripts/agent/session-context.ps1).
+- Give each skill a description that says when to use it. Store conditional procedures in linked `references/` files. Keep skills self-contained with repo code and neutral project guides for shared facts.
+- Keep executable project tools under `scripts/` with a normal command-line entry point. Put a recurring mistake in the most specific applicable skill first. Use a hook for a rule that needs enforcement and make its failure explain the correction.
+- `AGENTS.md` "Project rules" mirrors `CLAUDE.md` "Hard Rules" and "Git". Carry a change to one into the other when it applies to both. [check-staged.ps1](../../../scripts/agent/check-staged.ps1) warns when a commit changes one side only.
+- Write harness instructions in English, player-facing text in English, and project docs in Traditional Chinese.
 
-Run `scripts/agent/check-docs.ps1` on changed Markdown. For hook changes, run each configured command with representative allowed and blocked payloads. Check that live context prints from the repo root and from a subdirectory. Open a fresh Codex chat to check discovery and approve repo hooks if the client prompts.
+Run [check-docs.ps1](../../../scripts/agent/check-docs.ps1) on changed Markdown. Search affected guidance for stale skill names, paths, and tool references. For hook changes, exercise representative allowed and blocked payloads. Check that live context prints from the repo root and a subdirectory. Check new or renamed skill discovery in a fresh Codex chat.

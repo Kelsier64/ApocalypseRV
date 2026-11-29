@@ -5,10 +5,25 @@ description: Maintain ApocalypseRV README.md, GDD.md, architecture.md, and proje
 
 # ApocalypseRV Docs
 
-- Keep each fact in one place and link to it elsewhere. `docs/README.md` is the index and states the rules.
-- Use `README.md` for setup and controls, `GDD.md` for design intent and player-facing rules, and `architecture.md` for cross-module structure. Put one system's features, values, and contracts in `docs/systems/<system>.md`, procedures in `docs/guides/`, unfinished work in `docs/plans/`, and design references in `docs/reference/`.
-- Update docs in the same change as the work. Write a decided or changed design into `GDD.md` and the matching system file. Replace sentences in the system file when code changes the behavior it describes.
-- Track features that nobody has played yet and problems deferred for later in `docs/plans/README.md`. When a plan finishes, move its open items there and delete the plan file.
-- Keep current state only. Delete documents that will not be used again; git history is the archive. Put test and playtest results in the commit message or PR description, with what remains unverified. Keep full logs and capture batches under `.godot/`.
-- Verify behavioral claims in code. Refer to constants for drifting values and replace stale statements in touched sections. Write project docs in Traditional Chinese.
-- Run `scripts/agent/check-docs.ps1 <paths>` for changed Markdown. It reports broken links and files outside the docs layout.
+Use [docs/README.md](../../../docs/README.md) as the index. Give each fact one home and link to it elsewhere.
+
+| Content | Location |
+| --- | --- |
+| Setup, controls, and terminal commands | `README.md` |
+| Design intent, player-facing rules, undecided ideas (section 9) | `GDD.md` |
+| Cross-module contracts, responsibilities, scene tree, and state ownership | `architecture.md` |
+| One system's current features, tuning, and contracts | `docs/systems/<system>.md` |
+| Authoring and operations workflows | `docs/guides/` |
+| Open plans, pending playtests, and backlog | `docs/plans/` |
+| Unfixed bugs and rebuild failures | `ISSUES.md` |
+| Research, style targets, and concepts | `docs/reference/` |
+| Asset provenance and rebuild parameters | The asset's own `README.md` |
+
+System files use the sections `功能一覽`, `規則與數值`, and `實作契約`. Link source and playgrounds from the feature list. Add a new file and index row for a new top-level system.
+
+- Read the matching system file before changing its code. Update stale rules, values, or contracts in the same change. Record settled design in the GDD and current implemented behavior in its system file.
+- In [the plan index](../../../docs/plans/README.md), add work that still needs hands-on confirmation to `待人工驗收` and remove the row after the user confirms. Put deferred work under `待辦`. Use an undated plan file and a row under `進行中` for multi-session work. When a plan finishes, move open items and remove the completed plan and its row.
+- Add or extend an entry in [ISSUES.md](../../../ISSUES.md) for a bug left open. Remove its entry in the fixing commit.
+- Describe the current state in Traditional Chinese. Replace stale sentences in place and link to code for changing values and versions. Keep test and playtest notes in the commit or PR, with full logs and captures under `.godot/`.
+
+Run [check-docs.ps1](../../../scripts/agent/check-docs.ps1) with the changed Markdown paths. It checks relative links and the docs layout. Confirm behavioral claims against code.

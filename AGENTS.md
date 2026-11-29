@@ -32,6 +32,7 @@ ApocalypseRV is a first-person survival prototype in Godot. The main scene is `w
 | Skill | Use for |
 | --- | --- |
 | `apocalypse-rv-tests` | Selecting, running, writing, and debugging Godot tests |
+| `apocalypse-rv-playgrounds` | Building, launching, and verifying hands-on Godot playgrounds |
 | `apocalypse-rv-3d-scenes` | Building or integrating 3D content in Godot |
 | `apocalypse-rv-image-to-3d` | Building reference images and generating 3D props with local ComfyUI |
 | `apocalypse-rv-docs` | Maintaining project documentation |
