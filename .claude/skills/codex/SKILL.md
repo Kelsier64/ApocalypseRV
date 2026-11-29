@@ -37,10 +37,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1
 - `-OutDir` must be new or empty and outside the repo. Use `run2`, `run3` for follow-ups.
 - Follow-up on a write task: same `-Topic`, `-Resume <session id from the header>`, a brief with only the new instruction, when the follow-up needs what the earlier run learned. After a large run, start fresh instead: a resume carries the whole earlier context (a two-file follow-up to a 91-file translation used 442k tokens, more than the original run). Research and read runs are not saved; start a new run that quotes the earlier answer.
 - Pick the model per run. The user allows `gpt-6-luna` freely because it is cheap:
-  - `-Model gpt-6-luna`: mechanical or bulk work with a clear rule (translation, renames, link and format fixes), web research and repo lookups.
+  - `-Model gpt-6-luna`: mechanical or bulk work with a clear rule (translation, renames, link and format fixes), web research and repo lookups. Its effort defaults to `xhigh` (the user's choice), so leave `-Effort` off.
   - Default `gpt-6.2-sol`: code, tests, scenes, reviews and anything that needs judgment.
-- `-Effort` is required; pick it per run from the task's difficulty:
-  - `medium`: mechanical and bulk work, web research, repo lookups, small well-specified fixes, doc edits. Extra effort only adds thinking time.
+- With `gpt-6.2-sol`, `-Effort` is required; pick it per run from the task's difficulty:
+  - `medium`: small well-specified fixes, doc edits, and mechanical work that has to stay on sol. Extra effort only adds thinking time.
   - `high`: ordinary features, bug fixes with a known cause, tests, refactors in one system, reviews.
   - `xhigh`: cross-module or contract changes, hard bugs with an unknown cause, procedural-generation or save code, anything a wrong guess would make expensive.
 - Wall time follows output volume. Split bulk work across parallel runs with disjoint files, and leave shared fix-ups (such as cross-file links) to one small final run. For docs-only work, say in the brief: no Godot or Blender, run the checks once at the end.

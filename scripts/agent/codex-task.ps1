@@ -22,7 +22,8 @@ Writes into -OutDir (new or empty, outside the repository):
   codex.log   full console output
 
 Model defaults to gpt-6.2-sol. -Effort (medium, high or xhigh) is required, so
-the caller picks it per task instead of inheriting ~/.codex/config.toml.
+the caller picks it per task instead of inheriting ~/.codex/config.toml;
+with -Model gpt-6-luna it defaults to xhigh.
 
 Exit code: 0 when Codex finished; otherwise Codex's exit code, or 1 for a setup error.
 
@@ -68,6 +69,7 @@ if ($Locate) { Write-Output $codex; exit 0 }
 
 if (-not $BriefFile -or -not (Test-Path $BriefFile)) { Stop-Setup "brief file not found: $BriefFile" }
 if (-not $OutDir) { Stop-Setup '-OutDir is required.' }
+if (-not $Effort -and $Model -eq 'gpt-6-luna') { $Effort = 'xhigh' }
 if (-not $Effort) { Stop-Setup '-Effort medium|high|xhigh is required: pick it for this task.' }
 
 $repoRoot = (git -C $PSScriptRoot rev-parse --show-toplevel 2>$null)
