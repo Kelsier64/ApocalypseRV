@@ -131,6 +131,7 @@ switch ($Mode) {
   Status: LANDED | BLOCKED | NEEDS_DECISION
   Commits: hash and subject of each
   Changed: files, one line each on what changed
+  Beyond the brief: each behavior you changed that the brief did not ask for (to make tests pass or fix something you found), player-visible changes first (names, values, controls, UI text); otherwise "none"
   Tests: each command run and its pass/fail result
   Not verified: what still needs checking, including a hands-on checklist for the user when feel or visuals changed
   Risks: shared contracts, save data or version constants touched; otherwise "none"

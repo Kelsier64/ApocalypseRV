@@ -48,9 +48,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1
 
 Trust the report's test results and source quotes. Spend tokens only on what a decision or the user's next step rests on:
 
-- **write, Status LANDED**: run `git log --oneline origin/main -5` and `git diff --stat <first>^..<last>` on the reported commits. Read the diff only where the report lists risks or the stat touches save code, version constants (`generation_version`, `VERSION`), `core/` contracts or `core/save_scene_catalog.gd`. Then `git fetch` and `git merge --ff-only origin/main` here when this checkout has no unpushed commits.
+- **write, Status LANDED**: run `git log --oneline origin/main -5` and `git diff --stat <first>^..<last>` on the reported commits. Read the diff only where the report lists risks or "Beyond the brief" changes, the stat touches game code the brief did not name, or it touches save code, version constants (`generation_version`, `VERSION`), `core/` contracts or `core/save_scene_catalog.gd`. Then `git fetch` and `git merge --ff-only origin/main` here when this checkout has no unpushed commits.
 - **write, BLOCKED or NEEDS_DECISION**: relay the blocker or the decision to the user (an `AskUserQuestion` card for a decision), then resume with the answer.
 - **research / read**: check only the one or two claims a decision rests on (open the quoted source, or the cited file:line).
+- Relay every player-visible "Beyond the brief" change to the user; Codex decided it without them.
 - Tell the user which points you checked and that the rest is Codex's report, unchecked. Pass on its hands-on checklist as the playground handoff.
 
 ## Clean up
