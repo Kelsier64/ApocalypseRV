@@ -30,13 +30,17 @@ Write it to `<scratchpad>\codex-<topic>\brief.md`. Codex sees nothing of this co
 ## Call
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic <topic> -BriefFile "<scratchpad>\codex-<topic>\brief.md" -OutDir "<scratchpad>\codex-<topic>\run1"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic <topic> -Effort high -BriefFile "<scratchpad>\codex-<topic>\brief.md" -OutDir "<scratchpad>\codex-<topic>\run1"
 ```
 
 - Always use `run_in_background` and wait for the notification; waiting costs no tokens. Don't poll, don't read `codex.log` unless the run failed.
 - `-OutDir` must be new or empty and outside the repo. Use `run2`, `run3` for follow-ups.
 - Follow-up on a write task: same `-Topic`, `-Resume <session id from the header>`, a brief with only the new instruction. Research and read runs are not saved; start a new run that quotes the earlier answer.
-- `-Effort low|medium|high|xhigh` (default `high` from `~/.codex/config.toml`): `medium` for research and small fixes. `-Model <slug>` to override.
+- Model defaults to `gpt-6.2-sol`; override with `-Model <slug>` only when the user asks.
+- `-Effort` is required; pick it per run from the task's difficulty:
+  - `medium`: web research, repo lookups, small well-specified fixes, doc edits.
+  - `high`: ordinary features, bug fixes with a known cause, tests, refactors in one system, reviews.
+  - `xhigh`: cross-module or contract changes, hard bugs with an unknown cause, procedural-generation or save code, anything a wrong guess would make expensive.
 - The first Godot run in a new worktree imports the project from scratch (about three minutes for one small test).
 - Git staging, commits and pushes leave the sandbox. Codex requests them and automatic review (`--approve-for-me`) approves them, so a report listing those escalations is normal. Denied reads of the global Git ignore file are harmless noise.
 

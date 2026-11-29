@@ -21,10 +21,13 @@ Writes into -OutDir (new or empty, outside the repository):
   answer.md   Codex's final message (also printed)
   codex.log   full console output
 
+Model defaults to gpt-6.2-sol. -Effort (medium, high or xhigh) is required, so
+the caller picks it per task instead of inheriting ~/.codex/config.toml.
+
 Exit code: 0 when Codex finished; otherwise Codex's exit code, or 1 for a setup error.
 
 .EXAMPLE
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic dust-fix -BriefFile <scratchpad>\codex-dust-fix\brief.md -OutDir <scratchpad>\codex-dust-fix\run1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic dust-fix -Effort high -BriefFile <scratchpad>\codex-dust-fix\brief.md -OutDir <scratchpad>\codex-dust-fix\run1
 #>
 param(
     [ValidateSet('research', 'read', 'write')][string]$Mode = 'research',
@@ -32,8 +35,8 @@ param(
     [string]$OutDir,
     [string]$Topic,
     [string]$Resume,
-    [string]$Model,
-    [ValidateSet('', 'low', 'medium', 'high', 'xhigh')][string]$Effort = '',
+    [string]$Model = 'gpt-6.2-sol',
+    [ValidateSet('', 'medium', 'high', 'xhigh')][string]$Effort = '',
     [switch]$Locate
 )
 
@@ -65,6 +68,7 @@ if ($Locate) { Write-Output $codex; exit 0 }
 
 if (-not $BriefFile -or -not (Test-Path $BriefFile)) { Stop-Setup "brief file not found: $BriefFile" }
 if (-not $OutDir) { Stop-Setup '-OutDir is required.' }
+if (-not $Effort) { Stop-Setup '-Effort medium|high|xhigh is required: pick it for this task.' }
 
 $repoRoot = (git -C $PSScriptRoot rev-parse --show-toplevel 2>$null)
 if (-not $repoRoot) { Stop-Setup 'cannot find the repository root.' }
