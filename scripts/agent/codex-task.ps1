@@ -17,6 +17,10 @@ Modes:
             Codex tests, commits and pushes to origin/main itself, or stops and
             reports. The session is saved so it can be resumed with -Resume.
 
+-Resume refuses a session that has already used more than 150k tokens, because
+every turn resends it; start a fresh run instead, or pass -ForceResume.
+The printed header includes the run's token total.
+
 Writes into -OutDir (new or empty, outside the repository):
   answer.md   Codex's final message (also printed)
   codex.log   full console output
@@ -38,8 +42,12 @@ param(
     [string]$Resume,
     [string]$Model = 'gpt-6.2-sol',
     [ValidateSet('', 'medium', 'high', 'xhigh')][string]$Effort = '',
+    [switch]$ForceResume,
     [switch]$Locate
 )
+
+# A resume resends the whole earlier session on every turn, so past this size a fresh run is cheaper.
+$resumeTokenLimit = 150000
 
 $ErrorActionPreference = 'Stop'
 
@@ -63,6 +71,16 @@ function Stop-Setup([string]$message) {
     exit 1
 }
 
+# Tokens a saved session has billed so far (non-cached input plus output), or $null when unknown.
+function Get-SessionTokens([string]$sessionId) {
+    $file = Get-ChildItem "$env:USERPROFILE\.codex\sessions" -Recurse -Filter "rollout-*$sessionId.jsonl" -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $file) { return $null }
+    $last = Select-String -Path $file.FullName -SimpleMatch '"total_token_usage"' | Select-Object -Last 1
+    if (-not $last) { return $null }
+    $usage = ($last.Line | ConvertFrom-Json).payload.info.total_token_usage
+    return [int64]$usage.input_tokens - [int64]$usage.cached_input_tokens + [int64]$usage.output_tokens
+}
 $codex = Find-CodexCli
 if (-not $codex) { Stop-Setup 'Codex CLI not found. Install or open the Codex desktop app once, or put codex on PATH.' }
 if ($Locate) { Write-Output $codex; exit 0 }
@@ -71,6 +89,12 @@ if (-not $BriefFile -or -not (Test-Path $BriefFile)) { Stop-Setup "brief file no
 if (-not $OutDir) { Stop-Setup '-OutDir is required.' }
 if (-not $Effort -and $Model -eq 'gpt-6-luna') { $Effort = 'xhigh' }
 if (-not $Effort) { Stop-Setup '-Effort medium|high|xhigh is required: pick it for this task.' }
+if ($Resume -and -not $ForceResume) {
+    $spent = Get-SessionTokens $Resume
+    if ($spent -gt $resumeTokenLimit) {
+        Stop-Setup ("session $Resume has already used {0:N0} tokens (limit {1:N0}). Start a fresh run whose brief quotes what the earlier run found, or pass -ForceResume." -f $spent, $resumeTokenLimit)
+    }
+}
 
 $repoRoot = (git -C $PSScriptRoot rev-parse --show-toplevel 2>$null)
 if (-not $repoRoot) { Stop-Setup 'cannot find the repository root.' }
@@ -93,6 +117,8 @@ $common = @"
 Delegation contract (from the agent that sent this task):
 - You are a delegate. The user is not available to answer questions during this run. Make reasonable choices, and list each assumption in your report.
 - End with a final report under 300 words. It is the only part the sending agent reads, so put every result there.
+- Keep turns few: every tool call resends this whole conversation. Start from the files the brief names, batch several reads into one command, and read beyond them only when the task needs it.
+- Run long commands (tests, Godot imports) in the foreground with a timeout long enough for them to finish. Never start one in the background and poll its logs or result files.
 "@
 
 switch ($Mode) {
@@ -127,6 +153,7 @@ switch ($Mode) {
         $contract = @"
 - The user approved this delegation, including working in this worktree ($workDir, branch $branch) and landing on origin/main without a PR. This run is the active session for its task: it does the scene integration and verification the task needs. Do not create other worktrees or switch branches.
 - Follow AGENTS.md: project rules, smallest tests that cover the change, ISSUES.md for problems you leave behind, one topic per commit with only its own paths staged.
+- Test with scripts/test.ps1 -TestFilter for the tests that cover the change. Run the full suite at most once, as the last check before committing, and only when the change touches shared code (core/, save or checkpoint code, world generation) or the brief asks for it. When a full run fails, rerun only the failing tests while you fix them.
 - When done and verified: commit, git fetch, rebase onto origin/main, git push origin HEAD:main.
 - Do not push, and report instead, when a relevant test fails, the rebase conflicts, the task needs a design decision or a large architecture change, or it would change a save format or a version constant (generation_version, VERSION).
 - Report format:
@@ -192,7 +219,11 @@ try {
 
 $header = Select-String -Path $log -Pattern '^(model|reasoning effort|session id): ' | ForEach-Object { $_.Line }
 $searches = @(Select-String -Path $log -Pattern '^web search: .+').Count
-Write-Output ("Codex {0} | {1} | web searches: {2} | log: {3}" -f $Mode, ($header -join ' | '), $searches, $log)
+# Codex prints "tokens used" and the running session total (non-cached input plus output) on the next line.
+$tokens = Select-String -Path $log -Pattern '^tokens used' -Context 0, 1 | Select-Object -Last 1 |
+    ForEach-Object { ($_.Context.PostContext -join '').Trim() }
+if (-not $tokens) { $tokens = 'unknown' }
+Write-Output ("Codex {0} | {1} | tokens used: {2} | web searches: {3} | log: {4}" -f $Mode, ($header -join ' | '), $tokens, $searches, $log)
 
 if ($code -ne 0 -or -not (Test-Path $answer) -or -not (Get-Content -Raw $answer)) {
     Write-Output "Codex failed (exit $code). Last log lines:"

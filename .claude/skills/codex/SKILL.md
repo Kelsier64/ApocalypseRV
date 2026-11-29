@@ -25,7 +25,13 @@ Recommend doing it yourself for work that depends on this conversation's context
 
 ## Brief
 
-Write it to `<scratchpad>\codex-<topic>\brief.md`. Codex sees nothing of this conversation, so include: the goal, the user's decisions that bind the work, the files or systems involved (paths you already know save Codex time), constraints, and what done looks like. Don't repeat project rules; Codex reads AGENTS.md, and the script adds the contract. Never put the user's personal details in a brief.
+Write it to `<scratchpad>\codex-<topic>\brief.md`. Codex sees nothing of this conversation, so include: the goal, the user's decisions that bind the work, constraints, and what done looks like. Don't repeat project rules; Codex reads AGENTS.md, and the script adds the contract. Never put the user's personal details in a brief.
+
+Cost follows the number of Codex turns, because each tool call resends the whole session: in the 2026-11-29 runs, non-cached input was 3-5 times the output. Cut the exploration Codex would otherwise do:
+
+- Name the files to change and the ones to read, with line ranges or function names when you know them.
+- State the facts you already established (current values, the cause of a bug, which test covers it), so Codex does not rediscover them.
+- Name the tests that cover the change, and say whether the full suite is needed at the end.
 
 ## Call
 
@@ -35,7 +41,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1
 
 - Always use `run_in_background` and wait for the notification; waiting costs no tokens. Don't poll, don't read `codex.log` unless the run failed.
 - `-OutDir` must be new or empty and outside the repo. Use `run2`, `run3` for follow-ups.
-- Follow-up on a write task: same `-Topic`, `-Resume <session id from the header>`, a brief with only the new instruction, when the follow-up needs what the earlier run learned. After a large run, start fresh instead: a resume carries the whole earlier context (a two-file follow-up to a 91-file translation used 442k tokens, more than the original run). Research and read runs are not saved; start a new run that quotes the earlier answer.
+- The header line reports `tokens used` (non-cached input plus output, the figure that draws on the user's quota). Tell the user that figure with each result.
+- Follow-up on a write task: same `-Topic`, `-Resume <session id from the header>`, a brief with only the new instruction, when the follow-up needs what the earlier run learned. A resume resends the whole earlier session on every turn (a two-file follow-up to a 91-file translation brought the session from 324k to 442k tokens), so the script refuses to resume a session past 150k tokens. Start fresh instead, with a brief that quotes what the earlier run found; pass `-ForceResume` only when that cannot be briefed. Research and read runs are not saved; start a new run that quotes the earlier answer.
 - Pick the model per run. The user allows `gpt-6-luna` freely because it is cheap:
   - `-Model gpt-6-luna`: mechanical or bulk work with a clear rule (translation, renames, link and format fixes), web research and repo lookups. Its effort defaults to `xhigh` (the user's choice), so leave `-Effort` off.
   - Default `gpt-6.2-sol`: code, tests, scenes, reviews and anything that needs judgment.
@@ -44,7 +51,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1
   - `high`: ordinary features, bug fixes with a known cause, tests, refactors in one system, reviews.
   - `xhigh`: cross-module or contract changes, hard bugs with an unknown cause, procedural-generation or save code, anything a wrong guess would make expensive.
 - Wall time follows output volume. Split bulk work across parallel runs with disjoint files, and leave shared fix-ups (such as cross-file links) to one small final run. For docs-only work, say in the brief: no Godot or Blender, run the checks once at the end.
-- The first Godot run in a new worktree imports the project from scratch (about three minutes for one small test).
+- The first Godot run in a new worktree imports the project from scratch: 47 s measured on 2026-11-29, against 37 s with a copied import cache, too little to be worth seeding.
+- The contract tells Codex to run long commands in the foreground without polling, to test with `-TestFilter`, and to run the full suite at most once at the end. A report that shows otherwise is a brief or contract problem; raise it.
 - Git staging, commits and pushes leave the sandbox. Codex requests them and automatic review (`--approve-for-me`) approves them, so a report listing those escalations is normal. Denied reads of the global Git ignore file are harmless noise.
 
 ## Check (key points only)
