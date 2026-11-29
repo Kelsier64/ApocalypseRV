@@ -34,12 +34,14 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	controls.buttons([["Replay Crawler", _replay.bind(0)], ["Replay Reverse Crawler", _replay.bind(1)]])
-	controls.note("RMB toggles the flashlight. At night, aim down the road and watch the far end of the beam.")
+	controls.note("Walk forward with W to stage a crossing. In Night, turn the flashlight on with RMB. Sprint toward a crawler to test pursuit.")
 	controls.readout("Encounter", func() -> String:
-		return encounter.crawler.monster_name if is_instance_valid(encounter.crawler) else "Waiting")
+		if not is_instance_valid(encounter.crawler): return "Waiting"
+		return "%s pursuing" % encounter.crawler.monster_name if encounter.crawler.pursuing else encounter.crawler.monster_name)
 	_replay(1 if scenario == "Fog" else 0)
 	if "--capture" in OS.get_cmdline_user_args():
 		if scenario == "Night": player._toggle_flashlight()
+		Input.action_press("move_forward")
 		_capture()
 
 
@@ -52,13 +54,19 @@ func _capture() -> void:
 	for frame in range(Engine.physics_ticks_per_second * 20):
 		await get_tree().physics_frame
 		if not is_instance_valid(encounter.crawler): continue
+		if encounter._segment < CrawlerEncounter.SIDE_STEPS: continue
 		var silhouette := encounter.crawler.global_position + Vector3.UP * 0.8
 		if not Perception.point_in_frame(player.camera, silhouette, Rect2(0.43, 0.15, 0.14, 0.8)): continue
+		if scenario == "Night":
+			var beam := encounter._active_flashlight_beam(player)
+			if beam == null or not ApparitionLightExposure.is_exposed(encounter, [silhouette], [beam]): continue
+		Input.action_release("move_forward")
 		for rendered in range(2): await RenderingServer.frame_post_draw
 		var dir := "res://.godot/crawler-encounter"
 		DirAccess.make_dir_recursive_absolute(dir)
 		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, scenario.to_snake_case()])
 		get_tree().quit()
 		return
+	Input.action_release("move_forward")
 	push_error("Crawler did not cross the capture frame")
 	get_tree().quit(1)

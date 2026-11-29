@@ -18,9 +18,10 @@ static func point_in_frame(camera: Camera3D, point: Vector3, frame: Rect2) -> bo
 	if viewport_rect.size.x <= 0.0 or viewport_rect.size.y <= 0.0: return false
 	return frame.has_point((camera.unproject_position(point) - viewport_rect.position) / viewport_rect.size)
 
-static func clear_sight(camera: Camera3D, player: Node3D, point: Vector3) -> bool:
+static func clear_sight(camera: Camera3D, player: Node3D, point: Vector3,
+		origin_offset := Vector3.ZERO) -> bool:
 	var space := camera.get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(camera.get_camera_transform().origin, point)
+	var query := PhysicsRayQueryParameters3D.create(camera.get_camera_transform().origin + origin_offset, point)
 	query.hit_from_inside = true
 	if player is CollisionObject3D: query.exclude = [player.get_rid()]
 	return space.intersect_ray(query).is_empty()

@@ -15,21 +15,23 @@ static func active_lights(observer: Node3D) -> Array[Light3D]:
 			lights.append(light)
 	return lights
 
-static func is_exposed(observer: Node3D, points: PackedVector3Array, lights: Array[Light3D]) -> bool:
+static func is_exposed(observer: Node3D, points: PackedVector3Array, lights: Array[Light3D],
+		origin_offset := Vector3.ZERO) -> bool:
 	var space := observer.get_world_3d().direct_space_state
 	for light in lights:
 		var reach: float = light.spot_range if light is SpotLight3D else light.omni_range
 		var attenuation: float = light.spot_attenuation if light is SpotLight3D else light.omni_attenuation
 		var strength := light.light_energy * light.light_color.get_luminance()
+		var origin := light.global_position + origin_offset
 		for point in points:
-			var offset := point - light.global_position
+			var offset := point - origin
 			var distance := offset.length()
 			if distance <= 0.001 or distance >= reach: continue
 			var cone_factor := _cone_factor(light, offset / distance)
 			if cone_factor <= 0.0: continue
 			var range_factor := 1.0 - distance / reach
 			var illumination := strength * cone_factor * pow(range_factor, maxf(0.25, attenuation))
-			if illumination >= MIN_EFFECTIVE_ILLUMINATION and _unoccluded(space, light, observer, point):
+			if illumination >= MIN_EFFECTIVE_ILLUMINATION and _unoccluded(space, light, observer, origin, point):
 				return true
 	return false
 
@@ -46,8 +48,9 @@ static func _cone_factor(light: Light3D, direction_to_point: Vector3) -> float:
 	var inner_cosine := lerpf(outer_cosine, 1.0, 0.35)
 	return pow(smoothstep(outer_cosine, inner_cosine, cosine), maxf(0.25, spot.spot_angle_attenuation))
 
-static func _unoccluded(space: PhysicsDirectSpaceState3D, light: Light3D, observer: Node3D, point: Vector3) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(light.global_position, point)
+static func _unoccluded(space: PhysicsDirectSpaceState3D, light: Light3D, observer: Node3D,
+		origin: Vector3, point: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(origin, point)
 	query.hit_from_inside = true
 	var excluded: Array[RID] = []
 	if observer is CollisionObject3D:
