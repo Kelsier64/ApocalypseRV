@@ -76,7 +76,6 @@ Solo project, trunk-based by default; a large change goes through a worktree and
 
 ## Delegation
 
-- Keep scene modeling and 3D integration in the main agent.
+- **Discuss with the user, then offer Codex.** Settle a task with the user first. Once it is settled, ask with an `AskUserQuestion` card whether to hand it to Codex (OpenAI, through the `codex` skill) or do it yourself, and wait for the answer. Skip the card only when the user already said which in this request. Recommend Codex for self-contained work with a clear definition of done: features, bug fixes, tests, refactors, scenes and 3D integration, docs, web research, repo exploration and review. It saves Claude tokens: Codex works in its own worktree, runs the tests, and lands on `origin/main` itself, and you check only the key points its report flags. Recommend doing it yourself for edits cheaper to make than to brief, and for work that depends on this conversation and cannot be briefed. Design discussions, the user's decisions and the hands-on handoff always stay with you.
 - **Use agy (Antigravity CLI, Gemini) only to generate images** (reference images, textures, concept art, icons). Claude has no image generator and local ComfyUI has no text-to-image model. Run it in an empty folder outside the repo and read the result before use; [reference images](.claude/skills/comfyui-image-to-3d/references/reference-images.md) has the tested call and checks.
-- **Use Codex (OpenAI, through the Codex desktop app's CLI) for web research when the user asks for it** or wants a second model to cross-check a search. Load `codex-research`; it runs read-only with live web search outside the repo. Verify key claims before reporting them.
 

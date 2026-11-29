@@ -1,0 +1,61 @@
+---
+name: codex
+description: Delegate a task to OpenAI Codex (GPT) as a subagent through the Codex desktop app's CLI, so the work runs on the user's ChatGPT quota instead of Claude tokens. Load when a task discussed with the user is settled and you are about to offer Codex, when the user agrees to or asks to "use Codex / GPT / OpenAI", or before briefing, running or checking a Codex run. Fits self-contained tasks — features, bug fixes, tests, refactors, scenes and 3D integration, web research, repo exploration and review. Not for image generation (agy) or design decisions that belong to the user.
+---
+
+# Codex as a subagent
+
+Codex is signed in through its desktop app (`~/.codex/auth.json`) and has its own harness in this repo (`AGENTS.md`, `.codex/`) with the same rules and Git workflow as CLAUDE.md. Your job is to route, brief and check, not to redo the work: every file you read and every diff you open spends the Claude tokens delegation exists to save.
+
+`scripts/agent/codex-task.ps1` does the whole call. It finds the newest bundled `codex.exe`, sends the brief on stdin as UTF-8, appends a delegation contract for the mode (no questions to the user, a report under 300 words, mode rules and report format), and prints a one-line header plus Codex's final report.
+
+## Ask first
+
+The working loop: discuss the task with the user until it is settled, then ask, then delegate. Never start a Codex run on your own initiative. Once the task is settled, send one `AskUserQuestion` card that names the task and the mode ("Hand <task> to Codex in write mode?"). Offer two options: Codex, and doing it yourself. Put your recommendation first, using the table and the keep-for-yourself list below. Skip the card only when the user already said, for this task, which one does it. One yes covers that task and its follow-up runs, not later tasks.
+
+## Route
+
+| Task | Mode | Where Codex works |
+|---|---|---|
+| Web research, cross-checking a search | `research` | empty `-OutDir`, read-only, no repo |
+| "Where is X, how does it connect to Y", reviewing a diff or a plan | `read` | repo root, read-only |
+| Feature, bug fix, test, refactor, scene or 3D work, docs | `write` | worktree `.godot/agent-work/<topic>` on `codex/<topic>`, lands on `origin/main` itself |
+
+Recommend doing it yourself for work that depends on this conversation's context and cannot be briefed in a page, and for one-line edits cheaper to do than to brief. Design discussion, the user's decisions and the hands-on handoff always stay with you. Split a large task into independent write tasks with separate topics and files; run them in parallel, never two on the same files.
+
+## Brief
+
+Write it to `<scratchpad>\codex-<topic>\brief.md`. Codex sees nothing of this conversation, so include: the goal, the user's decisions that bind the work, the files or systems involved (paths you already know save Codex time), constraints, and what done looks like. Don't repeat project rules; Codex reads AGENTS.md, and the script adds the contract. Never put the user's personal details in a brief.
+
+## Call
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic <topic> -BriefFile "<scratchpad>\codex-<topic>\brief.md" -OutDir "<scratchpad>\codex-<topic>\run1"
+```
+
+- Always use `run_in_background` and wait for the notification; waiting costs no tokens. Don't poll, don't read `codex.log` unless the run failed.
+- `-OutDir` must be new or empty and outside the repo. Use `run2`, `run3` for follow-ups.
+- Follow-up on a write task: same `-Topic`, `-Resume <session id from the header>`, a brief with only the new instruction. Research and read runs are not saved; start a new run that quotes the earlier answer.
+- `-Effort low|medium|high|xhigh` (default `high` from `~/.codex/config.toml`): `medium` for research and small fixes. `-Model <slug>` to override.
+- The first Godot run in a new worktree imports the project from scratch (about three minutes for one small test).
+- Git staging, commits and pushes leave the sandbox. Codex requests them and automatic review (`--approve-for-me`) approves them, so a report listing those escalations is normal. Denied reads of the global Git ignore file are harmless noise.
+
+## Check (key points only)
+
+Trust the report's test results and source quotes. Spend tokens only on what a decision or the user's next step rests on:
+
+- **write, Status LANDED**: run `git log --oneline origin/main -5` and `git diff --stat <first>^..<last>` on the reported commits. Read the diff only where the report lists risks or the stat touches save code, version constants (`generation_version`, `VERSION`), `core/` contracts or `core/save_scene_catalog.gd`. Then `git fetch` and `git merge --ff-only origin/main` here when this checkout has no unpushed commits.
+- **write, BLOCKED or NEEDS_DECISION**: relay the blocker or the decision to the user (an `AskUserQuestion` card for a decision), then resume with the answer.
+- **research / read**: check only the one or two claims a decision rests on (open the quoted source, or the cited file:line).
+- Tell the user which points you checked and that the rest is Codex's report, unchecked. Pass on its hands-on checklist as the playground handoff.
+
+## Clean up
+
+After a write task lands or is abandoned: `git worktree remove .godot/agent-work/<topic>` and `git branch -D codex/<topic>`. These are yours to remove because the script created them. Leave other worktrees alone.
+
+## Troubleshooting
+
+- `codex-task: Codex CLI not found`: the user must install or open the Codex desktop app once.
+- Sign-in or quota errors in the log: the user fixes them in the Codex app.
+- A sandbox or approval denial in the report: tell the user the exact command. Never add `--dangerously-bypass-approvals-and-sandbox`.
+- The `computer_use.windows.always_allowed_app_ids` warning comes from the user's `config.toml` and is harmless.
