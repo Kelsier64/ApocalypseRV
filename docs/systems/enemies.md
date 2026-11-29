@@ -11,7 +11,7 @@ Raker、油桶人、Slender Speaker、白影、黑影、Crawler 遭遇，以及�
 | 油桶人與爆炸 | 正式；油桶偽裝、喚醒追逐、近距離倒數／接觸／致命槍傷爆炸，遮擋與傷害；普通油桶也支援車撞爆炸 | [barrel man](../../enemies/barrel_man.gd)、[explosion](../../enemies/barrel_explosion.gd)、[playground](../../tests/playgrounds/barrel_man_playground.tscn) |
 | Slender Speaker | 正式；霧天森林生成、視覺搜尋／記憶／追蹤、追車與繞車、逐片拆殼、跨車艙伸手、抓取抬升／處決、撞倒樹木；目前無敵 | [giant](../../enemies/slender_speaker/slender_speaker.gd)、[encounter](../../enemies/slender_speaker/slender_speaker_encounter.gd)、[playground](../../tests/playgrounds/slender_speaker_playground.tscn) |
 | 怪物聲音 | 正式；白影、黑影、Raker、油桶人的特徵聲與 Slender Speaker 腳步，決定何時暴露位置 | [footfalls](../../enemies/monster_footfalls.gd)、[monster audio playground](../../tests/playgrounds/monster_audio_playground.tscn) |
-| Crawler／Reverse Crawler | 昏暗或有霧時在戶外遠處橫爬的無傷遭遇，兩種姿勢共用 Raker 外觀和音效 | [遭遇控制器](../../world/crawler_encounter.gd)、[試玩場](../../tests/playgrounds/crawler_encounter_playground.tscn) |
+| Crawler／Reverse Crawler | 夜間開手電筒，或白天起霧時，在戶外遠處橫爬的無傷遭遇，兩種姿勢共用 Raker 外觀和音效 | [遭遇控制器](../../world/crawler_encounter.gd)、[試玩場](../../tests/playgrounds/crawler_encounter_playground.tscn) |
 
 一般怪物會繞行固定物品；設備的支撐被拆毀後會掉落。巨人另有直接砸擊設備的傷害規則，不能將「一般怪物不主動傷害 Item」套用到所有攻擊。細節以 [Monster](../../enemies/monster.gd) 與 [巨人砸擊](../../enemies/slender_speaker/slender_speaker_parked_attack.gd) 為準。
 
@@ -25,9 +25,9 @@ Raker、油桶人、Slender Speaker、白影、黑影、Crawler 遭遇，以及�
 
 ### 爬行者遭遇
 
-戶外自然光低於爬行者的門檻，或有效霧量達小霧（含偏離公路的霧）時才能出現。只有陰天、雨、沙塵或常駐遠景霧不會開放遭遇。等待只累計在有正常玩家視角且符合條件的遊玩時間。首次等待約 45–85 秒，成功後間隔約 110–190 秒，找不到路線會稍候再試。同時最多一隻，腹部朝下和朝上各有機會。
+戶外天色夠暗時，手上有亮著的手電筒才會累計等待，夜霧也採用這個條件。天色仍亮時，有效霧量達小霧（含偏離公路的霧）就可以出現。只有陰天、雨、沙塵或常駐遠景霧不會開放遭遇。等待只累計在有正常玩家視角且符合條件的遊玩時間。首次找路約需要 11–21 秒的夜間手電筒使用時間，或 45–85 秒的白天起霧時間。成功後間隔約 110–190 秒，找不到路線會稍候再試。同時最多一隻，腹部朝下和朝上各有機會。
 
-路線是有地面支撐和淨空的橫越，兩端選在鏡頭外、遮蔽物後或霧的可見範圍外。深夜會從約 16–18 公尺掠過，微亮時距離拉遠，白天有霧時依霧距調整，最遠約 38 公尺。深夜極弱的補光只照到爬行者，讓輪廓仍可瞥見，並隨距離淡掉。移動播放既有 Raker 腳步，掠過前播放一聲低吼或喀聲。過近、離遠、死亡或轉入獨立室內會清除。場景無戰鬥 AI、碰撞或命中區域，玩家的 HP 與 SAN 照常運作。正式遭遇及倒數隨戶外世界釋放，不納入檢查點。
+路線是有地面支撐和淨空的橫越，兩端選在鏡頭外、遮蔽物後或霧的可見範圍外。夜間以手電筒的實際光束方向和遮擋選點，從約 16–20 公尺外掠過光束遠端。玩家移開或關掉手電筒時，爬行者會繼續沿原路通過，亮度隨現場光照改變。白天有霧時依霧距調整，最遠約 38 公尺。移動播放既有 Raker 腳步，掠過前播放一聲低吼或喀聲。過近、離遠、死亡或轉入獨立室內會清除。場景無戰鬥 AI、碰撞或命中區域，玩家的 HP 與 SAN 照常運作。正式遭遇及倒數隨戶外世界釋放，不納入檢查點。
 
 ### 白影
 

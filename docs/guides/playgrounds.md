@@ -142,7 +142,7 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 | [monster_model_playground](../../tests/playgrounds/monster_model_playground.tscn) | 上列正式 Raker 戰鬥近景 | 沿用追擊場；F6 傷害閃白、R 重設。 |
 | [monster_boarding_playground](../../tests/playgrounds/monster_boarding_playground.tscn) | 正式掛車／破門／砸頂；車板 HP 與握力提高方便觀察 | F6 門降至 15 HP、F5 屋頂降至 15 HP、F7 耗盡握力；F2 為腳本車體運動。 |
 | [monster_cabin_playground](../../tests/playgrounds/monster_cabin_playground.tscn) | 正式破口進車／車內追擊；目標板件 15 HP | 預設破側門、F3 屋頂落入、F4 玩家移車外、R 重設；隱藏屋頂外觀但保留碰撞。 |
-| [crawler_encounter_playground](../../tests/playgrounds/crawler_encounter_playground.tscn) | 正式爬行者遭遇、第一人稱、日夜和霧 | Esc → Playground 切 Night／Fog／Clear daylight，重播任一種爬行者。 |
+| [crawler_encounter_playground](../../tests/playgrounds/crawler_encounter_playground.tscn) | 正式爬行者遭遇、手電筒與白天霧天 | Night 按滑鼠右鍵開燈。Esc → Playground 切換情境並重播任一種爬行者。 |
 | [crawler_playground](../../tests/playgrounds/crawler_playground.tscn) | 腹部朝下的四肢步態近看 | 左右繞看、Space 待機／爬行、Tab Raker 對照、R 重設。 |
 | [reverse_crawler_playground](../../tests/playgrounds/reverse_crawler_playground.tscn) | 腹部朝上的四肢步態近看 | 與 Crawler 相同操作。 |
 | [barrel_man_playground](../../tests/playgrounds/barrel_man_playground.tscn) | 正式油桶人／油桶爆炸，玩家、車撞、追車及坡面 | F1 動畫、F2 手動、F3 玩家回放、F4 車撞、F5 追車、F7 坡面、F8 感應、F10 普通桶、F11 駕駛 POV。 |
@@ -173,7 +173,7 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 
 `godot --path . res://tests/playgrounds/crawler_encounter_playground.tscn -- --scenario=Night`
 
-使用正式玩家、光照、霧與遭遇邏輯。Night 和 Fog 開場約兩秒後開始找路，Clear daylight 可驗證白天無霧時等待。Esc → Playground 可選情境或重播任一種爬行者，關閉選單後開始。先辨認腳步和叫聲的方向，再試著看到遠處橫越的輪廓。可以追過去確認靠近也不會受傷。
+使用正式玩家、手電筒、霧與遭遇邏輯。Night 開場手電筒關閉，按滑鼠右鍵開燈，朝前照，看光束遠端有沒有東西橫爬過去。Fog 開場即找路，Clear daylight 可驗證晴天即使開手電筒也不會觸發。Esc → Playground 可選情境或排入任一種爬行者，關閉選單後符合條件才開始。可以聽腳步與叫聲的方向，再追過去確認靠近也不會受傷。
 
 Night 和 Fog 可加 `--capture`，將固定視角的橫越截圖輸出到 `.godot/crawler-encounter/`。觸發、聲音和清除規則見[爬行者遭遇](../systems/enemies.md#爬行者遭遇)。
 

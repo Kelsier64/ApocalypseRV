@@ -13,6 +13,7 @@ const DARK_DAYLIGHT := 0.24
 const DARK_DISTANCE := Vector2(17.0, 24.0)
 const FOG_DISTANCE_MAX := 36.0
 const FIRST_DELAY := Vector2(45.0, 85.0)
+const FLASHLIGHT_FIRST_DELAY_RATE := 4.0
 const COOLDOWN := Vector2(110.0, 190.0)
 const RETRY_DELAY := Vector2(12.0, 22.0)
 const SPEED := 3.6
@@ -40,6 +41,7 @@ var _segment := 0
 var _along := 0.0
 var _cue_in := 0.0
 var _delay := 0.0
+var _first_attempt := true
 var _queued_variant := -1
 
 
@@ -69,11 +71,16 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var daylight := _clock.daylight()
-	var fog := _clock.effective_visual_weather().z
-	if daylight > DARK_DAYLIGHT and fog < WorldWeather.FOG_LIGHT: return
-	_delay -= delta
+	var beam: SpotLight3D
+	if daylight <= DARK_DAYLIGHT:
+		beam = _active_flashlight_beam(player)
+		if beam == null: return
+	elif _clock.effective_visual_weather().z < WorldWeather.FOG_LIGHT:
+		return
+	_delay -= delta * (FLASHLIGHT_FIRST_DELAY_RATE if beam != null and _first_attempt else 1.0)
 	if _delay > 0.0: return
-	if _try_crossing(camera, player, daylight):
+	_first_attempt = false
+	if _try_crossing(camera, player, daylight, beam):
 		_delay = rng.randf_range(COOLDOWN.x, COOLDOWN.y)
 	else:
 		_delay = rng.randf_range(RETRY_DELAY.x, RETRY_DELAY.y)
@@ -87,17 +94,24 @@ func _outdoors_available(player: CharacterBody3D) -> bool:
 		and PlayerSurvival.simulation_active(player)
 
 
-func _try_crossing(camera: Camera3D, player: Node3D, daylight: float) -> bool:
+func _active_flashlight_beam(player: CharacterBody3D) -> SpotLight3D:
+	var held := player.held_item_node as Flashlight
+	if not is_instance_valid(held): return null
+	var beam := held.get_node("Beam") as SpotLight3D
+	return beam if beam.is_visible_in_tree() and beam.light_energy > 0.0 else null
+
+
+func _try_crossing(camera: Camera3D, player: Node3D, daylight: float, beam: SpotLight3D) -> bool:
 	var eye := camera.get_camera_transform()
-	var forward := -eye.basis.z
+	var forward := -beam.global_basis.z if beam != null else -eye.basis.z
 	forward.y = 0.0
 	if forward.length_squared() < 0.1: return false
 	var environment := _clock.environment
 	var fog_end := environment.fog_depth_end if environment != null else INF
 	var distance := minf(FOG_DISTANCE_MAX, fog_end * 0.73)
-	if daylight <= DARK_DAYLIGHT:
+	if beam != null:
 		var dark_distance := lerpf(DARK_DISTANCE.x, DARK_DISTANCE.y, daylight / DARK_DAYLIGHT)
-		distance = minf(distance, dark_distance)
+		distance = minf(distance, minf(dark_distance, beam.spot_range * 0.80))
 	if distance < MIN_PLAYER_DISTANCE + 3.0 or distance + 2.0 >= fog_end: return false
 
 	var space := get_world_3d().direct_space_state
@@ -110,6 +124,7 @@ func _try_crossing(camera: Camera3D, player: Node3D, daylight: float) -> bool:
 		var silhouette := ground + SIGHT_HEIGHT
 		if not Perception.point_in_frame(camera, silhouette, Rect2(0.08, 0.12, 0.84, 0.82)): continue
 		if not Perception.clear_sight(camera, player, silhouette): continue
+		if beam != null and not ApparitionLightExposure.is_exposed(self, [silhouette], [beam]): continue
 
 		var entry := _trace_side(space, camera, player, ground, -side, distance, fog_end)
 		if entry.is_empty(): continue
@@ -200,7 +215,6 @@ func _move_crawler(camera: Camera3D, delta: float) -> void:
 	if _segment == _route.size() - 1:
 		_clear()
 		return
-	crawler.get_node("BodyMesh").update_silhouette(eye, _clock.daylight())
 	if _cue_in >= 0.0:
 		_cue_in -= delta
 		if _cue_in <= 0.0:

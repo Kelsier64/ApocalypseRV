@@ -3,6 +3,7 @@ extends Node3D
 
 const SCENARIOS := ["Night", "Fog", "Clear daylight"]
 const Perception := preload("res://core/apparition_perception.gd")
+const FLASHLIGHT := "res://props/flashlight.tscn"
 
 var player: CharacterBody3D
 var clock := WorldClock.new()
@@ -21,6 +22,7 @@ func _ready() -> void:
 			child.name = child.get_class()
 	player = PlaygroundStage.player(self, Vector3(0, 0.08, 14))
 	player.name = "Player"
+	player.add_item(ItemNames.FLASHLIGHT, false, FLASHLIGHT)
 	clock.name = "WorldClock"
 	clock.running = false
 	clock.weather_running = false
@@ -32,12 +34,13 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	controls.buttons([["Replay Crawler", _replay.bind(0)], ["Replay Reverse Crawler", _replay.bind(1)]])
-	controls.note("Close the menu to start. Listen for movement to either side, then look for the silhouette.")
+	controls.note("RMB toggles the flashlight. At night, aim down the road and watch the far end of the beam.")
 	controls.readout("Encounter", func() -> String:
 		return encounter.crawler.monster_name if is_instance_valid(encounter.crawler) else "Waiting")
-	await get_tree().create_timer(2.0, false).timeout
-	if not is_instance_valid(encounter.crawler): _replay(1 if scenario == "Fog" else 0)
-	if "--capture" in OS.get_cmdline_user_args(): _capture()
+	_replay(1 if scenario == "Fog" else 0)
+	if "--capture" in OS.get_cmdline_user_args():
+		if scenario == "Night": player._toggle_flashlight()
+		_capture()
 
 
 func _replay(variant: int) -> void:

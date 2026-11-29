@@ -18,9 +18,10 @@ func check(ok: bool, message: String) -> void:
 
 func run() -> void:
 	var clear := _stage("Clear daylight")
+	clear.player._toggle_flashlight()
 	_replay_button(clear, "Replay Crawler")
 	for frame in range(8): await physics_frame
-	check(clear.encounter.crawler == null, "Ordinary daytime haze does not trigger a crossing")
+	check(clear.encounter.crawler == null, "A flashlight and ordinary daytime haze do not trigger a crossing")
 	clear.clock.weather.sample_override = Vector3(0, 2, 0)
 	clear.clock.apply_time()
 	for frame in range(8): await physics_frame
@@ -40,9 +41,10 @@ func run() -> void:
 	clear.free()
 
 	await _check_pass("Night", 0)
+	await _check_pass("Night", 1)
 	await _check_pass("Fog", 1)
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
-	if failures.is_empty(): print("PASS: both crawler crossings are weather-gated, positional, harmless and transient")
+	if failures.is_empty(): print("PASS: both crawler crossings use the night flashlight or daytime fog and stay harmless")
 	quit(0 if failures.is_empty() else 1)
 
 
@@ -73,7 +75,18 @@ func _check_pass(scenario: String, variant: int) -> void:
 	var hp: float = player.current_player_health
 	var san: float = player.survival.san
 	var hunger: float = player.survival.hunger
+	var night := scenario == "Night"
 	_replay_button(stage, "Replay Crawler" if variant == 0 else "Replay Reverse Crawler")
+	if night:
+		for frame in range(8): await physics_frame
+		check(encounter.crawler == null and encounter._delay == 0.0, "Night waits for the held flashlight")
+		stage.clock.weather.sample_override = Vector3(0, 0, WorldWeather.FOG_HEAVY)
+		stage.clock.apply_time()
+		for frame in range(8): await physics_frame
+		check(encounter.crawler == null and encounter._delay == 0.0, "Night fog still waits for the held flashlight")
+		stage.clock.weather.sample_override = Vector3.ZERO
+		stage.clock.apply_time()
+		player._toggle_flashlight()
 	for frame in range(10):
 		await physics_frame
 		if encounter.crawler != null: break
@@ -87,26 +100,39 @@ func _check_pass(scenario: String, variant: int) -> void:
 		and crawler.collision_layer == 0 and crawler.collision_mask == 0 and crawler.get_node_or_null("HitBox") == null,
 		"A crossing cannot participate in combat, vehicle collisions or the normal monster loop")
 	var route := encounter._route
+	var beam := encounter._active_flashlight_beam(player)
+	check((beam != null) == night, "Only the night run needs a lit flashlight")
 	for endpoint in [route[0], route[-1]]:
 		var point: Vector3 = endpoint + CrawlerEncounter.SIGHT_HEIGHT
 		check(not camera.is_position_in_frustum(point) or camera.global_position.distance_to(point) > stage.clock.environment.fog_depth_end,
 			"On open ground the crossing starts and ends out of frame or past the fog horizon")
 	var visible := false
+	var illuminated := false
 	var heard_step := false
 	var heard_call := false
 	var sfx := root.get_node("Sfx")
 	for frame in range(Engine.physics_ticks_per_second * 32):
 		await physics_frame
 		if not is_instance_valid(encounter.crawler): break
-		visible = visible or camera.is_position_in_frustum(crawler.global_position + Vector3.UP * 0.8)
+		var silhouette := crawler.global_position + Vector3.UP * 0.8
+		if camera.is_position_in_frustum(silhouette):
+			visible = true
+			if beam != null and not illuminated:
+				illuminated = ApparitionLightExposure.is_exposed(encounter, [silhouette], [beam])
 		for voice in sfx._sources:
 			if sfx._sources[voice] != crawler: continue
 			heard_step = heard_step or voice.stream in STEP.samples
 			heard_call = heard_call or voice.stream in CrawlerEncounter.GROWL.samples \
 				or voice.stream in CrawlerEncounter.CLICK.samples
-		if visible and heard_step and heard_call: break
+		if visible and heard_step and heard_call and (not night or illuminated): break
 	check(visible and heard_step and heard_call, scenario + " crosses the player's view with Raker steps and a vocal")
+	if night:
+		check(illuminated, "The night crossing passes through the actual flashlight beam")
 	if variant == 0:
+		player._toggle_flashlight()
+		await physics_frame
+		check(encounter.crawler == crawler and not beam.is_visible_in_tree(),
+			"Switching off the flashlight during a crossing leaves the crawler on its route")
 		# Catching up makes it leave, and cannot cause an attack.
 		if is_instance_valid(encounter.crawler):
 			player.global_position = crawler.global_position + Vector3.UP

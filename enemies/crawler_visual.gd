@@ -3,7 +3,6 @@ extends Node3D
 const FOOTSTEP: SoundEvent = preload("res://assets/audio/events/raker/step.tres")
 const STRIDE := 0.64
 const STANCE := 0.65
-const SILHOUETTE_LIGHT_ENERGY := 0.085
 var skeleton: Skeleton3D
 var actor: Crawler
 var bones: Dictionary = {}
@@ -12,7 +11,6 @@ var breathing := 0.0
 var gait_weight := 0.0
 var _footfalls := MonsterFootfalls.new({&"crawl": [[0.0, 0], [0.5, 1]]})
 @onready var _sfx := get_node("/root/Sfx")
-@onready var _silhouette: OmniLight3D = $SilhouetteFill
 ## Used only by the inspection scene; negative means actual actor velocity.
 var preview_speed := -1.0
 
@@ -22,23 +20,9 @@ func _ready() -> void:
 	animation_player.stop()
 	animation_player.active = false
 	skeleton = $Model.find_child("Skeleton3D", true, false)
-	for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D", true, false):
-		mesh.layers |= _silhouette.light_cull_mask
 	for index in skeleton.get_bone_count():
 		bones[skeleton.get_bone_name(index)] = index
 	pose(0.0, 0.0)
-
-## A very low fill on the skin keeps a faint shape in fully black conditions.
-## The scene's fog and occlusion still obscure the lit mesh.
-func update_silhouette(eye: Vector3, daylight: float) -> void:
-	var to_eye := eye - global_position
-	var distance_fade := 1.0 - smoothstep(18.0, 27.0, to_eye.length())
-	var dark_fade := 1.0 - smoothstep(0.0, 0.12, daylight)
-	_silhouette.light_energy = SILHOUETTE_LIGHT_ENERGY * distance_fade * dark_fade
-	_silhouette.visible = _silhouette.light_energy > 0.0
-	if not _silhouette.visible: return
-	var toward := to_eye.slide(Vector3.UP).normalized()
-	_silhouette.global_position = global_position + toward * 1.4 + toward.cross(Vector3.UP) + Vector3.UP * 1.6
 
 func _process(delta: float) -> void:
 	var speed := Vector2(actor.velocity.x, actor.velocity.z).length()
