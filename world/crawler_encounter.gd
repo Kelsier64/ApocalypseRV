@@ -3,10 +3,7 @@ class_name CrawlerEncounter
 ## Stages one outdoor crossing in the player's view and owns any pursuit.
 
 const Perception := preload("res://core/apparition_perception.gd")
-const VARIANTS := [
-	preload("res://enemies/crawler.tscn"),
-	preload("res://enemies/reverse_crawler.tscn"),
-]
+const REVERSE_CRAWLER := preload("res://enemies/reverse_crawler.tscn")
 const GROWL: SoundEvent = preload("res://assets/audio/events/raker/growl.tres")
 const CLICK: SoundEvent = preload("res://assets/audio/events/raker/click.tres")
 const DARK_DAYLIGHT := 0.24
@@ -57,7 +54,6 @@ var _exit_blocked := false
 var _last_seen := Vector3.ZERO
 var _lost_for := 0.0
 var _first_attempt := true
-var _queued_variant := -1
 
 
 func _ready() -> void:
@@ -66,9 +62,8 @@ func _ready() -> void:
 
 
 ## Preview the next eligible pass using the production placement and weather rules.
-func queue_pass(variant: int) -> void:
+func queue_pass() -> void:
 	_clear()
-	_queued_variant = variant
 	_delay = 0.0
 
 
@@ -243,8 +238,7 @@ func _begin(route: PackedVector3Array, midpoint_index: int, at_night: bool) -> v
 	_cue_in = CUE_LEAD
 	_visible_for = 0.0
 	_witnessed = false
-	var variant := _queued_variant if _queued_variant in [0, 1] else rng.randi_range(0, VARIANTS.size() - 1)
-	crawler = VARIANTS[variant].instantiate()
+	crawler = REVERSE_CRAWLER.instantiate()
 	_ground_offset = Vector3.UP * crawler.get_node("BodyMesh").position.y
 	crawler.position = to_local(route[0] - _ground_offset)
 	add_child(crawler)
@@ -295,7 +289,6 @@ func _watch_reveal(camera: Camera3D, player: Node3D, beam: SpotLight3D, delta: f
 	_visible_for = _visible_for + delta if lit else 0.0
 	if _visible_for >= VISIBLE_SECONDS:
 		_witnessed = true
-		_queued_variant = -1
 
 
 func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> void:
@@ -319,7 +312,6 @@ func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> vo
 func _pursue_player(camera: Camera3D, player: CharacterBody3D, sees_player: bool, delta: float) -> void:
 	if not crawler.pursuing:
 		crawler.begin_pursuit()
-		_queued_variant = -1
 		_sfx.play(GROWL, crawler, Vector3(0, 0.62, -0.85))
 	if sees_player:
 		_last_seen = player.global_position

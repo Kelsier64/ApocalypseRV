@@ -1,6 +1,6 @@
 # 敵人與遭遇
 
-Raker、油桶人、Slender Speaker、白影、黑影、Crawler 遭遇，以及攀車、選敵與偏行壓迫。程式在 [enemies/](../../enemies/)；偏行判定在 [world/deviation_pressure.gd](../../world/deviation_pressure.gd)。
+Raker、油桶人、Slender Speaker、白影、黑影、Reverse Crawler 遭遇，以及攀車、選敵與偏行壓迫。程式在 [enemies/](../../enemies/)；偏行判定在 [world/deviation_pressure.gd](../../world/deviation_pressure.gd)。
 
 ## 功能一覽
 
@@ -11,7 +11,7 @@ Raker、油桶人、Slender Speaker、白影、黑影、Crawler 遭遇，以及�
 | 油桶人與爆炸 | 正式；油桶偽裝、喚醒追逐、近距離倒數／接觸／致命槍傷爆炸，遮擋與傷害；普通油桶也支援車撞爆炸 | [barrel man](../../enemies/barrel_man.gd)、[explosion](../../enemies/barrel_explosion.gd)、[playground](../../tests/playgrounds/barrel_man_playground.tscn) |
 | Slender Speaker | 正式；霧天森林生成、視覺搜尋／記憶／追蹤、追車與繞車、逐片拆殼、跨車艙伸手、抓取抬升／處決、撞倒樹木；目前無敵 | [giant](../../enemies/slender_speaker/slender_speaker.gd)、[encounter](../../enemies/slender_speaker/slender_speaker_encounter.gd)、[playground](../../tests/playgrounds/slender_speaker_playground.tscn) |
 | 怪物聲音 | 正式；白影、黑影、Raker、油桶人的特徵聲與 Slender Speaker 腳步，決定何時暴露位置 | [footfalls](../../enemies/monster_footfalls.gd)、[monster audio playground](../../tests/playgrounds/monster_audio_playground.tscn) |
-| Crawler／Reverse Crawler | 夜間開手電筒或白天起霧時，在公路或野外步行者面前橫爬。靠太近會立即追逐，碰到即死。兩種姿勢共用 Raker 外觀和音效 | [遭遇控制器](../../world/crawler_encounter.gd)、[追逐](../../enemies/crawler.gd)、[試玩場](../../tests/playgrounds/crawler_encounter_playground.tscn) |
+| Reverse Crawler | 夜間開手電筒或白天起霧時，在公路或野外步行者面前以腹部朝上的姿勢橫爬，沿用 Raker 外觀和音效。靠太近會立即追逐，碰到即死 | [遭遇控制器](../../world/crawler_encounter.gd)、[追逐](../../enemies/crawler.gd)、[試玩場](../../tests/playgrounds/crawler_encounter_playground.tscn) |
 
 一般怪物會繞行固定物品；設備的支撐被拆毀後會掉落。巨人另有直接砸擊設備的傷害規則，不能將「一般怪物不主動傷害 Item」套用到所有攻擊。細節以 [Monster](../../enemies/monster.gd) 與 [巨人砸擊](../../enemies/slender_speaker/slender_speaker_parked_attack.gd) 為準。
 
@@ -25,7 +25,7 @@ Raker、油桶人、Slender Speaker、白影、黑影、Crawler 遭遇，以及�
 
 ### 爬行者遭遇
 
-戶外天色夠暗時，手上有亮著的手電筒才會累計等待，夜霧也採用這個條件。天色仍亮時，有效霧量達小霧（含偏離公路的霧）就可以出現。只有陰天、雨、沙塵或常駐遠景霧不會開放遭遇。等待只累計在有正常視角、踩在地面上且正在移動的時間。首次找路約需要 11–21 秒的夜間手電筒步行時間，或 45–85 秒的白天起霧步行時間。成功後間隔約 110–190 秒，找不到路線會稍候再試。同時最多一隻，腹部朝下和朝上各有機會。
+戶外天色夠暗時，手上有亮著的手電筒才會累計等待，夜霧也採用這個條件。天色仍亮時，有效霧量達小霧（含偏離公路的霧）就可以出現。只有陰天、雨、沙塵或常駐遠景霧不會開放遭遇。等待只累計在有正常視角、踩在地面上且正在移動的時間。首次找路約需要 11–21 秒的夜間手電筒步行時間，或 45–85 秒的白天起霧步行時間。成功後間隔約 110–190 秒，找不到路線會在 12–22 秒後重試。同時最多一隻 Reverse Crawler。
 
 遭遇用當下的視角、光束和步行方向，在前方選一段可見的橫越。夜間瞄準約 17 公尺的光束遠端，白天依有效霧距調整。公路與野外用同一套地面、坡度、淨空和視線檢查，進出可借用樹幹、地勢、霧或光束邊界。先播放一聲 Raker 喀聲，爬行者稍後從遮蔽處爬出，腳步沿用 Raker。短暫轉頭錯過輪廓時，延後幾秒等下一個可見的機會。
 

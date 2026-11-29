@@ -19,7 +19,7 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	var clear := _stage("Clear daylight")
 	clear.player._toggle_flashlight()
-	_replay_button(clear, "Replay Crawler")
+	_replay_button(clear)
 	Input.action_press("move_forward")
 	for frame in range(30): await physics_frame
 	check(clear.encounter.crawler == null, "A flashlight and ordinary daytime haze do not trigger a crossing")
@@ -35,12 +35,12 @@ func run() -> void:
 	Input.action_release("move_forward")
 	clear.free()
 
-	await _check_pass("Night", 0, true)
-	await _check_pass("Woodland", 1, true)
-	await _check_pass("Fog", 1, false)
+	await _check_pass("Night", true)
+	await _check_pass("Woodland", true)
+	await _check_pass("Fog", false)
 	await _check_missed_reveal()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
-	if failures.is_empty(): print("PASS: crawlers cross into view and immediately pursue a nearby unobstructed player")
+	if failures.is_empty(): print("PASS: the Reverse Crawler crosses into view and pursues a nearby unobstructed player")
 	quit(0 if failures.is_empty() else 1)
 
 
@@ -64,25 +64,25 @@ func _wall(stage: Node3D, at: Vector3) -> StaticBody3D:
 	return wall
 
 
-func _replay_button(stage: Node3D, title: String) -> void:
+func _replay_button(stage: Node3D) -> void:
 	var page := VBoxContainer.new()
 	stage.add_child(page)
 	stage.controls.build(page)
 	for button in page.find_children("*", "Button", true, false):
-		if button.text == title:
+		if button.text == "Replay Reverse Crawler":
 			button.pressed.emit()
 			return
-	check(false, "Playground offers " + title)
+	check(false, "Playground offers Replay Reverse Crawler")
 
 
-func _check_pass(scenario: String, variant: int, try_pursuit: bool) -> void:
+func _check_pass(scenario: String, try_pursuit: bool) -> void:
 	var stage := _stage(scenario)
 	var encounter: CrawlerEncounter = stage.encounter
 	var player: CharacterBody3D = stage.player
 	var camera: Camera3D = player.camera
 	var hp: float = player.current_player_health
 	var night: bool = stage.night
-	_replay_button(stage, "Replay Crawler" if variant == 0 else "Replay Reverse Crawler")
+	_replay_button(stage)
 	if scenario == "Night":
 		Input.action_press("move_forward")
 		for frame in range(25): await physics_frame
@@ -107,7 +107,7 @@ func _check_pass(scenario: String, variant: int, try_pursuit: bool) -> void:
 		Input.action_release("move_forward")
 		stage.free()
 		return
-	check(crawler.scene_file_path == CrawlerEncounter.VARIANTS[variant].resource_path, scenario + " selects the requested variant")
+	check(crawler.scene_file_path == "res://enemies/reverse_crawler.tscn", scenario + " spawns the Reverse Crawler")
 	check(not crawler.is_in_group(Groups.MONSTERS) and not crawler.is_physics_processing() \
 		and crawler.collision_layer == 0 and crawler.collision_mask == 0 and crawler.get_node_or_null("HitBox") == null,
 		"The crossing does not yet participate in combat or physical contact")

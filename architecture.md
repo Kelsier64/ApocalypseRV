@@ -37,7 +37,7 @@ MainWorld
 │   └── InteriorViewport    獨立 World3D，僅探索時存在
 │       └── PoiInterior     房間／走廊／導航／WorldEntities／室內玩家
 ├── WorldClock              自然天氣與顯示霧合成
-├── CrawlerEncounter        管理戶外橫爬與近距離追逐
+├── CrawlerEncounter        管理 Reverse Crawler 的戶外橫爬與追逐
 ├── DarkAdaptation          依局部亮度的灰階顯示、視圖與距離設定
 ├── DeviationPressure       偏行判定、真實秒數事件與額外刷新
 ├── NewRv

@@ -37,13 +37,13 @@ func _ready() -> void:
 	add_child(encounter)
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
-	controls.buttons([["Replay Crawler", _replay.bind(0)], ["Replay Reverse Crawler", _replay.bind(1)]])
+	controls.button("Replay Reverse Crawler", _replay)
 	controls.note("RMB turns on the flashlight. Walk forward with W. Move toward the crawler after it crosses to test pursuit.")
 	controls.readout("Encounter", func() -> String:
 		if not is_instance_valid(encounter.crawler): return "Waiting"
 		if encounter.crawler.pursuing: return "%s pursuing" % encounter.crawler.monster_name
 		return encounter.crawler.monster_name)
-	_replay(1 if scenario == "Fog" else 0)
+	_replay()
 	if "--capture" in OS.get_cmdline_user_args():
 		if night: player._toggle_flashlight()
 		Input.action_press("move_forward")
@@ -71,9 +71,9 @@ func _plant_woodland(center_x: float) -> void:
 		add_child(mesh)
 
 
-func _replay(variant: int) -> void:
+func _replay() -> void:
 	encounter.rng.seed = 218
-	encounter.queue_pass(variant)
+	encounter.queue_pass()
 
 
 func _capture() -> void:
