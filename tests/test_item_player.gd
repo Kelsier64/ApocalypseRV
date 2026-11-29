@@ -1361,9 +1361,16 @@ func check_flashlight_viewmodel() -> void:
 		view.update_view()
 		check(view.active, "Flashlight returns to its viewmodel after grab ownership ends")
 	var level_height: float = actor.to_local(held.global_position).y
-	actor.camera.rotation.x = 1.0
-	await steps(20)
-	check(beam.global_basis.z.normalized().dot(actor.camera.global_basis.z.normalized()) > .99, "The real flashlight follows a steep upward look")
+	var spill := beam.get_node("Spill") as SpotLight3D
+	check(beam.light_volumetric_fog_energy == 0.0 and spill.light_volumetric_fog_energy > 0.0, "Only the flashlight spill illuminates volumetric fog")
+	var level_yaw := actor.rotation.y
+	actor.rotation.y += deg_to_rad(29)
+	for pitch in [0.0, 12.0, 32.0, 55.0, 79.0, -25.0, -65.0]:
+		actor.camera.rotation.x = deg_to_rad(pitch)
+		await steps()
+		var view_axis: Vector3 = actor.camera.get_camera_transform().basis.z.normalized()
+		check(beam.global_basis.z.normalized().dot(view_axis) > .9999 and spill.global_basis.z.normalized().dot(view_axis) > .9999, "The flashlight beam and spill follow the viewing direction at %d degrees" % pitch)
+	actor.rotation.y = level_yaw
 	actor.camera.rotation.x = -1.0
 	await steps(20)
 	check(not view.active and actor.to_local(held.global_position).y < level_height - .25, "Looking down lowers the real flashlight after the body-view handoff")

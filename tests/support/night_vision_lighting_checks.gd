@@ -301,6 +301,9 @@ func run() -> void:
 	clock.running = false
 	clock.weather_running = false
 	world.add_child(clock)
+	# set_time applies lighting explicitly. Keep frame updates from replacing
+	# the fixed sunlight and fog values sampled below.
+	clock.set_process(false)
 	var weather := clock.get_node_or_null("WeatherRain")
 	if weather != null: weather.process_mode = Node.PROCESS_MODE_DISABLED
 	if is_instance_valid(clock.label): clock.label.get_parent().hide()
@@ -837,9 +840,10 @@ func check_production_indoor_darkness() -> void:
 	var saved_mesh_size := outdoor_mesh.size
 	renderer.profile = NightVisionEffect.DEFAULT_PROFILE.duplicate(true)
 	material.albedo_color = Color.WHITE
+	var near_distance := 0.75
 	var indoor_pixels: Array[Color] = []
 	var outdoor_pixels: Array[Color] = []
-	for distance in [0.75, 1.5, 2.5, 4.5]:
+	for distance in [near_distance, 1.5, 2.5, 4.5]:
 		surface.position.z = -distance
 		# Keep a receiver large enough to cover the center pixel at each depth.
 		receiver.size = Vector2(distance * 0.8, distance * 0.8)
@@ -852,7 +856,12 @@ func check_production_indoor_darkness() -> void:
 		outdoor_pixels.append(pixel(await capture()))
 	var indoor_near := indoor_pixels[0]
 	var outdoor_near := outdoor_pixels[0]
-	check(indoor_near.r > 0.08 and absf(indoor_near.r - indoor_near.g) < 0.02 and indoor_near.r < outdoor_near.r, "Production indoor adaptation is visibly gray but weaker than the outdoor profile")
+	check(indoor_near.r > 0.08 and absf(indoor_near.r - indoor_near.g) < 0.02, "Production indoor adaptation is visibly gray at close range")
+	var authored_fill: Array[float] = []
+	for profile: DarkAdaptationProfile in [adaptation.profile, renderer.profile]:
+		var sample := remap(near_distance, profile.distance_begin, profile.distance_end, 0.0, 1.0)
+		authored_fill.append(profile.effective_curve().sample(sample) * profile.reference_energy)
+	check(signf(indoor_near.r - outdoor_near.r) == signf(authored_fill[0] - authored_fill[1]), "Close-range brightness follows the authored indoor and outdoor profiles")
 	check(indoor_pixels[1].r > 0.08, "Production indoor adaptation retains nearby silhouettes at one and a half metres")
 	# Allow one output code step when comparing 8-bit images from both renderers.
 	var output_step := 1.0 / 255.0

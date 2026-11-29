@@ -177,6 +177,8 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 
 Night、Woodland 和 Fog 可加 `--capture`，自動往前走並將橫越截圖輸出到 `.godot/crawler-encounter/`。觸發和追逐規則見[爬行者遭遇](../systems/enemies.md#爬行者遭遇)。
 
+檢查手電筒時，進 Woodland 後開燈站在原地，從地面掃過樹幹再抬到樹梢。看主光束是否跟著視線，快速來回轉動時留意畫面是否多出分離的亮斑。
+
 ### 兩種步態近看
 
 [Crawler](../../tests/playgrounds/crawler_playground.tscn) 和 [Reverse Crawler](../../tests/playgrounds/reverse_crawler_playground.tscn) 是獨立的步態展示場。左右方向鍵繞看、Space 切換待機／爬行、Tab 顯示 Raker 對照、R 重設。

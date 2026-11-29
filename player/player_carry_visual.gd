@@ -406,17 +406,13 @@ func _item_hold_pose(delta: float, large: bool) -> Transform3D:
 	return Transform3D(carry_basis, center - carry_basis * bounds.get_center())
 
 func _align_flashlight() -> void:
-	# Keep the lens aimed forward, and seat the handle against the natural palm.
+	# Follow the full view angle while keeping the handle against the natural palm.
 	# Move the prop, never roll the wrist to force it onto the cylinder.
 	var hand := skeleton.find_bone("hand_" + active_hand)
 	var delta := skeleton.global_basis * skeleton.get_bone_global_pose(hand).basis * skeleton.get_bone_global_rest(hand).basis.inverse()
 	var frame: Basis = delta * hand_frames[active_hand]
 	var grip := item.get_node("GripRight") as Node3D
-	var look_pitch: float = actor.camera.rotation.x
-	var pitch := clampf(look_pitch, -.45, .45) * .65
-	# Tilt around the palm when looking up far enough to inspect overhead.
-	pitch = lerpf(pitch, look_pitch, smoothstep(.45, .95, look_pitch))
-	var forward := actor.global_basis * Basis(Vector3.RIGHT, pitch) * Vector3.FORWARD
+	var forward: Vector3 = -actor.camera.get_camera_transform().basis.z.normalized()
 	var aiming_at_face: bool = actor.is_grabbed() and actor.grab_control.keep_flashlight
 	var target: Vector3 = actor.grab_control.captor.grab_face_position() if aiming_at_face else Vector3.ZERO
 	if aiming_at_face: forward = (target - grip_right).normalized()
