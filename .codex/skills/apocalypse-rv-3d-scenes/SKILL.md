@@ -14,7 +14,7 @@ description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings
 
 ## New buildings and major visual redesigns
 
-1. Prepare a reference and a short style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or the [Codex reference-image workflow](../apocalypse-rv-image-to-3d/references/reference-images.md). Confirm the direction with the user before modeling, reusing any approval already given.
+1. Prepare a reference and a short style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or the [Codex reference-image workflow](../apocalypse-rv-image-to-3d/SKILL.md#reference-image). Confirm the direction with the user before modeling, reusing any approval already given.
 2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and launch a playable blockout with `apocalypse-rv-playgrounds`. Get the user's approval on massing and routes before detailing.
 3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared defaults. Review fixed views against the reference, then launch the final gameplay check.
 
@@ -34,4 +34,4 @@ For 3D textures added outside the editor, import once, verify `mipmaps/generate=
 
 ## Blender
 
-Use the background CLI for repeatable build, inspection, baking, and export steps. The installed Blender is at `C:/Program Files/Blender Foundation/Blender 5.2/blender.exe`. Use the Codex Blender MCP for a live file when the task needs it. Before procedural authoring, read [Blender authoring](references/blender-authoring.md) for API checks and the shared mesh audit.
+Use the background CLI for repeatable build, inspection, baking, and export steps. The installed Blender is at `C:/Program Files/Blender Foundation/Blender 5.2/blender.exe`. Use the Codex Blender MCP for a live file when the task needs it. Before procedural authoring, read [Blender authoring](../../../docs/guides/blender-authoring.md) for API checks and the shared mesh audit.

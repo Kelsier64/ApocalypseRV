@@ -21,7 +21,7 @@ Docs hold what the code cannot say: design intent, rules that span files, how to
 | Material to design against: research, art targets, concept images, mockups | `docs/reference/` | Claims about the current game |
 | Provenance, build parameters and import notes for one asset folder | `README.md` beside the asset | Anything outside that folder |
 
-Every system file has the same three sections: `功能一覽` (what exists, with links to source and playground), `規則與數值` (what the player meets), `實作契約` (what the code guarantees). Add a new system file only for a new top-level system, and add its row to the table in `docs/README.md`.
+Every system file has the same three sections: `Features` (what exists, with links to source and playground), `Rules and values` (what the player meets), `Implementation contracts` (what the code guarantees). Add a new system file only for a new top-level system, and add its row to the table in `docs/README.md`.
 
 ## When To Update
 
@@ -32,13 +32,13 @@ Do the doc update in the same change as the work, without being asked:
 | The user decides or changes a design in conversation | `GDD.md` for the intent and rule; the matching `docs/systems/` file once it is built. An undecided idea goes to `GDD.md` section 9 |
 | Code changes behavior, values or contracts a system file describes | That `docs/systems/` file: replace the old sentences |
 | Code changes module boundaries, ownership or a shared contract | `architecture.md` |
-| A feature is built but not yet played by a person | Add a row to `待人工驗收` in `docs/plans/README.md` |
+| A feature is built but not yet played by a person | Add a row to [pending hands-on checks](../../../docs/plans/README.md#待人工驗收) |
 | The user confirms a hands-on check | Delete that row |
 | A bug is found that will not be fixed now | Add or extend its section in `ISSUES.md`, using the format at the top of that file |
 | A bug in `ISSUES.md` is fixed | Delete its section in the fixing commit |
-| Work is found that will not be done now | Add a row to `待辦` in `docs/plans/README.md` |
-| Work starts that spans several sessions | New `docs/plans/<topic>.md` and a row under `進行中` |
-| A plan finishes or is replaced | Move its open items to `待人工驗收` or `待辦`, delete the plan file and its row |
+| Work is found that will not be done now | Add a row to [backlog](../../../docs/plans/README.md#待辦) |
+| Work starts that spans several sessions | New `docs/plans/<topic>.md` and a row under [active plans](../../../docs/plans/README.md#進行中) |
+| A plan finishes or is replaced | Move its open items to [pending hands-on checks](../../../docs/plans/README.md#待人工驗收) or [backlog](../../../docs/plans/README.md#待辦), delete the plan file and its row |
 | A control or terminal command changes | The table in `README.md` |
 
 Before editing a system, read its `docs/systems/` file. If a statement there disagrees with the code, the code wins: fix the statement while you are there.

@@ -8,7 +8,7 @@ description: Drive Google Antigravity CLI (agy, Gemini) to generate images — r
 agy is a separate agent CLI already installed and signed in on this machine (Windows).
 You drive it in **print mode**: one prompt in, one JSON result out. It runs as a separate agent: it can read and edit files and run commands in its own workspace, so give it scope on purpose.
 
-**Scope.** Its job here is images: follow [reference images](../comfyui-image-to-3d/references/reference-images.md) for the tested call (`--mode auto` in an empty folder outside the repo) and the checks on the result. The sections below are the general calling rules. Use the read-only and review patterns only when the user named agy or Gemini for that task.
+**Scope.** Its job here is images: follow [reference images](../comfyui-image-to-3d/SKILL.md#1-reference-image) for the tested call (`--mode auto` in an empty folder outside the repo) and the checks on the result. The sections below are the general calling rules. Use the read-only and review patterns only when the user named agy or Gemini for that task.
 
 ## Locate the binary
 

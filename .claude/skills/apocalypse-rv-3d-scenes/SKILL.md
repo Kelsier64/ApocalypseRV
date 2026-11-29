@@ -23,7 +23,7 @@ For split buildings, keep the layout and assembly in Godot and make each compone
 
 Agents are weak at judging their own architecture from screenshots, so a building passes the user at two gates. The full workflow, conventions and palette are in [the building kit guide](../../../docs/guides/building-kit.md).
 
-1. **Reference and style sheet first.** Get a reference image (from the user, or generated per [reference images](../comfyui-image-to-3d/references/reference-images.md)) and write a short style sheet: finishes, tints, detail density, damage. Ask the user to confirm it with an `AskUserQuestion` card before modeling.
+1. **Reference and style sheet first.** Get a reference image (from the user, or generated per [reference images](../comfyui-image-to-3d/SKILL.md#1-reference-image)) and write a short style sheet: finishes, tints, detail density, damage. Ask the user to confirm it with an `AskUserQuestion` card before modeling.
 2. **Blockout gate.** Build only massing, openings, floors and stairs with the kit, make `validate()` return no issues, put it in a playground and hand it to the user. Do not add detail until the user approves the massing and routes.
 3. **Detail**, then self-review with `scripts/agent/review-scene.ps1` against the reference, then the final playground hand-off. Your own captures are a check, not acceptance.
 
@@ -69,4 +69,4 @@ $blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
 
 Prefer headless scripts: they are reproducible and leave a rebuild order in the asset README. Use the Blender MCP (`mcp-for-blender`, safe mode, in `.mcp.json`) only to inspect or edit a scene the user has open, and ask the user to open Blender only when the CLI cannot do the job. Some older asset READMEs (for example `art_source/barrel_man/`) say their scripts must run through the MCP; that holds for those scripts only.
 
-Before authoring in Blender, read [Blender authoring](references/blender-authoring.md): build per part, retry with the traceback, read enums at run time, and run the shared audit `scripts/blender/asset_audit.py` instead of writing a new audit per asset.
+Before authoring in Blender, read [Blender authoring](../../../docs/guides/blender-authoring.md): build per part, retry with the traceback, read enums at run time, and run the shared audit `scripts/blender/asset_audit.py` instead of writing a new audit per asset.

@@ -25,20 +25,28 @@ $work = '.godot/art-work/<asset>/run-01'                                        
 
 Shell state does not persist between tool calls, so repeat these assignments at the top of every command.
 
-The service entry point is `http://127.0.0.1:8000/health`; the scripts find the ComfyUI backend (8188) through it. A refused `preflight` connection means the service is not running, not that the graph is broken — see [operations](references/operations.md#start-the-service).
+The service entry point is `http://127.0.0.1:8000/health`; the scripts find the ComfyUI backend (8188) through it. For a refused `preflight` connection, see [operations](../../../docs/guides/image-to-3d-workflow.md#start-the-service).
 
 ## 1. Reference image
 
-Reuse a suitable existing image first (`art_source/<asset>/`). If none fits, have Gemini draw one through agy — see [reference images](references/reference-images.md) for the brief and checks. If agy fails, write the spec and ask the user for an image.
+Follow the [shared reference image requirements](../../../docs/guides/image-to-3d-workflow.md#reference-images). Reuse a suitable existing image from `art_source/<asset>/`. If none fits, use Gemini through Antigravity CLI. Its `image-generator` subagent generates the image and agy removes the background.
 
-Requirements:
+Run agy in a fresh, empty folder **outside the repository**. Use `--mode auto` to allow background removal. `accept-edits` blocks that step and ends early. Allow about 4–5 minutes and launch with `run_in_background`.
 
-- Static PNG with a real transparent background; one complete object; three-quarter view with weak perspective; tall objects shot near horizontal.
-- Clear outline, feet, holes and joints; keep the intended colors and material style. No floor, shadow, background, collage or orthographic sheet.
-- Thicken thin wires or build them separately; show wear in the texture, not as extra loose parts.
-- No hints, key prompts, item names, status labels or glowing text (CLAUDE.md hard rule 1).
+```powershell
+$agy = (Get-Command agy -ErrorAction SilentlyContinue).Source; if (-not $agy) { $agy = "$env:LOCALAPPDATA\agy\bin\agy.exe" }
+$ref = "$env:TEMP\agy-ref-<asset>"; New-Item -ItemType Directory -Force $ref | Out-Null; Push-Location $ref
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$p = @'
+Generate an image and save it in the current directory as <asset>.png. Subject: <object, materials, wear, colors>. Single complete object, three-quarter view with weak perspective, camera near horizontal, isolated on a fully transparent background (real alpha channel, not a checkerboard), no floor, no shadow, no text or labels. Do not end your turn until the image generation has finished and <asset>.png exists on disk; wait for any subagent result. Then report the saved absolute path. Do nothing else.
+'@
+$p | & $agy --output-format json --mode auto --sandbox --print-timeout 480s 2>$null | Out-String
+Pop-Location
+```
 
-Read the image yourself before generating. If the user asked to see it first, show it and wait.
+Pipe the prompt on stdin. Passing it with `-p` breaks on embedded double quotes in Windows PowerShell 5.1. Keep the instruction to wait for the file so print mode waits for the subagent.
+
+Read the image with the Read tool and verify its alpha as described in the shared guide. For missing alpha, clipping, or other defects, name the specific fix and use `--conversation <id>` to continue the same conversation. If agy fails, write the spec and ask the user for an image. If the user requested reference approval, show it and wait before generation. Copy the accepted reference and record the prompt as described in the guide, then delete the temporary folder.
 
 ## 2. Generate
 
@@ -53,10 +61,10 @@ Read the image yourself before generating. If the user asked to see it first, sh
 |---|---|
 | exit 3 / `RUNNING`, `QUEUED` | Not done: `generate.py wait --output <job>` (in the background). **Never submit again** |
 | `STOPPED` busy | The shared queue is busy; retry later. Never clear or interrupt other jobs |
-| `SUBMISSION_UNKNOWN` | Outcome unknown: follow [reconcile](references/operations.md#unknown-submission). Do not resubmit |
+| `SUBMISSION_UNKNOWN` | Outcome unknown: follow [reconcile](../../../docs/guides/image-to-3d-workflow.md#unknown-submission). Do not resubmit |
 | `attribute_issues` non-empty | Normal/tangent problems; `prepare_prop.py` rebuilds tangents, fix anything else on a copy |
 
-The scripts refuse an existing output folder, so a rerun can never overwrite or double-submit. Step-by-step commands are in [operations](references/operations.md); graph settings in [profile](references/profile.md).
+The scripts refuse an existing output folder, so a rerun can never overwrite or double-submit. Run `wait` with `run_in_background` too. Step-by-step commands are in [operations](../../../docs/guides/image-to-3d-workflow.md#operations); graph settings in [profile](references/profile.md).
 
 ## 3. Review
 
@@ -80,13 +88,13 @@ Set a triangle budget from size, viewing distance and how many appear on screen;
 & $py "$skill/scripts/review.py" --source "$work/prepared/final.glb" --output "$work/reviews/final"
 ```
 
-`--size` is in meters and scales each axis independently (compute uniform factors yourself to keep proportions). `--rotation-y` applies before scaling. gltfpack is found on PATH or in `.godot/gltfpack-1.3/bin/`. Read all 12 images again and confirm orientation, silhouette and textures survived. Details: [static props](references/static-props.md). When gltfpack cannot reach the budget or breaks textures: [decimation](references/decimation.md) (Blender remesh + bake).
+`--size` is in meters and scales each axis independently (compute uniform factors yourself to keep proportions). `--rotation-y` applies before scaling. gltfpack is found on PATH or in `.godot/gltfpack-1.3/bin/`. Read all 12 images again and confirm orientation, silhouette and textures survived. Details: [static props](../../../docs/guides/image-to-3d-workflow.md#static-prop-preparation). When gltfpack cannot reach the budget or breaks textures: [decimation](../../../docs/guides/image-to-3d-workflow.md#decimation) (Blender remesh + bake).
 
 Use `review.py --candidate <glb>` only for candidates in the **same coordinate frame** as the source (for example, different decimations of one raw). `final.glb` has been resized, so review it as its own `--source`, as above.
 
 ## 5. Integrate and deliver
 
-- Graybox wrappers (`Visuals/Model` is a Node3D): integrate with `prepare_prop.py publish`, see [static props](references/static-props.md#publish-into-a-graybox-wrapper). Edit other scenes directly and never move collision to fit the look.
+- Graybox wrappers (`Visuals/Model` is a Node3D): integrate with `prepare_prop.py publish`, see [static props](../../../docs/guides/image-to-3d-workflow.md#publish-into-a-graybox-wrapper). Edit other scenes directly and never move collision to fit the look.
 - Verify real size, lighting, collision, interaction and every use site in the game scene (see the `apocalypse-rv-3d-scenes` skill for in-context captures). Keep existing behavior.
 - Runtime model → `assets/models/<asset>/`. Reference image, `editable/`, `model_parameters.json` and a short README (source, prompt ID, parameters, triangle count, known issues) → `art_source/<asset>/`.
 - Jobs, candidates, review renders and logs under `.godot/art-work/` stay local and out of Git.
