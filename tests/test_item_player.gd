@@ -211,6 +211,22 @@ func check_driving_carry() -> void:
 	var dash_hood := seat.get_node("CockpitVisual/InstrumentCluster/Hood") as MeshInstance3D
 	var hood_in_seat: Transform3D = seat.global_transform.affine_inverse() * dash_hood.global_transform
 	check(head.y > (hood_in_seat * dash_hood.get_aabb()).end.y, "The seated driver's head clears the dashboard hood")
+	var camera: Camera3D = seat.seat_camera
+	var rest_eye := camera.position
+	var rest_fov := camera.fov
+	var neck := skeleton.find_bone("neck_01")
+	camera.fov = 100.0
+	for pitch in [-45.0, -80.0]:
+		for yaw in [-120.0, 120.0, 0.0]:
+			camera.rotation_degrees = Vector3(pitch, yaw, 0.0)
+			await steps()
+			var neckline := skeleton.to_global(skeleton.get_bone_global_pose(neck).origin)
+			check(not camera.is_position_in_frustum(neckline), "Looking down at pitch %s and yaw %s keeps the open neckline out of view" % [pitch, yaw])
+	check(camera.position.z < rest_eye.z and camera.position.y < rest_eye.y, "Looking down moves the driver's eye forward and down")
+	camera.fov = rest_fov
+	camera.rotation = seat.REST_CAMERA_ROTATION
+	await steps()
+	check(camera.position.is_equal_approx(rest_eye), "Looking ahead returns the driver's eye to the road view")
 	var toggle := InputEventAction.new()
 	toggle.action = &"toggle_control_hints"
 	toggle.pressed = true

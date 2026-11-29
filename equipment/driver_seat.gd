@@ -2,6 +2,7 @@ extends Item
 
 const MOUSE_SENSITIVITY: float = 0.002
 const REST_CAMERA_ROTATION := Vector3(-0.12, 0.0, 0.0)
+const LOOK_DOWN_LEAN := Vector3(0.0, -0.21, -0.32)
 const IMPACT_SECONDS := 0.18
 
 @onready var seat_camera: Camera3D = $Camera3D
@@ -209,4 +210,8 @@ func _physics_process(delta: float) -> void:
 		_impact_age = minf(_impact_age + delta, IMPACT_SECONDS)
 		var thrust := smoothstep(0.0, 0.035, _impact_age) * (1.0 - smoothstep(0.035, 0.12, _impact_age))
 		var shift := (_impact_direction * 0.15 + Vector3.DOWN * 0.045) * _impact_strength * thrust
-		seat_camera.position = _camera_rest_position + _inertia_offset + shift
+		# Lean in the direction of the glance to keep the first-person neckline
+		# behind the eye, including when the driver looks over a shoulder.
+		var lean_weight := smoothstep(8.0, 50.0, -seat_camera.rotation_degrees.x)
+		var lean := LOOK_DOWN_LEAN.rotated(Vector3.UP, seat_camera.rotation.y) * lean_weight
+		seat_camera.position = _camera_rest_position + lean + _inertia_offset + shift
