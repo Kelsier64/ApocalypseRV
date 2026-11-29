@@ -1,6 +1,6 @@
 # 遊玩與測試場指南
 
-各系統的功能與接入狀態見[系統文件](../README.md#系統)，正式操作見 [README](../../README.md)。本頁先列完整入口，再列各測試場的詳細操作。
+各系統的功能與接入狀態見[系統文件](../README.md#systems)，正式操作見 [README](../../README.md)。本頁先列完整入口，再列各測試場的詳細操作。
 
 ## 新式測試場
 
@@ -175,7 +175,7 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 
 使用正式玩家、手電筒、霧與遭遇邏輯。Night／Woodland 開場按滑鼠右鍵打開手電筒，按住 W 往前走，留意光束遠端和腳步方向。Fog 只需走路，Clear daylight 可對照晴天。開場及 Esc → Playground 的重播按鈕會直接排入一次機會，關閉選單並開始符合條件的步行後便會找路。看到牠橫爬後，朝牠靠近可測試低吼、立即轉向追逐及致死接觸。Woodland 用正式樹木和樹幹碰撞圍出一小段野外通道。
 
-Night、Woodland 和 Fog 可加 `--capture`，自動往前走並將橫越截圖輸出到 `.godot/crawler-encounter/`。觸發和追逐規則見[爬行者遭遇](../systems/enemies.md#爬行者遭遇)。
+Night、Woodland 和 Fog 可加 `--capture`，自動往前走並將橫越截圖輸出到 `.godot/crawler-encounter/`。觸發和追逐規則見[爬行者遭遇](../systems/enemies.md#reverse-crawler-encounter)。
 
 檢查手電筒時，進 Woodland 後開燈站在原地，從地面掃過樹幹再抬到樹梢。看主光束是否跟著視線，快速來回轉動時留意畫面是否多出分離的亮斑。
 

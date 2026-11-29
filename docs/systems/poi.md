@@ -1,141 +1,141 @@
-# POI、場址與室內
+# POI, Site, and Interior
 
-公路沿線與野地裡可以搜刮的地點：加油站、路旁小場址、民用避難所、軍事地堡與巨型避難所。這份文件說明每種場址有什麼、怎麼進出室內，以及它們的生成與保存契約。場址出現在哪裡見 [world](world.md#場址出現在哪)，開場的兩座建築見 [opening](opening.md)，新增一個 POI 的步驟見 [POI 製作](../guides/poi-authoring.md)。
+Locations along highways and in the wilderness where loot can be scavenged: gas stations, roadside small sites, civilian shelters, military bunkers, and megashelters. This document explains what each site contains, how to enter and exit interiors, and their generation and save contracts. Where sites appear see [world](world.md#where-sites-appear), the two buildings at the start see [opening](opening.md), and the steps to add a POI see [POI Making](../guides/poi-authoring.md).
 
-## 功能一覽
+## Features
 
-| 功能 | 範圍 | 來源 | 測試場 |
+| Function | Scope | Source | Playground |
 |---|---|---|---|
-| POI 定義 | 每個 POI 一份資源：場景、類型、可放的位置、佔地、入口 | [PoiDefinition](../../world/poi_definition.gd)、[POIConfig](../../world/poi_config.gd)、`world/poi_definitions/` | |
-| 場址生成 | 檢查定義與場景後放進世界，副本入口另外向轉場管理器登記 | [POISpawner](../../world/poi_spawner.gd) | |
-| 可步行場址 | 直接走進去的建築：首次到訪抽物資，離開後保存剩下的東西 | [WalkInSites](../../world/terrain/walk_in_sites.gd) | |
-| Orbit 大型加油站 | 雙拱跨過三座加油島；後方旅客服務樓設有早餐吧、冷飲市集、調度窗口與收貨間。 | [站區場景](../../world/roadside_pois/orbit_plaza/plaza.tscn) | [正式公路測試場](../../tests/playgrounds/production_gas_station_playground.tscn) |
-| Mile End 鄉間小站 | 折板棚下有一座停用的機械油泵。可從店前穿到卸貨後院。 | [小站場景](../../world/roadside_pois/mile_end/station.tscn) | [mile_end](../../tests/playgrounds/mile_end_playground.tscn) |
-| 路旁小場址 | 六種主題各三套配置 | [MinorSites](../../world/terrain/minor_sites.gd)、[資產說明](../../world/roadside_pois/README.md) | [minor_poi](../../tests/playgrounds/minor_poi_playground.tscn)、[production](../../tests/playgrounds/production_minor_poi_playground.tscn) |
-| 副本轉場 | 從入口進入獨立的室內世界、切換相連的室內、返回戶外 | [PoiInstanceManager](../../world/instances/poi_instance_manager.gd) | [poi_instance](../../tests/playgrounds/poi_instance_playground.tscn) |
-| 室內組裝 | 依配置擺房間、封牆、烘導航、放內容、保存與還原 | [PoiInterior](../../world/instances/poi_interior.gd)、[InteriorLayout](../../world/instances/interior_layout.gd)、[InteriorProfiles](../../world/instances/interior_profiles.gd) | |
-| 隨機軍事地堡 | 多層房間迷宮，有物資、補給箱、怪物與一具強化引擎 | [BunkerContent](../../world/instances/bunker_content.gd)、[BunkerCache](../../world/instances/bunker_cache.gd)、[BunkerLighting](../../world/instances/bunker_lighting.gd)、[地堡指南](../guides/bunker-interior.md) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
-| 勤務樓梯與無燈柱廳 | 室內的側門通往樓梯間，再往下接到另一座副本 | [bunker_stair_access.gd](../../world/instances/bunker_stair_access.gd)、`InteriorProfiles.STAIR_DESTINATIONS` | |
-| 巨型避難所外殼 | 由種子生長出來的封閉無窗大樓 | [MegashelterPlan](../../world/megashelter/megashelter_plan.gd)、[ModularMegashelter](../../world/megashelter/modular_megashelter.gd)、[外殼指南](../guides/megashelter-exteriors.md) | [megashelter](../../tests/playgrounds/megashelter_playground.tscn)、[world](../../tests/playgrounds/megashelter_world_playground.tscn)、[viewer](../../tests/playgrounds/megashelter_viewer.tscn) |
-| 巨型避難所室內 | 地面一層的小型公共避難所 | [MegashelterInteriorLayout](../../world/instances/megashelter_interior_layout.gd)、[MegashelterInteriorContent](../../world/instances/megashelter_interior_content.gd)、[室內指南](../guides/megashelter-interiors.md) | [interior](../../tests/playgrounds/megashelter_interior_playground.tscn) |
-| 探索地圖 | 室內按 M 顯示走過的房間 | [interior_map.gd](../../world/instances/interior_map.gd) | |
-| 房型套件 | 房間、門接口、家具、物資點與入口的共用元件 | [world/poi_kit/](../../world/poi_kit/README.md) | |
+| POI Definition | One resource per POI: scene, type, placement, area, entrance | [PoiDefinition](../../world/poi_definition.gd), [POIConfig](../../world/poi_config.gd), `world/poi_definitions/` | |
+| Site generation | Validate the definition and scene, place the site in the world, and register instance entrances separately with the transition manager | [POISpawner](../../world/poi_spawner.gd) | |
+| Walkable Sites | Buildings that can be walked into: draw supplies on first visit, save the remaining items upon leaving | [WalkInSites](../../world/terrain/walk_in_sites.gd) | |
+| Orbit Large Gas Station | Double arch spanning three fuel islands. The rear passenger service building has a breakfast counter, cold drink market, dispatch window, and receiving area. | [Site Scene](../../world/roadside_pois/orbit_plaza/plaza.tscn) | [Official Highway Playground](../../tests/playgrounds/production_gas_station_playground.tscn) |
+| Mile End Rural Station | A folded panel roof shelter has a deactivated mechanical oil pump. Access can be made from the front to the rear loading yard. | [Small Station Scene](../../world/roadside_pois/mile_end/station.tscn) | [mile_end](../../tests/playgrounds/mile_end_playground.tscn) |
+| Roadside Small Site | Six themes with three configurations each | [MinorSites](../../world/terrain/minor_sites.gd), [Asset Description](../../world/roadside_pois/README.md) | [minor_poi](../../tests/playgrounds/minor_poi_playground.tscn), [production](../../tests/playgrounds/production_minor_poi_playground.tscn) |
+| Copy Transition | Enter an independent indoor world from the entrance, switch between connected interiors, and return to the outdoors | [PoiInstanceManager](../../world/instances/poi_instance_manager.gd) | [poi_instance](../../tests/playgrounds/poi_instance_playground.tscn) |
+| Interior Assembly | Arrange rooms according to configuration, seal walls, bake navigation, place content, save and restore | [PoiInterior](../../world/instances/poi_interior.gd), [InteriorLayout](../../world/instances/interior_layout.gd), [InteriorProfiles](../../world/instances/interior_profiles.gd) | |
+| Random Military Bunker | Multi-level room maze with supplies, supply boxes, monsters, and a reinforced engine | [BunkerContent](../../world/instances/bunker_content.gd), [BunkerCache](../../world/instances/bunker_cache.gd), [BunkerLighting](../../world/instances/bunker_lighting.gd), [Bunker Guide](../guides/bunker-interior.md) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
+| Service Staircase and No-Light Column Hall | A side door in the interior leads to the staircase, which connects to another copy | [bunker_stair_access.gd](../../world/instances/bunker_stair_access.gd), `InteriorProfiles.STAIR_DESTINATIONS` | |
+| Megashelter Exterior | A sealed, windowless building grown from a seed | [MegashelterPlan](../../world/megashelter/megashelter_plan.gd), [ModularMegashelter](../../world/megashelter/modular_megashelter.gd), [Exterior Guide](../guides/megashelter-exteriors.md) | [megashelter](../../tests/playgrounds/megashelter_playground.tscn), [world](../../tests/playgrounds/megashelter_world_playground.tscn), [viewer](../../tests/playgrounds/megashelter_viewer.tscn) |
+| Megashelter Interior | A small public shelter on the ground floor | [MegashelterInteriorLayout](../../world/instances/megashelter_interior_layout.gd), [MegashelterInteriorContent](../../world/instances/megashelter_interior_content.gd), [Interior Guide](../guides/megashelter-interiors.md) | [interior](../../tests/playgrounds/megashelter_interior_playground.tscn) |
+| Exploration Map | Rooms passed through are displayed as M in the interior | [interior_map.gd](../../world/instances/interior_map.gd) | |
+| Room Kit | Shared components for rooms, door interfaces, furniture, supply points, and entrances | [world/poi_kit/](../../world/poi_kit/README.md) | |
 
-自動測試：[test_poi_transition_persistence.gd](../../tests/test_poi_transition_persistence.gd) 涵蓋轉場、取消、保存、巨型避難所室內與樓梯串接；[test_world_contracts.gd](../../tests/test_world_contracts.gd) 涵蓋越野場址與巨型避難所外殼的生成契約；[test_checkpoint_failures.gd](../../tests/test_checkpoint_failures.gd) 涵蓋地堡與巨型避難所的存讀。
+Automatic Testing: [test_poi_transition_persistence.gd](../../tests/test_poi_transition_persistence.gd) covers transitions, cancellation, saving, megashelter interiors, and staircase connections; [test_world_contracts.gd](../../tests/test_world_contracts.gd) covers the generation contracts for off-road sites and megashelter exteriors; [test_checkpoint_failures.gd](../../tests/test_checkpoint_failures.gd) covers the save and load for bunkers and megashelters.
 
-## 規則與數值
+## Rules and values
 
-### 兩種 POI
+### Two Types of POI
 
-- **可步行場址**（`WALK_IN`）：建築就在戶外世界裡，直接走進去搜刮。
-- **副本入口**（`INSTANCE_ENTRANCE`）：戶外只有外殼與一扇門，按 E 進入另一個獨立的室內世界。
+- **Walkable Site** (`WALK_IN`): The building is in the outdoor world, and you can walk into it to scavenge.
+- **Copy Entrance** (`INSTANCE_ENTRANCE`): The outdoor has only an exterior and a door, and pressing E enters another independent indoor world.
 
-| 場址 | 定義 ID | 類型 | 出現位置 | 內容 |
+| Site | Definition ID | Type | Appearance Location | Content |
 |---|---|---|---|---|
-| 地堡入口 | `maintenance`、`warehouse`、`pump`、`research` | 副本入口 | 路旁的主要停靠點、野地 | 四種外觀，裡面都是隨機軍事地堡 |
-| Orbit 大型加油站 | `orbit_plaza` | 可步行 | 路旁的主要停靠點 | 拱高、缺棚、封窗、餐座或點心櫃、貨架位置、候車座與後場貨物依種子決定。早餐吧必有一份食物，廚房、市集、調度與收貨各自抽物資，後門另抽汽油罐。 |
-| 廢棄鄉間小站 | `mile_end` | 可步行 | 公路空檔 | 店面寬深、棚距、封板與家具隨站址種子變化。雜貨架、工具桌與行軍床各有對應物資；後門卸貨處另抽汽油罐。 |
-| 路旁小場址 | `roadside_<主題>_<0–2>`，主題為 `wreck`、`camp`、`shed`、`checkpoint`、`cargo`、`rest` | 可步行 | 路旁；`camp` 與 `shed` 也出現在野地 | 少量物資；`cargo` 與 `shed` 可能藏著油桶人 |
-| 民用避難所 | `civilian_shelter`、`courtyard_shelter` | 可步行 | 只在野地 | 荒廢的小型混凝土避難所與物資 |
-| 巨型避難所 | `modular_megashelter` | 副本入口 | 只在野地 | 地面一層的公共避難所，可往下通到地堡 |
+| Bunker Entrance | `maintenance`, `warehouse`, `pump`, `research` | Copy Entrance | Main roadside stop, wilderness | Four appearances, all are random military bunkers |
+| Orbit Large Gas Station | `orbit_plaza` | Walkable | Main roadside stop | Arch height, missing roof, sealed windows, dining seats or snack counter, shelf positions, waiting seats, and rear cargo areas determined by the seed. A breakfast counter always has a food item, and the kitchen, market, dispatch, and receiving areas each draw supplies, with the rear door drawing an oil can separately. |
+| Abandoned Rural Station | `mile_end` | Walkable | Highway gap | Store width and depth, roof distance, sealed panels, and furniture vary with the site seed. The grocery shelves, tool tables, and military beds each have corresponding supplies. The rear door loading area draws an oil can separately. |
+| Small roadside site | `roadside_<theme>_<0–2>` with themes `wreck`, `camp`, `shed`, `checkpoint`, `cargo`, and `rest` | Walk-in | Roadside. `camp` and `shed` also appear off-road | A small amount of supplies. `cargo` and `shed` may hide a Barrel Man |
+| Civilian shelter | `civilian_shelter`, `courtyard_shelter` | Walkable | Only in the wilderness | Abandoned small concrete shelter with supplies |
+| Megashelter | `modular_megashelter` | Instance entrance | Only in the wilderness | Ground floor public shelter, accessible to a bunker below |
 
-野地的一般場址抽中後，種類的比例寫在 `OffroadSites._plan_site`：四成是地堡入口，兩成是民用避難所（兩款各半），四成是營地或棚屋。巨型避難所另外排程。
+When the general site type in the wilderness is drawn, the ratio of types is written in `OffroadSites._plan_site`: 40% is bunker entrance, 20% is civilian shelter (split evenly between the two types), 40% is camp or hut. Megashelter is scheduled separately.
 
-野地的場址依自然地面的高度與隨機朝向擺放，只在建築佔地與外圈的步行空間整地，沒有車道、標誌或圍牆。路旁的場址面向道路，前方留出停車的空地。
+Sites in the wilderness are placed based on natural ground height and random orientation, only the building area and outer walkable space are cleared, without roads, signs, or fences. Roadside sites face the road, with parking space left in front.
 
-### 可步行場址
+### Walkable site
 
-- 第一次靠近時，場址依建築裡的物資點抽出物資。之後不再補貨。
-- `cargo` 與 `shed` 場址會多放一個油桶當掩護，並依定義的 `enemy_count_range` 抽出零到兩個位置，每個位置有 `BarrelManSettings.MINOR_CHANCE` 的機率是油桶人，否則是空的。Orbit 在收貨外場、Mile End 在店側或後院各抽一個候選位置，沿用相同機率，也有一個普通油桶。場址的怪物刷新規則待重新設計，見 [GDD 第 9 節](../../GDD.md#section-9)。
-- 玩家離開、場址所在的區塊卸載時，場址範圍內所有的物品與活著的怪物會被收起來，包含玩家帶來丟下的東西。回來時原樣放回。車輛與車上的東西不算場址的。
-- 加油機是造景，沒有加油功能。可拾取的汽油罐照一般物品的規則使用。
+- When first approaching, the site draws supplies based on the supplies inside the building. No restocking occurs afterwards.
+- `cargo` and `shed` sites will have an extra barrel for cover, and based on the defined `enemy_count_range`, zero to two positions are drawn, each with `BarrelManSettings.MINOR_CHANCE` chance of being Barrel Man, otherwise empty. Orbit draws one candidate position in the receiving area, Mile End draws one in the side or backyard, using the same chance, and also has a regular barrel. The monster spawning rules for the site are to be redesigned, see [GDD Section 9](../../GDD.md#section-9).
+- When the player leaves or the site's chunk is unloaded, all items and living monsters within the site's area are collected, including items the player has dropped. They are returned to their original state upon return. Vehicles and their contents are not considered part of the site.
+- Gas pumps are scenery with no fueling function. Pickable gasoline cans are used according to general item rules.
 
-最早的 Northline 保留於[獨立展示場](../../tests/playgrounds/gas_station_playground.tscn)。正式生成已撤下其定義；含有舊 `gas_station` 場址紀錄的本機檢查點須重新開局。
+The earliest Northline is preserved in [Independent Exhibition Hall](../../tests/playgrounds/gas_station_playground.tscn). The official generation has removed its definition. Local checkpoints containing old `gas_station` site records must restart the game.
 
-### 進出副本
+### Entering and exiting instances
 
-- 面向入口的門按 E。載入期間玩家不能操作，畫面顯示 `Preparing <名稱>...`。
-- 玩家在室內時，戶外世界照常運作：RV 繼續耗油耗電，外面的威脅不會暫停。區塊串流以入口位置為中心。
-- 室內只聽得到室內的聲音。每種室內有自己的殘響：地堡像小房間，樓梯間像走廊，無燈柱廳與巨型避難所像大廳。
-- 室內是另一個世界，怪物不會跨過門追出來或追進去。黑影在室內的遭遇見 [enemies](enemies.md#白影與黑影)。
-- 在室內入口處的 EXIT 按 E 回到戶外，出現在建築門前；門前被擋住時往外找最近的空位。
-- 按 M 開關地圖，Page Up／Page Down 切換樓層。地圖只畫出走過的房間、房間之間的連線與樓梯。
-- 再次進入同一個副本時，房間配置、剩下的物資、補給箱的內容、活著的怪物與玩家留下的東西都和離開時一樣。不補貨，死掉的怪物不復活。
-- 在室內不能用 F6 存檔，見 [saves](saves.md#什麼時候能存能讀)。
+- Press E on the door facing the entrance. Players cannot operate during loading, and the screen displays `Preparing <name>...`.
+- When players are indoors, the outdoor world continues to operate normally: RV continues to consume fuel and electricity, and external threats do not pause. Chunk streaming is centered on the entrance location.
+- Indoor sounds can only be heard indoors. Each indoor area has its own echo: bunkers sound like small rooms, staircases like corridors, and the unlit hall and Megashelter like large halls.
+- Indoors is another world, and monsters do not cross doors to chase out or in. Encounters with Black apparition indoors are described in [enemies](enemies.md#white-apparition-and-black-apparition).
+- Press E on the EXIT at the indoor entrance to return to the outdoors, appearing in front of the building door. If blocked, find the nearest open spot outside.
+- Press M to toggle the map, Page Up/Page Down to switch floors. The map only shows visited rooms, connections between rooms, and stairs.
+- When re-entering the same instance, the room configuration, remaining supplies, contents of supply boxes, living monsters, and player left items are the same as when leaving. No restocking occurs, and dead monsters do not respawn.
+- Saving is not possible with F6 indoors, see [saves](saves.md#when-saving-and-loading-are-available).
 
-### 隨機軍事地堡
+### Random military bunker
 
-- **規模**：新地堡抽一個目標房間數與樓層數，範圍在 `world/instances/catalog/bunker.tres` 的 `min_rooms`、`max_rooms`、`max_floors`。房間從入口沿著門接口往外長，接口用完或樓梯放不下時，實際規模會比目標小。
-- **房型**：入口、樓梯，以及通道、走廊、小、中、大、廳六類普通房間；各類被抽中的比重在同一個檔案的 `group_weights`。
-- **強化引擎**：一具耐久七成的強化引擎放在離入口最遠、放得下的房間。它是大型物品，要徒手搬回 RV。
-- **物資**：散落的零件與補給箱的數量隨房間數增加，算式在 `BunkerContent.populate`。每個補給箱有兩件物資。放得下的位置不夠時會比較少。
-- **補給箱**：長按 E 一秒取出一件。背包滿了物品就留在箱裡。
-- **怪物**：依房間數取得一到四次機會，每次有 `BunkerContent.ENCOUNTER_CHANCE` 的機率生成一隻，所以可能一隻都沒有。生成位置要離入口夠遠（沿房間連線與直線距離各有下限）。生成的怪物有 `BarrelManSettings.BUNKER_CHANCE` 的機率是油桶人，其餘是 Raker。
-- **照明**：入口與樓梯有燈，其餘房間有 `BunkerLighting.DARK_FRACTION` 的比例熄燈。室內沒有環境光，熄燈的房間要靠手電筒。哪些房間熄燈由種子決定，回訪不變。
+- **Scale**: New bunkers draw a target number of rooms and floors, within the range of `world/instances/catalog/bunker.tres`'s `min_rooms`, `max_rooms`, `max_floors`. Rooms extend outward from the entrance along door interfaces, and if interfaces are used up or stairs don't fit, the actual scale will be smaller than the target.
+- **Room Types**: Entrance, stairs, and passage, corridor, small, medium, large, and hall as six types of common rooms. The proportion of each type drawn is specified in the same file's `group_weights`.
+- **Engine Upgrade**: A durability 70% upgraded engine is placed in the farthest, fit room from the entrance. It is a large item that must be carried back to the RV by hand.
+- **Supplies**: Scattered parts and supply boxes increase with the number of rooms, calculated in `BunkerContent.populate`. Each supply box contains two items. If there are not enough fit positions, there will be fewer.
+- **Supply Boxes**: Hold E for one second to take one item. If the backpack is full, items remain in the box.
+- **Monsters**: Based on the number of rooms, one to four chances are obtained, with `BunkerContent.ENCOUNTER_CHANCE` chance of generating one per chance, so there may be none. Generated monsters must be far enough from the entrance (with a minimum distance along room connections and straight line). Generated monsters have `BarrelManSettings.BUNKER_CHANCE` chance of being Barrel Man, otherwise Raker.
+- **Lighting**: Entrance and stairs have lights, other rooms have `BunkerLighting.DARK_FRACTION` chance of being dark. Indoors has no ambient light, and dark rooms require a flashlight. Which rooms are dark are determined by the seed, and remain the same on revisits.
 
-### 勤務樓梯與無燈柱廳
+### Maintenance stairs and unlit hall
 
-- 巨型避難所的地面層會有一扇勤務鋼門；地堡有三分之一的機會有一扇。門開在普通房間沒有接上的牆面接口，找不到合格的位置時就沒有門。
-- 門後是樓梯間，往下走兩段折返梯，底部的門通往另一座副本：地堡或無燈柱廳，比重在 `InteriorProfiles.STAIR_DESTINATIONS`。目的地由種子決定，回訪不變。
-- 無燈柱廳是一座沒有燈的大型柱廳，不放物資，也不生成地堡的怪物。遠端還有一扇門通往下一座樓梯間，所以往下的路沒有固定的盡頭。
-- 回程沿原路一層一層走回去，每扇門都回到當初進來的位置。每座副本各自保存。
+- The ground floor of the Megashelter has a service steel door. There is a one-third chance for the bunker to have one. The door opens on a wall interface not connected to a regular room, and if no suitable position is found, there is no door.
+- Behind the door is a stairwell, descending two turns and returning, with a door at the bottom leading to another instance: the bunker or the no-lantern hall, with a ratio of `InteriorProfiles.STAIR_DESTINATIONS`. The destination is determined by the seed, and revisiting does not change.
+- The no-lantern hall is a large column hall without lights, no supplies are placed, and no bunker monsters are generated. There is another door leading to the next stairwell at the far end, so the downward path has no fixed end.
+- Returning along the original path, one floor at a time, each door returns to the original entrance position. Each instance is saved separately.
 
-### 巨型避難所
+### Megashelter
 
-- **外殼**：封閉無窗的大樓，量體由種子一步步長出來，沒有固定的平面範本。外殼本身沒有物資與怪物。規格見[外殼指南](../guides/megashelter-exteriors.md)，材質見[材質說明](../../assets/materials/megashelter/README.md)。
-- **室內配置**：接待室、大廳、勤務走道，加上三到五間功能房（寢室、醫療、倉儲、食堂、勤務、衛生之中抽選）。外殼面積越大，功能房越多；面積夠大時改用大尺寸的房型。算式在 `MegashelterInteriorLayout.generate`。
-- **內容**：一個補給箱（一件食物、一件零件）與二到四件散落的物資（食物與零件交替）。沒有怪物，也沒有強化引擎。
-- **照明**：功能房有 `MegashelterInteriorLighting.DARK_FRACTION` 的比例熄燈，接待室、大廳與走道保持照明。
-- **出口**：接待室的大門與小門都能離開。
+- **Shell**: A sealed, windowless building, with its size generated step by step from the seed, without a fixed planar template. The shell itself has no supplies or monsters. Specifications see [Shell Guide](../guides/megashelter-exteriors.md), materials see [Material Description](../../assets/materials/megashelter/README.md).
+- **Interior Configuration**: Reception room, lobby, service corridor, plus three to five functional rooms (bedroom, medical, storage, dining, service, hygiene, selected randomly). The larger the shell area, the more functional rooms there are. When the area is large enough, larger room types are used. The formula is in `MegashelterInteriorLayout.generate`.
+- **Content**: A supply box (one food, one part) and two to four scattered supplies (food and parts alternate). No monsters, no engine upgrades.
+- **Lighting**: Functional rooms have `MegashelterInteriorLighting.DARK_FRACTION` of the lights turned off, reception room, lobby, and corridors remain lit.
+- **Exit**: The main and small doors in the reception room can leave.
 
-### 還沒做的
+### Not yet done
 
-- 加油機的加油或交易功能。
-- 巨型避難所地面層以外的樓層。
+- Fuel pump's fueling or trading function.
+- Floors of the Megashelter other than the ground floor.
 
-## 實作契約
+## Implementation contracts
 
-### 定義與生成
+### Definition and Generation
 
-- 每個 POI 是一份 `PoiDefinition` 資源，登錄在 `POIConfig.DEFINITIONS`。`kind` 決定是可步行還是副本入口，`placement_modes` 決定能放在路旁、野地或兩者，兩個欄位互不相干。
-- `POIConfig.GENERATION_IDS` 是地堡入口的抽選順序。改動順序會讓既有種子抽到不同的入口。
-- `POISpawner.spawn_site` 遇到以下情況會警告並放棄，不會退回預設場景：未登錄的 ID、定義不支援這個放置類別、`PoiDefinition.validate` 或 `validate_scene` 有錯誤、副本入口指定了未登錄的室內 profile。
-- `validate_scene` 要求場景有 `Visuals`、`Collision`、`Furnishings`、`LootSpawns` 四層，`Visuals` 底下不能有碰撞或物資點。可步行場址不能含入口或 `SubViewport`；副本入口必須有 `PoiEntrance` 與返回點。
-- 只有副本入口會向 `PoiInstanceManager` 登記。副本的保存 ID 是場址的穩定 ID（生成版本、種子與場址座標）。
-- `POIConfig.instantiate_site(site, include_visuals)` 是建立外觀的唯一入口。區塊本身與相鄰區塊的導航都呼叫它，所以碰撞與範圍一定相同。巨型避難所在這裡套用 `site.exterior_plan`。
+- Each POI is a `PoiDefinition` resource, registered in `POIConfig.DEFINITIONS`. `kind` determines if it is walkable or a instance entrance, `placement_modes` determines if it can be placed on the roadside, in the wild, or both, and the two fields are unrelated.
+- `POIConfig.GENERATION_IDS` is the selection order for the bunker entrance. Changing the order will make existing seeds select different entrances.
+- `POISpawner.spawn_site` will issue a warning and give up, without returning to the default scene: unregistered ID, definition does not support this placement category, `PoiDefinition.validate` or `validate_scene` has errors, or instance entrance specifies an unregistered indoor profile.
+- `validate_scene` requires the scene to have `Visuals`, `Collision`, `Furnishings`, `LootSpawns` four layers, and `Visuals` below cannot have collision or supply points. Walkable scene locations cannot contain entrances or `SubViewport`; instance entrances must have `PoiEntrance` and return points.
+- Only instance entrances register with `PoiInstanceManager`. The save ID for the instance is the scene's stable ID (generation version, seed, and scene coordinates).
+- `POIConfig.instantiate_site(site, include_visuals)` is the only entrance for building the appearance. The block itself and the navigation of adjacent blocks call it, so collision and range are definitely the same. The Megashelter applies `site.exterior_plan` here.
 
-### 可步行場址的生命週期
+### Lifetime of Walkable Scene Locations
 
-- `WalkInSites.activate` 在場址的區塊載入時執行。沒有紀錄的場址抽物資並寫入 `WorldGenerator.outdoor_sites`；有紀錄的場址只還原保存的物件。
-- 物資、怪物數量與怪物種類各用自己的亂數流，路旁主要場址、路旁小場址與野地場址的 domain 也分開（見 `activate` 裡的 `rng_for` 呼叫）。
-- `WalkInSites.deactivate` 在區塊卸載時執行，以場址的 `bounds` 判斷歸屬，用 `WorldActorSnapshot` 收起物件。
-- 開場的兩座建築由 `OpeningSiteContent.populate` 放固定的內容，不走物資點。
-- `outdoor_sites` 的每筆紀錄帶有 `definition_id` 與 `content_version`。存檔裡的版本與定義不同時，整份存檔被拒絕（`WalkInSites.validation_error`）。
-- 定義的 `enemy_count_range` 只在 `cargo` 與 `shed` 場址生效（`WalkInSites._barrel_site`）。其他定義填了數值也不會生成怪物。
+- `WalkInSites.activate` executes when the scene's block is loaded. Unrecorded scenes draw supplies and write to `WorldGenerator.outdoor_sites`; recorded scenes only restore the saved objects.
+- Supplies, monster counts, and monster types each use their own random stream, and the domain of roadside main scene, roadside small scene, and wild scene are separate (see `activate`'s `rng_for` call).
+- `WalkInSites.deactivate` executes when the block is unloaded, determining ownership by the scene's `bounds`, and using `WorldActorSnapshot` to hide objects.
+- The first two buildings are placed with fixed content by `OpeningSiteContent.populate`, without going through supply points.
+- Each record in `outdoor_sites` has `definition_id` and `content_version`. If the version and definition in the save file are different, the entire save file is rejected (`WalkInSites.validation_error`).
+- The definition of `enemy_count_range` only takes effect in `cargo` and `shed` scenes (`WalkInSites._barrel_site`). Other definitions with filled values will not generate monsters.
 
-### 副本轉場
+### Instance Transition
 
-- `PoiInstanceManager` 有五個狀態（`State`），每次轉場取一個遞增的操作序號。等待期間序號變了，舊的流程就自己結束。
-- 進入時建立一個 `own_world_3d` 的 `SubViewport`，在裡面組裝 `PoiInterior`。組裝完成才把玩家節點搬進去；戶外世界的節點都不動。
-- 室內畫面透過根視窗的 `TextureRect` 顯示，輸入轉送進子視窗。室內開啟設定選單時，合成層會提高到選單之上的層級。
-- 在相連的室內之間切換時，先保存目前的室內，並留著它的畫面，直到下一個室內準備好。來時的路記在 `_route_stack`，離開時逐層取回。
-- 轉場超過 `transition_timeout_ms`、玩家死亡或組裝失敗時走 `cancel_transition`：已經進到室內的話先保存室內狀態，把玩家放回戶外，清掉暫建的視窗。
-- 離開時先等一幀讓拾取與死亡結算，再拍快照寫入 `saved_instances`。釋放室內之前會等導航烘焙結束。
-- 子副本的保存 ID 由上層的 ID 加後綴組成（見 `enter_link` 與 `_stair_child_id`）。改動後綴會讓已探索的子副本對不上。
+- `PoiInstanceManager` has five states (`State`), and each transition takes an incrementing operation number. During the waiting period, if the number changes, the old process ends itself.
+- When entering, create a `own_world_3d` of `SubViewport`, and assemble `PoiInterior` inside. Only after assembly is complete does the player node move in. Outdoor world nodes remain unchanged.
+- Indoor view is displayed through the root window's `TextureRect`, and input is forwarded to the child window. When the indoor setting menu is opened, the composite layer is raised to a level above the menu.
+- When switching between connected indoor areas, save the current indoor area first, and keep its view until the next indoor area is ready. The way back is recorded in `_route_stack`, and when leaving, retrieve it layer by layer.
+- If the transition exceeds `transition_timeout_ms`, the player dies, or the assembly fails, go to `cancel_transition`: if already inside, save the indoor state, put the player back outdoors, and clear the temporarily built windows.
+- When leaving, wait one frame to allow pickup and death settlement, then take a snapshot and write to `saved_instances`. Before releasing the indoor area, wait for navigation baking to complete.
+- The saved ID of a sub-instance is composed of the upper-level ID with a suffix (see `enter_link` and `_stair_child_id`). Changing the suffix will cause mismatched sub-instances that have been explored.
 
-### 室內組裝
+### Indoor assembly
 
-`PoiInterior.build` 依序做：檢查 profile 與保存資料 → 取得配置 → 擺房間、套用照明、封住沒用到的門接口 → 建立出口 → 烘焙導航 → 開連通門 → 放內容或還原補給箱 → 還原物品與怪物 → 檢查內容走得到 → 啟動怪物。任何一步失敗就回傳失敗，轉場取消。
+`PoiInterior.build` is done in sequence: check profile and saved data → obtain configuration → arrange rooms, apply lighting, seal unused door interfaces → create exits → bake navigation → open connecting doors → place content or restore supply boxes → restore items and monsters → check if content is reachable → activate monsters. If any step fails, return failure and cancel transition.
 
-- **配置**：保存過的配置原樣使用，絕不重抽；新增房型或改比重不會改變到訪過的副本。`InteriorLayout.validate` 檢查房型版本、樓層、重疊、門接口對齊與連通，不合格的配置被拒絕。
-- **房型**：以 ID 加 `content_version` 解析。門接口的位置只取自房間場景裡的標記。新增普通房型只要加場景與資源，不用改生成器。
-- **profile**：`InteriorProfiles.get_profile` 只認登錄過的 ID，存檔無法指定任意資源。樓梯間與無燈柱廳是被動 profile，不放內容。
-- **導航**：烘焙來源是靜態碰撞。烘完後發布一份不再變動的網格，等導航區域與地圖都同步，再確認每個房間都能從入口走到。放了補給箱之後重烘一次。
-- **內容的亂數**：配置、內容、怪物種類、熄燈房間與勤務門位置各用自己的種子，都從配置的種子衍生。熄燈房間與勤務門用雜湊排序決定，不消耗亂數，也不佔存檔欄位。
-- **內容只放一次**：有保存資料的副本只還原，不呼叫 `populate`；空的副本回訪時仍然是空的。
-- **物件歸屬**：室內的物品與怪物掛在室內自己的 `WorldEntities` 底下。只有玩家與背包會跨世界移動。
-- **勤務門**：門位要有站立淨空，而且從入口走得到。找不到合格的門位時不放門，室內照常可以進入（`_add_stair_access`、`bunker_stair_access.gd`）。巨型避難所的門位每次進入時重新計算，地堡的門位存在配置的 `stair_access`。
+- **Configuration**: Use the saved configuration as is, never re-draw. Adding new room types or changing weights will not affect visited instances. `InteriorLayout.validate` checks room type version, floor, overlap, door interface alignment and connectivity. Unqualified configurations are rejected.
+- **Room Type**: Parse with ID plus `content_version`. The position of door interfaces is only taken from markers in the room scene. Adding a normal room type only requires adding the scene and resources, no need to modify the generator.
+- **Profile**: `InteriorProfiles.get_profile` only recognizes registered IDs, saved data cannot specify any resources. Staircases and hallways without light poles are passive profiles, no content is placed.
+- **Navigation**: Baking source is static collision. After baking, publish a grid that will no longer change, wait for navigation areas and maps to synchronize, then confirm that each room can be reached from the entrance. Re-bake after placing supply boxes.
+- **Content randomness**: Configuration, content, monster types, dark rooms, and maintenance door positions each use their own seeds, all derived from the configuration's seed. Dark rooms and maintenance doors use hash sorting to decide, do not consume randomness, and do not occupy save slots.
+- **Content is placed only once**: Instances with saved data only restore, do not call `populate`; empty instances remain empty upon revisit.
+- **Item ownership**: Items and monsters inside are attached under the indoor instance's `WorldEntities`. Only players and backpacks can move across worlds.
+- **Maintenance doors**: Door positions must have standing clearance and be reachable from the entrance. If no suitable door position is found, do not place a door, the indoor area can still be entered normally (`_add_stair_access`, `bunker_stair_access.gd`). Megashelters recalculate door positions each time they are entered, while bunkers have door positions defined in the configuration's `stair_access`.
 
-### 存檔
+### Saving
 
-F6 把 `PoiInstanceManager.saved_instances` 存進檢查點的 `poi` 欄位，把 `WorldGenerator.outdoor_sites` 存進 `outdoor_sites` 欄位。`CheckpointSchema.poi_error` 依 `layout.profile` 檢查每座副本的配置、探索紀錄、內容與補給箱。存檔的整體規則見 [saves](saves.md)。
+F6 saves `PoiInstanceManager.saved_instances` into the checkpoint's `poi` field and `WorldGenerator.outdoor_sites` into the `outdoor_sites` field. `CheckpointSchema.poi_error` checks each instance's configuration, exploration records, content, and supply boxes according to `layout.profile`. The overall rules for saving are seen in [saves](saves.md).

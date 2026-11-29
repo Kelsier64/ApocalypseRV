@@ -4,7 +4,7 @@
 |---|---|
 | 目標 | 上架前讓地堡的物資、怪物與家具擺放可信，並用自動化測試擋住模型浮空、穿插與亂擺 |
 | 設計意圖 | [GDD 第 7 節](../../GDD.md#section-7) |
-| 現況 | [POI 系統](../systems/poi.md#隨機軍事地堡)、[地堡指南](../guides/bunker-interior.md) |
+| 現況 | [POI 系統](../systems/poi.md#random-military-bunker)、[地堡指南](../guides/bunker-interior.md) |
 
 [計畫總覽](README.md) · [已知問題](../../ISSUES.md)
 
@@ -31,7 +31,7 @@
   - 多數蟄伏在暗處，被手電筒照到、聽到聲響或近距離看見玩家時才醒。
   - 少數在相鄰房間之間巡邏。
   - 室內偵測要有視線，不隔牆、不隔樓板。
-- **黑影。** 維持每種室內都會出現，現行規則見 [enemies](../systems/enemies.md#白影與黑影)。
+- **黑影。** 維持每種室內都會出現，現行規則見 [enemies](../systems/enemies.md#white-apparition-and-black-apparition)。
 - **家具。**
   - 共用一套擺放規則。
   - 3 種大廳與 2 種大房依種子程序化擺放，例如床排、貨架與貨箱列、機電設備區。

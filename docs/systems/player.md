@@ -1,96 +1,96 @@
-# 玩家
+# Player
 
-移動、體力、生命與死亡、斷肢、飢餓、SAN 與列印身體。程式在 [player/](../../player/)，狀態所有權見 [architecture](../../architecture.md)。
+Movement, stamina, health and death, limb loss, hunger, SAN and body printing. Code in [player/](../../player/), state ownership see [architecture](../../architecture.md).
 
-## 功能一覽
+## Features
 
-| 功能 | 現況與範圍 | 主要來源／測試場 |
+| Function | Status and Scope | Main Source / Playground |
 |---|---|---|
-| 第一人稱移動 | 正式；步行、衝刺、跳躍、蹲行、受阻保持蹲姿；移動載具上的相對運動與安全離座 | [Player](../../player/player.gd)、[player driving](../../tests/playgrounds/player_driving_playground.tscn) |
-| 腳步聲 | 正式；依腳下路面取柏油、碎石、泥土、草地、木地板、鐵皮或混凝土的錄音，衝刺較響、蹲行較輕，落地加重一步 | [footsteps](../../player/player_footsteps.gd)、[surface](../../core/audio/footstep_surface.gd)、[footstep playground](../../tests/playgrounds/footstep_playground.tscn) |
-| 體力 | 正式；衝刺／跳躍消耗、延遲恢復與耗盡限制；駕駛及攀梯不耗體力 | [Player](../../player/player.gd) |
-| 梯子攀爬 | 正式；W 上、S 下、Space 脫離，含登頂與從上方下梯；大型持物、缺臂或缺腿限制攀梯 | [RV ladder](../../equipment/rv_ladder.gd)、[rv climb](../../tests/playgrounds/rv_climb_playground.tscn) |
-| 完整身體與動畫 | 正式；低頭可見身體、完整影子、四向走跑、跳躍／落地、攀梯、持物與駕駛姿勢 | [model visual](../../player/player_model_visual.gd)、[animation](../../tests/playgrounds/player_animation_playground.tscn)、[carry](../../tests/playgrounds/player_carry_playground.tscn) |
-| 生命、死亡與屍體 | 正式；受傷冷卻、死亡布娃娃，製造台自動列印新身體，無法下單時在附近安全處恢復；一般死亡留下可回收屍體，沒有局結束 | [ragdoll](../../player/player_ragdoll.gd)、[death](../../tests/playgrounds/player_death_playground.tscn)、[corpse](../../tests/playgrounds/corpse_playground.tscn) |
-| 活體斷肢與爬行 | 正式；頭、雙臂、雙腿五切口；缺肢限制移動／持物／駕駛，缺腿改爬行；存活身體狀態可保存 | [body state](../../player/player_body_state.gd)、[dismemberment](../../tests/playgrounds/player_dismemberment_playground.tscn) |
-| 飢餓與食用 | 正式；FOOD 約二十分鐘降至零，影響體力／衝刺及飢餓傷害；三種食物，按住右鍵食用，受傷等操作可打斷 | [survival](../../player/player_survival.gd)、[consumables](../../player/player_consumables.gd)、[food catalog](../../core/food_catalog.gd) |
-| 列印身體與控制切換 | 正式配方；可製作 Player Body，以 E 交換控制，背包跟隨玩家，生命／部位／飢餓／體力／蹲姿隨各身體交換；須有安全空間，不能拾入背包 | [printed player](../../props/printed_player.gd)、[playground](../../tests/playgrounds/printed_player_playground.tscn) |
+| First-person Movement | Formal. Walking, sprinting, jumping, crouching, maintaining crouch when obstructed. Relative movement and safe seat release on moving vehicles | [Player](../../player/player.gd), [player driving](../../tests/playgrounds/player_driving_playground.tscn) |
+| Footsteps | Formal. Audio based on the surface underfoot, asphalt, gravel, dirt, grass, hardwood, metal sheet or concrete, sprinting is louder, crouching is lighter, landing adds a heavier step | [footsteps](../../player/player_footsteps.gd), [surface](../../core/audio/footstep_surface.gd), [footstep playground](../../tests/playgrounds/footstep_playground.tscn) |
+| Stamina | Formal. Sprinting/jumping consumption, delayed recovery and depletion limits. Driving and climbing do not consume stamina | [Player](../../player/player.gd) |
+| Ladder Climbing | Formal. W to climb up, S to climb down, Space to dismount, includes reaching the top and descending from above. Large carried items, missing arms or legs limit ladder climbing | [RV ladder](../../equipment/rv_ladder.gd), [rv climb](../../tests/playgrounds/rv_climb_playground.tscn) |
+| Full body and animation | In production. The body is visible when looking down and casts a complete shadow. Four-way walking and running, jumping and landing, ladder climbing, holding items, and driving poses | [model visual](../../player/player_model_visual.gd), [animation](../../tests/playgrounds/player_animation_playground.tscn), [carry](../../tests/playgrounds/player_carry_playground.tscn) |
+| Health, Death and Corpse | Formal. Injury cooldown, death ragdoll, manufacturing station automatically prints a new body, cannot order when unable to, recover nearby safely. General death leaves a recyclable corpse, no game end | [ragdoll](../../player/player_ragdoll.gd), [death](../../tests/playgrounds/player_death_playground.tscn), [corpse](../../tests/playgrounds/corpse_playground.tscn) |
+| Living Limb Loss and Crawling | Formal. Head, both arms, both legs five cut points. Missing limbs limit movement / carrying / driving, missing legs change to crawling. Surviving body state can be saved | [body state](../../player/player_body_state.gd), [dismemberment](../../tests/playgrounds/player_dismemberment_playground.tscn) |
+| Hunger and Eating | Formal. FOOD decreases to zero in about twenty minutes, affects stamina / sprinting and hunger damage. Three types of food, right-click to eat, injured operations can interrupt | [survival](../../player/player_survival.gd), [consumables](../../player/player_consumables.gd), [food catalog](../../core/food_catalog.gd) |
+| Body Printing and Control Switching | Formal recipe. Can make Player Body, exchange control with E, backpack follows the player, health / parts / hunger / stamina / crouch switches with each body. Need a safe space, cannot put into backpack | [printed player](../../props/printed_player.gd), [playground](../../tests/playgrounds/printed_player_playground.tscn) |
 
-## 規則與數值
+## Rules and values
 
-### 死亡與復活
+### Death and Respawn
 
-死亡時解除座位、抓取、攀爬與互動，布娃娃繼續模擬。一般致死時，視角隨身體倒下，畫面漸暗、聲音變悶。致命車禍沿用較短的淡出。斷頭致死當下立即黑屏並靜音，切到列印鏡頭或開始甦醒時音量依玩家設定恢復。附近可受理訂單的房車製造台依 [Player Body 配方](../../equipment/printed_player_recipe.tres) 扣料、排隊與耗電。地下設施內死亡也能回到地表房車。
+When dead, seat, grab, climbing and interaction are released, ragdoll continues simulation. When death occurs, the viewpoint follows the body falling, the screen gradually darkens, sounds become muffled. Fatal car crash uses a shorter fade out. Head loss death immediately black screen and mute, switch to body printing camera or start waking up, volume restores according to player settings. Nearby manufacturing stations that can accept orders deduct materials, queue and consume electricity according to [Player Body recipe](../../equipment/printed_player_recipe.tres). Death in underground facilities can return to surface car manufacturing station.
 
-第三人稱鏡頭跟著製造台觀看實際進度。只有本次訂單成功出料，玩家才會從新身體睜眼、恢復操作。低車頂下沿用列印蹲姿。無法下單時，約兩秒後在屍體附近找到安全站位便復活。已排單後若缺電或出料受阻，可等待或按 E 取消本次訂單，在死亡處附近復活；取消退回已扣材料，已耗電力不退。
+Third-person camera follows the manufacturing station to watch the actual progress. Only when the current order successfully produces the item, the player will open their eyes from the new body and recover operations. Low vehicle roof continues printing crouch. If unable to order, find a safe position near the corpse after about two seconds. If ordered and then power runs out or production is blocked, wait or press E to cancel the current order, respawn near the death location. Materials deducted are not returned, electricity consumed is not refunded.
 
-背包與裝備跟著玩家。復活恢復全部肢體、生命、體力、飽食與 SAN。死亡處留下保留當時姿勢與缺肢的可回收屍體。分解機已接走軀幹時不會再生成屍體。[死亡與鏡頭流程](../../player/body_recovery.gd)
+Backpack and equipment follow the player. Respawn restores all limbs, health, stamina, fullness and SAN. A recyclable corpse is left at the death location, preserving the posture and missing limbs at the time. If the torso has been taken by the disassembler, the corpse will not be generated again. [Death and Camera Flow](../../player/body_recovery.gd)
 
-### 受傷回饋
+### Injury Feedback
 
-一般受擊、撞車與跳車、爆炸、抓咬和飢餓扣血共用玩家端的扣血結算。突發傷害以單次實際扣血占最大生命的比例連續調整壓暗、失焦及恢復時間。新斷肢提高最低效果強度。輕傷由周邊先失焦，達全黑門檻時先保留一瞬的撞擊畫面，再進入黑畫面和耳鳴。全黑約 0.15–0.40 秒，亮度先回來、視野中心再對焦，最重的視覺恢復約 3.2 秒，近爆耳鳴更長。恢復時再承受有效重擊，沿用本次全黑並加深失焦或延長耳鳴。
+General hit, car crash, eject, explosion, grab bite and hunger damage share the player-side damage calculation. Sudden damage adjusts the darkening, blur and recovery time continuously based on the proportion of actual damage taken to maximum health. New limb loss increases the minimum effect intensity. Light injuries start with peripheral blur, when reaching full black threshold, first keep a moment of impact image, then enter black screen and ringing. Full black lasts about 0.15–0.40 seconds, brightness comes back first, then focus on the center, the heaviest visual recovery takes about 3.2 seconds, near explosion ringing lasts longer. When recovering, if another effective hit is taken, continue with the same full black and deepen blur or extend ringing.
 
-暈眩保留方向輸入與駕駛操作。嚴重傷勢起初會短暫縮短徒步步幅。非致命的飢餓扣血只帶來短暫褪色與周邊變暗。效果是暫態，清除於死亡及世界切換，讀檔時不會重播。時間與比例見 [受傷效果](../../player/player_injury_effects.gd)。
+Dizziness preserves direction input and driving operation. Severe injuries initially briefly shorten walking step length. Non-fatal hunger damage only brings brief fading and surrounding darkening. Effects are temporary, cleared at death and world switch, not replayed on load. Time and proportion see [Injury Effects](../../player/player_injury_effects.gd).
 
-### 模型與動畫
+### Model and Animation
 
-玩家已使用 1.60 m 完整蒙皮模型，第一人稱低頭可見身體，頭部在本地鏡頭隱藏但保留影子與外部視角；已加入待機、四方向慢跑（5 m/s）、快跑（8 m/s）與上升／下降／落地姿勢，保留既有操作速度、跳躍物理與 60 Hz；已接入梯子停留、攀升、下降及登頂收手。持物採手臂姿勢覆蓋；蹲姿、爬行動畫與程序化的駕駛坐姿已接入（`player/player_locomotion_visual.gd`、`player/player_driving_visual.gd`）。
+Player has used 1.60 m fully skinned model, first-person can see body when looking down, head is hidden in local camera but retains shadow and external view. Added idle, four-direction slow run (5 m/s), fast run (8 m/s) and up/down/landing posture, retained existing operation speed, jump physics and 60 Hz. Connected to ladder stay, climb, descend and top-up hand. Carrying uses arm posture coverage. Crouch, crawling animation and procedural driving posture have been integrated (`player/player_locomotion_visual.gd`, `player/player_driving_visual.gd`).
 
-未能在程式中找到，沿用原文：模型高 1.60 m（只存在於資產，程式沒有對應常數）。
+Not found in code, use original text: model height 1.60 m (only exists in assets, code has no corresponding constant).
 
-### 活體斷肢
+### Living Limb Loss
 
-**已接入玩家活體斷肢：** 固定五處切口為頭、左右整臂及左右整腿，分離後顯示兩端封口與獨立斷肢物理。正式 Raker 咬擊會切左臂或頭；分解機與巨人處決會切離全部剩餘部位，頭部最後切離。油桶爆炸與 RV 撞擊也可能隨機切離四肢（不斷頭）；其他傷害只扣生命，不自行選擇切口。沒有失血持續扣血。
+**Player Living Limb Severance Connected:** Fixed five cuts for head, left and right whole arms and legs, displaying sealed ends and independent severed limb physics. Formal Raker bite will sever left arm or head. Disassembly machine and giant execution will sever all remaining parts, head last. Oil barrel explosion and RV collision may also randomly sever limbs (without head). Other damage only deducts health, does not automatically select a cut. No blood loss continuous blood loss.
 
-缺一臂禁止大型持物、設備搬移及攀爬，保留小物、維修與雙腿完整時的駕駛。缺雙臂禁止拾取、使用、維修與駕駛，仍可環視、查看背包、丟棄或存入已有物品。缺任一腿以 0.45 秒倒地混合切入低姿態爬行，禁止衝刺、跳躍、攀爬及駕駛；雙臂可用時，一腿速度 0.8 m/s、無腿 0.55 m/s，剩一臂 0.35 m/s、無臂不能主動移動；往後爬時爬行動畫倒著播，手掌變成往前推。失效操作取消，背包與物品 ID 保留；爬行玩家受 Raker 普通爪擊，不進入抓咬。
+Missing one arm prohibits carrying large objects, equipment moving and climbing, retains small items, repair and driving when both legs are intact. Missing both arms prohibits picking up, using, repairing and driving, still can look around, check backpack, discard or store existing items. Missing any leg results in 0.45 seconds of falling mixed with low posture crawling, prohibits sprinting, jumping, climbing and driving. When both arms are available, one leg speed is 0.8 m/s, no legs 0.55 m/s, remaining one arm 0.35 m/s, no arms cannot actively move. When crawling backwards, crawling animation is played backwards, palms become forward pushing. Disabled operations are canceled, backpack and item IDs are retained. Crawling players receive Raker normal claw hits, do not enter grab bite.
 
-存活缺肢由必要的 `player.body`（v1、五個布林完整性）保存，讀檔及跨副本保留，缺少欄位時拒絕載入。斷頭立即進入上述死亡與復活流程。斷肢與血跡是限時效果，不寫入檢查點。實作範圍見 [角色規格](../guides/character-modeling.md#player-five-cuts)。
+The required `player.body` field (v1, five booleans indicating which parts are intact) saves limb loss while alive and preserves it across loads and instance transitions. A missing field causes load to fail. Decapitation immediately enters the death and revival flow above. Severed limbs and bloodstains are temporary effects excluded from checkpoints. See the [character specification](../guides/character-modeling.md#player-five-cuts) for implementation scope.
 
-### 腳步聲
+### Footsteps
 
-走路每約兩公尺一步，衝刺步伐較長、聲音大 4 dB，蹲行步伐較短、小 9 dB。從空中落地超過 0.3 秒時加一聲大 5 dB 的落地聲。爬行、攀梯、飛行、坐著與在選單中沒有腳步聲。
+Walking takes about two meters per step, sprinting steps are longer, sound is 4 dB louder, crouching steps are shorter, 9 dB quieter. When landing from the air for more than 0.3 seconds, add a sound 5 dB louder. Crawling, climbing, flying, sitting and in the menu have no footsteps sound.
 
-腳下的材質決定錄音：公路是柏油，路面邊緣約 2 m 的路肩與鋪碎石的場地是碎石，土路、陡坡和多岩地區是泥土，其餘地面是草地。RV 車廂內是木地板，車頂與車外踏面是鐵皮。其他地板，例如建築、地堡和室內，都是混凝土。
+The material underfoot determines the recording: highways are asphalt, road shoulders about 2 m and gravel areas are gravel, dirt roads, steep slopes and rocky areas are soil, other ground is grass. RV cabin is wooden floor, roof and exterior tread are metal sheet. Other floors, such as buildings, bunkers and indoors, are all concrete.
 
-### 耐力
+### Stamina
 
-玩家耐力上限 100，低於 15 時不能跳躍；攀爬與駕駛不消耗耐力。已提供手槍、彈藥、蹲下及下述飢餓／食物流程；玩家近戰、口渴與治療尚未實作。
+Player endurance limit is 100, below 15 cannot jump. Climbing and driving do not consume endurance. Handgun, ammunition, crouching and the following hunger/food process are provided. Player melee, thirst and treatment are not implemented.
 
-### 精神值（SAN）
+### SAN (sanity)
 
-SAN 和飢餓使用同一套遊玩時間，滿值 100，自然消耗 20 分鐘降至 0；直視白影會再依距離扣減，可降成負值。在 RV 床鋪休息時每遊戲小時回復 10 SAN，可選擇略過 1、3 或 6 小時。
+SAN and hunger use the same gameplay time, full value 100, naturally decreases to 0 in 20 minutes. Direct gaze at White apparition will deduct based on distance, can drop to negative. When resting in RV bed, recover 10 SAN per game hour, can choose to skip 1, 3 or 6 hours.
 
-SAN 低於 20 時開始反覆短暫閉眼，輸入延遲和走偏各自隨機發作，也可以重疊。SAN 越低，包含負值，越容易發作，也更容易抽到較強、較久的效果。短閉眼每次約 0.12–0.85 秒。輸入延遲發作約 2.0–4.5 秒，步行方向、RV 轉向及加油門會晚約 0.42–0.95 秒生效，發作結束前逐漸恢復。鬆油門與踩煞車會立即進入原本的踏板反應流程。走偏持續約 1.1–3.4 秒，步行與駕駛會受到漸強漸弱的偏移，較強時可能短暫反向轉向。吃完能量棒恢復 12 點 SAN，牛肉乾恢復 8 點，飽食時仍可用來回復 SAN。回到 20 點時解除輸入延遲與走偏。
+When SAN is below 20, short intermittent eye closure begins, input delay and walking deviation occur randomly, can overlap. The lower the SAN, including negative, the easier it is to occur, and the more likely to get stronger and longer effects. Short eye closure lasts about 0.12–0.85 seconds. Input delay occurs about 2.0–4.5 seconds, walking direction, RV turning and accelerating will be delayed about 0.42–0.95 seconds, gradually recover before the effect ends. Releasing the accelerator and braking immediately enters the original pedal response process. Walking deviation lasts about 1.1–3.4 seconds, walking and driving are affected by gradually increasing and decreasing offset, stronger effects may cause brief reverse turning. Eating energy bar recovers 12 points of SAN, beef jerky recovers 8 points, even when full, they can still be used to recover SAN. Return to 20 points to remove input delay and walking deviation.
 
-SAN 低於 20 時，普通眨眼或長閉眼後有機會在睜眼時看見負片、黑白、過飽和、空間扭曲、色彩分離或視野收窄。每次發作依當下 SAN 抽選 12–36 秒的持續時間。時間到後，下一次睜眼才會恢復正常或隨機切到不同效果。接近 20 時很少發作，SAN 越低，越容易發作、抽到較強或較久的效果，或接續下一種。SAN 為 0 時，每次睜眼有 40.5% 機率從正常畫面開始發作，效果到期時有 35% 機率接續下一種。畫面會先實際顯示閉眼，再切換視覺效果。SAN 回升至 20 時，以一次短眨眼恢復正常視野。
+When SAN is below 20, after normal blink or long eye closure, there is a chance to see negative image, black and white, over-saturation, spatial distortion, color separation or narrowed vision when opening eyes. Each occurrence selects 12–36 seconds of duration based on current SAN. After time runs out, the next eye opening will restore to normal or randomly switch to different effects. When close to 20, rarely occurs, the lower the SAN, the more likely it is to occur, get stronger or longer effects, or continue to the next. When SAN is 0, each eye opening has a 40.5% chance to start an effect from normal view, 35% chance to continue to the next effect when the effect expires. The screen will first display actual eye closure, then switch to visual effects. When SAN rises to 20, a short blink restores normal vision.
 
-SAN 為 0 或負值時，另外隨機出現約 1.5–16 秒的長閉眼。長閉眼採截斷常態分布，SAN 越低，分布越偏向較長的時長，接近 16 秒仍非常少見。SAN 回升至正值即解除長閉眼。
+When SAN is 0 or negative, another random long eye closure occurs about 1.5–16 seconds. Long eye closure follows a truncated normal distribution, the lower the SAN, the more the distribution leans towards longer duration, approaching 16 seconds is still very rare. Long eye closure is removed when SAN rises to positive.
 
-SAN 低於 50% 時，體力恢復逐步變慢，負值也會繼續降低恢復速度。飽食值足夠時，SAN 為 50%、25%、0% 和 −50% 分別恢復 18、11.25、9 和 7.2 點／秒。飽食值低於 40% 時，再將當下的恢復速度減半。
+When SAN is below 50%, recovery speed gradually slows down, negative values will continue to decrease recovery speed. When full stomach, SAN at 50%, 25%, 0% and −50% recovers 18, 11.25, 9 and 7.2 points per second respectively. When stomach is below 40%, reduce recovery speed by half.
 
-白影扣減 SAN 的實作見[敵人與遭遇](enemies.md#白影與精神值)。
+White apparition SAN deduction implementation see [Enemies and Encounters](enemies.md#white-apparition-and-sanity).
 
-### 飢餓與食物
+### Hunger and Food
 
-飽食值 0–100，正式世界模擬啟動後以實際遊玩時間 20 分鐘由滿值耗盡，不受日夜倍率／改時間指令影響（床鋪略過時間例外，會按略過的時數換算消耗）；教學準備、死亡、載入及 POI 轉場等待停止，駕駛、室內及選單仍推進。低於 40% 時耐力恢復由 18 降為 9 點／秒，20% 以下不能衝刺；原恢復延遲、耗盡門檻及消耗維持。歸零每 5 秒扣 1 HP，可餓死且不改戰鬥受傷冷卻。各身體獨立保存飽食值與扣血餘時，未控制身體不消耗，新列印／重生身體滿值。
+Satiety ranges from 0–100. Once the production world starts simulating, it drops from full to zero over 20 minutes of actual play time, independent of day/night speed and time commands. Skipping time in bed is the exception and consumes satiety for the hours skipped. Satiety stops during tutorial preparation, death, loading, and POI transition waits, and continues while driving, indoors, and in menus. Below 40%, stamina recovery drops from 18 to 9 points per second. Below 20%, sprinting is unavailable. The existing recovery delay, exhaustion threshold, and consumption still apply. At zero satiety the player loses 1 HP every 5 seconds and can starve without changing combat damage cooldown. Each body saves its own satiety and time remaining until the next HP loss. Uncontrolled bodies consume nothing, and newly printed or respawned bodies start full.
 
-三種小型即食物為 Canned Food（+40）、Energy Bar（+20）、Beef Jerky（+30），每份一格；選中後按住右鍵 2 秒，完成才消耗一份並補至最多 100，不回生命／體力。可步行／蹲行，衝刺、跳躍、受傷、攀爬、入座、抓取、切換／丟棄、UI／放置及轉場中斷並保留食物；須放開再按才能重試。維修室各一份，Orbit 早餐吧有一份即食物，廚房、市集與收貨桌另依配置抽取，三款休息站各一個必出隨機食物點，巨型避難所室內也會生成隨機食物；只在新場址產生，回訪／讀檔不補刷。HUD FOOD 低於 40% 警戒、20% 以下危險。
+Three types of small food are Canned Food (+40), Energy Bar (+20), Beef Jerky (+30), each one slot. After selecting, hold right click for 2 seconds to consume one portion and replenish to maximum 100, without restoring life/energy. Can walk or crouch, sprinting, jumping, being injured, climbing, sitting, grabbing, switching/dropping, UI/placement, and transition interrupts and retains food. Must release and press again to retry. One each in repair room, Orbit breakfast bar has one food, kitchen, market, and delivery table draw according to configuration, three types of rest stations each have one guaranteed random food point, Megashelter indoor also generates random food. Only generated at new locations, not replenished on revisit/load. HUD FOOD below 40% is a warning, below 20% is dangerous.
 
-保存欄位見下方〈生存狀態〉。
+Saved fields see below <Survival Status>.
 
-### 飢餓與補給的操作
+### Hunger and supply operations
 
-FOOD 從 100 經 20 分鐘實際遊玩時間降至 0；低於 40% 耐力恢復減半，20% 以下禁止衝刺，歸零每 5 秒扣 1 HP。教學準備不消耗，出發後駕駛、室內及選單仍持續。罐頭／能量棒／肉乾分別補 40／20／30，每份一格；教學倉庫靠接待室入口的右側第一排貨架下層各放一份，也可在加油站與路邊休息站取得。切換列印身體會交換飽食值，新列印與重生身體滿值。食物及飢餓狀態寫入 v7 檢查點；舊檔需重新開局。
+FOOD decreases from 100 to 0 over 20 minutes of actual gameplay time. Below 40% stamina recovery is halved, below 20% prohibits sprinting, zeroing deducts 1 HP every 5 seconds. Teaching preparation does not consume, after departure, driving, indoor, and menu still progress. Canned food, energy bar, and beef jerky respectively add 40/20/30, each one slot. Teaching warehouse has one each on the lower shelf of the first row on the right side near the reception room entrance, can also obtain at gas station and roadside rest stations. Switching printed bodies swaps hunger value, new printed and reborn bodies are full. Food and hunger status are saved in v7 checkpoint. Old files need to restart.
 
-## 實作契約
+## Implementation contracts
 
-### 腳步聲
+### Footstep implementation
 
-`PlayerFootsteps` 是 Player 在 `_ready` 加入的子節點 `Footsteps`，每個物理幀在玩家移動之後讀玩家自己的水平速度，所以站在行進中的 RV 上不會自己出聲。步距與音量差在腳本常數 `STRIDE`、`GAIN`。每步從玩家原點往下打一條射線取得地板，交給 `FootstepSurface.classify`，再用該材質的 `SoundEvent` 在接觸點播放，因此 Sfx 會依位置選 `Cabin` 或 `Exterior`。
+`PlayerFootsteps` is the `Footsteps` child node added to Player in `_ready`. Every physics frame after movement, it reads the player’s own horizontal speed, so standing on a moving RV is silent. Step length and gain differences are in `STRIDE` and `GAIN`. At each step it casts a ray down from the player origin to find the floor, passes the result to `FootstepSurface.classify`, and plays the material’s `SoundEvent` at the contact point. Sfx then routes to `Cabin` or `Exterior` by position.
 
-`FootstepSurface.classify` 依序判斷：碰撞體或任一祖先帶有 `FootstepSurface.META`（例如 `"wood"`）時用那個材質；屬於 RV 時看接觸點上方是否在車廂內；區塊的 `Road` 是柏油；區塊的 `Ground` 讀 `WorldField.surface` 的道路距離、碎石權重、土路距離、地區岩石度與坡度；其餘都是混凝土。新的地板不需要標記，只有想要木頭等其他聲音的室內才加 meta。
+`FootstepSurface.classify` sequentially determines: if a collision body or any ancestor has `FootstepSurface.META` (e.g., `"wood"`), use that material. If it belongs to an RV, check if the contact point is inside the vehicle. Block's `Road` is asphalt. Block's `Ground` reads `WorldField.surface`'s road distance, gravel weight, dirt road distance, regional rockiness, and slope. Others are concrete. New floors do not need marking, only indoor areas wanting other sounds like wood add meta.
 
 
-### 生存狀態
+### Survival Status
 
-2026-10-25 生存狀態：`PlayerSurvival` 屬目前受控身體，保存 `{hunger, starvation_elapsed}`，以玩家物理 delta 推進，沿自身祖先查找 StartRun／POI／staging 狀態並檢查載入 gate；不讀日夜累計時間或任意候選世界。滿值 100／1200 秒，零值每 5 秒獨立扣 1 HP，保留戰鬥無敵時間並沿用死亡入口。Player 在移動前推進，低於 40 時耐力恢復乘 0.5、20 以下禁止衝刺，同一 tick 生效。`PlayerConsumables` 以一次右鍵按壓持有 slot＋Item ID＋scene，完成 2 秒前反覆檢查能力與所有權，移除一份後才補營養；中斷／完成後需放開才可重試。`FoodDefinition extends ItemDefinition` 保存營養與食用時間，`FoodCatalog` 以允許場景查定義，不信任保存資料中的名稱或營養。食物沿用 Item 身分／倉庫／物理／串流快照；新局三份食物獨立於教學維修角色契約。Checkpoint v7 必要 `player.survival`；列印身體 v2 保存並交換同一 survival，未控制不推進，重生／新列印滿值。VehicleSnapshot 仍 v6，無格式遷移。保存政策見[存檔](saves.md)。
+2026-10-25 Survival Status: `PlayerSurvival` is the currently controlled body, saves `{hunger, starvation_elapsed}`, advances with player physics delta, searches ancestors for StartRun/POI/staging status and checks loading gate. Does not read accumulated day/night time or any candidate world. Full value 100/1200 seconds, zero value deducts 1 HP every 5 seconds independently, retains combat invincibility time and uses death entrance. Player advances before movement, below 40 stamina recovery multiplies by 0.5, below 20 prohibits sprinting, same tick effect. `PlayerConsumables` holds slot+Item ID+scene with one right click press, repeatedly checks ability and ownership before completing 2 seconds, removes one portion then replenishes nutrition. Must release to retry after interruption/completion. `FoodDefinition extends ItemDefinition` saves nutrition and eating time, `FoodCatalog` allows scene definition lookup, does not trust names or nutrition in saved data. Food uses Item identity/warehouse/physics/streamed snapshot. New game three food portions are independent of teaching repair character contract. Checkpoint v7 necessary `player.survival`; printed body v2 saves and swaps same survival, uncontrolled does not advance, reborn/new printed full value. VehicleSnapshot still v6, no format migration. Saving policy see [Save](saves.md).

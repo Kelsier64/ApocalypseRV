@@ -1,94 +1,94 @@
-# 存檔
+# Saves
 
-單一檢查點：F6 存、F9 讀。存檔開發凍結到專案後期，現有內容維持可用，但不為新功能擴充。
+Single Checkpoint: F6 Save, F9 Load. Save development is frozen to the project's later stages, existing content remains available, but is not expanded for new features.
 
-## 功能一覽
+## Features
 
-| 功能 | 範圍 | 來源 |
+| Function | Scope | Source |
 |---|---|---|
-| 檢查點 | 主世界的 F6／F9，一份檔案，沒有多槽 | [Checkpoint](../../rv/checkpoint.gd)（autoload） |
-| 寫檔與備份 | 先寫暫存檔並讀回比對，再換掉正式檔；上一份有效檔留作備份 | [CheckpointFiles](../../core/checkpoint_files.gd) |
-| 車輛快照 | 車體、引擎、油料、材料、車上物品、車殼槽位、車輪 | [VehicleSnapshot](../../rv/vehicle_snapshot.gd)、[RVStructureSlots](../../rv/structure_slots.gd) |
-| 世界中的物品與怪物 | 逐一保存並還原，含物品之間的支撐關係 | [WorldActorSnapshot](../../core/world_actor_snapshot.gd)、[ItemState](../../core/item_state.gd) |
-| 資料驗證 | 存檔前與讀檔後跑同一套檢查 | `Checkpoint.validation_error`、[CheckpointSchema](../../core/checkpoint_schema.gd) |
-| 場景白名單 | 存檔只能生成登錄過的 Item、Monster 與車輛場景 | [SaveSceneCatalog](../../core/save_scene_catalog.gd) |
-| 教學階段重來 | 設定選單的「Restart this stage」與教學步驟恢復，共用檢查點的快照 | [orientation_recovery.gd](../../world/tutorial_shelter/orientation_recovery.gd)、[settings_menu.gd](../../player/settings_menu.gd) |
+| Checkpoint | Main world's F6/F9, one file, no multiple slots | [Checkpoint](../../rv/checkpoint.gd) (autoload) |
+| Saving and Backup | First write a temporary file and read it back to compare, then replace the official file. The previous valid file is kept as a backup | [CheckpointFiles](../../core/checkpoint_files.gd) |
+| Vehicle Snapshot | Body, Engine, Fuel, Materials, Items on Board, Shell Slots, Wheels | [VehicleSnapshot](../../rv/vehicle_snapshot.gd), [RVStructureSlots](../../rv/structure_slots.gd) |
+| Items and Monsters in the World | Save and restore one by one, including the support relationships between items | [WorldActorSnapshot](../../core/world_actor_snapshot.gd), [ItemState](../../core/item_state.gd) |
+| Data Validation | Run the same set of checks before saving and after loading | `Checkpoint.validation_error`, [CheckpointSchema](../../core/checkpoint_schema.gd) |
+| Scene Whitelist | Save can only generate registered Item, Monster, and vehicle scenes | [SaveSceneCatalog](../../core/save_scene_catalog.gd) |
+| Tutorial Stage Restart | Setting menu's 'Restart this stage' and tutorial steps restoration, sharing the checkpoint's snapshot | [orientation_recovery.gd](../../world/tutorial_shelter/orientation_recovery.gd), [settings_menu.gd](../../player/settings_menu.gd) |
 
-自動測試：[test_checkpoint_failures.gd](../../tests/test_checkpoint_failures.gd) 是檢查點的主要測試，涵蓋寫檔失敗、被拒絕的資料，以及生存、蹲姿、地堡、巨型避難所與教學的存讀；其他系統的測試在各自的檔案裡順帶驗證存讀。
+The main checkpoint test is [test_checkpoint_failures.gd](../../tests/test_checkpoint_failures.gd). It covers save failures, rejected data, and saving and loading survival state, crouching, bunker and Megashelter state, and the tutorial. See the respective system files for other coverage.
 
-## 規則與數值
+## Rules and values
 
-### 什麼時候能存、能讀
+### When saving and loading are available
 
-F6 與 F9 只在主世界（`world/main_world.tscn`）與教學測試場（`tests/playgrounds/orientation_playground.tscn`）有反應，設定選單開著時不反應。讀檔一律載入主世界。
+F6 and F9 only respond in the main world (`world/main_world.tscn`) and tutorial playground (`tests/playgrounds/orientation_playground.tscn`), and do not respond when the setting menu is open. Load always loads the main world.
 
-存檔會被以下狀況擋下，畫面左側顯示原因：
+Saving is blocked by the following situations, with the reason displayed on the left side of the screen:
 
-- 玩家在 POI 室內或正在轉場。
-- 玩家不在一般操作狀態：坐在座位上、操作介面、躺床休息或已死亡。
-- 地形還在生成，或已載入的區塊還沒發布導航。
-- 玩家被怪物抓住，或有怪物正在抓取、處決。
-- 作弊飛行開啟中。
-- 正在放置物品或設備的預覽。
-- 車殼施工中、引擎艙蓋或後坡道還在動。
-- 出庫閘門或整備區閘門還在動。
+- Player is inside a POI or in transit.
+- Player is not in general operation state: sitting on a seat, operating interface, lying in bed resting, or already dead.
+- Terrain is still generating, or loaded chunks have not yet published navigation.
+- Player is being grabbed by a monster, or a monster is grabbing or executing the player.
+- Cheating flight is enabled.
+- Player is placing an item or device preview.
+- Shell construction is in progress, or engine compartment cover or rear ramp is still moving.
+- Outbound gate or maintenance area gate is still moving.
 
-讀檔要求玩家在室外且處於一般操作狀態。
+Load requires the player to be outdoors and in general operation state.
 
-### 存了什麼
+### What is saved
 
-存下的欄位以 `Checkpoint.capture_world` 與 `VehicleSnapshot.capture` 為準，大致是：
+The saved fields are based on `Checkpoint.capture_world` and `VehicleSnapshot.capture`, roughly including:
 
-- **玩家**：位置、背包與選取格、生命、體力、蹲姿、身體部位狀態、飢餓與 SAN。
-- **車輛**：位置與速度、引擎與檔位、手煞車、油料、材料與車上物品、車燈與舒適設定、充電狀態、每個車殼槽位的型態、耐久與門角度、四個車輪、固定在車上的設備。
-- **世界**：種子與生成設定、已生成的區段、世界中的物品與怪物、未載入區段裡的物品、被撞倒的樹、戶外場址、POI 室內的狀態、偏行壓迫、時間與天氣。
-- **開場**：出庫階段、閘門與教學進度。
+- **Player**: Position, Backpack and Selected Slot, Health, Stamina, Crouch, Body Part Status, Hunger and SAN.
+- **Vehicle**: Position and Speed, Engine and Gear, Handbrake, Fuel, Materials and Items on Board, Headlights and Comfort Settings, Charging Status, Type, Durability, and Door Angle of Each Shell Slot, Four Wheels, and Equipment Fixed on the Vehicle.
+- **World**: Seed and Generation Settings, Generated Sections, Items and Monsters in the World, Items in Unloaded Sections, Fallen Trees, Outdoor Sites, Status of POI Indoor, Route Pressure, Time and Weather.
+- **Opening**: Outbound Stage, Gates and Tutorial Progress.
 
-空的車殼槽位與空的引擎槽讀檔後仍然是空的，不會補發設備。
+Empty Shell Slots and Empty Engine Slots remain empty after loading, and no equipment is issued.
 
-### 不相容的存檔
+### Incompatible Save
 
-檔案版本、車輛快照版本或世界生成版本與目前程式不同時，存檔會被拒絕並提示重新開局。沒有資料遷移，也不會去找舊路徑的檔案。版本與路徑見 `rv/checkpoint.gd` 的 `VERSION`、`PATH`，`rv/vehicle_snapshot.gd` 的 `VERSION`，以及 `WorldProfile.CURRENT_GENERATION`。
+When the file version, vehicle snapshot version, or world generation version differs from the current program, the save is rejected and a restart is prompted. There is no data migration, and old path files are not searched. Version and path see `rv/checkpoint.gd`'s `VERSION`, `PATH`, `rv/vehicle_snapshot.gd`'s `VERSION`, and `WorldProfile.CURRENT_GENERATION`.
 
-凍結之後加入的功能不接進存檔，讀檔後它們的狀態回到初始值。
+Features added after freezing are not included in saves, and their states are reset to initial values after loading.
 
-## 實作契約
+## Implementation contracts
 
-### 寫檔
+### Saving
 
-- 資料先寫到 `PATH + ".tmp"`，讀回後與原資料逐位元組比對，通過才動正式檔。
-- 正式檔已存在且仍能通過完整讀檔驗證時，先複製成 `PATH + ".bak"`；壞掉的舊檔不會蓋掉備份。
-- 任何一步失敗都刪掉暫存檔，正式檔保持原樣，並回報 `open`、`write`、`backup` 或 `rename`。
-- 遊戲不會自動讀 `.bak`。它只是給人手動救回上一份檔案用的。
+- Data is first written to `PATH + ".tmp"`, read back and compared byte by byte, and only then is the official file updated.
+- If the official file exists and can pass the full load validation, it is first copied to `PATH + ".bak"`; broken old files will not overwrite the backup.
+- If any step fails, the temporary file is deleted, the official file remains unchanged, and `open`, `write`, `backup`, or `rename` is reported.
+- The game does not automatically load `.bak`. It is only for manual recovery of the previous file.
 
-### 讀檔與驗證
+### Loading and Validation
 
-- `read_checkpoint` 先擋掉超過 `CheckpointSchema.MAX_BYTES` 的檔案與超過 `MAX_ENTRIES` 的巢狀資料，再比對版本，最後跑 `validation_error`。
-- `validation_error` 要求所有頂層欄位齊全，逐項檢查型別與值域，並回傳第一個不合格的欄位路徑。它只接受 `world_id` 為 `shelter`、世界生成版本等於 `WorldProfile.CURRENT_GENERATION` 的資料。
-- 車殼快照的槽位數必須等於 `RVStructureSlots.layout()`，車上設備的支撐必須指向這輛車上存在的槽位。
-- 所有 Item 的 ID 在整份存檔裡唯一；物品之間的支撐關係必須成立（`WorldActorSnapshot.graph_error`）。
-- `capture_world` 在回傳前對自己產生的資料跑同一套驗證，不合格就不寫檔。
+- `read_checkpoint` first blocks files larger than `CheckpointSchema.MAX_BYTES` and nested data exceeding `MAX_ENTRIES`, then compares versions, and finally runs `validation_error`.
+- `validation_error` requires all top-level fields to be complete, checks each field's type and value range, and returns the first invalid field path. It only accepts `world_id` as `shelter`, and the world generation version equals `WorldProfile.CURRENT_GENERATION`.
+- The number of shell slots in the shell snapshot must equal `RVStructureSlots.layout()`, and the support for on-board equipment must point to slots existing on this vehicle.
+- All Item IDs are unique within the entire save file. Support relationships between items must be valid (`WorldActorSnapshot.graph_error`).
+- `capture_world` runs the same validation on its own generated data before returning. If invalid, it does not save the file.
 
-### 載入不會弄壞目前的世界
+### Loading does not break the current world
 
-- `load_snapshot` 在獨立的 `SubViewport` 與獨立的物理空間裡建立新的主世界，等它 `wait_for_play`（逾時見 `world_timeout_ms`），再還原車輛、物品、怪物與玩家。
-- 全部成功才把新世界換成目前場景並釋放舊世界；驗證失敗、逾時或車輛還原失敗時，舊世界恢復執行，新世界丟棄。
-- 還原車輛時先還原車殼槽位，再接回設備；還原物品時先生成全部物品，再接回支撐關係。
-- 把還原好的車輛與物品搬進新世界時用 `WorldEntities.transfer`，搬移期間設備不會掉落、退還材料或失去支撐。
+- `load_snapshot` creates a new main world in an independent `SubViewport` and independent physics space, waits for it `wait_for_play` (timeout see `world_timeout_ms`), then restores vehicles, items, monsters, and players.
+- Only replace the new world with the current scene and release the old world if all operations are successful. If validation fails, times out, or vehicle restoration fails, the old world resumes execution, and the new world is discarded.
+- When restoring vehicles, restore the vehicle shell slots first, then reconnect the equipment. When restoring items, generate all items first, then reconnect the support relationships.
+- When moving the restored vehicles and items into the new world, use `WorldEntities.transfer`; during the movement, equipment does not fall off, return materials, or lose support.
 
-### 場景白名單
+### Scene whitelist
 
-`SaveSceneCatalog.resolve` 只回傳登錄過、而且實際型別相符的場景。存檔裡出現未登錄的場景路徑時，整份存檔被拒絕。
+`SaveSceneCatalog.resolve` only returns registered scenes that are actually of the correct type. If an unregistered scene path appears in the save file, the entire save file is rejected.
 
-教學的階段重來走同一條路：`orientation_recovery.gd` 用 `Checkpoint.capture_world` 在記憶體中拍下階段入口的快照，重來時交給 `Checkpoint.load_snapshot`。所以世界裡只要有一個未登錄的場景，教學重來也會失敗。
+Restarting a tutorial stage uses the same path. `orientation_recovery.gd` calls `Checkpoint.capture_world` to capture the stage-entry snapshot in memory, then passes it to `Checkpoint.load_snapshot` on restart. A single unregistered scene in the world also causes tutorial restart to fail.
 
-教學快照有一個手動存檔沒有的放寬：玩家正在讀教學終端或平板時也能拍。其他阻擋條件照舊。
+The tutorial snapshot has one relaxation not present in manual saves: it can also take a snapshot when the player is reading the tutorial terminal or tablet. Other blocking conditions remain unchanged.
 
-### 凍結政策
+### Freeze policy
 
-2026-11-15 起凍結。重啟條件記在[計畫總覽的待辦](../plans/README.md#待辦)，條件成立前不重啟。
+Frozen starting from 2026-11-15. Restart conditions are recorded in [Plan Overview's To-Do ](../plans/README.md#待辦); the system does not restart until the conditions are met.
 
-- 現有 F6／F9 的保存內容與測試維持可用。
-- 新功能不接進存檔、不新增必要欄位、不升版本。
-- 唯一例外：每個新的 Item 或 Monster 場景都要登錄到 `SaveSceneCatalog`，原因見上一節。
-- 改存檔格式時直接改，不留相容分支；舊檔直接作廢。
+- The existing F6/F9 save contents and test remain available.
+- New features are not integrated into saves, do not add necessary fields, and do not upgrade versions.
+- The only exception: each new Item or Monster scene must be registered to `SaveSceneCatalog`; the reason is explained in the previous section.
+- When changing the save file format, change it directly without leaving compatibility branches. Old files are directly discarded.

@@ -22,12 +22,12 @@
 | 項目 | 要看什麼 |
 |---|---|
 | RV 擬真操控 | 見[計畫](rv-handling-rollover.md)的未結項目 |
-| 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續與淡出；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#車內調度喇叭)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |
+| 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續與淡出；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#onboard-dispatch-speaker)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |
 | 製造台復活 | 試玩 F7，確認眼睛閉合與睜開，以及移動中車內的觀看舒適度 |
 | 受傷暈眩 | 手動重撞、近爆或連續受傷時，確認全黑長度、復焦、耳鳴與逃生操作手感 |
-| 風聲 | 在[環境音試聽場](../../tests/playgrounds/ambience_playground.tscn)聽平靜到暴風、空地與樹林（樹梢呼嘯的錄音已選定）、車廂內與棚下、室內淡出、RV 嘯聲與拍打、強風蓋過遠處的低吼；規則見[環境的風聲](../systems/environment.md#風聲) |
-| 沙塵畫面 | 在[天氣試玩場](../../tests/playgrounds/weather_playground.tscn)看沙霧的濃淡與顏色、飛沙與沙團、車廂與屋簷下沒有沙、夜裡車燈的光束、雨幕隨風傾斜、路旁霧塊順風飄與強風時變薄；同時開大霧、夜晚與沙塵暴，確認畫面沒有暗到不能玩；規則見[環境的沙塵](../systems/environment.md#沙塵) |
-| 側風 | 在[天氣試玩場](../../tests/playgrounds/weather_playground.tscn)的 Driver seat 情境把風力調到強風與暴風，橫風下直線行駛、過彎與停車：偏向下風的程度要能反打修正、側傾看得出但不嚇人、方向盤抖動不惱人，高速急彎加暴風才會翻；Crosswind tuning 可以即時調，Log crosswind values 印出數值。規則見 [RV 的側風](../systems/rv.md#側風) |
+| 風聲 | 在[環境音試聽場](../../tests/playgrounds/ambience_playground.tscn)聽平靜到暴風、空地與樹林（樹梢呼嘯的錄音已選定）、車廂內與棚下、室內淡出、RV 嘯聲與拍打、強風蓋過遠處的低吼；規則見[環境的風聲](../systems/environment.md#wind-audio) |
+| 沙塵畫面 | 在[天氣試玩場](../../tests/playgrounds/weather_playground.tscn)看沙霧的濃淡與顏色、飛沙與沙團、車廂與屋簷下沒有沙、夜裡車燈的光束、雨幕隨風傾斜、路旁霧塊順風飄與強風時變薄；同時開大霧、夜晚與沙塵暴，確認畫面沒有暗到不能玩；規則見[環境的沙塵](../systems/environment.md#dust) |
+| 側風 | 在[天氣試玩場](../../tests/playgrounds/weather_playground.tscn)的 Driver seat 情境把風力調到強風與暴風，橫風下直線行駛、過彎與停車：偏向下風的程度要能反打修正、側傾看得出但不嚇人、方向盤抖動不惱人，高速急彎加暴風才會翻；Crosswind tuning 可以即時調，Log crosswind values 印出數值。規則見 [RV 的側風](../systems/rv.md#crosswind) |
 | 教學基地 | 階段四的建築美術 |
 | 公路隨機生成 | 手動輪驅穿越新分布、追擊、玩家拾取、車撞油桶爆炸 |
 | 巨型避難所 | 完整自由遊玩與最終美術 |
@@ -55,7 +55,7 @@
 | 項目 | 說明 |
 |---|---|
 | 系統文件逐份改寫 | `docs/systems/` 各檔由舊文件合併而成，要逐份對照程式改寫成現況，刪掉日期、版本史與重複段落。一次一份。尚未改寫：`player`、`rv`、`enemies`；重構會動到的 `player`、`rv`、`enemies` 跟著對應的[重構](architecture-refactor.md)切片改 |
-| 存檔重啟 | 2026-11-15 起凍結，規則見[存檔的凍結政策](../systems/saves.md#凍結政策)。以下任一條件先成立就重啟，一次把所有系統接進存檔：核心循環（開車、搜刮、製作、求生）穩定，或第一次讓別人試玩長時間的版本之前。條件成立時先跟使用者確認 |
+| 存檔重啟 | 2026-11-15 起凍結，規則見[存檔的凍結政策](../systems/saves.md#freeze-policy)。以下任一條件先成立就重啟，一次把所有系統接進存檔：核心循環（開車、搜刮、製作、求生）穩定，或第一次讓別人試玩長時間的版本之前。條件成立時先跟使用者確認 |
 | 一般座位與丟物手感 | 尚未製作 |
 | 天氣呈現參數 | 雨與霧的呈現參數還沒統一成單一設定資源 |
 | 設定檔統一管理 | 原 GitHub issue #30，只有標題沒有範圍；動工前先跟使用者確認要統一哪些設定 |

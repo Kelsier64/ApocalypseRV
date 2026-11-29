@@ -1,49 +1,49 @@
-# 戶外 gameplay 美術目標圖
+# Outdoor gameplay art target image
 
-## 最新修正：D
+## Latest revision: D
 
-使用者指出 C 過度像素化；目前改以「簡化幾何與材質＋自然低解析度感」製作 [D 修正版](2026-09-17-d-revision.md)。下方 A／B／C 保留為第一輪歷史比較，原先混合 B＋C 的建議已由這次修正取代。所有圖片仍為 AI 示意，尚未套用遊戲。
+Users pointed out that C was overly pixelated. Currently, it is made with "simplified geometry and materials plus natural low-resolution feel" [D revised version](2026-09-17-d-revision.md). The A/B/C below are retained as the first round of historical comparisons, and the previous suggestion of mixing B and C has been replaced by this revision. All images are still AI illustrations and have not been applied to the game.
 
-日期：2026-09-17。**AI 目標示意，非實機截圖。** 使用內建 imagegen 生成；尚未選定實作方向，本次沒有修改遊戲程式、模型、場景或顯示設定。
+Date: 2026-09-17. **AI target illustration, not in-game screenshot.** Generated using built-in imagegen. No implementation direction has been selected, and there were no modifications to the game code, models, scenes, or display settings this time.
 
-## 三版比較
+## Three version comparison
 
-三張保留相同主要構圖：左側深綠／奶油白 RV、近景粗樹幹與土坡、中間彎曲通道、右上方維修廠輪廓。生成編修有少量細節差異，並非像素對齊的引擎 A/B 擷取。
+Three images retain the same main composition: left side deep green/crumble white RV, foreground thick tree trunk and earth slope, middle curved path, and upper right repair shop outline. There are slight differences in details in the generation and editing, and it is not engine A/B capture with pixel alignment.
 
-| 版本 | 圖片 | 主要比較點 |
+| Version | Image | Main comparison points |
 |---|---|---|
-| A 灰褐工業森林 | [原圖](2026-09-17-a-grey-brown.png) | 暖灰天空、土褐／橄欖綠、大塊近景陰影，作為構圖及光照基準 |
-| B 冷霧壓迫森林 | [原圖](2026-09-17-b-cold-fog.png) | 冷灰青霧、逐層消退的樹群、較弱的建築細節與小面積暖燈 |
-| C 復古類比恐怖 | [原圖](2026-09-17-c-retro-analog.png) | 黃綠偏色、更明顯像素輪廓、深暗色塊與粗糙色階 |
+| A: Gray-brown industrial forest | [Original image](2026-09-17-a-grey-brown.png) | Warm gray sky, earth brown/olive green, large blocks of foreground shadows, as the composition and lighting baseline |
+| B: Cold fog oppressive forest | [Original image](2026-09-17-b-cold-fog.png) | Cold gray-blue fog, layered tree groups that fade out, weaker building details and small areas of warm lights |
+| C: Retro analog horror | [Original image](2026-09-17-c-retro-analog.png) | Yellow-green color bias, more obvious pixel outlines, dark color blocks and rough color gradients |
 
-### A：灰褐工業森林
+### A: Gray-brown industrial forest
 
-![A：AI 目標示意，非實機截圖](2026-09-17-a-grey-brown.png)
+![A: AI target illustration, not in-game screenshot](2026-09-17-a-grey-brown.png)
 
-### B：冷霧壓迫森林
+### B: Cold fog oppressive forest
 
-![B：AI 目標示意，非實機截圖](2026-09-17-b-cold-fog.png)
+![B: AI target illustration, not in-game screenshot](2026-09-17-b-cold-fog.png)
 
-### C：復古類比恐怖
+### C: Retro analog horror
 
-![C：AI 目標示意，非實機截圖](2026-09-17-c-retro-analog.png)
+![C: AI target illustration, not in-game screenshot](2026-09-17-c-retro-analog.png)
 
-## 檢查與判讀
+## Inspection and interpretation
 
-- 已逐張目視檢查：主要樹幹、RV、彎路、坡地、樹樁及建築的位置保持可比較，沒有大幅換鏡頭；近處通行路面均可辨認。
-- B 的中遠景遮蔽最明顯，仍保留屋頂、煙囪與入口暖燈；C 的像素與暗部斷層最強，也最容易讓地表細節搶走注意力。
-- HUD 保留 HP、準星與四格物品欄，用於可讀性示意；不是遊戲介面重設決定。
-- 低解析度是 AI 模擬的視覺觀感，沒有證實圖片經過真正 540p 渲染或固定抖色 shader。最終三張檔案皆為 1672 × 941，約 16:9，未額外縮放或裁切。
-- 構圖是風格測試，不能據圖推導正式地圖距離、坡度、碰撞、建築大小或效能。尤其同框 RV 與工廠不表示縮短現有探索路程。
-- 初步建議：B 的霧與深度層次，加上較輕的 C 像素／色階效果；等使用者選擇後再制定實作規格。
+- Each image has been visually checked: main tree trunks, RV, curved path, slope, tree stumps, and building positions remain comparable, no major camera change. Nearby road surfaces are identifiable.
+- B's mid to distant scene occlusion is most obvious, still retaining roof, chimney, and entrance warm lights. C's pixels and dark area breaks are strongest, and also make it easiest for ground details to steal attention.
+- HUD retains HP, crosshair, and four-slot item inventory for readability illustration. Not a decision for interface reset.
+- Low resolution is the visual sensation simulated by AI, without confirmation that the images have been rendered at true 540p or fixed flicker shader. The final three files are all 1672 × 941, approximately 16:9, no additional scaling or cropping.
+- Composition is a style test, cannot infer official map distance, slope, collision, building size, or performance from the image. Especially, the same frame RV and factory does not indicate shortened existing exploration distance.
+- Initial suggestion: B's fog and depth layers, plus lighter C pixel/color gradient effects. After users choose, then define implementation specifications.
 
-## 來源與製作方式
+## Sources and production method
 
-- 風格參考：使用者提供的 [image1](../../ref_picture/image1.png)、[image2](../../ref_picture/image2.png)、[image3](../../ref_picture/image3.png)、[image4](../../ref_picture/image4.png)。僅作光影、幾何、材質與造景參考，不作遊戲貼圖或模型素材。
-- A 由上述五張參考圖生成原創場景；B 使用 A 作編修目標、image3 作冷霧參考；C 使用 A 作編修目標。
-- 工具：內建 imagegen，沒有使用 CLI/API fallback；原始生成檔保留於工具輸出位置，交付檔已逐一核對 SHA-256，複製未改動。
-- 完整實際提示：[生成提示](2026-09-17-prompts.md)。
+- Style references: user-provided [image1](../../ref_picture/image1.png), [image2](../../ref_picture/image2.png), [image3](../../ref_picture/image3.png), [image4](../../ref_picture/image4.png). Only for lighting, geometry, materials, and scene reference, not for game texture or model materials.
+- A was generated from the above five reference images. B uses A as the editing target and image3 as cold fog reference. C uses A as the editing target.
+- Tools: built-in imagegen, no use of CLI/API fallback. Original generation files are retained at the tool output location, delivery files have been individually checked SHA-256, copied without modification.
+- Complete actual prompt: [Generation prompt](2026-09-17-prompts.md).
 
-## 下一步
+## Next steps
 
-使用者選 A、B、C 或指定混合方向後，再拆解光照、霧、地形、模型、材質與後製工作，先做可比較的實機樣板。這些圖不代表上述效果已在 Godot 中實現。
+After users choose A, B, C, or specify a mixed direction, then decompose lighting, fog, terrain, models, materials, and post-production work, first make comparable in-game samples. These images do not represent the above effects already implemented in Godot.

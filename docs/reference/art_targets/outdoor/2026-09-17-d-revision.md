@@ -1,30 +1,30 @@
-# D：低模與低解析度修正版
+# D: Low Poly and Low Resolution Revision
 
-**AI 目標示意，非實機截圖。** 日期：2026-09-17。使用內建 imagegen 編修，本次沒有修改遊戲。
+**AI Target Illustration, Not a Live Gameplay Screenshot.** Date: 2026-09-17. Using built-in imagegen editing, no game modifications were made this time.
 
-![D 低模與低解析度修正版](2026-09-17-d-lowpoly-revised.png)
+![D Low Poly and Low Resolution Revision](2026-09-17-d-lowpoly-revised.png)
 
-## 修正方向
+## Revision Direction
 
-使用者指出：上一批的 C 過度像素化，偏離「類比恐怖感＋低解析度＋低多邊形」的目標。A、B 的表面細節也過於精緻。因此這張沿用 B 的大致構圖與冷霧，重新簡化場景本身，而非套用大像素濾鏡。
+User feedback: The previous C version was overly pixelated, deviating from the target of 'analog horror feel + low resolution + low polygon'. A and B also had overly detailed surface textures. Therefore, this version retains B's general composition and cold fog, and simplifies the scene itself rather than applying a large pixel filter.
 
-- 樹幹、樹樁與岩塊改為明顯的簡單稜面，樹枝以較大片的輪廓表現。
-- 大幅減少碎石、落葉及苔蘚的微小細節；地形使用大面積起伏、簡單貼圖及粗略色塊。
-- 保留近景暗樹幹、可讀步道、遠景冷霧及小面積入口暖燈。
-- 移除刻意的整齊大像素塊、固定抖色與強烈色階後製；以邊緣粗糙與細節流失表達低解析度感。
-- 保留原創 RV 配色、步道轉折、工廠方向及簡潔 HUD；模型簡化造成局部輪廓改變，並非逐像素構圖複製。
+- Tree trunks, stumps, and rock blocks are now clearly represented with simple faceted surfaces. Branches are shown with larger, more general outlines.
+- Significantly reduced the small details of rubble, fallen leaves, and moss. Terrain uses large-scale undulations, simple textures, and rough color blocks.
+- Retained the near-field dark tree trunks, readable path, distant cold fog, and small area warm entrance lights.
+- Removed intentional large pixel blocks, fixed noise, and strong color grading post-processing. Low resolution feel is expressed through rough edges and detail loss.
+- Retained original RV color scheme, path turns, factory direction, and simple HUD. Model simplification caused partial contour changes, not pixel-by-pixel composition replication.
 
-## 檢查與限制
+## Check and Limitations
 
-已目視確認：比 A／B 更簡單的樹幹、坡地和岩塊；比 C 少了刻意像素方塊；近景通行路面與遠方建築仍可辨識。這是風格修正版，尚待使用者確認，不代表與參考遊戲完全一致。
+Visually confirmed: Simpler tree trunks, slopes, and rock blocks than A/B. Fewer intentional pixel blocks than C. Near-field passable road and distant buildings are still recognizable. This is a style revision version, still awaiting user confirmation, and does not represent complete consistency with the reference game.
 
-圖中低解析度和低多邊形是生成的視覺示意，不能據此認定實際 framebuffer、polygon count、shader 或遊戲效能。仍不以本圖推導正式物資點距離或修改遊戲配置。
+The low resolution and low polygon in the image are generated visual illustrations and cannot be used to determine actual framebuffer, polygon count, shader, or game performance. Still, do not derive official material point distances or modify game configurations based on this image.
 
-## 來源與提示
+## Source and Prompts
 
-工具：內建 imagegen。輸入依序為上一批 B、使用者提供的 image1、image4。B 只提供大致構圖／車輛識別，後兩張提供粗糙 3D 畫面風格。生成原檔已保留，交付副本 SHA-256 相符。
+Tool: Built-in imagegen. Input sequence was the previous B, user-provided image1, and image4. B only provided general composition / vehicle identification, the latter two provided rough 3D scene style. The generated original file has been retained, and the delivered copy SHA-256 matches.
 
-完整實際提示：
+Complete actual prompt:
 
 ```text
 Use case: style-transfer. Create one corrected original ApocalypseRV outdoor first-person GAMEPLAY target, landscape 16:9.

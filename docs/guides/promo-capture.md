@@ -1,215 +1,215 @@
-# 宣傳影片錄影
+# Promo Video Recording
 
-錄影世界建在正式主世界上：固定種子、跳過開局，每個鏡頭依 [shots/](../../tests/playgrounds/promo/shots/) 的設定擺好場面。程式在 [tests/playgrounds/promo/](../../tests/playgrounds/promo/)。
+The capture world uses the production main world with a fixed seed and skips the opening. Each shot is staged from its configuration in [shots/](../../tests/playgrounds/promo/shots/). The code is in [tests/playgrounds/promo/](../../tests/playgrounds/promo/).
 
-## 兩種錄法
+## Two recording methods
 
-| 錄法 | 用在哪裡 | 怎麼錄 |
+| Recording method | Used where | How to record |
 |---|---|---|
-| **即時錄影** | 你親自操作的鏡頭：第一人稱、開車、被抓、搜刮 | 開啟錄影世界，用 OBS 或其他即時錄影軟體錄視窗或全螢幕 |
-| **自動演出** | 運鏡、縮時、腳本駕駛等不需要操作的鏡頭 | `-Preview -Movie`，Godot Movie Maker 逐幀輸出 |
+| **Live Recording** | The shot you personally operate: first-person, driving, being caught, scavenging | Launch the recording world, record the window or full screen with OBS or other live recording software |
+| **Auto Performance** | Camera movements, time-lapse, scripted driving, etc., which do not require operation | `-Preview -Movie`, Godot Movie Maker outputs frame by frame |
 
-Movie Maker 每一幀都要編碼，實際只跑十幾 fps，遊戲時間跟著變慢，所以**不能拿來錄人在操作的鏡頭**。啟動腳本會擋下沒有 `-Preview` 的 `-Movie`。
+Movie Maker encodes every frame and runs in the low teens of frames per second in practice, slowing the game clock. **Use it only for shots without live player input.** The launch script rejects `-Movie` without `-Preview`.
 
-## 即時錄影
+## Live Recording
 
 ```powershell
 ./scripts/promo-capture.ps1
 ./scripts/promo-capture.ps1 -Shot B3 -Fullscreen
 ```
 
-不帶參數會開 R2。進遊戲後按 **F2** 打開錄影面板，之後都在同一個視窗裡切換鏡頭，不必重開。面板開著時遊戲暫停。
+Without parameters, it opens R2. Enter the game and press **F2** to open the recording panel, then switch shots in the same window afterwards, no need to restart. The game pauses when the panel is open.
 
-1. F2 開面板，在左邊選鏡頭、選變體，按 `Load shot`（或雙擊）。
-2. 等左上角出現 `Ready`。面板右邊有這個鏡頭 F3 會做什麼與拍攝步驟。
-3. 選鏡頭模式、調好位置，需要時在 `Environment` 調整時間與天氣，再按 F12 切乾淨畫面。
-4. OBS 開始錄，按 F3 觸發，演完停止錄影。剪輯時裁掉頭尾。
-5. 重來按面板的 `Restart shot`。
+1. Press F2 to open the panel, select the shot on the left, select the variant, press `Load shot` (or double-click).
+2. Wait until `Ready` appears in the top-left corner. The panel on the right shows what F3 does for this shot and the recording steps.
+3. Select the shot mode, adjust the position, adjust time and weather in `Environment` if needed, then press F12 for a clean screen.
+4. Start recording with OBS, press F3 to trigger, finish recording after the performance. Trim the beginning and end during editing.
+5. Press `Restart shot` to restart.
 
-| 按鍵 | 操作 |
+| Key | Operation |
 |---|---|
-| F2 | 開關錄影面板（Esc 也能關） |
-| F3 | 觸發這個鏡頭的動作 |
-| F4 | 依序切換：玩家視角 → 自由鏡頭 → 跟拍 → 玩家視角 |
-| F8 | 遊戲速度 1 → 0.5 → 0.25 倍 |
-| F12 | 乾淨畫面：隱藏 HUD 與左上角狀態列 |
+| F2 | Toggle recording panel (Esc can also close it) |
+| F3 | Trigger the action for this shot |
+| F4 | Switch sequentially: player view → free camera → follow shot → player view |
+| F8 | Game speed 1 → 0.5 → 0.25 times |
+| F12 | Clean screen: hide HUD and top-left status bar |
 
-失敗時不會關閉遊戲：狀態列顯示原因，按 F2 換一個鏡頭或重開。
+The game does not close on failure: the status bar shows the reason, press F2 for another shot or restart.
 
-### 時間與天氣
+### Time and Weather
 
-鏡頭就緒後，按 **F2**，在 `Environment` 用 `Time` 選一天中的時間（00:00 到 23:59），用 `Weather` 切換晴天、陰天、雨、霧或風暴。想拍沙塵時，可以選 `Clear` 和 `Gale`，到乾燥開闊的地段取景。關閉面板後就能用調好的環境拍攝。
+After the shot is ready, press **F2**, in `Environment` use `Time` to select a time of day (00:00 to 23:59), use `Weather` to switch between sunny, cloudy, rain, fog, or storm. To shoot sandstorms, you can select `Clear` and `Gale`, and shoot in a dry, open area. After closing the panel, you can use the set environment for recording.
 
-設定會套用到當前鏡頭。換鏡頭或按 `Restart shot` 會載入鏡頭原本的設定。F3 演出裡安排好的時間或天氣變化，會在演出時照常執行。
+Settings apply to the current shot. Switching shots or pressing `Restart shot` will load the original settings of the shot. Time or weather changes arranged in F3 performance will be executed as usual during performance.
 
-### 鏡頭模式
+### Shot Mode
 
-- **玩家視角**：正式的第一人稱或駕駛座相機。
-- **自由鏡頭**：滑鼠轉向、WASD 移動、Space／Shift 升降、滾輪調速度、Z／X 拉近拉遠，轉向與移動都有平滑。自由鏡頭會接管鍵盤，玩家停在原地。
-- **跟拍**：鏡頭只跟目標的水平朝向，車體顛簸、側傾與翻覆都不會傳到鏡頭上。**跟拍時鍵盤與滑鼠仍是玩家的**，可以一邊開車一邊從車外拍。目標是鏡頭的主角（怪物、油桶），沒有主角時跟 RV。
-  - `Follow: keep framing`：保持你用自由鏡頭擺好的相對位置。
-  - `chase`、`side`、`front`、`high`：車後、側面、前方低角度、高空的預設位置。
-- 怪物判斷「有沒有被看見」一律用玩家自己的視線，不管畫面用哪個鏡頭。
+- **Player View**: The official first-person or driver's camera.
+- **Free Camera**: Mouse turning, WASD movement, Space/Shift up/down, scroll wheel to adjust speed, Z/X to zoom in/out, smooth turning and movement. Free camera takes over the keyboard, and the player stays in place.
+- **Follow Camera**: The camera only follows the target's horizontal orientation, vehicle bumps, tilts, and flips do not affect the camera. **The keyboard and mouse are still the player's** during follow camera, allowing to drive and shoot from outside the vehicle simultaneously. The target is the main subject of the camera (monster, barrel), if there is no main subject, follow the RV.
+  - `Follow: keep framing`: Maintain the relative position you set with the free camera.
+  - `chase`, `side`, `front`, `high`: Predefined positions behind the vehicle, side, front low angle, and high altitude.
+- Monsters judge whether they are seen based on the player's own line of sight, regardless of which camera is on the screen.
 
-### 運鏡路徑
+### Camera Path
 
-路徑是一條通過關鍵點的平滑曲線，全程等速，只在頭尾加減速，中途不會在關鍵點停頓。
+The path is a smooth curve passing through key points, constant speed throughout, only accelerating and decelerating at the beginning and end, no stopping at key points in the middle.
 
-1. 切到自由鏡頭，飛到起點，按 **Enter** 加一個關鍵點（Backspace 刪掉最後一個）。
-2. 依序加完其他關鍵點。視角（FOV）也會記進去。
-3. F2 開面板，設定總秒數與要不要頭尾加減速，按 `Play rail` 試看。
-4. 滿意後按 `Save rail`，存到 `tests/playgrounds/promo/rails/<鏡頭>[-<變體>].json`。這些檔案要提交，之後重開與自動演出都用同一條路徑。
+1. Switch to free camera, fly to the start point, press **Enter** to add a key point (Backspace to delete the last one).
+2. Add other key points sequentially. The field of view (FOV) is also recorded.
+3. Open the panel with F2, set total seconds and whether to accelerate/decelerate at the beginning and end, press `Play rail` to preview.
+4. After being satisfied, press `Save rail`, save to `tests/playgrounds/promo/rails/<shot>[-<variant>].json`. These files need to be submitted, and both restart and auto performance will use the same path.
 
-B5、W1–W3 沒有存過路徑時，會自動產生一條預設路徑；存過之後就改用存下來的。
+B5, W1–W3 will automatically generate a default path if no path has been saved. After saving, it will use the saved one.
 
-## 自動演出
+## Auto Performance
 
 ```powershell
 ./scripts/promo-capture.ps1 -Shot W1 -Variant 4 -Preview -Movie
 ./scripts/promo-capture.ps1 -Shot D3 -Preview -Movie -Exterior
 ```
 
-`-Preview` 會自動觸發、演完後結束。`-Movie` 預設輸出 1920×1080、60 FPS 的 AVI；`-Fps`、`-WindowResolution` 可以調，`-Format Png` 改成影格序列。`-Exterior` 讓 O2、O4、D1、D2、D3 和 T1 的腳本駕駛改用車外跟拍。
+`-Preview` triggers the shot automatically and exits when it finishes. `-Movie` defaults to a 1920×1080 AVI at 60 FPS. Use `-Fps` and `-WindowResolution` to adjust output, or `-Format Png` for an image sequence. `-Exterior` switches scripted driving in O2, O4, D1, D2, D3, and T1 to an exterior follow camera.
 
-Movie Maker 從啟動就開始錄，載入畫面也在檔案裡。每次錄影的資料夾在 `.godot/promo-captures/`，裡面的 `take.json` 記錄正式開演的影格與秒數，剪輯時從那裡開始。
+Movie Maker starts recording as soon as it launches, including the loading screen in the file. Each recording's folder is in `.godot/promo-captures/`, inside which `take.json` records the frame and seconds where the official performance starts, and editing begins from there.
 
-## 鏡頭
+## Shots
 
-每個鏡頭的 F3 動作與拍攝步驟在錄影面板上，內容來自 [shots/](../../tests/playgrounds/promo/shots/) 各檔的 `title`、`action`、`steps`。分組如下：
+Each shot's F3 action and recording steps are on the recording panel, content from [shots/](../../tests/playgrounds/promo/shots/) each file's `title`,`action`,`steps`. Grouping is as follows:
 
-| 編號 | 內容 |
+| Number | Content |
 |---|---|
-| B1–B6 | 地堡：手電筒探索、黑影、Raker 抓人、油桶人、樓層俯瞰、扛引擎 |
-| O1–O5 | 戶外：路邊油桶人、撞油桶、白影、Slender Speaker 追車與抓司機 |
-| D1–D6 | 駕駛：撞樹、釘帶與廢車、換檔、翻車與千斤頂、溜車、越野 |
-| R1–R3 | 車內：分解機、合成站、修車與安裝設備 |
-| W1–W3 | 主世界：公路空拍、四種地貌對照、日夜與天氣縮時 |
-| W4 | 第 19 幕 A：車外跟拍行駛中的 RV，晴天、暴雨、濃霧與沙塵在同一鏡內轉換 |
-| W5 | 第 19 幕 B：跟拍 RV 持續行駛，地貌與天氣在同一格切換 |
-| T1 | 第一至三幕。F3 開始在 T2 的針葉林公路上行駛，睜眼後先開一小段，才由車內喇叭播放識別音與第 1 句。加 `-Exterior` 錄第 2 幕的車外跟拍。變體 1 是結尾 |
-| T2 | 宣傳片第二十幕。先開五秒林間公路，往左看路肩的前任 RV 時播第 12 句，收訊同時變弱，句尾卡音時車內喇叭直接靜音，《給愛麗絲》從濃霧裡淡入。從左窗看巨人轉頭時，側上方補光逐漸照亮頭部喇叭。再換檔加速，回頭看它撞倒樹木追上來。時間軸全長 42 秒 |
-| T3 | 宣傳片第三段：撞車後趴在路上，睜眼先看到自己趴著的手臂，抬頭看巨人拆車頂；巨人轉身走過來時盯著它往後爬（現場錄影用 S，自動演出不爬），巨人的手抓到主角時切到第三人稱，主角在手裡站直、被舉到喇叭前處決 |
-| T4 | 第二十一幕追車遠景。側後方跟拍巨人一拳打破後車頂 |
-| T5 | 第二十二幕回頭與撞廢車。保留後車頂破口，看左後視鏡後再看前方。RV 自動煞車並打一次方向，撞上回憶段也用到的廢車車型 |
-| T6 | 第二十三幕從後車艙地板睜眼。巨人從原有的後車頂破口伸手抓人，接觸時切第三人稱 |
+| B1–B6 | Bunker: Flashlight exploration, Black apparition, Raker capturing, Barrel Man, floor overview, engine carrying |
+| O1–O5 | Outdoor: Roadside Barrel Man, oil barrel collision, White apparition, Slender Speaker chasing and capturing driver |
+| D1–D6 | Driving: Tree collision, nail strip and junk car, gear shifting, rollover and jack, rolling backward, off-road |
+| R1–R3 | Inside: Disassembler, assembler station, car repair and equipment installation |
+| W1–W3 | Main world: Highway aerial view, four terrain comparisons, day and night and weather time-lapse |
+| W4 | Scene 19A. Exterior follow shot of the RV in motion. Clear weather, heavy rain, dense fog, and dust transition within one shot |
+| W5 | Scene 19B. Follow the RV as it keeps driving. Terrain and weather switch in the same frame |
+| T1 | Scenes 1–3. F3 starts driving along the conifer forest highway from T2. After the eyes open, drive a short distance before the cabin speaker plays the identification tone and line 1. Add `-Exterior` to capture the exterior follow shot for scene 2. Variant 1 is the ending |
+| T2 | Trailer scene 20. Drive five seconds on the forest road. Look left at the previous RV on the shoulder as line 12 plays and reception weakens. When the last syllable stutters, the cabin speaker cuts to silence and “Für Elise” fades in from the heavy fog. Looking through the left window as the giant turns its head, fill light from above and to the side gradually reveals the speaker head. Shift up and accelerate, then look back as it knocks down trees and catches up. The timeline lasts 42 seconds |
+| T3 | Promo third segment: After collision, lying on the ground, after opening eyes, first see own arm lying on the ground, look up to see the giant dismantling the roof. When the giant turns around and walks towards, it stares at it crawling backward (live recording uses S, automatic performance does not crawl), when the giant's hand grabs the protagonist, switch to third person, the protagonist stands straight in the hand, is lifted to the speaker and executed |
+| T4 | Scene 21, wide pursuit shot. Track from behind and to one side as the giant punches through the rear roof |
+| T5 | Scene 22, look back and hit a wreck. Keep the rear roof opening, look in the left mirror, then look ahead. The RV brakes automatically and makes one steering input, hitting the wreck model also used in the flashback |
+| T6 | Scene 23, open the player’s eyes on the rear cabin floor. The giant reaches through the existing rear roof opening to grab the player. Switch to third person at contact |
 
-T 組的鏡頭照[宣傳片劇本](../plans/promo-trailer.md)拍，F3 開始鏡頭檔裡的時間軸。
+T group's camera shots are shot according to [promo script](../plans/promo-trailer.md), F3 starts the timeline in the camera file.
 
-第 21–23 幕可在 F2 面板各自載入，或用 `./scripts/promo-capture.ps1 -Shot T4 -Preview -Movie`。換成 `T5` 或 `T6` 就能逐幕輸出。現場拍 T5 的回頭和 T6 的抬頭用滑鼠操作，自動演出會跟著事件移動鏡頭。
+The 21–23 acts can be individually loaded on the F2 panel, or use `./scripts/promo-capture.ps1 -Shot T4 -Preview -Movie`. Switching to `T5` or `T6` allows per-act output. On-site recording of T5's head turn and T6's head lift uses mouse operation, automatic performance follows the event to move the camera.
 
-T4 的 `take.json` 用 `roof_windup_1` 標記巨人起手，`roof_hit_1` 和 `roof_open` 落在同一格。從 `roof_open` 起保留 3.8 秒的跟拍，再接 T5。T5 標記轉回前方、閃避、撞車與停車。Godot 日誌的 `PROMO CRASH STATE` 記錄停車時的路面位置、角度和面板耐久，可用來校對 T6，面板耐久為 0 代表該處仍有破口。T6 標記開場已有的後車頂破口和抓取各階段。
+T4's `take.json` uses `roof_windup_1` to mark the giant's start, `roof_hit_1` and `roof_open` fall on the same frame. From `roof_open`, keep 3.8 seconds of tracking, then connect to T5. T5 marks turning back, evading, colliding, and stopping. Godot log's `PROMO CRASH STATE` records the road position, angle, and panel durability at stopping time, which can be used to calibrate T6, panel durability of 0 indicates there is still a breakage there. T6 marks the existing rear roof breakage and the various stages of grabbing.
 
-鏡頭檔有 `timeline` 時（T 組、D6、W4 和 W5），F3 開始時間軸，見[時間軸](#時間軸)。其他鏡頭用 `setup` 指定佈置與 F3 動作，例如 `tree_row`、`spike_strip`、`monster`、`recycler`，同一個 `setup` 可以給新鏡頭或變體重用；可用的名稱與各自讀取的欄位在 `promo_outdoor.gd`、`promo_bunker.gd`、`promo_workshop.gd` 的 `prepare` 裡。這些鏡頭的 F3 動作多半要等條件成立（Raker 抓到人、分解機處理完、第二次按 F3 放千斤頂），所以不寫成依秒數觸發的時間軸。其他共用欄位：`drives`（RV 保留物理，不凍結）、`rv_frozen`（保留物理但在動作前先固定）、`autoplay_seconds`（自動演出的錄影長度）、`autoplay_gears`（自動演出的換檔時間）、`dark_room` 與 `bunker_population`（地堡選點條件）、`player_camera`（F3 前切回玩家視角）。
+When a shot file has `timeline` (the T group, D6, W4, and W5), F3 starts the [timeline](#timeline). Other shots use `setup` for staging and F3 actions. Examples include `tree_row`, `spike_strip`, `monster`, and `recycler`. New shots and variants can reuse the same `setup`. Find the names and fields they read in `prepare` in `promo_outdoor.gd`, `promo_bunker.gd`, and `promo_workshop.gd`. Most F3 actions wait for conditions such as the Raker grabbing the player, the recycler finishing, or a second F3 press to place the jack. They use those events in place of a timed sequence. Shared fields include `drives` (RV physics enabled and unfrozen), `rv_frozen` (physics enabled but the RV held until the action), `autoplay_seconds` (scripted recording length), `autoplay_gears` (scripted shift times), `dark_room` and `bunker_population` (bunker placement criteria), and `player_camera` (return to the player camera before F3).
 
-B1–B6 共用種子 42 的同一座地堡。要找其他地點，用正式生成規則掃描種子，結果寫到 `.godot/promo/scout.json`：
+B1–B6 share the same fort with seed 42. To find other locations, use the official generation rules to scan seeds, results written to `.godot/promo/scout.json`:
 
 ```powershell
 godot --headless --path . --script res://scripts/promo_scout.gd -- 42 43 44
 ```
 
-## 開場剪輯
+## Opening edit
 
-用相同畫面大小錄兩趟 T1。第一趟拍駕駛座，第二趟加 `-Exterior`。兩趟使用同一條腳本路線，沿用 T2 的植樹與地表佈置。`take.json` 記錄開拍、車外切點、簡報切點和閉眼完成的影格。
+Record T1 twice with the same screen size. The first recording captures the driver's seat, the second adds `-Exterior`. Both use the same script route, continuing T2's planting and ground setup. `take.json` records the start frame, exterior cut point, briefing cut point, and end frame of closing eyes.
 
 ```powershell
 ./scripts/promo-capture.ps1 -Shot T1 -Preview -Movie -WindowResolution 1280x720
 ./scripts/promo-capture.ps1 -Shot T1 -Preview -Movie -WindowResolution 1280x720 -Exterior
 godot --headless --path . --script res://scripts/promo_narration.gd
-./scripts/promo-opening.ps1 -Cab <車內錄影資料夾> -Exterior <車外錄影資料夾>
+./scripts/promo-opening.ps1 -Cab <cabin capture folder> -Exterior <exterior capture folder>
 ```
 
-[剪輯腳本](../../scripts/promo-opening.ps1)用 FFmpeg 輸出 `.godot/promo-opening/promo-scenes-01-03-review.mp4`。FFmpeg 需支援 libass，或用 `-Ffmpeg` 指向支援 libass 的執行檔。成片依開拍影格對齊兩趟，按 T1 時間軸切換車內外。它保留車內實錄的識別音與第 1 句，混入車外窄頻處理的第 2 句、原音第 3 句和 M2 開頭，並燒錄英文字幕。
+The [editing script](../../scripts/promo-opening.ps1) uses FFmpeg to export `.godot/promo-opening/promo-scenes-01-03-review.mp4`. FFmpeg needs libass support. Use `-Ffmpeg` to select a build with it. The edit aligns the two takes at the recording cue frame and cuts between exterior and cabin views according to the T1 timeline. It keeps the in-cabin identification tone and line 1, mixes in the narrowband exterior line 2, the original line 3, and the start of M2, then burns in English captions.
 
-## 第 19 幕剪輯
+## Scene 19 edit
 
-用同一解析度錄 W2 的變體 0 至 3，順序是草原、懸崖、濕地河道、森林盆地。每趟自動演出先停在運鏡起點，等串流霧退開，才記錄 `take.json` 的開拍影格並開始移動。
+Record W2's variants 0 to 3 with the same resolution in the order of grassland, cliff, wetland river, and forest basin. Each pass automatically starts by pausing at the camera movement start point, waits for the stream fog to clear, then records `take.json`'s shooting frame and begins moving.
 
 ```powershell
 ./scripts/promo-capture.ps1 -Shot W2 -Variant 0 -Preview -Movie -WindowResolution 1280x720
 ./scripts/promo-capture.ps1 -Shot W2 -Variant 1 -Preview -Movie -WindowResolution 1280x720
 ./scripts/promo-capture.ps1 -Shot W2 -Variant 2 -Preview -Movie -WindowResolution 1280x720
 ./scripts/promo-capture.ps1 -Shot W2 -Variant 3 -Preview -Movie -WindowResolution 1280x720
-./scripts/promo-scene-19.ps1 -Takes @('<變體 0 資料夾>', '<變體 1 資料夾>', '<變體 2 資料夾>', '<變體 3 資料夾>')
+./scripts/promo-scene-19.ps1 -Takes @('<variant 0 folder>', '<variant 1 folder>', '<variant 2 folder>', '<variant 3 folder>')
 ```
 
-[剪輯腳本](../../scripts/promo-scene-19.ps1)用四趟的開拍影格對齊運鏡，在片段的 2.67、5.33、8 秒切換地貌，最後套用眨眼。它用 FFmpeg 輸出 `.godot/promo-scene-19/promo-scene-19-review.mp4`，含 M2 和遊戲的風聲。可以用 `-Godot` 和 `-Ffmpeg` 指定錄影及剪輯工具的路徑。
+[Editing script](../../scripts/promo-scene-19.ps1) aligns four passes' shooting frames with the camera movement, switching terrain at 2.67, 5.33, and 8 seconds in the segment, and finally applying a blink. It outputs `.godot/promo-scene-19/promo-scene-19-review.mp4` with M2 and the game's wind sound. You can use `-Godot` and `-Ffmpeg` to specify the paths for recording and editing tools.
 
-## 天氣展示剪輯
+## Weather showcase editing
 
-用 Forward+ 開啟體積霧，錄一趟 W4。F3 或自動演出會啟動車外跟拍，由時間軸控制油門、轉向和天氣。RV 在種子 314 的峽谷公路下坡，以約 40 km/h 經過晴天、暴雨、濃霧和沙塵。錄影使用遊戲的車聲與天氣聲，調度喇叭保持安靜。
+Open volumetric fog with Forward+, record one pass of W4. F3 or automatic playback will start exterior following, controlled by the timeline for throttle, steering, and weather. RV travels down a canyon highway with seed 314 at about 40 km/h through sunny, heavy rain, thick fog, and sandstorms. The recording uses the game's vehicle and weather sounds, with the dispatch speaker kept quiet.
 
 ```powershell
 ./scripts/promo-capture.ps1 -Shot W4 -Preview -Movie -WindowResolution 1280x720
-./scripts/promo-weather.ps1 -Take '<錄影資料夾>'
+./scripts/promo-weather.ps1 -Take '<capture folder>'
 ```
 
-[剪輯腳本](../../scripts/promo-weather.ps1)依 `take.json` 的 `weather_start` 和 `weather_end` 標記，取出加速完成後的 12 秒單鏡，輸出 `.godot/promo-weather/promo-weather-review.mp4`。剪全片時把 W2 獨立版裁到第 13.2 秒，接上這段，再由片尾眨眼切回 T2 的駕駛座。
+[Editing script](../../scripts/promo-weather.ps1) extracts a 12-second single shot after acceleration completion based on `take.json`'s `weather_start` and `weather_end` markers, outputting `.godot/promo-weather/promo-weather-review.mp4`. When editing the full film, cut the independent version of W2 to the 13.2-second mark, connect this segment, and return to the driver's seat of T2 with a blink at the end.
 
-## 地貌與天氣合併剪輯
+## Terrain and weather combined editing
 
-用 Forward+ 與相同的解析度、60 fps 錄 W5 的變體 0 至 4。按草原、懸崖公路、濕地河橋、森林盆地、峽谷公路的順序，把五趟 `Take files` 路徑傳給剪輯腳本。
+Record W5's variants 0 to 4 with Forward+ and the same resolution, 60 fps. In the order of grassland, cliff road, wetland river bridge, forest basin, and canyon highway, pass the five `Take files` paths to the editing script.
 
 ```powershell
 0..4 | ForEach-Object {
     ./scripts/promo-capture.ps1 -Shot W5 -Variant $_ -Preview -Movie -WindowResolution 1280x720
 }
-./scripts/promo-landscape-weather.ps1 -Takes @('<變體 0>', '<變體 1>', '<變體 2>', '<變體 3>', '<變體 4>')
+./scripts/promo-landscape-weather.ps1 -Takes @('<variant 0>', '<variant 1>', '<variant 2>', '<variant 3>', '<variant 4>')
 ```
 
-[剪輯腳本](../../scripts/promo-landscape-weather.ps1)取每趟 `cut_in` 到 `cut_out` 之間的行車畫面。每趟錄影先設定該段天氣，剪接時地貌、天氣與環境聲一起換。輸出為 `.godot/promo-landscape-weather/promo-landscape-weather-sync.mp4`。先前的漸變試剪放在同一資料夾的 `promo-landscape-weather-review.mp4`。
+[Editing script](../../scripts/promo-landscape-weather.ps1) takes the driving footage between `cut_in` and `cut_out` in each pass. Each recording first sets the weather for that segment, and during editing, terrain, weather, and environmental sounds are switched together. Output as `.godot/promo-landscape-weather/promo-landscape-weather-sync.mp4`. Previous gradient test cuts are placed in the same folder's `promo-landscape-weather-review.mp4`.
 
-## 時間軸
+## Timeline
 
-鏡頭檔可以有 `timeline`：一串依秒數排列的事件，F3 或 `-Preview` 開始計時。時間跟著遊戲的物理時間走，所以 F8 慢動作和 Movie Maker 都會同步。格式與每個動作需要的參數在 [promo_timeline.gd](../../tests/playgrounds/promo/promo_timeline.gd) 的 `ACTIONS`，做法在 [promo_trailer.gd](../../tests/playgrounds/promo/promo_trailer.gd)：
+Camera files can have `timeline`: a sequence of events arranged by seconds, F3 or `-Preview` starts timing. Time follows the game's physics time, so F8 slow motion and Movie Maker will be synchronized. The format and parameters needed for each action are in [promo_timeline.gd](../../tests/playgrounds/promo/promo_timeline.gd)'s `ACTIONS`, and the method is in [promo_trailer.gd](../../tests/playgrounds/promo/promo_trailer.gd):
 
-| 動作 | 做什麼 |
+| Action | What to do |
 |---|---|
-| `dispatch_ident` | 由車內調度喇叭播放四音識別音 |
-| `drive` | 沿公路巡航，`speed` 是時速（km/h），`lateral` 是離路中心的側向距離；給 `seconds` 時在這段時間內慢慢移到新的側向位置（D6 用來開下公路） |
-| `gear`、`brake` | 換檔；剎停並結束巡航 |
-| `line` | 車內調度喇叭播出旁白第 `id` 句 |
-| `static` | 把收訊固定在 `level`（0–1），越低底噪越大，低於清楚收訊時聲音會像遊戲裡一樣斷斷續續；`cut` 立刻切斷正在播的句子 |
-| `wind` | 把風固定在 `tier`（0 無風到 3 強風），立刻生效 |
-| `radio_off` | 喇叭完全安靜到鏡頭結束 |
-| `weather` | 在 `seconds` 秒內把天氣變成 `to`（晴、雨、霧） |
-| `look` | 在 `seconds` 秒內把駕駛座視角轉到 `yaw`、`pitch`（度）。`target: "giant"` 對準巨人身體中段，`target: "wreck"` 對準翻覆的 RV，預設跟拍到下一個 `look`。設定 `return_seconds` 時，跟拍 `hold_seconds` 秒（預設 0）後，逐漸把視線帶回轉頭前的方向。跟拍的 `yaw` 是額外往左轉的度數（負數往右），可用來避開車窗柱。只在自動演出生效，現場錄影由滑鼠控制 |
-| `gaze` | 趴著的主角在 `seconds` 秒內轉頭看向 `target`（目前只有 `giant`）離地 `up` 公尺的位置，之後一直盯著它，直到被抓。只在自動演出生效 |
-| `eyes` | 用遊戲的眼皮效果在 `seconds` 秒內睜眼或閉眼 |
-| `giant` | 巨人站在撞擊電線桿後方 `beyond` 公尺（預設 12）的車道上。給 `bearing` 時改用駕駛的眼睛定位：照 RV 當下的速度推算 `reveal` 秒後眼睛的位置，巨人站在公路前方往左 `bearing` 度（負數往右）、水平距離 `range` 公尺的地面上。那裡的地面跟路面高低差超過 `max_rise`（預設 2 公尺），或眼睛到巨人腰部或喇叭的視線被擋住時，這一步失敗，要換鏡頭的 `distance`。面向 RV，`facing: "road"` 改成面向公路。AI 關閉，頭上喇叭照遊戲的距離處理淡入 |
-| `giant_watch` | 靜止的巨人用自己的轉頭把喇叭轉向 RV 的駕駛座，一直跟著，直到 `giant_wake` |
-| `giant_wake` | 打開巨人的 AI：它照遊戲原本的方式看到 RV、確認、追車 |
-| `steer` | RV 離撞擊電線桿 `within` 公尺內時全油門轉向電線桿；撞上時留下 `impact` 標記並放開油門 |
-| `giant_smash` | 巨人走到撞毀的 RV 旁砸車頂，之後由遊戲的 AI 接手 |
-| `giant_release` | 這一下砸完以後，巨人不再理會 RV，轉向地上的主角，照遊戲原本的方式抓人、處決。不加這一步，巨人會一直檢查車頂，大約二十秒後才去抓人 |
-| `crawl` | 自動演出時按住前進 `seconds` 秒，`back` 改成按住後退；現場錄影由鍵盤控制 |
-| `marker` | 在 `take.json` 留一個標記 |
-| `end` | 鏡頭在這裡結束；自動演出照這個時間停止錄影 |
+| `dispatch_ident` | Play the four-sound identification tone from the interior dispatch speaker |
+| `drive` | Cruise along the road, `speed` is speed (km/h), `lateral` is lateral distance from the road center. Give `seconds` during this time to slowly move to a new lateral position (D6 is used to exit the road) |
+| `gear`, `brake` | Shift gears. Stop completely and end cruising |
+| `line` | The interior dispatch speaker plays the `id`th sentence of the narration |
+| `static` | Fix the reception at `level` (0–1), lower values mean more noise, and below clear reception, the sound will be intermittent like in the game; `cut` immediately cuts the currently playing sentence |
+| `wind` | Fix the wind at `tier` (0 no wind to 3 strong wind), takes effect immediately |
+| `radio_off` | The speaker is completely silent until the end of the shot |
+| `weather` | Transition the weather to `to` (clear, rain, or fog) over `seconds` seconds |
+| `look` | Within `seconds` seconds, switch the driver's perspective to `yaw`, `pitch` (degrees). `target: "giant"` aims at the middle of the giant's body, `target: "wreck"` aims at the overturned RV, defaulting to follow the next `look`. When setting `return_seconds`, follow for `hold_seconds` seconds (default 0) and gradually bring the view back to the direction before turning. The follow `yaw` is the additional degrees turned left (negative for right), used to avoid the window pillar. Only effective in auto mode, manual recording is controlled by mouse |
+| `gaze` | Over `seconds` seconds, the prone player turns toward a point `up` meters above ground on `target` (currently only `giant`), then keeps watching until grabbed. Applies only to scripted playback |
+| `eyes` | Use the game's eyelid effect to open or close eyes within `seconds` seconds |
+| `giant` | The giant stands on the lane `beyond` meters (default 12) behind the collision pole. When given `bearing`, switch to the driver's eye positioning: calculate the position of the eyes `reveal` seconds after the current RV speed, and the giant stands on the road ahead left `bearing` degrees (negative for right), horizontally `range` meters from the ground. If the ground there is more than `max_rise` (default 2 meters) lower than the road surface, or the line of sight from the eyes to the giant's waist or speaker is blocked, this step fails and the shot should switch to the `distance`. Facing the RV, `facing: "road"` changes to face the road. |
+| `giant_watch` | The stationary giant uses its head turn to aim the dispatch speaker at the RV's driver seat, following until `giant_wake` |
+| `giant_wake` | Open the giant's AI: it sees the RV as the game originally does, confirms, and chases the vehicle |
+| `steer` | When the RV is within `within` meters of hitting the traffic pole, it full-throttle turns toward the traffic pole. Upon impact, it leaves `impact` marker and releases the throttle |
+| `giant_smash` | The giant walks to the destroyed RV and smashes the roof, after which the game's AI takes over |
+| `giant_release` | After this smash, the giant no longer pays attention to the RV, turns toward the protagonist on the ground, and grabs and executes the protagonist as the game originally does. Without this step, the giant will continue checking the roof, and after approximately twenty seconds, it will go to grab the protagonist |
+| `crawl` | When automatically performing, press forward `seconds` seconds, `back` changes to pressing backward. For live recording, keyboard controls are used |
+| `marker` | Leave a marker at `take.json` |
+| `end` | The camera ends here. Automatic performance stops recording at this time |
 
-`live_controls` 的鏡頭（回憶段，例如 D6）現場錄影時由玩家自己開車，`drive`、`gear`、`brake`、`steer` 只在自動演出生效。
+`live_controls`'s camera (recollection segment, for example D6) is manually driven by the player during live recording, while `drive`, `gear`, `brake`, and `steer` only take effect during automatic performance
 
-`giant` 沿用[正式遊戲的頭部補光](../systems/enemies.md#slender-speaker)。T2 加上 `head_fill` 指定拍攝時機。`at` 是從開拍起算的補光時間，`seconds` 是淡入秒數，`energy` 是淡入後的亮度。現場錄影和自動演出都會生效。
+`giant` uses [the official game's head lighting ](../systems/enemies.md#slender-speaker). T2 adds `head_fill` to specify the shooting timing. `at` is the lighting duration from the start of shooting, `seconds` is the fade-in seconds, `energy` is the brightness after fade-in. Both live recording and automatic performance take effect
 
-鏡頭檔另有三個佈景欄位：`wreck` 是側翻的前任 RV（只有外觀，不參與物理，也不算 RV，可附 `corpse` 屍體），`crash_pole` 是放在路肩平地上的電線桿（遊戲生成的電線桿都在路堤上，RV 開不到），`invulnerable` 讓主角在撞擊中不受傷。T3 另有 `rv_at_pole`（RV 停在撞擊電線桿上的姿勢）、`prone`（主角四肢完整地趴在地上；`from_giant` 讓主角在巨人開始砸車時移到巨人那一側，車身才不會擋住巨人的視線，`pitch` 讓主角面向巨人但低頭往下看幾度）、`cut_away`（巨人的手抓到主角那一格切到一台固定的第三人稱鏡頭：在主角背向巨人那一側 `back` 公尺、橫向 `side` 公尺、離地 `up` 公尺，鏡頭一路對著主角上方 `aim_up` 公尺，`fov` 是視角）、`engine` 與 `radio`（關掉引擎與車內喇叭）。位置都是相對鏡頭 `distance` 的公路座標 `s` 與側向 `lateral`。
+The camera file has three scene slots: `wreck` is a flipped previous RV (only appearance, not involved in physics, not counted as RV, can be attached to `corpse` corpse), `crash_pole` is a traffic pole placed on the roadside flat ground (game-generated traffic poles are all on the embankment, RV cannot drive there), `invulnerable` allows the protagonist to remain unharmed during the collision. T3 also has `rv_at_pole` (RV stopped on the traffic pole), `prone` (protagonist's limbs intact on the ground; `from_giant` moves the protagonist to the giant's side when the giant starts smashing the car, so the car body won't block the giant's view, `pitch` makes the protagonist face the giant but look down slightly), `cut_away` (when the giant's hand grabs the protagonist's section, it switches to a fixed third-person camera: on the protagonist's side opposite the giant, `back` meters away, horizontally `side` meters, and `up` meters above ground, the camera continuously faces `aim_up` meters above the protagonist, `fov` is the field of view), `engine` and `radio` (turn off engine and car horn). Positions are relative to the camera's `distance` road coordinates `s` and lateral `lateral`
 
-時間軸格式錯誤時，載入鏡頭就失敗並顯示原因。`line` 和 `marker` 會把影格編號寫進 `take.json` 的 `markers`，剪輯時用來對字幕與硬切點。T3 另外標記巨人的 `grab`、`lift`、`hold`、`crush` 與主角死亡的 `death`；硬切點就是 `death` 那一格。T3 在手抓到主角時另外標記 `cut_away`；舉到喇叭前、進入 `hold` 時，遊戲自己的處決鏡頭會接手，一直到死亡。
+When the timeline format is incorrect, loading the camera fails and displays the reason. `line` and `marker` write the frame number into `take.json`'s `markers`, which is used for subtitle and hard cut points during editing. T3 also marks the giant's `grab`, `lift`, `hold`, `crush` and the protagonist's death `death`; the hard cut point is `death` frame. T3 also marks `cut_away` when the giant grabs the protagonist. When lifting the speaker to the front, entering `hold`, the game's own execution camera takes over until death
 
-### 旁白
+### Narration
 
-旁白的詞在 [narration.json](../../tests/playgrounds/promo/narration.json)，用遊戲的主管詞庫一個字一個字拼接，詞間與句間的停頓跟遊戲廣播相同。拍攝時車內喇叭的廣播排程停用、收訊固定，不會插播遊戲廣播。剪輯時另外上的句子用下面的指令匯出成 WAV，連同每句長度與字幕寫進 `.godot/promo/narration/`：
+The narration words are in [narration.json](../../tests/playgrounds/promo/narration.json), concatenated word by word from the game's main manager word library, with pauses between words and sentences matching the game's broadcast. During filming, the car horn's broadcast schedule is disabled and fixed, so it won't interrupt the game's broadcast. When adding sentences during editing, use the following command to export them into WAV, along with each sentence's length and subtitles into `.godot/promo/narration/`:
 
 ```powershell
 godot --headless --path . --script res://scripts/promo_narration.gd
 ```
 
-句子可以帶 `glitch`，把聲音異常直接做進音檔：從 `from` 那個字開始，音高飄移（`drift`）與失真（`distortion`）逐字加重到句尾，`words` 再指定個別的字結巴（`stutter`）、拉長（`stretch`）、倒放（`reverse`）、被吞掉（`swallow`），或像數位緩衝區卡住（`jam`：念到一半卡在一小段聲音上不停重複，`gain` 可以讓卡音比原字大聲，後面的字都不念，字幕也只寫到卡住的那個字）。格式在 [promo_glitch.gd](../../tests/playgrounds/promo/promo_glitch.gd)；遊戲裡播放與匯出的 WAV 是同一段聲音。
+Sentences can include `glitch`, directly incorporating sound anomalies into the audio file: from `from` word, pitch drift (`drift`) and distortion (`distortion`) gradually increase word by word to the end of the sentence, `words` then specifies individual words to stutter (`stutter`), elongate (`stretch`), reverse (`reverse`), be swallowed (`swallow`), or be stuck like a digital buffer (`jam`: the sound gets stuck on a small segment and repeats continuously, `gain` can make the stuck sound louder than the original word, and the following words are not spoken, subtitles only write up to the word that got stuck). The format is in [promo_glitch.gd](../../tests/playgrounds/promo/promo_glitch.gd); the WAV played in the game and exported are the same sound
 
-旁白用到的詞要先在詞庫裡，加詞的方法見[主管詞庫語音](../../assets/audio/dispatch_voice/README.md)。
+Words used in narration must be in the word library, and the method to add words is seen in [main manager word library voice](../../assets/audio/dispatch_voice/README.md)
 
-## 測試
+## Test
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter test_promo_world.gd
 godot --headless --fixed-fps 60 --path . --script res://tests/test_promo_world.gd -- --all-takes
 ```
 
-第一條跑代表性鏡頭，以及面板、鏡頭與運鏡路徑的檢查；第二條逐一跑全部鏡頭，會重建正式世界很多次。
+The first run tests representative camera shots, as well as panels, cameras, and camera movements. The second run runs all cameras one by one, which will rebuild the production world many times

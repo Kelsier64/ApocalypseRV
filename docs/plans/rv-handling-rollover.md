@@ -132,7 +132,7 @@
 - 玩家新增 `apply_crash_hit()`，比照 `apply_explosion_hit()`：一次事件只決定一次受傷冷卻與斷肢。
 - 斷肢走既有的 `sever_part`。斷手後不能開車等規則照舊。
 - 斷肢抽選可用固定種子重現。
-- 暈眩依單次失血與斷肢決定，見[玩家受傷回饋](../systems/player.md#受傷回饋)。
+- 暈眩依單次失血與斷肢決定，見[玩家受傷回饋](../systems/player.md#injury-feedback)。
 
 #### 主動跳車
 

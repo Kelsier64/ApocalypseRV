@@ -66,7 +66,7 @@
 
 ### 回收物
 
-野外的廢料有幾種具名的外觀（`ScavengeLoot.SCENES`）。同一個生成位置永遠是同一款，由位置的識別字串決定，不消耗生成用的亂數。教學倉庫另有六款固定的回收物，見 [opening](opening.md#倉庫的備品)。
+野外的廢料有幾種具名的外觀（`ScavengeLoot.SCENES`）。同一個生成位置永遠是同一款，由位置的識別字串決定，不消耗生成用的亂數。教學倉庫另有六款固定的回收物，見 [opening](opening.md#warehouse-spare-supplies)。
 
 ### 手電筒
 
@@ -90,7 +90,7 @@
 ### 短波收音機
 
 - 用工作台製作 `Shortwave Radio`。手持時按右鍵開關，固定放置後對它按 E 開關。琥珀色燈亮起代表開機。
-- 開機後先等一小段時間，再收到主管用詞庫拼出的廣播或載波音；廣播內容、模板與字幕規則見[車內調度喇叭](rv.md#車內調度喇叭)。持續收聽時，每段結束後等隨機時長，相鄰兩段會使用不同的音檔。短波收音機與調度喇叭共用[曲目與排程](../../core/audio/broadcast_schedule.tscn)，各自抽取 `BroadcastSchedule.FIRST_SIGNAL_DELAY` 和 `SIGNAL_GAP` 範圍內的延遲。手持收音機的收訊不受路線壓力影響。
+- 開機後先等一小段時間，再收到主管用詞庫拼出的廣播或載波音；廣播內容、模板與字幕規則見[車內調度喇叭](rv.md#onboard-dispatch-speaker)。持續收聽時，每段結束後等隨機時長，相鄰兩段會使用不同的音檔。短波收音機與調度喇叭共用[曲目與排程](../../core/audio/broadcast_schedule.tscn)，各自抽取 `BroadcastSchedule.FIRST_SIGNAL_DELAY` 和 `SIGNAL_GAP` 範圍內的延遲。手持收音機的收訊不受路線壓力影響。
 - 聲音隨距離衰減。丟在地上或固定放置時仍能播放。收進背包欄後安靜，再拿在手上時依原本的開關位置恢復。收音機使用內部電源。
 
 ### 手槍
@@ -143,7 +143,7 @@
 ### 新增物品
 
 - 在 `props/` 或 `equipment/` 建立根節點繼承 [Item](../../props/item.gd) 的場景。新物品用 [ItemDefinition](../../core/item_definition.gd) 填寫名稱、大小、重量、耐久、RV 連線與拆解產出。舊場景可沿用節點的匯出欄位。名稱須為英文且不重複。
-- 把場景加到 [SaveSceneCatalog](../../core/save_scene_catalog.gd) 的 `PROPS` 或 `DEVICES`。`rv/battery_socket.tscn` 有自己的登錄。存檔和教學階段重來共用這份[白名單](saves.md#場景白名單)。車殼面板屬於 `RVStructurePanel`，由車體槽位保存。
+- 把場景加到 [SaveSceneCatalog](../../core/save_scene_catalog.gd) 的 `PROPS` 或 `DEVICES`。`rv/battery_socket.tscn` 有自己的登錄。存檔和教學階段重來共用這份[白名單](saves.md#scene-whitelist)。車殼面板屬於 `RVStructurePanel`，由車體槽位保存。
 - 製作透明背景的背包 PNG，並用場景路徑加到 [InventoryItemIcons](../../core/inventory_item_icons.gd) 的 `ICONS`。
 - 若程式用名稱判斷物品身分，在 [ItemNames](../../core/item_names.gd) 定義常數。常數值要和場景實際使用的名稱相同。
 - 若可製造，在 `equipment/` 建立 `*_recipe.tres` 並加到 [RecipeCatalog.all()](../../equipment/recipe_catalog.gd)。配方 ID 不可重複。輸出場景與名稱要相符，成本使用遊戲已有的材料名稱。

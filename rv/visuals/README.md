@@ -1,89 +1,89 @@
-# WAYFARER RV 模型原型
+# WAYFARER RV Model Prototype
 
-奶油白窗框／屋頂、深綠車殼、橘色維護標示。使用 Godot 原生 MeshInstance3D、共享材質與透明玻璃，無外部模型依賴。
+Cream white window frames/roof, deep green body, orange maintenance markings. Uses Godot native MeshInstance3D, shared materials and transparent glass, no external model dependencies.
 
-## 場景與分工
+## Scene and responsibilities
 
-- `rv/new_rv.tscn`：正式預設車；沿用 4 × 12 m 底盤與原輪槽物理。
-- `rv/legacy/new_rv.tscn`：改造前的車殼／座椅對照，沿用目前系統和道具設備。
-- `cockpit.tscn`：座椅、儀表台、方向盤、排檔桿、手煞車、踏板，一起掛在 DriverSeat 下。
-- `rv/cockpit_visual.gd`：只讀已連接底盤狀態，更新轉向、排檔與手煞車；`rv/instrument_cluster.gd` 管理實體時速／轉速錶、油量與電量指針錶、檔位窗、充電燈及八種車況燈號，沒有另一套引擎或電力狀態。
-- `wheel.tscn`：胎面、輪圈和螺帽；底盤與 `props/wheel.tscn` 共用同一外觀及尺寸，物品僅轉向原本的 Z 軸並保留底部原點。`TireDynamics.visual_scale` 共用縮放規則；爆胎時裝車、散落、手持及放置預覽同步縮徑與加寬，物品碰撞隨之調整。
-- `roof.tscn`／`roof_hatch.tscn`：4 × 4 m 普通／左側開孔屋頂片視覺，分別由 `equipment/rv_ceiling.tscn`／`rv_ceiling_hatch.tscn` 持有碰撞。固定地板網格與碰撞、車架、接縫與保險桿都在 `rv/chassis.tscn`。
-- `scrapper.tscn`／`scrapper_roller.tscn`：回收粉碎機的中空機殼、金屬內襯與兩組交錯七齒切削盤；GLB 位於 `assets/models/scrapper/`，可重建來源與尺寸／材質／驗證紀錄見 [scrapper 作者來源](../../art_source/scrapper/README.md)。保留設備五個碰撞、投料區域與原 CSG 轉軸，活動外觀跟隨原回收供電動畫。
-- 其餘同名場景：現有設備的外觀細節，不取代設備腳本。
+- `rv/new_rv.tscn`: Official default vehicle. Uses 4 × 12 m chassis and original wheel groove physics.
+- `rv/legacy/new_rv.tscn`: Pre-modified body/seating correspondence, uses current system and equipment.
+- `cockpit.tscn`: Seats, dashboard, steering wheel, gear stick, handbrake, pedals, all attached under DriverSeat.
+- `rv/cockpit_visual.gd`: Read-only connected chassis status, updates steering, gear and handbrake; `rv/instrument_cluster.gd` manages physical speedometer/tachometer, fuel and battery gauge, gear window, charging light and eight vehicle status lights, no separate engine or power status system.
+- `wheel.tscn`: Tires, wheels and wheel nuts. Chassis and `props/wheel.tscn` share the same appearance and dimensions, items only rotate along the original Z-axis and retain the original bottom origin. `TireDynamics.visual_scale` shares scaling rules. When a tire blows out, it is loaded, scattered, held, and placed with preview scaling and widening, item collisions are adjusted accordingly.
+- `roof.tscn`/`roof_hatch.tscn`: 4 × 4 m standard/left-side opening roof panel visuals, respectively held by `equipment/rv_ceiling.tscn`/`rv_ceiling_hatch.tscn` for collision. Fixed floor grid and collision, frame, seams and bumper are all in `rv/chassis.tscn`.
+- `scrapper.tscn`/`scrapper_roller.tscn`: Recycler's hollow shell, metal lining and two sets of intersecting seven-tooth cutting discs. GLB is located in `assets/models/scrapper/`, can rebuild source and dimensions/materials/verification records see [scrapper author source](../../art_source/scrapper/README.md). Retains five collisions, feeding areas and original CSG rotation axis, active appearance follows original recycling power animation.
+- Other same-named scenes: existing equipment's appearance details, does not replace equipment scripts.
 
-## 模型規則
+## Model Rules
 
-單位為公尺，車頭朝 -Z。設備保留各自的原點及安裝面。
-碰撞形狀在 Equipment 或 RVStructurePanel 根節點下，視覺可以任意分層；一般設備放置範圍由根層碰撞合併計算，車殼姿態由固定槽位決定。
-駕駛座的椅身、前控制台與側控制台共三組碰撞，一次搬移、一次保存。
-側牆窗戶有碰撞；側門及後門具可轉動的門扇，開啟才可通行。
-六片側牆／門、後門整組、前窗與三片屋頂是獨立 RVStructurePanel，均不繼承 Item，共十一個底盤永久槽位。車頭朝 -Z，+X 為右側（牆／門／牆），-X 為左側（牆／牆／牆）。每槽獨立耐久、重量及碰撞，毀壞後只留下空槽供平板重建。地板網格與碰撞固定屬於底盤，重量計入底盤，不提供獨立破壞、維修或更換。
-`equipment/rv_side_panel.tscn`、`rv_side_door.tscn`、`rv_rear_door.tscn` 可直接編輯。門扇視覺在 Leaf0／Leaf1 下，CollisionShape3D 留在結構根層，由 rv_door.gd 同步旋轉。門扇厚度與門框齊平，避免攀爬撞到凸出的上緣。
-後門整組寬 3.6 m，淨開口約 3.12 m；側門單扇淨開口約 1.2 m。門扇向外開至 100°，兩扇各別操作；不可在可動葉片上裝設備。
+Units are in meters, vehicle head faces -Z. Equipment retains their own origins and mounting faces.
+Collision shapes are under Equipment or RVStructurePanel root nodes, visuals can be arbitrarily layered. General equipment placement range is calculated by merging root layer collisions, vehicle body posture is determined by fixed slots.
+Three sets of collisions for driver seat's seat, front console and side console, moved and saved once.
+Side wall windows have collision. Side doors and rear doors have rotatable door panels, can only pass through when opened.
+Six side walls/doors, rear door set, front window and three roof panels are independent RVStructurePanel, none inherit Item, total eleven chassis permanent slots. Vehicle head faces -Z, +X is right side (wall/door/wall), -X is left side (wall/wall/wall). Each slot has independent durability, weight and collision, after destruction, only leaves empty slots for flatbed reconstruction. Floor grid and collision are fixed to chassis, weight is counted to chassis, no independent destruction, repair or replacement.
+`equipment/rv_side_panel.tscn`, `rv_side_door.tscn`, `rv_rear_door.tscn` can be directly edited. Door visuals are under Leaf0/Leaf1, CollisionShape3D remains in structure root node, synchronized rotation by rv_door.gd. Door thickness is aligned with door frame, avoiding climbing collision with protruding top edge.
+Rear door set is 3.6 m wide, net opening about 3.12 m. Single side door net opening about 1.2 m. Door panels open outward to 100°, each operated separately. No equipment can be installed on movable blades.
 
-2026-10-11 門外觀：門框與門扇使用相接的獨立色塊，移除原門皮／頂條共面及色條重疊側面。窗框具有真正的視覺開孔、單片薄玻璃與橡膠膠條；既有全葉片碰撞仍保留。新增雙面拉柄、鎖孔、踢腳板、三組鉸鏈與後門內側鎖桿，活動細節全部跟隨 Leaf0／Leaf1。側門／後門整組分別為 1,428／2,496 三角形、81／126 個 MeshInstance，預算為 1,500／2,600 三角形；保留 BoxMesh 車板破壞支援與共享材質。門扇、固定膠條與五金間留出深度或平面間隙，避免新增共面外露表面。
+2026-10-11 Door Appearance: Door frames and door panels use separate color blocks, removed original door skin/top strip coplanar and color strip overlapping side. Window frames have real visual openings, single thin glass and rubber strips. Existing full blade collision is retained. Added double-sided handle, lock hole, toe kick plate, three hinges and rear door inner lock rod, all activity details follow Leaf0/Leaf1. Side door/rear door set are 1,428/2,496 triangles, 81/126 MeshInstance, budget 1,500/2,600 triangles. Retain BoxMesh floor destruction support and shared materials. Door panels, fixed rubber strips and hardware leave depth or planar gaps to avoid new coplanar exposed surfaces.
 
-本輪 Godot 4.7.2 runner 通過 `test_rv_structure_modules`、`test_rv_structure_snapshot`、`test_rv_boarding`、`test_rv_ladders`、`test_rv_panel_damage`、`test_art_presentation`。原生 Forward+ 近景另檢查側門操作開啟、後門閉合／100° 展開姿態及兩把梯子的實際安裝外觀，未見原共面閃爍，日誌無腳本／shader 錯誤；門的閉合幾何檢查沒有同方向共面 BoxMesh 面積重疊。未跑 full suite 或多車負載；此次沒有修改碰撞、攀爬或行車行為。
-外觀子節點不可加入自己的獨立設備登錄或保存狀態。
+This round Godot 4.7.2 runner passed `test_rv_structure_modules`, `test_rv_structure_snapshot`, `test_rv_boarding`, `test_rv_ladders`, `test_rv_panel_damage`, `test_art_presentation`. Native Forward+ close-up also checked side door operation opening, rear door closing/100° opening posture and two ladders' actual installation appearance, no original coplanar flashing, logs no script/shader errors. Door closing geometry check has no same direction coplanar BoxMesh area overlap. No full suite or multi-vehicle load. This round no collision, climbing or driving behavior changes.
+Appearance child nodes cannot add their own independent equipment registration or save status.
 
-## 查看
+## View
 
-執行 `tests/playgrounds/rv_design_workshop.tscn`：
-F2 外觀、F3 車內、F4 入座、F5 輪驅展示、F6 舊車殼、F7 控制台全貌。
-F5 是測試場授權的底盤輸入；正式遊戲仍使用 B／Space／Z X C／R T／W A S D。
+Run `tests/playgrounds/rv_design_workshop.tscn`:
+F2 Appearance, F3 Interior, F4 Enter, F5 Wheel Drive Display, F6 Old Body, F7 Console Overview.
+F5 is the playground authorized chassis input. Official game still uses B/Space/Z X C/R T/W A S D.
 
-後續正式 GLB 可取代視覺子場景，保留原點、外形尺寸、Collider、Camera3D 及 cockpit_visual.gd 使用的動態節點。
+Subsequent official GLB can replace the visual sub-scene, retaining the original origin, shape size, Collider, Camera3D and dynamic nodes used by cockpit_visual.gd.
 
-## 新底盤、引擎與燈號
+## New chassis, engine and lighting indicators
 
-- 正式 rv/chassis.tscn 已用 MeshInstance3D 重新製作；Rail、Cross、Arch、Bumper 與各簡單 Collider 保留原 4 × 12 m 及輪槽座標。Deck 網格與地板 Collider 固定屬於底盤，與框架、輪組共同保留。舊 CSG 只留 legacy 對照。
-- rv/engine_bay.tscn 是前方固定服務槽；Hatch 為獨立 E 互動蓋，EngineVisual 顯示已裝引擎；空槽保留托架與提示。引擎道具場景在 props/engine_standard.tscn／engine_upgraded.tscn，原創原生網格，可直接編輯。
-- rv/rear_ramp.tscn 的 Stowed 是收納兩折板，Deck 是展開兩半板；一片連續斜面 Collider 供行走，斜度與長度依地面計算。展開與收起有逐步動畫，板面在動畫期間無碰撞，完成後才啟用行走碰撞；E 可中途反向。控制盒位於車內左側後段牆壁下側（後門旁，面朝車內），原生模型包含金屬底座、面板、護框、搖臂按鈕、螺絲及狀態燈；不使用 ComfyUI。模型為 rv/visuals/ramp_control.tscn，以共享低面數基本網格組成，狀態文字及燈色由 ramp_control.gd 同步。單台 RV 控制盒的預算為 1,500 三角形，實測 816 三角形／18 個 MeshInstance，另有 6 個固定面板 Label3D。
-- assets/rv_status 的 SVG 是本專案原創車用符號；rv/vehicle_status.gd 決定顏色和原因，實體 Sprite3D／HUD 共用。VehicleLights 使用原生燈罩與 SpotLight3D；原有裝飾 light.tres 不常亮。
-- EngineAppearance 顯示引擎低耐久／故障。PanelWear 由車板耐久事件更新獨立材質，以連續比例增加掉漆、露出金屬及玻璃裂紋，保留原漆面貼圖；滿血還原原始材質。裂紋不影響碰撞，不添加獨立玻璃 HP。
-- 車板真實受擊由 `panel_damage_effect.gd` 產生小碎屑、粉塵與原創合成撞擊聲。歸零由 `panel_fracture.gd` 分割實際 BoxMesh 區塊，保留原烤漆貼圖、薄玻璃、板片厚度、彎折及裸露斷面；不跨屋頂開孔，也不把未支援的匯入網格包圍盒當車板。屋頂主要向下崩落，側牆向外剝落，均繼承車輛接觸點速度。碎片只以射線查詢實體表面來彈跳、減速、停留與跟隨支撐，支撐消失則繼續掉落；不加入物理碰撞體、車重、物資或保存狀態。此為外觀近似，中心射線不保證捕捉寬板邊角擦碰。
-- 每車最多六組效果；單次破壞最多 48 片、768 個板片三角形及十張粉塵面片，停留後於末 1.2 秒淡出、7 秒內清理。一般受擊七片小碎屑、2.4 秒內清理，以 100 ms 節流；破壞不被節流。聲音包含分段撕裂及每組最多三次落地聲。讀檔、維修、拆換不播受擊效果。
-- `tests/playgrounds/rv_structure_playground.tscn`：F6 右後牆扣 25%、F7 修復右後牆與後屋頂、F8 後屋頂扣 30、F9 車牆近景、F10 屋頂視角；F11／F12 直接拆右後牆／後屋頂，F1 切換 0.25 倍慢動作。逐次受擊可比較完整、輕傷、重傷與破口。
-- 預裝工作台左中、平板附在工作台；分解機右前、發電機左後、道具箱右後。中央走道至少 1 m，後門前方淨空。
+- Official rv/chassis.tscn has been recreated using MeshInstance3D. Rail, Cross, Arch, Bumper and each simple Collider retain the original 4 × 12 m and wheel groove coordinates. Deck grid and floor Collider are fixed as part of the chassis, shared with the frame and wheel assembly. Old CSG only retains legacy comparison.
+- rv/engine_bay.tscn is a fixed service slot at the front. Hatch is an independent E-interactable cover, EngineVisual displays an installed engine. Empty slot retains the bracket and prompt. Engine props scene is in props/engine_standard.tscn/engine_upgraded.tscn, original native grid, can be directly edited.
+- rv/rear_ramp.tscn's Stowed is a folded two-panel storage, Deck is an unfolded two-panel section. A single continuous sloped Collider for walking, slope and length calculated based on the ground. Expansion and retraction have step-by-step animations, panel surfaces have no collision during animation, collision is enabled after completion. E can reverse midway. Control box is located on the lower side of the left rear wall inside the vehicle (beside the rear door, facing inside), native model includes metal base, panel, guard frame, arm button, screws and status lights. ComfyUI is not used. Model is rv/visuals/ramp_control.tscn, composed of shared low-poly base grids, status text and light color are synchronized by ramp_control.gd. Budget for a single RV control box is 1,500 triangles, measured 816 triangles/18 MeshInstance, plus 6 fixed panel Label3D.
+- SVG in assets/rv_status is original vehicle symbols for this project. Rv/vehicle_status.gd determines color and reason, shared by physical Sprite3D/HUD. VehicleLights use native light covers and SpotLight3D. Original decorative light.tres is rarely lit.
+- EngineAppearance displays engine low durability/failure. PanelWear is updated independently by vehicle panel durability events, using continuous proportion to increase paint chipping, expose metal and glass cracks, retaining original paint texture. Full durability restores original material. Cracks do not affect collision, no independent glass HP added.
+- Vehicle panel real impact is generated by `panel_damage_effect.gd` to produce small debris, dust and original synthesized impact sound. Zeroing is done by `panel_fracture.gd` splitting actual BoxMesh blocks, retaining original paint texture, thin glass, panel thickness, bending, and exposed cross-section. Not crossing roof openings, nor importing unsupported mesh bounding boxes as vehicle panels. Roof mainly collapses downward, side walls peel outward, both inherit vehicle contact point velocity. Fragments only bounce, decelerate, stay and follow support via raycast query of physical surface, support disappears then continue falling. No physics collision bodies, vehicle weight, supplies or saved state added. This is for visual similarity, central ray does not guarantee capture of wide panel edge impacts.
+- Maximum of six effect groups per vehicle. Single destruction maximum of 48 pieces, 768 panel triangle and ten dust patches, fade out in last 1.2 seconds, clean up within 7 seconds. General impact seven small debris pieces, clean up within 2.4 seconds, throttled at 100 ms. Destruction not throttled. Sounds include segmented tearing and up to three landing sounds per group. Load, repair, and replacement do not play impact effects.
+- `tests/playgrounds/rv_structure_playground.tscn`: F6 right rear wall 25% damage, F7 repair right rear wall and rear roof, F8 rear roof 30% damage, F9 vehicle wall close-up, F10 roof view. F11/F12 directly remove right rear wall/rear roof, F1 switch to 0.25x slow motion. Sequential impacts can compare full, light, heavy, and torn damage.
+- Pre-installed workbench in middle-left, flat panel attached to workbench. Disassembler on right front, generator on left rear, tool box on right rear. Central passage at least 1 m, clear space in front of rear door.
 
-引擎／坡板／夜間／輪驅展示：tests/playgrounds/rv_rebuild_playground.tscn。F8 引擎艙、F9 後門坡板、F10 警示燈、F11 夜間、F12 輪驅回放。
+Engine/ramp/night/wheel drive display: tests/playgrounds/rv_rebuild_playground.tscn. F8 engine compartment, F9 rear door ramp, F10 warning lights, F11 night, F12 wheel drive replay.
 
-2026-10-10 車殼效果驗證：Godot 4.7.2 統一 runner 的 `test_rv_panel_damage`、`test_rv_structure_modules`、`test_rv_structure_snapshot`、`test_structure_construction`、`test_art_presentation`、`test_outdoor_style_sample` 通過。原生 Forward+ 畫面另確認右後牆與後屋頂 100／75／50／25／0% 耐久、牆面修復還原、破口與碎片清理，日誌無腳本／shader 錯誤。本輪沒有重測輪驅攀車、翻車、怪物群或 full suite；碎片是短暫無碰撞特效，不是可回收物資。
+2026-10-10 vehicle shell effect verification: Godot 4.7.2 unified runner's `test_rv_panel_damage`, `test_rv_structure_modules`, `test_rv_structure_snapshot`, `test_structure_construction`, `test_art_presentation`, `test_outdoor_style_sample` passed. Native Forward+ rendering also confirmed right rear wall and rear roof 100/75/50/25/0% durability, wall repair restoration, torn and fragment cleanup, no script/shader errors in log. This round no retest on wheel drive climbing, rollover, monster group or full suite. Fragments are short-term collisionless effects, not recyclable resources.
 
-同日破壞寫實化後續：本輪重新通過 `test_rv_panel_damage`、`test_rv_structure_modules`、`test_rv_structure_snapshot`。新增真實開孔片分割、保留貼圖／UV／厚度、35 m/s 下墜落地不穿透、穩定停留、移動支撐跟隨及支撐移除測試。原生畫面以慢動作檢查車牆碎裂與玻璃散落、正常速度檢查屋頂下墜與清理，日誌無腳本錯誤。上述六項初版結果是歷史紀錄，不代表本輪重跑全套；未量測多車同時破壞／怪物群負載。
+Same day destruction realism follow-up: This round re-passed `test_rv_panel_damage`, `test_rv_structure_modules`, `test_rv_structure_snapshot`. Added realistic hole-cutting panel division, preserved texture/UV/thickness, 35 m/s falling landing not penetrating, stable stay, movement support following and support removal test. Native view with slow motion check vehicle wall fragmentation and glass scattering, normal speed check roof falling and cleaning, log no script errors. The above six initial results are historical records, not representing this round re-running the full set. No measurement of multi-vehicle simultaneous destruction / monster group load.
 
-## 老舊工業材質（2026-09-17）
+## Old industrial material (2026-09-17)
 
-共享 paint 材質引用 `assets/materials/industrial/worn_paint.png`，採 512px 匯入限制與近鄰 mipmap；狀態燈、玻璃分開保留。磨損狀態透過額外 detail 層疊加，不抹掉底層掉漆貼圖。獨立燈條的 CabinLighting 跟著自身 Equipment 支撐、控制台請求與供電狀態運作，不能在拆下後繼續照明。新增儀表固定件只屬視覺，不改控制件運動、碰撞或安裝面。
+Shared paint material reference `assets/materials/industrial/worn_paint.png`, using 512px import limit and neighboring mipmap. Status light, glass separately preserved. Wear state through additional detail layer overlay, not wiping out the base paint texture. Independent light strip CabinLighting follows its own Equipment support, control panel request and power status operation, cannot continue lighting after removal. Added instrument fixed part only for visual, not changing control part movement, collision or mounting surface.
 
-## 可搬移梯子與三片屋頂
+## Movable ladder and three roof panels
 
-側門梯與車內登頂梯的 GLB 位於 `assets/models/rv_ladders/`，作者來源 `scripts/build_rv_ladders.py`，含原創 128px 內嵌磨損貼圖。深綠梯柱、奶油白端蓋、橘色辨識帶、金屬防滑踏板與橡膠腳套沿用 WAYFARER 配色。模型不含碰撞或行為；設備場景持有獨立碰撞、耐久與搬移。
+Side door ladder and interior access ladder GLB located at `assets/models/rv_ladders/`, author source `scripts/build_rv_ladders.py`, containing original 128px embedded wear texture. Deep green ladder pole, cream white end cap, orange identification band, metal non-slip tread and rubber foot pads follow WAYFARER color scheme. Model does not include collision or behavior. Equipment scene holds independent collision, durability and movability.
 
-三個屋頂槽中心為 z=-4／0／4 m，每片 50 kg、120 HP，整車屋頂合計 150 kg。前後預裝普通片，中間預裝左側開孔片；三槽都能從平板互換兩種型態。普通片保留完整網格／碰撞，開孔片由四塊組成，在自身局部 x=-1.8～-0.35、z=-0.8～0.8 m 保留 1.45 × 1.6 m 真正缺口，橘色薄邊框不跨洞，不含活動艙蓋。破壞一片只移除該片外觀、碰撞與雨遮。
+Three roof slots center at z=-4/0/4 m, each 50 kg, 120 HP, total roof weight 150 kg. Front and rear pre-installed normal panels, middle pre-installed left-side hole panel. All three slots can be swapped between two types from flatbed. Normal panel preserves complete mesh/collision, hole panel composed of four parts, retains 1.45 × 1.6 m real gap in local x=-1.8～-0.35, z=-0.8～0.8 m, orange thin frame does not cross the hole, no movable hood. Destruction of one panel only removes its appearance, collision and sunshade.
 
-短梯止於側門門檻下方，避開向外開啟的門扇；長梯平行貼住左側內牆並穿過中片開口，支撐為 LeftMiddle，位置 (-1.638, 0.5, 0)、繞 Y +90°。兩者使用背面固定片接觸牆面，放置沒有錨點／吸附。
+Short ladder stops below side door threshold, avoiding outward opening door. Long ladder parallel to left inner wall and passes through middle panel opening, support is LeftMiddle, position (-1.638, 0.5, 0), rotated Y +90°. Both use back fixed panel contact wall, placement without anchor point / adhesion.
 
-## 2026-11-12 實體儀表
+## 2026-11-12 physical instrument
 
-儀表組由 `rv/instrument_cluster.gd` 以原生網格建立：帶捲邊的遮光罩與向下收斂的側護罩、沿用車內磨損漆面的面板、立在面板上的鍍鉻錶筒（向駕駛側張開，印刷錶面退在筒底、鏡片在筒口）、帶軸蓋的錐形指針、墊圈螺絲與調光旋鈕。只有錶面刻度、檔位字元與燈號符號是貼圖，沒有浮動標籤。整組上緣約 1.35 m，保留原座位相機與碰撞。
+Instrument group built by `rv/instrument_cluster.gd` with native mesh: rolled edge light shield and downward converging side guard, panel with car interior wear paint, chrome dial stand (spread to driver side, printed dial face recessed at base, lens at top), conical pointer with shaft cap, washer screw and dimmer knob. Only dial scale, gear character and light symbol are textures, no floating labels. Whole set top edge about 1.35 m, preserved original seat camera and collision.
 
-車內幾乎只有環境光，所以立體感是烘進去的：車削件用頂點明暗做出亮緣與暗底，錶筒、遮光罩、護罩與面板相接處疊一層漸層陰影，鏡片有一道淡反光。調整造型時要一起調這些明暗，否則會退回平面感。夜間另有一盞無陰影小燈把背光灑到遮光罩與方向盤。
+The interior has almost only ambient light, so the sense of depth is baked in: machined parts use vertex lighting to create highlights and dark bases, the dashboard, sun visor, guard, and panel junctions have a layered gradient shadow, and the lenses have a faint reflection. When adjusting the shape, these lights and shadows should be adjusted together, otherwise it will revert to a flat look. At night, there is another small light without shadows that casts backlight onto the sun visor and steering wheel.
 
-- 左時速、右轉速；紅區起點讀 `Chassis.ENGINE_REDLINE_RPM`。
-- 中央上方 4 × 2 車況燈塊：每格是暗色鏡片配粗體實心符號；未亮時符號是暗灰，亮起時符號本身依 `VehicleStatus` 等級發光，鏡片保持暗色：資訊黃、注意琥珀、故障紅（`lamp_color()`）。符號刻意粗而簡單，在 540p 的駕駛視角仍可辨認。
-- 檔位窗印有 R N 1 2 3 4：通電時全部微亮，目前檔位高亮；同一列右側是充電燈，屬於資訊燈，亮黃色。
-- 油量、電量各一顆 E–F 指針錶，低量段為紅區；指針有阻尼。充電燈只依 `generated_rate` 實際產電亮起。
+- Left speed, right RPM. Red zone start read `Chassis.ENGINE_REDLINE_RPM`.
+- Central upper 4 × 2 vehicle condition light blocks: each block is dark lens with thick solid symbol. Symbol is dark gray when off, symbol itself lights up according to `VehicleStatus` level when on, lens remains dark: information yellow, attention amber, failure red (`lamp_color()`). Symbol intentionally thick and simple, still recognizable in 540p driver view.
+- Gear window prints R N 1 2 3 4: all slightly lit when powered, current gear high lit. Same row right side is charging light, information light, lit yellow.
+- Fuel, electricity each one E–F pointer dial, low range is red zone. Pointer has damping. Charging light only lights up according to `generated_rate` actual power generation.
 
-缺電時背光、檔位窗、充電燈及車況燈熄滅，電量錶歸零；時速與油量讀值仍保留。`Chassis.engine_rpm()` 由既有檔位速度帶、縱向車速及油門估算，熄火、缺油或引擎故障歸零；空檔／手煞車可空轉，僅影響表針與音調，不新增驅動力或油耗模型。駕駛 HUD 沒有行車文字列，手冊仍提供按鍵參考。
+When low on power, back light, gear window, charging light and vehicle condition light turn off, electricity meter resets to zero. Speed and fuel readings still preserved. `Chassis.engine_rpm()` estimated by existing gear speed, longitudinal vehicle speed and throttle, zero when engine off, low fuel or engine failure. Neutral / handbrake can idle, only affecting pointer and tone, no new driving force or fuel consumption model. Driver HUD has no driving text line, manual still provides button reference.
 
-錶面與燈號符號的原稿都由 `scripts/build_rv_instrument_art.gd` 產生到 `assets/rv_status/`（`dial_*.svg`、`gear_strip.svg` 與九個符號），刻度角度讀儀表腳本的 `DIAL_SWEEP`／`LEVEL_SWEEP`。改掃角、量程、字形或符號後重跑產生器再匯入；這些 SVG 的 `.import` 必須保留 `mipmaps/generate=true`，否則 540p 渲染下細線會閃爍。
+Dial face and light symbol original drafts generated by `scripts/build_rv_instrument_art.gd` to `assets/rv_status/` (`dial_*.svg`, `gear_strip.svg` and nine symbols), scale angle read instrument script's `DIAL_SWEEP` / `LEVEL_SWEEP`. After changing sweep angle, range, font or symbol, re-run generator and import again. These SVG's `.import` must preserve `mipmaps/generate=true`, otherwise 540p rendering will flicker.
 
 ```powershell
 godot --headless --path . -s scripts/build_rv_instrument_art.gd
 godot --path . res://tests/playgrounds/rv_design_workshop.tscn -- --capture
 ```
 
-第二行以正式 RV 輸出白天行駛、夜間低油低電、斷電、全燈號測試四種狀態，各有座位視角、近景與側向斜視三張，存到 `.godot/rv-workshop-captures/`。這是固定狀態畫面，不能取代道路駕駛手感驗收。自動測試在 `tests/test_rv_engine.gd`。
+Second line with formal RV output four states: daytime driving, nighttime low fuel low electricity, power off, all light symbol test, each with seat view, close-up and side oblique view three images, saved to `.godot/rv-workshop-captures/`. This is fixed state image, cannot replace road driving feel verification. Automatic test in `tests/test_rv_engine.gd`.

@@ -1,51 +1,51 @@
-# 廢棄巨型住宅外殼：室外外殼製作指南
+# Abandoned Megashelter Exterior: Outdoor Shell Construction Guide
 
-本指南描述目前實作的 Abandoned Megashelter 程序化室外外殼（資源 ID：`modular_megashelter`，內容版本 7）。生成 v19 將此場址設為副本入口，封閉外殼由 `Entrance` 轉入獨立的 `megashelter` 地面室內，詳見[室內指南](megashelter-interiors.md)。外殼本身不生成物資或敵人。美術以[已選概念圖](../reference/art/modular-megashelter/README.md)為準。
+This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`, content version 7). Generation v19 makes this site an instance entrance. `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies. Use the [selected concept art](../reference/art/modular-megashelter/README.md) as the visual reference.
 
-## 幾何規格
+## Geometric Specifications
 
-- 平面高度圖採 4 m 網格，視覺樓高 4.5 m；外牆按 13.5 m 大區塊組裝，設備帶高 1.4 m 並實際內凹。
-- 核心構件為 wall、rib_wall、corner、pier、beam、vent、entrance、roof，另有 roof_plant、drain、service_spine 與 buttress。精確結構用原生幾何，屋頂重用既有空調機與過濾設備 GLB。
-- 生長式平面：從入口核心逐步向已有模組的側面接合新翼部；隨機分支、長寬、偏移與高度形成整棟輪廓。
-- 生成範圍寬度：48、56 或 64 m；深度：32、40 或 48 m；最高樓高：54、67.5 或 81 m；實際量體不必填滿範圍。既有 massing 隨機域保留這些尺寸選擇。
-- 不製作窗戶或窗框；使用牆板與封閉立面。入口整體約 12 × 9 m，雙片鋼門總寬約 7.2 m、高 6.24 m，保持封閉。
+- Plan height map uses a 4 m grid, visual building height 4.5 m. Exterior walls are assembled in 13.5 m large blocks, equipment band height 1.4 m and actually recessed.
+- Core components include wall, rib_wall, corner, pier, beam, vent, entrance, roof, along with roof_plant, drain, service_spine, and buttress. Precise structure uses native geometry, roof reuses existing air conditioning and filtration equipment GLB.
+- Growth Plan: From the entrance core, gradually join new wing sections to existing module sides. Random branches, length, width, offset, and height form the overall building silhouette.
+- Generation Range Width: 48, 56, or 64 m. Depth: 32, 40, or 48 m. Maximum Building Height: 54, 67.5, or 81 m. Actual volume does not need to fill the range. Existing massing random domain retains these dimension choices.
+- No windows or window frames are created. Use wall panels and closed facades. Entrance overall size is about 12 × 9 m, double steel doors total width about 7.2 m, height 6.24 m, kept closed.
 
-## 生長規則
+## Growth Rules
 
-先建立貼齊前側的入口核心，再以最多 240 次有界嘗試接合新矩形模組，目標模組數 4–10、目標覆蓋率 48–78%。每個新模組與父模組共享至少 8 m 接合面；拒絕重疊、越界、4 m 狹縫和僅角點相接。達到目標或可用空間受限即停止，因此不保證每個 seed 都達到目標數。各翼接地，高度沿父模組上下變化；結構與配色使用獨立隨機域。
+First establish the entrance core aligned with the front side, then join up to 240 bounded attempts of new rectangular modules, target module count 4–10, target coverage 48–78%. Each new module shares at least 8 m of joining surface with the parent module. Reject overlaps, out-of-bounds, 4 m narrow gaps, and only corner connections. Stop when target is reached or available space is limited, so not all seeds guarantee reaching the target number. Each wing is grounded, height varies along the parent module. Structure and color use independent random domains.
 
-## 外觀與組合
+## Appearance and Assembly
 
-結構選擇（五種）與立面色盤（三種）獨立抽選，沒有固定的樓型／結構／色盤家族綁定。各高度翼部依實際外露輪廓組裝立面，並按 13.5 m 高度帶分段；內院或相鄰翼部遮蔽的邊界不重複生成外牆。屋頂設備配置在各翼屋頂。入口位置由足跡前側邊界的連續可用區段推導。
+Structure selection (five types) and facade color palette (three types) are independently selected, no fixed building type/structure/color palette family binding. Each height wing is assembled with facade according to actual exposed silhouette, and segmented by 13.5 m height band. Boundaries obscured by inner courtyard or adjacent wings do not repeat exterior walls. Roof equipment is configured on each wing roof. Entrance position is derived from continuous available segment on the footprint front side boundary.
 
-使用冷灰混凝土、褪色灰綠與深鏽褐色。厚柱、服務凹槽、倒角、門框、軌道、加強肋、鉸鏈、百葉、女兒牆及剝落補片均以幾何呈現，磨耗由低解析著色補足。保持簡潔輪廓，不使用黃色外牆或警示漆。所有配置可由 seed 重現。
+Use cold gray concrete, faded gray green, and deep rust brown. Thick columns, service recesses, chamfers, door frames, tracks, reinforcing ribs, hinges, louvers, parapets, and peeling patches are presented with geometry, wear is supplemented by low-resolution shading. Keep simple silhouette, no yellow exterior walls or warning paint. All configurations can be reproduced by seed.
 
-## 場址、碰撞與導航
+## Site, Collision, and Navigation
 
-入口與地面服務組包含遮簷、服務櫃、雙管閥組、深罩百葉及露筋碎塊；最多十組，使用獨立種子域。排風機已停用，不生成或載入其 GLB，原資產保留。優先放入口附近的接地牆板，避開門框、柱體與其他設備，前方保留接近空間。大小不一的斷面碎塊集中在損壞牆腳。
+Entrance and ground service group includes eaves, service cabinet, double pipe valve set, deep slat louvers, and exposed rebar fragments. Up to ten sets, using independent seed domain. Exhaust fans are disabled, no generation or loading of their GLB, original assets are retained. Prioritize placing grounded wall panels near entrance, avoiding door frames, columns, and other equipment, leaving approach space in front. Various sized cross-section fragments are concentrated at damaged wall footings.
 
-牆面補蓋配置沿用四項改進前的逐牆格 0–7 變體抽選，4–6 為修補位置，3／7 保留原本剝落破損與露筋。修補位置獨立抽選六種新模型：疊接補板、波紋補板、跨縫補強、鉸鏈檢修蓋、接線管組與缺蓋框架；補強條保留端部固定板、螺栓與加強肋，破損仍使用原版剝落造型。`repair_variant` 與牆格 `variant` 分開保存；高度沿用原先 32%／68% 位置並稍微偏移，保留模型尺寸與角度變化。依實際零件避讓柱體、設備等障礙，放不下時保留小型舊補蓋。
+Wall cover configuration continues to use the four improved previous wall tile 0–7 variant selection, 4–6 for repair positions, 3/7 retain original peeling damage and exposed rebar. Repair positions independently select six new models: overlapping patch, corrugated patch, cross-seam reinforcement, hinge maintenance cover, wiring tube set, and missing cover frame. Reinforcement strips retain end fixed plates, bolts, and reinforcing ribs, damage still uses original peeling shape. `repair_variant` and wall tile `variant` are saved separately. Height continues to use original 32%/68% positions and slightly offset, retaining model size and angle variations. According to actual parts, avoid columns, equipment, and other obstacles, retain small old cover if space is insufficient.
 
-不使用每棟十組上限或高層稀疏抽樣；地面設備所佔牆格仍移除補蓋，但保留破損變體。牆腳破損恢復原本的不規則混凝土剝落面與鋼筋格，地面碎塊維持改良版。
+No use of per building ten set upper limit or high floor sparse sampling. Wall tiles occupied by ground equipment still remove covers, but retain damage variants. Wall foot damage restores original irregular concrete peeling surface and rebar grid, ground fragments maintain improved version.
 
-牆面補蓋及地面服務鐵件的鏽蝕程度由建築 seed 與組件 ID 獨立抽選，從輕鏽到重鏽，同組零件共用鏽蝕歷史。著色器調整腐蝕覆蓋率，保留連續鏽斑、雨痕與積垢；重載不變，不消耗配置 RNG。結構鋼材與屋頂維持既有表面處理。
+Rust level of wall cover and ground service iron parts is independently selected based on building seed and component ID, from light rust to heavy rust, same group parts share rust history. Shader adjusts corrosion coverage rate, retaining continuous rust spots, rain stains, and dirt. Reload remains unchanged, no configuration RNG consumption. Structural steel and roof maintain existing surface treatment.
 
-地面附件避開實體結構與服務組，僅容許貼牆零件進入所屬牆的碰撞表皮。入口鋪面包含門檻、橫向排水槽、伸縮縫及破損邊緣，視覺頂面距地面不超過 4 cm，不增加行走障礙。原生裝飾與鋪面共用三個材質批次，屋頂配置不變。
+Ground attachments avoid physical structures and service groups, only allowing wall-mounted parts to enter the belonging wall's collision skin. Entrance pavement includes threshold, horizontal drainage groove, expansion joint, and damaged edge, visual top surface not exceeding 4 cm above ground, no added walking obstacles. Native decoration and pavement share three material batches, roof configuration remains unchanged.
 
-規劃資料包含 version、seed、growth_steps、width、depth、height、structure、style、rhythm、volumes、modules、collision_boxes、building_bounds、site_bounds 及 access_point。`module_bounds()` 使用實際 kit 零件及屋頂資產的包圍代理計算 bounds；`solid` 附件的相同包圍盒加入碰撞計畫。渲染端、正式 POI 放置與鄰帶導航消費同一份規劃。
+Planning data includes version, seed, growth_steps, width, depth, height, structure, style, rhythm, volumes, modules, collision_boxes, building_bounds, site_bounds, and access_point. `module_bounds()` The bounding boxes are calculated using actual kit parts and roof assets; `solid` the same bounding boxes from the attachment are added to the collision plan. The rendering end, official POI placement, and neighboring area navigation consume the same planning.
 
-碰撞覆蓋實際建築外殼，不應封死外圈步行接近空間。碰撞盒和導航排除區需依最終模組尺寸核對。封閉立面與門保留實體碰撞，門前另有一個 PoiEntrance 互動碰撞及安全 ReturnPoint；這些由副本管理器接線，不納入外殼的實體量體計畫。此 POI 使用 OFF_ROAD 放置類別與 INSTANCE_ENTRANCE 類型，interior_profile 為 megashelter。
+Collision coverage covers the building shell and should not block the outer approach space. Collision boxes and navigation exclusion areas must be verified against the final module dimensions. Closed facades and doors retain physical collision, with an additional PoiEntrance interaction collision and safety ReturnPoint in front of the door. These are connected by the instance manager and are not included in the shell's physical volume plan. This POI uses the OFF_ROAD placement category and INSTANCE_ENTRANCE type, with interior_profile as megashelter.
 
-## 生成規則
+## Generation rules
 
-目前生成 v19 保留 v18 的場址排程：一般越野候選格以獨立 2% 機率選取，另有每 300 m 一個的獨立大樓候選帶；越野候選率保持 55%，其它 POI 權重不變。選擇使用獨立 RNG，不得消耗或改變道路 RNG 域。正式生成和鄰帶導航共用同一次場址規劃。`ModularMegashelter.configure_exterior(plan, include_visuals)` 依規劃組裝場景；導航端停用視覺節點，但沿用相同量體、碰撞與 bounds。
+Current generation v19 retains the v18 site scheduling: general off-road candidate grids are selected with an independent 2% probability, and there is an independent building candidate band every 300 m. The off-road candidate rate remains at 55%, and other POI weights remain unchanged. An independent RNG is used, and the road RNG domain should not be consumed or altered. Official generation and neighboring area navigation share the same site planning. `ModularMegashelter.configure_exterior(plan, include_visuals)` Assemble the scene based on the planning. The navigation end disables visual nodes but uses the same volume, collision, and bounds.
 
-外殼內容版本為 7。尺寸選擇沿用原 v1 massing RNG 域；足跡、各翼高度、結構及屋頂配置沿用 v5 RNG 域；地面附件使用 v7 獨立域。生成 v18 及更舊存檔依既有政策重新開局，不提供遷移；v19 的變更為副本接入，外觀計畫仍為 v7。
+Shell content version is 7. Dimension selection continues to use the original v1 massing RNG domain. Footprint, wing heights, structure, and roof configuration continue to use the v5 RNG domain. Ground attachments use the v7 independent domain. Generation v18 and older save files are restarted under existing policies and do not provide migration. Changes in v19 are for instance integration, and the appearance plan remains v7.
 
-## 分幀建構與測試入口
+## Frame-by-frame construction and test entrance
 
-純觀察場景：[megashelter_viewer.tscn](../../tests/playgrounds/megashelter_viewer.tscn)。在 Godot 開啟後按 F6 執行目前場景，預設無霧、固定日光，不載入玩家或世界串流。滑鼠右鍵拖曳環繞、中鍵平移、滾輪縮放；1 全棟、2 入口、3 屋頂、F5 下一個 seed、F6 換隨機 seed 並重新生長。根節點 Inspector 可設定初始 `seed_value`。也可執行 `godot --path . res://tests/playgrounds/megashelter_viewer.tscn`。
+Pure observation scene: [megashelter_viewer.tscn](../../tests/playgrounds/megashelter_viewer.tscn). Open in Godot and press F6 to run the current scene, default with no fog, fixed sunlight, and no player or world streaming. Right-click and drag to rotate, middle-click to pan, and scroll to zoom; 1 whole building, 2 entrance, 3 roof, F5 next seed, F6 change to a random seed and regrow. The root node Inspector can set the initial `seed_value`. You can also execute `godot --path. res://tests/playgrounds/megashelter_viewer.tscn`.
 
 
 
-視覺模型分材質合併建置，原生地面附件與碎塊也進入共用批次，生成設備重用 GLB；行駛中的區塊串流使用約 4 ms 合作式分幀預算。單次 mesh／collision 建立仍不可中斷，因此此預算不是硬性幀時間上限。
+Visual models are merged with material batches, native ground attachments and fragments also enter shared batching, and generation equipment reuses GLB. Blocks in motion use approximately 4 ms cooperative frame budget. Single mesh/collision creation still cannot be interrupted, so this budget is not a hard frame time limit.

@@ -12,7 +12,7 @@ Rules for modeling in Blender with Python, headless or through the MCP. They tar
 
 - The installed version is Blender 5.2. Your API memory may be older: when a call fails, print `dir()` of the object or `bpy.app.version` and adapt rather than guessing again.
 - Look shader nodes up by type, never by name (names are localized): `next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")`.
-- Read enum identifiers at run time instead of hard-coding them, for example `[i.identifier for i in bpy.types.RenderSettings.bl_rna.properties["file_format"].enum_items]`.
+- Read enum identifiers at run time, for example `[i.identifier for i in bpy.types.ImageFormatSettings.bl_rna.properties["file_format"].enum_items]`.
 - Material colours go on shader node inputs; `material.diffuse_color` only changes the viewport.
 - Actions use slots since 4.4: set `animation_data.action_slot` after assigning an action.
 
