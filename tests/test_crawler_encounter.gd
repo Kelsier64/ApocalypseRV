@@ -35,12 +35,12 @@ func run() -> void:
 	Input.action_release("move_forward")
 	clear.free()
 
-	await _check_pass("Night", 0, "stop")
-	await _check_pass("Woodland", 1, "forward")
-	await _check_pass("Fog", 1, "back")
+	await _check_pass("Night", 0, true)
+	await _check_pass("Woodland", 1, true)
+	await _check_pass("Fog", 1, false)
 	await _check_missed_reveal()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
-	if failures.is_empty(): print("PASS: crawlers warn after a visible crossing; stopping or backing off avoids lethal pursuit")
+	if failures.is_empty(): print("PASS: crawlers cross into view and immediately pursue a nearby unobstructed player")
 	quit(0 if failures.is_empty() else 1)
 
 
@@ -75,7 +75,7 @@ func _replay_button(stage: Node3D, title: String) -> void:
 	check(false, "Playground offers " + title)
 
 
-func _check_pass(scenario: String, variant: int, response: String) -> void:
+func _check_pass(scenario: String, variant: int, try_pursuit: bool) -> void:
 	var stage := _stage(scenario)
 	var encounter: CrawlerEncounter = stage.encounter
 	var player: CharacterBody3D = stage.player
@@ -123,31 +123,20 @@ func _check_pass(scenario: String, variant: int, response: String) -> void:
 		await physics_frame
 		if not is_instance_valid(encounter.crawler): break
 		heard_step = heard_step or _heard(crawler, STEP)
-		if encounter._phase == CrawlerEncounter.Phase.WARNING: break
-	var warned := is_instance_valid(encounter.crawler) and encounter._phase == CrawlerEncounter.Phase.WARNING
-	check(warned and encounter._witnessed and heard_step and _heard(crawler, CrawlerEncounter.GROWL),
-		scenario + " has a visible crossing with footsteps before the warning growl")
-	if not warned:
+		if encounter._witnessed and heard_step: break
+	var crossed := is_instance_valid(encounter.crawler) and encounter._witnessed and heard_step
+	check(crossed and not crawler.pursuing and not _heard(crawler, CrawlerEncounter.GROWL),
+		scenario + " crosses into view with footsteps while the player keeps their distance")
+	if crossed and try_pursuit:
 		Input.action_release("move_forward")
-		stage.free()
-		return
-	if response != "forward": Input.action_release("move_forward")
-	if response == "back": Input.action_press("move_back")
-	var grace_ticks := floori(CrawlerEncounter.WARNING_SECONDS * Engine.physics_ticks_per_second * 0.8)
-	for frame in range(grace_ticks): await physics_frame
-	check(encounter.crawler == crawler and not crawler.pursuing and player.current_player_health == hp,
-		"Every response gets time to react before pursuit")
-	if response == "forward":
 		await _check_pursuit(stage, crawler, hp)
-	else:
-		if response == "stop": Input.action_press("move_forward")
+	elif crossed:
 		for frame in range(Engine.physics_ticks_per_second * 12):
 			await physics_frame
 			if encounter.crawler == null: break
 		check(encounter.crawler == null and encounter._delay > CrawlerEncounter.MISSED_DELAY.y
-			and player.current_player_health == hp, response + " safely ends the crossing, even if the player walks on again")
+			and player.current_player_health == hp, "Walking past at a distance ends the crossing without damage")
 	Input.action_release("move_forward")
-	Input.action_release("move_back")
 	stage.free()
 
 
@@ -161,16 +150,24 @@ func _heard(crawler: Crawler, event: SoundEvent) -> bool:
 func _check_pursuit(stage: Node3D, crawler: Crawler, hp: float) -> void:
 	var player: CharacterBody3D = stage.player
 	var encounter: CrawlerEncounter = stage.encounter
-	for frame in range(Engine.physics_ticks_per_second):
-		await physics_frame
-		if not is_instance_valid(encounter.crawler) or crawler.pursuing: break
-	Input.action_release("move_forward")
-	var pursuing := is_instance_valid(encounter.crawler) and crawler.pursuing
-	check(pursuing and player.current_player_health == hp,
-		"Walking closer during the warning starts pursuit without automatic damage")
-	if not pursuing: return
+	var radius := CrawlerEncounter.PURSUIT_DISTANCE
+	player.global_position = crawler.global_position + Vector3.BACK * (radius + 1.0)
+	for frame in range(4): await physics_frame
+	check(encounter.crawler == crawler and not crawler.pursuing, "Outside the radius, the crawler keeps crossing")
+	player.global_position = crawler.global_position + Vector3.BACK * (radius - 1.0)
 	var center := (crawler.global_position + player.global_position) * 0.5
 	center.y = 2.5
+	var cover := _wall(stage, center)
+	for frame in range(4): await physics_frame
+	check(encounter.crawler == crawler and not crawler.pursuing, "A wall blocks proximity detection")
+	cover.free()
+	for frame in range(3):
+		await physics_frame
+		if not is_instance_valid(encounter.crawler) or crawler.pursuing: break
+	var pursuing := is_instance_valid(encounter.crawler) and crawler.pursuing
+	check(pursuing and player.current_player_health == hp and _heard(crawler, CrawlerEncounter.GROWL),
+		"A nearby visible player immediately triggers pursuit and a growl, even while standing still")
+	if not pursuing: return
 	var wall := _wall(stage, center)
 	for frame in range(Engine.physics_ticks_per_second * 2): await physics_frame
 	check(encounter.crawler == crawler and player.current_player_health == hp, "A solid wall blocks lethal contact")
@@ -192,7 +189,7 @@ func _check_missed_reveal() -> void:
 	for frame in range(60):
 		await physics_frame
 		if encounter.crawler != null: break
-	check(encounter.crawler != null and encounter._phase == CrawlerEncounter.Phase.LEAD_IN,
+	check(encounter.crawler != null and encounter._cue_in > 0.0,
 		"The camera-turn check starts with a staged hidden lead-in")
 	player.camera.rotation.y = PI
 	for frame in range(Engine.physics_ticks_per_second): await physics_frame
@@ -202,8 +199,8 @@ func _check_missed_reveal() -> void:
 	player.camera.rotation.y = 0.0
 	for frame in range(Engine.physics_ticks_per_second * 7):
 		await physics_frame
-		if encounter._phase == CrawlerEncounter.Phase.WARNING: break
-	check(encounter._witnessed and encounter._phase == CrawlerEncounter.Phase.WARNING,
+		if encounter._witnessed: break
+	check(encounter._witnessed,
 		"Walking in view again replays a missed crossing")
 	Input.action_release("move_forward")
 	stage.free()

@@ -142,7 +142,7 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 | [monster_model_playground](../../tests/playgrounds/monster_model_playground.tscn) | 上列正式 Raker 戰鬥近景 | 沿用追擊場；F6 傷害閃白、R 重設。 |
 | [monster_boarding_playground](../../tests/playgrounds/monster_boarding_playground.tscn) | 正式掛車／破門／砸頂；車板 HP 與握力提高方便觀察 | F6 門降至 15 HP、F5 屋頂降至 15 HP、F7 耗盡握力；F2 為腳本車體運動。 |
 | [monster_cabin_playground](../../tests/playgrounds/monster_cabin_playground.tscn) | 正式破口進車／車內追擊；目標板件 15 HP | 預設破側門、F3 屋頂落入、F4 玩家移車外、R 重設；隱藏屋頂外觀但保留碰撞。 |
-| [crawler_encounter_playground](../../tests/playgrounds/crawler_encounter_playground.tscn) | 正式爬行者遭遇、夜間林地、白天霧天與警告 | Night／Woodland 先按滑鼠右鍵開燈，再按 W 步行。Esc → Playground 可切情境及重播。 |
+| [crawler_encounter_playground](../../tests/playgrounds/crawler_encounter_playground.tscn) | 正式爬行者遭遇、夜間林地、白天霧天與近距離追逐 | Night／Woodland 先按滑鼠右鍵開燈，再按 W 步行。Esc → Playground 可切情境及重播。 |
 | [crawler_playground](../../tests/playgrounds/crawler_playground.tscn) | 腹部朝下的四肢步態近看 | 左右繞看、Space 待機／爬行、Tab Raker 對照、R 重設。 |
 | [reverse_crawler_playground](../../tests/playgrounds/reverse_crawler_playground.tscn) | 腹部朝上的四肢步態近看 | 與 Crawler 相同操作。 |
 | [barrel_man_playground](../../tests/playgrounds/barrel_man_playground.tscn) | 正式油桶人／油桶爆炸，玩家、車撞、追車及坡面 | F1 動畫、F2 手動、F3 玩家回放、F4 車撞、F5 追車、F7 坡面、F8 感應、F10 普通桶、F11 駕駛 POV。 |
@@ -173,9 +173,9 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 
 `godot --path . res://tests/playgrounds/crawler_encounter_playground.tscn -- --scenario=Night`
 
-使用正式玩家、手電筒、霧與遭遇邏輯。Night／Woodland 開場按滑鼠右鍵打開手電筒，按住 W 往前走，留意光束遠端和腳步方向。Fog 只需走路，Clear daylight 可對照晴天。Esc → Playground 可選情境或排入任一種爬行者，關閉選單並開始步行後才找路。牠橫爬後一低吼，試著停下、後退，或繼續往前引發追逐。Woodland 用正式樹木和樹幹碰撞圍出一小段野外通道。
+使用正式玩家、手電筒、霧與遭遇邏輯。Night／Woodland 開場按滑鼠右鍵打開手電筒，按住 W 往前走，留意光束遠端和腳步方向。Fog 只需走路，Clear daylight 可對照晴天。Esc → Playground 可選情境或排入任一種爬行者，關閉選單並開始步行後才找路。看到牠橫爬後，朝牠靠近可測試低吼、立即轉向追逐及致死接觸。Woodland 用正式樹木和樹幹碰撞圍出一小段野外通道。
 
-Night、Woodland 和 Fog 可加 `--capture`，自動往前走並將橫越截圖輸出到 `.godot/crawler-encounter/`。觸發、警告和追逐規則見[爬行者遭遇](../systems/enemies.md#爬行者遭遇)。
+Night、Woodland 和 Fog 可加 `--capture`，自動往前走並將橫越截圖輸出到 `.godot/crawler-encounter/`。觸發和追逐規則見[爬行者遭遇](../systems/enemies.md#爬行者遭遇)。
 
 ### 兩種步態近看
 

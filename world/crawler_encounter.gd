@@ -1,6 +1,6 @@
 extends Node3D
 class_name CrawlerEncounter
-## Stages one outdoor crossing in the player's view and owns the reaction window.
+## Stages one outdoor crossing in the player's view and owns any pursuit.
 
 const Perception := preload("res://core/apparition_perception.gd")
 const VARIANTS := [
@@ -21,10 +21,7 @@ const MIN_WALK_SPEED := 0.5
 const REVEAL_LEAD := 1.25
 const CUE_LEAD := 0.25
 const VISIBLE_SECONDS := 0.22
-const WARNING_SECONDS := 1.0
-const WARNING_TIMEOUT := 1.7
-const YIELD_SECONDS := 0.18
-const APPROACH_DISTANCE := 2.5
+const PURSUIT_DISTANCE := 8.0
 const LOST_SECONDS := 8.0
 const MAX_PLAYER_DISTANCE := 72.0
 const SAMPLE_STEP := 1.2
@@ -35,8 +32,6 @@ const SIGHT_HEIGHT := Vector3(0.0, 0.58, 0.0)
 const SCENERY_MASK := 3
 const SAFE_FRAME := Rect2(-0.05, -0.08, 1.1, 1.16)
 const REVEAL_FRAME := Rect2(0.18, 0.1, 0.64, 0.87)
-
-enum Phase { LEAD_IN, CROSSING, WARNING, LEAVING }
 
 @onready var _world := get_parent() as Node3D
 @onready var _clock := _world.get_node("WorldClock") as WorldClock
@@ -52,17 +47,11 @@ var _clearance := SphereShape3D.new()
 var _ground_offset := Vector3.ZERO
 var _segment := 0
 var _along := 0.0
-var _phase := Phase.LEAD_IN
 var _night_pass := false
 var _midpoint := 0
-var _warning_index := 0
 var _cue_in := 0.0
 var _visible_for := 0.0
 var _witnessed := false
-var _warning_time := 0.0
-var _yield_time := 0.0
-var _warning_origin := Vector3.ZERO
-var _warning_direction := Vector3.ZERO
 var _delay := 0.0
 var _exit_blocked := false
 var _last_seen := Vector3.ZERO
@@ -249,10 +238,8 @@ func _begin(route: PackedVector3Array, midpoint_index: int, at_night: bool) -> v
 	_segment = 0
 	_along = 0.0
 	_exit_blocked = false
-	_phase = Phase.LEAD_IN
 	_night_pass = at_night
 	_midpoint = midpoint_index
-	_warning_index = mini(midpoint_index + CLEAR_STEPS + 1, route.size() - 2)
 	_cue_in = CUE_LEAD
 	_visible_for = 0.0
 	_witnessed = false
@@ -271,14 +258,13 @@ func _move_crawler(camera: Camera3D, player: CharacterBody3D, delta: float) -> v
 	if distance > MAX_PLAYER_DISTANCE:
 		_clear()
 		return
-	if crawler.pursuing:
-		_pursue_player(camera, player, delta)
-		return
-	if _phase == Phase.WARNING:
-		_update_warning(camera, player, delta)
-		return
+	if crawler.pursuing or distance <= PURSUIT_DISTANCE:
+		var sees_player := Perception.clear_sight(camera, player, crawler.global_position + _ground_offset + SIGHT_HEIGHT)
+		if crawler.pursuing or sees_player:
+			_pursue_player(camera, player, sees_player, delta)
+			return
 	var beam := _active_flashlight_beam(player) if _night_pass else null
-	if _phase == Phase.LEAD_IN:
+	if _cue_in > 0.0:
 		_cue_in -= delta
 		if _cue_in > 0.0: return
 		var advance := player.get_real_velocity().slide(Vector3.UP) * (REVEAL_LEAD - CUE_LEAD)
@@ -287,9 +273,7 @@ func _move_crawler(camera: Camera3D, player: CharacterBody3D, delta: float) -> v
 		if not reveal_possible and _concealed(camera, player, _route[0], heading, _fog_end(), beam):
 			_retry_missed()
 			return
-		_phase = Phase.CROSSING
-	if _phase == Phase.CROSSING:
-		_watch_reveal(camera, player, beam, delta)
+	_watch_reveal(camera, player, beam, delta)
 	_along += SPEED * delta
 	while _segment < _route.size() - 1:
 		var start := _route[_segment]
@@ -301,14 +285,8 @@ func _move_crawler(camera: Camera3D, player: CharacterBody3D, delta: float) -> v
 			break
 		_along -= length
 		_segment += 1
-		if _phase == Phase.CROSSING and _segment == _warning_index:
-			if _witnessed and player.seated_in == null:
-				_begin_warning(player)
-				return
-			_phase = Phase.LEAVING
 	if _segment == _route.size() - 1:
 		_finish_crossing(camera, player, beam)
-		return
 
 
 func _watch_reveal(camera: Camera3D, player: Node3D, beam: SpotLight3D, delta: float) -> void:
@@ -318,36 +296,6 @@ func _watch_reveal(camera: Camera3D, player: Node3D, beam: SpotLight3D, delta: f
 	if _visible_for >= VISIBLE_SECONDS:
 		_witnessed = true
 		_queued_variant = -1
-
-
-func _begin_warning(player: Node3D) -> void:
-	_phase = Phase.WARNING
-	_warning_time = 0.0
-	_yield_time = 0.0
-	_warning_origin = player.global_position
-	_warning_direction = (_route[_midpoint] - _warning_origin).slide(Vector3.UP).normalized()
-	_along = 0.0
-	crawler.global_position = _route[_segment] - _ground_offset
-	_face(player.global_position - crawler.global_position)
-	crawler.velocity = Vector3.ZERO
-	_sfx.play(GROWL, crawler, Vector3(0, 0.62, -0.85))
-
-
-func _update_warning(camera: Camera3D, player: CharacterBody3D, delta: float) -> void:
-	_warning_time += delta
-	var approaching := player.get_real_velocity().dot(_warning_direction) >= MIN_WALK_SPEED
-	if _yield_time < YIELD_SECONDS:
-		_yield_time = 0.0 if approaching else _yield_time + delta
-	if _warning_time < WARNING_SECONDS: return
-	var advanced := (player.global_position - _warning_origin).dot(_warning_direction)
-	if _yield_time < YIELD_SECONDS and approaching and player.seated_in == null \
-			and Perception.clear_sight(camera, player, crawler.global_position + _ground_offset + SIGHT_HEIGHT):
-		if advanced >= APPROACH_DISTANCE:
-			crawler.begin_pursuit()
-			_pursue_player(camera, player, delta)
-			return
-		if _warning_time < WARNING_TIMEOUT: return
-	_phase = Phase.LEAVING
 
 
 func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> void:
@@ -368,8 +316,11 @@ func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> vo
 	crawler.velocity = Vector3.ZERO
 
 
-func _pursue_player(camera: Camera3D, player: CharacterBody3D, delta: float) -> void:
-	var sees_player := Perception.clear_sight(camera, player, crawler.global_position + _ground_offset + SIGHT_HEIGHT)
+func _pursue_player(camera: Camera3D, player: CharacterBody3D, sees_player: bool, delta: float) -> void:
+	if not crawler.pursuing:
+		crawler.begin_pursuit()
+		_queued_variant = -1
+		_sfx.play(GROWL, crawler, Vector3(0, 0.62, -0.85))
 	if sees_player:
 		_last_seen = player.global_position
 		_lost_for = 0.0

@@ -38,11 +38,10 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	controls.buttons([["Replay Crawler", _replay.bind(0)], ["Replay Reverse Crawler", _replay.bind(1)]])
-	controls.note("RMB turns on the flashlight. Walk forward with W. When it growls, try stopping, backing away or walking on.")
+	controls.note("RMB turns on the flashlight. Walk forward with W. Move toward the crawler after it crosses to test pursuit.")
 	controls.readout("Encounter", func() -> String:
 		if not is_instance_valid(encounter.crawler): return "Waiting"
 		if encounter.crawler.pursuing: return "%s pursuing" % encounter.crawler.monster_name
-		if encounter._phase == CrawlerEncounter.Phase.WARNING: return "%s warning" % encounter.crawler.monster_name
 		return encounter.crawler.monster_name)
 	_replay(1 if scenario == "Fog" else 0)
 	if "--capture" in OS.get_cmdline_user_args():
