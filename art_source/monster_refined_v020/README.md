@@ -1,15 +1,15 @@
-# Raker v020：四指關節向掌心彎曲
+# Raker v020: Four fingers' knuckles bend toward the palm
 
-保留 v019 已確認的拇指與掌向。修正食指、中指、無名指、小指在 Blender 綁定姿勢、網格及全 41 段動畫中的反折。
+Retain the confirmed thumb and palm orientation from v019. Correct the flexion of the index, middle, ring, and pinky fingers in Blender binding pose, mesh, and full 41-segment animation.
 
-- 場景 `MONSTER_REFINED_V020`；`Refined020_Rig`／`Refined020_Mesh`。開啟預設顯示 idle。
-- 以 wrist／middle／thumb 的實際位置建立左右手掌面，不用全域 Euler 軸判斷屈指。
-- v019 REST 的第二節屈曲角為 −20.22° 至 −23.59°，向手背反折。v020 同步重設兩節指骨的 bind pose 與蒙皮頂點，普通垂手時為掌側 +20.22° 至 +23.59°；指根最少 +3°。
-- 全 41 段動畫重新取樣、重定向四指；第二節限制掌側 12–70°，保留原有屈曲幅度及手指展開方向。抓握來源第二節約 47.5–50°。
-- `hand`、`thumb_01`、`thumb_02` 的世界變換與 v019 逐幀比較，誤差小於 1e-5。手腕、拇指、頭頸、口腔、材質及中立身高 2.18 m 保留。
-- 9,129 頂點／18,182 三角面／4 材質／46 骨／41 動畫，數量不變。
+- Scene `MONSTER_REFINED_V020`; `Refined020_Rig`/`Refined020_Mesh`. Open default display idle.
+- Create left and right palm faces based on the actual positions of wrist/middle/thumb. Do not use global Euler axis to determine finger flexion.
+- In v019 REST, the second joint flexion angle of the fingers was −20.22° to −23.59°, bending toward the back of the hand. In v020, both joints' bind pose and skinning vertices are synchronized reset. When the hand is hanging naturally, the palm side is +20.22° to +23.59°, with the base joint at least +3°.
+- All 41-segment animations are resampled and redirected for the four fingers. The second joint is limited to 12–70° on the palm side, retaining the original flexion range and finger spreading direction. The grip source second joint is approximately 47.5–50°.
+- The world transformation of `hand`, `thumb_01`, and `thumb_02` compared frame by frame with v019 has an error less than 1e-5. The wrist, thumb, head and neck, mouth, materials, and neutral height of 2.18 m are retained.
+- 9,129 vertices/18,182 triangles/4 materials/46 bones/41 animations, quantity remains unchanged.
 
-## 重建
+## Rebuilt
 
 ```powershell
 blender --background art_source/monster_refined_v019/monster_refined_v019.blend --python art_source/monster_refined_v020/build.py
@@ -20,13 +20,13 @@ blender --background art_source/monster_refined_v020/monster_refined_v020.blend 
 blender --background art_source/monster_refined_v020/monster_refined_v020.blend --python art_source/monster_refined_v020/review_workspace.py
 ```
 
-將 `raker_refined_v020.glb` 複製至 `assets/models/raker/raker.glb`，`validation.json` 複製至同目錄 `animation_audit.json`，重新匯入 Godot。
+Copy `raker_refined_v020.glb` to `assets/models/raker/raker.glb`, `validation.json` to the same directory `animation_audit.json`, and re-import into Godot.
 
-`finger_validation.json` 記錄 REST 與逐幀四指屈曲角、拇指／手掌保存誤差。`validation.json` 記錄逐幀非相鄰身體面穿插、牙齒、固定 root 與閉嘴藏齒掃描；嘴縫、口腔及牙根接觸區依既有規則排除。
+`finger_validation.json` records REST and frame-by-frame finger flexion angles, thumb/palm preservation errors. `validation.json` records frame-by-frame non-adjacent body face intersections, teeth, fixed root, and closed mouth hidden teeth scan. Mouth seam, oral cavity, and tooth root contact areas are excluded according to existing rules.
 
-| v019：向手背反折 | v020：向掌心彎曲 |
+| v019: Bend toward the back of the hand | v020: Bend toward the palm |
 | --- | --- |
-| ![修正前](019_idle_fingers.png) | ![修正後](020_idle_fingers.png) |
+| ![Before correction](019_idle_fingers.png) | ![After correction](020_idle_fingers.png) |
 
-`render_runtime.gd` 以正式 Godot 模型及啟用的姿勢修正器渲染固定抓握姿勢，四張 `runtime-grip-*.png` 是 Forward+ GPU 輸出，並非人工操作回放。可用 `godot --path . --log-file .godot/grip-v020-runtime.log --script art_source/monster_refined_v020/render_runtime.gd` 重現。
+`render_runtime.gd` is rendered with the formal Godot model and activated pose corrector for fixed grip pose. The four `runtime-grip-*.png` are Forward+ GPU outputs, not manually operated playback. It can be reproduced using `godot --path. --log-file.godot/grip-v020-runtime.log --script art_source/monster_refined_v020/render_runtime.gd`.
 

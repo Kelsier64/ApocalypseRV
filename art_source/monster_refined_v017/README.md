@@ -1,11 +1,11 @@
-# Raker v017：貼臉咬擊與口腔細化
+# Raker v017: Face-to-face bite attack and oral refinement
 
-由 v016 複製獨立場景、骨架、網格和 41 段動畫。保留 2.18 m 中立身高、46 變形骨骼、駝背與閉嘴基準。增加上下唇緣、18 顆錯列污黃牙齒及舌面；口腔內襯擴展至下唇內側，消除張嘴時的鋸齒色塊。模型共 8,847 頂點／17,556 三角面、6 材質，新增材質使用內嵌貼圖。
+Copied independently from v016, including scene, skeleton, mesh and 41 animation segments. Maintained neutral height of 2.18 m, 46 deforming bones, hunched posture and closed mouth base. Added upper and lower lip edges, 18 misaligned yellowish teeth and tongue surface. Inner lining of the mouth expanded to the inner side of the lower lip, eliminating the jagged color blocks during mouth opening. Model consists of 8,847 vertices/17,556 triangles, 6 materials, with new materials using embedded textures.
 
-來源 `monster_refined_v017.blend`，場景 `MONSTER_REFINED_V017`；正式匯出 `raker_refined_v017.glb` 已安裝至 [遊戲資產](../../assets/models/raker/raker.glb)。[張嘴近照](mouth_review.png) 是 Blender 的專用咬擊姿勢。
+Source `monster_refined_v017.blend`, scene `MONSTER_REFINED_V017`; official export `raker_refined_v017.glb` has been installed to [game assets](../../assets/models/raker/raker.glb). [Close-up mouth shot](mouth_review.png) is a dedicated bite pose in Blender.
 
-重建：在包含 v016 的 Blender 來源中執行 `refine_mouth.py`，再執行 `audit.py`、`finish.py`。腳本內 `OUT`／輸出路徑需對應工作目錄。不要在既有 v017 場景上重複建立；歷史 v016 檔保持不變。
+Reconstruction: executed `refine_mouth.py` in Blender source including v016, then executed `audit.py`, `finish.py`. Scripts inside `OUT`/output path need to correspond to the working directory. Do not re-create on existing v017 scene. Historical v016 files remain unchanged.
 
-遊戲中的貼臉前探由 `raker_pose_modifier.gd` 在動畫後用三節脊椎旋轉求解，root 與骨長保持不變；玩家頭部最多前拉 28 cm，球體掃掠阻擋穿牆，身體／座位不移動。基礎动画時間與咬合傷害點沿用 v016。
+Face-to-face probing in the game is solved by `raker_pose_modifier.gd` with three vertebrae rotation in animation, root and bone length remain unchanged. Player head can pull forward up to 28 cm, sphere sweep blocking wall penetration, body/seat not moving. Base animation time and bite damage points carry over from v016.
 
-[逐幀掃描](validation.json) 檢查 41 段／2,121 影格的身體自交及牙齒互穿。唇緣、牙根嵌入皮膚／牙齦是有意接合，排除這些交界；此掃描不涵蓋所有運行時姿勢解算。
+[Frame-by-frame scan](validation.json) checked body self-intersections and tooth interpenetration in 41 segments/2,121 frames. Lip edges and tooth roots embedded into skin/gums are intentional joins, excluding these junctions. This scan does not cover all runtime pose calculations.

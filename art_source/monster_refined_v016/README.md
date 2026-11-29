@@ -1,22 +1,22 @@
-# Raker v016：下顎、抓咬與可動頸部
+# Raker v016: Lower Jaw, Biting, and Movable Neck
 
-來源為 v015；中立高度 2.18 m、8,060 頂點／16,116 三角形不變。保留駝背、內收手掌、小幅抬頭與已烘焙污垢貼圖。新增下顎骨及深色口腔材質，匯出 46 節變形骨骼、3 材質、41 段 60 fps 原地動畫。
+Source is v015. Neutral height 2.18 m, 8,060 vertices / 16,116 triangles unchanged. Retains hunched posture, inward-facing palms, slight head-up, and baked dirty texture. Adds lower jaw bone and dark oral material, exports 46 bone deformations, 3 materials, 41 segments 60 fps in-place animations.
 
-`monster_refined_v016.blend` 保留可編輯場景 `MONSTER_REFINED_V016`。`raker_refined_v016.glb` 已複製到正式 [raker.glb](../../assets/models/raker/raker.glb)。
+`monster_refined_v016.blend` retains editable scene `MONSTER_REFINED_V016`. `raker_refined_v016.glb` has been copied to official [raker.glb](../../assets/models/raker/raker.glb).
 
-同目錄 `grab_*.png` 是製作途中預覽，早於最終肩部權重與坐姿抬肘修正；最終外觀請以 Blender／正式 GLB 和遊戲測試場為準。
+Same directory `grab_*.png` is a preview during production, earlier than final shoulder weighting and seated arm raise corrections. Final appearance should be based on Blender / official GLB and game playground.
 
-## 製作與重建
+## Production and Reconstruction
 
-在 Blender 5.2.2 LTS 的現有 v015 來源檔執行 `author.py` 建立 v016 場景、下顎及動畫；再執行 `refine_skin.py` 平滑肩部權重並限制每頂點四個影響骨骼、加入口腔材質。`rebake.py` 僅重烘現有 v016 的抓咬動作，適用於後續調姿，不能代替首次建模。不要在已有 v016 場景時重複執行 `author.py`。
+In Blender 5.2.2 LTS on existing v015 source file, execute `author.py` to create v016 scene, lower jaw, and animations. Then execute `refine_skin.py` to smooth shoulder weighting and limit four influencing bones per vertex, add oral material. `rebake.py` only re-bakes existing v016 biting action, suitable for subsequent pose adjustments, cannot replace initial modeling. Do not re-execute `author.py` when existing v016 scene is already present.
 
-執行 `audit.py` 掃描全部 41 段的 2,121 個影格，再以 `finish.py` 匯出並保存。來源路徑設定在各腳本的 `OUT`；輸出依 NLA 軌道分段，僅選取角色網格與骨架、僅匯出變形骨骼。完成後複製 GLB 至正式資產目錄，執行 Godot 匯入與 Raker 測試。
+Execute `audit.py` to scan all 2,121 frames of 41 segments, then execute `finish.py` to export and save. Source path is set in each script's `OUT`; output is segmented by NLA track, only selecting character mesh and skeleton, only exporting deforming bones. After completion, copy GLB to production asset directory, execute Godot import and Raker test.
 
-## 動作規格
+## Animation Specifications
 
-- 保留原 23 段動畫、既有片長及閉嘴姿勢；採 60 fps 烘焙以表達精確的抓咬時間。
-- 站立／低姿態／坐姿各六段：伸手 0.6 秒、抓握循環 1 秒、咬擊 0.65 秒、放開 0.35 秒、掙脫／抓空各 0.45 秒。
-- 咬擊最大張顎 38°，0.38 秒咬合。坐姿抬肩抬肘以避開椅背；肩部權重已修正，手腕沿前臂保持自然姿態。
-- 頸部追視與接觸點修正由遊戲中的 SkeletonModifier3D 在动画求值後處理；來源檔保持原地固定 root。
+- Retains original 23 segments of animation, existing duration, and closed-mouth posture. Uses 60 fps baking to express precise biting timing.
+- Six segments for standing / low posture / seated: reaching out 0.6 seconds, gripping cycle 1 second, biting 0.65 seconds, releasing 0.35 seconds, struggling / empty grasp each 0.45 seconds.
+- Maximum jaw opening 38°, 0.38 seconds for biting. Seated shoulder and elbow raise to avoid chair back. Shoulder weighting has been corrected, wrist remains natural along forearm.
+- Neck tracking and contact point correction is handled by SkeletonModifier3D in the game after animation evaluation. Source file keeps root fixed in place.
 
-最終 [穿插掃描](validation.json) 無非相鄰三角形交叉；排除共享頂點的面，不涵蓋所有運行時 IK、任意跨動畫混合及車輛翻滾。
+Final [interleaved scan](validation.json) excludes non-adjacent triangle intersections. Excludes faces with shared vertices, does not include all runtime IK, arbitrary cross-animation blending, and vehicle roll.

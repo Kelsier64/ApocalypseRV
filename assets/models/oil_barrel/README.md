@@ -1,13 +1,13 @@
-# 油桶遊戲模型試作
+# Oil Barrel Game Model Prototype
 
-[oil_barrel.glb](oil_barrel.glb) 是 2026-10-06 從使用者原 GLB 修整、減面及重新烘焙的候選版本。**尚未接入 `props/oil_barrel.tscn`**，正式道具仍為灰盒。
+[oil_barrel.glb](oil_barrel.glb) is a candidate version refined, reduced polygon count, and re-baked from the original GLB on 2026-10-06. **Not yet integrated into `props/oil_barrel.tscn`**, the official item remains a gray box.
 
-- 3,000 三角形；1,502 個唯一幾何位置，GLB 因 UV／法線切縫匯出 2,558 個頂點。
-- 一個 mesh、一個 opaque PBR 材質；顏色、法線、金屬／粗糙度三張 1024×1024 內嵌 PNG，無必要的 glTF 擴充或外部貼圖依賴。
-- GLB 原點置中、Y-up；外觀完整收在原道具半徑 0.32958984 m、高 1 m 的圓柱碰撞範圍內。
-- 根／mesh 名為 `oil_barrel`。模型不含碰撞、剛體或物品程式；整合時保留 [原道具包裝](../../../props/oil_barrel.tscn) 的碰撞、質量、握持標記與保存路徑。
-- Godot 預設將內嵌貼圖抽出為同目錄的三張 PNG；將 GLB、PNG 及各自的 `.import` 一起保留。
+- 3,000 triangles; 1,502 unique geometric positions, GLB exports 2,558 vertices due to UV/normal seam.
+- One mesh, one opaque PBR material. Color, normal, metal/roughness three 1024×1024 embedded PNGs, no unnecessary glTF extensions or external texture dependencies.
+- GLB origin centered, Y-up. Appearance fully enclosed within the original item radius 0.32958984 m, height 1 m cylindrical collision range.
+- Root/mesh named `oil_barrel`. The model does not include collision, rigid body, or item scripts. Integration preserves [original item packaging](../../../props/oil_barrel.tscn) collision, mass, grip marker, and save path.
+- Godot defaults to extracting embedded textures into three PNGs in the same directory. Retain GLB, PNG, and respective `.import` together.
 
-[可編輯來源與製作參數](../../../art_source/oil_barrel/README.md)
+[Editable Source and Production Parameters](../../../art_source/oil_barrel/README.md)
 
-來源作者與授權尚未核實；沒有因減面而變更來源紀錄。
+Source author and licensing have not been verified. No changes to source records due to polygon reduction.

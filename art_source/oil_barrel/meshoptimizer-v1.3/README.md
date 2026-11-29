@@ -1,33 +1,33 @@
-# meshoptimizer 油桶比較試作
+# meshoptimizer Oil Barrel Prototype Comparison
 
-2026-10-07 使用官方 **gltfpack 1.3** 原生 Windows 工具，直接讀取 [收存原 GLB](../../retired_props/2026-09-29/oil_barrel.glb)。沒有修改原件、既有 Blender 3,000 面候選或正式道具場景。
+2026-10-07 Using the official **gltfpack 1.3** native Windows tool, directly reading [stored original GLB](../../retired_props/2026-09-29/oil_barrel.glb). No modifications to the original, existing Blender 3,000 face candidates or official prop scenes.
 
-[重現腳本](run.ps1) · [單次處理時間](timings.json)
+[Reproduction Script](run.ps1) · [Single Processing Time](timings.json)
 
-注意：以下是比較產物，**不是全部合格的遊戲資產**。所有模式都以 `-si 0.006001848` 嘗試約 3,000 三角形，保留原兩張 WebP，沒有重新烘焙。停用量化與 mesh compression，保留命名節點／材質：`-noq -kn -km`。
+These outputs are for comparison. **Some do not qualify as game assets.** All modes use `-si 0.006001848` to target about 3,000 triangles, keep both original WebP textures, and skip rebaking. They disable quantization and mesh compression and preserve named nodes and materials with `-noq -kn -km`.
 
-| 檔案 | 額外選項 | 實際三角形 | 狀態 |
+| Files | Additional Options | Actual Triangles | Status |
 |---|---|---:|---|
-| strict.glb | `-se 0.01` | 22,114 | 標準減面，未達 3,000 目標 |
-| permissive.glb | `-se 0.01 -sp` | 22,120 | 跨屬性切縫，未達目標 |
-| permissive-update.glb | `-se 0.01 -sp -sv` | 22,154 | 畫面接近原件的比較候選；仍有非流形邊 |
-| permissive-5pct.glb | `-se 0.05 -sp -sv` | 18,884 | 可見局部貼圖／輪廓變化 |
-| aggressive.glb | `-se 0.05 -sa` | 2,763 | 貼圖嚴重錯亂，拒用 |
-| permissive-maxerror.glb | `-se 1 -sp -sv` | 0 | 幾何全被移除，拒用；工具仍回傳退出碼 0 |
+| strict.glb | `-se 0.01` | 22,114 | Standard Decimation, did not reach 3,000 target |
+| permissive.glb | `-se 0.01 -sp` | 22,120 | Cross-attribute Seams, did not reach target |
+| permissive-update.glb | `-se 0.01 -sp -sv` | 22,154 | Comparison candidates close to the original. Still have non-manifold edges |
+| permissive-5pct.glb | `-se 0.05 -sp -sv` | 18,884 | Visible partial texture/mesh outline changes |
+| aggressive.glb | `-se 0.05 -sa` | 2,763 | Texture severely distorted, rejected |
+| permissive-maxerror.glb | `-se 1 -sp -sv` | 0 | Geometry completely removed, rejected. Tool still returns exit code 0 |
 
-每個檔案旁有官方 JSON report 與本輪 tool log。`permissive-update.glb` 保留原 UV 與貼圖，沒有烘焙，也没有法線貼圖；GLB 1,219,660 bytes。現有 Blender 候選 3,000 三角形、2,948,012 bytes；貼圖编码／張數不同，不能以檔案大小推論 GPU 成本。
+Each file has an official JSON report and this round's tool log. `permissive-update.glb` retains original UV and texture, no baking, no normal map. GLB 1,219,660 bytes. Existing Blender candidate 3,000 triangles, 2,948,012 bytes. Texture encoding/number of textures differ, cannot infer GPU cost from file size.
 
-## 重現
+## Reproduction
 
-從 [官方 release](https://github.com/zeux/meshoptimizer/releases/tag/v1.3) 下載 Windows zip，解壓後從專案根目錄執行：
+Download the Windows zip from [official release](https://github.com/zeux/meshoptimizer/releases/tag/v1.3), extract it, and run from the project root directory:
 
 ```powershell
-& './art_source/oil_barrel/meshoptimizer-v1.3/run.ps1' -Gltfpack '完整路徑/gltfpack.exe'
+& './art_source/oil_barrel/meshoptimizer-v1.3/run.ps1' -Gltfpack 'full path/gltfpack.exe'
 ```
 
-腳本只重寫本目錄試作與報告，先核對原件 SHA-256。原生工具只放 `.godot/oil-barrel-meshopt-tools/`，不加入專案依賴或正式資產。
+The script only rewrites this directory's prototype and reports, first verify the original SHA-256. Native tools only place `.godot/oil-barrel-meshopt-tools/`, no project dependencies or official assets added.
 
-工具 ZIP SHA-256：`f6e9c09d66af23da3da71b86f0652d2413e81c734e0aecd1cd3d0e6e6e8645c0`。
-解壓後 EXE SHA-256：`a082a0db2332908133100332caeeddaa304afcf5e8094adc755ebdea8c720984`。
+Tool ZIP SHA-256: `f6e9c09d66af23da3da71b86f0652d2413e81c734e0aecd1cd3d0e6e6e8645c0`.
+Extracted EXE SHA-256: `a082a0db2332908133100332caeeddaa304afcf5e8094adc755ebdea8c720984`.
 
-來源作者／授權狀態沿用原收存紀錄的未知狀態。
+Source author/license status follows the unknown status from the original storage record.

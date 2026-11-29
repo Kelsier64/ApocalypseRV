@@ -1,13 +1,13 @@
-# 油桶與汽油罐原模型保存
+# Original model of oil barrel and gasoline canister preserved
 
-2026-09-29 依使用者要求改回灰盒，將原 GLB、四張伴隨 WebP 與六份 `.import` 原樣移入本目錄。搬移前後逐檔核對 SHA-256；原路徑、大小與雜湊見 [manifest.json](manifest.json)。作者、授權與可編輯原檔尚未核實，不由 GLB 的生成工具名稱推定。
+2026-09-29 Restored to blockout per user request, original GLB, four accompanying WebP files, and six `.import` were moved into this directory as-is. SHA-256 verified for each file before and after relocation. Original path, size, and hash see [manifest.json](manifest.json). Author, license, and editable original files not verified, cannot be inferred from GLB generation tool name.
 
-本目錄以 `.gdignore` 排除 Godot 匯入，亦受 `art_source/.gdignore` 保護。`.import` 中的舊 `res://assets/` 與 `.godot/imported/` 路徑是**原設定快照**，不是當前執行期引用；不要讓它們在此重新匯入，也不要手動搬移 `.godot/imported` 快取。
+This directory excludes Godot import via `.gdignore` and is protected by `art_source/.gdignore`. The old `.import` and `res://assets/` paths in `.godot/imported/` are **original configuration snapshots**, not current runtime references. Do not re-import them here, nor manually move `.godot/imported` cache.
 
-目前遊戲仍使用 `props/gas_can.tscn`、`props/gas_can_empty.tscn`、`props/oil_barrel.tscn`，外觀改為灰色 BoxMesh／CylinderMesh；原碰撞、品質狀態、回收產出、質量、持物設定及保存路徑保留。空罐與滿罐沿用同形外觀，以原物品名稱區別。
+The game still uses `props/gas_can.tscn`, `props/gas_can_empty.tscn`, `props/oil_barrel.tscn`, with appearance changed to gray BoxMesh/CylinderMesh. Original collision, quality state, recycling output, mass, inventory settings, and save path retained. Empty and full cans use the same shape appearance, distinguished by original item names.
 
-## 日後取回
+## Future retrieval
 
-先確認目前工作樹沒有相同目的地檔案或新的模型引用。若要原樣恢復，按 manifest 的 original_path 還原整組 GLB、WebP 和 `.import`，再在保留的道具場景中將灰盒外觀替換成 GLB 實例。包裝根節點與碰撞不要覆蓋。恢復前後核對雜湊，重新匯入並驗證拾取／丟棄、加油回空罐、保存及場景啟動。
+First confirm current working tree has no same destination files or new model references. To restore as-is, restore the entire GLB, WebP, and `.import` via manifest's original_path, then replace the blockout appearance with GLB instance in retained item scene. Do not overwrite packaging root node and collision. Verify hash before and after restoration, re-import and validate pickup/drop, refueling to empty can, saving, and scene activation.
 
-若製作減面或新版本，使用新的來源工作副本；保留本快照與來源紀錄。收存不代表批准刪除，也不代表模型已重新驗收。
+If making reduced polygon or new version, use new source work copy. Retain this snapshot and source records. Storage does not mean approval for deletion, nor does it mean the model has been re-reviewed.

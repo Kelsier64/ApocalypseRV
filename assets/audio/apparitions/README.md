@@ -1,12 +1,12 @@
-# 白影與黑影聲音素材
+# White apparition and Black apparition voice assets
 
-| 遊戲檔案 | 來源 | 用途與處理 |
+| Game files | Source | Usage and processing |
 | --- | --- | --- |
-| `white_appear_a.wav` | [Ghost Breath，Argon098](https://freesound.org/people/Argon098/sounds/338344/) | 白影現身。取 4.5 秒逐漸湧起的氣音，0.8 秒淡出 |
-| `white_presence.wav` | [Ghost Whispers，Litruv](https://freesound.org/people/Litruv/sounds/175944/) | 白影在場時的低語迴圈。取 18 秒、拉平音量起伏、接縫交叉淡化 |
-| `black_breathing.wav` | [Creepy_Breathing，georgisound](https://freesound.org/people/georgisound/sounds/369294/) | 黑影待機呼吸迴圈。取 19 秒，保留每口呼吸的起伏 |
-| `black_shriek_a.wav` | [monster shriek，Darsycho](https://freesound.org/people/Darsycho/sounds/442564/) | 黑影發狂尖叫 |
-| `black_shriek_b.wav` | [Monster Scream，Mega-X-stream](https://freesound.org/people/Mega-X-stream/sounds/427412/) | 同上 |
-| `black_step_a.wav` 至 `black_step_f.wav` | [Running barefoot，fuckdazeshit](https://freesound.org/people/fuckdazeshit/sounds/788636/) | 黑影奔跑腳步，各取一步 0.23 秒 |
+| `white_appear_a.wav` | [Ghost Breath, Argon098](https://freesound.org/people/Argon098/sounds/338344/) | White apparition appearance. Take 4.5 seconds of rising whisper, 0.8 seconds fade out |
+| `white_presence.wav` | [Ghost Whispers, Litruv](https://freesound.org/people/Litruv/sounds/175944/) | White apparition's low whisper loop while present. Take 18 seconds, flatten volume variations, crossfade between loops |
+| `black_breathing.wav` | [Creepy_Breathing, georgisound](https://freesound.org/people/georgisound/sounds/369294/) | Black apparition's standby breathing loop. Take 19 seconds, retain each breath's variation |
+| `black_shriek_a.wav` | [monster shriek, Darsycho](https://freesound.org/people/Darsycho/sounds/442564/) | Black apparition's frenzied scream |
+| `black_shriek_b.wav` | [Monster Scream, Mega-X-stream](https://freesound.org/people/Mega-X-stream/sounds/427412/) | Same as above |
+| `black_step_a.wav` to `black_step_f.wav` | [Running barefoot, fuckdazeshit](https://freesound.org/people/fuckdazeshit/sounds/788636/) | Black apparition's running footsteps, take one step at 0.23 seconds |
 
-全部是 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，剪自 Freesound 公開高品質試聽檔。剪輯點、迴圈處理與同事件變體的響度對齊都在 [make_cues.py](../../../art_source/audio/make_cues.py)。
+All are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), cut from Freesound public high-quality preview files. Cue points, loop processing, and volume alignment for same event variants are in [make_cues.py](../../../art_source/audio/make_cues.py).

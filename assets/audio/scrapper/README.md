@@ -1,7 +1,7 @@
-# 絞碎機聲音素材
+# Scrapper Sound Asset
 
-| 遊戲檔案 | 來源 | 處理 |
+| Game File | Source | Processing |
 | --- | --- | --- |
-| `grinding.wav` | [FACTORY_Industrial Shredder.wav，nicoproson](https://freesound.org/people/nicoproson/sounds/679018/) | 取運轉穩定的 40 到 46.3 秒，壓平慢速音量起伏後做成約 6 秒迴圈 |
+| `grinding.wav` | [FACTORY_Industrial Shredder.wav, nicoproson](https://freesound.org/people/nicoproson/sounds/679018/) | Take a stable 40 to 46.3 seconds of operation, flatten slow volume fluctuations, and make it into a 6-second loop |
 
-[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)，剪自 Freesound 公開高品質試聽檔。處理方式在 [make_cues.py](../../../art_source/audio/make_cues.py)。
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), excerpted from Freesound public high-quality preview file. Processing method in [make_cues.py](../../../art_source/audio/make_cues.py).

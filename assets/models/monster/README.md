@@ -1,18 +1,18 @@
-# 怪物 GLB 試接
+# Monster GLB Test Import
 
-此頁記錄 2026-09-22 的 Zombie 模型試接與當時驗收。Zombie 場景及此試接 GLB 已從工作樹移除；下列場景路徑和行為描述均為歷史狀態。現行敵人模型見 [Raker](../raker/README.md)。
+This page records the Zombie model test import and acceptance on 2026-09-22. The Zombie scene and this test GLB have been removed from the working tree. The following scene paths and behavior descriptions are historical states. Current enemy models see [Raker](../raker/README.md).
 
-來源：`C:/Users/evan4/Projects/3d/exports/godot/monster_export_test.glb`，2026-09-22 複製；來源檔未修改。
+Source: `C:/Users/evan4/Projects/3d/exports/godot/monster_export_test.glb`, copied on 2026-09-22. Source file not modified.
 
 SHA-256：`7B50DED7AD30BB9F7568E5C2531378A1FBE273B64722AA17BEAA50CA6CDBC2A0`。
 
-- 1 個蒙皮網格、45 根變形骨、2 個材質、3,146 三角面；無 UV 貼圖。
-- 來源高度 2.18 m、正面 +Z、腳底原點。Godot 匯入保留原始尺寸與骨架。
-- 當時的 `enemies/zombie.tscn` 場景將 `BodyMesh/Model` 轉 Y 180°，等比例縮放 `1.5 / 2.18`；BodyMesh 上移 0.25 m 對齊原膠囊底部。碰撞、生命、導航與攀爬參數未改。
-- [外觀腳本](../../../enemies/monster_model_visual.gd) 複製 `TEST_InPlace` 為循環播放的預覽動畫；受傷使用每個怪物獨立的材質 overlay，保留匯入材質。舊膠囊手臂不再疊加到模型上，掛車音效保留。
-- `TEST_RootMotion` 保留匯入但不在遊戲播放，避免與 AI 位移重複套用。其 root 位置資料仍保留 +Z 1 m；尚未接入 root-motion extraction。
-- 這是模型試接，尚無正式待機／行走／攻擊／攀爬／死亡片段。目前所有狀態播放原地測試姿態，因此有滑步及動作不符情境的限制；死亡沿用縮小消失。
-- 保留原膠囊碰撞，手臂與細長四肢不逐部位命中，可能與近牆／攀爬表面穿插。若要使用來源 2.18 m 尺寸，需另驗收碰撞、車內高度與攀爬幾何。
+- 1 skinned mesh, 45 deformation bones, 2 materials, 3,146 triangles. No UV map.
+- Source height 2.18 m, front +Z, foot origin. Godot import preserves original size and skeleton.
+- The `enemies/zombie.tscn` scene at that time rotated `BodyMesh/Model` Y 180°, scaled `1.5 / 2.18` proportionally. BodyMesh was moved up 0.25 m to align with the original capsule bottom. Collision, health, navigation, and climbing parameters remain unchanged.
+- [Appearance Script](../../../enemies/monster_model_visual.gd) copied `TEST_InPlace` as a looping preview animation. Injured uses each monster's independent material overlay, preserving imported materials. Old capsule arms are no longer overlaid on the model, trailer sound effects are retained.
+- `TEST_RootMotion` retains imported but does not play in the game, avoiding duplication with AI movement. Its root position data still retains +Z 1 m. Not yet integrated with root-motion extraction.
+- This is a model test import, with no official idle/walk/attack/climb/death animations. All states currently play the original in-place test posture, hence limitations of sliding and actions not matching the context. Death uses shrink and disappear.
+- Retains original capsule collision, arms and long limbs do not hit individually, may intersect with near walls/climbing surfaces. If using the source 2.18 m size, additional acceptance of collision, interior height, and climbing geometry is required.
 
-[近距離預覽](../../../tests/playgrounds/monster_model_playground.tscn)：正式怪物追近玩家，F6 扣怪物 5 HP、R 重設；F3／F4 沿用追擊場的牆壁檢查。
+[Close-up Preview](../../../tests/playgrounds/monster_model_playground.tscn): official monster approaches the player, F6 shoots the monster 5 HP, R resets. F3/F4 uses wall checks from the pursuit scene.
 

@@ -1,26 +1,26 @@
-# 裂爪 v012：頭部與軀幹加密
+# Split Claws v012: Head and Body Encryption
 
-2026-09-22，依使用者提出身體和頭部面數過低，在 Blender 5.2.2 LTS 製作。
+2026-09-22, created based on user feedback regarding low polygon count on the body and head, made in Blender 5.2.2 LTS.
 
-- [Blender 原檔](monster_refined_v012.blend)：編輯場景 `MONSTER_REFINED_V012`，保留先前版本與共享動畫。
-- [GLB 模型](raker_refined_v012.glb)：已複製到[正式遊戲資產](../../assets/models/raker/raker.glb)，45 根變形骨、22 段動畫，沿用內嵌的 v011 2K 污垢貼圖。
-- [頭部預覽](head.png)、[全身預覽](threequarter.png)、[正面](front.png)、[側面](side.png)、[背面](back.png)、[低姿態](crouch.png) 均為實際模型渲染。
+- [Blender Original File](monster_refined_v012.blend): Editing Scene `MONSTER_REFINED_V012`, preserving previous versions and shared animations.
+- [GLB Model](raker_refined_v012.glb): Copied to [Official Game Assets](../../assets/models/raker/raker.glb), 45 deformation bones, 22 segments of animation, using the embedded v011 2K dirt texture.
+- [Head Preview](head.png), [Full Body Preview](threequarter.png), [Front](front.png), [Side](side.png), [Back](back.png), [Low Posture](crouch.png) are all actual model renders.
 
-## 幾何變化
+## Geometry Changes
 
-| 項目 | v011 | v012 |
+| Item | v011 | v012 |
 | --- | ---: | ---: |
-| 來源頂點 | 2,966 | 8,060 |
-| 三角面 | 5,928 | 16,116 |
-| 中立身高 | 2.18 m | 2.18 m |
+| Source Vertices | 2,966 | 8,060 |
+| Triangle Faces | 5,928 | 16,116 |
+| Neutral Height | 2.18 m | 2.18 m |
 
-對頭部、頸部與軀幹細分，並實際平滑頂點位置，修順胸背與頭部輪廓；全身使用平滑法線。深眼窩與嘴部使用較低平滑幅度保留凹陷。肩膀、髖部與四肢關節的原變形區保持既有拓撲，避免將面數平均浪費在所有位置。頭頂以局部修正維持 2.18 m，骨架與碰撞尺寸不縮放。
+Refined details on the head, neck, and body, and actually smoothed vertex positions, smoothing the chest, back, and head contours. Full body uses smooth normals. Deep eye sockets and mouth areas use lower smoothing intensity to retain indentations. Original deformation areas on shoulders, hips, and limb joints maintain existing topology, avoiding evenly distributing polygon count across all areas. The top of the head is locally adjusted to maintain 2.18 m, skeleton and collision size are not scaled.
 
-保留 v011 的 UV、膚色貼圖與 22 段動作；新增頂點沿面插值 UV／骨權重。嘴巴仍隨頭骨運動，沒有新增獨立張嘴動畫。
+Retained v011's UV, skin texture, and 22 segments of animation. Added vertex interpolation for UV/ bone weights. The mouth still moves with the skull, no new independent mouth opening animation was added.
 
-[Blender 檢查數據](validation.json)：0 非流形邊、0 零面積面、0 未綁定頂點；729 個影格零非相鄰三角形穿插。低姿態最高約 1.501 m。未窮舉跨動畫混合，也未測大量同屏怪物的 GPU 效能。
+[Blender Data Check](validation.json): 0 non-manifold edges, 0 zero-area faces, 0 unbound vertices; 729 frames of zero non-adjacent triangle intersections. Low posture is approximately 1.501 m. Not exhaustively tested across animation blending, nor tested GPU performance with large numbers of on-screen monsters.
 
-## 重建
+## Reconstruction
 
-開啟含 v011 場景的來源檔，依序執行 [refine.py](refine.py)、[audit.py](audit.py)、[finish.py](finish.py)。refine 只重建自身 v012 場景，手動編輯請先另存副本。finish 沿用已打包的 v011 貼圖，不重新烘焙或修改舊版材質。輸出路徑在檔案頂端。
+Open the source file containing v011 scene, sequentially execute [refine.py](refine.py), [audit.py](audit.py), [finish.py](finish.py). Refine only reconstructs its own v012 scene, manual editing should first save a copy. Finish uses already packaged v011 textures, does not re-bake or modify old materials. Output path is at the top of the file.
 

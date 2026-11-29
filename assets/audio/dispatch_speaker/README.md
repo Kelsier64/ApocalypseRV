@@ -1,9 +1,9 @@
-# 調度喇叭聲音
+# Dispatch Speaker Sound
 
-廣播與手持短波收音機共用[廣播排程](../../../core/audio/broadcast_schedule.tscn)：主管的話由[詞庫](../dispatch_voice/README.md)拼出，另有一段載波音。車上機器的兩句拒絕回覆也由同一詞庫念出，無旋律。
+Broadcast and handheld shortwave radio share [Broadcast Scheduling](../../../core/audio/broadcast_schedule.tscn): The manager's words are composed from [Vocabulary](../dispatch_voice/README.md), with another carrier tone. The two refusals from the in-car machine are also spoken by the same vocabulary, without melody.
 
-| 素材 | 來源與處理 |
+| Materials | Sources and Processing |
 | --- | --- |
-| `dispatch_ident.wav` | 宣傳片開場的四音識別音。以正弦波與衰減泛音合成，模擬短促的機械鐘聲。在 T1 從車內調度喇叭實際播出。 |
-| `receiver_static.wav` | JovianSounds 的對講機背景底噪，CC0。取公開試聽檔中段，混成單聲道，交叉淡化頭尾以供循環。[Radio Static](https://freesound.org/people/JovianSounds/sounds/524204/) |
-| 旋鈕、發話鍵、拿起與掛回 | 四個空間音效事件引用既有的 CC0 開關與金屬搭扣錄音，重新調整音量和音高變化。[來源及授權](../rv/README.md) |
+| `dispatch_ident.wav` | Four-note identification sound at the beginning of the promotional video. Synthesized with sine wave and decaying overtones to simulate a short mechanical bell sound. Played from T1 inside the vehicle's dispatch speaker. |
+| `receiver_static.wav` | JovianSounds' walkie-talkie background noise, CC0. Taken from the middle of an open audition file, mixed to mono, cross-faded at the beginning and end for looping. [Radio Static](https://freesound.org/people/JovianSounds/sounds/524204/) |
+| Knob, Push-to-Talk Button, Pick Up and Hang Up | Four spatial sound events reference existing CC0 switch and metal clasp recordings, with adjusted volume and pitch variations. [Sources and Licensing](../rv/README.md) |

@@ -1,8 +1,8 @@
-# 聲音素材
+# Audio Assets
 
-車門、排檔、引擎、路噪與風聲試點的來源和重製方式見 [RV 聲音素材](rv/README.md)。
+Sources and recreation methods for car doors, gear shifts, engines, road noise, and wind sounds are described in [RV Audio Assets](rv/README.md).
 
-遊戲執行時不合成任何聲音。各資料夾的 README 記錄錄音來源、授權與處理方式，可重製的剪輯腳本是 [make_cues.py](../../art_source/audio/make_cues.py)。
+No audio is synthesized during game execution. The README files in each folder record the recording sources, licenses, and processing methods. The script for reproducible clips is [make_cues.py](../../art_source/audio/make_cues.py).
 
 # Slender Speaker loudspeaker music
 

@@ -1,15 +1,15 @@
-# Raker v019：Blender 來源手掌方向修正
+# Raker v019: Blender Source Hand Orientation Correction
 
-v018 的 idle／walk／chase／sprint 使用錯誤方向的手部扭轉，左右拇指都朝身後、掌心朝外；先前執行期抓握修正未處理來源步態。v019 保留 v018 網格、材質、2.18 m 身高、46 骨與 41 段動畫，將正確掌向烘焙至來源。
+v018's idle/walk/chase/sprint used incorrect hand twisting, with both thumbs facing backward and palms facing outward. Previous fix period grip correction did not address source animation. V019 retains v018's mesh, material, 2.18 m height, 46 bones, and 41 animation segments, baking the correct hand orientation into the source.
 
-- 場景 `MONSTER_REFINED_V019`；`Refined019_Rig`／`Refined019_Mesh`。
-- 待機、走路、奔跑、狂奔、低姿態待機／走路：拇指朝前，掌心朝身體內側。
-- 落地、受傷、死亡及其低姿態版本：保留原有手指主方向，將拇指校正至朝前投影。
-- 三組抓咬共 18 段：拇指朝玩家頸部，掌心朝下，手指前伸後末節向下彎；伸手／放開保留混合過渡。
-- 前臂扭轉依 bind pose 的實際拇指方向量測，與手腕分攤，不把舊版已錯轉的手腕當基準。其餘攀爬／結構攻擊片段保留。
-- 不更改 rest pose 綁定、網格左右手幾何、骨長、根骨、頭頸、口腔或嘴巴動畫。來源 rest pose 是綁定姿勢；打開檔案預設顯示已修正 idle。
+- Scene `MONSTER_REFINED_V019`; `Refined019_Rig`/`Refined019_Mesh`.
+- Idle, walking, running, sprinting, crouched idle/walking: thumbs facing forward, palms facing inward.
+- Landing, injury, death and their crouched versions: retain original finger main direction, correct thumbs to face forward projection.
+- Three sets of grab bites totaling 18 segments: thumbs facing player's neck, palms facing down, fingers extended forward with the end joints bent downward. Extending/releasing retains blended transitions.
+- Forearm twisting is measured based on the actual thumb direction in the bind pose, shared with the wrist, not using the old version's already incorrectly twisted wrist as a reference. Other climbing/structure attack segments are retained.
+- Do not change rest pose binding, mesh left and right hand geometry, bone length, root bone, head/neck, or mouth animation. The source rest pose is the binding pose. Opening the file defaults to displaying the corrected idle.
 
-## 重建與檢查
+## Reconstruction and Inspection
 
 ```powershell
 blender --background art_source/monster_refined_v018/monster_refined_v018.blend --python art_source/monster_refined_v019/build.py
@@ -19,14 +19,14 @@ blender --background art_source/monster_refined_v019/monster_refined_v019.blend 
 blender --background art_source/monster_refined_v019/monster_refined_v019.blend --python art_source/monster_refined_v019/review_workspace.py
 ```
 
-`finish.py` 匯出所有 41 個 NLA tracks，保持正式節點名；將 `raker_refined_v019.glb` 複製到 `assets/models/raker/raker.glb`。`hand_orientation.json` 保存各修正片段的開頭／中間／結尾方向取樣；`validation.json` 保存全動畫逐幀穿插、根骨、口腔檢查。
+Export all 41 NLA tracks from `finish.py`, keeping formal node names. Copy `raker_refined_v019.glb` to `assets/models/raker/raker.glb`. `hand_orientation.json` saves directional samples at the beginning/middle/end of each correction segment; `validation.json` saves frame-by-frame interleaving, root bone, and mouth inspection across the entire animation.
 
-`render_review.py` 的側面拇指近照以金色暫時標出拇指皮膚，不保存到 `.blend` 或 GLB。相機固定，左側為怪物前方：
+Side view close-up of the thumb of `render_review.py` with a golden temporary mark on the thumb skin, not saved to `.blend` or GLB. Camera fixed, left side is the monster's front:
 
-| 舊來源：拇指朝後 | v019：拇指朝前 |
+| Old source: thumb facing backward | v019: thumb facing forward |
 | --- | --- |
-| ![舊版](018_thumb_side.png) | ![新版](019_thumb_side.png) |
+| ![Old version ](018_thumb_side.png) | ![New version ](019_thumb_side.png) |
 
-![正面掌心朝內](019_idle_front.png)
+![Front view palm facing inward ](019_idle_front.png)
 
-正式 Godot 驗證為 `tests/test_raker_source_hands.gd`，特別關閉執行期姿勢修正器，檢查匯入動畫本身的拇指和掌面方向。
+Official Godot verification is `tests/test_raker_source_hands.gd`, especially turning off runtime pose correction during verification, checking the thumb and palm direction of the imported animation itself.

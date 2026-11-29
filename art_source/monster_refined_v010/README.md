@@ -1,30 +1,30 @@
-# 怪物模型細化 v010
+# Monster Model Refinement v010
 
-2026-09-22，依使用者提供的灰白長臂怪物參考圖，在 Blender 5.2.2 LTS 製作。以 Raker v008 動畫模型為基礎；目前是獨立美術交付，尚未替換正式遊戲的 `assets/models/raker/raker.glb`。
+2026-09-22, created in Blender 5.2.2 LTS based on the user-provided grayscale long-armed monster reference image. Based on Raker v008 animation model. Currently delivered as standalone art, not yet replaced in the official game `assets/models/raker/raker.glb`.
 
-## 交付
+## Delivery
 
-- [Blender 原檔](monster_refined_v010.blend)：目前场景 `MONSTER_REFINED_V010`，網格 `Refined010_Mesh`、骨架 `Refined010_Rig`。保留原始場景、v009 檢視場景及動畫。
-- [可攜式 GLB](raker_refined_v010.glb)：只有新版模型與骨架，含 22 段動畫和內嵌 PNG；不含檢視用燈光、相機、地板。
-- [1024 × 1024 膚色貼圖](raker_albedo_1k.png)：同時已打包進 Blender；使用原有 UV，骨架變形時貼圖跟隨表面。
-- 實際 Blender 渲染：[正面](front.png)、[側面](side.png)、[背面](back.png)、[斜前方](threequarter.png)、[低姿態](crouch.png)、[頭部](head.png)。
+- [Blender Original File](monster_refined_v010.blend): Current scene `MONSTER_REFINED_V010`, mesh `Refined010_Mesh`, skeleton `Refined010_Rig`. Retains original scene, v009 view scene, and animation.
+- [Portable GLB](raker_refined_v010.glb): Only the new model and skeleton, includes 22 animation segments and embedded PNGs. Does not include view lighting, camera, or floor.
+- [1024 × 1024 Skin Texture](raker_albedo_1k.png): Already packed into Blender. Uses original UV, texture follows the surface when skeleton deforms.
+- Actual Blender Render: [Front](front.png), [Side](side.png), [Back](back.png), [Diagonal Front](threequarter.png), [Low Posture](crouch.png), [Head](head.png).
 
-## 本版修改
+## This Version Modifications
 
-頭部略向前伸、收窄下臉、調整眼窩和眉骨；胸腹增加凹陷、肋骨與胸骨起伏；背部加強肩胛、上背體積與背脊溝。保留長臂比例，微調手背與前臂肌腱表面，指端改為較深的乾燥角質色。增加灰白斑駁膚色，保留低面數外觀。
+Head slightly forward, narrowed lower face, adjusted eye socket and brow bone. Increased concave chest and abdomen, rib and sternum undulations. Strengthened shoulder blades, upper back volume, and spine groove. Retained long arm proportions, slightly adjusted hand and forearm tendon surface, fingertips changed to deeper dry keratin color. Added gray and white mottled skin color, retained low polygon appearance.
 
-只細分胸腹、頸部與頭部需要細節的位置。初版全身細分造成抬臂時的肩部穿插，已改為保留關節區域原網格並重新通過全部動畫掃描。沒有修改原始共享動畫 actions。
+Only refined chest, neck, and head areas requiring detail. The initial full-body refinement caused shoulder intersection when raising arms, which has been changed to retain original joint mesh and re-scanned through all animations. No changes were made to the original shared animation actions.
 
-## 本次驗證
+## This Version Validation
 
-[數據](validation.json)：中立網格高 2.180000067 m、2,530 頂點、5,056 三角面、45 根變形骨；0 非流形邊、0 零面積面、0 未綁定頂點，最大權重總和誤差 4.48e-8。
+[Data](validation.json): Neutral mesh height 2.180000067 m, 2,530 vertices, 5,056 triangles, 45 deformation bones; 0 non-manifold edges, 0 zero-area faces, 0 unbound vertices, maximum weight sum error 4.48e-8.
 
-22 段動畫共 729 個烘焙影格：0 非相鄰三角形穿插。低姿態片段最高約 1.527 m，仍小於 1.60 m 低姿態膠囊。穿插檢查排除共用頂點的三角形，未窮舉動畫混合。攀爬、翻越的模型原點相對腳底可以出現負高度，與原 v008 動畫語義相同。
+22 animation segments with 729 baked frames: 0 non-adjacent triangle intersections. Low posture segment height up to 1.527 m, still less than 1.60 m low posture capsule. Intersection checks exclude triangles with shared vertices, animation blending not exhaustively checked. Climbing and vaulting model origin relative to foot can have negative height, same as original v008 animation semantics.
 
-Godot 4.7.2 使用 GLTFDocument 直接載入本版 GLB：身高、45 骨、22 動畫、兩個材質表面的貼圖與 UV 全部 PASS。日誌位於 `.godot/refined-v010-import.log`。這是新版資產載入驗證；本次沒有重新執行遊戲戰鬥／車內行為回歸，也沒有操作遊戲視窗。
+Godot 4.7.2 uses GLTFDocument to directly load this version GLB: height, 45 bones, 22 animations, texture and UV of two material surfaces all passed. Log located at `.godot/refined-v010-import.log`. This is new asset loading validation. This version did not re-run game combat or vehicle behavior regression, nor operated game window.
 
-## 重建
+## Reconstruction
 
-使用包含 Raker v008 與 v009 檢視場景的來源副本，依序在 Blender 執行 [refine.py](refine.py)、[audit.py](audit.py)、[finish.py](finish.py)。腳本輸出路徑位於頂端。`refine.py` 只重建自身的 v010 場景；重建會清除該場景的手動編輯，先保存副本。`finish.py` 烘焙貼圖、輸出 GLB 並渲染多角度檢視。修改後應重新生成 `validation.json`。
+Used source copy containing Raker v008 and v009 view scenes, executed sequentially in Blender [refine.py](refine.py), [audit.py](audit.py), [finish.py](finish.py). Script output path located at the top. `refine.py` Only reconstructs its own v010 scene. Reconstruction will clear manual edits in the scene, save a copy first. `finish.py` Baked textures, output GLB, and rendered multi-angle views. After modification, should regenerate `validation.json`.
 
-本版採膚色貼圖與固定粗糙度，尚無獨立法線貼圖、地形腳掌 IK 或逐指抓點 IK。
+This version uses skin texture and fixed roughness, no separate normal map, terrain foot IK, or per-finger IK.

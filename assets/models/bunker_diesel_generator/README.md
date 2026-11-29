@@ -1,11 +1,11 @@
 # Bunker diesel generator
 
-2026-10-07 的固定軍用柴油發電機，供 bunker power hall 使用。
+Fixed military diesel generator from 2026-10-07, for use in bunker power hall.
 
-- [bunker_diesel_generator.glb](bunker_diesel_generator.glb)：Y-up、長軸 X、服務面 +Z、底部中心原點。外觀尺寸 3.20 × 1.70 × 1.20 m（含排氣口）。19,968 三角形／20,921 頂點，一個 mesh、一個材質，沒有動畫或碰撞。由 49,923 面來源減少約 60%，保留高模與比較證據。
-- [basecolor](bunker_diesel_generator_basecolor.png)、[ORM](bunker_diesel_generator_orm.png)、[normal](bunker_diesel_generator_normal.png)：各 1024×1024；ORM 的 R/G/B 分別是 AO／roughness／metallic，法線使用 glTF tangent-space。GLB 內嵌相同 PNG bytes；外部檔供編輯。
-- [可編輯來源、原始生成與重建方式](../../../art_source/bunker_diesel_generator/README.md)。
+- [bunker_diesel_generator.glb](bunker_diesel_generator.glb): Y-up, long axis X, service face +Z, origin at bottom center. Appearance dimensions 3.20 × 1.70 × 1.20 m (including exhaust port). 19,968 triangles/20,921 vertices, one mesh, one material, no animation or collision. Reduced by about 60% from 49,923 source faces, retaining high poly and comparison evidence.
+- [basecolor](bunker_diesel_generator_basecolor.png), [ORM](bunker_diesel_generator_orm.png), [normal](bunker_diesel_generator_normal.png): each 1024×1024. ORM's R/G/B are AO/roughness/metallic, normals use glTF tangent-space. GLB embeds same PNG bytes. External files for editing.
+- [Editable sources, original generation and reconstruction methods](../../../art_source/bunker_diesel_generator/README.md).
 
-只接入 [diesel_generator_graybox.tscn](../../../world/poi_kit/furniture/bunker/diesel_generator_graybox.tscn) 的 `Visuals/Model/Generator`。原 `Blockout`／`Cover` 保留名稱、類型與資料，設定隱藏；`Stencil` 文字節點於 2026-11-06 移除，不得補回模型提示字。wrapper、`Visuals`／`Model` 與 `Collision` 沒有改名或改變物理設定。
+The model is integrated only at `Visuals/Model/Generator` in [diesel_generator_graybox.tscn](../../../world/poi_kit/furniture/bunker/diesel_generator_graybox.tscn). The original `Blockout` and `Cover` keep their names, types, and data and are hidden. The `Stencil` text node was removed on 2026-11-06. Keep model hints out of the asset. The wrapper, `Visuals`, `Model`, and `Collision` retain their names and physics settings.
 
-皮帶罩網孔主要是貼圖凹凸，背部與底面為生成近似。
+Belt cover mesh holes are mainly texture bump, back and bottom are generated approximations.

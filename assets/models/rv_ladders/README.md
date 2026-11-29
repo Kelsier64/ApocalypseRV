@@ -1,16 +1,16 @@
-# WAYFARER 可搬移梯子
+# Portable Ladder WAYFARER
 
-本專案原創 GLB，由 [build_rv_ladders.py](../../../scripts/build_rv_ladders.py) 使用 Python 標準庫重建；沒有外部素材或建模需求單。
+This project's original GLB, rebuilt by [build_rv_ladders.py](../../../scripts/build_rv_ladders.py) using Python standard library. No external assets or modeling requirements.
 
-| 模型 | 登高 | 三角形 | 用途 |
+| Model | Ladder | Triangle | Usage |
 |---|---|---|---|
-| side_door_ladder.glb | 1.30 m | 2,404 | 側門門檻；梯柱止於門扇下方 |
-| roof_ladder.glb | 2.21 m | 3,460 | 車內地板到車頂，另有 0.37 m 握持端 |
+| side_door_ladder.glb | 1.30 m | 2,404 | Side door threshold. Ladder pole ends below the door panel |
+| roof_ladder.glb | 2.21 m | 3,460 | From the vehicle floor to the ceiling, with an additional 0.37 m gripping end |
 
-單位公尺、Y 向上、原點在梯腳，+Z 為攀爬側，-Z 背面固定片共面貼牆；梯面與牆平行。短梯從 -Z 越過門檻，長梯從 +Z 離開牆面登頂。梯柱寬 0.86 m，登高與攀爬路徑由設備場景定義。深綠漆、奶油白端蓋、橘色辨識帶、金屬踏板與橡膠端套使用五個 PBR 材質，內嵌原創 128 × 128 磨損貼圖與近鄰 mipmap；ladder_wear.png 是來源的獨立副本，*_0.png 是 Godot 從 GLB 擷取的貼圖。
+Units in meters, Y upward, origin at the ladder foot, +Z for climbing side, -Z for back fixed plate coplanar with wall. Ladder surface parallel to the wall. Short ladder crosses the threshold from -Z, long ladder leaves the wall from +Z to reach the top. Ladder pole width 0.86 m, climbing path defined by equipment scene. Deep green paint, cream white end cap, orange identification tape, metal steps and rubber end covers use five PBR materials, embedded original 128 × 128 wear texture and neighboring mipmap. Ladder_wear.png is an independent copy, *_0.png is the texture extracted by Godot from GLB.
 
-模型只含視覺，行為與碰撞由 [側門梯](../../../equipment/side_door_ladder.tscn)、[車內梯](../../../equipment/roof_ladder.tscn) 持有。模型不承擔存檔或設備登錄。
+Model contains only visuals, behavior and collision are held by [side door ladder](../../../equipment/side_door_ladder.tscn), [vehicle interior ladder](../../../equipment/roof_ladder.tscn). Model does not handle saving or equipment registration.
 
-2026-10-05 重做：移除後伸掛鉤，改為 -Z 平面支架與固定片；放置只依實際牆面命中，沒有任何場景錨點或側門吸附。
+2026-10-05 Rebuild: Removed rear hook, replaced with -Z plane bracket and fixed plate. Placement depends on actual wall hit, no scene anchor points or side door adhesion.
 
-2026-10-11 細節：梯柱依漆面、辨識帶、握套與端蓋分段，移除短梯握套／奶油白帶的共面重疊；踏板使用分離的四條凸起防滑踏條與排水間隙，補上踏板端座、六角立體螺栓及背面支架補強。背面固定片與支架相接，不再共享外露背面。每台 RV 各一把，短／長梯預算分別為 2,500／3,500 三角形；五個共享材質表面、原始磨損貼圖、設備原點與碰撞尺寸保留。
+2026-10-11 Details: The ladder poles are segmented by paint surface, identification tape, grip sleeve, and end cap, removing overlapping of short ladder grip sleeve and cream white tape. The treads use four separated raised non-slip treads and drainage gaps, adding tread end seat, hexagonal three-dimensional bolt, and back support reinforcement. The back fixing plate connects to the support, no longer sharing the exposed back. Each RV has one set, short and long ladders have budgets of 2,500/3,500 triangles respectively. Five shared material surfaces, original wear texture maps, equipment origins, and collision dimensions are retained.

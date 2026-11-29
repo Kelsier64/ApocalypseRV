@@ -1,6 +1,6 @@
 # Shared wreck car
 
-單車、雙車、翻覆與起始 28 輛封路共用之靜態外觀；5,366 三角面，地面中心原點、Y up、車頭 +Z。
-車體 GLB 內嵌貼圖；Godot 抽取的 PNG／.import 是正式 wrapper 材質使用的資源。
-場景應引用 wreck_car.tscn：它給獨立 BodyPaint 網格設定 roadside_paint.tres 的 RoadsidePaint material_override，供 minor_appearance.gd 調色。
-保持既有場址 Model 擺位及獨立 Collision。可編輯來源在 `../../../art_source/wreck_car/`。
+A single bike, double bike, overturned, and starting 28 vehicles share a static appearance; 5,366 triangles, ground center origin, Y up, front of the vehicle +Z.
+The vehicle body GLB contains embedded textures. PNG/.import extracted by Godot is the formal resource used as a wrapper material.
+The scene should reference wreck_car.tscn: it provides an independent BodyPaint mesh with roadside_paint.tres RoadsidePaint material_override for minor_appearance.gd color adjustment.
+Maintain the existing site Model positioning and independent Collision. Editable source is `../../../art_source/wreck_car/`.

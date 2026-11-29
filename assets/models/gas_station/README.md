@@ -1,54 +1,54 @@
-# NORTHLINE 加油站模型
+# NORTHLINE Gas Station Model
 
-## 雙翼雨棚與站體美術
+## Dual-Wing Canopy and Building Artwork
 
-雙翼雨棚、分叉鋼柱與棚下燈具共用一個自製網格。模型以兩排加油機之間的地面為原點，在建築本地 Z=7 放置。兩側向外各伸出 10.4 公尺，柱心位於 X=±6 公尺。靜態碰撞保存在 [加油站場景](../../../world/poi_kit/buildings/gas_station.tscn)。
+The dual-wing canopy, forked steel columns, and canopy lights share a custom mesh. The model is placed with the ground between two rows of fuel pumps as the origin, at Z=7 in the building's local coordinates. It extends 10.4 meters outward on both sides, with column centers at X=±6 meters. Static collision is saved in [Gas Station Scene](../../../world/poi_kit/buildings/gas_station.tscn).
 
-用 Blender 的背景模式重建 [雨棚模型](../../../scripts/build_northline_canopy.py)，再由 Godot 匯入。
+Rebuilt [Canopy Model](../../../scripts/build_northline_canopy.py) in Blender's background mode, then imported into Godot.
 
 ```powershell
 blender --background --factory-startup --python-exit-code 1 --python scripts/build_northline_canopy.py
 ```
 
-同目錄的 `northline_*.jpg` 是本案製作的油價牌、門面招牌、店內公路海報、維修工具板、棋盤地磚與前院混凝土圖面。前院圖面對應兩排加油島的位置，包含排水溝蓋、油漬、膨脹縫與磨損的黃線。
+The `northline_*.jpg` in the same directory are the assets created for this project: fuel price sign, storefront sign, interior highway poster, repair tool board, chessboard tiles, and front yard concrete drawings. The front yard drawing corresponds to the positions of the two rows of fuel islands, including drain cover, oil stains, expansion joints, and worn yellow lines.
 
-## 加油機
+## Fuel Pump
 
-`fuel_pump.glb` 是本專案自製的低模外部模型，用於驗證「GLB → Godot 外觀 → 保留遊戲碰撞」流程。**不是下載或採購的第三方素材，也尚未驗證特定素材商店的檔案。** 無外部貼圖、字型或第三方模型依賴；使用六組內嵌 PBR 材質，1400 個三角形。
+`fuel_pump.glb` is a low-poly external model self-made for this project, used to verify the 'GLB → Godot Appearance → Preserve Game Collision' workflow. **Not a downloaded or purchased third-party asset, and has not been verified for specific asset stores.** No external textures, fonts, or third-party model dependencies. Uses six embedded PBR materials, 1400 triangles.
 
-可重建來源為 [build_fuel_pump_glb.py](../../../scripts/build_fuel_pump_glb.py)，只使用 Python 標準函式庫。輸出 glTF 2.0 二進位模型，可匯入 Godot 或 Blender。本輪實際驗證 Godot 匯入，未在 Blender 中操作。
+The source can be rebuilt from [build_fuel_pump_glb.py](../../../scripts/build_fuel_pump_glb.py), using only Python standard libraries. Outputs a glTF 2.0 binary model, which can be imported into Godot or Blender. This round actually verified Godot import, and no operations were performed in Blender.
 
 ```powershell
 python scripts/build_fuel_pump_glb.py
 godot --headless --editor --path . --import --quit
 ```
 
-## 模型規格
+## Model Specifications
 
-- 公尺、Y 向上、展示面朝 +Z，原點在底座中心地面。
-- 高 2.255 m，底座 1.35 × 1.10 m，油管向 +X 側突出；整體 X 約 -0.675～0.842 m。
-- 模型／Godot 外層根節點縮放都是 `(1,1,1)`，不需要匯入後旋轉或縮放修正。
-- 所有 mesh 與材質在 GLB 中；不包含碰撞、腳本、物資或互動節點。
-- GLB 不使用 Godot 的 `-col` 等自動碰撞命名。`.glb.import` 一併保存匯入設定。
+- Meters, Y upward, facing +Z, origin at the center of the base on the ground.
+- Height 2.255 m, base 1.35 × 1.10 m, oil pipe protrudes toward +X side. Overall X range approximately -0.675 to 0.842 m.
+- Model / Godot outer root node scale is `(1,1,1)`, no need for rotation or scaling adjustments after import.
+- All meshes and materials are included in the GLB. Does not include collision, scripts, items, or interaction nodes.
+- The GLB does not use Godot's `-col` etc. Automatic collision naming. `.glb.import` is saved together with import settings.
 
-## 遊戲外層與替換步驟
+## Game Outer Layer and Replacement Steps
 
-[fuel_pump.tscn](../../../world/poi_kit/furniture/fuel_pump.tscn) 為穩定的遊戲場景：
+[fuel_pump.tscn](../../../world/poi_kit/furniture/fuel_pump.tscn) is a stable game scene:
 
 ```text
 FuelPump
 ├── Visuals
-│   └── Model      匯入 fuel_pump.glb
+│   └── Model      Imported fuel_pump.glb
 └── Collision
     ├── Base
     ├── Pedestal
     └── Head
 ```
 
-1. 把新 GLB 放在素材目錄，記錄來源、授權、作者與修改；原始素材另存，不直接改 Godot 匯入快取。
-2. 在外部建模工具對齊本規格的尺寸、原點與朝向；替換 `Visuals/Model` 的場景引用。
-3. 保留 Collision、外層場景路徑，以及物資／互動等遊戲節點。模型上的 Readout／Notice 文字節點已移除，不得補回提示字。若模型形狀或尺寸改變，重新設計並驗證碰撞，不能只假定舊碰撞仍適合。
-4. 在加油站測試場 F6 近看，F7 比較原灰盒；檢查支撐、穿模、朝向與材質。F8 可保存畫面。
-5. 執行 `scripts/test.ps1 -TestFilter test_gas_station.gd`，檢查匯入尺寸、碰撞不變、導航、步行及 E 拾取。
+1. Place the new GLB in the asset directory, record the source, license, author, and modifications. Save the original assets separately, do not directly modify Godot import cache.
+2. Align dimensions, origin, and orientation in external modeling tools to this specification. Replace the scene reference of `Visuals/Model`.
+3. Keep Collision, outer scene path, and game nodes for items / interactions. The Readout / Notice text nodes on the model have been removed, and cannot be added back with prompt text. If the model shape or size changes, redesign and verify collision, cannot just assume the old collision still fits.
+4. View up close in the Gas Station Playground F6, compare with the original graybox in F7. Check support, penetration, orientation, and materials. F8 can save the image.
+5. Run `scripts/test.ps1 -TestFilter test_gas_station.gd`, check import size, collision unchanged, navigation, walking, and E pickup.
 
-原始灰盒保存在 [fuel_pump_graybox.tscn](../../../world/poi_kit/furniture/fuel_pump_graybox.tscn)。F7 只在測試場載入其 Visuals；不替換實際加油機、不新增第二套碰撞、不重建物資。四座加油機共用同一模型，無需逐座修改。加油機仍是停用造景。
+The original graybox is saved in [fuel_pump_graybox.tscn](../../../world/poi_kit/furniture/fuel_pump_graybox.tscn). F7 only loads its Visuals in the Playground. Does not replace the actual fuel pump, does not add a second set of collision, does not rebuild items. Four fuel pumps share the same model, no need to modify each individually. The fuel pumps are still disabled scenery.

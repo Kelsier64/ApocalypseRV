@@ -1,45 +1,45 @@
-# Northline 加油站（已封存）
+# Northline Gas Station (Archived)
 
-共用規範見 [POI 製作規範](../../../docs/guides/poi-authoring.md)，舊定義保存於 [Northline 封存區](archive/northline.tres)。類型為 WALK_IN，AccessPoints 的 local -Z 朝建築外側。
+Shared guidelines see [POI Creation Guidelines](../../../docs/guides/poi-authoring.md), old definition saved in [Northline Archive Area](archive/northline.tres). Type is WALK_IN, AccessPoints local -Z faces outward from the building.
 
-`gas_station.tscn` 是 NORTHLINE 公路加油站。從公路可見雙面油價牌、中央折低的雙翼雨棚與分叉鋼柱。加油島後方左側是棋盤地磚的商店，右側是附工具掛板的維修間。兩室相通，可從商店穿過後門繞到維修間，再回到前院。
+`gas_station.tscn` is a highway gas station. From the highway, you can see dual price signs, a central lowered double-wing canopy, and forked steel columns. To the left of the fuel island is a checkerboard tile store, and to the right is a maintenance room with tool hooks. The two rooms are connected, allowing players to pass through the back door to reach the maintenance room and return to the front yard.
 
-## 使用
+## Usage
 
-將場景拖入已整平的室外場景，根節點保持單位縮放。原點是地面 Y=0，店面朝 +Z。商店位於 Z=-16～-4，加油棚以 Z=7 為中心。依定義的 site_bounds 保留 X=-18～18、Z=-20～22 的空間，讓 RV 進出，並留出後門步道。
+Drag the scene into a pre-prepared outdoor scene, keeping the root node at unit scale. The origin is at ground Y=0, with the store facing +Z. The store is located at Z=-16～-4, and the canopy is centered at Z=7. Reserve space for X=-18～18 and Z=-20～22 according to the defined site_bounds to allow RV entry and exit, and leave space for the back door path.
 
-- `Visuals`：店面、玻璃、屋頂、招牌及棚架，可換成同尺寸模型。
-- `Collision`：獨立靜態碰撞；玻璃有碰撞，前門、維修間與後門保持開口。
-- `Furnishings`：共用貨架、工作桌、櫃子和 `fuel_pump.tscn` 實例，各自持有碰撞。
-- `LootSpawns`：PoiLootPoint，只提供物資候選；建築載入不自行產生道具。家具也有既有物資點。
-- `AccessPoints`：前門、後門、維修間和測試出生標記，不觸發傳送。
-- `Lights`：建築固定照明，測試用常亮，未接 RV 電力。
+- `Visuals`: Store, glass, roof, sign, and canopy, which can be replaced with models of the same size.
+- `Collision`: Independent static collision. Glass has collision, front door, maintenance room, and back door remain open.
+- `Furnishings`: Shared shelves, work tables, cabinets, and `fuel_pump.tscn` instances, each with their own collision.
+- `LootSpawns`: PoiLootPoint, only provides item candidates. The building load does not automatically generate items. Furniture also has existing item points.
+- `AccessPoints`: Front door, back door, maintenance room, and test spawn marker, do not trigger teleportation.
+- `Lights`: Fixed building lighting, test mode always on, not connected to RV power.
 
-四座加油機已停用。玩家可在店內的櫃台和維修間找到汽油罐，帶回 RV 加油。門洞常開，雨棚兩側斜面與店面屋頂均有碰撞。
+Four fuel pumps are disabled. Players can find gasoline cans at the counter inside the store and in the maintenance room, which can be brought back to the RV for fueling. The doorway is always open, and the sloped sides of the canopy and the store roof have collision.
 
-## 測試入口
+## Test Entrance
 
 ```powershell
 godot --path . --log-file .godot/gas-station.log res://tests/playgrounds/gas_station_playground.tscn
 ```
 
-正式玩家、完整 RV、固定種子物資與室外導航共用一個世界。WASD／滑鼠移動、E 拾取、G 丟棄；RV 沿用一般駕駛操作。
+Official players, complete RV, fixed seed items, and outdoor navigation share one world. WASD/mouse movement, E to pick up, G to drop. RV uses normal driving controls.
 
-| 快捷鍵 | 功能 |
+| Shortcuts | Function |
 |---|---|
-| F1 | 回到玩家視角、繼續步行 |
-| F2 | 室外總覽 |
-| F3 | 商店展示 |
-| F4 | 維修間展示 |
-| F5 | 從前院開始持續輸入步行回放 |
-| F6 | 加油機近看 |
-| F7 | 切換四座加油機的原灰盒／GLB 外觀，碰撞保持相同 |
-| F8 | 保存目前畫面到 `.godot/gas-station-preview.png` |
+| F1 | Return to player view, continue walking |
+| F2 | Outdoor Overview |
+| F3 | Store Display |
+| F4 | Maintenance Room Display |
+| F5 | Start continuous walking replay from the front yard |
+| F6 | Close-up view of fuel pump |
+| F7 | Switch the original blockout/GLB appearance of the four fuel pumps, collision remains the same |
+| F8 | Save current view to `.godot/gas-station-preview.png` |
 
-展示視角暫停玩家物理，RV 及世界仍運作。F5 只在測試開始重設玩家位置，之後用正式移動輸入走完商店、後門、後院、維修間、內部連通口及前院；不沿路傳送，不刷新物資。重開整個測試場才重建物資。本場景不支援檢查點保存；F6 在此處是模型近看，不是主世界的保存操作。
+Display view pauses player physics, RV and world continue to operate. F5 only resets player position at the start of testing, after that use formal movement input to walk through the store, back door, back yard, maintenance room, internal connection point, and front yard. No teleportation along the way, no item refresh. Restarting the entire playground rebuilds items. This scene does not support checkpoint saving. F6 here is for model close-up, not the main world save operation.
 
-在啟動指令後加上 `-- --capture`，可擷取玩家進站、前院全景、商店與維修間四個視角，輸出至 `.godot/northline-captures/` 後退出。雨棚、加油機及招牌素材見 [模型說明](../../../assets/models/gas_station/README.md)。
+After starting the command, add `-- --capture` to capture player entry, front yard overview, store, and maintenance room views, output to `.godot/northline-captures/` and exit. Canopy, fuel pump, and sign materials see [Model Description](../../../assets/models/gas_station/README.md).
 
-## 主世界接入狀態
+## Main World Connection Status
 
-Northline 僅供上述獨立場開啟。正式路旁主要停靠點使用 [Orbit](../../poi_definitions/orbit_plaza.tres)。
+Northline is only available for the above independent scene to open. Official roadside main docking points use [Orbit](../../poi_definitions/orbit_plaza.tres).

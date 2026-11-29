@@ -1,75 +1,75 @@
-# 裂爪 Raker
+# Split Claws Raker
 
-獨立的新怪物；目前遊戲使用 v023 嘴部與抓咬動作、v022 步態與揮擊、v021 左右手完整重建、v019 掌向與 v012 加密模型，共 41 段動畫。待機／走路／奔跑／狂奔共用駝背、前彎頸部、收肘、拇指朝前與掌心朝內，四指朝掌心彎曲，切換步態保留腳步相位。新掌部、拇指根部、指縫與三節四指在 Blender 重新建模、綁定和製作 41 段張合動畫；保留掌心向內的方向。
+A separate new monster. The game uses v023 mouth and grab-bite actions, v022 gaits and swings, v021 rebuilt left and right hands, v019 palm orientation, and the denser v012 mesh, with 41 animation clips total. Idle, walk, run, and sprint share the hunched back, forward neck, tucked elbows, forward thumbs, inward palms, and four fingers curled toward the palm. Gait switches preserve foot phase. Both palms, thumb bases, gaps, and four three-joint fingers were remodeled, rigged, and animated to open and close in all 41 clips in Blender. Palm orientation remains inward.
 
-[v022 動作修整](../../../art_source/raker_motion_v022/README.md)負責 idle／crouch_idle、walk／chase／sprint／crouch_walk 及三段地面揮擊：呼吸由胸背和肩部帶動，步態有承重轉移、肩髖反向轉動與手腕延遲，著地期間腳掌等速後移；揮擊有軀幹蓄力、扭轉及回穩。[v023](../../../art_source/raker_motion_v023/README.md) 重建嘴部並重做 18 段抓咬片段；骨架、身體與手部貼圖沿用 v021。
+[v022 motion refinement](../../../art_source/raker_motion_v022/README.md) responsible for idle/crouch_idle, walk/chase/sprint/crouch_walk and three ground swings: breathing is driven by chest, back, and shoulders, gait has weight transfer, shoulder and hip reverse rotation, and wrist delay, with foot sole equal-speed backward movement during landing. Swings have torso power-up, twist, and stabilization. [v023](../../../art_source/raker_motion_v023/README.md) reconstructed mouth and redone 18 segments of biting. Skeleton, body, and hand textures continue to use v021.
 
-主世界一般戶外站點新生成的敵人使用此場景。新訪地堡的每個合格遭遇機會獨立以 30% 機率從可擴充敵人池生成，目前池中只有 Raker，一座地堡可有 0、1 或多隻。仍存在的 Raker 存檔照原狀還原；已移除場景的怪物在讀取舊檢查點時略過，保留其他世界資料。Zombie 不再是現行敵人或新訪地堡候選。
+The main world's new outdoor spawn points use this scene. New visit to the bunker has each qualified encounter independently generated with 30% chance from the expandable enemy pool, currently only Raker is in the pool, one bunker can have 0, 1, or multiple Rakers. Existing Raker save files are restored as is. Removed monsters in old checkpoints are skipped, other world data is retained. Zombie is no longer a current enemy or new bunker candidate.
 
-- 可編輯來源：[monster_refined_v021.blend](../../../art_source/monster_refined_v021/monster_refined_v021.blend)，細化場景 `MONSTER_REFINED_V021`；保留先前模型場景與動畫。原始動畫來源為 `C:/Users/evan4/Projects/3d/raker_animated_v008.blend`。
-- 最新來源：[raker_motion_v023.blend](../../../art_source/raker_motion_v023/raker_motion_v023.blend)，場景 `RAKER_MOTION_V023`，Blender 5.2.3 LTS；由 v022 來源以腳本建置，保留完整模型及 41 個 NLA track，修整過的片段已逐幀烘焙。
-- 匯出資產：[raker.glb](raker.glb)，由 v023 建置腳本完整匯出；glTF 2.0 Binary，NLA track 分片、約束烘焙、54 變形骨、Y-up。
-- 中立腳底至頭頂 2.18 m，17,298 來源頂點、34,068 三角面、6 材質、UV0。2048 × 2048 身體污垢貼圖、1024 × 1024 手部圖集與兩張口腔／牙齒色階內嵌於 GLB，眼窩與嘴部具有幾何深度。嘴裂延伸到臉頰，嘴唇後縮，閉嘴時露出上下交錯的針狀牙；jaw 下顎骨帶動整個下臉，臉頰與下頜下方平滑拉伸，口內有牙齦、上顎、舌頭與喉部。抓咬以外的片段保持閉嘴。
-- Godot Model 等比放大至 1.20 倍，中立身高由 2.18 m 增至 **2.616 m（約 2.62 m）**；保留原網格、骨架與 41 段動畫集合，其中九段套用 v022 修整。轉 Y 180° 使資產 +Z 面向角色 -Z；BodyMesh Y=0.25 與原有腳底座標契約一致，CharacterBody3D 本身不縮放。
-- 站立膠囊與導航高度 2.616 m，低姿態膠囊 1.85 m；v022 三段低姿態動畫最高約 1.508 m，放大後約 1.810 m。膠囊半徑保留 0.40 m，站起需要真實碰撞淨空。步態播放速率按放大後步幅換算，移動速度不變。
+- Editable source: [monster_refined_v021.blend](../../../art_source/monster_refined_v021/monster_refined_v021.blend), detailed scene `MONSTER_REFINED_V021`; retain previous model scene and animations. Original animation source is `C:/Users/evan4/Projects/3d/raker_animated_v008.blend`.
+- Latest source: [raker_motion_v023.blend](../../../art_source/raker_motion_v023/raker_motion_v023.blend), scene `RAKER_MOTION_V023`, Blender 5.2.3 LTS. Built from v022 source with script, retaining complete model and 41 NLA tracks, refined segments are frame-baked.
+- Exported assets: [raker.glb](raker.glb), fully exported from v023 build script. GlTF 2.0 Binary, NLA track split, constraints baked, 54 deformation bones, Y-up.
+- From neutral foot to head 2.18 m, 17,298 source vertices, 34,068 triangles, 6 materials, UV0. 2048 × 2048 body grime texture, 1024 × 1024 hand atlas, and two oral/teeth color gradients embedded in GLB, eye sockets and mouth have geometric depth. Mouth split extends to cheeks, lips retracted, showing interlocking needle-like teeth when closed. Jaw lower jaw bone drives the entire lower face, cheeks and below jaw smoothly stretched, mouth contains gums, upper jaw, tongue, and throat. Segments other than biting remain closed.
+- Godot Model scaled proportionally to 1.20 times, neutral height increased from 2.18 m to **2.616 m (approximately 2.62 m)**. Retain original mesh, skeleton, and 41 animation sets, with nine segments applying v022 refinement. Rotate Y 180° to make asset +Z face character -Z. BodyMesh Y=0.25 aligns with original foot coordinate, CharacterBody3D itself not scaled.
+- Standing capsule and navigation height 2.616 m, crouched capsule 1.85 m. V022 three crouched animations reach up to approximately 1.508 m, scaled up to approximately 1.810 m. Capsule radius retained at 0.40 m, standing requires real collision clearance. Gait playback speed calculated by scaled step length, movement speed unchanged.
 
-## 動畫
+## Animations
 
-41 個獨立片段，60 fps（原片段保留時長），所有片段 root 固定。世界位移由 Monster／Raker 負責。
+41 independent segments, 60 fps (original segment duration retained), all segments root fixed. World displacement handled by Monster/Raker.
 
-| 片段 | 秒 | 循環 | 命中秒 |
+| Segments | Seconds | Loop | Hit seconds |
 | --- | ---: | --- | ---: |
-| idle | 2.4 | 是 | — |
-| walk | 1.2 | 是 | — |
-| chase | 0.8 | 是 | — |
-| sprint | 0.6 | 是 | — |
-| attack_left / attack_right | 1.2 | 否 | 0.72 |
-| crouch_idle | 2.4 | 是 | — |
-| crouch_walk | 1.2 | 是 | — |
-| crouch_attack | 1.2 | 否 | 0.60 |
-| climb_loop | 1.0 | 是 | — |
-| hang_idle | 1.6 | 是 | — |
-| attack_door | 1.2 | 否 | 0.78 |
-| mantle | 0.7 | 否 | — |
-| roof_settle | 約 0.67 | 否 | — |
-| attack_down | 1.4 | 否 | 0.98 |
-| slip_loop | 0.6 | 是 | — |
-| fall_loop | 0.8 | 是 | — |
-| land | 0.4 | 否 | — |
-| hit_react | 0.3 | 否 | — |
-| death | 1.3 | 否 | — |
-| crouch_hit_react | 0.3 | 否 | — |
-| crouch_land | 0.4 | 否 | — |
-| crouch_death | 1.3 | 否 | — |
+| idle | 2.4 | Yes | — |
+| walk | 1.2 | Yes | — |
+| chase | 0.8 | Yes | — |
+| sprint | 0.6 | Yes | — |
+| attack_left / attack_right | 1.2 | No | 0.72 |
+| crouch_idle | 2.4 | Yes | — |
+| crouch_walk | 1.2 | Yes | — |
+| crouch_attack | 1.2 | No | 0.60 |
+| climb_loop | 1.0 | Yes | — |
+| hang_idle | 1.6 | Yes | — |
+| attack_door | 1.2 | No | 0.78 |
+| mantle | 0.7 | No | — |
+| roof_settle | Approximately 0.67 | No | — |
+| attack_down | 1.4 | No | 0.98 |
+| slip_loop | 0.6 | Yes | — |
+| fall_loop | 0.8 | Yes | — |
+| land | 0.4 | No | — |
+| hit_react | 0.3 | No | — |
+| death | 1.3 | No | — |
+| crouch_hit_react | 0.3 | No | — |
+| crouch_land | 0.4 | No | — |
+| crouch_death | 1.3 | No | — |
 
-Godot 會消耗匯入名稱的 `_loop` 尾綴；外觀腳本的獨立 `game` library 恢復上述統一名稱。材質閃白和 AnimationLibrary 都由各 actor 獨立持有。
+Godot consumes the `_loop` suffix of the imported name. The independent `game` library of the appearance script restores the above unified name. Materials flicker white and AnimationLibrary are independently held by each actor.
 
-正式死亡已改為 15 個物理骨驅動的布娃娃；來源 `death`／`crouch_death` 動畫保留供資產預覽。強烈車撞也會暫時切換物理，存活者停穩且可站立後混合起身。GLB、蒙皮、骨名及匯入縮放不變；運行時碰撞尺寸與 body_offset 抵銷外觀 1.2 倍縮放。
+Formal death has been changed to 15 physics bone-driven ragdolls. Source `death`/`crouch_death` animations retained for asset preview. Strong vehicle collisions will temporarily switch physics, survivors stop and stand, then blend up after standing. GLB, skinned, bone names, and import scaling remain unchanged. Collision size and body_offset offset the appearance 1.2x scaling at runtime.
 
-步行設計速度約 1.13 m/s、追擊約 2.3 m/s、低姿態約 0.4 m/s，按實際水平速度調整播放速率。狂奔使用獨立 0.6 秒循環，低伏、長跨步與擺臂；追車速度為車速 +1.2 m/s，上限 18 m/s，加速度 10 m/s²。車速至少 4 m/s 開始，降至 3 m/s 以下退出；上車、低姿態、攀爬、攻擊和重擊中斷皆退出。這些是原地動畫，沒有運行時腳掌地形 IK；陡坡和急轉仍可能滑步。攀爬沿用共用移動，沒有針對任意壁面做逐指抓點 IK。
+Walking speed is approximately 1.13 m/s, chasing at about 2.3 m/s, crouching at about 0.4 m/s, adjust playback speed according to actual horizontal speed. Sprinting uses an independent 0.6-second loop, low crouch, long stride, and arm swing. Chasing vehicle speed is vehicle speed +1.2 m/s, maximum 18 m/s, acceleration 10 m/s². Vehicle speed starts at least 4 m/s, drops below 3 m/s to exit. Boarding, crouching, climbing, attacking, and heavy hit interruptions all exit. These are in-place animations, no running foot terrain IK. Steep slopes and sharp turns may still slide. Climbing uses shared movement, no specific IK for any wall.
 
-選擇步態使用平滑速度與遲滯，步頻則直接跟隨當下水平速度，低速下限為 0.05 倍，避免起步／減速及狂奔退出區間空踩過快；walk → chase → sprint 保留正規化相位。站立揮擊命中為 0.72 秒、蹲姿為 0.60 秒。
+Step pattern selection uses smooth speed and hysteresis, step frequency directly follows current horizontal speed, low speed minimum is 0.05 times, avoid fast stepping during start/reduce and sprint exit intervals. Walk → chase → sprint retains normalized phase. Standing swing hit duration is 0.72 seconds, crouching is 0.60 seconds.
 
-## 重建和檢查
+## Reconstruction and inspection
 
-外觀綁定要求見 [v021 說明](../../../art_source/monster_refined_v021/README.md)，沿用 v011 已烘焙贴圖及 v021 手部圖集。正式 GLB 由 [v023 建置腳本](../../../art_source/raker_motion_v023/README.md)從 v022 來源一次產生（嘴部、抓咬片段、匯出與安裝）；不能以 v021 或 v022 的匯出覆蓋正式 GLB，否則會遺失新版嘴部與動作。建置後檢查 Godot 匯入、正式場景動畫與 Raker 抓咬回歸。
+Appearance binding requirements see [v021 explanation](../../../art_source/monster_refined_v021/README.md), using v011 already baked textures and v021 hand texture atlas. Official GLB is generated by [v023 build script](../../../art_source/raker_motion_v023/README.md) from v022 source once (mouth, bite fragments, export and installation). Cannot overwrite official GLB with exports from v021 or v022, otherwise new mouth and actions will be lost. After building, check Godot import, official scene animation and Raker bite regression.
 
-舊 v007→v008 建置及動畫掃描腳本已於 2026-09-29 移除；目前使用上述 v021 來源流程，不再提供早期版本的建置入口。
+Old v007→v008 build and animation scanning scripts were removed on 2026-09-29. Currently using the above v021 source process, no longer providing build entry for early versions.
 
-[v021 動畫檢查](../../../art_source/monster_refined_v021/audit.py) 掃描每個烘焙影格；[結果](animation_audit.json) 保存 v021 當時的身體自交、牙齒互穿與五方向閉嘴遮齒掃描結果（嘴縫接觸、口腔及牙根嵌合區域除外），不代表 v022 修整片段或 v023 新嘴部與抓咬片段已通過相同掃描（新嘴部閉嘴時本來就露齒）；各自的檢查範圍見 [v022](../../../art_source/raker_motion_v022/README.md) 與 [v023](../../../art_source/raker_motion_v023/README.md) 說明。[手指檢查](../../../art_source/monster_refined_v021/audit_hands.py) 另檢查實際替換的手網格、三節骨、蒙皮權重、手部拓樸及逐幀朝掌心屈曲。排除共用頂點的三角形，不代表任意跨動畫混合也已全部窮舉驗證。
+[v021 animation check](../../../art_source/monster_refined_v021/audit.py) scans each baked frame; [results](animation_audit.json) saves the body self-intersection, teeth penetration and five-direction closed mouth tooth scanning results from v021 (excluding mouth seam contact, oral and tooth root interlocking areas), does not represent the v022 revised fragments or v023 new mouth and bite fragments have passed the same scan (new mouth closed mouth naturally shows teeth). Respective inspection ranges see [v022](../../../art_source/raker_motion_v022/README.md) and [v023](../../../art_source/raker_motion_v023/README.md) explanations. [finger check](../../../art_source/monster_refined_v021/audit_hands.py) separately checks the actual replaced hand mesh, three-section bones, skin weights, hand topology and frame-by-frame palm flexion. Excludes triangles with shared vertices, does not represent any cross-animation blending has been fully enumerated and verified.
 
-[遊戲場景](../../../enemies/raker.tscn)、[抓取測試](../../../tests/test_raker_grab.gd)、[移動 RV 攀爬測試](../../../tests/test_moving_rv_climbing.gd)。
+[game scene](../../../enemies/raker.tscn), [bite test](../../../tests/test_raker_grab.gd), [movement RV climbing test](../../../tests/test_moving_rv_climbing.gd).
 
-## 可動頸部與抓咬
+## Movable neck and bite
 
-`raker_pose_modifier.gd` 在動畫後修正實際臉部朝向；yaw 左右 90°，pitch 站立上 30°／蹲姿上 40°／下 25°，180°/s，neck_01／neck_02／head 分攤 35／35／30%。角度以角色水平朝前為基準，補償蹲姿／攻擊動畫的低頭量；失去目標時淡回原姿勢，身後跨 ±180° 不反覆翻向。咬擊脊椎前探後再次校正臉向並限角，不會跟著軀幹朝下。
+`raker_pose_modifier.gd` corrects actual face direction after animation. Yaw left and right 90°, pitch standing up 30°/crouching up 40°/down 25°, 180°/s, neck_01/neck_02/head share 35/35/30%. Angles are based on character horizontal forward, compensating for crouch/attack animation head down. When losing target, fade back to original posture, behind ±180° does not flip repeatedly. Bite spine forward and then correct face direction and limit angle, does not follow torso down.
 
-`grab_{stand,low,seat}_{reach,hold,bite,release,escape,miss}` 為 0.6／1.0／0.667／0.6／1.0／0.45 秒，全部單次播放。Godot 只把伸手加速到實際伸手時間，其餘原速：hold 前段拉扯並反覆咬合、最後約 0.3 秒後仰張嘴；bite 在 `BITE_CONTACT` 咬合，接著 `BITE_TEAR` 的三次漸強甩頭；`BITE_DURATION` 結束時扣血、斷肢、解除玩家硬控並切到扯離吞嚥。咬合瞬間只有輕微衝擊與少量噴濺。雙臂抓頭部兩側，駕駛目標抬肘跨過椅背；兩段手臂都檢查遮擋，無可達路徑時抓空。
+`grab_{stand,low,seat}_{reach,hold,bite,release,escape,miss}` is 0.6/1.0/0.667/0.6/1.0/0.45 seconds, all single playback. Godot only accelerates reaching to actual reaching time, the rest at original speed: hold front segment pulling and repeated biting, last about 0.3 seconds backward head opening mouth. Bite at `BITE_CONTACT` biting, then `BITE_TEAR` three gradual head shaking; `BITE_DURATION` ends with blood loss, limb break, player hard control removal and switch to pulling away swallowing. Biting moment only has slight impact and small splash. Both arms grab the sides of the head, driver target lifts elbow over seat back. Both arm segments check occlusion, no reachable path when grabbing empty.
 
-拉扯由受害者移動，不是怪物自己搖：怪物雙腳站穩、骨盆不左右擺，每一下只往後坐、聳肩出力。掙扎期 `RakerGrab.hold_tug()` 每一下把玩家頭部直直往怪物拖並向前點頭（雙手跟著鏡頭），不加左右轉向，以免看起來像怪物在晃。咬住後由怪物主導：`RakerGrab.thrash()` 三下左右交替、逐漸加重的猛拽，嘴部繞咬合時鎖定的咬點（座位局部座標，移動中的 RV 也成立）左右甩、下壓、翻扭，身體把咬點往後拖。咬頭時 `player_grab.follow_captor_head()` 讓鏡頭剛性跟著頭骨，所以第一人稱下怪物的臉在畫面中不動，被甩的是背後的世界；咬手臂時頭顱繞傷口甩扭，手臂被扯出去，鏡頭只小幅頓挫。第二、三下各有一次暗紅閃爍。片段的身體出力與執行期共用同一組節拍。咬手臂時，視角在咬合後轉向被撕扯的肩膀，解除後從該視角接續淡回。扯離時保留最後的咬合姿勢約 0.3 秒並把嘴向側後上方扯開，斷臂隨嘴離開；扯離與掙脫期間暫停追視，顯示片段中的甩頭與後仰。
+Pulling is done by the victim's movement, not the monster itself shaking: monster stands on both feet, pelvis does not sway left and right, each pull only pulls back, shrugs to exert force. Struggling period `RakerGrab.hold_tug()` each pull straight pulls the player's head toward the monster and forward head nod (both hands follow the camera), no left and right turning, to avoid looking like the monster shaking. After biting, the monster takes control: `RakerGrab.thrash()` three alternating left and right pulls, gradually increasing force, mouth rotates around the locked bite point (seat local coordinates, valid even when moving RV) left and right, down, twist, body pulls the bite point backward. When biting head `player_grab.follow_captor_head()` let the camera rigidly follow the skull, so the monster's face does not move in first-person view, the world behind is being pulled. When biting arm, the skull twists around the wound, arm is pulled out, camera only has slight jolt. Second and third pulls each have a dark red flash. The body exertion and execution period of the fragment share the same rhythm. When biting arm, the viewpoint turns to the pulled shoulder after biting, and continues to fade back from that viewpoint. When pulling away, keep the last biting posture for about 0.3 seconds and pull the mouth to the side and upper back, arm breaks follow the mouth away. During pulling away and escape, pause tracking, showing the head shaking and backward head in the fragment.
 
-站立 reach／hold 只低頭看玩家，脊椎保持原動畫姿勢；加高後頸部下壓上限為 70°，bite 才前探且保留原咬合角度限制。雙掌朝頭部內側，手指向上包住腦後，咬擊時跟隨玩家頭部。抓取可達性採放大後世界骨長；抓駕駛時肘部向外張，物理檢查與視覺 IK 保持一致以避開車頂。來源骨架平移與 2.18 m 中立尺寸不變，行走／待機手勢仍使用原動畫。
+Standing reach/hold only looks down at the player, spine keeps original animation posture. After raising, the neck down limit is 70°, bite only forward and keeps original bite angle limit. Both palms face the inner side of the head, fingers up wrapping around the back of the head, following the player's head during biting. Reachability for grabbing uses enlarged world bone length. When grabbing driver, elbow outward, physics check and visual IK remain consistent to avoid roof. Source skeleton translation and 2.18 m neutral size remain unchanged, walking/idle gestures still use original animation.
 
-抓取固定抽 6–10 次新 Space 按壓，1 秒內滿額立即無傷脫困；期限到 ≥60% 扣 50，否則致命。玩家硬控保留重力、碰撞、RV 支撐；駕駛留座滑行。每次解除有 3 秒免抓，成功掙脫使怪物踉蹌 1 秒。8 傷害、死亡、移除、跨世界、座位或共同支撐失效都解除。攀爬中的玩家和結構沿用普通攻擊。
+Grab fixed pull 6–10 times new Space press, full capacity within 1 second immediately escape without injury. If time limit reaches ≥60% deduct 50, otherwise fatal. Player retains gravity, collision, and RV support. Driver remains seated and slides. Each escape has 3 seconds of immunity to grabs, successful escape makes monster stagger for 1 second. 8 damage, death, removal, cross-world, seat or shared support failure all trigger escape. Climbing players and structures use normal attacks.
 
-站立／低姿態／座位咬擊都以三節脊椎讓嘴部接近玩家臉頰。玩家頭部前拉 18 cm，駕駛另下拉 17 cm；球體掃掠防止穿牆，方向只在咬擊開始取一次，避免鏡頭與嘴部互追。抓住時抬頭看向怪物，角度固定直到咬完；怪物嘴部朝固定視線前 7.5 cm 前探。咬合有輕微暗紅衝擊，扯離時有完整衝擊；近距離 near 暫降到最多 1.2 cm，解除後復位。
+Standing, crouching, or seated bite attacks use three vertebrae to bring the mouth close to the player's cheek. Player head pulls forward 18 cm, driver additionally pulls down 17 cm. Sphere sweep prevents wall penetration, direction is only taken once at the start of the bite to avoid camera and mouth chasing each other. When grabbed, look up at the monster, angle fixed until bite completes. Monster mouth protrudes 7.5 cm forward from fixed line of sight. Bite has slight dark red impact, pulling away has full impact. Near distance temporarily reduces to a maximum of 1.2 cm, resets after escape.

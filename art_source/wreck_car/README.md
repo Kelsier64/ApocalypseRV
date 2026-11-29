@@ -1,11 +1,11 @@
-# 共用事故車來源
+# Shared Wreck Car Source
 
-使用者確認的 V3 參考圖在 `../../docs/modeling/requests/wreck-car/wreck-car-image-to-3d-reference.png`，依遊戲 D 版簡化低模／粗略材質方向製作。
-editable/ 為最終可編輯 glTF、BIN 與三張 PNG，和正式 GLB 的幾何及貼圖相同；參數、來源雜湊與接入轉換在 model_parameters.json。
+User confirmed V3 reference image in `../../docs/modeling/requests/wreck-car/wreck-car-image-to-3d-reference.png`, made according to the game D version simplified low poly / rough material direction.
+editable/ contains the final editable glTF, BIN, and three PNGs, with the same geometry and texture as the official GLB. Parameters, source hash, and access transformation are in model_parameters.json.
 
-5,366 三角面；X [-1.22,1.22]、Y [0,2]、Z [-2.34,2.39] m，地面車體中心原點，Y up、車頭 +Z。
-BodyPaint、Metal、Glass、Rubber 為四個獨立網格。正式 wrapper `../../assets/models/wreck_car/wreck_car.tscn` 為 BodyPaint 掛上 resource_name=RoadsidePaint 的 material_override；不依賴 GLB 材質名稱觸發色差。材質與網格共用，場址腳本在 _ready 複製烤漆 override 後調色。
-金屬底盤保留完整；玻璃與輪胎降低反光以符合遊戲風格。沒有動畫、骨架、碰撞或附加遊戲腳本。
+5,366 triangles. X [-1.22,1.22], Y [0,2], Z [-2.34,2.39] m, ground vehicle center origin, Y up, vehicle front +Z.
+BodyPaint, Metal, Glass, Rubber are four separate meshes. Official wrapper `../../assets/models/wreck_car/wreck_car.tscn` applies material_override with resource_name=RoadsidePaint to BodyPaint. Does not rely on GLB material names to trigger color variation. Materials and meshes are shared, scene script copies paint override after _ready and adjusts color.
+Metal chassis retains full detail. Glass and tires reduced reflectivity to match game style. No animations, skeleton, collision, or additional game scripts.
 
-單圖背面與底部為生成推測。以 1 µm 位置合併診斷，仍有 199 條非流形邊、88 個重複三角形；無開放邊或零面積面。此為靜態外觀，物理沿用場景獨立盒碰撞。
-raw、graph、候選、檢查工具、場景備份和完整截圖保留於忽略目錄 `.godot/art-work/wreck_car/20261009-01/`，未列入 Git 交付。
+Back and bottom of single image are generated guesses. Merged with 1 µm position diagnostics, still has 199 non-manifold edges, 88 duplicate triangles. No open edges or zero-area faces. This is a static appearance, physics use scene-independent box collision.
+Raw, graph, candidate, check tools, scene backup, and full screenshots are retained in the ignored directory `.godot/art-work/wreck_car/20261009-01/`, not included in Git delivery.
