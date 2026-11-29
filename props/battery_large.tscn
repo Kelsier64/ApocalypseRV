@@ -1,5 +1,6 @@
 [gd_scene load_steps=2 format=3]
 [ext_resource type="PackedScene" path="res://props/battery.tscn" id="1"]
 [node name="BatteryLarge" instance=ExtResource("1")]
+item_name = "Large Capacity Battery"
 initial_capacity = 200.0
 initial_weight = 30.0

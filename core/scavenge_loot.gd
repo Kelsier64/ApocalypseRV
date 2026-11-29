@@ -9,16 +9,19 @@ const SCENES := [LEGACY,
 	"res://props/scavenge_loot/old_exhaust_muffler.tscn",
 	"res://props/scavenge_loot/dented_paint_bucket.tscn",
 	"res://props/scavenge_loot/discarded_electric_iron.tscn"]
-const NAMES := ["Scrap", "Bent Steel Plate", "Broken Pipe Elbow", "Rusted Brake Drum",
-	"Old Exhaust Muffler", "Dented Paint Bucket", "Discarded Electric Iron"]
-
 static func scene_for(source_key: String) -> String:
 	# A stable opportunity key owns the variant; never consume the caller's RNG.
 	return SCENES[posmod(("scavenge_loot:" + source_key).hash(), SCENES.size())]
 
 static func item_name(scene_path: String) -> String:
-	var index := SCENES.find(scene_path)
-	return NAMES[index] if index >= 0 else "Scrap"
+	var scene := load(scene_path if scene_path in SCENES else LEGACY) as PackedScene
+	if scene == null: return ""
+	var node := scene.instantiate()
+	var display_name := ""
+	if node is Item:
+		display_name = node.definition.display_name if node.definition != null else node.item_name
+	node.free()
+	return display_name
 
 static func bottom_offset(item: Item, legacy_offset: float) -> float:
 	if item.scene_file_path == LEGACY or item.scene_file_path not in SCENES: return legacy_offset

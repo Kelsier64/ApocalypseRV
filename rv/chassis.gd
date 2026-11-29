@@ -715,10 +715,10 @@ func set_engine_running(running: bool) -> bool:
 
 func exchange_battery(player: Node3D, socket: BatterySocket = null) -> bool:
 	if socket == null: socket = get_battery_socket()
-	if socket == null or socket.get_connected_rv() != self or not socket.can_operate() or socket.has_other_battery() or linear_velocity.length() > 0.5 or player.get_active_item_name() != ItemNames.BATTERY:
+	if socket == null or socket.get_connected_rv() != self or not socket.can_operate() or socket.has_other_battery() or linear_velocity.length() > 0.5:
 		return false
 	var active: Dictionary = player.inventory.active_item()
-	if not active.get("state", {}).has("battery"):
+	if active.get("name") not in [ItemNames.BATTERY, ItemNames.BATTERY_LARGE] or not active.get("state", {}).has("battery"):
 		return false
 	var next := BatteryState.new(active.state.battery)
 	next.condition = clampf(float(active.state.get("condition", next.condition)), 0.0, 100.0)
@@ -741,8 +741,8 @@ func remove_battery_to_player(player: Node3D, socket: BatterySocket = null) -> b
 	if socket == null: socket = get_battery_socket()
 	if socket == null or socket.get_connected_rv() != self or not socket.can_operate() or linear_velocity.length() > 0.5 or socket.installed_battery == null:
 		return false
-	var old := socket.installed_battery
-	if not player.add_item(ItemNames.BATTERY, false, old.scene_path, old.item_state()):
+	var item := socket.installed_battery.item()
+	if not player.add_item(item.name, item.is_large, item.scene_path, item.state):
 		return false
 	socket.installed_battery = null
 	feedback(INSTALL_SOUND, socket.position)

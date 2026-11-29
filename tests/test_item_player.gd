@@ -1473,6 +1473,7 @@ func check_scavenge_selection() -> void:
 			if electronics > 0: yields["Electronic Scrap"] = Vector2(electronics, electronics)
 			check(actual.state == reference.state and supply.state.scrap_yields == yields, "Bunker variants preserve rolled recycling output and later content RNG")
 			check(supply.scene == ScavengeLoot.scene_for(identity) and supply.state.id == identity and supply.large == false, "Bunker cache and loose supply records retain stable identity and selected scene")
+			check(supply.name == ScavengeLoot.item_name(supply.scene), "Bunker supplies retain the selected scene's item name")
 
 func check_scavenge_loot() -> void:
 	check_scavenge_selection()

@@ -28,4 +28,5 @@ func item_state() -> Dictionary:
 	return state
 
 func item() -> Dictionary:
-	return {"name": ItemNames.BATTERY, "is_large": false, "scene_path": scene_path, "state": item_state()}
+	var item_name := ItemNames.BATTERY_LARGE if scene_path == "res://props/battery_large.tscn" else ItemNames.BATTERY
+	return {"name": item_name, "is_large": false, "scene_path": scene_path, "state": item_state()}

@@ -330,6 +330,7 @@ func _exercise_socket_durability(world: Node3D, rv: Chassis) -> void:
 	var old_id: String = socket.installed_battery.id
 	var battery := load("res://props/battery_large.tscn").instantiate() as Item
 	var battery_id: String = battery.persistent_id
+	var battery_name := battery.item_name
 	battery.condition = 37.0
 	world.add_child(battery)
 	battery.battery.charge = 23.0
@@ -345,10 +346,13 @@ func _exercise_socket_durability(world: Node3D, rv: Chassis) -> void:
 	var removed: Dictionary = player.inventory.items[1]
 	check(removed.state.id == battery_id and removed.state.condition == 37.0 and removed.state.battery.charge == 23.0 and ItemState.valid(removed.scene_path, removed.state), "Battery removal keeps valid ID, durability and charge")
 	check(removed.scene_path == "res://props/battery_large.tscn", "Battery slot removal preserves the original battery scene")
+	check(removed.name == battery_name, "Battery slot removal preserves the battery variant's name")
 	check(removed.state.recycle_result == {ItemNames.METAL_PARTS: 3} and not removed.state.enabled, "Battery slot preserves decided recycling output and enabled state")
 	player.inventory.items.clear()
 	player.refresh_inventory()
-	check(player.add_item(removed.name, removed.is_large, removed.scene_path, removed.state) and rv.exchange_battery(player, socket), "Removed battery can be reinserted")
+	check(player.add_item(removed.name, removed.is_large, removed.scene_path, removed.state), "Removed battery returns to the active slot")
+	socket.interact(player)
+	check(socket.installed_battery != null and socket.installed_battery.id == battery_id, "Socket interaction reinserts the named battery variant")
 	var saved := VehicleSnapshot.capture(rv)
 	check(VehicleSnapshot.validate(saved) and VehicleSnapshot.apply(rv, saved), "Battery durability survives vehicle snapshot apply")
 	socket = rv.get_battery_socket()

@@ -27,6 +27,7 @@
 
 | 核心測試 | 主要目的 |
 |---|---|
+| [item_catalog](test_item_catalog.gd) | 物品名稱、場景白名單、圖示、配方、食物與搜刮登錄一致性 |
 | [item_player](test_item_player.gd)、[item_persistence](test_item_persistence.gd) | 正式玩家拾取／放置、物品 ID／所有權及保存 |
 | [body_recovery](test_body_recovery.gd) | 製造復活、地下設施遺體、佇列、缺料與停工取消 |
 | [dispatch_speaker](test_dispatch_speaker.gd) | 調度喇叭的預裝、合成、路線收訊、音量與電力、話筒射線、本機回覆及支撐掉落 |

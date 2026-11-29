@@ -40,6 +40,8 @@ static func display_name(node: Node) -> String:
 
 static func recipe_name(recipe: RecipeDefinition) -> String:
 	if recipe == null: return "Unavailable recipe"
+	if recipe.scene_path == "res://props/pistol_ammo.tscn":
+		return "%s (%d rounds)" % [recipe.display_name, PistolRules.BOX_CAPACITY]
 	if ITEM_NAMES.has(recipe.recipe_id): return ITEM_NAMES[recipe.recipe_id]
 	return recipe.display_name if not recipe.display_name.is_empty() else _identifier_name(recipe.recipe_id, "Recipe")
 

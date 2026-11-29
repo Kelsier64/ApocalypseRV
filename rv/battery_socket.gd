@@ -15,7 +15,7 @@ func interact(player: Node3D) -> String:
 	if rv == null or not can_operate(): return "Socket unavailable: install or repair it"
 	if has_other_battery(): return "Remove the battery from the other socket first"
 	if rv.linear_velocity.length() > 0.5: return "Stop the vehicle before replacing the battery"
-	if player.get_active_item_name() != ItemNames.BATTERY: return "Select an inventory battery with 1-6 or the mouse wheel"
+	if player.get_active_item_name() not in [ItemNames.BATTERY, ItemNames.BATTERY_LARGE]: return "Select an inventory battery with 1-6 or the mouse wheel"
 	if not rv.exchange_battery(player, self): return "Cannot install: held item has invalid battery data"
 	_update_visual()
 	return "Battery connected | Charge %.1f / %.0f" % [rv.current_power, rv.max_power]

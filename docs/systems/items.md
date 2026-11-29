@@ -142,4 +142,12 @@
 
 ### 新增物品
 
-每個新的物品場景都要登錄到 `SaveSceneCatalog`，否則有它存在的世界不能存檔，教學的階段重來也會失敗，見 [saves](saves.md#場景白名單)。
+- 在 `props/` 或 `equipment/` 建立根節點繼承 [Item](../../props/item.gd) 的場景。新物品用 [ItemDefinition](../../core/item_definition.gd) 填寫名稱、大小、重量、耐久、RV 連線與拆解產出。舊場景可沿用節點的匯出欄位。名稱須為英文且不重複。
+- 把場景加到 [SaveSceneCatalog](../../core/save_scene_catalog.gd) 的 `PROPS` 或 `DEVICES`。`rv/battery_socket.tscn` 有自己的登錄。存檔和教學階段重來共用這份[白名單](saves.md#場景白名單)。車殼面板屬於 `RVStructurePanel`，由車體槽位保存。
+- 製作透明背景的背包 PNG，並用場景路徑加到 [InventoryItemIcons](../../core/inventory_item_icons.gd) 的 `ICONS`。
+- 若程式用名稱判斷物品身分，在 [ItemNames](../../core/item_names.gd) 定義常數。常數值要和場景實際使用的名稱相同。
+- 若可製造，在 `equipment/` 建立 `*_recipe.tres` 並加到 [RecipeCatalog.all()](../../equipment/recipe_catalog.gd)。配方 ID 不可重複。輸出場景與名稱要相符，成本使用遊戲已有的材料名稱。
+- 若可食用，場景使用 [FoodDefinition](../../core/food_definition.gd)，並把場景與同一份定義加到 [FoodCatalog](../../core/food_catalog.gd)。
+- 若可替換一般搜刮點的廢料，把小型物品場景加到 [ScavengeLoot.SCENES](../../core/scavenge_loot.gd)。補給名稱直接取自場景。
+
+[test_item_catalog](../../tests/test_item_catalog.gd) 自動核對登錄與場景。[item-index.ps1](../../scripts/agent/item-index.ps1) 從已匯入的資源產生目前的 Markdown 表格，輸出至終端。可用 `./scripts/agent/item-index.ps1 'battery'` 依名稱或路徑篩選。

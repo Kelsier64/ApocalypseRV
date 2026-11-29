@@ -1,0 +1,107 @@
+extends SceneTree
+
+const ITEM_SCENES := preload("res://scripts/agent/item_scene_data.gd")
+const ITEM_NAMES_SCRIPT: Script = preload("res://core/item_names.gd")
+const NAMED_MATERIALS := [ItemNames.METAL_PARTS, ItemNames.UNREFINED_FUEL, ItemNames.UNKNOWN_MATERIAL]
+# RVStructurePanel roots never enter the Item scan. Vehicle snapshots manage
+# them through StructureSlots, and they cannot enter the inventory.
+# List any exceptions for actual Item roots here, with one reason per path.
+const REGISTRATION_EXCEPTIONS := {}
+
+var failures: Array[String] = []
+
+func _init() -> void: run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok: failures.append(message)
+
+func run() -> void:
+	var items := ITEM_SCENES.scan(root)
+	# MaterialStorage accepts quantities for any string; item yields supply the
+	# rest of the game's materials that have no ItemNames constant.
+	var material_names := NAMED_MATERIALS.duplicate()
+	var names := {}
+	for path: String in items:
+		var item: Dictionary = items[path]
+		if not REGISTRATION_EXCEPTIONS.has(path):
+			check(item.saveable, "SaveSceneCatalog must resolve item " + path)
+			check(item.has_icon, "InventoryItemIcons must provide an icon for " + path)
+		var item_name: String = item.name
+		check(not item_name.strip_edges().is_empty(), "Item name is empty for " + path)
+		check(not names.has(item_name), "%s and %s share item name '%s'" % [names.get(item_name, ""), path, item_name])
+		names[item_name] = path
+		for material in item.scrap_yields:
+			if material not in material_names: material_names.append(material)
+	_check_registrations(items, names)
+	_check_recipes(items, material_names)
+	_check_loot(items)
+	if failures.is_empty():
+		print("PASS: Item catalog (%d item scenes, %d recipes)" % [items.size(), RecipeCatalog.all().size()])
+	else:
+		for message in failures: push_error("FAIL: " + message)
+	quit(0 if failures.is_empty() else 1)
+
+func _check_registrations(items: Dictionary, names: Dictionary) -> void:
+	for entry in SaveSceneCatalog.PROPS:
+		check(items.has("res://props/%s.tscn" % entry), "SaveSceneCatalog PROPS entry must be an Item scene: " + entry)
+	for entry in SaveSceneCatalog.DEVICES:
+		check(items.has("res://equipment/%s.tscn" % entry), "SaveSceneCatalog DEVICES entry must be an Item scene: " + entry)
+	check(items.has(ITEM_SCENES.BATTERY_SOCKET), "Battery socket must be an Item scene")
+	for path in InventoryItemIcons.ICONS:
+		check(items.has(path), "InventoryItemIcons entry must be an Item scene: " + path)
+	for path in REGISTRATION_EXCEPTIONS:
+		check(items.has(path) and (not items[path].saveable or not items[path].has_icon), "Stale item registration exception: " + path)
+	var names_by_scene_id := {}
+	for path: String in items:
+		names_by_scene_id[path.get_file().get_basename().to_upper()] = items[path].name
+	var constants := ITEM_NAMES_SCRIPT.get_script_constant_map()
+	for key in constants:
+		var value: Variant = constants[key]
+		if value is String and value not in NAMED_MATERIALS:
+			check(names.has(value) and names_by_scene_id.get(key, value) == value,
+				"ItemNames.%s does not match its Item name: '%s'" % [key, value])
+
+func _check_recipes(items: Dictionary, materials: Array) -> void:
+	var disk_paths := {}
+	for file in DirAccess.get_files_at("res://equipment"):
+		if file.ends_with("_recipe.tres"):
+			disk_paths["res://equipment/" + file] = true
+	var ids := {}
+	for recipe in RecipeCatalog.all():
+		var path := recipe.resource_path
+		check(disk_paths.erase(path), "RecipeCatalog entry is duplicated or has no matching recipe file: " + path)
+		check(not recipe.recipe_id.strip_edges().is_empty(), "Recipe ID is empty for " + path)
+		check(not ids.has(recipe.recipe_id), "Duplicate recipe ID '%s' in %s" % [recipe.recipe_id, path])
+		ids[recipe.recipe_id] = true
+		check(items.has(recipe.scene_path), "%s must output an Item scene: %s" % [path, recipe.scene_path])
+		if items.has(recipe.scene_path):
+			var output_name: String = items[recipe.scene_path].name
+			check(recipe.display_name == output_name, "%s names its output '%s' but the scene uses '%s'" % [path, recipe.display_name, output_name])
+		for material in recipe.costs:
+			check(material in materials, "%s costs an unknown material: %s" % [path, material])
+	for path in disk_paths:
+		check(false, "RecipeCatalog is missing " + path)
+
+func _check_loot(items: Dictionary) -> void:
+	for path in items:
+		var definition: ItemDefinition = items[path].definition
+		if definition is FoodDefinition:
+			check(path in FoodCatalog.SCENES, "FoodCatalog.SCENES is missing " + path)
+			check(FoodCatalog.definition_for(path) == definition, "FoodCatalog must use the scene's FoodDefinition for " + path)
+	var food_seen := {}
+	for path in FoodCatalog.SCENES:
+		check(not food_seen.has(path), "Duplicate FoodCatalog scene: " + path)
+		food_seen[path] = true
+		check(items.has(path) and items[path].definition is FoodDefinition and not items[path].large, "FoodCatalog requires a small Item with a FoodDefinition: " + path)
+	for path in FoodCatalog.DEFINITIONS:
+		check(food_seen.has(path), "FoodCatalog definition is absent from its scene pool: " + path)
+	var loot_seen := {}
+	for path in ScavengeLoot.SCENES:
+		check(not loot_seen.has(path), "Duplicate ScavengeLoot scene: " + path)
+		loot_seen[path] = true
+		check(items.has(path) and not items[path].large, "ScavengeLoot requires a small Item scene: " + path)
+		if items.has(path):
+			check(ScavengeLoot.item_name(path) == items[path].name, "ScavengeLoot name differs from its scene: " + path)
+	check(loot_seen.has(ScavengeLoot.LEGACY), "ScavengeLoot pool must retain its fallback scene")
+	if items.has(ScavengeLoot.LEGACY):
+		check(ScavengeLoot.item_name("") == items[ScavengeLoot.LEGACY].name, "ScavengeLoot fallback must use its scene's name")

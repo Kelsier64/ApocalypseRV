@@ -117,9 +117,7 @@ static func _supply(rng: RandomNumberGenerator, identity: String, rich: bool) ->
 	var yields := {"Metal Parts": Vector2(metal, metal)}
 	if electronics > 0: yields["Electronic Scrap"] = Vector2(electronics, electronics)
 	var scene := ScavengeLoot.scene_for(identity)
-	var supply_name := ScavengeLoot.item_name(scene)
-	if scene == ScavengeLoot.LEGACY: supply_name = "Bunker Spare Parts" if rich else "Bunker Scrap"
-	return {"scene": scene, "name": supply_name, "large": false,
+	return {"scene": scene, "name": ScavengeLoot.item_name(scene), "large": false,
 		"state": {"id": identity, "condition": 100.0, "scrap_yields": yields, "recycle_result": {}}}
 
 static func configure_monster(enemy: Monster) -> void:
