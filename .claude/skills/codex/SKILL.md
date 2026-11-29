@@ -35,12 +35,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1
 
 - Always use `run_in_background` and wait for the notification; waiting costs no tokens. Don't poll, don't read `codex.log` unless the run failed.
 - `-OutDir` must be new or empty and outside the repo. Use `run2`, `run3` for follow-ups.
-- Follow-up on a write task: same `-Topic`, `-Resume <session id from the header>`, a brief with only the new instruction. Research and read runs are not saved; start a new run that quotes the earlier answer.
-- Model defaults to `gpt-6.2-sol`; override with `-Model <slug>` only when the user asks.
+- Follow-up on a write task: same `-Topic`, `-Resume <session id from the header>`, a brief with only the new instruction, when the follow-up needs what the earlier run learned. After a large run, start fresh instead: a resume carries the whole earlier context (a two-file follow-up to a 91-file translation used 442k tokens, more than the original run). Research and read runs are not saved; start a new run that quotes the earlier answer.
+- Pick the model per run. The user allows `gpt-6-luna` freely because it is cheap:
+  - `-Model gpt-6-luna`: mechanical or bulk work with a clear rule (translation, renames, link and format fixes), web research and repo lookups.
+  - Default `gpt-6.2-sol`: code, tests, scenes, reviews and anything that needs judgment.
 - `-Effort` is required; pick it per run from the task's difficulty:
-  - `medium`: web research, repo lookups, small well-specified fixes, doc edits.
+  - `medium`: mechanical and bulk work, web research, repo lookups, small well-specified fixes, doc edits. Extra effort only adds thinking time.
   - `high`: ordinary features, bug fixes with a known cause, tests, refactors in one system, reviews.
   - `xhigh`: cross-module or contract changes, hard bugs with an unknown cause, procedural-generation or save code, anything a wrong guess would make expensive.
+- Wall time follows output volume. Split bulk work across parallel runs with disjoint files, and leave shared fix-ups (such as cross-file links) to one small final run. For docs-only work, say in the brief: no Godot or Blender, run the checks once at the end.
 - The first Godot run in a new worktree imports the project from scratch (about three minutes for one small test).
 - Git staging, commits and pushes leave the sandbox. Codex requests them and automatic review (`--approve-for-me`) approves them, so a report listing those escalations is normal. Denied reads of the global Git ignore file are harmless noise.
 
