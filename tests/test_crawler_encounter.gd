@@ -39,8 +39,9 @@ func run() -> void:
 	await _check_pass("Woodland", true)
 	await _check_pass("Fog", false)
 	await _check_missed_reveal()
+	await _check_night_schedule()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
-	if failures.is_empty(): print("PASS: the Reverse Crawler crosses into view and pursues a nearby unobstructed player")
+	if failures.is_empty(): print("PASS: Reverse Crawler calendar, visible crossings, pursuit and lethal contact")
 	quit(0 if failures.is_empty() else 1)
 
 
@@ -134,7 +135,7 @@ func _check_pass(scenario: String, try_pursuit: bool) -> void:
 		for frame in range(Engine.physics_ticks_per_second * 12):
 			await physics_frame
 			if encounter.crawler == null: break
-		check(encounter.crawler == null and encounter._delay > CrawlerEncounter.MISSED_DELAY.y
+		check(encounter.crawler == null and not encounter._preview_queued
 			and player.current_player_health == hp, "Walking past at a distance ends the crossing without damage")
 	Input.action_release("move_forward")
 	stage.free()
@@ -204,3 +205,76 @@ func _check_missed_reveal() -> void:
 		"Walking in view again replays a missed crossing")
 	Input.action_release("move_forward")
 	stage.free()
+
+
+func _check_night_schedule() -> void:
+	var nights_per_encounter := CrawlerEncounter.NIGHTS_PER_ENCOUNTER
+	var count := nights_per_encounter * 40
+	for seed_value in [42, 218, 9726301]:
+		var windows := _scheduled_nights(seed_value, count)
+		check(absi(windows.size() - 40) <= 1, "The schedule averages one opportunity every three nights")
+		for window in range(1, windows.size()):
+			var gap := windows[window] - windows[window - 1]
+			check(absi(gap - nights_per_encounter) <= 1, "Scheduled nights are neither consecutive nor too far apart")
+
+	var stage := _stage("Night")
+	var clock: WorldClock = stage.clock
+	var player: CharacterBody3D = stage.player
+	stage.encounter.free()
+	var encounter := CrawlerEncounter.new()
+	stage.encounter = encounter
+	stage.add_child(encounter)
+	encounter.rng.seed = 218
+
+	var windows := _scheduled_nights(42, count)
+	var skipped_night := windows[0] + 1
+	clock.set_time(skipped_night + 1, 23.0)
+	player._toggle_flashlight()
+	Input.action_press("move_forward")
+	for frame in range(30): await physics_frame
+	check(encounter.crawler == null and not encounter._night_open, "Walking with a flashlight on an unscheduled night stays quiet")
+	clock.weather.sample_override = Vector3(0, 0, WorldWeather.FOG_HEAVY)
+	clock.set_time(skipped_night + 2, 12.0)
+	for frame in range(8): await physics_frame
+	check(encounter.crawler == null and not encounter._night_open, "Fog after an unscheduled night stays quiet")
+
+	var first_night := windows[1]
+	clock.weather.sample_override = Vector3.ZERO
+	clock.set_time(first_night + 1, 23.0)
+	for frame in range(8): await physics_frame
+	check(encounter._night_open and encounter._delay > 0.0, "A scheduled night starts the normal on-foot wait")
+	encounter._delay = 0.0
+	await _wait_for_calendar_reveal(encounter)
+	check(encounter._witnessed and not encounter._night_open, "Seeing a crossing spends the scheduled night")
+	encounter._clear()
+	clock.set_time(first_night + 2, 1.0)
+	for frame in range(8): await physics_frame
+	check(encounter.crawler == null and encounter._night == first_night and not encounter._night_open,
+		"Midnight does not open a second opportunity on the same night")
+	clock.weather.sample_override = Vector3(0, 0, WorldWeather.FOG_HEAVY)
+	clock.set_time(first_night + 2, 12.0)
+	for frame in range(8): await physics_frame
+	check(encounter.crawler == null and not encounter._night_open, "Daytime fog shares the already spent chance")
+
+	var next_night := windows[2]
+	clock.set_time(next_night + 2, 12.0)
+	for frame in range(8): await physics_frame
+	check(encounter._night_open and encounter._delay > 0.0, "Fog can use the chance left by a skipped scheduled night")
+	encounter._delay = 0.0
+	await _wait_for_calendar_reveal(encounter)
+	check(encounter._witnessed and not encounter._night_open, "The daytime fallback spends that chance")
+	Input.action_release("move_forward")
+	stage.free()
+
+
+func _scheduled_nights(seed_value: int, count: int) -> Array[int]:
+	var result: Array[int] = []
+	for night in range(count):
+		if CrawlerEncounter.scheduled_night(seed_value, night): result.append(night)
+	return result
+
+
+func _wait_for_calendar_reveal(encounter: CrawlerEncounter) -> void:
+	for frame in range(Engine.physics_ticks_per_second * 7):
+		await physics_frame
+		if is_instance_valid(encounter.crawler) and encounter._witnessed: return

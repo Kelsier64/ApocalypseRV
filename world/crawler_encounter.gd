@@ -7,10 +7,11 @@ const REVERSE_CRAWLER := preload("res://enemies/reverse_crawler.tscn")
 const GROWL: SoundEvent = preload("res://assets/audio/events/raker/growl.tres")
 const CLICK: SoundEvent = preload("res://assets/audio/events/raker/click.tres")
 const DARK_DAYLIGHT := 0.24
+const NIGHTS_PER_ENCOUNTER := 3
+const EVENING_START_HOUR := 17.0
 const FOG_DISTANCE_MAX := 36.0
 const FIRST_DELAY := Vector2(45.0, 85.0)
 const FLASHLIGHT_FIRST_DELAY_RATE := 4.0
-const COOLDOWN := Vector2(110.0, 190.0)
 const RETRY_DELAY := Vector2(12.0, 22.0)
 const MISSED_DELAY := Vector2(2.0, 4.0)
 const SPEED := 4.4
@@ -54,17 +55,54 @@ var _exit_blocked := false
 var _last_seen := Vector3.ZERO
 var _lost_for := 0.0
 var _first_attempt := true
+var _night := -2
+var _night_open := false
+var _preview_queued := false
 
 
 func _ready() -> void:
 	rng.randomize()
-	_delay = rng.randf_range(FIRST_DELAY.x, FIRST_DELAY.y)
 
 
-## Preview the next eligible pass using the production placement and weather rules.
+## Preview one pass using production placement and weather, independent of the calendar.
 func queue_pass() -> void:
 	_clear()
+	_preview_queued = true
 	_delay = 0.0
+
+
+static func night_index_at(elapsed_seconds: float) -> int:
+	return floori((elapsed_seconds - EVENING_START_HOUR * 3600.0) / WorldClock.DAY_SECONDS)
+
+
+static func scheduled_night(world_seed: int, night: int) -> bool:
+	if night < 0: return false
+	var shifted_night := night + posmod(world_seed, NIGHTS_PER_ENCOUNTER)
+	var block := floori(shifted_night / float(NIGHTS_PER_ENCOUNTER))
+	var calendar_rng := RandomNumberGenerator.new()
+	calendar_rng.seed = ("reverse-crawler:%d:%d" % [world_seed, block]).hash()
+	# Jitter by one night in each block to keep consecutive chances 2–4 nights apart.
+	return posmod(shifted_night, NIGHTS_PER_ENCOUNTER) == calendar_rng.randi_range(0, 1)
+
+
+func _night_available() -> bool:
+	if _preview_queued: return true
+	var current_night := night_index_at(_clock.elapsed_seconds)
+	if current_night != _night:
+		_night = current_night
+		var world_seed: int = _generator.world_seed if _generator != null else 42
+		_night_open = scheduled_night(world_seed, _night)
+		if _night_open:
+			_first_attempt = true
+			_delay = rng.randf_range(FIRST_DELAY.x, FIRST_DELAY.y)
+	return _night_open
+
+
+func _spend_opportunity() -> void:
+	if _preview_queued:
+		_preview_queued = false
+	else:
+		_night_open = false
 
 
 func _physics_process(delta: float) -> void:
@@ -83,21 +121,20 @@ func _physics_process(delta: float) -> void:
 	if player.seated_in != null or not player.is_on_floor(): return
 	var motion := player.get_real_velocity().slide(Vector3.UP)
 	if motion.length_squared() < MIN_WALK_SPEED * MIN_WALK_SPEED: return
+	if not _night_available(): return
 	var daylight := _clock.daylight()
 	var beam: SpotLight3D
 	if daylight <= DARK_DAYLIGHT:
 		beam = _active_flashlight_beam(player)
 		if beam == null: return
-	elif _clock.effective_visual_weather().z < WorldWeather.FOG_LIGHT:
+	elif _clock.hour_of_day() >= EVENING_START_HOUR or _clock.effective_visual_weather().z < WorldWeather.FOG_LIGHT:
 		return
 	_delay = maxf(0.0, _delay - delta * (FLASHLIGHT_FIRST_DELAY_RATE if beam != null and _first_attempt else 1.0))
 	if _delay > 0.0: return
 	var view := -camera.get_camera_transform().basis.z
 	if absf(view.y) > 0.5 or view.dot(motion.normalized()) < 0.70: return
 	_first_attempt = false
-	if _try_crossing(camera, player, motion, beam):
-		_delay = rng.randf_range(COOLDOWN.x, COOLDOWN.y)
-	else:
+	if not _try_crossing(camera, player, motion, beam):
 		_delay = rng.randf_range(RETRY_DELAY.x, RETRY_DELAY.y)
 
 
@@ -289,6 +326,7 @@ func _watch_reveal(camera: Camera3D, player: Node3D, beam: SpotLight3D, delta: f
 	_visible_for = _visible_for + delta if lit else 0.0
 	if _visible_for >= VISIBLE_SECONDS:
 		_witnessed = true
+		_spend_opportunity()
 
 
 func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> void:
@@ -312,6 +350,7 @@ func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> vo
 func _pursue_player(camera: Camera3D, player: CharacterBody3D, sees_player: bool, delta: float) -> void:
 	if not crawler.pursuing:
 		crawler.begin_pursuit()
+		if not _witnessed: _spend_opportunity()
 		_sfx.play(GROWL, crawler, Vector3(0, 0.62, -0.85))
 	if sees_player:
 		_last_seen = player.global_position

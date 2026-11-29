@@ -173,7 +173,7 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 
 `godot --path . res://tests/playgrounds/crawler_encounter_playground.tscn -- --scenario=Night`
 
-使用正式玩家、手電筒、霧與遭遇邏輯。Night／Woodland 開場按滑鼠右鍵打開手電筒，按住 W 往前走，留意光束遠端和腳步方向。Fog 只需走路，Clear daylight 可對照晴天。Esc → Playground 可選情境或重播 Reverse Crawler，關閉選單並開始步行後才找路。看到牠橫爬後，朝牠靠近可測試低吼、立即轉向追逐及致死接觸。Woodland 用正式樹木和樹幹碰撞圍出一小段野外通道。
+使用正式玩家、手電筒、霧與遭遇邏輯。Night／Woodland 開場按滑鼠右鍵打開手電筒，按住 W 往前走，留意光束遠端和腳步方向。Fog 只需走路，Clear daylight 可對照晴天。開場及 Esc → Playground 的重播按鈕會直接排入一次機會，關閉選單並開始符合條件的步行後便會找路。看到牠橫爬後，朝牠靠近可測試低吼、立即轉向追逐及致死接觸。Woodland 用正式樹木和樹幹碰撞圍出一小段野外通道。
 
 Night、Woodland 和 Fog 可加 `--capture`，自動往前走並將橫越截圖輸出到 `.godot/crawler-encounter/`。觸發和追逐規則見[爬行者遭遇](../systems/enemies.md#爬行者遭遇)。
 
