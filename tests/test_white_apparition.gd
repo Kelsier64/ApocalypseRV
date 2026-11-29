@@ -574,6 +574,36 @@ func _check_black_apparition() -> void:
 	blocker.queue_free()
 	await physics_frame
 	await physics_frame
+	beam.hide()
+	player.camera.rotate_y(PI)
+	for path in [DisposableLight.FLARE, DisposableLight.LIGHTSTICK]:
+		var lamp := (load(path) as PackedScene).instantiate() as DisposableLight
+		lamp.restore_item_state({"enabled": true})
+		lamp.freeze = true
+		world.add_child(lamp)
+		var reach := lamp.emitter.omni_range
+		var fixture_origin := target[0] - lamp.emitter.position
+		lamp.global_position = fixture_origin + Vector3.RIGHT * (reach * 1.02)
+		black.emerge(spawn, player.camera)
+		black._physics_process(BlackApparition.LIGHT_INTERVAL)
+		_check(black.phase == BlackApparition.Phase.OBSERVING, "%s stays outside the apparition's range check" % path.get_file())
+		lamp.global_position = fixture_origin + Vector3.RIGHT * (reach * .92)
+		var partition := _static_box(world, target[0] + Vector3.RIGHT * (reach * .45), Vector3(.15, 3, 2))
+		await physics_frame
+		await physics_frame
+		black._physics_process(BlackApparition.LIGHT_INTERVAL)
+		_check(black.phase == BlackApparition.Phase.OBSERVING, "A partition occludes %s from the apparition" % path.get_file())
+		partition.queue_free()
+		await physics_frame
+		await physics_frame
+		black._physics_process(BlackApparition.LIGHT_INTERVAL)
+		_check(black.phase == BlackApparition.Phase.FRENZIED, "Unobstructed %s triggers frenzy near its nominal range, even when the player looks away" % path.get_file())
+		lamp.queue_free()
+		await process_frame
+
+	black.emerge(spawn, player.camera)
+	player.camera.look_at(spawn + Vector3.UP * 1.55)
+	beam.show()
 	_check(LightExposure.is_exposed(black, target, LightExposure.active_lights(black)), "A clear flashlight cone exposes the apparition")
 	black._physics_process(1.0 / 60.0)
 	_check(black.phase == BlackApparition.Phase.FRENZIED, "Direct light exposure triggers frenzy")

@@ -1444,6 +1444,88 @@ func check_flashlight_viewmodel() -> void:
 	observer.queue_free()
 	await steps()
 
+func check_disposable_lights(wall: StaticBody3D) -> void:
+	clear_bag()
+	actor.add_item("Road Flare", false, DisposableLight.FLARE)
+	actor.add_item("Chemical Lightstick", false, DisposableLight.LIGHTSTICK)
+	var flare := actor.held_item_node as DisposableLight
+	if flare == null:
+		check(false, "Road Flare equips through the normal hotbar")
+		return
+	var flare_id := flare.persistent_id
+	check(not flare.emitter.visible and not flare.enabled, "Flare starts unlit")
+	actor._unhandled_input(right_mouse_event(true))
+	actor._advance_disposable_lights(DisposableLight.FLARE_SECONDS / 3.0)
+	actor._unhandled_input(right_mouse_event(true))
+	check(flare.emitter.is_visible_in_tree() and is_equal_approx(flare.condition, 200.0 / 3.0), "A second right-click leaves the flare lit without restarting its burn")
+	actor.drop_item()
+	var thrown := find_item(flare_id) as DisposableLight
+	check(thrown != null and thrown.emitter.is_visible_in_tree() and is_equal_approx(thrown.condition, 200.0 / 3.0), "The real toss carries the flare's current light and item identity")
+	if thrown != null:
+		thrown._physics_process(DisposableLight.FLARE_SECONDS * 2.0 / 3.0)
+		check(thrown.is_queued_for_deletion() and not thrown.emitter.visible, "A thrown flare disappears at the end of its original burn")
+
+	var stick := actor.held_item_node as DisposableLight
+	check(stick != null and not stick.emitter.visible, "Flare use leaves the lightstick unlit")
+	actor._unhandled_input(right_mouse_event(true))
+	var stick_id := stick.persistent_id
+	actor.add_item("Road Flare", false, DisposableLight.FLARE)
+	actor._set_active_slot(1)
+	actor._unhandled_input(right_mouse_event(true))
+	actor._set_active_slot(0)
+	check(actor.inventory.items.size() == 1 and actor.inventory.active_item().state.id == stick_id, "Switching items consumes the lit flare and selects the intended item")
+	actor._set_active_slot(2)
+	actor._advance_disposable_lights(DisposableLight.LIGHTSTICK_SECONDS / 2.0)
+	actor._set_active_slot(0)
+	stick = actor.held_item_node as DisposableLight
+	check(stick.emitter.is_visible_in_tree() and is_equal_approx(stick.condition, 50.0), "A stowed lightstick continues its timer without lighting the world")
+	check(actor.enter_equipment_placement(), "A lit lightstick enters ordinary placement")
+	var ghost := actor.placement.placing_equipment as DisposableLight
+	check(ghost != null and not ghost.emitter.visible and not stick.emitter.is_visible_in_tree(), "Placement preview casts no ghost light")
+	actor.placement.target_support = wall
+	actor.placement.can_place_equipment = true
+	var previous_position: Vector3 = actor.global_position
+	actor.global_position = Vector3(2, 1, 0)
+	actor.placement.placing_equipment.global_transform = Transform3D(Basis.IDENTITY, Vector3(0.3, 2, 0))
+	check(actor.placement.commit(actor), "A lit lightstick confirms on the normal mounting path")
+	actor.global_position = previous_position
+	var placed := find_item(stick_id) as DisposableLight
+	if placed != null:
+		check(placed.is_fixed and placed.emitter.is_visible_in_tree(), "The fixed lightstick retains its world light")
+		placed._physics_process(DisposableLight.LIGHTSTICK_SECONDS / 2.0)
+		check(not placed.is_queued_for_deletion() and not placed.emitter.visible and placed.activation_hint().is_empty() and placed.scrap_yields.has(ItemNames.RUBBER_PLASTIC), "Spent lightstick stays inert and recyclable")
+		placed.queue_free()
+	else:
+		check(false, "Placed lightstick retains its original item ID")
+	clear_bag()
+
+	var loose := make_item(DisposableLight.FLARE, Vector3(24, 1, 20)) as DisposableLight
+	loose.show_record({"enabled": true, "condition": 100.0})
+	check(loose.pickup(actor) == "Road Flare burned out" and actor.inventory.items.is_empty(), "Picking up a burning world flare consumes it without adding an inventory record")
+	await steps()
+
+	var shell: Node3D = load("res://rv/new_rv.tscn").instantiate()
+	shell.position = Vector3(90, 1, 90)
+	world.add_child(shell)
+	var rv := shell.get_node("Chassis") as Chassis
+	rv.freeze = true
+	rv.set_physics_process(false)
+	await steps()
+	rv.stored_items.clear()
+	actor.add_item("Road Flare", false, DisposableLight.FLARE)
+	check(rv.store_player_item(actor, 0) and rv.stored_items.size() == 1, "An unlit flare can be stashed in onboard storage")
+	check(rv.take_stored_item(actor, 0), "The unlit flare can be withdrawn")
+	actor._unhandled_input(right_mouse_event(true))
+	check(rv.store_player_item(actor, 0) and rv.stored_items.is_empty() and actor.inventory.items.is_empty(), "Stashing a lit flare burns it away instead of creating a storage record")
+	actor.add_item("Chemical Lightstick", false, DisposableLight.LIGHTSTICK)
+	actor._unhandled_input(right_mouse_event(true))
+	check(rv.store_player_item(actor, 0), "A lit lightstick can enter onboard storage")
+	rv._physics_process(DisposableLight.LIGHTSTICK_SECONDS)
+	check(rv.take_stored_item(actor, 0) and is_zero_approx(actor.inventory.active_item().state.condition), "A stored lightstick comes out spent after its remaining play time")
+	shell.queue_free()
+	clear_bag()
+	await steps()
+
 func check_carry_postures() -> void:
 	clear_bag()
 	actor.camera.rotation = Vector3.ZERO
@@ -1902,6 +1984,7 @@ func run() -> void:
 	await check_carry_postures()
 	await check_first_person_carry()
 	await check_flashlight_viewmodel()
+	await check_disposable_lights(wall)
 	await check_carry_motion()
 	await check_held_terminal_boot()
 	await check_training_terminal_placement(wall)

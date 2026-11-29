@@ -16,6 +16,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Scavenge loot | Named salvage with its own recycling yields and weighted site availability | [ScavengeLoot](../../core/scavenge_loot.gd), `props/scavenge_loot/` | |
 | Consumables | Hold right mouse to eat, drink, or treat wounds | [PlayerConsumables](../../player/player_consumables.gd), [FoodDefinition](../../core/food_definition.gd), [MedicalDefinition](../../core/medical_definition.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
+| Disposable lights | Road Flare and Chemical Lightstick illuminate from the hand or where they land | [DisposableLight](../../props/disposable_light.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Electronic compass | Points toward the nearest Megashelter | [electronic_compass.gd](../../props/electronic_compass.gd), [BuildingLocator](../../core/building_locator.gd) | |
 | Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |
 | Shortwave radio | Intermittent broadcasts and interference play from the physical item | [shortwave_radio.gd](../../props/shortwave_radio.gd) | [player_carry](../../tests/playgrounds/player_carry_playground.tscn) |
@@ -80,6 +81,12 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 - The flashlight is unavailable while the player holds a large item.
 - Craft it at the workbench, find one among the single-room garage starting supplies, or look in camps and deep bunkers.
 
+### Disposable lights
+
+- Right-click a held Road Flare to ignite it. It gives strong red light within about 10 m for 90 seconds, then disappears. Dropping it with G keeps it lit. Putting it away, placing it in RV storage, or picking it up once lit burns it away immediately. Only an unlit flare can be recycled.
+- Right-click a held Chemical Lightstick to snap it. It gives weak green light within about 3 m for 10 minutes of play and can be dropped or placed. Stowing it hides the light while its timer continues. When it runs out, the spent stick can be recycled.
+- Both lights work independently of the flashlight and keep burning in the player's hand during a Raker grab. Their direct light can trigger [black apparition frenzy](enemies.md#white-apparition-and-black-apparition).
+
 ### Electronic compass
 
 - Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The range is `BuildingLocator.SIGNAL_RANGE`.
@@ -120,6 +127,7 @@ Six slots at the bottom of the screen show the inventory. Each slot uses a pre-r
 - `capture_item_state` and `restore_item_state` define the sole item-state format for inventory, storage, and checkpoints. Subclasses use their own fields, such as `flashlight`, `battery`, and `training_terminal`. `ItemState` validates allowed fields.
 - An item in inventory is a record of name, size, scene path, and state. The held model and placement preview are `presentation_only` copies with no collision, item-group membership, or services.
 - The inventory record owns flashlight charge. The held model only displays it, and `player/player.gd` calculates the drain.
+- Disposable lights use the existing item fields for activation and remaining burn. The active owner advances the burn, whether it is the physical prop, player inventory, or onboard storage. Held meshes display the record, and placement previews stay dark.
 
 ### Mounting and support
 

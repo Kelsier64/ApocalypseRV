@@ -1,0 +1,111 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/disposable_light.gd" id="light"]
+[ext_resource type="Resource" path="res://props/lighting/road_flare.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="collision"]
+size = Vector3(0.259, 0.038, 0.038)
+
+[sub_resource type="StandardMaterial3D" id="wrapper"]
+albedo_color = Color(0.49, 0.20, 0.18, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.92
+uv1_triplanar = true
+uv1_scale = Vector3(12, 12, 12)
+
+[sub_resource type="StandardMaterial3D" id="band"]
+albedo_color = Color(0.49, 0.42, 0.35, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.96
+uv1_triplanar = true
+uv1_scale = Vector3(20, 20, 20)
+
+[sub_resource type="StandardMaterial3D" id="cap"]
+albedo_color = Color(0.21, 0.205, 0.20, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.84
+uv1_triplanar = true
+uv1_scale = Vector3(24, 24, 24)
+
+[sub_resource type="StandardMaterial3D" id="ember"]
+shading_mode = 0
+albedo_color = Color(1, 0.39, 0.24, 1)
+emission_enabled = true
+emission = Color(1, 0.19, 0.07, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="CylinderMesh" id="body"]
+material = SubResource("wrapper")
+top_radius = 0.0165
+bottom_radius = 0.0165
+height = 0.226
+radial_segments = 12
+rings = 0
+
+[sub_resource type="CylinderMesh" id="ring"]
+material = SubResource("band")
+top_radius = 0.0172
+bottom_radius = 0.0172
+height = 0.041
+radial_segments = 12
+rings = 0
+
+[sub_resource type="CylinderMesh" id="end_cap"]
+material = SubResource("cap")
+top_radius = 0.019
+bottom_radius = 0.019
+height = 0.019
+radial_segments = 12
+rings = 0
+
+[sub_resource type="CylinderMesh" id="tip"]
+material = SubResource("cap")
+top_radius = 0.011
+bottom_radius = 0.014
+height = 0.011
+radial_segments = 10
+rings = 0
+
+[node name="RoadFlare" type="RigidBody3D"]
+mass = 0.3
+continuous_cd = true
+script = ExtResource("light")
+definition = ExtResource("definition")
+enabled = false
+glowing_material = SubResource("ember")
+hold_rotation = Vector3(0, -48, -12)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("collision")
+
+[node name="Body" type="MeshInstance3D" parent="."]
+rotation = Vector3(0, 0, 1.570796)
+mesh = SubResource("body")
+
+[node name="PaperBand" type="MeshInstance3D" parent="."]
+position = Vector3(-0.046, 0, 0)
+rotation = Vector3(0, 0, 1.570796)
+mesh = SubResource("ring")
+
+[node name="TailCap" type="MeshInstance3D" parent="."]
+position = Vector3(0.119, 0, 0)
+rotation = Vector3(0, 0, 1.570796)
+mesh = SubResource("end_cap")
+
+[node name="GlowSurface" type="MeshInstance3D" parent="."]
+position = Vector3(-0.118, 0, 0)
+rotation = Vector3(0, 0, 1.570796)
+cast_shadow = 0
+mesh = SubResource("tip")
+
+[node name="Emitter" type="OmniLight3D" parent="."]
+position = Vector3(-0.139, 0.026, 0)
+visible = false
+light_color = Color(1, 0.18, 0.10, 1)
+light_energy = 7.0
+light_volumetric_fog_energy = 0.2
+shadow_enabled = true
+shadow_bias = 0.05
+omni_range = 10.0
+omni_attenuation = 0.65

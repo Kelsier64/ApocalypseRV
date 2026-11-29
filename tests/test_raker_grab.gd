@@ -438,6 +438,20 @@ func run() -> void:
 	check_grab_clips(animation)
 	await check_foot_pursuit(animation)
 	await check_sounds(animation)
+	for path in [DisposableLight.FLARE, DisposableLight.LIGHTSTICK]:
+		reset()
+		player.add_item("Test light", false, path)
+		var held := player.held_item_node as DisposableLight
+		player._activate_disposable_light(held)
+		capture(6)
+		held = player.held_item_node as DisposableLight
+		player._advance_disposable_lights(.25)
+		check(held != null and held.emitter.is_visible_in_tree() and held.condition < 100.0, "%s stays lit and keeps burning in a Raker grab" % path.get_file())
+		if path == DisposableLight.FLARE:
+			player._advance_disposable_lights(DisposableLight.FLARE_SECONDS)
+			check(player.is_grabbed() and player.inventory.items.is_empty(), "A flare that expires mid-grab disappears without releasing the player")
+		reset()
+		player.consume_active_item()
 	capture(6)
 	actor.free()
 	check(not player.is_grabbed() and not player.grab_control.hud.visible,"Removing monster releases HUD/input")

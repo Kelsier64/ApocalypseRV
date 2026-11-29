@@ -1,0 +1,96 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/disposable_light.gd" id="light"]
+[ext_resource type="Resource" path="res://props/lighting/chemical_lightstick.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="collision"]
+size = Vector3(0.157, 0.017, 0.019)
+
+[sub_resource type="StandardMaterial3D" id="plastic"]
+albedo_color = Color(0.40, 0.48, 0.33, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.49
+uv1_triplanar = true
+uv1_scale = Vector3(24, 24, 24)
+
+[sub_resource type="StandardMaterial3D" id="end_material"]
+albedo_color = Color(0.29, 0.33, 0.27, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.79
+uv1_triplanar = true
+uv1_scale = Vector3(24, 24, 24)
+
+[sub_resource type="StandardMaterial3D" id="glow"]
+shading_mode = 0
+albedo_color = Color(0.35, 1, 0.45, 1)
+emission_enabled = true
+emission = Color(0.22, 0.82, 0.28, 1)
+emission_energy_multiplier = 1.15
+
+[sub_resource type="CylinderMesh" id="tube"]
+material = SubResource("plastic")
+top_radius = 0.0075
+bottom_radius = 0.0075
+height = 0.125
+radial_segments = 10
+rings = 0
+
+[sub_resource type="CylinderMesh" id="seal"]
+material = SubResource("end_material")
+top_radius = 0.008
+bottom_radius = 0.0073
+height = 0.009
+radial_segments = 10
+rings = 0
+
+[sub_resource type="TorusMesh" id="eyelet"]
+material = SubResource("end_material")
+inner_radius = 0.003
+outer_radius = 0.0077
+rings = 10
+ring_segments = 5
+
+[node name="ChemicalLightstick" type="RigidBody3D"]
+mass = 0.05
+continuous_cd = true
+script = ExtResource("light")
+definition = ExtResource("definition")
+enabled = false
+destroy_on_zero_health = false
+glowing_material = SubResource("glow")
+hold_rotation = Vector3(0, -48, -14)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(-0.003, 0, 0)
+shape = SubResource("collision")
+
+[node name="GlowSurface" type="MeshInstance3D" parent="."]
+rotation = Vector3(0, 0, 1.570796)
+cast_shadow = 0
+mesh = SubResource("tube")
+
+[node name="NoseSeal" type="MeshInstance3D" parent="."]
+position = Vector3(-0.066, 0, 0)
+rotation = Vector3(0, 0, 1.570796)
+mesh = SubResource("seal")
+
+[node name="RearSeal" type="MeshInstance3D" parent="."]
+position = Vector3(0.065, 0, 0)
+rotation = Vector3(0, 0, -1.570796)
+mesh = SubResource("seal")
+
+[node name="Eyelet" type="MeshInstance3D" parent="."]
+position = Vector3(0.071, 0, 0)
+mesh = SubResource("eyelet")
+
+[node name="Emitter" type="OmniLight3D" parent="."]
+position = Vector3(0, 0.017, 0)
+visible = false
+light_color = Color(0.32, 1, 0.43, 1)
+light_energy = 1.45
+light_volumetric_fog_energy = 0.07
+shadow_enabled = true
+shadow_bias = 0.05
+omni_range = 3.0
+omni_attenuation = 0.45

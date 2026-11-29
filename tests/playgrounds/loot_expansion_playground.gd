@@ -1,6 +1,8 @@
 extends Node3D
 
-const SCENARIOS := ["Treatment", "Food"]
+const SCENARIOS := ["Treatment", "Food", "Lighting"]
+const APPARITION := preload("res://enemies/black_apparition/black_apparition.tscn")
+const LIGHTS := ["Road Flare", "Chemical Lightstick", "Flashlight"]
 const MEDICINE := [
 	"res://props/medical/bandage.tscn",
 	"res://props/medical/painkillers.tscn",
@@ -14,6 +16,7 @@ const FOOD := [
 
 var controls := PlaygroundControls.new()
 var player: CharacterBody3D
+var apparition: BlackApparition
 
 func _ready() -> void:
 	get_window().title = "ApocalypseRV - Loot Expansion"
@@ -21,6 +24,12 @@ func _ready() -> void:
 	print("PLAYGROUND scenario=%s" % scenario)
 	PlaygroundStage.flat_lot(self, Vector2(30, 30))
 	player = PlaygroundStage.player(self, Vector3(0.0, 0.27, 0.0))
+	add_child(controls)
+	controls.scenarios(SCENARIOS, scenario)
+	if scenario == "Lighting":
+		_setup_lighting()
+		return
+
 	player.survival.hunger = 34.0
 	player.survival.san = 65.0
 	player.current_player_health = 30.0 if scenario == "Treatment" else player.max_player_health
@@ -33,9 +42,46 @@ func _ready() -> void:
 		if scenario == "Treatment": definition = PlayerConsumables.MEDICINE[paths[index]]
 		else: definition = FoodCatalog.definition_for(paths[index])
 		player.add_item(definition.display_name, false, paths[index])
-	add_child(controls)
-	controls.scenarios(SCENARIOS, scenario)
 	controls.note("Select supplies with 1–3. Hold right mouse to use. Sprint with Shift, or jump with Space, to interrupt a hold.")
 	controls.readout("HP", func(): return "%.1f / %.0f" % [player.current_player_health, player.max_player_health])
 	controls.readout("Stamina", func(): return "%.1f" % player.current_stamina)
 	controls.button("Take 10 damage", func(): player.take_damage(10.0))
+
+func _setup_lighting() -> void:
+	for child in get_children():
+		if child is DirectionalLight3D:
+			child.hide()
+		elif child is WorldEnvironment:
+			child.environment.background_color = Color(0.035, 0.047, 0.06)
+			child.environment.ambient_light_energy = 0.12
+	var wall := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.6, 2.5, 0.23)
+	collision.shape = shape
+	wall.add_child(collision)
+	wall.position = Vector3(2.4, 1.25, -3.0)
+	add_child(wall)
+	RoadsideKit.part(wall, shape.size, Vector3.ZERO, Color(0.39, 0.41, 0.40))
+	player.add_item(LIGHTS[0], false, DisposableLight.FLARE)
+	player.add_item(LIGHTS[1], false, DisposableLight.LIGHTSTICK)
+	player.add_item(LIGHTS[2], false, "res://props/flashlight.tscn")
+	apparition = APPARITION.instantiate() as BlackApparition
+	add_child(apparition)
+	apparition.configure(player, true)
+	controls.note("1–3 select lights, RMB activates, G drops, F places. A lit flare burns away when you put it back in the bag.")
+	controls.readout("Held light", _held_light_readout)
+	controls.readout("Black apparition", func(): return BlackApparition.Phase.keys()[apparition.phase].capitalize())
+	controls.button("Spawn apparition nearby", _spawn_apparition)
+	controls.button("Spawn apparition behind wall", func(): apparition.emerge(Vector3(3.2, 0.04, -4.0), player.camera))
+
+func _spawn_apparition() -> void:
+	var point := player.global_position + player.global_basis * Vector3(1.65, 0.0, -1.8)
+	point.y = 0.04
+	apparition.emerge(point, player.camera)
+
+func _held_light_readout() -> String:
+	var held := player.held_item_node as DisposableLight
+	if held == null: return player.get_active_item_name()
+	if not held.enabled: return held.item_name + " (unlit)"
+	return "%s  %.1f s" % [held.item_name, held.condition * DisposableLight.burn_seconds(held.scene_file_path) / 100.0]

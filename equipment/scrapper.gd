@@ -252,6 +252,7 @@ func _cut_living_part(id: int, part: StringName) -> void:
 func recycle_prop(prop: Item):
 	if prop == self or prop.is_ancestor_of(self) or is_ancestor_of(prop): return
 	if prop.presentation_only or prop.is_fixed or prop.is_being_placed: return
+	if prop.scene_file_path == DisposableLight.FLARE and prop.enabled: return
 	if prop is CorpseProp and prop.held: return
 	if prop.is_queued_for_deletion() or not can_operate() or is_instance_valid(prop.processing_owner) or props_being_crushed.size() + _pending_living.size() >= queue_capacity:
 		return

@@ -108,6 +108,9 @@ func _show_on_foot_hints(obj: Node) -> void:
 		if not bindings.has("F"): bindings["F"] = "Place"
 		if player.held_item_node is Flashlight:
 			bindings["RMB"] = "Toggle flashlight"
+		elif player.held_item_node is DisposableLight:
+			var light_hint: String = player.held_item_node.activation_hint()
+			if not light_hint.is_empty(): bindings["RMB"] = light_hint
 		elif player.held_item_node is ShortwaveRadio:
 			bindings["RMB"] = "Toggle radio"
 		elif player.held_item_node is TrainingTerminal:
@@ -131,7 +134,7 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 		bindings["E"] = "Pick up / hold to lift RV"
 		return
 	if obj is Item and not obj.is_fixed:
-		bindings["E"] = "Pick up"
+		bindings["E"] = "Pick up (burns out)" if obj.scene_file_path == DisposableLight.FLARE and obj.enabled else "Pick up"
 		return
 	if obj is BunkerCache:
 		bindings["E"] = "Hold to search"

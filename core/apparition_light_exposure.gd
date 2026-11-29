@@ -11,6 +11,7 @@ static func active_lights(observer: Node3D) -> Array[Light3D]:
 	for node in domain.find_children("*", "Light3D", true, false):
 		var light := node as Light3D
 		if not (light is SpotLight3D or light is OmniLight3D) or not light.is_visible_in_tree(): continue
+		if light.has_meta(&"first_person_light_copy"): continue
 		if light.light_energy > 0.0 and not light.light_negative and WorldEntities.same_world(observer, light):
 			lights.append(light)
 	return lights

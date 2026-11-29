@@ -1,6 +1,6 @@
 # 物資與材料擴充
 
-第 1 階段已實作並驗收，使用既有物品場景。現行材料、配方及物資表見[經濟](../systems/economy.md)與 [POI](../systems/poi.md#site-loot-tables)。第 2 階段已開始分批實作。治療與食物已接入玩家流程，待試玩驗收，會在最後一批一起加入物資表。第 3 階段還要再討論細節。
+第 1 階段已實作並驗收，使用既有物品場景。現行材料、配方及物資表見[經濟](../systems/economy.md)與 [POI](../systems/poi.md#site-loot-tables)。第 2 階段的治療、食物和照明已接入玩家流程，待試玩驗收，會在最後一批一起加入物資表。第 3 階段還要再討論細節。
 
 ## 第 2 階段
 
@@ -123,7 +123,7 @@ Orbit 的 market 表、Mile End 的零食區也加入 Instant Coffee 與 Canned 
 ### 第 2 階段交付順序
 
 1. **治療與食物**。共用手持消耗品流程，已實作，待[試玩](../../tests/playgrounds/loot_expansion_playground.tscn)。
-2. **照明**。Road Flare 與配方、Chemical Lightstick，以及黑影的光照判定。測試點亮後的時間、丟出後繼續亮、範圍內的黑影會發狂。
+2. **照明**。Road Flare 與配方、Chemical Lightstick，以及黑影的光照判定已實作，待[試玩](../../tests/playgrounds/loot_expansion_playground.tscn)。
 3. **野外修補**。Duct Tape 與 Tire Patch Kit 的 H 維修、兩個配方和車體規則。測試只修受損未毀的車板、輪胎與爆胎回滿、車要停住、不耗材料。
 4. **廢料與物資表**。17 件新廢料、Propane Tank 的爆炸、Raker remains 的產出、各場址物資表及 Circuit Board Rack 的 services 房擺放。測試回收產出、場景登記與同種子抽取。重新產生物品目錄，並更新 [POI](../systems/poi.md#site-loot-tables)、[物品](../systems/items.md)與[經濟](../systems/economy.md)文件。
 

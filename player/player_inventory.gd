@@ -40,6 +40,16 @@ func active_item() -> Dictionary:
 func is_holding_large_item() -> bool:
 	return bool(active_item().get("is_large", false))
 
+func discard_stowed_flares() -> bool:
+	var changed := false
+	var selected_item := not active_item().is_empty()
+	for index in range(items.size() - 1, -1, -1):
+		if index == active_slot or not DisposableLight.lit_flare(items[index]): continue
+		items.remove_at(index)
+		if selected_item and index < active_slot: active_slot -= 1
+		changed = true
+	return changed
+
 func advance_terminal_boot(delta: float) -> void:
 	for item: Dictionary in items:
 		if item.get("scene_path") != "res://equipment/training_terminal.tscn": continue

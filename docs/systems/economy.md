@@ -103,7 +103,7 @@ Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and el
 
 - Fuel and Electricity: Gas canister, battery, large capacity battery
 - Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, bed
-- Tools: Flashlight, electronic compass, wilderness terminal, shortwave radio, in-car dispatch speaker
+- Tools: Flashlight, [Road Flare](../../equipment/road_flare_recipe.tres), electronic compass, wilderness terminal, shortwave radio, in-car dispatch speaker
 - Weapons: Handgun, handgun ammunition
 - Medical: [Bandage](../../equipment/bandage_recipe.tres)
 - Player Body for revival (see [player](player.md))

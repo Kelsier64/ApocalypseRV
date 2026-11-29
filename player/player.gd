@@ -141,6 +141,10 @@ func add_prop_item(item: Item, path: String) -> bool:
 	var mounted_rv := item.get_connected_rv() if item.is_fixed else null
 	var mounted_rv_id: String = mounted_rv.persistent_id if mounted_rv != null else ""
 	item.prepare_pickup()
+	if path == DisposableLight.FLARE and item.enabled:
+		item.hide()
+		item.queue_free()
+		return true
 	var success := add_item(item.item_name, item.is_large, path, item.capture_item_state())
 	if success:
 		item_acquired.emit(item.persistent_id, path)
@@ -285,6 +289,7 @@ func _set_active_slot(index: int) -> void:
 
 func _equip_active_slot():
 	weapon.cancel_actions()
+	if inventory.discard_stowed_flares(): _update_inventory_display()
 	var hand_marker = get_node_or_null("HandMarker")
 	if not hand_marker:
 		hand_marker = Marker3D.new()
@@ -441,6 +446,9 @@ func get_active_item_name() -> String:
 
 func consume_active_item() -> void:
 	if is_grabbed(): return
+	_remove_active_item()
+
+func _remove_active_item() -> void:
 	consumables.cancel()
 	weapon.cancel_actions()
 	_set_flashlight_off_at(inventory.active_slot)
@@ -674,6 +682,24 @@ func _restore_prop_state(node: Node, data: Dictionary) -> void:
 		node.is_large = data["is_large"]
 		node.restore_item_state(data.get("state", {}))
 
+func _activate_disposable_light(held: DisposableLight) -> void:
+	if not held.is_visible_in_tree() or held.activation_hint().is_empty(): return
+	var state: Dictionary = inventory.active_item().state
+	state.enabled = true
+	held.show_record(state)
+
+func _advance_disposable_lights(delta: float) -> void:
+	for item in inventory.items:
+		DisposableLight.advance_record(item, delta)
+	var active := inventory.active_item()
+	if DisposableLight.lit_flare(active) and active.state.condition <= 0.0:
+		if is_placing_equipment(): cancel_equipment_placement()
+		_remove_active_item()
+		return
+	var held := held_item_node as DisposableLight
+	if held != null and active.get("state", {}).get("id") == held.persistent_id:
+		held.show_record(active.state)
+
 func _input(event: InputEvent) -> void:
 	consumables.handle_input(self, event)
 	if event is InputEventKey and event.keycode == KEY_F12 and event.pressed and not event.echo:
@@ -689,6 +715,10 @@ func _unhandled_input(event):
 	if event.is_action_pressed("use_held_item") and get_player_mode() == PlayerMode.NORMAL:
 		if held_item_node is Flashlight:
 			_toggle_flashlight()
+			get_viewport().set_input_as_handled()
+			return
+		if held_item_node is DisposableLight:
+			_activate_disposable_light(held_item_node)
 			get_viewport().set_input_as_handled()
 			return
 		if held_item_node is ShortwaveRadio and can_use_hands():
@@ -1331,6 +1361,7 @@ func _physics_process(delta):
 	_abort_climb_if_holding_large_item()
 	_advance_san_effects(delta)
 	_advance_flashlight(delta)
+	_advance_disposable_lights(delta)
 	if is_player_dead:
 		return
 	crawl_transition_remaining = maxf(0.0, crawl_transition_remaining - delta)

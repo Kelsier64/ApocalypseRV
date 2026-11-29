@@ -393,9 +393,11 @@ func get_battery_socket() -> BatterySocket:
 	return null
 
 func store_player_item(player: Node3D, index: int) -> bool:
-	if stored_items.size() >= item_capacity or index < 0 or index >= player.inventory.items.size():
+	if index < 0 or index >= player.inventory.items.size():
 		return false
 	var item: Dictionary = player.inventory.items[index]
+	var burns_away := DisposableLight.lit_flare(item)
+	if not burns_away and stored_items.size() >= item_capacity: return false
 	if item.get("state", {}).has("materials"): return false
 	if index == player.inventory.active_slot and player.has_method("_sync_held_item_state"):
 		player._sync_held_item_state()
@@ -406,7 +408,7 @@ func store_player_item(player: Node3D, index: int) -> bool:
 	if item.get("scene_path", "") == "res://props/flashlight.tscn":
 		player._set_flashlight_off_at(index)
 		item = player.inventory.items[index]
-	stored_items.append(item.duplicate(true))
+	if not burns_away: stored_items.append(item.duplicate(true))
 	player.inventory.items.remove_at(index)
 	player.inventory.active_slot = mini(player.inventory.active_slot, maxi(0, player.inventory.items.size() - 1))
 	player.refresh_inventory()
@@ -750,6 +752,8 @@ func remove_battery_to_player(player: Node3D, socket: BatterySocket = null) -> b
 	return true
 
 func _physics_process(delta: float) -> void:
+	for item in stored_items:
+		DisposableLight.advance_record(item, delta)
 	_hull.sync(self)
 	if rollover_state() != Rollover.UPRIGHT: energy.engine_running = false
 	if _terrain_field == null:

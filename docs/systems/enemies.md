@@ -23,6 +23,8 @@ The white apparition appears only outdoors during daylight, outside the player�
 
 Black apparition can refresh in dark indoor areas all day, outdoors only between 18:00–06:00. The black body uses the same slender skeleton as the White apparition, with white eyes following the head to the player. It stands still in standby, occasionally moving to another dark spot outside the screen. If the player stares at it for 2 seconds continuously, or if the local light source like a flashlight or car light directly shines on it, the Black apparition will go crazy and run towards the player at 6.5 m/s. The pursuit retains the upper body movement of the White apparition, with feet matching the movement for running. After losing sight, it will first pursue the last seen position, disappear after 10 seconds of losing sight and leaving the player's field of view. Contact with the player results in death, and the Black apparition does not deduct SAN additionally.
 
+The Road Flare and Chemical Lightstick can trigger frenzy from the player's hand or from the ground. Walls block their light exposure just as they block the flashlight. See [disposable lights](items.md#disposable-lights).
+
 ### Reverse Crawler Encounter
 
 World seed determines the chance of encountering during the night, on average once every three nights, with 2–4 nights between consecutive encounters. Each opportunity lasts from the current night until 17:00 the next day, and crossing midnight still counts as the same night. An encounter is used up when the player witnesses a crossing or triggers a pursuit. At most one Reverse Crawler can be encountered at the same time.
