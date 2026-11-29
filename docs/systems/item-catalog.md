@@ -58,6 +58,7 @@
 | Bandage | res://props/medical/bandage.tscn | 小型 | 0.1 | 20.0 | 否 | bandage（材料 1 × Chemicals, 2 × Rubber & Plastic、耗電 0.5、2.0 秒） | 0.0–1.0 × Rubber & Plastic | 是 | 是 |
 | Battery | res://props/battery.tscn | 小型 | 15.0 | 100.0 | 否 | battery（材料 2 × Chemicals, 4 × Electronic Scrap, 6 × Metal Parts、耗電 2.0、6.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Chemical Lightstick | res://props/lighting/chemical_lightstick.tscn | 小型 | 0.05 | 12.0 | 否 | — | 0.0–1.0 × Rubber & Plastic | 是 | 是 |
+| Duct Tape | res://props/repair/duct_tape.tscn | 小型 | 0.3 | 20.0 | 否 | duct_tape（材料 1 × Chemicals, 2 × Rubber & Plastic、耗電 0.3、2.0 秒） | 1.0 × Rubber & Plastic | 是 | 是 |
 | Electronic Compass | res://props/electronic_compass.tscn | 小型 | 0.45 | 100.0 | 否 | electronic_compass（材料 3 × Electronic Scrap, 2 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Engine Repair Kit | res://props/engine_repair_kit.tscn | 小型 | 3.0 | 100.0 | 否 | engine_repair_kit（材料 1 × Electronic Scrap, 5 × Metal Parts、耗電 1.0、4.0 秒） | 1.0 × Metal Parts | 是 | 是 |
 | Field Terminal | res://props/field_terminal.tscn | 小型 | 0.62 | 100.0 | 否 | field_terminal（材料 3 × Electronic Scrap, 2 × Metal Parts, 2 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
@@ -76,5 +77,6 @@
 | Road Flare | res://props/lighting/road_flare.tscn | 小型 | 0.3 | 25.0 | 否 | road_flare（材料 1 × Chemicals, 1 × Unrefined Fuel、耗電 0.3、2.0 秒） | 0.0–1.0 × Chemicals | 是 | 是 |
 | Shortwave Radio | res://props/shortwave_radio.tscn | 小型 | 1.3 | 100.0 | 否 | shortwave_radio（材料 2 × Electronic Scrap, 2 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Standard Engine | res://props/engine_standard.tscn | 大型 | 180.0 | 450.0 | 否 | engine_standard（材料 10 × Electronic Scrap, 30 × Metal Parts、耗電 8.0、20.0 秒） | 2.0–4.0 × Electronic Scrap, 8.0–12.0 × Metal Parts | 是 | 是 |
+| Tire Patch Kit | res://props/repair/tire_patch_kit.tscn | 小型 | 1.0 | 30.0 | 否 | tire_patch_kit（材料 1 × Chemicals, 1 × Metal Parts, 3 × Rubber & Plastic、耗電 0.5、3.0 秒） | 1.0–2.0 × Rubber & Plastic | 是 | 是 |
 | Upgraded Engine | res://props/engine_upgraded.tscn | 大型 | 210.0 | 600.0 | 否 | engine_upgraded（材料 20 × Electronic Scrap, 50 × Metal Parts、耗電 12.0、30.0 秒） | 2.0–4.0 × Electronic Scrap, 8.0–12.0 × Metal Parts | 是 | 是 |
 | Wheel | res://props/wheel.tscn | 小型 | 15.0 | 100.0 | 否 | wheel（材料 8 × Metal Parts, 2 × Rubber & Plastic、耗電 1.2、5.0 秒） | 2.0–3.0 × Metal Parts, 1.0–2.0 × Rubber & Plastic | 是 | 是 |

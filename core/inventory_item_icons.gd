@@ -9,6 +9,8 @@ const ICONS := {
 	"res://props/medical/painkillers.tscn": preload("res://assets/inventory/painkillers.png"),
 	"res://props/lighting/road_flare.tscn": preload("res://assets/inventory/road_flare.png"),
 	"res://props/lighting/chemical_lightstick.tscn": preload("res://assets/inventory/chemical_lightstick.png"),
+	"res://props/repair/duct_tape.tscn": preload("res://assets/inventory/duct_tape.png"),
+	"res://props/repair/tire_patch_kit.tscn": preload("res://assets/inventory/tire_patch_kit.png"),
 	"res://props/food/military_ration.tscn": preload("res://assets/inventory/military_ration.png"),
 	"res://props/food/canned_peaches.tscn": preload("res://assets/inventory/canned_peaches.png"),
 	"res://props/food/instant_coffee.tscn": preload("res://assets/inventory/instant_coffee.png"),

@@ -64,7 +64,7 @@ var in_ui_mode: bool = false
 var settings_open: bool = false
 # Closing settings waits for held controls to be released before gameplay resumes.
 const SETTINGS_GAMEPLAY_KEYS = [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SHIFT, KEY_CTRL, KEY_SPACE, KEY_E, KEY_F, KEY_H, KEY_B, KEY_L, KEY_Z, KEY_X, KEY_C, KEY_R, KEY_T, KEY_Q, KEY_V, KEY_G, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
-const SETTINGS_GAMEPLAY_ACTIONS = [&"move_forward", &"move_back", &"move_left", &"move_right", &"sprint", &"crouch", &"jump", &"interact", &"place_equipment", &"use_held_item", &"drop_item", &"toggle_placement_mode", &"weapon_fire", &"weapon_reload", &"hotbar_1", &"hotbar_2", &"hotbar_3", &"hotbar_4", &"hotbar_5", &"hotbar_6"]
+const SETTINGS_GAMEPLAY_ACTIONS = [&"move_forward", &"move_back", &"move_left", &"move_right", &"sprint", &"crouch", &"jump", &"interact", &"place_equipment", &"use_held_item", &"drop_item", &"repair", &"toggle_placement_mode", &"weapon_fire", &"weapon_reload", &"hotbar_1", &"hotbar_2", &"hotbar_3", &"hotbar_4", &"hotbar_5", &"hotbar_6"]
 var _settings_release_keys: Array[int] = []
 var _settings_release_buttons: Array[int] = []
 var _settings_release_actions: Array[StringName] = []
@@ -129,6 +129,7 @@ var stamina_exhausted: bool = false
 
 @onready var inventory_ui = $InventoryUI
 @onready var health_bar = $HealthBarUI
+@onready var interaction = $Camera3D/InteractRay
 @onready var body_collision_shape = $CollisionShape3D
 @onready var climb_wall_probe = $ClimbWallProbe
 @onready var climb_upward_probe = $ClimbUpwardProbe
@@ -281,6 +282,7 @@ func _set_active_slot(index: int) -> void:
 		changed = inventory.select_slot(index)
 	if changed:
 		consumables.cancel()
+		interaction.interrupt_field_repair()
 		_abort_climb_if_holding_large_item()
 		_set_flashlight_off_at(previous)
 		_update_inventory_display()
@@ -400,7 +402,6 @@ func set_settings_open(value: bool) -> void:
 	settings_open = value
 	if not value:
 		_capture_settings_release_latch()
-	var interaction := camera.get_node_or_null("InteractRay")
 	if interaction != null and interaction.has_method("cancel_input_gestures"):
 		interaction.cancel_input_gestures()
 
@@ -1419,6 +1420,7 @@ func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_lim
 func _commit_health_loss(amount: float, cause: InjuryEffects.Cause, severed_limb := false) -> void:
 	var before := current_player_health
 	current_player_health = maxf(0.0, before - amount)
+	if current_player_health < before and interaction != null: interaction.interrupt_field_repair()
 	_update_health_bar()
 	if current_player_health == 0.0:
 		_player_die(cause == InjuryEffects.Cause.CRASH)

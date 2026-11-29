@@ -104,6 +104,8 @@ func _show_on_foot_hints(obj: Node) -> void:
 	var can_place: bool = not held.is_empty() and player.can_use_hands(2 if held.get("is_large", false) else 1)
 	if not held.is_empty(): bindings["G"] = "Drop"
 	_add_target_hints(obj, bindings, can_place)
+	var repair_hint := RepairOperation.field_hint(player, obj)
+	if not repair_hint.is_empty(): bindings["H"] = repair_hint
 	if can_place:
 		if not bindings.has("F"): bindings["F"] = "Place"
 		if player.held_item_node is Flashlight:
@@ -166,7 +168,7 @@ func _label(parent: Node, font_size: int) -> Label:
 func _physics_process(delta: float) -> void:
 	var e_pressed := Input.is_action_pressed("interact")
 	var f_pressed := Input.is_action_pressed("place_equipment")
-	var repair_pressed := Input.is_physical_key_pressed(KEY_H)
+	var repair_pressed := Input.is_action_pressed("repair")
 	if not repair_pressed: _repair_release_required = false
 	var blocked: bool = player.is_gameplay_input_blocked()
 	_recovery_message_time = maxf(0.0, _recovery_message_time - delta)
@@ -182,7 +184,7 @@ func _physics_process(delta: float) -> void:
 	var obj: Node = get_collider() if is_colliding() else null
 	if is_instance_valid(obj) and obj.is_queued_for_deletion(): obj = null
 	action_progress.hide()
-	repair.step(player, null if obj is RVStructurePanel else obj, repair_pressed and not _repair_release_required, delta)
+	repair.step(player, obj, repair_pressed and not _repair_release_required, delta)
 	repair_label.text = repair.message
 	var edges := _input_edges.duplicate()
 	_input_edges.clear()
@@ -213,7 +215,7 @@ func cancel_input_gestures() -> void:
 	repair.step(player, null, false, 0.0)
 	# A repair press made during any input block must be released too, including
 	# one begun after closing settings while another held key keeps the latch.
-	_repair_release_required = Input.is_physical_key_pressed(KEY_H)
+	_repair_release_required = Input.is_action_pressed("repair")
 	_input_edges.clear()
 	_e_target = null
 	_f_target = null
@@ -375,3 +377,8 @@ func cancel_body_operations() -> void:
 		_f_target = null
 		_f_time = 0.0
 		_f_done = true
+
+func interrupt_field_repair() -> void:
+	if not repair.field_active: return
+	repair.cancel()
+	_repair_release_required = Input.is_action_pressed("repair")

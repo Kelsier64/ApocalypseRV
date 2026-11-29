@@ -1,6 +1,6 @@
 # 物資與材料擴充
 
-第 1 階段已實作並驗收，使用既有物品場景。現行材料、配方及物資表見[經濟](../systems/economy.md)與 [POI](../systems/poi.md#site-loot-tables)。第 2 階段的治療、食物和照明已接入玩家流程，待試玩驗收，會在最後一批一起加入物資表。第 3 階段還要再討論細節。
+第 1 階段已實作並驗收，使用既有物品場景。現行材料、配方及物資表見[經濟](../systems/economy.md)與 [POI](../systems/poi.md#site-loot-tables)。第 2 階段的治療、食物、照明和野外修補已接入玩家流程，待試玩驗收，會在最後一批一起加入物資表。第 3 階段還要再討論細節。
 
 ## 第 2 階段
 
@@ -70,7 +70,7 @@ GDD 規定黑影被光照到就發狂。兩件照明都算光源：照明範圍�
 
 ### 野外修補（改變 GDD 規則）
 
-使用者決定保留這兩件，並放寬「車體結構不能徒手修」的規則。實作時同步改 [GDD 第 3 節](../../GDD.md#section-3)與 [RV 系統](../systems/rv.md#damage-repair-and-tire-blowout)：車板的完整維修、重建與改型仍從平板施工；Duct Tape 是例外，可以徒手補一小段。
+車板的完整維修、重建與改型從平板施工。Duct Tape 可以徒手補一小段，規則已更新到 [GDD 第 3 節](../../GDD.md#section-3)與 [RV 系統](../systems/rv.md#damage-repair-and-tire-blowout)。
 
 | 物品 | 重量（kg） | 規則 | 取得方式 | 回收產出 |
 |---|---:|---|---|---|
@@ -124,7 +124,7 @@ Orbit 的 market 表、Mile End 的零食區也加入 Instant Coffee 與 Canned 
 
 1. **治療與食物**。共用手持消耗品流程，已實作，待[試玩](../../tests/playgrounds/loot_expansion_playground.tscn)。
 2. **照明**。Road Flare 與配方、Chemical Lightstick，以及黑影的光照判定已實作，待[試玩](../../tests/playgrounds/loot_expansion_playground.tscn)。
-3. **野外修補**。Duct Tape 與 Tire Patch Kit 的 H 維修、兩個配方和車體規則。測試只修受損未毀的車板、輪胎與爆胎回滿、車要停住、不耗材料。
+3. **野外修補**。Duct Tape 與 Tire Patch Kit 的 H 維修、兩個配方和車體規則已實作，待[試玩](../../tests/playgrounds/loot_expansion_playground.tscn)。
 4. **廢料與物資表**。17 件新廢料、Propane Tank 的爆炸、Raker remains 的產出、各場址物資表及 Circuit Board Rack 的 services 房擺放。測試回收產出、場景登記與同種子抽取。重新產生物品目錄，並更新 [POI](../systems/poi.md#site-loot-tables)、[物品](../systems/items.md)與[經濟](../systems/economy.md)文件。
 
 每個任務完成後，用對應的試玩場交給使用者實機確認。

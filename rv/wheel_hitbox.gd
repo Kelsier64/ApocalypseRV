@@ -1,4 +1,5 @@
 extends StaticBody3D
+class_name WheelHitbox
 
 var slot_index: int = -1
 

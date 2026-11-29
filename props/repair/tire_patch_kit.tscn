@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/repair/tire_patch_kit.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.208, 0.073, 0.137)
+
+[sub_resource type="StandardMaterial3D" id="shell_material"]
+albedo_color = Color(0.42, 0.44, 0.37, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.79
+uv1_triplanar = true
+uv1_scale = Vector3(11, 11, 11)
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.25, 0.265, 0.263, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.92
+uv1_triplanar = true
+uv1_scale = Vector3(18, 18, 18)
+
+[sub_resource type="StandardMaterial3D" id="latch_material"]
+albedo_color = Color(0.48, 0.33, 0.23, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(23, 23, 23)
+
+[sub_resource type="BoxMesh" id="shell"]
+material = SubResource("shell_material")
+size = Vector3(0.201, 0.056, 0.127)
+
+[sub_resource type="BoxMesh" id="seam"]
+material = SubResource("rubber")
+size = Vector3(0.204, 0.008, 0.128)
+
+[sub_resource type="BoxMesh" id="lid"]
+material = SubResource("shell_material")
+size = Vector3(0.185, 0.008, 0.111)
+
+[sub_resource type="BoxMesh" id="rib"]
+material = SubResource("rubber")
+size = Vector3(0.011, 0.008, 0.106)
+
+[sub_resource type="BoxMesh" id="latch"]
+material = SubResource("latch_material")
+size = Vector3(0.034, 0.026, 0.009)
+
+[node name="TirePatchKit" type="RigidBody3D"]
+mass = 1.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(12, -23, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.002, 0.001)
+shape = SubResource("shape")
+
+[node name="Case" type="MeshInstance3D" parent="."]
+mesh = SubResource("shell")
+
+[node name="Seam" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.013, 0)
+mesh = SubResource("seam")
+
+[node name="Lid" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.03, 0)
+mesh = SubResource("lid")
+
+[node name="LeftRib" type="MeshInstance3D" parent="."]
+position = Vector3(-0.071, 0.032, 0)
+mesh = SubResource("rib")
+
+[node name="RightRib" type="MeshInstance3D" parent="."]
+position = Vector3(0.071, 0.032, 0)
+mesh = SubResource("rib")
+
+[node name="Latch" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.012, 0.064)
+mesh = SubResource("latch")

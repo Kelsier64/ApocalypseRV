@@ -56,7 +56,7 @@ func take_damage(amount: float) -> void:
 	set_health(maxf(0.0, current_health - amount))
 	damage_applied.emit(previous_health - current_health)
 
-## Construction/snapshot API; deliberately no repair_health method for H input.
+## Shared by construction, field repair, damage, and snapshot restore.
 func set_health(value: float) -> void:
 	var was_destroyed := is_destroyed
 	current_health = clampf(value, 0.0, max_health)

@@ -1,6 +1,6 @@
 extends Node3D
 
-const SCENARIOS := ["Treatment", "Food", "Lighting"]
+const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair"]
 const APPARITION := preload("res://enemies/black_apparition/black_apparition.tscn")
 const LIGHTS := ["Road Flare", "Chemical Lightstick", "Flashlight"]
 const MEDICINE := [
@@ -23,9 +23,12 @@ func _ready() -> void:
 	var scenario := PlaygroundControls.scenario(SCENARIOS[0])
 	print("PLAYGROUND scenario=%s" % scenario)
 	PlaygroundStage.flat_lot(self, Vector2(30, 30))
-	player = PlaygroundStage.player(self, Vector3(0.0, 0.27, 0.0))
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
+	if scenario == "Field repair":
+		await _setup_field_repair()
+		return
+	player = PlaygroundStage.player(self, Vector3(0.0, 0.27, 0.0))
 	if scenario == "Lighting":
 		_setup_lighting()
 		return
@@ -85,3 +88,44 @@ func _held_light_readout() -> String:
 	if held == null: return player.get_active_item_name()
 	if not held.enabled: return held.item_name + " (unlit)"
 	return "%s  %.1f s" % [held.item_name, held.condition * DisposableLight.burn_seconds(held.scene_file_path) / 100.0]
+
+func _setup_field_repair() -> void:
+	var rv := PlaygroundStage.parked_rv(self)
+	for frame in Engine.physics_ticks_per_second: await get_tree().physics_frame
+	var panel := rv.get_node("RightFront") as RVStructurePanel
+	panel.set_health(panel.max_health * 0.45)
+	rv.puncture_wheel(0)
+	rv.set_engine_running(true)
+	var socket := rv.get_node("WheelSocket0") as WheelHitbox
+	var tire := (load(Chassis.WHEEL_PROP_SCENE) as PackedScene).instantiate() as Item
+	tire.condition = 0.0
+	tire.rotation.x = PI / 2.0
+	tire.position = Vector3(5.2, Chassis.WHEEL_WIDTH * 0.6, -0.7)
+	add_child(tire)
+	player = PlaygroundStage.player(self, Vector3(4.2, 0.05, -4.0), PI / 2.0)
+	player.add_item("Duct Tape", false, RepairOperation.DUCT_TAPE)
+	for count in 2: player.add_item("Tire Patch Kit", false, RepairOperation.TIRE_PATCH_KIT)
+	_aim_at_repair(panel.global_position)
+	controls.note("Select a repair item and hold H on the matching panel or tire. The parked RV can idle during a repair.")
+	controls.readout("Panel HP", func(): return "%.0f / %.0f" % [panel.current_health, panel.max_health])
+	controls.readout("Mounted tire", func(): return "%.0f%%" % rv.wheel_health[0])
+	controls.readout("Loose tire", func(): return "%.0f%%" % tire.condition if is_instance_valid(tire) else "Picked up")
+	controls.readout("Engine", func(): return "Running" if rv.energy.engine_running else "Off")
+	controls.buttons([
+		["Aim at panel", func(): _aim_at_repair(panel.global_position)],
+		["Aim at mounted tire", func(): _aim_at_repair(socket.global_position)],
+		["Aim at loose tire", func():
+			if is_instance_valid(tire): _aim_at_repair(tire.get_node("CollisionShape3D").global_position)],
+	])
+	controls.buttons([
+		["Toggle engine", func(): rv.set_engine_running(not rv.energy.engine_running)],
+		["Destroy panel", func(): panel.take_damage(panel.max_health)],
+	])
+	print("PLAYGROUND field repair ready")
+
+func _aim_at_repair(point: Vector3) -> void:
+	player.global_position = Vector3(point.x + 2.15, 0.05, point.z)
+	player.velocity = Vector3.ZERO
+	player.rotation.y = PI / 2.0
+	player.camera.look_at(point)
+	player.reset_physics_interpolation()

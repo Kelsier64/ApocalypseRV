@@ -1,0 +1,64 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/repair/duct_tape.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="CylinderShape3D" id="shape"]
+height = 0.048
+radius = 0.057
+
+[sub_resource type="StandardMaterial3D" id="cloth"]
+albedo_color = Color(0.39, 0.413, 0.421, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.76
+uv1_triplanar = true
+uv1_scale = Vector3(19, 19, 19)
+
+[sub_resource type="StandardMaterial3D" id="board"]
+albedo_color = Color(0.52, 0.45, 0.36, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.96
+uv1_triplanar = true
+uv1_scale = Vector3(23, 23, 23)
+
+[sub_resource type="TorusMesh" id="roll"]
+material = SubResource("cloth")
+inner_radius = 0.038
+outer_radius = 0.057
+rings = 24
+ring_segments = 8
+
+[sub_resource type="TorusMesh" id="core"]
+material = SubResource("board")
+inner_radius = 0.034
+outer_radius = 0.044
+rings = 24
+ring_segments = 8
+
+[sub_resource type="BoxMesh" id="end"]
+material = SubResource("cloth")
+size = Vector3(0.023, 0.041, 0.0018)
+
+[node name="DuctTape" type="RigidBody3D"]
+mass = 0.3
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(27, 4, -11)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="TapeRoll" type="MeshInstance3D" parent="."]
+scale = Vector3(1, 2.52, 1)
+mesh = SubResource("roll")
+
+[node name="CardboardCore" type="MeshInstance3D" parent="."]
+scale = Vector3(1, 4.55, 1)
+mesh = SubResource("core")
+
+[node name="TapeEnd" type="MeshInstance3D" parent="."]
+position = Vector3(0.022, 0.001, 0.052)
+rotation = Vector3(0, 0.37, -0.025)
+mesh = SubResource("end")

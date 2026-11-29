@@ -63,7 +63,8 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Replace the engine | Press E at the front to open the service hatch. Stop, turn off the engine, and set the parking brake. Tap E while holding an engine to swap, or hold E to remove |
 | Repair the engine | Hold an engine repair kit, aim at the engine in the bay, and hold H for 3 seconds. Uses one kit and restores 150 durability |
 | Other repairs | Stop and turn off the engine. Aim at equipment or a wheel slot and hold H for 2 seconds to spend 2 metal and restore 60 HP |
-| Body structure | Use the tablet’s Structure page to repair, rebuild, or swap walls and doors. H field repair is unavailable |
+| Field repairs | On a stopped RV, hold Duct Tape and hold H for 3 seconds to add up to 40 HP to an intact panel. Hold a Tire Patch Kit and hold H for 4 seconds to restore a mounted or stationary loose tire, including a flat. The engine can idle |
+| Body structure | Use the tablet’s Structure page for full repairs, rebuilding destroyed panels, and swapping walls and doors |
 | Rear ramp | Press E at the rear control box. The RV must be stopped with its parking brake set and the ground must be suitable. The ramp surface has no collision during animation. Press E at any time to reverse it |
 | Save or load | F6/F9 in the main world. To save, be outdoors and out of the seat with interactions ended and terrain generation complete |
 | Settings | Esc opens or closes display, input, and volume settings. Preferences save separately. The HUD stays sharp |

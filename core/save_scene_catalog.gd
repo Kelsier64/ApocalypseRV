@@ -6,6 +6,7 @@ const PROPS := ["scrap", "oil_barrel", "battery", "battery_large", "wheel", "gas
 	"scavenge_loot/bent_steel_plate", "scavenge_loot/broken_pipe_elbow", "scavenge_loot/rusted_brake_drum", "scavenge_loot/old_exhaust_muffler", "scavenge_loot/dented_paint_bucket", "scavenge_loot/discarded_electric_iron",
 	"medical/bandage", "medical/first_aid_kit", "medical/painkillers",
 	"lighting/road_flare", "lighting/chemical_lightstick",
+	"repair/duct_tape", "repair/tire_patch_kit",
 	"food/canned_food", "food/energy_bar", "food/beef_jerky",
 	"food/military_ration", "food/canned_peaches", "food/instant_coffee"]
 const DEVICES := ["side_door_ladder", "roof_ladder", "cabin_light_strip", "dispatch_speaker", "tablet_screen", "training_terminal", "driver_seat", "crafting_station", "fuel_port", "item_box", "scrapper", "bed"]

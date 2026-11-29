@@ -3,6 +3,12 @@ class_name RepairOperation
 ## Hold H while looking at damaged hardware. Resources commit only on completion.
 
 const REPAIR_SOUND: SoundEvent = preload("res://assets/audio/events/rv/repair_done.tres")
+const DUCT_TAPE := "res://props/repair/duct_tape.tscn"
+const TIRE_PATCH_KIT := "res://props/repair/tire_patch_kit.tscn"
+const TAPE_SECONDS := 3.0
+const PATCH_SECONDS := 4.0
+const TAPE_HP := 40.0
+const STOP_SPEED := 0.5
 var target: Node = null
 var progress: float = 0.0
 var repair_item_id: String = ""
@@ -11,20 +17,36 @@ var _original_engine: EngineState = null
 var message: String = ""
 const DURATION := 2.0
 const COST := {"Metal Parts": 2}
+var field_active := false
+var _field_wheel: VehicleWheel3D
+var _field_committed := false
 
 func step(player: Node3D, candidate: Node, held: bool, delta: float) -> void:
+	if not held:
+		cancel()
+		return
+	if _field_committed: return
 	if player.has_method("can_use_hands") and not player.can_use_hands():
 		cancel()
-		message = "Repair requires a usable arm" if held else ""
+		message = "Repair requires a usable arm"
 		return
-	if not held or not is_instance_valid(candidate) or not candidate.has_method("repair_health") or player.get_player_mode() != player.PlayerMode.NORMAL:
+	if not is_instance_valid(candidate) or candidate.is_queued_for_deletion() or player.get_player_mode() != player.PlayerMode.NORMAL:
+		cancel()
+		return
+	var item: Dictionary = player.inventory.active_item()
+	var duration := _field_duration(item.get("scene_path", ""), candidate)
+	if duration > 0.0:
+		_step_field(player, candidate, item, duration, delta)
+		return
+	if field_active: cancel()
+	if not candidate.has_method("repair_health"):
 		cancel()
 		return
 	if candidate.has_method("repair_requirement"):
 		_step_engine(player, candidate, delta)
 		return
 	var rv := RVConnection.resolve(candidate)
-	if rv == null or rv.linear_velocity.length() > 0.5 or rv.energy.engine_running:
+	if rv == null or rv.linear_velocity.length() > STOP_SPEED or rv.energy.engine_running:
 		progress = 0.0
 		message = "Repair: stop vehicle and switch engine off"
 		return
@@ -53,7 +75,74 @@ func cancel() -> void:
 	repair_item_id = ""
 	repaired_engine_id = ""
 	_original_engine = null
+	field_active = false
+	_field_wheel = null
+	_field_committed = false
 	message = ""
+
+static func field_hint(player: Node3D, candidate: Node) -> String:
+	if not player.can_use_hands(): return ""
+	match _field_duration(player.inventory.active_item().get("scene_path", ""), candidate):
+		TAPE_SECONDS: return "Hold to tape panel"
+		PATCH_SECONDS: return "Hold to patch tire"
+	return ""
+
+static func _field_duration(path: String, candidate: Node) -> float:
+	if path == DUCT_TAPE and candidate is RVStructurePanel: return TAPE_SECONDS
+	if path == TIRE_PATCH_KIT and (candidate is WheelHitbox or (candidate is Item and candidate.scene_file_path == Chassis.WHEEL_PROP_SCENE)):
+		return PATCH_SECONDS
+	return 0.0
+
+func _step_field(player: Node3D, candidate: Node, item: Dictionary, duration: float, delta: float) -> void:
+	var rv := RVConnection.resolve(candidate) as Chassis
+	var wheel: VehicleWheel3D
+	if candidate is WheelHitbox and rv != null:
+		wheel = rv.installed_wheels[candidate.slot_index]
+	var reason := _field_refusal(player, candidate, rv, wheel)
+	if not reason.is_empty():
+		cancel()
+		message = reason
+		return
+	var item_id: String = item.get("state", {}).get("id", "")
+	if item_id.is_empty(): return
+	if not field_active or target != candidate or repair_item_id != item_id or _field_wheel != wheel:
+		cancel()
+		field_active = true
+		target = candidate
+		repair_item_id = item_id
+		_field_wheel = wheel
+	progress += delta
+	message = "%s %.0f%%" % [item.name, minf(100.0, progress / duration * 100.0)]
+	if progress + 0.000001 < duration or not player.inventory.consume_active(): return
+	cancel()
+	_field_committed = true
+	if candidate is RVStructurePanel:
+		candidate.set_health(candidate.current_health + TAPE_HP)
+	elif candidate is WheelHitbox:
+		candidate.repair_health(100.0)
+	else:
+		(candidate as Item).condition = 100.0
+	if rv != null:
+		rv.feedback(REPAIR_SOUND, rv.to_local(candidate.global_position))
+	else:
+		player.get_node("/root/Sfx").play(REPAIR_SOUND, candidate)
+	player.refresh_inventory()
+
+static func _field_refusal(player: Node3D, candidate: Node, rv: Chassis, wheel: VehicleWheel3D) -> String:
+	if player.locomotion_state == player.LocomotionState.CLIMBING: return "Repair requires a free hand"
+	if rv != null and rv.linear_velocity.length() > STOP_SPEED: return "Repair: stop vehicle"
+	if candidate is RVStructurePanel:
+		if not candidate.can_operate() or rv.get_node("StructureSlots").occupant(candidate.mount_slot) != candidate:
+			return "Rebuild this panel at the tablet"
+		return "No repair needed" if candidate.current_health >= candidate.max_health else ""
+	if candidate is WheelHitbox:
+		if wheel == null: return "No tire installed"
+		return "No repair needed" if not candidate.needs_repair() else ""
+	var loose := candidate as Item
+	if loose.is_destroyed or loose.is_being_placed or loose.presentation_only or is_instance_valid(loose.processing_owner):
+		return "Tire unavailable"
+	if loose.linear_velocity.length() > STOP_SPEED: return "Repair: wait for tire to stop"
+	return "No repair needed" if loose.condition >= 100.0 else ""
 
 func _step_engine(player: Node3D, candidate: Node, delta: float) -> void:
 	var reason: String = candidate.repair_requirement(player)

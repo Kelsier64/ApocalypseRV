@@ -109,8 +109,9 @@ func _run() -> void:
 	var previous_health := side.current_health
 	var field_repair := RepairOperation.new()
 	field_repair.step(player, side, true, 3.0)
-	check(side.current_health == previous_health and field_repair.progress == 0.0, "Holding H cannot repair a vehicle structure")
+	check(side.current_health == previous_health and field_repair.progress == 0.0, "Holding H without tape cannot repair a vehicle structure")
 	side.restore_angles([0.0])
+	_exercise_field_repairs(side, ray)
 	player.position = Vector3(10, 0, 0)
 	await physics_frame
 	# Both rear leaves remain separate E targets on the fixed frame.
@@ -243,6 +244,92 @@ func _run() -> void:
 
 ## The digital cabin mirror hangs from the front wall, faces the driver, views rearward,
 ## never sees the complete player model and renders only while the player drives.
+func _exercise_field_repairs(panel: RVStructurePanel, ray: RayCast3D) -> void:
+	var repair: RepairOperation = ray.repair
+	var starting_hp := panel.max_health - RepairOperation.TAPE_HP - 10.0
+	var original_materials := rv.get_all_items()
+	var original_power := rv.current_power
+	var original_player_health: float = player.current_player_health
+	check(rv.set_engine_running(true), "Fixture can idle for field repair")
+	rv.current_power = 0.0
+	rv.inventory = {}
+	panel.set_health(starting_hp)
+	player.add_item("Duct Tape", false, RepairOperation.DUCT_TAPE)
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS / 2.0)
+	player.take_damage(1.0)
+	check(repair.progress == 0.0 and player.inventory.items.size() == 1, "Real damage interrupts the active tape hold without using the tape")
+	player.damage_cooldown = 0.0
+	player.current_player_health = original_player_health
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS / 2.0)
+	repair.step(player, null, true, 0.0)
+	check(panel.current_health == starting_hp and repair.progress == 0.0, "Looking away cancels panel repair")
+	rv.linear_velocity = Vector3.RIGHT * (RepairOperation.STOP_SPEED + 0.1)
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS)
+	check(panel.current_health == starting_hp and repair.progress == 0.0, "Tape cannot be used while the RV moves")
+	rv.linear_velocity = Vector3.ZERO
+	player.add_item("Duct Tape", false, RepairOperation.DUCT_TAPE)
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS / 2.0)
+	player._set_active_slot(1)
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS / 2.0)
+	check(panel.current_health == starting_hp and player.inventory.items.size() == 2, "Switching tape rolls requires a fresh hold")
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS / 2.0)
+	check(panel.current_health == starting_hp + RepairOperation.TAPE_HP and player.inventory.items.size() == 1, "One tape roll adds only its repair amount while the engine idles")
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS)
+	check(player.inventory.items.size() == 1, "A continuous field-repair hold spends at most one item")
+	repair.step(player, panel, false, 0.0)
+	panel.set_health(0.0)
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS)
+	check(panel.is_destroyed and player.inventory.items.size() == 1, "Tape cannot recreate a destroyed panel")
+	panel.set_health(panel.max_health)
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS)
+	check(player.inventory.items.size() == 1, "A full panel does not consume a roll")
+	panel.set_health(panel.max_health - RepairOperation.TAPE_HP / 2.0)
+	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS)
+	check(panel.current_health == panel.max_health and player.inventory.items.is_empty(), "Tape clamps repair to the panel's maximum HP")
+	repair.step(player, panel, false, 0.0)
+
+	var socket := rv.get_node("WheelSocket0") as WheelHitbox
+	var tire := rv.installed_wheels[0] as VehicleWheel3D
+	var inflated_radius := tire.wheel_radius
+	check(rv.puncture_wheel(0) and tire.wheel_radius < inflated_radius, "Mounted tire starts flat")
+	player.add_item("Tire Patch Kit", false, RepairOperation.TIRE_PATCH_KIT)
+	repair.step(player, socket, true, RepairOperation.PATCH_SECONDS / 2.0)
+	rv.remove_wheel(0)
+	rv._create_wheel_at(0)
+	repair.step(player, socket, true, RepairOperation.PATCH_SECONDS / 2.0)
+	check(rv.wheel_health[0] == 0.0 and player.inventory.items.size() == 1, "Replacing a wheel in the same socket resets patch progress")
+	repair.step(player, socket, true, RepairOperation.PATCH_SECONDS / 2.0)
+	tire = rv.installed_wheels[0] as VehicleWheel3D
+	check(rv.wheel_health[0] == 100.0 and is_equal_approx(tire.wheel_radius, inflated_radius) and player.inventory.items.is_empty(), "Patch restores full mounted tire health and inflated radius while the engine idles")
+	repair.step(player, socket, false, 0.0)
+
+	var loose := (load(Chassis.WHEEL_PROP_SCENE) as PackedScene).instantiate() as Item
+	loose.position = Vector3(14, 0.5, 0)
+	loose.condition = 0.0
+	world.add_child(loose)
+	player.add_item("Tire Patch Kit", false, RepairOperation.TIRE_PATCH_KIT)
+	loose.linear_velocity = Vector3.RIGHT * (RepairOperation.STOP_SPEED + 0.1)
+	repair.step(player, loose, true, RepairOperation.PATCH_SECONDS)
+	check(loose.condition == 0.0 and player.inventory.items.size() == 1, "A rolling loose tire must stop before patching")
+	loose.linear_velocity = Vector3.ZERO
+	repair.step(player, loose, true, RepairOperation.PATCH_SECONDS)
+	var loose_shape := loose.get_node("CollisionShape3D").shape as CylinderShape3D
+	check(loose.condition == 100.0 and is_equal_approx(loose_shape.radius, Chassis.WHEEL_RADIUS) and player.inventory.items.is_empty(), "Patch inflates a loose wheel and updates its actual collision")
+	repair.step(player, loose, false, 0.0)
+	loose.queue_free()
+	check(rv.get_all_items().is_empty() and rv.current_power == 0.0, "Field repairs work with no vehicle materials or power")
+
+	rv.set_engine_running(false)
+	rv.inventory = RepairOperation.COST.duplicate()
+	rv.wheel_health[0] = 10.0
+	repair.step(player, socket, true, RepairOperation.DURATION)
+	check(rv.wheel_health[0] == 70.0 and rv.get_item_count(ItemNames.METAL_PARTS) == 0, "Ordinary wheel repair still spends metal and adds 60 HP")
+	repair.cancel()
+	rv.wheel_health[0] = 100.0
+	rv._update_wheel_condition(0)
+	rv.inventory = original_materials
+	rv.current_power = original_power
+
 func _exercise_interior_mirror(slots: RVStructureSlots) -> void:
 	var mirrors: Node3D = rv.get_node("Mirrors")
 	var mirror: Dictionary = mirrors.mirror_for("front")
