@@ -92,14 +92,14 @@ visible = false
 
 [node name="Spill" type="SpotLight3D" parent="Beam"]
 light_color = Color(1, 0.91, 0.76, 1)
-light_energy = 3.5
+light_energy = 1.0
 light_size = 0.025
-light_volumetric_fog_energy = 0.15
+light_volumetric_fog_energy = 0.35
 shadow_enabled = true
 shadow_bias = 0.05
 shadow_normal_bias = 1.0
 spot_range = 14.0
-spot_attenuation = 2.0
+spot_attenuation = 1.0
 spot_angle = 43.0
 spot_angle_attenuation = 2.0
 

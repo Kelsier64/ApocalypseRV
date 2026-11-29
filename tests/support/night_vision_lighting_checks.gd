@@ -518,6 +518,7 @@ func check_vehicle_reference_motion() -> void:
 
 func check_light_history(native: Environment, beam: SpotLight3D) -> void:
 	check(not native.volumetric_fog_temporal_reprojection_enabled, "Production fog uses current-frame light scattering without temporal beam trails")
+	var outdoor_fog_length := native.volumetric_fog_length
 	native.background_mode = Environment.BG_COLOR
 	native.background_color = Color.BLACK
 	native.ambient_light_energy = 0.0
@@ -549,6 +550,20 @@ func check_light_history(native: Environment, beam: SpotLight3D) -> void:
 	beam.visible = false
 	var first_off := await capture_frame()
 	check(image_difference(first_off, black) < 0.01, "Switching the flashlight off removes its fog light in the first rendered frame")
+
+	# Recreate the lens position relative to the eye when looking overhead.
+	# The near fog samples must not form a hotspot apart from the broad beam.
+	native.volumetric_fog_length = outdoor_fog_length
+	camera.rotation = Vector3(deg_to_rad(79.0), 0.0, 0.0)
+	beam.global_transform = camera.global_transform * Transform3D(Basis.IDENTITY, Vector3(0.18, -0.14, -0.31))
+	beam.visible = true
+	var overhead := await capture()
+	var near_lens := _sample_world_pixel(overhead, camera, beam.to_global(Vector3(0.0, 0.0, -0.10))).r
+	var smooth_spill := _sample_world_pixel(overhead, camera, beam.to_global(Vector3(0.0, 0.0, -0.85))).r
+	if "--diagnostics" in OS.get_cmdline_user_args():
+		print("PROBE overhead flashlight near_lens=", near_lens, " spill=", smooth_spill)
+	check(smooth_spill > 0.02 and near_lens <= smooth_spill + 2.0 / 255.0, "Overhead flashlight lights the fog without a hotspot beside the lens")
+	beam.visible = false
 	beam.transform = previous_beam
 	camera.transform = previous_camera
 	material.albedo_color = Color.WHITE

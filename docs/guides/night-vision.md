@@ -31,7 +31,7 @@ Y 控制灰階補光量；實際像素仍受物件材質、場景照明、天氣
 
 `BunkerLighting.create_environment()` 為所有副本建立黑色背景、零環境底光，關閉環境反射填光。原生燈具維持自己的顏色與能量，照明半徑上限 7.5 m，衰減至少 1.6，搭配至少 0.12 m 光源尺寸的陰影及 SSAO 接觸遮蔽。熄燈房的燈管也不發光；鄰房燈光可經敞開門洞照入，實體牆仍遮光。手電筒主光程與電量不變，搬運大型物件時依靠既有亮燈區域及較短距離的灰階輪廓。
 
-手電筒以較窄的主光斑加上較寬、較暗的 `Beam/Spill` 散光構成，兩者都使用陰影與[平方反比距離衰減](https://docs.godotengine.org/en/stable/classes/class_spotlight3d.html#class-spotlight3d-property-spot-attenuation)。主光程維持 24 m、散光 14 m，中心偏中性暖白、散光稍暖；Forward+ 另用徑向漸層 projector 軟化光斑過渡，Compatibility 使用聚光燈本身的角度衰減。沒有加入不受遮擋的發光錐體或環境填光。鏡片材質為每件物品獨立複本，只在實際照明時發光；主光源關閉時，散光與第一人稱複本同步關閉，耗電仍只由原物品計算。
+手電筒以較窄的主光斑加上較寬、較暗的 `Beam/Spill` 散光構成，兩者都會被場景遮擋。主光程 24 m，使用[平方反比距離衰減](https://docs.godotengine.org/en/stable/classes/class_spotlight3d.html#class-spotlight3d-property-spot-attenuation)，中心偏中性暖白。散光稍暖，光程 14 m，採用較緩的距離衰減與較低的表面照明能量，讓燈頭附近的體積霧平滑受光。Forward+ 另用徑向漸層 projector 軟化主光斑過渡，Compatibility 使用聚光燈本身的角度衰減。鏡片材質為每件物品獨立複本，只在實際照明時發光；主光源關閉時，散光與第一人稱複本同步關閉，耗電仍只由原物品計算。
 
 ## 在測試場重載
 
