@@ -8,7 +8,6 @@ func pose(cycle: float, weight: float) -> void:
 	hips.basis = Basis(Vector3.BACK, PI + roll) * Basis(Vector3.RIGHT, deg_to_rad(100)) * hips.basis
 	hips.origin = Vector3(0, 0.48 + sin(breathing * 2.0) * 0.008, -0.40)
 	hips.origin.y += cos(cycle * TAU * 2) * 0.012 * weight
-	hips.origin.z += attack_pulse * 0.10
 	_set_global(bones.pelvis, hips)
 	# Bend back across all three joints; retain the upside-down skull roll.
 	# The face ends slightly upward, rather than returning to an upright head.

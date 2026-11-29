@@ -1,7 +1,6 @@
 extends "res://tests/playgrounds/monster_pursuit_playground.gd"
-## Inspect the new skin pose, or switch to the production chase/attack behavior.
+## Inspect the crawler poses up close beside the standing Raker.
 @export var crawler_scene: PackedScene = preload("res://enemies/crawler.tscn")
-var preview := true
 var angle := 0.5
 var paused := false
 var comparison: Raker
@@ -47,18 +46,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_LEFT: angle -= PI / 4.0
 		KEY_RIGHT: angle += PI / 4.0
 		KEY_SPACE:
-			if preview:
-				paused = not paused
-				monster.get_node("BodyMesh").preview_speed = 0.0 if paused else 1.0
+			paused = not paused
+			monster.get_node("BodyMesh").preview_speed = 0.0 if paused else 1.0
 		KEY_TAB: comparison.visible = not comparison.visible
-		KEY_F4:
-			preview = not preview
-			paused = false
-			monster.set_physics_process(not preview)
-			monster.get_node("BodyMesh").preview_speed = 1.0 if preview else -1.0
 		KEY_R: get_tree().reload_current_scene()
 	_frame_camera()
 
 func _process(_delta: float) -> void:
 	_frame_camera()
-	status.text = "%s | %s\nLeft / Right: orbit | Space: idle / crawl | Tab: original Raker\nF4: preview / live pursuit | R: reset | Player HP: %.0f" % [monster.monster_name.to_upper(), "POSE PREVIEW" if preview else "LIVE AI", player.current_player_health]
+	status.text = "%s\nLeft / Right: orbit | Space: idle / crawl | Tab: Raker | R: reset" % monster.monster_name.to_upper()

@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://world/night_vision_effect.gd" id="22_adaptation"]
 [ext_resource type="Script" path="res://world/white_apparition_encounter.gd" id="23_apparition"]
 [ext_resource type="Script" path="res://world/black_apparition_encounter.gd" id="24_black_apparition"]
+[ext_resource type="Script" path="res://world/crawler_encounter.gd" id="25_crawler"]
 
 [sub_resource type="Resource" id="ProductionProfile"]
 script = ExtResource("19_profile")
@@ -77,4 +78,7 @@ script = ExtResource("23_apparition")
 
 [node name="BlackApparitionEncounter" type="Node3D" parent="."]
 script = ExtResource("24_black_apparition")
+
+[node name="CrawlerEncounter" type="Node3D" parent="."]
+script = ExtResource("25_crawler")
 

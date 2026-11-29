@@ -1,6 +1,6 @@
 # 敵人與遭遇
 
-Raker、油桶人、Slender Speaker、白影、Crawler 原型，以及攀車、選敵與偏行壓迫。程式在 [enemies/](../../enemies/)；偏行判定在 [world/deviation_pressure.gd](../../world/deviation_pressure.gd)。
+Raker、油桶人、Slender Speaker、白影、黑影、Crawler 遭遇，以及攀車、選敵與偏行壓迫。程式在 [enemies/](../../enemies/)；偏行判定在 [world/deviation_pressure.gd](../../world/deviation_pressure.gd)。
 
 ## 功能一覽
 
@@ -11,7 +11,7 @@ Raker、油桶人、Slender Speaker、白影、Crawler 原型，以及攀車、�
 | 油桶人與爆炸 | 正式；油桶偽裝、喚醒追逐、近距離倒數／接觸／致命槍傷爆炸，遮擋與傷害；普通油桶也支援車撞爆炸 | [barrel man](../../enemies/barrel_man.gd)、[explosion](../../enemies/barrel_explosion.gd)、[playground](../../tests/playgrounds/barrel_man_playground.tscn) |
 | Slender Speaker | 正式；霧天森林生成、視覺搜尋／記憶／追蹤、追車與繞車、逐片拆殼、跨車艙伸手、抓取抬升／處決、撞倒樹木；目前無敵 | [giant](../../enemies/slender_speaker/slender_speaker.gd)、[encounter](../../enemies/slender_speaker/slender_speaker_encounter.gd)、[playground](../../tests/playgrounds/slender_speaker_playground.tscn) |
 | 怪物聲音 | 正式；白影、黑影、Raker、油桶人的特徵聲與 Slender Speaker 腳步，決定何時暴露位置 | [footfalls](../../enemies/monster_footfalls.gd)、[monster audio playground](../../tests/playgrounds/monster_audio_playground.tscn) |
-| Crawler／Reverse Crawler | 獨立原型；腹部朝下／朝上爬行姿勢，共用追擊與接觸攻擊，可獨立保存；尚未加入正式隨機生成池 | [crawler](../../tests/playgrounds/crawler_playground.tscn)、[reverse crawler](../../tests/playgrounds/reverse_crawler_playground.tscn) |
+| Crawler／Reverse Crawler | 昏暗或有霧時在戶外遠處橫爬的無傷遭遇，兩種姿勢共用 Raker 外觀和音效 | [遭遇控制器](../../world/crawler_encounter.gd)、[試玩場](../../tests/playgrounds/crawler_encounter_playground.tscn) |
 
 一般怪物會繞行固定物品；設備的支撐被拆毀後會掉落。巨人另有直接砸擊設備的傷害規則，不能將「一般怪物不主動傷害 Item」套用到所有攻擊。細節以 [Monster](../../enemies/monster.gd) 與 [巨人砸擊](../../enemies/slender_speaker/slender_speaker_parked_attack.gd) 為準。
 
@@ -22,6 +22,12 @@ Raker、油桶人、Slender Speaker、白影、Crawler 原型，以及攀車、�
 白影只在白天於戶外現身，出現點在玩家視野外。等待越久，下一次刷新抽中的機率越高。現身後會沿地面追向玩家，無論是否被注視。碰到玩家即致死。首次確認後，直視會依距離扣 SAN，可扣成負值，低於 8 公尺時每秒超過 100。移開視線會立刻停止額外消耗。白影完全離開畫面後會瞬移到另一個畫面外的方位，重新直視後可以再次觸發。完全遮蔽 3 秒或看不見 30 秒後瞬間消失。詳見[白影指南](enemies.md#白影)。
 
 黑影在室內暗處全天可刷新，戶外限 18:00–06:00。黑色身體沿用白影的瘦長骨架，白眼跟著頭部轉向玩家。待機時站在原地，偶爾在畫面外換到另一個暗點。連續直視 2 秒，或手電筒、車燈等局部光源直接照到牠時，黑影會發狂，以 6.5 m/s 跑向玩家。追逐保留白影的上半身動作，雙腳配合位移跑步。失去視線後先追向最後看到的位置，追丟 10 秒並離開畫面後消失。碰到玩家即死，黑影不額外扣 SAN。
+
+### 爬行者遭遇
+
+戶外自然光低於爬行者的門檻，或有效霧量達小霧（含偏離公路的霧）時才能出現。只有陰天、雨、沙塵或常駐遠景霧不會開放遭遇。等待只累計在有正常玩家視角且符合條件的遊玩時間。首次等待約 45–85 秒，成功後間隔約 110–190 秒，找不到路線會稍候再試。同時最多一隻，腹部朝下和朝上各有機會。
+
+路線是有地面支撐和淨空的橫越，兩端選在鏡頭外、遮蔽物後或霧的可見範圍外。深夜會從約 16–18 公尺掠過，微亮時距離拉遠，白天有霧時依霧距調整，最遠約 38 公尺。深夜極弱的補光只照到爬行者，讓輪廓仍可瞥見，並隨距離淡掉。移動播放既有 Raker 腳步，掠過前播放一聲低吼或喀聲。過近、離遠、死亡或轉入獨立室內會清除。場景無戰鬥 AI、碰撞或命中區域，玩家的 HP 與 SAN 照常運作。正式遭遇及倒數隨戶外世界釋放，不納入檢查點。
 
 ### 白影
 
@@ -115,7 +121,7 @@ AI 有遊蕩、追擊、攻擊，另分一般／攀爬移動。地面使用導�
 
 腳下攻擊需追蹤玩家位於下方，且 UnderfootProbe 實際命中可破壞車體結構；不能傷害 Item、玩家或底盤，也不能繞過授權從一般攻擊路徑拆同一支撐面。典型情境是怪物站屋頂、玩家入座下方，怪物拆頂後自己與屋頂附掛物掉落。
 
-RV 撞擊需通過接觸位置的相對速度、表面法線接近方向門檻，傷害為相對接近速度 × 5；擦身不等於有效碰撞。Raker 的死亡流程見〈Raker〉；`Monster` 基底的縮小消失只剩沒有生成入口的 Crawler 使用。掉落物的抽取結果會保留至背包與丟棄物。
+RV 撞擊需通過接觸位置的相對速度、表面法線接近方向門檻，傷害為相對接近速度 × 5；擦身不等於有效碰撞。Raker 的死亡流程見〈Raker〉。掉落物的抽取結果會保留至背包與丟棄物。
 
 來源：[怪物](../../enemies/monster.gd)、[選敵](../../enemies/combat_targeting.gd)、[Raker 場景](../../enemies/raker.tscn)、[玩家](../../player/player.gd)。
 
@@ -213,7 +219,7 @@ Checkpoint 要求 `route_pressure`（timing、RNG）和 `rear_wreck_layout`（�
 
 ### 怪物聲音實作
 
-每種怪物在 `_ready` 掛一個聲音子節點：[白影](../../enemies/white_apparition/white_apparition_audio.gd)、[黑影](../../enemies/black_apparition/black_apparition_audio.gd)、[Raker](../../enemies/raker_audio.gd)、[油桶人](../../enemies/barrel_man_audio.gd)、[Slender Speaker 腳步](../../enemies/slender_speaker/slender_speaker_footsteps.gd)。`Monster` 基底不帶任何聲音，Crawler 因此維持無聲。
+怪物的聲音由各自的腳本處理：[白影](../../enemies/white_apparition/white_apparition_audio.gd)、[黑影](../../enemies/black_apparition/black_apparition_audio.gd)、[Raker](../../enemies/raker_audio.gd)、[油桶人](../../enemies/barrel_man_audio.gd)、[Slender Speaker 腳步](../../enemies/slender_speaker/slender_speaker_footsteps.gd)。爬行者由步態與遭遇控制器直接播放 Raker 的共用音效事件。
 
 - 單發聲由狀態轉換觸發，持續聲每影格依狀態設定音量。白影的提示只在 `emerged` 訊號時播放，換位不播；油桶人的節點第一個 tick 只記錄階段，所以從存檔還原到起身中不會補播。
 - 腳步由 [MonsterFootfalls](../../enemies/monster_footfalls.gd) 把步態片段的播放相位換成著地事件。Raker 與油桶人讀 `AnimationPlayer` 的目前片段與相位，Slender Speaker 讀共用的 `gait_phase()`，黑影讀視覺節點的 `stride_phase()`；換片段時不補步。各節點的 `PLANTS` 表必須對上片段中腳骨最低點的相位，[test_rv_audio](../../tests/test_rv_audio.gd) 從片段重算並比對。

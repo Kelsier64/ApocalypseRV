@@ -1,47 +1,56 @@
-extends "res://enemies/monster_model_visual.gd"
+extends Node3D
 ## Pose the retained Raker skin per instance. Source rig and clips stay untouched.
+const FOOTSTEP: SoundEvent = preload("res://assets/audio/events/raker/step.tres")
 const STRIDE := 0.64
 const STANCE := 0.65
+const SILHOUETTE_LIGHT_ENERGY := 0.085
 var skeleton: Skeleton3D
-var actor: Monster
+var actor: Crawler
 var bones: Dictionary = {}
 var phase := 0.0
 var breathing := 0.0
 var gait_weight := 0.0
-var attack_pulse := 0.0
+var _footfalls := MonsterFootfalls.new({&"crawl": [[0.0, 0], [0.5, 1]]})
+@onready var _sfx := get_node("/root/Sfx")
+@onready var _silhouette: OmniLight3D = $SilhouetteFill
 ## Used only by the inspection scene; negative means actual actor velocity.
 var preview_speed := -1.0
 
 func _ready() -> void:
 	actor = get_parent()
-	for node in $Model.find_children("*", "MeshInstance3D", true, false):
-		meshes.append(node)
-	animation_player = $Model/AnimationPlayer
+	var animation_player: AnimationPlayer = $Model/AnimationPlayer
 	animation_player.stop()
 	animation_player.active = false
 	skeleton = $Model.find_child("Skeleton3D", true, false)
+	for mesh: MeshInstance3D in $Model.find_children("*", "MeshInstance3D", true, false):
+		mesh.layers |= _silhouette.light_cull_mask
 	for index in skeleton.get_bone_count():
 		bones[skeleton.get_bone_name(index)] = index
-	flash_material = StandardMaterial3D.new()
-	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flash_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flash_material.albedo_color = Color(1, 1, 1, 0)
-	actor.attack_landed.connect(_on_attack)
 	pose(0.0, 0.0)
 
-func _on_attack(_target: Node3D, _source: String) -> void:
-	attack_pulse = 1.0
+## A very low fill on the skin keeps a faint shape in fully black conditions.
+## The scene's fog and occlusion still obscure the lit mesh.
+func update_silhouette(eye: Vector3, daylight: float) -> void:
+	var to_eye := eye - global_position
+	var distance_fade := 1.0 - smoothstep(18.0, 27.0, to_eye.length())
+	var dark_fade := 1.0 - smoothstep(0.0, 0.12, daylight)
+	_silhouette.light_energy = SILHOUETTE_LIGHT_ENERGY * distance_fade * dark_fade
+	_silhouette.visible = _silhouette.light_energy > 0.0
+	if not _silhouette.visible: return
+	var toward := to_eye.slide(Vector3.UP).normalized()
+	_silhouette.global_position = global_position + toward * 1.4 + toward.cross(Vector3.UP) + Vector3.UP * 1.6
 
 func _process(delta: float) -> void:
-	if actor.is_dead: return
 	var speed := Vector2(actor.velocity.x, actor.velocity.z).length()
 	if preview_speed >= 0.0: speed = preview_speed
 	breathing += delta
 	gait_weight = move_toward(gait_weight, minf(speed / 0.35, 1.0), delta * 6.0)
 	# During stance, contact retreats at actor speed; swing has a smooth lifted arc.
 	phase = fposmod(phase + speed * STANCE / (STRIDE * $Model.scale.z) * delta, 1.0)
-	attack_pulse = maxf(0.0, attack_pulse - delta * 4.0)
 	pose(phase, gait_weight)
+	var clip := &"crawl" if actor.velocity.length_squared() > 0.01 else &""
+	for side in _footfalls.advance(clip, phase):
+		_sfx.play(FOOTSTEP, actor, Vector3(0.6 if side == 0 else -0.6, 0.3, -0.55))
 
 func pose(cycle: float, weight: float) -> void:
 	skeleton.reset_bone_poses()
@@ -50,7 +59,6 @@ func pose(cycle: float, weight: float) -> void:
 	hips.basis = Basis(Vector3.FORWARD, roll) * Basis(Vector3.RIGHT, deg_to_rad(82)) * hips.basis
 	hips.origin = Vector3(0, 0.55 + sin(breathing * 2.0) * 0.008, -0.40)
 	hips.origin.y += cos(cycle * TAU * 2) * 0.012 * weight
-	hips.origin.z += attack_pulse * 0.10
 	_set_global(bones.pelvis, hips)
 	# Lift the face from the prone torso with a distributed neck bend.
 	for part in ["neck_01", "neck_02", "head"]:

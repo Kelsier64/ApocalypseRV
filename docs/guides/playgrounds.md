@@ -46,7 +46,7 @@ godot --path . --log-file .godot/black-apparition-playground.log res://tests/pla
 
 ## 完整場景目錄（2026-11-02）
 
-以實體檔案及場景腳本盤點：`tests/playgrounds/` 與 `tests/` 根層的本機檔案共 **58 個場景**，包含 **53 個 playground**（51 個頂層、2 個巢狀）及 **5 個檢視／工作坊／review**；其中 **56 個已納入 Git、2 個僅存在本機且被忽略**。下表逐一涵蓋，另列 5 個 `world/` 的遊玩／美術入口。操作依程式核對；本次文件整理未啟動 Godot，不代表這些場景都已完成新版人工驗收。
+以實體檔案及場景腳本盤點：`tests/playgrounds/` 與 `tests/` 根層的本機檔案共 **59 個場景**，包含 **54 個 playground**（52 個頂層、2 個巢狀）及 **5 個檢視／工作坊／review**；其中 **57 個已納入 Git、2 個僅存在本機且被忽略**。下表逐一涵蓋，另列 5 個 `world/` 的遊玩／美術入口。
 
 「正式系統」表示測試場引用正式角色、設備或服務；「主世界」表示使用正式世界或其衍生場景；「獨立實驗」表示視覺／模型研究，不能據此認定已接入主遊戲。即使引用正式系統，測試場仍可能提高 HP、凍結車輛或移除敵人，詳見後文與腳本。
 
@@ -131,7 +131,7 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 | [player_import_v020/playground](../../tests/playgrounds/player_import_v020/playground.tscn) | 獨立 v020 匯入／骨架姿勢研究；無布娃娃 | F1–F8 姿勢、F9 低頭、F10 手部、F11 旁觀、Space TEST 片段、P 截圖；`--capture`。 |
 | [player_ragdoll_v020/playground](../../tests/playgrounds/player_ragdoll_v020/playground.tscn) | 獨立 v020 布娃娃實驗；不是正式死亡入口 | F1–F10 情境、Space 倒下、R 恢復、C 碰撞體、T TEST 片段、WASD；`--replay --quit-replay`。 |
 
-### 怪物、追擊與巨人（10 個）
+### 怪物、追擊與巨人（11 個）
 
 | 場景 | 用途與接入狀態 | 主要操作／模式 |
 |---|---|---|
@@ -142,8 +142,9 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 | [monster_model_playground](../../tests/playgrounds/monster_model_playground.tscn) | 上列正式 Raker 戰鬥近景 | 沿用追擊場；F6 傷害閃白、R 重設。 |
 | [monster_boarding_playground](../../tests/playgrounds/monster_boarding_playground.tscn) | 正式掛車／破門／砸頂；車板 HP 與握力提高方便觀察 | F6 門降至 15 HP、F5 屋頂降至 15 HP、F7 耗盡握力；F2 為腳本車體運動。 |
 | [monster_cabin_playground](../../tests/playgrounds/monster_cabin_playground.tscn) | 正式破口進車／車內追擊；目標板件 15 HP | 預設破側門、F3 屋頂落入、F4 玩家移車外、R 重設；隱藏屋頂外觀但保留碰撞。 |
-| [crawler_playground](../../tests/playgrounds/crawler_playground.tscn) | 正式獨立 Crawler 角色與四肢步態；未加入隨機生成池 | 左右繞看、Space 待機／爬行、Tab Raker 對照、F4 正式追擊、R 重設。 |
-| [reverse_crawler_playground](../../tests/playgrounds/reverse_crawler_playground.tscn) | 獨立腹部朝上 Crawler 變體；未加入隨機生成池 | 與 Crawler 相同操作；不覆蓋原腹部朝下版本。 |
+| [crawler_encounter_playground](../../tests/playgrounds/crawler_encounter_playground.tscn) | 正式爬行者遭遇、第一人稱、日夜和霧 | Esc → Playground 切 Night／Fog／Clear daylight，重播任一種爬行者。 |
+| [crawler_playground](../../tests/playgrounds/crawler_playground.tscn) | 腹部朝下的四肢步態近看 | 左右繞看、Space 待機／爬行、Tab Raker 對照、R 重設。 |
+| [reverse_crawler_playground](../../tests/playgrounds/reverse_crawler_playground.tscn) | 腹部朝上的四肢步態近看 | 與 Crawler 相同操作。 |
 | [barrel_man_playground](../../tests/playgrounds/barrel_man_playground.tscn) | 正式油桶人／油桶爆炸，玩家、車撞、追車及坡面 | F1 動畫、F2 手動、F3 玩家回放、F4 車撞、F5 追車、F7 坡面、F8 感應、F10 普通桶、F11 駕駛 POV。 |
 
 ### 巨人專項與環境美術（6 個已追蹤）
@@ -168,23 +169,17 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 
 段落中的日期與「通過」敘述是當時的結果，不代表現況；目前的自動入口以 [tests/README](../../tests/README.md) 為準。Headless 不驗證畫面、滑鼠捕捉或操作手感。
 
-## Crawler 爬行怪物
+## 爬行者遭遇
 
-`godot --path . --log-file .godot/crawler-playground.log res://tests/playgrounds/crawler_playground.tscn`
+`godot --path . res://tests/playgrounds/crawler_encounter_playground.tscn -- --scenario=Night`
 
-[Crawler](../../enemies/crawler.tscn) 共用原 Raker 的網格、材質與骨架，以獨立姿勢控制器形成腹部朝下、四肢外張的對角交錯步態。原 Raker 場景及 GLB 未修改。Crawler 使用低伏碰撞盒與 Monster 的基本追擊／接觸攻擊，不使用 Raker 抓取或攀車動作，目前未加入隨機生成池。
+使用正式玩家、光照、霧與遭遇邏輯。Night 和 Fog 開場約兩秒後開始找路，Clear daylight 可驗證白天無霧時等待。Esc → Playground 可選情境或重播任一種爬行者，關閉選單後開始。先辨認腳步和叫聲的方向，再試著看到遠處橫越的輪廓。可以追過去確認靠近也不會受傷。
 
-展示場預設原地爬行；左右方向鍵繞看、Space 切待機／爬行、Tab 顯示原 Raker 對照、F4 切正式追擊、R 重設。正式玩家隱藏並固定在場內作為追擊目標，HP 提高以便觀察。
+Night 和 Fog 可加 `--capture`，將固定視角的橫越截圖輸出到 `.godot/crawler-encounter/`。觸發、聲音和清除規則見[爬行者遭遇](../systems/enemies.md#爬行者遭遇)。
 
-2026-10-26：Godot 4.7.2 的正面／側面／踏步 GPU 渲染已檢視；平地追擊檢查確認實際位移、接地與攻擊，`test_item_persistence` 通過 Crawler 與 Raker 的獨立保存／還原。坡面足部貼合、車廂通行及群怪未驗收。
+### 兩種步態近看
 
-### Reverse Crawler 腹部朝上版本
-
-`godot --path . --log-file .godot/reverse-crawler-playground.log res://tests/playgrounds/reverse_crawler_playground.tscn`
-
-[Reverse Crawler](../../enemies/reverse_crawler.tscn) 是另一個獨立場景，共用 Crawler 行為與 Raker 原模型，改為腹部朝上、反向拱背、倒轉頭部並將臉抬向前上方。手掌與腳掌撐地，以對角肢體交錯踏步；原 Crawler 的腹部朝下姿勢保留。展示場操作相同，目前未加入隨機生成池。
-
-2026-10-26：已檢視正面、側面與踏步渲染，檢查平地實際追擊／接地／攻擊，並通過三種怪物的獨立保存／還原測試。坡面、車廂與群怪仍未驗收。
+[Crawler](../../tests/playgrounds/crawler_playground.tscn) 和 [Reverse Crawler](../../tests/playgrounds/reverse_crawler_playground.tscn) 是獨立的步態展示場。左右方向鍵繞看、Space 切換待機／爬行、Tab 顯示 Raker 對照、R 重設。
 
 <a id="pistol"></a>
 
