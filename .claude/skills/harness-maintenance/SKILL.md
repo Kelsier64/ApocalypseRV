@@ -30,7 +30,7 @@ Use only these entry points for agent guidance. Exclude `AGENTS.md` and `.codex/
 
 When agents keep failing at something, fix it at the narrowest level that works: the relevant skill, then CLAUDE.md, then a hook.
 
-Write harness files in English and in the imperative. Docs under `docs/` stay in Traditional Chinese.
+Write harness files in English and in the imperative. Only `GDD.md` and `docs/plans/` are in Traditional Chinese; other docs are in English (see `docs-maintenance`).
 
 ## After changing
 

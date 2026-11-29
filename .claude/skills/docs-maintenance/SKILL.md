@@ -50,7 +50,7 @@ Before editing a system, read its `docs/systems/` file. If a statement there dis
 - Do not hard-code values that drift (versions, test counts, file counts). Name the constant or file that holds them.
 - Do not copy a rule into a second document. Link to the one place that holds it.
 - Keep paragraphs short and one topic per section. Link to code instead of restating it.
-- Write docs in Traditional Chinese, agent instructions in English, and in-game text in English.
+- Write `GDD.md` and `docs/plans/` in Traditional Chinese, because the user reads them. Write every other doc (`docs/systems/`, `docs/guides/`, `docs/README.md`, `architecture.md`, `ISSUES.md`, READMEs) in English, as well as agent instructions and in-game text.
 - Name plan files by topic, without a date.
 - The system files were merged from older documents and still carry dated paragraphs and version labels. Rewrite the section you touch; do not copy that style.
 
