@@ -4,6 +4,8 @@ All portable objects use the same Item contract, including scrap, oil barrels, b
 
 ## Features
 
+See the [item catalog](item-catalog.md) for current item sizes, weights, durability, RV requirements, recipes, salvage yields, save registrations, and icons.
+
 | Feature | Scope | Source | Playground |
 |---|---|---|---|
 | Items | Shared pickup, throwing, durability, mounting, and release behavior | [Item](../../props/item.gd), [ItemDefinition](../../core/item_definition.gd), [ItemState](../../core/item_state.gd) | [item](../../tests/playgrounds/item_playground.tscn) |
@@ -149,5 +151,6 @@ Six slots at the bottom of the screen show the inventory. Each slot uses a pre-r
 - For a craftable item, create a `*_recipe.tres` in `equipment/` and add it to [RecipeCatalog.all()](../../equipment/recipe_catalog.gd). Use a unique recipe ID, a matching output scene and name, and existing material names for costs.
 - For an edible item, use [FoodDefinition](../../core/food_definition.gd) in the scene, then add the scene and the same definition to [FoodCatalog](../../core/food_catalog.gd).
 - To substitute a small item for ordinary scavenge scrap, add its scene to [ScavengeLoot.SCENES](../../core/scavenge_loot.gd). The loot name comes directly from the scene.
+- Regenerate the [item catalog](item-catalog.md) after importing the updated resources. Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/item-index.ps1 -Write`.
 
-[test_item_catalog](../../tests/test_item_catalog.gd) checks registrations against their scenes. [item-index.ps1](../../scripts/agent/item-index.ps1) prints a current Markdown table from imported resources. Use `./scripts/agent/item-index.ps1 'battery'` to filter by name or path.
+[test_item_catalog](../../tests/test_item_catalog.gd) checks registrations against their scenes and compares the generated table with the committed catalog. [item-index.ps1](../../scripts/agent/item-index.ps1) also prints the table to stdout. Use `./scripts/agent/item-index.ps1 'battery'` to filter by name or path.

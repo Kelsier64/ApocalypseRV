@@ -1,6 +1,8 @@
 extends SceneTree
 
 const ITEM_SCENES := preload("res://scripts/agent/item_scene_data.gd")
+const ITEM_INDEX := preload("res://scripts/agent/item_index.gd")
+const CATALOG_PATH := "res://docs/systems/item-catalog.md"
 const ITEM_NAMES_SCRIPT: Script = preload("res://core/item_names.gd")
 const NAMED_MATERIALS := [ItemNames.METAL_PARTS, ItemNames.UNREFINED_FUEL, ItemNames.UNKNOWN_MATERIAL]
 # RVStructurePanel roots never enter the Item scan. Vehicle snapshots manage
@@ -35,11 +37,27 @@ func run() -> void:
 	_check_registrations(items, names)
 	_check_recipes(items, material_names)
 	_check_loot(items)
+	_check_catalog_markdown(items)
 	if failures.is_empty():
 		print("PASS: Item catalog (%d item scenes, %d recipes)" % [items.size(), RecipeCatalog.all().size()])
 	else:
 		for message in failures: push_error("FAIL: " + message)
 	quit(0 if failures.is_empty() else 1)
+
+func _check_catalog_markdown(items: Dictionary) -> void:
+	var generated := ITEM_INDEX.markdown(items)
+	var committed := FileAccess.get_file_as_string(CATALOG_PATH).replace("\r\n", "\n").replace("\r", "\n")
+	if generated == committed:
+		return
+	var expected_lines := generated.split("\n")
+	var actual_lines := committed.split("\n")
+	for i in maxi(expected_lines.size(), actual_lines.size()):
+		var expected := expected_lines[i] if i < expected_lines.size() else "<end of file>"
+		var actual := actual_lines[i] if i < actual_lines.size() else "<end of file>"
+		if i >= expected_lines.size() or i >= actual_lines.size() or expected != actual:
+			check(false, "%s differs at line %d. Regenerate with `%s`.\nExpected: %s\nFound:    %s" % [
+				CATALOG_PATH, i + 1, ITEM_INDEX.REGENERATE_COMMAND, expected, actual])
+			return
 
 func _check_registrations(items: Dictionary, names: Dictionary) -> void:
 	for entry in SaveSceneCatalog.PROPS:

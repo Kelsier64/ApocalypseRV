@@ -125,7 +125,7 @@ function Invoke-GodotCheck([string]$Name, [string[]]$ExtraArguments, [bool]$Requ
     Write-Host ("{0}: {1} ({2:N2}s)" -f $status, $Name, $elapsed.Elapsed.TotalSeconds)
     if ($status -ne 'PASS') {
         Write-Host $detail
-        Get-Content -LiteralPath $log -Tail 30 | Write-Host
+        Get-Content -LiteralPath $log -Encoding UTF8 -Tail 30 | Write-Host
     }
     if ($status -eq 'PASS') { return }
     # Import failures and orphaned descendants invalidate later checks.

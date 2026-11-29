@@ -25,6 +25,7 @@ Each system has one file with three sections (Features, Rules and values, and Im
 | [Opening](systems/opening.md) | Two-room tutorial base, disabled RV preparation, garage exit, and departure |
 | [Player](systems/player.md) | Movement, stamina, health and death, dismemberment, hunger, SAN, and body printing |
 | [Items](systems/items.md) | Item contracts, inventory, fixed placement and support, storage, and held items |
+| [Item catalog](systems/item-catalog.md) | Generated item stats, recipes, salvage yields, save registrations, and icons |
 | [RV](systems/rv.md) | Chassis, driving, tires, engine, body panels, construction, and vehicle damage |
 | [Economy](systems/economy.md) | Fuel, power, materials, salvage, crafting, recipes, and onboard tablet |
 | [World](systems/world.md) | World entry points, generation, roads and terrain, streaming, detail layers, and highway generation |
