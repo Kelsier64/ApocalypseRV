@@ -347,6 +347,9 @@ func _exercise_socket_durability(world: Node3D, rv: Chassis) -> void:
 	check(removed.state.id == battery_id and removed.state.condition == 37.0 and removed.state.battery.charge == 23.0 and ItemState.valid(removed.scene_path, removed.state), "Battery removal keeps valid ID, durability and charge")
 	check(removed.scene_path == "res://props/battery_large.tscn", "Battery slot removal preserves the original battery scene")
 	check(removed.name == battery_name, "Battery slot removal preserves the battery variant's name")
+	var removed_template := load(removed.scene_path).instantiate() as Item
+	check(removed.is_large == removed_template.is_large, "Battery slot removal preserves the battery variant's size")
+	removed_template.free()
 	check(removed.state.recycle_result == {ItemNames.METAL_PARTS: 3} and not removed.state.enabled, "Battery slot preserves decided recycling output and enabled state")
 	player.inventory.items.clear()
 	player.refresh_inventory()

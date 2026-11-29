@@ -2,9 +2,11 @@
 
 # 物品目錄
 
+「設備」欄對應 `ItemDefinition.requires_rv_connection`：用設備的搬運姿勢，生成在 RV 上時自動固定；不代表離開 RV 就不能運作。
+
 ## 設備
 
-| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 需連接房車 | 配方 | 回收產出 | 可存檔 | 有圖示 |
+| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
 | Battery socket | res://rv/battery_socket.tscn | 大型 | 10.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Bed | res://equipment/bed.tscn | 大型 | 24.0 | 120.0 | 是 | rv_bunk（材料 6 × Metal Parts、耗電 2.0、6.0 秒） | 2.0 × Metal Parts | 是 | 是 |
@@ -22,7 +24,7 @@
 
 ## 食物
 
-| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 需連接房車 | 配方 | 回收產出 | 可存檔 | 有圖示 |
+| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
 | Beef Jerky | res://props/food/beef_jerky.tscn | 小型 | 0.15 | 40.0 | 否 | — | — | 是 | 是 |
 | Canned Food | res://props/food/canned_food.tscn | 小型 | 0.4 | 40.0 | 否 | — | — | 是 | 是 |
@@ -30,7 +32,7 @@
 
 ## 回收物
 
-| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 需連接房車 | 配方 | 回收產出 | 可存檔 | 有圖示 |
+| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
 | Bent Steel Plate | res://props/scavenge_loot/bent_steel_plate.tscn | 小型 | 6.0 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
 | Broken Pipe Elbow | res://props/scavenge_loot/broken_pipe_elbow.tscn | 小型 | 5.0 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
@@ -48,16 +50,16 @@
 
 ## 物品
 
-| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 需連接房車 | 配方 | 回收產出 | 可存檔 | 有圖示 |
+| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
 | Battery | res://props/battery.tscn | 小型 | 15.0 | 100.0 | 否 | battery（材料 4 × Electronic Scrap, 6 × Metal Parts、耗電 2.0、6.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Electronic Compass | res://props/electronic_compass.tscn | 小型 | 0.45 | 100.0 | 否 | electronic_compass（材料 3 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Engine Repair Kit | res://props/engine_repair_kit.tscn | 小型 | 3.0 | 100.0 | 否 | engine_repair_kit（材料 1 × Electronic Scrap, 5 × Metal Parts、耗電 1.0、4.0 秒） | 1.0 × Metal Parts | 是 | 是 |
 | Field Terminal | res://props/field_terminal.tscn | 小型 | 0.62 | 100.0 | 否 | field_terminal（材料 3 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
-| Flashlight | res://props/flashlight.tscn | 小型 | 0.5 | 100.0 | 否 | flashlight（材料 2 × Electronic Scrap, 3 × Metal Parts、耗電 1.0、3.0 秒） | — | 是 | 是 |
+| Flashlight | res://props/flashlight.tscn | 小型 | 0.5 | 100.0 | 否 | flashlight（材料 2 × Electronic Scrap, 3 × Metal Parts、耗電 1.0、3.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Gasoline Can | res://props/gas_can.tscn | 小型 | 5.0 | 100.0 | 否 | gasoline（材料 2 × Metal Parts, 5 × Unrefined Fuel、耗電 0.6、2.0 秒） | 0.0–1.0 × Metal Parts, 1.0–3.0 × Unrefined Fuel | 是 | 是 |
 | Gasoline Can (Empty) | res://props/gas_can_empty.tscn | 小型 | 5.0 | 100.0 | 否 | — | 0.0–1.0 × Metal Parts | 是 | 是 |
-| Large Capacity Battery | res://props/battery_large.tscn | 小型 | 30.0 | 100.0 | 否 | battery_large（材料 8 × Electronic Scrap, 10 × Metal Parts、耗電 4.0、10.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Large Capacity Battery | res://props/battery_large.tscn | 大型 | 30.0 | 100.0 | 否 | battery_large（材料 8 × Electronic Scrap, 10 × Metal Parts、耗電 4.0、10.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Oil Barrel | res://props/oil_barrel.tscn | 大型 | 20.0 | 100.0 | 否 | — | 0.0–1.0 × Electronic Scrap, 1.0–4.0 × Metal Parts, 10.0–20.0 × Unrefined Fuel | 是 | 是 |
 | Pistol | res://props/pistol.tscn | 小型 | 0.85 | 100.0 | 否 | pistol（材料 4 × Electronic Scrap, 12 × Metal Parts、耗電 3.0、8.0 秒） | 2.0 × Metal Parts | 是 | 是 |
 | Pistol Ammo | res://props/pistol_ammo.tscn | 小型 | 0.32 | 60.0 | 否 | pistol_ammo（材料 4 × Metal Parts, 2 × Unrefined Fuel、耗電 1.0、3.0 秒） | 1.0 × Metal Parts | 是 | 是 |

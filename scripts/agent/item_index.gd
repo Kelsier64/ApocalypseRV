@@ -3,7 +3,7 @@ extends SceneTree
 const ITEM_SCENES := preload("res://scripts/agent/item_scene_data.gd")
 const EMPTY := "—"
 const REGENERATE_COMMAND := "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/item-index.ps1 -Write"
-const TABLE_HEADER := "| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 需連接房車 | 配方 | 回收產出 | 可存檔 | 有圖示 |"
+const TABLE_HEADER := "| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |"
 const TABLE_DIVIDER := "| --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |"
 
 func _init() -> void: run.call_deferred()
@@ -48,6 +48,7 @@ static func markdown(items: Dictionary, filter: String = "") -> String:
 	var sections := PackedStringArray([
 		"> 此檔案由程式產生，請勿手動編輯。請執行 `%s` 重新產生。" % REGENERATE_COMMAND,
 		"# 物品目錄",
+		"「設備」欄對應 `ItemDefinition.requires_rv_connection`：用設備的搬運姿勢，生成在 RV 上時自動固定；不代表離開 RV 就不能運作。",
 	])
 	for group in rows:
 		if rows[group].is_empty() and not filter.is_empty():

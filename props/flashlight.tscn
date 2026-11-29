@@ -56,6 +56,7 @@ height = 0.3
 script = ExtResource("1_script")
 mass = 0.5
 item_name = "Flashlight"
+scrap_yields = {"Electronic Scrap": Vector2(1, 1), "Metal Parts": Vector2(1, 1)}
 hold_position = Vector3(0.15, -0.03, -0.05)
 hold_rotation = Vector3(-90, 0, 0)
 
