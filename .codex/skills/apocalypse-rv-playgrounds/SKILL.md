@@ -19,7 +19,7 @@ description: Build, convert, launch, or check ApocalypseRV Godot playgrounds (te
 
 For added or changed playgrounds, load each affected scenario headless and exercise changed Playground controls. Use an existing check or a temporary harness under `.godot/` with `godot --headless --path . --fixed-fps 60 -s res://.godot/<check>.gd`. Confirm expected state and inspect the log for errors and warnings. Run the covering game tests if game code changed.
 
-For a fixed visual, use the scene's `--capture` mode with a renderer and open the relevant PNGs. When adding capture support, wait for two `RenderingServer.frame_post_draw` frames before saving each shot. Keep logs and captures under `.godot/`. Keep capture and scripted replay opt-in so the default entry is playable. See the [launch and capture guide](../../../docs/guides/playgrounds.md#啟動與固定截圖).
+For a fixed visual, use the scene's `--capture` mode with a renderer and open the relevant PNGs. When adding capture support, wait for two `RenderingServer.frame_post_draw` frames before saving each shot. Keep logs and captures under `.godot/`. Keep capture and scripted replay opt-in so the default entry is playable. See the [launch and capture guide](../../../docs/guides/playgrounds.md#launch-and-capture).
 
 ## Launch for the user
 

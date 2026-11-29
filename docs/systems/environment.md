@@ -150,7 +150,7 @@ During the tutorial, the menu provides additional options to restart the stage o
 - F12 toggles the entire HUD.
 - The interface is based on 1280×720 and scales with the window. When the window is very small, the overall size is reduced, but at least 960×540 layout space is retained. Adjusting 3D resolution does not affect the clarity of the interface.
 - Backpack slots, health, and driving information use the same style of dark background, gray-white text, and dark yellow selection box. The tablet uses its own monospace terminal style.
-- Quick access bar see [items](items.md#快捷欄).
+- Quick access bar see [items](items.md#hotbar).
 
 ## Implementation contracts
 

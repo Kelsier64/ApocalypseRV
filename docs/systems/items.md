@@ -1,153 +1,153 @@
-# 物品與背包
+# Items and inventory
 
-所有能搬的東西都是同一種物品：廢料、油桶、電池、輪胎、引擎，連拆解機與工作台這些設備也是。這份文件說明物品的共用規則、背包、固定放置與支撐、車上倉庫，以及手電筒、指南針、手槍等手持物。設備各自的功能見 [rv](rv.md) 與 [economy](economy.md)，食物與玩家狀態見 [player](player.md)。
+All portable objects use the same Item contract, including scrap, oil barrels, batteries, tires, engines, and equipment such as recyclers and workbenches. This document covers common item rules, inventory, fixed placement and support, onboard storage, and handheld items such as the flashlight, compass, and pistol. See [rv](rv.md) and [economy](economy.md) for equipment functions and [player](player.md) for food and player state.
 
-## 功能一覽
+## Features
 
-| 功能 | 範圍 | 來源 | 測試場 |
+| Feature | Scope | Source | Playground |
 |---|---|---|---|
-| 物品 | 拾取、丟棄、耐久、固定與掉落的共用行為 | [Item](../../props/item.gd)、[ItemDefinition](../../core/item_definition.gd)、[ItemState](../../core/item_state.gd) | [item](../../tests/playgrounds/item_playground.tscn) |
-| 背包 | 六格，每件一格，不堆疊 | [PlayerInventory](../../player/player_inventory.gd)、[inventory_ui.gd](../../player/inventory_ui.gd) | |
-| 固定放置 | 預覽、旋轉、微調、確認與拆卸 | [equipment_placement.gd](../../player/equipment_placement.gd)、[PlacementRules](../../core/placement_rules.gd) | |
-| 支撐與掉落 | 物品記得自己固定在誰身上；支撐沒了就掉下來 | [ItemMount](../../core/item_mount.gd) | |
-| 車上倉庫 | 每輛車一份道具倉庫，經由道具箱存取 | [item_box.gd](../../equipment/item_box.gd)、`Chassis.stored_items` | |
-| 回收物 | 具名的廢料外觀，由生成位置決定是哪一款 | [ScavengeLoot](../../core/scavenge_loot.gd)、`props/scavenge_loot/` | |
-| 手電筒 | 手持照明，電量有限 | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
-| 電子指南針 | 指向最近的巨型避難所 | [electronic_compass.gd](../../props/electronic_compass.gd)、[BuildingLocator](../../core/building_locator.gd) | |
-| 野外終端 | 手持顯示玩家狀態與時間 | [field_terminal.gd](../../props/field_terminal.gd) | |
-| 短波收音機 | 間歇收到廣播與干擾訊號，聲音從實體道具傳出 | [shortwave_radio.gd](../../props/shortwave_radio.gd) | [player_carry](../../tests/playgrounds/player_carry_playground.tscn) |
-| 手槍與彈藥 | 單發射擊、瞄準、換彈 | [player_weapon.gd](../../player/player_weapon.gd)、[PistolRules](../../core/pistol_rules.gd) | [pistol](../../tests/playgrounds/pistol_playground.tscn) |
+| Items | Shared pickup, throwing, durability, mounting, and release behavior | [Item](../../props/item.gd), [ItemDefinition](../../core/item_definition.gd), [ItemState](../../core/item_state.gd) | [item](../../tests/playgrounds/item_playground.tscn) |
+| Inventory | Six slots, one item per slot, no stacking | [PlayerInventory](../../player/player_inventory.gd), [inventory_ui.gd](../../player/inventory_ui.gd) | |
+| Fixed placement | Preview, rotation, fine adjustment, confirmation, and removal | [equipment_placement.gd](../../player/equipment_placement.gd), [PlacementRules](../../core/placement_rules.gd) | |
+| Support and falling | Items track their mounting support and fall when it is lost | [ItemMount](../../core/item_mount.gd) | |
+| Onboard storage | One item store per vehicle, accessed through item boxes | [item_box.gd](../../equipment/item_box.gd), `Chassis.stored_items` | |
+| Scavenge loot | Named scrap appearances determined by spawn location | [ScavengeLoot](../../core/scavenge_loot.gd), `props/scavenge_loot/` | |
+| Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
+| Electronic compass | Points toward the nearest Megashelter | [electronic_compass.gd](../../props/electronic_compass.gd), [BuildingLocator](../../core/building_locator.gd) | |
+| Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |
+| Shortwave radio | Intermittent broadcasts and interference play from the physical item | [shortwave_radio.gd](../../props/shortwave_radio.gd) | [player_carry](../../tests/playgrounds/player_carry_playground.tscn) |
+| Pistol and ammunition | Single shots, aiming, and reloading | [player_weapon.gd](../../player/player_weapon.gd), [PistolRules](../../core/pistol_rules.gd) | [pistol](../../tests/playgrounds/pistol_playground.tscn) |
 
-自動測試：[test_item_player.gd](../../tests/test_item_player.gd) 涵蓋拾取、放置、支撐與手持物；[test_item_persistence.gd](../../tests/test_item_persistence.gd) 涵蓋物品狀態的保存；[test_pistol.gd](../../tests/test_pistol.gd) 涵蓋手槍。
+[test_item_player.gd](../../tests/test_item_player.gd) covers pickup, placement, support, and held items. [test_item_persistence.gd](../../tests/test_item_persistence.gd) covers item persistence, and [test_pistol.gd](../../tests/test_pistol.gd) covers the pistol.
 
-## 規則與數值
+## Rules and values
 
-### 背包
+### Inventory
 
-- 背包有 `PlayerInventory.MAX_SLOTS` 格。每件物品佔一格，不堆疊。
-- 物品分小型與大型。大型物品要用雙手，背包裡最多一件；撿起後自動選取，而且鎖住欄位切換，直到丟掉、用掉或存進倉庫。
-- 手上拿著大型物品時不能攀爬，也不能駕駛。攀爬途中拿到大型物品會安全脫離，回到一般移動。
-- 哪些物品是大型由各自的 `ItemDefinition.is_large` 決定。油桶、引擎、屍體與大多數設備是大型；輪胎、電池與教學終端是小型。
-- 駕駛時畫面不顯示背包欄。
+- The inventory has `PlayerInventory.MAX_SLOTS` slots. Each item takes one slot and items cannot stack.
+- Items are small or large. Large items take both hands, and the inventory can hold at most one. Picking it up selects it automatically and locks slot changes until it is thrown, used, or stored.
+- Holding a large item prevents climbing and driving. Receiving one during a climb safely detaches the player and returns them to normal movement.
+- Each item's `ItemDefinition.is_large` determines its size class. Oil barrels, engines, bodies, and most equipment are large. Tires, batteries, and the tutorial terminal are small.
+- The inventory bar is hidden while driving.
 
-### 拾取與丟棄
+### Pickup and throwing
 
-- 散落的物品按 E 撿起，按 G 丟出手上選取的物品。
-- 撿不起來的情況：背包滿了、已經有一件大型物品、手臂不能用、物品正在被設備處理，或玩家不在一般操作狀態。
-- 固定住的物品要長按 F 兩秒才能拆下來收進背包。
+- Press E to pick up a loose item and G to throw the selected held item.
+- Pickup is blocked by a full inventory, another large item already carried, an unusable arm, equipment processing the item, or the player being outside normal control.
+- Hold F for two seconds to detach a fixed item and put it in inventory.
 
-### 固定放置
+### Fixed placement
 
-- 手持物品時短按 F 進入放置預覽。預覽期間物品仍在背包裡，手上的模型暫時隱藏，只顯示目標位置的輪廓。
-- 預覽中：Q／E 旋轉，方向鍵微調位置，R 切換貼面或直立，左鍵確認，右鍵或 Esc 取消。按 G 會先取消預覽再把物品丟出去。
-- 確認成功後物品才離開背包。取消時物品留在背包，恢復手持顯示。
-- 可以固定在地形、靜態建築、車殼的固定部位，以及其他已經固定好的物品上。
-- 不能固定在散落的物品、角色、會動的門扇與坡板上，也不能和其他東西重疊。有些設備要求保持直立，或要求前方留出操作空間（`ItemDefinition.requires_upright`、`placement_clearance`）。
-- 設備要固定在 RV 上、沒有損壞而且啟用中才會運作。
+- Tap F while holding an item to preview placement. The item stays in inventory. Its held model hides temporarily and the outline appears at the target position.
+- In preview, Q/E rotate, the arrow keys move in small steps, and R switches between surface alignment and upright placement. Left-click confirms, and right-click or Esc cancels. Pressing G cancels the preview before throwing the item.
+- The item leaves inventory only after successful confirmation. Canceling keeps it in inventory and restores the held model.
+- Items can mount on terrain, static buildings, fixed parts of the vehicle body, and other fixed items.
+- Loose items, characters, moving door leaves, and ramps cannot support fixed placement. Placement also cannot overlap other objects. Some equipment must stay upright or have operating clearance in front (`ItemDefinition.requires_upright` and `placement_clearance`).
+- Equipment operates only while mounted to the RV, undamaged, and enabled.
 
-### 支撐與掉落
+### Support and falling
 
-- 固定的物品記得自己的支撐是誰：車殼的某一片、地面，或下面另一件物品。
-- 支撐被拆掉或毀掉時，上面的物品停止運作並掉下來，帶著支撐點當時的速度。疊在它上面的物品也跟著各自掉落。
-- 掉下來的物品保留原本的身分、耐久、電量與內容，可以再撿起來或重新固定。掉落本身不造成損傷。
-- 設備被拆下或掉落時只收尾一次：工作台退回還沒做完的材料，拆解機吐出還沒處理完的東西。
+- A fixed item remembers its support, such as a body panel, the ground, or another item underneath it.
+- If the support is removed or destroyed, the item stops operating and falls with the velocity of its support point at that moment. Items stacked on it fall separately.
+- Fallen items retain their identity, durability, charge, and contents, and can be picked up or fixed in place again. Falling itself does no damage.
+- Equipment runs its shutdown once when removed or dropped. The workbench refunds materials for unfinished work, and the recycler ejects unprocessed items.
 
-### 耐久與損壞
+### Durability and damage
 
-- 每件物品有自己的耐久。耐久歸零時設備停止運作，大多數物品會直接消失。
-- 物品不受一般怪物攻擊影響。例外是 Slender Speaker 的砸擊，見 [enemies](enemies.md)。
+- Each item has its own durability. Equipment stops working at zero durability, and most items disappear outright.
+- Ordinary monster attacks leave items unharmed. See [enemies](enemies.md) for the Slender Speaker smash exception.
 
-### 車上倉庫
+### Onboard storage
 
-- 每輛車有一份道具倉庫，容量是 `Chassis.item_capacity`。每件物品佔一格，存進去再拿出來仍是同一件，耐久與電量不變。
-- 倉庫屬於車，不屬於道具箱。同一輛車上的道具箱開的是同一份倉庫；拆掉或弄壞道具箱不會帶走裡面的東西，只是暫時拿不到。
-- 開箱不耗電。倉庫滿了、背包滿了，或背包已有大型物品時，轉移會被拒絕，物品留在原處。
-- 材料（金屬、電子廢料等）是車上的數值庫存，不佔倉庫格，見 [economy](economy.md)。
+- Each vehicle has one item store with `Chassis.item_capacity` slots. Every item takes one slot. Storing and retrieving it preserves its identity, durability, and charge.
+- The vehicle owns storage. All item boxes on that vehicle open the same store. Removing or breaking a box leaves the items in storage but temporarily prevents access through that box.
+- Opening the box costs no power. A full store, a full inventory, or a large item already in inventory can block a transfer. The item stays where it was.
+- Materials such as metal and electronic scrap are vehicle resource counts that take no item slots. See [economy](economy.md).
 
-### 回收物
+### Scavenge loot
 
-野外的廢料有幾種具名的外觀（`ScavengeLoot.SCENES`）。同一個生成位置永遠是同一款，由位置的識別字串決定，不消耗生成用的亂數。教學倉庫另有六款固定的回收物，見 [opening](opening.md#warehouse-spare-supplies)。
+Wilderness scrap has several named appearances (`ScavengeLoot.SCENES`). A spawn location always uses the same variant, chosen from its identifier without consuming generation RNG. The tutorial warehouse has six fixed scrap variants of its own. See [opening](opening.md#warehouse-spare-supplies).
 
-### 手電筒
+### Flashlight
 
-- 選取在手上時按右鍵開關。光束從燈頭沿視線方向照出，抬頭和低頭時都跟著轉，並會被牆擋住。外圍散光也會照亮霧氣。
-- 只有實際拿在手上亮著時才耗電，滿電可以亮 `Flashlight.DRAIN_SECONDS` 秒。電用完就熄滅，目前不能充電，也不能換電池。
-- 切換物品、收起、丟掉或存進倉庫都會關燈。操作介面、轉場、入座與死亡期間不照明也不耗電。
-- 被怪物抓住時，原本亮著的手電筒會繼續亮著並照向怪物；原本關著的不會自己打開。
-- 手上拿著大型物品時不能用手電筒。
-- 取得方式：工作台製作，或單間車庫的起始物資。教學基地不提供。
+- Right-click to toggle it while selected and held. The beam originates at the head of the flashlight and follows the player's view as they look up or down. Walls block it, and the spill also lights the fog.
+- The flashlight drains only while held and emitting light. A full battery lasts `Flashlight.DRAIN_SECONDS` seconds. It turns off when empty, and recharging and battery replacement are currently unavailable.
+- Switching items, putting it away, throwing it, or storing it turns it off. There is no illumination or drain while using an interface, transitioning, seated, or dead.
+- If grabbed by a monster with the flashlight on, it stays lit and points at the monster. A flashlight that was off stays off.
+- The flashlight is unavailable while the player holds a large item.
+- Craft it at the workbench or take one from the single-room garage starting supplies. The tutorial base does not supply one.
 
-### 電子指南針
+### Electronic compass
 
-- 選取在手上時自動搜尋，顯示最近一座巨型避難所的方向與水平距離，包含還沒載入的。搜尋範圍是 `BuildingLocator.SIGNAL_RANGE`。
-- 搜尋中顯示 `SCANNING`。範圍內沒有目標，或玩家在室內副本裡，顯示 `NO SIGNAL`。
-- 不耗電。取得方式：教學倉庫有一個，或工作台製作。
+- Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The range is `BuildingLocator.SIGNAL_RANGE`.
+- It displays `SCANNING` during a search. It displays `NO SIGNAL` if there is no target in range or the player is in an indoor instance.
+- It uses no power. Get one from the tutorial warehouse or craft it at the workbench.
 
-### 野外終端
+### Field terminal
 
-選取在手上時，螢幕顯示生命、體力、飢餓、SAN，以及遊戲內的日期與時間。在室內副本裡沿用外面世界的時鐘。取得方式：教學倉庫有一個，或工作台製作。
+When selected and held, its screen displays health, stamina, hunger, SAN, and the in-game date and time. It uses the outdoor world's clock in indoor instances. Get one from the tutorial warehouse or craft it at the workbench.
 
-### 短波收音機
+### Shortwave radio
 
-- 用工作台製作 `Shortwave Radio`。手持時按右鍵開關，固定放置後對它按 E 開關。琥珀色燈亮起代表開機。
-- 開機後先等一小段時間，再收到主管用詞庫拼出的廣播或載波音；廣播內容、模板與字幕規則見[車內調度喇叭](rv.md#onboard-dispatch-speaker)。持續收聽時，每段結束後等隨機時長，相鄰兩段會使用不同的音檔。短波收音機與調度喇叭共用[曲目與排程](../../core/audio/broadcast_schedule.tscn)，各自抽取 `BroadcastSchedule.FIRST_SIGNAL_DELAY` 和 `SIGNAL_GAP` 範圍內的延遲。手持收音機的收訊不受路線壓力影響。
-- 聲音隨距離衰減。丟在地上或固定放置時仍能播放。收進背包欄後安靜，再拿在手上時依原本的開關位置恢復。收音機使用內部電源。
+- Craft a `Shortwave Radio` at the workbench. Right-click while holding it or press E while aiming at it after fixed placement to toggle it. An amber light indicates that it is on.
+- After a short delay, the radio receives a supervisor broadcast assembled from the word bank or a carrier tone. See the [onboard dispatch speaker](rv.md#onboard-dispatch-speaker) for broadcast content, templates, and caption rules. When left on, the radio waits a random interval after each segment and plays a different audio file from the previous one. The radio and dispatch speaker share a [playlist and schedule](../../core/audio/broadcast_schedule.tscn), but each draws its own delays from `BroadcastSchedule.FIRST_SIGNAL_DELAY` and `SIGNAL_GAP`. Route pressure does not affect handheld radio reception.
+- Sound attenuates with distance. A radio on the ground or mounted can keep playing. It goes quiet in an inventory slot and resumes according to its original power-switch position when held again. It has its own power supply.
 
-### 手槍
+### Pistol
 
-- 左鍵單發，按住右鍵瞄準，R 換彈。放置預覽中的 R 仍然是切換放置模式。
-- 彈匣容量、每盒彈數、傷害、射擊間隔、射程與換彈時間都在 `PistolRules`。沒有穿透，也沒有爆頭加成。
-- 彈藥盒每盒佔一格。換彈完成時依背包順序從彈藥盒補滿，空盒自動移除。
-- 射擊需要至少一隻可用的手臂，換彈需要兩隻。
-- 不能開槍的情況：衝刺、攀爬、趴著移動、入座、操作介面、放置預覽、被抓住。這些情況也會中斷換彈，不扣彈。趴著不動時可以開槍。
-- 槍聲不會引來敵人。在戶外開槍有回音，越遠聽越明顯；在車廂內或室內開槍沒有。
-- 取得方式：工作台製作，或單間車庫的起始物資。教學基地不提供，野外也不會生成。
-- 各種怪物中彈的反應見 [enemies](enemies.md)。
+- Left-click fires a single shot, holding right-click aims, and R reloads. During placement preview, R still switches the placement mode.
+- `PistolRules` defines magazine capacity, rounds per box, damage, shot interval, range, and reload time. Shots have no penetration or headshot bonus.
+- Each ammo box takes one slot. When reloading finishes, it fills the magazine from boxes in inventory order and removes any empty boxes automatically.
+- Firing takes at least one usable arm. Reloading takes two.
+- Firing is blocked while sprinting, climbing, moving prone, seated, using an interface, in placement preview, or grabbed. These states also interrupt a reload without spending ammunition. The player can fire while prone and stationary.
+- Gunfire does not attract enemies. Outdoor shots have an echo that becomes more apparent at a distance. Shots in the RV cabin or indoors have no echo.
+- Craft it at the workbench or take one from the single-room garage starting supplies. The tutorial base does not supply one, and none spawn in the wilderness.
+- See [enemies](enemies.md) for each monster's reaction to being shot.
 
-### 快捷欄
+### Hotbar
 
-畫面底部六格顯示背包。每格是物品模型的預先拍好的圖示，選取的格子有金色框線，物品名稱顯示在該格上方。大型物品標示 `2H`；手電筒顯示電量與開關；手槍與彈藥盒顯示剩餘彈數。
+Six slots at the bottom of the screen show the inventory. Each slot uses a pre-rendered item model icon. The selected slot has a gold border, with the item name above it. Large items show `2H`. The flashlight shows charge and power status. The pistol and ammo boxes show remaining rounds.
 
-## 實作契約
+## Implementation contracts
 
-### 物品的身分與狀態
+### Item identity and state
 
-- 每件物品有一個 `persistent_id`。物品進背包、進倉庫、存檔再讀回，都是同一個 ID。
-- `capture_item_state` 與 `restore_item_state` 是物品狀態進出背包、倉庫與存檔的唯一格式。子類別把自己的狀態放在獨立的欄位裡（例如 `flashlight`、`battery`、`training_terminal`），不共用別人的欄位。合法的欄位由 `ItemState` 檢查。
-- 背包裡的物品只是一筆紀錄（名稱、大小、場景路徑、狀態），不是節點。手上顯示的模型與放置預覽是 `presentation_only` 的副本：沒有碰撞，不加入物品群組，不啟動任何服務。
-- 手電筒的電量以背包紀錄為準，手上的模型只負責顯示；耗電在 `player/player.gd` 計算。
+- Every item has a `persistent_id`. Its ID survives moving through inventory and onboard storage, and saving and loading.
+- `capture_item_state` and `restore_item_state` define the sole item-state format for inventory, storage, and checkpoints. Subclasses use their own fields, such as `flashlight`, `battery`, and `training_terminal`. `ItemState` validates allowed fields.
+- An item in inventory is a record of name, size, scene path, and state. The held model and placement preview are `presentation_only` copies with no collision, item-group membership, or services.
+- The inventory record owns flashlight charge. The held model only displays it, and `player/player.gd` calculates the drain.
 
-### 固定與支撐
+### Mounting and support
 
-- 「掛在哪個節點底下」和「支撐是誰」是兩件事。固定在 RV 上的物品掛在車底下並向車登記；固定在地面或建築上的物品掛在世界的物件容器底下。這樣區塊卸載時不會把貨物一起刪掉。
-- `ItemMount.attach` 是固定的唯一入口，`ItemMount.release` 是解除的唯一入口。
-- 支撐發出 `removing` 或離開場景樹時，物品先停止服務並記下當時的速度，下一個時機才真正解除固定。
-- `_stop_service_once` 保證收尾只做一次。子類別把退料、吐出物品等動作寫在 `_on_service_stopped`。
-- 物品在世界之間搬移（讀檔、進出副本、場址收起）時要先呼叫 `begin_world_transfer`，否則離開場景樹會被當成支撐消失而觸發收尾。
+- Parenting and support are separate. Items fixed to the RV are parented to and registered with the vehicle. Items fixed to the ground or buildings are parented to the world's item container. This keeps cargo from being deleted when a chunk unloads.
+- `ItemMount.attach` is the sole entry point for mounting, and `ItemMount.release` is the sole entry point for release.
+- When a support emits `removing` or exits the scene tree, the item stops its service and records its velocity, then releases its mount at the next opportunity.
+- `_stop_service_once` guarantees one shutdown. Subclasses implement refunds, ejection, and similar actions in `_on_service_stopped`.
+- Call `begin_world_transfer` before moving items between worlds during a load, instance transition, or site unload. This prevents scene-tree exit from being interpreted as support loss and triggering shutdown.
 
-### 放置規則
+### Placement rules
 
-- 預覽與確認用同一個函數 `PlacementRules.rejection_reason`，所以預覽顯示可以放，確認時就不會被另一套規則拒絕。
-- 檢查順序：支撐是否合格 → 接觸點是否在可掛載的區域 → 直立要求 → 與所有碰撞層的重疊 → 操作空間。
-- 支撐鏈往下追到底：鏈上任何一件物品正在被撿起、掉落、毀壞或預覽中，整條鏈都不能當支撐；鏈回到自己身上也會被拒絕。
-- 車梯有額外的要求：背面要真的貼著牆，而且與牆面平行。
-- 確認時會再檢查一次位置、距離、手臂與背包裡的那一格，都通過才建立實物並從背包移除。
+- Preview and confirmation both use `PlacementRules.rejection_reason`, so a valid preview is never rejected by a separate set of rules.
+- Checks run in order for eligible support, contact in a mountable area, upright requirements, overlaps across all collision layers, and operating clearance.
+- Follow the support chain to the bottom. Reject the entire chain if an item in it is being picked up, falling, being destroyed, or a preview, or if the chain loops back to itself.
+- An RV ladder must also have its back in contact with and parallel to the wall.
+- Confirmation rechecks the location, distance, arms, and inventory slot before creating the physical item and removing it from inventory.
 
-### 指南針的搜尋
+### Compass search
 
-- 搜尋在背景執行緒進行，用自己的一份 `WorldField`，完成後才回到主執行緒更新讀數。
-- 手持期間每 `SCAN_INTERVAL` 秒或移動一段距離後重新搜尋。箭頭與距離每一幀更新。
-- 只查玩家所在世界的生成器；換了世界，舊的搜尋結果會被丟掉。
-- 散落在地上與預覽中的指南針不搜尋。
+- The search uses its own `WorldField` on a background thread. It updates the reading on the main thread once complete.
+- While held, it scans again every `SCAN_INTERVAL` seconds or after moving a set distance. The arrow and distance update every frame.
+- It queries only the generator in the player's current world and discards old results when the world changes.
+- A dropped compass or a preview copy does not scan.
 
-### 新增物品
+### Adding items
 
-- 在 `props/` 或 `equipment/` 建立根節點繼承 [Item](../../props/item.gd) 的場景。新物品用 [ItemDefinition](../../core/item_definition.gd) 填寫名稱、大小、重量、耐久、RV 連線與拆解產出。舊場景可沿用節點的匯出欄位。名稱須為英文且不重複。
-- 把場景加到 [SaveSceneCatalog](../../core/save_scene_catalog.gd) 的 `PROPS` 或 `DEVICES`。`rv/battery_socket.tscn` 有自己的登錄。存檔和教學階段重來共用這份[白名單](saves.md#scene-whitelist)。車殼面板屬於 `RVStructurePanel`，由車體槽位保存。
-- 製作透明背景的背包 PNG，並用場景路徑加到 [InventoryItemIcons](../../core/inventory_item_icons.gd) 的 `ICONS`。
-- 若程式用名稱判斷物品身分，在 [ItemNames](../../core/item_names.gd) 定義常數。常數值要和場景實際使用的名稱相同。
-- 若可製造，在 `equipment/` 建立 `*_recipe.tres` 並加到 [RecipeCatalog.all()](../../equipment/recipe_catalog.gd)。配方 ID 不可重複。輸出場景與名稱要相符，成本使用遊戲已有的材料名稱。
-- 若可食用，場景使用 [FoodDefinition](../../core/food_definition.gd)，並把場景與同一份定義加到 [FoodCatalog](../../core/food_catalog.gd)。
-- 若可替換一般搜刮點的廢料，把小型物品場景加到 [ScavengeLoot.SCENES](../../core/scavenge_loot.gd)。補給名稱直接取自場景。
+- In `props/` or `equipment/`, create a scene whose root inherits [Item](../../props/item.gd). Use [ItemDefinition](../../core/item_definition.gd) for a new item's name, size, weight, durability, RV connection, and salvage output. Older scenes can keep the node's exported fields. Use a unique English name.
+- Add the scene to `PROPS` or `DEVICES` in [SaveSceneCatalog](../../core/save_scene_catalog.gd). `rv/battery_socket.tscn` has its own registration. Saves and tutorial-stage restarts share this [whitelist](saves.md#scene-whitelist). Body panels are `RVStructurePanel` instances, saved by body slot.
+- Make a transparent inventory PNG and register it by scene path in `ICONS` in [InventoryItemIcons](../../core/inventory_item_icons.gd).
+- If code checks item identity by name, define a constant in [ItemNames](../../core/item_names.gd). Its value must match the name in the scene.
+- For a craftable item, create a `*_recipe.tres` in `equipment/` and add it to [RecipeCatalog.all()](../../equipment/recipe_catalog.gd). Use a unique recipe ID, a matching output scene and name, and existing material names for costs.
+- For an edible item, use [FoodDefinition](../../core/food_definition.gd) in the scene, then add the scene and the same definition to [FoodCatalog](../../core/food_catalog.gd).
+- To substitute a small item for ordinary scavenge scrap, add its scene to [ScavengeLoot.SCENES](../../core/scavenge_loot.gd). The loot name comes directly from the scene.
 
-[test_item_catalog](../../tests/test_item_catalog.gd) 自動核對登錄與場景。[item-index.ps1](../../scripts/agent/item-index.ps1) 從已匯入的資源產生目前的 Markdown 表格，輸出至終端。可用 `./scripts/agent/item-index.ps1 'battery'` 依名稱或路徑篩選。
+[test_item_catalog](../../tests/test_item_catalog.gd) checks registrations against their scenes. [item-index.ps1](../../scripts/agent/item-index.ps1) prints a current Markdown table from imported resources. Use `./scripts/agent/item-index.ps1 'battery'` to filter by name or path.

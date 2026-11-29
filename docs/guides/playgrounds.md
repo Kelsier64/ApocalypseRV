@@ -1,296 +1,296 @@
-# 遊玩與測試場指南
+# Play and playground guide
 
-各系統的功能與接入狀態見[系統文件](../README.md#systems)，正式操作見 [README](../../README.md)。本頁先列完整入口，再列各測試場的詳細操作。
+See the [system docs](../README.md#systems) for features and integration status and the [README](../../README.md) for production controls. This guide lists all entry points first, followed by detailed controls for each playground.
 
-## 新式測試場
+## Playground controls in the Esc menu
 
-新式測試場用正式按鍵遊玩，啟動時已經在要檢查的狀態。切換情境、重來、按需播放或觸發、調數值與即時讀數，都在 Esc 選單的 **Playground** 頁用滑鼠操作，這一頁自己會說明用法，本頁只列場景、用途與情境。製作規則見 [godot-playgrounds skill](../../.claude/skills/godot-playgrounds/SKILL.md)。
+Newer playgrounds start in the state under review and use production controls. Use the mouse on the **Playground** tab in the Esc menu to select or restart a scenario, play or trigger an event, tune values, or inspect live readings. The tab explains its controls. This guide lists the scenes, purposes, and scenarios. See the [godot-playgrounds skill](../../.claude/skills/godot-playgrounds/SKILL.md) for authoring rules.
 
-目前的新式測試場：[rv_audio_playground](../../tests/playgrounds/rv_audio_playground.tscn)、[monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn)、[footstep_playground](../../tests/playgrounds/footstep_playground.tscn)、[ambience_playground](../../tests/playgrounds/ambience_playground.tscn)、[weather_playground](../../tests/playgrounds/weather_playground.tscn)、[dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn)（車內調度喇叭的收訊、詞庫廣播、話筒回覆與字幕）、[terrain_playground](../../tests/playgrounds/terrain_playground.tscn)（六種地貌、河川與乾河谷）。其他測試場仍是舊式：用 F 鍵切換，這些快捷鍵不等同主世界按鍵；需要時再改成新式。
+Playgrounds using the new controls include [rv_audio_playground](../../tests/playgrounds/rv_audio_playground.tscn), [monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn), [footstep_playground](../../tests/playgrounds/footstep_playground.tscn), [ambience_playground](../../tests/playgrounds/ambience_playground.tscn), [weather_playground](../../tests/playgrounds/weather_playground.tscn), [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) (reception, word-bank broadcasts, microphone replies, and captions), and [terrain_playground](../../tests/playgrounds/terrain_playground.tscn) (six landforms, rivers, and dry valleys). Older playgrounds use F-key shortcuts that differ from the main world. Convert them as needed.
 
-[宣傳影片錄影世界](promo-capture.md)（`tests/playgrounds/promo/`）不是測試場，而是錄影工具：F 鍵錄影面板、接管鍵盤的自由鏡頭與 Movie Maker 自動演出都是刻意的設計，不改成新式。
+The [promo capture world](promo-capture.md) (`tests/playgrounds/promo/`) is a recording tool. Its F-key capture panel, free camera that takes over the keyboard, and automatic Movie Maker playback are intentional. Keep those controls.
 
-## 啟動與固定截圖
+## Launch and capture
 
-從專案根目錄直接啟動場景（不經編輯器），並把日誌寫到 `.godot/`。指令格式見[完整場景目錄](#完整場景目錄2026-11-02)。尚未用過的按鍵先對照場景腳本的 `_unhandled_input`。結束後檢查日誌沒有 `ERROR` 或 `SCRIPT ERROR`。
+Launch the scene directly from the project root, outside the editor, and write the log under `.godot/`. See the [complete scene catalog](#complete-scene-catalog-2026-11-02) for the command format. Check the scene script's `_unhandled_input` before trying an unfamiliar key. After exiting, check the log for `ERROR` and `SCRIPT ERROR`.
 
-用 Windows PowerShell 5.1 的 `Start-Process` 啟動時，`-ArgumentList` 要寫成一整個字串並把情境名稱加引號，例如 `-ArgumentList '--path . res://tests/playgrounds/weather_playground.tscn -- "--scenario=Dust storm"'`。傳陣列時 PowerShell 不會替含空格的元素加引號，遊戲只收到 `--scenario=Dust`，然後默默退回第一個情境。交給使用者前先從日誌確認載入的是正確情境。
+When launching with `Start-Process` in Windows PowerShell 5.1, pass `-ArgumentList` as one string with the scenario name quoted, for example `-ArgumentList '--path . res://tests/playgrounds/weather_playground.tscn -- "--scenario=Dust storm"'`. PowerShell leaves array elements containing spaces unquoted. The game then receives only `--scenario=Dust` and silently falls back to its first scenario. Confirm the scenario in the log before handing off.
 
-靜態外觀（模型、儀表、燈光、固定車況）用場景的 `--capture` 參數輸出 PNG 再檢視。這類參數會把 PNG 寫到 `.godot/<名稱>-captures/`、在日誌印出 `CAPTURE:` 路徑後退出。
+For a fixed state such as a model, dashboard, lighting, or vehicle condition, use the scene's `--capture` argument and inspect the resulting PNGs. The scene writes them to `.godot/<name>-captures/`, prints each `CAPTURE:` path in the log, and exits.
 
-- 不可加 `--headless`：沒有渲染器，輸出是空圖。
-- 新增截圖模式時照 [rv_design_workshop.gd](../../tests/playgrounds/rv_design_workshop.gd)：固定車況、正式遊戲相機加一張近景，每次擷取前等兩次 `frame_post_draw`。
-- 沒掛在移動車輛下的相機要每幀重新定位；旁觀相機要沿用遊戲相機的 `cull_mask`，否則會拍到玩家自己的頭。
-- 戶外 3D 預設約 540 行（`core/game_settings.gd` 的 `render_mode`），可讀性以這個解析度判斷，不看近景。
-- 截圖只代表固定畫面，不能驗證動態、手感或時序。`--replay` 是腳本化車輛運動，輪驅操控、翻車與大量怪物仍需實際遊玩。
+- Omit `--headless`. Without a renderer, the output is blank.
+- To add capture mode, follow [rv_design_workshop.gd](../../tests/playgrounds/rv_design_workshop.gd). Set a fixed vehicle state, use the production camera plus a close-up, and wait for two `frame_post_draw` events before each shot.
+- Reposition cameras not parented to the moving vehicle every frame. Spectator cameras should use the gameplay camera's `cull_mask` to keep the player's head out of the shot.
+- Outdoors, the default 3D resolution is about 540 lines (`render_mode` in `core/game_settings.gd`). Judge readability at that resolution during play.
+- Captures show a fixed frame. Use live play to verify dynamics, feel, and timing. `--replay` scripts vehicle movement. Wheel-driven handling, rollovers, and crowds of monsters still need live play.
 
-編輯器與遊戲是同一個執行檔；以程式操作視窗時，先確認前景是遊戲視窗而不是編輯器。持續移動用 `--replay`，短按鍵無法代替。
+The editor and game use the same executable. For window automation, check that the game window is in the foreground. Use `--replay` for sustained movement, since brief key presses cannot reproduce it.
 
-## SAN 幻覺測試場
+## SAN hallucination playground
 
-用 Godot 執行 [san_playground.tscn](../../tests/playgrounds/san_playground.tscn)。按 ↑／↓ 增減 5 點 SAN，按住可連續調整。F6 可輸入精確值或負值。F5 入座或離座，入座後按 Space 放手煞，再用 WASD 試駕。SAN 低於 20 時，F7 觸發閉眼，F8 觸發輸入延遲，F9 觸發方向誤動。徒步時按 1 或 2 選零食，再按住右鍵食用。F10 重設測試場。
+Run [san_playground.tscn](../../tests/playgrounds/san_playground.tscn) in Godot. Press ↑ or ↓ to change SAN by 5 points. Hold either key to keep adjusting. Use F6 to enter an exact value, including negative values. F5 enters or leaves the seat. After sitting, press Space to release the parking brake and drive with WASD. Below 20 SAN, F7 triggers an eye closure, F8 triggers input delay, and F9 triggers direction errors. On foot, use 1 or 2 to select a snack and hold right-click to eat. F10 resets the playground.
 
-右上角的 Active 顯示當下效果與輸入延遲的毫秒數。按 F8 後連續變向，或在駕駛座放開手煞後踩油門，可感受指令晚一拍才生效。按 F9 可觀察走路或駕駛逐漸偏移，強烈發作時可能短暫反向轉向。每次都會重新抽選強度與持續時間。
+Active at the top right shows the current effect and input delay in milliseconds. After pressing F8, change direction repeatedly or release the parking brake and accelerate from the driver seat to feel commands take effect a beat late. Press F9 to see walking or driving gradually drift off course. A strong episode can briefly reverse steering. Each trigger rolls fresh intensity and duration.
 
-SAN 低於 20 時，按 F4 眨眼並在睜眼時隨機切換視覺幻覺，或按 Shift+F4 依序預覽負片、黑白、過飽和、空間扭曲、色彩分離和視野收窄。右上角顯示目前效果的剩餘秒數。倒數完會顯示 Next blink，可按 F7 測試睜眼後恢復或接續。SAN 為 0 或負值時，按 F11 觸發長閉眼。可用 F6 比較 SAN 19、10、0 和 −30 的自然發作頻率與持續時間。
+Below 20 SAN, press F4 to blink and randomly switch visual hallucinations when the eyes reopen, or Shift+F4 to preview negative colors, black and white, oversaturation, spatial distortion, color separation, and narrowed vision in order. The remaining seconds appear at the top right. When the countdown ends, Next blink appears. Press F7 to check whether the effect clears or continues when the eyes reopen. At 0 or negative SAN, F11 triggers a prolonged eye closure. Use F6 to compare the frequency and duration of natural episodes at SAN 19, 10, 0, and −30.
 
-## 黑影測試場
+## Black apparition playground
 
-在 Godot 執行 [black_apparition_playground.tscn](../../tests/playgrounds/black_apparition_playground.tscn)，或從專案根目錄執行下方指令。
+Run [black_apparition_playground.tscn](../../tests/playgrounds/black_apparition_playground.tscn) in Godot, or run the command below from the project root.
 
 ```powershell
 godot --path . --log-file .godot/black-apparition-playground.log res://tests/playgrounds/black_apparition_playground.tscn
 ```
 
-進場已裝備充滿電的手電筒。先往右轉找白眼，用 WASD 移動、滑鼠轉向、Shift 衝刺、右鍵開關手電筒。F6 請求黑影在畫面外另一處暗點現身，R 可在死亡後重開。螢幕顯示注視秒數和 SAN，可以測試連續注視 2 秒、移開視線重置、直照觸發、隔牆擋光與接觸即死。
+The player starts with a fully charged flashlight. Turn right to find the white eyes. Move with WASD, look with the mouse, sprint with Shift, and toggle the flashlight with right-click. F6 requests an appearance at another dark point offscreen. R restarts after death. The screen displays gaze duration in seconds and SAN. Check 2 seconds of continuous gaze, reset on looking away, triggering it with direct light, wall occlusion, and lethal contact.
 
-## 完整場景目錄（2026-11-02）
+## Complete scene catalog (2026-11-02)
 
-以實體檔案及場景腳本盤點：`tests/playgrounds/` 與 `tests/` 根層的本機檔案共 **59 個場景**，包含 **54 個 playground**（52 個頂層、2 個巢狀）及 **5 個檢視／工作坊／review**；其中 **57 個已納入 Git、2 個僅存在本機且被忽略**。下表逐一涵蓋，另列 5 個 `world/` 的遊玩／美術入口。
+The inventory of scene files and scripts counts **59 local scenes** in `tests/playgrounds/` and at the top level of `tests/`. These include **54 playgrounds** (52 top-level, 2 nested) and **5 viewers, workshops, or review scenes**. **57 are tracked in Git and 2 are local-only and ignored**. The tables cover them all and list 5 play or art entry points under `world/`.
 
-「正式系統」表示測試場引用正式角色、設備或服務；「主世界」表示使用正式世界或其衍生場景；「獨立實驗」表示視覺／模型研究，不能據此認定已接入主遊戲。即使引用正式系統，測試場仍可能提高 HP、凍結車輛或移除敵人，詳見後文與腳本。
+“Production systems” means a playground uses the production actors, equipment, or services. “Main world” means it uses the production world or a derived scene. “Standalone experiment” denotes visual or model research and does not imply main-game integration. A playground can still raise HP, freeze the RV, or remove monsters while using production systems. See the sections below and the scene scripts for details.
 
-從專案根目錄執行，將路徑換成任一表列場景：
+Run from the project root and substitute the path of any scene in the tables.
 
 ```powershell
 godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashelter_interior_playground.tscn
-# 場景自訂參數放在第二個 -- 之後
+# Put scene-specific arguments after the second --
 godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashelter_interior_playground.tscn -- --seed=42 --replay
 ```
 
-### 主遊戲與其他世界入口
+### Main game and other world entry points
 
-| 場景 | 用途與接入狀態 | 操作／差異 |
+| Scene | Purpose and integration | Controls or differences |
 |---|---|---|
-| [main_world](../../world/main_world.tscn) | 正式主入口；目前教學、出庫與戶外生存流程 | 使用 README 的正式操作；專案預設啟動此場景。 |
-| [demo_world](../../world/demo_world.tscn) | 主世界衍生展示；保留出發流程 | 固定小霧並停用自然天氣，無限材料／燃油；不是一般資源平衡。 |
-| [cheat_test_world](../../world/cheat_test_world.tscn) | 主世界衍生作弊測試；保留舊車庫配置 | 預設無限燃油、電力及材料；用於自由試玩。 |
-| [test_world](../../world/test_world.tscn) | 獨立世界生成與存讀檔測試入口 | 正式玩家／完整 RV／物資；沒有正式新版教學起始流程。 |
-| [ruined_wall_study](../../world/art_samples/ruined_wall_study.tscn) | 獨立破損混凝土／鋼筋美術樣板 | F1 全景、F2 細節、F12 輸出當前畫面；`--capture` 自動輸出預覽。 |
+| [main_world](../../world/main_world.tscn) | Production entry point with the current tutorial, departure, and outdoor survival loop | Uses the production controls in the README. This is the project's default scene. |
+| [demo_world](../../world/demo_world.tscn) | Demo derived from the main world with the departure flow intact | Fixed light fog, natural weather disabled, and unlimited materials and fuel. Resource balance differs from normal play. |
+| [cheat_test_world](../../world/cheat_test_world.tscn) | Cheat test derived from the main world with the old garage setup | Unlimited fuel, power, and materials by default for free testing. |
+| [test_world](../../world/test_world.tscn) | Standalone world generation and save/load test | Production player, complete RV, and supplies. The updated production tutorial is absent. |
+| [ruined_wall_study](../../world/art_samples/ruined_wall_study.tscn) | Standalone damaged concrete and rebar art sample | F1 overview, F2 detail, F12 export current view. `--capture` exports a preview automatically. |
 
-### 教學、世界與 POI（17 個）
+### Tutorial, world, and POIs (17)
 
-| 場景 | 用途與接入狀態 | 主要操作／模式 |
+| Scene | Purpose and integration | Main controls or modes |
 |---|---|---|
-| [orientation_playground](../../tests/playgrounds/orientation_playground.tscn) | 主世界：目前接待室／終端課程／維修出發 | 正式操作；`--terminal-review` 開正式教學終端，`--workshop-review` 看工作區。 |
-| [starting_shelter_playground](../../tests/playgrounds/starting_shelter_playground.tscn) | 主世界：出庫、外殼與舊車庫驗收入口 | F2 輪驅離場、F3 外觀、F4 室內／玩家、F5 封路；`--replay`。 |
-| [highway_playground](../../tests/playgrounds/highway_playground.tscn) | 主世界：道路起伏、山路與停靠輪驅 | F1–F3 里程視角、F6 行駛、F7 停靠、F8 駕駛／跟車；`--replay`／`--parking`。 |
-| [world_detail_playground](../../tests/playgrounds/world_detail_playground.tscn) | 主世界：世界細節（池塘／湖、支線、路旁與野地場景、電塔、道路設施）固定視角審查 | `--seed=N --target=<名稱> [--skip=N]` 跳到第 N 個該類特徵，`--list` 列出目標後結束；F1 路面、F2 近景、F3 俯瞰、F7 截圖；`--capture` 依序輸出三張到 `.godot/world-detail-captures/` 後結束（不可加 `--headless`）。 |
-| [terrain_playground](../../tests/playgrounds/terrain_playground.tscn) | 主世界：六種地貌（草原、懸崖、濕地、山脊、峽谷、森林盆地）、跨河橋與乾河谷 | 新式；情境 `Meadow`、`Cliff`、`Wetland`、`Ridge`、`Canyon`、`Basin`、`River`、`Valley`，RV 停在該地形的路上；`--seed=N` 換世界（地貌順序隨種子改變）。移除怪物，固定正午晴天。 |
-| [outdoor_horror_playground](../../tests/playgrounds/outdoor_horror_playground.tscn) | 主世界：正式戶外氛圍、入口與大物步行 | F2 視角、1–4 入口外觀、F3 搬運回放、F4 進出、F6 RV、F10 平板。 |
-| [rear_pressure_playground](../../tests/playgrounds/rear_pressure_playground.tscn) | 主世界 fixture：後方廢車通行與偏離壓力 | F2 穿越廢車、F3 後方霧／遭遇、F4 鏡頭；`--replay` 跑通行。 |
-| [gas_station_playground](../../tests/playgrounds/gas_station_playground.tscn) | 已封存的 Northline 獨立展示場 | F1 步行、F2 外觀、F3 商店、F4 維修間、F5 回放、F6 加油機、F7 灰盒／模型。 |
-| [production_gas_station_playground](../../tests/playgrounds/production_gas_station_playground.tscn) | 主世界：Orbit 大型站、整地與森林 | F2 鳥瞰、F3 玩家、F5 真實輪驅停靠、F7 截圖；此場移除怪物。 |
-| [building_kit_playground](../../tests/playgrounds/building_kit_playground.tscn) | 獨立場：[建築 kit](building-kit.md) 參考建築的外觀、尺度、門窗與樓梯 | 正式操作；情境 `Street`、`Store interior`、`Upper landing`；Esc 的 Playground 分頁可切素模。 |
-| [minor_poi_playground](../../tests/playgrounds/minor_poi_playground.tscn) | 正式資產獨立場：18 套路邊小 POI | 左右切佈局、N 換 seed、F1 步行、F2 總覽、F7 截圖；`--capture-all`。 |
-| [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) | 主世界：實際小 POI 排程、地形及停靠 | `--seed=0 --cell=0` 選場址；F2 總覽、F3 步行、F5 輪驅；`--replay`。 |
-| [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) | 正式系統獨立場：多層地堡生成、地圖與搬運 | F1 步行、F2 總覽、F3 掀頂、F5 搬運、R 重建；`--rooms=12 --floors=3 --seed=42`。 |
-| [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) | 主世界：地堡入口、室內副本與返回 | F6 或 `--replay` 正式 E 進出、F7 外觀、F8 截圖。 |
-| [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn) | 正式資產獨立場：巨型避難所外殼、生長模組與停車 | F2 外觀、F3 入口、F4 步行、F5 下一 seed、F6 隨機、F7 天氣／時間、F8 模組、F10 輪驅。 |
-| [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) | 主世界：排程生成的巨型避難所、坡度與停車 | 預設 `--world-seed=42 --row=1`；加 `--column=N` 可指定一般野地地塊。F2 外觀、F3 入口、F4 步行、F9 截圖、F10 輪驅；`--replay`。 |
-| [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn) | 正式系統獨立場：真正外殼入口／室內管理器／玩家、全部房間與搬運返回 | F1 步行、F2 總覽、F3 掀頂、F4 下一房、F5 搬運回放、F6 下一 seed、F7 入口、F8 截圖；E 返回、L 手電筒、M 地圖。 |
-| [megashelter_viewer](../../tests/playgrounds/megashelter_viewer.tscn) | 正式外殼檢視器；不包含步行／室內驗收 | 右鍵旋轉、中鍵平移、滾輪縮放；1 全景、2 入口、3 屋頂、F5 下一 seed、F6 隨機。 |
+| [orientation_playground](../../tests/playgrounds/orientation_playground.tscn) | Main world with the current reception room, terminal lesson, repairs, and departure | Production controls. `--terminal-review` opens the production tutorial terminal, and `--workshop-review` shows the work area. |
+| [starting_shelter_playground](../../tests/playgrounds/starting_shelter_playground.tscn) | Main world entry for checking departure, the exterior shell, and the old garage | F2 wheel-driven departure, F3 exterior, F4 interior/player, F5 roadblock. `--replay`. |
+| [highway_playground](../../tests/playgrounds/highway_playground.tscn) | Main world with road undulation, mountain roads, and wheel-driven stops | F1–F3 distance views, F6 driving, F7 parking, F8 driver/follow camera. `--replay` or `--parking`. |
+| [world_detail_playground](../../tests/playgrounds/world_detail_playground.tscn) | Main world with fixed views of world detail, including ponds and lakes, branches, roadside and off-road sites, pylons, and road fixtures | `--seed=N --target=<name> [--skip=N]` jumps to the Nth feature of that type. `--list` lists targets and exits. F1 road level, F2 close-up, F3 overhead, F7 capture. `--capture` writes three views in order to `.godot/world-detail-captures/` and exits. Omit `--headless`. |
+| [terrain_playground](../../tests/playgrounds/terrain_playground.tscn) | Main world with six landforms (meadow, cliff, wetland, ridge, canyon, and forest basin), river bridges, and dry valleys | New controls. Scenarios `Meadow`, `Cliff`, `Wetland`, `Ridge`, `Canyon`, `Basin`, `River`, and `Valley` park the RV on the road in that terrain. `--seed=N` switches worlds, which changes landform order. Monsters are removed and time and weather are fixed at clear noon. |
+| [outdoor_horror_playground](../../tests/playgrounds/outdoor_horror_playground.tscn) | Main world outdoor atmosphere, entrances, and walking with a large item | F2 viewpoint, 1–4 entrance appearances, F3 carry replay, F4 enter/return, F6 RV, F10 tablet. |
+| [rear_pressure_playground](../../tests/playgrounds/rear_pressure_playground.tscn) | Main world fixture for passing the wreck behind the player and checking route pressure | F2 cross the wreck, F3 rear fog/encounter, F4 camera. `--replay` runs the crossing. |
+| [gas_station_playground](../../tests/playgrounds/gas_station_playground.tscn) | Archived standalone Northline showcase | F1 walk, F2 exterior, F3 shop, F4 service bay, F5 replay, F6 fuel pump, F7 graybox/model. |
+| [production_gas_station_playground](../../tests/playgrounds/production_gas_station_playground.tscn) | Main world with the large Orbit station, graded terrain, and forest | F2 overhead, F3 player, F5 wheel-driven parking, F7 capture. Monsters are removed in this scene. |
+| [building_kit_playground](../../tests/playgrounds/building_kit_playground.tscn) | Standalone [building kit](building-kit.md) reference building for appearance, scale, openings, and stairs | Production controls. Scenarios `Street`, `Store interior`, and `Upper landing`. The Playground tab in Esc switches to clay. |
+| [minor_poi_playground](../../tests/playgrounds/minor_poi_playground.tscn) | Standalone gallery of 18 production minor roadside POIs | Left/right select layout, N changes seed, F1 walk, F2 overview, F7 capture. `--capture-all`. |
+| [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) | Main world minor POI scheduling, terrain, and parking | `--seed=0 --cell=0` selects a site. F2 overview, F3 walk, F5 wheel-driven replay. `--replay`. |
+| [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) | Standalone production systems for multi-floor bunker generation, map, and carrying | F1 walk, F2 overview, F3 cutaway, F5 carry, R rebuild. `--rooms=12 --floors=3 --seed=42`. |
+| [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) | Main world bunker entrance, indoor instance, and return | F6 or `--replay` uses production E interactions to enter and return, F7 exterior, F8 capture. |
+| [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn) | Standalone production asset for the Megashelter exterior, growth modules, and parking | F2 exterior, F3 entrance, F4 walk, F5 next seed, F6 random seed, F7 weather/time, F8 modules, F10 wheel-driven replay. |
+| [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) | Main world Megashelter placement, grades, and parking | Defaults to `--world-seed=42 --row=1`. Add `--column=N` to select an ordinary off-road cell. F2 exterior, F3 entrance, F4 walk, F9 capture, F10 wheel-driven replay. `--replay`. |
+| [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn) | Standalone production entrance, indoor manager, and player, covering all rooms and the return carry | F1 walk, F2 overview, F3 cutaway, F4 next room, F5 carry replay, F6 next seed, F7 entrance, F8 capture. E returns, L toggles the flashlight, M opens the map. |
+| [megashelter_viewer](../../tests/playgrounds/megashelter_viewer.tscn) | Production exterior viewer without walking or interior checks | Right mouse orbits, middle mouse pans, scroll zooms. 1 overview, 2 entrance, 3 roof, F5 next seed, F6 random seed. |
 
-### RV、設備與物品（13 個）
+### RV, equipment, and items (13)
 
-| 場景 | 用途與接入狀態 | 主要操作／模式 |
+| Scene | Purpose and integration | Main controls or modes |
 |---|---|---|
-| [rv_systems_playground](../../tests/playgrounds/rv_systems_playground.tscn) | 正式能源、充電、電池、製作與車輛回放 | F2 引擎、F3 換電池、F4 入座、F5 平板、F6 回放、F7 平板免傷、R 重設；`--replay`。 |
-| [rv_interaction_playground](../../tests/playgrounds/rv_interaction_playground.tscn) | 正式射線／E 互動隔離場；固定玩家位置 | F2 電池槽、F3 座位、F4 加油孔、F5 道具箱、F6 掉落電池；1 電池、2 汽油罐。 |
-| [rv_door_playground](../../tests/playgrounds/rv_door_playground.tscn) | 正式側門／雙扇後門、阻擋與破壞 | F2 側門、F3／F4 後門兩扇、F5 拆側門、F6 障礙箱、F7 拆後門；E 正式開關。 |
-| [rv_audio_playground](../../tests/playgrounds/rv_audio_playground.tscn) | 新式：停好的正式 RV，試聽車門、引擎、操作回饋、撞擊、全部音效事件、預警、雨與耳鳴 | 正式操作；情境 `Outside`、`Cabin`、`Driver seat`（`-- --scenario="Driver seat"`），其餘在 Esc 的 Playground 頁。 |
-| [footstep_playground](../../tests/playgrounds/footstep_playground.tscn) | 新式：平地上七塊帶材質標記的地板與一台停好的 RV，試聽玩家在每種材質、車廂與車頂上的腳步 | 正式操作；情境 `Surfaces`，讀數在 Esc 的 Playground 頁。實際地形的分類不在這裡 |
-| [ambience_playground](../../tests/playgrounds/ambience_playground.tscn) | 新式：平地上一台停好的 RV 與一座有頂的棚子，試聽寂靜為主的零星環境聲在不同時段、位置、霧與雨下的變化，各室內的嗡聲與偶發聲，以及各級風聲、樹梢呼嘯、RV 嘯聲與拍打和強風遮蔽 | 正式操作；情境 `Lot`，控制在 Esc 的 Playground 頁。天氣固定不變，時鐘照走讓陣風起伏；風的底層與樹梢呼嘯候選從忽略的 `.godot/wind-candidates/` 讀取。實際地形的森林與公路判斷不在這裡 |
-| [monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn) | 新式：平地上的正式怪物，試聽白影、黑影、Raker、油桶人何時安靜、何時暴露位置，攻擊預備聲，以及 Slender Speaker 的腳步 | 正式操作；情境 `Raker`、`Barrel man`、`Black apparition`、`White apparition`、`Slender Speaker`（`-- --scenario="Barrel man"`），其餘在 Esc 的 Playground 頁。怪物是真的，會致死 |
-| [rv_structure_playground](../../tests/playgrounds/rv_structure_playground.tscn) | 正式固定結構、受損、支撐掉落與平板施工 | F2 平板、F3 傷左中牆、F4 拆右前牆、F5 拆中屋頂、F1 慢動作、R 重設。 |
-| [rv_roof_playground](../../tests/playgrounds/rv_roof_playground.tscn) | 正式三片屋頂／梯子；繼承攀車場 | F1 平板、F11 只拆中屋頂；其餘沿用攀車場；`--art-review`。 |
-| [rv_rebuild_playground](../../tests/playgrounds/rv_rebuild_playground.tscn) | 正式完整 RV、引擎艙、坡板及故障燈 | F8 引擎艙、F9 後門／坡板、F10 故障、F11 夜間、F12 輪驅；`--drive`。 |
-| [rv_design_workshop](../../tests/playgrounds/rv_design_workshop.tscn) | WAYFARER 正式造型與舊版 RV 對照 | F2 外觀、F3 車內、F4 駕駛座、F5 真實輪驅、F6 舊版、F7 控制台；`--capture` 輸出四種車況（含全燈號測試）的駕駛視角、儀表近景與斜視到 `.godot/rv-workshop-captures/` 後退出。 |
-| [driving_experience_playground](../../tests/playgrounds/driving_experience_playground.tscn) | 正式駕駛視角、後視鏡、燈光與維護 | F1 前方、F5 車內鏡、F6／F7 左右鏡、Backspace 拆／修前牆、F8 引擎艙、F9 坡板、F11 夜間、F12 輪驅；`--mirror-capture` 輸出車內鏡截圖。 |
-| [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) | 正式操控、翻車、傷害與救援 | Tab 選站與暫停，F2–F6 直達站點，F7 重試，F8 切鏡頭。 |
-| [tire_puncture_playground](../../tests/playgrounds/tire_puncture_playground.tscn) | 正式爆胎／釘帶與偏轉 | 1–4 單輪爆胎、F6 輪驅過釘帶、R 重設；`--replay`。 |
-| [tree_impact_playground](../../tests/playgrounds/tree_impact_playground.tscn) | 正式輪驅撞樹、斷木與落葉；無導航／串流 | F6 單樹、F7 16 棵連撞、R 重設；`--replay`／`--chain`。 |
-| [item_playground](../../tests/playgrounds/item_playground.tscn) | 正式 Item 支撐、掉落、背包、放置與分解 | F2 拆牆、F3 看工作台、F4 鏡頭、F6 修牆、F7 看分解機、F8 長 E 回放。 |
-| [crafting_station_playground](../../tests/playgrounds/crafting_station_playground.tscn) | 製造機列印視覺預覽；直接取樣進度，非完整資源交易 | 1–8 配方、Space 暫停、R 重播、左右旋轉；`--capture`，`--crouch` 看蹲姿列印。 |
-| [printed_player_playground](../../tests/playgrounds/printed_player_playground.tscn) | 正式配方／能源／控制權切換；RV 凍結供隔離 | 開場排入 20 秒列印；WASD／滑鼠、E 換身體、R 再製造；`--verify` 行為檢查。 |
+| [rv_systems_playground](../../tests/playgrounds/rv_systems_playground.tscn) | Production energy, charging, batteries, crafting, and vehicle replay | F2 engine, F3 swap battery, F4 sit, F5 tablet, F6 replay, F7 tablet damage immunity, R reset. `--replay`. |
+| [rv_interaction_playground](../../tests/playgrounds/rv_interaction_playground.tscn) | Isolated production raycasts and E interactions with the player at a fixed position | F2 battery socket, F3 seat, F4 fuel port, F5 item box, F6 drop battery. 1 battery, 2 gas can. |
+| [rv_door_playground](../../tests/playgrounds/rv_door_playground.tscn) | Production side door and double rear doors, obstruction, and destruction | F2 side door, F3/F4 rear leaves, F5 destroy side door, F6 obstacle crate, F7 destroy rear doors. E uses production open/close interaction. |
+| [rv_audio_playground](../../tests/playgrounds/rv_audio_playground.tscn) | New controls. Parked production RV for doors, engine, interaction feedback, collisions, all sound events, warnings, rain, and tinnitus | Production controls. Scenarios `Outside`, `Cabin`, and `Driver seat` (`-- --scenario="Driver seat"`). Other controls are on the Esc menu's Playground tab. |
+| [footstep_playground](../../tests/playgrounds/footstep_playground.tscn) | New controls. Seven labeled floor surfaces on flat ground and a parked RV for listening to player footsteps on each material, in the cabin, and on the roof | Production controls. Scenario `Surfaces` with readouts in the Playground tab. Actual terrain classification is outside this scene |
+| [ambience_playground](../../tests/playgrounds/ambience_playground.tscn) | New controls. Parked RV and roofed shelter on flat ground for sparse ambient sounds by time, location, fog, and rain, indoor hum and occasional sounds, wind tiers, treetop rush, RV whistles and rattles, and wind masking | Production controls. Scenario `Lot` with controls on the Esc menu's Playground tab. Weather is fixed and the clock advances to vary gusts. Base wind and treetop rush candidates come from the ignored `.godot/wind-candidates/`. Actual forest and road classification is outside this scene |
+| [monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn) | New controls. Production monsters on flat ground for when white and black apparitions, Raker, and Barrel Man stay quiet or reveal their location, their attack cues, and Slender Speaker footsteps | Production controls. Scenarios `Raker`, `Barrel man`, `Black apparition`, `White apparition`, and `Slender Speaker` (`-- --scenario="Barrel man"`). Other controls are on the Esc menu's Playground tab. The monsters are live and can kill |
+| [rv_structure_playground](../../tests/playgrounds/rv_structure_playground.tscn) | Production fixed structure, damage, support loss, and tablet construction | F2 tablet, F3 damage left middle wall, F4 destroy right front wall, F5 destroy middle roof, F1 slow motion, R reset. |
+| [rv_roof_playground](../../tests/playgrounds/rv_roof_playground.tscn) | Production three-piece roof and ladder, based on the RV climbing playground | F1 tablet, F11 destroy only the middle roof. Other controls follow the RV climbing playground. `--art-review`. |
+| [rv_rebuild_playground](../../tests/playgrounds/rv_rebuild_playground.tscn) | Complete production RV, engine bay, ramp, and fault lights | F8 engine bay, F9 rear doors/ramp, F10 fault, F11 night, F12 wheel-driven replay. `--drive`. |
+| [rv_design_workshop](../../tests/playgrounds/rv_design_workshop.tscn) | Comparison of the production WAYFARER and older RV | F2 exterior, F3 interior, F4 driver seat, F5 wheel-driven replay, F6 old model, F7 console. `--capture` writes driver views, dashboard close-ups, and oblique views in four vehicle states, including an all-lights test, to `.godot/rv-workshop-captures/` and exits. |
+| [driving_experience_playground](../../tests/playgrounds/driving_experience_playground.tscn) | Production driving view, mirrors, lights, and maintenance | F1 front, F5 interior mirror, F6/F7 left/right mirrors, Backspace remove/repair front wall, F8 engine bay, F9 ramp, F11 night, F12 wheel-driven replay. `--mirror-capture` exports the interior mirror shot. |
+| [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) | Production handling, rollover, injuries, and recovery | Tab selects stations and pauses, F2–F6 jump to stations, F7 retries, F8 switches the camera. |
+| [tire_puncture_playground](../../tests/playgrounds/tire_puncture_playground.tscn) | Production punctures, spike strips, and steering pull | 1–4 puncture individual wheels, F6 wheel-driven spike strip crossing, R reset. `--replay`. |
+| [tree_impact_playground](../../tests/playgrounds/tree_impact_playground.tscn) | Production wheel-driven tree impacts, broken trunks, and falling leaves without navigation or streaming | F6 one tree, F7 16 consecutive impacts, R reset. `--replay` or `--chain`. |
+| [item_playground](../../tests/playgrounds/item_playground.tscn) | Production Item supports, falling, inventory, placement, and recycling | F2 destroy wall, F3 view workbench, F4 camera, F6 repair wall, F7 view recycler, F8 hold-E replay. |
+| [crafting_station_playground](../../tests/playgrounds/crafting_station_playground.tscn) | Fabricator printing preview using directly sampled progress without a full resource transaction | 1–8 recipes, Space pause, R replay, left/right rotate. `--capture`, and `--crouch` for crouched printing. |
+| [printed_player_playground](../../tests/playgrounds/printed_player_playground.tscn) | Production recipe, energy, and control transfer with the RV frozen for isolation | A 20-second print queues on entry. WASD/mouse, E swap bodies, R fabricate again. `--verify` checks behavior. |
 
-### 玩家、動作與身體（12 個）
+### Player, animation, and bodies (12)
 
-| 場景 | 用途與接入狀態 | 主要操作／模式 |
+| Scene | Purpose and integration | Main controls or modes |
 |---|---|---|
-| [player_model_playground](../../tests/playgrounds/player_model_playground.tscn) | 主世界：正式玩家模型與視角 | F1 第一人稱、F2 低頭、F3 旁觀、F4 回放；`--replay --quit-replay`。 |
-| [player_animation_playground](../../tests/playgrounds/player_animation_playground.tscn) | 正式移動、四向跑步、死亡／重生與跳躍 | WASD／Shift、F1 低頭、F2 外部、F3 回放；`--jump` 看跳躍、`--replay` 自動。 |
-| [player_carry_playground](../../tests/playgrounds/player_carry_playground.tscn) | 正式手持與握姿的原地觀察 | F1 鏡頭、F2 換道具、F3 原地走、F4 俯仰、F5 手部、F6 近景角度。 |
-| [player_climb_animation_playground](../../tests/playgrounds/player_climb_animation_playground.tscn) | 正式玩家攀梯動畫、收手與視角 | F1 第一人稱、F2 外部、F3 重播；`--animation-review`／`--camera-review`。 |
-| [player_driving_playground](../../tests/playgrounds/player_driving_playground.tscn) | 正式坐姿／方向盤／踏板觀察；車體凍結、車殼可隱藏 | F1 回正、F2 左轉、F3 右轉、F4 鏡頭、F5 踩踏、F6 車殼。 |
-| [player_death_playground](../../tests/playgrounds/player_death_playground.tscn) | 主世界：正式死亡布娃娃與座位清理 | F1 第一人稱、F2 旁觀、F3 致命傷、F4 回放、F5 坐姿死亡、F7 補齊 Body 配方並觸發死亡；`--replay --quit-replay`。 |
-| [player_dismemberment_playground](../../tests/playgrounds/player_dismemberment_playground.tscn) | 正式身體／受傷爬行／Raker 咬擊結果的隔離場 | 1 頭、2／3 左右臂、4／5 左右腿；F1 鏡頭、F6 傷殘咬、F7 致死咬、F8 前進、R 重設。 |
-| [corpse_playground](../../tests/playgrounds/corpse_playground.tscn) | 正式屍體物理、搬運與分解 | E 拾取、G 丟棄、F1 第一人稱、F2 拾取捷徑、F3 旁觀、F4 行走、F5 死亡、F6 分解捷徑；`--replay`。 |
-| [pistol_playground](../../tests/playgrounds/pistol_playground.tscn) | 正式玩家／手槍／彈藥與敵人射擊；敵人移動停用 | 左鍵單發、右鍵瞄準、R 換彈；F6 回放、F7 巨人射線、F8 拾取；`--replay --capture`／`--headless-check`。 |
-| [rv_climb_playground](../../tests/playgrounds/rv_climb_playground.tscn) | 正式雙角色攀車／轉彎留車／砸頂；RV 使用腳本運動 | F2 移動、F3 屋頂梯、F4 鏡頭、F5 入座砸頂、F6 車內、F7 側梯、R 重設；`--replay`。 |
-| [player_import_v020/playground](../../tests/playgrounds/player_import_v020/playground.tscn) | 獨立 v020 匯入／骨架姿勢研究；無布娃娃 | F1–F8 姿勢、F9 低頭、F10 手部、F11 旁觀、Space TEST 片段、P 截圖；`--capture`。 |
-| [player_ragdoll_v020/playground](../../tests/playgrounds/player_ragdoll_v020/playground.tscn) | 獨立 v020 布娃娃實驗；不是正式死亡入口 | F1–F10 情境、Space 倒下、R 恢復、C 碰撞體、T TEST 片段、WASD；`--replay --quit-replay`。 |
+| [player_model_playground](../../tests/playgrounds/player_model_playground.tscn) | Main world with the production player model and cameras | F1 first person, F2 look down, F3 spectator, F4 replay. `--replay --quit-replay`. |
+| [player_animation_playground](../../tests/playgrounds/player_animation_playground.tscn) | Production movement, four-way running, death/respawn, and jumping | WASD/Shift, F1 look down, F2 external view, F3 replay. `--jump` for jumping, `--replay` for automatic playback. |
+| [player_carry_playground](../../tests/playgrounds/player_carry_playground.tscn) | Stationary review of production carry and grips | F1 camera, F2 switch item, F3 walk in place, F4 pitch, F5 hands, F6 close-up angle. |
+| [player_climb_animation_playground](../../tests/playgrounds/player_climb_animation_playground.tscn) | Production player ladder animation, hand stowing, and camera | F1 first person, F2 external view, F3 replay. `--animation-review` or `--camera-review`. |
+| [player_driving_playground](../../tests/playgrounds/player_driving_playground.tscn) | Production seated pose, steering wheel, and pedals, with the RV frozen and a hideable shell | F1 center, F2 turn left, F3 turn right, F4 camera, F5 pedals, F6 shell. |
+| [player_death_playground](../../tests/playgrounds/player_death_playground.tscn) | Main world with the production death ragdoll and seat cleanup | F1 first person, F2 spectator, F3 lethal hit, F4 replay, F5 seated death, F7 supply the Body recipe and trigger death. `--replay --quit-replay`. |
+| [player_dismemberment_playground](../../tests/playgrounds/player_dismemberment_playground.tscn) | Isolated production body, injured crawling, and Raker bite outcomes | 1 head, 2/3 left/right arms, 4/5 left/right legs. F1 camera, F6 disabling bite, F7 lethal bite, F8 move forward, R reset. |
+| [corpse_playground](../../tests/playgrounds/corpse_playground.tscn) | Production corpse physics, carrying, and recycling | E pick up, G throw, F1 first person, F2 pickup shortcut, F3 spectator, F4 walk, F5 death, F6 recycle shortcut. `--replay`. |
+| [pistol_playground](../../tests/playgrounds/pistol_playground.tscn) | Production player, pistol, ammunition, and enemy hit tests with enemy movement disabled | Left-click single shot, right-click aim, R reload. F6 replay, F7 giant raycast, F8 pick up. `--replay --capture` or `--headless-check`. |
+| [rv_climb_playground](../../tests/playgrounds/rv_climb_playground.tscn) | Production climbing onto a moving RV for both actors, staying aboard through a turn, and roof smashes. RV movement is scripted | F2 move, F3 roof ladder, F4 camera, F5 seated roof smash, F6 cabin, F7 side ladder, R reset. `--replay`. |
+| [player_import_v020/playground](../../tests/playgrounds/player_import_v020/playground.tscn) | Standalone v020 import and rig pose study without ragdoll | F1–F8 poses, F9 look down, F10 hands, F11 spectator, Space TEST clip, P capture. `--capture`. |
+| [player_ragdoll_v020/playground](../../tests/playgrounds/player_ragdoll_v020/playground.tscn) | Standalone v020 ragdoll experiment separate from production death | F1–F10 scenarios, Space fall, R recover, C collision shapes, T TEST clip, WASD. `--replay --quit-replay`. |
 
-### 怪物、追擊與巨人（11 個）
+### Monsters, pursuit, and the giant (11)
 
-| 場景 | 用途與接入狀態 | 主要操作／模式 |
+| Scene | Purpose and integration | Main controls or modes |
 |---|---|---|
-| [raker_playground](../../tests/playgrounds/raker_playground.tscn) | 正式 Raker AI 與動畫；玩家 HP 提高 | Space 移動目標、F6 受傷、F7 死亡、F8 23 段動畫、F9 定格、R 恢復 AI。 |
-| [raker_vehicle_playground](../../tests/playgrounds/raker_vehicle_playground.tscn) | 正式輪驅追車、步態、轉彎與地面／車內／駕駛抓咬 | F2 定速、F4 鏡頭、F6 重生、F8 預覽、F10 轉彎、F11 抓咬情境、F12 重試；`--grab-ground`／`--grab-cabin`／`--grab-driver`，加 `--grab-capture` 輸出定格圖。 |
-| [raker_impact_playground](../../tests/playgrounds/raker_impact_playground.tscn) | 正式輪驅撞擊、存活起身與致死布娃娃 | 1–4 案例、Space 開始、R 重播、F4 鏡頭、F9 暫停；`--replay --review --case=0`。 |
-| [monster_pursuit_playground](../../tests/playgrounds/monster_pursuit_playground.tscn) | 正式 Raker 追擊、玩家／設備傷害與牆壁遮擋 | F3 加牆並固定移動、F4 移牆；玩家 HP 提高，攻擊冷卻不變。 |
-| [monster_model_playground](../../tests/playgrounds/monster_model_playground.tscn) | 上列正式 Raker 戰鬥近景 | 沿用追擊場；F6 傷害閃白、R 重設。 |
-| [monster_boarding_playground](../../tests/playgrounds/monster_boarding_playground.tscn) | 正式掛車／破門／砸頂；車板 HP 與握力提高方便觀察 | F6 門降至 15 HP、F5 屋頂降至 15 HP、F7 耗盡握力；F2 為腳本車體運動。 |
-| [monster_cabin_playground](../../tests/playgrounds/monster_cabin_playground.tscn) | 正式破口進車／車內追擊；目標板件 15 HP | 預設破側門、F3 屋頂落入、F4 玩家移車外、R 重設；隱藏屋頂外觀但保留碰撞。 |
-| [crawler_encounter_playground](../../tests/playgrounds/crawler_encounter_playground.tscn) | 正式 Reverse Crawler 遭遇、夜間林地、白天霧天與近距離追逐 | Night／Woodland 先按滑鼠右鍵開燈，再按 W 步行。Esc → Playground 可切情境及重播。 |
-| [crawler_playground](../../tests/playgrounds/crawler_playground.tscn) | 腹部朝下的四肢步態近看 | 左右繞看、Space 待機／爬行、Tab Raker 對照、R 重設。 |
-| [reverse_crawler_playground](../../tests/playgrounds/reverse_crawler_playground.tscn) | 腹部朝上的四肢步態近看 | 與 Crawler 相同操作。 |
-| [barrel_man_playground](../../tests/playgrounds/barrel_man_playground.tscn) | 正式油桶人／油桶爆炸，玩家、車撞、追車及坡面 | F1 動畫、F2 手動、F3 玩家回放、F4 車撞、F5 追車、F7 坡面、F8 感應、F10 普通桶、F11 駕駛 POV。 |
+| [raker_playground](../../tests/playgrounds/raker_playground.tscn) | Production Raker AI and animation with raised player HP | Space move target, F6 injury, F7 death, F8 23 clips, F9 freeze, R restore AI. |
+| [raker_vehicle_playground](../../tests/playgrounds/raker_vehicle_playground.tscn) | Production wheel-driven pursuit, gaits, turning, and grab-bites on the ground, in the cabin, or while driving | F2 fixed speed, F4 camera, F6 respawn, F8 preview, F10 turn, F11 grab-bite scenario, F12 retry. `--grab-ground`, `--grab-cabin`, or `--grab-driver`, with `--grab-capture` for fixed frames. |
+| [raker_impact_playground](../../tests/playgrounds/raker_impact_playground.tscn) | Production wheel-driven impacts, standing up after surviving, and lethal ragdolls | 1–4 cases, Space start, R replay, F4 camera, F9 pause. `--replay --review --case=0`. |
+| [monster_pursuit_playground](../../tests/playgrounds/monster_pursuit_playground.tscn) | Production Raker pursuit, player/equipment damage, and wall occlusion | F3 add a wall and fix movement, F4 remove the wall. Player HP is raised and the attack cooldown is unchanged. |
+| [monster_model_playground](../../tests/playgrounds/monster_model_playground.tscn) | Close-up of the production Raker combat above | Uses the pursuit playground controls, plus F6 hit flash and R reset. |
+| [monster_boarding_playground](../../tests/playgrounds/monster_boarding_playground.tscn) | Production boarding, door breaches, and roof smashes, with raised panel HP and grip for review | F6 sets door to 15 HP, F5 sets roof to 15 HP, F7 exhausts grip. F2 scripts RV movement. |
+| [monster_cabin_playground](../../tests/playgrounds/monster_cabin_playground.tscn) | Production entry through a breach and pursuit in the cabin, with the target panel at 15 HP | Side door breached by default. F3 drop in through roof, F4 move player outside, R reset. The roof visual is hidden and collision stays active. |
+| [crawler_encounter_playground](../../tests/playgrounds/crawler_encounter_playground.tscn) | Production Reverse Crawler encounter, night woodland, daytime fog, and close pursuit | In Night and Woodland, right-click to turn on the flashlight, then walk with W. Esc → Playground selects scenarios and replays. |
+| [crawler_playground](../../tests/playgrounds/crawler_playground.tscn) | Close-up of the belly-down four-limb gait | Left/right orbit, Space idle/crawl, Tab Raker comparison, R reset. |
+| [reverse_crawler_playground](../../tests/playgrounds/reverse_crawler_playground.tscn) | Close-up of the belly-up four-limb gait | Same controls as Crawler. |
+| [barrel_man_playground](../../tests/playgrounds/barrel_man_playground.tscn) | Production Barrel Man and oil-barrel detonations, on foot, in an RV impact or pursuit, and on slopes | F1 animation, F2 manual, F3 player replay, F4 vehicle impact, F5 pursuit, F7 slopes, F8 proximity, F10 ordinary barrel, F11 driver POV. |
 
-### 巨人專項與環境美術（6 個已追蹤）
+### Giant-specific and environmental art scenes (6 tracked)
 
-| 場景 | 用途與接入狀態 | 主要操作／模式 |
+| Scene | Purpose and integration | Main controls or modes |
 |---|---|---|
-| [slender_speaker_audio_playground](../../tests/playgrounds/slender_speaker_audio_playground.tscn) | 1.5 km 直路、靜止巨人、可駕駛 RV；試聽喇叭的距離混音 | F2 切換起點 900／400／120 m 並重設，F3 切換巨人離路 20／60／120 m；HUD 顯示距離與各項混音數值。 |
-| [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) | 正式巨人／玩家／RV；自由駕駛及 8 種行為重播 | 預設 mode 0 自由模式；F2 啟停巨人、F6 鏡頭、F7 暫停、F11 重設；`--mode=1` 至 `--mode=8` 明確啟用回放。 |
-| [day_night_playground](../../tests/playgrounds/day_night_playground.tscn) | 主世界：正式日夜、光照與夜視曲線 | F1 四時段、F12 快轉、Home 暫停、F2 視角、5 高處太陽、K 重載夜間曲線。 |
-| [weather_playground](../../tests/playgrounds/weather_playground.tscn) | 生成世界：正式雨／霧／晴陰、時間、車頂遮雨遮沙、雨幕傾斜、沙霧與沙粒（新式） | 情境 Roadside、Cabin、Driver seat、Dust storm；`--seed=N`。見[天氣驗收](#天氣驗收)。 |
-| [volumetric_fog_playground](../../tests/playgrounds/volumetric_fog_playground.tscn) | 日夜場衍生霧效對照；局部體積霧與舊距離霧 | B 切模式、7／8 局部密度、其餘沿用日夜場；`--entry` 從入口開始。 |
-| [industrial_style_playground](../../tests/playgrounds/industrial_style_playground.tscn) | 獨立工業美術樣板；部分針葉樹／高窗／RV 材質未接入正式版 | F1 樣板／目前正式版、F2 視角、F3 搬運、F4 進出、F6 RV、F9 損傷、F10 平板。 |
+| [slender_speaker_audio_playground](../../tests/playgrounds/slender_speaker_audio_playground.tscn) | Straight 1.5 km road, stationary giant, and drivable RV for listening to the speaker's distance mix | F2 switches and resets the starting distance between 900/400/120 m. F3 changes the giant's offset from the road between 20/60/120 m. The HUD shows distance and mix values. |
+| [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) | Production giant, player, and RV for free driving and 8 behavior replays | Defaults to free mode 0. F2 toggles the giant, F6 camera, F7 pause, F11 reset. `--mode=1` to `--mode=8` explicitly enable replay. |
+| [day_night_playground](../../tests/playgrounds/day_night_playground.tscn) | Main world with production day/night timing, lighting, and night-vision curve | F1 four times of day, F12 fast-forward, Home pause, F2 viewpoint, 5 sun from above, K reload night curve. |
+| [weather_playground](../../tests/playgrounds/weather_playground.tscn) | Generated world with production rain, fog, clear and overcast weather, time, roof shelter from rain and sand, angled rain, dust haze, and sand particles. Uses new controls | Scenarios Roadside, Cabin, Driver seat, and Dust storm. `--seed=N`. See [weather verification](#weather-verification). |
+| [volumetric_fog_playground](../../tests/playgrounds/volumetric_fog_playground.tscn) | Fog comparison derived from the day/night scene, with local volumetric fog and the old distance fog | B switches mode, 7/8 adjust local density, other controls follow the day/night scene. `--entry` starts at the entrance. |
+| [industrial_style_playground](../../tests/playgrounds/industrial_style_playground.tscn) | Standalone industrial art sample. Some conifers, high windows, and RV materials are outside production | F1 sample/current production, F2 viewpoint, F3 carry, F4 enter/return, F6 RV, F9 damage, F10 tablet. |
 
-### 本機限定工作坊（2 個；Git 忽略）
+### Local-only workshops (2, ignored by Git)
 
-這兩個入口在本次盤點的工作目錄中確實存在，但不隨版本庫交付；其他 clone 可能沒有檔案。本次只記錄，不把場景或生成物加入 Git。
+These two entries were present in the checkout when inventoried. They are local-only and may be missing from other clones. The inventory records them without adding scenes or generated files to Git.
 
-| 場景 | 用途與接入狀態 | 主要操作／模式 |
+| Scene | Purpose and integration | Main controls or modes |
 |---|---|---|
 
-## 詳細操作與驗收範圍
+## Detailed controls and verification scope
 
-段落中的日期與「通過」敘述是當時的結果，不代表現況；目前的自動入口以 [tests/README](../../tests/README.md) 為準。Headless 不驗證畫面、滑鼠捕捉或操作手感。
+Dates and pass results below describe checks at the time. See [tests/README](../../tests/README.md) for current automated entry points. Headless checks exclude visuals, mouse capture, and feel.
 
-## 爬行者遭遇
+## Reverse Crawler encounter
 
 `godot --path . res://tests/playgrounds/crawler_encounter_playground.tscn -- --scenario=Night`
 
-使用正式玩家、手電筒、霧與遭遇邏輯。Night／Woodland 開場按滑鼠右鍵打開手電筒，按住 W 往前走，留意光束遠端和腳步方向。Fog 只需走路，Clear daylight 可對照晴天。開場及 Esc → Playground 的重播按鈕會直接排入一次機會，關閉選單並開始符合條件的步行後便會找路。看到牠橫爬後，朝牠靠近可測試低吼、立即轉向追逐及致死接觸。Woodland 用正式樹木和樹幹碰撞圍出一小段野外通道。
+This scene uses the production player, flashlight, fog, and encounter logic. In Night or Woodland, right-click to turn on the flashlight, then hold W to walk forward. Watch the end of the beam and listen for the direction of footsteps. In Fog, just walk. Clear daylight is the clear-weather comparison. Scene entry and the replay button under Esc → Playground queue an opportunity immediately. Close the menu and begin eligible walking to start the route search. After seeing the crawler cross, approach it to check the growl, immediate turn into a chase, and lethal contact. Woodland uses production trees and trunk collision to form a short off-road passage.
 
-Night、Woodland 和 Fog 可加 `--capture`，自動往前走並將橫越截圖輸出到 `.godot/crawler-encounter/`。觸發和追逐規則見[爬行者遭遇](../systems/enemies.md#reverse-crawler-encounter)。
+Add `--capture` to Night, Woodland, or Fog to walk forward automatically and save crossing shots to `.godot/crawler-encounter/`. See [Reverse Crawler encounter](../systems/enemies.md#reverse-crawler-encounter) for trigger and pursuit rules.
 
-檢查手電筒時，進 Woodland 後開燈站在原地，從地面掃過樹幹再抬到樹梢。看主光束是否跟著視線，快速來回轉動時留意畫面是否多出分離的亮斑。
+To check the flashlight, stand still in Woodland with the light on. Sweep from the ground across the tree trunks and up to the canopy. Check that the main beam follows the view and look for detached bright patches during quick turns.
 
-### 兩種步態近看
+### Close-up of both gaits
 
-[Crawler](../../tests/playgrounds/crawler_playground.tscn) 和 [Reverse Crawler](../../tests/playgrounds/reverse_crawler_playground.tscn) 是獨立的步態展示場。左右方向鍵繞看、Space 切換待機／爬行、Tab 顯示 Raker 對照、R 重設。
+[Crawler](../../tests/playgrounds/crawler_playground.tscn) and [Reverse Crawler](../../tests/playgrounds/reverse_crawler_playground.tscn) are standalone gait previews. Left/right orbit, Space toggles idle/crawl, Tab shows the Raker comparison, and R resets.
 
 <a id="pistol"></a>
 
-## 手槍與盒裝子彈
+## Pistol and boxed ammunition
 
 ```powershell
 godot --path . --log-file .godot/pistol-playground.log res://tests/playgrounds/pistol_playground.tscn
 ```
 
-使用正式 Player、手槍、彈藥盒、Raker、油桶人與森林巨人。左鍵每按一次射擊、按住右鍵瞄準、R 換彈；E 拾取、F 放置、G 丟棄、1／2 切換物品。F2 移至牆前、F3 重設、F4 切換近距離外部鏡頭、F6 完整射擊回放、F7 巨人射線、F8 桌上拾取。外部鏡頭建議先 F7 移至空曠區，避免測試桌遮擋。
+Uses the production Player, pistol, ammunition box, Raker, Barrel Man, and forest giant. Left-click once per shot, hold right-click to aim, and press R to reload. E picks up, F places, G throws, and 1/2 switch items. F2 moves in front of the wall, F3 resets, F4 switches the close external camera, F6 runs the full shooting replay, F7 checks the raycast against the giant, and F8 picks up from the table. For the external camera, press F7 first to move to the open area and avoid the test table blocking the view.
 
-加 `-- --replay --capture` 自動回放並將畫面寫入 `.godot/pistol-playground-captures/`；加 `--pickup` 直接朝向桌上手槍。回放檢查單發、空槍、換彈、Raker 死亡、油桶人爆炸、牆壁遮擋及巨人無敵，結束保留手動操作。加 `--headless-check` 會依結果退出，適合無畫面行為檢查；不能替代原生握姿、尺寸和效果觀察。此場敵人停用自主移動以隔離射擊。
+Add `-- --replay --capture` to replay automatically and save shots in `.godot/pistol-playground-captures/`. Add `--pickup` to start facing the pistol on the table. The replay checks single shots, dry fire, reloading, Raker death, Barrel Man detonation, wall occlusion, and the giant's immunity. Manual control resumes afterward. Add `--headless-check` to exit with the behavior-check result. Inspect the actual grip, scale, and effects separately. Enemy AI movement is disabled to isolate shooting.
 
 <a id="barrel-man"></a>
 
-## 油桶人
+## Barrel Man
 
 ```powershell
 godot --path . --log-file .godot/barrel-playground.log res://tests/playgrounds/barrel_man_playground.tscn
 ```
 
-| 按鍵 | 行為 |
+| Key | Behavior |
 |---|---|
-| F1 | 普通油桶、偽裝、起身／收腿、6／10 m/s 原地動畫並排 |
-| F2 | 正式玩家手動接近，WASD／滑鼠操作；房間、開口與斜坡可用 |
-| F3 | 正式玩家連續前進，觸發喚醒、追逐與接觸自爆 |
-| F4 | 正式 RV 輪驅撞偽裝桶；此模式停用該怪物 AI，隔離實際車體接觸 |
-| F5 | 怪物從車後追上正在輪驅前進的 RV，接觸自爆 |
-| F7 | 坡面／轉向路線：正式怪物追逐標示的無碰撞目標，上下坡、左右轉向、落下及落地 |
-| F8 | 正式玩家走進目前設定範圍後停步；顯示倒數與實測引爆時間，接觸可提前引爆 |
-| F6 / F9 | 保存／恢復本展示場怪物；使用獨立檔案，不是完整世界 checkpoint |
-| F10 | 正式 RV 輪驅撞一般油桶 Item，接觸立即引爆；前側鏡頭檢查爆點及車殼損傷 |
-| F11 | 同 F10 輪驅流程，正式玩家入座，以駕駛 POV 檢查爆炸 |
-| P / R / Esc | 暫停／重設當前情境／釋放滑鼠 |
+| F1 | Side-by-side ordinary barrel, disguise, stand/retract legs, and in-place 6/10 m/s clips |
+| F2 | Approach manually with the production player using WASD/mouse. The room, opening, and ramps are accessible |
+| F3 | The production player walks continuously to trigger wakeup, pursuit, and contact detonation |
+| F4 | Wheel-drive the production RV into the disguised barrel. This mode disables the monster's AI to isolate actual body contact |
+| F5 | The monster catches the wheel-driven RV from behind and detonates on contact |
+| F7 | Slope and turn route. The production monster follows a marked, non-colliding target up and down slopes, turns left and right, drops, and lands |
+| F8 | The production player walks into the configured range and stops. Shows the countdown and measured time to detonation. Contact can trigger it early |
+| F6 / F9 | Save or restore the monster in this showcase using a separate file from the full-world checkpoint |
+| F10 | Wheel-drive the production RV into an ordinary oil-barrel Item for immediate contact detonation. The front-quarter camera shows the blast origin and body damage |
+| F11 | Same wheel-driven sequence as F10 with the production player seated, to check the blast from driver POV |
+| P / R / Esc | Pause, reset the current scenario, or release the mouse |
 
-命令末尾加 `-- --replay`、`-- --vehicle-replay`、`-- --chase-replay`、`-- --terrain-replay` 或 `-- --proximity-replay` 可直接啟動 F3／F4／F5／F7／F8。另加 `--headless-check` 在有限模擬時段後檢查實際位移、碰撞／傷害、坡面路線或倒數並退出；可搭配 `--headless --fixed-fps 60`。`--capture` 只在有渲染器時記錄有限時間點、爆炸前緩存及爆炸後畫面，路徑寫入日誌。
+Append `-- --replay`, `-- --vehicle-replay`, `-- --chase-replay`, `-- --terrain-replay`, or `-- --proximity-replay` to start F3/F4/F5/F7/F8 directly. Add `--headless-check` to check actual movement, collision/damage, the slope route, or the countdown after a bounded simulation and exit. It can run with `--headless --fixed-fps 60`. With a renderer, `--capture` records selected times, buffered pre-blast frames, and post-blast frames and logs the paths.
 
-F7 為觀察腳掌與動作而關閉該實例的導航代理，讓它依既定目標跨越平台邊緣；加速、重力、碰撞與動畫仍使用正式實作。F1 是原地動畫展示，不代表角色實際移動。F5 是短距離追車，不代表任意高速、翻車或密集群怪均已驗收。
+F7 disables the instance's navigation agent to show foot placement and motion as it follows the specified target across platform edges. Acceleration, gravity, collision, and animation still use production code. F1 shows in-place clips without locomotion. F5 covers short-range pursuit. High speeds, rollovers, and dense groups of monsters require separate checks.
 
-`-- --oil-barrel-replay` 直接啟動 F10，可再加 `--headless-check --capture` 自動檢查 18 秒輪驅重播、保存渲染畫面並退出。油桶使用正式 Item 場景，RV 只送入油門與煞車，沒有直接設定移動或呼叫爆炸。
+`-- --oil-barrel-replay` starts F10 directly. Add `--headless-check --capture` to check the 18-second wheel-driven replay, save renders, and exit. The barrel is the production Item scene. The RV receives only throttle and brake inputs. Nothing sets its motion directly or calls the explosion.
 
-在油桶／撞怪／追車重播加 `--driver-pov` 使用正式駕駛座相機；擷取畫面建議引擎參數 `--fixed-fps 60 --resolution 1280x720`，避免 PNG 寫檔延遲跳過早期火焰。此模式保留正式玩家受傷與車殼遮蔽，檢查爆炸當下的相機所有權。
+Add `--driver-pov` to oil-barrel, monster-impact, or pursuit replays to use the production driver-seat camera. For capture, use engine arguments `--fixed-fps 60 --resolution 1280x720` so PNG writes do not skip the early flames. This mode retains production player damage and shell occlusion and checks camera ownership at detonation.
 
-## 目錄
+## Contents
 
-- [Slender Speaker 實際行為](#slender-speaker-runtime)
-- [油桶人](#barrel-man)
-- [Raker 車撞與布娃娃](#raker-impact)
-- [起始避難所車庫](#starting-shelter)
-- [RV 能源與維護](#section-1)
-- [RV 車殼、駕駛室與門](#section-2)
-- [RV 固定結構與平板施工](#structure-construction)
-- [完整 RV 與可替換引擎](#section-3)
-- [公路與沿途探索](#section-4)
-- [POI 資產與副本](#section-5)
-- [日夜時間](#section-6)
-- [正式美術與獨立樣板](#section-7)
-- [攀爬與怪物測試場](#section-8)
-- [加油站室外探索](#gas-station)
-- [路邊小 POI](#minor-pois)
-- [玩家持物動作](#player-carry)
-- [屍體搬運與分解](#corpse-carry)
-- [玩家斷肢與受傷爬行](#player-dismemberment)
-- [樹木撞毀](#tree-impact)
-- [Item 固定、掉落與拾取](#unified-item)
+- [Slender Speaker runtime](#slender-speaker-runtime)
+- [Barrel Man](#barrel-man)
+- [Raker vehicle impacts and ragdoll](#raker-impact)
+- [Starting shelter garage](#starting-shelter)
+- [RV energy and maintenance](#section-1)
+- [RV body, cab, and doors](#section-2)
+- [Fixed RV structure and tablet construction](#structure-construction)
+- [Complete RV and replaceable engine](#section-3)
+- [Highway and roadside exploration](#section-4)
+- [POI assets and instances](#section-5)
+- [Day and night](#section-6)
+- [Production art and standalone samples](#section-7)
+- [Climbing and monster playgrounds](#section-8)
+- [Outdoor gas station exploration](#gas-station)
+- [Minor roadside POIs](#minor-pois)
+- [Player carrying animations](#player-carry)
+- [Corpse carrying and recycling](#corpse-carry)
+- [Dismemberment and injured crawling](#player-dismemberment)
+- [Tree impacts](#tree-impact)
+- [Item mounting, falling, and pickup](#unified-item)
 
 <a id="slender-speaker-runtime"></a>
 
-## Slender Speaker 實際行為
+## Slender Speaker runtime
 
-`godot --path . --log-file .godot/slender-runtime-review.log res://tests/playgrounds/slender_speaker_playground.tscn`。
+`godot --path . --log-file .godot/slender-runtime-review.log res://tests/playgrounds/slender_speaker_playground.tscn`.
 
-直接執行預設為 **自由模式（mode 0）**：玩家坐在正式駕駛座，引擎啟動、一檔、手煞車拉起。Space 放手煞車後用 WASD 駕駛，B 切換引擎，R／T 升降檔，E 離座；走動、滑鼠視角及長按 E 入座均使用正常操作。巨人起初暫停，準備好後按 F2 啟用／暫停巨人。F6 觀察鏡頭、F7 暫停／繼續整個模擬、F11 重設全部、Esc 正常設定、Ctrl+F12 結束測試。自由模式沒有自動油門／煞車、定時結束或 R 重設；停車、下車、重新發動都由玩家決定。
+Launching directly starts in **free mode (mode 0)**. The player is in the production driver seat with the engine on, first gear selected, and the parking brake set. Press Space to release it, then drive with WASD. B toggles the engine, R/T shift up/down, and E leaves the seat. Walking, mouse look, and holding E to sit use normal controls. The giant starts paused. Press F2 when ready to enable or pause it. F6 switches to a review camera, F7 pauses or resumes the entire simulation, F11 fully resets, Esc opens normal settings, and Ctrl+F12 ends the test. Free mode leaves throttle, braking, parking, exiting, and restarting to the player. It has no timed exit or R reset.
 
-自由模式加 `-- --liveness` 檢查活性：玩家起始站在一座巨人看得見、導航卻走不上去的平台，巨人已啟用並面向平台。畫面左上的除錯文字顯示導航狀態、停滯秒數、恢復階梯與上次停滯原因。
+Add `-- --liveness` in free mode to check liveness. The player starts on a platform the giant can see but cannot navigate onto. The giant starts enabled and facing the platform. Debug text at the top left shows navigation state, seconds stalled, recovery stage, and the last stall reason.
 
-只有明確傳入 `-- --mode=1` 至 `--mode=8` 才啟用重播。重播中 F1 第一人稱抓取／處刑、F2 輪驅直路追車、F3 輪驅彎道追車、F4 停車拆殼、F5 跟車移動拆殼；F6 切換相機、F7 暫停、F8 擷取、F11 重設、F12 返回自由模式、Esc 結束。此場使用正式巨人、玩家及 RV，真正結算接觸、車板破壞與死亡；RV 重播只輸入油門／轉向，沒有直接搬動車輛。
+Pass `-- --mode=1` through `--mode=8` explicitly to enable replay. During replay, F1 shows first-person grab and execution, F2 wheel-driven pursuit on a straight road, F3 pursuit through a bend, F4 shell damage while parked, and F5 shell damage while following. F6 switches camera, F7 pauses, F8 captures, F11 resets, F12 returns to free mode, and Esc exits. The scene uses the production giant, player, and RV. It resolves actual contacts, body panel damage, and death. The RV replay drives through throttle and steering inputs without moving the RV directly.
 
-命令末尾加 `-- --mode=1 --capture --quit-after-review` 自動擷取並退出，模式可選 1–8。F9／模式 6 為定速跟車步態檢查，模式 7 為局部破口露出底盤，F10／模式 8 為停車拆屋頂後抓出駕駛；模式 8 加 `--pov` 使用駕駛視角，加 `--review-wait` 在開始前暫停，F7 開始。錄製建議引擎參數 `--fixed-fps 30 --resolution 1440x900`；輸出 `.godot/slender-runtime-captures/`，manifest 記錄逐幀時間、行為、模型與程式開始／結束雜湊。`--headless-check` 執行行為重播而不擷取畫面。獨立場的森林用碰撞樹幹驗證追蹤／遮擋，不代表正式世界生成。
+Append `-- --mode=1 --capture --quit-after-review` to capture automatically and exit. Select mode 1–8. F9 or mode 6 checks steady-speed follow gait. Mode 7 uses a partial breach exposing the chassis. F10 or mode 8 removes the roof from a parked RV and grabs the driver. In mode 8, add `--pov` for driver view and `--review-wait` to start paused, then press F7 to begin. For recording, use engine arguments `--fixed-fps 30 --resolution 1440x900`. Output goes to `.godot/slender-runtime-captures/`. The manifest records per-frame time and behavior plus start and end hashes for the model and code. `--headless-check` runs the behavior replay without capturing frames. The standalone forest uses colliding trunks to check tracking and occlusion independently from production world generation.
 
-正式森林生成、獨立導航與保存的專項自測已退出核心清單。現行自動入口保留遭遇 owner 與抓取行為，詳見 [測試指南](../../tests/README.md)。
+Dedicated production forest generation, independent navigation, and save tests are no longer in the core list. Current automated entry points still cover encounter ownership and grabbing. See the [test guide](../../tests/README.md).
 
 <a id="unified-item"></a>
 
-## Item 固定、掉落與拾取
+## Item mounting, falling, and pickup
 
 ```powershell
 godot --path . --log-file .godot/item-playground.log res://tests/playgrounds/item_playground.tscn
 ```
 
-場景把正式工作台固定在 RV 右側牆，使用正式玩家背包、互動及放置流程。測試場 F2 拆牆、F3 對準掉落工作台、F4 切外部鏡頭、F5 對準地面、F6 修復牆、F7 對準分解機、F8 重播正式 E 動作持續 1.2 秒；這裡的 F6 不執行主世界保存。F8 用於驗證長按投入，不直接呼叫分解機接收。
+The scene mounts the production workbench to the right RV wall and uses the production inventory, interaction, and placement flow. F2 removes the wall, F3 aims at the fallen workbench, F4 switches to an external camera, F5 aims at the ground, F6 restores the wall, F7 aims at the recycler, and F8 replays the production E action for 1.2 seconds. F6 here does not save the main world. F8 tests insertion by holding E through the interaction.
 
-依序觀察：F2 拆牆後工作台掉落；F3 對準後 E 拾取，工作台以雙手拿著；短 F 出現獨立輪廓並隱藏手持模型，物品仍保留在背包；右鍵／Esc 取消後恢復手持顯示，G 取消後丟出；左鍵合法位置固定，原 ID／耐久保留。修復牆後可重新安裝到 RV，確認固定與支撐關係正常。滿背包或缺手臂時，拾取失敗應保留原物件。
+Check in order that the workbench falls after F2 removes its wall. Aim with F3 and pick it up with E. It uses both hands. Tap F to show a separate outline and hide the held model while keeping the item in inventory. Right-click or Esc restores the held model, and G cancels and throws it. Left-click fixes it in a valid place and preserves its ID and durability. Repair the wall and reinstall it on the RV to check mounting and support. If inventory is full or an arm is missing, failed pickup should leave the object in place.
 
-所有 Item 免疫怪物攻擊，結構仍可被拆；物品保留碰撞及遮擋。自動入口保留 `test_item_player.gd`、`test_item_persistence.gd`，實機步驟不表示本輪已完成全部觀察。
+All Items are immune to monster attacks, while structures can still be torn away. Items retain collision and occlusion. Automated entry points are `test_item_player.gd` and `test_item_persistence.gd`. The manual steps describe what to check.
 
 <a id="corpse-carry"></a>
 
-## 屍體搬運與分解
+## Corpse carrying and recycling
 
 ```powershell
 godot --path . --log-file .godot/corpse-playground.log res://tests/playgrounds/corpse_playground.tscn
 ```
 
-E 拾取軀幹、G 丟棄、WASD 移動。F1 第一人稱、F2 拾取附近屍體（測試捷徑）、F3 旁觀、F4 持續行走轉彎、F5 玩家死亡、F6 分解手持屍體（測試捷徑）、Esc 關閉。加 `-- --replay` 自動開始重播。沿用正式玩家、怪物、屍體物理及分解機。
+E picks up the torso, G throws it, and WASD moves. F1 first person, F2 pick up a nearby corpse (test shortcut), F3 spectator, F4 walk and turn continuously, F5 player death, F6 recycle the held corpse (test shortcut), and Esc closes. Add `-- --replay` to start automatically. This uses the production player, monster, corpse physics, and recycler.
 
 <a id="tree-impact"></a>
 
-## 樹木撞毀
+## Tree impacts
 
 ```powershell
 godot --path . --log-file .godot/tree-impact-playground.log res://tests/playgrounds/tree_impact_playground.tscn
@@ -298,214 +298,214 @@ godot --path . --log-file .godot/tree-impact-playground.log res://tests/playgrou
 godot --path . --log-file .godot/tree-impact-chain.log res://tests/playgrounds/tree_impact_playground.tscn -- --chain
 ```
 
-F6 自動輪驅撞向前方樹木，撞後繼續供油 2 秒再煞車；F7 重載為 8 排、共 16 棵的連續撞樹回放，R 重設目前模式。W/S 油門／煞車、A/D 轉向、Space 發動並切換手煞車。畫面顯示引擎耐久、撞毀棵數及連撞最低速度；確認車頭推開帶實際碰撞的輕量斷木、撞擊後繼續前進，葉簇落地形成薄層，留在視野內不消失，並有碎木、塵土及斷樁。斷木和斷樁在撞後 20 秒開始淡出，22 秒連同碰撞移除，落葉仍保留；視野外木材可提早回收。旁邊的樹保留外觀及碰撞。日誌 TREE_REPLAY 記錄真實輪驅撞擊速度，TREE_VISUAL 記錄批次實例移除與鄰樹碰撞，TREE_CHAIN_REPLAY 記錄 16 棵連撞結果。回放抵達 65 m 後主動煞車，最後顯示零速屬回放結束。此測試場不包含導航與串流；保存、重建、導航及相機視野清理的專項結果屬歷史驗收，目前需另行檢查。
+F6 drives into the tree ahead using wheel physics, keeps throttle applied for 2 seconds after impact, then brakes. F7 reloads into a chain replay with 8 rows and 16 trees, and R resets the current mode. W/S control throttle/brake, A/D steer, and Space starts the engine and toggles the parking brake. The screen shows engine durability, trees destroyed, and the lowest speed during the chain. Verify that the front pushes light broken trunks with actual collision and keeps moving after impact. Leaf clusters settle in a thin layer and stay visible while in view. Look for wood fragments, dust, and stumps. Trunks and stumps begin to fade 20 seconds after impact and are removed with their collision at 22 seconds. Leaves remain. Out-of-view wood may be reclaimed earlier. Adjacent trees retain their visuals and collision. TREE_REPLAY logs actual wheel-driven impact speed, TREE_VISUAL logs batch instance removal and adjacent tree collision, and TREE_CHAIN_REPLAY logs the 16-tree chain. The replay brakes at 65 m, so it ends at zero speed. The scene excludes navigation and streaming. Historical checks covered saving, rebuilding, navigation, and camera-based cleanup. Verify those separately.
 
 <a id="starting-shelter"></a>
 
-## 起始避難所車庫
+## Starting shelter garage
 
 ```powershell
 godot --path . --log-file .godot/shelter-playground.log res://tests/playgrounds/starting_shelter_playground.tscn
 godot --path . --log-file .godot/shelter-replay.log res://tests/playgrounds/starting_shelter_playground.tscn -- --replay
 ```
 
-使用正式主場景、RV、物資、地形與開場控制器。F2 從原停車位開始輪驅出發，F3 查看外觀，F4 切換室內全景／玩家視角，F5 查看廢車封路。`--replay` 自動開門、入座並以油門／煞車／轉向駛出車庫、轉入公路，確認門封閉後退出；加上 `--keep-open` 保留結果畫面。`--inspect-exterior` 或 `--inspect-roadblock` 僅選擇初始觀察鏡頭。
+Uses the production main scene, RV, supplies, terrain, and opening controller. F2 departs under wheel power from the original parking spot, F3 shows the exterior, F4 switches between an interior overview and the player's view, and F5 shows the wreck blocking the road. `--replay` opens the door, seats the player, drives out with throttle, brake, and steering, turns onto the highway, and exits after confirming the door is sealed. Add `--keep-open` to retain the result window. `--inspect-exterior` and `--inspect-roadblock` only choose the initial camera.
 
-回放只在入座時切換玩家模式，行駛期間不設定車輛 transform 或速度、不停用正常油耗。它驗證空載基本 RV 的出發；舊場址裝載三種設備、門防夾、保存與相容性的專項自測已移除；目前 `test_orientation_departure.gd` 檢查新課程交易、正式離場與已開出口的保存恢復。這些不是翻車、超載或大量敵人追車的驗收。
+The replay changes player mode only when sitting. It leaves the vehicle transform and speed to physics and keeps normal fuel use. It checks departure in the basic unloaded RV. Dedicated tests for three loaded devices at the old site, door anti-pinch, saves, and compatibility were removed. `test_orientation_departure.gd` now covers updated tutorial transactions, production departure, and restoring an open exit from a save. Rollovers, overloading, and pursuit by large groups need separate playtests.
 
-牆體近景：F6 查看入口與側翼窗洞，F7 查看玩家高度的內牆，F9 查看牆腳凹陷與斷面。`--inspect-facade` 以近景開始；另加 `--art-daylight` 只在這個測試場把時間設為 15:00，便於檢查立面光影，不改正式開場時間或天氣。
+For wall close-ups, F6 shows the entrance and side-wing openings, F7 shows the interior wall at player height, and F9 shows recesses and sections at the wall base. `--inspect-facade` starts in close-up. Add `--art-daylight` to set 15:00 in this playground only for checking façade lighting. The production opening time and weather stay as configured.
 
 <a id="player-carry"></a>
 
-## 玩家持物動作
+## Player carrying animations
 
 ```powershell
 godot --path . --log-file .godot/carry-playground.log res://tests/playgrounds/player_carry_playground.tscn
 ```
 
-F1 切換外部／第一人稱、F2 輪換手電筒／廢鐵／電池／油桶／引擎／空手、F3 原地播放步行、F4 切換抬頭／低頭、F5 手部近景、F6 旋轉近景角度。F3 只供固定機位觀察動畫；移動時的持物姿勢須另行以真實輸入觀察。
+F1 switches external/first-person view. F2 cycles flashlight, scrap metal, battery, oil barrel, engine, and empty hands. F3 plays walking in place, F4 switches between looking up and down, F5 shows a hand close-up, and F6 rotates its angle. F3 shows animation from a fixed camera. Use live movement input to check the carrying pose in motion.
 
-一般小物使用右手，大物依背包 `is_large` 使用雙手；持物與移動共用全身骨架。手持副本保留場景原尺寸與 hold_rotation，不再使用舊 hold_scale 或尺寸上限縮小，允許遮擋視線；不改地面物品或碰撞。G 從當下手持道具的世界位置與姿態放出，沿用原本朝角色前方的輕拋方向與速度；沒有手持顯示節點時仍使用原本的安全退路。預設抓點從持物網格包圍盒計算，可在 Item 根節點下加入 `GripRight`／`GripLeft` Marker3D 指定接觸點；手電筒已指定右手握柄位置。既有 hold_position 隨整體包圍盒置中，不再決定鏡頭內的持物位置。
+Small items normally use the right hand. Large items use both hands according to inventory `is_large`. Carry and movement share the full-body rig. The held copy keeps the scene's original size and hold_rotation. The old hold_scale and size cap no longer shrink it, so it can block the view. Ground items and collision stay as configured. G releases the object from its current held world position and orientation using the existing light toss direction and speed toward the front of the character. Without a held visual node, it uses the existing safe fallback. The default grip comes from the held mesh bounds. Add `GripRight` or `GripLeft` Marker3D nodes under the Item root to specify contact points. The flashlight already defines the right-hand grip at its handle. The existing hold_position is centered with the overall bounds and no longer determines where the item appears in camera.
 
-攀爬／攀頂及就座時收起持物；被抓時由抓取姿勢接管空手。Item 放置預覽暫時隱藏手持模型，目標位置顯示輪廓，背包仍擁有物品；取消後恢復手持顯示。
+Climbing, pulling up onto the roof, and sitting stow the held item. When grabbed, the grab pose takes over with empty hands. Item placement preview hides the held model and shows an outline at the target while inventory retains ownership. Canceling restores the held model.
 
-手指依骨架實際掌面屈曲，四指具有不同彎曲幅度，拇指朝前輕握。手腕保留移動動畫的局部旋轉，隨前臂自然抬起，不再由持物程式或抓點旋轉手腕。預設抓點位於物體側面的中央高度，油桶兩個表面 Marker3D 也在桶身中段；小型箱體的近節彎曲較放鬆，避免指節插入側面。圓柱物品不能以包圍盒角落作抓點。`GripRight`／`GripLeft` 僅提供位置，旋轉不控制手腕；先前的 `carry_hand_frame` 設定已移除。手臂以固定四次求解重新計算掌心位置，配合這個自然手腕方向。
+Fingers flex against the rig's actual palm plane, with different curl for each of the four fingers and a light forward thumb grip. The wrist retains the movement clip's local rotation and rises naturally with the forearm. Carry code and grip markers no longer rotate it. Default grips are at mid-height on the sides. The oil barrel's two surface Marker3D nodes are also at mid-height. Small boxes use a looser bend in the proximal joints to avoid knuckles penetrating the sides. Place grips on cylindrical items away from bounding-box corners. `GripRight` and `GripLeft` supply position only. Their rotations do not control the wrist. The old `carry_hand_frame` setting was removed. The arm recomputes the palm position in exactly four solve iterations to accommodate the natural wrist orientation.
 
-手電筒使用專用握姿：燈頭維持朝前並跟隨受限俯仰，燈身貼合自然掌面；四指依各自指根位置及指節長度包住圓柱截面，拇指沿燈身向前。每幀從原 hold transform 重新計算，避免燈身貼合偏移累積；手腕仍不覆寫。按右鍵可驗證照明開關。
+The flashlight uses a dedicated grip. Its head faces forward with limited pitch, and the body fits the natural palm. The four fingers wrap the circular cross-section using each finger's base and segment lengths, with the thumb along the body facing forward. Each frame starts from the original hold transform to avoid accumulating fit offsets. Wrist rotation is still left alone. Right-click to check the light toggle.
 
 <a id="minor-pois"></a>
 
-## 路邊小 POI
+## Minor roadside POIs
 
 ```powershell
 godot --path . --log-file .godot/minor-gallery.log res://tests/playgrounds/minor_poi_playground.tscn
 godot --path . --log-file .godot/minor-production.log res://tests/playgrounds/production_minor_poi_playground.tscn -- --seed=0 --cell=0 --replay
 ```
 
-展示場：左右方向鍵切換 18 套佈局、N 換 seed、F1 玩家步行、F2 近景總覽、F7 截圖。WASD／E／G 使用正式玩家操作；怪物暫停 AI 以便檢查。`--capture-all` 逐套輸出 `.godot/minor-captures/00.png` 到 `17.png`，仍保留測試視窗。
+In the gallery, left/right switch among 18 layouts, N changes the seed, F1 walks, F2 shows a close overview, and F7 captures. WASD/E/G use production controls. Monster AI is paused for inspection. `--capture-all` writes each layout from `.godot/minor-captures/00.png` through `17.png` and leaves the window open.
 
-正式道路測試場：指定 v6 世界 seed 和小 POI 區間 cell，若該區間留空則尋找下一處。F2 總覽、F3 步行、F5 用正式輪胎物理駛入、倒回公路並換前進檔離場、F7 截圖。沿用正式串流、道路坡度和物資，測試場移除敵人避免干擾車輛測量。回放不代表所有地形或手動操控情境已驗收。
+For the production-road playground, specify a v6 world seed and minor POI cell. If the cell is empty, the scene finds the next site. F2 shows an overview, F3 walks, F5 uses production tire physics to pull in, reverse onto the highway, and leave in a forward gear, and F7 captures. Production streaming, road grade, and supplies are retained. Enemies are removed to isolate vehicle measurements. Other terrain and manual handling still need review.
 
-1,000 seeds、逐套玩家與物資、串流保存及跨區塊步行的專項自測已退出核心清單。效能抽樣：`godot --headless --path . -s res://scripts/profile_minor_streaming.gd`。
+Dedicated tests for 1,000 seeds, per-layout player and supply placement, streaming persistence, and cross-chunk walking are no longer in the core list. For a performance sample, run `godot --headless --path . -s res://scripts/profile_minor_streaming.gd`.
 
 <a id="section-1"></a>
 
-## RV 能源與維護
+## RV energy and maintenance
 
-引擎內建充電功能，電池仍是可更換 Item，須放入插槽才供電。充電預設啟用，平板可設定 80% 充電門檻與 5 單位燃油保留；引擎運轉時，行駛或原地怠速均可充電，並支付額外發電耗油及引擎耗油。電池沒電仍可坐進駕駛座按 B 手動發動，或直接換一顆電池。地上或背包中的電池不自動供電。
+The engine has built-in charging. The battery is a replaceable Item and supplies power only in its socket. Charging is enabled by default. The tablet can set an 80% charge threshold and a 5-unit fuel reserve. The engine can charge while driving or idling, with fuel use for both the engine and power generation. If the battery is dead, sit in the driver seat and press B to start manually, or swap in another battery. Batteries on the ground or in inventory do not supply power.
 
-預設 RV 底盤自帶 300 材料單位、24 格道具倉庫、100 燃油容量，附加油孔、道具箱與已裝滿電電池的插槽設備。平板可啟停引擎、切換設備、調整發電門檻／保留油量、查看材料與排隊製作。駕駛座入座後 B 啟停引擎，沒電也能手動發動；獨立引擎開關已移除。瞄準設備顯示用途、E／F／H 操作與失敗原因。
+The default chassis has 300 material units, 24 item storage slots, and 100 fuel capacity. It has a fuel port, item box, and battery socket with a fully charged battery. The tablet can start or stop the engine, toggle equipment, set the charging threshold and fuel reserve, show materials, and queue crafting. B starts or stops the engine while seated, including a manual start with no power. The separate engine switch was removed. Aiming at equipment shows its use, E/F/H controls, and reasons for blocked actions.
 
-道具箱 E 開啟不耗電的共用道具倉庫，可存入／取出背包道具，保留電量與耐久；箱子拆除不影響存量或容量。手持汽油罐對已安裝加油孔 E 加油，燃油保存在底盤。材料只有數量，由分解取得、製作與維修消耗，不再領出材料包。
+Press E at the item box to open shared storage without using power. Moving items to or from inventory preserves charge and durability. Removing the box leaves the contents and capacity intact. Hold a gas can and press E at the installed fuel port to refuel. The chassis owns the fuel. Recycling adds materials by quantity, and crafting and repairs spend them. Material packs are no longer dispensed.
 
-電池插槽長 F 拆下拾取，手持短 F 重新固定；拆下、脫落或損壞時，電池另行成為可拾取的掉落 Item，保留電量。取消放置預覽不收回電池或退回插槽原位置。電池短 E 裝入／交換、長 E 取出至背包；同車只接通一顆，倉庫電池不供電。
+Hold F to detach and pick up the battery socket. Tap F while holding it to mount it again. If the socket is removed, falls, or breaks, the battery drops as a separate pickup Item and keeps its charge. Canceling placement preview leaves the battery out and the socket off its original mount. Tap E to insert or swap a battery, and hold E to remove it to inventory. Only one battery per RV is connected. Batteries in storage do not supply power.
 
-F6 保存到 `user://rv_checkpoint_v6.save`，F9 限室外一般操作狀態使用；完成驗證與重建後才取代目前遊戲，失敗保留原世界。成功保存將上一份有效檔備份至 `rv_checkpoint_v6.save.bak`。v6 保存玩家、車輛、獨立結構槽位、設備支撐、油電、物品、工作與已訪 POI；缺口、空引擎槽及門角度保持原狀，不補發設備。施工或 Item 放置預覽期間禁止保存，不保存施工進度；一次一個檢查點，不支援副本內保存。只支援 v6、生成 v14 與當前課程／房型，舊版需重新開局；沒有舊版遷移或舊路徑偵測。
+F6 saves to `user://rv_checkpoint_v6.save`. F9 works only outdoors in the normal control state. The current game is replaced only after validation and reconstruction, so load failures leave the world active. A successful save backs up the previous valid file to `rv_checkpoint_v6.save.bak`. v6 saves the player, vehicle, individual structure slots, equipment supports, fuel, power, items, jobs, and visited POIs. Breaches, empty engine sockets, and door angles are preserved and equipment is not reissued. Construction and Item placement preview block saves. Construction progress is excluded. There is one checkpoint, and indoor instances cannot be saved from. This supports only v6, generation v14, and the current tutorial and room layouts. Earlier versions need a new run. There is no legacy migration or old-path detection.
 
 ```powershell
 godot --path . --log-file .godot/rv-systems-visible.log res://tests/playgrounds/rv_systems_playground.tscn -- --replay
 ```
 
-此場景用正式 RV／設備回放熄火耗電、原地充電、換電池、製作與輪驅轉彎。F2 引擎、F3 換電池、F4 入座、F5 平板、F6 回放、F7 傷害平板（免傷驗證）、R 重設。測試場按鍵與主世界 F6 存檔各自獨立。
+This scene uses the production RV and equipment to replay engine-off power use, stationary charging, battery swaps, crafting, and wheel-driven turns. F2 engine, F3 battery swap, F4 sit, F5 tablet, F6 replay, F7 damage the tablet to check immunity, and R reset. Playground shortcuts are separate from the main world's F6 save.
 
-凍結設備對外掛碰撞的力矩傳遞、極端翻車與怪物群尚未全面驗收。
+Torque transfer from frozen equipment hit by external objects, extreme rollovers, and monster groups have yet to be fully verified.
 
 <a id="section-2"></a>
 
-## RV 車殼、駕駛室與門
+## RV body, cab, and doors
 
-預設 RV 更新為 WAYFARER 工業露營車：深綠車殼、奶油白窗框／屋頂、橘色標示、透明有碰撞的玻璃、前後燈與輪圈。側牆分成六片：面向車頭時，右側由前到後為牆／門／牆，左側為牆／牆／牆；後方是一組向外開啟的雙扇大門。每片側牆、側門整組、後門整組固定於槽位並可獨立破壞，屋頂分前／中／後三片；結構配置及維修從平板施工。地板是底盤固定部分，不參與結構施工。
+The default RV was updated to the WAYFARER industrial camper with dark green bodywork, cream window frames and roof, orange markings, transparent colliding glass, front and rear lights, and wheel rims. Six side sections are arranged wall/door/wall on the right and wall/wall/wall on the left from front to back when facing forward. Two large doors open outward at the rear. Each side wall, the full side-door assembly, and the full rear-door assembly has a fixed slot and can be destroyed independently. The roof has front, middle, and rear panels. Use the tablet to configure and repair the structure. The floor is fixed to the chassis and outside the construction system.
 
-駕駛座綁定座椅、方向盤、儀表台、排檔桿、手煞車與踏板，F 搬移整組。方向盤跟隨底盤轉向，排檔桿／手煞車位置與速度、油電儀表同步車況；操控沿用 B、Space、Z/X/C、R/T。駕駛時背包欄隱藏，底部顯示車況與操作提示，離座恢復。加油孔與電池插槽位於車外維護側。
+The driver seat groups the seat, steering wheel, dashboard, gear lever, parking brake, and pedals. F moves the whole assembly. The wheel follows chassis steering. Gear lever and parking brake positions, speed, fuel, and power gauges follow vehicle state. Controls remain B, Space, Z/X/C, and R/T. Driving hides the inventory bar and shows vehicle status and prompts along the bottom. Leaving the seat restores the inventory. The fuel port and battery socket are on the exterior service side.
 
-[模型結構說明](../../rv/visuals/README.md)；[展示場景](../../tests/playgrounds/rv_design_workshop.tscn)（F2 外觀、F3 車內、F4 駕駛、F5 輪驅、F6 舊版、F7 控制台）。舊車殼保留在 [rv/legacy/new_rv.tscn](../../rv/legacy/new_rv.tscn)。
+See the [model structure notes](../../rv/visuals/README.md) and [showcase scene](../../tests/playgrounds/rv_design_workshop.tscn) (F2 exterior, F3 interior, F4 driving, F5 wheel drive, F6 old model, F7 console). The old body is in [rv/legacy/new_rv.tscn](../../rv/legacy/new_rv.tscn).
 
-短按 E 開關瞄準的門扇，後門兩扇可分別操作。六片側牆／門、前牆、後門、三片屋頂為十一個固定結構槽，不繼承 Item，也不能 F 搬移／自由放置或 H 維修。槽位由底盤保留，部件毀壞後仍可從平板重建；側牆與側門、普通與左側開孔屋頂都透過平板互換型態。地板保留底盤固定網格與碰撞，平板沒有地板列或操作。
+Tap E to toggle the targeted door leaf. The two rear leaves work independently. The six side walls/doors, front wall, rear doors, and three roof panels form eleven fixed structure slots. They do not inherit Item and cannot be moved or freely placed with F or repaired with H. The chassis retains the slots for rebuilding on the tablet after destruction. Use the tablet to switch side walls and doors or solid and left-opening roofs. The floor keeps its fixed chassis mesh and collision. The tablet has no floor row or action.
 
-開關門檢查整段路徑，角色或物件進入時停止；再按 E 可反向操作。活動門扇不允許安裝設備，固定門框可以。破壞一片結構只讓附掛於該片的設備停機並連鎖掉落，其餘板件獨立。重建或變型有碰撞阻擋時顯示原因，不能把角色或其他物件包進新部件。
+Door motion checks the full path and stops when a character or object enters it. Press E again to reverse. Equipment can mount to a fixed door frame but cannot mount to a moving leaf. Destroying a section stops and drops equipment attached to it, including dependent attachments. Other panels remain independent. Rebuilding or changing type reports collision blockers and cannot enclose a character or object inside the new part.
 
-v6 檢查點獨立保存十一槽型態、耐久、毀壞狀態與門角度，先恢復結構再接回設備支撐。舊十二槽地板及早期單片屋頂格式拒絕載入，不轉換結構或 Item 支撐。
+A v6 checkpoint independently saves the types, durability, destroyed states, and door angles of all eleven slots. It restores structure before reconnecting equipment supports. It rejects the old twelve-slot floor and early one-piece roof formats without converting structure or Item supports.
 
 ```powershell
 godot --path . --log-file .godot/rv-doors-visible.log res://tests/playgrounds/rv_door_playground.tscn
 ```
 
-測試場 F2 側門、F3／F4 後門左／右扇、F5 破壞側門、F6 切換障礙箱、F7 破壞後門；E 使用正式門扇互動，F5／F7 為破壞捷徑。舊版搬移驗收屬歷史結果。
+F2 selects the side door, F3/F4 the left/right rear leaf, F5 destroys the side door, F6 toggles the obstacle crate, and F7 destroys the rear doors. E uses production door interaction. F5 and F7 are destruction shortcuts. Old movement checks are historical.
 
 <a id="structure-construction"></a>
 
-## RV 固定結構與平板施工
+## Fixed RV structure and tablet construction
 
 ```powershell
 godot --path . --log-file .godot/rv-structure-playground.log res://tests/playgrounds/rv_structure_playground.tscn
 ```
 
-F2 開平板、F3 傷害左中牆、F4 破壞右前牆、F5 只破壞中段屋頂、R 重新載入。這些為測試場捷徑，主世界 F6 仍是保存。平板「車體結構」頁選型態及操作；每槽列出耐久、缺口、附掛設備和不能施工的原因，不提供地板操作。
+F2 opens the tablet, F3 damages the left middle wall, F4 destroys the right front wall, F5 destroys only the middle roof, and R reloads. These are playground shortcuts. F6 still saves in the main world. Choose a type and action on the tablet's 「車體結構」 page. Each slot shows durability, breaches, attachments, and reasons construction is blocked. There are no floor operations.
 
-三片屋頂與梯子另有 `tests/playgrounds/rv_roof_playground.tscn -- --art-review`：F1 平板、F3 左側梯登頂回放、F5 入座、F6 車內／外鏡頭、F11 只拆中段、R 重設。
+For the three roof panels and ladder, run `tests/playgrounds/rv_roof_playground.tscn -- --art-review`. F1 tablet, F3 replay climbing the left ladder to the roof, F5 sit, F6 interior/exterior camera, F11 remove only the middle panel, and R reset.
 
-維修花 2 Metal Parts／2 秒補 60 HP；重建花 6／6 秒回滿血；六個側槽的牆門互換、三個屋頂槽的普通／左側開孔型態互換花 2／4 秒並保留耐久比例、新門關閉。需有電、熄火且速度 ≤ 0.5 m/s，一車一項；變型須移走直接／間接附掛設備。確認完成才扣料，受擊、關閉 UI、平板失去服務、斷電、發動或超速皆取消。施工期間不能保存。平板本身免傷、仍可 F 搬移，失去支撐會掉落；重新安裝後即可開啟，沒電時會顯示警告。
+Repair costs 2 Metal Parts and takes 2 seconds to restore 60 HP. A rebuild costs 6 and takes 6 seconds to restore full health. Switching walls and doors in the six side slots, or solid and left-opening variants in the three roof slots, costs 2 and takes 4 seconds. It preserves the durability proportion and new doors start closed. The RV needs power, the engine off, and speed ≤ 0.5 m/s, with one job at a time. Remove directly and indirectly attached equipment before switching type. Materials are deducted on successful completion. Damage, closing the UI, loss of tablet service or power, starting the engine, or exceeding the speed limit cancels the job. Saving is blocked during construction. The tablet is immune to damage, can still be moved with F, and drops if it loses support. It can be opened after reinstalling and shows a warning without power.
 
-人工觀察項目：修復與扣料、牆門互換與門扇 E 開關、破牆後附掛設備掉落、拆頂失去支撐，以及固定地板仍可站立且平板無地板操作。自動檢查保留 `test_rv_structure_modules.gd` 的結構／支撐／保存案例；施工扣料與平板操作需另行驗收。指南列出驗收步驟，不代表本輪桌面觀察或完整套件已通過。
+Manually check repair and material use, wall and door swapping and E door interaction, mounted equipment falling when its wall breaks, loss of support when the roof is removed, and standing on the fixed floor without any tablet floor actions. `test_rv_structure_modules.gd` retains structure, support, and persistence cases. Material deductions and tablet interaction require separate verification. The steps here do not record a desktop check or full-suite pass.
 
-屋頂前／中／後為三個獨立槽，各 50 kg／120 HP，初始普通／左側開孔／普通。選定任一屋頂槽可將普通與左側開孔型態互換，沿用 2 Metal Parts／4 秒及耐久比例；重建可選任一型態，6／6 秒。左側洞口 1.45 × 1.6 m，車內梯貼左內牆對準中片；確認洞內的人物或梯子會阻止封成普通屋頂，洞口本身不產生隱形碰撞／雨遮，毀壞一片後其餘片保持完整。存檔為 v6，只接受目前十一槽布局。
+The front, middle, and rear roof slots are independent and each has 50 kg and 120 HP. They start solid, left-opening, and solid. Switch either type into any selected slot for 2 Metal Parts in 4 seconds, preserving the durability proportion. Rebuild either type for 6 in 6 seconds. The left opening is 1.45 × 1.6 m and the ladder mounts to the left interior wall under the middle panel. Verify that a person or ladder in the opening blocks conversion to a solid roof. The opening adds no invisible collision or rain cover. Destroying one panel leaves the others intact. The v6 save accepts only the current eleven-slot layout.
 
 <a id="section-3"></a>
 
-## 完整 RV 與可替換引擎
+## Complete RV and replaceable engine
 
-正式車已預裝完整設備和標準引擎，車內保留中央走道，道具箱內有兩包引擎維修包。底盤已改為原生網格車架，車頭下方是固定引擎艙；引擎故障只停止動力，車體、電池、倉庫、煞車和座位仍可用。標準／強化引擎與維修包可從平板製作，強化引擎增加 25% 動力及 15% 引擎油耗。
+The production RV starts with all equipment and a standard engine, a clear central aisle, and two engine repair kits in the item box. The chassis now uses a native mesh frame, with a fixed engine bay beneath the front. Engine failure cuts drive power while the body, battery, storage, brakes, and seats remain usable. The tablet crafts standard and upgraded engines and repair kits. The upgraded engine adds 25% power and 15% engine fuel use.
 
-後方坡板供手持大型道具走上車；展開時禁止起步、仍可怠速發電。離座找不到安全位置時會提示並留在座位。儀表與 HUD 顯示汽車式狀態燈，頭尾燈、煞車燈及倒車燈實際耗電。牆／門／玻璃有三級受損外觀。
+The rear ramp lets the player board while carrying a large item. With the ramp extended, the RV cannot pull away but can idle to charge. If there is no safe exit position, a prompt appears and the player stays seated. Dashboard instruments and the HUD show automotive status lights. Headlights, tail lights, brake lights, and reversing lights consume power. Walls, doors, and glass have three visible damage levels.
 
 ```powershell
 godot --path . --log-file .godot/rv-rebuild-visible.log res://tests/playgrounds/rv_rebuild_playground.tscn
 ```
 
-F8 引擎艙（E 開蓋）、F9 後門／坡板、F10 故障燈、F11 夜間、F12 輪驅回放；這些是測試場快捷鍵。
+F8 engine bay (E opens the hatch), F9 rear doors/ramp, F10 fault lights, F11 night, and F12 wheel-driven replay. These are playground shortcuts.
 
 <a id="section-4"></a>
 
-## 公路與沿途探索
+## Highway and roadside exploration
 
-室外使用陰天雲層、日夜光照、局部體積霧與灰綠工業配色，配置林帶、土堤、岩石、圍牆和路標。道路有緩起伏、連續彎和 15→10 m 縮窄段；看到 SLOW 請減速。每三個停靠點有兩個離路建築、一個近路小補給。四款入口共用現有室內內容；約 488 m 的密林交錯步道與 1.8 m 窄口允許玩家攜大型物品步行，阻擋 RV 直接開到門口。
+Outdoors uses overcast clouds, day/night lighting, local volumetric fog, and an industrial gray-green palette with tree belts, earth banks, rocks, walls, and signs. The road rolls gently through successive bends and narrows from 15→10 m in places. Slow down at SLOW signs. Every three stops include two off-road buildings and one small near-road supply point. Four entrance variants share the existing interiors. About 488 m of intersecting trails in dense forest and 1.8 m bottlenecks let the player carry large objects through on foot while preventing the RV from driving to the entrance.
 
-目前公路測試場使用生成 v14，舊生成分支已移除；2026-09-16 的密林記錄屬歷史結果。Esc 設定中的顯示偏好獨立保存，不遷移舊 display_preferences.cfg 欄位；F8 不再切換顯示。復古色調只影響室外 3D，不降低背包、平板或互動文字解析度。
+The highway playground uses generation v14. Older generation branches were removed. The woodland record from 2026-09-16 is historical. Display preferences under Esc save separately and do not migrate old display_preferences.cfg fields. F8 no longer switches display mode. Retro grading affects outdoor 3D only and leaves inventory, tablet, and interaction text at full resolution.
 
 ```powershell
 godot --path . --log-file .godot/horror-visible.log res://tests/playgrounds/outdoor_horror_playground.tscn
 ```
 
-F2 切換公路／停車處／遮蔽步道／入口／回望視角，1–4 換四款外觀，F3 回放正式玩家攜引擎步行，F4 在門前送出 E 互動／從室內返回，F5 切換視窗大小，Esc 開啟正式設定，R 重設。測試場只替換同一位置的入口模型供比較；正式世界依 seed 配置。
+F2 cycles views of the highway, parking spot, sheltered trail, entrance, and the view looking back. 1–4 switch exterior variants, F3 replays the production player carrying an engine on foot, F4 sends an E interaction at the door or returns from inside, F5 switches window size, Esc opens production settings, and R resets. The playground swaps entrance models at one location for comparison. The production world places them by seed.
 
-在 WorldGenerator 設定 `world_seed` 可重現整條路線，`-1` 每局另選 seed；`profile` 集中景觀、路寬、坡度、密度和串流設定。現行世界支援雙向串流，遠景不提供可探索碰撞。
+Set `world_seed` on WorldGenerator to reproduce the route, or use `-1` for a fresh seed each run. `profile` collects scenery, road width, grade, density, and streaming settings. The current world streams in both directions. Distant scenery has no explorable collision.
 
 ```powershell
 godot --path . --log-file .godot/highway-visible.log res://tests/playgrounds/highway_playground.tscn
 ```
 
-F1/F2/F3 預覽不同里程的景觀，F6 執行固定 seed 的道路輪驅，F7 測停車、倒出及返回公路，F8 切換駕駛／跟車鏡頭。回放以正式油門／轉向和 VehicleBody3D 輪胎物理移動，僅起點擺位；測試場停用耗油並移除隨機怪物、廢車和釘帶，保留地形及護欄碰撞。完成後再次按回放鍵會重載測試場，再按一次啟動。可用 `-- --replay` 或 `-- --parking` 自動執行；`--keep-open` 保留結果視窗，headless 可加 `--fixed-fps 60`。指定 `--from`／`--to` 只載入該段附近的初始區塊，`--driver-view` 使用正式座椅鏡頭：
+F1/F2/F3 preview scenery at different distances, F6 runs a fixed-seed wheel-driven route, F7 checks parking, reversing out, and returning to the highway, and F8 switches driver/follow cameras. Replay uses production throttle/steering and VehicleBody3D tire physics, with direct placement only at the start. The playground disables fuel use and removes random monsters, wrecks, and spike strips, keeping terrain and guardrail collision. After a run, press the replay key once to reload and again to start. Use `-- --replay` or `-- --parking` for automatic playback. `--keep-open` leaves the result window open, and headless runs can use `--fixed-fps 60`. `--from` and `--to` load the initial chunks only around the selected stretch. `--driver-view` uses the production seat camera.
 
 ```powershell
 godot --path . --log-file .godot/mountain-uphill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=1660 --to=1900 --driver-view --keep-open
 godot --path . --log-file .godot/mountain-downhill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=4950 --to=5170 --driver-view --keep-open
 ```
 
-路旁九種模組提供可編輯場景，見 [roadside kit](../../world/roadside_kit/README.md)。
+The nine roadside modules are editable scenes. See the [roadside kit](../../world/roadside_kit/README.md).
 
 <a id="section-5"></a>
 
-## POI 資產與副本
+## POI assets and instances
 
-16 個當前 content_version=2 廢棄地堡模組，沒有 content_version=1 載入支援，六種首批尺寸、隨機 1–3 層。普通模組 60% 暗房，外觀／碰撞／門口分層，可在編輯器擴充。[製作規格](bunker-interior.md)。
+The 16 current abandoned bunker modules use content_version=2. Loading content_version=1 is unsupported. There are six initial sizes and a random 1–3 floors. Ordinary modules have 60% dark rooms. Visuals, collision, and doorways are separate and can be extended in the editor. See the [authoring specifications](bunker-interior.md).
 
-美術檢查在地堡測試命令最後加 `--art-inspect`，可加 `--inspect-room=hall_03` 選起始房型（該 seed 未生成時回到入口）：測試專用手電筒自動拾取、怪物暫停；F4 轉向房內四角，F6／F7 切到下／上個房間，右鍵開關手電筒，F8 存當前房型和開關狀態截圖至 `.godot/bunker-art-*.png`。房間定位僅用於檢視，不能當成步行通過證據；F5 的連續搬運回放獨立驗證通行。正式遊戲仍須在初始世界地面 E 拾取手電筒。
+For art review, append `--art-inspect` to the bunker command. Optionally add `--inspect-room=hall_03` to choose a starting room type. If the seed lacks it, the view falls back to the entrance. The test-only flashlight is picked up automatically and monsters pause. F4 looks into the four corners, F6/F7 switch to the next or previous room, right-click toggles the flashlight, and F8 captures the room type and light state to `.godot/bunker-art-*.png`. Room positioning is for review. F5's continuous carry replay separately checks traversal. In production, still press E to pick up the flashlight from the ground in the starting world.
 
 ```powershell
 godot --path . --log-file .godot/bunker.log res://tests/playgrounds/bunker_playground.tscn -- --rooms=12 --floors=3 --seed=42
 godot --path . --log-file .godot/bunker-main.log res://tests/playgrounds/poi_instance_playground.tscn -- --replay
 ```
 
-地堡測試場 F1 步行、F2 總覽、F3 掀頂、F5 連續搬運回放、R 重建、F8 截圖。步行時按 F9 可立即嘗試在畫面外的暗處刷新黑影。M／Page Up／Down 是正式探索地圖。主世界回放 F6 或 --replay 從入口以 E 進出；F7 查看入口外觀、F8 截圖至 `.godot/bunker-exterior.png`。回放的測試引擎不屬於正式生成。舊資產 workshop／v2 playground 已移除。
+In the bunker playground, F1 walks, F2 shows an overview, F3 cuts away the roof, F5 runs a continuous carry replay, R rebuilds, and F8 captures. On foot, F9 immediately attempts to spawn the black apparition in an offscreen dark area. M and Page Up/Down use the production exploration map. In the main world replay, F6 or --replay uses E to enter and return. F7 shows the exterior, and F8 saves it to `.godot/bunker-exterior.png`. The replay engine is test-only and outside production generation. The old asset workshop and v2 playground were removed.
 
 <a id="section-6"></a>
 
-## 日夜時間
+## Day and night
 
-正式世界從第 1 天 **08:00** 開始，現實 **30 分鐘為遊戲一天**。右上角顯示日期／時間；太陽移動、陰影、天空、環境光和霧色同步變化。進入室內時間繼續，SceneTree 暫停或檢查點載入準備期間停止；F6／F9 檢查點保存與恢復時間，v6 要求完整時間欄位。不計算離線時間。
+The production world starts on day 1 at **08:00**, with **30 real minutes per game day**. The date and time appear at the top right. Sun position, shadows, sky, ambient light, and fog color change together. Time continues indoors and stops while SceneTree is paused or a checkpoint load is being prepared. F6/F9 save and restore time, and v6 requires all time fields. Offline time does not count.
 
-快速觀看四個時段：`godot --path . --log-file .godot/day-night.log res://tests/playgrounds/day_night_playground.tscn`。測試場景 F1 切換清晨／正午／黃昏／夜晚，F12 加速至 1 分鐘一天，Home 停住／繼續；F2 換視角，5 從高處檢查日輪，F11 隱藏測試文字。這些時間快捷鍵只存在於測試場景。
+For a quick look at four times of day, run `godot --path . --log-file .godot/day-night.log res://tests/playgrounds/day_night_playground.tscn`. F1 cycles morning, noon, dusk, and night. F12 speeds time up to 1 minute per day. Home stops or resumes time, F2 switches viewpoint, 5 checks the sun disk from above, and F11 hides test text. These time shortcuts are playground-only.
 
 <a id="section-7"></a>
 
-## 正式美術與獨立樣板
+## Production art and standalone samples
 
-正式戶外已採用 [D 低模目標方向](../reference/art_targets/outdoor/2026-09-17-d-revision.md)：分叉低模樹冠、簡化泥地、冷霧與固定雲層。Esc 設定可選約 540p 的舊室外模式或手動 3D 解析度，另調復古色調；沒有額外像素格或抖色，HUD 保持清楚。
+The production outdoors uses [low-poly target D](../reference/art_targets/outdoor/2026-09-17-d-revision.md), with branched low-poly canopies, simplified dirt, cool fog, and fixed clouds. Esc settings offer the older outdoor mode at about 540p or a custom 3D resolution, plus retro grading. There is no additional pixel grid or dithering. The HUD stays sharp.
 
-執行 `godot --path . --log-file .godot/style-sample.log res://tests/playgrounds/industrial_style_playground.tscn`，查看同一 seed 的新舊美術對照。F1 切換樣板／原版、F2 固定視角、F3 正式角色攜引擎走完全程、F4 進入／返回、F6 RV／駕駛室／設備視角、F7 切換測試電量、F9 測試牆板損傷、F10 平板、F11 隱藏樣板文字、F5 切換視窗尺寸；Esc 開啟正式設定。這些測試按鍵僅屬樣板，不改正式操作。
+Run `godot --path . --log-file .godot/style-sample.log res://tests/playgrounds/industrial_style_playground.tscn` to compare art on the same seed. F1 switches sample/current art, F2 fixed viewpoints, F3 replays the production player carrying an engine along the entire route, F4 enter/return, F6 RV/cab/equipment views, F7 changes test battery charge, F9 tests panel damage, F10 tablet, F11 hides sample text, and F5 switches window size. Esc opens production settings. Sample shortcuts are separate from production controls.
 
-獨立樣板仍保留前一輪針葉樹、高窗維修廠與 RV 材質實驗；F1 現在對照的是目前正式美術，不是凍結的歷史版本。正式遊玩請使用主場景；正式畫面驗收使用 `res://tests/playgrounds/outdoor_horror_playground.tscn`，F11 隱藏驗收文字。高窗量體與 RV 實驗材質仍未併入正式版。歷史資料見 [視覺研究](../reference/research/2026-09-17-lethal-company-visual-direction.md) 與 。
+The standalone sample keeps earlier conifer, high-window service building, and RV material experiments. F1 now compares against current production art. Play the main scene for production gameplay. Use `res://tests/playgrounds/outdoor_horror_playground.tscn` to review production visuals and F11 to hide review text. The high-window massing and experimental RV materials are still outside production. See the [visual research](../reference/research/2026-09-17-lethal-company-visual-direction.md) for historical material.
 
-室外植物、地面、四款入口與 RV／設備已使用統一的老舊工業材質；生成紋理與完整提示詞見 [材質說明](../../assets/materials/industrial/README.md)。HUD、背包和平板保留操作方式，改為方角暗底及灰白／暗黃配色。目前新局與 v6 檢查點只使用生成 v14 的植物配置。
+Outdoor vegetation, ground, the four entrances, and RV and equipment now share weathered industrial materials. See the [material notes](../../assets/materials/industrial/README.md) for generated textures and full prompts. HUD, inventory, and tablet keep their controls and use squared dark backgrounds with gray-white and muted yellow colors. New games and v6 checkpoints use only generation v14 vegetation.
 
-室外展示場新增 **F6** 循環 RV 外觀／駕駛室／設備、**F7** 切換測試電池電量、**F9** 切換側牆損傷、**F10** 開啟正式平板介面。正式遊戲不增加這些快捷鍵。RV 車內暖燈由獨立燈條設備、控制台請求與統一電力結算供電；顯示改用 Esc 設定，文字保持清晰。
+In the outdoor showcase, **F6** cycles RV exterior/cab/equipment, **F7** toggles test battery charge, **F9** toggles side-wall damage, and **F10** opens the production tablet. These shortcuts stay in the showcase. Warm cabin lights use separate light-strip equipment, console requests, and shared power accounting. Display settings use Esc and keep text sharp.
 
 <a id="section-8"></a>
 
-## 攀爬與怪物測試場
+## Climbing and monster playgrounds
 
-### 正式玩家模型
+### Production player model
 
 ```powershell
 godot --path . --log-file .godot/player-model.log res://tests/playgrounds/player_model_playground.tscn
 godot --path . --log-file .godot/player-model-replay.log res://tests/playgrounds/player_model_playground.tscn -- --replay --quit-replay
 ```
 
-載入正式主世界、固定 seed 42 與上午 10 點，使用正式 Player。F1 平視、F2 低頭、F3 外部觀察、F4 連續移動／跳躍／持物／上下車回放、Esc 關閉此測試視窗。第一人稱捕捉滑鼠，外部觀察釋放滑鼠；WASD／Space 使用正式控制器，TEST 骨架動畫不會播放。自動回放截圖輸出 `.godot/player-model/`。獨立物理配置仍可使用 `tests/playgrounds/player_ragdoll_v020/playground.tscn`，正式死亡另見下方測試場。
+Loads the production main world and Player with seed 42 and time fixed at 10 a.m. F1 looks level, F2 looks down, F3 switches to an external view, F4 replays continuous movement, jumping, carrying, boarding, and exiting, and Esc closes the test window. First person captures the mouse and external view releases it. WASD/Space use the production controller. The TEST skeleton clip does not play. Automatic replay writes captures to `.godot/player-model/`. The standalone physics setup is still available in `tests/playgrounds/player_ragdoll_v020/playground.tscn`. See the scene below for production death.
 
 <a id="player-dismemberment"></a>
 
-### 玩家斷肢與受傷爬行
+### Player dismemberment and injured crawling
 
 ```powershell
 godot --path . --log-file .godot/player-dismemberment.log res://tests/playgrounds/player_dismemberment_playground.tscn
@@ -515,231 +515,231 @@ godot --path . --log-file .godot/player-arm-pov.log res://tests/playgrounds/play
 godot --path . --log-file .godot/player-head-pov.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay --head-pov
 ```
 
-載入正式 Player、五切口、受傷爬行與 Raker 咬合流程；`--replay` 自動回放並結束，截圖輸出 `.godot/player-dismemberment/`。這裡列的是操作入口，不代表本次已完成目視驗收。
+Loads the production Player, five cuts, injured crawling, and the Raker bite flow. `--replay` plays back automatically and exits, with captures in `.godot/player-dismemberment/`. These are entry points, and visual verification remains separate.
 
-`--gore-review` 另拍頭顱落地後的正反近景，以及三個血泊在明亮／昏暗照明下的畫面，輸出至 `gore-review/after/`；不改變正式遊戲流程。
+`--gore-review` also captures front and back close-ups of the head on the ground and all three blood pools under bright and dim lighting. It writes to `gore-review/after/` and leaves the production gameplay flow intact.
 
-`--head-pov` 使用正式第一人稱記錄咬頭、死亡黑屏及復活，輸出至 `head-pov/after/`；`--before` 只改用 `before/` 輸出目錄，供在修正前版本建立對照，不會還原舊邏輯。畫面先保留於記憶體，回放完成才寫檔。
+`--head-pov` records the head bite, death blackout, and revival from the production first-person view in `head-pov/after/`. `--before` only switches output to `before/` for comparing against a capture run on the pre-fix revision. It leaves the current logic active. Frames stay in memory until replay finishes, then write to disk.
 
-`--arm-pov` 記錄第一人稱掙扎、咬合前、斷臂、向外撕扯、掉落與恢復視角，輸出至 `arm-pov/`；初始先看怪物臉部（`00_face`），再於 1.05 秒拍攝掙扎中的 `01_struggle`，咬合前拍攝仍看著怪物臉部的 `01b_before_bite`；接觸後的 `04`／`05` 顯示鏡頭轉向咬手，`07` 顯示恢復視角。加 `--arm-observer` 改拍旁觀對照；加 `--grab-prop` 預先持有廢料，檢查持物時只抬空手，結果存於對應的 `held-prop/` 子目錄。畫面先存在記憶體、結束才寫 PNG，避免寫檔延遲跳過接觸瞬間。
+`--arm-pov` records first-person struggle, the moment before the bite, severing, the outward tear, the drop, and camera recovery in `arm-pov/`. The first view looks at the monster's face (`00_face`). At 1.05 seconds it takes `01_struggle`, then `01b_before_bite` still facing the monster before contact. Frames `04` and `05` show the camera turning toward the bitten arm after contact, and `07` shows recovery. Add `--arm-observer` for a spectator comparison. Add `--grab-prop` to start with scrap and check that only the empty hand lifts while carrying. Results go into the corresponding `held-prop/` subdirectory. Frames stay in memory and write to PNG at the end so disk writes do not skip the contact moment.
 
-`--replay --prone-review` 從低側面記錄缺左腿、缺右腿、無腿、僅左／右臂可用的匍匐待機與連續移動，每個版本保存五個循環時點，另保存第一人稱眼位，輸出至 `prone/`。此模式清除遮擋接觸點的離體件，先緩存畫面再寫 PNG，用於檢查胸腹、前臂與靴子接地。
+`--replay --prone-review` records prone idle and continuous movement from a low side view, with the left leg missing, right leg missing, both legs missing, or only the left or right arm usable. It saves five points in the loop for each variant plus a first-person eye view under `prone/`. This mode clears detached parts that obscure contact points and buffers the frames before writing PNGs for checking chest, abdomen, forearm, and boot contact.
 
-| 按鍵 | 功能 |
+| Key | Action |
 | --- | --- |
-| 1／2／3／4／5 | 依序切頭、左臂、右臂、左腿、右腿；重複切斷拒絕 |
-| F1 | 第一人稱／外部觀察 |
-| F6 | 60% 掙扎結果的左臂咬擊；左臂已缺失時升級為頭部致死咬擊 |
-| F7 | 頭部致死咬擊 |
-| F8 | 持續向前移動 3 秒，觀察爬行循環；先切腿才會爬行 |
-| R | 重設完整玩家並清除本場斷肢，供下一次檢查 |
-| Esc | 關閉此測試視窗 |
+| 1/2/3/4/5 | Sever head, left arm, right arm, left leg, and right leg in order. A repeat cut is rejected |
+| F1 | First-person or external view |
+| F6 | Left-arm bite at the 60% struggle outcome. Escalates to a lethal head bite if the left arm is already missing |
+| F7 | Lethal head bite |
+| F8 | Move forward for 3 seconds to observe the crawl loop. Sever a leg first to enter crawling |
+| R | Reset the intact player and clear detached limbs for the next check |
+| Esc | Close the test window |
 
-WASD／滑鼠沿用正式控制器；缺腿後不能跳躍、衝刺、攀爬或駕駛。請分別檢查一腿／無腿／單臂爬行、兩端封口、第一人稱缺肢同步、斷肢獨立物理、左臂咬後 50 HP 與第二次咬擊升級，以及死亡後安全完整重生。數字切斷是測試快捷鍵；正式 Raker 咬擊只授權左臂與頭部，其他切口不由普通傷害自動觸發。規則與資產契約見 [角色製作規格](character-modeling.md#player-five-cuts)。
+WASD and mouse use the production controller. Losing a leg prevents jumping, sprinting, climbing, and driving. Check one-legged, legless, and one-armed crawling separately, both cut caps, first-person limb-loss sync, detached-limb physics, 50 HP after the left-arm bite, escalation on the second bite, and safe intact respawn. The number keys are test shortcuts. Production Raker bites can cut only the left arm and head, and ordinary damage does not automatically trigger other cuts. See the [character authoring spec](character-modeling.md#player-five-cuts) for rules and asset contracts.
 
-### 正式死亡布娃娃
+### Production death ragdoll
 
 ```powershell
 godot --path . --log-file .godot/player-death.log res://tests/playgrounds/player_death_playground.tscn
 godot --path . --log-file .godot/player-death-replay.log res://tests/playgrounds/player_death_playground.tscn -- --replay --quit-replay
 ```
 
-使用正式主世界、Player 傷害／死亡／重生與目前 60 Hz／Jolt 32／32；局部慣量／角阻尼配置已通過 60 Hz 落地與恢復專項。F1 第一人稱、F2 外部、F3 致命傷害、F4 站立／空中／座位死亡回放、F5 入座死亡、Esc 關閉。按 F3 或 F5 可檢查一般致死的倒地、漸暗和悶音。F7 補齊材料與電力再觸發死亡，接著觀看製造並在車內睜眼。使用 `--recovery-replay` 擷取死亡淡出、列印、甦醒及恢復操作。截圖與 replay.json 寫入 `.godot/player-death/`。斷頭瞬間黑屏和靜音可用上方斷肢場景的 `--head-pov` 驗證。
+Uses the production main world and Player injury, death, and respawn with the current 60 Hz and Jolt 32/32 settings. The local inertia and angular damping setup passed dedicated 60 Hz landing and recovery checks. F1 first person, F2 external, F3 lethal damage, F4 standing/airborne/seated death replay, F5 seated death, and Esc close. Use F3 or F5 to check the fall, fade to black, and muffled sound on ordinary death. F7 supplies materials and power before triggering death, then shows fabrication and the player opening their eyes in the cabin. Use `--recovery-replay` to capture death fade, printing, waking, and return of control. Screenshots and replay.json go to `.godot/player-death/`. Use `--head-pov` in the dismemberment scene above to verify the immediate blackout and mute on decapitation.
 
-### 移動 RV 攀爬
+### Climbing a moving RV
 
 ```powershell
 godot --path . --log-file .godot/climb-playground.log res://tests/playgrounds/rv_climb_playground.tscn -- --replay
 ```
 
-玩家沿貼牆的車內梯從開口登頂，怪物沿車壁攀爬。F2 切換車輛運動、F3 車內梯回放、F4 換攝影機、F5 玩家入座測拆頂、F6 車內近景、F7 側門梯回放、F9 保存當前畫面至 `.godot/rv-climb-captures/`、F10 以正式放置控制器搬移車內梯、R 重設；加 --animation-review 隱藏藍色玩家標記。F10 只設定玩家與鏡頭，由瞄準的真實牆面決定預覽位置，可用方向鍵細移後左鍵安裝。去掉 `-- --replay` 可手動 WASD／Space。這些按鍵只用於 playground，與主遊戲 R 的設備模式切換不同。
+The player climbs the interior ladder against the wall and through the roof opening. The monster climbs the body panels. F2 toggles vehicle movement, F3 replays the interior ladder, F4 switches camera, F5 seats the player to check roof destruction, F6 shows a cabin close-up, F7 replays the side-door ladder, F9 saves the current frame to `.godot/rv-climb-captures/`, F10 moves the interior ladder with the production placement controller, and R resets. Add --animation-review to hide the blue player marker. F10 sets only the player and camera. Aim at the actual wall to set preview placement, adjust with the arrow keys, and left-click to mount. Omit `-- --replay` for manual WASD/Space control. These are playground keys, separate from the main game's R equipment-mode toggle.
 
-Replay 使用腳本控制車輛運動，整合測試另有物理驅動 RV 情境。Headless 通過仍不能代替鏡頭手感、實際輪驅操控、翻車、怪物群與設備對齊的視覺驗收。新增回歸涵蓋製作交易、電池交換、能源、維修、設備清理、重量及磁碟存讀檔；長途經濟仍需調整。
+Replay scripts the RV's movement. Integration tests also cover a physics-driven RV. Use rendered live play to check camera feel, wheel-driven handling, rollovers, monster crowds, and equipment alignment. Added regression coverage includes crafting transactions, battery swapping, energy, repairs, equipment cleanup, weight, and disk save/load. Long-haul economy still needs tuning.
 
-怪物依接近位置選擇掛門破門或登頂破頂；抓車使用相對速度，急加速／急煞／轉彎會消耗掛車耐力或打斷車頂攻擊。門打開／拆除後解除掛握，屋頂破壞後失去支撐掉落。
+Monsters choose between hanging on and breaking a door or climbing onto and breaking the roof based on approach position. Grabbing the RV uses relative speed. Hard acceleration, braking, and turning drain grip stamina or interrupt roof attacks. Opening or removing a door breaks the grip. Destroying a roof panel drops the monster when it loses support.
 
 ```powershell
 godot --path . --log-file .godot/boarding-visible.log res://tests/playgrounds/monster_boarding_playground.tscn
 ```
 
-測試場同時展示兩種行為，為方便觀察提高門頂耐久及掛門耐力；F6 將門耐久設為一擊可破、F5 屋頂一擊可破、F7 耗盡抓握、F2 切換腳本移動、R 重置。這些是測試設定，正式敵人使用一般耐久。
+The playground shows both behaviors and raises door and roof durability and door grip stamina for inspection. F6 sets the door to break in one hit, F5 does the same for the roof, F7 exhausts grip, F2 toggles scripted movement, and R resets. Production enemies use ordinary durability.
 
-追蹤／近戰回歸場景：
+Pursuit and melee regression scene
 
 ```powershell
 godot --path . --log-file .godot/pursuit-visible.log res://tests/playgrounds/monster_pursuit_playground.tscn
 ```
 
-此追蹤／近戰場景現載入 Raker：藍色方柱標記玩家，黃色小方塊為可受傷設備。玩家生命提高且保持介面移動鎖，可觀察怪物追近後的攻擊。F3 放入牆壁並固定怪物移速，F4 移除牆壁；現行 Raker 自動回歸保留 `test_raker_grab.gd` 的抓取結果、所有權與清理；追擊及普通近戰需另行觀察。
+The pursuit and melee scene now loads the Raker. A blue column marks the player and a small yellow box is damageable equipment. The player's HP is raised and the UI movement lock is held so attacks can be observed after the monster closes in. F3 adds a wall and fixes monster movement speed, and F4 removes the wall. The current `test_raker_grab.gd` regression covers grab outcomes, ownership, and cleanup. Pursuit and ordinary melee need separate observation.
 
-以下模型預覽現使用 Raker；其他動作與抓咬流程可用下方專用 Raker 測試場。[舊素材設定](../../assets/models/monster/README.md)僅供追溯早期試接。
+The model preview below now uses the Raker. Use the dedicated Raker playground below for other animations and the grab-bite flow. The [old asset notes](../../assets/models/monster/README.md) document the early integration.
 
 ```powershell
 godot --path . --log-file .godot/monster-model-preview.log res://tests/playgrounds/monster_model_playground.tscn
 ```
 
-破口進出與車內追擊：
+Entering and leaving through breaches and pursuing inside the cabin
 
 ```powershell
 godot --path . --log-file .godot/cabin-visible.log res://tests/playgrounds/monster_cabin_playground.tscn
 ```
 
-開局怪物破側門後追擊駕駛。F3 切換屋頂怪物破頂落入車內，F4 將玩家移到車外觀察怪物追出，R 重設。初始只隱藏屋頂外觀方便觀察，碰撞保留；展示把目標門／屋頂設為 15 HP、玩家設為 10000 HP，攻擊和移動規則沿用正式設定。
+The monster starts by breaking the side door and pursuing the driver. F3 moves it to the roof to break through and fall inside. F4 moves the player outside to watch the monster follow, and R resets. Only the roof visual is hidden initially for visibility. Collision stays active. The target door or roof has 15 HP and the player has 10000 HP in this showcase. Attack and movement rules use production settings.
 
 <a id="gas-station"></a>
 
-## 加油站室外探索測試
+## Outdoor gas station exploration
 
-直接開啟 [gas_station_playground.tscn](../../tests/playgrounds/gas_station_playground.tscn)，或執行 `godot --path . --log-file .godot/gas-station.log res://tests/playgrounds/gas_station_playground.tscn`。
-商店、維修間、後門與加油棚同處室外世界，沒有副本入口。WASD／E／G 沿用正式操作；F1 步行、F2 外觀、F3 商店、F4 維修間、F5 步行回放、F8 截圖。詳見 [資產與測試規格](../../world/poi_kit/buildings/README.md)。
+Open [gas_station_playground.tscn](../../tests/playgrounds/gas_station_playground.tscn), or run `godot --path . --log-file .godot/gas-station.log res://tests/playgrounds/gas_station_playground.tscn`.
+The shop, service bay, rear door, and fuel canopy are in the outdoor world, with no instance entrance. WASD/E/G use production controls. F1 walks, F2 shows the exterior, F3 the shop, F4 the service bay, F5 replays walking, and F8 captures. See the [asset and test specifications](../../world/poi_kit/buildings/README.md).
 
-加油機已接入自製 GLB。F6 近看加油機，F7 切換灰盒／模型外觀，保留同一套碰撞；本場景的 F6 不保存遊戲。模型說明見 [素材匯入樣板](../../assets/models/gas_station/README.md)。
+The fuel pump uses a custom GLB. F6 gives a pump close-up, and F7 switches between graybox and model while keeping the same collision. F6 here does not save. See the [asset import sample](../../assets/models/gas_station/README.md).
 
-## 正式世界加油站
+## Gas station in the production world
 
 `godot --path . --log-file .godot/production-station-visible.log res://tests/playgrounds/production_gas_station_playground.tscn`
 
-預設以 seed 42 的第一座 Orbit 站、正式地形、物資與 RV 啟動。加 `-- --seed=數字` 可切換世界，`--capture` 依序擷取前院、早餐吧、市集、調度與收貨間。F2 鳥瞰、F3 玩家視角、F5 公路轉入停車區的真實輪驅回放、F7 截圖至 `.godot/production-station.png`。回放只在初始化放置車輛，行駛不改 transform；預設移除怪物以便量測停車，`-- --seed=17 --encounters` 可走訪有油桶人與汽油罐的場址。Northline 另以獨立場封存。
+By default this starts at the first Orbit station on seed 42 with production terrain, supplies, and RV. Use `-- --seed=<number>` to switch worlds. `--capture` records the forecourt, breakfast bar, market, dispatch area, and receiving room in order. F2 overhead, F3 player view, F5 actual wheel-driven replay from the highway into parking, and F7 capture to `.godot/production-station.png`. Replay places the RV only during initialization and leaves its transform to physics while driving. Monsters are removed by default for parking measurements. Use `-- --seed=17 --encounters` to visit a site with Barrel Man and gas cans. Northline is archived as a standalone scene.
 
-## 行駛幀時間量測
+## Driving frame-time benchmark
 
 `godot --path . --log-file .godot/driving-benchmark.log -s res://scripts/benchmark_driving.gd`
 
-使用正式主世界／RV、固定 seed 42、08:00 陰天、1024 × 720，停車取樣 4 秒，再以正式輪胎驅動直行取樣 24 秒。只在此量測程序停用 VSync，輸出平均、P95、P99、最慢幀及 CPU 渲染／GPU 時間；不改玩家偏好。結束自動退出。避免同時執行其他測試；headless 數據不能當作 GPU 幀時間。這是開局短路線量測，不包含長途、所有天氣與全部視角。
+Uses the production main world and RV, seed 42, overcast weather at 08:00, and 1024 × 720 resolution. It samples 4 seconds parked, then 24 seconds moving straight under production wheel physics. VSync is disabled for this benchmark process only, and player preferences stay as configured. The log reports mean, P95, P99, slowest frame, CPU render time, and GPU time. The benchmark exits automatically. Avoid running other tests alongside it. Headless results cannot measure GPU frame time. This is a short route from the opening, with long trips, other weather, and other viewpoints outside its scope.
 
-加 `-- --no-mirrors` 關閉鏡面作對照。`-- --night-lights` 改為 22:00 停車、開蓋及開啟車內／工作／維修燈，暖機 4 秒後取樣 12 秒；再加 `--lights-off` 作同場景關燈對照。開蓋是效能場的初始化設定。
+Add `-- --no-mirrors` for a comparison without mirrors. `-- --night-lights` parks at 22:00 with the hatch open and cabin, work, and maintenance lights on, warms up for 4 seconds, then samples for 12 seconds. Add `--lights-off` for the same scene with lights off. The hatch is opened by benchmark initialization.
 
-## RV 操控與翻車救援
+## RV handling and rollover recovery
 
 ```powershell
 godot --path . res://tests/playgrounds/rv_handling_playground.tscn
 ```
 
-開場可滑鼠點選站點。Tab 隨時暫停並叫回選單，F7 重試本關，F8 在角色視角與追車視角之間切換。側坡、路肩和撞牆站在按 **Start run** 或 Enter 後開始。
+Click a station at startup. Tab pauses and recalls the menu, F7 retries the station, and F8 switches between player and follow views. At the side slope, shoulder, and wall collision stations, click **Start run** or press Enter to begin.
 
-- **F2 蛇行與繞圈**。按 Space 放手煞車，WASD 駕駛，R／T 升降檔。跟著路錐蛇行，或往右進繞圈場。
-- **F3 側坡、F4 路肩**。從追車視角觀察輪胎離地、側滑及翻覆。車停穩後用 F8 切到駕駛視角看儀表。路肩站可短按 E 試逃生離座。
-- **F5 撞牆**。在選單選擇是否勾選 **Standing occupant**，兩種姿勢用同樣的起速。查看玩家 HP、車頭和輪胎損傷，並比較暈眩效果。
-- **F6 千斤頂**。開場已瞄準千斤頂，短按 E 拾取。按 F9 站到 RV 旁並瞄準車身，再長按 E 部署。車側躺並停穩後，千斤頂會收回，再按 F9 並長按 E 完成第二段。可加 `-- --station=6 --play` 直接進入，或用 `-- --station=6 --capture` 擷取收納與頂升畫面。
+- **F2 slalom and circles**. Press Space to release the parking brake. Drive with WASD and shift up or down with R/T. Follow the cones through the slalom or turn right into the circle course.
+- **F3 side slope, F4 shoulder**. Watch wheel lift, sideslip, and rollovers from the follow camera. Once stopped, use F8 to check the dashboard from the driver view. At the shoulder, tap E to try leaving the seat to escape.
+- **F5 wall impact**. Compare the two poses by toggling **Standing occupant** in the menu. Both use the same starting speed. Check player HP, damage to the front and tires, and dizziness.
+- **F6 jack**. The jack is targeted at startup. Tap E to pick it up. Press F9 to stand beside and aim at the RV, then hold E to deploy. The jack retracts once the RV rests on its side. Press F9 and hold E again to finish the second stage. Use `-- --station=6 --play` to enter directly or `-- --station=6 --capture` to capture the stowed and lifting states.
 
-以 `-- --station=6` 直接進入救援站，附加 `--capture` 可擷取千斤頂固定相機畫面。
+Use `-- --station=6` to open the recovery station directly. Add `--capture` for fixed-camera jack shots.
 
-## 駕駛體驗
+## Driving experience
 
 `godot --path . --log-file .godot/driving-experience.log res://tests/playgrounds/driving_experience_playground.tscn`
 
-開局入座；F5 車內鏡、F6 左鏡、F7 右鏡、F1 前方，Backspace 拆除或重建掛車內鏡的前牆；紅色／藍色障礙分別在車尾左右。F8 引擎艙視角後按 E 開蓋、F9 坡板、F11 夜間並開工作／維修燈、F3 車內視角、F12 正式輪驅回放。照明與儀表亮度統一由控制台操作。測試視角定位只用於觀察，不代表玩家已走到該位置。
+The player begins seated. F5 interior mirror, F6 left mirror, F7 right mirror, F1 forward, and Backspace removes or rebuilds the front wall that supports the interior mirror. Red and blue obstacles stand on the left and right respectively behind the RV. F8 engine bay, then E to open the hatch. F9 ramp, F11 night with work and maintenance lights on, F3 cabin view, and F12 production wheel-driven replay. Lighting and gauge brightness are controlled together from the console. Test camera positioning is for observation and does not indicate that the player walked there.
 
-## 天氣驗收
+## Weather verification
 
-[weather_playground](../../tests/playgrounds/weather_playground.tscn) 在生成世界的路上停好 RV，正午陰天、強風開場，用正式按鍵走路、上車、開車。Dust storm 情境改成晴天暴風，地貌固定為最乾的一種，一開場就是沙塵暴。天氣、時間、風力、地貌與拆車頂都在 Playground 頁。怪物會被移除；天氣停住，直到打開自然推進；時鐘照常走，陣風才會起伏。
+[weather_playground](../../tests/playgrounds/weather_playground.tscn) parks an RV on the generated world's road and starts at overcast noon with strong wind. Use production controls to walk, board, and drive. Dust storm uses clear skies, gale winds, and the driest landform, with a sandstorm already active at startup. Use the Playground tab for weather, time, wind strength, landform, and roof removal. Monsters are removed. Weather stays fixed until natural progression is enabled, while the clock runs so gusts can vary.
 
 ```powershell
 godot --path . --log-file .godot/weather-playground.log res://tests/playgrounds/weather_playground.tscn
 godot --path . --log-file .godot/weather-playground.log res://tests/playgrounds/weather_playground.tscn -- --scenario="Driver seat" --seed=7
 ```
 
-- 雨幕：近處密度、遠方樹林與建築前也有雨，轉頭或走動時不露出小範圍的雨柱，車內看得見窗外的雨。高度快取首次填充約半秒，傳送到新位置時未知區暫時不下雨，避免雨穿過屋頂。
-- 沙塵：視野拉近的程度、天色和霧是否同色、沙粒和沙團是否順著風走、車廂內與屋簷下有沒有沙、夜裡開車燈時看不看得出光束。Dust tuning 的 Dust style 切換沙幕、遠處沙團與沙雲（第一個 Sheets only 和遊戲一樣；沙雲只在 Forward+ 有；Haze only 只留沙霧與細沙），Landform 換地貌看沙色，讀值顯示湧浪與陣風沙牆的強度，滑桿即時改沙霧距離、湧浪拉近、光束散射、沙幕、陣風沙牆、陽光散射、沙雲與遠處沙團（數值是全沙塵時的值），Log values 把目前的值印到日誌，滿意後寫回大氣設定檔。
-- 霧與風：Strength 選 Natural 時，風力跟著天氣的霧量（中霧以上最多微風）。陰天或下雨沒有霧時，路旁低處的白色霧塊（只在 Forward+ 且霧品質開著時有）會順著風飄，風大時變成一縷一縷、變淡；距離霧不動。Ground mist 讀值顯示撕裂程度與飄速，Ground mist tuning 的滑桿調飄速與撕裂，Log values 一併印出。
-- `--capture`（Claude 用）：在 Dust storm 從 6、12、20 m 外拍 RV，再拍車廂前後，存到 `.godot/weather-captures` 後結束。`--dust-tune=` 依滑桿順序給數值，逗號分隔，多組用分號；`--hour=` 設時間；`--dust-style=N` 選 Dust style。
-- 日誌每 5 秒印一行 `WEATHER METRICS`：天氣、沙塵量、雨與沙的粒子提交數、最高射線數與平均幀時間。粒子提交數不是遮擋後實際看得見的數量。切換天氣後至少等一個取樣區間再比較。
+- **Rain curtains.** Check near-field density, rain in front of distant woods and buildings, no exposed small column of rain when turning or moving, and rain visible outside the windows from the cabin. The height cache takes about half a second to fill the first time. After teleporting, rain stays off in unknown areas until the cache fills so it cannot leak through roofs.
+- **Dust.** Check reduced visibility, matching sky and fog colors, sand particles and clumps moving with the wind, shelter in the cabin and under eaves, and visible headlight beams at night. In Dust tuning, Dust style selects sand curtains, distant clumps, and billows. The first option, Sheets only, matches the game. Billows require Forward+. Haze only keeps dust haze and fine sand. Use Landform to compare dust colors. Readouts show surge and gust-wall strengths. Sliders adjust haze distance, surge reach, beam scattering, curtains, gust walls, sun scattering, billows, and distant clumps live. Values represent full dust intensity. Log values prints current settings. Copy the accepted values back to the atmosphere profile.
+- **Fog and wind.** With Strength set to Natural, wind follows the weather fog amount. Medium and heavier fog permit at most a breeze. On cloudy or rainy days without weather fog, white mist in low roadside areas drifts downwind, frays into wisps, and thins as wind rises. This requires Forward+ with fog quality enabled. Distance fog stays in place. Ground mist shows the breakup and drift speed, the Ground mist tuning sliders adjust both, and Log values prints them together.
+- `--capture` (for Claude) shoots the RV at 6, 12, and 20 m in Dust storm, then the front and back of the cabin, saves to `.godot/weather-captures`, and exits. `--dust-tune=` takes values in slider order, with commas between values and semicolons between sets. `--hour=` sets the time and `--dust-style=N` selects Dust style.
+- The log prints `WEATHER METRICS` every 5 seconds for weather, dust amount, submitted rain and sand particles, peak ray count, and mean frame time. Submitted particle counts are measured before occlusion. Wait at least one sample interval after switching weather before comparing.
 
-## 裂爪 Raker（2.18 m）
+## Split-Claw Raker (2.18 m)
 
 `godot --path . --log-file .godot/raker-visual.log res://tests/playgrounds/raker_playground.tscn`
 
-正式新怪物追擊正式玩家。F6 受傷／打斷攻擊，F7 死亡，Space 移動玩家躲避，F8 輪看 23 段動畫，F9 暫停於片段 60% 位置，R 重設回到 AI。玩家生命提高以便觀察。
+The new production monster pursues the production player. F6 deals damage and interrupts attacks, F7 kills, Space moves the player away, F8 cycles through 23 clips, F9 freezes at 60% of the clip, and R resets to AI. Player HP is raised for inspection.
 
-### Raker 車輛追逐與步態測試
+### Raker vehicle pursuit and gaits
 
 `godot --path . --log-file .godot/raker-vehicle-playground.log res://tests/playgrounds/raker_vehicle_playground.tscn`
 
-正式輪驅 RV 與新版 Raker，平坦道路長 2.4 km，玩家開始坐在車上；此測試場將玩家 HP 提至 10000、怪物感知／失去興趣距離提高，方便反覆追逐。F2 定速是油門／煞車控制，實際速度受車輛動力限制，不是直接平移車輛；加 `-- --replay` 會自動選擇 36 km/h 目標。
+Uses a production wheel-driven RV and the updated Raker on a flat 2.4 km road. The player starts seated. This playground raises player HP to 10000 and increases the monster's detection and disengagement ranges for repeat pursuit. F2 uses throttle and braking to hold speed. Vehicle power limits the actual speed and the RV is moved by physics. Add `-- --replay` to select a 36 km/h target automatically.
 
-| 按鍵 | 功能 |
+| Key | Action |
 | --- | --- |
-| W / S、A / D | 油門／煞車、轉向 |
-| F1 | 回到車上，手動駕駛 |
-| F2 | 定速目標循環 0 / 18 / 36 / 61 / 90 km/h |
-| F3 | 停車 |
-| F4 | 全景、怪物近景、側面 |
-| F5 | 下車測試步行追逐 |
-| F6 | 在車後重生怪物，結束預覽並恢復 AI |
-| F7 | 10 點受傷，觀察中斷 |
-| F8 / F9 | 車旁空地輪看待機／走／跑／狂奔；暫停／續播 |
-| F10 | 輪驅 S 型轉彎回放，36 km/h 目標；再次按下停止自動轉向 |
-| R | 重設整個場景及車輛 |
+| W / S, A / D | Throttle/brake and steering |
+| F1 | Return to the RV for manual driving |
+| F2 | Cycle speed target through 0 / 18 / 36 / 61 / 90 km/h |
+| F3 | Stop the RV |
+| F4 | Overview, monster close-up, and side view |
+| F5 | Exit to test pursuit on foot |
+| F6 | Respawn the monster behind the RV, end preview, and restore AI |
+| F7 | Deal 10 damage to observe interruption |
+| F8 / F9 | Cycle idle/walk/run/sprint in the open area beside the RV, or pause/resume |
+| F10 | Wheel-driven S-turn replay at a 36 km/h target. Press again to stop automatic steering |
+| R | Reset the entire scene and vehicle |
 
-畫面顯示車速、怪物速度、步態、動畫與距離。建議先 F2 測低速追上，再選 90 km/h 目標觀察 64.8 km/h 狂奔上限；定速期間 A/D 仍可轉向，怪物貼車後按 F6 可重測。預覽可配合 F4 側面檢查駝背和頸部，F6 返回 AI。啟動時加 `-- --preview` 可直接看待機姿勢，`-- --turns` 直接啟動轉彎回放。無限碰撞地板防止掉出路面，超過道路範圍會自動重設。測試場入口與操作需手動檢查，已無獨立自動自測。
+The screen shows vehicle speed, monster speed, gait, animation, and distance. First use F2 to check low-speed catch-up, then select 90 km/h to observe the 64.8 km/h sprint cap. A/D still steer while cruise control is active. When the monster reaches the RV, press F6 to retry. In preview, use F4 side view to check the hunched back and neck, and F6 to restore AI. Add `-- --preview` to start at the idle pose or `-- --turns` to start the turn replay. An infinite colliding floor prevents falling off the road, and going beyond the road bounds resets automatically. Check the scene and controls manually. There is no dedicated automated test.
 
 `godot --path . --log-file .godot/raker-climb.log res://tests/playgrounds/rv_climb_playground.tscn -- --replay --raker`
 
-新怪物與玩家攀上移動 RV；F5 入座觸發砸頂、屋頂破壞及墜落。其他快捷鍵沿用 RV 攀爬測試場。
+The new monster and player climb the moving RV. F5 seats the player to trigger a roof smash, panel destruction, and a fall. Other shortcuts follow the RV climbing playground.
 
-## 多樓層室內 v2
+## Multi-floor interiors v2
 
-## 輪胎爆胎與釘帶
+## Tire punctures and spike strips
 
 `godot --path . --log-file .godot/tire-playground.log res://tests/playgrounds/tire_puncture_playground.tscn`
 
-F6 自動油門駛過單側釘帶，7 秒後漸進煞車；也可加 `-- --replay` 自動開始。1–4 分別讓左前／右前／左後／右後爆胎，R 重設。Space 啟動引擎並切換手煞車，W/S 油門／煞車、A/D 修正、Z 倒車、X 前進。使用正式輪驅與爆胎邏輯，畫面顯示各輪耐久和故障位置。這裡的 F6 是測試快捷鍵，正式世界仍為保存。
+F6 applies throttle to drive over a one-sided spike strip, then brakes progressively after 7 seconds. Add `-- --replay` to start automatically. 1–4 puncture front left, front right, rear left, and rear right respectively. R resets. Space starts the engine and toggles the parking brake. W/S throttle/brake, A/D correct steering, Z reverse, and X forward. Uses production wheel drive and puncture logic. The screen shows each tire's durability and failed location. F6 is a test shortcut here and still saves in the production world.
 
-16 種輪胎組合、操控與釘帶接觸、維修／換胎／保存及確定性生成的專項自測已退出核心清單，變更時須另行驗收。
+Dedicated tests for the 16 tire combinations, handling and spike strip contact, repair, replacement and saves, and deterministic generation are no longer in the core list. Verify these separately when changing them.
 
 <a id="raker-impact"></a>
 
-## Raker 車撞與布娃娃
+## Raker vehicle impacts and ragdoll
 
 ```powershell
 godot --path . --log-file .godot/raker-impact.log res://tests/playgrounds/raker_impact_playground.tscn -- --replay
 ```
 
-使用正式輪驅 RV 與 Raker，不預設車速或直接呼叫撞擊。1–4 切換正面存活、受傷目標致命、偏側、輕撞四例；R 重播、Space 開始、F4 近景／全景、F9 暫停／繼續。可加 `--review` 在撞擊後 0.3 秒暫停檢視、`--case=0` 至 `--case=3` 選初始案例。畫面標示目標巡航速度，實際撞擊速度由儀表與日誌回報；致命案例的 Raker 初始為 60 HP。存活起身後暫停該測試目標的 AI，便於檢查；正式遊戲仍恢復追逐。
+Uses the production wheel-driven RV and Raker without preset vehicle speed or a direct call to the impact logic. 1–4 select a surviving head-on hit, lethal hit on a wounded target, offset impact, and light impact. R replays, Space starts, F4 switches close/overview, and F9 pauses or resumes. Add `--review` to pause 0.3 seconds after impact, and `--case=0` through `--case=3` to choose the initial case. The screen shows target cruise speed. Actual impact speed comes from the dashboard and log. The Raker starts the lethal case at 60 HP. After a survivor stands up, the test pauses its AI for inspection. Production resumes pursuit.
 
-## Raker 抓咬測試
+## Raker grab-bite playground
 
 `godot --path . res://tests/playgrounds/raker_vehicle_playground.tscn -- --grab-ground --grab-seed=218`
 
-`--grab-cabin`／`--grab-driver` 分別啟動車內步行／行駛駕駛情境，三者擇一。F11 循環三情境、F12 重試，F7 對怪物造成 10 傷害中斷。測試時恢復玩家 100 HP，使用正式 AI、車輪物理、座位、碰撞和抓咬判定；2 秒準備後開始接近。Space 需反覆按下並放開；可觀察 HUD 60% 刻度、鏡頭、張嘴與雙手接觸。F11/F12/F7 在被抓時也可用，僅 playground 開放。
+`--grab-cabin` and `--grab-driver` start walking in the cabin and driving scenarios respectively. Select one of the three scenarios. F11 cycles through them, F12 retries, and F7 interrupts by dealing 10 damage to the monster. The test restores player HP to 100 and uses production AI, wheel physics, seats, collision, and grab-bite checks. The approach starts after 2 seconds of setup. Press and release Space repeatedly. Watch the HUD's 60% mark, camera, open mouth, and both hand contacts. F11/F12/F7 also work while grabbed in the playground.
 
-加上 `--grab-slow` 可將整個測試場降至 0.1 倍時間，方便逐步觀察鏡頭、雙手與咬合；抓取仍是 1 秒遊戲時間。正式遊戲與預設測試場均為正常時間。
+Add `--grab-slow` to slow the entire playground to 0.1× for inspecting camera, hands, and bite. The grab still lasts 1 second of game time. Production and the default playground use normal time.
 
-`--bite-review` 可在咬合前暫停整个場景，檢查貼臉與雙臂接觸；F9 繼續，F12 重試，F11 換情境。正式遊戲不受這個檢查選項影響。
+`--bite-review` pauses the scene before contact for checking face proximity and contact from both arms. F9 resumes, F12 retries, and F11 switches scenario. This review flag is playground-only.
 
-`--grab-capture` 在掙扎、蓄力、前撲、咬合、三個甩頭時刻、扯離與吞嚥各拍一張玩家視角和一張側面圖，寫入 `.godot/raker-grab-captures/` 後結束；拍攝時以極慢時間取代暫停，動畫與姿勢解算照常求值。可搭配 `--grab-wounded` 與三種情境。這些是定格畫面，不能判斷動作節奏。
+`--grab-capture` takes a player view and side view at struggle, windup, lunge, bite, three head shakes, tear-away, and swallow. It writes to `.godot/raker-grab-captures/` and exits. Capture uses very slow time in place of a pause so animation and pose evaluation continue. Combine it with `--grab-wounded` and any of the three scenarios. Fixed frames show poses and cannot verify motion timing.
 
-加上 `--grab-wounded` 會透過正式掙扎介面自動補到最低 60% 次數，方便檢查左臂咬擊：完整的 100 HP 玩家被咬住甩扯約半秒，扯離時降至 50 HP 並失去左臂，同時恢復操作、關閉掙扎 HUD；鏡頭在咬合前持續看著怪物，咬合後轉向被撕扯的肩膀，解除後從該視角淡回，雙腿仍完整的駕駛留在座位並恢復單臂控制。左臂已缺失時升級為頭部致死咬擊。可搭配 `--bite-review` 在接觸前暫停。日誌 `GRAB_RELEASE reason=bitten` 表示咬合解除，其他取消原因也會記錄。此選項只在 playground 生效。
+Add `--grab-wounded` to supply the minimum 60% presses through the production struggle interface and check the left-arm bite. The intact 100 HP player is bitten and shaken for about half a second. The tear-away leaves 50 HP and removes the left arm, restores input, and closes the struggle HUD. The camera watches the monster until the bite and then turns toward the tearing shoulder. On release it fades back from that view. A driver with both legs stays seated and regains one-handed control. If the left arm is already missing, the bite escalates to a lethal head bite. Combine with `--bite-review` to pause before contact. The log's `GRAB_RELEASE reason=bitten` indicates release from a bite, and other cancellation reasons are logged too. This option is playground-only.
 
-地面／車內／駕駛咬後控制的專項視窗自測已移除。使用上方抓咬場景手動檢查咬後身體位移、水平與垂直轉向、油門恢復，以及抓取中失去滑鼠捕捉後的恢復。現行 `test_raker_grab.gd` 只作行為回歸，headless 結果不能驗證作業系統滑鼠捕捉。未達 60% 或剩餘 HP 不足時仍按原規則死亡，等待重生期間不是抓取狀態。
+Dedicated windowed tests for control after a bite on the ground, in the cabin, and in the driver seat were removed. Use the grab-bite playground above to check body displacement, horizontal and vertical look, throttle recovery, and restoring mouse capture after losing it during a grab. The current `test_raker_grab.gd` covers behavior, while OS mouse capture needs a windowed check. Below 60%, or with insufficient remaining HP, the original death rules still apply. Waiting to respawn is a separate state from being grabbed.
 
-## 玩家正式動作 v021
+## Production player animation v021
 
 ```powershell
 godot --path . --log-file .godot/player-animation.log res://tests/playgrounds/player_animation_playground.tscn -- --replay
 ```
 
-使用正式玩家與實際輸入回放待機、四方向慢跑／快跑、動作中死亡與重生。去掉 `-- --replay` 可手動 WASD／Shift；F1 低頭第一人稱、F2 外部視角、F3 完整回放、Esc 關閉。相機只屬測試場，沒有寫入正式玩家系統。物理固定沿用專案 60 Hz。證據寫入 `.godot/player-animations-v021/`。
+Uses the production player and real input to replay idle, four-direction jogging and sprinting, and death and respawn during movement. Omit `-- --replay` for manual WASD/Shift. F1 looks down in first person, F2 shows external view, F3 runs the full replay, and Esc closes. Cameras are playground-only. Physics uses the project's 60 Hz setting. Captures go to `.godot/player-animations-v021/`.
 
-加入 `-- --jump` 使用較近的跳躍觀察鏡頭，Space 手動跳躍；F3 回放站立、慢跑、快跑跳躍並保存上升／下降／落地及低頭畫面至 `.godot/player-animations-v021/jump/`。使用 `-- --jump --replay` 自動回放並結束。跳躍高度、速度、耐力及物理 tick 均沿用正式控制器。
+Add `-- --jump` for a closer jump camera and press Space to jump manually. F3 replays standing, jogging, and sprinting jumps and captures ascent, descent, landing, and looking down under `.godot/player-animations-v021/jump/`. Use `-- --jump --replay` to replay automatically and exit. Jump height, speed, stamina, and physics tick follow the production controller.
 
-### 玩家攀爬動作近照
+### Player climbing animation close-ups
 
 ```powershell
 godot --path . --log-file .godot/player-climb-desktop.log res://tests/playgrounds/player_climb_animation_playground.tscn -- --animation-review
 ```
 
-使用正式玩家與 RV，回放梯子攀升、下降、車輛轉彎中的停留與登頂收手。F1 第一人稱、F2 外部視角、F3 重播、Esc 關閉；截圖存到 `.godot/player-climb-animation/`，重跑會覆蓋同名檔案。登頂仍由現有控制器直接轉移站位，動畫不改路徑或速度。
+Uses the production player and RV to replay climbing and descending the ladder, holding position through a vehicle turn, and stowing the hands on reaching the roof. F1 first person, F2 external, F3 replay, and Esc close. Captures go to `.godot/player-climb-animation/`. Repeating the run replaces files of the same name. The controller still moves the player directly to the standing point on the roof. Animation leaves the path and speed to the controller.
 
-雙角色回歸仍用 `rv_climb_playground.tscn -- --replay`，加 `--animation-review` 隱藏藍色標記以觀看正式模型。此測試車體凍結於抬高位置，回放起點設在車內梯下方，與 `test_moving_rv_climbing.gd` 一致；手動起點與正式玩家控制器不變。
+For both climbers, use `rv_climb_playground.tscn -- --replay` with `--animation-review` to hide the blue marker and watch the production model. The RV is frozen in a raised position, and replay starts beneath the interior ladder, matching `test_moving_rv_climbing.gd`. The manual starting point and production controller stay as configured.
 
-鏡頭同步複驗可加 `--camera-review`：保存攀爬低頭／平視畫面到 `.godot/player-climb-animation/camera/`。
+Add `--camera-review` to recheck camera sync. It saves looking-down and level climbing views to `.godot/player-climb-animation/camera/`.
 
-### 玩家駕駛動作
+### Player driving animation
 
 ```powershell
 godot --path . --log-file .godot/player-driving.log res://tests/playgrounds/player_driving_playground.tscn
 ```
 
-使用正式玩家與駕駛座，隱藏車殼、凍結車體，檢查坐姿與控制件接觸。F1 回正、F2 左轉、F3 右轉、F4 切換外部／第一人稱／側面、F5 切換踩踏、F6 顯示／隱藏完整車殼。這是姿勢觀察場，不代表已驗證輪驅行駛。方向盤方向與回正、骨架接觸、跟車姿態及座位生命週期的專項自測已移除，須在此場景另行觀察。
+Uses the production player and driver seat, hides the shell, and freezes the RV to review seated pose and contact with the controls. F1 centers steering, F2 turns left, F3 turns right, F4 cycles external, first-person, and side views, F5 toggles pedal input, and F6 shows or hides the full shell. This scene checks poses. Wheel-driven motion needs its own verification. Dedicated tests for steering direction and centering, rig contact, follow-camera posture, and seat lifecycle were removed. Check them in this scene.
 
