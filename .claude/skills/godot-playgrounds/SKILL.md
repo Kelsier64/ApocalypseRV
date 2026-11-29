@@ -84,6 +84,9 @@ godot --path . --log-file .godot/<topic>-playground.log res://tests/playgrounds/
 
 Never pass a scenario name with spaces through a `Start-Process -ArgumentList` array: PowerShell 5.1 drops the quoting and the game silently falls back to the first scenario ([launch pitfalls](../../../docs/guides/playgrounds.md#launch-and-capture)). Confirm the loaded scenario in the log before handing off.
 
+- **Re-import after pulling new classes.** When this checkout pulls commits that add a `class_name` (for example a Codex run landed on `origin/main`), first run `godot --headless --path . --import`. Otherwise the playground fails with `Could not find type "<Class>"` compile errors cascading through the scene.
+- **The background task finishing does not mean the game closed.** The launch call can return while the window stays open. Read the log for script errors instead of trusting the exit notification. Before relaunching with the same `--log-file`, check `Get-CimInstance Win32_Process -Filter "Name like 'godot%'"` for an earlier window that still holds the log, and ask the user to close stale windows.
+
 Every hand-off message to the user contains all of these, even when the playground is already open:
 
 1. **What is being tested**: one or two sentences naming the change and the question the user's play answers ("Does the new engine idle sound loop without a click?").
