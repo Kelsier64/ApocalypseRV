@@ -12,7 +12,7 @@ height = 0.5
 script = ExtResource("1_wheel")
 mass = 15.0
 item_name = "Wheel"
-scrap_yields = {"Metal Parts": Vector2(2, 3), "Unknown Material": Vector2(1, 2)}
+scrap_yields = {"Metal Parts": Vector2(2, 3), "Rubber & Plastic": Vector2(1, 2)}
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0.7, 0)

@@ -34,39 +34,39 @@
 
 | 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
-| Bent Steel Plate | res://props/scavenge_loot/bent_steel_plate.tscn | 小型 | 6.0 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
-| Broken Pipe Elbow | res://props/scavenge_loot/broken_pipe_elbow.tscn | 小型 | 5.0 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
-| Broken Shortwave Radio | res://props/scavenge_loot/broken_shortwave_radio.tscn | 小型 | 2.0 | 100.0 | 否 | — | 2.0–4.0 × Metal Parts | 是 | 是 |
-| Copper Wire Spool | res://props/scavenge_loot/copper_wire_spool.tscn | 小型 | 3.0 | 100.0 | 否 | — | 2.0–4.0 × Metal Parts | 是 | 是 |
-| Dented Paint Bucket | res://props/scavenge_loot/dented_paint_bucket.tscn | 小型 | 1.5 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
-| Discarded Electric Iron | res://props/scavenge_loot/discarded_electric_iron.tscn | 小型 | 2.5 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
+| Bent Steel Plate | res://props/scavenge_loot/bent_steel_plate.tscn | 小型 | 6.0 | 100.0 | 否 | — | 4.0–5.0 × Metal Parts | 是 | 是 |
+| Broken Pipe Elbow | res://props/scavenge_loot/broken_pipe_elbow.tscn | 小型 | 5.0 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
+| Broken Shortwave Radio | res://props/scavenge_loot/broken_shortwave_radio.tscn | 小型 | 2.0 | 100.0 | 否 | — | 2.0–3.0 × Electronic Scrap | 是 | 是 |
+| Copper Wire Spool | res://props/scavenge_loot/copper_wire_spool.tscn | 小型 | 3.0 | 100.0 | 否 | — | 2.0–3.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Dented Paint Bucket | res://props/scavenge_loot/dented_paint_bucket.tscn | 小型 | 1.5 | 100.0 | 否 | — | 1.0–2.0 × Chemicals, 1.0–2.0 × Rubber & Plastic | 是 | 是 |
+| Discarded Electric Iron | res://props/scavenge_loot/discarded_electric_iron.tscn | 小型 | 2.5 | 100.0 | 否 | — | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Enamel Kettle | res://props/scavenge_loot/enamel_kettle.tscn | 小型 | 1.0 | 100.0 | 否 | — | 1.0–2.0 × Metal Parts | 是 | 是 |
-| Industrial Valve | res://props/scavenge_loot/industrial_valve.tscn | 小型 | 5.0 | 100.0 | 否 | — | 2.0–4.0 × Metal Parts | 是 | 是 |
-| Medical Supply Tin | res://props/scavenge_loot/medical_tin.tscn | 小型 | 2.0 | 100.0 | 否 | — | 1.0–3.0 × Metal Parts | 是 | 是 |
-| Old Exhaust Muffler | res://props/scavenge_loot/old_exhaust_muffler.tscn | 小型 | 4.5 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
-| Rusted Brake Drum | res://props/scavenge_loot/rusted_brake_drum.tscn | 小型 | 6.0 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
-| Salvaged Motor | res://props/scavenge_loot/salvaged_motor.tscn | 大型 | 12.0 | 100.0 | 否 | — | 4.0–6.0 × Metal Parts | 是 | 是 |
-| Scrap Metal | res://props/scrap.tscn | 小型 | 1.0 | 100.0 | 否 | — | 2.0–5.0 × Metal Parts | 是 | 是 |
+| Industrial Valve | res://props/scavenge_loot/industrial_valve.tscn | 小型 | 5.0 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
+| Medical Supply Tin | res://props/scavenge_loot/medical_tin.tscn | 小型 | 2.0 | 100.0 | 否 | — | 2.0–3.0 × Chemicals | 是 | 是 |
+| Old Exhaust Muffler | res://props/scavenge_loot/old_exhaust_muffler.tscn | 小型 | 4.5 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
+| Rusted Brake Drum | res://props/scavenge_loot/rusted_brake_drum.tscn | 小型 | 6.0 | 100.0 | 否 | — | 4.0–5.0 × Metal Parts | 是 | 是 |
+| Salvaged Motor | res://props/scavenge_loot/salvaged_motor.tscn | 大型 | 12.0 | 100.0 | 否 | — | 2.0–3.0 × Electronic Scrap, 5.0–6.0 × Metal Parts | 是 | 是 |
+| Scrap Metal | res://props/scrap.tscn | 小型 | 1.0 | 100.0 | 否 | — | 3.0–5.0 × Metal Parts | 是 | 是 |
 
 ## 物品
 
 | 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
-| Battery | res://props/battery.tscn | 小型 | 15.0 | 100.0 | 否 | battery（材料 4 × Electronic Scrap, 6 × Metal Parts、耗電 2.0、6.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
-| Electronic Compass | res://props/electronic_compass.tscn | 小型 | 0.45 | 100.0 | 否 | electronic_compass（材料 3 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
+| Battery | res://props/battery.tscn | 小型 | 15.0 | 100.0 | 否 | battery（材料 2 × Chemicals, 4 × Electronic Scrap, 6 × Metal Parts、耗電 2.0、6.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Electronic Compass | res://props/electronic_compass.tscn | 小型 | 0.45 | 100.0 | 否 | electronic_compass（材料 3 × Electronic Scrap, 2 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Engine Repair Kit | res://props/engine_repair_kit.tscn | 小型 | 3.0 | 100.0 | 否 | engine_repair_kit（材料 1 × Electronic Scrap, 5 × Metal Parts、耗電 1.0、4.0 秒） | 1.0 × Metal Parts | 是 | 是 |
-| Field Terminal | res://props/field_terminal.tscn | 小型 | 0.62 | 100.0 | 否 | field_terminal（材料 3 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
-| Flashlight | res://props/flashlight.tscn | 小型 | 0.5 | 100.0 | 否 | flashlight（材料 2 × Electronic Scrap, 3 × Metal Parts、耗電 1.0、3.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
+| Field Terminal | res://props/field_terminal.tscn | 小型 | 0.62 | 100.0 | 否 | field_terminal（材料 3 × Electronic Scrap, 2 × Metal Parts, 2 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
+| Flashlight | res://props/flashlight.tscn | 小型 | 0.5 | 100.0 | 否 | flashlight（材料 2 × Electronic Scrap, 3 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、3.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Gasoline Can | res://props/gas_can.tscn | 小型 | 5.0 | 100.0 | 否 | gasoline（材料 2 × Metal Parts, 5 × Unrefined Fuel、耗電 0.6、2.0 秒） | 0.0–1.0 × Metal Parts, 1.0–3.0 × Unrefined Fuel | 是 | 是 |
 | Gasoline Can (Empty) | res://props/gas_can_empty.tscn | 小型 | 5.0 | 100.0 | 否 | — | 0.0–1.0 × Metal Parts | 是 | 是 |
-| Large Capacity Battery | res://props/battery_large.tscn | 大型 | 30.0 | 100.0 | 否 | battery_large（材料 8 × Electronic Scrap, 10 × Metal Parts、耗電 4.0、10.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Large Capacity Battery | res://props/battery_large.tscn | 大型 | 30.0 | 100.0 | 否 | battery_large（材料 4 × Chemicals, 8 × Electronic Scrap, 10 × Metal Parts、耗電 4.0、10.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Oil Barrel | res://props/oil_barrel.tscn | 大型 | 20.0 | 100.0 | 否 | — | 0.0–1.0 × Electronic Scrap, 1.0–4.0 × Metal Parts, 10.0–20.0 × Unrefined Fuel | 是 | 是 |
 | Pistol | res://props/pistol.tscn | 小型 | 0.85 | 100.0 | 否 | pistol（材料 4 × Electronic Scrap, 12 × Metal Parts、耗電 3.0、8.0 秒） | 2.0 × Metal Parts | 是 | 是 |
-| Pistol Ammo | res://props/pistol_ammo.tscn | 小型 | 0.32 | 60.0 | 否 | pistol_ammo（材料 4 × Metal Parts, 2 × Unrefined Fuel、耗電 1.0、3.0 秒） | 1.0 × Metal Parts | 是 | 是 |
-| Player Body | res://props/printed_player.tscn | 大型 | 70.0 | 100.0 | 否 | printed_player（材料 10 × Electronic Scrap, 20 × Metal Parts, 10 × Unrefined Fuel、耗電 5.0、20.0 秒） | 1.0–2.0 × Electronic Scrap, 4.0–6.0 × Metal Parts | 是 | 是 |
+| Pistol Ammo | res://props/pistol_ammo.tscn | 小型 | 0.32 | 60.0 | 否 | pistol_ammo（材料 2 × Chemicals, 4 × Metal Parts、耗電 1.0、3.0 秒） | 1.0 × Metal Parts | 是 | 是 |
+| Player Body | res://props/printed_player.tscn | 大型 | 70.0 | 100.0 | 否 | printed_player（材料 10 × Electronic Scrap, 20 × Metal Parts, 10 × Unknown Material、耗電 5.0、20.0 秒） | 1.0–2.0 × Electronic Scrap, 4.0–6.0 × Metal Parts | 是 | 是 |
 | Recovery Jack | res://props/recovery_jack.tscn | 小型 | 9.0 | 100.0 | 否 | recovery_jack（材料 8 × Metal Parts、耗電 0.0、5.0 秒） | 3.0–5.0 × Metal Parts | 是 | 是 |
 | Remains | res://props/corpse.tscn | 大型 | 1.0 | 100.0 | 否 | — | 2.0–4.0 × Unknown Material, 1.0–2.0 × Unrefined Fuel | 是 | 是 |
-| Shortwave Radio | res://props/shortwave_radio.tscn | 小型 | 1.3 | 100.0 | 否 | shortwave_radio（材料 2 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Shortwave Radio | res://props/shortwave_radio.tscn | 小型 | 1.3 | 100.0 | 否 | shortwave_radio（材料 2 × Electronic Scrap, 2 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Standard Engine | res://props/engine_standard.tscn | 大型 | 180.0 | 450.0 | 否 | engine_standard（材料 10 × Electronic Scrap, 30 × Metal Parts、耗電 8.0、20.0 秒） | 2.0–4.0 × Electronic Scrap, 8.0–12.0 × Metal Parts | 是 | 是 |
 | Upgraded Engine | res://props/engine_upgraded.tscn | 大型 | 210.0 | 600.0 | 否 | engine_upgraded（材料 20 × Electronic Scrap, 50 × Metal Parts、耗電 12.0、30.0 秒） | 2.0–4.0 × Electronic Scrap, 8.0–12.0 × Metal Parts | 是 | 是 |
-| Wheel | res://props/wheel.tscn | 小型 | 15.0 | 100.0 | 否 | wheel（材料 8 × Metal Parts, 4 × Unknown Material、耗電 1.2、5.0 秒） | 2.0–3.0 × Metal Parts, 1.0–2.0 × Unknown Material | 是 | 是 |
+| Wheel | res://props/wheel.tscn | 小型 | 15.0 | 100.0 | 否 | wheel（材料 8 × Metal Parts, 2 × Rubber & Plastic、耗電 1.2、5.0 秒） | 2.0–3.0 × Metal Parts, 1.0–2.0 × Rubber & Plastic | 是 | 是 |

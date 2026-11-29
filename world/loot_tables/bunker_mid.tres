@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/medical_tin.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/dented_paint_bucket.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/broken_shortwave_radio.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/copper_wire_spool.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://props/pistol_ammo.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://props/battery.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://props/gas_can.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/salvaged_motor.tscn" id="8"]
+
+[resource]
+script = ExtResource("table")
+tier_weights = Vector3i(72, 26, 2)
+common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4")])
+uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6"), ExtResource("7")])
+rare = Array[PackedScene]([ExtResource("8")])

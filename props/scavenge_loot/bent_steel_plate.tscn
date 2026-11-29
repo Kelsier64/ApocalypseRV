@@ -13,7 +13,7 @@ script = ExtResource("item")
 item_name = "Bent Steel Plate"
 is_large = false
 hold_rotation = Vector3(-8, -20, 0)
-scrap_yields = {"Metal Parts": Vector2(2, 5)}
+scrap_yields = {"Metal Parts": Vector2(4, 5)}
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("collision")

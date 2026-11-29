@@ -12,9 +12,7 @@
 [ext_resource type="Material" path="res://world/orientation_shelter/materials/canvas.tres" id="10_1u4n2"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/cloth.tres" id="11_2ucn8"]
 [ext_resource type="Script" path="res://world/poi_kit/poi_loot_point.gd" id="12_5g0rm"]
-[ext_resource type="PackedScene" path="res://props/battery.tscn" id="13_peitc"]
-[ext_resource type="PackedScene" path="res://props/scrap.tscn" id="14_6ac3h"]
-[ext_resource type="PackedScene" path="res://props/engine_repair_kit.tscn" id="15_i1st0"]
+[ext_resource type="Resource" path="res://world/loot_tables/civilian_shelter.tres" id="loot_table"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_bgyrf"]
 render_priority = 0
@@ -763,28 +761,28 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.2, 0.88, 5.5)
 script = ExtResource("12_5g0rm")
 point_id = &"courtyard_bedding"
 spawn_chance = 1.0
-candidates = Array[PackedScene]([ExtResource("13_peitc")])
+loot_table = ExtResource("loot_table")
 
 [node name="Table" type="Marker3D" parent="LootSpawns" unique_id=448812488]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.28, -4.5)
 script = ExtResource("12_5g0rm")
 point_id = &"courtyard_table"
 spawn_chance = 1.0
-candidates = Array[PackedScene]([ExtResource("14_6ac3h")])
+loot_table = ExtResource("loot_table")
 
 [node name="Store" type="Marker3D" parent="LootSpawns" unique_id=895502074]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.2, 1.4, -7)
 script = ExtResource("12_5g0rm")
 point_id = &"courtyard_store"
 spawn_chance = 0.65
-candidates = Array[PackedScene]([ExtResource("15_i1st0")])
+loot_table = ExtResource("loot_table")
 
 [node name="Exit" type="Marker3D" parent="LootSpawns" unique_id=1434291958]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.8, 0.85, -5.5)
 script = ExtResource("12_5g0rm")
 point_id = &"courtyard_exit"
 spawn_chance = 0.5
-candidates = Array[PackedScene]([ExtResource("14_6ac3h")])
+loot_table = ExtResource("loot_table")
 
 [node name="AccessPoints" type="Node3D" parent="." unique_id=1135982661]
 

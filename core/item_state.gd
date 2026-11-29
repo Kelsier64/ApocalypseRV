@@ -2,6 +2,11 @@ extends RefCounted
 class_name ItemState
 ## Canonical, object-free Item data shared by every ownership domain.
 
+static func set_identity(state: Dictionary, identity: String) -> void:
+	state.id = identity
+	for key in ["battery", "engine"]:
+		if state.has(key): state[key].id = identity
+
 static func slot_data(state: Dictionary) -> Dictionary:
 	var data := {}
 	for key in ["enabled", "scrap_yields", "recycle_result"]:

@@ -14,7 +14,7 @@ Locations along highways and in the wilderness where loot can be scavenged: gas 
 | Roadside Small Site | Six themes with three configurations each | [MinorSites](../../world/terrain/minor_sites.gd), [Asset Description](../../world/roadside_pois/README.md) | [minor_poi](../../tests/playgrounds/minor_poi_playground.tscn), [production](../../tests/playgrounds/production_minor_poi_playground.tscn) |
 | Copy Transition | Enter an independent indoor world from the entrance, switch between connected interiors, and return to the outdoors | [PoiInstanceManager](../../world/instances/poi_instance_manager.gd) | [poi_instance](../../tests/playgrounds/poi_instance_playground.tscn) |
 | Interior Assembly | Arrange rooms according to configuration, seal walls, bake navigation, place content, save and restore | [PoiInterior](../../world/instances/poi_interior.gd), [InteriorLayout](../../world/instances/interior_layout.gd), [InteriorProfiles](../../world/instances/interior_profiles.gd) | |
-| Random Military Bunker | Multi-level room maze with supplies, supply boxes, monsters, and a reinforced engine | [BunkerContent](../../world/instances/bunker_content.gd), [BunkerCache](../../world/instances/bunker_cache.gd), [BunkerLighting](../../world/instances/bunker_lighting.gd), [Bunker Guide](../guides/bunker-interior.md) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
+| Random Military Bunker | Multi-level room maze with depth-based supplies, caches, monsters, and a heavy jackpot | [BunkerContent](../../world/instances/bunker_content.gd), [BunkerCache](../../world/instances/bunker_cache.gd), [BunkerLighting](../../world/instances/bunker_lighting.gd), [Bunker Guide](../guides/bunker-interior.md) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
 | Service Staircase and No-Light Column Hall | A side door in the interior leads to the staircase, which connects to another copy | [bunker_stair_access.gd](../../world/instances/bunker_stair_access.gd), `InteriorProfiles.STAIR_DESTINATIONS` | |
 | Megashelter Exterior | A sealed, windowless building grown from a seed | [MegashelterPlan](../../world/megashelter/megashelter_plan.gd), [ModularMegashelter](../../world/megashelter/modular_megashelter.gd), [Exterior Guide](../guides/megashelter-exteriors.md) | [megashelter](../../tests/playgrounds/megashelter_playground.tscn), [world](../../tests/playgrounds/megashelter_world_playground.tscn), [viewer](../../tests/playgrounds/megashelter_viewer.tscn) |
 | Megashelter Interior | A small public shelter on the ground floor | [MegashelterInteriorLayout](../../world/instances/megashelter_interior_layout.gd), [MegashelterInteriorContent](../../world/instances/megashelter_interior_content.gd), [Interior Guide](../guides/megashelter-interiors.md) | [interior](../../tests/playgrounds/megashelter_interior_playground.tscn) |
@@ -40,6 +40,23 @@ Automatic Testing: [test_poi_transition_persistence.gd](../../tests/test_poi_tra
 | Megashelter | `modular_megashelter` | Instance entrance | Only in the wilderness | Ground floor public shelter, accessible to a bunker below |
 
 When the general site type in the wilderness is drawn, the ratio of types is written in `OffroadSites._plan_site`: 40% is bunker entrance, 20% is civilian shelter (split evenly between the two types), 40% is camp or hut. Megashelter is scheduled separately.
+
+### Site loot tables
+
+After each marker's spawn check, its table draws from common, uncommon, and rare tiers, with weights of 75/22/3 by default. Empty tiers are skipped and each entry within a tier has equal weight. The table assets directly reference existing Item scenes, including named salvage with different recycling yields.
+
+| Site | Typical contents | Rare entry |
+|---|---|---|
+| Wreck | Brake drums, mufflers, plates, Gasoline Can | Engine Repair Kit |
+| Camp | Food, household salvage, Battery | Flashlight |
+| Checkpoint | Pistol Ammo, broken radios, wire and electric irons | Pistol |
+| Shed | Wire, Paint Buckets, pipe elbows, Wheel | Recovery Jack |
+| Cargo | Heavy metal salvage, including Salvaged Motor, and Gasoline Can | Battery |
+| Rest | Food and light salvage, plus a guaranteed Canned Food at the food marker | Flashlight |
+| Civilian shelters | Medical Supply Tin, food and household salvage | Shortwave Radio |
+| Megashelter | Network rations, Battery, and electronic salvage | Field Terminal |
+
+Orbit uses separate kitchen, market, dispatch, and receiving tables. Mile End keeps snack, workshop, and refuge stock. Orbit's breakfast counter always gets food. The stations' rear doors check separately for a Gasoline Can at their existing chances (33% at Orbit and 25% at Mile End).
 
 Sites in the wilderness are placed based on natural ground height and random orientation, only the building area and outer walkable space are cleared, without roads, signs, or fences. Roadside sites face the road, with parking space left in front.
 
@@ -67,8 +84,14 @@ The earliest Northline is preserved in [Independent Exhibition Hall](../../tests
 
 - **Scale**: New bunkers draw a target number of rooms and floors, within the range of `world/instances/catalog/bunker.tres`'s `min_rooms`, `max_rooms`, `max_floors`. Rooms extend outward from the entrance along door interfaces, and if interfaces are used up or stairs don't fit, the actual scale will be smaller than the target.
 - **Room Types**: Entrance, stairs, and passage, corridor, small, medium, large, and hall as six types of common rooms. The proportion of each type drawn is specified in the same file's `group_weights`.
-- **Engine Upgrade**: A durability 70% upgraded engine is placed in the farthest, fit room from the entrance. It is a large item that must be carried back to the RV by hand.
-- **Supplies**: Scattered parts and supply boxes increase with the number of rooms, calculated in `BunkerContent.populate`. Each supply box contains two items. If there are not enough fit positions, there will be fewer.
+- **Jackpot**. The deepest eligible room with a usable placement gets one large item, drawn equally from an Upgraded Engine at 70% condition, a fully charged Large Capacity Battery, and an Oil Barrel with the maximum Unrefined Fuel yield.
+- **Supplies**. Three equal bands divide the distance from the entry along room connections. Each visited supply room gets up to one, two, or three loose items by band. Caches hold one, two, or three items and use the same table as loose supplies. The number of supply rooms and caches grows with the count of eligible rooms in each band.
+
+| Depth | Tier weights (common/uncommon/rare) | Typical contents |
+|---|---|---|
+| Shallow | 85/14/1 | Generic scrap and food |
+| Mid | 72/26/2 | Chemical and electronic salvage, Pistol Ammo, Battery, Gasoline Can |
+| Deep | 67/30/3 | Denser supplies, Flashlight, Electronic Compass, Field Terminal, and a 3% Pistol roll |
 - **Supply Boxes**: Hold E for one second to take one item. If the backpack is full, items remain in the box.
 - **Monsters**: Based on the number of rooms, one to four chances are obtained, with `BunkerContent.ENCOUNTER_CHANCE` chance of generating one per chance, so there may be none. Generated monsters must be far enough from the entrance (with a minimum distance along room connections and straight line). Generated monsters have `BarrelManSettings.BUNKER_CHANCE` chance of being Barrel Man, otherwise Raker.
 - **Lighting**: Entrance and stairs have lights, other rooms have `BunkerLighting.DARK_FRACTION` chance of being dark. Indoors has no ambient light, and dark rooms require a flashlight. Which rooms are dark are determined by the seed, and remain the same on revisits.
@@ -84,7 +107,7 @@ The earliest Northline is preserved in [Independent Exhibition Hall](../../tests
 
 - **Shell**: A sealed, windowless building, with its size generated step by step from the seed, without a fixed planar template. The shell itself has no supplies or monsters. Specifications see [Shell Guide](../guides/megashelter-exteriors.md), materials see [Material Description](../../assets/materials/megashelter/README.md).
 - **Interior Configuration**: Reception room, lobby, service corridor, plus three to five functional rooms (bedroom, medical, storage, dining, service, hygiene, selected randomly). The larger the shell area, the more functional rooms there are. When the area is large enough, larger room types are used. The formula is in `MegashelterInteriorLayout.generate`.
-- **Content**: A supply box (one food, one part) and two to four scattered supplies (food and parts alternate). No monsters, no engine upgrades.
+- **Content**. One supply cache contains a guaranteed ration and a Megashelter table draw. Two to four loose supplies alternate between rations and that table. Rations use 75/25 weights for Canned Food versus Energy Bar or Beef Jerky. The Upgraded Engine is exclusive to the bunker jackpot among these two interiors.
 - **Lighting**: Functional rooms have `MegashelterInteriorLighting.DARK_FRACTION` of the lights turned off, reception room, lobby, and corridors remain lit.
 - **Exit**: The main and small doors in the reception room can leave.
 

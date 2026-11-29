@@ -785,11 +785,13 @@ func _station() -> CraftingStation:
 func _refresh_crafting() -> void:
 	var items: Dictionary = connected_rv.get_all_items()
 	var lines := PackedStringArray()
+	for material: String in ItemNames.MATERIALS:
+		lines.append("%s: %d" % [material, items.get(material, 0)])
 	var keys := items.keys()
 	keys.sort()
-	for key in keys: lines.append("%s: %d" % [str(key), items[key]])
-	var material_text := "  |  ".join(lines) if not lines.is_empty() else "Storage empty"
-	_text("materials", ("UNLIMITED materials | " if connected_rv.unlimited_materials else "") + material_text)
+	for key in keys:
+		if key not in ItemNames.MATERIALS: lines.append("%s: %d" % [key, items[key]])
+	_text("materials", ("UNLIMITED materials | " if connected_rv.unlimited_materials else "") + "  |  ".join(lines))
 	var ids := PackedStringArray()
 	for device in _devices:
 		if device is CraftingStation: ids.append(device.persistent_id)

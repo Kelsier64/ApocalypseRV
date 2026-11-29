@@ -84,6 +84,7 @@ static func _visit(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, 
 	for actor: Dictionary in first.actors:
 		check.call(actor.kind == "item" and actor.scene != "res://props/engine_upgraded.tscn", "Fresh megashelter has no enemies or upgraded-engine reward")
 	for cache_state: Dictionary in first.caches:
+		check.call(cache_state.remaining[0].scene in FoodCatalog.SCENES, "Megashelter always has a ration in the cache")
 		for item: Dictionary in cache_state.remaining:
 			check.call(item.scene != "res://props/engine_upgraded.tscn", "Megashelter cache excludes the bunker engine objective")
 	if room.entities.get_child_count() == 0 or room.caches.size() != 1: return

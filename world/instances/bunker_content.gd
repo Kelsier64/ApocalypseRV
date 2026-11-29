@@ -2,104 +2,145 @@ extends RefCounted
 class_name BunkerContent
 ## Initial content is rolled once using its own RNG, then only snapshots are restored.
 const VERSION := 1
-const CARGO: PackedScene = preload("res://props/engine_upgraded.tscn")
 const CACHE: PackedScene = preload("res://world/instances/bunker_cache.tscn")
+const JACKPOT := "res://world/loot_tables/bunker_jackpot.tres"
+const SUPPLIES := [
+	"res://world/loot_tables/bunker_shallow.tres",
+	"res://world/loot_tables/bunker_mid.tres",
+	"res://world/loot_tables/bunker_deep.tres",
+]
 const ENCOUNTER_CHANCE := 0.3
-# Add entries here to introduce new bunker species; the weights only select
-# among the species after an encounter opportunity succeeds its chance roll.
+# Species weights apply after an encounter opportunity succeeds.
 const ENEMY_TYPES := [
 	{"scene": preload("res://enemies/raker.tscn"), "weight": 1},
 ]
 
 static func populate(inside: Node3D) -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(inside.layout.seed) ^ 0x4b554e4b
-	var species := RandomNumberGenerator.new()
-	species.seed = int(inside.layout.seed) ^ 0x42415252
+	var loot := RandomNumberGenerator.new()
+	loot.seed = int(inside.layout.seed) ^ 0x4c4f4f54
+	var positions := RandomNumberGenerator.new()
+	positions.seed = int(inside.layout.seed) ^ 0x4b554e4b
 	var scope: String = inside.instance_id if not inside.instance_id.is_empty() else "seed:%d" % inside.layout.seed
 	var prefix := "bunker:%s:" % scope
 	var distances := InteriorLayout.distances(inside.layout)
-	var eligible: Array[int] = []
-	for i in range(1, inside.rooms.size()):
-		var definition := InteriorLayout.definition(inside.layout, i)
-		if definition.role == &"ordinary" and definition.describe().bounds.size.x >= 5.0 and definition.describe().bounds.size.z >= 5.0:
-			eligible.append(i)
-	eligible.sort_custom(func(a: int, b: int) -> bool: return distances[a] > distances[b])
+	var eligible := eligible_rooms(inside.layout)
+	eligible.sort_custom(func(a: int, b: int) -> bool:
+		if is_equal_approx(distances[a], distances[b]): return a < b
+		return distances[a] > distances[b])
 	var reserved: Array[Vector3] = []
-	var result := {"version": VERSION, "cargo_id": "", "cargo_room": ""}
-	# Prefer the most distant usable room, measured along the connection graph.
-	for i in eligible:
-		var position := _position(inside, i, rng, reserved)
-		if position.is_empty(): continue
-		var cargo := CARGO.instantiate() as Item
+	var result := _place_jackpot(inside, prefix, eligible, loot, positions, reserved)
+	_populate_enemies(inside, prefix, eligible, distances, reserved)
+	if not eligible.is_empty():
+		var bands: Array[Array] = [[], [], []]
+		var max_distance := distances[eligible[0]]
+		for index in eligible:
+			var band := mini(floori(3.0 * distances[index] / max_distance), SUPPLIES.size() - 1)
+			bands[band].append(index)
+		for band in bands.size():
+			_populate_supplies(inside, prefix + "band:%d:" % band, bands[band], band, loot, positions, reserved)
+	return result
+
+static func _place_jackpot(inside: Node3D, prefix: String, eligible: Array[int], loot: RandomNumberGenerator, positions: RandomNumberGenerator, reserved: Array[Vector3]) -> Dictionary:
+	var jackpot := load(JACKPOT) as LootTable
+	var cargo := jackpot.roll(loot).instantiate() as Item
+	var bounds := cargo.get_placement_bounds()
+	for index in eligible:
+		var location := _position(inside, index, positions, reserved, bounds)
+		if location.is_empty(): continue
 		var identity := prefix + "cargo"
-		cargo.restore_item_state({"id": identity, "engine": {"id": identity, "model": "upgraded", "health": EngineState.definition_for("upgraded").max_health * 0.7}})
-		cargo.position = position.point + Vector3.UP * 0.45
-		cargo.freeze = true
+		_place_item(inside, cargo, identity, location.point)
+		if cargo is OilBarrel:
+			var fuel: Vector2 = cargo.scrap_yields[ItemNames.UNREFINED_FUEL]
+			cargo.scrap_yields[ItemNames.UNREFINED_FUEL] = Vector2.ONE * fuel.y
+		elif cargo.scene_file_path == "res://props/engine_upgraded.tscn":
+			cargo.condition = 70.0
 		cargo.set_meta("bunker_actor_id", identity)
-		inside.entities.add_child(cargo)
-		result.cargo_id = identity
-		result.cargo_room = inside.layout.rooms[i].id
-		break
-	# Sparse supplies leave room for return trips and future content variants.
-	var loose_budget := clampi(inside.rooms.size() / 5, 2, 12)
-	var cache_budget := clampi(inside.rooms.size() / 12, 1, 5)
-	var enemy_opportunities := clampi(inside.rooms.size() / 15, 1, 4)
-	var loose_count := 0
-	var cache_count := 0
-	var enemy_count := 0
-	var enemy_rolls := 0
-	# Shuffle only with the content RNG; global AI randomness never changes layout/loot.
-	var order := eligible.duplicate()
+		return {"version": VERSION, "cargo_id": identity, "cargo_room": inside.layout.rooms[index].id}
+	cargo.free()
+	return {"version": VERSION, "cargo_id": "", "cargo_room": ""}
+
+static func eligible_rooms(layout: Dictionary) -> Array[int]:
+	var eligible: Array[int] = []
+	for i in range(1, layout.rooms.size()):
+		var definition := InteriorLayout.definition(layout, i)
+		var size: Vector3 = definition.describe().bounds.size
+		if definition.role == &"ordinary" and size.x >= 5.0 and size.z >= 5.0:
+			eligible.append(i)
+	return eligible
+
+static func _populate_supplies(inside: Node3D, prefix: String, rooms: Array, band: int, loot: RandomNumberGenerator, positions: RandomNumberGenerator, reserved: Array[Vector3]) -> void:
+	var order := _shuffled(rooms, positions)
+	var loose_rooms := clampi(ceili(rooms.size() / 5.0), 1, 4)
+	var caches_left := clampi(ceili(rooms.size() / 12.0), 1, 2)
+	var table := load(SUPPLIES[band]) as LootTable
+	for index: int in order:
+		var identity: String = prefix + inside.layout.rooms[index].id
+		if caches_left > 0:
+			var location := _position(inside, index, positions, reserved)
+			if not location.is_empty():
+				var cache := CACHE.instantiate() as BunkerCache
+				cache.cache_id = identity + ":cache"
+				cache.position = location.point
+				inside.navigation.add_child(cache)
+				for slot in band + 1:
+					cache.stock(table.roll(loot), cache.cache_id + ":item:%d" % slot)
+				inside.caches.append(cache)
+				caches_left -= 1
+		if loose_rooms > 0:
+			var placed := false
+			for slot in band + 1:
+				var location := _position(inside, index, positions, reserved)
+				if location.is_empty(): break
+				place_supply(inside, table.roll(loot), identity + ":supply:%d" % slot, location.point)
+				placed = true
+			if placed: loose_rooms -= 1
+		if caches_left == 0 and loose_rooms == 0: break
+
+static func place_supply(inside: Node3D, scene: PackedScene, identity: String, floor_point: Vector3) -> void:
+	_place_item(inside, scene.instantiate() as Item, identity, floor_point)
+
+static func _place_item(inside: Node3D, item: Item, identity: String, floor_point: Vector3) -> void:
+	item.freeze = true
+	inside.entities.add_child(item)
+	var state := item.capture_item_state()
+	ItemState.set_identity(state, identity)
+	item.restore_item_state(state)
+	item.global_position = floor_point + Vector3.UP * (0.02 - item.get_placement_bounds().position.y)
+
+static func _shuffled(rooms: Array, rng: RandomNumberGenerator) -> Array:
+	var order := rooms.duplicate()
 	for i in range(order.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var swap: int = order[i]
 		order[i] = order[j]
 		order[j] = swap
-	for i in order:
-		if cache_count < cache_budget:
-			var location := _position(inside, i, rng, reserved)
-			if not location.is_empty():
-				var cache = CACHE.instantiate()
-				cache.cache_id = prefix + "cache:%d" % cache_count
-				cache.position = location.point
-				for item_index in 2:
-					cache.remaining.append(_supply(rng, cache.cache_id + ":item:%d" % item_index, true))
-				inside.navigation.add_child(cache)
-				inside.caches.append(cache)
-				cache_count += 1
-		if loose_count < loose_budget:
-			var location := _position(inside, i, rng, reserved)
-			if not location.is_empty():
-				var item := _supply(rng, prefix + "supply:%d" % loose_count, false)
-				var prop := load(item.scene).instantiate() as Item
-				prop.restore_item_state(item.state)
-				prop.item_name = item.name
-				prop.position = location.point + Vector3.UP * ScavengeLoot.bottom_offset(prop, 0.35)
-				prop.freeze = true
-				inside.entities.add_child(prop)
-				loose_count += 1
+	return order
+
+static func _populate_enemies(inside: Node3D, prefix: String, eligible: Array[int], distances: Array[float], reserved: Array[Vector3]) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(inside.layout.seed) ^ 0x454e454d
+	var species := RandomNumberGenerator.new()
+	species.seed = int(inside.layout.seed) ^ 0x42415252
+	var enemy_opportunities := clampi(inside.rooms.size() / 15, 1, 4)
+	var enemy_count := 0
+	for i: int in _shuffled(eligible, rng):
 		# Entry and the nearest rooms are safe from initial enemy spawns.
-		if enemy_rolls < enemy_opportunities and distances[i] >= 24.0:
-			# Each suitable room supplies at most one independent encounter roll.
-			# A successful roll may still be skipped when there is no safe position.
-			enemy_rolls += 1
-			if rng.randf() < ENCOUNTER_CHANCE:
-				var location := _position(inside, i, rng, reserved)
-				if not location.is_empty() and location.point.distance_to(inside.spawn_transform().origin) >= 18.0:
-					# Preserve the original selector's RNG draw so later loot and
-					# positions stay identical; species uses a separate stream.
-					var scene := _choose_enemy_scene(rng)
-					if species.randf() < BarrelManSettings.BUNKER_CHANCE: scene = load(RoadSpawns.BARREL_MAN_SCENE)
-					if scene != null:
-						var enemy := scene.instantiate() as Monster
-						configure_monster(enemy)
-						enemy.process_mode = Node.PROCESS_MODE_DISABLED
-						enemy.position = location.point
-						enemy.set_meta("bunker_actor_id", prefix + "enemy:%d" % enemy_count)
-						inside.entities.add_child(enemy)
-						enemy_count += 1
-	return result
+		if distances[i] < 24.0: continue
+		enemy_opportunities -= 1
+		if rng.randf() < ENCOUNTER_CHANCE:
+			var location := _position(inside, i, rng, reserved)
+			if not location.is_empty() and location.point.distance_to(inside.spawn_transform().origin) >= 18.0:
+				var scene := _choose_enemy_scene(rng)
+				if species.randf() < BarrelManSettings.BUNKER_CHANCE: scene = load(RoadSpawns.BARREL_MAN_SCENE)
+				if scene != null:
+					var enemy := scene.instantiate() as Monster
+					configure_monster(enemy)
+					enemy.process_mode = Node.PROCESS_MODE_DISABLED
+					enemy.position = location.point
+					enemy.set_meta("bunker_actor_id", prefix + "enemy:%d" % enemy_count)
+					inside.entities.add_child(enemy)
+					enemy_count += 1
+		if enemy_opportunities == 0: break
 
 static func _choose_enemy_scene(rng: RandomNumberGenerator) -> PackedScene:
 	var total := 0
@@ -111,15 +152,6 @@ static func _choose_enemy_scene(rng: RandomNumberGenerator) -> PackedScene:
 		if roll <= 0: return entry.scene
 	return null
 
-static func _supply(rng: RandomNumberGenerator, identity: String, rich: bool) -> Dictionary:
-	var metal := rng.randi_range(2, 4) if rich else rng.randi_range(1, 3)
-	var electronics := rng.randi_range(1, 2) if rich else 0
-	var yields := {"Metal Parts": Vector2(metal, metal)}
-	if electronics > 0: yields["Electronic Scrap"] = Vector2(electronics, electronics)
-	var scene := ScavengeLoot.scene_for(identity)
-	return {"scene": scene, "name": ScavengeLoot.item_name(scene), "large": false,
-		"state": {"id": identity, "condition": 100.0, "scrap_yields": yields, "recycle_result": {}}}
-
 static func configure_monster(enemy: Monster) -> void:
 	if enemy is BarrelMan: return
 	enemy.detection_range = 10.0
@@ -127,25 +159,36 @@ static func configure_monster(enemy: Monster) -> void:
 	enemy.wander_min_distance = 2.0
 	enemy.wander_max_distance = 4.0
 
-static func _position(inside: Node3D, index: int, rng: RandomNumberGenerator, reserved: Array[Vector3]) -> Dictionary:
+static func _position(inside: Node3D, index: int, rng: RandomNumberGenerator, reserved: Array[Vector3], cargo_bounds := AABB()) -> Dictionary:
 	var room: PoiRoom = inside.rooms[index]
 	var points: Array[Vector3] = []
+	var jackpot := cargo_bounds.has_volume()
+	var spacing := 0.5 if jackpot else 1.5
 	# Derive candidate locations from the actual footprint, including future sizes.
 	var half := room.footprint * 0.5 - Vector2.ONE * 1.2
+	if jackpot:
+		# Align the fine grid to the room centre so narrow clear areas are sampled.
+		half = (half / spacing).floor() * spacing
 	var x := -half.x
 	while x <= half.x:
 		var z := -half.y
 		while z <= half.y:
 			var point := Vector3(x, 0.0, z)
-			if point.length() >= 1.5 and _clear_of_doors(room, point): points.append(room.to_global(point))
-			z += 1.5
-		x += 1.5
+			if (jackpot or point.length() >= 1.5) and _clear_of_doors(room, point): points.append(room.to_global(point))
+			z += spacing
+		x += spacing
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.85
 	shape.height = 2.4
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.collision_mask = 1
+	var center := Vector3.UP * 1.25
+	if jackpot:
+		var box := BoxShape3D.new()
+		box.size = cargo_bounds.size
+		query.shape = box
+		center = cargo_bounds.get_center() + Vector3.UP * (0.02 - cargo_bounds.position.y)
 	var map := inside.get_world_3d().navigation_map
 	var space := inside.get_world_3d().direct_space_state
 	while not points.is_empty():
@@ -156,8 +199,9 @@ static func _position(inside: Node3D, index: int, rng: RandomNumberGenerator, re
 		var nav_point := NavigationServer3D.map_get_closest_point(map, point)
 		# Recast voxelization raises this project's flat-floor mesh by 0.5 m.
 		# Check planar alignment separately so supplies stay on the real floor.
-		if absf(nav_point.y - point.y) > 0.65 or Vector2(nav_point.x - point.x, nav_point.z - point.z).length() > 0.3: continue
-		query.transform = Transform3D(Basis.IDENTITY, point + Vector3.UP * 1.25)
+		var max_offset := 0.75 if jackpot else 0.3
+		if absf(nav_point.y - point.y) > 0.65 or Vector2(nav_point.x - point.x, nav_point.z - point.z).length() > max_offset: continue
+		query.transform = Transform3D(Basis.IDENTITY, point + center)
 		if not space.intersect_shape(query, 1).is_empty(): continue
 		reserved.append(point)
 		return {"point": point}

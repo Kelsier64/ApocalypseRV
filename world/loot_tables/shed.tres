@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/copper_wire_spool.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/dented_paint_bucket.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/broken_pipe_elbow.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://props/wheel.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/industrial_valve.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://props/recovery_jack.tscn" id="6"]
+
+[resource]
+script = ExtResource("table")
+common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3")])
+uncommon = Array[PackedScene]([ExtResource("4"), ExtResource("5")])
+rare = Array[PackedScene]([ExtResource("6")])

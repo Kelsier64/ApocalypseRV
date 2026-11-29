@@ -56,6 +56,7 @@ func _run() -> void:
 	check(moved1.x < upper1.x and moved2.x > upper2.x and moved1.y < upper1.y and moved2.y < upper2.y, "Both powered roller surfaces move inward and down toward the cutting nip")
 	rv.step_energy_system(0.0, 0.0, 0.0, 1.48)
 	check(rv.get_item_count(ItemNames.UNREFINED_FUEL) == 10 and rv.get_item_count(ItemNames.METAL_PARTS) == 4, "Loot becomes usable materials")
+	_exercise_new_materials(world, rv, recycler)
 	check(station.request_craft("gasoline"), "Recycled materials fund fuel recipe")
 	rv.step_energy_system(0.0, 0.0, 0.0, 2.0)
 	var gasoline: Item
@@ -90,6 +91,26 @@ func _run() -> void:
 	if failures.is_empty(): print("PASS: loot, recycle, craft, refuel, repair, recharge and departure cycle")
 	for failure in failures: push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+func _exercise_new_materials(world: Node3D, rv: Chassis, recycler: Item) -> void:
+	var before := rv.inventory.duplicate(true)
+	var scrap := preload("res://props/scavenge_loot/dented_paint_bucket.tscn").instantiate() as Item
+	world.add_child(scrap)
+	var yields := scrap.scrap_yields.duplicate()
+	check(recycler._finish_recycle(scrap), "Named paint bucket recycles into materials")
+	var total := 0
+	for material in yields:
+		var amount := rv.get_item_count(material) - int(before.get(material, 0))
+		check(amount >= yields[material].x and amount <= yields[material].y, "Recycled amount follows the paint bucket's declared yield: " + material)
+		total += amount
+	var storage := MaterialStorage.new()
+	storage.capacity = total - 1
+	var new_materials := {}
+	for material in yields: new_materials[material] = rv.get_item_count(material)
+	check(not storage.deposit(new_materials) and storage.items.is_empty(), "Combined new materials respect the shared limit atomically")
+	storage.capacity = total
+	check(storage.deposit(new_materials) and storage.used() == total, "Both new materials share storage capacity")
+	rv.inventory = before
 
 func _exercise_portable_recipes(rv: Chassis, station: CraftingStation) -> void:
 	var materials := rv.inventory.duplicate(true)

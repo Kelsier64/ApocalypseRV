@@ -54,10 +54,16 @@ func _run() -> void:
 	world.play_ready = true
 	var checkpoint: Node = root.get_node("Checkpoint")
 	world.get_node("Player").survival.restore({"hunger": 0.0, "starvation_elapsed": 3.25, "san": -47.5})
+	var materials := RecipeCatalog.find("battery").costs.duplicate()
+	materials[ItemNames.RUBBER_PLASTIC] = RecipeCatalog.find("wheel").costs[ItemNames.RUBBER_PLASTIC]
+	var opening_rv: Chassis = world.get_node("NewRv/Chassis")
+	check(opening_rv.deposit_materials(materials), "Chassis accepts the new recipe materials")
 	check(checkpoint.save_world(world, PATH), "Valid fixture writes")
 	var saved: Dictionary = checkpoint.read_checkpoint(PATH)
 	check(not saved.is_empty(), "Valid fixture reads")
 	if saved.is_empty(): quit(1); return
+	for key in materials:
+		check(saved.vehicles[0].materials.get(key) == materials[key], "Checkpoint round trip preserves " + key)
 	check(saved.player.get("body") == world.get_node("Player").body_state.capture(), "Checkpoint captures authoritative player body state")
 	_test_survival_checkpoint(checkpoint, saved)
 	await _test_megashelter_checkpoint(checkpoint, saved)
@@ -347,6 +353,7 @@ func _test_bunker_service_checkpoint(checkpoint: Node, saved: Dictionary) -> voi
 		if built:
 			inside.explored.assign([str(inside.layout.rooms[0].id)])
 			fixture.poi[inside.instance_id] = inside.snapshot()
+			if inside.profile_id == &"bunker": _check_bunker_loot(inside)
 		viewport.queue_free()
 		await process_frame
 		if not built: return
@@ -360,6 +367,30 @@ func _test_bunker_service_checkpoint(checkpoint: Node, saved: Dictionary) -> voi
 	check(checkpoint.write_checkpoint(path, fixture), "Bunker service route checkpoint writes to disk")
 	var restored: Dictionary = checkpoint.read_checkpoint(path)
 	check(not restored.is_empty() and restored == fixture, "Disk roundtrip preserves bunker service access, both child layouts and exploration")
+
+func _check_bunker_loot(inside: PoiInterior) -> void:
+	var distances := InteriorLayout.distances(inside.layout)
+	var farthest := 0.0
+	for index in BunkerContent.eligible_rooms(inside.layout):
+		farthest = maxf(farthest, distances[index])
+	var jackpot := inside.entities.get_children().filter(func(item): return item is Item and item.persistent_id == inside.content.cargo_id)
+	check(jackpot.size() == 1, "Bunker contains exactly one jackpot")
+	if jackpot.size() != 1: return
+	var room_index: int = inside.layout.rooms.find_custom(func(room): return room.id == inside.content.cargo_room)
+	check(room_index >= 0 and is_equal_approx(distances[room_index], farthest), "Jackpot occupies the deepest eligible room")
+	var item: Item = jackpot[0]
+	var jackpot_table := load(BunkerContent.JACKPOT) as LootTable
+	check(jackpot_table.scenes().any(func(scene: PackedScene): return scene.resource_path == item.scene_file_path), "Jackpot is drawn from the configured pool")
+	for cache: BunkerCache in inside.caches:
+		var band := int(cache.cache_id.get_slice(":band:", 1).get_slice(":", 0))
+		check(cache.remaining.size() == band + 1, "Bunker cache size increases with depth")
+		var table := load(BunkerContent.SUPPLIES[band]) as LootTable
+		for entry in cache.remaining:
+			check(table.scenes().any(func(scene: PackedScene): return scene.resource_path == entry.scene), "Bunker cache draws from its depth table")
+			var template := load(entry.scene).instantiate() as Item
+			var yields := template.definition.scrap_yields if template.definition != null else template.scrap_yields
+			check(entry.state.scrap_yields == yields, "Bunker cache preserves the selected scene's recycling signature")
+			template.free()
 
 func _test_orientation_generation(checkpoint: Node, saved: Dictionary) -> void:
 	check(saved.version == checkpoint.VERSION and saved.generation_version == WorldProfile.CURRENT_GENERATION and saved.world_id == "shelter", "Production capture uses the current checkpoint and terrain identity")

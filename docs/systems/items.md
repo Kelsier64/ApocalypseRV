@@ -13,7 +13,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Fixed placement | Preview, rotation, fine adjustment, confirmation, and removal | [equipment_placement.gd](../../player/equipment_placement.gd), [PlacementRules](../../core/placement_rules.gd) | |
 | Support and falling | Items track their mounting support and fall when it is lost | [ItemMount](../../core/item_mount.gd) | |
 | Onboard storage | One item store per vehicle, accessed through item boxes | [item_box.gd](../../equipment/item_box.gd), `Chassis.stored_items` | |
-| Scavenge loot | Named scrap appearances determined by spawn location | [ScavengeLoot](../../core/scavenge_loot.gd), `props/scavenge_loot/` | |
+| Scavenge loot | Named salvage with its own recycling yields and weighted site availability | [ScavengeLoot](../../core/scavenge_loot.gd), `props/scavenge_loot/` | |
 | Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
 | Electronic compass | Points toward the nearest Megashelter | [electronic_compass.gd](../../props/electronic_compass.gd), [BuildingLocator](../../core/building_locator.gd) | |
 | Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |
@@ -68,7 +68,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 ### Scavenge loot
 
-Wilderness scrap has several named appearances (`ScavengeLoot.SCENES`). A spawn location always uses the same variant, chosen from its identifier without consuming generation RNG. The tutorial warehouse has six fixed scrap variants of its own. See [opening](opening.md#warehouse-spare-supplies).
+Each piece of named salvage yields materials based on what it is. Wire and radios supply Electronic Scrap, medical tins supply Chemicals, and paint buckets supply Chemicals and Rubber & Plastic. Sites select scenes from [weighted loot tables](poi.md#site-loot-tables). Generic roadside scrap still uses a variant keyed by its spawn location. The [item catalog](item-catalog.md) lists recycling ranges, and the [opening warehouse](opening.md#warehouse-spare-supplies) supplies fixed salvage.
 
 ### Flashlight
 
@@ -77,26 +77,27 @@ Wilderness scrap has several named appearances (`ScavengeLoot.SCENES`). A spawn 
 - Switching items, putting it away, throwing it, or storing it turns it off. There is no illumination or drain while using an interface, transitioning, seated, or dead.
 - If grabbed by a monster with the flashlight on, it stays lit and points at the monster. A flashlight that was off stays off.
 - The flashlight is unavailable while the player holds a large item.
-- Craft it at the workbench or take one from the single-room garage starting supplies. The tutorial base does not supply one.
+- Craft it at the workbench, find one among the single-room garage starting supplies, or look in camps and deep bunkers.
 
 ### Electronic compass
 
 - Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The range is `BuildingLocator.SIGNAL_RANGE`.
 - It displays `SCANNING` during a search. It displays `NO SIGNAL` if there is no target in range or the player is in an indoor instance.
-- It uses no power. Get one from the tutorial warehouse or craft it at the workbench.
+- It uses no power. Get one from the tutorial warehouse, craft it at the workbench, or search deep bunkers.
 
 ### Field terminal
 
-When selected and held, its screen displays health, stamina, hunger, SAN, and the in-game date and time. It uses the outdoor world's clock in indoor instances. Get one from the tutorial warehouse or craft it at the workbench.
+When selected and held, its screen displays health, stamina, hunger, SAN, and the in-game date and time. It uses the outdoor world's clock in indoor instances. Get one from the tutorial warehouse, craft it at the workbench, or look in a megashelter or deep bunker.
 
 ### Shortwave radio
 
-- Craft a `Shortwave Radio` at the workbench. Right-click while holding it or press E while aiming at it after fixed placement to toggle it. An amber light indicates that it is on.
+- Craft a `Shortwave Radio` at the workbench or find one rarely in civilian shelters. Right-click while holding it or press E while aiming at it after fixed placement to toggle it. An amber light indicates that it is on.
 - After a short delay, the radio receives a supervisor broadcast assembled from the word bank or a carrier tone. See the [onboard dispatch speaker](rv.md#onboard-dispatch-speaker) for broadcast content, templates, and caption rules. When left on, the radio waits a random interval after each segment and plays a different audio file from the previous one. The radio and dispatch speaker share a [playlist and schedule](../../core/audio/broadcast_schedule.tscn), but each draws its own delays from `BroadcastSchedule.FIRST_SIGNAL_DELAY` and `SIGNAL_GAP`. Route pressure does not affect handheld radio reception.
 - Sound attenuates with distance. A radio on the ground or mounted can keep playing. It goes quiet in an inventory slot and resumes according to its original power-switch position when held again. It has its own power supply.
 
 ### Pistol
 
+- Craft a Pistol or look for a rare drop at a roadside checkpoint or in a deep bunker. Checkpoints and mid-to-deep bunkers also stock ammunition.
 - Left-click fires a single shot, holding right-click aims, and R reloads. During placement preview, R still switches the placement mode.
 - `PistolRules` defines magazine capacity, rounds per box, damage, shot interval, range, and reload time. Shots have no penetration or headshot bonus.
 - Each ammo box takes one slot. When reloading finishes, it fills the magazine from boxes in inventory order and removes any empty boxes automatically.
@@ -150,7 +151,7 @@ Six slots at the bottom of the screen show the inventory. Each slot uses a pre-r
 - If code checks item identity by name, define a constant in [ItemNames](../../core/item_names.gd). Its value must match the name in the scene.
 - For a craftable item, create a `*_recipe.tres` in `equipment/` and add it to [RecipeCatalog.all()](../../equipment/recipe_catalog.gd). Use a unique recipe ID, a matching output scene and name, and existing material names for costs.
 - For an edible item, use [FoodDefinition](../../core/food_definition.gd) in the scene, then add the scene and the same definition to [FoodCatalog](../../core/food_catalog.gd).
-- To substitute a small item for ordinary scavenge scrap, add its scene to [ScavengeLoot.SCENES](../../core/scavenge_loot.gd). The loot name comes directly from the scene.
+- Add a scene to the site's [loot table](../../world/poi_kit/loot_table.gd) to give it a thematic source. The loot name, size, and recycling signature come from the scene or its ItemDefinition.
 - Regenerate the [item catalog](item-catalog.md) after importing the updated resources. Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/item-index.ps1 -Write`.
 
 [test_item_catalog](../../tests/test_item_catalog.gd) checks registrations against their scenes and compares the generated table with the committed catalog. [item-index.ps1](../../scripts/agent/item-index.ps1) also prints the table to stdout. Use `./scripts/agent/item-index.ps1 'battery'` to filter by name or path.

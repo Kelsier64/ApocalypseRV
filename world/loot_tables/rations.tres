@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
+[ext_resource type="PackedScene" path="res://props/food/canned_food.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://props/food/energy_bar.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://props/food/beef_jerky.tscn" id="3"]
+
+[resource]
+script = ExtResource("table")
+tier_weights = Vector3i(75, 25, 1)
+common = Array[PackedScene]([ExtResource("1")])
+uncommon = Array[PackedScene]([ExtResource("2"), ExtResource("3")])

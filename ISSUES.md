@@ -44,15 +44,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** None.
 - **Unknown.** Need to find the original `door.wav` decoding method or rewrite the clip points.
 
-## Items in Bunkers Float and Supply Boxes Are Randomly Placed
+## Indoor Supply Crates Sit Away from Walls
 
-- **Symptom.**
-  - Loose items from the old `props/scrap.tscn` float 0.20 m and freeze in midair. `BunkerContent.populate` always lifts them by 0.35 m, while the box is centered at the origin with a half-height of 0.15 m.
-  - The upgraded engine is always lifted 0.45 m. Its base is 0.40 m below the origin, so it floats 0.05 m.
-  - Supply crates receive a position alone, 1.0–1.6 m from the wall. They all face the same world direction. Megashelter supply crates also receive no rotation and sit away from walls.
-- **Reproduction.** At `8cefc194`, generate bunkers for seeds 1–40 with `PoiInterior.build` and compare the bottom of each item’s `get_placement_bounds()` to the floor height in its room. All 40 bunkers have 1–3 floating Scrap items and a floating engine.
-- **Tried.** Only measured, no modifications.
-- **Unknown.** None. The fix is item 1 of the [bunker overhaul](docs/plans/bunker-overhaul.md).
+- **Symptom.** Bunker and Megashelter supply crates face the same world direction and can sit away from walls.
+- **Reproduction.** Build a bunker with seed 42 or a Megashelter with seed 913 through `PoiInterior.build`. Inspect crate positions and rotations under the navigation node.
+- **Tried.** Loot expansion updated loose-item placement to use each item's collision bounds. Crates still use floor points.
+- **Unknown.** Which rooms can support wall-facing crates without narrowing the path. Placement work is tracked in the [bunker overhaul](docs/plans/bunker-overhaul.md).
 
 ## Monster Encounters in Bunkers Are Silently Discarded
 

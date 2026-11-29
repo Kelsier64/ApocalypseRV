@@ -16,20 +16,19 @@ func initial_state() -> bool:
 	var prefix: String = str(run_owner.shelter.get_meta("poi_id")) + ":recovery:"
 	var checkpoint: Node = root.get_node("Checkpoint")
 	var guide: Dictionary = tutorial.capture(false)
-	var total_metal := 0
 	for role in scenes:
 		var item: Item = workshop.item(role)
 		if not check(item != null, "Original tutorial stock retains " + role): return false
 		check(item.scene_file_path == scenes[role], "Tutorial role selects its authored loot scene: " + role)
 		check(item.persistent_id == prefix + role and workshop.targets[role] == item.persistent_id, "Tutorial loot retains the existing role identity: " + role)
 		check(item.is_large == (role == "scrap_c"), "Tutorial size matches each loot Item: " + role)
-		check(item.scrap_yields == {ItemNames.METAL_PARTS: Vector2(3, 3)}, "Tutorial overrides decorative loot yields with its fixed three-metal supply: " + role)
-		total_metal += int(item.scrap_yields[ItemNames.METAL_PARTS].x)
+		var template := load(scenes[role]).instantiate() as Item
+		check(item.scrap_yields == template.scrap_yields, "Tutorial loot retains its scene's material signature: " + role)
+		template.free()
 		var record := WorldActorSnapshot.capture(item)
 		check(checkpoint._orientation_items_error({"actors": [record]}, guide).is_empty(), "Checkpoint accepts the mapped tutorial loot scene: " + role)
 		record.scene = scenes.scrap_b if role == "scrap_a" else scenes.scrap_a
 		check(checkpoint._orientation_items_error({"actors": [record]}, guide) == "workshop.targets." + role, "Checkpoint rejects a different loot type under the same tutorial role identity: " + role)
-	check(total_metal == 24, "All eight tutorial scrap Items retain twenty-four guaranteed metal")
 	# Existing current-version checkpoints can still own the former Scrap scene.
 	# Repopulation must honor identity rather than replacing it with the new art.
 	var original: Item = workshop.item("scrap_f")

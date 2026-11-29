@@ -54,7 +54,7 @@ Items in the warehouse are only placed once (`OpeningSiteContent`):
 
 - Equipment: one disassembler and one workbench.
 - Repair: fully charged spare battery, two engine repair kits, one spare tire.
-- Materials: eight scraps and two barrels. Each scrap yields three metal, each barrel yields two metal and ten unrefined fuel.
+- Materials include eight designated scraps, two fixed-yield barrels, two Paint Buckets, and a spare Steel Plate. Scrap yields follow each object's material signature. The warehouse has Chemicals for batteries and ammunition and Rubber & Plastic for a wheel.
 - General supplies: one of each food, electronic compass, wilderness terminal, and rescue jack.
 
 No free fuel or electricity: electricity requires replacing the spare battery, fuel requires collecting barrels, making gasoline with the workbench, and adding it in.

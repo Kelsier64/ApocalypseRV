@@ -11,6 +11,16 @@ var remaining: Array[Dictionary] = []
 func _ready() -> void:
 	_update_visual()
 
+func stock(scene: PackedScene, identity: String) -> void:
+	var item := scene.instantiate() as Item
+	# Use _ready so the record includes the scene's real default state.
+	item.presentation_only = true
+	add_child(item)
+	var state := item.capture_item_state()
+	ItemState.set_identity(state, identity)
+	remaining.append({"scene": scene.resource_path, "name": item.item_name, "large": item.is_large, "state": state})
+	item.free()
+
 func capture_state() -> Dictionary:
 	return {"id": cache_id, "transform": transform, "searched": searched, "remaining": remaining.duplicate(true)}
 

@@ -12,9 +12,7 @@
 [ext_resource type="Material" path="res://world/orientation_shelter/materials/canvas.tres" id="10_vh8ma"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/cloth.tres" id="11_dtp3c"]
 [ext_resource type="Script" path="res://world/poi_kit/poi_loot_point.gd" id="12_tt5c7"]
-[ext_resource type="PackedScene" path="res://props/battery.tscn" id="13_gsd8c"]
-[ext_resource type="PackedScene" path="res://props/scrap.tscn" id="14_fyahk"]
-[ext_resource type="PackedScene" path="res://props/engine_repair_kit.tscn" id="15_sasqa"]
+[ext_resource type="Resource" path="res://world/loot_tables/civilian_shelter.tres" id="loot_table"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_512mj"]
 render_priority = 0
@@ -625,28 +623,28 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.85, 2.3)
 script = ExtResource("12_tt5c7")
 point_id = &"shelter_bedding"
 spawn_chance = 1.0
-candidates = Array[PackedScene]([ExtResource("13_gsd8c")])
+loot_table = ExtResource("loot_table")
 
 [node name="Table" type="Marker3D" parent="LootSpawns" unique_id=808407652]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.6, 1.28, 3.1)
 script = ExtResource("12_tt5c7")
 point_id = &"shelter_table"
 spawn_chance = 1.0
-candidates = Array[PackedScene]([ExtResource("14_fyahk")])
+loot_table = ExtResource("loot_table")
 
 [node name="Store" type="Marker3D" parent="LootSpawns" unique_id=839125659]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 1.4, -5.15)
 script = ExtResource("12_tt5c7")
 point_id = &"shelter_store"
 spawn_chance = 0.65
-candidates = Array[PackedScene]([ExtResource("15_sasqa")])
+loot_table = ExtResource("loot_table")
 
 [node name="Exit" type="Marker3D" parent="LootSpawns" unique_id=2001656805]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.85, -4.5)
 script = ExtResource("12_tt5c7")
 point_id = &"shelter_exit"
 spawn_chance = 0.5
-candidates = Array[PackedScene]([ExtResource("14_fyahk")])
+loot_table = ExtResource("loot_table")
 
 [node name="AccessPoints" type="Node3D" parent="." unique_id=1755332384]
 

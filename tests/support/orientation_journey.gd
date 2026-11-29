@@ -269,9 +269,12 @@ func recycling_lesson() -> bool:
 	recycler.recycle_committed.emit("other-rv", workshop.targets.scrap_a, {ItemNames.METAL_PARTS: 3})
 	recycler.recycle_committed.emit(vehicle.persistent_id, "other-scrap", {ItemNames.METAL_PARTS: 3})
 	check(workshop.capture() == prior, "Other RV and other input identities cannot create marked recycling evidence")
-	for key in ["scrap_a", "scrap_b", "barrel", "scrap_c", "scrap_d"]:
+	_check_recipe_reachability()
+	for key in ["scrap_a", "scrap_b", "barrel", "scrap_c", "scrap_d", "scrap_e", "scrap_f", "scrap_g"]:
 		if not await pickup(key): return false
 		var identity: String = workshop.targets[key]
+		var before := vehicle.get_all_items().duplicate(true)
+		var yields: Dictionary = player.inventory.active_item().state.scrap_yields
 		await stand_clear()
 		if key == "barrel":
 			recycler.accept_held_item(player)
@@ -292,18 +295,41 @@ func recycling_lesson() -> bool:
 			recycler.recycle_prop(input)
 		recycler.step_work(recycler.crush_time)
 		if not check(identity in workshop.recycled_ids, "Actual recycler work commits " + key): return false
-	if not check(vehicle.get_item_count(ItemNames.METAL_PARTS) == 14 and vehicle.get_item_count(ItemNames.UNREFINED_FUEL) == 10, "Original stock plus two extra scraps supplies fourteen metal and ten raw fuel"): return false
+		for material in ItemNames.MATERIALS:
+			var range_for_material: Vector2 = yields.get(material, Vector2.ZERO)
+			var amount: int = vehicle.get_item_count(material) - before.get(material, 0)
+			check(amount >= range_for_material.x and amount <= range_for_material.y, "Recycling yields %s from %s within its declared range" % [material, key])
 	return await step_ready(3)
+
+func _check_recipe_reachability() -> void:
+	var minimum := MaterialStorage.new()
+	minimum.capacity = vehicle.material_capacity
+	for item in WorldEntities.get_container(world).get_children():
+		if not item is Item: continue
+		var role: String = item.get_meta("orientation_role", "")
+		if not (role.begins_with("scrap_") or role in ["barrel", "barrel_b"] or item.has_meta("orientation_spare_salvage")): continue
+		var yields := {}
+		for key in item.scrap_yields: yields[key] = int(item.scrap_yields[key].x)
+		check(minimum.deposit(yields), "Opening salvage fits the shared material storage")
+	check(minimum.deduct(RecipeCatalog.find("gasoline").costs), "Minimum warehouse yield covers gasoline")
+	var slots: RVStructureSlots = vehicle.get_node("StructureSlots")
+	for slot in [workshop.targets.wall_a, workshop.targets.wall_b]:
+		check(minimum.deduct({ItemNames.METAL_PARTS: slots.panel(slot).definition.repair_cost}), "Minimum warehouse yield covers wall repair")
+	check(minimum.deduct({ItemNames.METAL_PARTS: slots.panel(workshop.targets.roof_slot).definition.rebuild_cost}), "Minimum warehouse yield covers roof reconstruction")
+	for id in ["wheel", "battery", "pistol_ammo"]:
+		check(minimum.has_materials(RecipeCatalog.find(id).costs), "Minimum remaining warehouse stock can craft " + id)
 
 func manufacturing_lesson() -> bool:
 	var bench: CraftingStation = workshop.item("workbench")
+	var before := vehicle.get_all_items().duplicate(true)
+	var recipe := RecipeCatalog.find("gasoline")
 	await stand_clear()
 	if not check(bench.request_craft("gasoline"), "Actual recipe accepts the recycled materials: " + bench.last_error): return false
 	check(workshop.output_ids.is_empty() and workshop.gasoline_id.is_empty() and workshop.step == 3, "Adding a recipe to the queue does not count as output or pickup")
 	bench.cancel_jobs()
-	check(workshop.output_ids.is_empty() and vehicle.get_item_count(ItemNames.METAL_PARTS) == 14 and vehicle.get_item_count(ItemNames.UNREFINED_FUEL) == 10, "Cancelling queued printing restores actual materials and creates no completion")
+	check(workshop.output_ids.is_empty() and vehicle.get_all_items() == before, "Cancelling queued printing restores actual materials and creates no completion")
 	if not check(bench.request_craft("gasoline"), "The refunded materials can queue the real fuel recipe"): return false
-	bench.step_work(RecipeCatalog.find("gasoline").duration)
+	bench.step_work(recipe.duration)
 	if not check(workshop.output_ids.size() == 1, "Manufacturing creates one physical gasoline can: " + bench.last_error): return false
 	check(workshop.gasoline_id.is_empty() and workshop.step == 3, "An uncollected printed can cannot advance the guide")
 	var identity: String = workshop.output_ids[0]
@@ -312,7 +338,8 @@ func manufacturing_lesson() -> bool:
 	output.interact(player)
 	await frames()
 	if not check(workshop.gasoline_id == identity and select_item(identity), "Native printed-can pickup retains the manufactured identity"): return false
-	check(vehicle.get_item_count(ItemNames.METAL_PARTS) == 12 and vehicle.get_item_count(ItemNames.UNREFINED_FUEL) == 5, "Gasoline recipe consumes exactly two metal and five raw fuel")
+	for key in recipe.costs: before[key] -= recipe.costs[key]
+	check(vehicle.get_all_items() == before, "Gasoline consumes its configured materials")
 	return await step_ready(4)
 
 func repair_lesson() -> bool:

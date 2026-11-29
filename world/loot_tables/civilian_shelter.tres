@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/medical_tin.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://props/food/canned_food.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://props/food/beef_jerky.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/enamel_kettle.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/discarded_electric_iron.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/dented_paint_bucket.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://props/shortwave_radio.tscn" id="7"]
+
+[resource]
+script = ExtResource("table")
+common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4")])
+uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6")])
+rare = Array[PackedScene]([ExtResource("7")])

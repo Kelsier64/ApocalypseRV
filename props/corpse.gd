@@ -4,6 +4,7 @@ extends Item
 const PLAYER_MODEL = preload("res://assets/models/player_test_v020/player_export_test_v020.glb")
 const RAKER_MODEL = preload("res://assets/models/raker/raker.glb")
 const DISMEMBERMENT = preload("res://player/player_dismemberment_visual.gd")
+const PLAYER_ANOMALOUS_YIELD := 10
 var kind := "raker"
 var body_state := PlayerBodyState.new()
 var skeleton: Skeleton3D
@@ -113,6 +114,7 @@ static func leave_player(actor: CharacterBody3D) -> CorpseProp:
 	var parent := WorldEntities.get_container(actor)
 	if not WorldEntities.same_world(actor, parent): parent = actor.get_parent()
 	parent.add_child(corpse)
+	corpse.scrap_yields[ItemNames.UNKNOWN_MATERIAL] = Vector2.ONE * PLAYER_ANOMALOUS_YIELD
 	corpse.global_position = control.bodies["pelvis"].global_position
 	# Read the evaluated physical frames, not the reset animation pose.
 	corpse.skeleton = control.skeleton

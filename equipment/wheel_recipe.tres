@@ -5,6 +5,6 @@ script = ExtResource("1")
 recipe_id = "wheel"
 display_name = "Wheel"
 scene_path = "res://props/wheel.tscn"
-costs = {"Metal Parts": 8, "Unknown Material": 4}
+costs = {"Metal Parts": 8, "Rubber & Plastic": 2}
 duration = 5.0
 power_cost = 1.2

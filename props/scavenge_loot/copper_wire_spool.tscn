@@ -14,7 +14,7 @@ script = ExtResource("item")
 item_name = "Copper Wire Spool"
 is_large = false
 hold_rotation = Vector3(-8, -20, 0)
-scrap_yields = {"Metal Parts": Vector2(2, 4)}
+scrap_yields = {"Electronic Scrap": Vector2(2, 3), "Metal Parts": Vector2(1, 2)}
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 rotation = Vector3(1.5707964, 0, 0)

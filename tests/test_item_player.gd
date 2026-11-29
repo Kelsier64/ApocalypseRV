@@ -1466,21 +1466,6 @@ func check_scavenge_selection() -> void:
 			var fuel := reference.randf() < 0.2
 			check((plan[slot] == "res://props/gas_can.tscn") == fuel, "New scrap variants preserve existing fuel chance rolls")
 			if not fuel: check(plan[slot] in ScavengeLoot.SCENES, "World scrap opportunities use the recyclable prop pool")
-	for rich: bool in [false, true]:
-		for index in 16:
-			var actual := RandomNumberGenerator.new()
-			actual.seed = index
-			var reference := RandomNumberGenerator.new()
-			reference.seed = index
-			var metal := reference.randi_range(2, 4) if rich else reference.randi_range(1, 3)
-			var electronics := reference.randi_range(1, 2) if rich else 0
-			var identity := "bunker:selection-contract:%d:%s" % [index, rich]
-			var supply := BunkerContent._supply(actual, identity, rich)
-			var yields := {ItemNames.METAL_PARTS: Vector2(metal, metal)}
-			if electronics > 0: yields["Electronic Scrap"] = Vector2(electronics, electronics)
-			check(actual.state == reference.state and supply.state.scrap_yields == yields, "Bunker variants preserve rolled recycling output and later content RNG")
-			check(supply.scene == ScavengeLoot.scene_for(identity) and supply.state.id == identity and supply.large == false, "Bunker cache and loose supply records retain stable identity and selected scene")
-			check(supply.name == ScavengeLoot.item_name(supply.scene), "Bunker supplies retain the selected scene's item name")
 
 func check_scavenge_loot() -> void:
 	check_scavenge_selection()
@@ -1505,8 +1490,6 @@ func check_scavenge_loot() -> void:
 		var large: bool = slug == "salvaged_motor"
 		check(item.is_large == large, "Only the salvaged motor requires the large-item slot: " + slug)
 		check(not item.scrap_yields.is_empty(), "Scavenge loot has recycling output outside the tutorial: " + slug)
-		if path in ScavengeLoot.SCENES:
-			check(item.scrap_yields == {ItemNames.METAL_PARTS: Vector2(2, 5)}, "New junk props provide their default metal recycling range: " + slug)
 		item.condition = 47.0
 		item.set_meta("recycle_result", {ItemNames.METAL_PARTS: 3})
 		var state := item.capture_item_state()

@@ -344,7 +344,9 @@ godot --path . --log-file .godot/minor-production.log res://tests/playgrounds/pr
 
 In the gallery, left/right switch among 18 layouts, N changes the seed, F1 walks, F2 shows a close overview, and F7 captures. WASD/E/G use production controls. Monster AI is paused for inspection. `--capture-all` writes each layout from `.godot/minor-captures/00.png` through `17.png` and leaves the window open.
 
-For the production-road playground, specify a v6 world seed and minor POI cell. If the cell is empty, the scene finds the next site. F2 shows an overview, F3 walks, F5 uses production tire physics to pull in, reverse onto the highway, and leave in a forward gear, and F7 captures. Production streaming, road grade, and supplies are retained. Enemies are removed to isolate vehicle measurements. Other terrain and manual handling still need review.
+For the production-road playground, specify a world seed and minor POI cell. If the cell is empty, the scene finds the next site. F2 shows an overview, F3 walks, F5 uses production tire physics to pull in, reverse onto the highway, and leave in a forward gear, and F7 captures. Production streaming, road grade, and supplies are retained. Enemies are removed to isolate vehicle measurements. Other terrain and manual handling still need review.
+
+To inspect checkpoint loot, pass `--seed=10 --cell=9` without replay arguments. Press F3 and search the supply spots for a Pistol and Pistol Ammo. Seed 42, cell 5 has ammo, wire, and a broken radio for checking recycling yields.
 
 Dedicated tests for 1,000 seeds, per-layout player and supply placement, streaming persistence, and cross-chunk walking are no longer in the core list. For a performance sample, run `godot --headless --path . -s res://scripts/profile_minor_streaming.gd`.
 
@@ -467,6 +469,8 @@ godot --path . --log-file .godot/bunker-main.log res://tests/playgrounds/poi_ins
 ```
 
 In the bunker playground, F1 walks, F2 shows an overview, F3 cuts away the roof, F5 runs a continuous carry replay, R rebuilds, and F8 captures. On foot, F9 immediately attempts to spawn the black apparition in an offscreen dark area. M and Page Up/Down use the production exploration map. In the main world replay, F6 or --replay uses E to enter and return. F7 shows the exterior, and F8 saves it to `.godot/bunker-exterior.png`. The replay engine is test-only and outside production generation. The old asset workshop and v2 playground were removed.
+
+For a direct jackpot check, run the bunker playground with `--seed=42 --art-inspect --inspect-room=r043`. Use the staged flashlight to find and pick up the full Oil Barrel. Use the main world instance playground to open a cache, leave the bunker through the entrance, and verify that a return visit preserves the cache contents.
 
 <a id="section-6"></a>
 

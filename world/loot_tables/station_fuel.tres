@@ -1,0 +1,8 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
+[ext_resource type="PackedScene" path="res://props/gas_can.tscn" id="1"]
+
+[resource]
+script = ExtResource("table")
+common = Array[PackedScene]([ExtResource("1")])

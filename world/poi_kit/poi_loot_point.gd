@@ -8,16 +8,23 @@ class_name PoiLootPoint
 @export var category: StringName = &"metal"
 @export_range(0.0, 1.0) var spawn_chance: float = 0.7
 @export var candidates: Array[PackedScene] = []
+@export var loot_table: LootTable
 
 func roll_scene(rng: RandomNumberGenerator) -> PackedScene:
-	if rng == null or candidates.is_empty() or rng.randf() >= spawn_chance:
-		return null
+	if rng == null: return null
+	var roll := rng.randf()
+	if spawn_chance < 1.0 and roll >= spawn_chance: return null
+	if loot_table != null: return loot_table.roll(rng)
+	if candidates.is_empty(): return null
 	return candidates[rng.randi_range(0, candidates.size() - 1)]
 
 func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	if point_id.is_empty():
 		errors.append("Loot point needs a stable ID: " + str(name))
-	if candidates.is_empty() or candidates.has(null):
+	if loot_table != null:
+		var error := loot_table.validation_error()
+		if not error.is_empty(): errors.append("Loot table %s: %s" % [error, name])
+	elif candidates.is_empty() or candidates.has(null):
 		errors.append("Loot point needs valid candidate scenes: " + str(name))
 	return errors

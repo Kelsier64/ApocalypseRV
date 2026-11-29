@@ -10,9 +10,7 @@ size = Vector3(0.3, 0.3, 0.3)
 [node name="Scrap" type="RigidBody3D" unique_id=1391208981]
 script = ExtResource("1_kfnut")
 item_name = "Scrap Metal"
-scrap_yields = {
-"Metal Parts": Vector2(2, 5)
-}
+scrap_yields = {"Metal Parts": Vector2(3, 5)}
 
 [node name="@MeshInstance3D@2" type="MeshInstance3D" parent="." unique_id=747362514]
 mesh = ExtResource("scrap_casting")

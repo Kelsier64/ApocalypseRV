@@ -67,9 +67,7 @@ static func _spawn_orientation_workshop(building: Node3D, container: Node3D) -> 
 		container.add_child(item)
 		var state := item.capture_item_state()
 		state.id = identities[role]
-		if role.begins_with("scrap_"):
-			state.scrap_yields = {ItemNames.METAL_PARTS: Vector2(3, 3)}
-		elif role in ["barrel", "barrel_b"]:
+		if role in ["barrel", "barrel_b"]:
 			state.scrap_yields = {ItemNames.METAL_PARTS: Vector2(2, 2), ItemNames.UNREFINED_FUEL: Vector2(10, 10)}
 		elif role == "battery":
 			state.battery.id = identities[role]
@@ -80,18 +78,24 @@ static func _spawn_orientation_workshop(building: Node3D, container: Node3D) -> 
 	_spawn_orientation_device(building, container, "res://props/electronic_compass.tscn", "ElectronicCompass")
 	_spawn_orientation_device(building, container, FieldTerminal.SCENE, "FieldTerminal")
 	_spawn_orientation_device(building, container, RecoveryJack.SCENE, "RecoveryJack")
+	_spawn_orientation_device(building, container, "res://props/scavenge_loot/dented_paint_bucket.tscn", "PaintBucketA", true)
+	_spawn_orientation_device(building, container, "res://props/scavenge_loot/dented_paint_bucket.tscn", "PaintBucketB", true)
+	_spawn_orientation_device(building, container, "res://props/scavenge_loot/bent_steel_plate.tscn", "SpareSteelPlate", true)
 
-static func _spawn_orientation_device(building: Node3D, container: Node, scene_path: String, marker: String) -> void:
+static func _spawn_orientation_device(building: Node3D, container: Node, scene_path: String, marker: String, align_to_surface := false) -> void:
 	# Ordinary starter stock, outside the tutorial's required repair roles.
 	var identity := str(building.get_meta("poi_id", "orientation")) + ":" + scene_path.get_file().get_basename()
+	if align_to_surface: identity += ":" + marker
 	if _orientation_identity_owned(container, identity): return
 	var item: Item = load(scene_path).instantiate()
 	item.freeze = true
+	if align_to_surface: item.set_meta("orientation_spare_salvage", true)
 	container.add_child(item)
 	var state := item.capture_item_state()
 	state.id = identity
 	item.restore_item_state(state)
 	item.global_transform = building.get_node("WorkshopSupplies/" + marker).global_transform
+	if align_to_surface: item.global_position.y -= item.get_placement_bounds().position.y
 
 static func _spawn_orientation_food(building: Node3D, container: Node3D) -> void:
 	# Food is ordinary starter stock, outside the tutorial's repair-role contract.

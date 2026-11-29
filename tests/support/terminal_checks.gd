@@ -111,6 +111,8 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 	var ui: Node = terminal.ui_instance
 	terminal.interact_hold(player)
 	check.call(ui.visible and terminal.current_user == player and ui._owns_session(), "Production terminal opens a valid player session")
+	for material in ItemNames.MATERIALS:
+		check.call(ui._texts["materials"].text.contains(material), "Crafting tablet lists " + material)
 	if ui.visible and ui._owns_session():
 		var chord := InputEventKey.new()
 		chord.keycode = KEY_D

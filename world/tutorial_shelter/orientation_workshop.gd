@@ -151,8 +151,8 @@ func _recycled(vehicle_id: String, identity: String, amounts: Dictionary) -> voi
 	for key in targets:
 		if (str(key).begins_with("scrap_") or key in ["barrel", "barrel_b"]) and targets[key] == identity: role = key
 	if role.is_empty(): return
-	var expected := {"Metal Parts": 2, "Unrefined Fuel": 10} if role.begins_with("barrel") else {"Metal Parts": 3}
-	if amounts != expected: return
+	var input := by_id(identity)
+	if input == null or amounts != input.get_meta("recycle_result", {}): return
 	recycled_ids.append(identity)
 	_changed()
 
@@ -279,7 +279,7 @@ func page() -> Dictionary:
 		"Power: collect the charged reserve battery. Select it and use the RV battery socket to exchange the empty installed battery. The socket needs a healthy installed battery; no reserve charge is added automatically.",
 		"Engine: open the front maintenance cover and wait until it stops. Select an engine repair kit, aim at the engine socket and hold H for 3 seconds. Each consumed kit restores 150 engine durability; a second kit improves the repair.",
 		"Equipment: find the scrapper and workbench among the warehouse storage bays, one large item at a time. Board via the side access and fasten them to the rear cabin floor. Keep the walkway, intake and output bed clear. Equipment can be mounted before restoring power.",
-		"Materials: drop small salvage into the installed scrapper intake. Carry the motor and oil barrels to the intake and deposit them as held large items. Wait until materials enter RV storage. All eight salvage items and both barrels yield 28 Metal Parts and 20 Unrefined Fuel.",
+		"Materials: drop small salvage into the installed scrapper intake. Carry the motor and oil barrels to the intake and deposit them as held large items. Wait until materials enter RV storage. Oil barrels supply Unrefined Fuel, and each piece of salvage yields materials based on what it is.",
 		"Gasoline: open the RV's rvctl tablet, choose Crafting, the marked workbench and Gasoline Can. Confirm production (2 Metal Parts + 5 Unrefined Fuel), wait for the physical output and pick it up.",
 		"Bodywork: with the engine off and handbrake applied, open rvctl Structure. Repair %s (2 Metal Parts each). Keep rvctl open until each job finishes." % wall_names,
 		"Roof: in rvctl Structure, select destroyed slot roof_1 and Rebuild (6 Metal Parts). Clear the construction area and keep rvctl open until completion. Repairs and reconstruction are optional for departure.",

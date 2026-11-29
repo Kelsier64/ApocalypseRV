@@ -1,6 +1,6 @@
 extends RefCounted
 const Parts = preload("res://world/roadside_pois/orbit_plaza/plaza_parts.gd")
-const FOOD := ["food/canned_food", "food/energy_bar", "food/beef_jerky"]
+
 var loot: Node3D
 
 func furnish(p: Parts, points: Node3D, site_seed: int) -> void:
@@ -41,7 +41,7 @@ func furnish(p: Parts, points: Node3D, site_seed: int) -> void:
 	p.box(Vector3(0,0.10,-3.2),Vector3(2.45,0.022,1.4),"coal")
 	for i in range(15):
 		p.box(Vector3(-1.09+i*0.155,0.115,-3.2),Vector3(0.04,0.012,1.24),"umber")
-	_stock(p,"FreightFuel",Vector3(11.3,0.43,-17.35),0.33,["gas_can"])
+	_stock(p,"FreightFuel",Vector3(11.3,0.43,-17.35),0.33,preload("res://world/loot_tables/station_fuel.tres"))
 
 func _booth(p: Parts, coat: String, rng: RandomNumberGenerator) -> void:
 	for side: int in [-1,1]:
@@ -106,7 +106,7 @@ func _lunch_counter(p: Parts, rng: RandomNumberGenerator) -> void:
 	p.box(Vector3(3.78,1.53,0.16),Vector3(0.40,0.11,0.04),"glass")
 	for i in range(6):
 		p.box(Vector3(3.56+i*0.085,1.35,0.22),Vector3(0.058,0.045,0.056),"milk")
-	_stock(p,"DinerCounter",Vector3(2.55,1.39,0),1.0,FOOD)
+	_stock(p,"DinerCounter",Vector3(2.55,1.39,0),1.0,preload("res://world/loot_tables/rations.tres"))
 
 func _kitchen(p: Parts) -> void:
 	p.box(Vector3(0,0.57,0),Vector3(9.6,0.96,1.11),"steel",true)
@@ -142,7 +142,7 @@ func _kitchen(p: Parts) -> void:
 	p.sign_face(2,Vector3(-3,2.61,-1.04),2.51)
 	for i in range(5):
 		p.cylinder(Vector3(3.65,1.17+i*0.033,0.12),0.34,0.038,"white")
-	_stock(p,"KitchenShelf",Vector3(2.60,1.48,0),0.61,["scavenge_loot/enamel_kettle","food/canned_food"])
+	_stock(p,"KitchenShelf",Vector3(2.60,1.48,0),0.61,preload("res://world/loot_tables/orbit_kitchen.tres"))
 
 func _coolers(p: Parts) -> void:
 	for i in range(3):
@@ -171,7 +171,7 @@ func _market_rack(p: Parts, rng: RandomNumberGenerator) -> void:
 			p.box(Vector3(x+edge*0.30,y+0.14,-0.14),Vector3(0.035,0.17,0.38),"umber")
 		for i in range(4):
 			p.box(Vector3(-0.98+i*0.58,y,0.54),Vector3(0.14,0.054,0.014),"white")
-	_stock(p,"RoadMarket",Vector3(0.68,1.94,0),0.75,FOOD)
+	_stock(p,"RoadMarket",Vector3(0.68,1.94,0),0.75,preload("res://world/loot_tables/rations.tres"))
 
 func _dispatch(p: Parts, rng: RandomNumberGenerator) -> void:
 	p.sign_face(7,Vector3(1.88,2.96,-4.62),1.94)
@@ -210,7 +210,7 @@ func _dispatch(p: Parts, rng: RandomNumberGenerator) -> void:
 	p.box(clock_at+Vector3(0.07,0.015,0.088),Vector3(0.16,0.032,0.015),"ink")
 	for i in range(3):
 		p.box(Vector3(-0.1+i*0.27,1.35,-4.62),Vector3(0.22,0.035,0.29),"paper",false,Vector3(0,i*0.08,0))
-	_stock(p,"DispatchWindow",Vector3(2.10,1.54,-4.65),0.55,["flashlight","scavenge_loot/broken_shortwave_radio"])
+	_stock(p,"DispatchWindow",Vector3(2.10,1.54,-4.65),0.55,preload("res://world/loot_tables/orbit_dispatch.tres"))
 
 func _receiving(p: Parts, rng: RandomNumberGenerator) -> void:
 	p.sign_face(5,Vector3(-0.05,2.73,-2.32),2.80)
@@ -245,19 +245,18 @@ func _receiving(p: Parts, rng: RandomNumberGenerator) -> void:
 		for x: float in [-0.65,-0.20]:
 			p.box(Vector3(x,0.94,1.65),Vector3(0.40,0.43,0.57),"paper",true)
 			p.box(Vector3(x,1.162,1.65),Vector3(0.07,0.015,0.57),"umber")
-		_stock(p,"FreightTable",Vector3(0.60,1.01,1.65),0.75,["scavenge_loot/medical_tin","food/beef_jerky"])
+		_stock(p,"FreightTable",Vector3(0.60,1.01,1.65),0.75,preload("res://world/loot_tables/orbit_freight_boxes.tres"))
 	else:
 		p.cylinder(Vector3(-0.48,0.89,1.65),0.53,0.30,"umber")
 		for y: float in [0.75,1.06]:
 			p.cylinder(Vector3(-0.48,y,1.65),0.67,0.06,"steel")
-		_stock(p,"FreightTable",Vector3(0.60,1.05,1.65),0.75,["scavenge_loot/copper_wire_spool","scavenge_loot/broken_pipe_elbow"])
+		_stock(p,"FreightTable",Vector3(0.60,1.05,1.65),0.75,preload("res://world/loot_tables/orbit_freight_drums.tres"))
 
-func _stock(p: Parts, label: String, at: Vector3, chance: float, ids: Array) -> void:
+func _stock(p: Parts, label: String, at: Vector3, chance: float, table: LootTable) -> void:
 	var point := PoiLootPoint.new()
 	point.name = label
 	point.point_id = StringName(label)
 	point.transform = p.origin * Transform3D(Basis.IDENTITY,at)
 	point.spawn_chance = chance
-	for id: String in ids:
-		point.candidates.append(load("res://props/%s.tscn" % id))
+	point.loot_table = table
 	loot.add_child(point)

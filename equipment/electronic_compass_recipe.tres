@@ -5,6 +5,6 @@ script = ExtResource("1")
 recipe_id = "electronic_compass"
 display_name = "Electronic Compass"
 scene_path = "res://props/electronic_compass.tscn"
-costs = {"Metal Parts": 2, "Electronic Scrap": 3}
+costs = {"Metal Parts": 2, "Electronic Scrap": 3, "Rubber & Plastic": 1}
 duration = 4.0
 power_cost = 1.0

@@ -4,8 +4,7 @@
 
 [ext_resource type="Script" path="res://world/roadside_pois/minor_appearance.gd" id="1_5bigc"]
 [ext_resource type="Script" path="res://world/poi_kit/poi_loot_point.gd" id="2_qik45"]
-[ext_resource type="PackedScene" path="res://props/scrap.tscn" id="3_ma7tt"]
-[ext_resource type="PackedScene" path="res://props/gas_can.tscn" id="4_oclys"]
+[ext_resource type="Resource" path="res://world/loot_tables/cargo.tres" id="loot_table"]
 
 [sub_resource type="Gradient" id="Gradient_4es6r"]
 offsets = PackedFloat32Array(0.1, 0.55, 0.9)
@@ -726,28 +725,28 @@ script = ExtResource("2_qik45")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.85, 4)
 point_id = &"supply_0"
 spawn_chance = 1.0
-candidates = Array[PackedScene]([ExtResource("3_ma7tt"), ExtResource("4_oclys")])
+loot_table = ExtResource("loot_table")
 
 [node name="Supply1" type="Marker3D" parent="LootSpawns" unique_id=372260954]
 script = ExtResource("2_qik45")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.85, 4)
 point_id = &"supply_1"
 spawn_chance = 1.0
-candidates = Array[PackedScene]([ExtResource("3_ma7tt"), ExtResource("4_oclys")])
+loot_table = ExtResource("loot_table")
 
 [node name="Supply2" type="Marker3D" parent="LootSpawns" unique_id=2046487707]
 script = ExtResource("2_qik45")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.85, 0)
 point_id = &"supply_2"
 spawn_chance = 0.5
-candidates = Array[PackedScene]([ExtResource("3_ma7tt"), ExtResource("4_oclys")])
+loot_table = ExtResource("loot_table")
 
 [node name="Supply3" type="Marker3D" parent="LootSpawns" unique_id=1592166142]
 script = ExtResource("2_qik45")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.85, 0)
 point_id = &"supply_3"
 spawn_chance = 0.5
-candidates = Array[PackedScene]([ExtResource("3_ma7tt"), ExtResource("4_oclys")])
+loot_table = ExtResource("loot_table")
 
 [node name="AccessPoints" type="Node3D" parent="." unique_id=306397072]
 

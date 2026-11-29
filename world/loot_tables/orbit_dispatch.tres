@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="LootTable" format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/broken_shortwave_radio.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://props/flashlight.tscn" id="2"]
+
+[resource]
+script = ExtResource("table")
+common = Array[PackedScene]([ExtResource("1")])
+uncommon = Array[PackedScene]([ExtResource("2")])

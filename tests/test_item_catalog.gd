@@ -4,7 +4,6 @@ const ITEM_SCENES := preload("res://scripts/agent/item_scene_data.gd")
 const ITEM_INDEX := preload("res://scripts/agent/item_index.gd")
 const CATALOG_PATH := "res://docs/systems/item-catalog.md"
 const ITEM_NAMES_SCRIPT: Script = preload("res://core/item_names.gd")
-const NAMED_MATERIALS := [ItemNames.METAL_PARTS, ItemNames.UNREFINED_FUEL, ItemNames.UNKNOWN_MATERIAL]
 # RVStructurePanel roots never enter the Item scan. Vehicle snapshots manage
 # them through StructureSlots, and they cannot enter the inventory.
 # List any exceptions for actual Item roots here, with one reason per path.
@@ -19,9 +18,6 @@ func check(ok: bool, message: String) -> void:
 
 func run() -> void:
 	var items := ITEM_SCENES.scan(root)
-	# MaterialStorage accepts quantities for any string; item yields supply the
-	# rest of the game's materials that have no ItemNames constant.
-	var material_names := NAMED_MATERIALS.duplicate()
 	var names := {}
 	for path: String in items:
 		var item: Dictionary = items[path]
@@ -32,11 +28,11 @@ func run() -> void:
 		check(not item_name.strip_edges().is_empty(), "Item name is empty for " + path)
 		check(not names.has(item_name), "%s and %s share item name '%s'" % [names.get(item_name, ""), path, item_name])
 		names[item_name] = path
-		for material in item.scrap_yields:
-			if material not in material_names: material_names.append(material)
 	_check_registrations(items, names)
-	_check_recipes(items, material_names)
+	_check_recipes(items, ItemNames.MATERIALS)
 	_check_loot(items)
+	_check_scrap_signatures(items)
+	_check_loot_tables(items)
 	_check_catalog_markdown(items)
 	if failures.is_empty():
 		print("PASS: Item catalog (%d item scenes, %d recipes)" % [items.size(), RecipeCatalog.all().size()])
@@ -75,7 +71,7 @@ func _check_registrations(items: Dictionary, names: Dictionary) -> void:
 	var constants := ITEM_NAMES_SCRIPT.get_script_constant_map()
 	for key in constants:
 		var value: Variant = constants[key]
-		if value is String and value not in NAMED_MATERIALS:
+		if value is String and value not in ItemNames.MATERIALS:
 			check(names.has(value) and names_by_scene_id.get(key, value) == value,
 				"ItemNames.%s does not match its Item name: '%s'" % [key, value])
 
@@ -97,6 +93,7 @@ func _check_recipes(items: Dictionary, materials: Array) -> void:
 			check(recipe.display_name == output_name, "%s names its output '%s' but the scene uses '%s'" % [path, recipe.display_name, output_name])
 		for material in recipe.costs:
 			check(material in materials, "%s costs an unknown material: %s" % [path, material])
+		check(recipe.costs.has(ItemNames.UNKNOWN_MATERIAL) == (recipe.recipe_id == "printed_player"), "Only the Player Body uses Unknown Material: " + path)
 	for path in disk_paths:
 		check(false, "RecipeCatalog is missing " + path)
 
@@ -123,3 +120,56 @@ func _check_loot(items: Dictionary) -> void:
 	check(loot_seen.has(ScavengeLoot.LEGACY), "ScavengeLoot pool must retain its fallback scene")
 	if items.has(ScavengeLoot.LEGACY):
 		check(ScavengeLoot.item_name("") == items[ScavengeLoot.LEGACY].name, "ScavengeLoot fallback must use its scene's name")
+
+func _check_scrap_signatures(items: Dictionary) -> void:
+	var signatures := {
+		"rusted_brake_drum": [ItemNames.METAL_PARTS],
+		"old_exhaust_muffler": [ItemNames.METAL_PARTS],
+		"bent_steel_plate": [ItemNames.METAL_PARTS],
+		"industrial_valve": [ItemNames.METAL_PARTS],
+		"broken_pipe_elbow": [ItemNames.METAL_PARTS],
+		"enamel_kettle": [ItemNames.METAL_PARTS],
+		"discarded_electric_iron": [ItemNames.ELECTRONIC_SCRAP, ItemNames.METAL_PARTS],
+		"broken_shortwave_radio": [ItemNames.ELECTRONIC_SCRAP],
+		"copper_wire_spool": [ItemNames.ELECTRONIC_SCRAP, ItemNames.METAL_PARTS],
+		"dented_paint_bucket": [ItemNames.CHEMICALS, ItemNames.RUBBER_PLASTIC],
+		"medical_tin": [ItemNames.CHEMICALS],
+		"salvaged_motor": [ItemNames.METAL_PARTS, ItemNames.ELECTRONIC_SCRAP],
+	}
+	for slug in signatures:
+		var path := "res://props/scavenge_loot/%s.tscn" % slug
+		var yields: Dictionary = items.get(path, {}).get("scrap_yields", {})
+		check(yields.size() == signatures[slug].size() and yields.has_all(signatures[slug]), "Scavenge signature matches the object: " + slug)
+		for material in yields:
+			check(yields[material].x > 0 and yields[material].y >= yields[material].x, "Scavenge signature guarantees its materials: " + slug)
+	check(items[ScavengeLoot.LEGACY].scrap_yields.keys() == [ItemNames.METAL_PARTS], "Generic scrap yields Metal Parts")
+	for path in items:
+		if items[path].scrap_yields.has(ItemNames.UNKNOWN_MATERIAL):
+			check(path == "res://props/corpse.tscn", "Only remains yield Unknown Material: " + path)
+
+func _check_loot_tables(items: Dictionary) -> void:
+	var wild_materials := {}
+	for file in DirAccess.get_files_at("res://world/loot_tables"):
+		if not file.ends_with(".tres"): continue
+		var table := load("res://world/loot_tables/" + file) as LootTable
+		check(table != null and table.validation_error().is_empty(), "Valid loot table: " + file)
+		if table == null: continue
+		for scene in table.scenes():
+			check(SaveSceneCatalog.resolve(scene.resource_path, "item") != null, "Loot table lists a registered Item: " + scene.resource_path)
+			if items.has(scene.resource_path):
+				for material in items[scene.resource_path].scrap_yields: wild_materials[material] = true
+		var a := RandomNumberGenerator.new()
+		var b := RandomNumberGenerator.new()
+		a.seed = 42
+		b.seed = 42
+		var rolls := {}
+		for i in 1024:
+			var scene := table.roll(a)
+			check(scene != null and scene == table.roll(b), "Loot sequence repeats for a fixed seed: " + file)
+			rolls[scene] = true
+		check(rolls.size() == table.scenes().size(), "Fixed sample reaches every entry: " + file)
+	var raker := preload("res://enemies/raker.tscn").instantiate() as Monster
+	for material in raker.loot_drops: wild_materials[material] = true
+	raker.free()
+	for material in ItemNames.MATERIALS:
+		check(wild_materials.has(material), "Material has a wild source: " + material)

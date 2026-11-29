@@ -8,7 +8,7 @@ Current indoor is 16 module random military bunker. Dimensions, interfaces, vers
 - Outdoor Entrance: `exteriors/service_entrance.tscn` and four inherited scenes, use the same location, entrance, and return point, adding simple military facade.
 - Historical furniture `furniture/shelf.tscn`, `workbench.tscn`, `cabinet.tscn` and fuel_pump are preserved with [Northline Independent Exhibition](../poi_kit/buildings/README.md).
 
-Room retains Visuals/Collision/DoorSockets/Furnishings/Walkway. Furniture origins are at the bottom center of the footprint, collision does not include replaceable models; `furniture/bunker/` is v2 furniture and complex object blockout. PoiLootPoint only describes the RNG selection of the caller, cannot generate content itself. New bunkers are independently drawn from BunkerContent for supplies, supply boxes, Raker and engine. BunkerLighting turns off 60% of the normal module's lighting, entrance and stairs retain lighting.
+Room retains Visuals/Collision/DoorSockets/Furnishings/Walkway. Furniture origins are at the bottom center of the footprint. Collision excludes replaceable models. `furniture/bunker/` contains v2 furniture and complex object blockouts. PoiLootPoint describes a roll from the caller's RNG using a loot table or authored candidates. BunkerContent draws supplies and caches from depth-band tables and picks one large jackpot for the deepest eligible room. BunkerLighting turns off 60% of the normal module's lighting, entrance and stairs retain lighting.
 
 Previous layout system's old rooms, workshop and bunker content_version=1 loading support has been removed. Playground is `tests/playgrounds/bunker_playground.tscn`. Original records below only represent the version at that time.
 

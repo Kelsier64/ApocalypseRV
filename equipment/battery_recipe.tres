@@ -5,6 +5,6 @@ script = ExtResource("1")
 recipe_id = "battery"
 display_name = "Battery"
 scene_path = "res://props/battery.tscn"
-costs = {"Metal Parts": 6, "Electronic Scrap": 4}
+costs = {"Metal Parts": 6, "Electronic Scrap": 4, "Chemicals": 2}
 duration = 6.0
 power_cost = 2

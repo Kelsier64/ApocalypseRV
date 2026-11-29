@@ -16,8 +16,12 @@ const PISTOL := "Pistol"
 const PISTOL_AMMO := "Pistol Ammo"
 const TRAINING_TERMINAL := "Training Terminal"
 const METAL_PARTS := "Metal Parts"
+const ELECTRONIC_SCRAP := "Electronic Scrap"
 const UNREFINED_FUEL := "Unrefined Fuel"
 const UNKNOWN_MATERIAL := "Unknown Material"
+const RUBBER_PLASTIC := "Rubber & Plastic"
+const CHEMICALS := "Chemicals"
+const MATERIALS := [METAL_PARTS, ELECTRONIC_SCRAP, RUBBER_PLASTIC, CHEMICALS, UNREFINED_FUEL, UNKNOWN_MATERIAL]
 
 # Older checkpoints store display names for carried, stored and world items.
 const LEGACY_NAMES := {

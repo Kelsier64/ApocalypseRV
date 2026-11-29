@@ -959,6 +959,15 @@ position = Vector3(13.05, 0.975, -2.7)
 [node name="ScrapH" type="Marker3D" parent="WorkshopSupplies"]
 position = Vector3(-13.05, 0.975, 3.4)
 
+[node name="PaintBucketA" type="Marker3D" parent="WorkshopSupplies"]
+position = Vector3(16.45, 0.825, -9.25)
+
+[node name="PaintBucketB" type="Marker3D" parent="WorkshopSupplies"]
+position = Vector3(-13.05, 0.825, -20)
+
+[node name="SpareSteelPlate" type="Marker3D" parent="WorkshopSupplies"]
+position = Vector3(13.05, 0.825, -2.05)
+
 [node name="OilBarrelB" type="Marker3D" parent="WorkshopSupplies"]
 position = Vector3(-18.85, 0.5, 8.7)
 

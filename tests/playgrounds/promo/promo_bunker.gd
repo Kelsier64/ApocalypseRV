@@ -70,10 +70,11 @@ func prepare(world) -> bool:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = int(inside.layout.seed)
 			cache.cache_id = "promo-b1"
-			cache.remaining.append(BunkerContent._supply(rng, "promo-b1-supply", true))
 			cache.position = inside.navigation.to_local(mark)
 			cache.rotation.y = atan2(toward.x, toward.z)
 			inside.navigation.add_child(cache)
+			var table := load(BunkerContent.SUPPLIES[1]) as LootTable
+			cache.stock(table.roll(rng), "promo-b1-supply")
 			world.staged.append(cache)
 			world.spawn(SCRAP, mark - toward * 1.25 + Vector3.UP * 0.17, inside.entities, true)
 		"monster":

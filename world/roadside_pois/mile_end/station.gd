@@ -2,7 +2,7 @@ extends Node3D
 
 const Parts = preload("res://world/roadside_pois/mile_end/station_parts.gd")
 const DISPENSER = preload("res://world/roadside_pois/mile_end/dispenser.glb")
-const SNACKS := ["food/canned_food", "food/beef_jerky", "food/energy_bar"]
+
 enum Use { STORE, WORKSHOP, REFUGE }
 
 func configure(site_seed: int, show_meshes: bool) -> void:
@@ -21,7 +21,7 @@ func configure(site_seed: int, show_meshes: bool) -> void:
 	var interior_rng := RandomNumberGenerator.new()
 	interior_rng.seed = ("mile_end_furniture:%d" % site_seed).hash()
 	_furnish(half_width, depth, interior_rng.randi_range(Use.STORE, Use.REFUGE), show_meshes)
-	_loot($LootSpawns, "Delivery", Vector3(-1.0, 0.54, -depth - 1.3), 0.25, ["gas_can"])
+	_loot($LootSpawns, "Delivery", Vector3(-1.0, 0.54, -depth - 1.3), 0.25, preload("res://world/loot_tables/station_fuel.tres"))
 
 func _shop(p: Parts, half: float, depth: float, accent: String, rng: RandomNumberGenerator) -> void:
 	var z := -depth / 2
@@ -115,7 +115,7 @@ func _furnish(half: float, depth: float, use: Use, show_meshes: bool) -> void:
 	p.box("TillDrawer", counter + Vector3(0, 1.16, 0.58), Vector3(0.45, 0.15, 0.40), "steel", true)
 	p.box("TillRegister", counter + Vector3(0, 1.29, 0.62), Vector3(0.39, 0.20, 0.24), "cream", true, Vector3(0.14, 0, 0))
 	p.box("TillDisplay", counter + Vector3(0, 1.32, 0.75), Vector3(0.24, 0.07, 0.03), "glass")
-	_loot(layout, "CounterStock", counter + Vector3(0, 1.30, -0.45), 0.50, SNACKS)
+	_loot(layout, "CounterStock", counter + Vector3(0, 1.30, -0.45), 0.50, preload("res://world/loot_tables/rations.tres"))
 	var bay := Vector3(half - 1.25, 0, -depth * 0.52)
 	match use:
 		Use.STORE:
@@ -129,7 +129,7 @@ func _furnish(half: float, depth: float, use: Use, show_meshes: bool) -> void:
 			for y: float in [0.26, 0.91, 1.57]:
 				p.box("RetailShelf", bay + Vector3.UP * y, Vector3(2.72, 0.07, 0.74), "cream", true)
 				p.box("ShelfLip", bay + Vector3(0, y, 0.38), Vector3(2.72, 0.09, 0.04), "red")
-			_loot(layout, "ShelfStock", bay + Vector3(0.65, 1.82, 0), 0.78, SNACKS)
+			_loot(layout, "ShelfStock", bay + Vector3(0.65, 1.82, 0), 0.78, preload("res://world/loot_tables/rations.tres"))
 		Use.WORKSHOP:
 			p.table(bay, 2.75, 1.08, 1.03, "wood")
 			p.box("ToolRail", Vector3(half - 0.15, 1.72, bay.z), Vector3(0.11, 0.13, 2.15), "steel")
@@ -137,21 +137,20 @@ func _furnish(half: float, depth: float, use: Use, show_meshes: bool) -> void:
 				p.box("Hook", Vector3(half - 0.24, 1.65, bay.z - 0.8 + i * 0.38), Vector3(0.13, 0.20, 0.04), "steel")
 			p.box("ViseBase", bay + Vector3(-0.88, 1.11, 0), Vector3(0.35, 0.17, 0.38), "steel", true)
 			p.box("ViseJaws", bay + Vector3(-0.88, 1.24, 0), Vector3(0.28, 0.13, 0.22), "green", true)
-			_loot(layout, "BenchParts", bay + Vector3(0.55, 1.39, 0), 0.78, ["scavenge_loot/broken_pipe_elbow", "scavenge_loot/copper_wire_spool"])
+			_loot(layout, "BenchParts", bay + Vector3(0.55, 1.39, 0), 0.78, preload("res://world/loot_tables/mile_end_workshop.tres"))
 		Use.REFUGE:
 			p.table(bay, 2.00, 0.85, 0.41, "steel")
 			p.box("Bedroll", bay + Vector3.UP * 0.50, Vector3(1.93, 0.18, 0.79), "cloth", true)
 			p.box("Pillow", bay + Vector3(0.70, 0.64, 0), Vector3(0.41, 0.15, 0.65), "wood", true)
 			p.box("FoldedBlanket", bay + Vector3(-0.59, 0.62, 0), Vector3(0.56, 0.11, 0.82), "green")
 			p.box("Barricade", Vector3(1.4, 0.85, -0.67), Vector3(2.22, 1.50, 0.47), "wood", true, Vector3(-0.11, 0, 0))
-			_loot(layout, "Bedside", bay + Vector3(-0.50, 0.29, 0.90), 0.78, ["food/beef_jerky", "flashlight"])
+			_loot(layout, "Bedside", bay + Vector3(-0.50, 0.29, 0.90), 0.78, preload("res://world/loot_tables/mile_end_refuge.tres"))
 
-func _loot(parent: Node3D, label: String, at: Vector3, chance: float, ids: Array) -> void:
+func _loot(parent: Node3D, label: String, at: Vector3, chance: float, table: LootTable) -> void:
 	var point := PoiLootPoint.new()
 	point.name = label
 	point.point_id = StringName(label)
 	point.position = at
 	point.spawn_chance = chance
-	for id: String in ids:
-		point.candidates.append(load("res://props/%s.tscn" % id))
+	point.loot_table = table
 	parent.add_child(point)

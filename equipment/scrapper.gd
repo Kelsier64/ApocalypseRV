@@ -338,7 +338,7 @@ func _finish_recycle(prop: Item) -> bool:
 			var bounds: Vector2 = prop.scrap_yields[material]
 			amounts[material] = randi_range(int(bounds.x), int(bounds.y))
 		if amounts.is_empty():
-			amounts[ItemNames.UNKNOWN_MATERIAL] = 1
+			amounts[ItemNames.METAL_PARTS] = 1
 		prop.set_meta("recycle_result", amounts)
 	var committed_amounts: Dictionary = prop.get_meta("recycle_result")
 	_recycle_committing = true

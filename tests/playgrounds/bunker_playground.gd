@@ -61,7 +61,7 @@ func _ready() -> void:
 			if not arg.begins_with("--inspect-room="): continue
 			var wanted := arg.trim_prefix("--inspect-room=")
 			for i in inside.rooms.size():
-				if inside.rooms[i].room_id == wanted:
+				if inside.layout.rooms[i].id == wanted or inside.rooms[i].room_id == wanted:
 					first_room = i
 					break
 		_inspect_room(first_room)

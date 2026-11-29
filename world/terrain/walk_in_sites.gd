@@ -74,7 +74,7 @@ static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 static func _spawn_loot(point: PoiLootPoint, rng: RandomNumberGenerator, container: Node3D, source_key: String) -> Item:
 	var scene := point.roll_scene(rng)
 	if scene == null: return null
-	var substitute := scene.resource_path == ScavengeLoot.LEGACY
+	var substitute := point.loot_table == null and scene.resource_path == ScavengeLoot.LEGACY
 	if substitute: scene = load(ScavengeLoot.scene_for(source_key))
 	var item: Item = scene.instantiate()
 	container.add_child(item)

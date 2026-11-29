@@ -66,7 +66,7 @@ No step will add resources out of nowhere. When there is no electricity, the dis
 
 ### Materials
 
-- Materials are numerical values on the vehicle, not items: metal parts, electronic waste, unrefined fuel, and unknown materials. The names are in [item_names.gd](../../core/item_names.gd).
+- The RV stores six numeric resources. Metal Parts, Electronic Scrap, Rubber & Plastic, Chemicals, Unrefined Fuel, and Unknown Material appear on the tablet's Crafting page. Unknown Material is anomalous matter from remains and is used exclusively for the Player Body. See [ItemNames](../../core/item_names.gd).
 - The total amount of all materials cannot exceed `Chassis.material_capacity`. Capacity belongs to the vehicle and is not provided by equipment.
 - Disassembly directly increases materials, while crafting and vehicle shell construction directly deduct materials. The tablet only displays the quantity and does not have the function of converting materials into items.
 - Returned materials (e.g., canceling crafting) can temporarily exceed the inventory capacity. The excess can still be used.
@@ -76,13 +76,13 @@ No step will add resources out of nowhere. When there is no electricity, the dis
 - **Input**: Throw scattered items into the hopper from above, or hold large items and press E on the disassembly machine. Oil drums, tires, engines, and other equipment can be thrown in.
 - **Items Not Accepted**: Items that are fixed in place, items still in hand or in preview, items already grabbed by another disassembly machine, and the disassembly machine itself and its support.
 - **Queueing**: Up to `queue_capacity` items can be processed at the same time, and only the first item is processed at once. The processing time for each item is `crush_time`, and electricity is continuously consumed during processing (`power_draw_per_second`).
-- **Output**: Each item has its own output range (each item's scene or definition's `scrap_yields`). The actual quantity is drawn once upon completion, and is not redrawn afterward. Items without defined output are given one unknown material.
+- **Output**: Each item has its own output range (each item's scene or definition's `scrap_yields`). The actual quantity is drawn once upon completion, and is not redrawn afterward. Items without declared yields give one Metal Part. Named salvage retains its material signature at the warehouse, outdoors, and in supply caches. See the [item catalog](item-catalog.md) for yield ranges.
 - **Materials Full**: Processed items remain in the machine until there is inventory space. The output quantity is already determined, and the inventory is only updated when there is space.
 - **Stopping**: When there is no electricity, the machine pauses and retains progress. If the disassembly machine is removed or destroyed, any unfinished items are ejected.
 
 ### Bodies and Living Entities
 
-- Monsters' bodies and players' bodies after revival are large items that can be picked up by pressing E on the torso and then thrown into the disassembly machine for recycling (output details in `props/corpse.tscn`). Bodies do not disappear over time.
+- Monsters' bodies and players' bodies after revival are large items that can be picked up by pressing E on the torso and then thrown into the disassembly machine for recycling (see [corpse.tscn](../../props/corpse.tscn) and [corpse.gd](../../props/corpse.gd)). Player remains yield 10 Unknown Material, enough for the anomalous portion of another body. Bodies do not disappear over time.
 - Living players or monsters who fall into the center of a running disassembly machine hopper are crushed: limbs are cut off segment by segment first, and then the torso, and the body is recycled as usual. The cut-off limbs do not yield materials.
 - It will not trigger if only touching the hopper edge, the disassembly machine is out of power, stopped, or already full.
 - Differences among various monsters: Raker follows the normal death process. Barrel Man still explodes. Slender Speaker is unaffected.
@@ -105,7 +105,9 @@ Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and el
 - Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, bed
 - Tools: Flashlight, electronic compass, wilderness terminal, shortwave radio, in-car dispatch speaker
 - Weapons: Handgun, handgun ammunition
-- Player body (for revival, see [player](player.md))
+- Player Body for revival (see [player](player.md))
+
+Wheel costs 8 Metal Parts and 2 Rubber & Plastic. Battery and Large Capacity Battery add 2 and 4 Chemicals respectively. Pistol Ammo costs 4 Metal Parts and 2 Chemicals. Flashlight, Electronic Compass, and Shortwave Radio add 1 Rubber & Plastic each. Field Terminal adds 2. Player Body costs 20 Metal Parts, 10 Electronic Scrap, and 10 Unknown Material.
 
 ### Onboard tablet
 

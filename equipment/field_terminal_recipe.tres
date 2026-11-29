@@ -7,6 +7,6 @@ script = ExtResource("1")
 recipe_id = "field_terminal"
 display_name = "Field Terminal"
 scene_path = "res://props/field_terminal.tscn"
-costs = {"Metal Parts": 2, "Electronic Scrap": 3}
+costs = {"Metal Parts": 2, "Electronic Scrap": 3, "Rubber & Plastic": 2}
 duration = 4.0
 power_cost = 1.0

@@ -46,6 +46,8 @@ func _run() -> void:
 	check(player.recovery.shade.visible and closure > 0.0 and closure < 1.0, "An ordinary death gradually closes the view")
 	await frames(135)
 	check(not player.is_player_dead and station.jobs.is_empty() and player.position.x > 8, "Missing materials allow recovery near the remains")
+	var remains := WorldEntities.get_container(player).get_children().filter(func(item): return item is CorpseProp and item.kind == "player")
+	check(remains.size() == 1 and remains[0].scrap_yields[ItemNames.UNKNOWN_MATERIAL].x >= recipe.costs[ItemNames.UNKNOWN_MATERIAL], "Recycling player remains covers the next body's anomalous material")
 	check(not AudioServer.is_bus_mute(master), "Ordinary revival keeps audio available")
 	await frames(95)
 	rv.current_power = rv.max_power

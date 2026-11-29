@@ -22,7 +22,7 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 		check.call(nav.find_children("*","VisualInstance3D",true,false).is_empty(), "Collision-only plaza omits artwork")
 		variants[hash(shapes)] = true
 		var shelf := visual.get_node("LootSpawns/FreightTable") as PoiLootPoint
-		stock[shelf.candidates[0].resource_path] = true
+		stock[shelf.loot_table.resource_path] = true
 		nav.free()
 		await tree.physics_frame
 		await tree.physics_frame
