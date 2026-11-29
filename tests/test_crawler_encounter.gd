@@ -35,11 +35,12 @@ func run() -> void:
 	Input.action_release("move_forward")
 	clear.free()
 
-	await _check_pass("Night", 0, true)
-	await _check_pass("Night", 1)
-	await _check_pass("Fog", 1, true)
+	await _check_pass("Night", 0, "stop")
+	await _check_pass("Woodland", 1, "forward")
+	await _check_pass("Fog", 1, "back")
+	await _check_missed_reveal()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
-	if failures.is_empty(): print("PASS: crawlers cross ahead of walking players and proximity only becomes lethal on contact")
+	if failures.is_empty(): print("PASS: crawlers warn after a visible crossing; stopping or backing off avoids lethal pursuit")
 	quit(0 if failures.is_empty() else 1)
 
 
@@ -74,17 +75,15 @@ func _replay_button(stage: Node3D, title: String) -> void:
 	check(false, "Playground offers " + title)
 
 
-func _check_pass(scenario: String, variant: int, try_pursuit := false) -> void:
+func _check_pass(scenario: String, variant: int, response: String) -> void:
 	var stage := _stage(scenario)
 	var encounter: CrawlerEncounter = stage.encounter
 	var player: CharacterBody3D = stage.player
 	var camera: Camera3D = player.camera
 	var hp: float = player.current_player_health
-	var san: float = player.survival.san
-	var hunger: float = player.survival.hunger
-	var night := scenario == "Night"
+	var night: bool = stage.night
 	_replay_button(stage, "Replay Crawler" if variant == 0 else "Replay Reverse Crawler")
-	if night:
+	if scenario == "Night":
 		Input.action_press("move_forward")
 		for frame in range(25): await physics_frame
 		check(encounter.crawler == null and encounter._delay == 0.0, "Night waits for the held flashlight")
@@ -95,11 +94,11 @@ func _check_pass(scenario: String, variant: int, try_pursuit := false) -> void:
 		stage.clock.weather.sample_override = Vector3.ZERO
 		stage.clock.apply_time()
 		Input.action_release("move_forward")
-		player._toggle_flashlight()
+	if night: player._toggle_flashlight()
 	for frame in range(8): await physics_frame
 	check(encounter.crawler == null and encounter._delay == 0.0, "Standing still cannot stage a crossing")
 	Input.action_press("move_forward")
-	for frame in range(30):
+	for frame in range(60):
 		await physics_frame
 		if encounter.crawler != null: break
 	var crawler := encounter.crawler
@@ -112,88 +111,99 @@ func _check_pass(scenario: String, variant: int, try_pursuit := false) -> void:
 	check(not crawler.is_in_group(Groups.MONSTERS) and not crawler.is_physics_processing() \
 		and crawler.collision_layer == 0 and crawler.collision_mask == 0 and crawler.get_node_or_null("HitBox") == null,
 		"The crossing does not yet participate in combat or physical contact")
-	var route := encounter._route
 	var beam := encounter._active_flashlight_beam(player)
-	check((beam != null) == night, "Only the night run needs a lit flashlight")
-	var motion := player.get_real_velocity().slide(Vector3.UP)
-	var midpoint := route[CrawlerEncounter.SIDE_STEPS]
-	var player_start := player.global_position
-	var advance := motion * (CrawlerEncounter.SIDE_STEPS * CrawlerEncounter.SAMPLE_STEP / CrawlerEncounter.SPEED)
-	var first_silhouette := route[0] + CrawlerEncounter.SIGHT_HEIGHT
-	var visibility: float = beam.spot_range if beam != null else stage.clock.environment.fog_depth_end
-	check((midpoint - player_start).dot(motion.normalized()) > visibility,
-		"The midpoint starts ahead of the real movement and outside the initial reveal range")
-	check(not camera.is_position_in_frustum(first_silhouette) or camera.global_position.distance_to(first_silhouette) > visibility,
-		"The crawler enters outside the initial visibility range")
-	check(player_start.distance_to(midpoint) > (player_start + advance).distance_to(midpoint),
-		"Continuing to walk brings the foreground route into reveal range")
-	var visible := false
-	var illuminated := false
+	var entrance := encounter._route[0]
+	var entry_heading := (encounter._route[1] - entrance).slide(Vector3.UP).normalized()
+	check(encounter._concealed(camera, player, entrance, entry_heading, encounter._fog_end(), beam),
+		"The crawler starts hidden even when the flashlight is on")
 	var heard_step := false
-	var heard_call := false
-	var sfx := root.get_node("Sfx")
-	for frame in range(Engine.physics_ticks_per_second * 32):
+	var heard_click := _heard(crawler, CrawlerEncounter.CLICK)
+	check(heard_click and not encounter._witnessed, "The Raker click comes before the player sees the crawler")
+	for frame in range(Engine.physics_ticks_per_second * 10):
 		await physics_frame
 		if not is_instance_valid(encounter.crawler): break
-		var silhouette := crawler.global_position + Vector3.UP * 0.8
-		if camera.is_position_in_frustum(silhouette):
-			visible = true
-			if beam != null and not illuminated:
-				illuminated = ApparitionLightExposure.is_exposed(encounter, [silhouette], [beam])
-		for voice in sfx._sources:
-			if sfx._sources[voice] != crawler: continue
-			heard_step = heard_step or voice.stream in STEP.samples
-			heard_call = heard_call or voice.stream in CrawlerEncounter.GROWL.samples \
-				or voice.stream in CrawlerEncounter.CLICK.samples
-		if visible and heard_step and heard_call and (not night or illuminated): break
-	check(visible and heard_step and heard_call, scenario + " crosses the player's view with Raker steps and a vocal")
-	if night:
-		check(illuminated, "The night crossing passes through the actual flashlight beam")
-	if try_pursuit:
+		heard_step = heard_step or _heard(crawler, STEP)
+		if encounter._phase == CrawlerEncounter.Phase.WARNING: break
+	var warned := is_instance_valid(encounter.crawler) and encounter._phase == CrawlerEncounter.Phase.WARNING
+	check(warned and encounter._witnessed and heard_step and _heard(crawler, CrawlerEncounter.GROWL),
+		scenario + " has a visible crossing with footsteps before the warning growl")
+	if not warned:
 		Input.action_release("move_forward")
-		if night:
-			player._toggle_flashlight()
-			await physics_frame
-			check(encounter.crawler == crawler and not beam.is_visible_in_tree(),
-				"Switching off the flashlight during a crossing leaves the crawler on its route")
+		stage.free()
+		return
+	if response != "forward": Input.action_release("move_forward")
+	if response == "back": Input.action_press("move_back")
+	var grace_ticks := floori(CrawlerEncounter.WARNING_SECONDS * Engine.physics_ticks_per_second * 0.8)
+	for frame in range(grace_ticks): await physics_frame
+	check(encounter.crawler == crawler and not crawler.pursuing and player.current_player_health == hp,
+		"Every response gets time to react before pursuit")
+	if response == "forward":
 		await _check_pursuit(stage, crawler, hp)
 	else:
-		for frame in range(Engine.physics_ticks_per_second * 32):
+		if response == "stop": Input.action_press("move_forward")
+		for frame in range(Engine.physics_ticks_per_second * 12):
 			await physics_frame
 			if encounter.crawler == null: break
-		check(encounter.crawler == null and encounter._delay > 0.0, "Crossing ends and enters its cooldown")
-		var elapsed := (hunger - float(player.survival.hunger)) / PlayerSurvival.DRAIN_PER_SECOND
-		var passive_san := san - elapsed * PlayerSurvival.SAN_DRAIN_PER_SECOND
-		check(player.current_player_health == hp and is_equal_approx(player.survival.san, passive_san),
-			"Walking straight past the crossing leaves health and passive SAN drain alone")
+		check(encounter.crawler == null and encounter._delay > CrawlerEncounter.MISSED_DELAY.y
+			and player.current_player_health == hp, response + " safely ends the crossing, even if the player walks on again")
 	Input.action_release("move_forward")
+	Input.action_release("move_back")
 	stage.free()
 
 
+func _heard(crawler: Crawler, event: SoundEvent) -> bool:
+	var sfx := root.get_node("Sfx")
+	for voice in sfx._sources:
+		if sfx._sources[voice] == crawler and voice.stream in event.samples: return true
+	return false
+
+
 func _check_pursuit(stage: Node3D, crawler: Crawler, hp: float) -> void:
-	check(is_instance_valid(crawler), "The crawler remains present for a close approach")
-	if not is_instance_valid(crawler): return
 	var player: CharacterBody3D = stage.player
 	var encounter: CrawlerEncounter = stage.encounter
-	player.global_position = crawler.global_position + Vector3.BACK * (CrawlerEncounter.PURSUIT_DISTANCE - 1.0)
+	for frame in range(Engine.physics_ticks_per_second):
+		await physics_frame
+		if not is_instance_valid(encounter.crawler) or crawler.pursuing: break
+	Input.action_release("move_forward")
+	var pursuing := is_instance_valid(encounter.crawler) and crawler.pursuing
+	check(pursuing and player.current_player_health == hp,
+		"Walking closer during the warning starts pursuit without automatic damage")
+	if not pursuing: return
 	var center := (crawler.global_position + player.global_position) * 0.5
 	center.y = 2.5
-	var cover := _wall(stage, center)
-	for frame in range(10): await physics_frame
-	check(encounter.crawler == crawler and not crawler.pursuing, "Close approach behind a solid wall does not start pursuit")
-	cover.queue_free()
-	for frame in range(10):
-		await physics_frame
-		if crawler.pursuing: break
-	check(encounter.crawler == crawler and crawler.pursuing and player.current_player_health == hp,
-		"Approaching a crawler triggers pursuit without dealing damage at the trigger distance")
 	var wall := _wall(stage, center)
 	for frame in range(Engine.physics_ticks_per_second * 2): await physics_frame
 	check(encounter.crawler == crawler and player.current_player_health == hp, "A solid wall blocks lethal contact")
 	wall.queue_free()
 	player.damage_cooldown = 5.0
-	for frame in range(Engine.physics_ticks_per_second * 3):
+	for frame in range(Engine.physics_ticks_per_second * 6):
 		await physics_frame
 		if player.is_player_dead: break
 	check(player.is_player_dead and player.current_player_health == 0.0 and encounter.crawler == null,
 		"Physical contact kills immediately, even during normal damage cooldown")
+
+
+func _check_missed_reveal() -> void:
+	var stage := _stage("Night")
+	var player: CharacterBody3D = stage.player
+	var encounter: CrawlerEncounter = stage.encounter
+	player._toggle_flashlight()
+	Input.action_press("move_forward")
+	for frame in range(60):
+		await physics_frame
+		if encounter.crawler != null: break
+	check(encounter.crawler != null and encounter._phase == CrawlerEncounter.Phase.LEAD_IN,
+		"The camera-turn check starts with a staged hidden lead-in")
+	player.camera.rotation.y = PI
+	for frame in range(Engine.physics_ticks_per_second): await physics_frame
+	check(encounter.crawler == null and not encounter._witnessed
+		and encounter._delay <= CrawlerEncounter.MISSED_DELAY.y,
+		"Turning away for the reveal retires the unseen crawler and schedules a short retry")
+	player.camera.rotation.y = 0.0
+	for frame in range(Engine.physics_ticks_per_second * 7):
+		await physics_frame
+		if encounter._phase == CrawlerEncounter.Phase.WARNING: break
+	check(encounter._witnessed and encounter._phase == CrawlerEncounter.Phase.WARNING,
+		"Walking in view again replays a missed crossing")
+	Input.action_release("move_forward")
+	stage.free()

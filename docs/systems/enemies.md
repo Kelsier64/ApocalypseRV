@@ -11,7 +11,7 @@ Raker、油桶人、Slender Speaker、白影、黑影、Crawler 遭遇，以及�
 | 油桶人與爆炸 | 正式；油桶偽裝、喚醒追逐、近距離倒數／接觸／致命槍傷爆炸，遮擋與傷害；普通油桶也支援車撞爆炸 | [barrel man](../../enemies/barrel_man.gd)、[explosion](../../enemies/barrel_explosion.gd)、[playground](../../tests/playgrounds/barrel_man_playground.tscn) |
 | Slender Speaker | 正式；霧天森林生成、視覺搜尋／記憶／追蹤、追車與繞車、逐片拆殼、跨車艙伸手、抓取抬升／處決、撞倒樹木；目前無敵 | [giant](../../enemies/slender_speaker/slender_speaker.gd)、[encounter](../../enemies/slender_speaker/slender_speaker_encounter.gd)、[playground](../../tests/playgrounds/slender_speaker_playground.tscn) |
 | 怪物聲音 | 正式；白影、黑影、Raker、油桶人的特徵聲與 Slender Speaker 腳步，決定何時暴露位置 | [footfalls](../../enemies/monster_footfalls.gd)、[monster audio playground](../../tests/playgrounds/monster_audio_playground.tscn) |
-| Crawler／Reverse Crawler | 夜間開手電筒或白天起霧時，在步行路線前方橫爬，靠太近會追逐，碰到即死。兩種姿勢共用 Raker 外觀和音效 | [遭遇控制器](../../world/crawler_encounter.gd)、[追逐](../../enemies/crawler.gd)、[試玩場](../../tests/playgrounds/crawler_encounter_playground.tscn) |
+| Crawler／Reverse Crawler | 夜間開手電筒或白天起霧時，在公路或野外步行者面前橫爬。警告後繼續逼近會被追逐，碰到即死。兩種姿勢共用 Raker 外觀和音效 | [遭遇控制器](../../world/crawler_encounter.gd)、[追逐](../../enemies/crawler.gd)、[試玩場](../../tests/playgrounds/crawler_encounter_playground.tscn) |
 
 一般怪物會繞行固定物品；設備的支撐被拆毀後會掉落。巨人另有直接砸擊設備的傷害規則，不能將「一般怪物不主動傷害 Item」套用到所有攻擊。細節以 [Monster](../../enemies/monster.gd) 與 [巨人砸擊](../../enemies/slender_speaker/slender_speaker_parked_attack.gd) 為準。
 
@@ -27,9 +27,9 @@ Raker、油桶人、Slender Speaker、白影、黑影、Crawler 遭遇，以及�
 
 戶外天色夠暗時，手上有亮著的手電筒才會累計等待，夜霧也採用這個條件。天色仍亮時，有效霧量達小霧（含偏離公路的霧）就可以出現。只有陰天、雨、沙塵或常駐遠景霧不會開放遭遇。等待只累計在有正常視角、踩在地面上且正在移動的時間。首次找路約需要 11–21 秒的夜間手電筒步行時間，或 45–85 秒的白天起霧步行時間。成功後間隔約 110–190 秒，找不到路線會稍候再試。同時最多一隻，腹部朝下和朝上各有機會。
 
-遇到爬行者前，系統用玩家當下實際的水平移動速度，預估牠橫爬到中段時玩家所在的位置。以正常步速夜行時，路線在前方約 40 公尺，約 4 秒後在玩家前方 20 公尺左右掠過光束遠端。白天霧中依有效霧距調整。橫爬路線須有地面支撐及淨空，刷新點隱在光束或霧距以外、遮蔽物後或鏡頭外。爬到預定終點時若仍在眼前，牠繼續沿原方向爬，直到進入遮蔽、離開視野，或距離已足夠遠。途中播放既有 Raker 腳步及低吼或喀聲。
+遭遇用當下的視角、光束和步行方向，在前方選一段可見的橫越。夜間瞄準約 17 公尺的光束遠端，白天依有效霧距調整。公路與野外用同一套地面、坡度、淨空和視線檢查，進出可借用樹幹、地勢、霧或光束邊界。先播放一聲 Raker 喀聲，爬行者稍後從遮蔽處爬出，腳步沿用 Raker。短暫轉頭錯過輪廓時，延後幾秒等下一個可見的機會。
 
-玩家進入約 8 公尺且視線暢通時，爬行者會低吼並轉向追逐，以 6.7 m/s 爬向玩家。接觸玩家的碰撞體即致死，牆壁會擋住身體與接觸。失去視線會追向最後看見的位置；失去視線達 8 秒且已離開玩家視野時退場。距離過遠、死亡或轉入獨立室內也會清除。正式遭遇及倒數隨戶外世界釋放，不納入檢查點。
+輪廓掠過視野後，爬行者會在另一側停下，轉向玩家低吼，至少留 1 秒反應時間。停下、後退或離開逼近方向，爬行者會沿原路離開。玩家持續往牠橫越的位置前進約 2.5 公尺且視線暢通時，爬行者才會以 6.7 m/s 追擊。接觸玩家的碰撞體即致死，牆壁會擋住身體與接觸。失去視線會追向最後看見的位置，失去視線達 8 秒且已離開玩家視野時退場。距離過遠、死亡或轉入獨立室內也會清除。正式遭遇及倒數隨戶外世界釋放，不納入檢查點。
 
 ### 白影
 
