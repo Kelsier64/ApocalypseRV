@@ -28,7 +28,10 @@
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
 | Beef Jerky | res://props/food/beef_jerky.tscn | 小型 | 0.15 | 40.0 | 否 | — | — | 是 | 是 |
 | Canned Food | res://props/food/canned_food.tscn | 小型 | 0.4 | 40.0 | 否 | — | — | 是 | 是 |
+| Canned Peaches | res://props/food/canned_peaches.tscn | 小型 | 0.4 | 40.0 | 否 | — | — | 是 | 是 |
 | Energy Bar | res://props/food/energy_bar.tscn | 小型 | 0.08 | 40.0 | 否 | — | — | 是 | 是 |
+| Instant Coffee | res://props/food/instant_coffee.tscn | 小型 | 0.1 | 30.0 | 否 | — | — | 是 | 是 |
+| Military Ration | res://props/food/military_ration.tscn | 小型 | 0.6 | 40.0 | 否 | — | — | 是 | 是 |
 
 ## 回收物
 
@@ -52,15 +55,18 @@
 
 | 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
+| Bandage | res://props/medical/bandage.tscn | 小型 | 0.1 | 20.0 | 否 | bandage（材料 1 × Chemicals, 2 × Rubber & Plastic、耗電 0.5、2.0 秒） | 0.0–1.0 × Rubber & Plastic | 是 | 是 |
 | Battery | res://props/battery.tscn | 小型 | 15.0 | 100.0 | 否 | battery（材料 2 × Chemicals, 4 × Electronic Scrap, 6 × Metal Parts、耗電 2.0、6.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Electronic Compass | res://props/electronic_compass.tscn | 小型 | 0.45 | 100.0 | 否 | electronic_compass（材料 3 × Electronic Scrap, 2 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Engine Repair Kit | res://props/engine_repair_kit.tscn | 小型 | 3.0 | 100.0 | 否 | engine_repair_kit（材料 1 × Electronic Scrap, 5 × Metal Parts、耗電 1.0、4.0 秒） | 1.0 × Metal Parts | 是 | 是 |
 | Field Terminal | res://props/field_terminal.tscn | 小型 | 0.62 | 100.0 | 否 | field_terminal（材料 3 × Electronic Scrap, 2 × Metal Parts, 2 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
+| First Aid Kit | res://props/medical/first_aid_kit.tscn | 小型 | 1.2 | 65.0 | 否 | — | 1.0–2.0 × Chemicals, 1.0 × Rubber & Plastic | 是 | 是 |
 | Flashlight | res://props/flashlight.tscn | 小型 | 0.5 | 100.0 | 否 | flashlight（材料 2 × Electronic Scrap, 3 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、3.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Gasoline Can | res://props/gas_can.tscn | 小型 | 5.0 | 100.0 | 否 | gasoline（材料 2 × Metal Parts, 5 × Unrefined Fuel、耗電 0.6、2.0 秒） | 0.0–1.0 × Metal Parts, 1.0–3.0 × Unrefined Fuel | 是 | 是 |
 | Gasoline Can (Empty) | res://props/gas_can_empty.tscn | 小型 | 5.0 | 100.0 | 否 | — | 0.0–1.0 × Metal Parts | 是 | 是 |
 | Large Capacity Battery | res://props/battery_large.tscn | 大型 | 30.0 | 100.0 | 否 | battery_large（材料 4 × Chemicals, 8 × Electronic Scrap, 10 × Metal Parts、耗電 4.0、10.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Oil Barrel | res://props/oil_barrel.tscn | 大型 | 20.0 | 100.0 | 否 | — | 0.0–1.0 × Electronic Scrap, 1.0–4.0 × Metal Parts, 10.0–20.0 × Unrefined Fuel | 是 | 是 |
+| Painkillers | res://props/medical/painkillers.tscn | 小型 | 0.1 | 20.0 | 否 | — | 1.0 × Chemicals | 是 | 是 |
 | Pistol | res://props/pistol.tscn | 小型 | 0.85 | 100.0 | 否 | pistol（材料 4 × Electronic Scrap, 12 × Metal Parts、耗電 3.0、8.0 秒） | 2.0 × Metal Parts | 是 | 是 |
 | Pistol Ammo | res://props/pistol_ammo.tscn | 小型 | 0.32 | 60.0 | 否 | pistol_ammo（材料 2 × Chemicals, 4 × Metal Parts、耗電 1.0、3.0 秒） | 1.0 × Metal Parts | 是 | 是 |
 | Player Body | res://props/printed_player.tscn | 大型 | 70.0 | 100.0 | 否 | printed_player（材料 10 × Electronic Scrap, 20 × Metal Parts, 10 × Unknown Material、耗電 5.0、20.0 秒） | 1.0–2.0 × Electronic Scrap, 4.0–6.0 × Metal Parts | 是 | 是 |

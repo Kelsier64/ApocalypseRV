@@ -14,6 +14,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Support and falling | Items track their mounting support and fall when it is lost | [ItemMount](../../core/item_mount.gd) | |
 | Onboard storage | One item store per vehicle, accessed through item boxes | [item_box.gd](../../equipment/item_box.gd), `Chassis.stored_items` | |
 | Scavenge loot | Named salvage with its own recycling yields and weighted site availability | [ScavengeLoot](../../core/scavenge_loot.gd), `props/scavenge_loot/` | |
+| Consumables | Hold right mouse to eat, drink, or treat wounds | [PlayerConsumables](../../player/player_consumables.gd), [FoodDefinition](../../core/food_definition.gd), [MedicalDefinition](../../core/medical_definition.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
 | Electronic compass | Points toward the nearest Megashelter | [electronic_compass.gd](../../props/electronic_compass.gd), [BuildingLocator](../../core/building_locator.gd) | |
 | Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |

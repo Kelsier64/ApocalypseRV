@@ -99,8 +99,8 @@ static func _spawn_orientation_device(building: Node3D, container: Node, scene_p
 
 static func _spawn_orientation_food(building: Node3D, container: Node3D) -> void:
 	# Food is ordinary starter stock, outside the tutorial's repair-role contract.
-	for scene_path in FoodCatalog.SCENES:
-		var food_id: String = scene_path.get_file().get_basename()
+	for food_id: String in ["canned_food", "energy_bar", "beef_jerky"]:
+		var scene_path := "res://props/food/%s.tscn" % food_id
 		var identity := str(building.get_meta("poi_id", "orientation")) + ":food:" + food_id
 		if _orientation_identity_owned(container, identity): continue
 		var point := building.get_node("WorkshopSupplies/" + food_id) as Marker3D

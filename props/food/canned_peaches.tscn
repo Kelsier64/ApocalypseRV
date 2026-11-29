@@ -1,0 +1,106 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/food/canned_peaches.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="collision"]
+size = Vector3(0.085, 0.12, 0.085)
+
+[sub_resource type="StandardMaterial3D" id="mat0"]
+albedo_color = Color(0.557, 0.588, 0.580, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat1"]
+albedo_color = Color(0.573, 0.451, 0.349, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat2"]
+albedo_color = Color(0.651, 0.671, 0.651, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat3"]
+albedo_color = Color(0.349, 0.369, 0.361, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="CylinderMesh" id="mesh0"]
+material = SubResource("mat0")
+top_radius = 0.04
+bottom_radius = 0.04
+height = 0.116
+radial_segments = 12
+rings = 0
+
+[sub_resource type="CylinderMesh" id="mesh1"]
+material = SubResource("mat1")
+top_radius = 0.0405
+bottom_radius = 0.0405
+height = 0.076
+radial_segments = 12
+rings = 0
+
+[sub_resource type="CylinderMesh" id="mesh2"]
+material = SubResource("mat2")
+top_radius = 0.0425
+bottom_radius = 0.0425
+height = 0.006
+radial_segments = 12
+rings = 0
+
+[sub_resource type="CylinderMesh" id="mesh3"]
+material = SubResource("mat2")
+top_radius = 0.0425
+bottom_radius = 0.0425
+height = 0.006
+radial_segments = 12
+rings = 0
+
+[sub_resource type="CylinderMesh" id="mesh4"]
+material = SubResource("mat3")
+top_radius = 0.009
+bottom_radius = 0.009
+height = 0.003
+radial_segments = 12
+rings = 0
+
+[node name="CannedPeaches" type="RigidBody3D"]
+mass = 0.4
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("collision")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Part1" type="MeshInstance3D" parent="Visuals"]
+mesh = SubResource("mesh0")
+
+[node name="Part2" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, -0.004, 0)
+mesh = SubResource("mesh1")
+
+[node name="Part3" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0.057, 0)
+mesh = SubResource("mesh2")
+
+[node name="Part4" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, -0.057, 0)
+mesh = SubResource("mesh3")
+
+[node name="Part5" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0.061, 0)
+mesh = SubResource("mesh4")

@@ -541,6 +541,7 @@ func begin_rest(bed: Bed) -> String:
 	return sleep.begin(self, bed)
 
 func restore_checkpoint_state(state: Dictionary) -> void:
+	consumables.reset_effects()
 	crawl_transition_remaining = 0.0
 	body_state.restore(state.body)
 	crouching = state.crouching and not is_crawling()
@@ -846,6 +847,7 @@ func _spend_stamina(amount: float) -> bool:
 	return true
 
 func _update_stamina(delta: float, sprinting: bool) -> void:
+	var recovery_time := consumables.stamina_recovery_time(self, delta)
 	if sprinting:
 		_spend_stamina(minf(current_stamina, SPRINT_STAMINA_PER_SECOND * delta))
 		return
@@ -857,7 +859,7 @@ func _update_stamina(delta: float, sprinting: bool) -> void:
 		var san_deficit := maxf(0.0, SAN_STAMINA_RECOVERY_THRESHOLD - survival.san)
 		var san_multiplier := lerpf(0.25, 1.0, 25.0 / (25.0 + san_deficit))
 		var recovery_rate := STAMINA_RECOVERY_PER_SECOND * hunger_multiplier * san_multiplier
-		current_stamina = minf(MAX_STAMINA, current_stamina + recovery_rate * delta)
+		current_stamina = minf(MAX_STAMINA, current_stamina + recovery_rate * recovery_time)
 		if stamina_exhausted and current_stamina >= STAMINA_EXHAUSTION_RECOVERY:
 			stamina_exhausted = false
 		_update_stamina_bar()
@@ -1277,8 +1279,8 @@ func _exit_climb_to_normal() -> void:
 func _update_food_bar() -> void:
 	if health_bar and health_bar.has_method("set_food"):
 		health_bar.set_food(survival.hunger)
-	if inventory_ui and inventory_ui.has_method("set_food_hint"):
-		inventory_ui.set_food_hint(consumables.hud_data(self))
+	if inventory_ui:
+		inventory_ui.set_consumable_hint(consumables.hud_data(self))
 
 func _update_san_bar() -> void:
 	if health_bar:
@@ -1321,6 +1323,7 @@ func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 func _physics_process(delta):
 	var survival_delta := sleep.advance(self, delta)
 	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
+	consumables.advance_healing(self, delta)
 	inventory.advance_terminal_boot(delta)
 	consumables.advance(self, 0.0)
 	_update_food_bar()
@@ -1546,7 +1549,7 @@ func _finish_respawn(printed_crouching: bool) -> void:
 	grab_control.clear_execution_observer()
 	body_state.reset()
 	survival.reset()
-	consumables.cancel()
+	consumables.reset_effects()
 	_death_corpse_released = false
 	crawl_transition_remaining = 0.0
 	crouching = printed_crouching

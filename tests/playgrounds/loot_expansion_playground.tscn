@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/playgrounds/loot_expansion_playground.gd" id="playground"]
+
+[node name="LootExpansionPlayground" type="Node3D"]
+script = ExtResource("playground")

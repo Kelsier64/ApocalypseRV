@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="MedicalDefinition" format=3]
+
+[ext_resource type="Script" path="res://core/medical_definition.gd" id="definition"]
+
+[resource]
+script = ExtResource("definition")
+type_id = "bandage"
+display_name = "Bandage"
+weight = 0.1
+health = 20.0
+is_large = false
+requires_rv_connection = false
+scrap_yields = {"Rubber & Plastic": Vector2(0, 1)}
+use_seconds = 2.0
+healing_fraction = 0.25
+healing_seconds = 5.0

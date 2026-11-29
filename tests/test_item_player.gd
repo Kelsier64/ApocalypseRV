@@ -735,7 +735,7 @@ func check_eating() -> void:
 	check(actor.add_item("Renamed meal", false, path), "Food scene receives canonical inventory identity")
 	food_button(false)
 	food_button(true)
-	check(not actor.consumables.eating, "Full hunger refuses eating")
+	check(not actor.consumables.using_item, "Full hunger refuses eating")
 	actor.survival.hunger = 80.0
 	actor.current_player_health = 67.0
 	actor.current_stamina = 53.0
@@ -743,26 +743,26 @@ func check_eating() -> void:
 	food_button(true)
 	actor.crouching = true
 	actor.consumables.advance(actor, 1.99)
-	check(actor.consumables.eating and actor.inventory.items.size() == 1, "Crouching allows hold progress without early consumption")
+	check(actor.consumables.using_item and actor.inventory.items.size() == 1, "Crouching allows hold progress without early consumption")
 	actor.consumables.advance(actor, .01)
 	check(actor.inventory.items.is_empty() and actor.survival.hunger == 100.0 and actor.current_player_health == 67.0 and actor.current_stamina == 53.0, "Two-second eat consumes exactly one and caps nutrition without healing")
 	actor.crouching = false
 	actor.add_item("Meal", false, path)
 	actor.survival.hunger = 50.0
 	food_button(true)
-	check(not actor.consumables.eating, "Held button cannot repeat after completion")
+	check(not actor.consumables.using_item, "Held button cannot repeat after completion")
 	food_button(false)
 	food_button(true)
 	actor.consumables.advance(actor, 1.0)
 	actor.damage_cooldown = .1
 	actor.take_damage(1.0)
-	check(actor.consumables.eating, "Rejected combat hit does not cancel eating")
+	check(actor.consumables.using_item, "Rejected combat hit does not cancel eating")
 	actor.damage_cooldown = 0.0
 	actor.take_damage(1.0)
-	check(not actor.consumables.eating and actor.inventory.items.size() == 1, "Actual damage cancels eating without consuming")
+	check(not actor.consumables.using_item and actor.inventory.items.size() == 1, "Actual damage cancels eating without consuming")
 	actor.consumables.advance(actor, 5.0)
 	food_button(true)
-	check(not actor.consumables.eating, "Interrupted hold needs a fresh release and press")
+	check(not actor.consumables.using_item, "Interrupted hold needs a fresh release and press")
 	for reason: String in ["sprint", "jump", "settings", "ui", "climb", "seat", "dead", "arm", "slot", "identity", "remove", "placement"]:
 		clear_bag()
 		actor.add_item("Meal", false, path)
@@ -789,7 +789,7 @@ func check_eating() -> void:
 			"remove": actor.inventory.items.remove_at(0)
 			"placement": actor.enter_equipment_placement()
 		actor.consumables.advance(actor, 2.0)
-		check(not actor.consumables.eating and actor.survival.hunger == 50.0, "Eating interruption is atomic: " + reason)
+		check(not actor.consumables.using_item and actor.survival.hunger == 50.0, "Eating interruption is atomic: " + reason)
 		actor.is_player_dead = false
 		actor.locomotion_state = actor.LocomotionState.NORMAL
 		actor.seated_in = null
@@ -803,28 +803,91 @@ func check_eating() -> void:
 	actor.body_state.sever(&"left_arm")
 	food_button(false)
 	food_button(true)
-	check(actor.consumables.eating, "One available arm can eat")
+	check(actor.consumables.using_item, "One available arm can eat")
 	food_button(false)
-	check(not actor.consumables.eating and actor.inventory.items.size() == 1, "Release cancels an unfinished meal")
+	check(not actor.consumables.using_item and actor.inventory.items.size() == 1, "Release cancels an unfinished meal")
 	actor.body_state.reset()
 	for food_path in FoodCatalog.SCENES:
 		clear_bag()
+		actor.consumables.reset_effects()
 		actor.survival.restore({"hunger": 0.0, "starvation_elapsed": 4.0})
 		actor.add_item("Renamed food", false, food_path)
 		food_button(false)
 		food_button(true)
-		actor.consumables.advance(actor, 2.0)
-		var nutrition: float = FoodCatalog.definition_for(food_path).nutrition
+		var definition := FoodCatalog.definition_for(food_path)
+		actor.consumables.advance(actor, definition.eat_seconds)
+		var nutrition := definition.nutrition
 		check(actor.survival.hunger == nutrition and actor.survival.starvation_elapsed == 0.0 and actor.inventory.items.is_empty(), "Food restores trusted nutrition and clears starvation: " + food_path)
 		actor.current_stamina = 0.0
 		actor.stamina_recovery_delay_remaining = 0.0
 		actor._update_stamina(1.0, false)
-		check(actor.current_stamina == (18.0 if nutrition >= 40.0 else 9.0), "Eating across 40 immediately restores the correct recovery rate")
+		var recovery := 18.0 if nutrition >= 40.0 else 9.0
+		check(is_equal_approx(actor.current_stamina, recovery * definition.stamina_recovery_multiplier), "Food uses the correct hunger and stamina recovery modifiers")
 		Input.action_press("sprint")
 		check(actor._can_sprint(true) == (nutrition > 20.0), "Eating across 20 immediately updates sprint permission")
 		Input.action_release("sprint")
 	actor.current_player_health = 100.0
 	actor.current_stamina = 100.0
+	actor.consumables.reset_effects()
+	actor.survival.reset()
+	clear_bag()
+
+func check_timed_consumables() -> void:
+	var bandage := "res://props/medical/bandage.tscn"
+	var painkillers := "res://props/medical/painkillers.tscn"
+	var bandage_def: MedicalDefinition = PlayerConsumables.MEDICINE[bandage]
+	var pills_def: MedicalDefinition = PlayerConsumables.MEDICINE[painkillers]
+	actor.add_item("Bandage", false, bandage)
+	food_button(false)
+	food_button(true)
+	check(not actor.consumables.using_item and actor.inventory.items.size() == 1, "Full health refuses medicine")
+
+	actor.current_player_health = 30.0
+	actor.body_state.sever(&"left_arm")
+	food_button(false)
+	food_button(true)
+	actor.consumables.advance(actor, bandage_def.use_seconds * 0.5)
+	actor.take_damage(1.0)
+	actor.consumables.advance(actor, bandage_def.use_seconds)
+	check(actor.inventory.items.size() == 1 and actor.current_player_health == 29.0, "Damage interrupts treatment before consumption")
+	food_button(false)
+	food_button(true)
+	actor.consumables.advance(actor, bandage_def.use_seconds)
+	check(actor.inventory.items.is_empty() and actor.current_player_health == 29.0, "Treatment starts after the full hold and heals over time")
+	actor.add_item("Painkillers", false, painkillers)
+	food_button(false)
+	food_button(true)
+	actor.consumables.advance(actor, pills_def.use_seconds)
+	actor.damage_cooldown = 0.0
+	actor.take_damage(1.0)
+	actor.consumables.advance_healing(actor, bandage_def.healing_seconds)
+	var fraction := bandage_def.healing_fraction + pills_def.healing_fraction * bandage_def.healing_seconds / pills_def.healing_seconds
+	check(is_equal_approx(actor.current_player_health, 28.0 + actor.max_player_health * fraction), "Healing stacks and continues through damage")
+	check(not actor.body_state.has_part(&"left_arm"), "Medicine does not restore severed limbs")
+	actor.current_player_health = actor.max_player_health - 0.1
+	actor.consumables.advance_healing(actor, 1.0)
+	actor.current_player_health -= 5.0
+	actor.consumables.advance_healing(actor, 1.0)
+	check(actor.current_player_health == actor.max_player_health - 5.0, "Full health discards the rest of the active healing")
+
+	var coffee := "res://props/food/instant_coffee.tscn"
+	var coffee_def := FoodCatalog.definition_for(coffee)
+	var duration := coffee_def.stamina_boost_seconds
+	var multiplier := coffee_def.stamina_recovery_multiplier
+	for i in 2:
+		actor.add_item("Instant Coffee", false, coffee)
+		food_button(false)
+		food_button(true)
+		actor.consumables.advance(actor, coffee_def.eat_seconds)
+		check(actor.inventory.items.is_empty(), "Coffee can be drunk at full satiety")
+		check(is_equal_approx(actor.consumables.stamina_recovery_time(actor, duration * 0.5), duration * 0.5 * multiplier), "Coffee restores the full timer at the same multiplier")
+	check(is_equal_approx(actor.consumables.stamina_recovery_time(actor, duration), duration * 0.5 * (multiplier + 1.0)), "Coffee bonus applies for only the remaining part of a tick")
+	check(actor.consumables.stamina_recovery_time(actor, 1.0) == 1.0, "Coffee expires")
+	food_button(false)
+	actor.current_player_health = actor.max_player_health
+	actor.damage_cooldown = 0.0
+	actor.body_state.reset()
+	actor.consumables.reset_effects()
 	actor.survival.reset()
 	clear_bag()
 
@@ -836,7 +899,7 @@ func check_san_food() -> void:
 	actor.add_item("Energy bar", false, energy_bar)
 	food_button(false)
 	food_button(true)
-	check(actor.consumables.eating, "Energy bar can be eaten at full hunger when SAN is missing")
+	check(actor.consumables.using_item, "Energy bar can be eaten at full hunger when SAN is missing")
 	actor.consumables.advance(actor, 1.0)
 	food_button(false)
 	check(actor.survival.san == 13.0 and actor.inventory.items.size() == 1, "Interrupted snack leaves SAN and the inventory unchanged")
@@ -859,7 +922,7 @@ func check_san_food() -> void:
 	actor.survival.san = 13.0
 	food_button(false)
 	food_button(true)
-	check(not actor.consumables.eating, "Missing SAN alone does not allow eating canned food")
+	check(not actor.consumables.using_item, "Missing SAN alone does not allow eating canned food")
 	actor.survival.hunger = 20.0
 	food_button(false)
 	food_button(true)
@@ -1826,6 +1889,7 @@ func run() -> void:
 	check_long_blink_distribution()
 	check_eating()
 	check_san_food()
+	check_timed_consumables()
 	await check_bed_rest()
 	await check_compass()
 	await check_field_terminal()

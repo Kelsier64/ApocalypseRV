@@ -1,0 +1,73 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/medical/bandage.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="collision"]
+size = Vector3(0.13, 0.06, 0.07)
+
+[sub_resource type="StandardMaterial3D" id="mat0"]
+albedo_color = Color(0.659, 0.635, 0.569, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat1"]
+albedo_color = Color(0.325, 0.329, 0.329, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat2"]
+albedo_color = Color(0.573, 0.553, 0.498, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="CylinderMesh" id="mesh0"]
+material = SubResource("mat0")
+top_radius = 0.033
+bottom_radius = 0.033
+height = 0.121
+radial_segments = 12
+rings = 0
+
+[sub_resource type="CylinderMesh" id="mesh1"]
+material = SubResource("mat1")
+top_radius = 0.017
+bottom_radius = 0.017
+height = 0.123
+radial_segments = 12
+rings = 0
+
+[sub_resource type="BoxMesh" id="mesh2"]
+material = SubResource("mat2")
+size = Vector3(0.082, 0.001, 0.05)
+
+[node name="Bandage" type="RigidBody3D"]
+mass = 0.1
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("collision")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Part1" type="MeshInstance3D" parent="Visuals"]
+rotation = Vector3(0, 0, 1.570796)
+mesh = SubResource("mesh0")
+
+[node name="Part2" type="MeshInstance3D" parent="Visuals"]
+rotation = Vector3(0, 0, 1.570796)
+mesh = SubResource("mesh1")
+
+[node name="Part3" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.007, -0.022, 0.027)
+rotation = Vector3(0.244346, 0, 0)
+mesh = SubResource("mesh2")

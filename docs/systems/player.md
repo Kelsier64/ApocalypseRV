@@ -54,7 +54,7 @@ The material underfoot determines the recording: highways are asphalt, road shou
 
 ### Stamina
 
-Player endurance limit is 100, below 15 cannot jump. Climbing and driving do not consume endurance. Handgun, ammunition, crouching and the following hunger/food process are provided. Player melee, thirst and treatment are not implemented.
+Player endurance limit is 100, below 15 cannot jump. Climbing and driving do not consume endurance.
 
 ### SAN (sanity)
 
@@ -74,7 +74,13 @@ White apparition SAN deduction implementation see [Enemies and Encounters](enemi
 
 Satiety ranges from 0–100. Once the production world starts simulating, it drops from full to zero over 20 minutes of actual play time, independent of day/night speed and time commands. Skipping time in bed is the exception and consumes satiety for the hours skipped. Satiety stops during tutorial preparation, death, loading, and POI transition waits, and continues while driving, indoors, and in menus. Below 40%, stamina recovery drops from 18 to 9 points per second. Below 20%, sprinting is unavailable. The existing recovery delay, exhaustion threshold, and consumption still apply. At zero satiety the player loses 1 HP every 5 seconds and can starve without changing combat damage cooldown. Each body saves its own satiety and time remaining until the next HP loss. Uncontrolled bodies consume nothing, and newly printed or respawned bodies start full.
 
-Three types of small food are Canned Food (+40), Energy Bar (+20), Beef Jerky (+30), each one slot. After selecting, hold right click for 2 seconds to consume one portion and replenish to maximum 100, without restoring life/energy. Can walk or crouch, sprinting, jumping, being injured, climbing, sitting, grabbing, switching/dropping, UI/placement, and transition interrupts and retains food. Must release and press again to retry. One each in repair room, Orbit breakfast bar has one food, kitchen, market, and delivery table draw according to configuration, three types of rest stations each have one guaranteed random food point, Megashelter indoor also generates random food. Only generated at new locations, not replenished on revisit/load. HUD FOOD below 40% is a warning, below 20% is dangerous.
+Select food and hold right mouse for the time in its item definition. Walking and crouching are allowed. Sprinting, jumping, injury, climbing, sitting, grabs, switching or dropping items, menus, placement, and transitions interrupt the hold and retain the food. Release and press again to retry.
+
+The repair room stocks Canned Food (+40 satiety), Energy Bar (+20 satiety and +12 SAN), and Beef Jerky (+30 satiety and +8 SAN). Military Ration adds 70 satiety over a 4-second hold, Canned Peaches add 25 satiety and 20 SAN over 2 seconds, and Instant Coffee adds 5 satiety and boosts stamina recovery by 1.5× for 120 seconds over a 1-second hold. Coffee can be used at full satiety and refreshes the timer on repeat use. The boost multiplies the recovery rate after hunger and SAN adjustments. See [site loot tables](poi.md#site-loot-tables) for scavenging locations.
+
+### Treatment
+
+Medicine uses the same hold and interruption rules as food. With health missing, hold right mouse for 2 seconds with a Bandage, 4 seconds with a First Aid Kit, or 1 second with Painkillers. These restore 25% of maximum HP over 5 seconds, 70% over 10 seconds, and 30% over 60 seconds, respectively. Active treatments add together and continue through damage until they expire or health reaches maximum. Treatment leaves severed limbs as they are.
 
 Saved fields see below <Survival Status>.
 
@@ -93,4 +99,4 @@ FOOD decreases from 100 to 0 over 20 minutes of actual gameplay time. Below 40% 
 
 ### Survival Status
 
-2026-10-25 Survival Status: `PlayerSurvival` is the currently controlled body, saves `{hunger, starvation_elapsed}`, advances with player physics delta, searches ancestors for StartRun/POI/staging status and checks loading gate. Does not read accumulated day/night time or any candidate world. Full value 100/1200 seconds, zero value deducts 1 HP every 5 seconds independently, retains combat invincibility time and uses death entrance. Player advances before movement, below 40 stamina recovery multiplies by 0.5, below 20 prohibits sprinting, same tick effect. `PlayerConsumables` holds slot+Item ID+scene with one right click press, repeatedly checks ability and ownership before completing 2 seconds, removes one portion then replenishes nutrition. Must release to retry after interruption/completion. `FoodDefinition extends ItemDefinition` saves nutrition and eating time, `FoodCatalog` allows scene definition lookup, does not trust names or nutrition in saved data. Food uses Item identity/warehouse/physics/streamed snapshot. New game three food portions are independent of teaching repair character contract. Checkpoint v7 necessary `player.survival`; printed body v2 saves and swaps same survival, uncontrolled does not advance, reborn/new printed full value. VehicleSnapshot still v6, no format migration. Saving policy see [Save](saves.md).
+`PlayerSurvival` owns the controlled body's satiety, starvation progress, and SAN. It advances on gameplay time and checks tutorial preparation, POI transitions, and checkpoint staging/loading. `PlayerConsumables` tracks the slot, Item ID, and scene for one right-mouse press, validates the same item and the ability to use it, then consumes it before applying effects. The item's trusted scene definition supplies all values. Healing and the coffee bonus advance on player physics time and reset on respawn, body transfer, and checkpoint load. See the [save policy](saves.md#freeze-policy).

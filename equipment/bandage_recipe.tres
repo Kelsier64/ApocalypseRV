@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="RecipeDefinition" format=3]
+
+[ext_resource type="Script" path="res://equipment/recipe_definition.gd" id="recipe"]
+
+[resource]
+script = ExtResource("recipe")
+recipe_id = "bandage"
+display_name = "Bandage"
+scene_path = "res://props/medical/bandage.tscn"
+costs = {"Rubber & Plastic": 2, "Chemicals": 1}
+duration = 2.0
+power_cost = 0.5

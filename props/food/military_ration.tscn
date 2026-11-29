@@ -1,0 +1,100 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/food/military_ration.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="collision"]
+size = Vector3(0.17, 0.032, 0.25)
+
+[sub_resource type="StandardMaterial3D" id="mat0"]
+albedo_color = Color(0.467, 0.455, 0.396, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat1"]
+albedo_color = Color(0.408, 0.404, 0.329, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat2"]
+albedo_color = Color(0.545, 0.522, 0.447, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat3"]
+albedo_color = Color(0.569, 0.533, 0.459, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="StandardMaterial3D" id="mat4"]
+albedo_color = Color(0.333, 0.337, 0.267, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.83
+uv1_triplanar = true
+uv1_scale = Vector3(14, 14, 14)
+
+[sub_resource type="BoxMesh" id="mesh0"]
+material = SubResource("mat0")
+size = Vector3(0.169, 0.007, 0.247)
+
+[sub_resource type="BoxMesh" id="mesh1"]
+material = SubResource("mat1")
+size = Vector3(0.144, 0.03, 0.211)
+
+[sub_resource type="BoxMesh" id="mesh2"]
+material = SubResource("mat2")
+size = Vector3(0.15, 0.003, 0.017)
+
+[sub_resource type="BoxMesh" id="mesh3"]
+material = SubResource("mat2")
+size = Vector3(0.15, 0.003, 0.017)
+
+[sub_resource type="BoxMesh" id="mesh4"]
+material = SubResource("mat3")
+size = Vector3(0.071, 0.001, 0.046)
+
+[sub_resource type="BoxMesh" id="mesh5"]
+material = SubResource("mat4")
+size = Vector3(0.101, 0.001, 0.012)
+
+[node name="MilitaryRation" type="RigidBody3D"]
+mass = 0.6
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("collision")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Part1" type="MeshInstance3D" parent="Visuals"]
+mesh = SubResource("mesh0")
+
+[node name="Part2" type="MeshInstance3D" parent="Visuals"]
+mesh = SubResource("mesh1")
+
+[node name="Part3" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0.004, -0.113)
+mesh = SubResource("mesh2")
+
+[node name="Part4" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0.004, 0.113)
+mesh = SubResource("mesh3")
+
+[node name="Part5" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.018, 0.016, -0.021)
+mesh = SubResource("mesh4")
+
+[node name="Part6" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0.016, 0.065)
+mesh = SubResource("mesh5")

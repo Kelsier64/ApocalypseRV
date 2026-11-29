@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FoodDefinition" format=3]
+
+[ext_resource type="Script" path="res://core/food_definition.gd" id="definition"]
+
+[resource]
+script = ExtResource("definition")
+type_id = "canned_peaches"
+display_name = "Canned Peaches"
+weight = 0.4
+health = 40.0
+is_large = false
+requires_rv_connection = false
+scrap_yields = {}
+nutrition = 25.0
+san_recovery = 20.0
+eat_seconds = 2.0

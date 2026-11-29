@@ -1,6 +1,6 @@
 # 物資與材料擴充
 
-第 1 階段已實作並驗收，使用既有物品場景。現行材料、配方及物資表見[經濟](../systems/economy.md)與 [POI](../systems/poi.md#site-loot-tables)。第 2 階段的設計已定案、尚未動工，內容寫到可以直接分成 Codex 任務；第 3 階段還要再討論細節。
+第 1 階段已實作並驗收，使用既有物品場景。現行材料、配方及物資表見[經濟](../systems/economy.md)與 [POI](../systems/poi.md#site-loot-tables)。第 2 階段已開始分批實作。治療與食物已接入玩家流程，待試玩驗收，會在最後一批一起加入物資表。第 3 階段還要再討論細節。
 
 ## 第 2 階段
 
@@ -10,8 +10,8 @@
 
 - 場景根節點繼承 `Item`，用 `ItemDefinition`（食物用 `FoodDefinition`）寫名稱、尺寸、重量、耐久與 `scrap_yields`。名稱用下表的英文，必須唯一。
 - 登記到 `core/save_scene_catalog.gd`，背包圖示登記到 `core/inventory_item_icons.gd`。程式要比對名稱的物品，在 `core/item_names.gd` 加常數。
-- 模型：低模、低解析、冷灰低飽和、磨損。網路配發的物品（Field Telephone、Military Radio Pack、Military Ration 包裝）用冷戰年代的類比設備風格。模型與貼圖上不放可讀文字或提示，標籤做成磨損、無法辨識的樣子（CLAUDE.md 規則 1）。
-- 有清楚輪廓的物品走 agy 參考圖，再轉成 3D（`comfyui-image-to-3d`）。形狀簡單的（Bandage、Painkillers、Chemical Lightstick、Duct Tape、Extension Cord）可以直接手做低模。agy 只有 Claude 這邊能呼叫，Codex 不能生圖，所以參考圖要先準備好再交給 Codex。
+- 模型：低模、低解析、冷灰低飽和、磨損。網路配發的物品（Field Telephone、Military Radio Pack、Military Ration 包裝）用冷戰年代的類比設備風格。模型與貼圖上不放可讀文字或提示，標籤做成磨損、無法辨識的樣子。
+- 輪廓複雜的道具用 Codex ImageGen 做參考圖，再用 [影像轉 3D 流程](../guides/image-to-3d-workflow.md)製作。形狀簡單的道具與食品包裝可直接手做低模。
 - 完成後跑 `scripts/agent/item-index.ps1 -Write` 重新產生物品目錄。
 
 ### 新廢料
@@ -41,7 +41,7 @@
 
 ### 治療
 
-玩家目前不會自然回血，生命值只在換新身體時恢復。
+玩家沒有自然回血。治療品使用後在目前的身體上恢復生命值。
 
 - **只回生命值。** 斷肢只隨新身體復原，治療品不能接回。
 - **使用方式跟進食相同。** 選在手上，長按右鍵到時間就生效；受傷等會打斷進食的狀況也會打斷，被打斷不消耗物品。
@@ -120,15 +120,12 @@ Orbit 的 market 表、Mile End 的零食區也加入 Instant Coffee 與 Canned 
 - Dispatcher Black Box 延後，等「前任派遣員遺骸」與中繼站工作單一起做。
 - 依 [GDD](../../GDD.md) 排除油桶人與白影的偵測器，以及可充電的手電筒。
 
-### 建議的 Codex 分工
+### 第 2 階段交付順序
 
-依序或平行執行，每個任務各自的檔案不重疊；物資表統一放在最後一個任務，避免衝突。模型與圖示可以在各任務內做，也可以先另外做好再交給它們。
-
-1. **治療**：治療系統（`player/player_consumables.gd` 一帶）、Bandage 與配方、First Aid Kit、Painkillers。測試：回血量與時間讀自物品定義、被打斷不消耗、滿血不能用、斷肢不恢復。
-2. **照明**：Road Flare 與配方、Chemical Lightstick，以及黑影的光照判定。測試：點燃後的時間、丟出後繼續燒、範圍內的黑影會發狂。
-3. **野外修補**：Duct Tape 與 Tire Patch Kit 的 H 維修、兩個配方，同步改 GDD 第 3 節與 RV 系統文件。測試：只修受損未毀的車板、輪胎與爆胎回滿、車要停住、不耗材料。
-4. **食物**：三件食物與 Instant Coffee 的限時耐力效果。
-5. **廢料與物資表**：17 件新廢料、Propane Tank 的爆炸、Raker remains 的產出、上面整張物資表、Circuit Board Rack 的 services 房擺放。測試：新場景都已登記、每件廢料有對應產出、物資表引用的場景都存在、同一種子結果相同。最後重新產生物品目錄，並更新 [POI](../systems/poi.md#site-loot-tables)、[物品](../systems/items.md)與[經濟](../systems/economy.md)文件。
+1. **治療與食物**。共用手持消耗品流程，已實作，待[試玩](../../tests/playgrounds/loot_expansion_playground.tscn)。
+2. **照明**。Road Flare 與配方、Chemical Lightstick，以及黑影的光照判定。測試點亮後的時間、丟出後繼續亮、範圍內的黑影會發狂。
+3. **野外修補**。Duct Tape 與 Tire Patch Kit 的 H 維修、兩個配方和車體規則。測試只修受損未毀的車板、輪胎與爆胎回滿、車要停住、不耗材料。
+4. **廢料與物資表**。17 件新廢料、Propane Tank 的爆炸、Raker remains 的產出、各場址物資表及 Circuit Board Rack 的 services 房擺放。測試回收產出、場景登記與同種子抽取。重新產生物品目錄，並更新 [POI](../systems/poi.md#site-loot-tables)、[物品](../systems/items.md)與[經濟](../systems/economy.md)文件。
 
 每個任務完成後，用對應的試玩場交給使用者實機確認。
 

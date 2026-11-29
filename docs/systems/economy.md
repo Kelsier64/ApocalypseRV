@@ -105,6 +105,7 @@ Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and el
 - Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, bed
 - Tools: Flashlight, electronic compass, wilderness terminal, shortwave radio, in-car dispatch speaker
 - Weapons: Handgun, handgun ammunition
+- Medical: [Bandage](../../equipment/bandage_recipe.tres)
 - Player Body for revival (see [player](player.md))
 
 Wheel costs 8 Metal Parts and 2 Rubber & Plastic. Battery and Large Capacity Battery add 2 and 4 Chemicals respectively. Pistol Ammo costs 4 Metal Parts and 2 Chemicals. Flashlight, Electronic Compass, and Shortwave Radio add 1 Rubber & Plastic each. Field Terminal adds 2. Player Body costs 20 Metal Parts, 10 Electronic Scrap, and 10 Unknown Material.

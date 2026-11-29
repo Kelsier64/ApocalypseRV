@@ -114,8 +114,9 @@ func _show_on_foot_hints(obj: Node) -> void:
 			bindings["RMB"] = "Read terminal"
 		elif player.weapon.can_use():
 			bindings["RMB"] = "Hold to aim"
-		elif player.consumables.can_eat(player):
-			bindings["RMB"] = "Hold to eat"
+		else:
+			var use_hint: String = player.consumables.use_hint(player)
+			if not use_hint.is_empty(): bindings["RMB"] = use_hint
 	if bindings.is_empty():
 		_control_hints.hide()
 	else:

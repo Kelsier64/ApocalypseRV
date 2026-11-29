@@ -110,6 +110,12 @@ func _check_loot(items: Dictionary) -> void:
 		check(items.has(path) and items[path].definition is FoodDefinition and not items[path].large, "FoodCatalog requires a small Item with a FoodDefinition: " + path)
 	for path in FoodCatalog.DEFINITIONS:
 		check(food_seen.has(path), "FoodCatalog definition is absent from its scene pool: " + path)
+	for path in items:
+		if items[path].definition is MedicalDefinition:
+			check(PlayerConsumables.MEDICINE.get(path) == items[path].definition and not items[path].large,
+				"Treatment must use the small scene Item's MedicalDefinition: " + path)
+	for path in PlayerConsumables.MEDICINE:
+		check(items.has(path) and items[path].definition is MedicalDefinition, "Treatment must reference a medical Item: " + path)
 	var loot_seen := {}
 	for path in ScavengeLoot.SCENES:
 		check(not loot_seen.has(path), "Duplicate ScavengeLoot scene: " + path)

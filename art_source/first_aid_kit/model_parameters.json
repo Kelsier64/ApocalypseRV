@@ -1,0 +1,67 @@
+{
+  "source_sha256": "8d0b6e63622792d8dcce4a3c06b728e26ffdc2bcc5326fd49df3d8b5164f9a2e",
+  "size_m": [
+    0.26,
+    0.09,
+    0.17
+  ],
+  "origin": "center",
+  "rotation_y_degrees": 0,
+  "fit_scale_xyz": [
+    0.2582157226240913,
+    0.2962776838825135,
+    0.20396112667926136
+  ],
+  "collapsed_tangents_repaired": 0,
+  "gltfpack_version": "gltfpack 1.3",
+  "asset": "first_aid_kit",
+  "up": "+Y",
+  "front_intended": "+Z",
+  "raw_triangles": 50000,
+  "triangles": 5000,
+  "vertices": 6233,
+  "final_sha256": "6dadb7eed40d26b3585190b7257e67bd0b339d68a8e472a29dcb2912c8f33e8a",
+  "texture_sha256": [
+    "3eccc8464fa62b103ff598bd7bbf5cf2c78b2292a7827bba203c1af1e650de0f",
+    "a863f6f6e447c96feb68f6ef458a6259fb2f26cdc30e40a39129e70e38e060f2",
+    "b12443fe76c79877a0471d867faa3db1eb8c572e95594cefc9df7f427f6b870c"
+  ],
+  "gltfpack_args": [
+    "-si",
+    "0.1",
+    "-se",
+    "0.025",
+    "-sp",
+    "-sv",
+    "-noq",
+    "-kn",
+    "-km"
+  ],
+  "bounds_min_m": [
+    -0.12999999523162842,
+    -0.04500000178813934,
+    -0.08500000089406967
+  ],
+  "bounds_max_m": [
+    0.12999999523162842,
+    0.04500000178813934,
+    0.08500000089406967
+  ],
+  "topology": {
+    "weld_m": 1e-06,
+    "boundary_edges": 0,
+    "nonmanifold_edges": 0,
+    "duplicate_triangles": 0,
+    "zero_area_triangles": 0
+  },
+  "visual_review": "required",
+  "source_path": ".godot/art-work/first_aid_kit/run-01/generation/raw.glb",
+  "generation": {
+    "profile": "trellis-single-1024-50k",
+    "profile_sha256": "094ba479c7a9b5e78c0f71231c4e26a89c063305efe0e0733c158c50e23ad3d2",
+    "seed": 42,
+    "resolution": 1024,
+    "prompt_id": "3902f8f9-a4e0-4034-b2f2-0dad06aab7ab",
+    "reference_sha256": "532802b67ce1f98a727d1b020a64856030be7b135148342438b606f02f2acd7d"
+  }
+}
