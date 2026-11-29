@@ -78,4 +78,5 @@ Solo project, trunk-based by default; a large change goes through a worktree and
 
 - Keep scene modeling and 3D integration in the main agent.
 - **Use agy (Antigravity CLI, Gemini) only to generate images** (reference images, textures, concept art, icons). Claude has no image generator and local ComfyUI has no text-to-image model. Run it in an empty folder outside the repo and read the result before use; [reference images](.claude/skills/comfyui-image-to-3d/references/reference-images.md) has the tested call and checks.
+- **Use Codex (OpenAI, through the Codex desktop app's CLI) for web research when the user asks for it** or wants a second model to cross-check a search. Load `codex-research`; it runs read-only with live web search outside the repo. Verify key claims before reporting them.
 

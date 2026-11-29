@@ -12,10 +12,10 @@ Keep Claude Code configuration and instructions in their own files.
 | Piece | Where | Rule |
 |---|---|---|
 | Project instructions | `CLAUDE.md` | Claude Code's entry point |
-| Skills | `.claude/skills/<name>/SKILL.md` | Every Claude Code skill has a row in CLAUDE.md's Skills table |
+| Skills | `.claude/skills/<name>/SKILL.md` | The description says when to load it; CLAUDE.md names a skill only where a rule depends on it |
 | Hooks | `.claude/settings.json` | Run `scripts/agent/session-context.ps1`, `guard-edit.ps1`, `check-staged.ps1` (which calls `check-docs.ps1` on staged docs). Keep the bash prefilter so unrelated calls stay cheap |
 | MCP servers | `.mcp.json` | Blender (`mcp-for-blender`, safe mode) |
-| User-level, outside the repo | `~/.claude/skills/` | Keep empty for this project: a user skill overrides a project skill of the same name, so `co-lead` and `agy` live in `.claude/skills/` |
+| User-level, outside the repo | `~/.claude/skills/` | Keep empty for this project: a user skill overrides a project skill of the same name, so `co-lead`, `agy` and `codex-research` live in `.claude/skills/` |
 
 Use only these entry points for agent guidance. Exclude `AGENTS.md`, `.agents/`, and `.codex/` from routine reads and searches. Keep reusable project tools in `scripts/`.
 
