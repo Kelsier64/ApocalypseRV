@@ -85,6 +85,30 @@ if ($docFiles.Count) {
     if ($docProblems.Count) { $warnings.Add("docs check: $($docProblems -join ' | ')") }
 }
 
+# CLAUDE.md "Hard Rules"/"Git" and AGENTS.md "Project rules" carry the same rules for two harnesses:
+# warn when a commit changes those sections on one side only.
+$sharedSections = @{ 'CLAUDE.md' = @('Hard Rules', 'Git'); 'AGENTS.md' = @('Project rules') }
+$mirror = @{ 'CLAUDE.md' = 'AGENTS.md'; 'AGENTS.md' = 'CLAUDE.md' }
+foreach ($name in @($sharedSections.Keys)) {
+    if (-not $files.Contains($name) -or $files.Contains($mirror[$name])) { continue }
+    $lines = @(Get-Content -LiteralPath (Join-Path $root $name) -Encoding utf8 -ErrorAction SilentlyContinue)
+    $section = @{}
+    $current = ''
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '^##\s+(.+?)\s*$') { $current = $Matches[1] }
+        $section[$i + 1] = $current
+    }
+    $touched = [Collections.Generic.HashSet[string]]::new()
+    foreach ($line in Get-GitList @('diff', 'HEAD', '--unified=0', '--', $name)) {
+        if ($line -notmatch '^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@') { continue }
+        $start = [int]$Matches[1]
+        $count = if ($Matches[2]) { [int]$Matches[2] } else { 1 }
+        foreach ($n in $start..($start + [Math]::Max($count, 1) - 1)) { if ($section[$n]) { [void]$touched.Add($section[$n]) } }
+    }
+    $hit = @($touched | Where-Object { $_ -in $sharedSections[$name] })
+    if ($hit.Count) { $warnings.Add("$name changes shared rules ($($hit -join ', ')) without $($mirror[$name]); mirror the change for the other harness, or confirm it applies to one only") }
+}
+
 $message = ''
 if ($blocked.Count) { $message += "Must not be committed (fix it, or keep it in .godot/ or another ignored path and unstage it): $($blocked -join '; '). " }
 if ($warnings.Count) { $message += "Review before committing: $($warnings -join '; ')." }

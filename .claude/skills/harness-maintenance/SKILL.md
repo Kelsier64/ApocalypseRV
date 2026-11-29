@@ -17,7 +17,7 @@ Keep Claude Code configuration and instructions in their own files.
 | MCP servers | `.mcp.json` | Blender (`mcp-for-blender`, safe mode) |
 | User-level, outside the repo | `~/.claude/skills/` | Keep empty for this project: a user skill overrides a project skill of the same name, so `co-lead`, `agy` and `codex` live in `.claude/skills/` |
 
-Use only these entry points for agent guidance. Exclude `AGENTS.md`, `.agents/`, and `.codex/` from routine reads and searches; read them only when a task delegated through the `codex` skill depends on what they tell Codex. Keep reusable project tools in `scripts/`.
+Use only these entry points for agent guidance. Exclude `AGENTS.md` and `.codex/` from routine reads and searches; read them only when a task delegated through the `codex` skill depends on what they tell Codex, or when a shared rule changes (below). Keep reusable project tools in `scripts/`.
 
 ## Put content in the right place
 
@@ -25,6 +25,8 @@ Use only these entry points for agent guidance. Exclude `AGENTS.md`, `.agents/`,
 - **Skill**: a workflow needed only sometimes. The description says what it does and when to load it, with the words a request would use. Keep the body under ~200 lines; move details to `references/`, one level deep.
 - **Script**: facts that drift (versions, test counts, branch state) come from `session-context.ps1`, never from prose.
 - **Hook**: only rules that must never break. A hook that blocks must say why and what to do instead.
+
+`CLAUDE.md` "Hard Rules" and "Git" are mirrored in `AGENTS.md` "Project rules" for Codex. When you change one, carry the change into the other if it applies to both harnesses; `check-staged.ps1` warns when a commit changes one side only.
 
 When agents keep failing at something, fix it at the narrowest level that works: the relevant skill, then CLAUDE.md, then a hook.
 

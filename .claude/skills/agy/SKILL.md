@@ -1,12 +1,14 @@
 ---
 name: agy
-description: Delegate work to Google Antigravity CLI (agy) — a second coding agent running Gemini (and other) models. Use when the user asks to "use agy / Antigravity / Gemini", wants a second opinion or independent code review, wants a task run in parallel by another agent, or wants to compare answers across models. Not for controlling the Antigravity desktop IDE.
+description: Drive Google Antigravity CLI (agy, Gemini) to generate images — reference images, textures, concept art, icons — which Claude and local ComfyUI cannot. Load before any image generation. Use agy for other work (a review, a second opinion, comparing models) only when the user names agy, Antigravity or Gemini; otherwise reviews and parallel tasks go to Codex. Not for controlling the Antigravity desktop IDE.
 ---
 
 # Antigravity CLI (agy)
 
 agy is a separate agent CLI already installed and signed in on this machine (Windows).
 You drive it in **print mode**: one prompt in, one JSON result out. It runs as a separate agent: it can read and edit files and run commands in its own workspace, so give it scope on purpose.
+
+**Scope.** Its job here is images: follow [reference images](../comfyui-image-to-3d/references/reference-images.md) for the tested call (`--mode auto` in an empty folder outside the repo) and the checks on the result. The sections below are the general calling rules. Use the read-only and review patterns only when the user named agy or Gemini for that task.
 
 ## Locate the binary
 

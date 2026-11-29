@@ -20,7 +20,7 @@ Ask when the goal is unclear or a design decision needs the user's confirmation;
 
 ## Delegate
 
-Once the plan is agreed, propose each independent, self-contained task as its own session (`start_session`) for the user to start, with a brief that names the files and what done looks like. Use an Explore subagent for broad searches. Otherwise follow the project's rules on what goes where. Do the work yourself when it is small or needs this conversation's context.
+Once the plan is agreed, route each independent task by the Delegation table in CLAUDE.md: Codex by default for settled, self-contained work, a Claude session only when the user asks for one. Offer it with one card as CLAUDE.md describes. Use an Explore subagent for broad searches. Do the work yourself when it is small or needs this conversation's context.
 
 ## Communication
 

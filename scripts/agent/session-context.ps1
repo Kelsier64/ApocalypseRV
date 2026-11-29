@@ -49,6 +49,12 @@ if ($lastFull) {
         $summary = "$(@($ran | Where-Object status -eq 'PASS').Count)/$(@($report.selected).Count) passed"
         if ($failed.Count) { $summary += "; failed: $($failed -join ', ')" }
         if ($notRun.Count) { $summary += "; not run: $($notRun -join ', ')" }
+        # An old result reads like a current one; say so when it no longer describes HEAD.
+        $behind = 0
+        if ($commit -and $commit -ne $head) { [void][int]::TryParse((Get-Git @('rev-list', '--count', "$($report.metadata.commit)..HEAD")), [ref]$behind) }
+        $days = 0
+        try { $days = [int]((Get-Date) - [datetime]::ParseExact($stamp, 'yyyyMMdd-HHmmss', $null)).TotalDays } catch {}
+        if ($behind -gt 20 -or $days -gt 3) { $summary += " -- STALE ($behind commits and $days days behind HEAD; rerun scripts/test.ps1 before relying on it)" }
         $lines.Add("- Last full local test run ($stamp, $state): $summary")
     } catch { $lines.Add("- Last full local test run: unreadable report in $($lastFull.Name)") }
 } else {
