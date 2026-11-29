@@ -8,9 +8,12 @@
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/industrial_valve.tscn" id="5"]
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/old_exhaust_muffler.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://props/battery.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/empty_ammo_crate.tscn" id="empty_ammo_crate"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/plastic_water_drum.tscn" id="plastic_water_drum"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/propane_tank.tscn" id="propane_tank"]
 
 [resource]
 script = ExtResource("table")
-common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4")])
-uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6")])
+common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("empty_ammo_crate")])
+uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6"), ExtResource("plastic_water_drum"), ExtResource("propane_tank")])
 rare = Array[PackedScene]([ExtResource("7")])

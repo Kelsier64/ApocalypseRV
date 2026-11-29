@@ -1,0 +1,123 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/extension_cord.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.293, 0.094, 0.274)
+
+[sub_resource type="StandardMaterial3D" id="amber"]
+albedo_color = Color(0.49, 0.36, 0.25, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.19, 0.2, 0.2, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.26, 0.27, 0.26, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rim"]
+albedo_color = Color(0.55, 0.57, 0.55, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="TorusMesh" id="Coil0Mesh"]
+material = SubResource("amber")
+inner_radius = 0.1
+outer_radius = 0.119
+rings = 24
+ring_segments = 8
+
+[sub_resource type="BoxMesh" id="TieMesh"]
+material = SubResource("ink")
+size = Vector3(0.025, 0.073, 0.032)
+
+[sub_resource type="BoxMesh" id="SocketMesh"]
+material = SubResource("rubber")
+size = Vector3(0.083, 0.044, 0.065)
+
+[sub_resource type="BoxMesh" id="SocketFaceMesh"]
+material = SubResource("ink")
+size = Vector3(0.007, 0.036, 0.055)
+
+[sub_resource type="BoxMesh" id="PlugMesh"]
+material = SubResource("rubber")
+size = Vector3(0.054, 0.044, 0.049)
+
+[sub_resource type="BoxMesh" id="Prong0Mesh"]
+material = SubResource("rim")
+size = Vector3(0.007, 0.021, 0.016)
+
+[node name="ExtensionCord" type="RigidBody3D"]
+mass = 1.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Coil0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.021, 0)
+mesh = SubResource("Coil0Mesh")
+
+[node name="Coil1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.006, -0.005, -0.003)
+mesh = SubResource("Coil0Mesh")
+
+[node name="Coil2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.004, 0.01, 0.006)
+mesh = SubResource("Coil0Mesh")
+
+[node name="Coil3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.009, 0.025, 0.001)
+mesh = SubResource("Coil0Mesh")
+
+[node name="Tie" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.087, 0.008, 0.088)
+rotation_degrees = Vector3(0, -38, 0)
+mesh = SubResource("TieMesh")
+
+[node name="Socket" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.097, 0.016, 0.08)
+rotation_degrees = Vector3(0, -17, 0)
+mesh = SubResource("SocketMesh")
+
+[node name="SocketFace" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.128, 0.017, 0.089)
+rotation_degrees = Vector3(0, -17, 0)
+mesh = SubResource("SocketFaceMesh")
+
+[node name="Plug" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.057, -0.006, -0.102)
+rotation_degrees = Vector3(0, -13, 0)
+mesh = SubResource("PlugMesh")
+
+[node name="Prong0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.071, -0.007, -0.129)
+rotation_degrees = Vector3(0, -8, 0)
+mesh = SubResource("Prong0Mesh")
+
+[node name="Prong1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.048, -0.007, -0.129)
+rotation_degrees = Vector3(0, -8, 0)
+mesh = SubResource("Prong0Mesh")

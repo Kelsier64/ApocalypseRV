@@ -14,6 +14,8 @@ const DURATION := 8.0
 const MAX_LANDINGS := 5
 ## About the ring length of one landing divided by three overlapping voices.
 const LANDING_SPACING := 0.14
+var blast_scale := 1.0
+var fragment_color := Color.TRANSPARENT
 var age := 0.0
 var last_landing := -INF
 var flash: OmniLight3D
@@ -46,7 +48,7 @@ func _ready() -> void:
 	flash = OmniLight3D.new()
 	flash.name = "FireLight"
 	flash.light_color = Color(1, .51, .14)
-	flash.omni_range = 8.0
+	flash.omni_range = 8.0 * blast_scale
 	flash.light_energy = 7.0
 	# A single short-lived shadowed light avoids illuminating a sealed room.
 	flash.shadow_enabled = true
@@ -98,14 +100,14 @@ func _update_visuals() -> void:
 	var expansion := 1.0 - exp(-age * 24.0)
 	var fire_scale := 1.0 + expansion * .55
 	get_node("FuelFire").scale = Vector3(fire_scale, fire_scale, fire_scale)
-	get_node("FuelFire").position.y = 1.25 * fire_scale + expansion * 1.3
+	get_node("FuelFire").position.y = (1.25 * fire_scale + expansion * 1.3) * blast_scale
 	# The baked plume keeps rising gently while its last frames disperse.
-	get_node("RollingSoot").position.y = 3.75 + (1.0 - exp(-age * 8.0)) * 1.3 + maxf(0.0, age - .5) * .25
+	get_node("RollingSoot").position.y = (3.75 + (1.0 - exp(-age * 8.0)) * 1.3 + maxf(0.0, age - .5) * .25) * blast_scale
 	dust_material.set_shader_parameter("age", age)
 	dust_material.set_shader_parameter("heat", 0.0)
 	core.visible = age < .16
 	if core.visible:
-		core.scale = Vector3.ONE * lerpf(.35, 1.6, clampf(age / .10, 0, 1))
+		core.scale = Vector3.ONE * lerpf(.35, 1.6, clampf(age / .10, 0, 1)) * blast_scale
 		core.material_override.set_shader_parameter("opacity", pow(maxf(0, 1.0 - age / .16), 2.0) * .55)
 	flash.light_energy = 7.0 * exp(-age * 13.0) + 1.4 * maxf(0.0, 1.0 - age / .85)
 	flash.visible = age < .85
@@ -122,7 +124,7 @@ func _add_volume(label: String, material: ShaderMaterial) -> void:
 	# Real 3D proxy bounds cover all shader samples, including an eye inside it.
 	# A flat billboard can be clipped before its fragment shader even runs.
 	var volume := BoxMesh.new()
-	var size := 5.0 if is_fire else 10.0
+	var size := (5.0 if is_fire else 10.0) * blast_scale
 	volume.size = Vector3.ONE * size
 	material.set_shader_parameter("volume_size", size)
 	mesh.mesh = volume
@@ -130,7 +132,7 @@ func _add_volume(label: String, material: ShaderMaterial) -> void:
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Fire uses tight 4 m / +1 m framing; soot uses 8 m / +3 m. Both at 1.25x.
 	add_child(mesh)
-	mesh.global_position = global_position + Vector3.UP * (1.25 if is_fire else 3.75)
+	mesh.global_position = global_position + Vector3.UP * (1.25 if is_fire else 3.75) * blast_scale
 
 func _entity_domain(node: Node) -> Node:
 	var cursor := node
@@ -170,19 +172,19 @@ func _add_ground_wave() -> void:
 	ground_anchor.global_position = hit.position + hit.normal * .045
 	ground_anchor.quaternion = Quaternion(Vector3.UP, hit.normal)
 	var dust := _burst("SurfaceDust", 14, 1.65, quad, 2.4, 4.6)
-	dust.position = ground_anchor.position + Vector3.UP * .12
+	dust.position = ground_anchor.position + Vector3.UP * .12 * blast_scale
 	dust.material_override = dust_material
 	dust.direction = Vector3.RIGHT
 	dust.spread = 180; dust.flatness = 1.0
 	dust.gravity = Vector3(0, .28, 0)
 	dust.damping_min = 3.5; dust.damping_max = 5.0
-	dust.scale_amount_min = .35; dust.scale_amount_max = .6
+	dust.scale_amount_min = .35 * blast_scale; dust.scale_amount_max = .6 * blast_scale
 	dust.scale_amount_curve = _curve([Vector2(0,.25), Vector2(.18,.8), Vector2(1,2.3)])
 	dust.color_ramp = _alpha([.65, .5, .20, 0.0])
 
 func _add_sparks_and_fragments() -> void:
 	var spark_mesh := QuadMesh.new()
-	spark_mesh.size = Vector2(.025, .14)
+	spark_mesh.size = Vector2(.025, .14) * blast_scale
 	var sparks := _burst("HotSparks", 10, 1.05, spark_mesh, 4.5, 9.0)
 	sparks.material_override = _flash_material()
 	sparks.material_override.set_shader_parameter("velocity_aligned", true)
@@ -197,19 +199,25 @@ func _add_sparks_and_fragments() -> void:
 		var original := meshes[index] as MeshInstance3D
 		var mesh := original.duplicate() as MeshInstance3D
 		add_child(mesh)
+		mesh.scale *= blast_scale
 		var is_lid := mesh.name == "BarrelLid"
 		var angle := float(index) * TAU / maxf(meshes.size(), 1) + randf_range(-.25, .25)
 		var outward := Vector3(cos(angle), 0, sin(angle))
-		mesh.global_position = global_position + outward * .22 + Vector3.UP * (.25 if is_lid else randf_range(-.15, .25))
+		var offset := outward * .22 + Vector3.UP * (.25 if is_lid else randf_range(-.15, .25))
+		mesh.global_position = global_position + offset * blast_scale
 		mesh.rotation = Vector3(randf_range(-.7,.7), angle, randf_range(-.7,.7))
 		var materials: Array[StandardMaterial3D] = []
 		for surface in mesh.mesh.get_surface_count():
 			var source_material := mesh.get_active_material(surface) as StandardMaterial3D
 			if source_material != null:
 				var material := source_material.duplicate() as StandardMaterial3D
+				if fragment_color.a > 0.0:
+					material.albedo_texture = null
+					material.albedo_color = fragment_color
 				mesh.set_surface_override_material(surface, material)
 				materials.append(material)
-		fragments.append({"mesh": mesh, "velocity": outward * randf_range(1.2, 3.6) + Vector3.UP * (6.4 if is_lid else randf_range(3.1, 5.4)), "spin": Vector3(randf_range(2, 6), randf_range(-4, 4), randf_range(2, 6)), "radius": .10 if is_lid else .07, "rest_yaw": angle, "landed": false, "settled": false, "bounces": 0, "materials": materials})
+		var velocity := outward * randf_range(1.2, 3.6) + Vector3.UP * (6.4 if is_lid else randf_range(3.1, 5.4))
+		fragments.append({"mesh": mesh, "velocity": velocity * sqrt(blast_scale), "spin": Vector3(randf_range(2, 6), randf_range(-4, 4), randf_range(2, 6)), "radius": (.10 if is_lid else .07) * blast_scale, "rest_yaw": angle, "landed": false, "settled": false, "bounces": 0, "materials": materials})
 	model.free()
 
 func _play_metal_landing(at: Vector3, speed: float) -> void:
@@ -235,12 +243,12 @@ func _burst(label: String, count: int, duration: float, particle_mesh: Mesh, min
 	burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	burst.direction = Vector3.UP
 	burst.spread = 180
-	burst.initial_velocity_min = min_speed
-	burst.initial_velocity_max = max_speed
+	burst.initial_velocity_min = min_speed * blast_scale
+	burst.initial_velocity_max = max_speed * blast_scale
 	burst.angle_min = -180; burst.angle_max = 180
 	burst.angular_velocity_min = -35; burst.angular_velocity_max = 35
 	burst.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	burst.emission_sphere_radius = .20
+	burst.emission_sphere_radius = .20 * blast_scale
 	add_child(burst)
 	burst.emitting = true
 	return burst

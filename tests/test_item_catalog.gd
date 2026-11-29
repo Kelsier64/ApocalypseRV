@@ -141,6 +141,23 @@ func _check_scrap_signatures(items: Dictionary) -> void:
 		"dented_paint_bucket": [ItemNames.CHEMICALS, ItemNames.RUBBER_PLASTIC],
 		"medical_tin": [ItemNames.CHEMICALS],
 		"salvaged_motor": [ItemNames.METAL_PARTS, ItemNames.ELECTRONIC_SCRAP],
+		"corroded_car_battery": [ItemNames.CHEMICALS, ItemNames.METAL_PARTS],
+		"alternator": [ItemNames.METAL_PARTS, ItemNames.ELECTRONIC_SCRAP],
+		"seat_cushion": [ItemNames.RUBBER_PLASTIC],
+		"cracked_headlight": [ItemNames.ELECTRONIC_SCRAP, ItemNames.RUBBER_PLASTIC],
+		"bald_tire": [ItemNames.RUBBER_PLASTIC],
+		"extension_cord": [ItemNames.ELECTRONIC_SCRAP, ItemNames.RUBBER_PLASTIC],
+		"cleaning_supplies_jug": [ItemNames.CHEMICALS],
+		"propane_tank": [ItemNames.UNREFINED_FUEL],
+		"plastic_water_drum": [ItemNames.RUBBER_PLASTIC],
+		"field_telephone": [ItemNames.ELECTRONIC_SCRAP],
+		"empty_ammo_crate": [ItemNames.METAL_PARTS],
+		"gas_mask": [ItemNames.RUBBER_PLASTIC, ItemNames.CHEMICALS],
+		"military_radio_pack": [ItemNames.ELECTRONIC_SCRAP],
+		"circuit_board_rack": [ItemNames.ELECTRONIC_SCRAP, ItemNames.METAL_PARTS],
+		"pharmacy_bottles": [ItemNames.CHEMICALS],
+		"cash_register": [ItemNames.ELECTRONIC_SCRAP, ItemNames.METAL_PARTS],
+		"vending_machine_core": [ItemNames.METAL_PARTS, ItemNames.ELECTRONIC_SCRAP],
 	}
 	for slug in signatures:
 		var path := "res://props/scavenge_loot/%s.tscn" % slug
@@ -152,6 +169,9 @@ func _check_scrap_signatures(items: Dictionary) -> void:
 	for path in items:
 		if items[path].scrap_yields.has(ItemNames.UNKNOWN_MATERIAL):
 			check(path == "res://props/corpse.tscn", "Only remains yield Unknown Material: " + path)
+	var remains: Dictionary = items["res://props/corpse.tscn"].scrap_yields
+	check(remains.has_all([ItemNames.UNKNOWN_MATERIAL, ItemNames.UNREFINED_FUEL]) and remains.size() == 2, "Raker remains yield anomalous matter and fuel")
+	check(remains[ItemNames.UNKNOWN_MATERIAL].y < CorpseProp.PLAYER_ANOMALOUS_YIELD, "Player remains return more Unknown Material than Raker remains")
 
 func _check_loot_tables(items: Dictionary) -> void:
 	var wild_materials := {}
@@ -162,6 +182,8 @@ func _check_loot_tables(items: Dictionary) -> void:
 		if table == null: continue
 		for scene in table.scenes():
 			check(SaveSceneCatalog.resolve(scene.resource_path, "item") != null, "Loot table lists a registered Item: " + scene.resource_path)
+			if scene.resource_path == ScavengeLoot.CIRCUIT_BOARD_RACK:
+				check(file == "bunker_deep.tres" and scene in table.uncommon, "Circuit Board Rack only rolls in the deep bunker table")
 			if items.has(scene.resource_path):
 				for material in items[scene.resource_path].scrap_yields: wild_materials[material] = true
 		var a := RandomNumberGenerator.new()

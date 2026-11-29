@@ -199,6 +199,19 @@ func check_pistol_viewmodel() -> void:
 	observer.queue_free()
 	await steps()
 
+func check_explosive_cargo_hit() -> void:
+	for path in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE]:
+		clear_bag()
+		add_pistol(1)
+		var cargo: OilBarrel = load(path).instantiate()
+		cargo.freeze = true
+		cargo.position = actor.camera.global_position - actor.camera.global_basis.z * 5.0
+		world.add_child(cargo)
+		await steps()
+		check(actor.weapon.try_fire() and rounds() == 0 and cargo._explosion_queued, "Direct pistol hit ignites " + cargo.item_name)
+		await steps()
+		check(not is_instance_valid(cargo), "Shot explosive cargo is consumed only once")
+
 func run() -> void:
 	root.size = Vector2i(1280, 720)
 	world = Node3D.new()
@@ -373,6 +386,7 @@ func run() -> void:
 	check(rounds() == before and not actor.weapon.start_reload(), "Settings protects gameplay input and reload")
 	actor.set_settings_open(false)
 	actor._unhandled_input(mouse(MOUSE_BUTTON_LEFT, false))
+	await check_explosive_cargo_hit()
 	world.free()
 	if failures.is_empty():
 		print("PASS: pistol ammunition conservation, reload interruption, input, cooldown and capability gates")

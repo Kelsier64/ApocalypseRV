@@ -68,7 +68,21 @@ static func _visit(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, 
 	_check_reception_exit(room, player, check)
 	var original_layout: Dictionary = room.layout.duplicate(true)
 	var first := room.snapshot()
-	check.call(first.actors.size() >= 2 and first.actors.size() <= 4 and first.caches.size() == 1, "Fresh megashelter contains only two-to-four loose supplies and one cache")
+	var racks := 0
+	for item in room.entities.get_children():
+		if not item is Item or item.scene_file_path != ScavengeLoot.CIRCUIT_BOARD_RACK: continue
+		racks += 1
+		var services := false
+		for index in room.rooms.size():
+			var module: PoiRoom = room.rooms[index]
+			if not module.occupancy().grow(0.01).has_point(module.to_local(item.global_position)): continue
+			var definition := InteriorLayout.definition(room.layout, index, room.profile)
+			services = definition.id in [&"services", &"services_large"]
+			break
+		check.call(services, "Circuit Board Rack appears on the Megashelter services room floor")
+	var loose_count: int = first.actors.size() - racks
+	check.call(loose_count >= 2 and loose_count <= 4 and first.caches.size() == 1 and racks <= 1,
+		"Fresh megashelter contains two-to-four loose supplies, one cache and at most one services rack")
 	check.call(CheckpointSchema.poi_error({site.id: first}).is_empty(), "Checkpoint schema accepts a complete megashelter snapshot")
 	var rejected := first.duplicate(true)
 	rejected.layout.profile = "unknown"

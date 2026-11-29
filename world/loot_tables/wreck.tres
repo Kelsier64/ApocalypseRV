@@ -8,9 +8,16 @@
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/industrial_valve.tscn" id="5"]
 [ext_resource type="PackedScene" path="res://props/wheel.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://props/engine_repair_kit.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/corroded_car_battery.tscn" id="corroded_car_battery"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/seat_cushion.tscn" id="seat_cushion"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/cracked_headlight.tscn" id="cracked_headlight"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/bald_tire.tscn" id="bald_tire"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/alternator.tscn" id="alternator"]
+[ext_resource type="PackedScene" path="res://props/repair/tire_patch_kit.tscn" id="tire_patch_kit"]
+[ext_resource type="PackedScene" path="res://props/lighting/road_flare.tscn" id="road_flare"]
 
 [resource]
 script = ExtResource("table")
-common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4")])
-uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6")])
+common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("corroded_car_battery"), ExtResource("seat_cushion"), ExtResource("cracked_headlight"), ExtResource("bald_tire")])
+uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6"), ExtResource("alternator"), ExtResource("tire_patch_kit"), ExtResource("road_flare")])
 rare = Array[PackedScene]([ExtResource("7")])

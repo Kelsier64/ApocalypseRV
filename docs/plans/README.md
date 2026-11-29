@@ -13,7 +13,7 @@
 | [世界生成重構](world-generation-overhaul.md) | 旅程編排、橋、生態分層與倒樹規則已定，尚未動工；施工走 worktree 加 PR | 階段 0 基準與工具到階段 9 湖泊與長途驗收；階段 5 用沙地枯木林驗收生態架構 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 深度物資與大獎已完成 | 3D 模型自動化測試、家具擺放規則與程序化擺放、遭遇修正、Raker 蟄伏與巡邏 |
-| [物資擴充](loot-expansion.md) | 第 1 階段已驗收；第 2 階段的治療、食物、照明和野外修補已實作，待試玩；第 3 階段待細談 | 第 2 階段的廢料和物資表；第 3 階段可修復的野外設備 |
+| [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
 | [持物握法原型](hand-grip-archetypes.md) | 設計已定，尚未動工；之後交給 Codex | 階段 1 圓柱包握與手腕朝向；階段 2 捏握與托握 |
 | [宣傳片劇本](promo-trailer.md) | 第 1–3 幕已剪出含旁白、識別音與字幕的開場。第 19 幕地貌對照、第 19 幕 A 行車天氣變化與第 19 幕 B 地貌天氣同步切換已有無旁白成片。T2 第 20 幕、D6 越野和第 21–23 幕的獨立鏡頭 T4–T6 已可錄影 | 回憶段其餘鏡頭與聲音、全片剪輯。扭曲畫面待定 |
 
@@ -24,7 +24,7 @@
 | 項目 | 要看什麼 |
 |---|---|
 | RV 擬真操控 | 見[計畫](rv-handling-rollover.md)的未結項目 |
-| 物資擴充 | 用[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)確認治療長按是否好操作、被打斷是否保留物品、連用藥品的回血節奏，以及三種食物和咖啡的耐力效果。在 Lighting 確認兩種燈的亮度、落地可見度及黑影的反應。在 Field repair 確認瞄準車板及輪胎的操作手感、維修提示和爆胎恢復。 |
+| 物資擴充 | 用[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)確認治療長按、打斷、疊加回血和食物效果。在 Lighting 確認燈光、落地可見度及黑影反應。在 Field repair 確認車板與輪胎維修的操作。在 Salvage 確認廢料外觀、雙手搬運、回收與丙烷罐爆炸。進正式 POI 後確認新物資分布與大件辨識度。 |
 | 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續與淡出；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#onboard-dispatch-speaker)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |
 | 製造台復活 | 試玩 F7，確認眼睛閉合與睜開，以及移動中車內的觀看舒適度 |
 | 受傷暈眩 | 手動重撞、近爆或連續受傷時，確認全黑長度、復焦、耳鳴與逃生操作手感 |

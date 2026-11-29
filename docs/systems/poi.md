@@ -45,24 +45,25 @@ When the general site type in the wilderness is drawn, the ratio of types is wri
 
 After each marker's spawn check, its table draws from common, uncommon, and rare tiers, with weights of 75/22/3 by default. Empty tiers are skipped and each entry within a tier has equal weight. The table assets directly reference existing Item scenes, including named salvage with different recycling yields.
 
-| Site | Typical contents | Rare entry |
+| Site | Typical contents | Rare finds |
 |---|---|---|
-| Wreck | Brake drums, mufflers, plates, Gasoline Can | Engine Repair Kit |
-| Camp | Food, household salvage, Battery | Flashlight |
-| Checkpoint | Pistol Ammo, broken radios, wire and electric irons | Pistol |
-| Shed | Wire, Paint Buckets, pipe elbows, Wheel | Recovery Jack |
-| Cargo | Heavy metal salvage, including Salvaged Motor, and Gasoline Can | Battery |
-| Rest | Food and light salvage, plus a guaranteed Canned Food at the food marker | Flashlight |
-| Civilian shelters | Medical Supply Tin, food and household salvage | Shortwave Radio |
-| Megashelter | Network rations, Battery, and electronic salvage | Field Terminal |
+| Wreck | Brake drums, mufflers, damaged vehicle parts, tire patches and flares | Engine Repair Kit |
+| Camp | Food, household salvage, Propane Tank, Bandage, lightstick and Battery | Flashlight, Painkillers |
+| Checkpoint | Pistol Ammo, radios, field phones, empty ammo crates, Gas Mask, ration and flare | Pistol, Military Radio Pack, First Aid Kit |
+| Shed | Wire, household and vehicle salvage, Wheel, Duct Tape, Tire Patch Kit and Plastic Water Drum | Recovery Jack |
+| Cargo | Metal salvage, empty ammo crates, Gasoline Can, Plastic Water Drum and Propane Tank | Battery |
+| Rest | Coffee, peaches and light salvage, plus a guaranteed Canned Food at the food marker | Flashlight, Painkillers |
+| Civilian shelters | Medical salvage, household items, food and Bandage | Shortwave Radio, First Aid Kit |
+| Megashelter | Network rations, Bandage, medical and electronic salvage | Field Terminal, First Aid Kit |
 
-Orbit uses separate kitchen, market, dispatch, and receiving tables. Mile End keeps snack, workshop, and refuge stock. Orbit's breakfast counter always gets food. The stations' rear doors check separately for a Gasoline Can at their existing chances (33% at Orbit and 25% at Mile End).
+Orbit uses separate kitchen, market, dispatch, and receiving tables. Cash Register and Field Telephone can appear at dispatch. Both receiving variants can draw a Vending Machine Core or Plastic Water Drum. Mile End's workshop stocks an Alternator and repair supplies, while its refuge can draw treatment supplies. Orbit's market and Mile End's snack shelf share a table with coffee and peaches. Orbit's breakfast counter always gets food. The stations' rear doors check separately for a Gasoline Can at their existing chances (33% at Orbit and 25% at Mile End).
 
 Sites in the wilderness are placed based on natural ground height and random orientation, only the building area and outer walkable space are cleared, without roads, signs, or fences. Roadside sites face the road, with parking space left in front.
 
 ### Walkable site
 
 - When first approaching, the site draws supplies based on the supplies inside the building. No restocking occurs afterwards.
+- Bulky salvage rolls use a marked floor patch with room for the collision bounds and level support under the footprint. If the marker lacks a floor patch or fails the fit check, the roll is skipped.
 - `cargo` and `shed` sites will have an extra barrel for cover, and based on the defined `enemy_count_range`, zero to two positions are drawn, each with `BarrelManSettings.MINOR_CHANCE` chance of being Barrel Man, otherwise empty. Orbit draws one candidate position in the receiving area, Mile End draws one in the side or backyard, using the same chance, and also has a regular barrel. The monster spawning rules for the site are to be redesigned, see [GDD Section 9](../../GDD.md#section-9).
 - When the player leaves or the site's chunk is unloaded, all items and living monsters within the site's area are collected, including items the player has dropped. They are returned to their original state upon return. Vehicles and their contents are not considered part of the site.
 - Gas pumps are scenery with no fueling function. Pickable gasoline cans are used according to general item rules.
@@ -85,13 +86,13 @@ The earliest Northline is preserved in [Independent Exhibition Hall](../../tests
 - **Scale**: New bunkers draw a target number of rooms and floors, within the range of `world/instances/catalog/bunker.tres`'s `min_rooms`, `max_rooms`, `max_floors`. Rooms extend outward from the entrance along door interfaces, and if interfaces are used up or stairs don't fit, the actual scale will be smaller than the target.
 - **Room Types**: Entrance, stairs, and passage, corridor, small, medium, large, and hall as six types of common rooms. The proportion of each type drawn is specified in the same file's `group_weights`.
 - **Jackpot**. The deepest eligible room with a usable placement gets one large item, drawn equally from an Upgraded Engine at 70% condition, a fully charged Large Capacity Battery, and an Oil Barrel with the maximum Unrefined Fuel yield.
-- **Supplies**. Three equal bands divide the distance from the entry along room connections. Each visited supply room gets up to one, two, or three loose items by band. Caches hold one, two, or three items and use the same table as loose supplies. The number of supply rooms and caches grows with the count of eligible rooms in each band.
+- **Supplies**. Three equal bands divide the distance from the entry along room connections. Each visited supply room gets up to one, two, or three loose items by band. Caches hold one, two, or three items and draw from their depth table with bulky salvage excluded. The number of supply rooms and caches grows with the count of eligible rooms in each band. A Circuit Board Rack can only be rolled as loose deep-band loot. If its collision bounds cannot fit clear of furniture and doors, it is skipped.
 
 | Depth | Tier weights (common/uncommon/rare) | Typical contents |
 |---|---|---|
-| Shallow | 85/14/1 | Generic scrap and food |
-| Mid | 72/26/2 | Chemical and electronic salvage, Pistol Ammo, Battery, Gasoline Can |
-| Deep | 67/30/3 | Denser supplies, Flashlight, Electronic Compass, Field Terminal, and a 3% Pistol roll |
+| Shallow | 85/14/1 | Scrap, empty ammo crates, Gas Mask and military rations |
+| Mid | 72/26/2 | Chemical and electronic salvage, Bandage, portable lights, Pistol Ammo, Battery and Gasoline Can |
+| Deep | 67/30/3 | Electronics, including the Military Radio Pack and Circuit Board Rack, plus First Aid Kit. Pistol and Painkillers share the rare tier. |
 - **Supply Boxes**: Hold E for one second to take one item. If the backpack is full, items remain in the box.
 - **Monsters**: Based on the number of rooms, one to four chances are obtained, with `BunkerContent.ENCOUNTER_CHANCE` chance of generating one per chance, so there may be none. Generated monsters must be far enough from the entrance (with a minimum distance along room connections and straight line). Generated monsters have `BarrelManSettings.BUNKER_CHANCE` chance of being Barrel Man, otherwise Raker.
 - **Lighting**: Entrance and stairs have lights, other rooms have `BunkerLighting.DARK_FRACTION` chance of being dark. Indoors has no ambient light, and dark rooms require a flashlight. Which rooms are dark are determined by the seed, and remain the same on revisits.
@@ -107,7 +108,7 @@ The earliest Northline is preserved in [Independent Exhibition Hall](../../tests
 
 - **Shell**: A sealed, windowless building, with its size generated step by step from the seed, without a fixed planar template. The shell itself has no supplies or monsters. Specifications see [Shell Guide](../guides/megashelter-exteriors.md), materials see [Material Description](../../assets/materials/megashelter/README.md).
 - **Interior Configuration**: Reception room, lobby, service corridor, plus three to five functional rooms (bedroom, medical, storage, dining, service, hygiene, selected randomly). The larger the shell area, the more functional rooms there are. When the area is large enough, larger room types are used. The formula is in `MegashelterInteriorLayout.generate`.
-- **Content**. One supply cache contains a guaranteed ration and a Megashelter table draw. Two to four loose supplies alternate between rations and that table. Rations use 75/25 weights for Canned Food versus Energy Bar or Beef Jerky. The Upgraded Engine is exclusive to the bunker jackpot among these two interiors.
+- **Content**. One supply cache contains a guaranteed ration and a Megashelter table draw. Two to four loose supplies alternate between rations and that table. Rations use 75/25 weights for Canned Food or Military Ration versus Energy Bar or Beef Jerky. A services room can hold one additional Circuit Board Rack if its floor has room. The Upgraded Engine is exclusive to the bunker jackpot among these two interiors.
 - **Lighting**: Functional rooms have `MegashelterInteriorLighting.DARK_FRACTION` of the lights turned off, reception room, lobby, and corridors remain lit.
 - **Exit**: The main and small doors in the reception room can leave.
 

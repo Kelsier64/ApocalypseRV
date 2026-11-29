@@ -1,0 +1,125 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/empty_ammo_crate.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.341, 0.235, 0.183)
+
+[sub_resource type="StandardMaterial3D" id="sage"]
+albedo_color = Color(0.37, 0.42, 0.37, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rim"]
+albedo_color = Color(0.55, 0.57, 0.55, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rust"]
+albedo_color = Color(0.38, 0.29, 0.24, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="BoxMesh" id="BaseMesh"]
+material = SubResource("sage")
+size = Vector3(0.339, 0.019, 0.181)
+
+[sub_resource type="BoxMesh" id="End0Mesh"]
+material = SubResource("sage")
+size = Vector3(0.017, 0.092, 0.182)
+
+[sub_resource type="BoxMesh" id="Wall0Mesh"]
+material = SubResource("sage")
+size = Vector3(0.328, 0.093, 0.018)
+
+[sub_resource type="BoxMesh" id="Lip0Mesh"]
+material = SubResource("rim")
+size = Vector3(0.339, 0.012, 0.023)
+
+[sub_resource type="BoxMesh" id="OpenLidMesh"]
+material = SubResource("sage")
+size = Vector3(0.335, 0.146, 0.023)
+
+[sub_resource type="BoxMesh" id="LidStampMesh"]
+material = SubResource("rust")
+size = Vector3(0.242, 0.101, 0.005)
+
+[sub_resource type="BoxMesh" id="LatchMesh"]
+material = SubResource("rim")
+size = Vector3(0.048, 0.061, 0.007)
+
+[sub_resource type="BoxMesh" id="Rivet0Mesh"]
+material = SubResource("rim")
+size = Vector3(0.012, 0.012, 0.003)
+
+[node name="EmptyAmmoCrate" type="RigidBody3D"]
+mass = 3.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Base" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.108, 0)
+mesh = SubResource("BaseMesh")
+
+[node name="End0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.161, -0.061, 0)
+mesh = SubResource("End0Mesh")
+
+[node name="End1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.161, -0.061, 0)
+mesh = SubResource("End0Mesh")
+
+[node name="Wall0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.061, -0.082)
+mesh = SubResource("Wall0Mesh")
+
+[node name="Lip0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.016, -0.082)
+mesh = SubResource("Lip0Mesh")
+
+[node name="Wall1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.061, 0.082)
+mesh = SubResource("Wall0Mesh")
+
+[node name="Lip1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.016, 0.082)
+mesh = SubResource("Lip0Mesh")
+
+[node name="OpenLid" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.055, -0.075)
+rotation_degrees = Vector3(8, 0, 0)
+mesh = SubResource("OpenLidMesh")
+
+[node name="LidStamp" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.053, -0.061)
+rotation_degrees = Vector3(8, 0, 0)
+mesh = SubResource("LidStampMesh")
+
+[node name="Latch" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.041, 0.089)
+mesh = SubResource("LatchMesh")
+
+[node name="Rivet0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.112, -0.042, 0.093)
+mesh = SubResource("Rivet0Mesh")
+
+[node name="Rivet1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.112, -0.042, 0.093)
+mesh = SubResource("Rivet0Mesh")

@@ -129,7 +129,7 @@ func _furnish(half: float, depth: float, use: Use, show_meshes: bool) -> void:
 			for y: float in [0.26, 0.91, 1.57]:
 				p.box("RetailShelf", bay + Vector3.UP * y, Vector3(2.72, 0.07, 0.74), "cream", true)
 				p.box("ShelfLip", bay + Vector3(0, y, 0.38), Vector3(2.72, 0.09, 0.04), "red")
-			_loot(layout, "ShelfStock", bay + Vector3(0.65, 1.82, 0), 0.78, preload("res://world/loot_tables/rations.tres"))
+			_loot(layout, "ShelfStock", bay + Vector3(0.65, 1.82, 0), 0.78, preload("res://world/loot_tables/market_snacks.tres"))
 		Use.WORKSHOP:
 			p.table(bay, 2.75, 1.08, 1.03, "wood")
 			p.box("ToolRail", Vector3(half - 0.15, 1.72, bay.z), Vector3(0.11, 0.13, 2.15), "steel")

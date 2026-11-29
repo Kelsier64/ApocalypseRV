@@ -76,10 +76,46 @@ static func _spawn_loot(point: PoiLootPoint, rng: RandomNumberGenerator, contain
 	if scene == null: return null
 	var substitute := point.loot_table == null and scene.resource_path == ScavengeLoot.LEGACY
 	if substitute: scene = load(ScavengeLoot.scene_for(source_key))
+	if scene.resource_path in ScavengeLoot.BULKY_SALVAGE:
+		if not point.large_salvage_floor_offset.is_finite(): return null
+		var cargo := scene.instantiate() as Item
+		var pose := _salvage_floor_pose(point, cargo.get_placement_bounds())
+		if pose.is_empty():
+			cargo.free()
+			return null
+		container.add_child(cargo)
+		cargo.global_transform = pose.transform
+		return cargo
 	var item: Item = scene.instantiate()
 	container.add_child(item)
 	item.global_transform = ScavengeLoot.marker_transform(item, point.global_transform) if substitute else point.global_transform
 	return item
+
+static func _salvage_floor_pose(point: PoiLootPoint, bounds: AABB) -> Dictionary:
+	var floor := point.global_transform * point.large_salvage_floor_offset
+	var space := point.get_world_3d().direct_space_state
+	# Check all four corners against the authored floor height. A ledge or a
+	# stack of clutter under only part of the footprint cannot hold this roll.
+	var highest := -INF
+	var lowest := INF
+	for x: float in [bounds.position.x, bounds.end.x]:
+		for z: float in [bounds.position.z, bounds.end.z]:
+			var corner := floor + point.global_basis * Vector3(x * 0.96, 0, z * 0.96)
+			var ray := PhysicsRayQueryParameters3D.create(corner + Vector3.UP * 0.14, corner - Vector3.UP * 0.14, 1)
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty() or hit.normal.y < 0.9: return {}
+			highest = maxf(highest, hit.position.y)
+			lowest = minf(lowest, hit.position.y)
+	if highest - lowest > 0.05: return {}
+	floor.y = highest
+	var pose := Transform3D(point.global_basis, floor + Vector3.UP * (0.02 - bounds.position.y))
+	var box := BoxShape3D.new()
+	box.size = bounds.size
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.transform = pose.translated_local(bounds.get_center())
+	query.collision_mask = 1
+	return {"transform": pose} if space.intersect_shape(query, 1).is_empty() else {}
 
 static func _barrel_site(definition: PoiDefinition) -> bool:
 	var id := str(definition.definition_id)

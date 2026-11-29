@@ -1,0 +1,62 @@
+{
+  "source_sha256": "2c2adbe2bf83f181ec66c9a64ad9ee0a3784820e8c29090b65abdb28a9a3e06f",
+  "size_m": [
+    0.285,
+    0.183,
+    0.208
+  ],
+  "origin": "center",
+  "rotation_y_degrees": 0,
+  "fit_scale_xyz": [
+    1.0000000125483464,
+    1.0000000091198364,
+    0.9999999793676233
+  ],
+  "collapsed_tangents_repaired": 0,
+  "asset": "field_telephone",
+  "up": "+Y",
+  "front_intended": "+Z",
+  "raw_triangles": 4994,
+  "triangles": 4994,
+  "vertices": 5055,
+  "final_sha256": "9e4ad2d5be3208fef11df8903481fd5dd787b8e02d01732b9e37941bd0435007",
+  "texture_sha256": [
+    "8f4201f6fcb413e793ecc54561760a06fe32371d8b615a1214ff24103714797a",
+    "f18ee5edab2967ca48b74965c642ec0a95a5d3e5e0bb32cbd99e55bdd2332aef",
+    "45675e2b582c594e37c6e5fee92e0f4672e0443f9226ce4ee787e563da40fd5b"
+  ],
+  "gltfpack_args": [],
+  "bounds_min_m": [
+    -0.14249999821186066,
+    -0.09149999916553497,
+    -0.10400000214576721
+  ],
+  "bounds_max_m": [
+    0.14249999821186066,
+    0.09149999916553497,
+    0.10400000214576721
+  ],
+  "topology": {
+    "weld_m": 1e-06,
+    "boundary_edges": 0,
+    "nonmanifold_edges": 161,
+    "duplicate_triangles": 36,
+    "zero_area_triangles": 0
+  },
+  "visual_review": "six textured and six clay views inspected",
+  "source_path": ".godot/art-work/field_telephone/run-01/texture-512/source.glb",
+  "generation": {
+    "profile": "trellis-single-1024-50k",
+    "profile_sha256": "094ba479c7a9b5e78c0f71231c4e26a89c063305efe0e0733c158c50e23ad3d2",
+    "seed": 42,
+    "resolution": 1024,
+    "prompt_id": "30824792-189e-45f9-b356-76e8c4d5832b",
+    "reference_sha256": "a97fa3db683a22715c9212510d51ae3cdc38b7bd6bcc38e45dbe1038411b3c3d",
+    "raw_triangles": 49968,
+    "raw_glb_sha256": "9313af58eb4dd672d9d629df64110c918727337d756982fd32f4fe28ce9dfcad"
+  },
+  "processing": {
+    "method": "gltfpack 1.3 with 0.10 target ratio and 0.025 error limit.",
+    "texture_limit_px": 512
+  }
+}

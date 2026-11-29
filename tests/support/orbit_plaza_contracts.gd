@@ -26,6 +26,12 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 		nav.free()
 		await tree.physics_frame
 		await tree.physics_frame
+		for path in ScavengeLoot.BULKY_SALVAGE:
+			if not shelf.loot_table.scenes().any(func(scene: PackedScene): return scene.resource_path == path): continue
+			var cargo: Item = load(path).instantiate()
+			check.call(not WalkInSites._salvage_floor_pose(shelf, cargo.get_placement_bounds()).is_empty(),
+				"Seed %d: receiving has a supported floor patch for %s" % [seed_value, path.get_file()])
+			cargo.free()
 		# Headroom and shoulder clearance on the route from the RV through both
 		# department doorways and out of receiving, with a detour to the diner.
 		var trunk := [Vector2(0,18),Vector2(4,17),Vector2(4,1),Vector2(0,0),

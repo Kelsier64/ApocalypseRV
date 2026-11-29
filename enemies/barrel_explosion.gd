@@ -3,7 +3,7 @@ class_name BarrelExplosion
 ## Resolve the complete pre-blast scene before destroying any shield/support.
 ## A source already marked dead is valid; only the blast's own latch deduplicates.
 
-static func explode(source: Node3D, origin: Vector3, contacted_rv: Node3D = null, settings: BarrelManSettings = null) -> void:
+static func explode(source: Node3D, origin: Vector3, contacted_rv: Node3D = null, settings: BarrelManSettings = null, fragment_color := Color.TRANSPARENT) -> void:
 	if not is_instance_valid(source) or not source.is_inside_tree() or not origin.is_finite(): return
 	if source.has_meta("barrel_blast_resolved"): return
 	source.set_meta("barrel_blast_resolved", true)
@@ -62,6 +62,8 @@ static func explode(source: Node3D, origin: Vector3, contacted_rv: Node3D = null
 		var effect := preload("res://enemies/barrel_explosion_effect.gd").new()
 		# _ready starts world-space particles and samples the nearby floor.
 		effect.position = container.to_local(origin)
+		effect.blast_scale = maxf(settings.blast_radius / BarrelManSettings.DEFAULT_BLAST_RADIUS, 0.01)
+		effect.fragment_color = fragment_color
 		container.add_child(effect)
 
 static func falloff(distance: float, full_radius: float, radius: float, amount: float) -> float:

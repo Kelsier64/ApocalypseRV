@@ -2,6 +2,12 @@ extends RefCounted
 class_name ScavengeLoot
 ## Fresh generic scrap opportunities share this pool; saved actors keep their scene.
 const LEGACY := "res://props/scrap.tscn"
+const CIRCUIT_BOARD_RACK := "res://props/scavenge_loot/circuit_board_rack.tscn"
+const BULKY_SALVAGE := [
+	CIRCUIT_BOARD_RACK,
+	"res://props/scavenge_loot/plastic_water_drum.tscn",
+	"res://props/scavenge_loot/vending_machine_core.tscn",
+]
 const SCENES := [LEGACY,
 	"res://props/scavenge_loot/bent_steel_plate.tscn",
 	"res://props/scavenge_loot/broken_pipe_elbow.tscn",

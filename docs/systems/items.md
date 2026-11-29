@@ -13,7 +13,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Fixed placement | Preview, rotation, fine adjustment, confirmation, and removal | [equipment_placement.gd](../../player/equipment_placement.gd), [PlacementRules](../../core/placement_rules.gd) | |
 | Support and falling | Items track their mounting support and fall when it is lost | [ItemMount](../../core/item_mount.gd) | |
 | Onboard storage | One item store per vehicle, accessed through item boxes | [item_box.gd](../../equipment/item_box.gd), `Chassis.stored_items` | |
-| Scavenge loot | Named salvage with its own recycling yields and weighted site availability | [ScavengeLoot](../../core/scavenge_loot.gd), `props/scavenge_loot/` | |
+| Scavenge loot | Named salvage with its own recycling yields and weighted site availability | [ScavengeLoot](../../core/scavenge_loot.gd), `props/scavenge_loot/` | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Consumables | Hold right mouse to eat, drink, or treat wounds | [PlayerConsumables](../../player/player_consumables.gd), [FoodDefinition](../../core/food_definition.gd), [MedicalDefinition](../../core/medical_definition.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Field repair supplies | Hold H with Duct Tape or a Tire Patch Kit on the matching damaged part | [RepairOperation](../../core/repair_operation.gd), [RV repair rules](rv.md#damage-repair-and-tire-blowout) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
@@ -73,6 +73,9 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 Each piece of named salvage yields materials based on what it is. Wire and radios supply Electronic Scrap, medical tins supply Chemicals, and paint buckets supply Chemicals and Rubber & Plastic. Sites select scenes from [weighted loot tables](poi.md#site-loot-tables). Generic roadside scrap still uses a variant keyed by its spawn location. The [item catalog](item-catalog.md) lists recycling ranges, and the [opening warehouse](opening.md#warehouse-spare-supplies) supplies fixed salvage.
 
+- The Corroded Car Battery and Bald Tire are recyclable props. The Gas Mask is salvage. The Empty Ammo Crate has no ammunition.
+- Plastic Water Drum, Circuit Board Rack, and Vending Machine Core take two hands. A Propane Tank takes one hand and follows the [explosive cargo rules](enemies.md#barrels-and-barrel-man).
+
 ### Flashlight
 
 - Right-click to toggle it while selected and held. The beam originates at the head of the flashlight and follows the player's view as they look up or down. Walls block it, and the spill also lights the fog.
@@ -109,6 +112,7 @@ When selected and held, its screen displays health, stamina, hunger, SAN, and th
 - Craft a Pistol or look for a rare drop at a roadside checkpoint or in a deep bunker. Checkpoints and mid-to-deep bunkers also stock ammunition.
 - Left-click fires a single shot, holding right-click aims, and R reloads. During placement preview, R still switches the placement mode.
 - `PistolRules` defines magazine capacity, rounds per box, damage, shot interval, range, and reload time. Shots have no penetration or headshot bonus.
+- A direct hit detonates a loose or placed Oil Barrel or Propane Tank.
 - Each ammo box takes one slot. When reloading finishes, it fills the magazine from boxes in inventory order and removes any empty boxes automatically.
 - Firing takes at least one usable arm. Reloading takes two.
 - Firing is blocked while sprinting, climbing, moving prone, seated, using an interface, in placement preview, or grabbed. These states also interrupt a reload without spending ammunition. The player can fire while prone and stationary.

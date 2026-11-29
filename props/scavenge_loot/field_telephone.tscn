@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/field_telephone/field_telephone.glb" id="generated_model"]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/field_telephone.tres" id="definition"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.285, 0.183, 0.208)
+
+[node name="FieldTelephone" type="RigidBody3D"]
+mass = 2.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Asset" parent="Visuals/Model" instance=ExtResource("generated_model")]

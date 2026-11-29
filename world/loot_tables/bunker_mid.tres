@@ -9,10 +9,15 @@
 [ext_resource type="PackedScene" path="res://props/battery.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://props/gas_can.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/salvaged_motor.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/field_telephone.tscn" id="field_telephone"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/pharmacy_bottles.tscn" id="pharmacy_bottles"]
+[ext_resource type="PackedScene" path="res://props/medical/bandage.tscn" id="bandage"]
+[ext_resource type="PackedScene" path="res://props/lighting/road_flare.tscn" id="road_flare"]
+[ext_resource type="PackedScene" path="res://props/lighting/chemical_lightstick.tscn" id="chemical_lightstick"]
 
 [resource]
 script = ExtResource("table")
 tier_weights = Vector3i(72, 26, 2)
-common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4")])
-uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6"), ExtResource("7")])
+common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("field_telephone"), ExtResource("pharmacy_bottles")])
+uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6"), ExtResource("7"), ExtResource("bandage"), ExtResource("road_flare"), ExtResource("chemical_lightstick")])
 rare = Array[PackedScene]([ExtResource("8")])

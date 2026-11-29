@@ -660,6 +660,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.85, 4)
 point_id = &"supply_0"
 spawn_chance = 1.0
 loot_table = ExtResource("loot_table")
+large_salvage_floor_offset = Vector3(0, -0.85, 0)
 
 [node name="Supply1" type="Marker3D" parent="LootSpawns" unique_id=107052897]
 script = ExtResource("2_ycwrk")
@@ -667,6 +668,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0.85, 4)
 point_id = &"supply_1"
 spawn_chance = 1.0
 loot_table = ExtResource("loot_table")
+large_salvage_floor_offset = Vector3(0, -0.85, 0)
 
 [node name="Supply2" type="Marker3D" parent="LootSpawns" unique_id=1099860796]
 script = ExtResource("2_ycwrk")

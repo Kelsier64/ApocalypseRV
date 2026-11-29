@@ -1,0 +1,128 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/cracked_headlight.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.31, 0.193, 0.161)
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.19, 0.2, 0.2, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.26, 0.27, 0.26, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rim"]
+albedo_color = Color(0.55, 0.57, 0.55, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="glass"]
+albedo_color = Color(0.5, 0.58, 0.58, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="CylinderMesh" id="BowlMesh"]
+material = SubResource("ink")
+top_radius = 0.108
+bottom_radius = 0.079
+height = 0.103
+radial_segments = 10
+rings = 1
+
+[sub_resource type="BoxMesh" id="HousingMesh"]
+material = SubResource("rubber")
+size = Vector3(0.299, 0.173, 0.081)
+
+[sub_resource type="BoxMesh" id="ReflectorMesh"]
+material = SubResource("rim")
+size = Vector3(0.273, 0.146, 0.024)
+
+[sub_resource type="BoxMesh" id="LeftLensMesh"]
+material = SubResource("glass")
+size = Vector3(0.153, 0.142, 0.01)
+
+[sub_resource type="BoxMesh" id="LensShardMesh"]
+material = SubResource("glass")
+size = Vector3(0.101, 0.09, 0.01)
+
+[sub_resource type="BoxMesh" id="Crack0Mesh"]
+material = SubResource("ink")
+size = Vector3(0.004, 0.074, 0.002)
+
+[sub_resource type="BoxMesh" id="ConnectorMesh"]
+material = SubResource("ink")
+size = Vector3(0.064, 0.054, 0.038)
+
+[node name="CrackedHeadlight" type="RigidBody3D"]
+mass = 1.5
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Bowl" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0, -0.026)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("BowlMesh")
+
+[node name="Housing" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.002, 0.016)
+mesh = SubResource("HousingMesh")
+
+[node name="Reflector" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.001, 0.056)
+mesh = SubResource("ReflectorMesh")
+
+[node name="LeftLens" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.06, 0.002, 0.07)
+mesh = SubResource("LeftLensMesh")
+
+[node name="LensShard" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.063, -0.022, 0.071)
+rotation_degrees = Vector3(0, 0, -15)
+mesh = SubResource("LensShardMesh")
+
+[node name="Crack0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.056, 0.013, 0.076)
+rotation_degrees = Vector3(0, 0, -37)
+mesh = SubResource("Crack0Mesh")
+
+[node name="Crack1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.078, 0.02, 0.076)
+rotation_degrees = Vector3(0, 0, 56)
+mesh = SubResource("Crack0Mesh")
+
+[node name="Crack2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.09, -0.013, 0.076)
+rotation_degrees = Vector3(0, 0, -65)
+mesh = SubResource("Crack0Mesh")
+
+[node name="Crack3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.007, -0.015, 0.076)
+rotation_degrees = Vector3(0, 0, 35)
+mesh = SubResource("Crack0Mesh")
+
+[node name="Connector" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.083, -0.029, -0.058)
+mesh = SubResource("ConnectorMesh")

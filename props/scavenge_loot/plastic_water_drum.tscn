@@ -1,0 +1,136 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/plastic_water_drum.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="CylinderShape3D" id="shape"]
+height = 0.737
+radius = 0.234
+
+[sub_resource type="StandardMaterial3D" id="blue"]
+albedo_color = Color(0.33, 0.42, 0.47, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.19, 0.2, 0.2, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="ivory"]
+albedo_color = Color(0.59, 0.59, 0.54, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="CylinderMesh" id="BodyMesh"]
+material = SubResource("blue")
+top_radius = 0.22
+bottom_radius = 0.22
+height = 0.646
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="UpperShoulderMesh"]
+material = SubResource("blue")
+top_radius = 0.188
+bottom_radius = 0.22
+height = 0.069
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="BaseMesh"]
+material = SubResource("blue")
+top_radius = 0.219
+bottom_radius = 0.212
+height = 0.054
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="LidMesh"]
+material = SubResource("ink")
+top_radius = 0.195
+bottom_radius = 0.195
+height = 0.027
+radial_segments = 20
+rings = 1
+
+[sub_resource type="CylinderMesh" id="BungMesh"]
+material = SubResource("ivory")
+top_radius = 0.031
+bottom_radius = 0.031
+height = 0.016
+radial_segments = 10
+rings = 1
+
+[sub_resource type="TorusMesh" id="Ridge0Mesh"]
+material = SubResource("blue")
+inner_radius = 0.213
+outer_radius = 0.234
+rings = 20
+ring_segments = 8
+
+[node name="PlasticWaterDrum" type="RigidBody3D"]
+mass = 8.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+
+[node name="GripRight" type="Marker3D" parent="."]
+position = Vector3(0.17316, 0.18425, 0.21528)
+
+[node name="GripLeft" type="Marker3D" parent="."]
+position = Vector3(-0.17316, 0.18425, 0.21528)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Body" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.008, 0)
+mesh = SubResource("BodyMesh")
+
+[node name="UpperShoulder" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.32, 0)
+mesh = SubResource("UpperShoulderMesh")
+
+[node name="Base" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.341, 0)
+mesh = SubResource("BaseMesh")
+
+[node name="Lid" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.349, 0)
+mesh = SubResource("LidMesh")
+
+[node name="Bung" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.087, 0.359, 0)
+mesh = SubResource("BungMesh")
+
+[node name="Ridge0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.319, 0)
+scale = Vector3(1, 1.3, 1)
+mesh = SubResource("Ridge0Mesh")
+
+[node name="Ridge1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.193, 0)
+scale = Vector3(1, 1.3, 1)
+mesh = SubResource("Ridge0Mesh")
+
+[node name="Ridge2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.203, 0)
+scale = Vector3(1, 1.3, 1)
+mesh = SubResource("Ridge0Mesh")
+
+[node name="Ridge3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.306, 0)
+scale = Vector3(1, 1.3, 1)
+mesh = SubResource("Ridge0Mesh")

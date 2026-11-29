@@ -83,7 +83,7 @@ static func _populate_supplies(inside: Node3D, prefix: String, rooms: Array, ban
 				cache.position = location.point
 				inside.navigation.add_child(cache)
 				for slot in band + 1:
-					cache.stock(table.roll(loot), cache.cache_id + ":item:%d" % slot)
+					cache.stock(table.roll(loot, ScavengeLoot.BULKY_SALVAGE), cache.cache_id + ":item:%d" % slot)
 				inside.caches.append(cache)
 				caches_left -= 1
 		if loose_rooms > 0:
@@ -91,13 +91,28 @@ static func _populate_supplies(inside: Node3D, prefix: String, rooms: Array, ban
 			for slot in band + 1:
 				var location := _position(inside, index, positions, reserved)
 				if location.is_empty(): break
-				place_supply(inside, table.roll(loot), identity + ":supply:%d" % slot, location.point)
+				var scene := table.roll(loot)
+				var supply_id := identity + ":supply:%d" % slot
+				if scene.resource_path in ScavengeLoot.BULKY_SALVAGE:
+					reserved.pop_back()
+					if not place_bulky_supply(inside, scene, supply_id, index, positions, reserved): continue
+				else:
+					place_supply(inside, scene, supply_id, location.point)
 				placed = true
 			if placed: loose_rooms -= 1
 		if caches_left == 0 and loose_rooms == 0: break
 
 static func place_supply(inside: Node3D, scene: PackedScene, identity: String, floor_point: Vector3) -> void:
 	_place_item(inside, scene.instantiate() as Item, identity, floor_point)
+
+static func place_bulky_supply(inside: Node3D, scene: PackedScene, identity: String, room_index: int, positions: RandomNumberGenerator, reserved: Array[Vector3]) -> bool:
+	var item := scene.instantiate() as Item
+	var location := _position(inside, room_index, positions, reserved, item.get_placement_bounds())
+	if location.is_empty():
+		item.free()
+		return false
+	_place_item(inside, item, identity, location.point)
+	return true
 
 static func _place_item(inside: Node3D, item: Item, identity: String, floor_point: Vector3) -> void:
 	item.freeze = true

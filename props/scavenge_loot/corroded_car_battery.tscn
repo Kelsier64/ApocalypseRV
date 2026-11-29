@@ -1,0 +1,157 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/corroded_car_battery.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.303, 0.221, 0.188)
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.19, 0.2, 0.2, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="sage"]
+albedo_color = Color(0.37, 0.42, 0.37, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rim"]
+albedo_color = Color(0.55, 0.57, 0.55, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.26, 0.27, 0.26, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rust"]
+albedo_color = Color(0.38, 0.29, 0.24, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="ivory"]
+albedo_color = Color(0.59, 0.59, 0.54, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="BoxMesh" id="CasingMesh"]
+material = SubResource("ink")
+size = Vector3(0.288, 0.173, 0.178)
+
+[sub_resource type="BoxMesh" id="MoldedLidMesh"]
+material = SubResource("sage")
+size = Vector3(0.303, 0.031, 0.188)
+
+[sub_resource type="BoxMesh" id="SeamMesh"]
+material = SubResource("rim")
+size = Vector3(0.301, 0.008, 0.186)
+
+[sub_resource type="BoxMesh" id="BaseLipMesh"]
+material = SubResource("rubber")
+size = Vector3(0.294, 0.018, 0.184)
+
+[sub_resource type="CylinderMesh" id="TerminalBase0Mesh"]
+material = SubResource("rim")
+top_radius = 0.029
+bottom_radius = 0.029
+height = 0.009
+radial_segments = 10
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Terminal0Mesh"]
+material = SubResource("rust")
+top_radius = 0.018
+bottom_radius = 0.018
+height = 0.025
+radial_segments = 10
+rings = 1
+
+[sub_resource type="BoxMesh" id="HandleMesh"]
+material = SubResource("rubber")
+size = Vector3(0.156, 0.009, 0.022)
+
+[sub_resource type="BoxMesh" id="HandleAnchor0Mesh"]
+material = SubResource("ink")
+size = Vector3(0.028, 0.018, 0.029)
+
+[sub_resource type="BoxMesh" id="FadedLabelMesh"]
+material = SubResource("ivory")
+size = Vector3(0.153, 0.062, 0.003)
+
+[node name="CorrodedCarBattery" type="RigidBody3D"]
+mass = 14.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Casing" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.024, 0)
+mesh = SubResource("CasingMesh")
+
+[node name="MoldedLid" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.065, 0)
+mesh = SubResource("MoldedLidMesh")
+
+[node name="Seam" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.049, 0)
+mesh = SubResource("SeamMesh")
+
+[node name="BaseLip" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.098, 0)
+mesh = SubResource("BaseLipMesh")
+
+[node name="TerminalBase0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.103, 0.084, 0.048)
+mesh = SubResource("TerminalBase0Mesh")
+
+[node name="Terminal0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.103, 0.095, 0.048)
+mesh = SubResource("Terminal0Mesh")
+
+[node name="TerminalBase1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.102, 0.084, 0.048)
+mesh = SubResource("TerminalBase0Mesh")
+
+[node name="Terminal1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.102, 0.095, 0.048)
+mesh = SubResource("Terminal0Mesh")
+
+[node name="Handle" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.086, -0.055)
+mesh = SubResource("HandleMesh")
+
+[node name="HandleAnchor0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.082, 0.081, -0.054)
+mesh = SubResource("HandleAnchor0Mesh")
+
+[node name="HandleAnchor1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.082, 0.081, -0.054)
+mesh = SubResource("HandleAnchor0Mesh")
+
+[node name="FadedLabel" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.017, 0.09)
+rotation_degrees = Vector3(0, 0, -3)
+mesh = SubResource("FadedLabelMesh")

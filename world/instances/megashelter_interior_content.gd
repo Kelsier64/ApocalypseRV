@@ -14,10 +14,12 @@ static func populate(inside: Node3D) -> Dictionary:
 	var rations := load("res://world/loot_tables/rations.tres") as LootTable
 	var stock := load("res://world/loot_tables/megashelter.tres") as LootTable
 	var eligible: Array[int] = []
+	var services_room := -1
 	var area := 0.0
 	for i in inside.rooms.size():
 		var definition := InteriorLayout.definition(inside.layout, i, inside.profile)
 		if definition.role != &"ordinary" or definition.selection_group in [&"hall", &"passage", &"corridor"]: continue
+		if definition.id in [&"services", &"services_large"]: services_room = i
 		var footprint: Vector2 = inside.rooms[i].footprint
 		area += footprint.x * footprint.y
 		eligible.append(i)
@@ -52,6 +54,9 @@ static func populate(inside: Node3D) -> Dictionary:
 			BunkerContent.place_supply(inside, table.roll(supplies), prefix + "supply:%d" % loose_count, location.point)
 			loose_count += 1
 		if loose_count >= loose_budget: break
+	if services_room >= 0:
+		var rack := load(ScavengeLoot.CIRCUIT_BOARD_RACK) as PackedScene
+		BunkerContent.place_bulky_supply(inside, rack, prefix + "services:rack", services_room, positions, reserved)
 	return {"version": VERSION, "cargo_id": "", "cargo_room": ""}
 
 static func validate_content(entry: Dictionary) -> String:

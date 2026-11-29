@@ -184,6 +184,9 @@ func _resolve_hit(held: Node3D, hit: Dictionary) -> void:
 	_impact(held, hit)
 	var body: Node = hit.collider
 	while body != null and not body is Monster:
+		if body is OilBarrel:
+			body.receive_projectile_hit()
+			return
 		if body is Item: return
 		body = body.get_parent()
 	if body is Monster: body.take_damage(PistolRules.DAMAGE)

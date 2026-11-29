@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+
+[ext_resource type="Script" path="res://core/item_definition.gd" id="definition"]
+
+[resource]
+script = ExtResource("definition")
+type_id = "corroded_car_battery"
+display_name = "Corroded Car Battery"
+weight = 14.0
+health = 65.0
+is_large = false
+requires_rv_connection = false
+scrap_yields = {"Chemicals": Vector2(2, 3), "Metal Parts": Vector2(1, 2)}

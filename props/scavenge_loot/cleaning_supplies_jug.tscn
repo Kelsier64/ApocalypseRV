@@ -1,0 +1,133 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/cleaning_supplies_jug.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.242, 0.312, 0.149)
+
+[sub_resource type="StandardMaterial3D" id="ivory"]
+albedo_color = Color(0.59, 0.59, 0.54, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="red"]
+albedo_color = Color(0.42, 0.29, 0.25, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="blue"]
+albedo_color = Color(0.33, 0.42, 0.47, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="CylinderMesh" id="MainMesh"]
+material = SubResource("ivory")
+top_radius = 0.115
+bottom_radius = 0.115
+height = 0.216
+radial_segments = 10
+rings = 1
+
+[sub_resource type="CylinderMesh" id="ShoulderMesh"]
+material = SubResource("ivory")
+top_radius = 0.082
+bottom_radius = 0.114
+height = 0.045
+radial_segments = 10
+rings = 1
+
+[sub_resource type="BoxMesh" id="GripUprightMesh"]
+material = SubResource("ivory")
+size = Vector3(0.036, 0.073, 0.043)
+
+[sub_resource type="BoxMesh" id="GripTopMesh"]
+material = SubResource("ivory")
+size = Vector3(0.112, 0.032, 0.042)
+
+[sub_resource type="CylinderMesh" id="NeckMesh"]
+material = SubResource("ivory")
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.035
+radial_segments = 10
+rings = 1
+
+[sub_resource type="CylinderMesh" id="CapMesh"]
+material = SubResource("red")
+top_radius = 0.035
+bottom_radius = 0.035
+height = 0.031
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxMesh" id="TornLabelMesh"]
+material = SubResource("blue")
+size = Vector3(0.135, 0.095, 0.004)
+
+[sub_resource type="BoxMesh" id="Rib0Mesh"]
+material = SubResource("ivory")
+size = Vector3(0.017, 0.105, 0.019)
+
+[node name="CleaningSuppliesJug" type="RigidBody3D"]
+mass = 2.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.008, 0)
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+scale = Vector3(1, 1, 0.646)
+
+[node name="Main" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.039, 0)
+mesh = SubResource("MainMesh")
+
+[node name="Shoulder" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.081, 0)
+mesh = SubResource("ShoulderMesh")
+
+[node name="GripUpright" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.092, 0.109, 0)
+rotation_degrees = Vector3(0, 0, 10)
+mesh = SubResource("GripUprightMesh")
+
+[node name="GripTop" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.04, 0.142, 0)
+mesh = SubResource("GripTopMesh")
+
+[node name="Neck" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.065, 0.114, 0)
+mesh = SubResource("NeckMesh")
+
+[node name="Cap" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.065, 0.147, 0)
+mesh = SubResource("CapMesh")
+
+[node name="TornLabel" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.031, 0.11)
+rotation_degrees = Vector3(0, 0, -6)
+mesh = SubResource("TornLabelMesh")
+
+[node name="Rib0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.076, -0.071, 0.092)
+rotation_degrees = Vector3(0, 0, -6.536)
+mesh = SubResource("Rib0Mesh")
+
+[node name="Rib1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.076, -0.071, 0.092)
+rotation_degrees = Vector3(0, 0, 6.536)
+mesh = SubResource("Rib0Mesh")

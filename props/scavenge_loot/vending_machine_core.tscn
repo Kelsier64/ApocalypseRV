@@ -1,0 +1,358 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/vending_machine_core.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.744, 1.058, 0.555)
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.43, 0.45, 0.43, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rust"]
+albedo_color = Color(0.38, 0.29, 0.24, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.19, 0.2, 0.2, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="blue"]
+albedo_color = Color(0.33, 0.42, 0.47, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rim"]
+albedo_color = Color(0.55, 0.57, 0.55, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="board"]
+albedo_color = Color(0.32, 0.4, 0.34, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="BoxMesh" id="SpineMesh"]
+material = SubResource("steel")
+size = Vector3(0.714, 1.015, 0.071)
+
+[sub_resource type="BoxMesh" id="Side0Mesh"]
+material = SubResource("steel")
+size = Vector3(0.051, 1.025, 0.548)
+
+[sub_resource type="BoxMesh" id="Corner0Mesh"]
+material = SubResource("rust")
+size = Vector3(0.046, 1.032, 0.018)
+
+[sub_resource type="BoxMesh" id="BaseMesh"]
+material = SubResource("ink")
+size = Vector3(0.737, 0.068, 0.545)
+
+[sub_resource type="BoxMesh" id="TopMesh"]
+material = SubResource("steel")
+size = Vector3(0.734, 0.056, 0.545)
+
+[sub_resource type="BoxMesh" id="Tray0Mesh"]
+material = SubResource("steel")
+size = Vector3(0.643, 0.041, 0.407)
+
+[sub_resource type="BoxMesh" id="TrayLip0Mesh"]
+material = SubResource("blue")
+size = Vector3(0.639, 0.037, 0.031)
+
+[sub_resource type="TorusMesh" id="Coil0_0Mesh"]
+material = SubResource("rim")
+inner_radius = 0.029
+outer_radius = 0.056
+rings = 12
+ring_segments = 8
+
+[sub_resource type="BoxMesh" id="Rail0_0Mesh"]
+material = SubResource("ink")
+size = Vector3(0.01, 0.018, 0.391)
+
+[sub_resource type="BoxMesh" id="MotorTrayMesh"]
+material = SubResource("ink")
+size = Vector3(0.637, 0.181, 0.356)
+
+[sub_resource type="CylinderMesh" id="FeedMotorMesh"]
+material = SubResource("rust")
+top_radius = 0.062
+bottom_radius = 0.062
+height = 0.093
+radial_segments = 12
+rings = 1
+
+[sub_resource type="BoxMesh" id="ControlBoardMesh"]
+material = SubResource("board")
+size = Vector3(0.188, 0.115, 0.035)
+
+[sub_resource type="BoxMesh" id="Relay0Mesh"]
+material = SubResource("ink")
+size = Vector3(0.039, 0.049, 0.022)
+
+[node name="VendingMachineCore" type="RigidBody3D"]
+mass = 40.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+
+[node name="GripRight" type="Marker3D" parent="."]
+position = Vector3(0.27528, 0.2645, 0.2553)
+
+[node name="GripLeft" type="Marker3D" parent="."]
+position = Vector3(-0.27528, 0.2645, 0.2553)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Spine" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.008, -0.239)
+mesh = SubResource("SpineMesh")
+
+[node name="Side0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.346, -0.004, 0)
+mesh = SubResource("Side0Mesh")
+
+[node name="Corner0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.346, -0.003, 0.268)
+mesh = SubResource("Corner0Mesh")
+
+[node name="Side1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.346, -0.004, 0)
+mesh = SubResource("Side0Mesh")
+
+[node name="Corner1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.346, -0.003, 0.268)
+mesh = SubResource("Corner0Mesh")
+
+[node name="Base" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.495, 0)
+mesh = SubResource("BaseMesh")
+
+[node name="Top" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.5, 0)
+mesh = SubResource("TopMesh")
+
+[node name="Tray0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.173, -0.022)
+mesh = SubResource("Tray0Mesh")
+
+[node name="TrayLip0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.156, 0.193)
+mesh = SubResource("TrayLip0Mesh")
+
+[node name="Coil0_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.24, -0.105, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail0_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.282, -0.141, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil0_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.12, -0.105, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail0_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.162, -0.141, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil0_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.105, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail0_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.042, -0.141, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil0_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.12, -0.105, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail0_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.078, -0.141, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Tray1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.05, -0.022)
+mesh = SubResource("Tray0Mesh")
+
+[node name="TrayLip1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.067, 0.193)
+mesh = SubResource("TrayLip0Mesh")
+
+[node name="Coil1_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.24, 0.118, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail1_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.282, 0.082, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil1_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.12, 0.118, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail1_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.162, 0.082, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil1_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.118, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail1_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.042, 0.082, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil1_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.24, 0.118, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail1_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.198, 0.082, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Tray2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.273, -0.022)
+mesh = SubResource("Tray0Mesh")
+
+[node name="TrayLip2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.29, 0.193)
+mesh = SubResource("TrayLip0Mesh")
+
+[node name="Coil2_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.24, 0.341, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail2_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.282, 0.305, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil2_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.12, 0.341, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail2_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.162, 0.305, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil2_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.12, 0.341, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail2_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.078, 0.305, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil2_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.24, 0.341, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail2_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.198, 0.305, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Tray3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.436, -0.022)
+mesh = SubResource("Tray0Mesh")
+
+[node name="TrayLip3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.453, 0.193)
+mesh = SubResource("TrayLip0Mesh")
+
+[node name="Coil3_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.24, 0.504, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail3_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.282, 0.468, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil3_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.504, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail3_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.042, 0.468, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil3_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.12, 0.504, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail3_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.078, 0.468, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="Coil3_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.24, 0.504, 0.11)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("Coil0_0Mesh")
+
+[node name="Rail3_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.198, 0.468, -0.024)
+mesh = SubResource("Rail0_0Mesh")
+
+[node name="MotorTray" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.333, 0.035)
+mesh = SubResource("MotorTrayMesh")
+
+[node name="FeedMotor" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.155, -0.305, 0.226)
+rotation_degrees = Vector3(90, 0, 0)
+mesh = SubResource("FeedMotorMesh")
+
+[node name="ControlBoard" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.18, -0.312, 0.219)
+rotation_degrees = Vector3(0, 0, -5)
+mesh = SubResource("ControlBoardMesh")
+
+[node name="Relay0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.125, -0.302, 0.244)
+mesh = SubResource("Relay0Mesh")
+
+[node name="Relay1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.176, -0.302, 0.244)
+mesh = SubResource("Relay0Mesh")
+
+[node name="Relay2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.227, -0.302, 0.244)
+mesh = SubResource("Relay0Mesh")

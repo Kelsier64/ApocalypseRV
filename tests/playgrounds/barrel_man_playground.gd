@@ -261,7 +261,9 @@ func _select_mode(next: int) -> void:
 				push_error("BARREL_PLAYGROUND production driver seat entry failed")
 		if mode == 10:
 			oil_barrel = NORMAL_BARREL.instantiate() as OilBarrel
-			oil_barrel.position = Vector3(5,.5,-8)
+			# Give the RV enough run-up for a real above-threshold contact.
+			oil_barrel.position = Vector3(5,.5,-22)
+			oil_barrel.freeze = true
 			actors.add_child(oil_barrel)
 		else:
 			monster = _spawn_barrel(Vector3(5,0,-8) if mode == 4 else Vector3(8,0,22))

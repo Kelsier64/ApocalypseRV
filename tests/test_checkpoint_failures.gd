@@ -386,11 +386,15 @@ func _check_bunker_loot(inside: PoiInterior) -> void:
 		check(cache.remaining.size() == band + 1, "Bunker cache size increases with depth")
 		var table := load(BunkerContent.SUPPLIES[band]) as LootTable
 		for entry in cache.remaining:
+			check(entry.scene not in ScavengeLoot.BULKY_SALVAGE, "Bunker caches exclude bulky salvage")
 			check(table.scenes().any(func(scene: PackedScene): return scene.resource_path == entry.scene), "Bunker cache draws from its depth table")
 			var template := load(entry.scene).instantiate() as Item
 			var yields := template.definition.scrap_yields if template.definition != null else template.scrap_yields
 			check(entry.state.scrap_yields == yields, "Bunker cache preserves the selected scene's recycling signature")
 			template.free()
+	for actor in inside.entities.get_children():
+		if actor is Item and actor.scene_file_path == ScavengeLoot.CIRCUIT_BOARD_RACK:
+			check(":band:2:" in actor.persistent_id, "Circuit Board Rack spawns on the floor in the deep bunker band")
 
 func _test_orientation_generation(checkpoint: Node, saved: Dictionary) -> void:
 	check(saved.version == checkpoint.VERSION and saved.generation_version == WorldProfile.CURRENT_GENERATION and saved.world_id == "shelter", "Production capture uses the current checkpoint and terrain identity")

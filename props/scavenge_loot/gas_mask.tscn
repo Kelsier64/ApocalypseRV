@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/gas_mask/gas_mask.glb" id="generated_model"]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/gas_mask.tres" id="definition"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.205, 0.154, 0.243)
+
+[node name="GasMask" type="RigidBody3D"]
+mass = 1.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+rotation_degrees = Vector3(-90, 0, 0)
+
+[node name="Asset" parent="Visuals/Model" instance=ExtResource("generated_model")]

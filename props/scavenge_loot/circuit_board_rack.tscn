@@ -1,0 +1,435 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/circuit_board_rack.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.661, 0.883, 0.503)
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.43, 0.45, 0.43, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rim"]
+albedo_color = Color(0.55, 0.57, 0.55, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.19, 0.2, 0.2, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="board"]
+albedo_color = Color(0.32, 0.4, 0.34, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="BoxMesh" id="Side0Mesh"]
+material = SubResource("steel")
+size = Vector3(0.056, 0.813, 0.487)
+
+[sub_resource type="BoxMesh" id="FrontFlange0Mesh"]
+material = SubResource("rim")
+size = Vector3(0.063, 0.818, 0.019)
+
+[sub_resource type="BoxMesh" id="BaseMesh"]
+material = SubResource("ink")
+size = Vector3(0.66, 0.048, 0.497)
+
+[sub_resource type="BoxMesh" id="LidMesh"]
+material = SubResource("steel")
+size = Vector3(0.658, 0.045, 0.5)
+
+[sub_resource type="BoxMesh" id="BackMesh"]
+material = SubResource("ink")
+size = Vector3(0.55, 0.817, 0.035)
+
+[sub_resource type="BoxMesh" id="Shelf0Mesh"]
+material = SubResource("steel")
+size = Vector3(0.579, 0.027, 0.438)
+
+[sub_resource type="BoxMesh" id="Card0_0Mesh"]
+material = SubResource("board")
+size = Vector3(0.018, 0.145, 0.367)
+
+[sub_resource type="BoxMesh" id="Connector0_0Mesh"]
+material = SubResource("ink")
+size = Vector3(0.034, 0.102, 0.022)
+
+[sub_resource type="BoxMesh" id="PullTab0_0Mesh"]
+material = SubResource("rim")
+size = Vector3(0.027, 0.029, 0.03)
+
+[sub_resource type="BoxMesh" id="Chip0_0Mesh"]
+material = SubResource("ink")
+size = Vector3(0.015, 0.05, 0.061)
+
+[sub_resource type="BoxMesh" id="LowerServicePanelMesh"]
+material = SubResource("steel")
+size = Vector3(0.565, 0.143, 0.047)
+
+[sub_resource type="BoxMesh" id="Grille0Mesh"]
+material = SubResource("ink")
+size = Vector3(0.039, 0.012, 0.006)
+
+[node name="CircuitBoardRack" type="RigidBody3D"]
+mass = 25.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+
+[node name="GripRight" type="Marker3D" parent="."]
+position = Vector3(0.24457, 0.22075, 0.23138)
+
+[node name="GripLeft" type="Marker3D" parent="."]
+position = Vector3(-0.24457, 0.22075, 0.23138)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Side0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.302, -0.017, 0)
+mesh = SubResource("Side0Mesh")
+
+[node name="FrontFlange0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.302, -0.021, 0.237)
+mesh = SubResource("FrontFlange0Mesh")
+
+[node name="Side1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.302, -0.017, 0)
+mesh = SubResource("Side0Mesh")
+
+[node name="FrontFlange1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.302, -0.021, 0.237)
+mesh = SubResource("FrontFlange0Mesh")
+
+[node name="Base" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.417, 0)
+mesh = SubResource("BaseMesh")
+
+[node name="Lid" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.419, 0)
+mesh = SubResource("LidMesh")
+
+[node name="Back" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.001, -0.227)
+mesh = SubResource("BackMesh")
+
+[node name="Shelf0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.23, 0.008)
+mesh = SubResource("Shelf0Mesh")
+
+[node name="Card0_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.21, -0.15, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector0_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.21, -0.169, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab0_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.21, -0.119, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip0_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.194, -0.134, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card0_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.133, -0.15, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector0_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.133, -0.169, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab0_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.133, -0.119, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip0_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.117, -0.134, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card0_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, -0.15, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector0_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, -0.169, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab0_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, -0.119, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip0_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.034, -0.134, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card0_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, -0.15, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector0_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, -0.169, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab0_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, -0.119, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip0_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.11, -0.134, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card0_5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.173, -0.15, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector0_5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.173, -0.169, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab0_5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.173, -0.119, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip0_5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.189, -0.134, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card0_6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.236, -0.15, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector0_6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.236, -0.169, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab0_6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.236, -0.119, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip0_6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.252, -0.134, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Shelf1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.044, 0.008)
+mesh = SubResource("Shelf0Mesh")
+
+[node name="Card1_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.21, 0.124, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector1_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.21, 0.105, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab1_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.21, 0.155, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip1_0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.194, 0.14, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card1_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.058, 0.124, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector1_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.058, 0.105, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab1_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.058, 0.155, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip1_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.042, 0.14, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card1_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, 0.124, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector1_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, 0.105, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab1_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, 0.155, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip1_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.034, 0.14, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card1_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, 0.124, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector1_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, 0.105, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab1_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, 0.155, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip1_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.11, 0.14, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card1_5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.173, 0.124, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector1_5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.173, 0.105, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab1_5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.173, 0.155, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip1_5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.189, 0.14, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Shelf2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.302, 0.008)
+mesh = SubResource("Shelf0Mesh")
+
+[node name="Card2_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.133, 0.382, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector2_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.133, 0.363, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab2_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.133, 0.413, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip2_1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.117, 0.398, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card2_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.058, 0.382, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector2_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.058, 0.363, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab2_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.058, 0.413, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip2_2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.042, 0.398, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card2_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, 0.382, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector2_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, 0.363, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab2_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.018, 0.413, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip2_3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.034, 0.398, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card2_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, 0.382, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector2_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, 0.363, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab2_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.094, 0.413, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip2_4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.11, 0.398, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="Card2_6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.236, 0.382, -0.006)
+mesh = SubResource("Card0_0Mesh")
+
+[node name="Connector2_6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.236, 0.363, 0.182)
+mesh = SubResource("Connector0_0Mesh")
+
+[node name="PullTab2_6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.236, 0.413, 0.206)
+mesh = SubResource("PullTab0_0Mesh")
+
+[node name="Chip2_6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.252, 0.398, 0.104)
+mesh = SubResource("Chip0_0Mesh")
+
+[node name="LowerServicePanel" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.322, 0.211)
+mesh = SubResource("LowerServicePanelMesh")
+
+[node name="Grille0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.2065, -0.315, 0.235)
+mesh = SubResource("Grille0Mesh")
+
+[node name="Grille1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.1475, -0.315, 0.235)
+mesh = SubResource("Grille0Mesh")
+
+[node name="Grille2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.0885, -0.315, 0.235)
+mesh = SubResource("Grille0Mesh")
+
+[node name="Grille3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.0295, -0.315, 0.235)
+mesh = SubResource("Grille0Mesh")
+
+[node name="Grille4" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.0295, -0.315, 0.235)
+mesh = SubResource("Grille0Mesh")
+
+[node name="Grille5" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.0885, -0.315, 0.235)
+mesh = SubResource("Grille0Mesh")
+
+[node name="Grille6" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.1475, -0.315, 0.235)
+mesh = SubResource("Grille0Mesh")
+
+[node name="Grille7" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.2065, -0.315, 0.235)
+mesh = SubResource("Grille0Mesh")

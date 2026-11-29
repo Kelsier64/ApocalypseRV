@@ -3,8 +3,10 @@
 [ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/medical_tin.tscn" id="1"]
 [ext_resource type="PackedScene" path="res://props/food/beef_jerky.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/vending_machine_core.tscn" id="vending_machine_core"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/plastic_water_drum.tscn" id="plastic_water_drum"]
 
 [resource]
 script = ExtResource("table")
 common = Array[PackedScene]([ExtResource("1")])
-uncommon = Array[PackedScene]([ExtResource("2")])
+uncommon = Array[PackedScene]([ExtResource("2"), ExtResource("vending_machine_core"), ExtResource("plastic_water_drum")])

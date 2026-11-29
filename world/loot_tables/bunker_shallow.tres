@@ -8,10 +8,13 @@
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/bent_steel_plate.tscn" id="5"]
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/enamel_kettle.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://props/food/beef_jerky.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/empty_ammo_crate.tscn" id="empty_ammo_crate"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/gas_mask.tscn" id="gas_mask"]
+[ext_resource type="PackedScene" path="res://props/food/military_ration.tscn" id="military_ration"]
 
 [resource]
 script = ExtResource("table")
 tier_weights = Vector3i(85, 14, 1)
-common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4")])
-uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6")])
+common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("empty_ammo_crate"), ExtResource("gas_mask")])
+uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6"), ExtResource("military_ration")])
 rare = Array[PackedScene]([ExtResource("7")])

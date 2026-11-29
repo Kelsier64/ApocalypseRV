@@ -9,6 +9,8 @@ class_name PoiLootPoint
 @export_range(0.0, 1.0) var spawn_chance: float = 0.7
 @export var candidates: Array[PackedScene] = []
 @export var loot_table: LootTable
+## Offset from the ordinary placement to a clear floor patch for bulky salvage.
+@export var large_salvage_floor_offset := Vector3.INF
 
 func roll_scene(rng: RandomNumberGenerator) -> PackedScene:
 	if rng == null: return null

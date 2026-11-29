@@ -7,10 +7,12 @@ class_name LootTable
 @export var uncommon: Array[PackedScene] = []
 @export var rare: Array[PackedScene] = []
 
-func roll(rng: RandomNumberGenerator) -> PackedScene:
+func roll(rng: RandomNumberGenerator, exclude_paths: Array = []) -> PackedScene:
 	var tiers := [common, uncommon, rare]
 	var weights := Vector3i.ZERO
 	for i in tiers.size():
+		if not exclude_paths.is_empty():
+			tiers[i] = tiers[i].filter(func(scene: PackedScene) -> bool: return scene.resource_path not in exclude_paths)
 		if not tiers[i].is_empty(): weights[i] = tier_weights[i]
 	var total := weights.x + weights.y + weights.z
 	if total <= 0: return null

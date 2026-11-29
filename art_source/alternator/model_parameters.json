@@ -1,0 +1,61 @@
+{
+  "source_sha256": "778ce128214f2de8c4167e64050814a030238f04f3ed3f6cf22443782be4a3b5",
+  "size_m": [
+    0.24,
+    0.205,
+    0.193
+  ],
+  "origin": "center",
+  "rotation_y_degrees": 0,
+  "fit_scale_xyz": [
+    1.0017340111227917,
+    1.0084585651615467,
+    1.0010328167607936
+  ],
+  "collapsed_tangents_repaired": 1,
+  "asset": "alternator",
+  "up": "+Y",
+  "front_intended": "+Z",
+  "raw_triangles": 5782,
+  "triangles": 5782,
+  "vertices": 10160,
+  "final_sha256": "8a8d8f726f5f0b4da6c5d9feaa7c660a08d5d0dee8c89386a53727614a84f4a6",
+  "texture_sha256": [
+    "9341041b626e9390ddad56c3a4149bda84ab6e737dd0f26e289d2f7c4b579314",
+    "94b1c53c71c71cd1f6911ae5a2a0c36677fca64e814b2c05ca1be550436f7d77"
+  ],
+  "gltfpack_args": [],
+  "bounds_min_m": [
+    -0.11999999731779099,
+    -0.10249999910593033,
+    -0.09650000184774399
+  ],
+  "bounds_max_m": [
+    0.11999999731779099,
+    0.10249999910593033,
+    0.09650000184774399
+  ],
+  "topology": {
+    "weld_m": 1e-06,
+    "boundary_edges": 54,
+    "nonmanifold_edges": 0,
+    "duplicate_triangles": 0,
+    "zero_area_triangles": 0
+  },
+  "visual_review": "six textured and six clay views inspected",
+  "source_path": ".godot/art-work/alternator/run-01/baked-wide.glb",
+  "generation": {
+    "profile": "trellis-single-1024-50k",
+    "profile_sha256": "094ba479c7a9b5e78c0f71231c4e26a89c063305efe0e0733c158c50e23ad3d2",
+    "seed": 42,
+    "resolution": 1024,
+    "prompt_id": "6aad2b77-cfb1-4a7d-ac44-10d33d6e8a7f",
+    "reference_sha256": "49bf985c66b201d67e27003be982f98adb0c894d99dbd5f5dd94a705b30865a3",
+    "raw_triangles": 49596,
+    "raw_glb_sha256": "2e0fc6fa84d1d2d4ed51bb26a8a7886562d542658dc2f45d974a6410913c5202"
+  },
+  "processing": {
+    "method": "Rotated 180 degrees in the fitted mesh. Blender 5.2 voxel remesh at 1.15 mm and selective bake of base color and normal onto the reduced mesh.",
+    "texture_limit_px": 512
+  }
+}

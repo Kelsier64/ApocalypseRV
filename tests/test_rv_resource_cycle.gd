@@ -57,6 +57,7 @@ func _run() -> void:
 	rv.step_energy_system(0.0, 0.0, 0.0, 1.48)
 	check(rv.get_item_count(ItemNames.UNREFINED_FUEL) == 10 and rv.get_item_count(ItemNames.METAL_PARTS) == 4, "Loot becomes usable materials")
 	_exercise_new_materials(world, rv, recycler)
+	_exercise_salvage_yields(world, rv, recycler)
 	check(station.request_craft("gasoline"), "Recycled materials fund fuel recipe")
 	rv.step_energy_system(0.0, 0.0, 0.0, 2.0)
 	var gasoline: Item
@@ -111,6 +112,19 @@ func _exercise_new_materials(world: Node3D, rv: Chassis, recycler: Item) -> void
 	storage.capacity = total
 	check(storage.deposit(new_materials) and storage.used() == total, "Both new materials share storage capacity")
 	rv.inventory = before
+
+func _exercise_salvage_yields(world: Node3D, rv: Chassis, recycler: Item) -> void:
+	for path in [OilBarrel.PROPANE_TANK_SCENE, ScavengeLoot.CIRCUIT_BOARD_RACK]:
+		var original := rv.inventory.duplicate(true)
+		var item := (load(path) as PackedScene).instantiate() as Item
+		world.add_child(item)
+		var yields := item.definition.scrap_yields
+		check(recycler._finish_recycle(item), "Salvage is accepted by the production recycler: " + path)
+		for material in ItemNames.MATERIALS:
+			var interval: Vector2 = yields.get(material, Vector2.ZERO)
+			var amount := rv.get_item_count(material) - int(original.get(material, 0))
+			check(amount >= interval.x and amount <= interval.y, "%s produces its declared %s range" % [path, material])
+		rv.inventory = original
 
 func _exercise_portable_recipes(rv: Chassis, station: CraftingStation) -> void:
 	var materials := rv.inventory.duplicate(true)

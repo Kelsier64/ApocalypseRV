@@ -37,19 +37,36 @@
 
 | 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |
 | --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |
+| Alternator | res://props/scavenge_loot/alternator.tscn | 小型 | 6.0 | 60.0 | 否 | — | 1.0–2.0 × Electronic Scrap, 2.0–3.0 × Metal Parts | 是 | 是 |
+| Bald Tire | res://props/scavenge_loot/bald_tire.tscn | 小型 | 9.0 | 65.0 | 否 | — | 4.0–5.0 × Rubber & Plastic | 是 | 是 |
 | Bent Steel Plate | res://props/scavenge_loot/bent_steel_plate.tscn | 小型 | 6.0 | 100.0 | 否 | — | 4.0–5.0 × Metal Parts | 是 | 是 |
 | Broken Pipe Elbow | res://props/scavenge_loot/broken_pipe_elbow.tscn | 小型 | 5.0 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
 | Broken Shortwave Radio | res://props/scavenge_loot/broken_shortwave_radio.tscn | 小型 | 2.0 | 100.0 | 否 | — | 2.0–3.0 × Electronic Scrap | 是 | 是 |
+| Cash Register | res://props/scavenge_loot/cash_register.tscn | 小型 | 8.0 | 65.0 | 否 | — | 2.0–3.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
+| Circuit Board Rack | res://props/scavenge_loot/circuit_board_rack.tscn | 大型 | 25.0 | 100.0 | 否 | — | 6.0–8.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Cleaning Supplies Jug | res://props/scavenge_loot/cleaning_supplies_jug.tscn | 小型 | 2.0 | 35.0 | 否 | — | 2.0–3.0 × Chemicals | 是 | 是 |
 | Copper Wire Spool | res://props/scavenge_loot/copper_wire_spool.tscn | 小型 | 3.0 | 100.0 | 否 | — | 2.0–3.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Corroded Car Battery | res://props/scavenge_loot/corroded_car_battery.tscn | 小型 | 14.0 | 65.0 | 否 | — | 2.0–3.0 × Chemicals, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Cracked Headlight | res://props/scavenge_loot/cracked_headlight.tscn | 小型 | 1.5 | 30.0 | 否 | — | 1.0 × Electronic Scrap, 1.0–2.0 × Rubber & Plastic | 是 | 是 |
 | Dented Paint Bucket | res://props/scavenge_loot/dented_paint_bucket.tscn | 小型 | 1.5 | 100.0 | 否 | — | 1.0–2.0 × Chemicals, 1.0–2.0 × Rubber & Plastic | 是 | 是 |
 | Discarded Electric Iron | res://props/scavenge_loot/discarded_electric_iron.tscn | 小型 | 2.5 | 100.0 | 否 | — | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
+| Empty Ammo Crate | res://props/scavenge_loot/empty_ammo_crate.tscn | 小型 | 3.0 | 60.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
 | Enamel Kettle | res://props/scavenge_loot/enamel_kettle.tscn | 小型 | 1.0 | 100.0 | 否 | — | 1.0–2.0 × Metal Parts | 是 | 是 |
+| Extension Cord | res://props/scavenge_loot/extension_cord.tscn | 小型 | 1.0 | 30.0 | 否 | — | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Rubber & Plastic | 是 | 是 |
+| Field Telephone | res://props/scavenge_loot/field_telephone.tscn | 小型 | 2.0 | 45.0 | 否 | — | 2.0–3.0 × Electronic Scrap | 是 | 是 |
+| Gas Mask | res://props/scavenge_loot/gas_mask.tscn | 小型 | 1.0 | 30.0 | 否 | — | 1.0 × Chemicals, 1.0–2.0 × Rubber & Plastic | 是 | 是 |
 | Industrial Valve | res://props/scavenge_loot/industrial_valve.tscn | 小型 | 5.0 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
 | Medical Supply Tin | res://props/scavenge_loot/medical_tin.tscn | 小型 | 2.0 | 100.0 | 否 | — | 2.0–3.0 × Chemicals | 是 | 是 |
+| Military Radio Pack | res://props/scavenge_loot/military_radio_pack.tscn | 小型 | 6.0 | 60.0 | 否 | — | 4.0–5.0 × Electronic Scrap | 是 | 是 |
 | Old Exhaust Muffler | res://props/scavenge_loot/old_exhaust_muffler.tscn | 小型 | 4.5 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
+| Pharmacy Bottles | res://props/scavenge_loot/pharmacy_bottles.tscn | 小型 | 1.0 | 30.0 | 否 | — | 4.0–5.0 × Chemicals | 是 | 是 |
+| Plastic Water Drum | res://props/scavenge_loot/plastic_water_drum.tscn | 大型 | 8.0 | 70.0 | 否 | — | 5.0–7.0 × Rubber & Plastic | 是 | 是 |
+| Propane Tank | res://props/scavenge_loot/propane_tank.tscn | 小型 | 10.0 | 85.0 | 否 | — | 3.0–5.0 × Unrefined Fuel | 是 | 是 |
 | Rusted Brake Drum | res://props/scavenge_loot/rusted_brake_drum.tscn | 小型 | 6.0 | 100.0 | 否 | — | 4.0–5.0 × Metal Parts | 是 | 是 |
 | Salvaged Motor | res://props/scavenge_loot/salvaged_motor.tscn | 大型 | 12.0 | 100.0 | 否 | — | 2.0–3.0 × Electronic Scrap, 5.0–6.0 × Metal Parts | 是 | 是 |
 | Scrap Metal | res://props/scrap.tscn | 小型 | 1.0 | 100.0 | 否 | — | 3.0–5.0 × Metal Parts | 是 | 是 |
+| Seat Cushion | res://props/scavenge_loot/seat_cushion.tscn | 小型 | 3.0 | 35.0 | 否 | — | 2.0–3.0 × Rubber & Plastic | 是 | 是 |
+| Vending Machine Core | res://props/scavenge_loot/vending_machine_core.tscn | 大型 | 40.0 | 120.0 | 否 | — | 1.0–2.0 × Electronic Scrap, 5.0–7.0 × Metal Parts | 是 | 是 |
 
 ## 物品
 
@@ -73,7 +90,7 @@
 | Pistol Ammo | res://props/pistol_ammo.tscn | 小型 | 0.32 | 60.0 | 否 | pistol_ammo（材料 2 × Chemicals, 4 × Metal Parts、耗電 1.0、3.0 秒） | 1.0 × Metal Parts | 是 | 是 |
 | Player Body | res://props/printed_player.tscn | 大型 | 70.0 | 100.0 | 否 | printed_player（材料 10 × Electronic Scrap, 20 × Metal Parts, 10 × Unknown Material、耗電 5.0、20.0 秒） | 1.0–2.0 × Electronic Scrap, 4.0–6.0 × Metal Parts | 是 | 是 |
 | Recovery Jack | res://props/recovery_jack.tscn | 小型 | 9.0 | 100.0 | 否 | recovery_jack（材料 8 × Metal Parts、耗電 0.0、5.0 秒） | 3.0–5.0 × Metal Parts | 是 | 是 |
-| Remains | res://props/corpse.tscn | 大型 | 1.0 | 100.0 | 否 | — | 2.0–4.0 × Unknown Material, 1.0–2.0 × Unrefined Fuel | 是 | 是 |
+| Remains | res://props/corpse.tscn | 大型 | 1.0 | 100.0 | 否 | — | 4.0–6.0 × Unknown Material, 1.0–2.0 × Unrefined Fuel | 是 | 是 |
 | Road Flare | res://props/lighting/road_flare.tscn | 小型 | 0.3 | 25.0 | 否 | road_flare（材料 1 × Chemicals, 1 × Unrefined Fuel、耗電 0.3、2.0 秒） | 0.0–1.0 × Chemicals | 是 | 是 |
 | Shortwave Radio | res://props/shortwave_radio.tscn | 小型 | 1.3 | 100.0 | 否 | shortwave_radio（材料 2 × Electronic Scrap, 2 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Standard Engine | res://props/engine_standard.tscn | 大型 | 180.0 | 450.0 | 否 | engine_standard（材料 10 × Electronic Scrap, 30 × Metal Parts、耗電 8.0、20.0 秒） | 2.0–4.0 × Electronic Scrap, 8.0–12.0 × Metal Parts | 是 | 是 |

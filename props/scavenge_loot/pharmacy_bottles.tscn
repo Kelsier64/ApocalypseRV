@@ -1,0 +1,160 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/pharmacy_bottles.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.184, 0.136, 0.146)
+
+[sub_resource type="StandardMaterial3D" id="ivory"]
+albedo_color = Color(0.59, 0.59, 0.54, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="amber"]
+albedo_color = Color(0.49, 0.36, 0.25, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.26, 0.27, 0.26, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="BoxMesh" id="TornCarrierMesh"]
+material = SubResource("ivory")
+size = Vector3(0.181, 0.015, 0.144)
+
+[sub_resource type="CylinderMesh" id="Bottle0Mesh"]
+material = SubResource("amber")
+top_radius = 0.034
+bottom_radius = 0.034
+height = 0.092
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Label0Mesh"]
+material = SubResource("ivory")
+top_radius = 0.035
+bottom_radius = 0.035
+height = 0.03864
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Cap0Mesh"]
+material = SubResource("ivory")
+top_radius = 0.029240000000000002
+bottom_radius = 0.029240000000000002
+height = 0.024
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Bottle1Mesh"]
+material = SubResource("amber")
+top_radius = 0.033
+bottom_radius = 0.033
+height = 0.077
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Label1Mesh"]
+material = SubResource("ivory")
+top_radius = 0.034
+bottom_radius = 0.034
+height = 0.03234
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Cap1Mesh"]
+material = SubResource("rubber")
+top_radius = 0.028380000000000002
+bottom_radius = 0.028380000000000002
+height = 0.024
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Bottle2Mesh"]
+material = SubResource("ivory")
+top_radius = 0.025
+bottom_radius = 0.025
+height = 0.057
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Label2Mesh"]
+material = SubResource("ivory")
+top_radius = 0.026000000000000002
+bottom_radius = 0.026000000000000002
+height = 0.02394
+radial_segments = 12
+rings = 1
+
+[sub_resource type="CylinderMesh" id="Cap2Mesh"]
+material = SubResource("ivory")
+top_radius = 0.021500000000000002
+bottom_radius = 0.021500000000000002
+height = 0.024
+radial_segments = 12
+rings = 1
+
+[node name="PharmacyBottles" type="RigidBody3D"]
+mass = 1.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="TornCarrier" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.06, 0)
+rotation_degrees = Vector3(0, 2, 0)
+mesh = SubResource("TornCarrierMesh")
+
+[node name="Bottle0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.046, -0.006, 0.02)
+mesh = SubResource("Bottle0Mesh")
+
+[node name="Label0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.046, -0.0106, 0.02)
+mesh = SubResource("Label0Mesh")
+
+[node name="Cap0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.046, 0.052, 0.02)
+mesh = SubResource("Cap0Mesh")
+
+[node name="Bottle1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.041, -0.0135, 0.016)
+mesh = SubResource("Bottle1Mesh")
+
+[node name="Label1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.041, -0.01735, 0.016)
+mesh = SubResource("Label1Mesh")
+
+[node name="Cap1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.041, 0.037, 0.016)
+mesh = SubResource("Cap1Mesh")
+
+[node name="Bottle2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.012, -0.0235, -0.042)
+mesh = SubResource("Bottle2Mesh")
+
+[node name="Label2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.012, -0.02635, -0.042)
+mesh = SubResource("Label2Mesh")
+
+[node name="Cap2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.012, 0.017, -0.042)
+mesh = SubResource("Cap2Mesh")

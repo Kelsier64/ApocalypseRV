@@ -1,8 +1,13 @@
 extends Item
 class_name OilBarrel
-## Cargo ignites on a hard vehicle impact or landing after a two-metre fall.
+## Explosive cargo shares the same ignition and safe handling rules.
+const OIL_BARREL_SCENE := "res://props/oil_barrel.tscn"
+const PROPANE_TANK_SCENE := "res://props/scavenge_loot/propane_tank.tscn"
+
 @export var vehicle_explosion_speed: float = 6.0
 @export var fall_explosion_height: float = 2.0
+@export var blast_settings: BarrelManSettings
+@export var blast_fragment_color := Color.TRANSPARENT
 var _explosion_queued := false
 var _incoming_velocity := Vector3.ZERO
 var _incoming_angular_velocity := Vector3.ZERO
@@ -163,6 +168,9 @@ func _queue_explosion(rv: Node3D = null) -> void:
 	set_physics_process(false)
 	_resolve_explosion.call_deferred(global_position, weakref(rv) if rv != null else null)
 
+func receive_projectile_hit() -> void:
+	_queue_explosion()
+
 func _reset_fall() -> void:
 	_fall_sampled = false
 	_restored_fall_height = 0.0
@@ -204,5 +212,5 @@ func _resolve_explosion(origin: Vector3, vehicle_ref: WeakRef) -> void:
 	removing.emit()
 	_unregister_rv()
 	var rv := vehicle_ref.get_ref() as Node3D if vehicle_ref != null else null
-	BarrelExplosion.explode(self, origin, rv)
+	BarrelExplosion.explode(self, origin, rv, blast_settings, blast_fragment_color)
 	queue_free()

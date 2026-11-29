@@ -4,9 +4,10 @@
 [ext_resource type="PackedScene" path="res://props/food/canned_food.tscn" id="1"]
 [ext_resource type="PackedScene" path="res://props/food/energy_bar.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://props/food/beef_jerky.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://props/food/military_ration.tscn" id="military_ration"]
 
 [resource]
 script = ExtResource("table")
 tier_weights = Vector3i(75, 25, 1)
-common = Array[PackedScene]([ExtResource("1")])
+common = Array[PackedScene]([ExtResource("1"), ExtResource("military_ration")])
 uncommon = Array[PackedScene]([ExtResource("2"), ExtResource("3")])

@@ -1,6 +1,6 @@
 extends Node3D
 
-const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair"]
+const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair", "Salvage"]
 const APPARITION := preload("res://enemies/black_apparition/black_apparition.tscn")
 const LIGHTS := ["Road Flare", "Chemical Lightstick", "Flashlight"]
 const MEDICINE := [
@@ -13,10 +13,17 @@ const FOOD := [
 	"res://props/food/canned_peaches.tscn",
 	"res://props/food/military_ration.tscn",
 ]
+const SALVAGE := [
+	"corroded_car_battery", "alternator", "seat_cushion", "cracked_headlight", "bald_tire",
+	"extension_cord", "cleaning_supplies_jug", "propane_tank", "field_telephone", "empty_ammo_crate",
+	"gas_mask", "military_radio_pack", "pharmacy_bottles", "cash_register",
+	"plastic_water_drum", "circuit_board_rack", "vending_machine_core",
+]
 
 var controls := PlaygroundControls.new()
 var player: CharacterBody3D
 var apparition: BlackApparition
+var propane_target: Item
 
 func _ready() -> void:
 	get_window().title = "ApocalypseRV - Loot Expansion"
@@ -27,6 +34,9 @@ func _ready() -> void:
 	controls.scenarios(SCENARIOS, scenario)
 	if scenario == "Field repair":
 		await _setup_field_repair()
+		return
+	if scenario == "Salvage":
+		await _setup_salvage()
 		return
 	player = PlaygroundStage.player(self, Vector3(0.0, 0.27, 0.0))
 	if scenario == "Lighting":
@@ -128,4 +138,58 @@ func _aim_at_repair(point: Vector3) -> void:
 	player.velocity = Vector3.ZERO
 	player.rotation.y = PI / 2.0
 	player.camera.look_at(point)
+	player.reset_physics_interpolation()
+
+func _setup_salvage() -> void:
+	var rv := PlaygroundStage.parked_rv(self, Vector3(-7.5, 1.6, 0))
+	for frame in Engine.physics_ticks_per_second: await get_tree().physics_frame
+	for i in 2:
+		var counter := StaticBody3D.new()
+		counter.position = Vector3(0, .40, -.65 - 2.5 * i)
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(6.9, .8, 1.0)
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		counter.add_child(collision)
+		add_child(counter)
+		RoadsideKit.part(counter, shape.size, Vector3.ZERO, Color(.29, .33, .33))
+	for i in SALVAGE.size():
+		var scene := load("res://props/scavenge_loot/%s.tscn" % SALVAGE[i]) as PackedScene
+		var floor := Vector3((i % 7 - 3) * .94, .8, -.65 - 2.5 * floori(i / 7.0))
+		if i >= 14: floor = Vector3((i - 15) * 1.35, 0, -5.0)
+		_salvage_item(scene, floor)
+	player = PlaygroundStage.player(self, Vector3(0, .05, 2.4))
+	player.add_item("Pistol", false, PistolRules.PISTOL_SCENE)
+	player.add_item("Pistol Ammo", false, PistolRules.AMMO_SCENE)
+	controls.note("Tap E to pick up salvage. Face the RV scrapper with an item selected and hold E to recycle it. The separate tank is for the pistol check.")
+	controls.readout("Selected", func(): return player.get_active_item_name())
+	controls.readout("Unrefined fuel", func(): return str(rv.get_item_count(ItemNames.UNREFINED_FUEL)))
+	controls.readout("Electronic scrap", func(): return str(rv.get_item_count(ItemNames.ELECTRONIC_SCRAP)))
+	controls.buttons([
+		["Aim at test tank", _aim_at_propane],
+		["Go to display", func():
+			player.global_position = Vector3(0, .05, 2.4)
+			player.rotation.y = 0
+			player.camera.rotation.x = 0
+			player.velocity = Vector3.ZERO
+			player.reset_physics_interpolation()],
+	])
+	_spawn_propane_target()
+	print("PLAYGROUND salvage ready")
+
+func _salvage_item(scene: PackedScene, floor: Vector3) -> Item:
+	var item := scene.instantiate() as Item
+	item.position = floor + Vector3.UP * (.015 - item.get_placement_bounds().position.y)
+	add_child(item)
+	return item
+
+func _spawn_propane_target() -> void:
+	propane_target = _salvage_item(load(OilBarrel.PROPANE_TANK_SCENE), Vector3(8, 0, -4))
+
+func _aim_at_propane() -> void:
+	if not is_instance_valid(propane_target): _spawn_propane_target()
+	player.global_position = propane_target.global_position + Vector3(0, -propane_target.global_position.y + .05, 4.0)
+	player.rotation.y = 0
+	player.velocity = Vector3.ZERO
+	player.camera.look_at(propane_target.global_position)
 	player.reset_physics_interpolation()

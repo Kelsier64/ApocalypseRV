@@ -169,6 +169,8 @@ Cheating rules:
 
 `CorpseProp` is a large item with a ragdoll skeleton, shared by players and Raker. Its state (type, missing parts, skeleton posture) exists in `state.corpse`, following the general item process for entering and exiting backpack, warehouse, copies, and saves. Details see [props/corpse.gd](../../props/corpse.gd).
 
+Raker remains yield 4–6 Unknown Material and 1–2 Unrefined Fuel. Player remains yield 10 Unknown Material, enough for one Player Body.
+
 ### Workbench queue
 
 - Each work records the materials already paid and the electricity not yet paid, and refunds according to this record when canceled. Works added with infinite materials enabled do not refund materials when canceled.

@@ -1,0 +1,104 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/seat_cushion.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.48, 0.144, 0.455)
+
+[sub_resource type="StandardMaterial3D" id="foam"]
+albedo_color = Color(0.57, 0.52, 0.39, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="cloth"]
+albedo_color = Color(0.39, 0.41, 0.39, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.26, 0.27, 0.26, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="SphereMesh" id="FoamMesh"]
+material = SubResource("foam")
+radius = 0.5
+height = 1.0
+radial_segments = 16
+rings = 8
+
+[sub_resource type="SphereMesh" id="UpholsteryMesh"]
+material = SubResource("cloth")
+radius = 0.5
+height = 1.0
+radial_segments = 16
+rings = 8
+
+[sub_resource type="SphereMesh" id="CenterInsertMesh"]
+material = SubResource("rubber")
+radius = 0.5
+height = 1.0
+radial_segments = 16
+rings = 8
+
+[sub_resource type="BoxMesh" id="Pleat0Mesh"]
+material = SubResource("cloth")
+size = Vector3(0.006, 0.003, 0.135)
+
+[node name="SeatCushion" type="RigidBody3D"]
+mass = 3.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Foam" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.009, 0)
+scale = Vector3(0.465, 0.122, 0.446)
+mesh = SubResource("FoamMesh")
+
+[node name="Upholstery" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.011, 0.007, -0.015)
+scale = Vector3(0.458, 0.123, 0.426)
+mesh = SubResource("UpholsteryMesh")
+
+[node name="CenterInsert" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.025, 0.025, 0.001)
+scale = Vector3(0.339, 0.092, 0.359)
+mesh = SubResource("CenterInsertMesh")
+
+[node name="Pleat0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.105, 0.066, -0.005)
+mesh = SubResource("Pleat0Mesh")
+
+[node name="Pleat1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.05, 0.066, -0.005)
+mesh = SubResource("Pleat0Mesh")
+
+[node name="Pleat2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.006, 0.066, -0.005)
+mesh = SubResource("Pleat0Mesh")
+
+[node name="Pleat3" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.062, 0.066, -0.005)
+mesh = SubResource("Pleat0Mesh")
+
+[node name="ExposedCorner" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.156, -0.017, 0.132)
+scale = Vector3(0.149, 0.092, 0.166)
+mesh = SubResource("FoamMesh")

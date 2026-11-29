@@ -3,6 +3,7 @@ class_name BarrelManSettings
 ## Shared tuning for the actor, deterministic spawn policy and explosion resolver.
 const MINOR_CHANCE := 0.15
 const BUNKER_CHANCE := 0.20
+const DEFAULT_BLAST_RADIUS := 4.0
 
 @export_group("Pursuit")
 @export var player_detection_range := 8.0
@@ -19,7 +20,7 @@ const BUNKER_CHANCE := 0.20
 @export_group("Explosion")
 @export_range(0.0, 10.0, 0.05) var proximity_trigger_radius := 3.0
 @export_range(0.0, 60.0, 0.01) var proximity_fuse_duration := 2.0
-@export var blast_radius := 4.0
+@export var blast_radius := DEFAULT_BLAST_RADIUS
 @export var player_full_damage_radius := 1.5
 @export var player_damage := 70.0
 @export var double_limb_radius := 0.8

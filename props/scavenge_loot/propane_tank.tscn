@@ -1,0 +1,150 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/oil_barrel.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/propane_tank.tres" id="definition"]
+[ext_resource type="Script" path="res://enemies/barrel_man_settings.gd" id="blast"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="CylinderShape3D" id="shape"]
+height = 0.535
+radius = 0.1595
+
+[sub_resource type="Resource" id="blast_settings"]
+script = ExtResource("blast")
+blast_radius = 2.4
+player_full_damage_radius = 0.9
+player_damage = 42.0
+double_limb_radius = 0.48
+shell_full_damage_radius = 1.2
+shell_damage = 72.0
+engine_damage = 36.0
+
+[sub_resource type="StandardMaterial3D" id="sage"]
+albedo_color = Color(0.37, 0.42, 0.37, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.43, 0.45, 0.43, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="rust"]
+albedo_color = Color(0.38, 0.29, 0.24, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="CylinderMesh" id="ShellMesh"]
+material = SubResource("sage")
+top_radius = 0.155
+bottom_radius = 0.155
+height = 0.319
+radial_segments = 20
+rings = 1
+
+[sub_resource type="SphereMesh" id="TopDomeMesh"]
+material = SubResource("sage")
+radius = 0.5
+height = 1.0
+radial_segments = 16
+rings = 8
+
+[sub_resource type="TorusMesh" id="FootMesh"]
+material = SubResource("steel")
+inner_radius = 0.101
+outer_radius = 0.128
+rings = 20
+ring_segments = 8
+
+[sub_resource type="TorusMesh" id="SeamMesh"]
+material = SubResource("steel")
+inner_radius = 0.147
+outer_radius = 0.159
+rings = 20
+ring_segments = 8
+
+[sub_resource type="TorusMesh" id="GuardMesh"]
+material = SubResource("sage")
+inner_radius = 0.078
+outer_radius = 0.104
+rings = 16
+ring_segments = 8
+
+[sub_resource type="BoxMesh" id="GuardUpright0Mesh"]
+material = SubResource("sage")
+size = Vector3(0.028, 0.063, 0.026)
+
+[sub_resource type="CylinderMesh" id="FittingMesh"]
+material = SubResource("rust")
+top_radius = 0.028
+bottom_radius = 0.028
+height = 0.052
+radial_segments = 8
+rings = 1
+
+[node name="PropaneTank" type="RigidBody3D"]
+mass = 10.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+blast_settings = SubResource("blast_settings")
+blast_fragment_color = Color(0.37, 0.42, 0.37, 1)
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Shell" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.042, 0)
+mesh = SubResource("ShellMesh")
+
+[node name="TopDome" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.116, 0)
+scale = Vector3(0.308, 0.14, 0.308)
+mesh = SubResource("TopDomeMesh")
+
+[node name="BottomDome" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.192, 0)
+scale = Vector3(0.306, 0.111, 0.306)
+mesh = SubResource("TopDomeMesh")
+
+[node name="Foot" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.245, 0)
+scale = Vector3(1, 1.38, 1)
+mesh = SubResource("FootMesh")
+
+[node name="Seam" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.078, 0)
+scale = Vector3(1, 0.55, 1)
+mesh = SubResource("SeamMesh")
+
+[node name="Guard" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.247, 0)
+scale = Vector3(1, 1.35, 1)
+mesh = SubResource("GuardMesh")
+
+[node name="GuardUpright0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.212, 0.091)
+mesh = SubResource("GuardUpright0Mesh")
+
+[node name="GuardUpright1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0.0788083, 0.212, -0.0455)
+mesh = SubResource("GuardUpright0Mesh")
+
+[node name="GuardUpright2" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(-0.0788083, 0.212, -0.0455)
+mesh = SubResource("GuardUpright0Mesh")
+
+[node name="Fitting" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.205, 0)
+mesh = SubResource("FittingMesh")

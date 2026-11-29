@@ -1,0 +1,62 @@
+{
+  "source_sha256": "ff74da8b695d98d3b9acc57bcfccedcf52ba2a6906b1753f2d20713de093a2b4",
+  "size_m": [
+    0.315,
+    0.369,
+    0.245
+  ],
+  "origin": "center",
+  "rotation_y_degrees": 0,
+  "fit_scale_xyz": [
+    1.0000000075688438,
+    1.0000000329521623,
+    0.9999999805372592
+  ],
+  "collapsed_tangents_repaired": 0,
+  "asset": "military_radio_pack",
+  "up": "+Y",
+  "front_intended": "+Z",
+  "raw_triangles": 9074,
+  "triangles": 9074,
+  "vertices": 10102,
+  "final_sha256": "38d00e90b2d3f645039e6602f5a9a419b15f040c3be016ab0a425a8712ea979f",
+  "texture_sha256": [
+    "246cda67c05a39460ab066a053457ef34998307037b114845bbcd18a1fca5fdb",
+    "658c4cd0336f3e3b40b02adbb3f6fe76d52b342760f86a047a52a8ab11cc9828",
+    "f27ba79f09c76b1aae596c0068013ca97a8b6c68b2b47ac44c512866fcda0e34"
+  ],
+  "gltfpack_args": [],
+  "bounds_min_m": [
+    -0.1574999988079071,
+    -0.18449999392032623,
+    -0.12250000238418579
+  ],
+  "bounds_max_m": [
+    0.1574999988079071,
+    0.18449999392032623,
+    0.12250000238418579
+  ],
+  "topology": {
+    "weld_m": 1e-06,
+    "boundary_edges": 11,
+    "nonmanifold_edges": 944,
+    "duplicate_triangles": 386,
+    "zero_area_triangles": 0
+  },
+  "visual_review": "six textured and six clay views inspected",
+  "source_path": ".godot/art-work/military_radio_pack/run-01/texture-512/source.glb",
+  "generation": {
+    "profile": "trellis-single-1024-50k",
+    "profile_sha256": "094ba479c7a9b5e78c0f71231c4e26a89c063305efe0e0733c158c50e23ad3d2",
+    "seed": 42,
+    "resolution": 1024,
+    "prompt_id": "6d7e572f-bc5a-4e53-9d60-9df3762de0ff",
+    "reference_sha256": "ff51cb4cb2b6cc17864b3905d1f8c3a720c4cc35cc879478cc811d929164cab5",
+    "raw_triangles": 47672,
+    "raw_glb_sha256": "029416efa8ed24a5042c5d1f345e44ed3b7c7a70bb29ec0d7350e7b170b4e354"
+  },
+  "processing": {
+    "method": "gltfpack 1.3 with 0.10 target ratio and 0.025 error limit.",
+    "texture_limit_px": 512
+  }
+}

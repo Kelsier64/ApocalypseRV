@@ -8,9 +8,14 @@
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/discarded_electric_iron.tscn" id="5"]
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/dented_paint_bucket.tscn" id="6"]
 [ext_resource type="PackedScene" path="res://props/shortwave_radio.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/pharmacy_bottles.tscn" id="pharmacy_bottles"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/extension_cord.tscn" id="extension_cord"]
+[ext_resource type="PackedScene" path="res://props/medical/bandage.tscn" id="bandage"]
+[ext_resource type="PackedScene" path="res://props/food/canned_peaches.tscn" id="canned_peaches"]
+[ext_resource type="PackedScene" path="res://props/medical/first_aid_kit.tscn" id="first_aid_kit"]
 
 [resource]
 script = ExtResource("table")
-common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4")])
-uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6")])
-rare = Array[PackedScene]([ExtResource("7")])
+common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4"), ExtResource("pharmacy_bottles"), ExtResource("extension_cord")])
+uncommon = Array[PackedScene]([ExtResource("5"), ExtResource("6"), ExtResource("bandage"), ExtResource("canned_peaches")])
+rare = Array[PackedScene]([ExtResource("7"), ExtResource("first_aid_kit")])

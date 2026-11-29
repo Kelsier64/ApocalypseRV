@@ -263,6 +263,60 @@ func production_rv_and_item() -> void:
 	shell.queue_free()
 	await clear_effects()
 
+func propane_cargo() -> void:
+	var scene := load(OilBarrel.PROPANE_TANK_SCENE) as PackedScene
+	var tank := scene.instantiate() as OilBarrel
+	var oil := (load(OilBarrel.OIL_BARREL_SCENE) as PackedScene).instantiate() as OilBarrel
+	var barrel_blast := BarrelManSettings.new()
+	var tuned := tank.blast_settings
+	check(tank.vehicle_explosion_speed == oil.vehicle_explosion_speed and tank.fall_explosion_height == oil.fall_explosion_height,
+		"Propane uses the same impact and fall thresholds as the oil barrel")
+	check(is_equal_approx(tuned.blast_radius / barrel_blast.blast_radius, .6)
+		and is_equal_approx(tuned.player_damage / barrel_blast.player_damage, .6)
+		and is_equal_approx(tuned.shell_damage / barrel_blast.shell_damage, .6)
+		and is_equal_approx(tuned.engine_damage / barrel_blast.engine_damage, .6), "Propane scales blast radius and damage together")
+	oil.free()
+	var shell := RV.instantiate() as Node3D
+	shell.position = Vector3(60, 5, 0)
+	arena.add_child(shell)
+	var rv := shell.get_node("Chassis") as Chassis
+	rv.freeze = true
+	fresh(Vector3(100, 0, 0))
+	arena.add_child(tank)
+	var pose := Transform3D(Basis.IDENTITY, rv.to_global(Vector3(4, 1, 0)))
+	tank.confirm_placement(pose, rv, rv)
+	rv.linear_velocity = Vector3.RIGHT * tank.vehicle_explosion_speed * 2.0
+	check(tank.is_fixed and not tank.receive_vehicle_body_contact(rv, Vector3.RIGHT, tank.global_position)
+		and not tank._explosion_queued, "An RV cannot trigger its own mounted propane tank")
+	tank.free()
+	shell.free()
+	var floor := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(8, .5, 8)
+	collision.shape = shape
+	floor.add_child(collision)
+	floor.position.y = -.25
+	arena.add_child(floor)
+	await steps()
+	for should_ignite: bool in [false, true]:
+		var falling := scene.instantiate() as OilBarrel
+		var margin := Vector3.UP * (.7 if should_ignite else -.7)
+		falling.position = Vector3.UP * (falling.fall_explosion_height - falling.get_placement_bounds().position.y) + margin
+		arena.add_child(falling)
+		await steps(Engine.physics_ticks_per_second * 2)
+		check(is_instance_valid(falling) != should_ignite, "Propane ignites only after a qualifying drop onto a real surface")
+		if is_instance_valid(falling): falling.free()
+	var effects := get_nodes_in_group("barrel_explosion_effects")
+	check(effects.size() == 1, "Qualifying propane drop creates one effect")
+	if effects.size() == 1:
+		var effect: Node3D = effects[0]
+		var expected := tuned.blast_radius / barrel_blast.blast_radius
+		check(is_equal_approx(effect.blast_scale, expected) and effect.fragment_color.a > 0,
+			"Propane uses a smaller effect with tank-colored fragments")
+	floor.free()
+	await clear_effects()
+
 func cosmetic_lifecycle() -> void:
 	# A translated entity container must be placed before the effect's ready-time
 	# floor ray; otherwise the visual may sample ground at the domain origin.
@@ -424,6 +478,7 @@ func run() -> void:
 	await blast_distances_and_worlds()
 	await shields_and_deduplication()
 	await production_rv_and_item()
+	await propane_cargo()
 	await cosmetic_lifecycle()
 	await barrel_man_sounds()
 	arena.queue_free()

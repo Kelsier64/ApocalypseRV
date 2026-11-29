@@ -1,0 +1,98 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/bald_tire.tres" id="definition"]
+[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+
+[sub_resource type="CylinderShape3D" id="shape"]
+height = 0.202
+radius = 0.316
+
+[sub_resource type="StandardMaterial3D" id="rubber"]
+albedo_color = Color(0.26, 0.27, 0.26, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="StandardMaterial3D" id="ink"]
+albedo_color = Color(0.19, 0.2, 0.2, 1)
+albedo_texture = ExtResource("wear")
+roughness = 0.89
+uv1_triplanar = true
+uv1_scale = Vector3(13, 13, 13)
+
+[sub_resource type="TorusMesh" id="CarcassMesh"]
+material = SubResource("rubber")
+inner_radius = 0.17
+outer_radius = 0.314
+rings = 32
+ring_segments = 8
+
+[sub_resource type="TorusMesh" id="Bead0Mesh"]
+material = SubResource("ink")
+inner_radius = 0.171
+outer_radius = 0.222
+rings = 24
+ring_segments = 8
+
+[sub_resource type="TorusMesh" id="Sidewall0Mesh"]
+material = SubResource("rubber")
+inner_radius = 0.192
+outer_radius = 0.262
+rings = 24
+ring_segments = 8
+
+[sub_resource type="TorusMesh" id="BaldTread0Mesh"]
+material = SubResource("ink")
+inner_radius = 0.278
+outer_radius = 0.315
+rings = 32
+ring_segments = 8
+
+[node name="BaldTire" type="RigidBody3D"]
+mass = 9.0
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(9, -20, -5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("shape")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" type="Node3D" parent="Visuals"]
+
+[node name="Carcass" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0, 0)
+scale = Vector3(1, 1.39, 1)
+mesh = SubResource("CarcassMesh")
+
+[node name="Bead0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.071, 0)
+mesh = SubResource("Bead0Mesh")
+
+[node name="Sidewall0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.06319, 0)
+scale = Vector3(1, 0.71, 1)
+mesh = SubResource("Sidewall0Mesh")
+
+[node name="Bead1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.071, 0)
+mesh = SubResource("Bead0Mesh")
+
+[node name="Sidewall1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.06319, 0)
+scale = Vector3(1, 0.71, 1)
+mesh = SubResource("Sidewall0Mesh")
+
+[node name="BaldTread0" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, -0.03, 0)
+scale = Vector3(1, 0.39, 1)
+mesh = SubResource("BaldTread0Mesh")
+
+[node name="BaldTread1" type="MeshInstance3D" parent="Visuals/Model"]
+position = Vector3(0, 0.03, 0)
+scale = Vector3(1, 0.39, 1)
+mesh = SubResource("BaldTread0Mesh")
