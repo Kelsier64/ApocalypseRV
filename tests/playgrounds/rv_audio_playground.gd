@@ -3,6 +3,7 @@ extends Node3D
 ## the normal controls; the Esc menu's Playground tab plays the recordings that normal
 ## play cannot trigger on demand.
 
+const ATMOSPHERE = preload("res://world/world_atmosphere_profile.tres")
 const SCENARIOS := ["Outside", "Cabin", "Driver seat"]
 # Recorded one-shots and the chassis point each plays from in the game.
 const ONE_SHOTS := [
@@ -73,7 +74,7 @@ func _build_sources() -> void:
 	warning.volume_db = -16.0
 	warning.position = Vector3(10.0, 2.0, -9.0)
 	rv.add_child(warning)
-	for loop in WeatherRain.RAIN_LOOPS:
+	for loop in ATMOSPHERE.rain_loops:
 		var voice := AudioStreamPlayer.new()
 		voice.stream = loop
 		voice.bus = &"Rain"
@@ -165,7 +166,7 @@ func _set_rain(level: int) -> void:
 	for i in range(rain.size()):
 		if level == i + 1:
 			# WeatherRain's level at full strength of either bed.
-			rain[i].volume_db = linear_to_db(0.7)
+			rain[i].volume_db = linear_to_db(ATMOSPHERE.rain_gain)
 			if not rain[i].playing: rain[i].play()
 		else:
 			rain[i].stop()

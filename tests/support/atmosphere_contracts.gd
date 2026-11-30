@@ -10,6 +10,7 @@ static func run(world: Node3D, check: Callable) -> void:
 	_check_guard(check)
 	_check_weather(check)
 	WIND.run(check)
+	_check_weather_presentation(world, check)
 	_check_owners(world, check)
 	_check_dust_haze(world, check)
 	_check_mist_wind(world, check)
@@ -143,6 +144,67 @@ static func _owner(world: Node3D, atmosphere: WorldAtmosphereProfile) -> Node3D:
 	host.add_child(clock)
 	clock.set_time(1, 12.0)
 	return host
+
+static func _check_weather_presentation(world: Node3D, check: Callable) -> void:
+	var profile := DEFAULT.duplicate() as WorldAtmosphereProfile
+	# Override a representative setting for each consumer to catch hard-coded defaults.
+	profile.rain_near_count += 1
+	profile.rain_speed *= 1.1
+	profile.cover_far_cell *= 1.1
+	profile.splash_opacity *= 0.9
+	profile.rain_start_db += 2.0
+	profile.fog_sky_affect *= 0.9
+	profile.mist_noise_scale *= 1.1
+	var host := _owner(world, profile)
+	var clock := host.get_node("WorldClock") as WorldClock
+	var rain := clock.get_node("WeatherRain") as WeatherRain
+	var dust := clock.get_node("WeatherDust") as WeatherDust
+	check.call(rain.profile == profile and rain.fields.size() == 2, "Both rain fields use the clock's atmosphere resource")
+	var counts := [profile.rain_near_count, profile.rain_far_count]
+	var radii := [profile.rain_near_radius, profile.rain_far_radius]
+	var heights := [profile.rain_near_height, profile.rain_far_height]
+	for i in range(rain.fields.size()):
+		var field := rain.fields[i]
+		var material := field.multimesh.mesh.material as ShaderMaterial
+		check.call(field.multimesh.instance_count == counts[i]
+			and is_equal_approx(material.get_shader_parameter("radius"), radii[i])
+			and is_equal_approx(material.get_shader_parameter("field_height"), heights[i])
+			and material.get_shader_parameter("fall_speed") == profile.rain_speed
+			and material.get_shader_parameter("drop_albedo") == profile.rain_albedo,
+			"Rain field %d uses the resource's geometry and shading" % i)
+		check.call(is_equal_approx(material.get_shader_parameter("near_cell"), profile.cover_near_cell)
+			and is_equal_approx(material.get_shader_parameter("far_cell"), profile.cover_far_cell),
+			"Rain field %d samples the profile's cover grid" % i)
+	check.call(is_equal_approx(rain.near_cover.cell_size, profile.cover_near_cell)
+		and is_equal_approx(rain.far_cover.cell_size, profile.cover_far_cell)
+		and is_equal_approx(dust.materials[WeatherDust.GRIT].get_shader_parameter("cover_cell"), profile.cover_near_cell)
+		and is_equal_approx(dust.materials[WeatherDust.CLOUDS].get_shader_parameter("cover_cell"), profile.cover_far_cell),
+		"Rain cover and dust agree on both cache cell sizes")
+	var splashes := rain.splash_instance.multimesh
+	var splash := splashes.mesh.material as ShaderMaterial
+	check.call(splashes.instance_count == profile.splash_count
+		and splash.get_shader_parameter("ring_width") == profile.splash_ring_width
+		and is_equal_approx(splash.get_shader_parameter("splash_opacity"), profile.splash_opacity),
+		"Splash instances and shader read the profile")
+	check.call(rain.voices.size() == profile.rain_loops.size(), "Rain has one voice per loop in the profile")
+	for i in range(rain.voices.size()):
+		check.call(rain.voices[i].stream == profile.rain_loops[i]
+			and is_equal_approx(rain.voices[i].volume_db, profile.rain_start_db)
+			and rain.voices[i].bus == &"Rain", "Rain voice %d starts with its profiled loop and gain" % i)
+	check.call(is_equal_approx(clock.environment.fog_density, profile.fog_density)
+		and is_equal_approx(clock.environment.fog_sky_affect, profile.fog_sky_affect)
+		and is_equal_approx(clock.environment.volumetric_fog_sky_affect, profile.volume_sky_affect),
+		"The outdoor Environment reads its fog settings from the profile")
+	var fog := ForestFog.make_material(profile, 0.5)
+	check.call(fog.get_shader_parameter("noise_scale") == profile.mist_noise_scale
+		and fog.get_shader_parameter("mist_albedo") == profile.mist_albedo
+		and is_equal_approx(fog.get_shader_parameter("density"), profile.local_density),
+		"The ForestFog material starts with the profile's appearance and density")
+	clock.register_fog(fog)
+	var density: float = profile.mist(clock.effective_visual_weather()).local_density
+	check.call(is_equal_approx(fog.get_shader_parameter("density"), density * (1.0 - profile.mist_tear * clock.mist_torn)),
+		"The clock updates ForestFog density from the same profile")
+	host.free()
 
 ## Dust shortens the view like fog but is never weather: it cannot push the
 ## haze out, cannot write the fog amount, and the sky horizon keeps the haze color.

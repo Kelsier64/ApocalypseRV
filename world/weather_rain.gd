@@ -1,29 +1,15 @@
 extends Node3D
 class_name WeatherRain
 ## GPU-animated world-space rain fields; CPU work is bounded by shelter sampling.
-const NEAR_COUNT := 24576
-const FAR_COUNT := 49152
-const MAX_DROPS := NEAR_COUNT + FAR_COUNT
-const NEAR_RADIUS := 24.0
-const FAR_RADIUS := 96.0
-const COVER_NEAR_BUDGET := 256
-const COVER_FAR_BUDGET := 128
-const SPLASH_QUERIES := 8
-const MAX_RAYS := COVER_NEAR_BUDGET + COVER_FAR_BUDGET + SPLASH_QUERIES + 1
-const MAX_SPLASHES := 64
+# Must match the shared rain and dust shader uniform arrays.
 const MAX_ROOF_SHAPES := 32
-const SPLASH_LIFETIME := 0.18
-## Seconds for the rain's lean to follow a change in wind, so gusts sway the
-## sheets instead of snapping them.
-const WIND_RESPONSE := 1.5
-## Light and heavy beds, crossfaded by rain strength.
-const RAIN_LOOPS: Array[AudioStream] = [preload("res://assets/audio/weather/rain_light.wav"), preload("res://assets/audio/weather/rain_heavy.wav")]
+var profile: WorldAtmosphereProfile
 var clock: WorldClock
 var rng := RandomNumberGenerator.new()
 var fields: Array[MultiMeshInstance3D] = []
 var materials: Array[ShaderMaterial] = []
-var near_cover := RainCover.new(0.75)
-var far_cover := RainCover.new(3.0)
+var near_cover: RainCover
+var far_cover: RainCover
 var roof_transforms: Array[Transform3D] = []
 var roof_sizes := PackedVector3Array()
 var cover_exclusions: Array[RID] = []
@@ -46,9 +32,12 @@ var voices: Array[AudioStreamPlayer] = []
 var listener: Node3D
 
 func _ready() -> void:
-	rng.seed = 73813
-	_build_field(NEAR_COUNT, NEAR_RADIUS, 32.0, false)
-	_build_field(FAR_COUNT, FAR_RADIUS, 48.0, true)
+	profile = clock.atmosphere
+	near_cover = RainCover.new(profile.cover_near_cell)
+	far_cover = RainCover.new(profile.cover_far_cell)
+	rng.seed = profile.splash_seed
+	_build_field(profile.rain_near_count, profile.rain_near_radius, profile.rain_near_height, false)
+	_build_field(profile.rain_far_count, profile.rain_far_radius, profile.rain_far_height, true)
 	splash_instance = MultiMeshInstance3D.new()
 	# Reference adaptation contains opaque surfaces, not a second rain image.
 	splash_instance.layers = NightVisionEffect.LIGHT_LAYER
@@ -56,24 +45,37 @@ func _ready() -> void:
 	splash_instance.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	splash_instance.multimesh.use_custom_data = true
 	var splash_mesh := QuadMesh.new()
-	splash_material = ShaderMaterial.new()
-	splash_material.shader = preload("res://world/rain_splash.gdshader")
+	splash_material = make_splash_material(profile)
 	splash_mesh.material = splash_material
 	splash_instance.multimesh.mesh = splash_mesh
-	splash_instance.multimesh.instance_count = MAX_SPLASHES
+	splash_instance.multimesh.instance_count = profile.splash_count
 	splash_instance.multimesh.visible_instance_count = 0
 	splash_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(splash_instance)
 	listener = clock.get_parent().get_node_or_null("Player") as Node3D
 	low_pass = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"Rain"), 0) as AudioEffectLowPassFilter
-	for loop in RAIN_LOOPS:
+	for loop in profile.rain_loops:
 		var voice := AudioStreamPlayer.new()
 		voice.stream = loop
 		voice.bus = &"Rain"
-		voice.volume_db = -80
+		voice.volume_db = profile.rain_start_db
 		add_child(voice)
 		voice.play()
 		voices.append(voice)
+
+static func make_splash_material(profile: WorldAtmosphereProfile) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://world/rain_splash.gdshader")
+	material.set_shader_parameter("ring_radius", profile.splash_ring_radius)
+	material.set_shader_parameter("ring_width", profile.splash_ring_width)
+	material.set_shader_parameter("spoke_count", profile.splash_spoke_count)
+	material.set_shader_parameter("spoke_power", profile.splash_spoke_power)
+	material.set_shader_parameter("spoke_range", profile.splash_spoke_range)
+	material.set_shader_parameter("splash_albedo", profile.splash_albedo)
+	material.set_shader_parameter("splash_roughness", profile.splash_roughness)
+	material.set_shader_parameter("splash_backlight", profile.splash_backlight)
+	material.set_shader_parameter("splash_opacity", profile.splash_opacity)
+	return material
 
 func _exit_tree() -> void:
 	for voice in voices:
@@ -90,6 +92,24 @@ func _build_field(count: int, radius: float, height: float, distant: bool) -> vo
 	mesh.size = Vector2.ONE
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://world/rain_field.gdshader")
+	material.set_shader_parameter("fall_speed", profile.rain_speed)
+	material.set_shader_parameter("streak_width", profile.rain_width)
+	material.set_shader_parameter("streak_size", profile.rain_streak_length)
+	material.set_shader_parameter("distant_width", profile.rain_far_width_multiplier)
+	material.set_shader_parameter("near_fade", profile.rain_near_fade)
+	material.set_shader_parameter("far_fade", profile.rain_far_fade)
+	material.set_shader_parameter("radius_fade_start", profile.rain_radius_fade_start)
+	material.set_shader_parameter("height_fade", profile.rain_height_fade)
+	material.set_shader_parameter("opacity_range", profile.rain_opacity)
+	material.set_shader_parameter("taper_power", profile.rain_taper_power)
+	material.set_shader_parameter("line_width", profile.rain_line_width)
+	material.set_shader_parameter("line_min_aa", profile.rain_line_min_aa)
+	material.set_shader_parameter("drop_albedo", profile.rain_albedo)
+	material.set_shader_parameter("drop_roughness", profile.rain_roughness)
+	material.set_shader_parameter("drop_backlight", profile.rain_backlight)
+	material.set_shader_parameter("near_cell", profile.cover_near_cell)
+	material.set_shader_parameter("far_cell", profile.cover_far_cell)
+	material.set_shader_parameter("near_extent", profile.cover_near_extent)
 	material.set_shader_parameter("radius", radius)
 	material.set_shader_parameter("field_height", height)
 	material.set_shader_parameter("distant", distant)
@@ -100,7 +120,7 @@ func _build_field(count: int, radius: float, height: float, distant: bool) -> vo
 	field.multimesh.instance_count = count
 	# Seed data uploaded once. The vertex shader moves every drop without CPU loops.
 	var seeds := RandomNumberGenerator.new()
-	seeds.seed = 9481 if distant else 4371
+	seeds.seed = profile.rain_far_seed if distant else profile.rain_near_seed
 	for i in range(count):
 		field.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(seeds.randf_range(-radius, radius), seeds.randf_range(0, height), seeds.randf_range(-radius, radius))))
 		field.multimesh.set_instance_custom_data(i, Color(seeds.randf(), seeds.randf(), seeds.randf(), seeds.randf()))
@@ -134,7 +154,7 @@ func _update_roofs(center: Vector3) -> void:
 	candidates.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(center) < b.global_position.distance_squared_to(center))
 	for body in candidates:
 		if body.is_queued_for_deletion() or (body.collision_layer & 1) == 0: continue
-		if body.global_position.distance_to(center) > FAR_RADIUS + 16: continue
+		if body.global_position.distance_to(center) > profile.rain_far_radius + profile.cover_roof_padding: continue
 		for shape in body.get_children():
 			if shape is CollisionShape3D and not shape.disabled and shape.shape is BoxShape3D:
 				if roof_transforms.size() >= MAX_ROOF_SHAPES: break
@@ -186,16 +206,16 @@ func _physics_process(delta: float) -> void:
 	var rain := clock.weather.sample().y / 2.0
 	var cover := 1.0 if indoor else 0.0
 	if not indoor and is_instance_valid(listener) and rain > 0:
-		var head := listener.global_position + Vector3.UP * (0.0 if listener is Camera3D else 1.7)
-		cover = 0.85 if not ray_hit(head, head + Vector3.UP * 80).is_empty() else 0.0
-	shelter = move_toward(shelter, cover, delta * 2)
-	low_pass.cutoff_hz = lerpf(16000.0, 1100.0, shelter)
-	var volume := rain * lerpf(1.0, 0.2, shelter)
+		var head := listener.global_position + Vector3.UP * (0.0 if listener is Camera3D else profile.rain_listener_height)
+		cover = profile.rain_roof_shelter if not ray_hit(head, head + Vector3.UP * profile.rain_roof_probe).is_empty() else 0.0
+	shelter = move_toward(shelter, cover, delta * profile.rain_shelter_speed)
+	low_pass.cutoff_hz = lerpf(profile.rain_open_cutoff_hz, profile.rain_sheltered_cutoff_hz, shelter)
+	var volume := rain * lerpf(1.0, profile.rain_sheltered_gain, shelter)
 	for i in range(voices.size()):
 		var blend := (1.0 - rain) if i == 0 else rain
-		voices[i].volume_db = linear_to_db(maxf(0.0001, volume * blend * 0.7))
-	rain_active = camera != null and not indoor and rain > 0.001
-	sheltering = camera != null and not indoor and (rain > 0.001 or clock.dust > 0.001)
+		voices[i].volume_db = linear_to_db(maxf(profile.rain_gain_floor, volume * blend * profile.rain_gain))
+	rain_active = camera != null and not indoor and rain > profile.rain_active_threshold
+	sheltering = camera != null and not indoor and (rain > profile.rain_active_threshold or clock.dust > 0.001)
 	if not rain_active:
 		splashes.clear()
 		splash_instance.multimesh.visible_instance_count = 0
@@ -205,19 +225,20 @@ func _physics_process(delta: float) -> void:
 		last_center = Vector3.INF
 		return
 	var center := camera.global_position
-	if not last_center.is_finite() or absf(center.y - last_center.y) > 32 or center.distance_to(last_center) > 48:
+	if not last_center.is_finite() or absf(center.y - last_center.y) > profile.cover_reset_height or center.distance_to(last_center) > profile.cover_reset_distance:
 		near_cover.reset()
 		far_cover.reset()
 	last_center = center
 	_update_roofs(center)
-	near_cover.update(center, COVER_NEAR_BUDGET, _static_hit)
-	far_cover.update(center, COVER_FAR_BUDGET, _static_hit)
+	near_cover.update(center, profile.cover_near_budget, _static_hit)
+	far_cover.update(center, profile.cover_far_budget, _static_hit)
 	if not rain_active: return
 	_advance_splashes(delta)
-	for i in range(SPLASH_QUERIES):
+	for i in range(profile.splash_queries):
 		if rng.randf() > rain: continue
-		var point := center + Vector3(rng.randf_range(-10, 10), 0, rng.randf_range(-10, 10))
-		var hit := ray_hit(point + Vector3.UP * 64, point + Vector3.DOWN * 32)
+		var radius := profile.splash_query_radius
+		var point := center + Vector3(rng.randf_range(-radius, radius), 0, rng.randf_range(-radius, radius))
+		var hit := ray_hit(point + Vector3.UP * profile.splash_probe_above, point + Vector3.DOWN * profile.splash_probe_below)
 		if not hit.is_empty(): _add_splash(hit, center)
 
 func _process(delta: float) -> void:
@@ -226,42 +247,44 @@ func _process(delta: float) -> void:
 	if camera == null: return
 	simulation_time += delta
 	var rain := clock.weather.sample().y / 2.0
-	lean_wind = lean_wind.lerp(clock.wind_velocity, 1.0 - exp(-delta / WIND_RESPONSE))
+	lean_wind = lean_wind.lerp(clock.wind_velocity, 1.0 - exp(-delta / profile.rain_wind_response))
 	visible_drops = 0
 	for i in range(fields.size()):
 		var field := fields[i]
-		var radius := NEAR_RADIUS if i == 0 else FAR_RADIUS
-		var height := 32.0 if i == 0 else 48.0
-		var count := ceili(field.multimesh.instance_count * pow(rain, 1.6))
+		var radius := profile.rain_near_radius if i == 0 else profile.rain_far_radius
+		var height := profile.rain_near_height if i == 0 else profile.rain_far_height
+		var count := ceili(field.multimesh.instance_count * pow(rain, profile.rain_count_curve))
 		field.multimesh.visible_instance_count = count
 		visible_drops += count
 		# Shader positions wrap around the real camera; keep CPU culling in agreement.
-		field.custom_aabb = AABB(to_local(camera.global_position) - Vector3(radius + 1, height, radius + 1), Vector3((radius + 1) * 2, height * 2, (radius + 1) * 2))
+		var padded_radius := radius + profile.rain_cull_padding
+		var extent := Vector3(padded_radius, height, padded_radius)
+		field.custom_aabb = AABB(to_local(camera.global_position) - extent, extent * 2.0)
 		materials[i].set_shader_parameter("camera_center", camera.global_position)
 		materials[i].set_shader_parameter("simulation_time", simulation_time)
-		materials[i].set_shader_parameter("density", smoothstep(0.0, 0.15, rain))
+		materials[i].set_shader_parameter("density", smoothstep(0.0, profile.rain_density_full, rain))
 		materials[i].set_shader_parameter("wind", lean_wind)
 
 func _add_splash(hit: Dictionary, center: Vector3) -> void:
-	if splashes.size() >= MAX_SPLASHES or hit.normal.y < 0.5 or hit.position.distance_to(center) > 12: return
+	if splashes.size() >= profile.splash_count or hit.normal.y < profile.splash_min_normal_y or hit.position.distance_to(center) > profile.splash_max_distance: return
 	var body := hit.collider as Node3D
 	if body == null: return
 	splashes.append({"body": weakref(body), "point": body.to_local(hit.position),
-		"normal": body.global_basis.inverse() * hit.normal, "age": 0.0, "size": rng.randf_range(0.07, 0.16)})
+		"normal": body.global_basis.inverse() * hit.normal, "age": 0.0, "size": rng.randf_range(profile.splash_size.x, profile.splash_size.y)})
 
 func _advance_splashes(delta: float) -> void:
 	var alive: Array[Dictionary] = []
 	for splash in splashes:
 		splash.age += delta
 		var body: Node3D = splash.body.get_ref()
-		if splash.age >= SPLASH_LIFETIME or not is_instance_valid(body): continue
+		if splash.age >= profile.splash_lifetime or not is_instance_valid(body): continue
 		var normal: Vector3 = (body.global_basis * splash.normal).normalized()
 		var tangent := normal.cross(Vector3.FORWARD).normalized()
 		if tangent.length_squared() < 0.01: tangent = normal.cross(Vector3.RIGHT).normalized()
 		var basis := Basis(tangent, normal.cross(tangent), normal)
-		var age: float = splash.age / SPLASH_LIFETIME
-		var scale: float = splash.size * lerpf(0.3, 1.0, age)
-		var point: Vector3 = body.to_global(splash.point) + normal * 0.015
+		var age: float = splash.age / profile.splash_lifetime
+		var scale: float = splash.size * lerpf(profile.splash_initial_scale, 1.0, age)
+		var point: Vector3 = body.to_global(splash.point) + normal * profile.splash_surface_offset
 		var index := alive.size()
 		splash_instance.multimesh.set_instance_transform(index, global_transform.affine_inverse() * Transform3D(basis.scaled(Vector3.ONE * scale), point))
 		splash_instance.multimesh.set_instance_custom_data(index, Color(age, 0, 0, 1))

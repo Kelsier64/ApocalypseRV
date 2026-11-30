@@ -87,8 +87,9 @@ func _build_field(spec: Dictionary, noise: Texture2D) -> void:
 		material.set_shader_parameter("fade_span", spec.fade_span)
 		material.set_shader_parameter("glow", spec.glow)
 	# Near fields stay inside the fine cache; far ones reach into the coarse one.
-	material.set_shader_parameter("cover", rain.far_cover.texture if spec.far else rain.near_cover.texture)
-	material.set_shader_parameter("cover_cell", 3.0 if spec.far else 0.75)
+	var cover := rain.far_cover if spec.far else rain.near_cover
+	material.set_shader_parameter("cover", cover.texture)
+	material.set_shader_parameter("cover_cell", cover.cell_size)
 	mesh.material = material
 	field.multimesh.mesh = mesh
 	field.multimesh.instance_count = spec.count
@@ -118,7 +119,7 @@ func _build_billows() -> void:
 	billow_material.shader = load("res://world/dust_billows.gdshader")
 	billow_material.set_shader_parameter("noise3d", noise)
 	billow_material.set_shader_parameter("cover", rain.far_cover.texture)
-	billow_material.set_shader_parameter("cover_cell", 3.0)
+	billow_material.set_shader_parameter("cover_cell", rain.far_cover.cell_size)
 	billow_material.set_shader_parameter("radius", BILLOW_RADIUS)
 	billows = FogVolume.new()
 	billows.name = "DustBillows"

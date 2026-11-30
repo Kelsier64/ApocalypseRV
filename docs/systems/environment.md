@@ -165,7 +165,7 @@ During the tutorial, the menu provides additional options to restart the stage o
 ### Weather and appearance are separated
 
 - `WorldWeather` only manages natural weather: current and target states, transition progress, remaining time, and its own randomness. Its randomness is derived from the world seed, but it is separate from the world generation's random stream.
-- `WorldAtmosphereProfile` only manages appearance: given a set of weather conditions, it returns fog distance and density. It is a pure sampling with no side effects.
+- The shared `WorldAtmosphereProfile` supplies the clock's fog and lighting values, forest and river mist placement and shading, rain fields and splashes, and weather-dependent audio. Its fog sampling takes weather conditions and returns distance and density without side effects. [world_atmosphere_profile.tres](../../world/world_atmosphere_profile.tres), [profile script](../../world/world_atmosphere_profile.gd)
 - Deviation pressure enters through `set_deviation_fog`. `visual_conditions` combines it with natural weather for presentation and consumers of visual weather. The natural weather state and its RNG are independent of deviation pressure.
 - To read "current natural weather" use `weather.sample()`; to read "actual view condition" use `effective_visual_weather()`.
 - `WorldAtmosphereProfile.mist` caps the endpoint at the permanent distance-fog horizon. Scenery clipping uses that horizon.
@@ -187,7 +187,7 @@ During the tutorial, the menu provides additional options to restart the stage o
 - `apply_time` samples wind and dust once at the camera position, storing it as `clock.wind_velocity`, `clock.dust`, `clock.haze_dust`, wave `clock.dust_surge` and terrain's sand color `clock.dust_color` (`_sample_wind`; when there is no terrain, use `dust_day_color`). `dust` includes gusts, for sand particles, sand clusters and subsequent sounds; `haze_dust` uses average wind speed (`WorldWind.mean_dust_at`), for fog, sky color and sunlight, so distant views do not fluctuate with each gust. Graphics and sound read these values, not sampling themselves. When the camera is in another world (indoor instance) or there is no terrain, dust is zero. `landform_override` is a terrain replacement for the playground.
 - Sand particles, distant sand clusters and near sand curtains are each a fixed seed's `MultiMesh` (`WeatherDust.FIELDS`), position calculated by the shader based on time, accumulated wind and camera. Each frame only updates parameters, quantity of sand varies with dust (`field_share`), with an upper limit as a constant at the beginning. Sand curtain opacity is determined by noise following the wind. `WeatherDust.wall` is derived smoothly from gusts (`WorldWind.gust`) exceeding a threshold, threshold decreases during waves (creation `WALL_RISE`, dissipation `WALL_FALL`), increasing sand curtain opacity and closing gaps. Self-emission of sand curtains and clusters is fog color plus sunlight color multiplied by energy and `dust_sun_glow`, so it changes with sunny/cloudy and time.
 - Optional billows use a camera-following `FogVolume`, created on demand. [dust_billows.gdshader](../../world/dust_billows.gdshader) samples moving world-space noise and the shared shelter data. Billow density uses `haze_dust`, cabin fog cancellation comes from `CabinAir`, and `dust_volume_end_ratio` bounds the volumetric range relative to distance fog.
-- Rain and dust share shelter heightmaps and the RV roof collision boxes. `WeatherRain` keeps this data current when either effect is active and passes it to `shelter_materials`. Both shaders use [weather_shelter.gdshaderinc](../../world/weather_shelter.gdshaderinc).
+- Rain and dust share the rain shelter heightmaps and RV roof collision boxes. `WeatherRain` updates the data when either effect is active and passes it to `shelter_materials`. Both shaders use [weather_shelter.gdshaderinc](../../world/weather_shelter.gdshaderinc).
 
 ### Fog and landscape coordination
 
@@ -199,15 +199,15 @@ During the tutorial, the menu provides additional options to restart the stage o
 
 ### Cost of rain
 
-- Raindrops are not individual updated objects. Two layers of rain curtains are each a single fixed seed `MultiMesh`, positioned by the shader based on time and world coordinates. Each frame only updates the camera, time, and weather parameters. The number of particles is a constant starting with `WeatherRain`.
+- Raindrops are not individual updated objects. Two layers of rain curtains are each a single fixed seed `MultiMesh`, positioned by the shader based on time and world coordinates. Each frame only updates the camera, time, and weather parameters. The profile supplies each field's particle count and dimensions.
 - Rain uses two heightmaps positioned by world coordinates (`RainCover`), each physical step only updates a fixed number of cells. RV roof additionally passes collision boxes to the shader for per-particle judgment, with an upper limit of `MAX_ROOF_SHAPES`.
-- The total number of rays per physics step has an upper limit (`MAX_RAYS`), unrelated to rainfall.
+- The ray budget per physics step is the two profile cover budgets plus the splash query budget and one listener shelter probe.
 
 ### Ambient audio
 
 - `WorldClock` creates `WorldAmbience`, sharing the same lifecycle as `WeatherRain`. Its own random number only decides which sound, where to place it, and how often, without affecting gameplay or world generation random numbers.
-- `next_wait` scales a uniformly sampled `INTERVAL` by an additive multiplier from fog and rain using `FOG_SPARSER` and `RAIN_SPARSER`. Indoor intervals use the base range.
-- `WorldAmbience.weights` uses daylight, forest cover, and road proximity to select outdoor sounds. Events are placed in a random direction within `OUTDOOR_DISTANCE` around the listener, with distance and gain adjusted by `FOG_DISTANCE` and `FOG_GAIN_DB`. Outdoor ambience events use the `Outdoors` bus routed to `Ambience`.
+- `next_wait` scales a uniformly sampled `INTERVAL` by an additive multiplier from visual fog and rain using `ambience_fog_wait` and `ambience_rain_wait`. Indoor intervals use the base range.
+- `WorldAmbience.weights` uses daylight, forest cover, and road proximity to select outdoor sounds. Events are placed in a random direction within `OUTDOOR_DISTANCE` around the listener, with distance and gain adjusted by `ambience_fog_distance` and `ambience_fog_gain_db`. Outdoor ambience events use the `Outdoors` bus routed to `Ambience`.
 - Every `SAMPLE_SECONDS` samples once at the camera position: forest weight comes from `landforms.flora_weights`'s tree probability around five points, road weight comes from `road_query`'s distance. Both are zero without `WorldGenerator`, and the playground can use `forest_override` and `road_override` to specify. At the same time, shoot a ray upward, and if it hits something, set `Sfx.outdoor_shelter` to `ROOF_SHELTER`.
 - The volume and cutoff frequency of `Outdoors` are written by `Sfx`: occlusion value takes the larger of `Exterior`'s cabin occlusion and `outdoor_shelter`, curves and engine occlusion are the same as `Exterior`.
 - `Sfx.play_at` positions a pooled emitter at the selected event point in the listening world.

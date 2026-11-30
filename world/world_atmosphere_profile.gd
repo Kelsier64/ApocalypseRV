@@ -1,6 +1,6 @@
 extends Resource
 class_name WorldAtmosphereProfile
-## Presentation only: landscape mist, weather haze and streaming safety tuning.
+## Outdoor presentation: landscape mist, weather haze, rain and streaming visibility.
 ## Natural weather probabilities, clocks and saved RNG belong to WorldWeather.
 
 @export_group("Landscape Mist")
@@ -92,6 +92,138 @@ class_name WorldAtmosphereProfile
 @export_range(0.0, 100.0, 0.5, "suffix:m") var stream_margin := 8.0
 @export_range(0.0, 100.0, 0.5, "suffix:m/s") var stream_reveal_speed := 20.0
 @export_range(0.0, 100.0, 0.5, "suffix:m") var cull_buffer := 8.0
+
+@export_group("Rain Fields")
+@export var rain_near_count := 24576
+@export var rain_far_count := 49152
+@export var rain_near_radius := 24.0
+@export var rain_far_radius := 96.0
+@export var rain_near_height := 32.0
+@export var rain_far_height := 48.0
+@export var rain_near_seed := 4371
+@export var rain_far_seed := 9481
+@export var rain_wind_response := 1.5
+@export var rain_count_curve := 1.6
+@export var rain_density_full := 0.15
+@export var rain_active_threshold := 0.001
+@export var rain_cull_padding := 1.0
+@export var rain_speed := Vector2(10.0, 17.0)
+@export var rain_width := Vector2(0.022, 0.048)
+@export var rain_streak_length := Vector2(0.18, 0.46)
+@export var rain_far_width_multiplier := 1.8
+@export var rain_near_fade := Vector2(0.6, 1.8)
+@export var rain_far_fade := Vector2(14.0, 23.0)
+@export var rain_radius_fade_start := 0.78
+@export var rain_height_fade := Vector2(0.38, 0.5)
+@export var rain_opacity := Vector2(0.24, 0.54)
+@export var rain_taper_power := 0.7
+@export var rain_line_width := Vector2(0.12, 0.32)
+@export var rain_line_min_aa := 0.02
+@export var rain_albedo := Vector3(0.63, 0.67, 0.69)
+@export var rain_roughness := 1.0
+@export var rain_backlight := 0.5
+
+@export_group("Weather Shelter")
+@export var cover_near_cell := 0.75
+@export var cover_far_cell := 3.0
+@export var cover_near_extent := 22.0
+@export var cover_near_budget := 256
+@export var cover_far_budget := 128
+@export var cover_reset_height := 32.0
+@export var cover_reset_distance := 48.0
+@export var cover_roof_padding := 16.0
+
+@export_group("Rain Splashes")
+@export var splash_seed := 73813
+@export var splash_queries := 8
+@export var splash_count := 64
+@export var splash_lifetime := 0.18
+@export var splash_query_radius := 10.0
+@export var splash_probe_above := 64.0
+@export var splash_probe_below := 32.0
+@export var splash_max_distance := 12.0
+@export var splash_min_normal_y := 0.5
+@export var splash_size := Vector2(0.07, 0.16)
+@export var splash_initial_scale := 0.3
+@export var splash_surface_offset := 0.015
+@export var splash_ring_radius := 0.32
+@export var splash_ring_width := Vector2(0.025, 0.10)
+@export var splash_spoke_count := 5.0
+@export var splash_spoke_power := 4.0
+@export var splash_spoke_range := Vector2(0.4, 0.6)
+@export var splash_albedo := Vector3(0.57, 0.61, 0.63)
+@export var splash_roughness := 1.0
+@export var splash_backlight := 0.5
+@export var splash_opacity := 0.32
+
+@export_group("Rain Audio")
+@export var rain_start_db := -80.0
+@export var rain_listener_height := 1.7
+@export var rain_roof_probe := 80.0
+@export var rain_roof_shelter := 0.85
+@export var rain_shelter_speed := 2.0
+@export var rain_open_cutoff_hz := 16000.0
+@export var rain_sheltered_cutoff_hz := 1100.0
+@export var rain_sheltered_gain := 0.2
+@export var rain_gain := 0.7
+@export var rain_gain_floor := 0.0001
+## Light and heavy beds, in crossfade order.
+@export var rain_loops: Array[AudioStream] = [preload("res://assets/audio/weather/rain_light.wav"), preload("res://assets/audio/weather/rain_heavy.wav")]
+
+@export_group("Weather Ambience")
+@export var ambience_fog_wait := 1.0
+@export var ambience_rain_wait := 1.0
+@export var ambience_fog_distance := 0.5
+@export var ambience_fog_gain_db := -6.0
+
+@export_group("Outdoor Fog")
+@export var fog_density := 1.0
+@export var fog_height_density := 0.0
+@export var fog_sun_scatter := 0.0
+@export var fog_sky_affect := 1.0
+@export var fog_light_energy := 1.0
+@export var volume_sky_affect := 1.0
+@export var volume_detail_spread := 2.0
+@export var volume_anisotropy := 0.0
+@export var volume_ambient_inject := 0.08
+@export var volume_temporal_reprojection := false
+@export var fog_begin_limit_ratio := 0.5
+@export var fog_horizon_color := Color("535c5b")
+@export var fog_zenith_blend := 0.7
+@export var fog_sun_dimming := 0.85
+@export var fog_sun_min_scattering := 0.15
+@export var rain_horizon_dimming := 0.2
+@export var rain_zenith_dimming := 0.3
+@export var rain_ambient_dimming := 0.04
+@export var rain_sun_dimming := 0.90
+@export var rain_cloud_cover := 0.3
+@export var rain_sun_disk_dimming := 0.95
+
+@export_group("Local Mist Volumes")
+@export var mist_rows := 3
+@export var mist_columns := 2
+@export var mist_road_offset := 28.0
+@export var mist_column_spacing := 52.0
+@export var mist_position_jitter := 5.0
+@export var mist_road_clearance := 12.0
+@export var mist_near_size := Vector3(70, 16, 78)
+@export var mist_far_size := Vector3(100, 20, 100)
+@export var mist_height_probe := 16.0
+@export var mist_ground_offset := 4.0
+@export var mist_river_search := 90.0
+@export var mist_river_laterals := PackedFloat64Array([-100.0, 0.0, 100.0])
+@export var mist_river_offset := 3.0
+@export var mist_river_size := Vector3(160, 18, 90)
+@export var mist_court_clearance := 4.0
+@export var mist_border_start := 0.12
+@export var mist_height_fade := Vector2(0.18, 0.98)
+@export var mist_noise_scale := Vector3(0.035, 0.09, 0.035)
+@export var mist_noise_speed := 0.006
+@export var mist_wisp_threshold := Vector2(0.20, 0.78)
+@export var mist_torn_threshold_shift := Vector2(0.35, 0.1)
+@export var mist_wisp_density := Vector2(0.18, 0.80)
+@export var mist_wetness_density := Vector2(0.65, 1.0)
+@export var mist_albedo := Vector3(0.66, 0.72, 0.69)
 
 ## Deviation changes presentation without creating natural fog or consuming RNG.
 static func visual_conditions(natural: Vector3, deviation: float) -> Vector3:

@@ -578,9 +578,7 @@ func check_native_rain_light(beam: SpotLight3D) -> void:
 	splash.mesh = mesh
 	splash.layers = NightVisionEffect.LIGHT_LAYER
 	splash.position.z = -7
-	var shader := ShaderMaterial.new()
-	shader.shader = load("res://world/rain_splash.gdshader")
-	splash.material_override = shader
+	splash.material_override = WeatherRain.make_splash_material(preload("res://world/world_atmosphere_profile.tres"))
 	world.add_child(splash)
 	var dark := await capture()
 	beam.visible = true

@@ -22,15 +22,10 @@ const INDOOR := {
 }
 ## Seconds between ambience sounds, drawn evenly from this range.
 const INTERVAL := Vector2(30.0, 90.0)
-## How much full fog and heavy rain each stretch the wait, as extra multiples.
-const FOG_SPARSER := 1.0
-const RAIN_SPARSER := 1.0
+const DEFAULT_PROFILE = preload("res://world/world_atmosphere_profile.tres")
 ## Distance of an outdoor sound and its height above the listener, in metres.
 const OUTDOOR_DISTANCE := Vector2(25.0, 60.0)
 const OUTDOOR_HEIGHT := Vector2(0.0, 6.0)
-## Full fog puts outdoor sounds this much farther away and this much quieter.
-const FOG_DISTANCE := 0.5
-const FOG_GAIN_DB := -6.0
 ## Distance of an interior sound from the listener, in metres.
 const INDOOR_DISTANCE := Vector2(3.0, 10.0)
 ## Level of the interior hum against its loop, and how fast it fades on entry.
@@ -100,7 +95,8 @@ static func weights(daylight: float, forest_weight: float, road_weight: float) -
 
 ## Seconds to wait before the next sound: mist is the weather fog level, rain 0 to 1.
 func next_wait(mist: float, rain: float) -> float:
-	var sparser := 1.0 + FOG_SPARSER * _fog(mist) + RAIN_SPARSER * clampf(rain, 0.0, 1.0)
+	var profile := clock.atmosphere if is_instance_valid(clock) else DEFAULT_PROFILE
+	var sparser := 1.0 + profile.ambience_fog_wait * _fog(mist) + profile.ambience_rain_wait * clampf(rain, 0.0, 1.0)
 	return _rng.randf_range(INTERVAL.x, INTERVAL.y) * sparser
 
 
@@ -134,9 +130,9 @@ func play_next() -> bool:
 		last_sound = _pick(weights(clock.daylight(), forest, road))
 		if last_sound.is_empty(): return false
 		var fog := _fog(clock.effective_visual_weather().z)
-		last_distance = _rng.randf_range(OUTDOOR_DISTANCE.x, OUTDOOR_DISTANCE.y) * (1.0 + FOG_DISTANCE * fog)
+		last_distance = _rng.randf_range(OUTDOOR_DISTANCE.x, OUTDOOR_DISTANCE.y) * (1.0 + clock.atmosphere.ambience_fog_distance * fog)
 		at = camera.global_position + flat * last_distance + Vector3.UP * _rng.randf_range(OUTDOOR_HEIGHT.x, OUTDOOR_HEIGHT.y)
-		gain = FOG_GAIN_DB * fog
+		gain = clock.atmosphere.ambience_fog_gain_db * fog
 		event = OUTDOOR[last_sound]
 	else:
 		last_sound = INDOOR.keys()[_rng.randi_range(0, INDOOR.size() - 1)]

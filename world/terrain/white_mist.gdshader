@@ -1,6 +1,15 @@
 shader_type fog;
-uniform float density = 0.14;
-uniform float wetness = 0.5;
+uniform float density;
+uniform float wetness;
+uniform float border_start;
+uniform vec2 height_fade;
+uniform vec3 noise_scale;
+uniform float noise_speed;
+uniform vec2 wisp_threshold;
+uniform vec2 torn_threshold_shift;
+uniform vec2 wisp_density;
+uniform vec2 wetness_density;
+uniform vec3 mist_albedo;
 // Wind offset in meters and how torn the mist is (0 to 1), set by WorldClock.
 uniform vec3 drift = vec3(0.0);
 uniform float torn = 0.0;
@@ -13,10 +22,10 @@ float noise(vec3 p) {
 }
 void fog() {
 	vec3 edge = abs(UVW * 2.0 - 1.0);
-	float border = 1.0 - smoothstep(0.12, 1.0, max(edge.x, edge.z));
-	float height = 1.0 - smoothstep(0.18, 0.98, UVW.y);
-	float field = noise((WORLD_POSITION - drift) * vec3(0.035, 0.09, 0.035) + vec3(0.0, TIME * 0.006, 0.0));
-	float wisps = smoothstep(0.20 + 0.35 * torn, 0.78 + 0.1 * torn, field);
-	DENSITY = density * border * height * mix(0.18, 0.80, wisps) * mix(0.65, 1.0, wetness);
-	ALBEDO = vec3(0.66, 0.72, 0.69);
+	float border = 1.0 - smoothstep(border_start, 1.0, max(edge.x, edge.z));
+	float height = 1.0 - smoothstep(height_fade.x, height_fade.y, UVW.y);
+	float field = noise((WORLD_POSITION - drift) * noise_scale + vec3(0.0, TIME * noise_speed, 0.0));
+	float wisps = smoothstep(wisp_threshold.x + torn_threshold_shift.x * torn, wisp_threshold.y + torn_threshold_shift.y * torn, field);
+	DENSITY = density * border * height * mix(wisp_density.x, wisp_density.y, wisps) * mix(wetness_density.x, wetness_density.y, wetness);
+	ALBEDO = mist_albedo;
 }

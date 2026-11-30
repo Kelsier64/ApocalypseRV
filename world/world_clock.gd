@@ -51,20 +51,20 @@ func _ready() -> void:
 		environment.background_mode = Environment.BG_SKY
 		environment.fog_enabled = true
 		environment.fog_mode = Environment.FOG_MODE_DEPTH
-		environment.fog_density = 1.0
-		environment.fog_height_density = 0.0
-		environment.fog_sun_scatter = 0.0
-		environment.fog_sky_affect = 1.0
-		environment.volumetric_fog_sky_affect = 1.0
-		environment.fog_light_energy = 1.0
+		environment.fog_density = atmosphere.fog_density
+		environment.fog_height_density = atmosphere.fog_height_density
+		environment.fog_sun_scatter = atmosphere.fog_sun_scatter
+		environment.fog_sky_affect = atmosphere.fog_sky_affect
+		environment.volumetric_fog_sky_affect = atmosphere.volume_sky_affect
+		environment.fog_light_energy = atmosphere.fog_light_energy
 		if game_settings.supports_volumetric_fog():
 			# Concentrate froxels near the camera so fog behind a door does not bleed over it.
-			environment.volumetric_fog_detail_spread = 2.0
-			environment.volumetric_fog_anisotropy = 0.0
-			environment.volumetric_fog_ambient_inject = 0.08
+			environment.volumetric_fog_detail_spread = atmosphere.volume_detail_spread
+			environment.volumetric_fog_anisotropy = atmosphere.volume_anisotropy
+			environment.volumetric_fog_ambient_inject = atmosphere.volume_ambient_inject
 			# Moving flashlights/headlights need current-frame scattering. History
 			# blending leaves their old beams in the fog after turning or switching off.
-			environment.volumetric_fog_temporal_reprojection_enabled = false
+			environment.volumetric_fog_temporal_reprojection_enabled = atmosphere.volume_temporal_reprojection
 		environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 		environment.sky = Sky.new()
@@ -203,8 +203,8 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var warmth := (1.0 - smoothstep(0.02, 0.42, absf(direction.y))) * daylight
 	var horizon := atmosphere.night_mist_color.lerp(Color("a4aca9"), daylight).lerp(Color("a08b78"), warmth * 0.55)
 	var zenith := atmosphere.night_mist_color.lerp(Color("7f9298"), daylight)
-	horizon = horizon.lerp(Color("b3c8d4"), clear * daylight * 0.7) * (1.0 - rain * 0.2)
-	zenith = zenith.lerp(Color("557f9f"), clear * daylight * 0.8) * (1.0 - rain * 0.3)
+	horizon = horizon.lerp(Color("b3c8d4"), clear * daylight * 0.7) * (1.0 - rain * atmosphere.rain_horizon_dimming)
+	zenith = zenith.lerp(Color("557f9f"), clear * daylight * 0.8) * (1.0 - rain * atmosphere.rain_zenith_dimming)
 	var light_mist := minf(conditions.z / WorldWeather.FOG_LIGHT, 1.0)
 	_sample_wind()
 	var profile := atmosphere.mist(conditions, haze_dust, dust_surge)
@@ -216,12 +216,12 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var has_scattering: bool = profile.global_density > 0.0 or profile.local_density > 0.0
 	environment.volumetric_fog_enabled = volumetric and (has_scattering or keep_volumetric_fog_active)
 	environment.fog_depth_end = minf(profile.depth_end, _completed_scenery_mist_limit(real_delta))
-	environment.fog_depth_begin = minf(profile.depth_begin, environment.fog_depth_end * 0.5)
+	environment.fog_depth_begin = minf(profile.depth_begin, environment.fog_depth_end * atmosphere.fog_begin_limit_ratio)
 	environment.fog_depth_curve = profile.depth_curve
 	environment.volumetric_fog_length = atmosphere.volume_length(environment.fog_depth_end, haze_dust)
 	# Weather haze and sky remain native lighting, independent of gray fill.
-	horizon = horizon.lerp(atmosphere.night_mist_color.lerp(Color("535c5b"), daylight), mist)
-	zenith = zenith.lerp(horizon, mist * 0.7)
+	horizon = horizon.lerp(atmosphere.night_mist_color.lerp(atmosphere.fog_horizon_color, daylight), mist)
+	zenith = zenith.lerp(horizon, mist * atmosphere.fog_zenith_blend)
 	var white_mist := atmosphere.night_mist_color.lerp(atmosphere.day_color(conditions), daylight)
 	# Lit white haze during the day; no emissive veil over dark nights.
 	horizon = horizon.lerp(white_mist, profile.white_strength)
@@ -239,19 +239,19 @@ func apply_time(real_delta: float = 0.0) -> void:
 	# objects reappear as white silhouettes against the darker sky.
 	environment.fog_light_color = horizon
 	environment.ambient_light_color = Color("7a8da5").lerp(Color("9ba9b0"), daylight)
-	environment.ambient_light_energy = (0.24 + clear * 0.07 - rain * 0.04) * daylight
+	environment.ambient_light_energy = (0.24 + clear * 0.07 - rain * atmosphere.rain_ambient_dimming) * daylight
 	sun.light_color = Color("e4ad7d").lerp(Color("dedbcc"), smoothstep(0.0, 0.48, direction.y))
-	sun.light_energy = lerpf(atmosphere.overcast_sun_energy, atmosphere.clear_sun_energy, clear) * smoothstep(0.0, 0.32, direction.y) * (1.0 - rain * 0.90) * (1.0 - mist * 0.85) * (1.0 - haze_dust * atmosphere.dust_sun_dimming)
-	sun.light_volumetric_fog_energy = lerpf(1.0, 0.15, mist)
+	sun.light_energy = lerpf(atmosphere.overcast_sun_energy, atmosphere.clear_sun_energy, clear) * smoothstep(0.0, 0.32, direction.y) * (1.0 - rain * atmosphere.rain_sun_dimming) * (1.0 - mist * atmosphere.fog_sun_dimming) * (1.0 - haze_dust * atmosphere.dust_sun_dimming)
+	sun.light_volumetric_fog_energy = lerpf(1.0, atmosphere.fog_sun_min_scattering, mist)
 	# The light emits along -Z; the visible disk sits in the opposite direction.
 	sun.global_basis = Basis.looking_at(-direction, Vector3.UP)
 	sky_material.set_shader_parameter("horizon_color", horizon)
 	sky_material.set_shader_parameter("zenith_color", zenith)
 	sky_material.set_shader_parameter("sun_direction", direction)
 	sky_material.set_shader_parameter("sun_color", sun.light_color)
-	sky_material.set_shader_parameter("cloud_cover", (1.0 - clear) * (0.7 + rain * 0.3))
+	sky_material.set_shader_parameter("cloud_cover", (1.0 - clear) * (0.7 + rain * atmosphere.rain_cloud_cover))
 	sky_material.set_shader_parameter("fog_cover", light_mist)
-	sky_material.set_shader_parameter("sun_strength", smoothstep(-0.035, 0.10, direction.y) * (1.0 - rain * 0.95) * (1.0 - mist) * (1.0 - haze_dust * atmosphere.dust_sun_dimming))
+	sky_material.set_shader_parameter("sun_strength", smoothstep(-0.035, 0.10, direction.y) * (1.0 - rain * atmosphere.rain_sun_disk_dimming) * (1.0 - mist) * (1.0 - haze_dust * atmosphere.dust_sun_dimming))
 
 ## Wind and dust where the camera is. Without terrain (flat playgrounds, tests)
 ## there is no ground to raise dust, unless a landform override names one.

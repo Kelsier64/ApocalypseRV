@@ -10,7 +10,7 @@ var image: Image
 var texture: ImageTexture
 var samples := 0
 
-func _init(size := 0.75) -> void:
+func _init(size: float) -> void:
 	cell_size = size
 	image = Image.create(GRID, GRID, false, Image.FORMAT_RGBAF)
 	image.fill(Color(EMPTY_HEIGHT, 0, 0, 0))

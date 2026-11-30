@@ -110,11 +110,13 @@ static func _check_mist_plans(field: WorldField, check: Callable) -> void:
 				clear_courts = clear_courts and field.court_distance(point.x, point.z, site) >= radius + 4.0 - 0.0001
 			if not plan.river:
 				ground_in_band += 1
+				legal = legal and (size == ATMOSPHERE.mist_near_size or size == ATMOSPHERE.mist_far_size)
 				var sample := field.surface(point.x, point.z)
 				legal = legal and not sample.reserved and not is_finite(float(sample.water_height))
 				legal = legal and float(sample.road.distance) >= float(sample.road.width) * 0.5 + 12.0 - 0.0001
 				continue
 			rivers_in_band += 1
+			legal = legal and size == ATMOSPHERE.mist_river_size
 			var anchored := false
 			for river: Dictionary in owners:
 				for lateral: float in [-100.0, 0.0, 100.0]:

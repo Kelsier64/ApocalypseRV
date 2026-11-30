@@ -1,6 +1,7 @@
 extends SceneTree
 ## Protect spatial playback across POI worlds and isolate sound variation from gameplay RNG.
 
+const ATMOSPHERE = preload("res://world/world_atmosphere_profile.tres")
 const MonsterSounds := preload("res://tests/support/monster_sound_probe.gd")
 
 var failures: Array[String] = []
@@ -105,11 +106,11 @@ func _run() -> void:
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Effects")), "The effects slider can mute gameplay sounds")
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Self")), "The effects slider also mutes the player's own sounds")
 	settings.set_setting(&"effects_volume", original, false)
-	var loops: Array[AudioStream] = WeatherRain.RAIN_LOOPS.duplicate()
+	var loops: Array[AudioStream] = ATMOSPHERE.rain_loops.duplicate()
 	loops.append_array([load("res://player/player_injury_effects.gd").RINGING, load("res://equipment/scrapper_crush_effect.gd").GRINDING])
 	for loop: AudioStreamWAV in loops:
 		check(loop.loop_mode == AudioStreamWAV.LOOP_FORWARD and loop.mix_rate == 44100, "%s loops forward at 44.1 kHz" % loop.resource_path.get_file())
-	for loop: AudioStreamWAV in WeatherRain.RAIN_LOOPS:
+	for loop: AudioStreamWAV in ATMOSPHERE.rain_loops:
 		check(loop.stereo, "%s keeps its stereo width" % loop.resource_path.get_file())
 
 	var vehicle: Node3D = load("res://rv/new_rv.tscn").instantiate()
