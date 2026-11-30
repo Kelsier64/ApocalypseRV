@@ -94,3 +94,6 @@ exit 0
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
 }
+# The last case expects the wrapper to exit 1, and GitHub Actions' pwsh ends the step with the
+# leftover $LASTEXITCODE. Every failure above throws, so reaching here means success.
+exit 0
