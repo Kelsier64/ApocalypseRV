@@ -23,6 +23,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Compared the upstream W1 preview with O6. Both produced the diagnostics in headless mode. O6 also produced them after Movie Maker wrote its AVI and take markers successfully.
 - **Unknown.** Which nodes retain the references during shutdown.
 
+## Promo crash damage varies between T5 runs
+
+- **Symptom.** `test_promo_world.gd` can fail its T5-to-T6 continuity checks when the T5 collision damages the rear panel and the independently staged T6 starts with that panel undamaged.
+- **Reproduction.** At `138700a2` with Godot 4.7.2, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter test_promo_world.gd -TimeoutSeconds 480`. In seed 42, `PROMO CRASH STATE` reported rear durability of `108.212718635801`. This failed both the panel count and rear durability assertions.
+- **Tried.** Compared a passing run at `2d2e71d5` with the same T5 and T6 settings. T5 started at a slightly different RV position, struck the wreck one physics tick earlier relative to the swerve, and left the rear panel undamaged. The 480-second budget let the check finish after the full run timed out at 240 seconds and Windows denied process-tree cleanup.
+- **Unknown.** What changes the T5 start pose or contact timing, and whether T5 can reliably produce the same damage map for the independently loadable T6.
+
 ## Player Stops Physics When Opening UI
 
 - **Symptom.** [player.gd](player/player.gd)'s `_physics_process` returns directly at `in_ui_mode`, skipping gravity, collision, and RVSupport following. Opening a tablet or tool box may result in floating or stopping at the RV's original position during sliding.
