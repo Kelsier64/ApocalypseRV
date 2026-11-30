@@ -7,7 +7,7 @@ Each agent uses its own image-to-3D skill. The shared [generation tool](../../sc
 | Tool | Use | Location |
 |---|---|---|
 | ComfyUI and TRELLIS.2 weights | Generation | `C:/Users/evan4/Apps`, started by `Pixal3D-API-v2/start.ps1` |
-| Python 3.11+, Pillow, numpy | Workflow scripts | Use `Apps/ComfyUI/pixal3d-runtime/.venv` |
+| Python 3.11+, Pillow, numpy | Workflow scripts | `uv`, through `Invoke-Python` (see [Operations](#operations)) |
 | [Godot 4.7.2](https://godotengine.org/download/archive/) | Six-angle review renders | `godot` on PATH |
 | [gltfpack 1.3](https://github.com/zeux/meshoptimizer/releases/tag/v1.3) | Decimation | Extract to the ignored `.godot/gltfpack-1.3/bin/` |
 | Blender (optional) | Repairs, UV unwrapping, baking | Local installation |
@@ -44,20 +44,20 @@ Use a PNG with a true transparent background, one complete object, and a three-q
 
 For a building style reference, show the massing, openings, finishes, and damage. The single-object and alpha requirements apply to TRELLIS.2 inputs.
 
-Open the image and check that the object is complete and the edges are clean. Set the Python interpreter as shown under [Operations](#operations) and check the actual alpha channel with Pillow.
+Open the image and check that the object is complete and the edges are clean. Define `Invoke-Python` as shown under [Operations](#operations) and check the actual alpha channel with Pillow.
 
 ```powershell
-& $python -I -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]);a=im.getchannel('A') if 'A' in im.getbands() else None;print(im.size,im.mode,a.getextrema() if a else 'NO ALPHA')" '<reference.png>'
+Invoke-Python -I -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]);a=im.getchannel('A') if 'A' in im.getbands() else None;print(im.size,im.mode,a.getextrema() if a else 'NO ALPHA')" '<reference.png>'
 ```
 
 Expect `RGBA` and alpha extrema `(0, 255)`. Fix a painted checkerboard, missing alpha, or a clipped outline before generation. Save the accepted image as `art_source/<asset>/reference.png` and record its source or prompt in the asset README.
 
 ## Operations
 
-Run from the repository root. Set these variables for the shared command examples, using the Python interpreter and fresh run directory for your task.
+Run from the repository root. Set these for the shared command examples, using a fresh run directory for your task. `Invoke-Python` runs Python with Pillow and numpy through [uv](https://docs.astral.sh/uv/), which caches the packages instead of installing them globally.
 
 ```powershell
-$python = "$env:USERPROFILE/Apps/ComfyUI/pixal3d-runtime/.venv/Scripts/python.exe"
+function Invoke-Python { uv run --no-project --with pillow --with numpy python @args }
 $tools = 'scripts/comfyui-image-to-3d/scripts'
 $work = '.godot/art-work/<asset>/run-01'
 ```
@@ -76,12 +76,12 @@ The launcher starts ComfyUI (8188) and the API (8000) in the background and retu
 
 ```powershell
 $job = "$work/generation"
-& $python "$tools/generate.py" preflight                        # nodes, weights, idle queue
-& $python "$tools/generate.py" submit --image '<ref.png>' --asset-id '<asset>' --output $job
-& $python "$tools/generate.py" status --output $job             # check once
-& $python "$tools/generate.py" wait --output $job --timeout 900 # poll until done, then collect
-& $python "$tools/generate.py" collect --output $job            # collect once
-& $python "$tools/generate.py" inspect --glb "$job/raw.glb"     # GLB technical check only
+Invoke-Python "$tools/generate.py" preflight                        # nodes, weights, idle queue
+Invoke-Python "$tools/generate.py" submit --image '<ref.png>' --asset-id '<asset>' --output $job
+Invoke-Python "$tools/generate.py" status --output $job             # check once
+Invoke-Python "$tools/generate.py" wait --output $job --timeout 900 # poll until done, then collect
+Invoke-Python "$tools/generate.py" collect --output $job            # collect once
+Invoke-Python "$tools/generate.py" inspect --glb "$job/raw.glb"     # GLB technical check only
 ```
 
 | Exit | Meaning |
@@ -101,16 +101,15 @@ $job = "$work/generation"
 On `SUBMISSION_INTENT` or `SUBMISSION_UNKNOWN`, such as after a POST timeout, keep the job folder and stop new submissions. Query the same backend's `/queue` or `/history?max_items=100`. Find the prompt ID matching the `client_id` in `job.json` and `prompt.json`, then run these commands.
 
 ```powershell
-& $python "$tools/generate.py" reconcile --output $job --prompt-id '<prompt-id>'
-& $python "$tools/generate.py" wait --output $job
+Invoke-Python "$tools/generate.py" reconcile --output $job --prompt-id '<prompt-id>'
+Invoke-Python "$tools/generate.py" wait --output $job
 ```
 
 `reconcile` verifies the graph and client ID without submitting new work. If there is no confirmed match, keep the job `UNKNOWN` and report it. `NOT_SUBMITTED`, a failure after upload and before POST, also stops the batch and gets reported.
 
 ### Environment problems
 
-- If `python` on PATH is the Windows Store stub, use the interpreter's full path. If the ComfyUI venv is also missing, use an existing Python 3.11+ environment with Pillow and, for static prop preparation, numpy.
-- If no suitable venv has Pillow or numpy, use `python -m pip install --target "$work/deps/python" Pillow numpy` when dependencies can be installed locally. Set `$env:PYTHONPATH = "$work/deps/python"` in the same command.
+- `python` on PATH may be the Windows Store stub; use `Invoke-Python`. Do not create a venv inside the repository: Windows Application Control may block its `python.exe` launcher. If `uv` is missing or cannot reach the package index, use an existing Python 3.11+ environment with Pillow and, for static prop preparation, numpy.
 - If the Windows temp directory refuses writes, point process-local `TEMP` and `TMP` at an ignored folder under `.godot/` before running tests or reviews.
 - If Godot is missing from PATH, pass the engine path with `review.py --godot '<path to Godot.exe>'`.
 
@@ -121,9 +120,9 @@ On `SUBMISSION_INTENT` or `SUBMISSION_UNKNOWN`, such as after a POST timeout, ke
 ### Prepare and review
 
 ```powershell
-& $python "$tools/prepare_prop.py" prepare --source "$work/generation/raw.glb" --output "$work/prepared" `
+Invoke-Python "$tools/prepare_prop.py" prepare --source "$work/generation/raw.glb" --output "$work/prepared" `
   --asset '<asset>' --size 1.2 2.35 0.72 --origin bottom-center --front +Z --rotation-y 0 --ratio 0.12 --error 0.025
-& $python "$tools/review.py" --source "$work/prepared/final.glb" --output "$work/reviews/final"
+Invoke-Python "$tools/review.py" --source "$work/prepared/final.glb" --output "$work/reviews/final"
 ```
 
 | Flag | Meaning |
@@ -148,7 +147,7 @@ Use `publish` for a `Visuals/Model` Node3D without an existing `Asset` instance.
 
 ```powershell
 Copy-Item '<wrapper>.tscn' "$work/wrapper.before.tscn"
-& $python "$tools/prepare_prop.py" publish --prepared "$work/prepared" --scene '<wrapper>.tscn' `
+Invoke-Python "$tools/prepare_prop.py" publish --prepared "$work/prepared" --scene '<wrapper>.tscn' `
   --expected-scene "$work/wrapper.before.tscn" --hide Blockout Panel
 ```
 
@@ -182,8 +181,8 @@ Create a standalone candidate in the raw GLB's coordinate frame for a side-by-si
 $gltfpack = '.godot/gltfpack-1.3/bin/gltfpack.exe'
 New-Item -ItemType Directory -Force "$work/candidates" | Out-Null
 & $gltfpack -i "$work/generation/raw.glb" -o "$work/candidates/r012.glb" -si 0.12 -se 0.025 -sp -sv -noq -kn -km
-& $python "$tools/generate.py" inspect --glb "$work/candidates/r012.glb"
-& $python "$tools/review.py" --source "$work/generation/raw.glb" --candidate "$work/candidates/r012.glb" --output "$work/reviews/r012"
+Invoke-Python "$tools/generate.py" inspect --glb "$work/candidates/r012.glb"
+Invoke-Python "$tools/review.py" --source "$work/generation/raw.glb" --candidate "$work/candidates/r012.glb" --output "$work/reviews/r012"
 ```
 
 Check clay silhouettes, thin rods, holes, and material views, even when the command exits 0 or the file is smaller. Compare image SHAs before reporting full texture preservation. `prepare_prop.py` does this automatically.

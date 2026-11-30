@@ -15,11 +15,11 @@ Run the whole pipeline yourself: reference image → generate → review → fit
 
 ## Setup
 
-Run from the repository root with the PowerShell tool. The scripts need Pillow (`prepare_prop.py` also needs numpy). Use the ComfyUI runtime venv rather than installing globally:
+Run from the repository root with the PowerShell tool. The scripts need Pillow (`prepare_prop.py` also needs numpy). Run them through `uv`, which supplies both from its cache without a global install:
 
 ```powershell
+function Invoke-Python { uv run --no-project --with pillow --with numpy python @args }
 $skill = 'scripts/comfyui-image-to-3d'
-$py = "$env:USERPROFILE/Apps/ComfyUI/pixal3d-runtime/.venv/Scripts/python.exe"   # or any Python with Pillow + numpy
 $work = '.godot/art-work/<asset>/run-01'                                          # a fresh ignored folder per run
 ```
 
@@ -51,8 +51,8 @@ Read the image with the Read tool and verify its alpha as described in the share
 ## 2. Generate
 
 ```powershell
-& $py "$skill/scripts/generate.py" preflight
-& $py "$skill/scripts/generate.py" run --image '<reference.png>' --asset-id '<asset>' --output "$work/generation"
+Invoke-Python "$skill/scripts/generate.py" preflight
+Invoke-Python "$skill/scripts/generate.py" run --image '<reference.png>' --asset-id '<asset>' --output "$work/generation"
 ```
 
 `run` submits once, waits (30 min default, `--timeout` to change) and collects. One asset takes a few minutes on the RTX 5070 Ti, which can exceed the tool timeout, so launch `run` with `run_in_background` and wait for the notification. On success `$work/generation/` holds `raw.glb`, `conditioning.png` and `result.json` with status `ART_REVIEW_REQUIRED` (technical checks passed; the art still needs review).
@@ -69,7 +69,7 @@ The scripts refuse an existing output folder, so a rerun can never overwrite or 
 ## 3. Review
 
 ```powershell
-& $py "$skill/scripts/review.py" --source "$work/generation/raw.glb" --output "$work/reviews/raw"
+Invoke-Python "$skill/scripts/review.py" --source "$work/generation/raw.glb" --output "$work/reviews/raw"
 ```
 
 This renders six views (front, side, back, oblique, top, underside) × textured and lit clay, 12 PNGs, plus `review.json` (initially `UNKNOWN`), in an isolated temporary Godot project. **Read every image.** Judge proportions, bending, missing parts, holes, ground support, materials and joints; use the clay views to tell geometry problems from texture problems.
@@ -83,9 +83,9 @@ This renders six views (front, side, back, oblique, top, underside) × textured 
 Set a triangle budget from size, viewing distance and how many appear on screen; the ~50k faces from generation are not a game budget. Close-up small props usually land at 5k–13k. For single-mesh static props, one command applies rotation, size, origin and gltfpack decimation:
 
 ```powershell
-& $py "$skill/scripts/prepare_prop.py" prepare --source "$work/generation/raw.glb" --output "$work/prepared" `
+Invoke-Python "$skill/scripts/prepare_prop.py" prepare --source "$work/generation/raw.glb" --output "$work/prepared" `
   --asset <asset> --size <X> <Y> <Z> --origin bottom-center --front +Z --rotation-y 0 --ratio 0.12
-& $py "$skill/scripts/review.py" --source "$work/prepared/final.glb" --output "$work/reviews/final"
+Invoke-Python "$skill/scripts/review.py" --source "$work/prepared/final.glb" --output "$work/reviews/final"
 ```
 
 `--size` is in meters and scales each axis independently (compute uniform factors yourself to keep proportions). `--rotation-y` applies before scaling. gltfpack is found on PATH or in `.godot/gltfpack-1.3/bin/`. Read all 12 images again and confirm orientation, silhouette and textures survived. Details: [static props](../../../docs/guides/image-to-3d-workflow.md#static-prop-preparation). When gltfpack cannot reach the budget or breaks textures: [decimation](../../../docs/guides/image-to-3d-workflow.md#decimation) (Blender remesh + bake).
@@ -105,6 +105,6 @@ Use `review.py --candidate <glb>` only for candidates in the **same coordinate f
 Generate one asset at a time: collect its `raw.glb` before submitting the next. After editing the scripts, run the offline tests (no service, no GPU):
 
 ```powershell
-& $py "$skill/scripts/test_client.py"
-& $py "$skill/scripts/test_prepare_prop.py"
+Invoke-Python "$skill/scripts/test_client.py"
+Invoke-Python "$skill/scripts/test_prepare_prop.py"
 ```

@@ -37,7 +37,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
 
 The last command imports once, then runs every top-level `tests/test_*.gd` and the main-scene smoke check. It stops at the first failure unless you pass `-KeepGoing`. Load the `godot-tests` skill before choosing, writing or debugging tests.
 
-Python: `python` on PATH may be the Microsoft Store stub. Use `$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe` (Pillow + numpy), or `$env:USERPROFILE\Apps\ComfyUI\pixal3d-runtime\.venv\Scripts\python.exe` on a machine with ComfyUI installed. Never install Python globally without asking.
+Python: run it through `uv` (on PATH); `python` on PATH may be the Microsoft Store stub. Use `uv run --no-project --with pillow --with numpy python <args>`; guides wrap it as `function Invoke-Python { uv run --no-project --with pillow --with numpy python @args }`. Do not create a venv inside the repository: Windows Application Control may block its `python.exe` launcher. Never install Python or packages globally without asking.
 
 ## Hard Rules
 
