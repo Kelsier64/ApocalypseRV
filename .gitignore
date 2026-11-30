@@ -20,6 +20,9 @@
 /tests/slender_speaker_world_review.*
 /tests/test_slender_speaker_asset.*
 
+# Promo trailer recordings and edit outputs
+/promo-tamp/
+
 # Python bytecode from build scripts
 __pycache__/
 *.pyc
