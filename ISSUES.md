@@ -71,13 +71,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Measured generated crate visuals against boundary wall collision and used the closed lid's hinge to identify the rear.
 - **Unknown.** Which rooms can support wall-facing crates while keeping their routes clear. Placement work is tracked in the [bunker overhaul](docs/plans/bunker-overhaul.md).
 
-## Monster Encounters in Bunkers Are Silently Discarded
-
-- **Symptom.** A successful encounter roll is discarded if its room has no valid position. It never tries a different room. Across seeds 1–40, 103 encounter opportunities yielded only 12 monsters (about 12% versus the intended 30%). There were no monsters in 31 bunkers.
-- **Reproduction.** At `8cefc194`, generate bunkers with `PoiInterior.build` for seeds 1–40 and count `Monster` nodes under `entities`.
-- **Tried.** Measured only. The code suggests that doorway clearance in `BunkerContent._position` and the supply crates and loose items already in the room use up the reserved area. This was not verified step by step.
-- **Unknown.** How much positions are blocked by each clear condition. Fix is listed in [Bunker Rebuild](docs/plans/bunker-overhaul.md) Item 3.
-
 ## Bunker room models interweave and appear to float in the air
 
 - **Symptoms.** The report found 178 distinct model and room findings across all 16 authored v2 scenes, 123 generated bunker rooms, and the generated maintenance stairwell from seed 44. Crate placement measurements are in the [supply crate issue](#indoor-supply-crates-sit-away-from-walls). There were zero footprint, scaled-root, or missing-material findings.

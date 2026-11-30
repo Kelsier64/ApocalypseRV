@@ -92,7 +92,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 | Mid | 72/26/2 | Chemical and electronic salvage, Bandage, portable lights, Pistol Ammo, Battery and Gasoline Can |
 | Deep | 67/30/3 | Electronics, including the Military Radio Pack and Circuit Board Rack, plus First Aid Kit. Pistol and Painkillers share the rare tier. |
 - **Supply Boxes**: Hold E for one second to take one item. If the backpack is full, items remain in the box.
-- **Monsters.** Room count sets a budget of one to four encounter opportunities. Candidate rooms must meet the minimum path distance from entry. A successful `BunkerContent.ENCOUNTER_CHANCE` roll still requires a clear position at the minimum straight-line distance. An unsuccessful placement consumes the opportunity. The species roll uses `BarrelManSettings.BUNKER_CHANCE` for Barrel Man and `BunkerContent.ENEMY_TYPES` for other results.
+- **Monsters.** Room count sets a budget of one to four encounter opportunities, limited by the number of rooms that meet the minimum path distance from the entrance. Each opportunity rolls against `BunkerContent.ENCOUNTER_CHANCE` before placement. A successful encounter tries its assigned room first, then the other eligible rooms in an order derived from the bunker seed. Each position must have clearance and meet the minimum straight-line distance from the entrance. The species roll uses `BarrelManSettings.BUNKER_CHANCE` for Barrel Man and `BunkerContent.ENEMY_TYPES` for other results.
 - **Lighting.** The entrance and stairs are lit. The generator picks a rounded `BunkerLighting.DARK_FRACTION` of eligible rooms by seed and leaves them unlit. The bunker environment has zero ambient light.
 
 ### Maintenance stairs and unlit hall

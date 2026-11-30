@@ -76,7 +76,7 @@
 
 - **共用生成器**：地堡與巨型避難所改用同一個內容生成器，各自掛一份規則資源（物資表、深度分段、預算、遭遇參數、大獎池）。取代 `PoiInterior` 裡依 profile 名稱的分支，以及 `MegashelterInteriorContent` 借用 `BunkerContent._position` 的做法。
 - **共用落地函式**：所有生成物件依外框落地，走同一個函式。
-- **遭遇**：先決定每次機會的結果，再找位置，找不到就換房間。
+- **遭遇已完成。** 先抽完所有遭遇機會。抽中的先試分配到的房間，沒有合格位置就依地堡種子決定的順序試其他合格房間。這項修正沿用現有存檔格式與版本。
 - **存檔**：
   - 提高 `BunkerContent.VERSION`，更新 `CheckpointSchema._bunker_content_error` 與 `MegashelterInteriorContent.validate_content`；
   - 新增的物品場景登錄到 `core/save_scene_catalog.gd`。

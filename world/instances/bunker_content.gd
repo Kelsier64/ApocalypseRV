@@ -10,6 +10,11 @@ const SUPPLIES := [
 	"res://world/loot_tables/bunker_deep.tres",
 ]
 const ENCOUNTER_CHANCE := 0.3
+const ENCOUNTER_ROLL_SALT := 0x524f4c4c
+const ENCOUNTER_ROOMS_PER_ROLL := 15
+const ENCOUNTER_OPPORTUNITY_RANGE := Vector2i(1, 4)
+const ENCOUNTER_ROOM_DISTANCE := 24.0
+const ENCOUNTER_SPAWN_DISTANCE := 18.0
 # Species weights apply after an encounter opportunity succeeds.
 const ENEMY_TYPES := [
 	{"scene": preload("res://enemies/raker.tscn"), "weight": 1},
@@ -132,30 +137,38 @@ static func _shuffled(rooms: Array, rng: RandomNumberGenerator) -> Array:
 	return order
 
 static func _populate_enemies(inside: Node3D, prefix: String, eligible: Array[int], distances: Array[float], reserved: Array[Vector3]) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(inside.layout.seed) ^ 0x454e454d
+	var seed_value: int = inside.layout.seed
+	var positions := RandomNumberGenerator.new()
+	positions.seed = seed_value ^ 0x454e454d
+	var rolls := RandomNumberGenerator.new()
+	rolls.seed = seed_value ^ ENCOUNTER_ROLL_SALT
 	var species := RandomNumberGenerator.new()
-	species.seed = int(inside.layout.seed) ^ 0x42415252
-	var enemy_opportunities := clampi(inside.rooms.size() / 15, 1, 4)
+	species.seed = seed_value ^ 0x42415252
+	# Entry and the nearest rooms are safe from initial enemy spawns.
+	var rooms := _shuffled(eligible, positions).filter(func(index: int) -> bool: return distances[index] >= ENCOUNTER_ROOM_DISTANCE)
+	var opportunities := clampi(inside.rooms.size() / ENCOUNTER_ROOMS_PER_ROLL, ENCOUNTER_OPPORTUNITY_RANGE.x, ENCOUNTER_OPPORTUNITY_RANGE.y)
+	var encounters: Dictionary[int, PackedScene] = {}
+	for slot in mini(opportunities, rooms.size()):
+		if rolls.randf() >= ENCOUNTER_CHANCE: continue
+		var scene := _choose_enemy_scene(positions)
+		if species.randf() < BarrelManSettings.BUNKER_CHANCE: scene = load(RoadSpawns.BARREL_MAN_SCENE)
+		if scene != null: encounters[slot] = scene
+
 	var enemy_count := 0
-	for i: int in _shuffled(eligible, rng):
-		# Entry and the nearest rooms are safe from initial enemy spawns.
-		if distances[i] < 24.0: continue
-		enemy_opportunities -= 1
-		if rng.randf() < ENCOUNTER_CHANCE:
-			var location := _position(inside, i, rng, reserved)
-			if not location.is_empty() and location.point.distance_to(inside.spawn_transform().origin) >= 18.0:
-				var scene := _choose_enemy_scene(rng)
-				if species.randf() < BarrelManSettings.BUNKER_CHANCE: scene = load(RoadSpawns.BARREL_MAN_SCENE)
-				if scene != null:
-					var enemy := scene.instantiate() as Monster
-					configure_monster(enemy)
-					enemy.process_mode = Node.PROCESS_MODE_DISABLED
-					enemy.position = location.point
-					enemy.set_meta("bunker_actor_id", prefix + "enemy:%d" % enemy_count)
-					inside.entities.add_child(enemy)
-					enemy_count += 1
-		if enemy_opportunities == 0: break
+	for slot: int in encounters:
+		# Start at the opportunity's room, then cycle through the remaining rooms.
+		for offset in rooms.size():
+			var index: int = rooms[(slot + offset) % rooms.size()]
+			var location := _position(inside, index, positions, reserved, AABB(), ENCOUNTER_SPAWN_DISTANCE)
+			if location.is_empty(): continue
+			var enemy := encounters[slot].instantiate() as Monster
+			configure_monster(enemy)
+			enemy.process_mode = Node.PROCESS_MODE_DISABLED
+			enemy.position = location.point
+			enemy.set_meta("bunker_actor_id", prefix + "enemy:%d" % enemy_count)
+			inside.entities.add_child(enemy)
+			enemy_count += 1
+			break
 
 static func _choose_enemy_scene(rng: RandomNumberGenerator) -> PackedScene:
 	var total := 0
@@ -174,7 +187,7 @@ static func configure_monster(enemy: Monster) -> void:
 	enemy.wander_min_distance = 2.0
 	enemy.wander_max_distance = 4.0
 
-static func _position(inside: Node3D, index: int, rng: RandomNumberGenerator, reserved: Array[Vector3], cargo_bounds := AABB()) -> Dictionary:
+static func _position(inside: Node3D, index: int, rng: RandomNumberGenerator, reserved: Array[Vector3], cargo_bounds := AABB(), min_spawn_distance := 0.0) -> Dictionary:
 	var room: PoiRoom = inside.rooms[index]
 	var points: Array[Vector3] = []
 	var jackpot := cargo_bounds.has_volume()
@@ -206,6 +219,7 @@ static func _position(inside: Node3D, index: int, rng: RandomNumberGenerator, re
 		center = cargo_bounds.get_center() + Vector3.UP * (0.02 - cargo_bounds.position.y)
 	var map := inside.get_world_3d().navigation_map
 	var space := inside.get_world_3d().direct_space_state
+	var spawn_origin: Vector3 = inside.spawn_transform().origin if min_spawn_distance > 0.0 else Vector3.ZERO
 	while not points.is_empty():
 		var pick := rng.randi_range(0, points.size() - 1)
 		var point := points[pick]
@@ -218,6 +232,7 @@ static func _position(inside: Node3D, index: int, rng: RandomNumberGenerator, re
 		if absf(nav_point.y - point.y) > 0.65 or Vector2(nav_point.x - point.x, nav_point.z - point.z).length() > max_offset: continue
 		query.transform = Transform3D(Basis.IDENTITY, point + center)
 		if not space.intersect_shape(query, 1).is_empty(): continue
+		if min_spawn_distance > 0.0 and point.distance_to(spawn_origin) < min_spawn_distance: continue
 		reserved.append(point)
 		return {"point": point}
 	return {}
