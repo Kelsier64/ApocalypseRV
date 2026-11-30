@@ -16,13 +16,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Stopping the audio source pool, clearing streams, retaining scripts, changing `SoundLoop` to composition, and removing distance preset resources failed to resolve the crash consistently. At `138700a2`, both tests also passed 8/8 launches under the Windows debugger with `--verbose`. A control process confirmed that the debugger could capture a stack and minidump for `0xC0000005`. The [CI #338 artifact](https://github.com/Kelsier64/ApocalypseRV/actions/runs/45014146919/artifacts/14751845288) confirms that the handling test at `f37f24bd` printed PASS before exiting with `0xC0000005`. It contains test logs and results without a native stack or dump.
 - **Unknown.** The cause and whether both tests hit the same native fault.
 
-## Promo crash damage varies between T5 runs
-
-- **Symptom.** `test_promo_world.gd` can fail its T5-to-T6 continuity checks when the T5 collision damages the rear panel and the independently staged T6 starts with that panel undamaged.
-- **Reproduction.** At `138700a2` with Godot 4.7.2, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter test_promo_world.gd -TimeoutSeconds 480`. In seed 42, `PROMO CRASH STATE` reported rear durability of `108.212718635801`. This failed both the panel count and rear durability assertions.
-- **Tried.** Compared a passing run at `2d2e71d5` with the same T5 and T6 settings. T5 started at a slightly different RV position, struck the wreck one physics tick earlier relative to the swerve, and left the rear panel undamaged. The 480-second budget let the check finish after the full run timed out at 240 seconds and Windows denied process-tree cleanup.
-- **Unknown.** What changes the T5 start pose or contact timing, and whether T5 can reliably produce the same damage map for the independently loadable T6.
-
 ## Player Stops Physics When Opening UI
 
 - **Symptom.** [player.gd](player/player.gd)'s `_physics_process` returns directly at `in_ui_mode`, skipping gravity, collision, and RVSupport following. Opening a tablet or tool box may result in floating or stopping at the RV's original position during sliding.

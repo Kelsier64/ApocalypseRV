@@ -227,6 +227,11 @@ func _check_remaining_takes() -> void:
 		var weather := Vector3(float(world.shot.weather[0]), float(world.shot.weather[1]), float(world.shot.weather[2]))
 		_check(world.actor.is_on_floor() or is_instance_valid(world.actor.seated_in), id + " has a grounded or seated operator")
 		_check(is_equal_approx(clock.hour_of_day(), world.shot.hour) and clock.weather.sample().is_equal_approx(weather), id + " starts with configured lighting and weather")
+		if world.shot.get("chase_take", "") == "collision":
+			var launch_pose: Transform3D = world.rv.global_transform
+			for frame in int(Engine.physics_ticks_per_second * 0.5):
+				await physics_frame
+			_check(world.rv.freeze and world.rv.global_transform == launch_pose, id + " holds its launch pose while waiting for F3")
 		_check(world.trigger_take(), id + " F3 performs the configured action")
 		await _verify_action(world)
 		print("PROMO TEST: ", id)
@@ -425,6 +430,8 @@ func _verify_chase_take(world: Node) -> void:
 		_check(slots.occupant(roof_slot) == null, world.shot_id + " starts with the roof opening carried over from T4")
 	if world.shot.chase_take == "cabin":
 		_check(world.actor.rv_support.rv == world.rv, "T6 begins supported by the crashed RV's floor")
+		var staged: Dictionary = stage._sample_crash_state(world)
+		_check(staged.panels == world.shot.panels, "T6 applies its staged panel damage")
 		await _verify_execution(world)
 		_check(float(stage._marked_phases.get("roof_open", INF)) < float(stage._marked_phases.get(SlenderSpeaker.Phase.GRAB, -INF)),
 			"T6 grabs through the opening in the crashed RV")

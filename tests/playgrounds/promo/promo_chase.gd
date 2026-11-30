@@ -54,6 +54,13 @@ func prepare(world) -> bool:
 
 func _fire(world, cue: Dictionary) -> bool:
 	if not super._fire(world, cue): return false
+	if cue.do == "drive" and world.shot.chase_take == "collision" and world.rv.freeze:
+		# Hold the authored pose through streaming and operator wait time. Launch
+		# on the first timeline physics tick for both F3 and preview.
+		var rv: Chassis = world.rv
+		rv.freeze = false
+		rv.sleeping = false
+		rv.linear_velocity = -rv.global_basis.z * (float(world.shot.start.speed) / 3.6)
 	if cue.do == "giant":
 		giant.global_position.y = _filled_height(world.field, giant.global_position) + 0.05
 		giant.reset_physics_interpolation()
