@@ -13,71 +13,69 @@ Code in [world/](../../world/), [world/terrain/](../../world/terrain/) and [worl
 | [main_world.tscn](../../world/main_world.tscn) | Production entry | Two-room tutorial opening, full outdoor and instance loop, F6/F9 checkpoints |
 | [demo_world.tscn](../../world/demo_world.tscn) | Quick Demo | Fixed seed, single garage start, fixed light fog and no weather change, infinite materials and fuel. After driving away, arrange one encounter with Slender Speaker. Starting inventory has compass and flashlight |
 | [cheat_test_world.tscn](../../world/cheat_test_world.tscn) | Cheating Test | Single garage start, infinite fuel, electricity and materials |
-| [test_world.tscn](../../world/test_world.tscn) | World Base Scene | No start-up process, a few items are placed directly on the ground. Other entries inherit its script |
+| [test_world.tscn](../../world/test_world.tscn) | Standalone test world | Uses `world_base.gd` directly and places starter items on the ground. It has no `StartRun` departure flow |
 
-All four entries are generated using `WorldProfile.CURRENT_GENERATION`. F6/F9 only respond in the official entry, see [saves](saves.md).
+All four entries use `WorldProfile.CURRENT_GENERATION`. The checkpoint hotkeys are enabled in the production scene and the orientation playground. See [saves](saves.md).
 
 ### Outdoor World
 
 | Function | Range | Source | Playground |
 |---|---|---|---|
-| Streaming | Load blocks based on player position, can go back. Build one block at a time, frame by frame | [WorldGenerator](../../world/world_generator.gd), [ChunkGenerator](../../world/chunk_generator.gd) | [highway](../../tests/playgrounds/highway_playground.tscn) |
-| World Query | Road, height, site and random stream, all are pure functions of seed and world coordinates | [WorldField](../../world/terrain/world_field.gd), [WorldProfile](../../world/terrain/world_profile.gd) | |
+| Streaming | Loads chunks ahead of and behind the streaming anchor, with frame-sliced construction during travel | [WorldGenerator](../../world/world_generator.gd), [ChunkGenerator](../../world/chunk_generator.gd) | [highway](../../tests/playgrounds/highway_playground.tscn) |
+| World Query | Seeded route, height, site plans, and domain-specific random streams | [WorldField](../../world/terrain/world_field.gd), [WorldProfile](../../world/terrain/world_profile.gd) | |
 | Road | Continuous curves, width variation, elevation changes | [TerrainRoute](../../world/terrain/terrain_route.gd) | [highway](../../tests/playgrounds/highway_playground.tscn) |
 | Terrain | Grassland, cliff, wetland, ridge, canyon, forest basin | [TerrainLandforms](../../world/terrain/terrain_landforms.gd) | [terrain](../../tests/playgrounds/terrain_playground.tscn) |
 | River and Bridge | River valley, water surface, river crossing bridge and guardrail | [TerrainCrossings](../../world/terrain/terrain_crossings.gd), [BridgeBuilder](../../world/terrain/bridge_builder.gd) | [terrain](../../tests/playgrounds/terrain_playground.tscn) |
 | Forest | Trees, shrubs and collision of breakable tree trunks | [ForestScenery](../../world/terrain/forest_scenery.gd) | [tree impact](../../tests/playgrounds/tree_impact_playground.tscn) |
-| Terrain Features | Pond and lake, muddy side branch, site scenes by the road and in the wild, high-voltage power tower | [WorldFeatures](../../world/terrain/world_features.gd), [FeatureBuilder](../../world/scatter/feature_builder.gd) | [world detail](../../tests/playgrounds/world_detail_playground.tscn) |
+| Terrain Features | Ponds, lakes, dirt tracks, scenery vignettes, and transmission towers | [WorldFeatures](../../world/terrain/world_features.gd), [FeatureBuilder](../../world/scatter/feature_builder.gd) | [world detail](../../tests/playgrounds/world_detail_playground.tscn) |
 | Scatter | Large stones, fallen logs, tree stumps, grass, fern, reed and other procedural small objects | [ScatterScenery](../../world/scatter/scatter_scenery.gd), [ScatterCatalog](../../world/scatter/scatter_catalog.gd) | [world detail](../../tests/playgrounds/world_detail_playground.tscn) |
 | Road Facilities | Road surface, shoulder, utility pole, curve sign, marker, street lamp | [RoadDetails](../../world/terrain/road_details.gd), [RoadsideStreetlights](../../world/terrain/roadside_streetlights.gd) | [world detail](../../tests/playgrounds/world_detail_playground.tscn) |
 | Site Scheduling | Main stop points, roadside small sites, off-road sites, Megashelter | `WorldField.stop`, [MinorSites](../../world/terrain/minor_sites.gd), [OffroadSites](../../world/terrain/offroad_sites.gd) | |
 | Highway Events | Abandoned car, spike strip, barrel, Barrel Man | [RoadSpawns](../../world/road_spawns.gd) | [highway](../../tests/playgrounds/highway_playground.tscn) |
-| Car group behind the start | Fixed abandoned car behind the start | [RearWreckLayout](../../world/starting_shelter/rear_wreck_layout.gd) | [rear pressure](../../tests/playgrounds/rear_pressure_playground.tscn) |
-| Colliding with objects | RV and Slender Speaker collide with trees, shrubs, signs, markers and fences | [TreeImpact](../../world/terrain/tree_impact.gd), [TreeFall](../../world/terrain/tree_fall.gd), [BreakableProps](../../world/scatter/breakable_props.gd) | [tree impact](../../tests/playgrounds/tree_impact_playground.tscn) |
+| Wrecks behind the start | Seeded layout of abandoned cars behind the opening shelter | [RearWreckLayout](../../world/starting_shelter/rear_wreck_layout.gd) | [rear pressure](../../tests/playgrounds/rear_pressure_playground.tscn) |
+| Colliding with objects | The RV can knock down trees and light scenery. Slender Speaker can knock down trees | [TreeImpact](../../world/terrain/tree_impact.gd), [TreeFall](../../world/terrain/tree_fall.gd), [BreakableProps](../../world/scatter/breakable_props.gd) | [tree impact](../../tests/playgrounds/tree_impact_playground.tscn) |
 
 Automatic test: [test_streaming_generation.gd](../../tests/test_streaming_generation.gd) checks block geometry, forest configuration and collision; [test_world_contracts.gd](../../tests/test_world_contracts.gd) checks road, site and generation contract with pure sampling.
 
 ## Rules and values
 
-Numbers are written in the code, here only the rules and where they are.
-
 ### Shape of the world
 
 - The world extends infinitely along -Z, divided into fixed-length blocks (`WorldProfile.chunk_length`). The walkable terrain width is twice `terrain_half_width`, and further areas are only visible but not reachable.
 - The road curves left and right within this width, but always advances along -Z and never turns back.
-- The first section after the start is a straight safe section, with no curves, slope or highway events (`RoadSpawns.SAFE_DISTANCE`).
+- The first section is straight and flat. `TerrainRoute.x` and `height` set the curve and grade onset. `RoadSpawns.SAFE_DISTANCE` separately excludes highway events near the start.
 - The road width varies between narrow and wide along the route (`TerrainRoute.width`, determined by `narrow_width` and `road_width`). Slope does not exceed `max_grade`; curves are no smaller than `min_turn_radius`. Sharp curves and long slopes require slowing down.
-- Terrain changes every certain distance (`TerrainLandforms.REGION_LENGTH`, `KINDS`). Terrain determines ground color, trees, ground cover density, humidity and rock exposure, and also determines the probability of ponds, side branches and site appearances.
+- Landforms advance along the route according to `TerrainLandforms.REGION_LENGTH` and `KINDS`. They set ground color, tree and cover density, moisture, and rock exposure. Landform also weights pond and dirt-track rolls, and site candidates are checked against the terrain.
 - When a river crosses the road, there is a bridge. Water is only a landscape and obstacle, with no swimming or water flow gameplay.
 
 ### Where sites appear
 
 | Type | Scheduling | Source |
 |---|---|---|
-| Start-up Megashelter | One fixed at the start | `WorldField.stop(0)` |
-| Main Stop Points | One position every `stop_spacing` along the road, with jitter `stop_jitter`; every three positions in sequence are exploration entrance, gas station, and empty spot | `WorldField.stop` |
+| Starting shelter | One fixed opening site, with its building selected by `WorldProfile.opening_shelter_id()` | `WorldField.stop(0)` |
+| Main stops | Distance uses `stop_spacing` with `stop_jitter`. After the starting shelter, indices cycle through Orbit Plaza, an open slot, and a bunker entrance | `WorldField.stop` |
 | Roadside Small Site | Each `MinorSites.CELL_LENGTH` section may have at most one, with themes and configurations selected separately | `MinorSites.plan` |
-| Abandoned rural station | Independently selected in the available spots at main stops, avoiding valleys, adjacent lanes, and all existing sites, recorded with independent site ID for first visit and return visit | `WorldField._plan_fuel_station` |
+| Mile End rural station | Separate placement roll for each open main-stop slot. Candidates clear river crossings, keep a minimum distance from other roadside sites, and avoid overlap with established sites. Each station has its own stable site ID | `WorldField._plan_fuel_station` |
 | Off-road site | Grids away from the road (`OffroadSites.CELL_LENGTH`, `CELL_WIDTH`, `COLUMNS`), each cell first selects whether there is a site, then selects the type | `OffroadSites.plan` |
 | Megashelter | Attempt to place one per `MEGASHELTER_CELL_LENGTH` section, if terrain or other sites block it, there will be none. Additionally, general off-road sites have `MEGASHELTER_CHANCE` chance to be replaced with a Megashelter | `OffroadSites.plan_megashelter` |
 
-Sites avoid roads, rivers and bridges' approaches, steep terrain, and other sites. If a position is invalid, there will be no site at that position, and it will not be redrawn infinitely. See [poi](poi.md) for site contents
+Each placement pool checks its own clearance rules. An invalid main stop stays empty. Minor and off-road sites try a bounded set of candidate positions. See [poi](poi.md) for site contents.
 
 ### Road events
 
-Each block is selected separately, four types of events are independent (`RoadSpawns.plan`):
+`RoadSpawns.plan` rolls each type separately per chunk. Placement checks share an occupied-footprint list, so earlier placements can rule out later ones.
 
 | Event | Rules | Constants |
 |---|---|---|
 | Abandoned car | 0 to 4 units, most blocks have none. Each unit is independently selected for position and orientation, possibly blocking the entire road. Abandoned cars cannot be cleared | `_wreck_count` |
-| Tire chains | At most one, lying across the road surface | `STRIP_CHANCE` |
+| Spike strip | At most one, placed across the road surface | `STRIP_CHANCE` |
 | Barrel | At most one, placed in the central area of the road surface, can be picked up | `BARREL_CHANCE` |
 | Barrel Man | At most one, standing near the center of the road surface | `BARREL_MAN_CHANCE` |
 
 - Safe sections, bridges, and bridge approaches have no road events
 - Each event tries `ATTEMPTS` times for position. If none are valid, it won't be placed, so the actual number may be less than the drawn number
 - Barrels and Barrel Man only spawn on the first visit. They won't be replenished after pickup, explosion, death, or leaving and returning
-- There is another fixed batch of abandoned cars behind the starting point (up to `RearWreckLayout.MAX_WRECKS` units), decided once at the start, and remains unchanged afterwards
+- A separate seeded layout places up to `RearWreckLayout.MAX_WRECKS` cars behind the starting shelter. The layout is retained across streaming and in checkpoints.
 - Slender Speaker's road encounter and route pressure see [enemies](enemies.md)
 
 ### Scenery
@@ -94,31 +92,30 @@ Scenery only has appearance and collision, no resources or enemies:
 - RV collides with tree trunks at a fast enough speed (`TreeImpact.MIN_SPEED`), the tree will break and fall, RV retains most of its speed (`SPEED_RETAINED`) and is damaged according to the actual loss of speed. Low speed, scraping off and leaving, or falling from above will not break the tree
 - Bushes, signs, signposts, and fences can also be knocked down, with less speed loss than trees (each `vehicle_speed_retained`)
 - Slender Speaker also knocks down trees when walking or chasing
-- The current version saves knocked-down forest trees, bushes, and roadside facilities. Fallen logs and fallen leaves are temporary effects and disappear after some time. The change to only retain knocked-down tree states for forest trees in this playthrough is seen in [World Generation Reconstruction Plan](../plans/world-generation-overhaul.md#倒樹與檢查點)
+- The checkpoint records knocked-down trees, shrubs, and roadside props. Fallen log and leaf effects are temporary.
 
 ### Not yet implemented
 
 - Swimming, water flow, and lake gameplay
-- Cross-road tunnels and overpasses. Both sides of the road will be flattened, no natural road cuts can be placed for tunnels
+- Cross-road tunnels and overpasses are planned in the [GDD](../../GDD.md#section-9).
 
 ## Implementation contracts
 
 ### The same seed generates the same world
 
-- All queries of `WorldField` are pure functions of seed and world coordinates, not reading loaded nodes, and do not use global random
-- Each type of content uses its own random stream: `WorldField.rng_for(id, domain)`. When adding a new type of content, a new domain name must be taken, cannot borrow another's random stream, otherwise it will change the position of existing content
-- `seed_for` maps the recent several generated versions to the same random (see comments inside the function), so upgrading won't move existing sites and events. The version wording in domain names (e.g. `road_v9_`) is just the name of the random stream, not a version branch
-- The program only generates `WorldProfile.CURRENT_GENERATION` this version, no old version generation path
+- Route, surface, and site plans use the seed, generation profile, and coordinates without consulting loaded nodes or the global RNG. Consumers that need to know whether scenery is still standing also read the shared destruction ledger.
+- Each type of content uses its own random stream. Choose a new domain for new content when calling `WorldField.rng_for(id, domain)` so existing rolls remain stable.
+- Production and checkpoint restoration use `WorldProfile.CURRENT_GENERATION`. Random-stream domains are stable identifiers.
 
 ### Streaming
 
 - `WorldGenerator._process` uses the player position to find the current chunk and maintains `chunks_behind` behind it and `chunks_ahead` ahead. It uses `PoiInstanceManager.stream_anchor` while the player is inside a POI. The profile resource in [main_world.tscn](../../world/main_world.tscn) defines the production window.
-- Build one chunk at a time (`building`), first filling the closest gap to the player. Add the chunk into `active_chunks` after it is built.
-- When the player is standing within a site range, `protected_bands` will retain and build the chunks occupied by that site, even if they are outside the streaming range.
+- Travel streaming queues one chunk build at a time. It fills protected site gaps first, then the nearest missing chunk in the regular window, then forest lookahead. A finished chunk enters `active_chunks`.
+- `protected_bands` covers the chunks within the current site's bounds and one extra band on each side. It also retains already loaded chunks under nearby active Slender Speakers.
 - Chunks whose navigation is still baking will not be unloaded (`retire_band`).
-- When a chunk is unloaded, items on top of it (including items fixed on static objects on it) are stored in `dormant_items`, and restored when the chunk is reloaded. Scattered items behind the player that are out of range are also stored, while other dynamic objects that are not items are directly removed.
-- Monsters are determined by their current position: if they are more than `RoadSpawns.SAFE_DISTANCE` away from the streaming anchor point, they are removed, regardless of which chunk they were born in. This cleanup runs every 0.5 seconds.
-- Monsters and items in loaded walkable sites (`walk_in`) are not affected by the above cleanup.
+- Retiring chunks store eligible loose items and items supported by the retiring chunk in `dormant_items`. The generator restores those records when their band is activated. Periodic cleanup also stores out-of-range items behind the anchor and removes other loose non-monster entities.
+- Every half second, cleanup checks monsters by current position. Slender Speaker uses horizontal distance and `SlenderSpeakerSpawns.ACTIVE_DISTANCE`. Other outdoor monsters use longitudinal separation and `RoadSpawns.SAFE_DISTANCE`.
+- Loaded walk-in site bounds exempt items and ordinary monsters from periodic cleanup. When the owning chunk retires, the site's own snapshot logic takes over.
 - Background terrain (`_refresh_horizon`) is generated outward from the preloading window's forefront, and further ahead chunks are loaded when driving into them. Background terrain has no collision.
 
 ### Chunk creation order
@@ -127,15 +124,15 @@ Scenery only has appearance and collision, no resources or enemies:
 
 - Ongoing creation is frame-based: each time slice uses up `SLICE_BUDGET_USEC` and yields a frame. Single grid or collision construction cannot be interrupted, so this is the target, not the frame time limit.
 - Each chunk prints `build_ms` and `max_slice_ms`, `WorldGenerator.generation_times` keeps the most recent record.
-- `WorldField.surface(x, z)` is the sole source of terrain: it samples roads, site platforms, rivers and terrain features in the same sampling. Ground grid, collision, navigation and object placement all read from it, so the boundaries between adjacent chunks will always align.
+- `WorldField.surface(x, z)` combines the road, terrain, water, site grading, and terrain feature plans. Ground meshes and collision sample the shared field across seams. Navigation derives from collision, and scatter uses the triangulated `TerrainGrid`.
 
 ### Things that are generated only once
 
-- `generated_bands` records chunks that have already been visited. When returning to these chunks, `skip_actors` will skip the generation of site supplies and road monsters.
+- `generated_bands` records populated chunks. The `skip_actors` flag prevents repeat road actor spawns. Walk-in site loot uses its own `outdoor_sites` ledger to restore remaining contents.
 - Road monsters and oil barrels are generated after navigation is published (`_spawn_road_monsters`), each chunk only does it once, and navigation re-baking will not regenerate them.
 - Oil barrel IDs are composed of generation version, seed, chunk and sequence number, so they are recognized as the same oil barrel when saving and reloading.
 - Saving is not allowed until navigation is published, otherwise it would save 'visited' but miss the monsters that are about to be generated, see [saves](saves.md).
-- During save restoration (`restoring_entities`), all chunks skip dynamic content and are instead restored from the save.
+- Checkpoint restoration suppresses fresh dynamic spawns while restoring saved entities. Chunks that have yet to be populated can activate their deferred actors when they enter the streaming window.
 
 ### Navigation
 
@@ -146,10 +143,10 @@ Scenery only has appearance and collision, no resources or enemies:
 
 ### Terrain features and scattering
 
-- **Terrain features** (`WorldField.features`) are planned in fixed-size grids (`WorldFeatures.CELL`), each grid has its own feature. Planning can only read un-mixed original terrain, **cannot call `WorldField.surface()`**, because `surface()` reads the result of features in reverse.
+- `WorldFeatures` plans cells of length `CELL`. Each cell can hold multiple features. Candidate probes use the route, raw landform height, and site plans, avoiding recursion through `WorldField.surface()`.
 - `WorldFeatures.apply` places water, shorelines, side road beds and reserved areas into `surface()`. The range of mud side roads is written into terrain vertex colors, drawn by the terrain shader.
 - [FeatureBuilder](../../world/scatter/feature_builder.gd) builds features into nodes, and the ruins small scenes come from [VignetteKit](../../world/scatter/vignette_kit.gd).
-- **Scattering** each layer is a rule in [ScatterCatalog](../../world/scatter/scatter_catalog.gd) ( [ScatterLayer](../../world/scatter/scatter_layer.gd) ), with its own random stream, weight for each terrain type and procedural grid ( [ScatterMeshes](../../world/scatter/scatter_meshes.gd) ). Adding a new scattering item only requires adding a rule.
+- [ScatterCatalog](../../world/scatter/scatter_catalog.gd) defines [ScatterLayer](../../world/scatter/scatter_layer.gd) rules with per-landform weights and dedicated random streams. [ScatterMeshes](../../world/scatter/scatter_meshes.gd) supplies their meshes.
 - Scattering reads the chunk's [TerrainGrid](../../world/terrain/terrain_grid.gd), and places objects on actual triangles. Scattering items with collision keep distance from chunk seams, road edges, and road shoulders are reserved for road events.
 - All road facilities are pure functions of the route ( [RoadDetails](../../world/terrain/road_details.gd) ), so chunks can calculate the pole positions of neighboring chunks and connect the wires.
 
@@ -162,4 +159,4 @@ Scenery only has appearance and collision, no resources or enemies:
 - This ledger is independent of the breakable forest cache (`WorldField.forest_cache`). Forest position planning does not refer to the ledger, skipping knocked-over trees when creating nodes, so trees not knocked over retain their position and appearance.
 - Save the entire ledger in the save file, verify during load (`TreeImpact.valid_ledger`).
 - Fall effect is generated by [TreeFall](../../world/terrain/tree_fall.gd): Leave stumps, cut tree trunks into physics-enabled logs, leaves scatter into small clusters on the ground. Fragments are collected after a period of time or when leaving the view (size and time see constants at `TreeFall` start), released with block unload, not saved in the file.
-- Before the first forest creation, `TreeFall.prepare` will first run a complete tree fall effect off-screen, allowing shaders and sound effects to prepare during loading, avoiding stutter when first colliding with a tree.
+- `TreeFall.prepare` warms the fall effect in a temporary viewport before normal forest construction.
