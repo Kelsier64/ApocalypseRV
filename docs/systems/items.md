@@ -1,10 +1,10 @@
 # Items and inventory
 
-All portable objects use the same Item contract, including scrap, oil barrels, batteries, tires, engines, and equipment such as recyclers and workbenches. This document covers common item rules, inventory, fixed placement and support, onboard storage, and handheld items such as the flashlight, compass, and pistol. See [rv](rv.md) and [economy](economy.md) for equipment functions and [player](player.md) for food and player state.
+Portable inventory objects share the `Item` contract, including scrap, barrels, batteries, wheels, engines, recyclers, and workbenches. This document covers common item rules, inventory, fixed placement and support, onboard storage, and handheld items such as the flashlight, compass, and pistol. See [rv](rv.md) and [economy](economy.md) for equipment functions and [player](player.md) for food and player state.
 
 ## Features
 
-See the [item catalog](item-catalog.md) for current item sizes, weights, durability, RV requirements, recipes, salvage yields, save registrations, and icons.
+See the [item catalog](item-catalog.md) for current item sizes, weights, durability, automatic RV mounting flags, recipes, salvage yields, save registrations, and icons.
 
 | Feature | Scope | Source | Playground |
 |---|---|---|---|
@@ -32,14 +32,14 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 - The inventory has `PlayerInventory.MAX_SLOTS` slots. Each item takes one slot and items cannot stack.
 - Items are small or large. Large items take both hands, and the inventory can hold at most one. Picking it up selects it automatically and locks slot changes until it is thrown, used, or stored.
 - Holding a large item prevents climbing and driving. Receiving one during a climb safely detaches the player and returns them to normal movement.
-- Each item's `ItemDefinition.is_large` determines its size class. Oil barrels, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the tutorial terminal are small.
+- Size comes from `ItemDefinition.is_large` or the scene's exported `is_large` when no definition is supplied. Oil barrels, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the tutorial terminal are small.
 - The inventory bar is hidden while driving.
 
 ### Pickup and throwing
 
 - Press E to pick up a loose item and G to throw the selected held item.
-- Pickup is blocked by a full inventory, another large item already carried, an unusable arm, equipment processing the item, or the player being outside normal control.
-- Hold F for two seconds to detach a fixed item and put it in inventory.
+- Pickup requires normal gameplay control, a free slot, and one usable arm for a small item or two for a large item. A second large item or an item already claimed for processing cannot be picked up.
+- Aim at a fixed item and hold F for two seconds to detach and pick it up. The same pickup checks apply.
 
 ### Fixed placement
 
@@ -47,8 +47,8 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 - In preview, Q/E rotate, the arrow keys move in small steps, and R switches between surface alignment and upright placement. Left-click confirms, and right-click or Esc cancels. Pressing G cancels the preview before throwing the item.
 - The item leaves inventory only after successful confirmation. Canceling keeps it in inventory and restores the held model.
 - Items can mount on terrain, static buildings, fixed parts of the vehicle body, and other fixed items.
-- Loose items, characters, moving door leaves, and ramps cannot support fixed placement. Placement also cannot overlap other objects. Some equipment must stay upright or have operating clearance in front (`ItemDefinition.requires_upright` and `placement_clearance`).
-- Equipment operates only while mounted to the RV, undamaged, and enabled.
+- Loose items, characters, moving door leaves, ramps, and designated service areas cannot support fixed placement. Placement checks for collisions. Some equipment must stay upright or have operating clearance (`ItemDefinition.requires_upright` and `placement_clearance`).
+- Mounted RV services gated by `Item.can_operate` require a live RV connection, an intact support, positive health, and the enabled state. Handheld devices use their own operating rules.
 
 ### Support and falling
 
@@ -59,14 +59,14 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 ### Durability and damage
 
-- Each item has its own durability. Equipment stops working at zero durability, and most items disappear outright.
+- Each item has its own maximum health. RV equipment requires positive health to operate. Destructible items with `destroy_on_zero_health` enabled are removed at zero health.
 - Ordinary monster attacks leave items unharmed. See [enemies](enemies.md) for the Slender Speaker smash exception.
 
 ### Onboard storage
 
-- Each vehicle has one item store with `Chassis.item_capacity` slots. Every item takes one slot. Storing and retrieving it preserves its identity, durability, and charge.
+- Each vehicle has one item store with `Chassis.item_capacity` slots. An item takes one slot and retains its identity, durability, and charge on transfer. A lit Road Flare burns away when deposited.
 - The vehicle owns storage. All item boxes on that vehicle open the same store. Removing or breaking a box leaves the items in storage but temporarily prevents access through that box.
-- Opening the box costs no power. A full store, a full inventory, or a large item already in inventory can block a transfer. The item stays where it was.
+- Opening the box costs no power. A full destination blocks ordinary transfers. Retrieving a large item also requires room for a large item in the inventory.
 - Materials such as metal and electronic scrap are vehicle resource counts that take no item slots. See [economy](economy.md).
 
 ### Scavenge loot
@@ -93,23 +93,23 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 
 ### Electronic compass
 
-- Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The range is `BuildingLocator.SIGNAL_RANGE`.
+- Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The held compass uses `ElectronicCompass.SIGNAL_RANGE`.
 - It displays `SCANNING` during a search. It displays `NO SIGNAL` if there is no target in range or the player is in an indoor instance.
 - It uses no power. Get one from the tutorial warehouse, craft it at the workbench, or search deep bunkers.
 
 ### Field terminal
 
-When selected and held, its screen displays health, stamina, hunger, SAN, and the in-game date and time. It uses the outdoor world's clock in indoor instances. Get one from the tutorial warehouse, craft it at the workbench, or look in a megashelter or deep bunker.
+When selected and held, its screen displays health, stamina, hunger, SAN, and the in-game day and time. It uses the outdoor world's clock in indoor instances. Get one from the tutorial warehouse, craft it at the workbench, or look in a megashelter or deep bunker.
 
 ### Shortwave radio
 
 - Craft a `Shortwave Radio` at the workbench or find one rarely in civilian shelters. Right-click while holding it or press E while aiming at it after fixed placement to toggle it. An amber light indicates that it is on.
-- After a short delay, the radio receives a supervisor broadcast assembled from the word bank or a carrier tone. See the [onboard dispatch speaker](rv.md#onboard-dispatch-speaker) for broadcast content, templates, and caption rules. When left on, the radio waits a random interval after each segment and plays a different audio file from the previous one. The radio and dispatch speaker share a [playlist and schedule](../../core/audio/broadcast_schedule.tscn), but each draws its own delays from `BroadcastSchedule.FIRST_SIGNAL_DELAY` and `SIGNAL_GAP`. Route pressure does not affect handheld radio reception.
+- After a short delay, the radio receives a supervisor broadcast assembled from the word bank or a carrier tone. See the [onboard dispatch speaker](rv.md#onboard-dispatch-speaker) for broadcast content, templates, and caption rules. When left on, the radio waits a random interval after each segment and draws a different playlist entry from the previous one when there is more than one entry. The radio and dispatch speaker share a [playlist and schedule](../../core/audio/broadcast_schedule.tscn), but each draws its own delays from `BroadcastSchedule.FIRST_SIGNAL_DELAY` and `SIGNAL_GAP`. Route pressure does not affect handheld radio reception.
 - Sound attenuates with distance. A radio on the ground or mounted can keep playing. It goes quiet in an inventory slot and resumes according to its original power-switch position when held again. It has its own power supply.
 
 ### Pistol
 
-- Craft a Pistol or look for a rare drop at a roadside checkpoint or in a deep bunker. Checkpoints and mid-to-deep bunkers also stock ammunition.
+- Craft a Pistol, take one from the single-room garage starting supplies, or look for a rare drop at a roadside checkpoint or in a deep bunker. The checkpoint, mid-bunker, and deep-bunker loot tables also include ammunition.
 - Left-click fires a single shot, holding right-click aims, and R reloads. During placement preview, R still switches the placement mode.
 - `PistolRules` defines magazine capacity, rounds per box, damage, shot interval, range, and reload time. Shots have no penetration or headshot bonus.
 - A direct hit detonates a loose or placed Oil Barrel or Propane Tank.
@@ -117,12 +117,11 @@ When selected and held, its screen displays health, stamina, hunger, SAN, and th
 - Firing takes at least one usable arm. Reloading takes two.
 - Firing is blocked while sprinting, climbing, moving prone, seated, using an interface, in placement preview, or grabbed. These states also interrupt a reload without spending ammunition. The player can fire while prone and stationary.
 - Gunfire does not attract enemies. Outdoor shots have an echo that becomes more apparent at a distance. Shots in the RV cabin or indoors have no echo.
-- Craft it at the workbench or take one from the single-room garage starting supplies. The tutorial base does not supply one, and none spawn in the wilderness.
 - See [enemies](enemies.md) for each monster's reaction to being shot.
 
 ### Hotbar
 
-Six slots at the bottom of the screen show the inventory. Each slot uses a pre-rendered item model icon. The selected slot has a gold border, with the item name above it. Large items show `2H`. The flashlight shows charge and power status. The pistol and ammo boxes show remaining rounds.
+Six slots at the bottom of the screen show the inventory. Occupied slots use pre-rendered item icons. The selected slot has a gold border, with the item name above it. Large items show `2H`. The flashlight shows charge and power status. The pistol and ammo boxes show remaining rounds.
 
 ## Implementation contracts
 
@@ -136,7 +135,7 @@ Six slots at the bottom of the screen show the inventory. Each slot uses a pre-r
 
 ### Mounting and support
 
-- Parenting and support are separate. Items fixed to the RV are parented to and registered with the vehicle. Items fixed to the ground or buildings are parented to the world's item container. This keeps cargo from being deleted when a chunk unloads.
+- Parenting and support are separate. RV-mounted items are parented to and registered with the vehicle. Other mounted items are parented to the world's item container so the supporting chunk does not own them.
 - `ItemMount.attach` is the sole entry point for mounting, and `ItemMount.release` is the sole entry point for release.
 - When a support emits `removing` or exits the scene tree, the item stops its service and records its velocity, then releases its mount at the next opportunity.
 - `_stop_service_once` guarantees one shutdown. Subclasses implement refunds, ejection, and similar actions in `_on_service_stopped`.
@@ -144,16 +143,16 @@ Six slots at the bottom of the screen show the inventory. Each slot uses a pre-r
 
 ### Placement rules
 
-- Preview and confirmation both use `PlacementRules.rejection_reason`, so a valid preview is never rejected by a separate set of rules.
-- Checks run in order for eligible support, contact in a mountable area, upright requirements, overlaps across all collision layers, and operating clearance.
+- Preview and confirmation both call `PlacementRules.rejection_reason`. The preview also checks the adjusted contact point, and confirmation rechecks the inventory selection, reach, and usable arms.
+- Checks cover eligible support, contact in a mountable area, ladder alignment where applicable, upright requirements, overlaps across all collision layers, and operating clearance.
 - Follow the support chain to the bottom. Reject the entire chain if an item in it is being picked up, falling, being destroyed, or a preview, or if the chain loops back to itself.
 - An RV ladder must also have its back in contact with and parallel to the wall.
 - Confirmation rechecks the location, distance, arms, and inventory slot before creating the physical item and removing it from inventory.
 
 ### Compass search
 
-- The search uses its own `WorldField` on a background thread. It updates the reading on the main thread once complete.
-- While held, it scans again every `SCAN_INTERVAL` seconds or after moving a set distance. The arrow and distance update every frame.
+- The compass gives its `BuildingLocator` a separate `WorldField` for background searches. It publishes completed results on the main thread.
+- While held, it requests another scan when `SCAN_INTERVAL` elapses or the player moves more than 20 m from the last scan origin. The arrow and horizontal distance update each frame while a target is available.
 - It queries only the generator in the player's current world and discards old results when the world changes.
 - A dropped compass or a preview copy does not scan.
 

@@ -1,8 +1,6 @@
 # Energy, materials, and crafting
 
-RV operates with three resources: oil, electricity, and materials. Oil powers the engine, the engine charges the battery, and electricity powers the equipment. Materials come from recycling and are used for production and repair. This document explains this cycle, the disassembler, workbench, and in-vehicle tablet. Item sharing rules are in [items](items.md), engines, chassis, and driving are in [rv](rv.md).
-
-The following values are prototype parameters, oil and electricity do not correspond to real units, and long-term balance has not been done yet.
+Fuel powers the RV engine, the engine can charge the battery, and the battery supplies electricity to mounted equipment. Recycling supplies materials for crafting, construction, and repairs. Fuel and charge use game units. See [items](items.md) for inventory rules and [rv](rv.md) for the engine, chassis, and driving.
 
 ## Features
 
@@ -13,7 +11,7 @@ The following values are prototype parameters, oil and electricity do not corres
 | Materials | Vehicle's internal inventory | [MaterialStorage](../../rv/material_storage.gd) | |
 | Disassembler | Turns items and corpses into materials | [scrapper.gd](../../equipment/scrapper.gd), [scrapper_feed_motion.gd](../../equipment/scrapper_feed_motion.gd) | |
 | Workbench | Queue items for production, layer-by-layer printing | [CraftingStation](../../equipment/crafting_station.gd) | [crafting_station](../../tests/playgrounds/crafting_station_playground.tscn) |
-| Recipe | Each recipe consumes one resource | [RecipeCatalog](../../equipment/recipe_catalog.gd), `equipment/*_recipe.tres` | |
+| Recipe | Each recipe defines its output, material costs, duration, and power cost | [RecipeCatalog](../../equipment/recipe_catalog.gd), `equipment/*_recipe.tres` | |
 | In-vehicle tablet | Five-page interface for managing energy, equipment, production, and chassis construction | [tablet_ui.gd](../../equipment/tablet_ui.gd), [rv_terminal_presenter.gd](../../equipment/rv_terminal_presenter.gd) | |
 | Terminal commands and cheating | Command line in the tablet | [terminal_commands.gd](../../equipment/terminal_commands.gd) | [cheat_test_world](../../world/cheat_test_world.tscn) |
 
@@ -27,63 +25,61 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 2. Materials on the workbench are made into gas canisters, batteries, tires, engines, and various tools.
 3. Gas canisters are added into the fuel tank through the fuel inlet.
 4. The engine consumes fuel when running and charges the battery.
-5. Battery electricity powers equipment: disassembling, production, chassis construction, and vehicle lights.
-
-No step will add resources out of nowhere. When there is no electricity, the disassembler and workbench stop until there is power. When there is no fuel, the engine shuts off.
+5. Battery electricity runs the recycler and vehicle lights, pays for powered crafting jobs, and enables tablet construction. The Recovery Jack recipe requires zero electricity.
 
 ### Fuel
 
-- Fuel tank capacity and starting fuel amount are `Chassis.max_fuel`, `current_fuel`.
-- The engine consumes fuel when running: idle has a fixed base amount (`fuel_idle_burn_per_second`), and when accelerating, it increases based on the throttle depth (`fuel_drive_burn_per_second`). Different engines multiply by their own `fuel_multiplier`, and enhanced engines consume more fuel. The engine does not consume fuel when off.
+- Fuel tank capacity is `Chassis.max_fuel`. The scene initializes `Chassis.current_fuel`, which then tracks the remaining fuel.
+- A running engine draws the base rate `fuel_idle_burn_per_second` plus `fuel_drive_burn_per_second` scaled by drive intensity. The engine model's `fuel_multiplier` scales both terms. The Upgraded Engine draws more fuel than the Standard Engine at the same intensity.
 - When fuel runs out, the engine automatically shuts off.
-- **Fueling**: Select a gas canister in hand, press E on the fuel inlet. Each canister adds `Chassis.fuel_per_gas_can`, and any excess beyond the tank capacity is not retained. When the fuel tank is full, the gas canister is not consumed. After successful fueling, the gas canister in hand becomes empty.
+- **Fueling**: Select a gas canister in hand, press E on the fuel inlet. Each canister adds `Chassis.fuel_per_gas_can`, and any excess beyond the tank capacity is not retained. Refueling requires a usable arm and an operational inlet. A full tank leaves the canister in inventory. A successful transfer replaces it with a Gasoline Can (Empty) in inventory.
 - The fuel inlet is just an entry point for fueling. Removing, damaging, or adding another one does not change the fuel amount or capacity.
 
 ### Electricity
 
-- Electricity exists in the battery, and the battery in the vehicle's battery slot provides power. A vehicle can only have one battery providing power at a time. Without a battery, there is no electricity, and the vehicle does not hide unseen electricity.
-- Batteries come in regular and large capacity types (capacity see `props/battery.gd`'s `initial_capacity` and `props/battery_large.tscn`). Each battery has its own charge level, which follows you, is stored in the warehouse, and is saved with the game.
-- **Standby Power Consumption**: As long as the battery is installed, the vehicle continuously consumes electricity (`power_parked_drain_per_second`), even when the engine is off and the vehicle is parked. There is currently no master power switch.
-- **Operation Power Consumption**: Equipment consumes electricity based on progress. When electricity is insufficient, operations pause, and there is no free progress.
+- One usable battery in an operational Battery Socket supplies the vehicle's electricity.
+- Batteries come in regular and large capacity types (capacity see `props/battery.gd`'s `initial_capacity` and `props/battery_large.tscn`). Each battery retains its own charge in inventory, onboard item storage, and checkpoints.
+- **Standby power**. An operational battery socket and usable battery supply the standby draw (`power_parked_drain_per_second`) even with the RV parked and the engine off.
+- **Operation power**. The recycler and powered crafting jobs draw electricity as work progresses and pause when the next step cannot be paid.
 - **Vehicle Lights**: Headlights, brake lights, reverse lights, interior light strips, and engine compartment work lights consume electricity when on.
-- Vehicle equipment processes in a fixed order: charging → standby power consumption → equipment operation → vehicle lights. The tablet displays the actual power generation and load rates.
+- The Energy page shows actual generation and load rates. See the settlement order below.
 
 ### Battery Swap
 
-- Select a battery in hand, press E on the slot: install the battery in hand, the original battery returns to the same slot in the backpack. You can swap even if the backpack is full.
-- Long-press E to remove the battery and put it into the backpack, which requires the backpack to have space.
-- The vehicle must stop to swap batteries.
-- When the slot is removed, broken, or damaged, the battery inside falls next to the vehicle. Batteries on the ground do not provide power.
+- Select a battery and tap E on an operational Battery Socket. The installed battery takes the selected battery's inventory slot during a swap, including when the inventory is full.
+- Hold E to move the installed battery to inventory if there is room for it.
+- Swapping or removing a battery requires vehicle speed of at most 0.5 m/s.
+- Removing the socket, destroying it, or losing its support drops the installed battery beside the vehicle.
 
 ### Engine Charging
 
 - The engine charges the battery in the slot when running, whether driving or idling in place. The engine does not charge when off.
 - Charging requires additional fuel consumption, and it is in addition to the engine's own fuel consumption. The upper limits for power generation and fuel consumption are `VehicleEnergy.power_generation_per_second` and `fuel_consumption_per_second`.
 - The Energy page on the tablet allows three settings: whether to charge, the charge level below which to start charging (`recharge_below`), and how much fuel to reserve not to use for charging (`fuel_reserve`). New vehicles have charging enabled by default.
-- When the battery level drops below the threshold, it starts charging and stops only when fully charged. When the fuel level drops to the reserve amount, additional charging stops, but the engine still idles and consumes fuel.
+- Charging starts at or below the threshold and normally continues to full charge. Turning off charging, stopping the engine, or losing the usable battery clears the charging state. At the fuel reserve, generation pauses while the engine continues its normal fuel use.
 - The engine can still be started even when the battery is empty. Starting the engine does not require electricity.
 - Newly made batteries are empty and need to be charged by the engine when installed on a vehicle.
 
 ### Materials
 
 - The RV stores six numeric resources. Metal Parts, Electronic Scrap, Rubber & Plastic, Chemicals, Unrefined Fuel, and Unknown Material appear on the tablet's Crafting page. Unknown Material is anomalous matter from remains and is used exclusively for the Player Body. See [ItemNames](../../core/item_names.gd).
-- The total amount of all materials cannot exceed `Chassis.material_capacity`. Capacity belongs to the vehicle and is not provided by equipment.
-- Disassembly directly increases materials, while crafting and vehicle shell construction directly deduct materials. The tablet only displays the quantity and does not have the function of converting materials into items.
+- `Chassis.material_capacity` caps ordinary deposits into the vehicle's material store.
+- Recycling deposits materials, and crafting and structure construction spend them. The tablet displays material counts and queues recipes at a selected workbench.
 - Returned materials (e.g., canceling crafting) can temporarily exceed the inventory capacity. The excess can still be used.
 
 ### Recycler
 
-- **Input**: Throw scattered items into the hopper from above, or hold large items and press E on the disassembly machine. Oil drums, tires, engines, and other equipment can be thrown in.
-- **Items Not Accepted**: Items that are fixed in place, items still in hand or in preview, items already grabbed by another disassembly machine, and the disassembly machine itself and its support.
-- **Queueing**: Up to `queue_capacity` items can be processed at the same time, and only the first item is processed at once. The processing time for each item is `crush_time`, and electricity is continuously consumed during processing (`power_draw_per_second`).
+- **Input**: Drop or toss loose items into the hopper, or hold E while aiming at the recycler with a large item selected. The hold interaction requires two usable arms.
+- **Items Not Accepted**: The recycler accepts loose props. It rejects fixed items, preview copies, held corpses, lit Road Flares, items claimed by another recycler, and itself or its scene ancestors or descendants.
+- **Queueing**: The queue holds up to `queue_capacity` inputs including reservations for living actors. The recycler processes one input at a time. Props start with a `crush_time` timer and must also finish the feed motion. Work draws `power_draw_per_second`.
 - **Output**: Each item has its own output range (each item's scene or definition's `scrap_yields`). The actual quantity is drawn once upon completion, and is not redrawn afterward. Items without declared yields give one Metal Part. Named salvage retains its material signature at the warehouse, outdoors, and in supply caches. See the [item catalog](item-catalog.md) for yield ranges.
 - **Materials Full**: Processed items remain in the machine until there is inventory space. The output quantity is already determined, and the inventory is only updated when there is space.
 - **Stopping**: When there is no electricity, the machine pauses and retains progress. If the disassembly machine is removed or destroyed, any unfinished items are ejected.
 
 ### Bodies and Living Entities
 
-- Monsters' bodies and players' bodies after revival are large items that can be picked up by pressing E on the torso and then thrown into the disassembly machine for recycling (see [corpse.tscn](../../props/corpse.tscn) and [corpse.gd](../../props/corpse.gd)). Player remains yield 10 Unknown Material, enough for the anomalous portion of another body. Bodies do not disappear over time.
-- Living players or monsters who fall into the center of a running disassembly machine hopper are crushed: limbs are cut off segment by segment first, and then the torso, and the body is recycled as usual. The cut-off limbs do not yield materials.
+- Raker and player remains are large [CorpseProp](../../props/corpse.gd) items. Use E on the torso to pick them up and feed them into the recycler. Loose remains have no timed despawn.
+- A powered recycler can kill a living player or monster that enters the center of its hopper. The player's limbs can be severed as the ragdoll feeds through, and the remaining torso enters the recycling queue. Material yields come from the remains.
 - It will not trigger if only touching the hopper edge, the disassembly machine is out of power, stopped, or already full.
 - Differences among various monsters: Raker follows the normal death process. Barrel Man still explodes. Slender Speaker is unaffected.
 - After a player is crushed, their backpack is retained and they revive according to the normal process, with the revival location avoiding powered hoppers.
@@ -91,11 +87,11 @@ No step will add resources out of nowhere. When there is no electricity, the dis
 ### Workbench
 
 - Select the workbench and recipe on the tablet's Crafting page and add to the queue. The queue can have up to `queue_capacity` items.
-- **When Adding to the Queue**: Materials are immediately deducted, and the electricity level is checked to see if it is enough for the full cost.
+- **When Adding to the Queue**: The workbench checks for the full electricity cost and immediately deducts materials. Zero-power recipes can be queued without a battery.
 - **In Progress**: Electricity is paid gradually according to progress. If the electricity is insufficient, the process pauses.
 - **Canceling**: Materials are returned, and the electricity already spent is not refunded. If the workbench is removed or destroyed, it is equivalent to canceling all items.
-- **Output**: The finished product appears at the workbench's output location and is printed layer by layer. If the output location is blocked, the completed work remains until cleared, and it is only output once.
-- Finished products are general items that carry the vehicle's speed at the time.
+- **Output**: The finished product appears at the workbench's output location and is printed layer by layer. For ordinary items, a blocked print bed can delay work before the job gets an output pose. If the chosen pose becomes blocked by delivery time, the completed job waits for clearance and delivers once.
+- Finished products are loose items and inherit the RV's velocity at the output position.
 
 ### Recipes
 
@@ -109,18 +105,18 @@ Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and el
 - Field repairs use crafted or scavenged [Duct Tape](../../equipment/duct_tape_recipe.tres) and [Tire Patch Kit](../../equipment/tire_patch_kit_recipe.tres).
 - Player Body for revival (see [player](player.md))
 
-Wheel costs 8 Metal Parts and 2 Rubber & Plastic. Battery and Large Capacity Battery add 2 and 4 Chemicals respectively. Pistol Ammo costs 4 Metal Parts and 2 Chemicals. Flashlight, Electronic Compass, and Shortwave Radio add 1 Rubber & Plastic each. Field Terminal adds 2. Player Body costs 20 Metal Parts, 10 Electronic Scrap, and 10 Unknown Material.
+See the [item catalog](item-catalog.md) for exact recipe costs and durations.
 
 ### Onboard tablet
 
 - Long-press E to open the tablet fixed on the vehicle. Opening it consumes a little electricity (`power_cost_per_open`). Even without electricity, it can still be opened, with a low battery warning displayed on the screen.
 - After opening the tablet, it directly enters the `rvctl` management interface, which has five pages: Overview, Energy, Equipment, Crafting, Structure. F1–F5 switch pages, Tab and arrow keys move focus, Enter activates, and it can also be used with a mouse. Esc closes the tablet.
-- The progress of equipment does not depend on the tablet being open.
+- Recycling and crafting continue with the tablet closed. Closing it cancels active structure construction.
 - The tablet cannot be destroyed.
 
 ### Terminal commands
 
-After returning to the command line from the management interface, you can input commands with a history and Tab completion. Commands are registered in `terminal_commands.gd`'s `_init`:
+Press Ctrl+C or Ctrl+D in the management interface to open the command line. Use Up and Down for history and Tab for completion. Commands are registered in `terminal_commands.gd`'s `_init`:
 
 | Commands | Function |
 |---|---|
@@ -130,40 +126,41 @@ After returning to the command line from the management interface, you can input
 | `clear`, `exit` | Clear the screen, close the tablet |
 | `cheat` | Toggle infinite fuel, infinite electricity, infinite materials, and flight |
 | `time` | Read or immediately set the game time |
-| `weather` | Read or immediately set the weather, options see [environment](environment.md) |
+| `weather` | Read or immediately set the weather. See [environment](environment.md) for presets. |
+| `wind` | Read wind or override its strength until load. `wind set natural` restores weather-driven wind. |
 
 Cheating rules:
 
-- Resource cheating only affects the vehicle this tablet is on, restarting the tablet still works, reset after loading a save or starting a new game.
-- After enabling, the actual numbers won't be filled up, only the deduction is stopped. Infinite materials only exempt numerical materials. Repair kits, tires, and other physical items are still used up.
-- Flight only affects the player using the control terminal: not affected by gravity or collision, no stamina consumption. Sitting down, death, transferring, and loading a save will end flight, and flight cannot be saved during flight.
+- Resource cheats apply to the connected RV for the current session. Closing the tablet preserves the flags. Loading a checkpoint or starting a new run clears them.
+- Resource cheats bypass deductions for the selected resources. Powered equipment still requires a usable battery, and physical items are still consumed.
+- Flight affects the tablet operator. It bypasses gravity and collision and uses no stamina. Death, seating, and world transitions clear flight. Disable it before saving.
 - `time` and `weather` are just changed immediately once, after that, they follow the natural rules.
 
 ## Implementation contracts
 
 ### Energy settlement
 
-- `VehicleEnergy` is the only entrance for fuel and electricity settlement, called by `Chassis` each physics step to invoke `step`. The order is fixed: engine fuel consumption → charging → standby electricity consumption → each device's `step_work` → vehicle lights.
+- `Chassis` calls `VehicleEnergy.step` each physics step. It accounts for engine fuel, charging, standby draw, equipment `step_work`, and lights in that order.
 - Devices are sorted by `persistent_id` and take turns working, so the settlement order is the same every time for the same state.
-- Electricity only exists in the `BatteryState` in the slot. `Chassis.current_power` and `max_power` are just connectors, no separate storage.
-- All electricity deduction goes through `Item.consume_rv_power`, which first confirms the device can operate (fixed, enabled, not broken, connected to the vehicle).
-- When players are in indoor copies, the vehicles outside still settle normally.
+- `Chassis.current_power` and `max_power` read from the installed `BatteryState`.
+- `Item.consume_rv_power` checks `can_operate` before calling the RV's power service. Built-in loads and some equipment operations call `Chassis.consume_power` directly.
+- Outdoor RVs continue settling energy while the player visits an instanced interior.
 
 ### Transactions cannot be done halfway
 
 - Fueling: first replace the fuel canister with an empty canister, confirm the backpack really has that empty canister, then add the fuel to the fuel tank. If any step fails, revert the backpack.
 - Battery swap: first confirm the new battery is valid and the old battery has a place to go, then exchange.
-- Production: `craft_rejection_reason` is simultaneously shown on the tablet and used in actual transactions, so the screen says it can be made, pressing it won't be rejected by another set of rules.
+- Production uses `craft_rejection_reason` for both tablet availability and queue admission, with a final service and power check at commit.
 - Direct output (`spawn_item`) first verifies the scene, space, and complete cost before deducting the cost. If the electricity is deducted but the materials can't be deducted, the electricity is refunded.
-- Recycling: materials inventory accepts the output, then the input items are deleted and `recycle_committed` is issued.
+- Recycling deposits the full yield, emits `recycle_committed` while the input is still valid, then queues it for deletion.
 
 ### Recycler inputs
 
 - The recycler claims `processing_owner` when an item enters its hopper. This prevents two machines or players from processing the same item at the same time.
-- When taking over, record the item's original physical state, and when canceling, return it to its original state.
-- The output quantity is written in the item's `recycle_result`, following the item's state for saving. Loading a save or waiting for inventory space won't redraw.
-- The animation of input (flipping, tipping, wrinkling, segmental separation) is handled by `scrapper_feed_motion.gd`, `scrapper_contact_feed.gd`, and `scrapper_crush_effect.gd`, which is just for presentation. They don't produce materials and have no own collision. Only successful electricity payment steps will advance the animation.
-- When a living entity falls into the hopper, it is only registered as reserved in the physics signal, and death is delayed by one step to avoid changing collision during the signal. Reserved state is not saved.
+- The recycler records the input's freeze mode, collision settings, and velocities when claiming it, then restores those settings when ejecting it.
+- The rolled yield lives in the input item's `recycle_result` and survives checkpoint restoration and space retries.
+- `scrapper_feed_motion.gd` handles item feed motion and tracks completion, including physical contact for remains through `scrapper_contact_feed.gd`. `scrapper_crush_effect.gd` handles presentation. The work step advances the feed after its power payment.
+- When a living entity falls into the hopper, it is only registered as reserved in the physics signal, and the death call is deferred to avoid changing collision during the signal. Reserved state is not saved.
 
 ### Corpse
 
@@ -174,7 +171,7 @@ Raker remains yield 4–6 Unknown Material and 1–2 Unrefined Fuel. Player rema
 ### Workbench queue
 
 - Each work records the materials already paid and the electricity not yet paid, and refunds according to this record when canceled. Works added with infinite materials enabled do not refund materials when canceled.
-- The direction of the finished product is decided when the work reaches the front of the queue, and it will not be changed afterwards. If it is blocked later, it will only be delayed for output.
+- The front job records its first clear output pose for ordinary items or chooses the Player Body's standing or crouching posture. Later obstructions delay delivery with that choice preserved.
 - The queue is saved with the device state.
 
 ### Add a new recipe
