@@ -9,6 +9,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Use four fields per issue.** Record the symptom, reproduction (command, scene, seed, and commit), attempts, and unknowns. State when something was untried or could not be reproduced. Avoid guessing at the cause.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message.
 
+## Two tests run past the local 240-second timeout
+
+- **Symptom.** `scripts/test.ps1` defaults to a 240 s per-test limit locally; CI passes `-TimeoutSeconds 480`. In CI run 46433806047 (`05953428`) `test_promo_world` took 250.8 s and `test_world_contracts` 246.9 s, so a default local full run can time them out. Inside the Codex sandbox a timeout also stops the runner, because process-tree cleanup is denied.
+- **Reproduction.** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter test_promo_world.gd,test_world_contracts.gd` on a loaded machine. Five Codex runs of `test_promo_world` alone took 166–242 s.
+- **Tried.** Nothing. [Architecture refactor](docs/plans/architecture-refactor.md#執行效能) says to measure each phase and split a test near the limit, not raise the timeout.
+- **Unknown.** Which phases dominate each test, and whether the local and CI limits should match.
+
 ## RV Audio Testing Occasionally Crashes at End
 
 - **Symptom.** `test_rv_audio` and `test_rv_handling` have printed PASS locally and then exited with access violation `0xC0000005` (`-1073741819`). CI at `80e239c` and `391d93e` also recorded this exit code for `test_rv_audio`. See [issue #75](https://github.com/Kelsier64/ApocalypseRV/issues/75).
