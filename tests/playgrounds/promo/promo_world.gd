@@ -10,7 +10,7 @@ const WORKSHOP := preload("res://tests/playgrounds/promo/promo_workshop.gd")
 const TRAILER := preload("res://tests/playgrounds/promo/promo_trailer.gd")
 const CHASE := preload("res://tests/playgrounds/promo/promo_chase.gd")
 const TIMELINE := preload("res://tests/playgrounds/promo/promo_timeline.gd")
-const SHOTS := ["B1", "B2", "B3", "B4", "B5", "B6", "O1", "O2", "O3", "O4", "O5",
+const SHOTS := ["B1", "B2", "B3", "B4", "B5", "B6", "O1", "O2", "O3", "O4", "O5", "O6",
 	"D1", "D2", "D3", "D4", "D5", "D6", "R1", "R2", "R3", "W1", "W2", "W3", "W4", "W5", "T1", "T2", "T3", "T4", "T5", "T6"]
 const SHOT_PATH := "res://tests/playgrounds/promo/shots/%s.json"
 static var next_shot := ""
@@ -137,6 +137,7 @@ func _ready() -> void:
 	$DeviationPressure.set_physics_process(false)
 	$WhiteApparitionEncounter.set_physics_process(false)
 	$BlackApparitionEncounter.set_physics_process(false)
+	$CrawlerEncounter.set_physics_process(false)
 	director = DIRECTOR.new()
 	director.world = self
 	director.clock = clock

@@ -10,6 +10,7 @@ var event_mark := Vector3.INF
 var giant_mark := Vector3.INF
 var triggered := false
 var white: WhiteApparition
+var crawler_encounter: CrawlerEncounter
 var time_lapse_seconds := 0.0
 var drive_replay := false
 var drive_offset := 0.0
@@ -100,6 +101,8 @@ func prepare(world) -> bool:
 			white.configure(actor, world.get_node("WorldClock"))
 			white._world_id = white.get_world_3d().get_instance_id()
 			white.set_physics_process(false)
+		"reverse_crawler":
+			return _prepare_crawler(world)
 		"giant_chase", "giant_parked":
 			if _setup(world) == "giant_parked":
 				var slots: RVStructureSlots = rv.get_node("StructureSlots")
@@ -144,6 +147,28 @@ func prepare(world) -> bool:
 			world._aim_at(rv.global_position + rv.global_basis.z * 3.0 + Vector3.UP * 0.35)
 		"aerial", "time_lapse":
 			if world.director.use_generated_rail(): _aerial_rail(world)
+	return true
+
+func _prepare_crawler(world) -> bool:
+	var mark: Dictionary = world.shot.forest_mark
+	var ground := _road_mark(world.field, float(world.shot.distance), float(mark.lateral))
+	var actor: CharacterBody3D = world.actor
+	var yaw := ground.basis.get_euler().y + deg_to_rad(float(mark.yaw))
+	actor.global_transform = Transform3D(Basis(Vector3.UP, yaw), ground.origin + Vector3.UP * 0.12)
+	actor.camera.rotation.x = deg_to_rad(float(mark.pitch))
+	actor.velocity = Vector3.ZERO
+	if not actor.add_item(ItemNames.FLASHLIGHT, false, FLASHLIGHT): return false
+	actor._toggle_flashlight()
+	crawler_encounter = world.get_node("CrawlerEncounter")
+	if not actor._active_flashlight_state().get("on", false): return false
+	var fill := DirectionalLight3D.new()
+	fill.name = "NightForestFill"
+	fill.rotation_degrees = Vector3(-48.0, -55.0, 0.0)
+	fill.light_color = Color("a1b8e8")
+	fill.light_energy = 0.14
+	fill.light_volumetric_fog_energy = 0.0
+	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	world.add_child(fill)
 	return true
 
 func _event_actor(container: Node3D, mark: Vector3) -> Node3D:
@@ -198,6 +223,10 @@ func trigger(world) -> bool:
 			if not white._try_emerge(world.actor.camera): return false
 			white.set_physics_process(true)
 			world.subject = white
+		"reverse_crawler":
+			crawler_encounter.rng.seed = int(world.shot.seed)
+			crawler_encounter.queue_pass()
+			crawler_encounter.set_physics_process(true)
 		"giant_chase", "giant_parked":
 			var giant: SlenderSpeaker = world.spawn(SlenderSpeakerSpawns.SCENE, giant_mark, WorldEntities.get_container(world))
 			giant.set_giant_navigation_map(world.get_node("WorldGenerator").giant_navigation_map)
@@ -226,6 +255,10 @@ func trigger(world) -> bool:
 	return true
 
 func tick(world, delta: float) -> void:
+	if triggered and is_instance_valid(crawler_encounter):
+		world.subject = crawler_encounter.crawler
+		if world.subject == null and not crawler_encounter._preview_queued:
+			crawler_encounter.set_physics_process(false)
 	if drive_replay:
 		_drive_road(world)
 	if time_lapse_seconds <= 0.0: return
@@ -284,6 +317,8 @@ func autoplay(world) -> float:
 			await world.get_tree().create_timer(0.6).timeout
 			world._aim_at(world.subject.global_position + WhiteApparition.CHEST)
 			return float(world.shot.get("autoplay_seconds", 4.5))
+		"reverse_crawler":
+			return await _autoplay_crawler(world)
 		"barrel_hit", "tree_row", "spike_strip", "drive", "giant_chase":
 			if not world.trigger_take():
 				world._fail("Could not start the driving action")
@@ -308,6 +343,21 @@ func autoplay(world) -> float:
 		world._fail("Could not start the take")
 		return -1.0
 	return float(world.shot.get("autoplay_seconds", 7.0))
+
+func _autoplay_crawler(world) -> float:
+	if not world.trigger_take():
+		world._fail("Could not cue the Reverse Crawler")
+		return -1.0
+	Input.action_press("move_forward")
+	for frame in 12 * Engine.physics_ticks_per_second:
+		await world.get_tree().physics_frame
+		if crawler_encounter._witnessed: break
+	Input.action_release("move_forward")
+	if not crawler_encounter._witnessed:
+		world._fail("Reverse Crawler did not cross the flashlight beam")
+		return -1.0
+	world.director.mark("crawler_crossing")
+	return 2.0
 
 func autoplay_error(world) -> String:
 	if _setup(world) == "tipped" and world.rv.rollover_state() != Chassis.Rollover.UPRIGHT: return "Recovery jack did not right the RV"

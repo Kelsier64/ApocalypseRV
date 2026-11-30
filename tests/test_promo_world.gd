@@ -216,7 +216,7 @@ func _check_bunker(world: Node) -> void:
 		_check(restarted.trigger_take() and restarted.apparition.global_position.is_equal_approx(initial), "B2 triggers again at the same mark")
 
 func _check_remaining_takes() -> void:
-	var ids: Array = current_scene.SHOTS if "--all-takes" in OS.get_cmdline_user_args() else ["B5", "O3", "D2", "R3", "W2", "W4", "D6", "T1", "T2", "T3", "T4", "T5", "T6"]
+	var ids: Array = current_scene.SHOTS if "--all-takes" in OS.get_cmdline_user_args() else ["B5", "O3", "O6", "D2", "R3", "W2", "W4", "D6", "T1", "T2", "T3", "T4", "T5", "T6"]
 	for id in ids:
 		if id in ["B2", "R2"]: continue
 		var previous := current_scene
@@ -265,6 +265,8 @@ func _verify_action(world: Node) -> void:
 				await physics_frame
 				if world.actor.survival.san < san: break
 			_check(world.actor.survival.san < san, "O3 real white apparition confirms gaze and drains SAN")
+		"O6":
+			await _verify_forest_crawler(world)
 		"O4", "O5":
 			_check(world.subject is SlenderSpeaker and world.subject.giant_navigation_map.is_valid(), world.shot_id + " stages the giant on production navigation")
 		"O2", "D1", "D2", "D3":
@@ -308,6 +310,19 @@ func _verify_action(world: Node) -> void:
 			await physics_frame
 			world.actor.placement.update_ghost(world.actor)
 			_check(world.actor.placement.commit(world.actor), "R3 mount mark accepts installation of the staged item box")
+
+func _verify_forest_crawler(world: Node) -> void:
+	var encounter: CrawlerEncounter = world.get_node("CrawlerEncounter")
+	_check(world.actor.held_item_node is Flashlight and world.actor._active_flashlight_state().get("on", false),
+		"O6 equips a lit flashlight")
+	_check(not world.trigger_take() and not is_instance_valid(encounter.crawler), "O6 queues a single crossing and waits for walking")
+	Input.action_press("move_forward")
+	for frame in 12 * Engine.physics_ticks_per_second:
+		await physics_frame
+		if encounter._witnessed: break
+	Input.action_release("move_forward")
+	_check(encounter._witnessed and world.subject is Crawler and world.subject.monster_name == "Reverse Crawler",
+		"O6 stages a witnessed production crossing in the night forest")
 
 func _verify_timeline(world: Node) -> void:
 	var stage = world.stage

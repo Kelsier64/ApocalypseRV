@@ -1,0 +1,19 @@
+{
+  "title": "Reverse Crawler in the night forest",
+  "steps": "The flashlight is on. Press F3, then walk forward with W and keep the beam aimed into the opening. Listen for the click and watch the Reverse Crawler cross between the trees. Move closer for a chase, or restart the shot to film the crossing again.",
+  "seed": 42,
+  "distance": 3320,
+  "hour": 23,
+  "weather": [
+    0,
+    0,
+    0.15
+  ],
+  "action": "Cue the Reverse Crawler crossing",
+  "setup": "reverse_crawler",
+  "forest_mark": {
+    "lateral": -78,
+    "yaw": 0,
+    "pitch": -3
+  }
+}

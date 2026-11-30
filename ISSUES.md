@@ -16,6 +16,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Stopping the audio source pool, clearing streams, retaining scripts, changing `SoundLoop` to composition, and removing distance preset resources all failed to resolve the crash consistently.
 - **Unknown.** Cause. Decide whether to continue investigating (change Godot version or get native backtrace) or let the test runner handle the crash after PASS.
 
+## Promo previews report leaked resources on exit
+
+- **Symptom.** A promo preview can finish with exit code 0 and report leaked Canvas, texture and font RIDs and ObjectDB instances during teardown.
+- **Reproduction.** At `2d2e71d5`, run `godot --headless --fixed-fps 60 --path . res://tests/playgrounds/promo/promo_world.tscn -- --shot=W1 --variant=4 --preview` (seed 42). The preview finishes and prints the leak diagnostics after the completion line.
+- **Tried.** Compared the upstream W1 preview with O6. Both produced the diagnostics in headless mode. O6 also produced them after Movie Maker wrote its AVI and take markers successfully.
+- **Unknown.** Which nodes retain the references during shutdown.
+
 ## Player Stops Physics When Opening UI
 
 - **Symptom.** [player.gd](player/player.gd)'s `_physics_process` returns directly at `in_ui_mode`, skipping gravity, collision, and RVSupport following. Opening a tablet or tool box may result in floating or stopping at the RV's original position during sliding.
