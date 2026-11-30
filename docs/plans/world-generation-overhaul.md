@@ -2,7 +2,7 @@
 
 [計畫總覽](README.md) · [世界系統](../systems/world.md) · [環境系統](../systems/environment.md) · [遊戲設計](../../GDD.md#section-9)
 
-讓每一局、每一段路都不一樣：公路、地形、河谷與橋由一份依種子排出的旅程編排決定，生態再從地形形狀裡拆出來，讓同一種地形能長出不同的森林，也能有不是草地的樹林，例如沙地上幾乎全是枯樹。施工在 worktree `claude/world-generation-overhaul` 進行，分階段審查後以 PR 合回 main。
+讓每一局、每一段路都不一樣：公路、地形、河谷與橋由一份依種子排出的旅程編排決定，生態再從地形形狀裡拆出來，讓同一種地形能長出不同的森林，也能有不是草地的樹林，例如沙地上幾乎全是枯樹。每個階段各開一個 worktree 和 PR，驗收後合回 main，再從新的 main 開下一階段。
 
 ## 問題
 
@@ -40,6 +40,16 @@
 
 **遠景沒有地標。** 可走範圍外只有同一剖面的延伸，沒有遠山或稜線，玩家沒有方位感。
 
+**場址只有位置的排程，內容與資料結構各寫各的。**
+
+- 「放什麼 POI」寫死在五處：[ExplorationSite](../../world/terrain/exploration_site.gd) 從四種入口平均抽，[MinorSites](../../world/terrain/minor_sites.gd) 從六主題各三款平均抽，[OffroadSites](../../world/terrain/offroad_sites.gd) 依 40／20／40 分類並另有 2% 巨型避難所，`WorldField._plan_fuel_station` 出現率 65%，主停靠點以 `index % 3` 輪替。章節與生態區都讀不到這些權重。
+- 場址是無型別的 Dictionary，各池的鍵不同（`frame`、`building`、`local_site_bounds`、`minor`、`exterior_plan`、`landmark`）。整地與占地距離有四份實作：`WalkInSites.court_distance`、`OffroadSites.court_distance` 與兩份開場避難所整地。避讓用世界 AABB，旋轉過的越野場址被放大成軸對齊框。
+- 各池的優先順序只靠呼叫方向維持（`stop` 與 `minor_site` 不可查越野場址，否則遞迴）。
+- 越野場址的欄位是世界絕對 x（±450 m、三欄各 300 m），假設公路在 x≈0 附近；河谷避讓寫死 119 m，對應現行河谷剖面。
+- 場址 id 內嵌 `generation_version`（例如 `v20:<seed>:stop:3`），升版就換掉所有場址身分。物資與敵人亂數用 `site.index`，不同池的 index 重疊，只靠域名字串區分。
+- `POIConfig.instantiate_site`、`WalkInSites._barrel_site` 與物資域選擇依 `definition_id` 字串特判。
+- `WorldField.loot_plan` 與 `ChunkGenerator._spawn_actors` 對應的分支是死碼：場址的 `kind` 只有 `entrance` 與 `walk_in`。
+
 ## 已定案
 
 - 公路、地形、河谷、橋與生態由同一份旅程編排決定，不再各自照固定週期出現。
@@ -51,7 +61,9 @@
 - 森林樹木的倒樹紀錄只保留到本次遊玩結束。撞倒後即使開遠再折返，樹仍維持倒下狀態；F9 讀回檢查點時，森林依種子重建。此規則只適用於森林樹木。
 - 開場避難所是固定入口，後續停靠點由章節安排。章節不替燃料預留場址，也不保證兩份燃料之間的距離。
 - 公路分岔只做短支線：通往場址，或繞一小段後接回主路。不做兩條都能長途行駛的主線，所以單一主線的契約可以固定。
-- 施工方式是 worktree 加 PR。
+- 施工方式是每階段一個 worktree 加 PR，驗收後合回 main。
+- 場址在第 2 階段一起重構：統一的 `SitePlan` 型別、POI 選擇權重移進 `PoiDefinition`、場址身分改成穩定候選身分（見[場址排程與歸屬](#場址排程與歸屬)）。
+- 章節資料預留遭遇與物資節奏的欄位，本計畫不接 [RoadSpawns](../../world/road_spawns.gd) 與物資表；由敵人與物資各自的計畫接上。
 
 ## 對外承諾
 
@@ -75,7 +87,7 @@
 
 | 層 | 責任 | 取代 |
 |---|---|---|
-| 旅程編排 | 依種子排出一串章節。每章決定長度、地形、生態候選、路況（直路、大彎、連續急彎、爬坡、高原）、跨越物（河、深谷、無）與停靠點候選 | 各自的固定週期 |
+| 旅程編排 | 依種子排出一串章節。每章決定長度、地形、生態候選、路況（直路、大彎、連續急彎、爬坡、高原）、跨越物（河、深谷、無）、停靠點候選與場址標籤，並預留遭遇與物資節奏欄位 | 各自的固定週期 |
 | 路線 | 依章節的路況生成帶曲率與坡度上限的樣條，公路高度與地形一起規劃 | `TerrainRoute` 的正弦 |
 | Landform | 世界座標的地形形狀：懸崖、山、谷是地上的東西，公路從旁邊或中間穿過；上坡的一側隨章節改變。提供生態偏好與上下限（濕地必濕、峽谷偏沙礫） | 以公路為軸的剖面、`TerrainLandforms` 的顏色與密度表 |
 | 跨越物 | 章節安排的河與谷。依路面與水面、谷底的落差選箱涵路堤、下切過河或橋 | 固定間隔的河、乾谷與自動高架 |
@@ -85,8 +97,9 @@
 | 林分 | 生態區內 80–250 m 的區塊，有自己的主次樹種、年齡、密度與型態（密叢、疏林、殘存人工林列、火燒、空地）；邊界是林緣 | 叢集噪聲 `clusters` |
 | 單株樹 | 群聚式擺放（母樹與子樹），記錄樹種、變體、年齡、健康、傾斜、色調 | 抖動網格 |
 | 遠景地標 | 可走範圍外的遠山與稜線，與章節的地形相符 | 同剖面延伸 |
+| 場址規劃 | 各場址池依資料決定密度、優先順序與 POI 抽選；每個場址是一份 `SitePlan`，提供身分、占地、整地與通道 | 各池各自的 Dictionary、四份整地函數與寫死的抽選比例 |
 
-開場避難所的整地移到它自己的場址模組，`surface` 只負責組合各層。
+開場避難所的整地移到它自己的 `SitePlan` 實作，`surface` 只負責組合各層。
 
 ### 路線與跨越物的決定順序
 
@@ -101,6 +114,17 @@
 
 道路與跨越物定案後，場址規劃以原始地形、道路和引道資料檢查占地。衝突判定涵蓋相鄰章節，並以固定優先順序取捨。章節候選以章節和槽位識別，跳過一處不會改變其他候選的身分或內容亂數。`WorldField.sites_near_z` 查詢通過檢查的場址，供整地、串流和其他讀取端使用。
 
+**SitePlan。** 所有場址池（開場避難所、主停靠點、加油站、小場址、越野場址、巨型避難所）回傳同一型別，取代現在的 Dictionary：
+
+- 身分：穩定的候選身分字串，例如 `chapter:<n>:slot:<k>` 或越野的 `offroad:<row>:<column>`，不內嵌 `generation_version`。檢查點、POI 實例與物資、敵人亂數都從這個身分推導，不再用跨池重疊的 `index`。
+- 占地：建築局部座標的矩形加世界變換。衝突判定用旋轉後的實際形狀，不用世界 AABB。
+- 整地：一個介面回傳某點的目標高度、混合權重與保留狀態。走入式、越野與開場避難所各一個實作，取代四份 `court_distance` 與整地函數。
+- 通道：車道口與 RV 停車區，供道路細節、散佈與遭遇避讓。
+
+**POI 抽選。** 各池的密度、出現率與優先順序寫成一份資料資源。`PoiDefinition` 加上放置權重，以及 landform、生態區與章節標籤；抽選依章節與所在位置的標籤過濾後加權。巨型避難所、Mile End 與 Orbit Plaza 的外觀設定、桶人偽裝與物資域改由定義資料宣告，`POIConfig` 與 `WalkInSites` 不再依 `definition_id` 字串特判。
+
+**越野場址。** 欄位改成相對公路走廊的側向距離，不用世界絕對 x。河谷避讓改讀跨越規劃，不寫死河谷寬度。
+
 ### 遠距查詢與快取
 
 章節按固定順序規劃，首次查詢遠方可能需要補算前面的章節。階段 0 選定固定種子與近、中、遠里程，從新程序或空章節快取量測 F9 讀到可操作的時間、準備期間最長的單幀停頓，以及抵達各里程的峰值規劃快取記憶體。用同一台機器和畫質記錄基準與各項上限。
@@ -111,7 +135,7 @@
 
 `generation_version` 管理檢查點相容性。第 2 階段重排世界時升版，後續階段若改變已可存檔世界的地形、碰撞、生成物身分或其他存檔引用，也須升版。舊檢查點依現行規則拒絕載入。
 
-亂數種子由各域的內容版本和穩定候選身分決定。第一次大改整體重抽，後續只更新需要重抽的域。單獨改樹種配方可以影響森林和檢查點相容性，場址與遭遇的抽選仍沿用原來的種子。這套規則取代 `seed_for` 現在把 16–20 對應回 15 的做法與各處寫死的版本覆寫。
+亂數種子由各域的內容版本和穩定候選身分決定。第一次大改整體重抽，後續只更新需要重抽的域。單獨改樹種配方可以影響森林和檢查點相容性，場址與遭遇的抽選仍沿用原來的種子。這套規則取代 `seed_for` 現在把 16–20 對應回 15 的做法、各處寫死的版本覆寫，以及 `generation_version < 18` 的門檻分支。場址與生成物的身分不內嵌 `generation_version`。
 
 ### 生態區與環境場
 
@@ -138,7 +162,10 @@ F9 在開始重建區塊前，從已驗證的快照取得玩家與所有車輛�
 | [ChunkGenerator](../../world/chunk_generator.gd) 地表網格、[WorldGenerator](../../world/world_generator.gd) 遠景地表 | 各自寫入顏色與材質權重 | 共用格網、土質權重與生態區色盤 |
 | [ChunkGenerator](../../world/chunk_generator.gd) 鄰區導航 | 固定寬度的直立樹幹 | 與實體碰撞共用樹幹規劃 |
 | [BridgeBuilder](../../world/terrain/bridge_builder.gd)、[TerrainCrossings](../../world/terrain/terrain_crossings.gd)、[RoadDetails](../../world/terrain/road_details.gd)、[RoadsideStreetlights](../../world/terrain/roadside_streetlights.gd)、[RoadSpawns](../../world/road_spawns.gd) | `bridge_at`、`bridge_gap` 的自動高架 | 章節的跨越物計畫 |
-| [WorldField](../../world/terrain/world_field.gd)、[MinorSites](../../world/terrain/minor_sites.gd)、[OffroadSites](../../world/terrain/offroad_sites.gd) | `stop_spacing` 與固定停靠點節奏 | 共用章節候選查詢與跨章節避讓，保留固定的開場避難所 |
+| [WorldField](../../world/terrain/world_field.gd)、[MinorSites](../../world/terrain/minor_sites.gd)、[OffroadSites](../../world/terrain/offroad_sites.gd)、[ExplorationSite](../../world/terrain/exploration_site.gd)、[WalkInSites](../../world/terrain/walk_in_sites.gd) | `stop_spacing`、固定停靠點節奏、寫死的抽選比例與各自的整地函數 | 共用章節候選查詢與跨章節避讓，產出 `SitePlan`；抽選讀定義資料；保留固定的開場避難所 |
+| [POIConfig](../../world/poi_config.gd)、[PoiDefinition](../../world/poi_definition.gd)、[POISpawner](../../world/poi_spawner.gd) | 依 `definition_id` 特判外觀設定與物資域 | 定義資料宣告放置權重、標籤、外觀設定方式與物資域 |
+| [PressureSpawns](../../world/pressure_spawns.gd)、[RoutePressureSample](../../world/route_pressure_sample.gd)、[DeviationPressure](../../world/deviation_pressure.gd)、[RearWreckLayout](../../world/starting_shelter/rear_wreck_layout.gd)、[DemoWorldGenerator](../../world/demo_world_generator.gd)、[WorldGenerator](../../world/world_generator.gd) | 場址 Dictionary 的鍵 | `SitePlan` 的占地與通道 |
+| [WorldProfile](../../world/terrain/world_profile.gd)、[CheckpointSchema](../../core/checkpoint_schema.gd) | `region_length`、`region_transition`、`stop_spacing`、`stop_jitter` | 刪除失效欄位與其驗證，改為章節參數 |
 | [WorldFeatures](../../world/terrain/world_features.gd) | 地形編號決定池塘、支線與遺跡機率 | 章節與生態區 |
 | [WorldWind](../../world/world_wind.gd) 粉塵與遮蔽 | `MOISTURE`、`TREE_DENSITY`、`DUST_COLORS` | 土質、樹冠量、樹幹量 |
 | [ForestFog](../../world/terrain/forest_fog.gd) | 地形濕度 | 環境場濕度 |
@@ -147,14 +174,16 @@ F9 在開始重建區塊前，從已驗證的快照取得玩家與所有車輛�
 | [FootstepSurface](../../core/audio/footstep_surface.gd) | 岩石比例 | 土質（沙需要自己的腳步聲） |
 | [WorldClock](../../world/world_clock.gd) | `appearance_at` | 視用途讀 landform 或生態區 |
 | 測試 `terrain_contracts`、`terrain_v14_contracts`、`wind_contracts` | 地形表格與固定間隔 | 章節計畫與生態區資源 |
+| 測試 `offroad_site_contracts`、`megashelter_contracts`、`mile_end_contracts`、`orbit_plaza_contracts`、`world_detail_contracts`、`building_locator_contracts`、`test_streaming_generation` | 場址 Dictionary、`stop(index)` 與固定間隔 | `SitePlan` 與章節候選 |
+| 試玩場 `highway`、`terrain`、`mile_end`、`production_gas_station`、`outdoor_horror`、`weather` | `stop(index)` 與固定里程 | 依章節或場址身分定位 |
 
 ## 階段
 
 | 階段 | 內容 | 完成條件 |
 |---|---|---|
-| 0 基準與工具 | 留存固定種子樣本、串流與遠距 F9 效能基準；世界俯視地圖顯示路線、章節、地形、生態區、跨越物與場址 | 地圖能輸出目前世界的樣子，PR 記錄基準、測試條件與第 2 階段效能上限 |
-| 1 資料層與格網擴充 | 拆開 `surface`、移出開場避難所整地、清死碼；擴充 `TerrainGrid` 讓之後的讀取端能用；六種既有配方移入生態區資源。森林仍照現行方式查 `surface`，保留既有分布、權重與亂數順序 | 同種子每個區塊的樹木位置、順序與身分，以及地被、粉塵與霧，都符合基準樣本；串流成本不高於基準；沿用目前的 `generation_version` |
-| 2 旅程編排、道路與場址 | 章節編排、地形洗牌、有界樣條、影響道路的原始地形、河谷與跨越規劃、場址排程；森林改從格網取樣；亂數域改成各自帶版本；升 `generation_version` | 通過下方第 2 階段驗收 |
+| 0 基準與工具 | 留存固定種子樣本、串流與遠距 F9 效能基準（串流沿用 [benchmark_streaming.gd](../../scripts/benchmark_streaming.gd)）；世界俯視地圖顯示路線、章節、地形、生態區、跨越物與場址 | 地圖能輸出目前世界的樣子，PR 記錄基準、測試條件與第 2 階段效能上限 |
+| 1 資料層與格網擴充 | 拆開 `surface`、移出開場避難所整地、清死碼（含 `region_weights`、`loot_plan` 與 `_spawn_actors` 的對應分支）；擴充 `TerrainGrid` 讓之後的讀取端能用；六種既有配方移入生態區資源。森林仍照現行方式查 `surface`，保留既有分布、權重與亂數順序 | 同種子每個區塊的樹木位置、順序與身分，以及地被、粉塵與霧，都符合基準樣本；串流成本不高於基準；沿用目前的 `generation_version` |
+| 2 旅程編排、道路與場址 | 章節編排、地形洗牌、有界樣條、影響道路的原始地形、河谷與跨越規劃、場址排程、`SitePlan`、POI 抽選資料化、穩定場址身分；森林改從格網取樣；亂數域改成各自帶版本；升 `generation_version` | 通過下方第 2 階段驗收 |
 | 3 世界座標地形與遠景 | 將世界座標地形擴展到其餘近景，上坡側隨章節改變；加入遠景地標與視窗 | 同一種地形在不同章節長得不同；近路遮蔽在每種地形成立；駕駛時能在彎口看見中繼站的塔，進林後失去，下一個開口能判斷它在哪一側；重跑第 2 階段的道路、跨越物與場址驗收 |
 | 4 生態區抽選 | 二維生態區抽選與交界混合 | 同種子的交界可重現，檢查同一里程左右兩側的取樣 |
 | 5 樹種、林分與第一片沙地枯木林 | TreeSpecies、健康與變體、逐棵顏色、群聚、林緣、空地與樹下灌木。地圖加入林分邊界，提供可駕車穿越的沙地枯木林和相鄰森林，接入倒樹新規則 | 通過下方架構驗收。依各生態區配方檢查樹種比例與道路避讓，人工林可由單一樹種占優勢 |
@@ -170,6 +199,7 @@ F9 在開始重建區塊前，從已驗證的快照取得玩家與所有車輛�
 - 兩個固定種子的彎道與升降節奏量得出差別。章節接縫連續，坡度、彎道半徑、側向範圍和道路自交檢查通過。
 - 深谷橋、箱涵路堤和下切路段都能雙向開車、步行，怪物導航也能通過。若有涉水下切，另驗淺灘可通行且較深河床仍阻擋導航。測一個引道長度不足的候選，確認捨棄或調整後主路仍然連續。橋的出現符合章節規則。
 - 測一組跨章節的場址衝突。正反順序查詢都保留同一個合法場址，其他場址的身分與內容抽選一致。正式教學能開車離開避難所。
+- 換掉一個 POI 定義的權重後，其他候選的身分、位置與內容亂數不變。章節或生態區標籤能排除指定的 POI。旋轉的越野場址只在實際占地重疊時判定衝突。
 - 依序生成、直接查遠方再回查前一章、淘汰快取後重查，三種順序得到相同規劃。舊生成版本的檢查點會被拒絕，當前版本的遠距冷啟動 F9 符合階段 0 的時間、單幀停頓與記憶體上限。
 
 ### 階段 5 架構驗收
@@ -203,6 +233,7 @@ F9 在開始重建區塊前，從已驗證的快照取得玩家與所有車輛�
 
 - 章節長度範圍、路況種類，以及每種地形能出現哪些生態區，在階段 0 用地圖對照後定案。
 - 橋的目標頻率，在階段 2 試玩後訂。
-- 各章節提供哪些停靠點候選與其出現權重，在第 2 階段用章節地圖對照。
+- 各章節提供哪些停靠點候選、各場址池的密度與 POI 權重，在第 2 階段用章節地圖對照。
+- 章節的遭遇與物資節奏欄位怎麼用，由敵人與物資各自的計畫決定。
 - 沙地腳步聲的素材來源。
 - 遠景是否需要 impostor，看階段 5 的效能量測再決定。
