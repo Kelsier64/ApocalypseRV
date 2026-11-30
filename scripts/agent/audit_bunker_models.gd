@@ -1,0 +1,598 @@
+extends SceneTree
+## Run after the project import:
+## godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd
+## Asset findings exit 0. Audit errors exit 1.
+## Model/mesh metadata: bunker_audit_exceptions is a list of check IDs. A model can
+## declare bunker_audit_placement = "wall_backed" and bunker_audit_front (local +Z by default).
+
+const ROOM_DIR := "res://world/poi_kit/rooms/bunker/v2"
+const SEEDS := [1, 42, 44]
+const DOOR_DEPTH := 2.0 # Bunker overhaul clearance rule, in metres.
+const CONTACT := 0.025
+const MIN_SUPPORT_WIDTH := 0.025
+const PENETRATION := 0.015
+const FOOTPRINT_TOLERANCE := 0.02
+const ORIGIN_TOLERANCE := 0.05
+const COLLISION_TOLERANCE := 0.10
+const FACING_TOLERANCE := deg_to_rad(15.0)
+const RAY_GRID := 7
+
+
+class Door:
+	var id: String
+	var pose: Transform3D
+	var opening: Vector2
+
+
+class Piece:
+	var node: Node3D
+	var shape: Shape3D
+	var pose: Transform3D
+	var bounds: AABB
+	var samples: PackedVector3Array
+	var thin := false
+	var grounded := false
+
+
+var _world := World3D.new()
+var _target: RID
+var _visual: RID
+var _sphere := SphereShape3D.new()
+var _query := PhysicsShapeQueryParameters3D.new()
+var _ray := PhysicsRayQueryParameters3D.new()
+var _mesh_cache: Dictionary = {}
+var _findings: Dictionary = {}
+var _checked_models: Dictionary = {}
+var _unclassified: Dictionary = {}
+var _scope := ""
+var _location := ""
+var _audit_errors := 0
+var _rooms_checked := 0
+var _crates_checked := 0
+var _loose_checked := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_target = _body(1)
+	_visual = _body(2)
+	_sphere.radius = CONTACT
+	_query.collision_mask = 1
+	_ray.hit_back_faces = true
+	_check_geometry_queries()
+
+	for path in _room_paths(ROOM_DIR):
+		var scene := load(path) as PackedScene
+		var room := scene.instantiate() as PoiRoom if scene != null else null
+		if room == null:
+			_error("Cannot instantiate room " + path)
+			continue
+		root.add_child(room)
+		_audit_room(room, "authored")
+		room.free()
+	if _rooms_checked == 0:
+		_error("No authored rooms found")
+
+	for seed in SEEDS:
+		await _build(seed, &"bunker", "seed %d" % seed)
+
+	var keys := _findings.keys()
+	keys.sort()
+	var counts: Dictionary = {}
+	for key: String in keys:
+		var check := key.get_slice(" | ", 0)
+		counts[check] = int(counts.get(check, 0)) + 1
+		print("FINDING ", key, " [", ", ".join(_findings[key]), "]")
+	var assets := _unclassified.keys()
+	assets.sort()
+	for asset in assets:
+		print("UNCLASSIFIED placement | ", asset)
+	print("BUNKER AUDIT rooms=%d models=%d crates=%d loose_items=%d findings=%d errors=%d %s" % [
+		_rooms_checked, _checked_models.size(), _crates_checked, _loose_checked, keys.size(),
+		_audit_errors, JSON.stringify(counts, "", true)])
+	PhysicsServer3D.free_rid(_visual)
+	PhysicsServer3D.free_rid(_target)
+	quit(1 if _audit_errors else 0)
+
+
+func _room_paths(directory: String) -> PackedStringArray:
+	var paths := PackedStringArray()
+	for file in DirAccess.get_files_at(directory):
+		if file.get_extension() == "tscn": paths.append(directory.path_join(file))
+	for subdir in DirAccess.get_directories_at(directory):
+		paths.append_array(_room_paths(directory.path_join(subdir)))
+	return paths
+
+
+func _build(seed: int, profile: StringName, label: String) -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var bunker := PoiInterior.new()
+	bunker.profile_id = profile
+	viewport.add_child(bunker)
+	if not await bunker.build(seed):
+		_error("PoiInterior.build failed for %s (%s)" % [label, profile])
+		viewport.free()
+		return
+	await process_frame # Finish removing sealed sockets' old visual frames.
+	var items_by_room: Dictionary = {}
+	for object in bunker.caches + bunker.entities.get_children():
+		if not (object is Item or object is BunkerCache): continue
+		var room := _containing_room(bunker.rooms, object.global_position)
+		if room == null:
+			_scope = str(profile)
+			_location = label
+			_add("outside-room", object, object, "origin is outside every room: %s" % _name(object))
+			continue
+		if not items_by_room.has(room): items_by_room[room] = []
+		items_by_room[room].append(object)
+
+	var doors_by_room: Dictionary = {}
+	for entrance: PoiEntrance in [bunker.exit_door] + bunker.link_doors.values():
+		for trigger: CollisionShape3D in entrance.get_children():
+			if not trigger.shape is BoxShape3D: continue
+			var size: Vector3 = trigger.shape.size
+			var threshold := trigger.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -size.y / 2, size.z / 2))
+			var room := _containing_room(bunker.rooms, threshold.origin)
+			if room == null:
+				_error("Cannot locate %s in %s" % [entrance.name, label])
+				continue
+			if not doors_by_room.has(room): doors_by_room[room] = []
+			doors_by_room[room].append(_door(str(entrance.name), room.global_transform.affine_inverse() * threshold, Vector2(size.x, size.y)))
+
+	for index in bunker.rooms.size():
+		var room := bunker.rooms[index]
+		var doors: Array = doors_by_room.get(room, [])
+		for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
+			if InteriorLayout.used(bunker.layout, index, str(socket.socket_id)):
+				doors.append(_door(str(socket.socket_id), room.socket_transform(socket), socket.opening))
+		_audit_room(room, "%s %s" % [label, room.name], items_by_room.get(room, []), doors)
+
+	# Audit the production maintenance stairwell when this seed exposes its branch.
+	var stairwell := profile == &"bunker" and bunker.link_doors.has(&"bunker_stairwell")
+	viewport.free()
+	if stairwell:
+		var branch_seed := ("bunker-link:v1:%d:bunker_stairwell" % seed).sha256_text().substr(0, 15).hex_to_int()
+		await _build(branch_seed, &"bunker_stairwell", "%s maintenance stairwell" % label)
+
+
+func _containing_room(rooms: Array[PoiRoom], position: Vector3) -> PoiRoom:
+	for room in rooms:
+		var point := room.to_local(position)
+		if room.occupancy().grow(FOOTPRINT_TOLERANCE).has_point(point): return room
+	return null
+
+
+func _audit_room(room: PoiRoom, location: String, objects: Array = [], open_doors: Variant = null) -> void:
+	_rooms_checked += 1
+	_scope = room.scene_file_path.get_file().get_basename()
+	_location = location
+	var room_space := room.global_transform.affine_inverse()
+	var collision := room.get_node("Collision")
+	var furnishings := room.get_node("Furnishings")
+	var shell := room.get_node("Visuals")
+	var room_meshes := _meshes(room, room_space)
+	var wall_shapes := _shapes(collision, room_space)
+	var furniture := {}
+	var models: Array[Node] = furnishings.get_children()
+	for child in shell.get_children():
+		if not child.scene_file_path.is_empty(): models.append(child)
+	for candidate in models + objects:
+		var model := candidate as Node3D
+		if model == null or model is Light3D: continue
+		var meshes := _meshes(model, room_space)
+		var shapes := _shapes(model, room_space)
+		if model in objects: room_meshes.append_array(meshes)
+		furniture[model] = shapes
+		_audit_model(model, room)
+		if model is BunkerCache:
+			_crates_checked += 1
+			_audit_wall(model, room, meshes, wall_shapes, true)
+		elif model is Item:
+			_loose_checked += 1
+		else:
+			var placement := str(model.get_meta("bunker_audit_placement", ""))
+			var asset := model.scene_file_path.get_file().get_basename()
+			if placement == "wall_backed" or (placement.is_empty() and asset.begins_with("wall_")):
+				_audit_wall(model, room, meshes, wall_shapes, false)
+			elif placement.is_empty() and model.get_parent() == furnishings:
+				_unclassified[asset if not asset.is_empty() else _name(model)] = true
+
+	var half := room.footprint * 0.5
+	for part in room_meshes:
+		var box := part.bounds
+		var excess := maxf(maxf(-half.x - box.position.x, box.end.x - half.x),
+			maxf(-half.y - box.position.z, box.end.z - half.y))
+		if excess > FOOTPRINT_TOLERANCE:
+			_add("footprint", part.node, room, "extends %.3f m beyond footprint" % excess)
+		# Anchor base-level shell meshes against real foundation collision. Procedural
+		# rooms batch structural meshes, so collision node names need not match.
+		if shell.is_ancestor_of(part.node) or collision.is_ancestor_of(part.node):
+			if box.position.y <= CONTACT and box.end.y >= -CONTACT:
+				for foundation in wall_shapes:
+					if foundation.bounds.position.y > CONTACT or foundation.bounds.end.y < -CONTACT: continue
+					if _touches(part, foundation):
+						part.grounded = true
+						break
+		for surface in part.node.mesh.get_surface_count():
+			if part.node.get_active_material(surface) == null:
+				_add("material", part.node, room, "surface %d has no active material" % surface)
+
+	_audit_support(room, room_meshes)
+	_audit_overlaps(room, furniture, wall_shapes)
+	var doors: Array = open_doors if open_doors != null else []
+	if open_doors == null:
+		for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
+			doors.append(_door(str(socket.socket_id), room.socket_transform(socket), socket.opening))
+	for door: Door in doors:
+		_audit_door(room, door, room_meshes, wall_shapes, furniture)
+
+
+func _audit_support(room: PoiRoom, meshes: Array[Piece]) -> void:
+	var edges: Array[Array] = []
+	for i in meshes.size(): edges.append([])
+	for i in meshes.size():
+		for j in range(i + 1, meshes.size()):
+			if _touches(meshes[i], meshes[j]):
+				edges[i].append(j)
+				edges[j].append(i)
+	var supported := _grounded(meshes, edges, false)
+	var thin_supported := _grounded(meshes, edges, true)
+	for i in meshes.size():
+		if supported.has(i): continue
+		var part := meshes[i]
+		var detail := "contact chain uses a support narrower than %.0f mm" % (MIN_SUPPORT_WIDTH * 1000)
+		if not thin_supported.has(i): detail = "no measured contact chain to the room foundation"
+		_add("support", part.node, room, detail)
+
+
+func _grounded(meshes: Array[Piece], edges: Array[Array], allow_thin: bool) -> Dictionary:
+	var seen := {}
+	var queue: Array[int] = []
+	for i in meshes.size():
+		if meshes[i].grounded:
+			seen[i] = true
+			queue.append(i)
+	var next := 0
+	while next < queue.size():
+		var index := queue[next]
+		next += 1
+		if meshes[index].thin and not allow_thin: continue
+		for adjacent: int in edges[index]:
+			if seen.has(adjacent): continue
+			seen[adjacent] = true
+			queue.append(adjacent)
+	return seen
+
+
+func _touches(a: Piece, b: Piece) -> bool:
+	if not a.bounds.grow(CONTACT).intersects(b.bounds): return false
+	if a.shape is BoxShape3D: return _box_touches(a, b)
+	if b.shape is BoxShape3D: return _box_touches(b, a)
+	return _samples_touch(a, b) or _samples_touch(b, a)
+
+
+func _box_touches(box: Piece, other: Piece) -> bool:
+	var inflated := BoxShape3D.new()
+	inflated.size = box.shape.size * box.pose.basis.get_scale().abs() + Vector3.ONE * (2 * CONTACT)
+	var pose := Transform3D(box.pose.basis.orthonormalized(), box.pose.origin)
+	_set_body(_target, [other])
+	return not _intersections(inflated, pose).is_empty()
+
+
+func _samples_touch(a: Piece, b: Piece) -> bool:
+	_set_body(_target, [b])
+	var near := b.bounds.grow(CONTACT)
+	for point in a.samples:
+		if near.has_point(point) and not _intersections(_sphere, Transform3D(Basis.IDENTITY, point)).is_empty():
+			return true
+	return false
+
+
+func _audit_overlaps(room: PoiRoom, furniture: Dictionary, shell: Array[Piece]) -> void:
+	var models := furniture.keys()
+	for i in models.size():
+		var model: Node3D = models[i]
+		var shapes: Array[Piece] = furniture[model]
+		for j in range(i + 1, models.size()):
+			var other: Node3D = models[j]
+			var depth := _penetration(shapes, furniture[other])
+			if depth > PENETRATION:
+				_add("overlap", model, room, "%s and %s overlap %.3f m" % [_path(room, model), _path(room, other), depth], false, other)
+		for wall in shell:
+			var depth := _penetration(shapes, [wall])
+			if depth > PENETRATION:
+				_add("shell-overlap", model, room, "%s overlaps %s by %.3f m" % [_path(room, model), _path(room, wall.node), depth], false, wall.node)
+
+
+func _penetration(a: Array[Piece], b: Array[Piece]) -> float:
+	var depth := 0.0
+	for x in a:
+		for y in b:
+			if not x.bounds.intersects(y.bounds): continue
+			_set_body(_target, [y])
+			_query.shape = x.shape
+			_query.transform = x.pose
+			var points := _world.direct_space_state.collide_shape(_query, 8)
+			for i in range(0, points.size(), 2):
+				depth = maxf(depth, points[i].distance_to(points[i + 1]))
+	return depth
+
+
+func _door(id: String, pose: Transform3D, opening: Vector2) -> Door:
+	var door := Door.new()
+	door.id = id
+	door.pose = pose
+	door.opening = opening
+	return door
+
+
+func _audit_door(room: PoiRoom, door: Door, meshes: Array[Piece], shell: Array[Piece], furniture: Dictionary) -> void:
+	var box := BoxShape3D.new()
+	box.size = Vector3(door.opening.x, door.opening.y, DOOR_DEPTH) - Vector3.ONE * (2 * PENETRATION)
+	var pose := door.pose * Transform3D(Basis.IDENTITY, Vector3(0, door.opening.y / 2, DOOR_DEPTH / 2))
+	var bounds := pose * AABB(-box.size / 2, box.size)
+	var solids: Array[Piece] = shell.duplicate()
+	for shapes: Array[Piece] in furniture.values(): solids.append_array(shapes)
+	for part in meshes + solids:
+		if not bounds.intersects(part.bounds): continue
+		_set_body(_target, [part])
+		if not _intersections(box, pose).is_empty():
+			_add("door", part.node, room, "enters %s clearance volume" % door.id)
+
+
+func _audit_wall(model: Node3D, room: PoiRoom, meshes: Array[Piece], walls: Array[Piece], crate: bool) -> void:
+	if meshes.is_empty(): return
+	var bounds := _bounds(meshes)
+	var half := room.footprint * 0.5
+	var gap := INF
+	var inward := Vector3.ZERO
+	for wall in walls:
+		var slab := wall.bounds
+		if not wall.shape is BoxShape3D: continue
+		for axis in [Vector3.AXIS_X, Vector3.AXIS_Z]:
+			var tangent := Vector3.AXIS_Z if axis == Vector3.AXIS_X else Vector3.AXIS_X
+			if slab.size[axis] >= minf(slab.size.y, slab.size[tangent]): continue
+			var boundary := half.x if axis == Vector3.AXIS_X else half.y
+			for side in [-1, 1]:
+				var edge: float = slab.position[axis] if side < 0 else slab.end[axis]
+				if absf(edge - side * boundary) > CONTACT: continue
+				if bounds.end.y <= slab.position.y or bounds.position.y >= slab.end.y: continue
+				if bounds.end[tangent] <= slab.position[tangent] or bounds.position[tangent] >= slab.end[tangent]: continue
+				var separation: float = bounds.position[axis] - slab.end[axis] if side < 0 else slab.position[axis] - bounds.end[axis]
+				if absf(separation) >= absf(gap): continue
+				gap = separation
+				inward = Vector3.ZERO
+				inward[axis] = -side
+	var prefix := "crate" if crate else "wall"
+	if not is_finite(gap):
+		_add(prefix + "-gap", model, room, "no boundary wall beside the model")
+		return
+	if absf(gap) > CONTACT:
+		_add(prefix + "-gap", model, room, "nearest wall gap %.3f m" % gap)
+	if crate or model.has_meta("bunker_audit_front"):
+		var front: Vector3 = model.get_meta("bunker_audit_front", Vector3.BACK)
+		var forward := (room.global_basis.inverse() * model.global_basis * front).normalized()
+		var angle := forward.angle_to(inward)
+		if angle > FACING_TOLERANCE:
+			_add(prefix + "-facing", model, room, "front is %.1f degrees from inward normal" % rad_to_deg(angle))
+
+
+func _audit_model(model: Node3D, room: PoiRoom) -> void:
+	var asset := model.scene_file_path
+	if asset.is_empty(): asset = room.scene_file_path + ":" + str(room.get_path_to(model))
+	if not model.scale.is_equal_approx(Vector3.ONE):
+		_add("scale", model, room, "root scale %s" % model.scale)
+	if _checked_models.has(asset): return
+	_checked_models[asset] = true
+	var pose := model.global_transform.affine_inverse()
+	var meshes := _meshes(model, pose)
+	var shapes := _shapes(model, pose)
+	var bounds := _bounds(meshes)
+	var bottom_centre := Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
+	var old_scope := _scope
+	_scope = asset
+
+	if meshes.is_empty():
+		_add("visual", model, model, "no visible mesh")
+	elif bottom_centre.length() > ORIGIN_TOLERANCE:
+		_add("origin", model, model, "visual bottom centre %s m from root" % (bottom_centre.snapped(Vector3.ONE * 0.001)))
+	if shapes.is_empty():
+		_add("collision", model, model, "no enabled physical collision shapes")
+	elif not meshes.is_empty():
+		_compare_surfaces(model, meshes, shapes)
+	_scope = old_scope
+
+
+func _compare_surfaces(model: Node3D, meshes: Array[Piece], shapes: Array[Piece]) -> void:
+	_set_body(_target, shapes)
+	_set_body(_visual, meshes)
+	var bounds := _bounds(meshes).merge(_bounds(shapes)).grow(COLLISION_TOLERANCE)
+	var max_gap := 0.0
+	var mesh_only := 0
+	var shape_only := 0
+	var total := 0
+	for axis in 3:
+		var u := (axis + 1) % 3
+		var v := (axis + 2) % 3
+		for i in RAY_GRID:
+			for j in RAY_GRID:
+				var from := bounds.position
+				from[u] += bounds.size[u] * (i + 0.5) / RAY_GRID
+				from[v] += bounds.size[v] * (j + 0.5) / RAY_GRID
+				var to := from
+				to[axis] = bounds.end[axis]
+				for reverse in [false, true]:
+					_ray.from = to if reverse else from
+					_ray.to = from if reverse else to
+					_ray.collision_mask = 1
+					var shape_hit := _world.direct_space_state.intersect_ray(_ray)
+					_ray.collision_mask = 2
+					var mesh_hit := _world.direct_space_state.intersect_ray(_ray)
+					if mesh_hit.is_empty() and shape_hit.is_empty(): continue
+					total += 1
+					if shape_hit.is_empty(): mesh_only += 1
+					elif mesh_hit.is_empty(): shape_only += 1
+					else: max_gap = maxf(max_gap, shape_hit.position.distance_to(mesh_hit.position))
+	if max_gap > COLLISION_TOLERANCE or mesh_only > 0 or shape_only > 0:
+		_add("collision", model, model, "%d sampled rays, %d visual only, %d collision only, paired gap max %.3f m" %
+			[total, mesh_only, shape_only, max_gap])
+
+
+func _meshes(owner: Node3D, relative: Transform3D) -> Array[Piece]:
+	var nodes := owner.find_children("*", "MeshInstance3D", true, false)
+	if owner is MeshInstance3D: nodes.push_front(owner)
+	var parts: Array[Piece] = []
+	for node: MeshInstance3D in nodes:
+		if not node.is_visible_in_tree() or node.is_queued_for_deletion(): continue
+		if node.mesh == null or node.mesh.get_surface_count() == 0:
+			_add("visual", node, owner, "visible node has no mesh surfaces")
+			continue
+		var mesh := node.mesh
+		if not _mesh_cache.has(mesh):
+			var faces := mesh.get_faces()
+			var shape: Shape3D
+			if mesh is BoxMesh:
+				shape = BoxShape3D.new()
+				shape.size = mesh.size
+			elif not faces.is_empty():
+				var triangles := mesh.create_trimesh_shape()
+				triangles.backface_collision = true
+				shape = triangles
+			var samples := {}
+			for i in range(0, faces.size(), 3):
+				for point in [faces[i], faces[i + 1], faces[i + 2], (faces[i] + faces[i + 1] + faces[i + 2]) / 3]:
+					samples[point] = true
+			_mesh_cache[mesh] = [shape, PackedVector3Array(samples.keys())]
+		var cached: Array = _mesh_cache[mesh]
+		if cached[0] == null:
+			_add("visual", node, owner, "mesh has no triangle geometry")
+			continue
+		var part := Piece.new()
+		part.node = node
+		part.pose = relative * node.global_transform
+		part.shape = cached[0]
+		part.samples = part.pose * cached[1]
+		part.bounds = AABB(part.samples[0], Vector3.ZERO)
+		for point in part.samples: part.bounds = part.bounds.expand(point)
+		var size := mesh.get_aabb().size * part.pose.basis.get_scale().abs()
+		var dimensions := [size.x, size.y, size.z]
+		dimensions.sort()
+		part.thin = dimensions[1] < MIN_SUPPORT_WIDTH
+		parts.append(part)
+	return parts
+
+
+func _shapes(owner: Node3D, relative: Transform3D) -> Array[Piece]:
+	var parts: Array[Piece] = []
+	for node: CollisionShape3D in owner.find_children("*", "CollisionShape3D", true, false):
+		if node.disabled or node.shape == null or not node.get_parent() is PhysicsBody3D: continue
+		if node.get_parent().collision_layer == 0: continue
+		var part := Piece.new()
+		part.node = node
+		part.pose = relative * node.global_transform
+		part.shape = node.shape
+		part.bounds = part.pose * node.shape.get_debug_mesh().get_aabb()
+		parts.append(part)
+	return parts
+
+
+func _check_geometry_queries() -> void:
+	# Parallel rotated boxes with overlapping AABBs must only register when
+	# their actual shapes intersect. Both tests use the production audit path.
+	var box := BoxShape3D.new()
+	box.size = Vector3(2, 0.2, 0.2)
+	var a := Piece.new()
+	a.shape = box
+	a.pose = Transform3D(Basis(Vector3.UP, PI / 4), Vector3.ZERO)
+	a.bounds = a.pose * AABB(-box.size / 2, box.size)
+	var b := Piece.new()
+	b.shape = box
+	b.pose = a.pose.translated(a.pose.basis.z * 0.3)
+	b.bounds = b.pose * AABB(-box.size / 2, box.size)
+	if not a.bounds.intersects(b.bounds) or _penetration([a], [b]) > 0.0:
+		_error("Geometry probe expected disjoint shapes with overlapping bounds")
+	b.pose = a.pose.translated(a.pose.basis.z * 0.1)
+	b.bounds = b.pose * AABB(-box.size / 2, box.size)
+	if absf(_penetration([a], [b]) - 0.1) > PENETRATION:
+		_error("Geometry probe did not measure the known 0.1 m overlap")
+
+
+func _body(layer: int) -> RID:
+	var body := PhysicsServer3D.body_create()
+	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
+	PhysicsServer3D.body_set_collision_layer(body, layer)
+	PhysicsServer3D.body_set_collision_mask(body, 0)
+	PhysicsServer3D.body_set_space(body, _world.space)
+	return body
+
+
+func _set_body(body: RID, parts: Array[Piece]) -> void:
+	PhysicsServer3D.body_clear_shapes(body)
+	for part in parts:
+		PhysicsServer3D.body_add_shape(body, part.shape.get_rid(), part.pose)
+
+
+func _intersections(shape: Shape3D, pose: Transform3D) -> Array[Dictionary]:
+	_query.shape = shape
+	_query.transform = pose
+	return _world.direct_space_state.intersect_shape(_query, 1)
+
+
+func _bounds(parts: Array[Piece]) -> AABB:
+	if parts.is_empty(): return AABB()
+	var merged := parts[0].bounds
+	for part in parts: merged = merged.merge(part.bounds)
+	return merged
+
+
+func _name(node: Node) -> String:
+	if node is BunkerCache: return node.cache_id
+	if node is Item: return node.persistent_id
+	return str(node.name)
+
+
+func _path(owner: Node, node: Node) -> String:
+	if owner == node: return "."
+	var ancestor := node
+	while ancestor != null and ancestor != owner:
+		if ancestor is BunkerCache or ancestor is Item:
+			var child := "" if ancestor == node else "/" + str(ancestor.get_path_to(node))
+			return _name(ancestor) + child
+		ancestor = ancestor.get_parent()
+	var path := PackedStringArray()
+	ancestor = node
+	while ancestor != null and ancestor != owner:
+		var label := str(ancestor.name)
+		if label.begins_with("@"):
+			label = "%s#%d" % [ancestor.get_class(), ancestor.get_index()]
+		path.insert(0, label)
+		ancestor = ancestor.get_parent()
+	return "/".join(path) if ancestor == owner else str(owner.get_path_to(node))
+
+
+func _excepted(check: String, node: Node, boundary: Node) -> bool:
+	while node != null:
+		if check in node.get_meta("bunker_audit_exceptions", []): return true
+		if node == boundary: break
+		node = node.get_parent()
+	return false
+
+
+func _add(check: String, node: Node, owner: Node, detail: String, add_path := true, other: Node = null) -> void:
+	if _excepted(check, node, owner) or (other != null and _excepted(check, other, owner)): return
+	var entry := "%s | %s | %s%s" % [check, _scope, _path(owner, node) + ": " if add_path else "", detail]
+	if not _findings.has(entry): _findings[entry] = PackedStringArray()
+	var locations: PackedStringArray = _findings[entry]
+	if not _location in locations:
+		locations.append(_location)
+		_findings[entry] = locations
+
+
+func _error(detail: String) -> void:
+	_audit_errors += 1
+	push_error(detail)
