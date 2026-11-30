@@ -61,128 +61,21 @@ The scene monitors include each band's workload. The last column times the 12 ca
 
 ## Indoor Supply Crates Sit Away from Walls
 
-- **Symptoms.** All 10 generated bunker supply crates sat 0.495–3.597 m from the nearest boundary wall. Eight faced 90° or 180° away from that wall's inward normal. The earlier Megashelter observation with seed 913 remains open.
-
-| Seed | Room | Template | Band | Wall gap | Angle from inward |
-| --- | --- | --- | --- | --- | --- |
-| 1 | `r007` | `large_02` | 0 | 1.995 m | 90.0° |
-| 1 | `r020` | `large_02` | 2 | 2.112 m | Within 15° |
-| 1 | `r040` | `hall_01` | 1 | 3.597 m | 180.0° |
-| 42 | `r009` | `large_02` | 0 | 2.595 m | 90.0° |
-| 42 | `r027` | `small_03` | 1 | 1.095 m | 90.0° |
-| 42 | `r028` | `large_01` | 2 | 1.095 m | 90.0° |
-| 42 | `r029` | `small_03` | 0 | 1.095 m | 90.0° |
-| 44 | `r014` | `hall_02` | 0 | 1.212 m | Within 15° |
-| 44 | `r017` | `medium_02` | 2 | 0.495 m | 90.0° |
-| 44 | `r022` | `medium_02` | 1 | 0.597 m | 180.0° |
-
-- **Reproduction.** From the project root after Godot import, run the following command.
-
-  ```powershell
-  godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd --log-file .godot/bunker-model-audit.log
-  ```
-
-  The report's `crate-gap` and `crate-facing` lines give the cache IDs.
-- **Tried.** Measured generated crate visuals against boundary wall collision and used the closed lid's hinge to identify the rear.
-- **Unknown.** Which rooms can support wall-facing crates while keeping their routes clear. Placement work is tracked in the [bunker overhaul](docs/plans/bunker-overhaul.md).
+- **Symptom.** All 10 generated bunker supply crates in seeds 1, 42 and 44 sat 0.495–3.597 m from the nearest boundary wall, and 8 faced 90° or 180° away from it. The earlier Megashelter observation with seed 913 is unchecked.
+- **Reproduction.** After Godot import, run `godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd --log-file .godot/bunker-model-audit.log`. The `crate-gap` and `crate-facing` lines list each crate with its seed, room and cache ID.
+- **Tried.** Measured crate visuals against boundary wall collision; the closed lid's hinge gives the rear.
+- **Unknown.** Which rooms can hold wall-facing crates while keeping routes clear. Placement work is tracked in the [bunker overhaul](docs/plans/bunker-overhaul.md).
 
 ## Bunker room models interweave and appear to float in the air
 
-- **Symptoms.** The report found 178 distinct model and room findings across all 16 authored v2 scenes, 123 generated bunker rooms, and the generated maintenance stairwell from seed 44. Crate placement measurements are in the [supply crate issue](#indoor-supply-crates-sit-away-from-walls). There were zero footprint, scaled-root, or missing-material findings.
-- **Reproduction.** From the project root after Godot import, run the following command.
-
-  ```powershell
-  godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd --log-file .godot/bunker-model-audit.log
-  ```
-
-  The report lists each finding with its authored or generated locations.
-- **Tried.** Measured contact against triangle geometry, checked physical shape penetration, and compared sampled visual and collision surfaces in Godot. Used seeds 1, 42, and 44.
-- **Unknown.** Support visibility in gameplay and whether the reported silhouette and clearance differences are intentional. Support is measured per mesh instance, so disconnected geometry inside a batched mesh may escape detection. Placement intent is unclassified for `barrel`, `bunk_bed_graybox`, `cargo_crate`, `command_console_graybox`, `diesel_generator_graybox`, `filtration_pump_graybox`, `locker_graybox`, `medical_cot_graybox`, `ration_stack`, `switchgear_graybox`, `utility_table`. The [bunker overhaul](docs/plans/bunker-overhaul.md) tracks fixes and gating.
-
-### Support
-
-The report recorded 50 distinct mesh findings beyond the contact or support-width tolerances. Paths in the room rows are relative to `Visuals/` unless they begin with a generated supply ID.
-
-- `corridor_01` — `PaintFlake`, `Pipe23`, `Pipe24` lacked a measured contact chain.
-- `corridor_02` — `LooseCable`, `PaintFlake`, `Pipe29`, `Pipe30` lacked a measured contact chain.
-- `entry` — `PaintFlake`, `Pipe33`, `Pipe34` lacked a measured contact chain.
-- `hall_02` — `LooseCable`, `PaintCurl`, `PaintFlake` lacked a measured contact chain.
-- `hall_03` — `ConduitBox11`, `ConduitBox9` lacked a measured contact chain.
-- `large_01` — `bunker:seed:42:band:2:r028:supply:2/Body`, `bunker:seed:42:band:2:r028:supply:2/Grip`, `bunker:seed:42:band:2:r028:supply:2/Lens` lacked a measured contact chain.
-- `large_02` — `LooseCable`, `PaintCurl`, `PaintFlake` lacked a measured contact chain.
-- `medium_01` — `PaintFlake`, `Pipe39`, `Pipe40` lacked a measured contact chain.
-- `medium_02` — `PaintFlake`, `Pipe29`, `Pipe30` lacked a measured contact chain. `bunker:seed:1:band:1:r024:supply:0/Eyelet` relied on supports under 25 mm.
-- `passage_01` — `PaintFlake`, `Pipe23`, `Pipe24` lacked a measured contact chain.
-- `passage_02` — `LooseCable`, `PaintFlake`, `Pipe23`, `Pipe24` lacked a measured contact chain.
-- `small_01` — `PaintFlake`, `Pipe39`, `Pipe40` lacked a measured contact chain.
-- `small_02` — `PaintFlake`, `Pipe29`, `Pipe30` lacked a measured contact chain.
-- `small_03` — `Pipe31`, `Pipe32` lacked a measured contact chain.
-- `stairs` — `LampHousing69`, `LampHousing71`, `LampTube70`, `LampTube72` relied on supports under 25 mm. `PaintFlake`, `Pipe67`, `Pipe68` lacked a measured contact chain.
-
-### Furniture clearance
-
-- In `medium_02`, `Furnishings/medical_cot_graybox_0` overlaps `Furnishings/wall_shelf_2` by 0.300 m in collision.
-- In `hall_02`, `Furnishings/diesel_generator_graybox_0` overlaps `Collision/Pier29/Shape` by 0.080 m in collision.
-- In `hall_03`, `Furnishings/bunk_bed_graybox_0` overlaps `Collision/Pier31/Shape` by 0.110 m in collision.
-- In `hall_03`, `Furnishings/bunk_bed_graybox_1` overlaps `Collision/Pier32/Shape` by 0.110 m in collision.
-- In `large_02`, `Furnishings/utility_table_0` overlaps `Collision/Pier29/Shape` by 0.160 m in collision.
-- In `large_02`, `Furnishings/utility_table_1` overlaps `Collision/Pier30/Shape` by 0.160 m in collision.
-- Five wall shelves missed the 25 mm contact tolerance. `hall_01/wall_shelf_3` (0.040 m), `large_01/wall_shelf_0` (0.030 m), `large_01/wall_shelf_1` (0.030 m), `medium_02/wall_shelf_2` (0.030 m), `small_03/wall_shelf_0` (0.030 m).
-
-### Doorway volume
-
-The 74 entries below include visual and collision geometry inside the measured opening width and height for 2 m into the room. The scan includes floor finishes and closed exit geometry that intersect that volume.
-
-- `corridor_01`. `north` includes `FloorDrain2`, `LampHousing25`, `LampTube26`, `NorthSeep6`, `Pipe23`, `Pipe24`, `ServiceTray0`. `south` includes `LampHousing27`, `LampTube28`, `Pipe23`, `Pipe24`, `ServiceTray0`, `WarningStripe8`.
-- `corridor_02`. `north` includes `FloorDrain2`, `LampHousing31`, `LampTube32`, `NorthSeep6`, `Pipe29`, `Pipe30`, `ServiceTray0`, `WetFloor9`. `west` includes `FloorDrain2`, `LampHousing31`, `LampTube32`, `Pipe29`, `Pipe30`, `ServiceTray0`. `east` includes `LampHousing33`, `LampTube34`.
-- `entry`. `Exit` includes `CheckpointStripe9`, `ExitLeaf37/Visuals/Model/Asset`.
-- `hall_02`. `north` includes `FloorDrain2`. `south` includes `WarningStripe8`.
-- `hall_03`. `west_back` includes `ConduitBox11`. `west` includes `ConduitBox9`, `FloorDrain2`.
-- `large_02`. `north` includes `FloorDrain2`, `RubbleChunkA`, `RubbleChunkB`. `south` includes `WarningStripe8`.
-- `medium_02`. `north` includes `FloorDrain2`. `south` includes `RubbleChunkB`, `WarningStripe8`.
-- `passage_01`. `north` includes `FloorDrain2`, `NorthSeep6`, `Pipe23`, `Pipe24`, `ServiceTray0`. `south` includes `Pipe23`, `Pipe24`, `ServiceTray0`, `WarningStripe8`.
-- `passage_02`. `north` includes `FloorDrain2`, `NorthSeep6`, `Pipe23`, `Pipe24`, `ServiceTray0`, `WetFloor9`. `east` includes `LampHousing25`, `LampTube26`.
-- `small_02`. `north` includes `FloorDrain2`. `south` includes `RubbleChunkB`, `WarningStripe8`.
-- `small_03`. `west` includes `FloorDrain2`.
-- `stairs`. `lower` includes `Collision/Ramp/Shape`, `LampHousing71`, `LampTube72`, `Tread25`, `Tread26`. `upper` includes `LampHousing69`, `LampTube70`.
-- `stairwell`. `Link_bunker_dark_column_hall` includes `Collision/CollisionShape3D#14`, `SteelServices`, `WallStructure`.
-
-Doorway paths without a leading layer are relative to `Visuals/`.
-
-### Single-model origin and collision
-
-The scan found 18 bottom-centre offsets greater than 50 mm and 25 collision findings. The ray counts below cover rays that hit a visual or collider in a 7×7 grid from each of six directions.
-
-| Model scene under `res://` | Bottom-centre offset (m) | Rays hit | Visual only | Collision only | Maximum paired gap (m) |
-| --- | --- | ---: | ---: | ---: | ---: |
-| `props/battery.tscn` | (0.0, -0.15, 0.0) | 150 | 0 | 18 | 0.172 |
-| `props/battery_large.tscn` | (0.0, -0.15, 0.0) | 150 | 0 | 18 | 0.172 |
-| `props/electronic_compass.tscn` | (0.0, -0.116, 0.002) | — | — | — | — |
-| `props/field_terminal.tscn` | (0.0, -0.137, -0.003) | 78 | 0 | 36 | 0.236 |
-| `props/flashlight.tscn` | (0.0, -0.135, 0.0) | 70 | 0 | 44 | 0.256 |
-| `props/food/canned_food.tscn` | (0.0, -0.06, 0.0) | — | — | — | — |
-| `props/gas_can.tscn` | (0.002, -0.452, -0.005) | 150 | 0 | 0 | 0.123 |
-| `props/oil_barrel.tscn` | (0.0, -0.5, 0.0) | — | — | — | — |
-| `props/scavenge_loot/broken_pipe_elbow.tscn` | (0.0, -0.162, 0.0) | 150 | 0 | 48 | 0.370 |
-| `props/scavenge_loot/broken_shortwave_radio.tscn` | (0.0, -0.137, 0.0) | 110 | 0 | 4 | 0.064 |
-| `props/scavenge_loot/empty_ammo_crate.tscn` | (0.0, -0.117, -0.001) | 78 | 0 | 10 | 0.216 |
-| `props/scavenge_loot/field_telephone.tscn` | (0.0, -0.092, 0.0) | 78 | 0 | 6 | 0.220 |
-| `props/scavenge_loot/medical_tin.tscn` | (0.0, -0.148, 0.0) | 110 | 0 | 12 | 0.135 |
-| `props/scavenge_loot/military_radio_pack.tscn` | (0.0, -0.184, 0.0) | 110 | 0 | 44 | 0.162 |
-| `props/scavenge_loot/pharmacy_bottles.tscn` | (0.0, -0.067, 0.0) | 54 | 0 | 6 | 0.123 |
-| `props/scavenge_loot/salvaged_motor.tscn` | (0.0, -0.21, 0.0) | 150 | 0 | 36 | 0.381 |
-| `props/scrap.tscn` | (0.0, -0.15, 0.0) | 150 | 0 | 106 | 0.260 |
-| `world/poi_kit/furniture/bunker/blast_door_graybox.tscn` | (0.0, 0.0, -0.083) | — | — | — | No enabled collider |
-| `world/poi_kit/furniture/bunker/bunk_bed_graybox.tscn` | — | 238 | 0 | 84 | 0.833 |
-| `world/poi_kit/furniture/bunker/command_console_graybox.tscn` | — | 238 | 0 | 58 | 0.495 |
-| `world/poi_kit/furniture/bunker/diesel_generator_graybox.tscn` | — | 294 | 0 | 96 | 2.054 |
-| `world/poi_kit/furniture/bunker/filtration_pump_graybox.tscn` | — | 238 | 0 | 78 | 1.240 |
-| `world/poi_kit/furniture/bunker/locker_graybox.tscn` | — | 190 | 0 | 0 | 0.133 |
-| `world/poi_kit/furniture/bunker/medical_cot_graybox.tscn` | — | 190 | 0 | 80 | 0.907 |
-| `world/poi_kit/furniture/bunker/ration_stack.tscn` | — | 150 | 0 | 38 | 0.010 |
-| `world/poi_kit/furniture/bunker/switchgear_graybox.tscn` | — | 238 | 0 | 48 | 0.214 |
-| `world/poi_kit/furniture/bunker/utility_table.tscn` | — | 190 | 0 | 90 | 0.786 |
-| `world/poi_kit/furniture/bunker/wall_shelf.tscn` | — | 190 | 0 | 122 | 0.537 |
+- **Symptom.** The bunker model audit (16 authored v2 scenes, 123 generated rooms and one generated stairwell, seeds 1, 42 and 44) reports 178 findings besides the crates. Footprint, scaled-root and missing-material checks are clean.
+  - **Support (50).** Ceiling pipes, paint flakes, loose cables and `hall_03` conduit boxes in most rooms have no measured contact chain. The `stairs` lamps hang on rods under 25 mm.
+  - **Furniture clearance (11).** `medium_02` cot overlaps a wall shelf by 0.300 m; a generator, two bunk beds and two utility tables overlap piers by 0.08–0.16 m; five wall shelves sit 30–40 mm off the wall.
+  - **Doorway volume (74).** Mostly floor drains, warning stripes, rubble, pipes and lamps inside the 2 m clear zone; `stairs` and the stairwell also have ramp and wall geometry there.
+  - **Single models (43).** 18 prop origins sit more than 50 mm off bottom centre; most furniture and prop colliders extend past their visuals (largest gap 2.054 m on the diesel generator); the blast door has no enabled collider.
+- **Reproduction.** Same command as the crate issue above; the log lists every finding with its location.
+- **Tried.** Measured contact against triangle geometry, physical shape penetration, and sampled visual against collision surfaces.
+- **Unknown.** Which findings are visible in play or intentional. Support is measured per mesh instance, so disconnected parts of a batched mesh can escape it. Eleven furniture assets have no placement type yet. The [bunker overhaul](docs/plans/bunker-overhaul.md) tracks fixes and gating.
 
 ## Indoor monsters start chasing without line of sight
 
