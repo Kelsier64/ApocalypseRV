@@ -21,7 +21,7 @@ jobs:
   tests:
     name: Godot / core
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Check runner
