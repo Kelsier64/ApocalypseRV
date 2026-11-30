@@ -54,15 +54,18 @@ $ErrorActionPreference = 'Stop'
 function Find-CodexCli {
     $onPath = Get-Command codex -ErrorAction SilentlyContinue
     if ($onPath) { return $onPath.Source }
-    # The desktop app unpacks its CLI under a hash-named folder that changes on updates: take the newest.
-    $unpacked = Get-ChildItem "$env:LOCALAPPDATA\OpenAI\Codex\bin\*\codex.exe" -ErrorAction SilentlyContinue |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($unpacked) { return $unpacked.FullName }
+    # Candidates: CLIs the desktop app unpacked under hash-named folders, and the one inside the
+    # app package. An unpacked copy can be left behind by an app update (2026-11-30: unpacked
+    # 0.167 from 11-10 against packaged 0.171), and the server hides newer models from old
+    # clients, so take the newest file of all of them.
+    $candidates = @(Get-ChildItem "$env:LOCALAPPDATA\OpenAI\Codex\bin\*\codex.exe" -ErrorAction SilentlyContinue)
     $pkg = Get-AppxPackage OpenAI.Codex -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($pkg) {
         $packaged = Join-Path $pkg.InstallLocation 'app\resources\codex.exe'
-        if (Test-Path $packaged) { return $packaged }
+        if (Test-Path $packaged) { $candidates += Get-Item $packaged }
     }
+    $newest = $candidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($newest) { return $newest.FullName }
     return $null
 }
 
