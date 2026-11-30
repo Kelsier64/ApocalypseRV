@@ -19,7 +19,7 @@ The working loop: discuss the task with the user until it is settled, then ask, 
 |---|---|---|
 | Web research, cross-checking a search | `research` | empty `-OutDir`, read-only, no repo |
 | "Where is X, how does it connect to Y", reviewing a diff or a plan | `read` | repo root, read-only |
-| Feature, bug fix, test, refactor, scene or 3D work, docs | `write` | worktree `.godot/agent-work/<topic>` on `codex/<topic>`, lands on `origin/main` itself |
+| Feature, bug fix, test, refactor, scene or 3D work, docs | `write` | worktree `.godot/agent-work/<topic>` on `codex/<topic>`, with the chosen landing path |
 
 Recommend doing it yourself for work that depends on this conversation's context and cannot be briefed in a page, and for one-line edits cheaper to do than to brief. Design discussion, the user's decisions and the hands-on handoff always stay with you. Split a large task into independent write tasks with separate topics and files; run them in parallel, never two on the same files.
 
@@ -36,13 +36,14 @@ Cost follows the number of Codex turns, because each tool call resends the whole
 ## Call
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic <topic> -Effort high -BriefFile "<scratchpad>\codex-<topic>\brief.md" -OutDir "<scratchpad>\codex-<topic>\run1"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic <topic> -Landing <main-or-pr> -Effort high -BriefFile "<scratchpad>\codex-<topic>\brief.md" -OutDir "<scratchpad>\codex-<topic>\run1"
 ```
 
 - Always use `run_in_background` and wait for the notification; waiting costs no tokens. Don't poll, don't read `codex.log` unless the run failed.
+- Include the landing choice in the approval for a write run. Pass `-Landing pr` for worktree + PR or `-Landing main` for direct landing. Write mode requires the flag.
 - `-OutDir` must be new or empty and outside the repo. Use `run2`, `run3` for follow-ups.
 - The header line reports `tokens used` (non-cached input plus output, the figure that draws on the user's quota). Tell the user that figure with each result.
-- Follow-up on a write task: same `-Topic`, `-Resume <session id from the header>`, a brief with only the new instruction, when the follow-up needs what the earlier run learned. A resume resends the whole earlier session on every turn (a two-file follow-up to a 91-file translation brought the session from 324k to 442k tokens), so the script refuses to resume a session past 150k tokens. Start fresh instead, with a brief that quotes what the earlier run found; pass `-ForceResume` only when that cannot be briefed. Research and read runs are not saved; start a new run that quotes the earlier answer.
+- For a write follow-up that needs the earlier context, pass the same `-Topic` and `-Landing`, plus `-Resume <session id from the header>` and a brief with only the new instruction. If the saved landing choice is missing, start a fresh run with the user's choice. A resume resends the whole earlier session on every turn (a two-file follow-up to a 91-file translation brought the session from 324k to 442k tokens), so the script refuses to resume a session past 150k tokens. Start fresh with a brief that quotes what the earlier run found. Use `-ForceResume` only when that context cannot be briefed. For research and read follow-ups, start a new run that quotes the earlier answer.
 - Pick the model per run. The user allows `gpt-6-luna` freely because it is cheap:
   - `-Model gpt-6-luna`: mechanical or bulk work with a clear rule (translation, renames, link and format fixes), web research and repo lookups. Its effort defaults to `xhigh` (the user's choice), so leave `-Effort` off.
   - Default `gpt-6.2-sol`: code, tests, scenes, reviews and anything that needs judgment.
@@ -60,6 +61,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1
 Trust the report's test results and source quotes. Spend tokens only on what a decision or the user's next step rests on:
 
 - **write, Status LANDED**: run `git log --oneline origin/main -5` and `git diff --stat <first>^..<last>` on the reported commits. Read the diff only where the report lists risks or "Beyond the brief" changes, the stat touches game code the brief did not name, or it touches save code, version constants (`generation_version`, `VERSION`), `core/` contracts or `core/save_scene_catalog.gd`. Then `git fetch` and `git merge --ff-only origin/main` here when this checkout has no unpushed commits.
+- **write, Status PR_READY**. Verify the reported PR targets `main` from `codex/<topic>` and relay its link. Keep the worktree for follow-ups and merge only when the user approves.
 - **write, BLOCKED or NEEDS_DECISION**: relay the blocker or the decision to the user (an `AskUserQuestion` card for a decision), then resume with the answer.
 - **research / read**: check only the one or two claims a decision rests on (open the quoted source, or the cited file:line).
 - Relay every player-visible "Beyond the brief" change to the user; Codex decided it without them.
@@ -67,7 +69,7 @@ Trust the report's test results and source quotes. Spend tokens only on what a d
 
 ## Clean up
 
-After a write task lands or is abandoned: `git worktree remove .godot/agent-work/<topic>` and `git branch -D codex/<topic>`. These are yours to remove because the script created them. Leave other worktrees alone.
+After a write task lands on `main`, its PR merges, or the task is abandoned, run `git worktree remove .godot/agent-work/<topic>` and `git branch -D codex/<topic>`. These are yours to remove because the script created them. Leave other worktrees alone.
 
 ## Troubleshooting
 

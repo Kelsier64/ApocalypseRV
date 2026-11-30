@@ -14,9 +14,11 @@ Modes:
   read      Read-only, ephemeral, inside the repository root: exploration, review.
   write     Workspace-write, inside the worktree .godot/agent-work/<Topic> on
             branch codex/<Topic> (created from a fresh origin/main if missing).
-            Codex tests, commits and pushes to origin/main itself, or stops and
-            reports. The session is saved so it can be resumed with -Resume.
+            -Landing main pushes verified work to origin/main. -Landing pr
+            pushes the topic branch and reports the PR URL.
 
+-Landing is required for write mode, including -Resume. Resumes must match
+the recorded choice for that session in the topic's worktree.
 -Resume refuses a session that has already used more than 150k tokens, because
 every turn resends it; start a fresh run instead, or pass -ForceResume.
 The printed header includes the run's token total.
@@ -32,7 +34,7 @@ with -Model gpt-6-luna it defaults to xhigh.
 Exit code: 0 when Codex finished; otherwise Codex's exit code, or 1 for a setup error.
 
 .EXAMPLE
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic dust-fix -Effort high -BriefFile <scratchpad>\codex-dust-fix\brief.md -OutDir <scratchpad>\codex-dust-fix\run1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/codex-task.ps1 -Mode write -Topic dust-fix -Landing pr -Effort high -BriefFile <scratchpad>\codex-dust-fix\brief.md -OutDir <scratchpad>\codex-dust-fix\run1
 #>
 param(
     [ValidateSet('research', 'read', 'write')][string]$Mode = 'research',
@@ -43,7 +45,8 @@ param(
     [string]$Model = 'gpt-6.2-sol',
     [ValidateSet('', 'medium', 'high', 'xhigh')][string]$Effort = '',
     [switch]$ForceResume,
-    [switch]$Locate
+    [switch]$Locate,
+    [ValidateSet('main', 'pr')][string]$Landing
 )
 
 # A resume resends the whole earlier session on every turn, so past this size a fresh run is cheaper.
@@ -84,24 +87,67 @@ function Get-SessionTokens([string]$sessionId) {
     $usage = ($last.Line | ConvertFrom-Json).payload.info.total_token_usage
     return [int64]$usage.input_tokens - [int64]$usage.cached_input_tokens + [int64]$usage.output_tokens
 }
-$codex = Find-CodexCli
-if (-not $codex) { Stop-Setup 'Codex CLI not found. Install or open the Codex desktop app once, or put codex on PATH.' }
-if ($Locate) { Write-Output $codex; exit 0 }
+$missingCli = 'Codex CLI not found. Install or open the Codex desktop app once, or put codex on PATH.'
+if ($Locate) {
+    $codex = Find-CodexCli
+    if (-not $codex) { Stop-Setup $missingCli }
+    Write-Output $codex
+    exit 0
+}
+
+if ($Mode -eq 'write') {
+    if (-not $Landing) { Stop-Setup 'write mode requires -Landing main or -Landing pr, including when resuming.' }
+    $Landing = $Landing.ToLowerInvariant()
+    if (-not $Topic -or $Topic -notmatch '^[a-z0-9][a-z0-9-]{1,40}$') {
+        Stop-Setup 'write mode needs -Topic: lowercase letters, digits and dashes.'
+    }
+} elseif ($Landing -or $Resume) {
+    Stop-Setup '-Landing and -Resume are only supported in write mode.'
+}
 
 if (-not $BriefFile -or -not (Test-Path $BriefFile)) { Stop-Setup "brief file not found: $BriefFile" }
 if (-not $OutDir) { Stop-Setup '-OutDir is required.' }
 if (-not $Effort -and $Model -eq 'gpt-6-luna') { $Effort = 'xhigh' }
 if (-not $Effort) { Stop-Setup '-Effort medium|high|xhigh is required: pick it for this task.' }
-if ($Resume -and -not $ForceResume) {
-    $spent = Get-SessionTokens $Resume
-    if ($spent -gt $resumeTokenLimit) {
-        Stop-Setup ("session $Resume has already used {0:N0} tokens (limit {1:N0}). Start a fresh run whose brief quotes what the earlier run found, or pass -ForceResume." -f $spent, $resumeTokenLimit)
-    }
-}
-
 $repoRoot = (git -C $PSScriptRoot rev-parse --show-toplevel 2>$null)
 if (-not $repoRoot) { Stop-Setup 'cannot find the repository root.' }
 $repoRoot = $repoRoot -replace '/', '\'
+
+if ($Mode -eq 'write') {
+    $workDir = Join-Path $repoRoot ".godot\agent-work\$Topic"
+    $branch = "codex/$Topic"
+    $sessionDir = Join-Path $workDir '.godot\codex-task-sessions'
+    if ($Resume) {
+        $sessionId = [guid]::Empty
+        if (-not [guid]::TryParseExact($Resume, 'D', [ref]$sessionId)) {
+            Stop-Setup '-Resume needs the session ID from the Codex header.'
+        }
+        $Resume = $sessionId.ToString()
+        if (-not (Test-Path -LiteralPath $workDir -PathType Container)) {
+            Stop-Setup "worktree to resume is missing: $workDir"
+        }
+        $landingFile = Join-Path $sessionDir "$Resume.landing"
+        if (-not (Test-Path -LiteralPath $landingFile -PathType Leaf)) {
+            Stop-Setup "no landing choice recorded for session $Resume on topic $Topic. Check the topic and session ID, or start a fresh run with -Landing."
+        }
+        $recordedLanding = [IO.File]::ReadAllText($landingFile).Trim()
+        if ($recordedLanding -cnotin @('main', 'pr')) {
+            Stop-Setup "invalid landing choice recorded for session $Resume. Start a fresh run with -Landing."
+        }
+        if ($Landing -ne $recordedLanding) {
+            Stop-Setup "session $Resume was started with -Landing $recordedLanding. Resume with the same choice."
+        }
+        if (-not $ForceResume) {
+            $spent = Get-SessionTokens $Resume
+            if ($spent -gt $resumeTokenLimit) {
+                Stop-Setup ("session $Resume has already used {0:N0} tokens (limit {1:N0}). Start a fresh run whose brief quotes what the earlier run found, or pass -ForceResume." -f $spent, $resumeTokenLimit)
+            }
+        }
+    }
+}
+
+$codex = Find-CodexCli
+if (-not $codex) { Stop-Setup $missingCli }
 
 $OutDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
 $repoPrefix = $repoRoot.TrimEnd('\') + '\'
@@ -140,12 +186,7 @@ switch ($Mode) {
 "@
     }
     'write' {
-        if (-not $Topic -or $Topic -notmatch '^[a-z0-9][a-z0-9-]{1,40}$') {
-            Stop-Setup 'write mode needs -Topic: lowercase letters, digits and dashes.'
-        }
-        $workDir = Join-Path $repoRoot ".godot\agent-work\$Topic"
-        $branch = "codex/$Topic"
-        if (-not (Test-Path $workDir)) {
+        if (-not (Test-Path -LiteralPath $workDir -PathType Container)) {
             if ($Resume) { Stop-Setup "worktree to resume is missing: $workDir" }
             git -C $repoRoot fetch --quiet origin
             if ($LASTEXITCODE -ne 0) { Stop-Setup 'git fetch failed.' }
@@ -153,14 +194,35 @@ switch ($Mode) {
             if ($LASTEXITCODE -ne 0) { Stop-Setup "git worktree add failed for $workDir ($branch)." }
             Write-Output "Created worktree $workDir on $branch (first Godot run there imports from scratch)."
         }
+        $currentBranch = git -C $workDir branch --show-current
+        if ($LASTEXITCODE -ne 0 -or $currentBranch -cne $branch) {
+            Stop-Setup "expected worktree $workDir on branch $branch."
+        }
+
+        if ($Landing -eq 'pr') {
+            $landingContract = @"
+- The user chose worktree + PR. This choice governs landing for this session. Never push to main or merge the PR.
+- When done and verified, commit and fetch origin. Rebase onto a fresh origin/main before the first push. If the topic branch has been pushed before, merge origin/main into it instead of rebasing.
+- Push only the topic branch with git push -u origin HEAD:refs/heads/$branch. Open the PR with gh pr create --base main --head $branch and include what changed, test results, and what was not verified. Reuse the URL if that PR is already open. Return the PR URL and leave the worktree in place.
+"@
+            $statusOptions = 'PR_READY | BLOCKED | NEEDS_DECISION'
+            $prReport = "`n  PR: URL (required for PR_READY)"
+        } else {
+            $landingContract = @"
+- The user chose to land directly on origin/main without a PR.
+- When done and verified: commit, git fetch, rebase onto origin/main, git push origin HEAD:main.
+"@
+            $statusOptions = 'LANDED | BLOCKED | NEEDS_DECISION'
+            $prReport = ''
+        }
         $contract = @"
-- The user approved this delegation, including working in this worktree ($workDir, branch $branch) and landing on origin/main without a PR. This run is the active session for its task: it does the scene integration and verification the task needs. Do not create other worktrees or switch branches.
+- The user approved this delegation in the worktree $workDir on branch $branch. Do not create other worktrees or switch branches.
 - Follow AGENTS.md: project rules, smallest tests that cover the change, ISSUES.md for problems you leave behind, one topic per commit with only its own paths staged.
 - Test with scripts/test.ps1 -TestFilter for the tests that cover the change. Run the full suite at most once, as the last check before committing, and only when the change touches shared code (core/, save or checkpoint code, world generation) or the brief asks for it. When a full run fails, rerun only the failing tests while you fix them.
-- When done and verified: commit, git fetch, rebase onto origin/main, git push origin HEAD:main.
-- Do not push, and report instead, when a relevant test fails, the rebase conflicts, the task needs a design decision or a large architecture change, or it would change a save format or a version constant (generation_version, VERSION).
+$landingContract
+- Do not push, and report instead, when a relevant test fails, a rebase or merge conflicts, the task needs a design decision or a large architecture change, or it would change a save format or a version constant (generation_version, VERSION).
 - Report format:
-  Status: LANDED | BLOCKED | NEEDS_DECISION
+  Status: $statusOptions$prReport
   Commits: hash and subject of each
   Changed: files, one line each on what changed
   Beyond the brief: each behavior you changed that the brief did not ask for (to make tests pass or fix something you found), player-visible changes first (names, values, controls, UI text); otherwise "none"
@@ -221,6 +283,16 @@ try {
 }
 
 $header = Select-String -Path $log -Pattern '^(model|reasoning effort|session id): ' | ForEach-Object { $_.Line }
+if ($Mode -eq 'write' -and -not $Resume) {
+    $sessionLine = $header | Where-Object { $_ -like 'session id: *' } | Select-Object -First 1
+    $sessionId = [guid]::Empty
+    if ($sessionLine -and [guid]::TryParseExact($sessionLine.Substring('session id: '.Length).Trim(), 'D', [ref]$sessionId)) {
+        New-Item -ItemType Directory -Force -Path $sessionDir | Out-Null
+        [IO.File]::WriteAllText((Join-Path $sessionDir "$sessionId.landing"), $Landing)
+    } elseif ($code -eq 0) {
+        Write-Warning 'Codex did not print a valid session ID. This run cannot be resumed through codex-task.ps1.'
+    }
+}
 $searches = @(Select-String -Path $log -Pattern '^web search: .+').Count
 # Codex prints "tokens used" and the running session total (non-cached input plus output) on the next line.
 $tokens = Select-String -Path $log -Pattern '^tokens used' -Context 0, 1 | Select-Object -Last 1 |

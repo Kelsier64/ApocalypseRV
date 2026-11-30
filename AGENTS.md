@@ -26,6 +26,7 @@ ApocalypseRV is a first-person survival prototype in Godot. The main scene is `w
 
 ## Work and verify
 
+- For a delegated write task, honor the landing choice supplied by [codex-task.ps1](scripts/agent/codex-task.ps1). With `pr`, use the assigned topic branch and return the PR link. With `main`, use the direct landing workflow above. The choice stays with the session on follow-ups.
 - Use PowerShell from the repo root. Godot is at `C:\Program Files\godot\godot.exe`; check `.godot-version` for the pinned version. If sandbox access blocks the executable, retry through the tool's escalation mechanism. For long commands, use `exec_command` with a short yield and wait on its session.
 - Run the smallest useful automated check. `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1` imports once and runs the top-level tests and main-scene smoke check. For Markdown-only edits, check wording and relative links with `scripts/agent/check-docs.ps1`.
 - For game feel or manual validation, build or reuse a playground, launch it at the relevant state, and give the user a short checklist. For fixed visual states, inspect a relevant capture. Launch commands, `--capture` renders and their pitfalls are in the [playground guide](docs/guides/playgrounds.md#launch-and-capture). Report what you verified and what still needs hands-on testing.
