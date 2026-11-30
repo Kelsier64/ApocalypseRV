@@ -16,13 +16,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Stopping the audio source pool, clearing streams, retaining scripts, changing `SoundLoop` to composition, and removing distance preset resources all failed to resolve the crash consistently.
 - **Unknown.** Cause. Decide whether to continue investigating (change Godot version or get native backtrace) or let the test runner handle the crash after PASS.
 
-## Promo previews report leaked resources on exit
-
-- **Symptom.** W1 and O6 can finish with exit code 0 and report leaked Canvas, texture and font RIDs and ObjectDB instances during teardown.
-- **Reproduction.** At `138700a2` with Godot 4.7.2, run `godot --headless --verbose --fixed-fps 60 --path . res://tests/playgrounds/promo/promo_world.tscn -- --shot=W1 --variant=4 --preview` (seed 42). O6 variant 0 also reproduces the leak. The promo player script swap strands the original SAN, injury, recovery and weapon nodes.
-- **Tried.** The local fix creates those nodes at ready time and stops pooled footstep playbacks before the final Movie Maker frames. W1 and O6 exited cleanly. With O6 waiting for streaming fog to clear the flashlight range, Movie Maker wrote a 292-frame AVI and `crawler_crossing` at frame 122, also without leaks. Production smoke passed without the same leak.
-- **Unknown.** Landing is blocked by two filtered promo test failures on the known [T5/T6 rear-panel continuity problem](#promo-crash-damage-varies-between-t5-runs). [GitHub issue #74](https://github.com/Kelsier64/ApocalypseRV/issues/74) remains open.
-
 ## Promo crash damage varies between T5 runs
 
 - **Symptom.** `test_promo_world.gd` can fail its T5-to-T6 continuity checks when the T5 collision damages the rear panel and the independently staged T6 starts with that panel undamaged.
