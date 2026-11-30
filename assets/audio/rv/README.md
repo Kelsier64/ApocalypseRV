@@ -31,12 +31,42 @@
 | `panel_rattle_*.wav` | [metal sheet, cupido-1](https://freesound.org/people/cupido-1/sounds/631929/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). A sound of a loose panel on a gusty wind, take four consecutive 0.8-second segments from the middle of the recording. Cut out by `make_wind.py` |
 | `hull_scrape.wav` | [Scraping Metal Sheet in an Underpass, SoundDesignForYou](https://freesound.org/people/SoundDesignForYou/sounds/646698/) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Cut from a public high-quality preview file, flatten and slow down the volume fluctuations to make into a loop. |
 
-Convert the public preview file from Freesound to 44.1 kHz, 16-bit mono WAV. Store the input in the order of the source as `door.wav`, `gear_select.wav`, `vw_t5_road.wav`, and `start_stop.wav`, place them in an ignored work folder, then run the command below. The script requires NumPy.
+## Rebuild the door WAVs
+
+Run this PowerShell recipe from the repository root with FFmpeg and a Python environment that has NumPy. Use the high-quality Freesound MP3 previews and FFmpeg's floating-point MP3 decoder (`mp3float`). The integer MP3 decoder (`mp3`) changes the PCM samples even when the clip lengths and peaks match. The other two previews supply the gear and engine inputs that the pilot script also expects. This recipe was verified with FFmpeg 9.0.2 and NumPy 2.4.6.
+
+```powershell
+$source = '.godot/audio-source'
+$output = '.godot/rv-audio-rebuild'
+New-Item -ItemType Directory -Force $source | Out-Null
+$previews = @{
+    door        = '556/556689_5620304-hq.mp3'
+    gear_select = '629/629324_13885154-hq.mp3'
+    start_stop  = '436/436793_3206727-hq.mp3'
+}
+foreach ($name in $previews.Keys) {
+    $mp3 = Join-Path $source "$name.mp3"
+    Invoke-WebRequest -ErrorAction Stop -UseBasicParsing -Uri "https://cdn.freesound.org/previews/$($previews[$name])" -OutFile $mp3
+    ffmpeg -y -c:a mp3float -i $mp3 -ar 44100 -ac 1 -c:a pcm_s16le "$source/$name.wav"
+    if ($LASTEXITCODE -ne 0) { throw "FFmpeg failed for $name" }
+}
+python art_source/audio/rv/make_pilot_wavs.py $source $output
+if ($LASTEXITCODE -ne 0) { throw 'Pilot WAV rebuild failed' }
+foreach ($name in 'door_open.wav', 'door_close.wav') {
+    if ((Get-FileHash "$output/$name").Hash -ne (Get-FileHash "assets/audio/rv/$name").Hash) {
+        throw "$name differs from the approved WAV"
+    }
+    Write-Output "$name matches the approved WAV"
+}
+```
+
+## Rebuild the other RV sounds
+
+Decode the high-quality road preview to 44.1 kHz, 16-bit mono PCM and save it as `.godot/audio-source/vw_t5_road.wav`.
 
 The operation feedback, impact, and contact loops are cut out by `make_rv_cues.py`. The input is decoded and named according to the Freesound number as: `handbrake_a.wav` 629323, `handbrake_b.wav` 200974, `switch_a.wav` 348225, `switch_b.wav` 788643, `hood_open.wav` 86233, `boot_close.wav` 136535, `ramp.wav` 455738, `ratchet_slow.wav` 591528, `ratchet4.wav` 333613, `bolt_clunk.wav` 391794, `wrench_a.wav` 551497, `wrench_b.wav` 616628, `thud.wav` 96137, `thump_bang.wav` 540847, `puncture_a.wav` 243375, `tree_trunk.wav` 550918, `collide_fast.wav` 332056, `collide.wav` 332058, `clank_crash.wav` 151624, `metal_impact.wav` 726486, `crash.wav` 237375, `crash_glass.wav` 592388, `squeal_4.wav` 71739, `sheet_scrape.wav` 646698.
 
 ```powershell
-python art_source/audio/rv/make_pilot_wavs.py .godot/audio-source assets/audio/rv
 python art_source/audio/rv/make_road_wind.py .godot/audio-source assets/audio/rv
 python art_source/audio/rv/make_rv_cues.py .godot/audio-source assets/audio/rv
 ```
