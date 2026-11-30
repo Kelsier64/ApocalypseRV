@@ -33,6 +33,14 @@ const CLIMB_DEBUG_LOG_ABORTS = false
 @onready var camera = $Camera3D
 @onready var game_settings = get_node("/root/GameSettings")
 
+# The promo scene replaces this script before _ready(). Allocate helper nodes
+# when _ready() can parent them so a script swap never abandons loose nodes.
+const InjuryEffects := preload("res://player/player_injury_effects.gd")
+@onready var san_effects := PlayerSanEffects.new()
+@onready var injury_effects := InjuryEffects.new()
+@onready var recovery := preload("res://player/body_recovery.gd").new()
+@onready var weapon: PlayerWeapon = preload("res://player/player_weapon.gd").new()
+
 # Get the gravity from the project settings to be synced with RigidBody nodes.
 var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 
@@ -40,16 +48,11 @@ const MAX_SLOTS = PlayerInventory.MAX_SLOTS
 var inventory := PlayerInventory.new()
 var survival := PlayerSurvival.new()
 var sleep := PlayerSleep.new()
-const InjuryEffects := preload("res://player/player_injury_effects.gd")
-var san_effects := PlayerSanEffects.new()
-var injury_effects := InjuryEffects.new()
-var recovery := preload("res://player/body_recovery.gd").new()
 var consumables := PlayerConsumables.new()
 var body_state := PlayerBodyState.new()
 var standing_collision_shape: Shape3D
 var standing_collision_transform := Transform3D.IDENTITY
 var placement := EquipmentPlacement.new()
-var weapon: PlayerWeapon = preload("res://player/player_weapon.gd").new()
 var held_item_node: Node3D = null
 var _flashlight_display_signature := ""
 # An early recycler handoff is still the same player death, not another corpse.

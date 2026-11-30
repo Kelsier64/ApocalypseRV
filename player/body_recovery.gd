@@ -19,8 +19,8 @@ var interior: PoiInstanceManager
 var attempted := false
 var elapsed := 0.0
 var _death_fade_seconds := DEATH_FADE_SECONDS
-var shade := ColorRect.new()
-var status := Label.new()
+var shade: ColorRect
+var status: Label
 var stalled := false
 var wake_pitch := 0.0
 var hidden_hud: Viewport
@@ -29,11 +29,13 @@ var hidden_hud: Viewport
 
 func _ready() -> void:
 	layer = 55
+	shade = ColorRect.new()
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.material = ShaderMaterial.new()
 	shade.material.shader = preload("res://player/body_recovery.gdshader")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	status = Label.new()
 	add_child(status)
 	status.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	status.grow_horizontal = Control.GROW_DIRECTION_BOTH

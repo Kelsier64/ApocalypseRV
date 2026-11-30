@@ -102,7 +102,7 @@ func prepare(world) -> bool:
 			white._world_id = white.get_world_3d().get_instance_id()
 			white.set_physics_process(false)
 		"reverse_crawler":
-			return _prepare_crawler(world)
+			return await _prepare_crawler(world)
 		"giant_chase", "giant_parked":
 			if _setup(world) == "giant_parked":
 				var slots: RVStructureSlots = rv.get_node("StructureSlots")
@@ -160,7 +160,9 @@ func _prepare_crawler(world) -> bool:
 	if not actor.add_item(ItemNames.FLASHLIGHT, false, FLASHLIGHT): return false
 	actor._toggle_flashlight()
 	crawler_encounter = world.get_node("CrawlerEncounter")
-	if not actor._active_flashlight_state().get("on", false): return false
+	var beam := crawler_encounter._active_flashlight_beam(actor)
+	if beam == null: return false
+	var beam_range := beam.spot_range
 	var fill := DirectionalLight3D.new()
 	fill.name = "NightForestFill"
 	fill.rotation_degrees = Vector3(-48.0, -55.0, 0.0)
@@ -169,7 +171,12 @@ func _prepare_crawler(world) -> bool:
 	fill.light_volumetric_fog_energy = 0.0
 	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	world.add_child(fill)
-	return true
+	# The production encounter uses the current fog distance to plan a crossing.
+	# Let streaming fog clear the beam before the take can cue its first attempt.
+	for frame in 5 * Engine.physics_ticks_per_second:
+		if crawler_encounter._fog_end() >= beam_range: return true
+		await world.get_tree().physics_frame
+	return false
 
 func _event_actor(container: Node3D, mark: Vector3) -> Node3D:
 	for entity in container.get_children():

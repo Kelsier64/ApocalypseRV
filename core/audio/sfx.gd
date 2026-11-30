@@ -182,6 +182,12 @@ func stop_from(source: Node3D) -> void:
 		if _sources[voice] == source: voice.stop()
 
 
+## Stops the listener's pooled one-shots and their echoes.
+func stop_all() -> void:
+	for voice in _voices + _echoes:
+		if is_instance_valid(voice): voice.stop()
+
+
 ## Cabin for a point inside any RV cabin of that world, otherwise Exterior.
 func bus_at(world_position: Vector3, world: World3D) -> StringName:
 	for audio in _vehicle_audio(world):
@@ -307,6 +313,4 @@ func _panning(bus_name: StringName) -> float:
 
 func _exit_tree() -> void:
 	_set_room(null)
-	# Stop pooled voices before shutdown rather than leaving them mixing.
-	for voice in _voices + _echoes:
-		if is_instance_valid(voice): voice.stop()
+	stop_all()

@@ -283,6 +283,8 @@ func finish_preview() -> void:
 	var tree := get_tree()
 	await _finish_streaming()
 	tree.unload_current_scene()
+	# Mix the stopped voices during the final Movie Maker frames.
+	Sfx.stop_all()
 	tree.create_timer(0.08).timeout.connect(tree.quit)
 
 func _finish_streaming() -> void:
