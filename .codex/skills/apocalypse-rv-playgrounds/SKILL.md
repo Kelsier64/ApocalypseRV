@@ -26,7 +26,7 @@ For a fixed visual, use the scene's `--capture` mode with a renderer and open th
 Launch the relevant scenario in a visible Godot window and check the log for the selected state. When using `Start-Process` on Windows PowerShell 5.1, pass a single quoted `-ArgumentList` string with the entire `--scenario=Driver seat` argument quoted inside it. The direct call below also preserves the spaces.
 
 ```powershell
-& 'C:\Program Files\godot\godot.exe' --path '<absolute checkout>' --log-file '<absolute checkout>/.godot/rv-audio-playground.log' res://tests/playgrounds/rv_audio_playground.tscn -- '--scenario=Driver seat'
+& '<Godot path from the delegation contract, or (Get-Command godot).Source>' --path '<absolute checkout>' --log-file '<absolute checkout>/.godot/rv-audio-playground.log' res://tests/playgrounds/rv_audio_playground.tscn -- '--scenario=Driver seat'
 ```
 
 Give the user a copyable restart command with the actual absolute path for each relevant scenario. Explain what is being checked, what to do in game, what to look or listen for, and what to report. State which states and behavior you verified and which checks need hands-on play. Add or update the scene, purpose, and scenarios in the [playground guide](../../../docs/guides/playgrounds.md).

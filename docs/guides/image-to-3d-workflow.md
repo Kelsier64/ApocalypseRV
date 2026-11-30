@@ -112,7 +112,7 @@ On `SUBMISSION_INTENT` or `SUBMISSION_UNKNOWN`, such as after a POST timeout, ke
 - If `python` on PATH is the Windows Store stub, use the interpreter's full path. If the ComfyUI venv is also missing, use an existing Python 3.11+ environment with Pillow and, for static prop preparation, numpy.
 - If no suitable venv has Pillow or numpy, use `python -m pip install --target "$work/deps/python" Pillow numpy` when dependencies can be installed locally. Set `$env:PYTHONPATH = "$work/deps/python"` in the same command.
 - If the Windows temp directory refuses writes, point process-local `TEMP` and `TMP` at an ignored folder under `.godot/` before running tests or reviews.
-- If Godot is missing from PATH, use `review.py --godot 'C:/Program Files/godot/godot.exe'`.
+- If Godot is missing from PATH, pass the engine path with `review.py --godot '<path to Godot.exe>'`.
 
 ## Static prop preparation
 

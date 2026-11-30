@@ -21,7 +21,7 @@ Run [scripts/test.ps1](../scripts/test.ps1) from the project root. By default it
 ./scripts/test-runner.tests.ps1
 ```
 
-Use `-Godot 'C:/Program Files/godot/godot.exe'` to specify the engine. The runner supports Windows PowerShell 5.1 and PowerShell Core. CI uses Core.
+The runner uses `godot` on PATH; pass `-Godot '<path to Godot.exe>'` to use another engine. The runner supports Windows PowerShell 5.1 and PowerShell Core. CI uses Core.
 
 ## Retained coverage
 

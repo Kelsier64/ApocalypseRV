@@ -27,7 +27,7 @@ Placement, reference and cleanup rules: [docs/guides/codebase.md](docs/guides/co
 
 ## Commands
 
-Godot is at `C:\Program Files\godot\godot.exe` and on PATH. Use the PowerShell tool (the Bash tool is Git Bash) and `run_in_background` for test runs and game launches.
+Godot is on PATH as `godot`; its install folder differs per machine, so get it from `(Get-Command godot).Source` instead of writing a path into docs. Use the PowerShell tool (the Bash tool is Git Bash) and `run_in_background` for test runs and game launches.
 
 ```powershell
 godot --editor --path .
@@ -37,7 +37,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
 
 The last command imports once, then runs every top-level `tests/test_*.gd` and the main-scene smoke check. It stops at the first failure unless you pass `-KeepGoing`. Load the `godot-tests` skill before choosing, writing or debugging tests.
 
-Python: `python` on PATH may be the Microsoft Store stub. Use `$env:USERPROFILE\Apps\ComfyUI\pixal3d-runtime\.venv\Scripts\python.exe` (Pillow + numpy) or `$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe` (Pillow). Never install Python globally without asking.
+Python: `python` on PATH may be the Microsoft Store stub. Use `$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe` (Pillow + numpy), or `$env:USERPROFILE\Apps\ComfyUI\pixal3d-runtime\.venv\Scripts\python.exe` on a machine with ComfyUI installed. Never install Python globally without asking.
 
 ## Hard Rules
 

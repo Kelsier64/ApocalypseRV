@@ -215,10 +215,19 @@ switch ($Mode) {
             $statusOptions = 'LANDED | BLOCKED | NEEDS_DECISION'
             $prReport = ''
         }
+        # Inside Codex exec, `godot` is not on PATH, though the sandbox can run the host engine.
+        # Without the path, the 2026-11-30 runs spent turns searching and ran a stray portable copy.
+        $godotExe = if ($env:GODOT_EXE) { $env:GODOT_EXE } else { (Get-Command godot -ErrorAction SilentlyContinue).Source }
+        $godotContract = if ($godotExe) {
+            "- Godot: $godotExe. Pass it as scripts/test.ps1 -Godot '$godotExe' and use it for direct runs. Do not search for other Godot copies. If a test times out, the runner stops because the sandbox denies process-tree cleanup: rerun the remaining tests with -TestFilter."
+        } else {
+            '- No Godot was found on the host. Report BLOCKED if the task needs Godot.'
+        }
         $contract = @"
 - The user approved this delegation in the worktree $workDir on branch $branch. Do not create other worktrees or switch branches.
 - Follow AGENTS.md: project rules, smallest tests that cover the change, ISSUES.md for problems you leave behind, one topic per commit with only its own paths staged.
 - Test with scripts/test.ps1 -TestFilter for the tests that cover the change. Run the full suite at most once, as the last check before committing, and only when the change touches shared code (core/, save or checkpoint code, world generation) or the brief asks for it. When a full run fails, rerun only the failing tests while you fix them.
+$godotContract
 $landingContract
 - Do not push, and report instead, when a relevant test fails, a rebase or merge conflicts, the task needs a design decision or a large architecture change, or it would change a save format or a version constant (generation_version, VERSION).
 - Report format:

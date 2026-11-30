@@ -16,7 +16,11 @@ function git {
     }
 }
 
+$fakeGodot = 'C:\fixture\Godot.exe'
+$env:GODOT_EXE = $null
+
 function Get-Command([string]$Name, [string]$ErrorAction) {
+    if ($Name -eq 'godot') { return [pscustomobject]@{ Source = $fakeGodot } }
     if ($Name -ne 'codex') { throw "Unexpected command lookup: $Name" }
     [pscustomobject]@{ Source = $fakeCodex }
 }
@@ -62,6 +66,9 @@ exit 0
         $fixtureSessionId = [guid]::NewGuid().ToString()
         $options = @{ Mode = 'write'; Topic = $topic; Landing = $landing }
         $initial = Invoke-Task "$landing-initial" $options
+        if ($initial -notmatch [regex]::Escape("scripts/test.ps1 -Godot '$fakeGodot'")) {
+            throw 'Write instructions must name the host Godot executable.'
+        }
         if ($landing -eq 'main') {
             if ($initial -notmatch 'git push origin HEAD:main' -or $initial -match 'gh pr create|PR_READY') {
                 throw 'Main must use the existing direct landing instructions.'
