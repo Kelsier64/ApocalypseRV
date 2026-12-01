@@ -77,7 +77,7 @@ func _build_navigation() -> bool:
 
 func _place_giant(offset: Vector3, yaw := 0.0) -> void:
 	giant.set_physics_process(false)
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 	giant.global_position = ORIGIN + offset + Vector3.UP * .02
 	giant.rotation = Vector3(0, yaw, 0)
 	giant.velocity = Vector3.ZERO
