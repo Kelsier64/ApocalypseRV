@@ -94,6 +94,8 @@ FOOD decreases from 100 to 0 over 20 minutes of actual gameplay time. Below 40% 
 
 The [carry overlay](../../player/player_carry_visual.gd) classifies ordinary one-handed items on equip. For WRAP it builds a target wrist frame from the cylinder axis and the palm direction in the carry frame. Arm IK solves against the palm offset in that frame. The item rolls around its shaft while keeping its authored tilt. The default palm contact sits below the shaft midpoint to leave room for the thumb. Each digit fits both phalanges to the shaft radius. The thumb presses from the near side, with limited axial twist at each joint. The flashlight uses its dedicated finger pose, authored grip, and beam alignment.
 
+For the energy bar and painkiller blister, the thumb presses the front while the index and middle fingers meet the back. The other fingers curl clear of the packet. The military ration rests on the palm and four fingers with the thumb over the pouch. The [packet grip](../../player/player_flat_grip.gd) samples the visible faces on equip or a change of hand. Its wrist and fingertip targets follow the held item throughout locomotion.
+
 The [first-person carry renderer](../../player/player_first_person_carry.gd) uses the same solved skeleton and item nodes through its offset camera. See the [item grip authoring contract](items.md#held-grip-authoring).
 
 ### Equipment UI movement

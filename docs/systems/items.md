@@ -134,7 +134,8 @@ Six slots at the bottom of the screen show the inventory. Occupied slots use pre
 
 ### Held grip authoring
 
-- `Item.grip_style` is a scene setting. AUTO classifies the visible meshes in item-local coordinates when equipped. A long axis with a compact, nearly round cross-section selects WRAP. Small or flat items can classify as PINCH, and the remaining shapes classify as PALM. PINCH and PALM currently use the existing small-item pose.
+- `Item.grip_style` is a scene setting. AUTO classifies the visible meshes in item-local coordinates when equipped. A long axis with a compact, nearly round cross-section selects WRAP. Small or flat items can classify as PINCH, and the remaining shapes classify as PALM. AUTO-classified PINCH and PALM items use the ordinary small-item pose.
+- For a flat packet with its front along local +Y, explicitly set PINCH to grip one end between thumb and fingertips or PALM to support the packet from beneath. The on-foot pose turns the long dimension upward and samples both visible faces for the active hand. The energy bar, painkiller blister and military ration use these grips.
 - `hold_rotation` sets the shaft's tilt and which end points up or away. WRAP uses the longest mesh axis and fits the hand around the shaft. `GripRight` and `GripLeft` Marker3D positions take priority over the computed palm contact.
 - The [carry overlay](../../player/player_carry_visual.gd) owns the presentation pose. Pistols, large items, articulated supports, RV-connected machines, and driving or grab poses retain their specialized paths.
 - Disposable lights use the existing item fields for activation and remaining burn. The active owner advances the burn, whether it is the physical prop, player inventory, or onboard storage. Held meshes display the record, and placement previews stay dark.

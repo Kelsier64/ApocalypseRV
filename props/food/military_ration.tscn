@@ -71,6 +71,7 @@ mass = 0.6
 continuous_cd = true
 script = ExtResource("item")
 definition = ExtResource("definition")
+grip_style = 3
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("collision")
