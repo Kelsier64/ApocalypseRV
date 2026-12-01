@@ -2,7 +2,7 @@
 extends "res://world/megashelter/megashelter_room.gd"
 ## The lowest landing is the room origin. Two opposing flights share a half landing.
 
-const FLIGHT_END := 2.45
+const FLIGHT_END := 2.15
 const MID_LEVEL := 2.25
 const FLIGHT_WIDTH := 2.6
 const TREADS := 14

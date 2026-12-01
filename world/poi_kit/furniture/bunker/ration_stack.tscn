@@ -1,17 +1,24 @@
 [gd_scene format=3]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/field_rations.res" id="field_rations"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/ration_stack.res" id="collision"]
 
-[sub_resource type="BoxShape3D" id="collision"]
-size = Vector3(0.6, 0.42, 0.55)
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-0.294, 0, -0.2705, 0.588, 0.4085, 0.541)
+front_clearance = 0
+row_spacing = 0.1
 
 [node name="ration_stack" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
 
 [node name="Visuals" type="Node3D" parent="."]
+position = Vector3(0, -0.006, 0)
 
 [node name="Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.21, 0)
-shape = SubResource("collision")
+shape = ExtResource("collision")
 
 [node name="Asset" type="MeshInstance3D" parent="Visuals"]
 mesh = ExtResource("field_rations")

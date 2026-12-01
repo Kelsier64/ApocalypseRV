@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Texture2D" path="res://world/poi_kit/furniture/bunker/terminal_display.svg" id="art"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 2
+bounds = AABB(-0.255, 0, -0.095, 0.51, 0.39, 0.19)
+
+[sub_resource type="StandardMaterial3D" id="housing_material"]
+albedo_color = Color(0.18, 0.22, 0.21, 1)
+metallic = 0.37
+roughness = 0.72
+
+[sub_resource type="BoxMesh" id="housing"]
+material = SubResource("housing_material")
+size = Vector3(0.51, 0.39, 0.19)
+
+[sub_resource type="BoxShape3D" id="housing_shape"]
+size = Vector3(0.51, 0.39, 0.19)
+
+[sub_resource type="StandardMaterial3D" id="display_material"]
+resource_local_to_scene = true
+albedo_texture = ExtResource("art")
+metallic = 0.18
+roughness = 0.42
+emission_enabled = true
+emission = Color(0, 0, 0, 1)
+emission_energy_multiplier = 0.65
+emission_texture = ExtResource("art")
+
+[sub_resource type="QuadMesh" id="display"]
+material = SubResource("display_material")
+size = Vector2(0.42, 0.30)
+
+[node name="terminal_screen" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+metadata/mount_height = 1.61
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.195, 0)
+mesh = SubResource("housing")
+
+[node name="HousingCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.195, 0)
+shape = SubResource("housing_shape")
+
+[node name="Display" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.195, 0.097)
+mesh = SubResource("display")
+cast_shadow = 0

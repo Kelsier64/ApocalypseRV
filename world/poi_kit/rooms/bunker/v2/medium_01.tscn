@@ -528,12 +528,12 @@ frame_nodes = Array[NodePath]([NodePath("../../Visuals/Jamb30"), NodePath("../..
 [node name="Center" type="Marker3D" parent="Walkway"]
 
 [node name="Pipe39" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.600000, 3.200000, 0.000000)
+position = Vector3(-2.6, 3.4925, 0)
 scale = Vector3(1, 1, 1.55556)
 mesh = ExtResource("conduit_run")
 
 [node name="Pipe40" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.420000, 3.200000, 0.000000)
+position = Vector3(-2.42, 3.4925, 0)
 scale = Vector3(1, 1, 1.55556)
 mesh = ExtResource("conduit_run")
 
@@ -606,15 +606,19 @@ mesh = SubResource("v2_8")
 material_override = ExtResource("v_hazard")
 
 [node name="bunk_bed_graybox_0" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-2.28, 0, -2.97)
+position = Vector3(-2.31, 0, -2.85)
+rotation = Vector3(0, 1.5708, 0)
+
+[node name="bunk_bed_graybox_3" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
+position = Vector3(-2.31, 0, 2.85)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="locker_graybox_1" parent="Furnishings" instance=ExtResource("p_locker_graybox")]
-position = Vector3(2.34, 0, 3.62)
-rotation = Vector3(0, 0, 0)
+position = Vector3(2.47, 0, 2.8)
+rotation = Vector3(0, -1.570796, 0)
 
 [node name="ration_stack_2" parent="Furnishings" instance=ExtResource("p_ration_stack")]
-position = Vector3(-2.35, 0, 3.7)
+position = Vector3(2.3, 0, -2.7)
 rotation = Vector3(0, 0, 0)
 
 [node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
@@ -646,7 +650,7 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.704, 0.8, 2.82)
+position = Vector3(-2.753, 0.8, 2.82)
 rotation = Vector3(0.19, 0, 0)
 mesh = ExtResource("paint_flake")
 

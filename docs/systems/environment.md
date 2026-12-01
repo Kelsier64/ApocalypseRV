@@ -19,7 +19,7 @@ Outdoor time, sun, weather, fog, and dark adaptation, plus the Esc settings menu
 | HUD and Interface Scaling | HUD display toggle, interface scaling with window size | [HUDVisibility](../../core/hud_visibility.gd), [UILayout](../../core/ui_layout.gd), [IndustrialTheme](../../core/industrial_theme.gd) | |
 | Outdoor Art | Shared materials for outdoor buildings and RV | [IndustrialArt](../../world/industrial_art.gd) | [industrial_style](../../tests/playgrounds/industrial_style_playground.tscn) |
 
-Automated coverage includes [checkpoint weather and time](../../tests/test_checkpoint_failures.gd), [atmosphere and wind contracts](../../tests/test_world_contracts.gd), [display settings](../../scripts/validate_settings_display.gd), and [ambience and wind audio](../../tests/test_rv_audio.gd).
+Automated coverage includes [checkpoint weather and time](../../tests/test_checkpoint_failures.gd), [atmosphere and wind contracts](../../tests/test_world_terrain.gd), [display settings](../../scripts/validate_settings_display.gd), and [ambience and wind audio](../../tests/test_rv_audio.gd).
 
 ## Rules and values
 
@@ -89,7 +89,7 @@ If ungenerated terrain is within the player's visible range, fog immediately clo
 - Which sound is chosen depends on the time of day and location: crows during the day, a cricket at night, creaking tree trunks and breaking branches in wooded areas, and metal sign creaks near roads. Day and night follow the sun's height and synchronize with lighting.
 - Weather and deviation fog both count for outdoor ambience. Fog lengthens the interval, shifts the source farther away, and reduces its gain. Rain lengthens the interval.
 - Inside the RV cabin, these sounds and other external sounds become smaller and more muffled, and are covered by engine RPMs when high. When there is a roof overhead (inside buildings, under awnings), it also becomes muffled, but not as much as inside the cabin.
-- Inside an instance, ambience plays its room tone and nearby drips or metal ticks at 30- to 90-second intervals. These positioned events use the room reverb.
+- Inside an instance with a room tone, ambience plays that loop and nearby drips or metal ticks at 30- to 90-second intervals. Bunkers use [placed facility sounds](poi.md#random-military-bunker). Positioned interior sounds use the room reverb.
 - Outdoor sounds and indoor hum follow the environmental sound slider in the settings. Indoor dripping and contraction sounds follow the sound effects.
 
 ### Wind audio

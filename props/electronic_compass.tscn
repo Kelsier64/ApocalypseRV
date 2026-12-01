@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://props/electronic_compass.gd" id="1"]
 [ext_resource type="Resource" path="res://props/electronic_compass_definition.tres" id="2"]
@@ -83,6 +83,7 @@ mass = 0.45
 item_name = "Electronic Compass"
 hold_rotation = Vector3(-12, 0, 0)
 carry_offset = Vector3(0, 0.17, 0)
+floor_placement_origin = Vector3(0, -0.1165, 0.0025)
 
 [node name="Visuals" type="Node3D" parent="."]
 

@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://props/item.gd" id="item"]
 [ext_resource type="Resource" path="res://props/food/canned_food.tres" id="definition"]
@@ -14,6 +14,7 @@ mass = 0.4
 continuous_cd = true
 script = ExtResource("item")
 definition = ExtResource("definition")
+floor_placement_origin = Vector3(0, -0.06, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("collision")

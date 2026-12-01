@@ -1885,7 +1885,7 @@ func check_control_hints() -> void:
 	key.physical_keycode = KEY_J
 	key.pressed = true
 	check(not hints.visible, "Control hints start hidden")
-	var target := make_item("res://props/scrap.tscn", actor.camera.to_global(Vector3(0, 0, -1.5)))
+	var target := make_item("res://props/food/canned_food.tscn", actor.camera.to_global(Vector3(0, 0, -1.5)))
 	target.freeze = true
 	await steps()
 	check(ray.get_collider() == target and not hints.visible, "An aimed item stays hidden until hints are enabled")

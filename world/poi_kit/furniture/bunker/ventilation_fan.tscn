@@ -1,0 +1,94 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Script" path="res://world/poi_kit/furniture/bunker/bunker_facility_prop.gd" id="fixture"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 2
+bounds = AABB(-0.36, 0, -0.09, 0.72, 0.72, 0.195)
+
+[sub_resource type="StandardMaterial3D" id="housing_material"]
+albedo_color = Color(0.13, 0.16, 0.15, 1)
+metallic = 0.37
+roughness = 0.72
+
+[sub_resource type="BoxMesh" id="housing"]
+material = SubResource("housing_material")
+size = Vector3(0.72, 0.72, 0.18)
+
+[sub_resource type="BoxShape3D" id="housing_shape"]
+size = Vector3(0.72, 0.72, 0.18)
+
+[sub_resource type="StandardMaterial3D" id="opening_material"]
+albedo_color = Color(0.041, 0.048, 0.046, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="opening"]
+material = SubResource("opening_material")
+top_radius = 0.31
+bottom_radius = 0.31
+height = 0.006
+radial_segments = 24
+
+[sub_resource type="StandardMaterial3D" id="blade_material"]
+albedo_color = Color(0.31, 0.33, 0.30, 1)
+metallic = 0.55
+
+[sub_resource type="BoxMesh" id="blade"]
+material = SubResource("blade_material")
+size = Vector3(0.12, 0.21, 0.008)
+
+[sub_resource type="CylinderMesh" id="hub"]
+material = SubResource("blade_material")
+top_radius = 0.073
+bottom_radius = 0.073
+height = 0.01
+radial_segments = 24
+
+[node name="ventilation_fan" type="StaticBody3D"]
+script = ExtResource("fixture")
+kind = 0
+metadata/placement = SubResource("placement")
+metadata/mount_height = 2.3
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.36, 0)
+mesh = SubResource("housing")
+
+[node name="HousingCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.36, 0)
+shape = SubResource("housing_shape")
+
+[node name="Opening" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.36, 0.092)
+mesh = SubResource("opening")
+rotation = Vector3(1.570796, 0, 0)
+
+[node name="Rotor" type="Node3D" parent="."]
+position = Vector3(0, 0.36, 0.10)
+
+[node name="Hub" type="MeshInstance3D" parent="Rotor"]
+position = Vector3(0, 0, 0)
+mesh = SubResource("hub")
+rotation = Vector3(1.570796, 0, 0)
+
+[node name="Blade1" type="MeshInstance3D" parent="Rotor"]
+position = Vector3(0, 0.157, 0)
+mesh = SubResource("blade")
+rotation = Vector3(0, 0, 0.25)
+
+[node name="Blade2" type="MeshInstance3D" parent="Rotor"]
+position = Vector3(-0.157, 0, 0)
+mesh = SubResource("blade")
+rotation = Vector3(0, 0, 1.8208)
+
+[node name="Blade3" type="MeshInstance3D" parent="Rotor"]
+position = Vector3(0, -0.157, 0)
+mesh = SubResource("blade")
+rotation = Vector3(0, 0, 3.39159)
+
+[node name="Blade4" type="MeshInstance3D" parent="Rotor"]
+position = Vector3(0.157, 0, 0)
+mesh = SubResource("blade")
+rotation = Vector3(0, 0, 4.96239)

@@ -96,6 +96,10 @@ The [carry overlay](../../player/player_carry_visual.gd) classifies ordinary one
 
 The [first-person carry renderer](../../player/player_first_person_carry.gd) uses the same solved skeleton and item nodes through its offset camera. See the [item grip authoring contract](items.md#held-grip-authoring).
 
+### Equipment UI movement
+
+An open tablet or tool box locks movement input, jumps, climbing, item use, and gameplay shortcuts. Gravity and collision still apply and the player follows their RV support. POI transitions request a movement freeze while their destination loads.
+
 ### Footstep implementation
 
 `PlayerFootsteps` is the `Footsteps` child node added to Player in `_ready`. Every physics frame after movement, it reads the player’s own horizontal speed, so standing on a moving RV is silent. Step length and gain differences are in `STRIDE` and `GAIN`. At each step it casts a ray down from the player origin to find the floor, passes the result to `FootstepSurface.classify`, and plays the material’s `SoundEvent` at the contact point. Sfx then routes to `Cabin` or `Exterior` by position.

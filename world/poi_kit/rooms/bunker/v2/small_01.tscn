@@ -527,11 +527,11 @@ frame_nodes = Array[NodePath]([NodePath("../../Visuals/Jamb30"), NodePath("../..
 [node name="Center" type="Marker3D" parent="Walkway"]
 
 [node name="Pipe39" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.600000, 3.200000, 0.000000)
+position = Vector3(-2.6, 3.4925, 0)
 mesh = ExtResource("conduit_run")
 
 [node name="Pipe40" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.420000, 3.200000, 0.000000)
+position = Vector3(-2.42, 3.4925, 0)
 mesh = ExtResource("conduit_run")
 
 [node name="LampHousing41" type="MeshInstance3D" parent="Visuals"]
@@ -601,12 +601,12 @@ mesh = SubResource("v2_8")
 material_override = ExtResource("v_hazard")
 
 [node name="locker_graybox_0" parent="Furnishings" instance=ExtResource("p_locker_graybox")]
-position = Vector3(-2.35, 0, -2.35)
+position = Vector3(-2.1, 0, -2.47)
 rotation = Vector3(0, 0, 0)
 
 [node name="cargo_crate_1" parent="Furnishings" instance=ExtResource("p_cargo_crate")]
 position = Vector3(2.34, 0, 2.34)
-rotation = Vector3(0, 0, 0)
+rotation = Vector3(0, 3.141593, 0)
 
 [node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(-2.734, 1.25, -2.1)
@@ -637,7 +637,7 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.704, 0.8, -2.53)
+position = Vector3(-2.753, 0.8, -2.53)
 rotation = Vector3(0.19, 0, 0)
 mesh = ExtResource("paint_flake")
 

@@ -702,7 +702,7 @@ mesh = SubResource("v2_8")
 material_override = ExtResource("v_hazard")
 
 [node name="ConduitBox9" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-5.66, 2.1, -7)
+position = Vector3(-5.613, 2.1, -5.9)
 mesh = ExtResource("junction_box")
 
 [node name="WallCable10" type="MeshInstance3D" parent="Visuals"]
@@ -710,7 +710,7 @@ position = Vector3(5.81, 3.58, -7)
 mesh = ExtResource("conduit_elbow")
 
 [node name="ConduitBox11" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-5.66, 2.1, 7)
+position = Vector3(-5.613, 2.1, 5.9)
 mesh = ExtResource("junction_box")
 
 [node name="WallCable12" type="MeshInstance3D" parent="Visuals"]
@@ -723,20 +723,20 @@ mesh = SubResource("v2_13")
 material_override = ExtResource("v_hazard")
 
 [node name="bunk_bed_graybox_0" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-5, 0, -4.1)
+position = Vector3(-5.31, 0, -2.75)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="bunk_bed_graybox_1" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-5, 0, 3.8)
+position = Vector3(-5.31, 0, 2.75)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="utility_table_2" parent="Furnishings" instance=ExtResource("p_utility_table")]
-position = Vector3(4.95, 0, -5.6)
-rotation = Vector3(0, 1.5708, 0)
+position = Vector3(4.95, 0, -5.74)
+rotation = Vector3(0, -1.570796, 0)
 
 [node name="utility_table_3" parent="Furnishings" instance=ExtResource("p_utility_table")]
-position = Vector3(4.95, 0, 5.6)
-rotation = Vector3(0, 1.5708, 0)
+position = Vector3(4.95, 0, 5.74)
+rotation = Vector3(0, -1.570796, 0)
 
 [node name="ration_stack_4" parent="Furnishings" instance=ExtResource("p_ration_stack")]
 position = Vector3(5.25, 0, 7.65)
@@ -775,13 +775,13 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(5.704, 0.8, -6.38)
-rotation = Vector3(0.19, 0, 0)
+position = Vector3(5.753, 0.8, -6.38)
+rotation = Vector3(0.19, 3.141593, 0)
 mesh = ExtResource("paint_flake")
 
 [node name="PaintCurl" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(5.7, 1.04, -5.46)
-rotation = Vector3(-0.28, 0, 0)
+position = Vector3(5.753, 1.04, -5.46)
+rotation = Vector3(-0.28, 3.141593, 0)
 scale = Vector3(1.10526, 1.23529, 0.708333)
 mesh = ExtResource("paint_flake")
 

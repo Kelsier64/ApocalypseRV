@@ -67,7 +67,7 @@ func enter(player: Node3D, building: Node3D, id: String, seed_value: int) -> voi
 	var return_point := building.get_node_or_null(NodePath(building.get_meta("poi_return_path", ^"ReturnPoint"))) as Marker3D
 	if return_point == null:
 		return
-	if not player.enter_ui_mode():
+	if not player.enter_ui_mode(true):
 		return
 	busy = true
 	state = State.ENTERING
@@ -130,7 +130,7 @@ func enter_link(destination: StringName) -> void:
 		seed_key = "bunker-link:v1:%d:%s" % [int(interior.layout.seed), destination]
 	else:
 		return
-	if not _player.enter_ui_mode(): return
+	if not _player.enter_ui_mode(true): return
 	var seed_value := seed_key.sha256_text().substr(0, 15).hex_to_int()
 	_route_stack.append({"id": active_id, "profile": interior.profile_id, "seed": _active_seed,
 		"area": interior.exterior_area, "title": active_title, "return": interior.link_return_transforms[destination]})
@@ -219,7 +219,7 @@ func _saved_interior(profile: StringName) -> Dictionary:
 	return saved
 
 func leave() -> void:
-	if busy or active_id.is_empty() or not is_instance_valid(_player) or not _player.enter_ui_mode():
+	if busy or active_id.is_empty() or not is_instance_valid(_player) or not _player.enter_ui_mode(true):
 		return
 	if not _route_stack.is_empty():
 		var parent: Dictionary = _route_stack.pop_back()

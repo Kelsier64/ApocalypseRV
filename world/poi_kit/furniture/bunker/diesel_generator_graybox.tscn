@@ -3,6 +3,8 @@
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/paint.tres" id="paint"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/rust.tres" id="rust"]
 [ext_resource type="PackedScene" path="res://assets/models/bunker_diesel_generator/bunker_diesel_generator.glb" id="generator"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/diesel_generator_graybox.res" id="collision"]
 
 [sub_resource type="BoxMesh" id="m0"]
 size = Vector3(3.2, 1.7, 1.2)
@@ -10,10 +12,15 @@ size = Vector3(3.2, 1.7, 1.2)
 [sub_resource type="BoxMesh" id="m1"]
 size = Vector3(2.95, 0.09, 1.08)
 
-[sub_resource type="BoxShape3D" id="collision"]
-size = Vector3(3.2, 1.7, 1.2)
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-1.6, 0, -0.6, 3.2, 1.7, 1.2)
+front_clearance = 0.95
+row_spacing = 0.35
 
 [node name="diesel_generator_graybox" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
 
 [node name="Visuals" type="Node3D" parent="."]
 
@@ -32,7 +39,6 @@ mesh = SubResource("m1")
 material_override = ExtResource("rust")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.85, 0)
-shape = SubResource("collision")
+shape = ExtResource("collision")
 
 [node name="Generator" parent="Visuals/Model" instance=ExtResource("generator")]
