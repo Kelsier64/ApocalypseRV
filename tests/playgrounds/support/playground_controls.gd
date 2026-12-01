@@ -82,12 +82,13 @@ func toggle(text: String, on: bool, changed: Callable) -> void:
 		page.add_child(check))
 
 
-func choice(text: String, options: PackedStringArray, selected: int, changed: Callable) -> void:
+func choice(text: String, options: PackedStringArray, selected: int, changed: Callable, allow_reselect := false) -> void:
 	_rows.append(func(page: VBoxContainer):
 		var row := _labelled_row(page, text)
 		var option := OptionButton.new()
 		for item in options: option.add_item(item)
 		option.selected = selected
+		option.allow_reselect = allow_reselect
 		option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		option.item_selected.connect(changed)
 		row.add_child(option))
