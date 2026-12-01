@@ -16,12 +16,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Stopping the audio source pool, clearing streams, retaining scripts, changing `SoundLoop` to composition, and removing distance preset resources failed to resolve the crash consistently. At `138700a2`, both tests also passed 8/8 launches under the Windows debugger with `--verbose`. A control process confirmed that the debugger could capture a stack and minidump for `0xC0000005`. The [CI #338 artifact](https://github.com/Kelsier64/ApocalypseRV/actions/runs/45014146919/artifacts/14751845288) confirms that the handling test at `f37f24bd` printed PASS before exiting with `0xC0000005`. It contains test logs and results without a native stack or dump.
 - **Unknown.** The cause and whether both tests hit the same native fault.
 
-## Player Stops Physics When Opening UI
+## T1 Trailer Silent Driving Check Can Fail
 
-- **Symptom.** [player.gd](player/player.gd)'s `_physics_process` returns directly at `in_ui_mode`, skipping gravity, collision, and RVSupport following. Opening a tablet or tool box may result in floating or stopping at the RV's original position during sliding.
-- **Reproduction.** Only static verification has been done, not reproduced in the game. The expected method is to open a tablet while inside a moving or sloped RV.
-- **Tried.** None.
-- **Unknown.** The method to fix it should separate operation locking and passive physics: block movement, jumping, climbing, and shortcuts when UI is open, but retain gravity, collision, and support following, and keep existing modes for seating, death, being grabbed, and transitions unchanged.
+- **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
+- **Reproduction.** The full `scripts/test.ps1 -KeepGoing` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42.
+- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored.
+- **Unknown.** Which sampled condition shortened the silent driving interval in the full run.
 
 ## Normal Dynamic Objects Are Not Removed at a Distance
 

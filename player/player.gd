@@ -64,6 +64,7 @@ var _death_corpse_released := false
 
 # UI State
 var in_ui_mode: bool = false
+var _ui_freezes_movement := false
 var settings_open: bool = false
 # Closing settings waits for held controls to be released before gameplay resumes.
 const SETTINGS_GAMEPLAY_KEYS = [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SHIFT, KEY_CTRL, KEY_SPACE, KEY_E, KEY_F, KEY_H, KEY_B, KEY_L, KEY_Z, KEY_X, KEY_C, KEY_R, KEY_T, KEY_Q, KEY_V, KEY_G, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
@@ -491,11 +492,13 @@ func enter_equipment_placement(_equip: Node3D = null) -> bool:
 	_advance_flashlight(0.0)
 	return true
 
-func enter_ui_mode() -> bool:
+## World transitions also park the body while the destination loads.
+func enter_ui_mode(freeze_movement := false) -> bool:
 	close_settings()
 	if get_player_mode() != PlayerMode.NORMAL:
 		return false
 	in_ui_mode = true
+	_ui_freezes_movement = freeze_movement
 	san_effects.suspend()
 	consumables.cancel()
 	if is_cheat_flying(): velocity = Vector3.ZERO
@@ -509,6 +512,7 @@ func exit_ui_mode():
 	if in_ui_mode:
 		_capture_settings_release_latch()
 	in_ui_mode = false
+	_ui_freezes_movement = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	_advance_flashlight(0.0)
 
@@ -905,7 +909,7 @@ func _update_stamina_bar() -> void:
 func _process_normal_movement(delta: float) -> void:
 	_seat_exit_velocity_has_carrier = false
 	_departure_stagger_remaining = maxf(0.0, _departure_stagger_remaining - delta)
-	var input_allowed := not is_gameplay_input_blocked() and not is_grabbed() and _departure_stagger_remaining == 0.0
+	var input_allowed := not in_ui_mode and not is_gameplay_input_blocked() and not is_grabbed() and _departure_stagger_remaining == 0.0
 	var carrier := rv_support.rv as Chassis
 	var had_support := is_instance_valid(rv_support.rv)
 	var last_support_velocity := rv_support.carrier_velocity
@@ -1369,9 +1373,9 @@ func _physics_process(delta):
 	if is_player_dead:
 		return
 	crawl_transition_remaining = maxf(0.0, crawl_transition_remaining - delta)
-	if is_instance_valid(seated_in) or in_ui_mode or locomotion_state in [LocomotionState.CLIMBING, LocomotionState.FLYING]:
+	var freeze_ui_movement := in_ui_mode and (_ui_freezes_movement or sleep.active() or is_grabbed() or is_cheat_flying())
+	if is_instance_valid(seated_in) or freeze_ui_movement or locomotion_state in [LocomotionState.CLIMBING, LocomotionState.FLYING]:
 		_update_stamina(delta, false)
-	# UI/seat lock movement, not the lifetime of damage invulnerability.
 	if damage_cooldown > 0.0:
 		damage_cooldown = maxf(0.0, damage_cooldown - delta)
 	_sync_body_collision_to_locomotion()
@@ -1382,7 +1386,7 @@ func _physics_process(delta):
 	if is_instance_valid(seated_in):
 		global_transform = seated_in.global_transform.orthonormalized()
 		return
-	if in_ui_mode:
+	if freeze_ui_movement:
 		return
 	_update_crouch()
 
@@ -1401,9 +1405,11 @@ func _physics_process(delta):
 				if not is_grabbed(): _try_start_climb()
 		LocomotionState.CLIMBING:
 			_apply_rv_delta_compensation()
-			if locomotion_state == LocomotionState.CLIMBING:
+			if locomotion_state == LocomotionState.CLIMBING and not in_ui_mode:
 				_process_climbing(delta)
 
+	if in_ui_mode:
+		return
 	# Climbing can start in this movement step; cancel before another tick.
 	consumables.advance(self, delta)
 	placement.update_ghost(self)

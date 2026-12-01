@@ -25,6 +25,7 @@
 | 項目 | 要看什麼 |
 |---|---|
 | RV 擬真操控 | 見[計畫](rv-handling-rollover.md)的未結項目 |
+| 行進間操作車內介面 | 在 [RV 攀爬試玩場](../../tests/playgrounds/rv_climb_playground.tscn)按 F7 從側門上車，進入車廂後按 F2 開始移動。對平板長按 E，嘗試走動或跳躍。關閉平板後確認角色仍站在車內原位，並可恢復操作。 |
 | 地堡 Raker 視線 | 用[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)確認隔牆或隔層時沒有反應，看見玩家才追擊。轉過牆角並持續躲藏，確認牠走向最後看見玩家的位置，在附近搜索後放棄。 |
 | 地堡手擺房間 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 步行檢查門口、四個寢室床位、三張病床與樓梯燈的吊桿。 |
 | 物資擴充 | 用[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)確認治療長按、打斷、疊加回血和食物效果。在 Lighting 確認燈光、落地可見度及黑影反應。在 Field repair 確認車板與輪胎維修的操作。在 Salvage 確認廢料外觀、雙手搬運、回收與丙烷罐爆炸。進正式 POI 後確認新物資分布與大件辨識度。 |

@@ -90,6 +90,10 @@ FOOD decreases from 100 to 0 over 20 minutes of actual gameplay time. Below 40% 
 
 ## Implementation contracts
 
+### Equipment UI movement
+
+An open tablet or tool box locks movement input, jumps, climbing, item use, and gameplay shortcuts. Gravity and collision still apply and the player follows their RV support. POI transitions request a movement freeze while their destination loads.
+
 ### Footstep implementation
 
 `PlayerFootsteps` is the `Footsteps` child node added to Player in `_ready`. Every physics frame after movement, it reads the player’s own horizontal speed, so standing on a moving RV is silent. Step length and gain differences are in `STRIDE` and `GAIN`. At each step it casts a ray down from the player origin to find the floor, passes the result to `FootstepSurface.classify`, and plays the material’s `SoundEvent` at the contact point. Sfx then routes to `Cabin` or `Exterior` by position.
