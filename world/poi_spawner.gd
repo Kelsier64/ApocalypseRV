@@ -18,9 +18,13 @@ func spawn_site(site: Dictionary, parent_node: Node3D, include_visuals: bool = t
 	if not errors.is_empty():
 		push_warning("Invalid POI %s: %s" % [definition.definition_id, errors])
 		return null
-	if definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and not POIConfig.supported_interior(definition.interior_profile):
-		push_warning("Unsupported POI interior profile: " + str(definition.interior_profile))
-		return null
+	if definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE:
+		var profile_path := InteriorProfiles.profile_path(definition.interior_profile)
+		# Placing an exterior only needs the catalog entry. The entry path
+		# loads and validates the full profile, including its room scenes.
+		if profile_path.is_empty() or not ResourceLoader.exists(profile_path, "Resource"):
+			push_warning("Unsupported POI interior profile: " + str(definition.interior_profile))
+			return null
 	var building := POIConfig.instantiate_site(site, include_visuals)
 	if building == null:
 		push_warning("POI scene root must be Node3D: " + definition.scene_path)

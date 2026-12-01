@@ -7,8 +7,6 @@ const ROOF_PLANT = [preload("res://assets/models/shelter_roof_air_handler/shelte
 @export var preview_seed: int = 42
 var exterior_plan: Dictionary = {}
 var _configured := false
-var _surfaces: Array[MegashelterKit.Batch] = []
-var _roof_modules: Array[Dictionary] = []
 
 func _ready() -> void:
 	if not _configured: configure_exterior(MegashelterPlan.generate(preview_seed))
@@ -37,30 +35,44 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 		shape.set_meta("navigation_solid", true)
 		$Collision.add_child(shape)
 	if not include_visuals: return
-	_begin_visuals(plan)
-	for module: Dictionary in plan.modules: _append_module(module)
-	_finish_visuals(plan)
+	_publish_visuals(plan, _prepare_visuals(plan, _box_arrays()))
 
-func build_visuals_gradual(chunk: ChunkGenerator) -> void:
-	_begin_visuals(exterior_plan)
-	for module: Dictionary in exterior_plan.modules:
-		_append_module(module)
-		if chunk.slice_exhausted(): await chunk._pause()
-	_finish_visuals(exterior_plan)
+static func visuals_job(plan: Dictionary) -> Callable:
+	return _prepare_visuals.bind(plan, _box_arrays())
 
-func _begin_visuals(plan: Dictionary) -> void:
-	_surfaces.clear()
-	_roof_modules.clear()
+func build_visuals_gradual(chunk: ChunkGenerator, job: Dictionary = {}) -> void:
+	if job.is_empty():
+		job = ChunkGenerator._start_worker(chunk.get_tree(), visuals_job(exterior_plan), "Megashelter facade")
+	var build: Dictionary = await chunk._await_worker(job)
+	if chunk.slice_exhausted(): await chunk._pause()
+	await _publish_visuals(exterior_plan, build, chunk)
+
+static func _box_arrays() -> Array:
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE
+	return box.get_mesh_arrays()
+
+static func _prepare_visuals(plan: Dictionary, box: Array) -> Dictionary:
+	var surfaces: Array[MegashelterKit.Batch] = []
+	var roof_modules: Array[Dictionary] = []
 	for index in range(3):
-		_surfaces.append(MegashelterKit.Batch.new())
+		surfaces.append(MegashelterKit.Batch.new(box))
 	# Solid backing closes the narrow joints between wall cassettes.
 	for volume_index in range(plan.volumes.size()):
 		var bounds: AABB = plan.volumes[volume_index]
-		_surfaces[0].set_appearance(("backing:%d" % volume_index).hash(), bounds.end.y)
-		_append_box(Transform3D.IDENTITY, bounds.get_center(), bounds.size - Vector3(0.02, 0.02, 0.02), 0, 0.62)
+		surfaces[0].set_appearance(("backing:%d" % volume_index).hash(), bounds.end.y)
+		surfaces[0].add_box(Transform3D.IDENTITY, bounds.get_center(), bounds.size - Vector3(0.02, 0.02, 0.02), 0.62)
+	for module: Dictionary in plan.modules:
+		if module.kind == "roof_plant": roof_modules.append(module)
+		_append_module(surfaces, module, int(plan.seed))
+	# Paving, drains and edge chips use the same three batches as the facade.
+	var forecourt_pose := Transform3D(Basis.IDENTITY,Vector3(plan.access_point.x,0,float(plan.depth)*0.5+5.2))
+	for batch: MegashelterKit.Batch in surfaces: batch.set_appearance(int(plan.seed),0.04)
+	for piece: Dictionary in MegashelterDetails.forecourt(int(plan.seed)):
+		surfaces[piece.material].add_piece(forecourt_pose,piece)
+	return {"surfaces": surfaces, "roof": roof_modules}
 
-func _append_module(module: Dictionary) -> void:
-	if module.kind == "roof_plant": _roof_modules.append(module)
+static func _append_module(surfaces: Array[MegashelterKit.Batch], module: Dictionary, seed_value: int) -> void:
 	var pieces := MegashelterKit.pieces(module.kind, module.size, module.variant,module.get("repair_variant",-1))
 	var ledge_height := float(module.transform.origin.y) + float(module.size.y)
 	if module.kind == "beam": ledge_height = module.transform.origin.y
@@ -69,18 +81,18 @@ func _append_module(module: Dictionary) -> void:
 		for piece: Dictionary in pieces:
 			if piece.material == 0 and piece.center.y > module.size.y * 0.75 and piece.size.x > module.size.x * 0.5:
 				ledge_height = minf(ledge_height, module.transform.origin.y + piece.center.y - piece.size.y * 0.5)
-	for batch: MegashelterKit.Batch in _surfaces:
+	for batch: MegashelterKit.Batch in surfaces:
 		batch.set_appearance(str(module.id).hash(), ledge_height)
 	# Wall repairs and ground fittings have independent light-to-heavy corrosion.
 	# Roof equipment, structural steel and paving retain their existing finish.
 	if module.kind in ["wall","rib_wall","service_cabinet","pipe_manifold","intake_hood","wall_salvage"]:
-		var corrosion := MegashelterDetails.corrosion_amount(int(exterior_plan.seed),str(module.id))
+		var corrosion := MegashelterDetails.corrosion_amount(seed_value,str(module.id))
 		for piece: Dictionary in pieces:
 			if piece.material == 2: piece["steel_corrosion"] = corrosion
 	for piece: Dictionary in pieces:
-		if piece.get("visible",true): _surfaces[piece.material].add_piece(module.transform,piece)
+		if piece.get("visible",true): surfaces[piece.material].add_piece(module.transform,piece)
 
-func _finish_visuals(plan: Dictionary) -> void:
+func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator = null) -> void:
 	# Actual drain endpoints, prioritising the entrance pair at the end of the plan.
 	var drains := PackedVector4Array()
 	for module_index in range(plan.modules.size() - 1, -1, -1):
@@ -91,14 +103,10 @@ func _finish_visuals(plan: Dictionary) -> void:
 		if drains.size() == 4: break
 	var drain_count := drains.size()
 	drains.resize(4)
-	# Paving, drains and edge chips use the same three batches as the facade.
-	var forecourt_pose := Transform3D(Basis.IDENTITY,Vector3(plan.access_point.x,0,float(plan.depth)*0.5+5.2))
-	for batch: MegashelterKit.Batch in _surfaces: batch.set_appearance(int(plan.seed),0.04)
-	for piece: Dictionary in MegashelterDetails.forecourt(int(plan.seed)):
-		_surfaces[piece.material].add_piece(forecourt_pose,piece)
 	var surface_colors := _surface_colors(plan)
-	for index in range(_surfaces.size()):
-		var mesh := _surfaces[index].mesh()
+	var meshes: Array[ArrayMesh] = []
+	for index in range(build.surfaces.size()):
+		var mesh: ArrayMesh = build.surfaces[index].mesh()
 		var material := ShaderMaterial.new()
 		material.shader = SURFACE
 		material.set_shader_parameter("base_color", surface_colors[index])
@@ -107,11 +115,15 @@ func _finish_visuals(plan: Dictionary) -> void:
 		material.set_shader_parameter("drain_count", drain_count)
 		material.set_shader_parameter("drain_sources", drains)
 		mesh.surface_set_material(0, material)
+		meshes.append(mesh)
+		if chunk != null and index + 1 < build.surfaces.size() and chunk.slice_exhausted(): await chunk._pause()
+	# Commit the complete facade in one frame after the sliced mesh uploads.
+	for index in range(meshes.size()):
 		var visual := MeshInstance3D.new()
 		visual.name = ["Concrete", "SealedPanels", "OldSteel"][index]
-		visual.mesh = mesh
+		visual.mesh = meshes[index]
 		$Visuals.add_child(visual)
-	for module: Dictionary in _roof_modules:
+	for module: Dictionary in build.roof:
 		var wrapper := Node3D.new()
 		wrapper.name = module.id
 		wrapper.transform = module.transform
@@ -119,8 +131,6 @@ func _finish_visuals(plan: Dictionary) -> void:
 		equipment.position = Vector3(0,1.36 if module.variant == 0 else 1.11,-module.size.z*0.5)
 		wrapper.add_child(equipment)
 		$Visuals.add_child(wrapper)
-	_roof_modules.clear()
-	_surfaces.clear()
 
 static func _surface_colors(plan: Dictionary) -> Array[Color]:
 	# A separate domain keeps colour choices stable without consuming layout RNG.
@@ -136,6 +146,3 @@ static func _surface_colors(plan: Dictionary) -> Array[Color]:
 	# Only the original coats change hue. The shader still applies physical dirt,
 	# exposed cement, mildew and rust colours after the coat, without recolouring them.
 	return [concrete,paint,steel]
-
-func _append_box(pose: Transform3D, center: Vector3, size: Vector3, material: int, shade: float = 1.0) -> void:
-	_surfaces[material].add_box(pose, center, size, shade)

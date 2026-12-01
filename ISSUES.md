@@ -23,6 +23,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks.
 - **Unknown.** Which sampled condition shortened the silent driving interval in the full run.
 
+## Streaming Benchmark Leaks Objects at Shutdown
+
+- **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.
+- **Reproduction.** On Windows with Godot 4.7.2, run `godot --headless --script res://scripts/benchmark_streaming.gd -- --fingerprint --profile-streaming` with the seed-42 benchmark from the performance experiment. The warning appeared with the benchmark harness on `36a53ef1` before any generation changes and again after them.
+- **Tried.** Waited for both navigation layers and freed each chunk and its host before exit. A verbose run with a log file still reproduced the warning.
+- **Unknown.** Which objects are retained at shutdown and whether ordinary gameplay exits retain the same objects.
+
 ## Normal Dynamic Objects Are Not Removed at a Distance
 
 - **Finding.** Normal streamed Items entered dormancy when their band retired. This included loose scrap, scrap spawned through `Player.drop_item()`, and ordinary Oil Barrels under `WorldEntities`. Scene-root Oil Barrel controls remained live and kept their script callbacks even with sleeping rigid bodies. Those controls show the ownership boundary of the sweep. The production frequency of such out-of-container objects remains unknown.

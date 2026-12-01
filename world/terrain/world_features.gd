@@ -35,6 +35,10 @@ var _cells: Dictionary = {}
 var _towers: Dictionary = {}
 var _line: Vector3
 
+func merge_surface_plans(other: WorldFeatures) -> void:
+	_cells.merge(other._cells)
+	while _cells.size() > 64: _cells.erase(_cells.keys()[0])
+
 func _init(world_field: WorldField) -> void:
 	_field = weakref(world_field)
 	var rng := world_field.rng_for(0, "feature_pylons")
