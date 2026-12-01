@@ -74,7 +74,7 @@ script = ExtResource("light")
 definition = ExtResource("definition")
 enabled = false
 glowing_material = SubResource("ember")
-hold_rotation = Vector3(0, -48, -12)
+hold_rotation = Vector3(0, -22, -65)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("collision")

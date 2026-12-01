@@ -1,10 +1,10 @@
 # Player v020 asset
 
-The production [player visual](../../../player/player_model_visual.tscn) now instances this accepted GLB. The original fixture path is retained so the import and ragdoll evidence still resolve to the exact same asset.
+The production [player visual](../../../player/player_model_visual.tscn) now instances this accepted GLB. The production model and the import and ragdoll fixtures share this asset.
 
 - Source: `C:/Users/evan4/Projects/3d/player_textured_v019.blend`, preserved.
 - Export copy: `C:/Users/evan4/Projects/3d/player_godot_export_v020.blend`.
-- Delivery GLB: `C:/Users/evan4/Projects/3d/exports/godot/player_export_test_v020.glb`; this directory contains an identical copy.
+- Delivery GLB: `C:/Users/evan4/Projects/3d/exports/godot/player_export_test_v020.glb`; the repository delivery adds the [authored glove thumb correction](../../../art_source/player_gloves/README.md).
 - 11 skinned mesh objects, 41 deform bones, 16,222 triangles, 5 materials, one embedded 512px Base Color PNG.
 - Upright Y, source front +Z, feet at origin, height 1.60 m, no scale/rotation correction.
 - Only `TEST_v020_POSE_SAMPLES` (8 seconds); no production animations.

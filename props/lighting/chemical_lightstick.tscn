@@ -59,7 +59,7 @@ definition = ExtResource("definition")
 enabled = false
 destroy_on_zero_health = false
 glowing_material = SubResource("glow")
-hold_rotation = Vector3(0, -48, -14)
+hold_rotation = Vector3(0, -22, -65)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 position = Vector3(0.0037, 0, 0)
