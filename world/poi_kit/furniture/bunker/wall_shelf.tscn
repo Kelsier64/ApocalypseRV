@@ -1,17 +1,25 @@
 [gd_scene format=3]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/storeroom_rack.res" id="storeroom_rack"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/wall_shelf.res" id="collision"]
 
-[sub_resource type="BoxShape3D" id="collision"]
-size = Vector3(1.2, 1.9, 0.58)
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 0
+bounds = AABB(-0.6005, 0, -0.2915, 1.201, 1.895, 0.583)
+front_clearance = 0.7
+row_spacing = 0.15
+loot_slots = Array[AABB]([AABB(-0.43, 0.202, -0.18, 0.34, 0.25, 0.36), AABB(0.09, 0.202, -0.18, 0.34, 0.25, 0.36), AABB(-0.43, 1.002, -0.18, 0.34, 0.25, 0.36), AABB(0.09, 1.002, -0.18, 0.34, 0.25, 0.36)])
 
 [node name="wall_shelf" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
 
 [node name="Visuals" type="Node3D" parent="."]
+position = Vector3(0, 0, -0.0015)
 
 [node name="Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.95, 0)
-shape = SubResource("collision")
+shape = ExtResource("collision")
 
 [node name="Asset" type="MeshInstance3D" parent="Visuals"]
 mesh = ExtResource("storeroom_rack")

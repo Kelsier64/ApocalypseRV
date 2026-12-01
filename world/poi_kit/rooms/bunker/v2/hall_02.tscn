@@ -48,6 +48,7 @@
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/spalled_chunks.res" id="spalled_chunks"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/loose_lead.res" id="loose_lead"]
+[ext_resource type="Resource" path="res://world/poi_kit/furniture/bunker/loose_cable_placement.tres" id="loose_cable_placement"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/damp.res" id="damp"]
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/oxide_streak.res" id="oxide_streak"]
@@ -726,6 +727,7 @@ mesh = ExtResource("spalled_chunks")
 position = Vector3(5.7, 3.68, -0.17)
 rotation = Vector3(0, 0, 0.16)
 mesh = ExtResource("loose_lead")
+metadata/placement = ExtResource("loose_cable_placement")
 
 [node name="RubbleChunkA" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(5.42, 0.1, 6.55)

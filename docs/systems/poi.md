@@ -158,6 +158,13 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - **Item ownership.** Indoor actors belong to the interior's `WorldEntities`. The player node and its inventory travel across the transition.
 - **Maintenance doors.** A service door requires standing clearance and a reachable landing. An interior can still load without a suitable door. Megashelters recalculate door placement on entry. Bunkers reuse the saved `stair_access` socket.
 
+### Bunker furniture placement
+
+- Each bunker furniture scene assigns a [`PoiFurniturePlacement`](../../world/poi_kit/poi_furniture_placement.gd) resource to its root's `placement` metadata. It declares wall-backed, free-standing, wall-mounted, or ceiling-hung placement, the local occupied bounds, the usable face, front clearance, and row spacing. Coordinates are in metres with +Y up and +Z as the default front. A room fixture can declare scene-relative `hanging_parts` for flexible meshes that may dangle. Their doorway occupancy still applies.
+- [`PoiFurniturePlacementRules`](../../world/poi_kit/poi_furniture_placement_rules.gd) validates a candidate with `placement_issues(data, pose, room_geometry, contact, penetration, facing_tolerance)`. Pass a room-local pose, floor and ceiling heights, boundary wall boxes, obstacles, and open doorway thresholds. An empty result means the candidate fits. `reserved_clearance(data, pose)` supplies the front and side volumes for subsequent candidates. Adjacent pieces each contribute half their declared side spacing. The candidate boxes are conservative for rotated shapes. The model audit additionally probes actual collision in the room.
+- `loot_slots(room)` lists declared slots in scene order for furniture directly under `Furnishings` or `Visuals`. Each result has the furniture node, its slot index, a room-local pose centred on the support surface, and maximum item size along the slot's axes. Floor placement of loose items uses the item's authored anchor in its physics frame, which also carries checkpoint transforms.
+- Doorways reserve the opening width and height for 2 m inside the threshold. Colliders and above-ankle meshes occupy the zone. The audit uses real mesh and collider intersections, and owns the ankle height and measurement tolerances.
+
 ### Saving
 
 F6 saves `PoiInstanceManager.saved_instances` into the checkpoint's `poi` field and `WorldGenerator.outdoor_sites` into the `outdoor_sites` field. `CheckpointSchema.poi_error` checks each instance's configuration, exploration records, content, and supply boxes according to `layout.profile`. The overall rules for saving are seen in [saves](saves.md).

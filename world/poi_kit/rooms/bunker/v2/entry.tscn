@@ -485,12 +485,12 @@ omni_attenuation = 1.3
 position = Vector3(0, 0.05, 1.5)
 
 [node name="Exit" type="Marker3D" parent="Walkway"]
-position = Vector3(0, 0, 2.72)
+position = Vector3(0, 0, 2.49)
 rotation = Vector3(0, 3.14159265359, 0)
 
 
 [node name="ExitLeaf37" parent="Visuals" instance=ExtResource("p_blast_door_graybox")]
-position = Vector3(0, 0, 2.73)
+position = Vector3(0, 0, 2.64725)
 
 [node name="ServiceTray0" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(-2.58, 3.38, 0)

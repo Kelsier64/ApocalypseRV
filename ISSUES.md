@@ -68,14 +68,13 @@ The scene monitors include each band's workload. The last column times the 12 ca
 
 ## Bunker room models interweave and appear to float in the air
 
-- **Symptom.** The bunker model audit (16 authored v2 scenes, 123 generated rooms and one generated stairwell, seeds 1, 42 and 44) reports 178 findings besides the crates. Footprint, scaled-root and missing-material checks are clean.
-  - **Support (50).** Ceiling pipes, paint flakes, loose cables and `hall_03` conduit boxes in most rooms have no measured contact chain. The `stairs` lamps hang on rods under 25 mm.
-  - **Furniture clearance (11).** `medium_02` cot overlaps a wall shelf by 0.300 m; a generator, two bunk beds and two utility tables overlap piers by 0.08–0.16 m; five wall shelves sit 30–40 mm off the wall.
-  - **Doorway volume (74).** Mostly floor drains, warning stripes, rubble, pipes and lamps inside the 2 m clear zone; `stairs` and the stairwell also have ramp and wall geometry there.
-  - **Single models (43).** 18 prop origins sit more than 50 mm off bottom centre; most furniture and prop colliders extend past their visuals (largest gap 2.054 m on the diesel generator); the blast door has no enabled collider.
+- **Symptom.** The bunker model audit (16 authored v2 scenes, the unlit column hall, 123 generated rooms and one generated stairwell, seeds 1, 42 and 44) reports 122 room findings. Supply crate findings are tracked above.
+  - **Support (43).** Ceiling pipes, paint flakes and `hall_03` conduit boxes have no measured contact chain. The `stairs` lamps hang on rods under 25 mm.
+  - **Furniture clearance (25).** A `medium_02` cot overlaps a wall shelf. Bunk beds and utility tables overlap piers. Twenty placements have a wall gap or face away from the nearest wall.
+  - **Doorway volume (54).** Rubble, pipes, lamps, and structural geometry enter the 2 m clear zone.
 - **Reproduction.** Same command as the crate issue above; the log lists every finding with its location.
 - **Tried.** Measured contact against triangle geometry, physical shape penetration, and sampled visual against collision surfaces.
-- **Unknown.** Which findings are visible in play or intentional. Support is measured per mesh instance, so disconnected parts of a batched mesh can escape it. Eleven furniture assets have no placement type yet. The [bunker overhaul](docs/plans/bunker-overhaul.md) tracks fixes and gating.
+- **Unknown.** Which findings are visible in play or intentional. Support is measured per mesh instance, so disconnected parts of a batched mesh can escape it. The [bunker overhaul](docs/plans/bunker-overhaul.md) tracks room fixes and audit gating.
 
 ## Existing POI's appearance and collision do not match
 

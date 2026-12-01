@@ -1,12 +1,27 @@
 [gd_scene format=3]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/pressure_door.res" id="pressure_door"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/blast_door_graybox.res" id="collision"]
 
-[node name="blast_door_graybox" type="Node3D"]
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 2
+bounds = AABB(-1.065, 0, -0.12025, 2.13, 2.7, 0.2405)
+front_clearance = 0
+row_spacing = 0
+front = Vector3(0, 0, -1)
+
+[node name="blast_door_graybox" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
 
 [node name="Visuals" type="Node3D" parent="."]
 
 [node name="Model" type="Node3D" parent="Visuals"]
+position = Vector3(0, 0, 0.08275)
 
 [node name="Asset" type="MeshInstance3D" parent="Visuals/Model"]
 mesh = ExtResource("pressure_door")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = ExtResource("collision")

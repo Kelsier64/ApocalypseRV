@@ -11,6 +11,8 @@ enum BottomFace { DOWN, UP, FRONT, BACK, LEFT, RIGHT }
 @export var enabled: bool = true
 @export var initial_support: NodePath
 @export var bottom_face: BottomFace = BottomFace.DOWN
+## Upright floor placement point in the item's saved physics frame.
+@export var floor_placement_origin := Vector3.INF
 @export var ghost_material: Material
 @export var scrap_yields: Dictionary = {}
 @export var hold_position: Vector3 = Vector3.ZERO
@@ -209,6 +211,10 @@ func get_placement_bounds() -> AABB:
 			bounds = bounds.merge(part) if found else part
 			found = true
 	return bounds if found else AABB(-Vector3.ONE * 0.5, Vector3.ONE)
+
+func get_floor_placement_origin() -> Vector3:
+	if floor_placement_origin.is_finite(): return floor_placement_origin
+	return Vector3(0, get_placement_bounds().position.y, 0)
 
 func get_bottom_face_correction() -> Basis:
 	match bottom_face:

@@ -2,12 +2,13 @@ extends SceneTree
 ## Run after the project import:
 ## godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd
 ## Asset findings exit 0. Audit errors exit 1.
-## Model/mesh metadata: bunker_audit_exceptions is a list of check IDs. A model can
-## declare bunker_audit_placement = "wall_backed" and bunker_audit_front (local +Z by default).
 
 const ROOM_DIR := "res://world/poi_kit/rooms/bunker/v2"
+const FURNITURE_DIR := "res://world/poi_kit/furniture/bunker"
+const COLUMN_HALL := "res://world/poi_kit/rooms/bunker/dark_column_hall.tscn"
+const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const SEEDS := [1, 42, 44]
-const DOOR_DEPTH := 2.0 # Bunker overhaul clearance rule, in metres.
+const ANKLE_HEIGHT := 0.10
 const CONTACT := 0.025
 const MIN_SUPPORT_WIDTH := 0.025
 const PENETRATION := 0.015
@@ -18,12 +19,6 @@ const FACING_TOLERANCE := deg_to_rad(15.0)
 const RAY_GRID := 7
 
 
-class Door:
-	var id: String
-	var pose: Transform3D
-	var opening: Vector2
-
-
 class Piece:
 	var node: Node3D
 	var shape: Shape3D
@@ -32,6 +27,8 @@ class Piece:
 	var samples: PackedVector3Array
 	var thin := false
 	var grounded := false
+	var hangs_freely := false
+	var placement_bounds := AABB()
 
 
 var _world := World3D.new()
@@ -63,8 +60,11 @@ func _run() -> void:
 	_query.collision_mask = 1
 	_ray.hit_back_faces = true
 	_check_geometry_queries()
+	_check_placement_rules()
 
-	for path in _room_paths(ROOM_DIR):
+	var room_paths := _room_paths(ROOM_DIR)
+	room_paths.append(COLUMN_HALL)
+	for path in room_paths:
 		var scene := load(path) as PackedScene
 		var room := scene.instantiate() as PoiRoom if scene != null else null
 		if room == null:
@@ -75,6 +75,13 @@ func _run() -> void:
 		room.free()
 	if _rooms_checked == 0:
 		_error("No authored rooms found")
+
+	_location = "furniture catalog"
+	for path in _room_paths(FURNITURE_DIR):
+		var model := (load(path) as PackedScene).instantiate() as Node3D
+		root.add_child(model)
+		_audit_model(model, model)
+		model.free()
 
 	for seed in SEEDS:
 		await _build(seed, &"bunker", "seed %d" % seed)
@@ -90,9 +97,18 @@ func _run() -> void:
 	assets.sort()
 	for asset in assets:
 		print("UNCLASSIFIED placement | ", asset)
+	var single_model := 0
+	var crates := 0
+	for check in counts:
+		if check in ["origin", "collision", "visual", "scale", "placement-data"]:
+			single_model += counts[check]
+		elif check.begins_with("crate-"):
+			crates += counts[check]
 	print("BUNKER AUDIT rooms=%d models=%d crates=%d loose_items=%d findings=%d errors=%d %s" % [
 		_rooms_checked, _checked_models.size(), _crates_checked, _loose_checked, keys.size(),
 		_audit_errors, JSON.stringify(counts, "", true)])
+	print("BUNKER AUDIT single_model=%d room=%d crate=%d unclassified=%d" %
+		[single_model, keys.size() - single_model - crates, crates, assets.size()])
 	PhysicsServer3D.free_rid(_visual)
 	PhysicsServer3D.free_rid(_target)
 	quit(1 if _audit_errors else 0)
@@ -142,14 +158,14 @@ func _build(seed: int, profile: StringName, label: String) -> void:
 				_error("Cannot locate %s in %s" % [entrance.name, label])
 				continue
 			if not doors_by_room.has(room): doors_by_room[room] = []
-			doors_by_room[room].append(_door(str(entrance.name), room.global_transform.affine_inverse() * threshold, Vector2(size.x, size.y)))
+			doors_by_room[room].append(Rules.Doorway.new(str(entrance.name), room.global_transform.affine_inverse() * threshold, Vector2(size.x, size.y)))
 
 	for index in bunker.rooms.size():
 		var room := bunker.rooms[index]
 		var doors: Array = doors_by_room.get(room, [])
 		for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
 			if InteriorLayout.used(bunker.layout, index, str(socket.socket_id)):
-				doors.append(_door(str(socket.socket_id), room.socket_transform(socket), socket.opening))
+				doors.append(Rules.Doorway.new(str(socket.socket_id), room.socket_transform(socket), socket.opening))
 		_audit_room(room, "%s %s" % [label, room.name], items_by_room.get(room, []), doors)
 
 	# Audit the production maintenance stairwell when this seed exposes its branch.
@@ -177,6 +193,11 @@ func _audit_room(room: PoiRoom, location: String, objects: Array = [], open_door
 	var shell := room.get_node("Visuals")
 	var room_meshes := _meshes(room, room_space)
 	var wall_shapes := _shapes(collision, room_space)
+	var geometry := Rules.RoomGeometry.new()
+	geometry.footprint = room.footprint
+	geometry.ceiling_y = room.clear_height
+	for wall in wall_shapes:
+		if wall.shape is BoxShape3D: geometry.walls.append(wall.bounds)
 	var furniture := {}
 	var models: Array[Node] = furnishings.get_children()
 	for child in shell.get_children():
@@ -191,33 +212,49 @@ func _audit_room(room: PoiRoom, location: String, objects: Array = [], open_door
 		_audit_model(model, room)
 		if model is BunkerCache:
 			_crates_checked += 1
-			_audit_wall(model, room, meshes, wall_shapes, true)
+			_audit_crate_wall(model, room, meshes, geometry)
 		elif model is Item:
 			_loose_checked += 1
 		else:
-			var placement := str(model.get_meta("bunker_audit_placement", ""))
+			var placement := Rules.data_for(model)
 			var asset := model.scene_file_path.get_file().get_basename()
-			if placement == "wall_backed" or (placement.is_empty() and asset.begins_with("wall_")):
-				_audit_wall(model, room, meshes, wall_shapes, false)
-			elif placement.is_empty() and model.get_parent() == furnishings:
+			if placement != null:
+				var pose := room_space * model.global_transform
+				for issue in Rules.mount_issues(placement, pose, geometry, CONTACT, FACING_TOLERANCE):
+					_add(issue, model, room, "placement requires " + issue.trim_suffix("-gap").trim_suffix("-facing") + " contact and alignment")
+			elif model.get_parent() == furnishings:
 				_unclassified[asset if not asset.is_empty() else _name(model)] = true
 
 	var half := room.footprint * 0.5
 	for part in room_meshes:
 		var box := part.bounds
+		var model: Node = part.node
+		while model != null and model != room:
+			var placement := Rules.data_for(model)
+			if placement != null:
+				part.placement_bounds = room_space * model.global_transform * placement.bounds
+				part.hangs_freely = Rules.hangs_freely(placement, model, part.node)
+				break
+			model = model.get_parent()
 		var excess := maxf(maxf(-half.x - box.position.x, box.end.x - half.x),
 			maxf(-half.y - box.position.z, box.end.z - half.y))
 		if excess > FOOTPRINT_TOLERANCE:
 			_add("footprint", part.node, room, "extends %.3f m beyond footprint" % excess)
 		# Anchor base-level shell meshes against real foundation collision. Procedural
 		# rooms batch structural meshes, so collision node names need not match.
-		if shell.is_ancestor_of(part.node) or collision.is_ancestor_of(part.node):
+		if model == room and (shell.is_ancestor_of(part.node) or collision.is_ancestor_of(part.node)):
 			if box.position.y <= CONTACT and box.end.y >= -CONTACT:
 				for foundation in wall_shapes:
 					if foundation.bounds.position.y > CONTACT or foundation.bounds.end.y < -CONTACT: continue
 					if _touches(part, foundation):
 						part.grounded = true
 						break
+		elif model != null and model != room and not part.hangs_freely:
+			var placement := Rules.data_for(model)
+			for support in wall_shapes:
+				if _mount_surface(placement, support.bounds, geometry) and _touches(part, support):
+					part.grounded = true
+					break
 		for surface in part.node.mesh.get_surface_count():
 			if part.node.get_active_material(surface) == null:
 				_add("material", part.node, room, "surface %d has no active material" % surface)
@@ -227,9 +264,17 @@ func _audit_room(room: PoiRoom, location: String, objects: Array = [], open_door
 	var doors: Array = open_doors if open_doors != null else []
 	if open_doors == null:
 		for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
-			doors.append(_door(str(socket.socket_id), room.socket_transform(socket), socket.opening))
-	for door: Door in doors:
+			doors.append(Rules.Doorway.new(str(socket.socket_id), room.socket_transform(socket), socket.opening))
+	for door: Rules.Doorway in doors:
 		_audit_door(room, door, room_meshes, wall_shapes, furniture)
+
+
+func _mount_surface(data: PoiFurniturePlacement, bounds: AABB, room: Rules.RoomGeometry) -> bool:
+	if Rules.requires_floor(data) and absf(bounds.end.y - room.floor_y) <= CONTACT:
+		return true
+	if data.type == PoiFurniturePlacement.Type.CEILING_HUNG and absf(bounds.position.y - room.ceiling_y) <= CONTACT:
+		return true
+	return Rules.requires_wall(data) and bounds.size.y > minf(bounds.size.x, bounds.size.z)
 
 
 func _audit_support(room: PoiRoom, meshes: Array[Piece]) -> void:
@@ -243,7 +288,7 @@ func _audit_support(room: PoiRoom, meshes: Array[Piece]) -> void:
 	var supported := _grounded(meshes, edges, false)
 	var thin_supported := _grounded(meshes, edges, true)
 	for i in meshes.size():
-		if supported.has(i): continue
+		if supported.has(i) or meshes[i].hangs_freely: continue
 		var part := meshes[i]
 		var detail := "contact chain uses a support narrower than %.0f mm" % (MIN_SUPPORT_WIDTH * 1000)
 		if not thin_supported.has(i): detail = "no measured contact chain to the room foundation"
@@ -302,11 +347,11 @@ func _audit_overlaps(room: PoiRoom, furniture: Dictionary, shell: Array[Piece]) 
 			var other: Node3D = models[j]
 			var depth := _penetration(shapes, furniture[other])
 			if depth > PENETRATION:
-				_add("overlap", model, room, "%s and %s overlap %.3f m" % [_path(room, model), _path(room, other), depth], false, other)
+				_add("overlap", model, room, "%s and %s overlap %.3f m" % [_path(room, model), _path(room, other), depth], false)
 		for wall in shell:
 			var depth := _penetration(shapes, [wall])
 			if depth > PENETRATION:
-				_add("shell-overlap", model, room, "%s overlaps %s by %.3f m" % [_path(room, model), _path(room, wall.node), depth], false, wall.node)
+				_add("shell-overlap", model, room, "%s overlaps %s by %.3f m" % [_path(room, model), _path(room, wall.node), depth], false)
 
 
 func _penetration(a: Array[Piece], b: Array[Piece]) -> float:
@@ -314,75 +359,62 @@ func _penetration(a: Array[Piece], b: Array[Piece]) -> float:
 	for x in a:
 		for y in b:
 			if not x.bounds.intersects(y.bounds): continue
-			_set_body(_target, [y])
-			_query.shape = x.shape
-			_query.transform = x.pose
+			var overlap := x.bounds.intersection(y.bounds).size
+			var bounds_depth := minf(overlap.x, minf(overlap.y, overlap.z))
+			var query_part := x
+			var target_part := y
+			if x.shape is ConcavePolygonShape3D:
+				if y.shape is ConcavePolygonShape3D:
+					# Use a conservative occupied envelope when both colliders are triangle surfaces.
+					depth = maxf(depth, bounds_depth)
+					continue
+				query_part = y
+				target_part = x
+			_set_body(_target, [target_part])
+			_query.shape = query_part.shape
+			_query.transform = query_part.pose
 			var points := _world.direct_space_state.collide_shape(_query, 8)
 			for i in range(0, points.size(), 2):
-				depth = maxf(depth, points[i].distance_to(points[i + 1]))
+				depth = maxf(depth, minf(bounds_depth, points[i].distance_to(points[i + 1])))
 	return depth
 
 
-func _door(id: String, pose: Transform3D, opening: Vector2) -> Door:
-	var door := Door.new()
-	door.id = id
-	door.pose = pose
-	door.opening = opening
-	return door
-
-
-func _audit_door(room: PoiRoom, door: Door, meshes: Array[Piece], shell: Array[Piece], furniture: Dictionary) -> void:
+func _audit_door(room: PoiRoom, door: Rules.Doorway, meshes: Array[Piece], shell: Array[Piece], furniture: Dictionary) -> void:
+	var clearance := door.volume(PENETRATION)
 	var box := BoxShape3D.new()
-	box.size = Vector3(door.opening.x, door.opening.y, DOOR_DEPTH) - Vector3.ONE * (2 * PENETRATION)
-	var pose := door.pose * Transform3D(Basis.IDENTITY, Vector3(0, door.opening.y / 2, DOOR_DEPTH / 2))
-	var bounds := pose * AABB(-box.size / 2, box.size)
+	box.size = clearance.size
+	var pose := door.pose * Transform3D(Basis.IDENTITY, clearance.get_center())
+	var bounds := door.pose * clearance
 	var solids: Array[Piece] = shell.duplicate()
 	for shapes: Array[Piece] in furniture.values(): solids.append_array(shapes)
-	for part in meshes + solids:
+	var parts := solids.duplicate()
+	for part in meshes:
+		if part.placement_bounds.has_volume() and not bounds.intersects(part.placement_bounds.grow(PENETRATION)):
+			continue
+		if Rules.occupies_doorway(part.bounds.end.y - door.pose.origin.y, false, ANKLE_HEIGHT):
+			parts.append(part)
+	for part in parts:
 		if not bounds.intersects(part.bounds): continue
 		_set_body(_target, [part])
 		if not _intersections(box, pose).is_empty():
 			_add("door", part.node, room, "enters %s clearance volume" % door.id)
 
 
-func _audit_wall(model: Node3D, room: PoiRoom, meshes: Array[Piece], walls: Array[Piece], crate: bool) -> void:
+func _audit_crate_wall(model: Node3D, room: PoiRoom, meshes: Array[Piece], geometry: Rules.RoomGeometry) -> void:
 	if meshes.is_empty(): return
-	var bounds := _bounds(meshes)
-	var half := room.footprint * 0.5
-	var gap := INF
-	var inward := Vector3.ZERO
-	for wall in walls:
-		var slab := wall.bounds
-		if not wall.shape is BoxShape3D: continue
-		for axis in [Vector3.AXIS_X, Vector3.AXIS_Z]:
-			var tangent := Vector3.AXIS_Z if axis == Vector3.AXIS_X else Vector3.AXIS_X
-			if slab.size[axis] >= minf(slab.size.y, slab.size[tangent]): continue
-			var boundary := half.x if axis == Vector3.AXIS_X else half.y
-			for side in [-1, 1]:
-				var edge: float = slab.position[axis] if side < 0 else slab.end[axis]
-				if absf(edge - side * boundary) > CONTACT: continue
-				if bounds.end.y <= slab.position.y or bounds.position.y >= slab.end.y: continue
-				if bounds.end[tangent] <= slab.position[tangent] or bounds.position[tangent] >= slab.end[tangent]: continue
-				var separation: float = bounds.position[axis] - slab.end[axis] if side < 0 else slab.position[axis] - bounds.end[axis]
-				if absf(separation) >= absf(gap): continue
-				gap = separation
-				inward = Vector3.ZERO
-				inward[axis] = -side
-	var prefix := "crate" if crate else "wall"
-	if not is_finite(gap):
-		_add(prefix + "-gap", model, room, "no boundary wall beside the model")
+	var wall := Rules.nearest_wall(_bounds(meshes), geometry, CONTACT)
+	if not is_finite(wall.gap):
+		_add("crate-gap", model, room, "no boundary wall beside the model")
 		return
-	if absf(gap) > CONTACT:
-		_add(prefix + "-gap", model, room, "nearest wall gap %.3f m" % gap)
-	if crate or model.has_meta("bunker_audit_front"):
-		var front: Vector3 = model.get_meta("bunker_audit_front", Vector3.BACK)
-		var forward := (room.global_basis.inverse() * model.global_basis * front).normalized()
-		var angle := forward.angle_to(inward)
-		if angle > FACING_TOLERANCE:
-			_add(prefix + "-facing", model, room, "front is %.1f degrees from inward normal" % rad_to_deg(angle))
+	if absf(wall.gap) > CONTACT:
+		_add("crate-gap", model, room, "nearest wall gap %.3f m" % wall.gap)
+	var forward := (room.global_basis.inverse() * model.global_basis * Vector3.BACK).normalized()
+	var angle := forward.angle_to(wall.inward)
+	if angle > FACING_TOLERANCE:
+		_add("crate-facing", model, room, "front is %.1f degrees from inward normal" % rad_to_deg(angle))
 
 
-func _audit_model(model: Node3D, room: PoiRoom) -> void:
+func _audit_model(model: Node3D, room: Node3D) -> void:
 	var asset := model.scene_file_path
 	if asset.is_empty(): asset = room.scene_file_path + ":" + str(room.get_path_to(model))
 	if not model.scale.is_equal_approx(Vector3.ONE):
@@ -397,10 +429,20 @@ func _audit_model(model: Node3D, room: PoiRoom) -> void:
 	var old_scope := _scope
 	_scope = asset
 
+	var data := Rules.data_for(model)
+	if asset.begins_with(FURNITURE_DIR + "/"):
+		if data == null or not data.is_valid():
+			_add("placement-data", model, model, "missing or invalid furniture placement resource")
+		elif not data.bounds.grow(PENETRATION).encloses(bounds) or not bounds.grow(PENETRATION).encloses(data.bounds):
+			_add("placement-data", model, model, "placement bounds differ from measured visual bounds")
+		else:
+			_audit_loot_slots(model, data, shapes)
+	var origin := (model as Item).get_floor_placement_origin() if model is Item else Vector3.ZERO
 	if meshes.is_empty():
 		_add("visual", model, model, "no visible mesh")
-	elif bottom_centre.length() > ORIGIN_TOLERANCE:
-		_add("origin", model, model, "visual bottom centre %s m from root" % (bottom_centre.snapped(Vector3.ONE * 0.001)))
+	elif bottom_centre.distance_to(origin) > ORIGIN_TOLERANCE:
+		_add("origin", model, model, "placement origin %s differs from visual bottom centre %s" %
+			[origin, bottom_centre.snapped(Vector3.ONE * 0.001)])
 	if shapes.is_empty():
 		_add("collision", model, model, "no enabled physical collision shapes")
 	elif not meshes.is_empty():
@@ -408,9 +450,32 @@ func _audit_model(model: Node3D, room: PoiRoom) -> void:
 	_scope = old_scope
 
 
+func _audit_loot_slots(model: Node3D, data: PoiFurniturePlacement, shapes: Array[Piece]) -> void:
+	if data.loot_slots.is_empty(): return
+	_set_body(_target, shapes)
+	var box := BoxShape3D.new()
+	_ray.collision_mask = 1
+	for index in data.loot_slots.size():
+		var slot := data.loot_slots[index]
+		var base := slot.get_center()
+		base.y = slot.position.y
+		_ray.from = base + Vector3.UP * PENETRATION
+		_ray.to = base - Vector3.UP * PENETRATION
+		box.size = slot.size - Vector3.ONE * (2.0 * PENETRATION)
+		if (_world.direct_space_state.intersect_ray(_ray).is_empty()
+				or not _intersections(box, Transform3D(Basis.IDENTITY, slot.get_center())).is_empty()):
+			_add("placement-data", model, model, "loot slot %d needs a clear envelope on a solid surface" % index)
+
+
 func _compare_surfaces(model: Node3D, meshes: Array[Piece], shapes: Array[Piece]) -> void:
 	_set_body(_target, shapes)
 	_set_body(_visual, meshes)
+	# Convex rigid-body pieces approximate small recesses and edge bevels.
+	# Measure nearby geometry in 3D so a ray grazing a bevel doesn't report
+	# the full thickness of the item as the discrepancy.
+	var item_tolerance := minf(COLLISION_TOLERANCE, _bounds(meshes).size.length() * 0.06)
+	var contact_probe := SphereShape3D.new()
+	contact_probe.radius = item_tolerance
 	var bounds := _bounds(meshes).merge(_bounds(shapes)).grow(COLLISION_TOLERANCE)
 	var max_gap := 0.0
 	var mesh_only := 0
@@ -435,12 +500,24 @@ func _compare_surfaces(model: Node3D, meshes: Array[Piece], shapes: Array[Piece]
 					var mesh_hit := _world.direct_space_state.intersect_ray(_ray)
 					if mesh_hit.is_empty() and shape_hit.is_empty(): continue
 					total += 1
-					if shape_hit.is_empty(): mesh_only += 1
+					if model is Item:
+						if _misses_surface(mesh_hit, shape_hit, contact_probe, 1): mesh_only += 1
+						if _misses_surface(shape_hit, mesh_hit, contact_probe, 2): shape_only += 1
+					elif shape_hit.is_empty(): mesh_only += 1
 					elif mesh_hit.is_empty(): shape_only += 1
 					else: max_gap = maxf(max_gap, shape_hit.position.distance_to(mesh_hit.position))
 	if max_gap > COLLISION_TOLERANCE or mesh_only > 0 or shape_only > 0:
 		_add("collision", model, model, "%d sampled rays, %d visual only, %d collision only, paired gap max %.3f m" %
 			[total, mesh_only, shape_only, max_gap])
+
+
+func _misses_surface(hit: Dictionary, other: Dictionary, probe: SphereShape3D, mask: int) -> bool:
+	if hit.is_empty() or (not other.is_empty() and hit.position.distance_to(other.position) <= probe.radius):
+		return false
+	_query.collision_mask = mask
+	var missing := _intersections(probe, Transform3D(Basis.IDENTITY, hit.position)).is_empty()
+	_query.collision_mask = 1
+	return missing
 
 
 func _meshes(owner: Node3D, relative: Transform3D) -> Array[Piece]:
@@ -522,6 +599,30 @@ func _check_geometry_queries() -> void:
 		_error("Geometry probe did not measure the known 0.1 m overlap")
 
 
+func _check_placement_rules() -> void:
+	var room := Rules.RoomGeometry.new()
+	room.footprint = Vector2(6, 6)
+	room.ceiling_y = 3.0
+	var door_pose := Transform3D(Basis.IDENTITY, Vector3(0, 0, -3))
+	room.doorways.append(Rules.Doorway.new("test", door_pose, Vector2(1.0, 2.0)))
+	var data := PoiFurniturePlacement.new()
+	data.bounds = AABB(Vector3(-0.5, 0, -0.25), Vector3(1, 1.5, 0.5))
+	data.front_clearance = 0.75
+	data.row_spacing = 0.2
+	if not Rules.placement_issues(data, Transform3D.IDENTITY, room, CONTACT, PENETRATION, FACING_TOLERANCE).is_empty():
+		_error("Placement probe rejected a supported, unobstructed table")
+	var raised := Transform3D(Basis.IDENTITY, Vector3(0, 0.1, -2))
+	var issues := Rules.placement_issues(data, raised, room, CONTACT, PENETRATION, FACING_TOLERANCE)
+	if not ("floor-gap" in issues and "door" in issues):
+		_error("Placement probe missed a floating table in a doorway")
+	room.obstacles.append(AABB(Vector3(-0.1, 0, 0.5), Vector3(0.2, 1, 0.2)))
+	issues = Rules.placement_issues(data, Transform3D.IDENTITY, room, CONTACT, PENETRATION, FACING_TOLERANCE)
+	if not "clearance" in issues or "overlap" in issues:
+		_error("Placement probe missed the table's front clearance")
+	if Rules.occupies_doorway(ANKLE_HEIGHT * 0.5, false, ANKLE_HEIGHT) or not Rules.occupies_doorway(0.0, true, ANKLE_HEIGHT):
+		_error("Doorway probe failed to distinguish floor decor from collision")
+
+
 func _body(layer: int) -> RID:
 	var body := PhysicsServer3D.body_create()
 	PhysicsServer3D.body_set_mode(body, PhysicsServer3D.BODY_MODE_STATIC)
@@ -575,16 +676,7 @@ func _path(owner: Node, node: Node) -> String:
 	return "/".join(path) if ancestor == owner else str(owner.get_path_to(node))
 
 
-func _excepted(check: String, node: Node, boundary: Node) -> bool:
-	while node != null:
-		if check in node.get_meta("bunker_audit_exceptions", []): return true
-		if node == boundary: break
-		node = node.get_parent()
-	return false
-
-
-func _add(check: String, node: Node, owner: Node, detail: String, add_path := true, other: Node = null) -> void:
-	if _excepted(check, node, owner) or (other != null and _excepted(check, other, owner)): return
+func _add(check: String, node: Node, owner: Node, detail: String, add_path := true) -> void:
 	var entry := "%s | %s | %s%s" % [check, _scope, _path(owner, node) + ": " if add_path else "", detail]
 	if not _findings.has(entry): _findings[entry] = PackedStringArray()
 	var locations: PackedStringArray = _findings[entry]

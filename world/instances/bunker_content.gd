@@ -125,7 +125,7 @@ static func _place_item(inside: Node3D, item: Item, identity: String, floor_poin
 	var state := item.capture_item_state()
 	ItemState.set_identity(state, identity)
 	item.restore_item_state(state)
-	item.global_position = floor_point + Vector3.UP * (0.02 - item.get_placement_bounds().position.y)
+	item.global_position = floor_point + Vector3.UP * 0.02 - item.global_basis * item.get_floor_placement_origin()
 
 static func _shuffled(rooms: Array, rng: RandomNumberGenerator) -> Array:
 	var order := rooms.duplicate()

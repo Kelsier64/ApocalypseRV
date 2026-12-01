@@ -5,7 +5,7 @@
 [ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
 
 [sub_resource type="BoxShape3D" id="collision"]
-size = Vector3(0.157, 0.017, 0.019)
+size = Vector3(0.1484, 0.0152, 0.016)
 
 [sub_resource type="StandardMaterial3D" id="plastic"]
 albedo_color = Color(0.40, 0.48, 0.33, 1)
@@ -62,7 +62,7 @@ glowing_material = SubResource("glow")
 hold_rotation = Vector3(0, -48, -14)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-position = Vector3(-0.003, 0, 0)
+position = Vector3(0.0037, 0, 0)
 shape = SubResource("collision")
 
 [node name="GlowSurface" type="MeshInstance3D" parent="."]
