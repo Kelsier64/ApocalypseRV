@@ -1190,9 +1190,9 @@ func check_wrap_contacts(carry: Node, held: Item, note: String) -> void:
 	var center := held.to_global(carry.wrap_tube.get_center())
 	var palm := carry_palm(side)
 	var palm_normal := posed.z if side == "R" else -posed.z
-	check(palm_normal.dot((center - palm).normalized()) > .9, "Wrap palm faces the tube: " + note)
-	check(visible_surface_distance(held, palm) < .015, "Wrap palm contacts the visible item: " + note)
 	var cylinder_axis := held.global_basis[carry.wrap_axis].normalized()
+	check(palm_normal.dot((center - palm).slide(cylinder_axis).normalized()) > .9, "Wrap palm faces the tube: " + note)
+	check(visible_surface_distance(held, palm) < .015, "Wrap palm contacts the visible item: " + note)
 	var faces := PackedVector3Array()
 	for mesh: MeshInstance3D in held.find_children("*", "MeshInstance3D", true, false):
 		if mesh.mesh == null or not mesh.is_visible_in_tree() or mesh.is_queued_for_deletion(): continue
