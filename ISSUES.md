@@ -9,13 +9,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Use four fields per issue.** Record the symptom, reproduction (command, scene, seed, and commit), attempts, and unknowns. State when something was untried or could not be reproduced. Avoid guessing at the cause.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message.
 
-## RV Audio Testing Occasionally Crashes at End
-
-- **Symptom.** `test_rv_audio` and `test_rv_handling` have printed PASS locally and then exited with access violation `0xC0000005` (`-1073741819`). CI at `80e239c` and `391d93e` also recorded this exit code for `test_rv_audio`. See [issue #75](https://github.com/Kelsier64/ApocalypseRV/issues/75).
-- **Reproduction.** At `138700a2`, on Windows build 26300 with Godot `4.7.2.stable.official.ed1daf0bf`, both tests passed 40/40 launches with `godot --headless --path . --log-file <log> -s res://tests/<test>.gd --fixed-fps 60`. Each launch required a PASS marker and exit code 0. At `73b064a`, the audio test crashed 2/40 times and the handling test 5/40 times. At `391d93e`, the handling test ran 12 times without a crash.
-- **Tried.** Stopping the audio source pool, clearing streams, retaining scripts, changing `SoundLoop` to composition, and removing distance preset resources failed to resolve the crash consistently. At `138700a2`, both tests also passed 8/8 launches under the Windows debugger with `--verbose`. A control process confirmed that the debugger could capture a stack and minidump for `0xC0000005`. The [CI #338 artifact](https://github.com/Kelsier64/ApocalypseRV/actions/runs/45014146919/artifacts/14751845288) confirms that the handling test at `f37f24bd` printed PASS before exiting with `0xC0000005`. It contains test logs and results without a native stack or dump.
-- **Unknown.** The cause and whether both tests hit the same native fault.
-
 ## T1 Trailer Silent Driving Check Can Fail
 
 - **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
