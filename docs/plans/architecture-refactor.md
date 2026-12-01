@@ -24,7 +24,7 @@
 | 檔案 | 切片 | 乾淨度 | 測試覆蓋 |
 |---|---|---|---|
 | `equipment/tablet_ui.gd` | 已完成：與 `training_terminal_ui.gd` 共用[終端元件工廠](../../equipment/terminal_components.gd) | 乾淨 | [無頭 UI 測試](../../tests/test_terminal_ui.gd)比對兩套終端的結構指紋 |
-| `rv/chassis.gd` | 撞擊處理（`_integrate_forces`、懸吊撞擊取樣、`queue_*_impact`、`_settle_vehicle_impact`）抽成獨立元件，沿用 drivetrain／crash_damage 的模式 | 乾淨，只共用 4 個變數 | 間接；先補撞樹與撞怪的測試 |
+| `rv/chassis.gd` | [RVImpact](../../rv/impact.gd) 抽取完成。元件負責車身接觸、樹木與怪物撞擊、懸吊取樣及撞擊結算。Chassis 轉接物理回呼與對外介面 | 沿用 drivetrain／crash_damage 的元件模式 | [撞擊迴歸測試](../../tests/test_rv_impact.gd) 涵蓋倒樹、保留速度與損傷、怪物接觸參數及落地懸吊損傷 |
 | `enemies/slender_speaker/slender_speaker.gd` | 抓取與處決抽成 RefCounted helper，沿用既有 `update(actor, ...)` 模式 | 中等 | `test_slender_speaker_acquisition` 直接呼叫約 23 個私有方法，要加轉接或改測試 |
 | `enemies/monster.gd` | 選敵併入既有的 `enemies/combat_targeting.gd` | 中等 | 偏薄；先補選敵測試 |
 | `player/player.gd` | 爬梯抽成 `PlayerLadder` | 中等 | `test_moving_rv_climbing`、`test_item_player`、`test_pistol` |
