@@ -48,4 +48,4 @@ func _break_tree(shape: CollisionShape3D, direction: Vector3, vehicle_position: 
 	batch_node.multimesh.set_instance_transform(entry.index, Transform3D(Basis.from_scale(Vector3.ZERO), pose.origin))
 	TreeFall.spawn(fallen, direction, vehicle_position, is_shrub)
 	var chunk := get_parent() as ChunkGenerator
-	if chunk != null and not is_shrub: TreeImpact.navigation_changed(chunk, to_global(point))
+	if chunk != null and not is_shrub: TreeImpact.navigation_changed(chunk, to_global(point), shape.get_meta("tree_id", ""))

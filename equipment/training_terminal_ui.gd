@@ -2,7 +2,7 @@ extends CanvasLayer
 ## English tutorial pages, kept separate from rvctl and its command authority.
 signal close_requested
 signal current_conditions_visible(stage: int)
-const FRAME = preload("res://equipment/terminal_panel.gd")
+const COMPONENTS = preload("res://equipment/terminal_components.gd")
 const MANUAL = preload("res://equipment/training_manual.gd")
 const BOOT = preload("res://equipment/training_terminal_boot.gd")
 const PAGE_IDS := ["conditions", "steps", "reference", "manual"]
@@ -45,36 +45,28 @@ func _ready() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 20)
 	_body = VBoxContainer.new()
-	_body.add_theme_constant_override("separation", 12)
+	_body.add_theme_constant_override("separation", COMPONENTS.PAGE_SPACING)
 	margin.add_child(_body)
-	label(_body, "training / CIVIL DEFENSE", RVTerminalTheme.CYAN)
-	_title = label(_body, "Training terminal")
+	COMPONENTS.label(_body, "training / CIVIL DEFENSE", RVTerminalTheme.CYAN)
+	_title = COMPONENTS.label(_body, "Training terminal")
 	var navigation := HFlowContainer.new()
 	_body.add_child(navigation)
 	for index in PAGE_IDS.size():
 		var id: String = PAGE_IDS[index]
-		var button := Button.new()
-		button.text = "[ F%d %s ]" % [index + 1, PAGE_NAMES[index]]
-		button.custom_minimum_size.y = 40
-		button.pressed.connect(select_page.bind(id))
-		navigation.add_child(button)
-		controls[id] = button
-		button.focus_entered.connect(_focus_button.bind(button, true))
-		button.focus_exited.connect(_focus_button.bind(button, false))
-		_focus_button(button, false)
-	_conditions = label(_page("conditions", "Current conditions"), "")
-	_steps = label(_page("steps", "Procedure"), "")
-	_reference = label(_page("reference", "Controls"), "")
+		controls[id] = COMPONENTS.button(navigation, "F%d %s" % [index + 1, PAGE_NAMES[index]], select_page.bind(id))
+	_conditions = COMPONENTS.label(_page("conditions", "Current conditions"), "")
+	_steps = COMPONENTS.label(_page("steps", "Procedure"), "")
+	_reference = COMPONENTS.label(_page("reference", "Controls"), "")
 	var manual_body := _page("manual", "Survival manual")
 	_search = LineEdit.new()
 	_search.placeholder_text = "Search manual"
 	_search.context_menu_enabled = false
 	_search.text_changed.connect(_refresh_manual.unbind(1))
 	manual_body.add_child(_search)
-	_manual = label(manual_body, "")
+	_manual = COMPONENTS.label(manual_body, "")
 	# Keep keyboard guidance outside page/container minimum-size negotiation.
 	# Pages may scroll, but their content cannot displace the viewport footer.
-	var footer := label(_screen, "F1-F4 Pages   Tab Focus   Enter Select   Esc Close", RVTerminalTheme.DIM)
+	var footer := COMPONENTS.label(_screen, "F1-F4 Pages   Tab Focus   Enter Select   Esc Close", RVTerminalTheme.DIM)
 	footer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	footer.offset_left = 20
 	footer.offset_right = -20
@@ -88,39 +80,10 @@ func _ready() -> void:
 	UILayout.attach(self, _boot)
 	select_page("conditions", false)
 
-func label(parent: Node, text: String, color: Color = RVTerminalTheme.INK) -> Label:
-	var result := Label.new()
-	result.text = text
-	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	result.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	result.add_theme_color_override("font_color", color)
-	parent.add_child(result)
-	return result
-
 func _page(id: String, heading: String) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	_body.add_child(scroll)
+	var scroll := COMPONENTS.scroll_page(_body)
 	_pages[id] = scroll
-	var frame := PanelContainer.new()
-	frame.set_script(FRAME)
-	frame.heading = heading
-	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(frame)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	frame.add_child(content)
-	return content
-
-func _focus_button(button: Button, focused: bool) -> void:
-	for color in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(color, RVTerminalTheme.BACKGROUND if focused else RVTerminalTheme.INK)
-	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, RVTerminalTheme.style(RVTerminalTheme.AMBER if focused else Color.TRANSPARENT))
+	return COMPONENTS.panel(scroll, heading, COMPONENTS.PAGE_SPACING)
 
 func on_open() -> void:
 	_session += 1

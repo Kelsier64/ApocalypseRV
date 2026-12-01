@@ -5,6 +5,7 @@ const PROFILE: InteriorProfile = preload("res://world/instances/catalog/bunker.t
 const WALL = preload("res://world/poi_kit/materials/bunker/concrete.tres")
 const DARK_ADAPTATION_PROFILE: DarkAdaptationProfile = preload("res://world/instances/interior_dark_adaptation.tres")
 const BUNKER_STAIR_ACCESS = preload("res://world/instances/bunker_stair_access.gd")
+const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility_placement.gd")
 var profile_id: StringName = &"bunker"
 var profile: InteriorProfile = PROFILE
 var exterior_area := 1000.0
@@ -15,6 +16,7 @@ var exit_door: PoiEntrance
 var link_doors: Dictionary = {}
 var link_return_transforms: Dictionary = {}
 var navigation: NavigationRegion3D
+var facility: BunkerFacility
 var cancelled := false
 var build_timeout_ms := 60000
 var room_count := 0
@@ -63,6 +65,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	navigation.name = "MegashelterGeometry" if profile_id == &"megashelter" else "BunkerGeometry"
 	add_child(navigation)
 	var dark_rooms: Array[String] = MegashelterInteriorLighting.dark_room_ids(layout, profile) if profile_id == &"megashelter" else BunkerLighting.dark_room_ids(layout, profile)
+	var facility_sources: Array[BunkerFacilityProp] = []
 	for i in layout.rooms.size():
 		var data: Dictionary = layout.rooms[i]
 		var definition := InteriorLayout.definition(layout, i, profile)
@@ -73,6 +76,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		rooms.append(room)
 		if profile_id == &"megashelter": MegashelterInteriorLighting.apply(room, definition, str(data.id) in dark_rooms)
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
+		if profile_id == &"bunker":
+			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
+			facility_sources.append_array(BUNKER_FACILITY_PLACEMENT.furnish(room, int(layout.seed), str(data.id)))
 		for socket in room.get_node("DoorSockets").get_children():
 			if not InteriorLayout.used(layout, i, str(socket.socket_id)): _seal(room, socket)
 		if profile_id == &"megashelter": room.call("finish_sealed_sockets", data.connections)
@@ -113,6 +119,11 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		if not content_reachable: return false
 	for actor in entities.get_children():
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
+	if profile_id == &"bunker":
+		facility = BunkerFacility.new()
+		facility.name = "Facility"
+		facility.sources = facility_sources
+		add_child(facility)
 	_add_map()
 	build_msec = Time.get_ticks_msec() - started
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])

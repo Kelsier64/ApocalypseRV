@@ -112,6 +112,8 @@ The guide records optional work. The departure sensor checks the original RV's a
 
 `OrientationRecovery.unlock_manual` updates live instances of the designated terminal, including held presentations, and the matching records in the player inventory, vehicle storage, dormant items, and saved interiors. It updates the unlock and completion fields while retaining identity, charge, and boot state.
 
+The training pages and searchable field manual use the shared terminal components. [Training terminal UI](../../equipment/training_terminal_ui.gd) · [Shared components](economy.md#terminal-ui)
+
 ### Save
 
 - `StartRun.capture` stores the phase and, at the tutorial base, bay-gate state and available tutorial progress. `StartRun.valid_state` accepts `preparing`, `started`, and `sealed`.

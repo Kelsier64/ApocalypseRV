@@ -84,7 +84,7 @@ godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashel
 | [building_kit_playground](../../tests/playgrounds/building_kit_playground.tscn) | Standalone [building kit](building-kit.md) reference building for appearance, scale, openings, and stairs | Production controls. Scenarios `Street`, `Store interior`, and `Upper landing`. The Playground tab in Esc switches to clay. |
 | [minor_poi_playground](../../tests/playgrounds/minor_poi_playground.tscn) | Standalone gallery of 18 production minor roadside POIs | Left/right select layout, N changes seed, F1 walk, F2 overview, F7 capture. `--capture-all`. |
 | [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) | Main world minor POI scheduling, terrain, and parking | `--seed=0 --cell=0` selects a site. F2 overview, F3 walk, F5 wheel-driven replay. `--replay`. |
-| [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) | Standalone production systems for multi-floor bunker generation, map, and carrying | F1 walk, F2 overview, F3 cutaway, F5 carry, R rebuild. `--rooms=12 --floors=3 --seed=42`. |
+| [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) | Multi-floor bunker generation, facility events, map, and carrying | Esc → Playground for facility cues. F1 walk, F2 overview, F3 cutaway, F5 carry, R rebuild. `--seed=42` for facility review. |
 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) | Main world bunker entrance, indoor instance, and return | F6 or `--replay` uses production E interactions to enter and return, F7 exterior, F8 capture. |
 | [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn) | Standalone production asset for the Megashelter exterior, growth modules, and parking | F2 exterior, F3 entrance, F4 walk, F5 next seed, F6 random seed, F7 weather/time, F8 modules, F10 wheel-driven replay. |
 | [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) | Main world Megashelter placement, grades, and parking | Defaults to `--world-seed=42 --row=1`. Add `--column=N` to select an ordinary off-road cell. F2 exterior, F3 entrance, F4 walk, F9 capture, F10 wheel-driven replay. `--replay`. |
@@ -475,6 +475,8 @@ In the bunker playground, F1 walks, F2 shows an overview, F3 cuts away the roof,
 For a direct jackpot check, run the bunker playground with `--seed=42 --art-inspect --inspect-room=r043`. Use the staged flashlight to find and pick up the full Oil Barrel. Use the main world instance playground to open a cache, leave the bunker through the entrance, and verify that a return visit preserves the cache contents.
 
 For Raker sight, launch `bunker_playground.tscn` with just `--seed=42` and press F1. A live Raker spawns in `r009` (`large_02`) on the entry floor. Approach from behind a wall or on another floor, step into view, then turn a corner and stay hidden. Check for no reaction through geometry, pursuit on sight, and a brief search at the last seen position before it gives up.
+
+For facility life, open Esc → Playground in the seed 42 bunker. Each event button closes the menu and takes you to a source. Listen for the cue's direction, distance, and room tail. Watch the fan spin up or coast to a stop, the PA indicator during static and speech, the pipe collar jolt, and the falling clamp or drop land by the puddle. Walk between rooms to see the tube and its light flicker together. Right-click a held flashlight to inspect a dark room.
 
 <a id="section-6"></a>
 

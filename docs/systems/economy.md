@@ -138,6 +138,10 @@ Cheating rules:
 
 ## Implementation contracts
 
+### Terminal UI
+
+The tablet and training terminal share a component factory for labels, buttons, panels, and scrolling pages. Both use the same theme, and each UI owns its page state and actions. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
+
 ### Energy settlement
 
 - `Chassis` calls `VehicleEnergy.step` each physics step. It accounts for engine fuel, charging, standby draw, equipment `step_work`, and lights in that order.
