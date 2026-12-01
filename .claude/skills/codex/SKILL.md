@@ -21,7 +21,7 @@ The working loop: discuss the task with the user until it is settled, then ask, 
 | "Where is X, how does it connect to Y", reviewing a diff or a plan | `read` | repo root, read-only |
 | Feature, bug fix, test, refactor, scene or 3D work, docs | `write` | worktree `.godot/agent-work/<topic>` on `codex/<topic>`, with the chosen landing path |
 
-Recommend doing it yourself for work that depends on this conversation's context and cannot be briefed in a page, and for one-line edits cheaper to do than to brief. Design discussion, the user's decisions and the hands-on handoff always stay with you. Split a large task into independent write tasks with separate topics and files; run them in parallel, never two on the same files.
+Recommend doing it yourself for work that depends on this conversation's context and cannot be briefed in a page, and for one-line edits cheaper to do than to brief. Design discussion, the user's decisions and the hands-on handoff always stay with you. Split a large task into independent write tasks with separate topics and files; run them in parallel, never two on the same files. Keep native crash investigation (attaching a debugger, reading dumps or process memory, parsing executables) for yourself: OpenAI's content filter stopped both 2026-12-01 Codex runs on issue #75 mid-task. Bisecting the trigger by measured exit codes and disabled systems worked without a debugger.
 
 ## Brief
 

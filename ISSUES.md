@@ -9,13 +9,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Use four fields per issue.** Record the symptom, reproduction (command, scene, seed, and commit), attempts, and unknowns. State when something was untried or could not be reproduced. Avoid guessing at the cause.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message.
 
-## RV Audio Testing Occasionally Crashes at End
-
-- **Symptom.** `test_rv_audio` and `test_rv_handling` have printed PASS locally and then exited with access violation `0xC0000005` (`-1073741819`). CI at `80e239c` and `391d93e` also recorded this exit code for `test_rv_audio`. See [issue #75](https://github.com/Kelsier64/ApocalypseRV/issues/75).
-- **Reproduction.** At `138700a2`, on Windows build 26300 with Godot `4.7.2.stable.official.ed1daf0bf`, both tests passed 40/40 launches with `godot --headless --path . --log-file <log> -s res://tests/<test>.gd --fixed-fps 60`. Each launch required a PASS marker and exit code 0. At `73b064a`, the audio test crashed 2/40 times and the handling test 5/40 times. At `391d93e`, the handling test ran 12 times without a crash.
-- **Tried.** Stopping the audio source pool, clearing streams, retaining scripts, changing `SoundLoop` to composition, and removing distance preset resources failed to resolve the crash consistently. At `138700a2`, both tests also passed 8/8 launches under the Windows debugger with `--verbose`. A control process confirmed that the debugger could capture a stack and minidump for `0xC0000005`. The [CI #338 artifact](https://github.com/Kelsier64/ApocalypseRV/actions/runs/45014146919/artifacts/14751845288) confirms that the handling test at `f37f24bd` printed PASS before exiting with `0xC0000005`. It contains test logs and results without a native stack or dump.
-- **Unknown.** The cause and whether both tests hit the same native fault.
-
 ## Headless POI Mesh Errors Can Fail Passing Tests
 
 - **Symptom.** The runner fails a test that reaches its `PASS:` marker when Godot's dummy renderer logs `Parameter "m" is null` and `unimplemented base type encountered in renderer scene cull`. The stack starts at `POIConfig.instantiate_site()` during chunk generation.
@@ -26,9 +19,16 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 ## T1 Trailer Silent Driving Check Can Fail
 
 - **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
-- **Reproduction.** Full `scripts/test.ps1 -KeepGoing` runs on Godot 4.7.2 based on `ee78bb0c` failed with T1 variant 0 and seed 42, in both the UI physics and the SlenderSpeaker extraction worktrees. Both runs shared the machine with other parallel Godot runs.
-- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed at `ee78bb0c`, with the UI physics fix, and on the extraction branch.
-- **Unknown.** Which sampled condition shortened the silent driving interval in the full run, and whether machine load is the cause.
+- **Reproduction.** The full `scripts/test.ps1 -KeepGoing` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs.
+- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
+- **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
+
+## Streaming Benchmark Leaks Objects at Shutdown
+
+- **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.
+- **Reproduction.** On Windows with Godot 4.7.2, run `godot --headless --script res://scripts/benchmark_streaming.gd -- --fingerprint --profile-streaming` with the seed-42 benchmark from the performance experiment. The warning appeared with the benchmark harness on `36a53ef1` before any generation changes and again after them.
+- **Tried.** Waited for both navigation layers and freed each chunk and its host before exit. A verbose run with a log file still reproduced the warning. At `95dc2775`, the seed-42 bands 0 and 3 fixture with dynamic spawns disabled also reproduced it with the `LocalLights` autoload enabled and disabled, inside and outside the sandbox. Both bands published navigation and the process exited with code 0.
+- **Unknown.** Which objects are retained at shutdown and whether ordinary gameplay exits retain the same objects.
 
 ## Normal Dynamic Objects Are Not Removed at a Distance
 

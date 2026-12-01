@@ -2,6 +2,7 @@ extends RefCounted
 class_name BunkerLighting
 ## Version-2 room presentation. Keep this ranking stable for saved layouts.
 const DARK_FRACTION := 0.6
+const FAULT_CHANCE := 0.25
 const AMBIENT_ENERGY := 0.0
 const OFF_MATERIAL: Material = preload("res://world/poi_kit/materials/bunker/lamp_off.tres")
 
@@ -50,3 +51,52 @@ static func apply(room: PoiRoom, _definition: InteriorRoomDefinition, dark: bool
 			light.omni_attenuation = maxf(light.omni_attenuation, 1.6)
 	for child in room.find_children("LampTube*", "MeshInstance3D", true, false):
 		if dark: child.material_override = OFF_MATERIAL
+
+
+static func add_faults(room: PoiRoom, bunker_seed: int, room_id: String) -> void:
+	if room.get_meta(&"bunker_dark", false): return
+	var tubes := room.find_children("LampTube*", "MeshInstance3D", true, false)
+	for light: Light3D in room.find_children("*", "Light3D", true, false):
+		if not light.visible: continue
+		var rng := RandomNumberGenerator.new()
+		var key := "bunker-fault-v1:%d:%s:%s" % [bunker_seed, room_id, room.get_path_to(light)]
+		rng.seed = key.sha256_text().substr(0, 15).hex_to_int()
+		if rng.randf() >= FAULT_CHANCE: continue
+		var tube: MeshInstance3D
+		var nearest := 0.85
+		for candidate: MeshInstance3D in tubes:
+			var distance := light.global_position.distance_to(candidate.global_position)
+			if distance >= nearest: continue
+			tube = candidate
+			nearest = distance
+		light.set_meta(&"bunker_fault", true)
+		var lens: StandardMaterial3D
+		var emission := 0.0
+		if tube != null:
+			tubes.erase(tube)
+			lens = tube.get_active_material(0).duplicate()
+			emission = lens.emission_energy_multiplier
+		var energy := light.light_energy
+		var set_level := func(level: float):
+			light.light_energy = energy * level
+			light.visible = level > 0.0
+			if tube != null:
+				lens.emission_energy_multiplier = emission * level
+				tube.material_override = lens if level > 0.0 else OFF_MATERIAL
+		_flicker(light, set_level, rng, true)
+
+
+static func _flicker(light: Light3D, set_level: Callable, rng: RandomNumberGenerator, first: bool) -> void:
+	var tween := light.create_tween()
+	tween.tween_interval(rng.randf_range(1.5, 7.0) if first else rng.randf_range(9.0, 23.0))
+	# Short dips followed by a longer outage, like the roadside lamp's burst fault.
+	for i in rng.randi_range(2, 4):
+		var dip := rng.randf_range(0.18, 0.4)
+		tween.tween_method(set_level, 1.0, dip, 0.09)
+		tween.tween_interval(rng.randf_range(0.08, 0.19))
+		tween.tween_method(set_level, dip, 1.0, 0.1)
+		tween.tween_interval(rng.randf_range(0.24, 0.5))
+	tween.tween_method(set_level, 1.0, 0.0, 0.10)
+	tween.tween_interval(rng.randf_range(0.55, 1.25))
+	tween.tween_method(set_level, 0.0, 1.0, 0.38)
+	tween.finished.connect(_flicker.bind(light, set_level, rng, false))

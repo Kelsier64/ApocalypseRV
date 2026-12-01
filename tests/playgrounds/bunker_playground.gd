@@ -1,4 +1,15 @@
 extends Node3D
+const Event := BunkerFacilityProp.Event
+const FACILITY_BUTTONS := {
+	"Start fan": Event.FAN_START,
+	"Stop fan": Event.FAN_STOP,
+	"PA static": Event.PA_STATIC,
+	"PA broadcast": Event.PA_BROADCAST,
+	"Pipe knock": Event.PIPE_KNOCK,
+	"Falling clamp": Event.FALL,
+	"Drip": Event.DRIP,
+}
+
 var inside: PoiInterior
 var player: CharacterBody3D
 var status: Label
@@ -33,6 +44,15 @@ func _ready() -> void:
 	player = preload("res://player/player.tscn").instantiate()
 	inside.add_child(player)
 	player.transform = inside.spawn_transform()
+	get_node("/root/Sfx").set_listener_viewport(get_viewport(), inside.profile.reverb)
+	var controls := PlaygroundControls.new()
+	add_child(controls)
+	controls.section("Facility events")
+	controls.note("Each button takes you to its source and plays the cue. Use a flashlight in dark rooms.")
+	var buttons: Array = []
+	for label: String in FACILITY_BUTTONS:
+		buttons.append([label, _preview_facility.bind(FACILITY_BUTTONS[label])])
+	controls.buttons(buttons)
 	art_inspect = "--art-inspect" in OS.get_cmdline_user_args()
 	preview = Camera3D.new()
 	add_child(preview)
@@ -68,6 +88,65 @@ func _ready() -> void:
 	else:
 		encounter = BlackApparitionEncounter.attach_interior(inside, player)
 	if "--replay" in OS.get_cmdline_user_args(): _replay.call_deferred()
+
+func _preview_facility(event: BunkerFacilityProp.Event) -> bool:
+	if running: return false
+	var source: BunkerFacilityProp
+	var source_room: PoiRoom
+	var best := INF
+	for candidate in inside.facility.sources:
+		if event in [Event.FAN_START, Event.FAN_STOP]:
+			if candidate.kind != BunkerFacilityProp.Kind.FAN: continue
+			if not candidate.allows(Event.FAN_STOP if candidate.fan_running else Event.FAN_START): continue
+		elif not candidate.allows(event): continue
+		var room := candidate.get_parent().get_parent() as PoiRoom
+		var score := candidate.global_position.distance_to(player.global_position)
+		if room.get_meta(&"bunker_dark", false): score += 1000.0
+		if score >= best: continue
+		best = score
+		source = candidate
+		source_room = room
+	if source == null:
+		status.text = "Facility source unavailable. Try again or load a larger bunker."
+		return false
+	if event in [Event.FAN_START, Event.FAN_STOP]:
+		source.prepare_fan(event == Event.FAN_STOP)
+	player.close_settings()
+	player.camera.current = true
+	player.set_physics_process(true)
+	inspection_light.hide()
+	var aim := source.to_global(Vector3(0, 0.12, 0.16))
+	var view_distance := 2.25
+	if event in [Event.DRIP, Event.FALL]:
+		aim.y = source_room.global_position.y + 1.01
+		view_distance = 2.9
+	var spot := inside.navigation_anchor(inside.rooms.find(source_room))
+	var nav := inside.navigation.get_navigation_map()
+	var space := get_world_3d().direct_space_state
+	for lateral in [0.0, -0.9, 0.9, -1.8, 1.8]:
+		var preferred := source.to_global(Vector3(lateral, 0, view_distance))
+		preferred.y = source_room.global_position.y
+		var nearest := NavigationServer3D.map_get_closest_point(nav, preferred)
+		if nearest.distance_to(preferred) > 0.8: continue
+		var ray := PhysicsRayQueryParameters3D.create(
+			Vector3(nearest.x, preferred.y + 1.65, nearest.z), aim, 1)
+		if not space.intersect_ray(ray).is_empty(): continue
+		spot = nearest
+		spot.y = preferred.y
+		break
+	player.complete_world_transition(Transform3D(source_room.global_basis, spot + Vector3.UP * 0.08))
+	player.look_at(Vector3(aim.x, player.global_position.y, aim.z))
+	player.camera.look_at(aim)
+	if source_room.get_meta(&"bunker_dark", false):
+		if player.inventory.items.is_empty():
+			var torch := preload("res://props/flashlight.tscn").instantiate() as Item
+			inside.entities.add_child(torch)
+			torch.interact(player)
+		if not player._active_flashlight_state().get("on", false): player._toggle_flashlight()
+	var fired := inside.facility.trigger(event, source)
+	if fired:
+		print("BUNKER_FACILITY_PREVIEW: ", FACILITY_BUTTONS.find_key(event), " ", source_room.name)
+	return fired
 
 func _inspect_room(index: int) -> void:
 	inspect_index = posmod(index, inside.rooms.size())
@@ -148,3 +227,5 @@ func _input(event: InputEvent) -> void:
 func _exit_tree() -> void:
 	Input.action_release("move_forward")
 	Input.action_release("interact")
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null: sfx.set_listener_viewport(get_tree().root)

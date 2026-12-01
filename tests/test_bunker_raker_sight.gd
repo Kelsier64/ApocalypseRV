@@ -16,7 +16,8 @@ func _run() -> void:
 	seed(27)
 	await _check_room(true)
 	await _check_room(false)
-	if failures.is_empty(): print("PASS: bunker Raker sight, last-seen search and outdoor detection")
+	await _check_fixed_item_detour()
+	if failures.is_empty(): print("PASS: bunker Raker sight, last-seen search, outdoor detection and fixed Item detours")
 	quit(int(not failures.is_empty()))
 
 func _check_room(indoor: bool) -> void:
@@ -96,6 +97,34 @@ func _check_room(indoor: bool) -> void:
 	player.position = Vector3.RIGHT * raker.lose_interest_range * 2.0
 	await _ticks(4)
 	_check(raker.ai_state == Monster.State.WANDER, "Leaving the interest range ends pursuit even while hidden")
+	viewport.queue_free()
+	await process_frame
+
+func _check_fixed_item_detour() -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var raker := RAKER.instantiate() as Raker
+	viewport.add_child(raker)
+	raker.set_physics_process(false)
+	var body := raker.body_collision_shape
+	var bounds: AABB = body.transform * body.shape.get_debug_mesh().get_aabb()
+	raker.position.y = -bounds.position.y
+	var goal := raker.position + Vector3.RIGHT * 7.0
+	var floor := _box(viewport, StaticBody3D.new(), Vector3(4, -0.5, 1), Vector3(12, 1, 2.5))
+	var cargo := Item.new()
+	cargo.is_fixed = true
+	cargo.freeze = true
+	_box(viewport, cargo, Vector3(3, 1, 0), Vector3(1.2, 1.5, 1.25))
+	await _ticks(2)
+	var bypass: Vector3 = raker.item_detour.direction(raker, goal, Vector3.RIGHT)
+	_check(raker.item_detour.active and bypass.x > 0.0 and bypass.z > 0.0,
+		"The first detour uses the supported side of a fixed Item")
+	cargo.queue_free()
+	await _ticks(2)
+	_check(raker.item_detour.direction(raker, goal, Vector3.RIGHT) == Vector3.RIGHT and not raker.item_detour.active,
+		"Removing the Item immediately restores the original route")
+	floor.queue_free()
 	viewport.queue_free()
 	await process_frame
 

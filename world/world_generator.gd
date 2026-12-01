@@ -66,12 +66,12 @@ func _ready() -> void:
 		presentation.name = "OutdoorPresentation"
 		get_parent().add_child.call_deferred(presentation)
 
-func tree_navigation_changed(source: ChunkGenerator, point: Vector3) -> void:
+func tree_navigation_changed(source: ChunkGenerator, point: Vector3, tree_id: String) -> void:
 	for entry in active_chunks:
 		var chunk: ChunkGenerator = entry.node
 		if chunk == source: continue
 		if point.z <= -chunk.band * 150.0 + 5 and point.z >= -(chunk.band + 1) * 150.0 - 5:
-			chunk.request_navigation_rebuild()
+			chunk.request_navigation_rebuild(tree_id)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(player):

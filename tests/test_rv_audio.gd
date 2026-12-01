@@ -83,7 +83,10 @@ func _run() -> void:
 		if file.get_extension() != "tres": continue
 		var profile := load("res://world/instances/catalog".path_join(file)) as InteriorProfile
 		check(profile != null and profile.reverb != null, "%s names a room reverb preset" % file)
-		check(profile != null and profile.room_tone is AudioStreamOggVorbis and profile.room_tone.loop, "%s names a looping room tone" % file)
+		if profile != null and profile.profile_id == &"bunker":
+			check(profile.room_tone == null, "Bunker ambience comes from placed sources")
+		else:
+			check(profile != null and profile.room_tone is AudioStreamOggVorbis and profile.room_tone.loop, "%s names a looping room tone" % file)
 	var tone := load("res://assets/audio/ambience/room_hall.ogg") as AudioStream
 	sfx.set_listener_viewport(inside, hall, tone)
 	check(sfx.room_tone() == tone and not sfx.listening_outdoors(), "An interior listener carries its room tone")
@@ -183,7 +186,9 @@ func _run() -> void:
 	check(not engine_player.playing, "Cranking starts before the engine runs")
 	audio.engine_cue.stop()
 	audio._update_engine(0.4, Chassis.ENGINE_IDLE_RPM)
-	check(engine_player.playing and engine_player.stream is BusEngineStream, "The bus engine plays at idle")
+	check(engine_player.playing and engine_player.stream == audio.engine_stream, "The bus engine plays at idle")
+	# A scripted AudioStream mixed on the audio thread crashed process exit (issue #75).
+	check(audio.engine_stream.get_script() == null, "The bus engine stream is a plain engine class")
 	var idle_rpm: float = audio.sound_rpm()
 	var step := 1.0 / Engine.physics_ticks_per_second
 	for i in range(Engine.physics_ticks_per_second):
@@ -630,24 +635,24 @@ static func _cycle_gap(a: float, b: float) -> float:
 	return absf(fposmod(a - b + 0.5, 1.0) - 0.5)
 
 
-func _check_bus_loops(bank: BusEngineStream) -> void:
-	var width := bank.RPMS.size()
-	check(bank.BANK.format == AudioStreamWAV.FORMAT_16_BITS and not bank.BANK.stereo,
+func _check_bus_loops(bank: AudioStreamSynchronized) -> void:
+	var width := BusEngineStream.RPMS.size()
+	check(BusEngineStream.BANK.format == AudioStreamWAV.FORMAT_16_BITS and not BusEngineStream.BANK.stereo,
 		"The bus sample bank imports as uncompressed mono PCM16")
-	check(bank.stream_count == width * bank.PEDALS.size(), "Every dyno operating point has a loop")
+	check(bank.stream_count == width * BusEngineStream.PEDALS.size(), "Every dyno operating point has a loop")
 	var first := bank.get_sync_stream(0) as AudioStreamWAV
 	for i in range(bank.stream_count):
 		var loop := bank.get_sync_stream(i) as AudioStreamWAV
 		check(loop.loop_mode == AudioStreamWAV.LOOP_FORWARD and loop.loop_end == first.loop_end
 			and loop.loop_end > 0 and loop.data.size() == loop.loop_end * 2,
 			"Bus layers loop across matching four-stroke cycles")
-	var middle := lerpf(bank.RPMS[1], bank.RPMS[2], 0.5)
-	bank.set_operating_point(middle, bank.PEDALS[1] * 0.5)
+	var middle := lerpf(BusEngineStream.RPMS[1], BusEngineStream.RPMS[2], 0.5)
+	BusEngineStream.set_operating_point(bank, middle, BusEngineStream.PEDALS[1] * 0.5)
 	for i in range(bank.stream_count):
 		var expected := 0.25 if i in [1, 2, width + 1, width + 2] else 0.0
 		check(is_equal_approx(db_to_linear(bank.get_sync_stream_volume(i)), expected),
 			"RPM and pedal interpolate only the four adjacent dyno recordings")
-	bank.set_operating_point(bank.RPMS.back(), bank.PEDALS.back())
+	BusEngineStream.set_operating_point(bank, BusEngineStream.RPMS.back(), BusEngineStream.PEDALS.back())
 	check(is_zero_approx(bank.get_sync_stream_volume(bank.stream_count - 1)),
 		"Full throttle at redline plays the highest loaded recording at unity gain")
 

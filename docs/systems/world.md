@@ -122,8 +122,9 @@ Scenery only has appearance and collision, no resources or enemies:
 
 `ChunkGenerator.generate` is done in sequence: ground and collision → road surface → rivers and bridges → street lamps → static parts of road events (wrecked cars, spike strips) → site appearance → terrain features → forest → scattering → navigation → site supplies → fog.
 
-- Ongoing creation is frame-based: each time slice uses up `SLICE_BUDGET_USEC` and yields a frame. Single grid or collision construction cannot be interrupted, so this is the target, not the frame time limit.
-- Each chunk prints `build_ms` and `max_slice_ms`, `WorldGenerator.generation_times` keeps the most recent record.
+- Travel streaming prepares ground samples and mesh arrays on a worker using its own field query caches. It also prepares Megashelter facade arrays on a worker while the main thread builds roads and crossings. Outstanding jobs drain through scene changes and are joined at engine shutdown. Exterior placement checks the interior catalog path. Entering the site loads and validates its full interior profile.
+- The main thread creates meshes, collision and scene nodes. It yields after `SLICE_BUDGET_USEC` when a build step permits it. Single asset instantiation, mesh submission and collision creation can exceed the budget.
+- Each chunk prints its main-thread `build_ms` and `max_slice_ms`. `WorldGenerator.generation_times` keeps recent build times. The streaming benchmark separately reports worker elapsed time, scenery completion and navigation readiness.
 - `WorldField.surface(x, z)` combines the road, terrain, water, site grading, and terrain feature plans. Ground meshes and collision sample the shared field across seams. Navigation derives from collision, and scatter uses the triangulated `TerrainGrid`.
 
 ### Things that are generated only once
@@ -139,7 +140,7 @@ Scenery only has appearance and collision, no resources or enemies:
 - Each chunk bakes two navigation grids: one for general monsters, and one for Slender Speaker (independent navigation map `giant_navigation_map`). Both grids are published before `navigation_ready` is established.
 - Baking sources are static collision, and adds trees, bridges and site obstacles near the seams of adjacent chunks. These data come from a shared generation plan, and do not depend on whether neighboring chunks are loaded.
 - Breakable shrubs and light scenery are baked in `TreeImpact.SHRUB_LAYER`, and not included in navigation baking. RV adds this layer separately into its own collision mask.
-- After trees are knocked down, the chunk is re-baked (`request_navigation_rebuild`) with a short delay, and neighboring chunks near the seam are also updated.
+- After a forest trunk falls, its owning chunk and any affected seam neighbour drop that tree's triangles from their cached navigation source. The same 0.35-second timer coalesces impacts before both navigation layers bake in the background. A rebuild without a known tree ID captures static collision and seam geometry again.
 
 ### Terrain features and scattering
 

@@ -28,6 +28,11 @@ const ROADSIDE_CREST := [5.5, 3.0, 3.8, 10.0, 3.5, 6.5]
 func material_weights(appearance: Vector3) -> Vector2:
 	return Vector2(lerpf(ROCK_EXPOSURE[int(appearance.x)], ROCK_EXPOSURE[int(appearance.y)], appearance.z), lerpf(MOISTURE[int(appearance.x)], MOISTURE[int(appearance.y)], appearance.z))
 
+func merge_surface_plans(other: TerrainLandforms) -> void:
+	_rivers.merge(other._rivers)
+	_clearance.merge(other._clearance)
+	_dry_valleys.merge(other._dry_valleys)
+
 func _init(world_field: WorldField) -> void:
 	_field = weakref(world_field)
 	offset = field.rng_for(0, "landform_order", 13).randi_range(0, KINDS.size() - 1)
