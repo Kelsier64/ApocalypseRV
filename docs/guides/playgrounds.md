@@ -473,6 +473,8 @@ In the bunker playground, F1 walks, F2 shows an overview, F3 cuts away the roof,
 
 For a direct jackpot check, run the bunker playground with `--seed=42 --art-inspect --inspect-room=r043`. Use the staged flashlight to find and pick up the full Oil Barrel. Use the main world instance playground to open a cache, leave the bunker through the entrance, and verify that a return visit preserves the cache contents.
 
+For Raker sight, launch `bunker_playground.tscn` with just `--seed=42` and press F1. A live Raker spawns in `r009` (`large_02`) on the entry floor. Approach from behind a wall or on another floor, step into view, then turn a corner and stay hidden. Check for no reaction through geometry, pursuit on sight, and a brief search at the last seen position before it gives up.
+
 <a id="section-6"></a>
 
 ## Day and night

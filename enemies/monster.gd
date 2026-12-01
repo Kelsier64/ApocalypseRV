@@ -46,6 +46,8 @@ const CLIMB_DEBUG_LOG_ABORTS = false
 @export var attack_max_vertical_gap: float = 1.1
 @export var attack_cooldown: float = 1.5
 @export var lose_interest_range: float = 40.0
+@export var requires_sight: bool = false
+@export_range(0.0, 30.0, 0.1, "or_greater") var sight_memory_time: float = 4.0
 
 @export_group("Navigation")
 @export var nav_path_desired_distance: float = 0.6
@@ -108,6 +110,12 @@ var is_dead: bool = false
 enum State { WANDER, CHASE, ATTACK }
 var ai_state: State = State.WANDER
 var target_player: Node3D = null
+var _last_seen_target: Node3D
+var _last_seen_position: Vector3
+var _sight_approach_remaining: float
+var _sight_search_remaining := -1.0
+var _sight_search_origin: Vector3
+var _sight_search_offset: Vector3
 
 enum LocomotionState { NORMAL, CLIMBING }
 var locomotion_state: LocomotionState = LocomotionState.NORMAL
@@ -281,28 +289,45 @@ func _physics_process(delta: float):
 	if post_climb_transfer_time_remaining > 0.0:
 		post_climb_transfer_time_remaining = maxf(0.0, post_climb_transfer_time_remaining - delta)
 	
-	# Find player if we don't have one
-	if is_instance_valid(target_player) and not WorldEntities.same_world(self, target_player):
-		target_player = null
-		current_combat_target = {}
-	if not target_player or not is_instance_valid(target_player):
-		target_player = _find_nearest_player()
+	var use_sight := requires_sight and locomotion_state == LocomotionState.NORMAL
+	if not use_sight:
+		if is_instance_valid(target_player) and not WorldEntities.same_world(self, target_player):
+			target_player = null
+			current_combat_target = {}
+		if not is_instance_valid(target_player):
+			target_player = _find_nearest_player()
 
 	# Snapshot the underfoot probe once for this whole tick (see cache vars).
 	_underfoot_cache_target = _get_underfoot_raycast_target()
 	_underfoot_cache_active = true
+	var awareness_range := detection_range if ai_state == State.WANDER else lose_interest_range
+	if use_sight:
+		target_player = null
+		_refresh_combat_target(false, awareness_range, true)
+		var visible_target := _get_current_combat_target_node()
+		if visible_target != null and visible_target.is_in_group(Groups.PLAYER):
+			target_player = visible_target
 	boarding.tick(self, delta)
 
-	var awareness_range := detection_range if ai_state == State.WANDER else lose_interest_range
-	_refresh_combat_target(locomotion_state == LocomotionState.CLIMBING, awareness_range)
+	if not use_sight:
+		_refresh_combat_target(locomotion_state == LocomotionState.CLIMBING, awareness_range)
 	var combat_node := _get_current_combat_target_node()
 	var player_in_reach := locomotion_state == LocomotionState.NORMAL and is_instance_valid(combat_node) and combat_node.is_in_group(Groups.PLAYER) and _can_attack_combat_target(current_combat_target, _has_attack_line_of_sight_to_target(combat_node))
 	if player_in_reach:
 		# Player melee owns this cooldown. Contact attacks must not replace it
 		# with a nearby piece of equipment just before the state machine runs.
 		ai_state = State.ATTACK
-	elif not is_instance_valid(boarding.cabin_vehicle) and _try_auto_attack_touching_targets(_resolve_underfoot_tracking_target()):
+	elif not is_instance_valid(boarding.cabin_vehicle) and _try_auto_attack_touching_targets(_resolve_underfoot_tracking_target(), [], [], use_sight):
 		ai_state = State.ATTACK
+	if use_sight:
+		var visible_target := _get_current_combat_target_node()
+		if visible_target != null and current_combat_target.get("attack_source") != "underfoot":
+			_last_seen_target = visible_target
+			_last_seen_position = current_combat_target["position"]
+			_sight_approach_remaining = sight_memory_time + lose_interest_range / maxf(move_speed, 0.1)
+			_sight_search_remaining = -1.0
+		elif ai_state == State.ATTACK and visible_target == null:
+			ai_state = State.CHASE
 
 	var moving_intent := false
 
@@ -313,11 +338,8 @@ func _physics_process(delta: float):
 				State.WANDER:
 					moving_intent = _process_wander(delta)
 					# Check if any valid combat target is close enough to chase.
-					var detection_target := _select_combat_target(
-						_collect_player_candidates(detection_range),
-						_collect_structure_candidates(detection_range),
-						false
-					)
+					var detection_target := current_combat_target if use_sight else _select_combat_target(
+						_collect_player_candidates(detection_range), _collect_structure_candidates(detection_range), false)
 					if not detection_target.is_empty():
 						current_combat_target = detection_target
 						ai_state = State.CHASE
@@ -340,6 +362,8 @@ func _physics_process(delta: float):
 							elif dist > lose_interest_range:
 								ai_state = State.WANDER
 								_pick_new_wander_direction()
+						elif use_sight:
+							_process_sight_search(delta)
 						else:
 							ai_state = State.WANDER
 							_pick_new_wander_direction()
@@ -449,8 +473,50 @@ func _process_wander(delta: float) -> bool:
 	return true
 
 # --- CHASING ---
+func _process_sight_search(delta: float) -> void:
+	# Range still limits pursuit. Only the remembered position drives movement.
+	if not CombatTargeting.is_live_target(_last_seen_target) or not WorldEntities.same_world(self, _last_seen_target) \
+		or global_position.distance_to(_get_node_target_position(_last_seen_target)) > lose_interest_range:
+		_end_sight_search()
+		return
+	if _sight_search_remaining < 0.0:
+		_sight_approach_remaining -= delta
+		if _sight_approach_remaining > 0.0 and global_position.distance_to(_last_seen_position) > nav_target_desired_distance:
+			_process_chase(delta, _last_seen_position)
+			return
+		_sight_search_remaining = sight_memory_time
+		_sight_search_origin = global_position
+		_sight_search_offset = global_basis.x.slide(Vector3.UP).normalized() * wander_min_distance
+	_sight_search_remaining -= delta
+	if _sight_search_remaining <= 0.0:
+		_end_sight_search()
+		return
+	var destination := _sight_search_origin
+	if _sight_search_remaining > sight_memory_time * 0.5:
+		destination += _sight_search_offset
+	var configured_speed := move_speed
+	move_speed *= 0.4
+	_process_chase(delta, destination)
+	move_speed = configured_speed
+
+func _end_sight_search() -> void:
+	_last_seen_target = null
+	velocity.x = 0.0
+	velocity.z = 0.0
+	ai_state = State.WANDER
+	_pick_new_wander_direction()
+
 func _process_chase(_delta: float, destination: Vector3) -> bool:
 	if boarding.recovery > 0.0: return false
+	if requires_sight and current_combat_target.is_empty():
+		# A remembered point has no live target to route toward or climb after.
+		var direction := Vector3.ZERO
+		if global_position.distance_to(destination) > nav_path_desired_distance:
+			direction = item_detour.direction(self, destination, _get_navigation_direction(destination))
+		velocity.x = direction.x * move_speed
+		velocity.z = direction.z * move_speed
+		_face_movement_direction()
+		return not direction.is_zero_approx()
 	destination = boarding.chase_destination(self, destination)
 	if not is_instance_valid(boarding.cabin_vehicle) and _try_start_climb(destination):
 		return true
@@ -1315,15 +1381,15 @@ func _is_probe_hit_underfoot_target(node: Node3D) -> bool:
 		return false
 	return _is_same_or_related_target(node, probe_underfoot_target)
 
-func _try_auto_attack_touching_targets(tracking_target_node: Node3D, player_candidates_override: Array = [], structure_candidates_override: Array = []) -> bool:
+func _try_auto_attack_touching_targets(tracking_target_node: Node3D, player_candidates_override: Array = [], structure_candidates_override: Array = [], require_sight: bool = false) -> bool:
 	if locomotion_state == LocomotionState.CLIMBING and boarding.mode != MonsterBoarding.Mode.NONE: return false
 	var player_candidates: Array = player_candidates_override
 	if player_candidates.is_empty():
-		player_candidates = _collect_player_candidates(maxf(attack_range, climbing_touch_attack_range))
+		player_candidates = _collect_player_candidates(maxf(attack_range, climbing_touch_attack_range), require_sight)
 
 	var structure_candidates: Array = structure_candidates_override
 	if structure_candidates.is_empty():
-		structure_candidates = _collect_structure_candidates(maxf(maxf(chassis_attack_range, attack_range), climbing_touch_attack_range))
+		structure_candidates = _collect_structure_candidates(maxf(maxf(chassis_attack_range, attack_range), climbing_touch_attack_range), require_sight)
 
 	var selected_target := _select_touching_attack_target(player_candidates, structure_candidates, tracking_target_node)
 	if selected_target.is_empty():
@@ -1380,7 +1446,7 @@ func _select_combat_target(player_candidates: Array, structure_candidates: Array
 	return CombatTargeting.select_target(player_candidates, structure_candidates, is_climbing,
 		_get_self_position(), self, _select_underfoot_equipment_target(), _is_climbing_touch_structure_target)
 
-func _collect_player_candidates(max_distance: float = INF) -> Array:
+func _collect_player_candidates(max_distance: float = INF, require_sight: bool = false) -> Array:
 	var candidates: Array = []
 	if not is_inside_tree():
 		if target_player != null and is_instance_valid(target_player):
@@ -1398,10 +1464,12 @@ func _collect_player_candidates(max_distance: float = INF) -> Array:
 			continue
 		if origin.distance_to(_get_node_target_position(player_node)) > max_distance:
 			continue
+		if require_sight and not _has_detection_line_of_sight(player_node):
+			continue
 		candidates.append(player_node)
 	return candidates
 
-func _collect_structure_candidates(max_distance: float = INF) -> Array:
+func _collect_structure_candidates(max_distance: float = INF, require_sight: bool = false) -> Array:
 	var candidates: Array = []
 	if not is_inside_tree():
 		return candidates
@@ -1423,14 +1491,16 @@ func _collect_structure_candidates(max_distance: float = INF) -> Array:
 			continue
 		if origin.distance_to(_get_node_target_position(structure_node)) > max_distance:
 			continue
+		if require_sight and not _has_detection_line_of_sight(structure_node):
+			continue
 		candidates.append(structure_node)
 	return candidates
 
-func _refresh_combat_target(is_climbing: bool, max_distance: float = INF) -> void:
+func _refresh_combat_target(is_climbing: bool, max_distance: float = INF, require_sight: bool = false) -> void:
 	if boarding.mode == MonsterBoarding.Mode.DOOR:
 		current_combat_target = _build_combat_target(boarding.door, "equipment", "door_breach") if is_instance_valid(boarding.door) else {}
 		return
-	var players := _collect_player_candidates(max_distance)
+	var players := _collect_player_candidates(max_distance, require_sight)
 	if not is_climbing:
 		# A slightly lower but reachable player on the roof is not a reason to
 		# break the floor under our feet. Breach only when melee is obstructed.
@@ -1460,7 +1530,7 @@ func _refresh_combat_target(is_climbing: bool, max_distance: float = INF) -> voi
 			return
 	current_combat_target = _select_combat_target(
 		players,
-		_collect_structure_candidates(max_distance),
+		_collect_structure_candidates(max_distance, require_sight),
 		is_climbing
 	)
 
@@ -1618,6 +1688,35 @@ func _has_attack_line_of_sight_to_target(target: Node3D) -> bool:
 		owner = owner.get_parent()
 	if target.is_ancestor_of(collider):
 		return true
+	return false
+
+func _has_detection_line_of_sight(target: Node3D) -> bool:
+	if not CombatTargeting.is_live_target(target):
+		return false
+	var from := global_position + Vector3.UP
+	var to := target.global_position + Vector3.UP
+	if from.is_equal_approx(to):
+		return true
+	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF, [get_rid()])
+	query.hit_from_inside = true
+	var space := get_world_3d().direct_space_state
+	while true:
+		var hit := space.intersect_ray(query)
+		if hit.is_empty():
+			return true
+		var collider := hit.get("collider") as Node
+		var node := collider
+		while node != null:
+			if node == target:
+				return true
+			if node is Monster or (node is Item and not node.is_fixed):
+				break
+			node = node.get_parent()
+		if node == null:
+			return false
+		var excluded := query.exclude
+		excluded.append(hit["rid"])
+		query.exclude = excluded
 	return false
 
 func _get_descent_hint_direction(destination: Vector3) -> Vector3:

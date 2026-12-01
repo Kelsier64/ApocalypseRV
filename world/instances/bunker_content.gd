@@ -182,6 +182,7 @@ static func _choose_enemy_scene(rng: RandomNumberGenerator) -> PackedScene:
 
 static func configure_monster(enemy: Monster) -> void:
 	if enemy is BarrelMan: return
+	enemy.requires_sight = true
 	enemy.detection_range = 10.0
 	enemy.lose_interest_range = 16.0
 	enemy.wander_min_distance = 2.0

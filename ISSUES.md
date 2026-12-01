@@ -77,13 +77,6 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Tried.** Measured contact against triangle geometry, physical shape penetration, and sampled visual against collision surfaces.
 - **Unknown.** Which findings are visible in play or intentional. Support is measured per mesh instance, so disconnected parts of a batched mesh can escape it. Eleven furniture assets have no placement type yet. The [bunker overhaul](docs/plans/bunker-overhaul.md) tracks fixes and gating.
 
-## Indoor monsters start chasing without line of sight
-
-- **Symptom.** When `Monster` is on standby, it enters pursuit if the player is within the straight-line distance of `detection_range`, and `CombatTargeting.select_target` does not check line of sight. The bunker's Raker is set to 10 m, with floor spacing of 4.5 m, theoretically detecting the player through walls or floorboards.
-- **Reproduction.** Only read the process (`enemies/monster.gd`'s `_collect_player_candidates`), no reproduction in the game.
-- **Tried.** None.
-- **Unknown.** Whether it is common in actual gameplay. Fix is listed in [Bunker Rebuild](docs/plans/bunker-overhaul.md) Item 4.
-
 ## Existing POI's appearance and collision do not match
 
 - **Symptom.** The awnings at both ends of the Northline gas station and the oil machine parts have no collision. Orbit's roof ridge, eaves trim, and indoor objects have no collision, and there is one place with collision but no visible object (`Collision/VisualsSolids` around 14.4, 1.3, -17.1), possibly an invisible wall.

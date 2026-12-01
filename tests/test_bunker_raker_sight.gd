@@ -1,0 +1,119 @@
+extends SceneTree
+
+const RAKER := preload("res://enemies/raker.tscn")
+const TestWait := preload("res://tests/support/test_wait.gd")
+
+class DamageableFixture extends StaticBody3D:
+	func take_damage(_amount: float) -> void:
+		pass
+
+var failures: Array[String] = []
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	seed(27)
+	await _check_room(true)
+	await _check_room(false)
+	if failures.is_empty(): print("PASS: bunker Raker sight, last-seen search and outdoor detection")
+	quit(int(not failures.is_empty()))
+
+func _check_room(indoor: bool) -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var raker := RAKER.instantiate() as Monster
+	if indoor: BunkerContent.configure_monster(raker)
+	var distance := raker.detection_range * 0.65
+	_box(viewport, StaticBody3D.new(), Vector3.DOWN * 0.5, Vector3(distance * 4.0, 1.0, distance * 4.0))
+	_box(viewport, StaticBody3D.new(), Vector3(distance * 0.25, 2.0, 0.0), Vector3(0.25, 4.0, distance * 4.0))
+	var player := CharacterBody3D.new()
+	var behind_wall := Vector3.RIGHT * distance
+	player.position = behind_wall
+	viewport.add_child(player)
+	player.add_to_group(Groups.PLAYER)
+	viewport.add_child(raker)
+	raker.nav_agent = null
+	raker.is_idle = true
+	raker.idle_timer = 2.0 * raker.sight_memory_time
+	await _ticks(4)
+	if not indoor:
+		_check(raker.ai_state == Monster.State.CHASE, "An outdoor Raker still detects through the wall")
+		viewport.queue_free()
+		return
+
+	_check(raker.ai_state == Monster.State.WANDER, "A bunker Raker does not detect through the wall")
+	var floor_above := _box(viewport, StaticBody3D.new(), Vector3.UP * 3.2, Vector3(distance, 0.3, distance))
+	player.position = Vector3.UP * (distance * 0.65)
+	await _ticks(4)
+	_check(raker.ai_state == Monster.State.WANDER, "A bunker Raker does not detect through the floor above")
+	floor_above.queue_free()
+	player.position = behind_wall
+	var structure := _box(viewport, DamageableFixture.new(), behind_wall, Vector3.ONE)
+	structure.add_to_group(Groups.MONSTER_DAMAGEABLE)
+	await _ticks(4)
+	_check(raker.ai_state == Monster.State.WANDER, "A structure also needs sight to become a target")
+	structure.queue_free()
+
+	var last_seen := Vector3.BACK * distance
+	player.position = last_seen
+	var cargo := Item.new()
+	cargo.freeze = true
+	_box(viewport, cargo, last_seen * 0.35 + Vector3.UP, Vector3.ONE)
+	var other_monster := Monster.new()
+	other_monster.process_mode = Node.PROCESS_MODE_DISABLED
+	_box(viewport, other_monster, last_seen * 0.65 + Vector3.UP, Vector3.ONE)
+	await _ticks(4)
+	_check(raker.ai_state == Monster.State.CHASE, "Clear geometry at the same distance allows detection through loose items and monsters")
+	cargo.queue_free()
+	other_monster.queue_free()
+	var start := raker.global_position
+	player.position = behind_wall
+	var moved := await TestWait.until(self, func() -> bool:
+		return start.distance_to(raker.global_position) > raker.nav_path_desired_distance * 0.25, 2000, true)
+	_check(raker.ai_state == Monster.State.CHASE and raker.current_combat_target.is_empty(), "The hidden player is no longer the live combat target")
+	var movement := raker.global_position - start
+	_check(moved and movement.z > 0.0 and absf(movement.x) < movement.z,
+		"The Raker moves towards the last seen point while the hidden player is to its right (movement %s)" % movement)
+	var arrived := await TestWait.until(self, func() -> bool: return raker._sight_search_remaining >= 0.0, 5000, true)
+	_check(arrived and raker.global_position.distance_to(last_seen) <= raker.nav_target_desired_distance + 0.1,
+		"The local search starts near the remembered point")
+	var memory_ticks := ceili(raker.sight_memory_time * Engine.physics_ticks_per_second)
+	await _ticks(memory_ticks / 2)
+	_check(raker.ai_state == Monster.State.CHASE, "The Raker searches before giving up")
+	await _ticks(memory_ticks / 2 + 3)
+	_check(raker.ai_state == Monster.State.WANDER, "The Raker returns to wandering after its search time")
+
+	player.position = last_seen + Vector3.BACK * distance * 0.5
+	await _ticks(4)
+	player.position = behind_wall
+	await _ticks(4)
+	_check(raker.ai_state == Monster.State.CHASE and raker.current_combat_target.is_empty(), "A new chase remembers the player when sight breaks")
+	player.position = last_seen + Vector3.BACK * distance * 0.5
+	await _ticks(4)
+	_check(raker.ai_state == Monster.State.CHASE and raker.current_combat_target.get("node") == player, "Seeing the player again resumes live pursuit")
+	player.position = Vector3.RIGHT * raker.lose_interest_range * 2.0
+	await _ticks(4)
+	_check(raker.ai_state == Monster.State.WANDER, "Leaving the interest range ends pursuit even while hidden")
+	viewport.queue_free()
+	await process_frame
+
+func _box(viewport: SubViewport, body: CollisionObject3D, center: Vector3, size: Vector3) -> CollisionObject3D:
+	var bounds := BoxShape3D.new()
+	bounds.size = size
+	var collider := CollisionShape3D.new()
+	collider.shape = bounds
+	body.add_child(collider)
+	body.position = center
+	viewport.add_child(body)
+	return body
+
+func _ticks(count: int) -> void:
+	for _i in count:
+		await physics_frame
+
+func _check(ok: bool, detail: String) -> void:
+	if not ok:
+		failures.append(detail)
+		push_error("FAIL: " + detail)
