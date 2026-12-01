@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BunkerFacilitySettings" format=3]
+
+[ext_resource type="Script" path="res://world/instances/bunker_facility_settings.gd" id="settings"]
+[ext_resource type="Resource" path="res://assets/audio/events/ambience/room_creak.tres" id="fan"]
+[ext_resource type="Resource" path="res://assets/audio/events/rv/ramp_clank.tres" id="knock"]
+[ext_resource type="Resource" path="res://assets/audio/events/rv/debris_metal.tres" id="fall"]
+[ext_resource type="Resource" path="res://assets/audio/events/ambience/drip.tres" id="drip"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_speaker/receiver_static.wav" id="static"]
+[ext_resource type="Resource" path="res://assets/audio/dispatch_voice/word_bank.tres" id="voice"]
+
+[resource]
+script = ExtResource("settings")
+interval_seconds = Vector2(18, 40)
+source_radius = 16.0
+fan = ExtResource("fan")
+pipe_knock = ExtResource("knock")
+fall = ExtResource("fall")
+drip = ExtResource("drip")
+pa_static = ExtResource("static")
+pa_static_db = -17.0
+broadcast_voice = ExtResource("voice")
+broadcast_line = "all units . maintain assigned route . do not deviate . end of message ."
+broadcast_db = -10.0

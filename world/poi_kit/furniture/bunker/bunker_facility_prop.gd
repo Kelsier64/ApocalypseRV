@@ -1,0 +1,86 @@
+class_name BunkerFacilityProp
+extends StaticBody3D
+## Each cue comes from the fixture that performs the corresponding motion.
+
+enum Kind { FAN, SPEAKER, PIPE }
+enum Event { FAN_START, FAN_STOP, PA_STATIC, PA_BROADCAST, PIPE_KNOCK, FALL, DRIP }
+
+@export var kind: Kind
+var fan_running := false
+var _busy := false
+var _fan_speed := 0.0
+
+
+func _ready() -> void:
+	set_process(false)
+	if kind == Kind.PIPE:
+		var floor_offset: float = get_meta(&"room_floor_offset", -float(get_meta(&"mount_height")))
+		$Puddle.position.y = floor_offset + 0.01
+		$Impact.position.y = floor_offset + 0.015
+
+
+func _process(delta: float) -> void:
+	$Rotor.rotate_z(_fan_speed * delta)
+
+
+func allows(event: Event) -> bool:
+	if _busy: return false
+	match kind:
+		Kind.FAN: return event == (Event.FAN_STOP if fan_running else Event.FAN_START)
+		Kind.SPEAKER: return event in [Event.PA_STATIC, Event.PA_BROADCAST]
+		Kind.PIPE: return event in [Event.PIPE_KNOCK, Event.FALL, Event.DRIP]
+	return false
+
+
+## Starting pose for the playground so either transition can be cued on demand.
+func prepare_fan(running: bool) -> bool:
+	if kind != Kind.FAN or _busy: return false
+	fan_running = running
+	_fan_speed = 17.0 if running else 0.0
+	set_process(running)
+	return true
+
+
+func trigger(event: Event, sound: SoundEvent) -> bool:
+	if not allows(event): return false
+	_busy = true
+	var motion := create_tween()
+	match event:
+		Event.FAN_START, Event.FAN_STOP:
+			fan_running = event == Event.FAN_START
+			set_process(true)
+			_play(sound, $Rotor.position)
+			motion.tween_property(self, "_fan_speed", 17.0 if fan_running else 0.0, 0.65)
+			motion.finished.connect(func(): set_process(fan_running))
+		Event.PA_STATIC, Event.PA_BROADCAST:
+			$Activity.show()
+			_play(sound, $Activity.position)
+			motion.tween_interval(sound.samples[0].get_length())
+			motion.tween_callback($Activity.hide)
+		Event.PIPE_KNOCK:
+			$Collar.position.y = 0.10
+			_play(sound, $Collar.position)
+			motion.tween_property($Collar, "position:y", 0.04, 0.09)
+			motion.tween_property($Collar, "position:y", 0.07, 0.11)
+		Event.FALL:
+			_fall(motion, $Clamp, sound, 1.8)
+		Event.DRIP:
+			_fall(motion, $Drop, sound, 0.08)
+	motion.finished.connect(func(): _busy = false)
+	return true
+
+
+func _fall(motion: Tween, visual: MeshInstance3D, sound: SoundEvent, linger: float) -> void:
+	var outlet: Vector3 = $Outlet.position
+	var impact: Vector3 = $Impact.position
+	visual.position = outlet
+	visual.show()
+	var fall_time := sqrt(2.0 * (outlet.y - impact.y) / 9.8)
+	motion.tween_property(visual, "position", impact, fall_time).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	motion.tween_callback(_play.bind(sound, impact))
+	motion.tween_interval(linger)
+	motion.tween_callback(visual.hide)
+
+
+func _play(sound: SoundEvent, at: Vector3) -> void:
+	get_node("/root/Sfx").play(sound, self, at)

@@ -72,7 +72,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 
 - Press E on the door facing the entrance. Players cannot operate during loading, and the screen displays `Preparing <name>...`.
 - When players are indoors, the outdoor world continues to operate normally: RV continues to consume fuel and electricity, and external threats do not pause. Chunk streaming is centered on the entrance location.
-- Audio follows the active listening world. Interiors provide profile-specific room tone and reverb.
+- Audio follows the active listening world. Interiors provide profile-specific reverb and may supply a room tone.
 - Indoors is another world, and monsters do not cross doors to chase out or in. Encounters with Black apparition indoors are described in [enemies](enemies.md#white-apparition-and-black-apparition).
 - Press E at the interior exit to return outdoors. The manager tries the return marker and a short series of positions outward from it, checking ground and player clearance. If all fail, it raises the marker position as a fallback.
 - Press M to toggle the map, Page Up/Page Down to switch floors. The map only shows visited rooms, connections between rooms, and stairs.
@@ -94,6 +94,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - **Supply boxes.** New bunker caches sit against a wall with the lid hinge to the rear and walkable space in front. Hold E for one second to take one item. If the backpack is full, items remain in the box.
 - **Monsters.** Room count sets a budget of one to four encounter opportunities, limited by the number of rooms that meet the minimum path distance from the entrance. Each opportunity rolls against `BunkerContent.ENCOUNTER_CHANCE` before placement. A successful encounter tries its assigned room first, then the other eligible rooms in an order derived from the bunker seed. Each position must have clearance and meet the minimum straight-line distance from the entrance. The species roll uses `BarrelManSettings.BUNKER_CHANCE` for Barrel Man and `BunkerContent.ENEMY_TYPES` for other results.
 - **Lighting.** The entrance and stairs are lit. The generator picks a rounded `BunkerLighting.DARK_FRACTION` of eligible rooms by seed and leaves them unlit. The bunker environment has zero ambient light.
+- **Facility life.** Some lit fixtures have intermittent dips and outages. Ventilation fans sit in passages and rooms that need circulation. PA speakers serve the entrance, corridors, and shared rooms. Terminals sit in guard, medical, and command areas, with illuminated displays in lit rooms. Leaking pipes appear in storage and maintenance areas, with drips and shallow cosmetic puddles.
 
 ### Maintenance stairs and unlit hall
 
@@ -159,6 +160,9 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - **Maintenance doors.** A service door requires standing clearance and a reachable landing. An interior can still load without a suitable door. Megashelters recalculate door placement on entry. Bunkers reuse the saved `stair_access` socket.
 
 ### Bunker furniture placement
+
+- [Facility placement](../../world/instances/bunker_facility_placement.gd) fits wall-mounted ventilators, speakers, terminals, and pipes against room geometry with the same placement rules. Candidates reserve all socket approaches before sealing and use the saved bunker seed and room ID. [Lighting faults](../../world/instances/bunker_lighting.gd) use the same room identity and an authored light path.
+- Each bunker owns one [facility scheduler](../../world/instances/bunker_facility.gd). At runtime it draws an interval and picks a nearby placed source that can perform a cue. The [settings resource](../../world/instances/bunker_facility_settings.tres) supplies timing and sound levels. Fan rotation, a PA activity indicator, a moving pipe collar, and visible drops or clamps accompany the spatial sounds. Events route through `Exterior` and the bunker's profile reverb. Facility motion and scheduling are transient.
 
 - Each bunker furniture scene assigns a [`PoiFurniturePlacement`](../../world/poi_kit/poi_furniture_placement.gd) resource to its root's `placement` metadata. It declares wall-backed, free-standing, wall-mounted, or ceiling-hung placement, the local occupied bounds, the usable face, front clearance, and row spacing. Coordinates are in metres with +Y up and +Z as the default front. A room fixture can declare scene-relative `hanging_parts` for flexible meshes that may dangle. Their doorway occupancy still applies.
 - [`PoiFurniturePlacementRules`](../../world/poi_kit/poi_furniture_placement_rules.gd) validates a candidate with `placement_issues(data, pose, room_geometry, contact, penetration, facing_tolerance)`. Pass a room-local pose, floor and ceiling heights, boundary wall boxes, obstacles, and open doorway thresholds. An empty result means the candidate fits. `reserved_clearance(data, pose)` supplies the front and side volumes for subsequent candidates. Adjacent pieces each contribute half their declared side spacing. The candidate boxes are conservative for rotated shapes. The model audit additionally probes actual collision in the room.

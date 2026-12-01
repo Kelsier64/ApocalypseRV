@@ -13,7 +13,6 @@ const FOG := [WorldWeather.FOG_NONE, WorldWeather.FOG_LIGHT, WorldWeather.FOG_ME
 const RAIN := [0.0, 1.0, 2.0]
 const ROOMS := {
 	"Off": [],
-	"Bunker": ["res://assets/audio/rooms/small_room.tres", "res://assets/audio/ambience/room_small.ogg"],
 	"Stairwell": ["res://assets/audio/rooms/corridor.tres", "res://assets/audio/ambience/room_hall.ogg"],
 	"Hall": ["res://assets/audio/rooms/hall.tres", "res://assets/audio/ambience/room_hall.ogg"],
 }

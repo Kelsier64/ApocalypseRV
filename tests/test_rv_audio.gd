@@ -83,7 +83,10 @@ func _run() -> void:
 		if file.get_extension() != "tres": continue
 		var profile := load("res://world/instances/catalog".path_join(file)) as InteriorProfile
 		check(profile != null and profile.reverb != null, "%s names a room reverb preset" % file)
-		check(profile != null and profile.room_tone is AudioStreamOggVorbis and profile.room_tone.loop, "%s names a looping room tone" % file)
+		if profile != null and profile.profile_id == &"bunker":
+			check(profile.room_tone == null, "Bunker ambience comes from placed sources")
+		else:
+			check(profile != null and profile.room_tone is AudioStreamOggVorbis and profile.room_tone.loop, "%s names a looping room tone" % file)
 	var tone := load("res://assets/audio/ambience/room_hall.ogg") as AudioStream
 	sfx.set_listener_viewport(inside, hall, tone)
 	check(sfx.room_tone() == tone and not sfx.listening_outdoors(), "An interior listener carries its room tone")
