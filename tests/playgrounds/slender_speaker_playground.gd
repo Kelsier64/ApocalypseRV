@@ -402,7 +402,7 @@ func _physics_process(delta: float) -> void:
 		if giant.phase == SlenderSpeaker.Phase.RECOVER and recovery_started < 0.0: recovery_started = elapsed
 		if mode == 7 and giant.phase == SlenderSpeaker.Phase.RECOVER:
 			print("SLENDER_CHASSIS_REACH ", JSON.stringify({"aim": str(giant._strike_point), "socket": str(giant._bone_position("socket_strike_R")), "shoulder": str(giant._bone_position("upper_arm.R")), "wrist": str(giant._bone_position("hand.R")), "correction": str(giant._strike_correction), "contact": str(giant._strike_contact_collider), "clearance": giant._follow_plan.get("clearance", -1.0), "rv_y": rv.global_position.y}))
-		print("SLENDER_RUNTIME_PHASE t=%.3f phase=%s player=%s contact=%s giant=%s correction=%s hands=%s/%s" % [elapsed, SlenderSpeaker.Phase.keys()[last_phase], player.global_position, player.execution_contact_position(), giant.global_position, giant._grab_correction, giant.visual.bone_world("hand.R").origin, giant.visual.bone_world("hand.L").origin])
+		print("SLENDER_RUNTIME_PHASE t=%.3f phase=%s player=%s contact=%s giant=%s correction=%s hands=%s/%s" % [elapsed, SlenderSpeaker.Phase.keys()[last_phase], player.global_position, player.execution_contact_position(), giant.global_position, giant.grab.correction, giant.visual.bone_world("hand.R").origin, giant.visual.bone_world("hand.L").origin])
 		if elapsed < .1:
 			for index in giant.get_slide_collision_count():
 				var hit := giant.get_slide_collision(index)
@@ -483,7 +483,7 @@ func _finish_check() -> void:
 	elif mode == 5: valid = valid and _broken_panels() == broken_before + 1 and moving_attack_distance > 1.0 and moving_recovery_distance > 1.0
 	elif mode == 8:
 		valid = valid and execution_seen and death_seen and music_during_execution and _broken_panels() == broken_before + 1 and vehicle_body_contacts == 0 and vehicle_distance < .25
-		print("SLENDER_PARKED_GRAB_CHECK ", JSON.stringify({"valid": valid, "panels_removed": _broken_panels() - broken_before, "execution": execution_seen, "death": death_seen, "blocked_hands": giant._grab_blocking_hits}))
+		print("SLENDER_PARKED_GRAB_CHECK ", JSON.stringify({"valid": valid, "panels_removed": _broken_panels() - broken_before, "execution": execution_seen, "death": death_seen, "blocked_hands": giant.grab.blocking_hits}))
 	elif mode == 7:
 		valid = valid and chassis_hits >= 2 and _intact_panels() > 0 and vehicle_body_contacts == 0
 		if not chassis_review_parked: valid = valid and moving_attack_distance > 1.0 and moving_recovery_distance > 1.0
@@ -504,7 +504,7 @@ func _finish_check() -> void:
 
 func _source_hashes() -> Dictionary:
 	var sources := {}
-	for source in ["res://assets/models/slender_speaker/slender_speaker_rigged.glb", "res://enemies/slender_speaker/slender_speaker.gd", "res://enemies/slender_speaker/slender_speaker_settings.gd", "res://enemies/slender_speaker/slender_speaker_vehicle_follow.gd", "res://enemies/slender_speaker/slender_speaker_arm_ik.gd", "res://player/player.gd", "res://player/player_grab.gd", "res://tests/playgrounds/slender_speaker_playground.gd"]:
+	for source in ["res://assets/models/slender_speaker/slender_speaker_rigged.glb", "res://enemies/slender_speaker/slender_speaker.gd", "res://enemies/slender_speaker/slender_speaker_settings.gd", "res://enemies/slender_speaker/slender_speaker_vehicle_follow.gd", "res://enemies/slender_speaker/slender_speaker_arm_ik.gd", "res://enemies/slender_speaker/slender_speaker_grab.gd", "res://player/player.gd", "res://player/player_grab.gd", "res://tests/playgrounds/slender_speaker_playground.gd"]:
 		sources[source] = FileAccess.get_sha256(source)
 	sources["res://enemies/slender_speaker/slender_speaker_parked_attack.gd"] = FileAccess.get_sha256("res://enemies/slender_speaker/slender_speaker_parked_attack.gd")
 	return sources
@@ -526,7 +526,7 @@ func set_giant_enabled(enabled: bool) -> void:
 	giant_enabled = enabled
 	if not is_instance_valid(giant): return
 	if not enabled:
-		giant._cancel_execution("playground_giant_paused")
+		giant.grab.cancel(giant, "playground_giant_paused")
 		giant.reset_after_restore()
 		giant.velocity = Vector3.ZERO
 		giant._sample("idle_play", 0.0)

@@ -16,12 +16,19 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Stopping the audio source pool, clearing streams, retaining scripts, changing `SoundLoop` to composition, and removing distance preset resources failed to resolve the crash consistently. At `138700a2`, both tests also passed 8/8 launches under the Windows debugger with `--verbose`. A control process confirmed that the debugger could capture a stack and minidump for `0xC0000005`. The [CI #338 artifact](https://github.com/Kelsier64/ApocalypseRV/actions/runs/45014146919/artifacts/14751845288) confirms that the handling test at `f37f24bd` printed PASS before exiting with `0xC0000005`. It contains test logs and results without a native stack or dump.
 - **Unknown.** The cause and whether both tests hit the same native fault.
 
+## Headless POI Mesh Errors Can Fail Passing Tests
+
+- **Symptom.** The runner fails a test that reaches its `PASS:` marker when Godot's dummy renderer logs `Parameter "m" is null` and `unimplemented base type encountered in renderer scene cull`. The stack starts at `POIConfig.instantiate_site()` during chunk generation.
+- **Reproduction.** The runner flagged the seed-42 main-world journey during a full headless run of the SlenderSpeaker extraction based on `ee78bb0c`. To retry that scene, use `scripts/test.ps1 -TestFilter test_orientation_departure.gd -SkipImport` after import with Godot 4.7.2.
+- **Tried.** The filtered retry passed. A headless `test_promo_world` run at `d52d4fcc` logged the same errors at the same POI instantiation call.
+- **Unknown.** What triggers the renderer errors and which scene resource is involved.
+
 ## T1 Trailer Silent Driving Check Can Fail
 
 - **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
-- **Reproduction.** The full `scripts/test.ps1 -KeepGoing` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42.
-- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored.
-- **Unknown.** Which sampled condition shortened the silent driving interval in the full run.
+- **Reproduction.** Full `scripts/test.ps1 -KeepGoing` runs on Godot 4.7.2 based on `ee78bb0c` failed with T1 variant 0 and seed 42, in both the UI physics and the SlenderSpeaker extraction worktrees. Both runs shared the machine with other parallel Godot runs.
+- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed at `ee78bb0c`, with the UI physics fix, and on the extraction branch.
+- **Unknown.** Which sampled condition shortened the silent driving interval in the full run, and whether machine load is the cause.
 
 ## Normal Dynamic Objects Are Not Removed at a Distance
 

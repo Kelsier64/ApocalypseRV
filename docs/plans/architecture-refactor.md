@@ -25,7 +25,7 @@
 |---|---|---|---|
 | `equipment/tablet_ui.gd` | 與 `training_terminal_ui.gd` 共用終端元件工廠 | 乾淨 | 無 UI 測試，要人工看 |
 | `rv/chassis.gd` | 撞擊處理（`_integrate_forces`、懸吊撞擊取樣、`queue_*_impact`、`_settle_vehicle_impact`）抽成獨立元件，沿用 drivetrain／crash_damage 的模式 | 乾淨，只共用 4 個變數 | 間接；先補撞樹與撞怪的測試 |
-| `enemies/slender_speaker/slender_speaker.gd` | 抓取與處決抽成 RefCounted helper，沿用既有 `update(actor, ...)` 模式 | 中等 | `test_slender_speaker_acquisition` 直接呼叫約 23 個私有方法，要加轉接或改測試 |
+| `enemies/slender_speaker/slender_speaker.gd` | 已將抓取掃掠、手臂定位、提舉與處決拆入 [RefCounted helper](../../enemies/slender_speaker/slender_speaker_grab.gd)，沿用 `update(actor, delta)` | 中等 | `test_slender_speaker_acquisition` 直接使用 helper 操作抓取與處決，保留原有斷言 |
 | `enemies/monster.gd` | 選敵併入既有的 `enemies/combat_targeting.gd` | 中等 | 偏薄；先補選敵測試 |
 | `player/player.gd` | 爬梯抽成 `PlayerLadder` | 中等 | `test_moving_rv_climbing`、`test_item_player`、`test_pistol` |
 
@@ -65,5 +65,5 @@
 
 1. ~~修好兩個失敗的測試，跑出全綠基準。~~ 完成：2026-11-16 完整測試 24 項全過（`7ada89e` 加上未提交的拆分）。`test_rv_resource_cycle` 已被先前的提交修好；壞掉的 `tests/slender_speaker_bend_review.*` 已刪除，它繼承的 workshop 腳本從未入庫，會讓匯入失敗。
 2. ~~合併 `codex/rv-handling-rollover` 回 main。~~ 完成：2026-11-16 快轉合併。擬真操控的試玩驗收沒有先做，仍列在[擬真操控計畫](rv-handling-rollover.md)的未結項目。
-3. 終端元件工廠、RV 撞擊元件、SlenderSpeaker 抓取，各自一個切片，先補缺的測試。
+3. 終端元件工廠與 RV 撞擊元件各自一個切片，先補缺的測試。SlenderSpeaker 的抓取與處決切片已完成。
 4. 大改逐項提案，使用者同意後再排。

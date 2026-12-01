@@ -23,7 +23,7 @@ func frames(count := 2) -> void:
 		await process_frame
 
 func reset_player(point: Vector3) -> void:
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 	if player.is_grabbed(): player.grab_control.end("fixture_reset")
 	player.ragdoll_control.stop()
 	player.is_player_dead = false
@@ -107,23 +107,23 @@ func report_pose(label: String, metrics: Dictionary, seated := false) -> void:
 		check(metrics.arm_separation >= .15, label + " keeps actual forearm segments separated in 3D")
 
 func grab() -> bool:
-	giant._begin_grab()
+	giant.grab.begin(giant)
 	var metrics := pose_metrics()
 	var seated := player.seated_in != null
 	for i in 60:
 		giant.phase_elapsed = float(i + 1) / 60.0
-		giant._advance_grab()
+		giant.grab.update(giant, 1.0 / 60.0)
 		record_pose(metrics)
 		if giant.phase != SlenderSpeaker.Phase.GRAB: break
 	report_pose("GRAB_CONTINUITY", metrics, seated and player.is_executing())
-	print("ACQUISITION pose=", player.global_position, " contact=", player.execution_contact_position(), " phase=", giant.phase, " blocked=", giant._grab_blocked, " hands=", giant._grab_hands_touched)
-	if giant._grab_blocked: print("BLOCKERS ", giant._grab_blocking_hits)
+	print("ACQUISITION pose=", player.global_position, " contact=", player.execution_contact_position(), " phase=", giant.phase, " blocked=", giant.grab.blocked, " hands=", giant.grab.hands_touched)
+	if giant.grab.blocked: print("BLOCKERS ", giant.grab.blocking_hits)
 	return player.is_executing()
 
 func capture_path_clear() -> bool:
 	# Independently remove the player from the winning probe and test only
 	# solid geometry through its actual contact fraction, including old blockers.
-	var contact: Dictionary = giant._grab_capture_sweep
+	var contact: Dictionary = giant.grab.capture_sweep
 	if contact.is_empty(): return false
 	var excluded: Array[RID] = [player.get_rid()]
 	var seat: RID = player.grab_control.execution_seat_rid
@@ -134,10 +134,10 @@ func capture_path_clear() -> bool:
 
 func lift_driver(label: String) -> void:
 	var metrics := pose_metrics()
-	print(label, " capture_socket_offset=", giant._execution_socket_offset)
+	print(label, " capture_socket_offset=", giant.grab.socket_offset)
 	for tick in 84:
 		giant.phase_elapsed = float(tick + 1) / 60.0
-		giant._advance_execution()
+		giant.grab.update(giant, 1.0 / 60.0)
 		player._physics_process(1.0 / 60.0)
 		await frames(1)
 		record_pose(metrics)
@@ -176,10 +176,10 @@ func check_shared_seated_pose(seat: Node3D, offset: Vector3) -> void:
 			target_skeleton.force_update_all_bone_transforms()
 		pose_giant(offset)
 		if not seated: player.seated_in = null
-		giant._begin_grab()
+		giant.grab.begin(giant)
 		for tick in 59:
 			giant.phase_elapsed = float(tick + 1) / 60.0
-			giant._pose_grab_reach()
+			giant.grab.pose_reach(giant)
 			var poses: Array[Transform3D] = []
 			for index in giant.visual.skeleton.get_bone_count():
 				poses.append(giant.visual.skeleton.global_transform * giant.visual.skeleton.get_bone_global_pose(index))
@@ -193,11 +193,11 @@ func check_shared_seated_pose(seat: Node3D, offset: Vector3) -> void:
 		# Seat release is real for both equality passes. This direct execution
 		# start tests lift pose only, not physical acquisition authorization.
 		player.seated_in = seat
-		check(giant._start_execution(), "Shared-pose comparison starts a real execution owner")
+		check(giant.grab.start_execution(giant), "Shared-pose comparison starts a real execution owner")
 		if player.is_executing():
 			for tick in 84:
 				giant.phase_elapsed = float(tick + 1) / 60.0
-				giant._advance_execution()
+				giant.grab.update(giant, 1.0 / 60.0)
 				var poses: Array[Transform3D] = []
 				for index in giant.visual.skeleton.get_bone_count():
 					poses.append(giant.visual.skeleton.global_transform * giant.visual.skeleton.get_bone_global_pose(index))
@@ -208,7 +208,7 @@ func check_shared_seated_pose(seat: Node3D, offset: Vector3) -> void:
 						max_position_error = maxf(max_position_error, expected.origin.distance_to(poses[index].origin))
 						max_angle_error = maxf(max_angle_error, rad_to_deg(expected.basis.get_rotation_quaternion().angle_to(poses[index].basis.get_rotation_quaternion())))
 						for column in 3: max_basis_error = maxf(max_basis_error, expected.basis[column].distance_to(poses[index].basis[column]))
-		giant._cancel_execution("fixture_reset")
+		giant.grab.cancel(giant, "fixture_reset")
 	print("SHARED_SEATED_POSE offset=", offset, " bone_position_error=", max_position_error, " basis_error=", max_basis_error, " bone_angle_error_deg=", max_angle_error)
 	check(reference.size() == 143 and max_position_error < .00001 and max_basis_error < .00001, "Equal seated/outside targets use identical grab/lift bone poses without wrist rotation or detours")
 
@@ -222,18 +222,18 @@ func check_single_hand_capture(side: String) -> void:
 	await frames()
 	settle_pose()
 	pose_giant(Vector3(0, 0, 2.1))
-	giant._begin_grab()
+	giant.grab.begin(giant)
 	# Prime a real frame of the shared reach, then place the production capsule
 	# beside one finger. The next production tick sweeps both actual hands.
 	giant.phase_elapsed = .5
-	giant._pose_grab_reach()
+	giant.grab.pose_reach(giant)
 	var other := "L" if side == "R" else "R"
 	var selected := Vector3.ZERO
 	var largest_separation := -INF
-	for bone in giant._hand_contact_bones(side):
+	for bone in giant.grab.hand_contact_bones(side):
 		var point := giant._bone_position(bone)
 		var separation := INF
-		for opposite in giant._hand_contact_bones(other):
+		for opposite in giant.grab.hand_contact_bones(other):
 			separation = minf(separation, point.distance_to(giant._bone_position(opposite)))
 		if separation > largest_separation:
 			largest_separation = separation
@@ -244,7 +244,7 @@ func check_single_hand_capture(side: String) -> void:
 	for distance in [.22, .30, .38, .44]:
 		player.global_position = selected + outward * distance - chest_offset
 		await frames()
-		if giant._hand_currently_touches_player(side) and not giant._hand_currently_touches_player(other):
+		if giant.grab.hand_touches_player(giant, side) and not giant.grab.hand_touches_player(giant, other):
 			isolated = true
 			break
 	check(isolated, side + "-hand fixture overlaps only that actual hand with the production player capsule")
@@ -252,36 +252,36 @@ func check_single_hand_capture(side: String) -> void:
 	var before: Transform3D = player.global_transform
 	var view_before: Basis = player.camera.global_basis
 	giant._set_phase(SlenderSpeaker.Phase.PATROL)
-	var finger := giant._bone_position(giant._hand_contact_bones(side)[0])
-	giant._hand_hits_player(finger, selected, .13, side)
+	var finger := giant._bone_position(giant.grab.hand_contact_bones(side)[0])
+	giant.grab.hand_hits_player(giant, finger, selected, .13)
 	check(not player.is_executing(), "Idle hand contact cannot start capture")
 	giant._set_phase(SlenderSpeaker.Phase.GRAB)
 	giant.phase_elapsed = .5 + 1.0 / 60.0
 	for hand in ["R", "L"]:
-		for bone in giant._hand_contact_bones(hand): giant._previous_hands[bone] = giant._bone_position(bone)
-	giant._advance_grab()
+		giant.grab.remember_contact_bones(giant, hand)
+	giant.grab.update(giant, 1.0 / 60.0)
 	check(player.is_executing() and giant.phase == SlenderSpeaker.Phase.LIFT,
 		side + " hand starts capture on its actual contact before grab windup finishes")
-	check(giant._grab_hands_touched.has(side) and giant._grab_hands_touched.size() == 1,
+	check(giant.grab.hands_touched.has(side) and giant.grab.hands_touched.size() == 1,
 		side + " hand capture requires no opposite hand contact")
 	check(player.global_transform.is_equal_approx(before) and player.camera.global_basis.is_equal_approx(view_before),
 		side + " hand capture preserves the real body position and initial camera view")
 	check(player.grab_control.captor == giant and player.camera.current
 		and player.grab_control.execution_observer == null and not player.body_collision_shape.disabled,
 		side + " hand transfers shared ownership and full collision while retaining first-person view during lift")
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 
 func check_independent_finger_contact(side: String) -> void:
 	reset_player(Vector3(0, -.249, -2.1))
 	await frames()
 	settle_pose()
 	pose_giant(Vector3(0, 0, 2.1))
-	giant._begin_grab()
+	giant.grab.begin(giant)
 	# Prime a real locked authored pose, then test a zero-motion contact tick.
 	# The production capsule touches a clear palm probe while a small solid
 	# overlaps a later finger outside the palm's destruction volume.
 	giant.phase_elapsed = .8
-	giant._pose_grab_reach()
+	giant.grab.pose_reach(giant)
 	var other := "L" if side == "R" else "R"
 	var palm := giant._bone_position("hand." + side)
 	var outward := (palm - giant._bone_position("hand." + other)).slide(Vector3.UP).normalized()
@@ -298,17 +298,17 @@ func check_independent_finger_contact(side: String) -> void:
 	for distance in [.12, .22, .30, .38]:
 		player.global_position = palm + outward * distance - chest_offset
 		await frames()
-		if giant._grab_sweep(palm, palm, .13).get("collider") != player or giant._hand_currently_touches_player(other): continue
-		var bones := giant._hand_contact_bones(side)
+		if giant.grab.sweep(giant, palm, palm, .13).get("collider") != player or giant.grab.hand_touches_player(giant, other): continue
+		var bones := giant.grab.hand_contact_bones(side)
 		for index in range(bones.size() - 1, 0, -1):
 			var point := giant._bone_position(bones[index])
 			var away: Vector3 = (point - player.execution_contact_position()).normalized()
 			for offset in [Vector3.ZERO, away * .08, Vector3.UP * .08, Vector3.DOWN * .08]:
 				blocker.global_position = point + offset
 				await frames()
-				var palm_center := giant._grab_palm_position(side)
+				var palm_center := giant.grab.palm_position(giant, side)
 				var palm_clear := giant.sweep_hand(palm_center, palm_center, .24, [player.get_rid()]).is_empty()
-				if palm_clear and giant._grab_sweep(palm, palm, .13).get("collider") == player and giant._grab_sweep(point, point, .13).get("collider") == blocker and not giant._hand_currently_touches_player(other):
+				if palm_clear and giant.grab.sweep(giant, palm, palm, .13).get("collider") == player and giant.grab.sweep(giant, point, point, .13).get("collider") == blocker and not giant.grab.hand_touches_player(giant, other):
 					blocked_bone = bones[index]
 					break
 			if not blocked_bone.is_empty(): break
@@ -316,20 +316,19 @@ func check_independent_finger_contact(side: String) -> void:
 	check(not blocked_bone.is_empty(), side + " finger fixture isolates a clear palm/player contact and a later blocked finger with opposite hand clear")
 	if not blocked_bone.is_empty():
 		var blocked_point := giant._bone_position(blocked_bone)
-		check(giant._grab_sweep(palm, palm, .13).get("safe_fraction", 0.0) == 0.0 and giant._grab_sweep(blocked_point, blocked_point, .13).get("safe_fraction", 0.0) == 0.0,
+		check(giant.grab.sweep(giant, palm, palm, .13).get("safe_fraction", 0.0) == 0.0 and giant.grab.sweep(giant, blocked_point, blocked_point, .13).get("safe_fraction", 0.0) == 0.0,
 			side + " palm/player and later finger/blocker contacts occur at the same zero sweep fraction")
 		for hand in ["R", "L"]:
-			for bone in giant._hand_contact_bones(hand): giant._previous_hands[bone] = giant._bone_position(bone)
-			giant._previous_palms[hand] = giant._grab_palm_position(hand)
-			giant._remember_grab_hand(hand)
-		giant._advance_grab()
+			giant.grab.remember_contact_bones(giant, hand)
+			giant.grab.remember_hand_origin(giant, hand)
+		giant.grab.update(giant, 1.0 / 60.0)
 		check(player.is_executing() and giant.phase == SlenderSpeaker.Phase.LIFT and giant.patrol_music.playing,
 			side + " clear palm captures in the same tick despite a simultaneous separate finger obstruction")
-		check(giant._grab_hands_touched.has(side) and capture_path_clear() and is_instance_valid(blocker),
+		check(giant.grab.hands_touched.has(side) and capture_path_clear() and is_instance_valid(blocker),
 			side + " capture uses its real independently clear probe while the finger obstruction stays physical")
 		print("INDEPENDENT_FINGER_CONTACT side=", side, " blocked_bone=", blocked_bone, " palm=", palm,
 			" blocked_point=", blocked_point, " capture=", player.is_executing())
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 	blocker.queue_free()
 	await frames()
 
@@ -577,7 +576,7 @@ func run() -> void:
 		while capture_elapsed < 4.0 and player.is_executing():
 			var lifting := giant.phase == SlenderSpeaker.Phase.LIFT
 			giant.phase_elapsed += 1.0 / 60.0
-			giant._advance_execution()
+			giant.grab.update(giant, 1.0 / 60.0)
 			if lifting: record_pose(ground_metrics)
 			capture_elapsed += 1.0 / 60.0
 		report_pose("GROUND_LIFT_CONTINUITY", ground_metrics)
@@ -600,7 +599,7 @@ func run() -> void:
 	settle_pose()
 	pose_giant(Vector3(0, 0, 2.1))
 	check(player.is_crawling() and grab(), "Production prone torso and horizontal crawl capsule can be grabbed")
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 
 	vehicle = VEHICLE.instantiate()
 	world.add_child(vehicle)
@@ -617,10 +616,10 @@ func run() -> void:
 	check(grab(), "Production roof-supported survivor can be grabbed without crossing car shell")
 	if player.is_executing():
 		giant.phase_elapsed = .15
-		giant._advance_execution()
+		giant.grab.update(giant, 1.0 / 60.0)
 		player._physics_process(1.0 / 60.0)
 		check(player.is_executing(), "Roof capture begins a clear swept lift")
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 
 	reset_player(chassis.to_global(Vector3(-2.45, .9, -1.0)))
 	player.locomotion_state = player.LocomotionState.CLIMBING
@@ -631,7 +630,7 @@ func run() -> void:
 	pose_giant(Vector3(-2.1, 0, 0))
 	check(grab(), "Production climbing torso can be grabbed")
 	check(player.locomotion_state == player.LocomotionState.NORMAL and player.active_climb_rv == null, "Actual grab releases climbing carrier")
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 
 	var seat: Item = chassis.get_node("DriverSeat")
 	var panel: RVStructurePanel = chassis.get_node("StructureSlots").panel("left_0")
@@ -670,13 +669,13 @@ func run() -> void:
 	check(giant.global_position.x + giant_capsule.radius < side_bounds.position.x and (player.execution_contact_position() - giant.global_position).slide(Vector3.UP).length() <= 2.7, "Roof capture fixture keeps full giant capsule outside shell within production grab distance")
 	check(not roof.is_destroyed and panel.can_operate(), "Seated capture begins with the actual roof and side shell intact")
 	check(grab(), "The same authored grab clears palm-touched shell and captures the real seated torso")
-	print("SEATED_PALM_CLEARED ", giant._grab_cleared_obstacles)
-	check(roof.is_destroyed and not giant._grab_cleared_obstacles.is_empty(), "Palm sweep removes the actual intact front roof during that grab")
+	print("SEATED_PALM_CLEARED ", giant.grab.cleared_obstacles)
+	check(roof.is_destroyed and not giant.grab.cleared_obstacles.is_empty(), "Palm sweep removes the actual intact front roof during that grab")
 	check(collateral.current_health == collateral_health and seat.current_health == seat_health and not seat.is_destroyed, "Untouched rear roof and occupied seat survive seated palm destruction")
 	if player.is_executing():
 		check(player.seated_in == null and seat.current_driver == null and capture_path_clear(), "Actual clear contact releases both seat owners after acquisition")
 		await lift_driver("SIDE_ROOF_LIFT_CONTINUITY")
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 	await frames()
 	await check_shared_seated_pose(seat, Vector3(-2.6, 0, 0))
 	await check_shared_seated_pose(seat, Vector3(0, 0, -2.57))
@@ -688,7 +687,7 @@ func run() -> void:
 	pose_giant(Vector3(0, 0, -2.57))
 	check(grab() and capture_path_clear(), "Front approach captures along an independently clear real sweep after palm shell removal")
 	check(seat.current_health == seat_health and not seat.is_destroyed, "Front grab preserves the occupied seat component")
-	giant._cancel_execution("fixture_reset")
+	giant.grab.cancel(giant, "fixture_reset")
 	# Restore shell health before the separate smash contract assertions below.
 	for child in chassis.get_children():
 		if child is RVStructurePanel: child.set_health(child.max_health)
