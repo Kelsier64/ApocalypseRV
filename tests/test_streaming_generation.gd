@@ -1,6 +1,6 @@
 extends SceneTree
 ## Slicing must preserve geometry and collision, including every forest trunk.
-## Sampled v14/world-detail/off-road/POI contracts run in test_world_contracts.
+## Sampled v14 terrain runs in test_world_terrain. World-detail and POI contracts run in test_world_contracts.
 const WAIT = preload("res://tests/support/test_wait.gd")
 const TERRAIN_HOST = preload("res://tests/support/terrain_host.gd")
 const TERRAIN_CONTRACTS = preload("res://tests/support/terrain_contracts.gd")

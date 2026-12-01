@@ -19,7 +19,7 @@ Outdoor time, sun, weather, fog, and dark adaptation, plus the Esc settings menu
 | HUD and Interface Scaling | HUD display toggle, interface scaling with window size | [HUDVisibility](../../core/hud_visibility.gd), [UILayout](../../core/ui_layout.gd), [IndustrialTheme](../../core/industrial_theme.gd) | |
 | Outdoor Art | Shared materials for outdoor buildings and RV | [IndustrialArt](../../world/industrial_art.gd) | [industrial_style](../../tests/playgrounds/industrial_style_playground.tscn) |
 
-Automated coverage includes [checkpoint weather and time](../../tests/test_checkpoint_failures.gd), [atmosphere and wind contracts](../../tests/test_world_contracts.gd), [display settings](../../scripts/validate_settings_display.gd), and [ambience and wind audio](../../tests/test_rv_audio.gd).
+Automated coverage includes [checkpoint weather and time](../../tests/test_checkpoint_failures.gd), [atmosphere and wind contracts](../../tests/test_world_terrain.gd), [display settings](../../scripts/validate_settings_display.gd), and [ambience and wind audio](../../tests/test_rv_audio.gd).
 
 ## Rules and values
 

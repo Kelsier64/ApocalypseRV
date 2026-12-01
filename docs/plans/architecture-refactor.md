@@ -59,7 +59,7 @@
 
 順位按各條件的單次尖峰或每幀成本排列。同步建路、RV 走訪以及雙帶重建採集中負載。CPU 怪物與雨使用平地夾具，場景計時用 Godot 內建監視器或單調計時器。物件清理另見 [ISSUES.md](../../ISSUES.md#normal-dynamic-objects-are-not-removed-at-a-distance)。
 
-**測試時間。** `scripts/test.ps1` 每個測試開一個無頭 Godot 程序，本機預設逾時 240 秒。原本的 `test_streaming_generation` 不是卡住，是跑到 237–257 秒；實測時間幾乎都在純取樣的契約，chunk 建置與 navmesh 不到 12 秒。現在已拆成 `test_streaming_generation`（約 70 秒）與 `test_world_contracts`（約 170 秒）。之後再接近上限時，先量各階段再拆，不要調高逾時。
+**測試時間。** `scripts/test.ps1` 每個測試開一個無頭 Godot 程序，本機預設逾時 240 秒。先前將取樣契約拆出後，`test_streaming_generation` 約 70 秒。本次分段計時中，原本的 `test_promo_world` 和 `test_world_contracts` 都達到 240 秒。宣傳測試在 T1 前用掉 150.2 秒，T1 至 T3 再用 70.7 秒。世界契約的主要耗時為地形與大氣（117.5 秒）、世界細節（53.3 秒）、離路場址（47.1 秒）與 Megashelter 外觀（拆分後測得 46.4 秒）。拆分後以 `-TestFilter` 實測 `test_promo_world` 122.0 秒、`test_promo_trailer` 98.3 秒、`test_world_contracts` 138.7 秒、`test_world_terrain` 86.3 秒。共用機器上的其他程序可能拉長計時。之後再接近上限時，先量各階段再拆，維持現有逾時設定。
 
 ## 建議順序
 
