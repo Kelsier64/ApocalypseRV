@@ -14,7 +14,10 @@ class Batch extends RefCounted:
 	func set_appearance(stable_seed: int, ledge_height: float) -> void:
 		_appearance = Vector2(float(posmod(stable_seed, 65521)) / 65521.0, ledge_height)
 
-	func _init() -> void:
+	func _init(box: Array = []) -> void:
+		if not box.is_empty():
+			source = box
+			return
 		var cube := BoxMesh.new()
 		cube.size = Vector3.ONE
 		source = cube.get_mesh_arrays()

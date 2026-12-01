@@ -2,112 +2,23 @@
 
 [ext_resource type="Script" path="res://props/item.gd" id="item"]
 [ext_resource type="Resource" path="res://props/medical/painkillers.tres" id="definition"]
-[ext_resource type="Texture2D" path="res://assets/models/loot_surface_wear.png" id="wear"]
+[ext_resource type="PackedScene" path="res://assets/models/painkiller_blister.glb" id="blister"]
 
 [sub_resource type="BoxShape3D" id="collision"]
-size = Vector3(0.08, 0.014, 0.112)
-
-[sub_resource type="StandardMaterial3D" id="mat0"]
-albedo_color = Color(0.635, 0.647, 0.639, 1)
-albedo_texture = ExtResource("wear")
-roughness = 0.83
-uv1_triplanar = true
-uv1_scale = Vector3(14, 14, 14)
-
-[sub_resource type="StandardMaterial3D" id="mat1"]
-albedo_color = Color(0.757, 0.741, 0.694, 1)
-albedo_texture = ExtResource("wear")
-roughness = 0.83
-uv1_triplanar = true
-uv1_scale = Vector3(14, 14, 14)
-
-[sub_resource type="BoxMesh" id="mesh0"]
-material = SubResource("mat0")
-size = Vector3(0.079, 0.004, 0.11)
-
-[sub_resource type="CylinderMesh" id="mesh1"]
-material = SubResource("mat1")
-top_radius = 0.01
-bottom_radius = 0.01
-height = 0.009
-radial_segments = 12
-rings = 0
-
-[sub_resource type="CylinderMesh" id="mesh2"]
-material = SubResource("mat1")
-top_radius = 0.01
-bottom_radius = 0.01
-height = 0.009
-radial_segments = 12
-rings = 0
-
-[sub_resource type="CylinderMesh" id="mesh3"]
-material = SubResource("mat1")
-top_radius = 0.01
-bottom_radius = 0.01
-height = 0.009
-radial_segments = 12
-rings = 0
-
-[sub_resource type="CylinderMesh" id="mesh4"]
-material = SubResource("mat1")
-top_radius = 0.01
-bottom_radius = 0.01
-height = 0.009
-radial_segments = 12
-rings = 0
-
-[sub_resource type="CylinderMesh" id="mesh5"]
-material = SubResource("mat1")
-top_radius = 0.01
-bottom_radius = 0.01
-height = 0.009
-radial_segments = 12
-rings = 0
-
-[sub_resource type="CylinderMesh" id="mesh6"]
-material = SubResource("mat1")
-top_radius = 0.01
-bottom_radius = 0.01
-height = 0.009
-radial_segments = 12
-rings = 0
+size = Vector3(0.048, 0.0073, 0.084)
 
 [node name="Painkillers" type="RigidBody3D"]
 mass = 0.1
 continuous_cd = true
 script = ExtResource("item")
 definition = ExtResource("definition")
+grip_style = 2
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.00265, 0)
 shape = SubResource("collision")
 
-[node name="Visuals" type="Node3D" parent="."]
+[node name="Visuals" parent="." instance=ExtResource("blister")]
 
-[node name="Part1" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0, -0.002, 0)
-mesh = SubResource("mesh0")
-
-[node name="Part2" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-0.019, 0.003, -0.032)
-mesh = SubResource("mesh1")
-
-[node name="Part3" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-0.019, 0.003, 0)
-mesh = SubResource("mesh2")
-
-[node name="Part4" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-0.019, 0.003, 0.032)
-mesh = SubResource("mesh3")
-
-[node name="Part5" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.019, 0.003, -0.032)
-mesh = SubResource("mesh4")
-
-[node name="Part6" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.019, 0.003, 0)
-mesh = SubResource("mesh5")
-
-[node name="Part7" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.019, 0.003, 0.032)
-mesh = SubResource("mesh6")
+[node name="PinchContact" type="Marker3D" parent="."]
+position = Vector3(-0.004, 0.0002, 0.032)

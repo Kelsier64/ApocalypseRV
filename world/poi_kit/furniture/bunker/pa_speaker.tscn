@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Script" path="res://world/poi_kit/furniture/bunker/bunker_facility_prop.gd" id="fixture"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 2
+bounds = AABB(-0.21, 0, -0.11, 0.42, 0.25, 0.22)
+
+[sub_resource type="StandardMaterial3D" id="housing_material"]
+albedo_color = Color(0.23, 0.24, 0.21, 1)
+metallic = 0.37
+roughness = 0.72
+
+[sub_resource type="BoxMesh" id="housing"]
+material = SubResource("housing_material")
+size = Vector3(0.42, 0.25, 0.22)
+
+[sub_resource type="BoxShape3D" id="housing_shape"]
+size = Vector3(0.42, 0.25, 0.22)
+
+[sub_resource type="StandardMaterial3D" id="slit_material"]
+albedo_color = Color(0.052, 0.056, 0.050, 1)
+
+[sub_resource type="BoxMesh" id="slit"]
+material = SubResource("slit_material")
+size = Vector3(0.32, 0.014, 0.004)
+
+[sub_resource type="StandardMaterial3D" id="activity_material"]
+albedo_color = Color(0.95, 0.38, 0.075, 1)
+
+[sub_resource type="BoxMesh" id="activity"]
+material = SubResource("activity_material")
+size = Vector3(0.035, 0.025, 0.006)
+
+[node name="pa_speaker" type="StaticBody3D"]
+script = ExtResource("fixture")
+kind = 1
+metadata/placement = SubResource("placement")
+metadata/mount_height = 2.38
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.125, 0)
+mesh = SubResource("housing")
+
+[node name="HousingCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.125, 0)
+shape = SubResource("housing_shape")
+
+[node name="Grille1" type="MeshInstance3D" parent="."]
+position = Vector3(-0.016, 0.062, 0.111)
+mesh = SubResource("slit")
+
+[node name="Grille2" type="MeshInstance3D" parent="."]
+position = Vector3(-0.016, 0.097, 0.111)
+mesh = SubResource("slit")
+
+[node name="Grille3" type="MeshInstance3D" parent="."]
+position = Vector3(-0.016, 0.132, 0.111)
+mesh = SubResource("slit")
+
+[node name="Grille4" type="MeshInstance3D" parent="."]
+position = Vector3(-0.016, 0.167, 0.111)
+mesh = SubResource("slit")
+
+[node name="Grille5" type="MeshInstance3D" parent="."]
+position = Vector3(-0.016, 0.202, 0.111)
+mesh = SubResource("slit")
+
+[node name="Activity" type="MeshInstance3D" parent="."]
+position = Vector3(0.173, 0.204, 0.113)
+mesh = SubResource("activity")
+visible = false

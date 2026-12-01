@@ -3,8 +3,8 @@
 [ext_resource type="Script" path="res://props/item.gd" id="item"]
 [ext_resource type="PackedScene" path="res://assets/models/scavenge_loot/broken_shortwave_radio.glb" id="model"]
 
-[sub_resource type="BoxShape3D" id="collision"]
-size = Vector3(0.4, 0.275, 0.15)
+[sub_resource type="ConvexPolygonShape3D" id="collision"]
+points = PackedVector3Array(-0.182815, -0.136133, -0.051308, 0.18201, 0.071002, 0.053428, 0.190363, -0.130747, -0.070057, -0.191783, 0.133088, -0.031822, -0.183085, -0.126165, 0.054778, 0.185521, -0.134227, 0.053144, 0.185675, 0.070386, -0.07241, -0.190363, 0.065974, 0.053152, -0.183238, 0.068266, -0.072948, 0.160589, -0.066153, 0.078741, -0.179029, -0.124197, -0.074451, 0.193038, 0.130149, 0.015141, -0.177843, 0.132103, 0.013032, 0.171294, 0.130669, -0.028651, 0.033584, -0.100433, 0.078808, -0.202396, 0.082432, -0.036168, -0.098819, 0.062888, 0.060875, -0.18389, -0.135143, 0.051676, -0.166774, 0.002496, 0.062148, -0.193424, -0.107499, -0.066854, -0.202588, 0.083255, 0.019524, -0.021176, -0.13739, -0.065199, 0.197367, 0.086574, -0.019123, 0.181274, -0.127831, -0.073334, 0.190153, -0.129075, 0.052988, -0.062797, 0.13748, 0.008656, 0.12981, -0.137458, 0.032933, 0.168776, 0.030152, -0.0738, -0.193391, -0.0614, 0.050641, 0.044214, -0.049879, 0.078098, 0.184933, -0.135307, -0.069832, 0.188035, 0.066598, 0.05388)
 
 [node name="ShortwaveRadio" type="RigidBody3D"]
 mass = 2.0
@@ -14,6 +14,7 @@ item_name = "Broken Shortwave Radio"
 is_large = false
 hold_rotation = Vector3(-8, -20, 0)
 scrap_yields = {"Electronic Scrap": Vector2(2, 3)}
+floor_placement_origin = Vector3(0, -0.1375, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("collision")

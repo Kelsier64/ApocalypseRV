@@ -5,6 +5,7 @@ var world: Node3D
 var actor: CharacterBody3D
 var ray: RayCast3D
 var entities: Node3D
+var glove_contacts: Dictionary = {}
 
 class CompassGenerator extends Node3D:
 	var field: WorldField
@@ -1118,11 +1119,224 @@ func check_carry_motion() -> void:
 		actor.get_node("Visuals/FirstPersonCarry").update_view()
 		check(held.global_transform.is_equal_approx(held_pose) and carry_hand("R").is_equal_approx(hand_pose), "Mouse pitch between physics frames cannot move the item apart from its hand: " + record[0])
 		actor.camera.rotation.x = 0.0
+	await check_carry_grip_styles()
 	clear_bag()
 	actor.velocity = Vector3.ZERO
 	actor.global_transform = original_pose
 	floor.queue_free()
 	await steps(15)
+
+func check_carry_grip_styles() -> void:
+	var carry: Node = actor.get_node("Visuals/Carry")
+	var records := {
+		"food/canned_food": Item.GripStyle.WRAP,
+		"food/canned_peaches": Item.GripStyle.WRAP,
+		"food/instant_coffee": Item.GripStyle.WRAP,
+		"medical/bandage": Item.GripStyle.WRAP,
+		"lighting/road_flare": Item.GripStyle.WRAP,
+		"lighting/chemical_lightstick": Item.GripStyle.WRAP,
+		"medical/painkillers": Item.GripStyle.PINCH,
+		"food/energy_bar": Item.GripStyle.PINCH,
+		"medical/first_aid_kit": Item.GripStyle.PALM,
+		"food/military_ration": Item.GripStyle.PALM,
+	}
+	check(carry.resolve_grip_style(Item.GripStyle.PALM, AABB(Vector3.ZERO, Vector3(.04, .12, .04))) == Item.GripStyle.PALM, "An explicit grip style overrides automatic classification")
+	for slug: String in records:
+		clear_bag()
+		actor.velocity = Vector3.ZERO
+		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
+		check(carry.grip_style == records[slug], "Visible mesh geometry selects the expected grip: " + slug + " actual=" + str(carry.grip_style) + " bounds=" + str(carry.item_bounds.size))
+		if slug == "medical/first_aid_kit":
+			check(carry.grip_kind == "small", "An AUTO palm grip retains its ordinary carry pose")
+			continue
+		var held: Item = actor.held_item_node
+		for state: String in ["standing", "jogging", "looking down", "crouching"]:
+			actor.velocity = actor.global_basis * Vector3(0, 0, -3) if state == "jogging" else Vector3.ZERO
+			actor.camera.rotation.x = -.65 if state == "looking down" else 0.0
+			actor.crouching = state == "crouching"
+			actor._apply_body_collision()
+			await steps(25)
+			if state == "jogging":
+				check(actor.get_node("Visuals/Locomotion").current_clip == "jog_forward", "Carry fixture samples grounded jogging: " + slug)
+			if records[slug] == Item.GripStyle.WRAP: check_wrap_contacts(carry, held, slug + " " + state)
+			else: check_packet_contacts(carry, held, slug + " " + state)
+		actor.crouching = false
+		actor._apply_body_collision()
+		actor.camera.rotation.x = 0.0
+		await steps(25)
+	clear_bag()
+	actor.add_item("Canned Food", false, "res://props/food/canned_food.tscn")
+	var canned: Item = actor.held_item_node
+	var marker := Marker3D.new()
+	marker.name = "GripRight"
+	marker.position = carry.wrap_tube.get_center() - Vector3.RIGHT * (carry.wrap_radius + .005)
+	canned.add_child(marker)
+	await steps(2)
+	check(carry_palm("R").distance_to(marker.global_position) < .001, "An authored contact takes priority over automatic wrap contact")
+	check_wrap_contacts(carry, canned, "authored marker")
+	actor.body_state.sever(&"right_arm")
+	actor._apply_body_capabilities()
+	await steps(20)
+	check(carry.active_hand == "L", "A one-armed player uses the left wrap grip")
+	check_wrap_contacts(carry, actor.held_item_node, "left hand")
+	for slug: String in ["food/energy_bar", "medical/painkillers", "food/military_ration"]:
+		clear_bag()
+		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
+		await steps(2)
+		check_packet_contacts(carry, actor.held_item_node, slug + " left hand")
+	actor.body_state.reset()
+	actor._apply_body_capabilities()
+
+func check_packet_contacts(carry: Node, held: Item, note: String) -> void:
+	var side: String = carry.active_hand
+	var rig: Skeleton3D = carry.skeleton
+	if not glove_contacts.has(side): glove_contacts[side] = find_glove_contacts(rig, carry.hand_frames[side], side)
+	var faces := PackedVector3Array()
+	for mesh: MeshInstance3D in carry._source_meshes(held):
+		var relative := held.global_transform.affine_inverse() * mesh.global_transform
+		faces.append_array(relative * mesh.mesh.get_faces())
+	var pinch := held.grip_style == Item.GripStyle.PINCH
+	var seal := held.get_node_or_null("PinchContact") as Marker3D
+	var pinch_point := Vector3.ZERO
+	if seal:
+		pinch_point = held.to_local(seal.global_position)
+		if side == "L": pinch_point.x = -pinch_point.x
+	var touching_pads := {}
+	if not pinch:
+		check(visible_surface_distance(held, carry_palm(side)) < .01, "Palm supports the ration pouch: " + note)
+	for digit: String in ["thumb", "thumb pad", "index", "middle", "ring", "pinky"]:
+		var outward := Vector3.UP if digit.begins_with("thumb") else Vector3.DOWN
+		var nearest := INF
+		var clearance := INF
+		var patch_points := PackedVector2Array()
+		check(not glove_contacts[side][digit].is_empty(), "Rendered glove samples exist: " + digit)
+		for influences: Array in glove_contacts[side][digit]:
+			var vertex := Vector3.ZERO
+			for influence: Array in influences:
+				vertex += (rig.get_bone_global_pose(influence[0]) * (influence[1] as Vector3)) * float(influence[2])
+			vertex = held.to_local(rig.to_global(vertex))
+			var start := vertex + outward * .25
+			var distance := INF
+			for i in range(0, faces.size(), 3):
+				var hit: Variant = Geometry3D.ray_intersects_triangle(start, -outward, faces[i], faces[i + 1], faces[i + 2])
+				if hit is Vector3: distance = minf(distance, start.distance_to(hit))
+			if is_finite(distance):
+				clearance = minf(clearance, distance - .25)
+				nearest = minf(nearest, absf(distance - .25))
+				if seal and absf(distance - .25) < .005:
+					patch_points.append(Vector2(vertex.x, vertex.z))
+		var spare := pinch and (digit in ["ring", "pinky"] or (seal != null and digit == "middle"))
+		check(clearance >= -.002 and (spare or nearest < .008), "Skinned packet finger stays on its side: %s %s gap=%.4f clearance=%.4f" % [note, digit, nearest, clearance])
+		touching_pads[digit] = patch_points
+	if seal:
+		var opposed := INF
+		var seal_center := Vector2(pinch_point.x, pinch_point.z)
+		for thumb: Vector2 in touching_pads["thumb pad"]:
+			if thumb.distance_to(seal_center) > .009: continue
+			for index: Vector2 in touching_pads["index"]:
+				if index.distance_to(seal_center) <= .009:
+					opposed = minf(opposed, thumb.distance_to(index))
+		check(opposed < .005, "Glove pads oppose across the empty blister seal: %s gap=%.4f" % [note, opposed])
+
+func check_wrap_contacts(carry: Node, held: Item, note: String) -> void:
+	var rig: Skeleton3D = carry.skeleton
+	var side: String = carry.active_hand
+	var hand := rig.find_bone("hand_" + side)
+	var rest := rig.get_bone_global_rest(hand)
+	var reference: Basis = carry.hand_frames[side]
+	var posed := carry_hand(side).basis * rest.basis.inverse() * reference
+	var center := held.to_global(carry.wrap_tube.get_center())
+	var palm := carry_palm(side)
+	var palm_normal := posed.z if side == "R" else -posed.z
+	var cylinder_axis := held.global_basis[carry.wrap_axis].normalized()
+	check(palm_normal.dot((center - palm).slide(cylinder_axis).normalized()) > .9, "Wrap palm faces the tube: " + note)
+	check(visible_surface_distance(held, palm) < .015, "Wrap palm contacts the visible item: " + note)
+	var faces := PackedVector3Array()
+	for mesh: MeshInstance3D in held.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree() or mesh.is_queued_for_deletion(): continue
+		if mesh.has_meta(&"first_person_render_copy") or mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
+		for vertex in mesh.mesh.get_faces(): faces.append(mesh.global_transform * vertex)
+	if not glove_contacts.has(side): glove_contacts[side] = find_glove_contacts(rig, reference, side)
+	var contacts := {}
+	for contact: String in glove_contacts[side]:
+		var points: Array = glove_contacts[side][contact]
+		check(not points.is_empty(), "The rendered glove has vertices for " + contact + " " + side)
+		if points.is_empty(): return
+		var nearest := INF
+		var clearance := INF
+		var centroid := Vector3.ZERO
+		for influences: Array in points:
+			var vertex := Vector3.ZERO
+			for influence: Array in influences:
+				vertex += (rig.get_bone_global_pose(influence[0]) * (influence[1] as Vector3)) * float(influence[2])
+			vertex = rig.to_global(vertex)
+			centroid += vertex
+			var radial := (vertex - center).slide(cylinder_axis)
+			var axis_point := vertex - radial
+			var outward := radial.normalized()
+			for triangle in range(0, faces.size(), 3):
+				var a := faces[triangle]
+				var b := faces[triangle + 1]
+				var c := faces[triangle + 2]
+				nearest = minf(nearest, triangle_distance(vertex, a, b, c))
+				var surface: Variant = Geometry3D.ray_intersects_triangle(axis_point, outward, a, b, c)
+				if surface is Vector3: clearance = minf(clearance, (vertex - (surface as Vector3)).dot(outward))
+		contacts[contact] = centroid / points.size()
+		# Allow mesh faceting and blended glove weights at contact.
+		check(clearance >= -.002 and nearest < .008, "Skinned wrap contact stays outside and near the visible surface: %s %s gap=%.4f clearance=%.4f" % [note, contact, nearest, clearance])
+	var thumb: Vector3 = contacts.thumb
+	var index: Vector3 = contacts.index
+	var thumb_pad: Vector3 = contacts["thumb pad"]
+	var opposition := rad_to_deg((thumb - center).slide(cylinder_axis).angle_to((index - center).slide(cylinder_axis)))
+	check(opposition > 120.0, "Skinned thumb tip opposes index across the tube: %s angle=%.1f" % [note, opposition])
+	# Authored sticks may use either end of their local long axis as the top.
+	var up := cylinder_axis if cylinder_axis.dot(actor.global_basis.y) > 0.0 else -cylinder_axis
+	check((thumb - thumb_pad).dot(up) > .003, "Skinned thumb points up along the tube from its pad: " + note)
+	var view: Node = actor.get_node("Visuals/FirstPersonCarry")
+	var eye: Camera3D = view.camera if view.active else actor.camera
+	var toward_eye := (eye.global_position - center).slide(cylinder_axis).normalized()
+	var facing := (thumb_pad - center).slide(cylinder_axis).normalized().dot(toward_eye)
+	check(facing > .3, "Skinned thumb pad closes on the camera-facing side: %s facing=%.2f" % [note, facing])
+
+func find_glove_contacts(rig: Skeleton3D, reference: Basis, side: String) -> Dictionary:
+	var glove := rig.get_node("PLAYER_Mesh") as MeshInstance3D
+	var skin := glove.skin
+	var result := {}
+	var bind_bones: Array[int] = []
+	for bind in skin.get_bind_count(): bind_bones.append(rig.find_bone(skin.get_bind_name(bind)))
+	for digit: String in ["index", "middle", "ring", "pinky", "thumb"]:
+		var distal := rig.find_bone(digit + "_02_" + side)
+		var palm_normal := reference.z if side == "R" else -reference.z
+		# The thumb pad faces the palm and across the hand toward the fingers.
+		var pad_normal := (palm_normal - reference.x).normalized()
+		var samples := {}
+		var tip_extent := 0.0
+		for surface in glove.mesh.get_surface_count():
+			var arrays := glove.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			for vertex in vertices.size():
+				var length := -INF
+				var influences := []
+				for joint in 4:
+					var index := vertex * 4 + joint
+					if weights[index] <= 0.0: continue
+					var bind := bones[index]
+					var local := skin.get_bind_pose(bind) * vertices[vertex]
+					influences.append([bind_bones[bind], local, weights[index]])
+					if bind_bones[bind] == distal and weights[index] > .5: length = local.y
+				if length <= 0.0: continue
+				tip_extent = maxf(tip_extent, length)
+				samples[vertices[vertex]] = [length, normals[vertex].dot(pad_normal), influences]
+		result[digit] = []
+		if digit == "thumb": result["thumb pad"] = []
+		for sample: Array in samples.values():
+			if sample[0] >= tip_extent * .88: result[digit].append(sample[2])
+			if digit == "thumb" and sample[0] >= tip_extent * .55 and sample[1] > .7:
+				result["thumb pad"].append(sample[2])
+	return result
 
 func check_carry_frame(note: String, large: bool = false, require_world_frame: bool = true) -> void:
 	var carry: Node = actor.get_node("Visuals/Carry")
@@ -1729,7 +1943,7 @@ func check_control_hints() -> void:
 	key.physical_keycode = KEY_J
 	key.pressed = true
 	check(not hints.visible, "Control hints start hidden")
-	var target := make_item("res://props/scrap.tscn", actor.camera.to_global(Vector3(0, 0, -1.5)))
+	var target := make_item("res://props/food/canned_food.tscn", actor.camera.to_global(Vector3(0, 0, -1.5)))
 	target.freeze = true
 	await steps()
 	check(ray.get_collider() == target and not hints.visible, "An aimed item stays hidden until hints are enabled")

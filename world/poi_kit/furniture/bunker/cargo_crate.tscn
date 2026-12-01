@@ -1,11 +1,20 @@
 [gd_scene format=3]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/cargo_crate.res" id="cargo_crate"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
 
 [sub_resource type="BoxShape3D" id="collision"]
 size = Vector3(0.65, 0.65, 0.65)
 
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-0.316, 0, -0.325, 0.632, 0.642, 0.656)
+front_clearance = 0.55
+row_spacing = 0.12
+
 [node name="cargo_crate" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
 
 [node name="Visuals" type="Node3D" parent="."]
 

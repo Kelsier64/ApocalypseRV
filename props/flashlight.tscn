@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://props/flashlight.gd" id="1_script"]
 
@@ -48,9 +48,8 @@ bottom_radius = 0.045
 height = 0.012
 material = SubResource("lens")
 
-[sub_resource type="CylinderShape3D" id="collision"]
-radius = 0.065
-height = 0.3
+[sub_resource type="ConvexPolygonShape3D" id="collision"]
+points = PackedVector3Array(0.025377, 0.101801, -0.039551, -0.025435, 0.127517, 0.040387, -0.040107, 0.127985, 0.025944, -0.03488, -0.126839, 0.020054, 0.03581, -0.113455, 0.021783, -0.01685, -0.115056, -0.038435, 0.043929, 0.128398, 0.018736, -0.041713, 0.127437, -0.023166, 0.035947, -0.126774, -0.018088, 0.005092, -0.11343, 0.041655, 0.018223, 0.127816, 0.044148, -0.005321, 0.135, -0.043977, -0.041625, -0.112523, -0.005298, 0.047256, 0.127574, -0.006845, 0.006859, -0.125865, -0.039621, -0.013021, -0.126358, 0.038069, -0.047126, 0.127333, 0.007671, -0.01083, 0.126743, -0.046462, -0.034928, -0.126992, -0.01996, 0.039527, -0.126611, 0.007324, -0.01066, 0.135, 0.04311, 0.022042, -0.130481, -0.033549, 0.041642, 0.124583, -0.023128, -0.007192, 0.126229, 0.047162, 0.023432, -0.114792, 0.034804, 0.010826, 0.126727, -0.046474, 0.042683, 0.135, -0.010234, -0.029316, 0.087026, -0.036189, -0.025935, -0.11473, 0.032984, 0.032912, 0.097304, 0.033333, -0.044398, 0.135, -0.001345, 0.041024, -0.112839, -0.008903)
 
 [node name="Flashlight" type="RigidBody3D"]
 script = ExtResource("1_script")
@@ -59,6 +58,7 @@ item_name = "Flashlight"
 scrap_yields = {"Electronic Scrap": Vector2(1, 1), "Metal Parts": Vector2(1, 1)}
 hold_position = Vector3(0.15, -0.03, -0.05)
 hold_rotation = Vector3(-90, 0, 0)
+floor_placement_origin = Vector3(0, -0.135, 0)
 
 [node name="Body" type="MeshInstance3D" parent="."]
 mesh = SubResource("body")

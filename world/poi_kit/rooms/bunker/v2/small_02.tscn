@@ -433,11 +433,11 @@ frame_nodes = Array[NodePath]([NodePath("../../Visuals/Jamb22"), NodePath("../..
 [node name="Center" type="Marker3D" parent="Walkway"]
 
 [node name="Pipe29" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.600000, 3.200000, 0.000000)
+position = Vector3(-2.6, 3.4925, 0)
 mesh = ExtResource("conduit_run")
 
 [node name="Pipe30" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.420000, 3.200000, 0.000000)
+position = Vector3(-2.42, 3.4925, 0)
 mesh = ExtResource("conduit_run")
 
 [node name="LampHousing31" type="MeshInstance3D" parent="Visuals"]
@@ -512,7 +512,7 @@ rotation = Vector3(0, 1.5708, 0)
 
 [node name="cargo_crate_1" parent="Furnishings" instance=ExtResource("p_cargo_crate")]
 position = Vector3(-2.35, 0, 2.35)
-rotation = Vector3(0, 0, 0)
+rotation = Vector3(0, 3.141593, 0)
 
 [node name="ration_stack_2" parent="Furnishings" instance=ExtResource("p_ration_stack")]
 position = Vector3(2.35, 0, -2.35)
@@ -547,7 +547,7 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.704, 0.8, 1.27)
+position = Vector3(-2.753, 0.8, 1.27)
 rotation = Vector3(0.19, 0, 0)
 mesh = ExtResource("paint_flake")
 

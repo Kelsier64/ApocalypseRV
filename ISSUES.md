@@ -9,33 +9,19 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Use four fields per issue.** Record the symptom, reproduction (command, scene, seed, and commit), attempts, and unknowns. State when something was untried or could not be reproduced. Avoid guessing at the cause.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message.
 
-## Two tests run past the local 240-second timeout
+## T1 Trailer Silent Driving Check Can Fail
 
-- **Symptom.** `scripts/test.ps1` defaults to a 240 s per-test limit locally; CI passes `-TimeoutSeconds 480`. In CI run 46433806047 (`05953428`) `test_promo_world` took 250.8 s and `test_world_contracts` 246.9 s, so a default local full run can time them out. Inside the Codex sandbox a timeout also stops the runner, because process-tree cleanup is denied.
-- **Reproduction.** `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter test_promo_world.gd,test_world_contracts.gd` on a loaded machine. Five Codex runs of `test_promo_world` alone took 166–242 s.
-- **Tried.** Nothing. [Architecture refactor](docs/plans/architecture-refactor.md#執行效能) says to measure each phase and split a test near the limit, not raise the timeout.
-- **Unknown.** Which phases dominate each test, and whether the local and CI limits should match.
+- **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
+- **Reproduction.** The full `scripts/test.ps1 -KeepGoing` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in the full suite at `36a53ef1` plus the stage 5 bunker changes.
+- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks.
+- **Unknown.** Which sampled condition shortened the silent driving interval in the full run.
 
-## RV Audio Testing Occasionally Crashes at End
+## Streaming Benchmark Leaks Objects at Shutdown
 
-- **Symptom.** `test_rv_audio` and `test_rv_handling` have printed PASS locally and then exited with access violation `0xC0000005` (`-1073741819`). CI at `80e239c` and `391d93e` also recorded this exit code for `test_rv_audio`. See [issue #75](https://github.com/Kelsier64/ApocalypseRV/issues/75).
-- **Reproduction.** At `138700a2`, on Windows build 26300 with Godot `4.7.2.stable.official.ed1daf0bf`, both tests passed 40/40 launches with `godot --headless --path . --log-file <log> -s res://tests/<test>.gd --fixed-fps 60`. Each launch required a PASS marker and exit code 0. At `73b064a`, the audio test crashed 2/40 times and the handling test 5/40 times. At `391d93e`, the handling test ran 12 times without a crash.
-- **Tried.** Stopping the audio source pool, clearing streams, retaining scripts, changing `SoundLoop` to composition, and removing distance preset resources failed to resolve the crash consistently. At `138700a2`, both tests also passed 8/8 launches under the Windows debugger with `--verbose`. A control process confirmed that the debugger could capture a stack and minidump for `0xC0000005`. The [CI #338 artifact](https://github.com/Kelsier64/ApocalypseRV/actions/runs/45014146919/artifacts/14751845288) confirms that the handling test at `f37f24bd` printed PASS before exiting with `0xC0000005`. It contains test logs and results without a native stack or dump.
-- **Unknown.** The cause and whether both tests hit the same native fault.
-
-## Streaming benchmark reports leaked instances at exit
-
-- **Symptom.** Godot reports 10 leaked `ObjectDB` instances at shutdown. Both bands publish navigation, print timings, and exit with code 0.
-- **Reproduction.** At `95dc2775` with Godot 4.7.2 on Windows, run `godot --headless --fixed-fps 60 -s res://scripts/benchmark_streaming.gd`. The fixture generates bands 0 and 3 from seed 42 with dynamic spawns disabled.
-- **Tried.** The warning appeared with the `LocalLights` autoload enabled and disabled, inside and outside the sandbox, and with `--verbose`.
-- **Unknown.** Which objects remain at shutdown and whether the same objects persist in live play.
-
-## Player Stops Physics When Opening UI
-
-- **Symptom.** [player.gd](player/player.gd)'s `_physics_process` returns directly at `in_ui_mode`, skipping gravity, collision, and RVSupport following. Opening a tablet or tool box may result in floating or stopping at the RV's original position during sliding.
-- **Reproduction.** Only static verification has been done, not reproduced in the game. The expected method is to open a tablet while inside a moving or sloped RV.
-- **Tried.** None.
-- **Unknown.** The method to fix it should separate operation locking and passive physics: block movement, jumping, climbing, and shortcuts when UI is open, but retain gravity, collision, and support following, and keep existing modes for seating, death, being grabbed, and transitions unchanged.
+- **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.
+- **Reproduction.** On Windows with Godot 4.7.2, run `godot --headless --script res://scripts/benchmark_streaming.gd -- --fingerprint --profile-streaming` with the seed-42 benchmark from the performance experiment. The warning appeared with the benchmark harness on `36a53ef1` before any generation changes and again after them.
+- **Tried.** Waited for both navigation layers and freed each chunk and its host before exit. A verbose run with a log file still reproduced the warning. At `95dc2775`, the seed-42 bands 0 and 3 fixture with dynamic spawns disabled also reproduced it with the `LocalLights` autoload enabled and disabled, inside and outside the sandbox. Both bands published navigation and the process exited with code 0.
+- **Unknown.** Which objects are retained at shutdown and whether ordinary gameplay exits retain the same objects.
 
 ## Normal Dynamic Objects Are Not Removed at a Distance
 
@@ -66,23 +52,12 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Tried.** None.
 - **Unknown.** Reasons for each.
 
-## Indoor Supply Crates Sit Away from Walls
+## Megashelter Supply Crate Wall Placement
 
-- **Symptom.** All 10 generated bunker supply crates in seeds 1, 42 and 44 sat 0.495–3.597 m from the nearest boundary wall, and 8 faced 90° or 180° away from it. The earlier Megashelter observation with seed 913 is unchecked.
-- **Reproduction.** After Godot import, run `godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd --log-file .godot/bunker-model-audit.log`. The `crate-gap` and `crate-facing` lines list each crate with its seed, room and cache ID.
-- **Tried.** Measured crate visuals against boundary wall collision; the closed lid's hinge gives the rear.
-- **Unknown.** Nothing left to measure: the [bunker overhaul](docs/plans/bunker-overhaul.md) stage 3 stops generating crates in bunkers and Megashelters, which removes this issue.
-
-## Bunker room models interweave and appear to float in the air
-
-- **Symptom.** The bunker model audit (16 authored v2 scenes, 123 generated rooms and one generated stairwell, seeds 1, 42 and 44) reports 178 findings besides the crates. Footprint, scaled-root and missing-material checks are clean.
-  - **Support (50).** Ceiling pipes, paint flakes, loose cables and `hall_03` conduit boxes in most rooms have no measured contact chain. The `stairs` lamps hang on rods under 25 mm.
-  - **Furniture clearance (11).** `medium_02` cot overlaps a wall shelf by 0.300 m; a generator, two bunk beds and two utility tables overlap piers by 0.08–0.16 m; five wall shelves sit 30–40 mm off the wall.
-  - **Doorway volume (74).** Mostly floor drains, warning stripes, rubble, pipes and lamps inside the 2 m clear zone; `stairs` and the stairwell also have ramp and wall geometry there.
-  - **Single models (43).** 18 prop origins sit more than 50 mm off bottom centre; most furniture and prop colliders extend past their visuals (largest gap 2.054 m on the diesel generator); the blast door has no enabled collider.
-- **Reproduction.** Same command as the crate issue above; the log lists every finding with its location.
-- **Tried.** Measured contact against triangle geometry, physical shape penetration, and sampled visual against collision surfaces.
-- **Unknown.** Which findings are visible in play or intentional. Support is measured per mesh instance, so disconnected parts of a batched mesh can escape it. Eleven furniture assets have no placement type yet. The [bunker overhaul](docs/plans/bunker-overhaul.md) tracks fixes and gating.
+- **Symptom.** A supply crate was reported away from the wall in Megashelter seed 913.
+- **Reproduction.** Walk the generated floor in the [Megashelter interior playground](tests/playgrounds/megashelter_interior_playground.tscn) with `--seed=913`.
+- **Tried.** The bunker placement audit covers bunker caches. The Megashelter uses a separate content generator.
+- **Unknown.** The placement in seed 913 still needs visual confirmation. [Bunker overhaul stage 3](docs/plans/bunker-overhaul.md#3-共用內容生成器停用補給箱與物資分布) will retire these generated caches.
 
 ## Existing POI's appearance and collision do not match
 

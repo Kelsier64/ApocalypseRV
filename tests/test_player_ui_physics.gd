@@ -1,0 +1,85 @@
+extends SceneTree
+
+const PLAYER := preload("res://player/player.tscn")
+const RV := preload("res://rv/new_rv.tscn")
+
+var failures: Array[String] = []
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	var world := Node3D.new()
+	root.add_child(world)
+	current_scene = world
+	var vehicle := RV.instantiate()
+	var rv := vehicle.get_node("Chassis") as Chassis
+	rv.freeze = true
+	world.add_child(vehicle)
+	rv.set_physics_process(false)
+
+	var player := PLAYER.instantiate() as CharacterBody3D
+	var deck := rv.get_node("DeckCollision") as CollisionShape3D
+	var capsule := player.get_node("CollisionShape3D") as CollisionShape3D
+	var player_shape := capsule.shape as CapsuleShape3D
+	var deck_shape := deck.shape as BoxShape3D
+	var tablet := rv.get_node("TabletScreen")
+	var floor_height := deck.position.y + deck_shape.size.y * 0.5
+	player.position = rv.to_global(Vector3(0.0, floor_height + player_shape.height - capsule.position.y,
+		tablet.position.z))
+	world.add_child(player)
+	player.set_physics_process(false)
+
+	_expect(player.enter_ui_mode(), "Player can enter UI mode before landing.")
+	var ticks := Engine.physics_ticks_per_second
+	var delta := 1.0 / ticks
+	for frame in ticks:
+		await physics_frame
+		player._physics_process(delta)
+		if player.is_on_floor() and player.rv_support.rv == rv:
+			break
+	_expect(player.is_on_floor() and player.rv_support.rv == rv, "Gravity and collision land the player on the RV deck in UI mode.")
+	player.exit_ui_mode()
+
+	var speed := rv.handling_profile.departure_safe_slide_speed * 0.5
+	for frame in ceili(ticks * 0.25):
+		rv.position.z -= speed * delta
+		await physics_frame
+		player._physics_process(delta)
+
+	tablet.interact_hold(player)
+	_expect(player.in_ui_mode and tablet.current_user == player, "Production tablet opens while the RV is moving.")
+	var anchor := rv.to_local(player.global_position)
+	var max_drift := 0.0
+	var stayed_supported := true
+	var stamina: float = player.current_stamina
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	Input.action_press("jump")
+	for frame in ticks:
+		rv.position.z -= speed * delta
+		await physics_frame
+		player._physics_process(delta)
+		max_drift = maxf(max_drift, rv.to_local(player.global_position).distance_to(anchor))
+		stayed_supported = stayed_supported and player.is_on_floor() and player.rv_support.rv == rv
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	Input.action_release("jump")
+	_expect(player.in_ui_mode and stayed_supported, "Player stays on the RV deck throughout the tablet session.")
+	_expect(max_drift < player_shape.radius * 0.25, "Player follows the RV with drift below a quarter capsule radius (actual %.3f m)." % max_drift)
+	_expect(is_equal_approx(player.current_stamina, stamina), "Held jump and sprint do not spend stamina with the tablet open.")
+
+	tablet._close_ui()
+	world.queue_free()
+	await process_frame
+	if failures.is_empty():
+		print("PASS: passive player physics with the tablet open")
+		quit(0)
+	else:
+		for failure in failures:
+			push_error("FAIL: " + failure)
+		quit(1)
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		failures.append(message)

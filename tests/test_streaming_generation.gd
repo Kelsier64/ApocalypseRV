@@ -1,10 +1,11 @@
 extends SceneTree
 ## Slicing must preserve geometry and collision, including every forest trunk.
-## Sampled v14/world-detail/off-road/POI contracts run in test_world_contracts.
+## Sampled v14 terrain runs in test_world_terrain. World-detail and POI contracts run in test_world_contracts.
 const WAIT = preload("res://tests/support/test_wait.gd")
 const TERRAIN_HOST = preload("res://tests/support/terrain_host.gd")
 const TERRAIN_CONTRACTS = preload("res://tests/support/terrain_contracts.gd")
 const NAV_SURFACE = preload("res://tests/support/nav_surface_probe.gd")
+const FINGERPRINT = preload("res://tests/support/chunk_fingerprint.gd")
 const STREETLIGHT_SCENE = preload("res://world/roadside_kit/streetlight.tscn")
 var failures: Array[String] = []
 
@@ -30,22 +31,20 @@ func run() -> void:
 		chunk.set_meta("skip_actors", true)
 		world.add_child(chunk)
 		await chunk.generate(WorldField.new(42, settings), 0, POISpawner.new(), gradual)
-		var ground := chunk.get_node("Ground") as MeshInstance3D
 		var body := chunk.get_node("ForestTrunks") as StaticBody3D
-		var poses: Array[Transform3D] = []
 		for shape: CollisionShape3D in body.get_children():
-			poses.append(shape.transform)
 			check(shape.shape is BoxShape3D and not shape.disabled, "Trunks retain active box collision")
 		check(body.is_inside_tree() and body.collision_layer == 1, "Completed forest participates in physics")
-		var snapshot := {"faces": ground.mesh.get_faces(), "trunks": poses, "decorations": chunk.decoration_positions.duplicate()}
-		if gradual:
-			check(snapshot == reference, "Sliced and immediate generation produce identical ground and forest")
-		else:
-			reference = snapshot
 		if not await WAIT.navigation_ready(self, [chunk]):
 			check(false, "Navigation bake/publication timed out (gradual=%s)" % gradual)
 			quit(1)
 			return
+		var snapshot := FINGERPRINT.capture(chunk)
+		if gradual:
+			for category in snapshot:
+				check(snapshot[category] == reference[category], "Sliced and immediate generation produce identical %s" % category)
+		else:
+			reference = snapshot
 		chunk.queue_free()
 		await process_frame
 	TERRAIN_CONTRACTS.run(check)

@@ -8,13 +8,18 @@ const STAIR_DESTINATIONS := {
 }
 
 static func get_profile(id: StringName) -> InteriorProfile:
+	if id == &"bunker": return BUNKER
+	var path := profile_path(id)
+	return load(path) as InteriorProfile if not path.is_empty() else null
+
+static func profile_path(id: StringName) -> String:
 	match id:
-		&"bunker": return BUNKER
-		&"megashelter": return load("res://world/instances/catalog/megashelter.tres") as InteriorProfile
-		&"megashelter_stairwell": return load("res://world/instances/catalog/megashelter_stairwell.tres") as InteriorProfile
-		&"bunker_stairwell": return load("res://world/instances/catalog/bunker_stairwell.tres") as InteriorProfile
-		&"bunker_dark_column_hall": return load("res://world/instances/catalog/bunker_dark_column_hall.tres") as InteriorProfile
-	return null
+		&"bunker": return BUNKER.resource_path
+		&"megashelter": return "res://world/instances/catalog/megashelter.tres"
+		&"megashelter_stairwell": return "res://world/instances/catalog/megashelter_stairwell.tres"
+		&"bunker_stairwell": return "res://world/instances/catalog/bunker_stairwell.tres"
+		&"bunker_dark_column_hall": return "res://world/instances/catalog/bunker_dark_column_hall.tres"
+	return ""
 
 static func is_passive(id: StringName) -> bool:
 	return is_stairwell(id) or id == &"bunker_dark_column_hall"

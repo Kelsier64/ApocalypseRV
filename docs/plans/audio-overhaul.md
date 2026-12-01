@@ -140,7 +140,7 @@ Self               玩家耳鳴，跟隨音效滑桿，不受 World 悶聲影響
 - **車內外**：用聆聽者在車身局部空間的位置判定，在車頂時歸為室外。聽者在車廂內時，以約 0.3 秒過渡降低 `Exterior` 與 `Engine` 的音量與高頻；在車外時同樣處理 `Cabin`。門片角度和缺失車板都會減少遮蔽。
 - **聲源分配**：`Sfx.bus_at` 依位置決定走 `Cabin` 或 `Exterior`；`SoundEvent.occlusion_by_position` 關閉時改用事件指定的 bus，`Voice`、`UI` 與車門都是這種。RV 自己的持續聲源用 `VehicleAudio.bus_for_local` 套同一條規則，引擎固定走 `Engine`。
 - **引擎遮蔽**：`VehicleAudio.engine_masking` 隨轉速增加、隨聽者離引擎艙的距離減弱。`Sfx` 依它把 `Exterior` 最多壓低 `ENGINE_MASK_DB`，再把其中三分之二補回 `Loudspeaker`，讓「開車時聽不清外面」成為代價（研究 P1-2）但預警仍可定位。
-- **POI 室內**：每個 `InteriorProfile` 的 `reverb` 指定 [assets/audio/rooms/](../../assets/audio/rooms/) 的小房間、走廊或大廳預設，`PoiInstanceManager` 切換聆聽視窗時一併交給 `Sfx`。進入 POI 後只聽得到室內世界，雨聲也停。
+- **POI 室內**：每個 `InteriorProfile` 的 `reverb` 指定 [assets/audio/rooms/](../../assets/audio/rooms/) 的小房間、走廊或大廳預設，`PoiInstanceManager` 切換聆聽視窗時一併交給 `Sfx`。進入 POI 後只聽得到室內世界，雨聲也停。地堡的環境聲由[設施物件](bunker-overhaul.md#5-設施動靜)發出，保留同一套殘響。
 - 戶外沒有非空間化的底噪，避免掩蓋方向判斷（研究 P1-4）。`Outdoors` 的遮蔽取 `Exterior` 的車廂遮蔽與頭頂遮蔽的較大者，由 `Sfx` 寫入。
 
 ### 5. 新增的聲音層
@@ -165,7 +165,7 @@ Self               玩家耳鳴，跟隨音效滑桿，不受 World 悶聲影響
 - 戶外回音只在戶外播放且有上限；引擎拉轉時遮蔽 `Exterior`、喇叭壓得較少、引擎不遮蔽自己；每種室內都有殘響預設，進出 POI 時插入與移除。
 - 怪物聲音：各怪物安靜的狀態真的無聲，暴露的狀態才出聲；腳步表對上步態片段的著地點；攻擊預備聲優先度高於叫聲與腳步。
 - 玩家腳步：每種地板分類正確（標記、RV 車廂與車頂、公路、路肩、地面）；步數跟著走過的距離，衝刺與蹲行改變步距與音量，落地多一步，站著不出聲。
-- 環境音：空曠處白天只有烏鴉、夜裡只有蟋蟀，樹林與公路各自加入自己的聲音；間隔落在範圍內，霧與雨讓聲音更稀少，霧讓聲音更遠；戶外聲音走 `Outdoors`，在車廂內和 `Exterior` 一樣變悶；室內聲音在室內世界播放並套上殘響；室內嗡聲進出時播放與停止；每種室內都有循環的嗡聲。
+- 環境音：空曠處白天只有烏鴉、夜裡只有蟋蟀，樹林與公路各自加入自己的聲音；間隔落在範圍內，霧與雨讓聲音更稀少，霧讓聲音更遠；戶外聲音走 `Outdoors`，在車廂內和 `Exterior` 一樣變悶；室內聲音在室內世界播放並套上殘響；有室內嗡聲的場址在進出時淡入淡出，地堡則使用實際物件發出的聲音。
 - 直六引擎：驗證素材週期、轉速與油門跨層混音，以及點火與熄火的銜接。
 - 播放聲音不改變世界生成或遭遇用的亂數狀態。
 - 現有測試繼續通過：[test_body_recovery.gd](../../tests/test_body_recovery.gd) 的主音量靜音、[test_slender_speaker_acquisition.gd](../../tests/test_slender_speaker_acquisition.gd) 的迴圈、[test_item_player.gd](../../tests/test_item_player.gd) 的收音機換台。

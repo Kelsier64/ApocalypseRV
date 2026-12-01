@@ -4,6 +4,8 @@
 
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/pale.tres" id="pale"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/steel.tres" id="steel"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/medical_cot_graybox.res" id="collision"]
 
 [sub_resource type="BoxMesh" id="m0"]
 size = Vector3(2.1, 0.85, 0.95)
@@ -11,10 +13,15 @@ size = Vector3(2.1, 0.85, 0.95)
 [sub_resource type="BoxMesh" id="m1"]
 size = Vector3(1.95, 0.09, 0.85)
 
-[sub_resource type="BoxShape3D" id="collision"]
-size = Vector3(2.1, 0.85, 0.95)
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-1.05, 0, -0.475, 2.1, 0.85, 0.95)
+front_clearance = 0.75
+row_spacing = 0.35
 
 [node name="medical_cot_graybox" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
 
 [node name="Visuals" type="Node3D" parent="."]
 
@@ -35,5 +42,4 @@ mesh = SubResource("m1")
 material_override = ExtResource("pale")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, 0.425, 0)
-shape = SubResource("collision")
+shape = ExtResource("collision")

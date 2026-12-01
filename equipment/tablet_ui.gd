@@ -5,7 +5,8 @@ signal section_presented(section: String)
 enum Mode { TUI, SHELL }
 const PAGES := ["overview", "energy", "equipment", "crafting", "structure"]
 const PAGE_NAMES := ["Overview", "Energy", "Equipment", "Crafting", "Structure"]
-const FRAME = preload("res://equipment/terminal_panel.gd")
+const COMPONENTS = preload("res://equipment/terminal_components.gd")
+const BUTTON_HOVER := Color("26333c")
 const HISTORY_LIMIT := 100
 const OUTPUT_LIMIT := 500
 
@@ -59,28 +60,15 @@ func _ready() -> void:
 	select_page("overview", false)
 
 func _label(parent: Node, id: String, text: String = "", color: Color = RVTerminalTheme.INK) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_color_override("font_color", color)
-	parent.add_child(label)
+	var label := COMPONENTS.label(parent, text, color)
 	if not id.is_empty(): _texts[id] = label
 	return label
 
 func _button(parent: Node, id: String, text: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = "[ " + text + " ]"
+	var button := COMPONENTS.button(parent, text, action, BUTTON_HOVER)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.custom_minimum_size.y = 40
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.pressed.connect(action)
-	button.focus_entered.connect(_button_focus.bind(button, true))
-	button.focus_exited.connect(_button_focus.bind(button, false))
-	parent.add_child(button)
 	controls[id] = button
-	_button_focus(button, false)
 	return button
 
 func _toggle(parent: Node, id: String, text: String, action: Callable) -> CheckButton:
@@ -90,21 +78,10 @@ func _toggle(parent: Node, id: String, text: String, action: Callable) -> CheckB
 	var button := CheckButton.new()
 	button.custom_minimum_size = Vector2(115, 40)
 	button.toggled.connect(action)
-	button.focus_entered.connect(_button_focus.bind(button, true))
-	button.focus_exited.connect(_button_focus.bind(button, false))
 	row.add_child(button)
 	controls[id] = button
-	_button_focus(button, false)
+	COMPONENTS.wire_button_focus(button, BUTTON_HOVER)
 	return button
-
-func _button_focus(button: BaseButton, focused: bool) -> void:
-	# Hover/pressed draw states can override native focus colors. Keep focus
-	# contrast consistent during mouse/keyboard activation, including ON/OFF.
-	for color in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(color, RVTerminalTheme.BACKGROUND if focused else RVTerminalTheme.INK)
-	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		var fill := RVTerminalTheme.AMBER if focused else (Color("26333c") if state in ["hover", "hover_pressed"] else Color.TRANSPARENT)
-		button.add_theme_stylebox_override(state, RVTerminalTheme.style(fill))
 
 func _number(parent: Node, id: String, text: String, maximum: float, step: float, action: Callable) -> void:
 	var row := HBoxContainer.new()
@@ -119,18 +96,6 @@ func _number(parent: Node, id: String, text: String, maximum: float, step: float
 	row.add_child(field)
 	controls[id] = field
 
-func _panel(parent: Node, heading: String) -> VBoxContainer:
-	var frame := PanelContainer.new()
-	frame.set_script(FRAME)
-	frame.heading = heading
-	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(frame)
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 8)
-	frame.add_child(content)
-	return content
-
 func _grid(parent: Node) -> GridContainer:
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -142,17 +107,9 @@ func _grid(parent: Node) -> GridContainer:
 	return grid
 
 func _page(id: String) -> VBoxContainer:
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	_tui.add_child(scroll)
+	var scroll := COMPONENTS.scroll_page(_tui)
 	_pages[id] = scroll
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 12)
-	scroll.add_child(body)
-	return body
+	return COMPONENTS.column(scroll)
 
 func _build_tui() -> void:
 	var header := HBoxContainer.new()
@@ -177,23 +134,23 @@ func _build_tui() -> void:
 	_label(_tui, "message", "", RVTerminalTheme.AMBER)
 
 func _build_overview(body: Node) -> void:
-	_label(_panel(body, "Vehicle status"), "overview:status")
+	_label(COMPONENTS.panel(body, "Vehicle status"), "overview:status")
 	var grid := _grid(body)
-	var actions := _panel(grid, "Quick controls")
+	var actions := COMPONENTS.panel(grid, "Quick controls")
 	_button(actions, "engine", "Start engine", _toggle_engine)
 	_label(actions, "engine:reason", "", RVTerminalTheme.DIM)
 	_toggle(actions, "headlights", "Headlights", func(value: bool): _set_light("headlights", value))
 	_label(actions, "headlights:state", "", RVTerminalTheme.DIM)
-	var attention := _panel(grid, "Attention")
+	var attention := COMPONENTS.panel(grid, "Attention")
 	_label(attention, "warnings")
 	_button(attention, "inspect:equipment", "Inspect equipment", func(): select_page("equipment"))
 	_button(attention, "inspect:structure", "Inspect damaged parts", _inspect_structure)
-	_label(_panel(body, "Body condition"), "overview:structure")
+	_label(COMPONENTS.panel(body, "Body condition"), "overview:structure")
 
 func _build_energy(body: Node) -> void:
 	var grid := _grid(body)
-	_label(_panel(grid, "Power & fuel"), "energy:flow")
-	var settings := _panel(grid, "Automatic charging")
+	_label(COMPONENTS.panel(grid, "Power & fuel"), "energy:flow")
+	var settings := COMPONENTS.panel(grid, "Automatic charging")
 	_toggle(settings, "charging_enabled", "RV charging", func(value: bool):
 		if _can_write():
 			connected_rv.energy.charging_enabled = value
@@ -206,25 +163,25 @@ func _build_energy(body: Node) -> void:
 	_label(settings, "charging:state")
 
 func _build_equipment(body: Node) -> void:
-	var lights := _panel(body, "Interior lighting")
+	var lights := COMPONENTS.panel(body, "Interior lighting")
 	_toggle(lights, "cabin", "Cabin light master", func(value: bool): _set_light("cabin", value))
 	_toggle(lights, "service", "Engine bay service lamp", func(value: bool): _set_light("service", value))
 	_label(lights, "interior:state", "", RVTerminalTheme.DIM)
 	var grid := _grid(body)
-	_device_list = _panel(grid, "Installed equipment")
-	var detail := _panel(grid, "Selected equipment")
+	_device_list = COMPONENTS.panel(grid, "Installed equipment")
+	var detail := COMPONENTS.panel(grid, "Selected equipment")
 	_label(detail, "device:detail")
-	_label(_panel(body, "Tires"), "tires")
+	_label(COMPONENTS.panel(body, "Tires"), "tires")
 
 func _build_crafting(body: Node) -> void:
-	_label(_panel(body, "Materials"), "materials")
+	_label(COMPONENTS.panel(body, "Materials"), "materials")
 	var grid := _grid(body)
-	var recipes := _panel(grid, "Recipes")
+	var recipes := COMPONENTS.panel(grid, "Recipes")
 	for recipe in RecipeCatalog.all():
 		var id: String = recipe.recipe_id
 		var button := _button(recipes, "recipe:" + id, RVTerminalPresenter.recipe_name(recipe), func(): select_recipe(id))
 		button.focus_entered.connect(func(): select_recipe(id))
-	var detail := _panel(grid, "Recipe & workstation")
+	var detail := COMPONENTS.panel(grid, "Recipe & workstation")
 	var selector := OptionButton.new()
 	selector.custom_minimum_size.y = 40
 	detail.add_child(selector)
@@ -242,7 +199,7 @@ func _build_crafting(body: Node) -> void:
 func _build_structure(body: Node) -> void:
 	_label(body, "structure:conditions", "", RVTerminalTheme.DIM)
 	var grid := _grid(body)
-	var diagram := _panel(grid, "Body slots / front at top")
+	var diagram := COMPONENTS.panel(grid, "Body slots / front at top")
 	_centered_slot_button(diagram, "front")
 	var cells := GridContainer.new()
 	cells.columns = 3
@@ -253,7 +210,7 @@ func _build_structure(body: Node) -> void:
 			_slot_button(cells, "%s_%d" % [side, index])
 	_centered_slot_button(diagram, "rear")
 	_label(diagram, "", "LEFT          ROOF          RIGHT\nHP = durability   X = destroyed", RVTerminalTheme.DIM)
-	var detail := _panel(grid, "Selected part")
+	var detail := COMPONENTS.panel(grid, "Selected part")
 	_label(detail, "structure:detail")
 	var selector := OptionButton.new()
 	selector.custom_minimum_size.y = 40
@@ -279,9 +236,7 @@ func _centered_slot_button(parent: Node, id: String) -> void:
 	slot_controls[id].custom_minimum_size.x = 180
 
 func _wire_popup(selector: OptionButton) -> void:
-	selector.focus_entered.connect(_button_focus.bind(selector, true))
-	selector.focus_exited.connect(_button_focus.bind(selector, false))
-	_button_focus(selector, false)
+	COMPONENTS.wire_button_focus(selector, BUTTON_HOVER)
 	# PopupMenu is a separate Window/Viewport, so it forwards the global chords.
 	selector.get_popup().window_input.connect(_input)
 

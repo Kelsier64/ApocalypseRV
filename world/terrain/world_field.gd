@@ -46,6 +46,19 @@ func rng_for(id: int, domain: String, version_override: int = -1) -> RandomNumbe
 	rng.seed = seed_for(id, domain, version_override)
 	return rng
 
+## Surface workers own their mutable query caches. Completed plans are shared
+## by reference and are treated as read-only by both WorldFields.
+func merge_surface_plans(other: WorldField) -> void:
+	_stops.merge(other._stops)
+	_fuel_stations.merge(other._fuel_stations)
+	_minor_sites.merge(other._minor_sites)
+	_offroad_sites.merge(other._offroad_sites)
+	_megashelter_sites.merge(other._megashelter_sites)
+	_site_queries.merge(other._site_queries)
+	if _site_queries.size() > 256: _site_queries = other._site_queries.duplicate()
+	landforms.merge_surface_plans(other.landforms)
+	features.merge_surface_plans(other.features)
+
 func region_weights(x: float, z: float) -> Vector3:
 	var distance := maxf(0.0, -z + macro.get_noise_2d(x, z) * 90.0)
 	var index := floori(distance / profile.region_length)

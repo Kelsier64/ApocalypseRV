@@ -13,6 +13,8 @@ Editable source: [player_dismemberment.blend](../../../art_source/player_dismemb
 
 When rebuilding, first import production player v020 GLB into an independent Blender scene, then execute [Disassembly Script](../../../scripts/build_player_dismemberment.py), followed by [Animation Script](../../../scripts/build_player_injury_animations.py). Both scripts use currently selected production scene and `PLAYER_Rig`; disassembly script's `ROOT` needs adjustment across different checkouts, animation script parses project path from its own file location. Do not execute on scenes containing other work. If only redoing animations, directly execute the second script in the original source scene. Animation script only exports injured animation GLB, not overwriting already adjusted disassembly GLB.
 
+After rebuilding the mesh donor, apply the [shared glove thumb correction](../../../art_source/player_gloves/README.md) to the original exports. Both segmented arms use the same thumb surface as the intact player.
+
 Game retains official Skeleton3D and Skin, disassembly only serves as mesh source, bind index mapped by bone name. Animations converted with global rest differences and cached. GlTF omitted fixed channels filled with rest, parent matrix directly calculated, avoiding delayed caching for untree skeletons. All tracks still point to official 41 bones after conversion.
 
 Detached pieces create independent skeletons, cross-cut weight re-bound to detached root bones, maintaining vertex world positions. Arms 2, legs 3, head 1 physics collision shapes, root not connected back to invisible torso.

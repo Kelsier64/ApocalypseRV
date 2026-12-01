@@ -209,8 +209,8 @@ Words used in narration must be in the word library, and the method to add words
 ## Test
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter test_promo_world.gd
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter 'test_promo_*.gd'
 godot --headless --fixed-fps 60 --path . --script res://tests/test_promo_world.gd -- --all-takes
 ```
 
-The first run tests representative camera shots, as well as panels, cameras, and camera movements. The second run runs all cameras one by one, which will rebuild the production world many times
+The first command tests representative shots, production actions, and capture controls in `test_promo_world`, and the six trailer takes in `test_promo_trailer`. The second command runs all takes in one process and rebuilds the production world for each take.

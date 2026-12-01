@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="PoiFurniturePlacement" format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+
+[resource]
+script = ExtResource("placement")
+type = 3
+bounds = AABB(-0.041658, -0.215002, -0.010707, 0.05933, 0.426011, 0.064359)
+hanging_parts = Array[NodePath]([NodePath(".")])

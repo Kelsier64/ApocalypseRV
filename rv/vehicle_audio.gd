@@ -54,7 +54,7 @@ var engine_presence := 0.0
 var engine_speed := 0.0
 var engine_load := 0.0
 var engine_player: AudioStreamPlayer3D
-var engine_stream := BusEngineStream.new()
+var engine_stream := BusEngineStream.create()
 var shift_left := 0.0
 var road_layers: Array[SoundLoop] = []
 var road_weights := PackedFloat32Array([1.0, 0.0, 0.0])
@@ -220,7 +220,7 @@ func _update_engine_player() -> void:
 		if engine_player.playing: engine_player.stop()
 		return
 	var rpm := sound_rpm()
-	engine_stream.set_operating_point(rpm, engine_load)
+	BusEngineStream.set_operating_point(engine_stream, rpm, engine_load)
 	engine_player.pitch_scale = BusEngineStream.pitch_for(rpm)
 	# The bay is outside the shell. Keep the same small boost for the driver.
 	engine_player.volume_db = 3.0 + linear_to_db(engine_presence)

@@ -19,7 +19,7 @@ Find the covering test in the [coverage table](../../../tests/README.md), then u
 
 - Add `-Smoke` for the main scene, HUD, settings, startup, or player movement. An unfiltered run already includes smoke. Use `-SkipImport` only with a current import.
 - The runner starts each check in its own headless Godot process at `--fixed-fps 60`. Use `-RealTime` for timing comparisons. Start long runs with a short `exec_command` yield and poll the returned session.
-- `test_streaming_generation` covers road and terrain invariants, chunk slicing, and navigation. `test_world_contracts` covers sampled world details, site placement, building-kit geometry, fog, and weather contracts. Select the relevant one or both for world changes. These can take minutes. Profile the slow phases if a test starts approaching the local timeout.
+- `test_streaming_generation` covers road and terrain invariants, chunk slicing, and navigation. `test_world_terrain` covers sampled landforms, forests, fog, and weather. `test_world_contracts` covers sampled world detail, site placement, building-kit geometry, and Megashelter exteriors. Select the relevant checks for world changes. Profile the slow phases if a test starts approaching the local timeout.
 - Use `apocalypse-rv-playgrounds` for visuals, audio, feel, rollovers, and crowd behavior.
 
 ## Read failures

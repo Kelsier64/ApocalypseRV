@@ -64,8 +64,8 @@ static func hit(rv: Chassis, collider: Node, shape_index: int, velocity: Vector3
 static func topple(node: Node3D, direction: Vector3, vehicle_position: Vector3 = Vector3.INF) -> void:
 	TreeFall.spawn(node, direction, vehicle_position)
 
-static func navigation_changed(chunk: ChunkGenerator, point: Vector3) -> void:
-	chunk.request_navigation_rebuild()
+static func navigation_changed(chunk: ChunkGenerator, point: Vector3, tree_id: String = "") -> void:
+	chunk.request_navigation_rebuild(tree_id)
 	var generator := chunk.get_parent()
 	if generator.has_method("tree_navigation_changed"):
-		generator.tree_navigation_changed(chunk, point)
+		generator.tree_navigation_changed(chunk, point, tree_id)
