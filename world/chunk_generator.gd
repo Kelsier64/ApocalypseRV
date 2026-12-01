@@ -9,6 +9,7 @@ var band: int
 var sites: Array[Dictionary] = []
 var decoration_positions: Array[Vector3] = []
 var build_ms: float = 0.0
+var worker_build_ms: float = 0.0
 var max_slice_ms: float = 0.0
 var _slice_start: int
 var navigation: NavigationRegion3D
@@ -24,6 +25,13 @@ var _road_monsters_spawned := false
 var _navigation_dirty := false
 var _navigation_rebuild_timer: Timer
 var _navigation_publications: Array[Dictionary] = []
+var _navigation_source: NavigationMeshSourceGeometryData3D
+var _navigation_indices: PackedInt32Array
+var _tree_index_starts: Dictionary[String, int] = {}
+var _removed_tree_indices: Array[int] = []
+var _pending_tree_ids: Dictionary[String, bool] = {}
+var _full_navigation_rebuild := false
+const TREE_INDEX_COUNT := 36
 
 func _enter_tree() -> void:
 	if not _navigation_publications.is_empty() and not get_tree().process_frame.is_connected(_poll_navigation_publications):
@@ -38,18 +46,22 @@ func generate(data: WorldField, index: int, spawner: POISpawner, gradual: bool =
 	field = data
 	band = index
 	name = "TerrainBand_%d" % band
-	sites = field.stops_in_band(band)
+	var ground := await _ground_for_band(gradual)
+	sites = ground.sites
 	# Hold loaded PackedScenes through construction so the spawner's normal
 	# ResourceLoader lookup reuses them, including their textures and meshes.
 	var site_scenes := {}
+	var facade_jobs := {}
 	if gradual:
 		for site in sites:
 			var definition := POIConfig.definition_for_site(site)
+			if site.get("definition_id", "") == "modular_megashelter":
+				facade_jobs[site.id] = _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Megashelter facade")
 			if definition == null or site_scenes.has(definition.scene_path): continue
 			var result := {}
 			site_scenes[definition.scene_path] = result
 			_load_site_scene(definition.scene_path, get_tree(), result)
-	await _build_ground(gradual)
+	await _build_ground(gradual, ground)
 	if gradual:
 		await _pause()
 	_build_road()
@@ -63,10 +75,14 @@ func generate(data: WorldField, index: int, spawner: POISpawner, gradual: bool =
 	for result: Dictionary in site_scenes.values():
 		while result.is_empty(): await _pause()
 	for site in sites:
-		var sliced_exterior: bool = gradual and site.get("definition_id", "") == "modular_megashelter"
+		if gradual and slice_exhausted(): await _pause()
+		var sliced_exterior := facade_jobs.has(site.id)
+		var site_start := Time.get_ticks_usec()
 		var exterior := _build_site(site, spawner, not sliced_exterior)
+		if "--profile-streaming" in OS.get_cmdline_user_args():
+			print("STREAM_SITE id=%s ms=%.2f" % [site.id, (Time.get_ticks_usec() - site_start) / 1000.0])
 		if sliced_exterior and exterior != null:
-			await exterior.build_visuals_gradual(self)
+			await exterior.build_visuals_gradual(self, facade_jobs[site.id])
 		if gradual and slice_exhausted(): await _pause()
 	await FeatureBuilder.build(self, gradual)
 	if gradual: await _pause()
@@ -103,33 +119,66 @@ func _pause() -> void:
 func slice_exhausted() -> bool:
 	return Time.get_ticks_usec() - _slice_start >= SLICE_BUDGET_USEC
 
-func _build_ground(gradual: bool) -> void:
+func _await_worker(result: Dictionary) -> Variant:
+	while not result.done: await _pause()
+	worker_build_ms += result.ms
+	return result.value
+
+static func _start_worker(tree: SceneTree, work: Callable, label: String) -> Dictionary:
+	var output := [null, 0.0]
+	var result := {"done": false, "value": null}
+	var compute := func() -> void:
+		var start := Time.get_ticks_usec()
+		output[0] = work.call()
+		output[1] = (Time.get_ticks_usec() - start) / 1000.0
+	var task := WorkerThreadPool.add_task(compute, true, label)
+	var join := func() -> void:
+		WorkerThreadPool.wait_for_task_completion(task)
+		result.value = output[0]
+		result.ms = output[1]
+		result.done = true
+	# Scene changes can discard the chunk while work is outstanding. The root
+	# outlives those changes and joins the task if shutdown ends frame polling.
+	tree.root.tree_exiting.connect(join, CONNECT_ONE_SHOT)
+	_finish_worker(tree, task, join)
+	return result
+
+static func _finish_worker(tree: SceneTree, task: int, join: Callable) -> void:
+	while not WorkerThreadPool.is_task_completed(task): await tree.process_frame
+	tree.root.tree_exiting.disconnect(join)
+	join.call()
+
+func _ground_for_band(gradual: bool) -> Dictionary:
+	if not gradual: return _prepare_ground(field, band)
+	var sampler := WorldField.new(field.world_seed, field.profile)
+	sampler.merge_surface_plans(field)
+	var ground: Dictionary = await _await_worker(_start_worker(get_tree(), _prepare_ground.bind(sampler, band), "Chunk ground"))
+	field.merge_surface_plans(sampler)
+	return ground
+
+static func _prepare_ground(field: WorldField, band: int) -> Dictionary:
+	var sites := field.stops_in_band(band)
 	var step := field.profile.terrain_step
-	var nx := roundi(field.profile.terrain_half_width * 2.0 / step)
-	var step_x := field.profile.terrain_half_width * 2.0 / nx
+	var half_width := field.profile.terrain_half_width
+	var nx := roundi(half_width * 2.0 / step)
+	var step_x := half_width * 2.0 / nx
 	var nz := roundi(field.profile.chunk_length / step)
 	var z0 := -band * field.profile.chunk_length
 	var rows: Array = []
 	for j in range(-1, nz + 2):
 		var row: Array = []
 		for i in range(-1, nx + 2):
-			row.append(field.surface(-field.profile.terrain_half_width + i * step_x, z0 - j * step))
-			if gradual and i % 32 == 0 and slice_exhausted(): await _pause()
+			row.append(field.surface(-half_width + i * step_x, z0 - j * step))
 		rows.append(row)
-		if gradual and slice_exhausted():
-			await _pause()
-	grid = TerrainGrid.from_samples(rows, -field.profile.terrain_half_width - step_x, z0 + step, step_x, step)
+	var grid := TerrainGrid.from_samples(rows, -half_width - step_x, z0 + step, step_x, step)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in range(nz + 1):
+		var base_color := field.landforms.color_at(-z0 + j * step)
 		for i in range(nx + 1):
 			var sample: Dictionary = rows[j + 1][i + 1]
 			var normal := Vector3((float(rows[j + 1][i].height) - float(rows[j + 1][i + 2].height)) * step / step_x, 2.0 * step, float(rows[j + 2][i + 1].height) - float(rows[j][i + 1].height)).normalized()
-			var w: Vector3 = sample.weights
-			var color := Color(0.38, 0.43, 0.23) * w.x + Color(0.24, 0.32, 0.18) * w.y + Color(0.48, 0.43, 0.33) * w.z
-			color = Color("656153") * w.x + Color("515849") * w.y + Color("797369") * w.z
-			color = field.landforms.color_at(-z0 + j * step)
-			if is_finite(float(sample.water_height)): color = Color("454e43")
+			var color := Color("454e43") if is_finite(float(sample.water_height)) else base_color
 			color = color.lerp(Color("716b54"), float(sample.river_bank) * 0.72)
 			# Alpha carries the dirt-track distance to the terrain shader (1 = none).
 			color.a = float(sample.track)
@@ -137,22 +186,26 @@ func _build_ground(gradual: bool) -> void:
 			st.set_color(color)
 			st.set_uv(Vector2(sample.gravel, sample.river_bank))
 			st.set_uv2(field.landforms.material_weights(sample.appearance))
-			st.add_vertex(Vector3(-field.profile.terrain_half_width + i * step_x, sample.height, z0 - j * step))
-		if gradual and slice_exhausted():
-			await _pause()
+			st.add_vertex(Vector3(-half_width + i * step_x, sample.height, z0 - j * step))
 	for j in range(nz):
 		for i in range(nx):
 			var a := j * (nx + 1) + i
 			for v in [a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2]:
 				st.add_index(v)
-		if gradual and slice_exhausted(): await _pause()
-	_terrain = _mesh(st.commit(), "Ground", true)
+	return {"sites": sites, "grid": grid, "arrays": st.commit_to_arrays()}
+
+func _build_ground(gradual: bool, ground: Dictionary = {}) -> void:
+	if ground.is_empty(): ground = await _ground_for_band(gradual)
+	grid = ground.grid
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ground.arrays)
+	if gradual and slice_exhausted(): await _pause()
+	_terrain = _mesh(mesh, "Ground", true)
 	var mat := ShaderMaterial.new()
 	mat.shader = TERRAIN_V14
 	mat.set_shader_parameter("ground_texture", preload("res://assets/materials/industrial/forest_floor.png"))
 	_terrain.material_override = mat
-	if gradual:
-		await _pause()
+	if gradual: await _pause()
 	await _build_distant_sides(gradual)
 
 func _build_distant_sides(gradual: bool) -> void:
@@ -249,7 +302,12 @@ func _build_site(site: Dictionary, spawner: POISpawner, include_visuals: bool = 
 		stripe.basis = site.building.basis
 	return exterior
 
-func request_navigation_rebuild() -> void:
+func request_navigation_rebuild(tree_id: String = "") -> void:
+	if tree_id.is_empty(): _full_navigation_rebuild = true
+	else: _pending_tree_ids[tree_id] = true
+	_schedule_navigation_rebuild()
+
+func _schedule_navigation_rebuild() -> void:
 	_navigation_dirty = true
 	if _navigation_rebuild_timer == null:
 		_navigation_rebuild_timer = Timer.new()
@@ -261,8 +319,39 @@ func request_navigation_rebuild() -> void:
 func _rebuild_navigation() -> void:
 	if not navigation_ready: return # The current bake will schedule pending edits.
 	_navigation_dirty = false
-	navigation_ready = false
-	_build_navigation()
+	if _full_navigation_rebuild:
+		_full_navigation_rebuild = false
+		_pending_tree_ids.clear()
+		_build_navigation()
+		return
+	var previous_count := _removed_tree_indices.size()
+	for tree_id in _pending_tree_ids:
+		if _tree_index_starts.has(tree_id):
+			_removed_tree_indices.append(_tree_index_starts[tree_id])
+			_tree_index_starts.erase(tree_id)
+	_pending_tree_ids.clear()
+	if _removed_tree_indices.size() == previous_count: return
+	_removed_tree_indices.sort()
+	var indices := PackedInt32Array()
+	var start := 0
+	for removed in _removed_tree_indices:
+		indices.append_array(_navigation_indices.slice(start, removed))
+		start = removed + TREE_INDEX_COUNT
+	indices.append_array(_navigation_indices.slice(start))
+	# Keep the original vertical bake extent and the order of all remaining
+	# triangles. Recast never rasterizes the unreferenced trunk vertices.
+	_navigation_source.set_indices(indices)
+	_bake_navigation(navigation.navigation_mesh.duplicate(), giant_navigation.navigation_mesh.duplicate(), _navigation_source)
+
+func _parse_trunks(_nav: NavigationMesh, source: NavigationMeshSourceGeometryData3D, node: Node, trunks: ForestTrunks, box: Array) -> void:
+	if node != trunks: return
+	var offset := source.get_indices().size()
+	for owner_id: int in trunks.get_shape_owners():
+		if trunks.is_shape_owner_disabled(owner_id): continue
+		var shape := trunks.shape_owner_get_owner(owner_id) as CollisionShape3D
+		_tree_index_starts[shape.get_meta("tree_id")] = offset
+		source.add_mesh_array(box, trunks.global_transform * trunks.shape_owner_get_transform(owner_id))
+		offset += TREE_INDEX_COUNT
 
 func _build_navigation(gradual: bool = false) -> void:
 	navigation_ready = false
@@ -297,6 +386,8 @@ func _build_navigation(gradual: bool = false) -> void:
 		navigation.navigation_mesh = nav.duplicate()
 		add_child(navigation)
 	var source := NavigationMeshSourceGeometryData3D.new()
+	_tree_index_starts.clear()
+	_removed_tree_indices.clear()
 	# The asphalt is only 7cm above the sculpted ground. Voxelizing both
 	# creates duplicate raster edges; use the ground once for navigation.
 	var road_body := get_node("Road").get_child(0) as StaticBody3D
@@ -321,7 +412,22 @@ func _build_navigation(gradual: bool = false) -> void:
 				if not leaf.get_meta("navigation_movable", false): continue
 				gate_layers[leaf] = leaf.collision_layer
 				leaf.collision_layer = 0
-	NavigationServer3D.parse_source_geometry_data(nav, source, self)
+	var trunks := get_node_or_null("ForestTrunks") as ForestTrunks
+	if trunks == null:
+		NavigationServer3D.parse_source_geometry_data(nav, source, self)
+	else:
+		# Emit the same box arrays at the same point in the traversal as the
+		# engine's static-body parser, with an index span for each tree ID.
+		var box := BoxMesh.new()
+		box.size = Vector3(0.7, 1.0, 0.7)
+		var parser := NavigationServer3D.source_geometry_parser_create()
+		NavigationServer3D.source_geometry_parser_set_callback(parser, _parse_trunks.bind(trunks, box.get_mesh_arrays()))
+		var trunk_layer := trunks.collision_layer
+		trunks.collision_layer = 0
+		NavigationServer3D.parse_source_geometry_data(nav, source, self)
+		trunks.collision_layer = trunk_layer
+		NavigationServer3D.source_geometry_parser_set_callback(parser, Callable())
+		NavigationServer3D.free_rid(parser)
 	TerrainCrossings.navigation_obstacles(field, band, source)
 	field.features.navigation_obstacles(band, source)
 	# Closed mesh shells alone can leave terrain navigation underneath them.
@@ -358,9 +464,11 @@ func _build_navigation(gradual: bool = false) -> void:
 	for neighbour in [band - 1, band + 1]:
 		var planned := ForestScenery.trees(field, neighbour)
 		for i in range(planned.size()):
-			if field.destroyed_trees.has(TreeImpact.forest_id(neighbour, i)): continue
+			var tree_id := TreeImpact.forest_id(neighbour, i)
+			if field.destroyed_trees.has(tree_id): continue
 			var tree: Dictionary = planned[i]
 			if tree.point.z > -band * 150.0 + 5 or tree.point.z < -(band + 1) * 150.0 - 5: continue
+			_tree_index_starts[tree_id] = source.get_indices().size()
 			_append_box_faces(source, Vector3(0.7, tree.height, 0.7), Transform3D(Basis.IDENTITY, tree.point + Vector3.UP * tree.height * 0.5))
 	# Mountain roads can rise above the old fixed 150m ceiling. Derive only
 	# the vertical bake extent from the complete collision/halo/obstacle source.
@@ -391,6 +499,14 @@ func _build_navigation(gradual: bool = false) -> void:
 		giant_navigation.navigation_mesh = giant_nav.duplicate()
 		add_child(giant_navigation)
 	giant_navigation.set_navigation_map(get_parent().giant_navigation_map)
+	_navigation_source = source
+	_navigation_indices = source.get_indices()
+	_bake_navigation(nav, giant_nav, source)
+
+func _bake_navigation(nav: NavigationMesh, giant_nav: NavigationMesh, source: NavigationMeshSourceGeometryData3D) -> void:
+	navigation_ready = false
+	_regular_navigation_ready = false
+	giant_navigation_ready = false
 	giant_navigation.set_meta("pending_navigation_bake", giant_nav)
 	NavigationServer3D.bake_from_source_geometry_data_async(giant_nav, source, _giant_navigation_baked.bind(giant_nav))
 	navigation.set_meta("pending_navigation_bake", nav)
@@ -487,7 +603,7 @@ func _finish_navigation() -> void:
 	if not _regular_navigation_ready or not giant_navigation_ready: return
 	navigation_ready = true
 	_spawn_road_monsters()
-	if _navigation_dirty: request_navigation_rebuild()
+	if _navigation_dirty: _schedule_navigation_rebuild()
 
 func activate_deferred_actors(spawn_new: bool) -> void:
 	if not actors_deferred: return
