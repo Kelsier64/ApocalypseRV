@@ -44,6 +44,8 @@
 
 以下為 `8c059349` 的實測。Windows（Ryzen AI 9 HX 370、RTX 4060 Laptop）、Godot 4.7.2、seed 42。各條件重複三次，表列各次中位數的中位數。CPU 使用 headless、Jolt、60 Hz 邏輯刻。GPU 使用視窗 1024×720、Vulkan Forward+、VSync 關、MSAA／SSAO 關、體積霧開。GPU 取畫面首尾時間戳與各 viewport 統計。量測使用暫時的 1,024 筆 GPU 時間戳容量。
 
+表中三項怪物最佳化以[怪物基準](../../scripts/benchmark_monsters.gd)重測。保留原量測的硬體與 CPU 設定，以 `4ce76b8c` 為改動前基準。同一工作階段交替跑改動前後各三次，每次取 120 筆樣本的中位數，表列三次中位數的中位數。
+
 | 假設 | 位置 | 量測條件 | 中位數 | 判定 |
 |---|---|---|---|---|
 | SlenderSpeaker 的抓取掃掠、腳掌接觸與手臂 IK | `slender_speaker.gd`、`slender_speaker_foot_contact.gd`、`slender_speaker_arm_ik.gd` | 平地一隻，定點玩家，直接進入抓取 | 巡邏 **0.180 ms/刻**，抓取 **0.433 ms/刻**。抓取 34 次掃掠呼叫/刻，每次可發出 1–3 筆物理查詢。本次巡邏未觸發腳掌掃掠 | 實際成本，抓取 **第 9** |
@@ -51,7 +53,7 @@
 | chunk 生成的碰撞、導航幾何與鄰近 POI 取樣阻塞主執行緒 | `world/chunk_generator.gd`、`world/world_generator.gd` | [串流基準](../../scripts/benchmark_streaming.gd)，冷啟三次，band 0／3，停用動態生成 | 峰值 **148.6／54.0 ms**，約 **975／1179 ms** 生成 CPU 時間。最大切片分別落在地面建置與 Megashelter 外觀建置，band 0 導航切片為 **20.2 ms** | 實際成本 **第 1** |
 | 怪物追逐時 `ItemDetour.direction` 建立 shape query 與路線 | `enemies/item_detour.gd`、`enemies/monster.gd` | 16 隻 Raker，同時測空路、每隻一個擋路的固定 Item | 空路 **0.093 ms/刻**，固定物件擋路 **0.478 ms/刻**，同刻初次建路 **5.43 ms** | 空路可忽略。建路尖峰 **第 3** |
 | 怪物掃描玩家及傷害群組，遠處仍執行 | `enemies/monster.gd` | 16 隻遠處 Raker、1 玩家、1 台 RV，量三個候選方法及整個回呼 | 掃描組合 **0.292 ms/刻**，閒逛物理回呼 **1.61 ms/刻** | 實際成本 **第 6** |
-| 偽裝油桶人每刻兩次重疊查詢，定期走訪 RV 碰撞形狀 | `enemies/barrel_man.gd` | 12 隻保持偽裝、1 台 RV，另量同刻各走訪一次 RV | 平常 **0.244 ms/刻**（最多 24 次重疊查詢），同步走訪 **4.38 ms/次**，實際刷新間隔約 0.2 秒 | 實際成本 **第 4** |
+| 偽裝油桶人每刻兩次重疊查詢，定期取樣 RV 碰撞表面 | `enemies/barrel_man.gd` | 12 隻保持偽裝、1 台 RV。每次同步取樣前清空 RV 形狀清單快取 | 重疊查詢 **0.2980 → 0.2860 ms/刻**，同步表面取樣 **7.3570 → 1.3510 ms/次** | 共用 RV 形狀清單，場景樹異動時失效，取樣時讀取即時變換與啟用狀態 |
 | 撞樹使鄰帶重新解析及烘焙導航 | `world/terrain/tree_impact.gd`、`world/chunk_generator.gd` | 已就緒的 band 0、1 同刻呼叫重建，模擬跨邊界撞樹後的工作 | 主執行緒 **79.3 ms**，兩帶導航重新發佈 **764 ms**。重建有 0.35 秒合併計時，烘焙在背景 | 實際成本 **第 2** |
 | 下雨時掃描遮蔽物、上傳參數並做遮蔽射線 | `world/weather_rain.gd` | 固定玩家相機、地面及 RV，乾燥／全強度大雨，覆蓋快取暖機後 | **0.006 → 1.166 ms/刻**，大雨中位 **393 射線/刻**，提交 73,728 個雨滴 | 實際成本 **第 8** |
 | 黑影定期以 `find_children` 掃描世界燈具 | `core/apparition_light_exposure.gd` | band 0–3，場景約 12,681 節點與 31 盞有效燈，單次查找 | **3.60 ms/次**，約每 0.1 秒一次，攤至 60 Hz 為 **0.60 ms/刻** | 實際成本 **第 5** |

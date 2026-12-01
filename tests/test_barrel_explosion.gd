@@ -188,6 +188,37 @@ func shields_and_deduplication() -> void:
 	await clear_effects()
 	fresh(Vector3(50, 0, 0))
 
+func shared_vehicle_surfaces() -> void:
+	var rv := Node3D.new()
+	rv.position = Vector3(100, 0, 0)
+	arena.add_child(rv)
+	var left := load("res://enemies/barrel_man.tscn").instantiate() as BarrelMan
+	var right := load("res://enemies/barrel_man.tscn").instantiate() as BarrelMan
+	for barrel in [left, right]:
+		arena.add_child(barrel)
+		barrel.set_physics_process(false)
+	left.position = rv.position + Vector3.LEFT * 8.0
+	right.position = rv.position + Vector3.RIGHT * 8.0
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2, 2, 2)
+	var hull := CollisionShape3D.new()
+	hull.shape = shape
+	rv.add_child(hull)
+	check(left._vehicle_surface(rv).is_equal_approx(rv.position + Vector3(-1, 0.5, 0)), "A barrel on the left sees the left hull surface")
+	check(right._vehicle_surface(rv).is_equal_approx(rv.position + Vector3(1, 0.5, 0)), "A barrel on the right uses its own nearest surface from the shared hull")
+	var panel := CollisionShape3D.new()
+	panel.shape = shape
+	panel.position.x = 4.0
+	rv.add_child(panel)
+	check(right._vehicle_surface(rv).is_equal_approx(rv.position + Vector3(5, 0.5, 0)), "A newly added panel is immediately included")
+	panel.position.x = 5.0
+	check(right._vehicle_surface(rv).is_equal_approx(rv.position + Vector3(6, 0.5, 0)), "A cached panel tracks its live transform")
+	panel.disabled = true
+	check(right._vehicle_surface(rv).is_equal_approx(rv.position + Vector3(1, 0.5, 0)), "A disabled panel is excluded from the cached hull")
+	left.free()
+	right.free()
+	rv.free()
+
 func production_rv_and_item() -> void:
 	var shell: Node3D = RV.instantiate()
 	shell.position = Vector3(0, 2, 0)
@@ -474,6 +505,7 @@ func run() -> void:
 	await steps()
 	saved_monster_state()
 	geometry()
+	shared_vehicle_surfaces()
 	await damage_gate_and_cuts()
 	await blast_distances_and_worlds()
 	await shields_and_deduplication()
