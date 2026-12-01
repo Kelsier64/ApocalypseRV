@@ -81,16 +81,18 @@ static func _populate_supplies(inside: Node3D, prefix: String, rooms: Array, ban
 	for index: int in order:
 		var identity: String = prefix + inside.layout.rooms[index].id
 		if caches_left > 0:
-			var location := _position(inside, index, positions, reserved)
-			if not location.is_empty():
-				var cache := CACHE.instantiate() as BunkerCache
+			var cache := CACHE.instantiate() as BunkerCache
+			var pose: Variant = _cache_pose(inside, index, cache, positions, reserved)
+			if pose != null:
 				cache.cache_id = identity + ":cache"
-				cache.position = location.point
+				cache.transform = inside.navigation.global_transform.affine_inverse() * pose
 				inside.navigation.add_child(cache)
 				for slot in band + 1:
 					cache.stock(table.roll(loot, ScavengeLoot.BULKY_SALVAGE), cache.cache_id + ":item:%d" % slot)
 				inside.caches.append(cache)
 				caches_left -= 1
+			else:
+				cache.free()
 		if loose_rooms > 0:
 			var placed := false
 			for slot in band + 1:
@@ -106,6 +108,64 @@ static func _populate_supplies(inside: Node3D, prefix: String, rooms: Array, ban
 				placed = true
 			if placed: loose_rooms -= 1
 		if caches_left == 0 and loose_rooms == 0: break
+
+static func _cache_pose(inside: Node3D, index: int, cache: BunkerCache, rng: RandomNumberGenerator, reserved: Array[Vector3]) -> Variant:
+	var room: PoiRoom = inside.rooms[index]
+	var data := PoiFurniturePlacementRules.data_for(cache)
+	var clearances: Array[AABB] = []
+	var furnishings := room.get_node("Furnishings") as Node3D
+	for model: Node3D in furnishings.get_children():
+		var placement := PoiFurniturePlacementRules.data_for(model)
+		if placement != null:
+			clearances.append_array(PoiFurniturePlacementRules.reserved_clearance(placement, furnishings.transform * model.transform))
+	var half := room.footprint * 0.5
+	var room_space := room.global_transform.affine_inverse()
+	var candidates: Array[Transform3D] = []
+	for node: CollisionShape3D in room.get_node("Collision").find_children("*", "CollisionShape3D", true, false):
+		if node.disabled or not node.shape is BoxShape3D: continue
+		var size: Vector3 = node.shape.size
+		var wall := (room_space * node.global_transform) * AABB(-size * 0.5, size)
+		if wall.position.y > 0.01 or wall.end.y < data.bounds.end.y: continue
+		for axis in [Vector3.AXIS_X, Vector3.AXIS_Z]:
+			var tangent := Vector3.AXIS_Z if axis == Vector3.AXIS_X else Vector3.AXIS_X
+			if wall.size[axis] >= minf(wall.size.y, wall.size[tangent]): continue
+			var boundary := half.x if axis == Vector3.AXIS_X else half.y
+			for side in [-1, 1]:
+				var outside: float = wall.position[axis] if side < 0 else wall.end[axis]
+				if not is_equal_approx(outside, side * boundary): continue
+				var inward := Vector3.ZERO
+				inward[axis] = -side
+				var face: float = wall.end[axis] if side < 0 else wall.position[axis]
+				var along: float = wall.position[tangent] - data.bounds.position.x
+				while along <= wall.end[tangent] - data.bounds.end.x:
+					var point := Vector3.ZERO
+					point[axis] = face + inward[axis] * (-data.bounds.position.z + 0.005)
+					point[tangent] = along
+					if _clear_of_doors(room, point):
+						candidates.append(Transform3D(Basis.looking_at(inward, Vector3.UP, true), point))
+					along += data.bounds.size.x * 0.5
+
+	var box := BoxShape3D.new()
+	# Lift the probe bottom off the floor while measuring occupied space.
+	box.size = data.bounds.size - Vector3.UP * 0.02
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.collision_mask = 1
+	var world := inside.get_world_3d()
+	while not candidates.is_empty():
+		var local: Transform3D = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
+		var occupied := local * data.bounds
+		if clearances.any(func(clearance: AABB) -> bool: return clearance.intersects(occupied)): continue
+		var pose := room.global_transform * local
+		if reserved.any(func(other: Vector3) -> bool: return absf(other.y - pose.origin.y) < 2.5 and Vector2(other.x - pose.origin.x, other.z - pose.origin.z).length() < 2.1): continue
+		var approach := pose * Vector3(0, 0, data.bounds.end.z + 0.55)
+		var nearest := NavigationServer3D.map_get_closest_point(world.navigation_map, approach)
+		if absf(nearest.y - approach.y) > 0.65 or Vector2(nearest.x - approach.x, nearest.z - approach.z).length() > 0.3: continue
+		query.transform = pose * Transform3D(Basis.IDENTITY, data.bounds.get_center() + Vector3.UP * 0.01)
+		if not world.direct_space_state.intersect_shape(query, 1).is_empty(): continue
+		reserved.append(pose.origin)
+		return pose
+	return null
 
 static func place_supply(inside: Node3D, scene: PackedScene, identity: String, floor_point: Vector3) -> void:
 	_place_item(inside, scene.instantiate() as Item, identity, floor_point)

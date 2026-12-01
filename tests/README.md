@@ -40,6 +40,7 @@ The runner uses `godot` on PATH; pass `-Godot '<path to Godot.exe>'` to use anot
 | [rv_crash_injury](test_rv_crash_injury.gd), [recovery_jack](test_recovery_jack.gd) | Occupant injuries, event deduplication, fixed-seed dismemberment, upside-down snapshots, and two-stage jack recovery |
 | [moving_rv_climbing](test_moving_rv_climbing.gd) | Player and Raker climbing on a moving RV |
 | [bunker_raker_sight](test_bunker_raker_sight.gd) | Indoor target occlusion, last-seen search, reacquisition, chase range, and outdoor distance-only detection |
+| [bunker_placement](test_bunker_placement.gd) | Furniture support, collision, declared clearances and doorway volumes in authored bunker rooms and fixed-seed production interiors |
 | [pistol](test_pistol.gd), [raker_grab](test_raker_grab.gd), [barrel_explosion](test_barrel_explosion.gd) | Weapons, grab ownership, explosion damage, and when the Raker and Barrel Man make sounds |
 | [slender_speaker_encounter](test_slender_speaker_encounter.gd), [slender_speaker_acquisition](test_slender_speaker_acquisition.gd) | Giant encounter states including disengage cooldown, grabs of the production player and RV, and liveness when a patrol point is unreachable or a visible target cannot be reached ([fixture](support/slender_speaker_liveness.gd)) |
 | [white_apparition](test_white_apparition.gd) | Offscreen spawn and repositioning, pursuit and lethal contact, obstacle blocking, distance-based SAN drain, disappearance through occlusion or leaving view, and when the white and black apparitions make sounds |

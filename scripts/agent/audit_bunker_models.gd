@@ -1,16 +1,16 @@
 extends SceneTree
 ## Run after the project import:
 ## godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd
-## Asset findings exit 0. Audit errors exit 1.
+## Findings and audit errors exit 1.
 
 const ROOM_DIR := "res://world/poi_kit/rooms/bunker/v2"
 const FURNITURE_DIR := "res://world/poi_kit/furniture/bunker"
-const COLUMN_HALL := "res://world/poi_kit/rooms/bunker/dark_column_hall.tscn"
 const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const SEEDS := [1, 42, 44]
 const ANKLE_HEIGHT := 0.10
 const CONTACT := 0.025
 const MIN_SUPPORT_WIDTH := 0.025
+const ITEM_SUPPORT_FRACTION := 0.10
 const PENETRATION := 0.015
 const FOOTPRINT_TOLERANCE := 0.02
 const ORIGIN_TOLERANCE := 0.05
@@ -25,6 +25,7 @@ class Piece:
 	var pose: Transform3D
 	var bounds: AABB
 	var samples: PackedVector3Array
+	var support_width: float
 	var thin := false
 	var grounded := false
 	var hangs_freely := false
@@ -63,7 +64,6 @@ func _run() -> void:
 	_check_placement_rules()
 
 	var room_paths := _room_paths(ROOM_DIR)
-	room_paths.append(COLUMN_HALL)
 	for path in room_paths:
 		var scene := load(path) as PackedScene
 		var room := scene.instantiate() as PoiRoom if scene != null else null
@@ -85,6 +85,9 @@ func _run() -> void:
 
 	for seed in SEEDS:
 		await _build(seed, &"bunker", "seed %d" % seed)
+	# The column hall's doors are portal markers rather than traversal sockets.
+	# Build the production room so the audit reads the actual thresholds.
+	await _build(SEEDS[0], &"bunker_dark_column_hall", "column hall")
 
 	var keys := _findings.keys()
 	keys.sort()
@@ -111,7 +114,10 @@ func _run() -> void:
 		[single_model, keys.size() - single_model - crates, crates, assets.size()])
 	PhysicsServer3D.free_rid(_visual)
 	PhysicsServer3D.free_rid(_target)
-	quit(1 if _audit_errors else 0)
+	var failed := _audit_errors > 0 or not keys.is_empty() or not assets.is_empty()
+	if not failed:
+		print("PASS: Bunker room scenes and fixed-seed generation")
+	quit(1 if failed else 0)
 
 
 func _room_paths(directory: String) -> PackedStringArray:
@@ -196,9 +202,15 @@ func _audit_room(room: PoiRoom, location: String, objects: Array = [], open_door
 	var geometry := Rules.RoomGeometry.new()
 	geometry.footprint = room.footprint
 	geometry.ceiling_y = room.clear_height
+	var doors: Array = open_doors if open_doors != null else []
+	if open_doors == null:
+		for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
+			doors.append(Rules.Doorway.new(str(socket.socket_id), room.socket_transform(socket), socket.opening))
+	geometry.doorways.assign(doors)
 	for wall in wall_shapes:
 		if wall.shape is BoxShape3D: geometry.walls.append(wall.bounds)
 	var furniture := {}
+	var placed := {}
 	var models: Array[Node] = furnishings.get_children()
 	for child in shell.get_children():
 		if not child.scene_file_path.is_empty(): models.append(child)
@@ -212,18 +224,30 @@ func _audit_room(room: PoiRoom, location: String, objects: Array = [], open_door
 		_audit_model(model, room)
 		if model is BunkerCache:
 			_crates_checked += 1
-			_audit_crate_wall(model, room, meshes, geometry)
 		elif model is Item:
 			_loose_checked += 1
-		else:
-			var placement := Rules.data_for(model)
+			# The smaller assembly can use proportionally smaller supports.
+			var item_size := _bounds(meshes).size
+			var support_width := minf(MIN_SUPPORT_WIDTH, item_size[item_size.max_axis_index()] * ITEM_SUPPORT_FRACTION)
+			for part in meshes:
+				part.thin = part.support_width < support_width
+		var placement := Rules.data_for(model)
+		if placement != null:
+			placed[model] = room_space * model.global_transform
+		elif model.get_parent() == furnishings:
 			var asset := model.scene_file_path.get_file().get_basename()
-			if placement != null:
-				var pose := room_space * model.global_transform
-				for issue in Rules.mount_issues(placement, pose, geometry, CONTACT, FACING_TOLERANCE):
-					_add(issue, model, room, "placement requires " + issue.trim_suffix("-gap").trim_suffix("-facing") + " contact and alignment")
-			elif model.get_parent() == furnishings:
-				_unclassified[asset if not asset.is_empty() else _name(model)] = true
+			_unclassified[asset if not asset.is_empty() else _name(model)] = true
+
+	for model: Node3D in placed:
+		geometry.obstacles.clear()
+		for wall in wall_shapes:
+			geometry.obstacles.append(wall.bounds.grow(-PENETRATION))
+		for other: Node3D in placed:
+			if other == model: continue
+			var occupied: AABB = placed[other] * Rules.data_for(other).bounds
+			geometry.obstacles.append(occupied.grow(-PENETRATION))
+		for issue in Rules.placement_issues(Rules.data_for(model), placed[model], geometry, CONTACT, PENETRATION, FACING_TOLERANCE):
+			_add(issue, model, room, "declared placement violates " + issue)
 
 	var half := room.footprint * 0.5
 	for part in room_meshes:
@@ -261,10 +285,6 @@ func _audit_room(room: PoiRoom, location: String, objects: Array = [], open_door
 
 	_audit_support(room, room_meshes)
 	_audit_overlaps(room, furniture, wall_shapes)
-	var doors: Array = open_doors if open_doors != null else []
-	if open_doors == null:
-		for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
-			doors.append(Rules.Doorway.new(str(socket.socket_id), room.socket_transform(socket), socket.opening))
 	for door: Rules.Doorway in doors:
 		_audit_door(room, door, room_meshes, wall_shapes, furniture)
 
@@ -400,20 +420,6 @@ func _audit_door(room: PoiRoom, door: Rules.Doorway, meshes: Array[Piece], shell
 			_add("door", part.node, room, "enters %s clearance volume" % door.id)
 
 
-func _audit_crate_wall(model: Node3D, room: PoiRoom, meshes: Array[Piece], geometry: Rules.RoomGeometry) -> void:
-	if meshes.is_empty(): return
-	var wall := Rules.nearest_wall(_bounds(meshes), geometry, CONTACT)
-	if not is_finite(wall.gap):
-		_add("crate-gap", model, room, "no boundary wall beside the model")
-		return
-	if absf(wall.gap) > CONTACT:
-		_add("crate-gap", model, room, "nearest wall gap %.3f m" % wall.gap)
-	var forward := (room.global_basis.inverse() * model.global_basis * Vector3.BACK).normalized()
-	var angle := forward.angle_to(wall.inward)
-	if angle > FACING_TOLERANCE:
-		_add("crate-facing", model, room, "front is %.1f degrees from inward normal" % rad_to_deg(angle))
-
-
 func _audit_model(model: Node3D, room: Node3D) -> void:
 	var asset := model.scene_file_path
 	if asset.is_empty(): asset = room.scene_file_path + ":" + str(room.get_path_to(model))
@@ -430,7 +436,7 @@ func _audit_model(model: Node3D, room: Node3D) -> void:
 	_scope = asset
 
 	var data := Rules.data_for(model)
-	if asset.begins_with(FURNITURE_DIR + "/"):
+	if asset.begins_with(FURNITURE_DIR + "/") or model is BunkerCache:
 		if data == null or not data.is_valid():
 			_add("placement-data", model, model, "missing or invalid furniture placement resource")
 		elif not data.bounds.grow(PENETRATION).encloses(bounds) or not bounds.grow(PENETRATION).encloses(data.bounds):
@@ -559,7 +565,8 @@ func _meshes(owner: Node3D, relative: Transform3D) -> Array[Piece]:
 		var size := mesh.get_aabb().size * part.pose.basis.get_scale().abs()
 		var dimensions := [size.x, size.y, size.z]
 		dimensions.sort()
-		part.thin = dimensions[1] < MIN_SUPPORT_WIDTH
+		part.support_width = dimensions[1]
+		part.thin = part.support_width < MIN_SUPPORT_WIDTH
 		parts.append(part)
 	return parts
 

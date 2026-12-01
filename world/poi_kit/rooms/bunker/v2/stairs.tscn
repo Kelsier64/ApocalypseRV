@@ -44,8 +44,8 @@
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/ceiling_recess.res" id="ceiling_recess"]
 
 [sub_resource type="CylinderMesh" id="pendant"]
-top_radius = 0.009
-bottom_radius = 0.009
+top_radius = 0.04
+bottom_radius = 0.04
 height = 1.0
 radial_segments = 8
 rings = 0
@@ -159,103 +159,103 @@ size = Vector3(6.000000, 0.250000, 1.500000)
 size = Vector3(6.000000, 0.250000, 1.500000)
 
 [sub_resource type="ConvexPolygonShape3D" id="ramp"]
-points = PackedVector3Array(-1.25, -0.25, 4.5, -1.25, -0.25, -4.5, -1.25, 4.5, -4.5, -1.25, 0, 4.5, 1.25, -0.25, 4.5, 1.25, -0.25, -4.5, 1.25, 4.5, -4.5, 1.25, 0, 4.5)
+points = PackedVector3Array(-1.25, -0.25, 4, -1.25, -0.25, -4.5, -1.25, 4.5, -4.5, -1.25, 0, 4, 1.25, -0.25, 4, 1.25, -0.25, -4.5, 1.25, 4.5, -4.5, 1.25, 0, 4)
 
 [sub_resource type="BoxMesh" id="b25m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b26m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b27m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b28m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b29m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b30m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b31m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b32m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b33m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b34m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b35m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b36m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b37m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b38m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b39m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b40m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b41m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b42m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b43m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b44m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b45m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b46m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b47m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b48m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b49m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b50m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b51m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b52m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b53m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b54m"]
-size = Vector3(2.500000, 0.150000, 0.300000)
+size = Vector3(2.5, 0.15, 0.283333)
 
 [sub_resource type="BoxMesh" id="b55m"]
-size = Vector3(0.080000, 0.080000, 10.062306)
+size = Vector3(0.08, 0.08, 9.617692)
 
 [sub_resource type="BoxShape3D" id="b55s"]
-size = Vector3(0.080000, 0.080000, 10.062306)
+size = Vector3(0.08, 0.08, 9.617692)
 
 [sub_resource type="BoxMesh" id="b56m"]
 size = Vector3(0.070000, 1.000000, 0.070000)
@@ -282,10 +282,10 @@ size = Vector3(0.070000, 1.000000, 0.070000)
 size = Vector3(0.070000, 1.000000, 0.070000)
 
 [sub_resource type="BoxMesh" id="b60m"]
-size = Vector3(0.080000, 0.080000, 10.062306)
+size = Vector3(0.08, 0.08, 9.617692)
 
 [sub_resource type="BoxShape3D" id="b60s"]
-size = Vector3(0.080000, 0.080000, 10.062306)
+size = Vector3(0.08, 0.08, 9.617692)
 
 [sub_resource type="BoxMesh" id="b61m"]
 size = Vector3(0.070000, 1.000000, 0.070000)
@@ -556,164 +556,164 @@ shape = SubResource("b24s")
 shape = SubResource("ramp")
 
 [node name="Tread25" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 0.075000, 4.350000)
+position = Vector3(0, 0.075, 3.858333)
 mesh = SubResource("b25m")
 material_override = ExtResource("steel")
 
 [node name="Tread26" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 0.225000, 4.050000)
+position = Vector3(0, 0.225, 3.575)
 mesh = SubResource("b26m")
 material_override = ExtResource("steel")
 
 [node name="Tread27" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 0.375000, 3.750000)
+position = Vector3(0, 0.375, 3.291667)
 mesh = SubResource("b27m")
 material_override = ExtResource("steel")
 
 [node name="Tread28" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 0.525000, 3.450000)
+position = Vector3(0, 0.525, 3.008333)
 mesh = SubResource("b28m")
 material_override = ExtResource("steel")
 
 [node name="Tread29" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 0.675000, 3.150000)
+position = Vector3(0, 0.675, 2.725)
 mesh = SubResource("b29m")
 material_override = ExtResource("steel")
 
 [node name="Tread30" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 0.825000, 2.850000)
+position = Vector3(0, 0.825, 2.441667)
 mesh = SubResource("b30m")
 material_override = ExtResource("steel")
 
 [node name="Tread31" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 0.975000, 2.550000)
+position = Vector3(0, 0.975, 2.158333)
 mesh = SubResource("b31m")
 material_override = ExtResource("steel")
 
 [node name="Tread32" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 1.125000, 2.250000)
+position = Vector3(0, 1.125, 1.875)
 mesh = SubResource("b32m")
 material_override = ExtResource("steel")
 
 [node name="Tread33" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 1.275000, 1.950000)
+position = Vector3(0, 1.275, 1.591667)
 mesh = SubResource("b33m")
 material_override = ExtResource("steel")
 
 [node name="Tread34" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 1.425000, 1.650000)
+position = Vector3(0, 1.425, 1.308333)
 mesh = SubResource("b34m")
 material_override = ExtResource("steel")
 
 [node name="Tread35" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 1.575000, 1.350000)
+position = Vector3(0, 1.575, 1.025)
 mesh = SubResource("b35m")
 material_override = ExtResource("steel")
 
 [node name="Tread36" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 1.725000, 1.050000)
+position = Vector3(0, 1.725, 0.741667)
 mesh = SubResource("b36m")
 material_override = ExtResource("steel")
 
 [node name="Tread37" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 1.875000, 0.750000)
+position = Vector3(0, 1.875, 0.458333)
 mesh = SubResource("b37m")
 material_override = ExtResource("steel")
 
 [node name="Tread38" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.025000, 0.450000)
+position = Vector3(0, 2.025, 0.175)
 mesh = SubResource("b38m")
 material_override = ExtResource("steel")
 
 [node name="Tread39" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.175000, 0.150000)
+position = Vector3(0, 2.175, -0.108333)
 mesh = SubResource("b39m")
 material_override = ExtResource("steel")
 
 [node name="Tread40" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.325000, -0.150000)
+position = Vector3(0, 2.325, -0.391667)
 mesh = SubResource("b40m")
 material_override = ExtResource("steel")
 
 [node name="Tread41" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.475000, -0.450000)
+position = Vector3(0, 2.475, -0.675)
 mesh = SubResource("b41m")
 material_override = ExtResource("steel")
 
 [node name="Tread42" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.625000, -0.750000)
+position = Vector3(0, 2.625, -0.958333)
 mesh = SubResource("b42m")
 material_override = ExtResource("steel")
 
 [node name="Tread43" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.775000, -1.050000)
+position = Vector3(0, 2.775, -1.241667)
 mesh = SubResource("b43m")
 material_override = ExtResource("steel")
 
 [node name="Tread44" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.925000, -1.350000)
+position = Vector3(0, 2.925, -1.525)
 mesh = SubResource("b44m")
 material_override = ExtResource("steel")
 
 [node name="Tread45" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 3.075000, -1.650000)
+position = Vector3(0, 3.075, -1.808333)
 mesh = SubResource("b45m")
 material_override = ExtResource("steel")
 
 [node name="Tread46" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 3.225000, -1.950000)
+position = Vector3(0, 3.225, -2.091667)
 mesh = SubResource("b46m")
 material_override = ExtResource("steel")
 
 [node name="Tread47" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 3.375000, -2.250000)
+position = Vector3(0, 3.375, -2.375)
 mesh = SubResource("b47m")
 material_override = ExtResource("steel")
 
 [node name="Tread48" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 3.525000, -2.550000)
+position = Vector3(0, 3.525, -2.658333)
 mesh = SubResource("b48m")
 material_override = ExtResource("steel")
 
 [node name="Tread49" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 3.675000, -2.850000)
+position = Vector3(0, 3.675, -2.941667)
 mesh = SubResource("b49m")
 material_override = ExtResource("steel")
 
 [node name="Tread50" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 3.825000, -3.150000)
+position = Vector3(0, 3.825, -3.225)
 mesh = SubResource("b50m")
 material_override = ExtResource("steel")
 
 [node name="Tread51" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 3.975000, -3.450000)
+position = Vector3(0, 3.975, -3.508333)
 mesh = SubResource("b51m")
 material_override = ExtResource("steel")
 
 [node name="Tread52" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 4.125000, -3.750000)
+position = Vector3(0, 4.125, -3.791667)
 mesh = SubResource("b52m")
 material_override = ExtResource("steel")
 
 [node name="Tread53" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 4.275000, -4.050000)
+position = Vector3(0, 4.275, -4.075)
 mesh = SubResource("b53m")
 material_override = ExtResource("steel")
 
 [node name="Tread54" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 4.425000, -4.350000)
+position = Vector3(0, 4.425, -4.358333)
 mesh = SubResource("b54m")
 material_override = ExtResource("steel")
 
 [node name="Rail55" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.420000, 3.300000, 0.000000)
-rotation = Vector3(0.463648, 0.000000, 0.000000)
+position = Vector3(-1.42, 3.3, -0.25)
+rotation = Vector3(0.486899, 0, 0)
 mesh = SubResource("b55m")
 material_override = ExtResource("stripe")
 
 [node name="Rail55" type="StaticBody3D" parent="Collision"]
-position = Vector3(-1.420000, 3.300000, 0.000000)
-rotation = Vector3(0.463648, 0.000000, 0.000000)
+position = Vector3(-1.42, 3.3, -0.25)
+rotation = Vector3(0.486899, 0, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Collision/Rail55"]
 shape = SubResource("b55s")
@@ -730,47 +730,47 @@ position = Vector3(-1.420000, 5.000000, -4.500000)
 shape = SubResource("b56s")
 
 [node name="Post57" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.420000, 3.500000, -1.500000)
+position = Vector3(-1.42, 3.5, -1.666667)
 mesh = SubResource("b57m")
 material_override = ExtResource("steel")
 
 [node name="Post57" type="StaticBody3D" parent="Collision"]
-position = Vector3(-1.420000, 3.500000, -1.500000)
+position = Vector3(-1.42, 3.5, -1.666667)
 
 [node name="Shape" type="CollisionShape3D" parent="Collision/Post57"]
 shape = SubResource("b57s")
 
 [node name="Post58" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.420000, 2.000000, 1.500000)
+position = Vector3(-1.42, 2, 1.166667)
 mesh = SubResource("b58m")
 material_override = ExtResource("steel")
 
 [node name="Post58" type="StaticBody3D" parent="Collision"]
-position = Vector3(-1.420000, 2.000000, 1.500000)
+position = Vector3(-1.42, 2, 1.166667)
 
 [node name="Shape" type="CollisionShape3D" parent="Collision/Post58"]
 shape = SubResource("b58s")
 
 [node name="Post59" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.420000, 0.500000, 4.500000)
+position = Vector3(-1.42, 0.5, 4)
 mesh = SubResource("b59m")
 material_override = ExtResource("steel")
 
 [node name="Post59" type="StaticBody3D" parent="Collision"]
-position = Vector3(-1.420000, 0.500000, 4.500000)
+position = Vector3(-1.42, 0.5, 4)
 
 [node name="Shape" type="CollisionShape3D" parent="Collision/Post59"]
 shape = SubResource("b59s")
 
 [node name="Rail60" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(1.420000, 3.300000, 0.000000)
-rotation = Vector3(0.463648, 0.000000, 0.000000)
+position = Vector3(1.42, 3.3, -0.25)
+rotation = Vector3(0.486899, 0, 0)
 mesh = SubResource("b60m")
 material_override = ExtResource("stripe")
 
 [node name="Rail60" type="StaticBody3D" parent="Collision"]
-position = Vector3(1.420000, 3.300000, 0.000000)
-rotation = Vector3(0.463648, 0.000000, 0.000000)
+position = Vector3(1.42, 3.3, -0.25)
+rotation = Vector3(0.486899, 0, 0)
 
 [node name="Shape" type="CollisionShape3D" parent="Collision/Rail60"]
 shape = SubResource("b60s")
@@ -787,34 +787,34 @@ position = Vector3(1.420000, 5.000000, -4.500000)
 shape = SubResource("b61s")
 
 [node name="Post62" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(1.420000, 3.500000, -1.500000)
+position = Vector3(1.42, 3.5, -1.666667)
 mesh = SubResource("b62m")
 material_override = ExtResource("steel")
 
 [node name="Post62" type="StaticBody3D" parent="Collision"]
-position = Vector3(1.420000, 3.500000, -1.500000)
+position = Vector3(1.42, 3.5, -1.666667)
 
 [node name="Shape" type="CollisionShape3D" parent="Collision/Post62"]
 shape = SubResource("b62s")
 
 [node name="Post63" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(1.420000, 2.000000, 1.500000)
+position = Vector3(1.42, 2, 1.166667)
 mesh = SubResource("b63m")
 material_override = ExtResource("steel")
 
 [node name="Post63" type="StaticBody3D" parent="Collision"]
-position = Vector3(1.420000, 2.000000, 1.500000)
+position = Vector3(1.42, 2, 1.166667)
 
 [node name="Shape" type="CollisionShape3D" parent="Collision/Post63"]
 shape = SubResource("b63s")
 
 [node name="Post64" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(1.420000, 0.500000, 4.500000)
+position = Vector3(1.42, 0.5, 4)
 mesh = SubResource("b64m")
 material_override = ExtResource("steel")
 
 [node name="Post64" type="StaticBody3D" parent="Collision"]
-position = Vector3(1.420000, 0.500000, 4.500000)
+position = Vector3(1.42, 0.5, 4)
 
 [node name="Shape" type="CollisionShape3D" parent="Collision/Post64"]
 shape = SubResource("b64s")
@@ -854,42 +854,42 @@ position = Vector3(0.000000, 4.500000, -4.500000)
 position = Vector3(0.000000, 4.500000, -5.400000)
 
 [node name="Pipe67" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.600000, 7.100000, 0.000000)
+position = Vector3(-2.6, 7.3925, 0)
 scale = Vector3(1, 1, 2.11111)
 mesh = ExtResource("conduit_run")
 
 [node name="Pipe68" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.420000, 7.100000, 0.000000)
+position = Vector3(-2.42, 7.3925, 0)
 scale = Vector3(1, 1, 2.11111)
 mesh = ExtResource("conduit_run")
 
 [node name="LampHousing69" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 6.800000, -4.000000)
+position = Vector3(0, 6.8, -3.72)
 mesh = ExtResource("guarded_batten")
 
 [node name="LampTube70" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 6.735000, -4.000000)
+position = Vector3(0, 6.735, -3.72)
 mesh = ExtResource("fluorescent_pair")
 material_override = ExtResource("lamp")
 
 [node name="Light0" type="OmniLight3D" parent="Visuals"]
-position = Vector3(0.000000, 6.550000, -4.000000)
+position = Vector3(0, 6.55, -3.72)
 light_color = Color(0.82, 0.86, 0.72, 1)
 light_energy = 1.5
 omni_range = 8.0
 omni_attenuation = 1.3
 
 [node name="LampHousing71" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.800000, 4.000000)
+position = Vector3(0, 4.8, 3.55)
 mesh = ExtResource("guarded_batten")
 
 [node name="LampTube72" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.000000, 2.735000, 4.000000)
+position = Vector3(0, 4.735, 3.55)
 mesh = ExtResource("fluorescent_pair")
 material_override = ExtResource("lamp")
 
 [node name="Light1" type="OmniLight3D" parent="Visuals"]
-position = Vector3(0.000000, 2.550000, 4.000000)
+position = Vector3(0, 4.55, 3.55)
 light_color = Color(0.82, 0.86, 0.72, 1)
 light_energy = 1.5
 omni_range = 8.0
@@ -955,7 +955,7 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.704, 0.8, -0.43)
+position = Vector3(-2.753, 0.8, -0.43)
 rotation = Vector3(0.19, 0, 0)
 mesh = ExtResource("paint_flake")
 
@@ -975,25 +975,25 @@ scale = Vector3(0.925926, 0.189474, 0.666667)
 mesh = ExtResource("spalled_chunks")
 
 [node name="PendantLampHousing69_0" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-0.38, 7.2735, -4)
+position = Vector3(-0.38, 7.2735, -3.72)
 scale = Vector3(1, 0.453, 1)
 mesh = SubResource("pendant")
 material_override = ExtResource("steel")
 
 [node name="PendantLampHousing69_1" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.38, 7.2735, -4)
+position = Vector3(0.38, 7.2735, -3.72)
 scale = Vector3(1, 0.453, 1)
 mesh = SubResource("pendant")
 material_override = ExtResource("steel")
 
 [node name="PendantLampHousing71_0" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-0.38, 5.2735, 4)
-scale = Vector3(1, 4.453, 1)
+position = Vector3(-0.38, 6.2735, 3.55)
+scale = Vector3(1, 2.453, 1)
 mesh = SubResource("pendant")
 material_override = ExtResource("steel")
 
 [node name="PendantLampHousing71_1" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0.38, 5.2735, 4)
-scale = Vector3(1, 4.453, 1)
+position = Vector3(0.38, 6.2735, 3.55)
+scale = Vector3(1, 2.453, 1)
 mesh = SubResource("pendant")
 material_override = ExtResource("steel")

@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://world/instances/bunker_cache.gd" id="1"]
 
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/transit_chest.res" id="transit_chest"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/transit_lid.res" id="transit_lid"]
@@ -9,8 +11,14 @@
 [sub_resource type="BoxShape3D" id="body_shape"]
 size = Vector3(0.9, 0.75, 0.7)
 
+[sub_resource type="Resource" id="wall_placement"]
+script = ExtResource("placement")
+type = 0
+bounds = AABB(-0.465, 0, -0.348, 0.93, 0.743, 0.711)
+
 [node name="BunkerCache" type="StaticBody3D"]
 script = ExtResource("1")
+metadata/placement = SubResource("wall_placement")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.375, 0)

@@ -650,7 +650,7 @@ mesh = SubResource("v2_14")
 material_override = ExtResource("v_hazard")
 
 [node name="diesel_generator_graybox_0" parent="Furnishings" instance=ExtResource("p_diesel_generator_graybox")]
-position = Vector3(-4.82, 0, -5.1)
+position = Vector3(-4.5, 0, -5.1)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="filtration_pump_graybox_1" parent="Furnishings" instance=ExtResource("p_filtration_pump_graybox")]
@@ -658,7 +658,7 @@ position = Vector3(-4.95, 0, 5.65)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="switchgear_graybox_2" parent="Furnishings" instance=ExtResource("p_switchgear_graybox")]
-position = Vector3(5.02, 0, -6.7)
+position = Vector3(5.4, 0, -6.7)
 rotation = Vector3(0, -1.5708, 0)
 
 [node name="barrel_3" parent="Furnishings" instance=ExtResource("p_barrel")]
@@ -698,12 +698,12 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-5.704, 0.8, 6.92)
+position = Vector3(-5.753, 0.8, 6.92)
 rotation = Vector3(0.19, 0, 0)
 mesh = ExtResource("paint_flake")
 
 [node name="PaintCurl" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-5.7, 1.04, 7.84)
+position = Vector3(-5.753, 1.04, 7.84)
 rotation = Vector3(-0.28, 0, 0)
 scale = Vector3(1.10526, 1.23529, 0.708333)
 mesh = ExtResource("paint_flake")

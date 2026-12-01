@@ -432,12 +432,12 @@ frame_nodes = Array[NodePath]([NodePath("../../Visuals/Jamb22"), NodePath("../..
 [node name="Center" type="Marker3D" parent="Walkway"]
 
 [node name="Pipe29" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.600000, 3.200000, 0.000000)
+position = Vector3(-2.6, 3.4925, 0)
 scale = Vector3(1, 1, 1.55556)
 mesh = ExtResource("conduit_run")
 
 [node name="Pipe30" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.420000, 3.200000, 0.000000)
+position = Vector3(-2.42, 3.4925, 0)
 scale = Vector3(1, 1, 1.55556)
 mesh = ExtResource("conduit_run")
 
@@ -517,16 +517,20 @@ cast_shadow = 0
 mesh = ExtResource("damp")
 
 [node name="medical_cot_graybox_0" parent="Furnishings" instance=ExtResource("p_medical_cot_graybox")]
-position = Vector3(-2.28, 0, -1.35)
+position = Vector3(-2.25, 0, -1.35)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="medical_cot_graybox_1" parent="Furnishings" instance=ExtResource("p_medical_cot_graybox")]
-position = Vector3(-2.28, 0, 2.8)
+position = Vector3(-2.25, 0, 1.38)
 rotation = Vector3(0, 1.5708, 0)
 
+[node name="medical_cot_graybox_3" parent="Furnishings" instance=ExtResource("p_medical_cot_graybox")]
+position = Vector3(1.36, 0, -3.72)
+rotation = Vector3(0, 0, 0)
+
 [node name="wall_shelf_2" parent="Furnishings" instance=ExtResource("p_wall_shelf")]
-position = Vector3(-2.44, 0, 0)
-rotation = Vector3(0, 1.5708, 0)
+position = Vector3(-1.56, 0, 3.9685)
+rotation = Vector3(0, 3.141593, 0)
 
 [node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(-2.734, 1.25, 3.35)
@@ -557,12 +561,12 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.704, 0.8, 2.92)
+position = Vector3(-2.753, 0.8, 2.92)
 rotation = Vector3(0.19, 0, 0)
 mesh = ExtResource("paint_flake")
 
 [node name="PaintCurl" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.7, 1.04, 3.84)
+position = Vector3(-2.753, 1.04, 3.84)
 rotation = Vector3(-0.28, 0, 0)
 scale = Vector3(1.10526, 1.23529, 0.708333)
 mesh = ExtResource("paint_flake")

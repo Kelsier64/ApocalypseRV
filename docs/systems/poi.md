@@ -82,7 +82,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 ### Random military bunker
 
 - **Scale**: New bunkers draw a target number of rooms and floors, within the range of `world/instances/catalog/bunker.tres`'s `min_rooms`, `max_rooms`, `max_floors`. Rooms extend outward from the entrance along door interfaces, and if interfaces are used up or stairs don't fit, the actual scale will be smaller than the target.
-- **Room Types**: Entrance, stairs, and passage, corridor, small, medium, large, and hall as six types of common rooms. The proportion of each type drawn is specified in the same file's `group_weights`.
+- **Room types.** The layout draws from hand-furnished entrance, stairs, passage, corridor, small, medium, large, and hall scenes. The catalog's `group_weights` control the draw. The dormitory has two bunk beds with four berths, and the medical room has three cots.
 - **Jackpot.** The deepest eligible room with a usable placement gets one large item. The choices have equal roll weight: an Upgraded Engine at 70% condition, a fully charged Large Capacity Battery, or an Oil Barrel with maximum Unrefined Fuel yield.
 - **Supplies.** Three equal distance bands use shortest paths from the entry. Each selected room can place up to one, two, or three loose items by band. Caches draw up to the same count from their band table, excluding bulky salvage. The budgets grow with the count of eligible rooms in each band. A Circuit Board Rack is eligible as loose deep-band loot if it fits clear of furniture and doors.
 
@@ -91,14 +91,14 @@ Sites in the wilderness are placed based on natural ground height and random ori
 | Shallow | 85/14/1 | Scrap, empty ammo crates, Gas Mask and military rations |
 | Mid | 72/26/2 | Chemical and electronic salvage, Bandage, portable lights, Pistol Ammo, Battery and Gasoline Can |
 | Deep | 67/30/3 | Electronics, including the Military Radio Pack and Circuit Board Rack, plus First Aid Kit. Pistol and Painkillers share the rare tier. |
-- **Supply Boxes**: Hold E for one second to take one item. If the backpack is full, items remain in the box.
+- **Supply boxes.** New bunker caches sit against a wall with the lid hinge to the rear and walkable space in front. Hold E for one second to take one item. If the backpack is full, items remain in the box.
 - **Monsters.** Room count sets a budget of one to four encounter opportunities, limited by the number of rooms that meet the minimum path distance from the entrance. Each opportunity rolls against `BunkerContent.ENCOUNTER_CHANCE` before placement. A successful encounter tries its assigned room first, then the other eligible rooms in an order derived from the bunker seed. Each position must have clearance and meet the minimum straight-line distance from the entrance. The species roll uses `BarrelManSettings.BUNKER_CHANCE` for Barrel Man and `BunkerContent.ENEMY_TYPES` for other results.
 - **Lighting.** The entrance and stairs are lit. The generator picks a rounded `BunkerLighting.DARK_FRACTION` of eligible rooms by seed and leaves them unlit. The bunker environment has zero ambient light.
 
 ### Maintenance stairs and unlit hall
 
 - The Megashelter ground floor and some bunkers have a service door. A bunker seed must pass a one-in-three check. Both entrances require an unused socket with a viable landing and path from the entry.
-- A service door leads to a stairwell. Its bottom door leads to a bunker or unlit column hall, using `InteriorProfiles.STAIR_DESTINATIONS`. The stair destination is deterministic and reused on revisits.
+- A service door leads to a stairwell. The lower landing gives the bottom door its full approach clearance. That door leads to a bunker or unlit column hall, using `InteriorProfiles.STAIR_DESTINATIONS`. The stair destination is deterministic and reused on revisits.
 - The unlit column hall is a passive interior with no supply or enemy population. Its far door leads to another stairwell. The chain can continue when a bunker has a service door.
 - Returning along the original path, one floor at a time, each door returns to the original entrance position. Each instance is saved separately.
 
@@ -164,6 +164,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - [`PoiFurniturePlacementRules`](../../world/poi_kit/poi_furniture_placement_rules.gd) validates a candidate with `placement_issues(data, pose, room_geometry, contact, penetration, facing_tolerance)`. Pass a room-local pose, floor and ceiling heights, boundary wall boxes, obstacles, and open doorway thresholds. An empty result means the candidate fits. `reserved_clearance(data, pose)` supplies the front and side volumes for subsequent candidates. Adjacent pieces each contribute half their declared side spacing. The candidate boxes are conservative for rotated shapes. The model audit additionally probes actual collision in the room.
 - `loot_slots(room)` lists declared slots in scene order for furniture directly under `Furnishings` or `Visuals`. Each result has the furniture node, its slot index, a room-local pose centred on the support surface, and maximum item size along the slot's axes. Floor placement of loose items uses the item's authored anchor in its physics frame, which also carries checkpoint transforms.
 - Doorways reserve the opening width and height for 2 m inside the threshold. Colliders and above-ankle meshes occupy the zone. The audit uses real mesh and collider intersections, and owns the ankle height and measurement tolerances.
+- The required [bunker placement test](../../tests/test_bunker_placement.gd) runs the [model audit](../../scripts/agent/audit_bunker_models.gd) against authored v2 rooms and production layouts for seeds 1, 42, and 44, plus the maintenance stairwell and column hall. It fails on any finding, including missing placement classifications. The same audit checks furniture support, declared clearance, and geometry at doorway thresholds.
 
 ### Saving
 

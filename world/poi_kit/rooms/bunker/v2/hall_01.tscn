@@ -735,11 +735,11 @@ mesh = SubResource("v2_13")
 material_override = ExtResource("v_hazard")
 
 [node name="command_console_graybox_0" parent="Furnishings" instance=ExtResource("p_command_console_graybox")]
-position = Vector3(-5.15, 0, -5.9)
+position = Vector3(-5.4, 0, -6.15)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="command_console_graybox_1" parent="Furnishings" instance=ExtResource("p_command_console_graybox")]
-position = Vector3(-5.15, 0, 5.9)
+position = Vector3(-5.4, 0, 6.15)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="utility_table_2" parent="Furnishings" instance=ExtResource("p_utility_table")]
@@ -747,7 +747,7 @@ position = Vector3(3.5, 0, -8.25)
 rotation = Vector3(0, 0, 0)
 
 [node name="wall_shelf_3" parent="Furnishings" instance=ExtResource("p_wall_shelf")]
-position = Vector3(5.43, 0, -6.7)
+position = Vector3(5.4685, 0, -6.7)
 rotation = Vector3(0, -1.5708, 0)
 
 [node name="cargo_crate_4" parent="Furnishings" instance=ExtResource("p_cargo_crate")]
@@ -783,8 +783,8 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(5.704, 0.8, 3.82)
-rotation = Vector3(0.19, 0, 0)
+position = Vector3(5.753, 0.8, 3.82)
+rotation = Vector3(0.19, 3.141593, 0)
 mesh = ExtResource("paint_flake")
 
 [node name="CeilingVoid" type="MeshInstance3D" parent="Visuals"]

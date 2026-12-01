@@ -642,15 +642,15 @@ mesh = SubResource("v2_13")
 material_override = ExtResource("v_hazard")
 
 [node name="utility_table_0" parent="Furnishings" instance=ExtResource("p_utility_table")]
-position = Vector3(-3.65, 0, -2.2)
+position = Vector3(-3.63, 0, -1.75)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="utility_table_1" parent="Furnishings" instance=ExtResource("p_utility_table")]
-position = Vector3(-3.65, 0, 3.6)
+position = Vector3(-3.63, 0, 1.75)
 rotation = Vector3(0, 1.5708, 0)
 
 [node name="switchgear_graybox_2" parent="Furnishings" instance=ExtResource("p_switchgear_graybox")]
-position = Vector3(3.75, 0, -4.5)
+position = Vector3(3.9, 0, -4.5)
 rotation = Vector3(0, -1.5708, 0)
 
 [node name="barrel_3" parent="Furnishings" instance=ExtResource("p_barrel")]
@@ -686,12 +686,12 @@ mesh = ExtResource("ab_chip_mesh")
 material_override = ExtResource("ab_aggregate")
 
 [node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-4.204, 0.8, -5.13)
+position = Vector3(-4.253, 0.8, -5.13)
 rotation = Vector3(0.19, 0, 0)
 mesh = ExtResource("paint_flake")
 
 [node name="PaintCurl" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-4.2, 1.04, -4.21)
+position = Vector3(-4.253, 1.04, -4.21)
 rotation = Vector3(-0.28, 0, 0)
 scale = Vector3(1.10526, 1.23529, 0.708333)
 mesh = ExtResource("paint_flake")
@@ -718,7 +718,7 @@ mesh = ExtResource("loose_lead")
 metadata/placement = ExtResource("loose_cable_placement")
 
 [node name="RubbleChunkA" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-3.92, 0.1, -5.35)
+position = Vector3(-3.92, 0.1, -3.74)
 rotation = Vector3(0, 0.26, 0.13)
 mesh = ExtResource("spalled_chunks")
 

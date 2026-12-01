@@ -52,22 +52,12 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Tried.** None.
 - **Unknown.** Reasons for each.
 
-## Indoor Supply Crates Sit Away from Walls
+## Megashelter Supply Crate Wall Placement
 
-- **Symptom.** All 10 generated bunker supply crates in seeds 1, 42 and 44 sat 0.495–3.597 m from the nearest boundary wall, and 8 faced 90° or 180° away from it. The earlier Megashelter observation with seed 913 is unchecked.
-- **Reproduction.** After Godot import, run `godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd --log-file .godot/bunker-model-audit.log`. The `crate-gap` and `crate-facing` lines list each crate with its seed, room and cache ID.
-- **Tried.** Measured crate visuals against boundary wall collision; the closed lid's hinge gives the rear.
-- **Unknown.** Nothing left to measure: the [bunker overhaul](docs/plans/bunker-overhaul.md) stage 3 stops generating crates in bunkers and Megashelters, which removes this issue.
-
-## Bunker room models interweave and appear to float in the air
-
-- **Symptom.** The bunker model audit (16 authored v2 scenes, the unlit column hall, 123 generated rooms and one generated stairwell, seeds 1, 42 and 44) reports 122 room findings. Supply crate findings are tracked above.
-  - **Support (43).** Ceiling pipes, paint flakes and `hall_03` conduit boxes have no measured contact chain. The `stairs` lamps hang on rods under 25 mm.
-  - **Furniture clearance (25).** A `medium_02` cot overlaps a wall shelf. Bunk beds and utility tables overlap piers. Twenty placements have a wall gap or face away from the nearest wall.
-  - **Doorway volume (54).** Rubble, pipes, lamps, and structural geometry enter the 2 m clear zone.
-- **Reproduction.** Same command as the crate issue above; the log lists every finding with its location.
-- **Tried.** Measured contact against triangle geometry, physical shape penetration, and sampled visual against collision surfaces.
-- **Unknown.** Which findings are visible in play or intentional. Support is measured per mesh instance, so disconnected parts of a batched mesh can escape it. The [bunker overhaul](docs/plans/bunker-overhaul.md) tracks room fixes and audit gating.
+- **Symptom.** A supply crate was reported away from the wall in Megashelter seed 913.
+- **Reproduction.** Walk the generated floor in the [Megashelter interior playground](tests/playgrounds/megashelter_interior_playground.tscn) with `--seed=913`.
+- **Tried.** The bunker placement audit covers bunker caches. The Megashelter uses a separate content generator.
+- **Unknown.** The placement in seed 913 still needs visual confirmation. [Bunker overhaul stage 3](docs/plans/bunker-overhaul.md#3-共用內容生成器停用補給箱與物資分布) will retire these generated caches.
 
 ## Existing POI's appearance and collision do not match
 
