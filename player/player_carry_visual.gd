@@ -772,6 +772,11 @@ func _pose_fingers(side: String, weight: float, holding: bool) -> void:
 		var flat := (axis - palm * axis.dot(palm)).normalized()
 		var first_angle := deg_to_rad(proximal + index * 3.0)
 		var tip_angle := first_angle + deg_to_rad(distal + index * 2.0)
+		if flat_packet and flat_grips[side].two_finger_pinch:
+			# A two-finger pinch leaves the ulnar fingers free to close toward
+			# the heel of the palm, progressively more from middle to pinky.
+			first_angle = deg_to_rad(26.0 + index * 9.0)
+			tip_angle = deg_to_rad(118.0 + index * 11.0)
 		_finger_direction(first, flat * cos(first_angle) + palm * sin(first_angle), hand_delta, weight)
 		_finger_direction(second, flat * cos(tip_angle) + palm * sin(tip_angle), hand_delta, weight)
 	# A relaxed thumb runs along the fingers/forearm with slight radial opening.

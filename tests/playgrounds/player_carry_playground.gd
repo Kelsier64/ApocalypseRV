@@ -97,8 +97,9 @@ func _set_view(index: int) -> void:
 func _process(_delta: float) -> void:
 	if view != 2 or not is_instance_valid(actor.held_item_node): return
 	var carry: Node = actor.get_node("Visuals/Carry")
-	var target: Vector3 = carry.grip_right
-	if carry.left_weight > .5: target = (target + carry.grip_left) * .5
+	var target: Vector3 = carry.grip_left if carry.active_hand == "L" else carry.grip_right
+	if carry.left_weight > .5 and carry.right_weight > .5:
+		target = (carry.grip_right + carry.grip_left) * .5
 	var angle := hand_angle + PI / 4.0
 	observer.global_position = target + Vector3(cos(angle) * .6, .25, sin(angle) * .6)
 	observer.look_at(target)

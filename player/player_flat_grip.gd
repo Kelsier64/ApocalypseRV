@@ -6,14 +6,21 @@ var palm: Vector3
 var wrist: Basis
 var radial: Vector3
 var tips := {}
+var two_finger_pinch := false
 
 func _init(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String) -> void:
+	_fit(item, box, meshes, side)
+	var marker := item.get_node_or_null("GripRight" if side == "R" else "GripLeft") as Node3D
+	if marker != null: palm = item.to_local(marker.global_position)
+
+func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String) -> void:
 	var pinch := item.grip_style == Item.GripStyle.PINCH
 	var handed := 1.0 if side == "R" else -1.0
 	var forward := Vector3.RIGHT if box.size.x > box.size.z else Vector3.FORWARD
 	# Angle the broad face into view and keep the long dimension above the grip.
 	carry_basis = Basis.from_euler(Vector3(deg_to_rad(48), deg_to_rad(-12) * handed, deg_to_rad(-5) * handed))
-	if forward == Vector3.RIGHT: carry_basis *= Basis(Vector3.UP, PI * .5)
+	var align_length := Basis(Vector3.UP, PI * .5) if forward == Vector3.RIGHT else Basis.IDENTITY
+	carry_basis *= align_length
 	radial = forward.cross(Vector3.UP) * handed
 	var span := absf(box.size.dot(radial))
 	var length := absf(box.size.dot(forward))
@@ -26,12 +33,26 @@ func _init(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String) -
 	for mesh in meshes:
 		var relative := item.global_transform.affine_inverse() * mesh.global_transform
 		triangles.append_array(relative * mesh.mesh.get_faces())
+	var seal := item.get_node_or_null("PinchContact") as Marker3D
+	if pinch and seal != null:
+		two_finger_pinch = true
+		# Both fingertips oppose at one spot on the clear seal. Leave room for
+		# the bent index behind the foil and the other fingers below its edge.
+		var point := item.to_local(seal.global_position)
+		if side == "L": point -= radial * (2.0 * (point - middle).dot(radial))
+		palm = point - forward * .050 - radial * .018 - Vector3.UP * .027
+		var knuckles := radial * cos(.55) + Vector3.UP * sin(.55)
+		wrist = Basis(knuckles, forward, knuckles.cross(forward))
+		carry_basis = Basis(Vector3.UP, .30 * handed) * Basis(Vector3.RIGHT, .94) * align_length
+		tips["thumb"] = _face(point, Vector3.UP, box, triangles) + Vector3.UP * .005
+		# The index pad meets the foil on the radial side of its end bone.
+		var index_center := point - radial * .005 - forward * .002
+		tips["index"] = _face(index_center, Vector3.DOWN, box, triangles) + Vector3.DOWN * .003
+		return
 	if pinch:
 		palm = anchor - Vector3.UP * (box.size.y * .5 + .009)
 	else:
 		palm = _face(anchor, Vector3.DOWN, box, triangles) - Vector3.UP * .002
-	var marker := item.get_node_or_null("GripRight" if side == "R" else "GripLeft") as Node3D
-	if marker != null: palm = item.to_local(marker.global_position)
 	var tilt := .78 if pinch else .28
 	var hand_radial := radial * cos(tilt) + Vector3.UP * sin(tilt)
 	wrist = Basis(hand_radial, forward, hand_radial.cross(forward))

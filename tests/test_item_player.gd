@@ -1196,12 +1196,19 @@ func check_packet_contacts(carry: Node, held: Item, note: String) -> void:
 		var relative := held.global_transform.affine_inverse() * mesh.global_transform
 		faces.append_array(relative * mesh.mesh.get_faces())
 	var pinch := held.grip_style == Item.GripStyle.PINCH
+	var seal := held.get_node_or_null("PinchContact") as Marker3D
+	var pinch_point := Vector3.ZERO
+	if seal:
+		pinch_point = held.to_local(seal.global_position)
+		if side == "L": pinch_point.x = -pinch_point.x
+	var touching_pads := {}
 	if not pinch:
 		check(visible_surface_distance(held, carry_palm(side)) < .01, "Palm supports the ration pouch: " + note)
 	for digit: String in ["thumb", "thumb pad", "index", "middle", "ring", "pinky"]:
 		var outward := Vector3.UP if digit.begins_with("thumb") else Vector3.DOWN
 		var nearest := INF
 		var clearance := INF
+		var patch_points := PackedVector2Array()
 		check(not glove_contacts[side][digit].is_empty(), "Rendered glove samples exist: " + digit)
 		for influences: Array in glove_contacts[side][digit]:
 			var vertex := Vector3.ZERO
@@ -1216,8 +1223,20 @@ func check_packet_contacts(carry: Node, held: Item, note: String) -> void:
 			if is_finite(distance):
 				clearance = minf(clearance, distance - .25)
 				nearest = minf(nearest, absf(distance - .25))
-		var spare := pinch and digit in ["ring", "pinky"]
+				if seal and absf(distance - .25) < .005:
+					patch_points.append(Vector2(vertex.x, vertex.z))
+		var spare := pinch and (digit in ["ring", "pinky"] or (seal != null and digit == "middle"))
 		check(clearance >= -.002 and (spare or nearest < .008), "Skinned packet finger stays on its side: %s %s gap=%.4f clearance=%.4f" % [note, digit, nearest, clearance])
+		touching_pads[digit] = patch_points
+	if seal:
+		var opposed := INF
+		var seal_center := Vector2(pinch_point.x, pinch_point.z)
+		for thumb: Vector2 in touching_pads["thumb pad"]:
+			if thumb.distance_to(seal_center) > .009: continue
+			for index: Vector2 in touching_pads["index"]:
+				if index.distance_to(seal_center) <= .009:
+					opposed = minf(opposed, thumb.distance_to(index))
+		check(opposed < .005, "Glove pads oppose across the empty blister seal: %s gap=%.4f" % [note, opposed])
 
 func check_wrap_contacts(carry: Node, held: Item, note: String) -> void:
 	var rig: Skeleton3D = carry.skeleton
