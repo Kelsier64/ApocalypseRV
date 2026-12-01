@@ -44,17 +44,20 @@
 
 以下為 `8c059349` 的實測。Windows（Ryzen AI 9 HX 370、RTX 4060 Laptop）、Godot 4.7.2、seed 42。各條件重複三次，表列各次中位數的中位數。CPU 使用 headless、Jolt、60 Hz 邏輯刻。GPU 使用視窗 1024×720、Vulkan Forward+、VSync 關、MSAA／SSAO 關、體積霧開。GPU 取畫面首尾時間戳與各 viewport 統計。量測使用暫時的 1,024 筆 GPU 時間戳容量。
 
+表中三項怪物最佳化以[怪物基準](../../scripts/benchmark_monsters.gd)重測。保留原量測的硬體與 CPU 設定，以 `4ce76b8c` 為改動前基準。同一工作階段交替跑改動前後各三次，每次取 120 筆樣本的中位數，表列三次中位數的中位數。
+
 | 假設 | 位置 | 量測條件 | 中位數 | 判定 |
 |---|---|---|---|---|
 | SlenderSpeaker 的抓取掃掠、腳掌接觸與手臂 IK | `slender_speaker.gd`、`slender_speaker_foot_contact.gd`、`slender_speaker_arm_ik.gd` | 平地一隻，定點玩家，直接進入抓取 | 巡邏 **0.180 ms/刻**，抓取 **0.433 ms/刻**。抓取 34 次掃掠呼叫/刻，每次可發出 1–3 筆物理查詢。本次巡邏未觸發腳掌掃掠 | 實際成本，抓取 **第 9** |
 | 夜視、手持物品與後照鏡增加 viewport | `world/night_vision_effect.gd`、`player/player_first_person_carry.gd`、`rv/vehicle_mirrors.gd` | [視窗基準](../../scripts/benchmark_night_rendering.gd)，測試世界 22:00，固定駕駛視角比較關閉、夜視、夜視加三鏡、再持手電筒。另做站立對照 | 駕駛全幀 GPU **1.172 → 1.685 → 2.585 → 2.603 ms**。主夜視參考 **0.484 ms GPU**。站立空手／持物 **1.652／1.807 ms GPU**，獨立持物 viewport 約 **0.24 ms**，駕駛持物不啟用此 viewport | 實際成本，整組 **第 7** |
 | chunk 生成的碰撞、導航幾何與鄰近 POI 取樣阻塞主執行緒 | `world/chunk_generator.gd`、`world/world_generator.gd` | [串流基準](../../scripts/benchmark_streaming.gd)，冷啟三次，band 0／3，停用動態生成 | `8c059349` 峰值 **148.6／54.0 ms**，生成 CPU 約 **975／1179 ms**，band 0 導航切片 **20.2 ms**。由 `36a53ef1` 重測，峰值 **271.60／96.85 → 105.35／66.77 ms**，主執行緒累計 **2059.38／2148.40 → 596.35／585.75 ms**，背景工作累計 **883.51／1745.61 ms**。場景就緒 **2803.01／3006.01 → 1816.67／2921.35 ms**，雙導航就緒 **4136.04／4431.96 → 3060.04／4167.45 ms** | 實際成本 **第 1**。保留地面與 Megashelter 外觀陣列背景作業、切片提交及入口目錄查核。剩餘尖峰為接收站實例化和地面碰撞。直接展開碰撞面會改變指紋，已撤回 |
-| 怪物追逐時 `ItemDetour.direction` 建立 shape query 與路線 | `enemies/item_detour.gd`、`enemies/monster.gd` | 16 隻 Raker，同時測空路、每隻一個擋路的固定 Item | 空路 **0.093 ms/刻**，固定物件擋路 **0.478 ms/刻**，同刻初次建路 **5.43 ms** | 空路可忽略。建路尖峰 **第 3** |
+| `LocalLights` 的 `node_added` 回呼增加 chunk 生成成本 | `core/local_lights.gd` | `95dc2775` 的[串流基準](../../scripts/benchmark_streaming.gd)，沿用上述 CPU 設定與 band 0／3，停用動態生成。每批交替以獨立程序冷啟，開關各三次。在相同 Windows 工作階段反轉起始順序重測 | 停用 → 啟用，單位 ms。首批峰值 **178.90／81.83 → 211.12／88.36**，生成 CPU 總計 **1165.46／1856.02 → 1282.50／1980.84**。複測峰值 **175.79／71.70 → 187.86／92.02**，生成 CPU 總計 **1408.26／2014.67 → 1273.49／2040.28** | 配對差值隨批次與 band 變動，band 0 生成 CPU 總計的差值在複測反向。成本落在本次量測波動內，保留回呼 |
+| 怪物追逐時 `ItemDetour.direction` 建立 shape query 與路線 | `enemies/item_detour.gd`、`enemies/monster.gd` | 16 隻 Raker，同時測空路、每隻一個擋路的固定 Item | 空路 **0.1225 → 0.1550 ms/刻**，已有繞路 **0.7485 → 0.5940 ms/刻**，同刻初次建路 **8.5740 → 5.9725 ms** | 共用單次建路的查詢參數、重疊及支撐查詢結果。沿用原本的路徑選擇與建路時機，仍可量到同步建路尖峰 |
 | 怪物掃描玩家及傷害群組，遠處仍執行 | `enemies/monster.gd` | 16 隻遠處 Raker、1 玩家、1 台 RV，量三個候選方法及整個回呼 | 掃描組合 **0.292 ms/刻**，閒逛物理回呼 **1.61 ms/刻** | 實際成本 **第 6** |
-| 偽裝油桶人每刻兩次重疊查詢，定期走訪 RV 碰撞形狀 | `enemies/barrel_man.gd` | 12 隻保持偽裝、1 台 RV，另量同刻各走訪一次 RV | 平常 **0.244 ms/刻**（最多 24 次重疊查詢），同步走訪 **4.38 ms/次**，實際刷新間隔約 0.2 秒 | 實際成本 **第 4** |
+| 偽裝油桶人每刻兩次重疊查詢，定期取樣 RV 碰撞表面 | `enemies/barrel_man.gd` | 12 隻保持偽裝、1 台 RV。每次同步取樣前清空 RV 形狀清單快取 | 重疊查詢 **0.2980 → 0.2860 ms/刻**，同步表面取樣 **7.3570 → 1.3510 ms/次** | 共用 RV 形狀清單，場景樹異動時失效，取樣時讀取即時變換與啟用狀態 |
 | 撞樹使鄰帶重新解析及烘焙導航 | `world/terrain/tree_impact.gd`、`world/chunk_generator.gd` | 原測試同刻重建已就緒的 band 0、1。[撞樹基準](../../scripts/benchmark_tree_impact.gd) 在相同兩帶實際撞倒接縫樹幹，冷啟三次 | `8c059349` 主執行緒 **79.3 ms**，兩帶導航重新發佈 **764 ms**。由 `36a53ef1` 重測，主迴圈最長幀 **175.68 → 13.15 ms**，雙帶重新發佈 **2016.01 → 1518.87 ms**（含 0.35 秒合併計時） | 實際成本 **第 2**。保留來源快取，只移除倒樹三角形，再背景烘焙兩種導航。`-- --verify` 確認兩帶的結果與重新解析一致 |
 | 下雨時掃描遮蔽物、上傳參數並做遮蔽射線 | `world/weather_rain.gd` | 固定玩家相機、地面及 RV，乾燥／全強度大雨，覆蓋快取暖機後 | **0.006 → 1.166 ms/刻**，大雨中位 **393 射線/刻**，提交 73,728 個雨滴 | 實際成本 **第 8** |
-| 黑影定期以 `find_children` 掃描世界燈具 | `core/apparition_light_exposure.gd` | band 0–3，場景約 12,681 節點與 31 盞有效燈，單次查找 | **3.60 ms/次**，約每 0.1 秒一次，攤至 60 Hz 為 **0.60 ms/刻** | 實際成本 **第 5** |
+| 黑影定期收集世界燈具 | `core/apparition_light_exposure.gd` | 模擬 band 0–3，共 12,681 個子節點與 31 盞有效燈 | **6.5590 → 0.0585 ms/次**，約每 0.1 秒一次，攤至 60 Hz 為 **1.0932 → 0.0098 ms/刻** | 點光源與聚光燈隨場景進出群組，查找仍依觀察者的場景範圍、World3D 與燈具狀態篩選 |
 | 霧材質／FogVolume、路燈與車燈陰影及破壞碎片的夜間繪製 | `world/chunk_generator.gd`、`world/terrain/forest_fog.gd`、`world/roadside_kit/streetlight.gd`、`rv/panel_damage_effect.gd` | 同一視窗基準加 `-- --main-count`。主世界 22:00、道路 145.1 m，固定視角，五個 band、車體完整 | 主 viewport **500** 可見／**161** 陰影 draw calls，全畫面 **1,205**。切換 53 個 FogVolume 與 48 個局部陰影旗標，全幀 GPU **1.243 → 1.154 ms**，draw calls 持平 | 此視角可忽略。碎片與材質配置未獨立量測 |
 
 順位按各條件的單次尖峰或每幀成本排列。同步建路、RV 走訪以及雙帶重建採集中負載。CPU 怪物與雨使用平地夾具，場景計時用 Godot 內建監視器或單調計時器。物件清理另見 [ISSUES.md](../../ISSUES.md#normal-dynamic-objects-are-not-removed-at-a-distance)。

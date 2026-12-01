@@ -5,6 +5,7 @@ enum Phase { DISGUISED, RISING, CHASE, RETRACTING, DETONATED }
 const BARREL_RADIUS := 0.32959
 const DISGUISED_HEIGHT := 1.0
 const STANDING_HEIGHT := 1.9
+const VEHICLE_SHAPES_CACHE := &"_barrel_vehicle_shapes"
 
 @export var settings: BarrelManSettings = BarrelManSettings.new()
 var phase: Phase = Phase.DISGUISED
@@ -180,17 +181,28 @@ func _cache_vehicle_goal(rv: Node3D) -> void:
 	_vehicle_goal_local = rv.to_local(_vehicle_surface(rv))
 
 func _vehicle_surface(rv: Node3D) -> Vector3:
+	var shapes: Array[CollisionShape3D] = []
+	if rv.has_meta(VEHICLE_SHAPES_CACHE):
+		shapes = rv.get_meta(VEHICLE_SHAPES_CACHE)
+	else:
+		_collect_vehicle_shapes(rv, shapes)
+		rv.set_meta(VEHICLE_SHAPES_CACHE, shapes)
+		# Invalidate once on hierarchy edits. Door transforms, enabled flags,
+		# and shape resources are read live even when the list is shared.
+		rv.get_tree().tree_changed.connect(rv.remove_meta.bind(VEHICLE_SHAPES_CACHE), CONNECT_ONE_SHOT)
+	var origin := global_position
+	var sample := origin + Vector3.UP * visual_height
 	var nearest := rv.global_position
-	var results: Array[CollisionShape3D] = []
-	_collect_vehicle_shapes(rv, results)
 	var distance := INF
-	for collision in results:
+	for collision in shapes:
+		if not is_instance_valid(collision) or collision.disabled or collision.shape == null: continue
 		# Shape bounds determine a reachable exterior goal; collision detection
 		# below still uses the actual physics shape rather than these nav bounds.
-		var local := collision.to_local(global_position + Vector3.UP * visual_height)
+		var transform := collision.global_transform
+		var local := transform.affine_inverse() * sample
 		var bounds := collision.shape.get_debug_mesh().get_aabb()
-		var point := collision.to_global(local.clamp(bounds.position, bounds.end))
-		var candidate_distance := global_position.distance_squared_to(point)
+		var point := transform * local.clamp(bounds.position, bounds.end)
+		var candidate_distance := origin.distance_squared_to(point)
 		if candidate_distance < distance:
 			nearest = point
 			distance = candidate_distance
@@ -198,7 +210,7 @@ func _vehicle_surface(rv: Node3D) -> Vector3:
 
 func _collect_vehicle_shapes(node: Node, result: Array[CollisionShape3D]) -> void:
 	if node is Item: return
-	if node is CollisionShape3D and not node.disabled and node.shape != null: result.append(node)
+	if node is CollisionShape3D: result.append(node)
 	for child in node.get_children(): _collect_vehicle_shapes(child, result)
 
 func _update_collision(height: float) -> void:

@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+LocalLights="*res://core/local_lights.gd"
 GameSettings="*res://core/game_settings.gd"
 Sfx="*res://core/audio/sfx.gd"
 Checkpoint="*res://rv/checkpoint.gd"

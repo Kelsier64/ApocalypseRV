@@ -20,7 +20,7 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 
 - **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.
 - **Reproduction.** On Windows with Godot 4.7.2, run `godot --headless --script res://scripts/benchmark_streaming.gd -- --fingerprint --profile-streaming` with the seed-42 benchmark from the performance experiment. The warning appeared with the benchmark harness on `36a53ef1` before any generation changes and again after them.
-- **Tried.** Waited for both navigation layers and freed each chunk and its host before exit. A verbose run with a log file still reproduced the warning.
+- **Tried.** Waited for both navigation layers and freed each chunk and its host before exit. A verbose run with a log file still reproduced the warning. At `95dc2775`, the seed-42 bands 0 and 3 fixture with dynamic spawns disabled also reproduced it with the `LocalLights` autoload enabled and disabled, inside and outside the sandbox. Both bands published navigation and the process exited with code 0.
 - **Unknown.** Which objects are retained at shutdown and whether ordinary gameplay exits retain the same objects.
 
 ## Normal Dynamic Objects Are Not Removed at a Distance

@@ -523,6 +523,7 @@ func _check_black_apparition() -> void:
 	viewport.own_world_3d = true
 	root.add_child(viewport)
 	var world := Node3D.new()
+	world.set_meta("entity_domain", true)
 	viewport.add_child(world)
 	var floor := _static_box(world, Vector3(0, -0.5, 0), Vector3(30, 1, 30))
 	var player := Survivor.new()
@@ -555,6 +556,25 @@ func _check_black_apparition() -> void:
 	_check(player.survival.san == san, "Black apparition observation leaves survivor SAN unchanged")
 	black.emerge(spawn, player.camera)
 
+	var target := PackedVector3Array([spawn + Vector3.UP * 1.4])
+	var chunk := Node3D.new()
+	var streamed_light := OmniLight3D.new()
+	streamed_light.position = target[0] + Vector3.RIGHT
+	streamed_light.light_energy = 5.0
+	chunk.add_child(streamed_light)
+	viewport.add_child(chunk)
+	_check(not LightExposure.active_lights(black).has(streamed_light), "A same-World3D light outside the apparition domain is excluded")
+	chunk.reparent(world)
+	_check(LightExposure.is_exposed(black, target, LightExposure.active_lights(black)), "A streamed-in light immediately exposes the apparition")
+	streamed_light.set_meta(&"first_person_light_copy", true)
+	_check(not LightExposure.active_lights(black).has(streamed_light), "First-person light copies remain excluded")
+	streamed_light.remove_meta(&"first_person_light_copy")
+	world.remove_child(chunk)
+	_check(not LightExposure.active_lights(black).has(streamed_light), "A streamed-out light leaves the active set")
+	world.add_child(chunk)
+	_check(LightExposure.active_lights(black).count(streamed_light) == 1, "A reloaded chunk's light is indexed once")
+	chunk.free()
+
 	var beam := SpotLight3D.new()
 	beam.spot_range = 12.0
 	beam.spot_angle = 40.0
@@ -563,7 +583,6 @@ func _check_black_apparition() -> void:
 	player.camera.add_child(beam)
 	beam.position = Vector3.ZERO
 	beam.look_at(spawn + Vector3.UP * 1.4)
-	var target := PackedVector3Array([spawn + Vector3.UP * 1.4])
 	beam.look_at(beam.global_position + Vector3.RIGHT)
 	_check(not LightExposure.is_exposed(black, target, LightExposure.active_lights(black)), "A flashlight outside its cone does not expose the apparition")
 	beam.look_at(spawn + Vector3.UP * 1.4)
