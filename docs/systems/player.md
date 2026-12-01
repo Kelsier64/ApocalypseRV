@@ -92,7 +92,7 @@ FOOD decreases from 100 to 0 over 20 minutes of actual gameplay time. Below 40% 
 
 ### Carry grip
 
-The [carry overlay](../../player/player_carry_visual.gd) classifies ordinary one-handed items on equip. For WRAP it builds a target wrist frame from the cylinder axis and the relaxed palm direction in the carry frame. Arm IK solves against the palm offset in that target frame. The item rolls around its shaft to seat against the hand while keeping its authored tilt. The shaft bounds drive finger curl, and the thumb closes against the opposite side. The flashlight shares the cylinder finger solver with its authored grip and beam alignment.
+The [carry overlay](../../player/player_carry_visual.gd) classifies ordinary one-handed items on equip. For WRAP it builds a target wrist frame from the cylinder axis and the palm direction in the carry frame. Arm IK solves against the palm offset in that frame. The item rolls around its shaft while keeping its authored tilt. The solver fits both phalanges of each digit around the shaft, sets the thumb against the near side, and turns its pad toward the surface. The flashlight uses its dedicated finger pose, authored grip, and beam alignment.
 
 The [first-person carry renderer](../../player/player_first_person_carry.gd) uses the same solved skeleton and item nodes through its offset camera. See the [item grip authoring contract](items.md#held-grip-authoring).
 

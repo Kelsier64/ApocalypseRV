@@ -152,9 +152,9 @@ func _physics_process(delta: float) -> void:
 		var body := item.get_node("Body") as MeshInstance3D
 		var box := body.get_aabb()
 		var tube := body.global_transform.translated_local(box.get_center())
-		_pose_cylinder_fingers(tube, maxf(box.size.x, box.size.z) * .5, true)
+		_pose_flashlight_fingers(tube, maxf(box.size.x, box.size.z) * .5)
 	if carrying and grip_kind == "wrap":
-		_pose_cylinder_fingers(Transform3D(wrap_frame, item.to_global(wrap_tube.get_center())), wrap_radius)
+		_pose_wrap_digits(Transform3D(wrap_frame, item.to_global(wrap_tube.get_center())))
 	if is_instance_valid(held): held.visible = carrying and not actor.is_placing_equipment()
 
 func _drive_right_arm(wheel_contact: Vector3, holding: bool, delta: float) -> void:
@@ -471,7 +471,7 @@ func _update_wrap_frame() -> void:
 	if item_hold_transform.basis[wrap_axis].y < -.0001: axis = -axis
 	# Project the relaxed palm onto the tube's cross section. Roll the prop
 	# around that axis to match the hand while retaining its authored tilt.
-	var outward := (carry_basis.x * handed + carry_basis.z * .25).slide(axis)
+	var outward := (carry_basis.x * handed - carry_basis.z * .40).slide(axis)
 	if outward.length_squared() < .001: outward = carry_basis.z.slide(axis)
 	outward = outward.normalized()
 	wrap_frame = Basis(outward, axis, outward.cross(axis))
@@ -484,16 +484,20 @@ func _update_wrap_frame() -> void:
 	var roll := radial.signed_angle_to(outward, axis)
 	var fitted := Basis(axis, roll) * item.global_basis
 	item.global_transform = Transform3D(fitted, center - fitted * wrap_bounds.get_center())
-	var contact := item.to_global(wrap_tube.get_center()) + outward * (wrap_radius + .005) if marker == null else marker.global_position
+	var contact := item.to_global(wrap_tube.get_center()) + outward * (wrap_radius - .004) if marker == null else marker.global_position
 	if active_hand == "R": grip_right = contact
 	else: grip_left = contact
 
 func _wrap_hand_basis(side: String, rest: Basis) -> Basis:
 	var handed := 1.0 if side == "R" else -1.0
 	var target := Basis(wrap_frame.y, wrap_frame.z * -handed, -wrap_frame.x * handed)
-	return skeleton.global_basis.inverse() * target * (hand_frames[side] as Basis).inverse() * rest
+	# Bring the thumb root toward the near side on wide shafts while keeping
+	# the palm normal on the axis and giving each finger room to curl.
+	var cant := lerpf(.12, .44, smoothstep(.015, .037, wrap_radius))
+	var wrist := Basis(wrap_frame.x, cant * handed) * target
+	return skeleton.global_basis.inverse() * wrist * (hand_frames[side] as Basis).inverse() * rest
 
-func _pose_cylinder_fingers(tube: Transform3D, barrel_radius: float, flashlight := false) -> void:
+func _pose_flashlight_fingers(tube: Transform3D, barrel_radius: float) -> void:
 	# Solve each knuckle around the actual barrel cross-section. The index and
 	# little finger start at different heights; a shared fist angle clips the tube.
 	var weight := right_weight if active_hand == "R" else left_weight
@@ -504,10 +508,6 @@ func _pose_cylinder_fingers(tube: Transform3D, barrel_radius: float, flashlight 
 	var frame: Basis = skeleton.global_basis * hand_delta * hand_frames[active_hand]
 	var palm := frame.y.cross(frame.x) * (1.0 if active_hand == "L" else -1.0)
 	var natural_curl := frame.y * cos(.6) + palm * sin(.6)
-	var forward := (inverse.basis * frame.y).normalized()
-	# On a very thin shaft, a full distal curl would carry the fingertip
-	# back past the axis. Broader shafts can use the full bend.
-	var distal_curl := .6 if flashlight else lerpf(.33, .6, smoothstep(.007, .023, barrel_radius))
 	for finger in ["index", "middle", "ring", "pinky"]:
 		var first := skeleton.find_bone(finger + "_01_" + active_hand)
 		var second := skeleton.find_bone(finger + "_02_" + active_hand)
@@ -530,10 +530,6 @@ func _pose_cylinder_fingers(tube: Transform3D, barrel_radius: float, flashlight 
 			for sign_y in [-1.0, 1.0]:
 				candidate.y = start.y + axial * sign_y
 				var alignment := (tube.basis * (candidate - start)).normalized().dot(natural_curl)
-				if not flashlight:
-					# Thin tubes can fit inside the curl of a full fist. Keep
-					# the knuckle ahead of the axis so the tip can curl over it.
-					alignment += candidate.dot(forward) / radius * .45
 				if alignment > best_alignment:
 					best_alignment = alignment
 					contact = candidate
@@ -541,7 +537,7 @@ func _pose_cylinder_fingers(tube: Transform3D, barrel_radius: float, flashlight 
 		# The tube tangent can reverse the distal curl when the arm is lowered.
 		# Continue bending in the natural hand plane from the solved knuckle.
 		var proximal := skeleton.global_basis * skeleton.get_bone_global_pose(first).basis.y.normalized()
-		var flex := atan2(proximal.dot(palm), proximal.dot(frame.y)) + distal_curl
+		var flex := atan2(proximal.dot(palm), proximal.dot(frame.y)) + .6
 		var direction := inverse.basis * (frame.y * cos(flex) + palm * sin(flex))
 		var second_start := inverse * (skeleton.global_transform * skeleton.get_bone_global_pose(second).origin)
 		var radial_axis := Vector2(second_start.x, second_start.z).normalized()
@@ -557,29 +553,70 @@ func _pose_cylinder_fingers(tube: Transform3D, barrel_radius: float, flashlight 
 			direction.x = transverse.x
 			direction.z = transverse.y
 		_finger_world_direction(second, tube.basis * direction, weight)
-	if flashlight:
-		var thumb_axis := tube.basis.orthonormalized()
-		_finger_world_direction(skeleton.find_bone("thumb_01_" + active_hand), thumb_axis.y - thumb_axis.x * .25 + thumb_axis.z * .15, weight)
-		_finger_world_direction(skeleton.find_bone("thumb_02_" + active_hand), thumb_axis.y - thumb_axis.x * .15 + thumb_axis.z * .1, weight)
-	else:
-		_pose_wrap_thumb(tube.origin, frame, palm, radius, weight)
+	var thumb_axis := tube.basis.orthonormalized()
+	_finger_world_direction(skeleton.find_bone("thumb_01_" + active_hand), thumb_axis.y - thumb_axis.x * .25 + thumb_axis.z * .15, weight)
+	_finger_world_direction(skeleton.find_bone("thumb_02_" + active_hand), thumb_axis.y - thumb_axis.x * .15 + thumb_axis.z * .1, weight)
 
-func _pose_wrap_thumb(center: Vector3, frame: Basis, palm: Vector3, radius: float, weight: float) -> void:
-	var first := skeleton.find_bone("thumb_01_" + active_hand)
-	var second := skeleton.find_bone("thumb_02_" + active_hand)
-	var start := skeleton.to_global(skeleton.get_bone_global_pose(first).origin)
-	var proximal := start.distance_to(skeleton.to_global(skeleton.get_bone_global_pose(second).origin))
-	# The rig's last phalanx has no child bone. Fit its pad using the
-	# distal-to-proximal proportion of the production glove.
-	var distal := proximal * .75
-	var target := center - frame.y * radius * .8 - palm * radius * .6 + frame.x * .025
-	var axis := (target - start).normalized()
-	var distance := clampf(start.distance_to(target), proximal - distal + .001, proximal + distal - .001)
-	var along := (proximal * proximal - distal * distal + distance * distance) / (2.0 * distance)
-	var bend := (frame.x - palm * .35).slide(axis).normalized()
-	var knuckle := start + axis * along + bend * sqrt(maxf(0.0, proximal * proximal - along * along))
-	_finger_world_direction(first, knuckle - start, weight)
-	_finger_world_direction(second, target - knuckle, weight)
+func _pose_wrap_digits(tube: Transform3D) -> void:
+	var handed := 1.0 if active_hand == "R" else -1.0
+	var weight := right_weight if active_hand == "R" else left_weight
+	var rig_to_tube := tube.affine_inverse() * skeleton.global_transform
+	var hand := skeleton.find_bone("hand_" + active_hand)
+	var hand_delta := skeleton.get_bone_global_pose(hand).basis * skeleton.get_bone_global_rest(hand).basis.inverse()
+	var rest_frame: Basis = hand_frames[active_hand]
+	var grasp_height := maxf(0.0, wrap_tube.size[wrap_axis] * .5 - .005)
+	for digit in ["index", "middle", "ring", "pinky", "thumb"]:
+		var thumb: bool = digit == "thumb"
+		var first := skeleton.find_bone(digit + "_01_" + active_hand)
+		var second := skeleton.find_bone(digit + "_02_" + active_hand)
+		var start := rig_to_tube * skeleton.get_bone_global_pose(first).origin
+		var link := skeleton.get_bone_rest(second).origin
+		var proximal := link.length()
+		# The glove extends past the distal joint by roughly one phalanx.
+		var distal := proximal + (.004 if thumb else .001)
+		var height := clampf(start.y + (.011 if thumb else 0.0), -grasp_height, grasp_height)
+		var contact_radius := wrap_radius + (.008 if thumb else .007)
+		var curl := 1.0 if thumb else -1.0
+		var arc := 112.0 if thumb else lerpf(120.0, 144.0, smoothstep(.016, .035, wrap_radius))
+		var target := start
+		var joint := start
+		var best := INF
+		# Find the furthest comfortable contact around each side of the shaft.
+		# Search the arc in order and prefer joint paths clear of the surface.
+		for sample in 19:
+			var angle := deg_to_rad(arc - sample * 4.0) * curl * handed
+			var tip := Vector3(cos(angle) * contact_radius, height, sin(angle) * contact_radius)
+			var distance := start.distance_to(tip)
+			if distance > proximal + distal or distance < absf(proximal - distal): continue
+			var direction := (tip - start) / distance
+			var along := (proximal * proximal - distal * distal + distance * distance) / (2.0 * distance)
+			var bend := Vector3.UP.cross(direction) * curl * handed
+			if thumb: bend -= Vector3.UP.slide(direction) * .85
+			var knuckle := start + direction * along + bend.normalized() * sqrt(maxf(0.0, proximal * proximal - along * along))
+			var clearance := minf(_shaft_distance(start, knuckle), _shaft_distance(knuckle, tip))
+			var clipping := maxf(0.0, wrap_radius + .006 - clearance)
+			if clipping >= best: continue
+			best = clipping
+			joint = knuckle
+			target = tip
+			if is_zero_approx(clipping): break
+		if target == start: continue
+		var pad := rest_frame.z * handed - (rest_frame.x if thumb else Vector3.ZERO)
+		_wrap_digit_rotation(first, link / proximal, tube.basis * (joint - start), tube.basis * Vector3(-joint.x, 0, -joint.z), pad, hand_delta, weight)
+		_wrap_digit_rotation(second, Vector3.UP, tube.basis * (target - joint), tube.basis * Vector3(-target.x, 0, -target.z), pad, hand_delta, weight)
+
+static func _shaft_distance(a: Vector3, b: Vector3) -> float:
+	return Geometry2D.get_closest_point_to_segment(Vector2.ZERO, Vector2(a.x, a.z), Vector2(b.x, b.z)).length()
+
+func _wrap_digit_rotation(bone: int, link: Vector3, direction: Vector3, inward: Vector3, rest_pad: Vector3, hand_delta: Basis, weight: float) -> void:
+	var rest := skeleton.get_bone_global_rest(bone).basis
+	var axis := (skeleton.global_basis.inverse() * direction).normalized()
+	var neutral := hand_delta * rest
+	var swing := Basis(Quaternion((neutral * link).normalized(), axis))
+	var swung_pad := (swing * hand_delta * rest_pad).slide(axis).normalized()
+	var target_pad := (skeleton.global_basis.inverse() * inward).slide(axis).normalized()
+	var roll := Basis(axis, swung_pad.signed_angle_to(target_pad, axis))
+	_set_global_rotation(bone, (roll * swing * neutral).get_rotation_quaternion(), weight)
 
 func _finger_world_direction(bone: int, direction: Vector3, weight: float) -> void:
 	var hand := skeleton.find_bone("hand_" + active_hand)
