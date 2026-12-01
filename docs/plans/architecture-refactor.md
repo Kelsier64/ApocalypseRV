@@ -56,7 +56,7 @@
 | 偽裝油桶人每刻兩次重疊查詢，定期取樣 RV 碰撞表面 | `enemies/barrel_man.gd` | 12 隻保持偽裝、1 台 RV。每次同步取樣前清空 RV 形狀清單快取 | 重疊查詢 **0.2980 → 0.2860 ms/刻**，同步表面取樣 **7.3570 → 1.3510 ms/次** | 共用 RV 形狀清單，場景樹異動時失效，取樣時讀取即時變換與啟用狀態 |
 | 撞樹使鄰帶重新解析及烘焙導航 | `world/terrain/tree_impact.gd`、`world/chunk_generator.gd` | 已就緒的 band 0、1 同刻呼叫重建，模擬跨邊界撞樹後的工作 | 主執行緒 **79.3 ms**，兩帶導航重新發佈 **764 ms**。重建有 0.35 秒合併計時，烘焙在背景 | 實際成本 **第 2** |
 | 下雨時掃描遮蔽物、上傳參數並做遮蔽射線 | `world/weather_rain.gd` | 固定玩家相機、地面及 RV，乾燥／全強度大雨，覆蓋快取暖機後 | **0.006 → 1.166 ms/刻**，大雨中位 **393 射線/刻**，提交 73,728 個雨滴 | 實際成本 **第 8** |
-| 黑影定期以 `find_children` 掃描世界燈具 | `core/apparition_light_exposure.gd` | band 0–3，場景約 12,681 節點與 31 盞有效燈，單次查找 | **3.60 ms/次**，約每 0.1 秒一次，攤至 60 Hz 為 **0.60 ms/刻** | 實際成本 **第 5** |
+| 黑影定期收集世界燈具 | `core/apparition_light_exposure.gd` | 模擬 band 0–3，共 12,681 個子節點與 31 盞有效燈 | **6.5590 → 0.0585 ms/次**，約每 0.1 秒一次，攤至 60 Hz 為 **1.0932 → 0.0098 ms/刻** | 點光源與聚光燈隨場景進出群組，查找仍依觀察者的場景範圍、World3D 與燈具狀態篩選 |
 | 霧材質／FogVolume、路燈與車燈陰影及破壞碎片的夜間繪製 | `world/chunk_generator.gd`、`world/terrain/forest_fog.gd`、`world/roadside_kit/streetlight.gd`、`rv/panel_damage_effect.gd` | 同一視窗基準加 `-- --main-count`。主世界 22:00、道路 145.1 m，固定視角，五個 band、車體完整 | 主 viewport **500** 可見／**161** 陰影 draw calls，全畫面 **1,205**。切換 53 個 FogVolume 與 48 個局部陰影旗標，全幀 GPU **1.243 → 1.154 ms**，draw calls 持平 | 此視角可忽略。碎片與材質配置未獨立量測 |
 
 順位按各條件的單次尖峰或每幀成本排列。同步建路、RV 走訪以及雙帶重建採集中負載。CPU 怪物與雨使用平地夾具，場景計時用 Godot 內建監視器或單調計時器。物件清理另見 [ISSUES.md](../../ISSUES.md#normal-dynamic-objects-are-not-removed-at-a-distance)。

@@ -1,16 +1,16 @@
 extends RefCounted
 class_name ApparitionLightExposure
 ## Detects direct exposure from local, native lights in the observer's World3D.
-## Callers should throttle this query; it enumerates scene lights and casts rays.
+## Callers should throttle this query; exposure casts rays against candidate lights.
 
 const MIN_EFFECTIVE_ILLUMINATION := 0.08
 static func active_lights(observer: Node3D) -> Array[Light3D]:
 	var lights: Array[Light3D] = []
+	var tree := observer.get_tree()
 	var domain := WorldActorSnapshot.domain(observer)
-	if domain == null: domain = observer.get_tree().root
-	for node in domain.find_children("*", "Light3D", true, false):
-		var light := node as Light3D
-		if not (light is SpotLight3D or light is OmniLight3D) or not light.is_visible_in_tree(): continue
+	if domain == null: domain = tree.root
+	for light: Light3D in tree.get_nodes_in_group(Groups.LOCAL_LIGHTS):
+		if not domain.is_ancestor_of(light) or not light.is_visible_in_tree(): continue
 		if light.has_meta(&"first_person_light_copy"): continue
 		if light.light_energy > 0.0 and not light.light_negative and WorldEntities.same_world(observer, light):
 			lights.append(light)
