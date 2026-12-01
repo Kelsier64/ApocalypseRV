@@ -90,6 +90,12 @@ FOOD decreases from 100 to 0 over 20 minutes of actual gameplay time. Below 40% 
 
 ## Implementation contracts
 
+### Carry grip
+
+The [carry overlay](../../player/player_carry_visual.gd) classifies ordinary one-handed items on equip. For WRAP it builds a target wrist frame from the cylinder axis and the relaxed palm direction in the carry frame. Arm IK solves against the palm offset in that target frame. The item rolls around its shaft to seat against the hand while keeping its authored tilt. The shaft bounds drive finger curl, and the thumb closes against the opposite side. The flashlight shares the cylinder finger solver with its authored grip and beam alignment.
+
+The [first-person carry renderer](../../player/player_first_person_carry.gd) uses the same solved skeleton and item nodes through its offset camera. See the [item grip authoring contract](items.md#held-grip-authoring).
+
 ### Footstep implementation
 
 `PlayerFootsteps` is the `Footsteps` child node added to Player in `_ready`. Every physics frame after movement, it reads the player’s own horizontal speed, so standing on a moving RV is silent. Step length and gain differences are in `STRIDE` and `GAIN`. At each step it casts a ray down from the player origin to find the floor, passes the result to `FootstepSurface.classify`, and plays the material’s `SoundEvent` at the contact point. Sfx then routes to `Cabin` or `Exterior` by position.

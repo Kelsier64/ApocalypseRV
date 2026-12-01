@@ -2,6 +2,14 @@ extends Node
 ## Arm-only overlay, evaluated after locomotion. Never modifies rest poses or physics.
 ## Restore before the next animation sample so blends cannot accumulate IK offsets.
 const DRIVING_GRIP_SECONDS := .30
+const WRAP_MIN_ASPECT := 1.25
+const WRAP_MIN_ROUNDNESS := .76
+const WRAP_MIN_DIAMETER := .014
+const WRAP_MAX_DIAMETER := .105
+const PINCH_SMALL_LENGTH := .16
+const PINCH_FLAT_LENGTH := .22
+const PINCH_FLAT_ASPECT := .27
+const FINGER_CLEARANCE := .012
 
 var actor: CharacterBody3D
 var skeleton: Skeleton3D
@@ -18,6 +26,12 @@ var grip_left := Vector3.ZERO
 var hand_frames: Dictionary = {}
 var grip_hand_bases: Dictionary = {}
 var grip_kind := "small"
+var grip_style := Item.GripStyle.AUTO
+var wrap_bounds := AABB()
+var wrap_tube := AABB()
+var wrap_axis := Vector3.AXIS_Y
+var wrap_radius := 0.0
+var wrap_frame := Basis.IDENTITY
 var active_hand := "R"
 var driving_item_id := -1
 var driving_grip_elapsed := 0.0
@@ -45,6 +59,7 @@ func reset() -> void:
 	surface_grips.clear()
 	grip_hand_bases.clear()
 	grip_kind = "small"
+	grip_style = Item.GripStyle.AUTO
 	driving_item_id = -1
 
 func prepare_current_pose() -> void:
@@ -97,17 +112,29 @@ func _physics_process(delta: float) -> void:
 		left_weight = 0.0
 		return
 	if carrying:
-		grip_kind = "pistol" if pistol else ("round" if held is Flashlight else ("large" if large else "small"))
 		if item != held:
 			grip_hand_bases.clear()
 			item = held
 			bounds = _held_bounds(item)
-			surface_grips = _surface_grips(item) if grip_kind in ["small", "large"] and not item.has_method("held_support_center") and not item.has_method("set_held") else {}
+			var ordinary := item is Item and not item is Pistol and not item is Flashlight and not large and not item.has_method("held_support_center") and not item.has_method("set_held")
+			ordinary = ordinary and (item.definition == null or not item.definition.requires_rv_connection)
+			grip_style = Item.GripStyle.AUTO
+			if ordinary:
+				wrap_bounds = _held_bounds(item, item)
+				grip_style = resolve_grip_style(item.grip_style, wrap_bounds)
+				wrap_axis = _longest_axis(wrap_bounds.size)
+				if grip_style == Item.GripStyle.WRAP:
+					wrap_tube = _wrap_tube_bounds()
+					wrap_radius = maxf(wrap_tube.size[(wrap_axis + 1) % 3], wrap_tube.size[(wrap_axis + 2) % 3]) * .5
+			surface_grips = _surface_grips(item) if not item is Pistol and not item is Flashlight and not item.has_method("held_support_center") and not item.has_method("set_held") else {}
 			if item.has_method("set_held"):
 				# The corpse grip is full size; never scale its live physical skeleton.
 				bounds = AABB(Vector3(-.2, -.15, -.15), Vector3(.4, .3, .3))
 			# Keep world dimensions, even when the held silhouette blocks the view.
 			item_hold_transform = item.transform
+		grip_kind = "pistol" if pistol else ("round" if held is Flashlight else ("large" if large else "small"))
+		if grip_style == Item.GripStyle.WRAP and not grabbed and not seated and not actor.is_crawling():
+			grip_kind = "wrap"
 		if pistol: _update_pistol(delta)
 		else: _update_item(delta, large)
 	if seated:
@@ -122,7 +149,12 @@ func _physics_process(delta: float) -> void:
 	if carrying: _seat_grip_contacts(large and not grabbed)
 	if carrying and grip_kind == "round":
 		_align_flashlight()
-		_pose_flashlight_fingers(right_weight if active_hand == "R" else left_weight)
+		var body := item.get_node("Body") as MeshInstance3D
+		var box := body.get_aabb()
+		var tube := body.global_transform.translated_local(box.get_center())
+		_pose_cylinder_fingers(tube, maxf(box.size.x, box.size.z) * .5, true)
+	if carrying and grip_kind == "wrap":
+		_pose_cylinder_fingers(Transform3D(wrap_frame, item.to_global(wrap_tube.get_center())), wrap_radius)
 	if is_instance_valid(held): held.visible = carrying and not actor.is_placing_equipment()
 
 func _drive_right_arm(wheel_contact: Vector3, holding: bool, delta: float) -> void:
@@ -320,10 +352,13 @@ func _grab_arms(holding_item: bool) -> void:
 		_arm("R", actor.to_global(Vector3(.28, 1.53, -.49)), weight)
 
 func _update_item(delta: float, large: bool) -> void:
-	if grip_kind == "round": item.transform = item_hold_transform
+	if grip_kind == "round" or grip_style == Item.GripStyle.WRAP: item.transform = item_hold_transform
 	var marker: Node3D = item.get_parent()
 	marker.global_transform = actor.global_transform * _item_hold_pose(delta, large)
 	if item.has_method("update_held_grips"): item.update_held_grips()
+	if grip_kind == "wrap":
+		_update_wrap_frame()
+		return
 	# Generic contacts were fitted to visible triangles on equip. Bounds are
 	# only a seed; irregular silhouettes need not fill their AABB corners.
 	# Explicit support/flashlight grips retain their authored behavior.
@@ -380,7 +415,7 @@ func _item_hold_pose(delta: float, large: bool) -> Transform3D:
 	if not actor.is_crawling() and not actor.is_grabbed() and not item.has_method("held_support_center"):
 		# Raise compact props beside the shoulder. Very wide props still need
 		# an authored support grip rather than an unreachable outer-edge grip.
-		if grip_kind == "small" and bounds.size.x <= .70:
+		if grip_kind in ["small", "wrap"] and bounds.size.x <= .70:
 			center = Vector3(.18, shoulder_height + .16 - lookdown_drop, -maxf(.50, bounds.size.z * .5 + .35))
 		elif grip_kind == "small":
 			# Wide props keep their low hold, with the near face clear of the eye.
@@ -428,23 +463,56 @@ func _align_flashlight() -> void:
 		if aiming_at_face:
 			forward = (target - (item.get_node("Beam") as Node3D).global_position).normalized()
 
-func _pose_flashlight_fingers(weight: float) -> void:
+func _update_wrap_frame() -> void:
+	var carry_basis: Basis = item.get_parent().global_basis
+	var center := item.to_global(wrap_bounds.get_center())
+	var handed := 1.0 if active_hand == "R" else -1.0
+	var axis := item.global_basis[wrap_axis].normalized()
+	if item_hold_transform.basis[wrap_axis].y < -.0001: axis = -axis
+	# Project the relaxed palm onto the tube's cross section. Roll the prop
+	# around that axis to match the hand while retaining its authored tilt.
+	var outward := (carry_basis.x * handed + carry_basis.z * .25).slide(axis)
+	if outward.length_squared() < .001: outward = carry_basis.z.slide(axis)
+	outward = outward.normalized()
+	wrap_frame = Basis(outward, axis, outward.cross(axis))
+	var marker := item.get_node_or_null("GripRight" if active_hand == "R" else "GripLeft") as Node3D
+	var shaft_center := item.to_global(wrap_tube.get_center())
+	var radial := item.global_basis[(wrap_axis + 2) % 3].normalized()
+	if marker != null:
+		var marker_radial := (marker.global_position - shaft_center).slide(axis)
+		if marker_radial.length_squared() > .000001: radial = marker_radial.normalized()
+	var roll := radial.signed_angle_to(outward, axis)
+	var fitted := Basis(axis, roll) * item.global_basis
+	item.global_transform = Transform3D(fitted, center - fitted * wrap_bounds.get_center())
+	var contact := item.to_global(wrap_tube.get_center()) + outward * (wrap_radius + .005) if marker == null else marker.global_position
+	if active_hand == "R": grip_right = contact
+	else: grip_left = contact
+
+func _wrap_hand_basis(side: String, rest: Basis) -> Basis:
+	var handed := 1.0 if side == "R" else -1.0
+	var target := Basis(wrap_frame.y, wrap_frame.z * -handed, -wrap_frame.x * handed)
+	return skeleton.global_basis.inverse() * target * (hand_frames[side] as Basis).inverse() * rest
+
+func _pose_cylinder_fingers(tube: Transform3D, barrel_radius: float, flashlight := false) -> void:
 	# Solve each knuckle around the actual barrel cross-section. The index and
 	# little finger start at different heights; a shared fist angle clips the tube.
-	var body := item.get_node("Body") as MeshInstance3D
-	var cylinder := body.mesh as CylinderMesh
-	var barrel_radius := maxf(cylinder.top_radius, cylinder.bottom_radius)
-	var radius := barrel_radius + .012
+	var weight := right_weight if active_hand == "R" else left_weight
+	var inverse := tube.affine_inverse()
+	var radius := barrel_radius + FINGER_CLEARANCE
 	var hand := skeleton.find_bone("hand_" + active_hand)
 	var hand_delta := skeleton.get_bone_global_pose(hand).basis * skeleton.get_bone_global_rest(hand).basis.inverse()
 	var frame: Basis = skeleton.global_basis * hand_delta * hand_frames[active_hand]
 	var palm := frame.y.cross(frame.x) * (1.0 if active_hand == "L" else -1.0)
 	var natural_curl := frame.y * cos(.6) + palm * sin(.6)
+	var forward := (inverse.basis * frame.y).normalized()
+	# On a very thin shaft, a full distal curl would carry the fingertip
+	# back past the axis. Broader shafts can use the full bend.
+	var distal_curl := .6 if flashlight else lerpf(.33, .6, smoothstep(.007, .023, barrel_radius))
 	for finger in ["index", "middle", "ring", "pinky"]:
 		var first := skeleton.find_bone(finger + "_01_" + active_hand)
 		var second := skeleton.find_bone(finger + "_02_" + active_hand)
-		var start := item.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(first).origin)
-		var joint := item.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(second).origin)
+		var start := inverse * (skeleton.global_transform * skeleton.get_bone_global_pose(first).origin)
+		var joint := inverse * (skeleton.global_transform * skeleton.get_bone_global_pose(second).origin)
 		var length := start.distance_to(joint)
 		var radial := Vector2(start.x, start.z)
 		var distance := maxf(radial.length(), .001)
@@ -461,17 +529,21 @@ func _pose_flashlight_fingers(weight: float) -> void:
 			var axial := sqrt(maxf(0.0, length * length - start.distance_squared_to(candidate)))
 			for sign_y in [-1.0, 1.0]:
 				candidate.y = start.y + axial * sign_y
-				var alignment := (item.global_basis * (candidate - start)).normalized().dot(natural_curl)
+				var alignment := (tube.basis * (candidate - start)).normalized().dot(natural_curl)
+				if not flashlight:
+					# Thin tubes can fit inside the curl of a full fist. Keep
+					# the knuckle ahead of the axis so the tip can curl over it.
+					alignment += candidate.dot(forward) / radius * .45
 				if alignment > best_alignment:
 					best_alignment = alignment
 					contact = candidate
-		_finger_world_direction(first, item.global_basis * (contact - start), weight)
+		_finger_world_direction(first, tube.basis * (contact - start), weight)
 		# The tube tangent can reverse the distal curl when the arm is lowered.
 		# Continue bending in the natural hand plane from the solved knuckle.
 		var proximal := skeleton.global_basis * skeleton.get_bone_global_pose(first).basis.y.normalized()
-		var flex := atan2(proximal.dot(palm), proximal.dot(frame.y)) + .6
-		var direction := item.global_basis.inverse() * (frame.y * cos(flex) + palm * sin(flex))
-		var second_start := item.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(second).origin)
+		var flex := atan2(proximal.dot(palm), proximal.dot(frame.y)) + distal_curl
+		var direction := inverse.basis * (frame.y * cos(flex) + palm * sin(flex))
+		var second_start := inverse * (skeleton.global_transform * skeleton.get_bone_global_pose(second).origin)
 		var radial_axis := Vector2(second_start.x, second_start.z).normalized()
 		var transverse := Vector2(direction.x, direction.z)
 		var clearance := maxf(Vector2(second_start.x, second_start.z).length(), .001)
@@ -484,10 +556,30 @@ func _pose_flashlight_fingers(weight: float) -> void:
 			transverse = (-radial_axis * inward_limit + tangent * tangent_sign * sqrt(1.0 - inward_limit * inward_limit)) * transverse.length()
 			direction.x = transverse.x
 			direction.z = transverse.y
-		_finger_world_direction(second, item.global_basis * direction, weight)
-	var thumb_axis := item.global_basis.orthonormalized()
-	_finger_world_direction(skeleton.find_bone("thumb_01_" + active_hand), thumb_axis.y - thumb_axis.x * .25 + thumb_axis.z * .15, weight)
-	_finger_world_direction(skeleton.find_bone("thumb_02_" + active_hand), thumb_axis.y - thumb_axis.x * .15 + thumb_axis.z * .1, weight)
+		_finger_world_direction(second, tube.basis * direction, weight)
+	if flashlight:
+		var thumb_axis := tube.basis.orthonormalized()
+		_finger_world_direction(skeleton.find_bone("thumb_01_" + active_hand), thumb_axis.y - thumb_axis.x * .25 + thumb_axis.z * .15, weight)
+		_finger_world_direction(skeleton.find_bone("thumb_02_" + active_hand), thumb_axis.y - thumb_axis.x * .15 + thumb_axis.z * .1, weight)
+	else:
+		_pose_wrap_thumb(tube.origin, frame, palm, radius, weight)
+
+func _pose_wrap_thumb(center: Vector3, frame: Basis, palm: Vector3, radius: float, weight: float) -> void:
+	var first := skeleton.find_bone("thumb_01_" + active_hand)
+	var second := skeleton.find_bone("thumb_02_" + active_hand)
+	var start := skeleton.to_global(skeleton.get_bone_global_pose(first).origin)
+	var proximal := start.distance_to(skeleton.to_global(skeleton.get_bone_global_pose(second).origin))
+	# The rig's last phalanx has no child bone. Fit its pad using the
+	# distal-to-proximal proportion of the production glove.
+	var distal := proximal * .75
+	var target := center - frame.y * radius * .8 - palm * radius * .6 + frame.x * .025
+	var axis := (target - start).normalized()
+	var distance := clampf(start.distance_to(target), proximal - distal + .001, proximal + distal - .001)
+	var along := (proximal * proximal - distal * distal + distance * distance) / (2.0 * distance)
+	var bend := (frame.x - palm * .35).slide(axis).normalized()
+	var knuckle := start + axis * along + bend * sqrt(maxf(0.0, proximal * proximal - along * along))
+	_finger_world_direction(first, knuckle - start, weight)
+	_finger_world_direction(second, target - knuckle, weight)
 
 func _finger_world_direction(bone: int, direction: Vector3, weight: float) -> void:
 	var hand := skeleton.find_bone("hand_" + active_hand)
@@ -501,6 +593,7 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 	var hand := skeleton.find_bone("hand_" + side)
 	var sign_x := 1.0 if side == "R" else -1.0
 	var locked_grip: bool = holding and grip_kind in ["small", "large", "round"] and not (grip_kind == "round" and actor.is_grabbed()) and is_instance_valid(item) and not item.has_method("held_support_center") and not item.has_method("set_held")
+	var wrap := holding and grip_kind == "wrap"
 	# Ordinary props retain their initial wrist orientation in the carry frame;
 	# locomotion must not rotate the palm independently of the held surface.
 	# Pistols additionally supply a palm orientation and a forward-facing elbow bend plane.
@@ -509,6 +602,7 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 	var middle := skeleton.get_bone_global_rest(skeleton.find_bone("middle_01_" + side)).origin
 	var palm_normal := source.y.cross(source.x) * (1.0 if side == "L" else -1.0)
 	var palm_center := rest.basis.inverse() * ((middle - rest.origin) * .72 + palm_normal * .014)
+	var wrap_basis := _wrap_hand_basis(side, rest.basis) if wrap else Basis.IDENTITY
 	var shoulder := skeleton.get_bone_global_pose(upper).origin
 	var elbow := skeleton.get_bone_global_pose(forearm).origin
 	var old_wrist := skeleton.get_bone_global_pose(hand).origin
@@ -520,10 +614,11 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 		pole = skeleton.global_basis.inverse() * actor.global_basis * Vector3(sign_x * 1.5, -.45, .10)
 	# The inherited hand orientation changes as the elbow bends. Re-evaluate
 	# the palm offset with a small fixed solve, without twisting the wrist.
-	for iteration in 4:
+	for iteration in (1 if wrap else 4):
 		# Pistol wrists have an authored grip orientation. Solve the arm against
 		# that final palm offset, so rotating the wrist cannot detach the grip.
 		var hand_basis := _pistol_hand_basis(side) if grip_kind == "pistol" else skeleton.get_bone_global_pose(hand).basis
+		if wrap: hand_basis = wrap_basis
 		if locked_grip and grip_hand_bases.has(side): hand_basis = _grip_hand_basis(side)
 		var wrist := skeleton.to_local(contact) - hand_basis * palm_center
 		var axis := (wrist - shoulder).normalized()
@@ -544,7 +639,9 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 		_aim(forearm, hand, wrist, 1.0)
 	for bone in [upper, forearm]:
 		skeleton.set_bone_pose_rotation(bone, base_rotations[bone].slerp(skeleton.get_bone_pose_rotation(bone), weight))
-	if locked_grip:
+	if wrap:
+		_set_global_rotation(hand, wrap_basis.orthonormalized().get_rotation_quaternion(), weight)
+	elif locked_grip:
 		if not grip_hand_bases.has(side):
 			grip_hand_bases[side] = item.get_parent().global_basis.inverse() * skeleton.global_basis * skeleton.get_bone_global_pose(hand).basis
 		_set_global_rotation(hand, _grip_hand_basis(side).orthonormalized().get_rotation_quaternion(), weight)
@@ -564,7 +661,7 @@ func _rest_hand_frame(side: String) -> Basis:
 	return Basis(radial, forward, radial.cross(forward))
 
 func _pose_fingers(side: String, weight: float) -> void:
-	if grip_kind in ["round", "pistol"]: return # Grip-specific fingers are solved after fitting the prop.
+	if grip_kind in ["round", "wrap", "pistol"]: return # Grip-specific fingers are solved after fitting the prop.
 	var frame: Basis = hand_frames[side]
 	var palm := frame.y.cross(frame.x) * (1.0 if side == "L" else -1.0)
 	var hand := skeleton.find_bone("hand_" + side)
@@ -608,11 +705,44 @@ func _set_global_rotation(bone: int, rotation: Quaternion, weight: float) -> voi
 	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone)).basis.get_rotation_quaternion()
 	skeleton.set_bone_pose_rotation(bone, base_rotations[bone].slerp(parent.inverse() * rotation, weight))
 
-func _held_bounds(prop: Node3D) -> AABB:
+static func _longest_axis(size: Vector3) -> int:
+	if size.y >= size.x and size.y >= size.z: return Vector3.AXIS_Y
+	return Vector3.AXIS_X if size.x >= size.z else Vector3.AXIS_Z
+
+static func resolve_grip_style(authored: Item.GripStyle, mesh_bounds: AABB) -> Item.GripStyle:
+	if authored != Item.GripStyle.AUTO: return authored
+	var dimensions := [mesh_bounds.size.x, mesh_bounds.size.y, mesh_bounds.size.z]
+	dimensions.sort()
+	var shortest: float = dimensions[0]
+	var diameter: float = dimensions[1]
+	var length: float = dimensions[2]
+	if diameter >= WRAP_MIN_DIAMETER and diameter <= WRAP_MAX_DIAMETER and shortest >= diameter * WRAP_MIN_ROUNDNESS and length >= diameter * WRAP_MIN_ASPECT:
+		return Item.GripStyle.WRAP
+	if length <= PINCH_SMALL_LENGTH or (length <= PINCH_FLAT_LENGTH and shortest <= length * PINCH_FLAT_ASPECT):
+		return Item.GripStyle.PINCH
+	return Item.GripStyle.PALM
+
+func _wrap_tube_bounds() -> AABB:
+	# Use the shaft when it occupies its own mesh. Caps and hanging labels
+	# count for classification but should not move the axis of the grip.
+	var result := wrap_bounds
+	var largest := 0.0
+	var inverse := item.global_transform.affine_inverse()
+	for mesh: MeshInstance3D in _source_meshes(item):
+		var box: AABB = (inverse * mesh.global_transform) * mesh.get_aabb()
+		var volume := box.get_volume()
+		if box.size[wrap_axis] >= wrap_bounds.size[wrap_axis] * .7 and volume > largest:
+			result = box
+			largest = volume
+	return result
+
+func _held_bounds(prop: Node3D, frame: Node3D = null) -> AABB:
 	var result := AABB()
 	var first := true
+	if frame == null: frame = prop.get_parent()
+	var inverse := frame.global_transform.affine_inverse()
 	for mesh: MeshInstance3D in _source_meshes(prop):
-		var relative: Transform3D = prop.get_parent().global_transform.affine_inverse() * mesh.global_transform
+		var relative := inverse * mesh.global_transform
 		var box: AABB = relative * mesh.get_aabb()
 		result = box if first else result.merge(box)
 		first = false

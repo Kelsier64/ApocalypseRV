@@ -131,6 +131,12 @@ Six slots at the bottom of the screen show the inventory. Occupied slots use pre
 - `capture_item_state` and `restore_item_state` define the sole item-state format for inventory, storage, and checkpoints. Subclasses use their own fields, such as `flashlight`, `battery`, and `training_terminal`. `ItemState` validates allowed fields.
 - An item in inventory is a record of name, size, scene path, and state. The held model and placement preview are `presentation_only` copies with no collision, item-group membership, or services.
 - The inventory record owns flashlight charge. The held model only displays it, and `player/player.gd` calculates the drain.
+
+### Held grip authoring
+
+- `Item.grip_style` is a scene setting. AUTO classifies the visible meshes in item-local coordinates when equipped. A long axis with a compact, nearly round cross-section selects WRAP. Small or flat items can classify as PINCH, and the remaining shapes classify as PALM. PINCH and PALM currently use the existing small-item pose.
+- `hold_rotation` sets the shaft's tilt and which end points up or away. WRAP uses the longest mesh axis and fits the hand around the shaft. `GripRight` and `GripLeft` Marker3D positions take priority over the computed palm contact.
+- The [carry overlay](../../player/player_carry_visual.gd) owns the presentation pose. Pistols, large items, articulated supports, RV-connected machines, and driving or grab poses retain their specialized paths.
 - Disposable lights use the existing item fields for activation and remaining burn. The active owner advances the burn, whether it is the physical prop, player inventory, or onboard storage. Held meshes display the record, and placement previews stay dark.
 
 ### Mounting and support

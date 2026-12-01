@@ -1118,11 +1118,92 @@ func check_carry_motion() -> void:
 		actor.get_node("Visuals/FirstPersonCarry").update_view()
 		check(held.global_transform.is_equal_approx(held_pose) and carry_hand("R").is_equal_approx(hand_pose), "Mouse pitch between physics frames cannot move the item apart from its hand: " + record[0])
 		actor.camera.rotation.x = 0.0
+	await check_wrap_grips()
 	clear_bag()
 	actor.velocity = Vector3.ZERO
 	actor.global_transform = original_pose
 	floor.queue_free()
 	await steps(15)
+
+func check_wrap_grips() -> void:
+	var carry: Node = actor.get_node("Visuals/Carry")
+	var records := {
+		"food/canned_food": Item.GripStyle.WRAP,
+		"food/canned_peaches": Item.GripStyle.WRAP,
+		"food/instant_coffee": Item.GripStyle.WRAP,
+		"medical/bandage": Item.GripStyle.WRAP,
+		"lighting/road_flare": Item.GripStyle.WRAP,
+		"lighting/chemical_lightstick": Item.GripStyle.WRAP,
+		"medical/painkillers": Item.GripStyle.PINCH,
+		"food/energy_bar": Item.GripStyle.PINCH,
+		"medical/first_aid_kit": Item.GripStyle.PALM,
+	}
+	check(carry.resolve_grip_style(Item.GripStyle.PALM, AABB(Vector3.ZERO, Vector3(.04, .12, .04))) == Item.GripStyle.PALM, "An explicit grip style overrides automatic classification")
+	for slug: String in records:
+		clear_bag()
+		actor.velocity = Vector3.ZERO
+		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
+		check(carry.grip_style == records[slug], "Visible mesh geometry selects the expected grip: " + slug + " actual=" + str(carry.grip_style) + " bounds=" + str(carry.wrap_bounds.size))
+		if records[slug] != Item.GripStyle.WRAP:
+			check(carry.grip_kind == "small", "Later archetypes still use the existing carry pose: " + slug)
+			continue
+		var held: Item = actor.held_item_node
+		for state: String in ["standing", "jogging", "looking down", "crouching"]:
+			actor.velocity = actor.global_basis * Vector3(0, 0, -3) if state == "jogging" else Vector3.ZERO
+			actor.camera.rotation.x = -.65 if state == "looking down" else 0.0
+			actor.crouching = state == "crouching"
+			actor._apply_body_collision()
+			await steps(25)
+			if state == "jogging":
+				check(actor.get_node("Visuals/Locomotion").current_clip == "jog_forward", "Wrap fixture samples grounded jogging: " + slug)
+			check_wrap_contacts(carry, held, slug + " " + state)
+		actor.crouching = false
+		actor._apply_body_collision()
+		actor.camera.rotation.x = 0.0
+		await steps(25)
+	clear_bag()
+	actor.add_item("Canned Food", false, "res://props/food/canned_food.tscn")
+	var canned: Item = actor.held_item_node
+	var marker := Marker3D.new()
+	marker.name = "GripRight"
+	marker.position = carry.wrap_tube.get_center() - Vector3.RIGHT * (carry.wrap_radius + .005)
+	canned.add_child(marker)
+	await steps(2)
+	check(carry_palm("R").distance_to(marker.global_position) < .001, "An authored contact takes priority over automatic wrap contact")
+	check_wrap_contacts(carry, canned, "authored marker")
+	actor.body_state.sever(&"right_arm")
+	actor._apply_body_capabilities()
+	await steps(20)
+	check(carry.active_hand == "L", "A one-armed player uses the left wrap grip")
+	check_wrap_contacts(carry, actor.held_item_node, "left hand")
+	actor.body_state.reset()
+	actor._apply_body_capabilities()
+
+func check_wrap_contacts(carry: Node, held: Item, note: String) -> void:
+	var rig: Skeleton3D = carry.skeleton
+	var side: String = carry.active_hand
+	var hand := rig.find_bone("hand_" + side)
+	var rest := rig.get_bone_global_rest(hand)
+	var reference: Basis = carry.hand_frames[side]
+	var posed := carry_hand(side).basis * rest.basis.inverse() * reference
+	var center := held.to_global(carry.wrap_tube.get_center())
+	var palm := carry_palm(side)
+	var palm_normal := posed.z if side == "R" else -posed.z
+	check(palm_normal.dot((center - palm).normalized()) > .9, "Wrap palm faces the tube: " + note)
+	check(visible_surface_distance(held, palm) < .015, "Wrap palm contacts the visible item: " + note)
+	var cylinder_axis := held.global_basis[carry.wrap_axis].normalized()
+	var tip_side := {}
+	for finger: String in ["index", "middle", "ring", "pinky", "thumb"]:
+		var lower := rig.find_bone(finger + "_02_" + side)
+		var pose := rig.global_transform * rig.get_bone_global_pose(lower)
+		# The production hand rig has two bones per digit and no tip joint.
+		var length := rig.get_bone_rest(lower).origin.length() * .75
+		var tip := pose.origin + pose.basis.y.normalized() * length
+		var radial := (tip - center).slide(cylinder_axis)
+		tip_side[finger] = radial.dot(posed.y)
+		var gap := visible_surface_distance(held, tip)
+		check(radial.length() >= carry.wrap_radius - length * .08 and gap < length, "Wrap fingertip stays near and outside the visible surface: " + note + " " + finger + " radial=" + str(radial.length()) + " radius=" + str(carry.wrap_radius) + " gap=" + str(gap))
+	check(tip_side.index > 0.0 and tip_side.thumb < 0.0, "Thumb opposes the index across the tube: " + note + " sides=" + str([tip_side.index, tip_side.thumb]))
 
 func check_carry_frame(note: String, large: bool = false, require_world_frame: bool = true) -> void:
 	var carry: Node = actor.get_node("Visuals/Carry")

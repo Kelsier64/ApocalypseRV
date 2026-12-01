@@ -2,6 +2,7 @@ extends RigidBody3D
 class_name Item
 ## Unified world actor; inventory previews never own world services.
 enum BottomFace { DOWN, UP, FRONT, BACK, LEFT, RIGHT }
+enum GripStyle { AUTO, WRAP, PINCH, PALM }
 @export var item_name: String = "Unknown Item"
 @export var equipment_name: String:
 	get: return item_name
@@ -15,6 +16,7 @@ enum BottomFace { DOWN, UP, FRONT, BACK, LEFT, RIGHT }
 @export var scrap_yields: Dictionary = {}
 @export var hold_position: Vector3 = Vector3.ZERO
 @export var hold_rotation: Vector3 = Vector3.ZERO
+@export var grip_style: GripStyle = GripStyle.AUTO
 @export var carry_offset: Vector3 = Vector3.ZERO
 @export var hold_scale: Vector3 = Vector3.ONE
 @export var max_health: float = 100.0

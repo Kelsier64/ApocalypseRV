@@ -1,13 +1,22 @@
 extends Node3D
-const ITEMS := ["flashlight", "scrap", "battery", "engine_repair_kit", "gas_can", "gas_can_empty", "wheel", "oil_barrel", "engine_standard", "scavenge_loot/copper_wire_spool", "scavenge_loot/broken_shortwave_radio", "scavenge_loot/salvaged_motor", "scavenge_loot/medical_tin", "scavenge_loot/industrial_valve", "scavenge_loot/enamel_kettle", "shortwave_radio", ""]
+const ITEMS := [
+	"food/canned_food", "food/canned_peaches", "food/instant_coffee", "food/energy_bar",
+	"food/beef_jerky", "food/military_ration", "medical/bandage", "medical/painkillers",
+	"medical/first_aid_kit", "lighting/road_flare", "lighting/chemical_lightstick", "flashlight",
+	"scrap", "battery", "engine_repair_kit", "gas_can", "gas_can_empty", "wheel", "oil_barrel",
+	"engine_standard", "scavenge_loot/copper_wire_spool", "scavenge_loot/broken_shortwave_radio",
+	"scavenge_loot/salvaged_motor", "scavenge_loot/medical_tin", "scavenge_loot/industrial_valve",
+	"scavenge_loot/enamel_kettle", "shortwave_radio", "",
+]
+const VIEWS := ["First person", "Observer", "Hands"]
 var actor: CharacterBody3D
 var observer: Camera3D
-var label: Label
 var selected := 0
 var moving := false
 var phase := 0.0
-var hand_closeup := false
-var hand_angle := 0
+var view := 0
+var hand_angle := 0.0
+var controls := PlaygroundControls.new()
 
 func _ready() -> void:
 	process_physics_priority = 2 # After locomotion, before the child carry overlay.
@@ -41,60 +50,66 @@ func _ready() -> void:
 	observer = Camera3D.new()
 	observer.position = Vector3(2.1, 1.8, -2.8)
 	add_child(observer)
-	observer.look_at(Vector3(0, 1.15, 0))
-	observer.current = true
-	var canvas := CanvasLayer.new()
-	add_child(canvas)
-	label = Label.new()
-	label.position = Vector2(20, 220)
-	canvas.add_child(label)
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--item="):
 			var index := ITEMS.find(argument.trim_prefix("--item="))
 			if index >= 0: selected = index
-		elif argument == "--hands": hand_closeup = true
-		elif argument == "--first-person": actor.camera.make_current()
-	_equip()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif argument == "--hands": view = 2
+	add_child(controls)
+	var names := PackedStringArray()
+	for key: String in ITEMS:
+		if key.is_empty():
+			names.append("Empty hands")
+		else:
+			var sample := (load("res://props/" + key + ".tscn") as PackedScene).instantiate() as Item
+			names.append(sample.definition.display_name if sample.definition != null else sample.item_name)
+			sample.free()
+	controls.note("Select an item, then close the menu to walk, look down, or crouch with normal controls.")
+	controls.choice("Item", names, selected, func(index: int): _equip(index, names[index]))
+	controls.choice("Camera", VIEWS, view, _set_view)
+	controls.toggle("Walk in place", moving, func(on: bool): moving = on)
+	controls.slider("Look pitch", -75, 45, 1, 0, func(degrees: float): actor.camera.rotation.x = deg_to_rad(degrees))
+	controls.slider("Hand close-up orbit", 0, 360, 5, 0, func(degrees: float): hand_angle = deg_to_rad(degrees))
+	_equip(selected, names[selected])
+	_set_view(view)
+	if "--capture" in OS.get_cmdline_user_args(): _capture.call_deferred()
 
-func _equip() -> void:
+func _equip(index: int, display_name: String) -> void:
+	selected = index
 	actor.inventory.items.clear()
 	actor.inventory.active_slot = 0
 	var key: String = ITEMS[selected]
-	var display_name := "Shortwave Radio" if key == "shortwave_radio" else key
 	if not key.is_empty():
 		actor.add_item(display_name, key in ["oil_barrel", "engine_standard", "scavenge_loot/salvaged_motor"], "res://props/" + key + ".tscn")
-	actor._equip_active_slot()
-	label.text = "F1 View | F2 Item | F3 Walk | F4 Look pitch | F5 Hands | F6 Orbit\n" + (display_name if not key.is_empty() else "Empty hands")
-	if key == "shortwave_radio": label.text += " | RMB Toggle radio"
+	else:
+		actor.refresh_inventory()
+	print("PLAYGROUND item=%s" % key)
 
-func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo: return
-	match event.keycode:
-		KEY_F1:
-			if observer.current: actor.camera.make_current()
-			else: observer.make_current()
-		KEY_F2:
-			selected = (selected + 1) % ITEMS.size()
-			_equip()
-		KEY_F3: moving = not moving
-		KEY_F4: actor.camera.rotation.x = -.4 if actor.camera.rotation.x > .3 else actor.camera.rotation.x + .4
-		KEY_F5:
-			hand_closeup = not hand_closeup
-			observer.make_current()
-			if not hand_closeup:
-				observer.position = Vector3(2.1, 1.8, -2.8)
-				observer.look_at(Vector3(0, 1.15, 0))
-		KEY_F6: hand_angle = (hand_angle + 1) % 4
+func _set_view(index: int) -> void:
+	view = index
+	if view == 0:
+		actor.camera.make_current()
+	else:
+		observer.make_current()
+		observer.global_position = actor.to_global(Vector3(2.1, 1.8, -2.8))
+		observer.look_at(actor.to_global(Vector3(0, 1.15, 0)))
 
 func _process(_delta: float) -> void:
-	if not hand_closeup or not is_instance_valid(actor.held_item_node): return
+	if view != 2 or not is_instance_valid(actor.held_item_node): return
 	var carry: Node = actor.get_node("Visuals/Carry")
 	var target: Vector3 = carry.grip_right
 	if carry.left_weight > .5: target = (target + carry.grip_left) * .5
-	var angle := hand_angle * PI / 2.0 + PI / 4.0
+	var angle := hand_angle + PI / 4.0
 	observer.global_position = target + Vector3(cos(angle) * .6, .25, sin(angle) * .6)
 	observer.look_at(target)
+
+func _capture() -> void:
+	for frame in 30: await get_tree().physics_frame
+	for frame in 2: await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var name: String = ITEMS[selected].get_file()
+	var result := image.save_png("res://.godot/carry-%s-%s.png" % [name, VIEWS[view].to_snake_case()])
+	get_tree().quit(result)
 
 func _physics_process(delta: float) -> void:
 	# In-place visual sampling keeps both views framed; gameplay movement is
