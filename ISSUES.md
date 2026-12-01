@@ -64,7 +64,7 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Symptom.** All 10 generated bunker supply crates in seeds 1, 42 and 44 sat 0.495–3.597 m from the nearest boundary wall, and 8 faced 90° or 180° away from it. The earlier Megashelter observation with seed 913 is unchecked.
 - **Reproduction.** After Godot import, run `godot --headless --path . --script res://scripts/agent/audit_bunker_models.gd --log-file .godot/bunker-model-audit.log`. The `crate-gap` and `crate-facing` lines list each crate with its seed, room and cache ID.
 - **Tried.** Measured crate visuals against boundary wall collision; the closed lid's hinge gives the rear.
-- **Unknown.** Which rooms can hold wall-facing crates while keeping routes clear. Placement work is tracked in the [bunker overhaul](docs/plans/bunker-overhaul.md).
+- **Unknown.** Nothing left to measure: the [bunker overhaul](docs/plans/bunker-overhaul.md) stage 3 stops generating crates in bunkers and Megashelters, which removes this issue.
 
 ## Bunker room models interweave and appear to float in the air
 
