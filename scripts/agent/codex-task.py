@@ -41,7 +41,7 @@ WRITE = """- The user approved this delegation in the worktree {workdir} on bran
 - Test with uv run scripts/test.py --test-filter for the tests that cover the change. Run the full suite at most once, as the last check before committing, and only when the change touches shared code (core/, save or checkpoint code, world generation) or the brief asks for it. When a full run fails, rerun only the failing tests while you fix them.
 {godot_contract}
 {landing_contract}
-- Do not push, and report instead, when a relevant test fails, a rebase or merge conflicts, the task needs a design decision or a large architecture change, or it would change a save format or a version constant (generation_version, VERSION).
+- Do not push, and report instead, when a relevant test fails, a rebase or merge conflicts, the task needs a design decision or a large architecture change, or it would change a save format or a version constant (generation_version, VERSION){save_hold}.
 - Report format:
   Status: {status_options}{pr_report}
   Commits: hash and subject of each
@@ -126,6 +126,11 @@ def godot_writable_roots():
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
     return [data / "godot", cache / "godot"]
 
+# The PR is where the user reviews a save change. Without this, a 2026-12-03 PR run held a
+# content-version bump the user had already approved.
+SAVE_HOLD_PR = (" that the brief does not say the user approved; push an approved one to the topic branch"
+                " and list it under Risks")
+
 
 def write_contract(root, workdir, branch, landing):
     godot = find_tool("godot", root=root)
@@ -137,7 +142,8 @@ def write_contract(root, workdir, branch, landing):
     status_options = "PR_READY | BLOCKED | NEEDS_DECISION" if landing == "pr" else "LANDED | BLOCKED | NEEDS_DECISION"
     return WRITE.format(workdir=workdir, branch=branch, godot_contract=godot_contract,
                         landing_contract=landing_contract, status_options=status_options,
-                        pr_report="\n  PR: URL (required for PR_READY)" if landing == "pr" else "")
+                        pr_report="\n  PR: URL (required for PR_READY)" if landing == "pr" else "",
+                        save_hold=SAVE_HOLD_PR if landing == "pr" else "")
 
 
 def cli_args(args, workdir, answer):
