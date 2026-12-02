@@ -27,9 +27,10 @@ Writes into -OutDir (new or empty, outside the repository):
   answer.md   Codex's final message (also printed)
   codex.log   full console output
 
-Model defaults to gpt-6.2-sol. -Effort (medium, high or xhigh) is required, so
-the caller picks it per task instead of inheriting ~/.codex/config.toml;
-with -Model gpt-6-luna it defaults to xhigh.
+Model defaults to gpt-6.2-sol; -Model gpt-6.2-astra selects the most capable
+model. -Effort (medium, high or xhigh) is required, so the caller picks it per
+task instead of inheriting ~/.codex/config.toml; with -Model gpt-6-luna it
+defaults to xhigh.
 
 Exit code: 0 when Codex finished; otherwise Codex's exit code, or 1 for a setup error.
 
