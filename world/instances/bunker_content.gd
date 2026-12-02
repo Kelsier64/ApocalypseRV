@@ -115,9 +115,12 @@ static func _cache_pose(inside: Node3D, index: int, cache: BunkerCache, rng: Ran
 	var clearances: Array[AABB] = []
 	var furnishings := room.get_node("Furnishings") as Node3D
 	for model: Node3D in furnishings.get_children():
+		var pose := furnishings.transform * model.transform
 		var placement := PoiFurniturePlacementRules.data_for(model)
 		if placement != null:
-			clearances.append_array(PoiFurniturePlacementRules.reserved_clearance(placement, furnishings.transform * model.transform))
+			clearances.append_array(PoiFurniturePlacementRules.reserved_clearance(placement, pose))
+		if model is BunkerFacilityProp and model.kind == BunkerFacilityProp.Kind.PIPE:
+			clearances.append(model.drop_clearance(pose))
 	var half := room.footprint * 0.5
 	var room_space := room.global_transform.affine_inverse()
 	var candidates: Array[Transform3D] = []

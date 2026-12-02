@@ -27,7 +27,9 @@ func _run() -> void:
 		bunker = await _build(viewport, SEED + 1, saved)
 		if bunker != null:
 			_check(_signature(bunker) == original, "Restoring the same layout seed reproduces room faults and fixture poses")
+	if is_instance_valid(bunker): bunker.free()
 	_check_seed_variation()
+	await _check_cache_drop_paths(viewport)
 	root.get_node("Sfx").set_listener_viewport(root)
 	viewport.free()
 	if failures.is_empty(): print("PASS: Bunker facility determinism and visible event sources")
@@ -81,6 +83,29 @@ func _check_seed_variation() -> void:
 		room.free()
 	_check(poses.size() > 1, "Room placement varies with bunker seed")
 	_check(faulty > 0 and faulty < 12, "Seed chooses both faulty and steady fixtures")
+
+
+func _check_cache_drop_paths(viewport: SubViewport) -> void:
+	for seed_value in [41, 47]:
+		var bunker := PoiInterior.new()
+		bunker.build_timeout_ms = 5000
+		viewport.add_child(bunker)
+		if not await bunker.build(seed_value):
+			_check(false, "Build real bunker with caches for seed %d" % seed_value)
+			bunker.free()
+			continue
+		var pipes := bunker.facility.sources.filter(func(source): return source.kind == BunkerFacilityProp.Kind.PIPE)
+		_check(not pipes.is_empty() and not bunker.caches.is_empty(), "Seed %d supplies pipes and caches" % seed_value)
+		for pipe: BunkerFacilityProp in pipes:
+			var path := pipe.drop_clearance(pipe.global_transform)
+			for marker in ["Outlet", "Impact"]:
+				var point := pipe.get_node(marker) as Marker3D
+				_check(path.grow(0.01).has_point(point.global_position), "Fixture clearance covers the pipe's %s" % marker)
+			for cache in bunker.caches:
+				var data := PoiFurniturePlacementRules.data_for(cache)
+				_check(not path.intersects(cache.global_transform * data.bounds),
+					"Seed %d: %s stays clear of the pipe drop path at %s" % [seed_value, cache.cache_id, pipe.get_path()])
+		bunker.free()
 
 
 func _check_events(bunker: PoiInterior, viewport: SubViewport) -> void:
