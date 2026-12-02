@@ -476,6 +476,8 @@ For a direct jackpot check, run the bunker playground with `--seed=42 --art-insp
 
 For Raker sight, launch `bunker_playground.tscn` with `--seed=1` and use Esc → Playground → **Raker**. Approach from behind a wall or on another floor, step into view, then turn a corner and stay hidden. Check for no reaction through geometry, pursuit on sight, and a brief search at the last seen position before it gives up.
 
+For encounter behavior, launch with `-- --seed=42` and choose **Encounter behavior** in Esc → Playground. **Spawn dormant Raker** starts with the flashlight off. Try crouching, **Emit noise**, and **Toggle flashlight** from different distances. **Spawn patrolling Raker** lets you track the room changes in the readout before stepping into view. **Spawn standby Black Apparition**, shine the light on it or hold your gaze, then break sight and check that it returns to standby in a dark room. Each spawn replaces the previous fixture.
+
 For facility life, open Esc → Playground in the seed 42 bunker. Each event button closes the menu and takes you to a source. Listen for the cue's direction, distance, and room tail. Watch the fan spin up or coast to a stop, the PA indicator during static and speech, the pipe collar jolt, and the falling clamp or drop land by the puddle. Walk between rooms to see the tube and its light flicker together. Right-click a held flashlight to inspect a dark room.
 
 <a id="section-6"></a>

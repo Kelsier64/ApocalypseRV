@@ -52,6 +52,10 @@ static func apply(room: PoiRoom, _definition: InteriorRoomDefinition, dark: bool
 	for child in room.find_children("LampTube*", "MeshInstance3D", true, false):
 		if dark: child.material_override = OFF_MATERIAL
 
+## Persistent room lighting, independent of a faulty lamp's flicker frame.
+static func is_dark(room: PoiRoom) -> bool:
+	return room.get_meta(&"bunker_dark", false)
+
 
 static func add_faults(room: PoiRoom, bunker_seed: int, room_id: String) -> void:
 	if room.get_meta(&"bunker_dark", false): return

@@ -95,21 +95,29 @@ static func poi_error(value: Variant, path := "poi") -> String:
 				seen.append(room_id)
 		else:
 			return prefix + ".missing_layout"
-		var content_error := MegashelterInteriorContent.validate_content(entry) if entry.layout.profile == "megashelter" else _bunker_content_error(entry)
+		var profile_id := StringName(entry.layout.profile)
+		var content_error := MegashelterInteriorContent.validate_content(entry) if profile_id == &"megashelter" \
+			else _bunker_content_error(entry, InteriorProfiles.content_version(profile_id))
 		if not content_error.is_empty(): return prefix + "." + content_error
-		if InteriorProfiles.is_passive(StringName(entry.layout.profile)):
+		if InteriorProfiles.is_passive(profile_id):
 			if not entry.content.cargo_id.is_empty() or not entry.content.cargo_room.is_empty(): return prefix + ".content.cargo"
 			for actor in entry.actors:
 				if actor is Dictionary and actor.get("kind") == "monster": return prefix + ".actors.monster"
 		for i in range(entry.actors.size()):
-			var actor_error := WorldActorSnapshot.validation_error(entry.actors[i], prefix + ".actors[%d]" % i)
+			var actor: Variant = entry.actors[i]
+			var actor_path := prefix + ".actors[%d]" % i
+			var actor_error := WorldActorSnapshot.validation_error(actor, actor_path)
 			if not actor_error.is_empty(): return actor_error
+			var bunker_raker: bool = entry.layout.profile == "bunker" and actor.scene == "res://enemies/raker.tscn" and actor.has("id")
+			if bunker_raker and not BunkerContent.valid_raker_behavior(actor.get("raker_behavior"), entry.layout):
+				return actor_path + ".raker_behavior"
+			if actor.has("raker_behavior") and not bunker_raker: return actor_path + ".raker_behavior"
 		var graph_error := WorldActorSnapshot.graph_error(entry.actors)
 		if not graph_error.is_empty(): return prefix + "." + graph_error
 		if not ItemState.unique_ids(entry, {}): return prefix + ".duplicate_id"
 	return ""
 
-static func _bunker_content_error(entry: Dictionary, version := BunkerContent.VERSION) -> String:
+static func _bunker_content_error(entry: Dictionary, version: int) -> String:
 	if not entry.has("content"): return "missing_content"
 	var content: Variant = entry.content
 	if not content is Dictionary or content.get("version") != version or not content.get("version") is int: return "content.version"

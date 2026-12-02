@@ -159,7 +159,9 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - **Item ownership.** Indoor actors belong to the interior's `WorldEntities`. The player node and its inventory travel across the transition.
 - **Maintenance doors.** A service door requires standing clearance and a reachable landing. An interior can still load without a suitable door. Megashelters recalculate door placement on entry. Bunkers reuse the saved `stair_access` socket.
 
-Bunker and Megashelter content snapshots use version 2. Return visits restore loose items and surviving encounters by ID. Each replaced drum slot stays vacant after its Barrel Man moves or dies. Layout and checkpoint envelope versions are unchanged.
+Bunker content snapshots use version 3. Megashelter, stairwell and column hall content snapshots use version 2. Return visits restore loose items and surviving encounters by ID, including Raker dormancy and patrol rooms. Each replaced drum slot stays vacant after its Barrel Man moves or dies.
+
+Each interior owns an [IndoorNoise](../../world/instances/indoor_noise.gd) signal. Emitters call `emit_noise(world_position, loudness)` on the bus, reached with `IndoorNoise.at(source)`. Loudness is the hearing radius in metres. Rakers use [bunker behavior rules](../../world/instances/catalog/bunker/behavior.tres) for their same-level hearing check. After changing room lighting, call `refresh_bunker_darkness(floor_index)` to move apparitions to eligible rooms or retire them when the floor has no refuge. `BunkerLighting.is_dark` uses persistent room darkness independently of fixture flicker.
 
 ### Bunker furniture placement
 

@@ -7,6 +7,7 @@ const DARK_ADAPTATION_PROFILE: DarkAdaptationProfile = preload("res://world/inst
 const BUNKER_STAIR_ACCESS = preload("res://world/instances/bunker_stair_access.gd")
 const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility_placement.gd")
 const BUNKER_FURNITURE = preload("res://world/instances/bunker_room_furniture.gd")
+const ContentPlacement = preload("res://world/instances/interior_content_placement.gd")
 var profile_id: StringName = &"bunker"
 var profile: InteriorProfile = PROFILE
 var exterior_area := 1000.0
@@ -18,6 +19,7 @@ var link_doors: Dictionary = {}
 var link_return_transforms: Dictionary = {}
 var navigation: NavigationRegion3D
 var facility: BunkerFacility
+var noise: IndoorNoise
 var cancelled := false
 var build_timeout_ms := 60000
 var room_count := 0
@@ -52,6 +54,10 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	entities = Node3D.new()
 	entities.name = "WorldEntities"
 	add_child(entities)
+	noise = IndoorNoise.new()
+	noise.name = "IndoorNoise"
+	noise.rules = BunkerContent.BEHAVIOR
+	add_child(noise)
 	var environment := WorldEnvironment.new()
 	environment.name = "WorldEnvironment"
 	environment.environment = BunkerLighting.create_environment()
@@ -131,7 +137,7 @@ func bind_player(player: CharacterBody3D) -> void:
 		BlackApparitionEncounter.attach_interior(self, player)
 		return
 	for actor in entities.get_children():
-		if actor is BlackApparition: actor.bind_bunker_player(player)
+		if actor is BlackApparition: actor.bind_bunker_player(player, self)
 
 func spawn_transform() -> Transform3D:
 	return rooms[0].get_node("Walkway/Spawn").global_transform
@@ -275,6 +281,61 @@ func navigation_anchor(index: int) -> Vector3:
 	var route := rooms[index].get_node("Walkway").get_child(0) as Marker3D
 	return route.global_position
 
+func room_contains(index: int, point: Vector3) -> bool:
+	var room := rooms[index]
+	return room.occupancy().grow(0.025).has_point(room.to_local(point))
+
+func patrol_route(start: Vector3, other: int, target: int) -> PackedVector3Array:
+	var goal := navigation_anchor(target)
+	var path := NavigationServer3D.map_get_path(navigation.get_navigation_map(), start, goal, true)
+	if path.is_empty() or path[-1].distance_to(goal) >= 1.0: return PackedVector3Array()
+	var previous := start
+	for point in path:
+		var steps := maxi(1, ceili(previous.distance_to(point) / 0.25))
+		for step in range(1, steps + 1):
+			var sample := previous.lerp(point, float(step) / steps)
+			if not room_contains(other, sample) and not room_contains(target, sample): return PackedVector3Array()
+		previous = point
+	return path
+
+func patrol_neighbors(home: int, spawn: Vector3) -> Array[int]:
+	return BunkerContent.patrol_neighbors(layout, home).filter(func(neighbor: int) -> bool:
+		return not patrol_route(spawn, home, neighbor).is_empty() \
+			and not patrol_route(navigation_anchor(neighbor), neighbor, home).is_empty())
+
+func floor_at(point: Vector3) -> int:
+	return clampi(roundi(-to_local(point).y / layout.floor_spacing), 0, InteriorLayout.floor_count(layout) - 1)
+
+func dark_room_indices(floor_index: int) -> Array[int]:
+	var result: Array[int] = []
+	for index in rooms.size():
+		var room := rooms[index]
+		if BunkerLighting.is_dark(room) and floor_at(room.global_position) == floor_index:
+			result.append(index)
+	return result
+
+func bunker_refuge(point: Vector3, bounds: AABB, player_position: Vector3) -> Variant:
+	var candidates := dark_room_indices(floor_at(point))
+	candidates.sort_custom(func(a: int, b: int) -> bool:
+		var first := rooms[a].global_position.distance_squared_to(point)
+		var second := rooms[b].global_position.distance_squared_to(point)
+		return a < b if is_equal_approx(first, second) else first < second)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(layout.seed)
+	var placement := ContentPlacement.new(self, rng)
+	if player_position.is_finite():
+		placement.occupied.append(AABB(player_position - Vector3(1.5, 0.3, 1.5), Vector3(3.0, 2.3, 3.0)))
+	for index in candidates:
+		var pose: Variant = placement.floor_pose(index, bounds, Vector3(0, bounds.position.y, 0), true)
+		if pose != null: return pose
+	return null
+
+## Call after all fixture states on a floor have been applied.
+func refresh_bunker_darkness(floor_index: int) -> void:
+	for actor in entities.get_children():
+		if actor is BlackApparition and actor.placed_in_bunker and floor_at(actor.global_position) == floor_index:
+			actor.refresh_bunker_darkness()
+
 func _bake() -> bool:
 	if rebaking: return false
 	rebaking = true
@@ -332,6 +393,9 @@ func _restore(actors: Array) -> void:
 	var restored: Array = []
 	for data: Dictionary in actors:
 		var actor := WorldActorSnapshot.restore(data, entities)
+		if actor is Raker and data.has("raker_behavior"):
+			var state: Dictionary = data.raker_behavior
+			actor.configure_bunker_behavior(self, state.home, state.patrol, state.dormant)
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_DISABLED
 		restored.append(actor)
 	WorldActorSnapshot.restore_supports(actors, restored, self)

@@ -170,7 +170,7 @@ func _place_encounters(content: Dictionary, distances: Array[float], depth: floa
 		while weights.x + weights.y + weights.z > 0:
 			var kind := _roll_species(weights, species)
 			var candidates := order.slice(0, same_band) if kind == Species.BARREL else order
-			if _place_enemy(content, identity, kind, candidates):
+			if _place_enemy(content, identity, kind, candidates, slot):
 				placed = true
 				break
 			weights[kind] = 0
@@ -180,7 +180,7 @@ func _place_encounters(content: Dictionary, distances: Array[float], depth: floa
 	return true
 
 
-func _place_enemy(content: Dictionary, identity: String, kind: int, candidates: Array) -> bool:
+func _place_enemy(content: Dictionary, identity: String, kind: int, candidates: Array, slot: int) -> bool:
 	var enemy := _rules.encounter_scenes[kind].instantiate() as CharacterBody3D
 	var shape: CollisionShape3D = enemy.get_node("CollisionShape3D" if enemy is BlackApparition else "CollisionShape")
 	var bounds: AABB = shape.transform * shape.shape.get_debug_mesh().get_aabb()
@@ -195,7 +195,7 @@ func _place_enemy(content: Dictionary, identity: String, kind: int, candidates: 
 			drums[1].free()
 			content.barrel_rooms.append(str(room.name))
 		else:
-			if not room.get_meta(&"bunker_dark", false): continue
+			if not BunkerLighting.is_dark(room): continue
 			pose = _placement.floor_pose(index, bounds, Vector3.ZERO, true)
 			if pose == null: continue
 		# Raker initializes its movement target from its transform in _ready().
@@ -204,6 +204,14 @@ func _place_enemy(content: Dictionary, identity: String, kind: int, candidates: 
 		enemy.set_meta(&"bunker_actor_id", identity)
 		enemy.process_mode = Node.PROCESS_MODE_DISABLED
 		_inside.entities.add_child(enemy)
+		if enemy is Raker and _inside.profile_id == &"bunker":
+			# Keep this draw independent of loot, encounter and pose selection.
+			var behavior_rng := _stream(0x50415452 ^ slot)
+			var patrol := -1
+			if behavior_rng.randf() < _inside.noise.rules.patrol_share:
+				var neighbors: Array[int] = _inside.patrol_neighbors(index, pose.origin)
+				if not neighbors.is_empty(): patrol = neighbors[behavior_rng.randi_range(0, neighbors.size() - 1)]
+			enemy.configure_bunker_behavior(_inside, index, patrol, patrol < 0)
 		if enemy is BlackApparition: enemy.prepare_bunker_spawn()
 		_placement.reserve(pose, bounds)
 		return true

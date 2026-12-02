@@ -40,6 +40,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [rv_crash_injury](test_rv_crash_injury.gd), [recovery_jack](test_recovery_jack.gd) | Occupant injuries, event deduplication, fixed-seed dismemberment, upside-down snapshots, and two-stage jack recovery |
 | [moving_rv_climbing](test_moving_rv_climbing.gd) | Player and Raker climbing on a moving RV |
 | [bunker_raker_sight](test_bunker_raker_sight.gd) | Indoor target occlusion, last-seen search, reacquisition, chase range, and outdoor distance-only detection |
+| [bunker_behavior](test_bunker_behavior.gd) | Dormancy, wake sources, two-room patrol, apparition refuge, and the seed-42 Playground controls |
 | [bunker_placement](test_bunker_placement.gd) | Furniture support, collision, declared clearances and doorway volumes in authored bunker rooms and fixed-seed production interiors |
 | [bunker_facility](test_bunker_facility.gd) | Seeded facility placement and faulty lights on reentry, dark room presentation, and visible source changes for every facility cue |
 | [pistol](test_pistol.gd), [raker_grab](test_raker_grab.gd), [barrel_explosion](test_barrel_explosion.gd) | Weapons, grab ownership, explosion damage, and when the Raker and Barrel Man make sounds |

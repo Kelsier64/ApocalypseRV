@@ -2,6 +2,7 @@ extends RefCounted
 class_name InteriorProfiles
 ## Resolve only registered profiles; saved data cannot select arbitrary resources.
 const BUNKER: InteriorProfile = preload("res://world/instances/catalog/bunker.tres")
+const PASSIVE_CONTENT_VERSION := 2
 const STAIR_DESTINATIONS := {
 	&"bunker": {"weight": 75, "suffix": ":bunker", "title": "BUNKER"},
 	&"bunker_dark_column_hall": {"weight": 25, "suffix": ":column-hall", "title": "COLUMN HALL"},
@@ -25,7 +26,10 @@ static func is_passive(id: StringName) -> bool:
 	return is_stairwell(id) or id == &"bunker_dark_column_hall"
 
 static func content_version(id: StringName) -> int:
-	return MegashelterInteriorContent.VERSION if id == &"megashelter" else BunkerContent.VERSION
+	match id:
+		&"bunker": return BunkerContent.VERSION
+		&"megashelter": return MegashelterInteriorContent.VERSION
+	return PASSIVE_CONTENT_VERSION
 
 static func is_stairwell(id: StringName) -> bool:
 	return id in [&"megashelter_stairwell", &"bunker_stairwell"]

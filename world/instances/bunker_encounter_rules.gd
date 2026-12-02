@@ -1,0 +1,13 @@
+extends Resource
+class_name BunkerEncounterRules
+
+@export_range(0.0, 1.0) var patrol_share: float
+@export var patrol_speed: float
+@export var sight_wake_distance: float
+@export var flashlight_wake_distance: float
+@export var hearing_height: float
+@export var investigate_seconds: float
+## Loudness is the hearing radius in metres.
+@export var running_loudness: float
+@export var dropped_item_loudness: float
+@export var gunshot_loudness: float

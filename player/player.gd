@@ -15,6 +15,7 @@ const CRAWL_NO_LEGS_LENGTH := 0.95
 const JUMP_VELOCITY = 4.5
 const MAX_STAMINA = 100.0
 const SPRINT_STAMINA_PER_SECOND = 20.0
+var sprinting := false
 const JUMP_STAMINA_COST = 15.0
 const STAMINA_RECOVERY_PER_SECOND = 18.0
 const SAN_STAMINA_RECOVERY_THRESHOLD = 50.0
@@ -661,6 +662,9 @@ func drop_item():
 	if entity_parent == null: entity_parent = get_tree().current_scene
 	entity_parent.add_child(dropped_item)
 	dropped_item.global_transform = drop_transform
+	var indoor_noise := IndoorNoise.at(self)
+	if indoor_noise != null:
+		indoor_noise.emit_noise(drop_transform.origin, indoor_noise.rules.dropped_item_loudness)
 	if dropped_item is RigidBody3D:
 		# Keep the original 3 m/s toss; cargo also carries the release frame's
 		# world motion, including a moving/turning RV and a recent jump off it.
@@ -941,7 +945,7 @@ func _process_normal_movement(delta: float) -> void:
 	if input_allowed:
 		input_dir = san_effects.walk_direction(input_dir)
 
-	var sprinting := _can_sprint(input_dir != Vector2.ZERO)
+	sprinting = _can_sprint(input_dir != Vector2.ZERO)
 	_update_stamina(delta, sprinting)
 	var movement_speed := SPRINT_SPEED if sprinting else SPEED
 	if is_crawling(): movement_speed = crawl_speed()
@@ -1359,6 +1363,7 @@ func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 	_update_san_bar()
 
 func _physics_process(delta):
+	sprinting = false
 	var survival_delta := sleep.advance(self, delta)
 	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
 	consumables.advance_healing(self, delta)

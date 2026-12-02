@@ -10,6 +10,8 @@ const FACILITY_BUTTONS := {
 	"Drip": Event.DRIP,
 }
 const FULL_BUNKER := "Full bunker"
+const ENCOUNTER_BEHAVIOR := "Encounter behavior"
+const Placement := preload("res://world/instances/interior_content_placement.gd")
 const FURNITURE_ROOMS := {
 	"Hall 01 Â· Command": "hall_01",
 	"Hall 02 Â· Mechanical and filtration": "hall_02",
@@ -29,6 +31,7 @@ var cutaway := false
 var art_inspect := false
 var inspect_index := 0
 var inspect_corner := 0
+var behavior_actor: CharacterBody3D
 func _ready() -> void:
 	DisplayServer.window_set_title("ApocalypseRV - Bunker Test")
 	var canvas := CanvasLayer.new()
@@ -47,6 +50,7 @@ func _ready() -> void:
 		if arg.begins_with("--seed="): seed_value = int(arg.trim_prefix("--seed="))
 	if Engine.has_meta(SEED_META): seed_value = int(Engine.get_meta(SEED_META))
 	var scenario := PlaygroundControls.scenario(FULL_BUNKER)
+	inside.populate_content = scenario != ENCOUNTER_BEHAVIOR
 	var room_type: String = FURNITURE_ROOMS.get(scenario, "")
 	var fixture := _furniture_fixture(seed_value, room_type) if not room_type.is_empty() else {}
 	add_child(inside)
@@ -58,14 +62,26 @@ func _ready() -> void:
 	player.transform = inside.spawn_transform()
 	get_node("/root/Sfx").set_listener_viewport(get_viewport(), inside.profile.reverb)
 	var controls := PlaygroundControls.new()
+	controls.name = "PlaygroundControls"
 	add_child(controls)
-	controls.scenarios(PackedStringArray([FULL_BUNKER] + FURNITURE_ROOMS.keys()), scenario)
+	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR] + FURNITURE_ROOMS.keys()), scenario)
 	controls.readout("Layout seed", func() -> String: return str(seed_value))
 	controls.buttons([
 		["Previous seed", _restart_with_seed.bind(controls, seed_value - 1)],
 		["Next seed", _restart_with_seed.bind(controls, seed_value + 1)],
 	])
-	if room_type.is_empty():
+	if scenario == ENCOUNTER_BEHAVIOR:
+		controls.section("Encounter behavior")
+		controls.buttons([
+			["Spawn dormant Raker", _spawn_behavior.bind(false, false)],
+			["Spawn patrolling Raker", _spawn_behavior.bind(false, true)],
+			["Spawn standby Black Apparition", _spawn_behavior.bind(true, false)],
+			["Toggle flashlight", _toggle_behavior_flashlight],
+			["Emit noise", _emit_behavior_noise],
+		])
+		controls.readout("Encounter state", _behavior_readout)
+		controls.note("Spawning replaces the previous encounter. Use this readout to track an enemy through walls.")
+	elif room_type.is_empty():
 		controls.section("Generated content")
 		controls.buttons([
 			["Loot stash", _preview_stash],
@@ -141,6 +157,88 @@ func _equip_flashlight() -> void:
 	var torch := preload("res://props/flashlight.tscn").instantiate() as Item
 	inside.entities.add_child(torch)
 	torch.interact(player)
+
+func _spawn_behavior(apparition: bool, patrolling: bool) -> bool:
+	if running: return false
+	var scene: PackedScene = load(BlackApparition.SCENE_PATH if apparition else "res://enemies/raker.tscn")
+	var actor := scene.instantiate() as CharacterBody3D
+	var shape := actor.get_node("CollisionShape3D" if apparition else "CollisionShape") as CollisionShape3D
+	var bounds := shape.transform * shape.shape.get_debug_mesh().get_aabb()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(inside.layout.seed)
+	var placement := Placement.new(inside, rng)
+	var wake_range := maxf(inside.noise.rules.sight_wake_distance, inside.noise.rules.flashlight_wake_distance)
+	for index in range(1, inside.rooms.size()):
+		if not BunkerLighting.is_dark(inside.rooms[index]): continue
+		var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, true)
+		if pose == null: continue
+		var landing := inside.navigation_anchor(index) + Vector3.UP * 0.08
+		if (landing - pose.origin).slide(Vector3.UP).length() <= wake_range: continue
+		var neighbor := -1
+		if patrolling:
+			var neighbors := inside.patrol_neighbors(index, pose.origin)
+			if neighbors.is_empty(): continue
+			neighbor = neighbors[0]
+			landing = _patrol_observer(index, neighbor, pose.origin)
+			if not landing.is_finite(): continue
+		if is_instance_valid(behavior_actor): behavior_actor.free()
+		player.close_settings()
+		if player._active_flashlight_state().get("on", false): player._toggle_flashlight()
+		actor.position = inside.entities.to_local(pose.origin)
+		actor.set_meta("bunker_actor_id", "playground:behavior")
+		if actor is Raker: BunkerContent.configure_monster(actor)
+		inside.entities.add_child(actor)
+		behavior_actor = actor
+		if actor is BlackApparition:
+			actor.prepare_bunker_spawn()
+			actor.bind_bunker_player(player, inside)
+		else:
+			actor.configure_bunker_behavior(inside, index, neighbor, not patrolling)
+		player.complete_world_transition(Transform3D(inside.rooms[index].global_basis, landing))
+		# Face the fixture for orientation. For the apparition, face away so
+		# opening the play view does not start the gaze trigger.
+		var toward: Vector3 = (pose.origin - landing).slide(Vector3.UP)
+		if not toward.is_zero_approx(): player.look_at(landing + toward * (-1.0 if apparition else 1.0))
+		return true
+	actor.free()
+	status.text = "No encounter fixture fits this layout. Try the next seed."
+	return false
+
+func _patrol_observer(home: int, neighbor: int, spawn: Vector3) -> Vector3:
+	var candidates := range(inside.rooms.size())
+	candidates.sort_custom(func(a: int, b: int) -> bool:
+		return inside.navigation_anchor(a).distance_squared_to(spawn) < inside.navigation_anchor(b).distance_squared_to(spawn))
+	var space := inside.get_world_3d().direct_space_state
+	for index: int in candidates:
+		if index in [home, neighbor] or inside.floor_at(inside.rooms[index].global_position) != inside.floor_at(spawn): continue
+		var point := inside.navigation_anchor(index) + Vector3.UP * 0.08
+		var query := PhysicsRayQueryParameters3D.create(spawn + Vector3.UP, point + Vector3.UP, 1)
+		if not space.intersect_ray(query).is_empty(): return point
+	return Vector3.INF
+
+func _toggle_behavior_flashlight() -> void:
+	player.close_settings()
+	player._toggle_flashlight()
+
+func _emit_behavior_noise() -> void:
+	player.close_settings()
+	inside.noise.emit_noise(player.global_position, inside.noise.rules.running_loudness)
+
+func _behavior_readout() -> String:
+	if not is_instance_valid(behavior_actor): return "No encounter"
+	var state: String
+	if behavior_actor is Raker:
+		var actor := behavior_actor as Raker
+		if actor.bunker_behavior.dormant: state = "Dormant"
+		elif actor.ai_state != Monster.State.WANDER: state = "Pursuit or search"
+		elif actor.bunker_behavior.patrol_room >= 0: state = "Patrolling"
+		else: state = "Awake"
+	else:
+		state = "Standby" if behavior_actor.phase == BlackApparition.Phase.OBSERVING else "Frenzied"
+	for index in inside.rooms.size():
+		if inside.room_contains(index, behavior_actor.global_position):
+			return "%s · %s" % [state, inside.rooms[index].name]
+	return state
 
 func _preview_facility(event: BunkerFacilityProp.Event) -> bool:
 	if running: return false

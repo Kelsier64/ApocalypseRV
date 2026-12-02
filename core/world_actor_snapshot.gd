@@ -13,6 +13,7 @@ static func capture(child: Node) -> Dictionary:
 		var data := {"kind": "monster", "scene": child.scene_file_path, "transform": child.global_transform, "health": child.current_health}
 		if child.has_meta("bunker_actor_id"): data["id"] = str(child.get_meta("bunker_actor_id"))
 		if child is Raker:
+			if child.bunker_behavior != null: data["raker_behavior"] = child.bunker_behavior.capture()
 			var ragdoll: Dictionary = child.ragdoll.capture_snapshot()
 			if not ragdoll.is_empty(): data["ragdoll"] = ragdoll
 		elif child is BarrelMan:

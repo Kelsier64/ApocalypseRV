@@ -271,7 +271,7 @@ static func _check_stairwell_schema(interior: PoiInterior, check: Callable) -> v
 	invalid.content.cargo_room = str(saved.layout.rooms[0].id)
 	check.call(CheckpointSchema.poi_error({"stairs": invalid}).ends_with(".content.cargo"), "Stairwell checkpoint rejects an injected bunker cargo objective")
 	invalid = saved.duplicate(true)
-	invalid.content.version = BunkerContent.VERSION - 1
+	invalid.content.version -= 1
 	check.call(CheckpointSchema.poi_error({"stairs": invalid}).ends_with(".content.version"), "Stairwell checkpoint rejects the retired content format")
 	invalid = saved.duplicate(true)
 	invalid.actors.append({"kind": "monster"})

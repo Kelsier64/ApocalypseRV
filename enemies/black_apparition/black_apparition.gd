@@ -20,6 +20,7 @@ enum Phase { HIDDEN, OBSERVING, FRENZIED }
 var phase := Phase.HIDDEN
 var placed_in_bunker := false
 var _player: CharacterBody3D
+var _bunker: Node3D
 var _indoors := false
 var _rng := RandomNumberGenerator.new()
 var _gaze_time := 0.0
@@ -57,9 +58,37 @@ func prepare_bunker_spawn() -> void:
 	_visual.begin_appearance()
 	show()
 
-func bind_bunker_player(player: CharacterBody3D) -> void:
+func bind_bunker_player(player: CharacterBody3D, interior: Node3D) -> void:
 	_player = player
+	_bunker = interior
 	process_mode = Node.PROCESS_MODE_INHERIT
+
+func refresh_bunker_darkness() -> void:
+	if phase == Phase.HIDDEN or not is_instance_valid(_bunker): return
+	var dark_rooms: Array[int] = _bunker.dark_room_indices(_bunker.floor_at(global_position))
+	if phase == Phase.OBSERVING:
+		for index in dark_rooms:
+			if _bunker.room_contains(index, global_position): return
+	_return_to_bunker_darkness()
+
+func _return_to_bunker_darkness() -> void:
+	var bounds := _body.transform * _capsule.get_debug_mesh().get_aabb()
+	var player_position := _player.global_position if is_instance_valid(_player) else Vector3.INF
+	var refuge: Variant = _bunker.bunker_refuge(global_position, bounds, player_position)
+	if refuge == null:
+		_retire()
+		return
+	global_transform = refuge
+	reset_physics_interpolation()
+	velocity = Vector3.ZERO
+	phase = Phase.OBSERVING
+	_visual.running = false
+	_visual.begin_appearance()
+	_gaze_time = 0.0
+	_light_time = 0.0
+	_lost_time = 0.0
+	_last_seen = Vector3.ZERO
+	_path.clear()
 
 func capture_bunker_state() -> Dictionary:
 	return {"phase": phase, "last_seen": _last_seen, "lost_time": _lost_time, "velocity": velocity}
@@ -166,8 +195,9 @@ func _chase(camera: Camera3D, delta: float) -> void:
 		_lost_time = 0.0
 	else:
 		_lost_time += delta
-		if _lost_time >= LOST_SECONDS and _outside_view(camera, global_position):
-			_retire()
+		if _lost_time >= LOST_SECONDS and (placed_in_bunker or _outside_view(camera, global_position)):
+			if placed_in_bunker and is_instance_valid(_bunker): _return_to_bunker_darkness()
+			else: _retire()
 			return
 	var toward := _chase_direction(sees_player, delta)
 	if not toward.is_zero_approx(): look_at(global_position + toward)
