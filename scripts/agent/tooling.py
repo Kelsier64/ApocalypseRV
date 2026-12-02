@@ -37,9 +37,9 @@ def executable(path):
         return None
     location = Path(path).expanduser()
     if location.is_file() and os.access(location, os.X_OK):
-        return location.absolute()
+        return location.resolve()
     found = shutil.which(str(location))
-    return Path(found).absolute() if found else None
+    return Path(found).resolve() if found else None
 
 
 def windows_candidates(tool):
@@ -87,6 +87,12 @@ def find_tool(tool, *, root=ROOT, override=None):
     if configured:
         location = Path(configured).expanduser()
         return executable(root / location) or executable(configured)
+    if tool == "godot":
+        # Some CI installers expose an extensionless symlink, even on Windows.
+        for variable in ("GODOT_EXE", "GODOT4", "GODOT"):
+            installed = executable(os.environ.get(variable))
+            if installed:
+                return installed
     on_path = executable(tool)
     if on_path:
         return on_path

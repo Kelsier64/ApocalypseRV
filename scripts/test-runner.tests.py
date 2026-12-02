@@ -11,6 +11,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from agent.tooling import find_tool
 
 SPEC = importlib.util.spec_from_file_location("godot_test_runner", Path(__file__).with_name("test.py"))
 runner = importlib.util.module_from_spec(SPEC)
@@ -91,6 +94,10 @@ class RunnerTests(unittest.TestCase):
         (self.root / ".godot-version").write_text("4.7.2")
         self.mock = self.root / "mock-engine.py"
         self.mock.write_text(ENGINE, encoding="utf-8")
+
+    def test_discovers_installer_godot(self):
+        with patch.dict(os.environ, {"GODOT_EXE": "", "GODOT4": sys.executable, "GODOT": ""}):
+            self.assertEqual(find_tool("godot", root=self.root), Path(sys.executable).resolve())
 
     def test_selection(self):
         cases = [
