@@ -77,6 +77,11 @@ func _check_room(indoor: bool) -> void:
 	var movement := raker.global_position - start
 	_check(moved and movement.z > 0.0 and absf(movement.x) < movement.z,
 		"The Raker moves towards the last seen point while the hidden player is to its right (movement %s)" % movement)
+	var barrier := _box(viewport, StaticBody3D.new(), raker.global_position + Vector3(0, 2, 0.8), Vector3(distance, 4, 0.2))
+	var recovered := await TestWait.until(self, func() -> bool: return raker.stuck_cooldown_timer > 0.0, 3000, true)
+	_check(recovered and raker.contact_approach_velocity.z > 0.0,
+		"A blocked last-seen approach triggers recovery toward the remembered point")
+	barrier.queue_free()
 	var arrived := await TestWait.until(self, func() -> bool: return raker._sight_search_remaining >= 0.0, 5000, true)
 	_check(arrived and raker.global_position.distance_to(last_seen) <= raker.nav_target_desired_distance + 0.1,
 		"The local search starts near the remembered point")

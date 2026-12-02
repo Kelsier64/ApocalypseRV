@@ -363,7 +363,7 @@ func _physics_process(delta: float):
 								ai_state = State.WANDER
 								_pick_new_wander_direction()
 						elif use_sight:
-							_process_sight_search(delta)
+							moving_intent = _process_sight_search(delta)
 						else:
 							ai_state = State.WANDER
 							_pick_new_wander_direction()
@@ -473,31 +473,32 @@ func _process_wander(delta: float) -> bool:
 	return true
 
 # --- CHASING ---
-func _process_sight_search(delta: float) -> void:
+func _process_sight_search(delta: float) -> bool:
 	# Range still limits pursuit. Only the remembered position drives movement.
 	if not CombatTargeting.is_live_target(_last_seen_target) or not WorldEntities.same_world(self, _last_seen_target) \
 		or global_position.distance_to(_get_node_target_position(_last_seen_target)) > lose_interest_range:
 		_end_sight_search()
-		return
+		return false
 	if _sight_search_remaining < 0.0:
 		_sight_approach_remaining -= delta
 		if _sight_approach_remaining > 0.0 and global_position.distance_to(_last_seen_position) > nav_target_desired_distance:
-			_process_chase(delta, _last_seen_position)
-			return
+			return _process_chase(delta, _last_seen_position)
 		_sight_search_remaining = sight_memory_time
 		_sight_search_origin = global_position
 		_sight_search_offset = global_basis.x.slide(Vector3.UP).normalized() * wander_min_distance
 	_sight_search_remaining -= delta
 	if _sight_search_remaining <= 0.0:
 		_end_sight_search()
-		return
-	var destination := _sight_search_origin
-	if _sight_search_remaining > sight_memory_time * 0.5:
-		destination += _sight_search_offset
+		return false
 	var configured_speed := move_speed
 	move_speed *= 0.4
-	_process_chase(delta, destination)
+	var moving := _process_chase(delta, _sight_search_destination())
 	move_speed = configured_speed
+	return moving
+
+func _sight_search_destination() -> Vector3:
+	if _sight_search_remaining < 0.0: return _last_seen_position
+	return _sight_search_origin + _sight_search_offset if _sight_search_remaining > sight_memory_time * 0.5 else _sight_search_origin
 
 func _end_sight_search() -> void:
 	_last_seen_target = null
@@ -1951,8 +1952,11 @@ func _trigger_stuck_recovery() -> void:
 
 	var recovery_destination = global_position + Vector3.FORWARD
 	var recovery_target := _get_current_combat_target_node()
+	var searching := requires_sight and ai_state == State.CHASE and is_instance_valid(_last_seen_target)
 	if recovery_target != null:
 		recovery_destination = _get_node_target_position(recovery_target)
+	elif searching:
+		recovery_destination = _sight_search_destination()
 	elif target_player and is_instance_valid(target_player):
 		recovery_destination = target_player.global_position
 	elif ai_state == State.WANDER:
@@ -1966,10 +1970,8 @@ func _trigger_stuck_recovery() -> void:
 	if is_on_floor():
 		velocity.y = maxf(velocity.y, recovery_velocity.y)
 
-	if recovery_target != null:
-		_nav_set_target(_get_node_target_position(recovery_target), true)
-	elif target_player and is_instance_valid(target_player):
-		_nav_set_target(target_player.global_position, true)
+	if recovery_target != null or searching or is_instance_valid(target_player):
+		_nav_set_target(recovery_destination, true)
 	elif ai_state == State.WANDER:
 		_pick_new_wander_direction()
 
