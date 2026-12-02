@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy"]
+# ///
 """Cut the RV one-shot cues and contact loops from decoded CC0 recordings.
 
 Every input is a 44.1 kHz mono PCM16 WAV named after its key in SOURCES, decoded

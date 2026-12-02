@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy"]
+# ///
 """Cut 44.1 kHz mono PCM pilot assets from the decoded source recordings."""
 
 import argparse

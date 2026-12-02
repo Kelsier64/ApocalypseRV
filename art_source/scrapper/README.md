@@ -2,8 +2,8 @@
 
 Authoring source: `build_scrapper.py` (Python, NumPy and Pillow). Regenerate from the repository root:
 
-```powershell
-python art_source/scrapper/build_scrapper.py --output assets/models/scrapper
+```console
+uv run art_source/scrapper/build_scrapper.py --output assets/models/scrapper
 ```
 
 The body is a hollow 1.05 m housing with a 0.91 m feed opening, dark teal paint, orange guard lips, steel liners, bearing cartridges and bolted service panels. Its origin and dimensions match the production equipment scene.

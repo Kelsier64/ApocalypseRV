@@ -35,8 +35,8 @@ The flashlight combines a narrower main beam with wider, dimmer `Beam/Spill` lig
 
 ## Reload in the playground
 
-```powershell
-godot --path . --log-file .godot/day-night-playground.log res://tests/playgrounds/day_night_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/day-night-playground.log res://tests/playgrounds/day_night_playground.tscn
 ```
 
 F1 cycles through morning/noon/evening/night, and fixes the time to observe natural light changes. After modifying the Curve, save first, then press K, and the playground will reload and apply the current `profile.curve.resource_path` immediately, even if the clock is stopped. When using saved resources, first point `profile.curve` to the file. K reloads the currently specified saved resource.
@@ -47,8 +47,8 @@ This playground loads `world/test_world.tscn`, sharing the default profile and C
 
 ## Manual GPU regression
 
-```powershell
-godot --path . --script res://tests/support/night_vision_lighting_checks.gd
+```console
+uv run scripts/agent/launch-godot.py -- --script res://tests/support/night_vision_lighting_checks.gd
 ```
 
 This check requires a GPU, do not add `--headless`, and it is not part of the default core test procedure. Switching Compatibility can be added to the command with `--rendering-method gl_compatibility`; specifying Forward+ uses `--rendering-method forward_plus`.

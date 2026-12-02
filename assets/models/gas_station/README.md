@@ -6,7 +6,7 @@ The dual-wing canopy, forked steel columns, and canopy lights share a custom mes
 
 Rebuilt [Canopy Model](../../../scripts/build_northline_canopy.py) in Blender's background mode, then imported into Godot.
 
-```powershell
+```console
 blender --background --factory-startup --python-exit-code 1 --python scripts/build_northline_canopy.py
 ```
 
@@ -18,9 +18,9 @@ The `northline_*.jpg` in the same directory are the assets created for this proj
 
 The source can be rebuilt from [build_fuel_pump_glb.py](../../../scripts/build_fuel_pump_glb.py), using only Python standard libraries. Outputs a glTF 2.0 binary model, which can be imported into Godot or Blender. This round actually verified Godot import, and no operations were performed in Blender.
 
-```powershell
-python scripts/build_fuel_pump_glb.py
-godot --headless --editor --path . --import --quit
+```console
+uv run scripts/build_fuel_pump_glb.py
+uv run scripts/agent/launch-godot.py -- --headless --editor --import --quit
 ```
 
 ## Model Specifications
@@ -49,6 +49,6 @@ FuelPump
 2. Align dimensions, origin, and orientation in external modeling tools to this specification. Replace the scene reference of `Visuals/Model`.
 3. Keep Collision, outer scene path, and game nodes for items / interactions. The Readout / Notice text nodes on the model have been removed, and cannot be added back with prompt text. If the model shape or size changes, redesign and verify collision, cannot just assume the old collision still fits.
 4. View up close in the Gas Station Playground F6, compare with the original graybox in F7. Check support, penetration, orientation, and materials. F8 can save the image.
-5. Run `scripts/test.ps1 -TestFilter test_gas_station.gd`, check import size, collision unchanged, navigation, walking, and E pickup.
+5. Run `uv run scripts/test.py --test-filter test_gas_station.gd`, check import size, collision unchanged, navigation, walking, and E pickup.
 
 The original graybox is saved in [fuel_pump_graybox.tscn](../../../world/poi_kit/furniture/fuel_pump_graybox.tscn). F7 only loads its Visuals in the Playground. Does not replace the actual fuel pump, does not add a second set of collision, does not rebuild items. Four fuel pumps share the same model, no need to modify each individually. The fuel pumps are still disabled scenery.

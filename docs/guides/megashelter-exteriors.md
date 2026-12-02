@@ -44,7 +44,7 @@ Shell content version is 7. Dimension selection continues to use the original v1
 
 ## Frame-by-frame construction and test entrance
 
-Pure observation scene: [megashelter_viewer.tscn](../../tests/playgrounds/megashelter_viewer.tscn). Open in Godot and press F6 to run the current scene, default with no fog, fixed sunlight, and no player or world streaming. Right-click and drag to rotate, middle-click to pan, and scroll to zoom; 1 whole building, 2 entrance, 3 roof, F5 next seed, F6 change to a random seed and regrow. The root node Inspector can set the initial `seed_value`. You can also execute `godot --path. res://tests/playgrounds/megashelter_viewer.tscn`.
+Pure observation scene: [megashelter_viewer.tscn](../../tests/playgrounds/megashelter_viewer.tscn). Open in Godot and press F6 to run the current scene, default with no fog, fixed sunlight, and no player or world streaming. Right-click and drag to rotate, middle-click to pan, and scroll to zoom; 1 whole building, 2 entrance, 3 roof, F5 next seed, F6 change to a random seed and regrow. The root node Inspector can set the initial `seed_value`. You can also execute `uv run scripts/agent/launch-godot.py --  res://tests/playgrounds/megashelter_viewer.tscn`.
 
 
 

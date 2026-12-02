@@ -13,10 +13,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    shell: pwsh
-
 jobs:
   tests:
     name: Godot / core
@@ -24,21 +20,27 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: false
       - name: Check runner
-        run: ./scripts/test-runner.tests.ps1
+        run: uv run scripts/test-runner.tests.py
       - name: Check Codex landing instructions
-        run: ./scripts/agent/codex-task.tests.ps1
+        run: uv run scripts/agent/codex-task.tests.py
+      - name: Check Claude and Codex hooks
+        run: uv run scripts/agent/hooks.tests.py
+      - name: Read pinned Godot version
+        id: engine
+        run: uv run python -c "import os; from pathlib import Path; output = Path(os.environ['GITHUB_OUTPUT']); version = Path('.godot-version').read_text().strip(); output.write_text('version=' + version + chr(10), encoding='utf-8')"
       - name: Install pinned Godot
-        run: |
-          $version = (Get-Content '.godot-version' -Raw).Trim()
-          $archive = Join-Path $env:RUNNER_TEMP 'godot.zip'
-          $destination = Join-Path $env:RUNNER_TEMP 'godot'
-          Invoke-WebRequest "https://github.com/godotengine/godot/releases/download/$version-stable/Godot_v$version-stable_win64.exe.zip" -OutFile $archive
-          Expand-Archive -LiteralPath $archive -DestinationPath $destination
-          "GODOT_EXE=$destination/Godot_v$version-stable_win64.exe" >> $env:GITHUB_ENV
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: ${{ steps.engine.outputs.version }}
+          use-dotnet: false
       - name: Import and run core tests and main scene
-        # CI runners are slower than a desktop; keep headroom over the 240 s local default for the world-generation tests.
-        run: ./scripts/test.ps1 -Godot $env:GODOT_EXE -KeepGoing -TimeoutSeconds 480
+        # CI runners are slower than a desktop; keep headroom for world generation.
+        run: uv run scripts/test.py --keep-going --timeout-seconds 480
       - name: Upload diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

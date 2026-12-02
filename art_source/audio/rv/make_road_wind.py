@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy"]
+# ///
 """Build the RV rolling and wind loops.
 
 Asphalt and rough road come from an in-cab recording of a diesel van. Gravel

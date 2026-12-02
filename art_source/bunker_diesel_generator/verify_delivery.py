@@ -72,7 +72,7 @@ def main():
     assert review["source"]["sha256"] == stats["sha256"] and review["state"] == "ACCEPTED_WITH_LIMITATIONS"
     assert load(validation / "context.json")["state"] == "PASS"
     # Check the saved historical evidence, without depending on a local cache or current Git HEAD.
-    # Fresh behavior tests are run separately through scripts/test.ps1.
+    # Fresh behavior tests are run separately through uv run scripts/test.py.
     runner = load(validation / "runner-results.json")
     assert all(item["status"] == "PASS" for item in runner["results"])
     checks = {"state": "PASS", "raw_sha256": raw[2]["sha256"], "final_sha256": stats["sha256"],

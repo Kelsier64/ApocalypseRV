@@ -19,8 +19,8 @@ Four fuel pumps are disabled. Players can find gasoline cans at the counter insi
 
 ## Test Entrance
 
-```powershell
-godot --path . --log-file .godot/gas-station.log res://tests/playgrounds/gas_station_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/gas-station.log res://tests/playgrounds/gas_station_playground.tscn
 ```
 
 Official players, complete RV, fixed seed items, and outdoor navigation share one world. WASD/mouse movement, E to pick up, G to drop. RV uses normal driving controls.

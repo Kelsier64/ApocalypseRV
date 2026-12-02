@@ -56,8 +56,8 @@ Before editing a system, read its `docs/systems/` file. If a statement there dis
 
 ## Check
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/check-docs.ps1
+```console
+uv run scripts/agent/check-docs.py
 ```
 
 It checks every tracked Markdown file for broken relative links and reports files under `docs/` that sit outside the layout above. Pass paths to check only those files. The commit hook runs the same check on staged Markdown. Verify any path, value or behavior you state against code. Docs-only changes do not need Godot.

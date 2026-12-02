@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
 """Offline client regression checks; no HTTP requests or ComfyUI jobs."""
 import io
 import json
