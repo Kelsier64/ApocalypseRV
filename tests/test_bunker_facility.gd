@@ -120,15 +120,7 @@ func _check_events(bunker: PoiInterior, viewport: SubViewport) -> void:
 	root.add_child(ambience)
 	_check(not ambience.play_next() and sfx.room_tone() == null, "The bunker uses only its placed sources for ambience")
 	ambience.free()
-	var faulty: Light3D
-	for light: Light3D in bunker.find_children("*", "Light3D", true, false):
-		if light.has_meta(&"bunker_fault"):
-			faulty = light
-			break
-	_check(faulty != null, "The test seed has at least one faulty light")
-	if faulty != null:
-		_check(await WAIT.until(self, func(): return not faulty.visible, 3500), "A faulty lamp visibly goes out")
-		_check(await WAIT.until(self, func(): return faulty.visible, 3500), "The faulty lamp relights")
+	await _check_flicker(bunker, viewport)
 	for event: BunkerFacilityProp.Event in Event.values():
 		var source: BunkerFacilityProp
 		for candidate in facility.sources:
@@ -137,6 +129,8 @@ func _check_events(bunker: PoiInterior, viewport: SubViewport) -> void:
 				break
 		_check(source != null, "Seed provides a placed source for %s" % Event.find_key(event))
 		if source == null: continue
+		var collar := source.get_node_or_null("Collar") as Node3D
+		var collar_rest_y := collar.position.y if collar != null else 0.0
 		_check(facility.trigger(event, source), "Scheduler triggers %s" % Event.find_key(event))
 		match event:
 			Event.FAN_START:
@@ -155,8 +149,7 @@ func _check_events(bunker: PoiInterior, viewport: SubViewport) -> void:
 				_check(activity.visible, "PA shows activity during %s" % Event.find_key(event))
 				_check(await WAIT.until(self, func(): return not activity.visible, 3500), "PA indicator clears after playback")
 			Event.PIPE_KNOCK:
-				var collar := source.get_node("Collar") as Node3D
-				_check(not is_equal_approx(collar.position.y, 0.07), "Pipe collar jumps during a knock")
+				_check(not is_equal_approx(collar.position.y, collar_rest_y), "Pipe collar jumps during a knock")
 				_check(await WAIT.until(self, func(): return source.allows(Event.FALL), 1500), "Pipe finishes shaking")
 			Event.FALL, Event.DRIP:
 				var falling := source.get_node("Clamp" if event == Event.FALL else "Drop") as Node3D
@@ -164,6 +157,70 @@ func _check_events(bunker: PoiInterior, viewport: SubViewport) -> void:
 				_check(falling.visible, "The pipe releases a visible %s" % Event.find_key(event))
 				_check(await WAIT.until(self, func(): return falling.position.y < start_y - 0.1, 1500), "The released object falls")
 				_check(await WAIT.until(self, func(): return not falling.visible, 2000), "The falling object clears after impact")
+
+	await _check_automatic(facility, camera, viewport)
+
+
+func _check_flicker(bunker: PoiInterior, viewport: SubViewport) -> void:
+	for index in bunker.rooms.size():
+		var room := bunker.rooms[index]
+		if not room.find_children("*", "Light3D", true, false).any(func(light): return light.has_meta(&"bunker_fault")):
+			continue
+		var data: Dictionary = bunker.layout.rooms[index]
+		var definition := InteriorLayout.definition(bunker.layout, index, bunker.profile)
+		var fixture := definition.scene.instantiate() as PoiRoom
+		viewport.add_child(fixture)
+		BunkerLighting.apply(fixture, definition, false)
+		BunkerLighting.add_faults(fixture, int(bunker.layout.seed), str(data.id))
+		var faults := fixture.find_children("*", "Light3D", true, false).filter(func(light): return light.has_meta(&"bunker_fault"))
+		_check(not faults.is_empty(), "Fresh fixture reproduces the selected fault")
+		if not faults.is_empty():
+			var light := faults[0] as Light3D
+			_check(light.visible, "Fault starts from a lit fixture")
+			# The first wait can be seven seconds, followed by up to four dips.
+			_check(await WAIT.until(self, func(): return not light.visible, 12000), "A fresh faulty lamp visibly goes out in its first cycle")
+			_check(await WAIT.until(self, func(): return light.visible, 3500), "The faulty lamp relights in that cycle")
+		fixture.free()
+		return
+	_check(false, "The test seed has at least one faulty light")
+
+
+func _check_automatic(facility: BunkerFacility, camera: Camera3D, viewport: SubViewport) -> void:
+	var fan: BunkerFacilityProp
+	for source in facility.sources:
+		if source.kind == BunkerFacilityProp.Kind.FAN:
+			fan = source
+			break
+	_check(fan != null and fan.prepare_fan(false), "Automatic scheduler test starts with a stopped fan")
+	if fan == null: return
+	facility.sources.assign([fan])
+	facility.settings = facility.settings.duplicate()
+	var interval := 0.12
+	facility.settings.interval_seconds = Vector2.ONE * interval
+	facility._remaining = interval
+	var sfx := root.get_node("Sfx")
+	var other := SubViewport.new()
+	other.own_world_3d = true
+	root.add_child(other)
+	var other_camera := Camera3D.new()
+	other.add_child(other_camera)
+	other_camera.current = true
+	camera.global_position = fan.global_position
+	other_camera.global_position = fan.global_position
+	sfx.set_listener_viewport(other)
+	facility.automatic = true
+	await create_timer(interval * 2.0).timeout
+	_check(not fan.fan_running and is_equal_approx(facility._remaining, interval),
+		"Another viewport cannot schedule a nearby fan")
+	camera.global_position = fan.global_position + Vector3.RIGHT * facility.settings.source_radius * 2.0
+	sfx.set_listener_viewport(viewport)
+	await create_timer(interval * 2.0).timeout
+	_check(not fan.fan_running, "The same viewport does not schedule an out-of-range fan")
+	camera.global_position = fan.global_position
+	_check(await WAIT.until(self, func(): return fan.fan_running, 2000), "The same viewport automatically starts a nearby fan")
+	facility.automatic = false
+	sfx.set_listener_viewport(viewport)
+	other.free()
 
 
 func _check(ok: bool, detail: String) -> void:
