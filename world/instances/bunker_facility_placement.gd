@@ -26,7 +26,7 @@ static func furnish(room: PoiRoom, bunker_seed: int, room_id: String) -> Array[B
 	if fixtures.is_empty(): return placed
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("bunker-facility-v1:%d:%s" % [bunker_seed, room_id]).sha256_text().substr(0, 15).hex_to_int()
-	var geometry := _geometry(room)
+	var geometry := Rules.room_geometry(room)
 	var furnishings := room.get_node("Furnishings") as Node3D
 	for scene in fixtures:
 		var fixture := scene.instantiate() as Node3D
@@ -57,37 +57,6 @@ static func furnish(room: PoiRoom, bunker_seed: int, room_id: String) -> Array[B
 			break
 		if fixture.get_parent() == null: fixture.free()
 	return placed
-
-
-static func _geometry(room: PoiRoom) -> Rules.RoomGeometry:
-	var geometry := Rules.RoomGeometry.new()
-	geometry.footprint = room.footprint
-	geometry.ceiling_y = room.clear_height
-	for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
-		geometry.doorways.append(Rules.Doorway.new(str(socket.socket_id), room.socket_transform(socket), socket.opening))
-	var exit := room.get_node_or_null("Walkway/Exit") as Marker3D
-	if exit != null:
-		var pose := room.global_transform.affine_inverse() * exit.global_transform
-		pose.origin += pose.basis.z * 0.05
-		geometry.doorways.append(Rules.Doorway.new("exit", pose, exit.get_meta("opening", Vector2(2.35, 2.8))))
-	var room_space := room.global_transform.affine_inverse()
-	for shape: CollisionShape3D in room.get_node("Collision").find_children("*", "CollisionShape3D", true, false):
-		if shape.disabled or not shape.shape is BoxShape3D: continue
-		var size: Vector3 = shape.shape.size
-		var bounds := (room_space * shape.global_transform) * AABB(-size * 0.5, size)
-		geometry.walls.append(bounds)
-		geometry.obstacles.append(bounds)
-	for mesh: MeshInstance3D in room.get_node("Visuals").get_children().filter(func(node: Node) -> bool: return node is MeshInstance3D):
-		if mesh.mesh != null:
-			geometry.obstacles.append((room_space * mesh.global_transform) * mesh.get_aabb())
-	for layer in [&"Furnishings", &"Visuals"]:
-		for child: Node3D in room.get_node(NodePath(layer)).get_children():
-			var placement := Rules.data_for(child)
-			if placement == null: continue
-			var pose := room_space * child.global_transform
-			geometry.obstacles.append(pose * placement.bounds)
-			geometry.obstacles.append_array(Rules.reserved_clearance(placement, pose))
-	return geometry
 
 
 static func _wall_poses(room: Rules.RoomGeometry, data: PoiFurniturePlacement, height: float) -> Array[Transform3D]:

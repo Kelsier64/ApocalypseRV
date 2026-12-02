@@ -6,6 +6,7 @@ const WALL = preload("res://world/poi_kit/materials/bunker/concrete.tres")
 const DARK_ADAPTATION_PROFILE: DarkAdaptationProfile = preload("res://world/instances/interior_dark_adaptation.tres")
 const BUNKER_STAIR_ACCESS = preload("res://world/instances/bunker_stair_access.gd")
 const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility_placement.gd")
+const BUNKER_FURNITURE = preload("res://world/instances/bunker_room_furniture.gd")
 var profile_id: StringName = &"bunker"
 var profile: InteriorProfile = PROFILE
 var exterior_area := 1000.0
@@ -78,6 +79,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
 			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
+			BUNKER_FURNITURE.furnish(room, int(layout.seed), str(data.id))
 			facility_sources.append_array(BUNKER_FACILITY_PLACEMENT.furnish(room, int(layout.seed), str(data.id)))
 		for socket in room.get_node("DoorSockets").get_children():
 			if not InteriorLayout.used(layout, i, str(socket.socket_id)): _seal(room, socket)

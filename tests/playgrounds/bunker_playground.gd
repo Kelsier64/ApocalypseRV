@@ -9,6 +9,15 @@ const FACILITY_BUTTONS := {
 	"Falling clamp": Event.FALL,
 	"Drip": Event.DRIP,
 }
+const FULL_BUNKER := "Full bunker"
+const FURNITURE_ROOMS := {
+	"Hall 01 · Command": "hall_01",
+	"Hall 02 · Mechanical and filtration": "hall_02",
+	"Hall 03 · Evacuation living area": "hall_03",
+	"Large 01 · Storage": "large_01",
+	"Large 02 · Repair workshop": "large_02",
+}
+const SEED_META := &"bunker_playground_seed"
 
 var inside: PoiInterior
 var player: CharacterBody3D
@@ -37,8 +46,12 @@ func _ready() -> void:
 		if arg.begins_with("--rooms="): inside.room_count = int(arg.trim_prefix("--rooms="))
 		if arg.begins_with("--floors="): inside.target_floors = int(arg.trim_prefix("--floors="))
 		if arg.begins_with("--seed="): seed_value = int(arg.trim_prefix("--seed="))
+	if Engine.has_meta(SEED_META): seed_value = int(Engine.get_meta(SEED_META))
+	var scenario := PlaygroundControls.scenario(FULL_BUNKER)
+	var room_type: String = FURNITURE_ROOMS.get(scenario, "")
+	var fixture := _furniture_fixture(seed_value, room_type) if not room_type.is_empty() else {}
 	add_child(inside)
-	if not await inside.build(seed_value):
+	if not await inside.build(seed_value, fixture):
 		status.text = "FAIL: bunker build"
 		return
 	player = preload("res://player/player.tscn").instantiate()
@@ -47,12 +60,21 @@ func _ready() -> void:
 	get_node("/root/Sfx").set_listener_viewport(get_viewport(), inside.profile.reverb)
 	var controls := PlaygroundControls.new()
 	add_child(controls)
-	controls.section("Facility events")
-	controls.note("Each button takes you to its source and plays the cue. Use a flashlight in dark rooms.")
-	var buttons: Array = []
-	for label: String in FACILITY_BUTTONS:
-		buttons.append([label, _preview_facility.bind(FACILITY_BUTTONS[label])])
-	controls.buttons(buttons)
+	controls.scenarios(PackedStringArray([FULL_BUNKER] + FURNITURE_ROOMS.keys()), scenario)
+	controls.readout("Layout seed", func() -> String: return str(seed_value))
+	controls.buttons([
+		["Previous seed", _restart_with_seed.bind(controls, seed_value - 1)],
+		["Next seed", _restart_with_seed.bind(controls, seed_value + 1)],
+	])
+	if room_type.is_empty():
+		controls.section("Facility events")
+		controls.note("Each button takes you to its source and plays the cue. Use a flashlight in dark rooms.")
+		var buttons: Array = []
+		for label: String in FACILITY_BUTTONS:
+			buttons.append([label, _preview_facility.bind(FACILITY_BUTTONS[label])])
+		controls.buttons(buttons)
+	else:
+		controls.note("Room preview starts with a flashlight and skips loot and monsters.")
 	art_inspect = "--art-inspect" in OS.get_cmdline_user_args()
 	preview = Camera3D.new()
 	add_child(preview)
@@ -69,13 +91,19 @@ func _ready() -> void:
 	inspection_light.hide()
 	add_child(inspection_light)
 	status.text = "BUNKER / seed %d / %d rooms / %d floors\nF1 walk / F2 overview / F3 cutaway / F5 replay / F8 capture / F9 black apparition / R reset" % [seed_value,inside.rooms.size(),InteriorLayout.floor_count(inside.layout)]
-	if art_inspect:
+	if not room_type.is_empty():
+		var start := inside.navigation_anchor(1) + Vector3.UP * 0.1
+		player.complete_world_transition(Transform3D(inside.rooms[1].global_basis, start))
+		_equip_flashlight()
+		player._toggle_flashlight()
+		inspect_index = 1
+		_inspect_view()
+		status.hide()
+	elif art_inspect:
 		# Isolated inspection fixture; production only supplies the loose world prop.
 		for actor in inside.entities.get_children():
 			if actor is Monster: actor.process_mode = Node.PROCESS_MODE_DISABLED
-		var torch := preload("res://props/flashlight.tscn").instantiate() as Item
-		inside.entities.add_child(torch)
-		torch.interact(player)
+		_equip_flashlight()
 		var first_room := 0
 		for arg in OS.get_cmdline_user_args():
 			if not arg.begins_with("--inspect-room="): continue
@@ -87,7 +115,24 @@ func _ready() -> void:
 		_inspect_room(first_room)
 	else:
 		encounter = BlackApparitionEncounter.attach_interior(inside, player)
+	print("BUNKER_PLAYGROUND: %s seed=%d" % [scenario, seed_value])
 	if "--replay" in OS.get_cmdline_user_args(): _replay.call_deferred()
+
+func _furniture_fixture(seed_value: int, room_type: String) -> Dictionary:
+	var profile := PoiInterior.PROFILE.duplicate() as InteriorProfile
+	profile.rooms = [PoiInterior.PROFILE.room("entry"), PoiInterior.PROFILE.room(room_type)]
+	var manifest := InteriorLayout.generate(seed_value, 2, profile, 1)
+	return {"layout": manifest, "explored": [], "actors": [], "caches": [], "content": inside.content}
+
+func _restart_with_seed(controls: PlaygroundControls, seed_value: int) -> void:
+	if running: return
+	Engine.set_meta(SEED_META, seed_value)
+	controls.restart()
+
+func _equip_flashlight() -> void:
+	var torch := preload("res://props/flashlight.tscn").instantiate() as Item
+	inside.entities.add_child(torch)
+	torch.interact(player)
 
 func _preview_facility(event: BunkerFacilityProp.Event) -> bool:
 	if running: return false
@@ -139,9 +184,7 @@ func _preview_facility(event: BunkerFacilityProp.Event) -> bool:
 	player.camera.look_at(aim)
 	if source_room.get_meta(&"bunker_dark", false):
 		if player.inventory.items.is_empty():
-			var torch := preload("res://props/flashlight.tscn").instantiate() as Item
-			inside.entities.add_child(torch)
-			torch.interact(player)
+			_equip_flashlight()
 		if not player._active_flashlight_state().get("on", false): player._toggle_flashlight()
 	var fired := inside.facility.trigger(event, source)
 	if fired:
