@@ -24,6 +24,8 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/rv_wheels/wheel_arch.glb" id="wheel_arch"]
 
+[ext_resource type="PackedScene" path="res://assets/models/rv_coachwork/skirt_cover.glb" id="cover"]
+
 [sub_resource type="BoxMesh" id="r1"]
 size = Vector3(4, 0.2, 12)
 
@@ -355,6 +357,34 @@ material_override = ExtResource("teal")
 [node name="SkirtR4.95Collision" type="CollisionShape3D" parent="."]
 position = Vector3(1.9, -0.03, 4.95)
 shape = SubResource("r38")
+
+[node name="LeftSkirtCover1" parent="." instance=ExtResource("cover")]
+position = Vector3(-1.977, -0.055, -1.86)
+rotation_degrees = Vector3(0, -90, 0)
+
+[node name="LeftSkirtCover2" parent="." instance=ExtResource("cover")]
+position = Vector3(-1.977, -0.055, -0.45)
+rotation_degrees = Vector3(0, -90, 0)
+
+[node name="LeftSkirtCover3" parent="." instance=ExtResource("cover")]
+position = Vector3(-1.977, -0.055, 0.96)
+rotation_degrees = Vector3(0, -90, 0)
+
+[node name="LeftSkirtCover4" parent="." instance=ExtResource("cover")]
+position = Vector3(-1.977, -0.055, 4.96)
+rotation_degrees = Vector3(0, -90, 0)
+
+[node name="RightSkirtCover1" parent="." instance=ExtResource("cover")]
+position = Vector3(1.977, -0.055, -1.66)
+rotation_degrees = Vector3(0, 90, 0)
+
+[node name="RightSkirtCover2" parent="." instance=ExtResource("cover")]
+position = Vector3(1.977, -0.055, 1.24)
+rotation_degrees = Vector3(0, 90, 0)
+
+[node name="RightSkirtCover3" parent="." instance=ExtResource("cover")]
+position = Vector3(1.977, -0.055, 4.96)
+rotation_degrees = Vector3(0, 90, 0)
 
 [node name="AxleF" type="MeshInstance3D" parent="."]
 position = Vector3(0, -0.5, -3.75)
