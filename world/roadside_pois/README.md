@@ -11,7 +11,7 @@ Six roadside themes, each with three static scenes, all registered as `PoiDefini
 | cargo | Truck bed | Stacked pallets | Scattered cargo pile | Gasoline drum |
 | rest | Campfire table | Resting tent | Forest trail sign | Standard battery |
 
-The asset points for the above six roadside themes are randomly selected from scrap/secondary supplies with two guaranteed, two 50% chance, totaling 2–4 items. When cargo and sheds are first loaded, 0–2 non-repeating markers are drawn from `EnemySpawns`, each with 15% chance to generate Barrel Man. The scene itself does not generate actor; `WalkInSites` generates and saves uniformly.
+Each of the six roadside themes has two guaranteed supply draws and two supply draws with a 50% chance. Rest sites also have a dedicated guaranteed food draw. Bulky salvage is skipped without a redraw if its spawn point lacks floor support or clearance. When cargo and sheds are first loaded, 0–2 non-repeating markers are drawn from `EnemySpawns`, each with 15% chance to generate Barrel Man. The scene itself does not generate actor; `WalkInSites` generates and saves uniformly.
 
 Scenes are separated into Visuals, Collision, Furnishings, LootSpawns, AccessPoints, EnemySpawns. Main pathways run along the front side and central passage. Supply padding has no collision obstruction. Supplies are actually placed on the ground, requiring detouring around objects rather than passing through directly. `minor_appearance.gd` only copies paint material tinting, switches collision-free DecorSlot, without changing collision and markers. Metal surfaces use existing project wear paint textures, other surfaces use noise material. Models are all made within the project, no new external materials added.
 
