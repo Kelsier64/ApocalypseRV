@@ -38,7 +38,8 @@ func attach(rv: Chassis, level: int) -> bool:
 	if not speaker.enabled: speaker.set_enabled(true)
 	speaker.level = clampi(level, 0, 2)
 	speaker.schedule.stop()
-	# A disabled timer never fires, so no in-game broadcast interrupts the narration.
+	# The first transmission may already be playing while the world streams in.
+	speaker.speaker.stop()
 	speaker.schedule.process_mode = Node.PROCESS_MODE_DISABLED
 	_pin()
 	return true

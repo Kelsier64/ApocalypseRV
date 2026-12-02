@@ -1155,7 +1155,7 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 			facing_point = Vector3.INF
 		else:
 			_navigation_recovery_point = Vector3.INF
-			nav_agent.target_position = point
+			_navigation_requery = true
 	nav_agent.target_desired_distance = arrival_distance
 	# Only an actual final cabin approach needs centimetre precision. A stale
 	# cabin memory must not force a moving pursuit to requery every tiny drift.
@@ -1167,7 +1167,16 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 	var retry_finished := map_changed and (point - global_position).slide(Vector3.UP).length() > arrival_distance and nav_agent.is_navigation_finished()
 	if target_shift > refresh_distance or phase_elapsed < delta * 1.5 or stalled or retry_finished or _navigation_requery:
 		_navigation_requery = false
-		nav_agent.target_position = point
+		var nav_target := point
+		if point == _parked_move_goal:
+			# The stance specifies XZ at foot height. Put the path target at the
+			# height of the nearest nav face at that XZ so a slope can't shift
+			# the endpoint sideways out of the stance's arrival band.
+			var surface := NavigationServer3D.map_get_closest_point(giant_navigation_map, point)
+			var normal := NavigationServer3D.map_get_closest_point_normal(giant_navigation_map, point)
+			if not is_zero_approx(normal.y):
+				nav_target.y -= normal.dot(point - surface) / normal.y
+		nav_agent.target_position = nav_target
 		# A moving RV may refresh this goal several times during one real stall.
 		if stalled: _navigation_stall_seconds = 0.0
 	# Simplified terrain polygons can sit above or below the physical floor.

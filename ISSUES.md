@@ -9,26 +9,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Use four fields per issue.** Record the symptom, reproduction (command, scene, seed, and commit), attempts, and unknowns. State when something was untried or could not be reproduced. Avoid guessing at the cause.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message.
 
-## Headless POI Mesh Errors Can Fail Passing Tests
+## Headless Chunk Mesh Errors Can Fail Passing Tests
 
-- **Symptom.** The runner fails a test that reaches its `PASS:` marker when Godot's dummy renderer logs `Parameter "m" is null` and `unimplemented base type encountered in renderer scene cull`. The stack starts at `POIConfig.instantiate_site()` during chunk generation.
+- **Symptom.** The runner fails a test that reaches its `PASS:` marker when Godot's dummy renderer logs `Parameter "m" is null` and `unimplemented base type encountered in renderer scene cull`. The stack runs through chunk generation, starting at `POIConfig.instantiate_site()` or at a road-detail `PropMesh`.
 - **Reproduction.** The runner flagged the seed-42 main-world journey during a full headless run of the SlenderSpeaker extraction based on `ee78bb0c`. To retry that scene, use `uv run scripts/test.py --test-filter test_orientation_departure.gd --skip-import` after import with Godot 4.7.2.
-- **Tried.** The filtered retry passed. A headless `test_promo_world` run at `d52d4fcc` logged the same errors at the same POI instantiation call.
+- **Tried.** The filtered retry passed. A headless `test_promo_world` run at `d52d4fcc` logged the same errors at the same POI instantiation call. On macOS at `e2822330` (now `b806ad72`), a filtered `test_promo_trailer.gd --skip-import` run passed every assertion and exited 0 but was failed by the same two errors, this time without a POI in the stack: `PropMesh.commit()` (`world/scatter/prop_mesh.gd:188`, `surface_set_material`) from `RoadDetails._build_shoulders()` (`world/terrain/road_details.gd:141`) during `ChunkGenerator.generate()`. The full suite on the same commit passed just before it.
 - **Unknown.** What triggers the renderer errors and which scene resource is involved.
-
-## T1 Trailer Silent Driving Check Can Fail
-
-- **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
-- **Reproduction.** The full `uv run scripts/test.py --keep-going` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs. It also failed alone in the first two Windows CI runs after the Python runner landed: 46942086444 on `6fc07f31` (PR #100 head, 146 s) and 46948800699 on `3cdd8f43` (105 s). The run on `6962254d` with the PowerShell runner passed, and the same check passed in the Mac full run on the Python runner. Both runners pass Godot the same `--headless --log-file -s --fixed-fps 60` arguments.
-- **Tried.** `uv run scripts/test.py --test-filter test_promo_trailer.gd --skip-import` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `--test-filter 'test_promo_trailer.gd,test_rv_audio.gd' --skip-import --keep-going` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
-- **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
-
-## T6 Trailer Take Stops at Chase on macOS
-
-- **Symptom.** `test_promo_trailer` fails T6 on the Mac: it records only `roof_open` and `chase` marks, then fails `T6 reaches 5`, `7`, `8` and `death`, plus the grab pose, third-person cut and grab-through-opening checks.
-- **Reproduction.** On macOS (Apple silicon) with Godot 4.7.2 at `7188e0d4` (T6 re-staged from the settled crash), run `uv run scripts/test.py --test-filter test_promo_trailer.gd`. It failed identically at `7188e0d4` alone and merged with the Python tooling branch on 2026-12-03. The re-staged take was verified on Windows.
-- **Tried.** Nothing beyond the two runs.
-- **Unknown.** Whether the crash settles into a different pose on the Mac (platform float differences like those that broke the road fingerprint before it was quantized), and where the take diverges after `chase`.
 
 ## Streaming Benchmark Leaks Objects at Shutdown
 
