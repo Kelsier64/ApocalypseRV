@@ -72,3 +72,10 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Reproduction.** Collision detection of `scripts/agent/review-scene.ps1`; Orbit uses `-Call configure,42,true`.
 - **Tried.** None.
 - **Unknown.** First handle positions the player can reach, the rest will be checked when [Switching to Building Kit](docs/plans/README.md#待辦).
+
+## Standing Campsite Tent Roof Slopes Inward
+
+- **Symptom.** The two canvas panels meet at ground level in a V, leaving the center support post above the fabric and the outer edges raised.
+- **Reproduction.** On Godot 4.7.2 at `00529cc0`, run `scripts/agent/review-scene.ps1 -Scene res://world/roadside_pois/camp_0.tscn -Eye '-2.7,1.65,-0.5:-5,1.05,-5' -NoProbe` and open `eye_1_textured.png`. The baked scene requires no seed.
+- **Tried.** Confirmed the shape in the eye-level render and checked that the [tent builder](scripts/build_minor_pois.gd#L99) applies the same panel rotations to the meshes and their collision shapes.
+- **Unknown.** How the current panel collision affects movement through the tent during play.
