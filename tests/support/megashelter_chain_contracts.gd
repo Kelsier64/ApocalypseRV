@@ -358,13 +358,26 @@ static func _check_retained(manager: PoiInstanceManager, player: CharacterBody3D
 	check.call(manager._display.visible and manager._display.texture == source.get_texture(), "Destination build retains the source frame until the new interior is ready")
 
 static func _failed_child(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, building: Node3D, id: String, shelter_door_pose: Transform3D, shelter_return: Transform3D, check: Callable) -> void:
-	for mode in ["build failure", "timeout"]:
+	for mode: String in ["build failure", "timeout", "blocked landing"]:
 		manager.interior_factory = Callable()
 		# Restore an existing manifest with a different caller seed: saved layout
 		# remains authoritative for the chosen access as well as the room plan.
 		await manager.enter(player, building, id, 10101 if mode == "build failure" else 20202)
 		if not _inside(manager, player, id, &"megashelter", check): return
 		check.call(manager.interior.link_doors[&"megashelter_stairwell"].global_transform.is_equal_approx(shelter_door_pose) and manager.interior.link_return_transforms[&"megashelter_stairwell"].is_equal_approx(shelter_return), "Saved layout seed keeps stair access stable when the caller seed changes")
+		var blocked := mode == "blocked landing"
+		var obstruction: StaticBody3D
+		if blocked:
+			obstruction = StaticBody3D.new()
+			var collider := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(12, 14, 12)
+			collider.shape = box
+			obstruction.position = arena.to_local(manager._return_transform.origin) + Vector3.UP * 7.0
+			obstruction.add_child(collider)
+			arena.add_child(obstruction)
+			await tree.physics_frame
+			await tree.physics_frame
 		var source := manager.interior.snapshot()
 		var child: Dictionary = manager.saved_instances[id + ":stairs"].duplicate(true)
 		manager.interior_factory = func(): return FailedChild.new()
@@ -376,6 +389,17 @@ static func _failed_child(tree: SceneTree, arena: Node3D, manager: PoiInstanceMa
 			manager._deadline = 0
 			manager._process(0)
 		var settled: bool = await WAIT.until(tree, func(): return not manager.busy, 5000)
+		if blocked:
+			check.call(settled and manager.state == PoiInstanceManager.State.INDOOR and manager.active_id == id and manager._route_stack.is_empty(),
+				"A failed child build with a blocked exterior resumes its source route")
+			check.call(player.get_parent() == manager.interior and not player.in_ui_mode and manager.viewport.process_mode != Node.PROCESS_MODE_DISABLED,
+				"A blocked failure restores source viewport processing and indoor controls")
+			obstruction.queue_free()
+			await tree.physics_frame
+			await tree.physics_frame
+			await manager.leave()
+			check.call(manager.state == PoiInstanceManager.State.OUTDOOR, "Resumed source can return when its exterior landing clears")
+			continue
 		check.call(settled and manager.state == PoiInstanceManager.State.FAILED and manager.active_id.is_empty() and manager._route_stack.is_empty(), mode + " clears the failed child route")
 		check.call(player.get_parent() == arena and not player.in_ui_mode, mode + " restores outdoor player ownership and controls")
 		check.call(manager.saved_instances.get(id, {}) == source and manager.saved_instances.get(id + ":stairs", {}) == child, mode + " commits the source without overwriting the prior child save")

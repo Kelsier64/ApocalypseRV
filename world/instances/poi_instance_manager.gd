@@ -23,6 +23,7 @@ var _room_reverb: AudioEffectReverb
 var _room_tone: AudioStream
 var _retained_viewport: SubViewport
 var _retained_interior: PoiInterior
+var _retained_title := ""
 var _layer: CanvasLayer
 var _display: TextureRect
 var _status: Label
@@ -131,9 +132,10 @@ func enter_link(destination: StringName) -> void:
 		return
 	if not _player.enter_ui_mode(true): return
 	var seed_value := seed_key.sha256_text().substr(0, 15).hex_to_int()
-	_route_stack.append({"id": active_id, "profile": interior.profile_id, "seed": parent_seed,
-		"area": interior.exterior_area, "title": active_title, "return": interior.link_return_transforms[destination]})
+	var parent := {"id": active_id, "profile": interior.profile_id, "seed": parent_seed,
+		"area": interior.exterior_area, "title": active_title, "return": interior.link_return_transforms[destination]}
 	await _switch_interior(child_id, destination, seed_value, title)
+	if state == State.INDOOR and active_id == child_id: _route_stack.append(parent)
 
 func _stair_child_id(stair_id: String, profile: StringName, destination: StringName) -> String:
 	if profile == &"megashelter_stairwell" and destination == &"bunker":
@@ -155,6 +157,7 @@ func _switch_interior(id: String, profile: StringName, seed_value: int, title: S
 	# World3D until the destination is ready. No outdoor simulation touches them.
 	_retained_viewport = viewport
 	_retained_interior = interior
+	_retained_title = active_title
 	_retained_viewport.process_mode = Node.PROCESS_MODE_DISABLED
 	_retained_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	viewport = null
@@ -220,8 +223,9 @@ func leave() -> void:
 	if busy or active_id.is_empty() or not is_instance_valid(_player) or not _player.enter_ui_mode(true):
 		return
 	if not _route_stack.is_empty():
-		var parent: Dictionary = _route_stack.pop_back()
+		var parent: Dictionary = _route_stack.back()
 		await _switch_interior(parent.id, parent.profile, parent.seed, parent.title, parent.return, parent.area)
+		if state == State.INDOOR and active_id == parent.id: _route_stack.pop_back()
 		return
 	busy = true
 	state = State.LEAVING
@@ -232,9 +236,13 @@ func leave() -> void:
 	# Capture after deferred deaths/pickups, so an exit cannot resurrect them.
 	await get_tree().process_frame
 	if not _valid_operation(token): return
+	var landing: Variant = _safe_return_transform()
+	if landing == null:
+		_resume_indoor("Exterior exit blocked. Try again.")
+		return
 	_commit_interior_snapshot()
 	_player.reparent(_home)
-	_reset_player(_safe_return_transform())
+	_reset_player(landing)
 	_clear_interior_view()
 	print("POI EXIT: ", active_id)
 	active_id = ""
@@ -244,31 +252,47 @@ func leave() -> void:
 	busy = false
 	state = State.OUTDOOR
 
-func _safe_return_transform() -> Transform3D:
-	var result := _return_transform
+func _safe_return_transform() -> Variant:
 	var space := (_home as Node3D).get_world_3d().direct_space_state
 	var collider := _player.get_node("CollisionShape3D") as CollisionShape3D
-	# Crawling and standing use different volumes and offsets. Carry the actual
-	# collision pose into the destination query instead of assuming standing.
+	# Carry the actual standing or crawling shape and offset into the query.
 	var local_collision := _player.global_transform.affine_inverse() * collider.global_transform
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = collider.shape
 	query.exclude = [_player.get_rid()]
+	query.collision_mask = _player.collision_mask
+	var candidates: Array[Vector3] = []
 	for distance in [0.0, 1.5, 3.0, 4.5]:
-		var candidate: Vector3 = _return_transform.origin - _return_transform.basis.z * distance
-		var ray := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * 3, candidate + Vector3.DOWN * 6)
-		ray.exclude = [_player.get_rid()]
+		candidates.append(_return_transform.origin - _return_transform.basis.z * distance)
+	candidates.append(_return_transform.origin + Vector3.UP * 2.5)
+	for candidate in candidates:
+		var ray := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * 3, candidate + Vector3.DOWN * 6, query.collision_mask, query.exclude)
 		var hit := space.intersect_ray(ray)
-		if hit.is_empty():
-			continue
+		if hit.is_empty() or hit.normal.dot(Vector3.UP) < cos(_player.floor_max_angle): continue
 		candidate.y = hit.position.y + 0.05
-		query.transform = Transform3D(_return_transform.basis, candidate) * local_collision
-		if space.intersect_shape(query, 1).is_empty():
-			result.origin = candidate
-			return result
-	# Entrance landing is static and pinned; a high spawn avoids dynamic overlap.
-	result.origin.y += 2.5
-	return result
+		var landing := Transform3D(_return_transform.basis, candidate)
+		query.transform = landing * local_collision
+		if space.intersect_shape(query, 1).is_empty(): return landing
+	return null
+
+func _resume_indoor(reason: String) -> void:
+	if is_instance_valid(_retained_interior):
+		if is_instance_valid(viewport):
+			if is_instance_valid(interior): interior.cancelled = true
+			_retire_viewport(viewport, interior)
+		viewport = _retained_viewport
+		interior = _retained_interior
+		active_id = interior.instance_id
+		active_title = _retained_title
+		_retained_viewport = null
+		_retained_interior = null
+		_retained_title = ""
+		viewport.process_mode = Node.PROCESS_MODE_INHERIT
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_player.exit_ui_mode()
+	state = State.INDOOR
+	busy = false
+	_status.text = reason
 
 ## The exterior keeps simulating while the dead player is in this interior.
 func recovery_home(player: Node3D) -> Node3D:
@@ -310,8 +334,12 @@ func cancel_transition(reason := "Transition cancelled") -> void:
 		_commit_interior_snapshot()
 	if is_instance_valid(_player) and is_instance_valid(_home):
 		if _player.get_parent() != _home:
+			var landing: Variant = _safe_return_transform()
+			if landing == null:
+				_resume_indoor(reason + ". Exterior landing blocked.")
+				return
 			_player.reparent(_home)
-			_reset_player(_safe_return_transform())
+			_reset_player(landing)
 		_player.exit_ui_mode()
 	_clear_interior_view()
 	active_id = ""
@@ -341,6 +369,7 @@ func _release_retained_view() -> void:
 	if is_instance_valid(_retained_viewport): _retire_viewport(_retained_viewport, _retained_interior)
 	_retained_viewport = null
 	_retained_interior = null
+	_retained_title = ""
 
 func _retire_viewport(retired: SubViewport, room: PoiInterior) -> void:
 	for actor in retired.find_children("*", "RigidBody3D", true, false):
