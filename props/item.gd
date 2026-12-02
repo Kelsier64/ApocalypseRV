@@ -20,7 +20,6 @@ enum GripStyle { AUTO, WRAP, PINCH, PALM }
 @export var hold_rotation: Vector3 = Vector3.ZERO
 @export var grip_style: GripStyle = GripStyle.AUTO
 @export var carry_offset: Vector3 = Vector3.ZERO
-@export var hold_scale: Vector3 = Vector3.ONE
 @export var max_health: float = 100.0
 @export var can_be_destroyed: bool = true
 @export var destroy_on_zero_health: bool = true

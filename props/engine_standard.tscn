@@ -12,7 +12,6 @@ script = ExtResource("script")
 model_id = "standard"
 item_name = "Standard Engine"
 is_large = true
-hold_scale = Vector3(0.5, 0.5, 0.5)
 hold_position = Vector3(0, -0.2, 0)
 scrap_yields = {"Metal Parts": Vector2(8, 12), "Electronic Scrap": Vector2(2, 4)}
 

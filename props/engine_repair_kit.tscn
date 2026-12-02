@@ -25,7 +25,6 @@ size = Vector3(0.08, 0.02, 0.28)
 script = ExtResource("script")
 item_name = "Engine Repair Kit"
 mass = 3.0
-hold_scale = Vector3(0.65, 0.65, 0.65)
 scrap_yields = {"Metal Parts": Vector2(1, 1)}
 
 [node name="Case" type="MeshInstance3D" parent="."]
