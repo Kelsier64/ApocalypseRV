@@ -21,14 +21,8 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
 - **Reproduction.** The full `uv run scripts/test.py --keep-going` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs. It also failed alone in the first two Windows CI runs after the Python runner landed: 46942086444 on `6fc07f31` (PR #100 head, 146 s) and 46948800699 on `3cdd8f43` (105 s). The run on `6962254d` with the PowerShell runner passed, and the same check passed in the Mac full run on the Python runner. Both runners pass Godot the same `--headless --log-file -s --fixed-fps 60` arguments.
 - **Tried.** `uv run scripts/test.py --test-filter test_promo_trailer.gd --skip-import` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `--test-filter 'test_promo_trailer.gd,test_rv_audio.gd' --skip-import --keep-going` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
+  On Apple silicon at `42b98d87` with the T6 navigation fix, the filtered trailer test passed once and then failed this assertion on the next run. Two consecutive filtered retries passed.
 - **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
-
-## T6 Trailer Take Stops at Chase on macOS
-
-- **Symptom.** `test_promo_trailer` fails T6 on the Mac: it records only `roof_open` and `chase` marks, then fails `T6 reaches 5`, `7`, `8` and `death`, plus the grab pose, third-person cut and grab-through-opening checks.
-- **Reproduction.** On macOS (Apple silicon) with Godot 4.7.2 at `7188e0d4` (T6 re-staged from the settled crash), run `uv run scripts/test.py --test-filter test_promo_trailer.gd`. It failed identically at `7188e0d4` alone and merged with the Python tooling branch on 2026-12-03. The re-staged take was verified on Windows.
-- **Tried.** Nothing beyond the two runs.
-- **Unknown.** Whether the crash settles into a different pose on the Mac (platform float differences like those that broke the road fingerprint before it was quantized), and where the take diverges after `chase`.
 
 ## Streaming Benchmark Leaks Objects at Shutdown
 

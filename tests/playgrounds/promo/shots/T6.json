@@ -17,7 +17,7 @@
   "cut_away": { "back": 12, "side": -5, "up": 4, "aim_up": 1.5, "fov": 64 },
   "timeline": [
     { "at": 0, "do": "wind", "tier": 0 },
-    { "at": 0, "do": "giant", "s": 355.5, "lateral": 5.1, "fade": false },
+    { "at": 0, "do": "giant", "s": 355.5, "lateral": 5.1, "walk_speed": 0.66, "fade": false },
     { "at": 0.85, "do": "eyes", "open": true, "seconds": 0.75 },
     { "at": 0.85, "do": "giant_wake" },
     { "at": 1.7, "do": "gaze", "target": "giant", "up": 9.0, "seconds": 0.95 },
