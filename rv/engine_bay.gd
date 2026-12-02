@@ -31,6 +31,10 @@ func take_damage(amount: float) -> void:
 	rv.take_damage(amount)
 func _process(_delta: float) -> void:
 	$EngineVisual.visible = installed_engine != null
-	EngineAppearance.apply($EngineVisual, installed_engine)
+	if installed_engine == null: return
+	var upgraded := installed_engine.model_id == "upgraded"
+	$EngineVisual/Standard.visible = not upgraded
+	$EngineVisual/Upgraded.visible = upgraded
+	EngineAppearance.apply($EngineVisual/Upgraded if upgraded else $EngineVisual/Standard, installed_engine)
 
 func allows_mount_at(_point: Vector3) -> bool: return false

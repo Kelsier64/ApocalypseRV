@@ -234,6 +234,18 @@ func check_session_energy(rv: Chassis) -> void:
 	rv.interior_requested.service = service_before
 	rv.energy.charging_enabled = true
 
+func check_bay_visual(bay: Node3D, model: String) -> void:
+	bay._process(0.0)
+	var visible_models := bay.get_node("EngineVisual").get_children().filter(
+		func(node: Node3D) -> bool: return node.is_visible_in_tree())
+	if model.is_empty():
+		check(visible_models.is_empty() and bay.get_node("Tray").is_visible_in_tree(), "Empty socket exposes the tray")
+		return
+	var loose: Item = load("res://props/engine_" + model + ".tscn").instantiate()
+	check(visible_models.size() == 1 and visible_models[0].scene_file_path == loose.get_node("Powerplant").scene_file_path,
+		"Installed and loose " + model + " engines share their model")
+	loose.free()
+
 func _run() -> void:
 	var world := Node3D.new()
 	world.set_meta("entity_domain", true)
@@ -284,6 +296,7 @@ func _run() -> void:
 	check(rv.get_node("TabletScreen").mount_support == rv.get_node("CraftingStation"), "Tabletop tablet depends on workstation")
 	var bay := rv.engine_bay
 	check(rv.get_engine().health == 450 and not bay.hatch_open, "Standard engine and closed hatch at start")
+	check_bay_visual(bay, "standard")
 	var incoming := add_engine(player, "upgraded", 257)
 	var old_id := rv.get_engine().id
 	check(rv.exchange_engine(player).contains("service hatch") and rv.get_engine().id == old_id, "Closed hatch rejects exchange")
@@ -299,12 +312,14 @@ func _run() -> void:
 	rv.handbrake = true
 	for i in range(5): player.add_item(ItemNames.WHEEL, false, "res://props/wheel.tscn")
 	check(rv.exchange_engine(player).contains("Installed") and rv.get_engine().id == incoming.id and rv.get_engine().health == 257, "Full inventory exchange is atomic")
+	check_bay_visual(bay, "upgraded")
 	check(player.inventory.active_item().state.engine.id == old_id, "Old engine remains in same slot")
 	check(not player.inventory.select_slot(1), "Large engine prevents slot switching")
 	check(rv.remove_engine(player).contains("inventory"), "Removal respects large item and capacity rules")
 	player.inventory.items.clear()
 	player.refresh_inventory()
 	check(rv.remove_engine(player).contains("Engine removed") and rv.get_engine() == null, "Engine becomes one carried item")
+	check_bay_visual(bay, "")
 	rv.take_damage(999)
 	check(not rv.set_engine_running(true) and level(rv, "engine") == 3, "Empty bay cannot start")
 	check(rv.store_player_item(player, 0), "Engine can enter shared warehouse")
