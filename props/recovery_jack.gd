@@ -251,9 +251,7 @@ func _physics_process(delta: float) -> void:
 		_finish_lift("Move beside the RV for the second lift." if _inverted_stage else "RV recovered.", true)
 		return
 	if not _released and upright >= (-0.82 if _inverted_stage else 0.70):
-		_released = true
-		_release_basis = ram.basis
-		_release_saddle_basis = saddle.basis
+		_begin_retraction()
 	if _released:
 		_set_extension(move_toward(_extension, 0.0, RETRACT_SPEED * delta))
 		if is_zero_approx(_extension):
@@ -282,7 +280,12 @@ func _physics_process(delta: float) -> void:
 		return
 	var rod := contact - ram.global_position
 	var gap := rod.length() - SADDLE_HEIGHT
-	if gap > MAX_EXTENSION + 0.10 or gap < MIN_EXTENSION or rod.normalized().dot(model.global_basis.y) < 0.45:
+	var direction := rod.normalized()
+	if gap > MAX_EXTENSION + 0.10 and is_equal_approx(_extension, MAX_EXTENSION) and impulse_speed > 0.0:
+		# At full stroke the saddle has fallen behind the hull as it rolls away.
+		_begin_retraction()
+		return
+	if gap > MAX_EXTENSION + 0.10 or gap < MIN_EXTENSION or direction.dot(model.global_basis.y) < 0.45:
 		_finish_lift("The jack lost its support point. Reposition and try again.")
 		return
 	_aim_ram(contact, surface.basis)
@@ -290,10 +293,14 @@ func _physics_process(delta: float) -> void:
 	_set_extension(clampf(minf(_pump_travel, gap), MIN_EXTENSION, MAX_EXTENSION))
 	var compression := maxf(0.0, _pump_travel - gap)
 	if compression <= 0.0: return
-	var direction := rod.normalized()
 	var contact_speed := ClimbMath.point_velocity(_vehicle, surface.origin).dot(direction)
 	var pressure := clampf(compression * 34.0 - contact_speed * 2.9, 0.0, 16.0)
 	_vehicle.apply_force(direction * _vehicle.mass * pressure, surface.origin - _vehicle.global_position)
+
+func _begin_retraction() -> void:
+	_released = true
+	_release_basis = ram.basis
+	_release_saddle_basis = saddle.basis
 
 func _aim_ram(contact: Vector3, shoe_basis: Basis, weight := 1.0) -> void:
 	var direction := ram.global_position.direction_to(contact)
