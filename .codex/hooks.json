@@ -5,8 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pwsh -NoProfile -File \"$(git rev-parse --show-toplevel)/scripts/agent/session-context.ps1\"",
-            "commandWindows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$(git rev-parse --show-toplevel)/scripts/agent/session-context.ps1\"",
+            "command": "git -c \"alias.aprv-hook=!uv run --no-python-downloads scripts/agent/session-context.py\" aprv-hook || exit 2",
             "timeout": 30,
             "statusMessage": "Loading ApocalypseRV context"
           }
@@ -19,8 +18,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pwsh -NoProfile -File \"$(git rev-parse --show-toplevel)/.codex/hooks/guard-patch.ps1\"",
-            "commandWindows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$(git rev-parse --show-toplevel)/.codex/hooks/guard-patch.ps1\"",
+            "command": "git -c \"alias.aprv-hook=!uv run --no-python-downloads scripts/agent/guard-edit.py --codex\" aprv-hook || exit 2",
+            "onFailure": "block",
             "timeout": 15,
             "statusMessage": "Checking game file edits"
           }
@@ -31,8 +30,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "pwsh -NoProfile -File \"$(git rev-parse --show-toplevel)/scripts/agent/check-staged.ps1\" -Hook -Codex",
-            "commandWindows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$(git rev-parse --show-toplevel)/scripts/agent/check-staged.ps1\" -Hook -Codex",
+            "command": "git -c \"alias.aprv-hook=!uv run --no-python-downloads scripts/agent/check-staged.py --hook --codex\" aprv-hook || exit 2",
+            "onFailure": "block",
             "timeout": 30,
             "statusMessage": "Checking pending commits"
           }
