@@ -112,7 +112,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	else:
 		content = BunkerContent.empty(InteriorProfiles.content_version(profile_id))
 		if populate_content and profile.content_rules != null:
-			if not InteriorContentGenerator.new(self).populate(content): return false
+			if not InteriorContentGenerator.new(self).populate(content, facility_sources): return false
 	for actor in entities.get_children():
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
 	if profile_id == &"bunker":

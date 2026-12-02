@@ -159,10 +159,13 @@ static func wall_bay(span: float, height: float, variant: int) -> Array[Dictiona
 static func table(size: Vector2) -> Array[Dictionary]:
 	var parts: Array[Dictionary] = []
 	_part(parts, Vector3(0, 0.85, 0), Vector3(size.x, 0.1, size.y), 1)
+	parts[-1].solid = true
 	_part(parts, Vector3(0, 0.78, 0), Vector3(size.x-0.12, 0.08, size.y-0.12))
+	parts[-1].solid = true
 	for x in [-size.x*0.4, size.x*0.4]:
 		for z in [-size.y*0.4, size.y*0.4]:
 			_part(parts, Vector3(x, 0.4, z), Vector3(0.065, 0.8, 0.065))
+			parts[-1].solid = true
 			_part(parts, Vector3(x, 0.035, z), Vector3(0.13, 0.07, 0.13), 4)
 		pipe(parts, Vector3(x, 0.2, -size.y*0.4), Vector3(x, 0.2, size.y*0.4), 0.023)
 	pipe(parts, Vector3(-size.x*0.4, 0.2, 0), Vector3(size.x*0.4, 0.2, 0), 0.023)
@@ -170,11 +173,17 @@ static func table(size: Vector2) -> Array[Dictionary]:
 
 static func bench() -> Array[Dictionary]:
 	var parts: Array[Dictionary] = []
-	for x in [-0.18, 0, 0.18]: _part(parts, Vector3(x, 0.46, 0), Vector3(0.16, 0.065, 2.5), 5)
-	for y in [0.67, 0.88]: _part(parts, Vector3(-0.25, y, 0), Vector3(0.065, 0.17, 2.5), 5)
+	for x in [-0.18, 0, 0.18]:
+		_part(parts, Vector3(x, 0.46, 0), Vector3(0.16, 0.065, 2.5), 5)
+		parts[-1].solid = true
+	for y in [0.67, 0.88]:
+		_part(parts, Vector3(-0.25, y, 0), Vector3(0.065, 0.17, 2.5), 5)
+		parts[-1].solid = true
 	for z in [-0.93, 0.93]:
 		_part(parts, Vector3(0, 0.23, z), Vector3(0.42, 0.46, 0.055))
+		parts[-1].solid = true
 		_part(parts, Vector3(-0.25, 0.66, z), Vector3(0.055, 0.61, 0.055))
+		parts[-1].solid = true
 		_part(parts, Vector3(0, 0.035, z), Vector3(0.56, 0.05, 0.16))
 		for y in [0.67, 0.87]: _bolt(parts, Vector3(-0.29, y, z), 0.025)
 	pipe(parts, Vector3(0, 0.28, -1.08), Vector3(0, 0.28, 1.08), 0.026)

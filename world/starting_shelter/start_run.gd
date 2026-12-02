@@ -121,7 +121,6 @@ func unbind_shelter() -> void:
 	shelter = null
 
 func begin_run(player: Node3D) -> String:
-	var tutorial := is_orientation_shelter()
 	if phase != "preparing": return "Journey already started"
 	var world := get_parent() as Node3D
 	if not world.get("play_ready") or not is_instance_valid(gate): return "World is preparing. Please wait."
@@ -133,7 +132,6 @@ func begin_run(player: Node3D) -> String:
 	if player.has_method("get_player_mode") and player.get_player_mode() != player.PlayerMode.NORMAL: return "Finish the current interaction first"
 	_set_phase("opening")
 	gate.move_to(true)
-	if tutorial_active(): get_node("Tutorial").departure_started()
 	return "Exit opening."
 
 func _remember_bay_gates() -> void:

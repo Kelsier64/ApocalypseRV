@@ -329,6 +329,63 @@ func clear_bag() -> void:
 	actor.inventory.active_slot = 0
 	actor.refresh_inventory()
 
+func check_corpse_preview_and_release() -> void:
+	const CORPSE := "res://props/corpse.tscn"
+	var corpse := make_item(CORPSE, actor.global_position + Vector3.RIGHT * 3.0) as CorpseProp
+	var id := corpse.persistent_id
+	await steps()
+	if not actor.add_prop_item(corpse, CORPSE):
+		check(false, "Pick up initialized remains")
+		corpse.queue_free()
+		return
+	corpse.queue_free()
+	if actor.enter_equipment_placement():
+		var preview := actor.placement.placing_equipment as CorpseProp
+		await steps()
+		var pickup := preview.get_node("PickupShape") as CollisionShape3D
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = pickup.shape
+		query.transform = pickup.global_transform
+		query.collision_mask = 2
+		var hits := preview.get_world_3d().direct_space_state.intersect_shape(query)
+		check(preview.initialized and not hits.any(func(hit): return hit.collider == preview),
+			"Deferred corpse preview setup leaves the pickup proxy out of layer 2 queries")
+		actor.cancel_equipment_placement()
+	else:
+		check(false, "Enter placement with carried remains")
+	var chassis := preload("res://rv/chassis.tscn").instantiate() as Chassis
+	chassis.position = actor.global_position + Vector3.RIGHT * 4.0
+	chassis.freeze = true
+	world.add_child(chassis)
+	var previous_velocity: Vector3 = actor.velocity
+	actor.velocity = Vector3.ZERO
+	actor.rv_support.rv = chassis
+	for turn_rate in [0.0, 1.2]:
+		chassis.linear_velocity = Vector3(4, 0, 1)
+		chassis.angular_velocity = Vector3.UP * turn_rate
+		var release_point: Vector3 = actor.held_item_node.global_position
+		var carrier := chassis.linear_velocity + chassis.angular_velocity.cross(release_point - chassis.global_position)
+		var toss := -actor.basis.z * 3.0
+		actor.drop_item()
+		var dropped := find_item(id) as CorpseProp
+		if dropped == null:
+			check(false, "Dropping held remains creates a world corpse")
+			break
+		dropped._initialize()
+		check(dropped.initialized and not dropped.bodies.is_empty() and dropped.bodies.values().all(
+			func(bone: PhysicalBone3D): return (bone.linear_velocity - toss).is_equal_approx(carrier)),
+			"All dropped corpse bones inherit release-point velocity at turn rate %s" % turn_rate)
+		var picked_up: bool = actor.add_prop_item(dropped, CORPSE)
+		dropped.queue_free()
+		if not picked_up:
+			check(false, "Pick the released remains back up")
+			break
+	actor.rv_support.clear()
+	actor.velocity = previous_velocity
+	chassis.queue_free()
+	clear_bag()
+	await steps()
+
 func right_mouse_event(pressed: bool) -> InputEventMouseButton:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_RIGHT
@@ -896,39 +953,45 @@ func check_san_food() -> void:
 	var energy_bar := "res://props/food/energy_bar.tscn"
 	var jerky := "res://props/food/beef_jerky.tscn"
 	var canned := "res://props/food/canned_food.tscn"
-	actor.survival.san = 13.0
+	var bar_definition := FoodCatalog.definition_for(energy_bar)
+	var jerky_definition := FoodCatalog.definition_for(jerky)
+	var canned_definition := FoodCatalog.definition_for(canned)
+	var initial_san := 13.0
+	actor.survival.san = initial_san
 	actor.add_item("Energy bar", false, energy_bar)
 	food_button(false)
 	food_button(true)
 	check(actor.consumables.using_item, "Energy bar can be eaten at full hunger when SAN is missing")
-	actor.consumables.advance(actor, 1.0)
+	actor.consumables.advance(actor, bar_definition.eat_seconds * 0.5)
 	food_button(false)
-	check(actor.survival.san == 13.0 and actor.inventory.items.size() == 1, "Interrupted snack leaves SAN and the inventory unchanged")
+	check(actor.survival.san == initial_san and actor.inventory.items.size() == 1, "Interrupted snack leaves SAN and the inventory unchanged")
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 25.0 and actor.survival.hunger == 100.0 and actor.inventory.items.is_empty(), "Energy bar restores 12 SAN on completion at full hunger")
+	actor.consumables.advance(actor, bar_definition.eat_seconds)
+	check(is_equal_approx(actor.survival.san, minf(100.0, initial_san + bar_definition.san_recovery)) and actor.survival.hunger == 100.0 and actor.inventory.items.is_empty(),
+		"Energy bar restores its configured SAN and consumes one item at full hunger")
 	actor.add_item("Beef jerky", false, jerky)
-	actor.survival.san = -5.0
+	var san_debt := -5.0
+	actor.survival.san = san_debt
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 3.0 and actor.inventory.items.is_empty(), "Jerky restores 8 SAN from below zero")
+	actor.consumables.advance(actor, jerky_definition.eat_seconds)
+	check(is_equal_approx(actor.survival.san, minf(100.0, san_debt + jerky_definition.san_recovery)) and actor.inventory.items.is_empty(), "Jerky restores its configured SAN from below zero")
 	actor.add_item("Energy bar", false, energy_bar)
-	actor.survival.san = 99.0
+	actor.survival.san = 100.0 - minf(bar_definition.san_recovery * 0.5, 1.0)
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
+	actor.consumables.advance(actor, bar_definition.eat_seconds)
 	check(actor.survival.san == 100.0 and actor.inventory.items.is_empty(), "Snack recovery caps SAN at 100")
 	actor.add_item("Canned food", false, canned)
-	actor.survival.san = 13.0
+	actor.survival.san = initial_san
 	food_button(false)
 	food_button(true)
 	check(not actor.consumables.using_item, "Missing SAN alone does not allow eating canned food")
 	actor.survival.hunger = 20.0
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 13.0 and actor.survival.hunger > 20.0 and actor.inventory.items.is_empty(), "Canned food still restores hunger only")
+	actor.consumables.advance(actor, canned_definition.eat_seconds)
+	check(actor.survival.san == initial_san and actor.survival.hunger > 20.0 and actor.inventory.items.is_empty(), "Canned food still restores hunger only")
 	food_button(false)
 	actor.survival.reset()
 	clear_bag()
@@ -2054,6 +2117,7 @@ func check_bed_rest() -> void:
 		await steps(6)
 		check(actor.get_player_mode() == actor.PlayerMode.NORMAL and not is_instance_valid(bed.occupant) and actor.is_on_floor(), "Damage wakes the player on the deck and releases the bed")
 		check(clock.elapsed_seconds - interrupt_time < 3600.0, "Waking early cancels the remaining time skip")
+		await check_forced_bed_exit(chassis, bed)
 	actor.exit_ui_mode()
 	actor.current_player_health = actor.max_player_health
 	actor.damage_cooldown = 0.0
@@ -2066,6 +2130,27 @@ func check_bed_rest() -> void:
 	rv.queue_free()
 	clock.queue_free()
 	await steps()
+
+func check_forced_bed_exit(chassis: Chassis, bed: Bed) -> void:
+	check(actor.begin_rest(bed).is_empty(), "Player can rest again after waking")
+	if not actor.sleep.active(): return
+	chassis.global_position += Vector3.RIGHT * 8.0
+	await steps(2)
+	bed.enabled = false
+	await steps(4)
+	check(not actor.sleep.active() and not is_instance_valid(bed.occupant) and actor.is_on_floor()
+		and actor.global_position.distance_to(bed.global_position) < 2.0,
+		"An inoperable bed releases the player onto the moved RV deck")
+	bed.enabled = true
+	check(actor.begin_rest(bed).is_empty(), "Player can use the restored bed")
+	if not actor.sleep.active(): return
+	chassis.global_position += Vector3.RIGHT * 8.0
+	await steps(2)
+	var resting_at: Vector3 = actor.global_position
+	bed.free()
+	await steps(4)
+	check(not actor.sleep.active() and not actor.in_ui_mode and actor.global_position.distance_to(resting_at) < 2.0,
+		"A freed bed releases rest at the current body location")
 
 func check_training_terminal_placement(wall: StaticBody3D) -> void:
 	var path := "res://equipment/training_terminal.tscn"
@@ -2187,6 +2272,7 @@ func run() -> void:
 	check_san_food()
 	check_timed_consumables()
 	await check_bed_rest()
+	await check_corpse_preview_and_release()
 	await check_compass()
 	await check_field_terminal()
 	await check_shortwave_radio(wall)

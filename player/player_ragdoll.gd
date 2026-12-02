@@ -199,6 +199,7 @@ func recovery_position() -> Vector3:
 	var collider: CollisionShape3D = player.body_collision_shape
 	var capsule: CapsuleShape3D = player.standing_collision_shape
 	var upright: Transform3D = player.standing_collision_transform
+	var standing_basis := Basis(Vector3.UP, player.global_rotation.y)
 	var sole_y := upright.origin.y - capsule.height * 0.5
 	var space := player.get_world_3d().direct_space_state
 	for candidate in candidates:
@@ -209,7 +210,7 @@ func recovery_position() -> Vector3:
 		var standing: Vector3 = hit.position + Vector3.UP * (0.035 - sole_y)
 		var query := PhysicsShapeQueryParameters3D.new()
 		query.shape = capsule
-		query.transform = Transform3D(player.global_basis, standing) * upright
+		query.transform = Transform3D(standing_basis, standing) * upright
 		query.collision_mask = player.collision_mask
 		query.exclude = [player.get_rid()]
 		if not space.intersect_shape(query, 1).is_empty(): continue

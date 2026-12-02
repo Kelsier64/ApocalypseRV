@@ -10,8 +10,8 @@ bottom_radius = 2.5
 height = 3.4
 radial_segments = 7
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_8m5gq"]
-size = Vector3(5, 3.4, 5)
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_tent"]
+points = PackedVector3Array(0, 1.7, 0, 0, -1.7, 2.5, 1.9545787, -1.7, 1.5587245, 2.4373198, -1.7, -0.55630233, 1.0847093, -1.7, -2.2524222, -1.0847093, -1.7, -2.2524222, -2.4373198, -1.7, -0.55630233, -1.9545787, -1.7, 1.5587245)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hbqxf"]
 albedo_color = Color(0.22, 0.17, 0.12, 1)
@@ -33,7 +33,7 @@ mesh = SubResource("CylinderMesh_ywtfo")
 [node name="@StaticBody3D@48" type="StaticBody3D" parent="@MeshInstance3D@46" unique_id=818550013]
 
 [node name="@CollisionShape3D@47" type="CollisionShape3D" parent="@MeshInstance3D@46/@StaticBody3D@48" unique_id=341369518]
-shape = SubResource("BoxShape3D_8m5gq")
+shape = SubResource("ConvexPolygonShape3D_tent")
 
 [node name="@MeshInstance3D@49" type="MeshInstance3D" parent="." unique_id=1292982119]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0.25, 0)

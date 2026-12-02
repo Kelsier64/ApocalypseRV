@@ -5,6 +5,7 @@ class_name OrientationRecovery
 var controller: Node
 var entry_snapshot: Dictionary = {}
 var _boundary := -1
+var _boundary_frame := -1
 var _entrance_evidence: Dictionary = {}
 var _entrance_pending := false
 var _stable_seconds := 0.0
@@ -60,11 +61,10 @@ func _observe_progress() -> void:
 		# boundary discards it; ordinary same-step progress must never replace it.
 		if _boundary >= 0: entry_snapshot.clear()
 		_boundary = next
+		_boundary_frame = Engine.get_physics_frames()
 		_entrance_evidence = evidence
 		_entrance_pending = entry_snapshot.is_empty()
-		# Run only after the native transaction has returned. The next physics
-		# tick is a fallback when a modal operation is still finishing.
-		tick.call_deferred()
+		_stable_seconds = 0.0
 	elif _entrance_pending and evidence != _entrance_evidence:
 		if next > 0:
 			# Optional references can finish together or in any order. Preserve
@@ -84,18 +84,21 @@ func tick(delta := 0.0) -> void:
 		return
 	if not controller._active_world() or _world().get("play_ready") != true: return
 	_observe_progress()
+	if not _entrance_pending or not entry_snapshot.is_empty(): return
 	var checkpoint := _checkpoint()
 	var player: Node = _world().get_node_or_null("Player")
 	var vehicle: Chassis = controller.designated_rv()
-	if checkpoint == null or checkpoint.loading or player == null or vehicle == null: return
+	if checkpoint == null or checkpoint.loading or player == null or vehicle == null:
+		_stable_seconds = 0.0
+		return
 	if player.settings_open or player.get_player_mode() not in [player.PlayerMode.NORMAL, player.PlayerMode.UI] or not controller.get_parent().save_block_reason().is_empty():
 		_stable_seconds = 0.0
 		return
 	if vehicle.linear_velocity.length() > 0.25 or vehicle.angular_velocity.length() > 0.1:
 		_stable_seconds = 0.0
 		return
-	_stable_seconds += delta if delta > 0.0 else get_physics_process_delta_time()
-	if not _entrance_pending or not entry_snapshot.is_empty(): return
+	if Engine.get_physics_frames() != _boundary_frame:
+		_stable_seconds += delta
 	if _stable_seconds < 0.5: return
 	# Checkpoint also rejects terrain/navigation publication, POI transitions,
 	# previews, grabs and every native vehicle operation. Never write the file.

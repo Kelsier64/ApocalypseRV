@@ -74,9 +74,9 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - When players are indoors, the outdoor world continues to operate normally: RV continues to consume fuel and electricity, and external threats do not pause. Chunk streaming is centered on the entrance location.
 - Audio follows the active listening world. Interiors provide profile-specific reverb and may supply a room tone.
 - Indoors is another world, and monsters do not cross doors to chase out or in. Encounters with Black apparition indoors are described in [enemies](enemies.md#white-apparition-and-black-apparition).
-- Press E at the interior exit to return outdoors. The manager tries the return marker and a short series of positions outward from it, checking ground and player clearance. If all fail, it raises the marker position as a fallback.
+- Press E at the interior exit to return outdoors. The manager tries the return marker and a short series of positions outward from it, checking ground and player clearance. It also checks a higher fallback with the same ground and clearance tests. If every landing is blocked, the player stays indoors and can retry the exit.
 - Press M to toggle the map, Page Up/Page Down to switch floors. The map only shows visited rooms, connections between rooms, and stairs.
-- When re-entering the same instance, the room configuration, remaining supplies, contents of supply boxes, living monsters, and player left items are the same as when leaving. No restocking occurs, and dead monsters do not respawn.
+- When re-entering the same instance, the room configuration, remaining supplies, living monsters, and items left by the player are the same as when leaving. No restocking occurs, and dead monsters do not respawn.
 - Saving is not possible with F6 indoors, see [saves](saves.md#when-saving-and-loading-are-available).
 
 ### Random military bunker
@@ -142,9 +142,9 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - When entering, create a `own_world_3d` of `SubViewport`, and assemble `PoiInterior` inside. Only after assembly is complete does the player node move in. Outdoor world nodes remain unchanged.
 - Indoor view is displayed through the root window's `TextureRect`, and input is forwarded to the child window. When the indoor setting menu is opened, the composite layer is raised to a level above the menu.
 - When switching between connected indoor areas, save the current indoor area first, and keep its view until the next indoor area is ready. The way back is recorded in `_route_stack`, and when leaving, retrieve it layer by layer.
-- If the transition exceeds `transition_timeout_ms`, the player dies, or the assembly fails, go to `cancel_transition`: if already inside, save the indoor state, put the player back outdoors, and clear the temporarily built windows.
+- If the transition exceeds `transition_timeout_ms`, the player dies, or the assembly fails, go to `cancel_transition`: save the current visit if a transition was leaving a complete interior. Return outdoors if the landing is clear. If it is blocked, resume the source interior with the original return route.
 - A final exit to the outdoors waits one process frame for deferred deaths and pickups before writing the interior snapshot to `saved_instances`. Viewport retirement waits for an outstanding navigation bake.
-- The saved ID of a sub-instance is composed of the upper-level ID with a suffix (see `enter_link` and `_stair_child_id`). Changing the suffix will cause mismatched sub-instances that have been explored.
+- The saved ID of a sub-instance is composed of the upper-level ID with a suffix (see `enter_link` and `_stair_child_id`). First-time linked interiors derive their seed from the active parent layout, including when that layout came from a save.
 
 ### Indoor assembly
 
@@ -153,7 +153,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - **Configuration**: Use the saved configuration as is, never re-draw. Adding new room types or changing weights will not affect visited instances. `InteriorLayout.validate` checks room type version, floor, overlap, door interface alignment and connectivity. Unqualified configurations are rejected.
 - **Room Type**: Parse with ID plus `content_version`. The position of door interfaces is only taken from markers in the room scene. Adding a normal room type only requires adding the scene and resources, no need to modify the generator.
 - **Profile**: `InteriorProfiles.get_profile` only recognizes registered IDs, saved data cannot specify any resources. Staircases and hallways without light poles are passive profiles, no content is placed.
-- **Navigation**: Baking source is static collision. After baking, publish a grid that will no longer change, wait for navigation areas and maps to synchronize, then confirm that each room can be reached from the entrance. Re-bake after placing supply boxes.
+- **Navigation**: Baking source is static collision. After baking, publish a grid that will no longer change, wait for navigation areas and maps to synchronize, then confirm that each room can be reached from the entrance.
 - **Content randomness.** The shared generator loads the rules attached to each active interior profile. Layout, supply draws, placement and encounters use seed-derived streams. Dark rooms and service access also use the layout seed.
 - **Content is placed only once**: Instances with saved data only restore, do not call `populate`; empty instances remain empty upon revisit.
 - **Item ownership.** Indoor actors belong to the interior's `WorldEntities`. The player node and its inventory travel across the transition.
@@ -165,7 +165,7 @@ Bunker and Megashelter content snapshots use version 2. Return visits restore lo
 
 - [Procedural furniture](../../world/instances/bunker_room_furniture.gd) assembles perimeter rows for `hall_01` (command), `hall_02` (mechanical and filtration), `hall_03` (evacuation living area), `large_01` (storage), and `large_02` (repair workshop). It uses the saved layout seed and room ID, checks every socket before sealing, and leaves the central aisle open. The other eleven room scenes keep their authored furniture.
 - `oil_drum_group(room)` returns the generated static drum bodies in row order. Storage and mechanical rooms each have a three-drum group. Callers can use each body's transform or remove an individual body when placing an encounter.
-- [Facility placement](../../world/instances/bunker_facility_placement.gd) fits wall-mounted ventilators, speakers, terminals, and pipes against room geometry with the same placement rules. Candidates reserve all socket approaches before sealing and use the saved bunker seed and room ID. [Lighting faults](../../world/instances/bunker_lighting.gd) use the same room identity and an authored light path.
+- [Facility placement](../../world/instances/bunker_facility_placement.gd) fits wall-mounted ventilators, speakers, terminals, and pipes against room geometry with the same placement rules. Candidates reserve all socket approaches before sealing and use the saved bunker seed and room ID. The content generator keeps the drop path below each leaking pipe clear. [Lighting faults](../../world/instances/bunker_lighting.gd) use the same room identity and an authored light path.
 - Each bunker owns one [facility scheduler](../../world/instances/bunker_facility.gd). At runtime it draws an interval and picks a nearby placed source that can perform a cue. The [settings resource](../../world/instances/bunker_facility_settings.tres) supplies timing and sound levels. Fan rotation, a PA activity indicator, a moving pipe collar, and visible drops or clamps accompany the spatial sounds. Events route through `Exterior` and the bunker's profile reverb. Facility motion and scheduling are transient.
 
 - Each bunker furniture scene assigns a [`PoiFurniturePlacement`](../../world/poi_kit/poi_furniture_placement.gd) resource to its root's `placement` metadata. It declares wall-backed, free-standing, wall-mounted, or ceiling-hung placement, the local occupied bounds, the usable face, front clearance, and row spacing. Coordinates are in metres with +Y up and +Z as the default front. A room fixture can declare scene-relative `hanging_parts` for flexible meshes that may dangle. Their doorway occupancy still applies.
@@ -176,4 +176,4 @@ Bunker and Megashelter content snapshots use version 2. Return visits restore lo
 
 ### Saving
 
-F6 saves `PoiInstanceManager.saved_instances` into the checkpoint's `poi` field and `WorldGenerator.outdoor_sites` into the `outdoor_sites` field. `CheckpointSchema.poi_error` checks each instance's configuration, exploration records, content, and supply boxes according to `layout.profile`. The overall rules for saving are seen in [saves](saves.md).
+F6 saves `PoiInstanceManager.saved_instances` into the checkpoint's `poi` field and `WorldGenerator.outdoor_sites` into the `outdoor_sites` field. `CheckpointSchema.poi_error` checks each instance's configuration, exploration records, and content according to `layout.profile`. The overall rules for saving are seen in [saves](saves.md).

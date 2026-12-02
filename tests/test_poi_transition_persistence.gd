@@ -55,6 +55,7 @@ func _enter(id: String, seed_value := 913) -> bool:
 
 func _check_local_black_apparition() -> void:
 	# Seed 2 generates two apparitions. Keep the player inactive while comparing snapshots.
+	manager.interior_factory = Callable()
 	var id := "black-apparition-transition"
 	const SEED := 2
 	if not await _enter(id, SEED): return
@@ -178,6 +179,49 @@ func _eat_interior_food() -> void:
 	check(player.inventory.items.size() == count and not player.inventory.items.any(func(record): return record.state.id == identity), "POI food is consumed exactly once through the real eating path")
 	check(player.survival.capture() == {"hunger": 40.0, "starvation_elapsed": 0.0, "san": -13.5}, "Eating inside POI restores hunger and clears starvation while preserving SAN debt")
 
+func _box(center: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	body.add_child(collider)
+	body.position = center
+	arena.add_child(body)
+	return body
+
+
+func _check_blocked_return() -> void:
+	manager.interior_factory = func(): return SmallInterior.new()
+	if not await _enter("blocked-return"): return
+	var marker := building.get_node("ReturnPoint") as Marker3D
+	var block := _box(marker.position + Vector3.UP * 3.0, Vector3(2, 6.0, 12))
+	await physics_frame
+	await physics_frame
+	manager.leave()
+	manager.cancel_transition("Injected blocked exit cancellation")
+	await process_frame
+	check(manager.state == PoiInstanceManager.State.INDOOR and player.get_parent() == manager.interior and not player.in_ui_mode,
+		"Cancellation also resumes the original interior when its exterior landing is blocked")
+	await manager.leave()
+	await physics_frame
+	check(manager.state == PoiInstanceManager.State.INDOOR and player.get_parent() == manager.interior and not player.in_ui_mode,
+		"Blocked return keeps the indoor player in control on the first physics step")
+	block.queue_free()
+	await physics_frame
+	await physics_frame
+	await manager.leave()
+	await physics_frame
+	check(player.get_parent() == arena, "Exit can be retried after the return landing clears")
+	var collider := player.get_node("CollisionShape3D") as CollisionShape3D
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = collider.shape
+	query.transform = collider.global_transform
+	query.exclude = [player.get_rid()]
+	check(arena.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(),
+		"First physics step after leaving has player collision clearance")
+
+
 func _run() -> void:
 	arena = Node3D.new()
 	arena.name = "PoiTransitionArena"
@@ -196,6 +240,9 @@ func _run() -> void:
 	arena.add_child(building)
 	root.add_child(arena)
 	current_scene = arena
+	_box(Vector3(175, -0.5, 0), Vector3(420, 1, 200))
+	await physics_frame
+	await physics_frame
 	player.set_physics_process(false)
 	# Transitions re-enable physics; keep this persistence fixture deterministic.
 	player.process_mode = Node.PROCESS_MODE_DISABLED
@@ -216,6 +263,7 @@ func _run() -> void:
 	check(manager.saved_instances["exit-cancel"] == preserved, "Failed entry keeps the prior saved interior")
 	await _retired("failed entry")
 	manager.transition_timeout_ms = 60000
+	await _check_blocked_return()
 	await _check_local_black_apparition()
 	await MEGASHELTER.run(self, arena, manager, player, check)
 	await _retired("megashelter exit")

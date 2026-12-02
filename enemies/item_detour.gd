@@ -96,7 +96,9 @@ func _hits_fixed_item(space: PhysicsDirectSpaceState3D, query: PhysicsShapeQuery
 	for hit in space.intersect_shape(query, 8):
 		var owner := hit.collider as Node
 		while owner != null:
-			if owner is Item: return owner.is_fixed and not owner.presentation_only and owner.get_connected_rv() == null
+			if owner is Item:
+				if owner.is_fixed and not owner.presentation_only and owner.get_connected_rv() == null: return true
+				break
 			owner = owner.get_parent()
 	return false
 

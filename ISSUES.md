@@ -19,7 +19,7 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 ## T1 Trailer Silent Driving Check Can Fail
 
 - **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
-- **Reproduction.** The full `uv run scripts/test.py --keep-going` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs. It also failed alone in Windows CI run 46942086444 on `6fc07f31` (PR #100 head, `test_promo_trailer` took 146 s), while the run on `6962254d` passed.
+- **Reproduction.** The full `uv run scripts/test.py --keep-going` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs. It also failed alone in the first two Windows CI runs after the Python runner landed: 46942086444 on `6fc07f31` (PR #100 head, 146 s) and 46948800699 on `3cdd8f43` (105 s). The run on `6962254d` with the PowerShell runner passed, and the same check passed in the Mac full run on the Python runner. Both runners pass Godot the same `--headless --log-file -s --fixed-fps 60` arguments.
 - **Tried.** `uv run scripts/test.py --test-filter test_promo_trailer.gd --skip-import` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `--test-filter 'test_promo_trailer.gd,test_rv_audio.gd' --skip-import --keep-going` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
 - **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
 
@@ -65,6 +65,13 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Reproduction.** No stable reproduction steps yet, reproduce before fixing.
 - **Tried.** None.
 - **Unknown.** Reasons for each.
+
+## Mile End Furniture Has Overlapping Finish Faces
+
+- **Symptom.** The Mile End shelf shows contrasting slivers across its end panel, and the workbench shows dark squares on the tabletop where the legs meet it.
+- **Reproduction.** Render `res://world/roadside_pois/mile_end/station.tscn` with `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/mile_end/station.tscn --call 'configure,2,true' --eye '0.1,1.7,-2.2:2.8,0.95,-4.3'` for the store. Use `--call 'configure,0,true' --eye '1,1.7,-1.8:3.5,0.95,-3.3'` for the workshop. Observed on Godot 4.7.2 at `ed786036` with the audit B wall-clearance fix.
+- **Tried.** Confirmed the furniture clears the side wall after the fix. The shelf boards still share an outer plane with the end panels, and the table legs share the tabletop's upper plane.
+- **Unknown.** How much the artifacts flicker while moving through the shop.
 
 ## Existing POI's appearance and collision do not match
 

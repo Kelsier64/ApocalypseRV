@@ -1,7 +1,32 @@
 extends RefCounted
 ## Small deterministic sample plus one real manager visit/revisit.
 
+static func _check_canteen_collision(tree: SceneTree, arena: Node3D, check: Callable) -> void:
+	var room := preload("res://world/poi_kit/rooms/megashelter/canteen.tscn").instantiate() as PoiRoom
+	room.position = Vector3.UP * 50.0
+	arena.add_child(room)
+	await tree.physics_frame
+	await tree.physics_frame
+	var space := room.get_world_3d().direct_space_state
+	var table_size := Vector2(2.8, 1.0)
+	var table := Vector3(-room.footprint.x * 0.5 + 2.4, 0, -room.footprint.y * 0.5 + 2.1)
+	var leg := room.to_global(table + Vector3(-table_size.x * 0.4, 0.4, table_size.y * 0.4))
+	var leg_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(leg - Vector3.RIGHT * 0.25, leg + Vector3.RIGHT * 0.25))
+	check.call(not leg_hit.is_empty(), "Canteen table has solid legs below its top")
+	var bench := room.global_transform * Transform3D(Basis(Vector3.UP, PI * 0.5), table + Vector3.BACK * 0.9)
+	var front := bench * Vector3(0.35, 0.65, 0)
+	var open_seat := bench * Vector3(0, 0.65, 0)
+	var back := bench * Vector3(-0.35, 0.65, 0)
+	check.call(space.intersect_ray(PhysicsRayQueryParameters3D.create(front, open_seat)).is_empty(), "Air above the canteen bench seat is clear")
+	check.call(not space.intersect_ray(PhysicsRayQueryParameters3D.create(open_seat, back)).is_empty(), "Canteen bench backrest blocks the ray")
+	var seat := bench * Vector3(0, 0.46, 0)
+	check.call(not space.intersect_ray(PhysicsRayQueryParameters3D.create(seat - Vector3.FORWARD * 0.35, seat)).is_empty(),
+		"Canteen bench retains a solid seat")
+	room.free()
+
+
 static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, check: Callable) -> void:
+	await _check_canteen_collision(tree, arena, check)
 	var profile := InteriorProfiles.get_profile(&"megashelter")
 	check.call(profile != null and profile.validate().is_empty(), "Megashelter profile is registered and validates its authored modules")
 	check.call(InteriorProfiles.get_profile(&"bunker") != null and InteriorProfiles.get_profile(&"unknown") == null, "Interior registry keeps bunker and rejects unknown profiles")

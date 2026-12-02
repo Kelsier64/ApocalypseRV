@@ -63,8 +63,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func save_world(world: Node, path: String) -> bool:
 	var data := capture_world(world)
-	if data.is_empty(): return false
-	return write_checkpoint(path, data)
+	if data.is_empty() or not write_checkpoint(path, data): return false
+	# The route sample is transient. Resume both sides of a checkpoint on the
+	# next physics sample, using the same saved player position.
+	var pressure := world.get_node_or_null("DeviationPressure") as DeviationPressure
+	if pressure != null: pressure.resample_next_tick()
+	return true
 
 func capture_world(world: Node, include_retry := true, allow_tutorial_ui := false) -> Dictionary:
 	last_error = {}

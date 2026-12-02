@@ -11,7 +11,6 @@ var bed: Bed
 var clock: WorldClock
 var capsule := CapsuleShape3D.new()
 var _entry_local := Vector3.ZERO
-var _exit_position := Vector3.ZERO
 var _exit_yaw := 0.0
 var _wake_requested := false
 var _skip_end := 0.0
@@ -47,7 +46,6 @@ func begin(player: Node3D, target: Bed) -> String:
 	bed.occupant = player
 	clock = _owning_clock(player)
 	_entry_local = entry_local
-	_exit_position = player.global_position
 	_exit_yaw = player.global_rotation.y
 	player.crouching = false
 	player.rv_support.clear()
@@ -83,13 +81,18 @@ func handle_input(player: Node3D, event: InputEvent) -> void:
 func advance(player: Node3D, delta: float) -> float:
 	if not active(): return delta
 	if not is_instance_valid(bed) or not bed.can_operate():
-		if is_instance_valid(bed): _update_exit(player)
-		player.exit_ui_mode()
+		var exit := _bed_exit(player, true)
+		if not exit.is_finite():
+			var frame := Transform3D(Basis(Vector3.UP, _exit_yaw), player.global_position)
+			var nearby := [Vector3.ZERO, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
+			exit = _find_exit(player, frame, nearby, [player.get_rid()])
+		_stand_up(player, exit if exit.is_finite() else player.global_position)
 		return delta
 	if _wake_requested:
 		_wake_requested = false
-		if _update_exit(player):
-			player.exit_ui_mode()
+		var exit := _bed_exit(player, false)
+		if exit.is_finite():
+			_stand_up(player, exit)
 			return delta
 		_status.text = "Clear the aisle to get up"
 	player.global_transform = bed.get_node("RestPose").global_transform.orthonormalized()
@@ -127,27 +130,35 @@ func end(player: Node3D) -> void:
 	_layer.hide()
 	_layer.queue_free()
 	_layer = null
-	player.global_transform = Transform3D(Basis(Vector3.UP, _exit_yaw), _exit_position)
-	player.camera.rotation = Vector3.ZERO
 	player._apply_body_collision()
+
+func _stand_up(player: Node3D, position: Vector3) -> void:
+	player.global_transform = Transform3D(Basis(Vector3.UP, _exit_yaw), position)
+	player.camera.rotation = Vector3.ZERO
+	player.exit_ui_mode()
 	player.reset_physics_interpolation()
 
-func _update_exit(player: Node3D) -> bool:
+func _bed_exit(player: Node3D, forced: bool) -> Vector3:
+	if not is_instance_valid(bed) or not bed.is_inside_tree(): return Vector3.INF
 	var side := signf(_entry_local.x)
 	if side == 0.0: side = 1.0
 	var candidates := [_entry_local, Vector3(side * 0.93, 0.0, 0.0), Vector3(side * 0.93, 0.0, -0.65), Vector3(side * 0.93, 0.0, 0.65)]
+	if forced:
+		candidates.append_array([Vector3(-side * 0.93, 0.0, 0.0), Vector3(-side * 0.93, 0.0, -0.65), Vector3(-side * 0.93, 0.0, 0.65)])
+	return _find_exit(player, bed.global_transform, candidates, [player.get_rid(), bed.get_rid()])
+
+func _find_exit(player: Node3D, frame: Transform3D, candidates: Array, excluded: Array[RID]) -> Vector3:
+	var sole: float = (player.standing_collision_shape as CapsuleShape3D).height * 0.5 - player.standing_collision_transform.origin.y
 	for offset: Vector3 in candidates:
-		var point := bed.to_global(offset)
-		var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.35, point - Vector3.UP * 0.65, player.collision_mask, [player.get_rid(), bed.get_rid()])
+		var point := frame * offset
+		var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.35, point - Vector3.UP * 0.65, player.collision_mask, excluded)
 		var ground: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
 		if ground.is_empty() or ground.normal.dot(Vector3.UP) < 0.7: continue
-		var sole: float = (player.standing_collision_shape as CapsuleShape3D).height * 0.5 - player.standing_collision_transform.origin.y
 		var standing: Vector3 = ground.position + Vector3.UP * (sole + 0.025)
 		var pose := Transform3D(Basis(Vector3.UP, _exit_yaw), standing)
 		if _volume_clear(player, player.standing_collision_shape, pose * player.standing_collision_transform):
-			_exit_position = standing
-			return true
-	return false
+			return standing
+	return Vector3.INF
 
 func _volume_clear(player: Node3D, shape: Shape3D, pose: Transform3D) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()

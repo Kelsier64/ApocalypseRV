@@ -24,7 +24,10 @@ func _init(inside: Node3D) -> void:
 	_placement = Placement.new(inside, _positions)
 
 
-func populate(content: Dictionary) -> bool:
+func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) -> bool:
+	for source in facility_sources:
+		if source.kind == BunkerFacilityProp.Kind.PIPE:
+			_placement.occupied.append(source.drop_clearance(source.global_transform))
 	var eligible := eligible_rooms(_inside.layout, _inside.profile)
 	var distances := InteriorLayout.distances(_inside.layout)
 	eligible.sort_custom(func(a: int, b: int) -> bool:
