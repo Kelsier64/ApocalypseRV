@@ -190,12 +190,12 @@ position = Vector3(0, 0.4, 0)
 shape = SubResource("r2")
 
 [node name="LeftFrame" type="MeshInstance3D" parent="."]
-position = Vector3(-1.35, -0.06, 0)
+position = Vector3(-0.94, -0.06, 0)
 mesh = SubResource("r3")
 material_override = ExtResource("metal")
 
 [node name="LeftFrameCollision" type="CollisionShape3D" parent="."]
-position = Vector3(-1.35, -0.06, 0)
+position = Vector3(-0.94, -0.06, 0)
 shape = SubResource("r4")
 
 [node name="LeftOutrigger0" type="MeshInstance3D" parent="."]
@@ -224,12 +224,12 @@ mesh = SubResource("r9")
 material_override = ExtResource("dark")
 
 [node name="RightFrame" type="MeshInstance3D" parent="."]
-position = Vector3(1.35, -0.06, 0)
+position = Vector3(0.94, -0.06, 0)
 mesh = SubResource("r10")
 material_override = ExtResource("metal")
 
 [node name="RightFrameCollision" type="CollisionShape3D" parent="."]
-position = Vector3(1.35, -0.06, 0)
+position = Vector3(0.94, -0.06, 0)
 shape = SubResource("r11")
 
 [node name="RightOutrigger0" type="MeshInstance3D" parent="."]

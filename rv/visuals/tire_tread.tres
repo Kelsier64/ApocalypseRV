@@ -1,0 +1,6 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+albedo_color = Color(0.14, 0.14, 0.132, 1)
+metallic_specular = 0.09
+roughness = 0.97

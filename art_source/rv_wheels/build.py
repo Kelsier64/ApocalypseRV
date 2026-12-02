@@ -1,5 +1,5 @@
 """Build the WAYFARER service wheel and the right-hand wheel housing in Blender."""
-from math import atan2, cos, pi, radians, sin, tau
+from math import atan2, cos, hypot, pi, radians, sin, tau
 from pathlib import Path
 import sys
 
@@ -26,10 +26,10 @@ def finish(name, color, metal, roughness):
     return mat
 
 
-rubber = finish("Graphite sidewall", (.037, .042, .043), 0, .83)
-tread = finish("Road scrub", (.049, .053, .052), 0, .92)
-steel = finish("Bead blasted pewter", (.33, .325, .289), .56, .50)
-lip = finish("Worn rolled edge", (.42, .425, .389), .67, .42)
+rubber = finish("Charcoal rubber", (.009, .009, .008), 0, .94)
+tread = finish("Dusty running face", (.026, .024, .020), 0, .97)
+steel = finish("Service grey enamel", (.13, .14, .13), .35, .82)
+lip = finish("Exposed rolled steel", (.24, .23, .20), .64, .58)
 iron = finish("Phosphate hardware", (.087, .096, .094), .66, .51)
 liner = finish("Underbody coating", (.040, .049, .048), .12, .91)
 paint = finish("Oxidized green enamel", (.066, .137, .117), .32, .70)
@@ -84,6 +84,15 @@ class Skin:
         for face in mesh.polygons:
             face.use_smooth = True
             axis = max(range(3), key=lambda i: abs(face.normal[i]))
+            if mesh.materials[face.material_index] == rubber:
+                points = [mesh.vertices[mesh.loops[i].vertex_index].co for i in face.loop_indices]
+                angles = [atan2(p.z, p.y) / tau for p in points]
+                wraps = max(angles) - min(angles) > .5
+                for i, p, angle in zip(face.loop_indices, points, angles):
+                    # Circumferential scuffs follow the sidewall across the UV seam.
+                    u = angle + 1 if wraps and angle < 0 else angle
+                    uv.data[i].uv = (u * 2, hypot(p.y, p.z) * 3.5)
+                continue
             for i in face.loop_indices:
                 point = mesh.vertices[mesh.loops[i].vertex_index].co
                 uv.data[i].uv = (point[(axis + 1) % 3], point[(axis + 2) % 3])
@@ -112,52 +121,41 @@ def turned(skin, profile, mat, segments=48, center=(0, 0), closed=True):
 
 
 def tire(skin):
-    # The bead seats under the rolled lip. The shoulder steps down from the tread.
-    profile = [(.145, .273), (.170, .273), (.178, .291), (.184, .303),
-               (.187, .305), (.187, .308), (.184, .310), (.186, .313),
-               (.197, .355), (.198, .366), (.200, .369), (.198, .373),
-               (.200, .383), (.195, .409), (.188, .434),
-               (.177, .453), (.161, .470), (.138, .480), (.104, .484), (0, .486)]
+    # The bead overlaps the rolled flange. Leave one raised rub strip on the sidewall.
+    profile = [(.145, .250), (.170, .250), (.180, .272), (.188, .303),
+               (.196, .340), (.200, .362), (.200, .371), (.196, .376),
+               (.193, .395), (.188, .414), (.178, .439), (.165, .455),
+               (.142, .471), (.104, .480), (.050, .484), (0, .484)]
     turned(skin, profile + [(-x, r) for x, r in reversed(profile[:-1])], rubber)
-    # Four staggered rows of chamfered blocks. Outer rows wrap down the shoulder.
-    for row, (left, right) in enumerate([(-.171, -.088), (-.080, -.005),
-                                          (.005, .080), (.088, .171)]):
-        for pitch in range(32):
-            angle = tau / 32 * (pitch + (0, .39, .12, .58)[row])
-            footprint = [(-1,-.63), (-.68,-1), (.70,-1), (1,-.68),
-                         (1,.66), (.65,1), (-.66,1), (-1,.66)]
-            rings = []
-            for inset, height in [(1, -.017), (1, -.003), (.91, 0)]:
-                points = []
-                for u, v in footprint:
-                    x = (left+right)/2 + u*(right-left)/2*inset
-                    radius = .500 - .022 * (abs(x)/.171)**4 + height
-                    skew = u * (.023 if row in (0, 2) else -.023)
-                    points.append(polar(x, radius, angle + skew + v*.074*inset))
-                rings.append(skin.loop(points))
-            skin.face(rings[0], rubber)
-            skin.bridge(rings[0], rings[1], rubber)
-            skin.bridge(rings[1], rings[2], tread)
-            skin.face(rings[2], tread)
-            if row in (0, 3):
-                # Extend each outside block down the shoulder. The foot tapers into
-                # the sidewall and the upper end keys underneath the tread block.
-                side = -1 if row == 0 else 1
-                shoulder = []
-                for x, r, sweep, half_width in [
-                    (.162, .474, 0, .061), (.180, .456, .012, .055),
-                    (.192, .429, .028, .045), (.196, .414, .043, .027)
-                ]:
-                    a = angle - .017 + side*sweep
-                    shoulder.append(skin.loop([
-                        polar(side*(x-.004), r, a-half_width),
-                        polar(side*(x+.004), r, a-half_width*.87),
-                        polar(side*(x+.004), r, a+half_width*.87),
-                        polar(side*(x-.004), r, a+half_width)]))
-                skin.face(shoulder[0], rubber)
-                for a,b in zip(shoulder, shoulder[1:]):
-                    skin.bridge(a,b,rubber)
-                skin.face(shoulder[-1], rubber)
+    # Each lug crosses half the running face and turns down the shoulder in one piece.
+    # Sections describe (face x/radius, buried root x/radius, angular sweep, half-width).
+    sections = [(.009, .498, .009, .481, -.070, .065),
+                (.028, .500, .028, .481, -.060, .105),
+                (.098, .496, .098, .478, -.015, .107),
+                (.147, .486, .140, .468,  .044, .105),
+                (.177, .465, .162, .450,  .069, .100),
+                (.194, .439, .175, .430,  .077, .096),
+                (.199, .413, .186, .405,  .089, .072),
+                (.195, .399, .188, .395,  .101, .046)]
+    for side in (-1, 1):
+        for pitch in range(20):
+            angle = tau / 20 * (pitch + (.5 if side > 0 else 0))
+            previous = None
+            for x, radius, root_x, root_radius, sweep, width in sections:
+                a = angle + sweep
+                ring = skin.loop([polar(side*root_x, root_radius, a-width),
+                                  polar(side*x, radius, a-width+.009),
+                                  polar(side*x, radius, a+width-.009),
+                                  polar(side*root_x, root_radius, a+width)])
+                if previous is None:
+                    skin.face(ring, rubber)
+                else:
+                    for edge in range(4):
+                        nxt = (edge + 1) % 4
+                        surface = tread if edge == 1 and x <= .177 else rubber
+                        skin.face([previous[edge], previous[nxt], ring[nxt], ring[edge]], surface)
+                previous = ring
+            skin.face(previous, rubber)
 
 
 def pressed_disc(skin):
@@ -193,6 +191,7 @@ def pressed_disc(skin):
 def wheel():
     skin = Skin()
     tire(skin)
+    rim_start = len(skin.points)
     barrel = [(-.173,.279), (-.173,.268), (-.165,.261), (-.149,.256),
               (-.104,.249), (-.075,.239), (.082,.239), (.108,.249),
               (.155,.257), (.168,.262), (.175,.270), (.175,.279),
@@ -217,6 +216,10 @@ def wheel():
     center = (.246*cos(.34), .246*sin(.34))
     turned(skin, [(-.139,.008),(-.156,.009),(-.168,.005),(-.174,.005)],
            rubber, 10, center, closed=False)
+    # Keep the original service rim diameter when fitted to the taller casing.
+    rim_scale = 1.40 / 1.52
+    skin.points[rim_start:] = [(x, y*rim_scale, z*rim_scale)
+                               for x, y, z in skin.points[rim_start:]]
     return skin.bake("Service wheel")
 
 
