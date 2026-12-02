@@ -174,7 +174,7 @@ func _physics_process(delta: float) -> void:
 	if workshop != null and workshop.configured: workshop.tick()
 	_tick_workshop_entry()
 	_ensure_recovery()
-	recovery.tick()
+	recovery.tick(delta)
 	_tick_departure(delta)
 
 func _tick_workshop_entry() -> void:
