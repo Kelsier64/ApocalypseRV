@@ -1,6 +1,6 @@
 # WAYFARER RV Model Prototype
 
-Cream white window frames/roof, deep green body, orange maintenance markings. Uses Godot native MeshInstance3D, shared materials and transparent glass, no external model dependencies.
+Cream white window frames/roof, deep green body, orange maintenance markings. Native Godot meshes and authored GLBs share the vehicle palette.
 
 ## Scene and responsibilities
 
@@ -8,7 +8,7 @@ Cream white window frames/roof, deep green body, orange maintenance markings. Us
 - `rv/legacy/new_rv.tscn`: Pre-modified body/seating correspondence, uses current system and equipment.
 - `cockpit.tscn`: Seats, dashboard, steering wheel, gear stick, handbrake, pedals, all attached under DriverSeat.
 - `rv/cockpit_visual.gd`: Read-only connected chassis status, updates steering, gear and handbrake; `rv/instrument_cluster.gd` manages physical speedometer/tachometer, fuel and battery gauge, gear window, charging light and eight vehicle status lights, no separate engine or power status system.
-- `wheel.tscn`: Tires, wheels and wheel nuts. Chassis and `props/wheel.tscn` share the same appearance and dimensions, items only rotate along the original Z-axis and retain the original bottom origin. `TireDynamics.visual_scale` shares scaling rules. When a tire blows out, it is loaded, scattered, held, and placed with preview scaling and widening, item collisions are adjusted accordingly.
+- `wheel.tscn` wraps the shared all-terrain tire and vented steel wheel. The chassis mounts the lug face outboard on both sides. The loose wheel, held item and placement preview use the same mesh. `TireDynamics.visual_scale` sets the inflated and flat dimensions. Four separate rolled wheel housings mount to the chassis. [Wheel and housing source](../../art_source/rv_wheels/README.md)
 - `roof.tscn`/`roof_hatch.tscn`: 4 × 4 m standard/left-side opening roof panel visuals, respectively held by `equipment/rv_ceiling.tscn`/`rv_ceiling_hatch.tscn` for collision. Fixed floor grid and collision, frame, seams and bumper are all in `rv/chassis.tscn`.
 - `scrapper.tscn`/`scrapper_roller.tscn`: Recycler's hollow shell, metal lining and two sets of intersecting seven-tooth cutting discs. GLB is located in `assets/models/scrapper/`, can rebuild source and dimensions/materials/verification records see [scrapper author source](../../art_source/scrapper/README.md). Retains five collisions, feeding areas and original CSG rotation axis, active appearance follows original recycling power animation.
 - Other same-named scenes: existing equipment's appearance details, does not replace equipment scripts.

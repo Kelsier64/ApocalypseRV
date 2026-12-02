@@ -669,8 +669,10 @@ func _create_wheel_at(slot_index: int) -> void:
 
 	var wheel_visual: Node3D = preload("res://rv/visuals/wheel.tscn").instantiate()
 	wheel_visual.name = "WheelMesh"
-	# The visual scene uses a 0.5 m radius; retain the existing wheel physics.
-	wheel_visual.scale = Vector3(WHEEL_WIDTH / 0.4, WHEEL_RADIUS / 0.5, WHEEL_RADIUS / 0.5)
+	# The pressed face is on local -X; expose the lug nuts on both sides of the RV.
+	if wheel.position.x > 0.0:
+		wheel_visual.rotation.y = PI
+	wheel_visual.scale = TireDynamics.visual_scale(WHEEL_RADIUS, WHEEL_WIDTH)
 	wheel.add_child(wheel_visual)
 
 
