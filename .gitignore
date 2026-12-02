@@ -31,3 +31,6 @@ __pycache__/
 /art_source/music/**/Backups/
 /art_source/music/**/Media/
 /art_source/music/**/renders/
+
+# Machine-local executable paths
+/tools.local.json
