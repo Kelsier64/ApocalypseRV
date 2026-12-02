@@ -53,6 +53,7 @@ func _run() -> void:
 	check(not await world.wait_for_play(20), "Never-ready state times out instead of passing by frame count")
 	world.play_ready = true
 	var checkpoint: Node = root.get_node("Checkpoint")
+	_test_pressure_resampling(checkpoint, world)
 	world.get_node("Player").survival.restore({"hunger": 0.0, "starvation_elapsed": 3.25, "san": -47.5})
 	var materials := RecipeCatalog.find("battery").costs.duplicate()
 	materials[ItemNames.RUBBER_PLASTIC] = RecipeCatalog.find("wheel").costs[ItemNames.RUBBER_PLASTIC]
@@ -270,6 +271,66 @@ func _run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: checkpoint schema, disk faults, second-vehicle rollback, full-world commit and POI failure recovery")
 	quit(0 if failures.is_empty() else 1)
+
+func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
+	var pressure := world.get_node("DeviationPressure") as DeviationPressure
+	var player := world.get_node("Player") as Node3D
+	var field: WorldField = world.get_node("WorldGenerator").field
+	var start := world.get_node("StartRun") as StartRun
+	var tutorial := start.get_node("Tutorial") as OrientationController
+	var original_start := start.capture()
+	var original_pose := player.global_transform
+	var original_pressure := pressure.capture()
+	var road := field.road_frame(520.0)
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	start.phase = "started"
+	tutorial.status = "skipped"
+	tutorial.departure_authorized = true
+	tutorial.entry_snapshot = {}
+	pressure.restore({})
+	player.global_position = road.origin
+	pressure._physics_process(delta)
+	player.global_position += road.basis.x * RoutePressureState.FOREST_START * 2.0
+	var sample := RoutePressureSample.sample(field, player.global_position)
+	check(sample.forest_offset > RoutePressureState.FOREST_START and not sample.exempt and pressure._sample_timer > delta,
+		"Cross the forest threshold between route samples")
+	var path := PATH + ".pressure"
+	var wrote: bool = checkpoint.save_world(world, path)
+	check(wrote, "Save after crossing the forest threshold (%s)" % checkpoint.last_error)
+	if wrote:
+		var saved: Dictionary = checkpoint.read_checkpoint(path)
+		if not saved.is_empty():
+			# Reserve the giant slot so its due frame can be measured without spawning an actor.
+			var giant_slot := Node3D.new()
+			world.add_child(giant_slot)
+			giant_slot.add_to_group("slender_speaker")
+			var continued := _pressure_timing(pressure, delta)
+			player.global_transform = saved.player.transform
+			check(pressure.restore(saved.route_pressure), "Restore pressure from the on-disk checkpoint")
+			var restored := _pressure_timing(pressure, delta)
+			check(restored.x > 0.0 and restored.y > 0.0 and restored.z > restored.y, "Replay reaches entry, fog and giant timing")
+			check(continued.is_equal_approx(restored), "Checkpoint replay preserves first-tick entry elapsed, first fog and giant due frames (%s vs %s)" % [continued, restored])
+			giant_slot.free()
+		else:
+			check(false, "Read the forest threshold checkpoint")
+		DirAccess.remove_absolute(path)
+	player.global_transform = original_pose
+	pressure.restore(original_pressure)
+	start.phase = original_start.phase
+	tutorial.status = original_start.tutorial.status
+	tutorial.departure_authorized = original_start.tutorial.departure_started
+	tutorial.entry_snapshot = original_start.tutorial.get("entry_snapshot", {})
+
+func _pressure_timing(pressure: DeviationPressure, delta: float) -> Vector3:
+	pressure._physics_process(delta)
+	var entry_elapsed := pressure.state.entry_elapsed
+	var fog_tick := 0
+	var max_ticks := ceili((RoutePressureState.ENTRY_SECONDS + RoutePressureState.GIANT_SECONDS + 1.0) / delta)
+	for tick in range(2, max_ticks + 1):
+		pressure._physics_process(delta)
+		if fog_tick == 0 and pressure.state.fog > 0.0: fog_tick = tick
+		if pressure.state.giant_done: return Vector3(entry_elapsed, fog_tick, tick)
+	return Vector3(entry_elapsed, fog_tick, 0)
 
 func _test_survival_checkpoint(checkpoint: Node, saved: Dictionary) -> void:
 	check(saved.version == checkpoint.VERSION and saved.vehicles[0].version == VehicleSnapshot.VERSION, "Checkpoint and vehicle records use current versions")
