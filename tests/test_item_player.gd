@@ -896,39 +896,45 @@ func check_san_food() -> void:
 	var energy_bar := "res://props/food/energy_bar.tscn"
 	var jerky := "res://props/food/beef_jerky.tscn"
 	var canned := "res://props/food/canned_food.tscn"
-	actor.survival.san = 13.0
+	var bar_definition := FoodCatalog.definition_for(energy_bar)
+	var jerky_definition := FoodCatalog.definition_for(jerky)
+	var canned_definition := FoodCatalog.definition_for(canned)
+	var initial_san := 13.0
+	actor.survival.san = initial_san
 	actor.add_item("Energy bar", false, energy_bar)
 	food_button(false)
 	food_button(true)
 	check(actor.consumables.using_item, "Energy bar can be eaten at full hunger when SAN is missing")
-	actor.consumables.advance(actor, 1.0)
+	actor.consumables.advance(actor, bar_definition.eat_seconds * 0.5)
 	food_button(false)
-	check(actor.survival.san == 13.0 and actor.inventory.items.size() == 1, "Interrupted snack leaves SAN and the inventory unchanged")
+	check(actor.survival.san == initial_san and actor.inventory.items.size() == 1, "Interrupted snack leaves SAN and the inventory unchanged")
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 25.0 and actor.survival.hunger == 100.0 and actor.inventory.items.is_empty(), "Energy bar restores 12 SAN on completion at full hunger")
+	actor.consumables.advance(actor, bar_definition.eat_seconds)
+	check(is_equal_approx(actor.survival.san, minf(100.0, initial_san + bar_definition.san_recovery)) and actor.survival.hunger == 100.0 and actor.inventory.items.is_empty(),
+		"Energy bar restores its configured SAN and consumes one item at full hunger")
 	actor.add_item("Beef jerky", false, jerky)
-	actor.survival.san = -5.0
+	var san_debt := -5.0
+	actor.survival.san = san_debt
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 3.0 and actor.inventory.items.is_empty(), "Jerky restores 8 SAN from below zero")
+	actor.consumables.advance(actor, jerky_definition.eat_seconds)
+	check(is_equal_approx(actor.survival.san, minf(100.0, san_debt + jerky_definition.san_recovery)) and actor.inventory.items.is_empty(), "Jerky restores its configured SAN from below zero")
 	actor.add_item("Energy bar", false, energy_bar)
-	actor.survival.san = 99.0
+	actor.survival.san = 100.0 - minf(bar_definition.san_recovery * 0.5, 1.0)
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
+	actor.consumables.advance(actor, bar_definition.eat_seconds)
 	check(actor.survival.san == 100.0 and actor.inventory.items.is_empty(), "Snack recovery caps SAN at 100")
 	actor.add_item("Canned food", false, canned)
-	actor.survival.san = 13.0
+	actor.survival.san = initial_san
 	food_button(false)
 	food_button(true)
 	check(not actor.consumables.using_item, "Missing SAN alone does not allow eating canned food")
 	actor.survival.hunger = 20.0
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 13.0 and actor.survival.hunger > 20.0 and actor.inventory.items.is_empty(), "Canned food still restores hunger only")
+	actor.consumables.advance(actor, canned_definition.eat_seconds)
+	check(actor.survival.san == initial_san and actor.survival.hunger > 20.0 and actor.inventory.items.is_empty(), "Canned food still restores hunger only")
 	food_button(false)
 	actor.survival.reset()
 	clear_bag()
