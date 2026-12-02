@@ -63,12 +63,12 @@ On 2026-10-19, cleanup removed 196 tests and moved 1 duplicate entry point to su
 
 ## Execution and CI
 
-Each test runs in a separate Godot process to isolate autoloads and saves. `--fixed-fps 60` disables real-time throttling. Use `-RealTime` for comparison with real-time execution. It leaves the physics Hz, solver, and time_scale as configured.
+Each test runs in a separate Godot process to isolate autoloads and saves. `--fixed-fps 60` disables real-time throttling. Use `--real-time` for comparison with real-time execution. It leaves the physics Hz, solver, and time_scale as configured.
 
-The runner checks the engine version, exit code, nonempty logs, error messages, and `PASS:`. The smoke test requires `WORLD_READY_FOR_PLAY`. The default stops at the first failure. `-KeepGoing` runs the full set and lists all failures, but still stops immediately if import fails or it cannot terminate a timed-out child. The default per-test timeout is 240 seconds. Change it with `-TimeoutSeconds` (slower CI uses 480 seconds). A timeout terminates the test and its child processes. Each run creates its own directory under `.godot/test-logs/` with `results.json`, the test selection, environment, commit and worktree details, timings, and logs.
+The runner checks the engine version, exit code, nonempty logs, error messages, and `PASS:`. The smoke test requires `WORLD_READY_FOR_PLAY`. The default stops at the first failure. `--keep-going` runs the full set and lists all failures, but still stops immediately if import fails or it cannot terminate a timed-out child. The default per-test timeout is 240 seconds. Change it with `--timeout-seconds` (slower CI uses 480 seconds). A timeout terminates the test and its child processes. Each run creates its own directory under `.godot/test-logs/` with `results.json`, the test selection, environment, commit and worktree details, timings, and logs.
 
-`-Suite`, `-StartAt`, `-FailFast`, and `suites.json` are no longer used. If any filter pattern has no matches, the runner fails before launching Godot. `-SmokeOnly` and `-TestFilter` are mutually exclusive.
+If any filter pattern has no matches, the runner fails before launching Godot. `--smoke-only` and `--test-filter` are mutually exclusive.
 
-[GitHub Actions](../.github/workflows/tests.yml) uses one Windows job to self-test the runner, install the pinned Godot, import, and run the core suite with `-KeepGoing -TimeoutSeconds 480`. Pushes to main, PRs, and manual dispatch trigger it. Markdown-only and docs-only changes are skipped, and an update to the same branch cancels the earlier run. The job has a 20-minute limit and uploads diagnostics on failure.
+[GitHub Actions](../.github/workflows/tests.yml) uses one Windows job to self-test the runner, Codex delegation and hooks, install the pinned Godot, import, and run the core suite with `--keep-going --timeout-seconds 480`. Pushes to main, PRs, and manual dispatch trigger it. Markdown-only and docs-only changes are skipped, and an update to the same branch cancels the earlier run. The job has a 30-minute limit and uploads diagnostics on failure.
 
 Use the [playground guide](../docs/guides/playgrounds.md) when GPU visuals, game feel, extreme rollovers, or monster groups require manual verification. Manual playgrounds live under `tests/playgrounds/` and are excluded from the runner.
