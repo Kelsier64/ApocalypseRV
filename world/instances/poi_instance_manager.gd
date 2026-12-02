@@ -21,7 +21,6 @@ var _return_transform := Transform3D.IDENTITY
 var _route_stack: Array[Dictionary] = []
 var _room_reverb: AudioEffectReverb
 var _room_tone: AudioStream
-var _active_seed := 0
 var _retained_viewport: SubViewport
 var _retained_interior: PoiInterior
 var _layer: CanvasLayer
@@ -81,7 +80,6 @@ func enter(player: Node3D, building: Node3D, id: String, seed_value: int) -> voi
 	# Face away from the building on return, with a clear area in front.
 	_return_transform.basis = building.global_basis * Basis(Vector3.UP, PI)
 	active_id = id
-	_active_seed = seed_value
 	_route_stack.clear()
 	active_title = str(building.get_meta("poi_title", "MAINTENANCE"))
 	_status.text = "Preparing %s..." % active_title
@@ -112,27 +110,28 @@ func enter_link(destination: StringName) -> void:
 	var child_id: String
 	var title: String
 	var seed_key: String
+	var parent_seed := int(interior.layout.seed)
 	if InteriorProfiles.is_stairwell(interior.profile_id):
 		var entry: Dictionary = InteriorProfiles.STAIR_DESTINATIONS[destination]
 		child_id = _stair_child_id(active_id, interior.profile_id, destination)
 		title = entry.title
 		if interior.profile_id == &"megashelter_stairwell" and destination == &"bunker":
-			seed_key = "megashelter-link:v1:%d:%s" % [_active_seed, destination]
+			seed_key = "megashelter-link:v1:%d:%s" % [parent_seed, destination]
 		else:
-			seed_key = "bunker-link:v1:%d:%s" % [int(interior.layout.seed), destination]
+			seed_key = "bunker-link:v1:%d:%s" % [parent_seed, destination]
 	elif destination == &"megashelter_stairwell":
 		child_id = active_id + ":stairs"
 		title = "STAIRWELL"
-		seed_key = "megashelter-link:v1:%d:%s" % [_active_seed, destination]
+		seed_key = "megashelter-link:v1:%d:%s" % [parent_seed, destination]
 	elif destination == &"bunker_stairwell":
 		child_id = active_id + ":liminal-stairs"
 		title = "STAIRWELL"
-		seed_key = "bunker-link:v1:%d:%s" % [int(interior.layout.seed), destination]
+		seed_key = "bunker-link:v1:%d:%s" % [parent_seed, destination]
 	else:
 		return
 	if not _player.enter_ui_mode(true): return
 	var seed_value := seed_key.sha256_text().substr(0, 15).hex_to_int()
-	_route_stack.append({"id": active_id, "profile": interior.profile_id, "seed": _active_seed,
+	_route_stack.append({"id": active_id, "profile": interior.profile_id, "seed": parent_seed,
 		"area": interior.exterior_area, "title": active_title, "return": interior.link_return_transforms[destination]})
 	await _switch_interior(child_id, destination, seed_value, title)
 
@@ -162,7 +161,6 @@ func _switch_interior(id: String, profile: StringName, seed_value: int, title: S
 	interior = null
 	active_id = id
 	active_title = title
-	_active_seed = seed_value
 	state = State.ENTERING
 	await _load_interior(profile, seed_value, token, at, area)
 

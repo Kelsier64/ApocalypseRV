@@ -75,6 +75,7 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	await _interact_key(tree, manager, player, door, stairs_return, false, check)
 	if not _inside(manager, player, id + ":bunker", &"bunker", check): return
 	var bunker := manager.interior
+	var bunker_seed := int(bunker.layout.seed)
 	for actor in bunker.entities.get_children():
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_DISABLED
 		elif actor is Item: actor.freeze = true
@@ -112,6 +113,7 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	await manager.leave()
 	check.call(manager.state == PoiInstanceManager.State.OUTDOOR and player.get_parent() == arena and manager.active_id.is_empty(), "Complete child return chain eventually restores the original outdoor player owner")
 	await _failed_child(tree, arena, manager, player, building, id, shelter_door_pose, shelter_return, check)
+	await _first_descent(manager, player, building, id, shelter_commit, stairs_layout, bunker_seed, check)
 	building.queue_free()
 	await _direct_bunker(tree, arena, manager, player, check)
 
@@ -380,6 +382,26 @@ static func _failed_child(tree: SceneTree, arena: Node3D, manager: PoiInstanceMa
 		var retired: bool = await WAIT.until(tree, func(): return not manager.get_children().any(func(node): return node is SubViewport), 10000)
 		check.call(retired and manager.viewport == null and manager._retained_viewport == null and manager.interior == null and manager._retained_interior == null, mode + " retires both source and destination viewports")
 	manager.interior_factory = Callable()
+
+static func _first_descent(manager: PoiInstanceManager, player: CharacterBody3D, building: Node3D, id: String, shelter: Dictionary, stairs: Dictionary, bunker_seed: int, check: Callable) -> void:
+	# Repeat the original first descent with only the saved ground floor present.
+	manager.saved_instances[id] = shelter.duplicate(true)
+	manager.saved_instances.erase(id + ":stairs")
+	manager.saved_instances.erase(id + ":bunker")
+	await manager.enter(player, building, id, 10101)
+	if not _inside(manager, player, id, &"megashelter", check): return
+	await manager.enter_link(&"megashelter_stairwell")
+	if not _inside(manager, player, id + ":stairs", &"megashelter_stairwell", check): return
+	var next: Dictionary = manager.interior.layout
+	check.call(next.seed == stairs.seed and next.stair_destination == stairs.stair_destination,
+		"First descent from the same saved shelter uses the same stairwell seed and destination")
+	if manager.interior.link_doors.has(&"bunker"):
+		await manager.enter_link(&"bunker")
+		if not _inside(manager, player, id + ":bunker", &"bunker", check): return
+		check.call(int(manager.interior.layout.seed) == bunker_seed, "First bunker visit also derives its seed from the current parent layout")
+		await manager.leave()
+	await manager.leave()
+	await manager.leave()
 
 static func _direct_bunker(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, check: Callable) -> void:
 	# Keep the existing outdoor bunker route independent of nested return history.
