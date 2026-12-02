@@ -1553,8 +1553,9 @@ func _player_die(crash := false):
 	velocity = Vector3.ZERO
 	# Seat/grab cleanup relinquishes its camera. Keep that final world view
 	# while restoring ordinary controller yaw and local pitch ownership.
-	global_rotation.y = death_view.y
-	camera.rotation = Vector3(clampf(death_view.x, deg_to_rad(-80), deg_to_rad(80)), 0, 0)
+	if not sleep.active():
+		global_rotation.y = death_view.y
+		camera.rotation = Vector3(clampf(death_view.x, deg_to_rad(-80), deg_to_rad(80)), 0, 0)
 	exit_ui_mode()
 	if is_instance_valid(held_item_node): held_item_node.hide()
 	print(">>> PLAYER DIED! <<<")
@@ -1578,7 +1579,7 @@ func _respawn():
 		var standing: Vector3 = ragdoll_control.recovery_position()
 		if not standing.is_finite(): return
 		_leave_dead_body()
-		global_position = standing
+		global_transform = Transform3D(Basis(Vector3.UP, global_rotation.y), standing)
 	elif not _standing_volume_clear(global_position):
 		return
 	_finish_respawn(false)

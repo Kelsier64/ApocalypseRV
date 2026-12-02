@@ -2060,6 +2060,7 @@ func check_bed_rest() -> void:
 		await steps(6)
 		check(actor.get_player_mode() == actor.PlayerMode.NORMAL and not is_instance_valid(bed.occupant) and actor.is_on_floor(), "Damage wakes the player on the deck and releases the bed")
 		check(clock.elapsed_seconds - interrupt_time < 3600.0, "Waking early cancels the remaining time skip")
+		await check_forced_bed_exit(chassis, bed)
 	actor.exit_ui_mode()
 	actor.current_player_health = actor.max_player_health
 	actor.damage_cooldown = 0.0
@@ -2072,6 +2073,27 @@ func check_bed_rest() -> void:
 	rv.queue_free()
 	clock.queue_free()
 	await steps()
+
+func check_forced_bed_exit(chassis: Chassis, bed: Bed) -> void:
+	check(actor.begin_rest(bed).is_empty(), "Player can rest again after waking")
+	if not actor.sleep.active(): return
+	chassis.global_position += Vector3.RIGHT * 8.0
+	await steps(2)
+	bed.enabled = false
+	await steps(4)
+	check(not actor.sleep.active() and not is_instance_valid(bed.occupant) and actor.is_on_floor()
+		and actor.global_position.distance_to(bed.global_position) < 2.0,
+		"An inoperable bed releases the player onto the moved RV deck")
+	bed.enabled = true
+	check(actor.begin_rest(bed).is_empty(), "Player can use the restored bed")
+	if not actor.sleep.active(): return
+	chassis.global_position += Vector3.RIGHT * 8.0
+	await steps(2)
+	var resting_at: Vector3 = actor.global_position
+	bed.free()
+	await steps(4)
+	check(not actor.sleep.active() and not actor.in_ui_mode and actor.global_position.distance_to(resting_at) < 2.0,
+		"A freed bed releases rest at the current body location")
 
 func check_training_terminal_placement(wall: StaticBody3D) -> void:
 	var path := "res://equipment/training_terminal.tscn"

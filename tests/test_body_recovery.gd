@@ -39,13 +39,26 @@ func _run() -> void:
 	var settings := root.get_node("GameSettings")
 	var master := AudioServer.get_bus_index("Master")
 	settings.set_setting(&"master_volume", 0.75, false)
+	var bed := preload("res://equipment/bed.tscn").instantiate() as Bed
+	bed.is_fixed = true
+	bed.freeze = true
+	bed.position = Vector3(13, 0, 0)
+	world.add_child(bed)
+	await frames(60)
+	var rest_result: String = player.begin_rest(bed)
+	check(rest_result.is_empty(), "Player rests before a fatal hit (%s)" % rest_result)
+	var resting_at := player.global_position
 	player.take_damage(player.current_player_health)
+	check(not player.sleep.active() and bed.occupant == null and player.global_position.is_equal_approx(resting_at),
+		"Lethal damage releases the bed and hands off the current body position")
+	bed.queue_free()
 	check(player.is_player_dead and not player.recovery.shade.visible and not AudioServer.is_bus_mute(master), "An ordinary fatal hit starts with an open view and no hard mute")
 	await frames(ceili(player.recovery.DEATH_FADE_SECONDS * Engine.physics_ticks_per_second * 0.5))
 	var closure: float = player.recovery.shade.material.get_shader_parameter("closure")
 	check(player.recovery.shade.visible and closure > 0.0 and closure < 1.0, "An ordinary death gradually closes the view")
 	await frames(135)
-	check(not player.is_player_dead and station.jobs.is_empty() and player.position.x > 8, "Missing materials allow recovery near the remains")
+	check(not player.is_player_dead and station.jobs.is_empty() and player.position.x > 8 and player.global_basis.y.is_equal_approx(Vector3.UP),
+		"Missing materials allow upright recovery near the remains")
 	var remains := WorldEntities.get_container(player).get_children().filter(func(item): return item is CorpseProp and item.kind == "player")
 	check(remains.size() == 1 and remains[0].scrap_yields[ItemNames.UNKNOWN_MATERIAL].x >= recipe.costs[ItemNames.UNKNOWN_MATERIAL], "Recycling player remains covers the next body's anomalous material")
 	check(not AudioServer.is_bus_mute(master), "Ordinary revival keeps audio available")
