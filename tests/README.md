@@ -69,6 +69,6 @@ The runner checks the engine version, exit code, nonempty logs, error messages, 
 
 If any filter pattern has no matches, the runner fails before launching Godot. `--smoke-only` and `--test-filter` are mutually exclusive.
 
-[GitHub Actions](../.github/workflows/tests.yml) uses one Windows job to self-test the runner, Codex delegation and hooks, install the pinned Godot, import, and run the core suite with `--keep-going --timeout-seconds 480`. Pushes to main, PRs, and manual dispatch trigger it. Markdown-only and docs-only changes are skipped, and an update to the same branch cancels the earlier run. The job has a 30-minute limit and uploads diagnostics on failure.
+[GitHub Actions](../.github/workflows/tests.yml) uses one Windows job to self-test the runner, Codex delegation and hooks, install the pinned Godot, import, and run the core suite with `--keep-going --timeout-seconds 480`. Pushes to main, PRs, and manual dispatch trigger it. Markdown-only and docs-only changes are skipped, and a PR update cancels that PR's earlier run, while every push to main gets its own run. The job has a 30-minute limit and uploads diagnostics on failure.
 
 Use the [playground guide](../docs/guides/playgrounds.md) when GPU visuals, game feel, extreme rollovers, or monster groups require manual verification. Manual playgrounds live under `tests/playgrounds/` and are excluded from the runner.

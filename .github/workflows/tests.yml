@@ -9,9 +9,12 @@ on:
 permissions:
   contents: read
 
+# A PR update cancels its earlier run. Every push to main runs on its own:
+# push events can arrive late and out of order, and a shared group would let
+# an older commit's run cancel or replace the newest one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   tests:
