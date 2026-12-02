@@ -665,8 +665,8 @@ func drop_item():
 		# Keep the original 3 m/s toss; cargo also carries the release frame's
 		# world motion, including a moving/turning RV and a recent jump off it.
 		dropped_item.linear_velocity = -transform.basis.z * 3.0
-		if dropped_item is OilBarrel: dropped_item.linear_velocity += _barrel_release_velocity(drop_transform.origin)
-		elif dropping_corpse: dropped_item.linear_velocity += velocity
+		if dropped_item is OilBarrel or dropping_corpse:
+			dropped_item.linear_velocity += _barrel_release_velocity(drop_transform.origin)
 	consume_active_item()
 
 func _barrel_release_velocity(point: Vector3) -> Vector3:

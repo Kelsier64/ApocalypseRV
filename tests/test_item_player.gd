@@ -329,6 +329,63 @@ func clear_bag() -> void:
 	actor.inventory.active_slot = 0
 	actor.refresh_inventory()
 
+func check_corpse_preview_and_release() -> void:
+	const CORPSE := "res://props/corpse.tscn"
+	var corpse := make_item(CORPSE, actor.global_position + Vector3.RIGHT * 3.0) as CorpseProp
+	var id := corpse.persistent_id
+	await steps()
+	if not actor.add_prop_item(corpse, CORPSE):
+		check(false, "Pick up initialized remains")
+		corpse.queue_free()
+		return
+	corpse.queue_free()
+	if actor.enter_equipment_placement():
+		var preview := actor.placement.placing_equipment as CorpseProp
+		await steps()
+		var pickup := preview.get_node("PickupShape") as CollisionShape3D
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = pickup.shape
+		query.transform = pickup.global_transform
+		query.collision_mask = 2
+		var hits := preview.get_world_3d().direct_space_state.intersect_shape(query)
+		check(preview.initialized and not hits.any(func(hit): return hit.collider == preview),
+			"Deferred corpse preview setup leaves the pickup proxy out of layer 2 queries")
+		actor.cancel_equipment_placement()
+	else:
+		check(false, "Enter placement with carried remains")
+	var chassis := preload("res://rv/chassis.tscn").instantiate() as Chassis
+	chassis.position = actor.global_position + Vector3.RIGHT * 4.0
+	chassis.freeze = true
+	world.add_child(chassis)
+	var previous_velocity: Vector3 = actor.velocity
+	actor.velocity = Vector3.ZERO
+	actor.rv_support.rv = chassis
+	for turn_rate in [0.0, 1.2]:
+		chassis.linear_velocity = Vector3(4, 0, 1)
+		chassis.angular_velocity = Vector3.UP * turn_rate
+		var release_point: Vector3 = actor.held_item_node.global_position
+		var carrier := chassis.linear_velocity + chassis.angular_velocity.cross(release_point - chassis.global_position)
+		var toss := -actor.basis.z * 3.0
+		actor.drop_item()
+		var dropped := find_item(id) as CorpseProp
+		if dropped == null:
+			check(false, "Dropping held remains creates a world corpse")
+			break
+		dropped._initialize()
+		check(dropped.initialized and not dropped.bodies.is_empty() and dropped.bodies.values().all(
+			func(bone: PhysicalBone3D): return (bone.linear_velocity - toss).is_equal_approx(carrier)),
+			"All dropped corpse bones inherit release-point velocity at turn rate %s" % turn_rate)
+		var picked_up: bool = actor.add_prop_item(dropped, CORPSE)
+		dropped.queue_free()
+		if not picked_up:
+			check(false, "Pick the released remains back up")
+			break
+	actor.rv_support.clear()
+	actor.velocity = previous_velocity
+	chassis.queue_free()
+	clear_bag()
+	await steps()
+
 func right_mouse_event(pressed: bool) -> InputEventMouseButton:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_RIGHT
@@ -2215,6 +2272,7 @@ func run() -> void:
 	check_san_food()
 	check_timed_consumables()
 	await check_bed_rest()
+	await check_corpse_preview_and_release()
 	await check_compass()
 	await check_field_terminal()
 	await check_shortwave_radio(wall)
