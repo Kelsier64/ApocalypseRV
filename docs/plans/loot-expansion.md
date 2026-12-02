@@ -12,7 +12,7 @@
 - 登記到 `core/save_scene_catalog.gd`，背包圖示登記到 `core/inventory_item_icons.gd`。程式要比對名稱的物品，在 `core/item_names.gd` 加常數。
 - 模型：低模、低解析、冷灰低飽和、磨損。網路配發的物品（Field Telephone、Military Radio Pack、Military Ration 包裝）用冷戰年代的類比設備風格。模型與貼圖上不放可讀文字或提示，標籤做成磨損、無法辨識的樣子。
 - 輪廓複雜的道具用 Codex ImageGen 做參考圖，再用 [影像轉 3D 流程](../guides/image-to-3d-workflow.md)製作。形狀簡單的道具與食品包裝可直接手做低模。
-- 完成後跑 `scripts/agent/item-index.ps1 -Write` 重新產生物品目錄。
+- 完成後跑 `uv run scripts/agent/item-index.py --write` 重新產生物品目錄。
 
 ### 新廢料
 

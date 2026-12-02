@@ -1,27 +1,27 @@
 # Automated tests
 
-Run [scripts/test.ps1](../scripts/test.ps1) from the project root. By default it imports once and runs **all top-level `test_*.gd` core tests and the production main-world smoke test**. [.godot-version](../.godot-version) pins the Godot version.
+Run [uv run scripts/test.py](../scripts/test.py) from the project root. By default it imports once and runs **all top-level `test_*.gd` core tests and the production main-world smoke test**. [.godot-version](../.godot-version) pins the Godot version.
 
-```powershell
+```console
 # Local runs and CI use the same entry point
-./scripts/test.ps1
+uv run scripts/test.py
 # List the test scope without starting the engine
-./scripts/test.ps1 -List
+uv run scripts/test.py --list
 # Run related tests only. Comma-separated patterns are combined and deduplicated
-./scripts/test.ps1 -TestFilter 'test_item_*.gd,test_pistol.gd'
+uv run scripts/test.py --test-filter 'test_item_*.gd,test_pistol.gd'
 # Run related tests and start the production main world
-./scripts/test.ps1 -TestFilter test_item_player.gd -Smoke
+uv run scripts/test.py --test-filter test_item_player.gd --smoke
 # Check only production world readiness, the settings menu, and player movement
-./scripts/test.ps1 -SmokeOnly
+uv run scripts/test.py --smoke-only
 # Skip reimport if this set of changes was already imported and assets have not changed
-./scripts/test.ps1 -TestFilter test_pistol.gd -SkipImport
+uv run scripts/test.py --test-filter test_pistol.gd --skip-import
 # Run everything, then list all failures together (used by CI)
-./scripts/test.ps1 -KeepGoing
+uv run scripts/test.py --keep-going
 # Test the runner itself without Godot
-./scripts/test-runner.tests.ps1
+uv run scripts/test-runner.tests.py
 ```
 
-The runner uses `godot` on PATH; pass `-Godot '<path to Godot.exe>'` to use another engine. The runner supports Windows PowerShell 5.1 and PowerShell Core. CI uses Core.
+The runner discovers Godot through [development tools](../README.md#development-tools). Pass `--godot '<Godot path>'` to use a specific executable.
 
 ## Retained coverage
 

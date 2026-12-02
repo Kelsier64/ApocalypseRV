@@ -16,7 +16,7 @@ Source of truth: for intent and decisions, the user's answers win; for what the 
 
 ## Development tools
 
-You own the tools that keep work correct: the test runner (`scripts/test.ps1`), the checks and agent scripts under `scripts/agent/`, and the hooks in `.claude/settings.json`.
+You own the tools that keep work correct: the test runner (`uv run scripts/test.py`), the checks and agent scripts under `scripts/agent/`, and the hooks in `.claude/settings.json`.
 
 - Judge each tool by what it catches and what it costs. A check that never fails, blocks valid work, gives a failure nobody can act on, or that agents route around is broken.
 - When agents or reviews keep catching the same mistake by hand, propose automating it: a test or check script before more prose.

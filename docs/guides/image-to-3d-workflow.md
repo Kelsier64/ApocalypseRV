@@ -6,9 +6,9 @@ Each agent uses its own image-to-3D skill. The shared [generation tool](../../sc
 
 | Tool | Use | Location |
 |---|---|---|
-| ComfyUI and TRELLIS.2 weights | Generation | `C:/Users/evan4/Apps`, started by `Pixal3D-API-v2/start.ps1` |
-| Python 3.11+, Pillow, numpy | Workflow scripts | `uv`, through `Invoke-Python` (see [Operations](#operations)) |
-| [Godot 4.7.2](https://godotengine.org/download/archive/) | Six-angle review renders | `godot` on PATH |
+| ComfyUI and TRELLIS.2 weights | Generation | GPU machine, loopback at `http://127.0.0.1:8188` |
+| Python 3.11+, Pillow, numpy | Workflow scripts | [uv](../../README.md#development-tools) |
+| [Godot 4.7.2](https://godotengine.org/download/archive/) | Six-angle review renders | Discovered by the review script |
 | [gltfpack 1.3](https://github.com/zeux/meshoptimizer/releases/tag/v1.3) | Decimation | Extract to the ignored `.godot/gltfpack-1.3/bin/` |
 | Blender (optional) | Repairs, UV unwrapping, baking | Local installation |
 
@@ -44,44 +44,31 @@ Use a PNG with a true transparent background, one complete object, and a three-q
 
 For a building style reference, show the massing, openings, finishes, and damage. The single-object and alpha requirements apply to TRELLIS.2 inputs.
 
-Open the image and check that the object is complete and the edges are clean. Define `Invoke-Python` as shown under [Operations](#operations) and check the actual alpha channel with Pillow.
+Open the image and check that the object is complete and the edges are clean. Check the actual alpha channel with Pillow.
 
-```powershell
-Invoke-Python -I -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]);a=im.getchannel('A') if 'A' in im.getbands() else None;print(im.size,im.mode,a.getextrema() if a else 'NO ALPHA')" '<reference.png>'
+```console
+uv run --with pillow python -I -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]);a=im.getchannel('A') if 'A' in im.getbands() else None;print(im.size,im.mode,a.getextrema() if a else 'NO ALPHA')" '<reference.png>'
 ```
 
 Expect `RGBA` and alpha extrema `(0, 255)`. Fix a painted checkerboard, missing alpha, or a clipped outline before generation. Save the accepted image as `art_source/<asset>/reference.png` and record its source or prompt in the asset README.
 
 ## Operations
 
-Run from the repository root. Set these for the shared command examples, using a fresh run directory for your task. `Invoke-Python` runs Python with Pillow and numpy through [uv](https://docs.astral.sh/uv/), which caches the packages instead of installing them globally.
-
-```powershell
-function Invoke-Python { uv run --no-project --with pillow --with numpy python @args }
-$tools = 'scripts/comfyui-image-to-3d/scripts'
-$work = '.godot/art-work/<asset>/run-01'
-```
+Run from the repository root with a fresh directory under `.godot/art-work/`. Supply the same directory to subsequent commands for that job.
 
 ### Start the service
 
-If `preflight` cannot connect to `http://127.0.0.1:8000/health` during a generation task, check the service. Start it with the existing launcher when needed.
-
-```powershell
-& "$env:USERPROFILE/Apps/Pixal3D-API-v2/start.ps1"
-```
-
-The launcher starts ComfyUI (8188) and the API (8000) in the background and returns immediately if they are already running. Wait for `/health` to report `backend.available=true`, then run preflight. If it is still unavailable after about two minutes, read `deployment/comfy.stderr.log` and `deployment/api-8000.stderr.log` beside the launcher. If the API is up and ComfyUI is down, diagnose the backend before restarting the shared service. On another machine, use the installed launcher. When only plain ComfyUI is installed, pass `--backend http://127.0.0.1:8188` to `preflight`, `submit`, and `run`.
+Start the installed ComfyUI service on the GPU machine if preflight reports it is down. Keep the backend listening on `http://127.0.0.1:8188`. The installed job API, when used, exposes its health and queue state on loopback at `http://127.0.0.1:8000/health`. When using standalone ComfyUI, pass `--backend http://127.0.0.1:8188` to `preflight`, `submit`, and `run`. Check the local service logs if preflight still fails.
 
 ### Step-by-step commands
 
-```powershell
-$job = "$work/generation"
-Invoke-Python "$tools/generate.py" preflight                        # nodes, weights, idle queue
-Invoke-Python "$tools/generate.py" submit --image '<ref.png>' --asset-id '<asset>' --output $job
-Invoke-Python "$tools/generate.py" status --output $job             # check once
-Invoke-Python "$tools/generate.py" wait --output $job --timeout 900 # poll until done, then collect
-Invoke-Python "$tools/generate.py" collect --output $job            # collect once
-Invoke-Python "$tools/generate.py" inspect --glb "$job/raw.glb"     # GLB technical check only
+```console
+uv run scripts/comfyui-image-to-3d/scripts/generate.py preflight                        # nodes, weights, idle queue
+uv run scripts/comfyui-image-to-3d/scripts/generate.py submit --image '<ref.png>' --asset-id '<asset>' --output '.godot/art-work/<asset>/run-01/generation'
+uv run scripts/comfyui-image-to-3d/scripts/generate.py status --output '.godot/art-work/<asset>/run-01/generation'             # check once
+uv run scripts/comfyui-image-to-3d/scripts/generate.py wait --output '.godot/art-work/<asset>/run-01/generation' --timeout 900 # poll until done, then collect
+uv run scripts/comfyui-image-to-3d/scripts/generate.py collect --output '.godot/art-work/<asset>/run-01/generation'            # collect once
+uv run scripts/comfyui-image-to-3d/scripts/generate.py inspect --glb "'.godot/art-work/<asset>/run-01/generation'/raw.glb"     # GLB technical check only
 ```
 
 | Exit | Meaning |
@@ -100,18 +87,16 @@ Invoke-Python "$tools/generate.py" inspect --glb "$job/raw.glb"     # GLB techni
 
 On `SUBMISSION_INTENT` or `SUBMISSION_UNKNOWN`, such as after a POST timeout, keep the job folder and stop new submissions. Query the same backend's `/queue` or `/history?max_items=100`. Find the prompt ID matching the `client_id` in `job.json` and `prompt.json`, then run these commands.
 
-```powershell
-Invoke-Python "$tools/generate.py" reconcile --output $job --prompt-id '<prompt-id>'
-Invoke-Python "$tools/generate.py" wait --output $job
+```console
+uv run scripts/comfyui-image-to-3d/scripts/generate.py reconcile --output '.godot/art-work/<asset>/run-01/generation' --prompt-id '<prompt-id>'
+uv run scripts/comfyui-image-to-3d/scripts/generate.py wait --output '.godot/art-work/<asset>/run-01/generation'
 ```
 
 `reconcile` verifies the graph and client ID without submitting new work. If there is no confirmed match, keep the job `UNKNOWN` and report it. `NOT_SUBMITTED`, a failure after upload and before POST, also stops the batch and gets reported.
 
 ### Environment problems
 
-- `python` on PATH may be the Windows Store stub; use `Invoke-Python`. Do not create a venv inside the repository: Windows Application Control may block its `python.exe` launcher. If `uv` is missing or cannot reach the package index, use an existing Python 3.11+ environment with Pillow and, for static prop preparation, numpy.
-- If the Windows temp directory refuses writes, point process-local `TEMP` and `TMP` at an ignored folder under `.godot/` before running tests or reviews.
-- If Godot is missing from PATH, pass the engine path with `review.py --godot '<path to Godot.exe>'`.
+Use the [development tools setup](../../README.md#development-tools) for Python and executable discovery. Review accepts `--godot '<Godot path>'` to use a specific engine.
 
 ## Static prop preparation
 
@@ -119,10 +104,9 @@ Invoke-Python "$tools/generate.py" wait --output $job
 
 ### Prepare and review
 
-```powershell
-Invoke-Python "$tools/prepare_prop.py" prepare --source "$work/generation/raw.glb" --output "$work/prepared" `
-  --asset '<asset>' --size 1.2 2.35 0.72 --origin bottom-center --front +Z --rotation-y 0 --ratio 0.12 --error 0.025
-Invoke-Python "$tools/review.py" --source "$work/prepared/final.glb" --output "$work/reviews/final"
+```console
+uv run scripts/comfyui-image-to-3d/scripts/prepare_prop.py prepare --source '.godot/art-work/<asset>/run-01/generation/raw.glb' --output '.godot/art-work/<asset>/run-01/prepared' --asset '<asset>' --size 1.2 2.35 0.72 --origin bottom-center --front +Z --rotation-y 0 --ratio 0.12 --error 0.025
+uv run scripts/comfyui-image-to-3d/scripts/review.py --source '.godot/art-work/<asset>/run-01/prepared/final.glb' --output '.godot/art-work/<asset>/run-01/reviews/final'
 ```
 
 | Flag | Meaning |
@@ -145,10 +129,9 @@ If the shape is right and only scale needs correction, scale it uniformly agains
 
 Use `publish` for a `Visuals/Model` Node3D without an existing `Asset` instance. Back up the wrapper in the ignored run directory and list the graybox children to hide with `--hide`.
 
-```powershell
-Copy-Item '<wrapper>.tscn' "$work/wrapper.before.tscn"
-Invoke-Python "$tools/prepare_prop.py" publish --prepared "$work/prepared" --scene '<wrapper>.tscn' `
-  --expected-scene "$work/wrapper.before.tscn" --hide Blockout Panel
+```console
+Copy-Item '<wrapper>.tscn' '.godot/art-work/<asset>/run-01/wrapper.before.tscn'
+uv run scripts/comfyui-image-to-3d/scripts/prepare_prop.py publish --prepared '.godot/art-work/<asset>/run-01/prepared' --scene '<wrapper>.tscn' --expected-scene '.godot/art-work/<asset>/run-01/wrapper.before.tscn' --hide Blockout Panel
 ```
 
 The tool checks the backup and the final GLB hash. It preserves line endings, Model properties, node names, and collision. It adds the GLB instance and hides the supplied graybox children. It writes `assets/models/<asset>/<asset>.glb` and `art_source/<asset>/{editable/,model_parameters.json}`, and stops if delivery files already exist or the scene has changed. Add the reference image and README separately. Import in Godot and verify size, origin, orientation, every use site, and related behavior.
@@ -169,7 +152,7 @@ Set the budget from size, viewing distance, on-screen count, silhouette, and imp
 
 ### gltfpack
 
-Use [gltfpack v1.3](https://github.com/zeux/meshoptimizer/releases/tag/v1.3) on PATH or at `.godot/gltfpack-1.3/bin/gltfpack.exe`. The executable is an authoring tool. `prepare_prop.py` runs `-si <ratio> -se <error> -sp -sv -noq -kn -km`.
+Use [gltfpack v1.3](https://github.com/zeux/meshoptimizer/releases/tag/v1.3) on PATH or under `.godot/gltfpack-1.3/bin/`. The executable is an authoring tool. `prepare_prop.py` runs `-si <ratio> -se <error> -sp -sv -noq -kn -km`.
 
 - `-si` sets the fraction of triangles to keep. `-se` sets the algorithmic error threshold, with a default of 0.025. The threshold is unitless.
 - `-sp -sv` allow simplification across attribute seams and update vertex attributes. `-noq` disables quantization. `-kn -km` keep nodes and materials.
@@ -177,12 +160,12 @@ Use [gltfpack v1.3](https://github.com/zeux/meshoptimizer/releases/tag/v1.3) on 
 
 Create a standalone candidate in the raw GLB's coordinate frame for a side-by-side comparison with `review.py --candidate`.
 
-```powershell
-$gltfpack = '.godot/gltfpack-1.3/bin/gltfpack.exe'
-New-Item -ItemType Directory -Force "$work/candidates" | Out-Null
-& $gltfpack -i "$work/generation/raw.glb" -o "$work/candidates/r012.glb" -si 0.12 -se 0.025 -sp -sv -noq -kn -km
-Invoke-Python "$tools/generate.py" inspect --glb "$work/candidates/r012.glb"
-Invoke-Python "$tools/review.py" --source "$work/generation/raw.glb" --candidate "$work/candidates/r012.glb" --output "$work/reviews/r012"
+Create the ignored candidates folder, then run the comparison.
+
+```console
+gltfpack -i '.godot/art-work/<asset>/run-01/generation/raw.glb' -o '.godot/art-work/<asset>/run-01/candidates/r012.glb' -si 0.12 -se 0.025 -sp -sv -noq -kn -km
+uv run scripts/comfyui-image-to-3d/scripts/generate.py inspect --glb '.godot/art-work/<asset>/run-01/candidates/r012.glb'
+uv run scripts/comfyui-image-to-3d/scripts/review.py --source '.godot/art-work/<asset>/run-01/generation/raw.glb' --candidate '.godot/art-work/<asset>/run-01/candidates/r012.glb' --output '.godot/art-work/<asset>/run-01/reviews/r012'
 ```
 
 Check clay silhouettes, thin rods, holes, and material views, even when the command exits 0 or the file is smaller. Compare image SHAs before reporting full texture preservation. `prepare_prop.py` does this automatically.
@@ -191,9 +174,8 @@ Check clay silhouettes, thin rods, holes, and material views, even when the comm
 
 Run Blender 5.2 headless with a script in the work folder. Use the full path if Blender is missing from PATH.
 
-```powershell
-$blender = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
-& $blender --background --python '<script.py>'
+```console
+blender --background --python '<script.py>'
 ```
 
 On a copy, voxel remesh, reduce, unwrap with Smart UV, then bake from the raw high-poly mesh. For the oil barrel, the starting point was a 0.0035 m voxel, Smart UV at 66° with margin 0.012, Cycles selected-to-active, a 0.015 m cage, a 0.06 m ray distance, 12 px padding, and three 1024 maps. Bake color as DIFFUSE with color only. Transfer roughness and metalness through emission, with roughness in G and metallic in B. Scale voxels and cages to the object, taking care with thin plates and fine holes. Verify the final shape with textured and clay renders and use the [shared Blender audit](blender-authoring.md#audit-with-numbers) for mesh checks.

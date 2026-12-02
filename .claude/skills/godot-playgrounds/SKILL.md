@@ -70,30 +70,28 @@ A scripted replay does not replace the user playing. Do not make it the default 
 
 ## Verify before handing off
 
-1. Load every scenario headless and press every Playground button. Put the throwaway script in `.godot/` (ignored), run it with `godot --headless --path . --fixed-fps 60 -s res://.godot/<check>.gd`, and confirm the log has no `ERROR`, `SCRIPT ERROR` or `WARNING`.
+1. Load every scenario headless and press every Playground button. Put the throwaway script in `.godot/` (ignored), run it with `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 -s res://.godot/<check>.gd`, and confirm the log has no `ERROR`, `SCRIPT ERROR` or `WARNING`.
 2. If the change touched game code, also run the covering automated tests (`godot-tests` skill).
 
 ## Hand off
 
-Launch it with `run_in_background`, logging under `.godot/`:
+Launch from the intended checkout and write the log under `.godot/`.
 
-```powershell
-godot --path . --log-file .godot/<topic>-playground.log res://tests/playgrounds/<topic>_playground.tscn
-godot --path . --log-file .godot/<topic>-playground.log res://tests/playgrounds/<topic>_playground.tscn -- --scenario="Driver seat"
+```console
+uv run scripts/agent/launch-godot.py --background -- --log-file .godot/<topic>-playground.log res://tests/playgrounds/<topic>_playground.tscn
+uv run scripts/agent/launch-godot.py --background -- --log-file .godot/<topic>-playground.log res://tests/playgrounds/<topic>_playground.tscn -- '--scenario=Driver seat'
 ```
 
-Never pass a scenario name with spaces through a `Start-Process -ArgumentList` array: PowerShell 5.1 drops the quoting and the game silently falls back to the first scenario ([launch pitfalls](../../../docs/guides/playgrounds.md#launch-and-capture)). Confirm the loaded scenario in the log before handing off.
-
-- **Re-import after pulling new classes.** When this checkout pulls commits that add a `class_name` (for example a Codex run landed on `origin/main`), first run `godot --headless --path . --import`. Otherwise the playground fails with `Could not find type "<Class>"` compile errors cascading through the scene.
-- **The background task finishing does not mean the game closed.** The launch call can return while the window stays open. Read the log for script errors instead of trusting the exit notification. Before relaunching with the same `--log-file`, check `Get-CimInstance Win32_Process -Filter "Name like 'godot%'"` for an earlier window that still holds the log, and ask the user to close stale windows.
+- **Re-import after pulling new classes.** When this checkout pulls commits that add a `class_name` (for example a Codex run landed on `origin/main`), first run `uv run scripts/agent/launch-godot.py -- --headless --import`. Otherwise the playground fails with `Could not find type "<Class>"` compile errors cascading through the scene.
+- The launcher reports the game PID when it starts. Use the log to confirm which scenario loaded. Before reusing its log path, confirm the earlier game window has closed.
 
 Every hand-off message to the user contains all of these, even when the playground is already open:
 
 1. **What is being tested**: one or two sentences naming the change and the question the user's play answers ("Does the new engine idle sound loop without a click?").
-2. **The launch command** so the user can start or restart it themselves: the exact line in its own `powershell` block, one block per scenario that matters. Give `--path` as the absolute path of the checkout you worked in (this folder, or the worktree), so it runs from any folder:
+2. **The launch command** so the user can start or restart it themselves: the exact line in its own command block, one block per scenario that matters. Run the command from the checkout where you built the playground.
 
-   ```powershell
-   godot --path "<absolute checkout path>" res://tests/playgrounds/<topic>_playground.tscn -- --scenario="Driver seat"
+   ```console
+   uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/<topic>_playground.tscn -- '--scenario=Driver seat'
    ```
 
 3. **A short checklist**:

@@ -5,7 +5,7 @@
 This document describes the current scene structure, module responsibilities, shared contracts, and state ownership, only covering cross-module matters.
 
 - Versions are based on program constants: world generation `world/terrain/world_profile.gd` (`generation_version`), save `rv/checkpoint.gd` and `rv/vehicle_snapshot.gd` (`VERSION`).
-- Section 2 lists the main subsystems. To generate the full class list from code, run `powershell -NoProfile -File scripts/agent/module-index.ps1 [keyword]`.
+- Section 2 lists the main subsystems. To generate the full class list from code, run `uv run scripts/agent/module-index.py [keyword]`.
 - See [docs/systems/](docs/README.md#systems) for the features, rules, and implementation details of individual systems.
 - When old saves are incompatible, restart directly without migration.
 

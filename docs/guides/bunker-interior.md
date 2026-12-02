@@ -74,11 +74,11 @@ Check current content version and layout when changing size, collision, connecti
 
 ## Preview and Acceptance
 
-```powershell
-godot --path . --log-file .godot/bunker.log res://tests/playgrounds/bunker_playground.tscn -- --seed=42 --rooms=12 --floors=3
-godot --path . --log-file .godot/bunker-replay.log res://tests/playgrounds/bunker_playground.tscn -- --seed=42 --rooms=12 --floors=3 --replay
-godot --path . --log-file .godot/bunker-main.log res://tests/playgrounds/poi_instance_playground.tscn -- --replay
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter test_poi_transition_persistence.gd
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/bunker.log res://tests/playgrounds/bunker_playground.tscn -- --seed=42 --rooms=12 --floors=3
+uv run scripts/agent/launch-godot.py -- --log-file .godot/bunker-replay.log res://tests/playgrounds/bunker_playground.tscn -- --seed=42 --rooms=12 --floors=3 --replay
+uv run scripts/agent/launch-godot.py -- --log-file .godot/bunker-main.log res://tests/playgrounds/poi_instance_playground.tscn -- --replay
+uv run scripts/test.py --test-filter test_poi_transition_persistence.gd
 ```
 
 Current automatic entrance only checks POI transition cancellation and saving. Layout, seed scanning, and full indoor pathway specialized self-testing have exited core list, and need to be verified separately as per the scene above. F1 walk, F2 overview, F3 lift roof (collision preserved), F5 continuous input transport playback, R rebuild, F8 screenshot. Commands without providing rooms/floors are randomly generated based on seed. Playback testing engine validates large transport.

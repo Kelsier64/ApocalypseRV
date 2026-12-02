@@ -12,42 +12,42 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 ## Headless POI Mesh Errors Can Fail Passing Tests
 
 - **Symptom.** The runner fails a test that reaches its `PASS:` marker when Godot's dummy renderer logs `Parameter "m" is null` and `unimplemented base type encountered in renderer scene cull`. The stack starts at `POIConfig.instantiate_site()` during chunk generation.
-- **Reproduction.** The runner flagged the seed-42 main-world journey during a full headless run of the SlenderSpeaker extraction based on `ee78bb0c`. To retry that scene, use `scripts/test.ps1 -TestFilter test_orientation_departure.gd -SkipImport` after import with Godot 4.7.2.
+- **Reproduction.** The runner flagged the seed-42 main-world journey during a full headless run of the SlenderSpeaker extraction based on `ee78bb0c`. To retry that scene, use `uv run scripts/test.py --test-filter test_orientation_departure.gd --skip-import` after import with Godot 4.7.2.
 - **Tried.** The filtered retry passed. A headless `test_promo_world` run at `d52d4fcc` logged the same errors at the same POI instantiation call.
 - **Unknown.** What triggers the renderer errors and which scene resource is involved.
 
 ## T1 Trailer Silent Driving Check Can Fail
 
 - **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
-- **Reproduction.** The full `scripts/test.ps1 -KeepGoing` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs.
-- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
+- **Reproduction.** The full `uv run scripts/test.py --keep-going` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs.
+- **Tried.** `uv run scripts/test.py --test-filter test_promo_trailer.gd --skip-import` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `--test-filter 'test_promo_trailer.gd,test_rv_audio.gd' --skip-import --keep-going` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
 - **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
 
 ## T6 Trailer Take Stops at Mark 7
 
 - **Symptom.** `test_promo_trailer` fails T6: `T6 reuses the collision's final rotation` (logged twice), `T6 reaches 8` and `T6 reaches death`. The take records marks `roof_open`, `chase`, 5, 6 and 7, and the last one is at about 13.8 s.
-- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport`. It failed with the same errors in the full `-KeepGoing` run and in the isolated rerun on 2026-12-02.
+- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `uv run scripts/test.py --test-filter test_promo_trailer.gd --skip-import`. It failed with the same errors in the full `--keep-going` run and in the isolated rerun on 2026-12-02.
 - **Tried.** Nothing beyond the two runs.
 - **Unknown.** The cause, and the last commit where T6 passed.
 
 ## B2 Workshop Prints Report Output Blocked
 
 - **Symptom.** `test_promo_world` fails in B2 (variant 0, seed 42) with `Workshop can print wheel (Output blocked)` and `Workshop can print engine_standard (Output blocked)`, raised from `tests/support/promo_takes.gd:26`. `Output blocked` is the `last_error` that `equipment/crafting_station.gd` sets when the print output space is occupied.
-- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `scripts/test.ps1 -TestFilter test_promo_world.gd -SkipImport`. It failed in the full `-KeepGoing` run and in the isolated rerun on 2026-12-02. The three commits before `2d281f7b` rebuilt the RV wheels and tires and modeled the standard engine.
+- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `uv run scripts/test.py --test-filter test_promo_world.gd --skip-import`. It failed in the full `--keep-going` run and in the isolated rerun on 2026-12-02. The three commits before `2d281f7b` rebuilt the RV wheels and tires and modeled the standard engine.
 - **Tried.** Nothing beyond the two runs.
 - **Unknown.** Which body blocks the output, and whether those model changes are involved.
 
 ## Completed Jack Lift Does Not Return the Jack
 
 - **Symptom.** `test_recovery_jack` fails `Completed lift returns the same jack to inventory` at `tests/test_recovery_jack.gd:64`, called from `check_placement_clearance` (line 158). The log shows the RV lifted (`up` 0.77) before the check.
-- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `scripts/test.ps1 -TestFilter test_recovery_jack.gd -SkipImport`. It failed in the full `-KeepGoing` run and in the isolated rerun on 2026-12-02.
+- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `uv run scripts/test.py --test-filter test_recovery_jack.gd --skip-import`. It failed in the full `--keep-going` run and in the isolated rerun on 2026-12-02.
 - **Tried.** Nothing beyond the two runs.
 - **Unknown.** The cause, and the last commit where it passed.
 
 ## Streaming Benchmark Leaks Objects at Shutdown
 
 - **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.
-- **Reproduction.** On Windows with Godot 4.7.2, run `godot --headless --script res://scripts/benchmark_streaming.gd -- --fingerprint --profile-streaming` with the seed-42 benchmark from the performance experiment. The warning appeared with the benchmark harness on `36a53ef1` before any generation changes and again after them.
+- **Reproduction.** On Windows with Godot 4.7.2, run `uv run scripts/agent/launch-godot.py -- --headless --script res://scripts/benchmark_streaming.gd -- --fingerprint --profile-streaming` with the seed-42 benchmark from the performance experiment. The warning appeared with the benchmark harness on `36a53ef1` before any generation changes and again after them.
 - **Tried.** Waited for both navigation layers and freed each chunk and its host before exit. A verbose run with a log file still reproduced the warning. At `95dc2775`, the seed-42 bands 0 and 3 fixture with dynamic spawns disabled also reproduced it with the `LocalLights` autoload enabled and disabled, inside and outside the sandbox. Both bands published navigation and the process exited with code 0.
 - **Unknown.** Which objects are retained at shutdown and whether ordinary gameplay exits retain the same objects.
 
@@ -90,13 +90,13 @@ The scene monitors include each band's workload. The last column times the 12 ca
 ## Existing POI's appearance and collision do not match
 
 - **Symptom.** The awnings at both ends of the Northline gas station and the oil machine parts have no collision. Orbit's roof ridge, eaves trim, and indoor objects have no collision, and there is one place with collision but no visible object (`Collision/VisualsSolids` around 14.4, 1.3, -17.1), possibly an invisible wall.
-- **Reproduction.** Collision detection of `scripts/agent/review-scene.ps1`; Orbit uses `-Call configure,42,true`.
+- **Reproduction.** Collision detection of `uv run scripts/agent/review-scene.py`; Orbit uses `--call configure,42,true`.
 - **Tried.** None.
 - **Unknown.** First handle positions the player can reach, the rest will be checked when [Switching to Building Kit](docs/plans/README.md#待辦).
 
 ## Standing Campsite Tent Roof Slopes Inward
 
 - **Symptom.** The two canvas panels meet at ground level in a V, leaving the center support post above the fabric and the outer edges raised.
-- **Reproduction.** On Godot 4.7.2 at `00529cc0`, run `scripts/agent/review-scene.ps1 -Scene res://world/roadside_pois/camp_0.tscn -Eye '-2.7,1.65,-0.5:-5,1.05,-5' -NoProbe` and open `eye_1_textured.png`. The baked scene requires no seed.
+- **Reproduction.** On Godot 4.7.2 at `00529cc0`, run `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/camp_0.tscn --eye '-2.7,1.65,-0.5:-5,1.05,-5' --no-probe` and open `eye_1_textured.png`. The baked scene requires no seed.
 - **Tried.** Confirmed the shape in the eye-level render and checked that the [tent builder](scripts/build_minor_pois.gd#L99) applies the same panel rotations to the meshes and their collision shapes.
 - **Unknown.** How the current panel collision affects movement through the tent during play.

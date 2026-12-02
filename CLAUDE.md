@@ -4,9 +4,9 @@ Single-player first-person survival prototype in Godot 4.7.2: drive an RV, scave
 
 ## Start Here
 
-Facts that drift (branch state, version constants, test count, last full test result) come from the repository, not from prose. A SessionStart hook prints them via `scripts/agent/session-context.ps1`.
+Live facts (branch state, version constants, test count, last full test result, and local tool locations) come from the repository, not from prose. A SessionStart hook prints them via `uv run scripts/agent/session-context.py`.
 
-Version constants live in `world/terrain/world_profile.gd` (`generation_version`), `rv/checkpoint.gd` and `rv/vehicle_snapshot.gd` (`VERSION`). For a class index generated from code, run `scripts/agent/module-index.ps1 [filter]`.
+Version constants live in `world/terrain/world_profile.gd` (`generation_version`), `rv/checkpoint.gd` and `rv/vehicle_snapshot.gd` (`VERSION`). For a class index generated from code, run `uv run scripts/agent/module-index.py [filter]`.
 
 Docs lag behind code. [docs/README.md](docs/README.md) is the index: `GDD.md` holds design intent, `architecture.md` cross-module structure, `docs/systems/<system>.md` one system's features, values and contracts, `docs/guides/` how-tos, `docs/plans/` unfinished work, and [ISSUES.md](ISSUES.md) unfixed bugs. Read the matching system file before changing a system. A few system files are still merged from older documents and carry dated paragraphs (the list is in [docs/plans/README.md](docs/plans/README.md)): verify a doc claim against code before relying on it, and correct stale statements you touch.
 
@@ -27,17 +27,17 @@ Placement, reference and cleanup rules: [docs/guides/codebase.md](docs/guides/co
 
 ## Commands
 
-Godot is on PATH as `godot`; its install folder differs per machine, so get it from `(Get-Command godot).Source` instead of writing a path into docs. Use the PowerShell tool (the Bash tool is Git Bash) and `run_in_background` for test runs and game launches.
+Run these commands from the repository root. The tools discover Godot and use the pinned version for tests. For long test runs, use a background tool call and wait for its exit notification.
 
-```powershell
-godot --editor --path .
-godot --path .
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+```console
+uv run scripts/agent/launch-godot.py -- --editor
+uv run scripts/agent/launch-godot.py --
+uv run scripts/test.py
 ```
 
-The last command imports once, then runs every top-level `tests/test_*.gd` and the main-scene smoke check. It stops at the first failure unless you pass `-KeepGoing`. Load the `godot-tests` skill before choosing, writing or debugging tests.
+The last command imports once, then runs every top-level `tests/test_*.gd` and the main-scene smoke check. It stops at the first failure unless you pass `--keep-going`. Load the `godot-tests` skill before choosing, writing or debugging tests.
 
-Python: run it through `uv` (on PATH); `python` on PATH may be the Microsoft Store stub. Use `uv run --no-project --with pillow --with numpy python <args>`; guides wrap it as `function Invoke-Python { uv run --no-project --with pillow --with numpy python @args }`. Do not create a venv inside the repository: Windows Application Control may block its `python.exe` launcher. Never install Python or packages globally without asking.
+See [development tools](README.md#development-tools) for uv setup and tool discovery. Declare script dependencies inline and keep environments outside the repository.
 
 ## Hard Rules
 
@@ -47,7 +47,7 @@ Python: run it through `uv` (on PATH); `python` on PATH may be the Microsoft Sto
 4. **Randomness is gameplay; procedural generation is the focus.** Use it for meaningful variation in generation, encounters and loot. Preserve guarantees the player relies on, and use fixed seeds to reproduce a run.
 5. **Tests read their baselines.** Never copy tuning values (energy, colors, speeds, timings) from scenes into tests as literals. Read them from the scene or resource under test, or assert relative behavior.
 
-Hooks in `.claude/settings.json` enforce rules 1 and 2: before edits they block `Label3D`/`TextMesh` in game code, and before `git commit` they run `scripts/agent/check-staged.ps1`, which also checks staged docs for broken links and misplaced files. When a hook blocks, fix the cause or ask the user; never route around it.
+Hooks in `.claude/settings.json` enforce rules 1 and 2: before edits they block `Label3D`/`TextMesh` in game code, and before `git commit` they run `uv run scripts/agent/check-staged.py`, which also checks staged docs for broken links and misplaced files. If the launcher cannot run uv or the script fails, the edit or commit hook exits 2 and blocks the tool call. When a hook blocks, fix the cause or ask the user; never route around it.
 
 ## Working Defaults
 
@@ -55,7 +55,7 @@ Hooks in `.claude/settings.json` enforce rules 1 and 2: before edits they block 
 - Report architecture problems you notice. Ask before large architectural changes.
 - **Write decisions back to the docs.** Record agent rules in `CLAUDE.md` so later sessions can find them. When the user settles or changes a design, or a change alters behavior a document describes, update the design intent in `GDD.md` and the implementation contracts in the matching `docs/systems/` file in the same change, without being asked. Track features nobody has played yet and work deferred for later in `docs/plans/README.md`. Delete documents that will not be used again. Git history is the archive. The `docs-maintenance` skill has the placement table.
 - **Record problems you leave behind.** When you hit a bug, crash, flaky test or wrong behavior and do not fix it in this task (out of scope, not solved, or only worked around), add it to [ISSUES.md](ISSUES.md) before you wrap up: symptom, how to reproduce (command, scene, seed, commit), what you tried, what is still unknown. Search the file first and extend an existing section instead of adding a duplicate. A bug fixed in the same task goes in the commit message only; delete its section in the commit that fixes it. A tool or environment trap that cost you time (quoting, paths, a misleading doc) is a harness problem: fix the skill or doc it belongs in, or raise it with the user, never only in machine-local memory.
-- Validate with the smallest set that covers the changed behavior and its risks. Skip tests for simple, low-risk edits. For docs-only changes, check wording, consistency, links and placement (`scripts/agent/check-docs.ps1 <files>`); do not launch Godot.
+- Validate with the smallest set that covers the changed behavior and its risks. Skip tests for simple, low-risk edits. For docs-only changes, check wording, consistency, links and placement (`uv run scripts/agent/check-docs.py <files>`); do not launch Godot.
 - **Hand hands-on checks to the user.** When a change needs visual, feel or in-game verification, build or reuse a playground scene that sets up the exact state, launch it, and tell the user what is being tested, the command to launch it, and a short checklist of what to look at and report back. The user plays it with the normal game controls; test-only controls go in the Esc menu's Playground tab, not on hotkeys. Do not ask whether to verify, and do not spend tokens on screenshot loops. Load `godot-playgrounds` for the design, launch commands and `--capture`. Automated tests still run as usual.
 - Report what you checked, what you did not, and any material uncertainty. Never claim visual or hands-on verification you did not do.
 - Work token-efficiently: use Grep/Glob, read targeted ranges, batch independent tool calls, and reuse established findings.
@@ -65,10 +65,10 @@ Hooks in `.claude/settings.json` enforce rules 1 and 2: before edits they block 
 Solo project, trunk-based by default; a large change goes through a worktree and a reviewed PR when the user chooses it. The user delegates the rest of Git to you: commit, push, and in a chosen worktree open the PR, without being asked.
 
 - **Where.** Work in this checkout on `main` and land it on `origin/main`. Never switch this checkout's branch. A session the app started in its own worktree lands its work the same way, with `git push origin HEAD:main`.
-- **Commit** each finished, verified unit of work, one topic per commit. Stage named paths only. Never use `git add -A`, `git add .`, `git commit -a` or `git stash`: other sessions and Codex may have uncommitted work in the same folder. Put test results and what was not verified in the message. Write the message to a file in the scratchpad with the Write tool and run `git commit -F <file>`: Windows PowerShell 5.1 splits `-m` text at embedded double quotes, and its `Out-File -Encoding utf8` puts a BOM at the start of the subject.
+- **Commit** each finished, verified unit of work, one topic per commit. Stage named paths only. Never use `git add -A`, `git add .`, `git commit -a` or `git stash`: other sessions and Codex may have uncommitted work in the same folder. Put test results and what was not verified in the message. Write the message as UTF-8 without a BOM in the scratchpad and run `git commit -F <file>`.
 - **Push** at the end of every task that committed something. First `git fetch`, then rebase your unpushed commits onto `origin/main` (another machine pushes to the same `main`), then `git push origin HEAD:main`. Hold the push and report instead when the rebase conflicts or a relevant test fails.
 - **Large changes** may use a worktree and a PR instead of `main`: architecture or cross-module contract refactors, save-format or version-constant changes (`generation_version`, `VERSION`), features expected to span several sessions, and experiments that may be thrown away. Never create a worktree on your own: ask with an `AskUserQuestion` card before starting (worktree + PR, or straight on `main`; the same card as the Delegation question when both apply), and work on `main` unless the user picks the worktree. The user may also ask for one directly.
-  - Start: `git fetch`, then `git worktree add .claude/worktrees/<topic> -b claude/<topic> origin/main`. Work and run Godot there (`godot --path .claude/worktrees/<topic>`; the first run imports from scratch).
+  - Start: `git fetch`, then `git worktree add .claude/worktrees/<topic> -b claude/<topic> origin/main`. Work and run Godot there (run the tools from that checkout; the first Godot run imports from scratch).
   - Finish: rebase onto a fresh `origin/main` before the first push, then `git push -u origin HEAD` and `gh pr create`. The body says what changed, the test results, and what was not verified. Give the user the link and stop.
   - Follow-ups go to the same branch as new commits. After the first push, merge `origin/main` in instead of rebasing.
   - Merge only when the user says so: `gh pr merge <n> --squash --delete-branch`. Then `git worktree remove` the worktree, `git branch -D` the local branch, and fetch.

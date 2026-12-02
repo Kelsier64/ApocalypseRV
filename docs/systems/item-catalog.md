@@ -1,4 +1,4 @@
-> 此檔案由程式產生，請勿手動編輯。請執行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/item-index.ps1 -Write` 重新產生。
+> 此檔案由程式產生，請勿手動編輯。請執行 `uv run scripts/agent/item-index.py --write` 重新產生。
 
 # 物品目錄
 

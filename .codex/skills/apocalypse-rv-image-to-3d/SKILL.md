@@ -13,26 +13,21 @@ Reuse a suitable image or generate one with the `imagegen` skill and the Codex I
 
 ## Generate
 
-Run from the repository root using Python with Pillow and numpy. Keep each run in a fresh ignored directory. Repeat the variable assignments when opening a new PowerShell call.
+Run from the repository root on the GPU machine. Use a fresh ignored directory for each run. The scripts declare their Python dependencies inline.
 
-```powershell
-$propPython = "$env:USERPROFILE/Apps/ComfyUI/pixal3d-runtime/.venv/Scripts/python.exe"
-$propTools = 'scripts/comfyui-image-to-3d/scripts'
-$propWork = '.godot/art-work/<asset>/run-01'
-& $propPython "$propTools/generate.py" preflight
-& $propPython "$propTools/generate.py" run --image '<reference.png>' --asset-id '<asset>' --output "$propWork/generation"
+```console
+uv run scripts/comfyui-image-to-3d/scripts/generate.py preflight
+uv run scripts/comfyui-image-to-3d/scripts/generate.py run --image '<reference.png>' --asset-id '<asset>' --output '.godot/art-work/<asset>/run-01/generation'
 ```
 
 Use a short `exec_command` yield and poll the returned session for long commands. Collect `raw.glb` before submitting the next asset. If the service is unavailable, the queue is busy, or submission is uncertain, follow [service and job operations](../../../docs/guides/image-to-3d-workflow.md#operations).
-
-If the ComfyUI venv is missing, the existing `$env:USERPROFILE/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe` (Python 3.12 with Pillow) can run scripts that do not require numpy.
 
 The [pinned TRELLIS.2 graph](../../../scripts/comfyui-image-to-3d/assets/trellis-single-1024-50k.json) is the source for generation settings. Save experiments in the run folder. Set a separate runtime triangle budget from size, viewing distance, and on-screen count.
 
 ## Review and fit
 
-```powershell
-& $propPython "$propTools/review.py" --source "$propWork/generation/raw.glb" --output "$propWork/review-raw"
+```console
+uv run scripts/comfyui-image-to-3d/scripts/review.py --source '.godot/art-work/<asset>/run-01/generation/raw.glb' --output '.godot/art-work/<asset>/run-01/review-raw'
 ```
 
 Open the six textured and six clay views. Check proportion, support, the back and underside, missing or fused details, and materials. Correct size, rotation, and origin with [static prop preparation](../../../docs/guides/image-to-3d-workflow.md#static-prop-preparation). If the structure is wrong, revise the reference or repair the mesh. If gltfpack damages the shape or cannot reach the budget, see [decimation](../../../docs/guides/image-to-3d-workflow.md#decimation).
@@ -43,4 +38,4 @@ Review the final GLB as its own `--source` after resizing. Reserve `--candidate`
 
 Use the [graybox publish steps](../../../docs/guides/image-to-3d-workflow.md#publish-into-a-graybox-wrapper) when the scene has a supported `Visuals/Model` wrapper. Follow `apocalypse-rv-3d-scenes` for integration and in-context captures. Check actual scale, lighting, collision, interaction, and every use site.
 
-Use the [delivery guide](../../../docs/guides/image-to-3d-workflow.md#delivery) for runtime and source files. Keep intermediate jobs, candidates, logs, and renders under `.godot/`. Report the final triangle count, views or behavior checked, and any remaining issues. If the tooling changes, run `test_client.py` and `test_prepare_prop.py` with the same Python. Both run offline.
+Use the [delivery guide](../../../docs/guides/image-to-3d-workflow.md#delivery) for runtime and source files. Keep intermediate jobs, candidates, logs, and renders under `.godot/`. Report the final triangle count, views or behavior checked, and any remaining issues. If the tooling changes, run `uv run scripts/comfyui-image-to-3d/scripts/test_client.py` and `uv run scripts/comfyui-image-to-3d/scripts/test_prepare_prop.py`. Both run offline.

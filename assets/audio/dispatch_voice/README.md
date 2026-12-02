@@ -16,12 +16,12 @@ The fluctuations, interruptions, and background noise of shortwave are added by 
 
 ## Regenerate
 
-```powershell
+```console
 node scripts/audio/dispatch_voice/generate.mjs
 ```
 
-Requires `%USERPROFILE%\Apps\kokoro-tts` to have `npm install kokoro-js@1.2.1` (or set `KOKORO_DIR`), and `%USERPROFILE%\Apps\praat\Praat.exe` (or set `PRAAT_EXE`). The first run will download about 326 MB of model. Intermediate files are stored in `.godot/dispatch_voice/`. To audition other sounds:
+Set `KOKORO_DIR` to the local directory that contains `kokoro-js@1.2.1` and `PRAAT_EXE` to the installed Praat executable. The first run will download about 326 MB of model. Intermediate files are stored in `.godot/dispatch_voice/`. To audition other sounds:
 
-```powershell
+```console
 node scripts/audio/dispatch_voice/generate.mjs --audition am_adam,bm_george --text "attention unit kilo four seven"
 ```

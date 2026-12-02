@@ -26,4 +26,4 @@ System files use the sections `Features`, `Rules and values`, and `Implementatio
 - Add or extend an entry in [ISSUES.md](../../../ISSUES.md) for a bug left open. Remove its entry in the fixing commit.
 - Write `GDD.md` and `docs/plans/` in Traditional Chinese, because the user reads them. Write every other doc (`docs/systems/`, `docs/guides/`, `docs/README.md`, `architecture.md`, `ISSUES.md`, READMEs) in English. Describe the current state. Replace stale sentences in place and link to code for changing values and versions. Keep test and playtest notes in the commit or PR, with full logs and captures under `.godot/`.
 
-Run [check-docs.ps1](../../../scripts/agent/check-docs.ps1) with the changed Markdown paths. It checks relative links and the docs layout. Confirm behavioral claims against code.
+Run [check-docs.py](../../../scripts/agent/check-docs.py) with the changed Markdown paths. It checks relative links and the docs layout. Confirm behavioral claims against code.

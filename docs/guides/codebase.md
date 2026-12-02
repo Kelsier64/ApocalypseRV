@@ -17,7 +17,7 @@ This guide is an entry point for finding files, tracking resource dependencies, 
 | `world/` | Main World, Terrain Streaming, POI, Building and Interior Generation | `main_world.tscn`, `starting_shelter/`, `terrain/`, `instances/` |
 | `assets/` | Runtime Textures, Models, Icons and Materials | README and Import Settings next to Models |
 | `art_source/` | Blender Sources for Rebuildable Assets, Production Scripts and Review Images | Raker Versions and Player Animation Sources |
-| `scripts/` | Asset Setup, Performance Testing, Replay and Unified Testing Entry; `agent/` holds proxy tools (including any scene review images), `blender/` holds shared Blender audit | `test.ps1` |
+| `scripts/` | Asset Setup, Performance Testing, Replay and Unified Testing Entry; `agent/` holds proxy tools (including any scene review images), `blender/` holds shared Blender audit | `test.py` |
 | `tests/` | Root layer `test_*.gd` automatic testing, `support/` shared contract and fixtures, `playgrounds/` manual testing field and art research | `main_scene_smoke.gd` |
 | `docs/` | System Documents, Guides, Plans and References. No historical retention | [Documentation Index](../README.md) |
 
@@ -40,8 +40,8 @@ When adding new game behaviors, place the scene in the module that owns the beha
 
 Before deleting a file, check its `res://` path, UID, `class_name`, scene `ext_resource` entries, paths assembled dynamically in code, save whitelist, structure type catalog, tests, and production scripts. Check that current saves and active playgrounds have no dependency on it. Remove unused files, then start from a clean import.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+```console
+uv run scripts/test.py
 ```
 
-Runner defaults to importing resources, executing all root layer `tests/test_*.gd` and checking the official main scene startup, stopping at the first failure. Related partial changes use `-TestFilter` to select the smallest meaningful scope, commands and override limits see [Test Guide](../../tests/README.md). Godot 4.7.2 must be found by PATH, or use `-Godot 'C:/path/to/godot.exe'`. Logs in `.godot/test-logs/`. When involving visuals or physics, choose a scene according to [Showcase Guide](playgrounds.md) for in-machine checks.
+Runner defaults to importing resources, executing all root layer `tests/test_*.gd` and checking the official main scene startup, stopping at the first failure. Related partial changes use `--test-filter` to select the smallest meaningful scope, commands and override limits see [Test Guide](../../tests/README.md). The tool discovers the installed Godot executable. Use `--godot '<Godot path>'` to override it. Logs in `.godot/test-logs/`. When involving visuals or physics, choose a scene according to [Showcase Guide](playgrounds.md) for in-machine checks.

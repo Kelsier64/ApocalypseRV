@@ -34,10 +34,10 @@ Each new building or major exterior change goes through the following stages. Th
 1. **Reference and Style Sheet.** First, have a reference image (provided by the user, or generated according to [Reference Image Guide](image-to-3d-workflow.md#reference-images)), then write a short style sheet: finishes used, color tones, detail density, and damage level. Submit to the user for confirmation.
 2. **Gray Box and Pathfinding.** Only use the kit's walls, openings, floors, and stairs to create the volume, run `validate()`, place it in the exhibition field for the user to walk through. After the user agrees on the volume and pathfinding, start on details.
 3. **Details.** Add frames, moldings, eaves, canopies, equipment, and damage. Special shapes (curved canopies, signs, key equipment) are handed to Blender or image-to-3D conversion, then integrated via a wrapper.
-4. **Self-check and Delivery.** Use `scripts/agent/review-scene.ps1` to render four corner views, front, side, top, and specified eye height views, compare each image against the reference image. Then hand the exhibition field to the user for final confirmation. Self-checking screenshots does not count as acceptance.
+4. **Self-check and Delivery.** Use `uv run scripts/agent/review-scene.py` to render four corner views, front, side, top, and specified eye height views, compare each image against the reference image. Then hand the exhibition field to the user for final confirmation. Self-checking screenshots does not count as acceptance.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/review-scene.ps1 -Scene res://world/building_kit/samples/service_block.tscn -Eye '0,1.6,9:0,1.8,0;0,1.6,-3.5:0,1.4,3' -Clay
+```console
+uv run scripts/agent/review-scene.py --scene res://world/building_kit/samples/service_block.tscn --eye '0,1.6,9:0,1.8,0;0,1.6,-3.5:0,1.4,3' --clay
 ```
 
 Output is in `.godot/scene-review/<scene name>/`, including each PNG and `review.json` (range, triangle count, surface and material count).

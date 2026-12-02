@@ -17,16 +17,16 @@ description: Build, convert, launch, or check ApocalypseRV Godot playgrounds (te
 
 ## Verify
 
-For added or changed playgrounds, load each affected scenario headless and exercise changed Playground controls. Use an existing check or a temporary harness under `.godot/` with `godot --headless --path . --fixed-fps 60 -s res://.godot/<check>.gd`. Confirm expected state and inspect the log for errors and warnings. Run the covering game tests if game code changed.
+For added or changed playgrounds, load each affected scenario headless and exercise changed Playground controls. Use an existing check or a temporary harness under `.godot/` with `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 -s res://.godot/<check>.gd`. Confirm expected state and inspect the log for errors and warnings. Run the covering game tests if game code changed.
 
 For a fixed visual, use the scene's `--capture` mode with a renderer and open the relevant PNGs. When adding capture support, wait for two `RenderingServer.frame_post_draw` frames before saving each shot. Keep logs and captures under `.godot/`. Keep capture and scripted replay opt-in so the default entry is playable. See the [launch and capture guide](../../../docs/guides/playgrounds.md#launch-and-capture).
 
 ## Launch for the user
 
-Launch the relevant scenario in a visible Godot window and check the log for the selected state. When using `Start-Process` on Windows PowerShell 5.1, pass a single quoted `-ArgumentList` string with the entire `--scenario=Driver seat` argument quoted inside it. The direct call below also preserves the spaces.
+Launch the relevant scenario from the intended checkout and check the selected state in its log. The launcher prints the game PID when it starts and leaves the window open for the user.
 
-```powershell
-& '<Godot path from the delegation contract, or (Get-Command godot).Source>' --path '<absolute checkout>' --log-file '<absolute checkout>/.godot/rv-audio-playground.log' res://tests/playgrounds/rv_audio_playground.tscn -- '--scenario=Driver seat'
+```console
+uv run scripts/agent/launch-godot.py --background -- --log-file .godot/rv-audio-playground.log res://tests/playgrounds/rv_audio_playground.tscn -- '--scenario=Driver seat'
 ```
 
 Give the user a copyable restart command with the actual absolute path for each relevant scenario. Explain what is being checked, what to do in game, what to look or listen for, and what to report. State which states and behavior you verified and which checks need hands-on play. Add or update the scene, purpose, and scenarios in the [playground guide](../../../docs/guides/playgrounds.md).
