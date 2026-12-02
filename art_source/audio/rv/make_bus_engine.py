@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy", "scipy"]
+# ///
 """Build the RV sample bank from a mono 44.1 kHz Engine Simulator dyno render.
 
 Hold each RPM for 4.8 s in ascending order, repeating the sweep at each pedal

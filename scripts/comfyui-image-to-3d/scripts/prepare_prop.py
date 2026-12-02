@@ -1,9 +1,14 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy"]
+# ///
 """Prepare single-mesh static GLBs; publish only after visual review. Requires numpy."""
 import argparse
 import copy
 import hashlib
 import json
 import math
+import os
 import re
 import shutil
 import struct
@@ -184,7 +189,8 @@ def find_gltfpack(explicit):
     """Explicit path, then PATH, then the repository's ignored local copy."""
     if explicit:
         return explicit
-    local = Path(__file__).resolve().parents[3]/'.godot/gltfpack-1.3/bin/gltfpack.exe'
+    binary = 'gltfpack.exe' if os.name == 'nt' else 'gltfpack'
+    local = Path(__file__).resolve().parents[3] / '.godot/gltfpack-1.3/bin' / binary
     return shutil.which('gltfpack') or (str(local) if local.is_file() else None)
 
 

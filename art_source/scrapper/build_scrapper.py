@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy", "pillow"]
+# ///
 """Deterministic precision meshes; metres, body +Y up, roller local +Y shaft."""
 from pathlib import Path
 import argparse, io, json, math, struct
