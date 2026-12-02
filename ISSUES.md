@@ -20,22 +20,22 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 
 - **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
 - **Reproduction.** The full `scripts/test.ps1 -KeepGoing` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs.
-- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
+- **Tried.** ``scripts/test.ps1 -TestFilter test_promo_trailer.gd` -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
 - **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
 
 ## T6 Trailer Take Stops at Mark 7
 
-- **Symptom.** `test_promo_trailer` fails T6: `T6 reuses the collision's final rotation` (logged twice), `T6 reaches 8` and `T6 reaches death`. The take records marks `roof_open`, `chase`, 5, 6 and 7, and the last one is at about 13.8 s.
-- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport`. It failed with the same errors in the full `-KeepGoing` run and in the isolated rerun on 2026-12-02.
-- **Tried.** Nothing beyond the two runs.
-- **Unknown.** The cause, and the last commit where T6 passed.
+- **Symptom.** The trailer check reports two T6 continuity rotation mismatches and records Hold at 13.78 seconds. The 15.5-second take ends before Crush or death.
+- **Reproduction.** On Windows with Godot 4.7.2, run `scripts/test.ps1 -TestFilter test_promo_trailer.gd`. The bisect passed at `ee78bb0c` and `651f4e15` and reproduced all four assertions at `1ba16ef2`. The same assertions were recorded at `2d281f7b`.
+- **Cause.** `1ba16ef2` changed tire radius, track and suspension travel. The production T5 crash now settles at approximately [2.27, -4.86, 4.89] degrees. T6 still starts at the earlier authored rotation [2.14, -2.87, 5.91] degrees.
+- **Decision pending.** Re-stage T6 from the measured T5 pose and either advance the staged approach to keep the existing cut length or allow more time for the execution. The new pose and timing still need a preview.
 
 ## Completed Jack Lift Does Not Return the Jack
 
-- **Symptom.** `test_recovery_jack` fails `Completed lift returns the same jack to inventory` at `tests/test_recovery_jack.gd:64`, called from `check_placement_clearance` (line 158). The log shows the RV lifted (`up` 0.77) before the check.
-- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `scripts/test.ps1 -TestFilter test_recovery_jack.gd -SkipImport`. It failed in the full `-KeepGoing` run and in the isolated rerun on 2026-12-02.
-- **Tried.** Nothing beyond the two runs.
-- **Unknown.** The cause, and the last commit where it passed.
+- **Symptom.** The second inventory-deployed lift reports a lost support point and leaves the jack on the ground. The RV subsequently rolls upright.
+- **Reproduction.** On Windows with Godot 4.7.2, run `scripts/test.ps1 -TestFilter test_recovery_jack.gd`. The bisect passed at `ee78bb0c` and `651f4e15` and reproduced the inventory assertion at `1ba16ef2`. The same assertion was recorded at `2d281f7b`.
+- **Cause.** With the taller tires from `1ba16ef2`, the second lift reaches a 2.806 m gap at the `RoofMiddle` support while the RV's up dot is 0.679. The 2.80 m reach guard aborts before the 0.70 release threshold. An instrumented run confirmed the first lift returns the jack, and the second lift aborts with the player's hands free.
+- **Decision pending.** Allow an already-unloaded jack to retract and wait for confirmed upright recovery, or revise the reach and footing so the jack stays engaged through the current release point. Failed lifts still need a way to leave the tool available for pickup.
 
 ## Streaming Benchmark Leaks Objects at Shutdown
 
