@@ -202,7 +202,7 @@ func _apply_grab_approach() -> void:
 func _execute_attack_on_target(data: Dictionary) -> void:
 	if is_dead or grab.busy() or attack_timer > 0 or strike_elapsed >= 0 or reaction_remaining > 0: return
 	var victim: Variant = data.get("node")
-	if not is_instance_valid(victim) or not victim.has_method("take_damage"): return
+	if not is_instance_valid(victim) or not victim is Node3D or not CombatTargeting.is_live_target(victim) or not victim.has_method("take_damage"): return
 	if not boarding.can_attack(self, victim): return
 	if victim.has_method("can_be_grabbed") and victim.locomotion_state == victim.LocomotionState.NORMAL:
 		if locomotion_state == LocomotionState.NORMAL and grab.start(victim):

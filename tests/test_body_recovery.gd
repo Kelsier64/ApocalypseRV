@@ -65,6 +65,15 @@ func _run() -> void:
 	await frames(95)
 	rv.current_power = rv.max_power
 	rv.deposit_materials(recipe.costs)
+	var raker := preload("res://enemies/raker.tscn").instantiate() as Raker
+	raker.position = player.global_position + Vector3.BACK * raker.detection_range * 0.25
+	world.add_child(raker)
+	raker.set_physics_process(false)
+	raker.target_player = raker._find_nearest_player()
+	var live_target := raker._build_combat_target(raker.target_player, "player")
+	check(live_target.get("node") == player, "Raker acquires the living controller before death")
+	raker.current_combat_target = live_target
+	raker._last_seen_target = player
 	player.sever_part(&"head")
 	check(player.is_player_dead and player.recovery.shade.visible and player.recovery.shade.material.get_shader_parameter("closure") == 1.0, "Decapitation closes the view before the next frame")
 	check(AudioServer.is_bus_mute(master), "Decapitation immediately mutes the Master bus")
@@ -73,6 +82,14 @@ func _run() -> void:
 	check(AudioServer.is_bus_mute(master), "Changing the volume during the blackout preserves the mute")
 	await frames(75)
 	check(player.recovery.awaiting_print() and station.jobs.size() == 1, "Death places and pays for one body order")
+	check(raker._get_current_combat_target_node() == null and not raker._collect_player_candidates().has(player),
+		"A player awaiting printing is no longer a cached target or candidate")
+	raker._process_sight_search(0.0)
+	check(raker._last_seen_target == null, "Raker discards sight memory of the dead controller")
+	raker._execute_attack_on_target(live_target)
+	raker._physics_process(1.0 / Engine.physics_ticks_per_second)
+	check(raker.target_player != player and raker.strike_target.get("node") != player,
+		"Raker clears dead-player tracking and cannot start a claw strike on it")
 	check(not AudioServer.is_bus_mute(master) and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(master)), 0.5), "Watching the print restores the configured volume after decapitation")
 	rv.current_power = 0
 	station.step_work(.5)
@@ -84,6 +101,9 @@ func _run() -> void:
 	root.push_input(interact, true)
 	await frames(75)
 	check(not player.is_player_dead and station.jobs.is_empty() and rv.has_materials(recipe.costs), "Cancelling refunds this order and revives at the corpse")
+	raker._refresh_combat_target(false, raker.detection_range)
+	check(raker._get_current_combat_target_node() == player, "Raker can acquire the same controller after revival")
+	raker.queue_free()
 	await frames(95)
 	await _interior_revival()
 	settings.set_setting(&"master_volume", 0.0, false)

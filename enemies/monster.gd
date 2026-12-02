@@ -291,7 +291,7 @@ func _physics_process(delta: float):
 	
 	var use_sight := requires_sight and locomotion_state == LocomotionState.NORMAL
 	if not use_sight:
-		if is_instance_valid(target_player) and not WorldEntities.same_world(self, target_player):
+		if is_instance_valid(target_player) and (not CombatTargeting.is_live_target(target_player) or not WorldEntities.same_world(self, target_player)):
 			target_player = null
 			current_combat_target = {}
 		if not is_instance_valid(target_player):
@@ -1450,7 +1450,7 @@ func _select_combat_target(player_candidates: Array, structure_candidates: Array
 func _collect_player_candidates(max_distance: float = INF, require_sight: bool = false) -> Array:
 	var candidates: Array = []
 	if not is_inside_tree():
-		if target_player != null and is_instance_valid(target_player):
+		if CombatTargeting.is_live_target(target_player):
 			candidates.append(target_player)
 		return candidates
 
@@ -1459,9 +1459,7 @@ func _collect_player_candidates(max_distance: float = INF, require_sight: bool =
 		if not (node is Node3D):
 			continue
 		var player_node := node as Node3D
-		if not WorldEntities.same_world(self, player_node):
-			continue
-		if player_node == null or not is_instance_valid(player_node):
+		if not CombatTargeting.is_live_target(player_node) or not WorldEntities.same_world(self, player_node):
 			continue
 		if origin.distance_to(_get_node_target_position(player_node)) > max_distance:
 			continue
@@ -1571,7 +1569,7 @@ func _find_nearest_player() -> Node3D:
 	var nearest = null
 	var nearest_dist = INF
 	for p in players:
-		if not p is Node3D or not WorldEntities.same_world(self, p):
+		if not p is Node3D or not CombatTargeting.is_live_target(p) or not WorldEntities.same_world(self, p):
 			continue
 		var d = global_position.distance_to(p.global_position)
 		if d < nearest_dist:
