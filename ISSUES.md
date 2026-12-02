@@ -66,13 +66,6 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Tried.** None.
 - **Unknown.** Reasons for each.
 
-## Megashelter Supply Crate Wall Placement
-
-- **Symptom.** A supply crate was reported away from the wall in Megashelter seed 913.
-- **Reproduction.** Walk the generated floor in the [Megashelter interior playground](tests/playgrounds/megashelter_interior_playground.tscn) with `--seed=913`.
-- **Tried.** The bunker placement audit covers bunker caches. The Megashelter uses a separate content generator.
-- **Unknown.** The placement in seed 913 still needs visual confirmation. [Bunker overhaul stage 3](docs/plans/bunker-overhaul.md#3-共用內容生成器停用補給箱與物資分布) will retire these generated caches.
-
 ## Existing POI's appearance and collision do not match
 
 - **Symptom.** The awnings at both ends of the Northline gas station and the oil machine parts have no collision. Orbit's roof ridge, eaves trim, and indoor objects have no collision, and there is one place with collision but no visible object (`Collision/VisualsSolids` around 14.4, 1.3, -17.1), possibly an invisible wall.

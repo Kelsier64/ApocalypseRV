@@ -23,7 +23,7 @@ static func resolve(path: Variant, kind: String) -> PackedScene:
 	match kind:
 		"item", "Item":
 			allowed = path == "res://rv/battery_socket.tscn" or path in PROPS.map(func(id): return "res://props/" + id + ".tscn") or path in DEVICES.map(func(id): return "res://equipment/" + id + ".tscn")
-		"monster": allowed = path in ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn"]
+		"monster": allowed = path in ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn", BlackApparition.SCENE_PATH]
 		"vehicle": allowed = path == "res://rv/chassis.tscn"
 	if not allowed: return null
 	var key: String = kind + ":" + path
@@ -31,7 +31,7 @@ static func resolve(path: Variant, kind: String) -> PackedScene:
 	var scene := load(path) as PackedScene
 	if scene == null: return null
 	var node := scene.instantiate()
-	var valid := (kind in ["item", "Item"] and node is Item) or (kind == "monster" and node is Monster) or (kind == "vehicle" and node is Chassis)
+	var valid := (kind in ["item", "Item"] and node is Item) or (kind == "monster" and (node is Monster or node is BlackApparition)) or (kind == "vehicle" and node is Chassis)
 	node.free()
 	if not valid: return null
 	_verified[key] = scene

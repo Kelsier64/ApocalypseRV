@@ -99,7 +99,6 @@ static func poi_error(value: Variant, path := "poi") -> String:
 		if not content_error.is_empty(): return prefix + "." + content_error
 		if InteriorProfiles.is_passive(StringName(entry.layout.profile)):
 			if not entry.content.cargo_id.is_empty() or not entry.content.cargo_room.is_empty(): return prefix + ".content.cargo"
-			if not entry.caches.is_empty(): return prefix + ".caches"
 			for actor in entry.actors:
 				if actor is Dictionary and actor.get("kind") == "monster": return prefix + ".actors.monster"
 		for i in range(entry.actors.size()):
@@ -110,26 +109,23 @@ static func poi_error(value: Variant, path := "poi") -> String:
 		if not ItemState.unique_ids(entry, {}): return prefix + ".duplicate_id"
 	return ""
 
-static func _bunker_content_error(entry: Dictionary) -> String:
+static func _bunker_content_error(entry: Dictionary, version := BunkerContent.VERSION) -> String:
 	if not entry.has("content"): return "missing_content"
 	var content: Variant = entry.content
-	if not content is Dictionary or content.get("version") != 1 or not content.get("version") is int: return "content.version"
+	if not content is Dictionary or content.get("version") != version or not content.get("version") is int: return "content.version"
 	if not content.get("cargo_id") is String or not content.get("cargo_room") is String: return "content.cargo"
 	var room_exists := false
 	for room: Dictionary in entry.layout.rooms:
 		if room.id == content.cargo_room: room_exists = true
 	if content.cargo_id.is_empty() != content.cargo_room.is_empty() or (not content.cargo_id.is_empty() and not room_exists): return "content.room"
-	var caches: Variant = entry.get("caches")
-	if not caches is Array or caches.size() > 60: return "caches"
-	var seen: Dictionary = {}
-	for cache in caches:
-		if not cache is Dictionary or not cache.get("id") is String or cache.id.is_empty() or seen.has(cache.id): return "cache.id"
-		seen[cache.id] = true
-		if not valid_transform(cache.get("transform")) or not cache.get("searched") is bool or not cache.get("remaining") is Array or cache.remaining.size() > PlayerInventory.MAX_SLOTS: return "cache.state"
-		for item in cache.remaining:
-			if not item is Dictionary or SaveSceneCatalog.resolve(item.get("scene"), "item") == null or not item.get("name") is String or not item.get("large") is bool: return "cache.item"
-			if not item.get("state") is Dictionary or not VehicleSnapshot.valid_prop_state(item.scene, item.state): return "cache.item_state"
-			if not item.state.get("id") is String or item.state.id.is_empty(): return "cache.item_id"
+	var barrel_rooms: Variant = content.get("barrel_rooms")
+	if not barrel_rooms is Array: return "content.barrel_rooms"
+	var seen: Array[String] = []
+	for id in barrel_rooms:
+		if not id is String or id in seen or entry.layout.profile != "bunker": return "content.barrel_rooms"
+		var index: int = entry.layout.rooms.find_custom(func(room): return room.id == id)
+		if index < 1 or entry.layout.rooms[index].definition not in ["hall_02", "large_01"]: return "content.barrel_rooms"
+		seen.append(id)
 	return ""
 
 static func yields_valid(value: Variant) -> bool:

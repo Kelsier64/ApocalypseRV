@@ -24,6 +24,9 @@ static func profile_path(id: StringName) -> String:
 static func is_passive(id: StringName) -> bool:
 	return is_stairwell(id) or id == &"bunker_dark_column_hall"
 
+static func content_version(id: StringName) -> int:
+	return MegashelterInteriorContent.VERSION if id == &"megashelter" else BunkerContent.VERSION
+
 static func is_stairwell(id: StringName) -> bool:
 	return id in [&"megashelter_stairwell", &"bunker_stairwell"]
 

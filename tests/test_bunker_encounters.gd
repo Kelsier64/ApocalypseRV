@@ -1,28 +1,33 @@
 extends SceneTree
 
-# Covers a miss, direct placement, multiple fallbacks and the largest room budget.
-const SEEDS := [1, 2, 4, 22, 35]
-const REPLAY_SEED := 2
+const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
+const Placement := preload("res://world/instances/interior_content_placement.gd")
+const SEEDS := [1, 2, 4, 11, 22, 35, 42]
 var failures: Array[String] = []
+var species := {}
+var missed_all := false
+
 
 func _init() -> void:
 	_run.call_deferred()
+
 
 func check(ok: bool, detail: String) -> void:
 	if not ok:
 		failures.append(detail)
 		push_error("FAIL: " + detail)
 
+
 func _run() -> void:
 	for seed_value: int in SEEDS:
-		var encounters := await _build_encounters(seed_value)
-		if seed_value == REPLAY_SEED:
-			var replay := await _build_encounters(seed_value)
-			check(encounters == replay, "Rebuilding seed %d preserves encounter IDs, species and positions" % seed_value)
-	if failures.is_empty(): print("PASS: bunker encounter rolls, fallback placement and deterministic replay")
+		await _check_seed(seed_value)
+	check(species.size() == 3, "Fixed seeds cover all three species")
+	check(missed_all, "At least one fixed seed has no encounters")
+	if failures.is_empty(): print("PASS: bunker encounter rolls, placement and snapshot replay")
 	quit(int(not failures.is_empty()))
 
-func _build_encounters(seed_value: int) -> Array[Dictionary]:
+
+func _check_seed(seed_value: int) -> void:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
 	root.add_child(viewport)
@@ -30,29 +35,58 @@ func _build_encounters(seed_value: int) -> Array[Dictionary]:
 	viewport.add_child(inside)
 	var built := await inside.build(seed_value)
 	check(built, "Build bunker seed %d" % seed_value)
-	var encounters: Array[Dictionary] = []
 	if built:
-		var entry := inside.spawn_transform().origin
-		for actor in inside.entities.get_children():
-			if not actor is Monster: continue
-			check(actor.global_position.distance_to(entry) >= BunkerContent.ENCOUNTER_SPAWN_DISTANCE,
-				"Seed %d keeps monsters clear of the entrance" % seed_value)
-			encounters.append({"id": actor.get_meta("bunker_actor_id"), "scene": actor.scene_file_path, "position": actor.global_position})
-		var expected := _successful_rolls(inside)
-		check(encounters.size() == expected, "Seed %d spawns all %d successful rolls, got %d" % [seed_value, expected, encounters.size()])
+		_check_actors(inside, seed_value)
+		var saved := inside.snapshot()
+		check(CheckpointSchema.poi_error({"bunker": saved}).is_empty(), "Seed %d serializes valid content" % seed_value)
+		if seed_value in [2, 11]:
+			inside.free()
+			inside = PoiInterior.new()
+			viewport.add_child(inside)
+			var restored := await inside.build(seed_value, saved)
+			check(restored and inside.snapshot() == saved, "Restoring seed %d preserves all actors and content state" % seed_value)
 	viewport.queue_free()
 	await process_frame
-	return encounters
 
-func _successful_rolls(inside: PoiInterior) -> int:
+
+func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 	var distances := InteriorLayout.distances(inside.layout)
-	var eligible := BunkerContent.eligible_rooms(inside.layout).filter(func(index: int) -> bool:
-		return distances[index] >= BunkerContent.ENCOUNTER_ROOM_DISTANCE)
-	var limits := BunkerContent.ENCOUNTER_OPPORTUNITY_RANGE
-	var budget := clampi(inside.rooms.size() / BunkerContent.ENCOUNTER_ROOMS_PER_ROLL, limits.x, limits.y)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(inside.layout.seed) ^ BunkerContent.ENCOUNTER_ROLL_SALT
-	var successes := 0
-	for opportunity in mini(eligible.size(), budget):
-		successes += int(rng.randf() < BunkerContent.ENCOUNTER_CHANCE)
-	return successes
+	var farthest := 0.0
+	for index in InteriorContentGenerator.eligible_rooms(inside.layout, inside.profile):
+		farthest = maxf(farthest, distances[index])
+	var opportunities := InteriorContentGenerator.new(inside).encounter_opportunities(distances, farthest)
+	var expected := opportunities.filter(func(roll): return roll.success).size()
+	var encountered := 0
+	var placement := Placement.new(inside, RandomNumberGenerator.new())
+	for actor in inside.entities.get_children():
+		if not (actor is Monster or actor is BlackApparition): continue
+		species[actor.scene_file_path] = true
+		encountered += 1
+		var room: PoiRoom
+		for candidate in inside.rooms:
+			if candidate.occupancy().grow(0.01).has_point(candidate.to_local(actor.global_position)):
+				room = candidate
+				break
+		check(room != null and room != inside.rooms[0], "Seed %d has no encounter in the entry" % seed_value)
+		if room == null: continue
+		if actor is BarrelMan:
+			var drums := Furniture.oil_drum_group(room)
+			check(drums.size() == 2 and actor.global_position.is_equal_approx((drums[0].global_position + drums[1].global_position) * 0.5),
+				"Barrel Man takes the middle slot of a real drum row")
+			check(placement.can_approach(actor.global_position + actor.global_basis.z * 0.8, 0.65), "The drum row is reachable")
+		else:
+			check(room.get_meta(&"bunker_dark", false), "Black Apparition and Raker start in dark rooms")
+			check(placement.can_approach(actor.global_position, 0.55), "The encounter is reachable")
+		if actor is Raker:
+			var distance: float = actor.wander_target_position.distance_to(actor.global_position)
+			check(distance >= actor.wander_min_distance - 0.001 and distance <= actor.wander_max_distance + 0.001,
+				"Raker's first wander target is relative to its generated spawn")
+		if actor is BlackApparition:
+			check(actor.placed_in_bunker and actor.phase == BlackApparition.Phase.OBSERVING, "Black Apparition starts preplaced and observing")
+	check(encountered == expected, "Seed %d spawns all %d successful rolls, got %d" % [seed_value, expected, encountered])
+	var player := CharacterBody3D.new()
+	inside.add_child(player)
+	inside.bind_player(player)
+	check(not inside.has_node("BlackApparitionEncounter"), "Bunkers omit the apparition timer")
+	player.free()
+	missed_all = missed_all or expected == 0

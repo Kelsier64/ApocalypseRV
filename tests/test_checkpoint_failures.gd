@@ -67,7 +67,7 @@ func _run() -> void:
 	check(saved.player.get("body") == world.get_node("Player").body_state.capture(), "Checkpoint captures authoritative player body state")
 	_test_survival_checkpoint(checkpoint, saved)
 	await _test_megashelter_checkpoint(checkpoint, saved)
-	await _test_bunker_service_checkpoint(checkpoint, saved)
+	var interior_checkpoint := await _test_bunker_service_checkpoint(checkpoint, saved)
 	var flying_player: CharacterBody3D = world.get_node("Player")
 	check(flying_player.set_cheat_flying(true), "Player can enable session flight")
 	check(checkpoint.capture_world(world).is_empty() and checkpoint.last_error.get("field") == "player", "Checkpoint rejects a collision-free flight position")
@@ -102,7 +102,7 @@ func _run() -> void:
 	retired.actors.append({"kind": "monster", "scene": retired_scene, "transform": Transform3D.IDENTITY, "health": 40.0})
 	var old_layout := InteriorLayout.generate(42, 12)
 	var old_content := {"version": 1, "cargo_id": "", "cargo_room": ""}
-	retired.poi["retired-test"] = {"layout": old_layout, "actors": [{"id": "retired-poi", "scene": retired_scene, "transform": Transform3D.IDENTITY, "health": 30.0}], "explored": [], "content": old_content, "caches": []}
+	retired.poi["retired-test"] = {"layout": old_layout, "actors": [{"id": "retired-poi", "scene": retired_scene, "transform": Transform3D.IDENTITY, "health": 30.0}], "explored": [], "content": old_content}
 	var station: PoiDefinition = POIConfig.definition(&"orbit_plaza")
 	retired.outdoor_sites["retired-test"] = {"definition_id": "orbit_plaza", "content_version": station.content_version, "loaded": false,
 		"actors": [{"kind": "monster", "scene": retired_scene, "transform": Transform3D.IDENTITY, "health": 20.0}]}
@@ -234,7 +234,8 @@ func _run() -> void:
 	player.set_physics_process(true)
 	await process_frame
 	check(not manager.get_children().any(func(child): return child is SubViewport), "Cancelled transitions release all viewports")
-	check(await checkpoint.load_world(world, PATH), "Full load succeeds after previous failures")
+	check(await checkpoint.load_world(world, PATH + ".service-route"), "Full load with bunker contents succeeds after previous failures")
+	check(current_scene.get_node("PoiInstances").saved_instances == interior_checkpoint, "F9 restores the exact interior content, including preplaced apparitions")
 	check(current_scene != world and current_scene.play_ready, "Only completed world becomes current")
 	check(current_scene.get_node("WorldClock").capture() == saved.clock, "Staged world does not advance the saved clock")
 	check(current_scene.get_node("Player").survival.capture() == saved.player.survival, "Successful load restores hunger, starvation remainder, and SAN debt")
@@ -323,7 +324,7 @@ func _test_megashelter_checkpoint(checkpoint: Node, saved: Dictionary) -> void:
 		var snapshot := inside.snapshot()
 		var fixture := saved.duplicate(true)
 		fixture.poi[inside.instance_id] = snapshot
-		check(checkpoint.validation_error(fixture).is_empty(), "Full checkpoint accepts the megashelter layout, actors and caches")
+		check(checkpoint.validation_error(fixture).is_empty(), "Full checkpoint accepts the megashelter layout and loose actors")
 		check(checkpoint.write_checkpoint(PATH + ".megashelter", fixture), "Megashelter checkpoint writes to disk")
 		var restored: Dictionary = checkpoint.read_checkpoint(PATH + ".megashelter")
 		check(not restored.is_empty() and restored == fixture, "Checkpoint disk roundtrip preserves the exact megashelter manifest, exploration and supplies")
@@ -331,7 +332,7 @@ func _test_megashelter_checkpoint(checkpoint: Node, saved: Dictionary) -> void:
 	viewport.queue_free()
 	await process_frame
 
-func _test_bunker_service_checkpoint(checkpoint: Node, saved: Dictionary) -> void:
+func _test_bunker_service_checkpoint(checkpoint: Node, saved: Dictionary) -> Dictionary:
 	var fixture := saved.duplicate(true)
 	var id := "checkpoint-service-route"
 	var stairs_seed := "bunker-link:v1:44:bunker_stairwell".sha256_text().substr(0, 15).hex_to_int()
@@ -340,6 +341,7 @@ func _test_bunker_service_checkpoint(checkpoint: Node, saved: Dictionary) -> voi
 		[&"bunker", "", 44],
 		[&"bunker_stairwell", ":liminal-stairs", stairs_seed],
 		[&"bunker_dark_column_hall", ":liminal-stairs:column-hall", hall_seed],
+		[&"bunker", ":apparitions", 2],
 	]:
 		var viewport := SubViewport.new()
 		viewport.own_world_3d = true
@@ -356,7 +358,7 @@ func _test_bunker_service_checkpoint(checkpoint: Node, saved: Dictionary) -> voi
 			if inside.profile_id == &"bunker": _check_bunker_loot(inside)
 		viewport.queue_free()
 		await process_frame
-		if not built: return
+		if not built: return {}
 	check(fixture.poi[id].layout.has("stair_access"), "Disk fixture includes a committed bunker service access")
 	check(fixture.poi[id + ":liminal-stairs"].layout.get("stair_destination") == "bunker_dark_column_hall", "Disk fixture includes the committed stair destination")
 	var invalid := fixture.duplicate(true)
@@ -367,11 +369,15 @@ func _test_bunker_service_checkpoint(checkpoint: Node, saved: Dictionary) -> voi
 	check(checkpoint.write_checkpoint(path, fixture), "Bunker service route checkpoint writes to disk")
 	var restored: Dictionary = checkpoint.read_checkpoint(path)
 	check(not restored.is_empty() and restored == fixture, "Disk roundtrip preserves bunker service access, both child layouts and exploration")
+	check(fixture.poi[id + ":apparitions"].actors.any(func(actor): return actor.scene == BlackApparition.SCENE_PATH),
+		"Full checkpoint includes a preplaced Black Apparition")
+	return fixture.poi
+
 
 func _check_bunker_loot(inside: PoiInterior) -> void:
 	var distances := InteriorLayout.distances(inside.layout)
 	var farthest := 0.0
-	for index in BunkerContent.eligible_rooms(inside.layout):
+	for index in InteriorContentGenerator.eligible_rooms(inside.layout, inside.profile):
 		farthest = maxf(farthest, distances[index])
 	var jackpot := inside.entities.get_children().filter(func(item): return item is Item and item.persistent_id == inside.content.cargo_id)
 	check(jackpot.size() == 1, "Bunker contains exactly one jackpot")
@@ -379,19 +385,12 @@ func _check_bunker_loot(inside: PoiInterior) -> void:
 	var room_index: int = inside.layout.rooms.find_custom(func(room): return room.id == inside.content.cargo_room)
 	check(room_index >= 0 and is_equal_approx(distances[room_index], farthest), "Jackpot occupies the deepest eligible room")
 	var item: Item = jackpot[0]
-	var jackpot_table := load(BunkerContent.JACKPOT) as LootTable
+	var jackpot_table := inside.profile.content_rules.jackpot
 	check(jackpot_table.scenes().any(func(scene: PackedScene): return scene.resource_path == item.scene_file_path), "Jackpot is drawn from the configured pool")
-	for cache: BunkerCache in inside.caches:
-		var band := int(cache.cache_id.get_slice(":band:", 1).get_slice(":", 0))
-		check(cache.remaining.size() == band + 1, "Bunker cache size increases with depth")
-		var table := load(BunkerContent.SUPPLIES[band]) as LootTable
-		for entry in cache.remaining:
-			check(entry.scene not in ScavengeLoot.BULKY_SALVAGE, "Bunker caches exclude bulky salvage")
-			check(table.scenes().any(func(scene: PackedScene): return scene.resource_path == entry.scene), "Bunker cache draws from its depth table")
-			var template := load(entry.scene).instantiate() as Item
-			var yields := template.definition.scrap_yields if template.definition != null else template.scrap_yields
-			check(entry.state.scrap_yields == yields, "Bunker cache preserves the selected scene's recycling signature")
-			template.free()
+	check(not inside.snapshot().has("caches"), "Bunker snapshot omits indoor crates")
+	var retired := inside.snapshot()
+	retired.content.version -= 1
+	check(CheckpointSchema.poi_error({"bunker": retired}).ends_with(".content.version"), "Bunker rejects the retired content version")
 	for actor in inside.entities.get_children():
 		if actor is Item and actor.scene_file_path == ScavengeLoot.CIRCUIT_BOARD_RACK:
 			check(":band:2:" in actor.persistent_id, "Circuit Board Rack spawns on the floor in the deep bunker band")

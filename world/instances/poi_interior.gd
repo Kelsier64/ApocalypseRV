@@ -24,8 +24,7 @@ var room_count := 0
 var target_floors := 0
 var instance_id := ""
 var populate_content := true
-var content: Dictionary = {"version": BunkerContent.VERSION, "cargo_id": "", "cargo_room": ""}
-var caches: Array[Node3D] = []
+var content := BunkerContent.empty()
 var explored: Array[String] = []
 var build_msec := 0
 var navigation_msec := 0
@@ -101,24 +100,19 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	# Choose the service door against published geometry before supplies or
 	# restored actors can influence placement on a later visit.
 	if not _add_links(saved.is_empty()): return false
-	var passive := InteriorProfiles.is_passive(profile_id)
 	if saved.has("actors"):
 		# An existing empty interior stays empty. Never populate on reentry.
 		content = saved.content.duplicate(true)
-		for state: Dictionary in saved.caches:
-			var cache = preload("res://world/instances/bunker_cache.tscn").instantiate()
-			cache.restore_state(state)
-			navigation.add_child(cache)
-			caches.append(cache)
-	elif populate_content and not passive:
-		content = MegashelterInteriorContent.populate(self) if profile_id == &"megashelter" else BunkerContent.populate(self)
-	if not caches.is_empty() and not await _bake(): return false
-	# Restore movable actors only after all async geometry work is complete.
-	# Otherwise a saved drop can fall/move while the player is still loading.
-	if saved.has("actors"): _restore(saved.actors)
-	if not content.is_empty() and not passive:
-		var content_reachable: bool = MegashelterInteriorContent.reachable(self, saved.is_empty()) if profile_id == &"megashelter" else BunkerContent.reachable(self, saved.is_empty())
-		if not content_reachable: return false
+		for room: PoiRoom in rooms:
+			if str(room.name) not in content.barrel_rooms: continue
+			var drums := BUNKER_FURNITURE.oil_drum_group(room)
+			if drums.size() != 3: return false
+			drums[1].free()
+		_restore(saved.actors)
+	else:
+		content = BunkerContent.empty(InteriorProfiles.content_version(profile_id))
+		if populate_content and profile.content_rules != null:
+			if not InteriorContentGenerator.new(self).populate(content): return false
 	for actor in entities.get_children():
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
 	if profile_id == &"bunker":
@@ -130,6 +124,14 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	build_msec = Time.get_ticks_msec() - started
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
 	return true
+
+func bind_player(player: CharacterBody3D) -> void:
+	var rules := profile.content_rules
+	if rules == null or rules.encounter_rates.is_empty():
+		BlackApparitionEncounter.attach_interior(self, player)
+		return
+	for actor in entities.get_children():
+		if actor is BlackApparition: actor.bind_bunker_player(player)
 
 func spawn_transform() -> Transform3D:
 	return rooms[0].get_node("Walkway/Spawn").global_transform
@@ -324,9 +326,7 @@ func snapshot() -> Dictionary:
 	for actor in entities.get_children():
 		var saved := WorldActorSnapshot.capture(actor)
 		if not saved.is_empty(): actors.append(saved)
-	var result := {"actors": actors, "layout": layout.duplicate(true), "explored": explored.duplicate(), "content": content.duplicate(true), "caches": []}
-	for cache in caches: result.caches.append(cache.capture_state())
-	return result
+	return {"actors": actors, "layout": layout.duplicate(true), "explored": explored.duplicate(), "content": content.duplicate(true)}
 
 func _restore(actors: Array) -> void:
 	var restored: Array = []

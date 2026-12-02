@@ -11,18 +11,17 @@ const FACILITY_BUTTONS := {
 }
 const FULL_BUNKER := "Full bunker"
 const FURNITURE_ROOMS := {
-	"Hall 01 · Command": "hall_01",
-	"Hall 02 · Mechanical and filtration": "hall_02",
-	"Hall 03 · Evacuation living area": "hall_03",
-	"Large 01 · Storage": "large_01",
-	"Large 02 · Repair workshop": "large_02",
+	"Hall 01 Â· Command": "hall_01",
+	"Hall 02 Â· Mechanical and filtration": "hall_02",
+	"Hall 03 Â· Evacuation living area": "hall_03",
+	"Large 01 Â· Storage": "large_01",
+	"Large 02 Â· Repair workshop": "large_02",
 }
 const SEED_META := &"bunker_playground_seed"
 
 var inside: PoiInterior
 var player: CharacterBody3D
 var status: Label
-var encounter: BlackApparitionEncounter
 var running := false
 var preview: Camera3D
 var inspection_light: DirectionalLight3D
@@ -67,6 +66,14 @@ func _ready() -> void:
 		["Next seed", _restart_with_seed.bind(controls, seed_value + 1)],
 	])
 	if room_type.is_empty():
+		controls.section("Generated content")
+		controls.buttons([
+			["Loot stash", _preview_stash],
+			["Black Apparition", _preview_encounter.bind(BlackApparition.SCENE_PATH)],
+			["Barrel Man", _preview_encounter.bind(RoadSpawns.BARREL_MAN_SCENE)],
+			["Raker", _preview_encounter.bind("res://enemies/raker.tscn")],
+		])
+		controls.note("Buttons visit existing placements. Change the layout seed to find other encounters.")
 		controls.section("Facility events")
 		controls.note("Each button takes you to its source and plays the cue. Use a flashlight in dark rooms.")
 		var buttons: Array = []
@@ -90,7 +97,7 @@ func _ready() -> void:
 	inspection_light.light_energy = 1.2
 	inspection_light.hide()
 	add_child(inspection_light)
-	status.text = "BUNKER / seed %d / %d rooms / %d floors\nF1 walk / F2 overview / F3 cutaway / F5 replay / F8 capture / F9 black apparition / R reset" % [seed_value,inside.rooms.size(),InteriorLayout.floor_count(inside.layout)]
+	status.text = "BUNKER / seed %d / %d rooms / %d floors\nF1 walk / F2 overview / F3 cutaway / F5 replay / F8 capture / R reset" % [seed_value,inside.rooms.size(),InteriorLayout.floor_count(inside.layout)]
 	if not room_type.is_empty():
 		var start := inside.navigation_anchor(1) + Vector3.UP * 0.1
 		player.complete_world_transition(Transform3D(inside.rooms[1].global_basis, start))
@@ -102,7 +109,7 @@ func _ready() -> void:
 	elif art_inspect:
 		# Isolated inspection fixture; production only supplies the loose world prop.
 		for actor in inside.entities.get_children():
-			if actor is Monster: actor.process_mode = Node.PROCESS_MODE_DISABLED
+			if actor is Monster or actor is BlackApparition: actor.process_mode = Node.PROCESS_MODE_DISABLED
 		_equip_flashlight()
 		var first_room := 0
 		for arg in OS.get_cmdline_user_args():
@@ -114,7 +121,8 @@ func _ready() -> void:
 					break
 		_inspect_room(first_room)
 	else:
-		encounter = BlackApparitionEncounter.attach_interior(inside, player)
+		_equip_flashlight()
+		inside.bind_player(player)
 	print("BUNKER_PLAYGROUND: %s seed=%d" % [scenario, seed_value])
 	if "--replay" in OS.get_cmdline_user_args(): _replay.call_deferred()
 
@@ -122,7 +130,7 @@ func _furniture_fixture(seed_value: int, room_type: String) -> Dictionary:
 	var profile := PoiInterior.PROFILE.duplicate() as InteriorProfile
 	profile.rooms = [PoiInterior.PROFILE.room("entry"), PoiInterior.PROFILE.room(room_type)]
 	var manifest := InteriorLayout.generate(seed_value, 2, profile, 1)
-	return {"layout": manifest, "explored": [], "actors": [], "caches": [], "content": inside.content}
+	return {"layout": manifest, "explored": [], "actors": [], "content": inside.content}
 
 func _restart_with_seed(controls: PlaygroundControls, seed_value: int) -> void:
 	if running: return
@@ -191,6 +199,51 @@ func _preview_facility(event: BunkerFacilityProp.Event) -> bool:
 		print("BUNKER_FACILITY_PREVIEW: ", FACILITY_BUTTONS.find_key(event), " ", source_room.name)
 	return fired
 
+func _preview_stash() -> bool:
+	var counts := {}
+	var best := 0
+	var target: Item
+	for actor in inside.entities.get_children():
+		if not actor is Item or not actor.has_meta(&"initial_content_room"): continue
+		var room: String = actor.get_meta(&"initial_content_room")
+		counts[room] = counts.get(room, 0) + 1
+		if counts[room] <= best: continue
+		best = counts[room]
+		target = actor
+	if best < 3:
+		status.text = "No loot stash on this seed. Try the next layout."
+		return false
+	return _visit_content(target)
+
+
+func _preview_encounter(scene: String) -> bool:
+	for actor in inside.entities.get_children():
+		if actor.scene_file_path == scene and not actor.is_queued_for_deletion(): return _visit_content(actor)
+	status.text = "This encounter is absent. Try the next layout."
+	return false
+
+
+func _visit_content(actor: Node3D) -> bool:
+	if running: return false
+	for i in inside.rooms.size():
+		var room := inside.rooms[i]
+		if not room.occupancy().grow(0.01).has_point(room.to_local(actor.global_position)): continue
+		var landing := inside.navigation_anchor(i)
+		var target := actor.global_position
+		if target.slide(Vector3.UP).distance_to(landing.slide(Vector3.UP)) < 0.5:
+			landing = NavigationServer3D.map_get_closest_point(inside.navigation.get_navigation_map(), landing + room.global_basis.z * 2.0)
+		player.close_settings()
+		player.camera.current = true
+		player.set_physics_process(true)
+		inspection_light.hide()
+		player.complete_world_transition(Transform3D(room.global_basis, landing + Vector3.UP * 0.08))
+		player.look_at(Vector3(target.x, player.global_position.y, target.z))
+		player.camera.look_at(target + Vector3.UP * (0.0 if actor is Item else 0.6))
+		print("BUNKER_CONTENT_PREVIEW: ", actor.scene_file_path, " ", room.name)
+		return true
+	return false
+
+
 func _inspect_room(index: int) -> void:
 	inspect_index = posmod(index, inside.rooms.size())
 	var room := inside.rooms[inspect_index]
@@ -211,24 +264,18 @@ func _inspect_view() -> void:
 func _replay() -> void:
 	if running: return
 	running = true
-	if is_instance_valid(encounter):
-		encounter.process_mode = Node.PROCESS_MODE_DISABLED
-		encounter.hide()
 	player.camera.current = true
 	player.set_physics_process(true)
 	inspection_light.hide()
-	var paused_enemies: Array[Monster] = []
+	var paused_enemies: Array[Node3D] = []
 	for actor in inside.entities.get_children():
-		if actor is Monster:
+		if actor is Monster or actor is BlackApparition:
 			actor.process_mode = Node.PROCESS_MODE_DISABLED
 			paused_enemies.append(actor)
 	var replay = preload("res://tests/playgrounds/bunker_replay.gd").new()
 	var passed: bool = await replay.run(inside,player,func(text): status.text = text)
 	for actor in paused_enemies:
 		if is_instance_valid(actor): actor.process_mode = Node.PROCESS_MODE_INHERIT
-	if is_instance_valid(encounter):
-		encounter.show()
-		encounter.process_mode = Node.PROCESS_MODE_INHERIT
 	status.text = "PASS / bunker traversal" if passed else "FAIL / inspect log"
 	running = false
 	if "--quit-after-replay" in OS.get_cmdline_user_args(): get_tree().quit(0 if passed else 1)
@@ -250,8 +297,6 @@ func _input(event: InputEvent) -> void:
 			for mesh in room.get_node("Visuals").get_children():
 				if str(mesh.name).begins_with("Ceiling"): mesh.visible = not cutaway
 	if event.keycode == KEY_F5: _replay()
-	if event.keycode == KEY_F9 and not running and is_instance_valid(encounter):
-		encounter._delay = 0.0
 	if art_inspect and not running and event.keycode == KEY_F4:
 		inspect_corner = (inspect_corner + 1) % 4
 		_inspect_view()

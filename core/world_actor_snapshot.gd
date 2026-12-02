@@ -18,6 +18,9 @@ static func capture(child: Node) -> Dictionary:
 		elif child is BarrelMan:
 			data["barrel"] = child.capture_barrel_state()
 		return data
+	if child is BlackApparition and child.placed_in_bunker and child.phase != BlackApparition.Phase.HIDDEN:
+		return {"kind": "monster", "scene": child.scene_file_path, "transform": child.global_transform,
+			"id": child.get_meta("bunker_actor_id"), "apparition": child.capture_bunker_state()}
 	return {}
 
 static func domain(node: Node) -> Node:
@@ -65,6 +68,10 @@ static func validation_error(actor: Variant, field: String) -> String:
 		if not CheckpointSchema.physics(actor.get("physics"), true): return field + ".physics"
 	else:
 		if actor.has("state"): return field + ".unexpected_item_state"
+		if actor.scene == BlackApparition.SCENE_PATH:
+			if not actor.get("id") is String or actor.id.is_empty() or not BlackApparition.valid_bunker_state(actor.get("apparition")):
+				return field + ".apparition"
+			return ""
 		if not VehicleSnapshot._number(actor.get("health")) or actor.health < 0: return field + ".health"
 		if actor.scene == "res://enemies/barrel_man.tscn":
 			if not BarrelMan.validate_barrel_state(actor.get("barrel")): return field + ".barrel"
@@ -122,6 +129,9 @@ static func restore(saved: Dictionary, container: Node) -> Node3D:
 			BunkerContent.configure_monster(actor)
 		if actor is Raker and saved.has("ragdoll"): actor.ragdoll.restore_snapshot(saved.ragdoll)
 		elif actor is BarrelMan: actor.restore_barrel_state(saved.barrel)
+	elif actor is BlackApparition:
+		actor.set_meta("bunker_actor_id", saved.id)
+		actor.restore_bunker_state(saved.apparition)
 	return actor
 
 static func restore_supports(records: Array, actors: Array, anchor: Node) -> void:

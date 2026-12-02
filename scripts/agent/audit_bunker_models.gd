@@ -171,8 +171,8 @@ func _build(seed: int, profile: StringName, label: String) -> void:
 		return
 	await process_frame # Finish removing sealed sockets' old visual frames.
 	var items_by_room: Dictionary = {}
-	for object in bunker.caches + bunker.entities.get_children():
-		if not (object is Item or object is BunkerCache): continue
+	for object in bunker.entities.get_children():
+		if not object is Item: continue
 		var room := _containing_room(bunker.rooms, object.global_position)
 		if room == null:
 			_scope = str(profile)

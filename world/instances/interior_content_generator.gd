@@ -1,0 +1,236 @@
+extends RefCounted
+class_name InteriorContentGenerator
+## Rolls supplies and encounters from independent streams over one seeded layout.
+
+const Placement := preload("res://world/instances/interior_content_placement.gd")
+const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
+enum Species { APPARITION, BARREL, RAKER }
+
+var _inside: Node3D
+var _rules: InteriorContentRules
+var _prefix: String
+var _loot: RandomNumberGenerator
+var _positions: RandomNumberGenerator
+var _placement: Placement
+
+
+func _init(inside: Node3D) -> void:
+	_inside = inside
+	_rules = inside.profile.content_rules
+	var scope: String = inside.instance_id if not inside.instance_id.is_empty() else "seed:%d" % inside.layout.seed
+	_prefix = "%s:%s:" % [inside.profile_id, scope]
+	_loot = _stream(0x4c4f4f54)
+	_positions = _stream(0x4b554e4b)
+	_placement = Placement.new(inside, _positions)
+
+
+func populate(content: Dictionary) -> bool:
+	var eligible := eligible_rooms(_inside.layout, _inside.profile)
+	var distances := InteriorLayout.distances(_inside.layout)
+	eligible.sort_custom(func(a: int, b: int) -> bool:
+		return a < b if is_equal_approx(distances[a], distances[b]) else distances[a] > distances[b])
+	var depth := distances[eligible[0]] if not eligible.is_empty() else 0.0
+	if _rules.jackpot != null and not _place_jackpot(content, eligible): return false
+	if not _rules.encounter_rates.is_empty() and not _place_encounters(content, distances, depth): return false
+
+	var order := _shuffled(eligible, _positions)
+	if _rules.fixed_item != null:
+		for index: int in eligible:
+			var definition := InteriorLayout.definition(_inside.layout, index, _inside.profile)
+			if definition.id not in _rules.fixed_room_ids: continue
+			_place_item(_rules.fixed_item, _prefix + "services:rack", [index], true)
+			break
+	for slot in _rules.guaranteed_tables.size():
+		var table := _rules.guaranteed_tables[slot]
+		if _place_item(table.roll(_loot), _prefix + "guaranteed:%d" % slot, order) == null: return false
+
+	if _rules.area_per_supply > 0.0:
+		var area := 0.0
+		for index: int in eligible:
+			var footprint: Vector2 = _inside.rooms[index].footprint
+			area += footprint.x * footprint.y
+		var limits := _rules.area_supply_range
+		var budget := clampi(roundi(area / _rules.area_per_supply), limits.x, limits.y)
+		for slot in budget:
+			var table := _rules.loot_tables[slot % _rules.loot_tables.size()]
+			_place_item(table.roll(_loot), _prefix + "supply:%d" % slot, _rotated(order, slot))
+	else:
+		var bands: Array[Array] = []
+		for _band in _rules.loot_tables.size(): bands.append([])
+		for index: int in order: bands[_rules.band(distances[index], depth)].append(index)
+		for band in bands.size(): _place_band(band, bands[band])
+	return true
+
+
+static func eligible_rooms(layout: Dictionary, profile: InteriorProfile) -> Array[int]:
+	var eligible: Array[int] = []
+	var rules := profile.content_rules
+	for i in range(1, layout.rooms.size()):
+		var definition := InteriorLayout.definition(layout, i, profile)
+		if definition.role != &"ordinary" or definition.selection_group in rules.excluded_groups: continue
+		var size: Vector3 = definition.describe().bounds.size
+		if minf(size.x, size.z) >= rules.minimum_room_width: eligible.append(i)
+	return eligible
+
+
+func _place_jackpot(content: Dictionary, rooms: Array[int]) -> bool:
+	if rooms.is_empty(): return true
+	var item := _place_item(_rules.jackpot.roll(_loot), _prefix + "cargo", rooms, true)
+	if item == null: return false
+	if item is OilBarrel:
+		var fuel: Vector2 = item.scrap_yields[ItemNames.UNREFINED_FUEL]
+		item.scrap_yields[ItemNames.UNREFINED_FUEL] = Vector2.ONE * fuel.y
+	elif item.scene_file_path == "res://props/engine_upgraded.tscn":
+		item.condition = _rules.jackpot_engine_condition
+	content.cargo_id = item.persistent_id
+	content.cargo_room = item.get_meta(&"initial_content_room")
+	return true
+
+
+func _place_band(band: int, rooms: Array) -> void:
+	if rooms.is_empty(): return
+	var base := _rules.supply_group_range
+	var extra := _rules.extra_group_range
+	var room_count := rooms.size()
+	var groups := clampi(ceili(room_count / _rules.rooms_per_supply_group), base.x, base.y)
+	groups += clampi(ceili(room_count / _rules.rooms_per_extra_group), extra.x, extra.y)
+	var budget := roundi(groups * _rules.items_per_group[band] * _rules.supply_budget_scale)
+	var stash_target := maxi(_rules.minimum_stashes[band], floori(room_count * _rules.stash_fraction))
+	var stash_count := mini(stash_target, budget / 3)
+	var covered := mini(ceili(room_count * _rules.room_coverage), budget - 2 * stash_count)
+	var destinations: Array = rooms.slice(0, covered)
+	for i in stash_count:
+		destinations.append(rooms[i])
+		destinations.append(rooms[i])
+	for i in range(stash_count, covered):
+		if destinations.size() == budget: break
+		destinations.append(rooms[i])
+	for i in range(covered, room_count):
+		if destinations.size() == budget: break
+		destinations.append(rooms[i])
+	while destinations.size() < budget:
+		destinations.append(rooms[destinations.size() % maxi(stash_count, 1)])
+	for slot in budget:
+		var order := _rotated(rooms, rooms.find(destinations[slot]))
+		_place_item(_rules.loot_tables[band].roll(_loot), _prefix + "band:%d:supply:%d" % [band, slot], order)
+
+
+func _place_item(scene: PackedScene, identity: String, rooms: Array, floor_only := false) -> Item:
+	var item := scene.instantiate() as Item
+	var large := item.definition.is_large if item.definition != null else item.is_large
+	var allow_furniture := not floor_only and not large and scene.resource_path not in ScavengeLoot.BULKY_SALVAGE
+	for index: int in rooms:
+		var pose: Variant = _placement.item_pose(index, item, allow_furniture)
+		if pose == null: continue
+		item.freeze = true
+		_inside.entities.add_child(item)
+		var state := item.capture_item_state()
+		ItemState.set_identity(state, identity)
+		item.restore_item_state(state)
+		item.global_transform = pose
+		item.set_meta(&"initial_content_room", str(_inside.layout.rooms[index].id))
+		_placement.reserve(pose, item.get_placement_bounds())
+		return item
+	item.free()
+	return null
+
+
+func encounter_opportunities(distances: Array[float], depth: float) -> Array[Dictionary]:
+	var room_indices := range(1, _inside.rooms.size())
+	var order := _shuffled(room_indices, _stream(0x454e454d))
+	var rolls := _stream(0x524f4c4c)
+	var limits := _rules.encounter_range
+	var budget := clampi(_inside.rooms.size() / _rules.rooms_per_encounter, limits.x, limits.y)
+	var result: Array[Dictionary] = []
+	for slot in mini(budget, order.size()):
+		var index: int = order[slot]
+		var band := _rules.band(distances[index], depth)
+		result.append({"room": index, "band": band, "success": rolls.randf() < _rules.encounter_rates[band]})
+	return result
+
+
+func _place_encounters(content: Dictionary, distances: Array[float], depth: float) -> bool:
+	var species := _stream(0x42415252)
+	var opportunities := encounter_opportunities(distances, depth)
+	var fallback := _shuffled(range(1, _inside.rooms.size()), _stream(0x454e454d))
+	for slot in opportunities.size():
+		var chance := opportunities[slot]
+		if not chance.success: continue
+		var band: int = chance.band
+		var order: Array = [chance.room]
+		order.append_array(fallback.filter(func(index: int) -> bool: return index != chance.room and _rules.band(distances[index], depth) == band))
+		var same_band := order.size()
+		order.append_array(fallback.filter(func(index: int) -> bool: return _rules.band(distances[index], depth) != band))
+		var weights := _rules.encounter_weights[band]
+		var identity := _prefix + "enemy:%d" % slot
+		var placed := false
+		while weights.x + weights.y + weights.z > 0:
+			var kind := _roll_species(weights, species)
+			var candidates := order.slice(0, same_band) if kind == Species.BARREL else order
+			if _place_enemy(content, identity, kind, candidates):
+				placed = true
+				break
+			weights[kind] = 0
+		if not placed:
+			push_error("Interior seed %d has no valid spawn for encounter %d" % [_inside.layout.seed, slot])
+			return false
+	return true
+
+
+func _place_enemy(content: Dictionary, identity: String, kind: int, candidates: Array) -> bool:
+	var enemy := _rules.encounter_scenes[kind].instantiate() as CharacterBody3D
+	var shape: CollisionShape3D = enemy.get_node("CollisionShape3D" if enemy is BlackApparition else "CollisionShape")
+	var bounds: AABB = shape.transform * shape.shape.get_debug_mesh().get_aabb()
+	for index: int in candidates:
+		var room: PoiRoom = _inside.rooms[index]
+		var pose: Variant
+		if kind == Species.BARREL:
+			var drums := Furniture.oil_drum_group(room)
+			if drums.size() < 3: continue
+			pose = drums[1].global_transform
+			if not _placement.can_approach(pose.origin + pose.basis.z * 0.8, 0.65): continue
+			drums[1].free()
+			content.barrel_rooms.append(str(room.name))
+		else:
+			if not room.get_meta(&"bunker_dark", false): continue
+			pose = _placement.floor_pose(index, bounds, Vector3.ZERO, true)
+			if pose == null: continue
+		# Raker initializes its movement target from its transform in _ready().
+		enemy.transform = _inside.entities.global_transform.affine_inverse() * pose
+		if enemy is Raker: BunkerContent.configure_monster(enemy)
+		enemy.set_meta(&"bunker_actor_id", identity)
+		enemy.process_mode = Node.PROCESS_MODE_DISABLED
+		_inside.entities.add_child(enemy)
+		if enemy is BlackApparition: enemy.prepare_bunker_spawn()
+		_placement.reserve(pose, bounds)
+		return true
+	enemy.free()
+	return false
+
+
+static func _roll_species(weights: Vector3i, rng: RandomNumberGenerator) -> int:
+	var roll := rng.randi_range(1, weights.x + weights.y + weights.z)
+	if roll <= weights.x: return Species.APPARITION
+	if roll <= weights.x + weights.y: return Species.BARREL
+	return Species.RAKER
+
+
+func _stream(salt: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(_inside.layout.seed) ^ salt
+	return rng
+
+
+static func _shuffled(values: Array, rng: RandomNumberGenerator) -> Array:
+	var result := values.duplicate()
+	for i in range(result.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var value: Variant = result[i]
+		result[i] = result[j]
+		result[j] = value
+	return result
+
+
+static func _rotated(values: Array, offset: int) -> Array:
+	var split := offset % maxi(values.size(), 1)
+	return values.slice(split) + values.slice(0, split)

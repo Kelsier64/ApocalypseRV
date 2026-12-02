@@ -39,9 +39,9 @@ func _effects_reverb() -> AudioEffectReverb:
 		if AudioServer.get_bus_effect(bus, index) is AudioEffectReverb: return AudioServer.get_bus_effect(bus, index)
 	return null
 
-func _enter(id: String) -> bool:
+func _enter(id: String, seed_value := 913) -> bool:
 	var survival: Dictionary = player.survival.capture()
-	await manager.enter(player, building, id, 913)
+	await manager.enter(player, building, id, seed_value)
 	var ok: bool = manager.state == PoiInstanceManager.State.INDOOR and manager.interior != null and player.get_parent() == manager.interior
 	check(ok, id + " enters a complete real interior: " + manager.last_error)
 	if ok: check(manager._status.text.is_empty(), id + " clears transition text while playing indoors")
@@ -54,42 +54,28 @@ func _enter(id: String) -> bool:
 	return ok
 
 func _check_local_black_apparition() -> void:
-	# Exercise the real interior build and camera in a full-size, single-floor
-	# bunker. Keep the player alive and sensed, but stationary during attempts.
-	manager.interior_factory = func():
-		var room := PoiInterior.new()
-		room.room_count = 12
-		room.target_floors = 1
-		room.populate_content = false
-		return room
+	# Seed 2 generates two apparitions. Keep the player inactive while comparing snapshots.
 	var id := "black-apparition-transition"
-	if not await _enter(id): return
+	const SEED := 2
+	if not await _enter(id, SEED): return
 	var inside := manager.interior
-	var encounter := inside.get_node_or_null("BlackApparitionEncounter") as BlackApparitionEncounter
-	check(encounter != null, "A real bunker entry attaches its local black apparition encounter")
-	var actor: BlackApparition
-	if encounter != null:
-		player.process_mode = Node.PROCESS_MODE_INHERIT
-		player.set_physics_process(false)
-		var camera := player.get_node("Camera3D") as Camera3D
-		for room_index in inside.rooms.size():
-			player.global_position = inside.navigation_anchor(room_index)
-			for heading: Vector3 in [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]:
-				camera.look_at(camera.global_position + heading)
-				await physics_frame
-				encounter._physics_process(121.0)
-				actor = encounter._actor
-				if is_instance_valid(actor): break
-			if is_instance_valid(actor): break
-		check(is_instance_valid(actor), "Bunker can refresh a black apparition through its normal delay")
-		if is_instance_valid(actor):
-			check(actor.get_parent() == encounter and WorldEntities.same_world(inside, actor), "Black apparition belongs to the bunker's local World3D")
-	player.process_mode = Node.PROCESS_MODE_DISABLED
+	check(not inside.has_node("BlackApparitionEncounter"), "Production bunker omits its old apparition timer")
+	var apparitions := inside.entities.get_children().filter(func(actor): return actor is BlackApparition)
+	check(not apparitions.is_empty(), "Production bunker contains preplaced apparitions")
+	if not apparitions.is_empty():
+		var actor := apparitions[0] as BlackApparition
+		check(actor._player == player and WorldEntities.same_world(inside, actor), "Preplaced apparition binds the real player in its own World3D")
+		check(actor.can_process(), "The preplaced apparition activates once the player enters")
+		actor._frenzy()
+	var expected := inside.snapshot()
 	await manager.leave()
 	await _retired("black apparition interior exit")
-	check(manager.state == PoiInstanceManager.State.OUTDOOR and not is_instance_valid(encounter) and not is_instance_valid(actor), "Leaving the bunker retires the encounter and its apparition")
-	var saved: Dictionary = manager.saved_instances.get(id, {})
-	check(not saved.is_empty() and saved.actors.is_empty(), "The transient apparition is absent from the bunker save")
+	check(manager.saved_instances.get(id, {}) == expected, "Leaving commits active apparition and item states")
+	if not await _enter(id, SEED): return
+	check(manager.interior.snapshot() == expected, "Reentry restores apparitions, including frenzy, and loose actors exactly")
+	await manager.leave()
+	await _retired("black apparition interior revisit")
+
 
 func _check_exploration_map() -> void:
 	var inside := manager.interior
