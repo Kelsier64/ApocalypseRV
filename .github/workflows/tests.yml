@@ -36,7 +36,24 @@ jobs:
           Invoke-WebRequest "https://github.com/godotengine/godot/releases/download/$version-stable/Godot_v$version-stable_win64.exe.zip" -OutFile $archive
           Expand-Archive -LiteralPath $archive -DestinationPath $destination
           "GODOT_EXE=$destination/Godot_v$version-stable_win64.exe" >> $env:GITHUB_ENV
+      - name: Render world generation review map
+        id: worldgen_map
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && startsWith(github.head_ref, 'codex/worldgen-') }}
+        run: |
+          & $env:GODOT_EXE --headless --editor --import --quit | Out-Null
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/worldgen_map.py 42 0 12000 --godot $env:GODOT_EXE
+      - name: Attach review map
+        if: ${{ !cancelled() && steps.worldgen_map.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: worldgen-review-map
+          path: .godot/worldgen-map-42-0-12000.png
+          include-hidden-files: true
       - name: Import and run core tests and main scene
+        if: ${{ !cancelled() && env.GODOT_EXE != '' }}
         # CI runners are slower than a desktop; keep headroom over the 240 s local default for the world-generation tests.
         run: ./scripts/test.ps1 -Godot $env:GODOT_EXE -KeepGoing -TimeoutSeconds 480
       - name: Upload diagnostics

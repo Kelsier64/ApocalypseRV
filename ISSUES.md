@@ -23,6 +23,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
 - **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
 
+## F9 Preparation Can Block a Frame for Several Seconds
+
+- **Symptom.** A successful F9 replacement in the production world can spend over seven seconds between process-frame callbacks. The destination then becomes playable.
+- **Reproduction.** At `f45c336a` with the [stage 0 harness](docs/guides/worldgen-baselines.md), run `./scripts/benchmark-worldgen.ps1 -Mode f9 -Runs 3` on Godot 4.7.2. Use seed 42 with five destination bands at 675, 60,075 and 180,075 m.
+- **Tried.** Fresh processes on the RTX 4060 Laptop GPU reproduced the long interval at all three distances. Timing includes disk read, synchronous candidate creation, navigation readiness and the final actor commit. The candidate's initial terrain bands use the synchronous generation path.
+- **Unknown.** How the largest interval divides among per-band construction, scene instantiation and other staging work. V20 has no chapter-planning allocator to measure separately.
+
 ## Streaming Benchmark Leaks Objects at Shutdown
 
 - **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.

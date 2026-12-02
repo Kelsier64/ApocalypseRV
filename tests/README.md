@@ -27,6 +27,7 @@ The runner uses `godot` on PATH; pass `-Godot '<path to Godot.exe>'` to use anot
 
 | Core tests | Main purpose |
 |---|---|
+| [worldgen_baseline](test_worldgen_baseline.gd) | [Fixed-seed v20 generation samples](../docs/guides/worldgen-baselines.md) for forests, scatter, terrain, atmosphere and sites |
 | [item_catalog](test_item_catalog.gd) | Item names, scene whitelist, icons, recipes, food and loot consistency |
 | [item_player](test_item_player.gd), [item_persistence](test_item_persistence.gd) | Production player pickup and placement, item IDs and ownership, and persistence |
 | [body_recovery](test_body_recovery.gd) | Revival through fabrication, bodies in underground facilities, queues, insufficient materials, and cancellation when work stops |
