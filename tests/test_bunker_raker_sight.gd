@@ -127,6 +127,21 @@ func _check_fixed_item_detour() -> void:
 		"The first detour uses the supported side of a fixed Item")
 	cargo.queue_free()
 	await _ticks(2)
+	for fixed_first: bool in [false, true]:
+		var first := Item.new()
+		first.is_fixed = fixed_first
+		first.freeze = true
+		_box(viewport, first, Vector3(3, 1, 0), Vector3(1.2, 1.5, 1.25))
+		var second := Item.new()
+		second.is_fixed = not fixed_first
+		second.freeze = true
+		_box(viewport, second, first.position, Vector3(1.2, 1.5, 1.25))
+		await _ticks(2)
+		raker.item_detour.direction(raker, goal, Vector3.RIGHT)
+		_check(raker.item_detour.active, "Fixed cargo triggers a detour with overlapping loose cargo (fixed first: %s)" % fixed_first)
+		first.queue_free()
+		second.queue_free()
+		await _ticks(2)
 	_check(raker.item_detour.direction(raker, goal, Vector3.RIGHT) == Vector3.RIGHT and not raker.item_detour.active,
 		"Removing the Item immediately restores the original route")
 	floor.queue_free()
