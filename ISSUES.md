@@ -20,15 +20,8 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 
 - **Symptom.** `test_promo_trailer` can report less than two seconds of driving with eyes open before the dispatch ident in T1.
 - **Reproduction.** The full `scripts/test.ps1 -KeepGoing` run on Godot 4.7.2 at `ee78bb0c` plus the UI physics fix failed with T1 variant 0 and seed 42. The same assertion failed in a full suite on the SlenderSpeaker extraction based on `ee78bb0c` and at `36a53ef1` plus the stage 5 bunker changes. The UI physics and SlenderSpeaker extraction runs shared the machine with other Godot runs.
-- **Tried.** ``scripts/test.ps1 -TestFilter test_promo_trailer.gd` -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
+- **Tried.** `scripts/test.ps1 -TestFilter test_promo_trailer.gd -SkipImport` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `-TestFilter 'test_promo_trailer.gd,test_rv_audio.gd' -SkipImport -KeepGoing` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
 - **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
-
-## T6 Trailer Take Stops at Mark 7
-
-- **Symptom.** The trailer check reports two T6 continuity rotation mismatches and records Hold at 13.78 seconds. The 15.5-second take ends before Crush or death.
-- **Reproduction.** On Windows with Godot 4.7.2, run `scripts/test.ps1 -TestFilter test_promo_trailer.gd`. The bisect passed at `ee78bb0c` and `651f4e15` and reproduced all four assertions at `1ba16ef2`. The same assertions were recorded at `2d281f7b`.
-- **Cause.** `1ba16ef2` changed tire radius, track and suspension travel. The production T5 crash now settles at approximately [2.27, -4.86, 4.89] degrees. T6 still starts at the earlier authored rotation [2.14, -2.87, 5.91] degrees.
-- **Decision pending.** Re-stage T6 from the measured T5 pose and either advance the staged approach to keep the existing cut length or allow more time for the execution. The new pose and timing still need a preview.
 
 ## Streaming Benchmark Leaks Objects at Shutdown
 
