@@ -30,13 +30,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Nothing beyond the two runs.
 - **Unknown.** The cause, and the last commit where T6 passed.
 
-## B2 Workshop Prints Report Output Blocked
-
-- **Symptom.** `test_promo_world` fails in B2 (variant 0, seed 42) with `Workshop can print wheel (Output blocked)` and `Workshop can print engine_standard (Output blocked)`, raised from `tests/support/promo_takes.gd:26`. `Output blocked` is the `last_error` that `equipment/crafting_station.gd` sets when the print output space is occupied.
-- **Reproduction.** On Windows with Godot 4.7.2 at `2d281f7b`, run `scripts/test.ps1 -TestFilter test_promo_world.gd -SkipImport`. It failed in the full `-KeepGoing` run and in the isolated rerun on 2026-12-02. The three commits before `2d281f7b` rebuilt the RV wheels and tires and modeled the standard engine.
-- **Tried.** Nothing beyond the two runs.
-- **Unknown.** Which body blocks the output, and whether those model changes are involved.
-
 ## Completed Jack Lift Does Not Return the Jack
 
 - **Symptom.** `test_recovery_jack` fails `Completed lift returns the same jack to inventory` at `tests/test_recovery_jack.gd:64`, called from `check_placement_clearance` (line 158). The log shows the RV lifted (`up` 0.77) before the check.
