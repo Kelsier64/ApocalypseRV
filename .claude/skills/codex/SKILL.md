@@ -47,7 +47,8 @@ uv run scripts/agent/codex-task.py --mode write --topic <topic> --landing <main-
 - Pick the model per run. The user allows `gpt-6-luna` freely because it is cheap:
   - `--model gpt-6-luna`: mechanical or bulk work with a clear rule (translation, renames, link and format fixes), web research and repo lookups. Its effort defaults to `xhigh` (the user's choice), so leave `--effort` off.
   - Default `gpt-6.2-sol`: code, tests, scenes, reviews and anything that needs judgment.
-- With `gpt-6.2-sol`, `--effort` is required; pick it per run from the task's difficulty:
+  - `--model gpt-6.2-astra`: OpenAI's most capable model, at a higher quota cost. Use it when the user names Astra, or offer it on the card for work where sol's quality already fell short. The user picked it, at `high`, for Blender-authored 3D assets after sol's graybox devices came out too crude (2026-12-03).
+- With `gpt-6.2-sol` or `gpt-6.2-astra`, `--effort` is required; pick it per run from the task's difficulty:
   - `medium`: small well-specified fixes, doc edits, and mechanical work that has to stay on sol. Extra effort only adds thinking time.
   - `high`: ordinary features, bug fixes with a known cause, tests, refactors in one system, reviews.
   - `xhigh`: cross-module or contract changes, hard bugs with an unknown cause, procedural-generation or save code, anything a wrong guess would make expensive.
