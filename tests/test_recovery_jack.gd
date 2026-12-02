@@ -109,8 +109,11 @@ func check_inventory_recovery() -> void:
 			break
 		check(player.inventory.active_item().is_empty() and lifting.capture_item_state() == known_state, "Deployment transfers the existing jack into the world")
 		var checked_contact := false
+		var saw_retraction := false
 		for i in 660:
 			if not is_instance_valid(lifting) or not lifting.is_lifting(): break
+			if lifting._released and lifting._extension > 0.0:
+				saw_retraction = true
 			if not checked_contact and lifting._extension > RecoveryJack.MAX_EXTENSION * 0.4 and not lifting._released:
 				var contact_surface := lifting.load_surface()
 				var tip := lifting.saddle.to_global(Vector3.UP * RecoveryJack.SHOE_REACH)
@@ -121,9 +124,12 @@ func check_inventory_recovery() -> void:
 				checked_contact = true
 			await physics_frame
 		check(checked_contact, "Recovery drives the ram through its loaded stroke")
+		check(saw_retraction, "Ram retracts in place before the jack is packed up")
+		var expected_roll := Chassis.Rollover.SIDE if stage == 0 else Chassis.Rollover.UPRIGHT
+		check(rv.rollover_state() == expected_roll, "The RV reaches the expected roll state before the jack is packed up")
 		for i in 90: await physics_frame
 		check(player.inventory.active_item().get("state") == known_state, "Completed lift returns the same jack to inventory")
-		check(rv.rollover_state() == (Chassis.Rollover.SIDE if stage == 0 else Chassis.Rollover.UPRIGHT), "Inventory recovery reaches the expected roll state")
+		check(rv.rollover_state() == expected_roll, "Inventory recovery settles in the expected roll state")
 	world.queue_free()
 
 func check_placement_clearance() -> void:

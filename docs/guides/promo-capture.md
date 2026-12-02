@@ -92,7 +92,7 @@ Each shot's F3 action and recording steps are on the recording panel, content fr
 | T3 | Promo third segment: After collision, lying on the ground, after opening eyes, first see own arm lying on the ground, look up to see the giant dismantling the roof. When the giant turns around and walks towards, it stares at it crawling backward (live recording uses S, automatic performance does not crawl), when the giant's hand grabs the protagonist, switch to third person, the protagonist stands straight in the hand, is lifted to the speaker and executed |
 | T4 | Scene 21, wide pursuit shot. Track from behind and to one side as the giant punches through the rear roof |
 | T5 | Scene 22, look back and hit a wreck. Keep the rear roof opening, look in the left mirror, then look ahead. The RV brakes automatically and makes one steering input, hitting the wreck model also used in the flashback |
-| T6 | Scene 23, open the player’s eyes on the rear cabin floor. The giant reaches through the existing rear roof opening to grab the player. Switch to third person at contact |
+| T6 | Scene 23, resume from T5’s settled crash pose. The giant approaches as the player opens their eyes on the rear cabin floor, then reaches through the existing roof opening. Switch to third person at contact and finish the execution within the 15.5-second take |
 
 T group's camera shots are shot according to [promo script](../plans/promo-trailer.md), F3 starts the timeline in the camera file.
 

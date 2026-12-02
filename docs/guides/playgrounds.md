@@ -630,7 +630,7 @@ Click a station at startup. Tab pauses and recalls the menu, F7 retries the stat
 - **F2 slalom and circles**. Press Space to release the parking brake. Drive with WASD and shift up or down with R/T. Follow the cones through the slalom or turn right into the circle course.
 - **F3 side slope, F4 shoulder**. Watch wheel lift, sideslip, and rollovers from the follow camera. Once stopped, use F8 to check the dashboard from the driver view. At the shoulder, tap E to try leaving the seat to escape.
 - **F5 wall impact**. Compare the two poses by toggling **Standing occupant** in the menu. Both use the same starting speed. Check player HP, damage to the front and tires, and dizziness.
-- **F6 jack**. The jack is targeted at startup. Tap E to pick it up. Press F9 to stand beside and aim at the RV, then hold E to deploy. The jack retracts once the RV rests on its side. Press F9 and hold E again to finish the second stage. Use `-- --station=6 --play` to enter directly or `-- --station=6 --capture` to capture the stowed and lifting states.
+- **F6 jack**. The jack is targeted at startup. Tap E to pick it up. Press F9 to stand beside and aim at the RV, then hold E to deploy. Wait for the jack to retract and return to the hotbar as the RV settles on its side. Press F9 and hold E again, then watch the jack retract while the RV rolls onto its wheels. Check that the jack returns to the hotbar after recovery. Use `-- --station=6 --play` to enter directly or `-- --station=6 --capture` to capture the stowed and lifting states.
 
 Use `-- --station=6` to open the recovery station directly. Add `--capture` for fixed-camera jack shots.
 
