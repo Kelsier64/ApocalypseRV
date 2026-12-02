@@ -21,7 +21,7 @@ func _update_geometry() -> void:
 	# Grip the visible front rim, within arm reach, at either handedness.
 	for side: String in ["Right", "Left"]:
 		var grip := get_node_or_null("Grip" + side) as Marker3D
-		if grip != null: grip.position = visual.transform * Vector3(-.228, .035, .20 if side == "Right" else -.20)
+		if grip != null: grip.position = visual.transform * Vector3(-.180, .032, .250 if side == "Right" else -.250)
 	collision.position.y = radius
 	var shape := collision.shape as CylinderShape3D
 	shape.radius = radius

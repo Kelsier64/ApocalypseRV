@@ -22,6 +22,8 @@
 
 [ext_resource type="Script" path="res://rv/vehicle_lights.gd" id="lights"]
 
+[ext_resource type="PackedScene" path="res://assets/models/rv_wheels/wheel_arch.glb" id="wheel_arch"]
+
 [sub_resource type="BoxMesh" id="r1"]
 size = Vector3(4, 0.2, 12)
 
@@ -142,131 +144,11 @@ bottom_radius = 0.14
 height = 3.1
 radial_segments = 16
 
-[sub_resource type="BoxMesh" id="r40"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r41"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r42"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r43"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r44"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r45"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r46"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r47"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r48"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r49"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r50"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r51"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r52"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r53"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r54"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r55"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r56"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r57"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r58"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r59"]
-size = Vector3(0.3, 0.16, 0.32)
-
 [sub_resource type="CylinderMesh" id="r60"]
 top_radius = 0.14
 bottom_radius = 0.14
 height = 3.1
 radial_segments = 16
-
-[sub_resource type="BoxMesh" id="r61"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r62"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r63"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r64"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r65"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r66"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r67"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r68"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r69"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r70"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r71"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r72"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r73"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r74"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r75"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r76"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r77"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r78"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r79"]
-size = Vector3(0.3, 0.16, 0.32)
-
-[sub_resource type="BoxMesh" id="r80"]
-size = Vector3(0.3, 0.16, 0.32)
 
 [sub_resource type="BoxMesh" id="r81"]
 size = Vector3(3.9, 0.22, 0.18)
@@ -308,12 +190,12 @@ position = Vector3(0, 0.4, 0)
 shape = SubResource("r2")
 
 [node name="LeftFrame" type="MeshInstance3D" parent="."]
-position = Vector3(-1.35, -0.06, 0)
+position = Vector3(-0.94, -0.06, 0)
 mesh = SubResource("r3")
 material_override = ExtResource("metal")
 
 [node name="LeftFrameCollision" type="CollisionShape3D" parent="."]
-position = Vector3(-1.35, -0.06, 0)
+position = Vector3(-0.94, -0.06, 0)
 shape = SubResource("r4")
 
 [node name="LeftOutrigger0" type="MeshInstance3D" parent="."]
@@ -342,12 +224,12 @@ mesh = SubResource("r9")
 material_override = ExtResource("dark")
 
 [node name="RightFrame" type="MeshInstance3D" parent="."]
-position = Vector3(1.35, -0.06, 0)
+position = Vector3(0.94, -0.06, 0)
 mesh = SubResource("r10")
 material_override = ExtResource("metal")
 
 [node name="RightFrameCollision" type="CollisionShape3D" parent="."]
-position = Vector3(1.35, -0.06, 0)
+position = Vector3(0.94, -0.06, 0)
 shape = SubResource("r11")
 
 [node name="RightOutrigger0" type="MeshInstance3D" parent="."]
@@ -480,125 +362,12 @@ rotation_degrees = Vector3(0, 0, 90)
 mesh = SubResource("r39")
 material_override = ExtResource("dark")
 
-[node name="Arch-1.8_-3.75_0" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, -0.3685950493662061, -2.9203417939000844)
-mesh = SubResource("r40")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-9, 0, 0)
+[node name="WheelArchFrontLeft" parent="." instance=ExtResource("wheel_arch")]
+position = Vector3(-1.8, -0.5, -3.75)
+rotation_degrees = Vector3(0, 180, 0)
 
-[node name="Arch-1.8_-3.75_1" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, -0.11864798021878076, -3.001554519681771)
-mesh = SubResource("r41")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-27, 0, 0)
-
-[node name="Arch-1.8_-3.75_2" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.09396969619669981, -3.1560303038033)
-mesh = SubResource("r42")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-45, 0, 0)
-
-[node name="Arch-1.8_-3.75_3" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.24844548031822888, -3.3686479802187805)
-mesh = SubResource("r43")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-63, 0, 0)
-
-[node name="Arch-1.8_-3.75_4" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.3296582060999157, -3.6185950493662062)
-mesh = SubResource("r44")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-81, 0, 0)
-
-[node name="Arch-1.8_-3.75_5" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.3296582060999157, -3.8814049506337938)
-mesh = SubResource("r45")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-98.99999999999999, 0, 0)
-
-[node name="Arch-1.8_-3.75_6" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.248445480318229, -4.131352019781219)
-mesh = SubResource("r46")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-117, 0, 0)
-
-[node name="Arch-1.8_-3.75_7" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.09396969619669993, -4.3439696961967)
-mesh = SubResource("r47")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-135, 0, 0)
-
-[node name="Arch-1.8_-3.75_8" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, -0.11864798021878065, -4.498445480318229)
-mesh = SubResource("r48")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-153, 0, 0)
-
-[node name="Arch-1.8_-3.75_9" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, -0.368595049366206, -4.579658206099916)
-mesh = SubResource("r49")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-171, 0, 0)
-
-[node name="Arch1.8_-3.75_0" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, -0.3685950493662061, -2.9203417939000844)
-mesh = SubResource("r50")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-9, 0, 0)
-
-[node name="Arch1.8_-3.75_1" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, -0.11864798021878076, -3.001554519681771)
-mesh = SubResource("r51")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-27, 0, 0)
-
-[node name="Arch1.8_-3.75_2" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.09396969619669981, -3.1560303038033)
-mesh = SubResource("r52")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-45, 0, 0)
-
-[node name="Arch1.8_-3.75_3" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.24844548031822888, -3.3686479802187805)
-mesh = SubResource("r53")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-63, 0, 0)
-
-[node name="Arch1.8_-3.75_4" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.3296582060999157, -3.6185950493662062)
-mesh = SubResource("r54")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-81, 0, 0)
-
-[node name="Arch1.8_-3.75_5" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.3296582060999157, -3.8814049506337938)
-mesh = SubResource("r55")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-98.99999999999999, 0, 0)
-
-[node name="Arch1.8_-3.75_6" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.248445480318229, -4.131352019781219)
-mesh = SubResource("r56")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-117, 0, 0)
-
-[node name="Arch1.8_-3.75_7" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.09396969619669993, -4.3439696961967)
-mesh = SubResource("r57")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-135, 0, 0)
-
-[node name="Arch1.8_-3.75_8" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, -0.11864798021878065, -4.498445480318229)
-mesh = SubResource("r58")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-153, 0, 0)
-
-[node name="Arch1.8_-3.75_9" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, -0.368595049366206, -4.579658206099916)
-mesh = SubResource("r59")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-171, 0, 0)
+[node name="WheelArchFrontRight" parent="." instance=ExtResource("wheel_arch")]
+position = Vector3(1.8, -0.5, -3.75)
 
 [node name="AxleB" type="MeshInstance3D" parent="."]
 position = Vector3(0, -0.5, 3)
@@ -606,125 +375,12 @@ rotation_degrees = Vector3(0, 0, 90)
 mesh = SubResource("r60")
 material_override = ExtResource("dark")
 
-[node name="Arch-1.8_3_0" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, -0.3685950493662061, 3.8296582060999156)
-mesh = SubResource("r61")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-9, 0, 0)
+[node name="WheelArchRearLeft" parent="." instance=ExtResource("wheel_arch")]
+position = Vector3(-1.8, -0.5, 3)
+rotation_degrees = Vector3(0, 180, 0)
 
-[node name="Arch-1.8_3_1" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, -0.11864798021878076, 3.748445480318229)
-mesh = SubResource("r62")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-27, 0, 0)
-
-[node name="Arch-1.8_3_2" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.09396969619669981, 3.5939696961967)
-mesh = SubResource("r63")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-45, 0, 0)
-
-[node name="Arch-1.8_3_3" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.24844548031822888, 3.3813520197812195)
-mesh = SubResource("r64")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-63, 0, 0)
-
-[node name="Arch-1.8_3_4" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.3296582060999157, 3.1314049506337938)
-mesh = SubResource("r65")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-81, 0, 0)
-
-[node name="Arch-1.8_3_5" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.3296582060999157, 2.8685950493662062)
-mesh = SubResource("r66")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-98.99999999999999, 0, 0)
-
-[node name="Arch-1.8_3_6" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.248445480318229, 2.618647980218781)
-mesh = SubResource("r67")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-117, 0, 0)
-
-[node name="Arch-1.8_3_7" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, 0.09396969619669993, 2.4060303038033)
-mesh = SubResource("r68")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-135, 0, 0)
-
-[node name="Arch-1.8_3_8" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, -0.11864798021878065, 2.251554519681771)
-mesh = SubResource("r69")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-153, 0, 0)
-
-[node name="Arch-1.8_3_9" type="MeshInstance3D" parent="."]
-position = Vector3(-1.8, -0.368595049366206, 2.1703417939000844)
-mesh = SubResource("r70")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-171, 0, 0)
-
-[node name="Arch1.8_3_0" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, -0.3685950493662061, 3.8296582060999156)
-mesh = SubResource("r71")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-9, 0, 0)
-
-[node name="Arch1.8_3_1" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, -0.11864798021878076, 3.748445480318229)
-mesh = SubResource("r72")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-27, 0, 0)
-
-[node name="Arch1.8_3_2" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.09396969619669981, 3.5939696961967)
-mesh = SubResource("r73")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-45, 0, 0)
-
-[node name="Arch1.8_3_3" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.24844548031822888, 3.3813520197812195)
-mesh = SubResource("r74")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-63, 0, 0)
-
-[node name="Arch1.8_3_4" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.3296582060999157, 3.1314049506337938)
-mesh = SubResource("r75")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-81, 0, 0)
-
-[node name="Arch1.8_3_5" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.3296582060999157, 2.8685950493662062)
-mesh = SubResource("r76")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-98.99999999999999, 0, 0)
-
-[node name="Arch1.8_3_6" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.248445480318229, 2.618647980218781)
-mesh = SubResource("r77")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-117, 0, 0)
-
-[node name="Arch1.8_3_7" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, 0.09396969619669993, 2.4060303038033)
-mesh = SubResource("r78")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-135, 0, 0)
-
-[node name="Arch1.8_3_8" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, -0.11864798021878065, 2.251554519681771)
-mesh = SubResource("r79")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-153, 0, 0)
-
-[node name="Arch1.8_3_9" type="MeshInstance3D" parent="."]
-position = Vector3(1.8, -0.368595049366206, 2.1703417939000844)
-mesh = SubResource("r80")
-material_override = ExtResource("metal")
-rotation_degrees = Vector3(-171, 0, 0)
+[node name="WheelArchRearRight" parent="." instance=ExtResource("wheel_arch")]
+position = Vector3(1.8, -0.5, 3)
 
 [node name="RearBumper" type="MeshInstance3D" parent="."]
 position = Vector3(0, -0.23, 5.95)

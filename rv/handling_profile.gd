@@ -24,7 +24,8 @@ extends Resource
 @export_group("Suspension")
 @export var base_center_of_mass := Vector3(0.0, 0.12, 0.0)
 @export var suspension_rest_length := 0.3
-@export var suspension_travel := 0.45
+## Bump stop keeps the inflated tire below the wheel housing at full lock.
+@export var suspension_travel := 0.28
 @export var suspension_stiffness := 32.0
 @export var compression_damping := 2.2
 @export var rebound_damping := 3.8
