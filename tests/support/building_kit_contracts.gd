@@ -10,6 +10,7 @@ const LIFT := Vector3(0, 400, 0)
 
 
 static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
+	await _check_floor_height_openings(tree, world, check)
 	var kit: BuildingKit = SAMPLE.compose(7)
 	check.call(kit.validate().is_empty(), "Kit sample validates: %s" % [kit.validate()])
 	check.call(_surface_data(SAMPLE.compose(7)) == _surface_data(kit), "Kit sample geometry and shading are deterministic per seed")
@@ -47,6 +48,26 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 	var high_z := SAMPLE.ANNEX.end.y - 1.7 + 4.0 * BuildingKit.STEP_RUN
 	check.call(not _walk(space, capsule, Vector3(16.5, stand, high_z), Vector3(14.3, stand, high_z)), "Player cannot walk into the stair flight from the side")
 	live.queue_free()
+	await tree.process_frame
+
+
+static func _check_floor_height_openings(tree: SceneTree, world: Node3D, check: Callable) -> void:
+	var kit := BuildingKit.new()
+	var size := Vector2(1.4, 2.2)
+	kit.wall(Vector2.ZERO, Vector2(7, 0), 3.0, &"block", {"openings": [
+		BuildingKit.window(2.0, size, 0.0, &"intact"), BuildingKit.door(5.0, size)]})
+	var fixture := Node3D.new()
+	fixture.position = LIFT
+	world.add_child(fixture)
+	kit.build(fixture, true, true)
+	await tree.physics_frame
+	await tree.physics_frame
+	var space := world.get_world_3d().direct_space_state
+	for x in [2.0, 5.0]:
+		var center := LIFT + Vector3(x, size.y * 0.5, 0)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(center + Vector3.BACK, center + Vector3.FORWARD))
+		check.call(hit.is_empty() == (x == 5.0), "Floor-height intact glass blocks the ray while the same-sized door stays open")
+	fixture.queue_free()
 	await tree.process_frame
 
 
