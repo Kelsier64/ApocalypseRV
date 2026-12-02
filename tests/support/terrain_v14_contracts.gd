@@ -4,7 +4,10 @@ const CONTRACTS = preload("res://tests/support/terrain_contracts.gd")
 const WORLD_GENERATOR = preload("res://world/world_generator.gd")
 const ATMOSPHERE = preload("res://world/world_atmosphere_profile.tres")
 const ATMOSPHERE_CONTRACTS = preload("res://tests/support/atmosphere_contracts.gd")
-const ROAD_FROZEN := [187953804, 2080674967, 3402611825, 3941524255]
+const ROAD_FROZEN := [2358267458, 916232137, 4210292293, 2527815166]
+## The fingerprint ignores differences below 1 cm and 1e-4 in direction.
+const ROAD_LENGTH_QUANTUM := 0.01
+const ROAD_BASIS_QUANTUM := 0.0001
 
 class GeneratorStub extends Node:
 	var world_seed := 42
@@ -420,15 +423,29 @@ static func _check_geometry(check: Callable) -> void:
 		check.call(snapshot == repeated, "Current terrain, road and water remain deterministic for seed %d" % field.world_seed)
 
 static func _check_frozen_road(field: WorldField, check: Callable) -> void:
-	var snapshot: Array = []
+	# Quantized to integers so the fingerprint is the same on every platform:
+	# math libraries differ in the last bits between Windows x86 and macOS ARM.
+	var snapshot := PackedInt64Array()
 	for index in range(int(CONTRACTS.LENGTH / CONTRACTS.STEP) + 1):
 		var s := index * CONTRACTS.STEP
-		snapshot.append([field.road_frame(s), field.road_width(s)])
+		_append_frame(snapshot, field.road_frame(s))
+		_append_length(snapshot, field.road_width(s))
 		if index % 12 != 0: continue
 		for lateral: float in [-35.0, 0.0, 35.0]:
 			var point := field.road_frame(s) * Vector3(lateral, 0.0, 0.0)
-			snapshot.append(field.road_query(point.x, point.z))
-	check.call(snapshot.hash() == ROAD_FROZEN[CONTRACTS.SEEDS.find(field.world_seed)], "Current road frames, widths and projections retain their 12km fingerprint for seed %d (actual %d)" % [field.world_seed, snapshot.hash()])
+			var query := field.road_query(point.x, point.z)
+			for key: String in ["s", "distance", "height", "width"]: _append_length(snapshot, query[key])
+			_append_frame(snapshot, query.frame)
+	var fingerprint := Array(snapshot).hash()
+	check.call(fingerprint == ROAD_FROZEN[CONTRACTS.SEEDS.find(field.world_seed)], "Current road frames, widths and projections retain their 12km fingerprint for seed %d (actual %d)" % [field.world_seed, fingerprint])
+
+static func _append_length(values: PackedInt64Array, meters: float) -> void:
+	values.append(roundi(meters / ROAD_LENGTH_QUANTUM))
+
+static func _append_frame(values: PackedInt64Array, frame: Transform3D) -> void:
+	for axis: Vector3 in [frame.basis.x, frame.basis.y, frame.basis.z]:
+		for component in 3: values.append(roundi(axis[component] / ROAD_BASIS_QUANTUM))
+	for component in 3: _append_length(values, frame.origin[component])
 
 static func _appearance_weights(appearance: Vector3) -> PackedFloat64Array:
 	var weights := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
