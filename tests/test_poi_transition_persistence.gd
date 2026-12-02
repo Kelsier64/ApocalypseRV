@@ -39,9 +39,9 @@ func _effects_reverb() -> AudioEffectReverb:
 		if AudioServer.get_bus_effect(bus, index) is AudioEffectReverb: return AudioServer.get_bus_effect(bus, index)
 	return null
 
-func _enter(id: String) -> bool:
+func _enter(id: String, seed_value := 913) -> bool:
 	var survival: Dictionary = player.survival.capture()
-	await manager.enter(player, building, id, 913)
+	await manager.enter(player, building, id, seed_value)
 	var ok: bool = manager.state == PoiInstanceManager.State.INDOOR and manager.interior != null and player.get_parent() == manager.interior
 	check(ok, id + " enters a complete real interior: " + manager.last_error)
 	if ok: check(manager._status.text.is_empty(), id + " clears transition text while playing indoors")
@@ -192,6 +192,46 @@ func _eat_interior_food() -> void:
 	check(player.inventory.items.size() == count and not player.inventory.items.any(func(record): return record.state.id == identity), "POI food is consumed exactly once through the real eating path")
 	check(player.survival.capture() == {"hunger": 40.0, "starvation_elapsed": 0.0, "san": -13.5}, "Eating inside POI restores hunger and clears starvation while preserving SAN debt")
 
+func _check_cache_support() -> void:
+	var id := "cache-mount"
+	manager.interior_factory = func(): return PoiInterior.new()
+	if not await _enter(id, 42): return
+	var inside := manager.interior
+	check(inside.caches.size() >= 2, "Seed 42 provides a second cache")
+	if inside.caches.size() < 2:
+		await manager.leave()
+		return
+	var cache := inside.caches[1] as BunkerCache
+	var cache_id := cache.cache_id
+	var path := inside.get_path_to(cache)
+	var item := _add_scrap("cache-mounted")
+	var item_id := item.persistent_id
+	var collider := cache.get_node("Collision") as CollisionShape3D
+	var top: float = collider.position.y + collider.shape.size.y * 0.5
+	var pose := cache.global_transform * Transform3D(Basis.IDENTITY, Vector3.UP * (top - item.get_placement_bounds().position.y))
+	item.confirm_placement(pose, cache)
+	await manager.leave()
+	for legacy in [false, true]:
+		if legacy:
+			var saved: Dictionary = manager.saved_instances[id]
+			for record in saved.actors:
+				if record.kind == "item" and record.state.id == item_id:
+					record.support.path = "%s/@StaticBody3D@999" % path.get_name(0)
+		if not await _enter(id, 42): return
+		inside = manager.interior
+		var support := inside.get_node_or_null(path) as BunkerCache
+		check(support != null and support.cache_id == cache_id, "Second cache keeps its support path across a revisit")
+		var found := false
+		for candidate in inside.entities.get_children():
+			if candidate is Item and candidate.persistent_id == item_id:
+				found = true
+				check(candidate.is_fixed and candidate.mount_support == support and support != null,
+					"Revisit preserves the item mounted on the second cache (legacy path: %s)" % legacy)
+				break
+		check(found, "Revisit restores the cache-mounted item")
+		await manager.leave()
+
+
 func _run() -> void:
 	arena = Node3D.new()
 	arena.name = "PoiTransitionArena"
@@ -230,6 +270,7 @@ func _run() -> void:
 	check(manager.saved_instances["exit-cancel"] == preserved, "Failed entry keeps the prior saved interior")
 	await _retired("failed entry")
 	manager.transition_timeout_ms = 60000
+	await _check_cache_support()
 	await _check_local_black_apparition()
 	await MEGASHELTER.run(self, arena, manager, player, check)
 	await _retired("megashelter exit")
