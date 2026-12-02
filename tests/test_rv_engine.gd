@@ -244,6 +244,17 @@ func check_bay_visual(bay: Node3D, model: String) -> void:
 	var loose: Item = load("res://props/engine_" + model + ".tscn").instantiate()
 	check(visible_models.size() == 1 and visible_models[0].scene_file_path == loose.get_node("Powerplant").scene_file_path,
 		"Installed and loose " + model + " engines share their model")
+	if visible_models.size() == 1:
+		var chassis: Node3D = bay.get_parent()
+		var deck: MeshInstance3D = chassis.get_node("Deck")
+		var deck_bottom := (deck.transform * deck.get_aabb()).position.y
+		var crossmember: CollisionShape3D = chassis.get_node("Crossmember0Collision")
+		var beam_front := crossmember.position.z - (crossmember.shape as BoxShape3D).size.z * 0.5
+		for part: MeshInstance3D in visible_models[0].find_children("*", "MeshInstance3D", true, false):
+			var local := chassis.global_transform.affine_inverse() * part.global_transform
+			var bounds := local * part.get_aabb()
+			check(bounds.end.y < deck_bottom and bounds.end.z < beam_front,
+				"Installed %s clears the deck and forward crossmember: %s" % [model, part.name])
 	loose.free()
 
 func _run() -> void:

@@ -24,6 +24,8 @@
 
 [ext_resource type="PackedScene" path="res://assets/models/rv_wheels/wheel_arch.glb" id="wheel_arch"]
 
+[ext_resource type="PackedScene" path="res://assets/models/rv_coachwork/ladder_frame.glb" id="ladder_frame"]
+
 [ext_resource type="PackedScene" path="res://assets/models/rv_coachwork/skirt_cover.glb" id="cover"]
 
 [sub_resource type="BoxMesh" id="r1"]
@@ -32,131 +34,71 @@ size = Vector3(4, 0.2, 12)
 [sub_resource type="BoxShape3D" id="r2"]
 size = Vector3(4, 0.2, 12)
 
-[sub_resource type="BoxMesh" id="r3"]
-size = Vector3(0.2, 0.72, 11.6)
-
 [sub_resource type="BoxShape3D" id="r4"]
-size = Vector3(0.2, 0.72, 11.6)
-
-[sub_resource type="BoxMesh" id="r5"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r6"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r7"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r8"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r9"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r10"]
 size = Vector3(0.2, 0.72, 11.6)
 
 [sub_resource type="BoxShape3D" id="r11"]
 size = Vector3(0.2, 0.72, 11.6)
 
-[sub_resource type="BoxMesh" id="r12"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r13"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r14"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r15"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r16"]
-size = Vector3(1.05, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r17"]
-size = Vector3(2.7, 0.18, 0.14)
-
 [sub_resource type="BoxShape3D" id="r18"]
-size = Vector3(2.7, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r19"]
-size = Vector3(2.7, 0.18, 0.14)
+size = Vector3(1.992, 0.193, 0.16)
 
 [sub_resource type="BoxShape3D" id="r20"]
-size = Vector3(2.7, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r21"]
-size = Vector3(2.7, 0.18, 0.14)
+size = Vector3(1.992, 0.193, 0.16)
 
 [sub_resource type="BoxShape3D" id="r22"]
-size = Vector3(2.7, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r23"]
-size = Vector3(2.7, 0.18, 0.14)
+size = Vector3(1.992, 0.193, 0.16)
 
 [sub_resource type="BoxShape3D" id="r24"]
-size = Vector3(2.7, 0.18, 0.14)
-
-[sub_resource type="BoxMesh" id="r25"]
-size = Vector3(2.7, 0.18, 0.14)
+size = Vector3(1.992, 0.193, 0.16)
 
 [sub_resource type="BoxShape3D" id="r26"]
-size = Vector3(2.7, 0.18, 0.14)
+size = Vector3(1.992, 0.193, 0.16)
 
 [sub_resource type="BoxMesh" id="r27"]
-size = Vector3(0.16, 0.85, 1.35)
+size = Vector3(0.16, 0.75, 1.35)
 
 [sub_resource type="BoxShape3D" id="r28"]
-size = Vector3(0.16, 0.85, 1.35)
+size = Vector3(0.16, 0.75, 1.35)
 
 [sub_resource type="BoxMesh" id="r29"]
-size = Vector3(0.16, 0.85, 4.95)
+size = Vector3(0.16, 0.75, 4.95)
 
 [sub_resource type="BoxShape3D" id="r30"]
-size = Vector3(0.16, 0.85, 4.95)
+size = Vector3(0.16, 0.75, 4.95)
 
 [sub_resource type="BoxMesh" id="r31"]
-size = Vector3(0.16, 0.85, 2.1)
+size = Vector3(0.16, 0.75, 2.1)
 
 [sub_resource type="BoxShape3D" id="r32"]
-size = Vector3(0.16, 0.85, 2.1)
+size = Vector3(0.16, 0.75, 2.1)
 
 [sub_resource type="BoxMesh" id="r33"]
-size = Vector3(0.16, 0.85, 1.35)
+size = Vector3(0.16, 0.75, 1.35)
 
 [sub_resource type="BoxShape3D" id="r34"]
-size = Vector3(0.16, 0.85, 1.35)
+size = Vector3(0.16, 0.75, 1.35)
 
 [sub_resource type="BoxMesh" id="r35"]
-size = Vector3(0.16, 0.85, 4.95)
+size = Vector3(0.16, 0.75, 4.95)
 
 [sub_resource type="BoxShape3D" id="r36"]
-size = Vector3(0.16, 0.85, 4.95)
+size = Vector3(0.16, 0.75, 4.95)
 
 [sub_resource type="BoxMesh" id="r37"]
-size = Vector3(0.16, 0.85, 2.1)
+size = Vector3(0.16, 0.75, 2.1)
 
 [sub_resource type="BoxShape3D" id="r38"]
-size = Vector3(0.16, 0.85, 2.1)
-
-[sub_resource type="CylinderMesh" id="r39"]
-top_radius = 0.14
-bottom_radius = 0.14
-height = 3.1
-radial_segments = 16
-
-[sub_resource type="CylinderMesh" id="r60"]
-top_radius = 0.14
-bottom_radius = 0.14
-height = 3.1
-radial_segments = 16
+size = Vector3(0.16, 0.75, 2.1)
 
 [sub_resource type="BoxMesh" id="r81"]
 size = Vector3(3.9, 0.22, 0.18)
 
 [sub_resource type="BoxShape3D" id="r82"]
 size = Vector3(3.9, 0.22, 0.18)
+
+[sub_resource type="BoxShape3D" id="nose_return"]
+size = Vector3(1.186, 0.479, 0.21)
 
 [sub_resource type="BoxMesh" id="r83"]
 size = Vector3(1.2, 0.23, 0.2)
@@ -191,171 +133,88 @@ material_override = ExtResource("dark")
 position = Vector3(0, 0.4, 0)
 shape = SubResource("r2")
 
-[node name="LeftFrame" type="MeshInstance3D" parent="."]
-position = Vector3(-0.94, -0.06, 0)
-mesh = SubResource("r3")
-material_override = ExtResource("metal")
+[node name="LadderFrame" parent="." instance=ExtResource("ladder_frame")]
 
 [node name="LeftFrameCollision" type="CollisionShape3D" parent="."]
 position = Vector3(-0.94, -0.06, 0)
 shape = SubResource("r4")
 
-[node name="LeftOutrigger0" type="MeshInstance3D" parent="."]
-position = Vector3(-0.9180000000000001, -0.12, -5)
-mesh = SubResource("r5")
-material_override = ExtResource("dark")
-
-[node name="LeftOutrigger3" type="MeshInstance3D" parent="."]
-position = Vector3(-0.9180000000000001, -0.12, -2)
-mesh = SubResource("r6")
-material_override = ExtResource("dark")
-
-[node name="LeftOutrigger5" type="MeshInstance3D" parent="."]
-position = Vector3(-0.9180000000000001, -0.12, 0)
-mesh = SubResource("r7")
-material_override = ExtResource("dark")
-
-[node name="LeftOutrigger7" type="MeshInstance3D" parent="."]
-position = Vector3(-0.9180000000000001, -0.12, 2)
-mesh = SubResource("r8")
-material_override = ExtResource("dark")
-
-[node name="LeftOutrigger10" type="MeshInstance3D" parent="."]
-position = Vector3(-0.9180000000000001, -0.12, 5)
-mesh = SubResource("r9")
-material_override = ExtResource("dark")
-
-[node name="RightFrame" type="MeshInstance3D" parent="."]
-position = Vector3(0.94, -0.06, 0)
-mesh = SubResource("r10")
-material_override = ExtResource("metal")
-
 [node name="RightFrameCollision" type="CollisionShape3D" parent="."]
 position = Vector3(0.94, -0.06, 0)
 shape = SubResource("r11")
 
-[node name="RightOutrigger0" type="MeshInstance3D" parent="."]
-position = Vector3(0.9180000000000001, -0.12, -5)
-mesh = SubResource("r12")
-material_override = ExtResource("dark")
-
-[node name="RightOutrigger3" type="MeshInstance3D" parent="."]
-position = Vector3(0.9180000000000001, -0.12, -2)
-mesh = SubResource("r13")
-material_override = ExtResource("dark")
-
-[node name="RightOutrigger5" type="MeshInstance3D" parent="."]
-position = Vector3(0.9180000000000001, -0.12, 0)
-mesh = SubResource("r14")
-material_override = ExtResource("dark")
-
-[node name="RightOutrigger7" type="MeshInstance3D" parent="."]
-position = Vector3(0.9180000000000001, -0.12, 2)
-mesh = SubResource("r15")
-material_override = ExtResource("dark")
-
-[node name="RightOutrigger10" type="MeshInstance3D" parent="."]
-position = Vector3(0.9180000000000001, -0.12, 5)
-mesh = SubResource("r16")
-material_override = ExtResource("dark")
-
-[node name="Crossmember0" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.12, -5)
-mesh = SubResource("r17")
-material_override = ExtResource("metal")
-
 [node name="Crossmember0Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, -0.12, -5)
+position = Vector3(0, -0.1185, -4.66)
 shape = SubResource("r18")
 
-[node name="Crossmember3" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.12, -2)
-mesh = SubResource("r19")
-material_override = ExtResource("metal")
-
 [node name="Crossmember3Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, -0.12, -2)
+position = Vector3(0, -0.1185, -2)
 shape = SubResource("r20")
 
-[node name="Crossmember5" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.12, 0)
-mesh = SubResource("r21")
-material_override = ExtResource("metal")
-
 [node name="Crossmember5Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, -0.12, 0)
+position = Vector3(0, -0.1185, 0)
 shape = SubResource("r22")
 
-[node name="Crossmember7" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.12, 2)
-mesh = SubResource("r23")
-material_override = ExtResource("metal")
-
 [node name="Crossmember7Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, -0.12, 2)
+position = Vector3(0, -0.1185, 2)
 shape = SubResource("r24")
 
-[node name="Crossmember10" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.12, 5)
-mesh = SubResource("r25")
-material_override = ExtResource("metal")
-
 [node name="Crossmember10Collision" type="CollisionShape3D" parent="."]
-position = Vector3(0, -0.12, 5)
+position = Vector3(0, -0.1185, 5)
 shape = SubResource("r26")
 
 [node name="SkirtL-4.9" type="MeshInstance3D" parent="."]
-position = Vector3(-1.9, -0.03, -5.325)
+position = Vector3(-1.9, -0.08, -5.325)
 mesh = SubResource("r27")
 material_override = ExtResource("teal")
 
 [node name="SkirtL-4.9Collision" type="CollisionShape3D" parent="."]
-position = Vector3(-1.9, -0.03, -5.325)
+position = Vector3(-1.9, -0.08, -5.325)
 shape = SubResource("r28")
 
 [node name="SkirtL-0.37" type="MeshInstance3D" parent="."]
-position = Vector3(-1.9, -0.03, -0.375)
+position = Vector3(-1.9, -0.08, -0.375)
 mesh = SubResource("r29")
 material_override = ExtResource("teal")
 
 [node name="SkirtL-0.37Collision" type="CollisionShape3D" parent="."]
-position = Vector3(-1.9, -0.03, -0.375)
+position = Vector3(-1.9, -0.08, -0.375)
 shape = SubResource("r30")
 
 [node name="SkirtL4.95" type="MeshInstance3D" parent="."]
-position = Vector3(-1.9, -0.03, 4.95)
+position = Vector3(-1.9, -0.08, 4.95)
 mesh = SubResource("r31")
 material_override = ExtResource("teal")
 
 [node name="SkirtL4.95Collision" type="CollisionShape3D" parent="."]
-position = Vector3(-1.9, -0.03, 4.95)
+position = Vector3(-1.9, -0.08, 4.95)
 shape = SubResource("r32")
 
 [node name="SkirtR-4.9" type="MeshInstance3D" parent="."]
-position = Vector3(1.9, -0.03, -5.325)
+position = Vector3(1.9, -0.08, -5.325)
 mesh = SubResource("r33")
 material_override = ExtResource("teal")
 
 [node name="SkirtR-4.9Collision" type="CollisionShape3D" parent="."]
-position = Vector3(1.9, -0.03, -5.325)
+position = Vector3(1.9, -0.08, -5.325)
 shape = SubResource("r34")
 
 [node name="SkirtR-0.37" type="MeshInstance3D" parent="."]
-position = Vector3(1.9, -0.03, -0.375)
+position = Vector3(1.9, -0.08, -0.375)
 mesh = SubResource("r35")
 material_override = ExtResource("teal")
 
 [node name="SkirtR-0.37Collision" type="CollisionShape3D" parent="."]
-position = Vector3(1.9, -0.03, -0.375)
+position = Vector3(1.9, -0.08, -0.375)
 shape = SubResource("r36")
 
 [node name="SkirtR4.95" type="MeshInstance3D" parent="."]
-position = Vector3(1.9, -0.03, 4.95)
+position = Vector3(1.9, -0.08, 4.95)
 mesh = SubResource("r37")
 material_override = ExtResource("teal")
 
 [node name="SkirtR4.95Collision" type="CollisionShape3D" parent="."]
-position = Vector3(1.9, -0.03, 4.95)
+position = Vector3(1.9, -0.08, 4.95)
 shape = SubResource("r38")
 
 [node name="LeftSkirtCover1" parent="." instance=ExtResource("cover")]
@@ -386,24 +245,12 @@ rotation_degrees = Vector3(0, 90, 0)
 position = Vector3(1.977, -0.055, 4.96)
 rotation_degrees = Vector3(0, 90, 0)
 
-[node name="AxleF" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.5, -3.75)
-rotation_degrees = Vector3(0, 0, 90)
-mesh = SubResource("r39")
-material_override = ExtResource("dark")
-
 [node name="WheelArchFrontLeft" parent="." instance=ExtResource("wheel_arch")]
 position = Vector3(-1.8, -0.5, -3.75)
 rotation_degrees = Vector3(0, 180, 0)
 
 [node name="WheelArchFrontRight" parent="." instance=ExtResource("wheel_arch")]
 position = Vector3(1.8, -0.5, -3.75)
-
-[node name="AxleB" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.5, 3)
-rotation_degrees = Vector3(0, 0, 90)
-mesh = SubResource("r60")
-material_override = ExtResource("dark")
 
 [node name="WheelArchRearLeft" parent="." instance=ExtResource("wheel_arch")]
 position = Vector3(-1.8, -0.5, 3)
@@ -420,6 +267,14 @@ material_override = ExtResource("metal")
 [node name="RearBumperCollision" type="CollisionShape3D" parent="."]
 position = Vector3(0, -0.23, 5.95)
 shape = SubResource("r82")
+
+[node name="LeftNoseReturnCollision" type="CollisionShape3D" parent="."]
+position = Vector3(-1.37, 0.0595, -5.911)
+shape = SubResource("nose_return")
+
+[node name="RightNoseReturnCollision" type="CollisionShape3D" parent="."]
+position = Vector3(1.37, 0.0595, -5.911)
+shape = SubResource("nose_return")
 
 [node name="FrontBumper-1.35" type="MeshInstance3D" parent="."]
 position = Vector3(-1.35, -0.25, -5.94)
@@ -440,12 +295,12 @@ position = Vector3(1.35, -0.25, -5.94)
 shape = SubResource("r86")
 
 [node name="FrontBridge" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.42, -5.94)
+position = Vector3(0, -0.578, -6.015)
 mesh = SubResource("r87")
 material_override = ExtResource("dark")
 
 [node name="FrontBridgeCollision" type="CollisionShape3D" parent="."]
-position = Vector3(0, -0.42, -5.94)
+position = Vector3(0, -0.578, -6.015)
 shape = SubResource("r88")
 
 [node name="BatterySocket" parent="." instance=ExtResource("battery")]
@@ -453,7 +308,7 @@ position = Vector3(2.16, 0.9, 1.5)
 preinstalled_battery = true
 
 [node name="EngineBay" parent="." instance=ExtResource("bay")]
-position = Vector3(0, -0.03, -5.3)
+position = Vector3(0, -0.105, -5.51)
 
 [node name="RearRamp" parent="." instance=ExtResource("ramp")]
 position = Vector3(0, 0.52, 5.94)
