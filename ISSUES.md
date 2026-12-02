@@ -23,6 +23,20 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** `uv run scripts/test.py --test-filter test_promo_trailer.gd --skip-import` passed with the original player and POI code and again with the UI physics fix restored. The stage 5 rerun with `--test-filter 'test_promo_trailer.gd,test_rv_audio.gd' --skip-import --keep-going` passed both checks. An isolated retry also passed on the SlenderSpeaker extraction branch.
 - **Unknown.** Which sampled condition shortened the silent driving interval and whether machine load contributes.
 
+## Frozen Road Fingerprint Differs on macOS
+
+- **Symptom.** `test_world_terrain` fails `Current road frames, widths and projections retain their 12km fingerprint` for all four seeds on the Mac (actual hashes 4173650772 for seed 0, 1541231565 for 42, 2549704845 for 99173, 3174916636 for -61). The same-machine determinism checks in the same test pass. The check hashes raw floats from `tests/support/terrain_v14_contracts.gd:_check_frozen_road`, and the frozen values were recorded on Windows.
+- **Reproduction.** On macOS (Apple silicon) with Godot 4.7.2 at `7188e0d4`, run `uv run scripts/test.py --test-filter test_world_terrain.gd`. It failed identically at `7188e0d4` alone and merged with the Python tooling branch on 2026-12-03. It passes on Windows.
+- **Tried.** Nothing beyond the two runs.
+- **Unknown.** Which math differs between platforms (likely libm or SIMD rounding), and whether the contract should quantize values before hashing or keep per-platform baselines now that the Mac is the primary machine.
+
+## T6 Trailer Take Stops at Chase on macOS
+
+- **Symptom.** `test_promo_trailer` fails T6 on the Mac: it records only `roof_open` and `chase` marks, then fails `T6 reaches 5`, `7`, `8` and `death`, plus the grab pose, third-person cut and grab-through-opening checks.
+- **Reproduction.** On macOS (Apple silicon) with Godot 4.7.2 at `7188e0d4` (T6 re-staged from the settled crash), run `uv run scripts/test.py --test-filter test_promo_trailer.gd`. It failed identically at `7188e0d4` alone and merged with the Python tooling branch on 2026-12-03. The re-staged take was verified on Windows.
+- **Tried.** Nothing beyond the two runs.
+- **Unknown.** Whether the crash settles into a different pose on the Mac (the same platform float differences as the road fingerprint), and where the take diverges after `chase`.
+
 ## Streaming Benchmark Leaks Objects at Shutdown
 
 - **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.
