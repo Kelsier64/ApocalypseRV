@@ -24,6 +24,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
+| 標準引擎 | 在[整車測試場](../../tests/playgrounds/rv_rebuild_playground.tscn)用 F8 到車頭、E 開蓋，確認站立視角能辨認歧管與汽門蓋。在[持物測試場](../../tests/playgrounds/player_carry_playground.tscn)選 Standard Engine，確認走動時的遮擋。 |
 | RV 厚胎 | 在[停車試玩場](../../tests/playgrounds/rv_audio_playground.tscn)選 Outside，從車側步行到斜前方，確認胎壁、胎肩和舊鋼圈在一般遊玩距離的比例與辨識度。 |
 | 扁平包裝握姿 | 在[持物試玩場](../../tests/playgrounds/player_carry_playground.tscn)切換 Military Ration、Energy Bar 和 Painkillers。平視檢查軍糧是否托穩、能量棒和藥板是否夾在指間，再走動、低頭、蹲下並以 Hands 視角檢查物品背面。 |
 | 圓柱包握 | 在[持物試玩場](../../tests/playgrounds/player_carry_playground.tscn)的 Esc → Playground → Item 選罐頭、桃子罐、即溶咖啡、繃帶、信號彈及螢光棒。用第一人稱確認平視時手腕自然、四指與拇指從兩側包握，走路、低頭及蹲下時不滑動，信號彈與螢光棒的發光端自然朝外或朝上。 |
