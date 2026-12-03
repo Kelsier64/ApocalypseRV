@@ -17,13 +17,13 @@ var _actor: BlackApparition
 var _delay := 0.0
 var _rng: RandomNumberGenerator
 
-static func attach_interior(domain: Node3D, player: CharacterBody3D, field: WorldField = null, site_seed := 0) -> BlackApparitionEncounter:
+static func attach_interior(domain: Node3D, player: CharacterBody3D, field: WorldField, site_seed: int, entry_count: int) -> BlackApparitionEncounter:
 	var encounter := BlackApparitionEncounter.new()
 	encounter.name = "BlackApparitionEncounter"
 	encounter._indoors = true
 	encounter._interior_player = player
 	var source := field if field != null else WorldField.new()
-	encounter._rng = source.rng_for(site_seed, "black_apparition_indoor")
+	encounter._rng = source.rng_for(site_seed, "black_apparition_indoor:%d" % entry_count)
 	domain.add_child(encounter)
 	return encounter
 

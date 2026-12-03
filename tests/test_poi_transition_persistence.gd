@@ -11,6 +11,9 @@ class SmallInterior extends PoiInterior:
 		target_floors = 1
 		populate_content = false
 
+class SeedSource extends Node:
+	var field: WorldField
+
 var failures: Array[String] = []
 var arena: Node3D
 var manager: PoiInstanceManager
@@ -56,17 +59,41 @@ func _enter(id: String, seed_value := 913) -> bool:
 func _check_local_black_apparition() -> void:
 	# Exercise the real interior build and camera in a full-size, single-floor
 	# bunker. Keep the player alive and sensed, but stationary during attempts.
-	manager.interior_factory = func():
+	var factory := func():
 		var room := PoiInterior.new()
 		room.room_count = 12
 		room.target_floors = 1
 		room.populate_content = false
 		return room
+	var generator := SeedSource.new()
+	generator.name = "WorldGenerator"
+	arena.add_child(generator)
+	var runs: Array[Array] = []
+	for world_seed in [42, 42, 45]:
+		# The first run already visited other sites with the same interior seed.
+		# A fresh manager must still replay this site's own entry sequence.
+		if not runs.is_empty():
+			manager.free()
+			manager = PoiInstanceManager.new()
+			manager.name = "PoiInstances"
+			arena.add_child(manager)
+		manager.interior_factory = factory
+		generator.field = WorldField.new(world_seed)
+		var first := await _visit_black_apparition(runs.is_empty())
+		var second := await _visit_black_apparition()
+		runs.append([first, second])
+	generator.free()
+	check(runs[0][0].delay != runs[0][1].delay, "Re-entering the same bunker rolls a different first delay")
+	check(runs[0] == runs[1], "The same world seed reproduces the delay and position for each bunker entry")
+	check(runs[0][0].delay != runs[2][0].delay and runs[0][0].point != runs[2][0].point,
+		"Changing the world seed varies the indoor apparition delay and position for the same interior")
+
+func _visit_black_apparition(check_captions := false) -> Dictionary:
 	var id := "black-apparition-transition"
-	var site_seed := 913
-	if not await _enter(id, site_seed): return
+	var sample := {"delay": NAN, "point": Vector3.INF}
+	if not await _enter(id): return sample
 	var inside := manager.interior
-	_check_caption_composition()
+	if check_captions: _check_caption_composition()
 	var encounter := inside.get_node_or_null("BlackApparitionEncounter") as BlackApparitionEncounter
 	check(encounter != null, "A real bunker entry attaches its local black apparition encounter")
 	var actor: BlackApparition
@@ -74,18 +101,9 @@ func _check_local_black_apparition() -> void:
 		encounter.set_physics_process(false)
 		player.process_mode = Node.PROCESS_MODE_INHERIT
 		player.set_physics_process(false)
-		var replays: Array[Dictionary] = []
-		for seed_value in [42, 45]:
-			var replay := BlackApparitionEncounter.attach_interior(inside, player, WorldField.new(seed_value), site_seed)
-			replay.set_physics_process(false)
-			replays.append(await _sample_local_black_apparition(inside, replay))
-			replay.free()
-		var sample := await _sample_local_black_apparition(inside, encounter)
+		sample = await _sample_local_black_apparition(inside, encounter)
 		actor = encounter._actor
 		check(is_instance_valid(actor), "Bunker can refresh a black apparition through its normal delay")
-		check(sample == replays[0], "Rebuilding the indoor encounter reproduces its delay and position")
-		check(replays[1].point.is_finite() and sample.delay != replays[1].delay and sample.point != replays[1].point,
-			"Changing the world seed varies the indoor apparition delay and position for the same interior")
 		if is_instance_valid(actor):
 			check(actor.get_parent() == encounter and WorldEntities.same_world(inside, actor), "Black apparition belongs to the bunker's local World3D")
 	player.process_mode = Node.PROCESS_MODE_DISABLED
@@ -94,6 +112,7 @@ func _check_local_black_apparition() -> void:
 	check(manager.state == PoiInstanceManager.State.OUTDOOR and not is_instance_valid(encounter) and not is_instance_valid(actor), "Leaving the bunker retires the encounter and its apparition")
 	var saved: Dictionary = manager.saved_instances.get(id, {})
 	check(not saved.is_empty() and saved.actors.is_empty(), "The transient apparition is absent from the bunker save")
+	return sample
 
 func _sample_local_black_apparition(inside: PoiInterior, encounter: BlackApparitionEncounter) -> Dictionary:
 	encounter._physics_process(0.0)

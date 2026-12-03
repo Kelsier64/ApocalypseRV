@@ -137,7 +137,7 @@ Source: [Monster](../../enemies/monster.gd), [Select Target](../../enemies/comba
 
 ### Encounter randomness
 
-Encounter RNG streams derive from the world seed and stable keys for each encounter type. White apparition and outdoor Black apparition each keep their own stream for delays and placement. Indoor Black apparition uses a separate stream keyed by the interior seed and starts it afresh on entry. Reverse Crawler starts a fresh stream for each scheduled night, shared by the initial wait, retries, and crossing candidates. Its calendar uses a separate deterministic roll. Loading a checkpoint restarts the transient encounters, including the Reverse Crawler's opportunity for the restored date.
+Encounter RNG streams derive from the world seed and stable keys for each encounter type. White apparition and outdoor Black apparition each keep their own stream for delays and placement. Indoor Black apparition starts a fresh stream keyed by the interior seed and the site's entry count. The POI manager counts completed entries by stable site ID in runtime state. Loading a checkpoint with F9 resets those counts. Reverse Crawler starts a fresh stream for each scheduled night, shared by the initial wait, retries, and crossing candidates. Its calendar uses a separate deterministic roll. Loading a checkpoint restarts the transient encounters, including the Reverse Crawler's opportunity for the restored date.
 
 ### White apparition and Sanity
 
