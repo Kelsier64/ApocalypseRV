@@ -29,7 +29,7 @@ func _ready() -> void:
 	generator.restore_bands.assign(range(band - 1, band + 2))
 	add_child(main)
 	main.get_node("WorldClock").weather_running = false
-	site = generator.field.stop(3)
+	site = generator.field.stop(3).duplicate()
 	variant = POIConfig.GENERATION_IDS.find(str(site.definition_id))
 	_prepare_walk_route(generator.field)
 	player = main.get_node("Player")

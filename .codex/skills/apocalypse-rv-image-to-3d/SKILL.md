@@ -1,46 +1,85 @@
 ---
+# Generated from .claude/skills/comfyui-image-to-3d/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-image-to-3d
-description: Generate, fit, review, and integrate a textured ApocalypseRV prop using local ComfyUI TRELLIS.2. Use for static props with room for approximate geometry.
+description: Generate, review, fit, and integrate a textured ApocalypseRV prop from one reference image with local ComfyUI TRELLIS.2. Use for static props, decoration, and equipment with clear silhouettes and room for approximate geometry.
 ---
 
 # ApocalypseRV Image to 3D
 
-Use this for static props, decoration, and equipment with clear silhouettes. Build simple walls, precise openings, joints, collisions, and rigs separately. Inspect the back and underside for missing or fused parts from single-view generation.
+Carry the asset from reference through generation, review, fitting, and integration. Ask the user when the asset's look, scale, or reference needs a decision.
 
-## Reference image
+## Fit for purpose
 
-Reuse a suitable image or generate one with the `imagegen` skill and the Codex ImageGen tool. Keep drafts in the ignored run directory. Open the result and check it against the [shared reference image requirements](../../../docs/guides/image-to-3d-workflow.md#reference-images). If the user requested approval, show the image and wait for approval before generation.
+Use single-view generation for static props and components with clear silhouettes. Build simple structural parts, precise openings, mating surfaces, joints, collision, and rigs separately. Inspect the hidden back and underside for missing, fused, or skewed parts and check straight lines for bends.
 
-## Generate
+## Setup
 
-Run from the repository root using Python with Pillow and numpy. Keep each run in a fresh ignored directory. Repeat the variable assignments when opening a new PowerShell call.
+Run from the repository root on the GPU machine. The scripts declare their Python dependencies inline. Use a fresh ignored directory for each run.
 
-```powershell
-$propPython = "$env:USERPROFILE/Apps/ComfyUI/pixal3d-runtime/.venv/Scripts/python.exe"
-$propTools = 'scripts/comfyui-image-to-3d/scripts'
-$propWork = '.godot/art-work/<asset>/run-01'
-& $propPython "$propTools/generate.py" preflight
-& $propPython "$propTools/generate.py" run --image '<reference.png>' --asset-id '<asset>' --output "$propWork/generation"
+## 1. Reference image
+
+Follow the [shared reference image requirements](../../../docs/guides/image-to-3d-workflow.md#reference-images). Reuse a suitable image from `art_source/<asset>/` if available. Open the selected image and inspect it. Get approval before generation when the user requests a reference-image review.
+
+If a new image is needed, use the `imagegen` skill and the Codex ImageGen tool. Keep drafts in the ignored run directory.
+
+## 2. Generate
+
+```console
+uv run scripts/comfyui-image-to-3d/scripts/generate.py preflight
+uv run scripts/comfyui-image-to-3d/scripts/generate.py run --image '<reference.png>' --asset-id '<asset>' --output '.godot/art-work/<asset>/run-01/generation'
 ```
 
-Use a short `exec_command` yield and poll the returned session for long commands. Collect `raw.glb` before submitting the next asset. If the service is unavailable, the queue is busy, or submission is uncertain, follow [service and job operations](../../../docs/guides/image-to-3d-workflow.md#operations).
+`run` submits once, waits (30 min default, `--timeout` to change) and collects. On success `.godot/art-work/<asset>/run-01/generation/` holds `raw.glb`, `conditioning.png`, and `result.json` with status `ART_REVIEW_REQUIRED`. Review the art after the technical checks pass.
 
-If the ComfyUI venv is missing, the existing `$env:USERPROFILE/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe` (Python 3.12 with Pillow) can run scripts that do not require numpy.
+Use a short `exec_command` yield for multi-minute `run` and `wait` commands and poll the returned session.
 
-The [pinned TRELLIS.2 graph](../../../scripts/comfyui-image-to-3d/assets/trellis-single-1024-50k.json) is the source for generation settings. Save experiments in the run folder. Set a separate runtime triangle budget from size, viewing distance, and on-screen count.
+| Result | Action |
+|---|---|
+| Exit 3 with `RUNNING` or `QUEUED` | Resume with `generate.py wait --output <job>` |
+| `STOPPED` with a busy queue | Retry after the shared queue is idle. Leave other jobs alone |
+| `SUBMISSION_UNKNOWN` | Recover the existing job with [reconcile](../../../docs/guides/image-to-3d-workflow.md#unknown-submission) before proceeding |
+| Reported `attribute_issues` | `prepare_prop.py` rebuilds tangents. Repair other normal or tangent defects on a copy |
 
-## Review and fit
+New runs refuse an existing output folder. Keep each pending job's folder and collect its `raw.glb` before submitting another. See [operations](../../../docs/guides/image-to-3d-workflow.md#operations) for service failures and recovery, and the [profile](references/profile.md) for the pinned graph.
 
-```powershell
-& $propPython "$propTools/review.py" --source "$propWork/generation/raw.glb" --output "$propWork/review-raw"
+## 3. Review
+
+```console
+uv run scripts/comfyui-image-to-3d/scripts/review.py --source '.godot/art-work/<asset>/run-01/generation/raw.glb' --output '.godot/art-work/<asset>/run-01/reviews/raw'
 ```
 
-Open the six textured and six clay views. Check proportion, support, the back and underside, missing or fused details, and materials. Correct size, rotation, and origin with [static prop preparation](../../../docs/guides/image-to-3d-workflow.md#static-prop-preparation). If the structure is wrong, revise the reference or repair the mesh. If gltfpack damages the shape or cannot reach the budget, see [decimation](../../../docs/guides/image-to-3d-workflow.md#decimation).
+This renders six views (front, side, back, oblique, top, underside) × textured and lit clay, 12 PNGs, plus `review.json` (initially `UNKNOWN`), in an isolated temporary Godot project. **Read every image.** Judge proportions, bending, missing parts, holes, ground support, materials and joints; use the clay views to tell geometry problems from texture problems.
 
-Review the final GLB as its own `--source` after resizing. Reserve `--candidate` for comparisons in the same coordinate frame.
+- Small issues (orientation, size, origin) → fix in step 4.
+- Structural errors (missing parts, fused or badly skewed geometry) → change the reference and regenerate. Decimation cannot straighten or add parts.
+- Record checks and defects in `review.json` when useful. A technical PASS is not art approval.
 
-## Integrate
+## 4. Fit and decimate
 
-Use the [graybox publish steps](../../../docs/guides/image-to-3d-workflow.md#publish-into-a-graybox-wrapper) when the scene has a supported `Visuals/Model` wrapper. Follow `apocalypse-rv-3d-scenes` for integration and in-context captures. Check actual scale, lighting, collision, interaction, and every use site.
+Set a runtime triangle budget from size, viewing distance, and the number of props on screen. For a single-mesh static prop, apply rotation, size, origin, and gltfpack decimation with `prepare`.
 
-Use the [delivery guide](../../../docs/guides/image-to-3d-workflow.md#delivery) for runtime and source files. Keep intermediate jobs, candidates, logs, and renders under `.godot/`. Report the final triangle count, views or behavior checked, and any remaining issues. If the tooling changes, run `test_client.py` and `test_prepare_prop.py` with the same Python. Both run offline.
+```console
+uv run scripts/comfyui-image-to-3d/scripts/prepare_prop.py prepare --source '.godot/art-work/<asset>/run-01/generation/raw.glb' --output '.godot/art-work/<asset>/run-01/prepared' --asset <asset> --size <X> <Y> <Z> --origin bottom-center --front +Z --rotation-y 0 --ratio 0.12
+uv run scripts/comfyui-image-to-3d/scripts/review.py --source '.godot/art-work/<asset>/run-01/prepared/final.glb' --output '.godot/art-work/<asset>/run-01/reviews/final'
+```
+
+`--size` is in meters and scales each axis independently (compute uniform factors yourself to keep proportions). `--rotation-y` applies before scaling. gltfpack is found on PATH or in `.godot/gltfpack-1.3/bin/`. Read all 12 images again and confirm orientation, silhouette and textures survived. Details: [static props](../../../docs/guides/image-to-3d-workflow.md#static-prop-preparation). When gltfpack cannot reach the budget or breaks textures: [decimation](../../../docs/guides/image-to-3d-workflow.md#decimation) (Blender remesh + bake).
+
+Use `review.py --candidate <glb>` only for candidates in the **same coordinate frame** as the source (for example, different decimations of one raw). `final.glb` has been resized, so review it as its own `--source`, as above.
+
+## 5. Integrate and deliver
+
+- Graybox wrappers (`Visuals/Model` is a Node3D): integrate with `prepare_prop.py publish`, see [static props](../../../docs/guides/image-to-3d-workflow.md#publish-into-a-graybox-wrapper). Edit other scenes directly and never move collision to fit the look.
+- Verify real size, lighting, collision, interaction, and every use site in the game scene. Follow the [3D scenes skill](../apocalypse-rv-3d-scenes/SKILL.md) for captures in context. Keep existing behavior.
+- Runtime model → `assets/models/<asset>/`. Reference image, `editable/`, `model_parameters.json` and a short README (source, prompt ID, parameters, triangle count, known issues) → `art_source/<asset>/`.
+- Jobs, candidates, review renders and logs under `.godot/art-work/` stay local and out of Git.
+- Report the result, triangle count, what you looked at and what remains. Never call something verified that you did not inspect.
+
+## Batches and tool tests
+
+After editing the scripts, run the offline tests.
+
+```console
+uv run scripts/comfyui-image-to-3d/scripts/test_client.py
+uv run scripts/comfyui-image-to-3d/scripts/test_prepare_prop.py
+```

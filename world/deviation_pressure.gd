@@ -65,6 +65,9 @@ func _physics_process(delta: float) -> void:
 func capture() -> Dictionary:
 	return {"version": 1, "timing": state.capture(), "rng_initialized": _rng_initialized, "rng_state": rng.state}
 
+func resample_next_tick() -> void:
+	_sample_timer = 0.0
+
 static func valid_state(data: Variant) -> bool:
 	return data is Dictionary and data.get("version") is int and data.version == 1 and RoutePressureState.valid_state(data.get("timing")) and data.get("rng_initialized") is bool and data.get("rng_state") is int
 
@@ -78,6 +81,6 @@ func restore(data: Dictionary) -> bool:
 		_rng_initialized = data.rng_initialized
 		rng.state = data.rng_state
 	_route_sample.clear()
-	_sample_timer = 0.0
+	resample_next_tick()
 	if is_node_ready(): _sync_fog()
 	return true

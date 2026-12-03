@@ -2,7 +2,7 @@
 
 2026-10-07 Using the official **gltfpack 1.3** native Windows tool, directly reading [stored original GLB](../../retired_props/2026-09-29/oil_barrel.glb). No modifications to the original, existing Blender 3,000 face candidates or official prop scenes.
 
-[Reproduction Script](run.ps1) · [Single Processing Time](timings.json)
+[Single Processing Time](timings.json)
 
 These outputs are for comparison. **Some do not qualify as game assets.** All modes use `-si 0.006001848` to target about 3,000 triangles, keep both original WebP textures, and skip rebaking. They disable quantization and mesh compression and preserve named nodes and materials with `-noq -kn -km`.
 
@@ -21,9 +21,7 @@ Each file has an official JSON report and this round's tool log. `permissive-upd
 
 Download the Windows zip from [official release](https://github.com/zeux/meshoptimizer/releases/tag/v1.3), extract it, and run from the project root directory:
 
-```powershell
-& './art_source/oil_barrel/meshoptimizer-v1.3/run.ps1' -Gltfpack 'full path/gltfpack.exe'
-```
+The comparison script is archived in the Git history for this folder. The reports above preserve the measured runs.
 
 The script only rewrites this directory's prototype and reports, first verify the original SHA-256. Native tools only place `.godot/oil-barrel-meshopt-tools/`, no project dependencies or official assets added.
 

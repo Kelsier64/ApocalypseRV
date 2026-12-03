@@ -1,32 +1,35 @@
 ---
+# Generated from .claude/skills/godot-playgrounds/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-playgrounds
-description: Build, convert, launch, or check ApocalypseRV Godot playgrounds (tests/playgrounds/, 測試場) for visual, audio, game-feel, and hands-on verification.
+description: Build, convert, launch, and check ApocalypseRV Godot playgrounds (tests/playgrounds/, 測試場) for visual, audio, game-feel, and hands-on verification.
 ---
 
 # ApocalypseRV Playgrounds
 
 ## Build or reuse
 
-- Use the production Player, RV, items, monsters, HUD, and input map. Start with the player, vehicle, time, and weather already set for the check.
-- Put scenario selection, restart, triggers, tuning, and live readouts in the Esc menu's **Playground** tab via [PlaygroundControls](../../../tests/playgrounds/support/playground_controls.gd). Use one short note for control reminders or fixture differences such as disabled monsters, filled fuel, or frozen physics. Keep instructions out of the gameplay view.
+- Use the production Player, RV, items, monsters, HUD, and input map. Start with the player, vehicle, time, and weather set for the check. Keep production key bindings.
+- Put scenario selection, restart, triggers, tuning, and live readouts in the Esc menu's **Playground** tab via [PlaygroundControls](../../../tests/playgrounds/support/playground_controls.gd). Use one short note for control reminders and fixture differences such as disabled monsters, filled fuel, or frozen physics. Keep instructions out of the gameplay view.
 - Reserve hotkeys for checks that must happen mid-motion, where opening the menu would spoil the test. Use at most two spare keys and list them in the tab. Convert an old F-key playground when the task needs it. Preserve the director controls in the separate [promo recording rig](../../../docs/guides/promo-capture.md).
 - For a new playground, use a `Node3D` root with a script. [RV Audio](../../../tests/playgrounds/rv_audio_playground.gd) shows the pattern. Reuse [PlaygroundStage](../../../tests/playgrounds/support/playground_stage.gd) for a flat lot, a parked RV, and the player. Let the RV settle for about one second of physics frames before placing the player on or in it.
 - Declare controls in `_ready()`. Read the active scenario with `PlaygroundControls.scenario(default_name)` and pass it to `controls.scenarios(names, current)`. The shared component handles restart and the `--scenario=<name>` fallback. Log the scenario chosen so launch checks can confirm it.
-- Use [world_base.gd](../../../world/world_base.gd) when the check needs generated terrain. Apply `--seed=N` before generation and wait for world readiness. Follow the [production POI playground](../../../tests/playgrounds/production_minor_poi_playground.gd) for seed setup.
-- Follow the [project rules](../../../AGENTS.md#project-rules) for in-game text and registering new Item or Monster scenes.
+- Use [world_base.gd](../../../world/world_base.gd) when the check needs generated terrain. Apply `--seed=N` before generation and wait for `ready_for_play`. Follow the [production POI playground](../../../tests/playgrounds/production_minor_poi_playground.gd) for seed setup.
+- Follow the project rules for in-game text and register every new Item or Monster scene in [the save scene catalog](../../../core/save_scene_catalog.gd).
 
 ## Verify
 
-For added or changed playgrounds, load each affected scenario headless and exercise changed Playground controls. Use an existing check or a temporary harness under `.godot/` with `godot --headless --path . --fixed-fps 60 -s res://.godot/<check>.gd`. Confirm expected state and inspect the log for errors and warnings. Run the covering game tests if game code changed.
+Load each affected scenario headless and exercise the changed Playground controls. Use an existing check or a temporary harness under `.godot/` with `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 -s res://.godot/<check>.gd`. Confirm the expected state and inspect the log for errors and warnings. Run the covering [game tests](../apocalypse-rv-tests/SKILL.md) if game code changed.
 
-For a fixed visual, use the scene's `--capture` mode with a renderer and open the relevant PNGs. When adding capture support, wait for two `RenderingServer.frame_post_draw` frames before saving each shot. Keep logs and captures under `.godot/`. Keep capture and scripted replay opt-in so the default entry is playable. See the [launch and capture guide](../../../docs/guides/playgrounds.md#launch-and-capture).
+For a fixed visual, use the scene's `--capture` mode with a renderer and open the relevant PNGs. When adding capture support, wait for two `RenderingServer.frame_post_draw` frames before saving each shot. Keep logs and captures under `.godot/`. Keep capture, scripted replay, and automated behavior checks such as `--headless-check` opt-in so the default entry remains playable. See the [launch and capture guide](../../../docs/guides/playgrounds.md#launch-and-capture).
 
 ## Launch for the user
 
-Launch the relevant scenario in a visible Godot window and check the log for the selected state. When using `Start-Process` on Windows PowerShell 5.1, pass a single quoted `-ArgumentList` string with the entire `--scenario=Driver seat` argument quoted inside it. The direct call below also preserves the spaces.
+After pulling changes that add a `class_name`, run `uv run scripts/agent/launch-godot.py -- --headless --import` to refresh the global class cache before launching. A stale cache can cause cascading `Could not find type` errors.
 
-```powershell
-& '<Godot path from the delegation contract, or (Get-Command godot).Source>' --path '<absolute checkout>' --log-file '<absolute checkout>/.godot/rv-audio-playground.log' res://tests/playgrounds/rv_audio_playground.tscn -- '--scenario=Driver seat'
+Launch the relevant scenario from the intended checkout and check the selected state in its log. The launcher prints the game PID and leaves the window open for the user. Close the earlier window before reusing its log path.
+
+```console
+uv run scripts/agent/launch-godot.py --background -- --log-file .godot/rv-audio-playground.log res://tests/playgrounds/rv_audio_playground.tscn -- '--scenario=Driver seat'
 ```
 
-Give the user a copyable restart command with the actual absolute path for each relevant scenario. Explain what is being checked, what to do in game, what to look or listen for, and what to report. State which states and behavior you verified and which checks need hands-on play. Add or update the scene, purpose, and scenarios in the [playground guide](../../../docs/guides/playgrounds.md).
+Give the user a copyable restart command for each relevant scenario and identify the checkout to run it from. Explain what is being checked, what to do in game, what to look or listen for, and what to report. State which behavior you verified and which checks need hands-on play. Add or update one row with the scene, purpose, and scenarios in the [playground guide](../../../docs/guides/playgrounds.md). Keep the control list in the Playground tab.

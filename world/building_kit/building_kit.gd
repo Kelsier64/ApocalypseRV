@@ -382,14 +382,14 @@ func _opening_details(pose: Transform3D, opening: Dictionary, thickness: float, 
 				Vector3(FRAME, tall + FRAME, FRAME_DEPTH), finish, {"name": "jamb"})
 		_add_box(pose * Transform3D(Basis.IDENTITY, Vector3(x, sill + tall + FRAME * 0.5, z)),
 			Vector3(width, FRAME, FRAME_DEPTH), finish, {"name": "head"})
-	if sill <= 0.0:
-		return
-	var board := Vector3(width + FRAME * 2.0 + 0.06, 0.06, thickness + 0.1)
-	_add_box(pose * Transform3D(Basis.IDENTITY, Vector3(x, sill - 0.035, 0.03)), board, finish, {"name": "sill", "embedded": true})
+	if not opening.has("glazing"): return
+	if sill > 0.0:
+		var board := Vector3(width + FRAME * 2.0 + 0.06, 0.06, thickness + 0.1)
+		_add_box(pose * Transform3D(Basis.IDENTITY, Vector3(x, sill - 0.035, 0.03)), board, finish, {"name": "sill", "embedded": true})
 	if width >= 1.5:
 		_add_box(pose * Transform3D(Basis.IDENTITY, Vector3(x, sill + tall * 0.5, 0.0)),
 			Vector3(FRAME * 0.7, tall, 0.06), finish, {"name": "mullion"})
-	match opening.get("glazing", &"intact"):
+	match opening.glazing:
 		&"intact":
 			_add_box(pose * Transform3D(Basis.IDENTITY, Vector3(x, sill + tall * 0.5, 0.0)),
 				Vector3(width + 0.04, tall + 0.04, 0.02), &"glass", {"solid": true, "name": "pane", "embedded": true})

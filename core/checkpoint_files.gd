@@ -25,6 +25,9 @@ func write(path: String, data: Dictionary) -> Dictionary:
 	# Verify serialized bytes before touching the previous checkpoint.
 	file = open_file(temporary, FileAccess.READ)
 	if file == null: return _failed(temporary, "write", FileAccess.get_open_error())
+	if file.get_length() > CheckpointSchema.MAX_BYTES:
+		file.close()
+		return _failed(temporary, "write", ERR_INVALID_DATA)
 	var decoded: Variant = file.get_var(false)
 	error = file.get_error()
 	file.close()

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders any scene from fixed views so an agent can look at a building, POI
 ## or prop in place without writing a playground capture. Run through
-## scripts/agent/review-scene.ps1; it needs a renderer, so never --headless.
+## uv run scripts/agent/review-scene.py; it needs a renderer, so never --headless.
 ## Arguments after --:
 ##   --scene=res://path.tscn     required
 ##   --out=<dir>                 default .godot/scene-review/<scene name>

@@ -4,8 +4,8 @@ Use these commands from an imported checkout with the [pinned Godot version](../
 
 ## Reproduce the generation samples
 
-```powershell
-./scripts/test.ps1 -TestFilter test_worldgen_baseline.gd
+```sh
+uv run scripts/test.py --test-filter test_worldgen_baseline.gd
 ```
 
 [The test](../../tests/test_worldgen_baseline.gd) pins 28 seed/band pairs across seeds 42, 913 and 1701. The 150 m bands include the opening, landform transitions, near and distant terrain, all six landforms, five site pools and all 28 site definitions produced by the default v20 profile. The most distant band starts at 183.3 km. Each test invocation reconstructs the plans in a fresh engine process.
@@ -16,18 +16,18 @@ Numeric components are rounded to the nearest hundredth in their native units be
 
 To deliberately replace the reference, run the recorder, inspect the fixture diff, then rerun the test. Stage 1 should pass with the existing fixture.
 
-```powershell
+```sh
 godot --headless --script tests/test_worldgen_baseline.gd -- --record
 ```
 
 ## Render the planning atlas
 
-```powershell
-python scripts/worldgen_map.py 42 0 12000
-python scripts/worldgen_map.py 913 60000 63000
+```sh
+uv run scripts/worldgen_map.py 42 0 12000
+uv run scripts/worldgen_map.py 913 60000 63000
 ```
 
-Use Python with Pillow and optionally pass `--godot <executable>`. The [sampler](../../scripts/worldgen_map.gd) writes the layer data, and the [renderer](../../scripts/worldgen_map.py) writes a PNG beside it under `.godot/worldgen-map-SEED-START-END.*`. Distances are metres along the world's −Z axis. Panels read left to right, then top to bottom, with transverse world X on the vertical axis. Both axes have their own scale. The aligned profile under each panel shows road elevation on a shared metre scale.
+Optionally pass `--godot <executable>`. The [sampler](../../scripts/worldgen_map.gd) writes the layer data, and the [renderer](../../scripts/worldgen_map.py) writes a PNG beside it under `.godot/worldgen-map-SEED-START-END.*`. Distances are metres along the world's −Z axis. Panels read left to right, then top to bottom, with transverse world X on the vertical axis. Both axes have their own scale. The aligned profile under each panel shows road elevation on a shared metre scale.
 
 Colour identifies the landform and its coupled ecology recipe, including blends. The tree-density legend gives the recipe coefficient before placement tests. Shading derives from sampled surface heights. River banks follow the river plan across the strip. Road/deck classification is sampled every 5 m, and the brown valley tint shows longitudinal influence around the road. The width of this tint is schematic. Site markers use the entrance frame and the actual placement pool. The companion JSON includes site IDs and definitions, true river banks, route elevations and widths.
 
@@ -35,13 +35,13 @@ To add a layer, export the planner's geometry or samples from the Godot sampler 
 
 ## Measure streaming and cold F9
 
-```powershell
-./scripts/benchmark-worldgen.ps1
-./scripts/benchmark-worldgen.ps1 -Mode route -Runs 3
-./scripts/benchmark-worldgen.ps1 -Mode f9 -Runs 3
+```sh
+uv run scripts/benchmark-worldgen.py
+uv run scripts/benchmark-worldgen.py --mode route --runs 3
+uv run scripts/benchmark-worldgen.py --mode f9 --runs 3
 ```
 
-The [runner](../../scripts/benchmark-worldgen.ps1) starts trials serially, each in a fresh rendered process. Keep other workloads and the power profile comparable. Logs, inputs and results are under `.godot/`. Each run directory contains per-trial logs, measurements, per-metric medians, commit, OS, engine, adapter and display settings. The presentation uses Forward+, a 1024 × 720 window, project default outdoor quality, retro effect, disabled VSync and uncapped FPS. The route and F9 fixtures both use seed 42.
+The [runner](../../scripts/benchmark-worldgen.py) starts trials serially, each in a fresh rendered process. Keep other workloads and the power profile comparable. Logs, inputs and results are under `.godot/`. Each run directory contains per-trial logs, measurements, per-metric medians, Git revisions, OS, engine, adapter and display settings. The presentation uses Forward+, a 1024 × 720 window, project default outdoor quality, retro effect, disabled VSync and uncapped FPS. The route and F9 fixtures both use seed 42.
 
 - **Streaming.** The `--route` mode of [benchmark_streaming.gd](../../scripts/benchmark_streaming.gd) moves a forward-facing camera along the straight, level centreline at 20 m/s from 75 to 435 m. The production streamer maintains two bands ahead and two behind. It starts with five loaded bands, a directional light, and dynamic actor spawning disabled. After navigation and 30 warmup frames, the interval continues through arrival and publication of band 4. The log includes nearest-rank P95 of wall-clock frame intervals, the worst newly streamed chunk slice, and P95 and peak draw calls. The existing no-argument bands 0/3 CPU benchmark and `--fingerprint` remain available.
 - **F9.** The [fixture writer and reader](../../scripts/benchmark_worldgen_f9.gd) use the current checkpoint schema. Once per batch, a headless process captures the opening world and writes three validated copies with a departed, skipped tutorial, the same actor payload and starter RV, and five destination bands. The player and RV are placed on the route at each destination. These controlled snapshots isolate distance and local scenery from accumulated play history. They live under `.godot/`.

@@ -7,15 +7,15 @@ The capture world uses the production main world with a fixed seed and skips the
 | Recording method | Used where | How to record |
 |---|---|---|
 | **Live Recording** | The shot you personally operate: first-person, driving, being caught, scavenging | Launch the recording world, record the window or full screen with OBS or other live recording software |
-| **Auto Performance** | Camera movements, time-lapse, scripted driving, etc., which do not require operation | `-Preview -Movie`, Godot Movie Maker outputs frame by frame |
+| **Auto Performance** | Camera movements, time-lapse, scripted driving, etc., which do not require operation | `--preview --movie`, Godot Movie Maker outputs frame by frame |
 
-Movie Maker encodes every frame and runs in the low teens of frames per second in practice, slowing the game clock. **Use it only for shots without live player input.** The launch script rejects `-Movie` without `-Preview`.
+Movie Maker encodes every frame and runs in the low teens of frames per second in practice, slowing the game clock. **Use it only for shots without live player input.** The launch script rejects `--movie` without `--preview`.
 
 ## Live Recording
 
-```powershell
-./scripts/promo-capture.ps1
-./scripts/promo-capture.ps1 -Shot B3 -Fullscreen
+```console
+uv run scripts/promo-capture.py
+uv run scripts/promo-capture.py --shot B3 --fullscreen
 ```
 
 Without parameters, it opens R2. Enter the game and press **F2** to open the recording panel, then switch shots in the same window afterwards, no need to restart. The game pauses when the panel is open.
@@ -64,12 +64,12 @@ B5, W1–W3 will automatically generate a default path if no path has been saved
 
 ## Auto Performance
 
-```powershell
-./scripts/promo-capture.ps1 -Shot W1 -Variant 4 -Preview -Movie
-./scripts/promo-capture.ps1 -Shot D3 -Preview -Movie -Exterior
+```console
+uv run scripts/promo-capture.py --shot W1 --variant 4 --preview --movie
+uv run scripts/promo-capture.py --shot D3 --preview --movie --exterior
 ```
 
-`-Preview` triggers the shot automatically and exits when it finishes. `-Movie` defaults to a 1920×1080 AVI at 60 FPS. Use `-Fps` and `-WindowResolution` to adjust output, or `-Format Png` for an image sequence. `-Exterior` switches scripted driving in O2, O4, D1, D2, D3, and T1 to an exterior follow camera.
+`--preview` triggers the shot automatically and exits when it finishes. `--movie` defaults to a 1920×1080 AVI at 60 FPS. Use `--fps` and `--window-resolution` to adjust output, or `--format Png` for an image sequence. `--exterior` switches scripted driving in O2, O4, D1, D2, D3, and T1 to an exterior follow camera.
 
 Movie Maker starts recording as soon as it launches, including the loading screen in the file. Each recording's folder is in `.godot/promo-captures/`, inside which `take.json` records the frame and seconds where the official performance starts, and editing begins from there.
 
@@ -87,81 +87,83 @@ Each shot's F3 action and recording steps are on the recording panel, content fr
 | W1–W3 | Main world: Highway aerial view, four terrain comparisons, day and night and weather time-lapse |
 | W4 | Scene 19A. Exterior follow shot of the RV in motion. Clear weather, heavy rain, dense fog, and dust transition within one shot |
 | W5 | Scene 19B. Follow the RV as it keeps driving. Terrain and weather switch in the same frame |
-| T1 | Scenes 1–3. F3 starts driving along the conifer forest highway from T2. After the eyes open, drive a short distance before the cabin speaker plays the identification tone and line 1. Add `-Exterior` to capture the exterior follow shot for scene 2. Variant 1 is the ending |
+| T1 | Scenes 1–3. F3 starts driving along the conifer forest highway from T2. After the eyes open, drive a short distance before the cabin speaker plays the identification tone and line 1. Add `--exterior` to capture the exterior follow shot for scene 2. Variant 1 is the ending |
 | T2 | Trailer scene 20. Drive five seconds on the forest road. Look left at the previous RV on the shoulder as line 12 plays and reception weakens. When the last syllable stutters, the cabin speaker cuts to silence and “Für Elise” fades in from the heavy fog. Looking through the left window as the giant turns its head, fill light from above and to the side gradually reveals the speaker head. Shift up and accelerate, then look back as it knocks down trees and catches up. The timeline lasts 42 seconds |
 | T3 | Promo third segment: After collision, lying on the ground, after opening eyes, first see own arm lying on the ground, look up to see the giant dismantling the roof. When the giant turns around and walks towards, it stares at it crawling backward (live recording uses S, automatic performance does not crawl), when the giant's hand grabs the protagonist, switch to third person, the protagonist stands straight in the hand, is lifted to the speaker and executed |
 | T4 | Scene 21, wide pursuit shot. Track from behind and to one side as the giant punches through the rear roof |
 | T5 | Scene 22, look back and hit a wreck. Keep the rear roof opening, look in the left mirror, then look ahead. The RV brakes automatically and makes one steering input, hitting the wreck model also used in the flashback |
-| T6 | Scene 23, open the player’s eyes on the rear cabin floor. The giant reaches through the existing rear roof opening to grab the player. Switch to third person at contact |
+| T6 | Scene 23, resume from T5’s settled crash pose. The giant approaches as the player opens their eyes on the rear cabin floor, then reaches through the existing roof opening. Switch to third person at contact and finish the execution within the 15.5-second take |
 
 T group's camera shots are shot according to [promo script](../plans/promo-trailer.md), F3 starts the timeline in the camera file.
 
-The 21–23 acts can be individually loaded on the F2 panel, or use `./scripts/promo-capture.ps1 -Shot T4 -Preview -Movie`. Switching to `T5` or `T6` allows per-act output. On-site recording of T5's head turn and T6's head lift uses mouse operation, automatic performance follows the event to move the camera.
+The 21–23 acts can be individually loaded on the F2 panel, or use `uv run scripts/promo-capture.py --shot T4 --preview --movie`. Switching to `T5` or `T6` allows per-act output. On-site recording of T5's head turn and T6's head lift uses mouse operation, automatic performance follows the event to move the camera.
 
-T4's `take.json` uses `roof_windup_1` to mark the giant's start, `roof_hit_1` and `roof_open` fall on the same frame. From `roof_open`, keep 3.8 seconds of tracking, then connect to T5. T5 marks turning back, evading, colliding, and stopping. Godot log's `PROMO CRASH STATE` records the road position, angle, and panel durability at stopping time, which can be used to calibrate T6, panel durability of 0 indicates there is still a breakage there. T6 marks the existing rear roof breakage and the various stages of grabbing.
+T4's `take.json` uses `roof_windup_1` to mark the giant's start, `roof_hit_1` and `roof_open` fall on the same frame. From `roof_open`, keep 3.8 seconds of tracking, then connect to T5. T5 marks turning back, evading, colliding, and stopping. Godot log's `PROMO CRASH STATE` records the road position, angle, and panel durability at stopping time, which can be used to calibrate T6, panel durability of 0 indicates there is still a breakage there. T6 sets the giant cue’s `walk_speed` in metres per second to pace the approach from the survivor’s first look up to hand contact. Use the `cut_away` marker for contact and `death` for the cut to black.
 
 When a shot file has `timeline` (the T group, D6, W4, and W5), F3 starts the [timeline](#timeline). Other shots use `setup` for staging and F3 actions. Examples include `tree_row`, `spike_strip`, `monster`, and `recycler`. New shots and variants can reuse the same `setup`. Find the names and fields they read in `prepare` in `promo_outdoor.gd`, `promo_bunker.gd`, and `promo_workshop.gd`. Most F3 actions wait for conditions such as the Raker grabbing the player, the recycler finishing, or a second F3 press to place the jack. They use those events in place of a timed sequence. Shared fields include `drives` (RV physics enabled and unfrozen), `rv_frozen` (physics enabled but the RV held until the action), `autoplay_seconds` (scripted recording length), `autoplay_gears` (scripted shift times), `dark_room` and `bunker_population` (bunker placement criteria), and `player_camera` (return to the player camera before F3).
 
 B1–B6 share the same fort with seed 42. To find other locations, use the official generation rules to scan seeds, results written to `.godot/promo/scout.json`:
 
-```powershell
-godot --headless --path . --script res://scripts/promo_scout.gd -- 42 43 44
+```console
+uv run scripts/agent/launch-godot.py -- --headless --script res://scripts/promo_scout.gd -- 42 43 44
 ```
 
 ## Opening edit
 
-Record T1 twice with the same screen size. The first recording captures the driver's seat, the second adds `-Exterior`. Both use the same script route, continuing T2's planting and ground setup. `take.json` records the start frame, exterior cut point, briefing cut point, and end frame of closing eyes.
+Record T1 twice with the same screen size. The first recording captures the driver's seat, the second adds `--exterior`. Both use the same script route, continuing T2's planting and ground setup. `take.json` records the start frame, exterior cut point, briefing cut point, and end frame of closing eyes.
 
-```powershell
-./scripts/promo-capture.ps1 -Shot T1 -Preview -Movie -WindowResolution 1280x720
-./scripts/promo-capture.ps1 -Shot T1 -Preview -Movie -WindowResolution 1280x720 -Exterior
-godot --headless --path . --script res://scripts/promo_narration.gd
-./scripts/promo-opening.ps1 -Cab <cabin capture folder> -Exterior <exterior capture folder>
+```console
+uv run scripts/promo-capture.py --shot T1 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-capture.py --shot T1 --preview --movie --window-resolution 1280x720 --exterior
+uv run scripts/agent/launch-godot.py -- --headless --script res://scripts/promo_narration.gd
+uv run scripts/promo-opening.py --cab '<cabin capture folder>' --exterior '<exterior capture folder>'
 ```
 
-The [editing script](../../scripts/promo-opening.ps1) uses FFmpeg to export `.godot/promo-opening/promo-scenes-01-03-review.mp4`. FFmpeg needs libass support. Use `-Ffmpeg` to select a build with it. The edit aligns the two takes at the recording cue frame and cuts between exterior and cabin views according to the T1 timeline. It keeps the in-cabin identification tone and line 1, mixes in the narrowband exterior line 2, the original line 3, and the start of M2, then burns in English captions.
+The [editing script](../../scripts/promo-opening.py) uses FFmpeg to export `.godot/promo-opening/promo-scenes-01-03-review.mp4`. FFmpeg needs libass support. Use `--ffmpeg` to select a build with it. The edit aligns the two takes at the recording cue frame and cuts between exterior and cabin views according to the T1 timeline. It keeps the in-cabin identification tone and line 1, mixes in the narrowband exterior line 2, the original line 3, and the start of M2, then burns in English captions.
 
 ## Scene 19 edit
 
 Record W2's variants 0 to 3 with the same resolution in the order of grassland, cliff, wetland river, and forest basin. Each pass automatically starts by pausing at the camera movement start point, waits for the stream fog to clear, then records `take.json`'s shooting frame and begins moving.
 
-```powershell
-./scripts/promo-capture.ps1 -Shot W2 -Variant 0 -Preview -Movie -WindowResolution 1280x720
-./scripts/promo-capture.ps1 -Shot W2 -Variant 1 -Preview -Movie -WindowResolution 1280x720
-./scripts/promo-capture.ps1 -Shot W2 -Variant 2 -Preview -Movie -WindowResolution 1280x720
-./scripts/promo-capture.ps1 -Shot W2 -Variant 3 -Preview -Movie -WindowResolution 1280x720
-./scripts/promo-scene-19.ps1 -Takes @('<variant 0 folder>', '<variant 1 folder>', '<variant 2 folder>', '<variant 3 folder>')
+```console
+uv run scripts/promo-capture.py --shot W2 --variant 0 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-capture.py --shot W2 --variant 1 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-capture.py --shot W2 --variant 2 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-capture.py --shot W2 --variant 3 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-scene-19.py --takes '<variant 0 folder>' '<variant 1 folder>' '<variant 2 folder>' '<variant 3 folder>'
 ```
 
-[Editing script](../../scripts/promo-scene-19.ps1) aligns four passes' shooting frames with the camera movement, switching terrain at 2.67, 5.33, and 8 seconds in the segment, and finally applying a blink. It outputs `.godot/promo-scene-19/promo-scene-19-review.mp4` with M2 and the game's wind sound. You can use `-Godot` and `-Ffmpeg` to specify the paths for recording and editing tools.
+[Editing script](../../scripts/promo-scene-19.py) aligns four passes' shooting frames with the camera movement, switching terrain at 2.67, 5.33, and 8 seconds in the segment, and finally applying a blink. It outputs `.godot/promo-scene-19/promo-scene-19-review.mp4` with M2 and the game's wind sound. You can use `--godot` and `--ffmpeg` to specify the paths for recording and editing tools.
 
 ## Weather showcase editing
 
 Open volumetric fog with Forward+, record one pass of W4. F3 or automatic playback will start exterior following, controlled by the timeline for throttle, steering, and weather. RV travels down a canyon highway with seed 314 at about 40 km/h through sunny, heavy rain, thick fog, and sandstorms. The recording uses the game's vehicle and weather sounds, with the dispatch speaker kept quiet.
 
-```powershell
-./scripts/promo-capture.ps1 -Shot W4 -Preview -Movie -WindowResolution 1280x720
-./scripts/promo-weather.ps1 -Take '<capture folder>'
+```console
+uv run scripts/promo-capture.py --shot W4 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-weather.py --take '<capture folder>'
 ```
 
-[Editing script](../../scripts/promo-weather.ps1) extracts a 12-second single shot after acceleration completion based on `take.json`'s `weather_start` and `weather_end` markers, outputting `.godot/promo-weather/promo-weather-review.mp4`. When editing the full film, cut the independent version of W2 to the 13.2-second mark, connect this segment, and return to the driver's seat of T2 with a blink at the end.
+[Editing script](../../scripts/promo-weather.py) extracts a 12-second single shot after acceleration completion based on `take.json`'s `weather_start` and `weather_end` markers, outputting `.godot/promo-weather/promo-weather-review.mp4`. When editing the full film, cut the independent version of W2 to the 13.2-second mark, connect this segment, and return to the driver's seat of T2 with a blink at the end.
 
 ## Terrain and weather combined editing
 
 Record W5's variants 0 to 4 with Forward+ and the same resolution, 60 fps. In the order of grassland, cliff road, wetland river bridge, forest basin, and canyon highway, pass the five `Take files` paths to the editing script.
 
-```powershell
-0..4 | ForEach-Object {
-    ./scripts/promo-capture.ps1 -Shot W5 -Variant $_ -Preview -Movie -WindowResolution 1280x720
-}
-./scripts/promo-landscape-weather.ps1 -Takes @('<variant 0>', '<variant 1>', '<variant 2>', '<variant 3>', '<variant 4>')
+```console
+uv run scripts/promo-capture.py --shot W5 --variant 0 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-capture.py --shot W5 --variant 1 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-capture.py --shot W5 --variant 2 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-capture.py --shot W5 --variant 3 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-capture.py --shot W5 --variant 4 --preview --movie --window-resolution 1280x720
+uv run scripts/promo-landscape-weather.py --takes '<variant 0>' '<variant 1>' '<variant 2>' '<variant 3>' '<variant 4>'
 ```
 
-[Editing script](../../scripts/promo-landscape-weather.ps1) takes the driving footage between `cut_in` and `cut_out` in each pass. Each recording first sets the weather for that segment, and during editing, terrain, weather, and environmental sounds are switched together. Output as `.godot/promo-landscape-weather/promo-landscape-weather-sync.mp4`. Previous gradient test cuts are placed in the same folder's `promo-landscape-weather-review.mp4`.
+[Editing script](../../scripts/promo-landscape-weather.py) takes the driving footage between `cut_in` and `cut_out` in each pass. Each recording first sets the weather for that segment, and during editing, terrain, weather, and environmental sounds are switched together. Output as `.godot/promo-landscape-weather/promo-landscape-weather-sync.mp4`. Previous gradient test cuts are placed in the same folder's `promo-landscape-weather-review.mp4`.
 
 ## Timeline
 
-Camera files can have `timeline`: a sequence of events arranged by seconds, F3 or `-Preview` starts timing. Time follows the game's physics time, so F8 slow motion and Movie Maker will be synchronized. The format and parameters needed for each action are in [promo_timeline.gd](../../tests/playgrounds/promo/promo_timeline.gd)'s `ACTIONS`, and the method is in [promo_trailer.gd](../../tests/playgrounds/promo/promo_trailer.gd):
+Camera files can have `timeline`: a sequence of events arranged by seconds, F3 or `--preview` starts timing. Time follows the game's physics time, so F8 slow motion and Movie Maker will be synchronized. The format and parameters needed for each action are in [promo_timeline.gd](../../tests/playgrounds/promo/promo_timeline.gd)'s `ACTIONS`, and the method is in [promo_trailer.gd](../../tests/playgrounds/promo/promo_trailer.gd):
 
 | Action | What to do |
 |---|---|
@@ -198,8 +200,8 @@ When the timeline format is incorrect, loading the camera fails and displays the
 
 The narration words are in [narration.json](../../tests/playgrounds/promo/narration.json), concatenated word by word from the game's main manager word library, with pauses between words and sentences matching the game's broadcast. During filming, the car horn's broadcast schedule is disabled and fixed, so it won't interrupt the game's broadcast. When adding sentences during editing, use the following command to export them into WAV, along with each sentence's length and subtitles into `.godot/promo/narration/`:
 
-```powershell
-godot --headless --path . --script res://scripts/promo_narration.gd
+```console
+uv run scripts/agent/launch-godot.py -- --headless --script res://scripts/promo_narration.gd
 ```
 
 Sentences can include `glitch`, directly incorporating sound anomalies into the audio file: from `from` word, pitch drift (`drift`) and distortion (`distortion`) gradually increase word by word to the end of the sentence, `words` then specifies individual words to stutter (`stutter`), elongate (`stretch`), reverse (`reverse`), be swallowed (`swallow`), or be stuck like a digital buffer (`jam`: the sound gets stuck on a small segment and repeats continuously, `gain` can make the stuck sound louder than the original word, and the following words are not spoken, subtitles only write up to the word that got stuck). The format is in [promo_glitch.gd](../../tests/playgrounds/promo/promo_glitch.gd); the WAV played in the game and exported are the same sound
@@ -208,9 +210,9 @@ Words used in narration must be in the word library, and the method to add words
 
 ## Test
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter 'test_promo_*.gd'
-godot --headless --fixed-fps 60 --path . --script res://tests/test_promo_world.gd -- --all-takes
+```console
+uv run scripts/test.py --test-filter 'test_promo_*.gd'
+uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 --script res://tests/test_promo_world.gd -- --all-takes
 ```
 
 The first command tests representative shots, production actions, and capture controls in `test_promo_world`, and the six trailer takes in `test_promo_trailer`. The second command runs all takes in one process and rebuilds the production world for each take.

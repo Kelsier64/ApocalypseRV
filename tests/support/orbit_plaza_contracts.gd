@@ -47,7 +47,9 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 static func _shape_plan(building: Node3D) -> Array:
 	var plan := []
 	for collider: CollisionShape3D in building.find_children("*","CollisionShape3D",true,false):
-		plan.append([collider.transform,collider.shape.size])
+		var shape := collider.shape
+		var geometry: Variant = shape.size if shape is BoxShape3D else shape.get_faces()
+		plan.append([collider.transform, geometry])
 	return plan
 
 static func _walk_clear(world: Node3D, start: Vector2, end: Vector2) -> bool:

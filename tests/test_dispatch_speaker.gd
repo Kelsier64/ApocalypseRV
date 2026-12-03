@@ -1,5 +1,7 @@
 extends SceneTree
 
+const CAPTION_LAYOUT := preload("res://tests/support/broadcast_caption_layout.gd")
+
 class TestCoverage extends DeviationPressure:
 	var strength := 1.0
 	var sampled_point := Vector3.INF
@@ -50,6 +52,7 @@ func run() -> void:
 		check(speaker.global_basis.z.dot(to_driver.normalized()) > 0.9, "The preinstalled receiver faces the driver")
 		if shell_scene.resource_path.ends_with("new_rv.tscn"):
 			check_device(rv, speaker)
+			await check_caption_sources(speaker)
 			rv.get_node("RoofFront").take_damage(rv.get_node("RoofFront").max_health)
 			await process_frame
 			check(not speaker.powered and not speaker.speaker.playing and not speaker.is_fixed, "Destroying the supporting roof drops and silences the receiver")
@@ -246,3 +249,26 @@ func check_captions() -> void:
 	check(not captions._panel.visible, "Caption clears when the broadcast stops")
 	settings.set_setting(&"captions", false, false)
 	source.free()
+
+func check_caption_sources(unit: DispatchSpeaker) -> void:
+	var player := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	world.add_child(player)
+	player.global_position = unit.global_position
+	player.set_physics_process(false)
+	var settings := root.get_node("GameSettings")
+	settings.set_setting(&"captions", true, false)
+	unit.speaker.stop()
+	unit._finished()
+	coverage.strength = 1.0
+	unit._sample()
+	CAPTION_LAYOUT.use_longest_template(unit.schedule)
+	unit.receive()
+	await CAPTION_LAYOUT.verify(player, unit.speaker, check)
+	unit.speaker.stop()
+
+	var radio := CAPTION_LAYOUT.start_carried_radio(player)
+	check(radio != null, "Player equips a shortwave radio")
+	if radio != null:
+		await CAPTION_LAYOUT.verify(player, radio._speaker, check)
+	settings.set_setting(&"captions", false, false)
+	player.queue_free()

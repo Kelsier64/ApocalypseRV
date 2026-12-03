@@ -33,32 +33,22 @@
 
 ## Rebuild the door WAVs
 
-Run this PowerShell recipe from the repository root with FFmpeg and a Python environment that has NumPy. Use the high-quality Freesound MP3 previews and FFmpeg's floating-point MP3 decoder (`mp3float`). The integer MP3 decoder (`mp3`) changes the PCM samples even when the clip lengths and peaks match. The other two previews supply the gear and engine inputs that the pilot script also expects. This recipe was verified with FFmpeg 9.0.2 and NumPy 2.4.6.
+Use the high-quality MP3 previews and decode them with FFmpeg's floating-point MP3 decoder (`mp3float`). The integer decoder changes the PCM samples. This recipe was verified with FFmpeg 9.0.2 and NumPy 2.4.6. Save the three previews under the indicated filenames in `.godot/audio-source/`.
 
-```powershell
-$source = '.godot/audio-source'
-$output = '.godot/rv-audio-rebuild'
-New-Item -ItemType Directory -Force $source | Out-Null
-$previews = @{
-    door        = '556/556689_5620304-hq.mp3'
-    gear_select = '629/629324_13885154-hq.mp3'
-    start_stop  = '436/436793_3206727-hq.mp3'
-}
-foreach ($name in $previews.Keys) {
-    $mp3 = Join-Path $source "$name.mp3"
-    Invoke-WebRequest -ErrorAction Stop -UseBasicParsing -Uri "https://cdn.freesound.org/previews/$($previews[$name])" -OutFile $mp3
-    ffmpeg -y -c:a mp3float -i $mp3 -ar 44100 -ac 1 -c:a pcm_s16le "$source/$name.wav"
-    if ($LASTEXITCODE -ne 0) { throw "FFmpeg failed for $name" }
-}
-python art_source/audio/rv/make_pilot_wavs.py $source $output
-if ($LASTEXITCODE -ne 0) { throw 'Pilot WAV rebuild failed' }
-foreach ($name in 'door_open.wav', 'door_close.wav') {
-    if ((Get-FileHash "$output/$name").Hash -ne (Get-FileHash "assets/audio/rv/$name").Hash) {
-        throw "$name differs from the approved WAV"
-    }
-    Write-Output "$name matches the approved WAV"
-}
+| Filename | Freesound preview |
+|---|---|
+| `door.mp3` | [Door](https://cdn.freesound.org/previews/556/556689_5620304-hq.mp3) |
+| `gear_select.mp3` | [Gear select](https://cdn.freesound.org/previews/629/629324_13885154-hq.mp3) |
+| `start_stop.mp3` | [Start and stop](https://cdn.freesound.org/previews/436/436793_3206727-hq.mp3) |
+
+```console
+ffmpeg -y -c:a mp3float -i .godot/audio-source/door.mp3 -ar 44100 -ac 1 -c:a pcm_s16le .godot/audio-source/door.wav
+ffmpeg -y -c:a mp3float -i .godot/audio-source/gear_select.mp3 -ar 44100 -ac 1 -c:a pcm_s16le .godot/audio-source/gear_select.wav
+ffmpeg -y -c:a mp3float -i .godot/audio-source/start_stop.mp3 -ar 44100 -ac 1 -c:a pcm_s16le .godot/audio-source/start_stop.wav
+uv run art_source/audio/rv/make_pilot_wavs.py .godot/audio-source .godot/rv-audio-rebuild
 ```
+
+Compare the generated `door_open.wav` and `door_close.wav` byte-for-byte with the approved files under `assets/audio/rv/`.
 
 ## Rebuild the other RV sounds
 
@@ -66,9 +56,9 @@ Decode the high-quality road preview to 44.1 kHz, 16-bit mono PCM and save it as
 
 The operation feedback, impact, and contact loops are cut out by `make_rv_cues.py`. The input is decoded and named according to the Freesound number as: `handbrake_a.wav` 629323, `handbrake_b.wav` 200974, `switch_a.wav` 348225, `switch_b.wav` 788643, `hood_open.wav` 86233, `boot_close.wav` 136535, `ramp.wav` 455738, `ratchet_slow.wav` 591528, `ratchet4.wav` 333613, `bolt_clunk.wav` 391794, `wrench_a.wav` 551497, `wrench_b.wav` 616628, `thud.wav` 96137, `thump_bang.wav` 540847, `puncture_a.wav` 243375, `tree_trunk.wav` 550918, `collide_fast.wav` 332056, `collide.wav` 332058, `clank_crash.wav` 151624, `metal_impact.wav` 726486, `crash.wav` 237375, `crash_glass.wav` 592388, `squeal_4.wav` 71739, `sheet_scrape.wav` 646698.
 
-```powershell
-python art_source/audio/rv/make_road_wind.py .godot/audio-source assets/audio/rv
-python art_source/audio/rv/make_rv_cues.py .godot/audio-source assets/audio/rv
+```console
+uv run art_source/audio/rv/make_road_wind.py .godot/audio-source assets/audio/rv
+uv run art_source/audio/rv/make_rv_cues.py .godot/audio-source assets/audio/rv
 ```
 
 The recording sequence of the inline-six engine is seen in [sampling script](../../../art_source/audio/rv/make_bus_engine.py). Maintain each point for 4.8 seconds, pass the 44.1 kHz mono PCM16 little-endian raw output to `make_bus_engine.py <render.raw> assets/audio/rv/bus_i6.wav`. Import using uncompressed PCM, keep the sample boundaries. The script requires NumPy and SciPy.

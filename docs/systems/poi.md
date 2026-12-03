@@ -74,7 +74,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - When players are indoors, the outdoor world continues to operate normally: RV continues to consume fuel and electricity, and external threats do not pause. Chunk streaming is centered on the entrance location.
 - Audio follows the active listening world. Interiors provide profile-specific reverb and may supply a room tone.
 - Indoors is another world, and monsters do not cross doors to chase out or in. Encounters with Black apparition indoors are described in [enemies](enemies.md#white-apparition-and-black-apparition).
-- Press E at the interior exit to return outdoors. The manager tries the return marker and a short series of positions outward from it, checking ground and player clearance. If all fail, it raises the marker position as a fallback.
+- Press E at the interior exit to return outdoors. The manager tries the return marker and a short series of positions outward from it, checking ground and player clearance. It also checks a higher fallback with the same ground and clearance tests. If every landing is blocked, the player stays indoors and can retry the exit.
 - Press M to toggle the map, Page Up/Page Down to switch floors. The map only shows visited rooms, connections between rooms, and stairs.
 - When re-entering the same instance, the room configuration, remaining supplies, contents of supply boxes, living monsters, and player left items are the same as when leaving. No restocking occurs, and dead monsters do not respawn.
 - Saving is not possible with F6 indoors, see [saves](saves.md#when-saving-and-loading-are-available).
@@ -142,7 +142,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - When entering, create a `own_world_3d` of `SubViewport`, and assemble `PoiInterior` inside. Only after assembly is complete does the player node move in. Outdoor world nodes remain unchanged.
 - Indoor view is displayed through the root window's `TextureRect`, and input is forwarded to the child window. When the indoor setting menu is opened, the composite layer is raised to a level above the menu.
 - When switching between connected indoor areas, save the current indoor area first, and keep its view until the next indoor area is ready. The way back is recorded in `_route_stack`, and when leaving, retrieve it layer by layer.
-- If the transition exceeds `transition_timeout_ms`, the player dies, or the assembly fails, go to `cancel_transition`: if already inside, save the indoor state, put the player back outdoors, and clear the temporarily built windows.
+- If the transition exceeds `transition_timeout_ms`, the player dies, or the assembly fails, go to `cancel_transition`: save the current visit if a transition was leaving a complete interior. Return outdoors if the landing is clear. If it is blocked, resume the source interior with the original return route.
 - A final exit to the outdoors waits one process frame for deferred deaths and pickups before writing the interior snapshot to `saved_instances`. Viewport retirement waits for an outstanding navigation bake.
 - The saved ID of a sub-instance is composed of the upper-level ID with a suffix (see `enter_link` and `_stair_child_id`). Changing the suffix will cause mismatched sub-instances that have been explored.
 

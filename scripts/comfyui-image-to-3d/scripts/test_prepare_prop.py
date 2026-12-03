@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy"]
+# ///
 """Offline geometry/export/publish regression checks; no generation or game edits."""
 import json
 import tempfile

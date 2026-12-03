@@ -577,6 +577,9 @@ func _place_giant(world, cue: Dictionary) -> bool:
 	elif pole.is_empty(): return false
 	else: spot = _road_mark(field, float(pole.s) + float(cue.get("beyond", 12.0)), float(cue.get("lateral", cruise.get("lateral", world.shot.get("lateral", 0.0))))).origin
 	giant = world.spawn(SlenderSpeakerSpawns.SCENE, spot + Vector3.UP * 0.05, WorldEntities.get_container(world))
+	if cue.has("walk_speed"):
+		giant.settings = giant.settings.duplicate()
+		giant.settings.patrol_speed = float(cue.walk_speed)
 	giant.set_giant_navigation_map(world.get_node("WorldGenerator").giant_navigation_map)
 	giant.set_physics_process(false)
 	var rv: Vector3 = world.rv.global_position

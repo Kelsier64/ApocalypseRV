@@ -15,12 +15,17 @@ func _exit_tree() -> void:
 		get_tree().process_frame.disconnect(_poll_ready)
 
 func _ready() -> void:
+	var profile_error: String = get_node("WorldGenerator").profile_error
+	if not profile_error.is_empty():
+		restore_result = {"ok": false, "profile_error": profile_error}
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
 	if not has_meta("checkpoint_staging"): restore_result = Checkpoint.restore_world(self)
 	_mark_ready.call_deferred()
 
 func wait_for_play(timeout_ms := 60000) -> bool:
 	var deadline := Time.get_ticks_msec() + timeout_ms
-	while not play_ready and Time.get_ticks_msec() < deadline:
+	while restore_result.ok and not play_ready and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
 	return play_ready and restore_result.ok
 

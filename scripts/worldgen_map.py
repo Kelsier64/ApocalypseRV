@@ -1,14 +1,18 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["Pillow==11.3.0"]
+# ///
 """Render the v20 planning atlas. Run from any directory after Godot import."""
 import argparse
 from collections import Counter
 import math
 import json
-from pathlib import Path
 import subprocess
 
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parents[1]
+from agent.tooling import ROOT, godot_console, require_tool
+
 COLORS = ["#b8c591", "#aaa6a3", "#78aaa3", "#aca0be", "#cb9c79", "#759375"]
 POOLS = {"stop": ("Major stop", "#ac263a"), "mile_end": ("Fuel infill", "#ffb900"),
          "minor": ("Minor roadside", "#f4edce"), "offroad": ("Off-road", "#513481"),
@@ -97,7 +101,7 @@ def render(data, path):
     canvas = Image.new("RGB", (WIDTH, 217 + rows * row_height + 26), PAPER)
     d = ImageDraw.Draw(canvas)
     d.text((LEFT, 16), "World generation   /   Route atlas", fill=INK, font=font(38, True))
-    d.text((LEFT, 69), f'Seed {data["seed"]}    ·    Generation {data["version"]}    ·    {start/1000:g}–{end/1000:g} km    ·    {len(data["sites"])} sites', fill=INK, font=font(23))
+    d.text((LEFT, 69), f'Seed {data["seed"]}    ·    Generation {data["version"]}    ·    {start/1000:g} to {end/1000:g} km    ·    {len(data["sites"])} sites', fill=INK, font=font(23))
     d.text((LEFT, 113), "Landform / tree density", fill=INK, font=font(18, True))
     for i, kind in enumerate(data["kinds"]):
         x = LEFT + 225 + i * 169
@@ -112,7 +116,7 @@ def render(data, path):
         d.ellipse((x, 155, x+12, 167), fill=color, outline=INK)
         d.text((x+18, 149), name, fill=INK, font=font(17))
         x += round(d.textlength(name, font=font(17))) + 41
-    d.text((LEFT, 184), "Horizontal axis: station (−world Z), km     /     Vertical axis: world X, m     /     Valley tint shows influence along the road", fill=INK, font=font(16))
+    d.text((LEFT, 184), "Horizontal axis: station (-world Z), km     /     Vertical axis: world X, m     /     Valley tint shows influence along the road", fill=INK, font=font(16))
     low = math.floor(min(p["y"] for p in data["route"]))
     high = max(low + 1, math.ceil(max(p["y"] for p in data["route"])))
     for row in range(rows):
@@ -145,7 +149,7 @@ def render(data, path):
         if len(elevation) > 1:
             d.line(elevation, fill=INK, width=2)
         d.text((LEFT-7, base-16), "Road Y", fill=INK, font=font(13), anchor="rm")
-        d.text((LEFT-7, base), f"{low}–{high} m", fill=INK, font=font(12), anchor="rm")
+        d.text((LEFT-7, base), f"{low} to {high} m", fill=INK, font=font(12), anchor="rm")
     canvas.save(path)
 
 
@@ -154,12 +158,16 @@ def main():
     parser.add_argument("seed", type=int)
     parser.add_argument("start", type=int)
     parser.add_argument("end", type=int)
-    parser.add_argument("--godot", default="godot")
+    parser.add_argument("--godot")
     args = parser.parse_args()
     if args.end <= args.start:
         parser.error("end must exceed start")
+    try:
+        engine = godot_console(require_tool("godot", override=args.godot))
+    except ValueError as error:
+        parser.error(str(error))
     base = ROOT / ".godot" / f"worldgen-map-{args.seed}-{args.start}-{args.end}"
-    subprocess.run([args.godot, "--headless", "--path", str(ROOT), "--log-file", str(base.with_suffix(".log")),
+    subprocess.run([engine, "--headless", "--path", str(ROOT), "--log-file", str(base.with_suffix(".log")),
                     "--script", "res://scripts/worldgen_map.gd", "--", str(args.seed), str(args.start), str(args.end)],
                    cwd=ROOT, check=True)
     data = json.loads(base.with_suffix(".json").read_text(encoding="utf-8"))

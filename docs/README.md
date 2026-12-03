@@ -83,4 +83,4 @@ Record an asset's provenance, authoring parameters, and import settings in the R
 - **Put verification results in the commit or PR.** List implemented work awaiting hands-on verification in the [plan index](plans/README.md#待人工驗收).
 - **Link to changing values.** Cite the source constant or file for versions, test counts, and file counts.
 
-The `docs-maintenance` skill covers the agent workflow.
+The docs maintenance skill covers the agent workflow for [Claude](../.claude/skills/docs-maintenance/SKILL.md) and [Codex](../.codex/skills/apocalypse-rv-docs/SKILL.md).

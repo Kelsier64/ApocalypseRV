@@ -11,7 +11,7 @@ Retain the confirmed thumb and palm orientation from v019. Correct the flexion o
 
 ## Rebuilt
 
-```powershell
+```console
 blender --background art_source/monster_refined_v019/monster_refined_v019.blend --python art_source/monster_refined_v020/build.py
 blender --background art_source/monster_refined_v020/monster_refined_v020.blend --python art_source/monster_refined_v020/finish.py
 blender --background art_source/monster_refined_v020/monster_refined_v020.blend --python art_source/monster_refined_v020/audit_fingers.py
@@ -28,5 +28,5 @@ Copy `raker_refined_v020.glb` to `assets/models/raker/raker.glb`, `validation.js
 | --- | --- |
 | ![Before correction](019_idle_fingers.png) | ![After correction](020_idle_fingers.png) |
 
-`render_runtime.gd` is rendered with the formal Godot model and activated pose corrector for fixed grip pose. The four `runtime-grip-*.png` are Forward+ GPU outputs, not manually operated playback. It can be reproduced using `godot --path. --log-file.godot/grip-v020-runtime.log --script art_source/monster_refined_v020/render_runtime.gd`.
+`render_runtime.gd` is rendered with the formal Godot model and activated pose corrector for fixed grip pose. The four `runtime-grip-*.png` are Forward+ GPU outputs, not manually operated playback. It can be reproduced using `uv run scripts/agent/launch-godot.py --  --log-file.godot/grip-v020-runtime.log --script art_source/monster_refined_v020/render_runtime.gd`.
 

@@ -10,10 +10,10 @@ Dimensions X×Y×Z = 0.39759523 × 0.84584963 × 0.82353514 m. GLB bounding box 
 
 Reconstruction requires existing Python/numpy and **gltfpack 1.3**, run in the project root. Output must be a new non-existent folder, will not overwrite manually edited glTF or official GLB.
 
-```powershell
-python -B art_source/gas_can/rebuild.py --gltfpack '.godot/gltfpack-1.3/bin/gltfpack.exe' --output '.godot/art-work/gas_can/rebuild-new'
-python -B art_source/gas_can/audit_geometry.py assets/models/gas_can/gas_can.glb .godot/art-work/gas_can/geometry-check.json
-godot --path . --script res://art_source/gas_can/preview.gd -- .godot/art-work/gas_can/context-new
+```console
+uv run art_source/gas_can/rebuild.py --gltfpack '<gltfpack path>' --output '.godot/art-work/gas_can/rebuild-new'
+uv run art_source/gas_can/audit_geometry.py assets/models/gas_can/gas_can.glb .godot/art-work/gas_can/geometry-check.json
+uv run scripts/agent/launch-godot.py --  --script res://art_source/gas_can/preview.gd -- .godot/art-work/gas_can/context-new
 ```
 
 The Python path on this machine is a Windows alias that cannot be started locally. Tested using the full path returned by `load_workspace_dependencies`'s Codex bundled Python.

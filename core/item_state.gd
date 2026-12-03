@@ -1,6 +1,7 @@
 extends RefCounted
 class_name ItemState
 ## Canonical, object-free Item data shared by every ownership domain.
+const TERMINAL_BOOT = preload("res://equipment/training_terminal_boot.gd")
 
 static func set_identity(state: Dictionary, identity: String) -> void:
 	state.id = identity
@@ -74,10 +75,7 @@ static func valid_training_terminal(value: Variant) -> bool:
 		if not value.get(key) is bool: return false
 	if not value.internal_power: return false
 	if not VehicleSnapshot._number(value.get("internal_charge")) or value.internal_charge < 0.0 or value.internal_charge > 100.0: return false
-	if not VehicleSnapshot._number(value.get("boot_elapsed")) or value.boot_elapsed < 0.0 or value.boot_elapsed > 6.0: return false
-	if value.initialized != (value.boot_started and value.boot_elapsed == 6.0): return false
-	if not value.boot_started and value.boot_elapsed != 0.0: return false
-	return value.dock_locked == (not value.initialized)
+	return TERMINAL_BOOT.valid_progress(value)
 
 static func valid_service(scene: String, service: Dictionary) -> bool:
 	for key in service:

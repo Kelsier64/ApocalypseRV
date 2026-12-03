@@ -168,6 +168,10 @@ func _run() -> void:
 	var tablet_health := mounted.current_health
 	mounted.take_damage(100000.0)
 	check(mounted.current_health == tablet_health and not mounted.is_destroyed, "Tablet ignores all damage")
+	var tablet_layer := mounted.collision_layer
+	check(not mounted.damage_from_giant_smash(tablet_health), "A lethal giant smash leaves the tablet blocking the hand")
+	check(mounted.current_health == tablet_health and mounted.collision_layer == tablet_layer and mounted.get_connected_rv() == rv,
+		"A smashed tablet retains its collision and RV management connection")
 	var indirect := Item.new()
 	indirect.equipment_name = "Indirect dependent"
 	world.add_child(indirect)
@@ -199,6 +203,16 @@ func _run() -> void:
 	remembered.rv = rv
 	check(not remembered.follow(player, 1.0 / 60.0), "Remembered destroyed surface cannot carry an actor")
 	var ramp: RearRamp = rv.get_node("RearRamp")
+	for rate in [30, 60, 120]:
+		ramp.restore_state({"deployed": false})
+		ramp.requested_deployed = true
+		ramp.moving = true
+		var ticks := ceili(ramp.travel_seconds * rate)
+		for step in ticks - 1: ramp._physics_process(1.0 / rate)
+		check(ramp.moving and ramp.blocks_driving(), "Ramp remains in motion before travel time at %d Hz" % rate)
+		ramp._physics_process(1.0 / rate)
+		check(ramp.stable() and ramp.deployed, "Ramp deploys in its configured travel time at %d Hz" % rate)
+	ramp.restore_state({"deployed": false})
 	var ramp_control := ramp.get_node("Control")
 	var ramp_lamp: StandardMaterial3D = ramp_control.get_node("Visuals/Lamp").material_override
 	ramp_control.sync_state(true, true, false)
@@ -206,12 +220,16 @@ func _run() -> void:
 	ramp_control.sync_state(false, false, true)
 	check(ramp_lamp.albedo_color.is_equal_approx(Color("8fe3ad")) and is_zero_approx(ramp_control.get_node("Visuals/Rocker").rotation.x), "Deployed ramp retains its green lamp and neutral rocker without text")
 	ramp_control.sync_state(false, false, false)
-	rear.restore_angles([-deg_to_rad(100.0), deg_to_rad(100.0)])
-	check(ramp.doors_open(), "Ramp reads open rear door from structure slots")
 	rear.restore_angles([0.0, 0.0])
-	check(not ramp.doors_open(), "Closed rear structure blocks ramp deployment")
+	rv.set_handbrake(true)
+	check(ramp.interact(player).contains("No stable ground") and not ramp.moving, "Ramp interaction refuses unsupported ground")
+	var ground := obstacle(ramp.to_global(Vector3(0.0, -0.9, 3.6)))
+	await physics_frame
+	await physics_frame
+	check(ramp.interact(player).begins_with("Ramp deploying") and ramp.moving, "Ramp deploys on stable ground with the rear doors closed")
+	ramp.restore_state({"deployed": false})
+	ground.queue_free()
 	rear.take_damage(100000.0)
-	check(ramp.doors_open(), "Destroyed rear structure leaves clear ramp access")
 	var deck: CollisionShape3D = rv.get_node("DeckCollision")
 	check(not rv.has_node("Floor") and RVStructureSlots.slot_info("floor").is_empty() and not rv.get_structures().any(func(part): return part.structure_kind == "floor"), "Fixed floor has no damageable structure state or construction slot")
 	check(deck.get_parent() == rv and not deck.disabled and deck.position.is_equal_approx(Vector3(0, .4, 0)) and deck.shape is BoxShape3D and deck.shape.size.is_equal_approx(Vector3(4, .2, 12)), "Original continuous deck collision belongs directly to the chassis")

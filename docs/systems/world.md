@@ -106,6 +106,7 @@ Scenery only has appearance and collision, no resources or enemies:
 - Route, surface, and site plans use the seed, generation profile, and coordinates without consulting loaded nodes or the global RNG. Consumers that need to know whether scenery is still standing also read the shared destruction ledger.
 - Each type of content uses its own random stream. Choose a new domain for new content when calling `WorldField.rng_for(id, domain)` so existing rolls remain stable.
 - Production and checkpoint restoration use `WorldProfile.CURRENT_GENERATION`. Random-stream domains are stable identifiers.
+- World startup and checkpoint validation reject profiles whose terrain strip cannot contain the route and site footprints or whose spacing and jitter can overlap major walk-in footprints.
 
 ### Streaming
 
@@ -113,23 +114,24 @@ Scenery only has appearance and collision, no resources or enemies:
 - Travel streaming queues one chunk build at a time. It fills protected site gaps first, then the nearest missing chunk in the regular window, then forest lookahead. A finished chunk enters `active_chunks`.
 - `protected_bands` covers the chunks within the current site's bounds and one extra band on each side. It also retains already loaded chunks under nearby active Slender Speakers.
 - Chunks whose navigation is still baking will not be unloaded (`retire_band`).
-- Retiring chunks store eligible loose items and items supported by the retiring chunk in `dormant_items`. The generator restores those records when their band is activated. Periodic cleanup also stores out-of-range items behind the anchor and removes other loose non-monster entities.
+- Retiring chunks store eligible loose items and items supported by the retiring chunk in `dormant_items`. Mounted items and their support chains follow the support’s owning chunk. The generator restores those records when their band is activated. Periodic cleanup also stores out-of-range items behind the anchor and removes other loose non-monster entities.
 - Every half second, cleanup checks monsters by current position. Slender Speaker uses horizontal distance and `SlenderSpeakerSpawns.ACTIVE_DISTANCE`. Other outdoor monsters use longitudinal separation and `RoadSpawns.SAFE_DISTANCE`.
 - Loaded walk-in site bounds exempt items and ordinary monsters from periodic cleanup. When the owning chunk retires, the site's own snapshot logic takes over.
 - Background terrain (`_refresh_horizon`) is generated outward from the preloading window's forefront, and further ahead chunks are loaded when driving into them. Background terrain has no collision.
 
 ### Chunk creation order
 
-`ChunkGenerator.generate` is done in sequence: ground and collision → road surface → rivers and bridges → street lamps → static parts of road events (wrecked cars, spike strips) → site appearance → terrain features → forest → scattering → navigation → site supplies → fog.
+`ChunkGenerator.generate` is done in sequence: ground and collision → road surface → rivers and bridges → street lamps → static parts of road events (wrecked cars, spike strips) → site appearance → terrain features → forest → scattering → navigation → stable support names → fog. The streamer then publishes the chunk and activates its walk-in sites.
 
 - Travel streaming prepares ground samples and mesh arrays on a worker using its own field query caches. It also prepares Megashelter facade arrays on a worker while the main thread builds roads and crossings. Outstanding jobs drain through scene changes and are joined at engine shutdown. Exterior placement checks the interior catalog path. Entering the site loads and validates its full interior profile.
 - The main thread creates meshes, collision and scene nodes. It yields after `SLICE_BUDGET_USEC` when a build step permits it. Single asset instantiation, mesh submission and collision creation can exceed the budget.
+- Gradual builds prefetch site scenes in the background with a windowed renderer. Headless builds load them on the main thread because the dummy renderer in the pinned Godot version cannot allocate mesh IDs concurrently. [Godot issue #121949](https://github.com/godotengine/godot/issues/121949)
 - Each chunk prints its main-thread `build_ms` and `max_slice_ms`. `WorldGenerator.generation_times` keeps recent build times. The streaming benchmark separately reports worker elapsed time, scenery completion and navigation readiness.
 - `WorldField.surface(x, z)` combines the road, terrain, water, site grading, and terrain feature plans. Ground meshes and collision sample the shared field across seams. Navigation derives from collision, and scatter uses the triangulated `TerrainGrid`.
 
 ### Things that are generated only once
 
-- `generated_bands` records populated chunks. The `skip_actors` flag prevents repeat road actor spawns. Walk-in site loot uses its own `outdoor_sites` ledger to restore remaining contents.
+- `generated_bands` records populated chunks. The `skip_actors` flag prevents repeat road actor spawns. Walk-in site loot uses its own `outdoor_sites` ledger to restore remaining contents. A new site with a bulky salvage marker that reaches another band activates once that band’s collision is available. The streamer retains those support bands while the owner is in the regular streaming window.
 - Road monsters and oil barrels are generated after navigation is published (`_spawn_road_monsters`), each chunk only does it once, and navigation re-baking will not regenerate them.
 - Oil barrel IDs are composed of generation version, seed, chunk and sequence number, so they are recognized as the same oil barrel when saving and reloading.
 - Saving is not allowed until navigation is published, otherwise it would save 'visited' but miss the monsters that are about to be generated, see [saves](saves.md).

@@ -19,8 +19,13 @@ var horizon: MeshInstance3D
 var generation_times: Array[float] = []
 var _cleanup_timer := 0.0
 @export var player: Node3D
-@export var world_seed: int = -1
+var _automatic_seed := true
+@export var world_seed: int = -1:
+	set(value):
+		world_seed = value
+		_automatic_seed = false
 @export var profile: WorldProfile
+var profile_error := ""
 
 func _enter_tree() -> void:
 	if giant_navigation_map.is_valid():
@@ -35,13 +40,21 @@ func _notification(what: int) -> void:
 		NavigationServer3D.free_rid(giant_navigation_map)
 		giant_navigation_map = RID()
 
+func resolve_seed() -> void:
+	if _automatic_seed:
+		world_seed = int(Time.get_unix_time_from_system()) ^ int(Time.get_ticks_usec())
+
 func _ready() -> void:
 	if player == null:
 		player = get_tree().get_first_node_in_group(Groups.PLAYER)
 	if profile == null:
 		profile = WorldProfile.new()
-	if world_seed < 0:
-		world_seed = int(Time.get_unix_time_from_system()) ^ int(Time.get_ticks_usec())
+	profile_error = profile.validation_error()
+	if not profile_error.is_empty():
+		push_error("World profile rejected: " + profile_error)
+		set_process(false)
+		return
+	resolve_seed()
 	field = WorldField.new(world_seed, profile)
 	giant_navigation_map = NavigationServer3D.map_create()
 	NavigationServer3D.map_set_cell_size(giant_navigation_map, 0.275)
@@ -84,6 +97,12 @@ func _process(delta: float) -> void:
 	_bind_giants()
 	if not restoring_entities: _spawn_giant_segments(anchor)
 	var pinned := protected_bands(anchor)
+	if not restoring_entities:
+		for entry in active_chunks:
+			if entry.index < current - profile.chunks_behind or entry.index > current + profile.chunks_ahead: continue
+			for required: Array in entry.node.walk_in_support_bands.values():
+				for band: int in required:
+					if band not in pinned: pinned.append(band)
 	var lookahead := _forest_lookahead_band(anchor, current) if not restoring_entities else -1
 	if not building:
 		for index in pinned:
@@ -106,9 +125,11 @@ func _process(delta: float) -> void:
 		if in_window and not restoring_entities and entry.node.actors_deferred:
 			entry.node.activate_deferred_actors(entry.index not in generated_bands)
 			if entry.index not in generated_bands: generated_bands.append(entry.index)
+			_activate_walk_in_sites()
 			restore_dormant_items(entry.index)
 		elif not in_window and entry.index not in pinned and entry.index != lookahead:
 			retire_band(entry)
+	_activate_walk_in_sites()
 	_cleanup_timer -= delta
 	if _cleanup_timer <= 0.0:
 		_cleanup_timer = 0.5
@@ -159,7 +180,6 @@ func _spawn_band(index: int, gradual: bool = false, defer_actors: bool = false) 
 	chunk.actors_deferred = defer_actors or (restoring_entities and index not in generated_bands)
 	add_child(chunk)
 	chunk.set_meta("skip_actors", restoring_entities or index in generated_bands)
-	chunk.set_meta("skip_walk_in", restoring_entities)
 	if index == -1:
 		if rear_wreck_layout.is_empty():
 			chunk.field = field
@@ -176,23 +196,25 @@ func _spawn_band(index: int, gradual: bool = false, defer_actors: bool = false) 
 				if child is Node3D and child.get_meta("poi_id", "") == site.id:
 					start_run.bind_shelter(child, site)
 					break
-	_stabilize_support_names(chunk)
-	if not chunk.actors_deferred:
-		if not restoring_entities: restore_dormant_items(index)
-		if index not in generated_bands: generated_bands.append(index)
+	if not chunk.actors_deferred and index not in generated_bands: generated_bands.append(index)
 	active_chunks.append({"node": chunk, "index": index, "start_z": -index * profile.chunk_length, "end_z": -(index + 1) * profile.chunk_length})
 	active_chunks.sort_custom(func(a, b): return int(a.index) < int(b.index))
-	generation_times.append(chunk.build_ms)
+	_activate_walk_in_sites()
+	if not restoring_entities and not chunk.actors_deferred: restore_dormant_items(index)
+	var build_ms := chunk.build_ms
+	var max_slice_ms := chunk.max_slice_ms
+	generation_times.append(build_ms)
 	if generation_times.size() > 64:
 		generation_times.pop_front()
 	# Pinning may fill a band behind the player. Its horizon must not cover
 	# already-loaded roads and sites with a coarse visual-only terrain sheet.
 	if gradual and index == int(active_chunks.back().index):
-		await _refresh_horizon(index + 1, gradual)
-	print("TERRAIN band=%d build_ms=%.1f max_slice_ms=%.1f active=%d" % [index, chunk.build_ms, chunk.max_slice_ms, active_chunks.size()])
+		await _refresh_horizon(index + 1, gradual, chunk)
+	print("TERRAIN band=%d build_ms=%.1f max_slice_ms=%.1f active=%d" % [index, build_ms, max_slice_ms, active_chunks.size()])
 	building = false
 
-func _refresh_horizon(index: int, gradual: bool) -> void:
+func _refresh_horizon(index: int, gradual: bool, source: ChunkGenerator = null) -> void:
+	var cancellable := source != null
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var slice_start := Time.get_ticks_usec()
@@ -210,6 +232,7 @@ func _refresh_horizon(index: int, gradual: bool) -> void:
 			st.add_vertex(Vector3(x, sample.height, z))
 			if gradual and i % 16 == 0 and Time.get_ticks_usec() - slice_start >= ChunkGenerator.SLICE_BUDGET_USEC:
 				await get_tree().process_frame
+				if cancellable and (not is_instance_valid(source) or source.is_queued_for_deletion()): return
 				slice_start = Time.get_ticks_usec()
 	for j in range(30):
 		for i in range(70):
@@ -244,13 +267,15 @@ func _despawn_entities_behind(anchor: Vector3) -> void:
 			node.queue_free()
 	var container := WorldEntities.get_container(self)
 	if container != null and container.is_inside_tree():
+		var retiring: Array[Item] = []
 		for child in container.get_children():
 			# Monsters already use the symmetric current-position policy above.
 			if child is Monster: continue
 			if child is Node3D and child.global_position.z - anchor.z > distance and not _in_loaded_walk_in(child.global_position):
 				if child is Item:
-					_store_items([child])
+					retiring.append(child)
 				else: child.queue_free()
+		_store_items(retiring)
 
 func _in_loaded_walk_in(point: Vector3) -> bool:
 	for entry in active_chunks:
@@ -258,8 +283,20 @@ func _in_loaded_walk_in(point: Vector3) -> bool:
 			if site.kind == "walk_in" and site.bounds.has_point(point): return true
 	return false
 
-func activate_walk_in(site: Dictionary, chunk: Node) -> void:
-	WalkInSites.activate(self, site, chunk)
+func _activate_walk_in_sites() -> void:
+	if restoring_entities: return
+	var loaded := {}
+	for entry in active_chunks:
+		loaded[entry.index] = true
+	for entry in active_chunks:
+		var chunk: ChunkGenerator = entry.node
+		if chunk.actors_deferred: continue
+		for site: Dictionary in chunk.pending_walk_ins.duplicate():
+			if not outdoor_sites.has(site.id):
+				var required: Array = chunk.walk_in_support_bands.get(site.id, [])
+				if not required.all(func(band: int): return loaded.has(band)): continue
+			WalkInSites.activate(self, site, chunk)
+			chunk.pending_walk_ins.erase(site)
 
 func retire_band(entry: Dictionary) -> void:
 	# Never retire a region while its asynchronous bake still owns the mesh.
@@ -270,7 +307,7 @@ func retire_band(entry: Dictionary) -> void:
 	var container := WorldEntities.get_container(self)
 	for actor in container.get_children():
 		if not actor is Item or _in_loaded_walk_in(actor.global_position): continue
-		if floori(-actor.global_position.z / profile.chunk_length) == entry.index or _supported_by_chunk(actor, entry.node): retiring.append(actor)
+		if _item_band(actor) == entry.index: retiring.append(actor)
 	_store_items(retiring)
 	if entry.index == 0:
 		var start_run := get_parent().get_node_or_null("StartRun") as StartRun
@@ -278,29 +315,28 @@ func retire_band(entry: Dictionary) -> void:
 	active_chunks.erase(entry)
 	entry.node.queue_free()
 
-func _supported_by_chunk(item: Item, chunk: Node) -> bool:
-	var support: Node = item.mount_support
-	var visited := {}
-	while is_instance_valid(support):
-		if chunk.is_ancestor_of(support): return true
-		if not support is Item or visited.has(support): return false
-		visited[support] = true
-		support = support.mount_support
-	return false
+func _item_band(item: Item) -> int:
+	var position := item.global_position
+	if item.is_fixed:
+		var support := item.mount_support
+		var visited := {}
+		while is_instance_valid(support) and support is Item and not visited.has(support):
+			visited[support] = true
+			support = support.mount_support
+		if support is StaticBody3D:
+			position = support.global_position
+			var ancestor := support.get_parent()
+			while ancestor != null and ancestor != self:
+				if ancestor is ChunkGenerator: return ancestor.band
+				ancestor = ancestor.get_parent()
+	return floori(-position.z / profile.chunk_length)
 
 func _store_items(actors: Array) -> void:
 	var accepted: Array[Item] = []
 	for actor: Item in actors:
 		var saved := WorldActorSnapshot.capture(actor)
 		if saved.is_empty(): continue
-		var owner_position: Vector3 = actor.global_position
-		var support := actor.mount_support
-		var visited := {}
-		while is_instance_valid(support) and support is Item and not visited.has(support):
-			visited[support] = true
-			support = support.mount_support
-		if actor.is_fixed and support is StaticBody3D: owner_position = support.global_position
-		var band := floori(-owner_position.z / profile.chunk_length)
+		var band := _item_band(actor)
 		if not dormant_items.has(band): dormant_items[band] = []
 		dormant_items[band].append(saved)
 		accepted.append(actor)
@@ -315,12 +351,6 @@ func restore_dormant_items(index: int) -> void:
 	for saved: Dictionary in records: actors.append(WorldActorSnapshot.restore(saved, container))
 	dormant_items.erase(index)
 	WorldActorSnapshot.restore_supports(records, actors, WorldActorSnapshot.domain(self))
-
-func _stabilize_support_names(node: Node) -> void:
-	for index in range(node.get_child_count()):
-		var child := node.get_child(index)
-		if str(child.name).begins_with("@"): child.name = "Anchor_%d" % index
-		_stabilize_support_names(child)
 
 func _bind_giants() -> void:
 	if not giant_navigation_map.is_valid(): return

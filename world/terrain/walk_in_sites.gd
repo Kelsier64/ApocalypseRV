@@ -1,6 +1,7 @@
 extends RefCounted
 class_name WalkInSites
 ## Current outdoor sites: roadside forecourt, authored footprint and dormant loose actors.
+static var _bulky_bounds := AABB()
 static func configure(site: Dictionary, definition_id: String) -> void:
 	site.kind = "walk_in"
 	site.definition_id = definition_id
@@ -8,13 +9,22 @@ static func configure(site: Dictionary, definition_id: String) -> void:
 	site.title = definition.display_name
 	var side: float = site.side
 	# Front (+Z) faces the road. The RV parks across the open forecourt.
-	site.building = Transform3D(Basis.looking_at(site.road.basis.x * side), site.road * Vector3(side * 49, 0, 0))
+	site.building = ExplorationSite.building_pose(site.road, side)
 	site.frame = Transform3D(site.road.basis, site.road * Vector3(side * 33, 0, 0))
 	site.bounds = (site.building * definition.site_bounds).grow(5.0)
 	site.bounds = site.bounds.expand(site.road * Vector3(side * 8, -3, -23))
 	site.bounds = site.bounds.expand(site.road * Vector3(side * 8, 12, 23))
 	site.walls = []
 	site.landmark = site.building * Vector3(-14, 8, 13)
+
+static func footprint_radius(definition_id: String) -> float:
+	# Bound the footprint from the road anchor for either side and every heading.
+	# Roadside entrances use the same building pose and fit inside this envelope.
+	var site := {"road": Transform3D.IDENTITY, "side": 1.0}
+	configure(site, definition_id)
+	var bounds: AABB = site.bounds
+	return Vector2(maxf(absf(bounds.position.x), absf(bounds.end.x)),
+		maxf(absf(bounds.position.z), absf(bounds.end.z))).length()
 
 static func court_distance(point: Vector3, site: Dictionary) -> float:
 	var local: Vector3 = site.building.affine_inverse() * point
@@ -26,6 +36,25 @@ static func court_distance(point: Vector3, site: Dictionary) -> float:
 	var road_local: Vector3 = site.road.affine_inverse() * point
 	var drive := Vector2(absf(road_local.x - float(site.side) * 16.5) - 16.5, absf(road_local.z) - 20)
 	return minf(yard, Vector2(maxf(drive.x, 0), maxf(drive.y, 0)).length())
+
+## The live floor probes can touch either side of a band seam. Keep those
+## bands available even when the site is at the edge of the streaming window.
+static func salvage_support_bands(building: Node3D, length: float) -> Array[int]:
+	var bands: Array[int] = []
+	for marker in building.find_children("*", "Marker3D", true, false):
+		if not marker is PoiLootPoint or not marker.large_salvage_floor_offset.is_finite(): continue
+		var floor_pose: Transform3D = marker.global_transform.translated_local(marker.large_salvage_floor_offset)
+		# This footprint covers every bulky roll at the marker, including the
+		# clearance box and the four inset floor rays.
+		if _bulky_bounds.size == Vector3.ZERO:
+			for path in ScavengeLoot.BULKY_SALVAGE:
+				var cargo := load(path).instantiate() as Item
+				_bulky_bounds = _bulky_bounds.merge(cargo.get_placement_bounds())
+				cargo.free()
+		var bounds := floor_pose * _bulky_bounds
+		for band in range(floori(-bounds.end.z / length), floori(-bounds.position.z / length) + 1):
+			if band not in bands: bands.append(band)
+	return bands
 
 static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 	var container := WorldEntities.get_container(generator)

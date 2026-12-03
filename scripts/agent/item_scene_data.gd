@@ -5,8 +5,8 @@ const BATTERY_SOCKET := "res://rv/battery_socket.tscn"
 
 static func scan(parent: Node) -> Dictionary:
 	var paths: Array[String] = [BATTERY_SOCKET]
-	_collect_scenes("res://props", paths)
-	_collect_scenes("res://equipment", paths)
+	collect_scenes("res://props", paths)
+	collect_scenes("res://equipment", paths)
 	var items := {}
 	for path in paths:
 		var scene := load(path) as PackedScene
@@ -35,9 +35,10 @@ static func scan(parent: Node) -> Dictionary:
 		node.free()
 	return items
 
-static func _collect_scenes(directory: String, paths: Array[String]) -> void:
+static func collect_scenes(directory: String, paths: Array[String]) -> void:
+	if FileAccess.file_exists(directory.path_join(".gdignore")): return
 	for file in DirAccess.get_files_at(directory):
-		if file.ends_with(".tscn"):
+		if file.get_extension() in ["tscn", "scn"]:
 			paths.append(directory.path_join(file))
 	for child in DirAccess.get_directories_at(directory):
-		_collect_scenes(directory.path_join(child), paths)
+		if not child.begins_with("."): collect_scenes(directory.path_join(child), paths)

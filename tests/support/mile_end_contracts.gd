@@ -5,6 +5,7 @@ class SiteHost extends Node3D:
 	var outdoor_sites := {}
 
 static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
+	_check_furniture_fit(check)
 	var uses := {}
 	var encounters := {}
 	var fuel_rolls := {}
@@ -63,6 +64,40 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 		host.free()
 	check.call(uses.size() == 3 and encounters.size() == 2 and fuel_rolls.size() == 2,
 		"Sampled roadside fuel stops cover three uses and both encounter/fuel outcomes")
+
+static func _check_furniture_fit(check: Callable) -> void:
+	var scene := preload("res://world/roadside_pois/mile_end/station.tscn")
+	var checked := {}
+	for seed_value in 64:
+		var building := scene.instantiate()
+		building.configure(seed_value, false)
+		var layout: Node3D = building.get_node("Furnishings").get_child(0)
+		if layout.name in [&"Store", &"Workshop"]:
+			var walls := building.find_children("BlockWall*", "CollisionShape3D", true, false)
+			var span: float = absf(walls[0].position.x - walls[1].position.x)
+			var variant := [layout.name, span]
+			if not checked.has(variant):
+				checked[variant] = true
+				var shelf := layout.name == &"Store"
+				var parts := layout.find_children("RetailShelf*" if shelf else "Tabletop*", "CollisionShape3D", true, false)
+				check.call(not parts.is_empty(), "Mile End %s has solid furniture surfaces" % layout.name)
+				for part: CollisionShape3D in parts:
+					var part_box: AABB = part.transform * AABB(-part.shape.size * 0.5, part.shape.size)
+					for wall: CollisionShape3D in walls:
+						var wall_box: AABB = wall.transform * AABB(-wall.shape.size * 0.5, wall.shape.size)
+						var clear := part_box.end.x <= wall_box.position.x if wall.position.x > 0.0 else part_box.position.x >= wall_box.end.x
+						check.call(clear, "Mile End %s furniture stays inside the %.2f m shop" % [layout.name, span])
+				var stock := layout.get_node("ShelfStock" if shelf else "BenchParts") as Marker3D
+				if not parts.is_empty():
+					var surface: CollisionShape3D = parts[-1]
+					var offset := (stock.position - surface.position).abs()
+					var size: Vector3 = surface.shape.size
+					check.call(offset.x < size.x * 0.5 and offset.z < size.z * 0.5,
+						"Mile End %s marker is above its solid furniture" % layout.name)
+		building.free()
+		if checked.size() == 4: break
+	check.call(checked.size() == 4, "Both shop widths cover shelf and workbench placement")
+
 
 static func _first_station(field: WorldField) -> Dictionary:
 	for index in range(2, 80, 3):

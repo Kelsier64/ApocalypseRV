@@ -9,13 +9,13 @@ Fixed bunker military diesel generator, replacing [wrapper](../../world/poi_kit/
 - [Editable glTF](editable/bunker_diesel_generator.gltf) includes `.bin` and three external PNGs, can be imported into Blender. No `.blend`.
 - [Reconstruction script](refine.py), [Decimation parameters](reduction.json), [Dimension adjustment parameters](refinement.json). Raw is first rotated Y -90°, corrected dimensions/origin, then decimated with gltfpack 1.3. Finally fine-tuned dimensions and corrected normals/tangents.
 
-```powershell
+```console
 # Use existing Python/Pillow and official gltfpack 1.3. Supply the executable paths. Nothing is installed automatically.
-python -B art_source/bunker_diesel_generator/refine.py --gltfpack '<gltfpack.exe>'
-python -B art_source/bunker_diesel_generator/verify_delivery.py
+uv run art_source/bunker_diesel_generator/refine.py --gltfpack '<gltfpack path>'
+uv run art_source/bunker_diesel_generator/verify_delivery.py
 
 # Capture the production room and check size and collision. Write into a new ignored capture folder.
-godot --path . --resolution 1280x720 --log-file .godot/diesel-generator-capture.log --script res://art_source/bunker_diesel_generator/preview.gd -- --capture
+uv run scripts/agent/launch-godot.py --  --resolution 1280x720 --log-file .godot/diesel-generator-capture.log --script res://art_source/bunker_diesel_generator/preview.gd -- --capture
 ```
 
 Reconstruction only requires the original sources in Git and the existing gltfpack 1.3. The first time, it will generate high-poly and decimated candidates in `.godot/art-work/bunker_diesel_generator/rebuild/`, then update the official GLB/editable. `--high` only creates the high-poly baseline ignoring the directory. This time, it rebuilds the directory from scratch, and the GLB SHA is the same as the original delivery. Raw is never overwritten. After manual editing of editable, it should be saved separately to avoid reconstruction overwriting.
@@ -24,7 +24,7 @@ Reconstruction only requires the original sources in Git and the existing gltfpa
 
 [Delivery data check](validation/delivery-checks.json), [Six-direction manual review summary](validation/review.json), [Official room dimensions/collision results](validation/context.json), [Godot selected＋smoke results](validation/runner-results.json). Representative images only retain [Decimation comparison](validation/reduction_comparison.png) and [Official room flashlight view](validation/power_hall_flashlight.png).
 
-[verify_delivery.py](verify_delivery.py) checks source SHA, image bytes, limited properties, unit normals/orthogonal tangents, design dimensions, editable and GLB consistency, as well as [Original wrapper](validation/wrapper_original.tscn)'s nodes/collision preservation; [Baseline source](validation/wrapper_baseline.json) records original commit/SHA. The saved behavior results are historical evidence, and new behavior tests still need to run `scripts/test.ps1` separately.
+[verify_delivery.py](verify_delivery.py) checks source SHA, image bytes, limited properties, unit normals/orthogonal tangents, design dimensions, editable and GLB consistency, as well as [Original wrapper](validation/wrapper_original.tscn)'s nodes/collision preservation; [Baseline source](validation/wrapper_baseline.json) records original commit/SHA. The saved behavior results are historical evidence, and new behavior tests still need to run `uv run scripts/test.py` separately.
 
 Complete job/history, all candidates, batch images, failed outputs and old logs have been moved to the local ignored `.godot/art-work/bunker_diesel_generator/pr28-original/`, not part of the required delivery, and do not affect reconstruction/audit. Future [preview.gd](preview.gd) outputs are also directed to a new ignored work directory. Only select files when updating representative evidence.
 

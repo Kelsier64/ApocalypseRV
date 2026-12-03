@@ -1,6 +1,6 @@
 # WAYFARER RV Model Prototype
 
-Cream white window frames/roof, deep green body, orange maintenance markings. Uses Godot native MeshInstance3D, shared materials and transparent glass, no external model dependencies.
+Cream white window frames/roof, deep green body, orange maintenance markings. Native Godot meshes and authored GLBs share the vehicle palette.
 
 ## Scene and responsibilities
 
@@ -8,7 +8,7 @@ Cream white window frames/roof, deep green body, orange maintenance markings. Us
 - `rv/legacy/new_rv.tscn`: Pre-modified body/seating correspondence, uses current system and equipment.
 - `cockpit.tscn`: Seats, dashboard, steering wheel, gear stick, handbrake, pedals, all attached under DriverSeat.
 - `rv/cockpit_visual.gd`: Read-only connected chassis status, updates steering, gear and handbrake; `rv/instrument_cluster.gd` manages physical speedometer/tachometer, fuel and battery gauge, gear window, charging light and eight vehicle status lights, no separate engine or power status system.
-- `wheel.tscn`: Tires, wheels and wheel nuts. Chassis and `props/wheel.tscn` share the same appearance and dimensions, items only rotate along the original Z-axis and retain the original bottom origin. `TireDynamics.visual_scale` shares scaling rules. When a tire blows out, it is loaded, scattered, held, and placed with preview scaling and widening, item collisions are adjusted accordingly.
+- `wheel.tscn` wraps the shared all-terrain tire and vented steel wheel. The chassis mounts the lug face outboard on both sides. The loose wheel, held item and placement preview use the same mesh. `TireDynamics.visual_scale` sets the inflated and flat dimensions. Four separate rolled wheel housings mount to the chassis. [Wheel and housing source](../../art_source/rv_wheels/README.md)
 - `roof.tscn`/`roof_hatch.tscn`: 4 × 4 m standard/left-side opening roof panel visuals, respectively held by `equipment/rv_ceiling.tscn`/`rv_ceiling_hatch.tscn` for collision. Fixed floor grid and collision, frame, seams and bumper are all in `rv/chassis.tscn`.
 - `scrapper.tscn`/`scrapper_roller.tscn`: Recycler's hollow shell, metal lining and two sets of intersecting seven-tooth cutting discs. GLB is located in `assets/models/scrapper/`, can rebuild source and dimensions/materials/verification records see [scrapper author source](../../art_source/scrapper/README.md). Retains five collisions, feeding areas and original CSG rotation axis, active appearance follows original recycling power animation.
 - Other same-named scenes: existing equipment's appearance details, does not replace equipment scripts.
@@ -39,7 +39,7 @@ Subsequent official GLB can replace the visual sub-scene, retaining the original
 ## New chassis, engine and lighting indicators
 
 - Official rv/chassis.tscn has been recreated using MeshInstance3D. Rail, Cross, Arch, Bumper and each simple Collider retain the original 4 × 12 m and wheel groove coordinates. Deck grid and floor Collider are fixed as part of the chassis, shared with the frame and wheel assembly. Old CSG only retains legacy comparison.
-- rv/engine_bay.tscn is a fixed service slot at the front. Hatch is an independent E-interactable cover, EngineVisual displays an installed engine. Empty slot retains the bracket and prompt. Engine props scene is in props/engine_standard.tscn/engine_upgraded.tscn, original native grid, can be directly edited.
+- The [front service bay](../engine_bay.tscn) displays the same powerplant as the corresponding loose item. The hatch and tray belong to the vehicle. Rebuild the standard model with the [Blender source](../../art_source/standard_engine/README.md).
 - rv/rear_ramp.tscn's Stowed is a folded two-panel storage, Deck is an unfolded two-panel section. A single continuous sloped Collider for walking, slope and length calculated based on the ground. Expansion and retraction have step-by-step animations, panel surfaces have no collision during animation, collision is enabled after completion. E can reverse midway. Control box is located on the lower side of the left rear wall inside the vehicle (beside the rear door, facing inside), native model includes metal base, panel, guard frame, arm button, screws and status lights. ComfyUI is not used. Model is rv/visuals/ramp_control.tscn, composed of shared low-poly base grids, status text and light color are synchronized by ramp_control.gd. Budget for a single RV control box is 1,500 triangles, measured 816 triangles/18 MeshInstance, plus 6 fixed panel Label3D.
 - SVG in assets/rv_status is original vehicle symbols for this project. Rv/vehicle_status.gd determines color and reason, shared by physical Sprite3D/HUD. VehicleLights use native light covers and SpotLight3D. Original decorative light.tres is rarely lit.
 - EngineAppearance displays engine low durability/failure. PanelWear is updated independently by vehicle panel durability events, using continuous proportion to increase paint chipping, expose metal and glass cracks, retaining original paint texture. Full durability restores original material. Cracks do not affect collision, no independent glass HP added.
@@ -81,9 +81,9 @@ When low on power, back light, gear window, charging light and vehicle condition
 
 Dial face and light symbol original drafts generated by `scripts/build_rv_instrument_art.gd` to `assets/rv_status/` (`dial_*.svg`, `gear_strip.svg` and nine symbols), scale angle read instrument script's `DIAL_SWEEP` / `LEVEL_SWEEP`. After changing sweep angle, range, font or symbol, re-run generator and import again. These SVG's `.import` must preserve `mipmaps/generate=true`, otherwise 540p rendering will flicker.
 
-```powershell
-godot --headless --path . -s scripts/build_rv_instrument_art.gd
-godot --path . res://tests/playgrounds/rv_design_workshop.tscn -- --capture
+```console
+uv run scripts/agent/launch-godot.py -- --headless -s scripts/build_rv_instrument_art.gd
+uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/rv_design_workshop.tscn -- --capture
 ```
 
 Second line with formal RV output four states: daytime driving, nighttime low fuel low electricity, power off, all light symbol test, each with seat view, close-up and side oblique view three images, saved to `.godot/rv-workshop-captures/`. This is fixed state image, cannot replace road driving feel verification. Automatic test in `tests/test_rv_engine.gd`.

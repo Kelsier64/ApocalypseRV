@@ -173,6 +173,6 @@ Six slots at the bottom of the screen show the inventory. Occupied slots use pre
 - For a craftable item, create a `*_recipe.tres` in `equipment/` and add it to [RecipeCatalog.all()](../../equipment/recipe_catalog.gd). Use a unique recipe ID, a matching output scene and name, and existing material names for costs.
 - For an edible item, use [FoodDefinition](../../core/food_definition.gd) in the scene, then add the scene and the same definition to [FoodCatalog](../../core/food_catalog.gd).
 - Add a scene to the site's [loot table](../../world/poi_kit/loot_table.gd) to give it a thematic source. The loot name, size, and recycling signature come from the scene or its ItemDefinition.
-- Regenerate the [item catalog](item-catalog.md) after importing the updated resources. Run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/item-index.ps1 -Write`.
+- Regenerate the [item catalog](item-catalog.md) after importing the updated resources. Run `uv run scripts/agent/item-index.py --write`.
 
-[test_item_catalog](../../tests/test_item_catalog.gd) checks registrations against their scenes and compares the generated table with the committed catalog. [item-index.ps1](../../scripts/agent/item-index.ps1) also prints the table to stdout. Use `./scripts/agent/item-index.ps1 'battery'` to filter by name or path.
+[test_item_catalog](../../tests/test_item_catalog.gd) checks registrations against their scenes and compares the generated table with the committed catalog. [item-index.py](../../scripts/agent/item-index.py) also prints the table to stdout. Use `uv run scripts/agent/item-index.py battery` to filter by name or path.

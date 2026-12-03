@@ -4,7 +4,7 @@ See the [system docs](../README.md#systems) for features and integration status 
 
 ## Playground controls in the Esc menu
 
-Newer playgrounds start in the state under review and use production controls. Use the mouse on the **Playground** tab in the Esc menu to select or restart a scenario, play or trigger an event, tune values, or inspect live readings. The tab explains its controls. This guide lists the scenes, purposes, and scenarios. See the [godot-playgrounds skill](../../.claude/skills/godot-playgrounds/SKILL.md) for authoring rules.
+Newer playgrounds start in the state under review and use production controls. Use the mouse on the **Playground** tab in the Esc menu to select or restart a scenario, play or trigger an event, tune values, or inspect live readings. The tab explains its controls. This guide lists the scenes, purposes, and scenarios. See the playground authoring skill for [Claude](../../.claude/skills/godot-playgrounds/SKILL.md) or [Codex](../../.codex/skills/apocalypse-rv-playgrounds/SKILL.md).
 
 Playgrounds using the new controls include [rv_audio_playground](../../tests/playgrounds/rv_audio_playground.tscn), [monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn), [footstep_playground](../../tests/playgrounds/footstep_playground.tscn), [ambience_playground](../../tests/playgrounds/ambience_playground.tscn), [weather_playground](../../tests/playgrounds/weather_playground.tscn), [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) (reception, word-bank broadcasts, microphone replies, and captions), and [terrain_playground](../../tests/playgrounds/terrain_playground.tscn) (six landforms, rivers, and dry valleys). Older playgrounds use F-key shortcuts that differ from the main world. Convert them as needed.
 
@@ -14,7 +14,7 @@ The [promo capture world](promo-capture.md) (`tests/playgrounds/promo/`) is a re
 
 Launch the scene directly from the project root, outside the editor, and write the log under `.godot/`. See the [complete scene catalog](#complete-scene-catalog-2026-11-02) for the command format. Check the scene script's `_unhandled_input` before trying an unfamiliar key. After exiting, check the log for `ERROR` and `SCRIPT ERROR`.
 
-When launching with `Start-Process` in Windows PowerShell 5.1, pass `-ArgumentList` as one string with the scenario name quoted, for example `-ArgumentList '--path . res://tests/playgrounds/weather_playground.tscn -- "--scenario=Dust storm"'`. PowerShell leaves array elements containing spaces unquoted. The game then receives only `--scenario=Dust` and silently falls back to its first scenario. Confirm the scenario in the log before handing off.
+Use `--background` before the launcher's first `--` for an interactive handoff. The launcher prints the Godot PID and returns when the process starts. Confirm the scenario in its log and close the game window before reusing the same log path.
 
 For a fixed state such as a model, dashboard, lighting, or vehicle condition, use the scene's `--capture` argument and inspect the resulting PNGs. The scene writes them to `.godot/<name>-captures/`, prints each `CAPTURE:` path in the log, and exits.
 
@@ -38,8 +38,8 @@ Below 20 SAN, press F4 to blink and randomly switch visual hallucinations when t
 
 Run [black_apparition_playground.tscn](../../tests/playgrounds/black_apparition_playground.tscn) in Godot, or run the command below from the project root.
 
-```powershell
-godot --path . --log-file .godot/black-apparition-playground.log res://tests/playgrounds/black_apparition_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/black-apparition-playground.log res://tests/playgrounds/black_apparition_playground.tscn
 ```
 
 The player starts with a fully charged flashlight. Turn right to find the white eyes. Move with WASD, look with the mouse, sprint with Shift, and toggle the flashlight with right-click. F6 requests an appearance at another dark point offscreen. R restarts after death. The screen displays gaze duration in seconds and SAN. Check 2 seconds of continuous gaze, reset on looking away, triggering it with direct light, wall occlusion, and lethal contact.
@@ -52,10 +52,10 @@ The inventory of scene files and scripts counts **59 local scenes** in `tests/pl
 
 Run from the project root and substitute the path of any scene in the tables.
 
-```powershell
-godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashelter_interior_playground.tscn
-# Put scene-specific arguments after the second --
-godot --path . --log-file .godot/playground.log res://tests/playgrounds/megashelter_interior_playground.tscn -- --seed=42 --replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://tests/playgrounds/megashelter_interior_playground.tscn
+# Put scene-specific arguments after the second -- (the first starts Godot's arguments)
+uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://tests/playgrounds/megashelter_interior_playground.tscn -- --seed=42 --replay
 ```
 
 ### Main game and other world entry points
@@ -173,7 +173,7 @@ Dates and pass results below describe checks at the time. See [tests/README](../
 
 ## Reverse Crawler encounter
 
-`godot --path . res://tests/playgrounds/crawler_encounter_playground.tscn -- --scenario=Night`
+`uv run scripts/agent/launch-godot.py --  res://tests/playgrounds/crawler_encounter_playground.tscn -- --scenario=Night`
 
 This scene uses the production player, flashlight, fog, and encounter logic. In Night or Woodland, right-click to turn on the flashlight, then hold W to walk forward. Watch the end of the beam and listen for the direction of footsteps. In Fog, just walk. Clear daylight is the clear-weather comparison. Scene entry and the replay button under Esc → Playground queue an opportunity immediately. Close the menu and begin eligible walking to start the route search. After seeing the crawler cross, approach it to check the growl, immediate turn into a chase, and lethal contact. Woodland uses production trees and trunk collision to form a short off-road passage.
 
@@ -189,8 +189,8 @@ To check the flashlight, stand still in Woodland with the light on. Sweep from t
 
 ## Pistol and boxed ammunition
 
-```powershell
-godot --path . --log-file .godot/pistol-playground.log res://tests/playgrounds/pistol_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/pistol-playground.log res://tests/playgrounds/pistol_playground.tscn
 ```
 
 Uses the production Player, pistol, ammunition box, Raker, Barrel Man, and forest giant. Left-click once per shot, hold right-click to aim, and press R to reload. E picks up, F places, G throws, and 1/2 switch items. F2 moves in front of the wall, F3 resets, F4 switches the close external camera, F6 runs the full shooting replay, F7 checks the raycast against the giant, and F8 picks up from the table. For the external camera, press F7 first to move to the open area and avoid the test table blocking the view.
@@ -201,8 +201,8 @@ Add `-- --replay --capture` to replay automatically and save shots in `.godot/pi
 
 ## Barrel Man
 
-```powershell
-godot --path . --log-file .godot/barrel-playground.log res://tests/playgrounds/barrel_man_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/barrel-playground.log res://tests/playgrounds/barrel_man_playground.tscn
 ```
 
 | Key | Behavior |
@@ -254,7 +254,7 @@ Add `--driver-pov` to oil-barrel, monster-impact, or pursuit replays to use the 
 
 ## Slender Speaker runtime
 
-`godot --path . --log-file .godot/slender-runtime-review.log res://tests/playgrounds/slender_speaker_playground.tscn`.
+`uv run scripts/agent/launch-godot.py --  --log-file .godot/slender-runtime-review.log res://tests/playgrounds/slender_speaker_playground.tscn`.
 
 Launching directly starts in **free mode (mode 0)**. The player is in the production driver seat with the engine on, first gear selected, and the parking brake set. Press Space to release it, then drive with WASD. B toggles the engine, R/T shift up/down, and E leaves the seat. Walking, mouse look, and holding E to sit use normal controls. The giant starts paused. Press F2 when ready to enable or pause it. F6 switches to a review camera, F7 pauses or resumes the entire simulation, F11 fully resets, Esc opens normal settings, and Ctrl+F12 ends the test. Free mode leaves throttle, braking, parking, exiting, and restarting to the player. It has no timed exit or R reset.
 
@@ -270,8 +270,8 @@ Dedicated production forest generation, independent navigation, and save tests a
 
 ## Item mounting, falling, and pickup
 
-```powershell
-godot --path . --log-file .godot/item-playground.log res://tests/playgrounds/item_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/item-playground.log res://tests/playgrounds/item_playground.tscn
 ```
 
 The scene mounts the production workbench to the right RV wall and uses the production inventory, interaction, and placement flow. F2 removes the wall, F3 aims at the fallen workbench, F4 switches to an external camera, F5 aims at the ground, F6 restores the wall, F7 aims at the recycler, and F8 replays the production E action for 1.2 seconds. F6 here does not save the main world. F8 tests insertion by holding E through the interaction.
@@ -284,8 +284,8 @@ All Items are immune to monster attacks, while structures can still be torn away
 
 ## Corpse carrying and recycling
 
-```powershell
-godot --path . --log-file .godot/corpse-playground.log res://tests/playgrounds/corpse_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/corpse-playground.log res://tests/playgrounds/corpse_playground.tscn
 ```
 
 E picks up the torso, G throws it, and WASD moves. F1 first person, F2 pick up a nearby corpse (test shortcut), F3 spectator, F4 walk and turn continuously, F5 player death, F6 recycle the held corpse (test shortcut), and Esc closes. Add `-- --replay` to start automatically. This uses the production player, monster, corpse physics, and recycler.
@@ -294,10 +294,10 @@ E picks up the torso, G throws it, and WASD moves. F1 first person, F2 pick up a
 
 ## Tree impacts
 
-```powershell
-godot --path . --log-file .godot/tree-impact-playground.log res://tests/playgrounds/tree_impact_playground.tscn
-godot --path . --log-file .godot/tree-impact-playground.log res://tests/playgrounds/tree_impact_playground.tscn -- --replay
-godot --path . --log-file .godot/tree-impact-chain.log res://tests/playgrounds/tree_impact_playground.tscn -- --chain
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/tree-impact-playground.log res://tests/playgrounds/tree_impact_playground.tscn
+uv run scripts/agent/launch-godot.py -- --log-file .godot/tree-impact-playground.log res://tests/playgrounds/tree_impact_playground.tscn -- --replay
+uv run scripts/agent/launch-godot.py -- --log-file .godot/tree-impact-chain.log res://tests/playgrounds/tree_impact_playground.tscn -- --chain
 ```
 
 F6 drives into the tree ahead using wheel physics, keeps throttle applied for 2 seconds after impact, then brakes. F7 reloads into a chain replay with 8 rows and 16 trees, and R resets the current mode. W/S control throttle/brake, A/D steer, and Space starts the engine and toggles the parking brake. The screen shows engine durability, trees destroyed, and the lowest speed during the chain. Verify that the front pushes light broken trunks with actual collision and keeps moving after impact. Leaf clusters settle in a thin layer and stay visible while in view. Look for wood fragments, dust, and stumps. Trunks and stumps begin to fade 20 seconds after impact and are removed with their collision at 22 seconds. Leaves remain. Out-of-view wood may be reclaimed earlier. Adjacent trees retain their visuals and collision. TREE_REPLAY logs actual wheel-driven impact speed, TREE_VISUAL logs batch instance removal and adjacent tree collision, and TREE_CHAIN_REPLAY logs the 16-tree chain. The replay brakes at 65 m, so it ends at zero speed. The scene excludes navigation and streaming. Historical checks covered saving, rebuilding, navigation, and camera-based cleanup. Verify those separately.
@@ -306,9 +306,9 @@ F6 drives into the tree ahead using wheel physics, keeps throttle applied for 2 
 
 ## Starting shelter garage
 
-```powershell
-godot --path . --log-file .godot/shelter-playground.log res://tests/playgrounds/starting_shelter_playground.tscn
-godot --path . --log-file .godot/shelter-replay.log res://tests/playgrounds/starting_shelter_playground.tscn -- --replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/shelter-playground.log res://tests/playgrounds/starting_shelter_playground.tscn
+uv run scripts/agent/launch-godot.py -- --log-file .godot/shelter-replay.log res://tests/playgrounds/starting_shelter_playground.tscn -- --replay
 ```
 
 Uses the production main scene, RV, supplies, terrain, and opening controller. F2 departs under wheel power from the original parking spot, F3 shows the exterior, F4 switches between an interior overview and the player's view, and F5 shows the wreck blocking the road. `--replay` opens the door, seats the player, drives out with throttle, brake, and steering, turns onto the highway, and exits after confirming the door is sealed. Add `--keep-open` to retain the result window. `--inspect-exterior` and `--inspect-roadblock` only choose the initial camera.
@@ -321,8 +321,8 @@ For wall close-ups, F6 shows the entrance and side-wing openings, F7 shows the i
 
 ## Player carrying animations
 
-```powershell
-godot --path . --log-file .godot/carry-playground.log res://tests/playgrounds/player_carry_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/carry-playground.log res://tests/playgrounds/player_carry_playground.tscn
 ```
 
 Open Esc → Playground to equip an item, choose First person, Observer, or Hands, play a walk cycle in place, set look pitch, or orbit the hand close-up. Close the menu to walk, look down, and crouch with the production controls. To capture a fixed render, add `-- --item=food/canned_food --capture`. Add `--hands` to capture the hand close-up. The PNG is saved under `.godot/`.
@@ -339,9 +339,9 @@ The flashlight uses a dedicated grip. Its head faces forward with limited pitch,
 
 ## Minor roadside POIs
 
-```powershell
-godot --path . --log-file .godot/minor-gallery.log res://tests/playgrounds/minor_poi_playground.tscn
-godot --path . --log-file .godot/minor-production.log res://tests/playgrounds/production_minor_poi_playground.tscn -- --seed=0 --cell=0 --replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/minor-gallery.log res://tests/playgrounds/minor_poi_playground.tscn
+uv run scripts/agent/launch-godot.py -- --log-file .godot/minor-production.log res://tests/playgrounds/production_minor_poi_playground.tscn -- --seed=0 --cell=0 --replay
 ```
 
 In the gallery, left/right switch among 18 layouts, N changes the seed, F1 walks, F2 shows a close overview, and F7 captures. WASD/E/G use production controls. Monster AI is paused for inspection. `--capture-all` writes each layout from `.godot/minor-captures/00.png` through `17.png` and leaves the window open.
@@ -350,7 +350,7 @@ For the production-road playground, specify a world seed and minor POI cell. If 
 
 To inspect checkpoint loot, pass `--seed=10 --cell=9` without replay arguments. Press F3 and search the supply spots for a Pistol and Pistol Ammo. Seed 42, cell 5 has ammo, wire, and a broken radio for checking recycling yields.
 
-Dedicated tests for 1,000 seeds, per-layout player and supply placement, streaming persistence, and cross-chunk walking are no longer in the core list. For a performance sample, run `godot --headless --path . -s res://scripts/profile_minor_streaming.gd`.
+Dedicated tests for 1,000 seeds, per-layout player and supply placement, streaming persistence, and cross-chunk walking are no longer in the core list. For a performance sample, run `uv run scripts/agent/launch-godot.py -- --headless -s res://scripts/profile_minor_streaming.gd`.
 
 <a id="section-1"></a>
 
@@ -366,8 +366,8 @@ Hold F to detach and pick up the battery socket. Tap F while holding it to mount
 
 F6 saves to `user://rv_checkpoint_v6.save`. F9 works only outdoors in the normal control state. The current game is replaced only after validation and reconstruction, so load failures leave the world active. A successful save backs up the previous valid file to `rv_checkpoint_v6.save.bak`. v6 saves the player, vehicle, individual structure slots, equipment supports, fuel, power, items, jobs, and visited POIs. Breaches, empty engine sockets, and door angles are preserved and equipment is not reissued. Construction and Item placement preview block saves. Construction progress is excluded. There is one checkpoint, and indoor instances cannot be saved from. This supports only v6, generation v14, and the current tutorial and room layouts. Earlier versions need a new run. There is no legacy migration or old-path detection.
 
-```powershell
-godot --path . --log-file .godot/rv-systems-visible.log res://tests/playgrounds/rv_systems_playground.tscn -- --replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/rv-systems-visible.log res://tests/playgrounds/rv_systems_playground.tscn -- --replay
 ```
 
 This scene uses the production RV and equipment to replay engine-off power use, stationary charging, battery swaps, crafting, and wheel-driven turns. F2 engine, F3 battery swap, F4 sit, F5 tablet, F6 replay, F7 damage the tablet to check immunity, and R reset. Playground shortcuts are separate from the main world's F6 save.
@@ -390,8 +390,8 @@ Door motion checks the full path and stops when a character or object enters it.
 
 A v6 checkpoint independently saves the types, durability, destroyed states, and door angles of all eleven slots. It restores structure before reconnecting equipment supports. It rejects the old twelve-slot floor and early one-piece roof formats without converting structure or Item supports.
 
-```powershell
-godot --path . --log-file .godot/rv-doors-visible.log res://tests/playgrounds/rv_door_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/rv-doors-visible.log res://tests/playgrounds/rv_door_playground.tscn
 ```
 
 F2 selects the side door, F3/F4 the left/right rear leaf, F5 destroys the side door, F6 toggles the obstacle crate, and F7 destroys the rear doors. E uses production door interaction. F5 and F7 are destruction shortcuts. Old movement checks are historical.
@@ -400,8 +400,8 @@ F2 selects the side door, F3/F4 the left/right rear leaf, F5 destroys the side d
 
 ## Fixed RV structure and tablet construction
 
-```powershell
-godot --path . --log-file .godot/rv-structure-playground.log res://tests/playgrounds/rv_structure_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/rv-structure-playground.log res://tests/playgrounds/rv_structure_playground.tscn
 ```
 
 F2 opens the tablet, F3 damages the left middle wall, F4 destroys the right front wall, F5 destroys only the middle roof, and R reloads. These are playground shortcuts. F6 still saves in the main world. Choose a type and action on the tablet's 「車體結構」 page. Each slot shows durability, breaches, attachments, and reasons construction is blocked. There are no floor operations.
@@ -422,8 +422,8 @@ The production RV starts with all equipment and a standard engine, a clear centr
 
 The rear ramp lets the player board while carrying a large item. With the ramp extended, the RV cannot pull away but can idle to charge. If there is no safe exit position, a prompt appears and the player stays seated. Dashboard instruments and the HUD show automotive status lights. Headlights, tail lights, brake lights, and reversing lights consume power. Walls, doors, and glass have three visible damage levels.
 
-```powershell
-godot --path . --log-file .godot/rv-rebuild-visible.log res://tests/playgrounds/rv_rebuild_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/rv-rebuild-visible.log res://tests/playgrounds/rv_rebuild_playground.tscn
 ```
 
 F8 engine bay (E opens the hatch), F9 rear doors/ramp, F10 fault lights, F11 night, and F12 wheel-driven replay. These are playground shortcuts.
@@ -436,26 +436,26 @@ Outdoors uses overcast clouds, day/night lighting, local volumetric fog, and an 
 
 The highway playground uses generation v14. Older generation branches were removed. The woodland record from 2026-09-16 is historical. Display preferences under Esc save separately and do not migrate old display_preferences.cfg fields. F8 no longer switches display mode. Retro grading affects outdoor 3D only and leaves inventory, tablet, and interaction text at full resolution.
 
-```powershell
-godot --path . --log-file .godot/horror-visible.log res://tests/playgrounds/outdoor_horror_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/horror-visible.log res://tests/playgrounds/outdoor_horror_playground.tscn
 ```
 
 F2 cycles views of the highway, parking spot, sheltered trail, entrance, and the view looking back. 1–4 switch exterior variants, F3 replays the production player carrying an engine on foot, F4 sends an E interaction at the door or returns from inside, F5 switches window size, Esc opens production settings, and R resets. The playground swaps entrance models at one location for comparison. The production world places them by seed.
 
 Set `world_seed` on WorldGenerator to reproduce the route, or use `-1` for a fresh seed each run. `profile` collects scenery, road width, grade, density, and streaming settings. The current world streams in both directions. Distant scenery has no explorable collision.
 
-```powershell
-godot --path . --log-file .godot/highway-visible.log res://tests/playgrounds/highway_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/highway-visible.log res://tests/playgrounds/highway_playground.tscn
 ```
 
 F1/F2/F3 preview scenery at different distances, F6 runs a fixed-seed wheel-driven route, F7 checks parking, reversing out, and returning to the highway, and F8 switches driver/follow cameras. Replay uses production throttle/steering and VehicleBody3D tire physics, with direct placement only at the start. The playground disables fuel use and removes random monsters, wrecks, and spike strips, keeping terrain and guardrail collision. After a run, press the replay key once to reload and again to start. Use `-- --replay` or `-- --parking` for automatic playback. `--keep-open` leaves the result window open, and headless runs can use `--fixed-fps 60`. `--from` and `--to` load the initial chunks only around the selected stretch. `--driver-view` uses the production seat camera.
 
-```powershell
-godot --path . --log-file .godot/mountain-uphill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=1660 --to=1900 --driver-view --keep-open
-godot --path . --log-file .godot/mountain-downhill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=4950 --to=5170 --driver-view --keep-open
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/mountain-uphill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=1660 --to=1900 --driver-view --keep-open
+uv run scripts/agent/launch-godot.py -- --log-file .godot/mountain-downhill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=4950 --to=5170 --driver-view --keep-open
 ```
 
-The nine roadside modules are editable scenes. See the [roadside kit](../../world/roadside_kit/README.md).
+The roadside modules are editable scenes. See the [roadside kit](../../world/roadside_kit/README.md).
 
 <a id="section-5"></a>
 
@@ -465,9 +465,9 @@ The 16 current abandoned bunker modules use content_version=2. Loading content_v
 
 For art review, append `--art-inspect` to the bunker command. Optionally add `--inspect-room=hall_03` to choose a starting room type. If the seed lacks it, the view falls back to the entrance. The test-only flashlight is picked up automatically and monsters pause. F4 looks into the four corners, F6/F7 switch to the next or previous room, right-click toggles the flashlight, and F8 captures the room type and light state to `.godot/bunker-art-*.png`. Room positioning is for review. F5's continuous carry replay separately checks traversal. In production, still press E to pick up the flashlight from the ground in the starting world.
 
-```powershell
-godot --path . --log-file .godot/bunker.log res://tests/playgrounds/bunker_playground.tscn -- --rooms=12 --floors=3 --seed=42
-godot --path . --log-file .godot/bunker-main.log res://tests/playgrounds/poi_instance_playground.tscn -- --replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/bunker.log res://tests/playgrounds/bunker_playground.tscn -- --rooms=12 --floors=3 --seed=42
+uv run scripts/agent/launch-godot.py -- --log-file .godot/bunker-main.log res://tests/playgrounds/poi_instance_playground.tscn -- --replay
 ```
 
 In the bunker playground, F1 walks, F2 shows an overview, F3 cuts away the roof, F5 runs a continuous carry replay, R rebuilds, and F8 captures. On foot, F9 immediately attempts to spawn the black apparition in an offscreen dark area. M and Page Up/Down use the production exploration map. In the main world replay, F6 or --replay uses E to enter and return. F7 shows the exterior, and F8 saves it to `.godot/bunker-exterior.png`. The replay engine is test-only and outside production generation. The old asset workshop and v2 playground were removed.
@@ -484,7 +484,7 @@ For facility life, open Esc → Playground in the seed 42 bunker. Each event but
 
 The production world starts on day 1 at **08:00**, with **30 real minutes per game day**. The date and time appear at the top right. Sun position, shadows, sky, ambient light, and fog color change together. Time continues indoors and stops while SceneTree is paused or a checkpoint load is being prepared. F6/F9 save and restore time, and v6 requires all time fields. Offline time does not count.
 
-For a quick look at four times of day, run `godot --path . --log-file .godot/day-night.log res://tests/playgrounds/day_night_playground.tscn`. F1 cycles morning, noon, dusk, and night. F12 speeds time up to 1 minute per day. Home stops or resumes time, F2 switches viewpoint, 5 checks the sun disk from above, and F11 hides test text. These time shortcuts are playground-only.
+For a quick look at four times of day, run `uv run scripts/agent/launch-godot.py --  --log-file .godot/day-night.log res://tests/playgrounds/day_night_playground.tscn`. F1 cycles morning, noon, dusk, and night. F12 speeds time up to 1 minute per day. Home stops or resumes time, F2 switches viewpoint, 5 checks the sun disk from above, and F11 hides test text. These time shortcuts are playground-only.
 
 <a id="section-7"></a>
 
@@ -492,7 +492,7 @@ For a quick look at four times of day, run `godot --path . --log-file .godot/day
 
 The production outdoors uses [low-poly target D](../reference/art_targets/outdoor/2026-09-17-d-revision.md), with branched low-poly canopies, simplified dirt, cool fog, and fixed clouds. Esc settings offer the older outdoor mode at about 540p or a custom 3D resolution, plus retro grading. There is no additional pixel grid or dithering. The HUD stays sharp.
 
-Run `godot --path . --log-file .godot/style-sample.log res://tests/playgrounds/industrial_style_playground.tscn` to compare art on the same seed. F1 switches sample/current art, F2 fixed viewpoints, F3 replays the production player carrying an engine along the entire route, F4 enter/return, F6 RV/cab/equipment views, F7 changes test battery charge, F9 tests panel damage, F10 tablet, F11 hides sample text, and F5 switches window size. Esc opens production settings. Sample shortcuts are separate from production controls.
+Run `uv run scripts/agent/launch-godot.py --  --log-file .godot/style-sample.log res://tests/playgrounds/industrial_style_playground.tscn` to compare art on the same seed. F1 switches sample/current art, F2 fixed viewpoints, F3 replays the production player carrying an engine along the entire route, F4 enter/return, F6 RV/cab/equipment views, F7 changes test battery charge, F9 tests panel damage, F10 tablet, F11 hides sample text, and F5 switches window size. Esc opens production settings. Sample shortcuts are separate from production controls.
 
 The standalone sample keeps earlier conifer, high-window service building, and RV material experiments. F1 now compares against current production art. Play the main scene for production gameplay. Use `res://tests/playgrounds/outdoor_horror_playground.tscn` to review production visuals and F11 to hide review text. The high-window massing and experimental RV materials are still outside production. See the [visual research](../reference/research/2026-09-17-lethal-company-visual-direction.md) for historical material.
 
@@ -506,9 +506,9 @@ In the outdoor showcase, **F6** cycles RV exterior/cab/equipment, **F7** toggles
 
 ### Production player model
 
-```powershell
-godot --path . --log-file .godot/player-model.log res://tests/playgrounds/player_model_playground.tscn
-godot --path . --log-file .godot/player-model-replay.log res://tests/playgrounds/player_model_playground.tscn -- --replay --quit-replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-model.log res://tests/playgrounds/player_model_playground.tscn
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-model-replay.log res://tests/playgrounds/player_model_playground.tscn -- --replay --quit-replay
 ```
 
 Loads the production main world and Player with seed 42 and time fixed at 10 a.m. F1 looks level, F2 looks down, F3 switches to an external view, F4 replays continuous movement, jumping, carrying, boarding, and exiting, and Esc closes the test window. First person captures the mouse and external view releases it. WASD/Space use the production controller. The TEST skeleton clip does not play. Automatic replay writes captures to `.godot/player-model/`. The standalone physics setup is still available in `tests/playgrounds/player_ragdoll_v020/playground.tscn`. See the scene below for production death.
@@ -517,12 +517,12 @@ Loads the production main world and Player with seed 42 and time fixed at 10 a.m
 
 ### Player dismemberment and injured crawling
 
-```powershell
-godot --path . --log-file .godot/player-dismemberment.log res://tests/playgrounds/player_dismemberment_playground.tscn
-godot --path . --log-file .godot/player-dismemberment-replay.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay
-godot --path . --log-file .godot/player-gore-review.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay --gore-review
-godot --path . --log-file .godot/player-arm-pov.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay --arm-pov
-godot --path . --log-file .godot/player-head-pov.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay --head-pov
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-dismemberment.log res://tests/playgrounds/player_dismemberment_playground.tscn
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-dismemberment-replay.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-gore-review.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay --gore-review
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-arm-pov.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay --arm-pov
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-head-pov.log res://tests/playgrounds/player_dismemberment_playground.tscn -- --replay --head-pov
 ```
 
 Loads the production Player, five cuts, injured crawling, and the Raker bite flow. `--replay` plays back automatically and exits, with captures in `.godot/player-dismemberment/`. These are entry points, and visual verification remains separate.
@@ -549,17 +549,17 @@ WASD and mouse use the production controller. Losing a leg prevents jumping, spr
 
 ### Production death ragdoll
 
-```powershell
-godot --path . --log-file .godot/player-death.log res://tests/playgrounds/player_death_playground.tscn
-godot --path . --log-file .godot/player-death-replay.log res://tests/playgrounds/player_death_playground.tscn -- --replay --quit-replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-death.log res://tests/playgrounds/player_death_playground.tscn
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-death-replay.log res://tests/playgrounds/player_death_playground.tscn -- --replay --quit-replay
 ```
 
 Uses the production main world and Player injury, death, and respawn with the current 60 Hz and Jolt 32/32 settings. The local inertia and angular damping setup passed dedicated 60 Hz landing and recovery checks. F1 first person, F2 external, F3 lethal damage, F4 standing/airborne/seated death replay, F5 seated death, and Esc close. Use F3 or F5 to check the fall, fade to black, and muffled sound on ordinary death. F7 supplies materials and power before triggering death, then shows fabrication and the player opening their eyes in the cabin. Use `--recovery-replay` to capture death fade, printing, waking, and return of control. Screenshots and replay.json go to `.godot/player-death/`. Use `--head-pov` in the dismemberment scene above to verify the immediate blackout and mute on decapitation.
 
 ### Climbing a moving RV
 
-```powershell
-godot --path . --log-file .godot/climb-playground.log res://tests/playgrounds/rv_climb_playground.tscn -- --replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/climb-playground.log res://tests/playgrounds/rv_climb_playground.tscn -- --replay
 ```
 
 The player climbs the interior ladder against the wall and through the roof opening. The monster climbs the body panels. F2 toggles vehicle movement, F3 replays the interior ladder, F4 switches camera, F5 seats the player to check roof destruction, F6 shows a cabin close-up, F7 replays the side-door ladder, F9 saves the current frame to `.godot/rv-climb-captures/`, F10 moves the interior ladder with the production placement controller, and R resets. Add --animation-review to hide the blue player marker. F10 sets only the player and camera. Aim at the actual wall to set preview placement, adjust with the arrow keys, and left-click to mount. Omit `-- --replay` for manual WASD/Space control. These are playground keys, separate from the main game's R equipment-mode toggle.
@@ -568,30 +568,30 @@ Replay scripts the RV's movement. Integration tests also cover a physics-driven 
 
 Monsters choose between hanging on and breaking a door or climbing onto and breaking the roof based on approach position. Grabbing the RV uses relative speed. Hard acceleration, braking, and turning drain grip stamina or interrupt roof attacks. Opening or removing a door breaks the grip. Destroying a roof panel drops the monster when it loses support.
 
-```powershell
-godot --path . --log-file .godot/boarding-visible.log res://tests/playgrounds/monster_boarding_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/boarding-visible.log res://tests/playgrounds/monster_boarding_playground.tscn
 ```
 
 The playground shows both behaviors and raises door and roof durability and door grip stamina for inspection. F6 sets the door to break in one hit, F5 does the same for the roof, F7 exhausts grip, F2 toggles scripted movement, and R resets. Production enemies use ordinary durability.
 
 Pursuit and melee regression scene
 
-```powershell
-godot --path . --log-file .godot/pursuit-visible.log res://tests/playgrounds/monster_pursuit_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/pursuit-visible.log res://tests/playgrounds/monster_pursuit_playground.tscn
 ```
 
 The pursuit and melee scene now loads the Raker. A blue column marks the player and a small yellow box is damageable equipment. The player's HP is raised and the UI movement lock is held so attacks can be observed after the monster closes in. F3 adds a wall and fixes monster movement speed, and F4 removes the wall. The current `test_raker_grab.gd` regression covers grab outcomes, ownership, and cleanup. Pursuit and ordinary melee need separate observation.
 
 The model preview below now uses the Raker. Use the dedicated Raker playground below for other animations and the grab-bite flow. The [old asset notes](../../assets/models/monster/README.md) document the early integration.
 
-```powershell
-godot --path . --log-file .godot/monster-model-preview.log res://tests/playgrounds/monster_model_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/monster-model-preview.log res://tests/playgrounds/monster_model_playground.tscn
 ```
 
 Entering and leaving through breaches and pursuing inside the cabin
 
-```powershell
-godot --path . --log-file .godot/cabin-visible.log res://tests/playgrounds/monster_cabin_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/cabin-visible.log res://tests/playgrounds/monster_cabin_playground.tscn
 ```
 
 The monster starts by breaking the side door and pursuing the driver. F3 moves it to the roof to break through and fall inside. F4 moves the player outside to watch the monster follow, and R resets. Only the roof visual is hidden initially for visibility. Collision stays active. The target door or roof has 15 HP and the player has 10000 HP in this showcase. Attack and movement rules use production settings.
@@ -600,20 +600,20 @@ The monster starts by breaking the side door and pursuing the driver. F3 moves i
 
 ## Outdoor gas station exploration
 
-Open [gas_station_playground.tscn](../../tests/playgrounds/gas_station_playground.tscn), or run `godot --path . --log-file .godot/gas-station.log res://tests/playgrounds/gas_station_playground.tscn`.
+Open [gas_station_playground.tscn](../../tests/playgrounds/gas_station_playground.tscn), or run `uv run scripts/agent/launch-godot.py --  --log-file .godot/gas-station.log res://tests/playgrounds/gas_station_playground.tscn`.
 The shop, service bay, rear door, and fuel canopy are in the outdoor world, with no instance entrance. WASD/E/G use production controls. F1 walks, F2 shows the exterior, F3 the shop, F4 the service bay, F5 replays walking, and F8 captures. See the [asset and test specifications](../../world/poi_kit/buildings/README.md).
 
 The fuel pump uses a custom GLB. F6 gives a pump close-up, and F7 switches between graybox and model while keeping the same collision. F6 here does not save. See the [asset import sample](../../assets/models/gas_station/README.md).
 
 ## Gas station in the production world
 
-`godot --path . --log-file .godot/production-station-visible.log res://tests/playgrounds/production_gas_station_playground.tscn`
+`uv run scripts/agent/launch-godot.py --  --log-file .godot/production-station-visible.log res://tests/playgrounds/production_gas_station_playground.tscn`
 
 By default this starts at the first Orbit station on seed 42 with production terrain, supplies, and RV. Use `-- --seed=<number>` to switch worlds. `--capture` records the forecourt, breakfast bar, market, dispatch area, and receiving room in order. F2 overhead, F3 player view, F5 actual wheel-driven replay from the highway into parking, and F7 capture to `.godot/production-station.png`. Replay places the RV only during initialization and leaves its transform to physics while driving. Monsters are removed by default for parking measurements. Use `-- --seed=17 --encounters` to visit a site with Barrel Man and gas cans. Northline is archived as a standalone scene.
 
 ## Driving frame-time benchmark
 
-`godot --path . --log-file .godot/driving-benchmark.log -s res://scripts/benchmark_driving.gd`
+`uv run scripts/agent/launch-godot.py --  --log-file .godot/driving-benchmark.log -s res://scripts/benchmark_driving.gd`
 
 Uses the production main world and RV, seed 42, overcast weather at 08:00, and 1024 × 720 resolution. It samples 4 seconds parked, then 24 seconds moving straight under production wheel physics. VSync is disabled for this benchmark process only, and player preferences stay as configured. The log reports mean, P95, P99, slowest frame, CPU render time, and GPU time. The benchmark exits automatically. Avoid running other tests alongside it. Headless results cannot measure GPU frame time. This is a short route from the opening, with long trips, other weather, and other viewpoints outside its scope.
 
@@ -621,8 +621,8 @@ Add `-- --no-mirrors` for a comparison without mirrors. `-- --night-lights` park
 
 ## RV handling and rollover recovery
 
-```powershell
-godot --path . res://tests/playgrounds/rv_handling_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/rv_handling_playground.tscn
 ```
 
 Click a station at startup. Tab pauses and recalls the menu, F7 retries the station, and F8 switches between player and follow views. At the side slope, shoulder, and wall collision stations, click **Start run** or press Enter to begin.
@@ -630,13 +630,13 @@ Click a station at startup. Tab pauses and recalls the menu, F7 retries the stat
 - **F2 slalom and circles**. Press Space to release the parking brake. Drive with WASD and shift up or down with R/T. Follow the cones through the slalom or turn right into the circle course.
 - **F3 side slope, F4 shoulder**. Watch wheel lift, sideslip, and rollovers from the follow camera. Once stopped, use F8 to check the dashboard from the driver view. At the shoulder, tap E to try leaving the seat to escape.
 - **F5 wall impact**. Compare the two poses by toggling **Standing occupant** in the menu. Both use the same starting speed. Check player HP, damage to the front and tires, and dizziness.
-- **F6 jack**. The jack is targeted at startup. Tap E to pick it up. Press F9 to stand beside and aim at the RV, then hold E to deploy. The jack retracts once the RV rests on its side. Press F9 and hold E again to finish the second stage. Use `-- --station=6 --play` to enter directly or `-- --station=6 --capture` to capture the stowed and lifting states.
+- **F6 jack**. The jack is targeted at startup. Tap E to pick it up. Press F9 to stand beside and aim at the RV, then hold E to deploy. Wait for the jack to retract and return to the hotbar as the RV settles on its side. Press F9 and hold E again, then watch the jack retract while the RV rolls onto its wheels. Check that the jack returns to the hotbar after recovery. Use `-- --station=6 --play` to enter directly or `-- --station=6 --capture` to capture the stowed and lifting states.
 
 Use `-- --station=6` to open the recovery station directly. Add `--capture` for fixed-camera jack shots.
 
 ## Driving experience
 
-`godot --path . --log-file .godot/driving-experience.log res://tests/playgrounds/driving_experience_playground.tscn`
+`uv run scripts/agent/launch-godot.py --  --log-file .godot/driving-experience.log res://tests/playgrounds/driving_experience_playground.tscn`
 
 The player begins seated. F5 interior mirror, F6 left mirror, F7 right mirror, F1 forward, and Backspace removes or rebuilds the front wall that supports the interior mirror. Red and blue obstacles stand on the left and right respectively behind the RV. F8 engine bay, then E to open the hatch. F9 ramp, F11 night with work and maintenance lights on, F3 cabin view, and F12 production wheel-driven replay. Lighting and gauge brightness are controlled together from the console. Test camera positioning is for observation and does not indicate that the player walked there.
 
@@ -644,9 +644,9 @@ The player begins seated. F5 interior mirror, F6 left mirror, F7 right mirror, F
 
 [weather_playground](../../tests/playgrounds/weather_playground.tscn) parks an RV on the generated world's road and starts at overcast noon with strong wind. Use production controls to walk, board, and drive. Dust storm uses clear skies, gale winds, and the driest landform, with a sandstorm already active at startup. Use the Playground tab for weather, time, wind strength, landform, and roof removal. Monsters are removed. Weather stays fixed until natural progression is enabled, while the clock runs so gusts can vary.
 
-```powershell
-godot --path . --log-file .godot/weather-playground.log res://tests/playgrounds/weather_playground.tscn
-godot --path . --log-file .godot/weather-playground.log res://tests/playgrounds/weather_playground.tscn -- --scenario="Driver seat" --seed=7
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/weather-playground.log res://tests/playgrounds/weather_playground.tscn
+uv run scripts/agent/launch-godot.py -- --log-file .godot/weather-playground.log res://tests/playgrounds/weather_playground.tscn -- --scenario="Driver seat" --seed=7
 ```
 
 - **Rain curtains.** Check near-field density, rain in front of distant woods and buildings, no exposed small column of rain when turning or moving, and rain visible outside the windows from the cabin. The height cache takes about half a second to fill the first time. After teleporting, rain stays off in unknown areas until the cache fills so it cannot leak through roofs.
@@ -657,13 +657,13 @@ godot --path . --log-file .godot/weather-playground.log res://tests/playgrounds/
 
 ## Split-Claw Raker (2.18 m)
 
-`godot --path . --log-file .godot/raker-visual.log res://tests/playgrounds/raker_playground.tscn`
+`uv run scripts/agent/launch-godot.py --  --log-file .godot/raker-visual.log res://tests/playgrounds/raker_playground.tscn`
 
 The new production monster pursues the production player. F6 deals damage and interrupts attacks, F7 kills, Space moves the player away, F8 cycles through 23 clips, F9 freezes at 60% of the clip, and R resets to AI. Player HP is raised for inspection.
 
 ### Raker vehicle pursuit and gaits
 
-`godot --path . --log-file .godot/raker-vehicle-playground.log res://tests/playgrounds/raker_vehicle_playground.tscn`
+`uv run scripts/agent/launch-godot.py --  --log-file .godot/raker-vehicle-playground.log res://tests/playgrounds/raker_vehicle_playground.tscn`
 
 Uses a production wheel-driven RV and the updated Raker on a flat 2.4 km road. The player starts seated. This playground raises player HP to 10000 and increases the monster's detection and disengagement ranges for repeat pursuit. F2 uses throttle and braking to hold speed. Vehicle power limits the actual speed and the RV is moved by physics. Add `-- --replay` to select a 36 km/h target automatically.
 
@@ -683,7 +683,7 @@ Uses a production wheel-driven RV and the updated Raker on a flat 2.4 km road. T
 
 The screen shows vehicle speed, monster speed, gait, animation, and distance. First use F2 to check low-speed catch-up, then select 90 km/h to observe the 64.8 km/h sprint cap. A/D still steer while cruise control is active. When the monster reaches the RV, press F6 to retry. In preview, use F4 side view to check the hunched back and neck, and F6 to restore AI. Add `-- --preview` to start at the idle pose or `-- --turns` to start the turn replay. An infinite colliding floor prevents falling off the road, and going beyond the road bounds resets automatically. Check the scene and controls manually. There is no dedicated automated test.
 
-`godot --path . --log-file .godot/raker-climb.log res://tests/playgrounds/rv_climb_playground.tscn -- --replay --raker`
+`uv run scripts/agent/launch-godot.py --  --log-file .godot/raker-climb.log res://tests/playgrounds/rv_climb_playground.tscn -- --replay --raker`
 
 The new monster and player climb the moving RV. F5 seats the player to trigger a roof smash, panel destruction, and a fall. Other shortcuts follow the RV climbing playground.
 
@@ -691,7 +691,7 @@ The new monster and player climb the moving RV. F5 seats the player to trigger a
 
 ## Tire punctures and spike strips
 
-`godot --path . --log-file .godot/tire-playground.log res://tests/playgrounds/tire_puncture_playground.tscn`
+`uv run scripts/agent/launch-godot.py --  --log-file .godot/tire-playground.log res://tests/playgrounds/tire_puncture_playground.tscn`
 
 F6 applies throttle to drive over a one-sided spike strip, then brakes progressively after 7 seconds. Add `-- --replay` to start automatically. 1–4 puncture front left, front right, rear left, and rear right respectively. R resets. Space starts the engine and toggles the parking brake. W/S throttle/brake, A/D correct steering, Z reverse, and X forward. Uses production wheel drive and puncture logic. The screen shows each tire's durability and failed location. F6 is a test shortcut here and still saves in the production world.
 
@@ -701,15 +701,15 @@ Dedicated tests for the 16 tire combinations, handling and spike strip contact, 
 
 ## Raker vehicle impacts and ragdoll
 
-```powershell
-godot --path . --log-file .godot/raker-impact.log res://tests/playgrounds/raker_impact_playground.tscn -- --replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/raker-impact.log res://tests/playgrounds/raker_impact_playground.tscn -- --replay
 ```
 
 Uses the production wheel-driven RV and Raker without preset vehicle speed or a direct call to the impact logic. 1–4 select a surviving head-on hit, lethal hit on a wounded target, offset impact, and light impact. R replays, Space starts, F4 switches close/overview, and F9 pauses or resumes. Add `--review` to pause 0.3 seconds after impact, and `--case=0` through `--case=3` to choose the initial case. The screen shows target cruise speed. Actual impact speed comes from the dashboard and log. The Raker starts the lethal case at 60 HP. After a survivor stands up, the test pauses its AI for inspection. Production resumes pursuit.
 
 ## Raker grab-bite playground
 
-`godot --path . res://tests/playgrounds/raker_vehicle_playground.tscn -- --grab-ground --grab-seed=218`
+`uv run scripts/agent/launch-godot.py --  res://tests/playgrounds/raker_vehicle_playground.tscn -- --grab-ground --grab-seed=218`
 
 `--grab-cabin` and `--grab-driver` start walking in the cabin and driving scenarios respectively. Select one of the three scenarios. F11 cycles through them, F12 retries, and F7 interrupts by dealing 10 damage to the monster. The test restores player HP to 100 and uses production AI, wheel physics, seats, collision, and grab-bite checks. The approach starts after 2 seconds of setup. Press and release Space repeatedly. Watch the HUD's 60% mark, camera, open mouth, and both hand contacts. F11/F12/F7 also work while grabbed in the playground.
 
@@ -725,8 +725,8 @@ Dedicated windowed tests for control after a bite on the ground, in the cabin, a
 
 ## Production player animation v021
 
-```powershell
-godot --path . --log-file .godot/player-animation.log res://tests/playgrounds/player_animation_playground.tscn -- --replay
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-animation.log res://tests/playgrounds/player_animation_playground.tscn -- --replay
 ```
 
 Uses the production player and real input to replay idle, four-direction jogging and sprinting, and death and respawn during movement. Omit `-- --replay` for manual WASD/Shift. F1 looks down in first person, F2 shows external view, F3 runs the full replay, and Esc closes. Cameras are playground-only. Physics uses the project's 60 Hz setting. Captures go to `.godot/player-animations-v021/`.
@@ -735,8 +735,8 @@ Add `-- --jump` for a closer jump camera and press Space to jump manually. F3 re
 
 ### Player climbing animation close-ups
 
-```powershell
-godot --path . --log-file .godot/player-climb-desktop.log res://tests/playgrounds/player_climb_animation_playground.tscn -- --animation-review
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-climb-desktop.log res://tests/playgrounds/player_climb_animation_playground.tscn -- --animation-review
 ```
 
 Uses the production player and RV to replay climbing and descending the ladder, holding position through a vehicle turn, and stowing the hands on reaching the roof. F1 first person, F2 external, F3 replay, and Esc close. Captures go to `.godot/player-climb-animation/`. Repeating the run replaces files of the same name. The controller still moves the player directly to the standing point on the roof. Animation leaves the path and speed to the controller.
@@ -747,8 +747,8 @@ Add `--camera-review` to recheck camera sync. It saves looking-down and level cl
 
 ### Player driving animation
 
-```powershell
-godot --path . --log-file .godot/player-driving.log res://tests/playgrounds/player_driving_playground.tscn
+```console
+uv run scripts/agent/launch-godot.py -- --log-file .godot/player-driving.log res://tests/playgrounds/player_driving_playground.tscn
 ```
 
 Uses the production player and driver seat, hides the shell, and freezes the RV to review seated pose and contact with the controls. F1 centers steering, F2 turns left, F3 turns right, F4 cycles external, first-person, and side views, F5 toggles pedal input, and F6 shows or hides the full shell. This scene checks poses. Wheel-driven motion needs its own verification. Dedicated tests for steering direction and centering, rig contact, follow-camera posture, and seat lifecycle were removed. Check them in this scene.

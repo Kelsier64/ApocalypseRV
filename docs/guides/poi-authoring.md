@@ -97,7 +97,7 @@ Gas stations extract resources during the initial visit to the location, unload 
 
 Registration of definitions, ID, type separation, and specialized self-testing for old versions has been removed from the core list. When adding or modifying POI, the defined `validate()`/`validate_scene()` must still be executed and the steps above must be practically reviewed. Current automatic range is seen in [Test Guide](../../tests/README.md).
 
-When changing transition or save logic, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -TestFilter test_poi_transition_persistence.gd` from the project root directory. This test includes bunker transition cancellation and saving, as well as sampling layouts, profile, real entry and exit, and resource revisiting for megashelters. Cannot replace visual and player room-by-room walkthroughs. New definitions also need to be added to POIConfig.DEFINITIONS.
+When changing transition or save logic, run `uv run scripts/test.py --test-filter test_poi_transition_persistence.gd` from the project root directory. This test includes bunker transition cancellation and saving, as well as sampling layouts, profile, real entry and exit, and resource revisiting for megashelters. Cannot replace visual and player room-by-room walkthroughs. New definitions also need to be added to POIConfig.DEFINITIONS.
 
 ## 7. Current Asset Status
 

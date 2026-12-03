@@ -72,6 +72,8 @@ func driving_check() -> bool:
 	hatch.requested_open = true
 	check(tutorial.departure_block_reason().is_empty(), "The guide does not turn cover advice into a departure lock")
 	hatch.requested_open = false
+	check(run_owner.begin_run(player).contains("automatic exit") and run_owner.phase == "preparing" and not tutorial.departure_authorized,
+		"The tutorial exit hint leaves departure to the automatic sensor")
 	if not await super.driving_check(): return false
 	check(tutorial.departure_authorized and run_owner.gate.target == 1.0, "Native forward wheel motion in the original RV triggers the advance sensor")
 	check(run_owner.phase == "preparing" and not world.get_node("WorldClock").running, "Opening the automatic gate keeps the safe preparation world")

@@ -64,7 +64,7 @@
 
 分支重測沿用同一 CPU、Godot 4.7.2、seed 42 及 headless 設定。串流用 `-- --fingerprint --profile-streaming` 重複冷啟三次。地形、場址與外觀、碰撞，以及一般與巨人導航指紋均與對照一致。場景就緒為 `ChunkGenerator.generate` 回傳時間，導航就緒含兩張導航圖發佈。背景工作時間為地面與外觀任務的經過時間總和，任務可與主執行緒重疊。
 
-**測試時間。** `scripts/test.ps1` 每個測試開一個無頭 Godot 程序，本機預設逾時 240 秒。先前將取樣契約拆出後，`test_streaming_generation` 約 70 秒。本次分段計時中，原本的 `test_promo_world` 和 `test_world_contracts` 都達到 240 秒。宣傳測試在 T1 前用掉 150.2 秒，T1 至 T3 再用 70.7 秒。世界契約的主要耗時為地形與大氣（117.5 秒）、世界細節（53.3 秒）、離路場址（47.1 秒）與 Megashelter 外觀（拆分後測得 46.4 秒）。拆分後以 `-TestFilter` 實測 `test_promo_world` 122.0 秒、`test_promo_trailer` 98.3 秒、`test_world_contracts` 138.7 秒、`test_world_terrain` 86.3 秒。共用機器上的其他程序可能拉長計時。之後再接近上限時，先量各階段再拆，維持現有逾時設定。
+**測試時間。** `uv run scripts/test.py` 每個測試開一個無頭 Godot 程序，本機預設逾時 240 秒。先前將取樣契約拆出後，`test_streaming_generation` 約 70 秒。本次分段計時中，原本的 `test_promo_world` 和 `test_world_contracts` 都達到 240 秒。宣傳測試在 T1 前用掉 150.2 秒，T1 至 T3 再用 70.7 秒。世界契約的主要耗時為地形與大氣（117.5 秒）、世界細節（53.3 秒）、離路場址（47.1 秒）與 Megashelter 外觀（拆分後測得 46.4 秒）。拆分後以 `--test-filter` 實測 `test_promo_world` 122.0 秒、`test_promo_trailer` 98.3 秒、`test_world_contracts` 138.7 秒、`test_world_terrain` 86.3 秒。共用機器上的其他程序可能拉長計時。之後再接近上限時，先量各階段再拆，維持現有逾時設定。
 
 ## 建議順序
 

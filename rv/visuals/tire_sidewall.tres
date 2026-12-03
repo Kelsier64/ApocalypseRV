@@ -1,0 +1,23 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="FastNoiseLite" id="RubberGrain"]
+seed = 37
+frequency = 0.065
+fractal_octaves = 3
+
+[sub_resource type="Gradient" id="RubberAndDust"]
+offsets = PackedFloat32Array(0.20, 0.48, 0.61, 0.78)
+colors = PackedColorArray(0.090, 0.093, 0.092, 1, 0.102, 0.104, 0.101, 1, 0.116, 0.117, 0.112, 1, 0.145, 0.144, 0.136, 1)
+
+[sub_resource type="NoiseTexture2D" id="SidewallWear"]
+width = 256
+height = 256
+seamless = true
+color_ramp = SubResource("RubberAndDust")
+noise = SubResource("RubberGrain")
+
+[resource]
+albedo_texture = SubResource("SidewallWear")
+metallic_specular = 0.08
+roughness = 0.96
+texture_filter = 2

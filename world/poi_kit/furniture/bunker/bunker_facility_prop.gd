@@ -23,6 +23,12 @@ func _process(delta: float) -> void:
 	$Rotor.rotate_z(_fan_speed * delta)
 
 
+## Keep the clamp, drip and puddle volume clear from the mount to the floor.
+func drop_clearance(pose: Transform3D) -> AABB:
+	var height: float = get_meta(&"mount_height")
+	return pose * AABB(Vector3(-0.24, -height + 0.02, 0), Vector3(0.48, height, 0.47))
+
+
 func allows(event: Event) -> bool:
 	if _busy: return false
 	match kind:

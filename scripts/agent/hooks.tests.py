@@ -1,0 +1,236 @@
+"""Run both harnesses' configured commands on fake payloads and report timings."""
+
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from skill_sync import CLAUDE, CODEX, PAIRS, render_skills
+from tooling import ROOT, git, read_json, utf8_console
+
+
+def configured_commands():
+    result = {}
+    for harness, file in {"Claude": ".claude/settings.json", "Codex": ".codex/hooks.json"}.items():
+        events = read_json(ROOT / file)["hooks"]
+        result[harness] = {
+            name: handler["command"] for name, handler in zip(("context", "edit", "commit"), [
+                events["SessionStart"][0]["hooks"][0], *[group["hooks"][0] for group in events["PreToolUse"]]
+            ], strict=True)
+        }
+    return result
+
+
+def bash_path():
+    if os.name != "nt":
+        return shutil.which("bash")
+    git_root = Path(shutil.which("git")).parent.parent
+    for candidate in (git_root / "bin/bash.exe", git_root / "usr/bin/bash.exe"):
+        if candidate.is_file():
+            return candidate
+    raise RuntimeError(f"Git Bash not found under {git_root}")
+
+
+class HookTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.commands = configured_commands()
+        cls.bash = bash_path()
+        cls.timings = {}
+
+    @classmethod
+    def tearDownClass(cls):
+        print(f"\n{sys.platform} hook command latency, median per payload:")
+        for (harness, hook, label), samples in sorted(cls.timings.items()):
+            print(f"  {harness:6} {hook:8} {label:16} {statistics.median(samples):7.1f} ms (n={len(samples)})")
+
+    def setUp(self):
+        scratch = ROOT / ".godot"
+        scratch.mkdir(exist_ok=True)
+        directory = tempfile.TemporaryDirectory(prefix="hook fixture with spaces ", dir=scratch)
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        scripts = self.root / "scripts/agent"
+        shutil.copytree(ROOT / "scripts/agent", scripts,
+                        ignore=shutil.ignore_patterns("*.gd", "*.uid", "__pycache__"))
+        for folder in ("world/terrain", "rv", "tests"):
+            (self.root / folder).mkdir(parents=True)
+        (self.root / ".godot-version").write_text("4.7.2", encoding="utf-8")
+        for path, value in {"world/terrain/world_profile.gd": "const CURRENT_GENERATION := 20",
+                            "rv/checkpoint.gd": "const VERSION = 8",
+                            "rv/vehicle_snapshot.gd": "const VERSION = 6"}.items():
+            (self.root / path).write_text(value, encoding="utf-8")
+        (self.root / "docs-note.md").write_text("[Existing file](.godot-version)\n", encoding="utf-8")
+        git(self.root, "init", "--quiet")
+        git(self.root, "add", "--", ".godot-version", "docs-note.md")
+        git(self.root, "-c", "user.name=Hook fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "--quiet", "-m", "Fixture")
+
+    def invoke(self, harness, hook, payload, *, label=None, no_uv=False):
+        environment = os.environ.copy()
+        environment["CLAUDE_PROJECT_DIR"] = self.root.as_posix()
+        if no_uv:
+            git_dir = Path(shutil.which("git")).parent
+            paths = [git_dir, Path("/usr/bin"), Path("/bin")] if os.name != "nt" else [
+                git_dir, Path(self.bash).parent, git_dir.parent / "usr/bin"
+            ]
+            # Set only the paths the launcher needs, omitting directories that have uv.
+            paths = [path for path in paths if not shutil.which("uv", path=str(path))]
+            if os.name != "nt":
+                bins = self.root / "fixture-bin"
+                bins.mkdir(exist_ok=True)
+                for name in ("git", "cat"):
+                    link = bins / name
+                    if not link.exists():
+                        link.symlink_to(shutil.which(name))
+                paths = [bins]
+            environment["PATH"] = os.pathsep.join(map(str, paths))
+        original = self.commands[harness][hook]
+        if harness == "Codex" and os.name == "nt":
+            # Match Codex's native cmd launcher, including its extra outer quotes.
+            shell = environment.get("COMSPEC", r"C:\Windows\System32\cmd.exe")
+            command = f'"{shell}" /D /C "{original}"'
+        else:
+            command = [str(self.bash), "-c", original]
+        cwd = self.root / "tests"
+        started = time.monotonic()
+        result = subprocess.run(command, cwd=cwd, input=json.dumps(payload).encode(), capture_output=True,
+                                env=environment, timeout=30)
+        if label:
+            self.timings.setdefault((harness, hook, label), []).append((time.monotonic() - started) * 1000)
+        return result
+
+    def payloads(self, harness, filename="player/hook_probe.gd", addition="var label = Label3D.new()"):
+        target = self.root / filename
+        edit = {"file_path": str(target), "new_string": addition} if harness == "Claude" else {
+            "command": f"*** Begin Patch\n*** Add File: {target}\n+{addition}\n*** End Patch"
+        }
+        return {"cwd": str(self.root), "tool_input": edit}
+
+    def assert_hook(self, result, code, contains=b""):
+        diagnostics = (result.stdout + result.stderr).decode("utf-8", errors="replace")
+        self.assertEqual(result.returncode, code, diagnostics)
+        self.assertIn(contains, result.stdout + result.stderr, diagnostics)
+
+    def test_unrelated_and_edit_denial(self):
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                for _ in range(5):
+                    allowed = self.payloads(harness, addition="var value = 1")
+                    self.assert_hook(self.invoke(harness, "edit", allowed, label="allowed"), 0)
+                    self.assert_hook(self.invoke(harness, "edit", self.payloads(harness), label="blocked"),
+                                     2, b"adds Label3D/TextMesh")
+                self.assert_hook(self.invoke(harness, "edit", self.payloads(harness, "tests/hook_probe.gd")), 0)
+                unrelated = {"cwd": str(self.root), "tool_input": {"command": "git status"}}
+                self.assert_hook(self.invoke(harness, "commit", unrelated), 0)
+
+    def test_staged_docs_and_pending_add(self):
+        path = self.root / "docs-note.md"
+        path.write_text("[Missing](missing-target.md)\n", encoding="utf-8")
+        git(self.root, "add", "--", "docs-note.md")
+        # The contents in the index must be checked even after the local file is fixed.
+        path.write_text("[Existing file](.godot-version)\n", encoding="utf-8")
+        cwd = str(self.root / "tests")
+        command = f'git -C "{self.root}" commit -m "docs"'
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                payload = {"cwd": cwd, "tool_input": {"command": command}}
+                for _ in range(5):
+                    self.assert_hook(self.invoke(harness, "commit", payload, label="blocked"),
+                                     2, b"BROKEN: docs-note.md -> missing-target.md")
+        git(self.root, "add", "--", "docs-note.md")
+        (self.root / "note with spaces.md").write_text("[Missing](another-missing.md)\n", encoding="utf-8")
+        for harness in self.commands:
+            self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": command}}), 0)
+            pending = f'cd "{self.root}" && git add -- "note with spaces.md" && git commit -m "docs"'
+            self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": pending}}),
+                             2, b"BROKEN: note with spaces.md -> another-missing.md")
+
+    def test_launcher_failure_exits_two(self):
+        targets = {"context": "session-context", "edit": "guard-edit", "commit": "check-staged"}
+        for hook, filename in targets.items():
+            file = self.root / "scripts/agent" / f"{filename}.py"
+            original = file.read_bytes()
+            self.addCleanup(file.write_bytes, original)
+            for harness in self.commands:
+                with self.subTest(harness=harness, hook=hook):
+                    payload = self.payloads(harness) if hook == "edit" else {
+                        "cwd": str(self.root), "tool_input": {"command": "git commit -m docs"}
+                    }
+                    result = self.invoke(harness, hook, payload, no_uv=True)
+                    self.assert_hook(result, 2, b"uv")
+                    file.write_text('raise RuntimeError("fixture crashed")\n', encoding="utf-8")
+                    self.assert_hook(self.invoke(harness, hook, payload), 2, b"fixture crashed")
+                    file.write_bytes(original)
+
+    def test_staged_skills_use_index_and_check_deletions(self):
+        sources = {f"{CLAUDE}/{old}/SKILL.md": f"---\nname: {old}\ndescription: Fixture\n---\n\nShared text.\n".encode()
+                   for old in PAIRS}
+        sources[f"{CLAUDE}/comfyui-image-to-3d/references/profile.md"] = b"# Profile\n"
+        for name, content in (sources | render_skills(sources, sources.__getitem__)).items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        git(self.root, "add", "--", CLAUDE, CODEX)
+        git(self.root, "-c", "user.name=Hook fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "--quiet", "-m", "Skill fixtures")
+        canonical = f"{CLAUDE}/godot-tests/SKILL.md"
+        generated = f"{CODEX}/{PAIRS['godot-tests']}/SKILL.md"
+        reference = f"{CODEX}/{PAIRS['comfyui-image-to-3d']}/references/profile.md"
+        source = self.root / canonical
+        output = self.root / generated
+        original = source.read_bytes()
+        original_output = output.read_bytes()
+        source.write_bytes(original + b"\nShared fixture rule.\n")
+        git(self.root, "add", "--", canonical)
+        # Both worktree copies match while the index still contains the old copy.
+        output.write_bytes(original_output + b"\nShared fixture rule.\n")
+        cwd = str(self.root)
+        commit = "git commit -m skills"
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": commit}}),
+                                 2, f"{generated}: changed generated skill file".encode())
+                pending = f"git add -- {generated} && {commit}"
+                self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": pending}}), 0)
+        source.write_bytes(original)
+        output.write_bytes(original_output)
+        git(self.root, "add", "--", canonical, generated)
+        (self.root / reference).unlink()
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                pending_delete = {"cwd": cwd, "tool_input": {"command": "git commit -am skills"}}
+                self.assert_hook(self.invoke(harness, "commit", pending_delete),
+                                 2, f"{reference}: missing generated skill file".encode())
+        git(self.root, "add", "-u", "--", reference)
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                payload = {"cwd": cwd, "tool_input": {"command": commit}}
+                self.assert_hook(self.invoke(harness, "commit", payload),
+                                 2, f"{reference}: missing generated skill file".encode())
+
+    def test_session_context(self):
+        # Force missing executables even on hosts with every tool installed.
+        (self.root / "tools.local.json").write_text(json.dumps({name: str(self.root / "no executable")
+            for name in ("godot", "codex", "agy", "ffmpeg")}), encoding="utf-8")
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                for _ in range(5):
+                    result = self.invoke(harness, "context", {}, label="tools missing")
+                    self.assert_hook(result, 0, b"- Machine:")
+                    for text in (b"- Git: branch", b"- Versions in code:", b"- Automated checks:",
+                                 b"- Last full local test run:", b"godot missing", b"codex missing",
+                                 b"agy missing", b"ffmpeg missing"):
+                        self.assertIn(text, result.stdout)
+                    self.assertEqual(b"ComfyUI" in result.stdout, os.name == "nt")
+
+
+if __name__ == "__main__":
+    utf8_console()
+    unittest.main()

@@ -1,27 +1,27 @@
 # Automated tests
 
-Run [scripts/test.ps1](../scripts/test.ps1) from the project root. By default it imports once and runs **all top-level `test_*.gd` core tests and the production main-world smoke test**. [.godot-version](../.godot-version) pins the Godot version.
+Run [uv run scripts/test.py](../scripts/test.py) from the project root. By default it imports once and runs **all top-level `test_*.gd` core tests and the production main-world smoke test**. [.godot-version](../.godot-version) pins the Godot version.
 
-```powershell
+```console
 # Local runs and CI use the same entry point
-./scripts/test.ps1
+uv run scripts/test.py
 # List the test scope without starting the engine
-./scripts/test.ps1 -List
+uv run scripts/test.py --list
 # Run related tests only. Comma-separated patterns are combined and deduplicated
-./scripts/test.ps1 -TestFilter 'test_item_*.gd,test_pistol.gd'
+uv run scripts/test.py --test-filter 'test_item_*.gd,test_pistol.gd'
 # Run related tests and start the production main world
-./scripts/test.ps1 -TestFilter test_item_player.gd -Smoke
+uv run scripts/test.py --test-filter test_item_player.gd --smoke
 # Check only production world readiness, the settings menu, and player movement
-./scripts/test.ps1 -SmokeOnly
+uv run scripts/test.py --smoke-only
 # Skip reimport if this set of changes was already imported and assets have not changed
-./scripts/test.ps1 -TestFilter test_pistol.gd -SkipImport
+uv run scripts/test.py --test-filter test_pistol.gd --skip-import
 # Run everything, then list all failures together (used by CI)
-./scripts/test.ps1 -KeepGoing
+uv run scripts/test.py --keep-going
 # Test the runner itself without Godot
-./scripts/test-runner.tests.ps1
+uv run scripts/test-runner.tests.py
 ```
 
-The runner uses `godot` on PATH; pass `-Godot '<path to Godot.exe>'` to use another engine. The runner supports Windows PowerShell 5.1 and PowerShell Core. CI uses Core.
+The runner discovers Godot through [development tools](../README.md#development-tools). Pass `--godot '<Godot path>'` to use a specific executable.
 
 ## Retained coverage
 
@@ -51,7 +51,7 @@ The runner uses `godot` on PATH; pass `-Godot '<path to Godot.exe>'` to use anot
 | [checkpoint_failures](test_checkpoint_failures.gd), [poi_transition_persistence](test_poi_transition_persistence.gd) | Save failures and instance transition ownership. Checkpoints accept only the current world generation (`WorldProfile.CURRENT_GENERATION`), verify current tutorial and retry entries, and reject earlier versions. Covers fixed-seed and area layouts for the Megashelter, routing by profile, actual entry and exit, no replenishment of supply crates or dropped items on revisit, and full checkpoint disk round trips |
 | [streaming_generation](test_streaming_generation.gd) | Current frame-sliced generation and collision consistency, 12 km routes and terrain contracts across four seeds, sharp bends and sustained climbs and descents, fixed road fingerprint and independent appearance domain, full-width river bridge support, and standard and giant navigation across summit chunks |
 | [world_contracts](test_world_contracts.gd) | World detail, off-road sites, building placement, [building kit](support/building_kit_contracts.gd) (no floating or intersecting parts in the reference building, openings and intersections, collision consistency, door and stair traversal, and blocking at stair sides), and Megashelter exterior sampling |
-| [world_terrain](test_world_terrain.gd) | v14 terrain and forest generation, fog appearance, visibility during loading, natural weather RNG and save isolation, and [wind](support/wind_contracts.gd) determinism, save/load, a calm first segment, and dust ordering |
+| [world_terrain](test_world_terrain.gd) | v14 terrain and forest generation, a frozen 12 km road fingerprint (quantized to 1 cm so Windows and macOS agree), fog appearance, visibility during loading, natural weather RNG and save isolation, and [wind](support/wind_contracts.gd) determinism, save/load, a calm first segment, and dust ordering |
 | [main_scene_smoke](main_scene_smoke.gd) | Playable production main world, visibility recovery with time and weather frozen during the tutorial, Esc settings routing, and player movement |
 
 world_contracts runs the world-detail checks in [support/world_detail_contracts.gd](support/world_detail_contracts.gd). Feature cells are independent of planning order. Ponds, branches, and parcels stay in their cells and bands and avoid POIs and shoulders. Surface bands carry water level, branch roadbed, and reserved areas. Road fixtures are independent of streaming order. Scatter layer directories are valid, and scatter planning is consistent for a real band. Physical scatter avoids water, sites, shoulders, and seams. Knockdown objects collide only with the RV and record destruction in the ledger.
@@ -64,12 +64,12 @@ On 2026-10-19, cleanup removed 196 tests and moved 1 duplicate entry point to su
 
 ## Execution and CI
 
-Each test runs in a separate Godot process to isolate autoloads and saves. `--fixed-fps 60` disables real-time throttling. Use `-RealTime` for comparison with real-time execution. It leaves the physics Hz, solver, and time_scale as configured.
+Each test runs in a separate Godot process to isolate autoloads and saves. `--fixed-fps 60` disables real-time throttling. Use `--real-time` for comparison with real-time execution. It leaves the physics Hz, solver, and time_scale as configured.
 
-The runner checks the engine version, exit code, nonempty logs, error messages, and `PASS:`. The smoke test requires `WORLD_READY_FOR_PLAY`. The default stops at the first failure. `-KeepGoing` runs the full set and lists all failures, but still stops immediately if import fails or it cannot terminate a timed-out child. The default per-test timeout is 240 seconds. Change it with `-TimeoutSeconds` (slower CI uses 480 seconds). A timeout terminates the test and its child processes. Each run creates its own directory under `.godot/test-logs/` with `results.json`, the test selection, environment, commit and worktree details, timings, and logs.
+The runner checks the engine version, exit code, nonempty logs, error messages, and `PASS:`. The smoke test requires `WORLD_READY_FOR_PLAY`. The default stops at the first failure. `--keep-going` runs the full set and lists all failures, but still stops immediately if import fails or it cannot terminate a timed-out child. The default per-test timeout is 240 seconds. Change it with `--timeout-seconds` (slower CI uses 480 seconds). A timeout terminates the test and its child processes. Each run creates its own directory under `.godot/test-logs/` with `results.json`, the test selection, environment, commit and worktree details, timings, and logs.
 
-`-Suite`, `-StartAt`, `-FailFast`, and `suites.json` are no longer used. If any filter pattern has no matches, the runner fails before launching Godot. `-SmokeOnly` and `-TestFilter` are mutually exclusive.
+If any filter pattern has no matches, the runner fails before launching Godot. `--smoke-only` and `--test-filter` are mutually exclusive.
 
-[GitHub Actions](../.github/workflows/tests.yml) uses one Windows job to self-test the runner, install the pinned Godot, import, and run the core suite with `-KeepGoing -TimeoutSeconds 480`. Pushes to main, PRs, and manual dispatch trigger it. Markdown-only and docs-only changes are skipped, and an update to the same branch cancels the earlier run. The job has a 20-minute limit and uploads diagnostics on failure.
+[GitHub Actions](../.github/workflows/tests.yml) uses one Windows job to self-test the runner, Codex delegation and hooks, install the pinned Godot, import, and run the core suite with `--keep-going --timeout-seconds 480`. Pushes to main, PRs, and manual dispatch trigger it. Markdown-only and docs-only changes are skipped, and a PR update cancels that PR's earlier run, while every push to main gets its own run. The job has a 30-minute limit and uploads diagnostics on failure.
 
 Use the [playground guide](../docs/guides/playgrounds.md) when GPU visuals, game feel, extreme rollovers, or monster groups require manual verification. Manual playgrounds live under `tests/playgrounds/` and are excluded from the runner.

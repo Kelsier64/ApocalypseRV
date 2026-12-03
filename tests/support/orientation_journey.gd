@@ -252,14 +252,34 @@ func step_ready(expected: int) -> bool:
 	return check(await WAIT.until(self, func(): return workshop.step == expected, 5000, true), "Successful native transactions advance workshop step %d" % expected)
 
 func equipment_lesson() -> bool:
+	if not check(await WAIT.until(self, func(): return not tutorial.entry_snapshot.is_empty(), 5000, true),
+		"The equipment lesson captures its settled entry"): return false
+	var captured: Dictionary = tutorial.entry_snapshot
+	for _frame in Engine.physics_ticks_per_second:
+		await physics_frame
+	check(tutorial.entry_snapshot == captured, "An additional stable second preserves the same lesson entrance")
 	if not await pickup("scrapper"): return false
 	if not check(player.enter_equipment_placement(), "Designated machine starts a cancellable preview"): return false
 	player.cancel_equipment_placement()
 	check(select_item(workshop.targets.scrapper) and not workshop.flags.scrapper_placed and workshop.step == 1, "Cancelling placement retains inventory and records no installation")
 	if not await mount("scrapper", Vector3(1.25, 0.5, -2.2)): return false
 	check(workshop.step == 1 and not workshop.flags.workbench_placed, "One machine cannot complete the equipment lesson")
-	if not await pickup("workbench") or not await mount("workbench", Vector3(-1.0, 0.5, 1)): return false
-	return await step_ready(2)
+	var boundary_tick := {"frame": -1}
+	var on_progress := func():
+		if workshop.step == 2 and boundary_tick.frame == -1:
+			boundary_tick.frame = Engine.get_physics_frames()
+	tutorial.progress_changed.connect(on_progress)
+	var mounted := await pickup("workbench") and await mount("workbench", Vector3(-1.0, 0.5, 1))
+	var advanced := mounted and await step_ready(2)
+	tutorial.progress_changed.disconnect(on_progress)
+	if not advanced: return false
+	if not check(boundary_tick.frame >= 0, "Native installation reports the new workshop boundary"): return false
+	var minimum_ticks := ceili(0.5 * Engine.physics_ticks_per_second)
+	while Engine.get_physics_frames() - int(boundary_tick.frame) < minimum_ticks:
+		if not check(tutorial.entry_snapshot.is_empty(), "The next lesson must settle for half a second before capture"): return false
+		await physics_frame
+	return check(await WAIT.until(self, func(): return not tutorial.entry_snapshot.is_empty(), 5000, true),
+		"The next lesson captures its own entrance after settling")
 
 func recycling_lesson() -> bool:
 	var recycler: Item = workshop.item("scrapper")

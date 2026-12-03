@@ -3,6 +3,10 @@ extends SceneTree
 
 const STAGE := preload("res://tests/playgrounds/crawler_encounter_playground.tscn")
 const STEP: SoundEvent = preload("res://assets/audio/events/raker/step.tres")
+
+class SeedSource extends Node:
+	var field: WorldField
+
 var failures: Array[String] = []
 
 
@@ -40,6 +44,7 @@ func run() -> void:
 	await _check_pass("Fog", false)
 	await _check_missed_reveal()
 	await _check_night_schedule()
+	await _check_seeded_crossings()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	if failures.is_empty(): print("PASS: Reverse Crawler calendar, visible crossings, pursuit and lethal contact")
 	quit(0 if failures.is_empty() else 1)
@@ -224,7 +229,6 @@ func _check_night_schedule() -> void:
 	var encounter := CrawlerEncounter.new()
 	stage.encounter = encounter
 	stage.add_child(encounter)
-	encounter.rng.seed = 218
 
 	var windows := _scheduled_nights(42, count)
 	var skipped_night := windows[0] + 1
@@ -265,6 +269,46 @@ func _check_night_schedule() -> void:
 	check(encounter._witnessed and not encounter._night_open, "The daytime fallback spends that chance")
 	Input.action_release("move_forward")
 	stage.free()
+
+
+func _check_seeded_crossings() -> void:
+	var nights := _scheduled_nights(42, 30)
+	var shared_nights := nights.filter(func(night: int) -> bool: return CrawlerEncounter.scheduled_night(45, night))
+	check(not shared_nights.is_empty(), "Both seeds schedule a crossing on the same test night")
+	if shared_nights.is_empty(): return
+	var night: int = shared_nights[0]
+	var first := await _seeded_crossing(42, night)
+	var replay := await _seeded_crossing(42, night)
+	var other_seed := await _seeded_crossing(45, night)
+	var other_night := await _seeded_crossing(42, nights[-1])
+	check(not first.route.is_empty() and not other_seed.route.is_empty() and not other_night.route.is_empty(),
+		"Seeded samples contain real crossing routes")
+	check(first == replay, "The same world and scheduled night reproduce the waits and crossing route")
+	check(first.delay != other_seed.delay and first.route != other_seed.route, "Changing the world seed varies the wait and route")
+	check(first.delay != other_night.delay and first.route != other_night.route, "A new scheduled night has its own wait and route")
+
+
+func _seeded_crossing(world_seed: int, night: int) -> Dictionary:
+	var stage := _stage("Fog")
+	stage.encounter.free()
+	var generator := SeedSource.new()
+	generator.name = "WorldGenerator"
+	generator.field = WorldField.new(world_seed)
+	stage.add_child(generator)
+	var encounter := CrawlerEncounter.new()
+	stage.add_child(encounter)
+	encounter.set_physics_process(false)
+	stage.clock.set_time(night + 2, 12.0)
+	await physics_frame
+	await physics_frame
+	check(encounter._night_available(), "Production initialization opens the seeded night")
+	var delay := encounter._delay
+	encounter._try_crossing(stage.player.camera, stage.player, Vector3.FORWARD * 2.0, null)
+	var route := encounter._route
+	encounter._retry_missed()
+	var sample := {"delay": delay, "route": route, "retry": encounter._delay}
+	stage.free()
+	return sample
 
 
 func _scheduled_nights(seed_value: int, count: int) -> Array[int]:

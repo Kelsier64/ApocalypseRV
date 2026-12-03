@@ -449,12 +449,10 @@ func _grate(at: Vector3, size: Vector2) -> void:
 
 func _table(at: Vector3, size: Vector2) -> void:
 	_append_pieces(Transform3D(Basis.IDENTITY, at), FITTINGS.table(size))
-	_collider(at+Vector3(0, 0.85, 0), Vector3(size.x, 0.12, size.y))
 
 func _bench(at: Vector3, angle: float = 0) -> void:
 	var pose := Transform3D(Basis(Vector3.UP, angle), at)
 	_append_pieces(pose, FITTINGS.bench())
-	_collider(at + Vector3(0, 0.5, 0), Vector3(0.6, 1.0, 2.5), pose.basis)
 
 func _shelf(at: Vector3) -> void:
 	for x in [-0.8, 0.8]:
@@ -479,6 +477,8 @@ func _append_pieces(pose: Transform3D, pieces: Array[Dictionary]) -> void:
 		var batch: MegashelterKit.Batch = _batches[piece.material]
 		if piece.shape == "lathe": FITTINGS.add_lathe(batch, pose, piece)
 		else: batch.add_piece(pose, piece)
+		if piece.get("solid", false):
+			_collider(pose * piece.center, piece.size, pose.basis * piece.basis)
 
 func _entrance_doors() -> void:
 	var assembly := Node3D.new()

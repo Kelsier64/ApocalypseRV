@@ -1,5 +1,7 @@
 extends Node3D
 
+const SIDE_WALL_THICKNESS := 0.19
+const FURNITURE_WALL_GAP := 0.03 # Clear the side skirt as well as the wall.
 const Parts = preload("res://world/roadside_pois/mile_end/station_parts.gd")
 const DISPENSER = preload("res://world/roadside_pois/mile_end/dispenser.glb")
 
@@ -28,7 +30,7 @@ func _shop(p: Parts, half: float, depth: float, accent: String, rng: RandomNumbe
 	p.box("Slab", Vector3(0, 0.025, z), Vector3(2 * half + 0.34, 0.12, depth + 0.32), "stone", true)
 	p.box("Roof", Vector3(0, 3.30, z), Vector3(2 * half + 0.65, 0.21, depth + 0.7), "tar", true)
 	for x in [-half, half]:
-		p.box("BlockWall", Vector3(x, 1.65, z), Vector3(0.19, 3.30, depth), "cream", true)
+		p.box("BlockWall", Vector3(x, 1.65, z), Vector3(SIDE_WALL_THICKNESS, 3.30, depth), "cream", true)
 		p.box("SideSkirt", Vector3(x, 0.32, z), Vector3(0.23, 0.64, depth), accent)
 		p.box("Flashing", Vector3(x, 3.23, z), Vector3(0.31, 0.25, depth + 0.7), accent)
 	# Door centres are - 1.7 at the front and + 1.25 at the rear.
@@ -117,21 +119,27 @@ func _furnish(half: float, depth: float, use: Use, show_meshes: bool) -> void:
 	p.box("TillDisplay", counter + Vector3(0, 1.32, 0.75), Vector3(0.24, 0.07, 0.03), "glass")
 	_loot(layout, "CounterStock", counter + Vector3(0, 1.30, -0.45), 0.50, preload("res://world/loot_tables/rations.tres"))
 	var bay := Vector3(half - 1.25, 0, -depth * 0.52)
+	var inside_wall := half - SIDE_WALL_THICKNESS * 0.5 - FURNITURE_WALL_GAP
 	match use:
 		Use.STORE:
+			var shelf_width := 2.72
+			var board_width := shelf_width - 0.10
+			bay.x = inside_wall - shelf_width * 0.5
 			var fridge := Vector3(-half + 0.78, 0, -depth + 0.71)
 			p.box("Cooler", fridge + Vector3.UP * 1.11, Vector3(1.12, 2.05, 0.90), "cream", true)
 			p.box("CoolerDoor", fridge + Vector3(0, 1.32, 0.46), Vector3(0.92, 1.34, 0.04), "glass")
 			for y: float in [0.32, 0.38, 0.44]:
 				p.box("CoolerVent", fridge + Vector3(0, y, 0.46), Vector3(0.83, 0.021, 0.03), "steel")
-			for x: float in [-1.32, 1.32]:
+			for x: float in [-shelf_width * 0.5 + 0.04, shelf_width * 0.5 - 0.04]:
 				p.box("ShelfEnd", bay + Vector3(x, 0.91, 0), Vector3(0.08, 1.66, 0.75), "green", true)
 			for y: float in [0.26, 0.91, 1.57]:
-				p.box("RetailShelf", bay + Vector3.UP * y, Vector3(2.72, 0.07, 0.74), "cream", true)
-				p.box("ShelfLip", bay + Vector3(0, y, 0.38), Vector3(2.72, 0.09, 0.04), "red")
+				p.box("RetailShelf", bay + Vector3.UP * y, Vector3(board_width, 0.07, 0.74), "cream", true)
+				p.box("ShelfLip", bay + Vector3(0, y, 0.38), Vector3(board_width, 0.09, 0.04), "red")
 			_loot(layout, "ShelfStock", bay + Vector3(0.65, 1.82, 0), 0.78, preload("res://world/loot_tables/market_snacks.tres"))
 		Use.WORKSHOP:
-			p.table(bay, 2.75, 1.08, 1.03, "wood")
+			var bench_width := 2.75
+			bay.x = inside_wall - bench_width * 0.5
+			p.table(bay, bench_width, 1.08, 1.03, "wood")
 			p.box("ToolRail", Vector3(half - 0.15, 1.72, bay.z), Vector3(0.11, 0.13, 2.15), "steel")
 			for i in range(4):
 				p.box("Hook", Vector3(half - 0.24, 1.65, bay.z - 0.8 + i * 0.38), Vector3(0.13, 0.20, 0.04), "steel")

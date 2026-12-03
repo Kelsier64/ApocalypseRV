@@ -5,7 +5,7 @@
   "chase_take": "cabin",
   "seed": 42,
   "distance": 393,
-  "start": { "s": 359.18, "lateral": -2.55, "rotation": [2.14, -2.87, 5.91], "height": 0.327 },
+  "start": { "s": 359.208, "lateral": -2.582, "rotation": [2.27, -4.86, 4.89], "height": 0.384 },
   "hour": 15,
   "weather": [0, 0, 0.7],
   "engine": false,
@@ -13,14 +13,14 @@
   "eyes_closed": true,
   "crash_car": { "s": 365, "lateral": -0.3, "yaw": 90 },
   "panels": { "front": 33.6, "roof_2": 0 },
-  "cabin": { "position": [0.65, 0.7, 3.75], "look": [0.65, 0.16, 2.55], "roof": "roof_2" },
+  "cabin": { "position": [0.75, 0.95, 4.85], "look": [0.75, 0.16, 3.65], "roof": "roof_2" },
   "cut_away": { "back": 12, "side": -5, "up": 4, "aim_up": 1.5, "fov": 64 },
   "timeline": [
     { "at": 0, "do": "wind", "tier": 0 },
-    { "at": 0, "do": "giant", "s": 355.5, "lateral": 5.1, "fade": false },
+    { "at": 0, "do": "giant", "s": 355.5, "lateral": 5.1, "walk_speed": 0.66, "fade": false },
     { "at": 0.85, "do": "eyes", "open": true, "seconds": 0.75 },
+    { "at": 0.85, "do": "giant_wake" },
     { "at": 1.7, "do": "gaze", "target": "giant", "up": 9.0, "seconds": 0.95 },
-    { "at": 2.25, "do": "giant_wake" },
     { "at": 15.5, "do": "end" }
   ]
 }

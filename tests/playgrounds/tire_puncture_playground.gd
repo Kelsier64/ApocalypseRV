@@ -80,7 +80,10 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(rv): return
 	camera.global_position = rv.global_position + Vector3(11, 6, -14)
 	camera.look_at(rv.global_position + Vector3(0, 0, -3))
-	label.text = "Tire Puncture Test | F6 Auto-Drive Over Spike Strip | 1–4 Puncture Individual Tires | R Reset\nW/S Throttle/Brake · A/D Steer · Space Handbrake · Z Reverse · X Forward\n%.0f km/h | %s\nFront Left %.0f  Front Right %.0f  Rear Left %.0f  Rear Right %.0f" % [rv.road_speed() * 3.6, rv.tire_warning(), rv.wheel_health[0], rv.wheel_health[1], rv.wheel_health[2], rv.wheel_health[3]]
+	var wheel_readout := PackedStringArray()
+	for slot in TireDynamics.NAMES.size():
+		wheel_readout.append("%s %.0f" % [TireDynamics.NAMES[slot], rv.wheel_health[slot]])
+	label.text = "Tire Puncture Test | F6 Auto-Drive Over Spike Strip | 1–4 Puncture Individual Tires | R Reset\nW/S Throttle/Brake · A/D Steer · Space Handbrake · Z Reverse · X Forward\n%.0f km/h | %s\n%s" % [rv.road_speed() * 3.6, rv.tire_warning(), "  ".join(wheel_readout)]
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo: return

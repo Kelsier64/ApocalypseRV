@@ -12,7 +12,7 @@ Barrel height 1 m, diameter approximately 0.65918 m, total standing height appro
 
 ## Production and Re-export
 
-The following scripts assume execution within an already opened Blender session, through **Blender MCP `execute_blender_code`** input: they depend on `BARREL_MAN_AUTHORING` scene and existing scenes coexisting, not yet rewritten into a standalone batch-executable version. This is an exception for this asset. New assets prioritize using interface-less scripts based on [3D Scene skill](../../.claude/skills/apocalypse-rv-3d-scenes/SKILL.md). Model creation only runs once in a clean new work scene. Subsequent animation and rendering scripts can be rerun.
+The following scripts require a live Blender session through **Blender MCP `execute_blender_code`**. They depend on `BARREL_MAN_AUTHORING` and the existing scenes being open together. For new assets, follow the background Blender workflow in the 3D scenes skill for [Claude](../../.claude/skills/apocalypse-rv-3d-scenes/SKILL.md#blender) or [Codex](../../.codex/skills/apocalypse-rv-3d-scenes/SKILL.md#blender). Run model creation once in a clean work scene. You can rerun the animation and rendering scripts.
 
 1. [build_model.py](build_model.py): Create and merge anatomical meshes, UV, baking, skinning. This script creates a new scene, save your own modifications before rerunning.
 2. [optimize_model.py](optimize_model.py): Reduce polygon count on static mesh to game budget, correct sole. Has executed marker to avoid repeated reduction.

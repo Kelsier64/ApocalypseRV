@@ -16,8 +16,9 @@ func _run() -> void:
 	seed(27)
 	await _check_room(true)
 	await _check_room(false)
+	await _check_baked_search()
 	await _check_fixed_item_detour()
-	if failures.is_empty(): print("PASS: bunker Raker sight, last-seen search, outdoor detection and fixed Item detours")
+	if failures.is_empty(): print("PASS: bunker Raker sight, last-seen search with baked navigation, outdoor detection and fixed Item detours")
 	quit(int(not failures.is_empty()))
 
 func _check_room(indoor: bool) -> void:
@@ -77,6 +78,11 @@ func _check_room(indoor: bool) -> void:
 	var movement := raker.global_position - start
 	_check(moved and movement.z > 0.0 and absf(movement.x) < movement.z,
 		"The Raker moves towards the last seen point while the hidden player is to its right (movement %s)" % movement)
+	var barrier := _box(viewport, StaticBody3D.new(), raker.global_position + Vector3(0, 2, 0.8), Vector3(distance, 4, 0.2))
+	var recovered := await TestWait.until(self, func() -> bool: return raker.stuck_cooldown_timer > 0.0, 3000, true)
+	_check(recovered and raker.contact_approach_velocity.z > 0.0,
+		"A blocked last-seen approach triggers recovery toward the remembered point")
+	barrier.queue_free()
 	var arrived := await TestWait.until(self, func() -> bool: return raker._sight_search_remaining >= 0.0, 5000, true)
 	_check(arrived and raker.global_position.distance_to(last_seen) <= raker.nav_target_desired_distance + 0.1,
 		"The local search starts near the remembered point")
@@ -100,6 +106,62 @@ func _check_room(indoor: bool) -> void:
 	viewport.queue_free()
 	await process_frame
 
+func _check_baked_search() -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var region := NavigationRegion3D.new()
+	var mesh := NavigationMesh.new()
+	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	region.navigation_mesh = mesh
+	viewport.add_child(region)
+	_box(region, StaticBody3D.new(), Vector3.DOWN * 0.5, Vector3(12, 1, 14))
+	# A low divider blocks travel but permits sight into the other room.
+	# It joins a full-height wall, leaving a single L-shaped detour at its end.
+	const DIVIDER_END := 2.5
+	var divider_length := DIVIDER_END + 3.0
+	_box(region, StaticBody3D.new(), Vector3(0, 0.35, DIVIDER_END - divider_length * 0.5), Vector3(0.4, 0.7, divider_length))
+	_box(region, StaticBody3D.new(), Vector3(0, 2, -3), Vector3(12, 4, 0.35))
+	region.bake_navigation_mesh(false)
+	var map := region.get_navigation_map()
+	var start := Vector3(-3, 0, 0)
+	var last_seen := Vector3(3, 0, 0)
+	var published := await TestWait.until(self, func():
+		return NavigationServer3D.map_get_iteration_id(map) > 0 \
+			and NavigationServer3D.map_get_closest_point_owner(map, start) == region.get_region_rid(), 5000, true)
+	if not published:
+		_check(false, "Baked fixture publishes its navigation region")
+		viewport.queue_free()
+		return
+	var route := NavigationServer3D.map_get_path(map, start, last_seen, true)
+	_check(route.size() > 2 and Array(route).any(func(point: Vector3): return point.z > DIVIDER_END),
+		"Baked navigation has a detour around the divider: %s" % [route])
+	var raker := RAKER.instantiate() as Raker
+	BunkerContent.configure_monster(raker)
+	raker.position = start
+	var player := CharacterBody3D.new()
+	player.position = last_seen
+	player.add_to_group(Groups.PLAYER)
+	viewport.add_child(player)
+	viewport.add_child(raker)
+	raker.is_idle = true
+	raker.idle_timer = raker.sight_memory_time
+	var sees_player := await TestWait.until(self, func(): return raker.current_combat_target.get("node") == player, 3000, true)
+	_check(sees_player and is_instance_valid(raker.nav_agent), "Bunker Raker spots the player across the low divider with its real navigation agent")
+	player.position = Vector3(3, 0, -5)
+	await _ticks(2)
+	var trace := {"crossed": false, "hidden": true}
+	var reached := await TestWait.until(self, func() -> bool:
+		trace.hidden = trace.hidden and raker.current_combat_target.is_empty()
+		trace.crossed = trace.crossed or (raker.position.x >= 0.0 and raker.position.z > DIVIDER_END)
+		return raker._sight_search_remaining >= 0.0, 5000, true)
+	_check(trace.crossed and trace.hidden, "The Raker goes around the divider without reacquiring the hidden player")
+	_check(reached and raker._sight_search_origin.distance_to(last_seen) <= raker.nav_target_desired_distance + 0.1,
+		"Raker navigates to the last seen point and starts a local search")
+	viewport.queue_free()
+	await process_frame
+
+
 func _check_fixed_item_detour() -> void:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
@@ -122,20 +184,35 @@ func _check_fixed_item_detour() -> void:
 		"The first detour uses the supported side of a fixed Item")
 	cargo.queue_free()
 	await _ticks(2)
+	for fixed_first: bool in [false, true]:
+		var first := Item.new()
+		first.is_fixed = fixed_first
+		first.freeze = true
+		_box(viewport, first, Vector3(3, 1, 0), Vector3(1.2, 1.5, 1.25))
+		var second := Item.new()
+		second.is_fixed = not fixed_first
+		second.freeze = true
+		_box(viewport, second, first.position, Vector3(1.2, 1.5, 1.25))
+		await _ticks(2)
+		raker.item_detour.direction(raker, goal, Vector3.RIGHT)
+		_check(raker.item_detour.active, "Fixed cargo triggers a detour with overlapping loose cargo (fixed first: %s)" % fixed_first)
+		first.queue_free()
+		second.queue_free()
+		await _ticks(2)
 	_check(raker.item_detour.direction(raker, goal, Vector3.RIGHT) == Vector3.RIGHT and not raker.item_detour.active,
 		"Removing the Item immediately restores the original route")
 	floor.queue_free()
 	viewport.queue_free()
 	await process_frame
 
-func _box(viewport: SubViewport, body: CollisionObject3D, center: Vector3, size: Vector3) -> CollisionObject3D:
+func _box(parent: Node, body: CollisionObject3D, center: Vector3, size: Vector3) -> CollisionObject3D:
 	var bounds := BoxShape3D.new()
 	bounds.size = size
 	var collider := CollisionShape3D.new()
 	collider.shape = bounds
 	body.add_child(collider)
 	body.position = center
-	viewport.add_child(body)
+	parent.add_child(body)
 	return body
 
 func _ticks(count: int) -> void:

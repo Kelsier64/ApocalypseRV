@@ -73,7 +73,7 @@ static func forest_valid(field: WorldField, point: Vector3) -> bool:
 	var nearby := 0
 	var band := floori(-point.z / field.profile.chunk_length)
 	for neighbour in [band - 1, band, band + 1]:
-		var trees := ForestScenery.trees(field, neighbour)
+		var trees := ForestScenery.planned_trees(field, neighbour)
 		for index in range(trees.size()):
 			if field.destroyed_trees.has(TreeImpact.forest_id(neighbour, index)): continue
 			var tree: Dictionary = trees[index]

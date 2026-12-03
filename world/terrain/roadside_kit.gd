@@ -1,6 +1,7 @@
 extends RefCounted
 class_name RoadsideKit
 ## Shared primitive art modules; replace individual meshes without changing placement.
+const MAX_CACHED_MESHES := 256
 static var materials: Dictionary = {}
 static var meshes: Dictionary = {}
 static var scenes: Dictionary = {}
@@ -43,6 +44,7 @@ static func part(parent: Node3D, size: Vector3, position: Vector3, color: Color,
 			var box := BoxMesh.new()
 			box.size = size
 			mesh = box
+		if meshes.size() >= MAX_CACHED_MESHES: meshes.erase(meshes.keys()[0])
 		meshes[key] = mesh
 	var instance := MeshInstance3D.new()
 	instance.mesh = meshes[key]

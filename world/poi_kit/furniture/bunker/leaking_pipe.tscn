@@ -3,55 +3,18 @@
 [ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
 [ext_resource type="Script" path="res://world/poi_kit/furniture/bunker/bunker_facility_prop.gd" id="fixture"]
 [ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/leaking_pipe.res" id="pipe_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/pipe_casting.res" id="pipe_casting"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/loose_band.res" id="loose_band"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/falling_clamp.res" id="falling_clamp"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/water_drop.res" id="water_drop"]
 
 [sub_resource type="Resource" id="placement"]
 script = ExtResource("placement")
 type = 2
 bounds = AABB(-0.27, 0, -0.08, 0.54, 0.2, 0.171)
 
-[sub_resource type="StandardMaterial3D" id="housing_material"]
-albedo_color = Color(0.24, 0.29, 0.27, 1)
-metallic = 0.37
-roughness = 0.72
-
-[sub_resource type="BoxMesh" id="housing"]
-material = SubResource("housing_material")
-size = Vector3(0.19, 0.2, 0.045)
-
 [sub_resource type="BoxShape3D" id="housing_shape"]
 size = Vector3(0.19, 0.2, 0.045)
-
-[sub_resource type="CylinderMesh" id="pipe"]
-material = SubResource("housing_material")
-top_radius = 0.080
-bottom_radius = 0.080
-height = 0.54
-radial_segments = 8
-rings = 0
-
-[sub_resource type="StandardMaterial3D" id="collar_material"]
-albedo_color = Color(0.31, 0.21, 0.14, 1)
-metallic = 0.48
-
-[sub_resource type="BoxMesh" id="collar"]
-material = SubResource("collar_material")
-size = Vector3(0.11, 0.13, 0.008)
-
-[sub_resource type="BoxMesh" id="clamp"]
-material = SubResource("collar_material")
-size = Vector3(0.095, 0.028, 0.055)
-
-[sub_resource type="StandardMaterial3D" id="water_material"]
-albedo_color = Color(0.24, 0.39, 0.37, 1)
-metallic = 0.34
-roughness = 0.15
-
-[sub_resource type="SphereMesh" id="drop"]
-material = SubResource("water_material")
-radius = 0.018
-height = 0.052
-radial_segments = 8
-rings = 4
 
 [sub_resource type="Gradient" id="damp_edge"]
 offsets = PackedFloat32Array(0, 0.68, 1)
@@ -70,17 +33,11 @@ metadata/placement = SubResource("placement")
 metadata/mount_height = 1.92
 
 [node name="Housing" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.1, -0.0575)
-mesh = SubResource("housing")
+mesh = ExtResource("pipe_casting")
 
 [node name="HousingCollision" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.1, -0.0575)
 shape = SubResource("housing_shape")
-
-[node name="Pipe" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.1, 0.005)
-rotation = Vector3(0, 0, 1.5707963)
-mesh = SubResource("pipe")
 
 [node name="PipeCollision" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0.1, 0.005)
@@ -89,7 +46,7 @@ shape = ExtResource("pipe_shape")
 
 [node name="Collar" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0.07, 0.075)
-mesh = SubResource("collar")
+mesh = ExtResource("loose_band")
 
 [node name="Outlet" type="Marker3D" parent="."]
 position = Vector3(0, 0.025, 0.112)
@@ -99,13 +56,13 @@ position = Vector3(0, 0, 0.13)
 
 [node name="Clamp" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0, 0)
-mesh = SubResource("clamp")
+mesh = ExtResource("falling_clamp")
 visible = false
 cast_shadow = 0
 
 [node name="Drop" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0, 0)
-mesh = SubResource("drop")
+mesh = ExtResource("water_drop")
 visible = false
 cast_shadow = 0
 

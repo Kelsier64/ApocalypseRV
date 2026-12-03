@@ -179,7 +179,9 @@ func _reset_fall() -> void:
 	_incoming_angular_velocity = Vector3.ZERO
 
 func begin_world_transfer() -> void:
+	var height := _fall_height()
 	_reset_fall()
+	_restored_fall_height = height
 	super.begin_world_transfer()
 
 func confirm_placement(pose: Transform3D, parent: Node3D, support: Node3D = null) -> void:
@@ -190,9 +192,12 @@ func prepare_pickup() -> void:
 	_reset_fall()
 	super.prepare_pickup()
 
+func _fall_height() -> float:
+	return maxf(0.0, _fall_peak_y - global_position.y) if _fall_sampled else _restored_fall_height
+
 func capture_service_state() -> Dictionary:
 	if freeze or is_fixed or not _can_ignite(): return {}
-	var height := maxf(0.0, _fall_peak_y - global_position.y) if _fall_sampled else _restored_fall_height
+	var height := _fall_height()
 	return {"fall_height": height} if height > 0.0 else {}
 
 func restore_service_state(state: Dictionary) -> void:
