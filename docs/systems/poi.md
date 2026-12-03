@@ -97,6 +97,10 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - **Floor power.** Each of the first two floors has one standby generator. Placement prefers a mechanical hall, then a workshop, then another room with a clear approach. Press E holding a standard or large battery or a full Gasoline Can to consume it. Each previously unlit fixture has a seeded 30% chance of remaining broken. Working fixtures retain their flicker rules. [Facility settings](../../world/instances/bunker_facility_settings.tres)
 - **Facility life.** Some lit fixtures have intermittent dips and outages. Ventilation fans sit in passages and rooms that need circulation. PA speakers serve the entrance, corridors, and shared rooms. Terminals sit in guard, medical, and command areas, with illuminated displays in lit rooms. Leaking pipes appear in storage and maintenance areas, with drips and shallow cosmetic puddles.
 
+Steam vents hiss before discharging. Lower-floor pools slow movement and change footfalls to splashes. Restoring power energizes pools on that floor. Hanging live ends spark independently of the standby generators. Venting steam and falling rubble dust publish spatial indoor noise. Contact damage uses the player's injury system. [Hazard tuning](../../world/instances/bunker_hazard_settings.tres)
+
+Bunker layout v4 records up to one retired loop in `collapses`. Its sockets remain unavailable for service doors. Active links determine map connections, patrol neighbors and loot depth. The spanning tree reaches every room. Reentry restores the retired link record and reconstructs hazards from the saved seed. Perimeter hazards reserve a clear bypass during content placement. [Layout](../../world/instances/interior_layout.gd) · [Placement](../../world/instances/bunker_hazard_placement.gd)
+
 ### Maintenance stairs and unlit hall
 
 - The Megashelter ground floor and some bunkers have a service door. A bunker seed must pass a one-in-three check. Both entrances require an unused socket with a viable landing and path from the entry.

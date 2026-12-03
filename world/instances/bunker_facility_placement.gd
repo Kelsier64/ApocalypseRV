@@ -33,7 +33,7 @@ static func furnish(room: PoiRoom, bunker_seed: int, room_id: String) -> Array[B
 		var fixture := scene.instantiate() as Node3D
 		var data := Rules.data_for(fixture)
 		var height: float = fixture.get_meta(&"mount_height")
-		var candidates := _wall_poses(geometry, data, height)
+		var candidates := wall_poses(geometry, data, height)
 		while not candidates.is_empty():
 			var pose: Transform3D = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
 			if not Rules.placement_issues(data, pose, geometry, CONTACT, PENETRATION, FACING_TOLERANCE).is_empty():
@@ -79,7 +79,7 @@ static func place_generator(rooms: Array[PoiRoom], bunker_seed: int, floor_index
 		for fixture in furnishings.get_children():
 			if fixture is BunkerFacilityProp and fixture.kind == BunkerFacilityProp.Kind.PIPE:
 				geometry.obstacles.append(fixture.drop_clearance(furnishings.transform * fixture.transform))
-		var poses := _wall_poses(geometry, data, geometry.floor_y)
+		var poses := wall_poses(geometry, data, geometry.floor_y)
 		while not poses.is_empty():
 			var wall: Transform3D = poses.pop_at(rng.randi_range(0, poses.size() - 1))
 			for setback: float in [0.18, 0.45, 0.8, 0.08]:
@@ -100,7 +100,7 @@ static func _generator_priority(room: PoiRoom) -> int:
 	return 2
 
 
-static func _wall_poses(room: Rules.RoomGeometry, data: PoiFurniturePlacement, height: float) -> Array[Transform3D]:
+static func wall_poses(room: Rules.RoomGeometry, data: PoiFurniturePlacement, height: float) -> Array[Transform3D]:
 	var poses: Array[Transform3D] = []
 	var half := room.footprint * 0.5
 	for wall in room.walls:

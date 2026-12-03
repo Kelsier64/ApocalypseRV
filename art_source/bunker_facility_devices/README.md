@@ -9,6 +9,10 @@
 | 終端螢幕 | 弧面玻璃藏在雙層邊框後方。`Display` 使用場景內的螢幕材質，亮房與暗房沿用各自的發光設定。 |
 | 漏水管 | 兩段法蘭夾住墊圈，管鞍固定在背板上。`Collar` 的開口束帶可以上下移動；`Clamp` 的 U 形管夾在落地時平放。 |
 
+## Environmental hazards
+
+Run the Blender builder and Godot packer below with `-- steam_pipe broken_cable hanging_wire collapse` to rebuild the four hazards. The cable export includes the shallow pool and contact ripples. The pipe and broken concrete use their authored mesh for static collision. Electrical housings have box collision and the exposed leads use contact damage. Run `python art_source/bunker_facility_devices/hazard_audio.py` to regenerate the five original mono spot effects.
+
 ## Standby generator
 
 The floor unit shares the junction box enamel, cast iron and zinc finishes. Its runner-mounted tray supports the engine, finned alternator, battery hatch and tank. To rebuild only this unit, pass `-- generator` as the final arguments to Blender and to the Godot pack script. The packer writes the standby generator mesh and collision in the same directories as the wall devices.

@@ -19,6 +19,11 @@ func _init(interior: Node3D, positions: RandomNumberGenerator) -> void:
 	map = interior.navigation.get_navigation_map()
 	space = interior.get_world_3d().direct_space_state
 	start = interior.navigation_anchor(0)
+	for hazard: BunkerHazard in interior.hazards:
+		if hazard.kind == BunkerHazard.Kind.COLLAPSE: continue
+		var room := hazard.get_parent() as PoiRoom
+		occupied.append(room.global_transform * hazard.bypass_box(hazard.transform))
+		occupied.append(hazard.global_transform * hazard.exposure)
 
 
 func item_pose(index: int, item: Item, furniture_allowed: bool) -> Variant:

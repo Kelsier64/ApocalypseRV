@@ -13,6 +13,10 @@ const COLLIDERS := {
 	"pipe": ["leaking_pipe", Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, 0.1, 0.005))],
 }
 const PARTS := {
+	"steam_pipe": ["SteamPipe"],
+	"broken_cable": ["BrokenCable", "StandingWater"],
+	"hanging_wire": ["HangingWire"],
+	"collapse": ["Collapse"],
 	"generator": ["StandbyGenerator"],
 	"fan": ["FanCase", "FanRotor"],
 	"speaker": ["SpeakerCase", "SpeakerLamp"],
@@ -37,8 +41,18 @@ func _initialize() -> void:
 		finish.resource_name = entry[0]
 		finish.albedo_color = Color(entry[2])
 		finishes[entry[0]] = finish
+	finishes["Concrete"] = preload("res://world/poi_kit/materials/bunker/v2/concrete.tres")
+	var fracture := (finishes.Concrete as Material).duplicate() as StandardMaterial3D
+	fracture.albedo_color = fracture.albedo_color.lightened(0.16)
+	finishes["Fracture"] = fracture
 	finishes.Water.albedo_texture = null
 	finishes.Water.roughness = 0.14
+	var pool := finishes.Water.duplicate() as StandardMaterial3D
+	pool.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pool.albedo_color = Color(0.15, 0.23, 0.22, 0.54)
+	pool.metallic = 0.16
+	pool.roughness = 0.09
+	finishes["Pool"] = pool
 	finishes.Wet.roughness = 0.27
 	var amber := StandardMaterial3D.new()
 	amber.albedo_color = Color("c57f42")
@@ -75,6 +89,11 @@ func _pack(device: String, finishes: Dictionary) -> bool:
 				scene.free()
 				return false
 			mesh.surface_set_material(index, finishes[slot])
+		if device in ["steam_pipe", "collapse"]:
+			var shape := mesh.create_trimesh_shape()
+			if ResourceSaver.save(shape, COLLISION + device + ".res", ResourceSaver.FLAG_COMPRESS) != OK:
+				scene.free()
+				return false
 		if ResourceSaver.save(mesh, OUTPUT + part.to_snake_case() + ".res", ResourceSaver.FLAG_COMPRESS) != OK:
 			scene.free()
 			return false

@@ -18,6 +18,7 @@ var exit_door: PoiEntrance
 var link_doors: Dictionary = {}
 var link_return_transforms: Dictionary = {}
 var navigation: NavigationRegion3D
+var hazards: Array[BunkerHazard] = []
 var facility: BunkerFacility
 var noise: IndoorNoise
 var generators: Array[BunkerGenerator] = [] # Indexed by floor, starting at the entrance.
@@ -88,7 +89,8 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			BUNKER_FURNITURE.furnish(room, int(layout.seed), str(data.id))
 			facility_sources.append_array(BUNKER_FACILITY_PLACEMENT.furnish(room, int(layout.seed), str(data.id)))
 		for socket in room.get_node("DoorSockets").get_children():
-			if not InteriorLayout.used(layout, i, str(socket.socket_id)): _seal(room, socket)
+			if not InteriorLayout.used(layout, i, str(socket.socket_id)) and not InteriorLayout.collapsed(layout, i, str(socket.socket_id)):
+				_seal(room, socket)
 		if profile_id == &"megashelter": room.call("finish_sealed_sockets", data.connections)
 		if i % 4 == 3:
 			await get_tree().process_frame
@@ -102,6 +104,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 				return false
 			generators.append(generator)
 			generator.started.connect(_start_floor_power.bind(level))
+		preload("res://world/instances/bunker_hazard_placement.gd").furnish(self)
 	_add_exit()
 	var mesh := NavigationMesh.new()
 	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
@@ -159,7 +162,16 @@ func _start_floor_power(level: int) -> void:
 	noise.emit_noise(generators[level].global_position, noise.rules.generator_loudness)
 	refresh_bunker_darkness(level)
 
+func water_at(feet: Vector3) -> BunkerHazard:
+	for hazard in hazards:
+		if hazard.kind == BunkerHazard.Kind.WATER and hazard.wets(hazard.to_local(feet)): return hazard
+	return null
+
 func _light_floor(level: int) -> void:
+	for hazard in hazards:
+		if hazard.kind == BunkerHazard.Kind.WATER and hazard.floor_index == level:
+			hazard.powered = true
+			hazard.advance()
 	for room in rooms:
 		if floor_at(room.global_position) == level and BunkerLighting.is_dark(room):
 			BunkerLighting.restore_power(room, int(layout.seed), facility.settings.broken_lamp_chance)

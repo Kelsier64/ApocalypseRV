@@ -17,7 +17,7 @@ static func choose(inside: Node3D) -> Dictionary:
 		if InteriorLayout.definition(inside.layout, i, inside.profile).role != &"ordinary": continue
 		for socket: PoiDoorSocket in inside.rooms[i].get_node("DoorSockets").get_children():
 			var id := str(socket.socket_id)
-			if not InteriorLayout.used(inside.layout, i, id):
+			if not InteriorLayout.used(inside.layout, i, id) and not InteriorLayout.collapsed(inside.layout, i, id):
 				candidates.append({"room": i, "socket": id})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed

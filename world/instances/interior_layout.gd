@@ -2,6 +2,7 @@ extends RefCounted
 class_name InteriorLayout
 ## Pure socket-frontier growth. A saved manifest is authoritative, never rerolled.
 const VERSION := 3
+const BUNKER_VERSION := 4
 const PROFILE = preload("res://world/instances/catalog/bunker.tres")
 
 static func generate(seed_value: int, count := 0, profile: InteriorProfile = PROFILE, floors := 0) -> Dictionary:
@@ -33,7 +34,20 @@ static func generate(seed_value: int, count := 0, profile: InteriorProfile = PRO
 			_try_stairs(data, port, profile, rng)
 		# A failed port has tried every enabled room/socket. Other ports stay live.
 		for added in range(previous, data.rooms.size()): frontier.append_array(_ports(data, added, profile))
+	var tree_links: int = data.links.size()
 	_close_loops(data, profile)
+	if profile.profile_id == &"bunker":
+		data.version = BUNKER_VERSION
+		data.collapses = []
+		# Frontier growth already connects every room. Only retire a redundant
+		# link added by the loop pass, preserving the entire spanning tree.
+		if data.links.size() > tree_links:
+			var index := rng.randi_range(tree_links, data.links.size() - 1)
+			var link: Dictionary = data.links.pop_at(index)
+			data.edges.remove_at(index)
+			data.rooms[link.a].connections.erase(link.sa)
+			data.rooms[link.b].connections.erase(link.sb)
+			data.collapses.append(link)
 	return data
 
 static func floor_count(data: Dictionary) -> int:
@@ -143,6 +157,11 @@ static func _link(data: Dictionary, a: int, sa: String, b: int, sb: String) -> v
 	data.rooms[a].connections.append(sa)
 	data.rooms[b].connections.append(sb)
 
+static func collapsed(data: Dictionary, index: int, socket: String) -> bool:
+	for link: Dictionary in data.get("collapses", []):
+		if (link.a == index and link.sa == socket) or (link.b == index and link.sb == socket): return true
+	return false
+
 static func used(data: Dictionary, index: int, socket: String) -> bool:
 	return socket in data.rooms[index].connections
 
@@ -188,7 +207,10 @@ static func distances(data: Dictionary, from := 0) -> Array[float]:
 
 static func validate(value: Variant, profile: InteriorProfile = PROFILE) -> String:
 	if not value is Dictionary or not value.has_all(["version", "profile", "seed", "target_rooms", "target_floors", "floor_spacing", "rooms", "links", "edges"]): return "layout fields"
-	if value.version != VERSION or value.profile != str(profile.profile_id) or not value.seed is int: return "layout version"
+	var bunker := profile.profile_id == &"bunker"
+	if value.version != (BUNKER_VERSION if bunker else VERSION) or value.profile != str(profile.profile_id) or not value.seed is int: return "layout version"
+	if bunker and (not value.get("collapses") is Array or value.collapses.size() > 1): return "layout collapses"
+	if not bunker and value.has("collapses"): return "layout collapses"
 	if not value.target_rooms is int or value.target_rooms < 1 or value.target_rooms > InteriorProfile.MAX_SUPPORTED_ROOMS or not value.target_floors is int or value.target_floors < 1 or value.target_floors > 3: return "layout budget"
 	if not (value.floor_spacing is float or value.floor_spacing is int) or not is_finite(value.floor_spacing) or value.floor_spacing <= 0: return "floor spacing"
 	if not value.rooms is Array or value.rooms.is_empty() or value.rooms.size() > value.target_rooms or not value.links is Array or value.links.size() > 300 or not value.edges is Array: return "layout size"
@@ -210,13 +232,17 @@ static func validate(value: Variant, profile: InteriorProfile = PROFILE) -> Stri
 		partial.rooms.append(room)
 		connections.append([])
 	var edges: Array = []
-	for link in value.links:
+	var claimed := connections.duplicate(true)
+	for link in value.links + value.get("collapses", []):
 		if not link is Dictionary or not link.get("a") is int or not link.get("b") is int or not link.get("sa") is String or not link.get("sb") is String: return "link fields"
 		if link.a < 0 or link.b <= link.a or link.b >= value.rooms.size(): return "link indices"
 		var da := definition(value, link.a, profile).describe()
 		var db := definition(value, link.b, profile).describe()
-		if not da.sockets.has(link.sa) or not db.sockets.has(link.sb) or link.sa in connections[link.a] or link.sb in connections[link.b]: return "link socket"
+		if not da.sockets.has(link.sa) or not db.sockets.has(link.sb) or link.sa in claimed[link.a] or link.sb in claimed[link.b]: return "link socket"
 		if not _compatible(da.sockets[link.sa], db.sockets[link.sb]) or not _aligned(value.rooms[link.a].transform * da.sockets[link.sa].transform, value.rooms[link.b].transform * db.sockets[link.sb].transform): return "link alignment"
+		claimed[link.a].append(link.sa)
+		claimed[link.b].append(link.sb)
+		if edges.size() == value.links.size(): continue
 		connections[link.a].append(link.sa)
 		connections[link.b].append(link.sb)
 		edges.append(Vector2i(link.a, link.b))
@@ -227,7 +253,7 @@ static func validate(value: Variant, profile: InteriorProfile = PROFILE) -> Stri
 	if value.has("stair_access"):
 		var access: Variant = value.stair_access
 		if profile.profile_id != &"bunker" or not access is Dictionary or not access.get("room") is int or not access.get("socket") is String: return "stair access fields"
-		if access.room <= 0 or access.room >= value.rooms.size() or access.socket in connections[access.room]: return "stair access location"
+		if access.room <= 0 or access.room >= value.rooms.size() or access.socket in claimed[access.room]: return "stair access location"
 		var room := definition(value, access.room, profile)
 		if room.role != &"ordinary" or not room.describe().sockets.has(access.socket): return "stair access socket"
 	if value.has("stair_destination"):

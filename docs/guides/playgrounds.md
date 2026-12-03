@@ -474,6 +474,8 @@ In the bunker playground, F1 walks, F2 shows an overview, F3 cuts away the roof,
 
 For a direct jackpot check, run the bunker playground with `--seed=42 --art-inspect --inspect-room=r043`. Use the staged flashlight to find and pick up the full Oil Barrel. Use the main world instance playground to pick up a loose item, leave the bunker through the entrance, and verify that a return visit preserves the remaining loot.
 
+Select **Environmental hazards** for a monster-free production layout at fixed seed 244. **Visit steam pipe** starts the warning. **Visit standing water** goes to a B2 pool. Wade before and after using **Visit generator B2**, **Hold battery**, and E at the generator. **Visit hanging wire** takes you to the exposed tip. **Visit collapse** triggers falling dust at the blocked passage. Walk the detour and compare it with the explored map.
+
 For Raker sight, launch `bunker_playground.tscn` with `--seed=1` and use Esc → Playground → **Raker**. Approach from behind a wall or on another floor, step into view, then turn a corner and stay hidden. Check for no reaction through geometry, pursuit on sight, and a brief search at the last seen position before it gives up.
 
 For encounter behavior, launch with `-- --seed=42` and choose **Encounter behavior** in Esc → Playground. **Spawn dormant Raker** starts with the flashlight off. Try crouching, **Emit noise**, and **Toggle flashlight** from different distances. **Spawn patrolling Raker** lets you track the room changes in the readout before stepping into view. **Spawn standby Black Apparition**, shine the light on it or hold your gaze, then break sight and check that it returns to standby in a dark room. Each spawn replaces the previous fixture.

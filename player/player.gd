@@ -951,6 +951,8 @@ func _process_normal_movement(delta: float) -> void:
 	if is_crawling(): movement_speed = crawl_speed()
 	elif is_crouching(): movement_speed = CROUCH_SPEED
 	else: movement_speed *= injury_effects.stride_scale()
+	var water := standing_water()
+	if water != null: movement_speed *= water.SETTINGS.water_stride_scale
 	if crawl_transition_remaining > 0.0: movement_speed = 0.0
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized() * input_dir.length()
 	if direction:
@@ -1419,6 +1421,14 @@ func _physics_process(delta):
 	consumables.advance(self, delta)
 	placement.update_ghost(self)
 
+
+
+func standing_water() -> BunkerHazard:
+	var interior := get_parent() as PoiInterior
+	if interior == null: return null
+	var capsule := body_collision_shape.shape as CapsuleShape3D
+	var half_axis := (capsule.height * 0.5 - capsule.radius) * absf(body_collision_shape.global_basis.y.y)
+	return interior.water_at(body_collision_shape.global_position - Vector3.UP * (half_axis + capsule.radius))
 
 
 func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_limb := false) -> void:

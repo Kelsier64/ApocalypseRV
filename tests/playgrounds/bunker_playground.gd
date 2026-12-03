@@ -10,6 +10,14 @@ const FACILITY_BUTTONS := {
 	"Drip": Event.DRIP,
 }
 const FULL_BUNKER := "Full bunker"
+const HAZARD_SCENARIO := "Environmental hazards"
+const HAZARD_SEED := 244
+const HAZARD_VISITS := {
+	"Visit steam pipe": BunkerHazard.Kind.STEAM,
+	"Visit standing water": BunkerHazard.Kind.WATER,
+	"Visit collapse": BunkerHazard.Kind.COLLAPSE,
+	"Visit hanging wire": BunkerHazard.Kind.WIRE,
+}
 const ENCOUNTER_BEHAVIOR := "Encounter behavior"
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const FURNITURE_ROOMS := {
@@ -50,7 +58,8 @@ func _ready() -> void:
 		if arg.begins_with("--seed="): seed_value = int(arg.trim_prefix("--seed="))
 	if Engine.has_meta(SEED_META): seed_value = int(Engine.get_meta(SEED_META))
 	var scenario := PlaygroundControls.scenario(FULL_BUNKER)
-	inside.populate_content = scenario != ENCOUNTER_BEHAVIOR
+	if scenario == HAZARD_SCENARIO: seed_value = HAZARD_SEED
+	inside.populate_content = scenario not in [ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO]
 	var room_type: String = FURNITURE_ROOMS.get(scenario, "")
 	var fixture := _furniture_fixture(seed_value, room_type) if not room_type.is_empty() else {}
 	add_child(inside)
@@ -64,12 +73,13 @@ func _ready() -> void:
 	var controls := PlaygroundControls.new()
 	controls.name = "PlaygroundControls"
 	add_child(controls)
-	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR] + FURNITURE_ROOMS.keys()), scenario)
+	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO] + FURNITURE_ROOMS.keys()), scenario)
 	controls.readout("Layout seed", func() -> String: return str(seed_value))
-	controls.buttons([
-		["Previous seed", _restart_with_seed.bind(controls, seed_value - 1)],
-		["Next seed", _restart_with_seed.bind(controls, seed_value + 1)],
-	])
+	if scenario != HAZARD_SCENARIO:
+		controls.buttons([
+			["Previous seed", _restart_with_seed.bind(controls, seed_value - 1)],
+			["Next seed", _restart_with_seed.bind(controls, seed_value + 1)],
+		])
 	if room_type.is_empty():
 		controls.section("Floor power")
 		for level in inside.generators.size():
@@ -78,7 +88,12 @@ func _ready() -> void:
 			["Hold battery", _hold_supply.bind(preload("res://props/battery.tscn"))],
 			["Hold gasoline can", _hold_supply.bind(preload("res://props/gas_can.tscn"))],
 		])
-	if scenario == ENCOUNTER_BEHAVIOR:
+	if scenario == HAZARD_SCENARIO:
+		controls.section("Environmental hazards")
+		for label: String in HAZARD_VISITS:
+			controls.button(label, _visit_hazard.bind(HAZARD_VISITS[label]))
+		controls.note("Fixed layout, no monsters. Visit the B2 generator to energize its standing water.")
+	elif scenario == ENCOUNTER_BEHAVIOR:
 		controls.section("Encounter behavior")
 		controls.buttons([
 			["Spawn dormant Raker", _spawn_behavior.bind(false, false)],
@@ -165,6 +180,45 @@ func _equip_flashlight() -> void:
 	var torch := preload("res://props/flashlight.tscn").instantiate() as Item
 	inside.entities.add_child(torch)
 	torch.interact(player)
+
+func _visit_hazard(kind: BunkerHazard.Kind) -> bool:
+	for hazard in inside.hazards:
+		if hazard.kind != kind: continue
+		if kind == BunkerHazard.Kind.WATER and hazard.floor_index != 1: continue
+		var sound := hazard.get_node("Sound") as AudioStreamPlayer3D
+		var aim := sound.global_position
+		if kind == BunkerHazard.Kind.WIRE: aim.y += 0.65
+		if kind == BunkerHazard.Kind.COLLAPSE: aim.y -= 1.25
+		var map := inside.navigation.get_navigation_map()
+		var floor_y := inside.to_global(Vector3.DOWN * hazard.floor_index * inside.layout.floor_spacing).y
+		var spot := Vector3.INF
+		for offset: Vector3 in [Vector3(1.3, 0, 2.6), Vector3(-1.3, 0, 2.6), Vector3(0, 0, 2.6),
+				Vector3(1, 0, 1.8), Vector3(-1, 0, 1.8), Vector3(0, 0, 1.8)]:
+			var preferred := hazard.to_global(offset)
+			preferred.y = floor_y
+			var nearest := NavigationServer3D.map_get_closest_point(map, preferred)
+			if nearest.distance_to(preferred) > 0.65: continue
+			var eye := nearest + Vector3.UP * 1.5
+			var ray := PhysicsRayQueryParameters3D.create(eye, aim.lerp(eye, 0.08), 1)
+			if not inside.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(): continue
+			spot = nearest
+			break
+		if not spot.is_finite(): continue
+		player.close_settings()
+		player.camera.current = true
+		player.set_physics_process(true)
+		inspection_light.hide()
+		player.complete_world_transition(Transform3D(hazard.global_basis, spot + Vector3.UP * 0.08))
+		player.look_at(Vector3(aim.x, player.global_position.y, aim.z))
+		player.camera.look_at(aim)
+		if not player._active_flashlight_state().get("on", false) and player.get_active_item_name() == ItemNames.FLASHLIGHT:
+			player._toggle_flashlight()
+		if kind == BunkerHazard.Kind.STEAM:
+			hazard.phase = BunkerHazard.Phase.IDLE
+			hazard.get_node("Particles").emitting = false
+		hazard.advance()
+		return true
+	return false
 
 func _visit_generator(level: int) -> void:
 	var generator := inside.generators[level]

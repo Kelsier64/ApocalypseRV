@@ -6,7 +6,7 @@ extends RefCounted
 ## and every other floor is hard concrete. A node, or any ancestor of the
 ## collider, can override this with a FootstepSurface.META string such as "wood".
 
-enum Kind { ASPHALT, GRAVEL, DIRT, GRASS, WOOD, METAL, CONCRETE }
+enum Kind { ASPHALT, GRAVEL, DIRT, GRASS, WOOD, METAL, CONCRETE, WATER }
 const META := &"footstep_surface"
 ## Metres past the carriageway edge that still count as the gravel shoulder; the
 ## shoulder dressing in RoadDetails is about 1.5 m wide with a ragged edge.
