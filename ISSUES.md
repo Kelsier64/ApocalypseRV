@@ -66,6 +66,13 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Tried.** None.
 - **Unknown.** Reasons for each.
 
+## Broadcast Captions Overlap the Hotbar
+
+- **Symptom.** With captions on, the dispatch caption panel overlaps the hotbar, both outdoors and inside a bunker.
+- **Reproduction.** Seen by the audit E Codex run in native seed-42 macOS captures at `8e40fe69` while carrying the shortwave radio with captions enabled. The probe was not kept.
+- **Tried.** Untried. The audit E fix only moved the caption layer above the POI interior view.
+- **Unknown.** Whether the overlap depends on window size or UI scale.
+
 ## Mile End Furniture Has Overlapping Finish Faces
 
 - **Symptom.** The Mile End shelf shows contrasting slivers across its end panel, and the workbench shows dark squares on the tabletop where the legs meet it.
