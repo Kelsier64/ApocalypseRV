@@ -163,9 +163,9 @@ Current automatic regression retains [item operation](tests/test_item_player.gd)
 | Status | Owner | Data |
 |---|---|---|
 | Backpack | PlayerInventory | `{name, is_large, scene_path, state}` array, active_slot. State saves ID, condition, scrap_yields, recycling results, and battery sub-type data |
-| Player mode | player.gd | NORMAL/PLACING/UI/SEATED/DEAD/GRABBED, derived priority mode from fields, not a complete state machine |
+| Player mode | player.gd | NORMAL/PLACING/UI/SEATED/DEAD/GRABBED/RESTING, derived priority mode from fields. Manual F6 requires NORMAL. See [save eligibility](docs/systems/saves.md#when-saving-and-loading-are-available). |
 | Player body integrity | PlayerBodyState | `version=1`/`present` five boolean values. Checkpoint `player.body` is required, missing fields are rejected on load, and are separated from transient amputations and bloodstains |
-| Movement | Each actor | NORMAL/CLIMBING, attached RV, previous transform, contact tolerance, cooldown, RVSupport |
+| Movement | Each actor | NORMAL/CLIMBING/FLYING, attached RV, previous transform, contact tolerance, cooldown, RVSupport. [Checkpoint](rv/checkpoint.gd) separately blocks F6 in FLYING. |
 | Monster intent | Monster | WANDER/CHASE/ATTACK, tracking player, attacking target |
 | Vehicle | Chassis＋VehicleEnergy＋MaterialStorage | Control, 4-wheel chassis identity/durability, engine durability proxy, battery and materials. Compatible attributes are transferred to dedicated state |
 | World items | Item | Stable ID, definition, condition, enabled, fixed/scattered, support, and function status. Handheld and preview nodes are presentation_only and do not start service |
