@@ -57,6 +57,9 @@ func sync(vehicle: Chassis) -> void:
 			if source.has_meta(&"door_leaf"):
 				# The real leaf still handles interaction and swept blockers.
 				enabled = enabled and part.boarding_leaf_closed(source.get_meta(&"door_leaf"))
+				if enabled:
+					var pose: Transform3D = part.transform * source.transform
+					if not proxy.transform.is_equal_approx(pose): proxy.transform = pose
 			if proxy.disabled == enabled: proxy.disabled = not enabled
 
 func disable_slot(slot: String) -> void:

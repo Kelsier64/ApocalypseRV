@@ -68,7 +68,11 @@ func _run() -> void:
 	var opening_clock := world.get_node("WorldClock") as WorldClock
 	opening_clock.weather.set_weather(Vector3(0.0, 2.0, 0.0), true)
 	check(opening_rv.deposit_materials(materials), "Chassis accepts the new recipe materials")
-	check(checkpoint.save_world(world, PATH), "Valid fixture writes")
+	var opening_slots := opening_rv.get_node("StructureSlots") as RVStructureSlots
+	var opening_door := opening_slots.panel("rear") as RVDoor
+	opening_door.restore_angles([-deg_to_rad(100.0), 0.0])
+	check(checkpoint.save_world(world, PATH), "Valid fixture writes with an open rear door")
+	opening_door.restore_angles([0.0, 0.0])
 	var saved: Dictionary = checkpoint.read_checkpoint(PATH)
 	check(not saved.is_empty(), "Valid fixture reads")
 	if saved.is_empty(): quit(1); return
@@ -282,6 +286,7 @@ func _run() -> void:
 		check(rain.shelter_materials.count(material) == 1, "Restored dust material registers exactly once")
 		check(material.get_shader_parameter("roof_count") == rain.roof_transforms.size() and material.get_shader_parameter("roof_origin") == rain.materials[0].get_shader_parameter("roof_origin"), "Dust receives the moved RV roof geometry")
 	restored_rv.global_position -= restored_rv.global_basis.x * 2.0
+	await _test_restored_door(restored_rv)
 	check(FileAccess.get_file_as_bytes(PATH) == bytes, "Loading never rewrites source")
 	# Finish navigation work before destroying the restored procedural world.
 	# A successful behavior check must also be able to shut down cleanly.
@@ -305,6 +310,39 @@ func _run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: checkpoint schema, disk faults, second-vehicle rollback, full-world commit and POI failure recovery")
 	quit(0 if failures.is_empty() else 1)
+
+func _test_restored_door(rv: Chassis) -> void:
+	var slots := rv.get_node("StructureSlots") as RVStructureSlots
+	var door := slots.panel("rear") as RVDoor
+	var leaf := door.get_node("LeafCollision0") as CollisionShape3D
+	var open_pose := door.transform * leaf.transform
+	var proxy: CollisionShape3D
+	for shape: CollisionShape3D in rv._hull._parts["rear"].shapes:
+		if shape.transform.is_equal_approx(open_pose):
+			proxy = shape
+			break
+	check(door.open_requested[0] and proxy != null and proxy.disabled, "Open F9 door has a disabled hull proxy")
+	if proxy == null: return
+	# Lift the frozen RV clear of the shelter so the closing sweep has room.
+	var saved_position := rv.global_position
+	var was_frozen := rv.freeze
+	rv.freeze = true
+	rv.global_position += Vector3.UP * 30.0
+	await physics_frame
+	await physics_frame
+	check(door.toggle_leaf(0) == "Door closing", "Restored rear door closes through its normal control")
+	for step in 2 * Engine.physics_ticks_per_second:
+		await physics_frame
+		if is_zero_approx(door.angles[0]): break
+	await physics_frame
+	await physics_frame
+	check(is_zero_approx(door.angles[0]) and not proxy.disabled and proxy.transform.is_equal_approx(door.transform * leaf.transform), "Closed hull proxy matches the real door leaf")
+	var old_center := rv.to_global(open_pose.origin)
+	var ray := PhysicsRayQueryParameters3D.create(old_center - rv.global_basis.x * 0.3, old_center + rv.global_basis.x * 0.3, 1)
+	ray.exclude = [door.get_rid()]
+	check(rv.get_world_3d().direct_space_state.intersect_ray(ray).get("collider") != rv, "The chassis leaves no leaf collision at the old open position")
+	rv.global_position = saved_position
+	rv.freeze = was_frozen
 
 func _test_file_size(checkpoint: Node, saved: Dictionary) -> void:
 	var path := PATH + ".size"
