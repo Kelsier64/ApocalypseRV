@@ -59,12 +59,12 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Tried.** None.
 - **Unknown.** Reasons for each.
 
-## Broadcast Captions Overlap the Hotbar
+## Action Prompt Overlaps the Selected Item Name
 
-- **Symptom.** With captions on, the dispatch caption panel overlaps the hotbar, both outdoors and inside a bunker.
-- **Reproduction.** Seen by the audit E Codex run in native seed-42 macOS captures at `8e40fe69` while carrying the shortwave radio with captions enabled. The probe was not kept.
-- **Tried.** Untried. The audit E fix only moved the caption layer above the POI interior view.
-- **Unknown.** Whether the overlap depends on window size or UI scale.
+- **Symptom.** The action prompt background can darken part of the selected hotbar item name at 1920×1080.
+- **Reproduction.** At 1920×1080, equip the shortwave radio in slot 1 and aim at a loose Recovery Jack until its pickup and lift prompt appears. A production Player and Recovery Jack fixture reproduced the overlap on Godot 4.7.2 on macOS, based on `c8039dc7`.
+- **Tried.** Confirmed the live prompt and item name rectangles intersect with Broadcast Captions disabled.
+- **Unknown.** Which other action prompts, slots, and window sizes show the overlap.
 
 ## Megashelter Supply Crate Wall Placement
 

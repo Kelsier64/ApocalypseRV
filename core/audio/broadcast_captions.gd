@@ -3,6 +3,8 @@ class_name BroadcastCaptions
 ## Screen-space captions for the dispatch voice. Off unless the "captions" setting is on;
 ## shown only while the speaking player is playing and the camera is within its range.
 const NODE_NAME := &"BroadcastCaptions"
+const PANEL_WIDTH := 480.0
+const TOP_MARGIN := 8.0
 
 var source: AudioStreamPlayer3D
 var text := ""
@@ -26,33 +28,37 @@ static func enabled(tree: SceneTree) -> bool:
 	var settings := tree.root.get_node_or_null("GameSettings")
 	return settings != null and bool(settings.get_setting(&"captions"))
 
-func _init() -> void:
+func _ready() -> void:
 	# The root window composites the POI texture at layer 20 and settings at 60.
 	layer = 25
 	var screen := Control.new()
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(screen)
-	var bottom := CenterContainer.new()
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	bottom.offset_top = -150.0
-	bottom.offset_bottom = -88.0
-	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	screen.add_child(bottom)
+	var top := VBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(top)
+	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	top.offset_left = -PANEL_WIDTH / 2.0
+	top.offset_right = PANEL_WIDTH / 2.0
+	top.offset_top = TOP_MARGIN
+	top.offset_bottom = TOP_MARGIN
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.theme = IndustrialTheme.make(18)
-	_panel.add_theme_stylebox_override("panel", IndustrialTheme.box(Color(0.03, 0.035, 0.035, 0.72), Color.TRANSPARENT, 10))
-	bottom.add_child(_panel)
+	var background := IndustrialTheme.box(Color(0.03, 0.035, 0.035, 0.8), Color.TRANSPARENT, 8)
+	background.content_margin_top = 5
+	background.content_margin_bottom = 5
+	_panel.add_theme_stylebox_override("panel", background)
+	top.add_child(_panel)
 	_label = Label.new()
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.add_theme_color_override("font_color", IndustrialTheme.INK)
 	_panel.add_child(_label)
 	_panel.hide()
-
-func _ready() -> void:
 	HUDVisibility.attach(self)
+	UILayout.attach(self, screen)
 
 func _process(_delta: float) -> void:
 	_refresh()

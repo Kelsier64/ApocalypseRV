@@ -4,6 +4,7 @@ const PLAYER := preload("res://player/player.tscn")
 const SCRAP := preload("res://props/scrap.tscn")
 const MEGASHELTER := preload("res://tests/support/megashelter_interior_contracts.gd")
 const CHAIN := preload("res://tests/support/megashelter_chain_contracts.gd")
+const CAPTION_LAYOUT := preload("res://tests/support/broadcast_caption_layout.gd")
 
 class SmallInterior extends PoiInterior:
 	func _init() -> void:
@@ -79,7 +80,7 @@ func _check_local_black_apparition() -> void:
 			arena.add_child(manager)
 		manager.interior_factory = factory
 		generator.field = WorldField.new(world_seed)
-		var first := await _visit_black_apparition(runs.is_empty())
+		var first := await _visit_black_apparition()
 		var second := await _visit_black_apparition()
 		runs.append([first, second])
 	generator.free()
@@ -88,12 +89,11 @@ func _check_local_black_apparition() -> void:
 	check(runs[0][0].delay != runs[2][0].delay and runs[0][0].point != runs[2][0].point,
 		"Changing the world seed varies the indoor apparition delay and position for the same interior")
 
-func _visit_black_apparition(check_captions := false) -> Dictionary:
+func _visit_black_apparition() -> Dictionary:
 	var id := "black-apparition-transition"
 	var sample := {"delay": NAN, "point": Vector3.INF}
 	if not await _enter(id): return sample
 	var inside := manager.interior
-	if check_captions: _check_caption_composition()
 	var encounter := inside.get_node_or_null("BlackApparitionEncounter") as BlackApparitionEncounter
 	check(encounter != null, "A real bunker entry attaches its local black apparition encounter")
 	var actor: BlackApparition
@@ -132,15 +132,14 @@ func _check_caption_composition() -> void:
 	var settings := root.get_node("GameSettings")
 	var saved: bool = settings.get_setting(&"captions")
 	settings.set_setting(&"captions", true, false)
-	var voice := AudioStreamPlayer3D.new()
-	voice.stream = preload("res://assets/audio/dispatch_voice/word_bank.tres").words[&"unit"]
-	player.add_child(voice)
-	voice.play()
-	BroadcastCaptions.show_for(voice, "Unit Kilo 47.")
-	var captions := root.get_node(NodePath(BroadcastCaptions.NODE_NAME)) as BroadcastCaptions
-	check(captions._panel.visible and manager._display.visible and manager._display.texture == manager.viewport.get_texture(), "Bunker and enabled caption both submit visible canvas items")
-	check(captions.layer > manager._layer.layer, "The radio caption is composited over the opaque bunker view")
-	voice.free()
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	player.set_physics_process(false)
+	var radio := CAPTION_LAYOUT.start_carried_radio(player)
+	check(radio != null and radio.get_viewport() == manager.viewport, "Bunker player carries a radio in the interior viewport")
+	if radio != null:
+		await CAPTION_LAYOUT.verify(player, radio._speaker, check, manager)
+		player.consume_active_item()
+	player.process_mode = Node.PROCESS_MODE_DISABLED
 	settings.set_setting(&"captions", saved, false)
 
 func _check_exploration_map() -> void:
@@ -190,6 +189,7 @@ func _case(mode: String) -> void:
 	var id := "exit-" + mode
 	player.survival.restore({"hunger": 0.0, "starvation_elapsed": 2.75, "san": -13.5})
 	if not await _enter(id): return
+	if mode == "cancel": await _check_caption_composition()
 	var room := manager.interior
 	var picked := _add_scrap(id + "-picked-first")
 	var remaining := _add_scrap(id + "-remaining-first")
