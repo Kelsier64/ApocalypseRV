@@ -128,7 +128,8 @@ func sites_near_z(z: float, radius: float = 240.0) -> Array[Dictionary]:
 	# Terrain rows repeatedly ask the same longitudinal question for different X.
 	# Results are read-only, like stop(); bound the cache during long drives.
 	radius = maxf(radius, 420.0)
-	var key := Vector2(z, radius)
+	# GDScript floats retain more precision than Vector2 components.
+	var key := PackedFloat64Array([z, radius])
 	if _site_queries.has(key): return _site_queries[key]
 	var found := _established_sites(z, radius)
 	var first := maxi(2, floori((-z - radius - profile.stop_jitter) / profile.stop_spacing))
