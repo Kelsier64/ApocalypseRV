@@ -46,6 +46,8 @@ The saved fields are based on `Checkpoint.capture_world` and `VehicleSnapshot.ca
 
 Destroyed structure slots and empty engine slots stay empty after loading.
 
+The outdoor Reverse Crawler encounter restarts after loading. Its controller owns the temporary actor, and the checkpoint skips any old world-actor record for it.
+
 ### Incompatible Save
 
 The loader reads the current checkpoint path and rejects version mismatches. A checkpoint file version mismatch prompts a new run. Vehicle snapshot and world generation version mismatches fail data validation. See `VERSION` and `PATH` in [Checkpoint](../../rv/checkpoint.gd), `VERSION` in [VehicleSnapshot](../../rv/vehicle_snapshot.gd), and `CURRENT_GENERATION` in [WorldProfile](../../world/terrain/world_profile.gd).

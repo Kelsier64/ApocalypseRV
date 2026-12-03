@@ -71,6 +71,14 @@ func _run() -> void:
 	var opening_slots := opening_rv.get_node("StructureSlots") as RVStructureSlots
 	var opening_door := opening_slots.panel("rear") as RVDoor
 	opening_door.restore_angles([-deg_to_rad(100.0), 0.0])
+	var encounter := world.get_node("CrawlerEncounter") as CrawlerEncounter
+	var start: Vector3 = world.get_node("Player").global_position + Vector3(12, 0, -10)
+	encounter._begin(PackedVector3Array([start, start + Vector3.RIGHT]), 1, false)
+	var orphan := WorldActorSnapshot.capture(encounter.crawler)
+	check(not orphan.is_empty(), "The encounter owns a live crawler when F6 captures the world")
+	var captured: Dictionary = checkpoint.capture_world(world)
+	check(not captured.is_empty() and captured.actors.all(func(record): return record.scene != orphan.get("scene")), "F6 leaves the transient crawler with its controller")
+	encounter._clear()
 	check(checkpoint.save_world(world, fixture_path), "Valid fixture writes with an open rear door")
 	opening_door.restore_angles([0.0, 0.0])
 	var saved: Dictionary = checkpoint.read_checkpoint(fixture_path)
@@ -265,11 +273,16 @@ func _run() -> void:
 		check(sfx.play(sound, player), "Old world starts a one-shot immediately before F9 commits")
 		check(sfx._echoes.any(func(voice): return voice.stream == stream and voice.playing), "The old world's echo is playing before commit")
 		return applied
-	check(await checkpoint.load_world(world, fixture_path), "Full load succeeds after previous failures")
+	var previous_crawler_save := saved.duplicate(true)
+	previous_crawler_save.actors.append(orphan)
+	check(await checkpoint.load_snapshot(world, previous_crawler_save), "Full load succeeds even with an old encounter record")
 	checkpoint.vehicle_applier = VehicleSnapshot.apply
 	check(not (sfx._voices + sfx._echoes).any(func(voice): return voice.stream == stream and voice.playing),
 		"Successful F9 stops old-world one-shots and echoes")
 	check(current_scene != world and current_scene.play_ready, "Only completed world becomes current")
+	var new_encounter := current_scene.get_node("CrawlerEncounter") as CrawlerEncounter
+	check(not is_instance_valid(new_encounter.crawler) and WorldEntities.get_container(current_scene).get_children().all(func(actor): return actor.scene_file_path != orphan.get("scene")),
+		"F9 starts with a fresh encounter and no unowned Reverse Crawler")
 	check(current_scene.get_node("WorldClock").capture() == saved.clock, "Staged world does not advance the saved clock")
 	check(current_scene.get_node("Player").survival.capture() == saved.player.survival, "Successful load restores hunger, starvation remainder, and SAN debt")
 	for vehicle in get_nodes_in_group(Groups.CHASSIS):

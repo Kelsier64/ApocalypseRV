@@ -198,7 +198,7 @@ func _orientation_ui_capture_allowed(world: Node, player: Node, start_run: Node)
 
 func _collect_actors(node: Node, result: Array[Dictionary]) -> void:
 	for child in node.get_children():
-		if child.is_queued_for_deletion() or child.is_in_group(Groups.CHASSIS) or child.is_in_group(Groups.PLAYER): continue
+		if child.is_queued_for_deletion() or child.is_in_group(Groups.CHASSIS) or child.is_in_group(Groups.PLAYER) or child is CrawlerEncounter: continue
 		var saved := WorldActorSnapshot.capture(child)
 		if not saved.is_empty(): result.append(saved)
 		elif not (child is Item or child is Monster): _collect_actors(child, result)
@@ -456,7 +456,10 @@ func restore_world(world: Node) -> Dictionary:
 			return {"ok": false, "error": last_error}
 	var restored_actors: Array = []
 	for saved in data.actors:
-		restored_actors.append(WorldActorSnapshot.restore(saved, container))
+		# Existing checkpoints can contain the encounter's former actor record.
+		# Keep the index aligned for support restoration and let the controller restart.
+		var actor := WorldActorSnapshot.restore(saved, container) if saved.scene != CrawlerEncounter.REVERSE_CRAWLER.resource_path else null
+		restored_actors.append(actor)
 	var old: Array[Node] = []
 	_collect_removable(world, old)
 	for actor in old:
