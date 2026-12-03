@@ -36,9 +36,10 @@ func _ready() -> void:
 	audio.name = "Audio"
 	add_child(audio)
 
-func configure(player: CharacterBody3D, indoors: bool) -> void:
+func configure(player: CharacterBody3D, indoors: bool, encounter_rng: RandomNumberGenerator = null) -> void:
 	_player = player
 	_indoors = indoors
+	if encounter_rng != null: _rng = encounter_rng
 	# Some interior doorways are lower than the outdoor model.
 	var factor := 0.88 if indoors else 1.0
 	_capsule = _capsule.duplicate() as CapsuleShape3D

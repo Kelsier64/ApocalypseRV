@@ -7,6 +7,15 @@ const BlackApparition := preload("res://enemies/black_apparition/black_apparitio
 const MonsterSounds := preload("res://tests/support/monster_sound_probe.gd")
 const WhiteAudio := preload("res://enemies/white_apparition/white_apparition_audio.gd")
 const BlackAudio := preload("res://enemies/black_apparition/black_apparition_audio.gd")
+const WhiteEncounter := preload("res://world/white_apparition_encounter.gd")
+
+class EncounterWorld extends Node3D:
+	var play_ready := true
+
+class SeedSource extends Node:
+	var field: WorldField
+	var profile: WorldProfile
+	var restoring_entities := false
 
 class Survivor extends CharacterBody3D:
 	var camera: Camera3D
@@ -121,7 +130,8 @@ func _check_encounter() -> void:
 	viewport.size = Vector2i(1280, 720)
 	viewport.own_world_3d = true
 	root.add_child(viewport)
-	var world := Node3D.new()
+	var world := EncounterWorld.new()
+	world.set_meta("entity_domain", true)
 	viewport.add_child(world)
 	var chunk := ChunkGenerator.new()
 	world.add_child(chunk)
@@ -132,6 +142,7 @@ func _check_encounter() -> void:
 	var roof := _static_box(world, Vector3(29, 3.0, -14), Vector3(4, 0.4, 4))
 	var head_occluder := _static_box(world, Vector3(0, 1.8, -7.5), Vector3(0.4, 0.1, 0.4))
 	var player := Survivor.new()
+	player.name = "Player"
 	player.camera = Camera3D.new()
 	player.camera.position = Vector3(0, 1.55, 0)
 	player.add_child(player.camera)
@@ -139,8 +150,12 @@ func _check_encounter() -> void:
 	world.add_child(player)
 	player.camera.make_current()
 	var clock := WorldClock.new()
+	clock.name = "WorldClock"
 	clock.set_process(false)
 	world.add_child(clock)
+	await physics_frame
+	await physics_frame
+	_check_seeded_outdoor_encounters(world, player, clock)
 	clock.elapsed_seconds = 14.0 * 3600.0
 	var apparition := ApparitionScene.instantiate() as Apparition
 	world.add_child(apparition)
@@ -516,6 +531,55 @@ func _check_seated_contact(apparition: Apparition, player: Survivor, player_shap
 	await physics_frame
 	apparition._physics_process(1.0 / 60.0)
 	_check(player.is_player_dead and player.lethal_contacts == 2, "A physically exposed seated torso can be touched without a locomotion capsule")
+
+func _check_seeded_outdoor_encounters(world: Node3D, player: Survivor, clock: WorldClock) -> void:
+	var generator := SeedSource.new()
+	generator.name = "WorldGenerator"
+	world.add_child(generator)
+	var instances := PoiInstanceManager.new()
+	instances.name = "PoiInstances"
+	world.add_child(instances)
+	var start := StartRun.new()
+	start.name = "StartRun"
+	start.phase = "sealed"
+	world.add_child(start)
+	clock.elapsed_seconds = 23.0 * 3600.0
+
+	generator.field = WorldField.new(42)
+	var first := _seeded_outdoor_encounters(world, player)
+	var replay := _seeded_outdoor_encounters(world, player, true)
+	generator.field = WorldField.new(45)
+	var other_seed := _seeded_outdoor_encounters(world, player)
+	for type in ["white", "black"]:
+		_check(first[type].point.is_finite() and other_seed[type].point.is_finite(), type + " has real placement candidates")
+		_check(first[type] == replay[type], type + " repeats its delay and position independently of other draws")
+		_check(first[type].delay != other_seed[type].delay and first[type].point != other_seed[type].point,
+			type + " varies both delay and position with the world seed")
+	start.free()
+	instances.free()
+	generator.free()
+
+func _seeded_outdoor_encounters(world: Node3D, player: Survivor, advance_white := false) -> Dictionary:
+	var white := WhiteEncounter.new()
+	world.add_child(white)
+	white._physics_process(0.0)
+	var apparition: WhiteApparition = white._apparition
+	apparition._physics_process(0.0)
+	var white_sample := {"delay": apparition._time_left, "point": apparition._find_emergence(player.camera)}
+	if advance_white: apparition._find_emergence(player.camera)
+
+	var black := BlackApparitionEncounter.new()
+	world.add_child(black)
+	black._physics_process(0.0)
+	var delay := black._delay
+	black._physics_process(delay)
+	var actor := black._actor
+	var black_sample := {"delay": delay, "point": actor.global_position if is_instance_valid(actor) else Vector3.INF,
+		"relocation": actor._relocation_time if is_instance_valid(actor) else 0.0}
+	WorldEntities.get_container(world).free()
+	white.free()
+	black.free()
+	return {"white": white_sample, "black": black_sample}
 
 func _check_black_apparition() -> void:
 	var viewport := SubViewport.new()

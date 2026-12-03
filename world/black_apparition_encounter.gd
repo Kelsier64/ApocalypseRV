@@ -15,15 +15,22 @@ var _interior_player: CharacterBody3D
 var _player: CharacterBody3D
 var _actor: BlackApparition
 var _delay := 0.0
-var _rng := RandomNumberGenerator.new()
+var _rng: RandomNumberGenerator
 
-static func attach_interior(domain: Node3D, player: CharacterBody3D) -> BlackApparitionEncounter:
+static func attach_interior(domain: Node3D, player: CharacterBody3D, field: WorldField = null, site_seed := 0) -> BlackApparitionEncounter:
 	var encounter := BlackApparitionEncounter.new()
 	encounter.name = "BlackApparitionEncounter"
 	encounter._indoors = true
 	encounter._interior_player = player
+	var source := field if field != null else WorldField.new()
+	encounter._rng = source.rng_for(site_seed, "black_apparition_indoor")
 	domain.add_child(encounter)
 	return encounter
+
+func _ready() -> void:
+	if not _indoors:
+		var field: WorldField = _domain.get_node("WorldGenerator").field
+		_rng = field.rng_for(0, "black_apparition_outdoor")
 
 func _physics_process(delta: float) -> void:
 	if not _indoors:
@@ -57,7 +64,7 @@ func _physics_process(delta: float) -> void:
 	var actor := SCENE.instantiate() as BlackApparition
 	var container := self if _indoors else WorldEntities.get_container(_domain)
 	container.add_child(actor)
-	actor.configure(player, _indoors)
+	actor.configure(player, _indoors, _rng)
 	if actor.try_emerge():
 		_actor = actor
 	else:
