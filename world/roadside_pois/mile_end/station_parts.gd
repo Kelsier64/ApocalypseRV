@@ -65,7 +65,9 @@ func sign_panel(at: Vector3, width: float, yaw: float) -> void:
 		visuals.add_child(face)
 
 func table(at: Vector3, width: float, depth: float, top: float, finish: String) -> void:
-	box("Tabletop", at + Vector3.UP * (top - 0.055), Vector3(width, 0.11, depth), finish, true)
+	const TOP_THICKNESS := 0.11
+	var leg_height := top - TOP_THICKNESS * 0.5
+	box("Tabletop", at + Vector3.UP * leg_height, Vector3(width, TOP_THICKNESS, depth), finish, true)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
-			box("Leg", at + Vector3(x * (width / 2 - 0.08), top / 2, z * (depth / 2 - 0.08)), Vector3(0.09, top, 0.09), "steel", true)
+			box("Leg", at + Vector3(x * (width / 2 - 0.08), leg_height / 2, z * (depth / 2 - 0.08)), Vector3(0.09, leg_height, 0.09), "steel", true)

@@ -66,13 +66,6 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Tried.** Untried. The audit E fix only moved the caption layer above the POI interior view.
 - **Unknown.** Whether the overlap depends on window size or UI scale.
 
-## Mile End Furniture Has Overlapping Finish Faces
-
-- **Symptom.** The Mile End shelf shows contrasting slivers across its end panel, and the workbench shows dark squares on the tabletop where the legs meet it.
-- **Reproduction.** Render `res://world/roadside_pois/mile_end/station.tscn` with `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/mile_end/station.tscn --call 'configure,2,true' --eye '0.1,1.7,-2.2:2.8,0.95,-4.3'` for the store. Use `--call 'configure,0,true' --eye '1,1.7,-1.8:3.5,0.95,-3.3'` for the workshop. Observed on Godot 4.7.2 at `ed786036` with the audit B wall-clearance fix.
-- **Tried.** Confirmed the furniture clears the side wall after the fix. The shelf boards still share an outer plane with the end panels, and the table legs share the tabletop's upper plane.
-- **Unknown.** How much the artifacts flicker while moving through the shop.
-
 ## Megashelter Supply Crate Wall Placement
 
 - **Symptom.** A supply crate was reported away from the wall in Megashelter seed 913.
