@@ -91,6 +91,7 @@ func generate(data: WorldField, index: int, spawner: POISpawner, gradual: bool =
 	if gradual:
 		await _pause()
 	await _build_navigation(gradual)
+	_stabilize_support_names(self)
 	_spawn_actors()
 	ForestFog.build(self)
 	_measure_slice()
@@ -604,6 +605,12 @@ func _finish_navigation() -> void:
 	navigation_ready = true
 	_spawn_road_monsters()
 	if _navigation_dirty: _schedule_navigation_rebuild()
+
+func _stabilize_support_names(node: Node) -> void:
+	for index in range(node.get_child_count()):
+		var child := node.get_child(index)
+		if str(child.name).begins_with("@"): child.name = "Anchor_%d" % index
+		_stabilize_support_names(child)
 
 func activate_deferred_actors(spawn_new: bool) -> void:
 	if not actors_deferred: return

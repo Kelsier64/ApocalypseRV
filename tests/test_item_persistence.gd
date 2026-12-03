@@ -134,6 +134,7 @@ func _run() -> void:
 		if item.persistent_id == shelf_id: restored_shelf = item
 	check(restored_scrapper != null and restored_shelf != null and restored_scrapper.mount_support == restored_shelf and restored_shelf.mount_support == wall, "Outdoor revisit retains fixed Item support chain")
 	await _exercise_ground_dormancy(world, streamer)
+	await _exercise_walk_in_dormancy(world, streamer)
 	await _exercise_queue_replace(world)
 	world.free()
 	if failures.is_empty(): print("PASS: unified Item state, ownership, support graph and wall-loss persistence")
@@ -180,6 +181,41 @@ func _exercise_ground_dormancy(world: Node3D, streamer: Node3D) -> void:
 			streamer.retire_band(entry)
 			check(streamer.dormant_items.get(band, []).size() == 2, "The band's terrain origin does not send its mounted Items to band zero")
 			await process_frame
+
+
+func _exercise_walk_in_dormancy(world: Node3D, streamer: Node3D) -> void:
+	streamer.field = WorldField.new(42, streamer.profile)
+	streamer.giant_navigation_map = NavigationServer3D.map_create()
+	NavigationServer3D.map_set_cell_size(streamer.giant_navigation_map, 0.275)
+	NavigationServer3D.map_set_active(streamer.giant_navigation_map, true)
+	var site: Dictionary = streamer.field.stop(1)
+	var band := floori(float(site.s) / streamer.profile.chunk_length)
+	var container := WorldEntities.get_container(world)
+	await streamer._spawn_band(band)
+	var entry: Dictionary = streamer.active_chunks.filter(func(candidate): return candidate.index == band)[0]
+	var chunk: ChunkGenerator = entry.node
+	var ground := chunk.get_node("Ground").get_child(0) as StaticBody3D
+	var mounted := preload("res://props/scrap.tscn").instantiate() as Item
+	container.add_child(mounted)
+	var id := mounted.persistent_id
+	mounted.confirm_placement(Transform3D(Basis.IDENTITY, site.bounds.get_center()), ground)
+	check(str(ground.name).begins_with("Anchor_"), "Walk-in fixture uses an anonymous terrain support")
+	var wait := preload("res://tests/support/test_wait.gd")
+	if not await wait.navigation_ready(self, [chunk]):
+		check(false, "Walk-in persistence fixture publishes navigation before retirement")
+		return
+	streamer.retire_band(entry)
+	check(not streamer.outdoor_sites[site.id].loaded and not is_instance_valid(mounted), "Walk-in retirement stores the mounted Item")
+	await process_frame
+	await streamer._spawn_band(band)
+	var revisited: ChunkGenerator = streamer.active_chunks.filter(func(candidate): return candidate.index == band)[0].node
+	var new_ground := revisited.get_node("Ground").get_child(0) as StaticBody3D
+	var restored: Item
+	for actor in container.get_children():
+		if actor is Item and actor.persistent_id == id: restored = actor
+	check(restored != null and restored.is_fixed and restored.mount_support == new_ground,
+		"Ordinary walk-in streaming restores the Item to the rebuilt terrain anchor")
+	check(await wait.navigation_ready(self, [revisited]), "Revisited walk-in publishes navigation")
 
 
 func _exercise_monster_persistence(world: Node3D) -> void:

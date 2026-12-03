@@ -176,7 +176,6 @@ func _spawn_band(index: int, gradual: bool = false, defer_actors: bool = false) 
 				if child is Node3D and child.get_meta("poi_id", "") == site.id:
 					start_run.bind_shelter(child, site)
 					break
-	_stabilize_support_names(chunk)
 	if not chunk.actors_deferred:
 		if not restoring_entities: restore_dormant_items(index)
 		if index not in generated_bands: generated_bands.append(index)
@@ -320,12 +319,6 @@ func restore_dormant_items(index: int) -> void:
 	for saved: Dictionary in records: actors.append(WorldActorSnapshot.restore(saved, container))
 	dormant_items.erase(index)
 	WorldActorSnapshot.restore_supports(records, actors, WorldActorSnapshot.domain(self))
-
-func _stabilize_support_names(node: Node) -> void:
-	for index in range(node.get_child_count()):
-		var child := node.get_child(index)
-		if str(child.name).begins_with("@"): child.name = "Anchor_%d" % index
-		_stabilize_support_names(child)
 
 func _bind_giants() -> void:
 	if not giant_navigation_map.is_valid(): return
