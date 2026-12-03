@@ -19,7 +19,11 @@ var horizon: MeshInstance3D
 var generation_times: Array[float] = []
 var _cleanup_timer := 0.0
 @export var player: Node3D
-@export var world_seed: int = -1
+var _automatic_seed := true
+@export var world_seed: int = -1:
+	set(value):
+		world_seed = value
+		_automatic_seed = false
 @export var profile: WorldProfile
 
 func _enter_tree() -> void:
@@ -35,13 +39,16 @@ func _notification(what: int) -> void:
 		NavigationServer3D.free_rid(giant_navigation_map)
 		giant_navigation_map = RID()
 
+func resolve_seed() -> void:
+	if _automatic_seed:
+		world_seed = int(Time.get_unix_time_from_system()) ^ int(Time.get_ticks_usec())
+
 func _ready() -> void:
 	if player == null:
 		player = get_tree().get_first_node_in_group(Groups.PLAYER)
 	if profile == null:
 		profile = WorldProfile.new()
-	if world_seed < 0:
-		world_seed = int(Time.get_unix_time_from_system()) ^ int(Time.get_ticks_usec())
+	resolve_seed()
 	field = WorldField.new(world_seed, profile)
 	giant_navigation_map = NavigationServer3D.map_create()
 	NavigationServer3D.map_set_cell_size(giant_navigation_map, 0.275)

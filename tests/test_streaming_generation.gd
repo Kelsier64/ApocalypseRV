@@ -39,6 +39,7 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	await _check_tree_warmup_recovery()
 	_check_opening_profiles()
+	_check_signed_seeds()
 	var world := TERRAIN_HOST.new()
 	root.add_child(world)
 	current_scene = world
@@ -78,6 +79,26 @@ func run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: sliced generation preserves geometry/collision; current routes, landforms, crossings and streetlights satisfy sampled contracts")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_signed_seeds() -> void:
+	const GENERATOR = preload("res://world/world_generator.gd")
+	var generator := GENERATOR.new()
+	generator.resolve_seed()
+	var chosen := generator.world_seed
+	generator.resolve_seed()
+	check(chosen != -1 and chosen == generator.world_seed, "The automatic seed is resolved only once")
+	for explicit: int in [-61, -1, 0, 42]:
+		generator.world_seed = explicit
+		generator.resolve_seed()
+		check(generator.world_seed == explicit, "Explicit seed %d is retained" % explicit)
+	generator.free()
+	var world := (load("res://world/main_world.tscn") as PackedScene).instantiate()
+	var actual := world.get_node("WorldGenerator")
+	actual.world_seed = -61
+	world._enter_tree()
+	check(actual.world_seed == -61, "Production opening placement retains an explicit negative seed")
+	world.free()
+
 
 func _check_tree_warmup_recovery() -> void:
 	var host := Node3D.new()
