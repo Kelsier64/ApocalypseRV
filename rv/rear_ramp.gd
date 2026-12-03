@@ -50,14 +50,6 @@ func _physics_process(delta: float) -> void:
 		deployed = requested_deployed
 		rv.feedback(CLANK_SOUND, position)
 	_sync()
-func doors_open() -> bool:
-	var slots := rv.get_node_or_null("StructureSlots")
-	var device: Node = slots.occupant("rear") if slots else null
-	# A breached rear slot is already clear; a live door needs both leaves open.
-	if slots and device == null: return true
-	if device and device.has_method("restore_angles"):
-		return device.angles.size() == 2 and absf(device.angles[0]) >= deg_to_rad(85) and absf(device.angles[1]) >= deg_to_rad(85)
-	return false
 func exclusions() -> Array[RID]:
 	return [get_rid(), rv.get_rid(), $Control.get_rid()]
 func interact(_player: Node3D) -> String:
