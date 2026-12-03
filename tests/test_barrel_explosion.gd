@@ -348,6 +348,40 @@ func propane_cargo() -> void:
 	floor.free()
 	await clear_effects()
 
+func checkpoint_fall_transfer() -> void:
+	var floor := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(8, 0.5, 8)
+	collision.shape = shape
+	floor.add_child(collision)
+	floor.position = Vector3(40, -0.25, 0)
+	arena.add_child(floor)
+	var staging := SubViewport.new()
+	staging.own_world_3d = true
+	root.add_child(staging)
+	PhysicsServer3D.space_set_active(staging.find_world_3d().space, false)
+	var container := Node3D.new()
+	staging.add_child(container)
+	for path in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE]:
+		var original := load(path).instantiate() as OilBarrel
+		original.position = Vector3(40, original.fall_explosion_height + 1.0, 0)
+		arena.add_child(original)
+		for sample in Engine.physics_ticks_per_second:
+			if original.global_position.y <= original.fall_explosion_height * 0.5: break
+			await steps()
+		var saved := WorldActorSnapshot.capture(original)
+		check(saved.state.get("service", {}).has("fall_height"), "Falling explosive records accrued distance before landing")
+		original.free()
+		var restored := WorldActorSnapshot.restore(saved, container)
+		WorldEntities.transfer(restored, arena)
+		await steps(Engine.physics_ticks_per_second * 2)
+		check(not is_instance_valid(restored), "A restored fall still ignites on real floor contact: " + path)
+		if is_instance_valid(restored): restored.free()
+		await clear_effects()
+	staging.free()
+	floor.free()
+
 func cosmetic_lifecycle() -> void:
 	# A translated entity container must be placed before the effect's ready-time
 	# floor ray; otherwise the visual may sample ground at the domain origin.
@@ -511,6 +545,7 @@ func run() -> void:
 	await shields_and_deduplication()
 	await production_rv_and_item()
 	await propane_cargo()
+	await checkpoint_fall_transfer()
 	await cosmetic_lifecycle()
 	await barrel_man_sounds()
 	arena.queue_free()
