@@ -1,7 +1,6 @@
 extends Node3D
 class_name ChunkGenerator
 ## Fixed world-grid band. Roads curve inside it; the band never rotates.
-const CHUNK_SIZE := 150.0
 const TERRAIN_V14 = preload("res://world/terrain/terrain_v14.gdshader")
 const SLICE_BUDGET_USEC := 4000
 var field: WorldField
@@ -272,12 +271,6 @@ func _build_road() -> void:
 	var road := _mesh(RoadDetails.surface_mesh(field, band), "Road", true)
 	road.material_override = RoadDetails.surface_material()
 	RoadDetails.build(self)
-
-func _near_site(point: Vector3) -> bool:
-	for site in field.sites_near_z(point.z):
-		if field.court_distance(point.x, point.z, site) < 20:
-			return true
-	return false
 
 func _place_module(kind: String, point: Vector3, orientation: Basis = Basis.IDENTITY) -> Node3D:
 	var node := RoadsideKit.instantiate_module(kind)
