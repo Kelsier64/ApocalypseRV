@@ -65,6 +65,8 @@ func _run() -> void:
 	var materials := RecipeCatalog.find("battery").costs.duplicate()
 	materials[ItemNames.RUBBER_PLASTIC] = RecipeCatalog.find("wheel").costs[ItemNames.RUBBER_PLASTIC]
 	var opening_rv: Chassis = world.get_node("NewRv/Chassis")
+	var opening_clock := world.get_node("WorldClock") as WorldClock
+	opening_clock.weather.set_weather(Vector3(0.0, 2.0, 0.0), true)
 	check(opening_rv.deposit_materials(materials), "Chassis accepts the new recipe materials")
 	check(checkpoint.save_world(world, PATH), "Valid fixture writes")
 	var saved: Dictionary = checkpoint.read_checkpoint(PATH)
@@ -256,6 +258,10 @@ func _run() -> void:
 		for device in restored.mounted_items:
 			var source: Array = saved.vehicles[0].mounted_items.filter(func(entry): return entry.state.id == device.state.id)
 			check(source.size() == 1 and device.state.service == source[0].state.service, "World transfer preserves device service " + device.state.id)
+	var restored_clock := current_scene.get_node("WorldClock") as WorldClock
+	var rain := restored_clock.get_node("WeatherRain") as WeatherRain
+	await process_frame
+	check(restored_clock.weather.sample().y > 0.0 and not rain.voices.is_empty() and rain.voices.all(func(voice: AudioStreamPlayer) -> bool: return voice.playing), "Rain loops resume in the rainy checkpoint world")
 	check(FileAccess.get_file_as_bytes(PATH) == bytes, "Loading never rewrites source")
 	# Finish navigation work before destroying the restored procedural world.
 	# A successful behavior check must also be able to shut down cleanly.
