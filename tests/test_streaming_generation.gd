@@ -9,6 +9,17 @@ const FINGERPRINT = preload("res://tests/support/chunk_fingerprint.gd")
 const STREETLIGHT_SCENE = preload("res://world/roadside_kit/streetlight.tscn")
 var failures: Array[String] = []
 
+class SiteLoadProbe extends ResourceFormatLoader:
+	const PATH := "res://tests/streaming_load_probe.siteprobe"
+
+	func _recognize_path(path: String, _type: StringName) -> bool:
+		return path == PATH
+
+	func _load(_path: String, _original_path: String, _use_sub_threads: bool, _cache_mode: int) -> Variant:
+		var scene := PackedScene.new()
+		scene.set_meta("loaded_on_main_thread", OS.get_thread_caller_id() == OS.get_main_thread_id())
+		return scene
+
 class HorizonFixture extends "res://world/world_generator.gd":
 	var horizon_waiting := false
 	var release_horizon := false
@@ -37,6 +48,7 @@ func check(ok: bool, message: String) -> void:
 		push_error("FAIL: " + message)
 
 func run() -> void:
+	await _check_headless_site_loading()
 	await _check_tree_warmup_recovery()
 	_check_opening_profiles()
 	await _check_rejected_profiles()
@@ -80,6 +92,17 @@ func run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: sliced generation preserves geometry/collision; current routes, landforms, crossings and streetlights satisfy sampled contracts")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_headless_site_loading() -> void:
+	if DisplayServer.get_name() != "headless": return
+	var loader := SiteLoadProbe.new()
+	ResourceLoader.add_resource_format_loader(loader, true)
+	var result := {}
+	ChunkGenerator._load_site_scene(SiteLoadProbe.PATH, self, result)
+	while result.is_empty(): await process_frame
+	ResourceLoader.remove_resource_format_loader(loader)
+	check(result.scene != null and result.scene.get_meta("loaded_on_main_thread", false),
+		"Headless POI scenes load on the main thread to avoid concurrent dummy renderer allocations")
 
 func _check_signed_seeds() -> void:
 	const GENERATOR = preload("res://world/world_generator.gd")
