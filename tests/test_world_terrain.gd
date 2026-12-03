@@ -14,6 +14,7 @@ func check(ok: bool, message: String) -> void:
 
 func run() -> void:
 	_check_site_query_boundary()
+	_check_worker_height_prefix()
 	var world: Node3D = TERRAIN_HOST.new()
 	root.add_child(world)
 	current_scene = world
@@ -40,3 +41,19 @@ func _check_site_query_boundary() -> void:
 		"The site query preserves both sides of a full-precision radius boundary")
 	check(forward_inside == reverse_inside and forward_outside == reverse_outside,
 		"Querying either side first returns the same sites")
+
+
+func _check_worker_height_prefix() -> void:
+	var field := WorldField.new(42)
+	var worker := WorldField.new(42, field.profile)
+	var first := field.road_height(12000.0)
+	var prefix_size := field.route._height_knots.size()
+	worker.merge_surface_plans(field)
+	check(worker.route._height_knots.size() == prefix_size and worker.road_height(12000.0) == first,
+		"A new worker inherits the completed road elevation prefix")
+	var farther := worker.road_height(15000.0)
+	check(field.route._height_knots.size() == prefix_size,
+		"Extending the worker's elevation prefix leaves the live field's copy intact")
+	field.merge_surface_plans(worker)
+	check(field.route._height_knots.size() == worker.route._height_knots.size()
+		and field.road_height(15000.0) == farther, "The live field takes back the worker's longer prefix")

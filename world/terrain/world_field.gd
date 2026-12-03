@@ -56,6 +56,7 @@ func merge_surface_plans(other: WorldField) -> void:
 	_megashelter_sites.merge(other._megashelter_sites)
 	_site_queries.merge(other._site_queries)
 	if _site_queries.size() > 256: _site_queries = other._site_queries.duplicate()
+	route.merge_height_prefix(other.route)
 	landforms.merge_surface_plans(other.landforms)
 	features.merge_surface_plans(other.features)
 
