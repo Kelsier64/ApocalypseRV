@@ -115,6 +115,7 @@ func resolve_contacts(vehicle: Chassis, state: PhysicsDirectBodyState3D) -> void
 	# horizontal motion after a trunk yields, retaining a 15% cost per new tree.
 	# Other walls/rocks and incomplete contact reports still block the vehicle.
 	var incoming_horizontal := _impact_velocity.slide(Vector3.UP)
+	var incoming_speed := incoming_horizontal.length()
 	var new_monsters := 0
 	var charged_monsters := 0
 	for id in _monster_impacts:
@@ -128,10 +129,13 @@ func resolve_contacts(vehicle: Chassis, state: PhysicsDirectBodyState3D) -> void
 	var yielding_blocked := false
 	# Every yielding obstacle keeps its own share of speed: a trunk costs 15%, a fence post far less.
 	var trunks_retained := 1.0
-	for key in new_trunks: trunks_retained *= float(new_trunks[key])
-	if pass_through and state.get_contact_count() < vehicle.max_contacts_reported and incoming_horizontal.length() > 0.1:
+	var nominal_trunk_loss_fraction := 0.0
+	for retained: float in new_trunks.values():
+		trunks_retained *= retained
+		nominal_trunk_loss_fraction += 1.0 - retained
+	if pass_through and state.get_contact_count() < vehicle.max_contacts_reported and incoming_speed > 0.1:
 		var direction := incoming_horizontal.normalized()
-		var desired := incoming_horizontal.length() * trunks_retained * pow(VehicleImpact.MONSTER_SPEED_RETAINED, new_monsters)
+		var desired := incoming_speed * trunks_retained * pow(VehicleImpact.MONSTER_SPEED_RETAINED, new_monsters)
 		var correction := direction * (desired - state.linear_velocity.dot(direction))
 		yielding_blocked = solid_normals.any(func(normal: Vector3) -> bool: return correction.dot(normal) < -0.05)
 		if not yielding_blocked:
@@ -140,16 +144,20 @@ func resolve_contacts(vehicle: Chassis, state: PhysicsDirectBodyState3D) -> void
 			if new_monsters > 0 or correction.dot(direction) > 0.0: state.linear_velocity += correction
 	elif pass_through:
 		yielding_blocked = true
-	if not yielding_blocked and incoming_horizontal.length() > 0.1:
-		var remaining_loss := maxf(0.0, incoming_horizontal.length() - state.linear_velocity.dot(incoming_horizontal.normalized()))
-		var expected_loss := incoming_horizontal.length() * (1.0 - trunks_retained * pow(VehicleImpact.MONSTER_SPEED_RETAINED, new_monsters))
+	if not yielding_blocked and incoming_speed > 0.1:
+		var direction := incoming_horizontal.normalized()
+		var remaining_loss := maxf(0.0, incoming_speed - state.linear_velocity.dot(direction))
+		var expected_loss := incoming_speed * (1.0 - trunks_retained * pow(VehicleImpact.MONSTER_SPEED_RETAINED, new_monsters))
 		var scale_loss := minf(1.0, remaining_loss / expected_loss) if expected_loss > 0.0 else 0.0
-		var speed := incoming_horizontal.length()
-		for key in new_trunks:
-			_settle_vehicle_impact(vehicle, "tree", speed * (1.0 - float(new_trunks[key])) * scale_loss, "", INF, "", -1, incoming_horizontal.normalized())
-			speed *= float(new_trunks[key])
+		if nominal_trunk_loss_fraction > 0.0:
+			var trunk_loss := incoming_speed * (1.0 - trunks_retained) * scale_loss
+			# Every nominal loss uses the same incoming speed, which cancels in the ratio.
+			for retained: float in new_trunks.values():
+				var share := (1.0 - retained) / nominal_trunk_loss_fraction
+				_settle_vehicle_impact(vehicle, "tree", trunk_loss * share, "", INF, "", -1, direction)
+		var speed := incoming_speed * trunks_retained
 		for i in range(charged_monsters):
-			_settle_vehicle_impact(vehicle, "monster", speed * (1.0 - VehicleImpact.MONSTER_SPEED_RETAINED) * scale_loss, "", INF, "", -1, incoming_horizontal.normalized())
+			_settle_vehicle_impact(vehicle, "monster", speed * (1.0 - VehicleImpact.MONSTER_SPEED_RETAINED) * scale_loss, "", INF, "", -1, direction)
 			speed *= VehicleImpact.MONSTER_SPEED_RETAINED
 	# Use only true collision normals, after all soft-obstacle restoration.
 	# Brake/steering losses tangent to the ground are not impact damage.
