@@ -429,14 +429,13 @@ func _check_streetlight_burst(events: Array[Vector4]) -> void:
 		check(cooldown >= 13.95 and cooldown <= 28.10, "Burst profile cools down for 14–28 seconds (%.2f s)" % cooldown)
 
 func _check_opening_profiles() -> void:
-	var current_profile := WorldProfile.new()
-	check(current_profile.generation_version == WorldProfile.CURRENT_GENERATION and WorldField.new(42, current_profile).stop(0).definition_id == "orientation_shelter", "Current default profile selects the orientation shelter")
-	var sandbox: WorldProfile = load("res://world/cheat_test_profile.gd").new()
-	sandbox.generation_version = WorldProfile.CURRENT_GENERATION
-	sandbox.max_grade = 0.12
-	var production := WorldProfile.new()
-	production.generation_version = WorldProfile.CURRENT_GENERATION
-	production.max_grade = sandbox.max_grade
+	var production := TERRAIN_CONTRACTS.scene_profile(load("res://world/main_world.tscn"))
+	var sandbox := TERRAIN_CONTRACTS.scene_profile(load("res://world/cheat_test_world.tscn"))
+	var demo := TERRAIN_CONTRACTS.scene_profile(load("res://world/demo_world.tscn"))
+	for profile: WorldProfile in [production, sandbox, demo]:
+		check(profile.generation_version == WorldProfile.CURRENT_GENERATION, "Playable scene profiles use the checkpoint generation")
+	check(WorldField.new(42, production).stop(0).definition_id == "orientation_shelter",
+		"The production profile selects the orientation shelter")
 	var field := WorldField.new(42, sandbox)
 	var reference := WorldField.new(42, production)
 	var site := field.stop(0)
@@ -444,10 +443,10 @@ func _check_opening_profiles() -> void:
 	for local: Vector3 in [Vector3(0, 0, -6), Vector3(0, 0, 30)]:
 		var point: Vector3 = site.building * local
 		var sample := field.surface(point.x, point.z)
-		check(sample.reserved and is_equal_approx(sample.height, -0.08), "Old garage and apron retain recessed terrain backing on v15")
+		check(sample.reserved and is_equal_approx(sample.height, -0.08), "Old garage and apron retain recessed terrain backing")
 	for point: Vector2 in [Vector2(0, -900), Vector2(180, -1200), Vector2(-230, -2100)]:
-		check(field.surface(point.x, point.y) == reference.surface(point.x, point.y), "Sandbox outdoor terrain and appearance match the v15 production profile")
-		check(field.road_frame(-point.y) == reference.road_frame(-point.y), "Sandbox uses the v15 production road route")
+		check(field.surface(point.x, point.y) == reference.surface(point.x, point.y), "Sandbox outdoor terrain and appearance match the production profile")
+		check(field.road_frame(-point.y) == reference.road_frame(-point.y), "Sandbox uses the production road route")
 
 func _check_crossing_chunk(world: Node3D, version: int) -> void:
 	var field := WorldField.new(42, TERRAIN_CONTRACTS.profile(version))

@@ -5,6 +5,12 @@ const LENGTH := 12000.0
 const STEP := 10.0
 const SEEDS := [0, 42, 99173, -61]
 
+static func scene_profile(scene: PackedScene) -> WorldProfile:
+	var instance := scene.instantiate()
+	var settings: WorldProfile = instance.get_node("WorldGenerator").profile
+	instance.free()
+	return settings
+
 static func profile(version: int = WorldProfile.CURRENT_GENERATION) -> WorldProfile:
 	var settings := WorldProfile.new()
 	settings.generation_version = version
