@@ -6,6 +6,8 @@ const WALL = preload("res://world/poi_kit/materials/bunker/concrete.tres")
 const DARK_ADAPTATION_PROFILE: DarkAdaptationProfile = preload("res://world/instances/interior_dark_adaptation.tres")
 const BUNKER_STAIR_ACCESS = preload("res://world/instances/bunker_stair_access.gd")
 const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility_placement.gd")
+const BUNKER_FURNITURE = preload("res://world/instances/bunker_room_furniture.gd")
+const ContentPlacement = preload("res://world/instances/interior_content_placement.gd")
 var profile_id: StringName = &"bunker"
 var profile: InteriorProfile = PROFILE
 var exterior_area := 1000.0
@@ -16,15 +18,17 @@ var exit_door: PoiEntrance
 var link_doors: Dictionary = {}
 var link_return_transforms: Dictionary = {}
 var navigation: NavigationRegion3D
+var hazards: Array[BunkerHazard] = []
 var facility: BunkerFacility
+var noise: IndoorNoise
+var generators: Array[BunkerGenerator] = [] # Indexed by floor, starting at the entrance.
 var cancelled := false
 var build_timeout_ms := 60000
 var room_count := 0
 var target_floors := 0
 var instance_id := ""
 var populate_content := true
-var content: Dictionary = {"version": BunkerContent.VERSION, "cargo_id": "", "cargo_room": ""}
-var caches: Array[Node3D] = []
+var content := BunkerContent.empty()
 var explored: Array[String] = []
 var build_msec := 0
 var navigation_msec := 0
@@ -52,6 +56,10 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	entities = Node3D.new()
 	entities.name = "WorldEntities"
 	add_child(entities)
+	noise = IndoorNoise.new()
+	noise.name = "IndoorNoise"
+	noise.rules = BunkerContent.BEHAVIOR
+	add_child(noise)
 	var environment := WorldEnvironment.new()
 	environment.name = "WorldEnvironment"
 	environment.environment = BunkerLighting.create_environment()
@@ -78,13 +86,25 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
 			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
+			BUNKER_FURNITURE.furnish(room, int(layout.seed), str(data.id))
 			facility_sources.append_array(BUNKER_FACILITY_PLACEMENT.furnish(room, int(layout.seed), str(data.id)))
 		for socket in room.get_node("DoorSockets").get_children():
-			if not InteriorLayout.used(layout, i, str(socket.socket_id)): _seal(room, socket)
+			if not InteriorLayout.used(layout, i, str(socket.socket_id)) and not InteriorLayout.collapsed(layout, i, str(socket.socket_id)):
+				_seal(room, socket)
 		if profile_id == &"megashelter": room.call("finish_sealed_sockets", data.connections)
 		if i % 4 == 3:
 			await get_tree().process_frame
 			if cancelled or Time.get_ticks_msec() - started > build_timeout_ms: return false
+	if profile_id == &"bunker":
+		for level in mini(2, InteriorLayout.floor_count(layout)):
+			var floor_rooms := rooms.filter(func(room: PoiRoom) -> bool: return floor_at(room.global_position) == level)
+			var generator := BUNKER_FACILITY_PLACEMENT.place_generator(floor_rooms, int(layout.seed), level)
+			if generator == null:
+				push_error("No generator placement for bunker %d floor %d" % [layout.seed, level])
+				return false
+			generators.append(generator)
+			generator.started.connect(_start_floor_power.bind(level))
+		preload("res://world/instances/bunker_hazard_placement.gd").furnish(self)
 	_add_exit()
 	var mesh := NavigationMesh.new()
 	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
@@ -99,35 +119,62 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	# Choose the service door against published geometry before supplies or
 	# restored actors can influence placement on a later visit.
 	if not _add_links(saved.is_empty()): return false
-	var passive := InteriorProfiles.is_passive(profile_id)
-	if saved.has("actors"):
-		# An existing empty interior stays empty. Never populate on reentry.
-		content = saved.content.duplicate(true)
-		for state: Dictionary in saved.caches:
-			var cache = preload("res://world/instances/bunker_cache.tscn").instantiate()
-			cache.restore_state(state)
-			navigation.add_child(cache)
-			caches.append(cache)
-	elif populate_content and not passive:
-		content = MegashelterInteriorContent.populate(self) if profile_id == &"megashelter" else BunkerContent.populate(self)
-	if not caches.is_empty() and not await _bake(): return false
-	# Restore movable actors only after all async geometry work is complete.
-	# Otherwise a saved drop can fall/move while the player is still loading.
-	if saved.has("actors"): _restore(saved.actors)
-	if not content.is_empty() and not passive:
-		var content_reachable: bool = MegashelterInteriorContent.reachable(self, saved.is_empty()) if profile_id == &"megashelter" else BunkerContent.reachable(self, saved.is_empty())
-		if not content_reachable: return false
-	for actor in entities.get_children():
-		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
 	if profile_id == &"bunker":
 		facility = BunkerFacility.new()
 		facility.name = "Facility"
 		facility.sources = facility_sources
 		add_child(facility)
+	if saved.has("actors"):
+		# An existing empty interior stays empty. Never populate on reentry.
+		content = saved.content.duplicate(true)
+		if profile_id == &"bunker":
+			for level: int in content.powered_floors:
+				generators[level].running = true
+				_light_floor(level)
+		for room: PoiRoom in rooms:
+			if str(room.name) not in content.barrel_rooms: continue
+			var drums := BUNKER_FURNITURE.oil_drum_group(room)
+			if drums.size() != 3: return false
+			drums[1].free()
+		_restore(saved.actors)
+	else:
+		content = BunkerContent.empty(profile_id)
+		if populate_content and profile.content_rules != null:
+			if not InteriorContentGenerator.new(self).populate(content, facility_sources): return false
+	for actor in entities.get_children():
+		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
 	_add_map()
 	build_msec = Time.get_ticks_msec() - started
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
 	return true
+
+func bind_player(player: CharacterBody3D, field: WorldField, site_seed: int, entry_count: int) -> void:
+	var rules := profile.content_rules
+	if rules == null or rules.encounter_rates.is_empty():
+		BlackApparitionEncounter.attach_interior(self, player, field, site_seed, entry_count)
+		return
+	for actor in entities.get_children():
+		if actor is BlackApparition: actor.bind_bunker_player(player, self)
+
+func _start_floor_power(level: int) -> void:
+	content.powered_floors.append(level)
+	_light_floor(level)
+	noise.emit_noise(generators[level].global_position, noise.rules.generator_loudness)
+	refresh_bunker_darkness(level)
+
+func water_at(feet: Vector3) -> BunkerHazard:
+	for hazard in hazards:
+		if hazard.kind == BunkerHazard.Kind.WATER and hazard.wets(hazard.to_local(feet)): return hazard
+	return null
+
+func _light_floor(level: int) -> void:
+	for hazard in hazards:
+		if hazard.kind == BunkerHazard.Kind.WATER and hazard.floor_index == level:
+			hazard.powered = true
+			hazard.advance()
+	for room in rooms:
+		if floor_at(room.global_position) == level and BunkerLighting.is_dark(room):
+			BunkerLighting.restore_power(room, int(layout.seed), facility.settings.broken_lamp_chance)
 
 func spawn_transform() -> Transform3D:
 	return rooms[0].get_node("Walkway/Spawn").global_transform
@@ -271,6 +318,61 @@ func navigation_anchor(index: int) -> Vector3:
 	var route := rooms[index].get_node("Walkway").get_child(0) as Marker3D
 	return route.global_position
 
+func room_contains(index: int, point: Vector3) -> bool:
+	var room := rooms[index]
+	return room.occupancy().grow(0.025).has_point(room.to_local(point))
+
+func patrol_route(start: Vector3, other: int, target: int) -> PackedVector3Array:
+	var goal := navigation_anchor(target)
+	var path := NavigationServer3D.map_get_path(navigation.get_navigation_map(), start, goal, true)
+	if path.is_empty() or path[-1].distance_to(goal) >= 1.0: return PackedVector3Array()
+	var previous := start
+	for point in path:
+		var steps := maxi(1, ceili(previous.distance_to(point) / 0.25))
+		for step in range(1, steps + 1):
+			var sample := previous.lerp(point, float(step) / steps)
+			if not room_contains(other, sample) and not room_contains(target, sample): return PackedVector3Array()
+		previous = point
+	return path
+
+func patrol_neighbors(home: int, spawn: Vector3) -> Array[int]:
+	return BunkerContent.patrol_neighbors(layout, home).filter(func(neighbor: int) -> bool:
+		return not patrol_route(spawn, home, neighbor).is_empty() \
+			and not patrol_route(navigation_anchor(neighbor), neighbor, home).is_empty())
+
+func floor_at(point: Vector3) -> int:
+	return clampi(roundi(-to_local(point).y / layout.floor_spacing), 0, InteriorLayout.floor_count(layout) - 1)
+
+func dark_room_indices(floor_index: int) -> Array[int]:
+	var result: Array[int] = []
+	for index in rooms.size():
+		var room := rooms[index]
+		if BunkerLighting.is_dark(room) and floor_at(room.global_position) == floor_index:
+			result.append(index)
+	return result
+
+func bunker_refuge(point: Vector3, bounds: AABB, player_position: Vector3) -> Variant:
+	var candidates := dark_room_indices(floor_at(point))
+	candidates.sort_custom(func(a: int, b: int) -> bool:
+		var first := rooms[a].global_position.distance_squared_to(point)
+		var second := rooms[b].global_position.distance_squared_to(point)
+		return a < b if is_equal_approx(first, second) else first < second)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(layout.seed)
+	var placement := ContentPlacement.new(self, rng)
+	if player_position.is_finite():
+		placement.occupied.append(AABB(player_position - Vector3(1.5, 0.3, 1.5), Vector3(3.0, 2.3, 3.0)))
+	for index in candidates:
+		var pose: Variant = placement.floor_pose(index, bounds, Vector3(0, bounds.position.y, 0), true)
+		if pose != null: return pose
+	return null
+
+## Call after all fixture states on a floor have been applied.
+func refresh_bunker_darkness(floor_index: int) -> void:
+	for actor in entities.get_children():
+		if actor is BlackApparition and actor.placed_in_bunker and floor_at(actor.global_position) == floor_index:
+			actor.refresh_bunker_darkness()
+
 func _bake() -> bool:
 	if rebaking: return false
 	rebaking = true
@@ -322,46 +424,18 @@ func snapshot() -> Dictionary:
 	for actor in entities.get_children():
 		var saved := WorldActorSnapshot.capture(actor)
 		if not saved.is_empty(): actors.append(saved)
-	var result := {"actors": actors, "layout": layout.duplicate(true), "explored": explored.duplicate(), "content": content.duplicate(true), "caches": []}
-	for cache in caches: result.caches.append(cache.capture_state())
-	return result
+	return {"actors": actors, "layout": layout.duplicate(true), "explored": explored.duplicate(), "content": content.duplicate(true)}
 
 func _restore(actors: Array) -> void:
-	var records := actors.duplicate()
 	var restored: Array = []
-	for index in records.size():
-		var data: Dictionary = records[index]
+	for data: Dictionary in actors:
 		var actor := WorldActorSnapshot.restore(data, entities)
+		if actor is Raker and data.has("raker_behavior"):
+			var state: Dictionary = data.raker_behavior
+			actor.configure_bunker_behavior(self, state.home, state.patrol, state.dormant)
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_DISABLED
 		restored.append(actor)
-		if actor is Item and data.fixed and data.support.kind == "static":
-			var cache := _legacy_cache_support(data.support.path, data.transform, actor)
-			if cache != null:
-				data = data.duplicate()
-				data.support = {"kind": "static", "path": str(get_path_to(cache))}
-				records[index] = data
-	WorldActorSnapshot.restore_supports(records, restored, self)
-
-func _legacy_cache_support(path: String, pose: Transform3D, item: Item) -> BunkerCache:
-	var prefix := str(navigation.name) + "/"
-	if not path.begins_with(prefix) or caches.is_empty(): return null
-	var old_name := path.trim_prefix(prefix)
-	if old_name == "BunkerCache": return caches.front()
-	# The engine-generated name for later chests had no persistent relation
-	# to their order. Only recover an unambiguous contact with a saved chest.
-	if not old_name.begins_with("@StaticBody3D@") or not old_name.trim_prefix("@StaticBody3D@").is_valid_int():
-		return null
-	var match_cache: BunkerCache
-	for cache: BunkerCache in caches:
-		var collider := cache.get_node("Collision") as CollisionShape3D
-		var size: Vector3 = collider.shape.size
-		var chest := AABB(-size * 0.5, size).grow(0.06)
-		var mounted := (collider.global_transform.affine_inverse() * pose) * item.get_placement_bounds()
-		if not chest.intersects(mounted): continue
-		if match_cache != null: return null
-		match_cache = cache
-	return match_cache
-
+	WorldActorSnapshot.restore_supports(actors, restored, self)
 func _add_map() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 3

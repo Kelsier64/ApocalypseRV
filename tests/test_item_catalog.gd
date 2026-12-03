@@ -85,7 +85,7 @@ func _check_checkpoint_catalog() -> void:
 			check(false, "Cannot inspect scene " + path)
 			continue
 		var node := scene.instantiate()
-		var kind := "item" if node is Item else "monster" if node is Monster else ""
+		var kind := "item" if node is Item else "monster" if (node is Monster or node is BlackApparition) else ""
 		node.free()
 		if kind.is_empty(): continue
 		if path in exceptions:

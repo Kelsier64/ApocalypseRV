@@ -14,10 +14,6 @@
 
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/lamp.tres" id="lamp"]
 
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/barrel.tscn" id="p_barrel"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/diesel_generator_graybox.tscn" id="p_diesel_generator_graybox"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/filtration_pump_graybox.tscn" id="p_filtration_pump_graybox"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/switchgear_graybox.tscn" id="p_switchgear_graybox"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/soot.tres" id="v_soot"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/hazard.tres" id="v_hazard"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/aggregate.tres" id="ab_aggregate"]
@@ -648,26 +644,6 @@ mesh = ExtResource("conduit_elbow")
 position = Vector3(-4.85, 0.009, 0)
 mesh = SubResource("v2_14")
 material_override = ExtResource("v_hazard")
-
-[node name="diesel_generator_graybox_0" parent="Furnishings" instance=ExtResource("p_diesel_generator_graybox")]
-position = Vector3(-4.5, 0, -5.1)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="filtration_pump_graybox_1" parent="Furnishings" instance=ExtResource("p_filtration_pump_graybox")]
-position = Vector3(-4.95, 0, 5.65)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="switchgear_graybox_2" parent="Furnishings" instance=ExtResource("p_switchgear_graybox")]
-position = Vector3(5.4, 0, -6.7)
-rotation = Vector3(0, -1.5708, 0)
-
-[node name="barrel_3" parent="Furnishings" instance=ExtResource("p_barrel")]
-position = Vector3(-5.3, 0, 7.5)
-rotation = Vector3(0, 0, 0)
-
-[node name="barrel_4" parent="Furnishings" instance=ExtResource("p_barrel")]
-position = Vector3(-4.3, 0, 7.5)
-rotation = Vector3(0, 0, 0)
 
 [node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(-5.734, 1.75, 7.35)

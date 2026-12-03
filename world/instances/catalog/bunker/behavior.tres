@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BunkerEncounterRules" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://world/instances/bunker_encounter_rules.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+patrol_share = 0.25
+patrol_speed = 1.3
+sight_wake_distance = 3.5
+flashlight_wake_distance = 3.0
+hearing_height = 2.5
+investigate_seconds = 7.0
+running_loudness = 8.0
+dropped_item_loudness = 5.0
+gunshot_loudness = 24.0
+generator_loudness = 30.0

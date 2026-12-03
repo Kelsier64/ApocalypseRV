@@ -6,6 +6,7 @@ extends SceneTree
 const ROOM_DIR := "res://world/poi_kit/rooms/bunker/v2"
 const FURNITURE_DIR := "res://world/poi_kit/furniture/bunker"
 const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
+const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
 const SEEDS := [1, 42, 44]
 const ANKLE_HEIGHT := 0.10
 const CONTACT := 0.025
@@ -72,7 +73,9 @@ func _run() -> void:
 			continue
 		root.add_child(room)
 		_audit_room(room, "authored")
+		var procedural := Furniture.ROWS.has(room.room_id)
 		room.free()
+		if procedural: _audit_furniture_seeds(scene)
 	if _rooms_checked == 0:
 		_error("No authored rooms found")
 
@@ -129,6 +132,32 @@ func _room_paths(directory: String) -> PackedStringArray:
 	return paths
 
 
+func _audit_furniture_seeds(scene: PackedScene) -> void:
+	var draws: Array = []
+	for seed in SEEDS + [SEEDS[0]]:
+		var room := scene.instantiate() as PoiRoom
+		root.add_child(room)
+		Furniture.furnish(room, seed, "r001")
+		var layout: Array = []
+		for piece: StaticBody3D in room.get_node("Furnishings").get_children():
+			layout.append([piece.scene_file_path, piece.transform])
+		draws.append(layout)
+		var required := 0
+		for row: Array in Furniture.ROWS[room.room_id]: required += row.size()
+		if layout.size() != required:
+			_error("%s seed %d omitted furniture" % [room.room_id, seed])
+		var drums := Furniture.oil_drum_group(room)
+		if room.room_id in [&"large_01", &"hall_02"]:
+			if drums.size() < 2 or drums.any(func(drum: StaticBody3D) -> bool: return drum.scene_file_path != Furniture.DRUM.resource_path):
+				_error("%s seed %d has no usable static oil drum group" % [room.room_id, seed])
+		elif not drums.is_empty():
+			_error("%s seed %d exposed an unexpected oil drum group" % [room.room_id, seed])
+		if draws.size() <= SEEDS.size(): _audit_room(room, "furniture seed %d" % seed)
+		room.free()
+	if draws[0] != draws[-1] or draws.slice(1, -1).all(func(draw: Array) -> bool: return draw == draws[0]):
+		_error("%s did not produce repeatable seed-dependent furniture" % scene.resource_path)
+
+
 func _build(seed: int, profile: StringName, label: String) -> void:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
@@ -142,8 +171,8 @@ func _build(seed: int, profile: StringName, label: String) -> void:
 		return
 	await process_frame # Finish removing sealed sockets' old visual frames.
 	var items_by_room: Dictionary = {}
-	for object in bunker.caches + bunker.entities.get_children():
-		if not (object is Item or object is BunkerCache): continue
+	for object in bunker.entities.get_children():
+		if not object is Item: continue
 		var room := _containing_room(bunker.rooms, object.global_position)
 		if room == null:
 			_scope = str(profile)

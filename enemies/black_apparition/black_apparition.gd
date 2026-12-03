@@ -3,6 +3,7 @@ class_name BlackApparition
 
 const Perception := preload("res://core/apparition_perception.gd")
 const Exposure := preload("res://core/apparition_light_exposure.gd")
+const SCENE_PATH := "res://enemies/black_apparition/black_apparition.tscn"
 const CENTER := Rect2(0.30, 0.30, 0.40, 0.40)
 const GAZE_SECONDS := 2.0
 const CHASE_SPEED := 6.5
@@ -17,7 +18,9 @@ enum Phase { HIDDEN, OBSERVING, FRENZIED }
 @onready var _body: CollisionShape3D = $CollisionShape3D
 @onready var _capsule: CapsuleShape3D = _body.shape
 var phase := Phase.HIDDEN
+var placed_in_bunker := false
 var _player: CharacterBody3D
+var _bunker: Node3D
 var _indoors := false
 var _rng := RandomNumberGenerator.new()
 var _gaze_time := 0.0
@@ -49,6 +52,61 @@ func configure(player: CharacterBody3D, indoors: bool, encounter_rng: RandomNumb
 	_body.position.y = _capsule.height * 0.5
 	_visual.scale = Vector3.ONE * factor
 
+func prepare_bunker_spawn() -> void:
+	placed_in_bunker = true
+	configure(null, true)
+	phase = Phase.OBSERVING
+	_visual.begin_appearance()
+	show()
+
+func bind_bunker_player(player: CharacterBody3D, interior: Node3D) -> void:
+	_player = player
+	_bunker = interior
+	process_mode = Node.PROCESS_MODE_INHERIT
+
+func refresh_bunker_darkness() -> void:
+	if phase == Phase.HIDDEN or not is_instance_valid(_bunker): return
+	var dark_rooms: Array[int] = _bunker.dark_room_indices(_bunker.floor_at(global_position))
+	if phase == Phase.OBSERVING:
+		for index in dark_rooms:
+			if _bunker.room_contains(index, global_position): return
+	_return_to_bunker_darkness()
+
+func _return_to_bunker_darkness() -> void:
+	var bounds := _body.transform * _capsule.get_debug_mesh().get_aabb()
+	var player_position := _player.global_position if is_instance_valid(_player) else Vector3.INF
+	var refuge: Variant = _bunker.bunker_refuge(global_position, bounds, player_position)
+	if refuge == null:
+		_retire()
+		return
+	global_transform = refuge
+	reset_physics_interpolation()
+	velocity = Vector3.ZERO
+	phase = Phase.OBSERVING
+	_visual.running = false
+	_visual.begin_appearance()
+	_gaze_time = 0.0
+	_light_time = 0.0
+	_lost_time = 0.0
+	_last_seen = Vector3.ZERO
+	_path.clear()
+
+func capture_bunker_state() -> Dictionary:
+	return {"phase": phase, "last_seen": _last_seen, "lost_time": _lost_time, "velocity": velocity}
+
+func restore_bunker_state(state: Dictionary) -> void:
+	prepare_bunker_spawn()
+	phase = state.phase
+	_last_seen = state.last_seen
+	_lost_time = state.lost_time
+	velocity = state.velocity
+	_visual.running = phase == Phase.FRENZIED
+
+static func valid_bunker_state(state: Variant) -> bool:
+	return state is Dictionary and state.get("phase") is int and state.phase in [Phase.OBSERVING, Phase.FRENZIED] \
+		and CheckpointSchema.vector(state.get("last_seen")) and CheckpointSchema.vector(state.get("velocity")) \
+		and VehicleSnapshot._number(state.get("lost_time")) and state.lost_time >= 0.0
+
 func set_daylight(daylight: bool) -> void:
 	_daylight = daylight and not _indoors
 
@@ -76,7 +134,7 @@ func emerge(at: Vector3, camera: Camera3D) -> void:
 	show()
 
 func _physics_process(delta: float) -> void:
-	if phase == Phase.HIDDEN or not WorldEntities.same_world(self, _player) or not PlayerSurvival.simulation_active(_player):
+	if phase == Phase.HIDDEN or not is_instance_valid(_player) or not WorldEntities.same_world(self, _player) or not PlayerSurvival.simulation_active(_player):
 		_gaze_time = 0.0
 		return
 	var camera := Perception.player_camera(self, _player)
@@ -117,7 +175,7 @@ func _observe(camera: Camera3D, delta: float) -> void:
 			_frenzy()
 			return
 	_relocation_time -= delta
-	if _relocation_time <= 0.0 and _outside_view(camera, global_position):
+	if not placed_in_bunker and _relocation_time <= 0.0 and _outside_view(camera, global_position):
 		_relocation_time = _rng.randf_range(12.0, 24.0)
 		var point := _find_dark_spot(camera)
 		if point.is_finite(): emerge(point, camera)
@@ -138,8 +196,9 @@ func _chase(camera: Camera3D, delta: float) -> void:
 		_lost_time = 0.0
 	else:
 		_lost_time += delta
-		if _lost_time >= LOST_SECONDS and _outside_view(camera, global_position):
-			_retire()
+		if _lost_time >= LOST_SECONDS and (placed_in_bunker or _outside_view(camera, global_position)):
+			if placed_in_bunker and is_instance_valid(_bunker): _return_to_bunker_darkness()
+			else: _retire()
 			return
 	var toward := _chase_direction(sees_player, delta)
 	if not toward.is_zero_approx(): look_at(global_position + toward)
@@ -193,6 +252,7 @@ func _retire() -> void:
 	phase = Phase.HIDDEN
 	velocity = Vector3.ZERO
 	hide()
+	if placed_in_bunker: queue_free()
 
 func _outside_view(camera: Camera3D, point: Vector3) -> bool:
 	var radius := 2.4 if phase == Phase.FRENZIED else 1.45

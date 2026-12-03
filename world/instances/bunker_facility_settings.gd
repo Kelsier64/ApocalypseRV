@@ -3,6 +3,7 @@ extends Resource
 
 @export var interval_seconds: Vector2
 @export var source_radius: float
+@export_range(0.0, 1.0) var broken_lamp_chance: float
 @export var fan: SoundEvent
 @export var pipe_knock: SoundEvent
 @export var fall: SoundEvent

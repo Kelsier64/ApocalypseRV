@@ -4,6 +4,7 @@ class_name Raker
 signal attack_started(clip: String, duration: float)
 signal reaction_started
 signal death_started
+const BunkerBehavior := preload("res://enemies/raker_bunker_behavior.gd")
 
 const STANDING_HEIGHT := 2.616
 const CROUCH_HEIGHT := 1.85
@@ -37,6 +38,7 @@ var corpse_prop: Item
 var grab: Node
 var ragdoll: Node
 var impact_stagger_remaining := 0.0
+var bunker_behavior: BunkerBehavior
 
 func _ready() -> void:
 	super._ready()
@@ -68,6 +70,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if is_dead:
 		return
+	if bunker_behavior != null:
+		bunker_behavior.check_wake(self)
+		if bunker_behavior.dormant: return
 	if impact_stagger_remaining > 0.0:
 		impact_stagger_remaining -= delta
 		vehicle_impact_cooldown = maxf(0.0, vehicle_impact_cooldown - delta)
@@ -79,6 +84,8 @@ func _physics_process(delta: float) -> void:
 	grab.tick(delta)
 	_tick_strike(delta)
 	super._physics_process(delta)
+	if bunker_behavior != null and ai_state != State.WANDER:
+		bunker_behavior.leave_idle()
 	if ai_state != State.CHASE or locomotion_state != LocomotionState.NORMAL:
 		pursuit_gait = PursuitGait.STALK
 	if pursuit_gait != PursuitGait.VEHICLE_SPRINT:
@@ -92,7 +99,15 @@ func _process_wander(delta: float) -> bool:
 		velocity.x = 0
 		velocity.z = 0
 		return false
+	if bunker_behavior != null: return bunker_behavior.move_idle(self, delta)
 	return super._process_wander(delta)
+
+func configure_bunker_behavior(inside: Node3D, home: int, neighbor: int, dormant: bool) -> void:
+	bunker_behavior = BunkerBehavior.new(inside, home, neighbor, dormant)
+	inside.noise.heard.connect(_hear_indoor_noise)
+
+func _hear_indoor_noise(at: Vector3, loudness: float) -> void:
+	bunker_behavior.hear(self, at, loudness)
 
 func _process_chase(delta: float, destination: Vector3) -> bool:
 	steering_delta = delta
@@ -307,6 +322,7 @@ func set_crouched(value: bool) -> void:
 
 func take_damage(amount: float) -> void:
 	if is_dead: return
+	if amount > 0.0 and bunker_behavior != null: bunker_behavior.dormant = false
 	if amount >= 8: grab.cancel("damaged")
 	super.take_damage(amount)
 	if not is_dead and amount >= 8 and not ragdoll.is_busy():

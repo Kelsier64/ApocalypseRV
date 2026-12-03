@@ -15,7 +15,7 @@ const PROPS := ["scrap", "oil_barrel", "battery", "battery_large", "wheel", "gas
 	"food/canned_food", "food/energy_bar", "food/beef_jerky",
 	"food/military_ration", "food/canned_peaches", "food/instant_coffee"]
 const DEVICES := ["side_door_ladder", "roof_ladder", "cabin_light_strip", "dispatch_speaker", "tablet_screen", "training_terminal", "driver_seat", "crafting_station", "fuel_port", "item_box", "scrapper", "bed"]
-const MONSTERS := ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn"]
+const MONSTERS := ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn", BlackApparition.SCENE_PATH]
 static var _verified: Dictionary = {}
 
 static func resolve(path: Variant, kind: String) -> PackedScene:
@@ -32,7 +32,7 @@ static func resolve(path: Variant, kind: String) -> PackedScene:
 	var scene := load(path) as PackedScene
 	if scene == null: return null
 	var node := scene.instantiate()
-	var valid := (kind in ["item", "Item"] and node is Item) or (kind == "monster" and node is Monster) or (kind == "vehicle" and node is Chassis)
+	var valid := (kind in ["item", "Item"] and node is Item) or (kind == "monster" and (node is Monster or node is BlackApparition)) or (kind == "vehicle" and node is Chassis)
 	node.free()
 	if not valid: return null
 	_verified[key] = scene

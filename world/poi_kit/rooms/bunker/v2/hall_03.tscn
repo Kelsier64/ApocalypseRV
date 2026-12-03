@@ -14,10 +14,6 @@
 
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/lamp.tres" id="lamp"]
 
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/bunk_bed_graybox.tscn" id="p_bunk_bed_graybox"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/cargo_crate.tscn" id="p_cargo_crate"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/ration_stack.tscn" id="p_ration_stack"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/utility_table.tscn" id="p_utility_table"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/soot.tres" id="v_soot"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/hazard.tres" id="v_hazard"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/aggregate.tres" id="ab_aggregate"]
@@ -721,30 +717,6 @@ mesh = ExtResource("conduit_elbow")
 position = Vector3(-4.85, 0.009, 0)
 mesh = SubResource("v2_13")
 material_override = ExtResource("v_hazard")
-
-[node name="bunk_bed_graybox_0" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-5.31, 0, -2.75)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="bunk_bed_graybox_1" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-5.31, 0, 2.75)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="utility_table_2" parent="Furnishings" instance=ExtResource("p_utility_table")]
-position = Vector3(4.95, 0, -5.74)
-rotation = Vector3(0, -1.570796, 0)
-
-[node name="utility_table_3" parent="Furnishings" instance=ExtResource("p_utility_table")]
-position = Vector3(4.95, 0, 5.74)
-rotation = Vector3(0, -1.570796, 0)
-
-[node name="ration_stack_4" parent="Furnishings" instance=ExtResource("p_ration_stack")]
-position = Vector3(5.25, 0, 7.65)
-rotation = Vector3(0, 0, 0)
-
-[node name="cargo_crate_5" parent="Furnishings" instance=ExtResource("p_cargo_crate")]
-position = Vector3(5.25, 0, -7.65)
-rotation = Vector3(0, 0, 0)
 
 [node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(5.734, 1.25, -5.95)
