@@ -336,7 +336,10 @@ func _run() -> void:
 	check(rv.stored_items.any(func(entry: Dictionary) -> bool: return entry.scene_path == RecoveryJack.SCENE), "Starter recovery jack")
 	check(rv.get_node("TabletScreen").mount_support == rv.get_node("CraftingStation"), "Tabletop tablet depends on workstation")
 	var bay := rv.engine_bay
-	check(rv.get_engine().health == 450 and not bay.hatch_open, "Standard engine and closed hatch at start")
+	var starter_engine := rv.get_engine()
+	check(starter_engine.model_id == "standard", "Production RV starts with the standard engine")
+	check(starter_engine.health == starter_engine.definition().max_health, "Starter engine comes at full health")
+	check(not bay.hatch_open, "Service hatch starts closed")
 	check_bay_visual(bay, "standard")
 	var incoming := add_engine(player, "upgraded", 257)
 	var old_id := rv.get_engine().id
