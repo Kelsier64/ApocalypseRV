@@ -50,12 +50,49 @@ static func apply(room: PoiRoom, _definition: InteriorRoomDefinition, dark: bool
 			# Concentrate the light around each fixture instead of filling the room.
 			light.omni_attenuation = maxf(light.omni_attenuation, 1.6)
 	for child in room.find_children("LampTube*", "MeshInstance3D", true, false):
-		if dark: child.material_override = OFF_MATERIAL
+		if dark:
+			child.set_meta(&"powered_material", child.material_override)
+			child.material_override = OFF_MATERIAL
 
 ## Persistent room lighting, independent of a faulty lamp's flicker frame.
 static func is_dark(room: PoiRoom) -> bool:
 	return room.get_meta(&"bunker_dark", false)
 
+
+## Only previously unlit rooms need switching. Existing faults keep their timers.
+static func restore_power(room: PoiRoom, bunker_seed: int, broken_chance: float) -> void:
+	var visuals := room.get_node("Visuals")
+	var tubes := visuals.find_children("LampTube*", "MeshInstance3D", true, false)
+	var lit := false
+	for light: Light3D in visuals.find_children("*", "Light3D", true, false):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = ("bunker-broken:%d:%s:%s" % [bunker_seed, room.name, room.get_path_to(light)]).sha256_text().substr(0, 15).hex_to_int()
+		if rng.randf() < broken_chance: continue
+		light.visible = true
+		lit = true
+		var tube := _nearest_tube(light, tubes)
+		if tube != null:
+			tube.material_override = tube.get_meta(&"powered_material")
+			tubes.erase(tube)
+	room.set_meta(&"bunker_dark", not lit)
+	if lit:
+		for fixture in room.get_node("Furnishings").get_children():
+			var screen := fixture.get_node_or_null("Display") as MeshInstance3D
+			if screen != null:
+				var material := screen.material_override as StandardMaterial3D
+				material.emission_enabled = true
+		add_faults(room, bunker_seed, str(room.name))
+
+
+static func _nearest_tube(light: Light3D, tubes: Array[Node]) -> MeshInstance3D:
+	var tube: MeshInstance3D
+	var nearest := 0.85
+	for candidate: MeshInstance3D in tubes:
+		var distance := light.global_position.distance_to(candidate.global_position)
+		if distance >= nearest: continue
+		tube = candidate
+		nearest = distance
+	return tube
 
 static func add_faults(room: PoiRoom, bunker_seed: int, room_id: String) -> void:
 	if room.get_meta(&"bunker_dark", false): return
@@ -66,13 +103,7 @@ static func add_faults(room: PoiRoom, bunker_seed: int, room_id: String) -> void
 		var key := "bunker-fault-v1:%d:%s:%s" % [bunker_seed, room_id, room.get_path_to(light)]
 		rng.seed = key.sha256_text().substr(0, 15).hex_to_int()
 		if rng.randf() >= FAULT_CHANCE: continue
-		var tube: MeshInstance3D
-		var nearest := 0.85
-		for candidate: MeshInstance3D in tubes:
-			var distance := light.global_position.distance_to(candidate.global_position)
-			if distance >= nearest: continue
-			tube = candidate
-			nearest = distance
+		var tube := _nearest_tube(light, tubes)
 		light.set_meta(&"bunker_fault", true)
 		var lens: StandardMaterial3D
 		var emission := 0.0

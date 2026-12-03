@@ -360,10 +360,54 @@ def collision_proxy(source, obj):
     proxy = bpy.data.objects.new("StaticCollision", mesh)
     bpy.context.collection.objects.link(proxy)
     decimate = proxy.modifiers.new("Simplify fixed contact surfaces", "DECIMATE")
-    decimate.ratio = .20
+    # Retain the narrow alternator fins and the runner ends on the floor unit.
+    decimate.ratio = .50 if source.name == "StandbyGenerator" else .20
     decimate.use_collapse_triangulate = True
     bpy.context.view_layer.objects.active = proxy
     bpy.ops.object.modifier_apply(modifier=decimate.name)
+
+
+def generator():
+    body = Part("StandbyGenerator")
+    # Two runners carry a pressed drip tray, with the motor on the left and
+    # the finned alternator bolted to the bell housing on the right.
+    for x in (-.39, .39):
+        panel(body, x,.045,-.31,.31,.13,.09,.018,"Iron")
+    panel(body,0,.118,-.32,.32,1.12,.08,.025,"Enamel")
+    panel(body,-.18,.43,-.27,.24,.67,.55,.05,bevel=.009)
+    panel(body,.315,.205,-.17,.20,.32,.10,.018,"Cast")
+    turned(body,(0,.41,0),RIGHT,[(.13,.218),(.17,.235),(.22,.225),(.24,.182),
+                                 (.45,.178),(.49,.157),(.51,.126)],
+           ["Cast","Rolled","Cast","Iron","Cast","Enamel","Rolled"])
+    for i in range(8):
+        start = .23 + .028*i
+        turned(body,(0,.41,0),RIGHT,[(start,.176),(start+.005,.193),(start+.012,.193),(start+.016,.177)],
+               ["Cast","Steel","Cast","Cast"])
+    # Raised tank and filler neck. The battery hatch, breaker and gauge face
+    # the aisle, beside the engine cover's pressed ventilation louvres.
+    panel(body,-.18,.761,-.25,.22,.68,.15,.034,bevel=.007)
+    turned(body,(-.36,.835,.09),(0,1,0),[(0,.045),(.023,.045),(.025,.063),(.053,.063),(.059,.056)],
+           ["Iron","Steel","Iron","Oxide","Oxide"],16)
+    panel(body,-.315,.418,.235,.255,.29,.39,.016,"Iron")
+    panel(body,-.315,.418,.252,.265,.274,.374,.012)
+    for i in range(7):
+        y = .33 + i*.036
+        panel(body,-.315,y,.263,.271,.211,.020,.006,"Iron",.002)
+        panel(body,-.315,y+.009,.268,.282,.219,.012,.005,"Rolled",.002)
+    panel(body,.012,.389,.237,.259,.248,.282,.019,"Iron")
+    panel(body,.012,.389,.255,.269,.235,.269,.015)
+    panel(body,.012,.45,.267,.285,.082,.023,.008,"Steel")
+    for x in (-.081,.106):
+        for h in (.28,.497):
+            bolt(body,x,h,.268,.008)
+    turned(body,(.0,.604,.235),FRONT,[(0,.065),(.016,.069),(.029,.063),(.03,.052)],
+           ["Iron","Steel","Rolled","Label"])
+    rod(body,(-.022,.577,.268),(.027,.637,.268),.0035,"Iron")
+    # Exhaust rises behind the head; a stepped silencer finishes the stack.
+    turned(body,(.075,.82,-.12),(0,1,0),[(0,.024),(.055,.024),(.062,.046),
+                                          (.162,.046),(.169,.025),(.200,.025)],
+           ["Iron","Oxide","Cast","Cast","Steel","Iron"])
+    return [body]
 
 
 def build(factory, size):
@@ -389,6 +433,9 @@ def build(factory, size):
 
 
 WORK.mkdir(exist_ok=True, parents=True)
+requested = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
 for factory,size in ((fan,(.72,.195,.72)),(speaker,(.42,.22,.25)),
-                     (terminal,(.51,.19,.39)),(pipe,(.54,.171,.2))):
-    build(factory,size)
+                     (terminal,(.51,.19,.39)),(pipe,(.54,.171,.2)),
+                     (generator,(1.12,.64,1.02))):
+    if not requested or factory.__name__ in requested:
+        build(factory,size)

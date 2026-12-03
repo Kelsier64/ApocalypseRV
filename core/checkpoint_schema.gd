@@ -122,6 +122,13 @@ static func _bunker_content_error(entry: Dictionary, version: int) -> String:
 	var content: Variant = entry.content
 	if not content is Dictionary or content.get("version") != version or not content.get("version") is int: return "content.version"
 	if not content.get("cargo_id") is String or not content.get("cargo_room") is String: return "content.cargo"
+	if entry.layout.profile == "bunker":
+		var powered: Variant = content.get("powered_floors")
+		if not powered is Array: return "content.powered_floors"
+		var floor_limit := mini(2, InteriorLayout.floor_count(entry.layout))
+		for level in powered:
+			if not level is int or level < 0 or level >= floor_limit or powered.count(level) != 1:
+				return "content.powered_floors"
 	var room_exists := false
 	for room: Dictionary in entry.layout.rooms:
 		if room.id == content.cargo_room: room_exists = true

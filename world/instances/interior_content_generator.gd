@@ -25,6 +25,9 @@ func _init(inside: Node3D) -> void:
 
 
 func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) -> bool:
+	for generator: BunkerGenerator in _inside.generators:
+		var data := PoiFurniturePlacementRules.data_for(generator)
+		_placement.occupied.append_array(PoiFurniturePlacementRules.reserved_clearance(data, generator.global_transform))
 	for source in facility_sources:
 		if source.kind == BunkerFacilityProp.Kind.PIPE:
 			_placement.occupied.append(source.drop_clearance(source.global_transform))

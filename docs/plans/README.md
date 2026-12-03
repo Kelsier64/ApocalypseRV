@@ -13,7 +13,7 @@
 | [世界生成重構](world-generation-overhaul.md) | 旅程編排、路網、橋、生態分層、場址角色與進出方式、中繼站錨點與倒樹規則已定，尚未動工；每階段一個 worktree 加 PR | 階段 0 基準與工具到階段 9 湖泊與長途驗收；階段 5 用沙地枯木林驗收生態架構 |
 | [公路路網與測向接收機](road-network.md) | 路網形狀、派遣路線與偏離壓力、地圖、測向接收機、POI 分布已定，尚未動工 | 路網併入世界生成重構第 2 階段；之後做平板地圖、路標與接收機；再開公路事件與公路攀車敵人的計畫 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
-| [地堡重做](bunker-overhaul.md) | 1A 擺放資料及 1B 手擺房間與必要稽核已完成。2 程序化擺放、3 共用內容生成、4 Raker 與黑影行為及 5 設施動靜已實作，與 Raker 室內視線一起試玩 | 6 恢復供電；7 環境危險 |
+| [地堡重做](bunker-overhaul.md) | 1A 擺放資料及 1B 手擺房間與必要稽核已完成。2 程序化擺放、3 共用內容生成、4 Raker 與黑影行為、5 設施動靜及 6 恢復供電已實作，與 Raker 室內視線一起試玩 | 7 環境危險 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
 | [持物握法原型](hand-grip-archetypes.md) | 圓柱包握、能量棒與藥板捏握、軍糧托握已實作，待試玩 | 其餘形狀的捏握與托握 |
 | [宣傳片劇本](promo-trailer.md) | 第 1–3 幕已剪出含旁白、識別音與字幕的開場。第 19 幕地貌對照、第 19 幕 A 行車天氣變化與第 19 幕 B 地貌天氣同步切換已有無旁白成片。T2 第 20 幕、D6 越野和第 21–23 幕的獨立鏡頭 T4–T6 已可錄影 | 回憶段其餘鏡頭與聲音、全片剪輯。扭曲畫面待定 |
@@ -34,6 +34,7 @@
 | 地堡手擺房間 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 步行檢查門口、四個寢室床位、三張病床與樓梯燈的吊桿。 |
 | 地堡程序化家具 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)開 Esc → Playground，選五種大廳與大房，再用 Next seed 和 Previous seed 比對。確認房間用途、走道與油桶組看起來合理。 |
 | 地堡物資與遭遇 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用 Esc → Playground 的 Loot stash、Black Apparition、Barrel Man、Raker 前往生成位置。確認小件物資放得自然、各種怪物的初始位置合理，並試玩追擊與回訪。 |
+| 地堡恢復供電 | 用種子 42 分別在 B1 投入電池、B2 倒入汽油，確認聲響、壞燈暗房與黑影退路，出入地堡後檢查燈況。[試玩步驟](bunker-overhaul.md#6-恢復供電) |
 | 地堡設施動靜 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42，從 Esc → Playground 逐一觸發事件。聽聲音的方向、遠近和殘響，對照風扇轉動、喇叭亮燈、管線震動、管夾落地和滴水。再步行檢查故障燈與暗房。 |
 | 物資擴充 | 用[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)確認治療長按、打斷、疊加回血和食物效果。在 Lighting 確認燈光、落地可見度及黑影反應。在 Field repair 確認車板與輪胎維修的操作。在 Salvage 確認廢料外觀、雙手搬運、回收與丙烷罐爆炸。進正式 POI 後確認新物資分布與大件辨識度。 |
 | 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續與淡出；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#onboard-dispatch-speaker)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |

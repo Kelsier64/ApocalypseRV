@@ -36,6 +36,11 @@ func _check_seed(seed_value: int) -> void:
 	var built := await inside.build(seed_value)
 	check(built, "Build bunker seed %d" % seed_value)
 	if built:
+		var floor_count := InteriorLayout.floor_count(inside.layout)
+		check(inside.generators.size() == mini(2, floor_count), "One generator on each of the first two existing floors")
+		for level in inside.generators.size():
+			var generator := inside.generators[level]
+			check(inside.floor_at(generator.global_position) == level, "The generator belongs to its own floor")
 		_check_actors(inside, seed_value)
 		var saved := inside.snapshot()
 		check(CheckpointSchema.poi_error({"bunker": saved}).is_empty(), "Seed %d serializes valid content" % seed_value)

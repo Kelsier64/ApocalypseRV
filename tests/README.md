@@ -42,6 +42,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [bunker_raker_sight](test_bunker_raker_sight.gd) | Indoor target occlusion, last-seen search, reacquisition, chase range, and outdoor distance-only detection |
 | [bunker_behavior](test_bunker_behavior.gd) | Dormancy, wake sources, two-room patrol, apparition refuge, and the seed-42 Playground controls |
 | [bunker_placement](test_bunker_placement.gd) | Furniture support, collision, declared clearances and doorway volumes in authored bunker rooms and fixed-seed production interiors |
+| [bunker_power](test_bunker_power.gd) | Generator interaction, floor isolation, seeded lamp failures, encounter reactions, saved power and playground controls |
 | [bunker_facility](test_bunker_facility.gd) | Seeded facility placement and faulty lights on reentry, dark room presentation, and visible source changes for every facility cue |
 | [pistol](test_pistol.gd), [raker_grab](test_raker_grab.gd), [barrel_explosion](test_barrel_explosion.gd) | Weapons, grab ownership, explosion damage, and when the Raker and Barrel Man make sounds |
 | [slender_speaker_encounter](test_slender_speaker_encounter.gd), [slender_speaker_acquisition](test_slender_speaker_acquisition.gd) | Giant encounter states including disengage cooldown, grabs of the production player and RV, and liveness when a patrol point is unreachable or a visible target cannot be reached ([fixture](support/slender_speaker_liveness.gd)) |

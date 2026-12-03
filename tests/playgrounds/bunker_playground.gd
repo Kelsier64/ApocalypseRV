@@ -70,6 +70,14 @@ func _ready() -> void:
 		["Previous seed", _restart_with_seed.bind(controls, seed_value - 1)],
 		["Next seed", _restart_with_seed.bind(controls, seed_value + 1)],
 	])
+	if room_type.is_empty():
+		controls.section("Floor power")
+		for level in inside.generators.size():
+			controls.button("Visit generator B%d" % (level + 1), _visit_generator.bind(level))
+		controls.buttons([
+			["Hold battery", _hold_supply.bind(preload("res://props/battery.tscn"))],
+			["Hold gasoline can", _hold_supply.bind(preload("res://props/gas_can.tscn"))],
+		])
 	if scenario == ENCOUNTER_BEHAVIOR:
 		controls.section("Encounter behavior")
 		controls.buttons([
@@ -157,6 +165,35 @@ func _equip_flashlight() -> void:
 	var torch := preload("res://props/flashlight.tscn").instantiate() as Item
 	inside.entities.add_child(torch)
 	torch.interact(player)
+
+func _visit_generator(level: int) -> void:
+	var generator := inside.generators[level]
+	var aim := generator.to_global(Vector3(0, 0.58, 0.25))
+	var spot := NavigationServer3D.map_get_closest_point(inside.navigation.get_navigation_map(),
+		generator.to_global(Vector3(0, 0, 1.40)))
+	player.close_settings()
+	player.camera.current = true
+	player.set_physics_process(true)
+	inspection_light.hide()
+	player.complete_world_transition(Transform3D(generator.global_basis, spot + Vector3.UP * 0.08))
+	player.look_at(Vector3(aim.x, player.global_position.y, aim.z))
+	player.camera.look_at(aim)
+
+func _hold_supply(scene: PackedScene) -> void:
+	player.close_settings()
+	if player.inventory.is_holding_large_item() and player.inventory.active_item().scene_path != scene.resource_path:
+		player.drop_item()
+	var slot: int = player.inventory.items.find_custom(func(item): return item.scene_path == scene.resource_path)
+	if slot < 0:
+		var supply := scene.instantiate() as Item
+		inside.entities.add_child(supply)
+		supply.global_position = player.global_position + Vector3.UP
+		supply.pickup(player)
+		if not supply.is_queued_for_deletion():
+			status.text = "Inventory full. The supply is at your feet."
+			return
+		slot = player.inventory.items.size() - 1
+	player._set_active_slot(slot)
 
 func _spawn_behavior(apparition: bool, patrolling: bool) -> bool:
 	if running: return false

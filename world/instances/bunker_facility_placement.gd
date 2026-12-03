@@ -6,6 +6,7 @@ const FAN := preload("res://world/poi_kit/furniture/bunker/ventilation_fan.tscn"
 const SPEAKER := preload("res://world/poi_kit/furniture/bunker/pa_speaker.tscn")
 const TERMINAL := preload("res://world/poi_kit/furniture/bunker/terminal_screen.tscn")
 const PIPE := preload("res://world/poi_kit/furniture/bunker/leaking_pipe.tscn")
+const GENERATOR := preload("res://world/poi_kit/furniture/bunker/standby_generator.tscn")
 const CONTACT := 0.02
 const PENETRATION := 0.01
 const FACING_TOLERANCE := 0.01
@@ -57,6 +58,46 @@ static func furnish(room: PoiRoom, bunker_seed: int, room_id: String) -> Array[B
 			break
 		if fixture.get_parent() == null: fixture.free()
 	return placed
+
+
+## Try the mechanical hall and workshop first. Both are optional in the layout.
+## The entry remains available on unusually small top floors.
+static func place_generator(rooms: Array[PoiRoom], bunker_seed: int, floor_index: int) -> BunkerGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("bunker-generator:%d:%d" % [bunker_seed, floor_index]).sha256_text().substr(0, 15).hex_to_int()
+	var generator := GENERATOR.instantiate() as BunkerGenerator
+	var data := Rules.data_for(generator)
+	var candidates := rooms.duplicate()
+	candidates.sort_custom(func(a: PoiRoom, b: PoiRoom) -> bool:
+		var rank_a := _generator_priority(a)
+		var rank_b := _generator_priority(b)
+		return str(a.name) < str(b.name) if rank_a == rank_b else rank_a < rank_b)
+	for room: PoiRoom in candidates:
+		if room.room_id == &"stairs": continue
+		var geometry := Rules.room_geometry(room)
+		var furnishings := room.get_node("Furnishings") as Node3D
+		for fixture in furnishings.get_children():
+			if fixture is BunkerFacilityProp and fixture.kind == BunkerFacilityProp.Kind.PIPE:
+				geometry.obstacles.append(fixture.drop_clearance(furnishings.transform * fixture.transform))
+		var poses := _wall_poses(geometry, data, geometry.floor_y)
+		while not poses.is_empty():
+			var wall: Transform3D = poses.pop_at(rng.randi_range(0, poses.size() - 1))
+			for setback: float in [0.18, 0.45, 0.8, 0.08]:
+				var pose := wall.translated_local(Vector3.BACK * setback)
+				if not Rules.placement_issues(data, pose, geometry, CONTACT, PENETRATION, FACING_TOLERANCE).is_empty(): continue
+				generator.transform = furnishings.transform.affine_inverse() * pose
+				furnishings.add_child(generator)
+				return generator
+	generator.free()
+	return null
+
+
+static func _generator_priority(room: PoiRoom) -> int:
+	match room.room_id:
+		&"hall_02": return 0
+		&"large_02": return 1
+		&"entry": return 3
+	return 2
 
 
 static func _wall_poses(room: Rules.RoomGeometry, data: PoiFurniturePlacement, height: float) -> Array[Transform3D]:

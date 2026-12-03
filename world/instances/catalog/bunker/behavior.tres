@@ -13,3 +13,4 @@ investigate_seconds = 7.0
 running_loudness = 8.0
 dropped_item_loudness = 5.0
 gunshot_loudness = 24.0
+generator_loudness = 30.0

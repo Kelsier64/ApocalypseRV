@@ -478,6 +478,8 @@ For Raker sight, launch `bunker_playground.tscn` with `--seed=1` and use Esc →
 
 For encounter behavior, launch with `-- --seed=42` and choose **Encounter behavior** in Esc → Playground. **Spawn dormant Raker** starts with the flashlight off. Try crouching, **Emit noise**, and **Toggle flashlight** from different distances. **Spawn patrolling Raker** lets you track the room changes in the readout before stepping into view. **Spawn standby Black Apparition**, shine the light on it or hold your gaze, then break sight and check that it returns to standby in a dark room. Each spawn replaces the previous fixture.
 
+For floor power, use seed 42 and open Esc → Playground. Choose **Visit generator B1**, then **Hold battery** and press E at the generator. On B2 use **Hold gasoline can**. Check the startup sound, which floors light up, broken tubes, flicker and encounter reactions. Use the production entrance to check a return visit.
+
 For facility life, open Esc → Playground in the seed 42 bunker. Each event button closes the menu and takes you to a source. Listen for the cue's direction, distance, and room tail. Watch the fan spin up or coast to a stop, the PA indicator during static and speech, the pipe collar jolt, and the falling clamp or drop land by the puddle. Walk between rooms to see the tube and its light flicker together. Right-click a held flashlight to inspect a dark room.
 
 <a id="section-6"></a>

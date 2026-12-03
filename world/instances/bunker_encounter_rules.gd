@@ -11,3 +11,4 @@ class_name BunkerEncounterRules
 @export var running_loudness: float
 @export var dropped_item_loudness: float
 @export var gunshot_loudness: float
+@export var generator_loudness: float

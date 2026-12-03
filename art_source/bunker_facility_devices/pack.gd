@@ -7,11 +7,13 @@ const JUNCTION := preload("res://assets/models/bunker_fittings/junction_box.res"
 const COLLISION := "res://world/poi_kit/furniture/bunker/collision/"
 # Each shape is saved relative to the existing CollisionShape3D node.
 const COLLIDERS := {
+	"generator": ["standby_generator", Transform3D.IDENTITY],
 	"fan": ["ventilation_fan", Transform3D(Basis.IDENTITY, Vector3(0, 0.36, 0))],
 	"speaker": ["pa_speaker", Transform3D(Basis.IDENTITY, Vector3(0, 0.125, 0))],
 	"pipe": ["leaking_pipe", Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(0, 0.1, 0.005))],
 }
 const PARTS := {
+	"generator": ["StandbyGenerator"],
 	"fan": ["FanCase", "FanRotor"],
 	"speaker": ["SpeakerCase", "SpeakerLamp"],
 	"terminal": ["TerminalCase", "Display"],
@@ -47,6 +49,7 @@ func _initialize() -> void:
 
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUTPUT))
 	for device: String in PARTS:
+		if not OS.get_cmdline_user_args().is_empty() and device not in OS.get_cmdline_user_args(): continue
 		if not _pack(device, finishes):
 			quit(1)
 			return

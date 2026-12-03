@@ -20,6 +20,7 @@ var link_return_transforms: Dictionary = {}
 var navigation: NavigationRegion3D
 var facility: BunkerFacility
 var noise: IndoorNoise
+var generators: Array[BunkerGenerator] = [] # Indexed by floor, starting at the entrance.
 var cancelled := false
 var build_timeout_ms := 60000
 var room_count := 0
@@ -92,6 +93,15 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		if i % 4 == 3:
 			await get_tree().process_frame
 			if cancelled or Time.get_ticks_msec() - started > build_timeout_ms: return false
+	if profile_id == &"bunker":
+		for level in mini(2, InteriorLayout.floor_count(layout)):
+			var floor_rooms := rooms.filter(func(room: PoiRoom) -> bool: return floor_at(room.global_position) == level)
+			var generator := BUNKER_FACILITY_PLACEMENT.place_generator(floor_rooms, int(layout.seed), level)
+			if generator == null:
+				push_error("No generator placement for bunker %d floor %d" % [layout.seed, level])
+				return false
+			generators.append(generator)
+			generator.started.connect(_start_floor_power.bind(level))
 	_add_exit()
 	var mesh := NavigationMesh.new()
 	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
@@ -106,9 +116,18 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	# Choose the service door against published geometry before supplies or
 	# restored actors can influence placement on a later visit.
 	if not _add_links(saved.is_empty()): return false
+	if profile_id == &"bunker":
+		facility = BunkerFacility.new()
+		facility.name = "Facility"
+		facility.sources = facility_sources
+		add_child(facility)
 	if saved.has("actors"):
 		# An existing empty interior stays empty. Never populate on reentry.
 		content = saved.content.duplicate(true)
+		if profile_id == &"bunker":
+			for level: int in content.powered_floors:
+				generators[level].running = true
+				_light_floor(level)
 		for room: PoiRoom in rooms:
 			if str(room.name) not in content.barrel_rooms: continue
 			var drums := BUNKER_FURNITURE.oil_drum_group(room)
@@ -116,16 +135,11 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			drums[1].free()
 		_restore(saved.actors)
 	else:
-		content = BunkerContent.empty(InteriorProfiles.content_version(profile_id))
+		content = BunkerContent.empty(profile_id)
 		if populate_content and profile.content_rules != null:
 			if not InteriorContentGenerator.new(self).populate(content, facility_sources): return false
 	for actor in entities.get_children():
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
-	if profile_id == &"bunker":
-		facility = BunkerFacility.new()
-		facility.name = "Facility"
-		facility.sources = facility_sources
-		add_child(facility)
 	_add_map()
 	build_msec = Time.get_ticks_msec() - started
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
@@ -138,6 +152,17 @@ func bind_player(player: CharacterBody3D) -> void:
 		return
 	for actor in entities.get_children():
 		if actor is BlackApparition: actor.bind_bunker_player(player, self)
+
+func _start_floor_power(level: int) -> void:
+	content.powered_floors.append(level)
+	_light_floor(level)
+	noise.emit_noise(generators[level].global_position, noise.rules.generator_loudness)
+	refresh_bunker_darkness(level)
+
+func _light_floor(level: int) -> void:
+	for room in rooms:
+		if floor_at(room.global_position) == level and BunkerLighting.is_dark(room):
+			BunkerLighting.restore_power(room, int(layout.seed), facility.settings.broken_lamp_chance)
 
 func spawn_transform() -> Transform3D:
 	return rooms[0].get_node("Walkway/Spawn").global_transform
