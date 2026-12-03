@@ -96,8 +96,9 @@ static func _nearest_tube(light: Light3D, tubes: Array[Node]) -> MeshInstance3D:
 
 static func add_faults(room: PoiRoom, bunker_seed: int, room_id: String) -> void:
 	if room.get_meta(&"bunker_dark", false): return
-	var tubes := room.find_children("LampTube*", "MeshInstance3D", true, false)
-	for light: Light3D in room.find_children("*", "Light3D", true, false):
+	var visuals := room.get_node("Visuals")
+	var tubes := visuals.find_children("LampTube*", "MeshInstance3D", true, false)
+	for light: Light3D in visuals.find_children("*", "Light3D", true, false):
 		if not light.visible: continue
 		var rng := RandomNumberGenerator.new()
 		var key := "bunker-fault-v1:%d:%s:%s" % [bunker_seed, room_id, room.get_path_to(light)]

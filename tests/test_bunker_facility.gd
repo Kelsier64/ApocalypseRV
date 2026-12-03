@@ -4,6 +4,7 @@ const Event := BunkerFacilityProp.Event
 const SEED := 42
 const WAIT := preload("res://tests/support/test_wait.gd")
 const PLACEMENT := preload("res://world/instances/bunker_facility_placement.gd")
+const HANGING_WIRE := preload("res://world/poi_kit/hazards/hanging_wire.tscn")
 
 var failures: Array[String] = []
 
@@ -53,9 +54,10 @@ func _signature(bunker: PoiInterior) -> Dictionary:
 	for room in bunker.rooms:
 		var dark: bool = room.get_meta(&"bunker_dark", false)
 		var signature := []
-		for light: Light3D in room.find_children("*", "Light3D", true, false):
+		var visuals := room.get_node("Visuals")
+		for light: Light3D in visuals.find_children("*", "Light3D", true, false):
 			var faulty := light.has_meta(&"bunker_fault")
-			_check(not dark or not (light.visible or faulty), "Dark room lights are off and never flicker")
+			_check(not dark or not (light.visible or faulty), "Dark room lamps are off and never flicker (%s)" % light.get_path())
 			signature.append([light.name, faulty])
 		for tube: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
 			_check(not dark or tube.material_override == BunkerLighting.OFF_MATERIAL, "Dark room tubes do not emit")
@@ -75,8 +77,12 @@ func _check_seed_variation() -> void:
 	for seed_value in range(1, 13):
 		var room := preload("res://world/poi_kit/rooms/bunker/v2/entry.tscn").instantiate() as PoiRoom
 		root.add_child(room)
+		var wire := HANGING_WIRE.instantiate() as BunkerHazard
+		room.add_child(wire)
+		wire.advance()
 		BunkerLighting.add_faults(room, seed_value, "Room_00")
-		for light: Light3D in room.find_children("*", "Light3D", true, false):
+		_check(not wire.get_node("Flash").has_meta(&"bunker_fault"), "Lamp faults skip a live hazard flash (seed %d)" % seed_value)
+		for light: Light3D in room.get_node("Visuals").find_children("*", "Light3D", true, false):
 			if light.has_meta(&"bunker_fault"): faulty += 1
 		for source in PLACEMENT.furnish(room, seed_value, "Room_00"):
 			poses[source.transform] = true
