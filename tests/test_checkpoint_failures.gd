@@ -262,6 +262,26 @@ func _run() -> void:
 	var rain := restored_clock.get_node("WeatherRain") as WeatherRain
 	await process_frame
 	check(restored_clock.weather.sample().y > 0.0 and not rain.voices.is_empty() and rain.voices.all(func(voice: AudioStreamPlayer) -> bool: return voice.playing), "Rain loops resume in the rainy checkpoint world")
+	var dust := restored_clock.get_node("WeatherDust") as WeatherDust
+	var restored_rv: Chassis
+	for vehicle in get_nodes_in_group(Groups.CHASSIS):
+		if current_scene.is_ancestor_of(vehicle) and vehicle.persistent_id == saved.vehicles[0].id:
+			restored_rv = vehicle
+			break
+	check(restored_rv != null, "The saved RV is present in the restored world")
+	if restored_rv == null:
+		quit(1)
+		return
+	rain._update_roofs(restored_rv.global_position)
+	var roofs_before_move: Array[Transform3D] = rain.roof_transforms.duplicate()
+	check(not roofs_before_move.is_empty() and not dust.materials.is_empty(), "Restored fixture has roof shelter and dust materials")
+	restored_rv.global_position += restored_rv.global_basis.x * 2.0
+	rain._update_roofs(restored_rv.global_position)
+	check(rain.roof_transforms != roofs_before_move, "Moving the restored RV moves its shelter")
+	for material in dust.materials:
+		check(rain.shelter_materials.count(material) == 1, "Restored dust material registers exactly once")
+		check(material.get_shader_parameter("roof_count") == rain.roof_transforms.size() and material.get_shader_parameter("roof_origin") == rain.materials[0].get_shader_parameter("roof_origin"), "Dust receives the moved RV roof geometry")
+	restored_rv.global_position -= restored_rv.global_basis.x * 2.0
 	check(FileAccess.get_file_as_bytes(PATH) == bytes, "Loading never rewrites source")
 	# Finish navigation work before destroying the restored procedural world.
 	# A successful behavior check must also be able to shut down cleanly.
