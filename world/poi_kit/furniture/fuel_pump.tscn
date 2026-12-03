@@ -11,6 +11,41 @@ size = Vector3(0.94, 1.1, 0.72)
 [sub_resource type="BoxShape3D" id="head"]
 size = Vector3(1.25, 0.95, 0.86)
 
+[sub_resource type="CapsuleShape3D" id="hose_1"]
+radius = 0.042
+height = 0.20930
+
+[sub_resource type="CapsuleShape3D" id="hose_2"]
+radius = 0.042
+height = 0.32752
+
+[sub_resource type="CapsuleShape3D" id="hose_3"]
+radius = 0.042
+height = 0.89400
+
+[sub_resource type="CapsuleShape3D" id="hose_4"]
+radius = 0.042
+height = 0.26839
+
+[sub_resource type="CapsuleShape3D" id="hose_5"]
+radius = 0.042
+height = 0.23165
+
+[sub_resource type="CapsuleShape3D" id="hose_6"]
+radius = 0.042
+height = 0.22542
+
+[sub_resource type="CapsuleShape3D" id="hose_7"]
+radius = 0.042
+height = 0.35400
+
+[sub_resource type="CapsuleShape3D" id="hose_8"]
+radius = 0.042
+height = 0.28047
+
+[sub_resource type="BoxShape3D" id="nozzle"]
+size = Vector3(0.14, 0.20, 0.09)
+
 [node name="FuelPump" type="Node3D"]
 
 [node name="Visuals" type="Node3D" parent="."]
@@ -30,3 +65,45 @@ shape = SubResource("pedestal")
 [node name="Head" type="CollisionShape3D" parent="Collision"]
 position = Vector3(0, 1.78, 0)
 shape = SubResource("head")
+
+[node name="Hose1" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.665, 1.86, 0.04)
+rotation_degrees = Vector3(0, 0, 61.38954)
+shape = SubResource("hose_1")
+
+[node name="Hose2" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.76, 1.715, 0.04)
+rotation_degrees = Vector3(0, 0, 19.17901)
+shape = SubResource("hose_2")
+
+[node name="Hose3" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.8, 1.195, 0.04)
+shape = SubResource("hose_3")
+
+[node name="Hose4" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.78, 0.7, 0.04)
+rotation_degrees = Vector3(0, 0, -12.52881)
+shape = SubResource("hose_4")
+
+[node name="Hose5" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.695, 0.575, 0.04)
+rotation_degrees = Vector3(0, 0, -61.69924)
+shape = SubResource("hose_5")
+
+[node name="Hose6" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.58, 0.59, 0.04)
+rotation_degrees = Vector3(0, 0, 225.00000)
+shape = SubResource("hose_6")
+
+[node name="Hose7" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.53, 0.775, 0.04)
+shape = SubResource("hose_7")
+
+[node name="Hose8" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.555, 1.005, 0.04)
+rotation_degrees = Vector3(0, 0, 165.25644)
+shape = SubResource("hose_8")
+
+[node name="Nozzle" type="CollisionShape3D" parent="Collision"]
+position = Vector3(0.595, 1.16, 0.09)
+shape = SubResource("nozzle")

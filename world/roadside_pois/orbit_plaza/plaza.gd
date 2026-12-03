@@ -49,14 +49,14 @@ func _terminal(p: Parts, rng: RandomNumberGenerator) -> void:
 		for i in range(6):
 			var x := side * (1.53 + i * 2.67)
 			p.box(Vector3(x, 2.28, -2), Vector3(0.10, 2.48, 0.17), "ink", true)
-		p.box(Vector3(center, 3.02, -2), Vector3(13.5, 0.065, 0.13), "steel")
+		p.box(Vector3(center, 3.02, -2), Vector3(13.5, 0.065, 0.13), "steel", true)
 		var boarded := side * rng.randf_range(4.0, 11.7)
 		for i in range(rng.randi_range(1, 3)):
 			p.box(Vector3(boarded, 1.50 + i * 0.45, -1.86), Vector3(2.75, 0.15, 0.09), "umber", true, Vector3(0,0,rng.randf_range(-0.17,0.17)))
 	p.box(Vector3(0, 3.79, -2), Vector3(30.75, 0.66, 0.42), "ink", true)
 	p.box(Vector3(0, 3.53, -1.36), Vector3(31.6, 0.12, 1.65), "gold", true)
 	for x: float in [-10,0,10]:
-		p.box(Vector3(x, 4.12, -1.50), Vector3(5.0, 1.65, 0.19), "ink")
+		p.box(Vector3(x, 4.12, -1.50), Vector3(5.0, 1.65, 0.19), "ink", true)
 	p.sign_face(1,Vector3(-10,4.12,-1.40),4.85)
 	p.sign_face(0,Vector3(0,4.12,-1.40),4.85)
 	p.sign_face(4,Vector3(10,4.12,-1.40),4.85)
@@ -92,14 +92,8 @@ func _fuel_lanes(p: Parts, rng: RandomNumberGenerator) -> void:
 			p.box(Vector3(x,2.65,court_z+dz),Vector3(0.38,4.8,0.36),"ink",true)
 			p.box(Vector3(x,0.65,court_z+dz),Vector3(0.62,0.78,0.59),"gold",true)
 		for dz: float in [-1.7,1.7]:
-			var base := Vector3(x,0.28,court_z+dz)
-			p.block(base + Vector3.UP*0.99,Vector3(0.64,1.98,0.84))
-			if p.draw:
-				var pump: Node3D = DISPENSER.instantiate()
-				pump.position = base
-				pump.rotation.y = PI/2 if dz > 0 else -PI/2
-				# Machine faces the driving aisle.
-				$Visuals.add_child(pump)
+			# Machine faces the driving aisle.
+			_dispenser(p, Vector3(x,0.28,court_z+dz), PI/2 if dz > 0 else -PI/2)
 	# Two barrel vaults spring from the island columns. Missing roof sheets
 	# expose the end ribs without dropping collision into a vehicle lane.
 	for bay in range(2):
@@ -114,12 +108,33 @@ func _fuel_lanes(p: Parts, rng: RandomNumberGenerator) -> void:
 				if bay != damaged_bay or end != damaged_end or segment not in [2,3,4]:
 					p.box(Vector3(mid.x,mid.y,z),Vector3(a.distance_to(b)+0.02,0.16,5.27),"milk",true,tilt)
 			for edge: float in [-5.29,0,5.29]:
-				p.box(Vector3(mid.x,mid.y-0.07,court_z+edge),Vector3(a.distance_to(b)+0.03,0.32,0.18),"aqua",false,tilt)
+				p.box(Vector3(mid.x,mid.y-0.07,court_z+edge),Vector3(a.distance_to(b)+0.03,0.32,0.18),"aqua",true,tilt)
 				if edge != 0:
-					p.box(Vector3(mid.x,mid.y+0.12,court_z+edge),Vector3(a.distance_to(b)+0.05,0.07,0.22),"gold",false,tilt)
+					p.box(Vector3(mid.x,mid.y+0.12,court_z+edge),Vector3(a.distance_to(b)+0.05,0.07,0.22),"gold",true,tilt)
 	for x: float in [-12.9,-7.4,-2.6,2.6,7.4,12.9]:
 		for z: float in [2,14.9]:
 			p.box(Vector3(x,0.024,z),Vector3(0.105,0.015,2.3),"milk")
+
+func _dispenser(p: Parts, at: Vector3, yaw: float) -> void:
+	p.frame(at, yaw)
+	p.block(Vector3.UP * 0.99, Vector3(0.84, 1.98, 0.64))
+	# Follow the hose and nozzle on the +X side of the imported dispenser.
+	var hose := PackedVector3Array([
+		Vector3(0.38, 1.66, -0.02), Vector3(0.60, 1.46, -0.03), Vector3(0.70, 0.48, 0),
+		Vector3(0.55, 0.28, 0.04), Vector3(0.43, 0.51, 0.10), Vector3(0.50, 1.05, 0.14),
+		Vector3(0.49, 1.20, 0.14), Vector3(0.42, 1.34, 0.14),
+	])
+	for i in range(1, hose.size()):
+		var start := hose[i - 1]
+		var offset := hose[i] - start
+		var width := 0.07 if i <= 5 else 0.10
+		p.block(start + offset * 0.5, Vector3(width, width, offset.length() + width),
+			Basis.looking_at(offset, Vector3.BACK))
+	if p.draw:
+		var pump: Node3D = DISPENSER.instantiate()
+		pump.transform = p.origin
+		$Visuals.add_child(pump)
+	p.frame(Vector3.ZERO)
 
 func _yard_traces(p: Parts, rng: RandomNumberGenerator) -> void:
 	# Tufts follow slab joints and island edges where the asphalt has opened.
@@ -139,12 +154,11 @@ func _yard_traces(p: Parts, rng: RandomNumberGenerator) -> void:
 		p.box(Vector3(0,0.205,-0.45+i*0.18),Vector3(1.45,0.07,0.14),"paper",true)
 	p.frame(Vector3(14.4,0,-17.3),0.22)
 	for x: float in [-0.24,0.24]:
-		p.cylinder(Vector3(x,0.17,0.12),0.31,0.105,"coal",Vector3(0,0,PI/2))
-		p.box(Vector3(x,0.81,0),Vector3(0.053,1.32,0.056),"gold",false,Vector3(-0.13,0,0))
+		p.cylinder(Vector3(x,0.17,0.12),0.31,0.105,"coal",true,Vector3(0,0,PI/2))
+		p.box(Vector3(x,0.81,0),Vector3(0.053,1.32,0.056),"gold",true,Vector3(-0.13,0,0))
 	for y: float in [0.46,0.79,1.18,1.43]:
-		p.box(Vector3(0,y,-(y-0.79)*0.13),Vector3(0.51,0.05,0.05),"gold")
-	p.box(Vector3(0,0.14,0.22),Vector3(0.53,0.055,0.46),"steel")
-	p.block(Vector3(0,0.73,0.05),Vector3(0.57,1.44,0.34))
+		p.box(Vector3(0,y,-(y-0.79)*0.13),Vector3(0.51,0.05,0.05),"gold",true)
+	p.box(Vector3(0,0.14,0.22),Vector3(0.53,0.055,0.46),"steel",true)
 	p.frame(Vector3.ZERO)
 
 func _marquee(p: Parts, rng: RandomNumberGenerator) -> void:

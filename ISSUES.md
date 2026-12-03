@@ -73,12 +73,12 @@ The scene monitors include each band's workload. The last column times the 12 ca
 - **Tried.** The bunker placement audit covers bunker caches. The Megashelter uses a separate content generator.
 - **Unknown.** The placement in seed 913 still needs visual confirmation. [Bunker overhaul stage 3](docs/plans/bunker-overhaul.md#3-共用內容生成器停用補給箱與物資分布) will retire these generated caches.
 
-## Existing POI's appearance and collision do not match
+## Mile End Dispenser Hose Lacks Collision
 
-- **Symptom.** The awnings at both ends of the Northline gas station and the oil machine parts have no collision. Orbit's roof ridge, eaves trim, and indoor objects have no collision, and there is one place with collision but no visible object (`Collision/VisualsSolids` around 14.4, 1.3, -17.1), possibly an invisible wall.
-- **Reproduction.** Collision detection of `uv run scripts/agent/review-scene.py`; Orbit uses `--call configure,42,true`.
-- **Tried.** None.
-- **Unknown.** First handle positions the player can reach, the rest will be checked when [Switching to Building Kit](docs/plans/README.md#待辦).
+- **Symptom.** The hose sticks out beyond the dispenser's collision box on the positive X side.
+- **Reproduction.** Run `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/mile_end/station.tscn --call 'configure,2,true'` on Godot 4.7.2. The probe marks the dispenser around (0.73, 1.25, 6.97) at base commit `c8039dc7`.
+- **Tried.** Compared the probe with the dispenser's existing body box in `station.gd`. Both the store and workshop probes show the same mismatch.
+- **Unknown.** How noticeable the missing hose collision is when walking past the island.
 
 ## Standing Campsite Tent Roof Slopes Inward
 
