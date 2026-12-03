@@ -353,6 +353,7 @@ func _run() -> void:
 	restored_rv.global_position -= restored_rv.global_basis.x * 2.0
 	await _test_restored_door(restored_rv)
 	check(FileAccess.get_file_as_bytes(fixture_path) == bytes, "Loading never rewrites source")
+	_test_manual_at_retired_site(current_scene)
 	# Finish navigation work before destroying the restored procedural world.
 	# A successful behavior check must also be able to shut down cleanly.
 	if not await WAIT.retired_candidates(self, checkpoint):
@@ -375,6 +376,27 @@ func _run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: checkpoint schema, disk faults, second-vehicle rollback, full-world commit and POI failure recovery")
 	quit(0 if failures.is_empty() else 1)
+
+func _test_manual_at_retired_site(world: Node3D) -> void:
+	var generator: Node = world.get_node("WorldGenerator")
+	var tutorial := world.get_node("StartRun/Tutorial") as OrientationController
+	var terminal := tutorial.designated_terminal()
+	check(terminal != null, "Restored tutorial has its designated terminal")
+	if terminal == null: return
+	var site: Dictionary = generator.field.stop(1)
+	check(site.get("definition_id") == "orbit_plaza", "Seed 42 supplies the open fuel stop fixture")
+	if site.is_empty(): return
+	var identity := terminal.persistent_id
+	terminal.detach_from_support()
+	terminal.global_position = site.bounds.get_center()
+	generator.outdoor_sites[site.id] = {"loaded": true, "actors": []}
+	WalkInSites.deactivate(generator, site)
+	check(not is_instance_valid(terminal), "Retiring the open site stores the designated terminal")
+	check(tutorial.skip_tutorial(), "Skip the tutorial while its terminal is dormant at the open site")
+	WalkInSites.activate(generator, site, null)
+	var revisited := tutorial.designated_terminal()
+	check(revisited != null and revisited.persistent_id == identity and revisited.boot_state().completion == "skipped",
+		"Revisiting the open site restores the same terminal with its field manual unlocked")
 
 func _press_checkpoint_key(key: Key) -> void:
 	var event := InputEventKey.new()
