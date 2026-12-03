@@ -27,7 +27,8 @@ static func enabled(tree: SceneTree) -> bool:
 	return settings != null and bool(settings.get_setting(&"captions"))
 
 func _init() -> void:
-	layer = 5
+	# The root window composites the POI texture at layer 20 and settings at 60.
+	layer = 25
 	var screen := Control.new()
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

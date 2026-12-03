@@ -65,6 +65,7 @@ func _check_local_black_apparition() -> void:
 	var id := "black-apparition-transition"
 	if not await _enter(id): return
 	var inside := manager.interior
+	_check_caption_composition()
 	var encounter := inside.get_node_or_null("BlackApparitionEncounter") as BlackApparitionEncounter
 	check(encounter != null, "A real bunker entry attaches its local black apparition encounter")
 	var actor: BlackApparition
@@ -90,6 +91,21 @@ func _check_local_black_apparition() -> void:
 	check(manager.state == PoiInstanceManager.State.OUTDOOR and not is_instance_valid(encounter) and not is_instance_valid(actor), "Leaving the bunker retires the encounter and its apparition")
 	var saved: Dictionary = manager.saved_instances.get(id, {})
 	check(not saved.is_empty() and saved.actors.is_empty(), "The transient apparition is absent from the bunker save")
+
+func _check_caption_composition() -> void:
+	var settings := root.get_node("GameSettings")
+	var saved: bool = settings.get_setting(&"captions")
+	settings.set_setting(&"captions", true, false)
+	var voice := AudioStreamPlayer3D.new()
+	voice.stream = preload("res://assets/audio/dispatch_voice/word_bank.tres").words[&"unit"]
+	player.add_child(voice)
+	voice.play()
+	BroadcastCaptions.show_for(voice, "Unit Kilo 47.")
+	var captions := root.get_node(NodePath(BroadcastCaptions.NODE_NAME)) as BroadcastCaptions
+	check(captions._panel.visible and manager._display.visible and manager._display.texture == manager.viewport.get_texture(), "Bunker and enabled caption both submit visible canvas items")
+	check(captions.layer > manager._layer.layer, "The radio caption is composited over the opaque bunker view")
+	voice.free()
+	settings.set_setting(&"captions", saved, false)
 
 func _check_exploration_map() -> void:
 	var inside := manager.interior
