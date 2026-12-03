@@ -372,6 +372,21 @@ func _run() -> void:
 	var seat: Item = rv.get_node("DriverSeat")
 	seat.interact_hold(player)
 	check(seat.current_driver == player, "Broken engine still permits driving controls and seat access")
+	var inertia: Array[Vector3] = []
+	var acceleration := Vector3.BACK * 2.0
+	for rate in [60, 120]:
+		seat._reset_camera_motion()
+		seat._last_driver_velocity = Vector3.ZERO
+		for tick in range(1, rate + 1):
+			rv.linear_velocity = rv.global_basis * acceleration * (float(tick) / rate)
+			seat._physics_process(1.0 / rate)
+		inertia.append(seat._inertia_offset)
+	var original_target := (-acceleration / 60.0 * rv.handling_profile.camera_inertia_scale).limit_length(0.08)
+	check(inertia[0].is_equal_approx(original_target * (1.0 - exp(-11.0))), "Camera retains the original 60 Hz inertia curve")
+	check(inertia[0].is_equal_approx(inertia[1]), "Equal acceleration produces equal driver camera inertia at 60 and 120 Hz")
+	rv.linear_velocity = Vector3.ZERO
+	seat._last_driver_velocity = Vector3.ZERO
+	seat._reset_camera_motion()
 	player.survival.san = 0.0
 	var effects: PlayerSanEffects = player.san_effects
 	effects._rng.seed = 7
