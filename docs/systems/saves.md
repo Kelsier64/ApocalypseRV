@@ -81,6 +81,8 @@ The loader reads the current checkpoint path and rejects version mismatches. A c
 
 `SaveSceneCatalog.resolve` only returns registered scenes that are actually of the correct type. If an unregistered scene path appears in the save file, the entire save file is rejected.
 
+The catalog test checks every importable Item and Monster scene. The example driver seat in `rv/legacy/` is excluded. Gas can backups under `art_source/` are outside Godot's import scope.
+
 `OrientationRecovery` captures a settled stage entrance in memory with `Checkpoint.capture_world` and passes that data to `Checkpoint.load_snapshot` on restart. Scene whitelist validation applies to the captured actor and inventory records.
 
 Stage-entry capture can also run while the player owns a visible tutorial terminal, handheld terminal reader, or RV tablet during the active preparation phase. Terrain, placement, grab, and vehicle-operation checks still apply. The UI session is outside the snapshot.
