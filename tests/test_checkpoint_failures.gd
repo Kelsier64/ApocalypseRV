@@ -5,13 +5,20 @@ const WAIT = preload("res://tests/support/test_wait.gd")
 
 class FaultFiles extends CheckpointFiles:
 	var fault := ""
+	var padded_size := 0
 	func open_file(path: String, mode: int) -> FileAccess:
 		if fault == "open": return null
 		return super.open_file(path, mode)
 	func store(file: FileAccess, data: Dictionary) -> Error:
 		if fault == "write": return ERR_FILE_CANT_WRITE
 		if fault == "corrupt": return super.store(file, {})
-		return super.store(file, data)
+		var error := super.store(file, data)
+		if error == OK and padded_size > file.get_length():
+			file.seek(padded_size - 1)
+			file.store_8(0)
+			file.flush()
+			error = file.get_error()
+		return error
 	func copy_file(source: String, target: String) -> Error:
 		if fault == "backup": return ERR_FILE_CANT_WRITE
 		return super.copy_file(source, target)
@@ -66,6 +73,7 @@ func _run() -> void:
 	for key in materials:
 		check(saved.vehicles[0].materials.get(key) == materials[key], "Checkpoint round trip preserves " + key)
 	check(saved.player.get("body") == world.get_node("Player").body_state.capture(), "Checkpoint captures authoritative player body state")
+	_test_file_size(checkpoint, saved)
 	_test_survival_checkpoint(checkpoint, saved)
 	await _test_megashelter_checkpoint(checkpoint, saved)
 	await _test_bunker_service_checkpoint(checkpoint, saved)
@@ -271,6 +279,21 @@ func _run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: checkpoint schema, disk faults, second-vehicle rollback, full-world commit and POI failure recovery")
 	quit(0 if failures.is_empty() else 1)
+
+func _test_file_size(checkpoint: Node, saved: Dictionary) -> void:
+	var path := PATH + ".size"
+	var files := FaultFiles.new()
+	checkpoint.file_operations = files
+	files.padded_size = CheckpointSchema.MAX_BYTES
+	check(checkpoint.write_checkpoint(path, saved), "Writer accepts the exact file size limit")
+	check(not checkpoint.read_checkpoint(path).is_empty(), "Reader accepts the exact file size limit")
+	files.padded_size += 1
+	check(not checkpoint.write_checkpoint(path, saved), "Writer rejects a file one byte over the read limit")
+	check(not checkpoint.read_checkpoint(path).is_empty(), "An oversized write preserves the readable checkpoint")
+	check(not FileAccess.file_exists(path + ".tmp"), "An oversized write removes the temporary file")
+	checkpoint.file_operations = CheckpointFiles.new()
+	for suffix in ["", ".bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
 
 func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
 	var pressure := world.get_node("DeviationPressure") as DeviationPressure
