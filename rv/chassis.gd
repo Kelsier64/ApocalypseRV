@@ -33,7 +33,6 @@ var _free_rev_pedal := 0.0
 @export_range(0.0, 1.0) var vibration_strength := 0.5
 @export_range(0.2, 1.0) var instrument_brightness := 0.65
 @export var cabin_light_draw := 0.03
-@export var work_light_draw := 0.04
 @export var service_light_draw := 0.04
 var interior_requested := {"cabin": true, "service": false}
 var interior_powered := {"cabin": false, "service": false}
