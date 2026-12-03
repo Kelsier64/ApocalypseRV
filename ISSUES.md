@@ -7,7 +7,8 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **When to record an issue.** Add it if it is outside the current task, cannot be fixed, or has only been worked around. Record issues fixed in this task in its commit message.
 - **Search first.** Add details to an existing entry if there is one.
 - **Use four fields per issue.** Record the symptom, reproduction (command, scene, seed, and commit), attempts, and unknowns. State when something was untried or could not be reproduced. Avoid guessing at the cause.
-- **When fixed.** Delete the section in the fixing commit and put verification results in its message.
+- **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
+- **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
 ## Streaming Benchmark Leaks Objects at Shutdown
 
@@ -29,12 +30,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** At `8c059349` plus the benchmark, run `godot --windowed --gpu-profile --script scripts/benchmark_night_rendering.gd` on the RTX 4060 Laptop GPU. The `seat_2` and `seat_3` trials reproduce it.
 - **Tried.** An audit-only `override.cfg` with `debug/settings/profiler/max_timestamp_query_elements = 1024` yielded complete GPU frames and valid viewport timers. The benchmark discards saturated timestamp sets and overflowed viewport samples.
 - **Unknown.** Whether Godot can flag the truncated viewport timer at the default limit.
-## Minor Issues with Driving and Installation
-
-- **Symptom.** Steering wheel left and right, battery slot and equipment default directions, fuel hole size, and corner flickering.
-- **Reproduction.** No stable reproduction steps yet, reproduce before fixing.
-- **Tried.** None.
-- **Unknown.** Reasons for each.
 
 ## Action Prompt Overlaps the Selected Item Name
 
@@ -59,7 +54,7 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 
 ## Standing Campsite Tent Roof Slopes Inward
 
-- **Symptom.** The two canvas panels meet at ground level in a V, leaving the center support post above the fabric and the outer edges raised.
+- **Symptom.** ([#93](https://github.com/Kelsier64/ApocalypseRV/issues/93)) The two canvas panels meet at ground level in a V, leaving the center support post above the fabric and the outer edges raised.
 - **Reproduction.** On Godot 4.7.2 at `00529cc0`, run `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/camp_0.tscn --eye '-2.7,1.65,-0.5:-5,1.05,-5' --no-probe` and open `eye_1_textured.png`. The baked scene requires no seed.
 - **Tried.** Confirmed the shape in the eye-level render and checked that the [tent builder](scripts/build_minor_pois.gd#L99) applies the same panel rotations to the meshes and their collision shapes.
 - **Unknown.** How the current panel collision affects movement through the tent during play.
