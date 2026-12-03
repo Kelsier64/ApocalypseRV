@@ -2252,9 +2252,12 @@ func check_held_terminal_boot() -> void:
 		enter.pressed = true
 		reader.ui_instance._input(enter)
 		reader._close_ui()
-		actor.inventory.advance_terminal_boot(6.0)
+		actor.inventory.advance_terminal_boot(TrainingTerminal.BOOT.DURATION)
 		var saved: Dictionary = actor.inventory.active_item().state
 		check(saved.training_terminal.initialized and ItemState.valid(path, saved), "A portable terminal completes boot in its original inventory record after the reader closes")
+		var invalid := saved.duplicate(true)
+		invalid.training_terminal.boot_elapsed = TrainingTerminal.BOOT.DURATION - 0.01
+		check(not ItemState.valid(path, invalid), "An initialized terminal cannot save with incomplete boot progress")
 	clear_bag()
 
 func run() -> void:
