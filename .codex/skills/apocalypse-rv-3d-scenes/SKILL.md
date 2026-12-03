@@ -1,22 +1,26 @@
 ---
+# Generated from .claude/skills/apocalypse-rv-3d-scenes/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-3d-scenes
-description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings, POIs, RV parts, equipment, props, meshes, and materials.
+description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings, POIs, RV parts, equipment, props, meshes, and materials. Use for graybox replacements, choosing a modeling approach, or text on models.
 ---
 
 # ApocalypseRV 3D Scenes
 
+Review changes in the scene where the player meets them and run the covering checks. Keep small changes to focused checks.
+
 ## Choose the geometry
 
-- Use [BuildingKit](../../../world/building_kit/building_kit.gd) for building walls, doors, windows, floors, roofs, columns, and stairs. Follow the [building kit guide](../../../docs/guides/building-kit.md) for dimensions, collision, and assembly.
-- Build simple ramps and shells directly in Godot. Use precise native geometry for openings, mating parts, moving joints, interaction, and collision. Use `apocalypse-rv-image-to-3d` for static props with clear silhouettes and room for approximate shapes.
-- Split large buildings into replaceable components. Record each component's target node, local placement and orientation, adjoining dimensions, and openings. Reuse one asset for repeated instances.
-- When replacing a graybox, fit the new visual to the existing wrapper, node names, collision, and interaction. Verify axes, origin, scale, and lighting in the scene.
+- Use [BuildingKit](../../../world/building_kit/building_kit.gd) for walls, doors, windows, floors, roofs, columns, and stairs. Follow the [building kit guide](../../../docs/guides/building-kit.md) for dimensions, collision, and assembly.
+- Build simple ramps and shells directly in Godot. Use precise native geometry for openings, mating parts, moving joints, interaction, and collision. Use [image to 3D](../apocalypse-rv-image-to-3d/SKILL.md) for static props with clear silhouettes and room for approximate shapes.
+- Split large buildings into replaceable components such as facade sections, entrances, roof equipment, and interior fittings. Assemble them in Godot. Record each component's target node, local placement and orientation, adjoining dimensions, and openings. Reuse one asset for repeated instances.
+- When replacing a graybox, swap the visual and fit it to the existing wrapper, node names, collision, and interaction. Verify axes, origin, scale, placement, and lighting in the scene.
 
 ## New buildings and major visual redesigns
 
-1. Prepare a reference and a short style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or the [Codex reference-image workflow](../apocalypse-rv-image-to-3d/SKILL.md#reference-image). Confirm the direction with the user before modeling, reusing any approval already given.
-2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and launch a playable blockout with `apocalypse-rv-playgrounds`. Get the user's approval on massing and routes before detailing.
-3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared defaults. Review fixed views against the reference, then launch the final gameplay check.
+1. Prepare a reference and a style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or follow the [reference-image workflow](../apocalypse-rv-image-to-3d/SKILL.md#1-reference-image). Confirm the direction with the user before modeling, reusing any approval already given.
+2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and launch a playable blockout with the [playground skill](../apocalypse-rv-playgrounds/SKILL.md). Get the user's approval on massing and routes before detailing.
+3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared finishes. Start with the kit's standard dimensions. Review fixed views against the reference, then launch the final gameplay check.
+
 
 ## Inspect the integrated result
 
@@ -24,14 +28,26 @@ description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings
 uv run scripts/agent/review-scene.py --scene res://world/building_kit/samples/service_block.tscn --eye '0,1.6,9:0,1.8,0' --clay
 ```
 
-The review script renders fixed views, accepts `-Eye` for interiors and doorways and `-Call 'configure,42,true'` for site-configured POIs, and saves PNGs and `review.json` under `.godot/scene-review/<name>/`. Inspect the bounds and collision probe as well as the visuals. Red probe marks indicate visible geometry without nearby collision. Blue marks indicate collision without nearby visuals. Resolve reachable mismatches in your work or explain the intended cases.
+[The review script](../../../scripts/agent/review-scene.py) opens a renderer window and saves PNGs and `review.json` under `.godot/scene-review/<name>/`. Use `--eye` for interiors and doorways. Repeat it for multiple views. Use `--call 'configure,42,true'` for site-configured POIs such as Orbit and Mile End. Inspect bounds, triangles, materials, and the collision probe. Red marks indicate visible geometry with no nearby collision. Blue marks indicate collision with no nearby visuals. Resolve clusters the player or a climbing monster can reach or explain why they are intended. Record out-of-scope scene findings in the backlog or in `ISSUES.md` if they are bugs.
 
-For a standalone GLB, use the textured and clay views in `apocalypse-rv-image-to-3d`. For generated worlds, use a playground capture from the gameplay camera. Open the relevant local PNGs and check fit, contact, clipping, materials, and legibility at play distance.
+For a standalone GLB, use the textured and clay views in the [image-to-3D skill](../apocalypse-rv-image-to-3d/SKILL.md#3-review). For the integrated view, including scenes that need generated terrain, use a playground capture from the gameplay camera. Check fit, contact, clipping, materials, and legibility against the surroundings at play distance. Use live interaction when a fixed capture cannot answer the question.
+
+Open the relevant PNGs with `view_image`.
 
 ## Textures and text
 
-For 3D textures added outside the editor, import once, verify `mipmaps/generate=true` in the generated `.import` file, and reimport after correcting it. Follow the [project text rules](../../../AGENTS.md#project-rules). Keep hints, controls, item names, and status in screen-space UI. Use authored surface textures, decals, or instrument artwork for essential in-fiction text. Apply the same rule to reference images and final assets.
+Import 3D textures added outside the editor with `uv run scripts/agent/launch-godot.py -- --headless --import`. Verify `mipmaps/generate=true` in the generated `.import` file and reimport after correcting it.
+
+Keep English hints, controls, item names, and status in screen-space UI. The edit hook blocks `Label3D` and `TextMesh` in game code. Use authored surface textures, decals, or instrument artwork that match the lighting, wear, and scale for essential in-fiction text. Apply the same rule to reference images and final assets.
 
 ## Blender
 
-Use the background CLI for repeatable build, inspection, baking, and export steps. Use Blender 5.2 and make its CLI available as `blender`. Use the Codex Blender MCP for a live file when the task needs it. Before procedural authoring, read [Blender authoring](../../../docs/guides/blender-authoring.md) for API checks and the shared mesh audit.
+Use the background CLI for repeatable build, inspection, baking, and export steps. Record the rebuild order in the asset README. Use the installed Blender 5.2 executable and its full path if it is absent from PATH.
+
+```console
+blender --background <file.blend> --python <script.py> -- <args>
+```
+
+Before procedural authoring, read the [Blender authoring guide](../../../docs/guides/blender-authoring.md) for building per part, checking the actual API on error, and running the shared mesh audit. Follow asset-specific live-session instructions for older assets such as [Barrel Man](../../../art_source/barrel_man/README.md).
+
+Use the Codex Blender MCP when the task needs inspection or editing of a live file.

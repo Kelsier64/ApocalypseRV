@@ -1,41 +1,27 @@
 ---
 name: harness-maintenance
-description: Maintain the ApocalypseRV Claude Code harness in CLAUDE.md, .claude/skills, .claude/settings.json, and .mcp.json, as well as shared checks under scripts/agent/. Use when changing those instructions, skills, hooks, or tools.
+description: Maintain ApocalypseRV agent instructions, project skills, hooks, delegation, and tool settings. Use when editing CLAUDE.md, AGENTS.md, .claude, .codex, .mcp.json, or shared checks under scripts/agent/.
 ---
 
-# Harness Maintenance
+# ApocalypseRV Harness Maintenance
 
-## Layout
+<!-- claude-only: layout -->
+Keep persistent Claude Code guidance in [CLAUDE.md](../../../CLAUDE.md), native hooks in `.claude/settings.json`, and the live Blender MCP configuration in `.mcp.json`. Keep project skills under `.claude/skills/`. Invoke them with `Skill` when the task calls for the workflow. Keep `lead`, `agy`, and `codex` as project skills.
 
-Keep Claude Code configuration and instructions in their own files.
+Follow [Claude delegation](../../../CLAUDE.md#delegation) for the `AskUserQuestion` decision card, the `codex` skill, and `start_session`. Read Codex guidance when shared changes or a delegated task depend on it.
+<!-- /claude-only -->
 
-| Piece | Where | Rule |
-|---|---|---|
-| Project instructions | `CLAUDE.md` | Claude Code's entry point |
-| Skills | `.claude/skills/<name>/SKILL.md` | The description says when to load it; CLAUDE.md names a skill only where a rule depends on it |
-| Hooks | `.claude/settings.json` | Run `session-context.py`, `guard-edit.py`, and `check-staged.py` under `scripts/agent/` with uv (which checks staged links and document placement). The edit prefilter skips unrelated payloads. A launcher failure exits 2 on checks that could allow an edit or commit. |
-| MCP servers | `.mcp.json` | Blender (`mcp-for-blender`, safe mode) |
-| User-level, outside the repo | `~/.claude/skills/` | Keep empty for this project: a user skill overrides a project skill of the same name, so `lead`, `agy` and `codex` live in `.claude/skills/` |
+## Edit paired skills
 
-Use only these entry points for agent guidance. Exclude `AGENTS.md` and `.codex/` from routine reads and searches; read them only when a task delegated through the `codex` skill depends on what they tell Codex, or when a shared rule changes (below). Keep reusable project tools in `scripts/`.
+Edit the canonical `SKILL.md` under `.claude/skills/`. Keep shared instructions in the Markdown body and a description that says when to use the skill. Put Claude-specific prose in standalone `<!-- claude-only: topic -->` and `<!-- /claude-only -->` blocks. For a Codex replacement, add a block with the same topic in the adjacent `codex.md`, using `<!-- codex-only: topic -->` and `<!-- /codex-only -->`. Use unique topics across the skill and its references. An empty Claude block provides an insertion point for a Codex-only paragraph. Claude reads the canonical skill directly, so it sees its own prose and the shared instructions.
 
-## Put content in the right place
+Use linked `references/` files for conditional procedures and detailed background. The generator uses the [pair mapping](../../../scripts/agent/skill_sync.py), preserves each skill name, copies reference files, and adapts relative Markdown links between paired skills. After editing, run `uv run scripts/agent/sync-skills.py` and stage the source and generated changes together. Remove any obsolete generated files the command reports. Both commit launchers check the staged snapshot, and [skills CI](../../../.github/workflows/skills.yml) checks the checkout.
 
-- **CLAUDE.md**: what applies in every session — map, hard rules, working defaults, delegation choices, skill index. Keep it lean; situational workflows go in skills.
-- **Skill**: a workflow needed only sometimes. The description says what it does and when to load it, with the words a request would use. Keep the body under ~200 lines; move details to `references/`, one level deep.
-- **Script**: facts that drift (versions, test counts, branch state) come from `session-context.py`, never from prose.
-- **Hook**: only rules that must never break. A hook that blocks must say why and what to do instead.
+## Maintain the harness
 
-`CLAUDE.md` "Hard Rules" and "Git" are mirrored in `AGENTS.md` "Project rules" for Codex. When you change one, carry the change into the other if it applies to both harnesses; `check-staged.py` warns when a commit changes one side only.
+- Put persistent rules, project layout, and working defaults in the agent entry points. Put a recurring mistake in the most specific applicable skill first. Write harness instructions in English. The [docs skill](../docs-maintenance/SKILL.md) covers project documentation.
+- Put reusable tools under `scripts/` with a command-line entry point. Use [session-context.py](../../../scripts/agent/session-context.py) for live versions, counts, Git state, and executable discovery.
+- Use hooks for rules that need enforcement. A failure should explain the correction. Both launchers use uv to run `session-context.py`, `guard-edit.py`, and `check-staged.py`. The edit prefilter skips unrelated payloads. A check failure exits 2 to block the edit or commit.
+- Apply shared changes to both Claude's Hard Rules and Git sections and Codex's Project rules as applicable. [check-staged.py](../../../scripts/agent/check-staged.py) warns when a commit edits a shared section in only one file.
 
-When agents keep failing at something, fix it at the narrowest level that works: the relevant skill, then CLAUDE.md, then a hook.
-
-Write harness files in English and in the imperative. Only `GDD.md` and `docs/plans/` are in Traditional Chinese; other docs are in English (see `docs-maintenance`).
-
-## After changing
-
-1. Links and docs layout: `uv run scripts/agent/check-docs.py <changed .md files>`.
-2. Run `uv run scripts/agent/hooks.tests.py` to check allowed edits, rejected world-space text, staged links, launcher failures, and latency.
-3. `uv run scripts/agent/session-context.py` runs clean.
-4. Grep for stale references to renamed paths, skills or rules.
-5. New or renamed skills and output-style changes take effect in the next session; say so in the report.
+Run `uv run scripts/agent/check-docs.py <changed Markdown paths>` and search for stale names, paths and tool references. For hook changes, run `uv run scripts/agent/hooks.tests.py`. It exercises both launchers, allowed and blocked payloads, failure exits, and latency. Check that session context prints from the root and a subdirectory. Verify new or renamed skills in a fresh session.

@@ -8,6 +8,8 @@ Live facts (branch state, version constants, test count, last full test result, 
 
 Version constants live in `world/terrain/world_profile.gd` (`generation_version`), `rv/checkpoint.gd` and `rv/vehicle_snapshot.gd` (`VERSION`). For a class index generated from code, run `uv run scripts/agent/module-index.py [filter]`.
 
+Project skills live in `.claude/skills/`. Edit a paired skill there and run `uv run scripts/agent/sync-skills.py` to regenerate its Codex copy under `.codex/skills/`. The [harness-maintenance skill](.claude/skills/harness-maintenance/SKILL.md#edit-paired-skills) describes the shared text and agent-specific markers.
+
 Docs lag behind code. [docs/README.md](docs/README.md) is the index: `GDD.md` holds design intent, `architecture.md` cross-module structure, `docs/systems/<system>.md` one system's features, values and contracts, `docs/guides/` how-tos, `docs/plans/` unfinished work, and [ISSUES.md](ISSUES.md) unfixed bugs. Read the matching system file before changing a system. A few system files are still merged from older documents and carry dated paragraphs (the list is in [docs/plans/README.md](docs/plans/README.md)): verify a doc claim against code before relying on it, and correct stale statements you touch.
 
 ## Map
@@ -21,7 +23,9 @@ Docs lag behind code. [docs/README.md](docs/README.md) is the index: `GDD.md` ho
 | `assets/`, `art_source/` | Runtime art; editable sources and build inputs |
 | `tests/`, `scripts/` | Automated tests, fixtures, manual playgrounds; runner, builders, agent tools |
 | `docs/` | System docs, guides, plans and reference material; index in `docs/README.md` |
-| `.claude/` | Skills, hook settings; `.mcp.json` configures the Blender MCP server |
+| `.claude/`, `.codex/` | Canonical Claude skills, generated Codex skills, and each agent's hook settings |
+
+`.mcp.json` configures the Blender MCP server for Claude.
 
 Placement, reference and cleanup rules: [docs/guides/codebase.md](docs/guides/codebase.md).
 
@@ -47,7 +51,7 @@ See [development tools](README.md#development-tools) for uv setup and tool disco
 4. **Randomness is gameplay; procedural generation is the focus.** Use it for meaningful variation in generation, encounters and loot. Preserve guarantees the player relies on, and use fixed seeds to reproduce a run.
 5. **Tests read their baselines.** Never copy tuning values (energy, colors, speeds, timings) from scenes into tests as literals. Read them from the scene or resource under test, or assert relative behavior.
 
-Hooks in `.claude/settings.json` enforce rules 1 and 2: before edits they block `Label3D`/`TextMesh` in game code, and before `git commit` they run `uv run scripts/agent/check-staged.py`, which also checks staged docs for broken links and misplaced files. If the launcher cannot run uv or the script fails, the edit or commit hook exits 2 and blocks the tool call. When a hook blocks, fix the cause or ask the user; never route around it.
+Hooks in `.claude/settings.json` enforce rules 1 and 2. Before edits they block `Label3D` and `TextMesh` in game code. Before `git commit` they run `uv run scripts/agent/check-staged.py`, which also checks staged docs and paired skills for drift. If the launcher cannot run uv or the script fails, the edit or commit hook exits 2 and blocks the tool call. When a hook blocks, fix the cause or ask the user.
 
 ## Working Defaults
 

@@ -1,17 +1,26 @@
 ---
+# Generated from .claude/skills/harness-maintenance/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-harness
-description: Maintain ApocalypseRV Codex instructions, project skills, hooks, and tool settings. Use when editing AGENTS.md, .codex/skills, .codex, or shared agent checks.
+description: Maintain ApocalypseRV agent instructions, project skills, hooks, delegation, and tool settings. Use when editing CLAUDE.md, AGENTS.md, .claude, .codex, .mcp.json, or shared checks under scripts/agent/.
 ---
 
-# ApocalypseRV Codex Harness
+# ApocalypseRV Harness Maintenance
 
-- Keep persistent Codex guidance in [AGENTS.md](../../../AGENTS.md), situational workflows in `.codex/skills/`, and native hooks and tool settings in `.codex/`. Put live versions, counts, and Git state in [session-context.py](../../../scripts/agent/session-context.py).
-- Give each skill a description that says when to use it. Store conditional procedures in linked `references/` files. Keep skills self-contained with repo code and neutral project guides for shared facts.
-- Keep executable project tools under `scripts/` with a normal command-line entry point. Put a recurring mistake in the most specific applicable skill first. Use a hook for a rule that needs enforcement and make its failure explain the correction.
-- For a delegated write run, pass the user's choice as `--landing main` or `--landing pr` to [codex-task.py](../../../scripts/agent/codex-task.py). Resume with the same topic, session ID and landing choice. The wrapper checks a per-session record in the topic worktree's ignored `.godot/` directory. Start a fresh run with an explicit choice if that record is unavailable.
-- `AGENTS.md` "Project rules" mirrors `CLAUDE.md` "Hard Rules" and "Git". Carry a change to one into the other when it applies to both. [check-staged.py](../../../scripts/agent/check-staged.py) warns when a commit changes one side only.
-- Write harness instructions in English, player-facing text in English, and project docs in English, except `GDD.md` and `docs/plans/`, which are in Traditional Chinese for the user.
+Keep persistent Codex guidance in [AGENTS.md](../../../AGENTS.md), native hooks and tool settings in `.codex/`, and generated skills in `.codex/skills/`. Open Claude's entry point and settings when a shared change affects them.
 
-Run [check-docs.py](../../../scripts/agent/check-docs.py) on changed Markdown. Search affected guidance for stale skill names, paths, and tool references. For hook changes, run `uv run scripts/agent/hooks.tests.py`. It checks both launchers, blocked and allowed payloads, failure exit codes, and latency. Check that live context prints from the repo root and a subdirectory. Check new or renamed skill discovery in a fresh Codex chat.
+For a delegated write run, pass the user's choice as `--landing main` or `--landing pr` to [codex-task.py](../../../scripts/agent/codex-task.py). Resume with the same topic, session ID, and landing choice. The wrapper checks the per-session record in the topic worktree's ignored `.godot/` directory. Start a fresh run with the explicit landing choice if the record is unavailable. After modifying the wrapper, run `uv run scripts/agent/codex-task.tests.py` for offline coverage of its instructions and resume validation.
 
-When changing the delegation wrapper, run [codex-task.tests.py](../../../scripts/agent/codex-task.tests.py). It checks the generated instructions and resume validation offline.
+## Edit paired skills
+
+Edit the canonical `SKILL.md` under `.claude/skills/`. Keep shared instructions in the Markdown body and a description that says when to use the skill. Put Claude-specific prose in standalone `<!-- claude-only: topic -->` and `<!-- /claude-only -->` blocks. For a Codex replacement, add a block with the same topic in the adjacent `codex.md`, using `<!-- codex-only: topic -->` and `<!-- /codex-only -->`. Use unique topics across the skill and its references. An empty Claude block provides an insertion point for a Codex-only paragraph. Claude reads the canonical skill directly, so it sees its own prose and the shared instructions.
+
+Use linked `references/` files for conditional procedures and detailed background. The generator uses the [pair mapping](../../../scripts/agent/skill_sync.py), preserves each skill name, copies reference files, and adapts relative Markdown links between paired skills. After editing, run `uv run scripts/agent/sync-skills.py` and stage the source and generated changes together. Remove any obsolete generated files the command reports. Both commit launchers check the staged snapshot, and [skills CI](../../../.github/workflows/skills.yml) checks the checkout.
+
+## Maintain the harness
+
+- Put persistent rules, project layout, and working defaults in the agent entry points. Put a recurring mistake in the most specific applicable skill first. Write harness instructions in English. The [docs skill](../apocalypse-rv-docs/SKILL.md) covers project documentation.
+- Put reusable tools under `scripts/` with a command-line entry point. Use [session-context.py](../../../scripts/agent/session-context.py) for live versions, counts, Git state, and executable discovery.
+- Use hooks for rules that need enforcement. A failure should explain the correction. Both launchers use uv to run `session-context.py`, `guard-edit.py`, and `check-staged.py`. The edit prefilter skips unrelated payloads. A check failure exits 2 to block the edit or commit.
+- Apply shared changes to both Claude's Hard Rules and Git sections and Codex's Project rules as applicable. [check-staged.py](../../../scripts/agent/check-staged.py) warns when a commit edits a shared section in only one file.
+
+Run `uv run scripts/agent/check-docs.py <changed Markdown paths>` and search for stale names, paths and tool references. For hook changes, run `uv run scripts/agent/hooks.tests.py`. It exercises both launchers, allowed and blocked payloads, failure exits, and latency. Check that session context prints from the root and a subdirectory. Verify new or renamed skills in a fresh session.
