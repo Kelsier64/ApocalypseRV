@@ -1,6 +1,6 @@
 extends SceneTree
 var failures: Array[String] = []
-const PATH := "res://.godot/test-checkpoint-failures.save"
+var fixture_path := "res://.godot/test-checkpoint-failures-%d.save" % OS.get_process_id()
 const WAIT = preload("res://tests/support/test_wait.gd")
 
 class FaultFiles extends CheckpointFiles:
@@ -71,9 +71,9 @@ func _run() -> void:
 	var opening_slots := opening_rv.get_node("StructureSlots") as RVStructureSlots
 	var opening_door := opening_slots.panel("rear") as RVDoor
 	opening_door.restore_angles([-deg_to_rad(100.0), 0.0])
-	check(checkpoint.save_world(world, PATH), "Valid fixture writes with an open rear door")
+	check(checkpoint.save_world(world, fixture_path), "Valid fixture writes with an open rear door")
 	opening_door.restore_angles([0.0, 0.0])
-	var saved: Dictionary = checkpoint.read_checkpoint(PATH)
+	var saved: Dictionary = checkpoint.read_checkpoint(fixture_path)
 	check(not saved.is_empty(), "Valid fixture reads")
 	if saved.is_empty(): quit(1); return
 	for key in materials:
@@ -93,8 +93,8 @@ func _run() -> void:
 	var wounded := saved.duplicate(true)
 	wounded.player.body.present.left_leg = false
 	wounded.player.body.present.right_arm = false
-	check(checkpoint.write_checkpoint(PATH + ".body", wounded), "Dismembered checkpoint fixture writes")
-	var wounded_roundtrip: Dictionary = checkpoint.read_checkpoint(PATH + ".body")
+	check(checkpoint.write_checkpoint(fixture_path + ".body", wounded), "Dismembered checkpoint fixture writes")
+	var wounded_roundtrip: Dictionary = checkpoint.read_checkpoint(fixture_path + ".body")
 	check(not wounded_roundtrip.is_empty() and wounded_roundtrip.player.body == wounded.player.body, "Player limb state survives checkpoint serialization")
 	var legacy_body := saved.duplicate(true)
 	legacy_body.player.erase("body")
@@ -121,12 +121,12 @@ func _run() -> void:
 	var station: PoiDefinition = POIConfig.definition(&"orbit_plaza")
 	retired.outdoor_sites["retired-test"] = {"definition_id": "orbit_plaza", "content_version": station.content_version, "loaded": false,
 		"actors": [{"kind": "monster", "scene": retired_scene, "transform": Transform3D.IDENTITY, "health": 20.0}]}
-	check(checkpoint.write_checkpoint(PATH + ".retired", retired), "Retired-monster fixture writes")
-	check(checkpoint.read_checkpoint(PATH + ".retired").is_empty(), "Unknown retired scenes are rejected without migration")
+	check(checkpoint.write_checkpoint(fixture_path + ".retired", retired), "Retired-monster fixture writes")
+	check(checkpoint.read_checkpoint(fixture_path + ".retired").is_empty(), "Unknown retired scenes are rejected without migration")
 	var bad_missing_prop := saved.duplicate(true)
 	bad_missing_prop.actors[0].scene = "res://props/retired_prop.tscn"
-	check(checkpoint.write_checkpoint(PATH + ".missing-prop", bad_missing_prop), "Missing-prop fixture writes")
-	check(checkpoint.read_checkpoint(PATH + ".missing-prop").is_empty(), "Current schema rejects an unrelated missing Item")
+	check(checkpoint.write_checkpoint(fixture_path + ".missing-prop", bad_missing_prop), "Missing-prop fixture writes")
+	check(checkpoint.read_checkpoint(fixture_path + ".missing-prop").is_empty(), "Current schema rejects an unrelated missing Item")
 	for kind in ["non_scene", "wrong_kind", "device_type", "nan", "singular", "slot", "profile", "physics", "poi", "service"]:
 		var bad := saved.duplicate(true)
 		match kind:
@@ -151,20 +151,20 @@ func _run() -> void:
 	var malformed_legacy := saved.duplicate(true)
 	malformed_legacy.version = 1
 	malformed_legacy.vehicles = [{"version": 3}]
-	check(checkpoint.write_checkpoint(PATH + ".legacy", malformed_legacy), "Malformed legacy fixture writes")
-	check(checkpoint.read_checkpoint(PATH + ".legacy").is_empty(), "Older checkpoint rejected without attempting migration")
-	var bytes := FileAccess.get_file_as_bytes(PATH)
+	check(checkpoint.write_checkpoint(fixture_path + ".legacy", malformed_legacy), "Malformed legacy fixture writes")
+	check(checkpoint.read_checkpoint(fixture_path + ".legacy").is_empty(), "Older checkpoint rejected without attempting migration")
+	var bytes := FileAccess.get_file_as_bytes(fixture_path)
 	var files := FaultFiles.new()
 	checkpoint.file_operations = files
 	for fault in ["open", "write", "rename", "backup", "corrupt"]:
 		files.fault = fault
-		check(not checkpoint.write_checkpoint(PATH, saved), fault + " failure reported")
+		check(not checkpoint.write_checkpoint(fixture_path, saved), fault + " failure reported")
 		check(checkpoint.last_error.code == ("write" if fault == "corrupt" else fault), fault + " failure distinguished")
-		check(FileAccess.get_file_as_bytes(PATH) == bytes, fault + " keeps previous save")
-		check(not FileAccess.file_exists(PATH + ".tmp"), fault + " cleans temporary file")
+		check(FileAccess.get_file_as_bytes(fixture_path) == bytes, fault + " keeps previous save")
+		check(not FileAccess.file_exists(fixture_path + ".tmp"), fault + " cleans temporary file")
 	checkpoint.file_operations = CheckpointFiles.new()
-	check(checkpoint.write_checkpoint(PATH, saved), "Successful replacement")
-	check(FileAccess.get_file_as_bytes(PATH + ".bak") == bytes, "Previous valid save backed up")
+	check(checkpoint.write_checkpoint(fixture_path, saved), "Successful replacement")
+	check(FileAccess.get_file_as_bytes(fixture_path + ".bak") == bytes, "Previous valid save backed up")
 	var second := saved.duplicate(true)
 	var extra: Dictionary = second.vehicles[0].duplicate(true)
 	extra.id += "-second"
@@ -198,8 +198,8 @@ func _run() -> void:
 	check(player.global_transform == player_pose and player.is_physics_processing(), "Failed restore keeps player and input")
 	check(player.survival.capture() == original_survival, "Failed vehicle restore preserves original hunger state")
 	check(get_nodes_in_group(Groups.CHASSIS).size() == 1, "Failed staging leaks no vehicles")
-	check(checkpoint.write_checkpoint(PATH + ".two", second), "Two vehicle fixture writes")
-	check(not await checkpoint.load_world(world, PATH + ".two"), "Full load rejects failed second vehicle")
+	check(checkpoint.write_checkpoint(fixture_path + ".two", second), "Two vehicle fixture writes")
+	check(not await checkpoint.load_world(world, fixture_path + ".two"), "Full load rejects failed second vehicle")
 	check(current_scene == world and world.process_mode != Node.PROCESS_MODE_DISABLED, "Full load rollback restores old world")
 	check(original.unlimited_materials and original.unlimited_fuel and original.unlimited_power, "Failed full load preserves original session cheats")
 	check(player.survival.capture() == original_survival, "Failed full load preserves original hunger state")
@@ -208,7 +208,7 @@ func _run() -> void:
 	checkpoint.vehicle_applier = VehicleSnapshot.apply
 	checkpoint.world_timeout_ms = 0
 	var old_time: Dictionary = world.get_node("WorldClock").capture()
-	check(not await checkpoint.load_world(world, PATH), "World readiness timeout aborts loading")
+	check(not await checkpoint.load_world(world, fixture_path), "World readiness timeout aborts loading")
 	check(current_scene == world and not checkpoint.loading, "Timed-out world leaves original playable")
 	check(world.get_node("WorldClock").capture() == old_time, "Failed load does not advance original clock")
 	check(player.survival.capture() == original_survival, "Readiness timeout preserves original hunger state")
@@ -265,7 +265,7 @@ func _run() -> void:
 		check(sfx.play(sound, player), "Old world starts a one-shot immediately before F9 commits")
 		check(sfx._echoes.any(func(voice): return voice.stream == stream and voice.playing), "The old world's echo is playing before commit")
 		return applied
-	check(await checkpoint.load_world(world, PATH), "Full load succeeds after previous failures")
+	check(await checkpoint.load_world(world, fixture_path), "Full load succeeds after previous failures")
 	checkpoint.vehicle_applier = VehicleSnapshot.apply
 	check(not (sfx._voices + sfx._echoes).any(func(voice): return voice.stream == stream and voice.playing),
 		"Successful F9 stops old-world one-shots and echoes")
@@ -306,7 +306,7 @@ func _run() -> void:
 		check(material.get_shader_parameter("roof_count") == rain.roof_transforms.size() and material.get_shader_parameter("roof_origin") == rain.materials[0].get_shader_parameter("roof_origin"), "Dust receives the moved RV roof geometry")
 	restored_rv.global_position -= restored_rv.global_basis.x * 2.0
 	await _test_restored_door(restored_rv)
-	check(FileAccess.get_file_as_bytes(PATH) == bytes, "Loading never rewrites source")
+	check(FileAccess.get_file_as_bytes(fixture_path) == bytes, "Loading never rewrites source")
 	# Finish navigation work before destroying the restored procedural world.
 	# A successful behavior check must also be able to shut down cleanly.
 	if not await WAIT.retired_candidates(self, checkpoint):
@@ -364,7 +364,7 @@ func _test_restored_door(rv: Chassis) -> void:
 	rv.freeze = was_frozen
 
 func _test_file_size(checkpoint: Node, saved: Dictionary) -> void:
-	var path := PATH + ".size"
+	var path := fixture_path + ".size"
 	var files := FaultFiles.new()
 	checkpoint.file_operations = files
 	files.padded_size = CheckpointSchema.MAX_BYTES
@@ -400,7 +400,7 @@ func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
 	var sample := RoutePressureSample.sample(field, player.global_position)
 	check(sample.forest_offset > RoutePressureState.FOREST_START and not sample.exempt and pressure._sample_timer > delta,
 		"Cross the forest threshold between route samples")
-	var path := PATH + ".pressure"
+	var path := fixture_path + ".pressure"
 	var wrote: bool = checkpoint.save_world(world, path)
 	check(wrote, "Save after crossing the forest threshold (%s)" % checkpoint.last_error)
 	if wrote:
@@ -491,8 +491,8 @@ func _test_megashelter_checkpoint(checkpoint: Node, saved: Dictionary) -> void:
 		var fixture := saved.duplicate(true)
 		fixture.poi[inside.instance_id] = snapshot
 		check(checkpoint.validation_error(fixture).is_empty(), "Full checkpoint accepts the megashelter layout, actors and caches")
-		check(checkpoint.write_checkpoint(PATH + ".megashelter", fixture), "Megashelter checkpoint writes to disk")
-		var restored: Dictionary = checkpoint.read_checkpoint(PATH + ".megashelter")
+		check(checkpoint.write_checkpoint(fixture_path + ".megashelter", fixture), "Megashelter checkpoint writes to disk")
+		var restored: Dictionary = checkpoint.read_checkpoint(fixture_path + ".megashelter")
 		check(not restored.is_empty() and restored == fixture, "Checkpoint disk roundtrip preserves the exact megashelter manifest, exploration and supplies")
 		check(not restored.is_empty() and CheckpointSchema.poi_error(restored.poi).is_empty(), "Disk-restored megashelter remains valid under profile dispatch")
 	viewport.queue_free()
@@ -530,7 +530,7 @@ func _test_bunker_service_checkpoint(checkpoint: Node, saved: Dictionary) -> voi
 	invalid.poi[id + ":liminal-stairs"].layout.stair_destination = "unknown_room"
 	check(not checkpoint.validation_error(invalid).is_empty(), "Checkpoint rejects an invalid saved stair destination")
 	check(checkpoint.validation_error(fixture).is_empty(), "Full checkpoint accepts all service route profiles")
-	var path := PATH + ".service-route"
+	var path := fixture_path + ".service-route"
 	check(checkpoint.write_checkpoint(path, fixture), "Bunker service route checkpoint writes to disk")
 	var restored: Dictionary = checkpoint.read_checkpoint(path)
 	check(not restored.is_empty() and restored == fixture, "Disk roundtrip preserves bunker service access, both child layouts and exploration")
@@ -569,8 +569,8 @@ func _test_orientation_generation(checkpoint: Node, saved: Dictionary) -> void:
 	orientation.start_state.tutorial.erase("entry_snapshot")
 	orientation.start_state.tutorial.entry_snapshot = orientation.duplicate(true)
 	check(checkpoint.validation_error(orientation).is_empty(), "Current orientation retry entry validates")
-	check(checkpoint.write_checkpoint(PATH + ".orientation", orientation), "Current shelter checkpoint writes")
-	var roundtrip: Dictionary = checkpoint.read_checkpoint(PATH + ".orientation")
+	check(checkpoint.write_checkpoint(fixture_path + ".orientation", orientation), "Current shelter checkpoint writes")
+	var roundtrip: Dictionary = checkpoint.read_checkpoint(fixture_path + ".orientation")
 	check(not roundtrip.is_empty() and roundtrip == orientation, "Current course and retry entry survive disk serialization unchanged")
 	if not roundtrip.is_empty():
 		# Verify prepare wiring off-tree, without another terrain/navigation build.
@@ -642,8 +642,8 @@ func _test_crouch_checkpoint(checkpoint: Node, world: Node3D, saved: Dictionary)
 	actor.set_physics_process(false)
 	actor.crouching = true
 	actor._apply_body_collision()
-	check(checkpoint.save_world(world, PATH + ".crouch"), "Crouched production player checkpoint writes")
-	var crouched: Dictionary = checkpoint.read_checkpoint(PATH + ".crouch")
+	check(checkpoint.save_world(world, fixture_path + ".crouch"), "Crouched production player checkpoint writes")
+	var crouched: Dictionary = checkpoint.read_checkpoint(fixture_path + ".crouch")
 	check(not crouched.is_empty() and crouched.player.get("crouching") == true, "Crouched posture survives disk serialization")
 	if not crouched.is_empty():
 		# Place the roof between the shortened and full controller heights.
