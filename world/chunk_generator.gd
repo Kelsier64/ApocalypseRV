@@ -1,12 +1,13 @@
 extends Node3D
 class_name ChunkGenerator
 ## Fixed world-grid band. Roads curve inside it; the band never rotates.
-const CHUNK_SIZE := 150.0
 const TERRAIN_V14 = preload("res://world/terrain/terrain_v14.gdshader")
 const SLICE_BUDGET_USEC := 4000
 var field: WorldField
 var band: int
 var sites: Array[Dictionary] = []
+var pending_walk_ins: Array[Dictionary] = []
+var walk_in_support_bands: Dictionary = {}
 var decoration_positions: Array[Vector3] = []
 var build_ms: float = 0.0
 var worker_build_ms: float = 0.0
@@ -91,6 +92,7 @@ func generate(data: WorldField, index: int, spawner: POISpawner, gradual: bool =
 	if gradual:
 		await _pause()
 	await _build_navigation(gradual)
+	_stabilize_support_names(self)
 	_spawn_actors()
 	ForestFog.build(self)
 	_measure_slice()
@@ -270,12 +272,6 @@ func _build_road() -> void:
 	road.material_override = RoadDetails.surface_material()
 	RoadDetails.build(self)
 
-func _near_site(point: Vector3) -> bool:
-	for site in field.sites_near_z(point.z):
-		if field.court_distance(point.x, point.z, site) < 20:
-			return true
-	return false
-
 func _place_module(kind: String, point: Vector3, orientation: Basis = Basis.IDENTITY) -> Node3D:
 	var node := RoadsideKit.instantiate_module(kind)
 	node.transform = Transform3D(orientation, Vector3(point.x, field.height_at(point.x, point.z), point.z))
@@ -286,6 +282,11 @@ func _build_site(site: Dictionary, spawner: POISpawner, include_visuals: bool = 
 	var exterior: Node3D
 	if site.kind in ["entrance", "walk_in"]:
 		exterior = spawner.spawn_site(site, self, include_visuals)
+		if exterior != null and site.kind == "walk_in":
+			pending_walk_ins.append(site)
+			var required := WalkInSites.salvage_support_bands(exterior, field.profile.chunk_length)
+			required.erase(band)
+			if not required.is_empty(): walk_in_support_bands[site.id] = required
 	else:
 		_place_module(site.kind, site.building.origin, site.building.basis)
 	# Standalone entrances and wild sites have no road advertising or approach.
@@ -460,7 +461,7 @@ func _build_navigation(gradual: bool = false) -> void:
 			for point in [rows[0][i], rows[1][i], rows[0][i + 1], rows[0][i + 1], rows[1][i], rows[1][i + 1]]:
 				halo.append(point)
 	source.add_faces(halo, Transform3D.IDENTITY)
-	_append_neighbour_obstacles(source)
+	_append_neighbour_obstacles(source, nav.geometry_collision_mask)
 	for neighbour in [band - 1, band + 1]:
 		var planned := ForestScenery.trees(field, neighbour)
 		for i in range(planned.size()):
@@ -512,27 +513,47 @@ func _bake_navigation(nav: NavigationMesh, giant_nav: NavigationMesh, source: Na
 	navigation.set_meta("pending_navigation_bake", nav)
 	NavigationServer3D.bake_from_source_geometry_data_async(nav, source, _navigation_baked.bind(nav))
 
-func _append_neighbour_obstacles(source: NavigationMeshSourceGeometryData3D) -> void:
+func _append_neighbour_obstacles(source: NavigationMeshSourceGeometryData3D, mask: int) -> void:
 	# Query the shared plan, not loaded neighbours: bake order must not change
 	# walls at a seam. Physical segments still have exactly one owning chunk.
 	for site in field.sites_near_z(-(band + 0.5) * 150, 400):
 		if floori(float(site.s) / 150.0) == band: continue
 		if site.has("bounds") and (site.bounds.position.z > -band * 150.0 + 5 or site.bounds.end.z < -(band + 1) * 150.0 - 5): continue
-		# Exterior collision boxes are read without registering a second POI.
+		# Read exterior collision without registering a second POI.
 		var model := POIConfig.instantiate_site(site, false)
 		if model == null: continue
 		if model.has_method("_ready"): model._ready()
-		_append_collision_boxes(source, model, site.building)
+		_append_site_collision(source, model, site.building, mask)
 		model.free()
 
-func _append_collision_boxes(source: NavigationMeshSourceGeometryData3D, node: Node, pose: Transform3D) -> void:
+func _append_site_collision(source: NavigationMeshSourceGeometryData3D, node: Node, pose: Transform3D, mask: int) -> void:
 	if node.get_meta("navigation_movable", false): return
-	if node is CollisionShape3D and node.shape is BoxShape3D and not node.disabled:
-		_append_box_faces(source, node.shape.size, pose)
-		if node.get_meta("navigation_solid", false):
-			_append_solid_box_obstruction(source, node.shape.size, pose)
+	if node is CollisionShape3D and not node.disabled:
+		var body := node.get_parent() as StaticBody3D
+		if body != null and body.collision_layer & mask:
+			if node.shape is BoxShape3D:
+				_append_box_faces(source, node.shape.size, pose)
+				if node.get_meta("navigation_solid", false):
+					_append_solid_box_obstruction(source, node.shape.size, pose)
+			elif node.shape is ConcavePolygonShape3D:
+				_append_seam_faces(source, node.shape.get_faces(), pose)
 	for child in node.get_children():
-		_append_collision_boxes(source, child, pose * child.transform if child is Node3D else pose)
+		_append_site_collision(source, child, pose * child.transform if child is Node3D else pose, mask)
+
+func _append_seam_faces(source: NavigationMeshSourceGeometryData3D, faces: PackedVector3Array, pose: Transform3D) -> void:
+	var north := -band * field.profile.chunk_length + 5.0
+	var south := -(band + 1) * field.profile.chunk_length - 5.0
+	var retained := PackedVector3Array()
+	for index in range(0, faces.size(), 3):
+		var a := pose * faces[index]
+		var b := pose * faces[index + 1]
+		var c := pose * faces[index + 2]
+		# The bake clips intersecting triangles to its exact bounds.
+		if minf(a.z, minf(b.z, c.z)) > north or maxf(a.z, maxf(b.z, c.z)) < south: continue
+		retained.append(a)
+		retained.append(b)
+		retained.append(c)
+	if not retained.is_empty(): source.add_faces(retained, Transform3D.IDENTITY)
 
 func _append_solid_box_obstruction(source: NavigationMeshSourceGeometryData3D, size: Vector3, pose: Transform3D) -> void:
 	# These authored volumes are upright boxes; rotation around Y is supported.
@@ -605,11 +626,16 @@ func _finish_navigation() -> void:
 	_spawn_road_monsters()
 	if _navigation_dirty: _schedule_navigation_rebuild()
 
+func _stabilize_support_names(node: Node) -> void:
+	for index in range(node.get_child_count()):
+		var child := node.get_child(index)
+		if str(child.name).begins_with("@"): child.name = "Anchor_%d" % index
+		_stabilize_support_names(child)
+
 func activate_deferred_actors(spawn_new: bool) -> void:
 	if not actors_deferred: return
 	actors_deferred = false
 	set_meta("skip_actors", not spawn_new)
-	set_meta("skip_walk_in", false)
 	_spawn_actors()
 	_spawn_road_monsters()
 
@@ -619,11 +645,7 @@ func _spawn_actors() -> void:
 	if container == null:
 		container = self
 	for site in sites:
-		if site.kind == "walk_in":
-			if not get_meta("skip_walk_in", false) and get_parent().has_method("activate_walk_in"):
-				get_parent().activate_walk_in(site, self)
-			continue
-		if site.kind == "entrance" or get_meta("skip_actors", false):
+		if site.kind in ["walk_in", "entrance"] or get_meta("skip_actors", false):
 			continue
 		var loot := field.loot_plan(int(site.index))
 		for i in range(loot.size()):

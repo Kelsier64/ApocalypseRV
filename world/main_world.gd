@@ -12,8 +12,7 @@ func _enter_tree() -> void:
 	var generator := get_node("WorldGenerator")
 	fresh_start = not generator.restoring_entities
 	if not fresh_start: return
-	if generator.world_seed < 0:
-		generator.world_seed = int(Time.get_unix_time_from_system()) ^ int(Time.get_ticks_usec())
+	generator.resolve_seed()
 	var field := WorldField.new(generator.world_seed, generator.profile)
 	var site := field.stop(0)
 	var opening: String = generator.profile.opening_shelter_id()

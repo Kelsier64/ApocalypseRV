@@ -109,6 +109,10 @@ static func _string_lines(field: WorldField, index: int, pose: Transform3D, line
 			continue
 		lines.wire(from, next * Vector3((conductor - 1) * 1.1, POLE_TOP, 0), sag, 0.055, CABLE, 9)
 
+static func shoulder_width(s: float, side: float) -> float:
+	# Ragged width from a route-space wave, identical for both neighbours.
+	return 1.5 + 0.55 * sin(s * 0.31 + side) + 0.35 * sin(s * 0.117 - side * 2.0)
+
 static func _build_shoulders(chunk: ChunkGenerator) -> void:
 	var field := chunk.field
 	var length := field.profile.chunk_length
@@ -123,8 +127,7 @@ static func _build_shoulders(chunk: ChunkGenerator) -> void:
 			var valid := not field.landforms.bridge_at(s)
 			var frame := field.road_frame(s)
 			var half := field.road_width(s) * 0.5
-			# Ragged width from a route-space wave, identical for both neighbours at a seam.
-			var width := 1.5 + 0.55 * sin(s * 0.31 + side) + 0.35 * sin(s * 0.117 - side * 2.0)
+			var width := shoulder_width(s, side)
 			var inner: Vector3 = frame.origin + frame.basis.x * side * (half - 0.12) + Vector3.UP * 0.075
 			var outer: Vector3 = frame.origin + frame.basis.x * side * (half + width)
 			# The outer edge dives into the terrain so no lip floats above the grid.

@@ -5,15 +5,18 @@ class_name ForestScenery
 static func trees(field: WorldField, band: int) -> Array[Dictionary]:
 	return field.forest_cache.get(band, [] as Array[Dictionary])
 
+static func planned_trees(field: WorldField, band: int) -> Array[Dictionary]:
+	if not field.forest_cache.has(band): _prepare_v14(field, band)
+	return trees(field, band)
+
 static func prepare(chunk: ChunkGenerator, band: int, gradual: bool) -> void:
 	if chunk.field.forest_cache.has(band): return
-	await _prepare_v14(chunk, band, gradual)
+	await _prepare_v14(chunk.field, band, chunk if gradual else null)
 
 static func build(chunk: ChunkGenerator, gradual: bool) -> void:
 	await _build_v14(chunk, gradual)
 
-static func _prepare_v14(chunk: ChunkGenerator, band: int, gradual: bool) -> void:
-	var field := chunk.field
+static func _prepare_v14(field: WorldField, band: int, slice_host: ChunkGenerator = null) -> void:
 	var result: Array[Dictionary] = []
 	var rng := field.rng_for(band, "flora_v14_trees", 14)
 	for row in range(19):
@@ -33,13 +36,14 @@ static func _prepare_v14(chunk: ChunkGenerator, band: int, gradual: bool) -> voi
 			var appearance: Vector3 = sample.appearance
 			var ridge := lerpf(1.0 if int(appearance.x) == 3 else 0.0, 1.0 if int(appearance.y) == 3 else 0.0, appearance.z)
 			result.append({"point": point, "normal": normal, "height": rng.randf_range(lerpf(11.0, 7.5, ridge), lerpf(19.0, 13.0, ridge)), "width": rng.randf_range(2.8, 4.2), "angle": rng.randf_range(-PI, PI), "kind": mesh_kind % 3, "mesh_kind": mesh_kind})
-			if gradual and chunk.slice_exhausted(): await chunk._pause()
-		if gradual and chunk.slice_exhausted(): await chunk._pause()
+			if slice_host != null and slice_host.slice_exhausted(): await slice_host._pause()
+		if slice_host != null and slice_host.slice_exhausted(): await slice_host._pause()
 	field.forest_cache[band] = result
 	if field.forest_cache.size() > 16: field.forest_cache.erase(field.forest_cache.keys()[0])
 
 static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 	await TreeFall.prepare(chunk)
+	if not is_instance_valid(chunk) or not chunk.is_inside_tree(): return
 	for band in [chunk.band, chunk.band - 1, chunk.band + 1]: await prepare(chunk, band, gradual)
 	var tree_poses: Array = [[], [], [], [], [], [], [], []]
 	var shrubs: Array = [[], [], [], [], []]

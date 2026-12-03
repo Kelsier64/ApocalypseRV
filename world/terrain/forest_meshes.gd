@@ -104,22 +104,6 @@ static func _crown(st: SurfaceTool, center: Vector3, size: Vector3, tint: Color,
 			_triangle(st, rings[row][next], rings[row + 1][next], rings[row + 1][i], color)
 		_triangle(st, rings[2][i], rings[2][next], center + Vector3.UP * size.y, tint.lightened(0.10))
 
-static func shrub(kind: int) -> ArrayMesh:
-	var key := "shrub%d" % kind
-	if cache.has(key): return cache[key]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	for i in range(5):
-		var angle := i * 2.399 + kind
-		var end := Vector3(cos(angle) * 0.6, 0.55 + i * 0.09, sin(angle) * 0.6)
-		_bough(st, Vector3(0, 0.08, 0), end, 0.2, Color("64634e").darkened(i * 0.035))
-	st.generate_normals()
-	var result := st.commit()
-	result.surface_set_material(0, _material(false))
-	cache[key] = result
-	return result
-
 static func _material(wood: bool) -> StandardMaterial3D:
 	if materials.has(wood): return materials[wood]
 	var mat := StandardMaterial3D.new()
