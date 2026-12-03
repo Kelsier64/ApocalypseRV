@@ -71,6 +71,7 @@ The loader reads the current checkpoint path and rejects version mismatches. A c
 
 - `load_snapshot` creates a candidate main world in a `SubViewport` with its own physics space. It waits for `wait_for_play` up to `world_timeout_ms` and then restores vehicles, items, monsters, and the player.
 - The candidate becomes the current scene only after restoration succeeds. Invalid data is rejected before staging. A preparation timeout or failed vehicle apply discards the candidate and resumes the old world.
+- A successful world replacement stops the old world's one-shot sounds and echoes.
 - When restoring vehicles, restore the vehicle shell slots first, then reconnect the equipment. When restoring items, generate all items first, then reconnect the support relationships.
 - `WorldEntities.transfer` suppresses support-loss shutdown during reparenting. Restoration can still release an item and stop its service if its saved structure support is destroyed.
 

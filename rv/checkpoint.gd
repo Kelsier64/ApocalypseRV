@@ -534,6 +534,7 @@ func load_snapshot(old_world: Node, data: Dictionary) -> bool:
 	else:
 		_fail("timeout", "world.ready_for_play")
 	if result.ok:
+		get_tree().root.get_node("Sfx").stop_all()
 		WorldEntities.transfer(candidate, get_tree().root)
 		candidate.remove_meta("checkpoint_staging")
 		get_tree().current_scene = candidate

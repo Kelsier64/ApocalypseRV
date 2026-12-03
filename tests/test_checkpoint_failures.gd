@@ -249,7 +249,26 @@ func _run() -> void:
 	player.set_physics_process(true)
 	await process_frame
 	check(not manager.get_children().any(func(child): return child is SubViewport), "Cancelled transitions release all viewports")
+	var sfx := root.get_node("Sfx")
+	var sound := SoundEvent.new()
+	var stream := AudioStreamWAV.new()
+	stream.mix_rate = 8000
+	var silence := PackedByteArray()
+	silence.resize(stream.mix_rate * 8)
+	stream.data = silence
+	sound.samples = [stream]
+	sound.occlusion_by_position = false
+	sound.bus = &"Exterior"
+	sound.outdoor_echo_db = -12.0
+	checkpoint.vehicle_applier = func(rv: Node3D, data: Dictionary) -> bool:
+		var applied := VehicleSnapshot.apply(rv, data)
+		check(sfx.play(sound, player), "Old world starts a one-shot immediately before F9 commits")
+		check(sfx._echoes.any(func(voice): return voice.stream == stream and voice.playing), "The old world's echo is playing before commit")
+		return applied
 	check(await checkpoint.load_world(world, PATH), "Full load succeeds after previous failures")
+	checkpoint.vehicle_applier = VehicleSnapshot.apply
+	check(not (sfx._voices + sfx._echoes).any(func(voice): return voice.stream == stream and voice.playing),
+		"Successful F9 stops old-world one-shots and echoes")
 	check(current_scene != world and current_scene.play_ready, "Only completed world becomes current")
 	check(current_scene.get_node("WorldClock").capture() == saved.clock, "Staged world does not advance the saved clock")
 	check(current_scene.get_node("Player").survival.capture() == saved.player.survival, "Successful load restores hunger, starvation remainder, and SAN debt")
