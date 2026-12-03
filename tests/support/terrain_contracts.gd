@@ -35,10 +35,6 @@ static func run(check: Callable, version: int = WorldProfile.CURRENT_GENERATION)
 		_check_mountain_journey(field, check)
 		_check_rivers(field, check)
 		_check_elevated_spans(field, reverse, check)
-	var narrow := profile(version)
-	narrow.terrain_half_width = 100.0
-	check.call(not _road_inside_terrain(WorldField.new(42, narrow)),
-		"A 100 m half-width detects the current road corridor exceeding the terrain")
 	for index in range(1, signatures.size()):
 		check.call(signatures[index] != signatures[0], "v%d different seeds produce different routes and terrain" % version)
 

@@ -3,6 +3,9 @@ class_name ExplorationSite
 ## Standalone roadside entrances. Off-road copies use the independent grid plan.
 const TYPES = POIConfig.GENERATION_IDS
 
+static func building_pose(road: Transform3D, side: float) -> Transform3D:
+	return Transform3D(Basis.looking_at(road.basis.x * side), road * Vector3(side * 49, 0, 0))
+
 static func configure(site: Dictionary, field: WorldField) -> void:
 	site.kind = "entrance"
 	site.side = select_side(site.road, float(site.side), field)
@@ -10,7 +13,7 @@ static func configure(site: Dictionary, field: WorldField) -> void:
 	var definition := POIConfig.definition(StringName(TYPES[selected]))
 	site.definition_id = str(definition.definition_id)
 	site.title = definition.display_name
-	site.building = Transform3D(Basis.looking_at(site.road.basis.x * float(site.side)), site.road * Vector3(float(site.side) * 49, 0, 0))
+	site.building = building_pose(site.road, float(site.side))
 	site.frame = site.building
 	site.bounds = (site.building * definition.site_bounds).grow(5.0)
 

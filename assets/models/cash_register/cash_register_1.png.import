@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d2j2gjiaaiffa"
-path="res://.godot/imported/cash_register_1.png-d695a7534af9624f6db2bdb0181f525b.ctex"
+path.s3tc="res://.godot/imported/cash_register_1.png-d695a7534af9624f6db2bdb0181f525b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "90062872b9974b8f07f6d49112abd705"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/cash_register/cash_register_1.png"
-dest_files=["res://.godot/imported/cash_register_1.png-d695a7534af9624f6db2bdb0181f525b.ctex"]
+dest_files=["res://.godot/imported/cash_register_1.png-d695a7534af9624f6db2bdb0181f525b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -28,8 +29,8 @@ compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-roughness/mode=0
-roughness/src_normal=""
+roughness/mode=8
+roughness/src_normal="res://assets/models/cash_register/cash_register_2.png"
 process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

@@ -1,8 +1,53 @@
 extends SceneTree
-## Production contacts with a roadside tree, a stationary Raker, and level ground.
+## RV impact damage from yielding scenery, a stationary Raker, and level ground.
 const RV := preload("res://rv/new_rv.tscn")
 const TREE := preload("res://world/roadside_kit/tree.tscn")
 const RAKER := preload("res://enemies/raker.tscn")
+
+class YieldingContactStep extends PhysicsDirectBodyState3DExtension:
+	## Fixes the solver report so the same contacts can be replayed in either order.
+	var colliders: Array[Node]
+	var velocity := Vector3.ZERO
+	var pose := Transform3D.IDENTITY
+
+	func _get_contact_count() -> int:
+		return colliders.size()
+
+	func _get_contact_collider_object(index: int) -> Object:
+		return colliders[index]
+
+	func _get_contact_collider_shape(_index: int) -> int:
+		return 0
+
+	func _get_contact_local_shape(_index: int) -> int:
+		return -1
+
+	func _get_contact_local_normal(_index: int) -> Vector3:
+		return Vector3.BACK
+
+	func _get_contact_local_position(_index: int) -> Vector3:
+		return pose * TreeImpact.BUMPER_POSITION
+
+	func _get_contact_local_velocity_at_position(_index: int) -> Vector3:
+		return velocity
+
+	func _get_transform() -> Transform3D:
+		return pose
+
+	func _get_center_of_mass() -> Vector3:
+		return Vector3.ZERO
+
+	func _get_linear_velocity() -> Vector3:
+		return velocity
+
+	func _set_linear_velocity(value: Vector3) -> void:
+		velocity = value
+
+	func _get_angular_velocity() -> Vector3:
+		return Vector3.ZERO
+
+	func _get_step() -> float:
+		return 1.0 / Engine.physics_ticks_per_second
 
 class ContactRaker extends Raker:
 	var received: Array[Array] = []
@@ -83,12 +128,13 @@ func run() -> void:
 	world.free()
 	await test_tree()
 	world.free()
+	await test_yielding_contact_order()
 	await test_monster()
 	world.free()
 	await test_landing()
 	world.free()
 	for message in failures: push_error("FAIL: " + message)
-	if failures.is_empty(): print("PASS: RV tree speed and damage, Raker contact arguments, and suspension landing damage")
+	if failures.is_empty(): print("PASS: RV yielding speed and damage, Raker contact arguments, and suspension landing damage")
 	quit(0 if failures.is_empty() else 1)
 
 func test_offset_point_velocity() -> void:
@@ -140,7 +186,64 @@ func test_tree() -> void:
 	var expected_loss := rv.incoming_speed * (1.0 - retained)
 	check(rv.incoming_speed >= TreeImpact.MIN_SPEED and is_equal_approx(rv.retained_speed, rv.incoming_speed * retained), "The RV retains the trunk's share of its measured incoming speed")
 	check(is_equal_approx(event.loss, expected_loss), "The tree event reports the measured speed loss")
-	check(is_equal_approx(health_before - rv.get_engine().health, VehicleImpact.damage(expected_loss, "tree")), "The tree's speed loss is charged to engine durability")
+	var expected_damage := VehicleImpact.damage(expected_loss, "tree")
+	check(is_equal_approx(event.damage, expected_damage), "A tree hit alone still charges damage from its full speed loss")
+	check(is_equal_approx(health_before - rv.get_engine().health, expected_damage), "The tree's speed loss is charged to engine durability")
+
+func test_yielding_contact_order() -> void:
+	var tree_first := await run_yielding_step(false)
+	var fence_first := await run_yielding_step(true)
+	if tree_first.is_empty() or fence_first.is_empty(): return
+	check(is_equal_approx(tree_first.tree, fence_first.tree), "Tree damage is independent of contact order")
+	check(is_equal_approx(tree_first.fence, fence_first.fence), "Fence post damage is independent of contact order")
+	check(is_equal_approx(tree_first.total, fence_first.total), "Total engine damage is independent of contact order")
+
+func run_yielding_step(fence_first: bool) -> Dictionary:
+	var rv := spawn_rv()
+	await advance(1.0)
+	var tree := TREE.instantiate() as Node3D
+	world.add_child(tree)
+	var trunk := tree.find_children("*", "StaticBody3D", true, false)[0]
+	var fence := BreakableProps.new()
+	var post := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = ScatterMeshes.solid(&"fence_0").size
+	post.shape = box
+	fence.add_child(post)
+	world.add_child(fence)
+
+	var tree_retained := TreeImpact.retained_for(tree)
+	var fence_retained := TreeImpact.retained_for(fence)
+	var incoming_speed := rv.max_speed
+	var health_before := rv.get_engine().health
+	var state := YieldingContactStep.new()
+	state.pose = rv.global_transform
+	state.colliders.assign([fence, trunk] if fence_first else [trunk, fence])
+	rv._impact.set_incoming_linear_velocity(Vector3.FORWARD * incoming_speed)
+	rv._impact.resolve_contacts(rv, state)
+	var retained_speed := state.velocity.dot(Vector3.FORWARD)
+	state.free()
+	var total_damage := health_before - rv.get_engine().health
+	var events := rv.impacts
+	# Both contacts and their deferred debris belong to this isolated step.
+	world.free()
+
+	check(is_equal_approx(retained_speed, incoming_speed * tree_retained * fence_retained), "Both yielding contacts apply their speed retention")
+	check(events.size() == 2, "A tree and fence post each report one impact in the same step")
+	if events.size() != 2: return {}
+	var tree_event := events[1 if fence_first else 0]
+	var fence_event := events[0 if fence_first else 1]
+	var measured_loss := incoming_speed - retained_speed
+	var tree_weight := 1.0 - tree_retained
+	var fence_weight := 1.0 - fence_retained
+	var expected_tree_loss := measured_loss * tree_weight / (tree_weight + fence_weight)
+	var expected_fence_loss := measured_loss - expected_tree_loss
+	check(is_equal_approx(tree_event.loss, expected_tree_loss), "The tree receives its proportional share of the step's measured loss")
+	check(is_equal_approx(fence_event.loss, expected_fence_loss), "The fence post receives its proportional share of the step's measured loss")
+	check(is_equal_approx(tree_event.damage, VehicleImpact.damage(expected_tree_loss, "tree")), "Tree damage uses its allocated loss")
+	check(is_equal_approx(fence_event.damage, VehicleImpact.damage(expected_fence_loss, "tree")), "Fence post damage uses its allocated loss")
+	check(is_equal_approx(total_damage, float(tree_event.damage) + float(fence_event.damage)), "Engine durability pays both impact charges")
+	return {"tree": tree_event.damage, "fence": fence_event.damage, "total": total_damage}
 
 func test_monster() -> void:
 	var rv := spawn_rv()

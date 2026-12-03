@@ -1,6 +1,9 @@
 extends RefCounted
 class_name WorldField
 ## Pure world-coordinate queries. Never depends on global RNG or loaded nodes.
+const OPENING_STATION := 45.0
+const STOP_CYCLE := 3
+const MAJOR_WALK_IN_ID := "orbit_plaza"
 var world_seed: int
 var profile: WorldProfile
 var macro := FastNoiseLite.new()
@@ -93,12 +96,12 @@ func road_query(x: float, z: float) -> Dictionary:
 func stop(index: int) -> Dictionary:
 	if index < 0:
 		return {}
-	if index % 3 == 2:
+	if index % STOP_CYCLE == 2:
 		return {}
 	if _stops.has(index):
 		return _stops[index]
 	var rng := rng_for(index, "stop")
-	var s := 45.0 if index == 0 else index * profile.stop_spacing + rng.randf_range(-profile.stop_jitter, profile.stop_jitter)
+	var s := OPENING_STATION if index == 0 else index * profile.stop_spacing + rng.randf_range(-profile.stop_jitter, profile.stop_jitter)
 	# Crossing banks must remain continuous: no driveway, building pad or POI
 	# terrace may fill the river or cut a bridge approach.
 	if index > 0 and not landforms.crossing_clearance(s):
@@ -106,9 +109,9 @@ func stop(index: int) -> Dictionary:
 	var side := 1.0 if index == 0 or rng.randf() > 0.5 else -1.0
 	var road := road_frame(s)
 	var result := {"index": index, "id": "v%d:%d:stop:%d" % [profile.generation_version, world_seed, index], "s": s, "side": side, "road": road, "seed": seed_for(index, "interior"), "placement": "roadside"}
-	if index == 0 or index % 3 == 1:
+	if index == 0 or index % STOP_CYCLE == 1:
 		result.side = ExplorationSite.select_side(road, side, self)
-		WalkInSites.configure(result, profile.opening_shelter_id() if index == 0 else "orbit_plaza")
+		WalkInSites.configure(result, profile.opening_shelter_id() if index == 0 else MAJOR_WALK_IN_ID)
 	else:
 		ExplorationSite.configure(result, self)
 	if index > 0 and not landforms.site_clear(result):
@@ -135,7 +138,7 @@ func sites_near_z(z: float, radius: float = 240.0) -> Array[Dictionary]:
 	var found := _established_sites(z, radius)
 	var first := maxi(2, floori((-z - radius - profile.stop_jitter) / profile.stop_spacing))
 	var last := ceili((-z + radius + profile.stop_jitter) / profile.stop_spacing)
-	for index in range(first + posmod(2 - first, 3), last + 1, 3):
+	for index in range(first + posmod(2 - first, STOP_CYCLE), last + 1, STOP_CYCLE):
 		if not _fuel_stations.has(index): _fuel_stations[index] = _plan_fuel_station(index)
 		var station: Dictionary = _fuel_stations[index]
 		if not station.is_empty() and absf(float(station.s) + z) <= radius: found.append(station)
@@ -237,7 +240,7 @@ func surface(x: float, z: float) -> Dictionary:
 		gravel = maxf(gravel, float(feature.gravel))
 		reserved = reserved or feature.reserved
 	# Road wins where the edge of a court approaches the live carriageway.
-	var earthwork_width := clampf(profile.road_shoulder, 8.0, 18.0)
+	var earthwork_width := profile.road_earthwork_width()
 	var water_height := -INF
 	var river_bank := 0.0
 	var channel_influence := 0.0

@@ -41,7 +41,6 @@ var _reposition_armed := false
 var _appearance_origin := Vector3.INF
 
 func _ready() -> void:
-	_rng.randomize()
 	hide()
 	var audio := preload("res://enemies/white_apparition/white_apparition_audio.gd").new()
 	audio.name = "Audio"
@@ -51,8 +50,9 @@ func _ready() -> void:
 func is_present() -> bool:
 	return _phase != Phase.HIDDEN
 
-func configure(player: Node3D, clock: WorldClock) -> void:
+func configure(player: Node3D, clock: WorldClock, encounter_rng: RandomNumberGenerator = null) -> void:
 	if is_instance_valid(_player) and player == _player and clock == _clock: return
+	if encounter_rng != null: _rng = encounter_rng
 	_player = player
 	_clock = clock
 	_world_id = 0

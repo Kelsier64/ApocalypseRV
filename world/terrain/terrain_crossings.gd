@@ -5,6 +5,7 @@ const WATER = preload("res://world/terrain/river_water.gdshader")
 const WATER_STEP := 6.0
 const WATER_EXTENT := 1310.0
 const SHORE_OVERLAP := 1.5
+const ROAD_EDGE_FLARE := 15.0
 
 static func water_polygon(landforms: TerrainLandforms, river: Dictionary, x0: float, x1: float) -> PackedVector3Array:
 	var a := landforms.river_z(river, x0)
@@ -102,7 +103,7 @@ static func rail_plan(field: WorldField, band: int) -> Array[Dictionary]:
 					break
 			if near_site: continue
 			var drop := frame.origin.y - field.height_at(point.x, point.z)
-			var far := frame * Vector3(side * (half + 15.0), 0, 0)
+			var far := frame * Vector3(side * (half + ROAD_EDGE_FLARE), 0, 0)
 			drop = maxf(drop, frame.origin.y - field.height_at(far.x, far.z))
 			if bridge or drop > 5.0:
 				var next := field.road_frame(s + 2.5) * Vector3(side * (field.road_width(s + 2.5) * 0.5 + 0.55), 1.0, 0)

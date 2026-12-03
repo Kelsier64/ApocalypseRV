@@ -98,6 +98,11 @@ func generate(data: WorldField, index: int, spawner: POISpawner, gradual: bool =
 	_measure_slice()
 
 static func _load_site_scene(path: String, tree: SceneTree, result: Dictionary) -> void:
+	# Godot 4.7's dummy renderer cannot allocate mesh RIDs concurrently with
+	# chunk construction (godotengine/godot#121949).
+	if DisplayServer.get_name() == "headless":
+		result.scene = ResourceLoader.load(path, "PackedScene") as PackedScene
+		return
 	# Drain the load even if a world transition frees the requesting band.
 	var scene: PackedScene
 	if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:

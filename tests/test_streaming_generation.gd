@@ -9,6 +9,17 @@ const FINGERPRINT = preload("res://tests/support/chunk_fingerprint.gd")
 const STREETLIGHT_SCENE = preload("res://world/roadside_kit/streetlight.tscn")
 var failures: Array[String] = []
 
+class SiteLoadProbe extends ResourceFormatLoader:
+	const PATH := "res://tests/streaming_load_probe.siteprobe"
+
+	func _recognize_path(path: String, _type: StringName) -> bool:
+		return path == PATH
+
+	func _load(_path: String, _original_path: String, _use_sub_threads: bool, _cache_mode: int) -> Variant:
+		var scene := PackedScene.new()
+		scene.set_meta("loaded_on_main_thread", OS.get_thread_caller_id() == OS.get_main_thread_id())
+		return scene
+
 class HorizonFixture extends "res://world/world_generator.gd":
 	var horizon_waiting := false
 	var release_horizon := false
@@ -37,8 +48,10 @@ func check(ok: bool, message: String) -> void:
 		push_error("FAIL: " + message)
 
 func run() -> void:
+	await _check_headless_site_loading()
 	await _check_tree_warmup_recovery()
 	_check_opening_profiles()
+	await _check_rejected_profiles()
 	_check_signed_seeds()
 	var world := TERRAIN_HOST.new()
 	root.add_child(world)
@@ -79,6 +92,17 @@ func run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: sliced generation preserves geometry/collision; current routes, landforms, crossings and streetlights satisfy sampled contracts")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_headless_site_loading() -> void:
+	if DisplayServer.get_name() != "headless": return
+	var loader := SiteLoadProbe.new()
+	ResourceLoader.add_resource_format_loader(loader, true)
+	var result := {}
+	ChunkGenerator._load_site_scene(SiteLoadProbe.PATH, self, result)
+	while result.is_empty(): await process_frame
+	ResourceLoader.remove_resource_format_loader(loader)
+	check(result.scene != null and result.scene.get_meta("loaded_on_main_thread", false),
+		"Headless POI scenes load on the main thread to avoid concurrent dummy renderer allocations")
 
 func _check_signed_seeds() -> void:
 	const GENERATOR = preload("res://world/world_generator.gd")
@@ -432,8 +456,9 @@ func _check_opening_profiles() -> void:
 	var production := TERRAIN_CONTRACTS.scene_profile(load("res://world/main_world.tscn"))
 	var sandbox := TERRAIN_CONTRACTS.scene_profile(load("res://world/cheat_test_world.tscn"))
 	var demo := TERRAIN_CONTRACTS.scene_profile(load("res://world/demo_world.tscn"))
-	for profile: WorldProfile in [production, sandbox, demo]:
+	for profile: WorldProfile in [production, sandbox, demo, WorldProfile.new()]:
 		check(profile.generation_version == WorldProfile.CURRENT_GENERATION, "Playable scene profiles use the checkpoint generation")
+		check(profile.validation_error().is_empty(), "Playable scene profiles and the default test/playground profile pass validation")
 	check(WorldField.new(42, production).stop(0).definition_id == "orientation_shelter",
 		"The production profile selects the orientation shelter")
 	var field := WorldField.new(42, sandbox)
@@ -447,6 +472,34 @@ func _check_opening_profiles() -> void:
 	for point: Vector2 in [Vector2(0, -900), Vector2(180, -1200), Vector2(-230, -2100)]:
 		check(field.surface(point.x, point.y) == reference.surface(point.x, point.y), "Sandbox outdoor terrain and appearance match the production profile")
 		check(field.road_frame(-point.y) == reference.road_frame(-point.y), "Sandbox uses the production road route")
+
+func _check_rejected_profiles() -> void:
+	var profile := TERRAIN_CONTRACTS.profile()
+	profile.terrain_half_width = OffroadSites.MAX_SITE_X - 1.0
+	check(profile.validation_error().begins_with("terrain_half_width"), "A strip that can cut off an off-road site is rejected")
+	profile = TERRAIN_CONTRACTS.profile()
+	profile.stop_jitter = profile.stop_spacing - WorldField.OPENING_STATION
+	check(profile.validation_error().begins_with("stop_spacing"), "Jitter alone can bring a major stop onto the opening footprint")
+	for field_name: String in ["terrain_half_width", "stop_spacing"]:
+		var world := (load("res://world/main_world.tscn") as PackedScene).instantiate()
+		var generator := world.get_node("WorldGenerator")
+		profile = generator.profile.duplicate()
+		generator.profile = profile
+		generator.world_seed = 42
+		if field_name == "terrain_half_width":
+			profile.terrain_half_width = 100.0
+		else:
+			profile.stop_spacing = 1.0
+			profile.stop_jitter = 0.0
+		check(profile.validation_error().begins_with(field_name), "Profile validation rejects " + field_name)
+		var print_errors := Engine.print_error_messages
+		Engine.print_error_messages = false
+		root.add_child(world)
+		Engine.print_error_messages = print_errors
+		check(generator.profile_error.begins_with(field_name), "Startup reports the invalid profile field")
+		check(generator.field == null and generator.active_chunks.is_empty(), "Rejected profile generates no terrain")
+		check(not await world.wait_for_play(0) and not world.restore_result.ok, "Rejected profile leaves the world unplayable")
+		world.free()
 
 func _check_crossing_chunk(world: Node3D, version: int) -> void:
 	var field := WorldField.new(42, TERRAIN_CONTRACTS.profile(version))

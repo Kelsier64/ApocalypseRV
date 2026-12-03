@@ -153,6 +153,11 @@ func _run() -> void:
 			"poi": bad.poi = {"visited": {"actors": [42]}}
 			"service": bad.vehicles[0].mounted_items[0].state.service["charging"] = 42
 		check(not checkpoint.validation_error(bad).is_empty(), "Reject " + kind + " before mutation")
+	var overlapping_stops := saved.duplicate(true)
+	overlapping_stops.profile.stop_spacing = 1.0
+	overlapping_stops.profile.stop_jitter = 0.0
+	check(checkpoint.validation_error(overlapping_stops).begins_with("profile.stop_spacing"),
+		"Checkpoint rejects overlapping major walk-in footprints before staging a world")
 	var overflow := saved.duplicate(true)
 	overflow.vehicles[0].materials[ItemNames.METAL_PARTS] = 10000
 	check(checkpoint.validation_error(overflow).is_empty(), "Preserve legal material overflow")

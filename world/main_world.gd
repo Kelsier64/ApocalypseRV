@@ -12,6 +12,7 @@ func _enter_tree() -> void:
 	var generator := get_node("WorldGenerator")
 	fresh_start = not generator.restoring_entities
 	if not fresh_start: return
+	if not generator.profile.validation_error().is_empty(): return
 	generator.resolve_seed()
 	var field := WorldField.new(generator.world_seed, generator.profile)
 	var site := field.stop(0)
@@ -27,7 +28,7 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	super._ready()
-	get_node("StartRun").apply_actor_state()
+	if restore_result.ok: get_node("StartRun").apply_actor_state()
 
 func _terrain_ready(generator: Node) -> bool:
 	if not super._terrain_ready(generator): return false

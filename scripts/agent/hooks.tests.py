@@ -11,6 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
+from skill_sync import CLAUDE, CODEX, PAIRS, render_skills
 from tooling import ROOT, git, read_json, utf8_console
 
 
@@ -167,6 +168,52 @@ class HookTests(unittest.TestCase):
                     file.write_text('raise RuntimeError("fixture crashed")\n', encoding="utf-8")
                     self.assert_hook(self.invoke(harness, hook, payload), 2, b"fixture crashed")
                     file.write_bytes(original)
+
+    def test_staged_skills_use_index_and_check_deletions(self):
+        sources = {f"{CLAUDE}/{old}/SKILL.md": f"---\nname: {old}\ndescription: Fixture\n---\n\nShared text.\n".encode()
+                   for old in PAIRS}
+        sources[f"{CLAUDE}/comfyui-image-to-3d/references/profile.md"] = b"# Profile\n"
+        for name, content in (sources | render_skills(sources, sources.__getitem__)).items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        git(self.root, "add", "--", CLAUDE, CODEX)
+        git(self.root, "-c", "user.name=Hook fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "--quiet", "-m", "Skill fixtures")
+        canonical = f"{CLAUDE}/godot-tests/SKILL.md"
+        generated = f"{CODEX}/{PAIRS['godot-tests']}/SKILL.md"
+        reference = f"{CODEX}/{PAIRS['comfyui-image-to-3d']}/references/profile.md"
+        source = self.root / canonical
+        output = self.root / generated
+        original = source.read_bytes()
+        original_output = output.read_bytes()
+        source.write_bytes(original + b"\nShared fixture rule.\n")
+        git(self.root, "add", "--", canonical)
+        # Both worktree copies match while the index still contains the old copy.
+        output.write_bytes(original_output + b"\nShared fixture rule.\n")
+        cwd = str(self.root)
+        commit = "git commit -m skills"
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": commit}}),
+                                 2, f"{generated}: changed generated skill file".encode())
+                pending = f"git add -- {generated} && {commit}"
+                self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": pending}}), 0)
+        source.write_bytes(original)
+        output.write_bytes(original_output)
+        git(self.root, "add", "--", canonical, generated)
+        (self.root / reference).unlink()
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                pending_delete = {"cwd": cwd, "tool_input": {"command": "git commit -am skills"}}
+                self.assert_hook(self.invoke(harness, "commit", pending_delete),
+                                 2, f"{reference}: missing generated skill file".encode())
+        git(self.root, "add", "-u", "--", reference)
+        for harness in self.commands:
+            with self.subTest(harness=harness):
+                payload = {"cwd": cwd, "tool_input": {"command": commit}}
+                self.assert_hook(self.invoke(harness, "commit", payload),
+                                 2, f"{reference}: missing generated skill file".encode())
 
     def test_session_context(self):
         # Force missing executables even on hosts with every tool installed.

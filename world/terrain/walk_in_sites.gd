@@ -9,13 +9,22 @@ static func configure(site: Dictionary, definition_id: String) -> void:
 	site.title = definition.display_name
 	var side: float = site.side
 	# Front (+Z) faces the road. The RV parks across the open forecourt.
-	site.building = Transform3D(Basis.looking_at(site.road.basis.x * side), site.road * Vector3(side * 49, 0, 0))
+	site.building = ExplorationSite.building_pose(site.road, side)
 	site.frame = Transform3D(site.road.basis, site.road * Vector3(side * 33, 0, 0))
 	site.bounds = (site.building * definition.site_bounds).grow(5.0)
 	site.bounds = site.bounds.expand(site.road * Vector3(side * 8, -3, -23))
 	site.bounds = site.bounds.expand(site.road * Vector3(side * 8, 12, 23))
 	site.walls = []
 	site.landmark = site.building * Vector3(-14, 8, 13)
+
+static func footprint_radius(definition_id: String) -> float:
+	# Bound the footprint from the road anchor for either side and every heading.
+	# Roadside entrances use the same building pose and fit inside this envelope.
+	var site := {"road": Transform3D.IDENTITY, "side": 1.0}
+	configure(site, definition_id)
+	var bounds: AABB = site.bounds
+	return Vector2(maxf(absf(bounds.position.x), absf(bounds.end.x)),
+		maxf(absf(bounds.position.z), absf(bounds.end.z))).length()
 
 static func court_distance(point: Vector3, site: Dictionary) -> float:
 	var local: Vector3 = site.building.affine_inverse() * point

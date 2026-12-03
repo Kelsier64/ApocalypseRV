@@ -40,6 +40,7 @@ const REVEAL_FRAME := Rect2(0.18, 0.1, 0.64, 0.87)
 
 var crawler: Crawler
 var rng := RandomNumberGenerator.new()
+var _field: WorldField
 var _route := PackedVector3Array()
 var _clearance := SphereShape3D.new()
 var _ground_offset := Vector3.ZERO
@@ -61,7 +62,8 @@ var _preview_queued := false
 
 
 func _ready() -> void:
-	rng.randomize()
+	_field = _generator.field if _generator != null else WorldField.new()
+	rng.seed = _field.seed_for(0, "reverse_crawler_preview")
 
 
 ## Preview one pass using production placement and weather, independent of the calendar.
@@ -90,9 +92,9 @@ func _night_available() -> bool:
 	var current_night := night_index_at(_clock.elapsed_seconds)
 	if current_night != _night:
 		_night = current_night
-		var world_seed: int = _generator.world_seed if _generator != null else 42
-		_night_open = scheduled_night(world_seed, _night)
+		_night_open = scheduled_night(_field.world_seed, _night)
 		if _night_open:
+			rng.seed = _field.seed_for(_night, "reverse_crawler")
 			_first_attempt = true
 			_delay = rng.randf_range(FIRST_DELAY.x, FIRST_DELAY.y)
 	return _night_open

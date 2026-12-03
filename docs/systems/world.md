@@ -106,6 +106,7 @@ Scenery only has appearance and collision, no resources or enemies:
 - Route, surface, and site plans use the seed, generation profile, and coordinates without consulting loaded nodes or the global RNG. Consumers that need to know whether scenery is still standing also read the shared destruction ledger.
 - Each type of content uses its own random stream. Choose a new domain for new content when calling `WorldField.rng_for(id, domain)` so existing rolls remain stable.
 - Production and checkpoint restoration use `WorldProfile.CURRENT_GENERATION`. Random-stream domains are stable identifiers.
+- World startup and checkpoint validation reject profiles whose terrain strip cannot contain the route and site footprints or whose spacing and jitter can overlap major walk-in footprints.
 
 ### Streaming
 
@@ -124,6 +125,7 @@ Scenery only has appearance and collision, no resources or enemies:
 
 - Travel streaming prepares ground samples and mesh arrays on a worker using its own field query caches. It also prepares Megashelter facade arrays on a worker while the main thread builds roads and crossings. Outstanding jobs drain through scene changes and are joined at engine shutdown. Exterior placement checks the interior catalog path. Entering the site loads and validates its full interior profile.
 - The main thread creates meshes, collision and scene nodes. It yields after `SLICE_BUDGET_USEC` when a build step permits it. Single asset instantiation, mesh submission and collision creation can exceed the budget.
+- Gradual builds prefetch site scenes in the background with a windowed renderer. Headless builds load them on the main thread because the dummy renderer in the pinned Godot version cannot allocate mesh IDs concurrently. [Godot issue #121949](https://github.com/godotengine/godot/issues/121949)
 - Each chunk prints its main-thread `build_ms` and `max_slice_ms`. `WorldGenerator.generation_times` keeps recent build times. The streaming benchmark separately reports worker elapsed time, scenery completion and navigation readiness.
 - `WorldField.surface(x, z)` combines the road, terrain, water, site grading, and terrain feature plans. Ground meshes and collision sample the shared field across seams. Navigation derives from collision, and scatter uses the triangulated `TerrainGrid`.
 
