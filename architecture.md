@@ -207,6 +207,14 @@ Details of each flow are in the corresponding system documents:
 Structural intentional acceptance or unprocessed limitations. Bugs with unexpected behavior are recorded in [Known Issues](ISSUES.md).
 
 - POI navigation lifecycle and each monster in the vehicle synchronizing path reconstruction group cost has not been measured. Does not represent reproduced crashes or lag.
+- The forward dynamic-object sweep is scoped to `WorldEntities`: it retires forward children there, and retiring a band stores its `Item` children. In the seed-42 benchmark, loose scrap, player-dropped scrap, and container Oil Barrels entered dormancy, while scene-root Oil Barrels stayed live and kept callbacks. The production frequency of such out-of-container objects remains unknown. Reproduce on Godot 4.7.2 with `--headless --max-fps 120 --script scripts/benchmark_dynamic_cleanup.gd` from commit `8c059349` plus the benchmark. Timings are Windows, Ryzen AI 9 HX 370 medians across three 120-tick windows; scene timings include band workloads and callback timings measure the 12 callbacks directly. All bodies present at each stop were asleep. See [world streaming](docs/systems/world.md) for ownership rules.
+
+| Route distance | Live loose / dropped / container barrels / scene-root barrels | Dormant records | Scene process per frame / physics per tick | Scene-root barrel callbacks per tick |
+| --- | --- | --- | --- | --- |
+| 0 m | 12 / 12 / 12 / 12 | 0 | 0.357 / 0.540 ms | 0.033 ms |
+| 600 m | 0 / 0 / 0 / 12 | 36 | 0.268 / 0.442 ms | 0.031 ms |
+| 1,800 m | 0 / 0 / 0 / 12 | 36 | 0.298 / 0.273 ms | 0.033 ms |
+
 - Equipment is still independently frozen rigid body. Weight/center of gravity has been summarized, but side collision and large external attachments' collision torque are not merged into the vehicle. Rollover, imbalance, monster groups need specialized testing.
 - Control, wheel slot, and registration still share Chassis. Energy, materials, and saving have been extracted, subsequent can be split control/mounting services as needed.
 - Recipe output uses actual collision shapes of product root layer for checking. New products need to verify collision configuration and output clearance.
