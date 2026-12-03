@@ -18,8 +18,12 @@ class ObservedChassis extends Chassis:
 	var incoming_speed := 0.0
 	var retained_speed := 0.0
 	var tires_before: Array[float] = []
+	var point_velocity_sample: Array[Vector3] = []
 
 	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+		if point_velocity_sample.is_empty() and state.angular_velocity.length() > 0.5:
+			var point := state.transform.origin + Vector3(2.5, 0.6, -1.0)
+			point_velocity_sample = [ClimbMath.point_velocity(self, point), state.get_velocity_at_local_position(point - state.transform.origin)]
 		var previous_events := impacts.size()
 		var incoming := vehicle_impact_point_velocity(global_transform * center_of_mass).slide(Vector3.UP)
 		if is_instance_valid(target):
@@ -75,6 +79,8 @@ func wait_for_impact(rv: ObservedChassis) -> bool:
 	return false
 
 func run() -> void:
+	await test_offset_point_velocity()
+	world.free()
 	await test_tree()
 	world.free()
 	await test_monster()
@@ -84,6 +90,36 @@ func run() -> void:
 	for message in failures: push_error("FAIL: " + message)
 	if failures.is_empty(): print("PASS: RV tree speed and damage, Raker contact arguments, and suspension landing damage")
 	quit(0 if failures.is_empty() else 1)
+
+func test_offset_point_velocity() -> void:
+	var rv := spawn_rv()
+	rv.set_physics_process(false)
+	rv.rotation.y = 0.6
+	rv.center_of_mass = Vector3(0.8, -0.5, 1.0)
+	rv.linear_velocity = Vector3(4, 0, 2)
+	rv.angular_velocity = Vector3(0, 1.5, 0)
+	await advance(0.1)
+	check(rv.point_velocity_sample.size() == 2, "A rotating, off-centre RV publishes a direct point velocity sample")
+	if rv.point_velocity_sample.size() == 2:
+		check(rv.point_velocity_sample[0].is_equal_approx(rv.point_velocity_sample[1]), "Shared point velocity agrees with the physics body at an off-centre point")
+	world.set_meta("entity_domain", true)
+	rv.linear_velocity = Vector3(4, 0, 2)
+	rv.angular_velocity = Vector3(0, 1.5, 0)
+	var center := rv.to_global(rv.center_of_mass)
+	var socket := rv.get_node("BatterySocket") as BatterySocket
+	check(socket.installed_battery != null, "The production socket has a battery to drop")
+	socket.drop_battery()
+	var battery := WorldEntities.get_container(rv).get_child(0) as Item
+	if battery != null:
+		var drop_velocity := rv.linear_velocity + rv.angular_velocity.cross(battery.global_position - center)
+		check(battery.linear_velocity.is_equal_approx(drop_velocity), "A dropped battery inherits velocity about the loaded RV's center of mass")
+	var player := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	world.add_child(player)
+	var exit_at := rv.to_global(Vector3(4, 1, -1))
+	check(player.enter_seat_mode(rv.get_node("DriverSeat")), "A production driver can enter the seat")
+	player.exit_seat_mode(exit_at)
+	var exit_velocity := rv.linear_velocity + rv.angular_velocity.cross(exit_at - center)
+	check(player.velocity.is_equal_approx(exit_velocity), "Seat exit inherits velocity about the loaded RV's center of mass")
 
 func test_tree() -> void:
 	var rv := spawn_rv()
