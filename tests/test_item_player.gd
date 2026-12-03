@@ -329,6 +329,63 @@ func clear_bag() -> void:
 	actor.inventory.active_slot = 0
 	actor.refresh_inventory()
 
+func check_corpse_preview_and_release() -> void:
+	const CORPSE := "res://props/corpse.tscn"
+	var corpse := make_item(CORPSE, actor.global_position + Vector3.RIGHT * 3.0) as CorpseProp
+	var id := corpse.persistent_id
+	await steps()
+	if not actor.add_prop_item(corpse, CORPSE):
+		check(false, "Pick up initialized remains")
+		corpse.queue_free()
+		return
+	corpse.queue_free()
+	if actor.enter_equipment_placement():
+		var preview := actor.placement.placing_equipment as CorpseProp
+		await steps()
+		var pickup := preview.get_node("PickupShape") as CollisionShape3D
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = pickup.shape
+		query.transform = pickup.global_transform
+		query.collision_mask = 2
+		var hits := preview.get_world_3d().direct_space_state.intersect_shape(query)
+		check(preview.initialized and not hits.any(func(hit): return hit.collider == preview),
+			"Deferred corpse preview setup leaves the pickup proxy out of layer 2 queries")
+		actor.cancel_equipment_placement()
+	else:
+		check(false, "Enter placement with carried remains")
+	var chassis := preload("res://rv/chassis.tscn").instantiate() as Chassis
+	chassis.position = actor.global_position + Vector3.RIGHT * 4.0
+	chassis.freeze = true
+	world.add_child(chassis)
+	var previous_velocity: Vector3 = actor.velocity
+	actor.velocity = Vector3.ZERO
+	actor.rv_support.rv = chassis
+	for turn_rate in [0.0, 1.2]:
+		chassis.linear_velocity = Vector3(4, 0, 1)
+		chassis.angular_velocity = Vector3.UP * turn_rate
+		var release_point: Vector3 = actor.held_item_node.global_position
+		var carrier := chassis.linear_velocity + chassis.angular_velocity.cross(release_point - chassis.global_position)
+		var toss := -actor.basis.z * 3.0
+		actor.drop_item()
+		var dropped := find_item(id) as CorpseProp
+		if dropped == null:
+			check(false, "Dropping held remains creates a world corpse")
+			break
+		dropped._initialize()
+		check(dropped.initialized and not dropped.bodies.is_empty() and dropped.bodies.values().all(
+			func(bone: PhysicalBone3D): return (bone.linear_velocity - toss).is_equal_approx(carrier)),
+			"All dropped corpse bones inherit release-point velocity at turn rate %s" % turn_rate)
+		var picked_up: bool = actor.add_prop_item(dropped, CORPSE)
+		dropped.queue_free()
+		if not picked_up:
+			check(false, "Pick the released remains back up")
+			break
+	actor.rv_support.clear()
+	actor.velocity = previous_velocity
+	chassis.queue_free()
+	clear_bag()
+	await steps()
+
 func right_mouse_event(pressed: bool) -> InputEventMouseButton:
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_RIGHT
@@ -341,16 +398,21 @@ func food_button(pressed: bool) -> void:
 func check_survival() -> void:
 	var whole := PlayerSurvival.new()
 	var split := PlayerSurvival.new()
-	check(whole.advance(1200.0) == 0 and whole.hunger == 0.0, "Full food lasts exactly 20 simulation minutes")
-	check(whole.san == 0.0, "Full SAN lasts 20 simulation minutes and naturally stops at zero")
-	check(whole.advance(4.99) == 0 and whole.advance(.01) == 1, "Starvation first damages at five seconds")
+	var fed_seconds := PlayerSurvival.MAX_HUNGER / PlayerSurvival.DRAIN_PER_SECOND
+	var starvation := PlayerSurvival.STARVATION_SECONDS
+	check(whole.advance(fed_seconds) == 0 and is_zero_approx(whole.hunger), "Hunger reaches zero at its configured depletion time")
+	var sane := PlayerSurvival.new()
+	sane.advance(PlayerSurvival.MAX_SAN / PlayerSurvival.SAN_DRAIN_PER_SECOND)
+	check(is_zero_approx(sane.san), "Passive SAN stops at its configured depletion time")
+	check(whole.advance(starvation - 0.01) == 0 and whole.advance(.01) == 1, "Starvation first damages at its configured interval")
 	var split_ticks := 0
-	for step in 12050: split_ticks += split.advance(.1)
-	check(split.hunger == 0.0 and split_ticks == 1 and is_zero_approx(split.starvation_elapsed), "Frame partition preserves zero crossing and starvation boundary")
+	for step in 1205: split_ticks += split.advance((fed_seconds + starvation) / 1205.0)
+	check(is_zero_approx(split.hunger) and split_ticks == 1 and is_zero_approx(split.starvation_elapsed), "Frame partition preserves zero crossing and starvation boundary")
 	var crossed := PlayerSurvival.new()
 	crossed.hunger = PlayerSurvival.DRAIN_PER_SECOND * 2.0
-	check(crossed.advance(13.0) == 2 and is_equal_approx(crossed.starvation_elapsed, 1.0), "Only the post-zero portion of a frame counts toward starvation")
-	for invalid: Variant in [{}, {"hunger": NAN, "starvation_elapsed": 0.0}, {"hunger": -1.0, "starvation_elapsed": 0.0}, {"hunger": 101.0, "starvation_elapsed": 0.0}, {"hunger": true, "starvation_elapsed": 0.0}, {"hunger": 0.0, "starvation_elapsed": 5.0}, {"hunger": 1.0, "starvation_elapsed": .1}]:
+	var remainder := starvation * 0.2
+	check(crossed.advance(2.0 + 2.0 * starvation + remainder) == 2 and is_equal_approx(crossed.starvation_elapsed, remainder), "Only the post-zero portion of a frame counts toward starvation")
+	for invalid: Variant in [{}, {"hunger": NAN, "starvation_elapsed": 0.0}, {"hunger": -1.0, "starvation_elapsed": 0.0}, {"hunger": PlayerSurvival.MAX_HUNGER + 1.0, "starvation_elapsed": 0.0}, {"hunger": true, "starvation_elapsed": 0.0}, {"hunger": 0.0, "starvation_elapsed": starvation}, {"hunger": 1.0, "starvation_elapsed": .1}]:
 		check(not PlayerSurvival.valid_state(invalid), "Malformed survival state is refused: " + str(invalid))
 	var saved := crossed.capture()
 	whole.restore(saved)
@@ -390,48 +452,51 @@ func check_survival() -> void:
 	start.name = "StartRun"
 	world.add_child(start)
 	actor.survival.reset()
-	actor._advance_survival(60.0)
-	check(actor.survival.hunger == 100.0, "Preparing tutorial stops hunger")
-	check(actor.survival.san == 100.0, "Preparing tutorial stops passive SAN drain")
+	var survival_step := 60.0
+	var hunger_drain := survival_step * PlayerSurvival.DRAIN_PER_SECOND
+	var san_drain := survival_step * PlayerSurvival.SAN_DRAIN_PER_SECOND
+	actor._advance_survival(survival_step)
+	check(actor.survival.hunger == PlayerSurvival.MAX_HUNGER, "Preparing tutorial stops hunger")
+	check(actor.survival.san == PlayerSurvival.MAX_SAN, "Preparing tutorial stops passive SAN drain")
 	start.phase = "started"
 	actor.in_ui_mode = true
 	actor.settings_open = true
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 95.0), "World simulation continues hunger through UI and settings")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - hunger_drain), "World simulation continues hunger through UI and settings")
 	actor.in_ui_mode = false
 	actor.settings_open = false
 	var manager := PoiInstanceManager.new()
 	manager.name = "PoiInstances"
 	world.add_child(manager)
 	manager.busy = true
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 95.0), "Outdoor POI transition stops hunger before reparent")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - hunger_drain), "Outdoor POI transition stops hunger before reparent")
 	var indoor := Node3D.new()
 	manager.add_child(indoor)
 	actor.reparent(indoor)
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 95.0), "Owning POI transition stops hunger after reparent")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - hunger_drain), "Owning POI transition stops hunger after reparent")
 	manager.busy = false
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 90.0), "Indoor exploration continues the same player survival state")
-	check(is_equal_approx(actor.survival.san, 90.0), "SAN shares hunger's UI, indoor, and transition simulation rules")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - 2.0 * hunger_drain), "Indoor exploration continues the same player survival state")
+	check(is_equal_approx(actor.survival.san, PlayerSurvival.MAX_SAN - 2.0 * san_drain), "SAN shares hunger's UI, indoor, and transition simulation rules")
 	actor.reparent(world)
 	world.set_meta("checkpoint_staging", true)
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 90.0), "Checkpoint staging cannot simulate hunger")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - 2.0 * hunger_drain), "Checkpoint staging cannot simulate hunger")
 	world.remove_meta("checkpoint_staging")
 	var checkpoint := root.get_node("Checkpoint")
 	checkpoint.loading = true
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 90.0), "Checkpoint loading stops hunger")
-	check(is_equal_approx(actor.survival.san, 90.0), "Staging and checkpoint loading stop SAN loss")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - 2.0 * hunger_drain), "Checkpoint loading stops hunger")
+	check(is_equal_approx(actor.survival.san, PlayerSurvival.MAX_SAN - 2.0 * san_drain), "Staging and checkpoint loading stop SAN loss")
 	checkpoint.loading = false
-	actor.drain_san(90.0)
+	actor.drain_san(actor.survival.san)
 	check(actor.health_bar.san_label.text == "SAN: 0 / 100", "SAN HUD shows zero")
 	actor.drain_san(0.25)
 	actor._advance_survival(1.0)
 	check(actor.survival.san == -0.25 and actor.health_bar.san_bar.value == 0.0 and actor.health_bar.san_label.text == "SAN: -1 / 100", "Hostile loss passes below zero, passive loss preserves debt, and HUD shows the negative value")
-	actor.survival.restore({"hunger": 0.0, "starvation_elapsed": 4.0})
+	actor.survival.restore({"hunger": 0.0, "starvation_elapsed": starvation - 1.0})
 	actor.damage_cooldown = .4
 	actor.current_player_health = 100.0
 	actor._advance_survival(1.0)
@@ -896,39 +961,45 @@ func check_san_food() -> void:
 	var energy_bar := "res://props/food/energy_bar.tscn"
 	var jerky := "res://props/food/beef_jerky.tscn"
 	var canned := "res://props/food/canned_food.tscn"
-	actor.survival.san = 13.0
+	var bar_definition := FoodCatalog.definition_for(energy_bar)
+	var jerky_definition := FoodCatalog.definition_for(jerky)
+	var canned_definition := FoodCatalog.definition_for(canned)
+	var initial_san := 13.0
+	actor.survival.san = initial_san
 	actor.add_item("Energy bar", false, energy_bar)
 	food_button(false)
 	food_button(true)
 	check(actor.consumables.using_item, "Energy bar can be eaten at full hunger when SAN is missing")
-	actor.consumables.advance(actor, 1.0)
+	actor.consumables.advance(actor, bar_definition.eat_seconds * 0.5)
 	food_button(false)
-	check(actor.survival.san == 13.0 and actor.inventory.items.size() == 1, "Interrupted snack leaves SAN and the inventory unchanged")
+	check(actor.survival.san == initial_san and actor.inventory.items.size() == 1, "Interrupted snack leaves SAN and the inventory unchanged")
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 25.0 and actor.survival.hunger == 100.0 and actor.inventory.items.is_empty(), "Energy bar restores 12 SAN on completion at full hunger")
+	actor.consumables.advance(actor, bar_definition.eat_seconds)
+	check(is_equal_approx(actor.survival.san, minf(100.0, initial_san + bar_definition.san_recovery)) and actor.survival.hunger == 100.0 and actor.inventory.items.is_empty(),
+		"Energy bar restores its configured SAN and consumes one item at full hunger")
 	actor.add_item("Beef jerky", false, jerky)
-	actor.survival.san = -5.0
+	var san_debt := -5.0
+	actor.survival.san = san_debt
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 3.0 and actor.inventory.items.is_empty(), "Jerky restores 8 SAN from below zero")
+	actor.consumables.advance(actor, jerky_definition.eat_seconds)
+	check(is_equal_approx(actor.survival.san, minf(100.0, san_debt + jerky_definition.san_recovery)) and actor.inventory.items.is_empty(), "Jerky restores its configured SAN from below zero")
 	actor.add_item("Energy bar", false, energy_bar)
-	actor.survival.san = 99.0
+	actor.survival.san = 100.0 - minf(bar_definition.san_recovery * 0.5, 1.0)
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
+	actor.consumables.advance(actor, bar_definition.eat_seconds)
 	check(actor.survival.san == 100.0 and actor.inventory.items.is_empty(), "Snack recovery caps SAN at 100")
 	actor.add_item("Canned food", false, canned)
-	actor.survival.san = 13.0
+	actor.survival.san = initial_san
 	food_button(false)
 	food_button(true)
 	check(not actor.consumables.using_item, "Missing SAN alone does not allow eating canned food")
 	actor.survival.hunger = 20.0
 	food_button(false)
 	food_button(true)
-	actor.consumables.advance(actor, 2.0)
-	check(actor.survival.san == 13.0 and actor.survival.hunger > 20.0 and actor.inventory.items.is_empty(), "Canned food still restores hunger only")
+	actor.consumables.advance(actor, canned_definition.eat_seconds)
+	check(actor.survival.san == initial_san and actor.survival.hunger > 20.0 and actor.inventory.items.is_empty(), "Canned food still restores hunger only")
 	food_button(false)
 	actor.survival.reset()
 	clear_bag()
@@ -1734,6 +1805,22 @@ func check_disposable_lights(wall: StaticBody3D) -> void:
 	actor.add_item("Chemical Lightstick", false, DisposableLight.LIGHTSTICK)
 	actor._unhandled_input(right_mouse_event(true))
 	check(rv.store_player_item(actor, 0), "A lit lightstick can enter onboard storage")
+	var stored_id: String = rv.stored_items[0].state.id
+	var box := rv.get_node("ItemBox")
+	check(box.interact(actor).is_empty(), "Mounted storage opens through its interaction")
+	var ui: CanvasLayer = box.storage_ui
+	var take := ui.rows.get_child(ui.rows.get_child_count() - 1) as Button
+	var condition: float = rv.stored_items[0].state.condition
+	rv.set_physics_process(true)
+	await steps(2)
+	rv.set_physics_process(false)
+	check(rv.stored_items[0].state.condition < condition, "Stored lightstick burns after the Take button is built")
+	var live_condition: float = rv.stored_items[0].state.condition
+	take.pressed.emit()
+	check(rv.stored_items.is_empty() and actor.inventory.items.size() == 1 and actor.inventory.active_item().state.id == stored_id and is_equal_approx(actor.inventory.active_item().state.condition, live_condition), "Take transfers the same lightstick with its live durability")
+	ui.close()
+	if rv.stored_items.is_empty():
+		check(rv.store_player_item(actor, 0), "The lightstick can be stored again")
 	rv._physics_process(DisposableLight.LIGHTSTICK_SECONDS)
 	check(rv.take_stored_item(actor, 0) and is_zero_approx(actor.inventory.active_item().state.condition), "A stored lightstick comes out spent after its remaining play time")
 	shell.queue_free()
@@ -2054,6 +2141,7 @@ func check_bed_rest() -> void:
 		await steps(6)
 		check(actor.get_player_mode() == actor.PlayerMode.NORMAL and not is_instance_valid(bed.occupant) and actor.is_on_floor(), "Damage wakes the player on the deck and releases the bed")
 		check(clock.elapsed_seconds - interrupt_time < 3600.0, "Waking early cancels the remaining time skip")
+		await check_forced_bed_exit(chassis, bed)
 	actor.exit_ui_mode()
 	actor.current_player_health = actor.max_player_health
 	actor.damage_cooldown = 0.0
@@ -2066,6 +2154,27 @@ func check_bed_rest() -> void:
 	rv.queue_free()
 	clock.queue_free()
 	await steps()
+
+func check_forced_bed_exit(chassis: Chassis, bed: Bed) -> void:
+	check(actor.begin_rest(bed).is_empty(), "Player can rest again after waking")
+	if not actor.sleep.active(): return
+	chassis.global_position += Vector3.RIGHT * 8.0
+	await steps(2)
+	bed.enabled = false
+	await steps(4)
+	check(not actor.sleep.active() and not is_instance_valid(bed.occupant) and actor.is_on_floor()
+		and actor.global_position.distance_to(bed.global_position) < 2.0,
+		"An inoperable bed releases the player onto the moved RV deck")
+	bed.enabled = true
+	check(actor.begin_rest(bed).is_empty(), "Player can use the restored bed")
+	if not actor.sleep.active(): return
+	chassis.global_position += Vector3.RIGHT * 8.0
+	await steps(2)
+	var resting_at: Vector3 = actor.global_position
+	bed.free()
+	await steps(4)
+	check(not actor.sleep.active() and not actor.in_ui_mode and actor.global_position.distance_to(resting_at) < 2.0,
+		"A freed bed releases rest at the current body location")
 
 func check_training_terminal_placement(wall: StaticBody3D) -> void:
 	var path := "res://equipment/training_terminal.tscn"
@@ -2151,9 +2260,12 @@ func check_held_terminal_boot() -> void:
 		enter.pressed = true
 		reader.ui_instance._input(enter)
 		reader._close_ui()
-		actor.inventory.advance_terminal_boot(6.0)
+		actor.inventory.advance_terminal_boot(TrainingTerminal.BOOT.DURATION)
 		var saved: Dictionary = actor.inventory.active_item().state
 		check(saved.training_terminal.initialized and ItemState.valid(path, saved), "A portable terminal completes boot in its original inventory record after the reader closes")
+		var invalid := saved.duplicate(true)
+		invalid.training_terminal.boot_elapsed = TrainingTerminal.BOOT.DURATION - 0.01
+		check(not ItemState.valid(path, invalid), "An initialized terminal cannot save with incomplete boot progress")
 	clear_bag()
 
 func run() -> void:
@@ -2187,6 +2299,7 @@ func run() -> void:
 	check_san_food()
 	check_timed_consumables()
 	await check_bed_rest()
+	await check_corpse_preview_and_release()
 	await check_compass()
 	await check_field_terminal()
 	await check_shortwave_radio(wall)

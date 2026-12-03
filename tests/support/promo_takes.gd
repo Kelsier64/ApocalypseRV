@@ -244,7 +244,7 @@ func _verify_chase_take(world: Node) -> void:
 	if world.shot.chase_take != "exterior":
 		_check(slots.occupant(roof_slot) == null, world.shot_id + " starts with the roof opening carried over from T4")
 	if world.shot.chase_take == "cabin":
-		_check(world.actor.rv_support.rv == world.rv, "T6 begins supported by the crashed RV's floor")
+		_check(world.actor.rv_support.surface == world.rv, "T6 begins supported by the crashed RV's floor")
 		var staged: Dictionary = stage._sample_crash_state(world)
 		_check(staged.panels == world.shot.panels, "T6 applies its staged panel damage")
 		await _verify_execution(world)

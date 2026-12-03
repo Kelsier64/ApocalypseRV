@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
 """Render a raw GLB and optional candidates with one shared camera; never accepts an asset.
 
 Output: <output>/<name>/{textured,clay}/<view>.png plus review.json (state UNKNOWN until
@@ -13,6 +17,9 @@ import tempfile
 from pathlib import Path
 
 from generate import inspect_glb, read, save, sha
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "agent"))
+from tooling import require_tool
 
 VIEWS = ("front", "side", "back", "oblique", "top", "underside")
 
@@ -56,8 +63,7 @@ def run(args):
     candidates = [Path(path).resolve() for path in args.candidate or []]
     original = decode(source)
     rotation = rigid_pose(Path(args.pose).resolve()) if args.pose else None
-    exe = shutil.which(args.godot)
-    require(exe is not None, "Godot executable unavailable")
+    exe = require_tool("godot", override=args.godot)
     # Candidates are framed by the source bounds, so they must share its coordinate frame.
     files = [("source", source, original)]
     for index, path in enumerate(candidates, 1):
@@ -106,7 +112,7 @@ def main():
     parser.add_argument("--source", required=True)
     parser.add_argument("--candidate", action="append", help="repeatable; rendered with the source framing")
     parser.add_argument("--output", required=True)
-    parser.add_argument("--godot", default="godot")
+    parser.add_argument("--godot")
     parser.add_argument("--pose")
     try:
         print(json.dumps(run(parser.parse_args()), ensure_ascii=False))

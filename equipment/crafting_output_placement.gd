@@ -27,7 +27,15 @@ static func body_can_stand(station: CraftingStation, pose: Transform3D, crouchin
 	query.collision_mask = 1
 	return station.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
-const OFFSETS := [Vector3.ZERO, Vector3(.12, 0, 0), Vector3(-.12, 0, 0), Vector3(0, 0, -.10), Vector3(0, 0, .10), Vector3(.12, 0, -.10), Vector3(-.12, 0, -.10), Vector3(.12, 0, .10), Vector3(-.12, 0, .10), Vector3(.25, 0, -.12), Vector3(-.25, 0, -.12), Vector3(.25, 0, .12), Vector3(-.25, 0, .12)]
+# Queued jobs persist the offset index. Append candidates to keep their poses stable.
+const OFFSETS := [
+	Vector3.ZERO,
+	Vector3(.12, 0, 0), Vector3(-.12, 0, 0), Vector3(0, 0, -.10), Vector3(0, 0, .10),
+	Vector3(.12, 0, -.10), Vector3(-.12, 0, -.10), Vector3(.12, 0, .10), Vector3(-.12, 0, .10),
+	Vector3(.25, 0, -.12), Vector3(-.25, 0, -.12), Vector3(.25, 0, .12), Vector3(-.25, 0, .12),
+	# The front corners clear the mast and cabin structure for the larger wheel.
+	Vector3(.35, 0, -.24), Vector3(-.35, 0, -.24),
+]
 
 static func output_pose(item: Item, marker: Transform3D, orientation: int = 0, offset_index: int = 0) -> Transform3D:
 	if item is PrintedPlayerBody:

@@ -18,7 +18,6 @@
 
 [sub_resource type="Resource" id="ProductionProfile"]
 script = ExtResource("19_profile")
-generation_version = 20
 max_grade = 0.12
 chunks_ahead = 2
 

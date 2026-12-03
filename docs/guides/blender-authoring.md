@@ -20,16 +20,14 @@ Rules for modeling in Blender with Python, headless or through the MCP. They tar
 
 Run the [shared audit](../../scripts/blender/asset_audit.py) after every structural step and before export. It reports floating or disconnected parts, ground offset, size against the design, triangle budget, non-manifold and degenerate geometry, missing UVs, skin weights over the glTF limit and, on request, self-intersection.
 
-```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
-& $blender --background 'art_source/<asset>/<asset>.blend' --python scripts/blender/asset_audit.py -- `
-  --objects Body,Lid --size 0.6 0.6 0.9 --budget 8000 --output '.godot/art-work/<asset>/audit.json'
-& $blender --background --factory-startup --python scripts/blender/asset_audit.py -- --glb 'assets/models/<asset>/<asset>.glb'
+```console
+blender --background 'art_source/<asset>/<asset>.blend' --python scripts/blender/asset_audit.py -- --objects Body,Lid --size 0.6 0.6 0.9 --budget 8000 --output '.godot/art-work/<asset>/audit.json'
+blender --background --factory-startup --python scripts/blender/asset_audit.py -- --glb 'assets/models/<asset>/<asset>.glb'
 ```
 
 Sizes are in Blender axes (Z up). For a model whose origin is not on the floor, pass `--ground <z>`. Pass `--self-intersection` when you need the self-intersection audit. From a live Blender session with Python access, import it: `sys.path.append(r"<repo>/scripts/blender"); import asset_audit; asset_audit.audit(asset_audit.meshes(["Body"]))`.
 
-Keep asset-specific checks (animation clips, tooth occlusion, finger flexion) in the asset's own script and call `audit()` for the shared part. After changing `asset_audit.py`, run `& $blender --background --factory-startup --python scripts/blender/test_asset_audit.py`.
+Keep asset-specific checks (animation clips, tooth occlusion, finger flexion) in the asset's own script and call `audit()` for the shared part. After changing `asset_audit.py`, run `blender --background --factory-startup --python scripts/blender/test_asset_audit.py`.
 
 ## Look, then hand off
 

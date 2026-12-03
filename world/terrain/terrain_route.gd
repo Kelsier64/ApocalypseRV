@@ -8,8 +8,9 @@ var handedness: float
 var long_wave: float
 var short_wave: float
 const HEIGHT_STEP := 5.0
-var _height_knots: Array[float] = [0.0]
-var _height_slopes: Array[float] = [0.0]
+var _height_knots := PackedFloat64Array([0.0])
+var _height_slopes := PackedFloat64Array([0.0])
+var _height_prefix_shared := false
 
 func _init(field: WorldField) -> void:
 	profile = field.profile
@@ -50,10 +51,22 @@ func curvature(s: float) -> float:
 	var curve := _curve(s)
 	return curve.z / pow(1.0 + curve.y * curve.y, 1.5)
 
+func merge_height_prefix(other: TerrainRoute) -> void:
+	if other._height_knots.size() <= _height_knots.size(): return
+	# Both fields read the same prefix until one needs to extend it.
+	_height_knots = other._height_knots
+	_height_slopes = other._height_slopes
+	_height_prefix_shared = true
+	other._height_prefix_shared = true
+
 func height(s: float) -> float:
 	if s <= 450.0: return 0.0
 	var t := (s - 450.0) / HEIGHT_STEP
 	var index := floori(t)
+	if _height_prefix_shared and _height_knots.size() <= index + 1:
+		_height_knots = _height_knots.duplicate()
+		_height_slopes = _height_slopes.duplicate()
+		_height_prefix_shared = false
 	# Always integrate in world order, including when a distant band is queried
 	# first. Grade is measured along the actual winding road, not its Z advance.
 	while _height_knots.size() <= index + 1:

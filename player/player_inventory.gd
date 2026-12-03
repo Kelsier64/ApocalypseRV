@@ -3,18 +3,22 @@ class_name PlayerInventory
 ## Inventory rules independent of scene nodes and held-item presentation.
 
 const MAX_SLOTS := 6
+const MAX_LARGE_ITEMS := 1
 const TERMINAL_BOOT = preload("res://equipment/training_terminal_boot.gd")
 var items: Array[Dictionary] = []
 var active_slot: int = 0
 
 func can_add_item(is_large: bool) -> bool:
-	if items.size() >= MAX_SLOTS:
-		return false
-	if is_large:
-		for item in items:
-			if item.get("is_large", false):
-				return false
-	return true
+	return items.size() < MAX_SLOTS and (not is_large or _large_count(items) < MAX_LARGE_ITEMS)
+
+static func fits(entries: Array) -> bool:
+	return entries.size() <= MAX_SLOTS and _large_count(entries) <= MAX_LARGE_ITEMS
+
+static func _large_count(entries: Array) -> int:
+	var count := 0
+	for entry: Dictionary in entries:
+		if entry.get("is_large", false): count += 1
+	return count
 
 func add_item(item_name: String, is_large: bool, scene_path: String, state: Dictionary = {}) -> bool:
 	if not can_add_item(is_large):

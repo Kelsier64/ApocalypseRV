@@ -10,7 +10,6 @@ size = Vector3(0.29, 0.237, 0.738)
 mass = 9.0
 script = ExtResource("1")
 item_name = "Recovery Jack"
-hold_scale = Vector3(0.58, 0.58, 0.58)
 hold_rotation = Vector3(16, 0, -16)
 scrap_yields = {"Metal Parts": Vector2(3, 5)}
 

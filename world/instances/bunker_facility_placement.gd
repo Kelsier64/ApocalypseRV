@@ -39,7 +39,7 @@ static func furnish(room: PoiRoom, bunker_seed: int, room_id: String) -> Array[B
 				continue
 			# The pipe needs a clear drop path and floor for its puddle and clamp.
 			if fixture is BunkerFacilityProp and fixture.kind == BunkerFacilityProp.Kind.PIPE:
-				var path := pose * AABB(Vector3(-0.24, -height + 0.02, 0.0), Vector3(0.48, height, 0.47))
+				var path: AABB = fixture.drop_clearance(pose)
 				if geometry.obstacles.any(func(box: AABB) -> bool: return path.intersects(box)):
 					continue
 				geometry.obstacles.append(path)

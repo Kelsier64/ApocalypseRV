@@ -1,6 +1,5 @@
 @tool
 extends Node3D
-class_name PoiFurniture
 ## The occupied envelope and collision are independent of the visual model.
 @export var furniture_id: StringName = &""
 @export var footprint := Vector3.ONE

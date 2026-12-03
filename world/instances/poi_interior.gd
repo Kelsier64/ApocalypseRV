@@ -327,12 +327,41 @@ func snapshot() -> Dictionary:
 	return result
 
 func _restore(actors: Array) -> void:
+	var records := actors.duplicate()
 	var restored: Array = []
-	for data: Dictionary in actors:
+	for index in records.size():
+		var data: Dictionary = records[index]
 		var actor := WorldActorSnapshot.restore(data, entities)
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_DISABLED
 		restored.append(actor)
-	WorldActorSnapshot.restore_supports(actors, restored, self)
+		if actor is Item and data.fixed and data.support.kind == "static":
+			var cache := _legacy_cache_support(data.support.path, data.transform, actor)
+			if cache != null:
+				data = data.duplicate()
+				data.support = {"kind": "static", "path": str(get_path_to(cache))}
+				records[index] = data
+	WorldActorSnapshot.restore_supports(records, restored, self)
+
+func _legacy_cache_support(path: String, pose: Transform3D, item: Item) -> BunkerCache:
+	var prefix := str(navigation.name) + "/"
+	if not path.begins_with(prefix) or caches.is_empty(): return null
+	var old_name := path.trim_prefix(prefix)
+	if old_name == "BunkerCache": return caches.front()
+	# The engine-generated name for later chests had no persistent relation
+	# to their order. Only recover an unambiguous contact with a saved chest.
+	if not old_name.begins_with("@StaticBody3D@") or not old_name.trim_prefix("@StaticBody3D@").is_valid_int():
+		return null
+	var match_cache: BunkerCache
+	for cache: BunkerCache in caches:
+		var collider := cache.get_node("Collision") as CollisionShape3D
+		var size: Vector3 = collider.shape.size
+		var chest := AABB(-size * 0.5, size).grow(0.06)
+		var mounted := (collider.global_transform.affine_inverse() * pose) * item.get_placement_bounds()
+		if not chest.intersects(mounted): continue
+		if match_cache != null: return null
+		match_cache = cache
+	return match_cache
+
 func _add_map() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 3

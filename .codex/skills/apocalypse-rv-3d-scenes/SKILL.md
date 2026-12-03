@@ -20,8 +20,8 @@ description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings
 
 ## Inspect the integrated result
 
-```powershell
-./scripts/agent/review-scene.ps1 -Scene res://world/building_kit/samples/service_block.tscn -Eye '0,1.6,9:0,1.8,0' -Clay
+```console
+uv run scripts/agent/review-scene.py --scene res://world/building_kit/samples/service_block.tscn --eye '0,1.6,9:0,1.8,0' --clay
 ```
 
 The review script renders fixed views, accepts `-Eye` for interiors and doorways and `-Call 'configure,42,true'` for site-configured POIs, and saves PNGs and `review.json` under `.godot/scene-review/<name>/`. Inspect the bounds and collision probe as well as the visuals. Red probe marks indicate visible geometry without nearby collision. Blue marks indicate collision without nearby visuals. Resolve reachable mismatches in your work or explain the intended cases.
@@ -34,4 +34,4 @@ For 3D textures added outside the editor, import once, verify `mipmaps/generate=
 
 ## Blender
 
-Use the background CLI for repeatable build, inspection, baking, and export steps. The installed Blender is at `C:/Program Files/Blender Foundation/Blender 5.2/blender.exe`. Use the Codex Blender MCP for a live file when the task needs it. Before procedural authoring, read [Blender authoring](../../../docs/guides/blender-authoring.md) for API checks and the shared mesh audit.
+Use the background CLI for repeatable build, inspection, baking, and export steps. Use Blender 5.2 and make its CLI available as `blender`. Use the Codex Blender MCP for a live file when the task needs it. Before procedural authoring, read [Blender authoring](../../../docs/guides/blender-authoring.md) for API checks and the shared mesh audit.

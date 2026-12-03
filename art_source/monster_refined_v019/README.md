@@ -11,7 +11,7 @@ v018's idle/walk/chase/sprint used incorrect hand twisting, with both thumbs fac
 
 ## Reconstruction and Inspection
 
-```powershell
+```console
 blender --background art_source/monster_refined_v018/monster_refined_v018.blend --python art_source/monster_refined_v019/build.py
 blender --background art_source/monster_refined_v019/monster_refined_v019.blend --python art_source/monster_refined_v019/finish.py
 blender --background art_source/monster_refined_v019/monster_refined_v019.blend --python art_source/monster_refined_v019/audit.py

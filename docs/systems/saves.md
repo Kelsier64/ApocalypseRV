@@ -46,6 +46,8 @@ The saved fields are based on `Checkpoint.capture_world` and `VehicleSnapshot.ca
 
 Destroyed structure slots and empty engine slots stay empty after loading.
 
+The outdoor Reverse Crawler encounter restarts after loading. Its controller owns the temporary actor, and the checkpoint skips any old world-actor record for it.
+
 ### Incompatible Save
 
 The loader reads the current checkpoint path and rejects version mismatches. A checkpoint file version mismatch prompts a new run. Vehicle snapshot and world generation version mismatches fail data validation. See `VERSION` and `PATH` in [Checkpoint](../../rv/checkpoint.gd), `VERSION` in [VehicleSnapshot](../../rv/vehicle_snapshot.gd), and `CURRENT_GENERATION` in [WorldProfile](../../world/terrain/world_profile.gd).
@@ -71,12 +73,15 @@ The loader reads the current checkpoint path and rejects version mismatches. A c
 
 - `load_snapshot` creates a candidate main world in a `SubViewport` with its own physics space. It waits for `wait_for_play` up to `world_timeout_ms` and then restores vehicles, items, monsters, and the player.
 - The candidate becomes the current scene only after restoration succeeds. Invalid data is rejected before staging. A preparation timeout or failed vehicle apply discards the candidate and resumes the old world.
+- A successful world replacement stops the old world's one-shot sounds and echoes.
 - When restoring vehicles, restore the vehicle shell slots first, then reconnect the equipment. When restoring items, generate all items first, then reconnect the support relationships.
 - `WorldEntities.transfer` suppresses support-loss shutdown during reparenting. Restoration can still release an item and stop its service if its saved structure support is destroyed.
 
 ### Scene whitelist
 
 `SaveSceneCatalog.resolve` only returns registered scenes that are actually of the correct type. If an unregistered scene path appears in the save file, the entire save file is rejected.
+
+The catalog test checks every importable Item and Monster scene. The example driver seat in `rv/legacy/` is excluded. Gas can backups under `art_source/` are outside Godot's import scope.
 
 `OrientationRecovery` captures a settled stage entrance in memory with `Checkpoint.capture_world` and passes that data to `Checkpoint.load_snapshot` on restart. Scene whitelist validation applies to the captured actor and inventory records.
 

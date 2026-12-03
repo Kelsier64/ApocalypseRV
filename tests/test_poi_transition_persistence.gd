@@ -39,9 +39,9 @@ func _effects_reverb() -> AudioEffectReverb:
 		if AudioServer.get_bus_effect(bus, index) is AudioEffectReverb: return AudioServer.get_bus_effect(bus, index)
 	return null
 
-func _enter(id: String) -> bool:
+func _enter(id: String, seed_value := 913) -> bool:
 	var survival: Dictionary = player.survival.capture()
-	await manager.enter(player, building, id, 913)
+	await manager.enter(player, building, id, seed_value)
 	var ok: bool = manager.state == PoiInstanceManager.State.INDOOR and manager.interior != null and player.get_parent() == manager.interior
 	check(ok, id + " enters a complete real interior: " + manager.last_error)
 	if ok: check(manager._status.text.is_empty(), id + " clears transition text while playing indoors")
@@ -65,6 +65,7 @@ func _check_local_black_apparition() -> void:
 	var id := "black-apparition-transition"
 	if not await _enter(id): return
 	var inside := manager.interior
+	_check_caption_composition()
 	var encounter := inside.get_node_or_null("BlackApparitionEncounter") as BlackApparitionEncounter
 	check(encounter != null, "A real bunker entry attaches its local black apparition encounter")
 	var actor: BlackApparition
@@ -90,6 +91,21 @@ func _check_local_black_apparition() -> void:
 	check(manager.state == PoiInstanceManager.State.OUTDOOR and not is_instance_valid(encounter) and not is_instance_valid(actor), "Leaving the bunker retires the encounter and its apparition")
 	var saved: Dictionary = manager.saved_instances.get(id, {})
 	check(not saved.is_empty() and saved.actors.is_empty(), "The transient apparition is absent from the bunker save")
+
+func _check_caption_composition() -> void:
+	var settings := root.get_node("GameSettings")
+	var saved: bool = settings.get_setting(&"captions")
+	settings.set_setting(&"captions", true, false)
+	var voice := AudioStreamPlayer3D.new()
+	voice.stream = preload("res://assets/audio/dispatch_voice/word_bank.tres").words[&"unit"]
+	player.add_child(voice)
+	voice.play()
+	BroadcastCaptions.show_for(voice, "Unit Kilo 47.")
+	var captions := root.get_node(NodePath(BroadcastCaptions.NODE_NAME)) as BroadcastCaptions
+	check(captions._panel.visible and manager._display.visible and manager._display.texture == manager.viewport.get_texture(), "Bunker and enabled caption both submit visible canvas items")
+	check(captions.layer > manager._layer.layer, "The radio caption is composited over the opaque bunker view")
+	voice.free()
+	settings.set_setting(&"captions", saved, false)
 
 func _check_exploration_map() -> void:
 	var inside := manager.interior
@@ -192,6 +208,89 @@ func _eat_interior_food() -> void:
 	check(player.inventory.items.size() == count and not player.inventory.items.any(func(record): return record.state.id == identity), "POI food is consumed exactly once through the real eating path")
 	check(player.survival.capture() == {"hunger": 40.0, "starvation_elapsed": 0.0, "san": -13.5}, "Eating inside POI restores hunger and clears starvation while preserving SAN debt")
 
+func _check_cache_support() -> void:
+	var id := "cache-mount"
+	manager.interior_factory = func(): return PoiInterior.new()
+	if not await _enter(id, 42): return
+	var inside := manager.interior
+	check(inside.caches.size() >= 2, "Seed 42 provides a second cache")
+	if inside.caches.size() < 2:
+		await manager.leave()
+		return
+	var cache := inside.caches[1] as BunkerCache
+	var cache_id := cache.cache_id
+	var path := inside.get_path_to(cache)
+	var item := _add_scrap("cache-mounted")
+	var item_id := item.persistent_id
+	var collider := cache.get_node("Collision") as CollisionShape3D
+	var top: float = collider.position.y + collider.shape.size.y * 0.5
+	var pose := cache.global_transform * Transform3D(Basis.IDENTITY, Vector3.UP * (top - item.get_placement_bounds().position.y))
+	item.confirm_placement(pose, cache)
+	await manager.leave()
+	for legacy in [false, true]:
+		if legacy:
+			var saved: Dictionary = manager.saved_instances[id]
+			for record in saved.actors:
+				if record.kind == "item" and record.state.id == item_id:
+					record.support.path = "%s/@StaticBody3D@999" % path.get_name(0)
+		if not await _enter(id, 42): return
+		inside = manager.interior
+		var support := inside.get_node_or_null(path) as BunkerCache
+		check(support != null and support.cache_id == cache_id, "Second cache keeps its support path across a revisit")
+		var found := false
+		for candidate in inside.entities.get_children():
+			if candidate is Item and candidate.persistent_id == item_id:
+				found = true
+				check(candidate.is_fixed and candidate.mount_support == support and support != null,
+					"Revisit preserves the item mounted on the second cache (legacy path: %s)" % legacy)
+				break
+		check(found, "Revisit restores the cache-mounted item")
+		await manager.leave()
+
+
+func _box(center: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	body.add_child(collider)
+	body.position = center
+	arena.add_child(body)
+	return body
+
+
+func _check_blocked_return() -> void:
+	manager.interior_factory = func(): return SmallInterior.new()
+	if not await _enter("blocked-return"): return
+	var marker := building.get_node("ReturnPoint") as Marker3D
+	var block := _box(marker.position + Vector3.UP * 3.0, Vector3(2, 6.0, 12))
+	await physics_frame
+	await physics_frame
+	manager.leave()
+	manager.cancel_transition("Injected blocked exit cancellation")
+	await process_frame
+	check(manager.state == PoiInstanceManager.State.INDOOR and player.get_parent() == manager.interior and not player.in_ui_mode,
+		"Cancellation also resumes the original interior when its exterior landing is blocked")
+	await manager.leave()
+	await physics_frame
+	check(manager.state == PoiInstanceManager.State.INDOOR and player.get_parent() == manager.interior and not player.in_ui_mode,
+		"Blocked return keeps the indoor player in control on the first physics step")
+	block.queue_free()
+	await physics_frame
+	await physics_frame
+	await manager.leave()
+	await physics_frame
+	check(player.get_parent() == arena, "Exit can be retried after the return landing clears")
+	var collider := player.get_node("CollisionShape3D") as CollisionShape3D
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = collider.shape
+	query.transform = collider.global_transform
+	query.exclude = [player.get_rid()]
+	check(arena.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(),
+		"First physics step after leaving has player collision clearance")
+
+
 func _run() -> void:
 	arena = Node3D.new()
 	arena.name = "PoiTransitionArena"
@@ -210,6 +309,9 @@ func _run() -> void:
 	arena.add_child(building)
 	root.add_child(arena)
 	current_scene = arena
+	_box(Vector3(175, -0.5, 0), Vector3(420, 1, 200))
+	await physics_frame
+	await physics_frame
 	player.set_physics_process(false)
 	# Transitions re-enable physics; keep this persistence fixture deterministic.
 	player.process_mode = Node.PROCESS_MODE_DISABLED
@@ -230,6 +332,8 @@ func _run() -> void:
 	check(manager.saved_instances["exit-cancel"] == preserved, "Failed entry keeps the prior saved interior")
 	await _retired("failed entry")
 	manager.transition_timeout_ms = 60000
+	await _check_cache_support()
+	await _check_blocked_return()
 	await _check_local_black_apparition()
 	await MEGASHELTER.run(self, arena, manager, player, check)
 	await _retired("megashelter exit")

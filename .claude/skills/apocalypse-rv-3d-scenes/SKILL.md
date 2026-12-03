@@ -25,7 +25,7 @@ Agents are weak at judging their own architecture from screenshots, so a buildin
 
 1. **Reference and style sheet first.** Get a reference image (from the user, or generated per [reference images](../comfyui-image-to-3d/SKILL.md#1-reference-image)) and write a short style sheet: finishes, tints, detail density, damage. Ask the user to confirm it with an `AskUserQuestion` card before modeling.
 2. **Blockout gate.** Build only massing, openings, floors and stairs with the kit, make `validate()` return no issues, put it in a playground and hand it to the user. Do not add detail until the user approves the massing and routes.
-3. **Detail**, then self-review with `scripts/agent/review-scene.ps1` against the reference, then the final playground hand-off. Your own captures are a check, not acceptance.
+3. **Detail**, then self-review with `uv run scripts/agent/review-scene.py` against the reference, then the final playground hand-off. Your own captures are a check, not acceptance.
 
 Stay inside the GDD palette (cold grey, low saturation). Derive a building's own tints with `BuildingKitMaterials.register()` instead of editing the shared finishes. Use the standard sizes in `building_kit.gd` (storey, wall, door, window, step) unless the design needs otherwise.
 
@@ -40,7 +40,7 @@ Stay inside the GDD palette (cold grey, low saturation). Derive a building's own
 You can read PNGs with the Read tool, so render and look rather than infer from numbers.
 
 - **A single GLB:** `comfyui-image-to-3d`'s `review.py` renders 12 views (six angles, textured and clay).
-- **Any scene (building, POI, prop wrapper):** `scripts/agent/review-scene.ps1 -Scene res://<scene>.tscn [-Eye 'x,y,z:x,y,z;...'] [-Clay]` renders four obliques, front, side, top and eye-level views to `.godot/scene-review/<name>/` with a `review.json` of bounds, triangles, surfaces and materials. It also probes visuals against collision: `review.json` `probe` lists, by node and place, visible surfaces with no collision within 0.25 m (looks solid, walks through) and collision with nothing visible (invisible walls), and `*_probe.png` marks them red and blue through walls. On work you build, fix each cluster the player or a climbing monster can reach, or say why it is intended (broken glass, foliage); unreachable roof detail may stay. Findings on existing scenes you are not changing go to the backlog in `docs/plans/README.md`, not into this task. Use `-Eye` for interiors and doorways, and `-Call 'configure,<seed>,true'` for site-configured POIs such as Orbit and Mile End. It needs a renderer, so it opens a window briefly. Scenes that need a generated world still need a playground capture.
+- **Any scene (building, POI, prop wrapper):** `uv run scripts/agent/review-scene.py --scene res://<scene>.tscn [--eye 'x,y,z:x,y,z;...'] [--clay]` renders four obliques, front, side, top and eye-level views to `.godot/scene-review/<name>/` with a `review.json` of bounds, triangles, surfaces and materials. It also probes visuals against collision: `review.json` `probe` lists, by node and place, visible surfaces with no collision within 0.25 m (looks solid, walks through) and collision with nothing visible (invisible walls), and `*_probe.png` marks them red and blue through walls. On work you build, fix each cluster the player or a climbing monster can reach, or say why it is intended (broken glass, foliage); unreachable roof detail may stay. Findings on existing scenes you are not changing go to the backlog in `docs/plans/README.md`, not into this task. Use `--eye` for interiors and doorways, and `--call 'configure,<seed>,true'` for site-configured POIs such as Orbit and Mile End. It needs a renderer, so it opens a window briefly. Scenes that need a generated world still need a playground capture.
 - **In context:** render the integrated asset from the gameplay camera with a playground capture flag and read the PNGs before reporting. The `godot-playgrounds` skill has the command and pitfalls.
 - Read a few fixed views carefully rather than looping on many screenshots; more looking does not fix judgement. Check numbers (bounds, `validate()`, the probe, the Blender audit) for contact, floating parts, clipping and size.
 - Compare against the surrounding cab or room: clean vector art and self-lit flat panels read as UI pasted into the world.
@@ -48,7 +48,7 @@ You can read PNGs with the Read tool, so render and look rather than infer from 
 
 ## Textures added outside the editor
 
-`godot --headless --path . --import` creates the `.import` file without mipmaps. For any texture shown in 3D, set `mipmaps/generate=true` in it and import again, or thin lines shimmer at the default render scale.
+`uv run scripts/agent/launch-godot.py -- --headless --import` creates the `.import` file without mipmaps. For any texture shown in 3D, set `mipmaps/generate=true` in it and import again, or thin lines shimmer at the default render scale.
 
 ## Text on models
 
@@ -62,9 +62,8 @@ The full rule is hard rule 1 in [CLAUDE.md](../../../CLAUDE.md); a hook blocks `
 
 Blender 5.2 is **not** on PATH. Call it by full path:
 
-```powershell
-$blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe'
-& $blender --background <file.blend> --python <script.py> -- <args>
+```console
+blender --background <file.blend> --python <script.py> -- <args>
 ```
 
 Prefer headless scripts: they are reproducible and leave a rebuild order in the asset README. Use the Blender MCP (`mcp-for-blender`, safe mode, in `.mcp.json`) only to inspect or edit a scene the user has open, and ask the user to open Blender only when the CLI cannot do the job. Some older asset READMEs (for example `art_source/barrel_man/`) say their scripts must run through the MCP; that holds for those scripts only.

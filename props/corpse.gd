@@ -141,7 +141,7 @@ func _rebuild() -> void:
 func _initialize() -> void:
 	if initialized or not is_inside_tree() or not can_process(): return
 	freeze = true
-	collision_layer = 0 if held or is_instance_valid(processing_owner) else 2
+	collision_layer = 0 if presentation_only or held or is_instance_valid(processing_owner) else 2
 	collision_mask = 0
 	visual = (PLAYER_MODEL if kind == "player" else RAKER_MODEL).instantiate()
 	for animation: AnimationPlayer in visual.find_children("*", "AnimationPlayer", true, false):

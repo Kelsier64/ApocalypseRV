@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow"]
+# ///
 """Pinned single-image TRELLIS.2 client for local ComfyUI.
 
 One job per new output folder. `submit` posts at most once; `status`, `wait`, `collect`

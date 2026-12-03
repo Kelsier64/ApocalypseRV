@@ -176,6 +176,24 @@ func check_crosswind() -> void:
 		check(vehicle.rollover_state() == Chassis.Rollover.UPRIGHT and lowest_up > PROFILE.rollover_side_up_dot, "The strongest gust does not blow over an RV %s on flat ground" % ("driving straight" if driving else "parked"))
 		check(lean > 0.0, "Crosswind leans the body downwind (%s)" % ("driving" if driving else "parked"))
 		if driving: check(drift > 0.5, "Crosswind pushes a driving RV downwind")
+		vehicle.wind_load.velocity_override = Vector3.ZERO
+		await physics_frame
+		vehicle.wind_load.velocity_override = across * gale_gust
+		await physics_frame
+		await physics_frame
+		check(vehicle.wind_load.shake > 0.0, "Changing crosswind produces steering shake")
+		vehicle.freeze = true
+		await physics_frame
+		await physics_frame
+		check(vehicle.wind_load.shake == 0.0 and vehicle.wind_load.force == Vector3.ZERO, "Frozen RV clears the last wind sample and shake")
+		vehicle.wind_load.velocity_override = -across * gale_gust
+		vehicle.freeze = false
+		vehicle.sleeping = false
+		# Sample as soon as integration resumes, before the hull itself can rock.
+		for step in 4:
+			await physics_frame
+			if not vehicle.wind_load.force.is_zero_approx(): break
+		check(not vehicle.wind_load.force.is_zero_approx() and vehicle.wind_load.shake == 0.0, "First active wind sample applies force without a stale shake impulse")
 		await release_fixture(world)
 
 func release_fixture(world: Node3D) -> void:

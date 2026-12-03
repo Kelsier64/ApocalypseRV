@@ -4,10 +4,9 @@ const ITEM_SCENES := preload("res://scripts/agent/item_scene_data.gd")
 const ITEM_INDEX := preload("res://scripts/agent/item_index.gd")
 const CATALOG_PATH := "res://docs/systems/item-catalog.md"
 const ITEM_NAMES_SCRIPT: Script = preload("res://core/item_names.gd")
-# RVStructurePanel roots never enter the Item scan. Vehicle snapshots manage
-# them through StructureSlots, and they cannot enter the inventory.
-# List any exceptions for actual Item roots here, with one reason per path.
-const REGISTRATION_EXCEPTIONS := {}
+# The legacy seat is an importable demonstration. The gas can backups under
+# art_source are excluded from import by .gdignore and never enter the scan.
+const REGISTRATION_EXCEPTIONS := ["res://rv/legacy/driver_seat.tscn"]
 
 var failures: Array[String] = []
 
@@ -21,14 +20,13 @@ func run() -> void:
 	var names := {}
 	for path: String in items:
 		var item: Dictionary = items[path]
-		if not REGISTRATION_EXCEPTIONS.has(path):
-			check(item.saveable, "SaveSceneCatalog must resolve item " + path)
-			check(item.has_icon, "InventoryItemIcons must provide an icon for " + path)
+		check(item.has_icon, "InventoryItemIcons must provide an icon for " + path)
 		var item_name: String = item.name
 		check(not item_name.strip_edges().is_empty(), "Item name is empty for " + path)
 		check(not names.has(item_name), "%s and %s share item name '%s'" % [names.get(item_name, ""), path, item_name])
 		names[item_name] = path
 	_check_registrations(items, names)
+	_check_checkpoint_catalog()
 	_check_recipes(items, ItemNames.MATERIALS)
 	_check_loot(items)
 	_check_scrap_signatures(items)
@@ -63,8 +61,6 @@ func _check_registrations(items: Dictionary, names: Dictionary) -> void:
 	check(items.has(ITEM_SCENES.BATTERY_SOCKET), "Battery socket must be an Item scene")
 	for path in InventoryItemIcons.ICONS:
 		check(items.has(path), "InventoryItemIcons entry must be an Item scene: " + path)
-	for path in REGISTRATION_EXCEPTIONS:
-		check(items.has(path) and (not items[path].saveable or not items[path].has_icon), "Stale item registration exception: " + path)
 	var names_by_scene_id := {}
 	for path: String in items:
 		names_by_scene_id[path.get_file().get_basename().to_upper()] = items[path].name
@@ -74,6 +70,33 @@ func _check_registrations(items: Dictionary, names: Dictionary) -> void:
 		if value is String and value not in ItemNames.MATERIALS:
 			check(names.has(value) and names_by_scene_id.get(key, value) == value,
 				"ItemNames.%s does not match its Item name: '%s'" % [key, value])
+
+func _check_checkpoint_catalog() -> void:
+	var paths: Array[String] = []
+	ITEM_SCENES.collect_scenes("res://", paths)
+	var listed_items: Array = SaveSceneCatalog.PROPS.map(func(id): return "res://props/%s.tscn" % id)
+	listed_items.append_array(SaveSceneCatalog.DEVICES.map(func(id): return "res://equipment/%s.tscn" % id))
+	listed_items.append(ITEM_SCENES.BATTERY_SOCKET)
+	var missing := {"item": listed_items, "monster": SaveSceneCatalog.MONSTERS.duplicate()}
+	var exceptions := REGISTRATION_EXCEPTIONS.duplicate()
+	for path in paths:
+		var scene := load(path) as PackedScene
+		if scene == null:
+			check(false, "Cannot inspect scene " + path)
+			continue
+		var node := scene.instantiate()
+		var kind := "item" if node is Item else "monster" if node is Monster else ""
+		node.free()
+		if kind.is_empty(): continue
+		if path in exceptions:
+			exceptions.erase(path)
+			check(SaveSceneCatalog.resolve(path, kind) == null, "Stale registration exception for " + path)
+			continue
+		missing[kind].erase(path)
+		check(SaveSceneCatalog.resolve(path, kind) != null, "Checkpoint catalog must resolve %s %s" % [kind, path])
+	check(exceptions.is_empty(), "Registration exceptions must match importable actors: " + str(exceptions))
+	for kind in missing:
+		check(missing[kind].is_empty(), "Catalog has duplicate or unmatched %s entries: %s" % [kind, str(missing[kind])])
 
 func _check_recipes(items: Dictionary, materials: Array) -> void:
 	var disk_paths := {}

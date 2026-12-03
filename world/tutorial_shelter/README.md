@@ -5,7 +5,7 @@ This directory contains the current two-room orientation logic and shared buildi
 - `orientation_controller.gd` owns terminal identity, reception evidence, the automatic departure sensor and current course state (v4).
 - `orientation_workshop.gd` records optional workshop transactions and applies the fresh-run vehicle faults once. Workshop state is v3 and requires the complete current target set.
 - `orientation_recovery.gd` captures independent full-world retry boundaries and unlocks the same terminal's field manual on completion or skip.
-- `bay_gate.tscn`, `industrial_light.tscn`, `wall_surface.tscn` and `posters/` remain shared art used by the production building.
+- `bay_gate.tscn`, `industrial_light.tscn` and `posters/` remain shared art used by the production building. The production wall finish is in [wall_finish.tscn](../orientation_shelter/wall_finish.tscn).
 
 Only the current course and workshop schemas load. Earlier orientation states, the former nine-bay course and their migration paths have been removed. The `legacy_*` mesh resources are authored surface assets, not save compatibility code.
 

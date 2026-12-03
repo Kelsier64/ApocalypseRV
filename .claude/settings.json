@@ -7,8 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "powershell.exe",
-            "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${CLAUDE_PROJECT_DIR}/scripts/agent/session-context.ps1"],
+            "shell": "bash",
+            "command": "uv run --no-python-downloads \"${CLAUDE_PROJECT_DIR}/scripts/agent/session-context.py\" || exit 2",
             "timeout": 30
           }
         ]
@@ -21,7 +21,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "payload=$(cat); case \"$payload\" in *Label3D*|*TextMesh*) printf '%s' \"$payload\" | powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PROJECT_DIR}/scripts/agent/guard-edit.ps1\";; esac",
+            "command": "payload=$(cat) || exit 2; case \"$payload\" in *Label3D*|*TextMesh*) printf '%s' \"$payload\" | uv run --no-python-downloads \"${CLAUDE_PROJECT_DIR}/scripts/agent/guard-edit.py\" || exit 2;; esac",
+            "onFailure": "block",
             "timeout": 15
           }
         ]
@@ -32,7 +33,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "payload=$(cat); case \"$payload\" in *commit*) printf '%s' \"$payload\" | powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"${CLAUDE_PROJECT_DIR}/scripts/agent/check-staged.ps1\" -Hook;; esac",
+            "command": "payload=$(cat) || exit 2; case \"$payload\" in *commit*) printf '%s' \"$payload\" | uv run --no-python-downloads \"${CLAUDE_PROJECT_DIR}/scripts/agent/check-staged.py\" --hook || exit 2;; esac",
+            "onFailure": "block",
             "timeout": 30
           }
         ]

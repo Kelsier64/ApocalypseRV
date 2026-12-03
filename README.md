@@ -14,12 +14,11 @@ A first-person post-apocalyptic highway survival prototype in Godot 4. Drive an 
 
 ## Launch
 
-Install the Godot version in [.godot-version](.godot-version), add `godot` to PATH, and run from the project root.
+Install the Godot version in [.godot-version](.godot-version) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run from the project root.
 
-```powershell
-godot --editor --path .
-godot --path .
-```
+```console
+uv run scripts/agent/launch-godot.py -- --editor
+uv run scripts/agent/launch-godot.py --```
 
 | Scene | Use |
 |---|---|
@@ -28,11 +27,19 @@ godot --path .
 | `world/demo_world.tscn` | Fixed seed 42 and light fog, with unlimited materials and fuel. A Slender Speaker encounter is staged about 60 m after departure. Checkpoints are disabled |
 | `world/test_world.tscn` | Older test world with a setup that differs from a new production run |
 
-```powershell
-godot --path . res://world/cheat_test_world.tscn
+```console
+uv run scripts/agent/launch-godot.py -- res://world/cheat_test_world.tscn
 ```
 
 The default renderer is Forward+/Vulkan. If the GPU does not support it, add `--rendering-method gl_compatibility --rendering-driver opengl3` to fall back from volumetric fog to distance fog. See the [playground guide](docs/guides/playgrounds.md) for launch commands and shortcuts.
+
+## Development tools
+
+Use `uv run <script.py>` with Python 3.11 or newer. Run `uv python install 3.12` if uv needs an interpreter. Scripts that need packages declare them inline, and uv caches their environments outside the checkout. If application control blocks a generated launcher, use an approved local Python with the declared packages already installed. Run `uv run --python '<approved Python path>' python <script.py>`.
+
+Run `uv run scripts/agent/session-context.py` to see the engine version and the paths found for Godot, Codex, agy, and FFmpeg. Tools check PATH and standard install locations. Godot discovery also accepts executable paths exported by a CI installer. For a custom path, copy [tools.local.example.json](tools.local.example.json) to the ignored `tools.local.json` and fill in the relevant entry. Paths can be absolute or relative to the checkout. Leave entries empty for discovery. Flags such as `--godot` override the local configuration for a run.
+
+The Claude and Codex edit and commit hooks block with exit code 2 if a required check cannot run. If a hook reports that uv is missing, install it on PATH and restart the agent so it picks up the environment. The SessionStart hook reports startup errors and the session can still open.
 
 ## How to play
 
@@ -95,8 +102,8 @@ Weather options are `clear`, `overcast`, `rain`, `heavy_rain`, `fog`, `medium_fo
 
 ## Verification
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1
+```console
+uv run scripts/test.py
 ```
 
 By default, the runner imports once, runs all top-level `tests/test_*.gd` tests and the production main-world smoke test, and stops at the first failure. See the [test guide](tests/README.md) for filtering, other options, and test coverage. Live testing covers game feel, visuals, rollovers, monster groups, and long-run economy.

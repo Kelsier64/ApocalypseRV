@@ -11,7 +11,7 @@ Create an independent `MONSTER_REFINED_V021` scene from the v020 file. Remove th
 
 ## Rebuild order
 
-```powershell
+```console
 blender --background art_source/monster_refined_v020/monster_refined_v020.blend --python art_source/monster_refined_v021/build.py
 blender --background art_source/monster_refined_v021/monster_refined_v021.blend --python art_source/monster_refined_v021/audit_hands.py
 blender --background art_source/monster_refined_v021/monster_refined_v021.blend --python art_source/monster_refined_v021/audit.py

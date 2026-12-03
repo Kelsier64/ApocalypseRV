@@ -5,47 +5,26 @@ description: Drive Google Antigravity CLI (agy, Gemini) to generate images — r
 
 # Antigravity CLI (agy)
 
-agy is a separate agent CLI already installed and signed in on this machine (Windows).
+agy is a separate agent CLI.
 You drive it in **print mode**: one prompt in, one JSON result out. It runs as a separate agent: it can read and edit files and run commands in its own workspace, so give it scope on purpose.
 
 **Scope.** Its job here is images: follow [reference images](../comfyui-image-to-3d/SKILL.md#1-reference-image) for the tested call (`--mode auto` in an empty folder outside the repo) and the checks on the result. The sections below are the general calling rules. Use the read-only and review patterns only when the user named agy or Gemini for that task.
 
 ## Locate the binary
 
-Use `agy` if it is on PATH. Otherwise use the full path. In the PowerShell tool:
-
-```powershell
-$agy = (Get-Command agy -ErrorAction SilentlyContinue).Source
-if (-not $agy) { $agy = "$env:LOCALAPPDATA\agy\bin\agy.exe" }
-```
-
-(The Claude desktop app on Windows may run in a packaged sandbox. If `Test-Path $agy` is false, check
-`$env:LOCALAPPDATA\Packages\Claude_*\LocalCache\Local\agy\bin\agy.exe`.)
+Use the agy executable shown on the SessionStart machine line. Run `uv run scripts/agent/session-context.py` if the line is unavailable. In the commands below substitute the displayed path for `<agy executable>`.
 
 ## Core call
 
 Run from the directory agy should treat as its workspace.
 
-Pass the prompt on **stdin**, never as `-p "<text>"`: Windows PowerShell 5.1 does not escape embedded double quotes, so a prompt with `"two words"` splits into several arguments and agy exits with code 2.
+Save the full UTF-8 prompt as a file, then pass it on stdin. Run this line in the Bash tool from the repository root for read-only work.
 
-```powershell
-$OutputEncoding = [System.Text.UTF8Encoding]::new($false)  # 5.1 sends ASCII to stdin by default
-$ro = Join-Path (git rev-parse --show-toplevel) '.claude\skills\agy\read-only-settings.json'
-# write the brief to <scratchpad>\brief.md first
-Push-Location "<project dir>"
-$out = Get-Content -Raw -Encoding utf8 "<scratchpad>\brief.md" |
-  & $agy --mode plan --settings $ro --output-format json --print-timeout 600s 2>$null | Out-String
-$code = $LASTEXITCODE
-Pop-Location
-$r = $out | ConvertFrom-Json
+```bash
+"<agy executable>" --mode plan --settings .claude/skills/agy/read-only-settings.json --output-format json --print-timeout 600s < "<scratchpad>/brief.md"
 ```
 
-`status` alone is not enough:
-- `$code` non-zero: argument or startup error. Rerun without `2>$null` to see it.
-- `response` empty or `denied_actions` non-empty: agy hit a blocked action and ended its turn, though `status` says SUCCESS.
-- Keep `conversation_id` for `--conversation` follow-ups.
-
-stderr carries progress noise ("Fetching ..."). Long tasks: run with `run_in_background` and wait for the notification. Don't poll.
+Check the exit code, `response`, and `denied_actions`. An empty response or a denied action can occur even when `status` says SUCCESS. Keep `conversation_id` for `--conversation` follow-ups. For long calls, use `run_in_background` and wait for the exit notification.
 
 ## Read-only work
 
@@ -59,7 +38,7 @@ stderr carries progress noise ("Fetching ..."). Long tasks: run with `run_in_bac
 
 | Goal | Flags |
 |---|---|
-| Question, research, review, second opinion (read-only) | `--mode plan --settings $ro` |
+| Question, research, review, second opinion (read-only) | `--mode plan --settings .claude/skills/agy/read-only-settings.json` |
 | Let it edit files, but ask before risky commands | `--mode accept-edits` |
 | Fully autonomous in a throwaway dir or worktree | `--mode auto` (add `--sandbox` to restrict terminal) |
 
@@ -70,7 +49,7 @@ If agy will edit files in the user's repo, prefer pointing it at a separate git 
 
 ## Useful flags
 
-- `--model <slug>`: list slugs with `& $agy models`. The default comes from `model` in `~/.gemini/antigravity-cli/settings.json` (currently `gemini-4-hydrogen-medium`).
+- `--model <slug>`: list slugs with `"<agy executable>" models`. The default comes from `model` in `~/.gemini/antigravity-cli/settings.json` (currently `gemini-4-hydrogen-medium`).
 - `--settings <json or path>`: settings for this run only, merged with the saved ones and never written back.
 - `--effort low|medium|high|xhigh|max`
 - `--add-dir <path>`: give it extra directories (repeatable).
@@ -80,11 +59,7 @@ If agy will edit files in the user's repo, prefer pointing it at a separate git 
 
 ## Patterns
 
-**Second opinion / review**
-```powershell
-"<read-only preamble> Review the uncommitted changes in this repo (run git diff). List real bugs only, with file:line and why. No style nits." |
-  & $agy --mode plan --settings $ro --output-format json 2>$null
-```
+**Second opinion / review**. Begin the prompt with the read-only preamble above and ask for the specific finding or review. Call agy using the same command as in [Core call](#core-call).
 
 **Compare models**: run the same `--mode plan` prompt with two `--model` values and summarize differences.
 
@@ -99,4 +74,4 @@ If agy will edit files in the user's repo, prefer pointing it at a separate git 
 ## Troubleshooting
 
 - "Please sign in": the user must run `agy` interactively in their own terminal and finish Google sign-in. You can't do the sign-in for them.
-- Update: `& $agy update`. Version: `& $agy --version`.
+- Update: `"<agy executable>" update`. Version: `"<agy executable>" --version`.

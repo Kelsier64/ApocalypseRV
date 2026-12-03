@@ -5,10 +5,15 @@ const LENGTH := 12000.0
 const STEP := 10.0
 const SEEDS := [0, 42, 99173, -61]
 
+static func scene_profile(scene: PackedScene) -> WorldProfile:
+	var instance := scene.instantiate()
+	var settings: WorldProfile = instance.get_node("WorldGenerator").profile
+	instance.free()
+	return settings
+
 static func profile(version: int = WorldProfile.CURRENT_GENERATION) -> WorldProfile:
-	var settings := WorldProfile.new()
+	var settings := scene_profile(load("res://world/main_world.tscn")).duplicate() as WorldProfile
 	settings.generation_version = version
-	settings.max_grade = 0.12
 	return settings
 
 static func run(check: Callable, version: int = WorldProfile.CURRENT_GENERATION) -> void:
@@ -30,6 +35,10 @@ static func run(check: Callable, version: int = WorldProfile.CURRENT_GENERATION)
 		_check_mountain_journey(field, check)
 		_check_rivers(field, check)
 		_check_elevated_spans(field, reverse, check)
+	var narrow := profile(version)
+	narrow.terrain_half_width = 100.0
+	check.call(not _road_inside_terrain(WorldField.new(42, narrow)),
+		"A 100 m half-width detects the current road corridor exceeding the terrain")
 	for index in range(1, signatures.size()):
 		check.call(signatures[index] != signatures[0], "v%d different seeds produce different routes and terrain" % version)
 
@@ -86,7 +95,6 @@ static func _check_route(field: WorldField, check: Callable) -> void:
 	var maximum_uphill := -INF
 	var minimum_width := INF
 	var maximum_width := 0.0
-	var maximum_offset := 0.0
 	var projection_error := 0.0
 	var signed_offset_error := 0.0
 	var surface_error := 0.0
@@ -120,7 +128,6 @@ static func _check_route(field: WorldField, check: Callable) -> void:
 		maximum_uphill = maxf(maximum_uphill, grade)
 		minimum_width = minf(minimum_width, width)
 		maximum_width = maxf(maximum_width, width)
-		maximum_offset = maxf(maximum_offset, absf(origin.x))
 		kinds[field.landforms.kind_at(s)] = true
 		if index > 0:
 			forward_only = forward_only and origin.z < previous_origin.z
@@ -154,17 +161,39 @@ static func _check_route(field: WorldField, check: Callable) -> void:
 			var right_terrain := float(field.surface(origin.x + 150.0, origin.z).height)
 			maximum_relief = maxf(maximum_relief, maxf(absf(left_terrain - right_terrain), maxf(absf(left_terrain - origin.y), absf(right_terrain - origin.y))))
 	var label := "v%d seed %d: " % [field.profile.generation_version, field.world_seed]
-	check.call(forward_only and maximum_offset <= 220.0, label + "route progresses forward inside the terrain corridor")
+	check.call(forward_only, label + "route progresses forward")
+	check.call(_road_inside_terrain(field), label + "carriageway and shoulders fit inside both terrain edges")
+	var sites_fit := true
+	for site in field.sites_near_z(-LENGTH * 0.5, LENGTH * 0.5):
+		var bounds: AABB = site.bounds
+		sites_fit = sites_fit and bounds.position.x >= -field.profile.terrain_half_width and bounds.end.x <= field.profile.terrain_half_width
+	check.call(sites_fit, label + "full rotated site footprints fit inside the terrain")
 	check.call(ribbon_clear, label + "finite-width road ribbon neither folds nor intersects earlier road")
 	check.call(maximum_grade <= field.profile.max_grade + 0.002, label + "actual road grade respects the configured limit (%.4f)" % maximum_grade)
 	check.call(maximum_curvature <= 1.0 / field.profile.min_turn_radius + 0.00015, label + "actual horizontal turning radius respects its configured minimum (curvature %.5f)" % maximum_curvature)
 	check.call(minimum_curve < -0.0005 and maximum_curve > 0.0005, label + "route contains substantial bends in both directions")
 	check.call(minimum_grade < -0.01 and maximum_uphill > 0.01, label + "route includes climbs and descents")
-	check.call(minimum_width >= 7.0 and maximum_width <= 20.0 and maximum_width - minimum_width >= 3.0, label + "carriageway has narrow and wide drivable sections (%.2f–%.2fm)" % [minimum_width, maximum_width])
+	var width_min := minf(field.profile.road_width, field.profile.narrow_width * 0.72)
+	var width_max := field.profile.road_width * 1.30
+	check.call(minimum_width >= width_min and maximum_width <= width_max
+		and minimum_width < field.profile.road_width and maximum_width > field.profile.road_width,
+		label + "carriageway has narrow and wide drivable sections (%.2f–%.2fm)" % [minimum_width, maximum_width])
 	check.call(projection_error < 0.08 and signed_offset_error < 0.08, label + "nearest-road projection preserves signed offsets through curves (error %.4f)" % maxf(projection_error, signed_offset_error))
 	check.call(surface_error < 0.12, label + "dry carriageway stays level across its usable width (error %.4f)" % surface_error)
 	check.call(kinds.size() >= 4, label + "journey visits at least four landform kinds")
 	check.call(maximum_relief > 40.0, label + "landforms produce substantial real terrain relief beside the road")
+
+static func _road_inside_terrain(field: WorldField) -> bool:
+	for index in range(roundi(LENGTH / RoadDetails.STATION) + 1):
+		var s := index * RoadDetails.STATION
+		var frame := field.road_frame(s)
+		var half := field.road_width(s) * 0.5
+		var has_shoulder := not field.landforms.bridge_at(s)
+		for side: float in [-1.0, 1.0]:
+			var width := half + (RoadDetails.shoulder_width(s, side) if has_shoulder else 0.0)
+			var edge := frame.origin + frame.basis.x * (side * width)
+			if absf(edge.x) > field.profile.terrain_half_width: return false
+	return true
 
 static func _check_mountain_journey(field: WorldField, check: Callable) -> void:
 	# Parameter s is forward Z progress, not distance driven: acute bends make

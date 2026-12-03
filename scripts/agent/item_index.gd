@@ -2,7 +2,7 @@ extends SceneTree
 
 const ITEM_SCENES := preload("res://scripts/agent/item_scene_data.gd")
 const EMPTY := "—"
-const REGENERATE_COMMAND := "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agent/item-index.ps1 -Write"
+const REGENERATE_COMMAND := "uv run scripts/agent/item-index.py --write"
 const TABLE_HEADER := "| 名稱 | 場景路徑 | 尺寸 | 重量（kg） | 耐久度 | 設備 | 配方 | 回收產出 | 可存檔 | 有圖示 |"
 const TABLE_DIVIDER := "| --- | --- | --- | ---: | ---: | --- | --- | --- | --- | --- |"
 

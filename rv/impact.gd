@@ -24,7 +24,7 @@ func setup(vehicle: Chassis) -> void:
 
 func vehicle_impact_point_velocity(vehicle: Chassis, point: Vector3) -> Vector3:
 	if _impact_age <= 0.0: return ClimbMath.point_velocity(vehicle, point)
-	var centre := vehicle.global_transform * vehicle.center_of_mass
+	var centre := ClimbMath.mass_center(vehicle)
 	return _impact_velocity + _impact_angular_velocity.cross(point - centre)
 
 func suspension_incoming_velocity(vehicle: Chassis, point: Vector3) -> Vector3:

@@ -7,6 +7,7 @@ static func node_position(node: Node3D) -> Vector3:
 
 static func is_live_target(node: Node3D) -> bool:
 	if not is_instance_valid(node) or node.is_queued_for_deletion(): return false
+	if node.is_in_group(Groups.PLAYER) and node.get("is_player_dead") == true: return false
 	if node is RVStructurePanel:
 		return not node.is_destroyed and (not node.is_inside_tree() or node.is_visible_in_tree())
 	# All portable/fixed Items are physical obstacles, never monster targets.

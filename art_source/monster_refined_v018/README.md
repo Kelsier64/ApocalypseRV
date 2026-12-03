@@ -11,7 +11,7 @@ The mouth was rebuilt using the v016 grid preserved in the v017 file, so it did 
 
 In the project root directory, run with Blender 5.2.2 LTS:
 
-```powershell
+```console
 blender --background art_source/monster_refined_v017/monster_refined_v017.blend --python art_source/monster_refined_v018/build.py --python art_source/monster_refined_v018/finish.py
 blender --background art_source/monster_refined_v018/monster_refined_v018.blend --python art_source/monster_refined_v018/audit.py
 ```

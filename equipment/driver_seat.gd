@@ -4,6 +4,7 @@ const MOUSE_SENSITIVITY: float = 0.002
 const REST_CAMERA_ROTATION := Vector3(-0.12, 0.0, 0.0)
 const LOOK_DOWN_LEAN := Vector3(0.0, -0.21, -0.32)
 const IMPACT_SECONDS := 0.18
+const INERTIA_REFERENCE_HZ := 60.0
 
 @onready var seat_camera: Camera3D = $Camera3D
 @onready var game_settings = get_node("/root/GameSettings")
@@ -202,8 +203,10 @@ func _physics_process(delta: float) -> void:
 			return
 		var motion := rv.global_basis.inverse() * (_last_driver_velocity - rv.linear_velocity)
 		var offset := Vector3.ZERO
-		if _impact_age >= IMPACT_SECONDS:
-			offset = (motion * rv.handling_profile.camera_inertia_scale).limit_length(0.08)
+		if _impact_age >= IMPACT_SECONDS and delta > 0.0:
+			# Convert acceleration to the velocity change at the original 60 Hz tuning.
+			var reference_motion := motion / (delta * INERTIA_REFERENCE_HZ)
+			offset = (reference_motion * rv.handling_profile.camera_inertia_scale).limit_length(0.08)
 		_inertia_offset = _inertia_offset.lerp(offset, 1.0 - exp(-delta * 11.0))
 		_last_driver_velocity = rv.linear_velocity
 		if current_driver.is_grabbed(): return

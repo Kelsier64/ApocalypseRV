@@ -1,0 +1,112 @@
+"""Check landing contracts and resume validation with an offline Codex double."""
+
+import contextlib
+import importlib
+import io
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+task = importlib.import_module("codex-task")
+
+
+class CodexTaskTests(unittest.TestCase):
+    def setUp(self):
+        scratch = task.ROOT / ".godot"
+        scratch.mkdir(exist_ok=True)
+        directory = tempfile.TemporaryDirectory(prefix="codex task fixture ", dir=scratch)
+        self.addCleanup(directory.cleanup)
+        self.fixture = Path(directory.name)
+        self.root = self.fixture / "repo"
+        self.root.mkdir()
+        self.brief = self.fixture / "brief.md"
+        self.brief.write_text('Fixture task with "quotes" and 草稿.', encoding="utf-8")
+        self.identifier = str(uuid4())
+        self.godot = self.fixture / "Engine Path" / "godot"
+        self.sessions = self.fixture / "sessions"
+        self.sessions.mkdir()
+        self.cli_calls = []
+
+    def run_task(self, name, *options, error=None):
+        out = self.fixture / name
+        output, stderr = io.StringIO(), io.StringIO()
+
+        def fake_cli(command, *, stdin, stdout, **kwargs):
+            self.cli_calls.append(command)
+            self.assertIn(self.brief.read_bytes(), stdin.read())
+            Path(command[command.index("-o") + 1]).write_text("fake Codex answer", encoding="utf-8")
+            stdout.write(f"session id: {self.identifier}\ntokens used\n123\n".encode())
+            return subprocess.CompletedProcess(command, 0)
+
+        with (patch.object(task, "find_tool", side_effect=lambda name, **kwargs: self.godot if name == "godot" else "codex"),
+              patch.object(task, "godot_writable_roots", return_value=[self.fixture / "Godot user data"]),
+              patch.object(task, "git", side_effect=lambda directory, *args: subprocess.CompletedProcess(
+                  args, 0, stdout=f"codex/{directory.name}\n")),
+              patch.object(task.subprocess, "run", side_effect=fake_cli),
+              contextlib.redirect_stdout(output), contextlib.redirect_stderr(stderr)):
+            code = task.main(["--brief-file", str(self.brief), "--out-dir", str(out), "--effort", "high", *options],
+                             root=self.root, sessions=self.sessions)
+        if error is not None:
+            self.assertEqual(code, 1, output.getvalue())
+            self.assertIn(error, stderr.getvalue())
+            self.assertFalse(out.exists())
+            return ""
+        self.assertEqual(code, 0, stderr.getvalue())
+        self.assertIn("fake Codex answer", output.getvalue())
+        return (out / "brief-sent.md").read_text(encoding="utf-8")
+
+    def worktree(self, topic):
+        directory = self.root / ".godot/agent-work" / topic
+        directory.mkdir(parents=True)
+        return directory
+
+    def test_landings_and_resume(self):
+        for landing in ("main", "pr"):
+            with self.subTest(landing=landing):
+                topic = f"fixture-{landing}"
+                self.worktree(topic)
+                options = ["--mode", "write", "--topic", topic]
+                initial = self.run_task(f"{landing}-initial", *options, "--landing", landing)
+                self.assertIn("uv run scripts/test.py --godot", initial)
+                self.assertIn(str(self.godot), initial)
+                if landing == "main":
+                    self.assertIn("git push origin HEAD:main", initial)
+                    self.assertNotIn("gh pr create", initial)
+                    self.assertNotIn("PR_READY", initial)
+                else:
+                    self.assertNotIn("HEAD:main", initial)
+                    self.assertIn("Never push to main", initial)
+                    self.assertIn(f"git push -u origin HEAD:refs/heads/codex/{topic}", initial)
+                    self.assertIn(f"gh pr create --base main --head codex/{topic}", initial)
+                    self.assertIn("PR: URL", initial)
+                resumed = [*options, "--resume", self.identifier, "--force-resume"]
+                self.assertEqual(self.run_task(f"{landing}-resumed", *resumed, "--landing", landing), initial)
+                self.assertEqual(self.cli_calls[-1][1:4], ["exec", "resume", self.identifier])
+                other = "main" if landing == "pr" else "pr"
+                self.run_task(f"{landing}-mismatch", *resumed, "--landing", other, error=f"was started with --landing {landing}")
+                self.run_task(f"{landing}-missing", *resumed, error="requires --landing main or --landing pr")
+
+    def test_requires_landing_and_known_session(self):
+        options = ["--mode", "write", "--topic", "fixture-main"]
+        self.worktree("fixture-main")
+        self.run_task("missing", *options, error="requires --landing main or --landing pr")
+        self.run_task("unrecorded", *options, "--landing", "main", "--resume", self.identifier,
+                      error="no landing choice recorded")
+
+    def test_resume_token_limit(self):
+        self.worktree("fixture-main")
+        options = ["--mode", "write", "--topic", "fixture-main", "--landing", "main"]
+        self.run_task("initial", *options)
+        usage = {"input_tokens": 200_000, "cached_input_tokens": 50_000, "output_tokens": 1}
+        (self.sessions / f"rollout-fixture-{self.identifier}.jsonl").write_text(
+            json.dumps({"payload": {"info": {"total_token_usage": usage}}}) + "\n", encoding="utf-8")
+        self.run_task("over-limit", *options, "--resume", self.identifier, error="150,001 tokens")
+        self.run_task("forced", *options, "--resume", self.identifier, "--force-resume")
+
+
+if __name__ == "__main__":
+    unittest.main()

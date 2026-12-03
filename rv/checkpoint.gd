@@ -12,6 +12,7 @@ var last_error: Dictionary = {}
 var loading := false
 var world_timeout_ms := 60000
 # Injectable storage/application boundaries for controlled failure tests.
+var checkpoint_path := PATH
 var file_operations: RefCounted = CheckpointFiles.new()
 var vehicle_applier: Callable = VehicleSnapshot.apply
 
@@ -55,16 +56,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if loading: return
 	if event.physical_keycode == KEY_F6:
-		message = "Checkpoint saved" if save_world(world, PATH) else error_message()
+		message = "Checkpoint saved" if save_world(world, checkpoint_path) else error_message()
 	elif event.physical_keycode == KEY_F9:
-		load_world.call_deferred(world, PATH)
+		load_world.call_deferred(world, checkpoint_path)
 		return
 	label.text = message
 
 func save_world(world: Node, path: String) -> bool:
 	var data := capture_world(world)
-	if data.is_empty(): return false
-	return write_checkpoint(path, data)
+	if data.is_empty() or not write_checkpoint(path, data): return false
+	# The route sample is transient. Resume both sides of a checkpoint on the
+	# next physics sample, using the same saved player position.
+	var pressure := world.get_node_or_null("DeviationPressure") as DeviationPressure
+	if pressure != null: pressure.resample_next_tick()
+	return true
 
 func capture_world(world: Node, include_retry := true, allow_tutorial_ui := false) -> Dictionary:
 	last_error = {}
@@ -103,7 +108,6 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 	if generator.active_chunks.any(func(entry): return not entry.node.navigation_ready):
 		_fail("state")
 		return {}
-	generator._spawn_giant_segments(player.global_position)
 	# An open construction terminal puts the operator in UI mode. Report the
 	# vehicle's concrete blocker before the generic player interaction gate.
 	var matching_vehicles: Array[Node] = []
@@ -194,7 +198,7 @@ func _orientation_ui_capture_allowed(world: Node, player: Node, start_run: Node)
 
 func _collect_actors(node: Node, result: Array[Dictionary]) -> void:
 	for child in node.get_children():
-		if child.is_queued_for_deletion() or child.is_in_group(Groups.CHASSIS) or child.is_in_group(Groups.PLAYER): continue
+		if child.is_queued_for_deletion() or child.is_in_group(Groups.CHASSIS) or child.is_in_group(Groups.PLAYER) or child is CrawlerEncounter: continue
 		var saved := WorldActorSnapshot.capture(child)
 		if not saved.is_empty(): result.append(saved)
 		elif not (child is Item or child is Monster): _collect_actors(child, result)
@@ -281,6 +285,7 @@ func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if not CheckpointSchema.valid_transform(player.get("transform")): return "player.transform"
 	for i in range(player.items.size()):
 		if not VehicleSnapshot.valid_item(player.items[i]): return "player.items[%d]" % i
+	if not PlayerInventory.fits(player.items): return "player.items.capacity"
 	var vehicle_ids := {}
 	for i in range(data.vehicles.size()):
 		var vehicle: Variant = data.vehicles[i]
@@ -452,7 +457,10 @@ func restore_world(world: Node) -> Dictionary:
 			return {"ok": false, "error": last_error}
 	var restored_actors: Array = []
 	for saved in data.actors:
-		restored_actors.append(WorldActorSnapshot.restore(saved, container))
+		# Existing checkpoints can contain the encounter's former actor record.
+		# Keep the index aligned for support restoration and let the controller restart.
+		var actor := WorldActorSnapshot.restore(saved, container) if saved.scene != CrawlerEncounter.REVERSE_CRAWLER.resource_path else null
+		restored_actors.append(actor)
 	var old: Array[Node] = []
 	_collect_removable(world, old)
 	for actor in old:
@@ -530,6 +538,7 @@ func load_snapshot(old_world: Node, data: Dictionary) -> bool:
 	else:
 		_fail("timeout", "world.ready_for_play")
 	if result.ok:
+		get_tree().root.get_node("Sfx").stop_all()
 		WorldEntities.transfer(candidate, get_tree().root)
 		candidate.remove_meta("checkpoint_staging")
 		get_tree().current_scene = candidate
@@ -566,6 +575,3 @@ func _collect_removable(node: Node, result: Array[Node]) -> void:
 			result.append(child)
 		else:
 			_collect_removable(child, result)
-
-func _unique_engine_ids(data: Dictionary) -> bool:
-	return EngineState.unique_ids(data)
