@@ -199,6 +199,16 @@ func _run() -> void:
 	remembered.rv = rv
 	check(not remembered.follow(player, 1.0 / 60.0), "Remembered destroyed surface cannot carry an actor")
 	var ramp: RearRamp = rv.get_node("RearRamp")
+	for rate in [30, 60, 120]:
+		ramp.restore_state({"deployed": false})
+		ramp.requested_deployed = true
+		ramp.moving = true
+		var ticks := ceili(ramp.travel_seconds * rate)
+		for step in ticks - 1: ramp._physics_process(1.0 / rate)
+		check(ramp.moving and ramp.blocks_driving(), "Ramp remains in motion before travel time at %d Hz" % rate)
+		ramp._physics_process(1.0 / rate)
+		check(ramp.stable() and ramp.deployed, "Ramp deploys in its configured travel time at %d Hz" % rate)
+	ramp.restore_state({"deployed": false})
 	var ramp_control := ramp.get_node("Control")
 	var ramp_lamp: StandardMaterial3D = ramp_control.get_node("Visuals/Lamp").material_override
 	ramp_control.sync_state(true, true, false)

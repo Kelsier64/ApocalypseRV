@@ -43,9 +43,9 @@ func folding_poses(value: float) -> Array[Transform3D]:
 func _physics_process(delta: float) -> void:
 	if not moving: return
 	var target := 1.0 if requested_deployed else 0.0
-	var next := move_toward(progress, target, minf(delta / travel_seconds, 0.006))
-	progress = next
-	if progress == target:
+	progress = move_toward(progress, target, delta / travel_seconds)
+	if is_equal_approx(progress, target):
+		progress = target
 		moving = false
 		deployed = requested_deployed
 		rv.feedback(CLANK_SOUND, position)
