@@ -8,6 +8,11 @@ var handedness: float
 var long_wave: float
 var short_wave: float
 const HEIGHT_STEP := 5.0
+const SHORT_WAVE_AMPLITUDE := 156.0
+const LONG_WAVE_AMPLITUDE := 24.0
+const MAX_DEVIATION := SHORT_WAVE_AMPLITUDE + LONG_WAVE_AMPLITUDE
+const NARROW_WIDTH_SCALE := 0.72
+const WIDE_WIDTH_SCALE := 1.30
 var _height_knots := PackedFloat64Array([0.0])
 var _height_slopes := PackedFloat64Array([0.0])
 var _height_prefix_shared := false
@@ -24,7 +29,7 @@ func x(s: float) -> float:
 	var scale := sqrt(maxf(36.0, profile.min_turn_radius) / 36.0)
 	var t := s / scale
 	var fade := smoothstep(450.0, 1050.0, t)
-	return handedness * fade * (156.0 * sin(t * TAU / short_wave + phase) + 24.0 * sin(t * TAU / 1500.0 - phase))
+	return handedness * fade * (SHORT_WAVE_AMPLITUDE * sin(t * TAU / short_wave + phase) + LONG_WAVE_AMPLITUDE * sin(t * TAU / 1500.0 - phase))
 
 func _curve(s: float) -> Vector3:
 	# Analytic derivatives keep nearest-point queries stable at the tight apexes.
@@ -34,9 +39,9 @@ func _curve(s: float) -> Vector3:
 	var k2 := TAU / 1500.0
 	var a := t * k + phase
 	var b := t * k2 - phase
-	var value := handedness * (156.0 * sin(a) + 24.0 * sin(b))
-	var first := handedness * (156.0 * k * cos(a) + 24.0 * k2 * cos(b)) / scale
-	var second := -handedness * (156.0 * k * k * sin(a) + 24.0 * k2 * k2 * sin(b)) / (scale * scale)
+	var value := handedness * (SHORT_WAVE_AMPLITUDE * sin(a) + LONG_WAVE_AMPLITUDE * sin(b))
+	var first := handedness * (SHORT_WAVE_AMPLITUDE * k * cos(a) + LONG_WAVE_AMPLITUDE * k2 * cos(b)) / scale
+	var second := -handedness * (SHORT_WAVE_AMPLITUDE * k * k * sin(a) + LONG_WAVE_AMPLITUDE * k2 * k2 * sin(b)) / (scale * scale)
 	var u := clampf((t - 450.0) / 600.0, 0.0, 1.0)
 	var fade := u * u * (3.0 - 2.0 * u)
 	var df := 0.0
@@ -88,7 +93,7 @@ func _vertical_slope(s: float) -> float:
 func width(s: float) -> float:
 	var blend := smoothstep(300.0, 700.0, s)
 	var wave := 0.5 + 0.32 * sin(s * TAU / 960.0 + phase) + 0.18 * sin(s * TAU / 430.0 - phase)
-	var target := lerpf(profile.narrow_width * 0.72, profile.road_width * 1.30, smoothstep(0.12, 0.88, wave))
+	var target := lerpf(profile.narrow_width * NARROW_WIDTH_SCALE, profile.road_width * WIDE_WIDTH_SCALE, smoothstep(0.12, 0.88, wave))
 	return lerpf(profile.road_width, target, blend)
 
 func query(px: float, pz: float) -> Dictionary:

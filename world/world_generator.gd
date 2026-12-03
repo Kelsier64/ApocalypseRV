@@ -25,6 +25,7 @@ var _automatic_seed := true
 		world_seed = value
 		_automatic_seed = false
 @export var profile: WorldProfile
+var profile_error := ""
 
 func _enter_tree() -> void:
 	if giant_navigation_map.is_valid():
@@ -48,6 +49,11 @@ func _ready() -> void:
 		player = get_tree().get_first_node_in_group(Groups.PLAYER)
 	if profile == null:
 		profile = WorldProfile.new()
+	profile_error = profile.validation_error()
+	if not profile_error.is_empty():
+		push_error("World profile rejected: " + profile_error)
+		set_process(false)
+		return
 	resolve_seed()
 	field = WorldField.new(world_seed, profile)
 	giant_navigation_map = NavigationServer3D.map_create()

@@ -106,6 +106,7 @@ Scenery only has appearance and collision, no resources or enemies:
 - Route, surface, and site plans use the seed, generation profile, and coordinates without consulting loaded nodes or the global RNG. Consumers that need to know whether scenery is still standing also read the shared destruction ledger.
 - Each type of content uses its own random stream. Choose a new domain for new content when calling `WorldField.rng_for(id, domain)` so existing rolls remain stable.
 - Production and checkpoint restoration use `WorldProfile.CURRENT_GENERATION`. Random-stream domains are stable identifiers.
+- World startup and checkpoint validation reject profiles whose terrain strip cannot contain the route and site footprints or whose spacing and jitter can overlap major walk-in footprints.
 
 ### Streaming
 
