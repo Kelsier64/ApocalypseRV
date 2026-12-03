@@ -154,8 +154,20 @@ func _run() -> void:
 	check(checkpoint.validation_error(overflow).is_empty(), "Preserve legal material overflow")
 	var empty := saved.duplicate(true)
 	empty.player.items = []
-	empty.player.slot = 5
+	empty.player.slot = PlayerInventory.MAX_SLOTS - 1
 	check(checkpoint.validation_error(empty).is_empty(), "Empty hotbar slot remains legal")
+	for i in PlayerInventory.MAX_SLOTS:
+		empty.player.items.append({"name": "Scrap", "is_large": false, "scene_path": "res://props/scrap.tscn",
+			"state": {"id": "inventory-capacity-%d" % i, "condition": 100.0}})
+	empty.player.items[0].is_large = true
+	check(checkpoint.validation_error(empty).is_empty(), "A full backpack can contain one large item")
+	empty.player.items[1].is_large = true
+	check(checkpoint.validation_error(empty) == "player.items.capacity", "Checkpoint rejects two large items")
+	empty.player.items[1].is_large = false
+	var extra_item: Dictionary = empty.player.items[1].duplicate(true)
+	extra_item.state.id += "-overflow"
+	empty.player.items.append(extra_item)
+	check(checkpoint.validation_error(empty) == "player.items.capacity", "Checkpoint rejects a backpack larger than the hotbar")
 	var malformed_legacy := saved.duplicate(true)
 	malformed_legacy.version = 1
 	malformed_legacy.vehicles = [{"version": 3}]

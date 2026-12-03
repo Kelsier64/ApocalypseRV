@@ -285,6 +285,7 @@ func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if not CheckpointSchema.valid_transform(player.get("transform")): return "player.transform"
 	for i in range(player.items.size()):
 		if not VehicleSnapshot.valid_item(player.items[i]): return "player.items[%d]" % i
+	if not PlayerInventory.fits(player.items): return "player.items.capacity"
 	var vehicle_ids := {}
 	for i in range(data.vehicles.size()):
 		var vehicle: Variant = data.vehicles[i]
