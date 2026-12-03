@@ -264,7 +264,42 @@ static func _check_shelter_navigation(tree: SceneTree, building: Node3D, check: 
 	region.free()
 	NavigationServer3D.free_rid(map)
 
+static func _check_seam_collision(check: Callable) -> void:
+	var chunk := ChunkGenerator.new()
+	chunk.field = WorldField.new(42)
+	for id in ["civilian_shelter", "courtyard_shelter"]:
+		var model := POIConfig.instantiate_site({"definition_id": id}, false)
+		var concave: CollisionShape3D
+		for shape: CollisionShape3D in model.find_children("*", "CollisionShape3D", true, false):
+			if shape.shape is ConcavePolygonShape3D:
+				concave = shape
+				break
+		check.call(concave != null, id + " has authored concave collision")
+		if concave != null:
+			var faces: PackedVector3Array = concave.shape.get_faces()
+			var pose := concave.transform
+			var ancestor: Node3D = concave.get_parent()
+			while ancestor != model:
+				pose = ancestor.transform * pose
+				ancestor = ancestor.get_parent()
+			var first := pose * faces[0]
+			var offset := Transform3D(Basis.IDENTITY, Vector3(0, 0, -first.z - 1.0))
+			var source := NavigationMeshSourceGeometryData3D.new()
+			chunk._append_site_collision(source, model, offset, 1)
+			var vertices := source.get_vertices()
+			var expected := offset * first
+			var found := false
+			for index in range(0, vertices.size(), 3):
+				var point := Vector3(vertices[index], vertices[index + 1], vertices[index + 2])
+				if point.is_equal_approx(expected):
+					found = true
+					break
+			check.call(found, id + " exports its concave triangles into the adjacent band")
+		model.free()
+	chunk.free()
+
 static func _check_streaming_seam(tree: SceneTree, world: Node3D, fixtures: Array[Dictionary], check: Callable) -> void:
+	_check_seam_collision(check)
 	var selected: Dictionary = {}
 	var field: WorldField
 	var fields: Dictionary = {}
