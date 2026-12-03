@@ -150,6 +150,13 @@ func check_instrument_cluster(rv: Chassis, world: Node3D) -> void:
 	rv.energy.generated_rate = generation_before
 	settle_instruments(cluster, rv)
 
+func check_snapshot_tire_health(rv: Chassis) -> void:
+	var snapshot := VehicleSnapshot.capture(rv)
+	var maximum := Chassis.WHEEL_MAX_HEALTH
+	for condition in [0.0, maximum, -1.0, maximum + 1.0]:
+		snapshot.wheels[0].health = condition
+		check(VehicleSnapshot.validate(snapshot) == (condition >= 0.0 and condition <= maximum), "Snapshot tire health bounds at %s" % condition)
+
 func check_direction_shifts(rv: Chassis) -> void:
 	var previous_gear := rv.gear
 	for direction in [-1, 1]:
@@ -318,6 +325,7 @@ func _run() -> void:
 		rv._update_wheel_condition(slot)
 		break
 	check_fuel_exhaustion(rv)
+	check_snapshot_tire_health(rv)
 	check_direction_shifts(rv)
 	check_engine_rpm(rv)
 	check_instrument_cluster(rv, world)

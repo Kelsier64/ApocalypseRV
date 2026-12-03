@@ -63,6 +63,7 @@ const WHEEL_SLOTS: Array[Dictionary] = [
 ]
 const WHEEL_HITBOX_SCRIPT: String = "res://rv/wheel_hitbox.gd"
 const WHEEL_PROP_SCENE: String = "res://props/wheel.tscn"
+const WHEEL_MAX_HEALTH := 100.0
 const WHEEL_RADIUS: float = 0.76
 const WHEEL_WIDTH: float = 0.5
 
@@ -709,7 +710,7 @@ func install_wheel_from_player(player: Node3D, slot: int = -1) -> bool:
 	player.consume_active_item()
 	if player.inventory.items.size() != item_count - 1:
 		return false
-	wheel_health[slot] = clampf(float(state.get("condition", 100.0)), 0.0, 100.0)
+	wheel_health[slot] = clampf(float(state.get("condition", WHEEL_MAX_HEALTH)), 0.0, WHEEL_MAX_HEALTH)
 	wheel_ids[slot] = state.get("id", InstanceIds.create())
 	wheel_item_data[slot] = ItemState.slot_data(state)
 	_create_wheel_at(slot)

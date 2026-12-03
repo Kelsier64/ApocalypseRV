@@ -55,6 +55,7 @@ static func validate(data: Dictionary) -> bool:
 	if not WorldActorSnapshot.graph_error(data.mounted_items).is_empty(): return false
 	for wheel in data.wheels:
 		if not wheel is Dictionary or not wheel.has_all(["installed", "health", "id"]) or not wheel.installed is bool or not _number(wheel.health) or not wheel.id is String or (wheel.installed and wheel.id.is_empty()): return false
+		if wheel.health < 0.0 or wheel.health > Chassis.WHEEL_MAX_HEALTH: return false
 		if not ItemState.valid_slot_data(wheel.get("item_data")): return false
 	return MaterialStorage.new().valid_amounts(data.materials) and ItemState.unique_ids(data, {})
 
