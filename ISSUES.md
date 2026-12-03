@@ -10,6 +10,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
+## F9 Preparation Can Block a Frame for Several Seconds
+
+- **Symptom.** A successful F9 replacement in the production world can block a frame for several seconds before the destination becomes playable.
+- **Reproduction.** Run `uv run scripts/benchmark-worldgen.py --mode f9 --runs 3` on Godot 4.7.2 with the [stage 0 harness](docs/guides/worldgen-baselines.md). It uses seed 42 with five destination bands at 675, 60,075 and 180,075 m.
+- **Tried.** Fresh processes reproduced the stall at all three distances. The worst median was 7.53 seconds on an RTX 4060 Laptop GPU at the original Windows baseline and 3.81 seconds on an Apple M6 after merging `30761eae`. Timing includes disk read, synchronous candidate creation, navigation readiness and the final actor commit. The candidate's initial terrain bands use the synchronous generation path.
+- **Unknown.** How the largest interval divides among per-band construction, scene instantiation and other staging work. V20 has no chapter-planning allocator to measure separately.
+
 ## Streaming Benchmark Leaks Objects at Shutdown
 
 - **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.

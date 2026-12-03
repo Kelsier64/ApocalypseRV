@@ -37,11 +37,27 @@ jobs:
         id: engine
         run: uv run python -c "import os; from pathlib import Path; output = Path(os.environ['GITHUB_OUTPUT']); version = Path('.godot-version').read_text().strip(); output.write_text('version=' + version + chr(10), encoding='utf-8')"
       - name: Install pinned Godot
+        id: godot_setup
         uses: chickensoft-games/setup-godot@v2
         with:
           version: ${{ steps.engine.outputs.version }}
           use-dotnet: false
+      - name: Render world generation review map
+        id: worldgen_map
+        if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'codex/worldgen-') }}
+        run: |
+          uv run scripts/agent/launch-godot.py -- --headless --editor --import --quit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run scripts/worldgen_map.py 42 0 12000
+      - name: Attach review map
+        if: ${{ !cancelled() && steps.worldgen_map.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: worldgen-review-map
+          path: .godot/worldgen-map-42-0-12000.png
+          include-hidden-files: true
       - name: Import and run core tests and main scene
+        if: ${{ !cancelled() && steps.godot_setup.outcome == 'success' }}
         # CI runners are slower than a desktop; keep headroom for world generation.
         run: uv run scripts/test.py --keep-going --timeout-seconds 480
       - name: Upload diagnostics
