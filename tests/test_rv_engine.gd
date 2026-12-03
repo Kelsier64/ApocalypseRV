@@ -150,6 +150,35 @@ func check_instrument_cluster(rv: Chassis, world: Node3D) -> void:
 	rv.energy.generated_rate = generation_before
 	settle_instruments(cluster, rv)
 
+func check_snapshot_tire_health(rv: Chassis) -> void:
+	var snapshot := VehicleSnapshot.capture(rv)
+	var maximum := Chassis.WHEEL_MAX_HEALTH
+	for condition in [0.0, maximum, -1.0, maximum + 1.0]:
+		snapshot.wheels[0].health = condition
+		check(VehicleSnapshot.validate(snapshot) == (condition >= 0.0 and condition <= maximum), "Snapshot tire health bounds at %s" % condition)
+
+func check_direction_shifts(rv: Chassis) -> void:
+	var previous_gear := rv.gear
+	for direction in [-1, 1]:
+		rv.linear_velocity = Vector3.ZERO
+		check(rv.set_gear(direction), "A stopped RV can select either drive direction")
+		rv.linear_velocity = -rv.global_basis.z * (2.0 * direction)
+		check(not rv.set_gear(-direction) and rv.gear == direction, "Direct shift against motion is rejected")
+		check(rv.set_gear(0) and not rv.set_gear(-direction) and rv.gear == 0, "Neutral is available but cannot bypass the direction interlock")
+		check(rv.set_gear(direction), "RV can reselect a gear that matches its travel direction")
+	rv.linear_velocity = Vector3.ZERO
+	rv.set_gear(previous_gear)
+
+func check_fuel_exhaustion(rv: Chassis) -> void:
+	var fuel_before := rv.current_fuel
+	var debit := 0.01
+	for balance in [debit, debit - 0.0000005]:
+		rv.current_fuel = balance
+		check(rv.consume_fuel(debit), "Final fuel debit succeeds at balance %.7f" % balance)
+		var snapshot := VehicleSnapshot.capture(rv)
+		check(rv.current_fuel == 0.0 and VehicleSnapshot.validate(snapshot), "Exhausting fuel leaves a valid zero-fuel snapshot")
+	rv.current_fuel = fuel_before
+
 func check_session_energy(rv: Chassis) -> void:
 	var fuel_before := rv.current_fuel
 	var power_before := rv.current_power
@@ -286,6 +315,18 @@ func _run() -> void:
 	player.set_physics_process(false)
 	await physics_frame
 	await physics_frame
+	for slot in rv.installed_wheels.size():
+		var wheel: VehicleWheel3D = rv.installed_wheels[slot]
+		if wheel.position.x <= 0.0 or wheel.position.z >= 0.0: continue
+		var health := rv.wheel_health[slot]
+		rv.puncture_wheel(slot)
+		check(wheel.name == &"Wheel_FR" and rv.tire_warning().begins_with("Front right tire flat"), "Puncturing the physical front-right wheel warns about that wheel")
+		rv.wheel_health[slot] = health
+		rv._update_wheel_condition(slot)
+		break
+	check_fuel_exhaustion(rv)
+	check_snapshot_tire_health(rv)
+	check_direction_shifts(rv)
 	check_engine_rpm(rv)
 	check_instrument_cluster(rv, world)
 	check(not rv.has_node("Generator"), "Charging needs no portable generator")
@@ -295,7 +336,10 @@ func _run() -> void:
 	check(rv.stored_items.any(func(entry: Dictionary) -> bool: return entry.scene_path == RecoveryJack.SCENE), "Starter recovery jack")
 	check(rv.get_node("TabletScreen").mount_support == rv.get_node("CraftingStation"), "Tabletop tablet depends on workstation")
 	var bay := rv.engine_bay
-	check(rv.get_engine().health == 450 and not bay.hatch_open, "Standard engine and closed hatch at start")
+	var starter_engine := rv.get_engine()
+	check(starter_engine.model_id == "standard", "Production RV starts with the standard engine")
+	check(starter_engine.health == starter_engine.definition().max_health, "Starter engine comes at full health")
+	check(not bay.hatch_open, "Service hatch starts closed")
 	check_bay_visual(bay, "standard")
 	var incoming := add_engine(player, "upgraded", 257)
 	var old_id := rv.get_engine().id
@@ -331,6 +375,21 @@ func _run() -> void:
 	var seat: Item = rv.get_node("DriverSeat")
 	seat.interact_hold(player)
 	check(seat.current_driver == player, "Broken engine still permits driving controls and seat access")
+	var inertia: Array[Vector3] = []
+	var acceleration := Vector3.BACK * 2.0
+	for rate in [60, 120]:
+		seat._reset_camera_motion()
+		seat._last_driver_velocity = Vector3.ZERO
+		for tick in range(1, rate + 1):
+			rv.linear_velocity = rv.global_basis * acceleration * (float(tick) / rate)
+			seat._physics_process(1.0 / rate)
+		inertia.append(seat._inertia_offset)
+	var original_target := (-acceleration / 60.0 * rv.handling_profile.camera_inertia_scale).limit_length(0.08)
+	check(inertia[0].is_equal_approx(original_target * (1.0 - exp(-11.0))), "Camera retains the original 60 Hz inertia curve")
+	check(inertia[0].is_equal_approx(inertia[1]), "Equal acceleration produces equal driver camera inertia at 60 and 120 Hz")
+	rv.linear_velocity = Vector3.ZERO
+	seat._last_driver_velocity = Vector3.ZERO
+	seat._reset_camera_motion()
 	player.survival.san = 0.0
 	var effects: PlayerSanEffects = player.san_effects
 	effects._rng.seed = 7
@@ -406,10 +465,12 @@ func _run() -> void:
 	rv.current_fuel = 100
 	rv.step_energy_system(1.0, 0, 0, 1.0)
 	var upgraded_burn := 100.0 - rv.current_fuel
+	var upgraded := EngineState.definition_for("upgraded")
+	var standard := EngineState.definition_for("standard")
 	rv.get_engine().model_id = "standard"
 	rv.current_fuel = 100
 	rv.step_energy_system(1.0, 0, 0, 1.0)
-	check(is_equal_approx(upgraded_burn / (100.0 - rv.current_fuel), 1.15), "Upgraded engine fuel cost multiplier")
+	check(is_equal_approx(upgraded_burn / (100.0 - rv.current_fuel), upgraded.fuel_multiplier / standard.fuel_multiplier), "Upgraded engine fuel cost multiplier")
 	rv.allow_test_controls = true
 	rv.control_override = {"throttle": 1.0}
 	rv.throttle_input = 0.0
@@ -419,7 +480,7 @@ func _run() -> void:
 	# Compare the same pedal phase; consecutive ramp frames have different input.
 	rv.throttle_input = 0.0
 	rv._physics_process(0.016)
-	check(is_equal_approx(rv.engine_force / standard_force, 1.25), "Upgraded engine drive force multiplier")
+	check(is_equal_approx(rv.engine_force / standard_force, upgraded.force_multiplier / standard.force_multiplier), "Upgraded engine drive force multiplier")
 	var engine := rv.get_engine()
 	var previous_health := engine.health
 	rv.throttle_input = 1.0

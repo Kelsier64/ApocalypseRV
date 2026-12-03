@@ -28,6 +28,7 @@ func run() -> void:
 	BUILDING_LOCATOR_CONTRACTS.run(check)
 	await preload("res://tests/support/building_kit_contracts.gd").run(self, world, check)
 	await _check_roadside_kit_collisions(world)
+	_check_roadside_mesh_cache(world)
 	await MEGASHELTER_CONTRACTS.run(self, world, check)
 	world.queue_free()
 	await process_frame
@@ -61,3 +62,20 @@ func _check_roadside_kit_collisions(world: Node3D) -> void:
 	camp.queue_free()
 	sign_panel.queue_free()
 	await process_frame
+
+
+func _check_roadside_mesh_cache(world: Node3D) -> void:
+	var parent := Node3D.new()
+	world.add_child(parent)
+	var size := Vector3(0.19, 0.21, 1.0)
+	var first := RoadsideKit.part(parent, size, Vector3.ZERO, Color.WHITE)
+	check(first.mesh == RoadsideKit.part(parent, size, Vector3.ZERO, Color.WHITE).mesh,
+		"Identically sized roadside parts share their mesh")
+	for index in range(RoadsideKit.MAX_CACHED_MESHES):
+		size.z += 0.25
+		RoadsideKit.part(parent, size, Vector3.ZERO, Color.WHITE).free()
+	check(RoadsideKit.meshes.size() <= RoadsideKit.MAX_CACHED_MESHES,
+		"Varying roadside part sizes do not retain meshes indefinitely")
+	check(first.mesh.get_aabb().size.is_equal_approx(Vector3(0.19, 0.21, 1.0)),
+		"Live parts keep their original geometry after cache eviction")
+	parent.free()

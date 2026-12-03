@@ -1,5 +1,4 @@
 extends RefCounted
-class_name SlenderSpeakerEncounter
 ## One encounter identity and observed memory. Never samples transforms or seats.
 ## The controller supplies only sight-confirmed facts, including RV-local frames.
 var decision: Dictionary = {}

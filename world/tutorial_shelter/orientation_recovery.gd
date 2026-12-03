@@ -1,5 +1,4 @@
 extends Node
-class_name OrientationRecovery
 ## Full-world lesson entrances are independent of the mutable current lesson.
 ## The controller serializes capture() only when include_retry is true.
 var controller: Node
@@ -148,7 +147,9 @@ func unlock_manual(result: String) -> void:
 	for vehicle in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if _world().is_ancestor_of(vehicle): _unlock_records(vehicle.stored_items, result)
 	var generator := _world().get_node_or_null("WorldGenerator")
-	if generator != null: _unlock_records(generator.dormant_items, result)
+	if generator != null:
+		_unlock_records(generator.dormant_items, result)
+		_unlock_records(generator.outdoor_sites, result)
 	var manager := _world().get_node_or_null("PoiInstances")
 	if manager != null: _unlock_records(manager.saved_instances, result)
 

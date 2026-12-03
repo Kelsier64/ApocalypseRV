@@ -15,6 +15,7 @@ const PROPS := ["scrap", "oil_barrel", "battery", "battery_large", "wheel", "gas
 	"food/canned_food", "food/energy_bar", "food/beef_jerky",
 	"food/military_ration", "food/canned_peaches", "food/instant_coffee"]
 const DEVICES := ["side_door_ladder", "roof_ladder", "cabin_light_strip", "dispatch_speaker", "tablet_screen", "training_terminal", "driver_seat", "crafting_station", "fuel_port", "item_box", "scrapper", "bed"]
+const MONSTERS := ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn", BlackApparition.SCENE_PATH]
 static var _verified: Dictionary = {}
 
 static func resolve(path: Variant, kind: String) -> PackedScene:
@@ -23,7 +24,7 @@ static func resolve(path: Variant, kind: String) -> PackedScene:
 	match kind:
 		"item", "Item":
 			allowed = path == "res://rv/battery_socket.tscn" or path in PROPS.map(func(id): return "res://props/" + id + ".tscn") or path in DEVICES.map(func(id): return "res://equipment/" + id + ".tscn")
-		"monster": allowed = path in ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn", BlackApparition.SCENE_PATH]
+		"monster": allowed = path in MONSTERS
 		"vehicle": allowed = path == "res://rv/chassis.tscn"
 	if not allowed: return null
 	var key: String = kind + ":" + path

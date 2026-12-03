@@ -31,8 +31,8 @@ func furnish(p: Parts, points: Node3D, site_seed: int) -> void:
 	p.sign_face(8,Vector3(6.32,2.05,-4.86),4.30,PI/2)
 	for x: float in [-12.6,-8.8,-5.0]:
 		p.cylinder(Vector3(x,3.50,-4.45),0.038,1.0,"ink")
-		p.cylinder(Vector3(x,2.95,-4.45),0.24,0.15,"gold")
-		p.cylinder(Vector3(x,2.86,-4.45),0.49,0.09,"aqua")
+		p.cylinder(Vector3(x,2.95,-4.45),0.24,0.15,"gold",true)
+		p.cylinder(Vector3(x,2.86,-4.45),0.49,0.09,"aqua",true)
 		p.cylinder(Vector3(x,2.808,-4.45),0.40,0.022,"milk")
 	# Traces cluster around traffic and service counters, leaving pickup surfaces clear.
 	for i in range(13):
@@ -51,11 +51,11 @@ func _booth(p: Parts, coat: String, rng: RandomNumberGenerator) -> void:
 		p.box(Vector3(x+side*0.31,0.98,0),Vector3(0.17,0.72,1.89),coat,true,Vector3(0,0,-side*0.10))
 		for seam: float in [-0.59,0,0.59]:
 			p.box(Vector3(x+side*0.21,1.03,seam),Vector3(0.03,0.45,0.022),"umber")
-	p.cylinder(Vector3(0,0.18,0),0.60,0.13,"ink")
-	p.cylinder(Vector3(0,0.57,0),0.14,0.72,"chrome")
+	p.cylinder(Vector3(0,0.18,0),0.60,0.13,"ink",true)
+	p.cylinder(Vector3(0,0.57,0),0.14,0.72,"chrome",true)
 	p.box(Vector3(0,0.98,0),Vector3(1.12,0.10,1.61),"chrome",true)
-	p.box(Vector3(0,1.04,0),Vector3(1.11,0.035,1.60),"milk")
-	p.box(Vector3(0.16,1.15,-0.5),Vector3(0.22,0.20,0.13),"steel")
+	p.box(Vector3(0,1.04,0),Vector3(1.11,0.035,1.60),"milk",true)
+	p.box(Vector3(0.16,1.15,-0.5),Vector3(0.22,0.20,0.13),"steel",true)
 	p.box(Vector3(0.16,1.255,-0.5),Vector3(0.13,0.014,0.05),"paper")
 	for x: float in [-0.16,-0.04]:
 		p.cylinder(Vector3(x,1.12,-0.48),0.068,0.13,"white")
@@ -69,7 +69,7 @@ func _pie_case(p: Parts) -> void:
 	p.box(Vector3(0,1.06,0),Vector3(2.04,0.10,1.03),"chrome",true)
 	for x: float in [-0.94,0.94]:
 		for z: float in [-0.44,0.44]:
-			p.box(Vector3(x,1.42,z),Vector3(0.045,0.66,0.045),"chrome")
+			p.box(Vector3(x,1.42,z),Vector3(0.045,0.66,0.045),"chrome",true)
 	for y: float in [1.35,1.71]:
 		p.box(Vector3(0,y,0),Vector3(1.96,0.04,0.93),"steel",true)
 		for x: float in [-0.54,0.52]:
@@ -92,17 +92,16 @@ func _lunch_counter(p: Parts, rng: RandomNumberGenerator) -> void:
 	for i in range(6):
 		if i == missing: continue
 		var x := -3.9+i*1.49
-		p.cylinder(Vector3(x,0.15,1.15),0.44,0.10,"coal")
-		p.cylinder(Vector3(x,0.48,1.15),0.12,0.64,"chrome")
-		p.cylinder(Vector3(x,0.82,1.15),0.56,0.12,"chrome")
-		p.cylinder(Vector3(x,0.91,1.15),0.55,0.12,"vinyl")
-		p.block(Vector3(x,0.52,1.15),Vector3(0.44,0.85,0.44))
+		p.cylinder(Vector3(x,0.15,1.15),0.44,0.10,"coal",true)
+		p.cylinder(Vector3(x,0.48,1.15),0.12,0.64,"chrome",true)
+		p.cylinder(Vector3(x,0.82,1.15),0.56,0.12,"chrome",true)
+		p.cylinder(Vector3(x,0.91,1.15),0.55,0.12,"vinyl",true)
 	for x: float in [-3.85,-3.33]:
-		p.cylinder(Vector3(x,1.44,0),0.36,0.54,"steel")
-		p.cylinder(Vector3(x,1.73,0),0.38,0.055,"coal")
+		p.cylinder(Vector3(x,1.44,0),0.36,0.54,"steel",true)
+		p.cylinder(Vector3(x,1.73,0),0.38,0.055,"coal",true)
 		p.box(Vector3(x,1.31,0.23),Vector3(0.065,0.08,0.16),"ink")
-	p.box(Vector3(3.78,1.25,0),Vector3(0.68,0.16,0.54),"ink")
-	p.box(Vector3(3.78,1.47,-0.04),Vector3(0.60,0.34,0.38),"aqua",false,Vector3(0.18,0,0))
+	p.box(Vector3(3.78,1.25,0),Vector3(0.68,0.16,0.54),"ink",true)
+	p.box(Vector3(3.78,1.47,-0.04),Vector3(0.60,0.34,0.38),"aqua",true,Vector3(0.18,0,0))
 	p.box(Vector3(3.78,1.53,0.16),Vector3(0.40,0.11,0.04),"glass")
 	for i in range(6):
 		p.box(Vector3(3.56+i*0.085,1.35,0.22),Vector3(0.058,0.045,0.056),"milk")
@@ -119,17 +118,17 @@ func _kitchen(p: Parts) -> void:
 	p.box(Vector3(-3,1.155,0),Vector3(1.3,0.015,0.73),"coal")
 	p.box(Vector3(-3,1.17,0),Vector3(1.14,0.02,0.58),"steel")
 	for x: float in [-3.45,-2.55]:
-		p.cylinder(Vector3(x,1.31,-0.37),0.07,0.33,"chrome")
-		p.box(Vector3(x,1.46,-0.21),Vector3(0.07,0.07,0.35),"chrome")
-	p.box(Vector3(0.1,1.20,0),Vector3(2.55,0.10,1.04),"coal")
+		p.cylinder(Vector3(x,1.31,-0.37),0.07,0.33,"chrome",true)
+		p.box(Vector3(x,1.46,-0.21),Vector3(0.07,0.07,0.35),"chrome",true)
+	p.box(Vector3(0.1,1.20,0),Vector3(2.55,0.10,1.04),"coal",true)
 	for x: float in [-0.72,-0.22,0.28,0.78]:
-		p.cylinder(Vector3(x,1.05,0.61),0.11,0.055,"ink",Vector3(PI/2,0,0))
-	p.box(Vector3(0.12,2.52,0),Vector3(2.9,0.35,1.41),"steel")
-	p.box(Vector3(0.12,3.27,0),Vector3(1.25,1.35,0.62),"coal")
+		p.cylinder(Vector3(x,1.05,0.61),0.11,0.055,"ink",false,Vector3(PI/2,0,0))
+	p.box(Vector3(0.12,2.52,0),Vector3(2.9,0.35,1.41),"steel",true)
+	p.box(Vector3(0.12,3.27,0),Vector3(1.25,1.35,0.62),"coal",true)
 	for i in range(9):
 		p.box(Vector3(-1.0+i*0.27,2.33,0),Vector3(0.08,0.026,1.20),"ink")
 	# Chrome splashback seams and the hanging utensil rail behind the grill.
-	p.box(Vector3(0,1.73,-1.05),Vector3(9.85,1.05,0.045),"aqua")
+	p.box(Vector3(0,1.73,-1.05),Vector3(9.85,1.05,0.045),"aqua",true)
 	for i in range(22):
 		p.box(Vector3(-4.77+i*0.45,1.73,-1.019),Vector3(0.014,1.05,0.012),"milk")
 	for y: float in [1.39,1.72,2.05]:
@@ -181,7 +180,7 @@ func _dispatch(p: Parts, rng: RandomNumberGenerator) -> void:
 		var x := (i-(seats-1)/2.0)*0.81
 		p.box(Vector3(x,0.58,0),Vector3(0.70,0.17,0.64),"gold",true)
 		p.box(Vector3(x,0.93,0.28),Vector3(0.69,0.63,0.12),"gold",true,Vector3(0.12,0,0))
-		p.box(Vector3(x,0.29,0),Vector3(0.11,0.41,0.50),"ink")
+		p.box(Vector3(x,0.29,0),Vector3(0.11,0.41,0.50),"ink",true)
 	# The eastern wall either carries a night dispatcher’s desk or left luggage.
 	p.box(Vector3(2.94,0.58,-1.81),Vector3(1.20,0.95,1.98),"umber",true)
 	p.box(Vector3(2.94,1.09,-1.81),Vector3(1.33,0.10,2.12),"milk",true)
@@ -201,8 +200,8 @@ func _dispatch(p: Parts, rng: RandomNumberGenerator) -> void:
 			p.box(Vector3(2.94,1.70,z),Vector3(0.23,0.07,0.06),"ink")
 	# Wall clock over the dispatch window, with a stopped pair of hands.
 	var clock_at := Vector3(-0.3,2.97,-4.60)
-	p.cylinder(clock_at,0.67,0.08,"ink",Vector3(PI/2,0,0))
-	p.cylinder(clock_at+Vector3.BACK*0.05,0.59,0.025,"milk",Vector3(PI/2,0,0))
+	p.cylinder(clock_at,0.67,0.08,"ink",false,Vector3(PI/2,0,0))
+	p.cylinder(clock_at+Vector3.BACK*0.05,0.59,0.025,"milk",false,Vector3(PI/2,0,0))
 	for i in range(12):
 		var a := i*TAU/12
 		p.box(clock_at+Vector3(sin(a)*0.25,cos(a)*0.25,0.072),Vector3(0.023,0.055,0.01),"ink",false,Vector3(0,0,-a))
@@ -217,14 +216,14 @@ func _receiving(p: Parts, rng: RandomNumberGenerator) -> void:
 	# Wall sorter, addressed envelopes and an old pinboard above the freight table.
 	p.box(Vector3(2.22,2.16,1.56),Vector3(0.17,1.42,2.60),"umber",true)
 	for y: float in [1.48,1.92,2.36,2.85]:
-		p.box(Vector3(2.05,y,1.56),Vector3(0.46,0.046,2.62),"paper")
+		p.box(Vector3(2.05,y,1.56),Vector3(0.46,0.046,2.62),"paper",true)
 	for i in range(6):
-		p.box(Vector3(2.05,2.17,0.27+i*0.516),Vector3(0.45,1.40,0.044),"paper")
+		p.box(Vector3(2.05,2.17,0.27+i*0.516),Vector3(0.45,1.40,0.044),"paper",true)
 	for i in range(8):
 		var z := 0.48+rng.randi_range(0,4)*0.516
 		var y := 1.53+rng.randi_range(0,2)*0.44
 		p.box(Vector3(1.94,y,z),Vector3(0.27,0.042,0.30),"milk",false,Vector3(rng.randf_range(-0.10,0.10),0,0))
-	p.box(Vector3(-5.99,2.0,0.25),Vector3(0.13,1.18,2.35),"umber")
+	p.box(Vector3(-5.99,2.0,0.25),Vector3(0.13,1.18,2.35),"umber",true)
 	for i in range(5):
 		var z := -0.62+i*0.41
 		p.box(Vector3(-5.91,2.04,z),Vector3(0.022,0.51,0.34),"paper",false,Vector3(rng.randf_range(-0.14,0.14),0,0))
@@ -247,9 +246,9 @@ func _receiving(p: Parts, rng: RandomNumberGenerator) -> void:
 			p.box(Vector3(x,1.162,1.65),Vector3(0.07,0.015,0.57),"umber")
 		_stock(p,"FreightTable",Vector3(0.60,1.01,1.65),0.75,preload("res://world/loot_tables/orbit_freight_boxes.tres"),Vector3(0.30,-1.01,-1.47))
 	else:
-		p.cylinder(Vector3(-0.48,0.89,1.65),0.53,0.30,"umber")
+		p.cylinder(Vector3(-0.48,0.89,1.65),0.53,0.30,"umber",true)
 		for y: float in [0.75,1.06]:
-			p.cylinder(Vector3(-0.48,y,1.65),0.67,0.06,"steel")
+			p.cylinder(Vector3(-0.48,y,1.65),0.67,0.06,"steel",true)
 		_stock(p,"FreightTable",Vector3(0.60,1.05,1.65),0.75,preload("res://world/loot_tables/orbit_freight_drums.tres"),Vector3(0.30,-1.05,-1.47))
 
 func _stock(p: Parts, label: String, at: Vector3, chance: float, table: LootTable, large_floor_offset := Vector3.INF) -> void:

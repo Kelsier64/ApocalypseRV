@@ -140,7 +140,7 @@ Self               玩家耳鳴，跟隨音效滑桿，不受 World 悶聲影響
 - **車內外**：用聆聽者在車身局部空間的位置判定，在車頂時歸為室外。聽者在車廂內時，以約 0.3 秒過渡降低 `Exterior` 與 `Engine` 的音量與高頻；在車外時同樣處理 `Cabin`。門片角度和缺失車板都會減少遮蔽。
 - **聲源分配**：`Sfx.bus_at` 依位置決定走 `Cabin` 或 `Exterior`；`SoundEvent.occlusion_by_position` 關閉時改用事件指定的 bus，`Voice`、`UI` 與車門都是這種。RV 自己的持續聲源用 `VehicleAudio.bus_for_local` 套同一條規則，引擎固定走 `Engine`。
 - **引擎遮蔽**：`VehicleAudio.engine_masking` 隨轉速增加、隨聽者離引擎艙的距離減弱。`Sfx` 依它把 `Exterior` 最多壓低 `ENGINE_MASK_DB`，再把其中三分之二補回 `Loudspeaker`，讓「開車時聽不清外面」成為代價（研究 P1-2）但預警仍可定位。
-- **POI 室內**：每個 `InteriorProfile` 的 `reverb` 指定 [assets/audio/rooms/](../../assets/audio/rooms/) 的小房間、走廊或大廳預設，`PoiInstanceManager` 切換聆聽視窗時一併交給 `Sfx`。進入 POI 後只聽得到室內世界，雨聲也停。地堡的環境聲由[設施物件](bunker-overhaul.md#5-設施動靜)發出，保留同一套殘響。
+- **POI 室內**：每個 `InteriorProfile` 的 `reverb` 指定 [assets/audio/rooms/](../../assets/audio/rooms/) 的小房間、走廊或大廳預設，`PoiInstanceManager` 切換聆聽視窗時一併交給 `Sfx`。進入 POI 後，音源切到室內世界，戶外雨聲會變得微弱且低沉。地堡的環境聲由[設施物件](bunker-overhaul.md#5-設施動靜)發出，保留同一套殘響。
 - 戶外沒有非空間化的底噪，避免掩蓋方向判斷（研究 P1-4）。`Outdoors` 的遮蔽取 `Exterior` 的車廂遮蔽與頭頂遮蔽的較大者，由 `Sfx` 寫入。
 
 ### 5. 新增的聲音層

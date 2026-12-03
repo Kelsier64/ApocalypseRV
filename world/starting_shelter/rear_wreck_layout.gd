@@ -40,11 +40,10 @@ static func placement_valid(field: WorldField, pose: Transform3D, bounds: AABB, 
 		if definition != null and RoadSpawns._flat_intersects(bounds, site.building * definition.site_bounds, 2.0): return false
 	for point in footprint:
 		if absf(field.height_at(point.x, point.y) - field.height_at(pose.origin.x, pose.origin.z)) > 0.35: return false
+	# Rear scenery plans against the seed's untouched forest.
 	for band in [-2, -1, 0]:
-		var trees := ForestScenery.trees(field, band)
-		for index in range(trees.size()):
-			if field.destroyed_trees.has(TreeImpact.forest_id(band, index)): continue
-			var point := Vector2(trees[index].point.x, trees[index].point.z)
+		for tree in ForestScenery.trees(field, band):
+			var point := Vector2(tree.point.x, tree.point.z)
 			if polygon_distance(point, footprint) < 0.9: return false
 	return true
 

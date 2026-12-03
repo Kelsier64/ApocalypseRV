@@ -33,7 +33,6 @@ var _free_rev_pedal := 0.0
 @export_range(0.0, 1.0) var vibration_strength := 0.5
 @export_range(0.2, 1.0) var instrument_brightness := 0.65
 @export var cabin_light_draw := 0.03
-@export var work_light_draw := 0.04
 @export var service_light_draw := 0.04
 var interior_requested := {"cabin": true, "service": false}
 var interior_powered := {"cabin": false, "service": false}
@@ -54,15 +53,16 @@ var wind_load := RVWindLoad.new()
 var _terrain_field: WorldField
 
 # --- WHEEL SLOT SYSTEM ---
-# Godot VehicleBody3D convention: -Z = forward, +X = left
+# Chassis local coordinates: -Z is forward and +X is right. Slot order is saved.
 const WHEEL_SLOTS: Array[Dictionary] = [
-	{"name": "Wheel_FL", "position": Vector3(1.67, -0.5, -3.75), "steering": true, "traction": false},
-	{"name": "Wheel_FR", "position": Vector3(-1.67, -0.5, -3.75), "steering": true, "traction": false},
-	{"name": "Wheel_RL", "position": Vector3(1.67, -0.5, 3.0), "steering": false, "traction": true},
-	{"name": "Wheel_RR", "position": Vector3(-1.67, -0.5, 3.0), "steering": false, "traction": true},
+	{"name": "Wheel_FR", "position": Vector3(1.67, -0.5, -3.75), "steering": true, "traction": false},
+	{"name": "Wheel_FL", "position": Vector3(-1.67, -0.5, -3.75), "steering": true, "traction": false},
+	{"name": "Wheel_RR", "position": Vector3(1.67, -0.5, 3.0), "steering": false, "traction": true},
+	{"name": "Wheel_RL", "position": Vector3(-1.67, -0.5, 3.0), "steering": false, "traction": true},
 ]
 const WHEEL_HITBOX_SCRIPT: String = "res://rv/wheel_hitbox.gd"
 const WHEEL_PROP_SCENE: String = "res://props/wheel.tscn"
+const WHEEL_MAX_HEALTH := 100.0
 const WHEEL_RADIUS: float = 0.76
 const WHEEL_WIDTH: float = 0.5
 
@@ -436,7 +436,7 @@ func _present_collision(direction: Vector3, loss: float, point := Vector3.INF) -
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_impact.begin_step(state.step)
-	wind_load.apply(self, state)
+	if not freeze and not sleeping: wind_load.apply(self, state)
 	_impact.resolve_contacts(self, state)
 
 func set_driving_state(state: bool, driver: Node3D = null) -> void:
@@ -450,7 +450,7 @@ func consume_fuel(amount: float) -> bool:
 		return true
 	if current_fuel + 0.000001 < amount:
 		return false
-	current_fuel -= amount
+	current_fuel = maxf(0.0, current_fuel - amount)
 	fuel_changed.emit(current_fuel, max_fuel)
 	return true
 
@@ -592,6 +592,7 @@ func _physics_process(delta: float) -> void:
 	if not freeze and not sleeping:
 		drivetrain.step(self, _terrain_field, delta, parking, can_drive and drive_engaged)
 	else:
+		wind_load.suspend()
 		drivetrain.slip_speed = 0.0
 		_impact.hull_scrape_speed = 0.0
 	if parking and brake > 0.0:
@@ -708,7 +709,7 @@ func install_wheel_from_player(player: Node3D, slot: int = -1) -> bool:
 	player.consume_active_item()
 	if player.inventory.items.size() != item_count - 1:
 		return false
-	wheel_health[slot] = clampf(float(state.get("condition", 100.0)), 0.0, 100.0)
+	wheel_health[slot] = clampf(float(state.get("condition", WHEEL_MAX_HEALTH)), 0.0, WHEEL_MAX_HEALTH)
 	wheel_ids[slot] = state.get("id", InstanceIds.create())
 	wheel_item_data[slot] = ItemState.slot_data(state)
 	_create_wheel_at(slot)
@@ -799,9 +800,8 @@ func _installed_position(device: Node3D) -> Vector3:
 
 func set_gear(next: int) -> bool:
 	next = clampi(next, -1, 4)
-	if next < 0 and linear_velocity.length() > 0.5:
-		return false
-	if gear < 0 and next > 0 and linear_velocity.length() > 0.5:
+	var forward_speed := -linear_velocity.dot(global_basis.z.normalized())
+	if (next < 0 and forward_speed > 0.5) or (next > 0 and forward_speed < -0.5):
 		return false
 	if gear != next: _cue("gear", LEVER_POSITION)
 	gear = next

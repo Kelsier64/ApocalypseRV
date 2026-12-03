@@ -39,6 +39,7 @@ LAND_MAIN = """- The user chose to land directly on origin/main without a PR.
 WRITE = """- The user approved this delegation in the worktree {workdir} on branch {branch}. Do not create other worktrees or switch branches.
 - Follow AGENTS.md: project rules, smallest tests that cover the change, ISSUES.md for problems you leave behind, one topic per commit with only its own paths staged.
 - Test with uv run scripts/test.py --test-filter for the tests that cover the change. Run the full suite at most once, as the last check before committing, and only when the change touches shared code (core/, save or checkpoint code, world generation) or the brief asks for it. When a full run fails, rerun only the failing tests while you fix them.
+- When you change or remove a function signature, a class_name, a signal or an exported property, search every caller, including tests/ and tests/playgrounds/. If a caller sits outside the tests you filtered, also run the full suite before committing.
 {godot_contract}
 {landing_contract}
 - Do not push, and report instead, when a relevant test fails, a rebase or merge conflicts, the task needs a design decision or a large architecture change, or it would change a save format or a version constant (generation_version, VERSION){save_hold}.

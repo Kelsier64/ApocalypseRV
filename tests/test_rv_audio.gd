@@ -3,6 +3,8 @@ extends SceneTree
 
 const ATMOSPHERE = preload("res://world/world_atmosphere_profile.tres")
 const MonsterSounds := preload("res://tests/support/monster_sound_probe.gd")
+const WAIT := preload("res://tests/support/test_wait.gd")
+const FADE_TIMEOUT_MS := 3000
 
 var failures: Array[String] = []
 
@@ -153,12 +155,12 @@ func _run() -> void:
 	root.add_child(listener)
 	listener.make_current()
 	listener.global_position = outside
-	await _settle_mix(sfx)
+	await _settle_mix(sfx, 0.0, closed_cover)
 	var outside_exterior := _bus_mix(&"Exterior")
 	var outside_cabin := _bus_mix(&"Cabin")
 	check(_bus_mix(&"Outdoors").is_equal_approx(outside_exterior), "Outdoor ambience is open beside the RV")
 	listener.global_position = cabin
-	await _settle_mix(sfx)
+	await _settle_mix(sfx, closed_cover, 0.0)
 	var cabin_exterior := _bus_mix(&"Exterior")
 	var cabin_cabin := _bus_mix(&"Cabin")
 	check(_bus_mix(&"Engine").is_equal_approx(cabin_exterior), "The engine bay is muffled like the rest of the exterior from the cabin")
@@ -166,7 +168,7 @@ func _run() -> void:
 	check(cabin_exterior.x < outside_exterior.x and cabin_exterior.y < outside_exterior.y, "The cabin lowers the exterior bus level and cutoff")
 	check(outside_cabin.x < cabin_cabin.x and outside_cabin.y < cabin_cabin.y, "Standing outside lowers the cabin bus level and cutoff")
 	listener.queue_free()
-	await _settle_mix(sfx)
+	await process_frame
 	check(door.toggle_leaf(0) == "Door opening", "Production door opens in the audio fixture")
 	var pool := sfx.get_node_or_null("SpatialOneShots")
 	check(pool != null and _playing(pool, door_open.samples[0]), "Opening the door selects its latch release recording")
@@ -299,7 +301,9 @@ func _check_ambience(sfx: Node, inside: SubViewport, tone: AudioStream) -> void:
 	ambience.forest_override = 0.0
 	ambience.road_override = 0.0
 	root.add_child(ambience)
+	ambience._rng.seed = 42
 	var waits := func(mist: float, rain: float) -> float:
+		ambience._rng.seed = 42
 		var total := 0.0
 		for i in range(200): total += ambience.next_wait(mist, rain)
 		return total / 200.0
@@ -332,11 +336,10 @@ func _check_ambience(sfx: Node, inside: SubViewport, tone: AudioStream) -> void:
 	var pool := inside.get_node_or_null("SpatialOneShots")
 	check(pool != null and pool.get_children().any(func(voice): return voice.playing and voice.bus == &"Exterior"),
 		"The interior sound plays in the interior world through its room sound")
-	for i in range(ceili(WorldAmbience.ROOM_FADE_SECONDS * Engine.physics_ticks_per_second) + 10): await process_frame
-	check(ambience._room.playing and ambience._room.stream == tone and ambience.room_level > 0.0, "Inside an interior its faint hum plays")
+	check(await WAIT.until(self, func(): return ambience._room.playing and ambience._room.stream == tone and ambience.room_level >= 1.0, FADE_TIMEOUT_MS),
+		"Inside an interior its faint hum fades in")
 	sfx.set_listener_viewport(root)
-	for i in range(ceili(WorldAmbience.ROOM_FADE_SECONDS * Engine.physics_ticks_per_second) + 10): await process_frame
-	check(not ambience._room.playing, "Back outdoors the hum stops")
+	check(await WAIT.until(self, func(): return not ambience._room.playing, FADE_TIMEOUT_MS), "Back outdoors the hum stops")
 	room_camera.queue_free()
 	listener.queue_free()
 	ambience.free()
@@ -390,22 +393,23 @@ func _check_wind_audio(sfx: Node, chassis: Chassis) -> void:
 	wind.ambience = ambience
 	root.add_child(ambience)
 	root.add_child(wind)
+	ambience._rng.seed = 42
+	wind._rng.seed = 42
 	var listener := Camera3D.new()
 	root.add_child(listener)
 	listener.make_current()
 	listener.global_position = chassis.to_global(Vector3(30, 1.6, 0))
-	var settle := func() -> void:
-		clock.wind_velocity = clock.wind.velocity(clock.elapsed_seconds)
-		for i in range(ceili(sfx.TRANSITION_SECONDS * Engine.physics_ticks_per_second) + 10): await process_frame
 	clock.wind.set_override(WorldWind.CALM)
-	await settle.call()
-	check(not wind._beds.any(func(bed): return bed.playing) and sfx.exterior_masking() == 0.0, "A calm is silent and masks nothing")
+	clock.wind_velocity = clock.wind.velocity(clock.elapsed_seconds)
+	var quiet := func() -> bool: return not wind._beds.any(func(bed): return bed.playing) and sfx.exterior_masking() == 0.0
+	check(await WAIT.until(self, quiet, FADE_TIMEOUT_MS), "A calm is silent and masks nothing")
 	seed(7711)
 	var expected := randi()
 	seed(7711)
 	clock.wind.set_override(WorldWind.GALE)
-	await settle.call()
+	clock.wind_velocity = clock.wind.velocity(clock.elapsed_seconds)
 	var gale: AudioStreamPlayer = wind._beds[WorldWind.GALE - 1]
+	check(await WAIT.until(self, func(): return gale.playing and is_equal_approx(sfx.exterior_masking(), sfx.wind_masking), FADE_TIMEOUT_MS), "Gale bed and masking settle")
 	check(gale.playing and gale.bus == &"Outdoors", "A gale plays its bed on the outdoor ambience bus")
 	check(sfx.wind_masking > 0.0 and sfx.exterior_masking() > 0.0, "A gale masks outside sound")
 	for voice in sfx._voices: voice.stop()
@@ -454,8 +458,7 @@ func _check_wind_audio(sfx: Node, chassis: Chassis) -> void:
 	inside.add_child(room_camera)
 	room_camera.make_current()
 	sfx.set_listener_viewport(inside)
-	for i in range(ceili(WorldWindAudio.FADE_SECONDS * Engine.physics_ticks_per_second) + 10): await process_frame
-	check(not wind._beds.any(func(bed): return bed.playing) and sfx.exterior_masking() == 0.0, "Inside a POI the wind stops and masks nothing")
+	check(await WAIT.until(self, quiet, FADE_TIMEOUT_MS), "Inside a POI the wind stops and masks nothing")
 	sfx.set_listener_viewport(root)
 	for voice in sfx._voices: voice.stop()
 	inside.queue_free()
@@ -687,9 +690,9 @@ func _bus_mix(bus_name: StringName) -> Vector2:
 	return Vector2(AudioServer.get_bus_volume_db(bus), cutoff)
 
 
-func _settle_mix(sfx: Node) -> void:
-	for i in range(ceili(sfx.TRANSITION_SECONDS * Engine.physics_ticks_per_second) + 10):
-		await process_frame
+func _settle_mix(sfx: Node, exterior: float, cabin: float) -> void:
+	check(await WAIT.until(self, func(): return is_equal_approx(sfx.cover(&"Exterior"), exterior) and is_equal_approx(sfx.cover(&"Cabin"), cabin), FADE_TIMEOUT_MS),
+		"Cabin and exterior audio settle to the expected cover")
 
 
 func _playing(pool: Node, stream: AudioStream) -> bool:

@@ -123,6 +123,7 @@ func _furnish(half: float, depth: float, use: Use, show_meshes: bool) -> void:
 	match use:
 		Use.STORE:
 			var shelf_width := 2.72
+			var board_width := shelf_width - 0.10
 			bay.x = inside_wall - shelf_width * 0.5
 			var fridge := Vector3(-half + 0.78, 0, -depth + 0.71)
 			p.box("Cooler", fridge + Vector3.UP * 1.11, Vector3(1.12, 2.05, 0.90), "cream", true)
@@ -132,8 +133,8 @@ func _furnish(half: float, depth: float, use: Use, show_meshes: bool) -> void:
 			for x: float in [-shelf_width * 0.5 + 0.04, shelf_width * 0.5 - 0.04]:
 				p.box("ShelfEnd", bay + Vector3(x, 0.91, 0), Vector3(0.08, 1.66, 0.75), "green", true)
 			for y: float in [0.26, 0.91, 1.57]:
-				p.box("RetailShelf", bay + Vector3.UP * y, Vector3(shelf_width, 0.07, 0.74), "cream", true)
-				p.box("ShelfLip", bay + Vector3(0, y, 0.38), Vector3(shelf_width, 0.09, 0.04), "red")
+				p.box("RetailShelf", bay + Vector3.UP * y, Vector3(board_width, 0.07, 0.74), "cream", true)
+				p.box("ShelfLip", bay + Vector3(0, y, 0.38), Vector3(board_width, 0.09, 0.04), "red")
 			_loot(layout, "ShelfStock", bay + Vector3(0.65, 1.82, 0), 0.78, preload("res://world/loot_tables/market_snacks.tres"))
 		Use.WORKSHOP:
 			var bench_width := 2.75

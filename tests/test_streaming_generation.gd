@@ -9,6 +9,36 @@ const FINGERPRINT = preload("res://tests/support/chunk_fingerprint.gd")
 const STREETLIGHT_SCENE = preload("res://world/roadside_kit/streetlight.tscn")
 var failures: Array[String] = []
 
+class SiteLoadProbe extends ResourceFormatLoader:
+	const PATH := "res://tests/streaming_load_probe.siteprobe"
+
+	func _recognize_path(path: String, _type: StringName) -> bool:
+		return path == PATH
+
+	func _load(_path: String, _original_path: String, _use_sub_threads: bool, _cache_mode: int) -> Variant:
+		var scene := PackedScene.new()
+		scene.set_meta("loaded_on_main_thread", OS.get_thread_caller_id() == OS.get_main_thread_id())
+		return scene
+
+class HorizonFixture extends "res://world/world_generator.gd":
+	var horizon_waiting := false
+	var release_horizon := false
+
+	func _ready() -> void:
+		profile = WorldProfile.new()
+		field = WorldField.new(42, profile)
+		giant_navigation_map = NavigationServer3D.map_create()
+		NavigationServer3D.map_set_cell_size(giant_navigation_map, 0.275)
+		NavigationServer3D.map_set_active(giant_navigation_map, true)
+		set_process(false)
+
+	func _refresh_horizon(_index: int, _gradual: bool, _source: ChunkGenerator = null) -> void:
+		# Hold the ordinary yield until the real asynchronous navigation bake
+		# finishes and retirement has freed the chunk.
+		horizon_waiting = true
+		while not release_horizon: await get_tree().process_frame
+
+
 func _init() -> void:
 	run.call_deferred()
 
@@ -18,7 +48,11 @@ func check(ok: bool, message: String) -> void:
 		push_error("FAIL: " + message)
 
 func run() -> void:
+	await _check_headless_site_loading()
+	await _check_tree_warmup_recovery()
 	_check_opening_profiles()
+	await _check_rejected_profiles()
+	_check_signed_seeds()
 	var world := TERRAIN_HOST.new()
 	root.add_child(world)
 	current_scene = world
@@ -53,10 +87,80 @@ func run() -> void:
 		await _check_dry_viaduct(world, version)
 	await _check_mountain_navigation(world)
 	await _check_distant_speaker(world)
+	await _check_retirement_during_horizon(world)
 	world.queue_free()
 	await process_frame
 	if failures.is_empty(): print("PASS: sliced generation preserves geometry/collision; current routes, landforms, crossings and streetlights satisfy sampled contracts")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_headless_site_loading() -> void:
+	if DisplayServer.get_name() != "headless": return
+	var loader := SiteLoadProbe.new()
+	ResourceLoader.add_resource_format_loader(loader, true)
+	var result := {}
+	ChunkGenerator._load_site_scene(SiteLoadProbe.PATH, self, result)
+	while result.is_empty(): await process_frame
+	ResourceLoader.remove_resource_format_loader(loader)
+	check(result.scene != null and result.scene.get_meta("loaded_on_main_thread", false),
+		"Headless POI scenes load on the main thread to avoid concurrent dummy renderer allocations")
+
+func _check_signed_seeds() -> void:
+	const GENERATOR = preload("res://world/world_generator.gd")
+	var generator := GENERATOR.new()
+	generator.resolve_seed()
+	var chosen := generator.world_seed
+	generator.resolve_seed()
+	check(chosen != -1 and chosen == generator.world_seed, "The automatic seed is resolved only once")
+	for explicit: int in [-61, -1, 0, 42]:
+		generator.world_seed = explicit
+		generator.resolve_seed()
+		check(generator.world_seed == explicit, "Explicit seed %d is retained" % explicit)
+	generator.free()
+	var world := (load("res://world/main_world.tscn") as PackedScene).instantiate()
+	var actual := world.get_node("WorldGenerator")
+	actual.world_seed = -61
+	world._enter_tree()
+	check(actual.world_seed == -61, "Production opening placement retains an explicit negative seed")
+	world.free()
+
+
+func _check_tree_warmup_recovery() -> void:
+	var host := Node3D.new()
+	root.add_child(host)
+	TreeFall.prepare(host)
+	await process_frame
+	check(TreeFall.preparing, "The first tree warmup is still waiting")
+	host.free()
+	var next := Node3D.new()
+	root.add_child(next)
+	TreeFall.prepare(next)
+	check(await WAIT.until(self, func() -> bool: return TreeFall.prepared and not TreeFall.preparing, 3000), "A new host can finish warmup after the first disappears")
+	next.queue_free()
+	await process_frame
+
+
+func _check_retirement_during_horizon(world: Node3D) -> void:
+	var generator := HorizonFixture.new()
+	generator.restoring_entities = true
+	world.add_child(generator)
+	generator._spawn_band(-3, true)
+	var ready := await WAIT.until(self, func() -> bool:
+		return generator.horizon_waiting and generator.active_chunks[0].node.navigation_ready)
+	check(ready, "A band can finish navigation while horizon work is waiting")
+	if ready:
+		var entry: Dictionary = generator.active_chunks[0]
+		var chunk: ChunkGenerator = entry.node
+		generator.retire_band(entry)
+		await process_frame
+		await process_frame
+		check(not is_instance_valid(chunk), "The published band retires before the horizon resumes")
+		generator.release_horizon = true
+		await process_frame
+		await process_frame
+		check(not generator.building, "A retired horizon source releases the streaming build slot")
+	generator.queue_free()
+	await process_frame
+
 
 func _check_distant_speaker(world: Node3D) -> void:
 	var profile := WorldProfile.new()
@@ -96,6 +200,14 @@ func _check_distant_speaker(world: Node3D) -> void:
 	too_far.z = -band * profile.chunk_length + SlenderSpeakerSpawns.FOREST_MAX_DISTANCE + 1.0
 	generator._spawn_giant_segments(too_far)
 	check(segment not in generator.generated_giant_segments, "An out-of-range pinned band does not consume its encounter")
+	var forest_checks: Array[bool] = []
+	for point: Vector3 in plan.candidates:
+		forest_checks.append(SlenderSpeakerSpawns.forest_valid(generator.field, point))
+	check(true in forest_checks, "The encounter fixture has a valid forest candidate")
+	generator.field.forest_cache.clear()
+	for index in range(forest_checks.size()):
+		check(forest_checks[index] == SlenderSpeakerSpawns.forest_valid(generator.field, plan.candidates[index]),
+			"Evicting forest plans leaves encounter clearance unchanged")
 	generator._spawn_giant_segments(anchor)
 	var giant := get_first_node_in_group("slender_speaker") as SlenderSpeaker
 	check(giant != null and segment in generator.generated_giant_segments, "A real distant giant spawns once from the loaded forest band")
@@ -341,14 +453,14 @@ func _check_streetlight_burst(events: Array[Vector4]) -> void:
 		check(cooldown >= 13.95 and cooldown <= 28.10, "Burst profile cools down for 14–28 seconds (%.2f s)" % cooldown)
 
 func _check_opening_profiles() -> void:
-	var current_profile := WorldProfile.new()
-	check(current_profile.generation_version == WorldProfile.CURRENT_GENERATION and WorldField.new(42, current_profile).stop(0).definition_id == "orientation_shelter", "Current default profile selects the orientation shelter")
-	var sandbox: WorldProfile = load("res://world/cheat_test_profile.gd").new()
-	sandbox.generation_version = WorldProfile.CURRENT_GENERATION
-	sandbox.max_grade = 0.12
-	var production := WorldProfile.new()
-	production.generation_version = WorldProfile.CURRENT_GENERATION
-	production.max_grade = sandbox.max_grade
+	var production := TERRAIN_CONTRACTS.scene_profile(load("res://world/main_world.tscn"))
+	var sandbox := TERRAIN_CONTRACTS.scene_profile(load("res://world/cheat_test_world.tscn"))
+	var demo := TERRAIN_CONTRACTS.scene_profile(load("res://world/demo_world.tscn"))
+	for profile: WorldProfile in [production, sandbox, demo, WorldProfile.new()]:
+		check(profile.generation_version == WorldProfile.CURRENT_GENERATION, "Playable scene profiles use the checkpoint generation")
+		check(profile.validation_error().is_empty(), "Playable scene profiles and the default test/playground profile pass validation")
+	check(WorldField.new(42, production).stop(0).definition_id == "orientation_shelter",
+		"The production profile selects the orientation shelter")
 	var field := WorldField.new(42, sandbox)
 	var reference := WorldField.new(42, production)
 	var site := field.stop(0)
@@ -356,10 +468,38 @@ func _check_opening_profiles() -> void:
 	for local: Vector3 in [Vector3(0, 0, -6), Vector3(0, 0, 30)]:
 		var point: Vector3 = site.building * local
 		var sample := field.surface(point.x, point.z)
-		check(sample.reserved and is_equal_approx(sample.height, -0.08), "Old garage and apron retain recessed terrain backing on v15")
+		check(sample.reserved and is_equal_approx(sample.height, -0.08), "Old garage and apron retain recessed terrain backing")
 	for point: Vector2 in [Vector2(0, -900), Vector2(180, -1200), Vector2(-230, -2100)]:
-		check(field.surface(point.x, point.y) == reference.surface(point.x, point.y), "Sandbox outdoor terrain and appearance match the v15 production profile")
-		check(field.road_frame(-point.y) == reference.road_frame(-point.y), "Sandbox uses the v15 production road route")
+		check(field.surface(point.x, point.y) == reference.surface(point.x, point.y), "Sandbox outdoor terrain and appearance match the production profile")
+		check(field.road_frame(-point.y) == reference.road_frame(-point.y), "Sandbox uses the production road route")
+
+func _check_rejected_profiles() -> void:
+	var profile := TERRAIN_CONTRACTS.profile()
+	profile.terrain_half_width = OffroadSites.MAX_SITE_X - 1.0
+	check(profile.validation_error().begins_with("terrain_half_width"), "A strip that can cut off an off-road site is rejected")
+	profile = TERRAIN_CONTRACTS.profile()
+	profile.stop_jitter = profile.stop_spacing - WorldField.OPENING_STATION
+	check(profile.validation_error().begins_with("stop_spacing"), "Jitter alone can bring a major stop onto the opening footprint")
+	for field_name: String in ["terrain_half_width", "stop_spacing"]:
+		var world := (load("res://world/main_world.tscn") as PackedScene).instantiate()
+		var generator := world.get_node("WorldGenerator")
+		profile = generator.profile.duplicate()
+		generator.profile = profile
+		generator.world_seed = 42
+		if field_name == "terrain_half_width":
+			profile.terrain_half_width = 100.0
+		else:
+			profile.stop_spacing = 1.0
+			profile.stop_jitter = 0.0
+		check(profile.validation_error().begins_with(field_name), "Profile validation rejects " + field_name)
+		var print_errors := Engine.print_error_messages
+		Engine.print_error_messages = false
+		root.add_child(world)
+		Engine.print_error_messages = print_errors
+		check(generator.profile_error.begins_with(field_name), "Startup reports the invalid profile field")
+		check(generator.field == null and generator.active_chunks.is_empty(), "Rejected profile generates no terrain")
+		check(not await world.wait_for_play(0) and not world.restore_result.ok, "Rejected profile leaves the world unplayable")
+		world.free()
 
 func _check_crossing_chunk(world: Node3D, version: int) -> void:
 	var field := WorldField.new(42, TERRAIN_CONTRACTS.profile(version))

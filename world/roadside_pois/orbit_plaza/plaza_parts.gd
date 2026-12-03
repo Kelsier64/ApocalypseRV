@@ -14,6 +14,7 @@ var body := StaticBody3D.new()
 var draw: bool
 var batches := {}
 var sign_materials := {}
+var round_shapes := {}
 
 func _init(visuals: Node3D, collisions: Node3D, enabled: bool) -> void:
 	layer = visuals
@@ -27,18 +28,31 @@ func frame(at: Vector3, yaw := 0.0) -> void:
 func box(at: Vector3, size: Vector3, coat: String, solid := false, angles := Vector3.ZERO) -> void:
 	var pose := origin * Transform3D(Basis.from_euler(angles), at)
 	if draw: _batch("box", coat, pose, size)
-	if solid: _collider(pose, size)
+	if solid: _box_collider(pose, size)
 
-func cylinder(at: Vector3, diameter: float, height: float, coat: String, angles := Vector3.ZERO) -> void:
-	if draw:
-		_batch("round", coat, origin * Transform3D(Basis.from_euler(angles), at), Vector3(diameter, height, diameter))
+func cylinder(at: Vector3, diameter: float, height: float, coat: String, solid := false, angles := Vector3.ZERO) -> void:
+	var pose := origin * Transform3D(Basis.from_euler(angles), at)
+	if draw: _batch("round", coat, pose, Vector3(diameter, height, diameter))
+	if solid:
+		var size := Vector2(diameter, height)
+		# The neighbouring chunk bake reads concave faces from static shapes.
+		if not round_shapes.has(size):
+			var mesh := _round_mesh()
+			mesh.top_radius = diameter * 0.5
+			mesh.bottom_radius = diameter * 0.5
+			mesh.height = height
+			round_shapes[size] = mesh.create_trimesh_shape()
+		_collider(pose, round_shapes[size])
 
-func block(at: Vector3, size: Vector3) -> void:
-	_collider(origin * Transform3D(Basis.IDENTITY, at), size)
+func block(at: Vector3, size: Vector3, basis := Basis.IDENTITY) -> void:
+	_box_collider(origin * Transform3D(basis, at), size)
 
-func _collider(pose: Transform3D, size: Vector3) -> void:
+func _box_collider(pose: Transform3D, size: Vector3) -> void:
 	var shape := BoxShape3D.new()
 	shape.size = size
+	_collider(pose, shape)
+
+func _collider(pose: Transform3D, shape: Shape3D) -> void:
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	collider.transform = pose
@@ -76,11 +90,7 @@ func flush() -> void:
 		if form == "box":
 			mesh = BoxMesh.new()
 		else:
-			var tube := CylinderMesh.new()
-			tube.radial_segments = 16
-			tube.rings = 0
-			tube.height = 1
-			mesh = tube
+			mesh = _round_mesh()
 		var mat := ShaderMaterial.new()
 		mat.shader = FINISH
 		mat.set_shader_parameter("pigment", Color(COLORS[coat]))
@@ -97,3 +107,10 @@ func flush() -> void:
 		batch.multimesh = multi
 		layer.add_child(batch)
 	batches.clear()
+
+func _round_mesh() -> CylinderMesh:
+	var mesh := CylinderMesh.new()
+	mesh.radial_segments = 16
+	mesh.rings = 0
+	mesh.height = 1
+	return mesh

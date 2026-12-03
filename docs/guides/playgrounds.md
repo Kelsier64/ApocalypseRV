@@ -4,7 +4,7 @@ See the [system docs](../README.md#systems) for features and integration status 
 
 ## Playground controls in the Esc menu
 
-Newer playgrounds start in the state under review and use production controls. Use the mouse on the **Playground** tab in the Esc menu to select or restart a scenario, play or trigger an event, tune values, or inspect live readings. The tab explains its controls. This guide lists the scenes, purposes, and scenarios. See the [godot-playgrounds skill](../../.claude/skills/godot-playgrounds/SKILL.md) for authoring rules.
+Newer playgrounds start in the state under review and use production controls. Use the mouse on the **Playground** tab in the Esc menu to select or restart a scenario, play or trigger an event, tune values, or inspect live readings. The tab explains its controls. This guide lists the scenes, purposes, and scenarios. See the playground authoring skill for [Claude](../../.claude/skills/godot-playgrounds/SKILL.md) or [Codex](../../.codex/skills/apocalypse-rv-playgrounds/SKILL.md).
 
 Playgrounds using the new controls include [rv_audio_playground](../../tests/playgrounds/rv_audio_playground.tscn), [monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn), [footstep_playground](../../tests/playgrounds/footstep_playground.tscn), [ambience_playground](../../tests/playgrounds/ambience_playground.tscn), [weather_playground](../../tests/playgrounds/weather_playground.tscn), [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) (reception, word-bank broadcasts, microphone replies, and captions), and [terrain_playground](../../tests/playgrounds/terrain_playground.tscn) (six landforms, rivers, and dry valleys). Older playgrounds use F-key shortcuts that differ from the main world. Convert them as needed.
 
@@ -455,7 +455,7 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/mountain-uphill.log re
 uv run scripts/agent/launch-godot.py -- --log-file .godot/mountain-downhill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=4950 --to=5170 --driver-view --keep-open
 ```
 
-The nine roadside modules are editable scenes. See the [roadside kit](../../world/roadside_kit/README.md).
+The roadside modules are editable scenes. See the [roadside kit](../../world/roadside_kit/README.md).
 
 <a id="section-5"></a>
 

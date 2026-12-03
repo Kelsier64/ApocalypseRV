@@ -148,10 +148,10 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
 	return true
 
-func bind_player(player: CharacterBody3D) -> void:
+func bind_player(player: CharacterBody3D, field: WorldField, site_seed: int, entry_count: int) -> void:
 	var rules := profile.content_rules
 	if rules == null or rules.encounter_rates.is_empty():
-		BlackApparitionEncounter.attach_interior(self, player)
+		BlackApparitionEncounter.attach_interior(self, player, field, site_seed, entry_count)
 		return
 	for actor in entities.get_children():
 		if actor is BlackApparition: actor.bind_bunker_player(player, self)

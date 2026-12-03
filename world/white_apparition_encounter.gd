@@ -10,6 +10,10 @@ const APPARITION_SCENE := preload("res://enemies/white_apparition/white_appariti
 @onready var clock := world.get_node("WorldClock") as WorldClock
 
 var _apparition: WhiteApparition
+var _rng: RandomNumberGenerator
+
+func _ready() -> void:
+	_rng = generator.field.rng_for(0, "white_apparition")
 
 func _physics_process(_delta: float) -> void:
 	if instances.busy or not instances.active_id.is_empty():
@@ -23,7 +27,7 @@ func _physics_process(_delta: float) -> void:
 		var container := WorldEntities.get_container(world)
 		_apparition = APPARITION_SCENE.instantiate() as WhiteApparition
 		container.add_child(_apparition)
-	_apparition.configure(player, clock)
+	_apparition.configure(player, clock, _rng)
 	_apparition.set_physics_process(true)
 
 func _outdoor_player_available(player: Node3D) -> bool:

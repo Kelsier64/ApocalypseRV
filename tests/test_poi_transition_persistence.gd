@@ -4,12 +4,16 @@ const PLAYER := preload("res://player/player.tscn")
 const SCRAP := preload("res://props/scrap.tscn")
 const MEGASHELTER := preload("res://tests/support/megashelter_interior_contracts.gd")
 const CHAIN := preload("res://tests/support/megashelter_chain_contracts.gd")
+const CAPTION_LAYOUT := preload("res://tests/support/broadcast_caption_layout.gd")
 
 class SmallInterior extends PoiInterior:
 	func _init() -> void:
 		room_count = 2
 		target_floors = 1
 		populate_content = false
+
+class SeedSource extends Node:
+	var field: WorldField
 
 var failures: Array[String] = []
 var arena: Node3D
@@ -56,7 +60,7 @@ func _enter(id: String, seed_value := 913) -> bool:
 func _check_local_black_apparition() -> void:
 	# Seed 2 generates two apparitions. Keep the player inactive while comparing snapshots.
 	manager.interior_factory = Callable()
-	var id := "black-apparition-transition"
+	var id := "placed-apparition-transition"
 	const SEED := 2
 	if not await _enter(id, SEED): return
 	var inside := manager.interior
@@ -77,6 +81,93 @@ func _check_local_black_apparition() -> void:
 	await manager.leave()
 	await _retired("black apparition interior revisit")
 
+func _check_timed_black_apparition() -> void:
+	# Megashelters use the timed encounter while bunkers preplace their apparitions.
+	building.set_meta("poi_interior_profile", &"megashelter")
+	var factory := func():
+		var room := PoiInterior.new()
+		room.populate_content = false
+		return room
+	var generator := SeedSource.new()
+	generator.name = "WorldGenerator"
+	arena.add_child(generator)
+	var runs: Array[Array] = []
+	for world_seed in [42, 42, 45]:
+		if not runs.is_empty():
+			manager.free()
+			manager = PoiInstanceManager.new()
+			manager.name = "PoiInstances"
+			arena.add_child(manager)
+		manager.interior_factory = factory
+		generator.field = WorldField.new(world_seed)
+		# A visit to a different site with the same interior seed must not advance this site's stream.
+		if runs.is_empty() and await _enter("other-apparition-site"):
+			await manager.leave()
+			await _retired("other apparition site exit")
+		var first := await _visit_black_apparition()
+		var second := await _visit_black_apparition()
+		runs.append([first, second])
+	generator.free()
+	building.remove_meta("poi_interior_profile")
+	check(runs[0][0].delay != runs[0][1].delay, "Re-entering the same Megashelter rolls a different first delay")
+	check(runs[0] == runs[1], "The same world seed reproduces the delay and position for each Megashelter entry")
+	check(runs[0][0].delay != runs[2][0].delay,
+		"Changing the world seed varies the first indoor apparition delay (%s vs %s)" % [runs[0][0].delay, runs[2][0].delay])
+	check(runs[0][0].point != runs[2][0].point or runs[0][1].point != runs[2][1].point,
+		"Changing the world seed varies indoor apparition positions across visits (%s vs %s)" % [runs[0], runs[2]])
+
+func _visit_black_apparition() -> Dictionary:
+	var id := "black-apparition-transition"
+	var sample := {"delay": NAN, "point": Vector3.INF}
+	if not await _enter(id): return sample
+	var inside := manager.interior
+	var encounter := inside.get_node_or_null("BlackApparitionEncounter") as BlackApparitionEncounter
+	check(encounter != null, "A real Megashelter entry attaches its local black apparition encounter")
+	var actor: BlackApparition
+	if encounter != null:
+		encounter.set_physics_process(false)
+		player.process_mode = Node.PROCESS_MODE_INHERIT
+		player.set_physics_process(false)
+		sample = await _sample_local_black_apparition(inside, encounter)
+		actor = encounter._actor
+		check(is_instance_valid(actor), "Megashelter can refresh a black apparition through its normal delay")
+		if is_instance_valid(actor):
+			check(actor.get_parent() == encounter and WorldEntities.same_world(inside, actor), "Black apparition belongs to the Megashelter's local World3D")
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	await manager.leave()
+	await _retired("black apparition interior exit")
+	check(manager.state == PoiInstanceManager.State.OUTDOOR and not is_instance_valid(encounter) and not is_instance_valid(actor), "Leaving the Megashelter retires the encounter and its apparition")
+	var saved: Dictionary = manager.saved_instances.get(id, {})
+	check(not saved.is_empty() and saved.actors.is_empty(), "The transient apparition is absent from the Megashelter save")
+	return sample
+
+func _sample_local_black_apparition(inside: PoiInterior, encounter: BlackApparitionEncounter) -> Dictionary:
+	encounter._physics_process(0.0)
+	var delay := encounter._delay
+	var camera := player.get_node("Camera3D") as Camera3D
+	for room_index in inside.rooms.size():
+		player.global_position = inside.navigation_anchor(room_index)
+		for heading: Vector3 in [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]:
+			camera.look_at(camera.global_position + heading)
+			await physics_frame
+			encounter._physics_process(encounter._delay)
+			if is_instance_valid(encounter._actor):
+				return {"delay": delay, "point": encounter._actor.global_position}
+	return {"delay": delay, "point": Vector3.INF}
+
+func _check_caption_composition() -> void:
+	var settings := root.get_node("GameSettings")
+	var saved: bool = settings.get_setting(&"captions")
+	settings.set_setting(&"captions", true, false)
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	player.set_physics_process(false)
+	var radio := CAPTION_LAYOUT.start_carried_radio(player)
+	check(radio != null and radio.get_viewport() == manager.viewport, "Bunker player carries a radio in the interior viewport")
+	if radio != null:
+		await CAPTION_LAYOUT.verify(player, radio._speaker, check, manager)
+		player.consume_active_item()
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	settings.set_setting(&"captions", saved, false)
 
 func _check_exploration_map() -> void:
 	var inside := manager.interior
@@ -125,6 +216,7 @@ func _case(mode: String) -> void:
 	var id := "exit-" + mode
 	player.survival.restore({"hunger": 0.0, "starvation_elapsed": 2.75, "san": -13.5})
 	if not await _enter(id): return
+	if mode == "cancel": await _check_caption_composition()
 	var room := manager.interior
 	var picked := _add_scrap(id + "-picked-first")
 	var remaining := _add_scrap(id + "-remaining-first")
@@ -265,6 +357,7 @@ func _run() -> void:
 	manager.transition_timeout_ms = 60000
 	await _check_blocked_return()
 	await _check_local_black_apparition()
+	await _check_timed_black_apparition()
 	await MEGASHELTER.run(self, arena, manager, player, check)
 	await _retired("megashelter exit")
 	await CHAIN.run(self, arena, manager, player, check)

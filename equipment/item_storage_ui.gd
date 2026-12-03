@@ -107,12 +107,12 @@ func _add_item_button(item: Dictionary, index: int, deposit: bool) -> void:
 	if not deposit and not user.can_use_hands(2 if item.is_large else 1):
 		button.disabled = true
 		button.text += " | Arms unavailable"
-	# Bind a snapshot too: a stale button must never transfer a different item.
-	var expected := item.duplicate(true)
+	# Durability can change while a button still represents the same item.
+	var expected_id: String = item.state.id
 	button.pressed.connect(func():
 		if not is_instance_valid(user) or not is_instance_valid(rv) or not get_parent().can_operate(): return
 		var source: Array = user.inventory.items if deposit else rv.stored_items
-		if index >= source.size() or source[index] != expected:
+		if index >= source.size() or source[index].state.id != expected_id:
 			feedback.text = "Items changed. Select again."
 		else:
 			var okay: bool = rv.store_player_item(user, index) if deposit else rv.take_stored_item(user, index)

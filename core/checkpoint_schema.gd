@@ -59,7 +59,10 @@ static func profile_error(data: Dictionary) -> String:
 	if data.narrow_width > data.road_width: return "profile.narrow_width"
 	if data.region_transition > data.region_length: return "profile.region_transition"
 	if data.stop_jitter * 2 >= data.stop_spacing: return "profile.stop_jitter"
-	return ""
+	var profile := WorldProfile.new()
+	for key in data: profile.set(key, data[key])
+	var geometry_error := profile.validation_error()
+	return "" if geometry_error.is_empty() else "profile." + geometry_error
 
 static func tutorial_error(value: Variant) -> String:
 	return preload("res://world/tutorial_shelter/orientation_controller.gd").validation_error(value)

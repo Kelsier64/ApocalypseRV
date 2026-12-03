@@ -9,6 +9,7 @@ from pathlib import Path
 
 from docs_check import check_docs
 from edit_policy import WORLD_TEXT, game_file
+from skill_sync import INPUTS as SKILL_INPUTS, TOOLS as SKILL_TOOLS, check_skills
 from tooling import git, git_paths, utf8_console
 
 TOKEN = re.compile(r"""(?:[^ \t\r\n;&|"'<>]+|"[^"]*"|'[^']*')+|[;&|\r\n]+""")
@@ -62,7 +63,7 @@ def worktrees_with_commits(command, cwd):
 
 
 def staged_paths(root):
-    return git_paths(root, "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=ACMRT")
+    return git_paths(root, "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=ACDMRT")
 
 
 def worktree_paths(root, commit_args, additions):
@@ -72,7 +73,7 @@ def worktree_paths(root, commit_args, additions):
         if specs:
             pending.update(git_paths(root, "ls-files", "--modified", "--", *specs))
     if any(arg == "--all" or re.fullmatch(r"-[a-zA-Z]*a[a-zA-Z]*", arg) for arg in commit_args):
-        pending.update(git_paths(root, "diff", "--name-only", "--diff-filter=ACMRT"))
+        pending.update(git_paths(root, "diff", "--name-only", "--no-renames", "--diff-filter=ACDMRT"))
     for directory, args in additions:
         if not args:
             continue
@@ -125,20 +126,23 @@ def shared_rule_warnings(root, files, read, pending):
 
 
 def check_staged(root, pending):
-    files = staged_paths(root) | pending
+    changed = staged_paths(root) | pending
     index = git_paths(root, "ls-files", "--cached")
     deleted = {name for name in pending if not (root / name).exists()}
-    files -= deleted
     visible = (index | pending) - deleted
+    files = changed & visible
     blocked, warnings = [], []
 
     def exists(name):
         return name == "." or name in visible or any(path.startswith(name + "/") for path in visible)
 
-    def read(name):
+    def read_bytes(name):
         if name in pending:
-            return (root / name).read_text(encoding="utf-8-sig", errors="replace")
-        return staged_bytes(root, name).decode("utf-8-sig", errors="replace")
+            return (root / name).read_bytes()
+        return staged_bytes(root, name)
+
+    def read(name):
+        return read_bytes(name).decode("utf-8-sig", errors="replace")
 
     for name in sorted(files):
         if name.startswith(".godot/") or BACKUP.search(name):
@@ -167,6 +171,8 @@ def check_staged(root, pending):
     doc_files = {name for name in files if name.lower().endswith(".md") or name.startswith("docs/")}
     _, doc_problems = check_docs(doc_files, exists, read, explicit=True)
     blocked.extend(doc_problems)
+    if changed & SKILL_TOOLS or any(name.startswith(SKILL_INPUTS) for name in changed):
+        blocked.extend(check_skills(visible, read_bytes))
     warnings.extend(shared_rule_warnings(root, files, read, pending))
     return len(files), blocked, warnings
 

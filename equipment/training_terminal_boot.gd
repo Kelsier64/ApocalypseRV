@@ -31,6 +31,12 @@ static func advance(state: Dictionary, delta: float) -> bool:
 	state.dock_locked = false
 	return true
 
+static func valid_progress(state: Dictionary) -> bool:
+	var elapsed: Variant = state.get("boot_elapsed")
+	if not (elapsed is float or elapsed is int) or not is_finite(elapsed) or elapsed < 0.0 or elapsed > DURATION: return false
+	if not state.boot_started and elapsed != 0.0: return false
+	return state.initialized == (state.boot_started and elapsed == DURATION) and state.dock_locked == not state.initialized
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var background := ColorRect.new()

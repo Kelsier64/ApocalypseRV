@@ -22,8 +22,13 @@ static func attachment_delta(previous: Transform3D, current: Transform3D, point:
 
 static func point_velocity(rv: Node3D, point: Vector3) -> Vector3:
 	if rv is RigidBody3D:
-		return rv.linear_velocity + rv.angular_velocity.cross(point - rv.global_position)
+		return rv.linear_velocity + rv.angular_velocity.cross(point - mass_center(rv))
 	return Vector3.ZERO
+
+static func mass_center(body: RigidBody3D) -> Vector3:
+	if body.center_of_mass_mode == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM:
+		return body.global_transform * body.center_of_mass
+	return body.global_position
 
 ## Only transfer over an actual roof with enough room for the complete capsule.
 ## A clear ray alone is insufficient: the body sweep must also fit.

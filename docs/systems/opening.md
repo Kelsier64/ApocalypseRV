@@ -110,7 +110,7 @@ The guide records optional work. The departure sensor checks the original RV's a
 
 ### Manual Unlock
 
-`OrientationRecovery.unlock_manual` updates live instances of the designated terminal, including held presentations, and the matching records in the player inventory, vehicle storage, dormant items, and saved interiors. It updates the unlock and completion fields while retaining identity, charge, and boot state.
+`OrientationRecovery.unlock_manual` updates live instances of the designated terminal, including held presentations, and the matching records in the player inventory, vehicle storage, dormant items, retired outdoor sites, and saved interiors. It updates the unlock and completion fields while retaining identity, charge, and boot state.
 
 The training pages and searchable field manual use the shared terminal components. [Training terminal UI](../../equipment/training_terminal_ui.gd) · [Shared components](economy.md#terminal-ui)
 

@@ -31,6 +31,10 @@ var low_pass: AudioEffectLowPassFilter
 var voices: Array[AudioStreamPlayer] = []
 var listener: Node3D
 
+func _enter_tree() -> void:
+	# A staged checkpoint world retains these players when its nodes move.
+	for voice in voices: voice.play.call_deferred()
+
 func _ready() -> void:
 	profile = clock.atmosphere
 	near_cover = RainCover.new(profile.cover_near_cell)

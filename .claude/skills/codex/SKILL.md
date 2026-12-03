@@ -75,5 +75,6 @@ After a write task lands on `main`, its PR merges, or the task is abandoned, run
 ## Troubleshooting
 
 - `codex-task: Codex CLI not found`: the user must install or open the Codex desktop app once.
-- Sign-in or quota errors in the log: the user fixes them in the Codex app.
+- Sign-in errors in the log: the user fixes them in the Codex app.
+- Quota (usage limit) error in the log: tell the user, take the reset time from the error (fall back to 5 hours), call `request_keep_awake`, and schedule a one-shot `CronCreate` at the reset plus 5 minutes. On wake, resume the run with the same `--topic` and `--landing`, `--resume <session id>` and a new `--out-dir`; past 150k tokens, start a fresh run whose brief quotes the progress so far. The user's approval of the task covers this resume. This session and the app must stay open. The runner does not detect the error yet: record its exact text here the first time it appears, so `codex-task.py` can learn to parse it.
 - A sandbox or approval denial in the report: tell the user the exact command. Never add `--dangerously-bypass-approvals-and-sandbox`.

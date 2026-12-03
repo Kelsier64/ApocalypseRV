@@ -28,19 +28,3 @@ static func valid(value: Variant, allow_empty: bool = true) -> bool:
 	if not value.has_all(["id", "model", "health"]) or not value.id is String or value.id.is_empty() or not value.model is String: return false
 	var spec := definition_for(value.model)
 	return spec != null and (value.health is float or value.health is int) and is_finite(float(value.health)) and value.health >= 0.0 and value.health <= spec.max_health
-
-static func unique_ids(data: Dictionary) -> bool:
-	var seen := {}
-	return _collect_engine_ids(data, seen)
-static func _collect_engine_ids(value: Variant, seen: Dictionary) -> bool:
-	if value is Array:
-		for child in value:
-			if not _collect_engine_ids(child, seen): return false
-	elif value is Dictionary:
-		for key in value:
-			var child: Variant = value[key]
-			if key in ["engine", "engine_item"] and child is Dictionary and not child.is_empty():
-				if not EngineState.valid(child, false) or seen.has(child.id): return false
-				seen[child.id] = true
-			elif not _collect_engine_ids(child, seen): return false
-	return true

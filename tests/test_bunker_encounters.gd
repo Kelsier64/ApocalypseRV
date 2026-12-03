@@ -91,7 +91,7 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 	check(encountered == expected, "Seed %d spawns all %d successful rolls, got %d" % [seed_value, expected, encountered])
 	var player := CharacterBody3D.new()
 	inside.add_child(player)
-	inside.bind_player(player)
+	inside.bind_player(player, null, int(inside.layout.seed), 1)
 	check(not inside.has_node("BlackApparitionEncounter"), "Bunkers omit the apparition timer")
 	player.free()
 	missed_all = missed_all or expected == 0

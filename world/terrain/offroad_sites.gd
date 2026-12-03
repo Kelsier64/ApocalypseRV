@@ -5,6 +5,7 @@ class_name OffroadSites
 const CELL_LENGTH := 900.0
 const CELL_WIDTH := 300.0
 const COLUMNS := 3
+const MAX_SITE_X := 440.0
 const WALK_MARGIN := 3.0
 const BLEND_MARGIN := 16.0
 const ROAD_CLEARANCE := 25.0
@@ -64,7 +65,7 @@ static func _plan_site(field: WorldField, row: int, column: int, megashelter: bo
 		# The complete terrain blend stays inside its cell and the collision strip.
 		var influence := local_site_bounds.grow(WALK_MARGIN + BLEND_MARGIN + 1.0)
 		var envelope: AABB = building * influence
-		if envelope.position.x < maxf(-440.0, x_min) or envelope.end.x > minf(440.0, x_max): continue
+		if envelope.position.x < maxf(-MAX_SITE_X, x_min) or envelope.end.x > minf(MAX_SITE_X, x_max): continue
 		if envelope.position.z < -s_min - cell_length or envelope.end.z > -s_min: continue
 		if megashelter and not _terrain_clear(field, building, local_site_bounds.grow(4.0), MEGASHELTER_MAX_RELIEF): continue
 		if not _environment_clear(field, building, influence): continue

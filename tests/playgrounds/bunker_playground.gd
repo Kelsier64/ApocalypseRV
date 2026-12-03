@@ -21,11 +21,11 @@ const HAZARD_VISITS := {
 const ENCOUNTER_BEHAVIOR := "Encounter behavior"
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const FURNITURE_ROOMS := {
-	"Hall 01 Â· Command": "hall_01",
-	"Hall 02 Â· Mechanical and filtration": "hall_02",
-	"Hall 03 Â· Evacuation living area": "hall_03",
-	"Large 01 Â· Storage": "large_01",
-	"Large 02 Â· Repair workshop": "large_02",
+	"Hall 01 · Command": "hall_01",
+	"Hall 02 · Mechanical and filtration": "hall_02",
+	"Hall 03 · Evacuation living area": "hall_03",
+	"Large 01 · Storage": "large_01",
+	"Large 02 · Repair workshop": "large_02",
 }
 const SEED_META := &"bunker_playground_seed"
 
@@ -161,7 +161,7 @@ func _ready() -> void:
 		_inspect_room(first_room)
 	else:
 		_equip_flashlight()
-		inside.bind_player(player)
+		inside.bind_player(player, null, seed_value, 1)
 	print("BUNKER_PLAYGROUND: %s seed=%d" % [scenario, seed_value])
 	if "--replay" in OS.get_cmdline_user_args(): _replay.call_deferred()
 

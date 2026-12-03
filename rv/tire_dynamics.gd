@@ -1,7 +1,7 @@
 extends RefCounted
 class_name TireDynamics
 ## A flat is condition == 0, shared with the existing wheel item/save/repair state.
-const NAMES := ["Front left", "Front right", "Rear left", "Rear right"]
+const NAMES := ["Front right", "Front left", "Rear right", "Rear left"]
 
 static func visual_scale(radius: float, width: float) -> Vector3:
 	# Shared visual is authored with its axle along X, radius 0.5 m and width 0.4 m.

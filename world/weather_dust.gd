@@ -51,6 +51,10 @@ var flow := Vector3.ZERO
 var simulation_time := 0.0
 var visible_particles := 0
 
+func _enter_tree() -> void:
+	if is_instance_valid(rain):
+		rain.shelter_materials.append_array(materials)
+
 func _ready() -> void:
 	var noise := NoiseTexture2D.new()
 	noise.seamless = true

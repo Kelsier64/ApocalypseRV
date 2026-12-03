@@ -13,6 +13,7 @@ var last_error := ""
 var interior_factory: Callable
 var busy := false
 var saved_instances: Dictionary = {}
+var _entry_counts: Dictionary[String, int] = {}
 var stream_anchor := Vector3.ZERO
 var active_title: String = "MAINTENANCE"
 var _player: Node3D
@@ -204,7 +205,10 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 	_player.exit_ui_mode()
 	busy = false
 	state = State.INDOOR
-	interior.bind_player(_player as CharacterBody3D)
+	var generator := get_parent().get_node_or_null("WorldGenerator")
+	var entry_count: int = _entry_counts.get(active_id, 0) + 1
+	_entry_counts[active_id] = entry_count
+	interior.bind_player(_player as CharacterBody3D, generator.field if generator != null else null, seed_value, entry_count)
 	_status.text = ""
 	print("POI ENTER: ", active_id, " rooms=", interior.rooms.size())
 

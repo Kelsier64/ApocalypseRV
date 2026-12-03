@@ -1,4 +1,3 @@
-class_name MonsterCabinRoute
 extends RefCounted
 ## A small RV-local walking graph. Queries use the actor's actual capsule;
 ## waypoints follow the vehicle, and moving/removing equipment invalidates on refresh.
