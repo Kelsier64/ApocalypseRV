@@ -799,9 +799,8 @@ func _installed_position(device: Node3D) -> Vector3:
 
 func set_gear(next: int) -> bool:
 	next = clampi(next, -1, 4)
-	if next < 0 and linear_velocity.length() > 0.5:
-		return false
-	if gear < 0 and next > 0 and linear_velocity.length() > 0.5:
+	var forward_speed := -linear_velocity.dot(global_basis.z.normalized())
+	if (next < 0 and forward_speed > 0.5) or (next > 0 and forward_speed < -0.5):
 		return false
 	if gear != next: _cue("gear", LEVER_POSITION)
 	gear = next

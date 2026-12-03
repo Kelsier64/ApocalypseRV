@@ -150,6 +150,18 @@ func check_instrument_cluster(rv: Chassis, world: Node3D) -> void:
 	rv.energy.generated_rate = generation_before
 	settle_instruments(cluster, rv)
 
+func check_direction_shifts(rv: Chassis) -> void:
+	var previous_gear := rv.gear
+	for direction in [-1, 1]:
+		rv.linear_velocity = Vector3.ZERO
+		check(rv.set_gear(direction), "A stopped RV can select either drive direction")
+		rv.linear_velocity = -rv.global_basis.z * (2.0 * direction)
+		check(not rv.set_gear(-direction) and rv.gear == direction, "Direct shift against motion is rejected")
+		check(rv.set_gear(0) and not rv.set_gear(-direction) and rv.gear == 0, "Neutral is available but cannot bypass the direction interlock")
+		check(rv.set_gear(direction), "RV can reselect a gear that matches its travel direction")
+	rv.linear_velocity = Vector3.ZERO
+	rv.set_gear(previous_gear)
+
 func check_fuel_exhaustion(rv: Chassis) -> void:
 	var fuel_before := rv.current_fuel
 	var debit := 0.01
@@ -306,6 +318,7 @@ func _run() -> void:
 		rv._update_wheel_condition(slot)
 		break
 	check_fuel_exhaustion(rv)
+	check_direction_shifts(rv)
 	check_engine_rpm(rv)
 	check_instrument_cluster(rv, world)
 	check(not rv.has_node("Generator"), "Charging needs no portable generator")
