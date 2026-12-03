@@ -135,6 +135,7 @@ func _run() -> void:
 	check(restored_scrapper != null and restored_shelf != null and restored_scrapper.mount_support == restored_shelf and restored_shelf.mount_support == wall, "Outdoor revisit retains fixed Item support chain")
 	await _exercise_ground_dormancy(world, streamer)
 	await _exercise_walk_in_dormancy(world, streamer)
+	await _exercise_cross_seam_salvage(world)
 	await _exercise_queue_replace(world)
 	world.free()
 	if failures.is_empty(): print("PASS: unified Item state, ownership, support graph and wall-loss persistence")
@@ -216,6 +217,51 @@ func _exercise_walk_in_dormancy(world: Node3D, streamer: Node3D) -> void:
 	check(restored != null and restored.is_fixed and restored.mount_support == new_ground,
 		"Ordinary walk-in streaming restores the Item to the rebuilt terrain anchor")
 	check(await wait.navigation_ready(self, [revisited]), "Revisited walk-in publishes navigation")
+
+
+func _exercise_cross_seam_salvage(world: Node3D) -> void:
+	var first_pose := Transform3D.IDENTITY
+	var cargo_scene := preload("res://props/scavenge_loot/circuit_board_rack.tscn")
+	for owner_first: bool in [true, false]:
+		var streamer := StreamingFixture.new()
+		world.add_child(streamer)
+		streamer.set_meta("entity_domain", true)
+		streamer.field = WorldField.new(42, streamer.profile)
+		var site: Dictionary = streamer.field.minor_site(8)
+		var owner := floori(float(site.s) / streamer.profile.chunk_length)
+		var neighbour := owner - 1
+		var container := WorldEntities.get_container(streamer)
+		for index: int in ([owner, neighbour] if owner_first else [neighbour, owner]):
+			var chunk := ChunkGenerator.new()
+			chunk.field = streamer.field
+			chunk.band = index
+			streamer.add_child(chunk)
+			await chunk._build_ground(false)
+			if index == owner:
+				var building := chunk._build_site(site, POISpawner.new())
+				var marker := building.get_node("LootSpawns/Supply0") as PoiLootPoint
+				# Force the bulky result at the real seed-42 marker, which
+				# otherwise rolls a small item that does not use floor probes.
+				marker.loot_table = null
+				marker.candidates.assign([cargo_scene])
+				marker.spawn_chance = 1.0
+			streamer.active_chunks.append({"index": index, "node": chunk})
+			await physics_frame
+			await physics_frame
+			streamer._activate_walk_in_sites()
+			if owner_first and index == owner:
+				check(not streamer.outdoor_sites.has(site.id) and container.get_child_count() == 0,
+					"An owner built first waits for the cross-seam salvage floor")
+		var cargos := container.get_children().filter(func(node: Node) -> bool:
+			return node.scene_file_path == cargo_scene.resource_path)
+		check(streamer.outdoor_sites.has(site.id) and cargos.size() == 1,
+			"Either streaming order generates one copy of the rolled bulky salvage")
+		if cargos.size() == 1:
+			var pose: Transform3D = cargos[0].global_transform
+			if owner_first: first_pose = pose
+			else: check(pose.is_equal_approx(first_pose), "The same roll lands on the same floor in either load order")
+		streamer.free()
+		await physics_frame
 
 
 func _exercise_monster_persistence(world: Node3D) -> void:

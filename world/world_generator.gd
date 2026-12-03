@@ -84,6 +84,12 @@ func _process(delta: float) -> void:
 	_bind_giants()
 	if not restoring_entities: _spawn_giant_segments(anchor)
 	var pinned := protected_bands(anchor)
+	if not restoring_entities:
+		for entry in active_chunks:
+			if entry.index < current - profile.chunks_behind or entry.index > current + profile.chunks_ahead: continue
+			for required: Array in entry.node.walk_in_support_bands.values():
+				for band: int in required:
+					if band not in pinned: pinned.append(band)
 	var lookahead := _forest_lookahead_band(anchor, current) if not restoring_entities else -1
 	if not building:
 		for index in pinned:
@@ -106,9 +112,11 @@ func _process(delta: float) -> void:
 		if in_window and not restoring_entities and entry.node.actors_deferred:
 			entry.node.activate_deferred_actors(entry.index not in generated_bands)
 			if entry.index not in generated_bands: generated_bands.append(entry.index)
+			_activate_walk_in_sites()
 			restore_dormant_items(entry.index)
 		elif not in_window and entry.index not in pinned and entry.index != lookahead:
 			retire_band(entry)
+	_activate_walk_in_sites()
 	_cleanup_timer -= delta
 	if _cleanup_timer <= 0.0:
 		_cleanup_timer = 0.5
@@ -159,7 +167,6 @@ func _spawn_band(index: int, gradual: bool = false, defer_actors: bool = false) 
 	chunk.actors_deferred = defer_actors or (restoring_entities and index not in generated_bands)
 	add_child(chunk)
 	chunk.set_meta("skip_actors", restoring_entities or index in generated_bands)
-	chunk.set_meta("skip_walk_in", restoring_entities)
 	if index == -1:
 		if rear_wreck_layout.is_empty():
 			chunk.field = field
@@ -176,11 +183,11 @@ func _spawn_band(index: int, gradual: bool = false, defer_actors: bool = false) 
 				if child is Node3D and child.get_meta("poi_id", "") == site.id:
 					start_run.bind_shelter(child, site)
 					break
-	if not chunk.actors_deferred:
-		if not restoring_entities: restore_dormant_items(index)
-		if index not in generated_bands: generated_bands.append(index)
+	if not chunk.actors_deferred and index not in generated_bands: generated_bands.append(index)
 	active_chunks.append({"node": chunk, "index": index, "start_z": -index * profile.chunk_length, "end_z": -(index + 1) * profile.chunk_length})
 	active_chunks.sort_custom(func(a, b): return int(a.index) < int(b.index))
+	_activate_walk_in_sites()
+	if not restoring_entities and not chunk.actors_deferred: restore_dormant_items(index)
 	var build_ms := chunk.build_ms
 	var max_slice_ms := chunk.max_slice_ms
 	generation_times.append(build_ms)
@@ -263,8 +270,20 @@ func _in_loaded_walk_in(point: Vector3) -> bool:
 			if site.kind == "walk_in" and site.bounds.has_point(point): return true
 	return false
 
-func activate_walk_in(site: Dictionary, chunk: Node) -> void:
-	WalkInSites.activate(self, site, chunk)
+func _activate_walk_in_sites() -> void:
+	if restoring_entities: return
+	var loaded := {}
+	for entry in active_chunks:
+		loaded[entry.index] = true
+	for entry in active_chunks:
+		var chunk: ChunkGenerator = entry.node
+		if chunk.actors_deferred: continue
+		for site: Dictionary in chunk.pending_walk_ins.duplicate():
+			if not outdoor_sites.has(site.id):
+				var required: Array = chunk.walk_in_support_bands.get(site.id, [])
+				if not required.all(func(band: int): return loaded.has(band)): continue
+			WalkInSites.activate(self, site, chunk)
+			chunk.pending_walk_ins.erase(site)
 
 func retire_band(entry: Dictionary) -> void:
 	# Never retire a region while its asynchronous bake still owns the mesh.

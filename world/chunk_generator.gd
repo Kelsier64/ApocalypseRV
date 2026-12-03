@@ -7,6 +7,8 @@ const SLICE_BUDGET_USEC := 4000
 var field: WorldField
 var band: int
 var sites: Array[Dictionary] = []
+var pending_walk_ins: Array[Dictionary] = []
+var walk_in_support_bands: Dictionary = {}
 var decoration_positions: Array[Vector3] = []
 var build_ms: float = 0.0
 var worker_build_ms: float = 0.0
@@ -287,6 +289,11 @@ func _build_site(site: Dictionary, spawner: POISpawner, include_visuals: bool = 
 	var exterior: Node3D
 	if site.kind in ["entrance", "walk_in"]:
 		exterior = spawner.spawn_site(site, self, include_visuals)
+		if exterior != null and site.kind == "walk_in":
+			pending_walk_ins.append(site)
+			var required := WalkInSites.salvage_support_bands(exterior, field.profile.chunk_length)
+			required.erase(band)
+			if not required.is_empty(): walk_in_support_bands[site.id] = required
 	else:
 		_place_module(site.kind, site.building.origin, site.building.basis)
 	# Standalone entrances and wild sites have no road advertising or approach.
@@ -616,7 +623,6 @@ func activate_deferred_actors(spawn_new: bool) -> void:
 	if not actors_deferred: return
 	actors_deferred = false
 	set_meta("skip_actors", not spawn_new)
-	set_meta("skip_walk_in", false)
 	_spawn_actors()
 	_spawn_road_monsters()
 
@@ -626,11 +632,7 @@ func _spawn_actors() -> void:
 	if container == null:
 		container = self
 	for site in sites:
-		if site.kind == "walk_in":
-			if not get_meta("skip_walk_in", false) and get_parent().has_method("activate_walk_in"):
-				get_parent().activate_walk_in(site, self)
-			continue
-		if site.kind == "entrance" or get_meta("skip_actors", false):
+		if site.kind in ["walk_in", "entrance"] or get_meta("skip_actors", false):
 			continue
 		var loot := field.loot_plan(int(site.index))
 		for i in range(loot.size()):

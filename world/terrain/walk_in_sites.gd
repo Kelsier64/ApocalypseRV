@@ -1,6 +1,7 @@
 extends RefCounted
 class_name WalkInSites
 ## Current outdoor sites: roadside forecourt, authored footprint and dormant loose actors.
+static var _bulky_bounds := AABB()
 static func configure(site: Dictionary, definition_id: String) -> void:
 	site.kind = "walk_in"
 	site.definition_id = definition_id
@@ -26,6 +27,25 @@ static func court_distance(point: Vector3, site: Dictionary) -> float:
 	var road_local: Vector3 = site.road.affine_inverse() * point
 	var drive := Vector2(absf(road_local.x - float(site.side) * 16.5) - 16.5, absf(road_local.z) - 20)
 	return minf(yard, Vector2(maxf(drive.x, 0), maxf(drive.y, 0)).length())
+
+## The live floor probes can touch either side of a band seam. Keep those
+## bands available even when the site is at the edge of the streaming window.
+static func salvage_support_bands(building: Node3D, length: float) -> Array[int]:
+	var bands: Array[int] = []
+	for marker in building.find_children("*", "Marker3D", true, false):
+		if not marker is PoiLootPoint or not marker.large_salvage_floor_offset.is_finite(): continue
+		var floor_pose: Transform3D = marker.global_transform.translated_local(marker.large_salvage_floor_offset)
+		# This footprint covers every bulky roll at the marker, including the
+		# clearance box and the four inset floor rays.
+		if _bulky_bounds.size == Vector3.ZERO:
+			for path in ScavengeLoot.BULKY_SALVAGE:
+				var cargo := load(path).instantiate() as Item
+				_bulky_bounds = _bulky_bounds.merge(cargo.get_placement_bounds())
+				cargo.free()
+		var bounds := floor_pose * _bulky_bounds
+		for band in range(floori(-bounds.end.z / length), floori(-bounds.position.z / length) + 1):
+			if band not in bands: bands.append(band)
+	return bands
 
 static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 	var container := WorldEntities.get_container(generator)
