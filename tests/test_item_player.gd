@@ -398,16 +398,21 @@ func food_button(pressed: bool) -> void:
 func check_survival() -> void:
 	var whole := PlayerSurvival.new()
 	var split := PlayerSurvival.new()
-	check(whole.advance(1200.0) == 0 and whole.hunger == 0.0, "Full food lasts exactly 20 simulation minutes")
-	check(whole.san == 0.0, "Full SAN lasts 20 simulation minutes and naturally stops at zero")
-	check(whole.advance(4.99) == 0 and whole.advance(.01) == 1, "Starvation first damages at five seconds")
+	var fed_seconds := PlayerSurvival.MAX_HUNGER / PlayerSurvival.DRAIN_PER_SECOND
+	var starvation := PlayerSurvival.STARVATION_SECONDS
+	check(whole.advance(fed_seconds) == 0 and is_zero_approx(whole.hunger), "Hunger reaches zero at its configured depletion time")
+	var sane := PlayerSurvival.new()
+	sane.advance(PlayerSurvival.MAX_SAN / PlayerSurvival.SAN_DRAIN_PER_SECOND)
+	check(is_zero_approx(sane.san), "Passive SAN stops at its configured depletion time")
+	check(whole.advance(starvation - 0.01) == 0 and whole.advance(.01) == 1, "Starvation first damages at its configured interval")
 	var split_ticks := 0
-	for step in 12050: split_ticks += split.advance(.1)
-	check(split.hunger == 0.0 and split_ticks == 1 and is_zero_approx(split.starvation_elapsed), "Frame partition preserves zero crossing and starvation boundary")
+	for step in 1205: split_ticks += split.advance((fed_seconds + starvation) / 1205.0)
+	check(is_zero_approx(split.hunger) and split_ticks == 1 and is_zero_approx(split.starvation_elapsed), "Frame partition preserves zero crossing and starvation boundary")
 	var crossed := PlayerSurvival.new()
 	crossed.hunger = PlayerSurvival.DRAIN_PER_SECOND * 2.0
-	check(crossed.advance(13.0) == 2 and is_equal_approx(crossed.starvation_elapsed, 1.0), "Only the post-zero portion of a frame counts toward starvation")
-	for invalid: Variant in [{}, {"hunger": NAN, "starvation_elapsed": 0.0}, {"hunger": -1.0, "starvation_elapsed": 0.0}, {"hunger": 101.0, "starvation_elapsed": 0.0}, {"hunger": true, "starvation_elapsed": 0.0}, {"hunger": 0.0, "starvation_elapsed": 5.0}, {"hunger": 1.0, "starvation_elapsed": .1}]:
+	var remainder := starvation * 0.2
+	check(crossed.advance(2.0 + 2.0 * starvation + remainder) == 2 and is_equal_approx(crossed.starvation_elapsed, remainder), "Only the post-zero portion of a frame counts toward starvation")
+	for invalid: Variant in [{}, {"hunger": NAN, "starvation_elapsed": 0.0}, {"hunger": -1.0, "starvation_elapsed": 0.0}, {"hunger": PlayerSurvival.MAX_HUNGER + 1.0, "starvation_elapsed": 0.0}, {"hunger": true, "starvation_elapsed": 0.0}, {"hunger": 0.0, "starvation_elapsed": starvation}, {"hunger": 1.0, "starvation_elapsed": .1}]:
 		check(not PlayerSurvival.valid_state(invalid), "Malformed survival state is refused: " + str(invalid))
 	var saved := crossed.capture()
 	whole.restore(saved)
@@ -447,48 +452,51 @@ func check_survival() -> void:
 	start.name = "StartRun"
 	world.add_child(start)
 	actor.survival.reset()
-	actor._advance_survival(60.0)
-	check(actor.survival.hunger == 100.0, "Preparing tutorial stops hunger")
-	check(actor.survival.san == 100.0, "Preparing tutorial stops passive SAN drain")
+	var survival_step := 60.0
+	var hunger_drain := survival_step * PlayerSurvival.DRAIN_PER_SECOND
+	var san_drain := survival_step * PlayerSurvival.SAN_DRAIN_PER_SECOND
+	actor._advance_survival(survival_step)
+	check(actor.survival.hunger == PlayerSurvival.MAX_HUNGER, "Preparing tutorial stops hunger")
+	check(actor.survival.san == PlayerSurvival.MAX_SAN, "Preparing tutorial stops passive SAN drain")
 	start.phase = "started"
 	actor.in_ui_mode = true
 	actor.settings_open = true
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 95.0), "World simulation continues hunger through UI and settings")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - hunger_drain), "World simulation continues hunger through UI and settings")
 	actor.in_ui_mode = false
 	actor.settings_open = false
 	var manager := PoiInstanceManager.new()
 	manager.name = "PoiInstances"
 	world.add_child(manager)
 	manager.busy = true
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 95.0), "Outdoor POI transition stops hunger before reparent")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - hunger_drain), "Outdoor POI transition stops hunger before reparent")
 	var indoor := Node3D.new()
 	manager.add_child(indoor)
 	actor.reparent(indoor)
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 95.0), "Owning POI transition stops hunger after reparent")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - hunger_drain), "Owning POI transition stops hunger after reparent")
 	manager.busy = false
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 90.0), "Indoor exploration continues the same player survival state")
-	check(is_equal_approx(actor.survival.san, 90.0), "SAN shares hunger's UI, indoor, and transition simulation rules")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - 2.0 * hunger_drain), "Indoor exploration continues the same player survival state")
+	check(is_equal_approx(actor.survival.san, PlayerSurvival.MAX_SAN - 2.0 * san_drain), "SAN shares hunger's UI, indoor, and transition simulation rules")
 	actor.reparent(world)
 	world.set_meta("checkpoint_staging", true)
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 90.0), "Checkpoint staging cannot simulate hunger")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - 2.0 * hunger_drain), "Checkpoint staging cannot simulate hunger")
 	world.remove_meta("checkpoint_staging")
 	var checkpoint := root.get_node("Checkpoint")
 	checkpoint.loading = true
-	actor._advance_survival(60.0)
-	check(is_equal_approx(actor.survival.hunger, 90.0), "Checkpoint loading stops hunger")
-	check(is_equal_approx(actor.survival.san, 90.0), "Staging and checkpoint loading stop SAN loss")
+	actor._advance_survival(survival_step)
+	check(is_equal_approx(actor.survival.hunger, PlayerSurvival.MAX_HUNGER - 2.0 * hunger_drain), "Checkpoint loading stops hunger")
+	check(is_equal_approx(actor.survival.san, PlayerSurvival.MAX_SAN - 2.0 * san_drain), "Staging and checkpoint loading stop SAN loss")
 	checkpoint.loading = false
-	actor.drain_san(90.0)
+	actor.drain_san(actor.survival.san)
 	check(actor.health_bar.san_label.text == "SAN: 0 / 100", "SAN HUD shows zero")
 	actor.drain_san(0.25)
 	actor._advance_survival(1.0)
 	check(actor.survival.san == -0.25 and actor.health_bar.san_bar.value == 0.0 and actor.health_bar.san_label.text == "SAN: -1 / 100", "Hostile loss passes below zero, passive loss preserves debt, and HUD shows the negative value")
-	actor.survival.restore({"hunger": 0.0, "starvation_elapsed": 4.0})
+	actor.survival.restore({"hunger": 0.0, "starvation_elapsed": starvation - 1.0})
 	actor.damage_cooldown = .4
 	actor.current_player_health = 100.0
 	actor._advance_survival(1.0)

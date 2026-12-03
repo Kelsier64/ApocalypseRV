@@ -465,10 +465,12 @@ func _run() -> void:
 	rv.current_fuel = 100
 	rv.step_energy_system(1.0, 0, 0, 1.0)
 	var upgraded_burn := 100.0 - rv.current_fuel
+	var upgraded := EngineState.definition_for("upgraded")
+	var standard := EngineState.definition_for("standard")
 	rv.get_engine().model_id = "standard"
 	rv.current_fuel = 100
 	rv.step_energy_system(1.0, 0, 0, 1.0)
-	check(is_equal_approx(upgraded_burn / (100.0 - rv.current_fuel), 1.15), "Upgraded engine fuel cost multiplier")
+	check(is_equal_approx(upgraded_burn / (100.0 - rv.current_fuel), upgraded.fuel_multiplier / standard.fuel_multiplier), "Upgraded engine fuel cost multiplier")
 	rv.allow_test_controls = true
 	rv.control_override = {"throttle": 1.0}
 	rv.throttle_input = 0.0
@@ -478,7 +480,7 @@ func _run() -> void:
 	# Compare the same pedal phase; consecutive ramp frames have different input.
 	rv.throttle_input = 0.0
 	rv._physics_process(0.016)
-	check(is_equal_approx(rv.engine_force / standard_force, 1.25), "Upgraded engine drive force multiplier")
+	check(is_equal_approx(rv.engine_force / standard_force, upgraded.force_multiplier / standard.force_multiplier), "Upgraded engine drive force multiplier")
 	var engine := rv.get_engine()
 	var previous_health := engine.health
 	rv.throttle_input = 1.0
