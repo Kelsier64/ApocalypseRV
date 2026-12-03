@@ -37,6 +37,7 @@ func check(ok: bool, message: String) -> void:
 		push_error("FAIL: " + message)
 
 func run() -> void:
+	await _check_tree_warmup_recovery()
 	_check_opening_profiles()
 	var world := TERRAIN_HOST.new()
 	root.add_child(world)
@@ -77,6 +78,21 @@ func run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: sliced generation preserves geometry/collision; current routes, landforms, crossings and streetlights satisfy sampled contracts")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_tree_warmup_recovery() -> void:
+	var host := Node3D.new()
+	root.add_child(host)
+	TreeFall.prepare(host)
+	await process_frame
+	check(TreeFall.preparing, "The first tree warmup is still waiting")
+	host.free()
+	var next := Node3D.new()
+	root.add_child(next)
+	TreeFall.prepare(next)
+	check(await WAIT.until(self, func() -> bool: return TreeFall.prepared and not TreeFall.preparing, 3000), "A new host can finish warmup after the first disappears")
+	next.queue_free()
+	await process_frame
+
 
 func _check_retirement_during_horizon(world: Node3D) -> void:
 	var generator := HorizonFixture.new()

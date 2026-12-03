@@ -44,9 +44,10 @@ var rng := RandomNumberGenerator.new()
 
 static func prepare(parent: Node) -> void:
 	if prepared: return
+	var tree := parent.get_tree()
 	while preparing:
-		await parent.get_tree().process_frame
-		if prepared: return
+		await tree.process_frame
+		if prepared or not is_instance_valid(parent) or not parent.is_inside_tree(): return
 	preparing = true
 	# Render real mesh layouts and materials during loading, including the
 	# transparent dust and alpha-hashed leaf/shadow pipelines. A tiny isolated
@@ -81,10 +82,13 @@ static func prepare(parent: Node) -> void:
 		body.freeze = true
 		body.collision_layer = 0
 		body.collision_mask = 0
-	await parent.get_tree().process_frame
-	await parent.get_tree().process_frame
-	viewport.queue_free()
-	prepared = true
+	await tree.process_frame
+	await tree.process_frame
+	# The requesting band can disappear during warmup. The SceneTree still
+	# wakes us so another band can take over if the viewport was lost.
+	if is_instance_valid(viewport):
+		prepared = viewport.is_inside_tree()
+		viewport.queue_free()
 	preparing = false
 
 static func _surface_arrays(mesh: Mesh, surface: int) -> Array:

@@ -40,6 +40,7 @@ static func _prepare_v14(chunk: ChunkGenerator, band: int, gradual: bool) -> voi
 
 static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 	await TreeFall.prepare(chunk)
+	if not is_instance_valid(chunk) or not chunk.is_inside_tree(): return
 	for band in [chunk.band, chunk.band - 1, chunk.band + 1]: await prepare(chunk, band, gradual)
 	var tree_poses: Array = [[], [], [], [], [], [], [], []]
 	var shrubs: Array = [[], [], [], [], []]
