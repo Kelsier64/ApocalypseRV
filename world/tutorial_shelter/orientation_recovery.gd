@@ -1,5 +1,4 @@
 extends Node
-class_name OrientationRecovery
 ## Full-world lesson entrances are independent of the mutable current lesson.
 ## The controller serializes capture() only when include_retry is true.
 var controller: Node
