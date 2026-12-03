@@ -118,7 +118,11 @@ func _run() -> void:
 	scrapper.confirm_placement(records[0].transform, shelf)
 	var streamer := StreamingFixture.new()
 	world.add_child(streamer)
-	streamer._store_items([shelf, scrapper])
+	# The upper Item sits in a different band. Retirement must still capture
+	# both Items before releasing the support that owns the chain.
+	scrapper.global_position.z -= streamer.profile.chunk_length
+	container.move_child(shelf, 0)
+	streamer._despawn_entities_behind(Vector3.FORWARD * (streamer.profile.chunks_behind + 3) * streamer.profile.chunk_length)
 	check(streamer.dormant_items.size() == 1 and streamer.dormant_items[0].size() == 2 and container.get_child_count() == 0, "Outdoor retirement snapshots complete chain before freeing actors")
 	check(ItemState.unique_ids({"dormant_items": streamer.dormant_items}, {}), "Dormant outdoor ledger has unique item ownership")
 	streamer.restore_dormant_items(0)

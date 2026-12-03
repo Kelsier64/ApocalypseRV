@@ -244,13 +244,15 @@ func _despawn_entities_behind(anchor: Vector3) -> void:
 			node.queue_free()
 	var container := WorldEntities.get_container(self)
 	if container != null and container.is_inside_tree():
+		var retiring: Array[Item] = []
 		for child in container.get_children():
 			# Monsters already use the symmetric current-position policy above.
 			if child is Monster: continue
 			if child is Node3D and child.global_position.z - anchor.z > distance and not _in_loaded_walk_in(child.global_position):
 				if child is Item:
-					_store_items([child])
+					retiring.append(child)
 				else: child.queue_free()
+		_store_items(retiring)
 
 func _in_loaded_walk_in(point: Vector3) -> bool:
 	for entry in active_chunks:
