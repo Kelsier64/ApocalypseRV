@@ -61,6 +61,7 @@ func _run() -> void:
 	world.play_ready = true
 	var checkpoint: Node = root.get_node("Checkpoint")
 	_test_pressure_resampling(checkpoint, world)
+	_test_rejected_save_does_not_spawn(checkpoint, world)
 	world.get_node("Player").survival.restore({"hunger": 0.0, "starvation_elapsed": 3.25, "san": -47.5})
 	var materials := RecipeCatalog.find("battery").costs.duplicate()
 	materials[ItemNames.RUBBER_PLASTIC] = RecipeCatalog.find("wheel").costs[ItemNames.RUBBER_PLASTIC]
@@ -354,6 +355,32 @@ func _run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: checkpoint schema, disk faults, second-vehicle rollback, full-world commit and POI failure recovery")
 	quit(0 if failures.is_empty() else 1)
+
+func _test_rejected_save_does_not_spawn(checkpoint: Node, world: Node3D) -> void:
+	var generator: Node = world.get_node("WorldGenerator")
+	var player: CharacterBody3D = world.get_node("Player")
+	var entry: Dictionary = generator.active_chunks[0]
+	var chunk: ChunkGenerator = entry.node
+	var original_band: int = entry.index
+	var original_ready := chunk.giant_navigation_ready
+	var segment := 1
+	var band := ceili(SlenderSpeakerSpawns.SEGMENT_LENGTH / generator.profile.chunk_length)
+	entry.index = band
+	chunk.giant_navigation_ready = true
+	# An eligible plan without a spawn location still consumes the segment.
+	generator._giant_plans[segment] = {"band": band, "segment": segment, "candidates": []}
+	var ledger: Array = generator.generated_giant_segments.duplicate()
+	var actors := get_nodes_in_group(Groups.MONSTERS)
+	check(NavigationServer3D.map_get_iteration_id(generator.giant_navigation_map) > 0, "Giant navigation is published for the eligible segment fixture")
+	check(player.enter_ui_mode(true), "The rejected checkpoint has a player interaction in progress")
+	check(checkpoint.capture_world(world).is_empty() and checkpoint.last_error.code == "state", "Capture rejects the active interaction")
+	check(generator.generated_giant_segments == ledger and get_nodes_in_group(Groups.MONSTERS) == actors,
+		"Rejected capture leaves the encounter ledger and actors untouched")
+	player.exit_ui_mode()
+	entry.index = original_band
+	chunk.giant_navigation_ready = original_ready
+	generator.generated_giant_segments.assign(ledger)
+	generator._giant_plans.erase(segment)
 
 func _test_restored_door(rv: Chassis) -> void:
 	var slots := rv.get_node("StructureSlots") as RVStructureSlots

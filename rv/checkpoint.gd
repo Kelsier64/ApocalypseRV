@@ -107,7 +107,6 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 	if generator.active_chunks.any(func(entry): return not entry.node.navigation_ready):
 		_fail("state")
 		return {}
-	generator._spawn_giant_segments(player.global_position)
 	# An open construction terminal puts the operator in UI mode. Report the
 	# vehicle's concrete blocker before the generic player interaction gate.
 	var matching_vehicles: Array[Node] = []
