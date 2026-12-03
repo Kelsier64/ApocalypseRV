@@ -13,6 +13,7 @@ func check(ok: bool, message: String) -> void:
 		push_error("FAIL: " + message)
 
 func run() -> void:
+	await _check_pristine_rear_wrecks()
 	_check_site_query_boundary()
 	_check_worker_height_prefix()
 	var world: Node3D = TERRAIN_HOST.new()
@@ -57,3 +58,17 @@ func _check_worker_height_prefix() -> void:
 	field.merge_surface_plans(worker)
 	check(field.route._height_knots.size() == worker.route._height_knots.size()
 		and field.road_height(15000.0) == farther, "The live field takes back the worker's longer prefix")
+
+
+func _check_pristine_rear_wrecks() -> void:
+	var chunk := ChunkGenerator.new()
+	var field := WorldField.new(3)
+	chunk.field = field
+	for band in [-2, -1, 0]: await ForestScenery.prepare(chunk, band, false)
+	var pristine := RearWreckLayout.plan(field)
+	check(not pristine.placements.is_empty(), "The seed-3 rear layout places wrecks")
+	for band in [-2, -1, 0]:
+		for index in range(ForestScenery.trees(field, band).size()):
+			field.destroyed_trees[TreeImpact.forest_id(band, index)] = true
+	check(RearWreckLayout.plan(field) == pristine, "Felled trees cannot change the first rear wreck layout")
+	chunk.free()
