@@ -82,8 +82,6 @@ static func _valid_mounted_supports(data: Dictionary) -> bool:
 			_: return false
 	return true
 
-static func restore_device(device: Item, data: Dictionary, _rv: Node3D) -> void:
-	device.restore_item_state(data.state)
 static func apply(rv: Node3D, data: Dictionary) -> bool:
 	if not validate(data):
 		return false
@@ -192,14 +190,8 @@ static func valid_item(value: Variant) -> bool:
 	if value.scene_path == "res://props/flashlight.tscn" and (value.name != ItemNames.FLASHLIGHT or value.is_large): return false
 	return not value.state.has("battery") or valid_battery(value.state.battery)
 
-static func valid_support(value: Variant) -> bool:
-	return WorldActorSnapshot.valid_support(value)
-
 static func valid_prop_state(scene: String, state: Dictionary) -> bool:
 	return ItemState.valid(scene, state)
 
 static func valid_flashlight(value: Variant) -> bool:
 	return value is Dictionary and value.size() == 2 and value.has_all(["charge", "on"]) and _number(value.charge) and value.charge >= 0.0 and value.charge <= Flashlight.FULL_CHARGE and value.on is bool and (value.charge > 0.0 or not value.on)
-
-static func valid_device(entry: Dictionary) -> bool:
-	return WorldActorSnapshot.validation_error(entry, "item").is_empty()

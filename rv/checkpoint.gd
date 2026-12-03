@@ -575,6 +575,3 @@ func _collect_removable(node: Node, result: Array[Node]) -> void:
 			result.append(child)
 		else:
 			_collect_removable(child, result)
-
-func _unique_engine_ids(data: Dictionary) -> bool:
-	return EngineState.unique_ids(data)
