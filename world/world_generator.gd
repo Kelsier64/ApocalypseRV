@@ -272,7 +272,7 @@ func retire_band(entry: Dictionary) -> void:
 	var container := WorldEntities.get_container(self)
 	for actor in container.get_children():
 		if not actor is Item or _in_loaded_walk_in(actor.global_position): continue
-		if floori(-actor.global_position.z / profile.chunk_length) == entry.index or _supported_by_chunk(actor, entry.node): retiring.append(actor)
+		if _item_band(actor) == entry.index: retiring.append(actor)
 	_store_items(retiring)
 	if entry.index == 0:
 		var start_run := get_parent().get_node_or_null("StartRun") as StartRun
@@ -280,29 +280,28 @@ func retire_band(entry: Dictionary) -> void:
 	active_chunks.erase(entry)
 	entry.node.queue_free()
 
-func _supported_by_chunk(item: Item, chunk: Node) -> bool:
-	var support: Node = item.mount_support
-	var visited := {}
-	while is_instance_valid(support):
-		if chunk.is_ancestor_of(support): return true
-		if not support is Item or visited.has(support): return false
-		visited[support] = true
-		support = support.mount_support
-	return false
+func _item_band(item: Item) -> int:
+	var position := item.global_position
+	if item.is_fixed:
+		var support := item.mount_support
+		var visited := {}
+		while is_instance_valid(support) and support is Item and not visited.has(support):
+			visited[support] = true
+			support = support.mount_support
+		if support is StaticBody3D:
+			position = support.global_position
+			var ancestor := support.get_parent()
+			while ancestor != null and ancestor != self:
+				if ancestor is ChunkGenerator: return ancestor.band
+				ancestor = ancestor.get_parent()
+	return floori(-position.z / profile.chunk_length)
 
 func _store_items(actors: Array) -> void:
 	var accepted: Array[Item] = []
 	for actor: Item in actors:
 		var saved := WorldActorSnapshot.capture(actor)
 		if saved.is_empty(): continue
-		var owner_position: Vector3 = actor.global_position
-		var support := actor.mount_support
-		var visited := {}
-		while is_instance_valid(support) and support is Item and not visited.has(support):
-			visited[support] = true
-			support = support.mount_support
-		if actor.is_fixed and support is StaticBody3D: owner_position = support.global_position
-		var band := floori(-owner_position.z / profile.chunk_length)
+		var band := _item_band(actor)
 		if not dormant_items.has(band): dormant_items[band] = []
 		dormant_items[band].append(saved)
 		accepted.append(actor)

@@ -133,10 +133,53 @@ func _run() -> void:
 		if item.persistent_id == scrapper_id: restored_scrapper = item
 		if item.persistent_id == shelf_id: restored_shelf = item
 	check(restored_scrapper != null and restored_shelf != null and restored_scrapper.mount_support == restored_shelf and restored_shelf.mount_support == wall, "Outdoor revisit retains fixed Item support chain")
+	await _exercise_ground_dormancy(world, streamer)
 	await _exercise_queue_replace(world)
 	world.free()
 	if failures.is_empty(): print("PASS: unified Item state, ownership, support graph and wall-loss persistence")
 	quit(0 if failures.is_empty() else 1)
+
+
+func _exercise_ground_dormancy(world: Node3D, streamer: Node3D) -> void:
+	var band := 1
+	var field := WorldField.new(42, streamer.profile)
+	var container := WorldEntities.get_container(world)
+	var ids: Array[String] = []
+	for returning: bool in [false, true]:
+		var chunk := ChunkGenerator.new()
+		chunk.name = "GroundFixture"
+		chunk.field = field
+		chunk.band = band
+		streamer.add_child(chunk)
+		await chunk._build_ground(false)
+		chunk.navigation_ready = true
+		# Keep the same anchor name across both incarnations of the ground.
+		var ground := chunk.get_node("Ground").get_child(0) as StaticBody3D
+		ground.name = "Support"
+		var entry := {"node": chunk, "index": band}
+		streamer.active_chunks.append(entry)
+		if returning:
+			streamer.restore_dormant_items(band)
+			var restored := {}
+			for item: Item in container.get_children():
+				if item.persistent_id in ids: restored[item.persistent_id] = item
+			check(restored.size() == 2 and streamer.dormant_items.is_empty(), "The ground's nonzero band restores both Items")
+			if restored.size() == 2:
+				check(restored[ids[0]].mount_support == ground and restored[ids[1]].mount_support == restored[ids[0]],
+					"Ground support and the stacked Item survive a streaming round trip")
+		else:
+			var support: Node3D = ground
+			for offset: float in [0.5, 1.5]:
+				var point := Vector3(50.0, 0.0, -(band + 0.5) * field.profile.chunk_length)
+				point.y = field.height_at(point.x, point.z) + offset
+				var item := preload("res://props/scrap.tscn").instantiate() as Item
+				container.add_child(item)
+				item.confirm_placement(Transform3D(Basis.IDENTITY, point), support)
+				ids.append(item.persistent_id)
+				support = item
+			streamer.retire_band(entry)
+			check(streamer.dormant_items.get(band, []).size() == 2, "The band's terrain origin does not send its mounted Items to band zero")
+			await process_frame
 
 
 func _exercise_monster_persistence(world: Node3D) -> void:
