@@ -450,7 +450,7 @@ func consume_fuel(amount: float) -> bool:
 		return true
 	if current_fuel + 0.000001 < amount:
 		return false
-	current_fuel -= amount
+	current_fuel = maxf(0.0, current_fuel - amount)
 	fuel_changed.emit(current_fuel, max_fuel)
 	return true
 

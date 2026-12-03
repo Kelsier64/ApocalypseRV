@@ -150,6 +150,16 @@ func check_instrument_cluster(rv: Chassis, world: Node3D) -> void:
 	rv.energy.generated_rate = generation_before
 	settle_instruments(cluster, rv)
 
+func check_fuel_exhaustion(rv: Chassis) -> void:
+	var fuel_before := rv.current_fuel
+	var debit := 0.01
+	for balance in [debit, debit - 0.0000005]:
+		rv.current_fuel = balance
+		check(rv.consume_fuel(debit), "Final fuel debit succeeds at balance %.7f" % balance)
+		var snapshot := VehicleSnapshot.capture(rv)
+		check(rv.current_fuel == 0.0 and VehicleSnapshot.validate(snapshot), "Exhausting fuel leaves a valid zero-fuel snapshot")
+	rv.current_fuel = fuel_before
+
 func check_session_energy(rv: Chassis) -> void:
 	var fuel_before := rv.current_fuel
 	var power_before := rv.current_power
@@ -286,6 +296,7 @@ func _run() -> void:
 	player.set_physics_process(false)
 	await physics_frame
 	await physics_frame
+	check_fuel_exhaustion(rv)
 	check_engine_rpm(rv)
 	check_instrument_cluster(rv, world)
 	check(not rv.has_node("Generator"), "Charging needs no portable generator")
