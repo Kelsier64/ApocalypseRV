@@ -9,6 +9,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Use four fields per issue.** Record the symptom, reproduction (command, scene, seed, and commit), attempts, and unknowns. State when something was untried or could not be reproduced. Avoid guessing at the cause.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message.
 
+## Vehicle Damage Depends on Same-Step Obstacle Order
+
+- **Symptom.** Changing the physics contact order of a yielding tree and a yielding fence post changes total RV damage, even when the final speed matches.
+- **Reproduction.** On `95ad2b70`, drive an RV into a tree and destructible fence post on the same physics step. Compare the `new_trunks` damage loop in `rv/impact.gd` with the contacts in reverse order. The loop uses the remaining speed for each obstacle's damage.
+- **Tried.** Traced both orders through the impact calculation. A proposed rule is to apportion the measured step loss by each obstacle's nominal loss at incoming speed before calculating individual damage.
+- **Unknown.** Which damage distribution should be the gameplay rule.
+
 ## Headless Chunk Mesh Errors Can Fail Passing Tests
 
 - **Symptom.** The runner fails a test that reaches its `PASS:` marker when Godot's dummy renderer logs `Parameter "m" is null` and `unimplemented base type encountered in renderer scene cull`. The stack runs through chunk generation, starting at `POIConfig.instantiate_site()` or at a road-detail `PropMesh`.
