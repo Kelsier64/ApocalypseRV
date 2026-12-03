@@ -155,6 +155,14 @@ func _check_distant_speaker(world: Node3D) -> void:
 	too_far.z = -band * profile.chunk_length + SlenderSpeakerSpawns.FOREST_MAX_DISTANCE + 1.0
 	generator._spawn_giant_segments(too_far)
 	check(segment not in generator.generated_giant_segments, "An out-of-range pinned band does not consume its encounter")
+	var forest_checks: Array[bool] = []
+	for point: Vector3 in plan.candidates:
+		forest_checks.append(SlenderSpeakerSpawns.forest_valid(generator.field, point))
+	check(true in forest_checks, "The encounter fixture has a valid forest candidate")
+	generator.field.forest_cache.clear()
+	for index in range(forest_checks.size()):
+		check(forest_checks[index] == SlenderSpeakerSpawns.forest_valid(generator.field, plan.candidates[index]),
+			"Evicting forest plans leaves encounter clearance unchanged")
 	generator._spawn_giant_segments(anchor)
 	var giant := get_first_node_in_group("slender_speaker") as SlenderSpeaker
 	check(giant != null and segment in generator.generated_giant_segments, "A real distant giant spawns once from the loaded forest band")
