@@ -249,8 +249,11 @@ func restore_original_materials(node: Node) -> void:
 	if node is GeometryInstance3D and original_materials.has(node): node.material_override = original_materials[node]
 	for child in node.get_children(): restore_original_materials(child)
 
+func _can_take_damage(amount: float) -> bool:
+	return can_be_destroyed and not is_destroyed and not presentation_only and is_finite(amount) and amount > 0.0
+
 func take_damage(amount: float) -> void:
-	if presentation_only or amount <= 0.0 or not is_finite(amount) or not can_be_destroyed or is_destroyed: return
+	if not _can_take_damage(amount): return
 	current_health = maxf(0.0, current_health - amount)
 	availability_changed.emit()
 	if current_health <= 0.0:
@@ -268,8 +271,7 @@ func _destroy_equipment() -> void:
 ## Explicit smash damage, separate from ordinary monster damage immunity.
 ## Return true only when destruction clears the hand's collision path.
 func damage_from_giant_smash(amount: float) -> bool:
-	if presentation_only or is_being_placed or is_destroyed or is_queued_for_deletion() or is_instance_valid(processing_owner): return false
-	if amount <= 0.0 or not is_finite(amount): return false
+	if not _can_take_damage(amount) or is_being_placed or is_queued_for_deletion() or is_instance_valid(processing_owner): return false
 	current_health = maxf(0.0, current_health - amount)
 	availability_changed.emit()
 	if current_health > 0.0: return false

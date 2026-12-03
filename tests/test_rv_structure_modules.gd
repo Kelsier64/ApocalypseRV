@@ -168,6 +168,10 @@ func _run() -> void:
 	var tablet_health := mounted.current_health
 	mounted.take_damage(100000.0)
 	check(mounted.current_health == tablet_health and not mounted.is_destroyed, "Tablet ignores all damage")
+	var tablet_layer := mounted.collision_layer
+	check(not mounted.damage_from_giant_smash(tablet_health), "A lethal giant smash leaves the tablet blocking the hand")
+	check(mounted.current_health == tablet_health and mounted.collision_layer == tablet_layer and mounted.get_connected_rv() == rv,
+		"A smashed tablet retains its collision and RV management connection")
 	var indirect := Item.new()
 	indirect.equipment_name = "Indirect dependent"
 	world.add_child(indirect)
