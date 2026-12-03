@@ -86,7 +86,7 @@ func _ready() -> void:
 					break
 		_inspect_room(first_room)
 	else:
-		encounter = BlackApparitionEncounter.attach_interior(inside, player)
+		encounter = BlackApparitionEncounter.attach_interior(inside, player, null, seed_value, 1)
 	if "--replay" in OS.get_cmdline_user_args(): _replay.call_deferred()
 
 func _preview_facility(event: BunkerFacilityProp.Event) -> bool:
