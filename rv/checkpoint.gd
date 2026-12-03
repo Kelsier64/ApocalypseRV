@@ -12,6 +12,7 @@ var last_error: Dictionary = {}
 var loading := false
 var world_timeout_ms := 60000
 # Injectable storage/application boundaries for controlled failure tests.
+var checkpoint_path := PATH
 var file_operations: RefCounted = CheckpointFiles.new()
 var vehicle_applier: Callable = VehicleSnapshot.apply
 
@@ -55,9 +56,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if loading: return
 	if event.physical_keycode == KEY_F6:
-		message = "Checkpoint saved" if save_world(world, PATH) else error_message()
+		message = "Checkpoint saved" if save_world(world, checkpoint_path) else error_message()
 	elif event.physical_keycode == KEY_F9:
-		load_world.call_deferred(world, PATH)
+		load_world.call_deferred(world, checkpoint_path)
 		return
 	label.text = message
 

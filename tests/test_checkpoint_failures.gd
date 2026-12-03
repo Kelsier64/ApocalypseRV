@@ -60,6 +60,7 @@ func _run() -> void:
 	check(not await world.wait_for_play(20), "Never-ready state times out instead of passing by frame count")
 	world.play_ready = true
 	var checkpoint: Node = root.get_node("Checkpoint")
+	checkpoint.checkpoint_path = fixture_path
 	_test_pressure_resampling(checkpoint, world)
 	_test_rejected_save_does_not_spawn(checkpoint, world)
 	world.get_node("Player").survival.restore({"hunger": 0.0, "starvation_elapsed": 3.25, "san": -47.5})
@@ -79,12 +80,14 @@ func _run() -> void:
 	check(not orphan.is_empty(), "The encounter owns a live crawler when F6 captures the world")
 	var captured: Dictionary = checkpoint.capture_world(world)
 	check(not captured.is_empty() and captured.actors.all(func(record): return record.scene != orphan.get("scene")), "F6 leaves the transient crawler with its controller")
+	_press_checkpoint_key(KEY_F6)
+	check(checkpoint.message == "Checkpoint saved", "F6 writes the isolated production fixture")
 	encounter._clear()
-	check(checkpoint.save_world(world, fixture_path), "Valid fixture writes with an open rear door")
 	opening_door.restore_angles([0.0, 0.0])
 	var saved: Dictionary = checkpoint.read_checkpoint(fixture_path)
 	check(not saved.is_empty(), "Valid fixture reads")
 	if saved.is_empty(): quit(1); return
+	check(saved.actors.all(func(record): return record.scene != orphan.get("scene")), "The F6 file excludes the live encounter actor")
 	for key in materials:
 		check(saved.vehicles[0].materials.get(key) == materials[key], "Checkpoint round trip preserves " + key)
 	check(saved.player.get("body") == world.get_node("Player").body_state.capture(), "Checkpoint captures authoritative player body state")
@@ -288,7 +291,24 @@ func _run() -> void:
 		return applied
 	var previous_crawler_save := saved.duplicate(true)
 	previous_crawler_save.actors.append(orphan)
-	check(await checkpoint.load_snapshot(world, previous_crawler_save), "Full load succeeds even with an old encounter record")
+	checkpoint.checkpoint_path = fixture_path + ".previous-crawler"
+	check(checkpoint.write_checkpoint(checkpoint.checkpoint_path, previous_crawler_save), "Checkpoint with an old encounter record writes")
+	var blocked_bytes := FileAccess.get_file_as_bytes(checkpoint.checkpoint_path)
+	var menu: Node = player.get_node("SettingsMenu")
+	menu.open_menu()
+	check(player.settings_open, "Settings menu activates the input gate")
+	_press_checkpoint_key(KEY_F6)
+	_press_checkpoint_key(KEY_F9)
+	await process_frame
+	check(not checkpoint.loading and current_scene == world and FileAccess.get_file_as_bytes(checkpoint.checkpoint_path) == blocked_bytes,
+		"Settings intercepts both checkpoint keys")
+	menu.close_menu()
+	var old_world_id := world.get_instance_id()
+	_press_checkpoint_key(KEY_F9)
+	if not await WAIT.until(self, func() -> bool: return current_scene.get_instance_id() != old_world_id and not checkpoint.loading):
+		check(false, "F9 commits the world even with an old encounter record")
+		quit(1)
+		return
 	checkpoint.vehicle_applier = VehicleSnapshot.apply
 	check(not (sfx._voices + sfx._echoes).any(func(voice): return voice.stream == stream and voice.playing),
 		"Successful F9 stops old-world one-shots and echoes")
@@ -355,6 +375,15 @@ func _run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: checkpoint schema, disk faults, second-vehicle rollback, full-world commit and POI failure recovery")
 	quit(0 if failures.is_empty() else 1)
+
+func _press_checkpoint_key(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	root.push_input(event)
+	var release := event.duplicate() as InputEventKey
+	release.pressed = false
+	root.push_input(release)
 
 func _test_rejected_save_does_not_spawn(checkpoint: Node, world: Node3D) -> void:
 	var generator: Node = world.get_node("WorldGenerator")
