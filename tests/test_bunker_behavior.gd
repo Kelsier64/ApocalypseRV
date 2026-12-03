@@ -186,22 +186,38 @@ func _check_apparition() -> void:
 	_check(actor.phase == BlackApparition.Phase.HIDDEN and actor.is_queued_for_deletion(), "The floor lighting hook retires the apparition when no dark room remains")
 
 func _check_player_noise() -> void:
+	# Steam and falling debris publish on the same bus as the player's footsteps.
+	for hazard in bunker.hazards:
+		hazard.set_physics_process(false)
 	player.complete_world_transition(bunker.spawn_transform())
-	await _ticks(20)
+	await _ticks(2)
+	var grounded := await WAIT.until(self, player.is_on_floor, 2000, true)
+	_check(grounded, "Player settles before the footstep check (position=%s, velocity=%s)" % [player.global_position, player.velocity])
+	if not grounded: return
+	var footsteps := player.get_node("Footsteps")
+	var steps_before: int = footsteps.steps_taken
 	noises.clear()
 	var before := player.global_position
 	Input.action_press("crouch")
 	Input.action_press("move_forward")
-	await _ticks(Engine.physics_ticks_per_second / 2)
+	var stayed_crouched := true
+	for _tick in Engine.physics_ticks_per_second / 2:
+		await physics_frame
+		stayed_crouched = stayed_crouched and player.is_crouching()
+	var displacement := (player.global_position - before).slide(Vector3.UP).length()
+	var steps: int = footsteps.steps_taken - steps_before
+	_check(stayed_crouched, "Player stays crouched while moving (stayed=%s, final=%s)" % [stayed_crouched, player.is_crouching()])
+	_check(displacement > 0.2, "Crouch-walk displacement exceeds 0.2 m (actual=%.3f m)" % displacement)
+	_check(steps > 0, "Crouch walking produces a footfall (steps=%d)" % steps)
+	_check(noises.is_empty(), "Crouch walking emits no indoor wake event (events with position and loudness=%s)" % [noises])
 	Input.action_release("crouch")
-	_check(player.is_crouching() and player.global_position.distance_to(before) > 0.2 and noises.is_empty(),
-		"Crouch walking emits no indoor wake event")
+	noises.clear()
 	Input.action_press("sprint")
 	await _ticks(Engine.physics_ticks_per_second / 2)
 	Input.action_release("sprint")
 	Input.action_release("move_forward")
 	_check(noises.any(func(event: Dictionary) -> bool: return event.loudness == bunker.noise.rules.running_loudness),
-		"Real running footfalls publish indoor noise")
+		"Real running footfalls publish indoor noise (events with position and loudness=%s)" % [noises])
 	_press("Toggle flashlight")
 	_check(player._active_flashlight_state().get("on", false), "Playground toggles the actual held flashlight")
 	noises.clear()
