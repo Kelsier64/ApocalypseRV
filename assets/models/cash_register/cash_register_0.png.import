@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://lfv0vkyxxst"
-path="res://.godot/imported/cash_register_0.png-34960a816ed7cf752338e9906e8298f5.ctex"
+path.s3tc="res://.godot/imported/cash_register_0.png-34960a816ed7cf752338e9906e8298f5.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "dcd5dfbb2ec89f9796e2c78194e48591"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/cash_register/cash_register_0.png"
-dest_files=["res://.godot/imported/cash_register_0.png-34960a816ed7cf752338e9906e8298f5.ctex"]
+dest_files=["res://.godot/imported/cash_register_0.png-34960a816ed7cf752338e9906e8298f5.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -40,4 +41,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
