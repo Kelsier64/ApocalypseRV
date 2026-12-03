@@ -15,6 +15,7 @@ var velocity_override := Vector3.INF
 var force := Vector3.ZERO
 ## 0 to 1: how hard the side force is changing; drives the steering wheel shake.
 var shake := 0.0
+var _has_sample := false
 var _clock: WorldClock
 var _clock_retry := 0.0
 
@@ -29,13 +30,21 @@ static func side_force(profile: RVHandlingProfile, wind: Vector3, basis: Basis) 
 	return across * signf(crossing) * minf(magnitude, profile.crosswind_max_force)
 
 
+func suspend() -> void:
+	force = Vector3.ZERO
+	shake = 0.0
+	_has_sample = false
+
+
 ## Pushes the body for one physics step; called from Chassis._integrate_forces.
 func apply(chassis: Chassis, state: PhysicsDirectBodyState3D) -> void:
 	var wind := velocity_override if velocity_override.is_finite() else _wind_at(chassis, state.transform.origin, state.step)
 	var profile := chassis.handling_profile
 	var next := side_force(profile, wind, state.transform.basis)
-	var change := (next - force).length() / maxf(state.step, 0.0001)
-	shake = lerpf(shake, clampf(change / profile.crosswind_shake_rate, 0.0, 1.0), 1.0 - exp(-state.step * SHAKE_RESPONSE))
+	if _has_sample:
+		var change := (next - force).length() / maxf(state.step, 0.0001)
+		shake = lerpf(shake, clampf(change / profile.crosswind_shake_rate, 0.0, 1.0), 1.0 - exp(-state.step * SHAKE_RESPONSE))
+	_has_sample = true
 	force = next
 	if force != Vector3.ZERO:
 		state.apply_force(force, state.transform.basis * profile.crosswind_center)

@@ -436,7 +436,7 @@ func _present_collision(direction: Vector3, loss: float, point := Vector3.INF) -
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_impact.begin_step(state.step)
-	wind_load.apply(self, state)
+	if not freeze and not sleeping: wind_load.apply(self, state)
 	_impact.resolve_contacts(self, state)
 
 func set_driving_state(state: bool, driver: Node3D = null) -> void:
@@ -592,6 +592,7 @@ func _physics_process(delta: float) -> void:
 	if not freeze and not sleeping:
 		drivetrain.step(self, _terrain_field, delta, parking, can_drive and drive_engaged)
 	else:
+		wind_load.suspend()
 		drivetrain.slip_speed = 0.0
 		_impact.hull_scrape_speed = 0.0
 	if parking and brake > 0.0:
