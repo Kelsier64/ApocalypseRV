@@ -1797,6 +1797,22 @@ func check_disposable_lights(wall: StaticBody3D) -> void:
 	actor.add_item("Chemical Lightstick", false, DisposableLight.LIGHTSTICK)
 	actor._unhandled_input(right_mouse_event(true))
 	check(rv.store_player_item(actor, 0), "A lit lightstick can enter onboard storage")
+	var stored_id: String = rv.stored_items[0].state.id
+	var box := rv.get_node("ItemBox")
+	check(box.interact(actor).is_empty(), "Mounted storage opens through its interaction")
+	var ui: CanvasLayer = box.storage_ui
+	var take := ui.rows.get_child(ui.rows.get_child_count() - 1) as Button
+	var condition: float = rv.stored_items[0].state.condition
+	rv.set_physics_process(true)
+	await steps(2)
+	rv.set_physics_process(false)
+	check(rv.stored_items[0].state.condition < condition, "Stored lightstick burns after the Take button is built")
+	var live_condition: float = rv.stored_items[0].state.condition
+	take.pressed.emit()
+	check(rv.stored_items.is_empty() and actor.inventory.items.size() == 1 and actor.inventory.active_item().state.id == stored_id and is_equal_approx(actor.inventory.active_item().state.condition, live_condition), "Take transfers the same lightstick with its live durability")
+	ui.close()
+	if rv.stored_items.is_empty():
+		check(rv.store_player_item(actor, 0), "The lightstick can be stored again")
 	rv._physics_process(DisposableLight.LIGHTSTICK_SECONDS)
 	check(rv.take_stored_item(actor, 0) and is_zero_approx(actor.inventory.active_item().state.condition), "A stored lightstick comes out spent after its remaining play time")
 	shell.queue_free()
