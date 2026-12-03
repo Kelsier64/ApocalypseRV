@@ -296,6 +296,15 @@ func _run() -> void:
 	player.set_physics_process(false)
 	await physics_frame
 	await physics_frame
+	for slot in rv.installed_wheels.size():
+		var wheel: VehicleWheel3D = rv.installed_wheels[slot]
+		if wheel.position.x <= 0.0 or wheel.position.z >= 0.0: continue
+		var health := rv.wheel_health[slot]
+		rv.puncture_wheel(slot)
+		check(wheel.name == &"Wheel_FR" and rv.tire_warning().begins_with("Front right tire flat"), "Puncturing the physical front-right wheel warns about that wheel")
+		rv.wheel_health[slot] = health
+		rv._update_wheel_condition(slot)
+		break
 	check_fuel_exhaustion(rv)
 	check_engine_rpm(rv)
 	check_instrument_cluster(rv, world)

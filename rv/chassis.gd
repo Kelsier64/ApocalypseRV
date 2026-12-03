@@ -54,12 +54,12 @@ var wind_load := RVWindLoad.new()
 var _terrain_field: WorldField
 
 # --- WHEEL SLOT SYSTEM ---
-# Godot VehicleBody3D convention: -Z = forward, +X = left
+# Chassis local coordinates: -Z is forward and +X is right. Slot order is saved.
 const WHEEL_SLOTS: Array[Dictionary] = [
-	{"name": "Wheel_FL", "position": Vector3(1.67, -0.5, -3.75), "steering": true, "traction": false},
-	{"name": "Wheel_FR", "position": Vector3(-1.67, -0.5, -3.75), "steering": true, "traction": false},
-	{"name": "Wheel_RL", "position": Vector3(1.67, -0.5, 3.0), "steering": false, "traction": true},
-	{"name": "Wheel_RR", "position": Vector3(-1.67, -0.5, 3.0), "steering": false, "traction": true},
+	{"name": "Wheel_FR", "position": Vector3(1.67, -0.5, -3.75), "steering": true, "traction": false},
+	{"name": "Wheel_FL", "position": Vector3(-1.67, -0.5, -3.75), "steering": true, "traction": false},
+	{"name": "Wheel_RR", "position": Vector3(1.67, -0.5, 3.0), "steering": false, "traction": true},
+	{"name": "Wheel_RL", "position": Vector3(-1.67, -0.5, 3.0), "steering": false, "traction": true},
 ]
 const WHEEL_HITBOX_SCRIPT: String = "res://rv/wheel_hitbox.gd"
 const WHEEL_PROP_SCENE: String = "res://props/wheel.tscn"
