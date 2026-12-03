@@ -9,6 +9,25 @@ const FINGERPRINT = preload("res://tests/support/chunk_fingerprint.gd")
 const STREETLIGHT_SCENE = preload("res://world/roadside_kit/streetlight.tscn")
 var failures: Array[String] = []
 
+class HorizonFixture extends "res://world/world_generator.gd":
+	var horizon_waiting := false
+	var release_horizon := false
+
+	func _ready() -> void:
+		profile = WorldProfile.new()
+		field = WorldField.new(42, profile)
+		giant_navigation_map = NavigationServer3D.map_create()
+		NavigationServer3D.map_set_cell_size(giant_navigation_map, 0.275)
+		NavigationServer3D.map_set_active(giant_navigation_map, true)
+		set_process(false)
+
+	func _refresh_horizon(_index: int, _gradual: bool, _source: ChunkGenerator = null) -> void:
+		# Hold the ordinary yield until the real asynchronous navigation bake
+		# finishes and retirement has freed the chunk.
+		horizon_waiting = true
+		while not release_horizon: await get_tree().process_frame
+
+
 func _init() -> void:
 	run.call_deferred()
 
@@ -53,10 +72,34 @@ func run() -> void:
 		await _check_dry_viaduct(world, version)
 	await _check_mountain_navigation(world)
 	await _check_distant_speaker(world)
+	await _check_retirement_during_horizon(world)
 	world.queue_free()
 	await process_frame
 	if failures.is_empty(): print("PASS: sliced generation preserves geometry/collision; current routes, landforms, crossings and streetlights satisfy sampled contracts")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_retirement_during_horizon(world: Node3D) -> void:
+	var generator := HorizonFixture.new()
+	generator.restoring_entities = true
+	world.add_child(generator)
+	generator._spawn_band(-3, true)
+	var ready := await WAIT.until(self, func() -> bool:
+		return generator.horizon_waiting and generator.active_chunks[0].node.navigation_ready)
+	check(ready, "A band can finish navigation while horizon work is waiting")
+	if ready:
+		var entry: Dictionary = generator.active_chunks[0]
+		var chunk: ChunkGenerator = entry.node
+		generator.retire_band(entry)
+		await process_frame
+		await process_frame
+		check(not is_instance_valid(chunk), "The published band retires before the horizon resumes")
+		generator.release_horizon = true
+		await process_frame
+		await process_frame
+		check(not generator.building, "A retired horizon source releases the streaming build slot")
+	generator.queue_free()
+	await process_frame
+
 
 func _check_distant_speaker(world: Node3D) -> void:
 	var profile := WorldProfile.new()

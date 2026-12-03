@@ -182,17 +182,20 @@ func _spawn_band(index: int, gradual: bool = false, defer_actors: bool = false) 
 		if index not in generated_bands: generated_bands.append(index)
 	active_chunks.append({"node": chunk, "index": index, "start_z": -index * profile.chunk_length, "end_z": -(index + 1) * profile.chunk_length})
 	active_chunks.sort_custom(func(a, b): return int(a.index) < int(b.index))
-	generation_times.append(chunk.build_ms)
+	var build_ms := chunk.build_ms
+	var max_slice_ms := chunk.max_slice_ms
+	generation_times.append(build_ms)
 	if generation_times.size() > 64:
 		generation_times.pop_front()
 	# Pinning may fill a band behind the player. Its horizon must not cover
 	# already-loaded roads and sites with a coarse visual-only terrain sheet.
 	if gradual and index == int(active_chunks.back().index):
-		await _refresh_horizon(index + 1, gradual)
-	print("TERRAIN band=%d build_ms=%.1f max_slice_ms=%.1f active=%d" % [index, chunk.build_ms, chunk.max_slice_ms, active_chunks.size()])
+		await _refresh_horizon(index + 1, gradual, chunk)
+	print("TERRAIN band=%d build_ms=%.1f max_slice_ms=%.1f active=%d" % [index, build_ms, max_slice_ms, active_chunks.size()])
 	building = false
 
-func _refresh_horizon(index: int, gradual: bool) -> void:
+func _refresh_horizon(index: int, gradual: bool, source: ChunkGenerator = null) -> void:
+	var cancellable := source != null
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var slice_start := Time.get_ticks_usec()
@@ -210,6 +213,7 @@ func _refresh_horizon(index: int, gradual: bool) -> void:
 			st.add_vertex(Vector3(x, sample.height, z))
 			if gradual and i % 16 == 0 and Time.get_ticks_usec() - slice_start >= ChunkGenerator.SLICE_BUDGET_USEC:
 				await get_tree().process_frame
+				if cancellable and (not is_instance_valid(source) or source.is_queued_for_deletion()): return
 				slice_start = Time.get_ticks_usec()
 	for j in range(30):
 		for i in range(70):
