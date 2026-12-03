@@ -455,7 +455,7 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/mountain-uphill.log re
 uv run scripts/agent/launch-godot.py -- --log-file .godot/mountain-downhill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=4950 --to=5170 --driver-view --keep-open
 ```
 
-The nine roadside modules are editable scenes. See the [roadside kit](../../world/roadside_kit/README.md).
+The roadside modules are editable scenes. See the [roadside kit](../../world/roadside_kit/README.md).
 
 <a id="section-5"></a>
 
