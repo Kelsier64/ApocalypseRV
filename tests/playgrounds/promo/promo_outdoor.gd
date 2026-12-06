@@ -2,6 +2,7 @@ extends RefCounted
 
 const TREE := "res://world/roadside_kit/tree.tscn"
 const FLASHLIGHT := "res://props/flashlight.tscn"
+const STANDARD_ENGINE := "res://props/engine_standard.tscn"
 const AERIAL_RAIL_SECONDS := 12.0
 const TIME_LAPSE_SECONDS := 12.0
 
@@ -162,6 +163,9 @@ func _prepare_crawler(world) -> bool:
 	crawler_encounter = world.get_node("CrawlerEncounter")
 	var beam := crawler_encounter._active_flashlight_beam(actor)
 	if beam == null: return false
+	var engine_position := actor.to_global(Vector3(1.5, 0.0, -1.8))
+	engine_position.y = world.field.height_at(engine_position.x, engine_position.z) + 0.6
+	world.spawn(STANDARD_ENGINE, engine_position, WorldEntities.get_container(world))
 	var beam_range := beam.spot_range
 	var fill := DirectionalLight3D.new()
 	fill.name = "NightForestFill"

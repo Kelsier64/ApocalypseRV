@@ -160,6 +160,12 @@ func _verify_forest_crawler(world: Node) -> void:
 	Input.action_release("move_forward")
 	_check(encounter._witnessed and world.subject is Crawler and world.subject.monster_name == "Reverse Crawler",
 		"O6 stages a witnessed production crossing in the night forest")
+	var engine: Item = world.staged[0] if not world.staged.is_empty() else null
+	_check(is_instance_valid(engine) and engine.is_large and not engine.is_fixed, "O6 stages a loose engine")
+	if is_instance_valid(engine):
+		engine.interact(world.actor)
+		_check(world.actor.inventory.active_item().get("scene_path") == engine.scene_file_path,
+			"O6 engine can be picked up in both hands")
 
 func _verify_timeline(world: Node) -> void:
 	var stage = world.stage

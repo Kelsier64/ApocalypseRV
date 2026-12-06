@@ -85,7 +85,7 @@ Each shot's F3 action and recording steps are on the recording panel, content fr
 |---|---|
 | B1–B6 | Bunker: Flashlight exploration, Black apparition, Raker capturing, Barrel Man, floor overview, engine carrying |
 | O1–O5 | Outdoor: Roadside Barrel Man, oil barrel collision, White apparition, Slender Speaker chasing and capturing driver |
-| O6 | Night forest. Press F3, keep the flashlight aimed into the opening, and walk forward with W to see the Reverse Crawler cross between the trees. Auto performance walks to the reveal and adds a `crawler_crossing` marker to `take.json` |
+| O6 | Night forest. Use E to pick up the Standard Engine just ahead and to the right of the starting position. Drop it with G before using the flashlight. Press F3, aim the flashlight into the opening, and walk forward with W to see the Reverse Crawler cross. Auto performance walks to the reveal and adds a `crawler_crossing` marker to `take.json` |
 | D1–D6 | Driving: Tree collision, nail strip and junk car, gear shifting, rollover and jack, rolling backward, off-road |
 | R1–R3 | Inside: Disassembler, assembler station, car repair and equipment installation |
 | W1–W3 | Main world: Highway aerial view, four terrain comparisons, day and night and weather time-lapse |
