@@ -63,7 +63,20 @@ func _run() -> void:
 			clock = world.director.clock
 			_check(world.actor.global_position.distance_to(initial_position) < 0.08 and is_equal_approx(clock.hour_of_day(), initial_hour), "Restart restores placement and lighting")
 			_check(clock.weather.sample().is_equal_approx(initial_weather) and clock.wind.override_tier == initial_wind, "Restart restores weather and wind")
-			world.reload_take("B2")
+			var open_panel := InputEventKey.new()
+			open_panel.keycode = KEY_F2
+			open_panel.pressed = true
+			root.push_input(open_panel)
+			var panel: Control = world.director._panel
+			_check(panel.visible and paused, "F2 opens the shot list and pauses the game")
+			var shots: ItemList = panel._shots
+			for index in shots.item_count:
+				if shots.get_item_metadata(index).id != "B2": continue
+				shots.select(index)
+				shots.item_selected.emit(index)
+				break
+			panel._load_selected()
+			_check(not panel.visible and not paused, "Loading the selected shot closes the panel and resumes staging")
 			world = await _wait_for_take("B2", world)
 			if world != null: await _check_bunker(world)
 			if current_scene != null and failures.is_empty():

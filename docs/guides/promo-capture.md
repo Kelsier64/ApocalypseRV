@@ -18,7 +18,9 @@ uv run scripts/promo-capture.py
 uv run scripts/promo-capture.py --shot B3 --fullscreen
 ```
 
-Without parameters, it opens R2. Enter the game and press **F2** to open the recording panel, then switch shots in the same window afterwards, no need to restart. The game pauses when the panel is open.
+The launcher refreshes Godot's project imports before opening the recording window. If the import fails, the terminal prints the path to `import.log`.
+
+Without parameters, it opens R2. Enter the game and press **F2** to open the recording panel. You can switch shots in the same window. The game pauses when the panel is open.
 
 1. Press F2 to open the panel, select the shot on the left, select the variant, press `Load shot` (or double-click).
 2. Wait until `Ready` appears in the top-left corner. The panel on the right shows what F3 does for this shot and the recording steps.
