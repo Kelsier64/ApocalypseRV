@@ -171,6 +171,7 @@ func _prepare_crawler(world) -> bool:
 	fill.light_volumetric_fog_energy = 0.0
 	fill.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	world.add_child(fill)
+	world.fill_light = fill
 	# The production encounter uses the current fog distance to plan a crossing.
 	# Let streaming fog clear the beam before the take can cue its first attempt.
 	for frame in 5 * Engine.physics_ticks_per_second:

@@ -135,6 +135,23 @@ func _verify_forest_crawler(world: Node) -> void:
 	var encounter: CrawlerEncounter = world.get_node("CrawlerEncounter")
 	_check(world.actor.held_item_node is Flashlight and world.actor._active_flashlight_state().get("on", false),
 		"O6 equips a lit flashlight")
+	var director: Node = world.director
+	var panel: Control = director._panel
+	var fill: DirectionalLight3D = world.get_node_or_null("NightForestFill")
+	_check(is_instance_valid(fill), "O6 stages the forest fill light")
+	if is_instance_valid(fill):
+		var initial_energy := fill.light_energy
+		director.open_panel()
+		_check(panel._fill_row.visible and panel._fill_energy.editable and is_equal_approx(panel._fill_energy.value, initial_energy),
+			"O6 shows the current fill light energy in the director panel")
+		panel._fill_energy.value = 0.0
+		_check(paused and is_zero_approx(fill.light_energy) and encounter._active_flashlight_beam(world.actor) != null,
+			"O6 can disable the fill while paused with the flashlight still lit")
+		director.close_panel_and(func(): pass)
+		director.open_panel()
+		_check(is_zero_approx(panel._fill_energy.value), "Reopening O6 shows the adjusted fill energy")
+		panel._fill_energy.value = initial_energy
+		director.close_panel_and(func(): pass)
 	_check(not world.trigger_take() and not is_instance_valid(encounter.crawler), "O6 queues a single crossing and waits for walking")
 	Input.action_press("move_forward")
 	for frame in 12 * Engine.physics_ticks_per_second:

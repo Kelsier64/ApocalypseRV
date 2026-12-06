@@ -17,6 +17,8 @@ var _time: HSlider
 var _time_readout: Label
 var _weather: OptionButton
 var _wind: OptionButton
+var _fill_row: HBoxContainer
+var _fill_energy: SpinBox
 var _fov: HSlider
 var _rail_info: Label
 var _duration: SpinBox
@@ -184,6 +186,14 @@ func _build_environment(parent: VBoxContainer) -> void:
 	for description: String in WorldWind.DESCRIPTIONS: _wind.add_item(description)
 	_wind.item_selected.connect(func(index: int): _relay(index - 1, "set_wind_tier"))
 	wind.add_child(_wind)
+	_fill_row = HBoxContainer.new()
+	controls.add_child(_fill_row)
+	_fill_row.add_child(_text("Fill light"))
+	_fill_energy = SpinBox.new()
+	_fill_energy.max_value = 1.0
+	_fill_energy.step = 0.01
+	_fill_energy.value_changed.connect(_relay.bind("set_fill_light_energy"))
+	_fill_row.add_child(_fill_energy)
 
 func _on_time_changed(minutes: float) -> void:
 	_update_time_readout(roundi(minutes))
@@ -215,6 +225,10 @@ func refresh() -> void:
 	_weather.select(director.WEATHER_PRESETS.values().find(clock.weather.sample()) + 1)
 	_wind.disabled = not world.take_ready
 	_wind.select(clock.wind.override_tier + 1)
+	var fill: DirectionalLight3D = world.fill_light
+	_fill_row.visible = is_instance_valid(fill)
+	_fill_energy.editable = world.take_ready
+	if _fill_row.visible: _fill_energy.set_value_no_signal(fill.light_energy)
 	_fov.value = director.current_fov()
 	var rail: RefCounted = director.rail
 	_duration.value = rail.duration

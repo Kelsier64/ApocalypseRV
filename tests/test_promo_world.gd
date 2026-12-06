@@ -130,6 +130,7 @@ func _check_director(world: Node) -> void:
 	var weather_state := clock.weather.capture()
 	director.open_panel()
 	_check(paused, "The director panel pauses the take")
+	_check(not panel._fill_row.visible, "Shots without an adjustable fill light hide the control")
 	_check(clock.weather.capture() == weather_state, "Opening the panel does not change the weather segment")
 	panel._time.value = panel._time.max_value
 	_check(is_equal_approx(clock.hour_of_day(), 23.0 + 59.0 / 60.0) and panel._time_readout.text == "23:59" and not clock.sun.global_basis.is_equal_approx(starting_sun),

@@ -20,6 +20,7 @@ var shot_id := "R2"
 var shot: Dictionary
 var variant := 0
 var subject: Node3D
+var fill_light: DirectionalLight3D
 var field: WorldField
 var road_pose: Transform3D
 var stage: RefCounted

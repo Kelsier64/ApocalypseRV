@@ -126,6 +126,10 @@ func set_wind_tier(tier: int) -> void:
 	clock.wind.set_override(tier)
 	clock.apply_time()
 
+func set_fill_light_energy(energy: float) -> void:
+	if not world.take_ready or not is_instance_valid(world.fill_light): return
+	world.fill_light.light_energy = energy
+
 # --- Cameras ---
 
 func use_player_camera() -> void:

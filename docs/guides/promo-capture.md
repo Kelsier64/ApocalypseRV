@@ -44,6 +44,8 @@ After the shot is ready, press **F2**, in `Environment` use `Time` to select a t
 
 Settings apply to the current shot. Switching shots or pressing `Restart shot` will load the original settings of the shot. Time or weather changes arranged in F3 performance will be executed as usual during performance.
 
+In O6, use `Fill light` under `Environment` to adjust the forest fill. Set it to zero to turn off the fill while keeping the flashlight beam. Close the panel to review the lighting at full size.
+
 ### Shot Mode
 
 - **Player View**: The official first-person or driver's camera.
