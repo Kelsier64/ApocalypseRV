@@ -38,13 +38,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Confirmed the live prompt and item name rectangles intersect with Broadcast Captions disabled.
 - **Unknown.** Which other action prompts, slots, and window sizes show the overlap.
 
-## Megashelter Supply Crate Wall Placement
-
-- **Symptom.** A supply crate was reported away from the wall in Megashelter seed 913.
-- **Reproduction.** Walk the generated floor in the [Megashelter interior playground](tests/playgrounds/megashelter_interior_playground.tscn) with `--seed=913`.
-- **Tried.** The bunker placement audit covers bunker caches. The Megashelter uses a separate content generator.
-- **Unknown.** The placement in seed 913 still needs visual confirmation. [Bunker overhaul stage 3](docs/plans/bunker-overhaul.md#3-共用內容生成器停用補給箱與物資分布) will retire these generated caches.
-
 ## Mile End Dispenser Hose Lacks Collision
 
 - **Symptom.** The hose sticks out beyond the dispenser's collision box on the positive X side.

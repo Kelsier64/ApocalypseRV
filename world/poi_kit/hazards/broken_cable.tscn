@@ -1,0 +1,87 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/instances/bunker_hazard.gd" id="hazard"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/broken_cable.res" id="model"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/arc.wav" id="audio"]
+[ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/standing_water.res" id="water"]
+
+[sub_resource type="BoxShape3D" id="housing"]
+size = Vector3(0.32, 0.4, 0.14)
+
+[sub_resource type="Resource" id="envelope"]
+script = ExtResource("placement")
+type = 2
+bounds = AABB(-0.989, 0, 0, 1.978, 1.03, 1.608)
+
+[sub_resource type="Gradient" id="falloff"]
+colors = PackedColorArray(1, 1, 1, 0.9, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="puff"]
+gradient = SubResource("falloff")
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="particle_material"]
+transparency = 1
+shading_mode = 0
+vertex_color_use_as_albedo = true
+billboard_mode = 3
+albedo_color = Color(0.76, 0.87, 1, 1)
+albedo_texture = SubResource("puff")
+emission_enabled = true
+emission = Color(0.52, 0.73, 1, 1)
+emission_energy_multiplier = 3.0
+
+[sub_resource type="QuadMesh" id="particle"]
+material = SubResource("particle_material")
+size = Vector2(0.034, 0.082)
+
+[node name="BrokenCable" type="Node3D"]
+script = ExtResource("hazard")
+kind = 1
+exposure = AABB(-0.99, 0, 0, 1.98, 1.04, 1.61)
+metadata/placement = SubResource("envelope")
+
+[node name="Model" type="MeshInstance3D" parent="."]
+mesh = ExtResource("model")
+
+[node name="Pool" type="MeshInstance3D" parent="."]
+mesh = ExtResource("water")
+
+[node name="Housing" type="StaticBody3D" parent="."]
+
+[node name="Collision" type="CollisionShape3D" parent="Housing"]
+position = Vector3(-0.45, 0.83, 0.07)
+shape = SubResource("housing")
+
+[node name="Sound" type="AudioStreamPlayer3D" parent="."]
+position = Vector3(0.29, 0.04, 0.47)
+stream = ExtResource("audio")
+volume_db = -12.0
+max_distance = 15.0
+bus = &"Exterior"
+
+[node name="Particles" type="CPUParticles3D" parent="."]
+position = Vector3(0.29, 0.04, 0.47)
+emitting = false
+amount = 16
+lifetime = 0.21
+one_shot = true
+explosiveness = 0.82
+mesh = SubResource("particle")
+direction = Vector3(0, 0.75, 0.5)
+spread = 58.0
+gravity = Vector3(0, -5, 0)
+initial_velocity_min = 0.6
+initial_velocity_max = 2.3
+scale_amount_min = 0.58
+scale_amount_max = 1.24
+
+[node name="Flash" type="OmniLight3D" parent="."]
+visible = false
+position = Vector3(0.29, 0.04, 0.47)
+light_color = Color(0.61, 0.79, 1, 1)
+light_energy = 3.2
+omni_range = 4.5

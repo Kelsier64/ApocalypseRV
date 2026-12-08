@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="InteriorContentRules" format=3]
+
+[ext_resource type="Script" path="res://world/instances/interior_content_rules.gd" id="rules"]
+[ext_resource type="Resource" path="res://world/loot_tables/rations.tres" id="rations"]
+[ext_resource type="Resource" path="res://world/loot_tables/megashelter.tres" id="stock"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/circuit_board_rack.tscn" id="rack"]
+[ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
+
+[resource]
+script = ExtResource("rules")
+loot_tables = Array[ExtResource("table")]([ExtResource("rations"), ExtResource("stock")])
+excluded_groups = Array[StringName]([&"hall", &"passage", &"corridor"])
+area_per_supply = 120.0
+area_supply_range = Vector2i(2, 4)
+guaranteed_tables = Array[ExtResource("table")]([ExtResource("rations"), ExtResource("stock")])
+fixed_room_ids = Array[StringName]([&"services", &"services_large"])
+fixed_item = ExtResource("rack")

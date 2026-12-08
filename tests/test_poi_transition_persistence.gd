@@ -58,12 +58,34 @@ func _enter(id: String, seed_value := 913) -> bool:
 	return ok
 
 func _check_local_black_apparition() -> void:
-	# Exercise the real interior build and camera in a full-size, single-floor
-	# bunker. Keep the player alive and sensed, but stationary during attempts.
+	# Seed 2 generates two apparitions. Keep the player inactive while comparing snapshots.
+	manager.interior_factory = Callable()
+	var id := "placed-apparition-transition"
+	const SEED := 2
+	if not await _enter(id, SEED): return
+	var inside := manager.interior
+	check(not inside.has_node("BlackApparitionEncounter"), "Production bunker omits its old apparition timer")
+	var apparitions := inside.entities.get_children().filter(func(actor): return actor is BlackApparition)
+	check(not apparitions.is_empty(), "Production bunker contains preplaced apparitions")
+	if not apparitions.is_empty():
+		var actor := apparitions[0] as BlackApparition
+		check(actor._player == player and WorldEntities.same_world(inside, actor), "Preplaced apparition binds the real player in its own World3D")
+		check(actor.can_process(), "The preplaced apparition activates once the player enters")
+		actor._frenzy()
+	var expected := inside.snapshot()
+	await manager.leave()
+	await _retired("black apparition interior exit")
+	check(manager.saved_instances.get(id, {}) == expected, "Leaving commits active apparition and item states")
+	if not await _enter(id, SEED): return
+	check(manager.interior.snapshot() == expected, "Reentry restores apparitions, including frenzy, and loose actors exactly")
+	await manager.leave()
+	await _retired("black apparition interior revisit")
+
+func _check_timed_black_apparition() -> void:
+	# Megashelters use the timed encounter while bunkers preplace their apparitions.
+	building.set_meta("poi_interior_profile", &"megashelter")
 	var factory := func():
 		var room := PoiInterior.new()
-		room.room_count = 12
-		room.target_floors = 1
 		room.populate_content = false
 		return room
 	var generator := SeedSource.new()
@@ -71,8 +93,6 @@ func _check_local_black_apparition() -> void:
 	arena.add_child(generator)
 	var runs: Array[Array] = []
 	for world_seed in [42, 42, 45]:
-		# The first run already visited other sites with the same interior seed.
-		# A fresh manager must still replay this site's own entry sequence.
 		if not runs.is_empty():
 			manager.free()
 			manager = PoiInstanceManager.new()
@@ -80,14 +100,21 @@ func _check_local_black_apparition() -> void:
 			arena.add_child(manager)
 		manager.interior_factory = factory
 		generator.field = WorldField.new(world_seed)
+		# A visit to a different site with the same interior seed must not advance this site's stream.
+		if runs.is_empty() and await _enter("other-apparition-site"):
+			await manager.leave()
+			await _retired("other apparition site exit")
 		var first := await _visit_black_apparition()
 		var second := await _visit_black_apparition()
 		runs.append([first, second])
 	generator.free()
-	check(runs[0][0].delay != runs[0][1].delay, "Re-entering the same bunker rolls a different first delay")
-	check(runs[0] == runs[1], "The same world seed reproduces the delay and position for each bunker entry")
-	check(runs[0][0].delay != runs[2][0].delay and runs[0][0].point != runs[2][0].point,
-		"Changing the world seed varies the indoor apparition delay and position for the same interior")
+	building.remove_meta("poi_interior_profile")
+	check(runs[0][0].delay != runs[0][1].delay, "Re-entering the same Megashelter rolls a different first delay")
+	check(runs[0] == runs[1], "The same world seed reproduces the delay and position for each Megashelter entry")
+	check(runs[0][0].delay != runs[2][0].delay,
+		"Changing the world seed varies the first indoor apparition delay (%s vs %s)" % [runs[0][0].delay, runs[2][0].delay])
+	check(runs[0][0].point != runs[2][0].point or runs[0][1].point != runs[2][1].point,
+		"Changing the world seed varies indoor apparition positions across visits (%s vs %s)" % [runs[0], runs[2]])
 
 func _visit_black_apparition() -> Dictionary:
 	var id := "black-apparition-transition"
@@ -95,7 +122,7 @@ func _visit_black_apparition() -> Dictionary:
 	if not await _enter(id): return sample
 	var inside := manager.interior
 	var encounter := inside.get_node_or_null("BlackApparitionEncounter") as BlackApparitionEncounter
-	check(encounter != null, "A real bunker entry attaches its local black apparition encounter")
+	check(encounter != null, "A real Megashelter entry attaches its local black apparition encounter")
 	var actor: BlackApparition
 	if encounter != null:
 		encounter.set_physics_process(false)
@@ -103,15 +130,15 @@ func _visit_black_apparition() -> Dictionary:
 		player.set_physics_process(false)
 		sample = await _sample_local_black_apparition(inside, encounter)
 		actor = encounter._actor
-		check(is_instance_valid(actor), "Bunker can refresh a black apparition through its normal delay")
+		check(is_instance_valid(actor), "Megashelter can refresh a black apparition through its normal delay")
 		if is_instance_valid(actor):
-			check(actor.get_parent() == encounter and WorldEntities.same_world(inside, actor), "Black apparition belongs to the bunker's local World3D")
+			check(actor.get_parent() == encounter and WorldEntities.same_world(inside, actor), "Black apparition belongs to the Megashelter's local World3D")
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	await manager.leave()
 	await _retired("black apparition interior exit")
-	check(manager.state == PoiInstanceManager.State.OUTDOOR and not is_instance_valid(encounter) and not is_instance_valid(actor), "Leaving the bunker retires the encounter and its apparition")
+	check(manager.state == PoiInstanceManager.State.OUTDOOR and not is_instance_valid(encounter) and not is_instance_valid(actor), "Leaving the Megashelter retires the encounter and its apparition")
 	var saved: Dictionary = manager.saved_instances.get(id, {})
-	check(not saved.is_empty() and saved.actors.is_empty(), "The transient apparition is absent from the bunker save")
+	check(not saved.is_empty() and saved.actors.is_empty(), "The transient apparition is absent from the Megashelter save")
 	return sample
 
 func _sample_local_black_apparition(inside: PoiInterior, encounter: BlackApparitionEncounter) -> Dictionary:
@@ -244,46 +271,6 @@ func _eat_interior_food() -> void:
 	check(player.inventory.items.size() == count and not player.inventory.items.any(func(record): return record.state.id == identity), "POI food is consumed exactly once through the real eating path")
 	check(player.survival.capture() == {"hunger": 40.0, "starvation_elapsed": 0.0, "san": -13.5}, "Eating inside POI restores hunger and clears starvation while preserving SAN debt")
 
-func _check_cache_support() -> void:
-	var id := "cache-mount"
-	manager.interior_factory = func(): return PoiInterior.new()
-	if not await _enter(id, 42): return
-	var inside := manager.interior
-	check(inside.caches.size() >= 2, "Seed 42 provides a second cache")
-	if inside.caches.size() < 2:
-		await manager.leave()
-		return
-	var cache := inside.caches[1] as BunkerCache
-	var cache_id := cache.cache_id
-	var path := inside.get_path_to(cache)
-	var item := _add_scrap("cache-mounted")
-	var item_id := item.persistent_id
-	var collider := cache.get_node("Collision") as CollisionShape3D
-	var top: float = collider.position.y + collider.shape.size.y * 0.5
-	var pose := cache.global_transform * Transform3D(Basis.IDENTITY, Vector3.UP * (top - item.get_placement_bounds().position.y))
-	item.confirm_placement(pose, cache)
-	await manager.leave()
-	for legacy in [false, true]:
-		if legacy:
-			var saved: Dictionary = manager.saved_instances[id]
-			for record in saved.actors:
-				if record.kind == "item" and record.state.id == item_id:
-					record.support.path = "%s/@StaticBody3D@999" % path.get_name(0)
-		if not await _enter(id, 42): return
-		inside = manager.interior
-		var support := inside.get_node_or_null(path) as BunkerCache
-		check(support != null and support.cache_id == cache_id, "Second cache keeps its support path across a revisit")
-		var found := false
-		for candidate in inside.entities.get_children():
-			if candidate is Item and candidate.persistent_id == item_id:
-				found = true
-				check(candidate.is_fixed and candidate.mount_support == support and support != null,
-					"Revisit preserves the item mounted on the second cache (legacy path: %s)" % legacy)
-				break
-		check(found, "Revisit restores the cache-mounted item")
-		await manager.leave()
-
-
 func _box(center: Vector3, size: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	var collider := CollisionShape3D.new()
@@ -368,9 +355,9 @@ func _run() -> void:
 	check(manager.saved_instances["exit-cancel"] == preserved, "Failed entry keeps the prior saved interior")
 	await _retired("failed entry")
 	manager.transition_timeout_ms = 60000
-	await _check_cache_support()
 	await _check_blocked_return()
 	await _check_local_black_apparition()
+	await _check_timed_black_apparition()
 	await MEGASHELTER.run(self, arena, manager, player, check)
 	await _retired("megashelter exit")
 	await CHAIN.run(self, arena, manager, player, check)

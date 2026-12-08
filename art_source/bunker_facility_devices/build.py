@@ -360,10 +360,165 @@ def collision_proxy(source, obj):
     proxy = bpy.data.objects.new("StaticCollision", mesh)
     bpy.context.collection.objects.link(proxy)
     decimate = proxy.modifiers.new("Simplify fixed contact surfaces", "DECIMATE")
-    decimate.ratio = .20
+    # Retain the narrow alternator fins and the runner ends on the floor unit.
+    decimate.ratio = .50 if source.name == "StandbyGenerator" else .20
     decimate.use_collapse_triangulate = True
     bpy.context.view_layer.objects.active = proxy
     bpy.ops.object.modifier_apply(modifier=decimate.name)
+
+
+def generator():
+    body = Part("StandbyGenerator")
+    # Two runners carry a pressed drip tray, with the motor on the left and
+    # the finned alternator bolted to the bell housing on the right.
+    for x in (-.39, .39):
+        panel(body, x,.045,-.31,.31,.13,.09,.018,"Iron")
+    panel(body,0,.118,-.32,.32,1.12,.08,.025,"Enamel")
+    panel(body,-.18,.43,-.27,.24,.67,.55,.05,bevel=.009)
+    panel(body,.315,.205,-.17,.20,.32,.10,.018,"Cast")
+    turned(body,(0,.41,0),RIGHT,[(.13,.218),(.17,.235),(.22,.225),(.24,.182),
+                                 (.45,.178),(.49,.157),(.51,.126)],
+           ["Cast","Rolled","Cast","Iron","Cast","Enamel","Rolled"])
+    for i in range(8):
+        start = .23 + .028*i
+        turned(body,(0,.41,0),RIGHT,[(start,.176),(start+.005,.193),(start+.012,.193),(start+.016,.177)],
+               ["Cast","Steel","Cast","Cast"])
+    # Raised tank and filler neck. The battery hatch, breaker and gauge face
+    # the aisle, beside the engine cover's pressed ventilation louvres.
+    panel(body,-.18,.761,-.25,.22,.68,.15,.034,bevel=.007)
+    turned(body,(-.36,.835,.09),(0,1,0),[(0,.045),(.023,.045),(.025,.063),(.053,.063),(.059,.056)],
+           ["Iron","Steel","Iron","Oxide","Oxide"],16)
+    panel(body,-.315,.418,.235,.255,.29,.39,.016,"Iron")
+    panel(body,-.315,.418,.252,.265,.274,.374,.012)
+    for i in range(7):
+        y = .33 + i*.036
+        panel(body,-.315,y,.263,.271,.211,.020,.006,"Iron",.002)
+        panel(body,-.315,y+.009,.268,.282,.219,.012,.005,"Rolled",.002)
+    panel(body,.012,.389,.237,.259,.248,.282,.019,"Iron")
+    panel(body,.012,.389,.255,.269,.235,.269,.015)
+    panel(body,.012,.45,.267,.285,.082,.023,.008,"Steel")
+    for x in (-.081,.106):
+        for h in (.28,.497):
+            bolt(body,x,h,.268,.008)
+    turned(body,(.0,.604,.235),FRONT,[(0,.065),(.016,.069),(.029,.063),(.03,.052)],
+           ["Iron","Steel","Rolled","Label"])
+    rod(body,(-.022,.577,.268),(.027,.637,.268),.0035,"Iron")
+    # Exhaust rises behind the head; a stepped silencer finishes the stack.
+    turned(body,(.075,.82,-.12),(0,1,0),[(0,.024),(.055,.024),(.062,.046),
+                                          (.162,.046),(.169,.025),(.200,.025)],
+           ["Iron","Oxide","Cast","Cast","Steel","Iron"])
+    return [body]
+
+
+def steam_pipe():
+    body = Part("SteamPipe")
+    for x in (-.37, .37):
+        panel(body,x,.16,0,.11,.16,.32,.019)
+        for h in (.045,.275):
+            bolt(body,x,h,.11)
+    axis = (0,.16,.17)
+    turned(body,axis,RIGHT,[(-.51,.079),(-.48,.09),(.48,.09),(.51,.079)],["Cast"]*4)
+    for x in (-.36,-.14,.14,.36):
+        turned(body,axis,RIGHT,[(x-.022,.087),(x-.017,.113),(x+.017,.113),(x+.022,.087)],
+               ["Iron","Oxide","Rolled","Cast"])
+    # A short blown relief nozzle points away from the wall.
+    turned(body,(0,.16,.22),FRONT,[(0,.068),(.07,.081),(.09,.069),(.14,.057),
+                                  (.15,.061),(.15,.045),(.065,.04)],
+           ["Cast","Enamel","Rolled","Oxide","Steel","Iron","Iron"],32)
+    return [body]
+
+
+def flex(body, points, radius, finish):
+    rings = []
+    normal = Vector((0, 0, 1))
+    for i, point in enumerate(points):
+        tangent = (Vector(points[min(i+1,len(points)-1)]) - Vector(points[max(0,i-1)])).normalized()
+        normal = (normal - tangent*normal.dot(tangent)).normalized()
+        side = tangent.cross(normal)
+        rings.append([Vector(point) + radius*(normal*math.cos(TAU*j/12) + side*math.sin(TAU*j/12))
+                      for j in range(12)])
+    body.loft(rings,[finish]*len(rings))
+
+
+def broken_cable():
+    body = Part("BrokenCable")
+    panel(body,-.45,.83,0,.12,.32,.40,.026)
+    panel(body,-.45,.83,.118,.14,.29,.36,.022)
+    for x in (-.56,-.34):
+        for h in (.69,.97):
+            bolt(body,x,h,.14,.009)
+    points = [(-.45,.65,.07),(-.44,.53,.10),(-.42,.33,.16),(-.34,.12,.21),
+              (-.19,.034,.29),(.04,.026,.36),(.22,.032,.43)]
+    flex(body,points,.025,"Rubber")
+    for i in range(3):
+        flex(body,[points[-1],(.26,.028+i*.007,.43+i*.011),(.30,.015,.44+i*.024)],.006,"Oxide")
+    # Shallow standing water with a ragged wet lip and two raised ripple rings.
+    pool = Part("StandingWater")
+    outline = []
+    for i in range(64):
+        a = TAU*i/64
+        radius = .97+.025*math.sin(5*a)+.015*math.sin(9*a)
+        outline.append((math.cos(a)*radius, .82+.78*math.sin(a)*radius))
+    pool.loft([[(x,y,z) for x,z in outline] for y in (.002,.014)],["Pool"]*2)
+    for r in (.09,.17):
+        turned(pool,(.29,0,.46),(0,1,0),[(.014,r-.009),(.020,r),(.014,r+.009)],
+               ["Water"]*3,40,True)
+    return [body,pool]
+
+
+def hanging_wire():
+    body = Part("HangingWire")
+    panel(body,0,2.57,-.11,.11,.33,.16,.018)
+    points = [(0,2.51,0),(.065,2.35,.02),(.16,2.12,.06),(.19,1.83,.10),
+              (.13,1.52,.12),(-.02,1.22,.09),(-.13,.90,.05),(-.15,.57,.02),
+              (-.095,.25,.06),(-.05,.09,.10)]
+    flex(body,points,.026,"Rubber")
+    for i in range(3):
+        flex(body,[points[-1],(-.045+i*.019,.055,.11),(-.064+i*.036,.005,.13+i*.018)],.006,"Oxide")
+    return [body]
+
+
+def collapse():
+    import random
+    rng = random.Random(73)
+    body = Part("Collapse")
+    # Interlocking broken slabs and exposed reinforcement span the retired portal.
+    def shard(x, h, z, width, height, depth, rake):
+        # Broken faces are clipped independently. Tilt around the tunnel axis.
+        outline = [(-.50,-.34),(-.31,-.50),(.32,-.46),(.50,-.18),
+                   (.44,.37),(.18,.50),(-.39,.41),(-.49,.13)]
+        points = [(a+rng.uniform(-.06,.06),b+rng.uniform(-.09,.09)) for a,b in outline]
+        rings = []
+        angle = math.radians(rake)
+        for offset,scale in ((-.50,.82),(-.32,1),(.28,1),(.50,.76)):
+            ring = []
+            for a,b in points:
+                dx, dy = a*width*scale,b*height*scale
+                ring.append((x+dx*math.cos(angle)-dy*math.sin(angle),
+                             max(0,h+dx*math.sin(angle)+dy*math.cos(angle)),
+                             z+(offset+rng.uniform(-.06,.06))*depth))
+            rings.append(ring)
+        body.loft(rings,["Fracture","Concrete","Fracture","Concrete"])
+
+    # A sheared lintel wedges across two fallen wall panels. Each side of
+    # the portal gets its own scree slope and exposed bent reinforcement.
+    shard(-.56,1.19,0,1.44,2.85,.61,-19)
+    shard(.61,1.06,-.11,1.5,2.81,.72,17)
+    shard(.06,2.23,.06,2.58,.71,.69,14)
+    for side in (-1,1):
+        shard(-.19,1.19,side*.30,2.03,.51,.56,-36)
+        shard(.59,.59,side*.44,1.40,.66,.72,26)
+        for i in range(18):
+            x = rng.uniform(-1.09,1.09)
+            z = rng.uniform(.29,.90)
+            width = rng.uniform(.24,.66)
+            height = rng.uniform(.18,.54)
+            h = max(height*.42,(.90-z)*1.22)
+            shard(x,h,side*z,width,height,width*.8,rng.uniform(-41,41))
+        for x in (-.43,-.23,.09):
+            flex(body,[(x,1.45,side*.19),(x+.16,1.29,side*.39),
+                       (x+.13,1.03,side*.53),(x+.03,.87,side*.63)],.014,"Oxide")
+    return [body]
 
 
 def build(factory, size):
@@ -382,13 +537,17 @@ def build(factory, size):
     print(factory.__name__, sum(r["triangles"] for r in reports), issues, flush=True)
     if issues:
         raise RuntimeError("Asset audit failed")
-    if factory != terminal:
+    if factory not in (terminal, steam_pipe, broken_cable, hanging_wire, collapse):
         collision_proxy(parts[0], objects[0])
     bpy.ops.export_scene.gltf(filepath=str(WORK / f"{factory.__name__}.glb"),
                                export_format="GLB",export_yup=True, export_animations=False)
 
 
 WORK.mkdir(exist_ok=True, parents=True)
+requested = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
 for factory,size in ((fan,(.72,.195,.72)),(speaker,(.42,.22,.25)),
-                     (terminal,(.51,.19,.39)),(pipe,(.54,.171,.2))):
-    build(factory,size)
+                     (terminal,(.51,.19,.39)),(pipe,(.54,.171,.2)),
+                     (generator,(1.12,.64,1.02)), (steam_pipe,(1.02,.37,.32)),
+                     (broken_cable,None), (hanging_wire,None), (collapse,None)):
+    if not requested or factory.__name__ in requested:
+        build(factory,size)

@@ -205,7 +205,7 @@ func find_bunker_lane(interior: PoiInterior) -> bool:
 		if not room.get_meta("bunker_dark", false) and shot.get("dark_room", false): continue
 		var reserved: Array[Vector3] = []
 		for pick in 16:
-			var candidate := BunkerContent._position(interior, index, rng, reserved)
+			var candidate := _lane_position(interior, index, rng, reserved)
 			if candidate.is_empty(): break
 			var point: Vector3 = candidate.point
 			if uses_bunker_population and point.distance_to(entry) < 18.0: continue
@@ -222,6 +222,50 @@ func find_bunker_lane(interior: PoiInterior) -> bool:
 	actor.global_position = _shooting_position + Vector3.UP * 0.08
 	actor.velocity = Vector3.ZERO
 	_aim_at(_apparition_position + Vector3.UP * 1.35)
+	return true
+
+static func _lane_position(inside: Node3D, index: int, rng: RandomNumberGenerator, reserved: Array[Vector3]) -> Dictionary:
+	var room: PoiRoom = inside.rooms[index]
+	var points: Array[Vector3] = []
+	var spacing := 1.5
+	# Derive candidate locations from the actual footprint, including future sizes.
+	var half := room.footprint * 0.5 - Vector2.ONE * 1.2
+	var x := -half.x
+	while x <= half.x:
+		var z := -half.y
+		while z <= half.y:
+			var point := Vector3(x, 0.0, z)
+			if point.length() >= 1.5 and _clear_of_doors(room, point): points.append(room.to_global(point))
+			z += spacing
+		x += spacing
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.85
+	shape.height = 2.4
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	var center := Vector3.UP * 1.25
+	var map := inside.get_world_3d().navigation_map
+	var space := inside.get_world_3d().direct_space_state
+	while not points.is_empty():
+		var pick := rng.randi_range(0, points.size() - 1)
+		var point := points[pick]
+		points.remove_at(pick)
+		if reserved.any(func(other: Vector3) -> bool: return absf(other.y - point.y) < 2.5 and Vector2(other.x - point.x, other.z - point.z).length() < 2.1): continue
+		var nav_point := NavigationServer3D.map_get_closest_point(map, point)
+		# Recast voxelization raises this project's flat-floor mesh by 0.5 m.
+		# Check planar alignment separately so supplies stay on the real floor.
+		if absf(nav_point.y - point.y) > 0.65 or Vector2(nav_point.x - point.x, nav_point.z - point.z).length() > 0.3: continue
+		query.transform = Transform3D(Basis.IDENTITY, point + center)
+		if not space.intersect_shape(query, 1).is_empty(): continue
+		reserved.append(point)
+		return {"point": point}
+	return {}
+
+static func _clear_of_doors(room: PoiRoom, point: Vector3) -> bool:
+	for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
+		var local := room.socket_transform(socket).affine_inverse() * point
+		if absf(local.x) < socket.opening.x / 2.0 + 0.7 and local.z > -0.3 and local.z < 2.8: return false
 	return true
 
 func _clear_shooting_lane(space: PhysicsDirectSpaceState3D, origin: Vector3, target: Vector3) -> bool:

@@ -208,7 +208,7 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 	var generator := get_parent().get_node_or_null("WorldGenerator")
 	var entry_count: int = _entry_counts.get(active_id, 0) + 1
 	_entry_counts[active_id] = entry_count
-	BlackApparitionEncounter.attach_interior(interior, _player as CharacterBody3D, generator.field if generator != null else null, seed_value, entry_count)
+	interior.bind_player(_player as CharacterBody3D, generator.field if generator != null else null, seed_value, entry_count)
 	_status.text = ""
 	print("POI ENTER: ", active_id, " rooms=", interior.rooms.size())
 

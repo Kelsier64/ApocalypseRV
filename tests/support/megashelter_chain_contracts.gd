@@ -57,8 +57,8 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	if not _inside(manager, player, id + ":stairs", &"megashelter_stairwell", check): return
 	check.call(manager.interior.get_world_3d() != shelter_world, "Stairwell owns a separate World3D from the shelter")
 	check.call(manager.saved_instances.get(id, {}) == shelter_commit, "Entering stairs commits the shelter manifest before transfer")
-	check.call(manager.interior.entities.get_child_count() == 0 and manager.interior.caches.is_empty(), "Stairwell does not populate bunker rewards or shelter supplies")
-	_check_stairwell_schema(manager.interior, shelter_commit.caches[0], check)
+	check.call(manager.interior.entities.get_child_count() == 0 and not manager.interior.snapshot().has("caches"), "Stairwell does not populate bunker rewards or shelter supplies")
+	_check_stairwell_schema(manager.interior, check)
 	var stairs_layout := manager.interior.layout.duplicate(true)
 	check.call(stairs_layout.get("stair_destination") == "bunker", "Megashelter stairwell commits its rolled bunker destination")
 	var stairs_return: Transform3D = manager.interior.link_return_transforms.get(&"bunker", Transform3D.IDENTITY)
@@ -264,15 +264,15 @@ static func _drop(interior: PoiInterior, label: String) -> Item:
 	item.global_position = interior.navigation_anchor(0) + Vector3.UP
 	return item
 
-static func _check_stairwell_schema(interior: PoiInterior, cache: Dictionary, check: Callable) -> void:
+static func _check_stairwell_schema(interior: PoiInterior, check: Callable) -> void:
 	var saved := interior.snapshot()
 	var invalid := saved.duplicate(true)
 	invalid.content.cargo_id = "forbidden-stairwell-cargo"
 	invalid.content.cargo_room = str(saved.layout.rooms[0].id)
 	check.call(CheckpointSchema.poi_error({"stairs": invalid}).ends_with(".content.cargo"), "Stairwell checkpoint rejects an injected bunker cargo objective")
 	invalid = saved.duplicate(true)
-	invalid.caches.append(cache.duplicate(true))
-	check.call(CheckpointSchema.poi_error({"stairs": invalid}).ends_with(".caches"), "Stairwell checkpoint rejects an injected supply cache")
+	invalid.content.version -= 1
+	check.call(CheckpointSchema.poi_error({"stairs": invalid}).ends_with(".content.version"), "Stairwell checkpoint rejects the retired content format")
 	invalid = saved.duplicate(true)
 	invalid.actors.append({"kind": "monster"})
 	check.call(CheckpointSchema.poi_error({"stairs": invalid}).ends_with(".actors.monster"), "Stairwell checkpoint rejects monster actors before restoration")

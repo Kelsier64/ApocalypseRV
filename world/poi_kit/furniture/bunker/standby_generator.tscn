@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/instances/bunker_generator.gd" id="script"]
+[ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/standby_generator.res" id="mesh"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/standby_generator.res" id="shape"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="AudioStream" path="res://assets/audio/rv/engine_start.wav" id="starter"]
+
+[sub_resource type="Resource" id="envelope"]
+script = ExtResource("placement")
+bounds = AABB(-0.56, 0, -0.32, 1.12, 1.02, 0.64)
+front_clearance = 1.15
+
+[node name="StandbyGenerator" type="StaticBody3D"]
+script = ExtResource("script")
+metadata/placement = SubResource("envelope")
+
+[node name="Model" type="MeshInstance3D" parent="."]
+mesh = ExtResource("mesh")
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = ExtResource("shape")
+
+[node name="Starter" type="AudioStreamPlayer3D" parent="."]
+position = Vector3(0, 0.5, 0)
+stream = ExtResource("starter")
+volume_db = -8.0
+max_distance = 30.0
+bus = &"Exterior"
