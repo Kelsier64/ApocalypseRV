@@ -16,6 +16,8 @@ const FOLLOW_PRESETS := {
 }
 const NOTICE_SECONDS := 3.0
 const FOV_STEP := 2.0
+const ITEM_SPAWN_RANGE := 5.0
+const ITEM_SURFACE_CLEARANCE := 0.04
 
 var world: Node3D
 var clock: WorldClock
@@ -129,6 +131,47 @@ func set_wind_tier(tier: int) -> void:
 func set_fill_light_energy(energy: float) -> void:
 	if not world.take_ready or not is_instance_valid(world.fill_light): return
 	world.fill_light.light_energy = energy
+
+func spawn_item(scene_path: String) -> String:
+	if not world.take_ready or not is_instance_valid(world.actor): return "Wait for Ready."
+	var camera: Camera3D = world.actor.get_viewport().get_camera_3d()
+	if camera == null: return "No active camera."
+	var scene := SaveSceneCatalog.resolve(scene_path, "item")
+	if scene == null: return "Could not load the selected item."
+
+	var item := scene.instantiate() as Item
+	var pose := _item_spawn_pose(camera, item)
+	if not pose.origin.is_finite():
+		item.free()
+		return "Aim at a clear spot with space for the item."
+	var container := WorldEntities.get_container(world.actor)
+	item.transform = container.global_transform.affine_inverse() * pose
+	item.freeze = false
+	container.add_child(item)
+	_close_panel()
+	notify("Spawned " + item.item_name)
+	return ""
+
+func _item_spawn_pose(camera: Camera3D, item: Item) -> Transform3D:
+	var camera_pose := camera.get_camera_transform()
+	var point := camera_pose.origin - camera_pose.basis.z * ITEM_SPAWN_RANGE
+	var space := camera.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(camera_pose.origin, point)
+	ray.exclude = [world.actor.get_rid()]
+	var hit := space.intersect_ray(ray)
+	var orientation := item.get_bottom_face_correction() * item.basis
+	var bounds := Transform3D(orientation, Vector3.ZERO) * item.get_placement_bounds()
+	if not hit.is_empty():
+		var normal: Vector3 = hit.normal
+		var clearance := normal.abs().dot(bounds.size * 0.5) + ITEM_SURFACE_CLEARANCE
+		point = hit.position + normal * clearance
+	var box := BoxShape3D.new()
+	box.size = bounds.size
+	var overlap := PhysicsShapeQueryParameters3D.new()
+	overlap.shape = box
+	overlap.transform.origin = point
+	if not space.intersect_shape(overlap, 1).is_empty(): point = Vector3.INF
+	return Transform3D(orientation, point - bounds.get_center())
 
 # --- Cameras ---
 

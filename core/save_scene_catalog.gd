@@ -18,12 +18,18 @@ const DEVICES := ["side_door_ladder", "roof_ladder", "cabin_light_strip", "dispa
 const MONSTERS := ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn"]
 static var _verified: Dictionary = {}
 
+static func item_scene_paths() -> Array[String]:
+	var paths: Array[String] = ["res://rv/battery_socket.tscn"]
+	for id: String in PROPS: paths.append("res://props/%s.tscn" % id)
+	for id: String in DEVICES: paths.append("res://equipment/%s.tscn" % id)
+	return paths
+
 static func resolve(path: Variant, kind: String) -> PackedScene:
 	if not path is String: return null
 	var allowed := false
 	match kind:
 		"item", "Item":
-			allowed = path == "res://rv/battery_socket.tscn" or path in PROPS.map(func(id): return "res://props/" + id + ".tscn") or path in DEVICES.map(func(id): return "res://equipment/" + id + ".tscn")
+			allowed = path in item_scene_paths()
 		"monster": allowed = path in MONSTERS
 		"vehicle": allowed = path == "res://rv/chassis.tscn"
 	if not allowed: return null

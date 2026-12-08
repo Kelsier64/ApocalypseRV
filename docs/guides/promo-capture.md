@@ -38,6 +38,12 @@ Without parameters, it opens R2. Enter the game and press **F2** to open the rec
 
 The game does not close on failure: the status bar shows the reason, press F2 for another shot or restart.
 
+### Spawn Items
+
+Aim the active camera at a clear spot within five metres. Press **F2**, choose an item under **Items**, then press **Spawn item**. The panel closes when the item appears. Aiming at a surface places the item just off that surface. Aiming into open space spawns it five metres ahead, where it falls normally.
+
+The picker uses the registered item scenes, including loose equipment. Spawned items behave like regular items in the current outdoor or interior scene. Restarting or switching shots clears them.
+
 ### Time and Weather
 
 After the shot is ready, press **F2**, in `Environment` use `Time` to select a time of day (00:00 to 23:59), use `Weather` to switch between sunny, cloudy, rain, fog, or storm. To shoot sandstorms, you can select `Clear` and `Gale`, and shoot in a dry, open area. After closing the panel, you can use the set environment for recording.

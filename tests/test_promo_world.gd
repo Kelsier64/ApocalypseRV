@@ -4,6 +4,8 @@ const RAIL := preload("res://tests/playgrounds/promo/promo_rail.gd")
 const TIMELINE := preload("res://tests/playgrounds/promo/promo_timeline.gd")
 const BROADCAST := preload("res://tests/playgrounds/promo/promo_broadcast.gd")
 const TAKES := ["B5", "O3", "O6", "D2", "R3", "W2", "W4", "D6"]
+const ENERGY_BAR := "res://props/food/energy_bar.tscn"
+const BANDAGE := "res://props/medical/bandage.tscn"
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -55,11 +57,21 @@ func _run() -> void:
 			world.station.step_work(recipe.duration)
 			_check(_output(container, outputs.get(next_id, "")) != null, "Workshop can print " + next_id + " (" + world.station.last_error + ")")
 		await _check_director(world)
+		world.director.use_free_camera()
+		var outdoor_camera: Camera3D = world.director.view
+		var road_mark: Vector3 = world.road_pose * Vector3(0, 2.5, -8)
+		outdoor_camera.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), road_mark)
+		var spawned := _spawn_from_panel(world, ENERGY_BAR)
+		if spawned != null:
+			var ground: float = world.field.height_at(road_mark.x, road_mark.z)
+			_check(absf(spawned.global_position.y - ground) < 0.3 and absf(spawned.global_position.x - road_mark.x) < 0.3,
+				"The active free camera places the item on the road below it")
 		world.reload_take("R2")
 		world = await _wait_for_take("R2", world)
 		if world != null:
 			_check(world.rv.inventory == initial and world.station.jobs.is_empty(), "Restart restores spent materials and clears the queue")
 			_check(_output(WorldEntities.get_container(world), outputs.get(recipe.recipe_id, "")) == null, "Restart removes the printed item")
+			_check(not is_instance_valid(spawned), "Restart removes manually spawned items")
 			clock = world.director.clock
 			_check(world.actor.global_position.distance_to(initial_position) < 0.08 and is_equal_approx(clock.hour_of_day(), initial_hour), "Restart restores placement and lighting")
 			_check(clock.weather.sample().is_equal_approx(initial_weather) and clock.wind.override_tier == initial_wind, "Restart restores weather and wind")
@@ -174,6 +186,30 @@ func _check_director(world: Node) -> void:
 	director.use_player_camera()
 	_check(not world.actor.is_gameplay_input_blocked() and director.view == null, "Player view restores control")
 
+func _spawn_from_panel(world: Node, path: String) -> Item:
+	var director: Node = world.director
+	var panel: Control = director._panel
+	var container := WorldEntities.get_container(world.actor)
+	var children := container.get_child_count()
+	var staged: int = world.staged.size()
+	director.open_panel()
+	for index in range(1, panel._items.item_count):
+		if panel._items.get_item_metadata(index) != path: continue
+		panel._items.select(index)
+		panel._items.item_selected.emit(index)
+		break
+	_check(not panel._spawn_button.disabled, "Picker offers " + path)
+	panel._spawn_button.pressed.emit()
+	_check(not paused and not panel.visible, "Spawning resumes the take: " + panel._spawn_status.text)
+	director.close_panel_and(func(): pass)
+	_check(world.staged.size() == staged, "Manual spawn stays out of the scripted staging list")
+	_check(container.get_child_count() == children + 1, "The current world receives one item")
+	if container.get_child_count() <= children: return null
+	var item := container.get_child(-1) as Item
+	_check(item != null and item.scene_file_path == path and not item.freeze and item.is_in_group(Groups.ITEMS),
+		"The picker spawns a loose gameplay Item from the selected scene")
+	return item
+
 func _output(container: Node, id: String) -> Item:
 	if id.is_empty(): return null
 	for child in container.get_children():
@@ -189,6 +225,12 @@ func _check_bunker(world: Node) -> void:
 	world.actor._toggle_flashlight()
 	var original: Camera3D = world.actor.camera
 	_check(world.director.use_free_camera() and world.director.view.get_viewport() == manager.viewport, "Free camera renders in the bunker viewport")
+	var camera: Camera3D = world.director.view
+	var mark := original.global_position - original.global_basis.z.slide(Vector3.UP).normalized() * 1.2
+	camera.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), mark)
+	var item := _spawn_from_panel(world, BANDAGE)
+	_check(item != null and item.get_parent() == manager.interior.entities and WorldEntities.same_world(item, world.actor),
+		"The bunker item belongs to the interior World3D")
 	_check(Perception.player_camera(world.apparition, world.actor) == original, "Apparition keeps the player's view for perception while filming")
 	var initial: Vector3 = world.apparition.global_position
 	for frame in 90:
