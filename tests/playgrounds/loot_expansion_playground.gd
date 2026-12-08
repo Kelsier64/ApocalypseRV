@@ -1,6 +1,6 @@
 extends Node3D
 
-const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair", "Salvage"]
+const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair", "Salvage", "Recycler intake"]
 const APPARITION := preload("res://enemies/black_apparition/black_apparition.tscn")
 const LIGHTS := ["Road Flare", "Chemical Lightstick", "Flashlight"]
 const MEDICINE := [
@@ -37,6 +37,9 @@ func _ready() -> void:
 		return
 	if scenario == "Salvage":
 		await _setup_salvage()
+		return
+	if scenario == "Recycler intake":
+		await _setup_recycler_intake()
 		return
 	player = PlaygroundStage.player(self, Vector3(0.0, 0.27, 0.0))
 	if scenario == "Lighting":
@@ -182,6 +185,32 @@ func _salvage_item(scene: PackedScene, floor: Vector3) -> Item:
 	item.position = floor + Vector3.UP * (.015 - item.get_placement_bounds().position.y)
 	add_child(item)
 	return item
+
+func _setup_recycler_intake() -> void:
+	var rv := PlaygroundStage.parked_rv(self, Vector3(-7.5, 1.6, 0))
+	for frame in Engine.physics_ticks_per_second: await get_tree().physics_frame
+	var recycler: Item = rv.get_node("Scrapper")
+	# Give the hopper a clear overhead view while it still draws RV power.
+	recycler.confirm_placement(Transform3D(Basis.IDENTITY, Vector3(0, .02, 0)), rv, rv)
+	player = PlaygroundStage.player(self, Vector3(1.35, .05, 1.55))
+	player.look_at(Vector3(0, player.global_position.y, 0))
+	player.camera.look_at(recycler.to_global(Vector3(0, .98, 0)))
+	player.reset_physics_interpolation()
+	controls.note("Replay an off-center toss. The menu closes so you can watch from release to the rollers.")
+	controls.buttons([
+		["Toss scrap metal", _toss_into_recycler.bind(recycler, preload("res://props/scrap.tscn"), .29)],
+		["Toss oil barrel", _toss_into_recycler.bind(recycler, preload("res://props/oil_barrel.tscn"), .14)],
+	])
+	print("PLAYGROUND recycler intake ready")
+
+func _toss_into_recycler(recycler: Item, scene: PackedScene, offset: float) -> void:
+	player.close_settings()
+	var input := scene.instantiate() as Item
+	WorldEntities.get_container(self).add_child(input)
+	var bounds: AABB = recycler.FEED.geometry_bounds(input)
+	input.global_transform = recycler.global_transform * Transform3D(Basis.IDENTITY, Vector3(offset, 1.30 - bounds.position.y, .27))
+	input.linear_velocity = recycler.global_basis * Vector3(0, -.4, -.75)
+	input.reset_physics_interpolation()
 
 func _spawn_propane_target() -> void:
 	propane_target = _salvage_item(load(OilBarrel.PROPANE_TANK_SCENE), Vector3(8, 0, -4))

@@ -1,8 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled;
 
-// Vertices are the original surface, tessellated in the machine's local frame.
-// Only material close to the cutters yields; the upper body shares one pose.
+// Deform the existing mesh in the machine's local frame.
+uniform mat4 mesh_to_feed;
+uniform mat4 feed_to_mesh;
 uniform mat4 body_pose;
 uniform float grip = 0.0;
 uniform float tooth_phase = 0.0;
@@ -39,21 +40,23 @@ vec3 deform(vec3 rest) {
 }
 
 void vertex() {
-	vec3 rest = VERTEX;
-	vec3 n = normalize(NORMAL);
+	vec3 rest = (mesh_to_feed * vec4(VERTEX, 1.0)).xyz;
+	mat3 to_feed = mat3(mesh_to_feed);
+	mat3 to_mesh = mat3(feed_to_mesh);
+	vec3 n = normalize(transpose(to_mesh) * NORMAL);
 	vec3 t = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
 	vec3 b = cross(n, t);
 	vec3 p = deform(rest);
 	vec3 dt = deform(rest + t * 0.002) - deform(rest - t * 0.002);
 	vec3 db = deform(rest + b * 0.002) - deform(rest - b * 0.002);
-	NORMAL = normalize(cross(dt, db));
+	NORMAL = normalize(transpose(to_feed) * cross(dt, db));
 	if (has_normal_texture) {
-		vec3 old_tangent = TANGENT;
-		vec3 old_binormal = BINORMAL;
-		TANGENT = normalize(deform(rest + old_tangent * 0.002) - deform(rest - old_tangent * 0.002));
-		BINORMAL = normalize(deform(rest + old_binormal * 0.002) - deform(rest - old_binormal * 0.002));
+		vec3 old_tangent = normalize(to_feed * TANGENT);
+		vec3 old_binormal = normalize(to_feed * BINORMAL);
+		TANGENT = normalize(to_mesh * (deform(rest + old_tangent * 0.002) - deform(rest - old_tangent * 0.002)));
+		BINORMAL = normalize(to_mesh * (deform(rest + old_binormal * 0.002) - deform(rest - old_binormal * 0.002)));
 	}
-	VERTEX = p;
+	VERTEX = (feed_to_mesh * vec4(p, 1.0)).xyz;
 	feed_position = p;
 }
 

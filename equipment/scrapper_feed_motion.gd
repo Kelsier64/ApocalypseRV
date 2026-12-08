@@ -1,7 +1,9 @@
 extends RefCounted
 ## Conservative full-size containment; cutting happens only below the roller plane.
 const CUT_SHADER = preload("res://equipment/scrapper_cut.gdshader")
+const CONTACT_FEED = preload("res://equipment/scrapper_contact_feed.gd")
 const HALF_OPENING := .435
+const GRIP_HEIGHT := CONTACT_FEED.GRIP_HEIGHT
 var start_pose := Transform3D.IDENTITY
 var pose := Transform3D.IDENTITY
 var bounds := AABB()
@@ -9,7 +11,7 @@ var surfaces: Array[Dictionary] = []
 var ready := false
 var physical := false
 var complete := true
-var contact_feed: RefCounted
+var contact_feed: CONTACT_FEED
 var initial_bones: Dictionary = {}
 var initial_offsets: Dictionary = {}
 
@@ -43,6 +45,9 @@ static func rotated_box(box: AABB, basis: Basis) -> AABB:
 static func admissible(prop: Item, owner: Node3D) -> bool:
 	var box := rotated_box(geometry_bounds(prop),owner.global_basis.inverse()*prop.global_basis)
 	box.position += owner.to_local(prop.global_position)
+	# The area detects candidates above the hopper. Let gravity carry a loose
+	# item the rest of the way before the rollers take over.
+	if box.position.y > GRIP_HEIGHT: return false
 	var contained := box.position.x >= -HALF_OPENING and box.end.x <= HALF_OPENING and box.position.z >= -HALF_OPENING and box.end.z <= HALF_OPENING
 	if contained: return true
 	# Real HopperArea overlap supplies contact. Require a substantial footprint
@@ -91,20 +96,16 @@ func setup(prop: Node3D, owner: Node3D, saved: Dictionary = {}) -> bool:
 	else:
 		var size := rotated_box(bounds, start_pose.basis).size
 		if prop.is_large or size.x > HALF_OPENING * 2 or size.z > HALF_OPENING * 2:
-			var box := rotated_box(bounds,start_pose.basis)
-			start_pose.origin.y += maxf(0,.87-start_pose.origin.y-box.position.y)
-			pose = start_pose
-			prop.global_transform = owner.global_transform*pose
-			contact_feed = load("res://equipment/scrapper_contact_feed.gd").new()
+			contact_feed = CONTACT_FEED.new()
 			contact_feed.setup(prop,owner,bounds,start_pose)
-			contact_feed.advance(owner,float(saved.get("progress",0)))
+			contact_feed.advance(float(saved.get("progress",0)))
 	if contact_feed == null: surfaces = apply_cut(prop, owner)
 	ready = true
 	return true
 
 func advance(prop: Node3D, owner: Node3D, progress: float, delta: float = 0.0) -> void:
 	if contact_feed != null:
-		contact_feed.advance(owner,progress)
+		contact_feed.advance(progress)
 		return
 	if physical:
 		if delta <= 0: return
@@ -146,7 +147,7 @@ func advance(prop: Node3D, owner: Node3D, progress: float, delta: float = 0.0) -
 		pose = owner.global_transform.affine_inverse()*prop.global_transform
 		update_cut(surfaces,owner)
 		return
-	var amount := smoothstep(0.0,.9, progress)
+	var amount := smoothstep(0.0, .55, progress)
 	var rock := sin(progress * TAU * 2.5) * .22 * sin(progress * PI)
 	var turn := Basis(Vector3.UP, progress * .85) * Basis(Vector3.FORWARD, rock) * Basis(Vector3.RIGHT, sin(progress * PI) * .18)
 	var basis := turn * start_pose.basis
@@ -161,13 +162,15 @@ func advance(prop: Node3D, owner: Node3D, progress: float, delta: float = 0.0) -
 	var box := rotated_box(bounds,basis)
 	var start_box := rotated_box(bounds,start_pose.basis)
 	var center := start_pose.origin + start_box.get_center()
-	center.x = lerpf(center.x, sin(progress * TAU * 3) * .022, amount)
-	center.z = lerpf(center.z, cos(progress * TAU * 2) * .018, amount)
-	center.x = clampf(center.x,-HALF_OPENING+box.size.x*.5,HALF_OPENING-box.size.x*.5)
-	center.z = clampf(center.z,-HALF_OPENING+box.size.z*.5,HALF_OPENING-box.size.z*.5)
-	# First the teeth catch and rock, then consume slices through a fixed plane.
-	var feed := smoothstep(.12,1.0,progress)
-	center.y = lerpf(center.y,.68-box.size.y*.5,feed)
+	var clearance := Vector2(HALF_OPENING - box.size.x * .5, HALF_OPENING - box.size.z * .5)
+	var across_rollers := clampf(sin(progress * TAU * 3) * .022, -clearance.x, clearance.x)
+	var along_rollers := clampf(center.z, -clearance.y, clearance.y)
+	center.x = lerpf(center.x, across_rollers, amount)
+	center.z = lerpf(center.z, along_rollers, amount)
+	# Start pulling down as soon as the teeth catch, even while the item turns.
+	var end_height := minf(center.y, .68 - start_box.size.y * .5)
+	center.y = lerpf(center.y, end_height, progress)
+	center.y -= maxf(0.0, box.size.y - start_box.size.y) * .5 * progress
 	pose = Transform3D(basis,center-box.get_center())
 	prop.global_transform = owner.global_transform * pose
 	update_cut(surfaces,owner)
@@ -178,12 +181,16 @@ func release(prop: Node3D, owner: Node3D) -> void:
 		for key: String in initial_bones:
 			if prop.bodies.has(key): prop.bodies[key].global_transform = owner.global_transform*initial_bones[key]
 			else: prop.fed_bones[key] = owner.global_transform*initial_bones[key]*initial_offsets[key]
-	else: prop.global_transform = owner.global_transform * start_pose
+	else:
+		var release_pose := start_pose
+		if contact_feed != null:
+			var bottom := release_pose.origin.y + rotated_box(bounds, release_pose.basis).position.y
+			release_pose.origin.y += maxf(0.0, GRIP_HEIGHT - bottom)
+		prop.global_transform = owner.global_transform * release_pose
 	dispose()
 
 func sync(owner: Node3D) -> void:
-	if contact_feed != null: contact_feed.sync(owner)
-	else: update_cut(surfaces,owner)
+	if contact_feed == null: update_cut(surfaces,owner)
 
 func dispose() -> void:
 	restore_cut(surfaces)

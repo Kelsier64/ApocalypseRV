@@ -69,7 +69,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 
 ### Recycler
 
-- **Input**: Drop or toss loose items into the hopper, or hold E while aiming at the recycler with a large item selected. The hold interaction requires two usable arms.
+- **Input**. Loose items fall to the rollers before the recycler draws them in from where they land. With a large item selected, hold E while aiming at the recycler to feed it directly. The hold interaction requires two usable arms.
 - **Items Not Accepted**: The recycler accepts loose props. It rejects fixed items, preview copies, held corpses, lit Road Flares, items claimed by another recycler, and itself or its scene ancestors or descendants.
 - **Queueing**: The queue holds up to `queue_capacity` inputs including reservations for living actors. The recycler processes one input at a time. Props start with a `crush_time` timer and must also finish the feed motion. Work draws `power_draw_per_second`.
 - **Output**: Each item has its own output range (each item's scene or definition's `scrap_yields`). The actual quantity is drawn once upon completion, and is not redrawn afterward. Items without declared yields give one Metal Part. Named salvage retains its material signature at the warehouse, outdoors, and in supply caches. See the [item catalog](item-catalog.md) for yield ranges.
@@ -160,10 +160,10 @@ The tablet and training terminal share a component factory for labels, buttons, 
 
 ### Recycler inputs
 
-- The recycler claims `processing_owner` when an item enters its hopper. This prevents two machines or players from processing the same item at the same time.
+- The hopper detects loose items before they reach the rollers. The recycler claims `processing_owner` once an admissible item's lower bounds reach the grip height. The claim prevents multiple machines or players from processing the same item.
 - The recycler records the input's freeze mode, collision settings, and velocities when claiming it, then restores those settings when ejecting it.
 - The rolled yield lives in the input item's `recycle_result` and survives checkpoint restoration and space retries.
-- `scrapper_feed_motion.gd` handles item feed motion and tracks completion, including physical contact for remains through `scrapper_contact_feed.gd`. `scrapper_crush_effect.gd` handles presentation. The work step advances the feed after its power payment.
+- `scrapper_feed_motion.gd` moves rigid items and applies physical feed to remains. `scrapper_contact_feed.gd` uses the original meshes to deform oversized inputs at the rollers. `scrapper_crush_effect.gd` handles particles and sound. The work step advances the feed after its power payment.
 - When a living entity falls into the hopper, it is only registered as reserved in the physics signal, and the death call is deferred to avoid changing collision during the signal. Reserved state is not saved.
 
 ### Corpse

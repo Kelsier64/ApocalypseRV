@@ -34,7 +34,9 @@ func _run() -> void:
 	for child in WorldEntities.get_container(world).get_children():
 		if child is Item and child.item_name == "Oil Barrel": dropped = child
 	check(dropped != null and player.inventory.items.is_empty(), "Dropped loot retains one world owner")
-	dropped.global_position = recycler.global_position + Vector3.UP
+	var barrel_bounds: AABB = recycler.FEED.geometry_bounds(dropped)
+	dropped.global_position = recycler.to_global(Vector3(.12, recycler.FEED.GRIP_HEIGHT - barrel_bounds.position.y - .10, 0))
+	var arrival := dropped.global_transform
 	recycler.recycle_prop(dropped)
 	rv.current_fuel = 0.0
 	# Observe actual upper surface displacement through the production pivots.
@@ -45,17 +47,21 @@ func _run() -> void:
 	var remaining: float = recycler.props_being_crushed[0].timer
 	recycler.step_work(.02)
 	check(recycler.roller1.basis.is_equal_approx(stopped1) and recycler.roller2.basis.is_equal_approx(stopped2) and is_equal_approx(recycler.props_being_crushed[0].timer, remaining), "Unpowered cutter stacks retain pose and input progress")
+	var contact: RefCounted = recycler.props_being_crushed[0].feed.contact_feed
+	check(dropped.global_transform.is_equal_approx(arrival) and contact.body_pose.is_equal_approx(Transform3D.IDENTITY), "Large input starts at its actual arrival pose without lifting to the rim")
 	rv.current_power = 10.0
 	var surface1: Vector3 = recycler.roller1.to_local(recycler.to_global(recycler.roller1.position + Vector3.UP * .19))
 	var upper1: Vector3 = recycler.to_local(recycler.roller1.to_global(surface1))
 	var surface2: Vector3 = recycler.roller2.to_local(recycler.to_global(recycler.roller2.position + Vector3.UP * .19))
 	var upper2: Vector3 = recycler.to_local(recycler.roller2.to_global(surface2))
 	rv.step_energy_system(0.0, 0.0, 0.0, .02)
+	check((contact.body_pose * contact.pivot).y < contact.pivot.y, "Large input starts moving downward on the first powered step")
 	var moved1: Vector3 = recycler.to_local(recycler.roller1.to_global(surface1))
 	var moved2: Vector3 = recycler.to_local(recycler.roller2.to_global(surface2))
 	check(moved1.x < upper1.x and moved2.x > upper2.x and moved1.y < upper1.y and moved2.y < upper2.y, "Both powered roller surfaces move inward and down toward the cutting nip")
 	rv.step_energy_system(0.0, 0.0, 0.0, 1.48)
 	check(rv.get_item_count(ItemNames.UNREFINED_FUEL) == 10 and rv.get_item_count(ItemNames.METAL_PARTS) == 4, "Loot becomes usable materials")
+	await _exercise_loose_intake(world, recycler)
 	_exercise_new_materials(world, rv, recycler)
 	_exercise_salvage_yields(world, rv, recycler)
 	check(station.request_craft("gasoline"), "Recycled materials fund fuel recipe")
@@ -95,6 +101,35 @@ func _run() -> void:
 	if failures.is_empty(): print("PASS: loot, recycle, craft, refuel, repair, recharge and departure cycle")
 	for failure in failures: push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+func _exercise_loose_intake(world: Node3D, recycler: Item) -> void:
+	var scrap := preload("res://props/scrap.tscn").instantiate() as Item
+	WorldEntities.get_container(world).add_child(scrap)
+	var bounds: AABB = recycler.FEED.geometry_bounds(scrap)
+	var hopper: Area3D = recycler.get_node("HopperArea")
+	var edge: float = recycler.FEED.HALF_OPENING - bounds.end.x + .035
+	var lip: float = recycler.FEED.GRIP_HEIGHT
+	var start := Vector3(edge, lip + .20 - bounds.position.y, .08)
+	scrap.global_transform = recycler.global_transform * Transform3D(Basis.IDENTITY, start)
+	scrap.reset_physics_interpolation()
+	var overlapped := await preload("res://tests/support/test_wait.gd").until(self, func(): return hopper.overlaps_body(scrap), 1500, true)
+	check(overlapped and scrap.processing_owner == null, "A loose item keeps falling after entering the upper hopper sensor")
+	var caught := await preload("res://tests/support/test_wait.gd").until(self, func():
+		recycler.step_work(0.0)
+		return scrap.processing_owner == recycler, 1500, true)
+	check(caught, "The rollers claim off-center scrap once it reaches the intake")
+	if caught:
+		var arrival := recycler.to_local(scrap.global_position)
+		check(arrival.y < start.y and arrival.y + bounds.position.y <= lip, "Gravity brings scrap to the roller height before capture")
+		var local_pose: Transform3D = recycler.global_transform.affine_inverse() * scrap.global_transform
+		var arrival_center := local_pose * bounds.get_center()
+		recycler.step_work(1.0 / Engine.physics_ticks_per_second)
+		var first_center: Vector3 = recycler.to_local(scrap.to_global(bounds.get_center()))
+		var movement := first_center - arrival_center
+		check(movement.y < 0.0 and absf(movement.x) < .035 and absf(movement.z) < .01, "The first feed step draws scrap down from its off-center position: " + str(movement))
+		recycler._on_service_stopped()
+	scrap.queue_free()
+	await process_frame
 
 func _exercise_new_materials(world: Node3D, rv: Chassis, recycler: Item) -> void:
 	var before := rv.inventory.duplicate(true)

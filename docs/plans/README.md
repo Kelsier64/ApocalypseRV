@@ -24,6 +24,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
+| 分解機進料 | 在[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)選 Recycler intake，分別重播廢金屬和油桶偏心入料，確認物品落到滾輪後順勢捲入，接觸時沒有停頓或跳位。 |
 | O6 拍攝補光 | 在[拍攝面板](../guides/promo-capture.md#time-and-weather)調整 Fill light，試拍 Reverse Crawler 穿越，確認樹林暗部與手電筒光束的明暗符合鏡頭需求。 |
 | 標準引擎 | 在[整車測試場](../../tests/playgrounds/rv_rebuild_playground.tscn)用 F8 到車頭、E 開蓋，確認站立視角能辨認歧管與汽門蓋。在[持物測試場](../../tests/playgrounds/player_carry_playground.tscn)選 Standard Engine，確認走動時的遮擋。 |
 | RV 厚胎 | 在[停車試玩場](../../tests/playgrounds/rv_audio_playground.tscn)選 Outside，從車側步行到斜前方，確認胎壁、胎肩和舊鋼圈在一般遊玩距離的比例與辨識度。 |
