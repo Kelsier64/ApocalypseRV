@@ -3,11 +3,12 @@
   "steps": "Start with the Electronic Compass in hand and follow its bearing on foot. Use Location to teleport to another Megashelter approach in the same seed, or back to the current mark for another take. Use F12 for a clean view and record the walk live.",
   "seed": 42,
   "hour": 10,
-  "weather": [0, 0, 2],
+  "weather": [0, 0, 1.55],
+  "fog_begin": 32,
   "live_only": true,
   "compass_locations": [
     {"label": "Forest basin", "row": 12, "runup": 72},
-    {"label": "Canyon", "row": 1, "runup": 72},
+    {"label": "Canyon", "row": 43, "runup": 72},
     {"label": "Meadow", "row": 15, "runup": 72},
     {"label": "Cliffside", "row": 21, "runup": 72}
   ]

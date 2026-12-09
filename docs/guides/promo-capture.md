@@ -44,9 +44,9 @@ The game does not close on failure: the status bar shows the reason, press F2 fo
 uv run scripts/promo-capture.py --shot O7
 ```
 
-O7 starts in first person in a foggy forest basin with the Electronic Compass already in hand. Walk toward the bearing on its screen until the Megashelter appears through the fog. Record the walk live with OBS. F12 hides the HUD and recording status while leaving the device screen visible.
+O7 starts in first person in a foggy forest basin with the Electronic Compass already in hand. Walk toward the bearing on its screen until the Megashelter appears through the fog. The default fog hides the facade at the start and lets its paint color come through on the approach. Record the walk live with OBS. F12 hides the HUD and recording status while leaving the device screen visible.
 
-In **F2 → Location**, choose Forest basin, Canyon, Meadow, or Cliffside and press **Teleport to approach**. Each takes you to a different generated Megashelter on seed 42. The panel closes and first-person control resumes after the terrain and compass reading are ready. Teleport to the same location to repeat the approach with your current time and weather settings. **Restart shot** resets the location and the environment to the shot defaults.
+In **F2 → Location**, choose Forest basin, Canyon, Meadow, or Cliffside and press **Teleport to approach**. Each takes you to a generated Megashelter on seed 42 with a different facade paint hue. The panel closes and first-person control resumes after the terrain and compass reading are ready. Teleport to the same location to repeat the approach with your current time and weather settings. **Restart shot** resets the location and the environment to the shot defaults.
 
 ### Spawn Items
 

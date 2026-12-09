@@ -154,6 +154,9 @@ func _ready() -> void:
 	var clock: WorldClock = $WorldClock
 	clock.running = false
 	clock.weather_running = false
+	if shot.has("fog_begin"):
+		clock.atmosphere = clock.atmosphere.duplicate()
+		clock.atmosphere.weather_begin = float(shot.fog_begin)
 	clock.keep_volumetric_fog_active = (
 		shot.get("setup", "") == "time_lapse"
 		or shot.get("timeline", []).any(func(cue: Dictionary) -> bool: return cue.do == "weather")
