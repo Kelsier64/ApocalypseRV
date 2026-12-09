@@ -45,6 +45,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** The bunker placement audit covers bunker caches. The Megashelter uses a separate content generator.
 - **Unknown.** The placement in seed 913 still needs visual confirmation. [Bunker overhaul stage 3](docs/plans/bunker-overhaul.md#3-共用內容生成器停用補給箱與物資分布) will retire these generated caches.
 
+## Electronic Compass LCD Briefly Blanks After a Camera Snap
+
+- **Symptom.** The held Electronic Compass briefly shows a black LCD in a rendered O7 frame while its case and indicator remain visible.
+- **Reproduction.** Launch `uv run scripts/promo-capture.py --shot O7` on Godot 4.7.2 Forward+ at `29d736bc`. In seed 42, teleport to Meadow and walk toward the building until the compass reads 44 m. A scripted snap of the player camera toward a point 11 m above the building root reproduced the blank LCD in a capture two drawn frames later.
+- **Tried.** A follow-up capture of the same pose after 30 additional process frames showed the normal reading.
+- **Unknown.** The exact duration and whether ordinary mouse input reproduces it.
+
 ## Mile End Dispenser Hose Lacks Collision
 
 - **Symptom.** The hose sticks out beyond the dispenser's collision box on the positive X side.
