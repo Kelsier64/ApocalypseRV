@@ -88,6 +88,13 @@ func load_shot(id: String, variant: int) -> void:
 	_close_panel()
 	world.reload_take(id, variant)
 
+func teleport_to_location(index: int) -> void:
+	if not world.shot.has("compass_locations") or not world.stage.can_teleport(world): return
+	if index < 0 or index >= world.stage.locations.size(): return
+	_close_panel()
+	use_player_camera()
+	world.stage.teleport(world, index)
+
 func show_error(message: String) -> void:
 	error = message
 	if _panel.visible: _panel.refresh()
@@ -291,6 +298,7 @@ func clear_generated_rail() -> void:
 # --- Panel and input ---
 
 func open_panel() -> void:
+	if world.shot.has("compass_locations") and not (world.take_ready or world.failed): return
 	_panel.refresh()
 	_panel.show()
 	world.get_tree().paused = true
@@ -364,7 +372,8 @@ func _indicator_text() -> String:
 	var line := "%s  %s   Camera: %s" % [world.shot_id, state, camera]
 	if slow_index > 0: line += "   Speed %sx" % str(SLOW_SCALES[slow_index])
 	if is_instance_valid(world.actor) and world.actor.invulnerable: line += "   Invulnerable"
-	line += "   F2 panel   F3 trigger"
+	line += "   F2 panel"
+	if not world.shot.get("live_only", false): line += "   F3 trigger"
 	if _notice_time > 0.0: line += "\n" + _notice
 	return line
 
@@ -409,7 +418,8 @@ func _shot_rows() -> Array:
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(world.SHOT_PATH % id))
 		if not data is Dictionary: continue
 		rows.append({"id": id, "title": data.get("title", id), "action": data.get("action", ""),
-			"steps": data.get("steps", ""), "variants": data.get("variants", []).size()})
+			"steps": data.get("steps", ""), "variants": data.get("variants", []).size(),
+			"live_only": data.get("live_only", false)})
 	return rows
 
 static func _unattended() -> bool:

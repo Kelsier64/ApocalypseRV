@@ -25,7 +25,7 @@ Without parameters, it opens R2. Enter the game and press **F2** to open the rec
 1. Press F2 to open the panel, select the shot on the left, select the variant, press `Load shot` (or double-click).
 2. Wait until `Ready` appears in the top-left corner. The panel on the right shows what F3 does for this shot and the recording steps.
 3. Select the shot mode, adjust the position, adjust time and weather in `Environment` if needed, then press F12 for a clean screen.
-4. Start recording with OBS, press F3 to trigger, finish recording after the performance. Trim the beginning and end during editing.
+4. Start recording with OBS. Press F3 for a shot with a cue, or operate the player directly for a live walk. Trim the beginning and end during editing.
 5. Press `Restart shot` to restart.
 
 | Key | Operation |
@@ -37,6 +37,16 @@ Without parameters, it opens R2. Enter the game and press **F2** to open the rec
 | F12 | Clean screen: hide HUD and top-left status bar |
 
 The game does not close on failure: the status bar shows the reason, press F2 for another shot or restart.
+
+### Compass Walk
+
+```console
+uv run scripts/promo-capture.py --shot O7
+```
+
+O7 starts in first person in a foggy forest basin with the Electronic Compass already in hand. Walk toward the bearing on its screen until the Megashelter appears through the fog. Record the walk live with OBS. F12 hides the HUD and recording status while leaving the device screen visible.
+
+In **F2 → Location**, choose Forest basin, Canyon, Meadow, or Cliffside and press **Teleport to approach**. Each takes you to a different generated Megashelter on seed 42. The panel closes and first-person control resumes after the terrain and compass reading are ready. Teleport to the same location to repeat the approach with your current time and weather settings. **Restart shot** resets the location and the environment to the shot defaults.
 
 ### Spawn Items
 
@@ -92,6 +102,7 @@ Each shot's F3 action and recording steps are on the recording panel, content fr
 | B1–B6 | Bunker: Flashlight exploration, Black apparition, Raker capturing, Barrel Man, floor overview, engine carrying |
 | O1–O5 | Outdoor: Roadside Barrel Man, oil barrel collision, White apparition, Slender Speaker chasing and capturing driver |
 | O6 | Night forest. Use E to pick up the Standard Engine just ahead and to the right of the starting position. Drop it with G before using the flashlight. Press F3, aim the flashlight into the opening, and walk forward with W to see the Reverse Crawler cross. Auto performance walks to the reveal and adds a `crawler_crossing` marker to `take.json` |
+| O7 | [Compass walk](#compass-walk) through thick fog. Four outdoor approaches to Megashelters on the same seed |
 | D1–D6 | Driving: Tree collision, nail strip and junk car, gear shifting, rollover and jack, rolling backward, off-road |
 | R1–R3 | Inside: Disassembler, assembler station, car repair and equipment installation |
 | W1–W3 | Main world: Highway aerial view, four terrain comparisons, day and night and weather time-lapse |

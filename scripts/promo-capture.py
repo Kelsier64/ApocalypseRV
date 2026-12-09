@@ -38,7 +38,10 @@ def main():
         config = ROOT / "tests/playgrounds/promo/shots" / f"{args.shot}.json"
         if not config.is_file():
             raise ValueError(f"Unknown shot {args.shot}")
-        variants = len(read_json(config).get("variants", []))
+        shot = read_json(config)
+        if shot.get("live_only") and args.preview:
+            raise ValueError(f"Shot {args.shot} requires live player input. Run without --preview or --movie.")
+        variants = len(shot.get("variants", []))
         if args.variant > variants:
             raise ValueError(f"Shot {args.shot} has variants 0 to {variants}")
         engine = godot_console(require_tool("godot", override=args.godot))

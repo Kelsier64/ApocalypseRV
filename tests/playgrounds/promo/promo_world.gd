@@ -6,11 +6,12 @@ const WORKSHOP_RV := preload("res://rv/new_rv.tscn")
 const LOCATIONS := preload("res://tests/playgrounds/promo/promo_locations.gd")
 const BUNKER := preload("res://tests/playgrounds/promo/promo_bunker.gd")
 const OUTDOOR := preload("res://tests/playgrounds/promo/promo_outdoor.gd")
+const COMPASS_WALK := preload("res://tests/playgrounds/promo/promo_compass_walk.gd")
 const WORKSHOP := preload("res://tests/playgrounds/promo/promo_workshop.gd")
 const TRAILER := preload("res://tests/playgrounds/promo/promo_trailer.gd")
 const CHASE := preload("res://tests/playgrounds/promo/promo_chase.gd")
 const TIMELINE := preload("res://tests/playgrounds/promo/promo_timeline.gd")
-const SHOTS := ["B1", "B2", "B3", "B4", "B5", "B6", "O1", "O2", "O3", "O4", "O5", "O6",
+const SHOTS := ["B1", "B2", "B3", "B4", "B5", "B6", "O1", "O2", "O3", "O4", "O5", "O6", "O7",
 	"D1", "D2", "D3", "D4", "D5", "D6", "R1", "R2", "R3", "W1", "W2", "W3", "W4", "W5", "T1", "T2", "T3", "T4", "T5", "T6"]
 const SHOT_PATH := "res://tests/playgrounds/promo/shots/%s.json"
 static var next_shot := ""
@@ -59,6 +60,9 @@ func _enter_tree() -> void:
 		_fail.call_deferred("Invalid variant for " + shot_id)
 		return
 	if variant > 0: shot.merge(variations[variant - 1], true)
+	if shot.get("live_only", false) and "--preview" in OS.get_cmdline_user_args():
+		_fail.call_deferred("Shot %s is for live recording" % shot_id)
+		return
 	if shot.has("timeline"):
 		var problem: String = TIMELINE.check(shot.timeline)
 		if not problem.is_empty():
@@ -69,7 +73,7 @@ func _enter_tree() -> void:
 	var generator := get_node("WorldGenerator")
 	generator.world_seed = int(shot.seed)
 	field = WorldField.new(generator.world_seed, generator.profile)
-	var distance := float(shot.distance)
+	var distance := float(shot.get("distance", 0.0))
 	if shot.has("interior"):
 		stage = BUNKER.new()
 		var candidates := LOCATIONS.bunkers(field, distance, 800.0)
@@ -81,6 +85,12 @@ func _enter_tree() -> void:
 	else:
 		if shot.get("workshop", false): stage = WORKSHOP.new()
 		elif shot.has("chase_take"): stage = CHASE.new()
+		elif shot.has("compass_locations"):
+			stage = COMPASS_WALK.new()
+			if not stage.configure(field, shot.compass_locations):
+				_fail.call_deferred("Could not find the configured compass locations for " + shot_id)
+				return
+			distance = stage.locations[0].s
 		else: stage = TRAILER.new() if shot.has("timeline") else OUTDOOR.new()
 		var original := get_node("NewRv")
 		remove_child(original)
@@ -98,7 +108,9 @@ func _enter_tree() -> void:
 	rv = $NewRv/Chassis
 	if not stage is BUNKER: rv.starter_kits = true
 	if not shot.get("drives", false): rv.freeze = true
-	if stage is OUTDOOR and not shot.get("seat", false):
+	if stage is COMPASS_WALK:
+		actor.transform = stage.locations[0].pose
+	elif stage is OUTDOOR and not shot.get("seat", false):
 		var mark := road_pose * Vector3(4.5, 0, 0)
 		mark.y = field.height_at(mark.x, mark.z) + 0.15
 		actor.transform = Transform3D(road_pose.basis, mark)
@@ -110,19 +122,33 @@ func _enter_tree() -> void:
 		point.y = field.height_at(point.x, point.z) + 1.25
 		actor.transform = Transform3D(building.basis, point)
 	# Prime the production streamer around the take, including distant sites.
-	var band := floori(-actor.position.z / generator.profile.chunk_length)
-	generator.restore_bands.assign(range(band - generator.profile.chunks_behind, band + generator.profile.chunks_ahead + 1))
+	_set_streaming_window(actor.position)
 	actor.camera_locked = true
 	# A shot can keep live RV physics but hold the RV still until its action.
 	if shot.get("rv_frozen", false): rv.freeze = true
 	if stage is OUTDOOR and shot.get("seat", false): rv.allow_test_controls = true
 	# Natural giant rolls are reserved in the filmed regions; F10 places the chosen encounter.
-	for segment in range(maxi(1, floori(distance / SlenderSpeakerSpawns.SEGMENT_LENGTH) - 1), floori(distance / SlenderSpeakerSpawns.SEGMENT_LENGTH) + 2):
-		generator.generated_giant_segments.append(segment)
+	if stage is COMPASS_WALK:
+		for location: Dictionary in stage.locations: _reserve_giant_segments(location.s)
+	else:
+		_reserve_giant_segments(distance)
+
+func _set_streaming_window(point: Vector3) -> void:
+	var generator := $WorldGenerator
+	var profile: WorldProfile = generator.profile
+	var band := floori(-point.z / profile.chunk_length)
+	generator.restore_bands.assign(range(band - profile.chunks_behind, band + profile.chunks_ahead + 1))
+
+func _reserve_giant_segments(distance: float) -> void:
+	var segments: Array[int] = $WorldGenerator.generated_giant_segments
+	var center := floori(distance / SlenderSpeakerSpawns.SEGMENT_LENGTH)
+	for segment in range(maxi(1, center - 1), center + 2):
+		if segment not in segments: segments.append(segment)
 
 func _ready() -> void:
 	if shot.is_empty() or not is_instance_valid(actor): return
 	super._ready()
+	if stage is COMPASS_WALK: actor.set_physics_process(false)
 	# Combat and survival normally stay paused while a checkpoint is staging.
 	remove_meta("checkpoint_staging")
 	var clock: WorldClock = $WorldClock
@@ -151,11 +177,7 @@ func _prepare_take() -> void:
 		return
 	if stage is BUNKER:
 		var manager: PoiInstanceManager = $PoiInstances
-		var door: Node3D
-		for node in get_tree().get_nodes_in_group("poi_entrances"):
-			if is_ancestor_of(node) and node.get_meta("poi_id", "") == _entrance.id:
-				door = node
-				break
+		var door := _outdoor_entrance(_entrance.id)
 		if door == null:
 			_fail("Bunker entrance did not stream in: " + _entrance.id)
 			return
@@ -170,20 +192,29 @@ func _prepare_take() -> void:
 	if not await stage.prepare(self):
 		_fail("Could not stage " + shot_id)
 		return
-	actor.reset_physics_interpolation()
-	# Floor contact from the previous mark can persist for one physics frame.
-	var settled := 0
-	for frame in 150:
-		await get_tree().physics_frame
-		settled = settled + 1 if actor.is_on_floor() or is_instance_valid(actor.seated_in) else 0
-		if settled >= 4: break
-	if settled < 4:
+	if not await _settle_player():
 		_fail("Player did not settle on the shot floor")
 		return
 	actor.camera_locked = false
 	take_ready = true
 	print("PROMO READY: ", shot_id, " variant=", variant, " seed=", shot.seed, " position=", actor.global_position)
 	if "--preview" in OS.get_cmdline_user_args(): director.preview.call_deferred()
+
+func _outdoor_entrance(site_id: String) -> Node3D:
+	for node in get_tree().get_nodes_in_group("poi_entrances"):
+		if is_ancestor_of(node) and not node.is_queued_for_deletion() and node.get_meta("poi_id", "") == site_id:
+			return node
+	return null
+
+func _settle_player() -> bool:
+	actor.reset_physics_interpolation()
+	# Floor contact from the previous mark can persist for one physics frame.
+	var settled := 0
+	for frame in 150:
+		await get_tree().physics_frame
+		settled = settled + 1 if actor.is_on_floor() or is_instance_valid(actor.seated_in) else 0
+		if settled >= 4: return true
+	return false
 
 func _terrain_ready(generator: Node) -> bool:
 	if not super._terrain_ready(generator): return false
@@ -239,7 +270,7 @@ func _aim_at(point: Vector3) -> void:
 	actor.camera.rotation.x = atan2(offset.y, offset.slide(Vector3.UP).length())
 
 func trigger_take() -> bool:
-	return take_ready and stage.trigger(self)
+	return take_ready and not shot.get("live_only", false) and stage.trigger(self)
 
 func _physics_process(delta: float) -> void:
 	if not take_ready: return

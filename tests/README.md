@@ -32,7 +32,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [body_recovery](test_body_recovery.gd) | Revival through fabrication, bodies in underground facilities, queues, insufficient materials, and cancellation when work stops |
 | [dispatch_speaker](test_dispatch_speaker.gd) | Preinstalled speaker, crafting, reception along the route, volume and power, microphone raycast, local replies, and dropping when support is lost |
 | [rv_resource_cycle](test_rv_resource_cycle.gd), [rv_engine](test_rv_engine.gd) | Recycling, crafting, fuel, repairs, energy, engine, and onboard cheat, time, weather, and wind commands |
-| [promo_world](test_promo_world.gd) | Representative shots, capture panel pause, camera input ownership and roll isolation, rail speed and save/load, encounters, equipment, weather drives, and take resets. See the [capture guide](../docs/guides/promo-capture.md) for all per-shot parameters |
+| [promo_world](test_promo_world.gd) | Representative shots, capture panel pause, camera input ownership and roll isolation, rail speed and save/load, encounters, equipment, weather drives, same-seed compass approaches, and take resets. See the [capture guide](../docs/guides/promo-capture.md) for all per-shot parameters |
 | [promo_trailer](test_promo_trailer.gd) | T1–T6 staging, narration and camera cues, giant encounters, and crash-to-cabin continuity |
 | [rv_structure_modules](test_rv_structure_modules.gd), [rv_braking](test_rv_braking.gd) | Body structure and support, and braking on the actual tires |
 | [rv_handling](test_rv_handling.gd), [rv_rollover](test_rv_rollover.gd) | Combined tire forces, slip on asphalt, side-slope rollovers, roof damage, and leaving the seat upside down |

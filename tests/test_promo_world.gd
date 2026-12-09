@@ -3,7 +3,7 @@ extends "res://tests/support/promo_takes.gd"
 const RAIL := preload("res://tests/playgrounds/promo/promo_rail.gd")
 const TIMELINE := preload("res://tests/playgrounds/promo/promo_timeline.gd")
 const BROADCAST := preload("res://tests/playgrounds/promo/promo_broadcast.gd")
-const TAKES := ["B5", "O3", "O6", "D2", "R3", "W2", "W4", "D6"]
+const TAKES := ["B5", "O3", "O6", "O7", "D2", "R3", "W2", "W4", "D6"]
 const ENERGY_BAR := "res://props/food/energy_bar.tscn"
 const BANDAGE := "res://props/medical/bandage.tscn"
 

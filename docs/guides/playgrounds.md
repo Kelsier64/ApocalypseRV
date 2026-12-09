@@ -10,6 +10,10 @@ Playgrounds using the new controls include [rv_audio_playground](../../tests/pla
 
 The [promo capture world](promo-capture.md) (`tests/playgrounds/promo/`) is a recording tool. Its F-key capture panel, free camera that takes over the keyboard, and automatic Movie Maker playback are intentional. Keep those controls.
 
+| Shot | Purpose | Locations |
+|---|---|---|
+| [O7](promo-capture.md#compass-walk) | Film the first-person approach to a Megashelter with the Electronic Compass in fog | Forest basin, canyon, meadow, cliffside |
+
 ## Launch and capture
 
 Launch the scene directly from the project root, outside the editor, and write the log under `.godot/`. See the [complete scene catalog](#complete-scene-catalog-2026-11-02) for the command format. Check the scene script's `_unhandled_input` before trying an unfamiliar key. After exiting, check the log for `ERROR` and `SCRIPT ERROR`.

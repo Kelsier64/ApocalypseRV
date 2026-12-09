@@ -10,6 +10,10 @@ var _variant: SpinBox
 var _title: Label
 var _steps: Label
 var _error: Label
+var _location_controls: VBoxContainer
+var _location: OptionButton
+var _teleport_button: Button
+var _trigger_button: Button
 var _invulnerable: CheckButton
 var _clean: CheckButton
 var _slow: OptionButton
@@ -83,10 +87,22 @@ func build(shot_rows: Array) -> void:
 	_error.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4))
 	right.add_child(_error)
 
+	_location_controls = VBoxContainer.new()
+	right.add_child(_location_controls)
+	_location_controls.add_child(_heading("Location"))
+	var locations := HFlowContainer.new()
+	_location_controls.add_child(locations)
+	_location = OptionButton.new()
+	locations.add_child(_location)
+	_teleport_button = _button("Teleport to approach", func(): director.teleport_to_location(_location.selected))
+	locations.add_child(_teleport_button)
+	_location_controls.hide()
+
 	right.add_child(_heading("Take"))
 	var take := HFlowContainer.new()
 	right.add_child(take)
-	take.add_child(_button("Trigger  [F3]", func(): director.close_panel_and(director.trigger)))
+	_trigger_button = _button("Trigger  [F3]", func(): director.close_panel_and(director.trigger))
+	take.add_child(_trigger_button)
 	take.add_child(_button("Restart shot", func(): director.restart()))
 	_clean = CheckButton.new()
 	_clean.text = "Clean view  [F12]"
@@ -149,7 +165,7 @@ func build(shot_rows: Array) -> void:
 	right.add_child(_rail_info)
 
 	var keys := Label.new()
-	keys.text = "F2 panel   F3 trigger   F4 camera   F8 speed   F12 clean view\nFree camera: mouse look, WASD move, Space/Shift up/down, wheel speed, Z/X zoom"
+	keys.text = "F2 panel   F3 cue (when available)   F4 camera   F8 speed   F12 clean view\nFree camera: mouse look, WASD move, Space/Shift up/down, wheel speed, Z/X zoom"
 	keys.add_theme_color_override("font_color", Color(0.7, 0.74, 0.78))
 	keys.size_flags_vertical = Control.SIZE_SHRINK_END
 	right.add_child(keys)
@@ -258,6 +274,13 @@ func refresh() -> void:
 		_shots.ensure_current_is_visible()
 	_show_shot(world.shot_id, world.variant)
 	_error.text = director.error
+	_trigger_button.visible = not world.shot.get("live_only", false)
+	_location_controls.visible = world.shot.has("compass_locations")
+	if _location_controls.visible:
+		_location.clear()
+		for location: Dictionary in world.stage.locations: _location.add_item(location.label)
+		_location.select(world.stage.current_location)
+		_teleport_button.disabled = not world.stage.can_teleport(world)
 	if world.take_ready and _items.item_count == 1: _populate_items()
 	_update_spawn_button()
 	_clean.button_pressed = director.clean
@@ -299,7 +322,7 @@ func _show_shot(id: String, variant: int) -> void:
 	_variant.editable = row.variants > 0
 	var loaded: bool = id == director.world.shot_id
 	_title.text = "%s  %s%s" % [id, row.title, "" if loaded else "   (not loaded)"]
-	_steps.text = "F3: %s\n\n%s" % [row.action, row.steps]
+	_steps.text = row.steps if row.live_only else "F3: %s\n\n%s" % [row.action, row.steps]
 
 func _load_selected() -> void:
 	var selected := _shots.get_selected_items()
