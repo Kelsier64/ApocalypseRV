@@ -144,6 +144,9 @@
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/days.wav" id="days"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/mission.wav" id="mission"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/briefing.wav" id="briefing"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/new.wav" id="new"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/return.wav" id="return"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/immediately.wav" id="immediately"]
 
 [resource]
 script = ExtResource("script")
@@ -290,5 +293,8 @@ words = Dictionary[StringName, AudioStreamWAV]({
 &"for": ExtResource("for"),
 &"days": ExtResource("days"),
 &"mission": ExtResource("mission"),
-&"briefing": ExtResource("briefing")
+&"briefing": ExtResource("briefing"),
+&"new": ExtResource("new"),
+&"return": ExtResource("return"),
+&"immediately": ExtResource("immediately")
 })
