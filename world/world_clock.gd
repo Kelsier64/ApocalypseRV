@@ -11,6 +11,8 @@ var running := true
 var weather := WorldWeather.new()
 ## Derived from the weather segment and game time; ready after _ready.
 var wind := WorldWind.new()
+var thunder: WeatherThunder
+var _rain: WeatherRain
 ## Presentation samples at the active camera, refreshed by apply_time; never saved.
 ## Visuals and sound read these instead of sampling the wind themselves.
 ## `dust` follows the gusts (particles); `haze_dust` uses the mean wind, so the
@@ -96,14 +98,17 @@ func _ready() -> void:
 	var world_seed: int = generator.world_seed if generator != null else 42
 	weather.initialize(world_seed)
 	wind.initialize(weather, world_seed)
-	var rain := WeatherRain.new()
-	rain.name = "WeatherRain"
-	rain.clock = self
-	add_child(rain)
+	_rain = WeatherRain.new()
+	_rain.name = "WeatherRain"
+	_rain.clock = self
+	add_child(_rain)
+	thunder = WeatherThunder.new()
+	thunder.initialize(world_seed)
+	add_child(thunder)
 	var dust_field := WeatherDust.new()
 	dust_field.name = "WeatherDust"
 	dust_field.clock = self
-	dust_field.rain = rain
+	dust_field.rain = _rain
 	add_child(dust_field)
 	var ambience := WorldAmbience.new()
 	ambience.name = "WorldAmbience"
@@ -196,6 +201,7 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var clear := conditions.x
 	var rain := conditions.y / 2.0
 	var mist := conditions.z / 2.0
+	thunder.advance(real_delta, weather.sample().y, _rain.shelter)
 	var direction := sun_direction()
 	var daylight := self.daylight()
 	# Only physical lighting/weather depend on the clock. Display adaptation reads
@@ -237,9 +243,11 @@ func apply_time(real_delta: float = 0.0) -> void:
 		_apply_fog(material, local_density)
 	# The fogged sky and fully hidden geometry must share one color, or distant
 	# objects reappear as white silhouettes against the darker sky.
+	horizon = horizon.lerp(WeatherThunder.FLASH_COLOR, thunder.flash)
+	zenith = zenith.lerp(WeatherThunder.FLASH_COLOR, thunder.flash)
 	environment.fog_light_color = horizon
 	environment.ambient_light_color = Color("7a8da5").lerp(Color("9ba9b0"), daylight)
-	environment.ambient_light_energy = (0.24 + clear * 0.07 - rain * atmosphere.rain_ambient_dimming) * daylight
+	environment.ambient_light_energy = (0.24 + clear * 0.07 - rain * atmosphere.rain_ambient_dimming) * daylight + thunder.flash * 0.65
 	sun.light_color = Color("e4ad7d").lerp(Color("dedbcc"), smoothstep(0.0, 0.48, direction.y))
 	sun.light_energy = lerpf(atmosphere.overcast_sun_energy, atmosphere.clear_sun_energy, clear) * smoothstep(0.0, 0.32, direction.y) * (1.0 - rain * atmosphere.rain_sun_dimming) * (1.0 - mist * atmosphere.fog_sun_dimming) * (1.0 - haze_dust * atmosphere.dust_sun_dimming)
 	sun.light_volumetric_fog_energy = lerpf(1.0, atmosphere.fog_sun_min_scattering, mist)
