@@ -1,0 +1,12 @@
+{
+  "title": "Print Revival",
+  "steps": "Press F3 from the aisle to trigger death. The camera cuts from the print bed to a close-up before the first-person wake-up. Restart the shot for another take.",
+  "seed": 42,
+  "distance": 210,
+  "hour": 8.5,
+  "weather": [0, 0, 0],
+  "workshop": true,
+  "setup": "revival",
+  "action": "Trigger print revival",
+  "player_camera": true
+}

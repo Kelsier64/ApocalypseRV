@@ -3,9 +3,11 @@ extends RefCounted
 const SCRAP := "res://props/scrap.tscn"
 const CORPSE := "res://props/corpse.tscn"
 const DEVICE := "res://equipment/item_box.tscn"
+const BODY_RECIPE := "printed_player"
 
 var recycler: Node
 var feed_index := 0
+var revival_started := false
 
 ## Shots pick their staging and F3 action by `setup`, not by shot id.
 func _setup(world) -> String:
@@ -35,6 +37,19 @@ func prepare(world) -> bool:
 				var recipe := RecipeCatalog.find(id)
 				for material in recipe.costs: rv.add_item(material, int(recipe.costs[material]) * 3)
 			world._aim_at(world.station.spawn_marker.global_position + Vector3.UP * 0.22)
+		"revival":
+			world.station = rv.get_node("CraftingStation")
+			rv.deposit_materials(RecipeCatalog.find(BODY_RECIPE).costs)
+			world.actor.global_position = rv.to_global(Vector3(0.44, 0.52, 2.65))
+			world._aim_at(world.station.to_global(Vector3(0, 1.06, 0)))
+			var work_light := SpotLight3D.new()
+			work_light.position = Vector3(0.62, 1.83, 0.12)
+			work_light.light_color = Color(1, 0.89, 0.74)
+			work_light.light_energy = 2.5
+			work_light.spot_range = 3.6
+			work_light.spot_angle = 50.0
+			world.station.add_child(work_light)
+			work_light.look_at(world.station.to_global(Vector3(0, 1.2, 0)))
 		"repairs":
 			var slots: RVStructureSlots = rv.get_node("StructureSlots")
 			mark_panel(slots.panel("roof_0"), false)
@@ -49,6 +64,13 @@ func mark_panel(panel: RVStructurePanel, destroyed: bool) -> void:
 	panel.set_health(0.0 if destroyed else panel.max_health * 0.35)
 
 func trigger(world) -> bool:
+	if _setup(world) == "revival":
+		if revival_started or world.actor.is_player_dead or world.actor.invulnerable: return false
+		if not world.station.craft_rejection_reason(BODY_RECIPE).is_empty(): return false
+		revival_started = true
+		world.actor.kill()
+		_frame_revival_print(world)
+		return true
 	if _setup(world) == "recycler":
 		while feed_index < world.staged.size():
 			var item = world.staged[feed_index]
@@ -116,6 +138,8 @@ func autoplay(world) -> float:
 				return -1.0
 			tablet._close_ui()
 			return RecipeCatalog.find(world.shot.recipes[0]).duration + 1.5
+		"revival":
+			return await _record_revival(world)
 		"repairs":
 			if not world.trigger_take():
 				world._fail("Could not open Structure")
@@ -135,6 +159,50 @@ func autoplay(world) -> float:
 			tablet._close_ui()
 			world._aim_at(world.rv.to_global(Vector3(1.9, 1.7, 4.0)))
 			return 4.0
+	return -1.0
+
+func _frame_revival_print(world) -> void:
+	var recovery: CanvasLayer = world.actor.recovery
+	while is_instance_valid(recovery) and recovery.player.is_player_dead and not is_instance_valid(recovery.observer):
+		await world.get_tree().physics_frame
+	if not is_instance_valid(recovery) or not is_instance_valid(recovery.observer): return
+	var observer: Camera3D = recovery.observer
+	var station: CraftingStation = world.station
+	observer.global_position = station.to_global(Vector3(1.94, 1.53, 1.5))
+	observer.look_at(station.to_global(Vector3(0, 1.10, 0)), station.global_basis.y)
+	observer.fov = 54.0
+	observer.reset_physics_interpolation()
+
+	# Wait for the print to reach the torso before cutting in on the nozzle.
+	while is_instance_valid(recovery) and is_instance_valid(recovery.observer) and station.print_visual.progress < 0.55:
+		await world.get_tree().physics_frame
+	if not is_instance_valid(recovery) or not is_instance_valid(recovery.observer): return
+	observer.global_position = station.to_global(Vector3(1.52, 1.63, -0.69))
+	observer.look_at(station.to_global(Vector3(0, 1.48, 0)), station.global_basis.y)
+	observer.fov = 45.0
+	observer.reset_physics_interpolation()
+	world.director.mark("print_close")
+
+func _record_revival(world) -> float:
+	await world.get_tree().create_timer(0.8).timeout
+	if not world.trigger_take():
+		world._fail("Could not trigger print revival")
+		return -1.0
+	world.director.mark("death")
+	var recovery: CanvasLayer = world.actor.recovery
+	var print_duration := RecipeCatalog.find(BODY_RECIPE).duration
+	var watch_marked := false
+	for frame in ceili((print_duration + 5.0) * Engine.physics_ticks_per_second):
+		await world.get_tree().physics_frame
+		if not watch_marked and is_instance_valid(recovery.observer):
+			world.director.mark("printing")
+			watch_marked = true
+		if not world.actor.is_player_dead:
+			if watch_marked and recovery.waking_in_printed_body:
+				world.director.mark("wake")
+				return recovery.WAKE_SECONDS + 1.1
+			break
+	world._fail("Player did not wake in the printed body: " + world.station.last_error)
 	return -1.0
 
 func autoplay_error(world) -> String:
