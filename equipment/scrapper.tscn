@@ -29,6 +29,9 @@ size = Vector3(0.07, 0.63, 0.91)
 [sub_resource type="BoxShape3D" id="BoxShape3D_ekvep"]
 size = Vector3(0.87, 1.305, 0.87)
 
+[sub_resource type="BoxShape3D" id="RollerSupport"]
+size = Vector3(0.91, 0.04, 0.91)
+
 [node name="Scrapper" type="RigidBody3D" unique_id=1514036190]
 script = ExtResource("1_sut5x")
 definition = ExtResource("def")
@@ -53,6 +56,10 @@ shape = SubResource("BoxShape3D_ja3vi")
 [node name="ColFront" type="CollisionShape3D" parent="." unique_id=1799621906]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.385, 0.49)
 shape = SubResource("BoxShape3D_bqy20")
+
+[node name="RollerSupport" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.68, 0)
+shape = SubResource("RollerSupport")
 
 [node name="ColBack" type="CollisionShape3D" parent="." unique_id=1801567296]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.385, -0.49)

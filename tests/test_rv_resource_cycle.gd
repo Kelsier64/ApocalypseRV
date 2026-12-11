@@ -62,6 +62,7 @@ func _run() -> void:
 	rv.step_energy_system(0.0, 0.0, 0.0, 1.48)
 	check(rv.get_item_count(ItemNames.UNREFINED_FUEL) == 10 and rv.get_item_count(ItemNames.METAL_PARTS) == 4, "Loot becomes usable materials")
 	await _exercise_loose_intake(world, recycler)
+	await _exercise_recycler_pile(world, rv, recycler)
 	_exercise_new_materials(world, rv, recycler)
 	_exercise_salvage_yields(world, rv, recycler)
 	check(station.request_craft("gasoline"), "Recycled materials fund fuel recipe")
@@ -130,6 +131,44 @@ func _exercise_loose_intake(world: Node3D, recycler: Item) -> void:
 		recycler._on_service_stopped()
 	scrap.queue_free()
 	await process_frame
+
+func _exercise_recycler_pile(world: Node3D, rv: Chassis, recycler: Item) -> void:
+	var inventory := rv.inventory.duplicate(true)
+	var charge := rv.current_power
+	var count: int = recycler.queue_capacity + 2
+	var tick := 1.0 / Engine.physics_ticks_per_second
+	var interval := maxi(1, roundi(.14 / tick))
+	var inputs: Array[Item] = []
+	var saw_dynamic_queue := false
+	var peak_queue := 0
+	rv.unlimited_power = true
+	for frame in ceili((count * recycler.crush_time + 2.0) / tick):
+		if frame % interval == 0 and inputs.size() < count:
+			var index := inputs.size()
+			var item := preload("res://props/scrap.tscn").instantiate() as Item
+			WorldEntities.get_container(world).add_child(item)
+			item.scrap_yields = {ItemNames.METAL_PARTS: Vector2.ONE}
+			var offset := Vector3(-.18 if index % 2 == 0 else .18, 1.26, -.17 if index % 4 < 2 else .17)
+			item.global_position = recycler.to_global(offset)
+			inputs.append(item)
+		await physics_frame
+		recycler.step_work(tick)
+		peak_queue = maxi(peak_queue, recycler.props_being_crushed.size())
+		for i in range(1, recycler.props_being_crushed.size()):
+			var pending: Item = recycler.props_being_crushed[i].prop
+			if not pending.freeze and pending.collision_layer != 0 and pending.linear_velocity.length() > .05:
+				saw_dynamic_queue = true
+		if inputs.size() == count and inputs.all(func(item): return not is_instance_valid(item)): break
+	check(saw_dynamic_queue, "Queued scrap keeps falling and colliding while the rollers work")
+	check(peak_queue == recycler.queue_capacity, "A burst fills the recycler to its queue limit")
+	check(recycler.props_being_crushed.is_empty() and inputs.all(func(item): return not is_instance_valid(item)), "The rollers clear a pile larger than the queue")
+	check(rv.get_item_count(ItemNames.METAL_PARTS) == inventory.get(ItemNames.METAL_PARTS, 0) + count, "Each piece in the pile pays out once")
+	recycler._on_service_stopped()
+	for item in inputs:
+		if is_instance_valid(item): item.queue_free()
+	rv.unlimited_power = false
+	rv.current_power = charge
+	rv.inventory = inventory
 
 func _exercise_new_materials(world: Node3D, rv: Chassis, recycler: Item) -> void:
 	var before := rv.inventory.duplicate(true)

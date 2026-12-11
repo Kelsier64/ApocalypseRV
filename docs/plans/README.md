@@ -25,7 +25,7 @@
 | 項目 | 要看什麼 |
 |---|---|
 | 製造台步進馬達與走線 | 在[列印試玩場](../../tests/playgrounds/crafting_station_playground.tscn)試印身體、千斤頂和繃帶。觀察外框、空移和顯影高度，聽直線定音、升降換音與停機靜音。 |
-| 分解機進料 | 在[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)選 Recycler intake，分別重播廢金屬和油桶偏心入料，確認物品落到滾輪後順勢捲入，接觸時沒有停頓或跳位。 |
+| 分解機進料 | 在[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)選 Recycler intake，分別試投廢金屬和油桶，再按 Toss a batch 連投。觀察上層廢料在下層捲入後是否自然落下，每件是否都從落點接續捲入。 |
 | O6 拍攝補光 | 在[拍攝面板](../guides/promo-capture.md#time-and-weather)調整 Fill light，試拍 Reverse Crawler 穿越，確認樹林暗部與手電筒光束的明暗符合鏡頭需求。 |
 | O7 霧中羅盤 | 在[拍攝面板](../guides/promo-capture.md#compass-walk)切換接近點，各走一遍，確認羅盤讀值可辨認、大樓從霧中出現的時機符合鏡頭。 |
 | 標準引擎 | 在[整車測試場](../../tests/playgrounds/rv_rebuild_playground.tscn)用 F8 到車頭、E 開蓋，確認站立視角能辨認歧管與汽門蓋。在[持物測試場](../../tests/playgrounds/player_carry_playground.tscn)選 Standard Engine，確認走動時的遮擋。 |
