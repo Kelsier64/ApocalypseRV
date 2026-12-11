@@ -40,16 +40,10 @@ func prepare(world) -> bool:
 		"revival":
 			world.station = rv.get_node("CraftingStation")
 			rv.deposit_materials(RecipeCatalog.find(BODY_RECIPE).costs)
+			var radio: DispatchSpeaker = rv.get_node("DispatchSpeaker")
+			radio.set_enabled(false)
 			world.actor.global_position = rv.to_global(Vector3(0.44, 0.52, 2.65))
 			world._aim_at(world.station.to_global(Vector3(0, 1.06, 0)))
-			var work_light := SpotLight3D.new()
-			work_light.position = Vector3(0.62, 1.83, 0.12)
-			work_light.light_color = Color(1, 0.89, 0.74)
-			work_light.light_energy = 2.5
-			work_light.spot_range = 3.6
-			work_light.spot_angle = 50.0
-			world.station.add_child(work_light)
-			work_light.look_at(world.station.to_global(Vector3(0, 1.2, 0)))
 		"repairs":
 			var slots: RVStructureSlots = rv.get_node("StructureSlots")
 			mark_panel(slots.panel("roof_0"), false)
@@ -69,7 +63,6 @@ func trigger(world) -> bool:
 		if not world.station.craft_rejection_reason(BODY_RECIPE).is_empty(): return false
 		revival_started = true
 		world.actor.kill()
-		_frame_revival_print(world)
 		return true
 	if _setup(world) == "recycler":
 		while feed_index < world.staged.size():
@@ -160,28 +153,6 @@ func autoplay(world) -> float:
 			world._aim_at(world.rv.to_global(Vector3(1.9, 1.7, 4.0)))
 			return 4.0
 	return -1.0
-
-func _frame_revival_print(world) -> void:
-	var recovery: CanvasLayer = world.actor.recovery
-	while is_instance_valid(recovery) and recovery.player.is_player_dead and not is_instance_valid(recovery.observer):
-		await world.get_tree().physics_frame
-	if not is_instance_valid(recovery) or not is_instance_valid(recovery.observer): return
-	var observer: Camera3D = recovery.observer
-	var station: CraftingStation = world.station
-	observer.global_position = station.to_global(Vector3(1.94, 1.53, 1.5))
-	observer.look_at(station.to_global(Vector3(0, 1.10, 0)), station.global_basis.y)
-	observer.fov = 54.0
-	observer.reset_physics_interpolation()
-
-	# Wait for the print to reach the torso before cutting in on the nozzle.
-	while is_instance_valid(recovery) and is_instance_valid(recovery.observer) and station.print_visual.progress < 0.55:
-		await world.get_tree().physics_frame
-	if not is_instance_valid(recovery) or not is_instance_valid(recovery.observer): return
-	observer.global_position = station.to_global(Vector3(1.52, 1.63, -0.69))
-	observer.look_at(station.to_global(Vector3(0, 1.48, 0)), station.global_basis.y)
-	observer.fov = 45.0
-	observer.reset_physics_interpolation()
-	world.director.mark("print_close")
 
 func _record_revival(world) -> float:
 	await world.get_tree().create_timer(0.8).timeout

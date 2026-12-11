@@ -105,7 +105,7 @@ Each shot's F3 action and recording steps are on the recording panel, content fr
 | O7 | [Compass walk](#compass-walk) through thick fog. Four outdoor approaches to Megashelters on the same seed |
 | D1–D6 | Driving: Tree collision, nail strip and junk car, gear shifting, rollover and jack, rolling backward, off-road |
 | R1–R3 | Inside: Disassembler, assembler station, car repair and equipment installation |
-| R4 | Print revival. F3 triggers the player's death in the RV aisle, followed by two angles of the replacement body printing and a first-person wake-up. Movie Maker marks `death`, `printing`, `print_close`, and `wake` in `take.json` |
+| R4 | Print revival. F3 starts the game's death, printing, and wake-up sequence in the RV. The cabin radio starts off. Movie Maker marks `death`, `printing`, and `wake` in `take.json` |
 | W1–W3 | Main world: Highway aerial view, four terrain comparisons, day and night and weather time-lapse |
 | W4 | Scene 19A. Exterior follow shot of the RV in motion. Clear weather, heavy rain, dense fog, and dust transition within one shot |
 | W5 | Scene 19B. Follow the RV as it keeps driving. Terrain and weather switch in the same frame |
