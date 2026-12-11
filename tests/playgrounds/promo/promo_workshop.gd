@@ -42,8 +42,13 @@ func prepare(world) -> bool:
 			rv.deposit_materials(RecipeCatalog.find(BODY_RECIPE).costs)
 			var radio: DispatchSpeaker = rv.get_node("DispatchSpeaker")
 			radio.set_enabled(false)
-			world.actor.global_position = rv.to_global(Vector3(0.44, 0.52, 2.65))
-			world._aim_at(world.station.to_global(Vector3(0, 1.06, 0)))
+			var terminal: Item = rv.get_node("TabletScreen")
+			var front_wall: Node3D = rv.get_node("WallFront")
+			var terminal_mount := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(1.1, 0.12, 0.13))
+			terminal.confirm_placement(front_wall.global_transform * terminal_mount, rv, front_wall)
+			# Keep the original body in the cab, ahead of the print camera.
+			world.actor.global_position = rv.to_global(Vector3(0.58, 0.52, -4.0))
+			world._aim_at(rv.to_global(Vector3(-0.45, 1.85, -5.9)))
 		"repairs":
 			var slots: RVStructureSlots = rv.get_node("StructureSlots")
 			mark_panel(slots.panel("roof_0"), false)
