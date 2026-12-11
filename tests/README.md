@@ -30,6 +30,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [item_catalog](test_item_catalog.gd) | Item names, scene whitelist, icons, recipes, food and loot consistency |
 | [item_player](test_item_player.gd), [item_persistence](test_item_persistence.gd) | Production player pickup and placement, item IDs and ownership, and persistence |
 | [body_recovery](test_body_recovery.gd) | Revival through fabrication, bodies in underground facilities, queues, insufficient materials, and cancellation when work stops |
+| [fabricator_audio](test_fabricator_audio.gd) | Local axis velocity, pitch, imported loop format and silence at rest or during placement |
 | [dispatch_speaker](test_dispatch_speaker.gd) | Preinstalled speaker, crafting, reception along the route, volume and power, microphone raycast, local replies, and dropping when support is lost |
 | [rv_resource_cycle](test_rv_resource_cycle.gd), [rv_engine](test_rv_engine.gd) | Recycling, crafting, fuel, repairs, energy, engine, and onboard cheat, time, weather, and wind commands |
 | [promo_world](test_promo_world.gd) | Representative shots, capture panel pause, camera input ownership and roll isolation, rail speed and save/load, encounters, equipment, weather drives, same-seed compass approaches, and take resets. See the [capture guide](../docs/guides/promo-capture.md) for all per-shot parameters |

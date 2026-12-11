@@ -1,95 +1,88 @@
 extends Node3D
-## Presentation sandbox using the production model and printing controller.
+## Real-time production print presentation on a frozen bench, without consuming materials.
 var station: CraftingStation
+var player: CharacterBody3D
+var controls := PlaygroundControls.new()
+var recipe: RecipeDefinition
 var elapsed := 0.0
 var paused := false
-var recipe_index := 7
-var camera: Camera3D
-var angle := -0.6
-var label: Label
+var active := false
+var angle := -.6
 var capturing := false
+var crouching := false
 
 func _ready() -> void:
-	DisplayServer.window_set_title("Fabricator - print preview")
-	var environment := WorldEnvironment.new()
-	var settings := Environment.new()
-	settings.background_mode = Environment.BG_COLOR
-	settings.background_color = Color(0.025, 0.035, 0.05)
-	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	settings.ambient_light_color = Color(0.65, 0.77, 0.86)
-	settings.ambient_light_energy = 0.7
-	environment.environment = settings
-	add_child(environment)
-	var light := DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-38, -35, 0)
-	light.light_energy = 2.2
-	light.shadow_enabled = true
-	add_child(light)
-	var fill := OmniLight3D.new()
-	fill.position = Vector3(-2, 2, -1)
-	fill.light_color = Color(0.3, 0.7, 1.0)
-	fill.light_energy = 3.0
-	add_child(fill)
-	var floor_mesh := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(200, 200)
-	var floor_material := StandardMaterial3D.new()
-	floor_material.albedo_color = Color(0.075, 0.09, 0.11)
-	floor_material.roughness = 0.9
-	plane.material = floor_material
-	floor_mesh.mesh = plane
-	add_child(floor_mesh)
+	get_window().title = "Fabricator"
+	PlaygroundStage.flat_lot(self, Vector2(30, 30))
 	station = preload("res://equipment/crafting_station.tscn").instantiate()
-	station.presentation_only = true
+	station.freeze = true
 	add_child(station)
-	camera = Camera3D.new()
-	camera.fov = 38
-	add_child(camera)
-	camera.current = true
-	_update_camera()
-	var canvas := CanvasLayer.new()
-	add_child(canvas)
-	label = Label.new()
-	label.position = Vector2(32, 24)
-	label.add_theme_font_size_override("font_size", 22)
-	canvas.add_child(label)
+	add_child(controls)
+	var names := PackedStringArray()
+	for item in RecipeCatalog.all(): names.append(item.display_name)
+	recipe = RecipeCatalog.find(PlaygroundControls.scenario("Player Body"))
+	if recipe == null: recipe = RecipeCatalog.find("printed_player")
+	print("PLAYGROUND scenario=%s" % recipe.display_name)
+	crouching = "--crouch" in OS.get_cmdline_user_args()
+	controls.choice("Print recipe", names, names.find(recipe.display_name), _select)
+	controls.buttons([["Replay", _start], ["Cancel", _cancel]])
+	controls.toggle("Pause print", false, func(on: bool): paused = on)
+	controls.toggle("Crouched body", crouching, func(on: bool): crouching = on; _start())
+	controls.buttons([["View left", _orbit.bind(-.5)], ["View right", _orbit.bind(.5)]])
+	controls.readout("Job", func(): return "%s   %d%%" % [recipe.display_name, roundi(station.print_visual.progress * 100)])
+	controls.note("The bench previews each recipe at its production duration. Walk around it to hear each axis.")
 	capturing = "--capture" in OS.get_cmdline_user_args()
-	if capturing: _capture.call_deferred()
+	if capturing:
+		_capture.call_deferred()
+	else:
+		player = PlaygroundStage.player(self, Vector3.ZERO)
+		_orbit(0)
+		_start()
 
-func _process(delta: float) -> void:
-	if capturing: return
-	if not paused: elapsed = fmod(elapsed + delta, 10.0)
-	_show_progress(clampf(elapsed / 8.0, 0.0, 1.0))
+func _select(index: int) -> void:
+	recipe = RecipeCatalog.all()[index]
+	_start()
+
+func _orbit(turn: float) -> void:
+	angle += turn
+	player.position = Vector3(sin(angle) * 2.1, .05, -cos(angle) * 2.1)
+	player.look_at(Vector3(0, player.position.y, 0))
+	player.camera.rotation.x = -.18
+
+func _start() -> void:
+	station.print_visual.clear()
+	active = true
+	elapsed = 0
+	_show_progress(0)
+
+func _cancel() -> void:
+	active = false
+	station.print_visual.clear()
+
+func _physics_process(delta: float) -> void:
+	if not active or paused or capturing: return
+	elapsed = minf(elapsed + delta, recipe.duration)
+	_show_progress(elapsed / recipe.duration)
+	if elapsed >= recipe.duration: active = false
 
 func _show_progress(amount: float) -> void:
-	var recipe := RecipeCatalog.all()[mini(recipe_index, RecipeCatalog.all().size() - 1)]
-	station.print_visual.sync_job({"id": str(recipe_index), "recipe": recipe.recipe_id, "remaining": recipe.duration * (1.0 - amount), "crouching": recipe.recipe_id == "printed_player" and "--crouch" in OS.get_cmdline_user_args()}, station.spawn_marker.transform)
-	label.text = "FABRICATOR / %s   %d%%\nSpace: pause   R: replay   1-8: recipe   Left/Right: orbit" % [recipe.display_name, roundi(amount * 100.0)]
-
-func _update_camera() -> void:
-	camera.position = Vector3(sin(angle) * 5.0, 3.25, -cos(angle) * 5.0)
-	camera.look_at(Vector3(0, 1.25, 0))
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo: return
-	match event.keycode:
-		KEY_SPACE: paused = not paused
-		KEY_R: elapsed = 0.0
-		KEY_LEFT: angle -= 0.3
-		KEY_RIGHT: angle += 0.3
-	if event.keycode >= KEY_1 and event.keycode <= KEY_8:
-		recipe_index = event.keycode - KEY_1
-		elapsed = 0.0
-	_update_camera()
+	station.print_visual.sync_job({"id": recipe.recipe_id, "recipe": recipe.recipe_id,
+		"remaining": recipe.duration * (1.0 - amount), "crouching": crouching}, station.spawn_marker.transform)
 
 func _capture() -> void:
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.current = true
+	camera.fov = 36
+	camera.position = Vector3(-1.8, 2.65, -2.8)
+	camera.look_at(Vector3(0, 1.25, 0))
 	DirAccess.make_dir_recursive_absolute("res://.godot/fabricator-preview")
-	for index in [7, 3, 1, 6]:
-		recipe_index = index
-		for amount in [0.0, 0.25, 0.5, 0.75, 1.0]:
+	for index in [RecipeCatalog.all().find(RecipeCatalog.find("printed_player")), 7, 3, 1, 6]:
+		_select(index)
+		for amount: float in [0.0, .25, .5, .75, 1.0]:
 			_show_progress(amount)
-			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png("res://.godot/fabricator-preview/recipe%d-%03d.png" % [index, roundi(amount * 100.0)])
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("res://.godot/fabricator-preview/recipe%d-%03d.png" % [index, roundi(amount * 100)])
 	print("PASS: fabricator presentation captures")
 	get_tree().quit()
