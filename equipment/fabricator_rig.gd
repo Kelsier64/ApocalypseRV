@@ -2,48 +2,42 @@
 extends Node3D
 ## Expanding mast sections and independent X/Z carriages (Y is Godot height).
 const MAST = preload("res://assets/models/fabricator/fabricator_mast.glb")
+const Path = preload("res://equipment/fabricator_path.gd")
 const NOZZLE_DROP := 0.22 # Distance from the unscaled gantry origin to the nozzle tip.
 var _sections: Array[Node3D] = []
 var _collision_ready := false
 const RETURN_SPEED := 0.45 # Metres per second; taller jobs take longer to retract.
 @onready var _parked_height: float = $Gantry.position.y
-var _target_height: float
 const HORIZONTAL_RETURN_SPEED := 0.65
-const HORIZONTAL_PRINT_SPEED := 3.0
-var _target_horizontal := Vector2(0.54, 0.55)
 var _printing := false
+@onready var gantry: Node3D = $Gantry
+@onready var carriage: Node3D = $Gantry/Carriage
+@onready var head: Node3D = $Gantry/Carriage/Head
 
 func _ready() -> void:
-	set_print_pose(0.0, 0.0, AABB(), false)
+	_apply_height(_parked_height)
+
+func parked_tip() -> float:
+	return _parked_height - NOZZLE_DROP * gantry.scale.y
 
 func _physics_process(delta: float) -> void:
-	var current := Vector2($Gantry/Carriage/Head.position.x, $Gantry/Carriage.position.z)
-	var lowering: bool = $Gantry.position.y > _target_height + .00001
-	var parking := not _printing or lowering
-	var target := Vector2(.54, .55) if parking else _target_horizontal
-	var speed := HORIZONTAL_RETURN_SPEED if parking else HORIZONTAL_PRINT_SPEED
-	var next := current.move_toward(target, speed * delta)
-	$Gantry/Carriage/Head.position.x = next.x
-	$Gantry/Carriage.position.z = next.y
-	# Clear the product horizontally before lowering the nozzle past its height.
-	if parking and not next.is_equal_approx(target): return
-	if not is_equal_approx($Gantry.position.y, _target_height):
-		_apply_height(move_toward($Gantry.position.y, _target_height, RETURN_SPEED * delta))
+	if not _printing:
+		var next := Vector2(head.position.x, carriage.position.z).move_toward(Path.PARK, HORIZONTAL_RETURN_SPEED * delta)
+		head.position.x = next.x
+		carriage.position.z = next.y
+		if next.is_equal_approx(Path.PARK) and not is_equal_approx(gantry.position.y, _parked_height):
+			_apply_height(move_toward(gantry.position.y, _parked_height, RETURN_SPEED * delta))
 
-func set_print_pose(surface_height: float, elapsed: float, bounds: AABB, printing: bool) -> void:
-	_target_height = maxf(_parked_height, surface_height + NOZZLE_DROP * $Gantry.scale.y)
-	# Printing/loading can raise the rig immediately; downward requests retain
-	# the current pose and retract in physics time, even across repeated clears.
-	if Engine.is_editor_hint() or _target_height >= $Gantry.position.y:
-		_apply_height(_target_height)
-	var center := bounds.get_center()
-	_printing = printing
-	_target_horizontal = Vector2(
-		clampf(center.x + sin(elapsed * 5.1) * minf(bounds.size.x * 0.45, 0.53), -0.54, 0.54) if printing else 0.54,
-		clampf(center.z + sin(elapsed * 1.73) * minf(bounds.size.z * 0.45, 0.49), -0.55, 0.55) if printing else 0.55)
-	if Engine.is_editor_hint():
-		$Gantry/Carriage/Head.position.x = _target_horizontal.x
-		$Gantry/Carriage.position.z = _target_horizontal.y
+func set_print_pose(tip: Vector3, seeking: bool) -> void:
+	_printing = true
+	head.position.x = clampf(tip.x, -Path.PARK.x, Path.PARK.x)
+	carriage.position.z = clampf(tip.z, -Path.PARK.y, Path.PARK.y)
+	var beam_y := maxf(_parked_height, tip.y + NOZZLE_DROP * gantry.scale.y)
+	if not is_equal_approx(beam_y, gantry.position.y): _apply_height(beam_y)
+	if seeking and not Engine.is_editor_hint(): $AxisAudio.reset_measurement()
+
+func park() -> void:
+	_printing = false
 
 func _apply_height(beam_y: float) -> void:
 	$Gantry.position.y = beam_y
