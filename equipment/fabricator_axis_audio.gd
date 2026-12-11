@@ -4,6 +4,7 @@ const SMOOTH_SECONDS := .012
 const GATE_SPEED := .06
 const FULL_SPEED := 3.0
 const SMOOTH_ROLL_GAIN := .35 + .65 * .2
+const OUTPUT_GAIN_DB := -6.0
 const AXES := {
 	&"X": {"f0": 800., "k": 330., "gain": 1., "motor_gain": .45, "roll_gain": .8,
 		"motor": preload("res://assets/audio/fabricator/x_motor.wav"), "roll": preload("res://assets/audio/fabricator/x_roll.wav")},
@@ -25,10 +26,10 @@ func _init(node: Node3D, axis: StringName) -> void:
 	pitch_per_speed = spec.k / spec.f0
 	motor.name = "AxisMotor"
 	motor.stream = spec.motor
-	motor.base_db = linear_to_db(spec.gain * spec.motor_gain)
+	motor.base_db = linear_to_db(spec.gain * spec.motor_gain) + OUTPUT_GAIN_DB
 	roll.name = "AxisRoll"
 	roll.stream = spec.roll
-	roll.base_db = linear_to_db(spec.gain * spec.roll_gain * SMOOTH_ROLL_GAIN)
+	roll.base_db = linear_to_db(spec.gain * spec.roll_gain * SMOOTH_ROLL_GAIN) + OUTPUT_GAIN_DB
 	node.add_child(motor)
 	node.add_child(roll)
 
