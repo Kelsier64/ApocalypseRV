@@ -1,4 +1,5 @@
 extends SceneTree
+const Sounds := preload("res://tests/support/monster_sound_probe.gd")
 var failures: Array[String] = []
 func _init() -> void: _run.call_deferred()
 func check(okay: bool, message: String) -> void:
@@ -65,12 +66,16 @@ func _run() -> void:
 	await _exercise_recycler_pile(world, rv, recycler)
 	_exercise_new_materials(world, rv, recycler)
 	_exercise_salvage_yields(world, rv, recycler)
+	var sfx := root.get_node("Sfx")
+	sfx.stop_all()
 	check(station.request_craft("gasoline"), "Recycled materials fund fuel recipe")
+	check(Sounds.playing(sfx, preload("res://assets/audio/events/actions/queued.tres")) == 1, "Accepted print engages the latch")
 	rv.step_energy_system(0.0, 0.0, 0.0, 2.0)
 	var gasoline: Item
 	for child in WorldEntities.get_container(world).get_children():
 		if child is Item and child.item_name == ItemNames.GAS_CAN: gasoline = child
 	check(gasoline != null and station.jobs.is_empty(), "Production creates physical fuel once")
+	check(Sounds.playing(sfx, preload("res://assets/audio/events/actions/done.tres")) == 1, "One delivery sound per finished print")
 	if gasoline == null:
 		push_error("FAIL: Production creates physical fuel once: " + station.last_error)
 		quit(1)
@@ -78,7 +83,9 @@ func _run() -> void:
 	var fuel_before := rv.current_fuel
 	var transferable_fuel := minf(rv.fuel_per_gas_can, rv.max_fuel - fuel_before)
 	gasoline.interact(player)
+	check(Sounds.playing(sfx, preload("res://assets/audio/events/actions/pickup.tres")) == 1, "A successful pickup plays its cue")
 	rv.get_node("FuelPort").interact(player)
+	check(Sounds.playing(sfx, preload("res://assets/audio/events/actions/fuel.tres")) == 1, "A completed transfer plays at the inlet")
 	check(is_equal_approx(rv.current_fuel - fuel_before, transferable_fuel) and player.get_active_item_name() == ItemNames.GAS_CAN_EMPTY, "Refueling transfers fuel and returns empty can")
 	rv.get_node("FuelPort").take_damage(60.0)
 	RepairOperation.new().step(player, rv.get_node("FuelPort"), true, 2.0)

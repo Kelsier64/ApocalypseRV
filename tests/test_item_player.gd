@@ -802,6 +802,9 @@ func check_eating() -> void:
 	food_button(false)
 	food_button(true)
 	check(not actor.consumables.using_item, "Full hunger refuses eating")
+	var sfx := root.get_node("Sfx")
+	sfx.stop_all()
+	var eating := preload("res://assets/audio/events/actions/eat.tres")
 	actor.survival.hunger = 80.0
 	actor.current_player_health = 67.0
 	actor.current_stamina = 53.0
@@ -810,7 +813,9 @@ func check_eating() -> void:
 	actor.crouching = true
 	actor.consumables.advance(actor, 1.99)
 	check(actor.consumables.using_item and actor.inventory.items.size() == 1, "Crouching allows hold progress without early consumption")
+	check(not sfx._voices.any(func(v): return v.playing and v.stream in eating.samples), "Eating waits for commit")
 	actor.consumables.advance(actor, .01)
+	check(sfx._voices.any(func(v): return v.playing and v.stream in eating.samples), "Committed meal plays foley")
 	check(actor.inventory.items.is_empty() and actor.survival.hunger == 100.0 and actor.current_player_health == 67.0 and actor.current_stamina == 53.0, "Two-second eat consumes exactly one and caps nutrition without healing")
 	actor.crouching = false
 	actor.add_item("Meal", false, path)
@@ -1739,15 +1744,19 @@ func check_disposable_lights(wall: StaticBody3D) -> void:
 		return
 	var flare_id := flare.persistent_id
 	check(not flare.emitter.visible and not flare.enabled, "Flare starts unlit")
+	check(flare._hiss == null, "Unlit flare allocates no loop")
 	actor._unhandled_input(right_mouse_event(true))
 	actor._advance_disposable_lights(DisposableLight.FLARE_SECONDS / 3.0)
 	actor._unhandled_input(right_mouse_event(true))
 	check(flare.emitter.is_visible_in_tree() and is_equal_approx(flare.condition, 200.0 / 3.0), "A second right-click leaves the flare lit without restarting its burn")
+	check(flare._hiss != null and flare._hiss.playing, "Held flare hisses while burning")
 	actor.drop_item()
 	var thrown := find_item(flare_id) as DisposableLight
 	check(thrown != null and thrown.emitter.is_visible_in_tree() and is_equal_approx(thrown.condition, 200.0 / 3.0), "The real toss carries the flare's current light and item identity")
 	if thrown != null:
+		check(thrown._hiss != null and thrown._hiss.playing, "Flare loop follows a throw")
 		thrown._physics_process(DisposableLight.FLARE_SECONDS * 2.0 / 3.0)
+		check(thrown._hiss != null and not thrown._hiss.playing, "Burnout ends the hiss")
 		check(thrown.is_queued_for_deletion() and not thrown.emitter.visible, "A thrown flare disappears at the end of its original burn")
 
 	var stick := actor.held_item_node as DisposableLight

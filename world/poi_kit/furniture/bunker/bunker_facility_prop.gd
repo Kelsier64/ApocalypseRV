@@ -9,6 +9,7 @@ enum Event { FAN_START, FAN_STOP, PA_STATIC, PA_BROADCAST, PIPE_KNOCK, FALL, DRI
 var fan_running := false
 var _busy := false
 var _fan_speed := 0.0
+var _motor: SoundLoop
 
 
 func _ready() -> void:
@@ -21,6 +22,21 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	$Rotor.rotate_z(_fan_speed * delta)
+	_sync_motor()
+
+
+func _sync_motor() -> void:
+	if _motor == null:
+		if _fan_speed == 0.0: return
+		_motor = SoundLoop.new()
+		_motor.bus = &"Exterior"
+		_motor.base_db = -23.0
+		_motor.stream = preload("res://assets/audio/actions/fan.wav")
+		preload("res://assets/audio/attenuation/near.tres").apply(_motor)
+		add_child(_motor)
+		_motor.position = $Rotor.position
+	var fraction := _fan_speed / 17.0
+	_motor.set_level(fraction, lerpf(.46, 1.0, fraction))
 
 
 ## Keep the clamp, drip and puddle volume clear from the mount to the floor.
@@ -43,6 +59,7 @@ func prepare_fan(running: bool) -> bool:
 	if kind != Kind.FAN or _busy: return false
 	fan_running = running
 	_fan_speed = 17.0 if running else 0.0
+	_sync_motor()
 	set_process(running)
 	return true
 
@@ -57,7 +74,9 @@ func trigger(event: Event, sound: SoundEvent) -> bool:
 			set_process(true)
 			_play(sound, $Rotor.position)
 			motion.tween_property(self, "_fan_speed", 17.0 if fan_running else 0.0, 0.65)
-			motion.finished.connect(func(): set_process(fan_running))
+			motion.finished.connect(func():
+				_sync_motor()
+				set_process(fan_running))
 		Event.PA_STATIC, Event.PA_BROADCAST:
 			$Activity.show()
 			_play(sound, $Activity.position)

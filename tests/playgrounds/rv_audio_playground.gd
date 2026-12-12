@@ -4,7 +4,7 @@ extends Node3D
 ## play cannot trigger on demand.
 
 const ATMOSPHERE = preload("res://world/world_atmosphere_profile.tres")
-const SCENARIOS := ["Outside", "Cabin", "Driver seat"]
+const SCENARIOS := ["Outside", "Cabin", "Driver seat", "Supplies"]
 # Recorded one-shots and the chassis point each plays from in the game.
 const ONE_SHOTS := [
 	["Handbrake", "handbrake", Vector3(-0.1, 1, -4)],
@@ -36,6 +36,8 @@ var held_scrape: SoundLoop
 var events: Array[String] = []
 var event_index := 0
 var message := "-"
+var preview := AudioStreamPlayer.new()
+var schedule := preload("res://core/audio/broadcast_schedule.tscn").instantiate() as BroadcastSchedule
 
 
 func _ready() -> void:
@@ -45,6 +47,8 @@ func _ready() -> void:
 	PlaygroundStage.flat_lot(self)
 	rv = PlaygroundStage.parked_rv(self)
 	add_child(controls)
+	add_child(preview)
+	add_child(schedule)
 	_build_sources()
 	_build_controls(scenario)
 	# Let the chassis settle on its wheels before placing the player on or in it.
@@ -61,6 +65,17 @@ func _ready() -> void:
 		_:
 			var beside := rv.to_global(Vector3(3.6, 0.0, 1.65))
 			player = PlaygroundStage.player(self, Vector3(beside.x, 0.05, beside.z), rv.global_rotation.y + PI / 2.0)
+
+	if scenario == "Supplies":
+		player.add_item(ItemNames.FLASHLIGHT, false, "res://props/flashlight.tscn")
+		player.add_item("Road Flare", false, DisposableLight.FLARE)
+		player.add_item("Chemical Lightstick", false, DisposableLight.LIGHTSTICK)
+		player.add_item("Energy Bar", false, "res://props/food/energy_bar.tscn")
+		player.add_item("Bandage", false, "res://props/medical/bandage.tscn")
+		player.add_item(ItemNames.GAS_CAN, false, "res://props/gas_can.tscn")
+		player.survival.hunger = PlayerSurvival.MAX_HUNGER * .5
+		player.current_player_health = player.max_player_health * .7
+		player._update_health_bar()
 
 
 func _build_sources() -> void:
@@ -90,7 +105,10 @@ func _build_sources() -> void:
 
 func _build_controls(scenario: String) -> void:
 	controls.scenarios(SCENARIOS, scenario)
-	controls.note("Play normally: E opens doors, hold E on the driver seat to sit, B starts the engine, hold W in neutral to rev, Space toggles the handbrake, L the lights.")
+	if scenario == "Supplies":
+		controls.note("Start hungry and injured. 1–6 select supplies, right-click to use, G to toss, E to retrieve or refuel.")
+	else:
+		controls.note("Play normally: E opens doors, hold E on the driver seat to sit, B starts the engine, hold W in neutral to rev, Space toggles the handbrake, L the lights.")
 	var audio := rv.get_node("Audio")
 	controls.readout("Listener", func():
 		var camera := get_viewport().get_camera_3d()
@@ -101,6 +119,17 @@ func _build_controls(scenario: String) -> void:
 	controls.readout("Engine masking", func():
 		return "%d%%, outside sounds %.1f dB" % [roundi(get_node("/root/Sfx")._mask * 100.0), get_node("/root/Sfx").ENGINE_MASK_DB * get_node("/root/Sfx")._mask])
 	controls.readout("Last played", func(): return message)
+	controls.section("Player and score")
+	controls.buttons([["Exhaustion", _exhaust], ["Low health", _injure], ["Recover", _recover]])
+	var scores: Array = []
+	for cue in get_node("/root/Sfx").SCORE:
+		scores.append([String(cue).capitalize(), _score.bind(cue)])
+	controls.buttons(scores)
+	controls.section("Broadcast inserts")
+	var inserts: Array = []
+	for kind in BroadcastSchedule.Insert.values():
+		inserts.append([BroadcastSchedule.Insert.find_key(kind).capitalize(), _broadcast.bind(kind)])
+	controls.buttons(inserts)
 	controls.section("RV one-shots")
 	var shots: Array = []
 	for shot in ONE_SHOTS:
@@ -139,6 +168,36 @@ func _collect_events(path: String) -> void:
 	for folder in DirAccess.get_directories_at(path): _collect_events(path.path_join(folder))
 	for file in DirAccess.get_files_at(path):
 		if file.get_extension() == "tres": events.append(path.path_join(file))
+
+
+func _score(cue: StringName) -> void:
+	var sfx := get_node("/root/Sfx")
+	sfx.stop_all()
+	if sfx.accent(cue, rv): message = cue
+
+
+func _broadcast(kind: int) -> void:
+	preview.bus = &"Voice"
+	preview.volume_db = -9.0
+	preview.stream = schedule.play_insert(kind)
+	preview.play()
+	message = schedule.caption
+
+
+func _exhaust() -> void:
+	player._spend_stamina(player.current_stamina)
+
+
+func _injure() -> void:
+	player.take_damage(maxf(0, player.current_player_health - player.max_player_health * .18))
+
+
+func _recover() -> void:
+	player.current_player_health = player.max_player_health
+	player.current_stamina = player.MAX_STAMINA
+	player.stamina_exhausted = false
+	player._update_health_bar()
+	player._update_stamina_bar()
 
 
 func _play_one_shot(shot: Array) -> void:

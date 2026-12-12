@@ -117,6 +117,8 @@ If ungenerated terrain is within the player's visible range, fog immediately clo
 
 ### Settings menu
 
+Menu and terminal actions play on UI, with rapid key and slider ticks limited by [Sfx](../../core/audio/sfx.gd). Music controls only brief accents at shelter departure, successful outdoor-to-interior entry and nearby pursuit. The chase cue requires a source in the listening world within 40 m, a free music player and a 30-second cooldown. The giant's melody stays on the effects mix.
+
 Press Esc to open, divided into four pages:
 
 | Page | Content |

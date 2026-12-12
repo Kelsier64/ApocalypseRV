@@ -61,6 +61,7 @@ func _exit_tree() -> void:
 func open_menu() -> bool:
 	if visible or not player.can_open_settings():
 		return false
+	get_node("/root/Sfx").ui(&"open")
 	player.set_settings_open(true)
 	_attach_playground()
 	visible = true
@@ -75,6 +76,7 @@ func close_menu() -> void:
 		return
 	settings.cancel_window_preview()
 	_hide_modal()
+	get_node("/root/Sfx").ui(&"close")
 	settings.flush()
 	visible = false
 	player.set_settings_open(false)
@@ -170,6 +172,7 @@ func _build() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_tabs.get_tab_bar().focus_mode = Control.FOCUS_ALL
 	_tabs.tab_changed.connect(func(_index: int):
+		if visible: get_node("/root/Sfx").ui(&"page")
 		if is_instance_valid(_reset):
 			_reset.disabled = _tabs.current_tab >= CATEGORIES.size() - 1)
 	content.add_child(_tabs)
@@ -442,6 +445,7 @@ func _update_resolution_summary() -> void:
 	controls[&"render_mode"].description.text = "%s\nWindow: %d × %d. Menus and text stay sharp." % [explanation, dimensions.x, dimensions.y]
 
 func _on_setting_changed(_key: StringName, _value: Variant) -> void:
+	if visible and not _refreshing: get_node("/root/Sfx").ui(&"tick")
 	_refresh()
 
 func _on_save_completed(error: Error) -> void:
@@ -598,6 +602,7 @@ func _on_window_preview_changed(active: bool) -> void:
 		_hide_modal()
 
 func _accept_modal() -> void:
+	get_node("/root/Sfx").ui(&"accept")
 	if _modal_kind == "window":
 		settings.confirm_window_preview()
 	elif _modal_kind == "calibration":
@@ -624,6 +629,7 @@ func _accept_modal() -> void:
 	_hide_modal()
 
 func _cancel_modal() -> void:
+	get_node("/root/Sfx").ui(&"close")
 	if _modal_kind == "window":
 		settings.cancel_window_preview()
 	_hide_modal()
@@ -687,6 +693,7 @@ func _option(labels: Array) -> OptionButton:
 func _button(text: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
+	button.pressed.connect(func(): get_node("/root/Sfx").ui(&"tick"))
 	button.pressed.connect(callback)
 	return button
 

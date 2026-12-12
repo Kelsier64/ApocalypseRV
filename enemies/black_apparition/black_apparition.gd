@@ -123,6 +123,7 @@ func _observe(camera: Camera3D, delta: float) -> void:
 		if point.is_finite(): emerge(point, camera)
 
 func _frenzy() -> void:
+	get_node("/root/Sfx").accent(&"chase", self)
 	phase = Phase.FRENZIED
 	_visual.running = true
 	_last_seen = _player.global_position
