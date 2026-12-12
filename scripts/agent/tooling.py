@@ -47,7 +47,7 @@ def windows_candidates(tool):
     program_files = Path(os.environ.get("ProgramFiles") or "C:/Program Files")
     if tool == "codex":
         copies = list((local / "OpenAI/Codex/bin").glob("*/codex.exe"))
-        copies += list((program_files / "WindowsApps").glob("OpenAI.Codex_*/app/resources/codex.exe"))
+        copies += [root / "app/resources/codex.exe" for root in packaged_roots("OpenAI.Codex_")]
         return sorted(copies, key=modified_time, reverse=True)
     paths = {
         "godot": [local / "Programs/Godot/Godot.exe", program_files / "Godot/Godot.exe"],
@@ -59,6 +59,24 @@ def windows_candidates(tool):
                            key=modified_time, reverse=True)],
     }
     return paths[tool]
+
+
+def packaged_roots(prefix):
+    # WindowsApps denies directory listing, so a glob there finds nothing; the
+    # per-user package repository names each installed package's folder.
+    import winreg
+    key_path = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
+    roots = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as packages:
+            for index in range(winreg.QueryInfoKey(packages)[0]):
+                name = winreg.EnumKey(packages, index)
+                if name.startswith(prefix):
+                    with winreg.OpenKey(packages, name) as package:
+                        roots.append(Path(winreg.QueryValueEx(package, "PackageRootFolder")[0]))
+    except OSError:
+        pass
+    return roots
 
 
 def modified_time(path):
