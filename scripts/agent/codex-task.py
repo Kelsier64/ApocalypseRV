@@ -62,7 +62,7 @@ def parse_args(argv):
     parser.add_argument("--topic")
     parser.add_argument("--resume")
     parser.add_argument("--model", default="gpt-6.2-sol",
-                        help="Default gpt-6.2-sol; gpt-6.2-astra is the most capable; gpt-6-luna defaults to xhigh effort")
+                        help="Default gpt-6.2-sol; gpt-6.2-astra is the most capable (gpt-6.3-astra once Codex lists it); gpt-6-luna defaults to xhigh effort")
     parser.add_argument("--effort", choices=("medium", "high", "xhigh"))
     parser.add_argument("--force-resume", action="store_true")
     parser.add_argument("--locate", action="store_true")

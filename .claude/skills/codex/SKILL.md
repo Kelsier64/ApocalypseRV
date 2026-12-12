@@ -23,6 +23,8 @@ The working loop: discuss the task with the user until it is settled, then ask, 
 
 Recommend doing it yourself for work that depends on this conversation's context and cannot be briefed in a page, and for one-line edits cheaper to do than to brief. Design discussion, the user's decisions and the hands-on handoff always stay with you. Split a large task into independent write tasks with separate topics and files; run them in parallel, never two on the same files. Keep native crash investigation (attaching a debugger, reading dumps or process memory, parsing executables) for yourself: OpenAI's content filter stopped both 2026-12-01 Codex runs on issue #75 mid-task. Bisecting the trigger by measured exit codes and disabled systems worked without a debugger.
 
+Keep sound and video review away from Codex. GPT-6.3 Astra understands audio and video natively (speech, music, sound effects, sound matched to on-screen motion), but only in the ChatGPT app and the Responses API. On 2026-12-12 `codex exec` attached images only (`-i`), and `codex features list` had no audio or video feature. Sound, motion and game feel stay a hands-on check for the user. After a Codex CLI update, recheck `codex exec --help` and `codex features list` before changing this.
+
 ## Brief
 
 Write it to `<scratchpad>\codex-<topic>\brief.md`. Codex sees nothing of this conversation, so include: the goal, the user's decisions that bind the work, constraints, and what done looks like. Don't repeat project rules; Codex reads AGENTS.md, and the script adds the contract. Never put the user's personal details in a brief.
@@ -47,8 +49,9 @@ uv run scripts/agent/codex-task.py --mode write --topic <topic> --landing <main-
 - Pick the model per run. The user allows `gpt-6-luna` freely because it is cheap:
   - `--model gpt-6-luna`: mechanical or bulk work with a clear rule (translation, renames, link and format fixes), web research and repo lookups. Its effort defaults to `xhigh` (the user's choice), so leave `--effort` off.
   - Default `gpt-6.2-sol`: code, tests, scenes, reviews and anything that needs judgment.
-  - `--model gpt-6.2-astra`: OpenAI's most capable model, at a higher quota cost. Use it when the user names Astra, or offer it on the card for work where sol's quality already fell short. The user picked it, at `high`, for Blender-authored 3D assets after sol's graybox devices came out too crude (2026-12-03).
-- With `gpt-6.2-sol` or `gpt-6.2-astra`, `--effort` is required; pick it per run from the task's difficulty:
+  - `--model gpt-6.2-astra`: the most capable model this CLI offers, at a higher quota cost. Use it when the user names Astra, or offer it on the card for work where sol's quality already fell short. The user picked it, at `high`, for Blender-authored 3D assets after sol's graybox devices came out too crude (2026-12-03).
+  - `gpt-6.3-astra` (released 2026-12-11) succeeds 6.2 Astra at the same API price, but on 2026-12-12 it was missing from `~/.codex/models_cache.json` (CLI 0.167.0-alpha.3.2). Once that file lists it, use it wherever 6.2 Astra was chosen; if `-m gpt-6.3-astra` is rejected, rerun on `gpt-6.2-astra` and tell the user. Persistent mode (the app's ∞ button, interactive `/goal`) is not available through `codex exec`, so the runner never uses it.
+- With sol or Astra, `--effort` is required; pick it per run from the task's difficulty:
   - `medium`: small well-specified fixes, doc edits, and mechanical work that has to stay on sol. Extra effort only adds thinking time.
   - `high`: ordinary features, bug fixes with a known cause, tests, refactors in one system, reviews.
   - `xhigh`: cross-module or contract changes, hard bugs with an unknown cause, procedural-generation or save code, anything a wrong guess would make expensive.
@@ -66,6 +69,7 @@ Trust the report's test results and source quotes. Spend tokens only on what a d
 - **write, BLOCKED or NEEDS_DECISION**: relay the blocker or the decision to the user (an `AskUserQuestion` card for a decision), then resume with the answer.
 - **research / read**: check only the one or two claims a decision rests on (open the quoted source, or the cited file:line).
 - Relay every player-visible "Beyond the brief" change to the user; Codex decided it without them.
+- For a GPT-6.3 Astra run, always read the diff behind every "Beyond the brief" item, and compare the stat with the files the brief named. OpenAI's launch notes say this model is more likely than earlier ones to act beyond the request or continue past warnings.
 - Tell the user which points you checked and that the rest is Codex's report, unchecked. Pass on its hands-on checklist as the playground handoff.
 
 ## Clean up
