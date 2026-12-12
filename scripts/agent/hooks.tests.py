@@ -31,7 +31,9 @@ def bash_path():
     if os.name != "nt":
         return shutil.which("bash")
     git_root = Path(shutil.which("git")).parent.parent
-    for candidate in (git_root / "bin/bash.exe", git_root / "usr/bin/bash.exe"):
+    # Inside Git Bash, `git` resolves to mingw64/bin/git.exe, one level deeper.
+    for candidate in (git_root / "bin/bash.exe", git_root / "usr/bin/bash.exe",
+                      git_root.parent / "bin/bash.exe"):
         if candidate.is_file():
             return candidate
     raise RuntimeError(f"Git Bash not found under {git_root}")
