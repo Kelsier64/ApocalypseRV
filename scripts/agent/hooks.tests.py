@@ -220,7 +220,7 @@ class HookTests(unittest.TestCase):
     def test_session_context(self):
         # Force missing executables even on hosts with every tool installed.
         (self.root / "tools.local.json").write_text(json.dumps({name: str(self.root / "no executable")
-            for name in ("godot", "codex", "agy", "ffmpeg")}), encoding="utf-8")
+            for name in ("godot", "blender", "codex", "agy", "ffmpeg")}), encoding="utf-8")
         for harness in self.commands:
             with self.subTest(harness=harness):
                 for _ in range(5):
@@ -228,7 +228,7 @@ class HookTests(unittest.TestCase):
                     self.assert_hook(result, 0, b"- Machine:")
                     for text in (b"- Git: branch", b"- Versions in code:", b"- Automated checks:",
                                  b"- Last full local test run:", b"godot missing", b"codex missing",
-                                 b"agy missing", b"ffmpeg missing"):
+                                 b"agy missing", b"ffmpeg missing", b"blender missing"):
                         self.assertIn(text, result.stdout)
                     self.assertEqual(b"ComfyUI" in result.stdout, os.name == "nt")
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,6 +50,10 @@ def windows_candidates(tool):
         copies = list((local / "OpenAI/Codex/bin").glob("*/codex.exe"))
         copies += [root / "app/resources/codex.exe" for root in packaged_roots("OpenAI.Codex_")]
         return sorted(copies, key=modified_time, reverse=True)
+    if tool == "blender":
+        # The installer keeps one folder per version, such as "Blender 5.2"; prefer the newest.
+        return sorted((program_files / "Blender Foundation").glob("Blender */blender.exe"),
+                      key=lambda path: tuple(map(int, re.findall(r"\d+", path.parent.name))), reverse=True)
     paths = {
         "godot": [local / "Programs/Godot/Godot.exe", program_files / "Godot/Godot.exe"],
         "agy": [local / "agy/bin/agy.exe", local / "Programs/Antigravity/bin/agy.exe",
@@ -93,6 +98,7 @@ def mac_candidates(tool):
         "agy": ["Antigravity.app/Contents/Resources/app/bin/agy",
                 "Antigravity.app/Contents/MacOS/agy"],
         "ffmpeg": [],
+        "blender": ["Blender.app/Contents/MacOS/Blender"],
     }
     return [Path(prefix) / tool for prefix in ("/opt/homebrew/bin", "/usr/local/bin")] + [
         base / name for base in (Path("/Applications"), Path.home() / "Applications")
