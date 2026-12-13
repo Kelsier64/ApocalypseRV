@@ -69,6 +69,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 ## Runner Unit Tests Errored Once
 
 - **Symptom.** `uv run scripts/test-runner.tests.py` reported `Ran 6 tests ... FAILED (errors=1)` once. The traceback was not kept because the output was cut to its last lines.
-- **Reproduction.** Not reproduced. On Windows 11 at `adc447af` with uncommitted Blender discovery changes in `scripts/agent/tooling.py`, it ran directly after `uv run scripts/agent/hooks.tests.py`. Five later runs, including the same sequence, passed.
+- **Reproduction.** Not reproduced. On Windows 11 at `bc9e5712` with uncommitted Blender discovery changes in `scripts/agent/tooling.py`, it ran directly after `uv run scripts/agent/hooks.tests.py`. Five later runs, including the same sequence, passed.
 - **Tried.** Reran it alone four times and after the hook tests once.
 - **Unknown.** Which test errored and whether the change was involved. The suite's only discovery test covers Godot.
