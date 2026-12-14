@@ -2,11 +2,14 @@ extends Node3D
 class_name CraftingPrintVisual
 ## Mesh-only presentation; the workstation queue owns time and the real output.
 const PRINT_SHADER = preload("res://equipment/crafting_print.gdshader")
+const PrintPath = preload("res://equipment/fabricator_path.gd")
 var progress: float = 0.0
 var preview: Node3D
 var _job_id: String = ""
 var _materials: Array[ShaderMaterial] = []
 var _bounds := AABB()
+var _path: PrintPath
+var _elapsed := -1.0
 
 static func output_lift(item: Node3D) -> float:
 	var bottom := 0.0
@@ -17,6 +20,7 @@ static func output_lift(item: Node3D) -> float:
 	return -bottom + 0.06
 
 func sync_job(job: Dictionary, marker_transform: Transform3D) -> void:
+	if get_parent() is Item and get_parent().presentation_only: return
 	if job.is_empty():
 		clear()
 		return
@@ -28,12 +32,26 @@ func sync_job(job: Dictionary, marker_transform: Transform3D) -> void:
 		clear()
 		_job_id = str(job.id)
 		_build_preview(recipe.scene_path, marker_transform, bool(job.get("crouching", false)), int(job.get("print_orientation", 0)), int(job.get("print_offset", 0)))
+		if preview: _path = PrintPath.new(preview, _bounds, recipe.duration, $"../Details".parked_tip())
 	progress = clampf(1.0 - float(job.remaining) / maxf(recipe.duration, 0.001), 0.0, 1.0)
-	var height := lerpf(_bounds.position.y, _bounds.end.y + 0.001, progress)
+	var elapsed := progress * recipe.duration
+	var tip := _path.sample(elapsed) if _path else Vector3.INF
+	var height := reveal_height(_bounds, progress, tip.y)
 	for material in _materials:
 		material.set_shader_parameter("progress", progress)
 		material.set_shader_parameter("cutoff", height)
-	_update_machine(height, recipe.duration - float(job.remaining))
+	if _path and elapsed != _elapsed:
+		var seeking := _elapsed < 0 or elapsed < _elapsed or elapsed - _elapsed > 2.0 * get_physics_process_delta_time()
+		$"../Details".set_print_pose(tip, seeking)
+		_elapsed = elapsed
+		if progress >= 1: $"../Details".park()
+
+## Linear in progress, but never above the nozzle tip: material cannot appear
+## where the nozzle has not been. Complete jobs show the whole product.
+static func reveal_height(bounds: AABB, progress: float, tip_y: float) -> float:
+	var linear := lerpf(bounds.position.y, bounds.end.y + 0.001, progress)
+	if progress >= 1.0: return linear
+	return minf(linear, maxf(tip_y, bounds.position.y))
 
 func clear() -> void:
 	if is_instance_valid(preview):
@@ -42,9 +60,15 @@ func clear() -> void:
 	preview = null
 	_materials.clear()
 	_job_id = ""
+	if _path: _path.finish_build()
+	_path = null
+	_elapsed = -1.0
 	progress = 0.0
 	var rig := get_node_or_null("../Details")
-	if rig: rig.set_print_pose(0.0, 0.0, AABB(), false)
+	if rig: rig.park()
+
+func _exit_tree() -> void:
+	if _path: _path.finish_build()
 
 func _build_preview(scene_path: String, marker_transform: Transform3D, crouching: bool = false, orientation: int = 0, offset_index: int = 0) -> void:
 	var source := (load(scene_path) as PackedScene).instantiate() as Node3D
@@ -90,7 +114,3 @@ func _copy_meshes(node: Node, parent_transform: Transform3D, root_node: bool = f
 			_materials.append(material)
 	for child in node.get_children():
 		_copy_meshes(child, local)
-
-func _update_machine(height: float, elapsed: float) -> void:
-	var rig := get_node_or_null("../Details")
-	if rig: rig.set_print_pose(height, elapsed, _bounds, progress < 1.0)

@@ -172,7 +172,7 @@ Check clay silhouettes, thin rods, holes, and material views, even when the comm
 
 ### Blender remesh and bake
 
-Run Blender 5.2 headless with a script in the work folder. Use the full path if Blender is missing from PATH.
+Run Blender 5.2 headless with a script in the work folder. When `blender` is not on PATH, use the path the session context reports.
 
 ```console
 blender --background --python '<script.py>'

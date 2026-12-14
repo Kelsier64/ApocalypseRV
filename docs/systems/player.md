@@ -28,6 +28,8 @@ Backpack and equipment follow the player. Respawn restores all limbs, health, st
 
 ### Injury Feedback
 
+[Body audio](../../player/body_audio.gd) plays short breaths as stamina falls and during exhaustion. A nonfatal hit interrupts the breath. Below 30% health, a separate pulse accelerates as health falls. These sounds follow the active walking or driving view and stop during sleep or death.
+
 General hit, car crash, eject, explosion, grab bite and hunger damage share the player-side damage calculation. Sudden damage adjusts the darkening, blur and recovery time continuously based on the proportion of actual damage taken to maximum health. New limb loss increases the minimum effect intensity. Light injuries start with peripheral blur, when reaching full black threshold, first keep a moment of impact image, then enter black screen and ringing. Full black lasts about 0.15–0.40 seconds, brightness comes back first, then focus on the center, the heaviest visual recovery takes about 3.2 seconds, near explosion ringing lasts longer. When recovering, if another effective hit is taken, continue with the same full black and deepen blur or extend ringing.
 
 Dizziness preserves direction input and driving operation. Severe injuries initially briefly shorten walking step length. Non-fatal hunger damage only brings brief fading and surrounding darkening. Effects are temporary, cleared at death and world switch, not replayed on load. Time and proportion see [Injury Effects](../../player/player_injury_effects.gd).

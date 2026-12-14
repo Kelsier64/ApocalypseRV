@@ -200,15 +200,23 @@ func _setup_recycler_intake() -> void:
 	controls.buttons([
 		["Toss scrap metal", _toss_into_recycler.bind(recycler, preload("res://props/scrap.tscn"), .29)],
 		["Toss oil barrel", _toss_into_recycler.bind(recycler, preload("res://props/oil_barrel.tscn"), .14)],
+		["Toss a batch", _toss_batch.bind(recycler)],
 	])
 	print("PLAYGROUND recycler intake ready")
 
-func _toss_into_recycler(recycler: Item, scene: PackedScene, offset: float) -> void:
+func _toss_batch(recycler: Item) -> void:
+	for i in recycler.queue_capacity + 2:
+		var offset := -.18 if i % 2 == 0 else .18
+		var depth := -.02 if i % 4 < 2 else .32
+		_toss_into_recycler(recycler, preload("res://props/scrap.tscn"), offset, depth)
+		await get_tree().create_timer(.14, false, true).timeout
+
+func _toss_into_recycler(recycler: Item, scene: PackedScene, offset: float, depth := .27) -> void:
 	player.close_settings()
 	var input := scene.instantiate() as Item
 	WorldEntities.get_container(self).add_child(input)
 	var bounds: AABB = recycler.FEED.geometry_bounds(input)
-	input.global_transform = recycler.global_transform * Transform3D(Basis.IDENTITY, Vector3(offset, 1.30 - bounds.position.y, .27))
+	input.global_transform = recycler.global_transform * Transform3D(Basis.IDENTITY, Vector3(offset, 1.30 - bounds.position.y, depth))
 	input.linear_velocity = recycler.global_basis * Vector3(0, -.4, -.75)
 	input.reset_physics_interpolation()
 

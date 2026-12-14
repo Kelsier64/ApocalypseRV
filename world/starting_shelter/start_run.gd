@@ -247,6 +247,7 @@ func _physics_process(delta: float) -> void:
 	if _departure_check > 0.0: return
 	_departure_check = 0.25
 	if departure_clear() and not gate.sweep_occupied():
+		get_node("/root/Sfx").accent(&"depart", gate)
 		_set_phase("closing")
 		gate.move_to(false)
 

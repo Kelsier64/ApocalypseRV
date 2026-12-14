@@ -126,6 +126,7 @@ func commit(player: Node) -> bool:
 	if not item.is_fixed:
 		item.queue_free()
 		return false
+	player.get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), item)
 	var committed_id := item.persistent_id
 	var committed_rv_id: String = rv.persistent_id if rv else ""
 	var inventory_count: int = player.inventory.items.size()

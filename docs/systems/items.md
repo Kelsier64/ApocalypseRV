@@ -38,6 +38,8 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 ### Pickup and throwing
 
 - Press E to pick up a loose item and G to throw the selected held item.
+- Pickup, release, slot changes and storage transfers sound on success. Thrown items and props released from mounts [track contacts](../../props/item_contact_audio.gd) for soft, hard or metal impacts. Motion relative to the touched surface drives rolling and scraping.
+- Flashlights click, lightsticks snap and lit flares hiss while held or dropped. Food, coffee, bandages, kits and pills play their cues when consumed.
 - Pickup requires normal gameplay control, a free slot, and one usable arm for a small item or two for a large item. A second large item or an item already claimed for processing cannot be picked up.
 - Aim at a fixed item and hold F for two seconds to detach and pick it up. The same pickup checks apply.
 
@@ -104,7 +106,7 @@ When selected and held, its screen displays health, stamina, hunger, SAN, and th
 ### Shortwave radio
 
 - Craft a `Shortwave Radio` at the workbench or find one rarely in civilian shelters. Right-click while holding it or press E while aiming at it after fixed placement to toggle it. An amber light indicates that it is on.
-- After a short delay, the radio receives a supervisor broadcast assembled from the word bank or a carrier tone. See the [onboard dispatch speaker](rv.md#onboard-dispatch-speaker) for broadcast content, templates, and caption rules. When left on, the radio waits a random interval after each segment and draws a different playlist entry from the previous one when there is more than one entry. The radio and dispatch speaker share a [playlist and schedule](../../core/audio/broadcast_schedule.tscn), but each draws its own delays from `BroadcastSchedule.FIRST_SIGNAL_DELAY` and `SIGNAL_GAP`. Route pressure does not affect handheld radio reception.
+- After a short delay, the radio receives a scheduled broadcast, operator interruption or carrier tone. See the [onboard dispatch speaker](rv.md#onboard-dispatch-speaker) for broadcast content, templates, and caption rules. When left on, the radio waits a random interval after each segment and draws a different playlist entry from the previous one when there is more than one entry. The radio and dispatch speaker share a [playlist and schedule](../../core/audio/broadcast_schedule.tscn), but each draws its own delays from `BroadcastSchedule.FIRST_SIGNAL_DELAY` and `SIGNAL_GAP`. Route pressure does not affect handheld radio reception.
 - Sound attenuates with distance. A radio on the ground or mounted can keep playing. It goes quiet in an inventory slot and resumes according to its original power-switch position when held again. It has its own power supply.
 
 ### Pistol

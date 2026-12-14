@@ -1,4 +1,5 @@
 extends SceneTree
+const Sounds := preload("res://tests/support/monster_sound_probe.gd")
 var failures: Array[String] = []
 func _init() -> void: _run.call_deferred()
 func check(okay: bool, message: String) -> void:
@@ -62,14 +63,19 @@ func _run() -> void:
 	rv.step_energy_system(0.0, 0.0, 0.0, 1.48)
 	check(rv.get_item_count(ItemNames.UNREFINED_FUEL) == 10 and rv.get_item_count(ItemNames.METAL_PARTS) == 4, "Loot becomes usable materials")
 	await _exercise_loose_intake(world, recycler)
+	await _exercise_recycler_pile(world, rv, recycler)
 	_exercise_new_materials(world, rv, recycler)
 	_exercise_salvage_yields(world, rv, recycler)
+	var sfx := root.get_node("Sfx")
+	sfx.stop_all()
 	check(station.request_craft("gasoline"), "Recycled materials fund fuel recipe")
+	check(Sounds.playing(sfx, preload("res://assets/audio/events/actions/queued.tres")) == 1, "Accepted print engages the latch")
 	rv.step_energy_system(0.0, 0.0, 0.0, 2.0)
 	var gasoline: Item
 	for child in WorldEntities.get_container(world).get_children():
 		if child is Item and child.item_name == ItemNames.GAS_CAN: gasoline = child
 	check(gasoline != null and station.jobs.is_empty(), "Production creates physical fuel once")
+	check(Sounds.playing(sfx, preload("res://assets/audio/events/actions/done.tres")) == 1, "One delivery sound per finished print")
 	if gasoline == null:
 		push_error("FAIL: Production creates physical fuel once: " + station.last_error)
 		quit(1)
@@ -77,7 +83,9 @@ func _run() -> void:
 	var fuel_before := rv.current_fuel
 	var transferable_fuel := minf(rv.fuel_per_gas_can, rv.max_fuel - fuel_before)
 	gasoline.interact(player)
+	check(Sounds.playing(sfx, preload("res://assets/audio/events/actions/pickup.tres")) == 1, "A successful pickup plays its cue")
 	rv.get_node("FuelPort").interact(player)
+	check(Sounds.playing(sfx, preload("res://assets/audio/events/actions/fuel.tres")) == 1, "A completed transfer plays at the inlet")
 	check(is_equal_approx(rv.current_fuel - fuel_before, transferable_fuel) and player.get_active_item_name() == ItemNames.GAS_CAN_EMPTY, "Refueling transfers fuel and returns empty can")
 	rv.get_node("FuelPort").take_damage(60.0)
 	RepairOperation.new().step(player, rv.get_node("FuelPort"), true, 2.0)
@@ -130,6 +138,44 @@ func _exercise_loose_intake(world: Node3D, recycler: Item) -> void:
 		recycler._on_service_stopped()
 	scrap.queue_free()
 	await process_frame
+
+func _exercise_recycler_pile(world: Node3D, rv: Chassis, recycler: Item) -> void:
+	var inventory := rv.inventory.duplicate(true)
+	var charge := rv.current_power
+	var count: int = recycler.queue_capacity + 2
+	var tick := 1.0 / Engine.physics_ticks_per_second
+	var interval := maxi(1, roundi(.14 / tick))
+	var inputs: Array[Item] = []
+	var saw_dynamic_queue := false
+	var peak_queue := 0
+	rv.unlimited_power = true
+	for frame in ceili((count * recycler.crush_time + 2.0) / tick):
+		if frame % interval == 0 and inputs.size() < count:
+			var index := inputs.size()
+			var item := preload("res://props/scrap.tscn").instantiate() as Item
+			WorldEntities.get_container(world).add_child(item)
+			item.scrap_yields = {ItemNames.METAL_PARTS: Vector2.ONE}
+			var offset := Vector3(-.18 if index % 2 == 0 else .18, 1.26, -.17 if index % 4 < 2 else .17)
+			item.global_position = recycler.to_global(offset)
+			inputs.append(item)
+		await physics_frame
+		recycler.step_work(tick)
+		peak_queue = maxi(peak_queue, recycler.props_being_crushed.size())
+		for i in range(1, recycler.props_being_crushed.size()):
+			var pending: Item = recycler.props_being_crushed[i].prop
+			if not pending.freeze and pending.collision_layer != 0 and pending.linear_velocity.length() > .05:
+				saw_dynamic_queue = true
+		if inputs.size() == count and inputs.all(func(item): return not is_instance_valid(item)): break
+	check(saw_dynamic_queue, "Queued scrap keeps falling and colliding while the rollers work")
+	check(peak_queue == recycler.queue_capacity, "A burst fills the recycler to its queue limit")
+	check(recycler.props_being_crushed.is_empty() and inputs.all(func(item): return not is_instance_valid(item)), "The rollers clear a pile larger than the queue")
+	check(rv.get_item_count(ItemNames.METAL_PARTS) == inventory.get(ItemNames.METAL_PARTS, 0) + count, "Each piece in the pile pays out once")
+	recycler._on_service_stopped()
+	for item in inputs:
+		if is_instance_valid(item): item.queue_free()
+	rv.unlimited_power = false
+	rv.current_power = charge
+	rv.inventory = inventory
 
 func _exercise_new_materials(world: Node3D, rv: Chassis, recycler: Item) -> void:
 	var before := rv.inventory.duplicate(true)

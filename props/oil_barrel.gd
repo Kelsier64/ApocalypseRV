@@ -26,6 +26,7 @@ func _ready() -> void:
 	continuous_cd = true
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	super._integrate_forces(state)
 	if not _can_ignite() or freeze or is_fixed:
 		_reset_fall()
 		return

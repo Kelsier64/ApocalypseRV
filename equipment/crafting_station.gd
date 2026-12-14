@@ -71,6 +71,7 @@ func queue_recipe(recipe_id: String) -> String:
 	var accepted: bool = rv.deduct_materials(recipe.costs)
 	var id := ""
 	if accepted:
+		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/queued.tres"), self)
 		id = InstanceIds.create()
 		jobs.append({"id": id, "recipe": recipe.recipe_id, "remaining": recipe.duration, "costs": paid_costs, "power": recipe.power_cost, "rv": rv})
 	_committing = false
@@ -120,6 +121,7 @@ func step_work(delta: float) -> void:
 			# Remove the committed job before notifying observers, so a synchronous
 			# completion retry cannot print the same job twice.
 			jobs.pop_front()
+			get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/done.tres"), self)
 			output_committed.emit(output_rv.persistent_id, item.persistent_id, recipe.recipe_id)
 			job_delivered.emit(job.id, item)
 		else:

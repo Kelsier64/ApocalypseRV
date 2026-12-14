@@ -60,6 +60,7 @@ static func release(item: Item) -> void:
 	item.collision_layer = 3
 	item.collision_mask = 1
 	item.linear_velocity = velocity
+	item.listen_for_contacts()
 	item.visible = true
 	item.restore_original_materials(item)
 	item.original_materials.clear()

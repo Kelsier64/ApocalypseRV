@@ -50,6 +50,11 @@ static func admissible(prop: Item, owner: Node3D) -> bool:
 	if box.position.y > GRIP_HEIGHT: return false
 	var contained := box.position.x >= -HALF_OPENING and box.end.x <= HALF_OPENING and box.position.z >= -HALF_OPENING and box.end.z <= HALF_OPENING
 	if contained: return true
+	# Small pieces can rest astride the lip with most of their weight inside.
+	var center := box.get_center()
+	var compact := box.size.x <= HALF_OPENING and box.size.z <= HALF_OPENING
+	if compact and absf(center.x) <= HALF_OPENING and absf(center.z) <= HALF_OPENING:
+		return true
 	# Real HopperArea overlap supplies contact. Require a substantial footprint
 	# in its central throat, rather than either the authored root or box center.
 	# This also catches tilted oversized inputs already below the rim.

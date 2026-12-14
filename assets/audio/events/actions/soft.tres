@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/soft_a.wav" id="soft_a"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/soft_b.wav" id="soft_b"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/soft_c.wav" id="soft_c"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("soft_a"), ExtResource("soft_b"), ExtResource("soft_c")])
+volume_db = -12.0
+pitch_variation = 0.05
+cooldown_seconds = 0.08

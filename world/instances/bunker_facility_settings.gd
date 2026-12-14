@@ -4,6 +4,7 @@ extends Resource
 @export var interval_seconds: Vector2
 @export var source_radius: float
 @export var fan: SoundEvent
+@export var fan_stop: SoundEvent
 @export var pipe_knock: SoundEvent
 @export var fall: SoundEvent
 @export var drip: SoundEvent
