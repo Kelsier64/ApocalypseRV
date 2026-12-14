@@ -1,6 +1,12 @@
 extends Node
 class_name DeviationPressure
 ## Owns route pressure only. Existing actors keep their normal AI and lifetime.
+## Disabled: no deviation fog, no pressure giants, full dispatch signal. Production
+## worlds keep it off until free exploration gets its own pressure rule (GDD section 9).
+@export var enabled := true:
+	set(value):
+		enabled = value
+		if is_node_ready(): _sync_fog()
 var state := RoutePressureState.new()
 var rng := RandomNumberGenerator.new()
 var _rng_initialized := false
@@ -12,16 +18,17 @@ func _ready() -> void:
 
 func signal_strength_at(point: Vector3) -> float:
 	var generator := get_parent().get_node_or_null("WorldGenerator")
-	if generator == null: return 1.0
+	if not enabled or generator == null: return 1.0
 	return state.signal_strength(RoutePressureSample.sample(generator.field, point))
 
 func _sync_fog() -> void:
 	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
 	var instances := get_parent().get_node_or_null("PoiInstances") as PoiInstanceManager
 	if clock != null:
-		clock.set_deviation_fog(0.0 if instances != null and (instances.busy or not instances.active_id.is_empty()) else state.fog)
+		clock.set_deviation_fog(0.0 if not enabled or (instances != null and (instances.busy or not instances.active_id.is_empty())) else state.fog)
 
 func _physics_process(delta: float) -> void:
+	if not enabled: return
 	var world := get_parent() as Node3D
 	var generator := world.get_node_or_null("WorldGenerator")
 	var player := world.get_node_or_null("Player") as Node3D

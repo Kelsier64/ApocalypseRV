@@ -107,6 +107,7 @@ func pressure() -> void:
 	observer.look_at(player.global_position + Vector3.UP)
 	var director: DeviationPressure = world.get_node("DeviationPressure")
 	director.restore({})
+	director.enabled = true
 	director.set_physics_process(true)
 	status.text = "Waiting for 3s rear deviation confirmation"
 	print("REAR_PRESSURE_REPLAY player=", player.global_position)

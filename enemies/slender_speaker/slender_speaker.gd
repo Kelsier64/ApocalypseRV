@@ -240,7 +240,9 @@ func _physics_process(delta: float) -> void:
 					_skip_patrol_point(_navigation_status == "blocked")
 		Phase.CONFIRM:
 			if not _visible_target: _set_phase(Phase.SEARCH if _encounter_decision.get("intent") == "search" else Phase.PATROL)
-			elif phase_elapsed >= settings.confirm_time: _set_phase(Phase.CHASE)
+			elif phase_elapsed >= settings.confirm_time:
+				_set_phase(Phase.CHASE)
+				get_node("/root/Sfx").accent(&"chase", self)
 		Phase.CHASE:
 			desired = _chase_encounter(delta)
 		Phase.SEARCH:

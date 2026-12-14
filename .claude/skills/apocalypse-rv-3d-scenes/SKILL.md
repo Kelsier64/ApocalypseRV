@@ -46,13 +46,13 @@ Keep English hints, controls, item names, and status in screen-space UI. The edi
 
 ## Blender
 
-Use the background CLI for repeatable build, inspection, baking, and export steps. Record the rebuild order in the asset README. Use the installed Blender 5.2 executable and its full path if it is absent from PATH.
+Use the background CLI for repeatable build, inspection, baking, and export steps. Record the rebuild order in the asset README. When `blender` is not on PATH, use the path the session context reports.
 
 ```console
 blender --background <file.blend> --python <script.py> -- <args>
 ```
 
-Before procedural authoring, read the [Blender authoring guide](../../../docs/guides/blender-authoring.md) for building per part, checking the actual API on error, and running the shared mesh audit. Follow asset-specific live-session instructions for older assets such as [Barrel Man](../../../art_source/barrel_man/README.md).
+Before procedural authoring or live-session work, read the [Blender authoring guide](../../../docs/guides/blender-authoring.md) for building per part, checking the actual API on error, running the shared mesh audit, and the Blender MCP's limits. Follow asset-specific live-session instructions for older assets such as [Barrel Man](../../../art_source/barrel_man/README.md).
 
 <!-- claude-only: live-blender -->
 Use the Blender MCP (`mcp-for-blender`, safe mode, configured in `.mcp.json`) to inspect or edit a file the user has open. Ask the user to open Blender when the CLI cannot do the job.

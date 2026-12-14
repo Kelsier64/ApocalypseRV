@@ -131,6 +131,7 @@ var is_player_dead: bool = false
 var current_stamina: float = MAX_STAMINA
 var stamina_recovery_delay_remaining: float = 0.0
 var stamina_exhausted: bool = false
+var body_audio := preload("res://player/body_audio.gd").new()
 
 @onready var inventory_ui = $InventoryUI
 @onready var health_bar = $HealthBarUI
@@ -153,6 +154,7 @@ func add_prop_item(item: Item, path: String) -> bool:
 		return true
 	var success := add_item(item.item_name, item.is_large, path, item.capture_item_state())
 	if success:
+		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/pickup.tres"), self, camera.position)
 		item_acquired.emit(item.persistent_id, path)
 		if not mounted_rv_id.is_empty(): item_unmounted.emit(item.persistent_id, mounted_rv_id)
 	return success
@@ -237,6 +239,7 @@ func _toggle_flashlight() -> void:
 	var state: Dictionary = item.get("state", {})
 	var flashlight: Dictionary = state.get("flashlight", {})
 	if float(flashlight.get("charge", 0.0)) <= 0.0: return
+	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/switch.tres"), self, camera.position)
 	flashlight["on"] = not bool(flashlight.get("on", false))
 	state["flashlight"] = flashlight
 	item["state"] = state
@@ -286,6 +289,8 @@ func _set_active_slot(index: int) -> void:
 	else:
 		changed = inventory.select_slot(index)
 	if changed:
+		if previous < inventory.items.size() or index < inventory.items.size():
+			get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/swap.tres"), self, camera.position)
 		consumables.cancel()
 		interaction.interrupt_field_repair()
 		_abort_climb_if_holding_large_item()
@@ -348,6 +353,7 @@ func _ready():
 	standing_collision_transform = body_collision_shape.transform
 	add_child(san_effects)
 	add_child(injury_effects)
+	add_child(body_audio)
 	add_child(recovery)
 	grab_control = preload("res://player/player_grab.gd").new()
 	add_child(grab_control)
@@ -662,6 +668,8 @@ func drop_item():
 	if entity_parent == null: entity_parent = get_tree().current_scene
 	entity_parent.add_child(dropped_item)
 	dropped_item.global_transform = drop_transform
+	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), self, camera.position)
+	if dropped_item is Item: dropped_item.listen_for_contacts()
 	var indoor_noise := IndoorNoise.at(self)
 	if indoor_noise != null:
 		indoor_noise.emit_noise(drop_transform.origin, indoor_noise.rules.dropped_item_loudness)
@@ -699,6 +707,8 @@ func _activate_disposable_light(held: DisposableLight) -> void:
 	var state: Dictionary = inventory.active_item().state
 	state.enabled = true
 	held.show_record(state)
+	var cue := preload("res://assets/audio/events/actions/ignite.tres") if held.scene_file_path == DisposableLight.FLARE else preload("res://assets/audio/events/actions/snap.tres")
+	get_node("/root/Sfx").play(cue, self, camera.position)
 
 func _advance_disposable_lights(delta: float) -> void:
 	for item in inventory.items:
@@ -1449,6 +1459,7 @@ func _commit_health_loss(amount: float, cause: InjuryEffects.Cause, severed_limb
 	if current_player_health == 0.0:
 		_player_die(cause == InjuryEffects.Cause.CRASH)
 	elif current_player_health < before:
+		body_audio.hurt()
 		injury_effects.play_hit((before - current_player_health) / maxf(max_player_health, 1.0), cause, severed_limb)
 
 func start_cabin_injury_effect(rv: Chassis, speed_change: float) -> bool:

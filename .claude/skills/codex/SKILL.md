@@ -23,6 +23,8 @@ The working loop: discuss the task with the user until it is settled, then ask, 
 
 Recommend doing it yourself for work that depends on this conversation's context and cannot be briefed in a page, and for one-line edits cheaper to do than to brief. Design discussion, the user's decisions and the hands-on handoff always stay with you. Split a large task into independent write tasks with separate topics and files; run them in parallel, never two on the same files. Keep native crash investigation (attaching a debugger, reading dumps or process memory, parsing executables) for yourself: OpenAI's content filter stopped both 2026-12-01 Codex runs on issue #75 mid-task. Bisecting the trigger by measured exit codes and disabled systems worked without a debugger.
 
+Keep sound and video review away from Codex. GPT-6.3 Astra understands audio and video natively (speech, music, sound effects, sound matched to on-screen motion), but only in the ChatGPT app and the Responses API. On 2026-12-12, CLI 0.177.1 `codex exec` attached images only (`-i`). `codex features list` had no video feature, and its one audio feature, `file_backed_tool_audio`, was under development and off. Never enable development features for a run. Sound, motion and game feel stay a hands-on check for the user. After a Codex CLI update, recheck `codex exec --help` and `codex features list` before changing this.
+
 ## Brief
 
 Write it to `<scratchpad>\codex-<topic>\brief.md`. Codex sees nothing of this conversation, so include: the goal, the user's decisions that bind the work, constraints, and what done looks like. Don't repeat project rules; Codex reads AGENTS.md, and the script adds the contract. Never put the user's personal details in a brief.
@@ -47,8 +49,9 @@ uv run scripts/agent/codex-task.py --mode write --topic <topic> --landing <main-
 - Pick the model per run. The user allows `gpt-6-luna` freely because it is cheap:
   - `--model gpt-6-luna`: mechanical or bulk work with a clear rule (translation, renames, link and format fixes), web research and repo lookups. Its effort defaults to `xhigh` (the user's choice), so leave `--effort` off.
   - Default `gpt-6.2-sol`: code, tests, scenes, reviews and anything that needs judgment.
-  - `--model gpt-6.2-astra`: OpenAI's most capable model, at a higher quota cost. Use it when the user names Astra, or offer it on the card for work where sol's quality already fell short. The user picked it, at `high`, for Blender-authored 3D assets after sol's graybox devices came out too crude (2026-12-03).
-- With `gpt-6.2-sol` or `gpt-6.2-astra`, `--effort` is required; pick it per run from the task's difficulty:
+  - `--model gpt-6.3-astra`: OpenAI's most capable model (released 2026-12-11), at a higher quota cost. Use it when the user names Astra, or offer it on the card for work where sol's quality already fell short. The user picked Astra (then 6.2), at `high`, for Blender-authored 3D assets after sol's graybox devices came out too crude (2026-12-03). Not yet run here: if the CLI rejects it, rerun on `gpt-6.2-astra` and tell the user.
+  - `~/.codex/models_cache.json` lists each model's efforts. For 6.3 Astra it adds `low`, `max`, `ultra` (it delegates to its own subagents) and `persistent` (works for hours, up to a day), plus a Fast tier at higher usage. The runner accepts only `medium`, `high` and `xhigh`. The others multiply quota use, so only the user can choose them.
+- With sol or Astra, `--effort` is required; pick it per run from the task's difficulty:
   - `medium`: small well-specified fixes, doc edits, and mechanical work that has to stay on sol. Extra effort only adds thinking time.
   - `high`: ordinary features, bug fixes with a known cause, tests, refactors in one system, reviews.
   - `xhigh`: cross-module or contract changes, hard bugs with an unknown cause, procedural-generation or save code, anything a wrong guess would make expensive.
@@ -66,6 +69,7 @@ Trust the report's test results and source quotes. Spend tokens only on what a d
 - **write, BLOCKED or NEEDS_DECISION**: relay the blocker or the decision to the user (an `AskUserQuestion` card for a decision), then resume with the answer.
 - **research / read**: check only the one or two claims a decision rests on (open the quoted source, or the cited file:line).
 - Relay every player-visible "Beyond the brief" change to the user; Codex decided it without them.
+- For a GPT-6.3 Astra run, always read the diff behind every "Beyond the brief" item, and compare the stat with the files the brief named. OpenAI's launch notes say this model is more likely than earlier ones to act beyond the request or continue past warnings.
 - Tell the user which points you checked and that the rest is Codex's report, unchecked. Pass on its hands-on checklist as the playground handoff.
 
 ## Clean up
@@ -77,4 +81,5 @@ After a write task lands on `main`, its PR merges, or the task is abandoned, run
 - `codex-task: Codex CLI not found`: the user must install or open the Codex desktop app once.
 - Sign-in errors in the log: the user fixes them in the Codex app.
 - Quota (usage limit) error in the log: tell the user, take the reset time from the error (fall back to 5 hours), call `request_keep_awake`, and schedule a one-shot `CronCreate` at the reset plus 5 minutes. On wake, resume the run with the same `--topic` and `--landing`, `--resume <session id>` and a new `--out-dir`; past 150k tokens, start a fresh run whose brief quotes the progress so far. The user's approval of the task covers this resume. This session and the app must stay open. The runner does not detect the error yet: record its exact text here the first time it appears, so `codex-task.py` can learn to parse it.
+- Out-of-credits error in the log: `ERROR: Your workspace is out of credits. Add credits to continue.` (first seen 2026-12-11, gpt-6.2-astra, after 2,115 tokens; exit 1). It has no reset time, so don't schedule a retry. Tell the user: they add credits, or the task comes back to Claude. The worktree and its local commits stay intact for whoever continues.
 - A sandbox or approval denial in the report: tell the user the exact command. Never add `--dangerously-bypass-approvals-and-sandbox`.

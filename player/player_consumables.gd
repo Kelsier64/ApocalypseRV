@@ -79,8 +79,15 @@ func advance(actor: CharacterBody3D, delta: float) -> void:
 	if elapsed + 1e-9 < _use_seconds(definition): return
 	# All gates and stable identity were checked immediately before this
 	# synchronous transaction. Remove one record before applying its effects.
+	var cue := preload("res://assets/audio/events/actions/eat.tres")
+	match _scene.get_file():
+		"instant_coffee.tscn": cue = preload("res://assets/audio/events/actions/drink.tres")
+		"painkillers.tscn": cue = preload("res://assets/audio/events/actions/pills.tres")
+		"bandage.tscn": cue = preload("res://assets/audio/events/actions/wrap.tres")
+		"first_aid_kit.tscn": cue = preload("res://assets/audio/events/actions/kit.tres")
 	cancel()
 	if actor.inventory.consume_active():
+		actor.get_node("/root/Sfx").play(cue, actor, actor.camera.position)
 		if definition is MedicalDefinition:
 			_healing.append(Vector2(definition.healing_seconds, actor.max_player_health * definition.healing_fraction / definition.healing_seconds))
 		elif definition is FoodDefinition:

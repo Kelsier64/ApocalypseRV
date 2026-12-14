@@ -42,6 +42,7 @@ func _ready() -> void:
 	hide()
 
 func open(player: Node3D, vehicle: Node3D) -> void:
+	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/box_open.tres"), get_parent())
 	user = player
 	player.grab_started.connect(close)
 	rv = vehicle
@@ -51,6 +52,8 @@ func open(player: Node3D, vehicle: Node3D) -> void:
 	_refresh()
 
 func close() -> void:
+	if visible and is_inside_tree():
+		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/box_close.tres"), get_parent())
 	hide()
 	if is_instance_valid(user) and user.is_inside_tree(): user.exit_ui_mode()
 	if is_instance_valid(user) and user.grab_started.is_connected(close): user.grab_started.disconnect(close)
@@ -116,6 +119,11 @@ func _add_item_button(item: Dictionary, index: int, deposit: bool) -> void:
 			feedback.text = "Items changed. Select again."
 		else:
 			var okay: bool = rv.store_player_item(user, index) if deposit else rv.take_stored_item(user, index)
+			if okay:
+				var cue := preload("res://assets/audio/events/actions/store.tres") if deposit else preload("res://assets/audio/events/actions/take.tres")
+				get_node("/root/Sfx").play(cue, get_parent())
+			else:
+				get_node("/root/Sfx").ui(&"reject")
 			feedback.text = ("Stored in RV" if deposit else "Moved to inventory") if okay else "Cannot transfer. Inventory or storage full, or already carrying a large item."
 		_signature = ""
 		_refresh())

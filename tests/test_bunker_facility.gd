@@ -143,9 +143,11 @@ func _check_events(bunker: PoiInterior, viewport: SubViewport) -> void:
 				var angle := rotor.rotation.z
 				_check(await WAIT.until(self, func(): return not is_equal_approx(rotor.rotation.z, angle), 1500), "Fan rotor accelerates")
 				_check(await WAIT.until(self, func(): return source.allows(Event.FAN_STOP), 1500), "Fan finishes starting")
+				_check(source._motor != null and source._motor.playing and source._motor.bus == &"Exterior", "Running fan has a local motor in the room")
 			Event.FAN_STOP:
 				var rotor := source.get_node("Rotor") as Node3D
 				_check(await WAIT.until(self, func(): return not source.is_processing(), 1500), "Fan rotor stops processing")
+				_check(source._motor == null or not source._motor.playing, "Stopped rotor silences its motor")
 				var angle := rotor.rotation.z
 				await process_frame
 				_check(is_equal_approx(rotor.rotation.z, angle), "Fan rotor holds its angle when stopped")

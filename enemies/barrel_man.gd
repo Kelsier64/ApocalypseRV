@@ -121,6 +121,7 @@ func _set_phase(next: Phase) -> void:
 		_remembered_vehicle = null
 		_update_collision(DISGUISED_HEIGHT)
 	elif next == Phase.CHASE:
+		get_node("/root/Sfx").accent(&"chase", self)
 		visual_height = 1.4
 		_last_rise_fraction = 1.0
 		_update_collision(STANDING_HEIGHT)

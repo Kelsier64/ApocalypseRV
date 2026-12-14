@@ -6,6 +6,7 @@ const LIGHTSTICK := "res://props/lighting/chemical_lightstick.tscn"
 const FLARE_SECONDS := 90.0
 const LIGHTSTICK_SECONDS := 600.0
 
+var _hiss: SoundLoop
 @export var glowing_material: Material
 @onready var emitter: OmniLight3D = $Emitter
 @onready var glow_surface: MeshInstance3D = $GlowSurface
@@ -47,7 +48,7 @@ func activation_hint() -> String:
 func show_record(state: Dictionary) -> void:
 	enabled = bool(state.get("enabled", false))
 	condition = float(state.condition)
-	_update_light()
+	_update_light(true)
 
 func pickup(player: Node3D) -> String:
 	var lit := scene_file_path == FLARE and enabled
@@ -56,16 +57,29 @@ func pickup(player: Node3D) -> String:
 
 func _physics_process(delta: float) -> void:
 	condition = _remaining_condition(condition, delta, burn_seconds(scene_file_path))
-	if condition > 0.0: return
+	if condition > 0.0:
+		if _hiss != null: _hiss.set_level(1.0)
+		return
 	_update_light()
 	if scene_file_path == FLARE:
 		hide()
 		_destroy_equipment()
 
-func _update_light() -> void:
+func _update_light(carried := false) -> void:
 	if not is_node_ready(): return
 	var lit := enabled and condition > 0.0
 	emitter.visible = lit and not is_being_placed
+	if scene_file_path == FLARE and emitter.visible and (not presentation_only or carried):
+		if _hiss == null:
+			_hiss = SoundLoop.new()
+			_hiss.stream = preload("res://assets/audio/actions/flare.wav")
+			_hiss.base_db = -24.0
+			_hiss.occlusion_by_position = true
+			preload("res://assets/audio/attenuation/near.tres").apply(_hiss)
+			add_child(_hiss)
+		_hiss.set_level(1.0)
+	elif _hiss != null:
+		_hiss.stop()
 	if not is_being_placed:
 		glow_surface.material_override = glowing_material if lit else null
 	set_physics_process(lit and not presentation_only)

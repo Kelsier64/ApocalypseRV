@@ -26,6 +26,7 @@ func _ready():
 	if hopper:
 		hopper.collision_mask |= 1 | 2 | 128 # Actors, pickup proxies and articulated bones.
 		hopper.body_entered.connect(_on_hopper_body_entered)
+		hopper.body_exited.connect(_on_hopper_body_exited)
 	else:
 		push_error("Scrapper has no HopperArea!")
 	crush_effect = preload("res://equipment/scrapper_crush_effect.gd").new()
@@ -54,6 +55,12 @@ func step_work(delta: float):
 		var first: Dictionary = props_being_crushed[0]
 		if first.feed == null:
 			if first.prop is CorpseProp and not first.prop.initialized: return
+			if first.waiting:
+				if not is_powered_feed(): return
+				first.waiting = false
+				first.physics.linear = first.prop.linear_velocity
+				first.physics.angular = first.prop.angular_velocity
+				_hold_for_crushing(first.prop)
 			var motion := FEED.new()
 			if not motion.setup(first.prop,self,first.get("saved_feed",{})):
 				_on_service_stopped()
@@ -129,6 +136,15 @@ func _on_hopper_body_entered(body: Node3D):
 			ancestor = ancestor.get_parent()
 	elif body is Monster or body.is_in_group(Groups.PLAYER):
 		_queue_living_input(body)
+
+func _on_hopper_body_exited(body: Node3D) -> void:
+	# A loose input knocked out of the pile is available in the world again.
+	for index in props_being_crushed.size():
+		var entry: Dictionary = props_being_crushed[index]
+		if entry.waiting and entry.prop == body:
+			entry.prop.processing_owner = null
+			props_being_crushed.remove_at(index)
+			return
 
 func is_powered_feed() -> bool:
 	if is_being_placed or not can_operate(): return false
@@ -274,23 +290,27 @@ func recycle_prop(prop: Item):
 			
 	# Stop device services before accepting a loose item; this releases nested inputs.
 	prop._stop_service_once()
-	# Start crushing process
-	# Freeze physics so we can manually move it down
 	var physics := {"freeze": prop.freeze, "mode": prop.freeze_mode, "layer": prop.collision_layer,
 		"mask": prop.collision_mask, "linear": prop.linear_velocity, "angular": prop.angular_velocity}
 	prop.processing_owner = self
-	prop.freeze = true
-	# Disable collision so it doesn't float on rollers
-	prop.collision_layer = 0
-	prop.collision_mask = 0
-	if prop.has_method("set_processing"): prop.call_deferred("set_processing", true)
+	var waiting := not props_being_crushed.is_empty() and not prop is CorpseProp
+	if not waiting: _hold_for_crushing(prop)
 	
 	props_being_crushed.append({
 		"prop": prop,
 		"timer": crush_time,
 		"physics": physics,
-		"local_position": to_local(prop.global_position), "feed": null
+		"local_position": to_local(prop.global_position), "feed": null, "waiting": waiting
 	})
+
+func _hold_for_crushing(prop: Item) -> void:
+	prop.freeze = true
+	prop.collision_layer = 0
+	prop.collision_mask = 0
+	# Removing a support's collision can leave sleeping pieces suspended above it.
+	for body in $HopperArea.get_overlapping_bodies():
+		if body is Item and not body.freeze: body.sleeping = false
+	if prop.has_method("set_processing"): prop.call_deferred("set_processing", true)
 
 func _physics_process(_delta: float) -> void:
 	if not is_powered_feed() or (props_being_crushed.is_empty() and _pending_living.is_empty()) or (not props_being_crushed.is_empty() and props_being_crushed[0].timer <= 0 and (props_being_crushed[0].feed == null or props_being_crushed[0].feed.complete)): _stop_crush_effect()
@@ -298,6 +318,9 @@ func _physics_process(_delta: float) -> void:
 		_finish_living_input(id)
 	for data in props_being_crushed:
 		if is_instance_valid(data.prop):
+			if data.waiting:
+				data.local_position = to_local(data.prop.global_position)
+				continue
 			if data.feed != null and data.feed.physical: continue
 			if data.feed == null and not data.get("saved_feed",{}).is_empty() and not data.prop is CorpseProp:
 				var motion := FEED.new()
@@ -316,8 +339,9 @@ func _on_service_stopped() -> void:
 			if data.feed != null: data.feed.dispose()
 			continue
 		var prop: Item = data.prop
-		if data.feed != null: data.feed.release(prop,self)
 		prop.processing_owner = null
+		if data.waiting: continue
+		if data.feed != null: data.feed.release(prop,self)
 		prop.freeze = data.physics.freeze
 		prop.freeze_mode = data.physics.mode
 		prop.collision_layer = data.physics.layer
@@ -379,14 +403,18 @@ func restore_service_state(state: Dictionary) -> void:
 			continue
 		container.add_child(input)
 		input.processing_owner = self
-		input.freeze = true
-		input.collision_layer = 0
-		input.collision_mask = 0
+		var waiting := not props_being_crushed.is_empty() and not input is CorpseProp and not saved.has("feed")
+		if waiting:
+			input.freeze = saved.physics.freeze
+			input.freeze_mode = saved.physics.mode
+			input.collision_layer = saved.physics.layer
+			input.collision_mask = saved.physics.mask
+		else:
+			_hold_for_crushing(input)
 		if saved.has("feed"): input.global_transform = global_transform*saved.feed.pose
 		else: input.global_position = to_global(saved.local_position)
-		if input.has_method("set_processing"): input.set_processing(true)
 		props_being_crushed.append({"prop": input, "timer": saved.timer,
-			"local_position": saved.local_position, "physics": saved.physics.duplicate(true), "feed": null, "saved_feed": saved.get("feed",{})})
+			"local_position": saved.local_position, "physics": saved.physics.duplicate(true), "feed": null, "saved_feed": saved.get("feed",{}), "waiting": waiting})
 
 func can_accept_held_item(player: Node3D) -> bool:
 	if not can_operate() or props_being_crushed.size() + _pending_living.size() >= queue_capacity: return false

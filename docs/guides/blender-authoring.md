@@ -16,6 +16,13 @@ Rules for modeling in Blender with Python, headless or through the MCP. They tar
 - Material colours go on shader node inputs; `material.diffuse_color` only changes the viewport.
 - Actions use slots since 4.4: set `animation_data.action_slot` after assigning an action.
 
+## Live sessions
+
+The Blender MCP (`mcp-for-blender`) drives a Blender the user has open. Its version is pinned in `.mcp.json` and `.codex/config.toml`; change both together.
+
+- **Safe mode** limits MCP scripts to `bpy`, `bmesh`, `mathutils` and pure-Python standard modules: no `sys`, `os`, numpy, file access, drivers, handlers, class registration, or datablocks loaded from another `.blend`. Rendering, saving, and import and export operators work. Put anything else in a background CLI script, which has none of these limits.
+- **Outdated addon.** When the MCP reports one, run `uvx --python 3.11 mcp-for-blender@<pinned version> install-addon` in the user's own terminal, because an agent sandbox or packaged app may write to a private copy of `%APPDATA%`. Then ask the user to disable and re-enable the MCP for Blender add-on (or restart Blender) and start its server from the 3D Viewport sidebar. Do the same after changing the pin.
+
 ## Audit with numbers
 
 Run the [shared audit](../../scripts/blender/asset_audit.py) after every structural step and before export. It reports floating or disconnected parts, ground offset, size against the design, triangle budget, non-manifold and degenerate geometry, missing UVs, skin weights over the glTF limit and, on request, self-intersection.
@@ -25,7 +32,7 @@ blender --background 'art_source/<asset>/<asset>.blend' --python scripts/blender
 blender --background --factory-startup --python scripts/blender/asset_audit.py -- --glb 'assets/models/<asset>/<asset>.glb'
 ```
 
-Sizes are in Blender axes (Z up). For a model whose origin is not on the floor, pass `--ground <z>`. Pass `--self-intersection` when you need the self-intersection audit. From a live Blender session with Python access, import it: `sys.path.append(r"<repo>/scripts/blender"); import asset_audit; asset_audit.audit(asset_audit.meshes(["Body"]))`.
+Sizes are in Blender axes (Z up). For a model whose origin is not on the floor, pass `--ground <z>`. Pass `--self-intersection` when you need the self-intersection audit. The Blender MCP cannot import the audit (see [live sessions](#live-sessions)): save the file with `bpy.ops.wm.save_mainfile()` and run the first command on it.
 
 Keep asset-specific checks (animation clips, tooth occlusion, finger flexion) in the asset's own script and call `audit()` for the shared part. After changing `asset_audit.py`, run `blender --background --factory-startup --python scripts/blender/test_asset_audit.py`.
 

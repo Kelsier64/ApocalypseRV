@@ -50,6 +50,7 @@ func _close_ui() -> void:
 		if slots and is_instance_valid(slots.get("construction")):
 			slots.construction.cancel_for(self)
 	if is_instance_valid(ui_instance):
+		if ui_instance.visible and is_inside_tree(): get_node("/root/Sfx").ui(&"close")
 		ui_instance.dismiss_popups()
 		ui_instance.visible = false
 	if is_instance_valid(current_user):

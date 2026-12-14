@@ -48,6 +48,17 @@ var _service_stopped := false
 var _support_release_pending := false
 var _release_velocity := Vector3.ZERO
 var _state_restored := false
+var _contact_audio: Node
+
+
+func listen_for_contacts() -> void:
+	if presentation_only or _contact_audio != null: return
+	_contact_audio = preload("res://props/item_contact_audio.gd").new()
+	add_child(_contact_audio)
+
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if _contact_audio != null: _contact_audio.sample(state)
 
 func _get_condition() -> float:
 	return _condition

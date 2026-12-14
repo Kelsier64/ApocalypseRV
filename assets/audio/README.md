@@ -2,7 +2,9 @@
 
 Sources and recreation methods for car doors, gear shifts, engines, road noise, and wind sounds are described in [RV Audio Assets](rv/README.md).
 
-No audio is synthesized during game execution. The README files in each folder record the recording sources, licenses, and processing methods. The script for reproducible clips is [make_cues.py](../../art_source/audio/make_cues.py).
+[Interaction and score audio](actions/README.md) covers material contacts, player condition, interface sounds, bunker motors, short musical accents and operator inserts.
+
+Sound design is rendered offline. At runtime the game selects variants, mixes loops and joins recorded words. The README files in each folder record the recording sources, licenses, and processing methods. The script for reproducible clips is [make_cues.py](../../art_source/audio/make_cues.py).
 
 # Slender Speaker loudspeaker music
 

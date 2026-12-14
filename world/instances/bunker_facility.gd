@@ -21,7 +21,7 @@ func _ready() -> void:
 	var line := WordBank.tokenize(settings.broadcast_line)
 	_events = {
 		Event.FAN_START: _exterior(settings.fan),
-		Event.FAN_STOP: _exterior(settings.fan),
+		Event.FAN_STOP: _exterior(settings.fan_stop),
 		Event.PA_STATIC: _clip(static_clip, settings.pa_static_db),
 		Event.PA_BROADCAST: _clip(settings.broadcast_voice.compose(line, 0.07, 0.45), settings.broadcast_db),
 		Event.PIPE_KNOCK: _exterior(settings.pipe_knock),

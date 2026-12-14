@@ -94,6 +94,8 @@ func enter(player: Node3D, building: Node3D, id: String, seed_value: int) -> voi
 		for volume: AABB in building.exterior_plan.get("volumes", []):
 			area += volume.size.x * volume.size.z
 	await _load_interior(profile, seed_value, token, null, area)
+	if token == operation and state == State.INDOOR:
+		get_node("/root/Sfx").accent(&"enter", _player)
 
 func _build_interior(room: PoiInterior, seed_value: int, saved: Dictionary, result: Dictionary) -> void:
 	result.ok = await room.build(seed_value, saved)
