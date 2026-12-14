@@ -3,10 +3,13 @@
 [ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
 [ext_resource type="Resource" path="res://assets/audio/attenuation/near.tres" id="near"]
 [ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/wade.wav" id="sample"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/wade_b.wav" id="b"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/wade_c.wav" id="c"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/wade_d.wav" id="d"]
 
 [resource]
 script = ExtResource("script")
-samples = Array[AudioStream]([ExtResource("sample")])
-volume_db = -9
-pitch_variation = 0.12
+samples = Array[AudioStream]([ExtResource("sample"), ExtResource("b"), ExtResource("c"), ExtResource("d")])
+volume_db = -16
+pitch_variation = 0.055
 attenuation = ExtResource("near")

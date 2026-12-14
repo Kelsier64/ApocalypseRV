@@ -19,6 +19,11 @@ var floor_index := 0
 var rng := RandomNumberGenerator.new()
 
 
+func _ready() -> void:
+	var sound := $Sound as AudioStreamPlayer3D
+	SoundAttenuation.set_level_db(sound, sound.volume_db)
+
+
 func configure(interior: Node3D, level: int, seed_value: int) -> void:
 	inside = interior
 	floor_index = level

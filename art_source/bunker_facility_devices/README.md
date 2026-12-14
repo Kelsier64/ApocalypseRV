@@ -11,7 +11,7 @@
 
 ## Environmental hazards
 
-Run the Blender builder and Godot packer below with `-- steam_pipe broken_cable hanging_wire collapse` to rebuild the four hazards. The cable export includes the shallow pool and contact ripples. The pipe and broken concrete use their authored mesh for static collision. Electrical housings have box collision and the exposed leads use contact damage. Run `python art_source/bunker_facility_devices/hazard_audio.py` to regenerate the five original mono spot effects.
+Run the Blender builder and Godot packer below with `-- steam_pipe broken_cable hanging_wire collapse` to rebuild the four hazards. The cable export includes the shallow pool and contact ripples. The pipe and broken concrete use their authored mesh for static collision. Electrical housings have box collision and the exposed leads use contact damage. See [bunker sounds](../../assets/audio/bunker_hazards/README.md) for recordings and the command to render the hazard cues and generator loop.
 
 ## Standby generator
 

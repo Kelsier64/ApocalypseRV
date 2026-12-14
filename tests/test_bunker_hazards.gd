@@ -80,6 +80,9 @@ func _exercise() -> void:
 			_check(false, label + " has a production source")
 			continue
 		var hazard: BunkerHazard = matches[0]
+		var sound := hazard.get_node("Sound") as AudioStreamPlayer3D
+		_check(sound.max_db <= sound.volume_db + SoundAttenuation.NEAR_BOOST_DB,
+			"Proximity respects the authored level of " + label)
 		var button := panel.find_children("*", "Button", true, false).filter(func(b): return b.text == label)
 		_check(button.size() == 1, label + " is available")
 		if button.is_empty(): continue
@@ -93,9 +96,12 @@ func _exercise() -> void:
 			Kind.STEAM:
 				player.global_position = hazard.to_global(Vector3(0, -sole_offset - hazard.position.y, 0.95))
 				_check(hazard.phase == BunkerHazard.Phase.WARNING and hazard.get_node("Sound").playing, "Warning hisses before the jet")
+				_check(is_equal_approx(sound.stream.get_length(), hazard.remaining), "The audible warning spans the safe phase")
 				hazard._physics_process(0)
 				_check(player.current_player_health == before, "Warning is safe")
 				hazard.advance()
+				_check(sound.stream == hazard.VENT and is_equal_approx(sound.stream.get_length(), hazard.remaining),
+					"The pressure sound gives way to the jet throughout venting")
 				hazard._physics_process(0)
 				_check(player.current_player_health == before - hazard.SETTINGS.burn_damage and events.has(hazard.get_node("Sound").global_position),
 					"Venting uses player damage and indoor noise")
@@ -109,6 +115,7 @@ func _exercise() -> void:
 				var steps := player.get_node("Footsteps")
 				steps.step()
 				_check(steps.last_surface == FootstepSurface.Kind.WATER, "Water contact selects the splashing footfall")
+				_check(steps.EVENTS[steps.last_surface].samples.size() > 1, "Shallow footsteps have multiple splashes")
 				Input.action_press("move_right")
 				player._process_normal_movement(1.0 / Engine.physics_ticks_per_second)
 				var wet_speed := player.velocity.slide(Vector3.UP).length()

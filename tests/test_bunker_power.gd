@@ -55,6 +55,7 @@ func _exercise_power() -> void:
 	var original_inventory: Array = player.inventory.items.duplicate(true)
 	generator.interact(player)
 	_check(not generator.running and player.inventory.items == original_inventory, "The held flashlight cannot start a generator")
+	_check(not generator.starter.playing and not generator.motor.playing, "An unpowered generator is silent")
 	var can := preload("res://props/gas_can_empty.tscn").instantiate() as Item
 	inside.entities.add_child(can)
 	can.pickup(player)
@@ -79,6 +80,9 @@ func _exercise_power() -> void:
 	_check(generator.running and inside.content.powered_floors == [0] and player.inventory.items.size() == count - 1,
 		"One held battery starts floor B1")
 	_check(noises == [generator.global_position] and not raker.bunker_behavior.dormant, "The generator noise wakes the nearby Raker")
+	_check(generator.starter.playing, "Supplying power starts the generator at its physical source")
+	_check_motor(generator)
+	_check(noises.size() == 1, "Returning to a running generator adds no AI noise")
 	_check(_lights(inside, 1) == other_floor and other.global_transform == other_pose, "Other-floor lamps and apparition keep their state")
 	var remaining := inside.dark_room_indices(0)
 	_check(not remaining.is_empty() and remaining.size() < initial_dark.size(), "Restored B1 has working lamps and broken-lamp dark rooms")
@@ -117,7 +121,37 @@ func _exercise_power() -> void:
 		and _lights(revisit, 0) == signature and _lights(revisit, 1) == other_floor
 		and revisit.generators[0].global_transform.is_equal_approx(generator.global_transform),
 		"Revisit reconstructs the same generator and lighting from the saved layout")
+	var restored := revisit.generators[0]
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	camera.global_position = restored.motor.global_position + Vector3.UP
+	camera.make_current()
+	var sfx := root.get_node("Sfx")
+	sfx.set_listener_viewport(viewport)
+	restored._process(0)
+	_check(restored.motor.playing and not restored.starter.playing, "A revisit resumes the motor without a second start")
+	sfx.set_listener_viewport(root)
+	restored._process(0)
+	_check(not restored.motor.playing, "The motor in a different listening world stops")
 	viewport.free()
+
+func _check_motor(generator: BunkerGenerator) -> void:
+	# Simulate the end of the starter without waiting on the audio driver.
+	generator.starter.stop()
+	generator._process(0)
+	var motor := generator.motor
+	_check(motor.playing and motor.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
+		and motor.bus == generator.starter.bus, "The starter hands over to a spatial loop")
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.global_position = motor.global_position + Vector3.RIGHT * (motor.max_distance + 1.0)
+	camera.make_current()
+	generator._process(0)
+	_check(not motor.playing, "Walking out of range frees the motor voice")
+	player.camera.make_current()
+	camera.free()
+	generator._process(0)
+	_check(motor.playing and not generator.starter.playing, "Returning restarts only the motor")
 
 func _apparition(level: int) -> BlackApparition:
 	var actor := preload("res://enemies/black_apparition/black_apparition.tscn").instantiate() as BlackApparition

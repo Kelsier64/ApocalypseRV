@@ -15,3 +15,5 @@
 | `tinnitus.wav` | [tinnitus.wav, tnturner](https://freesound.org/people/tnturner/sounds/377205/) | Injured tinnitus. Take a stable about 3.1 kHz audio segment, align phase and make about 1 second loop |
 
 All are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), cut from Freesound public high quality preview files. Cuts and loop processing are in [make_cues.py](../../../art_source/audio/make_cues.py).
+
+The [water footstep](../events/player/step_water.tres) layers four of the concrete takes with shallow splashes. See [bunker sounds](../bunker_hazards/README.md) for recording credits and rebuild steps.
