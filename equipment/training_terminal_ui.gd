@@ -86,6 +86,7 @@ func _page(id: String, heading: String) -> VBoxContainer:
 	return COMPONENTS.panel(scroll, heading, COMPONENTS.PAGE_SPACING)
 
 func on_open() -> void:
+	get_node("/root/Sfx").ui(&"open")
 	_session += 1
 	_last_presented_stage = -1
 	_search.text = ""
@@ -106,6 +107,7 @@ func _show_boot() -> bool:
 func select_page(id: String, focus: bool = true) -> void:
 	if not _pages.has(id): return
 	if get_parent().manual_unlocked and id in ["conditions", "steps"]: id = "manual"
+	if visible and current_page != id: get_node("/root/Sfx").ui(&"page")
 	current_page = id
 	for page in _pages: _pages[page].visible = page == id
 	refresh()
@@ -182,10 +184,12 @@ func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed or event.echo: return
 	if event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
+		get_node("/root/Sfx").ui(&"close")
 		close_requested.emit()
 	elif _boot.visible:
 		get_viewport().set_input_as_handled()
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+			get_node("/root/Sfx").ui(&"accept")
 			get_parent().start_boot()
 			_show_boot()
 	elif event.keycode >= KEY_F1 and event.keycode <= KEY_F4:

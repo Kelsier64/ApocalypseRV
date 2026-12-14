@@ -1,5 +1,6 @@
 [gd_scene format=3]
 [ext_resource type="Script" path="res://equipment/fabricator_rig.gd" id="rig"]
+[ext_resource type="Script" path="res://equipment/fabricator_audio.gd" id="audio"]
 [ext_resource type="PackedScene" path="res://assets/models/fabricator/fabricator_base.glb" id="base"]
 [ext_resource type="PackedScene" path="res://assets/models/fabricator/fabricator_gantry.glb" id="gantry"]
 [ext_resource type="PackedScene" path="res://assets/models/fabricator/fabricator_carriage.glb" id="carriage"]
@@ -27,3 +28,6 @@ position = Vector3(0, 0, 0.55)
 position = Vector3(0.54, 0, 0)
 
 [node name="Extruder" parent="Gantry/Carriage/Head" instance=ExtResource("head")]
+
+[node name="AxisAudio" type="Node" parent="."]
+script = ExtResource("audio")

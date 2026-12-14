@@ -25,6 +25,23 @@ const MAX_ECHOES := 4
 ## Echo level gained against the direct sound at the event's max distance.
 const ECHO_DISTANCE_GAIN_DB := 9.0
 
+const UI_CLIPS := {
+	&"tick": preload("res://assets/audio/actions/tick.wav"),
+	&"page": preload("res://assets/audio/actions/page.wav"),
+	&"open": preload("res://assets/audio/actions/open.wav"),
+	&"close": preload("res://assets/audio/actions/close.wav"),
+	&"accept": preload("res://assets/audio/actions/accept.wav"),
+	&"reject": preload("res://assets/audio/actions/reject.wav"),
+}
+const SCORE := {
+	&"depart": preload("res://assets/audio/actions/depart.wav"),
+	&"enter": preload("res://assets/audio/actions/enter.wav"),
+	&"chase": preload("res://assets/audio/actions/chase.wav"),
+}
+var _ui := AudioStreamPlayer.new()
+var _music := AudioStreamPlayer.new()
+var _tick_wait := 0.0
+var _chase_wait := 0.0
 var _rng := RandomNumberGenerator.new()
 var _listener: Viewport
 var _pool: Node3D
@@ -57,7 +74,35 @@ var _last_played: Dictionary[int, int] = {}
 
 
 func _ready() -> void:
+	_ui.bus = &"UI"
+	_ui.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_ui)
+	_music.bus = &"Music"
+	_music.volume_db = -23.0
+	add_child(_music)
 	set_listener_viewport(get_tree().root)
+
+
+func ui(cue: StringName) -> void:
+	if cue == &"tick" and _tick_wait > 0.0: return
+	_tick_wait = 0.085
+	_ui.stream = UI_CLIPS[cue]
+	_ui.volume_db = -23.0 if cue == &"tick" else -17.0
+	_ui.pitch_scale = _rng.randf_range(.97, 1.03)
+	_ui.play()
+
+
+## A separate, non-positional accent. Never reveal a pursuit in another world.
+func accent(cue: StringName, source: Node3D) -> bool:
+	if not source.is_inside_tree() or not is_instance_valid(_listener) or source.get_world_3d() != _listener.find_world_3d(): return false
+	if cue == &"chase":
+		if _chase_wait > 0.0 or _music.playing: return false
+		var camera := listener_camera()
+		if not camera or camera.global_position.distance_to(source.global_position) > 40.0: return false
+		_chase_wait = 30.0
+	_music.stream = SCORE[cue]
+	_music.play()
+	return true
 
 
 ## room is the interior's reverb preset and tone its room sound; null outdoors.
@@ -184,6 +229,9 @@ func stop_from(source: Node3D) -> void:
 
 ## Stops the listener's pooled one-shots and their echoes.
 func stop_all() -> void:
+	_music.stop()
+	_ui.stop()
+	_chase_wait = 0.0
 	for voice in _voices + _echoes:
 		if is_instance_valid(voice): voice.stop()
 
@@ -234,6 +282,8 @@ func _ensure_pool() -> Node3D:
 
 
 func _process(delta: float) -> void:
+	_tick_wait = maxf(0.0, _tick_wait - delta)
+	_chase_wait = maxf(0.0, _chase_wait - delta)
 	if not is_instance_valid(_listener):
 		set_listener_viewport(get_tree().root)
 	for voice in _sources.keys():

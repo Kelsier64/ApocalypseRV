@@ -153,6 +153,7 @@ func _build_energy(body: Node) -> void:
 	var settings := COMPONENTS.panel(grid, "Automatic charging")
 	_toggle(settings, "charging_enabled", "RV charging", func(value: bool):
 		if _can_write():
+			get_node("/root/Sfx").ui(&"tick")
 			connected_rv.energy.charging_enabled = value
 			if not value: connected_rv.energy.charging = false
 			_refresh())
@@ -244,6 +245,7 @@ func _resize_console() -> void:
 	for grid in _grids: grid.columns = 1 if _screen.size.x < 1050 else 2
 
 func on_open() -> void:
+	get_node("/root/Sfx").ui(&"open")
 	connected_rv = get_parent().get_connected_rv()
 	_refresh_power_warning()
 	_message = ""
@@ -276,6 +278,7 @@ func enter_tui() -> void:
 
 func select_page(id: String, focus: bool = true) -> void:
 	if not _pages.has(id): return
+	if visible and current_page != id and _owns_session(): get_node("/root/Sfx").ui(&"page")
 	_presentation_revision += 1
 	dismiss_popups()
 	current_page = id
@@ -302,22 +305,26 @@ func _report_section(id: String, revision: int, user: Node3D) -> void:
 
 func select_slot(id: String, focus: bool = true) -> void:
 	if not slot_controls.has(id): return
+	if visible and selected_slot != id and _owns_session(): get_node("/root/Sfx").ui(&"tick")
 	selected_slot = id
 	_refresh()
 	if focus: slot_controls[id].grab_focus()
 
 func select_device(id: String) -> void:
 	if not device_selectors.has(id): return
+	if visible and selected_device != id and _owns_session(): get_node("/root/Sfx").ui(&"tick")
 	selected_device = id
 	_refresh()
 
 func select_recipe(id: String) -> void:
 	if not controls.has("recipe:" + id): return
+	if visible and selected_recipe != id and _owns_session(): get_node("/root/Sfx").ui(&"tick")
 	selected_recipe = id
 	_refresh()
 
 func _input(event: InputEvent) -> void:
 	if not visible or not event is InputEventKey or not event.pressed: return
+	if mode == Mode.SHELL and event.unicode >= 32: get_node("/root/Sfx").ui(&"tick")
 	if event.keycode == KEY_ESCAPE:
 		_handle_event()
 		_close()
@@ -545,6 +552,7 @@ func submit_command(line: String) -> void:
 	_history_draft = ""
 	_append_output(PackedStringArray(["operator@rv:~$ " + clean]))
 	var result := commands.execute(clean, _command_context())
+	get_node("/root/Sfx").ui(&"accept" if result.ok else &"reject")
 	_append_output(result.lines)
 	match result.action:
 		"open_tui": enter_tui()
@@ -683,6 +691,7 @@ func _refresh_devices() -> void:
 			if device.has_method("step_work") or device is CabinLightStrip:
 				var toggle := _toggle(row, "device:" + id, "", func(value: bool):
 					if _can_write() and is_instance_valid(device):
+						get_node("/root/Sfx").ui(&"tick")
 						device.set_enabled(value)
 						_refresh())
 				toggle.custom_minimum_size.x = 100
@@ -845,11 +854,13 @@ func _owns_session() -> bool:
 func _toggle_engine() -> void:
 	if not _can_write(): return
 	var okay: bool = connected_rv.set_engine_running(not connected_rv.energy.engine_running)
+	get_node("/root/Sfx").ui(&"accept" if okay else &"reject")
 	_message = ("Engine started" if connected_rv.energy.engine_running else "Engine stopped") if okay else connected_rv.engine_start_reason()
 	_refresh()
 
 func _set_light(kind: String, value: bool) -> void:
 	if not _can_write(): return
+	get_node("/root/Sfx").ui(&"tick")
 	if kind == "headlights": connected_rv.headlights_requested = value
 	elif bool(connected_rv.interior_requested[kind]) != value:
 		connected_rv.toggle_interior_light(kind)
@@ -860,12 +871,15 @@ func _set_light(kind: String, value: bool) -> void:
 func _craft() -> void:
 	var station := _station()
 	if not _can_write() or not station: return
-	_message = "Queued " + RVTerminalPresenter.recipe_name(RecipeCatalog.find(selected_recipe)) if station.request_craft(selected_recipe) else station.last_error
+	var accepted: bool = station.request_craft(selected_recipe)
+	if not accepted: get_node("/root/Sfx").ui(&"reject")
+	_message = "Queued " + RVTerminalPresenter.recipe_name(RecipeCatalog.find(selected_recipe)) if accepted else station.last_error
 	_refresh()
 
 func _cancel_crafting() -> void:
 	var station := _station()
 	if not _can_write() or not station: return
+	get_node("/root/Sfx").ui(&"close")
 	station.cancel_jobs()
 	_message = "Queue cancelled; reserved materials refunded"
 	_refresh()
@@ -874,12 +888,14 @@ func _begin_structure(operation: String) -> void:
 	if not _can_write(): return
 	var type: String = "" if operation == "repair" else str(controls["structure:type"].get_selected_metadata())
 	var reason := _construction().begin(get_parent(), selected_slot, operation, type)
+	get_node("/root/Sfx").ui(&"reject" if not reason.is_empty() else &"accept")
 	_message = reason if not reason.is_empty() else "Construction started"
 	_refresh()
 
 func _cancel_construction() -> void:
 	var construction := _construction()
 	if not _can_write() or not construction or not construction.is_building() or construction.job.terminal != get_parent(): return
+	get_node("/root/Sfx").ui(&"close")
 	construction.cancel()
 	_refresh()
 

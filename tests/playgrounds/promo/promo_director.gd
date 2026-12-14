@@ -16,6 +16,8 @@ const FOLLOW_PRESETS := {
 }
 const NOTICE_SECONDS := 3.0
 const FOV_STEP := 2.0
+const ITEM_SPAWN_RANGE := 5.0
+const ITEM_SURFACE_CLEARANCE := 0.04
 
 var world: Node3D
 var clock: WorldClock
@@ -86,6 +88,13 @@ func load_shot(id: String, variant: int) -> void:
 	_close_panel()
 	world.reload_take(id, variant)
 
+func teleport_to_location(index: int) -> void:
+	if not world.shot.has("compass_locations") or not world.stage.can_teleport(world): return
+	if index < 0 or index >= world.stage.locations.size(): return
+	_close_panel()
+	use_player_camera()
+	world.stage.teleport(world, index)
+
 func show_error(message: String) -> void:
 	error = message
 	if _panel.visible: _panel.refresh()
@@ -125,6 +134,51 @@ func set_wind_tier(tier: int) -> void:
 	if not world.take_ready: return
 	clock.wind.set_override(tier)
 	clock.apply_time()
+
+func set_fill_light_energy(energy: float) -> void:
+	if not world.take_ready or not is_instance_valid(world.fill_light): return
+	world.fill_light.light_energy = energy
+
+func spawn_item(scene_path: String) -> String:
+	if not world.take_ready or not is_instance_valid(world.actor): return "Wait for Ready."
+	var camera: Camera3D = world.actor.get_viewport().get_camera_3d()
+	if camera == null: return "No active camera."
+	var scene := SaveSceneCatalog.resolve(scene_path, "item")
+	if scene == null: return "Could not load the selected item."
+
+	var item := scene.instantiate() as Item
+	var pose := _item_spawn_pose(camera, item)
+	if not pose.origin.is_finite():
+		item.free()
+		return "Aim at a clear spot with space for the item."
+	var container := WorldEntities.get_container(world.actor)
+	item.transform = container.global_transform.affine_inverse() * pose
+	item.freeze = false
+	container.add_child(item)
+	_close_panel()
+	notify("Spawned " + item.item_name)
+	return ""
+
+func _item_spawn_pose(camera: Camera3D, item: Item) -> Transform3D:
+	var camera_pose := camera.get_camera_transform()
+	var point := camera_pose.origin - camera_pose.basis.z * ITEM_SPAWN_RANGE
+	var space := camera.get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(camera_pose.origin, point)
+	ray.exclude = [world.actor.get_rid()]
+	var hit := space.intersect_ray(ray)
+	var orientation := item.get_bottom_face_correction() * item.basis
+	var bounds := Transform3D(orientation, Vector3.ZERO) * item.get_placement_bounds()
+	if not hit.is_empty():
+		var normal: Vector3 = hit.normal
+		var clearance := normal.abs().dot(bounds.size * 0.5) + ITEM_SURFACE_CLEARANCE
+		point = hit.position + normal * clearance
+	var box := BoxShape3D.new()
+	box.size = bounds.size
+	var overlap := PhysicsShapeQueryParameters3D.new()
+	overlap.shape = box
+	overlap.transform.origin = point
+	if not space.intersect_shape(overlap, 1).is_empty(): point = Vector3.INF
+	return Transform3D(orientation, point - bounds.get_center())
 
 # --- Cameras ---
 
@@ -244,6 +298,7 @@ func clear_generated_rail() -> void:
 # --- Panel and input ---
 
 func open_panel() -> void:
+	if world.shot.has("compass_locations") and not (world.take_ready or world.failed): return
 	_panel.refresh()
 	_panel.show()
 	world.get_tree().paused = true
@@ -317,7 +372,8 @@ func _indicator_text() -> String:
 	var line := "%s  %s   Camera: %s" % [world.shot_id, state, camera]
 	if slow_index > 0: line += "   Speed %sx" % str(SLOW_SCALES[slow_index])
 	if is_instance_valid(world.actor) and world.actor.invulnerable: line += "   Invulnerable"
-	line += "   F2 panel   F3 trigger"
+	line += "   F2 panel"
+	if not world.shot.get("live_only", false): line += "   F3 trigger"
 	if _notice_time > 0.0: line += "\n" + _notice
 	return line
 
@@ -362,7 +418,8 @@ func _shot_rows() -> Array:
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(world.SHOT_PATH % id))
 		if not data is Dictionary: continue
 		rows.append({"id": id, "title": data.get("title", id), "action": data.get("action", ""),
-			"steps": data.get("steps", ""), "variants": data.get("variants", []).size()})
+			"steps": data.get("steps", ""), "variants": data.get("variants", []).size(),
+			"live_only": data.get("live_only", false)})
 	return rows
 
 static func _unattended() -> bool:

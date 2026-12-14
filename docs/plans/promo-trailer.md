@@ -4,6 +4,8 @@
 
 一支約三分鐘的劇情預告。主角邊開車邊聽主管念任務簡報，簡報聽起來是給他的指示，講的其實是前任走過的那一趟；主角想起那一趟，是因為那是他上一具身體的經歷。回憶是主要玩法的展示；巨人只出現在「現在」的時間線，結尾以新的單位編號重新開始，暗示玩家不是第一個派遣員，但不講破。
 
+> **2026-12-11 改版。** 使用者把劇本改成 12 個鏡頭：1 POV 開車、2 開車遠景（5.4 秒）、3 不同天氣開車遠景（18 秒）、4 用 compass 找到大樓（10 秒）、5 進大樓探索、6 遇到 Raker 死掉、7 在地堡撿物資、8 把物資搬回 RV、9 分解機、10 合成站製造、11 巨人那一大段、12 打印身體。旁白正在逐句重寫，已定的句子見下方[全文](#全文)；鏡頭 5–6、11–12 的旁白還沒定。本文件其餘段落（結構、回憶框架、分幕、鏡頭清單）仍是舊版，跟新版衝突時以新版為準，等旁白定完再整份改寫。
+
 ## 結構
 
 | 段落 | 時間線 | 時長 | 內容 |
@@ -50,23 +52,24 @@
 
 ### 全文
 
-依播出順序：
+2026-12-11 新版，編號就是鏡頭號，也是 [narration.json](../../tests/playgrounds/promo/narration.json) 的編號與匯出的 WAV 檔名：
 
 1. *This is Shelter Four dispatch.*
-2. *Unit four seven one two. You are assigned to route nine. Proceed to relay station.*
-3. *Mission briefing.*
-4. *Route nine is blocked ahead. Leave the road.*
-5. *Expect vehicle damage. Repairs are your responsibility.*
-6. *Shelters along the route are abandoned. Entry is authorized. Take what you find.*
-7. *Dark figures are present. One of them will be lit.*
-8. *One death is expected. A replacement body will be printed.*
-9. *Music has been reported at the end of the route. Do not stop.*（第 19 幕無旁白版用不到，保留為備用稿）
-12. *Relay station: no response for 69*（模板是 *six nine days*，念完 *nine* 卡住，收訊同時變弱，直到喇叭斷掉）
+2. *Unit four seven one two. New mission.*（約 5.3 秒，配鏡頭 2）
+3. *Survey shelters along route nine. Salvage is authorized.*（鏡頭 3 一切進就念，約 6.6 秒；後面約 11 秒的天氣變換不放旁白，只留天氣聲）
+4. *Shelter one one. No response.*（從 compass 鎖定大樓、出現距離時開始念，其餘留白）
+5. 不放旁白（暫定）
+6. 待定。候選 *Death is authorized.*，跟第 3 句同一個句型
+7. 不放旁白
+8. *Return to vehicle immediately.*
+9. *Resupply is not provided.*（說明為什麼要把撿回來的東西丟進分解機）
+10. 不放旁白
+11. 待定。候選：喇叭念 *Unit four seven one two. Remain in vehicle.*，卡在 *vehicle* 上，然後斷訊，接上《給愛麗絲》
+12. 待定
 
-第 12 句與結尾兩句沿用錄影工具的旁白編號（T2 的時間軸用這個編號），所以中間沒有 10、11 句。
+用字的取捨：任務寫成「勘查」，不寫成「收集材料」，搜刮只是順便被授權；第 2 句刻意不說 *abandoned*，讓觀眾進了大樓才發現裡面是空的。
 
-15. *This is Shelter Four dispatch.*
-16. *Unit four seven one three. You are assigned to route nine. Proceed to relay station.*
+舊稿留在 narration.json 裡的只有已拍鏡頭還在用的句子：12（T2 的中繼站卡音）、15、16（T1 結尾）。新版如果不再用中繼站，這幾句和對應的鏡頭要一起改。
 
 ### 每句搭配的畫面與帶出的設定
 
@@ -355,7 +358,7 @@
 
 - 原草稿裡「扭來扭去出現」的畫面還沒定義，暫不排入。
 - 第二十一幕起的成片時間碼以最終剪接為準。
-- [narration.json](../../tests/playgrounds/promo/narration.json) 已更新第 3 句，第 4–11 句仍是舊稿。要換成新的簡報第 4–9 句並刪掉 10、11；新稿所需詞彙要加進[主管詞庫](../../assets/audio/dispatch_voice/README.md)。第 13 句仍是舊稿（*Maintain the corridor…*），成片不用這句。
+- 新版鏡頭 5–6、11–12 的旁白還沒定；定稿後更新 [narration.json](../../tests/playgrounds/promo/narration.json) 並重新匯出。
 - 第 12 句的卡音（`jam`）與收訊變弱（T2 的 `static`：念數字時停在 0.8 不斷訊，*nine* 念完才從 0.45 降到 0.32；卡音比原字大 3 dB）是試聽後定的值。音檔裡的卡音有 3 秒，比實際用到的長，由 T2 在 13.25 秒靜音時切掉；開播時間（6.8 秒）決定卡音實際響多久，剪片時也要切在同一點。
 - 回憶段的時間是依字數估算的，簡報匯出成 WAV 後照實際長度重排。
 - 已拍的 T2 裡翻覆的 RV 不一定跟回憶裡的 RV 相同；不同就要改場景重拍。

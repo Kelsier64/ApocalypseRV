@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/metal_a.wav" id="metal_a"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/metal_b.wav" id="metal_b"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/metal_c.wav" id="metal_c"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("metal_a"), ExtResource("metal_b"), ExtResource("metal_c")])
+volume_db = -10.0
+pitch_variation = 0.05
+cooldown_seconds = 0.08

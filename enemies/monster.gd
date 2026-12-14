@@ -342,6 +342,9 @@ func _physics_process(delta: float):
 						_collect_player_candidates(detection_range), _collect_structure_candidates(detection_range), false)
 					if not detection_target.is_empty():
 						current_combat_target = detection_target
+						var pursued := _get_current_combat_target_node()
+						if pursued != null and pursued.is_in_group(Groups.PLAYER):
+							get_node("/root/Sfx").accent(&"chase", self)
 						ai_state = State.CHASE
 					
 				State.CHASE:

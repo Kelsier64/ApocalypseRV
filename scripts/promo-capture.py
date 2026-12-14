@@ -38,7 +38,10 @@ def main():
         config = ROOT / "tests/playgrounds/promo/shots" / f"{args.shot}.json"
         if not config.is_file():
             raise ValueError(f"Unknown shot {args.shot}")
-        variants = len(read_json(config).get("variants", []))
+        shot = read_json(config)
+        if shot.get("live_only") and args.preview:
+            raise ValueError(f"Shot {args.shot} requires live player input. Run without --preview or --movie.")
+        variants = len(shot.get("variants", []))
         if args.variant > variants:
             raise ValueError(f"Shot {args.shot} has variants 0 to {variants}")
         engine = godot_console(require_tool("godot", override=args.godot))
@@ -46,6 +49,16 @@ def main():
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
         take = ROOT / ".godot/promo-captures" / f"{label}-{stamp}-{os.getpid()}"
         take.mkdir(parents=True)
+        # A direct scene launch does not update imported assets or the GDScript class cache.
+        import_log = take / "import.log"
+        print("Checking Godot project imports...", flush=True)
+        with import_log.open("wb") as log:
+            imported = subprocess.run([engine, "--path", ROOT, "--headless", "--import"],
+                                      stdout=log, stderr=subprocess.STDOUT)
+        # Godot's editor can report import errors and still exit successfully.
+        import_output = import_log.read_text(encoding="utf-8", errors="replace")
+        if imported.returncode or re.search(r"^(?:SCRIPT ERROR|ERROR):", import_output, re.MULTILINE):
+            raise ValueError(f"Godot project import failed. See {import_log}")
         command = [engine, "--path", ROOT, "--resolution", args.window_resolution, "--log-file", take / "godot.log",
                    "--fullscreen" if args.fullscreen else "--windowed"]
         if args.movie:

@@ -28,6 +28,7 @@ func interact(player: Node3D) -> String:
 	if added <= 0.0:
 		_restore_inventory(player, previous_items, previous_slot)
 		return "No fuel transferred; fuel can retained"
+	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/fuel.tres"), self)
 	rv.refuel_committed.emit(persistent_id, can_id, empty_id, added)
 	player.refresh_inventory()
 	return "Added %.1f fuel. Empty can returned to inventory." % added

@@ -34,6 +34,15 @@ func _run() -> void:
 	for event in [door_open, door_close]:
 		check(event.samples.size() == 1 and event.samples[0] is AudioStreamWAV, "The RV door uses a recorded sample")
 	_check_event_folder("res://assets/audio/events")
+	sfx.ui(&"open")
+	check(sfx._ui.playing and sfx._ui.bus == &"UI", "Screen sounds use UI without borrowing spatial voices")
+	check(not sfx.accent(&"enter", inside_source), "Music cannot leak from an inactive world")
+	check(sfx.accent(&"depart", outside_source) and sfx._music.bus == &"Music", "Departure plays on Music")
+	check(not sfx.accent(&"chase", outside_source), "Pursuit cannot stack over departure")
+	sfx.stop_all()
+	for clip in [preload("res://assets/audio/actions/flare.wav"), preload("res://assets/audio/actions/roll.wav"),
+			preload("res://assets/audio/actions/drag.wav"), preload("res://assets/audio/actions/fan.wav")]:
+		check(clip.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Continuous foley imports as a loop")
 
 	seed(7710)
 	var expected := randi()
@@ -110,7 +119,12 @@ func _run() -> void:
 	settings.set_setting(&"effects_volume", 0.0, false)
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Effects")), "The effects slider can mute gameplay sounds")
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Self")), "The effects slider also mutes the player's own sounds")
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"UI")), "Screen feedback follows the effects slider")
 	settings.set_setting(&"effects_volume", original, false)
+	var music: float = settings.get_setting(&"music_volume")
+	settings.set_setting(&"music_volume", 0.0, false)
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "Short accents follow the music slider")
+	settings.set_setting(&"music_volume", music, false)
 	var loops: Array[AudioStream] = ATMOSPHERE.rain_loops.duplicate()
 	loops.append_array([load("res://player/player_injury_effects.gd").RINGING, load("res://equipment/scrapper_crush_effect.gd").GRINDING])
 	for loop: AudioStreamWAV in loops:
@@ -622,6 +636,30 @@ func _check_player_footsteps() -> void:
 	for i in ticks * 2: await physics_frame
 	check(footsteps.steps_taken == before_fall + 1 and footsteps.last_gain_db > footsteps.GAIN[&"walk"],
 		"Landing from a fall plays one heavier step")
+	var sfx := root.get_node("Sfx")
+	sfx.stop_all()
+	check(sfx.accent(&"chase", player) and not sfx.accent(&"chase", player), "Nearby chases share one music accent")
+	sfx.stop_all()
+	player._spend_stamina(player.current_stamina)
+	player.current_player_health = player.max_player_health * .1
+	for i in ticks: await physics_frame
+	check(player.body_audio.voice.playing and player.body_audio.pulse.playing, "Exhaustion and low health have separate voices")
+	player.take_damage(player.current_player_health * .1)
+	check(player.body_audio.voice.stream == player.body_audio.HURT, "Injury interrupts breathing")
+	var prop := load("res://props/flashlight.tscn").instantiate() as Item
+	prop.position = player.position + Vector3(2, 1.2, 0)
+	root.add_child(prop)
+	prop.listen_for_contacts()
+	check(prop._contact_audio.impact_for("res://props/gas_can.tscn") == prop._contact_audio.METAL, "Metal cargo rings")
+	check(prop._contact_audio.impact_for("res://props/medical/bandage.tscn") == prop._contact_audio.SOFT, "Bandages land softly")
+	var landed := false
+	for i in ticks * 2:
+		await physics_frame
+		if MonsterSounds.playing(sfx, prop._contact_audio.HARD) > 0:
+			landed = true
+			break
+	check(landed, "A dropped hard item sounds on floor contact")
+	prop.queue_free()
 	player.queue_free()
 	floor_body.queue_free()
 	await physics_frame

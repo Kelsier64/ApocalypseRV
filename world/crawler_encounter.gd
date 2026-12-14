@@ -352,6 +352,7 @@ func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> vo
 func _pursue_player(camera: Camera3D, player: CharacterBody3D, sees_player: bool, delta: float) -> void:
 	if not crawler.pursuing:
 		crawler.begin_pursuit()
+		_sfx.accent(&"chase", crawler)
 		if not _witnessed: _spend_opportunity()
 		_sfx.play(GROWL, crawler, Vector3(0, 0.62, -0.85))
 	if sees_player:
