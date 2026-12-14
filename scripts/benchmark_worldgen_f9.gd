@@ -54,6 +54,15 @@ func run() -> void:
 		push_error("F9 failed: " + str(checkpoint.last_error))
 		quit(1)
 		return
+	var loaded := current_scene.get_node("WorldGenerator")
+	var center: Vector2i = loaded.layout.at(Vector3(0, 0, -station), loaded.profile)
+	var expected: Array = loaded.layout.window(center, loaded.profile)
+	for entry in loaded.active_chunks:
+		if entry.node.navigation_ready and entry.node.giant_navigation_ready: expected.erase(entry.key)
+	if loaded.building or not expected.is_empty() or loaded.world_seed != 42:
+		push_error("F9 did not publish the destination grid")
+		quit(1)
+		return
 	var player := current_scene.get_node("Player") as CharacterBody3D
 	if absf(-player.global_position.z - station) > 1 or player.is_gameplay_input_blocked():
 		push_error("Loaded player did not arrive ready for input")
@@ -79,8 +88,8 @@ func write_fixtures(checkpoint: Node, world: Node3D) -> bool:
 		data.player.transform = frame.translated_local(Vector3(0, 1.2, 0))
 		data.vehicles[0].transform = frame.translated_local(Vector3(0, 1.8, 9))
 		var band := floori(station / float(generator.profile.chunk_length))
-		data.bands.assign(range(band - generator.profile.chunks_behind, band + generator.profile.chunks_ahead + 1))
-		data.generated_bands.assign(data.bands)
+		data.chunk_keys.assign(generator.layout.window(Vector2i(0, band), generator.profile))
+		data.generated_keys.assign(data.chunk_keys)
 		var invalid: String = checkpoint.validation_error(data)
 		if not invalid.is_empty() or not checkpoint.write_checkpoint(fixture_pattern % station, data):
 			push_error("Invalid F9 fixture: " + invalid + str(checkpoint.last_error))

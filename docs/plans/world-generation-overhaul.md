@@ -32,11 +32,11 @@
 - [ForestScenery](../../world/terrain/forest_scenery.gd) 用抖動網格擺樹，再用一層叢集噪聲疏密化，沒有林緣、空地、樹下灌木與年齡層。
 - 地表 shader 只有一張土壤貼圖加頂點色（[terrain_v14.gdshader](../../world/terrain/terrain_v14.gdshader)），沒有沙、灰燼這類材質。
 
-**串流與查詢都假設單一公路。**
+**正式世界的內容仍依賴單一公路。**
 
-- 區塊是沿 -Z 的 band（長 150 m、寬約 1000 m），正式世界前 2 後 2 共 5 個。`generated_bands`、物品休眠、倒樹編號、`RoadSpawns`、`protected_bands` 與檢查點都用 band 的整數索引；36 個程式檔、約 285 處讀 band。
+- [區塊配置](../../world/terrain/chunk_layout.gd)支援二維方格，正式公路仍只有一欄，依列號生成道路與地形。方格[試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)用固定地形與森林負載驗證串流。第 2 階段要換成實際的地區和地形再驗收。
 - [WorldField.surface](../../world/terrain/world_field.gd) 每取樣一點，都要做一次公路最近點迭代、掃附近場址、跑地表特徵與河道。森林仍在每個候選位置直接查 `surface`，散佈已經改從 [TerrainGrid](../../world/terrain/terrain_grid.gd) 取樣。
-- `surface` 裡有兩套幾乎重複的開場避難所整地；[ChunkGenerator](../../world/chunk_generator.gd) 的地面顏色連續覆寫三次；`region_weights` 每點照算卻沒人用；`seed_for` 把版本 16–20 對應回 15。
+- `seed_for` 仍把版本 16–20 對應回 15。
 
 **場址只有位置的排程，內容與資料結構各寫各的。**
 
@@ -211,9 +211,8 @@ F9 在開始重建區塊前，從已驗證的快照取得玩家與所有車輛�
 
 | 讀取端 | 現在讀 | 改成 | 階段 |
 |---|---|---|---|
-| [WorldGenerator](../../world/world_generator.gd)、[ChunkGenerator](../../world/chunk_generator.gd) 的串流、休眠與清理 | band 索引、前後區塊數 | 二維區塊鍵與載入半徑 | 1 |
-| [Checkpoint](../../rv/checkpoint.gd)、[CheckpointSchema](../../core/checkpoint_schema.gd)、[TreeImpact](../../world/terrain/tree_impact.gd) | `bands`、`generated_bands`、band 編號的倒樹 | 二維鍵、樹與灌木身分的編碼與驗證；`region_length`、`stop_spacing` 等失效欄位改成地區參數 | 1、5 |
-| [串流基準](../../scripts/benchmark_streaming.gd)、[遠距讀檔基準](../../scripts/benchmark_worldgen_f9.gd) | 固定里程、band 與正式主場景 | [分階段量測](#遠距查詢與快取) | 1、2、5 |
+| [Checkpoint](../../rv/checkpoint.gd)、[CheckpointSchema](../../core/checkpoint_schema.gd) | 二維鍵，正式公路限第 0 欄 | 切換時依新世界範圍驗證；`region_length`、`stop_spacing` 等失效欄位改成地區參數 | 5 |
+| [串流基準](../../scripts/benchmark_streaming.gd)、[遠距讀檔基準](../../scripts/benchmark_worldgen_f9.gd) | 固定里程、二維鍵與正式主場景 | [分階段量測](#遠距查詢與快取) | 2、5 |
 | [WorldField](../../world/terrain/world_field.gd)、[TerrainLandforms](../../world/terrain/terrain_landforms.gd) | 以公路為軸的剖面、固定週期 | 地區、世界座標地形與河谷 | 2 |
 | [ForestScenery](../../world/terrain/forest_scenery.gd)、[ScatterScenery](../../world/scatter/scatter_scenery.gd)、[WorldFeatures](../../world/terrain/world_features.gd) | 地形編號、離公路的距離 | 地區與地形（第 6 階段起改讀生態區） | 2 |
 | [MinorSites](../../world/terrain/minor_sites.gd)、[OffroadSites](../../world/terrain/offroad_sites.gd)、[ExplorationSite](../../world/terrain/exploration_site.gd)、[WalkInSites](../../world/terrain/walk_in_sites.gd)、[POIConfig](../../world/poi_config.gd)、[PoiDefinition](../../world/poi_definition.gd)、[POISpawner](../../world/poi_spawner.gd) | 停靠點週期、寫死比例、場址 Dictionary、`definition_id` 特判 | `SitePlan` 與定義資料 | 3 |
@@ -244,6 +243,8 @@ F9 在開始重建區塊前，從已驗證的快照取得玩家與所有車輛�
 每個階段結束都停下來交給使用者檢查。開放世界試玩場在 Esc 的 Playground 頁提供「傳送到指定座標或地點」、「顯示區塊與地區邊界」，第 7 階段起加上「顯示林分邊界」。
 
 ### 第 1 階段驗收
+
+[試玩場與自動路線](../guides/worldgen-baselines.md#square-grid-load-test)使用 150 m 方格、半徑兩格，作為第 2 階段的起始設定。正式世界保留公路寬度與前後載入數。檢查點格式已改，舊檔無法載入。
 
 - **先封存對照。** 在改動生成器前，另存 [RoadSpawns.plan](../../world/road_spawns.gd) 的固定種子樣本，涵蓋廢車、釘帶、油桶、油桶人與禁止生成的路段。比對種類、順序、位置、朝向與阻路狀態。既有[第 0 階段樣本](../../tests/test_worldgen_baseline.gd)維持原值，地形、森林、散佈、場址與環境逐項比對通過。只在公路比對工具把二維樹木身分映回原 band 與索引，另測新鍵不重複。
 - **檢查狀態。** 跨越正負座標、四邊與四角，測兩套導航、跨格場址、物品休眠與喚醒、倒樹與灌木、離開再折返。公路 F6／F9 與教學階段重啟正常，重載不重複生成物資或敵人。

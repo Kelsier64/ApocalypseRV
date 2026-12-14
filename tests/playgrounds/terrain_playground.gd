@@ -48,7 +48,7 @@ func _ready() -> void:
 	generator.world_seed = world_seed
 	generator.profile = profile
 	var band := floori(station / profile.chunk_length)
-	generator.restore_bands.assign(range(band - profile.chunks_behind, band + profile.chunks_ahead + 1))
+	generator.restore_keys.assign(ChunkLayout.highway(range(band - profile.chunks_behind, band + profile.chunks_ahead + 1)))
 	# The fixture's starter items belong to the origin, which is not loaded here.
 	for title: String in STARTER_PROPS:
 		var prop := main.get_node_or_null(title)

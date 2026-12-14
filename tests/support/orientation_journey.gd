@@ -12,6 +12,7 @@ var workshop: Node
 var vehicle: Chassis
 var player: CharacterBody3D
 var journey_completed := false
+var spare_salvage_ids: Array[String] = []
 
 func _init() -> void:
 	SHUTDOWN_GUARD.retain_item_base()
@@ -57,6 +58,11 @@ func run() -> void:
 	workshop = tutorial.workshop
 	if not check(workshop != null and workshop.step == 1, "Entering the workshop starts its equipment lesson"):
 		await finish(); return
+	# Scene metadata marks fresh stock only. Follow those exact items through
+	# a stage restart by their persisted identities, including spare salvage.
+	for item in WorldEntities.get_container(world).get_children():
+		if item is Item and item.has_meta("orientation_spare_salvage"):
+			spare_salvage_ids.append(item.persistent_id)
 	if not await initial_state(): await finish(); return
 	if not await equipment_lesson(): await finish(); return
 	if not await recycling_lesson(): await finish(); return
@@ -326,8 +332,8 @@ func _check_recipe_reachability() -> void:
 	minimum.capacity = vehicle.material_capacity
 	for item in WorldEntities.get_container(world).get_children():
 		if not item is Item: continue
-		var role: String = item.get_meta("orientation_role", "")
-		if not (role.begins_with("scrap_") or role in ["barrel", "barrel_b"] or item.has_meta("orientation_spare_salvage")): continue
+		var role := str(workshop.targets.find_key(item.persistent_id))
+		if not (role.begins_with("scrap_") or role in ["barrel", "barrel_b"] or item.persistent_id in spare_salvage_ids): continue
 		var yields := {}
 		for key in item.scrap_yields: yields[key] = int(item.scrap_yields[key].x)
 		check(minimum.deposit(yields), "Opening salvage fits the shared material storage")

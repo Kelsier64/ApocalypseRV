@@ -96,7 +96,7 @@ func traverse() -> bool:
 func pressure() -> void:
 	busy = true
 	status.text = "Preparing rear encounter navigation"
-	await generator._spawn_band(-2, true)
+	await generator._spawn_chunk(Vector2i(0, -2), true)
 	await WAIT.generator_idle(get_tree(), generator)
 	player.global_position = Vector3(35, generator.field.height_at(35, 120) + .05, 120)
 	player.velocity = Vector3.ZERO

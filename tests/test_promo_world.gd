@@ -17,7 +17,7 @@ func _run() -> void:
 	var world := await _wait_for_take("R2")
 	if world != null:
 		var generator := world.get_node("WorldGenerator")
-		var first_unloaded_band := int(generator.restore_bands.max()) + 1
+		var first_unloaded_band := int(generator.restore_keys.max().y) + 1
 		var horizon_start := -first_unloaded_band * float(generator.profile.chunk_length)
 		_check(is_instance_valid(generator.horizon) and is_equal_approx(generator.horizon.mesh.get_aabb().end.z, horizon_start),
 			"On a cold launch the distant terrain starts past the whole preloaded window")

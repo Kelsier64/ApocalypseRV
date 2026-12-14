@@ -12,6 +12,8 @@ uv run scripts/test.py --test-filter test_worldgen_baseline.gd
 
 Each pair in the [fixture](../../tests/support/worldgen_v20.json) records the first tree, landform and site IDs, definitions, pools of origin (in the IDs), placements and frames. The ordered forest digest covers every tree's band/index identity, mesh kind, position, normal, dimensions and angle. Each scatter layer hashes its ordered variant IDs and transforms using the production ground grid and forest exclusions. The grid digest covers every sampled height, exclusion bit, road edge and bank value. The ground-material digest samples every seventeenth mesh vertex for colour, normals and both material UV channels. The test records fog boxes, river flags and wetness, and samples dust tint, dryness, exposure and output under a dry 20 m/s wind at three stations per band.
 
+The separate [road event fixture](../../tests/support/road_events_v20.json) samples seed 42 in safe sections, at crossings and on roads with mixed events. It compares ordered transforms, scenes, monster positions and yaws, and the blocked flag. Use `--record-events` to replace only that fixture. The highway test strips the zero column from tree IDs for comparison with the original forest digest.
+
 Numeric components are rounded to the nearest hundredth in their native units before hashing. This makes positions centimetre bins, angles 0.01 radian bins and normals and basis components unitless bins. Colour uses 8-bit channels. Integers, strings, flags, ordering and counts compare exactly. SHA-256 is over ordered JSON arrays. A bin boundary can still expose a platform difference. The failure names the seed, band and category or scatter layer.
 
 To deliberately replace the reference, run the recorder, inspect the fixture diff, then rerun the test. Stage 1 should pass with the existing fixture.
@@ -31,7 +33,7 @@ Optionally pass `--godot <executable>`. The [sampler](../../scripts/worldgen_map
 
 Colour identifies the landform and its coupled ecology recipe, including blends. The tree-density legend gives the recipe coefficient before placement tests. Shading derives from sampled surface heights. River banks follow the river plan across the strip. Road/deck classification is sampled every 5 m, and the brown valley tint shows longitudinal influence around the road. The width of this tint is schematic. Site markers use the entrance frame and the actual placement pool. The companion JSON includes site IDs and definitions, true river banks, route elevations and widths.
 
-To add a layer, export the planner's geometry or samples from the Godot sampler in `(station, world X)` metres. Add a drawing function to `LAYERS` in compositing order and a matching legend key. Each function receives the clipped panel, data and world-to-pixel projection. Region and chunk boundaries, stand polygons and road-network segments can share the same projection. World-generation PRs on `codex/worldgen-*` branches publish the seed-42 overview as the `worldgen-review-map` Actions artifact.
+To add a layer, export the planner's geometry or samples from the Godot sampler in `(station, world X)` metres. Add a drawing function to `LAYERS` in compositing order and a matching legend key. Each function receives the clipped panel, data and world-to-pixel projection. Dashed lines mark highway chunk boundaries. Region boundaries, stand polygons and road-network segments can share the same projection. World-generation PRs on `codex/worldgen-*` branches publish the seed-42 overview as the `worldgen-review-map` Actions artifact.
 
 ## Measure streaming and cold F9
 
@@ -47,3 +49,14 @@ The [runner](../../scripts/benchmark-worldgen.py) starts trials serially, each i
 - **F9.** The [fixture writer and reader](../../scripts/benchmark_worldgen_f9.gd) use the current checkpoint schema. Once per batch, a headless process captures the opening world and writes three validated copies with a departed, skipped tutorial, the same actor payload and starter RV, and five destination bands. The player and RV are placed on the route at each destination. These controlled snapshots isolate distance and local scenery from accumulated play history. They live under `.godot/`.
 - **Timing boundary.** Each reader boots the opening world, then calls the production F9 handler's `Checkpoint.load_world` entry point on its fixture. Wall time starts before file I/O and ends when the loaded scene is current, ready and restored. The reader checks player position and input availability. The longest frame is the largest wall-clock gap between process-frame callbacks, including the initial synchronous staging and final commit. Process launch and opening-world startup precede the timer. File-system, shader and driver caches can stay warm across processes.
 - **Memory.** `initial_static_mib` and `peak_static_mib` are Godot allocator readings at the start and at frame boundaries including the final commit. `high_water_mib` also catches transient allocations between frames. Compare it with `prior_high_water_mib` to see whether the measured interval set a new process high. These figures cover the two worlds during staging and exclude GPU and untracked driver allocations. The highway baseline measures the whole load. From stage 2 onward, track peak region planning cache usage separately as well.
+
+## Square grid load test
+
+```sh
+uv run scripts/test.py --test-filter test_grid_streaming.gd
+uv run scripts/agent/launch-godot.py -- --headless --max-fps 60 res://tests/playgrounds/grid_streaming_playground.tscn -- --replay
+```
+
+The [test](../../tests/test_grid_streaming.gd) checks eight directions on both maps, an out-of-view spawn with a controlled pursuit target, retirement and an X-only return. [Grid streamer](../../tests/support/grid_streamer.gd) provides reproducible low hills, trunk and scatter plans and a fixed giant candidate. The playground starts a real RV with a seated driver by default. `--headless-check` exits after startup. Use `--scenario=Fog` or `--scenario=Empty` to change the fixture.
+
+The replay moves a ground probe at 20 m/s of wall time for two laps, including diagonals, sharp turns and reversals. It checks physical ground beneath the probe, nearest missing scenery against the landscape mist end, and queue drainage. The summary prints queue peaks and minimum clearance. `.godot/grid-times.json` records milliseconds from each request to build start, ground collision creation, scenery completion and each navigation publication. Use the rendered highway benchmark for frame times and draw calls.

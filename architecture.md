@@ -170,7 +170,7 @@ Current automatic regression retains [item operation](tests/test_item_player.gd)
 | Vehicle | Chassis＋VehicleEnergy＋MaterialStorage | Control, 4-wheel chassis identity/durability, engine durability proxy, battery and materials. Compatible attributes are transferred to dedicated state |
 | World items | Item | Stable ID, definition, condition, enabled, fixed/scattered, support, and function status. Handheld and preview nodes are presentation_only and do not start service |
 | Production work | Each workstation | Recipe ID, reserved materials, remaining electricity/time, input item ownership, pending output results |
-| Streaming | WorldGenerator | active_chunks' node/index/start_z/end_z, next_band, building, WorldField, and profile |
+| Streaming | WorldGenerator | `ChunkLayout`, active chunk nodes with two-dimensional keys and XZ bounds, queued and in-flight builds, first visits, dormant items, WorldField and profile |
 | Copy | PoiInstanceManager/InteriorLayout | active_id, saved_instances actor snapshot, rooms/edges, local RNG |
 
 Chunks own terrain, entrances, and static roadside modules. Dynamic enemies, loot, items dropped by the player, crafted items, and death drops use their world’s WorldEntities. Both the interior and main scene roots declare their container through entity_domain metadata so objects do not fall back to the SceneTree root before current_scene is set during initial ready. WorldGenerator uses the streaming anchor to clean up dynamic objects in the same World3D. Ordinary monsters use distance along Z in either direction, and Slender Speaker uses distance in the XZ plane. See the [enemy system](docs/systems/enemies.md#slender-speaker). While the player is inside an instance, the anchor stays at the entry position.

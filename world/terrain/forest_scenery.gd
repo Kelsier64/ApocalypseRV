@@ -52,7 +52,7 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 	var planned := trees(chunk.field, chunk.band)
 	for i in range(planned.size()):
 		var tree: Dictionary = planned[i]
-		var tree_id := TreeImpact.forest_id(chunk.band, i)
+		var tree_id := TreeImpact.forest_id(chunk.key, i)
 		if chunk.field.destroyed_trees.has(tree_id): continue
 		var kind: int = tree.mesh_kind
 		tree_poses[kind].append(Transform3D(Basis(Vector3.UP, tree.angle).scaled(Vector3(tree.width, tree.height, tree.width)), tree.point))
@@ -91,7 +91,7 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 				var pose := Transform3D(Basis(Vector3.UP, screens.randf_range(-PI, PI)).scaled(size), point)
 				if not wet:
 					var index := row * 6 + (0 if side < 0.0 else 3) + column
-					var key := TreeImpact.shrub_id(chunk.band, index)
+					var key := TreeImpact.shrub_id(chunk.key, index)
 					if chunk.field.destroyed_trees.has(key): continue
 					var shape := CollisionShape3D.new()
 					shape.shape = shrub_shape

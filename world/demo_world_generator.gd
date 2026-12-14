@@ -64,7 +64,7 @@ func _spawn_giant_segments(anchor: Vector3) -> void:
 
 func _demo_corridor_ready(first: int, last: int) -> bool:
 	for band in range(mini(first, last), maxi(first, last) + 1):
-		if not active_chunks.any(func(entry): return int(entry.index) == band and entry.node.giant_navigation_ready): return false
+		if not active_chunks.any(func(entry): return entry.key == Vector2i(0, band) and entry.node.giant_navigation_ready): return false
 	return true
 
 func _demo_location_clear(point: Vector3, anchor: Vector3) -> bool:

@@ -76,7 +76,7 @@ func capture(field: WorldField, band: int) -> Dictionary:
 	var trees := ForestScenery.trees(field, band)
 	for i in trees.size():
 		var t := trees[i]
-		records.append([TreeImpact.forest_id(band, i), t.mesh_kind, vec(t.point), vec(t.normal),
+		records.append([TreeImpact.forest_id(chunk.key, i).replace("forest:0:", "forest:"), t.mesh_kind, vec(t.point), vec(t.normal),
 			roundi(t.height * 100), roundi(t.width * 100), roundi(t.angle * 100)])
 	var result := {"version": field.profile.generation_version, "trees": summary(records),
 		"first_tree": records.front() if not records.is_empty() else [], "sites": []}

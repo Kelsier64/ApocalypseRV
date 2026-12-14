@@ -69,7 +69,7 @@ func _enter_tree() -> void:
 	if parking_replay: _configure_parking(field)
 	var center := floori(route_start / settings.chunk_length)
 	for band in range(center - settings.chunks_behind, center + settings.chunks_ahead + 1):
-		generator.restore_bands.append(band)
+		generator.restore_keys.append(Vector2i(0, band))
 	vehicle = get_node("NewRv/Chassis")
 	vehicle.freeze = true
 	var pose := field.road_frame(route_start)
@@ -127,8 +127,8 @@ func _preview(s: float) -> void:
 	$WorldGenerator.set_process(false)
 	var center := floori(s / 150.0)
 	for band in range(center - 1, center + 2):
-		if not $WorldGenerator.active_chunks.any(func(entry): return int(entry.index) == band):
-			await $WorldGenerator._spawn_band(band, true)
+		if not $WorldGenerator.active_chunks.any(func(entry): return entry.key.y == band):
+			await $WorldGenerator._spawn_chunk(Vector2i(0, band), true)
 	var frame: Transform3D = $WorldGenerator.field.road_frame(s)
 	camera.position = frame * Vector3(38, 24, 40)
 	camera.look_at(frame.origin + Vector3(0, 2, -35))
@@ -172,8 +172,8 @@ func _start() -> void:
 	# A dispatched band is absent from active_chunks until construction finishes;
 	# do not mistake it for missing geometry and launch a duplicate bake.
 	if not await WAIT.until(get_tree(), func() -> bool:
-		for band: int in $WorldGenerator.restore_bands:
-			if not $WorldGenerator.active_chunks.any(func(entry): return int(entry.index) == band): return false
+		for key: Vector2i in $WorldGenerator.restore_keys:
+			if not $WorldGenerator.active_chunks.any(func(entry): return entry.key == key): return false
 		return true):
 		_finish(false, "initial local terrain publication timed out")
 		return
@@ -183,10 +183,10 @@ func _start() -> void:
 	var center := floori(route_start / $WorldGenerator.profile.chunk_length)
 	var added_bands := false
 	for band in range(center - $WorldGenerator.profile.chunks_behind, center + $WorldGenerator.profile.chunks_ahead + 1):
-		if not $WorldGenerator.active_chunks.any(func(entry): return int(entry.index) == band):
+		if not $WorldGenerator.active_chunks.any(func(entry): return entry.key.y == band):
 			# F7 can select parking after a manual launch at a different start.
 			added_bands = true
-			await $WorldGenerator._spawn_band(band, true)
+			await $WorldGenerator._spawn_chunk(Vector2i(0, band), true)
 	if added_bands and not await WAIT.generator_idle(get_tree(), $WorldGenerator):
 		_finish(false, "local terrain/navigation readiness timed out")
 		return

@@ -18,7 +18,7 @@ func _enter_tree() -> void:
 	$WorldGenerator.world_seed = minor_seed
 	$WorldGenerator.profile = profile
 	var band := floori(float(site.s) / 150)
-	$WorldGenerator.restore_bands.assign(range(band - 2, band + 4))
+	$WorldGenerator.restore_keys.assign(ChunkLayout.highway(range(band - 2, band + 4)))
 	$Player.position = site.building * Vector3(0, 0.3, 10)
 	$NewRv/Chassis.transform = field.road_frame(float(site.s) - 35)
 	$NewRv/Chassis.position.y += 1.8

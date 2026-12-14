@@ -75,7 +75,7 @@ static func forest_valid(field: WorldField, point: Vector3) -> bool:
 	for neighbour in [band - 1, band, band + 1]:
 		var trees := ForestScenery.planned_trees(field, neighbour)
 		for index in range(trees.size()):
-			if field.destroyed_trees.has(TreeImpact.forest_id(neighbour, index)): continue
+			if field.destroyed_trees.has(TreeImpact.forest_id(Vector2i(0, neighbour), index)): continue
 			var tree: Dictionary = trees[index]
 			var delta: Vector3 = tree.point - point
 			delta.y = 0.0

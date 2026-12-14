@@ -20,7 +20,7 @@ func _enter_tree() -> void:
 	var band := floori(float(site.s) / field.profile.chunk_length)
 	$WorldGenerator.world_seed = world_seed
 	$WorldGenerator.profile = field.profile
-	$WorldGenerator.restore_bands.assign(range(band - 1, band + 2))
+	$WorldGenerator.restore_keys.assign(ChunkLayout.highway(range(band - 1, band + 2)))
 	$Player.transform = site.building * Transform3D(Basis(Vector3.UP, 0.25), Vector3(4, 0.25, 13))
 	$NewRv/Chassis.transform = site.building * Transform3D(Basis(Vector3.UP, PI/2), Vector3(12, 1.65, 14))
 

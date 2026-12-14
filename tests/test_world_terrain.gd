@@ -69,6 +69,6 @@ func _check_pristine_rear_wrecks() -> void:
 	check(not pristine.placements.is_empty(), "The seed-3 rear layout places wrecks")
 	for band in [-2, -1, 0]:
 		for index in range(ForestScenery.trees(field, band).size()):
-			field.destroyed_trees[TreeImpact.forest_id(band, index)] = true
+			field.destroyed_trees[TreeImpact.forest_id(Vector2i(0, band), index)] = true
 	check(RearWreckLayout.plan(field) == pristine, "Felled trees cannot change the first rear wreck layout")
 	chunk.free()

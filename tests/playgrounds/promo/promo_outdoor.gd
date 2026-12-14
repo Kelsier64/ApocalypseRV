@@ -129,7 +129,7 @@ func prepare(world) -> bool:
 		"spike_strip":
 			var chunk: Node3D
 			for entry in generator.active_chunks:
-				if entry.index == int(world.shot.band): chunk = entry.node
+				if entry.key.y == int(world.shot.band): chunk = entry.node
 			if chunk == null: return false
 			world.subject = chunk.get_node_or_null("RoadSpikeStrip")
 			if world.subject == null: return false

@@ -408,17 +408,17 @@ static func _check_completed_scenery(check: Callable) -> void:
 	var generator := WORLD_GENERATOR.new()
 	generator.profile = CONTRACTS.profile()
 	check.call(is_zero_approx(generator.completed_scenery_clearance(Vector3(0, 0, -75))), "v20 empty completed scenery has no safe viewing clearance")
-	generator.active_chunks = [{"index": 1}, {"index": -1}, {"index": 0}]
+	generator.active_chunks = [{"key": Vector2i(0, 1)}, {"key": Vector2i(0, -1)}, {"key": Vector2i(0, 0)}]
 	check.call(is_equal_approx(generator.completed_scenery_clearance(Vector3(0, 0, -75)), 225.0) and is_equal_approx(generator.completed_scenery_clearance(Vector3(0, 0, -149)), 151.0), "v20 completed clearance measures the nearest edge of contiguous bands independently of entry order")
-	generator.active_chunks.append({"index": -3})
-	generator.active_chunks.append({"index": 3})
+	generator.active_chunks.append({"key": Vector2i(0, -3)})
+	generator.active_chunks.append({"key": Vector2i(0, 3)})
 	check.call(is_equal_approx(generator.completed_scenery_clearance(Vector3(0, 0, -75)), 225.0), "v20 disconnected pinned islands cannot extend safe scenery clearance across missing bands")
-	generator.active_chunks = [{"index": -1}, {"index": 0}, {"index": 2}, {"index": 3}]
+	generator.active_chunks = [{"key": Vector2i(0, -1)}, {"key": Vector2i(0, 0)}, {"key": Vector2i(0, 2)}, {"key": Vector2i(0, 3)}]
 	check.call(is_equal_approx(generator.completed_scenery_clearance(Vector3(0, 0, -75)), 75.0) and is_zero_approx(generator.completed_scenery_clearance(Vector3(0, 0, -225))), "v20 an unfinished or removed band shortens coverage immediately and gives no clearance inside the gap")
 	check.call(is_equal_approx(generator.completed_scenery_clearance(Vector3(0, 0, 75)), 75.0) and is_equal_approx(generator.completed_scenery_clearance(Vector3(0, 0, -375)), 75.0), "v20 completed clearance supports negative bands and separate completed islands")
 	check.call(is_zero_approx(generator.completed_scenery_clearance(Vector3(0, 0, 150))) and is_zero_approx(generator.completed_scenery_clearance(Vector3(0, 0, -150))), "v20 exact completed edges have zero clearance when the adjoining band is missing")
 	generator.profile.chunk_length = 100.0
-	generator.active_chunks = [{"index": -1}, {"index": 0}, {"index": 1}]
+	generator.active_chunks = [{"key": Vector2i(0, -1)}, {"key": Vector2i(0, 0)}, {"key": Vector2i(0, 1)}]
 	check.call(is_equal_approx(generator.completed_scenery_clearance(Vector3(0, 0, -50)), 150.0), "v20 completed scenery clearance uses the world's configured chunk length")
 	generator.profile.chunk_length = 0.0
 	check.call(is_zero_approx(generator.completed_scenery_clearance(Vector3.ZERO)), "v20 invalid chunk length supplies no scenery clearance")
@@ -683,7 +683,7 @@ static func _check_forest_rebuild(tree: SceneTree, world: Node3D, check: Callabl
 	var broadleaf := 0
 	var active := body.collision_layer == 1 and body.is_inside_tree()
 	for index in range(planned.size()):
-		var key := TreeImpact.forest_id(band, index)
+		var key := TreeImpact.forest_id(Vector2i(0, band), index)
 		active = active and reference.has(key)
 		if int(planned[index].mesh_kind) >= 6 and reference.has(key):
 			broadleaf += 1
@@ -702,7 +702,7 @@ static func _check_forest_rebuild(tree: SceneTree, world: Node3D, check: Callabl
 	if planned.is_empty():
 		chunk.queue_free()
 		return
-	var removed := TreeImpact.forest_id(band, floori(planned.size() / 2.0))
+	var removed := TreeImpact.forest_id(Vector2i(0, band), floori(planned.size() / 2.0))
 	field.destroyed_trees[removed] = true
 	check.call(shrub_body.get_child_count() >= 2 and shrub_body.collision_layer == TreeImpact.SHRUB_LAYER and shrub_body.collision_mask == 0,
 		"v20 woody shrubs have compound RV-only collision")

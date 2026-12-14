@@ -187,7 +187,7 @@ func _dress(world, layout: Dictionary) -> void:
 	var recoloured := 0
 	for entry: Dictionary in world.get_node("WorldGenerator").active_chunks:
 		# Bands are numbered along the road, so one far from the zone holds nothing in it.
-		var band_start := int(entry.index) * field.profile.chunk_length
+		var band_start := int(entry.key.y) * field.profile.chunk_length
 		if band_start > float(zone.to) + reach or band_start + field.profile.chunk_length < float(zone.from) - reach: continue
 		for child in (entry.node as Node).get_children():
 			if child is MultiMeshInstance3D and _clears(child.name): cleared += _clear_instances(field, zone, child)

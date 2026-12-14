@@ -87,7 +87,17 @@ def sites(image, draw, data, route, xy):
         draw.ellipse((x-5, y-5, x+5, y+5), fill=color, outline=INK, width=2)
 
 
-LAYERS = [terrain, relief, rivers, road, sites]
+def chunks(image, draw, data, route, xy):
+    length = data["chunk_length"]
+    first = math.ceil(route[0]["s"] / length)
+    last = math.floor(route[-1]["s"] / length)
+    for row in range(first, last + 1):
+        x, _ = xy(row * length, 0)
+        for y in range(0, image.height, 8):
+            draw.line((x, y, x, y + 3), fill="#516969")
+
+
+LAYERS = [terrain, relief, chunks, rivers, road, sites]
 
 
 def render(data, path):
@@ -116,7 +126,7 @@ def render(data, path):
         d.ellipse((x, 155, x+12, 167), fill=color, outline=INK)
         d.text((x+18, 149), name, fill=INK, font=font(17))
         x += round(d.textlength(name, font=font(17))) + 41
-    d.text((LEFT, 184), "Horizontal axis: station (-world Z), km     /     Vertical axis: world X, m     /     Valley tint shows influence along the road", fill=INK, font=font(16))
+    d.text((LEFT, 184), "Horizontal axis: station (-world Z), km     /     Vertical axis: world X, m     /     Dashed lines mark chunk boundaries", fill=INK, font=font(16))
     low = math.floor(min(p["y"] for p in data["route"]))
     high = max(low + 1, math.ceil(max(p["y"] for p in data["route"])))
     for row in range(rows):

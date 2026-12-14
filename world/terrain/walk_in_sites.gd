@@ -39,8 +39,8 @@ static func court_distance(point: Vector3, site: Dictionary) -> float:
 
 ## The live floor probes can touch either side of a band seam. Keep those
 ## bands available even when the site is at the edge of the streaming window.
-static func salvage_support_bands(building: Node3D, length: float) -> Array[int]:
-	var bands: Array[int] = []
+static func salvage_support_keys(building: Node3D, layout: ChunkLayout, profile: WorldProfile) -> Array[Vector2i]:
+	var keys: Array[Vector2i] = []
 	for marker in building.find_children("*", "Marker3D", true, false):
 		if not marker is PoiLootPoint or not marker.large_salvage_floor_offset.is_finite(): continue
 		var floor_pose: Transform3D = marker.global_transform.translated_local(marker.large_salvage_floor_offset)
@@ -52,9 +52,9 @@ static func salvage_support_bands(building: Node3D, length: float) -> Array[int]
 				_bulky_bounds = _bulky_bounds.merge(cargo.get_placement_bounds())
 				cargo.free()
 		var bounds := floor_pose * _bulky_bounds
-		for band in range(floori(-bounds.end.z / length), floori(-bounds.position.z / length) + 1):
-			if band not in bands: bands.append(band)
-	return bands
+		for key in layout.covering(bounds, profile):
+			if key not in keys: keys.append(key)
+	return keys
 
 static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 	var container := WorldEntities.get_container(generator)
@@ -190,14 +190,14 @@ static func deactivate(generator: Node, site: Dictionary) -> void:
 
 static func validation_error(data: Dictionary) -> String:
 	var sites: Variant = data.get("outdoor_sites", {})
-	var bands: Variant = data.get("generated_bands", [])
-	if not data.has_all(["outdoor_sites", "generated_bands"]): return "outdoor_sites.missing"
+	var keys: Variant = data.get("generated_keys", [])
+	if not data.has_all(["outdoor_sites", "generated_keys"]): return "outdoor_sites.missing"
 	if not sites is Dictionary: return "outdoor_sites"
-	if not bands is Array: return "generated_bands"
+	if not keys is Array: return "generated_keys"
 	var seen := {}
-	for band in bands:
-		if not band is int or seen.has(band): return "generated_bands"
-		seen[band] = true
+	for key in keys:
+		if not ChunkLayout.valid_highway_key(key) or seen.has(key): return "generated_keys"
+		seen[key] = true
 	for id in sites:
 		var entry: Variant = sites[id]
 		if not id is String or not entry is Dictionary: return "outdoor_sites.id"

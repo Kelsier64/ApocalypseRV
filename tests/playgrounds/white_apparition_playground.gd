@@ -37,7 +37,7 @@ func _enter_tree() -> void:
 	get_node("StartRun").phase = "sealed"
 	var field := WorldField.new(WORLD_SEED, generator.profile)
 	var band := floori(ROAD_START / generator.profile.chunk_length)
-	generator.restore_bands.assign(range(band - generator.profile.chunks_behind, band + generator.profile.chunks_ahead + 1))
+	generator.restore_keys.assign(ChunkLayout.highway(range(band - generator.profile.chunks_behind, band + generator.profile.chunks_ahead + 1)))
 	get_node("Player").transform = field.road_frame(ROAD_START).translated(Vector3.UP * 0.25)
 
 func _ready() -> void:

@@ -4,10 +4,15 @@ class_name ChunkGenerator
 const TERRAIN_V14 = preload("res://world/terrain/terrain_v14.gdshader")
 const SLICE_BUDGET_USEC := 4000
 var field: WorldField
-var band: int
+var layout := ChunkLayout.new()
+var key := Vector2i.ZERO
+var timing := {}
+var band: int:
+	get: return key.y
+	set(value): key.y = value
 var sites: Array[Dictionary] = []
 var pending_walk_ins: Array[Dictionary] = []
-var walk_in_support_bands: Dictionary = {}
+var walk_in_support_keys: Dictionary = {}
 var decoration_positions: Array[Vector3] = []
 var build_ms: float = 0.0
 var worker_build_ms: float = 0.0
@@ -164,20 +169,22 @@ func _ground_for_band(gradual: bool) -> Dictionary:
 	return ground
 
 static func _prepare_ground(field: WorldField, band: int) -> Dictionary:
-	var sites := field.stops_in_band(band)
+	var bounds := ChunkLayout.new().rect(Vector2i(0, band), field.profile)
+	return _sample_ground(field, bounds, field.stops_in_band(band))
+
+static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictionary]) -> Dictionary:
 	var step := field.profile.terrain_step
-	var half_width := field.profile.terrain_half_width
-	var nx := roundi(half_width * 2.0 / step)
-	var step_x := half_width * 2.0 / nx
-	var nz := roundi(field.profile.chunk_length / step)
-	var z0 := -band * field.profile.chunk_length
+	var nx := roundi(bounds.size.x / step)
+	var step_x := bounds.size.x / nx
+	var nz := roundi(bounds.size.y / step)
+	var z0 := bounds.end.y
 	var rows: Array = []
 	for j in range(-1, nz + 2):
 		var row: Array = []
 		for i in range(-1, nx + 2):
-			row.append(field.surface(-half_width + i * step_x, z0 - j * step))
+			row.append(field.surface(bounds.position.x + i * step_x, z0 - j * step))
 		rows.append(row)
-	var grid := TerrainGrid.from_samples(rows, -half_width - step_x, z0 + step, step_x, step)
+	var grid := TerrainGrid.from_samples(rows, bounds.position.x - step_x, z0 + step, step_x, step)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in range(nz + 1):
@@ -193,7 +200,7 @@ static func _prepare_ground(field: WorldField, band: int) -> Dictionary:
 			st.set_color(color)
 			st.set_uv(Vector2(sample.gravel, sample.river_bank))
 			st.set_uv2(field.landforms.material_weights(sample.appearance))
-			st.add_vertex(Vector3(-half_width + i * step_x, sample.height, z0 - j * step))
+			st.add_vertex(Vector3(bounds.position.x + i * step_x, sample.height, z0 - j * step))
 	for j in range(nz):
 		for i in range(nx):
 			var a := j * (nx + 1) + i
@@ -207,13 +214,34 @@ func _build_ground(gradual: bool, ground: Dictionary = {}) -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ground.arrays)
 	if gradual and slice_exhausted(): await _pause()
-	_terrain = _mesh(mesh, "Ground", true)
+	_terrain = _mesh(mesh, "Ground", not layout.square)
+	if layout.square: _build_height_collision()
+	timing.collision = Time.get_ticks_usec()
 	var mat := ShaderMaterial.new()
 	mat.shader = TERRAIN_V14
 	mat.set_shader_parameter("ground_texture", preload("res://assets/materials/industrial/forest_floor.png"))
 	_terrain.material_override = mat
 	if gradual: await _pause()
-	await _build_distant_sides(gradual)
+	if not layout.square: await _build_distant_sides(gradual)
+
+func _build_height_collision() -> void:
+	# Use the sampled lattice directly. Trimesh ray tests can miss a shared
+	# vertex even in a fully loaded tile. Skip the one-sample normal halo.
+	var heights := PackedFloat32Array()
+	for j in range(grid.rows - 2, 0, -1):
+		heights.append_array(grid.heights.slice(j * grid.columns + 1, (j + 1) * grid.columns - 1))
+	var shape := HeightMapShape3D.new()
+	shape.map_width = grid.columns - 2
+	shape.map_depth = grid.rows - 2
+	shape.map_data = heights
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	var center := layout.rect(key, field.profile).get_center()
+	collider.position = Vector3(center.x, 0, center.y)
+	collider.scale = Vector3(grid.step_x, 1, grid.step_z)
+	var body := StaticBody3D.new()
+	body.add_child(collider)
+	_terrain.add_child(body)
 
 func _build_distant_sides(gradual: bool) -> void:
 	var river_detail := not field.landforms.rivers_near(-(band + 0.5) * 150.0, 190.0).is_empty()
@@ -289,9 +317,9 @@ func _build_site(site: Dictionary, spawner: POISpawner, include_visuals: bool = 
 		exterior = spawner.spawn_site(site, self, include_visuals)
 		if exterior != null and site.kind == "walk_in":
 			pending_walk_ins.append(site)
-			var required := WalkInSites.salvage_support_bands(exterior, field.profile.chunk_length)
-			required.erase(band)
-			if not required.is_empty(): walk_in_support_bands[site.id] = required
+			var required := WalkInSites.salvage_support_keys(exterior, layout, field.profile)
+			required.erase(key)
+			if not required.is_empty(): walk_in_support_keys[site.id] = required
 	else:
 		_place_module(site.kind, site.building.origin, site.building.basis)
 	# Standalone entrances and wild sites have no road advertising or approach.
@@ -365,8 +393,9 @@ func _build_navigation(gradual: bool = false) -> void:
 	giant_navigation_ready = false
 	# A runtime rebake can outlive the 16-band placement cache. Recreate the
 	# same neighbour plans before capturing seam obstacles, just as at startup.
-	for neighbour in [band - 1, band + 1]:
-		await ForestScenery.prepare(self, neighbour, gradual)
+	var neighbours := layout.neighbours(key)
+	for neighbour in neighbours:
+		if not layout.square: await ForestScenery.prepare(self, neighbour.y, gradual)
 	var nav := NavigationMesh.new()
 	nav.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nav.geometry_collision_mask &= ~TreeImpact.SHRUB_LAYER
@@ -380,7 +409,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	# triangles into the already walkable voxel contour.
 	nav.detail_sample_max_error = 64.0
 	nav.border_size = 1.0
-	var nav_half := field.profile.terrain_half_width
+	var bounds := layout.rect(key, field.profile)
 	if navigation == null:
 		navigation = NavigationRegion3D.new()
 		navigation.name = "ChunkNavigationRegion"
@@ -396,8 +425,8 @@ func _build_navigation(gradual: bool = false) -> void:
 	_removed_tree_indices.clear()
 	# The asphalt is only 7cm above the sculpted ground. Voxelizing both
 	# creates duplicate raster edges; use the ground once for navigation.
-	var road_body := get_node("Road").get_child(0) as StaticBody3D
-	road_body.collision_layer = 0
+	var road_body := get_node("Road").get_child(0) as StaticBody3D if has_node("Road") else null
+	if road_body: road_body.collision_layer = 0
 	# Moving leaves block physics, but their doorways remain in the static bake.
 	var gate_layers: Dictionary = {}
 	# Closed bridge undersides remain physical, but navigation uses the exact
@@ -434,8 +463,9 @@ func _build_navigation(gradual: bool = false) -> void:
 		trunks.collision_layer = trunk_layer
 		NavigationServer3D.source_geometry_parser_set_callback(parser, Callable())
 		NavigationServer3D.free_rid(parser)
-	TerrainCrossings.navigation_obstacles(field, band, source)
-	field.features.navigation_obstacles(band, source)
+	if not layout.square:
+		TerrainCrossings.navigation_obstacles(field, band, source)
+		field.features.navigation_obstacles(band, source)
 	# Closed mesh shells alone can leave terrain navigation underneath them.
 	# Authored solid decorative volumes explicitly remove that interior space.
 	for building in get_children():
@@ -444,36 +474,18 @@ func _build_navigation(gradual: bool = false) -> void:
 			if shape.get_meta("navigation_solid", false) and shape.shape is BoxShape3D and not shape.disabled:
 				_append_solid_box_obstruction(source, shape.shape.size, global_transform.affine_inverse() * shape.global_transform)
 	for leaf in gate_layers: leaf.collision_layer = gate_layers[leaf]
-	road_body.collision_layer = 1
+	if road_body: road_body.collision_layer = 1
 	if gradual: await _pause()
-	# Neighbour ground halo prevents agent-radius erosion from leaving a gap
-	# at every streaming boundary. Only the interior band is kept by the bake.
-	var halo := PackedVector3Array()
-	for edge in [0, 1]:
-		var z0 := -band * 150.0 + (3.0 if edge == 0 else -150.0)
-		var columns := roundi(nav_half * 2 / 3)
-		var rows: Array[PackedVector3Array] = []
-		# Adjacent triangles share vertices: sample each halo point once.
-		for row in range(2):
-			var points := PackedVector3Array()
-			for i in range(columns + 1):
-				var px := -nav_half + i * (nav_half * 2.0 / columns)
-				var pz := z0 - row * 3.0
-				points.append(Vector3(px, field.height_at(px, pz), pz))
-				if gradual and i % 32 == 0 and slice_exhausted(): await _pause()
-			rows.append(points)
-		for i in range(columns):
-			for point in [rows[0][i], rows[1][i], rows[0][i + 1], rows[0][i + 1], rows[1][i], rows[1][i + 1]]:
-				halo.append(point)
-	source.add_faces(halo, Transform3D.IDENTITY)
-	_append_neighbour_obstacles(source, nav.geometry_collision_mask)
-	for neighbour in [band - 1, band + 1]:
-		var planned := ForestScenery.trees(field, neighbour)
+	await _append_halo(source, bounds, gradual)
+	if not layout.square: _append_neighbour_obstacles(source, nav.geometry_collision_mask)
+	var near := bounds.grow(5.0)
+	for neighbour in neighbours:
+		var planned := _seam_trees(neighbour)
 		for i in range(planned.size()):
 			var tree_id := TreeImpact.forest_id(neighbour, i)
 			if field.destroyed_trees.has(tree_id): continue
 			var tree: Dictionary = planned[i]
-			if tree.point.z > -band * 150.0 + 5 or tree.point.z < -(band + 1) * 150.0 - 5: continue
+			if not near.has_point(Vector2(tree.point.x, tree.point.z)): continue
 			_tree_index_starts[tree_id] = source.get_indices().size()
 			_append_box_faces(source, Vector3(0.7, tree.height, 0.7), Transform3D(Basis.IDENTITY, tree.point + Vector3.UP * tree.height * 0.5))
 	# Mountain roads can rise above the old fixed 150m ceiling. Derive only
@@ -483,7 +495,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	var vertical_padding := maxf(nav.agent_height, SlenderSpeakerSpawns.HEIGHT) + nav.agent_max_climb + nav.cell_height * 2.0
 	var bottom := floorf((source_bounds.position.y - vertical_padding) / nav.cell_height) * nav.cell_height
 	var top := ceilf((source_bounds.end.y + vertical_padding) / nav.cell_height) * nav.cell_height
-	nav.filter_baking_aabb = AABB(Vector3(-nav_half, bottom, -band * 150.0 - 151), Vector3(nav_half * 2, top - bottom, 152))
+	nav.filter_baking_aabb = _bake_bounds(bounds, nav, bottom, top)
 	var giant_nav: NavigationMesh = nav.duplicate()
 	giant_nav.agent_height = SlenderSpeakerSpawns.HEIGHT
 	giant_nav.agent_radius = SlenderSpeakerSpawns.RADIUS
@@ -491,13 +503,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	# silently round it up to 1.5m and reject otherwise legal forest gaps.
 	giant_nav.cell_size = 0.275
 	giant_nav.border_size = 2.2
-	# Match the extra border on both seam sides. Keeping the humanoid's
-	# +/-1m AABB with this larger border cuts a gap between giant regions.
-	var north := snappedf(-band * 150.0, giant_nav.cell_size)
-	var south := snappedf(-(band + 1) * 150.0, giant_nav.cell_size)
-	# 150m does not divide by 0.275m. Anchor both clipped seam boundaries
-	# to one global voxel lattice so neighbours retain identical edges.
-	giant_nav.filter_baking_aabb = AABB(Vector3(-nav_half, bottom, south - giant_nav.border_size), Vector3(nav_half * 2, top - bottom, north - south + 2.0 * giant_nav.border_size))
+	giant_nav.filter_baking_aabb = _bake_bounds(bounds, giant_nav, bottom, top)
 	if giant_navigation == null:
 		giant_navigation = NavigationRegion3D.new()
 		giant_navigation.name = "GiantNavigationRegion"
@@ -508,6 +514,46 @@ func _build_navigation(gradual: bool = false) -> void:
 	_navigation_source = source
 	_navigation_indices = source.get_indices()
 	_bake_navigation(nav, giant_nav, source)
+
+func _seam_trees(neighbour: Vector2i) -> Array[Dictionary]:
+	return ForestScenery.trees(field, neighbour.y)
+
+func _bake_bounds(bounds: Rect2, mesh: NavigationMesh, bottom: float, top: float) -> AABB:
+	# Snap both ends independently. The giant voxel size does not divide 150 m.
+	var margin := mesh.border_size
+	var south := snappedf(bounds.position.y, mesh.cell_size) - margin
+	var north := snappedf(bounds.end.y, mesh.cell_size) + margin
+	var west := snappedf(bounds.position.x, mesh.cell_size) - margin if layout.square else bounds.position.x
+	var east := snappedf(bounds.end.x, mesh.cell_size) + margin if layout.square else bounds.end.x
+	return AABB(Vector3(west, bottom, south), Vector3(east - west, top - bottom, north - south))
+
+func _append_halo(source: NavigationMeshSourceGeometryData3D, bounds: Rect2, gradual: bool) -> void:
+	# One ring of shared terrain triangles includes corners and preserves the
+	# diagonal of the rendered mesh. Highway side boundaries remain closed.
+	var step := field.profile.terrain_step
+	var nx := roundi(bounds.size.x / step)
+	var nz := roundi(bounds.size.y / step)
+	var dx := bounds.size.x / nx
+	var strips := [Rect2i(0, -1, nx, 1), Rect2i(0, nz, nx, 1)]
+	if layout.square:
+		strips.append(Rect2i(-1, -1, 1, nz + 2))
+		strips.append(Rect2i(nx, -1, 1, nz + 2))
+	var faces := PackedVector3Array()
+	for strip: Rect2i in strips:
+		var previous := PackedVector3Array()
+		for j in range(strip.position.y, strip.end.y + 1):
+			var row := PackedVector3Array()
+			for i in range(strip.position.x, strip.end.x + 1):
+				var x := bounds.position.x + i * dx
+				var z := bounds.end.y - j * step
+				row.append(Vector3(x, field.height_at(x, z), z))
+				if gradual and i % 32 == 0 and slice_exhausted(): await _pause()
+			if not previous.is_empty():
+				for i in strip.size.x:
+					for point in [previous[i], row[i], previous[i+1], previous[i+1], row[i], row[i+1]]:
+						faces.append(point)
+			previous = row
+	source.add_faces(faces, Transform3D.IDENTITY)
 
 func _bake_navigation(nav: NavigationMesh, giant_nav: NavigationMesh, source: NavigationMeshSourceGeometryData3D) -> void:
 	navigation_ready = false
@@ -618,6 +664,7 @@ func _poll_navigation_publications() -> void:
 			pending.iteration = iteration
 			if not NavigationServer3D.map_get_closest_point_owner(map, pending.probe).is_valid(): continue
 			if NavigationServer3D.map_get_closest_point(map, pending.probe).distance_to(pending.probe) > 2.0: continue
+		timing["giant" if pending.giant else "ordinary"] = Time.get_ticks_usec()
 		if pending.giant: giant_navigation_ready = true
 		else: _regular_navigation_ready = true
 		_navigation_publications.erase(pending)

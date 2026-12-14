@@ -53,6 +53,9 @@ static func plan(chunk: ChunkGenerator, gradual: bool) -> Dictionary:
 
 static func build(chunk: ChunkGenerator, gradual: bool) -> void:
 	var planned: Dictionary = await plan(chunk, gradual)
+	await build_placements(chunk, planned, gradual)
+
+static func build_placements(chunk: ChunkGenerator, planned: Dictionary, gradual: bool) -> void:
 	var body := StaticBody3D.new()
 	body.name = "ScatterSolids"
 	var shapes := {}

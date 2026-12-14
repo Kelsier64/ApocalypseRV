@@ -110,11 +110,12 @@ Scenery only has appearance and collision, no resources or enemies:
 
 ### Streaming
 
-- `WorldGenerator._process` uses the player position to find the current chunk and maintains `chunks_behind` behind it and `chunks_ahead` ahead. It uses `PoiInstanceManager.stream_anchor` while the player is inside a POI. The profile resource in [main_world.tscn](../../world/main_world.tscn) defines the production window.
-- Travel streaming queues one chunk build at a time. It fills protected site gaps first, then the nearest missing chunk in the regular window, then forest lookahead. A finished chunk enters `active_chunks`.
-- `protected_bands` covers the chunks within the current site's bounds and one extra band on each side. It also retains already loaded chunks under nearby active Slender Speakers.
-- Chunks whose navigation is still baking will not be unloaded (`retire_band`).
-- Retiring chunks store eligible loose items and items supported by the retiring chunk in `dormant_items`. Mounted items and their support chains follow the support’s owning chunk. The generator restores those records when their band is activated. Periodic cleanup also stores out-of-range items behind the anchor and removes other loose non-monster entities.
+- [ChunkLayout](../../world/terrain/chunk_layout.gd) maps world positions to signed `Vector2i` keys. The column increases along X, the row along −Z. Each entry in `active_chunks` has a key, a world XZ rectangle and a node. Highway column zero spans the terrain width. Its row supplies the original band number for all highway rolls.
+- `WorldGenerator._process` uses the player position or the indoor POI’s `stream_anchor`. The highway keeps `chunks_behind` and `chunks_ahead` from the profile in [main_world.tscn](../../world/main_world.tscn). The [grid playground](../../tests/playgrounds/grid_streaming_playground.tscn) uses a square window with the same streamer.
+- The streamer tracks all initial builds. During travel it starts one missing chunk at a time. It prioritizes the current cell and protected ground, then the regular window and finally distant encounter previews. In the square layout, velocity and the time until the visibility circle reaches each rectangle determine the next build. Each frame drops stale requests and updates priorities. An in-flight build can finish safely before retirement.
+- `protected_keys` covers occupied sites with a one-cell margin, the RV footprint, and nearby giants with their neighbours. A square-grid fog preview reserves a connected approach to the candidate. Pursuit retains the corridor until the giant leaves its active range. Preview-only chunks defer ordinary spawns.
+- Completed scenery limits visibility at the nearest exposed boundary, including diagonal gaps. Distant loaded islands cannot bridge missing cells. `retire_chunk` waits for both navigation layers.
+- Retiring a chunk transfers loose items and items fixed to its supports to `dormant_items`. Mounted chains follow the root support’s owning chunk. Activation restores the records once. Highway cleanup also stores out-of-range items behind the anchor and removes other loose non-monster entities.
 - Every half second, cleanup checks monsters by current position. Slender Speaker uses horizontal distance and `SlenderSpeakerSpawns.ACTIVE_DISTANCE`. Other outdoor monsters use longitudinal separation and `RoadSpawns.SAFE_DISTANCE`.
 - Loaded walk-in site bounds exempt items and ordinary monsters from periodic cleanup. When the owning chunk retires, the site's own snapshot logic takes over.
 - Background terrain (`_refresh_horizon`) is generated outward from the preloading window's forefront, and further ahead chunks are loaded when driving into them. Background terrain has no collision.
@@ -131,7 +132,7 @@ Scenery only has appearance and collision, no resources or enemies:
 
 ### Things that are generated only once
 
-- `generated_bands` records populated chunks. The `skip_actors` flag prevents repeat road actor spawns. Walk-in site loot uses its own `outdoor_sites` ledger to restore remaining contents. A new site with a bulky salvage marker that reaches another band activates once that band’s collision is available. The streamer retains those support bands while the owner is in the regular streaming window.
+- `generated_keys` records populated chunks. The `skip_actors` flag prevents repeat road actor spawns. Walk-in site loot uses its own `outdoor_sites` ledger to restore remaining contents. A new site with a bulky salvage marker that reaches another band activates once that band’s collision is available. The streamer retains those support bands while the owner is in the regular streaming window.
 - Road monsters and oil barrels are generated after navigation is published (`_spawn_road_monsters`), each chunk only does it once, and navigation re-baking will not regenerate them.
 - Oil barrel IDs are composed of generation version, seed, chunk and sequence number, so they are recognized as the same oil barrel when saving and reloading.
 - Saving is not allowed until navigation is published, otherwise it would save 'visited' but miss the monsters that are about to be generated, see [saves](saves.md).
@@ -140,7 +141,7 @@ Scenery only has appearance and collision, no resources or enemies:
 ### Navigation
 
 - Each chunk bakes two navigation grids: one for general monsters, and one for Slender Speaker (independent navigation map `giant_navigation_map`). Both grids are published before `navigation_ready` is established.
-- Baking sources are static collision, and adds trees, bridges and site obstacles near the seams of adjacent chunks. These data come from a shared generation plan, and do not depend on whether neighboring chunks are loaded.
+- Both navigation maps clip the ground halo to a common voxel lattice. Square tiles read height samples and tree plans on all four sides and corners, including unloaded neighbours. Highway tiles also read bridge and site plans. The highway uses a triangle collider and square tiles use the sampled height map.
 - Breakable shrubs and light scenery are baked in `TreeImpact.SHRUB_LAYER`, and not included in navigation baking. RV adds this layer separately into its own collision mask.
 - After a forest trunk falls, its owning chunk and any affected seam neighbour drop that tree's triangles from their cached navigation source. The same 0.35-second timer coalesces impacts before both navigation layers bake in the background. A rebuild without a known tree ID captures static collision and seam geometry again.
 
@@ -158,7 +159,7 @@ Scenery only has appearance and collision, no resources or enemies:
 - Determine collision in `TreeImpact.hit`: Check for actual physical contact with RV, requiring both horizontal speed and approach speed towards the contact surface to be sufficiently large, and the contact surface not being upward or downward.
 - Implement breakable targets `vehicle_tree_impact` and `vehicle_tree_is_broken`. Tree trunks are shared collision bodies of [ForestScenery](../../world/terrain/forest_scenery.gd), identified by shape index for individual trees. Light-weight scenery is [BreakableProps](../../world/scatter/breakable_props.gd), only colliding with RV.
 - RV processing is handled in [rv/chassis.gd](../../rv/chassis.gd): first process all knocked-over targets, then determine if the remaining contacts are actually blocking the vehicle. Knocked-over targets are not considered as blocking. Each newly knocked-over target is only calculated once for speed loss and damage, and multiple contacts with the same target are not recalculated. Vehicle damage rules are seen in [rv](rv.md).
-- Knocked-over state is stored in `WorldGenerator.destroyed_trees`, `WorldField` shares the same data. Key format is generated by `TreeImpact.forest_id`, `shrub_id`, `roadside_id`: Trees and shrubs use block and generation index, roadside scenery use position.
+- Knocked-over state is stored in `WorldGenerator.destroyed_trees`, `WorldField` shares the same data. Key format is generated by `TreeImpact.forest_id`, `shrub_id`, `roadside_id`: Trees and shrubs use column, row and generation index, roadside scenery use position.
 - This ledger is independent of the breakable forest cache (`WorldField.forest_cache`). Forest position planning does not refer to the ledger, skipping knocked-over trees when creating nodes, so trees not knocked over retain their position and appearance.
 - Save the entire ledger in the save file, verify during load (`TreeImpact.valid_ledger`).
 - Fall effect is generated by [TreeFall](../../world/terrain/tree_fall.gd): Leave stumps, cut tree trunks into physics-enabled logs, leaves scatter into small clusters on the ground. Fragments are collected after a period of time or when leaving the view (size and time see constants at `TreeFall` start), released with block unload, not saved in the file.

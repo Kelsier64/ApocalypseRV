@@ -27,7 +27,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 
 | Core tests | Main purpose |
 |---|---|
-| [worldgen_baseline](test_worldgen_baseline.gd) | [Fixed-seed v20 generation samples](../docs/guides/worldgen-baselines.md) for forests, scatter, terrain, atmosphere and sites |
+| [worldgen_baseline](test_worldgen_baseline.gd) | [Fixed-seed v20 generation samples](../docs/guides/worldgen-baselines.md) for forests, scatter, terrain, atmosphere, sites and road events |
 | [item_catalog](test_item_catalog.gd) | Item names, scene whitelist, icons, recipes, food and loot consistency |
 | [item_player](test_item_player.gd), [item_persistence](test_item_persistence.gd) | Production player pickup and placement, item IDs and ownership, and persistence |
 | [body_recovery](test_body_recovery.gd) | Revival through fabrication, bodies in underground facilities, queues, insufficient materials, and cancellation when work stops |
@@ -54,6 +54,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [crawler_encounter](test_crawler_encounter.gd) | Reverse Crawler scheduling across three nights and midnight, shared daytime fog chance, sky brightness threshold, open and woodland crossings, retries after missed encounters, close-range pursuit, wall occlusion, and lethal contact |
 | [orientation_departure](test_orientation_departure.gd) | Updated reception, complete repair transactions, wheel-driven departure, garage closure, and loading |
 | [checkpoint_failures](test_checkpoint_failures.gd), [poi_transition_persistence](test_poi_transition_persistence.gd) | Save failures and instance transition ownership. Checkpoints accept only the current world generation (`WorldProfile.CURRENT_GENERATION`), verify current tutorial and retry entries, and reject earlier versions. Covers fixed-seed and area layouts for the Megashelter, routing by profile, entry and exit, seeded rerolls for timed apparitions, persistence of preplaced apparitions and remaining loose items, and full checkpoint disk round trips |
+| [grid_streaming](test_grid_streaming.gd) | Signed tile ownership, four sides and corners on both navigation maps, off-screen giant pursuit, retirement, dormancy and return |
 | [streaming_generation](test_streaming_generation.gd) | Current frame-sliced generation and collision consistency, 12 km routes and terrain contracts across four seeds, sharp bends and sustained climbs and descents, fixed road fingerprint and independent appearance domain, full-width river bridge support, and standard and giant navigation across summit chunks |
 | [world_contracts](test_world_contracts.gd) | World detail, off-road sites, building placement, [building kit](support/building_kit_contracts.gd) (no floating or intersecting parts in the reference building, openings and intersections, collision consistency, door and stair traversal, and blocking at stair sides), and Megashelter exterior sampling |
 | [world_terrain](test_world_terrain.gd) | v14 terrain and forest generation, a frozen 12 km road fingerprint (quantized to 1 cm so Windows and macOS agree), fog appearance, visibility during loading, natural weather RNG and save isolation, and [wind](support/wind_contracts.gd) determinism, save/load, a calm first segment, and dust ordering |
