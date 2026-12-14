@@ -79,7 +79,7 @@ If ungenerated terrain is within the player's visible range, fog immediately clo
 ### Rain
 
 - Rain follows the camera, divided into near and far layers, tilting with the wind: the more wind, the more tilted, and during gusts, the rain curtain slowly sways. Rain does not fall where there is a roof: buildings, terrain, and the RV's roof will block rain, and rain will fall into the vehicle where the roof is removed.
-- Water splashes where rain hits. The sound of rain is two stereo recordings of light and heavy rain, cross-fading based on the amount of rain. When there is overhead cover, the sound of rain becomes muffled.
+- Splashes mark rain impacts. [WeatherRain](../../world/weather_rain.gd) crossfades two stereo rain loops with intensity, then lowers the level and cutoff under cover. A vertical probe starts at the active camera, so the driver's ears and crouched ears stay under a low roof. The [RV audio playground](../../tests/playgrounds/rv_audio_playground.tscn) uses the same roof test and mix.
 - Heavy rain darkens sunlight. Occasional lightning briefly lights the sky, haze and ground. More distant strikes produce a dimmer flash and a later, quieter thunder roll. Thunder shares the rain bus and shelter sample.
 - [WeatherThunder](../../world/weather_thunder.gd) spaces strikes in elapsed play time using its own seeded generator. A roll already in flight finishes when the rain eases.
 - Players cannot see rain inside indoor copies, only hear a faint sound of rain. The weather outside changes normally.
@@ -126,10 +126,12 @@ Press Esc to open, divided into four pages:
 |---|---|
 | Video | Image settings, 3D resolution, anti-aliasing, shadow quality, fog quality. Windowed or full screen, vertical sync, frame rate limit. Retro tones, saturation, display calibration |
 | Controls | Mouse sensitivity, invert Y-axis, field of view for walking and driving |
-| Audio | Main volume, music, sound effects, environmental sound. Warning sounds, radio, interface feedback inside the world, and the player's own tinnitus follow sound effects, rain sound and outdoor environmental sound follow environmental sound. Broadcast Captions are off by default, and when turned on, display subtitles for manager broadcasts, rules see [Interior Dispatch Speaker](rv.md#onboard-dispatch-speaker). |
+| Audio | Master Volume adjusts the whole mix. Music Volume controls the brief musical cues. Effects Volume controls gameplay sounds, radio, interface feedback and tinnitus. Ambience Volume controls outdoor ambience, weather and room tone. [Broadcast Captions](rv.md#onboard-dispatch-speaker) are off by default. |
 | Key Bindings | Key bindings (only viewable, not modifiable) |
 
-The Playground has a fifth page, displayed first when opening the menu. Official games do not have this page, see [Playground Guide](../guides/playgrounds.md).
+The [audio bus layout](../../default_bus_layout.tres) limits the final mix to −1 dBFS to leave headroom when loud sounds overlap. See [audio assets and routing](../../assets/audio/README.md#mix) for the individual buses.
+
+Playgrounds open on an extra settings page with controls for that scene. See the [Playground Guide](../guides/playgrounds.md).
 
 - **Quality Preset.** Game Default, Low (Faster), Medium (Balanced), High (Sharper), and Custom. A preset changes 3D resolution, anti-aliasing, shadows, and fog. Manually changing one of those settings marks the preset Custom.
 - **3D Resolution.** Automatic scales the outdoor scene and uses native scale indoors. Custom Scale sets the same scale in both contexts.

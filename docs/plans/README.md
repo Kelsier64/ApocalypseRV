@@ -9,7 +9,6 @@
 | 計畫 | 狀態 | 剩餘工作 |
 |---|---|---|
 | [RV 擬真操控、翻車與車損](rv-handling-rollover.md) | 首版已實作並合回 main，等待人工驗收 | 輪胎、傳動、部位車損、乘員與跳車傷害、兩段千斤頂救援的試玩手感與聽感 |
-| [音效系統重做](audio-overhaul.md) | 階段 1–4 完成並已試聽；階段 5 的怪物聲音、玩家腳步與環境音完成並已在試聽場驗收 | 操作聲、身體狀態與短配樂已接上，待試聽驗收 |
 | [世界生成重構](world-generation-overhaul.md) | 依世界座標生成的無限平面：地區、地形、地點、路、細節。已建立公路世界的[固定種子樣本、俯視地圖與效能基準](../guides/worldgen-baselines.md)；新世界先在試玩場開發，第 5 階段切換正式世界。每階段一個 worktree 加 PR | 第 1 階段二維區塊到第 9 階段新生態區與湖泊 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 7 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
@@ -23,7 +22,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
-| 操作音效與短配樂 | 在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)選 Supplies，從 Esc → Playground 比較三段短配樂、疲勞與低血量、廣播插話與 actions 事件。實際搜刮時檢查落地材質、收納、進食、照明、介面與製造台回饋。聽開車與追逐時能否辨認怪物，並在地堡聽風扇啟停和持續音。 |
+| 操作音效與短配樂 | 已透過 Godot 混音錄音試聽。用實際耳機和喇叭在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)的 `Supplies` 比較換物、進食、包紮、落地和心跳，從 Esc → Playground 觸發短配樂。切到 `Driver seat`，大雨時拉高轉速，聽左、右兩側的遠方預警。實際遊玩時確認車庫門、維修中斷和地堡回音。見[聲音與混音說明](../../assets/audio/README.md)。 |
 | 製造台步進馬達與走線 | 在[列印試玩場](../../tests/playgrounds/crafting_station_playground.tscn)試印身體、千斤頂和繃帶。觀察外框、空移和顯影高度，聽直線定音、升降換音與停機靜音。 |
 | 分解機進料 | 在[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)選 Recycler intake，分別試投廢金屬和油桶，再按 Toss a batch 連投。觀察上層廢料在下層捲入後是否自然落下，每件是否都從落點接續捲入。 |
 | O6 拍攝補光 | 在[拍攝面板](../guides/promo-capture.md#time-and-weather)調整 Fill light，試拍 Reverse Crawler 穿越，確認樹林暗部與手電筒光束的明暗符合鏡頭需求。 |
