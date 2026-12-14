@@ -18,7 +18,7 @@ func run() -> void:
 		quit(1)
 		return
 	var actual := {}
-	var failed := false
+	var failed := not road_events("--record-events" in OS.get_cmdline_user_args())
 	for seed_value: int in BANDS:
 		var field := WorldField.new(seed_value)
 		for band: int in BANDS[seed_value]:
@@ -121,3 +121,34 @@ func capture(field: WorldField, band: int) -> Dictionary:
 	result.dust = records.duplicate()
 	chunk.free()
 	return result
+
+# Separate recorder so road tests can never refresh the original terrain fixture.
+func road_events(record: bool) -> bool:
+	const EVENTS := "res://tests/support/road_events_v20.json"
+	var field := WorldField.new(42)
+	var actual := {}
+	# Opening exclusion, bridge approaches, empty rolls, mixed and multi-wreck rolls.
+	for band in [0, 2, 3, 6, 7, 8, 13, 18, 22, 25, 58, 59, 62, 63]:
+		var plan := RoadSpawns.plan(field, band)
+		var sample := {"blocked": plan.blocked, "monsters": []}
+		for kind in ["wrecks", "strips", "barrels"]:
+			sample[kind] = []
+			for entry: Dictionary in plan[kind]:
+				sample[kind].append([entry.get("scene", kind), pose(entry.transform)])
+		for i in plan.monsters.size():
+			sample.monsters.append([plan.monster_scenes[i], vec(plan.monsters[i]), roundi(plan.monster_yaws[i] * 100)])
+		actual[str(band)] = sample
+	if record:
+		var file := FileAccess.open(EVENTS, FileAccess.WRITE)
+		if file == null: return false
+		file.store_line(JSON.stringify(actual, "\t"))
+		return true
+	var expected: Variant = JSON.parse_string(FileAccess.get_file_as_string(EVENTS))
+	if not expected is Dictionary or actual.size() != expected.size():
+		push_error("FAIL: road event fixture missing or incomplete")
+		return false
+	for key in actual:
+		if JSON.parse_string(JSON.stringify(actual[key])) != expected.get(key):
+			push_error("FAIL: road events seed 42 band " + key)
+			return false
+	return true
