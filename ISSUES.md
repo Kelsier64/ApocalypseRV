@@ -10,6 +10,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
+## Intermittent Jolt Job Limit Warning During Item Persistence
+
+- **Symptom.** Godot reports that Jolt has reached its job limit and waits for a job slot after the first terrain build. The test still passes.
+- **Reproduction.** On Windows with Godot 4.7.2 at `1ab909ba`, run `uv run scripts/test.py --keep-going` and inspect the log for [test_item_persistence.gd](tests/test_item_persistence.gd). Its walk-in fixture streams band 3 with seed 42. The warning is intermittent.
+- **Tried.** The next item persistence test passed without the warning. Earlier selected-run logs at `31579729` and `1ae6e5c8` contain the same warning at the same point.
+- **Unknown.** Which physics work exhausts the job pool, whether the wait affects frame time and whether it occurs during ordinary gameplay.
+
 ## F9 Preparation Can Block a Frame for Several Seconds
 
 - **Symptom.** A successful F9 replacement in the production world can block a frame for several seconds before the destination becomes playable.
