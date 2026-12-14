@@ -117,7 +117,8 @@ func _process(delta: float) -> void:
 		for required: Array in entry.node.walk_in_support_keys.values():
 			for key: Vector2i in required:
 				if key not in pinned: pinned.append(key)
-	var previews := _preview_keys(anchor, current) if not restoring_entities else []
+	var previews: Array[Vector2i] = []
+	if not restoring_entities: previews = _preview_keys(anchor, current)
 	_wanted.clear()
 	for key in pinned + window + previews: _wanted[key] = true
 	for key in queued.keys():

@@ -57,6 +57,12 @@ func run() -> void:
 		generator.player = anchor
 		generator.layout.radius = 1
 		world.add_child(generator)
+		# Rendered highway measurements suppress actors throughout streaming.
+		# Exercise that branch here as well, without requiring a renderer.
+		generator.restoring_entities = true
+		generator._process(0.0)
+		check(generator._wanted.size() == generator.active_chunks.size(), "Restore mode retains the full window without encounter previews")
+		generator.restoring_entities = false
 		if await Wait.generator_idle(self, generator):
 			for map: RID in [world.get_world_3d().navigation_map, generator.giant_navigation_map]:
 				for step in layout.neighbours(Vector2i.ZERO):
