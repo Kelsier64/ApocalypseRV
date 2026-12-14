@@ -31,7 +31,7 @@ At the tutorial base, preparation continues until the gate is fully open and the
 
 ### Reception Room
 
-1. Interact with the docked terminal and press Enter to boot it. The duration is `DURATION` in [training_terminal_boot.gd](../../equipment/training_terminal_boot.gd).
+1. Interact with the docked terminal and press Enter to boot it. The duration is `DURATION` in [training_terminal_boot.gd](../../equipment/training_terminal_boot.gd). A click from the terminal confirms startup has finished.
 2. After powering on, long press F to remove the terminal and put it in the backpack. It cannot be removed before powering on.
 3. Once the terminal is in the backpack, the inner door to the warehouse opens.
 4. Bring the terminal into the workshop. The controller advances to the workshop guide when the player body enters the workshop after the designated terminal pickup has been recorded.
@@ -66,6 +66,8 @@ The guide lists ten preparations (replace battery, repair engine, install disass
 The guide records optional work. The departure sensor checks the original RV's approach after workshop entry or a tutorial skip. Driving still depends on the normal RV power, engine, and fuel systems.
 
 ### Departure
+
+The [garage gate](../../world/starting_shelter/garage_gate.gd) engages the mechanism when the leaves start or reverse. Both leaves share one motor above the opening. They play a stop only on reaching an endpoint. The musical accent waits for the final seal, so an obstruction can reopen the gate without repeating the music. Restoring a saved pose or loading a chunk is silent.
 
 - The door is sensor-activated. Drive the original RV toward the door, with the front facing the door, and continue forward slightly on the lane in front of the door, and the door will open. The threshold is shown by `OrientationController`'s `DEPARTURE_TRAVEL` and `DEPARTURE_MOTION_SECONDS`.
 - A stationary vehicle's suspension movement does not count as forward movement. Using a different vehicle also does not count. The sensor only recognizes the original RV.

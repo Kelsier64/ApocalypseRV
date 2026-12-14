@@ -28,7 +28,7 @@ Backpack and equipment follow the player. Respawn restores all limbs, health, st
 
 ### Injury Feedback
 
-[Body audio](../../player/body_audio.gd) plays short breaths as stamina falls and during exhaustion. A nonfatal hit interrupts the breath. Below 30% health, a separate pulse accelerates as health falls. These sounds follow the active walking or driving view and stop during sleep or death.
+[Body audio](../../player/body_audio.gd) follows the active walking or seated camera. Exertion builds and recedes gradually. Four slower breaths give way to three short bursts of panting at high effort. A nonfatal hit interrupts breathing with one of three pain reactions. Consecutive reactions and breaths avoid the previous take. Below 30% health a separate pulse accelerates as health drops. Sleep, death and a change to a different listener silence both the voice and pulse.
 
 General hit, car crash, eject, explosion, grab bite and hunger damage share the player-side damage calculation. Sudden damage adjusts the darkening, blur and recovery time continuously based on the proportion of actual damage taken to maximum health. New limb loss increases the minimum effect intensity. Light injuries start with peripheral blur, when reaching full black threshold, first keep a moment of impact image, then enter black screen and ringing. Full black lasts about 0.15–0.40 seconds, brightness comes back first, then focus on the center, the heaviest visual recovery takes about 3.2 seconds, near explosion ringing lasts longer. When recovering, if another effective hit is taken, continue with the same full black and deepen blur or extend ringing.
 
@@ -50,7 +50,7 @@ The required `player.body` field (v1, five booleans indicating which parts are i
 
 ### Footsteps
 
-Walking takes about two meters per step, sprinting steps are longer, sound is 4 dB louder, crouching steps are shorter, 9 dB quieter. When landing from the air for more than 0.3 seconds, add a sound 5 dB louder. Crawling, climbing, flying, sitting and in the menu have no footsteps sound.
+Walking, sprinting and crouching use different stride lengths and levels. A successful jump pushes off the surface underfoot. Landing after more than 0.3 seconds in the air adds one heavier step. Crawling drags fabric with distance travelled. Climbing sounds at the rung as the player moves relative to the ladder. A moving vehicle alone cannot trigger either contact. Sitting, flying and menu input produce no steps.
 
 The material underfoot determines the recording: highways are asphalt, road shoulders about 2 m and gravel areas are gravel, dirt roads, steep slopes and rocky areas are soil, other ground is grass. RV cabin is wooden floor, roof and exterior tread are metal sheet. Other floors, such as buildings, bunkers and indoors, are all concrete.
 

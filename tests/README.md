@@ -39,7 +39,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [promo_trailer](test_promo_trailer.gd) | T1–T6 staging, narration and camera cues, giant encounters, and crash-to-cabin continuity |
 | [rv_structure_modules](test_rv_structure_modules.gd), [rv_braking](test_rv_braking.gd) | Body structure and support, and braking on the actual tires |
 | [rv_handling](test_rv_handling.gd), [rv_rollover](test_rv_rollover.gd) | Combined tire forces, slip on asphalt, side-slope rollovers, roof damage, and leaving the seat upside down |
-| [rv_audio](test_rv_audio.gd) | Sound events, Sfx source pooling, cooldown and POI worlds, RNG isolation, two-way cabin sound isolation, inline-six bus RPM and load mixing, gear shifts, parking brake and layered impact recordings, road noise, monster footstep timing against gait contacts, player floor classification and footsteps, occasional ambient sound selection, timing and distance, indoor sounds, and hum |
+| [rv_audio](test_rv_audio.gd) | Sound events, voice limits and priority, repeat selection, cooldown, POI listener and echo isolation, audio sliders, engine layers, shifts, cabin cover, rain, weather and room tone, vehicle contacts, garage gate motion, monster and player gaits, jumping, crawling, breathing and injury feedback |
 | [rv_crash_injury](test_rv_crash_injury.gd), [recovery_jack](test_recovery_jack.gd) | Occupant injuries, event deduplication, fixed-seed dismemberment, upside-down snapshots, and two-stage jack recovery |
 | [moving_rv_climbing](test_moving_rv_climbing.gd) | Player and Raker climbing on a moving RV |
 | [bunker_raker_sight](test_bunker_raker_sight.gd) | Indoor target occlusion, last-seen search, reacquisition, chase range, and outdoor distance-only detection |

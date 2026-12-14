@@ -39,7 +39,8 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 - Press E to pick up a loose item and G to throw the selected held item.
 - Pickup, release, slot changes and storage transfers sound on success. Thrown items and props released from mounts [track contacts](../../props/item_contact_audio.gd) for soft, hard or metal impacts. Motion relative to the touched surface drives rolling and scraping.
-- Flashlights click, lightsticks snap and lit flares hiss while held or dropped. Food, coffee, bandages, kits and pills play their cues when consumed.
+- Eating, drinking, applying a bandage, using the first aid kit and taking pills each play a distinct cue after [consumption](../../player/player_consumables.gd) succeeds. Interrupted holds stay silent.
+- Flashlights click, lightsticks snap and lit flares hiss while held or dropped.
 - Pickup requires normal gameplay control, a free slot, and one usable arm for a small item or two for a large item. A second large item or an item already claimed for processing cannot be picked up.
 - Aim at a fixed item and hold F for two seconds to detach and pick it up. The same pickup checks apply.
 
