@@ -16,9 +16,8 @@ func _setup(world) -> String:
 
 func prepare(world) -> bool:
 	inside = world.get_node("PoiInstances").interior
-	inside.get_node("BlackApparitionEncounter").set_physics_process(false)
 	for entity in inside.entities.get_children():
-		if entity is Monster: entity.queue_free()
+		if entity is Monster or entity is BlackApparition: entity.queue_free()
 	if _setup(world) == "floor_overlook":
 		floor_index = int(world.shot.get("floor", 0))
 		for room in inside.rooms:
@@ -40,7 +39,7 @@ func prepare(world) -> bool:
 	world.actor.add_item(ItemNames.FLASHLIGHT, false, FLASHLIGHT)
 	if _setup(world) == "engine_cargo":
 		for entity in inside.entities.get_children():
-			if entity.get_meta("bunker_actor_id", "") != inside.content.cargo_id or not entity is Item: continue
+			if not entity is Item or entity.persistent_id != inside.content.cargo_id: continue
 			world.subject = entity
 			# Start on the connected corridor side of the cargo.
 			for i in inside.rooms.size():
@@ -66,14 +65,14 @@ func prepare(world) -> bool:
 	var side := toward.cross(Vector3.UP)
 	match _setup(world):
 		"sweep":
-			var cache := BunkerContent.CACHE.instantiate() as BunkerCache
+			var cache := preload("res://world/instances/bunker_cache.tscn").instantiate() as BunkerCache
 			var rng := RandomNumberGenerator.new()
 			rng.seed = int(inside.layout.seed)
 			cache.cache_id = "promo-b1"
 			cache.position = inside.navigation.to_local(mark)
 			cache.rotation.y = atan2(toward.x, toward.z)
 			inside.navigation.add_child(cache)
-			var table := load(BunkerContent.SUPPLIES[1]) as LootTable
+			var table := inside.profile.content_rules.loot_tables[1]
 			cache.stock(table.roll(rng), "promo-b1-supply")
 			world.staged.append(cache)
 			world.spawn(SCRAP, mark - toward * 1.25 + Vector3.UP * 0.17, inside.entities, true)

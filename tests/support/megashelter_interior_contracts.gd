@@ -106,8 +106,8 @@ static func _visit(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, 
 			break
 		check.call(services, "Circuit Board Rack appears on the Megashelter services room floor")
 	var loose_count: int = first.actors.size() - racks
-	check.call(loose_count >= 2 and loose_count <= 4 and first.caches.size() == 1 and racks <= 1,
-		"Fresh megashelter contains two-to-four loose supplies, one cache and at most one services rack")
+	check.call(loose_count >= 4 and loose_count <= 6 and not first.has("caches") and racks <= 1,
+		"Fresh megashelter contains four-to-six loose supplies and at most one services rack")
 	check.call(CheckpointSchema.poi_error({site.id: first}).is_empty(), "Checkpoint schema accepts a complete megashelter snapshot")
 	var rejected := first.duplicate(true)
 	rejected.layout.profile = "unknown"
@@ -122,33 +122,29 @@ static func _visit(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, 
 	mismatch.free()
 	for actor: Dictionary in first.actors:
 		check.call(actor.kind == "item" and actor.scene != "res://props/engine_upgraded.tscn", "Fresh megashelter has no enemies or upgraded-engine reward")
-	for cache_state: Dictionary in first.caches:
-		check.call(cache_state.remaining[0].scene in FoodCatalog.SCENES, "Megashelter always has a ration in the cache")
-		for item: Dictionary in cache_state.remaining:
-			check.call(item.scene != "res://props/engine_upgraded.tscn", "Megashelter cache excludes the bunker engine objective")
-	if room.entities.get_child_count() == 0 or room.caches.size() != 1: return
-	var loose := room.entities.get_child(0) as Item
+	var supplies := room.entities.get_children().filter(func(actor): return actor is Item and ":guaranteed:" in actor.persistent_id)
+	check.call(supplies.size() == 2 and supplies[0].scene_file_path in FoodCatalog.SCENES,
+		"Megashelter places the guaranteed ration and general supply as loose items")
+	check.call(room.has_node("BlackApparitionEncounter"), "Megashelter retains the timed apparition")
+	if supplies.size() != 2: return
+	var loose := supplies[0] as Item
 	check.call(loose != null, "Fresh loose megashelter content is a real Item")
 	if loose == null: return
 	var picked_id := loose.persistent_id
 	loose.interact(player)
 	await tree.process_frame
 	check.call(player.inventory.items.any(func(item): return item.state.id == picked_id), "Loose megashelter supply is picked up through Item interaction")
-	var cache := room.caches[0] as BunkerCache
-	check.call(is_zero_approx(cache.get_node("Visuals/LidPivot").rotation.x), "Unsearched cache keeps its physical lid closed without a status label")
-	player.global_position = cache.global_position + Vector3(0, 0, 1.5)
-	var cache_count := cache.remaining.size()
-	cache.interact_hold(player)
-	check.call(cache.searched and cache.remaining.size() == cache_count - 1, "Real cache search transfers exactly one supply")
-	check.call(is_equal_approx(cache.get_node("Visuals/LidPivot").rotation.x, -1.15), "Searching opens the physical cache lid without a status label")
+	var supply_id: String = supplies[1].persistent_id
+	supplies[1].interact(player)
+	await tree.process_frame
+	check.call(player.inventory.items.back().state.id == supply_id, "Guaranteed general supply can be picked up")
 	# Exercise the production drop path, then freeze the prop to isolate persistence.
-	var cache_item_id: String = player.inventory.items.back().state.id
 	player._set_active_slot(player.inventory.items.size() - 1)
 	player.drop_item()
 	var dropped: Item
 	for actor in room.entities.get_children():
-		if actor is Item and actor.persistent_id == cache_item_id: dropped = actor
-	check.call(dropped != null, "Cache supply drops into the interior entity domain")
+		if actor is Item and actor.persistent_id == supply_id: dropped = actor
+	check.call(dropped != null, "Guaranteed supply drops into the interior entity domain")
 	if dropped != null:
 		dropped.freeze = true
 		dropped.linear_velocity = Vector3.ZERO
@@ -163,18 +159,17 @@ static func _visit(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, 
 	room = manager.interior
 	var revisited := room.snapshot()
 	check.call(room.layout == original_layout and room.explored == committed.explored, "Revisit preserves the authoritative layout and explored rooms")
-	check.call(revisited.caches == committed.caches, "Revisit preserves searched cache contents without refill")
 	var ids: Array[String] = []
 	for actor: Dictionary in revisited.actors: ids.append(str(actor.state.id))
-	check.call(ids.size() == committed.actors.size() and cache_item_id in ids and picked_id not in ids, "Revisit restores the loose drop once and never respawns the picked supply")
+	check.call(ids.size() == committed.actors.size() and supply_id in ids and picked_id not in ids, "Revisit restores the loose drop once and never respawns the picked supply")
 	var saved_drop: Dictionary = {}
 	var restored_drop: Dictionary = {}
 	for actor: Dictionary in committed.actors:
-		if actor.state.id == cache_item_id: saved_drop = actor
+		if actor.state.id == supply_id: saved_drop = actor
 	for actor: Dictionary in revisited.actors:
-		if actor.state.id == cache_item_id: restored_drop = actor
+		if actor.state.id == supply_id: restored_drop = actor
 	check.call(not saved_drop.is_empty() and restored_drop == saved_drop, "Revisited loose drop retains its exact Item, transform and physics state")
-	check.call(CheckpointSchema.poi_error({site.id: revisited}).is_empty(), "Revisited cache/drop snapshot remains valid")
+	check.call(CheckpointSchema.poi_error({site.id: revisited}).is_empty(), "Revisited supply/drop snapshot remains valid")
 	await manager.leave()
 	building.queue_free()
 

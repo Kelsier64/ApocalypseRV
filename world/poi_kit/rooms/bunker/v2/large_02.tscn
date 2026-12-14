@@ -14,9 +14,6 @@
 
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/lamp.tres" id="lamp"]
 
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/barrel.tscn" id="p_barrel"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/switchgear_graybox.tscn" id="p_switchgear_graybox"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/utility_table.tscn" id="p_utility_table"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/soot.tres" id="v_soot"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/hazard.tres" id="v_hazard"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/aggregate.tres" id="ab_aggregate"]
@@ -640,22 +637,6 @@ mesh = ExtResource("conduit_elbow")
 position = Vector3(-3.35, 0.009, 0)
 mesh = SubResource("v2_13")
 material_override = ExtResource("v_hazard")
-
-[node name="utility_table_0" parent="Furnishings" instance=ExtResource("p_utility_table")]
-position = Vector3(-3.63, 0, -1.75)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="utility_table_1" parent="Furnishings" instance=ExtResource("p_utility_table")]
-position = Vector3(-3.63, 0, 1.75)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="switchgear_graybox_2" parent="Furnishings" instance=ExtResource("p_switchgear_graybox")]
-position = Vector3(3.9, 0, -4.5)
-rotation = Vector3(0, -1.5708, 0)
-
-[node name="barrel_3" parent="Furnishings" instance=ExtResource("p_barrel")]
-position = Vector3(-3.85, 0, 4.9)
-rotation = Vector3(0, 0, 0)
 
 [node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(-4.234, 1.25, -4.7)

@@ -39,6 +39,7 @@
 
 [resource]
 script = ExtResource("1")
+content_rules_path = "res://world/instances/catalog/bunker/content.tres"
 reverb = ExtResource("reverb")
 min_rooms = 30
 max_rooms = 60

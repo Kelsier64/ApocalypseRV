@@ -7,6 +7,7 @@ extends Node
 
 const Kind := FootstepSurface.Kind
 const EVENTS := {
+	Kind.WATER: preload("res://assets/audio/events/player/step_water.tres"),
 	Kind.ASPHALT: preload("res://assets/audio/events/player/step_asphalt.tres"),
 	Kind.GRAVEL: preload("res://assets/audio/events/player/step_gravel.tres"),
 	Kind.DIRT: preload("res://assets/audio/events/player/step_dirt.tres"),
@@ -90,11 +91,14 @@ func gait() -> StringName:
 func step(gain_db := 0.0) -> bool:
 	var hit := _floor()
 	if hit.is_empty(): return false
-	last_surface = FootstepSurface.classify(hit.collider, hit.position, hit.normal)
+	last_surface = Kind.WATER if player.standing_water() != null else FootstepSurface.classify(hit.collider, hit.position, hit.normal)
 	last_gain_db = gain_db
 	steps_taken += 1
 	# Ankle height, so a step on the cabin floor sits inside the cabin box and routes to Cabin.
 	var at: Vector3 = hit.position + Vector3.UP * SOURCE_HEIGHT
+	if player.get(&"sprinting") and not player.call(&"is_crouching"):
+		var indoor_noise := IndoorNoise.at(player)
+		if indoor_noise != null: indoor_noise.emit_noise(at, indoor_noise.rules.running_loudness)
 	return get_node("/root/Sfx").play(EVENTS[last_surface], player, player.to_local(at), gain_db)
 
 

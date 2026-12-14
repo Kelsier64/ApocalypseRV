@@ -9,6 +9,11 @@ const MAX_SUPPORTED_ROOMS := 60
 @export var max_rooms := 60
 @export var floor_spacing := 4.5
 @export var max_floors := 3
+# Resolve content after profile load; its scenes can reference the profile.
+@export_file("*.tres") var content_rules_path: String
+var content_rules: InteriorContentRules:
+	get:
+		return load(content_rules_path) as InteriorContentRules if not content_rules_path.is_empty() else null
 ## Room sound for every world sound while the player is inside: one of the
 ## presets in assets/audio/rooms/ (small_room, corridor, hall).
 @export var reverb: AudioEffectReverb

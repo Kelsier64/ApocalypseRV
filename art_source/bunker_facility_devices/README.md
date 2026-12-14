@@ -9,6 +9,14 @@
 | 終端螢幕 | 弧面玻璃藏在雙層邊框後方。`Display` 使用場景內的螢幕材質，亮房與暗房沿用各自的發光設定。 |
 | 漏水管 | 兩段法蘭夾住墊圈，管鞍固定在背板上。`Collar` 的開口束帶可以上下移動；`Clamp` 的 U 形管夾在落地時平放。 |
 
+## Environmental hazards
+
+Run the Blender builder and Godot packer below with `-- steam_pipe broken_cable hanging_wire collapse` to rebuild the four hazards. The cable export includes the shallow pool and contact ripples. The pipe and broken concrete use their authored mesh for static collision. Electrical housings have box collision and the exposed leads use contact damage. Run `python art_source/bunker_facility_devices/hazard_audio.py` to regenerate the five original mono spot effects.
+
+## Standby generator
+
+The floor unit shares the junction box enamel, cast iron and zinc finishes. Its runner-mounted tray supports the engine, finned alternator, battery hatch and tank. To rebuild only this unit, pass `-- generator` as the final arguments to Blender and to the Godot pack script. The packer writes the standby generator mesh and collision in the same directories as the wall devices.
+
 ## 重建順序
 
 從專案根目錄依序執行以下命令。`$godot` 指向專案指定版本的執行檔。
@@ -21,6 +29,6 @@ Start-Process $godot -ArgumentList '--headless --path . --import' -WindowStyle H
 Start-Process $godot -ArgumentList '--headless --path . --script res://art_source/bunker_facility_devices/pack.gd' -WindowStyle Hidden -Wait
 ```
 
-1. Blender 在匯出前呼叫[共用網格稽核](../../scripts/blender/asset_audit.py)，檢查裝配後的尺寸、零件接合、UV 與三角面。管夾與水滴各自檢查。報告與四個中間 GLB 放在 `.godot/facility-work/`。
+1. Blender 在匯出前呼叫[共用網格稽核](../../scripts/blender/asset_audit.py)，檢查裝配後的尺寸、零件接合、UV 與三角面。管夾與水滴各自檢查。報告與五個中間 GLB 放在 `.godot/facility-work/`。
 2. Godot 匯入專案材質與腳本。在首次建立的工作目錄中，請等匯入結束再封裝。
-3. 封裝產生十個[正式網格](../../assets/models/bunker_facility_devices/)，並用簡化的固定殼體重建風扇、號角與管件的[靜態碰撞](../../world/poi_kit/furniture/bunker/collision/)。這些碰撞以原碰撞節點為座標基準。終端沿用機殼盒形碰撞，管座也保有獨立的盒形碰撞。[場景](../../world/poi_kit/furniture/bunker/)負責擺放、畫面貼圖、聲源與事件動作。
+3. 封裝產生十一個[正式網格](../../assets/models/bunker_facility_devices/)，並用簡化的固定殼體重建發電機、風扇、號角與管件的[靜態碰撞](../../world/poi_kit/furniture/bunker/collision/)。這些碰撞以原碰撞節點為座標基準。終端沿用機殼盒形碰撞，管座也保有獨立的盒形碰撞。[場景](../../world/poi_kit/furniture/bunker/)負責擺放、畫面貼圖、聲源與事件動作。

@@ -13,6 +13,7 @@
 script = ExtResource("settings")
 interval_seconds = Vector2(18, 40)
 source_radius = 16.0
+broken_lamp_chance = 0.3
 fan = ExtResource("fan")
 fan_stop = ExtResource("fan_stop")
 pipe_knock = ExtResource("knock")

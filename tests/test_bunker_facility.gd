@@ -4,6 +4,7 @@ const Event := BunkerFacilityProp.Event
 const SEED := 42
 const WAIT := preload("res://tests/support/test_wait.gd")
 const PLACEMENT := preload("res://world/instances/bunker_facility_placement.gd")
+const HANGING_WIRE := preload("res://world/poi_kit/hazards/hanging_wire.tscn")
 
 var failures: Array[String] = []
 
@@ -29,7 +30,7 @@ func _run() -> void:
 			_check(_signature(bunker) == original, "Restoring the same layout seed reproduces room faults and fixture poses")
 	if is_instance_valid(bunker): bunker.free()
 	_check_seed_variation()
-	await _check_cache_drop_paths(viewport)
+	await _check_supply_drop_paths(viewport)
 	root.get_node("Sfx").set_listener_viewport(root)
 	viewport.free()
 	if failures.is_empty(): print("PASS: Bunker facility determinism and visible event sources")
@@ -53,9 +54,10 @@ func _signature(bunker: PoiInterior) -> Dictionary:
 	for room in bunker.rooms:
 		var dark: bool = room.get_meta(&"bunker_dark", false)
 		var signature := []
-		for light: Light3D in room.find_children("*", "Light3D", true, false):
+		var visuals := room.get_node("Visuals")
+		for light: Light3D in visuals.find_children("*", "Light3D", true, false):
 			var faulty := light.has_meta(&"bunker_fault")
-			_check(not dark or not (light.visible or faulty), "Dark room lights are off and never flicker")
+			_check(not dark or not (light.visible or faulty), "Dark room lamps are off and never flicker (%s)" % light.get_path())
 			signature.append([light.name, faulty])
 		for tube: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
 			_check(not dark or tube.material_override == BunkerLighting.OFF_MATERIAL, "Dark room tubes do not emit")
@@ -75,8 +77,12 @@ func _check_seed_variation() -> void:
 	for seed_value in range(1, 13):
 		var room := preload("res://world/poi_kit/rooms/bunker/v2/entry.tscn").instantiate() as PoiRoom
 		root.add_child(room)
+		var wire := HANGING_WIRE.instantiate() as BunkerHazard
+		room.add_child(wire)
+		wire.advance()
 		BunkerLighting.add_faults(room, seed_value, "Room_00")
-		for light: Light3D in room.find_children("*", "Light3D", true, false):
+		_check(not wire.get_node("Flash").has_meta(&"bunker_fault"), "Lamp faults skip a live hazard flash (seed %d)" % seed_value)
+		for light: Light3D in room.get_node("Visuals").find_children("*", "Light3D", true, false):
 			if light.has_meta(&"bunker_fault"): faulty += 1
 		for source in PLACEMENT.furnish(room, seed_value, "Room_00"):
 			poses[source.transform] = true
@@ -85,26 +91,25 @@ func _check_seed_variation() -> void:
 	_check(faulty > 0 and faulty < 12, "Seed chooses both faulty and steady fixtures")
 
 
-func _check_cache_drop_paths(viewport: SubViewport) -> void:
+func _check_supply_drop_paths(viewport: SubViewport) -> void:
 	for seed_value in [41, 47]:
 		var bunker := PoiInterior.new()
-		bunker.build_timeout_ms = 5000
 		viewport.add_child(bunker)
 		if not await bunker.build(seed_value):
-			_check(false, "Build real bunker with caches for seed %d" % seed_value)
+			_check(false, "Build bunker with loose supplies for seed %d" % seed_value)
 			bunker.free()
 			continue
 		var pipes := bunker.facility.sources.filter(func(source): return source.kind == BunkerFacilityProp.Kind.PIPE)
-		_check(not pipes.is_empty() and not bunker.caches.is_empty(), "Seed %d supplies pipes and caches" % seed_value)
+		var supplies := bunker.entities.get_children().filter(func(actor): return actor is Item)
+		_check(not pipes.is_empty() and not supplies.is_empty(), "Seed %d supplies pipes and loose items" % seed_value)
 		for pipe: BunkerFacilityProp in pipes:
 			var path := pipe.drop_clearance(pipe.global_transform)
 			for marker in ["Outlet", "Impact"]:
 				var point := pipe.get_node(marker) as Marker3D
 				_check(path.grow(0.01).has_point(point.global_position), "Fixture clearance covers the pipe's %s" % marker)
-			for cache in bunker.caches:
-				var data := PoiFurniturePlacementRules.data_for(cache)
-				_check(not path.intersects(cache.global_transform * data.bounds),
-					"Seed %d: %s stays clear of the pipe drop path at %s" % [seed_value, cache.cache_id, pipe.get_path()])
+			for item: Item in supplies:
+				_check(not path.intersects(item.global_transform * item.get_placement_bounds()),
+					"Seed %d: %s stays clear of the drop path at %s" % [seed_value, item.persistent_id, pipe.get_path()])
 		bunker.free()
 
 

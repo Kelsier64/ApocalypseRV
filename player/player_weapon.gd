@@ -149,15 +149,19 @@ func _complete_reload() -> void:
 	actor._update_inventory_display()
 
 func _trace_shot() -> void:
-	if not actor.is_inside_tree() or not is_instance_valid(actor.camera): return
+	if not actor.is_inside_tree(): return
 	var held: Node3D = actor.held_item_node
-	if not is_instance_valid(held): return
-	var muzzle := held.global_position
-	if held.has_method("muzzle_position"):
-		muzzle = held.muzzle_position()
-	else:
-		var marker := held.get_node_or_null("Muzzle") as Node3D
-		if marker != null: muzzle = marker.global_position
+	var muzzle := actor.global_position
+	if is_instance_valid(held):
+		muzzle = held.global_position
+		if held.has_method("muzzle_position"):
+			muzzle = held.muzzle_position()
+		else:
+			var marker := held.get_node_or_null("Muzzle") as Node3D
+			if marker != null: muzzle = marker.global_position
+	var indoor_noise := IndoorNoise.at(actor)
+	if indoor_noise != null: indoor_noise.emit_noise(muzzle, indoor_noise.rules.gunshot_loudness)
+	if not is_instance_valid(held) or not is_instance_valid(actor.camera): return
 	var origin: Vector3 = actor.camera.global_position
 	var target: Vector3 = origin - actor.camera.global_basis.z * PistolRules.RANGE
 	var space := actor.get_world_3d().direct_space_state

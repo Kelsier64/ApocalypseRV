@@ -23,6 +23,7 @@
 
 [resource]
 script = ExtResource("1")
+content_rules_path = "res://world/instances/catalog/megashelter/content.tres"
 reverb = ExtResource("reverb")
 room_tone = ExtResource("room_tone")
 profile_id = &"megashelter"

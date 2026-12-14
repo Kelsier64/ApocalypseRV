@@ -41,6 +41,50 @@ static func data_for(model: Node) -> PoiFurniturePlacement:
 	return model.get_meta(&"placement", null) as PoiFurniturePlacement if model.has_meta(&"placement") else null
 
 
+## Collect room-local geometry before unused sockets are sealed.
+static func room_geometry(room: PoiRoom) -> RoomGeometry:
+	var geometry := RoomGeometry.new()
+	geometry.footprint = room.footprint
+	geometry.ceiling_y = room.clear_height
+	for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
+		geometry.doorways.append(Doorway.new(str(socket.socket_id), room.socket_transform(socket), socket.opening))
+	var exit := room.get_node_or_null("Walkway/Exit") as Marker3D
+	if exit != null:
+		var pose := _room_pose(room, exit)
+		pose.origin += pose.basis.z * 0.05
+		geometry.doorways.append(Doorway.new("exit", pose, exit.get_meta("opening", Vector2(2.35, 2.8))))
+	for shape: CollisionShape3D in room.get_node("Collision").find_children("*", "CollisionShape3D", true, false):
+		if shape.disabled or not shape.shape is BoxShape3D: continue
+		var size: Vector3 = shape.shape.size
+		var bounds := _room_pose(room, shape) * AABB(-size * 0.5, size)
+		geometry.walls.append(bounds)
+		geometry.obstacles.append(bounds)
+	for child in room.get_node("Visuals").get_children():
+		if child is MeshInstance3D and child.mesh != null:
+			var bounds: AABB = _room_pose(room, child) * child.get_aabb()
+			# Floor markings and flat decals do not obstruct furniture or its approach.
+			if bounds.end.y > geometry.floor_y + 0.02: geometry.obstacles.append(bounds)
+	for layer in [^"Furnishings", ^"Visuals"]:
+		for child: Node3D in room.get_node(layer).get_children():
+			var placement := data_for(child)
+			if placement == null: continue
+			var pose := _room_pose(room, child)
+			geometry.obstacles.append(pose * placement.bounds)
+			geometry.obstacles.append_array(reserved_clearance(placement, pose))
+	return geometry
+
+
+static func _room_pose(room: PoiRoom, child: Node3D) -> Transform3D:
+	# Compose authored transforms so the layout's position and rotation cannot
+	# introduce microscopic intersections between the floor and furniture.
+	var pose := child.transform
+	var parent := child.get_parent_node_3d()
+	while parent != room:
+		pose = parent.transform * pose
+		parent = parent.get_parent_node_3d()
+	return pose
+
+
 static func loot_slots(room: PoiRoom) -> Array[LootSlot]:
 	var slots: Array[LootSlot] = []
 	for layer_name in [^"Furnishings", ^"Visuals"]:

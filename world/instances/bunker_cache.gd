@@ -2,11 +2,7 @@ extends StaticBody3D
 class_name BunkerCache
 ## A persistent supply chest. Each completed hold transfers at most one item.
 
-var cache_id: String = "":
-	set(value):
-		cache_id = value
-		if not cache_id.is_empty():
-			name = "Cache_" + cache_id.sha256_text()
+var cache_id: String = ""
 var searched: bool = false
 var remaining: Array[Dictionary] = []
 

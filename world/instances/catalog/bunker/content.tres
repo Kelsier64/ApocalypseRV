@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="InteriorContentRules" format=3]
+
+[ext_resource type="Script" path="res://world/instances/interior_content_rules.gd" id="rules"]
+[ext_resource type="Resource" path="res://world/loot_tables/bunker_shallow.tres" id="shallow"]
+[ext_resource type="Resource" path="res://world/loot_tables/bunker_mid.tres" id="mid"]
+[ext_resource type="Resource" path="res://world/loot_tables/bunker_deep.tres" id="deep"]
+[ext_resource type="Resource" path="res://world/loot_tables/bunker_jackpot.tres" id="jackpot"]
+[ext_resource type="PackedScene" path="res://enemies/black_apparition/black_apparition.tscn" id="apparition"]
+[ext_resource type="PackedScene" path="res://enemies/barrel_man.tscn" id="barrel"]
+[ext_resource type="PackedScene" path="res://enemies/raker.tscn" id="raker"]
+[ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
+
+[resource]
+script = ExtResource("rules")
+loot_tables = Array[ExtResource("table")]([ExtResource("shallow"), ExtResource("mid"), ExtResource("deep")])
+depth_cutoffs = PackedFloat32Array(0.33333333, 0.66666667)
+minimum_room_width = 5.0
+rooms_per_supply_group = 5.0
+supply_group_range = Vector2i(1, 4)
+rooms_per_extra_group = 12.0
+extra_group_range = Vector2i(1, 2)
+items_per_group = PackedInt32Array(1, 2, 3)
+supply_budget_scale = 0.87
+room_coverage = 0.9
+stash_fraction = 0.09
+minimum_stashes = PackedInt32Array(0, 0, 1)
+jackpot = ExtResource("jackpot")
+encounter_rates = PackedFloat32Array(0.2, 0.35, 0.5)
+encounter_weights = Array[Vector3i]([Vector3i(70, 20, 10), Vector3i(40, 25, 35), Vector3i(15, 20, 65)])
+encounter_scenes = Array[PackedScene]([ExtResource("apparition"), ExtResource("barrel"), ExtResource("raker")])
+rooms_per_encounter = 15
+encounter_range = Vector2i(1, 4)
