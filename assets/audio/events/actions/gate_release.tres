@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/gate_release.wav" id="gate_release"]
+[ext_resource type="Resource" path="res://assets/audio/attenuation/vehicle.tres" id="range"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("gate_release")])
+volume_db = -8.0
+pitch_variation = 0.025
+cooldown_seconds = 0
+attenuation = ExtResource("range")
+priority = 1

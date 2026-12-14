@@ -11,3 +11,4 @@ samples = Array[AudioStream]([ExtResource("swap_a"), ExtResource("swap_b"), ExtR
 volume_db = -17.0
 pitch_variation = 0.05
 cooldown_seconds = 0.08
+priority = 1

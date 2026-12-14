@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/crawl_a.wav" id="crawl_a"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/crawl_b.wav" id="crawl_b"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/crawl_c.wav" id="crawl_c"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("crawl_a"), ExtResource("crawl_b"), ExtResource("crawl_c")])
+volume_db = -19.0
+pitch_variation = 0.05
+cooldown_seconds = 0

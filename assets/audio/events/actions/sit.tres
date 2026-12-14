@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/sit.wav" id="sit"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("sit")])
+volume_db = -16.0
+pitch_variation = 0.05
+cooldown_seconds = 0.08

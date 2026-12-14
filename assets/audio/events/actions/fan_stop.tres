@@ -9,3 +9,4 @@ samples = Array[AudioStream]([ExtResource("fan_stop")])
 volume_db = -14.0
 pitch_variation = 0.05
 cooldown_seconds = 0.08
+priority = 1

@@ -9,6 +9,6 @@
 [resource]
 script = ExtResource("1")
 samples = Array[AudioStream]([ExtResource("3"), ExtResource("4"), ExtResource("5")])
-volume_db = -16
+volume_db = -4
 pitch_variation = 0.08
 attenuation = ExtResource("2")

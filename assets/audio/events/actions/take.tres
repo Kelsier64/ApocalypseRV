@@ -9,3 +9,4 @@ samples = Array[AudioStream]([ExtResource("take")])
 volume_db = -15.0
 pitch_variation = 0.05
 cooldown_seconds = 0.08
+priority = 1

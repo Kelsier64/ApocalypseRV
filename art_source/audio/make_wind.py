@@ -41,7 +41,7 @@ SOURCES = {
     "wind2": 30444, "strong_jpn": 97397, "polar": 521820,
     "winter_wind_01c": 117513, "gale": 181935, "howling_amb": 405601,
     "trees": 150174, "frame_whistle": 396533, "window_whistle": 69512,
-    "metal_sheet": 631929, "tree_gusts": 714265, "forest_strong": 403051,
+    "iron_gate": 274766, "tree_gusts": 714265, "forest_strong": 403051,
 }
 
 # Candidate beds per set: tier -> (source, start seconds). Each bed is BED_LENGTH
@@ -83,11 +83,11 @@ RUSH_FADE = (2.0, 3.0)
 # fade in, fade out). Files sharing the part before the last underscore form one
 # event and are loudness matched.
 SHOTS = {
-    # Short bursts from the dense shaking in the middle of the sheet recording.
-    "rv/panel_rattle_a": ("metal_sheet", 30.0, 30.8, (3500.0, DARK_CUT, 50.0), 0.003, 0.25),
-    "rv/panel_rattle_b": ("metal_sheet", 32.3, 33.1, (3500.0, DARK_CUT, 50.0), 0.003, 0.25),
-    "rv/panel_rattle_c": ("metal_sheet", 34.6, 35.4, (3500.0, DARK_CUT, 50.0), 0.003, 0.25),
-    "rv/panel_rattle_d": ("metal_sheet", 37.1, 37.9, (3500.0, DARK_CUT, 50.0), 0.003, 0.25),
+    # One or two impacts and a short rattle as the loose panel settles.
+    "rv/panel_rattle_a": ("iron_gate", 0.26, 1.19, (2600.0, DARK_CUT, 65.0), 0.008, 0.19),
+    "rv/panel_rattle_b": ("iron_gate", 3.49, 4.43, (2600.0, DARK_CUT, 65.0), 0.008, 0.19),
+    "rv/panel_rattle_c": ("iron_gate", 8.64, 9.66, (2600.0, DARK_CUT, 65.0), 0.008, 0.22),
+    "rv/panel_rattle_d": ("iron_gate", 11.56, 12.56, (2600.0, DARK_CUT, 65.0), 0.008, 0.22),
 }
 
 # Mono loop: output -> (source, start, end, cutoff Hz, seam, RMS dBFS).
@@ -234,7 +234,11 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--set", choices=sorted(BED_SETS))
     parser.add_argument("--rushes", action="store_true")
+    parser.add_argument("--rattles", action="store_true")
     args = parser.parse_args()
+    if args.rattles:
+        write_shots(args.source, args.output, SHOTS)
+        return
     if args.rushes:
         for name in RUSH_SETS:
             write_shots(args.source, args.output / f"rushes-{name}", rush_shots(name, ""))

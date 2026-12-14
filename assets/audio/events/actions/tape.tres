@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="AudioStream" path="res://assets/audio/actions/tape.wav" id="tape"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("tape")])
+volume_db = -12.0
+pitch_variation = 0.05
+cooldown_seconds = 0.08
+priority = 1

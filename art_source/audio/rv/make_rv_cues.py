@@ -36,8 +36,8 @@ CUTS = {
     "install_a": ("bolt_clunk", 12.77, 13.50),
     "install_b": ("bolt_clunk", 14.09, 14.90),
     "install_c": ("bolt_clunk", 15.51, 16.30),
-    "repair_done_a": ("wrench_a", 0.0, 1.30),
-    "repair_done_b": ("wrench_b", 0.04, 1.10),
+    "repair_done_a": ("wrench_a", 0.0, 0.53),
+    "repair_done_b": ("ratchet_slow", 1.08, 1.60),
     "blocked_a": ("thud", 0.0, 0.60),
     "blocked_b": ("thump_bang", 0.18, 0.90),
     "blocked_c": ("thump_bang", 2.90, 3.60),
@@ -81,6 +81,22 @@ def flatten_level(audio):
     return audio * (np.median(envelope) / np.maximum(envelope, 0.25 * np.median(envelope)))
 
 
+def finish_repair(folder, name, wrench):
+    """A short turn, then the bolt and panel seat together."""
+    bolt_start = 12.77 if name.endswith("_a") else 15.51
+    bolt = read_clip(folder / "bolt_clunk.wav", bolt_start, bolt_start + .65)
+    panel = read_clip(folder / "boot_close.wav", .12, .72)
+    layers = [(0, wrench, .73), (.37, bolt, 1), (.40, panel, .56)]
+    result = np.zeros(round(1.05 * RATE))
+    for offset, clip, weight in layers:
+        clip = clip - np.mean(clip)
+        tail = round(FADE_OUT * RATE)
+        clip[-tail:] *= np.linspace(1, 0, tail)
+        start = round(offset * RATE)
+        result[start:start + len(clip)] += clip / np.max(np.abs(clip)) * weight
+    return np.tanh(1.7 * result)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
@@ -89,6 +105,8 @@ def main():
     events = {}
     for name, (source, start, end) in CUTS.items():
         audio = read_clip(args.source / f"{source}.wav", start, end)
+        if name.startswith("repair_done_"):
+            audio = finish_repair(args.source, name, audio)
         audio -= np.mean(audio)
         audio[:round(FADE_IN * RATE)] *= np.linspace(0.0, 1.0, round(FADE_IN * RATE))
         audio[-round(FADE_OUT * RATE):] *= np.linspace(1.0, 0.0, round(FADE_OUT * RATE))
