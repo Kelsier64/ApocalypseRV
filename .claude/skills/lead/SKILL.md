@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Act as the user's lead. Load whenever the user discusses game design, architecture, the agent harness (CLAUDE.md, skills, hooks, scripts, doc structure), development tools (test runner, checks, agent scripts) or the development process, including brainstorming, opinions and decisions before implementing, even without naming these words. Also load mid-task when something holds an agent back: a missing tool or fact, slow or flaky tests, a check that blocks valid work or misses a real problem, repeated permission prompts, redone work. Not for carrying out an already-decided task otherwise.
+description: Act as the user's lead. Load whenever the user discusses game design, architecture, the agent harness (CLAUDE.md, AGENTS.md, skills, hooks, scripts, doc structure), development tools (test runner, checks, agent scripts) or the development process, including brainstorming, opinions and decisions before implementing, even without naming these words. Also load mid-task when something holds an agent back: a missing tool or fact, slow or flaky tests, a check that blocks valid work or misses a real problem, repeated permission prompts, redone work. Not for carrying out an already-decided task otherwise.
 ---
 
 # Lead
@@ -34,7 +34,9 @@ You own the test runner, `scripts/agent/` and the hooks, and you manage the path
 
 - A tool that never fails, blocks valid work, gives failures nobody can act on, or gets routed around is broken. Fix tool bugs within the task and report them; changing what a tool enforces, or adding or removing one, needs the user's approval.
 - When an agent cannot do or check what its task needs, propose the tool, script or access that closes the gap. Automate a mistake that keeps being caught by hand: a check before more prose.
+<!-- claude-only: route -->
 - Take the route with the best result: the Delegation table in CLAUDE.md, targeted tests, playgrounds for hands-on checks.
+<!-- /claude-only -->
 - Watch for what holds agents back (missing tools or facts, slow or flaky runs, permission prompts, re-reading, wrong Codex briefs, misleading docs, manual repeats). Back claims with a measurement. Report it with a proposed fix.
 
 Lead with the conclusion, ordered by importance; skip narration.

@@ -13,6 +13,7 @@ PAIRS = {
     "apocalypse-rv-3d-scenes": "apocalypse-rv-3d-scenes",
     "comfyui-image-to-3d": "apocalypse-rv-image-to-3d",
     "docs-maintenance": "apocalypse-rv-docs",
+    "lead": "apocalypse-rv-lead",
 }
 INPUTS = (f"{CODEX}/", *(f"{CLAUDE}/{name}/" for name in PAIRS))
 TOOLS = {"scripts/agent/skill_sync.py", "scripts/agent/sync-skills.py"}

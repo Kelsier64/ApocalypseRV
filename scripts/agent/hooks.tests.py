@@ -1,4 +1,4 @@
-"""Run both harnesses' configured commands on fake payloads and report timings."""
+"""Run Claude Code's configured hook commands on fake payloads and report timings."""
 
 import json
 import os
@@ -17,7 +17,7 @@ from tooling import ROOT, git, read_json, utf8_console
 
 def configured_commands():
     result = {}
-    for harness, file in {"Claude": ".claude/settings.json", "Codex": ".codex/hooks.json"}.items():
+    for harness, file in {"Claude": ".claude/settings.json"}.items():
         events = read_json(ROOT / file)["hooks"]
         result[harness] = {
             name: handler["command"] for name, handler in zip(("context", "edit", "commit"), [
@@ -93,13 +93,7 @@ class HookTests(unittest.TestCase):
                         link.symlink_to(shutil.which(name))
                 paths = [bins]
             environment["PATH"] = os.pathsep.join(map(str, paths))
-        original = self.commands[harness][hook]
-        if harness == "Codex" and os.name == "nt":
-            # Match Codex's native cmd launcher, including its extra outer quotes.
-            shell = environment.get("COMSPEC", r"C:\Windows\System32\cmd.exe")
-            command = f'"{shell}" /D /C "{original}"'
-        else:
-            command = [str(self.bash), "-c", original]
+        command = [str(self.bash), "-c", self.commands[harness][hook]]
         cwd = self.root / "tests"
         started = time.monotonic()
         result = subprocess.run(command, cwd=cwd, input=json.dumps(payload).encode(), capture_output=True,
@@ -110,10 +104,7 @@ class HookTests(unittest.TestCase):
 
     def payloads(self, harness, filename="player/hook_probe.gd", addition="var label = Label3D.new()"):
         target = self.root / filename
-        edit = {"file_path": str(target), "new_string": addition} if harness == "Claude" else {
-            "command": f"*** Begin Patch\n*** Add File: {target}\n+{addition}\n*** End Patch"
-        }
-        return {"cwd": str(self.root), "tool_input": edit}
+        return {"cwd": str(self.root), "tool_input": {"file_path": str(target), "new_string": addition}}
 
     def assert_hook(self, result, code, contains=b""):
         diagnostics = (result.stdout + result.stderr).decode("utf-8", errors="replace")

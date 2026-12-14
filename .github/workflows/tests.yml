@@ -31,7 +31,7 @@ jobs:
         run: uv run scripts/test-runner.tests.py
       - name: Check Codex landing instructions
         run: uv run scripts/agent/codex-task.tests.py
-      - name: Check Claude and Codex hooks
+      - name: Check Claude hooks
         run: uv run scripts/agent/hooks.tests.py
       - name: Read pinned Godot version
         id: engine

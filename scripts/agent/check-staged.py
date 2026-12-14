@@ -181,7 +181,6 @@ def main():
     utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hook", action="store_true")
-    parser.add_argument("--codex", action="store_true", help="Report advisory warnings to Codex")
     args = parser.parse_args()
     try:
         if args.hook:
@@ -199,11 +198,9 @@ def main():
                 return 2 if args.hook else 1
             if warnings:
                 message = "check-staged: review before committing:\n" + "\n".join(warnings)
-                if args.hook and not args.codex:
+                if args.hook:
                     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                      "permissionDecision": "ask", "permissionDecisionReason": message}}))
-                elif args.hook:
-                    print(json.dumps({"systemMessage": message}))
                 else:
                     print(message)
             elif not args.hook:
