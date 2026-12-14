@@ -49,6 +49,12 @@ func _run() -> void:
 	seed(7710)
 	check(sfx.play(door_open, outside_source), "The pool plays a root-world event")
 	check(randi() == expected, "A one-shot leaves the gameplay RNG sequence intact")
+	var close_voice: AudioStreamPlayer3D = sfx._voices.front()
+	var original_cap := close_voice.max_db
+	close_voice.stop()
+	check(sfx.play(door_open, outside_source, Vector3.ZERO, -12.0)
+		and is_equal_approx(close_voice.max_db, original_cap - 12.0),
+		"Lowering a cue at the listener also lowers its near-field cap on a reused voice")
 	for i in range(sfx.MAX_VOICES - 1):
 		check(sfx.play(door_open, outside_source), "The pool allocates until its limit")
 	check(not sfx.play(door_close, outside_source), "The voice limit also applies across different events")
@@ -139,6 +145,14 @@ func _run() -> void:
 	check(AudioServer.get_bus_send(AudioServer.get_bus_index(&"Rain")) == &"Ambience", "Rain follows the ambience slider")
 	check(AudioServer.get_bus_send(AudioServer.get_bus_index(&"Self")) == &"Master",
 		"The player's own ringing bypasses the World muffle")
+	var master := AudioServer.get_bus_index(&"Master")
+	var limiter := AudioServer.get_bus_effect(master, 0) as AudioEffectHardLimiter
+	check(limiter != null and limiter.ceiling_db < 0 and AudioServer.is_bus_effect_enabled(master, 0),
+		"The final mix leaves peak headroom when a warning, rain and a collision coincide")
+	var ambience: float = settings.get_setting(&"ambience_volume")
+	settings.set_setting(&"ambience_volume", 0.0, false)
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Ambience")), "Ambient sources can be muted together")
+	settings.set_setting(&"ambience_volume", ambience, false)
 	var original: float = settings.get_setting(&"effects_volume")
 	settings.set_setting(&"effects_volume", 0.0, false)
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Effects")), "The effects slider can mute gameplay sounds")
@@ -162,9 +176,15 @@ func _run() -> void:
 	chassis.freeze = true
 	await physics_frame
 	var audio := chassis.get_node("Audio")
+	check(audio.tire_player.bus == &"Effects" and audio.scrape_player.bus == &"Effects",
+		"Slip and scrape feedback travels through the chassis without exterior masking")
+	for hit in audio.CRASH_SOUNDS:
+		check(hit.bus == &"Effects" and not hit.occlusion_by_position and hit.priority > 0,
+			"Collision feedback keeps its place in the mix over engine and debris")
 	var door: RVDoor = chassis.get_node("RightMiddle")
 	var cabin := chassis.to_global(Vector3(0, 1.65, 0.75))
 	var outside := chassis.to_global(Vector3(6.0, 1.65, 0.75))
+	_check_rain(chassis, outside)
 	var closed_cover: float = audio.shell_cover()
 	check(closed_cover > 0.0, "A sealed shell separates cabin and exterior sound")
 	check(audio.contains_cabin_point(cabin) and not audio.contains_cabin_point(chassis.to_global(Vector3(0, 3.4, 0.75))),
@@ -177,6 +197,9 @@ func _run() -> void:
 	root.add_child(monster_loop)
 	monster_loop.global_position = cabin
 	monster_loop.set_level(1.0)
+	var full_cap := monster_loop.max_db
+	monster_loop.set_level(.1)
+	check(is_equal_approx(monster_loop.max_db - full_cap, linear_to_db(.1)), "A close loop can fade to a quiet level")
 	var cabin_bus := monster_loop.bus
 	monster_loop.global_position = outside
 	monster_loop.set_level(1.0)
@@ -230,10 +253,12 @@ func _run() -> void:
 	# A scripted AudioStream mixed on the audio thread crashed process exit (issue #75).
 	check(audio.engine_stream.get_script() == null, "The bus engine stream is a plain engine class")
 	var idle_rpm: float = audio.sound_rpm()
+	var idle_cap := engine_player.max_db
 	var step := 1.0 / Engine.physics_ticks_per_second
 	for i in range(Engine.physics_ticks_per_second):
 		audio._update_engine(step, Chassis.ENGINE_MAX_RPM)
 	var revved_rpm: float = audio.sound_rpm()
+	check(engine_player.max_db < idle_cap, "The idle boost recedes at high RPM even within the engine's near field")
 	check(revved_rpm > idle_rpm * 2.0, "Revving raises the simulated RPM well above idle")
 	var revved_speed: float = audio.engine_speed
 	var half_shift := ceili(audio.SHIFT_SECONDS * 0.5 / step)
@@ -306,6 +331,7 @@ func _run() -> void:
 	await _check_wind_audio(sfx, chassis)
 	vehicle.queue_free()
 	await _check_monster_footfalls()
+	_check_gate(sfx)
 	await _check_player_footsteps()
 	# Silence pooled voices before quitting; see the exit-crash row in docs/plans/README.md.
 	for voice in sfx._voices + sfx._echoes: voice.stop()
@@ -313,6 +339,58 @@ func _run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: RV audio routing, playback isolation and engine transitions")
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_rain(chassis: Chassis, outside: Vector3) -> void:
+	var driver := chassis.get_node("DriverSeat/Camera3D") as Camera3D
+	var cover := WeatherRain.roof_cover(ATMOSPHERE, chassis.get_world_3d(), driver.global_position)
+	check(cover > 0.0 and is_zero_approx(WeatherRain.roof_cover(ATMOSPHERE, chassis.get_world_3d(), outside)),
+		"The roof shields the driver's ears without sheltering the open lot")
+	var beds: Array[AudioStreamPlayer] = [AudioStreamPlayer.new(), AudioStreamPlayer.new()]
+	var filter := AudioEffectLowPassFilter.new()
+	WeatherRain.mix_audio(ATMOSPHERE, beds, filter, .5, 0.0)
+	var light := beds[0].volume_db
+	check(is_equal_approx(light, beds[1].volume_db), "Half intensity blends both rain beds")
+	WeatherRain.mix_audio(ATMOSPHERE, beds, filter, 1.0, 0.0)
+	var heavy := beds[1].volume_db
+	var cutoff := filter.cutoff_hz
+	check(beds[0].volume_db < light and heavy > light, "A storm fades out the light rain bed")
+	WeatherRain.mix_audio(ATMOSPHERE, beds, filter, 1.0, cover)
+	check(beds[1].volume_db < heavy and filter.cutoff_hz < cutoff, "The driver's roof darkens and lowers the rain")
+	for bed in beds: bed.free()
+
+
+func _check_gate(sfx: Node) -> void:
+	var gate := ShelterGarageGate.new()
+	for leaf_name in ["LeftLeaf", "RightLeaf"]:
+		var leaf := AnimatableBody3D.new()
+		leaf.name = leaf_name
+		gate.add_child(leaf)
+	root.add_child(gate)
+	gate.configure()
+	sfx.stop_all()
+	gate.snap(false)
+	check(gate._drive == null, "A restored door starts silent")
+	gate.move_to(true)
+	gate._physics_process(gate.DURATION * .35)
+	check(gate._drive.playing and gate._drive.stream.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+		"Moving leaves share one loop")
+	check(MonsterSounds.playing(sfx, load(gate.RELEASE)) == 1, "The drive engages once per direction")
+	gate._physics_process(gate.DURATION)
+	check(not gate._drive.playing and MonsterSounds.playing(sfx, load(gate.STOP)) == 1,
+		"The drive stops and the leaves seat at the physical endpoint")
+	sfx.stop_all()
+	gate.move_to(false)
+	gate._physics_process(gate.DURATION * .25)
+	gate.move_to(true)
+	gate._physics_process(gate.DURATION * .1)
+	check(gate._drive.playing and MonsterSounds.playing(sfx, load(gate.STOP)) == 0,
+		"Reversing partway keeps the drive running without an end stop")
+	gate.snap(false)
+	check(not gate._drive.playing and MonsterSounds.playing(sfx, load(gate.STOP)) == 0,
+		"Snapping the door stops motion without an end stop")
+	gate.free()
+	sfx.stop_all()
 
 
 func _check_ambience(sfx: Node, inside: SubViewport, tone: AudioStream) -> void:
@@ -649,7 +727,7 @@ func _check_player_footsteps() -> void:
 		Input.action_release("sprint")
 		Input.action_release("crouch")
 		for i in 20: await physics_frame
-	# Headless playback never ends, so the walks above filled the pool.
+	# Fixed-step tests can run through several walks before playback catches up.
 	MonsterSounds.stop_all(root.get_node("Sfx"))
 	check(footsteps.step() and MonsterSounds.playing(root.get_node("Sfx"), footsteps.EVENTS[FootstepSurface.Kind.CONCRETE]) == 1,
 		"A step on a plain floor is heard")
@@ -661,6 +739,14 @@ func _check_player_footsteps() -> void:
 	check(footsteps.steps_taken == before_fall + 1 and footsteps.last_gain_db > footsteps.GAIN[&"walk"],
 		"Landing from a fall plays one heavier step")
 	var sfx := root.get_node("Sfx")
+	var before_jump: int = footsteps.steps_taken
+	Input.action_press("jump")
+	await physics_frame
+	await physics_frame
+	Input.action_release("jump")
+	check(footsteps.steps_taken == before_jump + 1 and not player.is_on_floor(), "A successful jump pushes off the floor once")
+	for i in ticks * 2: await physics_frame
+	check(footsteps.steps_taken == before_jump + 2 and player.is_on_floor(), "Landing after a jump adds one contact")
 	sfx.stop_all()
 	check(sfx.accent(&"chase", player) and not sfx.accent(&"chase", player), "Nearby chases share one music accent")
 	sfx.stop_all()
@@ -669,7 +755,20 @@ func _check_player_footsteps() -> void:
 	for i in ticks: await physics_frame
 	check(player.body_audio.voice.playing and player.body_audio.pulse.playing, "Exhaustion and low health have separate voices")
 	player.take_damage(player.current_player_health * .1)
-	check(player.body_audio.voice.stream == player.body_audio.HURT, "Injury interrupts breathing")
+	check(player.body_audio.voice.stream in player.body_audio.HURT, "Injury interrupts breathing")
+	var first_hurt: AudioStream = player.body_audio.voice.stream
+	player.body_audio.hurt()
+	check(player.body_audio.voice.stream != first_hurt, "Subsequent hits vary the take")
+	var other_view := Camera3D.new()
+	root.add_child(other_view)
+	other_view.make_current()
+	await physics_frame
+	await physics_frame
+	player.body_audio.hurt()
+	check(not player.body_audio.voice.playing and not player.body_audio.pulse.playing,
+		"An inactive player cannot leak a breath, hit or heartbeat into the current view")
+	other_view.free()
+	player.camera.make_current()
 	var prop := load("res://props/flashlight.tscn").instantiate() as Item
 	prop.position = player.position + Vector3(2, 1.2, 0)
 	root.add_child(prop)
@@ -684,15 +783,29 @@ func _check_player_footsteps() -> void:
 			break
 	check(landed, "A dropped hard item sounds on floor contact")
 	prop.queue_free()
+	player.body_state.sever(&"left_leg")
+	player._apply_body_capabilities()
+	for i in ticks: await physics_frame
+	var before_crawl: int = footsteps.steps_taken
+	sfx.stop_all()
+	Input.action_press("move_forward")
+	var heard_crawl := false
+	for i in ticks * 3:
+		await physics_frame
+		if MonsterSounds.playing(sfx, footsteps.CRAWL) > 0:
+			heard_crawl = true
+			break
+	Input.action_release("move_forward")
+	check(heard_crawl and footsteps.steps_taken == before_crawl, "Crawling drags cloth without shoe sounds")
 	player.queue_free()
 	floor_body.queue_free()
 	await physics_frame
 
 
-## Godot 4.7 inverse-distance falloff, capped at +3 dB, times the linear fade
+## Inverse-distance falloff with the relative boost cap, times the linear fade
 ## to silence at max_distance.
 static func _distance_db(attenuation: SoundAttenuation, distance: float) -> float:
-	var falloff := minf(attenuation.unit_size / distance, db_to_linear(3.0))
+	var falloff := minf(attenuation.unit_size / distance, db_to_linear(SoundAttenuation.NEAR_BOOST_DB))
 	return linear_to_db(falloff * maxf(0.0, 1.0 - distance / attenuation.max_distance))
 
 

@@ -2,8 +2,8 @@ extends Node
 ## The player's own footfalls: one step per stride walked on a floor, chosen by
 ## the surface underfoot, louder sprinting and quieter crouched, and a heavier
 ## step on landing. Steps play where the sole meets the floor, so Sfx routes them
-## to Cabin or Exterior like any other source. Crawling, climbing, flying and
-## sitting make no steps.
+## to Cabin or Exterior like any other source. A crawl drags fabric instead of
+## playing a footfall. Ladder contacts use vertical travel relative to the rails.
 
 const Kind := FootstepSurface.Kind
 const EVENTS := {
@@ -33,6 +33,10 @@ const PROBE_ABOVE := 1.0
 const PROBE_BELOW := 0.6
 ## Height of the sound above the floor contact.
 const SOURCE_HEIGHT := 0.15
+const RUNG := preload("res://assets/audio/events/actions/rung.tres")
+const CRAWL := preload("res://assets/audio/events/actions/crawl.tres")
+const RUNG_STRIDE := .52
+const CRAWL_STRIDE := .62
 
 ## The Player node; it has no class_name, so its members are reached dynamically.
 var player: CharacterBody3D
@@ -46,6 +50,8 @@ var last_gain_db := 0.0
 var steps_taken := 0
 var _travel := 0.0
 var _air := 0.0
+var _climb_travel := 0.0
+var _crawl_travel := 0.0
 
 
 func _ready() -> void:
@@ -58,7 +64,17 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not _walking():
+	if not is_instance_valid(player.active_climb_ladder): _climb_travel = 0.0
+	var moving_mode := _ground_mode()
+	var crawling: bool = player.is_crawling()
+	if moving_mode and crawling and player.is_on_floor():
+		_crawl_travel += Vector2(player.velocity.x, player.velocity.z).length() * delta
+		if _crawl_travel >= CRAWL_STRIDE:
+			_crawl_travel = fmod(_crawl_travel, CRAWL_STRIDE)
+			get_node("/root/Sfx").play(CRAWL, player, Vector3.UP * SOURCE_HEIGHT)
+	else:
+		_crawl_travel = 0.0
+	if not moving_mode or crawling:
 		_travel = STRIDE[&"walk"] * START_STRIDE
 		_air = 0.0
 		return
@@ -78,6 +94,13 @@ func _physics_process(delta: float) -> void:
 	if _travel >= STRIDE[gait]:
 		_travel = fmod(_travel, STRIDE[gait])
 		step(GAIN[gait])
+
+
+func climb(ladder: RVLadder, height: float, distance: float) -> void:
+	_climb_travel += distance
+	if _climb_travel < RUNG_STRIDE: return
+	_climb_travel = fmod(_climb_travel, RUNG_STRIDE)
+	get_node("/root/Sfx").play(RUNG, ladder, Vector3.UP * height)
 
 
 ## The gait that sets stride and level now: walk, sprint or crouch.
@@ -102,11 +125,11 @@ func step(gain_db := 0.0) -> bool:
 	return get_node("/root/Sfx").play(EVENTS[last_surface], player, player.to_local(at), gain_db)
 
 
-func _walking() -> bool:
+func _ground_mode() -> bool:
 	# Seated, dead, grabbed or executed, resting and menu modes do not move the
 	# body, so its velocity is stale there; placing equipment still walks.
 	return player.get(&"locomotion_state") == _normal_locomotion and player.call(&"get_player_mode") in _walking_modes \
-		and not player.call(&"is_crawling") and not player.call(&"is_executing")
+		and not player.call(&"is_executing")
 
 
 func _floor() -> Dictionary:

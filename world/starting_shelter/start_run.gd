@@ -215,6 +215,8 @@ func _on_closed() -> void:
 		_set_phase("opening")
 		gate.move_to(true)
 		return
+	# A blocked sweep can retry several times. Score only the final closure.
+	get_node("/root/Sfx").accent(&"depart", gate)
 	_set_phase("sealed")
 	if tutorial_active(): get_node("Tutorial").departure_completed()
 
@@ -247,7 +249,6 @@ func _physics_process(delta: float) -> void:
 	if _departure_check > 0.0: return
 	_departure_check = 0.25
 	if departure_clear() and not gate.sweep_occupied():
-		get_node("/root/Sfx").accent(&"depart", gate)
 		_set_phase("closing")
 		gate.move_to(false)
 

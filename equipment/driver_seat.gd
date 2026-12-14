@@ -58,6 +58,7 @@ func interact_hold(player: Node3D) -> void:
 	_last_driver_velocity = rv.linear_velocity
 	_reset_camera_motion()
 	seat_camera.current = true
+	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/sit.tres"), self)
 
 	if rv.has_method("set_driving_state"):
 		rv.set_driving_state(true, player)
@@ -107,6 +108,8 @@ func exit_seat(forced: bool = false) -> void:
 	var rv := get_connected_rv() as Chassis
 	var leaves_rv := not forced and rv != null and rv.rollover_state() == Chassis.Rollover.UPRIGHT and ClimbMath.find_rv_ancestor(exit.support) != rv
 	player.exit_seat_mode(exit.position, leaves_rv)
+	if not forced:
+		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/rise.tres"), self)
 
 	if rv and rv.has_method("set_driving_state"):
 		rv.set_driving_state(false)

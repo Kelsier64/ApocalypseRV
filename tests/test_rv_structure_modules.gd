@@ -264,6 +264,9 @@ func _run() -> void:
 ## never sees the complete player model and renders only while the player drives.
 func _exercise_field_repairs(panel: RVStructurePanel, ray: RayCast3D) -> void:
 	var repair: RepairOperation = ray.repair
+	var sfx := root.get_node("Sfx")
+	var sounds := preload("res://tests/support/monster_sound_probe.gd")
+	sfx.stop_all()
 	var starting_hp := panel.max_health - RepairOperation.TAPE_HP - 10.0
 	var original_materials := rv.get_all_items()
 	var original_power := rv.current_power
@@ -276,6 +279,7 @@ func _exercise_field_repairs(panel: RVStructurePanel, ray: RayCast3D) -> void:
 	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS / 2.0)
 	player.take_damage(1.0)
 	check(repair.progress == 0.0 and player.inventory.items.size() == 1, "Real damage interrupts the active tape hold without using the tape")
+	check(sounds.playing(sfx, RepairOperation.TAPE_SOUND) == 0 and repair._tools == null, "Interrupted tape use makes no repair sound")
 	player.damage_cooldown = 0.0
 	player.current_player_health = original_player_health
 	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS / 2.0)
@@ -292,6 +296,7 @@ func _exercise_field_repairs(panel: RVStructurePanel, ray: RayCast3D) -> void:
 	check(panel.current_health == starting_hp and player.inventory.items.size() == 2, "Switching tape rolls requires a fresh hold")
 	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS / 2.0)
 	check(panel.current_health == starting_hp + RepairOperation.TAPE_HP and player.inventory.items.size() == 1, "One tape roll adds only its repair amount while the engine idles")
+	check(sounds.playing(sfx, RepairOperation.TAPE_SOUND) == 1, "Consuming tape tears a strip at the panel")
 	repair.step(player, panel, true, RepairOperation.TAPE_SECONDS)
 	check(player.inventory.items.size() == 1, "A continuous field-repair hold spends at most one item")
 	repair.step(player, panel, false, 0.0)
@@ -307,6 +312,7 @@ func _exercise_field_repairs(panel: RVStructurePanel, ray: RayCast3D) -> void:
 	repair.step(player, panel, false, 0.0)
 
 	var socket := rv.get_node("WheelSocket0") as WheelHitbox
+	sfx.stop_all()
 	var tire := rv.installed_wheels[0] as VehicleWheel3D
 	var inflated_radius := tire.wheel_radius
 	check(rv.puncture_wheel(0) and tire.wheel_radius < inflated_radius, "Mounted tire starts flat")
@@ -319,6 +325,8 @@ func _exercise_field_repairs(panel: RVStructurePanel, ray: RayCast3D) -> void:
 	repair.step(player, socket, true, RepairOperation.PATCH_SECONDS / 2.0)
 	tire = rv.installed_wheels[0] as VehicleWheel3D
 	check(rv.wheel_health[0] == 100.0 and is_equal_approx(tire.wheel_radius, inflated_radius) and player.inventory.items.is_empty(), "Patch restores full mounted tire health and inflated radius while the engine idles")
+	check(sounds.playing(sfx, RepairOperation.PATCH_SOUND) == 1 and sounds.playing(sfx, RepairOperation.REPAIR_SOUND) == 0,
+		"A patched tire hisses without a wrench cue")
 	repair.step(player, socket, false, 0.0)
 
 	var loose := (load(Chassis.WHEEL_PROP_SCENE) as PackedScene).instantiate() as Item
@@ -340,7 +348,15 @@ func _exercise_field_repairs(panel: RVStructurePanel, ray: RayCast3D) -> void:
 	rv.set_engine_running(false)
 	rv.inventory = RepairOperation.COST.duplicate()
 	rv.wheel_health[0] = 10.0
-	repair.step(player, socket, true, RepairOperation.DURATION)
+	repair.step(player, socket, true, RepairOperation.DURATION * .5)
+	check(repair._tools.playing and repair._tools.global_position.is_equal_approx(socket.global_position),
+		"Ordinary repair sounds at the damaged wheel")
+	repair.step(player, socket, false, 0.0)
+	check(not repair._tools.playing, "Releasing repair stops the tools")
+	repair.step(player, socket, true, RepairOperation.DURATION * .5)
+	repair.step(player, socket, true, RepairOperation.DURATION * .5)
+	check(not repair._tools.playing and sounds.playing(sfx, RepairOperation.REPAIR_SOUND) == 1,
+		"Completing ordinary repair replaces the work loop with one fastener cue")
 	check(rv.wheel_health[0] == 70.0 and rv.get_item_count(ItemNames.METAL_PARTS) == 0, "Ordinary wheel repair still spends metal and adds 60 HP")
 	repair.cancel()
 	rv.wheel_health[0] = 100.0
@@ -393,19 +409,27 @@ func _exercise_free_construction(slots: RVStructureSlots) -> void:
 	var tablet: Item = rv.get_node("TabletScreen")
 	tablet.interact_hold(player)
 	var construction: RVStructureConstruction = slots.construction
+	var sfx := root.get_node("Sfx")
+	var sounds := preload("res://tests/support/monster_sound_probe.gd")
+	var finished := preload("res://assets/audio/events/rv/repair_done.tres")
+	sfx.stop_all()
 	var panel := slots.panel("left_2")
 	panel.take_damage(60.0)
 	var health: float = panel.current_health
 	check(construction.begin(tablet, "left_2", "repair").is_empty(), "Unlimited materials permit structure repair with empty stock")
 	construction._physics_process(0.25)
 	check(construction.is_building() and panel.current_health == health, "Unlimited construction retains its work duration")
+	check(construction._tools.playing and construction._tools.global_position.is_equal_approx(panel.global_position),
+		"Work sounds at the actual panel")
 	rv.unlimited_materials = false
 	construction._physics_process(2.0)
 	check(not construction.is_building() and panel.current_health == health and rv.inventory.is_empty(), "Turning off free materials rechecks payment at structure completion")
+	check(not construction._tools.playing and sounds.playing(sfx, finished) == 0, "A failed job stops without a completion cue")
 	rv.unlimited_materials = true
 	check(construction.begin(tablet, "left_2", "repair").is_empty(), "Free structure repair can restart after cancellation")
 	construction._physics_process(2.0)
 	check(not construction.is_building() and panel.current_health == panel.max_health and rv.inventory.is_empty(), "Free structure repair completes without changing reserves")
+	check(not construction._tools.playing and sounds.playing(sfx, finished) == 1, "A committed job seats the panel once")
 	panel.take_damage(999.0)
 	check(construction.begin(tablet, "left_2", "rebuild").is_empty(), "Free materials allow rebuilding a destroyed structure")
 	construction._physics_process(6.0)

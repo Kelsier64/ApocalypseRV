@@ -106,6 +106,9 @@ func completion_check() -> bool:
 	workshop.item("workbench").enabled = false
 	vehicle.freeze = false
 	player.set_physics_process(true)
+	var sfx := root.get_node("Sfx")
+	sfx._music.stop()
+	sfx._music.stream = null
 	vehicle.control_override = {"throttle": 1.0}
 	var origin := vehicle.global_position
 	for tick in 1800:
@@ -146,11 +149,13 @@ func completion_check() -> bool:
 	blocker.global_position = gate.to_global(Vector3(-1.75, 2.5, 0))
 	if not check(await WAIT.until(self, func(): return run_owner.phase == "started" and gate.target == 1.0, 5000, true), "A real obstruction in the closing sweep reopens the exit"): return false
 	check(tutorial.status == "completed", "Reopening for safety never revokes completion")
+	check(sfx._music.stream != sfx.SCORE[&"depart"], "An obstructed closure does not spend the departure cue")
 	if not check(await WAIT.until(self, func(): return gate.is_open(), 5000, true), "Obstructed leaves physically return to their fully open pose"): return false
 	blocker.queue_free()
 	await frames()
 	if not check(await WAIT.until(self, func(): return run_owner.phase == "sealed", 10000, true), "Clearing the sweep permits permanent closure"): return false
 	check(not gate.is_open() and gate.stable(), "Sealed departure has stable physical collision")
+	check(sfx._music.stream == sfx.SCORE[&"depart"], "The permanent closure marks departure once")
 	tutorial._tick_departure()
 	check(gate.target == 0.0, "A sealed depot cannot reactivate the sensor")
 	var seat: Node = player.seated_in

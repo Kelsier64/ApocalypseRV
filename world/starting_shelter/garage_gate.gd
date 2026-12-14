@@ -6,6 +6,12 @@ signal closed
 signal obstructed
 const TRAVEL := 3.6
 const DURATION := 2.4
+const DRIVE_AT := Vector3(0, 4.7, 0)
+# StartRun loads this script before a clean editor import has scanned WAVs.
+const RELEASE := "res://assets/audio/events/actions/gate_release.tres"
+const STOP := "res://assets/audio/events/actions/gate_stop.tres"
+var _drive: SoundLoop
+var _direction := 0.0
 var progress := 0.0
 var target := 0.0
 var left: AnimatableBody3D
@@ -21,6 +27,9 @@ func configure() -> void:
 	set_physics_process(true)
 
 func snap(open: bool) -> void:
+	# Restoring a stable checkpoint or streamed chunk is silent.
+	_direction = 0.0
+	if _drive != null: _drive.stop()
 	progress = 1.0 if open else 0.0
 	target = progress
 	_apply_pose()
@@ -56,13 +65,33 @@ func _physics_process(delta: float) -> void:
 	if target < progress and sweep_occupied():
 		target = 1.0
 		obstructed.emit()
+	if not stable(): _drive_leaves(signf(target - progress))
 	progress = move_toward(progress, target, delta / DURATION)
 	_apply_pose()
 	if stable():
+		if _direction != 0.0:
+			_drive.stop()
+			_direction = 0.0
+			get_node("/root/Sfx").play(load(STOP), self, DRIVE_AT)
 		progress = target
 		_apply_pose()
 		if target == 1.0: opened.emit()
 		else: closed.emit()
+
+func _drive_leaves(direction: float) -> void:
+	if _drive == null:
+		_drive = SoundLoop.new()
+		_drive.stream = load("res://assets/audio/actions/gate_drive.wav")
+		_drive.bus = &"Exterior"
+		_drive.position = DRIVE_AT
+		_drive.base_db = -11.0
+		preload("res://assets/audio/attenuation/vehicle.tres").apply(_drive)
+		add_child(_drive)
+	if _direction != direction:
+		get_node("/root/Sfx").play(load(RELEASE), self, DRIVE_AT)
+		_direction = direction
+	var speed := smoothstep(0.0, .09, minf(progress, 1.0 - progress))
+	_drive.set_level(lerpf(.25, 1.0, speed), (.91 if direction < 0 else 1.0) * lerpf(.8, 1.0, speed))
 
 func _apply_pose() -> void:
 	if not is_instance_valid(left): return

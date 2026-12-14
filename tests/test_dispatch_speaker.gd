@@ -141,9 +141,12 @@ func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	seed(472)
 	unit.receive()
 	check(unit.speaker.playing and unit.speaker.stream != null, "Plays a scheduled transmission")
+	var clear_cap := unit.speaker.max_db
 	coverage.strength = 0.0
 	unit._sample()
-	unit._process(unit.fade_seconds)
+	unit._process(unit.fade_seconds * .5)
+	check(unit.speaker.max_db < clear_cap and unit.speaker.playing, "Signal loss fades even with the listener at the cone")
+	unit._process(unit.fade_seconds * .5)
 	unit.receive()
 	check(not unit.speaker.playing and not unit.schedule.is_stopped() and unit.noise.playing, "Lost signal fades to static and skips the next transmission")
 	check(coverage.sampled_point.is_equal_approx(unit.global_position), "Coverage queries the mounted receiver's position")

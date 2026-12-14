@@ -132,6 +132,7 @@ var current_stamina: float = MAX_STAMINA
 var stamina_recovery_delay_remaining: float = 0.0
 var stamina_exhausted: bool = false
 var body_audio := preload("res://player/body_audio.gd").new()
+var footsteps := preload("res://player/player_footsteps.gd").new()
 
 @onready var inventory_ui = $InventoryUI
 @onready var health_bar = $HealthBarUI
@@ -364,7 +365,6 @@ func _ready():
 	grab_started.connect(weapon.cancel_actions)
 	ragdoll_control = preload("res://player/player_ragdoll.gd").new()
 	add_child(ragdoll_control)
-	var footsteps: Node = preload("res://player/player_footsteps.gd").new()
 	footsteps.name = "Footsteps"
 	add_child(footsteps)
 	# Frozen RV panels need explicit support motion; avoid applying it twice.
@@ -938,6 +938,7 @@ func _process_normal_movement(delta: float) -> void:
 		velocity.y -= gravity * delta
 
 	if input_allowed and not is_crawling() and not is_crouching() and not grab_control.jump_release_required and Input.is_action_just_pressed("jump") and is_on_floor() and _spend_stamina(JUMP_STAMINA_COST):
+		footsteps.step()
 		velocity.y = JUMP_VELOCITY
 
 	var input_dir := Vector2.ZERO
@@ -1229,6 +1230,9 @@ func _process_climbing(delta: float) -> void:
 	_move_with_climb_collision(target - global_position)
 	velocity = Vector3.ZERO
 	var actual_height := ladder.to_local(_climb_feet()).y - 0.05
+	if direction != 0.0:
+		var travelled := clampf(direction * (actual_height - height), 0.0, absf(next_height - height))
+		footsteps.climb(ladder, actual_height, travelled)
 	if direction > 0.0 and actual_height >= ladder.climb_height - 0.015:
 		ladder_transition = LadderTransition.TOP
 		ladder_top_input_ready = false

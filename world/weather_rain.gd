@@ -202,6 +202,20 @@ func roof_blocks(point: Vector3) -> bool:
 		if high >= low: return true
 	return false
 
+static func roof_cover(settings: WorldAtmosphereProfile, world: World3D, head: Vector3) -> float:
+	var query := PhysicsRayQueryParameters3D.create(head, head + Vector3.UP * settings.rain_roof_probe, 1)
+	query.hit_from_inside = true
+	return 0.0 if world.direct_space_state.intersect_ray(query).is_empty() else settings.rain_roof_shelter
+
+## The RV listening lot uses this same crossfade, roof attenuation and filter.
+static func mix_audio(settings: WorldAtmosphereProfile, beds: Array[AudioStreamPlayer],
+		filter: AudioEffectLowPassFilter, rain: float, cover: float) -> void:
+	filter.cutoff_hz = exp(lerpf(log(settings.rain_open_cutoff_hz), log(settings.rain_sheltered_cutoff_hz), cover))
+	var volume := rain * lerpf(1.0, settings.rain_sheltered_gain, cover)
+	for i in range(beds.size()):
+		var blend := (1.0 - rain) if i == 0 else rain
+		beds[i].volume_db = linear_to_db(maxf(settings.rain_gain_floor, volume * blend * settings.rain_gain))
+
 func _physics_process(delta: float) -> void:
 	rays_last_tick = 0
 	var manager := clock.get_parent().get_node_or_null("PoiInstances")
@@ -209,15 +223,15 @@ func _physics_process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var rain := clock.weather.sample().y / 2.0
 	var cover := 1.0 if indoor else 0.0
-	if not indoor and is_instance_valid(listener) and rain > 0:
-		var head := listener.global_position + Vector3.UP * (0.0 if listener is Camera3D else profile.rain_listener_height)
-		cover = profile.rain_roof_shelter if not ray_hit(head, head + Vector3.UP * profile.rain_roof_probe).is_empty() else 0.0
+	if not indoor and rain > 0 and (camera != null or is_instance_valid(listener)):
+		# Seated and crouching ears can sit well below the standing head height.
+		var ears := camera as Node3D if camera else listener
+		var head := ears.global_position
+		if not ears is Camera3D: head.y += profile.rain_listener_height
+		rays_last_tick += 1
+		cover = roof_cover(profile, get_world_3d(), head)
 	shelter = move_toward(shelter, cover, delta * profile.rain_shelter_speed)
-	low_pass.cutoff_hz = lerpf(profile.rain_open_cutoff_hz, profile.rain_sheltered_cutoff_hz, shelter)
-	var volume := rain * lerpf(1.0, profile.rain_sheltered_gain, shelter)
-	for i in range(voices.size()):
-		var blend := (1.0 - rain) if i == 0 else rain
-		voices[i].volume_db = linear_to_db(maxf(profile.rain_gain_floor, volume * blend * profile.rain_gain))
+	mix_audio(profile, voices, low_pass, rain, shelter)
 	rain_active = camera != null and not indoor and rain > profile.rain_active_threshold
 	sheltering = camera != null and not indoor and (rain > profile.rain_active_threshold or clock.dust > 0.001)
 	if not rain_active:

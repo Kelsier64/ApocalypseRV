@@ -1,7 +1,10 @@
 [gd_resource type="AudioBusLayout" format=3 uid="uid://dpqp25esdsa6y"]
 
-[sub_resource type="AudioEffectHardLimiter" id="loudspeaker_limiter"]
+[sub_resource type="AudioEffectHardLimiter" id="master_limiter"]
 ceiling_db = -1.0
+
+[sub_resource type="AudioEffectHardLimiter" id="loudspeaker_limiter"]
+ceiling_db = -3.0
 
 [sub_resource type="AudioEffectReverb" id="outdoor_echo"]
 predelay_msec = 120.0
@@ -28,6 +31,8 @@ cutoff_hz = 20500.0
 cutoff_hz = 16000.0
 
 [resource]
+bus/0/effect/0/effect = SubResource("master_limiter")
+bus/0/effect/0/enabled = true
 bus/1/name = &"World"
 bus/1/solo = false
 bus/1/mute = false

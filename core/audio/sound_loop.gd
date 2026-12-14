@@ -27,6 +27,6 @@ func set_level(level: float, pitch := 1.0) -> void:
 	# By path, as elsewhere: autoload names do not resolve in preloaded test scripts.
 	if occlusion_by_position and is_inside_tree():
 		bus = get_node("/root/Sfx").bus_at(global_position, get_world_3d())
-	volume_db = base_db + linear_to_db(level)
+	SoundAttenuation.set_level_db(self, base_db + linear_to_db(level))
 	pitch_scale = pitch
 	if not playing: play(_rng.randf() * stream.get_length())

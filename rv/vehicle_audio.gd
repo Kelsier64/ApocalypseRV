@@ -14,7 +14,7 @@ const CRASH_SOUNDS: Array[SoundEvent] = [
 const CRASH_SPAN_DB := 6.0
 const VEHICLE_RANGE: SoundAttenuation = preload("res://assets/audio/attenuation/vehicle.tres")
 # Slip and scrape loops reach this volume once they run 10 m/s past their threshold.
-const CONTACT_DB := -11.0
+const CONTACT_DB := -16.0
 const CONTACT_RANGE_DB := 17.0
 const ENGINE_POSITION := Vector3(0, 0, -5.3)
 # Engine masking is full in the cabin and within MASK_NEAR of the bay, gone by MASK_REACH.
@@ -83,6 +83,12 @@ func _loop(stream: AudioStream, local_position: Vector3, base_db: float) -> Soun
 	_place(sound, local_position)
 	return sound
 
+## Vibrations through the chassis stay audible with the engine under load.
+func contact_loop(stream: AudioStream) -> SoundLoop:
+	var contact := _loop(stream, Vector3.ZERO, CONTACT_DB)
+	contact.bus = &"Effects"
+	return contact
+
 func _ready() -> void:
 	engine_player = player()
 	engine_player.name = "BusEngine"
@@ -93,8 +99,8 @@ func _ready() -> void:
 	engine_cue.bus = &"Engine"
 	engine_start_sound = load("res://assets/audio/rv/engine_start.wav")
 	engine_stop_sound = load("res://assets/audio/rv/engine_stop.wav")
-	tire_player = _loop(load("res://assets/audio/rv/tire_slip.wav"), Vector3.ZERO, CONTACT_DB)
-	scrape_player = _loop(load("res://assets/audio/rv/hull_scrape.wav"), Vector3.ZERO, CONTACT_DB)
+	tire_player = contact_loop(load("res://assets/audio/rv/tire_slip.wav"))
+	scrape_player = contact_loop(load("res://assets/audio/rv/hull_scrape.wav"))
 	for path in ROAD_LOOPS:
 		road_layers.append(_cabin_loop(path, ROAD_DB))
 	wind_player = _cabin_loop(WIND_LOOP, WIND_DB)
@@ -153,7 +159,7 @@ func shell_cover() -> float:
 func play_cue(kind: String, at: Vector3 = Vector3.INF, strength := 0.5) -> void:
 	if kind in ["start", "stop"]:
 		engine_cue.stream = engine_start_sound if kind == "start" else engine_stop_sound
-		engine_cue.volume_db = -4.0
+		SoundAttenuation.set_level_db(engine_cue, -4.0)
 		engine_cue.play()
 		cue_counts[kind] = cue_counts.get(kind, 0) + 1
 		return
@@ -222,8 +228,10 @@ func _update_engine_player() -> void:
 	var rpm := sound_rpm()
 	BusEngineStream.set_operating_point(engine_stream, rpm, engine_load)
 	engine_player.pitch_scale = BusEngineStream.pitch_for(rpm)
-	# The bay is outside the shell. Keep the same small boost for the driver.
-	engine_player.volume_db = 3.0 + linear_to_db(engine_presence)
+	# Lift the idle under the shell, leaving headroom for warnings at high RPM.
+	# Inside unit_size the 3D player can reach its near-field cap, so taper both.
+	var boost := 3.0 * (1.0 - engine_speed)
+	SoundAttenuation.set_level_db(engine_player, boost + linear_to_db(engine_presence), boost)
 	if not engine_player.playing: engine_player.play()
 
 func _update_road(delta: float) -> void:

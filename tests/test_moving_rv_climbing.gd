@@ -44,6 +44,7 @@ func _run() -> void:
 	Input.action_press("move_forward")
 	var climbed := false
 	var reached_roof := false
+	var rung_heard := false
 	var top_released := false
 	var top_steered := false
 	for i in _frames(240):
@@ -52,6 +53,8 @@ func _run() -> void:
 			rv.rotate_y(0.18 * step_delta)
 		await _tick()
 		player._physics_process(step_delta)
+		if preload("res://tests/support/monster_sound_probe.gd").playing(root.get_node("Sfx"), player.footsteps.RUNG) > 0:
+			rung_heard = true
 		climbed = climbed or player.locomotion_state == player.LocomotionState.CLIMBING
 		if player.ladder_transition == player.LadderTransition.TOP:
 			if not top_released:
@@ -67,6 +70,7 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	Input.action_release("move_back")
 	_expect(climbed, "Player enters climbing at the actual interior roof ladder.")
+	_expect(rung_heard, "The production climb makes metal rung contacts on the moving ladder.")
 	_expect(reached_roof, "Player reaches the actual RV roof with collisions enabled.")
 	_expect(not player.body_collision_shape.disabled, "Player capsule remains active after top-out.")
 	for i in _frames(5):

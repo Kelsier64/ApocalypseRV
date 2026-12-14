@@ -152,6 +152,7 @@ func _advance_boot(delta: float) -> void:
 	if not _portable.boot_started or _portable.initialized or manual_unlocked: return
 	if not can_operate() or not _has_power(): return
 	if BOOT.advance(_portable, delta):
+		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/switch.tres"), self)
 		var controller := tutorial_controller()
 		if controller != null and controller.has_method("terminal_initialized"):
 			controller.terminal_initialized(self)

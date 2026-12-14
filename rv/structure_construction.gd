@@ -6,6 +6,7 @@ signal operation_committed(slot: String, operation: String)
 var job: Dictionary = {}
 var last_message := ""
 var _shape_cache: Dictionary = {}
+var _tools: SoundLoop
 
 func is_building() -> bool:
 	return not job.is_empty()
@@ -92,6 +93,10 @@ func begin(terminal: Node, slot: String, operation: String, type: String = "") -
 		"health": target.current_health, "duration": seconds, "remaining": seconds,
 		"label": {"repair": "Repair", "rebuild": "Rebuild", "convert": "Convert"}[operation] + " " + target.equipment_name}
 	target.damaged.connect(_on_target_damaged)
+	# The slot survives panel replacement and moves with the chassis.
+	if _tools == null: _tools = RepairOperation.tool_loop(get_parent())
+	_tools.global_position = target.global_position
+	_tools.set_level(1.0)
 	changed.emit()
 	return ""
 
@@ -105,6 +110,7 @@ func cancel(reason: String = "Construction cancelled") -> void:
 	changed.emit()
 
 func _clear_job() -> void:
+	_tools.stop()
 	var target: Node = job.get("target")
 	if is_instance_valid(target) and target.damaged.is_connected(_on_target_damaged):
 		target.damaged.disconnect(_on_target_damaged)
@@ -152,6 +158,7 @@ func _finish() -> void:
 			changed.emit()
 			return
 	last_message = "Construction complete"
+	get_node("/root/Sfx").play(RepairOperation.REPAIR_SOUND, _tools)
 	operation_committed.emit(completed.slot, completed.operation)
 	changed.emit()
 

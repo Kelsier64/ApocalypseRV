@@ -152,7 +152,7 @@ func play(event: SoundEvent, source: Node3D, local_position := Vector3.ZERO, gai
 	if event.cooldown_seconds > 0.0: _last_played[id] = now
 	voice.stream = _sample(event)
 	voice.bus = bus_at(at, source.get_world_3d()) if event.occlusion_by_position else event.bus
-	voice.volume_db = event.volume_db + gain_db
+	SoundAttenuation.set_level_db(voice, event.volume_db + gain_db)
 	voice.pitch_scale = 1.0 + _rng.randf_range(-event.pitch_variation, event.pitch_variation)
 	event.attenuation.apply(voice)
 	voice.panning_strength = _panning(voice.bus)
@@ -219,7 +219,7 @@ func _play_echo(direct: AudioStreamPlayer3D, event: SoundEvent) -> void:
 	var far := smoothstep(0.0, event.attenuation.max_distance, distance)
 	echo.stream = direct.stream
 	echo.pitch_scale = direct.pitch_scale
-	echo.volume_db = direct.volume_db + event.outdoor_echo_db + ECHO_DISTANCE_GAIN_DB * far
+	SoundAttenuation.set_level_db(echo, direct.volume_db + event.outdoor_echo_db + ECHO_DISTANCE_GAIN_DB * far)
 	event.attenuation.apply(echo)
 	echo.panning_strength = direct.panning_strength
 	echo.global_position = direct.global_position

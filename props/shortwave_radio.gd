@@ -14,6 +14,8 @@ var _carried := false
 
 func _ready() -> void:
 	super._ready()
+	for sound in [_speaker, _switch]:
+		SoundAttenuation.set_level_db(sound, sound.volume_db, sound.max_db)
 	visibility_changed.connect(_update_power)
 	availability_changed.connect(_update_power)
 	_signal_timer.timeout.connect(_receive)

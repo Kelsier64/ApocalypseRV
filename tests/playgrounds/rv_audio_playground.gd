@@ -27,9 +27,15 @@ const ROOMS := ["small_room", "corridor", "hall"]
 var rv: Chassis
 var player: CharacterBody3D
 var controls := PlaygroundControls.new()
-var warning := AudioStreamPlayer3D.new()
+var warning := preload("res://enemies/slender_speaker/loudspeaker.tscn").instantiate() as SlenderSpeaker.Loudspeaker
+var warning_side := 1.0
+var warning_distance := 120.0
 var tinnitus := AudioStreamPlayer.new()
 var rain: Array[AudioStreamPlayer] = []
+var rain_target := 0.0
+var rain_level := 0.0
+var shelter := 0.0
+@onready var rain_filter := AudioServer.get_bus_effect(AudioServer.get_bus_index(&"Rain"), 0) as AudioEffectLowPassFilter
 # Playground-owned copies, so a held loop is not undone by the RV's own contact speeds.
 var held_slip: SoundLoop
 var held_scrape: SoundLoop
@@ -46,6 +52,8 @@ func _ready() -> void:
 	print("PLAYGROUND scenario=%s" % scenario)
 	PlaygroundStage.flat_lot(self)
 	rv = PlaygroundStage.parked_rv(self)
+	# Keep random inserts out of A/B comparisons. The hardware remains usable.
+	rv.get_node("DispatchSpeaker").set_enabled(false)
 	add_child(controls)
 	add_child(preview)
 	add_child(schedule)
@@ -80,19 +88,15 @@ func _ready() -> void:
 
 func _build_sources() -> void:
 	var audio := rv.get_node("Audio")
-	held_slip = audio._loop(audio.tire_player.stream, Vector3.ZERO, audio.CONTACT_DB)
-	held_scrape = audio._loop(audio.scrape_player.stream, Vector3.ZERO, audio.CONTACT_DB)
-	warning.stream = preload("res://assets/audio/slender_speaker/patrol.wav")
-	warning.bus = &"Exterior"
-	warning.unit_size = 30.0
-	warning.max_distance = 75.0
-	warning.volume_db = -16.0
-	warning.position = Vector3(10.0, 2.0, -9.0)
-	rv.add_child(warning)
+	held_slip = audio.contact_loop(audio.tire_player.stream)
+	held_scrape = audio.contact_loop(audio.scrape_player.stream)
+	add_child(warning)
+	_place_warning()
 	for loop in ATMOSPHERE.rain_loops:
 		var voice := AudioStreamPlayer.new()
 		voice.stream = loop
 		voice.bus = &"Rain"
+		voice.volume_db = ATMOSPHERE.rain_start_db
 		add_child(voice)
 		rain.append(voice)
 	# Same bus, stream and level as the injury effects.
@@ -101,12 +105,13 @@ func _build_sources() -> void:
 	tinnitus.volume_db = linear_to_db(0.22)
 	add_child(tinnitus)
 	_collect_events("res://assets/audio/events")
+	events.sort()
 
 
 func _build_controls(scenario: String) -> void:
 	controls.scenarios(SCENARIOS, scenario)
 	if scenario == "Supplies":
-		controls.note("Start hungry and injured. 1–6 select supplies, right-click to use, G to toss, E to retrieve or refuel.")
+		controls.note("1–6 select supplies. Right-click for lights, hold for food or treatment. G tosses, E retrieves or refuels.")
 	else:
 		controls.note("Play normally: E opens doors, hold E on the driver seat to sit, B starts the engine, hold W in neutral to rev, Space toggles the handbrake, L the lights.")
 	var audio := rv.get_node("Audio")
@@ -119,6 +124,7 @@ func _build_controls(scenario: String) -> void:
 	controls.readout("Engine masking", func():
 		return "%d%%, outside sounds %.1f dB" % [roundi(get_node("/root/Sfx")._mask * 100.0), get_node("/root/Sfx").ENGINE_MASK_DB * get_node("/root/Sfx")._mask])
 	controls.readout("Last played", func(): return message)
+	controls.readout("Rain shelter", func(): return "%d%%" % roundi(100 * shelter))
 	controls.section("Player and score")
 	controls.buttons([["Exhaustion", _exhaust], ["Low health", _injure], ["Recover", _recover]])
 	var scores: Array = []
@@ -126,6 +132,8 @@ func _build_controls(scenario: String) -> void:
 		scores.append([String(cue).capitalize(), _score.bind(cue)])
 	controls.buttons(scores)
 	controls.section("Broadcast inserts")
+	var speaker := rv.get_node("DispatchSpeaker") as DispatchSpeaker
+	controls.toggle("Automatic RV broadcasts", speaker.enabled, speaker.set_enabled)
 	var inserts: Array = []
 	for kind in BroadcastSchedule.Insert.values():
 		inserts.append([BroadcastSchedule.Insert.find_key(kind).capitalize(), _broadcast.bind(kind)])
@@ -153,9 +161,15 @@ func _build_controls(scenario: String) -> void:
 	controls.note("pistol/shot and barrel/blast add an outdoor echo, except when played in the cabin.")
 	controls.section("Surroundings")
 	controls.toggle("Slender Speaker warning", false, func(on: bool):
-		if on: warning.play()
-		else: warning.stop())
-	controls.choice("Warning side", PackedStringArray(["Right", "Left"]), 0, func(index: int): warning.position.x = 10.0 if index == 0 else -10.0)
+		if on: warning.start()
+		else: warning.halt())
+	controls.choice("Warning side", PackedStringArray(["Right", "Left"]), 0, func(index: int):
+		warning_side = 1.0 if index == 0 else -1.0
+		_place_warning())
+	controls.slider("Warning distance (m)", 25, 900, 5, warning_distance, func(distance: float):
+		warning_distance = distance
+		_place_warning())
+	controls.note("The warning fades in over six seconds. Its position stays fixed as you drive.")
 	controls.choice("Rain", PackedStringArray(["Off", "Light", "Heavy"]), 0, _set_rain)
 	controls.choice("Room reverb", PackedStringArray(["Off", "Small room", "Corridor", "Hall"]), 0, _set_room)
 	controls.note("Room reverb applies a POI interior preset to this outdoor lot for comparison only; real interiors pick theirs in the game.")
@@ -217,18 +231,39 @@ func _tree_hit() -> void:
 
 func _play_event(point: Vector3) -> void:
 	if events.is_empty(): return
-	var played: bool = get_node("/root/Sfx").play(load(events[event_index]), rv, point)
-	message = events[event_index].get_file().get_basename() if played else "Voice pool full"
+	var event := load(events[event_index]) as SoundEvent
+	var played: bool = get_node("/root/Sfx").play(event, rv, point)
+	var camera := get_viewport().get_camera_3d()
+	if played:
+		message = events[event_index].get_file().get_basename()
+	elif camera and camera.global_position.distance_to(rv.to_global(point)) >= event.attenuation.max_distance:
+		message = "Out of range"
+	else:
+		message = "On cooldown or no free voice"
+
+
+func _place_warning() -> void:
+	warning.global_position = rv.to_global(Vector3(warning_side * .8, 0, -.6) * warning_distance + Vector3.UP * 15.0)
 
 
 func _set_rain(level: int) -> void:
-	for i in range(rain.size()):
-		if level == i + 1:
-			# WeatherRain's level at full strength of either bed.
-			rain[i].volume_db = linear_to_db(ATMOSPHERE.rain_gain)
-			if not rain[i].playing: rain[i].play()
-		else:
-			rain[i].stop()
+	rain_target = level / 2.0
+	if rain_target > 0.0:
+		for voice in rain:
+			if not voice.playing: voice.play()
+
+
+func _physics_process(delta: float) -> void:
+	if rain_target == 0 and rain_level == 0: return
+	var camera := get_viewport().get_camera_3d()
+	if not camera: return
+	var cover := WeatherRain.roof_cover(ATMOSPHERE, get_world_3d(), camera.global_position)
+	shelter = move_toward(shelter, cover, delta * ATMOSPHERE.rain_shelter_speed)
+	rain_level = move_toward(rain_level, rain_target, delta)
+	WeatherRain.mix_audio(ATMOSPHERE, rain, rain_filter, rain_level, shelter)
+	if rain_level == 0:
+		for voice in rain: voice.stop()
+		shelter = 0.0
 
 
 func _set_room(index: int) -> void:
@@ -237,4 +272,5 @@ func _set_room(index: int) -> void:
 
 
 func _exit_tree() -> void:
+	rain_filter.cutoff_hz = ATMOSPHERE.rain_open_cutoff_hz
 	get_node("/root/Sfx").set_listener_viewport(get_viewport())

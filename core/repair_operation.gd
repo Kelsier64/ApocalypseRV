@@ -3,6 +3,8 @@ class_name RepairOperation
 ## Hold H while looking at damaged hardware. Resources commit only on completion.
 
 const REPAIR_SOUND: SoundEvent = preload("res://assets/audio/events/rv/repair_done.tres")
+const TAPE_SOUND: SoundEvent = preload("res://assets/audio/events/actions/tape.tres")
+const PATCH_SOUND: SoundEvent = preload("res://assets/audio/events/actions/patch.tres")
 const DUCT_TAPE := "res://props/repair/duct_tape.tscn"
 const TIRE_PATCH_KIT := "res://props/repair/tire_patch_kit.tscn"
 const TAPE_SECONDS := 3.0
@@ -20,8 +22,29 @@ const COST := {"Metal Parts": 2}
 var field_active := false
 var _field_wheel: VehicleWheel3D
 var _field_committed := false
+var _tools: SoundLoop
+
+## The panel and the part being serviced can disappear at completion. Anchor
+## the sound to their owner so a committed repair can still finish audibly.
+static func tool_loop(owner: Node3D) -> SoundLoop:
+	var tools := SoundLoop.new()
+	tools.bus = &"Effects"
+	tools.stream = preload("res://assets/audio/actions/panel_work.wav")
+	tools.base_db = -12.0
+	preload("res://assets/audio/attenuation/vehicle.tres").apply(tools)
+	owner.add_child(tools)
+	return tools
 
 func step(player: Node3D, candidate: Node, held: bool, delta: float) -> void:
+	_advance(player, candidate, held, delta)
+	if progress > 0.0 and not field_active and is_instance_valid(target):
+		if not is_instance_valid(_tools): _tools = tool_loop(player)
+		_tools.global_position = target.global_position
+		_tools.set_level(1.0)
+	elif is_instance_valid(_tools) and _tools.playing:
+		_tools.stop()
+
+func _advance(player: Node3D, candidate: Node, held: bool, delta: float) -> void:
 	if not held:
 		cancel()
 		return
@@ -70,6 +93,7 @@ func step(player: Node3D, candidate: Node, held: bool, delta: float) -> void:
 		progress = 0.0
 
 func cancel() -> void:
+	if is_instance_valid(_tools) and _tools.playing: _tools.stop()
 	target = null
 	progress = 0.0
 	repair_item_id = ""
@@ -122,10 +146,11 @@ func _step_field(player: Node3D, candidate: Node, item: Dictionary, duration: fl
 		candidate.repair_health(100.0)
 	else:
 		(candidate as Item).condition = 100.0
+	var sound := TAPE_SOUND if candidate is RVStructurePanel else PATCH_SOUND
 	if rv != null:
-		rv.feedback(REPAIR_SOUND, rv.to_local(candidate.global_position))
+		rv.feedback(sound, rv.to_local(candidate.global_position))
 	else:
-		player.get_node("/root/Sfx").play(REPAIR_SOUND, candidate)
+		player.get_node("/root/Sfx").play(sound, candidate)
 	player.refresh_inventory()
 
 static func _field_refusal(player: Node3D, candidate: Node, rv: Chassis, wheel: VehicleWheel3D) -> String:

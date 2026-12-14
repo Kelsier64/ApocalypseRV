@@ -22,6 +22,8 @@ const ZERO_ANGLE := 55.0
 @onready var schedule: BroadcastSchedule = $SignalTimer
 @onready var speaker: AudioStreamPlayer3D = $Speaker
 @onready var noise: AudioStreamPlayer3D = $Static
+@onready var _speaker_cap := speaker.max_db
+@onready var _noise_cap := noise.max_db
 @onready var knob := $Model.find_child("VolumeKnob", true, false) as Node3D
 @onready var pilot := $Model.find_child("PilotLens", true, false) as MeshInstance3D
 @onready var meter := $Model.find_child("MeterBezel", true, false) as MeshInstance3D
@@ -126,7 +128,7 @@ func _process(delta: float) -> void:
 	var base := level_db[level] + _exterior_gain()
 	if _fading:
 		_fade_left = maxf(0, _fade_left - delta)
-		speaker.volume_db = base + linear_to_db(maxf(0.0001, _fade_left / fade_seconds))
+		SoundAttenuation.set_level_db(speaker, base + linear_to_db(maxf(0.0001, _fade_left / fade_seconds)), _speaker_cap)
 		if _fade_left <= 0.0:
 			speaker.stop()
 			_finished()
@@ -136,12 +138,12 @@ func _process(delta: float) -> void:
 			_drop_in = _rng.randf_range(dropout_interval.x, dropout_interval.y)
 			_drop_db = -dropout_depth_db if _rng.randf() > strength else 0.0
 		var loss := 0.0 if replying or strength >= clear_signal else _drop_db * (1.0 - strength)
-		speaker.volume_db = move_toward(speaker.volume_db, base + loss, 135.0 * delta)
+		SoundAttenuation.set_level_db(speaker, move_toward(speaker.volume_db, base + loss, 135.0 * delta), _speaker_cap)
 	var hiss := 0.0 if replying else 1.0 - strength
 	if hiss <= 0.001:
 		noise.stop()
 	else:
-		noise.volume_db = base + linear_to_db(hiss) - (5.0 if speaker.playing else 21.0)
+		SoundAttenuation.set_level_db(noise, base + linear_to_db(hiss) - (5.0 if speaker.playing else 21.0), _noise_cap)
 		if not noise.playing: noise.play()
 
 func _exterior_gain() -> float:
@@ -160,7 +162,7 @@ func receive() -> void:
 	_fading = false
 	speaker.stream = schedule.draw()
 	if speaker.stream:
-		speaker.volume_db = level_db[level] + _exterior_gain()
+		SoundAttenuation.set_level_db(speaker, level_db[level] + _exterior_gain(), _speaker_cap)
 		speaker.play()
 		BroadcastCaptions.show_for(speaker, schedule.caption)
 
@@ -207,7 +209,7 @@ func key_handset() -> String:
 	replying = true
 	speaker.stream = schedule.speak(WordBank.tokenize(replies[_reply_index]))
 	_reply_index = (_reply_index + 1) % replies.size()
-	speaker.volume_db = level_db[level] + _exterior_gain()
+	SoundAttenuation.set_level_db(speaker, level_db[level] + _exterior_gain(), _speaker_cap)
 	speaker.play()
 	BroadcastCaptions.show_for(speaker, schedule.caption)
 	return "Receive only"

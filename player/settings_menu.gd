@@ -191,7 +191,7 @@ func _build() -> void:
 	_build_display(pages[0])
 	_build_input(pages[1])
 	_add_slider(pages[2], &"master_volume", "Master Volume", "Controls all game audio. Set to 0% to mute.", 0.0, 1.0, 0.01, "percent")
-	_add_slider(pages[2], &"music_volume", "Music Volume", "Controls background music.", 0.0, 1.0, 0.01, "percent")
+	_add_slider(pages[2], &"music_volume", "Music Volume", "Controls brief musical cues at departure, entry and pursuit.", 0.0, 1.0, 0.01, "percent")
 	_add_slider(pages[2], &"effects_volume", "Effects Volume", "Controls gameplay sounds, radio, and interface feedback.", 0.0, 1.0, 0.01, "percent")
 	_add_slider(pages[2], &"ambience_volume", "Ambience Volume", "Controls rain and other environmental background sounds.", 0.0, 1.0, 0.01, "percent")
 	_add_toggle(pages[2], &"captions", "Broadcast Captions", "Shows the words of dispatch and radio broadcasts at the top of the screen.")
