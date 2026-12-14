@@ -9,7 +9,7 @@ const SCENARIOS := ["Surfaces"]
 const PADS := [
 	["asphalt", Color("3a3c3d")], ["gravel", Color("8b8573")], ["dirt", Color("6b5a43")],
 	["grass", Color("55663f")], ["wood", Color("8a6a46")], ["metal", Color("8d9396")],
-	["concrete", Color("a7a49c")]]
+	["concrete", Color("a7a49c")], ["water", Color("47778a")]]
 const PAD_SIZE := Vector3(6.0, 0.06, 16.0)
 const PAD_GAP := 1.0
 const PAD_Z := -14.0
@@ -24,10 +24,11 @@ func _ready() -> void:
 	print("PLAYGROUND scenario=%s" % scenario)
 	PlaygroundStage.flat_lot(self)
 	_lay_pads()
-	PlaygroundStage.parked_rv(self, Vector3(-12, 1.6, 16))
+	var rv := PlaygroundStage.parked_rv(self, Vector3(-12, 1.6, 16))
+	rv.get_node("DispatchSpeaker").set_enabled(false)
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
-	controls.note("Pads ahead, left to right: asphalt, gravel, dirt, grass, wood, metal, concrete. The bare lot also plays concrete. The RV behind you has a wood cabin floor and a sheet-metal roof; climb its roof ladder. Hold Shift to sprint, Ctrl to crouch, Space to jump.")
+	controls.note("From left to right the pads play asphalt, gravel, dirt, grass, wood, metal, concrete and water. The blue pad plays splashes at normal walking speed. Climb the RV behind you to compare the wood floor and metal roof. Hold Shift to sprint, Ctrl to crouch or Space to jump.")
 	controls.readout("Surface", func(): return FootstepSurface.Kind.keys()[_footsteps().last_surface].capitalize() if _footsteps() else "-")
 	controls.readout("Gait", func(): return str(_footsteps().gait()).capitalize() if _footsteps() else "-")
 	controls.readout("Steps", func(): return str(_footsteps().steps_taken) if _footsteps() else "-")

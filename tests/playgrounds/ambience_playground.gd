@@ -54,6 +54,7 @@ func _ready() -> void:
 		elif child is DirectionalLight3D: child.name = "DirectionalLight3D"
 	_build_shelter()
 	rv = PlaygroundStage.parked_rv(self, Vector3(-8, 1.6, -6))
+	rv.get_node("DispatchSpeaker").set_enabled(false)
 	clock = WorldClock.new()
 	clock.name = "WorldClock"
 	# The weather stays where the Playground tab puts it. The clock runs so the
@@ -181,6 +182,7 @@ func _restore_panels() -> void:
 
 func _candidate_sets() -> Array[String]:
 	var found: Array[String] = []
+	if not DirAccess.dir_exists_absolute(CANDIDATES): return found
 	for folder in DirAccess.get_directories_at(CANDIDATES):
 		if BED_FILES.all(func(file: String) -> bool: return FileAccess.file_exists(CANDIDATES.path_join(folder).path_join(file))):
 			found.append(folder)
