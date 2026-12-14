@@ -47,7 +47,10 @@ func _check_takes(ids: Array) -> void:
 			for frame in int(Engine.physics_ticks_per_second * 0.5):
 				await physics_frame
 			_check(world.rv.freeze and world.rv.global_transform == launch_pose, id + " holds its launch pose while waiting for F3")
-		_check(world.trigger_take(), id + " F3 performs the configured action")
+		if world.shot.get("live_only", false):
+			_check(not world.trigger_take(), id + " leaves the take under live player control")
+		else:
+			_check(world.trigger_take(), id + " F3 performs the configured action")
 		await _verify_action(world)
 		print("PROMO TEST: ", id)
 
@@ -87,6 +90,8 @@ func _verify_action(world: Node) -> void:
 			_check(world.actor.survival.san < san, "O3 real white apparition confirms gaze and drains SAN")
 		"O6":
 			await _verify_forest_crawler(world)
+		"O7":
+			await _verify_compass_walk(world)
 		"O4", "O5":
 			_check(world.subject is SlenderSpeaker and world.subject.giant_navigation_map.is_valid(), world.shot_id + " stages the giant on production navigation")
 		"O2", "D1", "D2", "D3":
@@ -131,10 +136,75 @@ func _verify_action(world: Node) -> void:
 			world.actor.placement.update_ghost(world.actor)
 			_check(world.actor.placement.commit(world.actor), "R3 mount mark accepts installation of the staged item box")
 
+func _verify_compass_walk(world: Node) -> void:
+	var director: Node = world.director
+	var stage: RefCounted = world.stage
+	var locations: Array[Dictionary] = stage.locations
+	var actor: CharacterBody3D = world.actor
+	var generator := world.get_node("WorldGenerator")
+	var field: WorldField = generator.field
+	var compass := actor.held_item_node as ElectronicCompass
+	_check(compass != null and compass.target_site.get("id", "") == locations[0].id,
+		"O7 starts equipped with a compass that has found the forest Megashelter")
+	if compass == null: return
+	director.set_time_of_day(540)
+	director.set_weather_preset("medium_fog")
+	director.set_clean(true)
+	var weather: Vector3 = director.clock.weather.sample()
+	var hour: float = director.clock.hour_of_day()
+	var terrain: Dictionary = {}
+	# Visit all approaches, including the original after its bands have retired.
+	for pick in range(1, locations.size() + 1):
+		var index := pick % locations.size()
+		var destination := locations[index]
+		director.open_panel()
+		var panel: Control = director._panel
+		_check(paused and panel.visible and panel._location_controls.visible and not panel._trigger_button.visible
+			and panel._location.item_count == locations.size() and panel._location.selected == stage.current_location,
+			"O7 exposes live location controls in the paused F2 panel")
+		panel._location.select(index)
+		panel._teleport_button.pressed.emit()
+		_check(not paused and not panel.visible and not world.take_ready, "Teleport closes the panel and waits for terrain")
+		if await _wait_for_take("O7") == null: return
+		var point := actor.global_position
+		terrain[field.landforms.kind_at(-point.z)] = true
+		_check(current_scene == world and generator.field == field and stage.current_location == index
+			and point.distance_to(destination.pose.origin) < 4.0 and actor.is_on_floor()
+			and is_instance_valid(world._outdoor_entrance(destination.id)),
+			"O7 lands at the streamed %s approach in the same world" % destination.label)
+		_check(actor.held_item_node == compass and compass.target_site.get("id", "") == destination.id,
+			"The held compass now points to the %s Megashelter" % destination.label)
+		_check(director.clean and actor.camera.is_current() and not actor.camera_locked
+			and director.clock.weather.sample() == weather and is_equal_approx(director.clock.hour_of_day(), hour),
+			"O7 keeps the shooting settings and returns control to the player camera")
+	_check(terrain.size() == locations.size(), "O7 jumps between distinct production landforms")
+	var before := actor.global_position
+	Input.action_press("move_forward")
+	for frame in 30: await physics_frame
+	Input.action_release("move_forward")
+	_check((actor.global_position - before).dot(-actor.global_basis.z) > 0.5, "O7 can walk immediately after teleporting")
+
 func _verify_forest_crawler(world: Node) -> void:
 	var encounter: CrawlerEncounter = world.get_node("CrawlerEncounter")
 	_check(world.actor.held_item_node is Flashlight and world.actor._active_flashlight_state().get("on", false),
 		"O6 equips a lit flashlight")
+	var director: Node = world.director
+	var panel: Control = director._panel
+	var fill: DirectionalLight3D = world.get_node_or_null("NightForestFill")
+	_check(is_instance_valid(fill), "O6 stages the forest fill light")
+	if is_instance_valid(fill):
+		var initial_energy := fill.light_energy
+		director.open_panel()
+		_check(panel._fill_row.visible and panel._fill_energy.editable and is_equal_approx(panel._fill_energy.value, initial_energy),
+			"O6 shows the current fill light energy in the director panel")
+		panel._fill_energy.value = 0.0
+		_check(paused and is_zero_approx(fill.light_energy) and encounter._active_flashlight_beam(world.actor) != null,
+			"O6 can disable the fill while paused with the flashlight still lit")
+		director.close_panel_and(func(): pass)
+		director.open_panel()
+		_check(is_zero_approx(panel._fill_energy.value), "Reopening O6 shows the adjusted fill energy")
+		panel._fill_energy.value = initial_energy
+		director.close_panel_and(func(): pass)
 	_check(not world.trigger_take() and not is_instance_valid(encounter.crawler), "O6 queues a single crossing and waits for walking")
 	Input.action_press("move_forward")
 	for frame in 12 * Engine.physics_ticks_per_second:
@@ -143,6 +213,12 @@ func _verify_forest_crawler(world: Node) -> void:
 	Input.action_release("move_forward")
 	_check(encounter._witnessed and world.subject is Crawler and world.subject.monster_name == "Reverse Crawler",
 		"O6 stages a witnessed production crossing in the night forest")
+	var engine: Item = world.staged[0] if not world.staged.is_empty() else null
+	_check(is_instance_valid(engine) and engine.is_large and not engine.is_fixed, "O6 stages a loose engine")
+	if is_instance_valid(engine):
+		engine.interact(world.actor)
+		_check(world.actor.inventory.active_item().get("scene_path") == engine.scene_file_path,
+			"O6 engine can be picked up in both hands")
 
 func _verify_timeline(world: Node) -> void:
 	var stage = world.stage

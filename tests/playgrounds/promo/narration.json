@@ -1,22 +1,16 @@
 {
   "lines": {
     "1": "this is shelter four dispatch .",
-    "2": "unit four seven one two . you are assigned to route nine . proceed to relay station .",
-    "3": "mission briefing .",
-    "4": "vehicle repair is not provided .",
-    "5": "no resupply . abandoned shelters along the route . entry authorized .",
-    "6": "survival rules . do not look at white figures . do not light dark figures .",
-    "7": "if you hear music . drive .",
-    "8": "salvage all components . fabrication is authorized .",
-    "9": "death does not end assignment . replacement bodies are authorized .",
-    "10": "route survey . expired . terrain . unverified .",
-    "11": "units active . one .",
+    "2": "unit four seven one two . new mission .",
+    "3": "survey shelters along route nine . salvage is authorized .",
+    "4": "shelter one one . no response .",
+    "8": "return to vehicle immediately .",
+    "9": "resupply is not provided .",
     "12": {
       "text": "relay station . no response for six nine days .",
       "glitch": { "from": "six", "drift": 0.03, "distortion": 0.3, "seed": 12,
         "words": { "nine": { "jam": { "at": 0.6, "grain": 0.06, "seconds": 3, "gain": 3 } } } }
     },
-    "13": "evacuation of shelter four . in progress . maintain the corridor until evacuation is complete .",
     "15": "this is shelter four dispatch .",
     "16": "unit four seven one three . you are assigned to route nine . proceed to relay station ."
   }

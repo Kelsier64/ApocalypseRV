@@ -483,6 +483,7 @@ func step_energy_system(drive_input: float, _braking_input: float, _steering_inp
 
 func set_engine_running(running: bool) -> bool:
 	if running and not engine_start_reason().is_empty():
+		feedback(preload("res://assets/audio/events/actions/start_fail.tres") if has_working_engine() else preload("res://assets/audio/events/rv/blocked.tres"), LEVER_POSITION)
 		return false
 	if running and not energy.engine_running: _cue("start")
 	energy.engine_running = running

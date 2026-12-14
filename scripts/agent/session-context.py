@@ -64,7 +64,7 @@ def comfy_status():
 
 def machine(root):
     tools = []
-    for name in ("godot", "codex", "agy", "ffmpeg"):
+    for name in ("godot", "blender", "codex", "agy", "ffmpeg"):
         path = find_tool(name, root=root)
         if path is None:
             tools.append(f"{name} missing")

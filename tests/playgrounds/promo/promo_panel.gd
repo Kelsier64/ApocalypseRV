@@ -1,5 +1,5 @@
 extends PanelContainer
-## Director panel: pick a shot, set its environment, choose cameras and edit the rail.
+## Director panel: pick a shot, stage items, set the environment, choose cameras and edit the rail.
 ## Shown on a top layer while the game is paused; never part of the footage.
 
 signal load_requested(id: String, variant: int)
@@ -10,13 +10,22 @@ var _variant: SpinBox
 var _title: Label
 var _steps: Label
 var _error: Label
+var _location_controls: VBoxContainer
+var _location: OptionButton
+var _teleport_button: Button
+var _trigger_button: Button
 var _invulnerable: CheckButton
 var _clean: CheckButton
 var _slow: OptionButton
+var _items: OptionButton
+var _spawn_button: Button
+var _spawn_status: Label
 var _time: HSlider
 var _time_readout: Label
 var _weather: OptionButton
 var _wind: OptionButton
+var _fill_row: HBoxContainer
+var _fill_energy: SpinBox
 var _fov: HSlider
 var _rail_info: Label
 var _duration: SpinBox
@@ -78,10 +87,22 @@ func build(shot_rows: Array) -> void:
 	_error.add_theme_color_override("font_color", Color(1.0, 0.45, 0.4))
 	right.add_child(_error)
 
+	_location_controls = VBoxContainer.new()
+	right.add_child(_location_controls)
+	_location_controls.add_child(_heading("Location"))
+	var locations := HFlowContainer.new()
+	_location_controls.add_child(locations)
+	_location = OptionButton.new()
+	locations.add_child(_location)
+	_teleport_button = _button("Teleport to approach", func(): director.teleport_to_location(_location.selected))
+	locations.add_child(_teleport_button)
+	_location_controls.hide()
+
 	right.add_child(_heading("Take"))
 	var take := HFlowContainer.new()
 	right.add_child(take)
-	take.add_child(_button("Trigger  [F3]", func(): director.close_panel_and(director.trigger)))
+	_trigger_button = _button("Trigger  [F3]", func(): director.close_panel_and(director.trigger))
+	take.add_child(_trigger_button)
 	take.add_child(_button("Restart shot", func(): director.restart()))
 	_clean = CheckButton.new()
 	_clean.text = "Clean view  [F12]"
@@ -97,6 +118,7 @@ func build(shot_rows: Array) -> void:
 	_slow.item_selected.connect(_relay.bind("set_slow_index"))
 	take.add_child(_slow)
 
+	_build_items(right)
 	_build_environment(right)
 
 	right.add_child(_heading("Camera  [F4 cycles Player / Free / Follow]"))
@@ -143,10 +165,51 @@ func build(shot_rows: Array) -> void:
 	right.add_child(_rail_info)
 
 	var keys := Label.new()
-	keys.text = "F2 panel   F3 trigger   F4 camera   F8 speed   F12 clean view\nFree camera: mouse look, WASD move, Space/Shift up/down, wheel speed, Z/X zoom"
+	keys.text = "F2 panel   F3 cue (when available)   F4 camera   F8 speed   F12 clean view\nFree camera: mouse look, WASD move, Space/Shift up/down, wheel speed, Z/X zoom"
 	keys.add_theme_color_override("font_color", Color(0.7, 0.74, 0.78))
 	keys.size_flags_vertical = Control.SIZE_SHRINK_END
 	right.add_child(keys)
+
+func _build_items(parent: VBoxContainer) -> void:
+	parent.add_child(_heading("Items"))
+	var controls := HFlowContainer.new()
+	parent.add_child(controls)
+	_items = OptionButton.new()
+	_items.add_item("Select an item")
+	_items.set_item_disabled(0, true)
+	_items.item_selected.connect(func(_index: int): _update_spawn_button())
+	controls.add_child(_items)
+	_spawn_button = _button("Spawn item", _spawn_selected_item)
+	controls.add_child(_spawn_button)
+	_spawn_status = _text("")
+	_spawn_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_spawn_status.hide()
+	parent.add_child(_spawn_status)
+
+func _populate_items() -> void:
+	var choices: Array[Dictionary] = []
+	for path: String in SaveSceneCatalog.item_scene_paths():
+		var scene := load(path) as PackedScene
+		if scene == null: continue
+		var node := scene.instantiate()
+		if node is Item:
+			var item := node as Item
+			var display_name := item.definition.display_name if item.definition != null else item.item_name
+			choices.append({"name": display_name, "path": path})
+		node.free()
+	choices.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.name.naturalnocasecmp_to(b.name) < 0)
+	for choice in choices:
+		_items.add_item(choice.name)
+		_items.set_item_metadata(_items.item_count - 1, choice.path)
+
+func _update_spawn_button() -> void:
+	_spawn_button.disabled = not director.world.take_ready or _items.selected <= 0
+	_spawn_status.hide()
+
+func _spawn_selected_item() -> void:
+	if _spawn_button.disabled: return
+	_spawn_status.text = director.spawn_item(_items.get_selected_metadata())
+	_spawn_status.visible = not _spawn_status.text.is_empty()
 
 func _build_environment(parent: VBoxContainer) -> void:
 	parent.add_child(_heading("Environment"))
@@ -184,6 +247,14 @@ func _build_environment(parent: VBoxContainer) -> void:
 	for description: String in WorldWind.DESCRIPTIONS: _wind.add_item(description)
 	_wind.item_selected.connect(func(index: int): _relay(index - 1, "set_wind_tier"))
 	wind.add_child(_wind)
+	_fill_row = HBoxContainer.new()
+	controls.add_child(_fill_row)
+	_fill_row.add_child(_text("Fill light"))
+	_fill_energy = SpinBox.new()
+	_fill_energy.max_value = 1.0
+	_fill_energy.step = 0.01
+	_fill_energy.value_changed.connect(_relay.bind("set_fill_light_energy"))
+	_fill_row.add_child(_fill_energy)
 
 func _on_time_changed(minutes: float) -> void:
 	_update_time_readout(roundi(minutes))
@@ -203,6 +274,15 @@ func refresh() -> void:
 		_shots.ensure_current_is_visible()
 	_show_shot(world.shot_id, world.variant)
 	_error.text = director.error
+	_trigger_button.visible = not world.shot.get("live_only", false)
+	_location_controls.visible = world.shot.has("compass_locations")
+	if _location_controls.visible:
+		_location.clear()
+		for location: Dictionary in world.stage.locations: _location.add_item(location.label)
+		_location.select(world.stage.current_location)
+		_teleport_button.disabled = not world.stage.can_teleport(world)
+	if world.take_ready and _items.item_count == 1: _populate_items()
+	_update_spawn_button()
 	_clean.button_pressed = director.clean
 	_invulnerable.button_pressed = is_instance_valid(world.actor) and world.actor.invulnerable
 	_slow.selected = director.slow_index
@@ -215,6 +295,10 @@ func refresh() -> void:
 	_weather.select(director.WEATHER_PRESETS.values().find(clock.weather.sample()) + 1)
 	_wind.disabled = not world.take_ready
 	_wind.select(clock.wind.override_tier + 1)
+	var fill: DirectionalLight3D = world.fill_light
+	_fill_row.visible = is_instance_valid(fill)
+	_fill_energy.editable = world.take_ready
+	if _fill_row.visible: _fill_energy.set_value_no_signal(fill.light_energy)
 	_fov.value = director.current_fov()
 	var rail: RefCounted = director.rail
 	_duration.value = rail.duration
@@ -238,7 +322,7 @@ func _show_shot(id: String, variant: int) -> void:
 	_variant.editable = row.variants > 0
 	var loaded: bool = id == director.world.shot_id
 	_title.text = "%s  %s%s" % [id, row.title, "" if loaded else "   (not loaded)"]
-	_steps.text = "F3: %s\n\n%s" % [row.action, row.steps]
+	_steps.text = row.steps if row.live_only else "F3: %s\n\n%s" % [row.action, row.steps]
 
 func _load_selected() -> void:
 	var selected := _shots.get_selected_items()

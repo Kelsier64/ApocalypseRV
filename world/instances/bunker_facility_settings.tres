@@ -1,7 +1,8 @@
 [gd_resource type="Resource" script_class="BunkerFacilitySettings" format=3]
 
 [ext_resource type="Script" path="res://world/instances/bunker_facility_settings.gd" id="settings"]
-[ext_resource type="Resource" path="res://assets/audio/events/ambience/room_creak.tres" id="fan"]
+[ext_resource type="Resource" path="res://assets/audio/events/actions/fan_start.tres" id="fan"]
+[ext_resource type="Resource" path="res://assets/audio/events/actions/fan_stop.tres" id="fan_stop"]
 [ext_resource type="Resource" path="res://assets/audio/events/rv/ramp_clank.tres" id="knock"]
 [ext_resource type="Resource" path="res://assets/audio/events/rv/debris_metal.tres" id="fall"]
 [ext_resource type="Resource" path="res://assets/audio/events/ambience/drip.tres" id="drip"]
@@ -13,6 +14,7 @@ script = ExtResource("settings")
 interval_seconds = Vector2(18, 40)
 source_radius = 16.0
 fan = ExtResource("fan")
+fan_stop = ExtResource("fan_stop")
 pipe_knock = ExtResource("knock")
 fall = ExtResource("fall")
 drip = ExtResource("drip")

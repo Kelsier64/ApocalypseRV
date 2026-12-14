@@ -10,9 +10,8 @@ Headless (Blender is Z-up; GLBs are converted on import):
         --glb assets/models/foo/foo.glb --size 0.6 0.6 0.9 --budget 8000 --output .godot/art-work/foo/audit.json
     blender --background art_source/foo/foo.blend --python scripts/blender/asset_audit.py -- --objects Body,Lid --strict
 
-From the Blender MCP (execute_blender_code):
-    import sys; sys.path.append(r"<repo>/scripts/blender"); import asset_audit
-    report = asset_audit.audit(asset_audit.meshes(["Body"]), size=(0.6, 0.6, 0.9))
+The Blender MCP's safe mode blocks importing this module: save the open file and
+run the headless command on it instead.
 
 Asset-specific checks (animation clips, tooth occlusion, finger flexion) stay in
 the asset's own script and call audit() for the shared part.

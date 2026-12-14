@@ -18,12 +18,14 @@ uv run scripts/promo-capture.py
 uv run scripts/promo-capture.py --shot B3 --fullscreen
 ```
 
-Without parameters, it opens R2. Enter the game and press **F2** to open the recording panel, then switch shots in the same window afterwards, no need to restart. The game pauses when the panel is open.
+The launcher refreshes Godot's project imports before opening the recording window. If the import fails, the terminal prints the path to `import.log`.
+
+Without parameters, it opens R2. Enter the game and press **F2** to open the recording panel. You can switch shots in the same window. The game pauses when the panel is open.
 
 1. Press F2 to open the panel, select the shot on the left, select the variant, press `Load shot` (or double-click).
 2. Wait until `Ready` appears in the top-left corner. The panel on the right shows what F3 does for this shot and the recording steps.
 3. Select the shot mode, adjust the position, adjust time and weather in `Environment` if needed, then press F12 for a clean screen.
-4. Start recording with OBS, press F3 to trigger, finish recording after the performance. Trim the beginning and end during editing.
+4. Start recording with OBS. Press F3 for a shot with a cue, or operate the player directly for a live walk. Trim the beginning and end during editing.
 5. Press `Restart shot` to restart.
 
 | Key | Operation |
@@ -36,11 +38,29 @@ Without parameters, it opens R2. Enter the game and press **F2** to open the rec
 
 The game does not close on failure: the status bar shows the reason, press F2 for another shot or restart.
 
+### Compass Walk
+
+```console
+uv run scripts/promo-capture.py --shot O7
+```
+
+O7 starts in first person in a foggy forest basin with the Electronic Compass already in hand. Walk toward the bearing on its screen until the Megashelter appears through the fog. The default fog hides the facade at the start and lets its paint color come through on the approach. Record the walk live with OBS. F12 hides the HUD and recording status while leaving the device screen visible.
+
+In **F2 → Location**, choose Forest basin, Canyon, Meadow, or Cliffside and press **Teleport to approach**. Each takes you to a generated Megashelter on seed 42 with a different facade paint hue. The panel closes and first-person control resumes after the terrain and compass reading are ready. Teleport to the same location to repeat the approach with your current time and weather settings. **Restart shot** resets the location and the environment to the shot defaults.
+
+### Spawn Items
+
+Aim the active camera at a clear spot within five metres. Press **F2**, choose an item under **Items**, then press **Spawn item**. The panel closes when the item appears. Aiming at a surface places the item just off that surface. Aiming into open space spawns it five metres ahead, where it falls normally.
+
+The picker uses the registered item scenes, including loose equipment. Spawned items behave like regular items in the current outdoor or interior scene. Restarting or switching shots clears them.
+
 ### Time and Weather
 
 After the shot is ready, press **F2**, in `Environment` use `Time` to select a time of day (00:00 to 23:59), use `Weather` to switch between sunny, cloudy, rain, fog, or storm. To shoot sandstorms, you can select `Clear` and `Gale`, and shoot in a dry, open area. After closing the panel, you can use the set environment for recording.
 
 Settings apply to the current shot. Switching shots or pressing `Restart shot` will load the original settings of the shot. Time or weather changes arranged in F3 performance will be executed as usual during performance.
+
+In O6, use `Fill light` under `Environment` to adjust the forest fill. Set it to zero to turn off the fill while keeping the flashlight beam. Close the panel to review the lighting at full size.
 
 ### Shot Mode
 
@@ -69,7 +89,7 @@ uv run scripts/promo-capture.py --shot W1 --variant 4 --preview --movie
 uv run scripts/promo-capture.py --shot D3 --preview --movie --exterior
 ```
 
-`--preview` triggers the shot automatically and exits when it finishes. `--movie` defaults to a 1920×1080 AVI at 60 FPS. Use `--fps` and `--window-resolution` to adjust output, or `--format Png` for an image sequence. `--exterior` switches scripted driving in O2, O4, D1, D2, D3, and T1 to an exterior follow camera.
+`--preview` triggers the shot automatically and exits when it finishes. `--movie` requests a 1920×1080 AVI at 60 FPS. Godot can reduce windowed captures to fit the display. Use `--fps` and `--window-resolution` to adjust output, or `--format Png` for an image sequence. `--exterior` switches scripted driving in O2, O4, D1, D2, D3, and T1 to an exterior follow camera.
 
 Movie Maker starts recording as soon as it launches, including the loading screen in the file. Each recording's folder is in `.godot/promo-captures/`, inside which `take.json` records the frame and seconds where the official performance starts, and editing begins from there.
 
@@ -81,9 +101,11 @@ Each shot's F3 action and recording steps are on the recording panel, content fr
 |---|---|
 | B1–B6 | Bunker: Flashlight exploration, Black apparition, Raker capturing, Barrel Man, floor overview, engine carrying |
 | O1–O5 | Outdoor: Roadside Barrel Man, oil barrel collision, White apparition, Slender Speaker chasing and capturing driver |
-| O6 | Night forest. Press F3, keep the flashlight aimed into the opening, and walk forward with W to see the Reverse Crawler cross between the trees. Auto performance walks to the reveal and adds a `crawler_crossing` marker to `take.json` |
+| O6 | Night forest. Use E to pick up the Standard Engine just ahead and to the right of the starting position. Drop it with G before using the flashlight. Press F3, aim the flashlight into the opening, and walk forward with W to see the Reverse Crawler cross. Auto performance walks to the reveal and adds a `crawler_crossing` marker to `take.json` |
+| O7 | [Compass walk](#compass-walk) through thick fog. Four outdoor approaches to Megashelters on the same seed |
 | D1–D6 | Driving: Tree collision, nail strip and junk car, gear shifting, rollover and jack, rolling backward, off-road |
 | R1–R3 | Inside: Disassembler, assembler station, car repair and equipment installation |
+| R4 | Print revival. F3 starts the game's death, printing, and wake-up sequence. The terminal and the death mark are in the front cab, and the radio starts off. Movie Maker marks `death`, `printing`, and `wake` in `take.json` |
 | W1–W3 | Main world: Highway aerial view, four terrain comparisons, day and night and weather time-lapse |
 | W4 | Scene 19A. Exterior follow shot of the RV in motion. Clear weather, heavy rain, dense fog, and dust transition within one shot |
 | W5 | Scene 19B. Follow the RV as it keeps driving. Terrain and weather switch in the same frame |

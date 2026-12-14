@@ -216,6 +216,13 @@ func check_word_bank() -> void:
 	check(schedule.stop_gap > schedule.word_gap, "A sentence break pauses longer than a word break")
 	check(WordBank.caption(tokens) == "Unit Kilo 47.", "Caption reads call letters and joined digits")
 	check(WordBank.caption(WordBank.tokenize("relay station delta two . end of message .")) == "Relay station Delta 2. End of message.", "Caption keeps sentence case across stops")
+	check(schedule.choose_insert(.2, 1.0, 1.0) == schedule.Insert.FOG, "Fog advisory follows observed weather")
+	check(schedule.choose_insert(.2, 0.0, 1.0) == -1, "Clear daylight skips the fog advisory")
+	for kind in schedule.Insert.values():
+		var insert := schedule.play_insert(kind)
+		check(insert != null and insert.get_length() > 0 and not schedule.caption.is_empty(), "Interruption includes audio and caption")
+		if schedule.ADVISORIES.has(kind):
+			check(bank.missing(WordBank.tokenize(schedule.ADVISORIES[kind])).is_empty(), "Advisory words are banked")
 	var spoken := 0
 	for draw in 12:
 		var stream := schedule.draw()
