@@ -250,6 +250,31 @@ func check_captions() -> void:
 	await process_frame
 	await process_frame
 	check(captions._panel.visible and captions._label.text == "Unit Kilo 47.", "Enabled captions show the broadcast text")
+	var exterior_camera := Camera3D.new()
+	world.add_child(exterior_camera)
+	var room := SubViewport.new()
+	room.own_world_3d = true
+	world.add_child(room)
+	room.add_child(Camera3D.new())
+	var radio := AudioStreamPlayer3D.new()
+	room.add_child(radio)
+	radio.stream = source.stream
+	radio.max_distance = 10.0
+	radio.play()
+	BroadcastCaptions.show_for(radio, "Inside.")
+	check(captions.source == source, "An unheard receiver in another world cannot replace the caption")
+	var sfx := root.get_node("Sfx")
+	sfx.set_listener_viewport(room)
+	captions._refresh()
+	check(captions.source == radio and captions._label.text == "Inside.", "Changing world follows the audible broadcast")
+	radio.position.x = radio.max_distance + 1.0
+	captions._refresh()
+	check(not captions._panel.visible, "Out-of-range and other-world speech both stay hidden")
+	room.free()
+	sfx.set_listener_viewport(root)
+	captions._refresh()
+	check(captions.source == source, "Returning can resume a still-playing line after the room is freed")
+	exterior_camera.free()
 	source.stop()
 	await process_frame
 	await process_frame

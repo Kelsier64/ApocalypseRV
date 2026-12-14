@@ -8,20 +8,21 @@ const TOP_MARGIN := 8.0
 
 var source: AudioStreamPlayer3D
 var text := ""
+var _lines: Dictionary[int, String] = {}
 var _panel: PanelContainer
 var _label: Label
 
 static func show_for(player: AudioStreamPlayer3D, line: String) -> void:
-	if line.is_empty() or player == null or not player.is_inside_tree(): return
+	if player == null or not player.is_inside_tree(): return
 	var root := player.get_tree().root
 	var captions := root.get_node_or_null(NodePath(NODE_NAME)) as BroadcastCaptions
 	if captions == null:
+		if line.is_empty(): return
 		captions = BroadcastCaptions.new()
 		captions.name = NODE_NAME
 		root.add_child(captions)
-	captions.source = player
-	captions.text = line
-	captions._label.text = line
+	if line.is_empty(): captions._lines.erase(player.get_instance_id())
+	else: captions._lines[player.get_instance_id()] = line
 	captions._refresh()
 
 static func enabled(tree: SceneTree) -> bool:
@@ -65,13 +66,25 @@ func _process(_delta: float) -> void:
 
 func _refresh() -> void:
 	if not is_inside_tree(): return
-	if not is_instance_valid(source) or not source.playing:
-		source = null
-		_panel.hide()
-		return
-	_panel.visible = enabled(get_tree()) and _audible()
-
-func _audible() -> bool:
-	var camera := source.get_viewport().get_camera_3d()
-	if camera == null: return true
-	return source.max_distance <= 0.0 or camera.global_position.distance_to(source.global_position) <= source.max_distance
+	if _lines.is_empty() and source == null and not _panel.visible: return
+	# A distant receiver or one left on the highway must not take the
+	# caption away from a carried radio. Re-evaluate as the listener moves.
+	var sfx := get_node("/root/Sfx")
+	var camera: Camera3D = sfx.listener_camera()
+	var nearest := INF
+	source = null
+	for id in _lines.keys():
+		var player := instance_from_id(id) as AudioStreamPlayer3D
+		if not is_instance_valid(player) or not player.is_inside_tree() or not player.playing:
+			_lines.erase(id)
+			continue
+		if not sfx.listening_to(player): continue
+		var distance := camera.global_position.distance_to(player.global_position) if camera != null else 0.0
+		if player.max_distance > 0.0 and distance >= player.max_distance: continue
+		if distance <= nearest:
+			nearest = distance
+			source = player
+	if source != null and text != _lines[source.get_instance_id()]:
+		text = _lines[source.get_instance_id()]
+		_label.text = text
+	_panel.visible = source != null and enabled(get_tree())

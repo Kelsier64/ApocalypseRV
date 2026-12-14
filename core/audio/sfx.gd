@@ -71,6 +71,7 @@ var _room: AudioEffectReverb
 ## Engine time in msec each event with a cooldown last played, by instance id
 ## so the autoload holds no references to the events themselves.
 var _last_played: Dictionary[int, int] = {}
+var _last_sample: Dictionary[int, int] = {}
 
 
 func _ready() -> void:
@@ -94,7 +95,7 @@ func ui(cue: StringName) -> void:
 
 ## A separate, non-positional accent. Never reveal a pursuit in another world.
 func accent(cue: StringName, source: Node3D) -> bool:
-	if not source.is_inside_tree() or not is_instance_valid(_listener) or source.get_world_3d() != _listener.find_world_3d(): return false
+	if not listening_to(source): return false
 	if cue == &"chase":
 		if _chase_wait > 0.0 or _music.playing: return false
 		var camera := listener_camera()
@@ -110,6 +111,10 @@ func set_listener_viewport(viewport: Viewport, room: AudioEffectReverb = null, t
 	_set_room(room)
 	_room_tone = tone
 	if _listener == viewport: return
+	_music.stop()
+	_last_played.clear()
+	_last_sample.clear()
+	AudioServer.set_bus_mute(AudioServer.get_bus_index(&"OutdoorEcho"), viewport != get_tree().root)
 	if is_instance_valid(_listener):
 		_listener.audio_listener_enable_3d = false
 	if is_instance_valid(_pool):
@@ -134,17 +139,18 @@ func set_listener_viewport(viewport: Viewport, room: AudioEffectReverb = null, t
 
 ## gain_db scales this one playback, for example by impact strength.
 func play(event: SoundEvent, source: Node3D, local_position := Vector3.ZERO, gain_db := 0.0) -> bool:
-	if event.samples.is_empty() or not is_instance_valid(_listener) or not source.is_inside_tree():
-		return false
-	if source.get_world_3d() != _listener.find_world_3d(): return false
+	if event.samples.is_empty() or not listening_to(source): return false
+	var at := source.to_global(local_position)
+	var camera := listener_camera()
+	var reach := event.attenuation.max_distance
+	if camera and camera.global_position.distance_squared_to(at) >= reach * reach: return false
 	var now := Time.get_ticks_msec()
-	if event.cooldown_seconds > 0.0:
-		if now - _last_played.get(event.get_instance_id(), -1000000) < event.cooldown_seconds * 1000.0: return false
-		_last_played[event.get_instance_id()] = now
+	var id := event.get_instance_id()
+	if event.cooldown_seconds > 0.0 and now - _last_played.get(id, -1000000) < event.cooldown_seconds * 1000.0: return false
 	var voice := _available_voice(event.priority)
 	if voice == null: return false
-	var at := source.to_global(local_position)
-	voice.stream = event.samples[_rng.randi_range(0, event.samples.size() - 1)]
+	if event.cooldown_seconds > 0.0: _last_played[id] = now
+	voice.stream = _sample(event)
 	voice.bus = bus_at(at, source.get_world_3d()) if event.occlusion_by_position else event.bus
 	voice.volume_db = event.volume_db + gain_db
 	voice.pitch_scale = 1.0 + _rng.randf_range(-event.pitch_variation, event.pitch_variation)
@@ -161,6 +167,19 @@ func play(event: SoundEvent, source: Node3D, local_position := Vector3.ZERO, gai
 	return true
 
 
+## Draw uniformly from the other takes, without touching gameplay randomness.
+func _sample(event: SoundEvent) -> AudioStream:
+	var count := event.samples.size()
+	if count == 1: return event.samples[0]
+	var id := event.get_instance_id()
+	var previous: int = _last_sample.get(id, -1)
+	var skip := previous >= 0 and previous < count
+	var index := _rng.randi_range(0, count - (2 if skip else 1))
+	if skip and index >= previous: index += 1
+	_last_sample[id] = index
+	return event.samples[index]
+
+
 ## Plays an event at a fixed point of the world being listened to, for sounds
 ## with no source node such as distant ambience.
 func play_at(event: SoundEvent, world_position: Vector3, gain_db := 0.0) -> bool:
@@ -172,6 +191,11 @@ func play_at(event: SoundEvent, world_position: Vector3, gain_db := 0.0) -> bool
 ## The camera of the world being listened to, outdoors or inside a POI.
 func listener_camera() -> Camera3D:
 	return _listener.get_camera_3d() if is_instance_valid(_listener) else null
+
+
+func listening_to(source: Node3D) -> bool:
+	return is_instance_valid(_listener) and is_instance_valid(source) and source.is_inside_tree() \
+		and source.get_world_3d() == _listener.find_world_3d()
 
 
 ## A wet copy on OutdoorEcho, wetter the farther the listener stands.
@@ -231,7 +255,10 @@ func stop_from(source: Node3D) -> void:
 func stop_all() -> void:
 	_music.stop()
 	_ui.stop()
+	_tick_wait = 0.0
 	_chase_wait = 0.0
+	_last_played.clear()
+	_last_sample.clear()
 	for voice in _voices + _echoes:
 		if is_instance_valid(voice): voice.stop()
 
@@ -295,6 +322,9 @@ func _process(delta: float) -> void:
 			continue
 		var source := _sources[voice]
 		if is_instance_valid(source) and source.is_inside_tree():
+			if source.get_world_3d() != _listener.find_world_3d():
+				voice.stop()
+				continue
 			voice.global_position = source.to_global(_offsets[voice])
 
 	var targets: Dictionary[StringName, float] = {&"Exterior": 0.0, &"Cabin": 0.0}

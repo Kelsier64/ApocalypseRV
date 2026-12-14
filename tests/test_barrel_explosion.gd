@@ -497,6 +497,11 @@ func barrel_man_sounds() -> void:
 	monster.global_position = Vector3(30, 0, 0)
 	monster.set_physics_process(false)
 	var audio: Node = monster.get_node("Audio")
+	# Earlier blast cases leave the player camera far outside the wake's range.
+	var listener := Camera3D.new()
+	arena.add_child(listener)
+	listener.global_position = monster.global_position + Vector3.UP
+	listener.make_current()
 	await steps(3)
 	check(MonsterSounds.playing(sfx, BarrelAudio.WAKE) == 0 and not audio.fuse.playing, "A disguised barrel man makes no sound")
 	monster._set_phase(BarrelMan.Phase.RISING)
@@ -526,6 +531,7 @@ func barrel_man_sounds() -> void:
 	await steps(2)
 	check(MonsterSounds.playing(sfx, BarrelAudio.WAKE) == 0, "A barrel man restored mid-rise does not replay the wake")
 	restored.free()
+	listener.free()
 	MonsterSounds.stop_all(sfx)
 
 func run() -> void:

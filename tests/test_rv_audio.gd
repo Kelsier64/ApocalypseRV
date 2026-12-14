@@ -52,7 +52,18 @@ func _run() -> void:
 	for i in range(sfx.MAX_VOICES - 1):
 		check(sfx.play(door_open, outside_source), "The pool allocates until its limit")
 	check(not sfx.play(door_close, outside_source), "The voice limit also applies across different events")
+	var limited := door_close.duplicate() as SoundEvent
+	limited.cooldown_seconds = 1.0
+	check(not sfx.play(limited, outside_source), "A busy pool rejects a rate-limited event")
+	sfx._voices.front().stop()
+	check(sfx.play(limited, outside_source), "A rejected attempt spends no cooldown")
 	var shot := load("res://assets/audio/events/pistol/shot.tres") as SoundEvent
+	var ear := Camera3D.new()
+	root.add_child(ear)
+	ear.make_current()
+	check(not sfx.play_at(shot, Vector3.RIGHT * (shot.attenuation.max_distance + 1.0)) and sfx._echoes.is_empty(),
+		"A distant event takes neither a lower-priority voice nor a wet voice")
+	ear.free()
 	check(shot.priority > door_open.priority and sfx.play(shot, outside_source),
 		"A full pool hands a lower-priority voice to a gunshot")
 	check(sfx.play(shot, outside_source) and not sfx.play(door_close, outside_source),
@@ -76,7 +87,11 @@ func _run() -> void:
 	check(still_playing == 1, "Stopping one source's sounds leaves other sources playing")
 	shooter.queue_free()
 
+	sfx.accent(&"depart", outside_source)
 	sfx.set_listener_viewport(inside)
+	check(not sfx._music.playing and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"OutdoorEcho")),
+		"An interior cuts off the outdoor accent and residual echo")
+	check(sfx.play(limited, inside_source), "An outdoor cooldown does not silence a new world")
 	check(inside.audio_listener_enable_3d and not root.audio_listener_enable_3d, "Only the selected viewport listens")
 	check(not sfx.play(door_open, outside_source), "The POI pool rejects coordinates from the highway world")
 	check(sfx.play(door_open, inside_source), "The POI pool accepts sources from its own World3D")
@@ -89,6 +104,7 @@ func _run() -> void:
 	check(AudioServer.get_bus_effect_count(effects) == 1 and AudioServer.get_bus_effect(effects, 0) == hall,
 		"An interior listener hears world sound through its room reverb")
 	sfx.set_listener_viewport(root)
+	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"OutdoorEcho")), "Leaving restores outdoor echoes")
 	check(AudioServer.get_bus_effect_count(effects) == 0, "The outdoor listener hears no room reverb")
 	for file in DirAccess.get_files_at("res://world/instances/catalog"):
 		if file.get_extension() != "tres": continue
@@ -108,6 +124,14 @@ func _run() -> void:
 	burst.cooldown_seconds = 1.0
 	check(sfx.play(burst, outside_source) and not sfx.play(burst, outside_source) and sfx.play(door_close, outside_source),
 		"A repeat inside the cooldown is skipped without blocking other events")
+	sfx.stop_all()
+	check(sfx.play(burst, outside_source), "A level reset releases cooldowns")
+	var steps := preload("res://assets/audio/events/player/step_wood.tres")
+	var previous: AudioStream
+	for i in steps.samples.size() * 3:
+		var sound: AudioStream = sfx._sample(steps)
+		check(sound in steps.samples and sound != previous, "Successive steps vary without repeating a take")
+		previous = sound
 	inside.queue_free()
 	outside_source.queue_free()
 
