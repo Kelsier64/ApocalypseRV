@@ -2,8 +2,9 @@ extends Node3D
 var service_lamp: SpotLight3D
 @onready var rv: Chassis = get_parent()
 func _ready() -> void:
-	service_lamp = lamp(self, Vector3(-0.48, 0.25, -5.87), 1.8, 3.0)
-	service_lamp.basis = Basis.looking_at(Vector3(0, -0.03, -5.3) - service_lamp.position)
+	var bay: Node3D = rv.get_node("EngineBay")
+	service_lamp = lamp(self, bay.position + Vector3(-0.48, 0.25, -0.47), 1.8, 3.0)
+	service_lamp.look_at_from_position(service_lamp.global_position, bay.global_position)
 func lamp(parent: Node3D, at: Vector3, reach: float, energy: float) -> SpotLight3D:
 	var light := SpotLight3D.new()
 	light.position = at

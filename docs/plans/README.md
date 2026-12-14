@@ -28,7 +28,8 @@
 | 分解機進料 | 在[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)選 Recycler intake，分別試投廢金屬和油桶，再按 Toss a batch 連投。觀察上層廢料在下層捲入後是否自然落下，每件是否都從落點接續捲入。 |
 | O6 拍攝補光 | 在[拍攝面板](../guides/promo-capture.md#time-and-weather)調整 Fill light，試拍 Reverse Crawler 穿越，確認樹林暗部與手電筒光束的明暗符合鏡頭需求。 |
 | O7 霧中羅盤 | 在[拍攝面板](../guides/promo-capture.md#compass-walk)切換接近點，各走一遍，確認羅盤讀值可辨認、大樓從霧中出現的時機符合鏡頭。 |
-| 標準引擎 | 在[整車測試場](../../tests/playgrounds/rv_rebuild_playground.tscn)用 F8 到車頭、E 開蓋，確認站立視角能辨認歧管與汽門蓋。在[持物測試場](../../tests/playgrounds/player_carry_playground.tscn)選 Standard Engine，確認走動時的遮擋。 |
+| RV 車身細節 | 在[停車試玩場](../../tests/playgrounds/rv_audio_playground.tscn)選 Outside，繞車看四圓燈、窗框與下裙檢修蓋，並從駕駛座確認雨刷停放位置。 |
+| 標準引擎 | 在[整車測試場](../../tests/playgrounds/rv_rebuild_playground.tscn)用 F8 到車頭、E 開蓋，確認站立與蹲下時能辨認歧管、汽門蓋和腳座；沿車頭左右移動，檢查艙蓋百葉與底盤橫樑有無閃爍。在[持物測試場](../../tests/playgrounds/player_carry_playground.tscn)選 Standard Engine，確認走動時的遮擋。 |
 | RV 厚胎 | 在[停車試玩場](../../tests/playgrounds/rv_audio_playground.tscn)選 Outside，從車側步行到斜前方，確認胎壁、胎肩和舊鋼圈在一般遊玩距離的比例與辨識度。 |
 | 扁平包裝握姿 | 在[持物試玩場](../../tests/playgrounds/player_carry_playground.tscn)切換 Military Ration、Energy Bar 和 Painkillers。平視檢查軍糧是否托穩、能量棒和藥板是否夾在指間，再走動、低頭、蹲下並以 Hands 視角檢查物品背面。 |
 | 圓柱包握 | 在[持物試玩場](../../tests/playgrounds/player_carry_playground.tscn)的 Esc → Playground → Item 選罐頭、桃子罐、即溶咖啡、繃帶、信號彈及螢光棒。用第一人稱確認平視時手腕自然、四指與拇指從兩側包握，走路、低頭及蹲下時不滑動，信號彈與螢光棒的發光端自然朝外或朝上。 |

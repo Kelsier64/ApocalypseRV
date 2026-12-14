@@ -7,6 +7,8 @@
 [ext_resource type="Material" path="res://rv/visuals/orange.tres" id="orange"]
 [ext_resource type="Material" path="res://rv/visuals/glass.tres" id="glass"]
 
+[ext_resource type="PackedScene" path="res://assets/models/rv_coachwork/window_surround.glb" id="seal"]
+
 [sub_resource type="BoxShape3D" id="c1"]
 size = Vector3(3.96, 1.98, 0.2)
 
@@ -99,3 +101,9 @@ rotation_degrees = Vector3(0, 0, 0)
 position = Vector3(0.96, 0.49, 0)
 mesh = SubResource("m10")
 rotation_degrees = Vector3(0, 0, 0)
+
+[node name="LeftWindowSeal" parent="." instance=ExtResource("seal")]
+position = Vector3(-0.955, 0.49, 0.021)
+
+[node name="RightWindowSeal" parent="." instance=ExtResource("seal")]
+position = Vector3(0.955, 0.49, 0.021)

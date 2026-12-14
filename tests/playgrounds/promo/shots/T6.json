@@ -5,7 +5,7 @@
   "chase_take": "cabin",
   "seed": 42,
   "distance": 393,
-  "start": { "s": 359.208, "lateral": -2.582, "rotation": [2.27, -4.86, 4.89], "height": 0.384 },
+  "start": { "s": 359.099, "lateral": -2.141, "rotation": [2.27, 0.68, 3.3], "height": 0.398 },
   "hour": 15,
   "weather": [0, 0, 0.7],
   "engine": false,

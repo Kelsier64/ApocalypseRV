@@ -1,6 +1,8 @@
 [gd_scene format=3]
 
-[ext_resource type="Material" path="res://rv/visuals/teal.tres" id="teal"]
+[ext_resource type="PackedScene" path="res://assets/models/rv_coachwork/engine_well.glb" id="engine_well"]
+
+[ext_resource type="PackedScene" path="res://assets/models/rv_coachwork/service_hatch.glb" id="service_hatch"]
 
 [ext_resource type="PackedScene" path="res://assets/models/standard_engine/standard_engine.glb" id="standard"]
 
@@ -8,65 +10,17 @@
 
 [ext_resource type="Material" path="res://rv/visuals/dark.tres" id="dark"]
 
-[ext_resource type="Material" path="res://rv/visuals/orange.tres" id="orange"]
-
 [ext_resource type="Material" path="res://rv/visuals/metal.tres" id="metal"]
 
 [ext_resource type="Script" path="res://rv/engine_bay.gd" id="script"]
 
 [ext_resource type="Script" path="res://rv/engine_hatch.gd" id="hatch"]
 
-[sub_resource type="BoxMesh" id="r1"]
-size = Vector3(1.35, 0.1, 1.05)
-
-[sub_resource type="BoxMesh" id="mount_rail"]
-size = Vector3(1.06, 0.024, 0.14)
-
-[sub_resource type="CylinderMesh" id="rail_bolt"]
-top_radius = 0.025
-bottom_radius = 0.025
-height = 0.014
-radial_segments = 6
-rings = 1
-
 [sub_resource type="BoxShape3D" id="r2"]
 size = Vector3(1.32, 0.62, 0.96)
 
-[sub_resource type="BoxMesh" id="r14"]
-size = Vector3(1.46, 0.66, 0.1)
-
 [sub_resource type="BoxShape3D" id="r15"]
 size = Vector3(1.46, 0.66, 0.16)
-
-[sub_resource type="BoxMesh" id="r16"]
-size = Vector3(1.18, 0.024, 0.012)
-
-[sub_resource type="BoxMesh" id="r17"]
-size = Vector3(1.18, 0.024, 0.012)
-
-[sub_resource type="BoxMesh" id="r18"]
-size = Vector3(1.18, 0.024, 0.012)
-
-[sub_resource type="BoxMesh" id="r19"]
-size = Vector3(1.18, 0.024, 0.012)
-
-[sub_resource type="BoxMesh" id="r20"]
-size = Vector3(1.18, 0.024, 0.012)
-
-[sub_resource type="BoxMesh" id="r21"]
-size = Vector3(1.18, 0.024, 0.012)
-
-[sub_resource type="BoxMesh" id="r22"]
-size = Vector3(0.3, 0.04, 0.06)
-
-[sub_resource type="BoxMesh" id="frame_side"]
-size = Vector3(0.045, 0.7, 0.08)
-
-[sub_resource type="BoxMesh" id="frame_bottom"]
-size = Vector3(1.54, 0.045, 0.08)
-
-[sub_resource type="BoxMesh" id="cowl"]
-size = Vector3(1.54, 0.14, 0.18)
 
 [sub_resource type="BoxMesh" id="hinge_mount"]
 size = Vector3(0.18, 0.14, 0.065)
@@ -101,57 +55,15 @@ height = 0.044
 radial_segments = 8
 rings = 4
 
-[sub_resource type="BoxMesh" id="rim_side"]
-size = Vector3(0.022, 0.61, 0.012)
-
-[sub_resource type="BoxMesh" id="rim_horizontal"]
-size = Vector3(1.42, 0.022, 0.012)
-
-[sub_resource type="BoxMesh" id="vent_recess"]
-size = Vector3(1.25, 0.41, 0.008)
-
 [node name="EngineBay" type="StaticBody3D"]
 script = ExtResource("script")
 collision_layer = 2
 collision_mask = 0
 
-[node name="Tray" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.33, 0)
-mesh = SubResource("r1")
-material_override = ExtResource("dark")
+[node name="Tray" parent="." instance=ExtResource("engine_well")]
 
 [node name="Interaction" type="CollisionShape3D" parent="."]
 shape = SubResource("r2")
-
-[node name="FrontRail" type="MeshInstance3D" parent="Tray"]
-position = Vector3(0, 0.062, -0.144)
-mesh = SubResource("mount_rail")
-material_override = ExtResource("metal")
-
-[node name="LeftBolt" type="MeshInstance3D" parent="Tray/FrontRail"]
-position = Vector3(-0.48, 0.019, 0)
-mesh = SubResource("rail_bolt")
-material_override = ExtResource("metal")
-
-[node name="RightBolt" type="MeshInstance3D" parent="Tray/FrontRail"]
-position = Vector3(0.48, 0.019, 0)
-mesh = SubResource("rail_bolt")
-material_override = ExtResource("metal")
-
-[node name="RearRail" type="MeshInstance3D" parent="Tray"]
-position = Vector3(0, 0.062, 0.144)
-mesh = SubResource("mount_rail")
-material_override = ExtResource("metal")
-
-[node name="LeftBolt" type="MeshInstance3D" parent="Tray/RearRail"]
-position = Vector3(-0.48, 0.019, 0)
-mesh = SubResource("rail_bolt")
-material_override = ExtResource("metal")
-
-[node name="RightBolt" type="MeshInstance3D" parent="Tray/RearRail"]
-position = Vector3(0.48, 0.019, 0)
-mesh = SubResource("rail_bolt")
-material_override = ExtResource("metal")
 
 [node name="EngineVisual" type="Node3D" parent="."]
 scale = Vector3(0.8, 0.8, 0.8)
@@ -169,69 +81,11 @@ position = Vector3(0, -0.05, -0.58)
 collision_layer = 1
 collision_mask = 0
 
-[node name="Cover" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, 0, 0)
-mesh = SubResource("r14")
-material_override = ExtResource("teal")
+[node name="Cover" parent="Hatch" instance=ExtResource("service_hatch")]
 
 [node name="Collision" type="CollisionShape3D" parent="Hatch"]
 position = Vector3(0, 0, -0.03)
 shape = SubResource("r15")
-
-[node name="Grille0" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, -0.2, -0.055)
-mesh = SubResource("r16")
-material_override = ExtResource("metal")
-
-[node name="Grille1" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, -0.13, -0.055)
-mesh = SubResource("r17")
-material_override = ExtResource("metal")
-
-[node name="Grille2" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, -0.06, -0.055)
-mesh = SubResource("r18")
-material_override = ExtResource("metal")
-
-[node name="Grille3" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, 0.010000000000000009, -0.055)
-mesh = SubResource("r19")
-material_override = ExtResource("metal")
-
-[node name="Grille4" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, 0.08000000000000002, -0.055)
-mesh = SubResource("r20")
-material_override = ExtResource("metal")
-
-[node name="Grille5" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, 0.15000000000000002, -0.055)
-mesh = SubResource("r21")
-material_override = ExtResource("metal")
-
-[node name="Handle" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, -0.27, -0.08)
-mesh = SubResource("r22")
-material_override = ExtResource("orange")
-
-[node name="FrameLeft" type="MeshInstance3D" parent="."]
-position = Vector3(-0.75, -0.05, -0.53)
-mesh = SubResource("frame_side")
-material_override = ExtResource("dark")
-
-[node name="FrameRight" type="MeshInstance3D" parent="."]
-position = Vector3(0.75, -0.05, -0.53)
-mesh = SubResource("frame_side")
-material_override = ExtResource("dark")
-
-[node name="FrameBottom" type="MeshInstance3D" parent="."]
-position = Vector3(0, -0.4, -0.53)
-mesh = SubResource("frame_bottom")
-material_override = ExtResource("dark")
-
-[node name="Cowl" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.465, -0.51)
-mesh = SubResource("cowl")
-material_override = ExtResource("teal")
 
 [node name="HingeMountLeft" type="MeshInstance3D" parent="."]
 position = Vector3(-0.55, 0.33, -0.49)
@@ -302,28 +156,3 @@ material_override = ExtResource("metal")
 position = Vector3(0.65, -0.2, 0.025)
 mesh = SubResource("stay_socket")
 material_override = ExtResource("metal")
-
-[node name="RimLeft" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(-0.703, 0, -0.056)
-mesh = SubResource("rim_side")
-material_override = ExtResource("metal")
-
-[node name="RimRight" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0.703, 0, -0.056)
-mesh = SubResource("rim_side")
-material_override = ExtResource("metal")
-
-[node name="RimTop" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, 0.31, -0.056)
-mesh = SubResource("rim_horizontal")
-material_override = ExtResource("metal")
-
-[node name="RimBottom" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, -0.31, -0.056)
-mesh = SubResource("rim_horizontal")
-material_override = ExtResource("metal")
-
-[node name="VentRecess" type="MeshInstance3D" parent="Hatch"]
-position = Vector3(0, -0.025, -0.052)
-mesh = SubResource("vent_recess")
-material_override = ExtResource("dark")
