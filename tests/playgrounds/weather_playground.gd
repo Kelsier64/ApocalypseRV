@@ -4,7 +4,7 @@ extends Node3D
 ## and the dust haze, grit and clouds a strong wind raises. Play with the
 ## normal controls; everything else is in the Esc Playground tab.
 
-const SCENARIOS := ["Roadside", "Cabin", "Driver seat", "Dust storm"]
+const SCENARIOS := ["Roadside", "Cabin", "Driver seat", "Dust storm", "Thunderstorm"]
 const WEATHERS := RVTerminalCommands.WEATHER_PRESETS
 const START_WEATHER := "overcast"
 const START_HOUR := 12.0
@@ -87,10 +87,12 @@ func _ready() -> void:
 	clock.atmosphere = clock.atmosphere.duplicate()
 	# Weather stays where the Playground tab puts it. The clock runs so gusts move.
 	clock.weather_running = false
-	clock.set_time(1, START_HOUR)
+	clock.set_time(1, 17.5 if scenario == "Thunderstorm" else START_HOUR)
 	# Weather presets start a new segment, which would reroll natural wind.
 	clock.wind.set_override(WorldWind.STRONG)
-	if scenario == "Dust storm":
+	if scenario == "Thunderstorm":
+		_weather = WEATHERS.keys().find("heavy_rain")
+	elif scenario == "Dust storm":
 		# Clear and dry: a gale over the driest landform, wherever the RV parked.
 		_weather = WEATHERS.keys().find("clear")
 		clock.wind.set_override(WorldWind.GALE)
@@ -118,6 +120,8 @@ func _place_player(scenario: String) -> void:
 				await get_tree().physics_frame
 				rv.set_engine_running(true)
 				rv.get_node("DriverSeat").interact_hold(player)
+		"Thunderstorm":
+			_stand_beside(12.0)
 		_:
 			_stand_beside(3.6)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -140,6 +144,10 @@ func _build_controls(scenario: String) -> void:
 	controls.choice("Weather", PackedStringArray(WEATHERS.keys().map(func(key: String) -> String: return key.capitalize())), _weather, func(index: int) -> void:
 		_weather = index
 		_apply_weather())
+	if scenario == "Thunderstorm":
+		controls.button("Replay thunder", func() -> void:
+			if clock.weather.sample().y >= WeatherThunder.HEAVY_RAIN:
+				clock.thunder.replay())
 	controls.toggle("Natural weather", false, func(on: bool) -> void: clock.weather_running = on)
 	controls.button("Next weather segment", func() -> void:
 		clock.weather.advance(clock.weather.remaining)
@@ -147,7 +155,7 @@ func _build_controls(scenario: String) -> void:
 	controls.readout("Now", func() -> String: return clock.weather.description())
 	controls.section("Time")
 	controls.toggle("Clock runs", true, func(on: bool) -> void: clock.running = on)
-	controls.slider("Hour", 0.0, 24.0, 0.25, START_HOUR, func(hour: float) -> void: clock.set_time(clock.day_number(), fmod(hour, 24.0)))
+	controls.slider("Hour", 0.0, 24.0, 0.25, clock.hour_of_day(), func(hour: float) -> void: clock.set_time(clock.day_number(), fmod(hour, 24.0)))
 	controls.readout("Clock", func() -> String: return "Day %d, %02d:%02d" % [clock.day_number(), floori(clock.hour_of_day()), floori(fmod(clock.hour_of_day(), 1.0) * 60.0)])
 	controls.section("Wind")
 	controls.note("Wind starts overridden so weather changes do not reroll it. Landform sets the ground the dust reads, wherever you are. Natural strength follows the weather's fog: medium and heavy fog keep it at a breeze or less. Wind across the RV pushes it toward the lee side and leans it, and gusts shake the steering wheel; drive straight, corner and park across the wind to feel it.")

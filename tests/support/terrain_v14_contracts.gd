@@ -219,7 +219,34 @@ static func _check_mist_clock(world: Node3D, check: Callable) -> void:
 		var mist_day := clock.atmosphere.day_mist_color
 		var mist_night := clock.atmosphere.night_mist_color
 		check.call(noon.is_equal_approx(mist_day) and night.is_equal_approx(mist_night) and night.get_luminance() < noon.get_luminance() * 0.1, "v20 gray-white daylight haze darkens with the native night lighting (noon %s, night %s)" % [noon.to_html(false), night.to_html(false)])
+		host.process_mode = Node.PROCESS_MODE_INHERIT
+		_check_thunder(clock, check)
 		host.free()
+
+static func _check_thunder(clock: WorldClock, check: Callable) -> void:
+	var thunder := clock.thunder
+	clock.weather.set_weather(Vector3(0, 1, 0), true)
+	clock.apply_time(WeatherThunder.INTERVAL.y)
+	check.call(thunder.flash == 0.0 and not thunder.playing, "Light rain stays quiet")
+	clock.weather.set_weather(Vector3(0, 2, 0), true)
+	clock.apply_time()
+	var baseline := clock.environment.fog_light_color
+	var ambient := clock.environment.ambient_light_energy
+	var segment := clock.weather.capture()
+	clock.apply_time(0.01)
+	clock.apply_time(thunder.next_strike)
+	check.call(clock.environment.fog_light_color.get_luminance() > baseline.get_luminance()
+		and clock.environment.ambient_light_energy > ambient and not thunder.playing,
+		"A heavy rain strike lights the horizon and ground before the sound arrives")
+	clock.apply_time(WeatherThunder.FLASH_DURATION)
+	check.call(clock.environment.fog_light_color.is_equal_approx(baseline)
+		and is_equal_approx(clock.environment.ambient_light_energy, ambient) and not thunder.playing,
+		"Natural night lighting returns before the thunder roll")
+	check.call(clock.weather.capture() == segment, "Thunder leaves the weather segment and RNG intact")
+	clock.weather.set_weather(Vector3.ZERO, true)
+	clock.apply_time(WeatherThunder.SOUND_DELAY.y)
+	check.call(thunder.playing and thunder.bus == &"Rain" and is_inf(thunder.next_strike),
+		"The delayed roll reaches the rain bus even if the storm has passed")
 
 static func _check_weather_appearance(clock: WorldClock, check: Callable) -> void:
 	for fixture: Array in [[Vector3(1, 0, 0), Color("d0cbb8"), 1.3], [Vector3.ZERO, Color("a4afb0"), 0.45], [Vector3(0, 0, 0.5), Color("c3cbc8"), 0.354375]]:

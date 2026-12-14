@@ -80,7 +80,8 @@ If ungenerated terrain is within the player's visible range, fog immediately clo
 
 - Rain follows the camera, divided into near and far layers, tilting with the wind: the more wind, the more tilted, and during gusts, the rain curtain slowly sways. Rain does not fall where there is a roof: buildings, terrain, and the RV's roof will block rain, and rain will fall into the vehicle where the roof is removed.
 - Water splashes where rain hits. The sound of rain is two stereo recordings of light and heavy rain, cross-fading based on the amount of rain. When there is overhead cover, the sound of rain becomes muffled.
-- Heavy rain will darken sunlight.
+- Heavy rain darkens sunlight. Occasional lightning briefly lights the sky, haze and ground. More distant strikes produce a dimmer flash and a later, quieter thunder roll. Thunder shares the rain bus and shelter sample.
+- [WeatherThunder](../../world/weather_thunder.gd) spaces strikes in elapsed play time using its own seeded generator. A roll already in flight finishes when the rain eases.
 - Players cannot see rain inside indoor copies, only hear a faint sound of rain. The weather outside changes normally.
 
 ### Ambient audio
