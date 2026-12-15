@@ -9,11 +9,9 @@ const RELAY_RADIUS := 90.0
 const OUTPOST_RADIUS := 48.0
 const CORRIDOR_RADIUS := 20.0
 const OPENING_RADIUS := 94.0
-const BLEND := 0.20
 
 class Region:
 	var key: Vector2i
-	var kind: int
 	var access: Access
 	var relay := false
 	var station: Vector2
@@ -42,6 +40,9 @@ class Blend:
 		return (colors[kinds.x] * weights.x + colors[kinds.y] * weights.y
 			+ colors[kinds.z] * weights.z + colors[kinds.w] * weights.w)
 
+	func dominant() -> int:
+		return kinds[weights.max_axis_index()]
+
 	func pick(roll: float) -> int:
 		for i in 3:
 			roll -= weights[i]
@@ -54,6 +55,11 @@ var cache: Dictionary[Vector2i, Region] = {}
 var peak_count := 0
 var misses := 0
 var _warp := FastNoiseLite.new()
+var _climate := FastNoiseLite.new()
+var _lift := FastNoiseLite.new()
+var _folds := FastNoiseLite.new()
+var _basin := FastNoiseLite.new()
+var _local := FastNoiseLite.new()
 
 func _init(value: int, settings: OpenWorldProfile) -> void:
 	world_seed = value
@@ -61,6 +67,14 @@ func _init(value: int, settings: OpenWorldProfile) -> void:
 	_warp.seed = rng(Vector2i.ZERO, "boundary").randi()
 	_warp.frequency = 0.002
 	_warp.fractal_octaves = 2
+	var layers := [_climate, _lift, _folds, _basin, _local]
+	var frequencies := [0.000145, 0.000195, 0.00055, 0.00046, 0.00079]
+	for i in layers.size():
+		var layer: FastNoiseLite = layers[i]
+		layer.seed = rng(Vector2i.ZERO, "country_%d" % i).randi()
+		layer.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		layer.frequency = frequencies[i]
+		layer.fractal_octaves = 1
 
 func rng(key: Vector2i, domain: String) -> RandomNumberGenerator:
 	var random := RandomNumberGenerator.new()
@@ -85,8 +99,6 @@ func plan(key: Vector2i) -> Region:
 	var region := Region.new()
 	region.key = key
 	region.relay = relay_key(key) == key
-	var random := rng(key, "landform")
-	region.kind = 0 if key == Vector2i.ZERO else random.randi_range(0, TerrainLandforms.KINDS.size() - 1)
 	var roads := rng(key, "access")
 	if key == Vector2i.ZERO:
 		region.access = Access.TRUNK
@@ -110,19 +122,40 @@ func plan(key: Vector2i) -> Region:
 	misses += 1
 	return region
 
-func blend(point: Vector2) -> Blend:
+## Shared regional wetness before local drainage and soil variation.
+func moisture(p: Vector2) -> float:
+	return _climate.get_noise_2dv(p) * 0.67 + _basin.get_noise_2dv(p) * 0.33
+
+## Sample continuous lowland and highland pairs independently of the access grid.
+func blend(p: Vector2) -> Blend:
+	var q := p + Vector2(_warp.get_noise_2dv(p), _warp.get_noise_2d(-p.y, p.x)) * 80.0
+	var uplift := lerpf(_lift.get_noise_2dv(q), _folds.get_noise_2dv(q), 0.49)
+	var local := _local.get_noise_2dv(q)
+	var radius := p.length()
+	var high := smoothstep(-0.12, 0.22, uplift + 0.075 * local) * smoothstep(145.0, 410.0, radius)
+	var wet := moisture(q)
+	var low := (wet * 0.73 + local * 0.41) * smoothstep(120.0, 360.0, radius)
+	var rock := wet * 0.63 + local * 0.48
+	# Meadow -> basin -> wetland and canyon -> ridge -> cliff.
+	# Switch pairs at full weight of the shared middle landform.
 	var result := Blend.new()
-	var warp := Vector2(_warp.get_noise_2d(point.x, point.y), _warp.get_noise_2d(-point.y, point.x))
-	var pos := Vector2(point.x, -point.y) / profile.region_size + warp * 0.115
-	var first := Vector2i(pos.floor())
-	var u := smoothstep(0.5 - BLEND, 0.5 + BLEND, pos.x - first.x)
-	var v := smoothstep(0.5 - BLEND, 0.5 + BLEND, pos.y - first.y)
-	var second := first + Vector2i.ONE
-	if u == 0: second.x = first.x
-	if u == 1: first.x = second.x
-	if v == 0: second.y = first.y
-	if v == 1: first.y = second.y
-	result.kinds = Vector4i(plan(first).kind, plan(Vector2i(second.x, first.y)).kind,
-		plan(Vector2i(first.x, second.y)).kind, plan(second).kind)
-	result.weights = Vector4((1-u) * (1-v), u * (1-v), (1-u) * v, u * v)
+	var a: float
+	var b: float
+	if low < 0.12:
+		result.kinds.x = 0
+		result.kinds.y = 5
+		a = smoothstep(-0.09, 0.12, low)
+	else:
+		result.kinds.x = 5
+		result.kinds.y = 2
+		a = smoothstep(0.12, 0.34, low)
+	if rock < -0.02:
+		result.kinds.z = 4
+		result.kinds.w = 3
+		b = smoothstep(-0.32, -0.02, rock)
+	else:
+		result.kinds.z = 3
+		result.kinds.w = 1
+		b = smoothstep(-0.02, 0.27, rock)
+	result.weights = Vector4((1.0 - a) * (1.0 - high), a * (1.0 - high), (1.0 - b) * high, b * high)
 	return result

@@ -79,7 +79,8 @@ func _place_relay(region: RegionPlanner.Region) -> SitePlan:
 
 func _outpost(region: RegionPlanner.Region) -> SitePlan:
 	var id := identity(region.key, "outpost")
-	var data := _pick(id, Role.SCAVENGE, Access.ROADSIDE, region, TerrainLandforms.KINDS[region.kind])
+	var terrain := regions.blend(region.outpost).dominant()
+	var data := _pick(id, Role.SCAVENGE, Access.ROADSIDE, region, TerrainLandforms.KINDS[terrain])
 	return SitePlan.new(regions.world_seed, id, data, Access.ROADSIDE, region.outpost,
 		region.outpost.direction_to(region.station), region.grade)
 

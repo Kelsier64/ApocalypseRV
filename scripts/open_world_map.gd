@@ -42,7 +42,8 @@ func sample() -> void:
 	for y in range(3, -4, -1):
 		for x in range(-3, 4):
 			var region := regions.plan(center + Vector2i(x, y))
-			var row := {"col": region.key.x, "row": region.key.y, "kind": region.kind, "access": region.access}
+			var kind := regions.blend(regions.center(region.key)).dominant()
+			var row := {"col": region.key.x, "row": region.key.y, "kind": kind, "access": region.access}
 			if region.relay:
 				row.station = [region.station.x, region.station.y]
 				row.outpost = [region.outpost.x, region.outpost.y]
@@ -53,11 +54,26 @@ func sample() -> void:
 					"root": [site.building.origin.x, site.building.origin.z],
 					"parking": [site.parking.x, site.parking.y]})
 	var step := float(span) / PIXELS
-	for j in PIXELS:
+	# A one-sample halo for the same centred slope estimate as the ground
+	# mesh. Keep only three rows of full surface dictionaries in memory.
+	var soil := Image.create(PIXELS, PIXELS, false, Image.FORMAT_RGB8)
+	var rows: Array[Array] = []
+	for j in range(-1, PIXELS + 1):
+		var row := []
+		for i in range(-1, PIXELS + 1):
+			var point := begin + Vector2(i + 0.5, j + 0.5) * step
+			row.append(field.surface(point.x, point.y))
+		rows.append(row)
+		if rows.size() < 3: continue
 		var line := PackedInt32Array()
 		for i in PIXELS:
-			var p := begin + Vector2(i + 0.5, j + 0.5) * step
-			var surface := field.surface(p.x, p.y)
+			var p := begin + Vector2(i + 0.5, j - 0.5) * step
+			var surface: Dictionary = rows[1][i + 1]
+			var gradient := Vector2(rows[1][i + 2].height - rows[1][i].height,
+				rows[2][i + 1].height - rows[0][i + 1].height) / (2.0 * step)
+			var ground := field.ground_tint(p, surface, gradient.length())
+			if is_finite(surface.water_height): ground = Color("2e4956")
+			soil.set_pixel(i, j - 1, ground)
 			var mix: RegionPlanner.Blend = surface.mix
 			var tint := Color(0, 0, 0, 0)
 			for index in 4: tint += COLORS[mix.kinds[index]] * mix.weights[index]
@@ -65,6 +81,11 @@ func sample() -> void:
 			line.append(tint.to_rgba32() >> 8)
 			line.append(maxi(1, roundi((surface.water_height - surface.height) * 100)) if is_finite(surface.water_height) else 0)
 		info.samples.append(line)
+		rows.pop_front()
+	if soil.save_png(args[6].get_basename() + "-soil.png") != OK:
+		push_error("Cannot save terrain colours")
+		quit(1)
+		return
 	var file := FileAccess.open(args[6], FileAccess.WRITE)
 	if file == null:
 		push_error("Cannot write atlas samples to " + args[6])

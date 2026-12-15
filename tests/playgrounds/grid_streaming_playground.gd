@@ -7,9 +7,9 @@ const START := Vector3(75, 0, -75)
 const OPEN_START := Vector2(8, -59)
 const LOCATION := &"open_terrain_target"
 const BOOKMARKS := {
-	"Shelter": OPEN_START, "River": Vector2(-181, -286), "Basin": Vector2(-1134, -63),
-	"Ridge": Vector2(315, -2655), "Cliffs": Vector2(2185, -1505), "Wetland": Vector2(2655, -135),
-	"Canyon": Vector2(-795, -1095)
+	"Shelter": OPEN_START, "River": Vector2(-181, -286), "Basin": Vector2(-1290, -30),
+	"Ridge": Vector2(-1470, -1050), "Cliffs": Vector2(750, 90), "Wetland": Vector2(90, 1830),
+	"Canyon": Vector2(1110, -450)
 }
 var stream: Node3D
 var probe := Node3D.new()
@@ -40,7 +40,8 @@ func _open_controls(controls: PlaygroundControls) -> void:
 		var p: Vector3 = stream.player.global_position
 		var planner: RegionPlanner = stream.field.regions
 		var region := planner.plan(planner.at(Vector2(p.x, p.z)))
-		return "%s  %s  /  %s" % [region.key, TerrainLandforms.KINDS[region.kind], RegionPlanner.ACCESS_NAMES[region.access]])
+		var terrain := planner.blend(Vector2(p.x, p.z)).dominant()
+		return "%s  %s  /  %s" % [region.key, TerrainLandforms.KINDS[terrain], RegionPlanner.ACCESS_NAMES[region.access]])
 	controls.toggle("Show tiles (cyan) and regions (orange)", false, _boundaries)
 	controls.section("Restart near a location")
 	controls.note("Restarts on nearby clear ground. No progress is saved.")

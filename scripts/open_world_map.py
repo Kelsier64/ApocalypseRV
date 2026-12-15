@@ -167,6 +167,7 @@ def main():
             resolved.extend(args.density)
         data = output / ("open-world-" + "-".join(map(str, resolved)) + ".json")
         sample.replace(data)
+        (sample.parent / "atlas-soil.png").replace(data.with_name(data.stem + "-soil.png"))
     render(atlas, data.with_suffix(".png"))
     print(data.with_suffix(".png"))
 

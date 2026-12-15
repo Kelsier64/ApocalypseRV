@@ -192,10 +192,13 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 		for i in range(nx + 1):
 			var sample: Dictionary = rows[j + 1][i + 1]
 			var normal := Vector3((float(rows[j + 1][i].height) - float(rows[j + 1][i + 2].height)) * step / step_x, 2.0 * step, float(rows[j + 2][i + 1].height) - float(rows[j][i + 1].height)).normalized()
-			var mix: RegionPlanner.Blend = sample.get("mix")
-			var color := mix.tint() if mix != null else base_color
-			if is_finite(float(sample.water_height)): color = Color("454e43")
-			color = color.lerp(Color("716b54"), float(sample.river_bank) * 0.72)
+			var color := base_color
+			if field is OpenWorldField and not is_finite(float(sample.water_height)):
+				var point := Vector2(bounds.position.x + i * step_x, z0 - j * step)
+				color = field.ground_tint(point, sample, Vector2(normal.x, normal.z).length() / normal.y)
+			else:
+				if is_finite(float(sample.water_height)): color = Color("454e43")
+				color = color.lerp(Color("716b54"), float(sample.river_bank) * 0.72)
 			# Alpha carries the dirt-track distance to the terrain shader (1 = none).
 			color.a = float(sample.track)
 			st.set_normal(normal)

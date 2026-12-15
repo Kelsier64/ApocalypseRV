@@ -13,6 +13,7 @@ var drainage := FastNoiseLite.new()
 var discharge := FastNoiseLite.new()
 var faults := FastNoiseLite.new()
 var swells := FastNoiseLite.new()
+var soil := FastNoiseLite.new()
 var groves := FastNoiseLite.new()
 var _details: Dictionary[Vector2i, Dictionary] = {}
 
@@ -37,6 +38,10 @@ func _init(value: int = 42, settings: OpenWorldProfile = null) -> void:
 	groves.seed = regions.rng(Vector2i.ZERO, "groves").randi()
 	groves.frequency = 0.006
 	groves.fractal_octaves = 2
+	soil.seed = regions.rng(Vector2i.ZERO, "country_5").randi()
+	soil.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	soil.frequency = 0.0045
+	soil.fractal_octaves = 2
 	# Use the authored shelter apron as the exit, facing north. Its building
 	# root is at exactly (0, 0, 0), so four chunks share the same foundation.
 	var frame := Transform3D(Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT), Vector3.FORWARD * 49.0)
@@ -67,6 +72,22 @@ func road_query(_x: float, _z: float) -> Dictionary:
 func surface_weights(sample: Dictionary) -> Vector2:
 	var mix: RegionPlanner.Blend = sample.mix
 	return Vector2(mix.amount(TerrainLandforms.ROCK_EXPOSURE), mix.amount(TerrainLandforms.MOISTURE))
+
+## Slope is rise over run from the same height stencil as the mesh normal.
+## Unwarped climate lets a wet valley extend through different landforms.
+func ground_tint(p: Vector2, sample: Dictionary, slope: float) -> Color:
+	var mix: RegionPlanner.Blend = sample.mix
+	var grain := soil.get_noise_2dv(p)
+	var bank := (1.0 - smoothstep(12.0, 113.0, sample.valley)) * (1.0 - smoothstep(-3.0, 6.0, sample.height))
+	var wet := smoothstep(-0.55, 0.58, regions.moisture(p) + grain * 0.15 + 0.42 * bank)
+	var dirt := Color("927558").lerp(Color("74754e"), smoothstep(0.0, 0.51, wet))
+	dirt = dirt.lerp(Color("3f5544"), smoothstep(0.44, 1.0, wet))
+	var exposed := smoothstep(0.17, 0.53, slope + grain * 0.055)
+	var rock := Color("8e7964").lerp(Color("676f66"), wet)
+	var base := dirt.lerp(mix.tint(), 0.22).lerp(rock, exposed * 0.86)
+	base = base.lerp(Color("485842"), bank * 0.46) * (1.0 + 0.078 * grain)
+	base.a = 1.0
+	return base.lerp(Color("716b54"), float(sample.river_bank) * 0.72)
 
 func raw_height(x: float, z: float) -> float:
 	return terrain(Vector2(x, z)).height

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Contract checks for the open preview. The production highway has its own digest.
 const Wait := preload("res://tests/support/test_wait.gd")
+const GridPreview := preload("res://tests/playgrounds/grid_streaming_playground.gd")
 const Preview := preload("res://tests/playgrounds/grid_streaming_playground.tscn")
 var failures: Array[String] = []
 
@@ -13,11 +14,12 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	for seed_value in [42, 913, 1701]: _regions(seed_value)
 	_bounds()
+	_continuity()
 	_rebuild()
 	_seams()
 	_check_cutout_sightline()
 	await _understory()
-	await _drive(preload("res://tests/playgrounds/grid_streaming_playground.gd").OPEN_START)
+	await _drive(GridPreview.OPEN_START)
 	if "--motion" in OS.get_cmdline_user_args():
 		await _drive(Vector2(-60075, 60075))
 		await _drive(Vector2(-180075, -180075))
@@ -48,7 +50,7 @@ func _regions(seed_value: int) -> void:
 				for y in side:
 					var key := first + Vector2i(x, y)
 					var plan := planner.plan(key)
-					kinds[plan.kind] = true
+					kinds[planner.blend(planner.center(key)).dominant()] = true
 					access[plan.access] = true
 					check(planner.at(planner.center(key)) == key, "Signed region round trip")
 					if not plan.relay: continue
@@ -83,6 +85,44 @@ func _bounds() -> void:
 	check(PlaygroundControls.valid_coordinate("-25.75") and not PlaygroundControls.valid_coordinate("42m")
 		and not PlaygroundControls.valid_coordinate("1e99"), "Preview accepts only finite, bounded coordinates")
 
+func _continuity() -> void:
+	# Colour changes over equal distances should not cluster at planning edges.
+	for value in [42, 137]:
+		var field := OpenWorldField.new(value)
+		var size := field.regions.profile.region_size
+		var changes := Vector2.ZERO
+		var counts := Vector2.ZERO
+		for axis: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+			var across := axis * 100.0
+			for k in range(-6, 7):
+				var group := absi(k) % 2
+				for i in range(-40, 41):
+					var p := axis * (k * size * 0.5) + axis.orthogonal() * i * 97.0
+					var a := field.terrain(p - across)
+					var b := field.terrain(p + across)
+					if is_finite(a.water_height) or is_finite(b.water_height): continue
+					var delta := field.ground_tint(p - across, a, 0.0) - field.ground_tint(p + across, b, 0.0)
+					changes[group] += Vector3(delta.r, delta.g, delta.b).length()
+					counts[group] += 1
+		var mean := changes / counts
+		print("OPEN_TINT seed=", value, " interior=", mean.x, " boundary=", mean.y)
+		check(mean.x > 0 and mean.y < mean.x * 1.4, "No concentration of soil changes at regional boundaries")
+		var profile := OpenWorldProfile.new()
+		profile.region_size += 300
+		var other := RegionPlanner.new(value, profile)
+		for i in range(-80, 81):
+			var p := Vector2(i * 131, i * -79)
+			var mix := field.regions.blend(p)
+			var shifted := other.blend(p)
+			check(mix.kinds == shifted.kinds and mix.weights == shifted.weights, "Access grid cannot move mountain ranges")
+			check(mix.weights[mix.weights.min_axis_index()] >= 0 and is_equal_approx(mix.weights.dot(Vector4.ONE), 1.0),
+				"Landform weights form a convex blend")
+	var planner := RegionPlanner.new(42, OpenWorldProfile.new())
+	var marks := GridPreview.BOOKMARKS
+	for name in ["Basin", "Ridge", "Cliffs", "Wetland", "Canyon"]:
+		var kind := planner.blend(marks[name]).dominant()
+		check(TerrainLandforms.KINDS[kind] == name.to_lower().trim_suffix("s"), "Preview bookmark matches " + name)
+
 func _rebuild() -> void:
 	var world := OpenWorldField.new(42)
 	var points: Array[Vector2] = []
@@ -96,7 +136,7 @@ func _rebuild() -> void:
 	check(direct.regions.misses <= 9, "Raw relief stays within one ring")
 	check(_fingerprint(direct, points.back()) == expected.back(), "Direct lookup matches traversal")
 	# A tile can touch a neighbour's foundation. Its contenders read one
-	# adjacent ring of raw candidates, whose relief blends one further ring.
+	# adjacent ring of raw candidates. Relief itself is coordinate based.
 	var origin := direct.regions.at(points.back())
 	var ring := 0
 	for key: Vector2i in direct.regions.cache:
@@ -127,7 +167,7 @@ func _rebuild() -> void:
 func _fingerprint(world: OpenWorldField, point: Vector2) -> Array:
 	var sample := world.surface(point.x, point.y)
 	var plan := world.regions.plan(world.regions.at(point))
-	return [plan.kind, plan.access, plan.relay, plan.station, plan.outpost, plan.grade, sample.height,
+	return [world.ground_tint(point, sample, 0.0), plan.access, plan.relay, plan.station, plan.outpost, plan.grade, sample.height,
 		sample.reserved, sample.water_height, sample.mix.weights, sample.mix.kinds, world.surface_weights(sample)]
 
 func _seams() -> void:
@@ -139,6 +179,18 @@ func _seams() -> void:
 	var grid: TerrainGrid = plan.grid
 	var current: Array = plan.arrays
 	var n := grid.columns - 2
+	var compared := 0
+	for index in range(0, current[Mesh.ARRAY_VERTEX].size(), 31):
+		var vertex: Vector3 = current[Mesh.ARRAY_VERTEX][index]
+		var normal: Vector3 = current[Mesh.ARRAY_NORMAL][index]
+		var sample := world.surface(vertex.x, vertex.z)
+		if is_finite(sample.water_height): continue
+		var slope := Vector2(normal.x, normal.z).length() / normal.y
+		var tint := world.ground_tint(Vector2(vertex.x, vertex.z), sample, slope)
+		var actual: Color = current[Mesh.ARRAY_COLOR][index]
+		check(actual.is_equal_approx(tint), "Mesh uses the same terrain tint as the map")
+		compared += 1
+	check(compared > 0, "Dry bank has comparable terrain colours")
 	for step in tiles.neighbours(Vector2i.ZERO):
 		var next := key + step
 		var neighbour := OpenWorldField.new(world.world_seed)
@@ -186,7 +238,8 @@ func _check_cutout_sightline() -> void:
 
 func _understory() -> void:
 	var world := OpenWorldField.new(42)
-	var key := world.tiles.at(Vector3(-1134, 0, -63), world.profile)
+	var basin: Vector2 = GridPreview.BOOKMARKS.Basin
+	var key := world.tiles.at(Vector3(basin.x, 0, basin.y), world.profile)
 	var plan := OpenWorldChunk.plan(world, key)
 	var rebuilt := OpenWorldChunk.plan(OpenWorldField.new(42), key)
 	var brush: Array[Transform3D] = plan.brush
