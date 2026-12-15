@@ -110,6 +110,7 @@ func _join(id: String, tier: OpenRoad.Kind, start: Vector2, heading: Vector2, he
 	for road in local:
 		if road.kind == Kind.DIRT and tier != Kind.DIRT and local.size() > 1: continue
 		for i in range(5, road.points.size() - 5, 5):
+			if not road.clear_of_crossings(road.along[i], 32.0): continue
 			var p := road.points[i]
 			var tangent := road.points[i-1].direction_to(road.points[i+1])
 			var cost := start.distance_to(p) + 80.0 * absf(tangent.dot(start.direction_to(p)))

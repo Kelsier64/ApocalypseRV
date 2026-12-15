@@ -9,7 +9,7 @@
 | 計畫 | 狀態 | 剩餘工作 |
 |---|---|---|
 | [RV 擬真操控、翻車與車損](rv-handling-rollover.md) | 首版已實作並合回 main，等待人工驗收 | 輪胎、傳動、部位車損、乘員與跳車傷害、兩段千斤頂救援的試玩手感與聽感 |
-| [世界生成重構](world-generation-overhaul.md) | 二維串流已測。[第 2 階段](world-generation-overhaul.md#第-2-階段驗收)已選 B 方案。[第 2.5 階段](world-generation-overhaul.md#第-25-階段驗收)已接入細枝葉與遠景簡化，待試駕確認切換、視野與越野手感。[第 3 階段](world-generation-overhaul.md#第-3-階段驗收)已放地點並接入電子指南針，暫用標準密度。[第 3.5 階段](world-generation-overhaul.md#第-35-階段驗收)已採用 B 版山谷與地表配色，待試駕確認過渡與據點間距。[第 4 階段](world-generation-overhaul.md#第-4-階段驗收)第一輪已可試駕三級道路。[第 4.5 階段](world-generation-overhaul.md#第-45-階段驗收)越野設計已定，尚未實作 | 確認彎道與路網疏密，補跨越物、路旁設施及公路事件。接著做越野地形與房車動態，先試駕再做泥地、損傷和絞盤救援。第 5 階段處理遠距精度、確認玩家能找路再切換。第 6–9 階段擴充生態區與湖泊 |
+| [世界生成重構](world-generation-overhaul.md) | 二維串流已測。[第 2 階段](world-generation-overhaul.md#第-2-階段驗收)已選 B 方案。[第 2.5 階段](world-generation-overhaul.md#第-25-階段驗收)已接入細枝葉與遠景簡化，待試駕確認切換、視野與越野手感。[第 3 階段](world-generation-overhaul.md#第-3-階段驗收)已放地點並接入電子指南針，暫用標準密度。[第 3.5 階段](world-generation-overhaul.md#第-35-階段驗收)已採用 B 版山谷與地表配色，待試駕確認過渡與據點間距。[第 4 階段](world-generation-overhaul.md#第-4-階段驗收)已可試駕三級道路、橋、箱涵、淺灘與下切路段，沿路有設施與事件。[第 4.5 階段](world-generation-overhaul.md#第-45-階段驗收)越野設計已定，尚未實作 | 試駕確認路口、跨越物與路網疏密，驗證跨路網越野。接著做越野地形與房車動態，先試駕再做泥地、損傷和絞盤救援。第 5 階段處理遠距精度、確認玩家能找路再切換。第 6–9 階段擴充生態區與湖泊 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 7 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |

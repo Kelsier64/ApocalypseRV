@@ -29,6 +29,8 @@ func run() -> void:
 	_contacts(world)
 	_connections(world)
 	_fallback()
+	_valley()
+	_roadside(world)
 	if "--handling" in OS.get_cmdline_user_args(): await _handling(world)
 	print("OPEN_ROADS regions=", snapshot.size(), " links including border arms=", count)
 	for message in failures: push_error("FAIL: " + message)
@@ -37,7 +39,7 @@ func run() -> void:
 
 func _snapshot(roads: Array[OpenRoad]) -> Dictionary:
 	var result := {}
-	for road in roads: result[road.id] = [road.kind, road.points, road.levels]
+	for road in roads: result[road.id] = [road.kind, road.points, road.levels, road.crossings]
 	return result
 
 func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> void:
@@ -64,9 +66,17 @@ func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> vo
 			check(world.regions.at(p) == key, "Route stays inside its region")
 			if i % 3 != 0: continue
 			var ground := world.surface(p.x, p.y)
-			check(ground.reserved and not is_finite(ground.water_height) and ground.road.distance < 0.01,
-				"Graded centreline is dry and reserved")
-			check(absf(ground.height - road.levels[i]) < 0.75, "Terrain follows the profile at junctions")
+			check(ground.reserved and ground.road.distance < 0.01, "Reserved centreline")
+			var crossing: int = ground.road.crossing
+			check(absf(ground.road.height - road.levels[i]) < 0.75, "Road profile at junctions")
+			if crossing >= OpenRoad.Crossing.CULVERT:
+				check(ground.height <= ground.road.height + 0.01, "Clear deck")
+				continue
+			if crossing == OpenRoad.Crossing.FORD:
+				check(ground.height >= OpenWorldField.RIVER_LEVEL - OpenWorldField.FORD_DEPTH, "Shallow ford")
+			else:
+				check(not is_finite(ground.water_height), "Dry approaches")
+			check(absf(ground.height - road.levels[i]) < 0.75, "Ground follows the road")
 	for site in net.sites:
 		if site.access == PoiDefinition.Access.WILD:
 			check(site.connection not in ends, "Wild sites have no connection")
@@ -82,6 +92,52 @@ func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> vo
 			"Shared border position, elevation and tier")
 		check(arm.points[0].direction_to(arm.points[1]).dot(mate.points[0].direction_to(mate.points[1])) < -0.999,
 			"Shared border tangent")
+
+func _roadside(world: OpenWorldField) -> void:
+	var cells := {}
+	for x in range(-2, 3):
+		for y in range(-2, 3):
+			for road in world.locations.roads(Vector2i(x,y)):
+				for i in range(0, road.points.size(), 4):
+					cells[world.tiles.at(road.frame(i).origin, world.profile)] = true
+	var counts := {"wrecks": 0, "barrels": 0, "strips": 0, "monsters": 0}
+	var poles := {}
+	var cables := {}
+	var ids := {}
+	var markers := 0
+	var lamps := 0
+	for cell: Vector2i in cells:
+		var rect := world.tiles.rect(cell, world.profile)
+		var terrain := ChunkGenerator._sample_ground(world, rect, [], true)
+		var plan := OpenRoadside.plan(world, cell, terrain.grid)
+		check(plan == OpenRoadside.plan(world, cell, terrain.grid), "Repeatable road events")
+		for slot in counts:
+			for event in plan.events[slot]:
+				var at: Vector3 = event if slot == "monsters" else event.transform.origin
+				var q := world.road_query(at.x, at.z)
+				check(q.distance <= q.width * 0.5 and q.crossing == OpenRoad.Crossing.NONE, "On-road encounter")
+				check(Vector2(at.x, at.z).length() >= RoadSpawns.SAFE_DISTANCE, "Opening stays safe")
+				check(world.tiles.at(at, world.profile) == cell, "Event has a single tile owner")
+				if slot == "barrels":
+					check(not ids.has(event.id), "Unique barrel identity")
+					ids[event.id] = true
+				counts[slot] += 1
+		for pair in plan.poles:
+			var point: Vector3 = pair[0].origin
+			check(not poles.has(point) and world.tiles.at(point, world.profile) == cell, "One pole owner")
+			poles[point] = true
+			if pair[1] != Transform3D.IDENTITY and world.tiles.at(pair[1].origin, world.profile) != cell:
+				cables[pair[1].origin] = true
+		for lamp: Transform3D in plan.lamps:
+			var q := world.road_query(lamp.origin.x, lamp.origin.z)
+			check(q.other_distance >= OpenRoadside.JUNCTION_CLEARANCE, "Clear lamp setback for RV turns")
+		markers += plan.markers.size()
+		lamps += plan.lamps.size()
+	for slot in counts: check(counts[slot] > 0, "Encounter coverage " + slot)
+	check(markers > 0 and lamps > 0 and not cables.is_empty(), "Roadside furniture and cross-tile wires")
+	for tip: Vector3 in cables:
+		if cells.has(world.tiles.at(tip, world.profile)): check(poles.has(tip), "Cable meets neighbouring pole")
+	print("ROADSIDE ", counts, " tiles=", cells.size(), " markers=", markers, " lamps=", lamps, " cables=", cables.size())
 
 func _contacts(world: OpenWorldField) -> void:
 	var grips := []
@@ -114,6 +170,35 @@ func _connections(world: OpenWorldField) -> void:
 	var net := world.locations.network(isolated)
 	check(world.regions.plan(isolated).relay and net.local.size() == world.locations.roads(isolated).size(),
 		"No way out of the western relay network by road")
+
+class Valley extends OpenWorldField:
+	var wet_half_width := 123.0
+
+	func terrain(p: Vector2) -> Dictionary:
+		var wet := absf(p.x) < 52 and absf(p.y) < wet_half_width
+		return {"height": RIVER_LEVEL - 2.5 if wet else 0.0, "clearance": 9999.0, "valley": absf(p.x)}
+
+func _valley() -> void:
+	var valley := Valley.new()
+	var plan := RegionalRoads.new()
+	plan._world = valley
+	plan._area = Rect2(-600, -600, 1200, 1200)
+	var a := Vector2(-500,0)
+	var b := Vector2(500,0)
+	var direct := OpenRoad.new("direct", OpenRoad.Kind.COUNTY)
+	direct.line(a, b)
+	check(not direct.grade(valley, 0, 0), "Reject a long flooded reach")
+	var detour := plan._route("first", OpenRoad.Kind.COUNTY, a, Vector2.RIGHT, 0, b, Vector2.LEFT, 0)
+	check(detour != null and detour.bounds.size.y > valley.wet_half_width, "Use the wider search to find a pass")
+	if detour == null: return
+	plan.local.append(detour)
+	var offset := Vector2.DOWN * 20
+	var rival := plan._route("second", OpenRoad.Kind.COUNTY, a+offset, Vector2.RIGHT, 0, b+offset, Vector2.LEFT, 0)
+	check(rival == null and plan.local == [detour], "No competing route through a reserved pass")
+	plan.local.clear()
+	valley.wet_half_width = plan._area.size.y
+	check(plan._route("blocked", OpenRoad.Kind.COUNTY, a, Vector2.RIGHT, 0, b, Vector2.LEFT, 0) == null
+		and plan.local.is_empty(), "No orphan after both attempts fail")
 
 func _fallback() -> void:
 	var profile := OpenWorldProfile.new()

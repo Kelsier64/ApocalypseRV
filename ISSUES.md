@@ -22,14 +22,14 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Symptom.** Godot reports that Jolt has reached its job limit and waits for a job slot after the first terrain build. The test still passes.
 - **Reproduction.** On Windows with Godot 4.7.2 at `1ab909ba`, run `uv run scripts/test.py --keep-going` and inspect the log for [test_item_persistence.gd](tests/test_item_persistence.gd). Its walk-in fixture streams band 3 with seed 42. The warning is intermittent.
 - **Tried.** The next item persistence test passed without the warning. Earlier selected-run logs at `31579729` and `1ae6e5c8` contain the same warning at the same point.
-- **Open terrain.** Also seen intermittently at `033d7161` with seed 42 during `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 res://tests/playgrounds/grid_streaming_playground.tscn -- --scenario=Open --headless-check`. The driver and all 25 tiles were ready. An earlier headless far-load diagnostic showed the same warning.
+- **Open terrain.** Also seen intermittently at `033d7161` with seed 42 during `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 res://tests/playgrounds/grid_streaming_playground.tscn -- --scenario=Open --headless-check`. The driver and all 25 tiles were ready. An earlier headless far-load diagnostic showed the same warning. A seed-42 bridge run on the Stage 4 preview also reached the job limit during initial load. The subsequent selected runner passes of [test_open_crossings.gd](tests/test_open_crossings.gd) completed without the warning.
 - **Unknown.** Which physics work exhausts the job pool, whether the wait affects frame time and whether it occurs during ordinary gameplay.
 
 ## F9 Preparation Can Block a Frame for Several Seconds
 
 - **Symptom.** A successful F9 replacement in the production world can block a frame for several seconds before the destination becomes playable.
 - **Reproduction.** Run `uv run scripts/benchmark-worldgen.py --mode f9 --runs 3` on Godot 4.7.2 with the [stage 0 harness](docs/guides/worldgen-baselines.md). It uses seed 42 with five destination bands at 675, 60,075 and 180,075 m.
-- **Tried.** Fresh processes reproduced the stall at all three distances. The worst median was 7.53 seconds on an RTX 4060 Laptop GPU at the original Windows baseline and 3.81 seconds on an Apple M6 after merging `30761eae`. Timing includes disk read, synchronous candidate creation, navigation readiness and the final actor commit. The candidate's initial terrain bands use the synchronous generation path.
+- **Tried.** Fresh processes reproduced the stall at all three distances. The worst median was 7.53 seconds on an RTX 4060 Laptop GPU at the original Windows baseline and 3.81 seconds on an Apple M6 after merging `30761eae`. Timing includes disk read, synchronous candidate creation, navigation readiness and the final actor commit. The candidate's initial terrain bands use the synchronous generation path. The Stage 4 preview branch still reproduced this on the production highway at 180,075 m with a 7.94 second median stall and a 9.07 second maximum over three runs.
 - **Unknown.** How the largest interval divides among per-band construction, scene instantiation and other staging work. V20 has no chapter-planning allocator to measure separately.
 
 ## Streaming Benchmark Leaks Objects at Shutdown

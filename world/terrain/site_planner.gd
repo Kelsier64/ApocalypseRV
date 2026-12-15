@@ -269,7 +269,9 @@ func nearest(p: Vector2) -> Dictionary:
 	var runs := _segments(Vector2i((p / BUCKET).floor()))
 	if runs.is_empty(): return OpenWorldField.NO_ROAD
 	var best := RANGE
+	var second := RANGE
 	var found: OpenRoad
+	var station := 0.0
 	var level := 0.0
 	var tangent := Vector2.ZERO
 	var edges := Color(12, 12, 12, 0)
@@ -302,14 +304,29 @@ func nearest(p: Vector2) -> Dictionary:
 		sum += w * h
 		weight += w
 		if distance < best:
+			second = best
 			best = distance
 			level = h
 			tangent = axis.normalized()
 			found = road
+			station = lerpf(road.along[index-1], road.along[index], t)
+		else:
+			second = minf(second, distance)
 	if found == null: return OpenWorldField.NO_ROAD
 	if weight > 0.0: level = sum / weight
-	return {"distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
+	var span := found.crossing_at(station)
+	var inset := 0.0
+	if not span.is_empty():
+		inset = minf(station - found.along[span.first], found.along[span.last] - station)
+	return {"other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
 		"kind": found.kind, "id": found.id, "direction": tangent, "edges": edges, "rut": rut}
+
+func roads_in(bounds: Rect2) -> Array[OpenRoad]:
+	var result: Array[OpenRoad] = []
+	for key in _keys(bounds):
+		for road in roads(key):
+			if road.bounds.intersects(bounds, true): result.append(road)
+	return result
 
 func near_road(p: Vector2, radius: float) -> bool:
 	var rect := Rect2(p, Vector2.ZERO).grow(radius)

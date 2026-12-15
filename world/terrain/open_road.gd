@@ -3,6 +3,7 @@ class_name OpenRoad
 ## Centreline samples in world XZ. Heights are fitted after horizontal routing.
 enum Kind { TRUNK, COUNTY, DIRT }
 enum Contact { NONE, ASPHALT, GRAVEL, DIRT }
+enum Crossing { NONE, CUT, FORD, CULVERT, BRIDGE }
 const WIDTH := [9.0, 7.0, 5.5]
 const RADIUS := [28.0, 19.0, 13.0]
 const GRADE := [0.075, 0.105, 0.14]
@@ -15,10 +16,74 @@ var points := PackedVector2Array()
 var levels := PackedFloat32Array()
 var along := PackedFloat32Array()
 var bounds: Rect2
+## Both indices are inclusive. Only structural spans open the ground below.
+var crossings: Array[Dictionary] = []
+
+func clear_of_crossings(s: float, margin: float) -> bool:
+	for span in crossings:
+		if s >= along[span.first] - margin and s <= along[span.last] + margin: return false
+	return true
+
+func crossing_at(s: float) -> Dictionary:
+	for span in crossings:
+		if s >= along[span.first] and s <= along[span.last]: return span
+	return {}
+
+func pose_at(s: float) -> Transform3D:
+	var i := clampi(along.bsearch(s), 1, along.size()-1)
+	var t := inverse_lerp(along[i-1], along[i], s)
+	return frame(i-1).interpolate_with(frame(i), t)
+
+func frame(i: int) -> Transform3D:
+	var tangent := points[maxi(0, i-1)].direction_to(points[mini(i+1, points.size()-1)])
+	return Transform3D(Basis.looking_at(Vector3(tangent.x, 0, tangent.y)), Vector3(points[i].x, levels[i], points[i].y))
+
+## Follow the natural bed for shallow reaches. Reserve a continuous opening
+## under raised crossings, with at least two approach samples at either end.
+func _crossings(raw: PackedFloat32Array, valleys: PackedFloat32Array) -> bool:
+	var water := OpenWorldField.RIVER_LEVEL
+	var i := 0
+	while i < raw.size():
+		if raw[i] >= water:
+			if i > 0 and i+1 < raw.size() and valleys[i] < 7.0 and valleys[i-1] > valleys[i] and valleys[i+1] >= valleys[i] and raw[i] < water + 1.5:
+				crossings.append({"kind": Crossing.CUT, "first": i-1, "last": i+1})
+			i += 1
+			continue
+		var start := i
+		var bed := raw[i]
+		var lift := 0.0
+		while i < raw.size() and raw[i] < water:
+			bed = minf(bed, raw[i])
+			lift = maxf(lift, levels[i] - water)
+			i += 1
+		var mid := (start + i - 1) >> 1
+		if start < 3 or i > raw.size() - 3: return false
+		var type := Crossing.CULVERT
+		var a := mid - 2
+		var b := mid + 2
+		if bed > water - OpenWorldField.FORD_DEPTH and lift < 1.4:
+			type = Crossing.FORD
+			a = start - 1
+			b = i
+		elif bed < water - 1.75 or lift > 4.5 or along[i] - along[start] > 52.0:
+			type = Crossing.BRIDGE
+			a = start - 2
+			b = i + 1
+		if not clear_of_crossings(along[a], 6.0): return false
+		crossings.append({"kind": type, "first": a, "last": b})
+		if type == Crossing.FORD:
+			for j in range(start, i):
+				levels[j] = maxf(raw[j], water - OpenWorldField.FORD_DEPTH * 0.65)
+		else:
+			var floor_y := water + (2.8 if type == Crossing.BRIDGE else 1.25)
+			for j in range(a, b+1): levels[j] = maxf(levels[j], floor_y)
+	return true
 
 ## Same layer order as the ground material at a junction.
 static func contact(road: Dictionary, y: float) -> Contact:
-	if not road.has("edges") or absf(y - road.height) >= 1.5: return Contact.NONE
+	if not road.has("edges"): return Contact.NONE
+	var tolerance := 0.5 if road.get("crossing", Crossing.NONE) >= Crossing.CULVERT else 1.5
+	if absf(y - road.height) >= tolerance: return Contact.NONE
 	var edges: Color = road.edges
 	if edges.r <= 0: return Contact.ASPHALT
 	if edges.g <= 0: return Contact.GRAVEL
@@ -66,6 +131,7 @@ func grade(world: OpenWorldField, start: float, finish: float) -> bool:
 	var limit: float = GRADE[kind]
 	var total := along[-1]
 	if absf(finish - start) > (total - 20.0) * limit: return false
+	var valleys := PackedFloat32Array()
 	var flooded := 0.0
 	var raw := PackedFloat32Array()
 	var protect := PackedFloat32Array()
@@ -78,12 +144,21 @@ func grade(world: OpenWorldField, start: float, finish: float) -> bool:
 			if flooded > 65.0: return false
 		else:
 			flooded = 0.0
+		valleys.append(sample.valley)
 		raw.append(h)
 		levels.append(maxf(h, OpenWorldField.RIVER_LEVEL + 0.8))
 	for pass_index in 5:
 		var previous := levels.duplicate()
 		for i in range(1, levels.size() - 1):
 			levels[i] = (previous[i-1] + previous[i] * 2.0 + previous[i+1]) * 0.25
+	if not _crossings(raw, valleys): return false
+	# Spread deck rises into the approaches before enforcing fixed endpoints.
+	for span in crossings:
+		if span.kind < Crossing.CULVERT: continue
+		for i in range(span.first - 1, -1, -1):
+			levels[i] = maxf(levels[i], levels[i+1] - (along[i+1] - along[i]) * limit)
+		for i in range(span.last + 1, levels.size()):
+			levels[i] = maxf(levels[i], levels[i-1] - (along[i] - along[i-1]) * limit)
 	for i in levels.size():
 		levels[i] = clampf(levels[i], raw[i] - protect[i], raw[i] + protect[i])
 		var da := maxf(0, along[i] - 10.0) * limit
@@ -97,4 +172,11 @@ func grade(world: OpenWorldField, start: float, finish: float) -> bool:
 		levels[i] = clampf(levels[i], levels[i+1] - diff, levels[i+1] + diff)
 	for i in levels.size():
 		if absf(levels[i] - raw[i]) > minf(protect[i] + 0.001, 10.0): return false
+	for span in crossings:
+		if span.kind == Crossing.CULVERT and levels[(span.first+span.last) >> 1] > OpenWorldField.RIVER_LEVEL + 4.5:
+			span.kind = Crossing.BRIDGE
+		if span.kind == Crossing.FORD and levels[(span.first+span.last) >> 1] >= OpenWorldField.RIVER_LEVEL: return false
+		if span.kind < Crossing.CULVERT: continue
+		for i in range(span.first, span.last+1):
+			if levels[i] < OpenWorldField.RIVER_LEVEL + 1.0: return false
 	return true

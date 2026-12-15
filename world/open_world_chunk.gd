@@ -1,6 +1,8 @@
 extends ChunkGenerator
 class_name OpenWorldChunk
 ## One square of the open terrain. Construct only the layers already planned.
+var has_crossing := false
+var _decks: Array[Dictionary] = []
 var _deep_spans: Array[Rect2] = []
 
 func generate(data: WorldField, _index: int, spawner: POISpawner, gradual := false) -> void:
@@ -31,6 +33,13 @@ func generate(data: WorldField, _index: int, spawner: POISpawner, gradual := fal
 		material.shader = TerrainCrossings.WATER
 		node.material_override = material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	has_crossing = planned.has_crossing
+	_decks = planned.decks
+	for deck in _decks:
+		if deck.owned: OpenCrossings.build(self, deck.road, deck.span)
+	road_spawns = planned.roadside.events
+	RoadSpawns.build_static(self, road_spawns)
+	OpenRoadside.build(self, planned.roadside)
 	for site in sites:
 		var sliced: bool = gradual and site.plan.definition.exterior == PoiDefinition.Exterior.RELAY
 		if sliced: site.exterior_plan = MegashelterPlan.generate(site.seed)
@@ -59,17 +68,32 @@ static func plan(world: OpenWorldField, cell: Vector2i) -> Dictionary:
 	var spans: Array[Rect2] = []
 	result.water = _river(result.grid, spans)
 	result.deep = spans
+	result.has_crossing = false
+	var decks: Array[Dictionary] = []
+	var near := bounds.grow(12.0)
+	for road in world.locations.roads_in(near):
+		for span in road.crossings:
+			var center := road.frame((span.first + span.last) >> 1).origin
+			for i in range(span.first, span.last+1):
+				if not near.has_point(road.points[i]): continue
+				result.has_crossing = true
+				if span.kind >= OpenRoad.Crossing.CULVERT:
+					decks.append({"road": road, "span": span, "owned": world.tiles.at(center, world.profile) == cell})
+				break
+	result.decks = decks
+	result.roadside = OpenRoadside.plan(world, cell, result.grid)
 	return result
 
 func _seam_trees(neighbour: Vector2i) -> Array[Dictionary]:
 	return (field as OpenWorldField).trees(neighbour)
 
 func _append_water_obstacles(source: NavigationMeshSourceGeometryData3D) -> void:
+	for deck in _decks: OpenCrossings.add_navigation(source, deck.road, deck.span)
 	for span in _deep_spans:
 		var a := span.position
 		var b := span.end
 		var outline := PackedVector3Array([Vector3(a.x, 0, a.y), Vector3(b.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(a.x, 0, b.y)])
-		source.add_projected_obstruction(outline, OpenWorldField.RIVER_LEVEL - 8.0, 10.0, false)
+		source.add_projected_obstruction(outline, OpenWorldField.RIVER_LEVEL - 8.0, 8.1, false)
 	for pond: Dictionary in (field as OpenWorldField).details(key).get("ponds", []):
 		source.add_projected_obstruction(WorldFeatures.pond_outline(pond, 0), pond.level - 8.0, 10.0, false)
 

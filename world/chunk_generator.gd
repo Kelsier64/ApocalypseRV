@@ -425,6 +425,9 @@ func _build_navigation(gradual: bool = false) -> void:
 	# Sub-metre ground noise should not introduce near-collinear detail
 	# triangles into the already walkable voxel contour.
 	nav.detail_sample_max_error = 64.0
+	if self is OpenWorldChunk and self.has_crossing:
+		# Follow the ramp and ford instead of interpolating from the banks.
+		nav.detail_sample_max_error = 2.0
 	nav.border_size = 1.0
 	var bounds := layout.rect(key, field.profile)
 	if navigation == null:
@@ -753,6 +756,7 @@ func _spawn_road_monsters() -> void:
 	for index in range(barrels.size()):
 		var placement: Dictionary = barrels[index]
 		var barrel: Item = load(placement.scene).instantiate()
-		barrel.restore_item_state({"id": "road:%d:%d:%d:barrel:%d" % [field.profile.generation_version, field.world_seed, band, index]})
+		var fallback := "road:%d:%d:%d:barrel:%d" % [field.profile.generation_version, field.world_seed, band, index]
+		barrel.restore_item_state({"id": placement.get("id", fallback)})
 		container.add_child(barrel)
 		barrel.global_transform = placement.transform

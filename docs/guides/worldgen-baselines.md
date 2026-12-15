@@ -69,7 +69,7 @@ uv run scripts/open_world_map.py 42
 uv run scripts/open_world_map.py 42 --group 2 --wilderness 0.34
 uv run scripts/open_world_map.py 42 --density 1.15 0.5
 uv run scripts/open_world_map.py 42 --density 2.6 1.25
-uv run scripts/test.py --test-filter 'test_open_sites.gd,test_open_roads.gd'
+uv run scripts/test.py --test-filter 'test_open_sites.gd,test_open_roads.gd,test_open_crossings.gd'
 uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 -s res://tests/test_open_roads.gd -- --handling
 uv run scripts/benchmark-worldgen.py --mode open --runs 3
 ```

@@ -10,7 +10,9 @@ const BOOKMARKS := {
 	"Shelter": OPEN_START, "River": Vector2(-181, -286), "Basin": Vector2(-1290, -30),
 	"Ridge": Vector2(-1470, -1050), "Cliffs": Vector2(750, 90), "Wetland": Vector2(90, 1830),
 	"Canyon": Vector2(1110, -450), "Trunk": Vector2(-61.6, -134),
-	"County": Vector2(78, 620), "Dirt": Vector2(-323.7, -199), "Relay road": Vector2(-32, -2363)
+	"Bridge": Vector2(-3562.519, -1224.025), "Culvert": Vector2(893.23, 1416.285),
+	"Ford": Vector2(-490.814, -5119.628), "Cut": Vector2(-32.875, -3626.505),
+	"County": Vector2(87.19, 649.06), "Dirt": Vector2(-323.7, -199), "Relay road": Vector2(-32, -2363)
 }
 var stream: Node3D
 var probe := Node3D.new()
@@ -102,7 +104,7 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	if open:
-		controls.note("No roads yet. C selects first gear. Space releases the brake.")
+		controls.note("C selects first gear. Space releases the brake.")
 		var instances := PoiInstanceManager.new()
 		instances.name = "PoiInstances"
 		add_child(instances)

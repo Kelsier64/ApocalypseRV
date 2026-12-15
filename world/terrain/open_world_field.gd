@@ -157,7 +157,13 @@ func surface(x: float, z: float) -> Dictionary:
 		var flat: float = road.width * 0.5 + 4.5
 		var blend := 1.0 - smoothstep(flat, OpenRoad.FADE, road.distance)
 		blend *= smoothstep(0, 8.0, sample.clearance)
-		sample.height = lerpf(sample.height, road.height, blend)
+		var target: float = road.height
+		if road.crossing >= OpenRoad.Crossing.CULVERT:
+			# Keep several metres of supported overlap at the deck joints.
+			var opening := smoothstep(4.0, 11.0, road.inset)
+			target = lerpf(target, minf(sample.height, target - 0.9), opening)
+			if opening > 0.25: sample.road.edges = Color(12, 12, 12, 0)
+		sample.height = lerpf(sample.height, target, blend)
 		sample.river_bank *= 1.0 - blend
 		sample.water_height = RIVER_LEVEL if sample.height < RIVER_LEVEL else -INF
 		sample.reserved = sample.reserved or road.distance < flat
