@@ -145,21 +145,26 @@ class HookTests(unittest.TestCase):
             self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": pending}}),
                              2, b"BROKEN: note with spaces.md -> another-missing.md")
 
-    def test_launcher_failure_exits_two(self):
+    def test_launcher_failure(self):
+        # Edit and commit gates block (exit 2). SessionStart cannot block, so it tells Claude on stdout instead.
         targets = {"context": "session-context", "edit": "guard-edit", "commit": "check-staged"}
         for hook, filename in targets.items():
             file = self.root / "scripts/agent" / f"{filename}.py"
             original = file.read_bytes()
             self.addCleanup(file.write_bytes, original)
+            code = 0 if hook == "context" else 2
             for harness in self.commands:
                 with self.subTest(harness=harness, hook=hook):
                     payload = self.payloads(harness) if hook == "edit" else {
                         "cwd": str(self.root), "tool_input": {"command": "git commit -m docs"}
                     }
-                    result = self.invoke(harness, hook, payload, no_uv=True)
-                    self.assert_hook(result, 2, b"uv")
-                    file.write_text('raise RuntimeError("fixture crashed")\n', encoding="utf-8")
-                    self.assert_hook(self.invoke(harness, hook, payload), 2, b"fixture crashed")
+                    for crashed in (False, True):
+                        if crashed:
+                            file.write_text('raise RuntimeError("fixture crashed")\n', encoding="utf-8")
+                        result = self.invoke(harness, hook, payload, no_uv=not crashed)
+                        self.assert_hook(result, code, b"fixture crashed" if crashed else b"uv")
+                        if hook == "context":
+                            self.assertIn(b"Live context unavailable", result.stdout)
                     file.write_bytes(original)
 
     def test_staged_skills_use_index_and_check_deletions(self):
@@ -218,7 +223,7 @@ class HookTests(unittest.TestCase):
                     result = self.invoke(harness, "context", {}, label="tools missing")
                     self.assert_hook(result, 0, b"- Machine:")
                     for text in (b"- Git: branch", b"- Versions in code:", b"- Automated checks:",
-                                 b"- Last full local test run:", b"godot missing", b"codex missing",
+                                 b"- CI Godot tests on main:", b"- Last full local test run:", b"godot missing", b"codex missing",
                                  b"agy missing", b"ffmpeg missing", b"blender missing"):
                         self.assertIn(text, result.stdout)
                     self.assertEqual(b"ComfyUI" in result.stdout, os.name == "nt")

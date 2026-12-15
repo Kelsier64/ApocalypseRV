@@ -4,7 +4,7 @@ ApocalypseRV is a first-person survival prototype in Godot. The main scene is `w
 
 ## Start here
 
-- Run `uv run scripts/agent/session-context.py` once at the start of a session for live facts (Git state, versions, test count, tool paths). Codex has no project hooks, so nothing runs it for you. Use `uv run scripts/agent/module-index.py [filter]` to look up classes.
+- Run `uv run scripts/agent/session-context.py` once at the start of a session for live facts (Git state, versions, test count, CI and local test results, tool paths). Codex has no project hooks, so nothing runs it for you. Use `uv run scripts/agent/module-index.py [filter]` to look up classes.
 - `player/`, `enemies/`, and `props/` hold actors and interactables. `rv/` and `equipment/` hold vehicle and mounted systems. `world/` holds terrain, streaming, POIs, and buildings. `core/` holds shared rules. See the [codebase guide](docs/guides/codebase.md) for placement and cleanup.
 - Verify current behavior in code. `docs/README.md` indexes the docs: `GDD.md` for design intent, `architecture.md` for cross-module structure, `docs/systems/<system>.md` for one system's features and contracts, `docs/guides/` for how-tos, `docs/plans/` for unfinished work, and `ISSUES.md` for unfixed bugs. Read the generation and save version constants in `world/terrain/world_profile.gd`, `rv/checkpoint.gd`, and `rv/vehicle_snapshot.gd`.
 

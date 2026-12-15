@@ -41,7 +41,7 @@ Use `uv run <script.py>` with Python 3.11 or newer. Run `uv python install 3.12`
 
 Run `uv run scripts/agent/session-context.py` to see the engine version and the paths found for Godot, Blender, Codex, agy, and FFmpeg. Tools check PATH and standard install locations. Godot discovery also accepts executable paths exported by a CI installer. For a custom path, copy [tools.local.example.json](tools.local.example.json) to the ignored `tools.local.json` and fill in the relevant entry. Paths can be absolute or relative to the checkout. Leave entries empty for discovery. Flags such as `--godot` override the local configuration for a run.
 
-Claude Code's edit and commit hooks block with exit code 2 if a required check cannot run. If a hook reports that uv is missing, install it on PATH and restart the agent so it picks up the environment. The SessionStart hook reports startup errors and the session can still open. Codex has no project hooks: [AGENTS.md](AGENTS.md) has it run `session-context.py` at the start and `check-staged.py` before each commit.
+Claude Code's edit and commit hooks block with exit code 2 if a required check cannot run. If a hook reports that uv is missing, install it on PATH and restart the agent so it picks up the environment. If the SessionStart hook fails, it tells Claude that live context is unavailable, and the session still opens. Codex has no project hooks: [AGENTS.md](AGENTS.md) has it run `session-context.py` at the start and `check-staged.py` before each commit.
 
 ## How to play
 

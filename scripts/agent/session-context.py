@@ -1,5 +1,6 @@
 """Print live project and machine context for the SessionStart hooks."""
 
+import json
 import os
 import platform
 import re
@@ -50,7 +51,18 @@ def summarize_tests(root, head):
             text += f" -- STALE ({behind} commits and {days} days behind HEAD; rerun uv run scripts/test.py)"
         return text
     except (ValueError, KeyError, OSError, TypeError):
-        return f"unreadable report in {path.parent.name}"
+        return f"unreadable report in {path.parent.name}; rerun uv run scripts/test.py"
+
+
+def summarize_ci(root):
+    try:
+        result = subprocess.run(["gh", "run", "list", "--workflow", "tests.yml", "--branch", "main", "--limit", "1",
+                                 "--json", "conclusion,status,headSha,createdAt"],
+                                cwd=root, capture_output=True, encoding="utf-8", timeout=10, check=False)
+        run = json.loads(result.stdout)[0]
+        return f"{run['conclusion'] or run['status']} at {run['headSha'][:8]} ({run['createdAt'][:16]}Z)"
+    except (OSError, subprocess.SubprocessError, ValueError, IndexError, KeyError, TypeError):
+        return "unavailable (gh missing, offline, or not logged in)"
 
 
 def comfy_status():
@@ -100,6 +112,7 @@ def main():
         print(f"- Git: branch {branch} at {head}; {relation}; {dirty} uncommitted paths")
         print(f"- Versions in code: world generation v{generation}, Checkpoint v{checkpoint}, VehicleSnapshot v{snapshot}; Godot {pinned} pinned")
         print(f"- Automated checks: {tests} top-level tests/test_*.gd plus main-scene smoke")
+        print(f"- CI Godot tests on main: {summarize_ci(ROOT)}")
         print(f"- Last full local test run: {summarize_tests(ROOT, head)}")
         print(f"- Machine: {machine(ROOT)}")
     except Exception as error:

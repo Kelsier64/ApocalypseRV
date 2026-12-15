@@ -4,7 +4,7 @@ Single-player first-person survival prototype in Godot 4.7.2: drive an RV, scave
 
 ## Start Here
 
-Live facts (branch state, version constants, test count, last full test result, and local tool locations) come from the repository, not from prose. A SessionStart hook prints them via `uv run scripts/agent/session-context.py`.
+Live facts (branch state, version constants, test count, latest CI and last full local test results, and local tool locations) come from the repository, not from prose. A SessionStart hook prints them via `uv run scripts/agent/session-context.py`.
 
 Version constants live in `world/terrain/world_profile.gd` (`generation_version`), `rv/checkpoint.gd` and `rv/vehicle_snapshot.gd` (`VERSION`). For a class index generated from code, run `uv run scripts/agent/module-index.py [filter]`.
 
