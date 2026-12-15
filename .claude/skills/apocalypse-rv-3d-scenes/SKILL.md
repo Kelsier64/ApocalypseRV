@@ -1,6 +1,6 @@
 ---
 name: apocalypse-rv-3d-scenes
-description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings, POIs, RV parts, equipment, props, meshes, and materials. Use for graybox replacements, choosing a modeling approach, or text on models.
+description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings, POIs, RV parts, equipment, props, meshes, and materials. Use for Blender modeling and renders, graybox replacements, choosing a modeling approach, or text on models.
 ---
 
 # ApocalypseRV 3D Scenes
@@ -32,7 +32,7 @@ uv run scripts/agent/review-scene.py --scene res://world/building_kit/samples/se
 
 [The review script](../../../scripts/agent/review-scene.py) opens a renderer window and saves PNGs and `review.json` under `.godot/scene-review/<name>/`. Use `--eye` for interiors and doorways. Repeat it for multiple views. Use `--call 'configure,42,true'` for site-configured POIs such as Orbit and Mile End. Inspect bounds, triangles, materials, and the collision probe. Red marks indicate visible geometry with no nearby collision. Blue marks indicate collision with no nearby visuals. Resolve clusters the player or a climbing monster can reach or explain why they are intended. Record out-of-scope scene findings in the backlog or in `ISSUES.md` if they are bugs.
 
-For a standalone GLB, use the textured and clay views in the [image-to-3D skill](../comfyui-image-to-3d/SKILL.md#3-review). For the integrated view, including scenes that need generated terrain, use a playground capture from the gameplay camera. Check fit, contact, clipping, materials, and legibility against the surroundings at play distance. Use live interaction when a fixed capture cannot answer the question.
+For Blender assets, use the [Blender review](#blender) below. For image-to-3D candidates, use the [Godot comparison views](../comfyui-image-to-3d/SKILL.md#3-review). Inspect the integrated asset from the gameplay camera in Godot. Check fit, contact, clipping, materials, and legibility at play distance. Use live interaction when a fixed capture cannot answer the question.
 
 <!-- claude-only: inspect-png -->
 Open the relevant PNGs with `Read`.
@@ -46,14 +46,15 @@ Keep English hints, controls, item names, and status in screen-space UI. The edi
 
 ## Blender
 
-Use the background CLI for repeatable build, inspection, baking, and export steps. Record the rebuild order in the asset README. When `blender` is not on PATH, use the path the session context reports.
+Use the background Blender CLI and `bpy` for modeling, inspection, baking, and export. Read the [authoring guide](../../../docs/guides/blender-authoring.md) first. Use the session context executable when `blender` is off PATH. Keep rebuildable scripts in `art_source/<asset>/` and record their order in the asset README.
 
 ```console
-blender --background <file.blend> --python <script.py> -- <args>
+blender --background --factory-startup --python-exit-code 1 --python art_source/<asset>/build.py
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender/asset_audit.py -- --glb <asset.glb> --render-dir .godot/art-work/<asset>/<run> --strict
 ```
 
-Before procedural authoring or live-session work, read the [Blender authoring guide](../../../docs/guides/blender-authoring.md) for building per part, checking the actual API on error, running the shared mesh audit, and the Blender MCP's limits. Follow asset-specific live-session instructions for older assets such as [Barrel Man](../../../art_source/barrel_man/README.md).
+1. Establish dimensions, contact points, and the target silhouette from the reference and Godot wrapper. Audit each structural change. For a new model, render the blockout before detailing. Render the exported GLB again after changes. Pass the actual ground, size, and triangle budget when known.
+2. Open `sheet.png` and read `audit.json`. Compare all six angles against the reference, pairing material and clay views. Check silhouette, joins, gaps, surface shading, and texture scale. Open individual PNGs or render close-ups for ambiguous details.
+3. Fix visible defects at their source and rerender into a fresh directory. Compare the same views and verify the result in Godot. For moving parts check key poses and transitions. Share representative views and report unresolved defects. A clean audit alone cannot establish visual quality.
 
-<!-- claude-only: live-blender -->
-Use the Blender MCP (`mcp-for-blender`, safe mode, configured in `.mcp.json`) to inspect or edit a file the user has open. Ask the user to open Blender when the CLI cannot do the job.
-<!-- /claude-only -->
+Blender MCP is disabled for Claude and Codex. Work from saved files in a separate process. If an edit exists only in an unsaved session, ask for a saved copy. Adapt legacy live scripts to use explicit scene names and paths on a copy.

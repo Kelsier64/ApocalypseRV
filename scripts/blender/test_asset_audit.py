@@ -1,13 +1,15 @@
 """Offline test for asset_audit.py. Run:
-    blender --background --factory-startup --python scripts/blender/test_asset_audit.py
+    blender --background --factory-startup --python-exit-code 1 --python scripts/blender/test_asset_audit.py
 """
 import sys
 from pathlib import Path
 
 import bpy
+import numpy as np
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import asset_audit  # noqa: E402
+from render_review import inspect_frame  # noqa: E402
 
 failures = []
 
@@ -68,6 +70,16 @@ bpy.context.view_layer.objects.active = a
 bpy.ops.object.join()
 report = asset_audit.audit([a], self_intersection=True)
 check(report["objects"][0]["self_intersecting_face_pairs"] > 0, "Finds overlapping parts in one mesh")
+
+pixels = np.zeros((8, 8, 4), dtype=np.float32)
+pixels[:, :, :3] = 1.0
+check(inspect_frame(pixels) == "empty", "Transparent pixels do not count as geometry")
+pixels[2:6, 2:6, 3] = 1.0
+check(inspect_frame(pixels) is None, "Allows a framed subject")
+for y, x in [(0, 4), (-1, 4), (4, 0), (4, -1)]:
+    pixels[y, x, 3] = 1.0
+    check(inspect_frame(pixels) == "touches frame edge", f"Detects clipping at {y}, {x}")
+    pixels[y, x, 3] = 0.0
 
 if failures:
     print(f"FAILED {len(failures)}")
