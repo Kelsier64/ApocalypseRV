@@ -170,6 +170,7 @@ Current automatic regression retains [item operation](tests/test_item_player.gd)
 | Vehicle | Chassis＋VehicleEnergy＋MaterialStorage | Control, 4-wheel chassis identity/durability, engine durability proxy, battery and materials. Compatible attributes are transferred to dedicated state |
 | World items | Item | Stable ID, definition, condition, enabled, fixed/scattered, support, and function status. Handheld and preview nodes are presentation_only and do not start service |
 | Production work | Each workstation | Recipe ID, reserved materials, remaining electricity/time, input item ownership, pending output results |
+| Open terrain preview | [OpenWorldGenerator](world/open_world_generator.gd) | [RegionPlanner](world/terrain/region_planner.gd) reserves local access before [OpenWorldField](world/terrain/open_world_field.gd) samples terrain. [OpenWorldChunk](world/open_world_chunk.gd) builds the square grid. The production entry keeps its highway profile. |
 | Streaming | WorldGenerator | `ChunkLayout`, active chunk nodes with two-dimensional keys and XZ bounds, queued and in-flight builds, first visits, dormant items, WorldField and profile |
 | Copy | PoiInstanceManager/InteriorLayout | active_id, saved_instances actor snapshot, rooms/edges, local RNG |
 

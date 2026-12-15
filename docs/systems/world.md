@@ -108,6 +108,15 @@ Scenery only has appearance and collision, no resources or enemies:
 - Production and checkpoint restoration use `WorldProfile.CURRENT_GENERATION`. Random-stream domains are stable identifiers.
 - World startup and checkpoint validation reject profiles whose terrain strip cannot contain the route and site footprints or whose spacing and jitter can overlap major walk-in footprints.
 
+### Open terrain preview
+
+The [Open scene](../../tests/playgrounds/grid_streaming_playground.tscn) uses [OpenWorldGenerator](../../world/open_world_generator.gd) and [OpenWorldProfile](../../world/terrain/open_world_profile.gd). It starts at the requested 5 × 5 window without visiting intervening tiles. Production, tutorials and F9 still select the highway.
+
+- [RegionPlanner](../../world/terrain/region_planner.gd) centres the opening region at the origin. Each group of signed region keys reserves one non-origin region for a relay, a local connection and a small outpost. Wilderness regions cannot host those reservations. These permissions do not imply connections between stations. The planner retains up to 64 entries per instance.
+- [OpenWorldField](../../world/terrain/open_world_field.gd) blends up to four regional landforms at each point. A continuous drainage field diverts around the opening and the graded lots. Discharge varies along valleys. A tile may also own a pond or a rural feature. The orientation shelter is the only scheduled site.
+- [OpenWorldChunk](../../world/open_world_chunk.gd) samples a one-cell halo. Its mesh, height map, tree placement and scatter probes share the same triangle diagonal. Tree plans can be reproduced before a neighbour loads. Water deeper than the ford limit is excluded from both navigation maps using the deepest corner of each cell. Ponds have their own exclusion outlines.
+- The [atlas and load fixtures](../guides/worldgen-baselines.md#open-terrain-preview) use the same planner. Settings, river shapes and reservation density are provisional.
+
 ### Streaming
 
 - [ChunkLayout](../../world/terrain/chunk_layout.gd) maps world positions to signed `Vector2i` keys. The column increases along X, the row along −Z. Each entry in `active_chunks` has a key, a world XZ rectangle and a node. Highway column zero spans the terrain width. Its row supplies the original band number for all highway rolls.
