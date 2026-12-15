@@ -25,7 +25,7 @@ Docs lag behind code. [docs/README.md](docs/README.md) is the index: `GDD.md` ho
 | `docs/` | System docs, guides, plans and reference material; index in `docs/README.md` |
 | `.claude/`, `.codex/` | Canonical Claude skills and hooks, paired and native Codex skills and Codex settings |
 
-`.mcp.json` configures the Blender MCP server for Claude.
+`.mcp.json` keeps the Blender MCP server configuration, which `.claude/settings.json` disables (`disabledMcpjsonServers`). Use the background Blender CLI instead.
 
 Placement, reference and cleanup rules: [docs/guides/codebase.md](docs/guides/codebase.md).
 

@@ -53,4 +53,4 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ble
 2. Open `sheet.png` and read `audit.json`. Compare all six angles against the reference, pairing material and clay views. Check silhouette, joins, gaps, surface shading, and texture scale. Open individual PNGs or render close-ups for ambiguous details.
 3. Fix visible defects at their source and rerender into a fresh directory. Compare the same views and verify the result in Godot. For moving parts check key poses and transitions. Share representative views and report unresolved defects. A clean audit alone cannot establish visual quality.
 
-Blender MCP is disabled in Codex. Work from saved files in a separate process. If an edit exists only in an unsaved session, ask for a saved copy. Adapt legacy live scripts to use explicit scene names and paths on a copy.
+Blender MCP is disabled for Claude and Codex. Work from saved files in a separate process. If an edit exists only in an unsaved session, ask for a saved copy. Adapt legacy live scripts to use explicit scene names and paths on a copy.
