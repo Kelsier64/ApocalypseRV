@@ -81,6 +81,7 @@ class CodexTaskTests(unittest.TestCase):
                 initial = self.run_task(f"{landing}-initial", *options, "--landing", landing)
                 self.assertIn("uv run scripts/test.py --godot", initial)
                 self.assertIn(str(self.godot), initial)
+                self.assertIn(".codex/skills/apocalypse-rv-tests/SKILL.md", initial)
                 if landing == "main":
                     self.assertIn("git push origin HEAD:main", initial)
                     self.assertNotIn("gh pr create", initial)

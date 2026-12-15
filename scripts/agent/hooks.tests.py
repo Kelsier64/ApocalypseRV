@@ -1,5 +1,6 @@
-"""Run Claude Code's configured hook commands on fake payloads and report timings."""
+"""Exercise Claude hook commands and the isolated Codex probe with synthetic events."""
 
+import importlib
 import json
 import os
 import shutil
@@ -11,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-from skill_sync import CLAUDE, CODEX, PAIRS, render_skills
+from skill_sync import CLAUDE, CODEX, NATIVE, PAIRS, render_skills
 from tooling import ROOT, git, read_json, utf8_console
 
 
@@ -171,6 +172,8 @@ class HookTests(unittest.TestCase):
         sources = {f"{CLAUDE}/{old}/SKILL.md": f"---\nname: {old}\ndescription: Fixture\n---\n\nShared text.\n".encode()
                    for old in PAIRS}
         sources[f"{CLAUDE}/comfyui-image-to-3d/references/profile.md"] = b"# Profile\n"
+        for path in NATIVE:
+            sources[path] = f"---\nname: {Path(path).parent.name}\ndescription: Native skill\n---\n\nNative body.\n".encode()
         for name, content in (sources | render_skills(sources, sources.__getitem__)).items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -212,6 +215,29 @@ class HookTests(unittest.TestCase):
                 payload = {"cwd": cwd, "tool_input": {"command": commit}}
                 self.assert_hook(self.invoke(harness, "commit", payload),
                                  2, f"{reference}: missing generated skill file".encode())
+
+    def test_codex_probe_fixture(self):
+        probe = importlib.import_module("probe-codex-hooks")
+        folder = probe.prepare(self.root)
+        hooks = read_json(folder / ".codex/hooks.json")["hooks"]
+        self.assertFalse((self.root / ".codex/hooks.json").exists())
+
+        def invoke(event, tool=None, command=""):
+            payload = {"hook_event_name": event, "tool_name": tool, "tool_input": {"command": command}}
+            handler = hooks[event][0]["hooks"][0]["command"].split()
+            return subprocess.run(handler, cwd=folder, input=json.dumps(payload), text=True,
+                                  capture_output=True, check=True, timeout=15).stdout
+
+        token = invoke("SessionStart").strip()
+        self.assertRegex(token, r"SessionStart [a-f0-9]{12}$")
+        invoke("PostCompact")
+        for tool in ("Bash", "apply_patch"):
+            self.assertEqual(invoke("PreToolUse", tool, "private arguments"), "")
+            result = json.loads(invoke("PreToolUse", tool, "APRV_DENY_PROBE"))
+            self.assertEqual(result["hookSpecificOutput"]["permissionDecision"], "deny")
+        lines = (folder / "events.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines, [token.split(": ")[1], "PostCompact", "Bash allow", "Bash deny",
+                                 "apply_patch allow", "apply_patch deny"])
 
     def test_session_context(self):
         # Force missing executables even on hosts with every tool installed.

@@ -41,7 +41,18 @@ Use `uv run <script.py>` with Python 3.11 or newer. Run `uv python install 3.12`
 
 Run `uv run scripts/agent/session-context.py` to see the engine version and the paths found for Godot, Blender, Codex, agy, and FFmpeg. Tools check PATH and standard install locations. Godot discovery also accepts executable paths exported by a CI installer. For a custom path, copy [tools.local.example.json](tools.local.example.json) to the ignored `tools.local.json` and fill in the relevant entry. Paths can be absolute or relative to the checkout. Leave entries empty for discovery. Flags such as `--godot` override the local configuration for a run.
 
-Claude Code's edit and commit hooks block with exit code 2 if a required check cannot run. If a hook reports that uv is missing, install it on PATH and restart the agent so it picks up the environment. If the SessionStart hook fails, it tells Claude that live context is unavailable, and the session still opens. Codex has no project hooks: [AGENTS.md](AGENTS.md) has it run `session-context.py` at the start and `check-staged.py` before each commit.
+Run `uv run scripts/agent/install-hooks.py` once per trusted clone. It sets the local `core.hooksPath` to `.githooks` for this clone and linked worktrees. It refuses to replace other hooks. The [pre-commit hook](.githooks/pre-commit) checks the actual staged snapshot for every Git client. Ensure uv is on PATH and keep the hook executable. If the installer set this value, undo it with `git config --local --unset core.hooksPath`. On an older worktree without the hook or a clone without setup, run `uv run scripts/agent/check-staged.py` before committing. [CI](.github/workflows/changes.yml) checks the net changes against the PR or push base, including Markdown-only updates.
+
+Claude Code also checks edits and proposed commit commands and loads session context on startup. Codex follows [AGENTS.md](AGENTS.md) for live context. If a check cannot find uv, restart the client after installing uv on PATH.
+
+### Codex hook probe
+
+Run `uv run scripts/agent/probe-codex-hooks.py` to create an isolated folder under `.godot/`. The command does not launch a model or change hook trust. Use a fresh folder for each surface and record the client version. Review the generated `.codex/hooks.json` and `probe.py` before accepting any trust prompt. In that folder use the CLI's `/hooks` to inspect the source and trust status. Only the user can decide to trust the probe.
+
+1. Start a fresh CLI or Desktop session in the probe folder. For a separately authorized delegated check, use the folder's copy of `scripts/agent/codex-task.py` in read mode with a new output directory outside that folder. Do not request file edits in read mode.
+2. Ask for the session probe token before any tool call. Compare it with the matching `SessionStart` line in `events.txt`. Where available, compact the conversation and check for `PostCompact` followed by a fresh token.
+3. Ask for a harmless shell command like `git status`, then `echo APRV_DENY_PROBE`. In a writable probe folder also try adding a scratch file containing that marker with `apply_patch`. Require an actual probe denial for each marked call and confirm the scratch file was never written. The event log alone only shows what the handler returned.
+4. Keep untrusted, untested or unsupported events disabled in the project. Record results by surface in the [review ledger](.claude/skills/harness-review/ledger.md).
 
 ## How to play
 

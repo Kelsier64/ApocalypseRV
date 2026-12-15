@@ -23,7 +23,7 @@ Docs lag behind code. [docs/README.md](docs/README.md) is the index: `GDD.md` ho
 | `assets/`, `art_source/` | Runtime art; editable sources and build inputs |
 | `tests/`, `scripts/` | Automated tests, fixtures, manual playgrounds; runner, builders, agent tools |
 | `docs/` | System docs, guides, plans and reference material; index in `docs/README.md` |
-| `.claude/`, `.codex/` | Canonical Claude skills and hooks, generated Codex skills and Codex settings |
+| `.claude/`, `.codex/` | Canonical Claude skills and hooks, paired and native Codex skills and Codex settings |
 
 `.mcp.json` configures the Blender MCP server for Claude.
 
@@ -51,7 +51,7 @@ See [development tools](README.md#development-tools) for uv setup and tool disco
 4. **Randomness is gameplay; procedural generation is the focus.** Use it for meaningful variation in generation, encounters and loot. Preserve guarantees the player relies on, and use fixed seeds to reproduce a run.
 5. **Tests read their baselines.** Never copy tuning values (energy, colors, speeds, timings) from scenes into tests as literals. Read them from the scene or resource under test, or assert relative behavior.
 
-Hooks in `.claude/settings.json` enforce rules 1 and 2. Before edits they block `Label3D` and `TextMesh` in game code. Before `git commit` they run `uv run scripts/agent/check-staged.py`, which also checks staged docs and paired skills for drift. If the launcher cannot run uv or the script fails, the edit or commit hook exits 2 and blocks the tool call. When a hook blocks, fix the cause or ask the user.
+The [Git hook](.githooks/pre-commit) checks the actual commit in [configured clones](README.md#development-tools). Hooks in `.claude/settings.json` also enforce rules 1 and 2. Before edits they block `Label3D` and `TextMesh` in game code. Before `git commit` they run `uv run scripts/agent/check-staged.py`, which also checks staged docs and paired skills for drift. If the launcher cannot run uv or the script fails, the edit or commit hook exits 2 and blocks the tool call. When a hook blocks, fix the cause or ask the user.
 
 ## Working Defaults
 
@@ -61,7 +61,7 @@ Hooks in `.claude/settings.json` enforce rules 1 and 2. Before edits they block 
 - **Record problems you leave behind.** When you hit a bug, crash, flaky test or wrong behavior and do not fix it in this task (out of scope, not solved, or only worked around), add it to [ISSUES.md](ISSUES.md) before you wrap up: symptom, how to reproduce (command, scene, seed, commit), what you tried, what is still unknown. Search the file first and extend an existing section instead of adding a duplicate. A bug fixed in the same task goes in the commit message only; delete its section in the commit that fixes it. A tool or environment trap that cost you time (quoting, paths, a misleading doc) is a harness problem: fix the skill or doc it belongs in, or raise it with the user, never only in machine-local memory.
 - Validate with the smallest set that covers the changed behavior and its risks. Skip tests for simple, low-risk edits. For docs-only changes, check wording, consistency, links and placement (`uv run scripts/agent/check-docs.py <files>`); do not launch Godot.
 - **Hand hands-on checks to the user.** For a visual change, inspect and share a few representative screenshots or captures; do not loop on screenshots. Create or launch a playground only when the user asks for one or has to judge something through play, such as driving feel, controls or combat pacing: reuse an existing scene where possible, set up the exact state, launch it, and tell the user what is being tested, the command to launch it, and a short checklist of what to look at and report back. The user plays it with the normal game controls; test-only controls go in the Esc menu's Playground tab, not on hotkeys. Do not ask whether to verify. Load `godot-playgrounds` for the design, launch commands and `--capture`. Automated tests still run as usual.
-- Report what you checked, what you did not, and any material uncertainty. Never claim visual or hands-on verification you did not do.
+- Report what you checked, what you did not, and any material uncertainty. Flag behavior changes beyond the request, especially player-facing changes. Never claim visual or hands-on verification you did not do.
 - Work token-efficiently: use Grep/Glob, read targeted ranges, batch independent tool calls, and reuse established findings.
 
 ## Git

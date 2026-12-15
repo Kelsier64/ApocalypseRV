@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from skill_sync import CLAUDE, CODEX, COMMAND, PAIRS
+from skill_sync import CLAUDE, CODEX, COMMAND, NATIVE, PAIRS
 from tooling import ROOT, utf8_console
 
 
@@ -20,6 +20,8 @@ class SkillSyncTests(unittest.TestCase):
         self.scripts.mkdir(parents=True)
         for script in ("sync-skills.py", "skill_sync.py", "tooling.py"):
             shutil.copyfile(ROOT / "scripts/agent" / script, self.scripts / script)
+        for path in NATIVE:
+            self.write(path, f"---\nname: {Path(path).parent.name}\ndescription: Native skill\n---\n\nNative body.\n".encode())
         for old in PAIRS:
             self.write(f"{CLAUDE}/{old}/SKILL.md",
                        f"---\nname: {old}\ndescription: Shared description\n---\n\nShared body.\n".encode())
@@ -89,12 +91,24 @@ class SkillSyncTests(unittest.TestCase):
         self.run_sync()
         self.run_sync("--check")
 
+    def test_native_skills_survive_generation_and_are_checked(self):
+        name = sorted(NATIVE)[0]
+        path = self.root / name
+        original = path.read_bytes()
+        self.run_sync()
+        self.run_sync("--check")
+        self.assertEqual(path.read_bytes(), original)
+        self.write(name, b"bad metadata\n")
+        self.assertIn("expected name", self.run_sync("--check", code=1))
+        path.unlink()
+        self.assertIn("missing native", self.run_sync("--check", code=1))
+
     def test_invalid_markers_and_unused_fragments_fail(self):
         skill = self.root / self.source / "SKILL.md"
         original = skill.read_bytes()
         skill.write_bytes(original + b"<!-- claude-only: open -->\n")
         self.assertIn("unclosed claude-only block", self.run_sync(code=1))
-        self.assertFalse((self.root / CODEX).exists())
+        self.assertFalse((self.root / self.target).exists())
         skill.write_bytes(original)
         self.write(f"{self.source}/codex.md", b"<!-- codex-only: unused -->\nCodex tool.\n<!-- /codex-only -->\n")
         self.assertIn("missing claude-only blocks for unused", self.run_sync("--check", code=1))
