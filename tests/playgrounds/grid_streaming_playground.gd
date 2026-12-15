@@ -49,8 +49,10 @@ func _open_controls(controls: PlaygroundControls) -> void:
 		var choices := []
 		for title in BOOKMARKS: choices.append([title, _jump.bind(BOOKMARKS[title], controls)])
 		controls.buttons(choices)
-	var planner := RegionPlanner.new(stream.world_seed, stream.profile)
-	controls.button("First relay reservation", _jump.bind(planner.plan(planner.relay_key(Vector2i.ZERO)).station, controls))
+	var preview := OpenWorldField.new(stream.world_seed, stream.profile)
+	var relay_key := preview.regions.relay_key(Vector2i.ZERO)
+	for site in preview.locations.plan(relay_key):
+		controls.button("Visit " + site.definition.display_name, _jump.bind(site.parking, controls))
 
 func _jump(point: Vector2, controls: PlaygroundControls) -> void:
 	Engine.set_meta(LOCATION, point)
@@ -93,6 +95,9 @@ func _ready() -> void:
 	controls.scenarios(SCENARIOS, scenario)
 	if open:
 		controls.note("No roads yet. C selects first gear. Space releases the brake.")
+		var instances := PoiInstanceManager.new()
+		instances.name = "PoiInstances"
+		add_child(instances)
 		_open_controls(controls)
 	else:
 		controls.note("Drive across the grid. Fog adds a distant Slender Speaker.")

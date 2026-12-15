@@ -5,6 +5,8 @@
 [resource]
 script = ExtResource("1")
 definition_id = &"starting_shelter"
+role = 0
+access_modes = 1
 display_name = "Starting Shelter"
 scene_path = "res://world/starting_shelter/starting_shelter.tscn"
 kind = 1

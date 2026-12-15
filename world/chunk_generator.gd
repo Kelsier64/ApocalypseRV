@@ -61,7 +61,7 @@ func generate(data: WorldField, index: int, spawner: POISpawner, gradual: bool =
 	if gradual:
 		for site in sites:
 			var definition := POIConfig.definition_for_site(site)
-			if site.get("definition_id", "") == "modular_megashelter":
+			if definition != null and definition.exterior == PoiDefinition.Exterior.RELAY:
 				facade_jobs[site.id] = _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Megashelter facade")
 			if definition == null or site_scenes.has(definition.scene_path): continue
 			var result := {}
@@ -326,7 +326,7 @@ func _build_site(site: Dictionary, spawner: POISpawner, include_visuals: bool = 
 	else:
 		_place_module(site.kind, site.building.origin, site.building.basis)
 	# Standalone entrances and wild sites have no road advertising or approach.
-	if site.get("placement", "roadside") == "off_road" or site.kind == "entrance": return exterior
+	if layout.square or site.get("placement", "roadside") == "off_road" or site.kind == "entrance": return exterior
 	var sign_pos: Vector3 = site.road * Vector3(float(site.side) * 12.0, 0, 21.0)
 	_place_module("sign", sign_pos, site.road.basis)
 	for side in [-1.0, 1.0]:
@@ -576,7 +576,7 @@ func _bake_navigation(nav: NavigationMesh, giant_nav: NavigationMesh, source: Na
 func _append_neighbour_obstacles(source: NavigationMeshSourceGeometryData3D, mask: int) -> void:
 	# Query the shared plan, not loaded neighbours: bake order must not change
 	# walls at a seam. Physical segments still have exactly one owning chunk.
-	for site in field.sites_near_z(-(band + 0.5) * 150, 400):
+	for site in field.sites_at_tile(key):
 		if layout.square:
 			if layout.at(site.building.origin, field.profile) == key: continue
 			if key not in layout.covering(site.bounds.grow(5.0), field.profile): continue

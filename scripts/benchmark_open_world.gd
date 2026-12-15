@@ -104,13 +104,13 @@ func fixtures(path: String) -> bool:
 		file.close()
 	# Isolate the actual Godot allocator delta for two saturated caches:
 	# active field plus the single streaming worker. No scene is loaded.
-	var main := RegionPlanner.new(42, profile)
-	var worker := RegionPlanner.new(42, profile)
+	var main := OpenWorldField.new(42, profile)
+	var worker := OpenWorldField.new(42, profile)
 	var before := OS.get_static_memory_usage()
 	var high := before
 	for i in RegionPlanner.CACHE_LIMIT * 3:
-		main.plan(Vector2i(i, -i))
-		worker.plan(Vector2i(-i, i))
+		main.locations.plan(Vector2i(i, -i))
+		worker.locations.plan(Vector2i(-i, i))
 		high = maxi(high, OS.get_static_memory_usage())
-	print("OPEN_FIXTURES peak_entries=%d cache_peak_bytes=%d" % [main.peak_count + worker.peak_count, high - before])
+	print("OPEN_FIXTURES peak_entries=%d cache_peak_bytes=%d" % [main.regions.peak_count + worker.regions.peak_count, high - before])
 	return high > before and high - before < 32 * 1024 * 1024

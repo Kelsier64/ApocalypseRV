@@ -167,6 +167,8 @@ static func _consider(field: WorldField, layer: ScatterLayer, rng: RandomNumberG
 	if layer.solid and field is OpenWorldField:
 		if not tile.grow(-footprint - SEAM).has_point(Vector2(x, z)): return
 		if field.regions.plan(field.regions.at(Vector2(x, z))).clearance(Vector2(x, z)) < footprint + 5.0: return
+		for site in field.locations.touching(field.tiles.at(Vector3(x, 0, z), field.profile)):
+			if site.distance_to(Vector2(x, z)) < footprint + SitePlan.FLAT: return
 	elif layer.solid:
 		# Solid props stay inside their own band and outside every POI court.
 		var offset := fposmod(-z, field.profile.chunk_length)

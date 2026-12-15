@@ -9,7 +9,7 @@ func _init() -> void:
 
 func sample() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 7:
+	if args.size() != 9:
 		push_error("Use scripts/open_world_map.py to supply atlas settings")
 		quit(1)
 		return
@@ -20,6 +20,8 @@ func sample() -> void:
 		profile.relay_group_side = args[2].to_int()
 	if args[3] != "default":
 		profile.wilderness_share = args[3].to_float()
+	if args[7] != "default": profile.connected_density = args[7].to_float()
+	if args[8] != "default": profile.wild_density = args[8].to_float()
 	if not profile.validation_error().is_empty():
 		push_error(profile.validation_error())
 		quit(1)
@@ -34,7 +36,8 @@ func sample() -> void:
 		"names": TerrainLandforms.KINDS, "colors": [], "access": RegionPlanner.ACCESS_NAMES,
 		"ford_cm": roundi(OpenWorldField.FORD_DEPTH * 100), "wilderness": profile.wilderness_share,
 		"radii": [RegionPlanner.RELAY_RADIUS, RegionPlanner.OUTPOST_RADIUS, RegionPlanner.CORRIDOR_RADIUS],
-		"regions": [], "samples": []}
+		"connected": profile.connected_density, "wild": profile.wild_density,
+		"regions": [], "sites": [], "samples": []}
 	for color: Color in COLORS: info.colors.append("#" + color.to_html(false))
 	for y in range(3, -4, -1):
 		for x in range(-3, 4):
@@ -44,6 +47,11 @@ func sample() -> void:
 				row.station = [region.station.x, region.station.y]
 				row.outpost = [region.outpost.x, region.outpost.y]
 			info.regions.append(row)
+			for site in field.locations.plan(region.key):
+				info.sites.append({"id": site.id, "type": site.definition.definition_id,
+					"role": PoiDefinition.Role.keys()[site.role], "access": PoiDefinition.Access.find_key(site.access),
+					"root": [site.building.origin.x, site.building.origin.z],
+					"parking": [site.parking.x, site.parking.y]})
 	var step := float(span) / PIXELS
 	for j in PIXELS:
 		var line := PackedInt32Array()

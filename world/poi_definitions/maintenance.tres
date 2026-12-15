@@ -5,6 +5,8 @@
 [resource]
 script = ExtResource("1")
 definition_id = &"maintenance"
+role = 2
+access_modes = 12
 display_name = "MAINTENANCE"
 scene_path = "res://world/poi_kit/exteriors/maintenance.tscn"
 legacy_visual_layout = true

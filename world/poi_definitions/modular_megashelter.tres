@@ -5,6 +5,9 @@
 [resource]
 script = ExtResource("1")
 definition_id = &"modular_megashelter"
+role = 0
+access_modes = 2
+exterior = 2
 display_name = "Abandoned Megashelter"
 kind = 0
 placement_modes = 2

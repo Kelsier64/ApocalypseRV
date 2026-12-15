@@ -6,6 +6,7 @@ const RIVER_LEVEL := -5.0
 const FORD_DEPTH := 0.38
 const NO_ROAD := {"distance": 1.0e8, "width": 0.0}
 var regions: RegionPlanner
+var locations: SitePlanner
 var tiles := ChunkLayout.new()
 var opening: Dictionary
 var drainage := FastNoiseLite.new()
@@ -42,6 +43,15 @@ func _init(value: int = 42, settings: OpenWorldProfile = null) -> void:
 	opening = {"index": 0, "id": "opening", "s": 0.0, "road": frame, "side": 1.0,
 		"seed": regions.rng(Vector2i.ZERO, "opening").randi(), "placement": "roadside"}
 	WalkInSites.configure(opening, profile.opening_shelter_id())
+	opening.plan = SitePlan.new(value, opening.id, POIConfig.definition_for_site(opening),
+		PoiDefinition.Access.FIXED, Vector2.ZERO, Vector2.UP, 0.0)
+	locations = SitePlanner.new(self)
+
+func sites_at_tile(key: Vector2i) -> Array[Dictionary]:
+	return locations.spawns(key)
+
+func scanner_field() -> WorldField:
+	return OpenWorldField.new(world_seed, profile.duplicate(true))
 
 func stop(index: int) -> Dictionary:
 	return opening if index == 0 else {}
@@ -111,8 +121,6 @@ func terrain(p: Vector2) -> Dictionary:
 		bank = (1.0 - smoothstep(0.0, 3.5, absf(height - RIVER_LEVEL))) * volume
 	if clearance < 155.0:
 		height = lerpf(region.grade, height, smoothstep(7.0, 155.0, clearance))
-	if region.key == Vector2i.ZERO and clearance < 15.0:
-		height = _orientation_shelter_surface(p.x, p.y, height).height
 	if height < RIVER_LEVEL: water = RIVER_LEVEL
 	var reserved := clearance < 5.0 or is_finite(water)
 	return {"height": height, "reserved": reserved, "occupied": reserved, "gravel": 0.0,
@@ -122,6 +130,15 @@ func terrain(p: Vector2) -> Dictionary:
 func surface(x: float, z: float) -> Dictionary:
 	var sample := terrain(Vector2(x, z))
 	var key := tiles.at(Vector3(x, 0, z), profile)
+	for site in locations.touching(key):
+		if site.access == PoiDefinition.Access.FIXED and sample.clearance >= 15.0: continue
+		var grade := site.grade_at(Vector2(x, z), self, sample.height)
+		if grade.y <= 0: continue
+		sample.height = lerpf(sample.height, grade.x, grade.y)
+		sample.occupied = sample.occupied or grade.z > 0
+		sample.reserved = sample.occupied
+		if site.access in [PoiDefinition.Access.SPUR, PoiDefinition.Access.ROADSIDE]: sample.gravel = grade.y
+		break
 	var plan := details(key)
 	if not plan.is_empty():
 		var patch := WorldFeatures.apply_plan(plan, x, z, sample.height)
@@ -157,6 +174,8 @@ func _plan_details(key: Vector2i) -> Dictionary:
 	if type == "fence_run" and not pond: return {}
 	var radius := random.randf_range(8, 18) if pond else float(WorldFeatures.FIELD_RADIUS[type]) + 3.0
 	var reach := radius * 1.35 + 14.0 if pond else radius
+	for site in locations.touching(key):
+		if site.distance_to(p) < reach + SitePlan.FADE: return {}
 	if sample.clearance < reach + 8.0 or sample.valley < 72.0: return {}
 	var low: float = sample.height
 	var high := low

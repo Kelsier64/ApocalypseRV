@@ -67,14 +67,17 @@ The replay moves a ground probe at 20 m/s of wall time for two laps, including d
 uv run scripts/test.py --test-filter test_open_world.gd
 uv run scripts/open_world_map.py 42
 uv run scripts/open_world_map.py 42 --group 2 --wilderness 0.34
+uv run scripts/open_world_map.py 42 --density 1.15 0.5
+uv run scripts/open_world_map.py 42 --density 2.6 1.25
+uv run scripts/test.py --test-filter test_open_sites.gd
 uv run scripts/benchmark-worldgen.py --mode open --runs 3
 ```
 
-The first map command uses the driving preview’s [profile](../../world/terrain/open_world_profile.gd) (B). The second reproduces A for comparison.
+The first map command uses the driving preview’s [profile](../../world/terrain/open_world_profile.gd) (B). The second uses A for comparison. The two density overrides change connected and wild targets per square kilometre. They append the two values to each filename. The JSON includes the actual site IDs, access, roles, roots and parking coordinates. Gold marks fuel stops, purple marks bunkers and white marks scavenging sites. Triangles mark wild sites. Other sites have planned access. Roads come later.
 
 The [sampler](../../scripts/open_world_map.gd) reads 840 × 840 points from the live terrain field. The [atlas](../../scripts/open_world_map.py) saves PNG and JSON files under `.godot/open-world-SEED-SIZE-GROUP-WILDERNESS-COL-ROW.*`. Use `--center COL ROW` for signed region keys and `--size METRES` for region width. North is negative Z. The left panel shows relief, 10 m contours, water, thin tile lines and heavier region boundaries. The right panel shows landform types and which roads may be built. The shelter, relay yards and reserved local links appear on both panels. The wilderness probability applies only outside opening and relay regions.
 
-The [open load benchmark](../../scripts/benchmark_open_world.gd) reads test fixtures at X/Z (675, −75), (−60035, −59998) and (−180075, −180075) metres. The driver's seat crosses a tile boundary at the middle destination. The opening world stays resident in a separate inactive viewport. Each timed reader starts at file I/O and ends with both navigation maps published around the driver. It checks the profile, location, real RV, fuel, battery, running engine, driver seat and input. These files are separate from F6/F9. Compare medians and high water with the same-machine [highway budgets](https://github.com/Kelsier64/ApocalypseRV/pull/92). The separate `region-cache.json` measures the increase in Godot allocator usage with the main and worker region caches saturated, excluding meshes, trees and GPU memory.
+The [open load benchmark](../../scripts/benchmark_open_world.gd) reads test fixtures at X/Z (675, −75), (−60035, −59998) and (−180075, −180075) metres. The driver's seat crosses a tile boundary at the middle destination. The opening world stays resident in a separate inactive viewport. Each timed reader starts at file I/O and ends with both navigation maps published around the driver. It checks the profile, location, real RV, fuel, battery, running engine, driver seat and input. These files are separate from F6/F9. Compare medians and high water with the same-machine [highway budgets](https://github.com/Kelsier64/ApocalypseRV/pull/92). The separate `region-cache.json` measures the increase in Godot allocator usage with the main and worker region and site plan caches populated, excluding meshes, trees and GPU memory.
 
 ```sh
 uv run scripts/agent/launch-godot.py -- --headless res://tests/playgrounds/grid_streaming_playground.tscn -- --replay

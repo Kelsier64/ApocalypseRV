@@ -92,7 +92,19 @@ func _rebuild() -> void:
 		points.append(p)
 		expected.append(_fingerprint(world, p))
 	var direct := OpenWorldField.new(42)
-	check(_fingerprint(direct, points.back()) == expected.back() and direct.regions.misses <= 9, "Remote lookup stays within one ring")
+	direct.terrain(points.back())
+	check(direct.regions.misses <= 9, "Raw relief stays within one ring")
+	check(_fingerprint(direct, points.back()) == expected.back(), "Direct lookup matches traversal")
+	# A tile can touch a neighbour's foundation. Its contenders read one
+	# adjacent ring of raw candidates, whose relief blends one further ring.
+	var origin := direct.regions.at(points.back())
+	var ring := 0
+	for key: Vector2i in direct.regions.cache:
+		var delta := (key - origin).abs()
+		ring = maxi(ring, maxi(delta.x, delta.y))
+	print("SITE_COLD regions=", direct.regions.misses, " ring=", ring, " contenders=", direct.locations.peak_reads)
+	check(ring <= 3 and direct.regions.misses <= 49 and direct.locations.peak_ring <= 1
+		and direct.locations.peak_reads <= 9, "Site planning and relief use bounded independent rings")
 	for i in range(points.size() - 1, -1, -1):
 		check(_fingerprint(world, points[i]) == expected[i], "Reverse traversal after eviction")
 	check(_fingerprint(OpenWorldField.new(913), points[1]) != expected[1], "Seed changes the landscape")

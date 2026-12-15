@@ -10,11 +10,13 @@ func generate(data: WorldField, _index: int, spawner: POISpawner, gradual := fal
 	name = "Open_%d_%d" % [key.x, key.y]
 	var planned: Dictionary
 	if gradual:
-		# A worker owns its surface/region caches. Share only immutable tree plans.
+		# A worker owns its surface/region caches. Share only immutable site and tree plans.
 		var sampler := OpenWorldField.new(world.world_seed, world.profile)
+		sampler.locations.reuse(world.locations)
 		for neighbour in layout.neighbours(key):
 			if world.forest_cache.has(neighbour): sampler.remember_trees(neighbour, world.forest_cache[neighbour])
 		planned = await _await_worker(_start_worker(get_tree(), plan.bind(sampler, key), "Open terrain"))
+		world.locations.reuse(sampler.locations)
 		for cell: Vector2i in sampler.forest_cache: world.remember_trees(cell, sampler.forest_cache[cell])
 	else:
 		planned = plan(world, key)
@@ -30,10 +32,13 @@ func generate(data: WorldField, _index: int, spawner: POISpawner, gradual := fal
 		node.material_override = material
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for site in sites:
-		# No highway signs or stripes on the opening apron.
-		var building := spawner.spawn_site(site, self)
-		if building != null: pending_walk_ins.append(site)
-	if gradual and slice_exhausted(): await _pause()
+		var sliced: bool = gradual and site.plan.definition.exterior == PoiDefinition.Exterior.RELAY
+		if sliced: site.exterior_plan = MegashelterPlan.generate(site.seed)
+		var building := _build_site(site, spawner, not sliced)
+		if sliced and building != null:
+			var job := _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Relay facade")
+			await building.build_visuals_gradual(self, job)
+		if gradual and slice_exhausted(): await _pause()
 	FeatureBuilder.build_tile(self, world.details(key))
 	await ForestScenery.build_trees(self, world.trees(key, grid), gradual)
 	await ForestScenery.build_brush(self, planned.brush, gradual)
@@ -45,8 +50,7 @@ func generate(data: WorldField, _index: int, spawner: POISpawner, gradual := fal
 
 static func plan(world: OpenWorldField, cell: Vector2i) -> Dictionary:
 	var bounds := world.tiles.rect(cell, world.profile)
-	var owned: Array[Dictionary] = []
-	if cell == Vector2i.ZERO: owned.append(world.opening)
+	var owned := world.locations.spawns(cell, true)
 	var result := _sample_ground(world, bounds, owned, true)
 	var brush: Array[Transform3D] = []
 	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid, brush)

@@ -45,7 +45,7 @@ func _process(delta: float) -> void:
 		_field = field
 		# The worker owns separate deterministic caches. The live generator's
 		# dictionaries must never be read/mutated concurrently by a locator.
-		_locator = BuildingLocator.new(WorldField.new(field.world_seed, field.profile.duplicate(true)))
+		_locator = BuildingLocator.new(field.scanner_field())
 		target_site = {}
 		_scan_remaining = 0.0
 	var origin := holder.global_position

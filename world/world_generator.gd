@@ -161,7 +161,8 @@ func completed_scenery_clearance(eye: Vector3) -> float:
 
 func protected_keys(anchor: Vector3) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	for site in field.sites_near_z(anchor.z, 400):
+	var nearby := field.sites_at_tile(layout.at(anchor, profile)) if layout.square else field.sites_near_z(anchor.z, 400)
+	for site in nearby:
 		if not site.has("bounds") or not site.bounds.has_point(anchor): continue
 		for key in layout.covering(site.bounds, profile, 1):
 			if key not in result: result.append(key)

@@ -120,6 +120,12 @@ func stops_in_band(index: int) -> Array[Dictionary]:
 	return found
 
 ## All placement pools share one query; consumers never infer sites from stops.
+func scanner_field() -> WorldField:
+	return WorldField.new(world_seed, profile.duplicate(true))
+
+func sites_at_tile(key: Vector2i) -> Array[Dictionary]:
+	return sites_near_z(-(key.y + 0.5) * profile.chunk_length, 400)
+
 func sites_near_z(z: float, radius: float = 240.0) -> Array[Dictionary]:
 	# Terrain rows repeatedly ask the same longitudinal question for different X.
 	# Results are read-only, like stop(); bound the cache during long drives.
@@ -200,6 +206,7 @@ func megashelter_site(row: int) -> Dictionary:
 	return _megashelter_sites[row]
 
 func court_distance(x: float, z: float, site: Dictionary) -> float:
+	if site.has("plan"): return site.plan.distance_to(Vector2(x, z))
 	var point := Vector3(x, site.frame.origin.y, z)
 	if site.get("placement", "roadside") == "off_road" or site.kind == "entrance":
 		return OffroadSites.court_distance(point, site)

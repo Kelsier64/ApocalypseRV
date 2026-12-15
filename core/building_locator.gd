@@ -13,6 +13,9 @@ func _init(world_field: WorldField = null) -> void:
 func nearest(origin: Vector3, radius: float = SIGNAL_RANGE) -> Dictionary:
 	if field == null or not origin.is_finite() or not is_finite(radius) or radius < 0.0:
 		return {}
+	if field is OpenWorldField:
+		var sites := (field as OpenWorldField).locations.relays(Vector2(origin.x, origin.z), radius)
+		return nearest_site(sites, origin, radius)
 	# Most targets are nearby. Once a circle contains a target, sites outside
 	# that circle cannot be nearer; cached rows make expansion inexpensive.
 	var search_radius := minf(450.0, radius)

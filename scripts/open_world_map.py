@@ -60,7 +60,7 @@ def render(data, path):
     label(right + n, 40, f"SEED  {data['seed']}     /     {data['span']/1000:g} × {data['span']/1000:g} km     /     NORTH  ↑", 22, bold=True, anchor="ra")
     draw.line((left, 96, right+n, 96), fill=INK, width=2)
     label(left, 110, "01    Relief and water", 26, bold=True)
-    label(right, 110, "02    Road access and reserved land", 26, bold=True)
+    label(right, 110, "02    Regional access and site placement", 26, bold=True)
     image.paste(relief(data), (left, top))
     # Tile lines are aligned to world zero. Region edges can fall between them.
     grid = ImageDraw.Draw(image, "RGBA")
@@ -104,6 +104,18 @@ def render(data, path):
                 x, y = project((0, 0))
                 draw.regular_polygon((x, y, 12), 4, fill="#fefbf3", outline=INK, width=2)
                 label(x, y-1, "S", 14, bold=True, anchor="mm")
+        for site in data["sites"]:
+            if site["access"] == "FIXED":
+                continue
+            x, y = project(site["root"])
+            if site["role"] == "ANCHOR":
+                dot((x, y), 8, RELAY)
+                continue
+            color = {"SUPPLY": "#ffb029", "DEEP": "#ac83ef", "SCAVENGE": PAPER}[site["role"]]
+            if site["access"] == "WILD":
+                draw.regular_polygon((x, y, 7), 3, fill=color, outline=INK, width=2)
+            else:
+                dot((x, y), 5, color)
     baseline = top+n+28
     counts = Counter(region["access"] for region in data["regions"])
     for i, name in enumerate(data["names"] + ["water"]):
@@ -116,11 +128,11 @@ def render(data, path):
         label(x+32, baseline-3, f"{name}  ·  {counts[i]}", 18, bold=True)
     label(left, baseline+44, f"X and Z in km   /   {data['region']} m regions   /   {data['chunk']:g} m tiles   /   10 m contours", 18)
     label(left, baseline+82, "S   Opening shelter", 18, bold=True)
-    label(left+220, baseline+82, "Red   Relay yard", 18, RELAY, True)
-    label(left+420, baseline+82, "Cream   Local link and outpost", 18, bold=True)
+    label(left+220, baseline+82, "Red   Relay", 18, RELAY, True)
+    label(left+420, baseline+82, "Cream   Reserved link", 18, bold=True)
     count = sum("station" in region for region in data["regions"])
-    label(right, baseline+44, f"{count} relay reservations   /   One per {data['group']} × {data['group']} regions   /   {data['wilderness']:.0%} wilderness roll in eligible regions", 18)
-    label(right, baseline+82, "Access indicates planning permission. No roads or relays have been built yet.", 18)
+    label(right, baseline+44, f"{count} relays   /   One per {data['group']} × {data['group']} regions   /   {data['wilderness']:.0%} wilderness roll in eligible regions", 18)
+    label(right, baseline+82, f"{len(data['sites'])} sites    /    Gold  Fuel     Purple  Bunker     White  Scavenge     ▲  Wild", 18)
     image.save(path)
 
 
@@ -131,6 +143,8 @@ def main():
     parser.add_argument("--group", type=int)
     parser.add_argument("--wilderness", type=float)
     parser.add_argument("--center", type=int, nargs=2, default=(0, 0), metavar=("COL", "ROW"))
+    parser.add_argument("--density", type=float, nargs=2, metavar=("CONNECTED", "WILD"),
+                        help="Target sites per square kilometre, excluding anchors")
     parser.add_argument("--godot")
     args = parser.parse_args()
     if ((args.size is not None and not 1200 <= args.size <= 3000)
@@ -146,9 +160,11 @@ def main():
     with TemporaryDirectory(dir=output) as folder:
         sample = Path(folder) / "atlas.json"
         subprocess.run([engine, "--headless", "--path", str(ROOT), "--script", "res://scripts/open_world_map.gd",
-                        "--", *params, str(sample)], cwd=ROOT, check=True, timeout=180)
+                        "--", *params, str(sample), *map(str, args.density or ["default", "default"])], cwd=ROOT, check=True, timeout=180)
         atlas = json.loads(sample.read_text(encoding="utf-8"))
         resolved = [atlas["seed"], atlas["region"], atlas["group"], atlas["wilderness"], *args.center]
+        if args.density:
+            resolved.extend(args.density)
         data = output / ("open-world-" + "-".join(map(str, resolved)) + ".json")
         sample.replace(data)
     render(atlas, data.with_suffix(".png"))

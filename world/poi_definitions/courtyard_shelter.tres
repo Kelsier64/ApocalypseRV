@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("definition")
 definition_id = &"courtyard_shelter"
+weight = 0.55
 display_name = "ABANDONED COURTYARD SHELTER"
 kind = 1
 placement_modes = 2
