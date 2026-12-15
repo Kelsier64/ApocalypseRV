@@ -41,7 +41,9 @@ Use `uv run <script.py>` with Python 3.11 or newer. Run `uv python install 3.12`
 
 Run `uv run scripts/agent/session-context.py` to see the engine version and the paths found for Godot, Blender, Codex, agy, and FFmpeg. Tools check PATH and standard install locations. Godot discovery also accepts executable paths exported by a CI installer. For a custom path, copy [tools.local.example.json](tools.local.example.json) to the ignored `tools.local.json` and fill in the relevant entry. Paths can be absolute or relative to the checkout. Leave entries empty for discovery. Flags such as `--godot` override the local configuration for a run.
 
-Claude Code's edit and commit hooks block with exit code 2 if a required check cannot run. If a hook reports that uv is missing, install it on PATH and restart the agent so it picks up the environment. If the SessionStart hook fails, it tells Claude that live context is unavailable, and the session still opens. Codex has no project hooks: [AGENTS.md](AGENTS.md) has it run `session-context.py` at the start and `check-staged.py` before each commit.
+Run `uv run scripts/agent/install-hooks.py` once per trusted clone. It sets the local `core.hooksPath` to `.githooks` for this clone and linked worktrees. It refuses to replace other hooks. The [pre-commit hook](.githooks/pre-commit) checks the actual staged snapshot for every Git client. Ensure uv is on PATH and keep the hook executable. If the installer set this value, undo it with `git config --local --unset core.hooksPath`. On an older worktree without the hook or a clone without setup, run `uv run scripts/agent/check-staged.py` before committing. [CI](.github/workflows/changes.yml) checks the net changes against the PR or push base, including Markdown-only updates.
+
+Claude Code also checks edits and proposed commit commands and loads session context on startup. Codex follows [AGENTS.md](AGENTS.md) for live context. If a check cannot find uv, restart the client after installing uv on PATH.
 
 ## How to play
 

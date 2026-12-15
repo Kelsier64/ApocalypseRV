@@ -51,7 +51,7 @@ See [development tools](README.md#development-tools) for uv setup and tool disco
 4. **Randomness is gameplay; procedural generation is the focus.** Use it for meaningful variation in generation, encounters and loot. Preserve guarantees the player relies on, and use fixed seeds to reproduce a run.
 5. **Tests read their baselines.** Never copy tuning values (energy, colors, speeds, timings) from scenes into tests as literals. Read them from the scene or resource under test, or assert relative behavior.
 
-Hooks in `.claude/settings.json` enforce rules 1 and 2. Before edits they block `Label3D` and `TextMesh` in game code. Before `git commit` they run `uv run scripts/agent/check-staged.py`, which also checks staged docs and paired skills for drift. If the launcher cannot run uv or the script fails, the edit or commit hook exits 2 and blocks the tool call. When a hook blocks, fix the cause or ask the user.
+The [Git hook](.githooks/pre-commit) checks the actual commit in [configured clones](README.md#development-tools). Hooks in `.claude/settings.json` also enforce rules 1 and 2. Before edits they block `Label3D` and `TextMesh` in game code. Before `git commit` they run `uv run scripts/agent/check-staged.py`, which also checks staged docs and paired skills for drift. If the launcher cannot run uv or the script fails, the edit or commit hook exits 2 and blocks the tool call. When a hook blocks, fix the cause or ask the user.
 
 ## Working Defaults
 

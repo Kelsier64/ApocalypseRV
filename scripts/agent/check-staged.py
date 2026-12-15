@@ -62,8 +62,8 @@ def worktrees_with_commits(command, cwd):
             yield directory, args[1:], list(additions)
 
 
-def staged_paths(root):
-    return git_paths(root, "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=ACDMRT")
+def staged_paths(root, base):
+    return git_paths(root, "diff", "--cached", *base, "--name-only", "--no-renames", "--diff-filter=ACDMRT")
 
 
 def worktree_paths(root, commit_args, additions):
@@ -104,13 +104,13 @@ def staged_bytes(root, name):
     return subprocess.check_output(["git", "-C", str(root), "show", f":{name}"])
 
 
-def shared_rule_warnings(root, files, read, pending):
+def shared_rule_warnings(root, files, read, pending, base):
     for name, sections in SHARED_SECTIONS.items():
         if name not in files or len(files.intersection(SHARED_SECTIONS)) == 2:
             continue
         source = read(name).splitlines()
-        diff = git(root, "diff", *(("HEAD",) if name in pending else ("--cached",)),
-                   "--unified=0", "--", name).stdout
+        diff = git(root, "diff", *(("HEAD",) if name in pending else ("--cached", *base)),
+                   "--no-renames", "--unified=0", "--", name).stdout
         touched = set()
         for match in re.finditer(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", diff, re.MULTILINE):
             start, count = int(match[1]), max(1, int(match[2] or 1))
@@ -125,8 +125,8 @@ def shared_rule_warnings(root, files, read, pending):
             yield f"{name} changes shared rules ({', '.join(sorted(touched))}) without {other}; mirror the change if it applies to both."
 
 
-def check_staged(root, pending):
-    changed = staged_paths(root) | pending
+def check_staged(root, pending, base):
+    changed = staged_paths(root, base) | pending
     index = git_paths(root, "ls-files", "--cached")
     deleted = {name for name in pending if not (root / name).exists()}
     visible = (index | pending) - deleted
@@ -158,13 +158,13 @@ def check_staged(root, pending):
             if name not in index:
                 additions = read(name)
             else:
-                diff = git(root, "diff", *(("HEAD",) if name in pending else ("--cached",)),
-                           "--unified=0", "--", name).stdout
+                diff = git(root, "diff", *(("HEAD",) if name in pending else ("--cached", *base)),
+                           "--no-renames", "--unified=0", "--", name).stdout
                 additions = "\n".join(line[1:] for line in diff.splitlines() if ADDITION.match(line))
             if WORLD_TEXT.search(additions):
                 blocked.append(f"{name} (adds Label3D/TextMesh; use screen-space UI or integrated artwork)")
 
-    new_images = (git_paths(root, "diff", "--cached", "--name-only", "--diff-filter=A") | (pending - index)) & files
+    new_images = (git_paths(root, "diff", "--cached", *base, "--name-only", "--diff-filter=A") | (pending - index)) & files
     count = sum(bool(EVIDENCE.search(name)) for name in new_images)
     if count > 6:
         warnings.append(f"{count} new images under docs/; keep a few representative images and leave the rest in .godot/")
@@ -173,14 +173,16 @@ def check_staged(root, pending):
     blocked.extend(doc_problems)
     if changed & SKILL_TOOLS or any(name.startswith(SKILL_INPUTS) for name in changed):
         blocked.extend(check_skills(visible, read_bytes))
-    warnings.extend(shared_rule_warnings(root, files, read, pending))
+    warnings.extend(shared_rule_warnings(root, files, read, pending, base))
     return len(files), blocked, warnings
 
 
 def main():
     utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--hook", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--hook", action="store_true")
+    mode.add_argument("--base", help="Compare the index with this revision instead of HEAD (CI)")
     args = parser.parse_args()
     try:
         if args.hook:
@@ -192,7 +194,10 @@ def main():
             commits = [(Path.cwd(), [], [])]
         for directory, commit_args, additions in commits:
             root = repo_root(directory)
-            count, blocked, warnings = check_staged(root, worktree_paths(root, commit_args, additions))
+            base = ()
+            if args.base:
+                base = (git(root, "rev-parse", "--verify", "--end-of-options", args.base + "^{tree}").stdout.strip(),)
+            count, blocked, warnings = check_staged(root, worktree_paths(root, commit_args, additions), base)
             if blocked:
                 print("check-staged: fix the following before committing:\n" + "\n".join(blocked), file=sys.stderr)
                 return 2 if args.hook else 1

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Run against the index Git prepared for this commit, including partial commits.
+exec uv run --no-python-downloads scripts/agent/check-staged.py
