@@ -80,9 +80,9 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Reran it alone four times and after the hook tests once.
 - **Unknown.** Which test errored and whether the change was involved. The suite's only discovery test covers Godot.
 
-## uv Script Environments Are Blocked on Windows
+## Intermittent Blender Startup Failure on Windows
 
-- **Symptom.** `uv run` of a script that declares inline `# /// script` metadata fails with `Failed to spawn: python` and `An Application Control policy has blocked this file. (os error 4551)`. uv creates the script environment under `%LOCALAPPDATA%\uv\cache\environments-v2\`, and Windows blocks that environment's `Scripts\python.exe`. Scripts without inline metadata run on the base interpreter and work, so the hooks and `check-docs.py` are unaffected.
-- **Reproduction.** On Windows 11 at `02cbc7b0` with uv 0.12.17 and uv-managed CPython 3.13.15, `uv run --no-python-downloads scripts/worldgen_map.py --help` fails. `scripts/agent/sync-skills.py` failed the same way until its empty metadata block was removed.
-- **Tried.** `--no-python-downloads`, and both Git Bash and PowerShell, gave the same error. The base interpreter `%APPDATA%\uv\python\cpython-3.13-windows-x86_64-none\python.exe` runs scripts that need no packages.
-- **Unknown.** Which policy blocks the environment and since when; whether it blocks `uv run --with <package>` environments too; how to run `worldgen_map.py`, which needs Pillow, on this machine.
+- **Symptom.** Blender 5.2.2 exited unsuccessfully during a background add-on check. Windows Code Integrity recorded event 3077 for unsigned `blender.shared/avfilter-11.dll` and `blender.shared/IlmThread.dll` during the launch.
+- **Reproduction.** On Windows 11 with Smart App Control on at `bab6d009` and MCP for Blender 2.5.2 installed, run `blender --background --factory-startup --python-exit-code 1 --python-expr "import addon_utils; assert addon_utils.enable('blender_mcp', default_set=False).ADDON_PROTOCOL_VERSION == 19"`. No project scene or seed is needed.
+- **Tried.** Repeating the check with output captured registered and unregistered the add-on successfully without new block events.
+- **Unknown.** Whether either DLL caused the first failure and whether it recurs after a restart.
