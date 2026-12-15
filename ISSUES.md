@@ -79,3 +79,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** Not reproduced. On Windows 11 at `bc9e5712` with uncommitted Blender discovery changes in `scripts/agent/tooling.py`, it ran directly after `uv run scripts/agent/hooks.tests.py`. Five later runs, including the same sequence, passed.
 - **Tried.** Reran it alone four times and after the hook tests once.
 - **Unknown.** Which test errored and whether the change was involved. The suite's only discovery test covers Godot.
+
+## uv Script Environments Are Blocked on Windows
+
+- **Symptom.** `uv run` of a script that declares inline `# /// script` metadata fails with `Failed to spawn: python` and `An Application Control policy has blocked this file. (os error 4551)`. uv creates the script environment under `%LOCALAPPDATA%\uv\cache\environments-v2\`, and Windows blocks that environment's `Scripts\python.exe`. Scripts without inline metadata run on the base interpreter and work, so the hooks and `check-docs.py` are unaffected.
+- **Reproduction.** On Windows 11 at `02cbc7b0` with uv 0.12.17 and uv-managed CPython 3.13.15, `uv run --no-python-downloads scripts/worldgen_map.py --help` fails. `scripts/agent/sync-skills.py` failed the same way until its empty metadata block was removed.
+- **Tried.** `--no-python-downloads`, and both Git Bash and PowerShell, gave the same error. The base interpreter `%APPDATA%\uv\python\cpython-3.13-windows-x86_64-none\python.exe` runs scripts that need no packages.
+- **Unknown.** Which policy blocks the environment and since when; whether it blocks `uv run --with <package>` environments too; how to run `worldgen_map.py`, which needs Pillow, on this machine.

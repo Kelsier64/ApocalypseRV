@@ -1,6 +1,3 @@
-# /// script
-# dependencies = []
-# ///
 """Generate the tracked Codex skills from their canonical Claude sources."""
 
 import argparse
