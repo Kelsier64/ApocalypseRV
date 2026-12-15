@@ -690,11 +690,18 @@ static func _check_forest_rebuild(tree: SceneTree, world: Node3D, check: Callabl
 			active = active and reference[key].mesh == ForestMeshes.tree(planned[index].mesh_kind)
 	for shape: CollisionShape3D in body.get_children(): active = active and not shape.disabled and shape.shape is BoxShape3D
 	check.call(active and broadleaf > 0, "v20 broadleaf instances have their real mesh, stable tree ID and active physical trunk")
-	for kind: int in [6, 7]:
+	var shapes := {}
+	for kind in 8:
 		var mesh := ForestMeshes.tree(kind)
-		check.call(mesh.get_surface_count() >= 2 and mesh.get_faces() != ForestMeshes.tree(0).get_faces(), "v20 broadleaf %d contains distinct trunk and foliage geometry" % kind)
-		if mesh.get_surface_count() >= 2:
-			check.call(not TreeFall._is_foliage(mesh.surface_get_material(0)) and TreeFall._is_foliage(mesh.surface_get_material(1)), "v20 broadleaf %d retains TreeFall's wood/foliage material classification" % kind)
+		var living := kind != 4 and kind != 5
+		var signature := hash(mesh.get_faces())
+		check.call(not shapes.has(signature) and mesh == ForestMeshes.tree(kind),
+			"Forest kind %d has its own cached shape" % kind)
+		shapes[signature] = true
+		check.call(mesh.get_surface_count() == (2 if living else 1) and not TreeFall._is_foliage(mesh.surface_get_material(0)),
+			"Forest kind %d has a cuttable trunk and only living trees carry foliage" % kind)
+		if living and mesh.get_surface_count() == 2:
+			check.call(TreeFall._is_foliage(mesh.surface_get_material(1)), "TreeFall can scatter foliage for kind %d" % kind)
 	for kind in range(5):
 		var mesh := FloraMeshes.ground(kind)
 		check.call(mesh.get_faces().size() >= 12 and mesh.get_aabb().size.y > 0.05, "v20 ground-cover kind %d contains real three-dimensional geometry" % kind)

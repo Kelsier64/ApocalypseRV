@@ -11,12 +11,7 @@ static func ground(kind: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7014 + kind
 	if kind == WOODY_SHRUB:
-		# A low opaque crown fills the sight gap below tall tree canopies.
-		for i in range(5):
-			var center := Vector3(sin(i * 2.4) * 0.28, 0.42 + i * 0.10, cos(i * 2.4) * 0.25)
-			ForestMeshes._tube(st, Vector3(0, 0.02, 0), center, 0.023, 0.008, Color("77715b"), 4)
-			ForestMeshes._crown(st, center, Vector3(0.45, 0.32, 0.42), Color("48563b").lightened(i * 0.025), rng)
-			ForestMeshes._bough(st, center, center + Vector3(sin(i * 2.4), 0.15, cos(i * 2.4)) * 0.60, 0.18, Color("506240"))
+		_shrub(st, rng)
 	elif kind == 2:
 		for i in range(4):
 			var center := Vector3(rng.randf_range(-0.4, 0.4), 0.02, rng.randf_range(-0.4, 0.4))
@@ -44,12 +39,32 @@ static func ground(kind: int) -> ArrayMesh:
 				ForestMeshes._bough(st, root + Vector3.UP * 0.14, tip, 0.15, color)
 	st.generate_normals()
 	var mesh := st.commit()
+	if kind == WOODY_SHRUB:
+		mesh.surface_set_material(0, ForestMeshes._material(ForestMeshes.Finish.LEAF))
+		cache[kind] = mesh
+		return mesh
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	if kind == WOODY_SHRUB: mat.vertex_color_is_srgb = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.roughness = 1.0
 	mat.metallic_specular = 0.0
 	mesh.surface_set_material(0, mat)
 	cache[kind] = mesh
 	return mesh
+
+static func _shrub(st: SurfaceTool, rng: RandomNumberGenerator) -> void:
+	var bark := Color("393126")
+	for i in 9:
+		var axis := ForestMeshes._direction(i * ForestMeshes.SPIRAL)
+		var height := rng.randf_range(0.49, 0.86) if i < 7 else rng.randf_range(0.86, 0.98)
+		var bend := axis * (0.28 - height * 0.13) + Vector3.UP * height * 0.46
+		ForestMeshes._tube(st, axis * 0.04, bend, 0.019, 0.012, bark, 3)
+		var tip := axis * (0.69 - height * 0.47) + Vector3.UP * height
+		ForestMeshes._tube(st, bend, tip, 0.014, 0.004, bark, 3)
+		var tint := Color("505f3e").lerp(Color("776c46"), rng.randf())
+		for j in 4:
+			var start := bend.lerp(tip, 0.10 + 0.29 * j)
+			var spread := axis.rotated(Vector3.UP, (1 if j % 2 else -1) * rng.randf_range(0.4, 1.85))
+			spread *= rng.randf_range(0.34, 0.49)
+			spread.y = rng.randf_range(-0.025, 0.24)
+			ForestMeshes._spray(st, start, spread, 0.31, 0.148, tint.darkened(0.30 - 0.09 * j), rng)

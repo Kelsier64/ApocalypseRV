@@ -164,6 +164,12 @@ The [Open scene](../../tests/playgrounds/grid_streaming_playground.tscn) uses [O
 - Scattering reads the chunk's [TerrainGrid](../../world/terrain/terrain_grid.gd), and places objects on actual triangles. Scattering items with collision keep distance from chunk seams, road edges, and road shoulders are reserved for road events.
 - All road facilities are pure functions of the route ( [RoadDetails](../../world/terrain/road_details.gd) ), so chunks can calculate the pole positions of neighboring chunks and connect the wires.
 
+### Forest geometry
+
+[ForestMeshes](../../world/terrain/forest_meshes.gd) caches four conifers, two bare snags and two hardwoods. A private seed per mesh keeps branch detail independent of tree placement. Both terrain modes scale the same meshes by planned width and height. Each tree has one wood surface. Living trees have a second surface tagged `forest_foliage` for [TreeFall](../../world/terrain/tree_fall.gd). The multi-stemmed [woody shrub](../../world/terrain/flora_meshes.gd) stays on one surface and scatters as a whole.
+
+The cab sightline probe includes the folded foliage triangles and their gaps. The trunk and shrub colliders stay independent of the crown silhouette.
+
 ### Knocking down scenery
 
 - Determine collision in `TreeImpact.hit`: Check for actual physical contact with RV, requiring both horizontal speed and approach speed towards the contact surface to be sufficiently large, and the contact surface not being upward or downward.

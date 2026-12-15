@@ -22,7 +22,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
-| 地區與越野 | [B 方案](world-generation-overhaul.md#第-2-階段驗收)每 3 × 3 區預留一站，開場區與站區以外各有 50% 機率無路。先比較[駕駛座視線](world-generation-overhaul.md#第-25-階段驗收)，再用[試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)的 River、Ridge、Basin 確認越野時能否看清近處路線。 |
+| 地區與越野 | [B 方案](world-generation-overhaul.md#第-2-階段驗收)每 3 × 3 區預留一站，開場區與站區以外各有 50% 機率無路。先比較[駕駛座視線](world-generation-overhaul.md#第-25-階段驗收)，再用[試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)的 River、Ridge、Basin 確認越野時能否看清近處路線、區分灌叢與樹幹。到 Wetland 看霧中的枯枝輪廓與灌木遮擋。 |
 | 操作音效與短配樂 | 已透過 Godot 混音錄音試聽。用實際耳機和喇叭在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)的 `Supplies` 比較換物、進食、包紮、落地和心跳，從 Esc → Playground 觸發短配樂。切到 `Driver seat`，大雨時拉高轉速，聽左、右兩側的遠方預警。實際遊玩時確認車庫門、維修中斷和地堡回音。見[聲音與混音說明](../../assets/audio/README.md)。 |
 | 製造台步進馬達與走線 | 在[列印試玩場](../../tests/playgrounds/crafting_station_playground.tscn)試印身體、千斤頂和繃帶。觀察外框、空移和顯影高度，聽直線定音、升降換音與停機靜音。 |
 | 分解機進料 | 在[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)選 Recycler intake，分別試投廢金屬和油桶，再按 Toss a batch 連投。觀察上層廢料在下層捲入後是否自然落下，每件是否都從落點接續捲入。 |

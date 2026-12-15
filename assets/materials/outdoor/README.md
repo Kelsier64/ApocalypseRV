@@ -1,5 +1,5 @@
-# Official Outdoor D Style Materials
+# Outdoor foliage
 
-`bough.svg` is a manually crafted 64 × 64 original leaf texture made by this project, using wide color blocks and thick vein patterns, without referencing Lethal Company textures. Mipmap and linear sampling suppress flickering in the distance, without using pixelation filter.
+The project uses two original, hand-authored SVG patterns. `bough.svg` follows the central vein of a conifer spray. `leaf_spray.svg` layers angular leaves on hardwoods and shrubs. [ForestMeshes](../../../world/terrain/forest_meshes.gd) maps the centre of each pattern to the ridge of the folded geometry. The silhouettes and gaps come from opaque triangles. Linear mipmap filtering softens the patterns at a distance.
 
-Tree bark, building panels, and concrete use the original SVG from this project's `../style_sample/`. Ground uses the low-frequency color blocks from `../industrial/forest_floor.png`; original generation source and prompts are in the README of that directory. No new game textures were generated in this round. AI target images are only for art reference.
+Trunks and limbs use [bark](../style_sample/bark.svg) wrapped around each tapered segment.
