@@ -4,12 +4,13 @@ const Streamer := preload("res://tests/support/grid_streamer.gd")
 const Wait := preload("res://tests/support/test_wait.gd")
 const SCENARIOS := ["Open", "Forest", "Fog", "Empty"]
 const START := Vector3(75, 0, -75)
-const OPEN_START := Vector2(8, -59)
+const OPEN_START := Vector2(0, -59)
 const LOCATION := &"open_terrain_target"
 const BOOKMARKS := {
 	"Shelter": OPEN_START, "River": Vector2(-181, -286), "Basin": Vector2(-1290, -30),
 	"Ridge": Vector2(-1470, -1050), "Cliffs": Vector2(750, 90), "Wetland": Vector2(90, 1830),
-	"Canyon": Vector2(1110, -450)
+	"Canyon": Vector2(1110, -450), "Trunk": Vector2(-61.6, -134),
+	"County": Vector2(78, 620), "Dirt": Vector2(-323.7, -199), "Relay road": Vector2(-32, -2363)
 }
 var stream: Node3D
 var probe := Node3D.new()
@@ -19,6 +20,7 @@ var driving := false
 var rv: Chassis
 var driver: CharacterBody3D
 var _lines: ShaderMaterial
+var _park_yaw := 0.0
 
 func _open_controls(controls: PlaygroundControls) -> void:
 	if Engine.has_meta(LOCATION):
@@ -42,6 +44,11 @@ func _open_controls(controls: PlaygroundControls) -> void:
 		var region := planner.plan(planner.at(Vector2(p.x, p.z)))
 		var terrain := planner.blend(Vector2(p.x, p.z)).dominant()
 		return "%s  %s  /  %s" % [region.key, TerrainLandforms.KINDS[terrain], RegionPlanner.ACCESS_NAMES[region.access]])
+	controls.readout("Road", func():
+		var p: Vector3 = stream.player.global_position
+		var road: Dictionary = stream.field.road_query(p.x, p.z)
+		if not road.has("kind"): return "Off road"
+		return "%s  /  %.1f m to centre" % [OpenRoad.Kind.keys()[road.kind].capitalize(), road.distance])
 	controls.toggle("Show tiles (cyan) and regions (orange)", false, _boundaries)
 	controls.section("Restart near a location")
 	controls.note("Restarts on nearby clear ground. No progress is saved.")
@@ -170,6 +177,7 @@ func _ready() -> void:
 			_jump(OPEN_START, controls)
 		return
 	rv = PlaygroundStage.parked_rv(self, parking + Vector3.UP * 1.8)
+	if open and not is_zero_approx(_park_yaw): rv.global_rotation.y = _park_yaw
 	for i in Engine.physics_ticks_per_second: await get_tree().physics_frame
 	var aisle := rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
 	driver = PlaygroundStage.player(self, aisle, rv.global_rotation.y)
@@ -227,11 +235,19 @@ func _parking() -> Vector3:
 		for index in maxi(1, ring * 6):
 			var point := destination + Vector2.from_angle(index * TAU / maxi(1, ring * 6)) * ring * 5
 			var at := Vector3(point.x, 0, point.y)
+			var road: Dictionary = stream.field.road_query(point.x, point.y)
+			_park_yaw = 0.0
+			if fixture.is_empty() and road.distance <= road.width * 0.5:
+				var forward: Vector2 = road.direction
+				if destination == BOOKMARKS["Relay road"]: forward = -forward
+				_park_yaw = atan2(-forward.x, -forward.y)
+			query.transform.basis = Basis(Vector3.UP, _park_yaw)
+			brush.transform.basis = query.transform.basis
 			var valid := true
 			var high := -INF
 			var low := INF
 			for offset: Vector2 in [Vector2.ZERO, Vector2(2,-7), Vector2(-2,-7), Vector2(2,7), Vector2(-2,7)]:
-				var p := point + offset
+				var p := point + offset.rotated(-_park_yaw)
 				var sample: Dictionary = stream.field.surface(p.x, p.y)
 				if is_finite(sample.water_height):
 					valid = false
@@ -242,7 +258,7 @@ func _parking() -> Vector3:
 			at.y = high
 			query.transform.origin = at + Vector3.UP * (box.size.y / 2 + 0.08)
 			if not space.intersect_shape(query, 1).is_empty(): continue
-			brush.transform.origin = query.transform.origin + Vector3.FORWARD
+			brush.transform.origin = query.transform.origin - query.transform.basis.z
 			if space.intersect_shape(brush, 1).is_empty(): return at
 	return Vector3.INF
 

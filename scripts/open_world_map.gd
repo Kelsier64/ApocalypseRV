@@ -37,7 +37,7 @@ func sample() -> void:
 		"ford_cm": roundi(OpenWorldField.FORD_DEPTH * 100), "wilderness": profile.wilderness_share,
 		"radii": [RegionPlanner.RELAY_RADIUS, RegionPlanner.OUTPOST_RADIUS, RegionPlanner.CORRIDOR_RADIUS],
 		"connected": profile.connected_density, "wild": profile.wild_density,
-		"regions": [], "sites": [], "samples": []}
+		"regions": [], "sites": [], "roads": [], "samples": []}
 	for color: Color in COLORS: info.colors.append("#" + color.to_html(false))
 	for y in range(3, -4, -1):
 		for x in range(-3, 4):
@@ -47,11 +47,19 @@ func sample() -> void:
 			if region.relay:
 				row.station = [region.station.x, region.station.y]
 				row.outpost = [region.outpost.x, region.outpost.y]
+			row.links = []
+			for other in field.locations.links(region.key):
+				row.links.append([other.x, other.y])
 			info.regions.append(row)
+			for road in field.locations.roads(region.key):
+				var line := []
+				for point in road.points: line.append([point.x, point.y])
+				info.roads.append({"id": road.id, "region": [region.key.x, region.key.y],
+					"kind": road.kind, "length": road.along[-1], "points": line})
 			for site in field.locations.plan(region.key):
 				info.sites.append({"id": site.id, "type": site.definition.definition_id,
 					"role": PoiDefinition.Role.keys()[site.role], "access": PoiDefinition.Access.find_key(site.access),
-					"root": [site.building.origin.x, site.building.origin.z],
+					"region": [region.key.x, region.key.y], "root": [site.building.origin.x, site.building.origin.z],
 					"parking": [site.parking.x, site.parking.y]})
 	var step := float(span) / PIXELS
 	# A one-sample halo for the same centred slope estimate as the ground

@@ -2,8 +2,10 @@ extends SceneTree
 ## Test-only cold loading. Never writes a gameplay checkpoint.
 const PREVIEW := preload("res://tests/playgrounds/grid_streaming_playground.tscn")
 const Wait := preload("res://tests/support/test_wait.gd")
-const TARGETS := {"near": Vector2(675, -75), "seam": Vector2(-60035, -59998),
-	"far": Vector2(-180075, -180075)}
+# B relief moved the two former parking points onto slopes. Keep their
+# original tiles and the seam crossing, with the normal arrival tolerance.
+const TARGETS := {"near": Vector2(652.15, -64.83), "seam": Vector2(-60035, -59998),
+	"far": Vector2(-180069.8, -180055.7)}
 var last := 0
 var longest := 0
 var peak := 0

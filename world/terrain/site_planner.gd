@@ -13,7 +13,7 @@ var field: OpenWorldField:
 var regions: RegionPlanner
 var profile: OpenWorldProfile
 var _raw: Dictionary[Vector2i, Array] = {}
-var _resolved: Dictionary[Vector2i, Array] = {}
+var _resolved: Dictionary[Vector2i, RegionalRoads] = {}
 var _tiles: Dictionary[Vector2i, Array] = {}
 var _relays: Dictionary[Vector2i, SitePlan] = {}
 var peak_reads := 0
@@ -118,6 +118,9 @@ func _candidate(region: RegionPlanner.Region, id: String, wild: bool) -> SitePla
 	for attempt in 24:
 		var p := regions.center(region.key) + (Vector2(random.randf(), random.randf()) - Vector2.ONE * 0.5) * profile.region_size
 		var front := Vector2.from_angle(random.randf_range(-PI, PI))
+		if not wild:
+			var toward := p.direction_to(regions.center(region.key))
+			if not toward.is_zero_approx(): front = toward.rotated(front.x * 0.55)
 		var sample := field.terrain(p)
 		if sample.clearance < 24 or sample.valley < 88: continue
 		var terrain: int = sample.mix.pick(_rng(id, "terrain").randf())
@@ -127,6 +130,12 @@ func _candidate(region: RegionPlanner.Region, id: String, wild: bool) -> SitePla
 		if allowed == (Access.ROADSIDE | Access.SPUR):
 			allowed = Access.ROADSIDE if _rng(id, "access").randf() < 0.65 else Access.SPUR
 		var site := SitePlan.new(regions.world_seed, id, data, allowed, p, front, sample.height)
+		# Keep grading inside the owning region, including the lead-in.
+		var area := Rect2(regions.center(region.key) - Vector2.ONE * profile.region_size * 0.5,
+			Vector2.ONE * profile.region_size).grow(-SitePlan.FADE)
+		var bounds := site.bounds
+		if not area.encloses(Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z)): continue
+		if not wild and not area.has_point(site.connection + site.front * RegionalRoads.LEAD): continue
 		if suitable(site): return site
 	return null
 
@@ -163,6 +172,21 @@ func _keys(rect: Rect2) -> Array[Vector2i]:
 	return field.tiles.span(first, last)
 
 func plan(key: Vector2i) -> Array[SitePlan]:
+	return network(key).sites
+
+func links(key: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for neighbour in network(key).arms:
+		if network(neighbour).arms.has(key): result.append(neighbour)
+	return result
+
+func roads(key: Vector2i) -> Array[OpenRoad]:
+	var net := network(key)
+	var result := net.local.duplicate()
+	for neighbour in links(key): result.append(net.arms[neighbour])
+	return result
+
+func network(key: Vector2i) -> RegionalRoads:
 	if _resolved.has(key): return _resolved[key]
 	var result: Array[SitePlan] = []
 	var read := {key: true}
@@ -182,8 +206,10 @@ func plan(key: Vector2i) -> Array[SitePlan]:
 		if keep: result.append(site)
 	peak_reads = maxi(peak_reads, read.size())
 	if _resolved.size() >= LIMIT: _resolved.erase(_resolved.keys()[0])
-	_resolved[key] = result
-	return result
+	var net := RegionalRoads.new()
+	net.build(field, key, result)
+	_resolved[key] = net
+	return net
 
 ## Tile lists include all intersecting foundations regardless of load order.
 func touching(cell: Vector2i) -> Array[SitePlan]:
@@ -212,3 +238,84 @@ func relays(point: Vector2, radius: float) -> Array[Dictionary]:
 		var site := relay(regions.plan(key))
 		if site != null: result.append(site.spawn_data())
 	return result
+
+## A sub-tile index limits terrain and tyre queries to short segment runs.
+## Each entry covers the entire bucket plus the maximum earthwork radius.
+const BUCKET := 50.0
+const RANGE := 24.0
+var _buckets: Dictionary[Vector2i, Array] = {}
+
+func _segments(cell: Vector2i) -> Array:
+	if _buckets.has(cell): return _buckets[cell]
+	var rect := Rect2(Vector2(cell) * BUCKET, Vector2.ONE * BUCKET).grow(RANGE)
+	var result := []
+	for key in _keys(rect):
+		for road in roads(key):
+			if not road.bounds.intersects(rect, true): continue
+			var first := -1
+			for i in range(1, road.points.size()):
+				var segment := Rect2(road.points[i-1], Vector2.ZERO).expand(road.points[i])
+				if segment.intersects(rect, true):
+					if first < 0: first = i
+				elif first >= 0:
+					result.append([road, first, i])
+					first = -1
+			if first >= 0: result.append([road, first, road.points.size()])
+	if _buckets.size() >= 512: _buckets.erase(_buckets.keys()[0])
+	_buckets[cell] = result
+	return result
+
+func nearest(p: Vector2) -> Dictionary:
+	var runs := _segments(Vector2i((p / BUCKET).floor()))
+	if runs.is_empty(): return OpenWorldField.NO_ROAD
+	var best := RANGE
+	var found: OpenRoad
+	var level := 0.0
+	var tangent := Vector2.ZERO
+	var edges := Color(12, 12, 12, 0)
+	var rut := 0.0
+	var sum := 0.0
+	var weight := 0.0
+	for run: Array in runs:
+		var road: OpenRoad = run[0]
+		var index := -1
+		var dist := RANGE * RANGE
+		var offset := Vector2.ZERO
+		for i in range(run[1], run[2]):
+			var delta := p - Geometry2D.get_closest_point_to_segment(p, road.points[i-1], road.points[i])
+			if delta.length_squared() < dist:
+				dist = delta.length_squared()
+				index = i
+				offset = delta
+		if index < 0: continue
+		var distance := sqrt(dist)
+		var a := road.points[index-1]
+		var axis := road.points[index] - a
+		var t := clampf((p - a).dot(axis) / axis.length_squared(), 0.0, 1.0)
+		var h := lerpf(road.levels[index-1], road.levels[index], t)
+		var edge: float = distance - OpenRoad.WIDTH[road.kind] * 0.5
+		if edge < edges[road.kind]:
+			edges[road.kind] = edge
+			if road.kind == OpenRoad.Kind.TRUNK: edges.a = axis.normalized().cross(offset)
+			if road.kind == OpenRoad.Kind.DIRT: rut = axis.normalized().cross(offset)
+		var w := 1.0 - smoothstep(0.0, 6.0, edge)
+		sum += w * h
+		weight += w
+		if distance < best:
+			best = distance
+			level = h
+			tangent = axis.normalized()
+			found = road
+	if found == null: return OpenWorldField.NO_ROAD
+	if weight > 0.0: level = sum / weight
+	return {"distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
+		"kind": found.kind, "id": found.id, "direction": tangent, "edges": edges, "rut": rut}
+
+func near_road(p: Vector2, radius: float) -> bool:
+	var rect := Rect2(p, Vector2.ZERO).grow(radius)
+	for key in _keys(rect):
+		for road in roads(key):
+			if not road.bounds.intersects(rect, true): continue
+			for q in road.points:
+				if p.distance_to(q) <= radius + OpenRoad.STEP: return true
+	return false

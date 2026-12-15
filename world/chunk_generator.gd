@@ -187,6 +187,9 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 	var grid := TerrainGrid.from_samples(rows, bounds.position.x - step_x, z0 + step, step_x, step, square)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if field is OpenWorldField:
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		st.set_custom_format(1, SurfaceTool.CUSTOM_R_FLOAT)
 	for j in range(nz + 1):
 		var base_color := field.landforms.color_at(-z0 + j * step)
 		for i in range(nx + 1):
@@ -203,6 +206,9 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 			color.a = float(sample.track)
 			st.set_normal(normal)
 			st.set_color(color)
+			if field is OpenWorldField:
+				st.set_custom(0, sample.road.get("edges", Color(12, 12, 12, 0)))
+				st.set_custom(1, Color(sample.road.get("rut", 0.0), 0, 0))
 			st.set_uv(Vector2(sample.gravel, sample.river_bank))
 			st.set_uv2(field.surface_weights(sample))
 			st.add_vertex(Vector3(bounds.position.x + i * step_x, sample.height, z0 - j * step))
@@ -218,13 +224,18 @@ func _build_ground(gradual: bool, ground: Dictionary = {}) -> void:
 	if ground.is_empty(): ground = await _ground_for_band(gradual)
 	grid = ground.grid
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ground.arrays)
+	var flags := 0
+	if field is OpenWorldField:
+		flags = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+			| Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ground.arrays, [], {}, flags)
 	if gradual and slice_exhausted(): await _pause()
 	_terrain = _mesh(mesh, "Ground", not layout.square)
 	if layout.square: _build_height_collision()
 	timing.collision = Time.get_ticks_usec()
 	var mat := ShaderMaterial.new()
 	mat.shader = TERRAIN_V14
+	if field is OpenWorldField: mat.set_shader_parameter("open_roads", true)
 	mat.set_shader_parameter("ground_texture", preload("res://assets/materials/industrial/forest_floor.png"))
 	_terrain.material_override = mat
 	if gradual: await _pause()

@@ -19,7 +19,6 @@ from worldgen_map import font, INK, PAPER
 ACCESS = ("#3d574e", "#afbf9d", "#e0bf85")
 WATER = "#206693"
 RELAY = "#9e2e28"
-YARD = "#ffe6ae"
 
 
 def relief(data):
@@ -60,7 +59,7 @@ def render(data, path):
     label(right + n, 40, f"SEED  {data['seed']}     /     {data['span']/1000:g} × {data['span']/1000:g} km     /     NORTH  ↑", 22, bold=True, anchor="ra")
     draw.line((left, 96, right+n, 96), fill=INK, width=2)
     label(left, 110, "01    Relief and water", 26, bold=True)
-    label(right, 110, "02    Regional access and site placement", 26, bold=True)
+    label(right, 110, "02    Road permissions and routes", 26, bold=True)
     image.paste(relief(data), (left, top))
     # Tile lines are aligned to world zero. Region edges can fall between them.
     grid = ImageDraw.Draw(image, "RGBA")
@@ -92,14 +91,12 @@ def render(data, path):
             x, y = at
             draw.ellipse((x-radius, y-radius, x+radius, y+radius), fill=color, outline=INK, width=2)
 
+        for road in data["roads"]:
+            points = [project(point) for point in road["points"]]
+            width = (4, 3, 2)[road["kind"]]
+            draw.line(points, fill="#262a26", width=width+2, joint="curve")
+            draw.line(points, fill=("#ffce59", "#f5f0d6", "#cd8657")[road["kind"]], width=width, joint="curve")
         for row in data["regions"]:
-            if "station" in row:
-                a, b = project(row["station"]), project(row["outpost"])
-                r, o, w = (round(value*scale) for value in data["radii"])
-                draw.line((a, b), fill=INK, width=2*w+3)
-                draw.line((a, b), fill=YARD, width=2*w)
-                dot(a, r, RELAY)
-                dot(b, o, YARD)
             if row["col"] == row["row"] == 0:
                 x, y = project((0, 0))
                 draw.regular_polygon((x, y, 12), 4, fill="#fefbf3", outline=INK, width=2)
@@ -129,7 +126,7 @@ def render(data, path):
     label(left, baseline+44, f"X and Z in km   /   {data['region']} m regions   /   {data['chunk']:g} m tiles   /   10 m contours", 18)
     label(left, baseline+82, "S   Opening shelter", 18, bold=True)
     label(left+220, baseline+82, "Red   Relay", 18, RELAY, True)
-    label(left+420, baseline+82, "Cream   Reserved link", 18, bold=True)
+    label(left+420, baseline+82, "Gold trunk   /   White county   /   Brown dirt", 18, bold=True)
     count = sum("station" in region for region in data["regions"])
     label(right, baseline+44, f"{count} relays   /   One per {data['group']} × {data['group']} regions   /   {data['wilderness']:.0%} wilderness roll in eligible regions", 18)
     label(right, baseline+82, f"{len(data['sites'])} sites    /    Gold  Fuel     Purple  Bunker     White  Scavenge     ▲  Wild", 18)

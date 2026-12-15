@@ -286,7 +286,11 @@ func _drive(destination: Vector2) -> void:
 	else:
 		check(not stream.outdoor_sites.has(world.opening.id), "A remote start skips the opening")
 	check(world.surface(0, 0).height < 0, "Foundation is recessed")
-	check(FootstepSurface.ground(world, rv.global_position) != FootstepSurface.Kind.ASPHALT, "No invisible highway under the driver")
+	if destination == GridPreview.OPEN_START:
+		var point := rv.global_position
+		point.y = world.height_at(point.x, point.z)
+		check(FootstepSurface.ground(world, point) == FootstepSurface.Kind.ASPHALT
+			and RVTireModel.surface(world, point) == RVTireModel.Surface.ASPHALT, "Seated driver starts on the open trunk")
 	check(stream.active_chunks.all(func(entry): return not entry.node.has_node("Road")), "No highway geometry in preview")
 	if destination.length() < RegionPlanner.OPENING_RADIUS:
 		var eye := root.get_camera_3d().get_camera_transform()

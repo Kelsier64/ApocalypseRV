@@ -29,6 +29,11 @@ static func surface_grip(profile: RVHandlingProfile, field: WorldField, point: V
 static func surface(field: WorldField, point: Vector3) -> Surface:
 	if field == null: return Surface.ASPHALT
 	var road := field.road_query(point.x, point.z)
+	if field is OpenWorldField:
+		match OpenRoad.contact(road, point.y):
+			OpenRoad.Contact.ASPHALT: return Surface.ASPHALT
+			OpenRoad.Contact.GRAVEL: return Surface.SHOULDER
+		return Surface.OFFROAD
 	var edge: float = road.width * 0.5
 	if road.distance <= edge and absf(point.y - float(road.height)) < 1.5: return Surface.ASPHALT
 	if road.distance <= edge + field.profile.road_shoulder: return Surface.SHOULDER

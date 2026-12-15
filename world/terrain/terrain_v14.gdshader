@@ -1,10 +1,16 @@
 shader_type spatial;
 render_mode cull_back;
 uniform sampler2D ground_texture : repeat_enable, filter_linear_mipmap;
+uniform bool open_roads = false;
+// Signed edge distance for asphalt, gravel and dirt, then centre paint offset.
+varying vec4 road;
+varying float lateral;
 varying vec3 world_position;
 varying vec3 world_normal;
 varying vec3 view_position;
 void vertex() {
+	road = CUSTOM0;
+	lateral = CUSTOM1.r;
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	view_position = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -35,6 +41,26 @@ void fragment() {
 	float rut = 1.0 - smoothstep(0.3, 0.7, abs(track_distance - 1.25));
 	ground = mix(ground, vec3(0.2, 0.172, 0.135) * mix(0.8, 1.12, grain), mud * 0.88);
 	ground *= 1.0 - rut * mud * 0.32;
+	if (open_roads) {
+		float near_edge = min(road.x, min(road.y, road.z));
+		float broken = (grain - 0.22) * 1.4 + (stain - 0.23) * 1.5;
+		float grit = clamp(0.66 + 0.98 * grain + 0.42 * stain, 0.68, 1.30);
+		float shoulder = 1.0 - smoothstep(0.1, 2.5, near_edge + broken);
+		ground = mix(ground, vec3(0.29, 0.246, 0.176) * grit, shoulder);
+		float wheel = 1.0 - smoothstep(0.18, 0.58, abs(abs(lateral) - 1.2 + broken * 0.19));
+		vec3 earth = vec3(0.215, 0.155, 0.103) * grit * (1.0 - wheel * 0.31);
+		ground = mix(ground, earth, 1.0 - smoothstep(-0.8, 0.65, road.z + broken));
+		vec3 gravel = vec3(0.265, 0.251, 0.213) * grit;
+		ground = mix(ground, gravel, 1.0 - smoothstep(-0.4, 0.45, road.y + 0.55 * broken));
+		vec3 asphalt = vec3(0.084, 0.083, 0.078) * grit;
+		float aa = max(fwidth(road.w), 0.02);
+		float stripe = 1.0 - smoothstep(0.065 - aa * 0.5, 0.065 + aa * 0.5, abs(road.w));
+		float line = 1.0 - smoothstep(0.025, 0.12 + aa * 0.38, abs(road.x + 0.44));
+		float paint = smoothstep(0.09, 0.34, grain) * smoothstep(0.2, 2.3, min(road.y, road.z));
+		asphalt = mix(asphalt, vec3(0.70, 0.53, 0.23), stripe * paint * (1.0 - smoothstep(-2.6, -1.0, road.x)));
+		asphalt = mix(asphalt, vec3(0.68, 0.63, 0.48), line * 0.66 * paint);
+		ground = mix(ground, asphalt, 1.0 - smoothstep(-0.18, 0.16, road.x + 0.19 * broken));
+	}
 	ALBEDO = ground;
 	vec3 face = normalize(cross(dFdx(view_position), dFdy(view_position)));
 	face *= dot(face, NORMAL) < 0.0 ? -1.0 : 1.0;

@@ -66,8 +66,8 @@ func sites_near_z(z: float, radius: float = 240.0) -> Array[Dictionary]:
 	if absf(z) <= radius + RegionPlanner.OPENING_RADIUS: sites.append(opening)
 	return sites
 
-func road_query(_x: float, _z: float) -> Dictionary:
-	return NO_ROAD
+func road_query(x: float, z: float) -> Dictionary:
+	return locations.nearest(Vector2(x, z))
 
 func surface_weights(sample: Dictionary) -> Vector2:
 	var mix: RegionPlanner.Blend = sample.mix
@@ -151,13 +151,23 @@ func terrain(p: Vector2) -> Dictionary:
 func surface(x: float, z: float) -> Dictionary:
 	var sample := terrain(Vector2(x, z))
 	var key := tiles.at(Vector3(x, 0, z), profile)
+	var road := road_query(x, z)
+	sample.road = road
+	if road.distance < OpenRoad.FADE:
+		var flat: float = road.width * 0.5 + 4.5
+		var blend := 1.0 - smoothstep(flat, OpenRoad.FADE, road.distance)
+		blend *= smoothstep(0, 8.0, sample.clearance)
+		sample.height = lerpf(sample.height, road.height, blend)
+		sample.river_bank *= 1.0 - blend
+		sample.water_height = RIVER_LEVEL if sample.height < RIVER_LEVEL else -INF
+		sample.reserved = sample.reserved or road.distance < flat
 	for site in locations.touching(key):
 		if site.access == PoiDefinition.Access.FIXED and sample.clearance >= 15.0: continue
 		var grade := site.grade_at(Vector2(x, z), self, sample.height)
 		if grade.y <= 0: continue
 		sample.height = lerpf(sample.height, grade.x, grade.y)
 		sample.occupied = sample.occupied or grade.z > 0
-		sample.reserved = sample.occupied
+		sample.reserved = sample.reserved or sample.occupied
 		if site.access in [PoiDefinition.Access.SPUR, PoiDefinition.Access.ROADSIDE]: sample.gravel = grade.y
 		break
 	var plan := details(key)
@@ -166,13 +176,12 @@ func surface(x: float, z: float) -> Dictionary:
 		if not patch.is_empty():
 			sample.height = patch.height
 			sample.occupied = sample.occupied or patch.reserved
-			sample.reserved = sample.occupied
+			sample.reserved = sample.reserved or sample.occupied
 			sample.river_bank = maxf(sample.river_bank, patch.bank)
 			sample.water_height = maxf(sample.water_height, patch.water_height)
 	return sample
 
 ## One bounded candidate. Its entire grading radius stays in this tile.
-## No roadside traces until there is a road network.
 func details(key: Vector2i) -> Dictionary:
 	if _details.has(key): return _details[key]
 	var plan := _plan_details(key)
@@ -197,6 +206,7 @@ func _plan_details(key: Vector2i) -> Dictionary:
 	var reach := radius * 1.35 + 14.0 if pond else radius
 	for site in locations.touching(key):
 		if site.distance_to(p) < reach + SitePlan.FADE: return {}
+	if locations.near_road(p, reach + OpenRoad.FADE): return {}
 	if sample.clearance < reach + 8.0 or sample.valley < 72.0: return {}
 	var low: float = sample.height
 	var high := low
