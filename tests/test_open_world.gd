@@ -15,6 +15,7 @@ func run() -> void:
 	_bounds()
 	_rebuild()
 	_seams()
+	_check_cutout_sightline()
 	await _understory()
 	await _drive(preload("res://tests/playgrounds/grid_streaming_playground.gd").OPEN_START)
 	if "--motion" in OS.get_cmdline_user_args():
@@ -148,6 +149,28 @@ func _seams() -> void:
 			props += 1
 			check(tiles.at(p, world.profile) == key, "Scatter remains on its own tile")
 	check(props > 0, "Scenery is present")
+
+func _check_cutout_sightline() -> void:
+	const Sight := preload("res://tests/support/terrain_sightlines.gd")
+	var mask := Image.create(2, 1, false, Image.FORMAT_RGBA8)
+	mask.set_pixel(0, 0, Color.TRANSPARENT)
+	mask.set_pixel(1, 0, Color.WHITE)
+	var faces := TriangleMesh.new()
+	var vertices := PackedVector3Array()
+	var uv := PackedVector2Array()
+	for depth in [-1.0, -2.0]:
+		vertices.append_array([Vector3(-1, -1, depth), Vector3(1, -1, depth), Vector3(0, 1, depth)])
+		for corner in 3: uv.append(Vector2(0.25 if depth == -1.0 else 0.75, 0.5))
+	faces.create_from_faces(vertices)
+	var ends := PackedVector3Array()
+	var distances: Array[float] = []
+	for ray in Sight.RAYS:
+		ends.append(Vector3.FORWARD * 3.0)
+		distances.append(3.0)
+	var surface := {"vertices": vertices, "uv": uv, "image": mask, "cutout": 0.5}
+	Sight._trace(faces, Transform3D.IDENTITY, AABB(Vector3(-1, -1, -2), Vector3(2, 2, 1)),
+		Vector3.ZERO, ends, distances, surface)
+	check(is_equal_approx(distances[0], 2.0), "A ray passes through a transparent leaf gap to the next opaque surface")
 
 func _understory() -> void:
 	var world := OpenWorldField.new(42)

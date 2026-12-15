@@ -168,7 +168,9 @@ The [Open scene](../../tests/playgrounds/grid_streaming_playground.tscn) uses [O
 
 [ForestMeshes](../../world/terrain/forest_meshes.gd) caches four conifers, two bare snags and two hardwoods. A private seed per mesh keeps branch detail independent of tree placement. Both terrain modes scale the same meshes by planned width and height. Each tree has one wood surface. Living trees have a second surface tagged `forest_foliage` for [TreeFall](../../world/terrain/tree_fall.gd). The multi-stemmed [woody shrub](../../world/terrain/flora_meshes.gd) stays on one surface and scatters as a whole.
 
-The cab sightline probe includes the folded foliage triangles and their gaps. The trunk and shrub colliders stay independent of the crown silhouette.
+[ForestTrunks](../../world/terrain/forest_trunks.gd) picks one of two cached meshes for each living species batch in a 48 m cell. The first choice uses 82 m from the camera to the center of the combined bounds. Beyond 88 m it reduces leaf detail and inside 76 m it restores it. A swap preserves the MultiMesh transforms, including the zero scale of a struck plant. Colliders remain independent of the canopy. Impacts use the full model even if the cell is distant.
+
+The [leaf shader](../../world/terrain/forest_leaf.gdshader) and [falling foliage](../../world/terrain/fallen_tree.gdshader) hide fragments inside the active driver's cabin. The chassis maps its shared cabin bounds to a unit box while its driver camera is active and clears the transform on exit. The [offline sightline probe](../../tests/support/terrain_sightlines.gd) tests cutouts on the active mesh. It excludes the cab and does not simulate pixel filtering.
 
 ### Knocking down scenery
 

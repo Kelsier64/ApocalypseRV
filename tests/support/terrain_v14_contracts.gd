@@ -42,6 +42,7 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 	_check_mist_clock(world, check)
 	await _check_streaming_mist_clock(world, check)
 	_check_forest_culling(world, check)
+	_check_forest_detail(world, check)
 	_check_completed_scenery(check)
 	ATMOSPHERE_CONTRACTS.run(world, check)
 	await _check_forest_rebuild(tree, world, check)
@@ -621,6 +622,42 @@ static func _check_forest_plans(field: WorldField, world: Node3D, check: Callabl
 	chunk.queue_free()
 	other.queue_free()
 
+static func _check_forest_detail(world: Node3D, check: Callable) -> void:
+	for kind in 8:
+		var full := ForestMeshes.tree(kind)
+		var reduced := ForestMeshes.tree(kind, true)
+		if kind in [4, 5]:
+			check.call(full == reduced, "Bare snags share one mesh at all distances")
+			continue
+		check.call(reduced == ForestMeshes.tree(kind, true) and reduced.get_faces().size() < full.get_faces().size(),
+			"Living tree %d has a smaller cached distant mesh" % kind)
+		check.call(reduced.surface_get_material(1) == full.surface_get_material(1)
+			and TreeFall._is_foliage(reduced.surface_get_material(1)), "Both levels share cutout foliage for kind %d" % kind)
+	var shrub := FloraMeshes.ground(FloraMeshes.WOODY_SHRUB)
+	var distant := FloraMeshes.ground(FloraMeshes.WOODY_SHRUB, true)
+	check.call(shrub.get_surface_count() == 1 and distant.get_faces().size() < shrub.get_faces().size(),
+		"Brush retains a single surface and reduces leaf detail at range")
+	var body := ForestTrunks.new()
+	world.add_child(body)
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = shrub
+	batch.instance_count = 1
+	var center := Vector3(205, 7, -215)
+	body.track_detail(batch, center, distant)
+	var edge := center + Vector3.RIGHT * ForestTrunks.DETAIL_DISTANCE
+	var step := Vector3.RIGHT * (ForestTrunks.DETAIL_MARGIN + 2.0)
+	body.update_detail(center)
+	body.update_detail(edge)
+	check.call(batch.mesh == shrub, "Approaching the threshold from inside keeps full foliage")
+	body.update_detail(edge + step)
+	check.call(batch.mesh == distant, "Leaving the outer margin switches to reduced foliage")
+	body.update_detail(edge)
+	check.call(batch.mesh == distant, "Returning to the same threshold keeps the distant mesh")
+	body.update_detail(edge - step)
+	check.call(batch.mesh == shrub, "Crossing the inner margin restores full foliage")
+	body.free()
+
 static func _forest_snapshot(body: ForestTrunks) -> Dictionary:
 	var result: Dictionary = {}
 	for shape: CollisionShape3D in body.get_children():
@@ -719,10 +756,17 @@ static func _check_forest_rebuild(tree: SceneTree, world: Node3D, check: Callabl
 		var shrub_id: String = struck.get_meta("tree_id")
 		var point: Vector3 = struck.get_meta("tree_point")
 		var visual: Dictionary = shrub_body.visuals[point]
+		shrub_body.set_process(false)
+		shrub_body.update_detail(point + Vector3.RIGHT * (ForestTrunks.DETAIL_DISTANCE * 3.0))
+		check.call(visual.node.multimesh.mesh == FloraMeshes.ground(FloraMeshes.WOODY_SHRUB, true),
+			"Distant brush uses the reduced mesh before an impact")
 		var shape_index := 0
 		check.call(shrub_body.vehicle_tree_impact(shape_index, Vector3.FORWARD * 8.0) and not shrub_body.vehicle_tree_impact(shape_index, Vector3.FORWARD * 8.0),
 			"v20 a shrub accepts only one impact before its collider is disabled")
 		await tree.process_frame
+		shrub_body.update_detail(point)
+		check.call(visual.node.multimesh.mesh == FloraMeshes.ground(FloraMeshes.WOODY_SHRUB),
+			"The original brush batch can return to full detail after an impact")
 		var debris := chunk.get_node_or_null("TreeDebris")
 		var effect := debris.get_child(0) as TreeFall if debris != null else null
 		check.call(struck.disabled and not neighbour.disabled and effect != null and effect.leaf_pieces.size() > 1 and effect.wood_bodies.is_empty(),

@@ -38,7 +38,7 @@ const ROAD_DB := -6.0
 const WIND_DB := -13.0
 const SURFACE_FADE_SECONDS := 0.35
 # Chassis-local volume bounded by the finished floor, side panels and ceiling.
-const CABIN := AABB(Vector3(-1.82, 0.42, -5.90), Vector3(3.64, 2.16, 11.80))
+const CABIN := Chassis.CABIN
 const HULL_SLOTS := ["front", "rear", "left_0", "left_1", "left_2", "right_0",
 	"right_1", "right_2", "roof_0", "roof_1", "roof_2"]
 var engine_cue: AudioStreamPlayer3D

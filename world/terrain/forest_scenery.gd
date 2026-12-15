@@ -78,7 +78,7 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 					if not _add_brush(chunk, shrub_body, shrub_shape, pose, index): continue
 				shrubs[kind].append(pose)
 	for kind in range(5):
-		var instances := batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), shrubs[kind])
+		var instances := batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), shrubs[kind], shrub_body, FloraMeshes.ground(kind, true))
 		if kind == FloraMeshes.WOODY_SHRUB: shrub_body.visuals = instances
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
 	chunk.add_child(body)
@@ -118,7 +118,7 @@ static func build_brush(chunk: ChunkGenerator, planned: Array[Transform3D], grad
 		if _add_brush(chunk, body, box, planned[i], i): poses.append(planned[i])
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
 	var kind := FloraMeshes.WOODY_SHRUB
-	body.visuals = batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), poses)
+	body.visuals = batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), poses, body, FloraMeshes.ground(kind, true))
 	chunk.add_child(body)
 
 static func build_trees(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: bool) -> void:
@@ -141,13 +141,14 @@ static func _trunks(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: 
 		chunk.decoration_positions.append(tree.point)
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
 	for kind in range(8):
-		body.visuals.merge(batch(chunk, "ForestTree%d" % kind, ForestMeshes.tree(kind), tree_poses[kind]))
+		body.visuals.merge(batch(chunk, "ForestTree%d" % kind, ForestMeshes.tree(kind), tree_poses[kind], body, ForestMeshes.tree(kind, true)))
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
 	return body
 
-static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array) -> Dictionary:
+static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array, body: ForestTrunks = null, reduced: Mesh = null) -> Dictionary:
 	var instances := {}
 	if poses.is_empty(): return instances
+	if body == null or reduced == null: reduced = mesh
 	# Cull local cells rather than rendering the entire 900 m band at once.
 	var cells: Dictionary = {}
 	for pose: Transform3D in poses:
@@ -156,25 +157,29 @@ static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array) -> Di
 		cells[cell].append(pose)
 	for cell: Vector2i in cells:
 		var origin := Vector3(cell.x * 48.0 + 24, 0, cell.y * 48.0 + 24)
-		instances.merge(_cell(parent, title, mesh, cells[cell], origin, cell))
+		instances.merge(_cell(parent, title, mesh, cells[cell], origin, cell, body, reduced))
 	return instances
 
-static func _cell(parent: Node3D, title: String, mesh: Mesh, poses: Array, origin: Vector3, cell: Vector2i) -> Dictionary:
+static func _cell(parent: Node3D, title: String, mesh: Mesh, poses: Array, origin: Vector3, cell: Vector2i, body: ForestTrunks, reduced: Mesh) -> Dictionary:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh
 	multi.instance_count = poses.size()
 	var terrain_mist: bool = parent is ChunkGenerator
-	var mesh_bounds := mesh.get_aabb()
+	# Neither culling nor the distance test may move when the mesh changes.
+	var mesh_bounds := mesh.get_aabb().merge(reduced.get_aabb())
 	var bounds := AABB()
 	for i in range(poses.size()):
 		var pose: Transform3D = poses[i]
 		pose.origin -= origin
 		multi.set_instance_transform(i, pose)
-		if terrain_mist:
+		if terrain_mist or mesh != reduced:
 			var instance_bounds := pose * mesh_bounds
 			bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
-	if terrain_mist: multi.custom_aabb = bounds
+	if terrain_mist or mesh != reduced: multi.custom_aabb = bounds
+	if mesh != reduced:
+		multi.set_meta("full_detail", mesh)
+		body.track_detail(multi, origin + bounds.get_center(), reduced)
 	var node := MultiMeshInstance3D.new()
 	node.name = "%s_%d_%d" % [title, cell.x, cell.y]
 	node.position = origin

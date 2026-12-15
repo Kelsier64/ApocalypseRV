@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+global uniform mat4 world_to_cabin;
+uniform bool foliage = false;
+varying vec3 cabin;
 uniform sampler2D surface_texture : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform bool use_vertex_color = true;
@@ -15,10 +18,12 @@ void vertex() {
 	float ground = ground_origin.y + dot(world.xz - ground_origin.xz, fall_direction.xz) * ground_slope;
 	// Settled leaf clusters form a thin layer above sampled terrain.
 	world.y = mix(world.y, max(world.y, ground + 0.04), compression);
+	cabin = (world_to_cabin * vec4(world, 1.0)).xyz;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
 }
 
 void fragment() {
+	if (foliage && all(lessThan(abs(cabin), vec3(1.0)))) discard;
 	vec4 sample_color = texture(surface_texture, UV) * tint;
 	if (use_vertex_color) sample_color *= COLOR;
 	ALBEDO = sample_color.rgb;

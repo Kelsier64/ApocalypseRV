@@ -193,3 +193,10 @@ jolt_physics_3d/simulation/continuous_cd_max_penetration=0.1
 [rendering]
 
 renderer/rendering_method.mobile="gl_compatibility"
+
+[shader_globals]
+
+world_to_cabin={
+"type": "mat4",
+"value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 1)
+}

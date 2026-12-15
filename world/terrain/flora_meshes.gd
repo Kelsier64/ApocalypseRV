@@ -2,17 +2,20 @@ extends RefCounted
 class_name FloraMeshes
 ## Small native ground cover meshes.
 const WOODY_SHRUB := 4
+const DISTANT_SHRUB := -1
 static var cache: Dictionary = {}
 
-static func ground(kind: int) -> ArrayMesh:
+static func ground(kind: int, distant := false) -> ArrayMesh:
+	if kind == WOODY_SHRUB:
+		var key := DISTANT_SHRUB if distant else WOODY_SHRUB
+		if not cache.has(key): cache[key] = _shrub(distant)
+		return cache[key]
 	if cache.has(kind): return cache[kind]
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7014 + kind
-	if kind == WOODY_SHRUB:
-		_shrub(st, rng)
-	elif kind == 2:
+	if kind == 2:
 		for i in range(4):
 			var center := Vector3(rng.randf_range(-0.4, 0.4), 0.02, rng.randf_range(-0.4, 0.4))
 			var height := rng.randf_range(0.09, 0.24)
@@ -39,10 +42,6 @@ static func ground(kind: int) -> ArrayMesh:
 				ForestMeshes._bough(st, root + Vector3.UP * 0.14, tip, 0.15, color)
 	st.generate_normals()
 	var mesh := st.commit()
-	if kind == WOODY_SHRUB:
-		mesh.surface_set_material(0, ForestMeshes._material(ForestMeshes.Finish.LEAF))
-		cache[kind] = mesh
-		return mesh
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -52,19 +51,36 @@ static func ground(kind: int) -> ArrayMesh:
 	cache[kind] = mesh
 	return mesh
 
-static func _shrub(st: SurfaceTool, rng: RandomNumberGenerator) -> void:
-	var bark := Color("393126")
+static func _shrub(distant: bool) -> ArrayMesh:
+	var wood := SurfaceTool.new()
+	var leaf := SurfaceTool.new()
+	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+	leaf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7018
+	var bark := Color("352d24")
 	for i in 9:
 		var axis := ForestMeshes._direction(i * ForestMeshes.SPIRAL)
 		var height := rng.randf_range(0.49, 0.86) if i < 7 else rng.randf_range(0.86, 0.98)
 		var bend := axis * (0.28 - height * 0.13) + Vector3.UP * height * 0.46
-		ForestMeshes._tube(st, axis * 0.04, bend, 0.019, 0.012, bark, 3)
+		ForestMeshes._tube(wood, axis * 0.04, bend, 0.019, 0.012, bark, 3)
 		var tip := axis * (0.69 - height * 0.47) + Vector3.UP * height
-		ForestMeshes._tube(st, bend, tip, 0.014, 0.004, bark, 3)
-		var tint := Color("505f3e").lerp(Color("776c46"), rng.randf())
+		ForestMeshes._tube(wood, bend, tip, 0.014, 0.004, bark, 3)
+		var tint := Color("566443").lerp(Color("796c42"), rng.randf())
 		for j in 4:
 			var start := bend.lerp(tip, 0.10 + 0.29 * j)
 			var spread := axis.rotated(Vector3.UP, (1 if j % 2 else -1) * rng.randf_range(0.4, 1.85))
-			spread *= rng.randf_range(0.34, 0.49)
-			spread.y = rng.randf_range(-0.025, 0.24)
-			ForestMeshes._spray(st, start, spread, 0.31, 0.148, tint.darkened(0.30 - 0.09 * j), rng)
+			spread *= rng.randf_range(0.22, 0.36)
+			spread.y = rng.randf_range(-0.035, 0.17)
+			ForestMeshes._shoot_stem(leaf, start, start + spread, 0.006, bark)
+			ForestMeshes._fan(leaf, start, spread, tint.darkened(0.25 - 0.08 * j), rng, distant, true)
+	# Keep the entire shrub on one surface so TreeFall scatters it as one plant.
+	var stems := wood.commit_to_arrays()
+	for p: Vector3 in stems[Mesh.ARRAY_VERTEX]:
+		leaf.set_color(bark)
+		leaf.set_uv(Vector2(0.5, 0.975))
+		leaf.add_vertex(p)
+	leaf.generate_normals()
+	var mesh := leaf.commit()
+	mesh.surface_set_material(0, ForestMeshes._material(ForestMeshes.Finish.LEAF))
+	return mesh

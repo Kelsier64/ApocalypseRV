@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dsfpaj6ce0jj1"
-path="res://.godot/imported/bough.svg-53b2e2289602542e7721c41a68f41f37.ctex"
+uid="uid://bkr2ekex1qp7g"
+path="res://.godot/imported/leaves.png-39f8b1ad389c2a0cd876b04d968ad920.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/materials/outdoor/bough.svg"
-dest_files=["res://.godot/imported/bough.svg-53b2e2289602542e7721c41a68f41f37.ctex"]
+source_file="res://assets/materials/outdoor/leaves.png"
+dest_files=["res://.godot/imported/leaves.png-39f8b1ad389c2a0cd876b04d968ad920.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

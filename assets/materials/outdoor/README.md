@@ -1,5 +1,5 @@
-# Outdoor foliage
+# Forest cutouts
 
-The project uses two original, hand-authored SVG patterns. `bough.svg` follows the central vein of a conifer spray. `leaf_spray.svg` layers angular leaves on hardwoods and shrubs. [ForestMeshes](../../../world/terrain/forest_meshes.gd) maps the centre of each pattern to the ridge of the folded geometry. The silhouettes and gaps come from opaque triangles. Linear mipmap filtering softens the patterns at a distance.
+[ForestMeshes](../../../world/terrain/forest_meshes.gd) maps the four sprays in [needles.png](needles.png) onto tapered triangles. Hardwoods and shrubs use the four shoots in [leaves.png](leaves.png). A white band below the latter supplies solid stem color on the same foliage surface.
 
-Trunks and limbs use [bark](../style_sample/bark.svg) wrapped around each tapered segment.
+From the project root run `uv run scripts/agent/launch-godot.py -- --headless --script res://art_source/forest/bake.gd` to rebuild both strips from the [seeded drawing code](../../../art_source/forest/bake.gd). Run `uv run scripts/agent/launch-godot.py -- --headless --import` to refresh the mipmaps. The game loads the baked textures directly.
