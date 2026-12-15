@@ -1,7 +1,7 @@
 ---
 # Generated from .claude/skills/godot-playgrounds/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-playgrounds
-description: Build, convert, launch, and check ApocalypseRV Godot playgrounds (tests/playgrounds/, 測試場) for visual, audio, game-feel, and hands-on verification.
+description: Build, convert, launch, and check ApocalypseRV Godot playgrounds (tests/playgrounds/, 測試場) for visual, audio, game-feel, and hands-on verification. Also use when exporting ApocalypseRV videos for user review.
 ---
 
 # ApocalypseRV Playgrounds
@@ -21,6 +21,10 @@ description: Build, convert, launch, and check ApocalypseRV Godot playgrounds (t
 Load each affected scenario headless and exercise the changed Playground controls. Use an existing check or a temporary harness under `.godot/` with `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 -s res://.godot/<check>.gd`. Confirm the expected state and inspect the log for errors and warnings. Run the covering [game tests](../apocalypse-rv-tests/SKILL.md) if game code changed.
 
 For a fixed visual, use the scene's `--capture` mode with a renderer and open the relevant PNGs. When adding capture support, wait for two `RenderingServer.frame_post_draw` frames before saving each shot. Keep logs and captures under `.godot/`. Keep capture, scripted replay, and automated behavior checks such as `--headless-check` opt-in so the default entry remains playable. See the [launch and capture guide](../../../docs/guides/playgrounds.md#launch-and-capture).
+
+## Videos for user review
+
+Use English for all text visible in any ApocalypseRV video delivered to the user, including titles, subtitles, captions, labels, overlays, and UI shown in the footage. Check the exported video before sharing it.
 
 ## Launch for the user
 
