@@ -6,7 +6,7 @@ description: Maintain ApocalypseRV agent instructions, project skills, hooks, de
 # ApocalypseRV Harness Maintenance
 
 <!-- claude-only: layout -->
-Keep persistent Claude Code guidance in [CLAUDE.md](../../../CLAUDE.md), native hooks in `.claude/settings.json`, and the live Blender MCP configuration in `.mcp.json`. Keep project skills under `.claude/skills/`. Invoke them with `Skill` when the task calls for the workflow. Keep `lead`, `agy`, and `codex` as project skills.
+Keep persistent Claude Code guidance in [CLAUDE.md](../../../CLAUDE.md), native hooks in `.claude/settings.json`, and the live Blender MCP configuration in `.mcp.json`. Keep project skills under `.claude/skills/`. Invoke them with `Skill` when the task calls for the workflow. Keep `lead`, `agy`, `codex`, and `harness-review` as project skills. `harness-review` is manual only (`/harness-review`) and keeps its decisions in its own ledger.
 
 Follow [Claude delegation](../../../CLAUDE.md#delegation) for the `AskUserQuestion` decision card, the `codex` skill, and `start_session`. Read Codex guidance when shared changes or a delegated task depend on it.
 <!-- /claude-only -->
