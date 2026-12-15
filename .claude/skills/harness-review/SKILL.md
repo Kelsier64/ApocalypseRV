@@ -12,7 +12,7 @@ Focus for this run: $ARGUMENTS (empty means the whole harness).
 
 ## 1. Read the ledger
 
-Read [ledger.md](ledger.md): the date of the last review, the changelog range it covered, what it left unread, and every past proposal with its decision. Research only what changed since then, what the last run left unread (ledger header), plus the focus. On the first run (no last review), take the current docs as the baseline and the changelog of the last three months. Do not raise a rejected or adopted proposal again unless a new source or a measured problem changes the case; say what changed.
+Read [ledger.md](ledger.md): the date of the last review, the changelog range it covered, what it left unread, and every past proposal with its decision. Research the current docs, the focus, and only the last month of changes: what changed since the last review and what the last run left unread (ledger header), both cut off at one month back. On the first run (no last review), take the current docs as the baseline and the changelog of the last month. Do not raise a rejected or adopted proposal again unless a new source or a measured problem changes the case; say what changed.
 
 ## 2. Research in parallel
 
