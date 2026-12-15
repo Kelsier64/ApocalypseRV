@@ -3,7 +3,8 @@
 Read and updated by the [harness-review skill](SKILL.md). One row per proposal; keep each reason to one line.
 
 - Last review: 2026-12-15 (focus: hooks)
-- Claude Code version covered: 2.1.347 (changelog read 2.1.328 to 2.1.347 only; 2.1.2xx to 2.1.327 and Anthropic engineering posts not covered)
+- Changelog covered: 2.1.328 to 2.1.347
+- Left unread: changelog 2.1.2xx to 2.1.327 (2026-09-15 to 11-30), the last third of the hooks reference, Anthropic engineering posts
 
 | Date | Proposal | Decision | Reason |
 |---|---|---|---|
