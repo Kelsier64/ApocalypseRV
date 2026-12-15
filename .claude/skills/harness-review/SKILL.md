@@ -1,7 +1,6 @@
 ---
 name: harness-review
-description: Research official Anthropic and community guidance for Claude Code harnesses, audit this repository's harness against it, and propose prioritized improvements for the user to choose. Manual only.
-disable-model-invocation: true
+description: Research official Anthropic and community guidance for Claude Code harnesses, audit this repository's harness against it, and propose prioritized improvements for the user to choose. Run only when the user asks for a harness review, by /harness-review or in words; never on your own initiative, and not for routine harness edits (harness-maintenance) or discussion (lead).
 argument-hint: "[focus, e.g. hooks or skills]"
 ---
 
