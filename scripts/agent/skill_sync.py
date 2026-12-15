@@ -15,6 +15,8 @@ PAIRS = {
     "docs-maintenance": "apocalypse-rv-docs",
     "lead": "apocalypse-rv-lead",
 }
+# These two workflows use Codex-specific tools and have no shared body.
+NATIVE = {f"{CODEX}/apocalypse-rv-{name}/SKILL.md" for name in ("harness-review", "delegation")}
 INPUTS = (f"{CODEX}/", *(f"{CLAUDE}/{name}/" for name in PAIRS))
 TOOLS = {"scripts/agent/skill_sync.py", "scripts/agent/sync-skills.py"}
 MARKER = re.compile(r"<!-- (?:((?:claude|codex)-only): ([a-z0-9-]+)|/((?:claude|codex)-only)) -->")
@@ -122,7 +124,7 @@ def render_skills(paths, read):
 
 
 def differences(expected, paths, read):
-    actual = {path for path in paths if path.startswith(f"{CODEX}/")}
+    actual = {path for path in paths if path.startswith(f"{CODEX}/")} - NATIVE
     for path in sorted(expected.keys() | actual):
         if path not in actual:
             yield path, "missing"
@@ -139,4 +141,12 @@ def check_skills(paths, read):
                 for path, status in differences(render_skills(paths, read), paths, read)]
     if problems:
         problems.append(f"Run `{COMMAND}`, remove obsolete copies, and stage the results.")
+    for path in sorted(NATIVE):
+        if path not in paths:
+            problems.append(f"{path}: missing native Codex skill")
+            continue
+        name = PurePosixPath(path).parent.name
+        text = markdown(read, path)
+        if not re.match(rf"^---\nname: {name}\ndescription: \S[^\n]*\n---\n\s*\S", text):
+            problems.append(f"{path}: expected name {name}, one-line description and instructions")
     return problems

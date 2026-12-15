@@ -6,10 +6,12 @@ description: Maintain ApocalypseRV agent instructions, project skills, hooks, de
 # ApocalypseRV Harness Maintenance
 
 <!-- claude-only: layout -->
-Keep persistent Claude Code guidance in [CLAUDE.md](../../../CLAUDE.md), native hooks in `.claude/settings.json`, and the live Blender MCP configuration in `.mcp.json`. Keep project skills under `.claude/skills/`. Invoke them with `Skill` when the task calls for the workflow. Keep `lead`, `agy`, `codex`, and `harness-review` as project skills. `harness-review` runs only when the user asks for it (`/harness-review` or in words) and keeps its decisions in its own ledger.
+Keep persistent Claude Code guidance in [CLAUDE.md](../../../CLAUDE.md), native hooks in `.claude/settings.json`, and the live Blender MCP configuration in `.mcp.json`. Keep project skills under `.claude/skills/`. Invoke them with `Skill` when the task calls for the workflow. Keep `lead`, `agy`, `codex`, and `harness-review` as project skills. `harness-review` runs only when the user asks for it (`/harness-review` or in words) and records decisions in the shared ledger.
 
 Follow [Claude delegation](../../../CLAUDE.md#delegation) for the `AskUserQuestion` decision card, the `codex` skill, and `start_session`. Read Codex guidance when shared changes or a delegated task depend on it.
 <!-- /claude-only -->
+
+The [review ledger](../../../.claude/skills/harness-review/ledger.md) is shared. The two Codex-native workflows in `NATIVE` in [skill_sync.py](../../../scripts/agent/skill_sync.py) are edited under `.codex/skills/`. The sync check validates their presence and metadata. All other Codex skill files must come from the generator.
 
 ## Edit paired skills
 

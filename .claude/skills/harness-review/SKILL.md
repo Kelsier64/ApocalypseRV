@@ -12,7 +12,7 @@ Focus for this run: $ARGUMENTS (empty means the whole harness).
 
 ## 1. Read the ledger
 
-Read [ledger.md](ledger.md): the date of the last review, the changelog range it covered, what it left unread, and every past proposal with its decision. Research the current docs, the focus, and only the last month of changes: what changed since the last review and what the last run left unread (ledger header), both cut off at one month back. On the first run (no last review), take the current docs as the baseline and the changelog of the last month. Do not raise a rejected or adopted proposal again unless a new source or a measured problem changes the case; say what changed.
+Read [ledger.md](ledger.md). Use the Claude coverage entry for the research window. Check Claude and Both decisions and any Codex findings that affect shared tools. Research the current docs, the focus, and only the last month of changes: what changed since the last review and what the last run left unread (ledger header), both cut off at one month back. On the first run (no last review), take the current docs as the baseline and the changelog of the last month. Do not raise a rejected or adopted proposal again unless a new source or a measured problem changes the case; say what changed.
 
 ## 2. Research, then audit the instructions
 
@@ -44,4 +44,4 @@ Then one line listing the findings you checked and dropped, with the reason, and
 
 ## 5. Apply and record
 
-Apply the adopted proposals with the harness-maintenance skill, routed by [CLAUDE.md Delegation](../../../CLAUDE.md#delegation); a large change gets the usual worktree card. Update the ledger: the date, the changelog range the research covered and what it left unread, each proposal as adopted, rejected or deferred, and each finding dropped in the audit (Dropped in audit) so later runs skip it, all with one-line reasons. Commit and push per [CLAUDE.md Git](../../../CLAUDE.md#git).
+Apply the adopted proposals with the harness-maintenance skill, routed by [CLAUDE.md Delegation](../../../CLAUDE.md#delegation); a large change gets the usual worktree card. Update only the Claude coverage entry and append rows scoped to Claude or Both. Include the date, the changelog range the research covered and what it left unread, each proposal as adopted, rejected or deferred, and each finding dropped in the audit (Dropped in audit) so later runs skip it, all with one-line reasons. Commit and push per [CLAUDE.md Git](../../../CLAUDE.md#git).

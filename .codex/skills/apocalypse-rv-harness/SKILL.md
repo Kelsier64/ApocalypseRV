@@ -6,9 +6,11 @@ description: Maintain ApocalypseRV agent instructions, project skills, hooks, de
 
 # ApocalypseRV Harness Maintenance
 
-Keep persistent Codex guidance in [AGENTS.md](../../../AGENTS.md), tool settings in `.codex/config.toml`, and generated skills in `.codex/skills/`. Open Claude's entry point and settings when a shared change affects them.
+Keep persistent Codex guidance in [AGENTS.md](../../../AGENTS.md), tool settings in `.codex/config.toml`, and project skills in `.codex/skills/`. Open Claude's entry point and settings when a shared change affects them.
 
 For a delegated write run, pass the user's choice as `--landing main` or `--landing pr` to [codex-task.py](../../../scripts/agent/codex-task.py). Resume with the same topic, session ID, and landing choice. The wrapper checks the per-session record in the topic worktree's ignored `.godot/` directory. Start a fresh run with the explicit landing choice if the record is unavailable. After modifying the wrapper, run `uv run scripts/agent/codex-task.tests.py` for offline coverage of its instructions and resume validation.
+
+The [review ledger](../../../.claude/skills/harness-review/ledger.md) is shared. The two Codex-native workflows in `NATIVE` in [skill_sync.py](../../../scripts/agent/skill_sync.py) are edited under `.codex/skills/`. The sync check validates their presence and metadata. All other Codex skill files must come from the generator.
 
 ## Edit paired skills
 

@@ -11,7 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
-from skill_sync import CLAUDE, CODEX, PAIRS, render_skills
+from skill_sync import CLAUDE, CODEX, NATIVE, PAIRS, render_skills
 from tooling import ROOT, git, read_json, utf8_console
 
 
@@ -171,6 +171,8 @@ class HookTests(unittest.TestCase):
         sources = {f"{CLAUDE}/{old}/SKILL.md": f"---\nname: {old}\ndescription: Fixture\n---\n\nShared text.\n".encode()
                    for old in PAIRS}
         sources[f"{CLAUDE}/comfyui-image-to-3d/references/profile.md"] = b"# Profile\n"
+        for path in NATIVE:
+            sources[path] = f"---\nname: {Path(path).parent.name}\ndescription: Native skill\n---\n\nNative body.\n".encode()
         for name, content in (sources | render_skills(sources, sources.__getitem__)).items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)

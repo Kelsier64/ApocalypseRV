@@ -1,6 +1,6 @@
 # ApocalypseRV Codex Guide
 
-ApocalypseRV is a first-person survival prototype in Godot. The main scene is `world/main_world.tscn`. Keep project guidance in this file and Codex configuration in `.codex/`. Load the generated workflows from `.codex/skills/`. To edit a paired skill, use its canonical file under `.claude/skills/` and run `uv run scripts/agent/sync-skills.py`. The generated notice names the source. Exclude `CLAUDE.md`, `.claude/`, and `.mcp.json` from routine reads and searches. Open the canonical files for skill maintenance and the other harness files for shared changes that affect them.
+ApocalypseRV is a first-person survival prototype in Godot. The main scene is `world/main_world.tscn`. Keep project guidance in this file and Codex configuration in `.codex/`. Load workflows from `.codex/skills/`. Edit the native review and delegation skills there. To edit a paired skill, use its canonical file under `.claude/skills/` and run `uv run scripts/agent/sync-skills.py`. The generated notice names the source. Exclude `CLAUDE.md`, `.claude/`, and `.mcp.json` from routine reads and searches. Open the canonical files for skill maintenance and the other harness files for reviews and shared changes that affect them.
 
 ## Start here
 
@@ -22,6 +22,7 @@ ApocalypseRV is a first-person survival prototype in Godot. The main scene is `w
 ## Discuss and decide
 
 - For game design, architecture, the harness, tools or process, use the `apocalypse-rv-lead` skill. Do not implement until the design is settled.
+- Use [harness review](.codex/skills/apocalypse-rv-harness-review/SKILL.md) only for a requested review. For explicitly requested delegation, use [delegation](.codex/skills/apocalypse-rv-delegation/SKILL.md). Neither skill authorizes additional agents on its own.
 - Write settled decisions back in the same change: design intent in `GDD.md`, contracts in the matching `docs/systems/` file, deferred or unplayed work in `docs/plans/README.md`.
 
 ## Work and verify

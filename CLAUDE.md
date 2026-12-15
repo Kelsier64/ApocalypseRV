@@ -23,7 +23,7 @@ Docs lag behind code. [docs/README.md](docs/README.md) is the index: `GDD.md` ho
 | `assets/`, `art_source/` | Runtime art; editable sources and build inputs |
 | `tests/`, `scripts/` | Automated tests, fixtures, manual playgrounds; runner, builders, agent tools |
 | `docs/` | System docs, guides, plans and reference material; index in `docs/README.md` |
-| `.claude/`, `.codex/` | Canonical Claude skills and hooks, generated Codex skills and Codex settings |
+| `.claude/`, `.codex/` | Canonical Claude skills and hooks, paired and native Codex skills and Codex settings |
 
 `.mcp.json` configures the Blender MCP server for Claude.
 
