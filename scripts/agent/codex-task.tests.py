@@ -7,6 +7,7 @@ import json
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
@@ -30,6 +31,7 @@ class CodexTaskTests(unittest.TestCase):
         self.sessions = self.fixture / "sessions"
         self.sessions.mkdir()
         self.cli_calls = []
+        self.rollout_events = []
 
     def run_task(self, name, *options, error=None):
         out = self.fixture / name
@@ -40,6 +42,11 @@ class CodexTaskTests(unittest.TestCase):
             self.assertIn(self.brief.read_bytes(), stdin.read())
             Path(command[command.index("-o") + 1]).write_text("fake Codex answer", encoding="utf-8")
             stdout.write(f"session id: {self.identifier}\ntokens used\n123\n".encode())
+            if self.rollout_events:
+                now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                with (self.sessions / f"rollout-fixture-{self.identifier}.jsonl").open("a", encoding="utf-8") as log:
+                    for event in self.rollout_events:
+                        log.write(json.dumps({"timestamp": now, **event}) + "\n")
             return subprocess.CompletedProcess(command, 0)
 
         with (patch.object(task, "find_tool", side_effect=lambda name, **kwargs: self.godot if name == "godot" else "codex"),
@@ -57,6 +64,7 @@ class CodexTaskTests(unittest.TestCase):
             return ""
         self.assertEqual(code, 0, stderr.getvalue())
         self.assertIn("fake Codex answer", output.getvalue())
+        self.output = output.getvalue()
         return (out / "brief-sent.md").read_text(encoding="utf-8")
 
     def worktree(self, topic):
@@ -106,6 +114,25 @@ class CodexTaskTests(unittest.TestCase):
             json.dumps({"payload": {"info": {"total_token_usage": usage}}}) + "\n", encoding="utf-8")
         self.run_task("over-limit", *options, "--resume", self.identifier, error="150,001 tokens")
         self.run_task("forced", *options, "--resume", self.identifier, "--force-resume")
+
+    def test_usage_report(self):
+        self.run_task("no-log", "--mode", "read")
+        self.assertIn("usage: no session log", self.output)
+
+        def tokens(total, cached, output, five_hour, weekly):
+            return {"type": "event_msg", "payload": {"type": "token_count", "info": {"total_token_usage": {
+                "input_tokens": total, "cached_input_tokens": cached, "output_tokens": output}},
+                "rate_limits": {"primary": {"used_percent": five_hour, "resets_at": 1_000_000},
+                                "secondary": {"used_percent": weekly, "resets_at": 2_000_000}}}}
+
+        earlier = {"timestamp": "2026-01-01T00:00:00Z", **tokens(1_000_000, 900_000, 50_000, 1, 1)}
+        (self.sessions / f"rollout-fixture-{self.identifier}.jsonl").write_text(json.dumps(earlier) + "\n", encoding="utf-8")
+        # This run adds 300k uncached, 2.7M cached and 30k output tokens: 117 Astra credits, a third on the plan.
+        self.rollout_events = [{"type": "turn_context", "payload": {"model": "gpt-6.3-astra"}},
+                               tokens(2_000_000, 1_800_000, 60_000, 10, 2),
+                               tokens(4_000_000, 3_600_000, 80_000, 14, 3)]
+        self.run_task("astra", "--mode", "read")
+        self.assertIn("usage: ~39.0 plan credits, 5h limit 10% -> 14%, weekly limit 2% -> 3%", self.output)
 
 
 if __name__ == "__main__":
