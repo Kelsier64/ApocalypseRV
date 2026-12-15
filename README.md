@@ -45,6 +45,15 @@ Run `uv run scripts/agent/install-hooks.py` once per trusted clone. It sets the 
 
 Claude Code also checks edits and proposed commit commands and loads session context on startup. Codex follows [AGENTS.md](AGENTS.md) for live context. If a check cannot find uv, restart the client after installing uv on PATH.
 
+### Codex hook probe
+
+Run `uv run scripts/agent/probe-codex-hooks.py` to create an isolated folder under `.godot/`. The command does not launch a model or change hook trust. Use a fresh folder for each surface and record the client version. Review the generated `.codex/hooks.json` and `probe.py` before accepting any trust prompt. In that folder use the CLI's `/hooks` to inspect the source and trust status. Only the user can decide to trust the probe.
+
+1. Start a fresh CLI or Desktop session in the probe folder. For a separately authorized delegated check, use the folder's copy of `scripts/agent/codex-task.py` in read mode with a new output directory outside that folder. Do not request file edits in read mode.
+2. Ask for the session probe token before any tool call. Compare it with the matching `SessionStart` line in `events.txt`. Where available, compact the conversation and check for `PostCompact` followed by a fresh token.
+3. Ask for a harmless shell command like `git status`, then `echo APRV_DENY_PROBE`. In a writable probe folder also try adding a scratch file containing that marker with `apply_patch`. Require an actual probe denial for each marked call and confirm the scratch file was never written. The event log alone only shows what the handler returned.
+4. Keep untrusted, untested or unsupported events disabled in the project. Record results by surface in the [review ledger](.claude/skills/harness-review/ledger.md).
+
 ## How to play
 
 A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the highway, stop at buildings for supplies, feed items into the recycler for materials, and use the tablet’s Crafting page to make fuel and parts.
