@@ -45,20 +45,9 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 	await TreeFall.prepare(chunk)
 	if not is_instance_valid(chunk) or not chunk.is_inside_tree(): return
 	for band in [chunk.band, chunk.band - 1, chunk.band + 1]: await prepare(chunk, band, gradual)
-	var tree_poses: Array = [[], [], [], [], [], [], [], []]
-	var shrubs: Array = [[], [], [], [], []]
-	var body := ForestTrunks.new()
-	body.name = "ForestTrunks"
 	var planned := trees(chunk.field, chunk.band)
-	for i in range(planned.size()):
-		var tree: Dictionary = planned[i]
-		var tree_id := TreeImpact.forest_id(chunk.key, i)
-		if chunk.field.destroyed_trees.has(tree_id): continue
-		var kind: int = tree.mesh_kind
-		tree_poses[kind].append(Transform3D(Basis(Vector3.UP, tree.angle).scaled(Vector3(tree.width, tree.height, tree.width)), tree.point))
-		body.add_trunk(tree.point, tree.height, tree_id)
-		chunk.decoration_positions.append(tree.point)
-		if gradual and chunk.slice_exhausted(): await chunk._pause()
+	var body := await _trunks(chunk, planned, gradual)
+	var shrubs: Array = [[], [], [], [], []]
 	# Grass, reeds, scree and ferns are ScatterCatalog layers. Only the roadside
 	# screens stay here: their woody shrubs are destructible and carry saved IDs.
 	# Keep the foreground layered: tall trunks alone expose the whole valley.
@@ -100,9 +89,6 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 					shape.set_meta("tree_point", point)
 					shrub_body.add_child(shape)
 				shrubs[kind].append(pose)
-	for kind in range(8):
-		body.visuals.merge(batch(chunk, "ForestTree%d" % kind, ForestMeshes.tree(kind), tree_poses[kind]))
-		if gradual and chunk.slice_exhausted(): await chunk._pause()
 	for kind in range(5):
 		var instances := batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), shrubs[kind])
 		if kind == FloraMeshes.WOODY_SHRUB: shrub_body.visuals = instances
@@ -110,6 +96,30 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 	chunk.add_child(body)
 	chunk.add_child(shrub_body)
 	print("FOREST v14 band=%d trees=%d screens=%d" % [chunk.band, planned.size(), shrubs[1].size() + shrubs[4].size()])
+
+static func build_trees(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: bool) -> void:
+	await TreeFall.prepare(chunk)
+	if not is_instance_valid(chunk) or not chunk.is_inside_tree(): return
+	var body := await _trunks(chunk, planned, gradual)
+	chunk.add_child(body)
+
+static func _trunks(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: bool) -> ForestTrunks:
+	var tree_poses: Array = [[], [], [], [], [], [], [], []]
+	var body := ForestTrunks.new()
+	body.name = "ForestTrunks"
+	for i in range(planned.size()):
+		var tree: Dictionary = planned[i]
+		var tree_id := TreeImpact.forest_id(chunk.key, i)
+		if chunk.field.destroyed_trees.has(tree_id): continue
+		var kind: int = tree.mesh_kind
+		tree_poses[kind].append(Transform3D(Basis(Vector3.UP, tree.angle).scaled(Vector3(tree.width, tree.height, tree.width)), tree.point))
+		body.add_trunk(tree.point, tree.height, tree_id)
+		chunk.decoration_positions.append(tree.point)
+		if gradual and chunk.slice_exhausted(): await chunk._pause()
+	for kind in range(8):
+		body.visuals.merge(batch(chunk, "ForestTree%d" % kind, ForestMeshes.tree(kind), tree_poses[kind]))
+		if gradual and chunk.slice_exhausted(): await chunk._pause()
+	return body
 
 static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array) -> Dictionary:
 	var instances := {}

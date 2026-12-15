@@ -63,6 +63,9 @@ func merge_surface_plans(other: WorldField) -> void:
 	landforms.merge_surface_plans(other.landforms)
 	features.merge_surface_plans(other.features)
 
+func surface_weights(sample: Dictionary) -> Vector2:
+	return landforms.material_weights(sample.appearance)
+
 func raw_height(x: float, z: float) -> float:
 	return landforms.height(x, z, road_query(x, z))
 

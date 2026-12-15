@@ -47,9 +47,9 @@ class TestChunk extends ChunkGenerator:
 		if gradual:
 			var sampler := TestField.new(field.world_seed, field.profile)
 			sampler.flat = (field as TestField).flat
-			ground = await _await_worker(_start_worker(get_tree(), _sample_ground.bind(sampler, rect, sites), "Grid ground"))
+			ground = await _await_worker(_start_worker(get_tree(), _sample_ground.bind(sampler, rect, sites, true), "Grid ground"))
 		else:
-			ground = _sample_ground(field, rect, sites)
+			ground = _sample_ground(field, rect, sites, true)
 		await _build_ground(gradual, ground)
 		if not (field as TestField).flat:
 			var trees := _seam_trees(key)

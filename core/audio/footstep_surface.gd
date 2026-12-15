@@ -50,7 +50,7 @@ static func ground(field: WorldField, point: Vector3, normal := Vector3.UP) -> K
 	if float(road.distance) < edge + SHOULDER: return Kind.GRAVEL
 	if float(sample.gravel) > GRAVEL_WEIGHT: return Kind.GRAVEL
 	if float(sample.track) < TRACK_DIRT: return Kind.DIRT
-	var rock := field.landforms.material_weights(sample.appearance).x
+	var rock := field.surface_weights(sample).x
 	if normal.y < BARE_NORMAL_Y or rock > BARE_ROCK: return Kind.DIRT
 	return Kind.GRASS
 

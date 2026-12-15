@@ -146,6 +146,9 @@ func flora_weights(x: float, z: float) -> Vector3:
 func tree_choice(x: float, z: float, roll: float) -> int:
 	var a := appearance_at(-z)
 	var kind := int(a.y) if roll < a.z else int(a.x)
+	return tree_for_kind(kind, roll)
+
+static func tree_for_kind(kind: int, roll: float) -> int:
 	var r := fposmod(roll * 7.39 + 0.17, 1.0)
 	match kind:
 		0: return 6 if r < 0.70 else 7

@@ -113,6 +113,32 @@ func slider(text: String, minimum: float, maximum: float, step: float, value: fl
 			changed.call(next)))
 
 
+static func valid_coordinate(value: String) -> bool:
+	return value.is_valid_float() and is_finite(value.to_float()) and absf(value.to_float()) <= 1000000
+
+## Enter signed world coordinates without quantising them to slider steps.
+func coordinates(value: Vector2, go: Callable) -> void:
+	_rows.append(func(page: VBoxContainer):
+		var row := _labelled_row(page, "World X / Z (m)")
+		var fields: Array[LineEdit] = []
+		for axis in 2:
+			var edit := LineEdit.new()
+			edit.text = str(value[axis])
+			edit.custom_minimum_size.x = 104
+			edit.max_length = 14
+			fields.append(edit)
+			row.add_child(edit)
+		var jump := Button.new()
+		jump.text = "Go"
+		jump.pressed.connect(func():
+			for edit in fields:
+				if not valid_coordinate(edit.text):
+					edit.grab_focus()
+					edit.select_all()
+					return
+			go.call(Vector2(fields[0].text.to_float(), fields[1].text.to_float())))
+		row.add_child(jump))
+
 ## A live value; value returns the text and is polled while the tab is visible.
 func readout(text: String, value: Callable) -> void:
 	_rows.append(func(page: VBoxContainer):

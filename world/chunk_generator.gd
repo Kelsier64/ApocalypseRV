@@ -172,7 +172,7 @@ static func _prepare_ground(field: WorldField, band: int) -> Dictionary:
 	var bounds := ChunkLayout.new().rect(Vector2i(0, band), field.profile)
 	return _sample_ground(field, bounds, field.stops_in_band(band))
 
-static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictionary]) -> Dictionary:
+static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictionary], square := false) -> Dictionary:
 	var step := field.profile.terrain_step
 	var nx := roundi(bounds.size.x / step)
 	var step_x := bounds.size.x / nx
@@ -184,7 +184,7 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 		for i in range(-1, nx + 2):
 			row.append(field.surface(bounds.position.x + i * step_x, z0 - j * step))
 		rows.append(row)
-	var grid := TerrainGrid.from_samples(rows, bounds.position.x - step_x, z0 + step, step_x, step)
+	var grid := TerrainGrid.from_samples(rows, bounds.position.x - step_x, z0 + step, step_x, step, square)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in range(nz + 1):
@@ -192,20 +192,23 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 		for i in range(nx + 1):
 			var sample: Dictionary = rows[j + 1][i + 1]
 			var normal := Vector3((float(rows[j + 1][i].height) - float(rows[j + 1][i + 2].height)) * step / step_x, 2.0 * step, float(rows[j + 2][i + 1].height) - float(rows[j][i + 1].height)).normalized()
-			var color := Color("454e43") if is_finite(float(sample.water_height)) else base_color
+			var mix: RegionPlanner.Blend = sample.get("mix")
+			var color := mix.tint() if mix != null else base_color
+			if is_finite(float(sample.water_height)): color = Color("454e43")
 			color = color.lerp(Color("716b54"), float(sample.river_bank) * 0.72)
 			# Alpha carries the dirt-track distance to the terrain shader (1 = none).
 			color.a = float(sample.track)
 			st.set_normal(normal)
 			st.set_color(color)
 			st.set_uv(Vector2(sample.gravel, sample.river_bank))
-			st.set_uv2(field.landforms.material_weights(sample.appearance))
+			st.set_uv2(field.surface_weights(sample))
 			st.add_vertex(Vector3(bounds.position.x + i * step_x, sample.height, z0 - j * step))
 	for j in range(nz):
 		for i in range(nx):
 			var a := j * (nx + 1) + i
-			for v in [a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2]:
-				st.add_index(v)
+			var b := a + nx + 1
+			var indices := [a, b, b+1, a, b+1, a+1] if square else [a, b, a+1, a+1, b, b+1]
+			for v in indices: st.add_index(v)
 	return {"sites": sites, "grid": grid, "arrays": st.commit_to_arrays()}
 
 func _build_ground(gradual: bool, ground: Dictionary = {}) -> void:
@@ -463,9 +466,7 @@ func _build_navigation(gradual: bool = false) -> void:
 		trunks.collision_layer = trunk_layer
 		NavigationServer3D.source_geometry_parser_set_callback(parser, Callable())
 		NavigationServer3D.free_rid(parser)
-	if not layout.square:
-		TerrainCrossings.navigation_obstacles(field, band, source)
-		field.features.navigation_obstacles(band, source)
+	_append_water_obstacles(source)
 	# Closed mesh shells alone can leave terrain navigation underneath them.
 	# Authored solid decorative volumes explicitly remove that interior space.
 	for building in get_children():
@@ -477,7 +478,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	if road_body: road_body.collision_layer = 1
 	if gradual: await _pause()
 	await _append_halo(source, bounds, gradual)
-	if not layout.square: _append_neighbour_obstacles(source, nav.geometry_collision_mask)
+	_append_neighbour_obstacles(source, nav.geometry_collision_mask)
 	var near := bounds.grow(5.0)
 	for neighbour in neighbours:
 		var planned := _seam_trees(neighbour)
@@ -515,6 +516,11 @@ func _build_navigation(gradual: bool = false) -> void:
 	_navigation_indices = source.get_indices()
 	_bake_navigation(nav, giant_nav, source)
 
+func _append_water_obstacles(source: NavigationMeshSourceGeometryData3D) -> void:
+	if layout.square: return
+	TerrainCrossings.navigation_obstacles(field, band, source)
+	field.features.navigation_obstacles(band, source)
+
 func _seam_trees(neighbour: Vector2i) -> Array[Dictionary]:
 	return ForestScenery.trees(field, neighbour.y)
 
@@ -546,12 +552,15 @@ func _append_halo(source: NavigationMeshSourceGeometryData3D, bounds: Rect2, gra
 			for i in range(strip.position.x, strip.end.x + 1):
 				var x := bounds.position.x + i * dx
 				var z := bounds.end.y - j * step
-				row.append(Vector3(x, field.height_at(x, z), z))
+				var height := grid.heights[(j + 1) * grid.columns + i + 1] if layout.square else field.height_at(x, z)
+				row.append(Vector3(x, height, z))
 				if gradual and i % 32 == 0 and slice_exhausted(): await _pause()
 			if not previous.is_empty():
 				for i in strip.size.x:
-					for point in [previous[i], row[i], previous[i+1], previous[i+1], row[i], row[i+1]]:
-						faces.append(point)
+					if layout.square:
+						faces.append_array([previous[i], row[i], row[i+1], previous[i], row[i+1], previous[i+1]])
+					else:
+						faces.append_array([previous[i], row[i], previous[i+1], previous[i+1], row[i], row[i+1]])
 			previous = row
 	source.add_faces(faces, Transform3D.IDENTITY)
 
@@ -568,7 +577,10 @@ func _append_neighbour_obstacles(source: NavigationMeshSourceGeometryData3D, mas
 	# Query the shared plan, not loaded neighbours: bake order must not change
 	# walls at a seam. Physical segments still have exactly one owning chunk.
 	for site in field.sites_near_z(-(band + 0.5) * 150, 400):
-		if floori(float(site.s) / 150.0) == band: continue
+		if layout.square:
+			if layout.at(site.building.origin, field.profile) == key: continue
+			if key not in layout.covering(site.bounds.grow(5.0), field.profile): continue
+		elif floori(float(site.s) / 150.0) == band: continue
 		if site.has("bounds") and (site.bounds.position.z > -band * 150.0 + 5 or site.bounds.end.z < -(band + 1) * 150.0 - 5): continue
 		# Read exterior collision without registering a second POI.
 		var model := POIConfig.instantiate_site(site, false)

@@ -2,25 +2,100 @@ extends Node3D
 ## The automatic route uses a moving probe. The interactive scene uses the real RV.
 const Streamer := preload("res://tests/support/grid_streamer.gd")
 const Wait := preload("res://tests/support/test_wait.gd")
-const SCENARIOS := ["Forest", "Fog", "Empty"]
+const SCENARIOS := ["Open", "Forest", "Fog", "Empty"]
 const START := Vector3(75, 0, -75)
-var stream := Streamer.new()
+const OPEN_START := Vector2(8, -59)
+const LOCATION := &"open_terrain_target"
+const BOOKMARKS := {
+	"Shelter": OPEN_START, "River": Vector2(-185, -320), "Basin": Vector2(-1090, 87),
+	"Ridge": Vector2(315, -2655), "Cliffs": Vector2(2185, -1505), "Wetland": Vector2(2605, -75),
+	"Canyon": Vector2(-795, -1095)
+}
+var stream: Node3D
 var probe := Node3D.new()
-var minimum := INF
-var peak := 0
-var gaps := 0
-var misses := 0
-var samples := {}
-var records := []
+var destination := Vector2.INF
+var fixture := {}
+var driving := false
+var rv: Chassis
+var driver: CharacterBody3D
+var _lines: ShaderMaterial
+
+func _open_controls(controls: PlaygroundControls) -> void:
+	if Engine.has_meta(LOCATION):
+		destination = Engine.get_meta(LOCATION)
+		Engine.remove_meta(LOCATION)
+	elif not destination.is_finite():
+		destination = OPEN_START
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--at="):
+				var pair := arg.trim_prefix("--at=").split(",")
+				if pair.size() == 2 and PlaygroundControls.valid_coordinate(pair[0]) and PlaygroundControls.valid_coordinate(pair[1]):
+					destination = Vector2(pair[0].to_float(), pair[1].to_float())
+				else:
+					push_warning("Expected --at=X,Z in metres. Starting at the shelter.")
+	controls.readout("Position X / Z", func():
+		var p: Vector3 = stream.player.global_position
+		return "%.1f / %.1f m" % [p.x, p.z])
+	controls.readout("Region / access", func():
+		var p: Vector3 = stream.player.global_position
+		var planner: RegionPlanner = stream.field.regions
+		var region := planner.plan(planner.at(Vector2(p.x, p.z)))
+		return "%s  %s  /  %s" % [region.key, TerrainLandforms.KINDS[region.kind], RegionPlanner.ACCESS_NAMES[region.access]])
+	controls.toggle("Show tiles (cyan) and regions (orange)", false, _boundaries)
+	controls.section("Restart near a location")
+	controls.note("Restarts on nearby clear ground. No progress is saved.")
+	controls.coordinates(destination, _jump.bind(controls))
+	if stream.world_seed == 42:
+		var choices := []
+		for title in BOOKMARKS: choices.append([title, _jump.bind(BOOKMARKS[title], controls)])
+		controls.buttons(choices)
+	var planner := RegionPlanner.new(stream.world_seed, stream.profile)
+	controls.button("First relay reservation", _jump.bind(planner.plan(planner.relay_key(Vector2i.ZERO)).station, controls))
+
+func _jump(point: Vector2, controls: PlaygroundControls) -> void:
+	Engine.set_meta(LOCATION, point)
+	controls.restart("Open")
+
+func _boundaries(enabled: bool) -> void:
+	_lines = null
+	if enabled:
+		_lines = ShaderMaterial.new()
+		_lines.shader = preload("res://tests/playgrounds/support/grid_bounds.gdshader")
+		_lines.set_shader_parameter("spacing", Vector2(stream.profile.chunk_length, stream.profile.region_size))
+	for entry in stream.active_chunks: entry.node.get_node("Ground").material_overlay = _lines
+	set_process(enabled)
+
+func _process(_delta: float) -> void:
+	for entry in stream.active_chunks:
+		var ground := entry.node.get_node("Ground") as MeshInstance3D
+		if ground.material_overlay != _lines: ground.material_overlay = _lines
+
 
 func _ready() -> void:
+	set_process(false)
 	set_meta("entity_domain", true)
 	var scenario := PlaygroundControls.scenario(SCENARIOS[0])
 	print("PLAYGROUND scenario=", scenario)
+	var open := scenario == "Open"
+	stream = OpenWorldGenerator.new() if open else Streamer.new()
+	stream.world_seed = 42
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="): stream.world_seed = arg.trim_prefix("--seed=").to_int()
+	if not fixture.is_empty():
+		destination = fixture.position
+		stream.world_seed = fixture.seed
+		stream.profile.region_size = fixture.region_size
+		stream.profile.relay_group_side = fixture.relay_group_side
+		stream.profile.wilderness_share = fixture.wilderness_share
+		stream.profile.trunk_share = fixture.trunk_share
 	var controls := PlaygroundControls.new()
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
-	controls.note("Drive across the grid. Fog adds a distant Slender Speaker.")
+	if open:
+		controls.note("No roads yet. C selects first gear. Space releases the brake.")
+		_open_controls(controls)
+	else:
+		controls.note("Drive across the grid. Fog adds a distant Slender Speaker.")
 	controls.readout("Cell", func(): return str(stream.layout.at(stream.player.global_position, stream.profile)))
 	controls.readout("Loaded / queued", func(): return "%d / %d" % [stream.active_chunks.size(), stream.queued.size()])
 	controls.readout("Nearest gap", func(): return "%.1f m" % stream.completed_scenery_clearance(stream.player.global_position))
@@ -43,81 +118,141 @@ func _ready() -> void:
 	sun.rotation_degrees = Vector3(-46, -28, 0)
 	sun.shadow_enabled = true
 	add_child(sun)
+	if open:
+		var mist := preload("res://world/world_atmosphere_profile.tres")
+		var sky_shader := ShaderMaterial.new()
+		sky_shader.shader = preload("res://world/terrain/overcast_v14.gdshader")
+		sky_shader.set_shader_parameter("horizon_color", mist.overcast_day_color)
+		sky_shader.set_shader_parameter("sun_direction", sun.global_basis.z)
+		env.sky = Sky.new()
+		env.sky.sky_material = sky_shader
+		env.background_mode = Environment.BG_SKY
+		env.ambient_light_color = Color("9ba9b0")
+		env.ambient_light_energy = 0.24
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		env.fog_depth_begin = mist.landscape_begin
+		env.fog_light_color = mist.overcast_day_color
+		env.fog_sky_affect = mist.fog_sky_affect
+		sun.light_energy = mist.overcast_sun_energy
+		sun.light_color = Color("dedbcc")
+		sun.directional_shadow_max_distance = 140.0
 	add_child(probe)
-	probe.position = START
+	probe.position = Vector3(destination.x, 0, destination.y) if open else START
+	if "--replay" in OS.get_cmdline_user_args(): probe.position = START
 	stream.name = "WorldGenerator"
-	stream.empty = scenario == "Empty"
-	stream.fog = scenario == "Fog"
+	if not open:
+		stream.empty = scenario == "Empty"
+		stream.fog = scenario == "Fog"
 	stream.player = probe
 	add_child(stream)
 	if not await Wait.generator_idle(get_tree(), stream):
 		push_error("FAIL: grid did not initialize")
 		get_tree().quit(1)
 		return
-	if "--replay" in OS.get_cmdline_user_args():
-		await replay()
+	var survey := "--survey" in OS.get_cmdline_user_args()
+	if survey or "--replay" in OS.get_cmdline_user_args():
+		var route := preload("res://tests/support/grid_route.gd").new()
+		await route.replay(stream, probe, survey)
 		return
-	var rv := PlaygroundStage.parked_rv(self, START + Vector3.UP * (stream.field.height_at(START.x, START.z) + 1.8))
+	var parking: Vector3 = await _parking() if open else START + Vector3.UP * stream.field.height_at(START.x, START.z)
+	if not parking.is_finite():
+		if not fixture.is_empty() or "--headless-check" in OS.get_cmdline_user_args() or destination == OPEN_START:
+			push_error("No clear ground near requested location")
+			get_tree().quit(1)
+		else:
+			push_warning("No safe parking near target. Returning to the shelter.")
+			_jump(OPEN_START, controls)
+		return
+	rv = PlaygroundStage.parked_rv(self, parking + Vector3.UP * 1.8)
 	for i in Engine.physics_ticks_per_second: await get_tree().physics_frame
 	var aisle := rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
-	var driver := PlaygroundStage.player(self, aisle, rv.global_rotation.y)
+	driver = PlaygroundStage.player(self, aisle, rv.global_rotation.y)
 	stream.player = driver
 	await get_tree().physics_frame
-	rv.set_engine_running(true)
 	rv.get_node("DriverSeat").interact_hold(driver)
-	print("GRID_DRIVER ready ", driver.global_position)
+	await get_tree().physics_frame
+	if not fixture.is_empty():
+		# The driver's seat can be in the next tile. Restore the vehicle only
+		# after its battery is connected and the actual driver's window is ready.
+		if not await Wait.until(get_tree(), window_ready, 60000, true):
+			push_error("Driver window did not publish")
+			get_tree().quit(1)
+			return
+		rv.current_fuel = rv.max_fuel * fixture.fuel
+		rv.current_power = rv.max_power * fixture.power
+	rv.set_engine_running(true)
+	driving = rv.is_player_driving and driver.seated_in == rv.get_node("DriverSeat") and not driver.is_gameplay_input_blocked()
+	print("GRID_DRIVER ready=", driving, " player=", driver.global_position, " rv=", rv.global_position)
+	if "--capture" in OS.get_cmdline_user_args():
+		await _capture()
+		return
 	if "--headless-check" in OS.get_cmdline_user_args():
-		var ready := await Wait.until(get_tree(), func(): return idle() and (not stream.fog or not stream.generated_giant_segments.is_empty()), 30000, true)
+		var ready := await Wait.until(get_tree(), func(): return driving and not stream.building and stream.queued.is_empty() and (scenario != "Fog" or not stream.generated_giant_segments.is_empty()), 30000, true)
 		print("GRID_CHECK ready=", ready, " loaded=", stream.active_chunks.size())
 		get_tree().quit(0 if ready else 1)
 
-func idle() -> bool:
-	return not stream.building and stream.queued.is_empty() and stream.active_chunks.all(func(entry): return entry.node.navigation_ready)
+func window_ready() -> bool:
+	var generator := stream as OpenWorldGenerator
+	if generator == null or generator.building or not generator.queued.is_empty(): return false
+	var key := generator.layout.at(driver.global_position, generator.profile)
+	var pending := generator.layout.window(key, generator.profile)
+	for entry in generator.active_chunks:
+		if entry.node.navigation_ready and entry.node.giant_navigation_ready: pending.erase(entry.key)
+	return pending.is_empty()
 
-func measure() -> void:
-	var point := probe.global_position
-	var clearance := stream.completed_scenery_clearance(point)
-	minimum = minf(minimum, clearance)
-	if clearance < stream.visibility: gaps += 1
-	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 4, point - Vector3.UP * 6, 1)
-	if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
-		print("GRID_RAY_MISS point=", point, " clearance=", clearance)
-		misses += 1
-	peak = maxi(peak, stream.queued.size())
-	for entry in stream.active_chunks:
-		var chunk: ChunkGenerator = entry.node
-		if not chunk.navigation_ready or samples.has(chunk.get_instance_id()): continue
-		samples[chunk.get_instance_id()] = true
-		var timing := chunk.timing
-		var row := {"x": chunk.key.x, "row": chunk.key.y}
-		for phase in ["start", "collision", "scenery", "ordinary", "giant"]:
-			row[phase] = (timing[phase] - timing.queued) / 1000.0
-		records.append(row)
+func _parking() -> Vector3:
+	var box := BoxShape3D.new()
+	box.size = Vector3(5.4, 4.8, 15)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = box
+	query.collision_mask = 1
+	var space := get_world_3d().direct_space_state
+	# Search outward from the requested point. Even a submerged target can
+	# normally reach a bank within the initial window. Keep all four wheels dry.
+	for ring in 31:
+		if ring % 5 == 0: await get_tree().physics_frame
+		for index in maxi(1, ring * 6):
+			var point := destination + Vector2.from_angle(index * TAU / maxi(1, ring * 6)) * ring * 5
+			var at := Vector3(point.x, 0, point.y)
+			var valid := true
+			var high := -INF
+			var low := INF
+			for offset: Vector2 in [Vector2.ZERO, Vector2(2,-7), Vector2(-2,-7), Vector2(2,7), Vector2(-2,7)]:
+				var p := point + offset
+				var sample: Dictionary = stream.field.surface(p.x, p.y)
+				if is_finite(sample.water_height):
+					valid = false
+					break
+				high = maxf(high, sample.height)
+				low = minf(low, sample.height)
+			if not valid or high - low > 0.95: continue
+			at.y = high
+			query.transform.origin = at + Vector3.UP * (box.size.y / 2 + 0.08)
+			if space.intersect_shape(query, 1).is_empty(): return at
+	return Vector3.INF
 
-func replay() -> void:
-	# Straight, reverse, diagonal through a corner, two sharp turns, return.
-	var route := [Vector3(240, 0, 0), Vector3.ZERO, Vector3(-165, 0, 165),
-		Vector3(-165, 0, -165), Vector3(165, 0, -165), Vector3.ZERO]
-	var peaks := []
-	var drained := true
-	for lap in 2:
-		peak = 0
-		for offset: Vector3 in route:
-			var goal := START + offset
-			var previous := Time.get_ticks_usec()
-			while probe.position != goal:
-				await get_tree().physics_frame
-				var now := Time.get_ticks_usec()
-				probe.position = probe.position.move_toward(goal, 20.0 * (now - previous) / 1000000.0)
-				previous = now
-				measure()
-		peaks.append(peak)
-		drained = await Wait.until(get_tree(), idle, 30000, true)
-		if not drained: break
-		measure()
-	var file := FileAccess.open("res://.godot/grid-times.json", FileAccess.WRITE)
-	file.store_string(JSON.stringify(records, "\t"))
-	file.close()
-	var ok: bool = drained and misses == 0 and gaps == 0 and peaks.back() <= peaks.front()
-	print("GRID_ROUTE cells=%d min_clearance=%.2f gaps=%d misses=%d queue_peaks=%s drained=%s" % [records.size(), minimum, gaps, misses, peaks, drained])
-	get_tree().quit(0 if ok else 1)
+func _capture() -> void:
+	var prefix := "res://.godot/open-%d-%d" % [probe.position.x, probe.position.z]
+	for frame in 8: await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(prefix + "-cab.png")
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.global_position = rv.global_position + Vector3(10, 8, 17)
+	camera.look_at(rv.global_position + Vector3(0, 1, -14))
+	if destination == OPEN_START:
+		camera.global_position = rv.global_position + Vector3(21, 11, -23)
+		camera.look_at(Vector3(0, 2, -38))
+	elif destination == BOOKMARKS.Basin:
+		camera.global_position = rv.global_position + Vector3(-4, 5, 10)
+		camera.look_at(rv.global_position + Vector3(0, 1, -8))
+	camera.current = true
+	for layer in driver.find_children("*", "CanvasLayer", true, false): layer.visible = false
+	for frame in 4: await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(prefix + ".png")
+	if "--bounds" in OS.get_cmdline_user_args():
+		_boundaries(true)
+		camera.global_position = rv.global_position + Vector3(40, 95, 40)
+		camera.look_at(rv.global_position)
+		for frame in 4: await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(prefix + "-bounds.png")
+	get_tree().quit()

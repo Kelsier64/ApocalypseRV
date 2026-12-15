@@ -1,0 +1,293 @@
+extends SceneTree
+## Contract checks for the open preview. The production highway has its own digest.
+const Wait := preload("res://tests/support/test_wait.gd")
+const Preview := preload("res://tests/playgrounds/grid_streaming_playground.tscn")
+var failures: Array[String] = []
+
+func _init() -> void:
+	run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok and not message in failures: failures.append(message)
+
+func run() -> void:
+	for seed_value in [42, 913, 1701]: _regions(seed_value)
+	_bounds()
+	_rebuild()
+	_seams()
+	await _drive(preload("res://tests/playgrounds/grid_streaming_playground.gd").OPEN_START)
+	if "--motion" in OS.get_cmdline_user_args():
+		await _drive(Vector2(-60075, 60075))
+		await _drive(Vector2(-180075, -180075))
+	await _pursuit()
+	await _precision()
+	for failure in failures: push_error("FAIL: " + failure)
+	if failures.is_empty(): print("PASS: open terrain, relay reservations, water, cache, seams, driving and distant physics")
+	quit(0 if failures.is_empty() else 1)
+
+func _regions(seed_value: int) -> void:
+	var profile := OpenWorldProfile.new()
+	if seed_value == 913:
+		profile.relay_group_side += 1
+		profile.region_size += 300
+	var world := OpenWorldField.new(seed_value, profile)
+	var planner := world.regions
+	var side := profile.relay_group_side
+	var kinds := {}
+	var access := {}
+	var mega := POIConfig.definition(&"modular_megashelter").site_bounds
+	var extent := Vector2(maxf(absf(mega.position.x), absf(mega.end.x)), maxf(absf(mega.position.z), absf(mega.end.z)))
+	check(extent.length() < RegionPlanner.RELAY_RADIUS, "Station and its apron fit at every heading")
+	for group_x in range(-3, 3):
+		for group_y in range(-3, 3):
+			var first := Vector2i(group_x, group_y) * side
+			var slots := 0
+			for x in side:
+				for y in side:
+					var key := first + Vector2i(x, y)
+					var plan := planner.plan(key)
+					kinds[plan.kind] = true
+					access[plan.access] = true
+					check(planner.at(planner.center(key)) == key, "Signed region round trip")
+					if not plan.relay: continue
+					slots += 1
+					check(key != Vector2i.ZERO and plan.access != RegionPlanner.Access.WILDERNESS, "Only accessible regions have relays")
+					for t in 11:
+						var center := plan.station.lerp(plan.outpost, t / 10.0)
+						var radius := RegionPlanner.CORRIDOR_RADIUS
+						if t == 0: radius = RegionPlanner.RELAY_RADIUS
+						if t == 10: radius = RegionPlanner.OUTPOST_RADIUS
+						for angle in 8:
+							var point := center + Vector2.from_angle(TAU * angle / 8.0) * (radius - 0.1)
+							var sample := world.surface(point.x, point.y)
+							check(planner.at(point) == key and sample.reserved and not is_finite(sample.water_height), "Dry reserved corridor stays local")
+							check(absf(sample.height - plan.grade) < 0.001, "Fallback connection has zero grade across its full width")
+			check(slots == 1, "Exactly one station reservation per group")
+	check(kinds.size() == TerrainLandforms.KINDS.size() and access.size() == RegionPlanner.Access.size(), "Varied terrain and access")
+	check(planner.peak_count == RegionPlanner.CACHE_LIMIT, "Planner evicts old regions")
+
+func _bounds() -> void:
+	var profile := OpenWorldProfile.new()
+	profile.wilderness_share = NAN
+	check(not profile.validation_error().is_empty(), "Reject non-finite road probabilities")
+	profile.wilderness_share = 1.0
+	var planner := RegionPlanner.new(42, profile)
+	for x in range(-5, 5):
+		for y in range(-5, 5):
+			var key := Vector2i(x, y)
+			var region := planner.plan(key)
+			check((region.access == RegionPlanner.Access.WILDERNESS) == (not region.relay and key != Vector2i.ZERO),
+				"Even total wilderness keeps the opening and required local connections")
+	check(PlaygroundControls.valid_coordinate("-25.75") and not PlaygroundControls.valid_coordinate("42m")
+		and not PlaygroundControls.valid_coordinate("1e99"), "Preview accepts only finite, bounded coordinates")
+
+func _rebuild() -> void:
+	var world := OpenWorldField.new(42)
+	var points: Array[Vector2] = []
+	var expected: Array[Array] = []
+	for i in range(-80, 81):
+		var p := Vector2(i * 2411.0, i * -2047.0)
+		points.append(p)
+		expected.append(_fingerprint(world, p))
+	var direct := OpenWorldField.new(42)
+	check(_fingerprint(direct, points.back()) == expected.back() and direct.regions.misses <= 9, "Remote lookup stays within one ring")
+	for i in range(points.size() - 1, -1, -1):
+		check(_fingerprint(world, points[i]) == expected[i], "Reverse traversal after eviction")
+	check(_fingerprint(OpenWorldField.new(913), points[1]) != expected[1], "Seed changes the landscape")
+	var ponds := 0
+	var pads := 0
+	for row in range(-10, 11):
+		for x in range(-10, 11):
+			var key := Vector2i(x, row)
+			var plan := world.details(key)
+			if plan.is_empty(): continue
+			check(world.tiles.rect(key, world.profile).encloses(plan.rect), "Feature grading has one owner")
+			for pond: Dictionary in plan.ponds:
+				ponds += 1
+				check(is_finite(world.surface(pond.x, pond.z).water_height), "Pond has visible water")
+			for pad: Dictionary in plan.pads:
+				pads += 1
+				check(world.surface(pad.x, pad.z).occupied, "Trace excludes vegetation")
+	check(ponds > 0 and pads > 0, "Ground features populate signed tiles")
+
+func _fingerprint(world: OpenWorldField, point: Vector2) -> Array:
+	var sample := world.surface(point.x, point.y)
+	var plan := world.regions.plan(world.regions.at(point))
+	return [plan.kind, plan.access, plan.relay, plan.station, plan.outpost, plan.grade, sample.height,
+		sample.reserved, sample.water_height, sample.mix.weights, sample.mix.kinds, world.surface_weights(sample)]
+
+func _seams() -> void:
+	var world := OpenWorldField.new(42)
+	var tiles := world.tiles
+	var key := tiles.at(Vector3(-185, 0, -320), world.profile)
+	var plan := OpenWorldChunk.plan(world, key)
+	check(not plan.water.is_empty() and not plan.deep.is_empty(), "Deep river creates water and navigation exclusions")
+	var grid: TerrainGrid = plan.grid
+	var current: Array = plan.arrays
+	var n := grid.columns - 2
+	for step in tiles.neighbours(Vector2i.ZERO):
+		var next := key + step
+		var neighbour := OpenWorldField.new(world.world_seed)
+		var other := OpenWorldChunk.plan(neighbour, next)
+		check(world.trees(next) == neighbour.trees(next), "Halo and resident tree plans agree at %s" % next)
+		for axis in n:
+			var ix := n-1 if step.x > 0 else (0 if step.x < 0 else axis)
+			var iz := n-1 if step.y > 0 else (0 if step.y < 0 else axis)
+			var a := iz*n + ix
+			var b := a - (step.x + step.y*n) * (n-1)
+			for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
+				check(current[channel][a] == other.arrays[channel][b], "Matching surface at %s channel %d" % [step, channel])
+			if step.x and step.y: break
+	var rebuild := OpenWorldChunk.plan(OpenWorldField.new(42), key)
+	check(plan.scatter == rebuild.scatter and plan.deep == rebuild.deep, "Rebuild reproduces scatter and water")
+	var props := 0
+	for placements: Array in plan.scatter.values():
+		for item: Dictionary in placements:
+			var p: Vector3 = item.pose.origin
+			props += 1
+			check(tiles.at(p, world.profile) == key, "Scatter remains on its own tile")
+	check(props > 0, "Scenery is present")
+
+func _drive(destination: Vector2) -> void:
+	var stage := Preview.instantiate()
+	stage.destination = destination
+	root.add_child(stage)
+	current_scene = stage
+	if not await Wait.until(self, func(): return stage.driving, 60000, true):
+		check(false, "Driver is seated and ready")
+		stage.queue_free()
+		return
+	var stream := stage.stream as OpenWorldGenerator
+	var world := stream.field as OpenWorldField
+	var rv := stage.rv as Chassis
+	if destination.length() < RegionPlanner.OPENING_RADIUS:
+		check(world.opening.building.origin == Vector3.ZERO and stream.outdoor_sites.has(world.opening.id), "Real shelter is active at the origin")
+	else:
+		check(not stream.outdoor_sites.has(world.opening.id), "A remote start skips the opening")
+	check(world.surface(0, 0).height < 0, "Foundation is recessed")
+	check(FootstepSurface.ground(world, rv.global_position) != FootstepSurface.Kind.ASPHALT, "No invisible highway under the driver")
+	check(stream.active_chunks.all(func(entry): return not entry.node.has_node("Road")), "No highway geometry in preview")
+	stage._boundaries(true)
+	check(stream.active_chunks.all(func(entry): return entry.node.get_node("Ground").material_overlay != null), "Boundary view covers all active squares")
+	stage._boundaries(false)
+	var start := rv.global_position
+	rv.allow_test_controls = true
+	rv.handbrake = false
+	rv.set_gear(1)
+	rv.control_override = {"throttle": 1.0}
+	var previous := start
+	var errors: Array[float] = []
+	var stalled := 0
+	for i in Engine.physics_ticks_per_second * 6:
+		await physics_frame
+		var step := rv.global_position.z - previous.z
+		var speed := rv.linear_velocity.z
+		if step == 0.0 and absf(speed) > 0.1: stalled += 1
+		errors.append(absf(step - speed / Engine.physics_ticks_per_second))
+		previous = rv.global_position
+	errors.sort()
+	print("OPEN_DRIVE start=", start, " end=", rv.global_position, " stalled_ticks=", stalled,
+		" p95_step_error_mm=", errors[ceili(errors.size() * 0.95) - 1] * 1000.0)
+	check(rv.global_position.z < start.z - 5 and rv.global_basis.y.y > 0.9, "Production RV leaves the apron under power")
+	rv.handbrake = true
+	rv.control_override.clear()
+	check(await Wait.generator_idle(self, stream), "Navigation after driving")
+	stage.queue_free()
+	await process_frame
+
+# The candidate is scripted. Its ground, both maps and the pursuit path
+# come from the real seeded basin, including trees and boulders.
+class BasinFog extends OpenWorldGenerator:
+	const SPAWN := Vector3(-1055, 0, 32)
+	var fog := false
+
+	func _giant_weather_allows_spawn() -> bool:
+		return fog
+
+	func _giant_plan_for_key(key: Vector2i) -> Dictionary:
+		if key != layout.at(SPAWN, profile) or 1 in generated_giant_segments: return {}
+		var point := SPAWN
+		point.y = field.height_at(point.x, point.z)
+		return {"segment": 1, "candidates": [point]}
+
+	func _valid_giant_point(point: Vector3) -> bool:
+		return not is_finite(field.surface(point.x, point.z).water_height) and field.normal_at(point.x, point.z).y > 0.90
+
+func _pursuit() -> void:
+	var stage := Node3D.new()
+	stage.set_meta("entity_domain", true)
+	root.add_child(stage)
+	current_scene = stage
+	var anchor := Node3D.new()
+	anchor.position = Vector3(-525, 0, 32)
+	stage.add_child(anchor)
+	var stream := BasinFog.new()
+	stream.world_seed = 42
+	stream.player = anchor
+	stage.add_child(stream)
+	anchor.position.y = stream.field.height_at(anchor.position.x, anchor.position.z)
+	check(await Wait.generator_idle(self, stream), "Basin terrain loaded")
+	stream.fog = true
+	var spawned := await Wait.until(self, func(): return get_first_node_in_group("slender_speaker") != null, 30000, true)
+	check(spawned, "Fog can summon a distant giant on the basin floor")
+	if spawned:
+		var giant := get_first_node_in_group("slender_speaker") as SlenderSpeaker
+		giant.set_physics_process(false)
+		var from := stream.layout.at(giant.global_position, stream.profile)
+		check(not from in stream.generated_keys and giant.position.distance_to(anchor.position) > stream.visibility, "Distant ground is preview only")
+		check(await Wait.generator_idle(self, stream), "Both maps cover the approach")
+		for map: RID in [stage.get_world_3d().navigation_map, stream.giant_navigation_map]:
+			var path := NavigationServer3D.map_get_path(map, giant.global_position, anchor.position, true)
+			check(not path.is_empty() and path[-1].distance_to(anchor.position) < 2.0, "Basin route across multiple loaded columns")
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		for i in Engine.physics_ticks_per_second * 8:
+			await physics_frame
+			giant._move_swept(giant._navigate(anchor.position, giant.settings.chase_speed, dt), dt)
+			if stream.layout.at(giant.position, stream.profile) != from: break
+		check(stream.layout.at(giant.position, stream.profile) == from + Vector2i.RIGHT, "Giant pursues over a live forest seam")
+		var far := giant.position + Vector3.RIGHT * (SlenderSpeakerSpawns.ACTIVE_DISTANCE + 1)
+		stream._despawn_entities_behind(far)
+		check(giant.is_queued_for_deletion() and from not in stream.protected_keys(far), "Pursuit releases its distant terrain")
+		check(await Wait.until(self, func(): return not stream.building and stream.queued.is_empty() and stream.active_chunks.size() == stream.layout.window(Vector2i.ZERO, stream.profile).size(), 30000, true), "Basin preview retires cleanly")
+	stage.queue_free()
+	await process_frame
+
+func _precision() -> void:
+	var stage := Node3D.new()
+	stage.set_meta("entity_domain", true)
+	root.add_child(stage)
+	current_scene = stage
+	var anchor := Node3D.new()
+	anchor.position = Vector3(180075, 0, -180075)
+	stage.add_child(anchor)
+	var stream := OpenWorldGenerator.new()
+	stream.world_seed = 42
+	stream.layout.radius = 1
+	stream.player = anchor
+	stage.add_child(stream)
+	check(await Wait.generator_idle(self, stream), "Distant tile navigation publishes")
+	var space := stage.get_world_3d().direct_space_state
+	var count := 0
+	var worst := 0.0
+	var random := RandomNumberGenerator.new()
+	random.seed = 42
+	for entry in stream.active_chunks:
+		var grid: TerrainGrid = entry.node.grid
+		var bounds: Rect2 = entry.bounds
+		for i in 80:
+			var p := bounds.position + bounds.size * Vector2(random.randf(), random.randf())
+			if i == 0: p = bounds.position
+			if not grid.probe(p.x, p.y): continue
+			var point := Vector3(p.x, grid.height, p.y)
+			var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP, point - Vector3.UP, 1)
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty():
+				check(false, "Distant ground ray missed at %s" % point)
+				continue
+			if hit.collider.get_parent().name != "Ground": continue
+			count += 1
+			worst = maxf(worst, absf(hit.position.y - grid.height))
+	print("OPEN_PRECISION xz=", anchor.position, " probes=", count, " worst_m=", worst)
+	check(count > 600 and worst < 0.01, "Distant heightmap and visible triangles agree within 1 cm")
+	stage.queue_free()
+	await process_frame
