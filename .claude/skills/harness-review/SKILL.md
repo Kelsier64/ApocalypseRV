@@ -13,7 +13,7 @@ Focus for this run: $ARGUMENTS (empty means the whole harness).
 
 ## 1. Read the ledger
 
-Read [ledger.md](ledger.md): the date and Claude Code version of the last review, and every past proposal with its decision. Research only what changed since then, plus the focus. Do not raise a rejected or adopted proposal again unless a new source or a measured problem changes the case; say what changed.
+Read [ledger.md](ledger.md): the date and Claude Code version of the last review, and every past proposal with its decision. Research only what changed since then, plus the focus. On the first run (no last review), take the current docs as the baseline and the changelog of the last three months. Do not raise a rejected or adopted proposal again unless a new source or a measured problem changes the case; say what changed.
 
 ## 2. Research in parallel
 
@@ -22,11 +22,11 @@ Start two subagents in one message, both with `model: "sonnet"`:
 - `claude-code-guide` for official sources: the Claude Code docs (best practices, memory, skills, hooks, settings, permissions, subagents, MCP), the Claude Code changelog since the ledger's version, and Anthropic engineering posts on agents and context engineering.
 - `general-purpose` for community practice: write-ups with concrete evidence (measurements, before and after, public repositories) from authors with a public track record.
 
-Brief each with the ledger's date and version, the focus, and an inventory of this harness (each file with one line on what it does) so they skip what is already done. Ask for at most 12 findings, newest and most consequential first, each with the claim, the source URL and date, and the mechanism (why it helps). Community findings also say whether the official docs agree, contradict or are silent. No page dumps.
+Brief each with the ledger's date and version, the focus, every ledger proposal with its decision, and an inventory of this harness so they skip what is already done or decided. Build the inventory from each skill's `description`, the first docstring line of each `scripts/agent/*.py`, and one line each for `CLAUDE.md`, `AGENTS.md`, the hooks in `.claude/settings.json`, `.mcp.json` and `.codex/`. Ask for at most 12 findings, newest and most consequential first, each with the claim, the source URL and date, and the mechanism (why it helps). Community findings also say whether the official docs agree, contradict or are silent. No page dumps.
 
 ## 3. Audit this repository
 
-Compare each finding with the harness as it runs: `CLAUDE.md`, `.claude/settings.json` and its hooks, `.claude/skills/` (descriptions, size, what loads when), `scripts/agent/`, `.mcp.json`, `ISSUES.md` and the user's memory index. Measure instead of guessing when a finding's value depends on it: file sizes, the hook tests, the git log.
+Compare each finding with the harness as it runs: `CLAUDE.md`, `AGENTS.md`, `.claude/settings.json` and its hooks, `.claude/skills/` (descriptions, size, what loads when), `scripts/agent/`, `.mcp.json`, `ISSUES.md` and the user's memory index. Measure instead of guessing when a finding's value depends on it: file sizes, hook timings from `uv run scripts/agent/hooks.tests.py`, the git log.
 
 Drop a finding the harness already covers, one that does not fit a solo Godot project with Codex as a second agent, and one whose cost exceeds what it pays. A change to a shared rule must also reach `AGENTS.md`; follow the [harness-maintenance skill](../harness-maintenance/SKILL.md).
 
@@ -39,8 +39,8 @@ Report in the user's language, most important first, at most 7 proposals. For ea
 - **Change**: the concrete draft text or diff.
 - **Gain and cost**.
 
-Then one line listing the findings you checked and dropped, with the reason. Then ask with `AskUserQuestion` (multiSelect) which proposals to adopt, with each draft in its option preview.
+Then one line listing the findings you checked and dropped, with the reason. Then ask with `AskUserQuestion`, one single-select question per proposal, at most four questions per call (seven proposals take two calls). Options: Adopt with the draft in its preview, Defer, Reject. Previews do not show on multiSelect questions. A reason the user types under Other goes to the ledger; without one, record "no reason given".
 
 ## 5. Apply and record
 
-Apply the approved proposals with the harness-maintenance skill. Update the ledger: the date, the newest Claude Code version the research covered, and each proposal as adopted, rejected or deferred with a one-line reason. Commit and push per [CLAUDE.md Git](../../../CLAUDE.md#git).
+Apply the adopted proposals with the harness-maintenance skill, routed by [CLAUDE.md Delegation](../../../CLAUDE.md#delegation); a large change gets the usual worktree card. Update the ledger: the date, the newest Claude Code version the research covered, and each proposal as adopted, rejected or deferred with a one-line reason. Commit and push per [CLAUDE.md Git](../../../CLAUDE.md#git).
