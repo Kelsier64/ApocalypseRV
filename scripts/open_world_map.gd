@@ -55,7 +55,7 @@ func sample() -> void:
 				var line := []
 				for point in road.points: line.append([point.x, point.y])
 				info.roads.append({"id": road.id, "region": [region.key.x, region.key.y],
-					"kind": road.kind, "length": road.along[-1], "points": line})
+					"kind": road.kind, "use": OpenRoad.Use.keys()[road.use], "length": road.along[-1], "points": line})
 			for site in field.locations.plan(region.key):
 				info.sites.append({"id": site.id, "type": site.definition.definition_id,
 					"role": PoiDefinition.Role.keys()[site.role], "access": PoiDefinition.Access.find_key(site.access),

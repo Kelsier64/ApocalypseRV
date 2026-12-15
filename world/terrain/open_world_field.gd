@@ -190,8 +190,15 @@ func surface(x: float, z: float) -> Dictionary:
 	var road := road_query(x, z)
 	sample.road = road
 	var p := Vector2(x, z)
-	if road.distance > 8.0:
-		var relief := _relief(p, sample) * smoothstep(8.0, 19.0, road.distance)
+	# Open ground uses vertex alpha for the surviving trail. Return the
+	# original earth, relief and plant clearance together at the broken end.
+	var trace: float = road.get("trace", 1.0)
+	sample.track = trace
+	# Retain the fitted grade while tyres still contact dirt. Only the
+	# off-road tail can follow the full drop into a nearby gully.
+	var support := smoothstep(0.0, OpenRoad.BROKEN_TRACE, trace)
+	if road.distance > 8.0 or support < 1.0:
+		var relief := _relief(p, sample) * lerpf(1.0, smoothstep(8.0, 19.0, road.distance), support)
 		var feature := details(key)
 		if not feature.is_empty():
 			var rect: Rect2 = feature.rect
@@ -201,7 +208,7 @@ func surface(x: float, z: float) -> Dictionary:
 	if road.distance < OpenRoad.FADE:
 		var flat: float = road.width * 0.5 + 4.5
 		var blend := 1.0 - smoothstep(flat, OpenRoad.FADE, road.distance)
-		blend *= smoothstep(0, 8.0, sample.clearance)
+		blend *= support * smoothstep(0, 8.0, sample.clearance)
 		var target: float = road.height
 		if road.crossing >= OpenRoad.Crossing.CULVERT:
 			# Keep several metres of supported overlap at the deck joints.
@@ -214,7 +221,7 @@ func surface(x: float, z: float) -> Dictionary:
 			sample.height += rut_height(p, road)
 		sample.river_bank *= 1.0 - blend
 		sample.water_height = RIVER_LEVEL if sample.height < RIVER_LEVEL else -INF
-		sample.reserved = sample.reserved or road.distance < flat
+		sample.reserved = sample.reserved or road.distance < flat * support
 	for site in locations.touching(key):
 		if site.access == PoiDefinition.Access.FIXED and sample.clearance >= 15.0: continue
 		var grade := site.grade_at(Vector2(x, z), self, sample.height)

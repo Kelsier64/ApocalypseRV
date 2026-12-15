@@ -75,8 +75,10 @@ func _ready() -> void:
 	NavigationServer3D.map_set_active(giant_navigation_map, true)
 	field.destroyed_trees = destroyed_trees
 	# Thin scenery and independently baked tile edges must not quantize into
-	# the same 25cm merge cell. Keep centimetre-scale matching on this map only.
-	NavigationServer3D.map_set_merge_rasterizer_cell_scale(get_world_3d().navigation_map, 0.1)
+	# the same 25cm merge cell. On Open, two distinct terrain detail
+	# vertices can be less than a centimetre apart on the same contour.
+	NavigationServer3D.map_set_merge_rasterizer_cell_scale(get_world_3d().navigation_map,
+		0.025 if field is OpenWorldField else 0.1)
 	print("WORLD v%d seed=%d" % [profile.generation_version, world_seed])
 	SlenderSpeakerSpawns.prepare_visual(self)
 	var initial := layout.window(Vector2i.ZERO, profile) if restore_keys.is_empty() else restore_keys

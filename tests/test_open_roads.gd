@@ -12,13 +12,17 @@ func run() -> void:
 	var world := OpenWorldField.new(42)
 	var snapshot := {}
 	var count := Vector3i.ZERO
+	var uses := {}
 	for y in range(-4, 5):
 		for x in range(-4, 5):
 			var key := Vector2i(x, y)
 			var roads := world.locations.roads(key)
 			snapshot[key] = _snapshot(roads)
 			_region(world, key, roads)
-			for road in roads: count[road.kind] += 1
+			for road in roads:
+				count[road.kind] += 1
+				uses[road.use] = true
+	check(uses.size() == OpenRoad.Use.size(), "Access roads, shortcuts, loops and abandoned trails")
 	check(count[count.min_axis_index()] > 0, "All three surface types appear")
 	var reverse := snapshot.keys()
 	reverse.reverse()
@@ -39,7 +43,7 @@ func run() -> void:
 
 func _snapshot(roads: Array[OpenRoad]) -> Dictionary:
 	var result := {}
-	for road in roads: result[road.id] = [road.kind, road.points, road.levels, road.crossings]
+	for road in roads: result[road.id] = [road.kind, road.use, road.points, road.levels, road.crossings]
 	return result
 
 func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> void:
@@ -52,6 +56,7 @@ func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> vo
 	if region.access == RegionPlanner.Access.WILDERNESS: check(roads.is_empty(), "No borrowing wilderness")
 	for road in roads:
 		check(road.kind != OpenRoad.Kind.TRUNK or region.access == RegionPlanner.Access.TRUNK, "Regional grade permissions")
+		if road.use != OpenRoad.Use.ACCESS: _forest(world, roads, road)
 		ends.append_array([road.points[0], road.points[-1]])
 		for i in range(1, road.points.size()):
 			var p := road.points[i]
@@ -66,6 +71,9 @@ func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> vo
 			check(world.regions.at(p) == key, "Route stays inside its region")
 			if i % 3 != 0: continue
 			var ground := world.surface(p.x, p.y)
+			if road.use == OpenRoad.Use.TRAIL and ground.road.trace < OpenRoad.BROKEN_TRACE:
+				check(OpenRoad.contact(ground.road, ground.height) == OpenRoad.Contact.NONE, "Broken end is off road")
+				continue
 			check(ground.reserved and ground.road.distance < 0.01, "Reserved centreline")
 			var crossing: int = ground.road.crossing
 			check(absf(ground.road.height - road.levels[i]) < 0.75, "Road profile at junctions")
@@ -92,6 +100,25 @@ func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> vo
 			"Shared border position, elevation and tier")
 		check(arm.points[0].direction_to(arm.points[1]).dot(mate.points[0].direction_to(mate.points[1])) < -0.999,
 			"Shared border tangent")
+
+func _forest(world: OpenWorldField, roads: Array[OpenRoad], road: OpenRoad) -> void:
+	var starts := false
+	var finishes := false
+	for base in roads:
+		if base.use != OpenRoad.Use.ACCESS: continue
+		starts = starts or road.points[0] in base.points
+		finishes = finishes or road.points[-1] in base.points
+	check(road.kind == OpenRoad.Kind.DIRT and starts, "Dirt branch leaves an existing road")
+	if road.use != OpenRoad.Use.TRAIL:
+		check(finishes and road.points[0] != road.points[-1], "Through route rejoins the network")
+		return
+	check(not finishes and road.crossings.is_empty(), "Abandoned branch ends on land")
+	var mid := road.pose_at(road.along[-1] * 0.7).origin
+	var end := road.points[-1]
+	var trace: float = world.road_query(mid.x, mid.z).trace
+	var tail := world.surface(end.x, end.y)
+	check(trace > 0.0 and trace < 1.0 and is_zero_approx(tail.track) and is_zero_approx(tail.road.wear),
+		"Abandoned tracks and ruts fade together")
 
 func _roadside(world: OpenWorldField) -> void:
 	var cells := {}
@@ -167,12 +194,11 @@ func _connections(world: OpenWorldField) -> void:
 		and world.locations.network(next).arms.has(other) and world.locations.network(other).arms.has(next),
 		"Two northern relays joined via the same local network")
 	var isolated := Vector2i(-2, 0)
-	var net := world.locations.network(isolated)
-	check(world.regions.plan(isolated).relay and net.local.size() == world.locations.roads(isolated).size(),
+	check(world.regions.plan(isolated).relay and world.locations.links(isolated).is_empty(),
 		"No way out of the western relay network by road")
 	var east := Vector2i(51, -1)
 	check(world.regions.plan(Vector2i(50, -1)).relay and world.regions.plan(east).relay
-		and world.locations.network(east).local.size() == world.locations.roads(east).size(),
+		and world.locations.links(east).is_empty(),
 		"The overland drive connects two stations with no road between their networks")
 
 class Valley extends OpenWorldField:

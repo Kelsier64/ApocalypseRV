@@ -2,6 +2,7 @@ extends RefCounted
 class_name OpenRoad
 ## Centreline samples in world XZ. Heights are fitted after horizontal routing.
 enum Kind { TRUNK, COUNTY, DIRT }
+enum Use { ACCESS, SHORTCUT, LOOP, TRAIL }
 enum Contact { NONE, ASPHALT, GRAVEL, DIRT }
 enum Crossing { NONE, CUT, FORD, CULVERT, BRIDGE }
 const WIDTH := [9.0, 7.0, 5.5]
@@ -10,6 +11,8 @@ const GRADE := [0.075, 0.105, 0.14]
 const SHOULDER := 1.8
 const FADE := 16.0
 const STEP := 8.0
+const BROKEN_TRACE := 0.25
+var use := Use.ACCESS
 var id: String
 var kind: Kind
 var points := PackedVector2Array()
@@ -87,6 +90,7 @@ static func contact(road: Dictionary, y: float) -> Contact:
 	var edges: Color = road.edges
 	if edges.r <= 0: return Contact.ASPHALT
 	if edges.g <= 0: return Contact.GRAVEL
+	if road.get("trace", 1.0) < BROKEN_TRACE: return Contact.NONE
 	if edges.b <= 0: return Contact.DIRT
 	if minf(edges.r, minf(edges.g, edges.b)) <= SHOULDER: return Contact.GRAVEL
 	return Contact.NONE

@@ -13,6 +13,7 @@ var field: OpenWorldField:
 var regions: RegionPlanner
 var profile: OpenWorldProfile
 var _raw: Dictionary[Vector2i, Array] = {}
+var _roads: Dictionary[Vector2i, Array] = {}
 var _resolved: Dictionary[Vector2i, RegionalRoads] = {}
 var _tiles: Dictionary[Vector2i, Array] = {}
 var _relays: Dictionary[Vector2i, SitePlan] = {}
@@ -27,7 +28,7 @@ func _init(world: OpenWorldField) -> void:
 ## Copy cache indices only, before scheduling a worker or after joining it.
 ## Values are immutable after publication. Never share mutable dictionaries.
 func reuse(other: SitePlanner) -> void:
-	for layer in [[_raw, other._raw], [_resolved, other._resolved]]:
+	for layer in [[_raw, other._raw], [_resolved, other._resolved], [_roads, other._roads]]:
 		for key: Vector2i in layer[1]:
 			if layer[0].has(key): continue
 			if layer[0].size() >= LIMIT: layer[0].erase(layer[0].keys()[0])
@@ -182,9 +183,15 @@ func links(key: Vector2i) -> Array[Vector2i]:
 
 func roads(key: Vector2i) -> Array[OpenRoad]:
 	var net := network(key)
+	if net.local.is_empty(): return []
+	# The base plan may have been evicted independently of the published roads.
+	if _roads.has(key) and _roads[key][0] == net.local[0]: return _roads[key].duplicate()
 	var result := net.local.duplicate()
 	for neighbour in links(key): result.append(net.arms[neighbour])
-	return result
+	preload("res://world/terrain/forest_routes.gd").new().extend(field, key, net, result)
+	if _roads.size() >= LIMIT: _roads.erase(_roads.keys()[0])
+	_roads[key] = result
+	return result.duplicate()
 
 func network(key: Vector2i) -> RegionalRoads:
 	if _resolved.has(key): return _resolved[key]
@@ -318,13 +325,16 @@ func nearest(p: Vector2) -> Dictionary:
 	var inset := 0.0
 	if not span.is_empty():
 		inset = minf(station - found.along[span.first], found.along[span.last] - station)
+	var trace := 1.0
+	if found.use == OpenRoad.Use.TRAIL:
+		trace = 1.0 - smoothstep(0.35, 1.0, station / found.along[-1])
 	var wear := 0.0
 	if found.kind == OpenRoad.Kind.DIRT and best < 3.5:
 		var margin := minf(station, found.along[-1] - station)
 		for crossing in found.crossings:
 			margin = minf(margin, maxf(found.along[crossing.first] - station, station - found.along[crossing.last]))
 		wear = smoothstep(9.0, 21.0, margin) * smoothstep(8.0, 16.0, second)
-	return {"wear": wear, "other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
+	return {"trace": trace, "wear": wear * trace, "other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
 		"kind": found.kind, "id": found.id, "direction": tangent, "edges": edges, "rut": rut}
 
 func roads_in(bounds: Rect2) -> Array[OpenRoad]:

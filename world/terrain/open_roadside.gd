@@ -14,6 +14,7 @@ static func plan(world: OpenWorldField, cell: Vector2i, grid: TerrainGrid) -> Di
 	var result := {"markers": markers, "poles": [], "lamps": [],
 		"events": {"wrecks": [], "strips": [], "barrels": [], "monsters": [], "monster_scenes": [], "monster_yaws": []}}
 	for road in world.locations.roads_in(bounds.grow(10.0)):
+		if road.use == OpenRoad.Use.TRAIL: continue
 		_furniture(world, road, cell, result)
 		for block in ceili(road.along[-1] / BLOCK):
 			_events(world, road, block, bounds, grid, result.events)

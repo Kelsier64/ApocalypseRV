@@ -55,6 +55,8 @@ static func from_samples(samples: Array, first_x: float, first_z: float, x_step:
 			grid.edges[index] = float(sample.road.distance) - float(sample.road.width) * 0.5
 			grid.banks[index] = sample.river_bank
 			var water := is_finite(float(sample.water_height))
+			# Let verge vegetation grow back across disused tracks.
+			if sample.road.has("trace"): grid.edges[index] += 12.0 * (1.0 - sample.road.trace)
 			grid.flags[index] = (RESERVED if sample.reserved else 0) | (OCCUPIED if sample.occupied or water else 0) | (WET if water else 0)
 	return grid
 

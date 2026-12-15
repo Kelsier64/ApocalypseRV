@@ -36,7 +36,7 @@ void fragment() {
 	ground = mix(ground, vec3(0.38, 0.35, 0.27) * mix(0.75, 1.0, grain), max(UV.x * 0.85, UV.y * 0.65));
 	// Dirt tracks: COLOR.a is the distance to the centreline over 8 m. A ragged
 	// band of packed mud with two darker wheel ruts either side of a grown-over crown.
-	float track_distance = COLOR.a * 8.0 + (stain - 0.26) * 2.2;
+	float track_distance = (open_roads ? 1.0 : COLOR.a) * 8.0 + (stain - 0.26) * 2.2;
 	float mud = 1.0 - smoothstep(1.9, 2.8, track_distance);
 	float rut = 1.0 - smoothstep(0.3, 0.7, abs(track_distance - 1.25));
 	ground = mix(ground, vec3(0.2, 0.172, 0.135) * mix(0.8, 1.12, grain), mud * 0.88);
@@ -45,11 +45,14 @@ void fragment() {
 		float near_edge = min(road.x, min(road.y, road.z));
 		float broken = (grain - 0.22) * 1.4 + (stain - 0.23) * 1.5;
 		float grit = clamp(0.66 + 0.98 * grain + 0.42 * stain, 0.68, 1.30);
-		float shoulder = 1.0 - smoothstep(0.1, 2.5, near_edge + broken);
+		// On abandoned tracks the crown grows over before the wheel marks.
+		float trace = smoothstep(0.0, 1.0, COLOR.a + (stain - 0.27) * 3.2 * COLOR.a * (1.0 - COLOR.a));
+		float shoulder = trace * trace * (1.0 - smoothstep(0.1, 2.5, near_edge + broken));
 		ground = mix(ground, vec3(0.29, 0.246, 0.176) * grit, shoulder);
 		float wheel = 1.0 - smoothstep(0.22, 0.76, abs(abs(lateral) - 1.55 + broken * 0.19));
 		vec3 earth = vec3(0.215, 0.155, 0.103) * grit * (1.0 - wheel * 0.31);
-		ground = mix(ground, earth, 1.0 - smoothstep(-0.8, 0.65, road.z + broken));
+		float dirt = mix(trace * trace, sqrt(trace), wheel);
+		ground = mix(ground, earth, dirt * (1.0 - smoothstep(-0.8, 0.65, road.z + broken)));
 		vec3 gravel = vec3(0.265, 0.251, 0.213) * grit;
 		ground = mix(ground, gravel, 1.0 - smoothstep(-0.4, 0.45, road.y + 0.55 * broken));
 		vec3 asphalt = vec3(0.084, 0.083, 0.078) * grit;
