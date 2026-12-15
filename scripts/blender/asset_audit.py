@@ -10,8 +10,7 @@ Headless (Blender is Z-up; GLBs are converted on import):
         --glb assets/models/foo/foo.glb --size 0.6 0.6 0.9 --budget 8000 --output .godot/art-work/foo/audit.json
     blender --background art_source/foo/foo.blend --python scripts/blender/asset_audit.py -- --objects Body,Lid --strict
 
-The Blender MCP's safe mode blocks importing this module: save the open file and
-run the headless command on it instead.
+Add --render-dir <new directory> for matched material and clay views plus the audit.
 
 Asset-specific checks (animation clips, tooth occlusion, finger flexion) stay in
 the asset's own script and call audit() for the shared part.
@@ -200,15 +199,26 @@ def main(argv):
     parser.add_argument("--ground", type=float, default=0.0)
     parser.add_argument("--self-intersection", action="store_true")
     parser.add_argument("--output", help="write the JSON report here")
+    parser.add_argument("--render-dir", type=Path, help="render matched review views into a new directory")
     parser.add_argument("--strict", action="store_true", help="exit 1 when any issue is found")
     args = parser.parse_args(argv)
+    if args.render_dir and not (args.glb or bpy.data.filepath):
+        parser.error("Supply --glb or open a saved .blend before rendering")
     if args.glb:
         for obj in list(bpy.data.objects):
             bpy.data.objects.remove(obj, do_unlink=True)
         bpy.ops.import_scene.gltf(filepath=str(Path(args.glb).resolve()))
     names = [n.strip() for n in args.objects.split(",")] if args.objects else None
-    report = audit(meshes(names), size=args.size, size_tolerance=args.size_tolerance, budget=args.budget,
+    objects = meshes(names)
+    report = audit(objects, size=args.size, size_tolerance=args.size_tolerance, budget=args.budget,
                    ground=args.ground, self_intersection=args.self_intersection)
+    if args.render_dir:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from render_review import render_review
+
+        report["review"] = render_review(objects, report, args.render_dir.resolve())
+        if not args.output:
+            args.output = args.render_dir / "audit.json"
     text = json.dumps(report, indent=2)
     if args.output:
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
