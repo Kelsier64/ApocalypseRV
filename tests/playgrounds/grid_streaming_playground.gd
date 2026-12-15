@@ -7,8 +7,8 @@ const START := Vector3(75, 0, -75)
 const OPEN_START := Vector2(8, -59)
 const LOCATION := &"open_terrain_target"
 const BOOKMARKS := {
-	"Shelter": OPEN_START, "River": Vector2(-185, -320), "Basin": Vector2(-1090, 87),
-	"Ridge": Vector2(315, -2655), "Cliffs": Vector2(2185, -1505), "Wetland": Vector2(2605, -75),
+	"Shelter": OPEN_START, "River": Vector2(-181, -286), "Basin": Vector2(-1134, -63),
+	"Ridge": Vector2(315, -2655), "Cliffs": Vector2(2185, -1505), "Wetland": Vector2(2655, -135),
 	"Canyon": Vector2(-795, -1095)
 }
 var stream: Node3D
@@ -206,6 +206,13 @@ func _parking() -> Vector3:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = box
 	query.collision_mask = 1
+	# Leave space for the wider crowns beyond the breakable stems, including
+	# the first few metres in front of the windscreen.
+	var brush := PhysicsShapeQueryParameters3D.new()
+	var clearance := BoxShape3D.new()
+	clearance.size = box.size + Vector3(2.0, 0, 4.0)
+	brush.shape = clearance
+	brush.collision_mask = TreeImpact.SHRUB_LAYER
 	var space := get_world_3d().direct_space_state
 	# Search outward from the requested point. Even a submerged target can
 	# normally reach a bank within the initial window. Keep all four wheels dry.
@@ -228,12 +235,17 @@ func _parking() -> Vector3:
 			if not valid or high - low > 0.95: continue
 			at.y = high
 			query.transform.origin = at + Vector3.UP * (box.size.y / 2 + 0.08)
-			if space.intersect_shape(query, 1).is_empty(): return at
+			if not space.intersect_shape(query, 1).is_empty(): continue
+			brush.transform.origin = query.transform.origin + Vector3.FORWARD
+			if space.intersect_shape(brush, 1).is_empty(): return at
 	return Vector3.INF
 
 func _capture() -> void:
 	var prefix := "res://.godot/open-%d-%d" % [probe.position.x, probe.position.z]
 	for frame in 8: await RenderingServer.frame_post_draw
+	if stream is OpenWorldGenerator:
+		var eye := get_viewport().get_camera_3d().get_camera_transform()
+		print("SIGHT eye=", eye, " ", preload("res://tests/support/terrain_sightlines.gd").measure(stream, eye))
 	get_viewport().get_texture().get_image().save_png(prefix + "-cab.png")
 	var camera := Camera3D.new()
 	add_child(camera)

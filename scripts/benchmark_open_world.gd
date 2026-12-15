@@ -2,7 +2,7 @@ extends SceneTree
 ## Test-only cold loading. Never writes a gameplay checkpoint.
 const PREVIEW := preload("res://tests/playgrounds/grid_streaming_playground.tscn")
 const Wait := preload("res://tests/support/test_wait.gd")
-const TARGETS := {"near": Vector2(675, -75), "seam": Vector2(-60002, -59998),
+const TARGETS := {"near": Vector2(675, -75), "seam": Vector2(-60035, -59998),
 	"far": Vector2(-180075, -180075)}
 var last := 0
 var longest := 0

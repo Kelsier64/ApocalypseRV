@@ -11,6 +11,8 @@ var opening: Dictionary
 var drainage := FastNoiseLite.new()
 var discharge := FastNoiseLite.new()
 var faults := FastNoiseLite.new()
+var swells := FastNoiseLite.new()
+var groves := FastNoiseLite.new()
 var _details: Dictionary[Vector2i, Dictionary] = {}
 
 func _init(value: int = 42, settings: OpenWorldProfile = null) -> void:
@@ -25,6 +27,15 @@ func _init(value: int = 42, settings: OpenWorldProfile = null) -> void:
 		noise.frequency = scales[index]
 		noise.fractal_octaves = 2 if index != 4 else 1
 		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	# Keep the old noise seeds intact. Single-octave swells form smooth
+	# shoulders, while broad woodland gaps survive across tile boundaries.
+	swells.seed = regions.rng(Vector2i.ZERO, "swells").randi()
+	swells.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	swells.frequency = 0.008
+	swells.fractal_octaves = 1
+	groves.seed = regions.rng(Vector2i.ZERO, "groves").randi()
+	groves.frequency = 0.006
+	groves.fractal_octaves = 2
 	# Use the authored shelter apron as the exit, facing north. Its building
 	# root is at exactly (0, 0, 0), so four chunks share the same foundation.
 	var frame := Transform3D(Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT), Vector3.FORWARD * 49.0)
@@ -68,6 +79,11 @@ func terrain(p: Vector2) -> Dictionary:
 		4.0 + broad * 9.0 + roll * 2.3 + mesa * 19.0,
 		4.0 + broad * 7.0 + roll * 3.0 + smoothstep(0.24, 0.65, absf(folds)) * 21.0
 	]) + grit * 0.32
+	var swell := swells.get_noise_2d(p.x, p.y)
+	var crest := smoothstep(-0.04, 0.66, swell)
+	# Local knolls in low country and taller rock shoulders on high ground.
+	# Valley carving comes afterwards, so this cannot dam a channel.
+	height += crest * mix.amount([3.8, 9.0, 2.8, 7.5, 8.0, 4.6])
 	height = maxf(height, RIVER_LEVEL + 2.5)
 	# The zero contour cuts across regions. Push it around each protected
 	# lot on the same side as its centre. The warp dies inside its owner.
@@ -88,6 +104,10 @@ func terrain(p: Vector2) -> Dictionary:
 		var bank_height := RIVER_LEVEL + 1.7
 		var channel := lerpf(bed, bank_height, smoothstep(width * 0.32, width + 7.0, distance))
 		height = lerpf(channel, height, smoothstep(width + 7.0, width + 123.0, distance))
+		# Raise occasional banks beyond the waterline. Leave low stretches
+		# open for sight of the river and access to shallow crossings.
+		var rim := smoothstep(width + 7.0, width + 29.0, distance) * (1.0 - smoothstep(width + 34.0, width + 82.0, distance))
+		height += rim * 5.0 * smoothstep(-0.46, 0.32, swell) * volume
 		bank = (1.0 - smoothstep(0.0, 3.5, absf(height - RIVER_LEVEL))) * volume
 	if clearance < 155.0:
 		height = lerpf(region.grade, height, smoothstep(7.0, 155.0, clearance))
@@ -166,6 +186,11 @@ func _tree_grid(point: Vector2) -> TerrainGrid:
 		[surface(x, z - step), surface(x + step, z - step)]
 	], x, z, step, step, true)
 
+## A common stand field concentrates trunks and understory in the same
+## patches. Separate placement streams leave gaps between individual stems.
+func stand(p: Vector2) -> float:
+	return smoothstep(-0.30, 0.26, groves.get_noise_2d(p.x, p.y) + 0.55 * clusters.get_noise_2d(p.x, p.y))
+
 func trees(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 	if forest_cache.has(key): return forest_cache[key]
 	var result: Array[Dictionary] = []
@@ -178,15 +203,16 @@ func trees(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 			var offset := Vector2(column + random.randf_range(0.08, 0.92), row + random.randf_range(0.08, 0.92))
 			var p := bounds.position + offset * spacing
 			var mix := regions.blend(p)
-			var cluster := clampf((clusters.get_noise_2d(p.x, p.y) + 0.30) * 1.8, 0.0, 1.0)
-			var chance := mix.amount(TerrainLandforms.TREE_DENSITY) * lerpf(0.07, 1.0, cluster * cluster)
+			var cover := stand(p)
+			var chance := lerpf(mix.amount([0.008, 0.015, 0.01, 0.005, 0.006, 0.025]),
+				mix.amount([0.23, 0.39, 0.26, 0.15, 0.16, 0.56]), cover)
 			if random.randf() >= chance * profile.decoration_density: continue
 			var lattice := grid if grid != null else _tree_grid(p)
 			if not lattice.probe(p.x, p.y) or lattice.reserved or lattice.wet or lattice.normal.y < cos(deg_to_rad(40)): continue
 			var kind := mix.pick(random.randf())
-			var height := random.randf_range(11, 19) * (0.68 if kind == 3 else 1.0)
+			var height := random.randf_range(9, 19) * (0.68 if kind == 3 else 1.0)
 			result.append({"point": Vector3(p.x, lattice.height, p.y), "height": height,
-				"width": random.randf_range(2.8, 4.2), "angle": random.randf_range(-PI, PI),
+				"width": random.randf_range(3.3, 4.8), "angle": random.randf_range(-PI, PI),
 				"mesh_kind": TerrainLandforms.tree_for_kind(kind, random.randf())})
 	remember_trees(key, result)
 	return result

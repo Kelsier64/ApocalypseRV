@@ -53,10 +53,11 @@ static func plan(chunk: ChunkGenerator, gradual: bool) -> Dictionary:
 
 ## Open tiles use only ground layers. Fit a whole number of jitter cells to
 ## each tile on both axes so every candidate has exactly one owner.
-static func plan_tile(field: OpenWorldField, key: Vector2i, grid: TerrainGrid) -> Dictionary:
+static func plan_tile(field: OpenWorldField, key: Vector2i, grid: TerrainGrid, brush: Array[Transform3D]) -> Dictionary:
 	var bounds := field.tiles.rect(key, field.profile)
 	var mask := {}
 	for tree in field.trees(key, grid): _claim(mask, tree.point.x, tree.point.z, 0.8)
+	_plan_brush(field, key, bounds, grid, mask, brush)
 	var result := {}
 	for layer in ScatterCatalog.layers():
 		var placements: Array[Dictionary] = []
@@ -70,6 +71,29 @@ static func plan_tile(field: OpenWorldField, key: Vector2i, grid: TerrainGrid) -
 				var p := bounds.position + Vector2(column + rng.randf_range(0.08, 0.92), row + rng.randf_range(0.08, 0.92)) * step
 				_consider(field, layer, rng, mask, grid, p.x, p.y, placements, bounds)
 	return result
+
+## A 12 by 12 lattice leaves room in the shrub ledger. Reject wet and
+## protected cells before fitting other scatters around the woody stems.
+static func _plan_brush(field: OpenWorldField, key: Vector2i, bounds: Rect2, grid: TerrainGrid,
+		mask: Dictionary, brush: Array[Transform3D]) -> void:
+	var rng := field.regions.rng(key, "understory")
+	const SIDE := 12
+	var step := bounds.size.x / SIDE
+	for row in SIDE:
+		for col in SIDE:
+			var p := bounds.position + Vector2(col + rng.randf_range(0.14, 0.86), row + rng.randf_range(0.14, 0.86)) * step
+			var roll := rng.randf()
+			if not grid.probe(p.x, p.y) or grid.reserved or grid.wet or grid.normal.y < 0.82: continue
+			var cover := field.stand(p)
+			var mix := field.regions.blend(p)
+			var density := mix.amount([0.21, 0.38, 0.58, 0.16, 0.18, 1.0])
+			var bank := smoothstep(0.05, 0.55, grid.bank)
+			var chance := maxf(density * lerpf(0.12, 1.0, cover), minf(1.0, bank * lerpf(0.35, 1.3, cover)))
+			if roll >= chance * field.profile.decoration_density or _blocked(mask, p.x, p.y, 0.95): continue
+			_claim(mask, p.x, p.y, 0.95)
+			var size := Vector3(rng.randf_range(3.0, 4.7), rng.randf_range(3.3, 4.8), rng.randf_range(2.6, 4.4))
+			var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled_local(size)
+			brush.append(Transform3D(basis, Vector3(p.x, grid.height, p.y)))
 
 static func build(chunk: ChunkGenerator, gradual: bool) -> void:
 	var planned: Dictionary = await plan(chunk, gradual)

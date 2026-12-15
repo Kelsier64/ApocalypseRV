@@ -51,13 +51,8 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 	# Grass, reeds, scree and ferns are ScatterCatalog layers. Only the roadside
 	# screens stay here: their woody shrubs are destructible and carry saved IDs.
 	# Keep the foreground layered: tall trunks alone expose the whole valley.
-	var shrub_body := ForestTrunks.new()
-	shrub_body.name = "ForestShrubs"
-	shrub_body.is_shrub = true
-	shrub_body.collision_layer = TreeImpact.SHRUB_LAYER
-	shrub_body.collision_mask = 0
-	var shrub_shape := BoxShape3D.new()
-	shrub_shape.size = Vector3(0.48, 0.64, 0.48)
+	var shrub_body := _brush_body()
+	var shrub_shape := _brush_shape()
 	var screens := chunk.field.rng_for(chunk.band, "flora_v14_shelter", 14)
 	for row in range(TreeImpact.SHRUB_ROWS):
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
@@ -80,14 +75,7 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 				var pose := Transform3D(Basis(Vector3.UP, screens.randf_range(-PI, PI)).scaled(size), point)
 				if not wet:
 					var index := row * 6 + (0 if side < 0.0 else 3) + column
-					var key := TreeImpact.shrub_id(chunk.key, index)
-					if chunk.field.destroyed_trees.has(key): continue
-					var shape := CollisionShape3D.new()
-					shape.shape = shrub_shape
-					shape.transform = pose.translated_local(Vector3.UP * shrub_shape.size.y * 0.5)
-					shape.set_meta("tree_id", key)
-					shape.set_meta("tree_point", point)
-					shrub_body.add_child(shape)
+					if not _add_brush(chunk, shrub_body, shrub_shape, pose, index): continue
 				shrubs[kind].append(pose)
 	for kind in range(5):
 		var instances := batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), shrubs[kind])
@@ -96,6 +84,42 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 	chunk.add_child(body)
 	chunk.add_child(shrub_body)
 	print("FOREST v14 band=%d trees=%d screens=%d" % [chunk.band, planned.size(), shrubs[1].size() + shrubs[4].size()])
+
+static func _brush_body() -> ForestTrunks:
+	var body := ForestTrunks.new()
+	body.name = "ForestShrubs"
+	body.is_shrub = true
+	body.collision_layer = TreeImpact.SHRUB_LAYER
+	body.collision_mask = 0
+	return body
+
+static func _brush_shape() -> BoxShape3D:
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.48, 0.64, 0.48)
+	return box
+
+static func _add_brush(chunk: ChunkGenerator, body: ForestTrunks, box: BoxShape3D, pose: Transform3D, index: int) -> bool:
+	var key := TreeImpact.shrub_id(chunk.key, index)
+	if chunk.field.destroyed_trees.has(key): return false
+	var shape := CollisionShape3D.new()
+	shape.shape = box
+	shape.transform = pose.translated_local(Vector3.UP * box.size.y * 0.5)
+	shape.set_meta("tree_id", key)
+	shape.set_meta("tree_point", pose.origin)
+	body.add_child(shape)
+	return true
+
+static func build_brush(chunk: ChunkGenerator, planned: Array[Transform3D], gradual: bool) -> void:
+	if planned.is_empty(): return
+	var body := _brush_body()
+	var box := _brush_shape()
+	var poses: Array[Transform3D] = []
+	for i in planned.size():
+		if _add_brush(chunk, body, box, planned[i], i): poses.append(planned[i])
+		if gradual and chunk.slice_exhausted(): await chunk._pause()
+	var kind := FloraMeshes.WOODY_SHRUB
+	body.visuals = batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), poses)
+	chunk.add_child(body)
 
 static func build_trees(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: bool) -> void:
 	await TreeFall.prepare(chunk)

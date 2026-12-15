@@ -36,6 +36,7 @@ func generate(data: WorldField, _index: int, spawner: POISpawner, gradual := fal
 	if gradual and slice_exhausted(): await _pause()
 	FeatureBuilder.build_tile(self, world.details(key))
 	await ForestScenery.build_trees(self, world.trees(key, grid), gradual)
+	await ForestScenery.build_brush(self, planned.brush, gradual)
 	await ScatterScenery.build_placements(self, planned.scatter, gradual)
 	if gradual: await _pause()
 	await _build_navigation(gradual)
@@ -47,7 +48,9 @@ static func plan(world: OpenWorldField, cell: Vector2i) -> Dictionary:
 	var owned: Array[Dictionary] = []
 	if cell == Vector2i.ZERO: owned.append(world.opening)
 	var result := _sample_ground(world, bounds, owned, true)
-	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid)
+	var brush: Array[Transform3D] = []
+	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid, brush)
+	result.brush = brush
 	for neighbour in world.tiles.neighbours(cell): world.trees(neighbour)
 	var spans: Array[Rect2] = []
 	result.water = _river(result.grid, spans)

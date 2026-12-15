@@ -15,6 +15,7 @@ func run() -> void:
 	_bounds()
 	_rebuild()
 	_seams()
+	await _understory()
 	await _drive(preload("res://tests/playgrounds/grid_streaming_playground.gd").OPEN_START)
 	if "--motion" in OS.get_cmdline_user_args():
 		await _drive(Vector2(-60075, 60075))
@@ -148,6 +149,38 @@ func _seams() -> void:
 			check(tiles.at(p, world.profile) == key, "Scatter remains on its own tile")
 	check(props > 0, "Scenery is present")
 
+func _understory() -> void:
+	var world := OpenWorldField.new(42)
+	var key := world.tiles.at(Vector3(-1134, 0, -63), world.profile)
+	var plan := OpenWorldChunk.plan(world, key)
+	var rebuilt := OpenWorldChunk.plan(OpenWorldField.new(42), key)
+	var brush: Array[Transform3D] = plan.brush
+	check(brush == rebuilt.brush and brush.size() > 1, "Repeatable forest understory")
+	if brush.size() < 2: return
+	var grid: TerrainGrid = plan.grid
+	for pose in brush:
+		var p := pose.origin
+		check(world.tiles.at(p, world.profile) == key and grid.probe(p.x, p.z)
+			and not grid.reserved and not grid.wet and is_equal_approx(grid.height, p.y), "Brush roots on dry, unclaimed ground")
+	var id := TreeImpact.shrub_id(key, 0)
+	world.destroyed_trees[id] = true
+	var chunk := OpenWorldChunk.new()
+	chunk.key = key
+	chunk.field = world
+	root.add_child(chunk)
+	await ForestScenery.build_brush(chunk, brush, false)
+	var body := chunk.get_node("ForestShrubs") as ForestTrunks
+	check(body.is_shrub and body.collision_layer == TreeImpact.SHRUB_LAYER and body.get_child_count() == brush.size() - 1,
+		"Rebuilt brush uses the breakable layer and drops a destroyed stem")
+	check(not body.visuals.has(brush[0].origin) and body.visuals.has(brush[1].origin), "Only destroyed foliage disappears")
+	for shape in body.get_children():
+		var point: Vector3 = shape.get_meta("tree_point")
+		var same_id := TreeImpact.shrub_id(key, shape.get_index() + 1)
+		check(shape.get_meta("tree_id") == same_id and body.visuals.has(point), "Brush collisions retain their matching visual and ID")
+	check(TreeImpact.valid_ledger({TreeImpact.shrub_id(key, brush.size() - 1): true}), "Brush IDs fit the ledger")
+	chunk.queue_free()
+	await process_frame
+
 func _drive(destination: Vector2) -> void:
 	var stage := Preview.instantiate()
 	stage.destination = destination
@@ -167,6 +200,11 @@ func _drive(destination: Vector2) -> void:
 	check(world.surface(0, 0).height < 0, "Foundation is recessed")
 	check(FootstepSurface.ground(world, rv.global_position) != FootstepSurface.Kind.ASPHALT, "No invisible highway under the driver")
 	check(stream.active_chunks.all(func(entry): return not entry.node.has_node("Road")), "No highway geometry in preview")
+	if destination.length() < RegionPlanner.OPENING_RADIUS:
+		var eye := root.get_camera_3d().get_camera_transform()
+		var view := preload("res://tests/support/terrain_sightlines.gd").measure(stream, eye)
+		check(view.median_m > 0 and view.median_m < stream.visibility and view.p90_m >= view.median_m,
+			"Terrain and foliage limit the view from the cab before the mist cutoff")
 	stage._boundaries(true)
 	check(stream.active_chunks.all(func(entry): return entry.node.get_node("Ground").material_overlay != null), "Boundary view covers all active squares")
 	stage._boundaries(false)
@@ -206,9 +244,14 @@ class BasinFog extends OpenWorldGenerator:
 
 	func _giant_plan_for_key(key: Vector2i) -> Dictionary:
 		if key != layout.at(SPAWN, profile) or 1 in generated_giant_segments: return {}
-		var point := SPAWN
-		point.y = field.height_at(point.x, point.z)
-		return {"segment": 1, "candidates": [point]}
+		# Test several points beside the same seam. Terrain and tree cover can
+		# obstruct an individual candidate. All must pass the live spawn checks.
+		var points: Array[Vector3] = []
+		for offset in [0, 6, -6, 12, -12, 18, -18]:
+			var point: Vector3 = SPAWN + Vector3.BACK * offset
+			point.y = field.height_at(point.x, point.z)
+			points.append(point)
+		return {"segment": 1, "candidates": points}
 
 	func _valid_giant_point(point: Vector3) -> bool:
 		return not is_finite(field.surface(point.x, point.z).water_height) and field.normal_at(point.x, point.z).y > 0.90
