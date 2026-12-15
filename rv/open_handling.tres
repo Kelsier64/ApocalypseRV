@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="RVHandlingProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://rv/handling_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+crawl_torque = 1.32
+downhill_braking = 4.2
+suspension_stiffness = 28.0
+compression_damping = 2.5
+rebound_damping = 3.2
+anti_roll_stiffness = 5700.0
+wheel_inertia = 13.0
+base_center_of_mass = Vector3(0, 0.22, 0)

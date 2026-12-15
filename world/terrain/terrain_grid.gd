@@ -10,6 +10,8 @@ const OCCUPIED := 2
 const WET := 4
 # A HeightMapShape3D uses the opposite cell diagonal to highway trimeshes.
 var height_map := false
+## Optional half-step height lattice. Exclusions stay on the original grid.
+var refined: TerrainGrid
 var x0: float
 var z0: float
 var step_x: float
@@ -84,6 +86,26 @@ func probe(x: float, z: float) -> bool:
 	v -= j
 	var a := j * columns + i
 	var b := a + columns
+	# Outside the road reserve use the same coarse arithmetic as seam trees.
+	var combined := flags[a] | flags[a + 1] | flags[b] | flags[b + 1]
+	if not refined or not (combined & RESERVED):
+		_sample_triangle(a, u, v)
+	else:
+		var x2 := (i * 2) + int(u >= 0.5)
+		var z2 := (j * 2) + int(v >= 0.5)
+		refined._sample_triangle(z2 * refined.columns + x2, fmod(u * 2, 1.0), fmod(v * 2, 1.0))
+		height = refined.height
+		normal = refined.normal
+	edge = lerpf(lerpf(edges[a], edges[a + 1], u), lerpf(edges[b], edges[b + 1], u), v)
+	bank = lerpf(lerpf(banks[a], banks[a + 1], u), lerpf(banks[b], banks[b + 1], u), v)
+	# A flag on any corner claims the whole cell: conservative by at most one step.
+	reserved = combined & RESERVED != 0
+	occupied = combined & OCCUPIED != 0
+	wet = combined & WET != 0
+	return true
+
+func _sample_triangle(a: int, u: float, v: float) -> void:
+	var b := a + columns
 	var h00 := heights[a]
 	var h10 := heights[a + 1]
 	var h01 := heights[b]
@@ -103,11 +125,3 @@ func probe(x: float, z: float) -> bool:
 		along_z = h11 - h10
 		height = h11 - (1.0 - u) * along_x - (1.0 - v) * along_z
 	normal = Vector3(-along_x / step_x, 1.0, along_z / step_z).normalized()
-	edge = lerpf(lerpf(edges[a], edges[a + 1], u), lerpf(edges[b], edges[b + 1], u), v)
-	bank = lerpf(lerpf(banks[a], banks[a + 1], u), lerpf(banks[b], banks[b + 1], u), v)
-	# A flag on any corner claims the whole cell: conservative by at most one step.
-	var combined := flags[a] | flags[a + 1] | flags[b] | flags[b + 1]
-	reserved = combined & RESERVED != 0
-	occupied = combined & OCCUPIED != 0
-	wet = combined & WET != 0
-	return true

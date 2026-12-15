@@ -318,7 +318,13 @@ func nearest(p: Vector2) -> Dictionary:
 	var inset := 0.0
 	if not span.is_empty():
 		inset = minf(station - found.along[span.first], found.along[span.last] - station)
-	return {"other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
+	var wear := 0.0
+	if found.kind == OpenRoad.Kind.DIRT and best < 3.5:
+		var margin := minf(station, found.along[-1] - station)
+		for crossing in found.crossings:
+			margin = minf(margin, maxf(found.along[crossing.first] - station, station - found.along[crossing.last]))
+		wear = smoothstep(9.0, 21.0, margin) * smoothstep(8.0, 16.0, second)
+	return {"wear": wear, "other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
 		"kind": found.kind, "id": found.id, "direction": tangent, "edges": edges, "rut": rut}
 
 func roads_in(bounds: Rect2) -> Array[OpenRoad]:

@@ -59,6 +59,9 @@ extends Resource
 @export var gear_ratios := PackedFloat32Array([4.37, 2.19, 1.40, 1.0])
 @export var reverse_torque_scale := 0.45
 @export var engine_braking_force := 700.0
+## Multipliers below apply only in first forward gear.
+@export var crawl_torque := 1.0
+@export var downhill_braking := 1.0
 @export var front_brake_bias := 0.65
 
 @export_group("Crosswind")

@@ -25,6 +25,8 @@ func drive_force(vehicle: Chassis, pedal: float) -> float:
 	if pedal <= 0.0: return 0.0
 	var gear_scale := ratio(vehicle.handling_profile, vehicle.gear) / ratio(vehicle.handling_profile, 1)
 	var force := pedal * vehicle.max_engine_force * spec.force_multiplier * torque * gear_scale
+	if vehicle.gear == 1:
+		force *= lerpf(vehicle.handling_profile.crawl_torque, 1.0, smoothstep(0.35, 0.78, normalized))
 	return -force if vehicle.gear > 0 else force * vehicle.handling_profile.reverse_torque_scale
 
 func step(vehicle: Chassis, field: WorldField, delta: float, parking: bool, engaged: bool) -> void:
@@ -64,6 +66,11 @@ func step(vehicle: Chassis, field: WorldField, delta: float, parking: bool, enga
 	# A missing axle end leaves an open differential without useful reaction torque.
 	if not rear_pair: drive_torque = 0.0
 	var engine_drag := profile.engine_braking_force * vehicle.WHEEL_RADIUS if engaged and rear_pair else 0.0
+	if vehicle.gear == 1 and engine_drag > 0.0:
+		# Let the clutch slip near idle so lifting off does not lock
+		# the driving wheels on a slow, uneven descent.
+		var rpm := shaft_rpm(vehicle)
+		engine_drag *= lerpf(1.0, profile.downhill_braking, smoothstep(Chassis.ENGINE_IDLE_RPM, Chassis.ENGINE_REDLINE_RPM * 0.62, rpm))
 	var pull := 0.0
 	for i in loads.size():
 		if loads[i] > 0.0 and vehicle.wheel_health[i] <= 0.0:

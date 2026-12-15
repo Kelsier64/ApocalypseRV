@@ -33,11 +33,12 @@ static func flat_lot(parent: Node3D, size := Vector2(400, 400)) -> void:
 
 
 ## The production RV, parked: handbrake on, neutral, part fuel and power.
-static func parked_rv(parent: Node3D, at := Vector3(0, 1.6, 0)) -> Chassis:
+static func parked_rv(parent: Node3D, at := Vector3(0, 1.6, 0), handling: RVHandlingProfile = null) -> Chassis:
 	var shell: Node3D = load("res://rv/new_rv.tscn").instantiate()
 	shell.position = at
-	parent.add_child(shell)
 	var rv: Chassis = shell.get_node("Chassis")
+	if handling: rv.handling_profile = handling
+	parent.add_child(shell)
 	rv.current_fuel = rv.max_fuel * 0.65
 	rv.current_power = rv.max_power * 0.72
 	rv.handbrake = true

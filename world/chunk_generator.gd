@@ -212,6 +212,9 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 			st.set_uv(Vector2(sample.gravel, sample.river_bank))
 			st.set_uv2(field.surface_weights(sample))
 			st.add_vertex(Vector3(bounds.position.x + i * step_x, sample.height, z0 - j * step))
+	if square and field is OpenWorldField:
+		preload("res://world/terrain/open_tracks.gd").refine(field, rows, grid, st)
+	if grid.refined: return {"sites": sites, "grid": grid, "arrays": st.commit_to_arrays()}
 	for j in range(nz):
 		for i in range(nx):
 			var a := j * (nx + 1) + i
@@ -245,17 +248,19 @@ func _build_height_collision() -> void:
 	# Use the sampled lattice directly. Trimesh ray tests can miss a shared
 	# vertex even in a fully loaded tile. Skip the one-sample normal halo.
 	var heights := PackedFloat32Array()
-	for j in range(grid.rows - 2, 0, -1):
-		heights.append_array(grid.heights.slice(j * grid.columns + 1, (j + 1) * grid.columns - 1))
+	var lattice := grid.refined if grid.refined else grid
+	var halo := 2 if grid.refined else 1
+	for j in range(lattice.rows - halo - 1, halo - 1, -1):
+		heights.append_array(lattice.heights.slice(j * lattice.columns + halo, (j + 1) * lattice.columns - halo))
 	var shape := HeightMapShape3D.new()
-	shape.map_width = grid.columns - 2
-	shape.map_depth = grid.rows - 2
+	shape.map_width = lattice.columns - 2 * halo
+	shape.map_depth = lattice.rows - 2 * halo
 	shape.map_data = heights
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	var center := layout.rect(key, field.profile).get_center()
 	collider.position = Vector3(center.x, 0, center.y)
-	collider.scale = Vector3(grid.step_x, 1, grid.step_z)
+	collider.scale = Vector3(lattice.step_x, 1, lattice.step_z)
 	var body := StaticBody3D.new()
 	body.add_child(collider)
 	_terrain.add_child(body)
@@ -425,9 +430,11 @@ func _build_navigation(gradual: bool = false) -> void:
 	# Sub-metre ground noise should not introduce near-collinear detail
 	# triangles into the already walkable voxel contour.
 	nav.detail_sample_max_error = 64.0
-	if self is OpenWorldChunk and self.has_crossing:
-		# Follow the ramp and ford instead of interpolating from the banks.
-		nav.detail_sample_max_error = 2.0
+	if self is OpenWorldChunk:
+		# Follow the road profile instead of interpolating from distant banks.
+		# Allow two extra voxels on dirt to avoid near-coincident detail edges.
+		if self.has_crossing: nav.detail_sample_max_error = 2.0
+		elif grid.refined: nav.detail_sample_max_error = 4.0
 	nav.border_size = 1.0
 	var bounds := layout.rect(key, field.profile)
 	if navigation == null:
@@ -553,14 +560,16 @@ func _bake_bounds(bounds: Rect2, mesh: NavigationMesh, bottom: float, top: float
 func _append_halo(source: NavigationMeshSourceGeometryData3D, bounds: Rect2, gradual: bool) -> void:
 	# One ring of shared terrain triangles includes corners and preserves the
 	# diagonal of the rendered mesh. Highway side boundaries remain closed.
-	var step := field.profile.terrain_step
+	var lattice := grid.refined if grid.refined else grid
+	var halo := 2 if grid.refined else 1
+	var step := lattice.step_z if layout.square else field.profile.terrain_step
 	var nx := roundi(bounds.size.x / step)
 	var nz := roundi(bounds.size.y / step)
 	var dx := bounds.size.x / nx
-	var strips := [Rect2i(0, -1, nx, 1), Rect2i(0, nz, nx, 1)]
+	var strips := [Rect2i(0, -halo, nx, halo), Rect2i(0, nz, nx, halo)]
 	if layout.square:
-		strips.append(Rect2i(-1, -1, 1, nz + 2))
-		strips.append(Rect2i(nx, -1, 1, nz + 2))
+		strips.append(Rect2i(-halo, -halo, halo, nz + 2 * halo))
+		strips.append(Rect2i(nx, -halo, halo, nz + 2 * halo))
 	var faces := PackedVector3Array()
 	for strip: Rect2i in strips:
 		var previous := PackedVector3Array()
@@ -569,7 +578,7 @@ func _append_halo(source: NavigationMeshSourceGeometryData3D, bounds: Rect2, gra
 			for i in range(strip.position.x, strip.end.x + 1):
 				var x := bounds.position.x + i * dx
 				var z := bounds.end.y - j * step
-				var height := grid.heights[(j + 1) * grid.columns + i + 1] if layout.square else field.height_at(x, z)
+				var height := lattice.heights[(j + halo) * lattice.columns + i + halo] if layout.square else field.height_at(x, z)
 				row.append(Vector3(x, height, z))
 				if gradual and i % 32 == 0 and slice_exhausted(): await _pause()
 			if not previous.is_empty():

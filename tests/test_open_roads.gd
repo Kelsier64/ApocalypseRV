@@ -170,6 +170,10 @@ func _connections(world: OpenWorldField) -> void:
 	var net := world.locations.network(isolated)
 	check(world.regions.plan(isolated).relay and net.local.size() == world.locations.roads(isolated).size(),
 		"No way out of the western relay network by road")
+	var east := Vector2i(51, -1)
+	check(world.regions.plan(Vector2i(50, -1)).relay and world.regions.plan(east).relay
+		and world.locations.network(east).local.size() == world.locations.roads(east).size(),
+		"The overland drive connects two stations with no road between their networks")
 
 class Valley extends OpenWorldField:
 	var wet_half_width := 123.0

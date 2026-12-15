@@ -47,7 +47,7 @@ void fragment() {
 		float grit = clamp(0.66 + 0.98 * grain + 0.42 * stain, 0.68, 1.30);
 		float shoulder = 1.0 - smoothstep(0.1, 2.5, near_edge + broken);
 		ground = mix(ground, vec3(0.29, 0.246, 0.176) * grit, shoulder);
-		float wheel = 1.0 - smoothstep(0.18, 0.58, abs(abs(lateral) - 1.2 + broken * 0.19));
+		float wheel = 1.0 - smoothstep(0.22, 0.76, abs(abs(lateral) - 1.55 + broken * 0.19));
 		vec3 earth = vec3(0.215, 0.155, 0.103) * grit * (1.0 - wheel * 0.31);
 		ground = mix(ground, earth, 1.0 - smoothstep(-0.8, 0.65, road.z + broken));
 		vec3 gravel = vec3(0.265, 0.251, 0.213) * grit;

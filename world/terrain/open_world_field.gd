@@ -13,6 +13,8 @@ var drainage := FastNoiseLite.new()
 var discharge := FastNoiseLite.new()
 var faults := FastNoiseLite.new()
 var swells := FastNoiseLite.new()
+var erosion := FastNoiseLite.new()
+var wear := FastNoiseLite.new()
 var soil := FastNoiseLite.new()
 var groves := FastNoiseLite.new()
 var _details: Dictionary[Vector2i, Dictionary] = {}
@@ -38,6 +40,13 @@ func _init(value: int = 42, settings: OpenWorldProfile = null) -> void:
 	groves.seed = regions.rng(Vector2i.ZERO, "groves").randi()
 	groves.frequency = 0.006
 	groves.fractal_octaves = 2
+	erosion.seed = regions.rng(Vector2i.ZERO, "erosion").randi()
+	erosion.frequency = 0.009
+	erosion.fractal_octaves = 1
+	erosion.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	wear.seed = regions.rng(Vector2i.ZERO, "ruts").randi()
+	wear.frequency = 0.098
+	wear.fractal_octaves = 2
 	soil.seed = regions.rng(Vector2i.ZERO, "country_5").randi()
 	soil.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	soil.frequency = 0.0045
@@ -86,6 +95,9 @@ func ground_tint(p: Vector2, sample: Dictionary, slope: float) -> Color:
 	var rock := Color("8e7964").lerp(Color("676f66"), wet)
 	var base := dirt.lerp(mix.tint(), 0.22).lerp(rock, exposed * 0.86)
 	base = base.lerp(Color("485842"), bank * 0.46) * (1.0 + 0.078 * grain)
+	var relief: float = sample.get("relief", 0.0)
+	base = base.lerp(Color("4e412f"), 0.52 * smoothstep(0.32, 1.5, -relief))
+	base = base.lerp(Color("a18c65"), 0.26 * smoothstep(0.52, 1.25, relief))
 	base.a = 1.0
 	return base.lerp(Color("716b54"), float(sample.river_bank) * 0.72)
 
@@ -148,11 +160,44 @@ func terrain(p: Vector2) -> Dictionary:
 		"road": NO_ROAD, "water_height": water, "river_bank": bank, "track": 1.0,
 		"mix": mix, "valley": distance, "clearance": clearance}
 
+## Shape the final ground only. Route search, channel levels and site
+## selection still see the original valley, even after cache eviction.
+func _relief(p: Vector2, sample: Dictionary) -> float:
+	var amount := smoothstep(7.0, 34.0, sample.clearance) * smoothstep(RIVER_LEVEL + 2.1, RIVER_LEVEL + 5.5, sample.height)
+	if amount <= 0: return 0.0
+	var mix: RegionPlanner.Blend = sample.mix
+	var cut := erosion.get_noise_2dv(p)
+	# A winding channel, raised lips and a longer side slope. A second,
+	# independent field breaks up the banks with broad shallow saddles.
+	var gap := smoothstep(-0.38, 0.32, clusters.get_noise_2dv(p))
+	var bed := 1.0 - smoothstep(0.0, 0.235, absf(cut))
+	var lip := 1.0 - smoothstep(0.0, 0.25, absf(absf(cut) - 0.29))
+	var reach := mix.amount([0.83, 1.12, 0.65, 1.06, 1.16, 0.95])
+	return amount * reach * ((lip * 0.57 - bed * 1.9) * lerpf(0.09, 1.0, gap) + cut * 1.2)
+
+func rut_height(p: Vector2, road: Dictionary) -> float:
+	if road.get("wear", 0.0) <= 0.0: return 0.0
+	var d := absf(float(road.rut))
+	var track := 1.0 - smoothstep(0.15, 1.06, absf(d - 1.55))
+	var grain := wear.get_noise_2dv(p)
+	var hole := smoothstep(0.18, 0.66, grain)
+	var heave := 0.083 * wear.get_noise_2dv(p * 0.48)
+	return road.wear * (1.0 - smoothstep(2.35, 3.45, d)) * (heave - track * (0.088 + 0.13 * hole) - 0.105 * hole)
+
 func surface(x: float, z: float) -> Dictionary:
 	var sample := terrain(Vector2(x, z))
 	var key := tiles.at(Vector3(x, 0, z), profile)
 	var road := road_query(x, z)
 	sample.road = road
+	var p := Vector2(x, z)
+	if road.distance > 8.0:
+		var relief := _relief(p, sample) * smoothstep(8.0, 19.0, road.distance)
+		var feature := details(key)
+		if not feature.is_empty():
+			var rect: Rect2 = feature.rect
+			relief *= smoothstep(0.0, 4.0, p.distance_to(p.clamp(rect.position + Vector2.ONE * 4.0, rect.end - Vector2.ONE * 4.0)))
+		sample.height += relief
+		sample.relief = relief
 	if road.distance < OpenRoad.FADE:
 		var flat: float = road.width * 0.5 + 4.5
 		var blend := 1.0 - smoothstep(flat, OpenRoad.FADE, road.distance)
@@ -164,6 +209,9 @@ func surface(x: float, z: float) -> Dictionary:
 			target = lerpf(target, minf(sample.height, target - 0.9), opening)
 			if opening > 0.25: sample.road.edges = Color(12, 12, 12, 0)
 		sample.height = lerpf(sample.height, target, blend)
+		if road.get("wear", 0.0) > 0:
+			road.wear *= smoothstep(0.45, 1.25, sample.height - RIVER_LEVEL) * smoothstep(0.0, 9.0, sample.clearance)
+			sample.height += rut_height(p, road)
 		sample.river_bank *= 1.0 - blend
 		sample.water_height = RIVER_LEVEL if sample.height < RIVER_LEVEL else -INF
 		sample.reserved = sample.reserved or road.distance < flat
@@ -172,6 +220,7 @@ func surface(x: float, z: float) -> Dictionary:
 		var grade := site.grade_at(Vector2(x, z), self, sample.height)
 		if grade.y <= 0: continue
 		sample.height = lerpf(sample.height, grade.x, grade.y)
+		if road.get("wear", 0.0) > 0: road.wear *= 1.0 - grade.y
 		sample.occupied = sample.occupied or grade.z > 0
 		sample.reserved = sample.reserved or sample.occupied
 		if site.access in [PoiDefinition.Access.SPUR, PoiDefinition.Access.ROADSIDE]: sample.gravel = grade.y
