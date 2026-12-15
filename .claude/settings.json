@@ -8,7 +8,7 @@
           {
             "type": "command",
             "shell": "bash",
-            "command": "uv run --no-python-downloads \"${CLAUDE_PROJECT_DIR}/scripts/agent/session-context.py\" || exit 2",
+            "command": "uv run --no-python-downloads \"${CLAUDE_PROJECT_DIR}/scripts/agent/session-context.py\" || { echo \"Live context unavailable: session-context.py failed. Run uv run scripts/agent/session-context.py before trusting versions or test state from docs.\"; exit 0; }",
             "timeout": 30
           }
         ]

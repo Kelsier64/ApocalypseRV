@@ -7,12 +7,24 @@ import re
 import shlex
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
 from tooling import ROOT, find_tool, git, utf8_console
 
 RESUME_TOKEN_LIMIT = 150_000
+
+# Codex credits per million input, cached input and output tokens at Standard speed, from
+# https://learn.chatgpt.com/docs/pricing (read 2026-12-15). Plan usage divides a model's rate by
+# its PLAN_USAGE_MULTIPLIER: GPT-6.3 Astra gets 3x the plan usage of 6.2 Astra at the same rates,
+# which the user's 5-hour windows on 2026-12-14/15 confirmed.
+CREDIT_RATES = {
+    "gpt-6.3-astra": (200, 10, 1000), "gpt-6.2-astra": (200, 10, 1000),
+    "gpt-6.2-sol": (50, 2.5, 250), "gpt-6.1-sol": (50, 2.5, 250),
+    "gpt-6.1-terra": (25, 1.25, 125), "gpt-6-luna": (2.5, 0.25, 12.5),
+}
+PLAN_USAGE_MULTIPLIER = {"gpt-6.3-astra": 3}
 
 COMMON = """
 
@@ -62,7 +74,7 @@ def parse_args(argv):
     parser.add_argument("--topic")
     parser.add_argument("--resume")
     parser.add_argument("--model", default="gpt-6.2-sol",
-                        help="Default gpt-6.2-sol; gpt-6.3-astra is the most capable; gpt-6-luna defaults to xhigh effort")
+                        help="Default gpt-6.2-sol; gpt-6.3-astra at high replaces sol at xhigh; gpt-6-luna defaults to xhigh effort")
     parser.add_argument("--effort", choices=("medium", "high", "xhigh"))
     parser.add_argument("--force-resume", action="store_true")
     parser.add_argument("--locate", action="store_true")
@@ -92,6 +104,58 @@ def session_tokens(sessions, identifier):
     if usage:
         return usage["input_tokens"] - usage["cached_input_tokens"] + usage["output_tokens"]
     return None
+
+
+def run_usage(sessions, identifier, model, started):
+    """Summarize plan usage of one run from its session log, counting only events after `started`."""
+    path = next(sessions.rglob(f"rollout-*{identifier}.jsonl"), None) if identifier else None
+    if path is None:
+        return None
+    before = after = None
+    limits = {}
+    with path.open(encoding="utf-8") as stream:
+        for line in stream:
+            if '"token_count"' not in line and '"turn_context"' not in line:
+                continue
+            event = json.loads(line)
+            payload = event.get("payload") or {}
+            if event.get("type") == "turn_context":
+                model = payload.get("model") or model
+                continue
+            if payload.get("type") != "token_count" or not event.get("timestamp"):
+                continue
+            stamp = datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00"))
+            total = (payload.get("info") or {}).get("total_token_usage")
+            if stamp < started:
+                before = total or before
+                continue
+            after = total or after
+            for window in ("primary", "secondary"):
+                limit = (payload.get("rate_limits") or {}).get(window) or {}
+                if limit.get("used_percent") is None:
+                    continue
+                seen = limits.setdefault(window, {"start": limit["used_percent"], "resets_at": limit.get("resets_at"),
+                                                  "reset": False})
+                seen["end"] = limit["used_percent"]
+                # resets_at drifts by seconds between events; a jump of more than 10 minutes is a new window.
+                if limit.get("resets_at") and seen["resets_at"] and abs(limit["resets_at"] - seen["resets_at"]) > 600:
+                    seen["reset"] = True
+    if after is None:
+        return None
+    spent = {key: after[key] - (before or {}).get(key, 0) for key in ("input_tokens", "cached_input_tokens", "output_tokens")}
+    parts = []
+    rates = CREDIT_RATES.get(model)
+    if rates:
+        uncached = spent["input_tokens"] - spent["cached_input_tokens"]
+        credits = (rates[0] * uncached + rates[1] * spent["cached_input_tokens"] + rates[2] * spent["output_tokens"]) / 1e6
+        parts.append(f"~{credits / PLAN_USAGE_MULTIPLIER.get(model, 1):.1f} plan credits")
+    else:
+        parts.append(f"no credit rate for {model}")
+    for window, name in (("primary", "5h limit"), ("secondary", "weekly limit")):
+        if window in limits:
+            seen = limits[window]
+            parts.append(f"{name} {seen['start']:g}% -> {seen['end']:g}%" + (" (window reset during run)" if seen["reset"] else ""))
+    return ", ".join(parts)
 
 
 def validate_resume(args, workdir, session_dir, sessions):
@@ -213,14 +277,15 @@ def run(args, root, sessions):
     sent = output / "brief-sent.md"
     sent.write_text(brief, encoding="utf-8", newline="\n")
     answer, log = output / "answer.md", output / "codex.log"
+    started = datetime.now(timezone.utc)
     with sent.open("rb") as prompt, log.open("wb") as transcript:
         code = subprocess.run([codex, *cli_args(args, workdir, answer)], cwd=workdir,
                               stdin=prompt, stdout=transcript, stderr=subprocess.STDOUT).returncode
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
     header = [line for line in lines if line.startswith(("model: ", "reasoning effort: ", "session id: "))]
+    identifier = next((session_id(line.removeprefix("session id: ").strip())
+                       for line in header if line.startswith("session id: ")), None)
     if args.mode == "write" and not args.resume:
-        identifier = next((session_id(line.removeprefix("session id: ").strip())
-                           for line in header if line.startswith("session id: ")), None)
         if identifier:
             session_dir.mkdir(parents=True, exist_ok=True)
             (session_dir / f"{identifier}.landing").write_text(args.landing, encoding="utf-8")
@@ -229,7 +294,12 @@ def run(args, root, sessions):
     tokens = next((lines[i + 1].strip() for i in range(len(lines) - 2, -1, -1)
                    if lines[i].startswith("tokens used")), "unknown")
     searches = sum(line.startswith("web search: ") for line in lines)
-    print(f"Codex {args.mode} | {' | '.join(header)} | tokens used: {tokens} | web searches: {searches} | log: {log}")
+    try:
+        usage = run_usage(sessions, identifier, args.model, started) or "no session log"
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        usage = f"unreadable session log ({error})"
+    print(f"Codex {args.mode} | {' | '.join(header)} | tokens used: {tokens} | usage: {usage} "
+          f"| web searches: {searches} | log: {log}")
     result = answer.read_text(encoding="utf-8") if answer.is_file() else ""
     if code or not result.strip():
         print(f"Codex failed (exit {code}). Last log lines:\n" + "\n".join(lines[-20:]))

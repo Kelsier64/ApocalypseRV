@@ -2,7 +2,7 @@ project_doc_fallback_filenames = []
 
 [mcp_servers.blender]
 command = "uvx"
-args = ["--python", "3.11", "mcp-for-blender@2.5.2"]
+args = ["--python", "3.13", "--from", "mcp-for-blender==2.5.2", "python", "-I", "-X", "utf8", "-m", "blender_mcp"]
 
 [mcp_servers.blender.env]
 BLENDER_MCP_SAFE_MODE = "1"

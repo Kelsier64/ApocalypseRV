@@ -21,7 +21,8 @@ Rules for modeling in Blender with Python, headless or through the MCP. They tar
 The Blender MCP (`mcp-for-blender`) drives a Blender the user has open. Its version is pinned in `.mcp.json` and `.codex/config.toml`; change both together.
 
 - **Safe mode** limits MCP scripts to `bpy`, `bmesh`, `mathutils` and pure-Python standard modules: no `sys`, `os`, numpy, file access, drivers, handlers, class registration, or datablocks loaded from another `.blend`. Rendering, saving, and import and export operators work. Put anything else in a background CLI script, which has none of these limits.
-- **Outdated addon.** When the MCP reports one, run `uvx --python 3.11 mcp-for-blender@<pinned version> install-addon` in the user's own terminal, because an agent sandbox or packaged app may write to a private copy of `%APPDATA%`. Then ask the user to disable and re-enable the MCP for Blender add-on (or restart Blender) and start its server from the 3D Viewport sidebar. Do the same after changing the pin.
+- **Windows Smart App Control.** Both clients use the package's Python module entry point. If Windows blocks a uv-managed interpreter, install signed Python 3.13 from python.org and set `python-preference = "system"` in `%APPDATA%\uv\uv.toml`. Check the selected interpreter with `uv python find 3.13`.
+- **Outdated addon.** When the MCP reports one, run `uvx --python 3.13 --from mcp-for-blender==<pinned version> python -I -X utf8 -m blender_mcp install-addon` in the user's own terminal, because an agent sandbox or packaged app may write to a private copy of `%APPDATA%`. Then ask the user to disable and re-enable the MCP for Blender add-on (or restart Blender) and start its server from the 3D Viewport sidebar. Do the same after changing the pin.
 
 ## Audit with numbers
 

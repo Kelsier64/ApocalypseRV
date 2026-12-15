@@ -87,3 +87,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** Not reproduced. On Windows 11 at `bc9e5712` with uncommitted Blender discovery changes in `scripts/agent/tooling.py`, it ran directly after `uv run scripts/agent/hooks.tests.py`. Five later runs, including the same sequence, passed.
 - **Tried.** Reran it alone four times and after the hook tests once.
 - **Unknown.** Which test errored and whether the change was involved. The suite's only discovery test covers Godot.
+
+## Intermittent Blender Startup Failure on Windows
+
+- **Symptom.** Blender 5.2.2 exited unsuccessfully during a background add-on check. Windows Code Integrity recorded event 3077 for unsigned `blender.shared/avfilter-11.dll` and `blender.shared/IlmThread.dll` during the launch.
+- **Reproduction.** On Windows 11 with Smart App Control on at `bab6d009` and MCP for Blender 2.5.2 installed, run `blender --background --factory-startup --python-exit-code 1 --python-expr "import addon_utils; assert addon_utils.enable('blender_mcp', default_set=False).ADDON_PROTOCOL_VERSION == 19"`. No project scene or seed is needed.
+- **Tried.** Repeating the check with output captured registered and unregistered the add-on successfully without new block events.
+- **Unknown.** Whether either DLL caused the first failure and whether it recurs after a restart.
