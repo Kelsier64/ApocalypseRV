@@ -66,9 +66,11 @@ The replay moves a ground probe at 20 m/s of wall time for two laps, including d
 ```sh
 uv run scripts/test.py --test-filter test_open_world.gd
 uv run scripts/open_world_map.py 42
-uv run scripts/open_world_map.py 42 --group 3 --wilderness 0.5
+uv run scripts/open_world_map.py 42 --group 2 --wilderness 0.34
 uv run scripts/benchmark-worldgen.py --mode open --runs 3
 ```
+
+The first map command uses the driving preview’s [profile](../../world/terrain/open_world_profile.gd) (B). The second reproduces A for comparison.
 
 The [sampler](../../scripts/open_world_map.gd) reads 840 × 840 points from the live terrain field. The [atlas](../../scripts/open_world_map.py) saves PNG and JSON files under `.godot/open-world-SEED-SIZE-GROUP-WILDERNESS-COL-ROW.*`. Use `--center COL ROW` for signed region keys and `--size METRES` for region width. North is negative Z. The left panel shows relief, 10 m contours, water, thin tile lines and heavier region boundaries. The right panel shows landform types and which roads may be built. The shelter, relay yards and reserved local links appear on both panels. The wilderness probability applies only outside opening and relay regions.
 

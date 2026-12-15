@@ -14,9 +14,12 @@ func sample() -> void:
 		quit(1)
 		return
 	var profile := OpenWorldProfile.new()
-	profile.region_size = args[1].to_int()
-	profile.relay_group_side = args[2].to_int()
-	profile.wilderness_share = args[3].to_float()
+	if args[1] != "default":
+		profile.region_size = args[1].to_int()
+	if args[2] != "default":
+		profile.relay_group_side = args[2].to_int()
+	if args[3] != "default":
+		profile.wilderness_share = args[3].to_float()
 	if not profile.validation_error().is_empty():
 		push_error(profile.validation_error())
 		quit(1)

@@ -7,7 +7,9 @@ import argparse
 from collections import Counter
 import json
 import math
+from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageDraw
 
@@ -125,21 +127,31 @@ def render(data, path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("seed", type=int)
-    parser.add_argument("--size", type=int, default=1200)
-    parser.add_argument("--group", type=int, default=2)
-    parser.add_argument("--wilderness", type=float, default=0.34)
+    parser.add_argument("--size", type=int)
+    parser.add_argument("--group", type=int)
+    parser.add_argument("--wilderness", type=float)
     parser.add_argument("--center", type=int, nargs=2, default=(0, 0), metavar=("COL", "ROW"))
     parser.add_argument("--godot")
     args = parser.parse_args()
-    if not (1200 <= args.size <= 3000 and 2 <= args.group <= 5 and 0 <= args.wilderness <= 1):
+    if ((args.size is not None and not 1200 <= args.size <= 3000)
+            or (args.group is not None and not 2 <= args.group <= 5)
+            or (args.wilderness is not None and not 0 <= args.wilderness <= 1)):
         parser.error("Use size 1200–3000, group 2–5 and wilderness 0–1")
     engine = godot_console(require_tool("godot", override=args.godot))
+    # Let the engine resolve omitted settings from the same profile as the driving preview.
     settings = [args.seed, args.size, args.group, args.wilderness, *args.center]
-    stem = "open-world-" + "-".join(map(str, settings))
-    data = ROOT / ".godot" / (stem + ".json")
-    subprocess.run([engine, "--headless", "--path", str(ROOT), "--script", "res://scripts/open_world_map.gd",
-                    "--", *map(str, settings), str(data)], cwd=ROOT, check=True, timeout=180)
-    render(json.loads(data.read_text(encoding="utf-8")), data.with_suffix(".png"))
+    params = ["default" if value is None else str(value) for value in settings]
+    output = ROOT / ".godot"
+    output.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=output) as folder:
+        sample = Path(folder) / "atlas.json"
+        subprocess.run([engine, "--headless", "--path", str(ROOT), "--script", "res://scripts/open_world_map.gd",
+                        "--", *params, str(sample)], cwd=ROOT, check=True, timeout=180)
+        atlas = json.loads(sample.read_text(encoding="utf-8"))
+        resolved = [atlas["seed"], atlas["region"], atlas["group"], atlas["wilderness"], *args.center]
+        data = output / ("open-world-" + "-".join(map(str, resolved)) + ".json")
+        sample.replace(data)
+    render(atlas, data.with_suffix(".png"))
     print(data.with_suffix(".png"))
 
 
