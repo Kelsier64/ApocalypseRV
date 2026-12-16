@@ -560,8 +560,11 @@ func _bake_bounds(bounds: Rect2, mesh: NavigationMesh, bottom: float, top: float
 func _append_halo(source: NavigationMeshSourceGeometryData3D, bounds: Rect2, gradual: bool) -> void:
 	# One ring of shared terrain triangles includes corners and preserves the
 	# diagonal of the rendered mesh. Highway side boundaries remain closed.
-	var lattice := grid.refined if grid.refined else grid
-	var halo := 2 if grid.refined else 1
+	var lattice := grid
+	var halo := 1
+	if layout.square and grid.refined:
+		lattice = grid.refined
+		halo = 2
 	var step := lattice.step_z if layout.square else field.profile.terrain_step
 	var nx := roundi(bounds.size.x / step)
 	var nz := roundi(bounds.size.y / step)
