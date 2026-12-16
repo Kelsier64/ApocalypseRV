@@ -25,7 +25,9 @@ Chassis, driving, tires, engine, body structure, construction, vehicle damage an
 
 ### Survey antenna
 
-The roof receiver draws 0.1 charge per second through the RV work loop regardless of how many displays are watching. It keeps its selected geographic sector while the driver turns or puts the tablet away. Disabling it or losing support stops reception. Its 2 km search radius is independent of display zoom. The Open fixture supplies the two items and a simulation clock without changing the production starter RV.
+The roof receiver draws 0.1 charge per second through the RV work loop regardless of how many displays are watching. It keeps its selected geographic sector while the driver turns or puts the tablet away. Disabling it or losing support stops reception. Its 2 km search radius is independent of display zoom. The Open fixture supplies the antenna, two paired tablets and a simulation clock. The production starter RV is unchanged.
+
+The [dashboard bracket](../../rv/visuals/survey_bracket.tscn) sits beside the tachometer. Its tablet is a separate item supported by the driver's seat. Removing the seat releases the tablet. The seat looks up its mounted display through the RV equipment registry when the driver right-clicks. A held survey tablet takes priority. See [tablet controls](items.md#survey-tablet).
 
 ### Onboard dispatch speaker
 

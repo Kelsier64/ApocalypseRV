@@ -4,7 +4,7 @@
 
 ## Open 試玩版
 
-[Open 試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)已裝上車頂測向天線，駕駛手持配對好的平板。詳見[平板操作](../systems/items.md#survey-tablet)與[收訊規則](../systems/rv.md#survey-antenna)。先驗證單人能從避難所挑一個方向，沿途定位、繞開障礙，再找到同一處據點。正式世界和主管派遣尚未接入。
+[Open 試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)已裝上車頂測向天線，轉速表右側固定一台測繪平板，快捷欄第一格另有一台手持平板。兩台都已配對這輛車。詳見[平板操作](../systems/items.md#survey-tablet)與[收訊規則](../systems/rv.md#survey-antenna)。先驗證單人能從避難所挑一個方向，沿途定位、繞開障礙，再找到同一處據點。正式世界和主管派遣尚未接入。
 
 ### 試玩後再決定
 

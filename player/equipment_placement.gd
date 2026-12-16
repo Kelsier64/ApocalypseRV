@@ -205,7 +205,7 @@ func update_ghost(player: CharacterBody3D) -> void:
 				base_basis = Basis.looking_at(-normal, up_ref)
 			else:
 				base_basis = Basis.IDENTITY
-		elif equip is TrainingTerminal and (placement_mode == PlacementMode.SURFACE or not horizontal_surface):
+		elif (equip is TrainingTerminal or equip is SurveyTablet) and (placement_mode == PlacementMode.SURFACE or not horizontal_surface):
 			# Keep the mounting plate (-Z) flush and the display (+Z) readable.
 			var screen_up := up_ref.slide(normal)
 			if horizontal_surface:

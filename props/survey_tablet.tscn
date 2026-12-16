@@ -53,6 +53,7 @@ definition = ExtResource("2")
 item_name = "Survey Tablet"
 mass = 0.6
 is_large = false
+bottom_face = 2
 hold_rotation = Vector3(-12, 0, 0)
 carry_offset = Vector3(0, 0.16, 0)
 floor_placement_origin = Vector3(0, -0.1165, 0)

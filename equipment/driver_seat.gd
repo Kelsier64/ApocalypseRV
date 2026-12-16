@@ -63,13 +63,24 @@ func interact_hold(player: Node3D) -> void:
 	if rv.has_method("set_driving_state"):
 		rv.set_driving_state(true, player)
 
+func _survey_tablet() -> SurveyTablet:
+	if current_driver.held_item_node is SurveyTablet: return current_driver.held_item_node
+	var rv := get_connected_rv() as Chassis
+	if not rv: return null
+	for device in rv.get_equipment():
+		if device is SurveyTablet and device.mount_support == self and device.can_operate():
+			return device
+	return null
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not current_driver or current_driver.is_grabbed() or not current_driver.can_drive() or current_driver.is_gameplay_input_blocked():
 		return
-	if event.is_action_pressed("use_held_item") and current_driver.held_item_node is SurveyTablet:
-		current_driver.held_item_node.open_panel(current_driver)
-		get_viewport().set_input_as_handled()
-		return
+	if event.is_action_pressed("use_held_item"):
+		var tablet := _survey_tablet()
+		if tablet:
+			tablet.open_panel(current_driver)
+			get_viewport().set_input_as_handled()
+			return
 	if current_driver.handle_hotbar_input(event):
 		get_viewport().set_input_as_handled()
 		return

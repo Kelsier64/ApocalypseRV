@@ -42,10 +42,10 @@ func _layout_plot() -> void:
 		radius = maxf(1.0, floorf(minf(size.x, size.y) * 0.5) - 28)
 	else:
 		center = size * Vector2(0.5, 0.49)
-		radius = minf(size.x * 0.43, size.y * 0.36)
+		radius = minf(size.x * 0.43, size.y * 0.329)
 
 func _draw() -> void:
-	var font := 20 if expanded else roundi(clampf(radius * 0.10, 15, 23))
+	var font := 20 if expanded else 24
 	if expanded:
 		_plot_grid()
 	else:
@@ -92,7 +92,7 @@ func _draw() -> void:
 		var tint := Color(0.47, 1, 0.66, clampf(ray.level, 0.45, 1))
 		if preview:
 			tint = RVTerminalTheme.AMBER if ray.band == preview else tint.darkened(0.55)
-		_line(center, end, tint, 3.0 if preview == ray.band else 2.0)
+		_line(center, end, tint, 3.0 if not expanded or preview == ray.band else 2.0)
 		if fixed:
 			draw_circle(end, 10, Color(0.4, 1, 0.65, 0.18))
 			draw_circle(end, 5, RVTerminalTheme.AMBER if preview == ray.band else INK)
@@ -105,9 +105,9 @@ func _draw() -> void:
 		arrow.append(center + p.rotated(heading))
 	draw_colored_polygon(arrow, Color.WHITE)
 	if expanded: return
-	_label(Vector2(12, font + 6), ("LIVE   " if live else "LAST   ") + frame.stamp, INK if live else GOLD, font)
+	_label(Vector2(12, font + 6), ("LIVE  " if live else "LAST  ") + frame.stamp, INK if live else GOLD, font)
 	_label(Vector2(size.x - 5.1 * font, font + 6), "%d m" % scale_m, INK, font)
-	_label(Vector2(12, size.y - 12), "%03d°    G %02d" % [frame.azimuth, frame.gain], INK, font)
+	_label(Vector2(12, size.y - 12), "%03d°  G%02d" % [frame.azimuth, frame.gain], INK, font)
 	var step := size.x * 0.45 / SignalSurvey.CHANNELS
 	for i in SignalSurvey.CHANNELS:
 		var height := 3.0 + minf(1.0, frame.spectrum[i]) * font * 1.45

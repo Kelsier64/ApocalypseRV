@@ -70,8 +70,11 @@ func open_panel(player: Node3D) -> bool:
 	if not player.can_use_hands() or not enabled or condition <= 0 or player.is_gameplay_input_blocked(): return false
 	if player.seated_in:
 		var rv := ClimbMath.find_rv_ancestor(player.seated_in) as Chassis
-		if not rv or not rv.handbrake or rv.linear_velocity.length() > 0.5 or not player.can_hold_item_while_driving(): return false
-		if player.in_ui_mode: return false
+		if not rv or not rv.handbrake or rv.linear_velocity.length() > 0.5 or player.in_ui_mode: return false
+		if presentation_only:
+			if player.held_item_node != self or not player.can_hold_item_while_driving(): return false
+		elif mount_support != player.seated_in or not can_operate() or not player.can_use_hands(2):
+			return false
 		player.in_ui_mode = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif not player.enter_ui_mode(true):

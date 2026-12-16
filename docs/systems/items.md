@@ -97,8 +97,11 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 
 ### Survey tablet
 
-In the Open preview, right-click the held tablet on foot or while stopped in the driver's seat with the handbrake set. Use E on a fixed tablet. Close with right-click or Esc. Driving inputs are locked while the panel is open. The physical screen stays readable without opening the panel. The tablet uses no battery.
+Open starts with a tablet beside the tachometer and a portable one in slot 1. Both are paired to the same roof receiver. They share tuning, marks and fixes, but each retains its own pairing and last frame. Neither uses a battery.
 
+- In the driver's seat, stop and set the handbrake. Right-click opens the mounted display unless you are holding a survey tablet, which takes priority. Select an empty slot to put the portable away. The dashboard stays visible while driving.
+- On foot, right-click a held tablet or press E on a fixed one. In placement preview the back rests against the surface, with the screen facing up on a table and out on a wall. Press R to stand it upright on a table.
+- Close with right-click or Esc. Driving inputs are locked while the panel is open.
 - Press P or select Pair nearest to pair with a roof receiver within 8 m. The link follows that RV up to 150 m from its receiver. A different RV cannot take over automatically. R toggles standby. Standby, power loss and leaving range freeze the last frame. The terminal shows the reason and the last game day and time.
 - Use ↑/↓ to select a row and ←/→ to adjust it, or click the arrows in the row. Bearing and sector set a geographic direction and width. Gain brings out weaker signals. Wide listens across all channels.
 - Hover over a spectrum bar to highlight its detected bearings without changing reception. Click to isolate that channel and click again to return to wide reception. The anonymous signal list shows channel, bearing and level. Scroll it with the wheel or Page Up and Page Down. Range shows `--` until a fix is available, then shows the distance from the receiver rounded to the nearest 10 m.

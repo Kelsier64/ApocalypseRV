@@ -361,10 +361,14 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(antenna.enabled, "Keyboard can restart the paired receiver")
 
 func _survey_kit(stage: Node) -> void:
-	var tablet := stage.driver.held_item_node as SurveyTablet
+	var tablet := stage.rv.get_node_or_null("DashTablet") as SurveyTablet
 	var antenna := stage.rv.get_node("SurveyAntenna") as SurveyAntenna
-	check(tablet != null and antenna.roof_mounted(), "Open provides a held tablet and supported receiver")
+	check(tablet != null and antenna.roof_mounted() and not stage.driver.held_item_node, "Open starts hands-free with a dash display and roof receiver")
 	if not tablet: return
+	var cockpit: Node3D = stage.driver.seated_in
+	var eye: Vector3 = cockpit.seat_camera.global_position
+	check(tablet.is_fixed and tablet.mount_support == cockpit and cockpit.to_local(tablet.global_position).x > 0 and tablet.global_basis.z.dot(tablet.global_position.direction_to(eye)) > 0.8, "The tablet faces the driver on the right of the cluster")
+	check(PlacementRules.can_place(tablet, cockpit, tablet.global_transform), "The dashboard mount clears the cab colliders")
 	var connected := await Wait.until(self, func(): return tablet.live, 5000, true)
 	check(connected and tablet.receiver == antenna and not antenna.frame.get("rays", []).is_empty(), "Seed 42 produces live anonymous bearings in the starting sector")
 	if not connected: return
@@ -380,7 +384,7 @@ func _survey_kit(stage: Node) -> void:
 	await physics_frame
 	check(stage.driver.in_ui_mode and stage.rv.driver_controls_locked(), "Parked driver can inspect signals without leaving the seat")
 	var panel: Node = stage.driver.get_node_or_null("SurveyPanel")
-	check(panel != null, "Survey terminal opens under the driver")
+	check(panel != null and panel.tablet == tablet, "Empty-handed driver opens the seat display")
 	if panel:
 		await process_frame
 		_survey_terminal(panel, antenna, stage.rv)
@@ -392,6 +396,29 @@ func _survey_kit(stage: Node) -> void:
 	root.push_input(event, true)
 	await physics_frame
 	check(not stage.driver.in_ui_mode and stage.rv.is_player_driving, "Closing the display restores driving")
+	_survey_key(KEY_1)
+	await physics_frame
+	var portable := stage.driver.held_item_node as SurveyTablet
+	check(portable != null and portable.persistent_id != tablet.persistent_id and not is_same(portable.record, tablet.record), "Slot one contains a distinct portable display")
+	if not portable: return
+	stage.rv.handbrake = false
+	check(not portable.open_panel(stage.driver), "The portable also requires the parking brake")
+	stage.rv.handbrake = true
+	check(await Wait.until(self, func(): return portable.live and portable.receiver == antenna, 3000, true), "Both displays pair to the same receiver")
+	root.push_input(event, true)
+	await physics_frame
+	panel = stage.driver.get_node_or_null("SurveyPanel")
+	check(panel != null and panel.tablet == portable, "A held tablet takes priority over the dash")
+	if panel:
+		var before := antenna.survey.azimuth
+		_survey_key(KEY_RIGHT)
+		check(await Wait.until(self, func(): return tablet.record.frame.azimuth != before and tablet.record.frame.azimuth == portable.record.frame.azimuth, 3000, true), "The dash follows tuning from the handheld")
+		_survey_key(KEY_LEFT)
+		_survey_key(KEY_ESCAPE)
+		await physics_frame
+	_survey_key(KEY_2)
+	await physics_frame
+	check(not stage.driver.held_item_node and tablet.live, "Stowing the portable leaves the dash live")
 	var remote: SurveyTablet = load(SurveyTablet.SCENE).instantiate()
 	remote.freeze = true
 	stage.add_child(remote)

@@ -206,9 +206,8 @@ func _ready() -> void:
 	var aisle := rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
 	driver = PlaygroundStage.player(self, aisle, rv.global_rotation.y)
 	stream.player = driver
-	if open and driver.add_item("Survey Tablet", false, SurveyTablet.SCENE):
-		var tablet := driver.held_item_node as SurveyTablet
-		if tablet: tablet.pair(rv.get_node("SurveyAntenna"))
+	if open:
+		_install_displays(rv.get_node("DriverSeat"), rv.get_node("SurveyAntenna"))
 	await get_tree().physics_frame
 	rv.get_node("DriverSeat").interact_hold(driver)
 	await get_tree().physics_frame
@@ -231,6 +230,22 @@ func _ready() -> void:
 		var ready := await Wait.until(get_tree(), func(): return driving and not stream.building and stream.queued.is_empty() and (scenario != "Fog" or not stream.generated_giant_segments.is_empty()), 30000, true)
 		print("GRID_CHECK ready=", ready, " loaded=", stream.active_chunks.size())
 		get_tree().quit(0 if ready else 1)
+
+func _install_displays(seat: Node3D, antenna: SurveyAntenna) -> void:
+	var dash := preload("res://props/survey_tablet.tscn").instantiate() as SurveyTablet
+	dash.name = "DashTablet"
+	rv.add_child(dash)
+	var bracket := preload("res://rv/visuals/survey_bracket.tscn").instantiate()
+	seat.get_node("CockpitVisual").add_child(bracket)
+	dash.confirm_placement(bracket.get_node("TabletPose").global_transform, rv, seat)
+	dash.pair(antenna)
+
+	# Leave the driver's hands free until they select the portable in slot one.
+	if driver.add_item("Survey Tablet", false, SurveyTablet.SCENE):
+		var portable := driver.held_item_node as SurveyTablet
+		portable.pair(antenna)
+		driver.inventory.select_slot(1)
+		driver.refresh_inventory()
 
 func window_ready() -> bool:
 	var generator := stream as OpenWorldGenerator
