@@ -296,6 +296,70 @@ func _survey_bearings() -> void:
 	survey.gain = 100
 	check(survey.sample([far], Vector2.ZERO, 0, "high").rays.size() == 1, "Increasing gain reveals weak sources")
 
+func _survey_key(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = true
+	root.push_input(event, true)
+	event.pressed = false
+	root.push_input(event, true)
+
+func _survey_click(control: Control, point: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = control.get_global_transform_with_canvas() * point
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	root.push_input(event, true)
+	event.pressed = false
+	root.push_input(event, true)
+
+func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
+	var survey := antenna.survey
+	var initial := survey.azimuth
+	_survey_key(KEY_RIGHT)
+	check(survey.azimuth != initial, "The first keyboard adjustment turns the receiver")
+	_survey_key(KEY_LEFT)
+	_survey_key(KEY_DOWN)
+	_survey_key(KEY_DOWN)
+	var old_gain := survey.gain
+	_survey_key(KEY_RIGHT)
+	check(survey.azimuth == initial and survey.gain > old_gain, "Up and down select a setting independently from tuning")
+	_survey_key(KEY_LEFT)
+	if antenna.frame.rays.is_empty():
+		check(false, "A signal is available for channel selection")
+		return
+	var band: int = antenna.frame.rays[0].band
+	var chart: Control = panel.spectrum
+	var point := chart.size * Vector2((band - 0.5) / SignalSurvey.CHANNELS, 0.5)
+	var hover := InputEventMouseMotion.new()
+	hover.position = chart.get_global_transform_with_canvas() * point
+	root.push_input(hover, true)
+	check(panel.display.preview == band and survey.channel == 0, "Previewing a bearing keeps wide reception")
+	_survey_click(chart, point)
+	check(survey.channel == band, "Spectrum hit testing selects the indicated channel")
+	_survey_click(chart, point)
+	check(survey.channel == 0, "Clicking the active band restores wide reception")
+	var old_scale: float = panel.display.scale_m
+	_survey_key(KEY_EQUAL)
+	check(panel.display.scale_m < old_scale, "Zoom changes the plot scale")
+	var pixel: Vector2 = panel.display.center + Vector2.RIGHT * panel.display.radius * 0.5
+	_survey_click(panel.display, pixel)
+	var target: Vector2 = panel.display.frame.origin + Vector2.RIGHT * panel.display.scale_m * 0.5
+	check(survey.marks.size() == 1 and survey.marks[0].is_equal_approx(target), "The zoomed plot pins the selected position")
+	_survey_click(panel.display, pixel)
+	check(survey.marks.is_empty(), "Clicking the pin again clears it")
+	_survey_key(KEY_MINUS)
+	var old_gear := rv.gear
+	var last: Dictionary = antenna.frame
+	_survey_key(KEY_R)
+	_survey_key(KEY_RIGHT)
+	_survey_click(chart, point)
+	check(not antenna.enabled and rv.gear == old_gear, "Receiver standby cannot shift the RV")
+	check(survey.channel == 0 and not panel.display.live and is_same(last, panel.display.frame), "Standby freezes the plot and prevents tuning")
+	_survey_key(KEY_R)
+	check(antenna.enabled, "Keyboard can restart the paired receiver")
+
 func _survey_kit(stage: Node) -> void:
 	var tablet := stage.driver.held_item_node as SurveyTablet
 	var antenna := stage.rv.get_node("SurveyAntenna") as SurveyAntenna
@@ -316,7 +380,11 @@ func _survey_kit(stage: Node) -> void:
 	await physics_frame
 	check(stage.driver.in_ui_mode and stage.rv.driver_controls_locked(), "Parked driver can inspect signals without leaving the seat")
 	var panel: Node = stage.driver.get_node_or_null("SurveyPanel")
+	check(panel != null, "Survey terminal opens under the driver")
 	if panel:
+		await process_frame
+		_survey_terminal(panel, antenna, stage.rv)
+		check(await Wait.until(self, func(): return tablet.live and panel.display.live, 3000, true), "Restarting the receiver restores the open terminal")
 		var old_gain := antenna.survey.gain
 		panel.controls[5].pressed.emit()
 		check(antenna.survey.gain > old_gain, "Gain buttons operate the paired receiver")
@@ -347,8 +415,9 @@ func _survey_kit(stage: Node) -> void:
 	remote.confirm_placement(stage.driver.global_transform.translated_local(Vector3(0.5, 1, 0)), stage.rv, stage.rv)
 	remote.interact(stage.driver)
 	check(remote.is_fixed and stage.driver.in_ui_mode, "A fixed tablet opens on foot")
-	root.push_input(event, true)
+	_survey_key(KEY_ESCAPE)
 	await physics_frame
+	check(not stage.driver.in_ui_mode, "Esc closes the fixed tablet")
 	remote.queue_free()
 	await physics_frame
 	seat.interact_hold(stage.driver)

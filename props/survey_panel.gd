@@ -1,144 +1,285 @@
 extends CanvasLayer
-## Local controls. The receiver keeps sampling after this layer closes.
+## The receiver keeps sampling after this local terminal closes.
+const UI := preload("res://equipment/terminal_components.gd")
 const Display := preload("res://props/survey_display.gd")
+const Spectrum := preload("res://props/survey_spectrum.gd")
+const SURFACE := Vector2(1140, 680)
+const DIALS := ["Bearing", "Sector", "Gain", "Channel"]
+const HOVER := Color("26333c")
+
 var tablet: SurveyTablet
 var actor: Node3D
 var display := Display.new()
-var readout := Label.new()
-var detail := Label.new()
-var links: Button
-var power: Button
+var spectrum := Spectrum.new()
 var controls: Array[BaseButton] = []
-var dials := {}
+var _rows: Array[PanelContainer] = []
+var _labels: Array[Label] = []
+var _values: Array[Label] = []
+var _selected := 0
+var _status: Label
+var _time: Label
+var _totals: Label
+var _legend: Label
+var _list: ScrollContainer
+var _readings: Label
+var _links: Button
+var _power_button: Button
 var _seat: Node
 var _closing := false
-
-func _button(parent: Control, title: String, action: Callable) -> Button:
-	var b := Button.new()
-	b.text = title
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size.y = 43
-	b.add_theme_font_size_override("font_size", 17)
-	b.add_theme_color_override("font_color", Display.INK)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color({"normal":"213f40", "hover":"34615a", "pressed":"183332", "disabled":"192c2d"}[state])
-		style.set_corner_radius_all(5)
-		b.add_theme_stylebox_override(state, style)
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(action)
-	parent.add_child(b)
-	return b
+var _link_poll := 0.0
 
 func _ready() -> void:
 	name = "SurveyPanel"
 	layer = 51
 	_seat = actor.seated_in
 	var shade := ColorRect.new()
+	shade.color = Color(0.01, 0.02, 0.03, 0.82)
 	add_child(shade)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.01, 0.035, 0.04, 0.78)
-	var center := CenterContainer.new()
-	center.name = "Surface"
-	shade.add_child(center)
-	center.custom_minimum_size = Vector2(960, 660)
-	center.size = center.custom_minimum_size
-	var resize := func():
-		var area := get_viewport().get_visible_rect().size
-		center.scale = Vector2.ONE * minf(area.x / center.size.x, area.y / center.size.y) * 0.9
-		center.position = (area - center.size * center.scale) * 0.5
-	get_viewport().size_changed.connect(resize)
-	center.tree_exiting.connect(func(): get_viewport().size_changed.disconnect(resize))
-	resize.call()
-	var box := HBoxContainer.new()
-	box.add_theme_constant_override("separation", 22)
-	var background := PanelContainer.new()
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("0e2426")
-	panel_style.border_color = Color("446560")
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(12)
-	panel_style.set_content_margin_all(22.0)
-	background.add_theme_stylebox_override("panel", panel_style)
-	center.add_child(background)
-	background.add_child(box)
-	var side := 592.0
-	display.custom_minimum_size = Vector2.ONE * side
-	box.add_child(display)
+	UILayout.attach(self, shade, SURFACE + Vector2(24, 24))
+	var screen := ColorRect.new()
+	screen.name = "Surface"
+	screen.color = RVTerminalTheme.BACKGROUND
+	screen.theme = RVTerminalTheme.make()
+	shade.add_child(screen)
+	screen.size = SURFACE
+	screen.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+	var body := UI.column(screen, 4)
+	body.position = Vector2(18, 12)
+	body.size = SURFACE - body.position * 2
+	_build_header(body)
+	var middle := HBoxContainer.new()
+	middle.add_theme_constant_override("separation", 12)
+	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(middle)
+	var plot := UI.panel(middle, "Direction plot", 0)
+	plot.get_parent().custom_minimum_size.x = 612
+	display.expanded = true
+	display.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	plot.add_child(display)
 	display.gui_input.connect(_map_input)
-	var col := VBoxContainer.new()
-	box.add_child(col)
-	col.custom_minimum_size.x = 284
-	col.add_theme_constant_override("separation", 13)
-	var title := Label.new()
-	title.text = "FIELD SURVEY    /    RX"
-	title.add_theme_font_size_override("font_size", 23)
-	title.modulate = Display.INK
-	col.add_child(title)
-	col.add_child(readout)
-	readout.modulate = Display.GOLD
-	for dial in ["Bearing", "Sector", "Gain", "Channel"]:
-		var row := HBoxContainer.new()
-		col.add_child(row)
-		controls.append(_button(row, "−", _adjust.bind(dial, -1)))
-		var label := Label.new()
-		row.add_child(label)
-		label.custom_minimum_size.x = 168
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		dials[dial] = label
-		controls.append(_button(row, "+", _adjust.bind(dial, 1)))
-	var row := HBoxContainer.new()
-	col.add_child(row)
-	_button(row, "Zoom in", _zoom.bind(0.5))
-	_button(row, "Zoom out", _zoom.bind(2.0))
-	detail.text = "Select map to add or clear a pin.\nClick bars to select a channel.\nLines show bearings. Rings mark fixes."
-	detail.add_theme_font_size_override("font_size", 15)
-	detail.modulate = Color("a2c8c4")
-	col.add_child(detail)
-	var devices := HBoxContainer.new()
-	col.add_child(devices)
-	links = _button(devices, "Pair RV", _pair)
-	power = _button(devices, "Standby", _power)
-	_button(col, "Close    /    RMB", close)
+	_legend = UI.label(plot, "", RVTerminalTheme.DIM)
+	_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_legend.add_theme_font_size_override("font_size", 17)
+	var right := UI.column(middle, 0)
+	right.custom_minimum_size.x = 480
+	_build_tuner(UI.panel(right, "Receiver", 1))
+	var bands := UI.panel(right, "Spectrum")
+	bands.add_child(spectrum)
+	spectrum.tuned.connect(_tune)
+	spectrum.preview.connect(display.preview_band)
+	var signals := UI.panel(right, "Signals", 3)
+	signals.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_table_line(signals, "CH    BEARING    LEVEL        RANGE", RVTerminalTheme.DIM)
+	_list = UI.scroll_page(signals)
+	_readings = _table_line(_list, "", RVTerminalTheme.INK)
+	_readings.add_theme_constant_override("line_spacing", 4)
+	_build_footer(body)
 	actor.grab_started.connect(close)
+	_refresh(true)
+
+func _build_header(body: Control) -> void:
+	var bar := HBoxContainer.new()
+	bar.custom_minimum_size.y = 46
+	bar.add_theme_constant_override("separation", 24)
+	body.add_child(bar)
+	var title := UI.label(bar, " ▂▄▆█  SIGNAL SURVEY ", RVTerminalTheme.BACKGROUND)
+	title.add_theme_stylebox_override("normal", RVTerminalTheme.style(RVTerminalTheme.CYAN, 2))
+	title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_totals = UI.label(bar, "")
+	_status = UI.label(bar, "")
+	_status.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_status.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_time = UI.label(bar, "", RVTerminalTheme.DIM)
+	_time.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_time.size_flags_horizontal = Control.SIZE_SHRINK_END
+
+func _table_line(parent: Control, value: String, color: Color) -> Label:
+	var line := UI.label(parent, value, color)
+	line.add_theme_font_size_override("font_size", 18)
+	line.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return line
+
+func _button(parent: Control, text: String, action: Callable) -> Button:
+	var button := UI.button(parent, text, action, HOVER)
+	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", 18)
+	return button
+
+func _build_tuner(parent: Control) -> void:
+	for i in DIALS.size():
+		var row := PanelContainer.new()
+		_rows.append(row)
+		parent.add_child(row)
+		var cells := HBoxContainer.new()
+		row.add_child(cells)
+		cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.gui_input.connect(_row_input.bind(i))
+		_labels.append(UI.label(cells, ""))
+		controls.append(_button(cells, "<", _adjust.bind(i, -1)))
+		var value := UI.label(cells, "----")
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value.custom_minimum_size.x = 92
+		value.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_values.append(value)
+		controls.append(_button(cells, ">", _adjust.bind(i, 1)))
+
+func _build_footer(body: Control) -> void:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 12)
+	body.add_child(bar)
+	_table_line(bar, " ↑↓ Select   ←→ Tune", RVTerminalTheme.CYAN)
+	_button(bar, "-", _zoom.bind(2.0))
+	var zoom := _table_line(bar, "Zoom", RVTerminalTheme.INK)
+	zoom.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_button(bar, "+", _zoom.bind(0.5))
+	_links = _button(bar, "P Pair nearest", _pair)
+	_power_button = _button(bar, "R Standby", _power)
+	_power_button.custom_minimum_size.x = 168
+	_button(bar, "Esc Close", close)
+
+func _highlight() -> void:
+	for i in _rows.size():
+		var selected := i == _selected and tablet.live
+		var fill := RVTerminalTheme.AMBER if selected else Color.TRANSPARENT
+		var ink := RVTerminalTheme.INK if tablet.live else RVTerminalTheme.DIM
+		var tone := RVTerminalTheme.BACKGROUND if selected else ink
+		_rows[i].add_theme_stylebox_override("panel", RVTerminalTheme.style(fill, 0))
+		_labels[i].text = (" > " if selected else "   ") + DIALS[i]
+		_labels[i].add_theme_color_override("font_color", tone)
+		_values[i].add_theme_color_override("font_color", tone if selected or not tablet.live else RVTerminalTheme.CYAN)
+		for button in [controls[2 * i], controls[2 * i + 1]]:
+			button.disabled = not tablet.live
+			button.add_theme_color_override("font_color", tone)
+			button.add_theme_color_override("font_hover_color", RVTerminalTheme.CYAN)
+
+func _select(index: int) -> void:
+	var next := posmod(index, DIALS.size())
+	if next != _selected:
+		_selected = next
+		_highlight()
+
+func _row_input(event: InputEvent, index: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_select(index)
 
 func _zoom(factor: float) -> void:
 	display.scale_m = clampf(display.scale_m * factor, 125, 4000)
 	display.queue_redraw()
 
 func _map_input(event: InputEvent) -> void:
-	if not event is InputEventMouseButton: return
+	if not event is InputEventMouseButton or not event.pressed: return
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP: _zoom(0.5)
+		MOUSE_BUTTON_WHEEL_DOWN: _zoom(2.0)
+		MOUSE_BUTTON_LEFT:
+			tablet.refresh()
+			if tablet.live and not display.frame.is_empty() and event.position.distance_to(display.center) <= display.radius:
+				tablet.receiver.survey.mark(display.to_world(event.position), 14 * display.scale_m / display.radius)
+
+func _tune(band: int) -> void:
 	tablet.refresh()
-	if not tablet.live or not is_instance_valid(tablet.receiver) or display.frame.is_empty(): return
-	if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var ratio: Vector2 = event.position / display.size
-		if ratio.y > 0.91 and ratio.x >= 0.51 and ratio.x < 0.96:
-			var band := 1 + floori((ratio.x - 0.51) * SignalSurvey.CHANNELS / 0.45)
-			var s := tablet.receiver.survey
-			s.channel = 0 if s.channel == band else band
-		elif event.position.distance_to(display.center) <= display.radius:
-			tablet.receiver.survey.mark(display.to_world(event.position), 14 * display.scale_m / display.radius)
+	if not tablet.live: return
+	_select(DIALS.find("Channel"))
+	var s := tablet.receiver.survey
+	s.channel = 0 if s.channel == band else band
+	_show_settings(s)
 
 func _power() -> void:
 	tablet.refresh()
 	if is_instance_valid(tablet.receiver):
 		tablet.receiver.set_enabled(not tablet.receiver.enabled)
 		tablet.refresh()
+		_refresh()
 
 func _pair() -> void:
 	tablet.pair(tablet.nearby(SurveyTablet.PAIR))
+	_refresh()
 
-func _adjust(dial: String, step: int) -> void:
+func _adjust(index: int, step: int) -> void:
 	tablet.refresh()
 	if not tablet.live: return
+	_select(index)
 	var s := tablet.receiver.survey
-	match dial:
+	match DIALS[index]:
 		"Bearing": s.azimuth = wrapf(s.azimuth + step * 5.0, 0, 360)
 		"Sector": s.width = clampf(s.width * pow(2, step), 30, 120)
 		"Gain": s.gain = clampf(s.gain + step * 5, 0, 100)
 		"Channel": s.channel = posmod(s.channel + step, SignalSurvey.CHANNELS + 1)
+	_show_settings(s)
 
-func _process(_delta: float) -> void:
+func _signal_rows(f: Dictionary) -> String:
+	if f.is_empty(): return "Waiting for receiver"
+	var lines := PackedStringArray()
+	for ray in f.rays:
+		var bearing := posmod(roundi(rad_to_deg(ray.angle)), 360)
+		var level := clampi(roundi(ray.level * 10), 1, 10)
+		var meter := "█".repeat(level) + "░".repeat(10 - level)
+		var distance := "  --"
+		if ray.fix.is_finite():
+			distance = "%4d m" % snappedf(f.origin.distance_to(ray.fix), 10.0)
+		lines.append("%02d     %03d°      %s   %s" % [ray.band, bearing, meter, distance])
+	lines.sort()
+	return "\n".join(lines) if not lines.is_empty() else "No signal at current settings"
+
+func _refresh(first := false) -> void:
+	var f: Dictionary = tablet.record.frame
+	if first or display.live != tablet.live: _highlight()
+	display.show_frame(f, tablet.live)
+	spectrum.show_frame(f, tablet.live)
+	var state := "UNPAIRED" if tablet.record.vehicle.is_empty() else "LINK LOST"
+	if is_instance_valid(tablet.receiver):
+		state = "ACQUIRING" if tablet.receiver.powered else "NO POWER"
+		if not tablet.receiver.enabled: state = "STANDBY"
+	_status.text = "● LIVE" if tablet.live else state
+	_status.add_theme_color_override("font_color", RVTerminalTheme.GREEN if tablet.live else RVTerminalTheme.AMBER)
+	_time.text = "--:--" if f.is_empty() else ("" if tablet.live else "LAST  ") + f.stamp
+	_links.disabled = not is_instance_valid(tablet.nearby(SurveyTablet.PAIR))
+	_power_button.disabled = not is_instance_valid(tablet.receiver)
+	_power_button.text = "[ R Start RX ]" if not _power_button.disabled and not tablet.receiver.enabled else "[ R Standby ]"
+	_readings.text = _signal_rows(f)
+	if f.is_empty():
+		_totals.text = ""
+		for value in _values: value.text = "----"
+		return
+	_totals.text = "%02d %s   %02d %s" % [
+		f.rays.size(), "SIGNAL " if f.rays.size() == 1 else "SIGNALS",
+		f.fixes.size(), "FIX" if f.fixes.size() == 1 else "FIXES"]
+	# Show the operator's latest setting while the next measurement is pending.
+	_show_settings(tablet.receiver.survey if tablet.live and is_instance_valid(tablet.receiver) else f)
+
+func _show_settings(f: Variant) -> void:
+	_values[0].text = "%03d°" % f.azimuth
+	_values[1].text = "%d°" % f.width
+	_values[2].text = "%d%%" % f.gain
+	_values[3].text = "WIDE" if f.channel == 0 else "%02d" % f.channel
+
+func _update_legend() -> void:
+	var f := display.frame
+	if f.is_empty():
+		_legend.text = "Pair a nearby roof receiver." if tablet.record.vehicle.is_empty() else "No recorded data"
+		return
+	if display.preview > 0 and tablet.live:
+		var mode := "Return to wide" if f.channel == display.preview else "Isolate channel"
+		_legend.text = "CH %02d    [Click] %s" % [display.preview, mode]
+		return
+	var cursor := display.get_local_mouse_position()
+	if cursor.distance_to(display.center) <= display.radius:
+		for fix in f.fixes:
+			var point := display._project(fix.point)
+			if point.distance_to(display.center) <= display.radius and cursor.distance_to(point) < 13:
+				_legend.text = ("Visited   " if fix.visited else "Last fix   ") + fix.stamp
+				return
+		if tablet.live:
+			var offset := cursor - display.center
+			var angle := posmod(roundi(rad_to_deg(Vector2.UP.angle_to(offset))), 360)
+			_legend.text = "%03d°   %4d m    [Click] Pin / clear" % [angle, offset.length() * display.scale_m / display.radius]
+			return
+	_legend.text = "─ Bearing    ● Fix    ○ History    + Pin"
+
+func _process(delta: float) -> void:
 	if _closing: return
 	if not is_instance_valid(actor) or not is_instance_valid(tablet) or not actor.in_ui_mode or actor.is_player_dead or actor.is_grabbed() or not actor.can_use_hands() or actor.seated_in != _seat:
 		close()
@@ -146,35 +287,36 @@ func _process(_delta: float) -> void:
 	if (tablet.presentation_only and actor.held_item_node != tablet) or (not tablet.presentation_only and (not tablet.is_fixed or actor.global_position.distance_to(tablet.global_position) > 4)):
 		close()
 		return
-	var f: Dictionary = tablet.record.frame
-	display.show_frame(f, tablet.live)
-	var state := "UNPAIRED" if tablet.record.vehicle.is_empty() else "LINK LOST"
-	if is_instance_valid(tablet.receiver):
-		state = "ACQUIRING" if tablet.receiver.powered and tablet.receiver.enabled else "RECEIVER OFF"
-	if tablet.live: state = "LIVE    /    %d signals" % f.rays.size()
-	readout.text = state
-	for b in controls: b.disabled = not tablet.live
-	links.disabled = not is_instance_valid(tablet.nearby(SurveyTablet.PAIR))
-	links.text = "Pair nearest"
-	power.disabled = not is_instance_valid(tablet.receiver)
-	power.text = "Start RX" if not power.disabled and not tablet.receiver.enabled else "Standby"
-	for dial in dials: dials[dial].text = dial + "   —"
-	if f.is_empty(): return
-	dials.Bearing.text = "Bearing    %03d°" % f.azimuth
-	dials.Sector.text = "Sector    %d°" % f.width
-	dials.Gain.text = "Gain    %d%%" % f.gain
-	dials.Channel.text = "Channel    " + ("WIDE" if f.channel == 0 else "%02d" % f.channel)
-	var cursor := display.get_local_mouse_position()
-	var note := "Select map to add or clear a pin."
-	for fix in f.fixes:
-		if cursor.distance_to(display._project(fix.point)) < 13:
-			note = ("Visited    " if fix.visited else "Last fix    ") + fix.stamp
-	detail.text = note + "\nClick bars to select a channel.\nLines show bearings. Rings mark fixes."
+	# Pairing range can change even when the last received frame is frozen.
+	_link_poll -= delta
+	if _link_poll <= 0 or not is_same(display.frame, tablet.record.frame) or display.live != tablet.live:
+		_link_poll = 0.2
+		_refresh()
+	_update_legend()
 
 func _input(event: InputEvent) -> void:
+	if _closing: return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("use_held_item"):
 		get_viewport().set_input_as_handled()
 		close()
+		return
+	if not event is InputEventKey or not event.pressed: return
+	match event.keycode:
+		KEY_UP: _select(_selected - 1)
+		KEY_DOWN: _select(_selected + 1)
+		KEY_LEFT: _adjust(_selected, -1)
+		KEY_RIGHT: _adjust(_selected, 1)
+		KEY_MINUS, KEY_KP_SUBTRACT: _zoom(2.0)
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: _zoom(0.5)
+		KEY_PAGEUP, KEY_PAGEDOWN:
+			var step := maxi(1, int(_list.size.y) - _readings.get_line_height())
+			_list.scroll_vertical += step if event.keycode == KEY_PAGEDOWN else -step
+		KEY_P:
+			if not event.echo: _pair()
+		KEY_R:
+			if not event.echo: _power()
+		_: return
+	get_viewport().set_input_as_handled()
 
 func close() -> void:
 	if _closing: return

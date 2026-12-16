@@ -140,7 +140,7 @@ Cheating rules:
 
 ### Terminal UI
 
-The tablet and training terminal share a component factory for labels, buttons, panels, and scrolling pages. Both use the same theme, and each UI owns its page state and actions. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
+The RV tablet, training terminal and [Survey Tablet](items.md#survey-tablet) share a theme and a component factory for labels, buttons, panels and scrolling pages. Each UI owns its state and actions. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
 
 ### Energy settlement
 

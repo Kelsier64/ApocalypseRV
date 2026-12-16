@@ -99,9 +99,10 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 
 In the Open preview, right-click the held tablet on foot or while stopped in the driver's seat with the handbrake set. Use E on a fixed tablet. Close with right-click or Esc. Driving inputs are locked while the panel is open. The physical screen stays readable without opening the panel. The tablet uses no battery.
 
-- Pair nearest selects a roof receiver within 8 m. The link follows that RV up to 150 m from its receiver. Leaving range or losing power freezes the last frame with its game day and time. A different nearby RV cannot take over automatically.
-- Bearing and sector select a geographic direction and width. Gain brings out weaker signals. Wide listens across all channels. Click a spectrum bar to isolate one channel and click it again to return to wide reception. Standby switches off the receiver.
-- North is up. The white arrow follows the RV. A line shows direction, a bright dot shows a current fix and a ring retains an earlier fix. Hover over a fix for its last reading. An underline records a visit by the RV. The recent track is thicker on roads. Click the map to add or remove a pin. Zoom changes the displayed area only.
+- Press P or select Pair nearest to pair with a roof receiver within 8 m. The link follows that RV up to 150 m from its receiver. A different RV cannot take over automatically. R toggles standby. Standby, power loss and leaving range freeze the last frame. The terminal shows the reason and the last game day and time.
+- Use ↑/↓ to select a row and ←/→ to adjust it, or click the arrows in the row. Bearing and sector set a geographic direction and width. Gain brings out weaker signals. Wide listens across all channels.
+- Hover over a spectrum bar to highlight its detected bearings without changing reception. Click to isolate that channel and click again to return to wide reception. The anonymous signal list shows channel, bearing and level. Scroll it with the wheel or Page Up and Page Down. Range shows `--` until a fix is available, then shows the distance from the receiver rounded to the nearest 10 m.
+- North is up. The white arrow follows the RV. A line shows direction, a bright dot shows a current fix and a ring retains an earlier fix. Hover over a fix for its last reading. An underline records a visit by the RV. The recent track is thicker on roads. Click the map to add or remove a pin. The wheel over the plot and the +/− keys zoom the view without changing reception.
 
 ### Electronic compass
 
@@ -171,7 +172,7 @@ Six slots at the bottom of the screen show the inventory. Occupied slots use pre
 
 ### Survey links
 
-The [control panel](../../props/survey_panel.gd) and [physical display](../../props/survey_display.gd) read the same receiver snapshot. The entity domain holds the paired RV ID and last frame by tablet item ID, so changing slots, dropping or mounting a tablet can replace its presentation node. Pairing, channel settings and trip history are session-only.
+The [survey terminal](../../props/survey_panel.gd), its [spectrum](../../props/survey_spectrum.gd) and the [physical display](../../props/survey_display.gd) read the same receiver snapshot. The terminal uses the [shared terminal components](economy.md#terminal-ui) and handles tuning keys before driving input. The entity domain holds the paired RV ID and last frame by tablet item ID, so changing slots, dropping or mounting a tablet can replace its presentation node. Pairing, channel settings and trip history are session-only.
 
 ### Compass search
 

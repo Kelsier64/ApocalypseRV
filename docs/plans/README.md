@@ -23,7 +23,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
-| 車載測繪 | 在 [Open](vehicle-radar.md#待試玩與驗收) 停車操作平板，開車取得交會位置，繞路後找回匿名目標。確認手持螢幕、頻道判讀、圖釘與斷線時間是否清楚。 |
+| 車載測繪 | 在 [Open](vehicle-radar.md#待試玩與驗收) 停車操作平板，開車取得交會位置，繞路後找回匿名目標。確認手持畫面與展開的終端機是否易讀，試用方向鍵調整、滑鼠比對相近的頻道與方位，並核對圖釘和斷線時間。 |
 | 泥地駕駛 | 種子 42 的 [Open 試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)選 Mud。從駕駛座判斷哪裡開始變軟，試著在河岸前停車，倒回草地。比較 Dirt 的起步、轉向與煞車。 |
 | 地區與越野 | [B 方案](world-generation-overhaul.md#第-2-階段驗收)每 3 × 3 區預留一站，開場區與站區以外各有 50% 機率無路。先比較[駕駛座視線](world-generation-overhaul.md#第-25-階段驗收)，再用[試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)的 River、Ridge、Basin 確認越野時能否看清近處路線、區分灌叢與樹幹。到 Wetland 看霧中的枯枝輪廓與灌木遮擋。在 Dirt 比較慢開與快開後四輪的耐久，從 Gully 與 Shallow line 比較直過和斜切的代價，確認是否能在撞坑前看出該減速的位置。 |
 | 操作音效與短配樂 | 已透過 Godot 混音錄音試聽。用實際耳機和喇叭在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)的 `Supplies` 比較換物、進食、包紮、落地和心跳，從 Esc → Playground 觸發短配樂。切到 `Driver seat`，大雨時拉高轉速，聽左、右兩側的遠方預警。實際遊玩時確認車庫門、維修中斷和地堡回音。見[聲音與混音說明](../../assets/audio/README.md)。 |
