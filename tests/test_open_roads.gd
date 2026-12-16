@@ -294,6 +294,8 @@ func _trial(field: FlatRoad, turn: bool) -> Dictionary:
 	for i in rv.installed_wheels.size():
 		rv.drivetrain.spin[i] = speed / rv.installed_wheels[i].wheel_radius
 	var start := rv.global_position
+	rv.wheel_wear_per_meter = 0
+	var tires := rv.wheel_health.duplicate()
 	rv.control_override = {"steering": 0.9} if turn else {"brake": 1.0}
 	var slip := 0.0
 	for i in Engine.physics_ticks_per_second * (2 if turn else 10):
@@ -301,6 +303,7 @@ func _trial(field: FlatRoad, turn: bool) -> Dictionary:
 		slip = maxf(slip, rv.drivetrain.slip_speed)
 		if not turn and rv.linear_velocity.length() < 0.1: break
 	check(turn or rv.linear_velocity.length() < 0.1, "Braking trial came to rest")
+	check(tires == rv.wheel_health, "Level braking and turning do not cause tyre impacts")
 	var result := {"distance": rv.global_position.distance_to(start),
 		"slip": slip, "yaw": rad_to_deg(rv.global_rotation.y)}
 	scene.queue_free()

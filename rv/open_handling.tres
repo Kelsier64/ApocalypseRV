@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1")
+tire_strike_speed = 1.8
 crawl_torque = 1.32
 downhill_braking = 4.2
 suspension_stiffness = 28.0

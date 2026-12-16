@@ -38,5 +38,14 @@ func record(key: String, speed_loss: float, kind: String, incoming_limit: float 
 	episode.paid = total
 	return {"loss": effective_loss, "damage": added} if added > 0.0 else {}
 
+## A wheel strike and a hull hit can describe the same landing. Only
+## increase the shared ground budget when a stronger peak arrives.
+func record_ground_peak(speed: float) -> Dictionary:
+	var previous := 0.0
+	if episodes.has("ground"):
+		touch("ground")
+		previous = episodes.ground.loss
+	return record("ground", speed - previous, "ground", speed)
+
 func reset() -> void:
 	episodes.clear()

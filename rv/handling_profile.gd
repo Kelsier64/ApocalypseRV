@@ -53,6 +53,9 @@ extends Resource
 @export var wheel_spin_limit := 115.0
 
 @export_group("Open ground")
+## Zero keeps the highway's accumulated suspension-loss model.
+@export var tire_strike_speed := 0.0
+@export var hard_landing_speed := 5.0
 ## Grip and rolling resistance at the four endpoints of the ground blend.
 @export var dirt_response := Vector2(0.62, 0.029)
 @export var grass_response := Vector2(0.51, 0.043)

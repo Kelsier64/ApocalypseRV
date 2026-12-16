@@ -52,6 +52,10 @@ func _open_controls(controls: PlaygroundControls) -> void:
 		var road: Dictionary = stream.field.road_query(p.x, p.z)
 		if not road.has("kind"): return "Off road"
 		return "%s  /  %.1f m to centre" % [OpenRoad.Kind.keys()[road.kind].capitalize(), road.distance])
+	controls.readout("Tyres FL / FR / RL / RR", func():
+		if not is_instance_valid(rv): return "Waiting for RV"
+		var h := rv.wheel_health
+		return "%.1f / %.1f / %.1f / %.1f" % [h[1], h[0], h[3], h[2]])
 	controls.toggle("Show tiles (cyan) and regions (orange)", false, _boundaries)
 	controls.section("Restart near a location")
 	controls.note("Restarts on nearby clear ground. No progress is saved.")

@@ -19,6 +19,10 @@ func run() -> void:
 	_gully(world)
 	_ground(world)
 	await _tractions()
+	_ground_budget()
+	await _drop(Handling.tire_strike_speed + 0.5)
+	await _drop(Handling.hard_landing_speed + 1.0)
+	await _drop(Handling.tire_strike_speed + 0.5, true)
 	await _drive_surface()
 	var climb := await _grade(Handling, 1, 0.13)
 	var high := await _grade(Handling, 2, 0.13)
@@ -28,7 +32,7 @@ func run() -> void:
 	check(climb.x > 2.0 and climb.x > high.x, "First gear climbs from rest more effectively than second")
 	check(descent.y > 0 and descent.y < coast.y and descent.y < 5.0, "First gear controls a descent off throttle")
 	for message in failures: push_error("FAIL: " + message)
-	if failures.is_empty(): print("PASS: Open wheel tracks, seams, crossing protection, gully, first gear, traction and mud recovery")
+	if failures.is_empty(): print("PASS: Open wheel tracks, seams, crossing protection, gully, first gear, traction, mud recovery and impact damage")
 	quit(int(not failures.is_empty()))
 
 func _tracks(world: OpenWorldField) -> void:
@@ -97,6 +101,8 @@ func _drive_surface() -> void:
 	if ready:
 		await physics_frame
 		check(stage.rv.handling_profile == Handling, "Open RV uses the preview profile")
+		print("OPEN_PARK health=", stage.rv.wheel_health)
+		check(stage.rv.wheel_health.min() > stage.rv.WHEEL_MAX_HEALTH - 0.1, "No impact on initial placement")
 		var world: OpenWorldField = stage.stream.field
 		var p: Vector2 = stage.destination
 		var q := world.road_query(p.x, p.y)
@@ -132,6 +138,109 @@ func _drive_surface() -> void:
 						hits += 1
 			print("OPEN_DIRT_RAYS hits=", hits, " max_error_m=", peak)
 			check(hits > 90 and peak < 0.01, "Wheel rays follow the rendered ruts")
+			await _pits(stage.rv, world, road.points, p, 4.5)
+			await _pits(stage.rv, world, road.points, p, 14.0)
+	stage.queue_free()
+	await process_frame
+
+func _ground_budget() -> void:
+	var events := VehicleImpact.new()
+	var peak := Handling.hard_landing_speed
+	var tire := events.record_ground_peak(peak * 0.6)
+	events.advance(VehicleImpact.EPISODE_SECONDS * 0.5)
+	var frame := events.record_ground_peak(peak)
+	check(is_equal_approx(tire.damage + frame.damage, VehicleImpact.damage(peak, "ground")), "Hull pays only the difference after a tyre strike")
+	check(events.record_ground_peak(peak * 0.8).is_empty(), "Rebound cannot add damage")
+	events.advance(VehicleImpact.SEPARATION_SECONDS * 1.1)
+	check(not events.record_ground_peak(peak).is_empty(), "Next landing can charge again")
+
+## Roll into the same generated pits at two speeds. Remove distance wear
+## so a single extra point of impact damage is observable.
+func _pits(rv: Chassis, world: OpenWorldField, points: PackedVector2Array, p: Vector2, speed: float) -> void:
+	var route := Curve2D.new()
+	for vertex in points: route.add_point(vertex)
+	var start := route.get_closest_offset(p)
+	var at := route.sample_baked(start)
+	var forward := at.direction_to(route.sample_baked(start + 4))
+	var heading := Vector3(forward.x, 0, forward.y)
+	# Repositioning within the same tile can fall inside the teleport
+	# tolerance. Freeze across a physics step to restart the settling grace.
+	rv.freeze = true
+	await physics_frame
+	rv.global_transform = Transform3D(Basis.looking_at(heading), Vector3(at.x, world.height_at(at.x, at.y) + 1.72, at.y))
+	rv.linear_velocity = Vector3.ZERO
+	rv.angular_velocity = Vector3.ZERO
+	rv.drivetrain.spin.fill(0.0)
+	rv.control_override = {}
+	rv.handbrake = true
+	rv.freeze = false
+	rv.wheel_wear_per_meter = 0
+	rv.allow_test_controls = true
+	for i in Engine.physics_ticks_per_second * 2: await physics_frame
+	var tires := rv.wheel_health.duplicate()
+	check(tires.min() > rv.WHEEL_MAX_HEALTH - 0.1, "Each run starts with intact tyres")
+	var engine := rv.get_engine().health
+	var fast := speed > 10
+	rv.handbrake = false
+	rv.set_gear(3 if fast else 1)
+	rv.linear_velocity = -rv.global_basis.z * speed
+	for j in 4: rv.drivetrain.spin[j] = speed / rv.installed_wheels[j].wheel_radius
+	var along := start
+	for i in 20 * Engine.physics_ticks_per_second:
+		var here := Vector2(rv.global_position.x, rv.global_position.z)
+		along = route.get_closest_offset(here)
+		if along - start >= 59: break
+		var v := rv.linear_velocity.length()
+		var aim := route.sample_baked(along + 10.0 + v * 0.55, true) - here
+		var front := Vector2(-rv.global_basis.z.x, -rv.global_basis.z.z)
+		var turn := -atan(15.8 * front.cross(aim) / maxf(1.0, aim.length_squared())) / rv.steering_limit(v)
+		rv.control_override = {"steering": turn, "throttle": clampf((speed-v) * 0.72, 0, 1)}
+		await physics_frame
+	print("OPEN_PITS entry_mps=", speed, " distance=", along-start, " health=", rv.wheel_health)
+	check(along - start >= 59, "Both drives clear the damaged section")
+	check(is_equal_approx(rv.get_engine().health, engine), "Rut strikes leave the engine alone")
+	if fast:
+		check(rv.wheel_health[0] < tires[0] and rv.wheel_health[2] < tires[2], "Both right wheels strike the pit at speed")
+		check(rv.wheel_health[1] == tires[1] and rv.wheel_health[3] == tires[3], "Tyres on the other track stay intact")
+	else:
+		check(rv.wheel_health == tires, "No extra damage over the same pits in first")
+
+func _drop(speed: float, frame_only := false) -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	current_scene = stage
+	var ground := Fixture.ground(stage)
+	var height := 1.65
+	if frame_only:
+		# A ridge between the tyres catches both frame rails.
+		var shape := ground.get_child(0) as CollisionShape3D
+		shape.shape.size.x = 2.2
+		height = 0.54
+	var rv := PlaygroundStage.parked_rv(stage, Vector3.UP * height, Handling)
+	rv.wheel_wear_per_meter = 0
+	rv.gravity_scale = 0
+	rv.can_sleep = false
+	for i in Engine.physics_ticks_per_second * 2: await physics_frame
+	var engine := rv.get_engine().health
+	var tires := rv.wheel_health.duplicate()
+	var hits: Array[Vector2] = []
+	rv.vehicle_impact.connect(func(kind, loss, amount):
+		check(kind == "ground", "Only ground impacts in a vertical drop")
+		hits.append(Vector2(loss, amount)))
+	rv.gravity_scale = 1
+	rv.linear_velocity = Vector3.DOWN * speed
+	for i in Engine.physics_ticks_per_second: await physics_frame
+	var paid := 0.0
+	var peak := 0.0
+	for hit in hits:
+		peak = maxf(peak, hit.x)
+		paid += hit.y
+	print("OPEN_DROP speed=", speed, " frame=", frame_only, " hits=", hits, " engine_loss=", engine-rv.get_engine().health, " tires=", rv.wheel_health)
+	check(peak > 0 and is_equal_approx(paid, VehicleImpact.damage(peak, "ground")), "One shared budget for impact and rebound")
+	if frame_only or speed > Handling.hard_landing_speed:
+		check(rv.get_engine().health < engine and rv.wheel_health == tires, "Frame strike or heavy landing reaches the body once")
+	else:
+		check(rv.get_engine().health == engine and rv.wheel_health != tires, "Moderate landing stays on the tyres")
 	stage.queue_free()
 	await process_frame
 
