@@ -12,7 +12,7 @@ Review changes in the scene where the player meets them and run the covering che
 - Use [BuildingKit](../../../world/building_kit/building_kit.gd) for walls, doors, windows, floors, roofs, columns, and stairs. Follow the [building kit guide](../../../docs/guides/building-kit.md) for dimensions, collision, and assembly.
 - Build simple ramps and shells directly in Godot. Use precise native geometry for openings, mating parts, moving joints, interaction, and collision. Use [image to 3D](../comfyui-image-to-3d/SKILL.md) for static props with clear silhouettes and room for approximate shapes.
 - Split large buildings into replaceable components such as facade sections, entrances, roof equipment, and interior fittings. Assemble them in Godot. Record each component's target node, local placement and orientation, adjoining dimensions, and openings. Reuse one asset for repeated instances.
-- When replacing a graybox, swap the visual and fit it to the existing wrapper, node names, collision, and interaction. Verify axes, origin, scale, placement, and lighting in the scene.
+- When replacing a graybox, swap the visual and fit it to the existing wrapper, node names, collision, and interaction. Verify axes, origin, scale, placement, and lighting in the scene. Refresh the [inventory icon](../../../docs/systems/items.md#adding-items) when an item’s appearance changes enough for its old icon to be misleading.
 
 ## New buildings and major visual redesigns
 
@@ -30,7 +30,15 @@ Use an `AskUserQuestion` card for each approval gate.
 uv run scripts/agent/review-scene.py --scene res://world/building_kit/samples/service_block.tscn --eye '0,1.6,9:0,1.8,0' --clay
 ```
 
-[The review script](../../../scripts/agent/review-scene.py) opens a renderer window and saves PNGs and `review.json` under `.godot/scene-review/<name>/`. Use `--eye` for interiors and doorways. Repeat it for multiple views. Use `--call 'configure,42,true'` for site-configured POIs such as Orbit and Mile End. Inspect bounds, triangles, materials, and the collision probe. Red marks indicate visible geometry with no nearby collision. Blue marks indicate collision with no nearby visuals. Resolve clusters the player or a climbing monster can reach or explain why they are intended. Record out-of-scope scene findings in the backlog or in `ISSUES.md` if they are bugs.
+[The review script](../../../scripts/agent/review-scene.py) opens a renderer window and saves PNGs and `review.json` under `.godot/scene-review/<name>/`. Repeat `--eye` for multiple views. For replacements, capture before and after with the same `--eye` values and distinct `--out` directories. Use `--call 'configure,42,true'` for site-configured POIs such as Orbit and Mile End.
+
+For a direct review of a scene rooted at a loose `RigidBody3D`, freeze it before the first physics frame. The preview floor is visual only, so a loose body can fall out of frame and produce false collision markers.
+
+```console
+uv run scripts/agent/review-scene.py --scene res://props/engine_repair_kit.tscn --call 'set_freeze_enabled,true' --eye '0.36,0.29,0.55:0,0,0' --clay
+```
+
+Inspect bounds, triangles, materials, and the collision probe. Red marks indicate visible geometry with no nearby collision. Blue marks indicate collision with no nearby visuals. Resolve clusters the player or a climbing monster can reach or explain why they are intended. The probe has a 0.25 m match tolerance and a grid spacing of at least 0.25 m. For small props, compare mesh bounds with the collider and inspect the actual support and grip surfaces in Godot. Record out-of-scope scene bugs in `ISSUES.md`.
 
 For Blender assets, use the [Blender review](#blender) below. For image-to-3D candidates, use the [Godot comparison views](../comfyui-image-to-3d/SKILL.md#3-review). Inspect the integrated asset from the gameplay camera in Godot. Check fit, contact, clipping, materials, and legibility at play distance. Use live interaction when a fixed capture cannot answer the question.
 
