@@ -47,6 +47,7 @@ var hull_scrape_speed: float:
 	get: return _impact.hull_scrape_speed
 @export var is_player_driving: bool = false
 var _player_driver: Node3D
+var winch: RecoveryWinch
 var _cabin_mask_active := false
 @export var handling_profile: RVHandlingProfile = preload("res://rv/handling_profile.tres")
 var max_steering: float:

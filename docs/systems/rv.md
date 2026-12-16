@@ -149,6 +149,12 @@ General equipment Q/E rotates 15° each time, Shift fine turn 5°, arrow keys mo
 
 Walls, doors, glass switch material based on health/damage (below 70%)/severe damage (below 30%). Glass cracks only change appearance, door leaf and door frame share HP. No side door steps, tablet selection highlights or water temperature/pressure simulation.
 
+### Winch recovery
+
+The Open preview mounts an [electric winch](../../equipment/recovery_winch.tscn) on the left front bumper. Sustained low-speed wheelspin under heavy throttle on deeply muddy rear contacts can immobilize the RV. Easing off early lets the tyres recover. Immobilization requires battery reserve and a clear anchor ahead with enough room to pull free. If the last usable anchor disappears or power runs out, ordinary tyre traction is restored.
+
+Park with the handbrake on. Leave the seat and walk to the winch. Press E at the bumper, then E on a standing trunk or a designated fixed anchor within 12 m. Return to the seat and release the handbrake. Hold E to reel at 0.5 m/s for 0.8 power/s. The engine can be off. Steering and throttle remain available. Release E to pause, tap E to stand or press F to unhook. The [Recovery Jack](../../props/recovery_jack.gd) handles rollovers.
+
 ### Crash Trees
 
 Minivan crashes into tree trunk with at least 3 m/s (about 11 km/h) horizontal speed will destroy single tree, high-speed side swipe also breaks. Low-speed light touch, leaving tree trunk and vertical landing do not trigger. Each tree destroyed retains about 85% of forward speed, continuous throttle can chain multiple trees. Collision with walls or other physical obstacles still causes obstruction. Each tree deducts engine durability once based on actual loss of forward speed, continue using collision damage formula below. After zero, continue using engine failure, repair pack and engine replacement process.
@@ -219,6 +225,10 @@ Chassis foot braking tracks pedal input with a fixed physics step (press 0.35 s,
 
 When parking, the chassis checks speed and at least three wheel static ground contact after tire impulse resolution. At low speed, it gradually suppresses residual sliding along the support surface with limited braking impulse, and compensates for slope gravity, allowing suspension to continue operation.
 
+### Anchor and cable
+
+[RecoveryWinch](../../equipment/recovery_winch.gd) retains the individual collision shape on a live [forest body](../../world/terrain/forest_trunks.gd) or a static body in the `winch_anchor` group. A fresh ray to the selected shape checks the cable path across tile boundaries. Shrubs and broken trunks are ineligible. The link releases on obstruction, power loss, rollover, removal or loss of the anchor. The motor pulls only under tension, at the bumper, with a 24 kN force limit. Mud resists travel along the ground until the RV moves 2.5 m. Suspension and collision stay active. Neither the link nor the rut is checkpointed.
+
 ### Crosswind Thrust
 
 [RVWindLoad](../../rv/wind_load.gd) (`chassis.wind_load`) applies force on every physics step in `Chassis._integrate_forces`. It reads `WorldClock.wind_at(RV position)`, including gusts and local terrain exposure, in place of the camera sample `clock.wind_velocity`. It finds the clock in the chassis’s world (`WorldActorSnapshot.domain`). The calculation uses only the horizontal component across the vehicle. Force = 0.5 × `air_density` × `crosswind_coefficient` × `crosswind_side_area` × lateral wind speed², capped at `crosswind_max_force`. It acts at `crosswind_center` in chassis coordinates, above and ahead of the center of gravity. The Crosswind group in [handling_profile.tres](../../rv/handling_profile.tres) contains the values. Tests can substitute wind velocity through `velocity_override`.
@@ -229,7 +239,7 @@ Steering wheel vibration reads `wind_load.shake`: thrust change rate divided by 
 
 Only the Open terrain playground selects [Open handling](../../rv/open_handling.tres) before wheel installation. It keeps the four gears and rear drive. First gear supplies more low-speed torque, tapering to normal near the top of the gear. Lifting off increases engine braking with shaft speed above idle. Softer springs, reduced anti-roll stiffness, revised compression and rebound damping, higher wheel inertia and a higher unloaded centre of mass change how the RV follows uneven ground. The driver camera stays attached to the seat through pitch, roll and rebound. The highway retains its original multipliers, suspension and [impact rules](#collision-and-ground-impact).
 
-In Open, each loaded wheel samples its own contact point. The [handling profile](../../rv/handling_profile.gd) stores peak grip and rolling resistance together for packed dirt, firm grass, loose soil and deep mud. [RVTireModel](../../rv/tire_model.gd) interpolates between the local firm surface, loose soil and deep mud using the [terrain softness](world.md) at that wheel. The extra drag builds with wheel travel speed up to 4 m/s in either direction, leaving enough torque to reverse at a crawl. A flat tyre keeps at least its normal flat resistance. This model has no persistent sink depth or immobilization state. Dirt and wild ground still share a rolling sound.
+In Open, each loaded wheel samples its own contact point. The [handling profile](../../rv/handling_profile.gd) stores peak grip and rolling resistance together for packed dirt, firm grass, loose soil and deep mud. [RVTireModel](../../rv/tire_model.gd) interpolates between the local firm surface, loose soil and deep mud using the [terrain softness](world.md) at that wheel. The extra drag builds with wheel travel speed up to 4 m/s in either direction, leaving enough torque to reverse at a crawl. A flat tyre keeps at least its normal flat resistance. The Open winch tracks temporary immobilization separately. Dirt and wild ground still share a rolling sound.
 
 Chassis coordinates driving input, energy, collision, and loading. [RVDrivetrain](../../rv/drivetrain.gd) retains Godot ray suspension, uses [RVTireModel](../../rv/tire_model.gd) to calculate tire total force and independent wheel speed; [Various Tuning](../../rv/handling_profile.tres) shares the same resource. Tire grooves are always active, tire ID and durability are retained during disassembly and assembly. RepairOperation continues aiming at completion before deducting materials and restoring durability. Engine uses dedicated repair package.
 

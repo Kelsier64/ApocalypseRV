@@ -12,6 +12,7 @@ const BOOKMARKS := {
 	"Canyon": Vector2(1110, -450), "Trunk": Vector2(-61.6, -134),
 	"Bridge": Vector2(-3562.519, -1224.025), "Culvert": Vector2(893.23, 1416.285),
 	"Ford": Vector2(-490.814, -5119.628), "Cut": Vector2(-32.875, -3626.505),
+	"Winch": Vector2(116.317, 752.3215),
 	"Mud": Vector2(134, 396), "Gully": Vector2(-2511, -99), "Shallow line": Vector2(-2495, -99),
 	"County": Vector2(87.19, 649.06), "Dirt": Vector2(-323.7, -199), "Relay road": Vector2(-32, -2363)
 }
@@ -109,7 +110,7 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	if open:
-		controls.note("C selects first gear. Space releases the brake.")
+		controls.note("C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the seat and hold E to pull.")
 		var instances := PoiInstanceManager.new()
 		instances.name = "PoiInstances"
 		add_child(instances)
@@ -185,7 +186,9 @@ func _ready() -> void:
 		return
 	rv = PlaygroundStage.parked_rv(self, parking + Vector3.UP * 1.8,
 		preload("res://rv/open_handling.tres") if open else null)
-	if open and not is_zero_approx(_park_yaw): rv.global_rotation.y = _park_yaw
+	if open:
+		rv.add_child(load("res://equipment/recovery_winch.tscn").instantiate())
+		if not is_zero_approx(_park_yaw): rv.global_rotation.y = _park_yaw
 	for i in Engine.physics_ticks_per_second: await get_tree().physics_frame
 	var aisle := rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
 	driver = PlaygroundStage.player(self, aisle, rv.global_rotation.y)
@@ -264,13 +267,13 @@ func _parking() -> Vector3:
 					break
 				high = maxf(high, sample.height)
 				low = minf(low, sample.height)
-			# The level clearance box intersects the uphill verge at the two
+			# The level clearance box intersects the uphill verge at the
 			# surveyed starts. Keep testing all scenery and structural colliders.
-			var gully: bool = ring == 0 and stream.world_seed == 42 and destination in [BOOKMARKS.Gully, BOOKMARKS["Shallow line"]]
-			if not valid or high - low > (1.2 if gully else 0.95): continue
+			var surveyed: bool = ring == 0 and stream.world_seed == 42 and destination in [BOOKMARKS.Gully, BOOKMARKS["Shallow line"], BOOKMARKS.Winch]
+			if not valid or high - low > (1.2 if surveyed else 0.95): continue
 			at.y = high
 			query.transform.origin = at + Vector3.UP * (box.size.y / 2 + 0.08)
-			if gully:
+			if surveyed:
 				for hit in space.intersect_shape(query):
 					if hit.collider.get_parent().name != "Ground": valid = false
 				if not valid: continue

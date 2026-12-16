@@ -3,6 +3,7 @@ extends RefCounted
 
 var spin := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var slip_speed := 0.0
+var rear_drag := 0.0
 
 static func ratio(profile: RVHandlingProfile, gear: int) -> float:
 	if gear == 0: return 0.0
@@ -34,6 +35,7 @@ func step(vehicle: Chassis, field: WorldField, delta: float, parking: bool, enga
 	var loads := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 	var travel := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 	slip_speed = 0.0
+	rear_drag = 0.0
 	for i in loads.size():
 		var wheel: VehicleWheel3D = vehicle.installed_wheels[i]
 		if wheel == null:
@@ -115,6 +117,7 @@ func apply_tire(vehicle: Chassis, field: WorldField, index: int, wheel: VehicleW
 	var reference_speed := maxf(1.5, absf(along))
 	var slip := Vector2((free_spin * radius - along) / reference_speed, -atan2(across, reference_speed))
 	var surface := RVTireModel.response(profile, field, point)
+	if index >= 2: rear_drag += surface.y * 0.5
 	var condition := vehicle.wheel_health[index]
 	var grip := RVTireModel.grip_limit(profile, load, vehicle.mass * 9.8 * 0.25, surface.x, condition)
 	var force := RVTireModel.force(profile, slip, grip)

@@ -625,6 +625,8 @@ func exit_seat_mode(exit_position: Vector3, leaves_rv: bool = false) -> void:
 	released_carrier_velocity = velocity
 	_seat_exit_velocity_has_carrier = true
 	seated_in = null
+	# The exit press belongs to the seat, even if the ray now hits a cab control.
+	if interaction != null: interaction.cancel_input_gestures()
 	_advance_flashlight(0.0)
 	set_physics_process(true)
 	set_process_unhandled_input(true)
