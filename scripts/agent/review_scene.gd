@@ -8,6 +8,7 @@ extends SceneTree
 ##   --eye=x,y,z:x,y,z           extra view from a position to a target; repeat
 ##   --focus=x,y,z:x,y,z         frame this AABB (position:size) instead of the scene's
 ##   --clay                      also render every view with a flat grey override
+##   --live-physics              skip automatic freezing of a rigid scene root
 ##   --no-ground                 skip the neutral ground plane
 ##   --size=1280x720
 ##   --call=method,arg,...       call this on the scene root before it enters the
@@ -55,6 +56,7 @@ func run() -> void:
 		elif arg.begins_with("--out="): settings.out = value
 		elif arg.begins_with("--eye="): settings.eyes.append(_pair(value))
 		elif arg.begins_with("--focus="): settings.focus = _pair(value)
+		elif arg == "--live-physics": settings.live_physics = true
 		elif arg == "--clay": settings.clay = true
 		elif arg == "--no-ground": settings.ground = false
 		elif arg == "--no-probe": settings.probe = false
@@ -82,6 +84,9 @@ func run() -> void:
 			fail("Scene root has no method " + parts[0])
 			return
 		scene.callv(parts[0], arguments)
+	# The review floor has no collision. Only pin the inspected root.
+	if scene is RigidBody3D and not settings.get("live_physics", false):
+		scene.freeze = true
 	root.add_child(scene)
 	current_scene = scene
 	for i in 8:
