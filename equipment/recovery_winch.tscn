@@ -31,7 +31,7 @@ material = ExtResource("steel")
 material = ExtResource("black")
 top_radius = 0.15
 bottom_radius = 0.15
-height = 0.98
+height = 0.86
 radial_segments = 16
 rings = 1
 
@@ -77,20 +77,20 @@ rotation = Vector3(0, 0, 1.5708)
 mesh = SubResource("spool")
 
 [node name="Plate0" type="MeshInstance3D" parent="."]
-position = Vector3(-0.45, -0.016, 0.025)
+position = Vector3(-0.45, 0, 0.01)
 mesh = SubResource("bracket")
 material_override = SubResource("orange")
 
 [node name="Plate1" type="MeshInstance3D" parent="."]
-position = Vector3(-0.26, -0.016, 0.025)
+position = Vector3(-0.26, 0, 0.01)
 mesh = SubResource("bracket")
 
 [node name="Plate2" type="MeshInstance3D" parent="."]
-position = Vector3(0.26, -0.016, 0.025)
+position = Vector3(0.26, 0, 0.01)
 mesh = SubResource("bracket")
 
 [node name="Plate3" type="MeshInstance3D" parent="."]
-position = Vector3(0.45, -0.016, 0.025)
+position = Vector3(0.45, 0, 0.01)
 mesh = SubResource("bracket")
 material_override = SubResource("orange")
 
