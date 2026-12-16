@@ -315,7 +315,10 @@ func _held_delivery(obj: Node) -> bool:
 func _invoke(obj: Node, method: String) -> void:
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion(): return
 	if not _can_interact(obj): return
-	if obj is RecoveryWinch:
+	if obj is RecoveryWinch and obj.is_fixed:
+		if is_instance_valid(_winch) and _winch != obj and _winch.carrier == player:
+			_show_recovery_result("Retract the other hook first")
+			return
 		_winch = obj
 		_winch.take(player)
 		return
@@ -367,7 +370,7 @@ func _on_lift_finished(message: String) -> void:
 
 func _recovery_prompt(obj: Node) -> String:
 	if is_instance_valid(_lifting_jack) and _lifting_jack.is_lifting(): return _lifting_jack.lift_prompt()
-	if obj is RecoveryWinch: return obj.foot_hint(obj)
+	if obj is RecoveryWinch and obj.is_fixed: return obj.foot_hint(obj)
 	if _recovery_message_time > 0.0: return _recovery_message
 	if is_instance_valid(_winch):
 		var hint := _winch.foot_hint(obj)

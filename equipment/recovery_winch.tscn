@@ -4,6 +4,18 @@
 [ext_resource type="Material" path="res://rv/visuals/dark.tres" id="black"]
 [ext_resource type="Material" path="res://rv/visuals/metal.tres" id="steel"]
 
+[ext_resource type="Script" path="res://core/item_definition.gd" id="item"]
+
+[sub_resource type="Resource" id="definition"]
+script = ExtResource("item")
+type_id = "recovery_winch"
+display_name = "Winch"
+weight = 25.0
+health = 120.0
+is_large = true
+requires_rv_connection = true
+scrap_yields = {"Metal Parts": Vector2(8, 8), "Electronic Scrap": Vector2(3, 3)}
+
 [sub_resource type="StandardMaterial3D" id="orange"]
 albedo_color = Color(0.92, 0.285, 0.04, 1)
 metallic = 0.28
@@ -17,7 +29,7 @@ rings = 24
 ring_segments = 8
 
 [sub_resource type="BoxShape3D" id="area"]
-size = Vector3(1.1, 0.49, 0.47)
+size = Vector3(1.08, 0.4, 0.45)
 
 [sub_resource type="BoxMesh" id="mount"]
 size = Vector3(1.08, 0.09, 0.39)
@@ -58,14 +70,15 @@ outer_radius = 0.105
 rings = 12
 ring_segments = 8
 
-[node name="RecoveryWinch" type="Area3D"]
-position = Vector3(-1.31, -0.19, -6.26)
-collision_layer = 2
-collision_mask = 0
-monitoring = false
+[node name="RecoveryWinch" type="RigidBody3D"]
+collision_layer = 3
 script = ExtResource("winch")
+definition = SubResource("definition")
+item_name = "Winch"
+is_large = true
 
 [node name="Interaction" type="CollisionShape3D" parent="."]
+position = Vector3(0, -0.035, 0.01)
 shape = SubResource("area")
 
 [node name="Base" type="MeshInstance3D" parent="."]

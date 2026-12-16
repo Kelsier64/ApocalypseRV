@@ -48,6 +48,7 @@ var hull_scrape_speed: float:
 @export var is_player_driving: bool = false
 var _player_driver: Node3D
 var winch: RecoveryWinch
+var recovery := preload("res://rv/mud_recovery.gd").new()
 var _cabin_mask_active := false
 @export var handling_profile: RVHandlingProfile = preload("res://rv/handling_profile.tres")
 var max_steering: float:
@@ -139,10 +140,18 @@ func register_equipment(equipment: Node) -> void:
 	if not equipment is Item or equipment.presentation_only or not equipment.is_fixed: return
 	if not equipment_registry.has(equipment):
 		equipment_registry.append(equipment)
+		if equipment is RecoveryWinch and winch == null: winch = equipment
 		equipment_changed.emit()
 
 func unregister_equipment(equipment: Node) -> void:
 	equipment_registry.erase(equipment)
+	if equipment == winch:
+		winch = null
+		for other in get_equipment():
+			if other is RecoveryWinch:
+				winch = other
+				break
+		if winch == null: recovery._free_wheels()
 	equipment_changed.emit()
 
 func get_equipment() -> Array[Node]:
@@ -549,6 +558,7 @@ func remove_battery_to_player(player: Node3D, socket: BatterySocket = null) -> b
 	return true
 
 func _physics_process(delta: float) -> void:
+	if winch != null: recovery.step(self, delta)
 	for item in stored_items:
 		DisposableLight.advance_record(item, delta)
 	_hull.sync(self)

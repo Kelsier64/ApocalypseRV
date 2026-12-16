@@ -1,7 +1,7 @@
 class_name RecoveryWinch
-extends Area3D
-## Front-mounted electric winch. References are to individual live shape owners,
-## never to a tile or a compound body's (mutable) shape index.
+extends Item
+## The housing's local -Z is the cable exit. Only the selected mounted item
+## handles the hook and motor. Mud resistance belongs to the vehicle.
 const REACH := 12.0
 const STOP := 1.5
 const RATE := 0.5
@@ -11,29 +11,24 @@ const HOLD := 0.3
 const BREAKOUT := 2.5
 const DIG_TIME := 1.35
 
-var rv: Chassis
+var rv: Chassis:
+	get: return get_connected_rv() as Chassis
 var anchor: CollisionShape3D
 var carrier: CharacterBody3D
 var length := 0.0
 var tension := 0.0
-var bogged := false
-var _dug := 0.0
-var _rut := Vector3.ZERO
-var _hold_point := Vector3.ZERO
 var _hold_time := -1.0
 var _notice := ""
-var _notice_time := 0.0
-var _lifeline: CollisionShape3D
-var _search_in := 0.0
+var _notice_until := 0
 
-func _ready() -> void:
-	rv = get_parent() as Chassis
-	rv.winch = self
-
-func _exit_tree() -> void:
-	if is_instance_valid(rv) and rv.winch == self: rv.winch = null
+func _on_service_stopped() -> void:
 	release()
-	bogged = false
+
+func busy() -> bool:
+	return is_instance_valid(carrier) or length > 0.0
+
+func can_pickup(player: Node3D) -> bool:
+	return not busy() and super.can_pickup(player)
 
 func linked() -> bool:
 	return is_instance_valid(anchor) and anchor.is_inside_tree()
@@ -47,38 +42,43 @@ func release(reason := "") -> void:
 	$Line.hide()
 	$Strap.hide()
 	$Hook.position = Vector3(0, 0, -0.18)
-	_notice = reason
-	_notice_time = 2.5
+	_message(reason)
 
 func take(player: CharacterBody3D) -> void:
+	if not can_operate(): return
 	if linked() or carrier == player:
 		release()
+	elif rv.winch != null and rv.winch != self and rv.winch.busy():
+		_message("Retract the other winch first")
 	elif not rv.handbrake or rv.linear_velocity.length() > 0.3:
 		_message("Park and set the handbrake first")
 	elif not rv.has_usable_power():
 		_message("Winch needs battery power")
 	elif player.can_use_hands():
+		rv.winch = self
 		carrier = player
-		_notice_time = 0
+		_notice_until = 0
 
 func _message(text: String) -> void:
 	_notice = text
-	_notice_time = 2.5
+	_notice_until = Time.get_ticks_msec() + 2500
 
 func driver_hint() -> String:
-	if _notice_time > 0 and not _notice.is_empty(): return _notice
+	if not _notice.is_empty() and Time.get_ticks_msec() < _notice_until: return _notice
 	if linked():
 		var action := "Space  Release brake" if rv.handbrake else "Hold E  Reel in"
 		return "%s   %.1f m   %.1f kN    %s    Tap E  Stand    F  Unhook" % [
-			"STUCK" if bogged else "WINCH", length, tension / 1000.0, action]
-	if bogged: return "STUCK    Set brake and leave seat    E  Take hook at left front bumper"
-	if _dug > 0.3: return "Wheels digging in    Ease off the throttle"
+			"STUCK" if rv.recovery.bogged else "WINCH", length, tension / 1000.0, action]
+	if rv.recovery.bogged: return "STUCK    Set brake and leave seat    E  Take hook from a mounted winch"
+	if rv.recovery.dug > 0.3: return "Wheels digging in    Ease off the throttle"
 	return ""
 
 func foot_hint(target: Node) -> String:
-	if _notice_time > 0 and not _notice.is_empty(): return _notice
+	if not _notice.is_empty() and Time.get_ticks_msec() < _notice_until: return _notice
 	if target == self:
-		return "E  Retract winch" if linked() or is_instance_valid(carrier) else "E  Take winch hook"
+		if not can_operate(): return "Winch offline    Mount on RV and enable it"
+		if rv.winch != null and rv.winch != self and rv.winch.busy(): return "Retract the other winch first"
+		return "E  Retract winch" if busy() else "E  Take winch hook    Hold F  Detach"
 	if is_instance_valid(carrier): return "E  Hook a standing tree    %.1f / %.0f m    Return to winch to cancel" % [global_position.distance_to(carrier.global_position), REACH]
 	if linked(): return "Winch attached    Return to the driver seat"
 	return ""
@@ -120,31 +120,34 @@ func _clear(shape: CollisionShape3D, recovery := false) -> bool:
 	var offset := end - global_position
 	var distance := offset.length()
 	if distance > REACH or distance <= STOP: return false
-	var remaining := BREAKOUT - rv.global_position.distance_to(_rut) if bogged else BREAKOUT
+	var remaining := rv.recovery.remaining(rv)
 	if recovery and distance < STOP + remaining + 0.5: return false
-	if -rv.global_basis.z.dot(offset.normalized()) < (0.8 if recovery else 0.3): return false
-	var ray := PhysicsRayQueryParameters3D.create(global_position, end, 1)
+	if -global_basis.z.dot(offset.normalized()) < (0.8 if recovery else 0.3): return false
+	var hit := _trace(end)
+	return not hit.is_empty() and hit.collider == body and target_shape(body, hit.shape) == shape
+
+func _trace(end: Vector3) -> Dictionary:
+	var ray := PhysicsRayQueryParameters3D.create(global_position, end, 1, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	# The player can stand between the bumper and trunk while latching.
 	if not hit.is_empty() and hit.collider is CharacterBody3D:
-		ray.exclude = [hit.rid]
+		ray.exclude = [get_rid(), hit.rid]
 		hit = get_world_3d().direct_space_state.intersect_ray(ray)
-	return not hit.is_empty() and hit.collider == body and target_shape(body, hit.shape) == shape
+	return hit
 
 func attach(shape: CollisionShape3D) -> void:
 	if not is_instance_valid(carrier): return
-	if not _clear(shape, bogged):
-		_message("Need a clear line to a solid anchor ahead within 12 m")
+	if not _clear(shape, rv.recovery.bogged):
+		_message("Face the hook toward a clear anchor within 12 m")
 		return
 	length = global_position.distance_to(_point(shape))
 	anchor = shape
-	if bogged: _lifeline = shape
 	carrier = null
-	_notice_time = 0.0
+	_notice_until = 0
 
 func _find_anchor() -> CollisionShape3D:
 	var query := PhysicsShapeQueryParameters3D.new()
-	# Search ahead of the bumper. A sphere centred on it would fill the
+	# Search out from the hook. A sphere centred on it would fill the
 	# result buffer with the RV's own compound colliders.
 	var box := BoxShape3D.new()
 	box.size = Vector3(REACH * 1.2, REACH * 1.2, REACH)
@@ -156,17 +159,14 @@ func _find_anchor() -> CollisionShape3D:
 		if _clear(shape, true): return shape
 	return null
 
-func _physics_process(delta: float) -> void:
-	_notice_time -= delta
+func run_motor(delta: float) -> void:
 	tension = 0.0
-	if not rv.has_usable_power() or rv.rollover_state() != Chassis.Rollover.UPRIGHT:
-		if length > 0 or is_instance_valid(carrier): release("Winch unavailable")
-		_free_wheels()
-		return
 	if is_instance_valid(carrier):
 		var end := carrier.global_position + Vector3.UP * 1.05
 		if not carrier.can_use_hands() or carrier.seated_in != null or carrier.is_player_dead or not rv.handbrake or end.distance_to(global_position) > REACH + 0.5:
 			release("Winch retracted")
+		elif not _trace(end).is_empty():
+			release("Winch retracted    Cable obstructed")
 		else: _draw_line(end)
 	elif length > 0:
 		if not _clear(anchor):
@@ -176,7 +176,6 @@ func _physics_process(delta: float) -> void:
 			_draw_line(end)
 			_pull(delta, end - global_position)
 	elif $Line.visible: release()
-	_step_mud(delta)
 
 func _pull(delta: float, offset: Vector3) -> void:
 	if not rv.is_player_driving or rv.driver_controls_locked() or not Input.is_action_pressed("interact"):
@@ -184,7 +183,7 @@ func _pull(delta: float, offset: Vector3) -> void:
 	if _hold_time < 0: return
 	_hold_time += delta
 	if _hold_time < HOLD or rv.handbrake or rv.drive_blocked() or rv.freeze: return
-	if not rv.consume_power(POWER * delta):
+	if not consume_rv_power(POWER * delta):
 		release("Winch battery empty")
 		return
 	length = maxf(STOP, length - RATE * delta)
@@ -207,45 +206,3 @@ func _draw_line(end: Vector3) -> void:
 	if tree:
 		$Strap.global_transform = Transform3D(Basis.IDENTITY, end)
 	$Hook.position = local_end - local_end.normalized() * (0.37 if tree else 0.25)
-
-func _free_wheels() -> void:
-	bogged = false
-	_dug = 0.0
-	_lifeline = null
-
-func _step_mud(delta: float) -> void:
-	_search_in -= delta
-	if not bogged:
-		var digging := rv.is_player_driving and not rv.handbrake and rv.throttle_input > 0.62 and absf(rv.engine_force) > 0.0 and rv.linear_velocity.length() < 1.65 and rv.drivetrain.slip_speed > 1.0
-		if not digging or rv.drivetrain.rear_drag < lerpf(rv.handling_profile.soil_response.y, rv.handling_profile.mud_response.y, 0.75):
-			_dug = maxf(0.0, _dug - delta * 2.0)
-			return
-		_dug += delta
-		if _dug < DIG_TIME or _search_in > 0: return
-		_search_in = 0.5
-		_lifeline = anchor if linked() else _find_anchor()
-		if not _clear(_lifeline, true) or not rv.has_usable_power(15.0):
-			_free_wheels()
-			return
-		bogged = true
-		_rut = rv.global_position
-		_hold_point = _rut
-	if rv.global_position.distance_to(_rut) >= BREAKOUT:
-		_free_wheels()
-		_message("Wheels free")
-		return
-	if not linked() and not rv.has_usable_power(POWER * (BREAKOUT / RATE + 1.0)):
-		_free_wheels()
-		return
-	if not _clear(_lifeline, not linked()):
-		_lifeline = _find_anchor()
-		if _lifeline == null:
-			_free_wheels()
-			return
-	if rv.handbrake or tension > 0.0:
-		_hold_point = rv.global_position
-		return
-	# Resist travel along the ground without freezing suspension or roll.
-	var velocity := rv.linear_velocity.slide(rv.global_basis.y)
-	var drift := (_hold_point - rv.global_position).slide(rv.global_basis.y)
-	rv.apply_central_force(((drift * 4.0 - velocity) * rv.mass / delta).limit_length(MAX_FORCE))

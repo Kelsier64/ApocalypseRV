@@ -21,6 +21,7 @@
 | Side door ladder | res://equipment/side_door_ladder.tscn | 大型 | 12.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Tablet Screen | res://equipment/tablet_screen.tscn | 大型 | 5.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Training Terminal | res://equipment/training_terminal.tscn | 小型 | 5.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
+| Winch | res://equipment/recovery_winch.tscn | 大型 | 25.0 | 120.0 | 是 | recovery_winch（材料 8 × Electronic Scrap, 22 × Metal Parts, 4 × Rubber & Plastic、耗電 7.0、18.0 秒） | 3.0 × Electronic Scrap, 8.0 × Metal Parts | 是 | 是 |
 
 ## 食物
 

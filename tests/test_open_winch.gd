@@ -23,7 +23,7 @@ func run() -> void:
 	if ready: await _rescue(stage)
 	stage.queue_free()
 	for i in 10: await process_frame
-	if failures.is_empty(): print("PASS: Open winch recovery, steering, anchor loss and reverse escape")
+	if failures.is_empty(): print("PASS: Winch recovery, reverse escape, free placement, multiple mounts and rear pull")
 	quit(int(not failures.is_empty()))
 
 func _seconds(seconds: float) -> void:
@@ -69,7 +69,7 @@ func _rescue(stage: Node3D) -> void:
 	await _seconds(1.0)
 	Input.action_release("move_forward")
 	print("WINCH dig_m=", start.distance_to(stuck), " creep_m=", stuck.distance_to(rv.global_position), " tree=", tree)
-	check(winch.bogged and stuck.distance_to(rv.global_position) < 0.05, "Sustained wheelspin bogs the RV")
+	check(rv.recovery.bogged and stuck.distance_to(rv.global_position) < 0.05, "Sustained wheelspin bogs the RV")
 	rv.set_handbrake(true)
 	await _seconds(0.5)
 	await _tap("interact")
@@ -112,7 +112,7 @@ func _rescue(stage: Node3D) -> void:
 	await _key("interact", true)
 	await _seconds(6.2)
 	print("WINCH pull_m=", stuck.distance_to(rv.global_position), " battery_used=", power-rv.current_power, " left_m=", winch.length)
-	check(not winch.bogged and stuck.distance_to(rv.global_position) > RecoveryWinch.BREAKOUT, "Winch alone frees the RV")
+	check(not rv.recovery.bogged and stuck.distance_to(rv.global_position) > RecoveryWinch.BREAKOUT, "Winch alone frees the RV")
 	rv.set_engine_running(true)
 	rv.set_gear(1)
 	Input.action_press("move_forward", 0.5)
@@ -178,4 +178,96 @@ func _faults(stage: Node3D, target: CollisionShape3D) -> void:
 	await _seconds(6.0)
 	Input.action_release("move_forward")
 	print("WINCH reverse_m=", rv.global_position.z - start.z)
-	check(not winch.bogged and rv.global_position.z > start.z + 3, "Without a tree the RV can reverse out")
+	check(not rv.recovery.bogged and rv.global_position.z > start.z + 3, "Without a tree the RV can reverse out")
+	await _relocate(stage)
+
+func _relocate(stage: Node3D) -> void:
+	var rv: Chassis = stage.rv
+	var player: CharacterBody3D = stage.driver
+	rv.set_handbrake(true)
+	rv.set_engine_running(false)
+	await _seconds(2.0)
+	await _tap("interact")
+	var front := rv.winch
+	var identity := front.persistent_id
+	var pose := front.transform
+	await _aim(player, front.global_position, -rv.global_basis.z * 1.8)
+	# Keep the interaction ray centered as the player settles on the bank.
+	await _key("place_equipment", true)
+	for i in ceili(2.2 * Engine.physics_ticks_per_second):
+		if is_instance_valid(front): player.camera.look_at(front.global_position)
+		await physics_frame
+	await _key("place_equipment", false)
+	check(rv.winch == null and player.inventory.is_holding_large_item(), "Hold F detaches the two-handed winch")
+	if rv.winch != null or not player.inventory.is_holding_large_item(): return
+	var bumper := rv.get_node("RearBumperCollision") as CollisionShape3D
+	await _aim(player, bumper.global_position + rv.global_basis.x, rv.global_basis.z * 1.9)
+	await _tap("place_equipment")
+	await _seconds(0.2)
+	var preview: EquipmentPlacement = player.placement
+	var rear_point := bumper.global_position + rv.global_basis.x
+	player.camera.look_at(rear_point)
+	await physics_frame
+	preview.update_ghost(player)
+	check(is_instance_valid(preview.placing_equipment) and rv.winch == null, "Held and preview copies do not register")
+	check(preview.can_place_equipment, "Free placement on rear bumper: " + preview.rejection_reason)
+	if not preview.can_place_equipment: return
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	preview.handle_input(player, click)
+	check(not player.is_placing_equipment(), "Left click confirms free placement")
+	await _seconds(0.2)
+	var rear := rv.winch
+	if rear == null:
+		check(false, "Placing the item registers a winch")
+		return
+	check(rear.persistent_id == identity and rear.can_operate(), "Move keeps identity and reconnects to the RV")
+	check(-rear.global_basis.z.dot(rv.global_basis.z) > 0.95, "Hook faces out of the rear wall")
+	var spare: RecoveryWinch = load(RecipeCatalog.find("recovery_winch").scene_path).instantiate()
+	stage.add_child(spare)
+	check(not spare.can_operate() and spare.can_pickup(player), "Loose loot can be picked up but cannot operate")
+	spare.confirm_placement(rv.global_transform * pose, rv, rv)
+	await _seconds(0.1)
+	check(rv.winch == rear and spare.can_operate(), "Installing another winch does not take over the controls")
+	var post := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	post.add_child(shape)
+	post.add_to_group(&"winch_anchor")
+	stage.add_child(post)
+	post.global_position = rear.to_global(Vector3.FORWARD * 6.0)
+	await _seconds(0.15)
+	check(rear._clear(shape, true), "Outward facing rear mount can use the rear anchor")
+	var mounted_basis := rear.basis
+	rear.rotate_object_local(Vector3.UP, PI)
+	check(not rear._clear(shape), "An in-range anchor behind the drum cannot be used")
+	rear.basis = mounted_basis
+	check(not rear._trace(rv.global_position).is_empty(), "The vehicle itself blocks the cable")
+	# Select the other device first, then explicitly take the rear hook.
+	spare.take(player)
+	spare.release()
+	check(rv.winch == spare, "Player can select the second device")
+	check(rv.recovery._has_way_out(rv), "Recovery also checks unselected mounts")
+	rear.take(player)
+	check(not rear.can_pickup(player), "Cannot detach while carrying the hook")
+	rear.attach(shape)
+	spare.take(player)
+	check(rear.linked() and not rear.can_pickup(player) and not spare.busy() and rv.winch == rear, "Only one deployed cable per vehicle")
+	player.global_position = rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
+	player.velocity = Vector3.ZERO
+	rv.get_node("DriverSeat").interact_hold(player)
+	rv.set_gear(0)
+	rv.set_handbrake(false)
+	var start := rv.global_position
+	var back := rv.global_basis.z
+	await _key("interact", true)
+	await _seconds(2.5)
+	await _key("interact", false)
+	print("WINCH rear_pull_m=", back.dot(rv.global_position - start))
+	check(back.dot(rv.global_position - start) > 0.3 and rear.linked() and not spare.busy(), "Seat pulls backward using the selected rear cable")
+	rv.set_handbrake(true)
+	rear._support_removed()
+	await _seconds(0.15)
+	check(not rear.is_fixed and not rear.busy() and not rear.can_operate() and rv.winch == spare, "Lost support drops item, clears cable and transfers control")
+	post.queue_free()

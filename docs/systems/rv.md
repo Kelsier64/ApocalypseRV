@@ -151,9 +151,11 @@ Walls, doors, glass switch material based on health/damage (below 70%)/severe da
 
 ### Winch recovery
 
-The Open preview mounts an [electric winch](../../equipment/recovery_winch.tscn) on the left front bumper. Sustained low-speed wheelspin under heavy throttle on deeply muddy rear contacts can immobilize the RV. Easing off early lets the tyres recover. Immobilization requires battery reserve and a clear anchor ahead with enough room to pull free. If the last usable anchor disappears or power runs out, ordinary tyre traction is restored.
+The Open preview starts with a [Winch](../../equipment/recovery_winch.tscn) on the left front bumper. It is a two-handed [Item](items.md#fixed-placement). Retract the hook with E before holding F to detach. Tap F to preview on any eligible surface. The hook faces out by default on walls. On horizontal surfaces, rotate it toward the intended pull. Only units connected to the RV can reel in. Several can be installed, but only one cable can be out at a time.
 
-Park with the handbrake on. Leave the seat and walk to the winch. Press E at the bumper, then E on a standing trunk or a designated fixed anchor within 12 m. Return to the seat and release the handbrake. Hold E to reel at 0.5 m/s for 0.8 power/s. The engine can be off. Steering and throttle remain available. Release E to pause, tap E to stand or press F to unhook. The [Recovery Jack](../../props/recovery_jack.gd) handles rollovers.
+Sustained low-speed wheelspin under heavy throttle on deeply muddy rear contacts can immobilize the RV. Easing off early lets the tyres recover. Immobilization requires battery reserve and a clear anchor in the direction of an operational winch with enough room to pull free. If the last usable anchor disappears or power runs out, ordinary tyre traction is restored.
+
+Park with the handbrake on. Leave the seat and walk to the winch. Press E at the chosen winch, then E on a standing trunk or a designated fixed anchor within 12 m. Return to the seat and release the handbrake. Hold E to reel at 0.5 m/s for 0.8 power/s. The engine can be off. Steering and throttle remain available. Release E to pause, tap E to stand or press F to unhook. The [Recovery Jack](../../props/recovery_jack.gd) handles rollovers.
 
 ### Crash Trees
 
@@ -227,7 +229,7 @@ When parking, the chassis checks speed and at least three wheel static ground co
 
 ### Anchor and cable
 
-[RecoveryWinch](../../equipment/recovery_winch.gd) retains the individual collision shape on a live [forest body](../../world/terrain/forest_trunks.gd) or a static body in the `winch_anchor` group. A fresh ray to the selected shape checks the cable path across tile boundaries. Shrubs and broken trunks are ineligible. The link releases on obstruction, power loss, rollover, removal or loss of the anchor. The motor pulls only under tension, at the bumper, with a 24 kN force limit. Mud resists travel along the ground until the RV moves 2.5 m. Suspension and collision stay active. Neither the link nor the rut is checkpointed.
+[RecoveryWinch](../../equipment/recovery_winch.gd) retains the individual collision shape on a live [forest body](../../world/terrain/forest_trunks.gd) or a static body in the `winch_anchor` group. A fresh ray to the selected shape checks the cable path across tile boundaries. Shrubs and broken trunks are ineligible. The link releases on obstruction, power loss, rollover, removal or loss of the anchor. The motor pulls only under tension, at the actual mount, with a 24 kN force limit. The line test excludes the winch itself but includes the vehicle body. Losing support releases the line and drops the item. [Mud recovery](../../rv/mud_recovery.gd) checks the mounted winches for a way out and applies resistance once per vehicle until it moves 2.5 m. Suspension and collision stay active. Neither the link nor the rut is checkpointed.
 
 ### Crosswind Thrust
 

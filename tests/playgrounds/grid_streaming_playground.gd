@@ -187,7 +187,9 @@ func _ready() -> void:
 	rv = PlaygroundStage.parked_rv(self, parking + Vector3.UP * 1.8,
 		preload("res://rv/open_handling.tres") if open else null)
 	if open:
-		rv.add_child(load("res://equipment/recovery_winch.tscn").instantiate())
+		var winch: RecoveryWinch = load("res://equipment/recovery_winch.tscn").instantiate()
+		winch.position = Vector3(-1.31, -0.19, -6.29)
+		rv.add_child(winch)
 		if not is_zero_approx(_park_yaw): rv.global_rotation.y = _park_yaw
 	for i in Engine.physics_ticks_per_second: await get_tree().physics_frame
 	var aisle := rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))

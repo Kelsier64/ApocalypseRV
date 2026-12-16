@@ -98,7 +98,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and electricity cost for each recipe are in their respective `equipment/*_recipe.tres`:
 
 - Fuel and Electricity: Gas canister, battery, large capacity battery
-- Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, bed
+- Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, [Winch](rv.md#winch-recovery), bed
 - Tools: Flashlight, [Road Flare](../../equipment/road_flare_recipe.tres), electronic compass, wilderness terminal, shortwave radio, in-car dispatch speaker
 - Weapons: Handgun, handgun ammunition
 - Medical: [Bandage](../../equipment/bandage_recipe.tres)
