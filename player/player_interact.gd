@@ -44,14 +44,23 @@ func _ready() -> void:
 	dot.add_theme_font_size_override("font_size", 20)
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	aim_marker.add_child(dot)
+	# Use the hotbar's logical coordinates while keeping the reticle at native size.
+	var prompt_layer := CanvasLayer.new()
+	prompt_layer.layer = layer.layer
+	add_child(prompt_layer)
+	HUDVisibility.attach(prompt_layer)
+	var screen := Control.new()
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prompt_layer.add_child(screen)
+	UILayout.attach(prompt_layer, screen)
 	var panel := PanelContainer.new()
 	action_panel = panel
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	panel.position = Vector2(-380, -160)
+	panel.position = Vector2(-380, -170)
 	panel.size = Vector2(760, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(panel)
+	screen.add_child(panel)
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(box)

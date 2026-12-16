@@ -45,13 +45,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** An audit-only `override.cfg` with `debug/settings/profiler/max_timestamp_query_elements = 1024` yielded complete GPU frames and valid viewport timers. The benchmark discards saturated timestamp sets and overflowed viewport samples.
 - **Unknown.** Whether Godot can flag the truncated viewport timer at the default limit.
 
-## Action Prompt Overlaps the Selected Item Name
-
-- **Symptom.** The action prompt background can darken part of the selected hotbar item name at 1920×1080.
-- **Reproduction.** At 1920×1080, equip the shortwave radio in slot 1 and aim at a loose Recovery Jack until its pickup and lift prompt appears. A production Player and Recovery Jack fixture reproduced the overlap on Godot 4.7.2 on macOS, based on `c8039dc7`.
-- **Tried.** Confirmed the live prompt and item name rectangles intersect with Broadcast Captions disabled.
-- **Unknown.** Which other action prompts, slots, and window sizes show the overlap.
-
 ## Electronic Compass LCD Briefly Blanks After a Camera Snap
 
 - **Symptom.** The held Electronic Compass briefly shows a black LCD in a rendered O7 frame while its case and indicator remain visible.

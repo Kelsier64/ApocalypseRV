@@ -41,7 +41,7 @@ static func verify(player: CharacterBody3D, source: AudioStreamPlayer3D, check: 
 		interaction.action_panel, interaction.aim_marker.get_child(0), interaction._control_hints._layout,
 		player.health_bar.health_bar,
 	]
-	for size in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(600, 1000), Vector2i(640, 360)]:
+	for size in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(600, 1000), Vector2i(640, 360)]:
 		window.size = size
 		# Allow the interior composite, HUD scale, and deferred container layout to settle.
 		for frame in range(4):
@@ -60,6 +60,9 @@ static func verify(player: CharacterBody3D, source: AudioStreamPlayer3D, check: 
 			composite = manager._display.get_global_transform_with_canvas().scaled_local(manager._display.size / Vector2(manager.viewport.size))
 		check.call(controls[0].is_visible_in_tree() and interaction.action_panel.is_visible_in_tree(),
 			detail + " shows the hotbar and action prompt")
+		if controls[1] != null and controls[1].is_visible_in_tree():
+			check.call(not _rect(controls[1]).intersects(_rect(interaction.action_panel)),
+				detail + " action prompt clears the selected item name")
 		for control in controls:
 			if control != null and control.is_visible_in_tree():
 				var hud_rect := composite * _rect(control)
