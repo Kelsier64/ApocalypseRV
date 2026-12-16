@@ -12,7 +12,7 @@ const BOOKMARKS := {
 	"Canyon": Vector2(1110, -450), "Trunk": Vector2(-61.6, -134),
 	"Bridge": Vector2(-3562.519, -1224.025), "Culvert": Vector2(893.23, 1416.285),
 	"Ford": Vector2(-490.814, -5119.628), "Cut": Vector2(-32.875, -3626.505),
-	"Gully": Vector2(-2511, -99), "Shallow line": Vector2(-2495, -99),
+	"Mud": Vector2(134, 396), "Gully": Vector2(-2511, -99), "Shallow line": Vector2(-2495, -99),
 	"County": Vector2(87.19, 649.06), "Dirt": Vector2(-323.7, -199), "Relay road": Vector2(-32, -2363)
 }
 var stream: Node3D

@@ -9,7 +9,7 @@
 | 計畫 | 狀態 | 剩餘工作 |
 |---|---|---|
 | [RV 擬真操控、翻車與車損](rv-handling-rollover.md) | 首版已實作並合回 main，等待人工驗收 | 輪胎、傳動、部位車損、乘員與跳車傷害、兩段千斤頂救援的試玩手感與聽感 |
-| [世界生成重構](world-generation-overhaul.md) | 二維串流已測。[第 2 階段](world-generation-overhaul.md#第-2-階段驗收)已選 B 方案。[第 2.5 階段](world-generation-overhaul.md#第-25-階段驗收)已接入細枝葉與遠景簡化，待試駕確認切換、視野與越野手感。[第 3 階段](world-generation-overhaul.md#第-3-階段驗收)已放地點並接入電子指南針，暫用標準密度。[第 3.5 階段](world-generation-overhaul.md#第-35-階段驗收)已採用 B 版山谷與地表配色，待試駕確認過渡與據點間距。[第 4 階段](world-generation-overhaul.md#第-4-階段驗收)已可試駕三級道路、橋、箱涵、淺灘與下切路段，沿路有設施與事件。新增土路捷徑、迴圈和廢棄林道。[第 4.5 階段](world-generation-overhaul.md#第-45-階段驗收)已可試駕 A、B 的越野地形與房車動態 | 試駕 Dirt、Gully、Shallow line，確認選線、顛簸與視野，另看路口、跨越物、林道岔路密度與車轍消失的位置。試駕確認後再做泥地、損傷和絞盤救援。第 5 階段處理遠距精度、確認玩家能找路再切換。第 6–9 階段擴充生態區與湖泊 |
+| [世界生成重構](world-generation-overhaul.md) | 二維串流已測。[第 2 階段](world-generation-overhaul.md#第-2-階段驗收)已選 B 方案。[第 2.5 階段](world-generation-overhaul.md#第-25-階段驗收)已接入細枝葉與遠景簡化，待試駕確認切換、視野與越野手感。[第 3 階段](world-generation-overhaul.md#第-3-階段驗收)已放地點並接入電子指南針，暫用標準密度。[第 3.5 階段](world-generation-overhaul.md#第-35-階段驗收)已採用 B 版山谷與地表配色，待試駕確認過渡與據點間距。[第 4 階段](world-generation-overhaul.md#第-4-階段驗收)已可試駕三級道路、橋、箱涵、淺灘與下切路段，沿路有設施與事件。新增土路捷徑、迴圈和廢棄林道。[第 4.5 階段](world-generation-overhaul.md#第-45-階段驗收)已接入 A 至 C 的越野地形、房車動態和泥地阻力 | 試駕 Dirt、Gully、Shallow line，確認選線、顛簸與視野，另看路口、跨越物、林道岔路密度與車轍消失的位置。用 Mud 確認進出泥地的手感，接著做撞擊損傷與絞盤救援。第 5 階段處理遠距精度、確認玩家能找路再切換。第 6–9 階段擴充生態區與湖泊 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 7 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
@@ -22,6 +22,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
+| 泥地駕駛 | 種子 42 的 [Open 試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)選 Mud。從駕駛座判斷哪裡開始變軟，試著在河岸前停車，倒回草地。比較 Dirt 的起步、轉向與煞車。 |
 | 地區與越野 | [B 方案](world-generation-overhaul.md#第-2-階段驗收)每 3 × 3 區預留一站，開場區與站區以外各有 50% 機率無路。先比較[駕駛座視線](world-generation-overhaul.md#第-25-階段驗收)，再用[試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)的 River、Ridge、Basin 確認越野時能否看清近處路線、區分灌叢與樹幹。到 Wetland 看霧中的枯枝輪廓與灌木遮擋。 |
 | 操作音效與短配樂 | 已透過 Godot 混音錄音試聽。用實際耳機和喇叭在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)的 `Supplies` 比較換物、進食、包紮、落地和心跳，從 Esc → Playground 觸發短配樂。切到 `Driver seat`，大雨時拉高轉速，聽左、右兩側的遠方預警。實際遊玩時確認車庫門、維修中斷和地堡回音。見[聲音與混音說明](../../assets/audio/README.md)。 |
 | 製造台步進馬達與走線 | 在[列印試玩場](../../tests/playgrounds/crafting_station_playground.tscn)試印身體、千斤頂和繃帶。觀察外框、空移和顯影高度，聽直線定音、升降換音與停機靜音。 |

@@ -114,15 +114,20 @@ func apply_tire(vehicle: Chassis, field: WorldField, index: int, wheel: VehicleW
 	var across := relative.dot(lateral)
 	var reference_speed := maxf(1.5, absf(along))
 	var slip := Vector2((free_spin * radius - along) / reference_speed, -atan2(across, reference_speed))
-	var surface := RVTireModel.surface_grip(profile, field, point)
+	var surface := RVTireModel.response(profile, field, point)
 	var condition := vehicle.wheel_health[index]
-	var grip := RVTireModel.grip_limit(profile, load, vehicle.mass * 9.8 * 0.25, surface, condition)
+	var grip := RVTireModel.grip_limit(profile, load, vehicle.mass * 9.8 * 0.25, surface.x, condition)
 	var force := RVTireModel.force(profile, slip, grip)
 	var stop_response := profile.wheel_inertia / (radius * radius * maxf(delta, 0.001))
 	var brake_headroom := maxf(0.0, stop_torque - absf(spin[index]) * profile.wheel_inertia / delta) / radius if is_zero_approx(free_spin) else 0.0
 	force.x = signf(force.x) * minf(absf(force.x), absf(free_spin * radius - along) * stop_response + brake_headroom)
 	force.y = signf(force.y) * minf(absf(force.y), absf(across) * vehicle.mass * 0.18 / delta)
-	var rolling_drag := profile.flat_rolling_drag if condition <= 0.0 else (profile.rolling_drag if surface >= profile.asphalt_grip else profile.loose_surface_drag)
+	var rolling_drag := surface.y
+	# Soft soil builds a bow wave ahead of a fast tyre. At crawling speed
+	# it must still be possible to back out under ordinary engine torque.
+	if field is OpenWorldField and rolling_drag > profile.grass_response.y:
+		rolling_drag = lerpf(profile.grass_response.y, rolling_drag, smoothstep(0.0, 4.0, absf(along)))
+	if condition <= 0.0: rolling_drag = maxf(rolling_drag, profile.flat_rolling_drag)
 	var rolling := -load * rolling_drag * clampf(along / 2.0, -1.0, 1.0)
 	var tread_force := (force + Vector2(rolling, 0.0)).limit_length(grip)
 	vehicle.apply_force(forward * tread_force.x + lateral * tread_force.y, point - vehicle.global_position)

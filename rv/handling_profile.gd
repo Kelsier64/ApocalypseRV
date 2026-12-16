@@ -52,6 +52,13 @@ extends Resource
 @export var wheel_inertia := 8.0
 @export var wheel_spin_limit := 115.0
 
+@export_group("Open ground")
+## Grip and rolling resistance at the four endpoints of the ground blend.
+@export var dirt_response := Vector2(0.62, 0.029)
+@export var grass_response := Vector2(0.51, 0.043)
+@export var soil_response := Vector2(0.37, 0.073)
+@export var mud_response := Vector2(0.26, 0.19)
+
 @export_group("Transmission")
 @export var max_steering := 0.6
 @export var high_speed_steering_ratio := 0.18

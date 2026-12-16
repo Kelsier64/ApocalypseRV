@@ -250,6 +250,9 @@ class FlatRoad extends OpenWorldField:
 	func road_query(_x: float, _z: float) -> Dictionary:
 		return strip
 
+	func softness(_p: Vector2, _height: float, _road: Dictionary, _contact: OpenRoad.Contact) -> float:
+		return 0.0
+
 func _handling(world: OpenWorldField) -> void:
 	var marks := preload("res://tests/playgrounds/grid_streaming_playground.gd").BOOKMARKS
 	var distances: Array[float] = []
@@ -264,7 +267,7 @@ func _handling(world: OpenWorldField) -> void:
 		distances.append(stop.distance)
 		slips.append(turn.slip)
 		print("HANDLING ", tag, " stop_m=", stop.distance, " yaw_deg=", turn.yaw, " slip_mps=", turn.slip)
-	check(distances[0] < distances[1] and distances[1] < distances[2], "Longer stops on looser surfaces")
+	check(distances[0] < distances[1] and distances[1] < distances[2] and distances[2] < distances[3], "Longer stops on looser surfaces")
 	check(slips[2] > slips[0], "More tyre slip in the dirt turn")
 
 func _trial(field: FlatRoad, turn: bool) -> Dictionary:
@@ -279,7 +282,7 @@ func _trial(field: FlatRoad, turn: bool) -> Dictionary:
 	collision.position.y = -0.1
 	ground.add_child(collision)
 	scene.add_child(ground)
-	var rv := PlaygroundStage.parked_rv(scene, Vector3.UP * 1.8)
+	var rv := PlaygroundStage.parked_rv(scene, Vector3.UP * 1.8, preload("res://rv/open_handling.tres"))
 	rv._terrain_field = field
 	rv.allow_test_controls = true
 	for i in 2 * Engine.physics_ticks_per_second: await physics_frame

@@ -17,6 +17,8 @@ func run() -> void:
 	var world := OpenWorldField.new(42)
 	_tracks(world)
 	_gully(world)
+	_ground(world)
+	await _tractions()
 	await _drive_surface()
 	var climb := await _grade(Handling, 1, 0.13)
 	var high := await _grade(Handling, 2, 0.13)
@@ -26,7 +28,7 @@ func run() -> void:
 	check(climb.x > 2.0 and climb.x > high.x, "First gear climbs from rest more effectively than second")
 	check(descent.y > 0 and descent.y < coast.y and descent.y < 5.0, "First gear controls a descent off throttle")
 	for message in failures: push_error("FAIL: " + message)
-	if failures.is_empty(): print("PASS: Open wheel tracks, seams, crossing protection, gully and first gear")
+	if failures.is_empty(): print("PASS: Open wheel tracks, seams, crossing protection, gully, first gear, traction and mud recovery")
 	quit(int(not failures.is_empty()))
 
 func _tracks(world: OpenWorldField) -> void:
@@ -133,7 +135,28 @@ func _drive_surface() -> void:
 	stage.queue_free()
 	await process_frame
 
-func _grade(profile: RVHandlingProfile, gear: int, grade: float) -> Vector2:
+func _ground(world: OpenWorldField) -> void:
+	var p: Vector2 = Preview.BOOKMARKS.Mud
+	var rebuilt := OpenWorldField.new(42)
+	var extremes := Vector2(1, 0)
+	for i in range(0, 65, 2):
+		var at := p + Vector2.UP * i
+		var a := world.surface(at.x, at.y)
+		var point := Vector3(at.x, a.height, at.y)
+		var strength := world.track_data(at, a).g
+		extremes = Vector2(minf(extremes.x, strength), maxf(extremes.y, strength))
+		check(is_equal_approx(strength, rebuilt.track_data(at, rebuilt.surface(at.x, at.y)).g), "Rebuild wet ground")
+		var expected := Handling.grass_response.lerp(Handling.soil_response, strength * 2.0)
+		if strength > 0.5: expected = Handling.soil_response.lerp(Handling.mud_response, strength * 2.0 - 1.0)
+		check(RVTireModel.response(Handling, world, point).is_equal_approx(expected), "Mud shading agrees with contact")
+	check(extremes.x < 0.3 and extremes.y > 0.9, "Entry from firm ground to deep mud")
+	for tag in ["Trunk", "County", "Bridge", "Ford", "Culvert"]:
+		var at: Vector2 = Preview.BOOKMARKS[tag]
+		var road := world.road_query(at.x, at.y)
+		var contact := OpenRoad.contact(road, road.height)
+		check(is_zero_approx(world.softness(at, road.height, road, contact)), tag + " stays firm")
+
+func _grade(profile: RVHandlingProfile, gear: int, grade: float, strip: Strip = null) -> Vector3:
 	var stage := Node3D.new()
 	root.add_child(stage)
 	current_scene = stage
@@ -141,20 +164,61 @@ func _grade(profile: RVHandlingProfile, gear: int, grade: float) -> Vector2:
 	ground.rotation.x = atan(grade)
 	var rv := PlaygroundStage.parked_rv(stage, Vector3.UP * 1.7, profile)
 	rv.rotation.x = ground.rotation.x
-	rv._terrain_field = OpenWorldField.new()
+	rv._terrain_field = strip if strip != null else OpenWorldField.new()
 	rv.allow_test_controls = true
 	for i in Engine.physics_ticks_per_second * 2: await physics_frame
 	check(rv.set_engine_running(true), "Engine starts on grade")
 	rv.handbrake = false
-	rv.set_gear(gear)
-	var forward := -ground.global_basis.z
+	check(rv.set_gear(gear), "Engage selected gear")
+	var forward := ground.global_basis.z * (1.0 if gear < 0 else -1.0)
 	var start := rv.global_position
-	rv.control_override = {"throttle": 1.0 if grade > 0 else 0.0}
-	if grade < 0:
+	var coast := gear == 0 or (grade < 0 and gear > 0)
+	rv.control_override = {"throttle": 0.0 if coast else 1.0}
+	if coast:
 		rv.linear_velocity = forward * 5.0
 		for i in 4: rv.drivetrain.spin[i] = 5.0 / rv.installed_wheels[i].wheel_radius
-	for i in Engine.physics_ticks_per_second * 5: await physics_frame
-	var result := Vector2((rv.global_position - start).dot(forward), rv.linear_velocity.dot(forward))
+	var peak := 0.0
+	for i in Engine.physics_ticks_per_second * (16 if gear < 0 else 5):
+		await physics_frame
+		peak = maxf(peak, rv.drivetrain.slip_speed)
+	var result := Vector3((rv.global_position - start).dot(forward), rv.linear_velocity.dot(forward), peak)
 	stage.queue_free()
 	await process_frame
 	return result
+
+## Isolate tyre behaviour from bumps, changing slopes and mixed wheel contacts.
+class Strip extends OpenWorldField:
+	var depth := 0.0
+	var packed := false
+	var escape := false
+
+	func road_query(_x: float, z: float) -> Dictionary:
+		if packed or (escape and z >= 6.0):
+			return {"height": 0.0, "edges": Color(12, 12, -1, 0)}
+		return NO_ROAD
+
+	func softness(_p: Vector2, _height: float, _road: Dictionary, contact: OpenRoad.Contact) -> float:
+		return 0.0 if contact == OpenRoad.Contact.DIRT else depth
+
+func _tractions() -> void:
+	var previous := INF
+	var dry_slip := 0.0
+	var previous_coast := INF
+	for label in ["Dirt", "Grass", "Soil", "Mud", "Reverse"]:
+		var strip := Strip.new()
+		strip.packed = label == "Dirt"
+		strip.escape = label == "Reverse"
+		strip.depth = {"Dirt": 0.0, "Grass": 0.0, "Soil": 0.5, "Mud": 1.0, "Reverse": 1.0}[label]
+		var result := await _grade(Handling, -1 if strip.escape else 1, -0.03 if strip.escape else 0.03, strip)
+		print("OPEN_PULL ", label, " distance_m=", result.x, " slip_mps=", result.z)
+		if strip.escape:
+			check(result.x > 10.0, "All four wheels can reverse uphill from deep mud to firm dirt")
+			continue
+		check(result.x > 0 and result.x < previous, "Less progress on softer ground: " + label)
+		previous = result.x
+		var coast := await _grade(Handling, 0, 0.0, strip)
+		print("OPEN_COAST ", label, " distance_m=", coast.x)
+		check(coast.x > 0 and coast.x < previous_coast, "More rolling resistance on softer ground: " + label)
+		previous_coast = coast.x
+		if strip.packed: dry_slip = result.z
+		if label == "Mud": check(result.z > dry_slip, "More drive slip in deep mud than packed dirt")

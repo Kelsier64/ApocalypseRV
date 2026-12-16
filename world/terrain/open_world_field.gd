@@ -78,6 +78,31 @@ func sites_near_z(z: float, radius: float = 240.0) -> Array[Dictionary]:
 func road_query(x: float, z: float) -> Dictionary:
 	return locations.nearest(Vector2(x, z))
 
+## Continuous bearing strength shared by tyre contacts and both mesh densities.
+## The river cuts below the ordinary terrain floor. Away from its banks, only
+## low, humid pockets collect enough water to turn loose soil into deep mud.
+func softness(p: Vector2, height: float, road: Dictionary, contact: OpenRoad.Contact) -> float:
+	if contact in [OpenRoad.Contact.ASPHALT, OpenRoad.Contact.GRAVEL]: return 0.0
+	var low := 1.0 - smoothstep(0.0, 9.0, height)
+	var bank := 1.0 - smoothstep(RIVER_LEVEL + 0.8, RIVER_LEVEL + 3.6, height)
+	var wet := regions.moisture(p) + soil.get_noise_2dv(p) * 0.2
+	var patch := detail.get_noise_2dv(p)
+	var loose := smoothstep(0.12, 0.55, wet + 0.18 * low + 0.26 * patch)
+	var mud := low * smoothstep(0.30, 0.59, wet + 0.24 * patch)
+	var amount := maxf(0.5 * loose + 0.5 * mud, bank)
+	if amount <= 0.0: return 0.0
+	var clearance := regions.plan(regions.at(p)).clearance(p)
+	amount *= smoothstep(8.0, 21.0, clearance)
+	# Packed tracks drain better. Keep junctions, crossings and their
+	# approaches firm using the same margin as the ruts.
+	if contact == OpenRoad.Contact.DIRT:
+		amount *= 0.72 * road.get("wear", 0.0)
+	return amount
+
+func track_data(p: Vector2, sample: Dictionary) -> Color:
+	var contact := OpenRoad.contact(sample.road, sample.height)
+	return Color(sample.road.get("rut", 0.0), softness(p, sample.height, sample.road, contact), 0)
+
 func surface_weights(sample: Dictionary) -> Vector2:
 	var mix: RegionPlanner.Blend = sample.mix
 	return Vector2(mix.amount(TerrainLandforms.ROCK_EXPOSURE), mix.amount(TerrainLandforms.MOISTURE))

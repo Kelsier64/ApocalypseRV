@@ -19,13 +19,26 @@ static func force(profile: RVHandlingProfile, slip: Vector2, grip: float) -> Vec
 
 enum Surface { ASPHALT, SHOULDER, OFFROAD }
 
-static func surface_grip(profile: RVHandlingProfile, field: WorldField, point: Vector3) -> float:
+## One lookup per wheel. X is peak grip, Y is rolling resistance.
+static func response(profile: RVHandlingProfile, field: WorldField, point: Vector3) -> Vector2:
+	if field is OpenWorldField:
+		var road := field.road_query(point.x, point.z)
+		var contact := OpenRoad.contact(road, point.y)
+		if contact == OpenRoad.Contact.ASPHALT: return Vector2(profile.asphalt_grip, profile.rolling_drag)
+		if contact == OpenRoad.Contact.GRAVEL: return Vector2(profile.shoulder_grip, profile.loose_surface_drag)
+		var soft: float = field.softness(Vector2(point.x, point.z), point.y, road, contact)
+		var firm := profile.dirt_response if contact == OpenRoad.Contact.DIRT else profile.grass_response
+		if soft <= 0.5: return firm.lerp(profile.soil_response, soft * 2.0)
+		return profile.soil_response.lerp(profile.mud_response, soft * 2.0 - 1.0)
 	match surface(field, point):
-		Surface.ASPHALT: return profile.asphalt_grip
-		Surface.SHOULDER: return profile.shoulder_grip
-	return profile.offroad_grip
+		Surface.ASPHALT: return Vector2(profile.asphalt_grip, profile.rolling_drag)
+		Surface.SHOULDER: return Vector2(profile.shoulder_grip, profile.loose_surface_drag)
+	return Vector2(profile.offroad_grip, profile.loose_surface_drag)
 
-## Road surface under a point. Without a world field everything counts as asphalt.
+static func surface_grip(profile: RVHandlingProfile, field: WorldField, point: Vector3) -> float:
+	return response(profile, field, point).x
+
+## Three rolling audio loops. Dirt and wild ground share the rough loop.
 static func surface(field: WorldField, point: Vector3) -> Surface:
 	if field == null: return Surface.ASPHALT
 	var road := field.road_query(point.x, point.z)

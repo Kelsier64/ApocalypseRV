@@ -61,7 +61,7 @@ static func _wearing_surface(chunk: OpenWorldChunk, parent: Node3D, road: OpenRo
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	st.set_custom_format(1, SurfaceTool.CUSTOM_R_FLOAT)
+	st.set_custom_format(1, SurfaceTool.CUSTOM_RG_FLOAT)
 	for i in range(span.first, span.last+1):
 		var pose := road.frame(i)
 		for x: float in [-width, 0.0, width]:

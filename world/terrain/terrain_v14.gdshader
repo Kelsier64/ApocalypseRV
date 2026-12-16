@@ -5,12 +5,14 @@ uniform bool open_roads = false;
 // Signed edge distance for asphalt, gravel and dirt, then centre paint offset.
 varying vec4 road;
 varying float lateral;
+varying float softness;
 varying vec3 world_position;
 varying vec3 world_normal;
 varying vec3 view_position;
 void vertex() {
 	road = CUSTOM0;
 	lateral = CUSTOM1.r;
+	softness = CUSTOM1.g;
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	view_position = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -53,6 +55,10 @@ void fragment() {
 		vec3 earth = vec3(0.215, 0.155, 0.103) * grit * (1.0 - wheel * 0.31);
 		float dirt = mix(trace * trace, sqrt(trace), wheel);
 		ground = mix(ground, earth, dirt * (1.0 - smoothstep(-0.8, 0.65, road.z + broken)));
+		// Broken edges on loose soil darken into continuous wet hollows.
+		float soft = smoothstep(0.16, 0.88, softness - broken * 0.35);
+		vec3 clay = mix(vec3(0.185, 0.119, 0.073), vec3(0.071, 0.052, 0.039), soft);
+		ground = mix(ground, clay * grit * (1.0 - wheel * dirt * 0.21), soft * 0.88);
 		vec3 gravel = vec3(0.265, 0.251, 0.213) * grit;
 		ground = mix(ground, gravel, 1.0 - smoothstep(-0.4, 0.45, road.y + 0.55 * broken));
 		vec3 asphalt = vec3(0.084, 0.083, 0.078) * grit;
@@ -71,4 +77,9 @@ void fragment() {
 	NORMAL = normalize(mix(NORMAL, face, 0.38));
 	ROUGHNESS = mix(0.98, 0.85, damp);
 	SPECULAR = 0.04;
+	if (open_roads) {
+		float wet = smoothstep(0.58, 0.95, softness);
+		ROUGHNESS = mix(ROUGHNESS, 0.48, wet);
+		SPECULAR += wet * 0.18;
+	}
 }

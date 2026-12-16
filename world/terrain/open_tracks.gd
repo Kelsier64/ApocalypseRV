@@ -71,7 +71,7 @@ static func _indices(field: OpenWorldField, grid: TerrainGrid, mesh: SurfaceTool
 		mesh.set_normal(normal)
 		mesh.set_color(color)
 		mesh.set_custom(0, sample.road.get("edges", Color(12, 12, 12, 0)))
-		mesh.set_custom(1, Color(sample.road.get("rut", 0.0), 0, 0))
+		mesh.set_custom(1, field.track_data(p, sample))
 		mesh.set_uv(Vector2(sample.gravel, sample.river_bank))
 		mesh.set_uv2(field.surface_weights(sample))
 		mesh.add_vertex(Vector3(p.x, h[index], p.y))

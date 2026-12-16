@@ -189,7 +189,7 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if field is OpenWorldField:
 		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-		st.set_custom_format(1, SurfaceTool.CUSTOM_R_FLOAT)
+		st.set_custom_format(1, SurfaceTool.CUSTOM_RG_FLOAT)
 	for j in range(nz + 1):
 		var base_color := field.landforms.color_at(-z0 + j * step)
 		for i in range(nx + 1):
@@ -208,7 +208,7 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 			st.set_color(color)
 			if field is OpenWorldField:
 				st.set_custom(0, sample.road.get("edges", Color(12, 12, 12, 0)))
-				st.set_custom(1, Color(sample.road.get("rut", 0.0), 0, 0))
+				st.set_custom(1, field.track_data(Vector2(bounds.position.x + i * step_x, z0 - j * step), sample))
 			st.set_uv(Vector2(sample.gravel, sample.river_bank))
 			st.set_uv2(field.surface_weights(sample))
 			st.add_vertex(Vector3(bounds.position.x + i * step_x, sample.height, z0 - j * step))
@@ -230,7 +230,7 @@ func _build_ground(gradual: bool, ground: Dictionary = {}) -> void:
 	var flags := 0
 	if field is OpenWorldField:
 		flags = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-			| Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+			| Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ground.arrays, [], {}, flags)
 	if gradual and slice_exhausted(): await _pause()
 	_terrain = _mesh(mesh, "Ground", not layout.square)
