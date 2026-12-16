@@ -20,6 +20,8 @@ var _status: Label
 var _time: Label
 var _totals: Label
 var _legend: Label
+var _record: Button
+var _hint: Label
 var _list: ScrollContainer
 var _readings: Label
 var _links: Button
@@ -60,6 +62,11 @@ func _ready() -> void:
 	_legend = UI.label(plot, "", RVTerminalTheme.DIM)
 	_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_legend.add_theme_font_size_override("font_size", 17)
+	var action := HBoxContainer.new()
+	plot.add_child(action)
+	_record = _button(action, "Enter Log", _log_bearing)
+	_hint = _table_line(action, "", RVTerminalTheme.AMBER)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var right := UI.column(middle, 0)
 	right.custom_minimum_size.x = 480
 	_build_tuner(UI.panel(right, "Receiver", 1))
@@ -69,7 +76,7 @@ func _ready() -> void:
 	spectrum.preview.connect(display.preview_band)
 	var signals := UI.panel(right, "Signals", 3)
 	signals.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_table_line(signals, "CH    BEARING    LEVEL        RANGE", RVTerminalTheme.DIM)
+	_table_line(signals, "CH    BEARING      LEVEL        RANGE", RVTerminalTheme.DIM)
 	_list = UI.scroll_page(signals)
 	_readings = _table_line(_list, "", RVTerminalTheme.INK)
 	_readings.add_theme_constant_override("line_spacing", 4)
@@ -210,6 +217,13 @@ func _adjust(index: int, step: int) -> void:
 		"Channel": s.channel = posmod(s.channel + step, SignalSurvey.CHANNELS + 1)
 	_show_settings(s)
 
+func _log_bearing() -> void:
+	tablet.refresh()
+	if not tablet.live: return
+	if tablet.receiver.survey.log_bearing():
+		_record.disabled = true
+		_hint.text = "Bearing logged"
+
 func _signal_rows(f: Dictionary) -> String:
 	if f.is_empty(): return "Waiting for receiver"
 	var lines := PackedStringArray()
@@ -219,8 +233,9 @@ func _signal_rows(f: Dictionary) -> String:
 		var meter := "█".repeat(level) + "░".repeat(10 - level)
 		var distance := "  --"
 		if ray.fix.is_finite():
-			distance = "%4d m" % snappedf(f.origin.distance_to(ray.fix), 10.0)
-		lines.append("%02d     %03d°      %s   %s" % [ray.band, bearing, meter, distance])
+			distance = "~%4d m" % snappedf(f.origin.distance_to(ray.fix), 10.0)
+		if ray.overload: meter = " OVERLOAD "
+		lines.append("%02d   %03d° ±%02d°   %s   %s" % [ray.band, bearing, ceili(rad_to_deg(ray.spread) - 0.00001), meter, distance])
 	lines.sort()
 	return "\n".join(lines) if not lines.is_empty() else "No signal at current settings"
 
@@ -240,6 +255,9 @@ func _refresh(first := false) -> void:
 	_power_button.disabled = not is_instance_valid(tablet.receiver)
 	_power_button.text = "[ R Start RX ]" if not _power_button.disabled and not tablet.receiver.enabled else "[ R Standby ]"
 	_readings.text = _signal_rows(f)
+	_record.disabled = not tablet.live or not f.can_log
+	_hint.text = f.hint if tablet.live else "Receiver offline"
+	_hint.add_theme_color_override("font_color", RVTerminalTheme.AMBER if _record.disabled else RVTerminalTheme.GREEN)
 	if f.is_empty():
 		_totals.text = ""
 		for value in _values: value.text = "----"
@@ -270,14 +288,19 @@ func _update_legend() -> void:
 		for fix in f.fixes:
 			var point := display._project(fix.point)
 			if point.distance_to(display.center) <= display.radius and cursor.distance_to(point) < 13:
-				_legend.text = ("Visited   " if fix.visited else "Last fix   ") + fix.stamp
+				_legend.text = ("Visited   " if fix.visited else "Fix ±%d m   " % ceili(fix.radius)) + fix.stamp
 				return
 		if tablet.live:
 			var offset := cursor - display.center
 			var angle := posmod(roundi(rad_to_deg(Vector2.UP.angle_to(offset))), 360)
 			_legend.text = "%03d°   %4d m    [Click] Pin / clear" % [angle, offset.length() * display.scale_m / display.radius]
 			return
-	_legend.text = "─ Bearing    ● Fix    ○ History    + Pin"
+	if f.channel and not f.regions.is_empty():
+		var region: Dictionary = f.regions[0]
+		var bound := "Range unknown" if region.count == 1 else "Within ~%d m" % ceili(region.radius)
+		_legend.text = "CH %02d   %02d logged   %s   Amber area" % [f.channel, region.count, bound]
+		return
+	_legend.text = "Green  Live    Amber  Logged    ○ History    + Pin"
 
 func _process(delta: float) -> void:
 	if _closing: return
@@ -302,6 +325,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if not event is InputEventKey or not event.pressed: return
 	match event.keycode:
+		KEY_ENTER, KEY_KP_ENTER:
+			if not event.echo: _log_bearing()
 		KEY_UP: _select(_selected - 1)
 		KEY_DOWN: _select(_selected + 1)
 		KEY_LEFT: _adjust(_selected, -1)

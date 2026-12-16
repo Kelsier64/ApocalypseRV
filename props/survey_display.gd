@@ -44,6 +44,15 @@ func _layout_plot() -> void:
 		center = size * Vector2(0.5, 0.49)
 		radius = minf(size.x * 0.43, size.y * 0.329)
 
+func _search_area(area: PackedVector2Array, rim: PackedVector2Array) -> void:
+	var pixels := PackedVector2Array()
+	for vertex in area: pixels.append(_project(vertex))
+	for clipped in Geometry2D.intersect_polygons(pixels, rim):
+		if clipped.size() < 3: continue
+		draw_colored_polygon(clipped, Color(GOLD, 0.30))
+		clipped.append(clipped[0])
+		draw_polyline(clipped, GOLD, 2.0, true)
+
 func _draw() -> void:
 	var font := 20 if expanded else 24
 	if expanded:
@@ -80,9 +89,18 @@ func _draw() -> void:
 		var b := _project(frame.trail[i])
 		if a.distance_to(center) > radius or b.distance_to(center) > radius or a.distance_to(b) > radius * 50 / scale_m: continue
 		_line(a, b, Color("8aaed4"), 4.0 if frame.paved[i] else 1.5)
+	if not frame.regions.is_empty():
+		var rim := PackedVector2Array()
+		for i in 96: rim.append(center + Vector2.UP.rotated(TAU * i / 96.0) * radius)
+		for region in frame.regions:
+			_search_area(region.area, rim)
 	for fix in frame.fixes:
 		var pos := _project(fix.point)
 		if pos.distance_to(center) > radius: continue
+		var uncertainty: float = fix.radius * radius / scale_m
+		if uncertainty > 5.0 and pos.distance_to(center) + uncertainty <= radius:
+			draw_circle(pos, uncertainty, Color(GOLD, 0.10))
+			draw_arc(pos, uncertainty, 0.0, TAU, 64, GOLD, 1.5, true)
 		draw_arc(pos, 5.0, 0.0, TAU, 20, Color("78aaa5"), 2.0, true)
 		if fix.visited: _line(pos + Vector2(-5, 8), pos + Vector2(5, 8), INK, 2.0)
 	for ray in frame.rays:
@@ -92,8 +110,15 @@ func _draw() -> void:
 		var tint := Color(0.47, 1, 0.66, clampf(ray.level, 0.45, 1))
 		if preview:
 			tint = RVTerminalTheme.AMBER if ray.band == preview else tint.darkened(0.55)
-		_line(center, end, tint, 3.0 if not expanded or preview == ray.band else 2.0)
-		if fixed:
+		if ray.overload: tint = Color("ff7969")
+		if not fixed:
+			var cone := PackedVector2Array([center])
+			for i in 9:
+				cone.append(center + Vector2.UP.rotated(ray.angle + ray.spread * (i / 4.0 - 1)) * radius)
+			draw_colored_polygon(cone, Color(tint, 0.24))
+			for edge in [cone[1], cone[-1]]: _line(center, edge, tint, 1.5)
+		else:
+			_line(center, end, tint, 2.0)
 			draw_circle(end, 10, Color(0.4, 1, 0.65, 0.18))
 			draw_circle(end, 5, RVTerminalTheme.AMBER if preview == ray.band else INK)
 	for mark in frame.marks:

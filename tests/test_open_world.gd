@@ -282,19 +282,90 @@ func _survey_bearings() -> void:
 	survey.channel = other.band
 	check(survey.sample([site], Vector2.RIGHT * 100, 0, "wrong").rays.is_empty(), "Tuning excludes the other channel")
 	survey.channel = site.band
-	survey.gain = 100
-	frame = survey.sample([site], Vector2.RIGHT * 100, 0, "third")
-	check(frame.fixes.size() == 1 and frame.fixes[0].point.distance_to(site.point) < 8.0, "Cross bearings resolve one anonymous fix")
+	frame = survey.sample([site], Vector2.ZERO, 0, "select")
+	check(frame.fixes.is_empty() and frame.regions.is_empty(), "Driving and tuning never log a bearing")
+	var wide: float = frame.rays[0].spread
+	survey.width *= 0.5
+	check(not survey.log_bearing(), "Tuning invalidates the previous sample")
+	frame = survey.sample([site], Vector2.ZERO, 0, "narrow")
+	check(frame.rays[0].spread < wide and survey.log_bearing(), "An isolated narrow bearing can be logged")
+	frame = survey.sample([site], Vector2.ZERO, PI, "turn")
+	check(not survey.log_bearing() and frame.regions.size() == 1 and frame.fixes.is_empty(), "Repeated readings at the same station give no fix")
+	var first := frame
+	var inline: Vector2 = site.point.normalized() * SignalSurvey.MIN_BASELINE * 2
+	frame = survey.sample([site], inline, 0, "inline")
+	check(not survey.log_bearing(), "Driving directly toward the source gives no cross bearing")
+	var cross := Vector2.RIGHT * 180
+	survey.azimuth = 330
+	frame = survey.sample([site], cross, 0, "third")
+	check(frame.fixes.is_empty() and frame.can_log and survey.log_bearing(), "The cross bearing requires the operator to log it")
+	frame = survey.sample([site], cross, 0, "live")
+	check(frame.fixes.size() == 1 and frame.fixes[0].point.distance_to(site.point) <= frame.fixes[0].radius and frame.fixes[0].radius <= SignalSurvey.FIX_RADIUS, "Overlapping angular bins resolve an approximate fix")
+	check(first.regions[0].count == 1 and frame.regions.is_empty() and not frame.can_log, "A resolved search retires only the live area")
 	var old := frame
 	survey.mark(Vector2.RIGHT, 1.0)
 	survey.azimuth = 180
-	frame = survey.sample([site], Vector2.RIGHT * 100, 0, "fourth")
-	check(frame.rays.is_empty() and frame.fixes[0].stamp == "third" and old.marks.is_empty(), "Turning away preserves the last measurement and immutable frames")
+	frame = survey.sample([site], cross, 0, "fourth")
+	check(frame.rays.is_empty() and not frame.fixes.is_empty() and frame.fixes[0].stamp == "third" and old.marks.is_empty(), "Turning away preserves the last measurement and immutable frames")
 	var far := {"id": "weak", "point": Vector2.DOWN * SignalSurvey.RANGE * 0.8, "band": site.band}
 	survey.gain = 0
 	check(survey.sample([far], Vector2.ZERO, 0, "low").rays.is_empty(), "Low gain hides weak sources")
 	survey.gain = 100
 	check(survey.sample([far], Vector2.ZERO, 0, "high").rays.size() == 1, "Increasing gain reveals weak sources")
+	check(not survey.sample([far, {"id": "same", "point": far.point, "band": far.band}], Vector2.ZERO, 0, "mixed").can_log, "Two signals on the same channel need separation")
+	var strong := {"id": "near", "point": Vector2.DOWN * 200, "band": far.band}
+	frame = survey.sample([strong], Vector2.ZERO, 0, "hot")
+	check(frame.rays[0].overload and not survey.log_bearing(), "High gain overloads strong signals")
+	survey.gain = SignalSurvey.new().gain
+	frame = survey.sample([strong], Vector2.ZERO, 0, "clear")
+	check(not frame.rays[0].overload and frame.can_log, "Lower gain restores a usable bearing")
+	_survey_overlap()
+	_survey_refine()
+
+func _survey_refine() -> void:
+	var survey := SignalSurvey.new()
+	survey.channel = 1
+	survey.azimuth = 0
+	survey.width = 30
+	var site := {"id": "refine", "point": Vector2.UP * 500, "band": survey.channel}
+	survey.sample([site], Vector2.ZERO, 0, "first")
+	check(survey.log_bearing(), "First reading starts a search")
+	survey.azimuth = 345
+	survey.sample([site], Vector2.RIGHT * 150, 0, "second")
+	check(survey.log_bearing(), "The second view estimates a position")
+	var old := survey.sample([site], Vector2.RIGHT * 150, 0, "pause")
+	if old.fixes.is_empty():
+		check(false, "Two narrow views should give an approximate fix")
+		return
+	survey.azimuth = 90
+	var side: Vector2 = site.point + Vector2.LEFT * 250
+	survey.sample([site], side, 0, "third")
+	check(survey.log_bearing(), "A better angle can refine an estimated fix")
+	var frame := survey.sample([site], side, 0, "after")
+	check(frame.fixes[0].radius < old.fixes[0].radius and frame.fixes[0].point.distance_to(site.point) <= frame.fixes[0].radius, "The smaller circle still covers the unknown site")
+	check(frame.fixes[0].stamp == "third" and old.fixes[0].stamp == "second", "Further surveying leaves frozen records untouched")
+
+func _survey_overlap() -> void:
+	var survey := SignalSurvey.new()
+	survey.channel = 1
+	survey.azimuth = 0
+	survey.width = 120
+	var site := {"id": "far", "point": Vector2.UP * 1000, "band": survey.channel}
+	survey.sample([site], Vector2.ZERO, 0, "first")
+	check(survey.log_bearing(), "The first coarse reading leaves a search area")
+	var cross := Vector2.RIGHT * 300
+	survey.sample([site], cross, 0, "second")
+	check(survey.log_bearing(), "Change of angle accepts a second coarse reading")
+	var frame := survey.sample([site], cross, 0, "check")
+	check(frame.fixes.is_empty() and frame.regions.size() == 1 and frame.regions[0].count == 2 and Geometry2D.is_point_in_polygon(site.point, frame.regions[0].area), "A broad overlap retains the actual target without giving it away")
+	survey.azimuth = 90
+	survey.width = 30
+	for origin in [Vector2(-400, -1000), Vector2(0, -600)]:
+		survey.sample([site], origin, 0, "refine")
+		check(survey.log_bearing(), "A precise view refines the area")
+		if not survey.fixes.is_empty(): break
+		survey.azimuth = 0
+	check(survey.fixes.size() == 1, "Additional narrow bearings resolve the search")
 
 func _survey_key(key: Key) -> void:
 	var event := InputEventKey.new()
@@ -338,6 +409,10 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(panel.display.preview == band and survey.channel == 0, "Previewing a bearing keeps wide reception")
 	_survey_click(chart, point)
 	check(survey.channel == band, "Spectrum hit testing selects the indicated channel")
+	check(await Wait.until(self, func(): return panel.display.frame.channel == band and panel.display.frame.can_log, 3000, true), "The tuned receiver offers manual recording")
+	_survey_key(KEY_ENTER)
+	check(await Wait.until(self, func(): return not panel.display.frame.regions.is_empty(), 3000, true), "Enter records an area on the tablet")
+	check(not antenna.frame.can_log and antenna.frame.fixes.is_empty(), "Stationary input cannot log twice")
 	_survey_click(chart, point)
 	check(survey.channel == 0, "Clicking the active band restores wide reception")
 	var old_scale: float = panel.display.scale_m
@@ -387,7 +462,7 @@ func _survey_kit(stage: Node) -> void:
 	check(panel != null and panel.tablet == tablet, "Empty-handed driver opens the seat display")
 	if panel:
 		await process_frame
-		_survey_terminal(panel, antenna, stage.rv)
+		await _survey_terminal(panel, antenna, stage.rv)
 		check(await Wait.until(self, func(): return tablet.live and panel.display.live, 3000, true), "Restarting the receiver restores the open terminal")
 		var old_gain := antenna.survey.gain
 		panel.controls[5].pressed.emit()

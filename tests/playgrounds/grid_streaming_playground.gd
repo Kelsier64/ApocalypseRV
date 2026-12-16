@@ -116,7 +116,7 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	if open:
-		controls.note("Park with the handbrake on and right-click the Survey Tablet. Adjust bearing, gain and channel. Drive to triangulate. C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the seat and hold E to pull.")
+		controls.note("Park with the handbrake on and right-click the Survey Tablet. Click a channel, press Enter to log, then drive sideways across the bearing. Park and log again. Narrow the sector for precision. C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the seat and hold E to pull.")
 		var instances := PoiInstanceManager.new()
 		instances.name = "PoiInstances"
 		add_child(instances)
