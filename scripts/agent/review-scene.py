@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--eye", action="append", default=[], help="position:target as x,y,z:x,y,z")
     parser.add_argument("--focus")
     parser.add_argument("--clay", action="store_true")
+    parser.add_argument("--live-physics", action="store_true", help="Keep a rigid scene root moving during capture")
     parser.add_argument("--no-ground", action="store_true")
     parser.add_argument("--no-probe", action="store_true")
     parser.add_argument("--size", default="1280x720")
@@ -34,7 +35,7 @@ def main():
         user_args = [f"--scene={args.scene}", f"--out={output}", f"--size={args.size}"]
         user_args += [f"--eye={eye.strip()}" for group in args.eye for eye in group.split(";") if eye.strip()]
         user_args += [f"--{key}={value}" for key in ("focus", "call") if (value := getattr(args, key))]
-        user_args += ["--" + key.replace("_", "-") for key in ("clay", "no_ground", "no_probe") if getattr(args, key)]
+        user_args += ["--" + key.replace("_", "-") for key in ("clay", "no_ground", "no_probe", "live_physics") if getattr(args, key)]
         code = subprocess.call([engine, "--path", root, "--log-file", log, "-s",
                                 "res://scripts/agent/review_scene.gd", "--", *user_args])
         errors = [line for line in log.read_text(encoding="utf-8", errors="replace").splitlines()

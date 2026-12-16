@@ -102,7 +102,7 @@ func tent(p: Vector3, abandoned := false) -> void:
 		part(Vector3(0.08, 0.08, 3.7), p + Vector3(0.5, 0.2, 0.1), "steel", false)
 		return
 	for side in [-1, 1]:
-		part(Vector3(2.35, 0.09, 3.5), p + Vector3(side * 0.82, 0.92, 0), "cloth", true, Vector3(0, 0, side * PI / 4))
+		part(Vector3(2.35, 0.09, 3.5), p + Vector3(side * 0.82, 0.92, 0), "cloth", true, Vector3(0, 0, -side * PI / 4))
 		part(Vector3(0.07, 0.07, 3.7), p + Vector3(side * 1.67, 0.1, 0), "steel", false)
 	part(Vector3(0.08, 1.85, 0.08), p + Vector3(0, 0.93, -1.65), "steel")
 	part(Vector3(1.2, 0.13, 2.2), p + Vector3(0, 0.10, -0.2), "paint", false)

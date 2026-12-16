@@ -32,6 +32,17 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 		nav.free()
 		await tree.physics_frame
 		await tree.physics_frame
+		var pump := building.get_node("Collision/Structure/Dispenser") as CollisionShape3D
+		# Sample in pump space because each site has its own road orientation.
+		var space := building.get_world_3d().direct_space_state
+		for x: float in [0.73, 0.95]:
+			var start := pump.to_global(Vector3(x, 0.08, 0.4))
+			var end := pump.to_global(Vector3(x, 0.08, -0.4))
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, end, 1))
+			if x == 0.73:
+				check.call(hit.get("collider") == pump.get_parent(), "The exposed dispenser hose blocks contact")
+			else:
+				check.call(hit.is_empty(), "The aisle beside the hose stays open")
 		for marker: Marker3D in building.get_node("AccessPoints").get_children():
 			var outside := marker.global_position + Vector3.UP
 			var query := PhysicsRayQueryParameters3D.create(outside, outside + marker.global_basis.z * 1.8, 1)

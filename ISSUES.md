@@ -61,33 +61,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** An audit-only `override.cfg` with `debug/settings/profiler/max_timestamp_query_elements = 1024` yielded complete GPU frames and valid viewport timers. The benchmark discards saturated timestamp sets and overflowed viewport samples.
 - **Unknown.** Whether Godot can flag the truncated viewport timer at the default limit.
 
-## Action Prompt Overlaps the Selected Item Name
-
-- **Symptom.** The action prompt background can darken part of the selected hotbar item name at 1920×1080.
-- **Reproduction.** At 1920×1080, equip the shortwave radio in slot 1 and aim at a loose Recovery Jack until its pickup and lift prompt appears. A production Player and Recovery Jack fixture reproduced the overlap on Godot 4.7.2 on macOS, based on `c8039dc7`.
-- **Tried.** Confirmed the live prompt and item name rectangles intersect with Broadcast Captions disabled.
-- **Unknown.** Which other action prompts, slots, and window sizes show the overlap.
-
 ## Electronic Compass LCD Briefly Blanks After a Camera Snap
 
 - **Symptom.** The held Electronic Compass briefly shows a black LCD in a rendered O7 frame while its case and indicator remain visible.
 - **Reproduction.** Launch `uv run scripts/promo-capture.py --shot O7` on Godot 4.7.2 Forward+ at `29d736bc`. In seed 42, teleport to Meadow and walk toward the building until the compass reads 44 m. A scripted snap of the player camera toward a point 11 m above the building root reproduced the blank LCD in a capture two drawn frames later.
 - **Tried.** A follow-up capture of the same pose after 30 additional process frames showed the normal reading.
 - **Unknown.** The exact duration and whether ordinary mouse input reproduces it.
-
-## Mile End Dispenser Hose Lacks Collision
-
-- **Symptom.** The hose sticks out beyond the dispenser's collision box on the positive X side.
-- **Reproduction.** Run `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/mile_end/station.tscn --call 'configure,2,true'` on Godot 4.7.2. The probe marks the dispenser around (0.73, 1.25, 6.97) at base commit `c8039dc7`.
-- **Tried.** Compared the probe with the dispenser's existing body box in `station.gd`. Both the store and workshop probes show the same mismatch.
-- **Unknown.** How noticeable the missing hose collision is when walking past the island.
-
-## Standing Campsite Tent Roof Slopes Inward
-
-- **Symptom.** ([#93](https://github.com/Kelsier64/ApocalypseRV/issues/93)) The two canvas panels meet at ground level in a V, leaving the center support post above the fabric and the outer edges raised.
-- **Reproduction.** On Godot 4.7.2 at `00529cc0`, run `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/camp_0.tscn --eye '-2.7,1.65,-0.5:-5,1.05,-5' --no-probe` and open `eye_1_textured.png`. The baked scene requires no seed.
-- **Tried.** Confirmed the shape in the eye-level render and checked that the [tent builder](scripts/build_minor_pois.gd#L99) applies the same panel rotations to the meshes and their collision shapes.
-- **Unknown.** How the current panel collision affects movement through the tent during play.
 
 ## Runner Unit Tests Errored Once
 
@@ -102,10 +81,3 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** On Windows 11 with Smart App Control on at `bab6d009` and MCP for Blender 2.5.2 installed, run `blender --background --factory-startup --python-exit-code 1 --python-expr "import addon_utils; assert addon_utils.enable('blender_mcp', default_set=False).ADDON_PROTOCOL_VERSION == 19"`. No project scene or seed is needed.
 - **Tried.** Repeating the check with output captured registered and unregistered the add-on successfully without new block events.
 - **Unknown.** Whether either DLL caused the first failure and whether it recurs after a restart.
-
-## Scene Review Drops Loose Rigid Props During Capture
-
-- **Symptom.** Reviewing a loose prop directly can produce empty frames and red or blue collision markers for a correctly fitted collider. The neutral ground is visual geometry, so a loose body keeps falling while the script renders and probes.
-- **Reproduction.** On Godot 4.7.2 at `1c2d6414`, run `uv run scripts/agent/review-scene.py --scene res://props/engine_repair_kit.tscn --eye '0.56,0.40,-0.64:0,0,0' --clay`. In `review.json`, the eight visual-only and eight collision-only hits were roughly eight metres below the scene origin.
-- **Tried.** Repeated the direct review with `--call 'set_freeze_enabled,true'`. The prop stayed in frame and both mismatch counts dropped to zero. The same flag applies before the first physics frame without changing the game scene.
-- **Unknown.** Which other scene roots rely on live physics during capture and would need to opt out of an automatic freeze.
