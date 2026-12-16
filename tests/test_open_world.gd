@@ -14,6 +14,7 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	for seed_value in [42, 913, 1701]: _regions(seed_value)
 	_bounds()
+	_survey_bearings()
 	_continuity()
 	_rebuild()
 	_seams()
@@ -269,6 +270,90 @@ func _understory() -> void:
 	chunk.queue_free()
 	await process_frame
 
+func _survey_bearings() -> void:
+	var survey := SignalSurvey.new()
+	survey.azimuth = 355
+	var site := {"id": "anonymous", "point": Vector2(15, -300), "band": 2}
+	var other := {"id": "outside", "point": Vector2(0, 300), "band": 3}
+	var frame := survey.sample([site, other], Vector2.ZERO, PI, "first")
+	check(frame.rays.size() == 1 and frame.fixes.is_empty(), "North seam, sector exclusion and initial uncertainty")
+	frame = survey.sample([site], Vector2.ZERO, 0.0, "second")
+	check(frame.rays.size() == 1 and frame.fixes.is_empty(), "Turning in place leaves the sector and range uncertainty intact")
+	survey.channel = other.band
+	check(survey.sample([site], Vector2.RIGHT * 100, 0, "wrong").rays.is_empty(), "Tuning excludes the other channel")
+	survey.channel = site.band
+	survey.gain = 100
+	frame = survey.sample([site], Vector2.RIGHT * 100, 0, "third")
+	check(frame.fixes.size() == 1 and frame.fixes[0].point.distance_to(site.point) < 8.0, "Cross bearings resolve one anonymous fix")
+	var old := frame
+	survey.mark(Vector2.RIGHT, 1.0)
+	survey.azimuth = 180
+	frame = survey.sample([site], Vector2.RIGHT * 100, 0, "fourth")
+	check(frame.rays.is_empty() and frame.fixes[0].stamp == "third" and old.marks.is_empty(), "Turning away preserves the last measurement and immutable frames")
+	var far := {"id": "weak", "point": Vector2.DOWN * SignalSurvey.RANGE * 0.8, "band": site.band}
+	survey.gain = 0
+	check(survey.sample([far], Vector2.ZERO, 0, "low").rays.is_empty(), "Low gain hides weak sources")
+	survey.gain = 100
+	check(survey.sample([far], Vector2.ZERO, 0, "high").rays.size() == 1, "Increasing gain reveals weak sources")
+
+func _survey_kit(stage: Node) -> void:
+	var tablet := stage.driver.held_item_node as SurveyTablet
+	var antenna := stage.rv.get_node("SurveyAntenna") as SurveyAntenna
+	check(tablet != null and antenna.roof_mounted(), "Open provides a held tablet and supported receiver")
+	if not tablet: return
+	var connected := await Wait.until(self, func(): return tablet.live, 5000, true)
+	check(connected and tablet.receiver == antenna and not antenna.frame.get("rays", []).is_empty(), "Seed 42 produces live anonymous bearings in the starting sector")
+	if not connected: return
+	check(not PlacementRules.can_place(antenna, stage.rv, antenna.global_transform), "A bare chassis cannot support the antenna")
+	check(not SurveyAntenna.on_roof(antenna.mount_support, antenna.global_transform.translated_local(Vector3.DOWN)), "Underside of the roof is rejected")
+	stage.rv.handbrake = false
+	check(not tablet.open_panel(stage.driver), "Unbraked driver keeps the unobstructed view")
+	stage.rv.handbrake = true
+	var event := InputEventAction.new()
+	event.action = "use_held_item"
+	event.pressed = true
+	root.push_input(event, true)
+	await physics_frame
+	check(stage.driver.in_ui_mode and stage.rv.driver_controls_locked(), "Parked driver can inspect signals without leaving the seat")
+	var panel: Node = stage.driver.get_node_or_null("SurveyPanel")
+	if panel:
+		var old_gain := antenna.survey.gain
+		panel.controls[5].pressed.emit()
+		check(antenna.survey.gain > old_gain, "Gain buttons operate the paired receiver")
+		panel.controls[4].pressed.emit()
+	root.push_input(event, true)
+	await physics_frame
+	check(not stage.driver.in_ui_mode and stage.rv.is_player_driving, "Closing the display restores driving")
+	var remote: SurveyTablet = load(SurveyTablet.SCENE).instantiate()
+	remote.freeze = true
+	stage.add_child(remote)
+	remote.global_position = antenna.global_position + Vector3.UP * 2
+	check(remote.pair(antenna) and remote.live, "Placed display can be paired near the roof receiver")
+	var old: Dictionary = remote.record.frame
+	remote.global_position += Vector3.RIGHT * (SurveyTablet.LINK + 1)
+	remote.refresh()
+	check(not remote.live and is_same(remote.record.frame, old) and not old.stamp.is_empty(), "Out of range freezes the last dated display")
+	remote.global_position = antenna.global_position + Vector3.UP * 2
+	remote.refresh()
+	check(remote.live, "Returning to this vehicle restores live data")
+	antenna.set_enabled(false)
+	remote.refresh()
+	check(not remote.live and remote.record.frame == old, "Disabled antenna keeps the last frame")
+	antenna.set_enabled(true)
+	check(await Wait.until(self, func(): return remote.live, 3000, true), "Power restored with a new sample")
+	var seat: Node3D = stage.driver.seated_in
+	seat.exit_seat()
+	await physics_frame
+	remote.confirm_placement(stage.driver.global_transform.translated_local(Vector3(0.5, 1, 0)), stage.rv, stage.rv)
+	remote.interact(stage.driver)
+	check(remote.is_fixed and stage.driver.in_ui_mode, "A fixed tablet opens on foot")
+	root.push_input(event, true)
+	await physics_frame
+	remote.queue_free()
+	await physics_frame
+	seat.interact_hold(stage.driver)
+	check(stage.driver.seated_in == seat, "Return to the driving seat after operating the fixed display")
+
 func _drive(destination: Vector2) -> void:
 	var stage := Preview.instantiate()
 	stage.destination = destination
@@ -287,6 +372,7 @@ func _drive(destination: Vector2) -> void:
 		check(not stream.outdoor_sites.has(world.opening.id), "A remote start skips the opening")
 	check(world.surface(0, 0).height < 0, "Foundation is recessed")
 	if destination == GridPreview.OPEN_START:
+		await _survey_kit(stage)
 		var point := rv.global_position
 		point.y = world.height_at(point.x, point.z)
 		check(FootstepSurface.ground(world, point) == FootstepSurface.Kind.ASPHALT

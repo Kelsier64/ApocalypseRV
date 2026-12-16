@@ -7,6 +7,7 @@ Chassis, driving, tires, engine, body structure, construction, vehicle damage an
 | Function | Current Status and Scope | Main Sources / Playground |
 |---|---|---|
 | Real Wheel Drive and Gearbox | Official. Four-wheel VehicleBody3D, front-wheel steering / rear-wheel drive, four forward gears / neutral / reverse, progressive throttle and foot brake, hand brake and high-speed steering limit | [Chassis](../../rv/chassis.gd), [driving experience](../../tests/playgrounds/driving_experience_playground.tscn) |
+| Survey Antenna | Open preview only. Requires the top of a roof panel and vehicle power. See [tablet controls](items.md#survey-tablet). | [SurveyAntenna](../../equipment/survey_antenna.gd), [Open](../../tests/playgrounds/grid_streaming_playground.tscn) |
 | Driver's seat, dashboard and mirrors | Official. Entering / exiting seat and safety clearance, speed / fuel / tire condition, left and right and interior rearview mirrors. Exiting does not automatically turn off or engage hand brake | [driver seat](../../equipment/driver_seat.gd), [instrument cluster](../../rv/instrument_cluster.gd), [mirrors](../../rv/vehicle_mirrors.gd) |
 | Replaceable engine and repair | Official. Standard / enhanced engine, repair cover, stop and turn off to replace, repair kit. Durability resets to zero when turned off but engine remains | [engine bay](../../rv/engine_bay.gd), [rv rebuild](../../tests/playgrounds/rv_rebuild_playground.tscn) |
 | Tire wear, blowout and tire change | Official. Four-wheel independent durability, ground wear, spike belt blowout, grip / drive / steering reduction and drift. Disassemble and save tire condition | [tire dynamics](../../rv/tire_dynamics.gd), [tire puncture](../../tests/playgrounds/tire_puncture_playground.tscn) |
@@ -21,6 +22,10 @@ Chassis, driving, tires, engine, body structure, construction, vehicle damage an
 | Lighting, sound and visuals | Official. Headlight, interior / repair lighting, engine and operation feedback, engine appearance vibration. Interior fog and roof rain shield | [lights](../../rv/vehicle_lights.gd), [audio](../../rv/vehicle_audio.gd), [cabin air](../../rv/cabin_air.gd) |
 
 ## Rules and values
+
+### Survey antenna
+
+The roof receiver draws 0.1 charge per second through the RV work loop regardless of how many displays are watching. It keeps its selected geographic sector while the driver turns or puts the tablet away. Disabling it or losing support stops reception. Its 2 km search radius is independent of display zoom. The Open fixture supplies the two items and a simulation clock without changing the production starter RV.
 
 ### Onboard dispatch speaker
 
@@ -200,6 +205,9 @@ Each of the three roof panels weighs 50 kg/120 HP, totaling 150 kg. New vehicles
 Throttle and foot brake gradually build force, with limited steering angle at high speed. Side and rearview mirrors allow viewing the vehicle's sides and rear, while the in-vehicle electronic rearview mirror directly displays the rear, updating only in the driver's view. Repair covers stop when blocked. During the two-fold ramp board animation, there is no collision, and it is not restricted by the rear door's open degree or people/items on the board, E can reverse midway. Driving is prohibited if the ramp board is not fully retracted, and saving is not allowed if the repair cover or ramp board is not in a stable position. Lighting requests are saved with checkpoints. Comfort must be filled and only saves current in-vehicle/repair light requests, instrument brightness, and visual vibration, but the flatbed does not provide these adjustment controls.
 
 ## Implementation contracts
+
+[SurveyAntenna](../../equipment/survey_antenna.gd) queries final Open site plans on a private scanner field in a worker thread. The preview models every non-opening site as an anonymous source on a seeded channel. [SignalSurvey](../../core/signal_survey.gd) intersects two bearings with sufficient position and angular separation. Entering a site's footprint records a visit. Only the active sector contributes new measurements. The receiver publishes independent snapshots including the latest 2,048 track samples and session fixes. No site identity or type is sent to the display.
+
 
 - `VehicleEnergy.step()` drives the `step_work(delta)`. The device reads from `DeviationPressure.signal_strength_at(global_position)` and shares safety and danger distances with fog. Broadcast and local replies go through `Voice`, with external sound perception decaying based on distance and shell opening.
 

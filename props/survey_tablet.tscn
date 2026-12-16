@@ -1,0 +1,116 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/survey_tablet.gd" id="1"]
+[ext_resource type="Resource" path="res://props/survey_tablet_definition.tres" id="2"]
+[ext_resource type="Mesh" path="res://assets/models/electronic_compass/enclosure.obj" id="case"]
+[ext_resource type="Script" path="res://props/survey_display.gd" id="art"]
+
+[sub_resource type="StandardMaterial3D" id="shell"]
+albedo_color = Color(0.21, 0.28, 0.26, 1)
+metallic = 0.22
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="edge"]
+albedo_color = Color(0.038, 0.055, 0.05, 1)
+metallic = 0.22
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="steel"]
+albedo_color = Color(0.50, 0.55, 0.54, 1)
+metallic = 0.8
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="amber"]
+albedo_color = Color(0.86, 0.38, 0.09, 1)
+metallic = 0.22
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="Bezel"]
+material = SubResource("edge")
+size = Vector3(0.214, 0.212, 0.013)
+
+[sub_resource type="BoxMesh" id="Grip"]
+material = SubResource("edge")
+size = Vector3(0.021, 0.185, 0.059)
+
+[sub_resource type="BoxMesh" id="Tab"]
+material = SubResource("amber")
+size = Vector3(0.028, 0.006, 0.008)
+
+[sub_resource type="BoxMesh" id="Bolt"]
+material = SubResource("steel")
+size = Vector3(0.006, 0.006, 0.004)
+
+[sub_resource type="QuadMesh" id="glass"]
+size = Vector2(0.194, 0.194)
+
+[sub_resource type="BoxShape3D" id="body"]
+size = Vector3(0.258, 0.233, 0.055)
+
+[node name="SurveyTablet" type="RigidBody3D"]
+script = ExtResource("1")
+definition = ExtResource("2")
+item_name = "Survey Tablet"
+mass = 0.6
+is_large = false
+hold_rotation = Vector3(-12, 0, 0)
+carry_offset = Vector3(0, 0.16, 0)
+floor_placement_origin = Vector3(0, -0.1165, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+shape = SubResource("body")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Housing" type="MeshInstance3D" parent="Visuals"]
+scale = Vector3(1.55, 1, 0.78)
+mesh = ExtResource("case")
+material_override = SubResource("shell")
+
+[node name="Bezel" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0, 0.021)
+mesh = SubResource("Bezel")
+
+[node name="Screen" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0, 0.028)
+mesh = SubResource("glass")
+
+[node name="Tab" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.07, 0.111, 0.021)
+mesh = SubResource("Tab")
+
+[node name="Grip0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.118, 0, 0)
+mesh = SubResource("Grip")
+
+[node name="Bolt00" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.11091999999999999, -0.103, 0.022)
+mesh = SubResource("Bolt")
+
+[node name="Bolt01" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.11091999999999999, 0.103, 0.022)
+mesh = SubResource("Bolt")
+
+[node name="Grip1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.118, 0, 0)
+mesh = SubResource("Grip")
+
+[node name="Bolt10" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.11091999999999999, -0.103, 0.022)
+mesh = SubResource("Bolt")
+
+[node name="Bolt11" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.11091999999999999, 0.103, 0.022)
+mesh = SubResource("Bolt")
+
+[node name="Display" type="SubViewport" parent="."]
+size = Vector2i(384, 384)
+disable_3d = true
+gui_disable_input = true
+render_target_update_mode = 2
+
+[node name="Screen" type="Control" parent="Display"]
+offset_right = 384.0
+offset_bottom = 384.0
+mouse_filter = 2
+script = ExtResource("art")

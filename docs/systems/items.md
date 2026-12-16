@@ -18,6 +18,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Field repair supplies | Hold H with Duct Tape or a Tire Patch Kit on the matching damaged part | [RepairOperation](../../core/repair_operation.gd), [RV repair rules](rv.md#damage-repair-and-tire-blowout) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
 | Disposable lights | Road Flare and Chemical Lightstick illuminate from the hand or where they land | [DisposableLight](../../props/disposable_light.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
+| Survey Tablet | Open preview. Paired portable display and map for the [roof receiver](rv.md#survey-antenna) | [SurveyTablet](../../props/survey_tablet.gd) | [Open](../../tests/playgrounds/grid_streaming_playground.tscn) |
 | Electronic compass | Points toward the nearest Megashelter | [electronic_compass.gd](../../props/electronic_compass.gd), [BuildingLocator](../../core/building_locator.gd) | |
 | Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |
 | Shortwave radio | Intermittent broadcasts and interference play from the physical item | [shortwave_radio.gd](../../props/shortwave_radio.gd) | [player_carry](../../tests/playgrounds/player_carry_playground.tscn) |
@@ -94,6 +95,14 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 - Right-click a held Chemical Lightstick to snap it. It gives weak green light within about 3 m for 10 minutes of play and can be dropped or placed. Stowing it hides the light while its timer continues. When it runs out, the spent stick can be recycled.
 - Both lights work independently of the flashlight and keep burning in the player's hand during a Raker grab. Their direct light can trigger [black apparition frenzy](enemies.md#white-apparition-and-black-apparition).
 
+### Survey tablet
+
+In the Open preview, right-click the held tablet on foot or while stopped in the driver's seat with the handbrake set. Use E on a fixed tablet. Close with right-click or Esc. Driving inputs are locked while the panel is open. The physical screen stays readable without opening the panel. The tablet uses no battery.
+
+- Pair nearest selects a roof receiver within 8 m. The link follows that RV up to 150 m from its receiver. Leaving range or losing power freezes the last frame with its game day and time. A different nearby RV cannot take over automatically.
+- Bearing and sector select a geographic direction and width. Gain brings out weaker signals. Wide listens across all channels. Click a spectrum bar to isolate one channel and click it again to return to wide reception. Standby switches off the receiver.
+- North is up. The white arrow follows the RV. A line shows direction, a bright dot shows a current fix and a ring retains an earlier fix. Hover over a fix for its last reading. An underline records a visit by the RV. The recent track is thicker on roads. Click the map to add or remove a pin. Zoom changes the displayed area only.
+
 ### Electronic compass
 
 - Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The held compass uses `ElectronicCompass.SIGNAL_RANGE`.
@@ -159,6 +168,10 @@ Six slots at the bottom of the screen show the inventory. Occupied slots use pre
 - Follow the support chain to the bottom. Reject the entire chain if an item in it is being picked up, falling, being destroyed, or a preview, or if the chain loops back to itself.
 - An RV ladder must also have its back in contact with and parallel to the wall.
 - Confirmation rechecks the location, distance, arms, and inventory slot before creating the physical item and removing it from inventory.
+
+### Survey links
+
+The [control panel](../../props/survey_panel.gd) and [physical display](../../props/survey_display.gd) read the same receiver snapshot. The entity domain holds the paired RV ID and last frame by tablet item ID, so changing slots, dropping or mounting a tablet can replace its presentation node. Pairing, channel settings and trip history are session-only.
 
 ### Compass search
 

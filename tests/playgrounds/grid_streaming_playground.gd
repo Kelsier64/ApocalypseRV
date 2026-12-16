@@ -21,6 +21,12 @@ var probe := Node3D.new()
 var destination := Vector2.INF
 var fixture := {}
 var driving := false
+var survey_time := WorldClock.DEFAULT_TIME
+
+# The static preview has no weather clock. Time advances even with the antenna off.
+func _physics_process(delta: float) -> void:
+	survey_time += delta * WorldClock.DAY_SECONDS / (30.0 * 60.0)
+
 var rv: Chassis
 var driver: CharacterBody3D
 var _lines: ShaderMaterial
@@ -110,7 +116,7 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	if open:
-		controls.note("C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the seat and hold E to pull.")
+		controls.note("Park with the handbrake on and right-click the Survey Tablet. Adjust bearing, gain and channel. Drive to triangulate. C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the seat and hold E to pull.")
 		var instances := PoiInstanceManager.new()
 		instances.name = "PoiInstances"
 		add_child(instances)
@@ -190,11 +196,19 @@ func _ready() -> void:
 		var winch: RecoveryWinch = load("res://equipment/recovery_winch.tscn").instantiate()
 		winch.position = Vector3(-1.31, -0.19, -6.29)
 		rv.add_child(winch)
+		var antenna: SurveyAntenna = preload("res://equipment/survey_antenna.tscn").instantiate()
+		antenna.position = rv.get_node("RoofFront").position + Vector3.UP * 0.1
+		antenna.initial_support = NodePath("../RoofFront")
+		antenna.freeze = true
+		rv.add_child(antenna)
 		if not is_zero_approx(_park_yaw): rv.global_rotation.y = _park_yaw
 	for i in Engine.physics_ticks_per_second: await get_tree().physics_frame
 	var aisle := rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
 	driver = PlaygroundStage.player(self, aisle, rv.global_rotation.y)
 	stream.player = driver
+	if open and driver.add_item("Survey Tablet", false, SurveyTablet.SCENE):
+		var tablet := driver.held_item_node as SurveyTablet
+		if tablet: tablet.pair(rv.get_node("SurveyAntenna"))
 	await get_tree().physics_frame
 	rv.get_node("DriverSeat").interact_hold(driver)
 	await get_tree().physics_frame

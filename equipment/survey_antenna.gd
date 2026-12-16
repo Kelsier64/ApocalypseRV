@@ -1,0 +1,105 @@
+extends Item
+class_name SurveyAntenna
+## Preview-only source model. Query the final site plans on a private field.
+const POWER_PER_SECOND := 0.1
+const REFRESH := 250.0
+var survey := SignalSurvey.new()
+var frame := {}
+var powered := false
+var _field: OpenWorldField
+var _private: OpenWorldField
+var _worker: Thread
+var _requested := Vector2.INF
+var _center := Vector2.INF
+var _sources := []
+var _remaining := 0.0
+const RECEIVERS := &"survey_receivers"
+
+func _ready() -> void:
+	super._ready()
+	if not presentation_only:
+		add_to_group(RECEIVERS)
+		availability_changed.connect(_availability)
+
+func _availability() -> void:
+	if not can_operate(): _on_service_stopped()
+
+static func sources(field: OpenWorldField, point: Vector2) -> Array:
+	var radius := Vector2.ONE * (SignalSurvey.RANGE + REFRESH * 2.0)
+	var low := field.regions.at(point - radius)
+	var high := field.regions.at(point + radius)
+	var result := []
+	for x in range(mini(low.x, high.x), maxi(low.x, high.x) + 1):
+		for y in range(mini(low.y, high.y), maxi(low.y, high.y) + 1):
+			for site in field.locations.plan(Vector2i(x, y)):
+				if site.access == PoiDefinition.Access.FIXED: continue
+				var pos: Vector3 = site.building.origin
+				var band := site.rng("survey_channel", 1).randi_range(1, SignalSurvey.CHANNELS)
+				result.append({"id": site.id, "point": Vector2(pos.x, pos.z), "band": band, "site": site})
+	return result
+
+static func on_roof(support: Node3D, pose: Transform3D) -> bool:
+	if not is_instance_valid(support) or not support is RVStructurePanel or support.structure_kind != "roof": return false
+	return support.to_local(pose.origin).y > 0.0 and support.global_basis.y.dot(pose.basis.y) > 0.9
+
+func roof_mounted() -> bool:
+	return on_roof(mount_support, global_transform)
+
+func can_operate() -> bool:
+	return super.can_operate() and roof_mounted()
+
+func _finish() -> void:
+	if _worker == null: return
+	_sources = _worker.wait_to_finish()
+	_worker = null
+	_center = _requested
+
+func _exit_tree() -> void:
+	_finish()
+	super._exit_tree()
+
+func _on_service_stopped() -> void:
+	powered = false
+	frame = {}
+	_remaining = 0.0
+
+func step_work(delta: float) -> void:
+	powered = consume_rv_power(delta * POWER_PER_SECOND)
+	if not powered:
+		_on_service_stopped()
+		return
+	_remaining -= delta
+	if _remaining > 0.0: return
+	_remaining = 0.2
+	var root: Node = get_parent()
+	while root != null and not root.has_meta("entity_domain"): root = root.get_parent()
+	var generator := root.get_node_or_null("WorldGenerator") as OpenWorldGenerator if root else null
+	if generator == null or not WorldEntities.same_world(self, generator):
+		frame = {}
+		return
+	if generator.field != _field:
+		_finish()
+		_field = generator.field as OpenWorldField
+		_private = _field.scanner_field() as OpenWorldField
+		_center = Vector2.INF
+		survey = SignalSurvey.new()
+	if _worker and not _worker.is_alive(): _finish()
+	var origin := Vector2(global_position.x, global_position.z)
+	var gap := _center.distance_to(origin)
+	if gap > REFRESH and not _worker:
+		_requested = origin
+		_worker = Thread.new()
+		if _worker.start(sources.bind(_private, origin)) != OK: _worker = null
+	if gap > REFRESH * 2.0:
+		frame = {}
+		return
+	var clock := root.get_node_or_null("WorldClock") as WorldClock
+	var seconds := WorldClock.DEFAULT_TIME
+	if clock: seconds = clock.elapsed_seconds
+	elif "survey_time" in root: seconds = root.survey_time
+	var stamp := "D%d  %02d:%02d" % [1 + floori(seconds / WorldClock.DAY_SECONDS), floori(seconds / 3600) % 24, floori(seconds / 60) % 60]
+	var front := -get_connected_rv().global_basis.z
+	var road := _field.road_query(origin.x, origin.y)
+	survey.record_position(origin, road.distance < road.width)
+	frame = survey.sample(_sources, origin, Vector2.UP.angle_to(Vector2(front.x, front.z)), stamp)
+	$Rotor.rotation.y = Vector2.UP.angle_to(Vector2(-global_basis.z.x, -global_basis.z.z)) - deg_to_rad(survey.azimuth)

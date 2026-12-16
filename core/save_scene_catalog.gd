@@ -1,7 +1,7 @@
 extends RefCounted
 class_name SaveSceneCatalog
 ## Save files can only instantiate trusted gameplay scenes.
-const PROPS := ["scrap", "oil_barrel", "battery", "battery_large", "wheel", "gas_can", "gas_can_empty", "engine_standard", "engine_upgraded", "engine_repair_kit", "recovery_jack", "flashlight", "electronic_compass", "field_terminal", "shortwave_radio", "corpse", "pistol", "pistol_ammo", "printed_player",
+const PROPS := ["scrap", "oil_barrel", "battery", "battery_large", "wheel", "gas_can", "gas_can_empty", "engine_standard", "engine_upgraded", "engine_repair_kit", "recovery_jack", "flashlight", "electronic_compass", "survey_tablet", "field_terminal", "shortwave_radio", "corpse", "pistol", "pistol_ammo", "printed_player",
 	"scavenge_loot/copper_wire_spool", "scavenge_loot/broken_shortwave_radio", "scavenge_loot/salvaged_motor", "scavenge_loot/medical_tin", "scavenge_loot/industrial_valve", "scavenge_loot/enamel_kettle",
 	"scavenge_loot/bent_steel_plate", "scavenge_loot/broken_pipe_elbow", "scavenge_loot/rusted_brake_drum", "scavenge_loot/old_exhaust_muffler", "scavenge_loot/dented_paint_bucket", "scavenge_loot/discarded_electric_iron",
 	"scavenge_loot/corroded_car_battery", "scavenge_loot/alternator", "scavenge_loot/seat_cushion", "scavenge_loot/cracked_headlight",
@@ -14,7 +14,7 @@ const PROPS := ["scrap", "oil_barrel", "battery", "battery_large", "wheel", "gas
 	"repair/duct_tape", "repair/tire_patch_kit",
 	"food/canned_food", "food/energy_bar", "food/beef_jerky",
 	"food/military_ration", "food/canned_peaches", "food/instant_coffee"]
-const DEVICES := ["recovery_winch", "side_door_ladder", "roof_ladder", "cabin_light_strip", "dispatch_speaker", "tablet_screen", "training_terminal", "driver_seat", "crafting_station", "fuel_port", "item_box", "scrapper", "bed"]
+const DEVICES := ["survey_antenna", "recovery_winch", "side_door_ladder", "roof_ladder", "cabin_light_strip", "dispatch_speaker", "tablet_screen", "training_terminal", "driver_seat", "crafting_station", "fuel_port", "item_box", "scrapper", "bed"]
 const MONSTERS := ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn", BlackApparition.SCENE_PATH]
 static var _verified: Dictionary = {}
 

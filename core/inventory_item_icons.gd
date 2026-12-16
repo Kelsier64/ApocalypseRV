@@ -4,6 +4,8 @@ class_name InventoryItemIcons
 
 const FALLBACK: Texture2D = preload("res://assets/inventory/unknown.svg")
 const ICONS := {
+	"res://props/survey_tablet.tscn": preload("res://assets/inventory/survey_tablet.png"),
+	"res://equipment/survey_antenna.tscn": preload("res://assets/inventory/survey_antenna.png"),
 	"res://props/medical/bandage.tscn": preload("res://assets/inventory/bandage.png"),
 	"res://props/medical/first_aid_kit.tscn": preload("res://assets/inventory/first_aid_kit.png"),
 	"res://props/medical/painkillers.tscn": preload("res://assets/inventory/painkillers.png"),
