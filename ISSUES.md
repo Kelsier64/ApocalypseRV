@@ -101,3 +101,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** On Windows 11 with Smart App Control on at `bab6d009` and MCP for Blender 2.5.2 installed, run `blender --background --factory-startup --python-exit-code 1 --python-expr "import addon_utils; assert addon_utils.enable('blender_mcp', default_set=False).ADDON_PROTOCOL_VERSION == 19"`. No project scene or seed is needed.
 - **Tried.** Repeating the check with output captured registered and unregistered the add-on successfully without new block events.
 - **Unknown.** Whether either DLL caused the first failure and whether it recurs after a restart.
+
+## Scene Review Drops Loose Rigid Props During Capture
+
+- **Symptom.** Reviewing a loose prop directly can produce empty frames and red or blue collision markers for a correctly fitted collider. The neutral ground is visual geometry, so a loose body keeps falling while the script renders and probes.
+- **Reproduction.** On Godot 4.7.2 at `1c2d6414`, run `uv run scripts/agent/review-scene.py --scene res://props/engine_repair_kit.tscn --eye '0.56,0.40,-0.64:0,0,0' --clay`. In `review.json`, the eight visual-only and eight collision-only hits were roughly eight metres below the scene origin.
+- **Tried.** Repeated the direct review with `--call 'set_freeze_enabled,true'`. The prop stayed in frame and both mismatch counts dropped to zero. The same flag applies before the first physics frame without changing the game scene.
+- **Unknown.** Which other scene roots rely on live physics during capture and would need to opt out of an automatic freeze.

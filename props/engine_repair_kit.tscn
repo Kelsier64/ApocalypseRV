@@ -1,25 +1,10 @@
 [gd_scene format=3]
 
-[ext_resource type="Material" path="res://rv/visuals/teal.tres" id="teal"]
-
-[ext_resource type="Material" path="res://rv/visuals/cream.tres" id="cream"]
-
-[ext_resource type="Material" path="res://rv/visuals/dark.tres" id="dark"]
-
-[ext_resource type="Material" path="res://rv/visuals/orange.tres" id="orange"]
-
-[ext_resource type="Material" path="res://rv/visuals/metal.tres" id="metal"]
-
 [ext_resource type="Script" path="res://props/item.gd" id="script"]
-
-[sub_resource type="BoxMesh" id="r1"]
-size = Vector3(0.4, 0.24, 0.28)
+[ext_resource type="PackedScene" path="res://assets/models/engine_repair_kit/engine_repair_kit.glb" id="model"]
 
 [sub_resource type="BoxShape3D" id="r2"]
 size = Vector3(0.4, 0.24, 0.28)
-
-[sub_resource type="BoxMesh" id="r3"]
-size = Vector3(0.08, 0.02, 0.28)
 
 [node name="EngineRepairKit" type="RigidBody3D"]
 script = ExtResource("script")
@@ -27,16 +12,8 @@ item_name = "Engine Repair Kit"
 mass = 3.0
 scrap_yields = {"Metal Parts": Vector2(1, 1)}
 
-[node name="Case" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0, 0)
-mesh = SubResource("r1")
-material_override = ExtResource("orange")
+[node name="Case" parent="." instance=ExtResource("model")]
 
 [node name="CaseCollision" type="CollisionShape3D" parent="."]
 position = Vector3(0, 0, 0)
 shape = SubResource("r2")
-
-[node name="Stripe" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.125, 0)
-mesh = SubResource("r3")
-material_override = ExtResource("cream")
