@@ -52,13 +52,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** A follow-up capture of the same pose after 30 additional process frames showed the normal reading.
 - **Unknown.** The exact duration and whether ordinary mouse input reproduces it.
 
-## Mile End Dispenser Hose Lacks Collision
-
-- **Symptom.** The hose sticks out beyond the dispenser's collision box on the positive X side.
-- **Reproduction.** Run `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/mile_end/station.tscn --call 'configure,2,true'` on Godot 4.7.2. The probe marks the dispenser around (0.73, 1.25, 6.97) at base commit `c8039dc7`.
-- **Tried.** Compared the probe with the dispenser's existing body box in `station.gd`. Both the store and workshop probes show the same mismatch.
-- **Unknown.** How noticeable the missing hose collision is when walking past the island.
-
 ## Runner Unit Tests Errored Once
 
 - **Symptom.** `uv run scripts/test-runner.tests.py` reported `Ran 6 tests ... FAILED (errors=1)` once. The traceback was not kept because the output was cut to its last lines.

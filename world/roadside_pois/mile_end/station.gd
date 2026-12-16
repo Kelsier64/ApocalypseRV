@@ -99,6 +99,21 @@ func _forecourt(p: Parts, z: float, accent: String, rng: RandomNumberGenerator) 
 	collider.position = Vector3(0, 1.17, z)
 	collider.shape = pump_shape
 	p.body.add_child(collider)
+	# Trace the exposed loop without widening the pump into the aisle.
+	var loop := [Vector2(0.42, 0.48), Vector2(0.62, 0.48), Vector2(0.74, 0.84),
+		Vector2(0.74, 1.28), Vector2(0.56, 1.72), Vector2(0.42, 1.8)]
+	for i in range(loop.size() - 1):
+		var a: Vector2 = loop[i]
+		var b: Vector2 = loop[i + 1]
+		var middle := a.lerp(b, 0.5)
+		var hose := CollisionShape3D.new()
+		hose.name = "Hose%d" % i
+		var segment := BoxShape3D.new()
+		segment.size = Vector3(a.distance_to(b) + 0.05, 0.10, 0.14)
+		hose.shape = segment
+		hose.position = Vector3(middle.x, middle.y, z + 0.08 - 0.07 * middle.y)
+		hose.rotation.z = (b - a).angle()
+		p.body.add_child(hose)
 	p.box("SignPost", Vector3(-7.9, 2.05, 7.8), Vector3(0.23, 4.10, 0.23), "green", true)
 	p.box("SignFoot", Vector3(-7.9, 0.25, 7.8), Vector3(0.63, 0.50, 0.59), "stone", true)
 	p.sign_panel(Vector3(-7.9, 4.28, 7.8), 3.15, 0.69)
