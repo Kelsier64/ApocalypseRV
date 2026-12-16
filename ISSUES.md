@@ -66,13 +66,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Compared the probe with the dispenser's existing body box in `station.gd`. Both the store and workshop probes show the same mismatch.
 - **Unknown.** How noticeable the missing hose collision is when walking past the island.
 
-## Standing Campsite Tent Roof Slopes Inward
-
-- **Symptom.** ([#93](https://github.com/Kelsier64/ApocalypseRV/issues/93)) The two canvas panels meet at ground level in a V, leaving the center support post above the fabric and the outer edges raised.
-- **Reproduction.** On Godot 4.7.2 at `00529cc0`, run `uv run scripts/agent/review-scene.py --scene res://world/roadside_pois/camp_0.tscn --eye '-2.7,1.65,-0.5:-5,1.05,-5' --no-probe` and open `eye_1_textured.png`. The baked scene requires no seed.
-- **Tried.** Confirmed the shape in the eye-level render and checked that the [tent builder](scripts/build_minor_pois.gd#L99) applies the same panel rotations to the meshes and their collision shapes.
-- **Unknown.** How the current panel collision affects movement through the tent during play.
-
 ## Runner Unit Tests Errored Once
 
 - **Symptom.** `uv run scripts/test-runner.tests.py` reported `Ran 6 tests ... FAILED (errors=1)` once. The traceback was not kept because the output was cut to its last lines.
