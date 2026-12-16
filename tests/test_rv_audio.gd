@@ -562,7 +562,8 @@ func _check_wind_audio(sfx: Node, chassis: Chassis) -> void:
 	await process_frame
 	check(not hull.whistle.playing, "The whistle stops when the wind drops")
 	hull.speed_override = -1.0
-	for voice in sfx._voices: voice.stop()
+	# A gust may just have played this event. Stopping voices alone leaves its cooldown active.
+	sfx.stop_all()
 	check(hull.play_rattle(), "A gust rattles a hull panel")
 	check(sfx._voices.any(func(voice): return voice.playing and voice.bus == &"Exterior" and voice.stream in RVWindAudio.RATTLE.samples),
 		"A panel rattle plays outside the cabin")
