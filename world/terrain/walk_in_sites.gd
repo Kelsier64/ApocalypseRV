@@ -113,10 +113,12 @@ static func _spawn_loot(point: PoiLootPoint, rng: RandomNumberGenerator, contain
 			cargo.free()
 			return null
 		container.add_child(cargo)
+		cargo.apply_found_state(source_key)
 		cargo.global_transform = pose.transform
 		return cargo
 	var item: Item = scene.instantiate()
 	container.add_child(item)
+	item.apply_found_state(source_key)
 	item.global_transform = ScavengeLoot.marker_transform(item, point.global_transform) if substitute else point.global_transform
 	return item
 

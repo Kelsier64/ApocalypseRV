@@ -16,6 +16,7 @@ func stock(scene: PackedScene, identity: String) -> void:
 	# Use _ready so the record includes the scene's real default state.
 	item.presentation_only = true
 	add_child(item)
+	item.apply_found_state(identity)
 	var state := item.capture_item_state()
 	ItemState.set_identity(state, identity)
 	remaining.append({"scene": scene.resource_path, "name": item.item_name, "large": item.is_large, "state": state})

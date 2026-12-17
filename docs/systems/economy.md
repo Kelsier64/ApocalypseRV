@@ -31,6 +31,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 
 - Fuel tank capacity is `Chassis.max_fuel`. The scene initializes `Chassis.current_fuel`, which then tracks the remaining fuel.
 - A running engine draws the base rate `fuel_idle_burn_per_second` plus `fuel_drive_burn_per_second` scaled by drive intensity. The engine model's `fuel_multiplier` scales both terms. The Upgraded Engine draws more fuel than the Standard Engine at the same intensity.
+- Range target: a full tank covers about 5 km of flat road at full throttle and about 1.7 km of slow off-road driving. Charging fuel is scaled with the engine burn, so one unit of charge costs the same share of driving range when the burn rates change together.
 - When fuel runs out, the engine automatically shuts off.
 - **Fueling**: Select a gas canister in hand, press E on the fuel inlet. Each canister adds `Chassis.fuel_per_gas_can`, and any excess beyond the tank capacity is not retained. Refueling requires a usable arm and an operational inlet. A full tank leaves the canister in inventory. A successful transfer replaces it with a Gasoline Can (Empty) in inventory.
 - The fuel inlet is just an entry point for fueling. Removing, damaging, or adding another one does not change the fuel amount or capacity.
@@ -59,6 +60,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 - Charging starts at or below the threshold and normally continues to full charge. Turning off charging, stopping the engine, or losing the usable battery clears the charging state. At the fuel reserve, generation pauses while the engine continues its normal fuel use.
 - The engine can still be started even when the battery is empty. Starting the engine does not require electricity.
 - Newly made batteries are empty and need to be charged by the engine when installed on a vehicle.
+- Batteries placed as world loot start partly charged. `Battery.apply_found_state` seeds the roll from the spawn identity: `found_full_chance` of them are full, the rest hold a share of capacity within `found_charge_share`. The bunker jackpot keeps its full Large Capacity Battery. Starting and workshop batteries are placed outside the loot spawners and stay full.
 
 ### Materials
 
