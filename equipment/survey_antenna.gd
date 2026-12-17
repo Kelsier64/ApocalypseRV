@@ -3,6 +3,17 @@ class_name SurveyAntenna
 ## Preview-only source model. Query the final site plans on a private field.
 const POWER_PER_SECOND := 0.1
 const REFRESH := 250.0
+const Terrain := preload("res://world/terrain/terrain_survey.gd")
+const SCAN_COST := 40.0
+const SCAN_SECONDS := 2.0
+enum Job { SOURCES, PASSIVE, ACTIVE }
+var _job := Job.SOURCES
+var _atlas := {}
+var _last_ground := Vector2.INF
+var _pending := {}
+var scanning := false
+var elapsed := 0.0
+var scan_status := ""
 var survey := SignalSurvey.new()
 var frame := {}
 var powered := false
@@ -48,17 +59,76 @@ func roof_mounted() -> bool:
 func can_operate() -> bool:
 	return super.can_operate() and roof_mounted()
 
+func _start(job: Job, task: Callable, point: Vector2) -> bool:
+	_worker = Thread.new()
+	if _worker.start(task) != OK:
+		_worker = null
+		return false
+	_job = job
+	_requested = point
+	return true
+
 func _finish() -> void:
 	if _worker == null: return
-	_sources = _worker.wait_to_finish()
+	var result = _worker.wait_to_finish()
 	_worker = null
-	_center = _requested
+	match _job:
+		Job.SOURCES:
+			_sources = result
+			_center = _requested
+		Job.PASSIVE:
+			_atlas = Terrain.combine(_atlas, result)
+			_last_ground = _requested
+		Job.ACTIVE:
+			if scanning: _pending = result
+
+func scan_blocker() -> String:
+	if not powered or not can_operate() or frame.is_empty(): return "Receiver offline"
+	var rv := get_connected_rv() as Chassis
+	if not rv.handbrake or rv.linear_velocity.length() > 0.5: return "Park and set brake"
+	if not rv.has_usable_power(SCAN_COST): return "Low battery"
+	if _worker != null or scanning: return "Receiver busy"
+	return ""
+
+func start_scan() -> bool:
+	if not scan_blocker().is_empty(): return false
+	var roof := global_position
+	if not _start(Job.ACTIVE, Terrain.observe.bind(_private, roof, true), Vector2(roof.x, roof.z)):
+		scan_status = "Scan unavailable"
+		return false
+	scanning = true
+	elapsed = 0.0
+	scan_status = ""
+	return true
+
+func _cancel_scan() -> void:
+	if not scanning: return
+	scanning = false
+	_pending = {}
+	scan_status = "Scan cancelled"
+
+func _advance_scan(delta: float) -> void:
+	var rv := get_connected_rv() as Chassis
+	if not rv.handbrake or rv.linear_velocity.length() > 0.5 or not rv.has_usable_power(SCAN_COST):
+		_cancel_scan()
+		return
+	elapsed += delta
+	if elapsed < SCAN_SECONDS or _pending.is_empty(): return
+	if not consume_rv_power(SCAN_COST):
+		_cancel_scan()
+		return
+	_atlas = Terrain.combine(_atlas, _pending)
+	_pending = {}
+	scanning = false
+	scan_status = "Survey complete"
+	_remaining = 0.0
 
 func _exit_tree() -> void:
 	_finish()
 	super._exit_tree()
 
 func _on_service_stopped() -> void:
+	_cancel_scan()
 	powered = false
 	frame = {}
 	_remaining = 0.0
@@ -68,6 +138,7 @@ func step_work(delta: float) -> void:
 	if not powered:
 		_on_service_stopped()
 		return
+	if scanning: _advance_scan(delta)
 	_remaining -= delta
 	if _remaining > 0.0: return
 	_remaining = 0.2
@@ -79,6 +150,10 @@ func step_work(delta: float) -> void:
 		return
 	if generator.field != _field:
 		_finish()
+		_cancel_scan()
+		_atlas = {}
+		_last_ground = Vector2.INF
+		scan_status = ""
 		_field = generator.field as OpenWorldField
 		_private = _field.scanner_field() as OpenWorldField
 		_center = Vector2.INF
@@ -86,10 +161,13 @@ func step_work(delta: float) -> void:
 	if _worker and not _worker.is_alive(): _finish()
 	var origin := Vector2(global_position.x, global_position.z)
 	var gap := _center.distance_to(origin)
-	if gap > REFRESH and not _worker:
-		_requested = origin
-		_worker = Thread.new()
-		if _worker.start(sources.bind(_private, origin)) != OK: _worker = null
+	if not _worker and not scanning:
+		if gap > REFRESH:
+			_start(Job.SOURCES, sources.bind(_private, origin), origin)
+		elif not _last_ground.is_finite():
+			_last_ground = origin
+		elif origin.distance_to(_last_ground) >= Terrain.STEP:
+			_start(Job.PASSIVE, Terrain.observe.bind(_private, global_position, false), origin)
 	if gap > REFRESH * 2.0:
 		frame = {}
 		return
@@ -102,4 +180,5 @@ func step_work(delta: float) -> void:
 	var road := _field.road_query(origin.x, origin.y)
 	survey.record_position(origin, road.distance < road.width)
 	frame = survey.sample(_sources, origin, Vector2.UP.angle_to(Vector2(front.x, front.z)), stamp)
+	frame.terrain = _atlas
 	$Rotor.rotation.y = Vector2.UP.angle_to(Vector2(-global_basis.z.x, -global_basis.z.z)) - deg_to_rad(survey.azimuth)

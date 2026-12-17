@@ -27,6 +27,11 @@ Chassis, driving, tires, engine, body structure, construction, vehicle damage an
 
 The roof receiver draws 0.1 charge per second through the RV work loop regardless of how many displays are watching. It keeps its selected geographic sector while the driver turns or puts the tablet away. Disabling it or losing support stops reception. Its 2 km search radius is independent of display zoom. The Open fixture supplies the antenna, two paired tablets and a simulation clock. The production starter RV is unchanged.
 
+The [terrain survey](../../world/terrain/terrain_survey.gd) uses the same private field and worker as radio source queries. It samples the final Open surface on a 5 m grid from roof height, using intervening elevations to hide terrain beyond ridges. Woods approximate stand density. Road traces and water show observed surface, not passability. No site identity or unloaded scene is needed. The receiver publishes only observed cells in shared, session-only tiles. Updating a tile preserves older observations and never mutates disconnected snapshots.
+
+- After the RV moves 5 m, the receiver records nearby visible ground within 20 m without an extra fee. Radio reception alone never fills the map.
+- A scan reaches 300 m. Keep the handbrake set and speed at or below 0.5 m/s for at least two seconds and until the worker returns. The RV pays 40 charge once on completion. Releasing the brake, moving, losing power or disabling the receiver cancels the pending result without the fee. Closing a display does not interrupt the receiver. These ranges and duration are preview tuning.
+
 The [dashboard bracket](../../rv/visuals/survey_bracket.tscn) sits beside the tachometer. Its tablet is a separate item supported by the driver's seat. Removing the seat releases the tablet. The seat looks up its mounted display through the RV equipment registry when the driver right-clicks. A held survey tablet takes priority. See [tablet controls](items.md#survey-tablet).
 
 ### Onboard dispatch speaker

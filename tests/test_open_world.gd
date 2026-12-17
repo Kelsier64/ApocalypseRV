@@ -15,6 +15,7 @@ func run() -> void:
 	for seed_value in [42, 913, 1701]: _regions(seed_value)
 	_bounds()
 	_survey_bearings()
+	_survey_visibility()
 	_continuity()
 	_rebuild()
 	_seams()
@@ -385,6 +386,95 @@ func _survey_click(control: Control, point: Vector2) -> void:
 	event.pressed = false
 	root.push_input(event, true)
 
+func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
+	var map: Control = panel.chart
+	var old: Dictionary = antenna.frame
+	var band := antenna.survey.channel
+	_survey_key(KEY_M)
+	await process_frame
+	await process_frame
+	check(map.is_visible_in_tree() and old.terrain.is_empty(), "Opening a map with live bearings does not reveal ground")
+	var span: float = map.span
+	_survey_key(KEY_EQUAL)
+	_survey_key(KEY_RIGHT)
+	_survey_key(KEY_3)
+	check(map.span < span and map.offset.x > 0 and not map.signals, "Map zoom, pan and layers respond to keys")
+	var point := map.size * Vector2(0.25, 0.7)
+	var world: Vector2 = map.to_world(point)
+	_survey_click(map, point)
+	check(antenna.survey.marks.size() == 1 and antenna.survey.marks[0].is_equal_approx(world)
+		and map.project(world).is_equal_approx(point), "Panning and zooming preserve geographic pins")
+	_survey_key(KEY_HOME)
+	check(map.offset.is_zero_approx(), "Home returns to the vehicle")
+	var charge := rv.current_power
+	rv.handbrake = false
+	check(not antenna.start_scan(), "The parking brake is required at the receiver")
+	rv.handbrake = true
+	rv.current_power = antenna.SCAN_COST - 1.0
+	check(not antenna.start_scan(), "Insufficient power blocks scanning")
+	rv.current_power = charge
+	_survey_key(KEY_ENTER)
+	antenna.set_enabled(false)
+	check(not antenna.scanning and rv.current_power == charge, "Standby aborts a scan without billing the vehicle")
+	antenna.set_enabled(true)
+	check(await Wait.until(self, func(): return panel.tablet.live and antenna.scan_blocker().is_empty(), 10000, true), "Resume after interrupting a scan")
+	charge = rv.current_power
+	_survey_key(KEY_ENTER)
+	check(antenna.scanning and not antenna.start_scan(), "Only one scan can run per antenna")
+	rv.handbrake = false
+	await Wait.until(self, func(): return not antenna.scanning, 1500, true)
+	rv.handbrake = true
+	check(not antenna.scanning and rv.current_power > charge - 1, "Driving off cancels without a scan charge")
+	check(await Wait.until(self, func(): return antenna.scan_blocker().is_empty(), 10000, true), "Cancelled work drains")
+	check(antenna.frame.terrain.is_empty(), "Cancelled readings stay private")
+	var meter := {"last": rv.current_power, "paid": 0}
+	var monitor := func(value: float, _capacity: float):
+		if is_equal_approx(meter.last - value, antenna.SCAN_COST): meter.paid += 1
+		meter.last = value
+	rv.power_changed.connect(monitor)
+	_survey_key(KEY_ENTER)
+	var done := await Wait.until(self, func(): return not map.frame.terrain.is_empty(), 15000, true)
+	rv.power_changed.disconnect(monitor)
+	check(done and not antenna.scanning and old.terrain.is_empty(), "Completed scan only updates connected snapshots")
+	check(meter.paid == 1 and rv.current_power > charge - antenna.SCAN_COST * 1.25, "The receiver pays exactly one scan fee")
+	check(map.frame.channel == band and map.frame.marks.size() == 1 and not map.frame.regions.is_empty(), "Mapping preserves the selected channel, marks and search area")
+	_survey_click(map, map.project(world))
+	_survey_key(KEY_M)
+	await process_frame
+	await process_frame
+	check(panel.display.is_visible_in_tree() and antenna.survey.marks.is_empty(), "Survey restores the same cleared pin")
+
+func _survey_visibility() -> void:
+	var terrain := SurveyAntenna.Terrain
+	var ridge := {Vector2i(-1, 0): Vector2(6, 0), Vector2i(-2, 0): Vector2(0, 0)}
+	check(not terrain.visible(ridge, Vector2i.ZERO, Vector2i(-2, 0), 3.0)
+		and terrain.visible(ridge, Vector2i.ZERO, Vector2i(-2, 0), 15.0), "A higher viewpoint reveals terrain behind a ridge")
+	var field := OpenWorldField.new(42)
+	var roof := Vector3(0, 4, -60)
+	var near: Dictionary = terrain.observe(field, roof, false)
+	var cells := 0
+	var roads := 0
+	for tile in near:
+		for cell: Vector2i in near[tile]:
+			cells += 1
+			if near[tile][cell].y == terrain.Cover.ROAD: roads += 1
+			check(Vector2(cell * terrain.STEP).distance_to(Vector2(roof.x, roof.z)) <= terrain.NEAR,
+				"Passive observations are local")
+	check(roads > 0 and cells > roads, "Seed 42 records the apron approach and surrounding terrain")
+	var river: Vector2 = GridPreview.BOOKMARKS.River
+	var bank := Vector3(river.x, field.surface(river.x, river.y).height + 3, river.y)
+	var sweep: Dictionary = terrain.observe(field, bank, true)
+	var water := false
+	for tile in sweep:
+		for cell: Vector2i in sweep[tile]:
+			if sweep[tile][cell].y == terrain.Cover.WATER: water = true
+			check(river.distance_to(Vector2(cell * terrain.STEP)) <= terrain.RANGE, "No samples outside the sweep")
+	check(water, "A sweep at the river charts visible water")
+	var previous := {Vector2i.ZERO: {Vector2i.ZERO: Vector2(2, 0)}}
+	var added := {Vector2i.ZERO: {Vector2i.ONE: Vector2(3, 0)}}
+	var next: Dictionary = terrain.combine(previous, added)
+	check(previous[Vector2i.ZERO].size() == 1 and next[Vector2i.ZERO].size() == 2, "New observations preserve old ground and frozen maps")
+
 func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	var survey := antenna.survey
 	var initial := survey.azimuth
@@ -413,6 +503,7 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_key(KEY_ENTER)
 	check(await Wait.until(self, func(): return not panel.display.frame.regions.is_empty(), 3000, true), "Enter records an area on the tablet")
 	check(not antenna.frame.can_log and antenna.frame.fixes.is_empty(), "Stationary input cannot log twice")
+	await _survey_map(panel, antenna, rv)
 	_survey_click(chart, point)
 	check(survey.channel == 0, "Clicking the active band restores wide reception")
 	var old_scale: float = panel.display.scale_m
@@ -480,6 +571,8 @@ func _survey_kit(stage: Node) -> void:
 	check(not portable.open_panel(stage.driver), "The portable also requires the parking brake")
 	stage.rv.handbrake = true
 	check(await Wait.until(self, func(): return portable.live and portable.receiver == antenna, 3000, true), "Both displays pair to the same receiver")
+	check(is_same(portable.record.frame.terrain, tablet.record.frame.terrain) and not portable.record.frame.terrain.is_empty(),
+		"Handheld and dash share the completed map")
 	root.push_input(event, true)
 	await physics_frame
 	panel = stage.driver.get_node_or_null("SurveyPanel")
@@ -557,6 +650,8 @@ func _drive(destination: Vector2) -> void:
 	stage._boundaries(true)
 	check(stream.active_chunks.all(func(entry): return entry.node.get_node("Ground").material_overlay != null), "Boundary view covers all active squares")
 	stage._boundaries(false)
+	var receiver := rv.get_node("SurveyAntenna") as SurveyAntenna
+	var before_drive: Dictionary = receiver.frame.get("terrain", {})
 	var start := rv.global_position
 	rv.allow_test_controls = true
 	rv.handbrake = false
@@ -578,6 +673,8 @@ func _drive(destination: Vector2) -> void:
 	check(rv.global_position.z < start.z - 5 and rv.global_basis.y.y > 0.9, "Production RV leaves the apron under power")
 	rv.handbrake = true
 	rv.control_override.clear()
+	if destination == GridPreview.OPEN_START:
+		check(await Wait.until(self, func(): return not is_same(before_drive, receiver.frame.get("terrain", before_drive)), 5000, true), "Driving records nearby terrain with both terminals closed")
 	check(await Wait.generator_idle(self, stream), "Navigation after driving")
 	stage.queue_free()
 	await process_frame

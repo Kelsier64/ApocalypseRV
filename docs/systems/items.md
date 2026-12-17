@@ -108,6 +108,9 @@ Open starts with a tablet beside the tachometer and a portable one in slot 1. Bo
 - Isolate one channel and press Enter or click Log to record a bearing. A green wedge shows live reception. Amber shows the logged search area. If signals share a channel, steer the sector to isolate one. Drive across the bearing and log again from another position. Passive scans keep running while driving, but leave measurements unchanged.
 - North is up. The white arrow follows the RV. A small enough overlap produces an anonymous dot with an amber uncertainty circle. Change viewpoint and log again to refine it. A hollow marker retains an earlier fix. Hover for its radius and last measurement time. An underline records a visit by the RV. The recent track is thicker on roads. Click the map to add or remove a pin. The wheel over the plot and the +/− keys zoom the view without changing reception.
 
+- Press M to switch between Survey and the [north-up map](../../props/survey_map.gd). On the map use arrows or middle drag to pan, Home to recenter, and the wheel or +/− to zoom. Left-click to add or clear shared pins. Keys 1–3 toggle observed terrain, track and signal overlays independently. Hover over surveyed ground for elevation. Blank ground is unknown.
+- On the map, Enter starts a [parked terrain scan](rv.md#survey-antenna). The circle shows maximum range. The map stays readable offline, but new scans and pins need a live link. Returning to Survey restores tuning and the direction plot.
+
 ### Electronic compass
 
 - Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The held compass uses `ElectronicCompass.SIGNAL_RANGE`.
