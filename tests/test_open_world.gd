@@ -387,23 +387,28 @@ func _survey_click(control: Control, point: Vector2) -> void:
 	root.push_input(event, true)
 
 func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
-	var map: Control = panel.chart
+	var map: Control = panel.display
 	var old: Dictionary = antenna.frame
 	var band := antenna.survey.channel
-	_survey_key(KEY_M)
 	await process_frame
 	await process_frame
 	check(map.is_visible_in_tree() and old.terrain.is_empty(), "Opening a map with live bearings does not reveal ground")
-	var span: float = map.span
+	var span: float = map.scale_m
 	_survey_key(KEY_EQUAL)
-	_survey_key(KEY_RIGHT)
-	_survey_key(KEY_3)
-	check(map.span < span and map.offset.x > 0 and not map.signals, "Map zoom, pan and layers respond to keys")
+	var drag := InputEventMouseMotion.new()
+	drag.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	drag.position = map.get_global_transform_with_canvas() * map.center
+	# Input deltas use viewport pixels, even when the headless viewport scales down the terminal.
+	drag.relative = map.get_global_transform_with_canvas().basis_xform(Vector2.LEFT * 30)
+	root.push_input(drag, true)
+	check(map.scale_m < span and is_equal_approx(map.offset.x * map.radius / map.scale_m, 30.0),
+		"Middle drag moves the zoomed terrain by the requested number of dial pixels")
 	var point := map.size * Vector2(0.25, 0.7)
 	var world: Vector2 = map.to_world(point)
 	_survey_click(map, point)
 	check(antenna.survey.marks.size() == 1 and antenna.survey.marks[0].is_equal_approx(world)
-		and map.project(world).is_equal_approx(point), "Panning and zooming preserve geographic pins")
+		and map._project(world).is_equal_approx(point) and map.ground.project(world).is_equal_approx(point),
+		"Panning and zooming preserve the alignment of terrain and geographic pins")
 	_survey_key(KEY_HOME)
 	check(map.offset.is_zero_approx(), "Home returns to the vehicle")
 	var charge := rv.current_power
@@ -414,12 +419,15 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(not antenna.start_scan(), "Insufficient power blocks scanning")
 	rv.current_power = charge
 	_survey_key(KEY_ENTER)
+	check(not antenna.scanning, "Logging a stationary bearing cannot start a paid terrain scan")
+	_survey_key(KEY_S)
+	check(antenna.scanning, "S starts the parked scan without switching pages")
 	antenna.set_enabled(false)
 	check(not antenna.scanning and rv.current_power == charge, "Standby aborts a scan without billing the vehicle")
 	antenna.set_enabled(true)
 	check(await Wait.until(self, func(): return panel.tablet.live and antenna.scan_blocker().is_empty(), 10000, true), "Resume after interrupting a scan")
 	charge = rv.current_power
-	_survey_key(KEY_ENTER)
+	_survey_key(KEY_S)
 	check(antenna.scanning and not antenna.start_scan(), "Only one scan can run per antenna")
 	rv.handbrake = false
 	await Wait.until(self, func(): return not antenna.scanning, 1500, true)
@@ -432,17 +440,17 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 		if is_equal_approx(meter.last - value, antenna.SCAN_COST): meter.paid += 1
 		meter.last = value
 	rv.power_changed.connect(monitor)
-	_survey_key(KEY_ENTER)
+	_survey_key(KEY_S)
 	var done := await Wait.until(self, func(): return not map.frame.terrain.is_empty(), 15000, true)
 	rv.power_changed.disconnect(monitor)
 	check(done and not antenna.scanning and old.terrain.is_empty(), "Completed scan only updates connected snapshots")
 	check(meter.paid == 1 and rv.current_power > charge - antenna.SCAN_COST * 1.25, "The receiver pays exactly one scan fee")
 	check(map.frame.channel == band and map.frame.marks.size() == 1 and not map.frame.regions.is_empty(), "Mapping preserves the selected channel, marks and search area")
-	_survey_click(map, map.project(world))
-	_survey_key(KEY_M)
+	check(is_same(map.ground.tiles, map.frame.terrain), "The terrain under the dial uses the current receiver snapshot")
+	_survey_click(map, map._project(world))
 	await process_frame
 	await process_frame
-	check(panel.display.is_visible_in_tree() and antenna.survey.marks.is_empty(), "Survey restores the same cleared pin")
+	check(map.is_visible_in_tree() and antenna.survey.channel == band and antenna.survey.marks.is_empty(), "The shared pin clears without changing the tuned channel")
 
 func _survey_visibility() -> void:
 	var terrain := SurveyAntenna.Terrain
@@ -516,6 +524,21 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_click(panel.display, pixel)
 	check(survey.marks.is_empty(), "Clicking the pin again clears it")
 	_survey_key(KEY_MINUS)
+	var plot: Control = panel.display
+	var transform := plot.get_global_transform_with_canvas()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = transform * plot.center
+	root.push_input(press, true)
+	var turn := InputEventMouseMotion.new()
+	turn.position = transform * (plot.center + Vector2.RIGHT * plot.radius * 0.75)
+	turn.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(turn, true)
+	press.position = turn.position
+	press.pressed = false
+	root.push_input(press, true)
+	check(survey.azimuth == 90 and survey.marks.is_empty(), "Dragging east aims the dial without dropping a pin")
 	var old_gear := rv.gear
 	var last: Dictionary = antenna.frame
 	_survey_key(KEY_R)

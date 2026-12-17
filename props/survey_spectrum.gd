@@ -10,7 +10,7 @@ var _live := false
 var _hover := 0
 
 func _ready() -> void:
-	custom_minimum_size.y = 88
+	custom_minimum_size.y = 68
 	mouse_exited.connect(_set_hover.bind(0))
 
 func show_frame(data: Dictionary, connected: bool) -> void:

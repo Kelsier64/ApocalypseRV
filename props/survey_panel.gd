@@ -29,17 +29,12 @@ var _power_button: Button
 var _seat: Node
 var _closing := false
 var _link_poll := 0.0
-var chart := preload("res://props/survey_map.gd").new()
-var _survey_page: HBoxContainer
-var _map_page: HBoxContainer
-var _switch: Button
-var _title: Label
-var _keys: Label
+var _dragging := false
+var _pressed := false
+var _start := Vector2.ZERO
 var _scan: Button
 var _battery: Label
 var _progress: Label
-var _cursor: Label
-var _layers: Array[Button] = []
 
 func _ready() -> void:
 	name = "SurveyPanel"
@@ -64,50 +59,58 @@ func _ready() -> void:
 	middle.add_theme_constant_override("separation", 12)
 	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(middle)
-	_survey_page = middle
-	var plot := UI.panel(middle, "Direction plot", 0)
-	plot.get_parent().custom_minimum_size.x = 612
+	var plot := UI.panel(middle, "Field plot", 0)
+	plot.get_parent().custom_minimum_size.x = 712
 	display.expanded = true
 	display.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	plot.add_child(display)
 	display.gui_input.connect(_map_input)
-	_legend = UI.label(plot, "", RVTerminalTheme.DIM)
-	_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_legend.add_theme_font_size_override("font_size", 17)
-	var action := HBoxContainer.new()
-	plot.add_child(action)
-	_record = _button(action, "Enter Log", _log_bearing)
-	_hint = _table_line(action, "", RVTerminalTheme.AMBER)
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var tools := HBoxContainer.new()
+	plot.add_child(tools)
+	_legend = _table_line(tools, "", RVTerminalTheme.DIM)
+	_button(tools, "-", _zoom.bind(2.0))
+	var zoom := _table_line(tools, "Zoom", RVTerminalTheme.INK)
+	zoom.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_button(tools, "+", _zoom.bind(0.5))
 	var right := UI.column(middle, 0)
-	right.custom_minimum_size.x = 480
-	_build_tuner(UI.panel(right, "Receiver", 1))
+	right.custom_minimum_size.x = 380
+	right.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_build_tuner(UI.panel(right, "Receiver", 0))
 	var bands := UI.panel(right, "Spectrum")
 	bands.add_child(spectrum)
 	spectrum.tuned.connect(_tune)
 	spectrum.preview.connect(display.preview_band)
-	var signals := UI.panel(right, "Signals", 3)
+	var signals := UI.panel(right, "Signals", 0)
 	signals.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_table_line(signals, "CH    BEARING      LEVEL        RANGE", RVTerminalTheme.DIM)
+	_table_line(signals, "CH   BEARING    LEVEL     RANGE", RVTerminalTheme.DIM)
 	_list = UI.scroll_page(signals)
 	_readings = _table_line(_list, "", RVTerminalTheme.INK)
-	_readings.add_theme_constant_override("line_spacing", 4)
-	_build_map(body)
+	_hint = _table_line(signals, "", RVTerminalTheme.AMBER)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_record = _button(signals, "Enter Log bearing", _log_bearing)
+	_record.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var scanner := UI.panel(right, "Terrain scanner", 0)
+	_battery = _table_line(scanner, "", RVTerminalTheme.CYAN)
+	var row := HBoxContainer.new()
+	scanner.add_child(row)
+	_scan = _button(row, "S Scan -%d" % SurveyAntenna.SCAN_COST, _scan_ground)
+	_progress = _table_line(row, "", RVTerminalTheme.GREEN)
+	_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_progress.add_theme_font_size_override("font_size", 15)
 	_build_footer(body)
 	actor.grab_started.connect(close)
 	_refresh(true)
 
 func _build_header(body: Control) -> void:
 	var bar := HBoxContainer.new()
-	bar.custom_minimum_size.y = 46
+	bar.custom_minimum_size.y = 36
 	bar.add_theme_constant_override("separation", 24)
 	body.add_child(bar)
-	_title = UI.label(bar, " ▂▄▆█  SIGNAL SURVEY ", RVTerminalTheme.BACKGROUND)
-	_title.add_theme_stylebox_override("normal", RVTerminalTheme.style(RVTerminalTheme.CYAN, 2))
-	_title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_title.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_switch = _button(bar, "M Map", _switch_page)
+	var title := UI.label(bar, " ▂▄▆█  SIGNAL SURVEY ", RVTerminalTheme.BACKGROUND)
+	title.add_theme_stylebox_override("normal", RVTerminalTheme.style(RVTerminalTheme.CYAN, 2))
+	title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_totals = UI.label(bar, "")
 	_status = UI.label(bar, "")
 	_status.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -118,7 +121,7 @@ func _build_header(body: Control) -> void:
 
 func _table_line(parent: Control, value: String, color: Color) -> Label:
 	var line := UI.label(parent, value, color)
-	line.add_theme_font_size_override("font_size", 18)
+	line.add_theme_font_size_override("font_size", 16)
 	line.autowrap_mode = TextServer.AUTOWRAP_OFF
 	return line
 
@@ -126,7 +129,13 @@ func _button(parent: Control, text: String, action: Callable) -> Button:
 	var button := UI.button(parent, text, action, HOVER)
 	button.focus_mode = Control.FOCUS_NONE
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_font_size_override("font_size", 17)
+	button.custom_minimum_size.y = 29
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		style.content_margin_top = 2
+		style.content_margin_bottom = 2
+		button.add_theme_stylebox_override(state, style)
 	return button
 
 func _build_tuner(parent: Control) -> void:
@@ -138,11 +147,11 @@ func _build_tuner(parent: Control) -> void:
 		row.add_child(cells)
 		cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.gui_input.connect(_row_input.bind(i))
-		_labels.append(UI.label(cells, ""))
+		_labels.append(_table_line(cells, "", RVTerminalTheme.INK))
 		controls.append(_button(cells, "<", _adjust.bind(i, -1)))
-		var value := UI.label(cells, "----")
+		var value := _table_line(cells, "----", RVTerminalTheme.CYAN)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		value.custom_minimum_size.x = 92
+		value.custom_minimum_size.x = 76
 		value.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_values.append(value)
 		controls.append(_button(cells, ">", _adjust.bind(i, 1)))
@@ -151,110 +160,36 @@ func _build_footer(body: Control) -> void:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 12)
 	body.add_child(bar)
-	_keys = _table_line(bar, " ↑↓ Select   ←→ Tune", RVTerminalTheme.CYAN)
-	_button(bar, "-", _zoom.bind(2.0))
-	var zoom := _table_line(bar, "Zoom", RVTerminalTheme.INK)
-	zoom.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_button(bar, "+", _zoom.bind(0.5))
-	_links = _button(bar, "P Pair nearest", _pair)
+	_table_line(bar, "↑↓ Select  ←→ Tune   Drag dial  Click pin", RVTerminalTheme.CYAN)
+	_button(bar, "Home RV", _center_chart)
+	_links = _button(bar, "P Pair", _pair)
 	_power_button = _button(bar, "R Standby", _power)
 	_power_button.custom_minimum_size.x = 168
 	_button(bar, "Esc Close", close)
 
-func _build_map(body: Control) -> void:
-	_map_page = HBoxContainer.new()
-	_map_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map_page.add_theme_constant_override("separation", 12)
-	body.add_child(_map_page)
-	_map_page.hide()
-	var plot := UI.panel(_map_page, "Field map", 3)
-	plot.get_parent().custom_minimum_size.x = 768
-	chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	chart.gui_input.connect(_chart_input)
-	plot.add_child(chart)
-	_cursor = _table_line(plot, "", RVTerminalTheme.DIM)
-	var right := UI.column(_map_page, 0)
-	var scanner := UI.panel(right, "Terrain scanner", 2)
-	_battery = _table_line(scanner, "", RVTerminalTheme.CYAN)
-	_scan = _button(scanner, "Enter Scan  -%d" % SurveyAntenna.SCAN_COST, _scan_ground)
-	_progress = _table_line(scanner, "", RVTerminalTheme.AMBER)
-	var layers := UI.panel(right, "Layers", 0)
-	for i in 3: _layers.append(_button(layers, "", _toggle_layer.bind(i)))
-	var key := UI.panel(right, "Field key", 3)
-	key.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_table_line(key, "■ Road     + Pin", chart.ROAD)
-	var land := HBoxContainer.new()
-	key.add_child(land)
-	_table_line(land, "■ Woods", chart.WOODS.lightened(0.4))
-	_table_line(land, "■ Ground", chart.EARTH.lightened(0.4))
-	_table_line(key, "■ Water", chart.WATER.lightened(0.42))
-	_table_line(key, "─ Track   ○ %d m scan" % chart.Terrain.RANGE, chart.TRACK)
-	_table_line(key, "─ Contours every %d m" % chart.INTERVAL, RVTerminalTheme.INK)
-	_button(key, "Home Center RV", _center_chart)
-	_update_layers()
-
-func _switch_page() -> void:
-	_map_page.visible = not _map_page.visible
-	_survey_page.visible = not _map_page.visible
-	_title.text = " ▂▄▆█  TERRAIN MAP   " if _map_page.visible else " ▂▄▆█  SIGNAL SURVEY "
-	_switch.text = "[ M Survey ]" if _map_page.visible else "[ M Map ]"
-	_keys.text = " ↑↓←→ Pan   Click pin" if _map_page.visible else " ↑↓ Select   ←→ Tune"
-	_refresh()
-
 func _center_chart() -> void:
-	chart.offset = Vector2.ZERO
-	chart.queue_redraw()
-
-func _toggle_layer(index: int) -> void:
-	match index:
-		0: chart.ground = not chart.ground
-		1: chart.trail = not chart.trail
-		2: chart.signals = not chart.signals
-	_update_layers()
-	chart.queue_redraw()
-
-func _update_layers() -> void:
-	var enabled := [chart.ground, chart.trail, chart.signals]
-	for i in _layers.size():
-		var button := _layers[i]
-		button.text = "[ %d  %-8s %s ]" % [i + 1, ["Terrain", "Track", "Signals"][i], " ON" if enabled[i] else "OFF"]
-		button.add_theme_color_override("font_color", RVTerminalTheme.GREEN if enabled[i] else RVTerminalTheme.DIM)
+	display.set_view(Vector2.ZERO, display.scale_m)
 
 func _scan_ground() -> void:
 	tablet.refresh()
 	if tablet.live: tablet.receiver.start_scan()
 	_refresh()
 
-func _refresh_map(f: Dictionary) -> void:
-	chart.frame = f
-	chart.queue_redraw()
+func _refresh_scanner() -> void:
 	_scan.disabled = true
 	_battery.text = "Battery  --"
 	_progress.text = "Receiver offline"
 	if not tablet.live: return
 	var antenna := tablet.receiver
 	var rv := antenna.get_connected_rv() as Chassis
-	_battery.text = "Battery  %d / %d" % [rv.current_power, rv.max_power]
+	_battery.text = "BAT %3d / %d         %d m  %d s" % [rv.current_power, rv.max_power, SurveyAntenna.Terrain.RANGE, SurveyAntenna.SCAN_SECONDS]
 	var blocker := antenna.scan_blocker()
 	_scan.disabled = not blocker.is_empty()
 	if antenna.scanning:
 		_progress.text = "Scanning  %3d%%" % mini(99, floori(100 * antenna.elapsed / antenna.SCAN_SECONDS))
 	elif not blocker.is_empty(): _progress.text = blocker
 	elif not antenna.scan_status.is_empty(): _progress.text = antenna.scan_status
-	else: _progress.text = "Ready  /  %.1f s" % antenna.SCAN_SECONDS
-
-func _chart_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
-		chart.offset -= event.relative * chart.span / chart.size.x
-		chart.queue_redraw()
-	if not event is InputEventMouseButton or not event.pressed: return
-	match event.button_index:
-		MOUSE_BUTTON_WHEEL_UP: _zoom(0.5)
-		MOUSE_BUTTON_WHEEL_DOWN: _zoom(2.0)
-		MOUSE_BUTTON_LEFT:
-			tablet.refresh()
-			if tablet.live and not chart.frame.is_empty():
-				tablet.receiver.survey.mark(chart.to_world(event.position), 12 * chart.span / chart.size.x)
+	else: _progress.text = "Ready"
 
 func _highlight() -> void:
 	for i in _rows.size():
@@ -263,7 +198,7 @@ func _highlight() -> void:
 		var ink := RVTerminalTheme.INK if tablet.live else RVTerminalTheme.DIM
 		var tone := RVTerminalTheme.BACKGROUND if selected else ink
 		_rows[i].add_theme_stylebox_override("panel", RVTerminalTheme.style(fill, 0))
-		_labels[i].text = (" > " if selected else "   ") + DIALS[i]
+		_labels[i].text = ("> " if selected else "  ") + DIALS[i]
 		_labels[i].add_theme_color_override("font_color", tone)
 		_values[i].add_theme_color_override("font_color", tone if selected or not tablet.live else RVTerminalTheme.CYAN)
 		for button in [controls[2 * i], controls[2 * i + 1]]:
@@ -282,21 +217,36 @@ func _row_input(event: InputEvent, index: int) -> void:
 		_select(index)
 
 func _zoom(factor: float) -> void:
-	if _map_page.visible:
-		chart.zoom(factor)
-		return
-	display.scale_m = clampf(display.scale_m * factor, 125, 4000)
-	display.queue_redraw()
+	display.set_view(display.offset, display.scale_m * factor)
 
 func _map_input(event: InputEvent) -> void:
-	if not event is InputEventMouseButton or not event.pressed: return
-	match event.button_index:
-		MOUSE_BUTTON_WHEEL_UP: _zoom(0.5)
-		MOUSE_BUTTON_WHEEL_DOWN: _zoom(2.0)
-		MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseMotion:
+		if event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			display.set_view(display.offset - event.relative * display.scale_m / display.radius, display.scale_m)
+		elif _pressed and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_dragging = _dragging or event.position.distance_to(_start) >= 5
+			if _dragging and tablet.live and is_instance_valid(tablet.receiver):
+				var direction: Vector2 = event.position - display.center
+				var angle := rad_to_deg(Vector2.UP.angle_to(direction))
+				tablet.receiver.survey.azimuth = wrapf(snappedf(angle, 5.0), 0, 360)
+				_select(0)
+				_show_settings(tablet.receiver.survey)
+		return
+	if not event is InputEventMouseButton: return
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_start = event.position
+			_pressed = true
+			_dragging = false
+		else:
 			tablet.refresh()
-			if tablet.live and not display.frame.is_empty() and event.position.distance_to(display.center) <= display.radius:
-				tablet.receiver.survey.mark(display.to_world(event.position), 14 * display.scale_m / display.radius)
+			if _pressed and not _dragging and tablet.live and not display.frame.is_empty():
+				tablet.receiver.survey.mark(display.to_world(event.position), 12 * display.scale_m / display.radius)
+			_pressed = false
+	elif event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP: _zoom(0.5)
+			MOUSE_BUTTON_WHEEL_DOWN: _zoom(2.0)
 
 func _tune(band: int) -> void:
 	tablet.refresh()
@@ -341,13 +291,13 @@ func _signal_rows(f: Dictionary) -> String:
 	var lines := PackedStringArray()
 	for ray in f.rays:
 		var bearing := posmod(roundi(rad_to_deg(ray.angle)), 360)
-		var level := clampi(roundi(ray.level * 10), 1, 10)
-		var meter := "█".repeat(level) + "░".repeat(10 - level)
+		var level := clampi(roundi(ray.level * 8), 1, 8)
+		var meter := "█".repeat(level) + "░".repeat(8 - level)
 		var distance := "  --"
 		if ray.fix.is_finite():
 			distance = "~%4d m" % snappedf(f.origin.distance_to(ray.fix), 10.0)
-		if ray.overload: meter = " OVERLOAD "
-		lines.append("%02d   %03d° ±%02d°   %s   %s" % [ray.band, bearing, ceili(rad_to_deg(ray.spread) - 0.00001), meter, distance])
+		if ray.overload: meter = "OVERLOAD"
+		lines.append("%02d  %03d° ±%02d°  %s %7s" % [ray.band, bearing, ceili(rad_to_deg(ray.spread) - 0.00001), meter, distance])
 	lines.sort()
 	return "\n".join(lines) if not lines.is_empty() else "No signal at current settings"
 
@@ -356,7 +306,7 @@ func _refresh(first := false) -> void:
 	if first or display.live != tablet.live: _highlight()
 	display.show_frame(f, tablet.live)
 	spectrum.show_frame(f, tablet.live)
-	if _map_page.visible: _refresh_map(f)
+	_refresh_scanner()
 	var state := "UNPAIRED" if tablet.record.vehicle.is_empty() else "LINK LOST"
 	if is_instance_valid(tablet.receiver):
 		state = "ACQUIRING" if tablet.receiver.powered else "NO POWER"
@@ -397,23 +347,22 @@ func _update_legend() -> void:
 		_legend.text = "CH %02d    [Click] %s" % [display.preview, mode]
 		return
 	var cursor := display.get_local_mouse_position()
-	if cursor.distance_to(display.center) <= display.radius:
+	if Rect2(Vector2.ZERO, display.size).has_point(cursor):
 		for fix in f.fixes:
-			var point := display._project(fix.point)
-			if point.distance_to(display.center) <= display.radius and cursor.distance_to(point) < 13:
+			if cursor.distance_to(display._project(fix.point)) < 13:
 				_legend.text = ("Visited   " if fix.visited else "Fix ±%d m   " % ceili(fix.radius)) + fix.stamp
 				return
-		if tablet.live:
-			var offset := cursor - display.center
-			var angle := posmod(roundi(rad_to_deg(Vector2.UP.angle_to(offset))), 360)
-			_legend.text = "%03d°   %4d m    [Click] Pin / clear" % [angle, offset.length() * display.scale_m / display.radius]
-			return
+		var d := cursor - display.center
+		var angle := posmod(roundi(rad_to_deg(Vector2.UP.angle_to(d))), 360)
+		var point := display.to_world(cursor)
+		_legend.text = "%03d°   %4d m from RV%s" % [angle, d.length() * display.scale_m / display.radius, display.ground.elevation(point)]
+		return
 	if f.channel and not f.regions.is_empty():
 		var region: Dictionary = f.regions[0]
 		var bound := "Range unknown" if region.count == 1 else "Within ~%d m" % ceili(region.radius)
-		_legend.text = "CH %02d   %02d logged   %s   Amber area" % [f.channel, region.count, bound]
+		_legend.text = "CH %02d   %02d logged   %s" % [f.channel, region.count, bound]
 		return
-	_legend.text = "Green  Live    Amber  Logged    ○ History    + Pin"
+	_legend.text = "Middle drag to pan   ·   Home to center"
 
 func _process(delta: float) -> void:
 	if _closing: return
@@ -428,17 +377,7 @@ func _process(delta: float) -> void:
 	if _link_poll <= 0 or not is_same(display.frame, tablet.record.frame) or display.live != tablet.live:
 		_link_poll = 0.2
 		_refresh()
-	if _map_page.visible:
-		_cursor.text = "No receiver data"
-		if not chart.frame.is_empty():
-			_cursor.text = "Arrows / middle drag to pan    Click to pin"
-			var mouse := chart.get_local_mouse_position()
-			if Rect2(Vector2.ZERO, chart.size).has_point(mouse):
-				var point := chart.to_world(mouse)
-				var d: Vector2 = point - chart.frame.origin
-				var angle := posmod(roundi(rad_to_deg(Vector2.UP.angle_to(d))), 360)
-				_cursor.text = "%03d°   %4d m from RV%s" % [angle, d.length(), chart.elevation(point)]
-	else: _update_legend()
+	_update_legend()
 
 func _input(event: InputEvent) -> void:
 	if _closing: return
@@ -447,25 +386,10 @@ func _input(event: InputEvent) -> void:
 		close()
 		return
 	if not event is InputEventKey or not event.pressed: return
-	if _map_page.visible:
-		var handled := true
-		match event.keycode:
-			KEY_ENTER, KEY_KP_ENTER:
-				if not event.echo: _scan_ground()
-			KEY_UP: chart.pan(Vector2.UP)
-			KEY_DOWN: chart.pan(Vector2.DOWN)
-			KEY_LEFT: chart.pan(Vector2.LEFT)
-			KEY_RIGHT: chart.pan(Vector2.RIGHT)
-			KEY_HOME: _center_chart()
-			KEY_1, KEY_2, KEY_3:
-				if not event.echo: _toggle_layer(event.keycode - KEY_1)
-			_: handled = false
-		if handled:
-			get_viewport().set_input_as_handled()
-			return
 	match event.keycode:
-		KEY_M:
-			if not event.echo: _switch_page()
+		KEY_S:
+			if not event.echo: _scan_ground()
+		KEY_HOME: _center_chart()
 		KEY_ENTER, KEY_KP_ENTER:
 			if not event.echo: _log_bearing()
 		KEY_UP: _select(_selected - 1)
