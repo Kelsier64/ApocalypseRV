@@ -59,6 +59,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 - Charging starts at or below the threshold and normally continues to full charge. Turning off charging, stopping the engine, or losing the usable battery clears the charging state. At the fuel reserve, generation pauses while the engine continues its normal fuel use.
 - The engine can still be started even when the battery is empty. Starting the engine does not require electricity.
 - Newly made batteries are empty and need to be charged by the engine when installed on a vehicle.
+- Batteries placed as world loot start partly charged. `Battery.apply_found_state` seeds the roll from the spawn identity: `found_full_chance` of them are full, the rest hold a share of capacity within `found_charge_share`. The bunker jackpot keeps its full Large Capacity Battery. Starting and workshop batteries are placed outside the loot spawners and stay full.
 
 ### Materials
 

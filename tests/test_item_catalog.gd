@@ -31,12 +31,48 @@ func run() -> void:
 	_check_loot(items)
 	_check_scrap_signatures(items)
 	_check_loot_tables(items)
+	_check_found_batteries()
 	_check_catalog_markdown(items)
 	if failures.is_empty():
 		print("PASS: Item catalog (%d item scenes, %d recipes)" % [items.size(), RecipeCatalog.all().size()])
 	else:
 		for message in failures: push_error("FAIL: " + message)
 	quit(0 if failures.is_empty() else 1)
+
+func _check_found_batteries() -> void:
+	for path in ["res://props/battery.tscn", "res://props/battery_large.tscn"]:
+		var battery: Item = load(path).instantiate()
+		root.add_child(battery)
+		var capacity: float = battery.battery.capacity
+		check(is_equal_approx(battery.battery.charge, capacity), "A battery outside world loot starts full: " + path)
+		var full := 0
+		var total := 200
+		for i in total:
+			var identity := "found-check:%d" % i
+			battery.apply_found_state(identity)
+			var share: float = battery.battery.charge / capacity
+			battery.apply_found_state(identity)
+			check(is_equal_approx(battery.battery.charge / capacity, share), "Found charge repeats for one identity: " + path)
+			if is_equal_approx(share, 1.0): full += 1
+			else: check(share >= battery.found_charge_share.x - 0.0001 and share <= battery.found_charge_share.y + 0.0001, "Found charge stays in its share range: " + path)
+		check(full > 0 and full < total / 2, "Found batteries are mostly drained with a few full ones: %s (%d/%d full)" % [path, full, total])
+		battery.free()
+	# World loot points apply the found state through the real spawn path.
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var point := PoiLootPoint.new()
+	point.spawn_chance = 1.0
+	point.candidates = [load("res://props/battery.tscn")]
+	holder.add_child(point)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var spawned: Item = WalkInSites._spawn_loot(point, rng, holder, "found-check:spawn")
+	var reference: Item = load("res://props/battery.tscn").instantiate()
+	root.add_child(reference)
+	reference.apply_found_state("found-check:spawn")
+	check(spawned != null and is_equal_approx(spawned.battery.charge, reference.battery.charge), "Loot point batteries use the found charge")
+	reference.free()
+	holder.free()
 
 func _check_catalog_markdown(items: Dictionary) -> void:
 	var generated := ITEM_INDEX.markdown(items)

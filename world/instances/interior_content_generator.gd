@@ -81,7 +81,7 @@ static func eligible_rooms(layout: Dictionary, profile: InteriorProfile) -> Arra
 
 func _place_jackpot(content: Dictionary, rooms: Array[int]) -> bool:
 	if rooms.is_empty(): return true
-	var item := _place_item(_rules.jackpot.roll(_loot), _prefix + "cargo", rooms, true)
+	var item := _place_item(_rules.jackpot.roll(_loot), _prefix + "cargo", rooms, true, false)
 	if item == null: return false
 	if item is OilBarrel:
 		var fuel: Vector2 = item.scrap_yields[ItemNames.UNREFINED_FUEL]
@@ -121,7 +121,8 @@ func _place_band(band: int, rooms: Array) -> void:
 		_place_item(_rules.loot_tables[band].roll(_loot), _prefix + "band:%d:supply:%d" % [band, slot], order)
 
 
-func _place_item(scene: PackedScene, identity: String, rooms: Array, floor_only := false) -> Item:
+## The jackpot keeps its authored state (a full Large Capacity Battery); other loot is found used.
+func _place_item(scene: PackedScene, identity: String, rooms: Array, floor_only := false, found := true) -> Item:
 	var item := scene.instantiate() as Item
 	var large := item.definition.is_large if item.definition != null else item.is_large
 	var allow_furniture := not floor_only and not large and scene.resource_path not in ScavengeLoot.BULKY_SALVAGE
@@ -133,6 +134,7 @@ func _place_item(scene: PackedScene, identity: String, rooms: Array, floor_only 
 		var state := item.capture_item_state()
 		ItemState.set_identity(state, identity)
 		item.restore_item_state(state)
+		if found: item.apply_found_state(identity)
 		item.global_transform = pose
 		item.set_meta(&"initial_content_room", str(_inside.layout.rooms[index].id))
 		_placement.reserve(pose, item.get_placement_bounds())

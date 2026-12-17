@@ -117,6 +117,11 @@ func restore_item_state(state: Dictionary) -> void:
 	if not state.get("recycle_result", {}).is_empty(): set_meta("recycle_result", state.recycle_result.duplicate(true))
 	restore_service_state(state.get("service", {}))
 
+## World loot spawners call this once on each item they place. identity is the
+## stable spawn key, so the same seed always yields the same found state.
+func apply_found_state(_identity: String) -> void:
+	pass
+
 func capture_service_state() -> Dictionary:
 	return {}
 
