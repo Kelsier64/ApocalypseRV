@@ -29,7 +29,6 @@ var _pan_pixels := 0.0
 var frame := {}
 var live := false
 var expanded := false
-var relief := false
 var scale_m := 330.0
 var center := Vector2.ZERO
 var radius := 1.0
@@ -83,7 +82,6 @@ func _layout_plot() -> void:
 func _update_ground() -> void:
 	_origin = frame.get("origin", Vector2.ZERO)
 	ground.show_ground(frame.get("terrain", {}), _origin + offset, scale_m / radius)
-	if expanded: ground.set_relief(relief, _origin)
 	if not expanded:
 		ground.rotation = -float(frame.get("heading", 0.0))
 		ground.position = center - ground.pivot_offset
@@ -96,10 +94,6 @@ func follow_rv(at: Vector2, heading: float) -> void:
 	ground.rotation = -heading
 	ground.position = _project(ground.centre) - ground.pivot_offset
 	queue_redraw()
-
-func set_relief(on: bool) -> void:
-	relief = on
-	_update_ground()
 
 func center_on_rv() -> void:
 	set_view(Vector2.ZERO, scale_m)
