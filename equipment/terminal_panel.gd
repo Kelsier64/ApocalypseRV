@@ -27,8 +27,7 @@ func _draw() -> void:
 	var top := title + "─".repeat(maxi(0, columns - title.length() - end.length())) + end
 	draw_string(font, Vector2(0, font.get_ascent(font_size)), top, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, RVTerminalTheme.DIM)
 	draw_string(font, Vector2(0, size.y - font.get_descent(font_size)), "└" + "─".repeat(columns - 2) + "┘", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, RVTerminalTheme.DIM)
-	var y := height + font.get_ascent(font_size)
-	while y < size.y - height:
-		draw_string(font, Vector2(0, y), "│", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, RVTerminalTheme.DIM)
-		draw_string(font, Vector2((columns - 1) * cell, y), "│", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, RVTerminalTheme.DIM)
-		y += height
+	# Panel heights need not be whole rows. Join the corner glyphs across partial rows too.
+	var inset := height * 0.75
+	for x in [cell * 0.5, (columns - 0.5) * cell]:
+		draw_line(Vector2(x, inset), Vector2(x, size.y - inset), RVTerminalTheme.DIM, 1.0, true)
