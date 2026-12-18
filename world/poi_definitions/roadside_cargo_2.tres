@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_iiki4")
 definition_id = &"roadside_cargo_2"
+barrel_decoy = true
 display_name = "LOST FREIGHT"
 kind = 1
 scene_path = "res://world/roadside_pois/cargo_2.tscn"

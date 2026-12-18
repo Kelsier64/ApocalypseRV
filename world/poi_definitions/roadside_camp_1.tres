@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_7jntv")
 definition_id = &"roadside_camp_1"
+access_modes = 14
 display_name = "ABANDONED CAMP"
 kind = 1
 scene_path = "res://world/roadside_pois/camp_1.tscn"

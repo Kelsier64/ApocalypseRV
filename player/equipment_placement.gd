@@ -195,14 +195,17 @@ func update_ghost(player: CharacterBody3D) -> void:
 			hit_node = hit_node.get_parent()
 
 		var horizontal_surface := absf(normal.dot(up_ref)) > 0.5
-		if equip is RVLadder:
+		if equip is RecoveryWinch and not horizontal_surface and placement_mode == PlacementMode.SURFACE:
+			# Seat the back of the housing on a wall so the hook faces out.
+			base_basis = Basis.looking_at(normal, up_ref)
+		elif equip is RVLadder:
 			# Both modes keep the ladder plane parallel to the actual wall.
 			# Local -Z mounts against it, and +Z faces the climber.
 			if absf(normal.dot(up_ref)) < 0.95:
 				base_basis = Basis.looking_at(-normal, up_ref)
 			else:
 				base_basis = Basis.IDENTITY
-		elif equip is TrainingTerminal and (placement_mode == PlacementMode.SURFACE or not horizontal_surface):
+		elif (equip is TrainingTerminal or equip is SurveyTablet) and (placement_mode == PlacementMode.SURFACE or not horizontal_surface):
 			# Keep the mounting plate (-Z) flush and the display (+Z) readable.
 			var screen_up := up_ref.slide(normal)
 			if horizontal_surface:

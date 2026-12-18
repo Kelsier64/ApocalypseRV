@@ -41,8 +41,10 @@ The saved fields are based on `Checkpoint.capture_world` and `VehicleSnapshot.ca
 
 - **Player** includes transform, inventory and selected slot, health, stamina and exhaustion, crouch, body state, hunger, and SAN.
 - **Vehicle** includes transform and linear and angular velocities, engine and gear, handbrake, fuel and capacity, materials and storage capacities, stored items, headlights and comfort settings, charging settings and state, service hatch, rear ramp, structure slots, four wheel slots, and mounted equipment.
-- **World** includes seed and generation profile, active and generated bands, generated giant segments, actors, dormant items, destroyed trees, outdoor sites, saved POI interiors, rear wreck layout, route pressure, clock, and weather.
+- **World** includes seed and generation profile, active and populated chunk keys, generated giant segments, actors, dormant items, destroyed trees, outdoor sites, saved POI interiors, rear wreck layout, route pressure, clock, and weather.
 - **Opening** includes the departure phase, bay gates, and tutorial progress, including the stage-entry snapshot when available.
+
+The active window (`chunk_keys`), first-visit ledger (`generated_keys`) and dormant item dictionary use signed column and row pairs. Production validates column zero, bounded rows and unique keys. The same validation applies to nested tutorial snapshots. A loaded preview can be absent from the populated ledger and keeps its ordinary actors deferred.
 
 Destroyed structure slots and empty engine slots stay empty after loading.
 

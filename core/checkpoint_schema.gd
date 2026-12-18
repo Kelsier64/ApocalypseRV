@@ -29,7 +29,7 @@ static func bounded(value: Variant, depth := 0, budget: Array = [MAX_ENTRIES]) -
 		for key in value:
 			if value is Dictionary:
 				# GDScript dot assignment also creates StringName keys.
-				if not key is String and not key is StringName and not key is int: return false
+				if not key is String and not key is StringName and not key is int and not key is Vector2i: return false
 				if not bounded(value[key], depth + 1, budget): return false
 			elif not bounded(key, depth + 1, budget): return false
 	return true

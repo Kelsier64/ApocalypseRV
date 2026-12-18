@@ -11,7 +11,11 @@ func spawn_site(site: Dictionary, parent_node: Node3D, include_visuals: bool = t
 		push_warning("Unknown POI placement: " + placement)
 		return null
 	var mode := PoiDefinition.Placement.OFF_ROAD if placement == "off_road" else PoiDefinition.Placement.ROADSIDE
-	if not definition.supports_placement(mode):
+	if site.has("plan"):
+		if not (definition.access_modes & site.plan.access):
+			push_warning("Invalid open-world access for " + str(definition.definition_id))
+			return null
+	elif not definition.supports_placement(mode):
 		push_warning("POI does not support placement: " + str(definition.definition_id))
 		return null
 	var errors := definition.validate()

@@ -63,9 +63,24 @@ func interact_hold(player: Node3D) -> void:
 	if rv.has_method("set_driving_state"):
 		rv.set_driving_state(true, player)
 
+func _survey_tablet() -> SurveyTablet:
+	if current_driver.held_item_node is SurveyTablet: return current_driver.held_item_node
+	var rv := get_connected_rv() as Chassis
+	if not rv: return null
+	for device in rv.get_equipment():
+		if device is SurveyTablet and device.mount_support == self and device.can_operate():
+			return device
+	return null
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not current_driver or current_driver.is_grabbed() or not current_driver.can_drive() or current_driver.is_gameplay_input_blocked():
 		return
+	if event.is_action_pressed("use_held_item"):
+		var tablet := _survey_tablet()
+		if tablet:
+			tablet.open_panel(current_driver)
+			get_viewport().set_input_as_handled()
+			return
 	if current_driver.handle_hotbar_input(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -77,6 +92,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		seat_camera.rotation.x -= event.relative.y * sensitivity * y_direction
 		seat_camera.rotation.x = clamp(seat_camera.rotation.x, deg_to_rad(-80), deg_to_rad(80))
 		seat_camera.rotation.y = clamp(seat_camera.rotation.y, deg_to_rad(-120), deg_to_rad(120))
+
+	if event.is_action("interact") or event.is_action("place_equipment"):
+		var vehicle := get_connected_rv() as Chassis
+		if vehicle and vehicle.winch and vehicle.winch.driver_input(event, self):
+			get_viewport().set_input_as_handled()
+			return
 
 	# Only fresh presses can trigger a drive action; skip the RV lookup otherwise.
 	if event.is_pressed() and not event.is_echo():

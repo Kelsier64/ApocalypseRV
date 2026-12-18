@@ -13,7 +13,7 @@ func run() -> void:
 	current_scene = world
 	var generator := GENERATOR.new()
 	generator.world_seed = 42
-	generator.restore_bands.assign([0, 1])
+	generator.restore_keys.assign(ChunkLayout.highway([0, 1]))
 	generator.restoring_entities = true
 	world.add_child(generator)
 	if not await WAIT.generator_idle(self, generator):

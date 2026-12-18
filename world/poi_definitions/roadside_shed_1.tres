@@ -5,6 +5,8 @@
 [resource]
 script = ExtResource("1_tdxvg")
 definition_id = &"roadside_shed_1"
+access_modes = 14
+barrel_decoy = true
 display_name = "MAINTENANCE"
 kind = 1
 scene_path = "res://world/roadside_pois/shed_1.tscn"

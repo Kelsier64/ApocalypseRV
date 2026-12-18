@@ -39,8 +39,8 @@ static func court_distance(point: Vector3, site: Dictionary) -> float:
 
 ## The live floor probes can touch either side of a band seam. Keep those
 ## bands available even when the site is at the edge of the streaming window.
-static func salvage_support_bands(building: Node3D, length: float) -> Array[int]:
-	var bands: Array[int] = []
+static func salvage_support_keys(building: Node3D, layout: ChunkLayout, profile: WorldProfile) -> Array[Vector2i]:
+	var keys: Array[Vector2i] = []
 	for marker in building.find_children("*", "Marker3D", true, false):
 		if not marker is PoiLootPoint or not marker.large_salvage_floor_offset.is_finite(): continue
 		var floor_pose: Transform3D = marker.global_transform.translated_local(marker.large_salvage_floor_offset)
@@ -52,9 +52,9 @@ static func salvage_support_bands(building: Node3D, length: float) -> Array[int]
 				_bulky_bounds = _bulky_bounds.merge(cargo.get_placement_bounds())
 				cargo.free()
 		var bounds := floor_pose * _bulky_bounds
-		for band in range(floori(-bounds.end.z / length), floori(-bounds.position.z / length) + 1):
-			if band not in bands: bands.append(band)
-	return bands
+		for key in layout.covering(bounds, profile):
+			if key not in keys: keys.append(key)
+	return keys
 
 static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 	var container := WorldEntities.get_container(generator)
@@ -73,21 +73,21 @@ static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 		if child.get_meta("poi_id", "") == site.id: building = child
 	if building == null: return
 	var starter_site := OpeningSiteContent.populate(building, container, definition.definition_id)
-	var barrel_site: bool = _barrel_site(definition)
+	var barrel_site: bool = definition.barrel_decoy
 	if barrel_site: _spawn_barrel_decoy(building, container, site.id)
 	var offroad: bool = site.get("placement", "roadside") == "off_road"
 	var loot_domain := "offroad_loot" if offroad else ("minor_loot" if site.get("minor", false) else "walk_in_loot")
-	if definition.definition_id in [&"mile_end", &"orbit_plaza"]: loot_domain = str(definition.definition_id) + "_loot"
-	var rng: RandomNumberGenerator = generator.field.rng_for(site.index, loot_domain)
+	if not definition.content_domain.is_empty(): loot_domain = definition.content_domain + "_loot"
+	var rng: RandomNumberGenerator = _content_rng(generator, site, loot_domain)
 	for point in building.find_children("*", "Marker3D", true, false):
 		if starter_site: continue
 		if not point is PoiLootPoint: continue
 		_spawn_loot(point, rng, container, "outdoor:%s:%s" % [site.id, building.get_path_to(point)])
 	if barrel_site and definition.enemy_count_range.y > 0:
 		var domain := "offroad" if offroad else "minor"
-		if definition.definition_id in [&"mile_end", &"orbit_plaza"]: domain = str(definition.definition_id)
-		var enemies: RandomNumberGenerator = generator.field.rng_for(site.index, domain + "_enemies")
-		var species: RandomNumberGenerator = generator.field.rng_for(site.index, domain + "_enemy_species")
+		if not definition.content_domain.is_empty(): domain = definition.content_domain
+		var enemies: RandomNumberGenerator = _content_rng(generator, site, domain + "_enemies")
+		var species: RandomNumberGenerator = _content_rng(generator, site, domain + "_enemy_species")
 		var points := building.get_node("EnemySpawns").get_children()
 		var count := enemies.randi_range(definition.enemy_count_range.x, definition.enemy_count_range.y)
 		for i in range(count):
@@ -148,9 +148,11 @@ static func _salvage_floor_pose(point: PoiLootPoint, bounds: AABB) -> Dictionary
 	query.collision_mask = 1
 	return {"transform": pose} if space.intersect_shape(query, 1).is_empty() else {}
 
-static func _barrel_site(definition: PoiDefinition) -> bool:
-	var id := str(definition.definition_id)
-	return id in ["mile_end", "orbit_plaza"] or id.begins_with("roadside_cargo_") or id.begins_with("roadside_shed_")
+static func _content_rng(generator: Node, site: Dictionary, domain: String) -> RandomNumberGenerator:
+	if site.has("plan"):
+		var version := SitePlan.LOOT_VERSION if domain.ends_with("_loot") else SitePlan.ENCOUNTER_VERSION
+		return site.plan.rng(domain, version)
+	return generator.field.rng_for(site.index, domain)
 
 static func _ground_position(building: Node3D, point: Vector3, actor: CollisionObject3D = null) -> Vector3:
 	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 2.0, point - Vector3.UP * 4.0, 1)
@@ -192,14 +194,14 @@ static func deactivate(generator: Node, site: Dictionary) -> void:
 
 static func validation_error(data: Dictionary) -> String:
 	var sites: Variant = data.get("outdoor_sites", {})
-	var bands: Variant = data.get("generated_bands", [])
-	if not data.has_all(["outdoor_sites", "generated_bands"]): return "outdoor_sites.missing"
+	var keys: Variant = data.get("generated_keys", [])
+	if not data.has_all(["outdoor_sites", "generated_keys"]): return "outdoor_sites.missing"
 	if not sites is Dictionary: return "outdoor_sites"
-	if not bands is Array: return "generated_bands"
+	if not keys is Array: return "generated_keys"
 	var seen := {}
-	for band in bands:
-		if not band is int or seen.has(band): return "generated_bands"
-		seen[band] = true
+	for key in keys:
+		if not ChunkLayout.valid_highway_key(key) or seen.has(key): return "generated_keys"
+		seen[key] = true
 	for id in sites:
 		var entry: Variant = sites[id]
 		if not id is String or not entry is Dictionary: return "outdoor_sites.id"

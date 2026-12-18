@@ -17,7 +17,7 @@ func run() -> void:
 		quit(1)
 		return
 	var data := {"seed": field.world_seed, "version": field.profile.generation_version,
-		"start": first, "end": last, "half_width": field.profile.terrain_half_width,
+		"start": first, "end": last, "chunk_length": field.profile.chunk_length, "half_width": field.profile.terrain_half_width,
 		"kinds": TerrainLandforms.KINDS, "tree_density": TerrainLandforms.TREE_DENSITY, "relief": [], "route": [], "rivers": [], "sites": [],
 		"short_wave": field.route.short_wave, "long_wave": field.route.long_wave}
 	# Five metres resolves the current 15 m structure cells. Use each segment's

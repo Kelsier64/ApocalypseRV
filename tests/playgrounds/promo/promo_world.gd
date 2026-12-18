@@ -137,7 +137,7 @@ func _set_streaming_window(point: Vector3) -> void:
 	var generator := $WorldGenerator
 	var profile: WorldProfile = generator.profile
 	var band := floori(-point.z / profile.chunk_length)
-	generator.restore_bands.assign(range(band - profile.chunks_behind, band + profile.chunks_ahead + 1))
+	generator.restore_keys.assign(ChunkLayout.highway(range(band - profile.chunks_behind, band + profile.chunks_ahead + 1)))
 
 func _reserve_giant_segments(distance: float) -> void:
 	var segments: Array[int] = $WorldGenerator.generated_giant_segments
@@ -221,7 +221,7 @@ func _settle_player() -> bool:
 
 func _terrain_ready(generator: Node) -> bool:
 	if not super._terrain_ready(generator): return false
-	return generator.restore_bands.all(func(band): return generator.active_chunks.any(func(entry): return entry.index == band))
+	return generator.restore_keys.all(func(band): return generator.active_chunks.any(func(entry): return entry.key == band))
 
 func find_bunker_lane(interior: PoiInterior) -> bool:
 	var rng := RandomNumberGenerator.new()

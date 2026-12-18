@@ -196,7 +196,7 @@ static func _check_build_and_persistence(tree: SceneTree, world: Node3D, field: 
 	for actor: Dictionary in saved.actors:
 		if actor.kind == "item" and actor.state.id == identity: captured = true
 	check.call(not saved.loaded and captured, "Off-road unload captures a player-dropped Item through existing spatial ownership")
-	check.call(WalkInSites.validation_error({"outdoor_sites": host.outdoor_sites, "generated_bands": [chunk.band]}).is_empty(), "Off-road dormant content satisfies the checkpoint schema: " + str(site.definition_id))
+	check.call(WalkInSites.validation_error({"outdoor_sites": host.outdoor_sites, "generated_keys": [chunk.key]}).is_empty(), "Off-road dormant content satisfies the checkpoint schema: " + str(site.definition_id))
 	WalkInSites.activate(host, site, chunk)
 	var restored := 0
 	for actor in container.get_children():

@@ -45,6 +45,8 @@ static func rejection_reason(equipment: Item, target: Node3D, pose: Transform3D,
 		return "Moving door leaves, ramps, and service areas cannot support equipment. Choose a fixed surface."
 	var rv := RVConnection.resolve(target)
 	var up := rv.global_basis.y.normalized() if rv else Vector3.UP
+	if equipment is SurveyAntenna and not SurveyAntenna.on_roof(target, pose):
+		return "Mount the antenna upright on top of the RV roof"
 	if equipment is RVLadder:
 		var normal := Vector3.ZERO
 		if surface_normal is Vector3 and contact is Vector3:

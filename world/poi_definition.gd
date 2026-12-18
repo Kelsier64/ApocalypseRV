@@ -4,6 +4,19 @@ class_name PoiDefinition
 ## Immutable authoring data. Site instances, loot and save state belong to world owners.
 enum Kind { INSTANCE_ENTRANCE, WALK_IN }
 enum Placement { ROADSIDE = 1, OFF_ROAD = 2 }
+## Independent of the v20 highway pools. Access values double as mask bits.
+enum Role { ANCHOR, SUPPLY, DEEP, SCAVENGE }
+enum Access { FIXED = 1, ROADSIDE = 2, SPUR = 4, WILD = 8 }
+enum Exterior { STATIC, FUEL, RELAY }
+@export var role := Role.SCAVENGE
+@export_flags("Fixed", "Roadside", "Spur", "Wild") var access_modes := 6
+@export_range(0, 100) var weight := 1.0
+@export var region_tags := PackedStringArray()
+@export var terrain_tags := PackedStringArray()
+@export var biome_tags := PackedStringArray()
+@export var exterior := Exterior.STATIC
+@export var barrel_decoy := false
+@export var content_domain := ""
 @export var definition_id: StringName
 @export var display_name: String
 @export var kind: Kind = Kind.INSTANCE_ENTRANCE
@@ -31,6 +44,8 @@ func validate() -> PackedStringArray:
 	if definition_id.is_empty(): errors.append("Missing definition ID")
 	if display_name.is_empty(): errors.append("Missing display name")
 	if kind not in [Kind.INSTANCE_ENTRANCE, Kind.WALK_IN]: errors.append("Unknown POI kind")
+	if access_modes <= 0 or access_modes & ~15 or not is_finite(weight) or weight < 0:
+		errors.append("Invalid open world access or weight")
 	if placement_modes <= 0 or (placement_modes & ~3) != 0: errors.append("Invalid placement modes")
 	if content_version < 1: errors.append("Content version must be positive")
 	if enemy_count_range.x < 0 or enemy_count_range.y < enemy_count_range.x or enemy_count_range.y > 2:

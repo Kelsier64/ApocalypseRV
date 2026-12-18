@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+
+[ext_resource type="Script" path="res://core/item_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+type_id = "survey_antenna"
+display_name = "Survey Antenna"
+weight = 6.0
+health = 100.0
+is_large = true
+requires_rv_connection = true
+scrap_yields = {"Metal Parts": Vector2(1, 1), "Electronic Scrap": Vector2(1, 1)}

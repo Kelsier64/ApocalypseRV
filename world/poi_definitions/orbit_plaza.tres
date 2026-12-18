@@ -5,6 +5,10 @@
 [resource]
 script = ExtResource("1")
 definition_id = &"orbit_plaza"
+role = 1
+exterior = 1
+barrel_decoy = true
+content_domain = "orbit_plaza"
 display_name = "ORBIT TRAVEL PLAZA"
 kind = 1
 scene_path = "res://world/roadside_pois/orbit_plaza/plaza.tscn"

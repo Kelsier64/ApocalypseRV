@@ -5,6 +5,10 @@
 [resource]
 script = ExtResource("definition")
 definition_id = &"mile_end"
+role = 1
+exterior = 1
+barrel_decoy = true
+content_domain = "mile_end"
 display_name = "MILE END MOTOR FUEL"
 kind = 1
 scene_path = "res://world/roadside_pois/mile_end/station.tscn"

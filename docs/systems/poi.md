@@ -47,7 +47,7 @@ After each marker's spawn check, its table draws from common, uncommon, and rare
 
 | Site | Typical contents | Rare finds |
 |---|---|---|
-| Wreck | Brake drums, mufflers, damaged vehicle parts, tire patches and flares | Engine Repair Kit |
+| Wreck | Brake drums, mufflers, damaged vehicle parts, tire patches and flares | Engine Repair Kit or Winch |
 | Camp | Food, household salvage, Propane Tank, Bandage, lightstick and Battery | Flashlight, Painkillers |
 | Checkpoint | Pistol Ammo, radios, field phones, empty ammo crates, Gas Mask, ration and flare | Pistol, Military Radio Pack, First Aid Kit |
 | Shed | Wire, household and vehicle salvage, Wheel, Duct Tape, Tire Patch Kit and Plastic Water Drum | Recovery Jack |
@@ -89,7 +89,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 | Depth | Tier weights (common/uncommon/rare) | Typical contents |
 |---|---|---|
 | Shallow | 85/14/1 | Scrap, empty ammo crates, Gas Mask and military rations |
-| Mid | 72/26/2 | Chemical and electronic salvage, Bandage, portable lights, Pistol Ammo, Battery and Gasoline Can |
+| Mid | 72/26/2 | Chemical and electronic salvage, Bandage, portable lights, Pistol Ammo, Battery and Gasoline Can. Rare finds include the Winch. |
 | Deep | 67/30/3 | Electronics, including the Military Radio Pack and Circuit Board Rack, plus First Aid Kit. Pistol and Painkillers share the rare tier. |
 - **Supply crates.** Bunkers and Megashelters generate loose supplies. The standalone crate and its hold-E interaction remain available for the trailer.
 - **Monsters.** Bunker size gives one to four independent encounter rolls. Only the entry is excluded from the room draw. Shallow, mid and deep odds are 20%, 35% and 50%. The corresponding Black Apparition / Barrel Man / Raker weights are 70/20/10, 40/25/35 and 15/20/65. A successful roll searches for a valid spawn of the selected species. Black Apparitions and Rakers start in dark rooms, away from doors. Barrel Man takes the middle slot of a real drum row. If no row in the rolled band fits, the roll selects another species. Bunker apparitions start on the map and use the existing gaze and light triggers.

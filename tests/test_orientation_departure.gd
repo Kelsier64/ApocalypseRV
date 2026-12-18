@@ -3,6 +3,16 @@ extends "res://tests/support/orientation_journey.gd"
 ## sensor exit. Only negative clearance probes reposition actors temporarily.
 
 func initial_state() -> bool:
+	if not check(await WAIT.until(self, tutorial.can_restart, 10000, true), "Workshop takes a restart snapshot"): return false
+	var keys: Array = tutorial.entry_snapshot.chunk_keys.duplicate()
+	var targets: Dictionary = workshop.targets.duplicate()
+	if not check(await tutorial.restart_stage(), "Restart the current tutorial stage"): return false
+	if not await rebind_world(): return false
+	vehicle.set_physics_process(false)
+	check(world.get_node("WorldGenerator").restore_keys == keys and workshop.targets == targets,
+		"Stage restart preserves the loaded grid and workshop item identities")
+	for identity in spare_salvage_ids:
+		if not check(workshop.by_id(identity) != null, "Restart retains each additional salvage item"): return false
 	_check_repair_target_variation()
 	var scenes := {
 		"scrap_a": "res://props/scavenge_loot/copper_wire_spool.tscn",
@@ -184,8 +194,8 @@ func completion_check() -> bool:
 func _check_shelter_streaming() -> void:
 	var generator: Node = world.get_node("WorldGenerator")
 	for entry in generator.active_chunks:
-		if entry.index != 0: continue
-		generator.retire_band(entry)
+		if entry.key.y != 0: continue
+		generator.retire_chunk(entry)
 		break
 	if not check(run_owner.shelter == null and run_owner.gate == null, "Retiring the opening band clears its shelter and gate bindings before freeing them"): return
 	if not check(await WAIT.until(self, func(): return is_instance_valid(run_owner.shelter)), "Streaming the opening band back binds its replacement shelter"): return

@@ -55,6 +55,7 @@ static func scene_for_site(site: Dictionary) -> PackedScene:
 
 ## Build the same exterior for live physics and neighbouring navigation geometry.
 static func instantiate_site(site: Dictionary, include_visuals := true) -> Node3D:
+	var definition_data := definition_for_site(site)
 	var scene := scene_for_site(site)
 	if scene == null: return null
 	var instance := scene.instantiate()
@@ -62,9 +63,9 @@ static func instantiate_site(site: Dictionary, include_visuals := true) -> Node3
 	if building == null:
 		instance.free()
 		return null
-	if site.get("definition_id", "") in ["mile_end", "orbit_plaza"]:
+	if definition_data.exterior == PoiDefinition.Exterior.FUEL:
 		building.configure(int(site.seed), include_visuals)
-	elif site.get("definition_id", "") == "modular_megashelter":
+	elif definition_data.exterior == PoiDefinition.Exterior.RELAY:
 		var plan: Dictionary = site.get("exterior_plan", {})
 		if plan.is_empty(): plan = MegashelterPlan.generate(int(site.seed))
 		building.call("configure_exterior", plan, include_visuals)

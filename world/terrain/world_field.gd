@@ -63,16 +63,8 @@ func merge_surface_plans(other: WorldField) -> void:
 	landforms.merge_surface_plans(other.landforms)
 	features.merge_surface_plans(other.features)
 
-func region_weights(x: float, z: float) -> Vector3:
-	var distance := maxf(0.0, -z + macro.get_noise_2d(x, z) * 90.0)
-	var index := floori(distance / profile.region_length)
-	var t := fposmod(distance, profile.region_length)
-	var weights := Vector3.ZERO
-	weights[posmod(index + world_seed, 3)] = 1.0
-	var blend := smoothstep(profile.region_length - profile.region_transition, profile.region_length, t)
-	weights *= 1.0 - blend
-	weights[posmod(index + world_seed + 1, 3)] += blend
-	return weights
+func surface_weights(sample: Dictionary) -> Vector2:
+	return landforms.material_weights(sample.appearance)
 
 func raw_height(x: float, z: float) -> float:
 	return landforms.height(x, z, road_query(x, z))
@@ -128,6 +120,12 @@ func stops_in_band(index: int) -> Array[Dictionary]:
 	return found
 
 ## All placement pools share one query; consumers never infer sites from stops.
+func scanner_field() -> WorldField:
+	return WorldField.new(world_seed, profile.duplicate(true))
+
+func sites_at_tile(key: Vector2i) -> Array[Dictionary]:
+	return sites_near_z(-(key.y + 0.5) * profile.chunk_length, 400)
+
 func sites_near_z(z: float, radius: float = 240.0) -> Array[Dictionary]:
 	# Terrain rows repeatedly ask the same longitudinal question for different X.
 	# Results are read-only, like stop(); bound the cache during long drives.
@@ -208,6 +206,7 @@ func megashelter_site(row: int) -> Dictionary:
 	return _megashelter_sites[row]
 
 func court_distance(x: float, z: float, site: Dictionary) -> float:
+	if site.has("plan"): return site.plan.distance_to(Vector2(x, z))
 	var point := Vector3(x, site.frame.origin.y, z)
 	if site.get("placement", "roadside") == "off_road" or site.kind == "entrance":
 		return OffroadSites.court_distance(point, site)
@@ -269,11 +268,19 @@ func surface(x: float, z: float) -> Dictionary:
 		height = garage_surface.height
 		reserved = reserved or garage_surface.reserved
 	# `occupied` is reservation by anything except the bare carriageway margin.
-	var result := {"height": height, "reserved": reserved or road_margin, "occupied": reserved, "gravel": gravel, "road": road, "weights": region_weights(x, z), "water_height": water_height, "river_bank": river_bank, "track": track}
+	var result := {"height": height, "reserved": reserved or road_margin, "occupied": reserved, "gravel": gravel, "road": road, "water_height": water_height, "river_bank": river_bank, "track": track}
 	result.appearance = landforms.appearance_at(-z)
 	var a: Vector3 = result.appearance
 	result.moisture = lerpf(TerrainLandforms.MOISTURE[int(a.x)], TerrainLandforms.MOISTURE[int(a.y)], a.z)
 	return result
+
+static func _bank_height(height: float, distance: float, local: Vector3, bounds: AABB) -> float:
+	if distance <= 0.0: return 0.0
+	var half_width := bounds.size.x * 0.5
+	var half_depth := bounds.size.z * 0.5
+	var side_bank := (1.0 - smoothstep(4.0, 14.0, absf(absf(local.x - bounds.get_center().x) - half_width - 12.0))) * (1.0 - smoothstep(half_depth - 3.0, half_depth + 11.0, absf(local.z - bounds.get_center().z)))
+	var rear_bank := (1.0 - smoothstep(4.0, 15.0, absf(local.z - bounds.position.z + 10.0))) * (1.0 - smoothstep(half_width + 4.0, half_width + 20.0, absf(local.x - bounds.get_center().x)))
+	return lerpf(height, 5.0, maxf(side_bank, rear_bank) * smoothstep(0.0, 6.0, distance))
 
 ## Authored opening area: a level garage/forecourt with earth against its sides
 ## and rear. Applied after the shared road/spawn blending to keep its floor exact.
@@ -283,17 +290,8 @@ func _starting_shelter_surface(x: float, z: float, height: float) -> Dictionary:
 	var local: Vector3 = site.building.affine_inverse() * point
 	var distance := WalkInSites.court_distance(point, site)
 	var reserved := distance < 4.0
-	if distance <= 0.0:
-		height = 0.0
-	else:
-		# The garage is recessed into low banks; the open +Z frontage stays clear.
-		var bounds: AABB = POIConfig.definition(&"starting_shelter").building_bounds
-		var half_width := bounds.size.x * 0.5
-		var half_depth := bounds.size.z * 0.5
-		var side_bank := (1.0 - smoothstep(4.0, 14.0, absf(absf(local.x - bounds.get_center().x) - half_width - 12.0))) * (1.0 - smoothstep(half_depth - 3.0, half_depth + 11.0, absf(local.z - bounds.get_center().z)))
-		var rear_bank := (1.0 - smoothstep(4.0, 15.0, absf(local.z - bounds.position.z + 10.0))) * (1.0 - smoothstep(half_width + 4.0, half_width + 20.0, absf(local.x - bounds.get_center().x)))
-		var bank := maxf(side_bank, rear_bank) * smoothstep(0.0, 6.0, distance)
-		height = lerpf(height, 5.0, bank)
+	var bounds: AABB = POIConfig.definition(&"starting_shelter").building_bounds
+	height = _bank_height(height, distance, local, bounds)
 	# Concrete tops are authored at zero. Every grid vertex supporting a slab
 	# edge triangle must stay below it, including vertices outside its footprint.
 	# Keep a full grid cell of recessed backing, then blend over another cell.
@@ -326,14 +324,7 @@ func _orientation_shelter_surface(x: float, z: float, height: float) -> Dictiona
 		return {"height": height, "reserved": false}
 	var distance := WalkInSites.court_distance(point, site)
 	var reserved := distance < 4.0
-	if distance <= 0.0:
-		height = 0.0
-	else:
-		var half_width := bounds.size.x * 0.5
-		var half_depth := bounds.size.z * 0.5
-		var side_bank := (1.0 - smoothstep(4.0, 14.0, absf(absf(local.x - bounds.get_center().x) - half_width - 12.0))) * (1.0 - smoothstep(half_depth - 3.0, half_depth + 11.0, absf(local.z - bounds.get_center().z)))
-		var rear_bank := (1.0 - smoothstep(4.0, 15.0, absf(local.z - bounds.position.z + 10.0))) * (1.0 - smoothstep(half_width + 4.0, half_width + 20.0, absf(local.x - bounds.get_center().x)))
-		height = lerpf(height, 5.0, maxf(side_bank, rear_bank) * smoothstep(0.0, 6.0, distance))
+	height = _bank_height(height, distance, local, bounds)
 	# Recess the full authored corridor and apron, including a terrain cell
 	# outside their slab edges, so terrain triangles cannot cover the floor.
 	var rear_edge := -46.4

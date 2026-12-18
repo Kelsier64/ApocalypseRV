@@ -1,6 +1,6 @@
 extends Node
 ## Main-world checkpoint. Serialized Variants contain no objects or executable code.
-const VERSION := 8
+const VERSION := 9
 const PATH := "user://rv_checkpoint_v8.save"
 const WORLD_SCENE := "res://world/main_world.tscn"
 const ROUTE_PRESSURE = preload("res://world/deviation_pressure.gd")
@@ -104,7 +104,7 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 			_fail("motion", "monster", "Monster grab or execution is active")
 			return {}
 	# Actors are committed by navigation publication, after terrain building.
-	# Saving in that interval would persist generated_bands without its Rakers.
+	# Saving in that interval would persist generated_keys without its Rakers.
 	if generator.active_chunks.any(func(entry): return not entry.node.navigation_ready):
 		_fail("state")
 		return {}
@@ -138,14 +138,14 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 		vehicles.append(state)
 	var actors: Array[Dictionary] = []
 	_collect_actors(world, actors)
-	var bands: Array[int] = []
+	var chunk_keys: Array[Vector2i] = []
 	for chunk in generator.active_chunks:
-		bands.append(chunk.index)
+		chunk_keys.append(chunk.key)
 	var profile_data := {}
 	for property in generator.profile.get_property_list():
 		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not generator.profile.get(property.name) is Object:
 			profile_data[property.name] = generator.profile.get(property.name)
-	var data := {"generation_version": generator.profile.generation_version, "profile": profile_data, "version": VERSION, "seed": generator.world_seed, "bands": bands, "vehicles": vehicles,
+	var data := {"generation_version": generator.profile.generation_version, "profile": profile_data, "version": VERSION, "seed": generator.world_seed, "chunk_keys": chunk_keys, "vehicles": vehicles,
 		"actors": actors, "poi": manager.saved_instances.duplicate(true),
 		"player": {"transform": player.global_transform, "items": player.inventory.items.duplicate(true),
 		"slot": player.inventory.active_slot, "health": player.current_player_health,
@@ -155,7 +155,7 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 	data["outdoor_sites"] = generator.outdoor_sites.duplicate(true)
 	data["dormant_items"] = generator.dormant_items.duplicate(true)
 	data["destroyed_trees"] = generator.destroyed_trees.duplicate()
-	data["generated_bands"] = generator.generated_bands.duplicate()
+	data["generated_keys"] = generator.generated_keys.duplicate()
 	data["generated_giant_segments"] = generator.generated_giant_segments.duplicate()
 	# Keep the plan when its rear chunk is unloaded; returning must rebuild
 	# precisely the same wrecks rather than roll against a new actor footprint.
@@ -241,15 +241,15 @@ func validation_error(data: Dictionary) -> String:
 func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if not CheckpointSchema.bounded(data, 0, [CheckpointSchema.MAX_ENTRIES]): return "data.size/depth"
 	if not data.get("version") is int or data.version != VERSION: return "version"
-	if not data.has_all(["vehicles", "player", "actors", "seed", "bands", "poi", "profile", "generation_version", "generated_giant_segments", "route_pressure", "rear_wreck_layout", "world_id", "start_state", "clock", "weather", "dormant_items", "outdoor_sites", "destroyed_trees", "generated_bands"]): return "data.fields"
+	if not data.has_all(["vehicles", "player", "actors", "seed", "chunk_keys", "poi", "profile", "generation_version", "generated_giant_segments", "route_pressure", "rear_wreck_layout", "world_id", "start_state", "clock", "weather", "dormant_items", "outdoor_sites", "destroyed_trees", "generated_keys"]): return "data.fields"
 	if not data.vehicles is Array: return "vehicles"
 	if not data.actors is Array: return "actors"
 	if not data.player is Dictionary: return "player"
-	if not data.bands is Array or data.bands.is_empty() or data.bands.size() > 256: return "bands"
+	if not data.chunk_keys is Array or data.chunk_keys.is_empty() or data.chunk_keys.size() > 256: return "chunk_keys"
 	var seen := {}
-	for band in data.bands:
-		if not band is int or seen.has(band): return "bands"
-		seen[band] = true
+	for key in data.chunk_keys:
+		if not ChunkLayout.valid_highway_key(key) or seen.has(key): return "chunk_keys"
+		seen[key] = true
 	if not data.seed is int: return "seed"
 	if not data.profile is Dictionary: return "profile"
 	var profile_error := CheckpointSchema.profile_error(data.profile)
@@ -299,11 +299,11 @@ func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if not dormant is Dictionary: return "dormant_items"
 	var outdoor_graph: Array = data.actors.duplicate()
 	for vehicle in data.vehicles: outdoor_graph.append_array(vehicle.mounted_items)
-	for band in dormant:
-		if not band is int or not dormant[band] is Array: return "dormant_items.band"
-		for actor in dormant[band]:
+	for key in dormant:
+		if not ChunkLayout.valid_highway_key(key) or not dormant[key] is Array: return "dormant_items.key"
+		for actor in dormant[key]:
 			if not WorldActorSnapshot.validation_error(actor, "dormant_items.actor").is_empty() or actor.kind != "item": return "dormant_items.actor"
-		outdoor_graph.append_array(dormant[band])
+		outdoor_graph.append_array(dormant[key])
 	var graph_error := WorldActorSnapshot.graph_error(outdoor_graph)
 	if not graph_error.is_empty(): return graph_error
 	var outdoor_error := WalkInSites.validation_error(data)
@@ -414,12 +414,12 @@ func prepare_world(world: Node) -> void:
 	world.get_node("WorldGenerator").profile = profile
 	var start_run := world.get_node_or_null("StartRun")
 	if start_run != null: start_run.restore(pending.start_state)
-	world.get_node("WorldGenerator").restore_bands.assign(pending.bands)
+	world.get_node("WorldGenerator").restore_keys.assign(pending.chunk_keys)
 	world.get_node("WorldGenerator").restoring_entities = true
 	world.get_node("WorldGenerator").outdoor_sites = pending.outdoor_sites.duplicate(true)
 	world.get_node("WorldGenerator").dormant_items = pending.dormant_items.duplicate(true)
 	world.get_node("WorldGenerator").destroyed_trees = pending.destroyed_trees.duplicate()
-	world.get_node("WorldGenerator").generated_bands.assign(pending.generated_bands)
+	world.get_node("WorldGenerator").generated_keys.assign(pending.generated_keys)
 	world.get_node("WorldGenerator").generated_giant_segments.assign(pending.generated_giant_segments)
 	var generator := world.get_node("WorldGenerator")
 	generator.rear_wreck_layout = pending.rear_wreck_layout.duplicate(true)
@@ -471,7 +471,8 @@ func restore_world(world: Node) -> Dictionary:
 		if rv != container: WorldEntities.transfer(rv, world)
 	staging.free()
 	WorldActorSnapshot.restore_supports(data.actors, restored_actors, world)
-	for chunk in world.get_node("WorldGenerator").active_chunks: world.get_node("WorldGenerator").restore_dormant_items(chunk.index)
+	for chunk in world.get_node("WorldGenerator").active_chunks:
+		if not chunk.node.actors_deferred: world.get_node("WorldGenerator").restore_dormant_items(chunk.key)
 	world.get_node("PoiInstances").saved_instances = data.poi.duplicate(true)
 	world.get_node("Player").restore_checkpoint_state(data.player)
 	world.get_node("WorldGenerator").restoring_entities = false

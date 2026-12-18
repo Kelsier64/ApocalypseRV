@@ -50,7 +50,7 @@ func _enter_tree() -> void:
 	$WorldGenerator.world_seed = world_seed
 	$WorldGenerator.profile = profile
 	var band := floori(station / profile.chunk_length)
-	$WorldGenerator.restore_bands.assign(range(band - 2, band + 3))
+	$WorldGenerator.restore_keys.assign(ChunkLayout.highway(range(band - 2, band + 3)))
 	# The fixture world's starter items and RV belong to the unloaded origin.
 	for title in ["NewRv", "OilBarrel", "Scrap", "Scrap2", "Scrap3", "GasolineCan", "SpareBattery", "Flashlight"]:
 		var node := get_node_or_null(title)

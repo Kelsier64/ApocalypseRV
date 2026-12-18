@@ -25,6 +25,9 @@ var _repair_release_required := false
 var _recovery_message := ""
 var _recovery_message_time := 0.0
 var _lifting_jack: RecoveryJack
+var _winch: RecoveryWinch
+var _driver_panel: PanelContainer
+var _driver_hint: Label
 var _input_edges: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -71,6 +74,14 @@ func _ready() -> void:
 	box.add_child(action_progress)
 	repair_label = _label(box, 20)
 	panel.hide()
+	_driver_panel = PanelContainer.new()
+	_driver_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_driver_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_driver_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_driver_panel.position = Vector2(-380, -24)
+	layer.add_child(_driver_panel)
+	_driver_hint = _label(_driver_panel, 20)
+	_driver_panel.hide()
 	_control_hints.name = "ControlHints"
 	add_child(_control_hints)
 
@@ -184,11 +195,17 @@ func _physics_process(delta: float) -> void:
 	if not repair_pressed: _repair_release_required = false
 	var blocked: bool = player.is_gameplay_input_blocked()
 	_recovery_message_time = maxf(0.0, _recovery_message_time - delta)
+	_driver_panel.hide()
 	if blocked or player.get_player_mode() != player.PlayerMode.NORMAL:
 		cancel_input_gestures()
 		aim_marker.visible = not blocked and player.get_player_mode() == player.PlayerMode.PLACING
 		repair_label.text = ""
 		action_panel.hide()
+		if not blocked and player.get_player_mode() == player.PlayerMode.SEATED:
+			var rv := ClimbMath.find_rv_ancestor(player.seated_in) as Chassis
+			if rv and rv.winch:
+				_driver_hint.text = rv.winch.driver_hint()
+				_driver_panel.visible = not _driver_hint.text.is_empty()
 		_update_control_hints(null, blocked)
 		return
 	aim_marker.show()
@@ -307,6 +324,16 @@ func _held_delivery(obj: Node) -> bool:
 func _invoke(obj: Node, method: String) -> void:
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion(): return
 	if not _can_interact(obj): return
+	if obj is RecoveryWinch and obj.is_fixed:
+		if is_instance_valid(_winch) and _winch != obj and _winch.carrier == player:
+			_show_recovery_result("Retract the other hook first")
+			return
+		_winch = obj
+		_winch.take(player)
+		return
+	if is_instance_valid(_winch) and _winch.carrier == player and obj is StaticBody3D and obj == get_collider():
+		_winch.attach(RecoveryWinch.target_shape(obj, get_collider_shape()))
+		return
 	if obj is PrintedPlayerBody:
 		obj.interact(player)
 		return
@@ -352,7 +379,11 @@ func _on_lift_finished(message: String) -> void:
 
 func _recovery_prompt(obj: Node) -> String:
 	if is_instance_valid(_lifting_jack) and _lifting_jack.is_lifting(): return _lifting_jack.lift_prompt()
+	if obj is RecoveryWinch and obj.is_fixed: return obj.foot_hint(obj)
 	if _recovery_message_time > 0.0: return _recovery_message
+	if is_instance_valid(_winch):
+		var hint := _winch.foot_hint(obj)
+		if not hint.is_empty(): return hint
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion(): return ""
 	if RecoveryJack.deployment_target(player, obj) != null: return "Hold E to deploy the Recovery Jack"
 	if obj is RecoveryJack and player.can_use_hands():

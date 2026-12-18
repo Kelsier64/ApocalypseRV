@@ -22,7 +22,7 @@ func _enter_tree() -> void:
 	$WorldGenerator.world_seed = world_seed
 	$WorldGenerator.profile = profile
 	var band := floori(float(site.s) / 150)
-	for index in range(band - 2, band + 4): $WorldGenerator.restore_bands.append(index)
+	for index in range(band - 2, band + 4): $WorldGenerator.restore_keys.append(Vector2i(0, index))
 	$Player.transform = site.building * Transform3D(Basis.IDENTITY, Vector3(0, 0.3, 21))
 	$NewRv/Chassis.transform = field.road_frame(float(site.s) - 35)
 	$NewRv/Chassis.position.y += 1.8

@@ -174,10 +174,9 @@ func _make_wood(meshes: Array[Node], radius: float, velocity: Vector3) -> void:
 	_make_stump(radius)
 
 static func _is_foliage(material: Material) -> bool:
+	if material != null and material.get_meta("forest_foliage", false): return true
 	var standard := material as StandardMaterial3D
 	if standard == null: return false
-	if bool(standard.get_meta("forest_foliage", false)): return true
-	if standard.albedo_texture != null and standard.albedo_texture.resource_path.ends_with("bough.svg"): return true
 	return standard.albedo_color.g > standard.albedo_color.r * 1.12
 
 func _add_wood(original: MeshInstance3D, mesh: ArrayMesh, body: RigidBody3D) -> void:
@@ -296,7 +295,7 @@ static func _cut_upper(source: MeshInstance3D, cut_y: float, top_y: float = INF)
 
 func _make_leaves(source: MeshInstance3D, whole_mesh: bool = false) -> void:
 	for surface in range(source.mesh.get_surface_count()):
-		var material := source.get_active_material(surface) as StandardMaterial3D
+		var material := source.get_active_material(surface)
 		if material == null or (not whole_mesh and not _is_foliage(material)): continue
 		var arrays := _surface_arrays(source.mesh, surface)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -335,9 +334,13 @@ func _make_leaves(source: MeshInstance3D, whole_mesh: bool = false) -> void:
 				st.add_vertex(point.p - centre)
 			var leaf_material := ShaderMaterial.new()
 			leaf_material.shader = FALL_MATERIAL
-			leaf_material.set_shader_parameter("surface_texture", material.albedo_texture)
-			leaf_material.set_shader_parameter("tint", material.albedo_color)
-			leaf_material.set_shader_parameter("use_vertex_color", material.vertex_color_use_as_albedo)
+			leaf_material.set_shader_parameter("foliage", true)
+			if material is ShaderMaterial:
+				leaf_material.set_shader_parameter("surface_texture", material.get_shader_parameter("surface_texture"))
+			elif material is StandardMaterial3D:
+				leaf_material.set_shader_parameter("surface_texture", material.albedo_texture)
+				leaf_material.set_shader_parameter("tint", material.albedo_color)
+				leaf_material.set_shader_parameter("use_vertex_color", material.vertex_color_use_as_albedo)
 			st.set_material(leaf_material)
 			var visual := MeshInstance3D.new()
 			visual.mesh = st.commit()

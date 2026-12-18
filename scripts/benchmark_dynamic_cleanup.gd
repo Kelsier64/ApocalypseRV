@@ -33,7 +33,7 @@ func run() -> void:
 	generator.profile.chunks_ahead = 0
 	generator.profile.chunks_behind = 0
 	generator.restoring_entities = true # Suppress unrelated generated actors.
-	generator.restore_bands.append(0)
+	generator.restore_keys.append(Vector2i(0, 0))
 	world.add_child(generator)
 	if not await wait_for_band(0):
 		quit(1)
@@ -95,7 +95,7 @@ func wait_for_band(band: int) -> bool:
 	while Time.get_ticks_msec() < deadline:
 		if not generator.building and generator.active_chunks.size() == 1:
 			var active: Dictionary = generator.active_chunks[0]
-			if active.index == band and active.node.navigation_ready: return true
+			if active.key == Vector2i(0, band) and active.node.navigation_ready: return true
 		await process_frame
 	push_error("Cleanup benchmark: band %d did not settle" % band)
 	return false
@@ -126,7 +126,7 @@ func sample(band: int, repetition: int) -> void:
 		live.append(objects.size())
 		scripted.append(objects.filter(func(body): return body.is_physics_processing()).size())
 		awake.append(objects.filter(func(body): return not body.sleeping).size())
-	var saved: Array = generator.dormant_items.get(0, [])
+	var saved: Array = generator.dormant_items.get(Vector2i.ZERO, [])
 	print("CLEANUP band=%d distance_m=%.0f run=%d live=%s scripted=%s awake=%s dormant=%d process_us=%.1f physics_us=%.1f local_barrel_callback_us=%d" % [
 		band, band * generator.profile.chunk_length, repetition, live, scripted, awake,
 		saved.size(), process_us[60], physics_us[60], barrel_us[60]])

@@ -2185,17 +2185,17 @@ func check_forced_bed_exit(chassis: Chassis, bed: Bed) -> void:
 	check(not actor.sleep.active() and not actor.in_ui_mode and actor.global_position.distance_to(resting_at) < 2.0,
 		"A freed bed releases rest at the current body location")
 
-func check_training_terminal_placement(wall: StaticBody3D) -> void:
-	var path := "res://equipment/training_terminal.tscn"
-	var terminal := make_item(path, Vector3(22, 2, 20)) as TrainingTerminal
-	var boot := terminal.boot_state()
-	boot.boot_started = true
-	TrainingTerminal.BOOT.advance(boot, TrainingTerminal.BOOT.DURATION)
+func check_display_placement(wall: StaticBody3D, path: String) -> void:
+	var terminal := make_item(path, Vector3(22, 2, 20))
+	if terminal is TrainingTerminal:
+		var boot: Dictionary = terminal.boot_state()
+		boot.boot_started = true
+		TrainingTerminal.BOOT.advance(boot, TrainingTerminal.BOOT.DURATION)
 	var id := terminal.persistent_id
-	check(actor.add_prop_item(terminal, path), "Training terminal can be carried")
+	check(actor.add_prop_item(terminal, path), "Display can be carried: " + path)
 	terminal.queue_free()
 	if not actor.enter_equipment_placement():
-		check(false, "Training terminal can enter placement")
+		check(false, "Display can enter placement: " + path)
 		clear_bag()
 		return
 
@@ -2241,7 +2241,7 @@ func check_training_terminal_placement(wall: StaticBody3D) -> void:
 	placement.update_ghost(actor)
 	var pose := preview.global_transform
 	check(pose.basis.z.is_equal_approx(Vector3.RIGHT) and pose.basis.y.is_equal_approx(Vector3.UP.rotated(Vector3.RIGHT, deg_to_rad(15.0))), "Terminal rotation stays in the plane of the wall")
-	check(placement.commit(actor), "Training terminal can be fixed to the previewed wall")
+	check(placement.commit(actor), "Display can be fixed to the previewed wall: " + path)
 	var mounted := find_item(id)
 	check(mounted != null and mounted.mount_support == wall and mounted.global_transform.is_equal_approx(pose), "Committed terminal preserves the preview pose and identity")
 	if mounted: mounted.queue_free()
@@ -2323,7 +2323,8 @@ func run() -> void:
 	await check_disposable_lights(wall)
 	await check_carry_motion()
 	await check_held_terminal_boot()
-	await check_training_terminal_placement(wall)
+	for path in ["res://equipment/training_terminal.tscn", SurveyTablet.SCENE]:
+		await check_display_placement(wall, path)
 
 	# Capacity rejection leaves real fixed ownership and service state intact.
 	var scrapper := make_item("res://equipment/scrapper.tscn", Vector3(2, 2, 0))

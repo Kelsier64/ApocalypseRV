@@ -33,7 +33,7 @@ func _enter_tree() -> void:
 	$NewRv.transform = site.building * Transform3D(Basis.IDENTITY, Vector3(plan.access_point.x, 1.8, float(plan.depth) * 0.5 + 19))
 	var band := floori(float(site.s) / profile.chunk_length)
 	var player_band := floori(-$Player.position.z / profile.chunk_length)
-	$WorldGenerator.restore_bands.assign(range(mini(band, player_band) - 1, maxi(band, player_band) + 2))
+	$WorldGenerator.restore_keys.assign(ChunkLayout.highway(range(mini(band, player_band) - 1, maxi(band, player_band) + 2)))
 	get_tree().node_added.connect(_freeze_enemy)
 
 func _ready() -> void:

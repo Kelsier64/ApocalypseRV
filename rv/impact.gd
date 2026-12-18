@@ -12,6 +12,7 @@ var _impact_position := Vector3.INF
 var _suspension_before := Vector3.ZERO
 var _suspension_angular_before := Vector3.ZERO
 var _suspension_pending := false
+var _airborne := false
 var _was_impact_frozen := false
 var _monster_impacts: Dictionary = {}
 var _monster_impact_times: Dictionary = {}
@@ -51,7 +52,11 @@ func _settle_vehicle_impact(vehicle: Chassis, kind: String, loss: float, key: St
 	var paid := VehicleImpact.damage(loss, kind)
 	var effective_loss := loss
 	if not key.is_empty():
-		var result := _vehicle_impacts.record(key, loss, kind, incoming_limit)
+		var result: Dictionary
+		if kind == "ground" and vehicle.handling_profile.tire_strike_speed > 0.0:
+			result = _vehicle_impacts.record_ground_peak(minf(loss, incoming_limit))
+		else:
+			result = _vehicle_impacts.record(key, loss, kind, incoming_limit)
 		if result.is_empty(): return
 		paid = result.damage
 		effective_loss = result.loss
@@ -68,6 +73,7 @@ func resolve_contacts(vehicle: Chassis, state: PhysicsDirectBodyState3D) -> void
 		_vehicle_impacts.reset()
 		_crash_damage.reset()
 		_impact_age = 0.0
+		_airborne = false
 		_impact_velocity = state.linear_velocity
 		_impact_angular_velocity = state.angular_velocity
 	_impact_position = state.transform.origin
@@ -185,6 +191,8 @@ func resolve_contacts(vehicle: Chassis, state: PhysicsDirectBodyState3D) -> void
 			crash_loss = maxf(crash_loss, closing)
 			continue
 		var ground := normal.y > 0.5
+		# Sidewall guards are not chassis rails. The wheel probe owns vertical hits.
+		if ground and contact.wheel >= 0 and vehicle.handling_profile.tire_strike_speed > 0.0: continue
 		var key := "ground" if ground else "body:%d" % collider.get_instance_id()
 		if not ground: _vehicle_impacts.touch(key)
 		if overturned and ground and not contact.slot.is_empty():
@@ -227,6 +235,7 @@ func sample_suspension(vehicle: Chassis) -> void:
 		_vehicle_impacts.reset()
 		_crash_damage.reset()
 		_suspension_pending = false
+		_airborne = false
 	if vehicle.freeze or not _suspension_pending: return
 	_suspension_pending = false
 	var state := PhysicsServer3D.body_get_direct_state(vehicle.get_rid())
@@ -234,6 +243,9 @@ func sample_suspension(vehicle: Chassis) -> void:
 	var loss := 0.0
 	var incoming_limit := 0.0
 	var contact_wheel := -1
+	var profile := vehicle.handling_profile
+	var strike := 0.0
+	var grounded := false
 	var direction := Vector3.ZERO
 	var point := Vector3.INF
 	for index in vehicle.installed_wheels.size():
@@ -241,22 +253,41 @@ func sample_suspension(vehicle: Chassis) -> void:
 		if wheel == null or not wheel.is_in_contact(): continue
 		var normal := wheel.get_contact_normal().normalized()
 		if normal.y < 0.5: continue
+		grounded = true
 		var offset := wheel.get_contact_point() - state.transform.origin - state.center_of_mass
 		var before := _suspension_before + _suspension_angular_before.cross(offset)
-		if -before.dot(normal) < 1.5: continue
-		if normal.y > 0.98 and -_suspension_before.dot(normal) < 1.5: continue
+		var closing := -before.dot(normal)
+		var inward := -_suspension_before.dot(normal)
 		var after := state.linear_velocity + state.angular_velocity.cross(offset)
 		var shock := (after - before).dot(normal) + state.total_gravity.dot(normal) * state.step
+		if profile.tire_strike_speed > 0.0:
+			# A short, sharp rut can compress just one tyre without a large
+			# change in centre-of-mass speed. Require a real upward impulse
+			# above static support, and reject pitch without inward travel.
+			if closing < profile.tire_strike_speed or inward < 1.0 or shock < 2.5 * state.step: continue
+			var landing := _airborne and minf(inward, -_suspension_before.y) >= profile.hard_landing_speed
+			var speed := inward if landing else closing
+			if speed > strike:
+				strike = speed
+				contact_wheel = -1 if landing else index
+				direction = -normal
+				point = wheel.get_contact_point()
+			loss = maxf(loss, shock)
+			continue
+		if closing < 1.5 or (normal.y > 0.98 and inward < 1.5): continue
 		if shock > loss:
 			loss = shock
 			contact_wheel = index
 			direction = -normal
 			point = wheel.get_contact_point()
-		incoming_limit = maxf(incoming_limit, -_suspension_before.dot(normal))
-	if loss >= 0.15:
+		incoming_limit = maxf(incoming_limit, inward)
+	_airborne = not grounded
+	if strike > 0.0:
+		_settle_vehicle_impact(vehicle, "ground", strike, "ground", strike, "", contact_wheel, direction, point)
+	elif loss >= 0.15:
 		_settle_vehicle_impact(vehicle, "ground", loss, "ground", incoming_limit, "", contact_wheel, direction, point)
-		if _impact_age >= 0.75:
-			_crash_damage.sample(vehicle, _vehicle_impacts.clock, state, _suspension_before, _suspension_angular_before, loss)
+	if loss >= 0.15 and _impact_age >= 0.75:
+		_crash_damage.sample(vehicle, _vehicle_impacts.clock, state, _suspension_before, _suspension_angular_before, loss)
 	# Incoming velocity for the next solver callback must include suspension
 	# and wheel traction impulses applied after _integrate_forces.
 	_impact_velocity = state.linear_velocity

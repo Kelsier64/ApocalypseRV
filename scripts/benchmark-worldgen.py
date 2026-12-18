@@ -1,4 +1,4 @@
-"""Measure the seed-42 streaming route and controlled F9 loads in fresh processes."""
+"""Measure the seed-42 route, F9 and open terrain loads in fresh processes."""
 
 import argparse
 from datetime import datetime
@@ -14,6 +14,7 @@ from agent.tooling import ROOT, git, godot_console, require_tool, utf8_console
 
 STATIONS = (675, 60075, 180075)
 F9_SCRIPT = "scripts/benchmark_worldgen_f9.gd"
+OPEN_SCRIPT = "scripts/benchmark_open_world.gd"
 
 
 def run_trial(engine, directory, name, script, marker, *args, headless=False):
@@ -34,7 +35,7 @@ def run_trial(engine, directory, name, script, marker, *args, headless=False):
     if len(matches) != 1 or any(line.startswith(("SCRIPT ERROR:", "ERROR:")) for line in lines):
         raise ValueError(f"Invalid trial: {log}")
     print(f"{name} {matches[0]}", flush=True)
-    return {key: float(value) for key, value in re.findall(r"(\w+)=([\d.]+)", matches[0])}
+    return {key: float(value) for key, value in re.findall(r"(\w+)=(-?[\d.]+)", matches[0])}
 
 
 def save_json(path, data):
@@ -55,22 +56,33 @@ def benchmark(options):
     commit = git(ROOT, "rev-parse", "HEAD").stdout.strip()
     merge_commit = git(ROOT, "rev-parse", "--verify", "MERGE_HEAD", check=False).stdout.strip()
     print(f"Worldgen benchmark {commit} | {directory}", flush=True)
-    if options.mode != "route":
+    if options.mode in ("all", "f9"):
         run_trial(engine, directory, "fixtures", F9_SCRIPT, "F9_FIXTURES", "--fixtures", batch, headless=True)
 
+    if options.mode in ("all", "open"):
+        cache = run_trial(engine, directory, "open-fixtures", OPEN_SCRIPT, "OPEN_FIXTURES",
+                          "--fixtures", batch, headless=True)
+        save_json(directory / "region-cache.json", cache)
     trials = []
     groups = {}
     for index in range(1, options.runs + 1):
-        if options.mode != "f9":
+        if options.mode in ("all", "route"):
             name = f"route-{index}"
             metric = run_trial(engine, directory, name, "scripts/benchmark_streaming.gd", "ROUTE_RESULT", "--route")
             trials.append({"trial": name, "metrics": metric})
             groups.setdefault("route", []).append(metric)
-        if options.mode != "route":
+        if options.mode in ("all", "f9"):
             for station in STATIONS:
                 group = f"f9-{station}"
                 name = f"{group}-{index}"
                 metric = run_trial(engine, directory, name, F9_SCRIPT, "F9_RESULT", str(station), batch)
+                trials.append({"trial": name, "metrics": metric})
+                groups.setdefault(group, []).append(metric)
+        if options.mode in ("all", "open"):
+            for target in ("near", "seam", "far"):
+                group = f"open-{target}"
+                name = f"{group}-{index}"
+                metric = run_trial(engine, directory, name, OPEN_SCRIPT, "OPEN_RESULT", target, batch)
                 trials.append({"trial": name, "metrics": metric})
                 groups.setdefault(group, []).append(metric)
         save_json(directory / "trials.json", trials)
@@ -89,7 +101,7 @@ def benchmark(options):
 def main():
     utf8_console()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("all", "route", "f9"), default="all")
+    parser.add_argument("--mode", choices=("all", "route", "f9", "open"), default="all")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--godot")
     options = parser.parse_args()

@@ -10,18 +10,34 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
+## Intermittent Vulkan startup crash during Movie Maker capture
+
+- **Symptom.** One Godot 4.7.2 process exited with signal 11 before printing its Vulkan device or loading the scene. The stack included nvoglv64.dll and vulkan-1.dll.
+- **Reproduction.** Windows 11, RTX 4060 Laptop GPU, base b1fa9630 with the Open ground changes. Run Godot with `--fixed-fps 30 --windowed --resolution 1280x720 --write-movie .godot/mud.avi` on the Open grid streaming playground, seed 42, while headless terrain tests are running. The original run used a temporary scripted driver at (134, 396).
+- **Tried.** Two subsequent recordings using the same renderer reached the end of the drive. The final recording released the preview before shutdown and exited cleanly.
+- **Unknown.** The crash has not repeated. The stack has no debug symbols and the role of concurrent processes is unknown.
+
+## RV Motion Quantization at Distant World Coordinates
+
+- **Symptom.** On a six-second first-gear launch the RV can report longitudinal speed above 0.1 m/s while its Z coordinate stays unchanged for a tick. At X/Z (−60075, 60075) and (−180075, −180075) the run recorded 1 and 14 such ticks, respectively. P95 absolute step errors were 1.86 and 7.48 mm, compared with 0.048 mm and no stalls near the shelter.
+- **Reproduction.** Windows, Godot 4.7.2, `033d7161`, seed 42. Run `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 -s res://tests/test_open_world.gd -- --motion`. Compare the three `OPEN_DRIVE` lines.
+- **Tried.** Matched the square mesh and terrain sampler to the physical height-map diagonal. At X/Z (180075, −180075) all 720 ground probes were within 0.05 mm. The motion discrepancy persists.
+- **Unknown.** The first distance where players notice jitter, and the effect of rebasing local physics coordinates while preserving global tile IDs. Reassess before switching production to open terrain.
+
 ## Intermittent Jolt Job Limit Warning During Item Persistence
 
 - **Symptom.** Godot reports that Jolt has reached its job limit and waits for a job slot after the first terrain build. The test still passes.
 - **Reproduction.** On Windows with Godot 4.7.2 at `1ab909ba`, run `uv run scripts/test.py --keep-going` and inspect the log for [test_item_persistence.gd](tests/test_item_persistence.gd). Its walk-in fixture streams band 3 with seed 42. The warning is intermittent.
 - **Tried.** The next item persistence test passed without the warning. Earlier selected-run logs at `31579729` and `1ae6e5c8` contain the same warning at the same point.
+- **Open terrain.** Also seen intermittently at `033d7161` with seed 42 during `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 res://tests/playgrounds/grid_streaming_playground.tscn -- --scenario=Open --headless-check`. The driver and all 25 tiles were ready. An earlier headless far-load diagnostic showed the same warning. A seed-42 bridge run on the Stage 4 preview also reached the job limit during initial load. The subsequent selected runner passes of [test_open_crossings.gd](tests/test_open_crossings.gd) completed without the warning.
+- **Winch start.** The same warning appeared on the seed-42 riverbank at the end of the initial 25-tile load during development of stage 4.5E on top of `f8f4c974`. Run `uv run scripts/test.py --test-filter test_open_winch.gd`. The warning also appeared with the detachable winch on top of `7344578a`. Recovery and relocation passed. The winch check also passed with this warning during both Open survey previews on top of `277f40e1` and `7835780d`. A separate rendered run at the same bookmark showed no job warning.
 - **Unknown.** Which physics work exhausts the job pool, whether the wait affects frame time and whether it occurs during ordinary gameplay.
 
 ## F9 Preparation Can Block a Frame for Several Seconds
 
 - **Symptom.** A successful F9 replacement in the production world can block a frame for several seconds before the destination becomes playable.
 - **Reproduction.** Run `uv run scripts/benchmark-worldgen.py --mode f9 --runs 3` on Godot 4.7.2 with the [stage 0 harness](docs/guides/worldgen-baselines.md). It uses seed 42 with five destination bands at 675, 60,075 and 180,075 m.
-- **Tried.** Fresh processes reproduced the stall at all three distances. The worst median was 7.53 seconds on an RTX 4060 Laptop GPU at the original Windows baseline and 3.81 seconds on an Apple M6 after merging `30761eae`. Timing includes disk read, synchronous candidate creation, navigation readiness and the final actor commit. The candidate's initial terrain bands use the synchronous generation path.
+- **Tried.** Fresh processes reproduced the stall at all three distances. The worst median was 7.53 seconds on an RTX 4060 Laptop GPU at the original Windows baseline and 3.81 seconds on an Apple M6 after merging `30761eae`. Timing includes disk read, synchronous candidate creation, navigation readiness and the final actor commit. The candidate's initial terrain bands use the synchronous generation path. The Stage 4 preview branch still reproduced this on the production highway at 180,075 m with a 7.94 second median stall and a 9.07 second maximum over three runs.
 - **Unknown.** How the largest interval divides among per-band construction, scene instantiation and other staging work. V20 has no chapter-planning allocator to measure separately.
 
 ## Streaming Benchmark Leaks Objects at Shutdown

@@ -26,7 +26,7 @@ func _ready() -> void:
 	var preview := WorldField.new(42, generator.profile)
 	var anchor: Dictionary = preview.stop(3)
 	var band := floori(float(anchor.s) / generator.profile.chunk_length)
-	generator.restore_bands.assign(range(band - 1, band + 2))
+	generator.restore_keys.assign(ChunkLayout.highway(range(band - 1, band + 2)))
 	add_child(main)
 	main.get_node("WorldClock").weather_running = false
 	site = generator.field.stop(3).duplicate()
@@ -96,7 +96,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var generator := main.get_node("WorldGenerator")
 		var owner_band := floori(float(site.s) / generator.profile.chunk_length)
 		for entry in generator.active_chunks:
-			if int(entry.index) == owner_band:
+			if entry.key.y == owner_band:
 				generator.poi_spawner.spawn_site(site, entry.node)
 				break
 		_view()

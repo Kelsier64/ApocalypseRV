@@ -32,9 +32,9 @@ func _run() -> void:
 		for distance in [210.0, 450.0, 750.0, 1050.0]:
 			var frame := field.road_frame(distance)
 			var grade := (field.road_height(distance + 5.0) - field.road_height(distance - 5.0)) / 10.0
-			var weights := field.region_weights(frame.origin.x, frame.origin.z)
+			var weights := field.landforms.appearance_at(-frame.origin.z)
 			rows.append({"kind": "road", "seed": field.world_seed, "distance": distance, "x": frame.origin.x,
-				"height": frame.origin.y, "grade": grade, "region_weights": [weights.x, weights.y, weights.z],
+				"height": frame.origin.y, "grade": grade, "landform_blend": [weights.x, weights.y, weights.z],
 				"landform": field.landforms.kind_at(distance), "bridge": field.landforms.bridge_at(distance)})
 		for band in range(ceili(RoadSpawns.SAFE_DISTANCE / profile.chunk_length), 37):
 			var road := RoadSpawns.plan(field, band)

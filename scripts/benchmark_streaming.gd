@@ -84,9 +84,9 @@ func route() -> void:
 		var station := minf(435.0, 75.0 + 20.0 * (now - start) / 1000000.0)
 		camera.transform = generator.field.road_frame(station).translated_local(Vector3.UP * 2.2)
 		for entry: Dictionary in generator.active_chunks:
-			if entry.index > 2:
+			if entry.key.y > 2:
 				max_slice = maxf(max_slice, entry.node.max_slice_ms)
-			if entry.index == 4 and entry.node.navigation_ready:
+			if entry.key == Vector2i(0, 4) and entry.node.navigation_ready and entry.node.giant_navigation_ready:
 				complete = true
 		if station >= 435.0 and complete and not generator.building: break
 	if not complete or -camera.position.z < 435.0 or generator.building or calls.max() == 0:

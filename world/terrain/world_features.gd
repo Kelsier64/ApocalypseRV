@@ -66,7 +66,9 @@ func owns(band: int, z: float) -> bool:
 ## Height, reservation, gravel and standing water at a point, or NONE.
 func apply(x: float, z: float, height: float) -> Dictionary:
 	if -z < START: return NONE
-	var plan := cell(floori(-z / CELL))
+	return apply_plan(cell(floori(-z / CELL)), x, z, height)
+
+static func apply_plan(plan: Dictionary, x: float, z: float, height: float) -> Dictionary:
 	var rect: Rect2 = plan.rect
 	if not rect.has_point(Vector2(x, z)): return NONE
 	var reserved := false

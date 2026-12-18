@@ -4,6 +4,8 @@ class_name InventoryItemIcons
 
 const FALLBACK: Texture2D = preload("res://assets/inventory/unknown.svg")
 const ICONS := {
+	"res://props/survey_tablet.tscn": preload("res://assets/inventory/survey_tablet.png"),
+	"res://equipment/survey_antenna.tscn": preload("res://assets/inventory/survey_antenna.png"),
 	"res://props/medical/bandage.tscn": preload("res://assets/inventory/bandage.png"),
 	"res://props/medical/first_aid_kit.tscn": preload("res://assets/inventory/first_aid_kit.png"),
 	"res://props/medical/painkillers.tscn": preload("res://assets/inventory/painkillers.png"),
@@ -58,6 +60,7 @@ const ICONS := {
 	"res://props/engine_standard.tscn": preload("res://assets/inventory/engine_standard.png"),
 	"res://props/engine_upgraded.tscn": preload("res://assets/inventory/engine_upgraded.png"),
 	"res://props/engine_repair_kit.tscn": preload("res://assets/inventory/engine_repair_kit.png"),
+	"res://equipment/recovery_winch.tscn": preload("res://assets/inventory/recovery_winch.png"),
 	"res://props/recovery_jack.tscn": preload("res://assets/inventory/recovery_jack.png"),
 	"res://props/flashlight.tscn": preload("res://assets/inventory/flashlight.png"),
 	"res://props/electronic_compass.tscn": preload("res://assets/inventory/electronic_compass.png"),

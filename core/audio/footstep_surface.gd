@@ -44,13 +44,19 @@ static func ground(field: WorldField, point: Vector3, normal := Vector3.UP) -> K
 	if field == null: return Kind.GRASS
 	var sample := field.surface(point.x, point.z)
 	var road: Dictionary = sample.road
+	if field is OpenWorldField:
+		match OpenRoad.contact(road, point.y):
+			OpenRoad.Contact.ASPHALT: return Kind.ASPHALT
+			OpenRoad.Contact.GRAVEL: return Kind.GRAVEL
+			OpenRoad.Contact.DIRT: return Kind.DIRT
+		road = OpenWorldField.NO_ROAD
 	var edge := float(road.width) * 0.5
 	# Ground showing through on the carriageway itself, at road level, is still road.
 	if float(road.distance) <= edge and absf(point.y - float(road.height)) < 1.5: return Kind.ASPHALT
 	if float(road.distance) < edge + SHOULDER: return Kind.GRAVEL
 	if float(sample.gravel) > GRAVEL_WEIGHT: return Kind.GRAVEL
 	if float(sample.track) < TRACK_DIRT: return Kind.DIRT
-	var rock := field.landforms.material_weights(sample.appearance).x
+	var rock := field.surface_weights(sample).x
 	if normal.y < BARE_NORMAL_Y or rock > BARE_ROCK: return Kind.DIRT
 	return Kind.GRASS
 

@@ -440,7 +440,7 @@ func _capture_settings_release_latch() -> void:
 		if Input.is_action_pressed(action): _settings_release_actions.append(action)
 
 func is_gameplay_input_blocked() -> bool:
-	if settings_open or recovery.waking_in_printed_body: return true
+	if settings_open or recovery.waking_in_printed_body or (in_ui_mode and seated_in != null): return true
 	for index in range(_settings_release_keys.size() - 1, -1, -1):
 		if not Input.is_physical_key_pressed(_settings_release_keys[index]): _settings_release_keys.remove_at(index)
 	for index in range(_settings_release_buttons.size() - 1, -1, -1):
@@ -625,6 +625,8 @@ func exit_seat_mode(exit_position: Vector3, leaves_rv: bool = false) -> void:
 	released_carrier_velocity = velocity
 	_seat_exit_velocity_has_carrier = true
 	seated_in = null
+	# The exit press belongs to the seat, even if the ray now hits a cab control.
+	if interaction != null: interaction.cancel_input_gestures()
 	_advance_flashlight(0.0)
 	set_physics_process(true)
 	set_process_unhandled_input(true)
@@ -734,6 +736,9 @@ func _unhandled_input(event):
 		return
 	weapon.handle_input(event)
 	if in_ui_mode or is_player_dead or is_grabbed() or is_gameplay_input_blocked(): return
+	if event.is_action_pressed("use_held_item") and held_item_node is SurveyTablet and get_player_mode() == PlayerMode.NORMAL:
+		if held_item_node.open_panel(self): get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("use_held_item") and get_player_mode() == PlayerMode.NORMAL:
 		if held_item_node is Flashlight:
 			_toggle_flashlight()

@@ -123,9 +123,9 @@ func _run() -> void:
 	scrapper.global_position.z -= streamer.profile.chunk_length
 	container.move_child(shelf, 0)
 	streamer._despawn_entities_behind(Vector3.FORWARD * (streamer.profile.chunks_behind + 3) * streamer.profile.chunk_length)
-	check(streamer.dormant_items.size() == 1 and streamer.dormant_items[0].size() == 2 and container.get_child_count() == 0, "Outdoor retirement snapshots complete chain before freeing actors")
+	check(streamer.dormant_items.size() == 1 and streamer.dormant_items[Vector2i.ZERO].size() == 2 and container.get_child_count() == 0, "Outdoor retirement snapshots complete chain before freeing actors")
 	check(ItemState.unique_ids({"dormant_items": streamer.dormant_items}, {}), "Dormant outdoor ledger has unique item ownership")
-	streamer.restore_dormant_items(0)
+	streamer.restore_dormant_items(Vector2i.ZERO)
 	check(streamer.dormant_items.is_empty() and container.get_child_count() == 2, "Revisiting terrain restores dormant Items exactly once")
 	var restored_scrapper: Item
 	var restored_shelf: Item
@@ -158,10 +158,10 @@ func _exercise_ground_dormancy(world: Node3D, streamer: Node3D) -> void:
 		# Keep the same anchor name across both incarnations of the ground.
 		var ground := chunk.get_node("Ground").get_child(0) as StaticBody3D
 		ground.name = "Support"
-		var entry := {"node": chunk, "index": band}
+		var entry := {"node": chunk, "key": chunk.key}
 		streamer.active_chunks.append(entry)
 		if returning:
-			streamer.restore_dormant_items(band)
+			streamer.restore_dormant_items(chunk.key)
 			var restored := {}
 			for item: Item in container.get_children():
 				if item.persistent_id in ids: restored[item.persistent_id] = item
@@ -179,8 +179,8 @@ func _exercise_ground_dormancy(world: Node3D, streamer: Node3D) -> void:
 				item.confirm_placement(Transform3D(Basis.IDENTITY, point), support)
 				ids.append(item.persistent_id)
 				support = item
-			streamer.retire_band(entry)
-			check(streamer.dormant_items.get(band, []).size() == 2, "The band's terrain origin does not send its mounted Items to band zero")
+			streamer.retire_chunk(entry)
+			check(streamer.dormant_items.get(Vector2i(0, band), []).size() == 2, "The band's terrain origin does not send its mounted Items to band zero")
 			await process_frame
 
 
@@ -192,8 +192,8 @@ func _exercise_walk_in_dormancy(world: Node3D, streamer: Node3D) -> void:
 	var site: Dictionary = streamer.field.stop(1)
 	var band := floori(float(site.s) / streamer.profile.chunk_length)
 	var container := WorldEntities.get_container(world)
-	await streamer._spawn_band(band)
-	var entry: Dictionary = streamer.active_chunks.filter(func(candidate): return candidate.index == band)[0]
+	await streamer._spawn_chunk(Vector2i(0, band))
+	var entry: Dictionary = streamer.active_chunks.filter(func(candidate): return candidate.key == Vector2i(0, band))[0]
 	var chunk: ChunkGenerator = entry.node
 	var ground := chunk.get_node("Ground").get_child(0) as StaticBody3D
 	var mounted := preload("res://props/scrap.tscn").instantiate() as Item
@@ -205,11 +205,11 @@ func _exercise_walk_in_dormancy(world: Node3D, streamer: Node3D) -> void:
 	if not await wait.navigation_ready(self, [chunk]):
 		check(false, "Walk-in persistence fixture publishes navigation before retirement")
 		return
-	streamer.retire_band(entry)
+	streamer.retire_chunk(entry)
 	check(not streamer.outdoor_sites[site.id].loaded and not is_instance_valid(mounted), "Walk-in retirement stores the mounted Item")
 	await process_frame
-	await streamer._spawn_band(band)
-	var revisited: ChunkGenerator = streamer.active_chunks.filter(func(candidate): return candidate.index == band)[0].node
+	await streamer._spawn_chunk(Vector2i(0, band))
+	var revisited: ChunkGenerator = streamer.active_chunks.filter(func(candidate): return candidate.key == Vector2i(0, band))[0].node
 	var new_ground := revisited.get_node("Ground").get_child(0) as StaticBody3D
 	var restored: Item
 	for actor in container.get_children():
@@ -245,7 +245,7 @@ func _exercise_cross_seam_salvage(world: Node3D) -> void:
 				marker.loot_table = null
 				marker.candidates.assign([cargo_scene])
 				marker.spawn_chance = 1.0
-			streamer.active_chunks.append({"index": index, "node": chunk})
+			streamer.active_chunks.append({"key": chunk.key, "node": chunk})
 			await physics_frame
 			await physics_frame
 			streamer._activate_walk_in_sites()

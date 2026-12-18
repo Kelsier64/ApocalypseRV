@@ -43,6 +43,14 @@ static func build(chunk: ChunkGenerator, gradual: bool) -> void:
 	BreakableProps.build(chunk, "FeatureProps", loose)
 	if count > 0: print("FEATURES band=%d built=%d" % [chunk.band, count])
 
+static func build_tile(chunk: ChunkGenerator, plan: Dictionary) -> void:
+	if plan.is_empty(): return
+	var loose: Array[Dictionary] = []
+	for pond: Dictionary in plan.ponds: _pond(chunk, pond, loose)
+	for pad: Dictionary in plan.pads:
+		_vignette(chunk, pad.type, pad.x, pad.z, pad.yaw, pad.seed, loose)
+	BreakableProps.build(chunk, "FeatureProps", loose)
+
 ## A PropMesh whose ground lookup reads the real terrain under the given pose.
 static func _shape(field: WorldField, pose: Transform3D) -> PropMesh:
 	var shape := PropMesh.new()

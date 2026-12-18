@@ -143,14 +143,14 @@ func _check_retirement_during_horizon(world: Node3D) -> void:
 	var generator := HorizonFixture.new()
 	generator.restoring_entities = true
 	world.add_child(generator)
-	generator._spawn_band(-3, true)
+	generator._spawn_chunk(Vector2i(0, -3), true)
 	var ready := await WAIT.until(self, func() -> bool:
 		return generator.horizon_waiting and generator.active_chunks[0].node.navigation_ready)
 	check(ready, "A band can finish navigation while horizon work is waiting")
 	if ready:
 		var entry: Dictionary = generator.active_chunks[0]
 		var chunk: ChunkGenerator = entry.node
-		generator.retire_band(entry)
+		generator.retire_chunk(entry)
 		await process_frame
 		await process_frame
 		check(not is_instance_valid(chunk), "The published band retires before the horizon resumes")
@@ -177,7 +177,7 @@ func _check_distant_speaker(world: Node3D) -> void:
 	var generator := preload("res://world/world_generator.gd").new()
 	generator.profile = profile
 	generator.world_seed = field.world_seed
-	generator.restore_bands.append(band)
+	generator.restore_keys.append(Vector2i(0, band))
 	generator.restoring_entities = true
 	world.add_child(generator)
 	generator.set_process(false)
@@ -194,7 +194,7 @@ func _check_distant_speaker(world: Node3D) -> void:
 	check(generator._forest_lookahead_band(anchor, current) == -1, "Clear weather needs no forest lookahead band")
 	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT), true)
 	check(generator._forest_lookahead_band(anchor, current) == band, "Fog preloads a planned encounter one band beyond ordinary streaming")
-	check(band not in generator.generated_bands and generator.active_chunks[0].node.actors_deferred,
+	check(Vector2i(0, band) not in generator.generated_keys and generator.active_chunks[0].node.actors_deferred,
 		"A band restored from lookahead still reserves ordinary actors for the normal window")
 	var too_far := anchor
 	too_far.z = -band * profile.chunk_length + SlenderSpeakerSpawns.FOREST_MAX_DISTANCE + 1.0
@@ -220,7 +220,7 @@ func _check_distant_speaker(world: Node3D) -> void:
 	ordinary.position = giant.global_position
 	world.add_child(ordinary)
 	generator._despawn_entities_behind(anchor)
-	check(not giant.is_queued_for_deletion() and ordinary.is_queued_for_deletion() and band in generator.protected_bands(anchor),
+	check(not giant.is_queued_for_deletion() and ordinary.is_queued_for_deletion() and Vector2i(0, band) in generator.protected_keys(anchor),
 		"The giant keeps its ground beyond ordinary cleanup range while ordinary monsters keep their cutoff")
 	var player := Node3D.new()
 	player.position = giant.global_position
@@ -229,11 +229,11 @@ func _check_distant_speaker(world: Node3D) -> void:
 	profile.chunks_ahead = 0
 	profile.chunks_behind = 0
 	generator._process(0.0)
-	check(band in generator.generated_bands and not generator.active_chunks[0].node.actors_deferred,
+	check(Vector2i(0, band) in generator.generated_keys and not generator.active_chunks[0].node.actors_deferred,
 		"The normal streaming window activates and records the prefetched band")
 	var escaped := giant.global_position + Vector3.RIGHT * (SlenderSpeakerSpawns.ACTIVE_DISTANCE + 1.0)
 	generator._despawn_entities_behind(escaped)
-	check(giant.is_queued_for_deletion() and band not in generator.protected_bands(escaped),
+	check(giant.is_queued_for_deletion() and Vector2i(0, band) not in generator.protected_keys(escaped),
 		"Leaving the horizontal giant range removes the giant and releases its band even at the same Z")
 
 func _check_streetlight_placement() -> void:

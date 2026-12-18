@@ -14,6 +14,8 @@ const HANDBRAKE_SOUND: SoundEvent = preload("res://assets/audio/events/rv/handbr
 const SWITCH_SOUND: SoundEvent = preload("res://assets/audio/events/rv/light_switch.tres")
 const INSTALL_SOUND: SoundEvent = preload("res://assets/audio/events/rv/install.tres")
 const PUNCTURE_SOUND: SoundEvent = preload("res://assets/audio/events/rv/puncture.tres")
+# Interior shared by vehicle audio and the leaf cutout.
+const CABIN := AABB(Vector3(-1.82, 0.42, -5.90), Vector3(3.64, 2.16, 11.80))
 # Chassis-local cab points for the driver's lever and the ceiling light switch.
 const LEVER_POSITION := Vector3(-0.1, 1, -4)
 const SWITCH_POSITION := Vector3(0, 2.2, -4)
@@ -45,6 +47,9 @@ var hull_scrape_speed: float:
 	get: return _impact.hull_scrape_speed
 @export var is_player_driving: bool = false
 var _player_driver: Node3D
+var winch: RecoveryWinch
+var recovery := preload("res://rv/mud_recovery.gd").new()
+var _cabin_mask_active := false
 @export var handling_profile: RVHandlingProfile = preload("res://rv/handling_profile.tres")
 var max_steering: float:
 	get: return handling_profile.max_steering
@@ -136,10 +141,18 @@ func register_equipment(equipment: Node) -> void:
 	if not equipment is Item or equipment.presentation_only or not equipment.is_fixed: return
 	if not equipment_registry.has(equipment):
 		equipment_registry.append(equipment)
+		if equipment is RecoveryWinch and winch == null: winch = equipment
 		equipment_changed.emit()
 
 func unregister_equipment(equipment: Node) -> void:
 	equipment_registry.erase(equipment)
+	if equipment == winch:
+		winch = null
+		for other in get_equipment():
+			if other is RecoveryWinch:
+				winch = other
+				break
+		if winch == null: recovery._free_wheels()
 	equipment_changed.emit()
 
 func get_equipment() -> Array[Node]:
@@ -440,6 +453,25 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if not freeze and not sleeping: wind_load.apply(self, state)
 	_impact.resolve_contacts(self, state)
 
+# The occupied RV alone supplies the leaf cutout. Unit-box space keeps the
+# shader independent of the model's size and follows roll and pitch.
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if is_player_driving and camera != null and is_ancestor_of(camera):
+		var cabin := Transform3D(Basis.from_scale(CABIN.size * 0.5), CABIN.get_center())
+		var to_cabin := (get_global_transform_interpolated() * cabin).affine_inverse()
+		RenderingServer.global_shader_parameter_set(&"world_to_cabin", Projection(to_cabin))
+		_cabin_mask_active = true
+	elif _cabin_mask_active:
+		_clear_cabin_mask()
+
+func _exit_tree() -> void:
+	if _cabin_mask_active: _clear_cabin_mask()
+
+func _clear_cabin_mask() -> void:
+	RenderingServer.global_shader_parameter_set(&"world_to_cabin", ProjectSettings.get_setting("shader_globals/world_to_cabin").value)
+	_cabin_mask_active = false
+
 func set_driving_state(state: bool, driver: Node3D = null) -> void:
 	is_player_driving = state
 	_player_driver = driver if state else null
@@ -527,6 +559,7 @@ func remove_battery_to_player(player: Node3D, socket: BatterySocket = null) -> b
 	return true
 
 func _physics_process(delta: float) -> void:
+	if winch != null: recovery.step(self, delta)
 	for item in stored_items:
 		DisposableLight.advance_record(item, delta)
 	_hull.sync(self)

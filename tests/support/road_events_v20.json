@@ -1,0 +1,566 @@
+{
+	"0": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [],
+		"strips": [],
+		"wrecks": []
+	},
+	"13": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [
+			[
+				"res://enemies/barrel_man.tscn",
+				[
+					13087,
+					17031,
+					-205948
+				],
+				460
+			]
+		],
+		"strips": [],
+		"wrecks": []
+	},
+	"18": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [],
+		"strips": [],
+		"wrecks": [
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-9877,
+						28639,
+						-280232
+					],
+					[
+						-59,
+						-1,
+						81
+					],
+					[
+						6,
+						100,
+						5
+					],
+					[
+						-81,
+						8,
+						-58
+					]
+				]
+			],
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-3105,
+						27945,
+						-274684
+					],
+					[
+						-45,
+						-1,
+						89
+					],
+					[
+						7,
+						100,
+						4
+					],
+					[
+						-89,
+						8,
+						-45
+					]
+				]
+			]
+		]
+	},
+	"2": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [],
+		"strips": [],
+		"wrecks": []
+	},
+	"22": {
+		"barrels": [
+			[
+				"res://props/oil_barrel.tscn",
+				[
+					[
+						-11253,
+						33056,
+						-332738
+					],
+					[
+						94,
+						-2,
+						-35
+					],
+					[
+						2,
+						100,
+						2
+					],
+					[
+						35,
+						-2,
+						94
+					]
+				]
+			]
+		],
+		"blocked": false,
+		"monsters": [],
+		"strips": [],
+		"wrecks": [
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-9147,
+						32944,
+						-331767
+					],
+					[
+						-76,
+						3,
+						-65
+					],
+					[
+						3,
+						100,
+						2
+					],
+					[
+						65,
+						0,
+						-76
+					]
+				]
+			]
+		]
+	},
+	"25": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [],
+		"strips": [
+			[
+				"strips",
+				[
+					[
+						5291,
+						33370,
+						-378645
+					],
+					[
+						54,
+						0,
+						-84
+					],
+					[
+						-2,
+						100,
+						-1
+					],
+					[
+						84,
+						2,
+						54
+					]
+				]
+			]
+		],
+		"wrecks": []
+	},
+	"3": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [],
+		"strips": [],
+		"wrecks": []
+	},
+	"58": {
+		"barrels": [
+			[
+				"res://props/oil_barrel.tscn",
+				[
+					[
+						8998,
+						23064,
+						-874148
+					],
+					[
+						90,
+						-5,
+						-43
+					],
+					[
+						8,
+						100,
+						5
+					],
+					[
+						42,
+						-8,
+						90
+					]
+				]
+			]
+		],
+		"blocked": false,
+		"monsters": [],
+		"strips": [
+			[
+				"strips",
+				[
+					[
+						9458,
+						22965,
+						-873883
+					],
+					[
+						53,
+						0,
+						-85
+					],
+					[
+						8,
+						100,
+						5
+					],
+					[
+						84,
+						-10,
+						53
+					]
+				]
+			]
+		],
+		"wrecks": []
+	},
+	"59": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [
+			[
+				"res://enemies/barrel_man.tscn",
+				[
+					-13506,
+					25708,
+					-889640
+				],
+				22
+			]
+		],
+		"strips": [],
+		"wrecks": [
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-13834,
+						25766,
+						-890710
+					],
+					[
+						-99,
+						4,
+						-12
+					],
+					[
+						3,
+						100,
+						8
+					],
+					[
+						13,
+						8,
+						-99
+					]
+				]
+			],
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-10696,
+						26592,
+						-899102
+					],
+					[
+						98,
+						5,
+						21
+					],
+					[
+						-6,
+						100,
+						6
+					],
+					[
+						-20,
+						-7,
+						98
+					]
+				]
+			]
+		]
+	},
+	"6": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [],
+		"strips": [],
+		"wrecks": []
+	},
+	"62": {
+		"barrels": [
+			[
+				"res://props/oil_barrel.tscn",
+				[
+					[
+						-6429,
+						31073,
+						-936129
+					],
+					[
+						23,
+						-4,
+						97
+					],
+					[
+						5,
+						100,
+						3
+					],
+					[
+						-97,
+						4,
+						24
+					]
+				]
+			]
+		],
+		"blocked": false,
+		"monsters": [],
+		"strips": [
+			[
+				"strips",
+				[
+					[
+						-7946,
+						31111,
+						-936413
+					],
+					[
+						51,
+						0,
+						-86
+					],
+					[
+						5,
+						100,
+						3
+					],
+					[
+						86,
+						-6,
+						51
+					]
+				]
+			]
+		],
+		"wrecks": [
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-11205,
+						31346,
+						-938993
+					],
+					[
+						37,
+						-5,
+						93
+					],
+					[
+						5,
+						100,
+						3
+					],
+					[
+						-93,
+						3,
+						37
+					]
+				]
+			],
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-10193,
+						31276,
+						-938251
+					],
+					[
+						-64,
+						1,
+						77
+					],
+					[
+						5,
+						100,
+						3
+					],
+					[
+						-76,
+						6,
+						-64
+					]
+				]
+			]
+		]
+	},
+	"63": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [
+			[
+				"res://enemies/barrel_man.tscn",
+				[
+					-13401,
+					32328,
+					-953961
+				],
+				194
+			]
+		],
+		"strips": [],
+		"wrecks": [
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-12232,
+						32325,
+						-953968
+					],
+					[
+						46,
+						4,
+						-89
+					],
+					[
+						-3,
+						100,
+						2
+					],
+					[
+						89,
+						2,
+						46
+					]
+				]
+			],
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-11803,
+						32374,
+						-955492
+					],
+					[
+						-99,
+						-3,
+						-12
+					],
+					[
+						-3,
+						100,
+						2
+					],
+					[
+						12,
+						3,
+						-99
+					]
+				]
+			],
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-9996,
+						32443,
+						-955999
+					],
+					[
+						70,
+						4,
+						-71
+					],
+					[
+						-3,
+						100,
+						2
+					],
+					[
+						71,
+						1,
+						70
+					]
+				]
+			],
+			[
+				"res://world/starting_shelter/reused_wreck.tscn",
+				[
+					[
+						-14689,
+						32236,
+						-953570
+					],
+					[
+						-66,
+						-4,
+						75
+					],
+					[
+						-3,
+						100,
+						3
+					],
+					[
+						-75,
+						-1,
+						-66
+					]
+				]
+			]
+		]
+	},
+	"7": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [],
+		"strips": [],
+		"wrecks": []
+	},
+	"8": {
+		"barrels": [],
+		"blocked": false,
+		"monsters": [],
+		"strips": [],
+		"wrecks": []
+	}
+}

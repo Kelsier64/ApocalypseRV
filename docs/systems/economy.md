@@ -100,7 +100,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and electricity cost for each recipe are in their respective `equipment/*_recipe.tres`:
 
 - Fuel and Electricity: Gas canister, battery, large capacity battery
-- Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, bed
+- Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, [Winch](rv.md#winch-recovery), bed
 - Tools: Flashlight, [Road Flare](../../equipment/road_flare_recipe.tres), electronic compass, wilderness terminal, shortwave radio, in-car dispatch speaker
 - Weapons: Handgun, handgun ammunition
 - Medical: [Bandage](../../equipment/bandage_recipe.tres)
@@ -142,7 +142,7 @@ Cheating rules:
 
 ### Terminal UI
 
-The tablet and training terminal share a component factory for labels, buttons, panels, and scrolling pages. Both use the same theme, and each UI owns its page state and actions. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
+The RV tablet, training terminal and [Survey Tablet](items.md#survey-tablet) share a theme and a component factory for labels, buttons, panels and scrolling pages. Each UI owns its state and actions. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
 
 ### Energy settlement
 

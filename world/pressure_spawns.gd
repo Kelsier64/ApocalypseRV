@@ -122,9 +122,9 @@ static func _site_clearance(point: Vector3, site: Dictionary, radius: float) -> 
 	return false
 
 static func _band_ready(generator: Node, point: Vector3) -> bool:
-	var band := floori(-point.z / generator.field.profile.chunk_length)
+	var key: Vector2i = generator.layout.at(point, generator.profile)
 	for entry in generator.active_chunks:
-		if int(entry.index) != band: continue
+		if entry.key != key: continue
 		var chunk: Node = entry.node
 		var region: NavigationRegion3D = chunk.giant_navigation
 		return is_instance_valid(chunk) and chunk.navigation_ready and chunk.giant_navigation_ready and region != null and region.enabled and NavigationServer3D.region_get_iteration_id(region.get_region_rid()) > 0

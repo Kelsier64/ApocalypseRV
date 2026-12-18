@@ -419,11 +419,11 @@ func _test_rejected_save_does_not_spawn(checkpoint: Node, world: Node3D) -> void
 	var player: CharacterBody3D = world.get_node("Player")
 	var entry: Dictionary = generator.active_chunks[0]
 	var chunk: ChunkGenerator = entry.node
-	var original_band: int = entry.index
+	var original_band: int = entry.key.y
 	var original_ready := chunk.giant_navigation_ready
 	var segment := 1
 	var band := ceili(SlenderSpeakerSpawns.SEGMENT_LENGTH / generator.profile.chunk_length)
-	entry.index = band
+	entry.key.y = band
 	chunk.giant_navigation_ready = true
 	# An eligible plan without a spawn location still consumes the segment.
 	generator._giant_plans[segment] = {"band": band, "segment": segment, "candidates": []}
@@ -435,7 +435,7 @@ func _test_rejected_save_does_not_spawn(checkpoint: Node, world: Node3D) -> void
 	check(generator.generated_giant_segments == ledger and get_nodes_in_group(Groups.MONSTERS) == actors,
 		"Rejected capture leaves the encounter ledger and actors untouched")
 	player.exit_ui_mode()
-	entry.index = original_band
+	entry.key.y = original_band
 	chunk.giant_navigation_ready = original_ready
 	generator.generated_giant_segments.assign(ledger)
 	generator._giant_plans.erase(segment)
@@ -696,6 +696,17 @@ func _test_orientation_generation(checkpoint: Node, saved: Dictionary) -> void:
 		check(start_run.is_orientation_shelter() and start_run.bay_gate_count() == 1, "Preparation restores the one-gate orientation shelter")
 		check(start_run.get_node("Tutorial").capture() == roundtrip.start_state.tutorial, "Preparation restores the complete current course and retry entry")
 		candidate.free()
+	for field in ["chunk_keys", "generated_keys"]:
+		var invalid := saved.duplicate(true)
+		invalid[field] = [Vector2i(1, 0)]
+		check(checkpoint.validation_error(invalid) == field, "Reject non-highway column in " + field)
+		invalid[field] = [Vector2i.ZERO, Vector2i.ZERO]
+		check(checkpoint.validation_error(invalid) == field, "Reject repeated chunk in " + field)
+	var dormant := saved.duplicate(true)
+	dormant.dormant_items[Vector2i.ZERO] = []
+	check(checkpoint.validation_error(dormant).is_empty(), "Dormant items accept a grid key")
+	dormant.dormant_items[Vector2i(-1, 0)] = []
+	check(checkpoint.validation_error(dormant) == "dormant_items.key", "Reject non-highway dormant items")
 	for version in [2, 6, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]:
 		var unsupported := saved.duplicate(true)
 		unsupported.generation_version = version
@@ -706,7 +717,7 @@ func _test_orientation_generation(checkpoint: Node, saved: Dictionary) -> void:
 		var unsupported := saved.duplicate(true)
 		unsupported.world_id = identity
 		check(checkpoint.validation_error(unsupported) == "world_id", "Reject unsupported world identity " + identity)
-	for key in ["world_id", "profile", "generation_version", "start_state", "clock", "weather", "generated_bands", "generated_giant_segments", "rear_wreck_layout", "route_pressure", "destroyed_trees", "dormant_items", "outdoor_sites"]:
+	for key in ["world_id", "profile", "generation_version", "start_state", "clock", "weather", "generated_keys", "generated_giant_segments", "rear_wreck_layout", "route_pressure", "destroyed_trees", "dormant_items", "outdoor_sites"]:
 		var incomplete := saved.duplicate(true)
 		incomplete.erase(key)
 		check(checkpoint.validation_error(incomplete) == "data.fields", "Require current capture field " + key)

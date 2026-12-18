@@ -52,6 +52,16 @@ extends Resource
 @export var wheel_inertia := 8.0
 @export var wheel_spin_limit := 115.0
 
+@export_group("Open ground")
+## Zero keeps the highway's accumulated suspension-loss model.
+@export var tire_strike_speed := 0.0
+@export var hard_landing_speed := 5.0
+## Grip and rolling resistance at the four endpoints of the ground blend.
+@export var dirt_response := Vector2(0.62, 0.029)
+@export var grass_response := Vector2(0.51, 0.043)
+@export var soil_response := Vector2(0.37, 0.073)
+@export var mud_response := Vector2(0.26, 0.19)
+
 @export_group("Transmission")
 @export var max_steering := 0.6
 @export var high_speed_steering_ratio := 0.18
@@ -59,6 +69,9 @@ extends Resource
 @export var gear_ratios := PackedFloat32Array([4.37, 2.19, 1.40, 1.0])
 @export var reverse_torque_scale := 0.45
 @export var engine_braking_force := 700.0
+## Multipliers below apply only in first forward gear.
+@export var crawl_torque := 1.0
+@export var downhill_braking := 1.0
 @export var front_brake_bias := 0.65
 
 @export_group("Crosswind")

@@ -45,30 +45,14 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 	await TreeFall.prepare(chunk)
 	if not is_instance_valid(chunk) or not chunk.is_inside_tree(): return
 	for band in [chunk.band, chunk.band - 1, chunk.band + 1]: await prepare(chunk, band, gradual)
-	var tree_poses: Array = [[], [], [], [], [], [], [], []]
-	var shrubs: Array = [[], [], [], [], []]
-	var body := ForestTrunks.new()
-	body.name = "ForestTrunks"
 	var planned := trees(chunk.field, chunk.band)
-	for i in range(planned.size()):
-		var tree: Dictionary = planned[i]
-		var tree_id := TreeImpact.forest_id(chunk.band, i)
-		if chunk.field.destroyed_trees.has(tree_id): continue
-		var kind: int = tree.mesh_kind
-		tree_poses[kind].append(Transform3D(Basis(Vector3.UP, tree.angle).scaled(Vector3(tree.width, tree.height, tree.width)), tree.point))
-		body.add_trunk(tree.point, tree.height, tree_id)
-		chunk.decoration_positions.append(tree.point)
-		if gradual and chunk.slice_exhausted(): await chunk._pause()
+	var body := await _trunks(chunk, planned, gradual)
+	var shrubs: Array = [[], [], [], [], []]
 	# Grass, reeds, scree and ferns are ScatterCatalog layers. Only the roadside
 	# screens stay here: their woody shrubs are destructible and carry saved IDs.
 	# Keep the foreground layered: tall trunks alone expose the whole valley.
-	var shrub_body := ForestTrunks.new()
-	shrub_body.name = "ForestShrubs"
-	shrub_body.is_shrub = true
-	shrub_body.collision_layer = TreeImpact.SHRUB_LAYER
-	shrub_body.collision_mask = 0
-	var shrub_shape := BoxShape3D.new()
-	shrub_shape.size = Vector3(0.48, 0.64, 0.48)
+	var shrub_body := _brush_body()
+	var shrub_shape := _brush_shape()
 	var screens := chunk.field.rng_for(chunk.band, "flora_v14_shelter", 14)
 	for row in range(TreeImpact.SHRUB_ROWS):
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
@@ -91,29 +75,80 @@ static func _build_v14(chunk: ChunkGenerator, gradual: bool) -> void:
 				var pose := Transform3D(Basis(Vector3.UP, screens.randf_range(-PI, PI)).scaled(size), point)
 				if not wet:
 					var index := row * 6 + (0 if side < 0.0 else 3) + column
-					var key := TreeImpact.shrub_id(chunk.band, index)
-					if chunk.field.destroyed_trees.has(key): continue
-					var shape := CollisionShape3D.new()
-					shape.shape = shrub_shape
-					shape.transform = pose.translated_local(Vector3.UP * shrub_shape.size.y * 0.5)
-					shape.set_meta("tree_id", key)
-					shape.set_meta("tree_point", point)
-					shrub_body.add_child(shape)
+					if not _add_brush(chunk, shrub_body, shrub_shape, pose, index): continue
 				shrubs[kind].append(pose)
-	for kind in range(8):
-		body.visuals.merge(batch(chunk, "ForestTree%d" % kind, ForestMeshes.tree(kind), tree_poses[kind]))
-		if gradual and chunk.slice_exhausted(): await chunk._pause()
 	for kind in range(5):
-		var instances := batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), shrubs[kind])
+		var instances := batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), shrubs[kind], shrub_body, FloraMeshes.ground(kind, true))
 		if kind == FloraMeshes.WOODY_SHRUB: shrub_body.visuals = instances
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
 	chunk.add_child(body)
 	chunk.add_child(shrub_body)
 	print("FOREST v14 band=%d trees=%d screens=%d" % [chunk.band, planned.size(), shrubs[1].size() + shrubs[4].size()])
 
-static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array) -> Dictionary:
+static func _brush_body() -> ForestTrunks:
+	var body := ForestTrunks.new()
+	body.name = "ForestShrubs"
+	body.is_shrub = true
+	body.collision_layer = TreeImpact.SHRUB_LAYER
+	body.collision_mask = 0
+	return body
+
+static func _brush_shape() -> BoxShape3D:
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.48, 0.64, 0.48)
+	return box
+
+static func _add_brush(chunk: ChunkGenerator, body: ForestTrunks, box: BoxShape3D, pose: Transform3D, index: int) -> bool:
+	var key := TreeImpact.shrub_id(chunk.key, index)
+	if chunk.field.destroyed_trees.has(key): return false
+	var shape := CollisionShape3D.new()
+	shape.shape = box
+	shape.transform = pose.translated_local(Vector3.UP * box.size.y * 0.5)
+	shape.set_meta("tree_id", key)
+	shape.set_meta("tree_point", pose.origin)
+	body.add_child(shape)
+	return true
+
+static func build_brush(chunk: ChunkGenerator, planned: Array[Transform3D], gradual: bool) -> void:
+	if planned.is_empty(): return
+	var body := _brush_body()
+	var box := _brush_shape()
+	var poses: Array[Transform3D] = []
+	for i in planned.size():
+		if _add_brush(chunk, body, box, planned[i], i): poses.append(planned[i])
+		if gradual and chunk.slice_exhausted(): await chunk._pause()
+	var kind := FloraMeshes.WOODY_SHRUB
+	body.visuals = batch(chunk, "ForestBrush%d" % kind, FloraMeshes.ground(kind), poses, body, FloraMeshes.ground(kind, true))
+	chunk.add_child(body)
+
+static func build_trees(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: bool) -> void:
+	await TreeFall.prepare(chunk)
+	if not is_instance_valid(chunk) or not chunk.is_inside_tree(): return
+	var body := await _trunks(chunk, planned, gradual)
+	chunk.add_child(body)
+
+static func _trunks(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: bool) -> ForestTrunks:
+	var tree_poses: Array = [[], [], [], [], [], [], [], []]
+	var body := ForestTrunks.new()
+	body.name = "ForestTrunks"
+	for i in range(planned.size()):
+		var tree: Dictionary = planned[i]
+		var tree_id := TreeImpact.forest_id(chunk.key, i)
+		if chunk.field.destroyed_trees.has(tree_id): continue
+		var kind: int = tree.mesh_kind
+		tree_poses[kind].append(Transform3D(Basis(Vector3.UP, tree.angle).scaled(Vector3(tree.width, tree.height, tree.width)), tree.point))
+		body.add_trunk(tree.point, tree.height, tree_id)
+		chunk.decoration_positions.append(tree.point)
+		if gradual and chunk.slice_exhausted(): await chunk._pause()
+	for kind in range(8):
+		body.visuals.merge(batch(chunk, "ForestTree%d" % kind, ForestMeshes.tree(kind), tree_poses[kind], body, ForestMeshes.tree(kind, true)))
+		if gradual and chunk.slice_exhausted(): await chunk._pause()
+	return body
+
+static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array, body: ForestTrunks = null, reduced: Mesh = null) -> Dictionary:
 	var instances := {}
 	if poses.is_empty(): return instances
+	if body == null or reduced == null: reduced = mesh
 	# Cull local cells rather than rendering the entire 900 m band at once.
 	var cells: Dictionary = {}
 	for pose: Transform3D in poses:
@@ -122,25 +157,29 @@ static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array) -> Di
 		cells[cell].append(pose)
 	for cell: Vector2i in cells:
 		var origin := Vector3(cell.x * 48.0 + 24, 0, cell.y * 48.0 + 24)
-		instances.merge(_cell(parent, title, mesh, cells[cell], origin, cell))
+		instances.merge(_cell(parent, title, mesh, cells[cell], origin, cell, body, reduced))
 	return instances
 
-static func _cell(parent: Node3D, title: String, mesh: Mesh, poses: Array, origin: Vector3, cell: Vector2i) -> Dictionary:
+static func _cell(parent: Node3D, title: String, mesh: Mesh, poses: Array, origin: Vector3, cell: Vector2i, body: ForestTrunks, reduced: Mesh) -> Dictionary:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh
 	multi.instance_count = poses.size()
 	var terrain_mist: bool = parent is ChunkGenerator
-	var mesh_bounds := mesh.get_aabb()
+	# Neither culling nor the distance test may move when the mesh changes.
+	var mesh_bounds := mesh.get_aabb().merge(reduced.get_aabb())
 	var bounds := AABB()
 	for i in range(poses.size()):
 		var pose: Transform3D = poses[i]
 		pose.origin -= origin
 		multi.set_instance_transform(i, pose)
-		if terrain_mist:
+		if terrain_mist or mesh != reduced:
 			var instance_bounds := pose * mesh_bounds
 			bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
-	if terrain_mist: multi.custom_aabb = bounds
+	if terrain_mist or mesh != reduced: multi.custom_aabb = bounds
+	if mesh != reduced:
+		multi.set_meta("full_detail", mesh)
+		body.track_detail(multi, origin + bounds.get_center(), reduced)
 	var node := MultiMeshInstance3D.new()
 	node.name = "%s_%d_%d" % [title, cell.x, cell.y]
 	node.position = origin
