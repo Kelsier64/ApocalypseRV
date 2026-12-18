@@ -86,7 +86,8 @@ func open_panel(player: Node3D) -> bool:
 			return false
 		player.in_ui_mode = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif not player.enter_ui_mode(true):
+	# Passive physics keeps a standing player on a still-rolling RV.
+	elif not player.enter_ui_mode():
 		return false
 	refresh()
 	var panel = load("res://props/survey_panel.gd").new()

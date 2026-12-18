@@ -70,6 +70,26 @@ func _run() -> void:
 	_expect(is_equal_approx(player.current_stamina, stamina), "Held jump and sprint do not spend stamina with the tablet open.")
 
 	tablet._close_ui()
+
+	# The PR's survey terminal opens on foot through the same passive UI mode.
+	_expect(player.add_item("Survey Tablet", false, SurveyTablet.SCENE), "Player can hold a survey tablet.")
+	var survey := player.held_item_node as SurveyTablet
+	_expect(survey != null and survey.open_panel(player), "Held survey tablet opens while the RV is moving.")
+	anchor = rv.to_local(player.global_position)
+	max_drift = 0.0
+	stayed_supported = true
+	for frame in ticks:
+		rv.position.z -= speed * delta
+		await physics_frame
+		player._physics_process(delta)
+		max_drift = maxf(max_drift, rv.to_local(player.global_position).distance_to(anchor))
+		stayed_supported = stayed_supported and player.is_on_floor() and player.rv_support.rv == rv
+	_expect(player.in_ui_mode and player.get_node_or_null("SurveyPanel") != null and stayed_supported,
+		"Player stays on the RV deck with the survey terminal open.")
+	_expect(max_drift < player_shape.radius * 0.25, "Player follows the RV with the survey terminal open (drift %.3f m)." % max_drift)
+	var panel := player.get_node_or_null("SurveyPanel")
+	if panel: panel.close()
+
 	world.queue_free()
 	await process_frame
 	if failures.is_empty():
