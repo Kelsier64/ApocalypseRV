@@ -52,6 +52,7 @@ var _vertices: Array[Vector2] = [] # The line being drawn, starting point first.
 var _scan: Button
 var _battery: Label
 var _progress: Label
+var _relief: Button
 
 func _ready() -> void:
 	name = "SurveyPanel"
@@ -91,6 +92,8 @@ func _ready() -> void:
 	var zoom := _table_line(tools, "Zoom", RVTerminalTheme.INK)
 	zoom.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_button(tools, "+", _zoom.bind(1.0 / ZOOM_STEP))
+	_relief = _button(tools, "L Relief", _toggle_relief)
+	_show_relief(tablet.record.get("relief", false))
 	var right := UI.column(middle, 0)
 	right.custom_minimum_size.x = 380
 	right.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -227,6 +230,17 @@ func _preview_center(ready_to_snap: bool) -> void:
 func _center_chart() -> void:
 	_preview_center(false)
 	display.center_on_rv()
+
+func _toggle_relief() -> void:
+	_show_relief(not display.relief)
+
+# Each tablet keeps its layer choice for the session, beside its last frame.
+func _show_relief(on: bool) -> void:
+	tablet.record.relief = on
+	display.set_relief(on)
+	var style := _relief.get_theme_stylebox("normal") as StyleBoxFlat
+	style.bg_color = Display.SECTOR if on else Color.TRANSPARENT
+	_relief.add_theme_color_override("font_color", Display.FOCUS if on else RVTerminalTheme.INK)
 
 func _scan_ground() -> void:
 	tablet.refresh()
@@ -613,6 +627,8 @@ func _input(event: InputEvent) -> void:
 		KEY_S:
 			if not event.echo: _scan_ground()
 		KEY_H: _center_chart()
+		KEY_L:
+			if not event.echo: _toggle_relief()
 		KEY_ENTER, KEY_KP_ENTER:
 			if not event.echo: _log_bearing()
 		KEY_T: _select(TUNING)

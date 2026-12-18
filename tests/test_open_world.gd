@@ -748,6 +748,18 @@ func _survey_tile_edges() -> void:
 		"Updated elevations invalidate just the affected boundary and preserve earlier observations")
 	patch.refresh(atlas, corner)
 	check(patch.lines.is_empty(), "Returning to a frozen map removes later contours")
+	var above := Vector2i(-1, -1)
+	var below := Vector2i(-3, -1)
+	var relief := {corner: {above: Vector2(Ground.INTERVAL * 3, Ground.Terrain.Cover.GROUND), below: Vector2(-Ground.INTERVAL * 3, Ground.Terrain.Cover.GROUND)}}
+	# Headless textures return no pixels, so compare the painted colours directly.
+	patch.refresh(relief, corner, 0)
+	var warm: Color = patch._relief(relief, above, relief[corner][above])
+	var cool: Color = patch._relief(relief, below, relief[corner][below])
+	check(warm.r > cool.r and cool.b > warm.b, "Relief warms ground above the RV and cools ground below it")
+	patch.refresh(relief, corner, 3)
+	check(patch._mode == 3 and not patch._relief(relief, above, relief[corner][above]).is_equal_approx(warm), "A new RV band repaints relief")
+	patch.refresh(relief, corner)
+	check(patch._mode == Ground.Patch.COVER, "Leaving relief repaints the cover colours")
 
 func _survey_signal_list(panel: Node) -> void:
 	var list: Button = panel._readings[0]
