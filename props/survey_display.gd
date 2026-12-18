@@ -130,20 +130,20 @@ func _dial(font: int) -> void:
 	var half := deg_to_rad(frame.width) / 2.0
 	var extent := _fan_radius()
 	var fan := PackedVector2Array([center])
+	var highlight := PackedVector2Array()
+	# Use the same north-based directions even when panning extends the fan beyond the rim.
 	for i in 51:
-		fan.append(center + Vector2.UP.rotated(az + half * (i / 25.0 - 1.0)) * extent)
+		var direction := Vector2.UP.rotated(az + half * (i / 25.0 - 1.0))
+		fan.append(center + direction * extent)
+		if expanded: highlight.append(center + direction * radius)
 	draw_colored_polygon(fan, SECTOR if expanded else Color("164338"))
 	for edge in [fan[1], fan[-1]]: _line(center, edge, EDGE)
 	var opacity := _rim_alpha()
 	_distance_rings(opacity)
-	if expanded:
-		var aim := Vector2.UP.rotated(az)
-		draw_dashed_line(center + aim * 14, center + aim * extent, Color(FOCUS, 0.55), 1.0, 5.0)
-		if opacity <= 0: return
-		_line(center + aim * (radius - 11), center + aim * (radius + 4), Color(FOCUS, opacity), 2.6)
+	if opacity <= 0: return
 	draw_arc(center, radius, 0.0, TAU, 160, Color(RIM, opacity), 1.2, true)
 	if expanded:
-		draw_arc(center, radius, az - half, az + half, 64, Color(BEARING, opacity), 2.0, true)
+		draw_polyline(highlight, Color(BEARING, opacity), 2.0, true)
 	for i in 72:
 		var dir := Vector2.UP.rotated(TAU * i / 72)
 		var cardinal := i % 18 == 0
@@ -151,11 +151,12 @@ func _dial(font: int) -> void:
 		var tint := FOCUS if cardinal else (TICK if i % 3 == 0 else Color(TICK, 0.65))
 		tint.a *= opacity
 		_line(center + dir * (radius - length), center + dir * radius, tint, 1.8 if cardinal else 1.2)
+		var spoke := not expanded or absf(angle_difference(az, TAU * i / 72)) > half + 0.00001
 		if cardinal:
-			_line(center, center + dir * (radius - length), Color(RINGS, RINGS.a * opacity))
+			if spoke: _line(center, center + dir * (radius - length), Color(RINGS, RINGS.a * opacity))
 			_bearing_label(center + dir * (radius + font * 0.92) + Vector2(-font * 0.32, font * 0.35), "NESW"[i / 18], FOCUS, font, opacity)
 		elif expanded and i % 9 == 0:
-			draw_dashed_line(center, center + dir * (radius - 14), Color(RINGS, 0.46 * opacity), 1.0, 4.0)
+			if spoke: draw_dashed_line(center, center + dir * (radius - 14), Color(RINGS, 0.46 * opacity), 1.0, 4.0)
 			_bearing_label(center + dir * (radius + 23) + Vector2(-15, 6), "%03d" % (i * 5), RVTerminalTheme.DIM, 16, opacity)
 
 func _draw() -> void:
