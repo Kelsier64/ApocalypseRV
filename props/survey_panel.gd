@@ -48,6 +48,7 @@ var _brush_last := Vector2.ZERO
 var _sweeping := false
 var _erased := false
 var _chart: SignalSurvey.Chart
+var _vertices: Array[Vector2] = [] # The line being drawn, starting point first.
 var _scan: Button
 var _battery: Label
 var _progress: Label
@@ -289,29 +290,58 @@ func _leave_map() -> void:
 
 func _cancel_gesture() -> void:
 	_pressed = false
-	display.anchor = Vector2.INF
-	display.drawing = false
 	display.brushing = false
+	_end_line()
 	_leave_map()
 
-func _shift(held: bool) -> void:
-	display.drawing = held
-	if not held: display.anchor = Vector2.INF
+func _start_line(point: Vector2) -> void:
+	_vertices.clear()
+	_vertices.append(point)
+	display.anchor = point
+	display.drawing = true
 	display.queue_redraw()
+
+func _end_line() -> void:
+	_vertices.clear()
+	display.anchor = Vector2.INF
+	display.drawing = false
+	display.queue_redraw()
+
+func _undo_vertex() -> void:
+	if _vertices.size() < 2 or not _chart.undo():
+		_end_line()
+		return
+	_vertices.pop_back()
+	display.anchor = _vertices.back()
+	_publish_chart()
 
 func _publish_chart() -> void:
 	tablet.receiver.publish_chart()
 	tablet.refresh()
 	_refresh()
 
+# Clicking the last point again finishes the line.
 func _vertex(pixel: Vector2) -> void:
 	var point := display.snap_point(pixel)
-	if display.anchor.is_finite():
-		if display.anchor.distance_to(point) < display.metres(2): return
-		_chart.connect_points(display.anchor, point)
+	if display.anchor.distance_to(point) < display.metres(2):
+		_end_line()
+		return
+	if _chart.connect_points(display.anchor, point):
+		_vertices.append(point)
 		_publish_chart()
 	display.anchor = point
 	display.queue_redraw()
+
+func _map_click(pixel: Vector2) -> void:
+	if display.drawing:
+		_vertex(pixel)
+		return
+	var hit := display.hit_point(pixel)
+	if hit.is_finite():
+		_start_line(hit)
+	else:
+		_chart.mark(display.to_world(pixel))
+		_publish_chart()
 
 func _brush_move(pixel: Vector2) -> void:
 	if not _sweeping and pixel.distance_to(_brush_start) < 5: return
@@ -350,7 +380,6 @@ func _map_input(event: InputEvent) -> void:
 			elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
 				_brush_move(event.position)
 			return
-		if event.shift_pressed != display.drawing: _shift(event.shift_pressed)
 		if event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 			# Only a drag crossing inward can arm the snap. Zoom and small nudges cannot.
 			var was_outside := not _near_center()
@@ -369,6 +398,10 @@ func _map_input(event: InputEvent) -> void:
 		return
 	if not event is InputEventMouseButton: return
 	if event.button_index == MOUSE_BUTTON_RIGHT:
+		# Right click finishes a line in progress and never deletes at the same time.
+		if display.drawing:
+			if event.pressed: _end_line()
+			return
 		tablet.refresh()
 		if tablet.live and _chart == tablet.receiver.survey.chart and inside:
 			_brush_button(event)
@@ -383,19 +416,13 @@ func _map_input(event: InputEvent) -> void:
 			_preview_center(false)
 	elif event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			_shift(event.shift_pressed)
-			if display.drawing:
-				tablet.refresh()
-				if tablet.live and _chart == tablet.receiver.survey.chart: _vertex(event.position)
-				return
 			_start = event.position
 			_pressed = true
 			_dragging = false
 		else:
 			tablet.refresh()
 			if _pressed and inside and not event.canceled and not _dragging and tablet.live and _chart == tablet.receiver.survey.chart:
-				_chart.mark(display.to_world(event.position), display.metres(Display.HIT_PX))
-				_publish_chart()
+				_map_click(event.position)
 			_pressed = false
 	elif event.pressed:
 		match event.button_index:
@@ -565,12 +592,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		var pixel: Vector2 = display.get_global_transform_with_canvas().affine_inverse() * event.position
 		if Rect2(Vector2.ZERO, display.size).has_point(pixel): return
-	if event is InputEventKey and event.keycode == KEY_SHIFT:
-		_shift(event.pressed)
-		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("use_held_item"):
 		get_viewport().set_input_as_handled()
-		close()
+		if display.drawing: _end_line()
+		else: close()
 		return
 	if not event is InputEventKey or not event.pressed: return
 	match event.keycode:
@@ -578,9 +603,9 @@ func _input(event: InputEvent) -> void:
 			if not event.ctrl_pressed: return
 			if not event.echo and not display.brushing:
 				tablet.refresh()
-				if tablet.live and _chart == tablet.receiver.survey.chart and _chart.undo():
-					display.anchor = Vector2.INF
-					_publish_chart()
+				if tablet.live and _chart == tablet.receiver.survey.chart:
+					if display.drawing: _undo_vertex()
+					elif _chart.undo(): _publish_chart()
 		KEY_S:
 			if not event.echo: _scan_ground()
 		KEY_H: _center_chart()

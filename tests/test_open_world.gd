@@ -318,7 +318,7 @@ func _survey_bearings() -> void:
 	check(frame.log_count == 2 and frame.entries.size() == 1 and frame.entries[0].point.is_finite() and first.entries[0].count == 1,
 		"Cross bearings update a single recall row and preserve earlier snapshots")
 	var old := frame
-	survey.chart.mark(Vector2.RIGHT, 1.0)
+	survey.chart.mark(Vector2.RIGHT)
 	survey.azimuth = 180
 	frame = survey.sample([site], cross, 0, "fourth")
 	check(frame.rays.is_empty() and not frame.fixes.is_empty() and frame.fixes[0].stamp == "third" and old.marks.is_empty(), "Turning away preserves the last measurement and immutable frames")
@@ -415,19 +415,15 @@ func _survey_notes(panel: Node, antenna: SurveyAntenna) -> void:
 	var b := a + Vector2(90, 0)
 	var c := b + Vector2(0, 90)
 	var before: Dictionary = map.frame
-	var shift := InputEventKey.new()
-	shift.keycode = KEY_SHIFT
-	shift.pressed = true
 	_survey_click(map, a)
-	root.push_input(shift, true)
-	_survey_click(map, a + Vector2(3, 1), MOUSE_BUTTON_LEFT, true)
-	_survey_click(map, b, MOUSE_BUTTON_LEFT, true)
-	_survey_click(map, c, MOUSE_BUTTON_LEFT, true)
-	shift.pressed = false
-	root.push_input(shift, true)
-	check(not map.anchor.is_finite() and not map.drawing and chart.lines.size() == 4
+	_survey_click(map, a + Vector2(3, 1))
+	check(map.drawing and chart.marks.size() == 1 and map.anchor == chart.marks[0], "Clicking a pin starts a line there without adding a pin")
+	_survey_click(map, b)
+	_survey_click(map, c)
+	_survey_click(map, c + Vector2(1, 2))
+	check(not map.anchor.is_finite() and not map.drawing and chart.lines.size() == 4 and chart.marks.size() == 1
 		and chart.lines[0] == chart.marks[0] and chart.lines[1] == chart.lines[2]
-		and chart.lines[3].is_equal_approx(map.to_world(c)), "Shift chains segments from a snapped pin and releases the preview")
+		and chart.lines[3].is_equal_approx(map.to_world(c)), "Clicks chain segments and clicking the last point finishes the line")
 	check(before.lines.is_empty() and map.frame.lines == chart.lines and panel.tablet.screen.frame.lines == chart.lines
 		and before.azimuth == map.frame.azimuth, "Edits update both views immediately without turning the sector or changing old snapshots")
 	_survey_click(map, a, MOUSE_BUTTON_RIGHT)
@@ -463,12 +459,37 @@ func _survey_notes(panel: Node, antenna: SurveyAntenna) -> void:
 	_survey_click(map, b.lerp(c, 0.5), MOUSE_BUTTON_RIGHT)
 	_survey_click(map, a.lerp(b, 0.5), MOUSE_BUTTON_RIGHT)
 	check(chart.lines.is_empty(), "Both segments are individually removable")
+	_survey_drawing(panel, chart)
 
-func _survey_click(control: Control, point: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> void:
+func _survey_drawing(panel: Node, chart: SignalSurvey.Chart) -> void:
+	var map: Control = panel.display
+	var d: Vector2 = map.center + Vector2(-80, 40)
+	var e := d + Vector2(0, 60)
+	_survey_click(map, map.center + Vector2(2, 1))
+	check(map.drawing and map.anchor == map.frame.origin and chart.marks.is_empty(), "Clicking the RV starts a line at its position")
+	_survey_click(map, d)
+	_survey_click(map, e)
+	var undo := InputEventKey.new()
+	undo.keycode = KEY_Z
+	undo.ctrl_pressed = true
+	undo.pressed = true
+	root.push_input(undo, true)
+	check(map.drawing and chart.lines.size() == 2 and map.anchor.is_equal_approx(map.to_world(d)),
+		"Ctrl+Z while drawing removes the last segment and keeps drawing")
+	_survey_click(map, e)
+	_survey_click(map, d, MOUSE_BUTTON_RIGHT)
+	check(not map.drawing and chart.lines.size() == 4 and not panel._closing, "Right click finishes a line without deleting or closing")
+	_survey_click(map, d)
+	_survey_key(KEY_ESCAPE)
+	check(not map.drawing and not panel._closing and chart.lines.size() == 4, "Esc finishes a line from a line end without closing the panel")
+	root.push_input(undo, true)
+	root.push_input(undo, true)
+	check(chart.lines.is_empty() and chart.marks.is_empty(), "Undo after finishing removes the drawn segments")
+
+func _survey_click(control: Control, point: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
 	event.position = control.get_global_transform_with_canvas() * point
 	event.button_index = button
-	event.shift_pressed = shift
 	event.pressed = true
 	root.push_input(event, true)
 	event.pressed = false
@@ -649,7 +670,7 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(meter.paid == 1 and rv.current_power > charge - antenna.SCAN_COST * 1.25, "The receiver pays exactly one scan fee")
 	check(map.frame.frequency == frequency and map.frame.marks.size() == 1 and not map.frame.regions.is_empty(), "Mapping preserves the selected frequency, marks and search area")
 	check(is_same(map.ground.tiles, map.frame.terrain), "The terrain under the dial uses the current receiver snapshot")
-	_survey_click(map, map._project(world))
+	_survey_click(map, map._project(world), MOUSE_BUTTON_RIGHT)
 	await process_frame
 	await process_frame
 	check(map.is_visible_in_tree() and antenna.survey.frequency == frequency and antenna.survey.chart.marks.is_empty(), "The shared pin clears without changing the tuned frequency")
@@ -830,8 +851,8 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_click(panel.display, pixel)
 	var target: Vector2 = panel.display.frame.origin + Vector2.RIGHT * panel.display.scale_m * 0.5
 	check(survey.chart.marks.size() == 1 and survey.chart.marks[0].is_equal_approx(target), "The zoomed plot pins the selected position")
-	_survey_click(panel.display, pixel)
-	check(survey.chart.marks.is_empty(), "Clicking the pin again clears it")
+	_survey_click(panel.display, pixel, MOUSE_BUTTON_RIGHT)
+	check(survey.chart.marks.is_empty(), "Right-clicking the pin clears it")
 	_survey_notes(panel, antenna)
 	_survey_key(KEY_MINUS)
 	var plot: Control = panel.display

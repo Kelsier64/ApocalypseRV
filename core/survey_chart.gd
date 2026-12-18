@@ -49,11 +49,9 @@ func _remember(change: Dictionary) -> void:
 	_history.append(change)
 	if _history.size() > UNDO_LIMIT: _history.pop_front()
 
-func mark(point: Vector2, margin: float) -> void:
+func mark(point: Vector2) -> void:
 	_remember({"marks": marks.duplicate()})
-	var i := nearest(marks, point, margin)
-	if i < 0: marks.append(point)
-	else: marks.remove_at(i)
+	marks.append(point)
 
 func connect_points(a: Vector2, b: Vector2) -> bool:
 	if a == b: return false

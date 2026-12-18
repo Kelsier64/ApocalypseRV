@@ -216,7 +216,8 @@ func _draw() -> void:
 func metres(pixels: float) -> float:
 	return pixels * scale_m / radius
 
-func snap_point(pixel: Vector2) -> Vector2:
+# A pin, a line end or the RV under the cursor, or INF over open ground.
+func hit_point(pixel: Vector2) -> Vector2:
 	var point := to_world(pixel)
 	var margin := metres(HIT_PX)
 	var pin := Chart.nearest(frame.marks, point, margin)
@@ -224,7 +225,11 @@ func snap_point(pixel: Vector2) -> Vector2:
 	var end := Chart.nearest(frame.lines, point, margin)
 	if end >= 0: return frame.lines[end]
 	if pixel.distance_to(center) < HIT_PX: return _origin
-	return point
+	return Vector2.INF
+
+func snap_point(pixel: Vector2) -> Vector2:
+	var hit := hit_point(pixel)
+	return hit if hit.is_finite() else to_world(pixel)
 
 func _notes() -> void:
 	var hover := expanded and live and pointer.is_finite()
