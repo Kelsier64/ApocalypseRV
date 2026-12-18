@@ -5,9 +5,9 @@ const WATER := Color("29739c")
 const WOODS := Color("32745c")
 const EARTH := Color("73694d")
 const ROAD := Color("f1dbac")
-const INTERVAL := 5
 # Open ground changes colour every 10 m, from grey-purple below zero up to pale grey.
 # Woods stay green. Within each tier every metre brightens one step, so 1 m shows.
+# Contour lines mark the same 10 m tier edges.
 const TIER_M := 10
 const TIERS := [Color("4c4656"), Color("6b5a45"), Color("8f7a4a"), Color("a39478"), Color("b9b6ad"), Color("d3d0c8")]
 const METRE_TINT := 0.05
@@ -100,14 +100,14 @@ class Patch:
 		for cell: Vector2i in cells:
 			var data: Vector2 = cells[cell]
 			if data.y == Terrain.Cover.WATER or data.y == Terrain.Cover.ROAD: continue
-			var level := floori(data.x / INTERVAL)
+			var level := floori(data.x / TIER_M)
 			for step: Vector2i in NEIGHBORS:
 				var other := cell + step
 				var adjacent := cells
 				if not cells.has(other):
 					adjacent = east if step.x else south
 					if not adjacent.has(other): continue
-				if floori(adjacent[other].x / INTERVAL) == level: continue
+				if floori(adjacent[other].x / TIER_M) == level: continue
 				var end := (Vector2(cell) + Vector2.ONE * 0.5) * Terrain.STEP
 				lines.append(end - (Vector2.DOWN if step.x else Vector2.RIGHT) * Terrain.STEP)
 				lines.append(end)

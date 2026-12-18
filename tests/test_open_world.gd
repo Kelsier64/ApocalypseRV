@@ -735,7 +735,7 @@ func _survey_tile_edges() -> void:
 	var atlas := {corner: {corner: Vector2.ZERO}}
 	patch.refresh(atlas, corner)
 	check(patch.lines.is_empty(), "Unknown neighbors produce no contour")
-	var high := Vector2(Ground.INTERVAL, Ground.Terrain.Cover.GROUND)
+	var high := Vector2(Ground.TIER_M, Ground.Terrain.Cover.GROUND)
 	var east := corner + Vector2i.RIGHT
 	var south := corner + Vector2i.DOWN
 	var extended := Ground.Terrain.combine(atlas, {east: {east: high}, south: {south: high}})
