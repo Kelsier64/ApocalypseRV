@@ -573,7 +573,35 @@ func _survey_visibility() -> void:
 	var next: Dictionary = terrain.combine(previous, added)
 	check(previous[Vector2i.ZERO].size() == 1 and next[Vector2i.ZERO].size() == 2, "New observations preserve old ground and frozen maps")
 
+func _survey_signal_list(panel: Node) -> void:
+	var list: Label = panel._readings
+	var frame: PanelContainer = panel._signal_frame
+	var zoom: float = panel.display.scale_m
+	list.text = "01\n02\n03\n04\n05\n06\n07"
+	panel._scroll_signals(-list.get_line_count())
+	check(list.get_visible_line_count() == 3 and frame.trailing == "01–03/07  ↓",
+		"The signal header counts whole rows and only offers downward movement at the top")
+	var wheel := InputEventMouseButton.new()
+	wheel.position = list.get_global_transform_with_canvas() * (list.size * 0.5)
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	root.push_input(wheel, true)
+	wheel.pressed = false
+	root.push_input(wheel, true)
+	check(list.lines_skipped == 1 and frame.trailing == "02–04/07 ↑↓" and panel.display.scale_m == zoom,
+		"The wheel scrolls one signal without zooming the plot")
+	_survey_key(KEY_PAGEDOWN)
+	_survey_key(KEY_PAGEDOWN)
+	check(list.lines_skipped == 4 and frame.trailing == "05–07/07 ↑ ", "Page Down stops at the last full page")
+	_survey_key(KEY_PAGEUP)
+	check(list.lines_skipped == 1, "Page Up moves a full signal page")
+	list.text = "01\n02\n03"
+	panel._scroll_signals(0)
+	check(list.lines_skipped == 0 and frame.trailing.is_empty(), "A shorter list clears the scroll hint and offset")
+	panel._refresh()
+
 func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
+	_survey_signal_list(panel)
 	var survey := antenna.survey
 	var initial := survey.azimuth
 	_survey_key(KEY_RIGHT)

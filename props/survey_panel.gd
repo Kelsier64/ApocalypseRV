@@ -25,7 +25,7 @@ var _totals: Label
 var _legend: Label
 var _record: Button
 var _hint: Label
-var _list: ScrollContainer
+var _signal_frame: PanelContainer
 var _readings: Label
 var _center_button: Button
 var _snap_ready := false
@@ -86,11 +86,15 @@ func _ready() -> void:
 	spectrum.tuned.connect(_tune)
 	spectrum.preview.connect(display.preview_band)
 	var signals := UI.panel(right, "Signals", 0)
-	signals.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_signal_frame = signals.get_parent()
+	_signal_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_table_line(signals, "CH   BEARING    LEVEL     RANGE", RVTerminalTheme.DIM)
-	_list = UI.scroll_page(signals)
-	_readings = _table_line(_list, "", RVTerminalTheme.INK)
-	_readings.add_theme_constant_override("line_spacing", -2)
+	_readings = _table_line(signals, "", RVTerminalTheme.INK)
+	_readings.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_readings.max_lines_visible = 3
+	_readings.add_theme_constant_override("line_spacing", -3)
+	_readings.mouse_filter = Control.MOUSE_FILTER_STOP
+	_readings.gui_input.connect(_signal_input)
 	_hint = _table_line(signals, "", RVTerminalTheme.AMBER)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_record = _button(signals, "Enter Log bearing", _log_bearing)
@@ -342,6 +346,26 @@ func _signal_rows(f: Dictionary) -> String:
 	lines.sort()
 	return "\n".join(lines) if not lines.is_empty() else "No signal at current settings"
 
+func _signal_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or not event.pressed: return
+	match event.button_index:
+		MOUSE_BUTTON_WHEEL_UP: _scroll_signals(-1)
+		MOUSE_BUTTON_WHEEL_DOWN: _scroll_signals(1)
+		_: return
+	_readings.accept_event()
+
+func _scroll_signals(delta: int) -> void:
+	var total := _readings.get_line_count()
+	var page := _readings.max_lines_visible
+	var first := clampi(_readings.lines_skipped + delta, 0, maxi(0, total - page))
+	_readings.lines_skipped = first
+	if total <= page:
+		_signal_frame.trailing = ""
+		return
+	# Reserve both arrow cells to keep the counter aligned while scrolling.
+	var arrows := ("↑" if first > 0 else " ") + ("↓" if first + page < total else " ")
+	_signal_frame.trailing = "%02d–%02d/%02d %s" % [first + 1, first + page, total, arrows]
+
 func _refresh(first := false) -> void:
 	var f: Dictionary = tablet.record.frame
 	if first or display.live != tablet.live: _highlight()
@@ -359,6 +383,7 @@ func _refresh(first := false) -> void:
 	_power_button.disabled = not is_instance_valid(tablet.receiver)
 	_power_button.text = "[ R Start RX ]" if not _power_button.disabled and not tablet.receiver.enabled else "[ R Standby ]"
 	_readings.text = _signal_rows(f)
+	_scroll_signals(0)
 	_record.disabled = not tablet.live or not f.can_log
 	_hint.text = f.hint if tablet.live else "Receiver offline"
 	_hint.add_theme_color_override("font_color", RVTerminalTheme.AMBER if _record.disabled else RVTerminalTheme.GREEN)
@@ -436,9 +461,8 @@ func _input(event: InputEvent) -> void:
 		KEY_RIGHT: _adjust(_selected, 1)
 		KEY_MINUS, KEY_KP_SUBTRACT: _zoom(ZOOM_STEP)
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: _zoom(1.0 / ZOOM_STEP)
-		KEY_PAGEUP, KEY_PAGEDOWN:
-			var step := maxi(1, int(_list.size.y) - _readings.get_line_height())
-			_list.scroll_vertical += step if event.keycode == KEY_PAGEDOWN else -step
+		KEY_PAGEUP: _scroll_signals(-_readings.max_lines_visible)
+		KEY_PAGEDOWN: _scroll_signals(_readings.max_lines_visible)
 		KEY_P:
 			if not event.echo: _pair()
 		KEY_R:
