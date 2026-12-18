@@ -386,6 +386,50 @@ func _survey_click(control: Control, point: Vector2) -> void:
 	event.pressed = false
 	root.push_input(event, true)
 
+func _survey_center_snap(panel: Node) -> void:
+	var map: Control = panel.display
+	var scale: float = map.scale_m
+	var transform := map.get_global_transform_with_canvas()
+	var middle := InputEventMouseButton.new()
+	middle.button_index = MOUSE_BUTTON_MIDDLE
+	middle.position = transform * (map.size * 0.5)
+	var press := func(held: bool):
+		middle.pressed = held
+		root.push_input(middle, true)
+	var move := func(dx: float):
+		var motion := InputEventMouseMotion.new()
+		motion.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+		motion.relative = transform.basis_xform(Vector2.RIGHT * dx)
+		middle.position += motion.relative
+		motion.position = middle.position
+		root.push_input(motion, true)
+	var step: float = panel.CENTER_SNAP_PX * 0.75
+	press.call(true)
+	move.call(step)
+	press.call(false)
+	check(not map.offset.is_zero_approx(), "A small pan away from the RV stays free")
+	press.call(true)
+	move.call(step * 3)
+	move.call(-step * 3)
+	check(panel._snap_ready and not map.offset.is_zero_approx(), "Entering the center previews without snapping")
+	move.call(-step * 4)
+	press.call(false)
+	check(not panel._snap_ready and map.offset.x > 0, "Dragging through the center cancels the preview")
+	press.call(true)
+	move.call(step * 2)
+	_survey_key(KEY_MINUS)
+	press.call(false)
+	check(not panel._snap_ready and not map.offset.is_zero_approx(), "Zoom cancels a pending center snap")
+	_survey_key(KEY_EQUAL)
+	press.call(true)
+	move.call(-step * 3)
+	move.call(step * 3)
+	move.call(step * 0.5)
+	press.call(false)
+	check(not panel._snap_ready and map.offset.is_zero_approx() and map._rim_alpha() == 1
+		and map._fan_radius() == map.radius and is_equal_approx(map.scale_m, scale),
+		"Releasing inside the center restores the dial at the current zoom")
+
 func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	var map: Control = panel.display
 	var old: Dictionary = antenna.frame
@@ -445,6 +489,7 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(map.scale_m == before_center, "H preserves chart zoom")
 	check(map.offset.is_zero_approx() and map._rim_alpha() == 1 and map._fan_radius() == map.radius,
 		"H restores the centered dial and its full rim")
+	_survey_center_snap(panel)
 	var charge := rv.current_power
 	rv.handbrake = false
 	check(not antenna.start_scan(), "The parking brake is required at the receiver")

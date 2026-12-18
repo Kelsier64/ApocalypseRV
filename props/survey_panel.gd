@@ -6,6 +6,7 @@ const Spectrum := preload("res://props/survey_spectrum.gd")
 const SURFACE := Vector2(1140, 680)
 const BEARING_STEP := 5.0
 const ZOOM_STEP := 1.25
+const CENTER_SNAP_PX := 12.0
 const DIALS := ["Bearing", "Sector", "Gain", "Channel"]
 const HOVER := Color("26333c")
 
@@ -26,6 +27,8 @@ var _record: Button
 var _hint: Label
 var _list: ScrollContainer
 var _readings: Label
+var _center_button: Button
+var _snap_ready := false
 var _links: Button
 var _power_button: Button
 var _seat: Node
@@ -164,13 +167,24 @@ func _build_footer(body: Control) -> void:
 	bar.add_theme_constant_override("separation", 12)
 	body.add_child(bar)
 	_table_line(bar, "↑↓ Select  ←→ Tune   Drag dial  Click pin", RVTerminalTheme.CYAN)
-	_button(bar, "H Center RV", _center_chart)
+	_center_button = _button(bar, "H Center RV", _center_chart)
 	_links = _button(bar, "P Pair", _pair)
 	_power_button = _button(bar, "R Standby", _power)
 	_power_button.custom_minimum_size.x = 168
 	_button(bar, "Esc Close", close)
 
+func _near_center() -> bool:
+	return display.center.distance_to(display.size * 0.5) <= CENTER_SNAP_PX
+
+func _preview_center(ready_to_snap: bool) -> void:
+	if _snap_ready == ready_to_snap: return
+	_snap_ready = ready_to_snap
+	var style := _center_button.get_theme_stylebox("normal") as StyleBoxFlat
+	style.bg_color = Display.SECTOR if _snap_ready else Color.TRANSPARENT
+	_center_button.add_theme_color_override("font_color", Display.FOCUS if _snap_ready else RVTerminalTheme.INK)
+
 func _center_chart() -> void:
+	_preview_center(false)
 	display.center_on_rv()
 
 func _scan_ground() -> void:
@@ -222,12 +236,16 @@ func _row_input(event: InputEvent, index: int) -> void:
 		_select(index)
 
 func _zoom(factor: float) -> void:
+	_preview_center(false)
 	display.set_view(display.offset, display.scale_m * factor)
 
 func _map_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		if event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			# Only a drag crossing inward can arm the snap. Zoom and small nudges cannot.
+			var was_outside := not _near_center()
 			display.set_view(display.offset - event.relative * display.scale_m / display.radius, display.scale_m)
+			_preview_center(_near_center() and (was_outside or _snap_ready))
 		elif _pressed and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			_dragging = _dragging or event.position.distance_to(_start) >= 5
 			if _dragging and tablet.live and is_instance_valid(tablet.receiver):
@@ -240,7 +258,12 @@ func _map_input(event: InputEvent) -> void:
 				_retune()
 		return
 	if not event is InputEventMouseButton: return
-	if event.button_index == MOUSE_BUTTON_LEFT:
+	if event.button_index == MOUSE_BUTTON_MIDDLE:
+		if not event.pressed and not event.canceled and _snap_ready and _near_center():
+			_center_chart()
+		else:
+			_preview_center(false)
+	elif event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_start = event.position
 			_pressed = true
