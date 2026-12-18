@@ -25,7 +25,7 @@ Chassis, driving, tires, engine, body structure, construction, vehicle damage an
 
 ### Survey antenna
 
-The roof receiver draws 0.1 charge per second through the RV work loop regardless of how many displays are watching. It keeps its selected geographic sector while the driver turns or puts the tablet away. Disabling it or losing support stops reception. Its 2 km search radius is independent of display zoom. The Open fixture supplies the antenna, two paired tablets and a simulation clock. The production starter RV is unchanged.
+The roof receiver draws 0.1 charge per second through the RV work loop regardless of how many displays are watching. It keeps its selected geographic sector while the driver turns or puts the tablet away. Disabling it or losing support stops reception. Its 2 km search radius is independent of display zoom. Tuning immediately recomputes bearings from the cached sites and last sampled pose. The background update still samples vehicle movement every 0.2 seconds. Tuning never advances the terrain worker or incurs a scan fee. The Open fixture supplies the antenna, two paired tablets and a simulation clock. The production starter RV is unchanged.
 
 The [terrain survey](../../world/terrain/terrain_survey.gd) uses the same private field and worker as radio source queries. It samples the final Open surface on a 5 m grid from roof height, using intervening elevations to hide terrain beyond ridges. Woods approximate stand density. Road traces and water show observed surface, not passability. No site identity or unloaded scene is needed. The receiver publishes only observed cells in shared, session-only tiles. Updating a tile preserves older observations and never mutates disconnected snapshots.
 

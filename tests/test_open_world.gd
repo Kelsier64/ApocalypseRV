@@ -394,7 +394,11 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	await process_frame
 	check(map.is_visible_in_tree() and old.terrain.is_empty(), "Opening a map with live bearings does not reveal ground")
 	var span: float = map.scale_m
+	var ring: float = map._interval()
+	var pixels: float = ring * map.radius / span
 	_survey_key(KEY_EQUAL)
+	check(map._interval() == ring and is_equal_approx(ring * map.radius / map.scale_m, pixels * panel.ZOOM_STEP),
+		"Zoom moves the same metre ring with the terrain")
 	var drag := InputEventMouseMotion.new()
 	drag.button_mask = MOUSE_BUTTON_MASK_MIDDLE
 	drag.position = map.get_global_transform_with_canvas() * map.center
@@ -403,6 +407,9 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	root.push_input(drag, true)
 	check(map.scale_m < span and is_equal_approx(map.offset.x * map.radius / map.scale_m, 30.0),
 		"Middle drag moves the zoomed terrain by the requested number of dial pixels")
+	check(map._rim_alpha() > 0 and map._rim_alpha() < 1, "The compass fades as the RV moves off centre")
+	map.set_view(map.offset * 3, map.scale_m)
+	check(map._rim_alpha() == 0 and map._fan_radius() > map.radius, "Panning hides the rim and extends the sector")
 	var point := map.size * Vector2(0.25, 0.7)
 	var world: Vector2 = map.to_world(point)
 	_survey_click(map, point)
@@ -410,7 +417,12 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 		and map._project(world).is_equal_approx(point) and map.ground.project(world).is_equal_approx(point),
 		"Panning and zooming preserve the alignment of terrain and geographic pins")
 	_survey_key(KEY_HOME)
-	check(map.offset.is_zero_approx(), "Home returns to the vehicle")
+	check(not map.offset.is_zero_approx(), "Home no longer recenters the map")
+	var before_center: float = map.scale_m
+	_survey_key(KEY_H)
+	check(map.scale_m == before_center, "H preserves chart zoom")
+	check(map.offset.is_zero_approx() and map._rim_alpha() == 1 and map._fan_radius() == map.radius,
+		"H restores the centered dial and its full rim")
 	var charge := rv.current_power
 	rv.handbrake = false
 	check(not antenna.start_scan(), "The parking brake is required at the receiver")
@@ -498,7 +510,8 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	var survey := antenna.survey
 	var initial := survey.azimuth
 	_survey_key(KEY_RIGHT)
-	check(survey.azimuth != initial, "The first keyboard adjustment turns the receiver")
+	check(survey.azimuth == initial + panel.BEARING_STEP and panel.display.frame.azimuth == survey.azimuth,
+		"The dial updates on the same keyboard step as the receiver")
 	_survey_key(KEY_LEFT)
 	_survey_key(KEY_DOWN)
 	_survey_key(KEY_DOWN)
@@ -527,7 +540,8 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	root.push_input(hover, true)
 	check(panel.display.preview == band and survey.channel == 0, "Previewing a bearing keeps wide reception")
 	_survey_click(chart, point)
-	check(survey.channel == band, "Spectrum hit testing selects the indicated channel")
+	check(survey.channel == band and panel.display.frame.channel == band and panel.display.frame.can_log,
+		"Clicking a band immediately resolves its bearing")
 	check(await Wait.until(self, func(): return panel.display.frame.channel == band and panel.display.frame.can_log, 3000, true), "The tuned receiver offers manual recording")
 	_survey_key(KEY_ENTER)
 	check(await Wait.until(self, func(): return not panel.display.frame.regions.is_empty(), 3000, true), "Enter records an area on the tablet")
@@ -555,6 +569,18 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	var turn := InputEventMouseMotion.new()
 	turn.position = transform * (plot.center + Vector2.RIGHT * plot.radius * 0.75)
 	turn.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(turn, true)
+	var east: Dictionary = panel.display.frame
+	check(east.azimuth == 90 and is_same(east, antenna.frame) and is_same(east, panel.spectrum._frame),
+		"Drag updates the sector and reception together before releasing the button")
+	turn.position = transform * (plot.center + Vector2.UP.rotated(deg_to_rad(91)) * plot.radius * 0.75)
+	root.push_input(turn, true)
+	check(is_same(east, panel.display.frame), "Moving within a detent reuses the sample")
+	turn.position = transform * (plot.center + Vector2.UP.rotated(deg_to_rad(94)) * plot.radius * 0.75)
+	root.push_input(turn, true)
+	check(panel.display.frame.azimuth == 90 + panel.BEARING_STEP and east.azimuth == 90,
+		"The next mouse detent matches a button step without changing the previous sample")
+	turn.position = transform * (plot.center + Vector2.RIGHT * plot.radius * 0.75)
 	root.push_input(turn, true)
 	press.position = turn.position
 	press.pressed = false

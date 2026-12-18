@@ -4,6 +4,8 @@ const UI := preload("res://equipment/terminal_components.gd")
 const Display := preload("res://props/survey_display.gd")
 const Spectrum := preload("res://props/survey_spectrum.gd")
 const SURFACE := Vector2(1140, 680)
+const BEARING_STEP := 5.0
+const ZOOM_STEP := 1.25
 const DIALS := ["Bearing", "Sector", "Gain", "Channel"]
 const HOVER := Color("26333c")
 
@@ -68,10 +70,10 @@ func _ready() -> void:
 	var tools := HBoxContainer.new()
 	plot.add_child(tools)
 	_legend = _table_line(tools, "", RVTerminalTheme.DIM)
-	_button(tools, "-", _zoom.bind(2.0))
+	_button(tools, "-", _zoom.bind(ZOOM_STEP))
 	var zoom := _table_line(tools, "Zoom", RVTerminalTheme.INK)
 	zoom.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_button(tools, "+", _zoom.bind(0.5))
+	_button(tools, "+", _zoom.bind(1.0 / ZOOM_STEP))
 	var right := UI.column(middle, 0)
 	right.custom_minimum_size.x = 380
 	right.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -162,7 +164,7 @@ func _build_footer(body: Control) -> void:
 	bar.add_theme_constant_override("separation", 12)
 	body.add_child(bar)
 	_table_line(bar, "↑↓ Select  ←→ Tune   Drag dial  Click pin", RVTerminalTheme.CYAN)
-	_button(bar, "Home RV", _center_chart)
+	_button(bar, "H Center RV", _center_chart)
 	_links = _button(bar, "P Pair", _pair)
 	_power_button = _button(bar, "R Standby", _power)
 	_power_button.custom_minimum_size.x = 168
@@ -231,9 +233,11 @@ func _map_input(event: InputEvent) -> void:
 			if _dragging and tablet.live and is_instance_valid(tablet.receiver):
 				var direction: Vector2 = event.position - display.center
 				var angle := rad_to_deg(Vector2.UP.angle_to(direction))
-				tablet.receiver.survey.azimuth = wrapf(snappedf(angle, 5.0), 0, 360)
+				var bearing := wrapf(snappedf(angle, BEARING_STEP), 0, 360)
+				if bearing == tablet.receiver.survey.azimuth: return
 				_select(0)
-				_show_settings(tablet.receiver.survey)
+				tablet.receiver.survey.azimuth = bearing
+				_retune()
 		return
 	if not event is InputEventMouseButton: return
 	if event.button_index == MOUSE_BUTTON_LEFT:
@@ -248,8 +252,8 @@ func _map_input(event: InputEvent) -> void:
 			_pressed = false
 	elif event.pressed:
 		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP: _zoom(0.5)
-			MOUSE_BUTTON_WHEEL_DOWN: _zoom(2.0)
+			MOUSE_BUTTON_WHEEL_UP: _zoom(1.0 / ZOOM_STEP)
+			MOUSE_BUTTON_WHEEL_DOWN: _zoom(ZOOM_STEP)
 
 func _tune(band: int) -> void:
 	tablet.refresh()
@@ -257,7 +261,12 @@ func _tune(band: int) -> void:
 	_select(DIALS.find("Channel"))
 	var s := tablet.receiver.survey
 	s.channel = 0 if s.channel == band else band
-	_show_settings(s)
+	_retune()
+
+func _retune() -> void:
+	tablet.receiver.retune()
+	tablet.refresh()
+	_refresh()
 
 func _power() -> void:
 	tablet.refresh()
@@ -276,11 +285,11 @@ func _adjust(index: int, step: int) -> void:
 	_select(index)
 	var s := tablet.receiver.survey
 	match DIALS[index]:
-		"Bearing": s.azimuth = wrapf(s.azimuth + step * 5.0, 0, 360)
+		"Bearing": s.azimuth = wrapf(s.azimuth + step * BEARING_STEP, 0, 360)
 		"Sector": s.width = clampf(s.width * pow(2, step), 30, 120)
 		"Gain": s.gain = clampf(s.gain + step * 5, 0, 100)
 		"Channel": s.channel = posmod(s.channel + step, SignalSurvey.CHANNELS + 1)
-	_show_settings(s)
+	_retune()
 
 func _log_bearing() -> void:
 	tablet.refresh()
@@ -337,10 +346,7 @@ func _refresh(first := false) -> void:
 	_totals.text = "%02d %s   %02d %s" % [
 		f.rays.size(), "BEARING " if f.rays.size() == 1 else "BEARINGS",
 		f.fixes.size(), "FIX" if f.fixes.size() == 1 else "FIXES"]
-	# Show the operator's latest setting while the next measurement is pending.
-	_show_settings(tablet.receiver.survey if tablet.live and is_instance_valid(tablet.receiver) else f)
 
-func _show_settings(f: Variant) -> void:
 	_values[0].text = "%03d°" % f.azimuth
 	_values[1].text = "%d°" % f.width
 	_values[2].text = "%d%%" % f.gain
@@ -371,7 +377,7 @@ func _update_legend() -> void:
 		var bound := "Range unknown" if region.count == 1 else "Within ~%d m" % ceili(region.radius)
 		_legend.text = "CH %02d   %02d logged   %s" % [f.channel, region.count, bound]
 		return
-	_legend.text = "Middle drag to pan   ·   Home to center"
+	_legend.text = "Middle drag to pan   ·   H to center"
 
 func _process(delta: float) -> void:
 	if _closing: return
@@ -398,15 +404,15 @@ func _input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_S:
 			if not event.echo: _scan_ground()
-		KEY_HOME: _center_chart()
+		KEY_H: _center_chart()
 		KEY_ENTER, KEY_KP_ENTER:
 			if not event.echo: _log_bearing()
 		KEY_UP: _select(_selected - 1)
 		KEY_DOWN: _select(_selected + 1)
 		KEY_LEFT: _adjust(_selected, -1)
 		KEY_RIGHT: _adjust(_selected, 1)
-		KEY_MINUS, KEY_KP_SUBTRACT: _zoom(2.0)
-		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: _zoom(0.5)
+		KEY_MINUS, KEY_KP_SUBTRACT: _zoom(ZOOM_STEP)
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: _zoom(1.0 / ZOOM_STEP)
 		KEY_PAGEUP, KEY_PAGEDOWN:
 			var step := maxi(1, int(_list.size.y) - _readings.get_line_height())
 			_list.scroll_vertical += step if event.keycode == KEY_PAGEDOWN else -step

@@ -179,6 +179,14 @@ func step_work(delta: float) -> void:
 	var front := -get_connected_rv().global_basis.z
 	var road := _field.road_query(origin.x, origin.y)
 	survey.record_position(origin, road.distance < road.width)
-	frame = survey.sample(_sources, origin, Vector2.UP.angle_to(Vector2(front.x, front.z)), stamp)
+	_publish(origin, Vector2.UP.angle_to(Vector2(front.x, front.z)), stamp)
+
+func retune() -> void:
+	# Reuse the last position and cached sites. Input must not step power or terrain jobs.
+	if powered and can_operate() and not frame.is_empty():
+		_publish(frame.origin, frame.heading, frame.stamp)
+
+func _publish(origin: Vector2, heading: float, stamp: String) -> void:
+	frame = survey.sample(_sources, origin, heading, stamp)
 	frame.terrain = _atlas
 	$Rotor.rotation.y = Vector2.UP.angle_to(Vector2(-global_basis.z.x, -global_basis.z.z)) - deg_to_rad(survey.azimuth)

@@ -85,33 +85,78 @@ func _search_area(area: PackedVector2Array, rim: PackedVector2Array) -> void:
 		clipped.append(clipped[0])
 		draw_polyline(clipped, GOLD, 2.0, true)
 
-func _bearing_label(at: Vector2, value: String, tint: Color, font: int) -> void:
+func _bearing_label(at: Vector2, value: String, tint: Color, font: int, opacity := 1.0) -> void:
 	if expanded:
-		draw_rect(Rect2(at - Vector2(2, font), Vector2(value.length() * font * 0.61 + 4, font + 5)), Color("0b161fe8"))
-	_label(at, value, tint, font)
+		draw_rect(Rect2(at - Vector2(2, font), Vector2(value.length() * font * 0.61 + 4, font + 5)), Color("0b161f", 0.91 * opacity))
+	_label(at, value, Color(tint, opacity), font)
+
+func _rim_alpha() -> float:
+	if not expanded: return 1.0
+	return clampf(1.0 - center.distance_to(size * 0.5) / 50.0, 0.0, 1.0)
+
+func _fan_radius() -> float:
+	if not expanded: return radius
+	var reach := minf(SignalSurvey.RANGE * radius / scale_m, center.distance_to(size * 0.5) + size.length() * 0.5)
+	return lerpf(radius, reach, 1.0 - _rim_alpha())
+
+# The scale bar and range rings use the same 1/2/5 metre intervals.
+func _interval() -> float:
+	var limit := scale_m * 0.4
+	var unit := pow(10.0, floorf(log(limit) / log(10.0)))
+	if unit * 5.0 <= limit: return unit * 5.0
+	if unit * 2.0 <= limit: return unit * 2.0
+	return unit
+
+func _distance_rings(opacity: float) -> void:
+	if not expanded:
+		for i in range(1, 4):
+			draw_arc(center, radius * i / 4.0, 0.0, TAU, 128, RINGS, 1.2, true)
+		return
+	var metres := _interval()
+	var step := metres * radius / scale_m
+	var limit := radius * lerpf(1.6, 0.96, opacity)
+	var tint := Color(RINGS, RINGS.a * lerpf(0.48, 1.0, opacity))
+	for i in range(1, floori(limit / step) + 1):
+		var r := step * i
+		draw_arc(center, r, 0, TAU, 160, tint, 1.0, true)
+		if r > radius - 30 and opacity > 0: continue
+		var at := center + Vector2.UP.rotated(deg_to_rad(73)) * r
+		if Rect2(Vector2(35, 60), size - Vector2(70, 110)).has_point(at):
+			var text := "%dm" % (metres * i)
+			_bearing_label(at + Vector2(-4 * text.length(), 5), text, FOCUS, 13)
 
 func _dial(font: int) -> void:
 	var az := deg_to_rad(frame.azimuth)
 	var half := deg_to_rad(frame.width) / 2.0
+	var extent := _fan_radius()
 	var fan := PackedVector2Array([center])
 	for i in 51:
-		fan.append(center + Vector2.UP.rotated(az + half * (i / 25.0 - 1.0)) * radius)
+		fan.append(center + Vector2.UP.rotated(az + half * (i / 25.0 - 1.0)) * extent)
 	draw_colored_polygon(fan, SECTOR if expanded else Color("164338"))
-	for i in range(1, 5):
-		draw_arc(center, radius * i / 4.0, 0.0, TAU, 128, RIM if i == 4 else RINGS, 1.2, true)
+	for edge in [fan[1], fan[-1]]: _line(center, edge, EDGE)
+	var opacity := _rim_alpha()
+	_distance_rings(opacity)
+	if expanded:
+		var aim := Vector2.UP.rotated(az)
+		draw_dashed_line(center + aim * 14, center + aim * extent, Color(FOCUS, 0.55), 1.0, 5.0)
+		if opacity <= 0: return
+		_line(center + aim * (radius - 11), center + aim * (radius + 4), Color(FOCUS, opacity), 2.6)
+	draw_arc(center, radius, 0.0, TAU, 160, Color(RIM, opacity), 1.2, true)
+	if expanded:
+		draw_arc(center, radius, az - half, az + half, 64, Color(BEARING, opacity), 2.0, true)
 	for i in 72:
 		var dir := Vector2.UP.rotated(TAU * i / 72)
 		var cardinal := i % 18 == 0
 		var length := 13 if cardinal else (8 if i % 3 == 0 else 4)
 		var tint := FOCUS if cardinal else (TICK if i % 3 == 0 else Color(TICK, 0.65))
+		tint.a *= opacity
 		_line(center + dir * (radius - length), center + dir * radius, tint, 1.8 if cardinal else 1.2)
 		if cardinal:
-			_line(center, center + dir * (radius - length), RINGS)
-			_bearing_label(center + dir * (radius + font * 0.92) + Vector2(-font * 0.32, font * 0.35), "NESW"[i / 18], FOCUS, font)
+			_line(center, center + dir * (radius - length), Color(RINGS, RINGS.a * opacity))
+			_bearing_label(center + dir * (radius + font * 0.92) + Vector2(-font * 0.32, font * 0.35), "NESW"[i / 18], FOCUS, font, opacity)
 		elif expanded and i % 9 == 0:
-			draw_dashed_line(center, center + dir * (radius - 14), Color(RINGS, 0.46), 1.0, 4.0)
-			_bearing_label(center + dir * (radius + 23) + Vector2(-15, 6), "%03d" % (i * 5), RVTerminalTheme.DIM, 16)
-	for edge in [fan[1], fan[-1]]: _line(center, edge, EDGE)
+			draw_dashed_line(center, center + dir * (radius - 14), Color(RINGS, 0.46 * opacity), 1.0, 4.0)
+			_bearing_label(center + dir * (radius + 23) + Vector2(-15, 6), "%03d" % (i * 5), RVTerminalTheme.DIM, 16, opacity)
 
 func _draw() -> void:
 	var font := 18 if expanded else 24
@@ -143,6 +188,7 @@ func _draw() -> void:
 			draw_arc(pos, uncertainty, 0.0, TAU, 64, GOLD, 1.5, true)
 		draw_arc(pos, 5.0, 0.0, TAU, 20, Color("78aaa5"), 2.0, true)
 		if fix.visited: _line(pos + Vector2(-5, 8), pos + Vector2(5, 8), INK, 2.0)
+	var extent := _fan_radius()
 	var selected: int = preview if preview else frame.channel
 	for ray in frame.rays:
 		var hot: bool = selected != 0 and ray.band == selected
@@ -153,7 +199,7 @@ func _draw() -> void:
 		if not end.is_finite() or (not expanded and end.distance_to(center) > radius):
 			var cone := PackedVector2Array([center])
 			for i in 9:
-				cone.append(center + Vector2.UP.rotated(ray.angle + ray.spread * (i / 4.0 - 1)) * radius)
+				cone.append(center + Vector2.UP.rotated(ray.angle + ray.spread * (i / 4.0 - 1)) * extent)
 			draw_colored_polygon(cone, Color(tint, tint.a * (0.27 if hot else 0.13)))
 			for edge in [cone[1], cone[-1]]: _line(center, edge, tint, 1.6 if hot else 1.1)
 			if expanded and hot and frame.rays.size() == 1:
@@ -189,11 +235,7 @@ func _draw() -> void:
 func _plot_grid() -> void:
 	for x in [0.0, size.x - 86.0]:
 		draw_rect(Rect2(x, 0, 86, 53), Color("0b161fdf"))
-	var distance := pow(10.0, floorf(log(scale_m / 2.0) / log(10.0)))
-	if distance * 5.0 <= scale_m * 0.5:
-		distance *= 5.0
-	elif distance * 2.0 <= scale_m * 0.5:
-		distance *= 2.0
+	var distance := _interval()
 	var pos := Vector2(10, size.y - 13)
 	var length := distance * radius / scale_m
 	draw_rect(Rect2(pos - Vector2(7, 35), Vector2(maxf(length, 74) + 14, 45)), Color("0b161fdf"))
@@ -201,8 +243,13 @@ func _plot_grid() -> void:
 	_line(pos, pos + Vector2.RIGHT * length, RVTerminalTheme.INK, 2.0)
 	draw_rect(Rect2(size - Vector2(127, 31), Vector2(127, 31)), Color("0b161fdf"))
 	_label(size - Vector2(117, 10), "%03d° ±%d°" % [frame.azimuth, frame.width / 2], FOCUS, 17)
-	_label(Vector2(5, 18), "RADIUS", RVTerminalTheme.DIM, 16)
-	_label(Vector2(5, 45), "%d m" % scale_m, RVTerminalTheme.CYAN, 20)
+	if _rim_alpha() > 0:
+		_label(Vector2(5, 18), "RADIUS", RVTerminalTheme.DIM, 16)
+		_label(Vector2(5, 45), "%d m" % scale_m, RVTerminalTheme.CYAN, 20)
+	else:
+		_label(Vector2(5, 18), "TO RV", RVTerminalTheme.DIM, 16)
+		var bearing := posmod(roundi(rad_to_deg(Vector2.UP.angle_to(-offset))), 360)
+		_label(Vector2(5, 45), "%03d°" % bearing, RVTerminalTheme.CYAN, 20)
 	_label(Vector2(size.x - 77, 18), "HEADING", RVTerminalTheme.DIM, 16)
 	var heading := "---" if frame.is_empty() else "%03d°" % posmod(roundi(rad_to_deg(frame.heading)), 360)
 	_label(Vector2(size.x - 55, 45), heading, RVTerminalTheme.CYAN, 20)
