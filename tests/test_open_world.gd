@@ -274,17 +274,27 @@ func _understory() -> void:
 func _survey_bearings() -> void:
 	var survey := SignalSurvey.new()
 	survey.azimuth = 355
-	var site := {"id": "anonymous", "point": Vector2(15, -300), "band": 2}
-	var other := {"id": "outside", "point": Vector2(0, 300), "band": 3}
+	var site := {"id": "anonymous", "point": Vector2(15, -300), "frequency": 10435}
+	var other := {"id": "outside", "point": Vector2(0, 300), "frequency": 10472}
 	var frame := survey.sample([site, other], Vector2.ZERO, PI, "first")
-	check(frame.rays.size() == 1 and frame.fixes.is_empty(), "North seam, sector exclusion and initial uncertainty")
+	check(frame.rays.is_empty() and frame.regions.is_empty() and frame.entries.is_empty() and not frame.can_log,
+		"A peak reveals no bearings before lock")
+	survey.frequency = site.frequency + SignalSurvey.LOCK_TOLERANCE + 1
+	var near := survey.sample([site], Vector2.ZERO, 0, "near")
+	check(near.spectrum == frame.spectrum and near.quality > frame.quality and not near.locked and not survey.log_bearing(),
+		"Fine tuning clarifies the waveform without moving peaks or leaking a bearing")
+	survey.frequency = site.frequency + SignalSurvey.LOCK_TOLERANCE
 	frame = survey.sample([site], Vector2.ZERO, 0.0, "second")
 	check(frame.rays.size() == 1 and frame.fixes.is_empty(), "Turning in place leaves the sector and range uncertainty intact")
-	survey.channel = other.band
-	check(survey.sample([site], Vector2.RIGHT * 100, 0, "wrong").rays.is_empty(), "Tuning excludes the other channel")
-	survey.channel = site.band
+	survey.frequency = other.frequency
+	check(survey.sample([site], Vector2.RIGHT * 100, 0, "wrong").rays.is_empty(), "Tuning excludes the other frequency")
+	survey.frequency = site.frequency
 	frame = survey.sample([site], Vector2.ZERO, 0, "select")
-	check(frame.fixes.is_empty() and frame.regions.is_empty(), "Driving and tuning never log a bearing")
+	check(frame.locked and frame.quality == 1 and frame.fixes.is_empty() and frame.regions.is_empty(), "Lock alone never logs a bearing")
+	survey.frequency += 1
+	check(not survey.log_bearing(), "Even a one-digit retune invalidates the candidate")
+	survey.frequency = site.frequency
+	frame = survey.sample([site], Vector2.ZERO, 0, "fresh")
 	var wide: float = frame.rays[0].spread
 	survey.width *= 0.5
 	check(not survey.log_bearing(), "Tuning invalidates the previous sample")
@@ -292,6 +302,7 @@ func _survey_bearings() -> void:
 	check(frame.rays[0].spread < wide and survey.log_bearing(), "An isolated narrow bearing can be logged")
 	frame = survey.sample([site], Vector2.ZERO, PI, "turn")
 	check(not survey.log_bearing() and frame.regions.size() == 1 and frame.fixes.is_empty(), "Repeated readings at the same station give no fix")
+	check(frame.entries.size() == 1 and frame.entries[0].frequency == site.frequency and frame.entries[0].count == 1, "Bearing log stores the carrier")
 	var first := frame
 	var inline: Vector2 = site.point.normalized() * SignalSurvey.MIN_BASELINE * 2
 	frame = survey.sample([site], inline, 0, "inline")
@@ -303,32 +314,35 @@ func _survey_bearings() -> void:
 	frame = survey.sample([site], cross, 0, "live")
 	check(frame.fixes.size() == 1 and frame.fixes[0].point.distance_to(site.point) <= frame.fixes[0].radius and frame.fixes[0].radius <= SignalSurvey.FIX_RADIUS, "Overlapping angular bins resolve an approximate fix")
 	check(first.regions[0].count == 1 and frame.regions.is_empty() and not frame.can_log, "A resolved search retires only the live area")
+	check(frame.log_count == 2 and frame.entries.size() == 1 and frame.entries[0].point.is_finite() and first.entries[0].count == 1,
+		"Cross bearings update a single recall row and preserve earlier snapshots")
 	var old := frame
 	survey.mark(Vector2.RIGHT, 1.0)
 	survey.azimuth = 180
 	frame = survey.sample([site], cross, 0, "fourth")
 	check(frame.rays.is_empty() and not frame.fixes.is_empty() and frame.fixes[0].stamp == "third" and old.marks.is_empty(), "Turning away preserves the last measurement and immutable frames")
-	var far := {"id": "weak", "point": Vector2.DOWN * SignalSurvey.RANGE * 0.8, "band": site.band}
+	var far := {"id": "weak", "point": Vector2.DOWN * SignalSurvey.RANGE * 0.8, "frequency": site.frequency}
 	survey.gain = 0
 	check(survey.sample([far], Vector2.ZERO, 0, "low").rays.is_empty(), "Low gain hides weak sources")
 	survey.gain = 100
 	check(survey.sample([far], Vector2.ZERO, 0, "high").rays.size() == 1, "Increasing gain reveals weak sources")
-	check(not survey.sample([far, {"id": "same", "point": far.point, "band": far.band}], Vector2.ZERO, 0, "mixed").can_log, "Two signals on the same channel need separation")
-	var strong := {"id": "near", "point": Vector2.DOWN * 200, "band": far.band}
+	frame = survey.sample([far, {"id": "same", "point": far.point, "frequency": far.frequency}], Vector2.ZERO, 0, "mixed")
+	check(not frame.can_log and frame.rays.is_empty() and not frame.locked, "Overlapping carriers require angular separation")
+	var strong := {"id": "near", "point": Vector2.DOWN * 200, "frequency": far.frequency}
 	frame = survey.sample([strong], Vector2.ZERO, 0, "hot")
-	check(frame.rays[0].overload and not survey.log_bearing(), "High gain overloads strong signals")
+	check(frame.rays.is_empty() and not frame.locked and not survey.log_bearing(), "High gain overloads strong signals")
 	survey.gain = SignalSurvey.new().gain
 	frame = survey.sample([strong], Vector2.ZERO, 0, "clear")
-	check(not frame.rays[0].overload and frame.can_log, "Lower gain restores a usable bearing")
+	check(frame.locked and frame.can_log, "Lower gain restores a usable bearing")
 	_survey_overlap()
 	_survey_refine()
 
 func _survey_refine() -> void:
 	var survey := SignalSurvey.new()
-	survey.channel = 1
+	survey.frequency = 10663
 	survey.azimuth = 0
 	survey.width = 30
-	var site := {"id": "refine", "point": Vector2.UP * 500, "band": survey.channel}
+	var site := {"id": "refine", "point": Vector2.UP * 500, "frequency": survey.frequency}
 	survey.sample([site], Vector2.ZERO, 0, "first")
 	check(survey.log_bearing(), "First reading starts a search")
 	survey.azimuth = 345
@@ -348,10 +362,10 @@ func _survey_refine() -> void:
 
 func _survey_overlap() -> void:
 	var survey := SignalSurvey.new()
-	survey.channel = 1
+	survey.frequency = 10663
 	survey.azimuth = 0
 	survey.width = 120
-	var site := {"id": "far", "point": Vector2.UP * 1000, "band": survey.channel}
+	var site := {"id": "far", "point": Vector2.UP * 1000, "frequency": survey.frequency}
 	survey.sample([site], Vector2.ZERO, 0, "first")
 	check(survey.log_bearing(), "The first coarse reading leaves a search area")
 	var cross := Vector2.RIGHT * 300
@@ -433,7 +447,7 @@ func _survey_center_snap(panel: Node) -> void:
 func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	var map: Control = panel.display
 	var old: Dictionary = antenna.frame
-	var band := antenna.survey.channel
+	var frequency := antenna.survey.frequency
 	await process_frame
 	await process_frame
 	check(map.is_visible_in_tree() and old.terrain.is_empty(), "Opening a map with live bearings does not reveal ground")
@@ -559,12 +573,12 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	rv.power_changed.disconnect(monitor)
 	check(done and not antenna.scanning and old.terrain.is_empty(), "Completed scan only updates connected snapshots")
 	check(meter.paid == 1 and rv.current_power > charge - antenna.SCAN_COST * 1.25, "The receiver pays exactly one scan fee")
-	check(map.frame.channel == band and map.frame.marks.size() == 1 and not map.frame.regions.is_empty(), "Mapping preserves the selected channel, marks and search area")
+	check(map.frame.frequency == frequency and map.frame.marks.size() == 1 and not map.frame.regions.is_empty(), "Mapping preserves the selected frequency, marks and search area")
 	check(is_same(map.ground.tiles, map.frame.terrain), "The terrain under the dial uses the current receiver snapshot")
 	_survey_click(map, map._project(world))
 	await process_frame
 	await process_frame
-	check(map.is_visible_in_tree() and antenna.survey.channel == band and antenna.survey.marks.is_empty(), "The shared pin clears without changing the tuned channel")
+	check(map.is_visible_in_tree() and antenna.survey.frequency == frequency and antenna.survey.marks.is_empty(), "The shared pin clears without changing the tuned frequency")
 
 func _survey_extent(tiles: Dictionary, origin: Vector2) -> float:
 	var extent := 0.0
@@ -628,13 +642,17 @@ func _survey_tile_edges() -> void:
 	check(patch.lines.is_empty(), "Returning to a frozen map removes later contours")
 
 func _survey_signal_list(panel: Node) -> void:
-	var list: Label = panel._readings
+	var list: Button = panel._readings[0]
 	var frame: PanelContainer = panel._signal_frame
 	var zoom: float = panel.display.scale_m
-	list.text = "01\n02\n03\n04\n05\n06\n07"
-	panel._scroll_signals(-list.get_line_count())
-	check(list.get_visible_line_count() == 3 and frame.trailing == "01–03/07  ↓",
-		"The signal header counts whole rows and only offers downward movement at the top")
+	var original: Dictionary = panel.display.frame
+	var temp := original.duplicate()
+	temp.entries = []
+	for i in 7:
+		temp.entries.append({"frequency": SignalSurvey.MIN_FREQ + i, "angle": 0.0, "spread": 0.1, "count": 1, "point": Vector2.INF})
+	panel.display.frame = temp
+	panel._scroll_signals(0)
+	check(frame.trailing == "01–02/07" and panel._previous.disabled and not panel._next.disabled, "The log header counts complete rows")
 	var wheel := InputEventMouseButton.new()
 	wheel.position = list.get_global_transform_with_canvas() * (list.size * 0.5)
 	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
@@ -642,17 +660,16 @@ func _survey_signal_list(panel: Node) -> void:
 	root.push_input(wheel, true)
 	wheel.pressed = false
 	root.push_input(wheel, true)
-	check(list.lines_skipped == 1 and frame.trailing == "02–04/07 ↑↓" and panel.display.scale_m == zoom,
-		"The wheel scrolls one signal without zooming the plot")
+	check(panel._first == 1 and frame.trailing == "02–03/07" and not panel._previous.disabled and not panel._next.disabled and panel.display.scale_m == zoom,
+		"The wheel scrolls one reading without zooming the plot")
 	_survey_key(KEY_PAGEDOWN)
 	_survey_key(KEY_PAGEDOWN)
-	check(list.lines_skipped == 4 and frame.trailing == "05–07/07 ↑ ", "Page Down stops at the last full page")
+	check(panel._first == 5 and frame.trailing == "06–07/07" and panel._next.disabled, "Page Down stops at the last full page")
 	_survey_key(KEY_PAGEUP)
-	check(list.lines_skipped == 1, "Page Up moves a full signal page")
-	list.text = "01\n02\n03"
-	panel._scroll_signals(0)
-	check(list.lines_skipped == 0 and frame.trailing.is_empty(), "A shorter list clears the scroll hint and offset")
+	check(panel._first == 3, "Page Up moves a full log page")
+	panel.display.frame = original
 	panel._refresh()
+	check(panel._first == 0 and frame.trailing.is_empty(), "A shorter list clears the scroll hint and offset")
 
 func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_signal_list(panel)
@@ -669,35 +686,69 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(survey.azimuth == initial and survey.gain > old_gain, "Up and down select a setting independently from tuning")
 	_survey_key(KEY_LEFT)
 	var probe := SignalSurvey.new()
-	var source := {"id": "weak", "point": Vector2.UP.rotated(deg_to_rad(probe.azimuth)) * SignalSurvey.RANGE * 0.8, "band": 4}
-	var weak := probe.sample([source], Vector2.ZERO, 0, "wide")
-	check(4 in weak.weak and weak.rays.is_empty() and panel._signal_rows(weak).contains("04  WEAK"), "Weak CH04 has a row without leaking a bearing")
-	probe.channel = 4
-	var tuned := probe.sample([source], Vector2.ZERO, 0, "tuned")
-	check(tuned.weak.is_empty() and tuned.can_log and not panel._signal_rows(tuned).contains("WEAK"), "Tuning replaces the weak row with a bearing")
+	var source := {"id": "weak", "point": Vector2.UP.rotated(deg_to_rad(probe.azimuth)) * SignalSurvey.RANGE * 0.8, "frequency": probe.frequency}
 	probe.gain = 0
-	weak = probe.sample([source], Vector2.ZERO, 0, "low")
-	check(4 in weak.weak and not weak.can_log and weak.hint.contains("gain"), "A weak tuned channel suggests gain without permitting a log")
-	if antenna.frame.rays.is_empty():
-		check(false, "A signal is available for channel selection")
-		return
-	var band: int = antenna.frame.rays[0].band
+	var weak := probe.sample([source], Vector2.ZERO, 0, "weak")
+	check(weak.spectrum.count(0.0) < weak.spectrum.size() and weak.level > 0 and not weak.locked and weak.hint.contains("gain"),
+		"Weak peaks suggest gain without revealing a direction")
+	var carrier := 0
+	for site in antenna._sources:
+		probe.frequency = site.frequency
+		probe.gain = survey.gain
+		if probe.sample(antenna._sources, antenna.frame.origin, 0, "test").can_log:
+			carrier = site.frequency
+			break
+	check(carrier > 0, "The opening sector offers an isolated carrier")
+	if not carrier: return
 	var chart: Control = panel.spectrum
-	var point := chart.size * Vector2((band - 0.5) / SignalSurvey.CHANNELS, 0.5)
-	var hover := InputEventMouseMotion.new()
-	hover.position = chart.get_global_transform_with_canvas() * point
-	root.push_input(hover, true)
-	check(panel.display.preview == band and survey.channel == 0, "Previewing a bearing keeps wide reception")
-	_survey_click(chart, point)
-	check(survey.channel == band and panel.display.frame.channel == band and panel.display.frame.can_log,
-		"Clicking a band immediately resolves its bearing")
-	check(await Wait.until(self, func(): return panel.display.frame.channel == band and panel.display.frame.can_log, 3000, true), "The tuned receiver offers manual recording")
+	var point := Vector2(chart._x(carrier), chart.PLOT * 0.5)
+	var transform_chart := chart.get_global_transform_with_canvas()
+	var press_chart := InputEventMouseButton.new()
+	press_chart.button_index = MOUSE_BUTTON_LEFT
+	press_chart.pressed = true
+	press_chart.position = transform_chart * Vector2(chart._x(SignalSurvey.MIN_FREQ), point.y)
+	root.push_input(press_chart, true)
+	check(survey.frequency == SignalSurvey.MIN_FREQ, "Clicking the left edge tunes to the lower limit")
+	_survey_key(KEY_DOWN)
+	check(survey.frequency == SignalSurvey.MIN_FREQ, "Fine tuning stops at the lower limit")
+	var drag := InputEventMouseMotion.new()
+	drag.position = transform_chart * point
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(drag, true)
+	press_chart.position = drag.position
+	press_chart.pressed = false
+	root.push_input(press_chart, true)
+	check(survey.frequency == snappedi(carrier, SignalSurvey.COARSE) and not panel.display.frame.locked
+		and panel.display.frame.rays.is_empty(), "Dragging to a peak coarse-tunes without giving away a bearing")
+	_survey_key(KEY_ENTER)
+	check(antenna.frame.entries.is_empty(), "No logging before lock")
+	_survey_key(KEY_B)
+	_survey_key(KEY_T)
+	_survey_key(KEY_LEFT)
+	_survey_key(KEY_0 + floori(carrier / 10.0) % 10)
+	_survey_key(KEY_0 + carrier % 10)
+	check(survey.frequency == carrier and panel.display.frame.can_log and panel.display.frame.rays.size() == 1,
+		"Typing both decimal digits locks and shows the bearing immediately")
+	var wheel := InputEventMouseButton.new()
+	wheel.position = transform_chart * Vector2(chart._digit_x(3) + 10, chart.PLOT + 10)
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	root.push_input(wheel, true)
+	wheel.pressed = false
+	root.push_input(wheel, true)
+	check(survey.frequency == carrier + 1, "Wheel edits the digit beneath the cursor")
+	_survey_key(KEY_DOWN)
+	check(survey.frequency == carrier and panel.display.frame.locked, "Arrows fine-tune one digit")
+	_survey_click(chart._audio, chart._audio.size * 0.5)
+	check(chart._tone != null and chart._tone.playing and chart._hiss.playing, "Opt-in monitor plays the tuned tone and hiss")
 	_survey_key(KEY_ENTER)
 	check(await Wait.until(self, func(): return not panel.display.frame.regions.is_empty(), 3000, true), "Enter records an area on the tablet")
 	check(not antenna.frame.can_log and antenna.frame.fixes.is_empty(), "Stationary input cannot log twice")
 	await _survey_map(panel, antenna, rv)
 	_survey_click(chart, point)
-	check(survey.channel == 0, "Clicking the active band restores wide reception")
+	check(not antenna.frame.locked and antenna.frame.entries.size() == 1 and antenna.frame.regions.is_empty(), "Coarse retuning retains the log")
+	_survey_click(panel._readings[0], panel._readings[0].size * 0.5)
+	check(survey.frequency == carrier and not antenna.frame.regions.is_empty(), "Log recall restores exact tuning and search area")
 	var old_scale: float = panel.display.scale_m
 	_survey_key(KEY_EQUAL)
 	check(panel.display.scale_m < old_scale, "Zoom changes the plot scale")
@@ -741,7 +792,8 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_key(KEY_RIGHT)
 	_survey_click(chart, point)
 	check(not antenna.enabled and rv.gear == old_gear, "Receiver standby cannot shift the RV")
-	check(survey.channel == 0 and not panel.display.live and is_same(last, panel.display.frame), "Standby freezes the plot and prevents tuning")
+	check(survey.frequency == carrier and not panel.display.live and is_same(last, panel.display.frame), "Standby freezes the plot and prevents tuning")
+	check(chart._tone != null and not chart._tone.playing and not chart._hiss.playing, "Standby stops monitoring")
 	_survey_key(KEY_R)
 	check(antenna.enabled, "Keyboard can restart the paired receiver")
 
@@ -755,7 +807,7 @@ func _survey_kit(stage: Node) -> void:
 	check(tablet.is_fixed and tablet.mount_support == cockpit and cockpit.to_local(tablet.global_position).x > 0 and tablet.global_basis.z.dot(tablet.global_position.direction_to(eye)) > 0.8, "The tablet faces the driver on the right of the cluster")
 	check(PlacementRules.can_place(tablet, cockpit, tablet.global_transform), "The dashboard mount clears the cab colliders")
 	var connected := await Wait.until(self, func(): return tablet.live, 5000, true)
-	check(connected and tablet.receiver == antenna and not antenna.frame.get("rays", []).is_empty(), "Seed 42 produces live anonymous bearings in the starting sector")
+	check(connected and antenna.frame.rays.is_empty() and antenna.frame.spectrum.count(0.0) < antenna.frame.spectrum.size(), "Seed 42 has anonymous peaks before tuning")
 	if not connected: return
 	check(not PlacementRules.can_place(antenna, stage.rv, antenna.global_transform), "A bare chassis cannot support the antenna")
 	check(not SurveyAntenna.on_roof(antenna.mount_support, antenna.global_transform.translated_local(Vector3.DOWN)), "Underside of the roof is rejected")

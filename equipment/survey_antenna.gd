@@ -47,8 +47,11 @@ static func sources(field: OpenWorldField, point: Vector2) -> Array:
 			for site in field.locations.plan(Vector2i(x, y)):
 				if site.access == PoiDefinition.Access.FIXED: continue
 				var pos: Vector3 = site.building.origin
-				var band := site.rng("survey_channel", 1).randi_range(1, SignalSurvey.CHANNELS)
-				result.append({"id": site.id, "point": Vector2(pos.x, pos.z), "band": band, "site": site})
+				var rng := site.rng("survey_frequency", 1)
+				# Leave room for fine tuning on both sides of every coarse step.
+				var coarse := rng.randi_range(0, SignalSurvey.BINS - 2)
+				var frequency := SignalSurvey.MIN_FREQ + coarse * SignalSurvey.COARSE + rng.randi_range(SignalSurvey.LOCK_TOLERANCE + 1, SignalSurvey.COARSE - SignalSurvey.LOCK_TOLERANCE - 1)
+				result.append({"id": site.id, "point": Vector2(pos.x, pos.z), "frequency": frequency, "site": site})
 	return result
 
 static func on_roof(support: Node3D, pose: Transform3D) -> bool:

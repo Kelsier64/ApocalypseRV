@@ -7,7 +7,9 @@ const SURFACE := Vector2(1140, 680)
 const BEARING_STEP := 5.0
 const ZOOM_STEP := 1.25
 const CENTER_SNAP_PX := 12.0
-const DIALS := ["Bearing", "Sector", "Gain", "Channel"]
+const TUNING := -1
+const PAGE_SIZE := 2
+const DIALS := ["Bearing", "Sector", "Gain"]
 const HOVER := Color("26333c")
 
 var tablet: SurveyTablet
@@ -26,7 +28,11 @@ var _legend: Label
 var _record: Button
 var _hint: Label
 var _signal_frame: PanelContainer
-var _readings: Label
+var _previous: Button
+var _next: Button
+var _readings: Array[Button] = []
+var _first := 0
+var _keys: Label
 var _center_button: Button
 var _snap_ready := false
 var _links: Button
@@ -80,36 +86,59 @@ func _ready() -> void:
 	var right := UI.column(middle, 0)
 	right.custom_minimum_size.x = 380
 	right.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_build_tuner(UI.panel(right, "Receiver", 0))
-	var bands := UI.panel(right, "Spectrum")
+	_build_tuner(_section(right, "Receiver"))
+	var bands := _section(right, "Spectrum")
 	bands.add_child(spectrum)
 	spectrum.tuned.connect(_tune)
-	spectrum.preview.connect(display.preview_band)
-	var signals := UI.panel(right, "Signals", 0)
+	spectrum.selected.connect(_select.bind(TUNING))
+	var log_row := HBoxContainer.new()
+	bands.add_child(log_row)
+	_hint = _table_line(log_row, "", RVTerminalTheme.AMBER)
+	_record = _button(log_row, "Enter Log", _log_bearing)
+	_record.add_theme_stylebox_override("normal", RVTerminalTheme.style(RVTerminalTheme.AMBER, 2))
+	_record.add_theme_color_override("font_color", RVTerminalTheme.BACKGROUND)
+	var signals := _section(right, "Bearing log")
 	_signal_frame = signals.get_parent()
 	_signal_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_table_line(signals, "CH   BEARING    LEVEL     RANGE", RVTerminalTheme.DIM)
-	_readings = _table_line(signals, "", RVTerminalTheme.INK)
-	_readings.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_readings.max_lines_visible = 3
-	_readings.add_theme_constant_override("line_spacing", -3)
-	_readings.mouse_filter = Control.MOUSE_FILTER_STOP
-	_readings.gui_input.connect(_signal_input)
-	_hint = _table_line(signals, "", RVTerminalTheme.AMBER)
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_record = _button(signals, "Enter Log bearing", _log_bearing)
-	_record.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var scanner := UI.panel(right, "Terrain scanner", 0)
-	_battery = _table_line(scanner, "", RVTerminalTheme.CYAN)
+	_signal_frame.gui_input.connect(_signal_input)
+	var headings := HBoxContainer.new()
+	signals.add_child(headings)
+	_table_line(headings, " MHz      BRG        RANGE", RVTerminalTheme.DIM)
+	_previous = _button(headings, "↑", _scroll_signals.bind(-1))
+	_next = _button(headings, "↓", _scroll_signals.bind(1))
+	for button in [_previous, _next]:
+		button.text = "↑" if button == _previous else "↓"
+		button.custom_minimum_size = Vector2(30, 21)
+		button.add_theme_font_size_override("font_size", 14)
+	for i in PAGE_SIZE:
+		var entry := _button(signals, "", _recall.bind(i))
+		entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		entry.custom_minimum_size.y = 22
+		entry.add_theme_font_size_override("font_size", 15)
+		entry.add_theme_color_override("font_color", RVTerminalTheme.AMBER)
+		entry.gui_input.connect(_signal_input)
+		_readings.append(entry)
+	var scanner := _section(right, "Terrain scanner")
 	var row := HBoxContainer.new()
 	scanner.add_child(row)
 	_scan = _button(row, "S Scan -%d" % SurveyAntenna.SCAN_COST, _scan_ground)
 	_progress = _table_line(row, "", RVTerminalTheme.GREEN)
-	_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_progress.add_theme_font_size_override("font_size", 15)
+	_progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_progress.add_theme_font_size_override("font_size", 14)
+	_battery = _table_line(row, "", RVTerminalTheme.CYAN)
+	_battery.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_build_footer(body)
 	actor.grab_started.connect(close)
 	_refresh(true)
+
+func _section(parent: Control, title: String) -> VBoxContainer:
+	var column := UI.panel(parent, title, 0)
+	var frame := column.get_parent() as PanelContainer
+	var padding := frame.get_theme_stylebox("panel").duplicate() as StyleBoxEmpty
+	padding.content_margin_top = 27
+	padding.content_margin_bottom = 15
+	frame.add_theme_stylebox_override("panel", padding)
+	return column
 
 func _build_header(body: Control) -> void:
 	var bar := HBoxContainer.new()
@@ -170,7 +199,7 @@ func _build_footer(body: Control) -> void:
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 12)
 	body.add_child(bar)
-	_table_line(bar, "↑↓ Select  ←→ Tune   Drag dial  Click pin", RVTerminalTheme.CYAN)
+	_keys = _table_line(bar, "", RVTerminalTheme.CYAN)
 	_center_button = _button(bar, "H Center RV", _center_chart)
 	_links = _button(bar, "P Pair", _pair)
 	_power_button = _button(bar, "R Standby", _power)
@@ -200,21 +229,25 @@ func _refresh_scanner() -> void:
 	# Disabling a Button cancels a held mouse press, even if immediately re-enabled.
 	if not tablet.live:
 		_scan.disabled = true
-		_battery.text = "Battery  --"
-		_progress.text = "Receiver offline"
+		_battery.text = "BAT --"
+		_progress.text = "Offline"
 		return
 	var antenna := tablet.receiver
 	var rv := antenna.get_connected_rv() as Chassis
-	_battery.text = "BAT %3d / %d         %d m  %d s" % [rv.current_power, rv.max_power, SurveyAntenna.Terrain.RANGE, SurveyAntenna.SCAN_SECONDS]
+	_battery.text = "BAT %d" % rv.current_power
 	var blocker := antenna.scan_blocker()
 	_scan.disabled = not blocker.is_empty()
 	if antenna.scanning:
-		_progress.text = "Scanning  %3d%%" % floori(100.0 * antenna.frame.scan_radius / SurveyAntenna.Terrain.RANGE)
+		_progress.text = "SCAN %3d%%" % floori(100.0 * antenna.frame.scan_radius / SurveyAntenna.Terrain.RANGE)
+	elif blocker == "Park and set brake": _progress.text = "Set brake"
 	elif not blocker.is_empty(): _progress.text = blocker
+	elif antenna.scan_status == "Survey complete": _progress.text = "Complete"
+	elif antenna.scan_status == "Scan unavailable": _progress.text = "Unavailable"
 	elif not antenna.scan_status.is_empty(): _progress.text = antenna.scan_status
-	else: _progress.text = "Ready"
+	else: _progress.text = "%d m  %d s" % [SurveyAntenna.Terrain.RANGE, SurveyAntenna.SCAN_SECONDS]
 
 func _highlight() -> void:
+	_keys.text = "←→ Digit  ↑↓ Tune  0–9 Input  B Receiver" if _selected == TUNING else "↑↓ Select  ←→ Adjust  T Tune  Drag dial"
 	for i in _rows.size():
 		var selected := i == _selected and tablet.live
 		var fill := RVTerminalTheme.AMBER if selected else Color.TRANSPARENT
@@ -230,10 +263,10 @@ func _highlight() -> void:
 			button.add_theme_color_override("font_hover_color", RVTerminalTheme.CYAN)
 
 func _select(index: int) -> void:
-	var next := posmod(index, DIALS.size())
-	if next != _selected:
-		_selected = next
+	if index != _selected:
+		_selected = index
 		_highlight()
+		spectrum.show_frame(display.frame, tablet.live, index == TUNING)
 
 func _row_input(event: InputEvent, index: int) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -282,13 +315,21 @@ func _map_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP: _zoom(1.0 / ZOOM_STEP)
 			MOUSE_BUTTON_WHEEL_DOWN: _zoom(ZOOM_STEP)
 
-func _tune(band: int) -> void:
+func _tune(frequency: int) -> void:
 	tablet.refresh()
 	if not tablet.live: return
-	_select(DIALS.find("Channel"))
+	_select(TUNING)
 	var s := tablet.receiver.survey
-	s.channel = 0 if s.channel == band else band
+	var value := clampi(frequency, SignalSurvey.MIN_FREQ, SignalSurvey.MAX_FREQ)
+	if s.frequency == value: return
+	s.frequency = value
 	_retune()
+
+func _recall(index: int) -> void:
+	var entries: Array = display.frame.get("entries", [])
+	if _first + index >= entries.size(): return
+	spectrum.select_digit(3)
+	_tune(entries[_first + index].frequency)
 
 func _retune() -> void:
 	tablet.receiver.retune()
@@ -315,36 +356,14 @@ func _adjust(index: int, step: int) -> void:
 		"Bearing": s.azimuth = wrapf(s.azimuth + step * BEARING_STEP, 0, 360)
 		"Sector": s.width = clampf(s.width * pow(2, step), 30, 120)
 		"Gain": s.gain = clampf(s.gain + step * 5, 0, 100)
-		"Channel": s.channel = posmod(s.channel + step, SignalSurvey.CHANNELS + 1)
 	_retune()
 
 func _log_bearing() -> void:
 	tablet.refresh()
 	if not tablet.live: return
 	if tablet.receiver.survey.log_bearing():
-		_record.disabled = true
-		_hint.text = "Bearing logged"
-
-func _meter(strength: float) -> String:
-	var level := clampi(roundi(strength * 8), 1, 8)
-	return "█".repeat(level) + "░".repeat(8 - level)
-
-func _signal_rows(f: Dictionary) -> String:
-	if f.is_empty(): return "Waiting for receiver"
-	var lines := PackedStringArray()
-	for ray in f.rays:
-		var bearing := posmod(roundi(rad_to_deg(ray.angle)), 360)
-		var meter := _meter(ray.level)
-		var distance := "  --"
-		if ray.fix.is_finite():
-			distance = "~%4d m" % snappedf(f.origin.distance_to(ray.fix), 10.0)
-		if ray.overload: meter = "OVERLOAD"
-		lines.append("%02d  %03d° ±%02d°  %s %7s" % [ray.band, bearing, ceili(rad_to_deg(ray.spread) - 0.00001), meter, distance])
-	for band in f.weak:
-		if f.channel == 0 or f.channel == band:
-			lines.append("%02d  WEAK       %s      --" % [band, _meter(f.spectrum[band - 1])])
-	lines.sort()
-	return "\n".join(lines) if not lines.is_empty() else "No signal at current settings"
+		_first = 0
+		_retune()
 
 func _signal_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton or not event.pressed: return
@@ -352,25 +371,38 @@ func _signal_input(event: InputEvent) -> void:
 		MOUSE_BUTTON_WHEEL_UP: _scroll_signals(-1)
 		MOUSE_BUTTON_WHEEL_DOWN: _scroll_signals(1)
 		_: return
-	_readings.accept_event()
+	_signal_frame.accept_event()
 
 func _scroll_signals(delta: int) -> void:
-	var total := _readings.get_line_count()
-	var page := _readings.max_lines_visible
-	var first := clampi(_readings.lines_skipped + delta, 0, maxi(0, total - page))
-	_readings.lines_skipped = first
-	if total <= page:
-		_signal_frame.trailing = ""
-		return
-	# Reserve both arrow cells to keep the counter aligned while scrolling.
-	var arrows := ("↑" if first > 0 else " ") + ("↓" if first + page < total else " ")
-	_signal_frame.trailing = "%02d–%02d/%02d %s" % [first + 1, first + page, total, arrows]
+	var entries: Array = display.frame.get("entries", [])
+	var total := entries.size()
+	_first = clampi(_first + delta, 0, maxi(0, total - PAGE_SIZE))
+	_previous.visible = total > PAGE_SIZE
+	_next.visible = total > PAGE_SIZE
+	_previous.disabled = _first == 0
+	_next.disabled = _first + PAGE_SIZE >= total
+	_signal_frame.trailing = "%02d–%02d/%02d" % [_first + 1, _first + PAGE_SIZE, total] if total > PAGE_SIZE else ""
+	for i in PAGE_SIZE:
+		var button := _readings[i]
+		button.disabled = not tablet.live or _first + i >= total
+		if _first + i >= total:
+			button.text = "---.--   ---°       --       --"
+			continue
+		var entry: Dictionary = entries[_first + i]
+		var bearing := posmod(roundi(rad_to_deg(entry.angle)), 360)
+		var error := ceili(rad_to_deg(entry.spread) - 0.00001)
+		var distance := "--"
+		var status := "1 LOG" if entry.count == 1 else "%d LOGS" % entry.count
+		if entry.point.is_finite():
+			distance = "~%dm" % snappedf(display.frame.origin.distance_to(entry.point), 10.0)
+			status = "FIX"
+		button.text = "%.2f   %03d° ±%d°   %-7s %s" % [entry.frequency / 100.0, bearing, error, distance, status]
 
 func _refresh(first := false) -> void:
 	var f: Dictionary = tablet.record.frame
 	if first or display.live != tablet.live: _highlight()
 	display.show_frame(f, tablet.live)
-	spectrum.show_frame(f, tablet.live)
+	spectrum.show_frame(f, tablet.live, _selected == TUNING)
 	_refresh_scanner()
 	var state := "UNPAIRED" if tablet.record.vehicle.is_empty() else "LINK LOST"
 	if is_instance_valid(tablet.receiver):
@@ -382,7 +414,6 @@ func _refresh(first := false) -> void:
 	_links.disabled = not is_instance_valid(tablet.nearby(SurveyTablet.PAIR))
 	_power_button.disabled = not is_instance_valid(tablet.receiver)
 	_power_button.text = "[ R Start RX ]" if not _power_button.disabled and not tablet.receiver.enabled else "[ R Standby ]"
-	_readings.text = _signal_rows(f)
 	_scroll_signals(0)
 	_record.disabled = not tablet.live or not f.can_log
 	_hint.text = f.hint if tablet.live else "Receiver offline"
@@ -392,22 +423,17 @@ func _refresh(first := false) -> void:
 		for value in _values: value.text = "----"
 		return
 	_totals.text = "%02d %s   %02d %s" % [
-		f.rays.size(), "BEARING " if f.rays.size() == 1 else "BEARINGS",
+		f.log_count, "LOG" if f.log_count == 1 else "LOGS",
 		f.fixes.size(), "FIX" if f.fixes.size() == 1 else "FIXES"]
 
 	_values[0].text = "%03d°" % f.azimuth
 	_values[1].text = "%d°" % f.width
 	_values[2].text = "%d%%" % f.gain
-	_values[3].text = "WIDE" if f.channel == 0 else "%02d" % f.channel
 
 func _update_legend() -> void:
 	var f := display.frame
 	if f.is_empty():
 		_legend.text = "Pair a nearby roof receiver." if tablet.record.vehicle.is_empty() else "No recorded data"
-		return
-	if display.preview > 0 and tablet.live:
-		var mode := "Return to wide" if f.channel == display.preview else "Isolate channel"
-		_legend.text = "CH %02d    [Click] %s" % [display.preview, mode]
 		return
 	var cursor := display.get_local_mouse_position()
 	if Rect2(Vector2.ZERO, display.size).has_point(cursor):
@@ -420,10 +446,10 @@ func _update_legend() -> void:
 		var point := display.to_world(cursor)
 		_legend.text = "%03d°   %4d m from RV%s" % [angle, d.length() * display.scale_m / display.radius, display.ground.elevation(point)]
 		return
-	if f.channel and not f.regions.is_empty():
+	if not f.regions.is_empty():
 		var region: Dictionary = f.regions[0]
 		var bound := "Range unknown" if region.count == 1 else "Within ~%d m" % ceili(region.radius)
-		_legend.text = "CH %02d   %02d logged   %s" % [f.channel, region.count, bound]
+		_legend.text = "%.2f MHz   %02d logged   %s" % [f.frequency / 100.0, region.count, bound]
 		return
 	_legend.text = "Middle drag to pan   ·   H to center"
 
@@ -455,19 +481,30 @@ func _input(event: InputEvent) -> void:
 		KEY_H: _center_chart()
 		KEY_ENTER, KEY_KP_ENTER:
 			if not event.echo: _log_bearing()
-		KEY_UP: _select(_selected - 1)
-		KEY_DOWN: _select(_selected + 1)
-		KEY_LEFT: _adjust(_selected, -1)
-		KEY_RIGHT: _adjust(_selected, 1)
+		KEY_T: _select(TUNING)
+		KEY_B: _select(0)
+		KEY_UP, KEY_DOWN:
+			var direction := 1 if event.keycode == KEY_UP else -1
+			if _selected == TUNING: spectrum.step(direction)
+			else: _select(posmod(_selected - direction, DIALS.size()))
+		KEY_LEFT, KEY_RIGHT:
+			var direction := -1 if event.keycode == KEY_LEFT else 1
+			if _selected == TUNING: spectrum.select_digit(spectrum.digit + direction)
+			else: _adjust(_selected, direction)
 		KEY_MINUS, KEY_KP_SUBTRACT: _zoom(ZOOM_STEP)
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: _zoom(1.0 / ZOOM_STEP)
-		KEY_PAGEUP: _scroll_signals(-_readings.max_lines_visible)
-		KEY_PAGEDOWN: _scroll_signals(_readings.max_lines_visible)
+		KEY_PAGEUP: _scroll_signals(-PAGE_SIZE)
+		KEY_PAGEDOWN: _scroll_signals(PAGE_SIZE)
 		KEY_P:
 			if not event.echo: _pair()
 		KEY_R:
 			if not event.echo: _power()
-		_: return
+		_:
+			if event.keycode >= KEY_0 and event.keycode <= KEY_9:
+				spectrum.type_number(event.keycode - KEY_0)
+			elif event.keycode >= KEY_KP_0 and event.keycode <= KEY_KP_9:
+				spectrum.type_number(event.keycode - KEY_KP_0)
+			else: return
 	get_viewport().set_input_as_handled()
 
 func close() -> void:

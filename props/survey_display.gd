@@ -16,7 +16,6 @@ var _pan_pixels := 0.0
 var frame := {}
 var live := false
 var expanded := false
-var preview := 0
 var scale_m := 1000.0
 var center := Vector2.ZERO
 var radius := 1.0
@@ -28,10 +27,6 @@ func show_frame(data: Dictionary, connected: bool) -> void:
 	if expanded:
 		modulate = Color.WHITE if live or frame.is_empty() else Color("bdc6ce")
 		_update_ground()
-	queue_redraw()
-
-func preview_band(band: int) -> void:
-	preview = band
 	queue_redraw()
 
 func _line(a: Vector2, b: Vector2, tint: Color, weight := 1.0) -> void:
@@ -222,25 +217,12 @@ func _draw() -> void:
 		draw_arc(pos, 5.0, 0.0, TAU, 20, Color("78aaa5"), 2.0, true)
 		if fix.visited: _line(pos + Vector2(-5, 8), pos + Vector2(5, 8), INK, 2.0)
 	var extent := _fan_radius()
-	var selected: int = preview if preview else frame.channel
 	for ray in frame.rays:
-		var hot: bool = selected != 0 and ray.band == selected
-		var tint := FOCUS if hot else BEARING
-		if ray.overload: tint = Color("d38f7f")
-		if selected and not hot: tint.a = 0.43
-		var end: Vector2 = _project(ray.fix) if ray.fix.is_finite() else Vector2.INF
-		if not end.is_finite() or (not expanded and end.distance_to(center) > radius):
-			var cone := PackedVector2Array([center])
-			for i in 9:
-				cone.append(center + Vector2.UP.rotated(ray.angle + ray.spread * (i / 4.0 - 1)) * extent)
-			draw_colored_polygon(cone, Color(tint, tint.a * (0.27 if hot else 0.13)))
-			for edge in [cone[1], cone[-1]]: _line(center, edge, tint, 1.6 if hot else 1.1)
-			if expanded and hot and frame.rays.size() == 1:
-				var at := center + Vector2.UP.rotated(ray.angle) * (radius - 40)
-				draw_rect(Rect2(at - Vector2(28, 12), Vector2(56, 24)), Color("0b161f"))
-				_label(at + Vector2(-24, 6), "CH %02d" % ray.band, FOCUS, 16)
-		else:
-			draw_circle(end, 5, tint)
+		var cone := PackedVector2Array([center])
+		for i in 9:
+			cone.append(center + Vector2.UP.rotated(ray.angle + ray.spread * (i / 4.0 - 1)) * extent)
+		draw_colored_polygon(cone, Color(FOCUS, 0.27))
+		for edge in [cone[1], cone[-1]]: _line(center, edge, FOCUS, 1.6)
 	for mark in frame.marks:
 		var pos := _project(mark)
 		if expanded or pos.distance_to(center) <= radius:
@@ -257,12 +239,13 @@ func _draw() -> void:
 	_label(Vector2(12, font + 6), ("LIVE  " if live else "LAST  ") + frame.stamp, INK if live else GOLD, font)
 	_label(Vector2(size.x - 5.1 * font, font + 6), "%d m" % scale_m, INK, font)
 	_label(Vector2(12, size.y - 12), "%03d°  G%02d" % [frame.azimuth, frame.gain], INK, font)
-	var step := size.x * 0.45 / SignalSurvey.CHANNELS
-	for i in SignalSurvey.CHANNELS:
+	var start := size.x * 0.51
+	var step := size.x * 0.45 / (SignalSurvey.BINS - 1)
+	for i in SignalSurvey.BINS:
 		var height := 3.0 + minf(1.0, frame.spectrum[i]) * font * 1.45
-		var tint := Color("647e74") if (i + 1) in frame.weak else BEARING
-		if frame.channel == i + 1: tint = GOLD
-		draw_rect(Rect2(size.x * 0.51 + step * i, size.y - 12 - height, step - 3, height), tint)
+		draw_rect(Rect2(start + step * i, size.y - 12 - height, step, height), BEARING)
+	var cursor: float = start + step * (frame.frequency - SignalSurvey.MIN_FREQ) / SignalSurvey.COARSE
+	draw_rect(Rect2(cursor - 1, size.y - 52, 3, 43), GOLD)
 
 func _plot_grid() -> void:
 	for x in [0.0, size.x - 86.0]:
