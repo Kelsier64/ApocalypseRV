@@ -6,15 +6,17 @@ const WOODS := Color("32745c")
 const EARTH := Color("73694d")
 const ROAD := Color("f1dbac")
 const INTERVAL := 5
-# Relief compares each observed cell with the ground under the RV, one step per contour band.
-const LOW := Color("2a6b86")
-const LEVEL := Color("566f63")
-const HIGH := Color("ffc87d")
-const RELIEF_BANDS := 6
-const LIGHT := 1.2
+# Relief compares each observed cell with the ground under the RV in 10 m steps,
+# brighter above and darker below, saturating three steps away.
+const RELIEF_STEP := 10
+const RELIEF_LEVELS := 3
+const RELIEF_DARK := Color("1d4038")
+const RELIEF_BRIGHT := Color("d2f7e2")
+# Keep the reference until the RV ground changes this much, so small moves cannot recolour the map.
+const RELIEF_HOLD := 2.5
+const LIGHT := 0.35
 var grid_visible := true
 var relief := false
-var _band := 0
 var _level := 0.0
 var tiles := {}
 var _visible_tiles := {}
@@ -39,13 +41,10 @@ func show_ground(data: Dictionary, at: Vector2, scale_m: float) -> void:
 func set_relief(on: bool, at: Vector2) -> void:
 	var level := _height_near(at) if on else NAN
 	var enabled := is_finite(level)
-	var band := floori(level / INTERVAL) if enabled else 0
-	if enabled == relief and band == _band and (not enabled or is_equal_approx(level, _level)): return
-	var repaint := enabled != relief or band != _band
+	if enabled == relief and (not enabled or absf(level - _level) < RELIEF_HOLD): return
 	relief = enabled
-	_band = band
-	_level = level if enabled else 0.0
-	if repaint: queue_redraw()
+	_level = roundf(level) if enabled else 0.0
+	queue_redraw()
 
 func _height_near(at: Vector2) -> float:
 	var origin := Vector2i((at / Terrain.STEP).round())
@@ -70,7 +69,7 @@ func elevation(point: Vector2) -> String:
 	var tile := Vector2i((Vector2(cell) / Terrain.TILE).floor())
 	var block: Dictionary = tiles.get(tile, {})
 	if not block.has(cell): return ""
-	if relief: return "   Elev %+.0f m  %+.0f m vs RV" % [block[cell].x, block[cell].x - _level]
+	if relief: return "   Elev %+.0f m  %+.0f vs RV" % [block[cell].x, block[cell].x - _level]
 	return "   Elev %+.0f m" % block[cell].x
 
 func _draw() -> void:
@@ -89,7 +88,7 @@ func _draw() -> void:
 		if not view.intersects(Rect2(corner, Vector2.ONE * side)): continue
 		var patch: Patch = _visible_tiles.get(tile)
 		if not patch: patch = Patch.new()
-		patch.refresh(tiles, tile, _band if relief else Patch.COVER)
+		patch.refresh(tiles, tile, int(_level) if relief else Patch.COVER)
 		visible_tiles[tile] = patch
 		draw_texture_rect(patch.texture, Rect2(project(corner), Vector2.ONE * side / metres_per_pixel), false)
 		if metres_per_pixel * size.x <= 1600:
@@ -147,17 +146,17 @@ class Patch:
 		var block: Dictionary = _cells if tile == _tile else atlas.get(tile, EMPTY)
 		return block[cell].x if block.has(cell) else fallback
 
-	# Bands above the RV warm toward amber and bands below cool toward the water tone.
-	# A northwest light shades each cell from its observed neighbours.
+	# _mode holds the RV ground height in metres. A faint northwest light keeps
+	# slopes visible without being mistaken for another height step.
 	func _relief(atlas: Dictionary, cell: Vector2i, data: Vector2) -> Color:
 		if data.y == Terrain.Cover.WATER: return WATER.darkened(0.25)
-		var t := clampf(float(floori(data.x / INTERVAL) - _mode) / RELIEF_BANDS, -1.0, 1.0)
-		var color := LEVEL.lerp(HIGH, t) if t >= 0.0 else LEVEL.lerp(LOW, -t)
+		var step := clampi(roundi((data.x - _mode) / RELIEF_STEP), -RELIEF_LEVELS, RELIEF_LEVELS)
+		var color := RELIEF_DARK.lerp(RELIEF_BRIGHT, float(step + RELIEF_LEVELS) / (2 * RELIEF_LEVELS))
 		var east := _height(atlas, cell + Vector2i.RIGHT, data.x) - _height(atlas, cell + Vector2i.LEFT, data.x)
 		var south := _height(atlas, cell + Vector2i.DOWN, data.x) - _height(atlas, cell + Vector2i.UP, data.x)
-		var shade := clampf(1.0 + (east + south) / (2.0 * Terrain.STEP) * LIGHT, 0.6, 1.35)
+		var shade := clampf(1.0 + (east + south) / (2.0 * Terrain.STEP) * LIGHT, 0.88, 1.12)
 		color = Color(color.r * shade, color.g * shade, color.b * shade)
-		if data.y == Terrain.Cover.ROAD: color = color.lerp(ROAD, 0.45)
+		if data.y == Terrain.Cover.ROAD: color = color.lerp(ROAD, 0.35)
 		return color
 
 	func _paint(atlas: Dictionary, tile: Vector2i) -> void:

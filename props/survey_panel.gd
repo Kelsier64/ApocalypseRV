@@ -88,6 +88,9 @@ func _ready() -> void:
 	var tools := HBoxContainer.new()
 	plot.add_child(tools)
 	_legend = _table_line(tools, "", RVTerminalTheme.DIM)
+	# Long hover readouts must clip, or the plot widens and the map shifts under the cursor.
+	_legend.clip_text = true
+	_legend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(tools, "-", _zoom.bind(ZOOM_STEP))
 	var zoom := _table_line(tools, "Zoom", RVTerminalTheme.INK)
 	zoom.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

@@ -755,7 +755,7 @@ func _survey_tile_edges() -> void:
 	patch.refresh(relief, corner, 0)
 	var warm: Color = patch._relief(relief, above, relief[corner][above])
 	var cool: Color = patch._relief(relief, below, relief[corner][below])
-	check(warm.r > cool.r and cool.b > warm.b, "Relief warms ground above the RV and cools ground below it")
+	check(warm.get_luminance() > cool.get_luminance(), "Relief brightens ground above the RV and darkens ground below it")
 	patch.refresh(relief, corner, 3)
 	check(patch._mode == 3 and not patch._relief(relief, above, relief[corner][above]).is_equal_approx(warm), "A new RV band repaints relief")
 	patch.refresh(relief, corner)
