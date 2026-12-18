@@ -12,6 +12,7 @@ const Ground := preload("res://props/survey_map.gd")
 const GOLD := Color("ffc87d")
 var ground: Ground
 var offset := Vector2.ZERO
+var _free_pan := false
 var frame := {}
 var live := false
 var expanded := false
@@ -64,7 +65,13 @@ func _layout_plot() -> void:
 func _update_ground() -> void:
 	ground.show_ground(frame.get("terrain", {}), frame.get("origin", Vector2.ZERO) + offset, scale_m / radius)
 
+func center_on_rv() -> void:
+	_free_pan = false
+	set_view(Vector2.ZERO, scale_m)
+
 func set_view(pan: Vector2, distance: float) -> void:
+	# Crossing the RV during a drag must not collapse the fan for a frame.
+	if not pan.is_zero_approx(): _free_pan = true
 	offset = pan
 	scale_m = clampf(distance, 66.0, 4000.0)
 	_layout_plot()
@@ -95,9 +102,10 @@ func _rim_alpha() -> float:
 	return clampf(1.0 - center.distance_to(size * 0.5) / 50.0, 0.0, 1.0)
 
 func _fan_radius() -> float:
-	if not expanded: return radius
-	var reach := minf(SignalSurvey.RANGE * radius / scale_m, center.distance_to(size * 0.5) + size.length() * 0.5)
-	return lerpf(radius, reach, 1.0 - _rim_alpha())
+	if not expanded or not _free_pan: return radius
+	# Clip aim to the viewport. Keep even the chords of the outer arc beyond its farthest corner.
+	var corner := center.abs().max((size - center).abs())
+	return corner.length() * 1.01
 
 # The scale bar and range rings use the same 1/2/5 metre intervals.
 func _interval() -> float:

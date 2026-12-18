@@ -171,7 +171,7 @@ func _build_footer(body: Control) -> void:
 	_button(bar, "Esc Close", close)
 
 func _center_chart() -> void:
-	display.set_view(Vector2.ZERO, display.scale_m)
+	display.center_on_rv()
 
 func _scan_ground() -> void:
 	tablet.refresh()

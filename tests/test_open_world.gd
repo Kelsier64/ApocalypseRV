@@ -403,12 +403,24 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	drag.button_mask = MOUSE_BUTTON_MASK_MIDDLE
 	drag.position = map.get_global_transform_with_canvas() * map.center
 	# Input deltas use viewport pixels, even when the headless viewport scales down the terminal.
+	drag.relative = map.get_global_transform_with_canvas().basis_xform(Vector2.LEFT)
+	root.push_input(drag, true)
+	check(map._fan_radius() > map.center.distance_to(map.size), "The first pixel of pan extends aim past the far corner")
+	drag.relative = map.get_global_transform_with_canvas().basis_xform(Vector2.RIGHT)
+	root.push_input(drag, true)
+	check(map.offset.is_zero_approx() and map._fan_radius() > map.center.length(),
+		"Dragging back across the RV keeps the sector extended")
 	drag.relative = map.get_global_transform_with_canvas().basis_xform(Vector2.LEFT * 30)
 	root.push_input(drag, true)
 	check(map.scale_m < span and is_equal_approx(map.offset.x * map.radius / map.scale_m, 30.0),
 		"Middle drag moves the zoomed terrain by the requested number of dial pixels")
 	check(map._rim_alpha() > 0 and map._rim_alpha() < 1, "The compass fades as the RV moves off centre")
-	map.set_view(map.offset * 3, map.scale_m)
+	var pan: Vector2 = map.offset * 3
+	var zoom: float = map.scale_m
+	map.set_view(Vector2(-1, 1) * SignalSurvey.RANGE * 3, SignalSurvey.RANGE * 2)
+	check(map._fan_radius() > map.center.distance_to(Vector2(0, map.size.y)),
+		"Aim still reaches the far corner with the RV offscreen beyond reception range")
+	map.set_view(pan, zoom)
 	check(map._rim_alpha() == 0 and map._fan_radius() > map.radius, "Panning hides the rim and extends the sector")
 	var point := map.size * Vector2(0.25, 0.7)
 	var world: Vector2 = map.to_world(point)
