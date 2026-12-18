@@ -57,7 +57,9 @@ func refresh() -> void:
 func _process(delta: float) -> void:
 	if is_being_placed or not is_visible_in_tree(): return
 	_poll -= delta
-	if _poll <= 0.0:
+	# A 5 m scan ring arrives faster than the normal link poll, including the final frame.
+	var sweeping: bool = live and is_instance_valid(receiver) and (receiver.scanning or record.frame.get("scan_radius", -1) >= 0)
+	if _poll <= 0.0 or (sweeping and not is_same(record.frame, receiver.frame)):
 		_poll = 0.2
 		refresh()
 

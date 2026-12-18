@@ -29,23 +29,58 @@ static func visible(grid: Dictionary, origin: Vector2i, target: Vector2i, eye: f
 		if grid[cell].x > lerpf(eye, end, t): return false
 	return true
 
-static func observe(field: OpenWorldField, roof: Vector3, active: bool) -> Dictionary:
+# One queue per paid scan. The worker owns the height grid and gives up each
+# finished ring. An empty ring still advances the sweep behind an occluding ridge.
+class Sweep:
+	var _mutex := Mutex.new()
+	var _rings: Array[Dictionary] = []
+	var _cancelled := false
+
+	func submit(tiles: Dictionary) -> bool:
+		_mutex.lock()
+		var accepted := not _cancelled
+		if accepted: _rings.append(tiles)
+		_mutex.unlock()
+		return accepted
+
+	func take() -> Variant:
+		_mutex.lock()
+		var ring: Variant = _rings.pop_front()
+		_mutex.unlock()
+		return ring
+
+	func cancel() -> void:
+		_mutex.lock()
+		_cancelled = true
+		_mutex.unlock()
+
+static func observe(field: OpenWorldField, roof: Vector3, active: bool, sweep: Sweep = null) -> Dictionary:
 	var point := Vector2(roof.x, roof.z)
 	var origin := Vector2i((point / STEP).round())
 	var radius := RANGE if active else NEAR
 	var extent := ceili(float(radius) / STEP)
-	var grid := {}
+	var rings: Array[Array] = []
+	for i in extent: rings.append([])
 	for y in range(-extent, extent + 1):
 		for x in range(-extent, extent + 1):
 			var cell := origin + Vector2i(x, y)
-			if point.distance_squared_to(Vector2(cell * STEP)) <= radius * radius:
-				grid[cell] = sample(field, cell)
+			var distance := point.distance_to(Vector2(cell * STEP))
+			if distance <= radius:
+				rings[maxi(0, ceili(distance / STEP) - 1)].append(cell)
+	var grid := {}
 	var result := {}
-	for cell: Vector2i in grid:
-		if not visible(grid, origin, cell, roof.y): continue
-		var tile := Vector2i((Vector2(cell) / TILE).floor())
-		if not result.has(tile): result[tile] = {}
-		result[tile][cell] = grid[cell]
+	for ring in rings:
+		# Every intervening sightline sample is in this ring or a nearer one.
+		for cell: Vector2i in ring:
+			grid[cell] = sample(field, cell)
+		for cell: Vector2i in ring:
+			if not visible(grid, origin, cell, roof.y): continue
+			var tile := Vector2i((Vector2(cell) / TILE).floor())
+			if not result.has(tile): result[tile] = {}
+			result[tile][cell] = grid[cell]
+		if sweep:
+			if not sweep.submit(result): break
+			result = {}
 	return result
 
 # Published tiles are immutable. Out-of-range tablets retain the old edition

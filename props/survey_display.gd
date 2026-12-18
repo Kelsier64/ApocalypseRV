@@ -167,6 +167,29 @@ func _dial(font: int) -> void:
 			if spoke: draw_dashed_line(center, center + dir * (radius - 14), Color(RINGS, 0.46 * opacity), 1.0, 4.0)
 			_bearing_label(center + dir * (radius + 23) + Vector2(-15, 6), "%03d" % (i * 5), RVTerminalTheme.DIM, 16, opacity)
 
+# A sparse band of stationary cell-sized dots, strongest at the advancing edge.
+# Anchor it to the scan site in metres so panning and zooming keep it on the terrain.
+func _scan_wave() -> void:
+	var distance: int = frame.get("scan_radius", -1)
+	if not live or distance <= 0: return
+	var step := SurveyAntenna.Terrain.STEP
+	var pitch := step * radius / scale_m
+	var origin := _project(frame.scan_origin)
+	var edge := roundi(float(distance) / step)
+	var view := Rect2(Vector2.ZERO, size).grow(pitch)
+	if not view.intersects(Rect2(origin - Vector2.ONE * edge * pitch, Vector2.ONE * 2 * edge * pitch)): return
+	const DEPTH := 8
+	for row in range(maxi(1, edge - DEPTH + 1), edge + 1):
+		var strength := 1.0 - float(edge - row) / DEPTH
+		var samples := ceili(TAU * row)
+		for i in samples:
+			var grain := hash(Vector2i(row, i)) % 100
+			if grain > strength * 62.0: continue
+			var point := origin + Vector2.UP.rotated(TAU * i / samples) * row * pitch
+			if not view.has_point(point): continue
+			var width := clampf(pitch * (0.52 if grain > 21 else 0.86), 1.0, 6.0)
+			draw_rect(Rect2((point - Vector2.ONE * width * 0.5).round(), Vector2.ONE * width), Color(FOCUS, strength * 0.68))
+
 func _draw() -> void:
 	var font := 18 if expanded else 24
 	if not expanded:
@@ -175,6 +198,7 @@ func _draw() -> void:
 		_label(size * 0.5 - Vector2(42 if expanded else 55, 0), "NO DATA", GOLD, font)
 		return
 	var heading: float = frame.heading
+	if expanded: _scan_wave()
 	_dial(font)
 	for i in range(1, frame.trail.size()):
 		var a := _project(frame.trail[i - 1])

@@ -193,7 +193,7 @@ func _center_chart() -> void:
 
 func _scan_ground() -> void:
 	tablet.refresh()
-	if tablet.live: tablet.receiver.start_scan()
+	if tablet.live and tablet.receiver.start_scan(): tablet.refresh()
 	_refresh()
 
 func _refresh_scanner() -> void:
@@ -209,7 +209,7 @@ func _refresh_scanner() -> void:
 	var blocker := antenna.scan_blocker()
 	_scan.disabled = not blocker.is_empty()
 	if antenna.scanning:
-		_progress.text = "Scanning  %3d%%" % mini(99, floori(100 * antenna.elapsed / antenna.SCAN_SECONDS))
+		_progress.text = "Scanning  %3d%%" % floori(100.0 * antenna.frame.scan_radius / SurveyAntenna.Terrain.RANGE)
 	elif not blocker.is_empty(): _progress.text = blocker
 	elif not antenna.scan_status.is_empty(): _progress.text = antenna.scan_status
 	else: _progress.text = "Ready"

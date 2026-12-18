@@ -500,20 +500,38 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_key(KEY_ENTER)
 	check(not antenna.scanning, "Logging a stationary bearing cannot start a paid terrain scan")
 	_survey_key(KEY_S)
-	check(antenna.scanning, "S starts the parked scan without switching pages")
+	check(antenna.scanning and is_equal_approx(rv.current_power, charge - antenna.SCAN_COST),
+		"S bills the vehicle immediately on a successful start")
 	antenna.set_enabled(false)
-	check(not antenna.scanning and rv.current_power == charge, "Standby aborts a scan without billing the vehicle")
+	check(not antenna.scanning and is_equal_approx(rv.current_power, charge - antenna.SCAN_COST),
+		"Standby aborts without refunding the scan")
+	rv.current_power = charge
 	antenna.set_enabled(true)
 	check(await Wait.until(self, func(): return panel.tablet.live and antenna.scan_blocker().is_empty(), 10000, true), "Resume after interrupting a scan")
+	check(antenna.frame.terrain.is_empty(), "Cancelling before the first ring leaves no terrain")
 	charge = rv.current_power
 	_survey_key(KEY_S)
-	check(antenna.scanning and not antenna.start_scan(), "Only one scan can run per antenna")
+	check(antenna.scanning and not antenna.start_scan() and is_equal_approx(rv.current_power, charge - antenna.SCAN_COST),
+		"A second start cannot charge an active scan")
+	var reached := await Wait.until(self, func(): return map.frame.get("scan_radius", -1) >= antenna.Terrain.RANGE / 4.0, 10000, true)
+	var mid_scan: Dictionary = map.frame
+	check(reached and antenna.scanning and not mid_scan.terrain.is_empty() and old.terrain.is_empty(),
+		"The live map fills before completion without modifying an older frame")
+	if reached:
+		var origin: Vector2 = mid_scan.scan_origin
+		check(not map.ground.elevation(origin).is_empty() and is_same(map.ground.tiles, mid_scan.terrain),
+			"The first observations include the RV and update the elevation readout")
+		check(_survey_extent(mid_scan.terrain, origin) <= mid_scan.scan_radius, "No terrain ahead of the outward wave")
 	rv.handbrake = false
 	await Wait.until(self, func(): return not antenna.scanning, 1500, true)
 	rv.handbrake = true
-	check(not antenna.scanning and rv.current_power > charge - 1, "Driving off cancels without a scan charge")
+	var retained: Dictionary = antenna.frame.terrain
+	check(not antenna.scanning and rv.current_power < charge - antenna.SCAN_COST * 0.9 and not retained.is_empty(),
+		"Driving off stops the wave and keeps the charge and completed rings")
+	rv.current_power = antenna.SCAN_COST * 1.25
 	check(await Wait.until(self, func(): return antenna.scan_blocker().is_empty(), 10000, true), "Cancelled work drains")
-	check(antenna.frame.terrain.is_empty(), "Cancelled readings stay private")
+	check(is_same(antenna.frame.terrain, retained), "Cancelled work cannot publish more rings")
+	charge = rv.current_power
 	var meter := {"last": rv.current_power, "paid": 0}
 	var monitor := func(value: float, _capacity: float):
 		if is_equal_approx(meter.last - value, antenna.SCAN_COST): meter.paid += 1
@@ -531,7 +549,13 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	click.pressed = false
 	root.push_input(click, true)
 	check(antenna.scanning, "A mouse click spanning a receiver refresh starts the scan")
-	var done := await Wait.until(self, func(): return not map.frame.terrain.is_empty(), 15000, true)
+	check(meter.paid == 1 and rv.current_power < antenna.SCAN_COST and is_same(antenna.frame.terrain, retained),
+		"Mouse start charges once, preserves prior observations and needs no second fee")
+	var done := await Wait.until(self, func(): return not antenna.scanning and is_same(map.frame.terrain, antenna.frame.terrain), 15000, true)
+	if reached:
+		check(_survey_extent(map.frame.terrain, mid_scan.scan_origin) > mid_scan.scan_radius
+			and _survey_extent(mid_scan.terrain, mid_scan.scan_origin) <= mid_scan.scan_radius,
+			"Later rings extend the survey while the interrupted snapshot stays frozen")
 	rv.power_changed.disconnect(monitor)
 	check(done and not antenna.scanning and old.terrain.is_empty(), "Completed scan only updates connected snapshots")
 	check(meter.paid == 1 and rv.current_power > charge - antenna.SCAN_COST * 1.25, "The receiver pays exactly one scan fee")
@@ -541,6 +565,13 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	await process_frame
 	await process_frame
 	check(map.is_visible_in_tree() and antenna.survey.channel == band and antenna.survey.marks.is_empty(), "The shared pin clears without changing the tuned channel")
+
+func _survey_extent(tiles: Dictionary, origin: Vector2) -> float:
+	var extent := 0.0
+	for block: Dictionary in tiles.values():
+		for cell: Vector2i in block:
+			extent = maxf(extent, origin.distance_to(Vector2(cell * SurveyAntenna.Terrain.STEP)))
+	return extent
 
 func _survey_visibility() -> void:
 	var terrain := SurveyAntenna.Terrain

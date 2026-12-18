@@ -10,8 +10,10 @@ enum Job { SOURCES, PASSIVE, ACTIVE }
 var _job := Job.SOURCES
 var _atlas := {}
 var _last_ground := Vector2.INF
-var _pending := {}
-var scanning := false
+var _sweep: Terrain.Sweep
+var _rings_scanned := 0
+var scanning: bool:
+	get: return _sweep != null
 var elapsed := 0.0
 var scan_status := ""
 var survey := SignalSurvey.new()
@@ -80,48 +82,75 @@ func _finish() -> void:
 			_atlas = Terrain.combine(_atlas, result)
 			_last_ground = _requested
 		Job.ACTIVE:
-			if scanning: _pending = result
+			# Rings are already queued, or the scan was cancelled.
+			pass
 
 func scan_blocker() -> String:
 	if not powered or not can_operate() or frame.is_empty(): return "Receiver offline"
 	var rv := get_connected_rv() as Chassis
 	if not rv.handbrake or rv.linear_velocity.length() > 0.5: return "Park and set brake"
-	if not rv.has_usable_power(SCAN_COST): return "Low battery"
 	if _worker != null or scanning: return "Receiver busy"
+	if not rv.has_usable_power(SCAN_COST): return "Low battery"
 	return ""
 
 func start_scan() -> bool:
 	if not scan_blocker().is_empty(): return false
 	var roof := global_position
-	if not _start(Job.ACTIVE, Terrain.observe.bind(_private, roof, true), Vector2(roof.x, roof.z)):
+	var sweep := Terrain.Sweep.new()
+	if not _start(Job.ACTIVE, Terrain.observe.bind(_private, roof, true, sweep), Vector2(roof.x, roof.z)):
 		scan_status = "Scan unavailable"
 		return false
-	scanning = true
+	if not consume_rv_power(SCAN_COST):
+		sweep.cancel()
+		return false
+	_sweep = sweep
+	_rings_scanned = 0
 	elapsed = 0.0
 	scan_status = ""
+	_publish_ground()
 	return true
 
 func _cancel_scan() -> void:
 	if not scanning: return
-	scanning = false
-	_pending = {}
+	_sweep.cancel()
+	_sweep = null
 	scan_status = "Scan cancelled"
+	_publish_ground()
 
 func _advance_scan(delta: float) -> void:
 	var rv := get_connected_rv() as Chassis
-	if not rv.handbrake or rv.linear_velocity.length() > 0.5 or not rv.has_usable_power(SCAN_COST):
+	if not rv.handbrake or rv.linear_velocity.length() > 0.5:
 		_cancel_scan()
 		return
-	elapsed += delta
-	if elapsed < SCAN_SECONDS or _pending.is_empty(): return
-	if not consume_rv_power(SCAN_COST):
-		_cancel_scan()
-		return
-	_atlas = Terrain.combine(_atlas, _pending)
-	_pending = {}
-	scanning = false
-	scan_status = "Survey complete"
-	_remaining = 0.0
+	var count := ceili(float(Terrain.RANGE) / Terrain.STEP)
+	var interval := SCAN_SECONDS / count
+	elapsed = minf(elapsed + delta, SCAN_SECONDS)
+	var previous := _rings_scanned
+	while _rings_scanned < count and elapsed + 0.000001 >= (_rings_scanned + 1) * interval:
+		var ring: Variant = _sweep.take()
+		if ring == null:
+			# Slow terrain generation pauses progress instead of revealing a backlog at once.
+			elapsed = _rings_scanned * interval
+			break
+		if not ring.is_empty(): _atlas = Terrain.combine(_atlas, ring)
+		_rings_scanned += 1
+	if _rings_scanned == previous: return
+	if _rings_scanned == count:
+		_sweep = null
+		scan_status = "Survey complete"
+		_remaining = 0.0
+	_publish_ground()
+
+func _publish_ground() -> void:
+	if frame.is_empty(): return
+	# Keep old snapshots intact without resampling the radio for each map step.
+	frame = frame.duplicate()
+	_set_ground()
+
+func _set_ground() -> void:
+	frame.terrain = _atlas
+	frame.scan_radius = mini(_rings_scanned * Terrain.STEP, Terrain.RANGE) if scanning else -1
+	frame.scan_origin = _requested
 
 func _exit_tree() -> void:
 	_finish()
@@ -188,5 +217,5 @@ func retune() -> void:
 
 func _publish(origin: Vector2, heading: float, stamp: String) -> void:
 	frame = survey.sample(_sources, origin, heading, stamp)
-	frame.terrain = _atlas
+	_set_ground()
 	$Rotor.rotation.y = Vector2.UP.angle_to(Vector2(-global_basis.z.x, -global_basis.z.z)) - deg_to_rad(survey.azimuth)
