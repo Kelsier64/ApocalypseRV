@@ -43,6 +43,11 @@ var _link_poll := 0.0
 var _dragging := false
 var _pressed := false
 var _start := Vector2.ZERO
+var _brush_start := Vector2.ZERO
+var _brush_last := Vector2.ZERO
+var _sweeping := false
+var _erased := false
+var _chart: SignalSurvey.Chart
 var _scan: Button
 var _battery: Label
 var _progress: Label
@@ -76,6 +81,8 @@ func _ready() -> void:
 	display.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	plot.add_child(display)
 	display.gui_input.connect(_map_input)
+	display.mouse_exited.connect(_leave_map)
+	get_window().focus_exited.connect(_cancel_gesture)
 	var tools := HBoxContainer.new()
 	plot.add_child(tools)
 	_legend = _table_line(tools, "", RVTerminalTheme.DIM)
@@ -247,7 +254,7 @@ func _refresh_scanner() -> void:
 	else: _progress.text = "%d m  %d s" % [SurveyAntenna.Terrain.RANGE, SurveyAntenna.SCAN_SECONDS]
 
 func _highlight() -> void:
-	_keys.text = "←→ Digit  ↑↓ Tune  0–9 Input  B Receiver" if _selected == TUNING else "↑↓ Select  ←→ Adjust  T Tune  Drag dial"
+	_keys.text = "←→ Digit  ↑↓ Tune  0–9 Input  B Receiver" if _selected == TUNING else "↑↓ Select  ←→ Adjust  T Tune  Ctrl+Z Undo"
 	for i in _rows.size():
 		var selected := i == _selected and tablet.live
 		var fill := RVTerminalTheme.AMBER if selected else Color.TRANSPARENT
@@ -276,8 +283,74 @@ func _zoom(factor: float) -> void:
 	_preview_center(false)
 	display.set_view(display.offset, display.scale_m * factor)
 
+func _leave_map() -> void:
+	display.pointer = Vector2.INF
+	display.queue_redraw()
+
+func _cancel_gesture() -> void:
+	_pressed = false
+	display.anchor = Vector2.INF
+	display.drawing = false
+	display.brushing = false
+	_leave_map()
+
+func _shift(held: bool) -> void:
+	display.drawing = held
+	if not held: display.anchor = Vector2.INF
+	display.queue_redraw()
+
+func _publish_chart() -> void:
+	tablet.receiver.publish_chart()
+	tablet.refresh()
+	_refresh()
+
+func _vertex(pixel: Vector2) -> void:
+	var point := display.snap_point(pixel)
+	if display.anchor.is_finite():
+		if display.anchor.distance_to(point) < display.metres(2): return
+		_chart.connect_points(display.anchor, point)
+		_publish_chart()
+	display.anchor = point
+	display.queue_redraw()
+
+func _brush_move(pixel: Vector2) -> void:
+	if not _sweeping and pixel.distance_to(_brush_start) < 5: return
+	_sweeping = true
+	if _chart.erase_trail(_brush_last, display.to_world(pixel), display.metres(Display.BRUSH_PX), not _erased):
+		_erased = true
+		_publish_chart()
+	_brush_last = display.to_world(pixel)
+
+func _brush_button(event: InputEventMouseButton) -> void:
+	if event.pressed:
+		display.brushing = true
+		_brush_start = event.position
+		_brush_last = display.to_world(event.position)
+		_sweeping = false
+		_erased = false
+	elif display.brushing:
+		if not event.canceled:
+			_brush_move(event.position)
+			if not _sweeping:
+				if _chart.erase_note(_brush_last, display.metres(Display.HIT_PX)) or _chart.erase_trail(
+						_brush_last, _brush_last, display.metres(Display.BRUSH_PX), true):
+					_publish_chart()
+		display.brushing = false
+	display.queue_redraw()
+
 func _map_input(event: InputEvent) -> void:
+	if not event is InputEventMouse: return
+	var inside := Rect2(Vector2.ZERO, display.size).has_point(event.position)
+	display.pointer = event.position if inside else Vector2.INF
+	display.queue_redraw()
 	if event is InputEventMouseMotion:
+		if display.brushing:
+			if not inside:
+				display.brushing = false
+			elif event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+				_brush_move(event.position)
+			return
+		if event.shift_pressed != display.drawing: _shift(event.shift_pressed)
 		if event.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
 			# Only a drag crossing inward can arm the snap. Zoom and small nudges cannot.
 			var was_outside := not _near_center()
@@ -295,6 +368,14 @@ func _map_input(event: InputEvent) -> void:
 				_retune()
 		return
 	if not event is InputEventMouseButton: return
+	if event.button_index == MOUSE_BUTTON_RIGHT:
+		tablet.refresh()
+		if tablet.live and _chart == tablet.receiver.survey.chart and inside:
+			_brush_button(event)
+		else:
+			display.brushing = false
+		return
+	if display.brushing: return
 	if event.button_index == MOUSE_BUTTON_MIDDLE:
 		if not event.pressed and not event.canceled and _snap_ready and _near_center():
 			_center_chart()
@@ -302,13 +383,19 @@ func _map_input(event: InputEvent) -> void:
 			_preview_center(false)
 	elif event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			_shift(event.shift_pressed)
+			if display.drawing:
+				tablet.refresh()
+				if tablet.live and _chart == tablet.receiver.survey.chart: _vertex(event.position)
+				return
 			_start = event.position
 			_pressed = true
 			_dragging = false
 		else:
 			tablet.refresh()
-			if _pressed and not _dragging and tablet.live and not display.frame.is_empty():
-				tablet.receiver.survey.mark(display.to_world(event.position), 12 * display.scale_m / display.radius)
+			if _pressed and inside and not event.canceled and not _dragging and tablet.live and _chart == tablet.receiver.survey.chart:
+				_chart.mark(display.to_world(event.position), display.metres(Display.HIT_PX))
+				_publish_chart()
 			_pressed = false
 	elif event.pressed:
 		match event.button_index:
@@ -400,6 +487,10 @@ func _scroll_signals(delta: int) -> void:
 
 func _refresh(first := false) -> void:
 	var f: Dictionary = tablet.record.frame
+	var chart := tablet.receiver.survey.chart if tablet.live else null
+	if _chart != chart:
+		_cancel_gesture()
+		_chart = chart
 	if first or display.live != tablet.live: _highlight()
 	display.show_frame(f, tablet.live)
 	spectrum.show_frame(f, tablet.live, _selected == TUNING)
@@ -451,7 +542,7 @@ func _update_legend() -> void:
 		var bound := "Range unknown" if region.count == 1 else "Within ~%d m" % ceili(region.radius)
 		_legend.text = "%.2f MHz   %02d logged   %s" % [f.frequency / 100.0, region.count, bound]
 		return
-	_legend.text = "Middle drag to pan   ·   H to center"
+	_legend.text = "NORTH UP   %03d°   %d m" % [f.azimuth, display.scale_m]
 
 func _process(delta: float) -> void:
 	if _closing: return
@@ -470,12 +561,26 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if _closing: return
+	# Let the plot receive right clicks before the usual item shortcut closes us.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		var pixel: Vector2 = display.get_global_transform_with_canvas().affine_inverse() * event.position
+		if Rect2(Vector2.ZERO, display.size).has_point(pixel): return
+	if event is InputEventKey and event.keycode == KEY_SHIFT:
+		_shift(event.pressed)
+		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("use_held_item"):
 		get_viewport().set_input_as_handled()
 		close()
 		return
 	if not event is InputEventKey or not event.pressed: return
 	match event.keycode:
+		KEY_Z:
+			if not event.ctrl_pressed: return
+			if not event.echo and not display.brushing:
+				tablet.refresh()
+				if tablet.live and _chart == tablet.receiver.survey.chart and _chart.undo():
+					display.anchor = Vector2.INF
+					_publish_chart()
 		KEY_S:
 			if not event.echo: _scan_ground()
 		KEY_H: _center_chart()

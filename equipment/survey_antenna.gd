@@ -210,8 +210,13 @@ func step_work(delta: float) -> void:
 	var stamp := "D%d  %02d:%02d" % [1 + floori(seconds / WorldClock.DAY_SECONDS), floori(seconds / 3600) % 24, floori(seconds / 60) % 60]
 	var front := -get_connected_rv().global_basis.z
 	var road := _field.road_query(origin.x, origin.y)
-	survey.record_position(origin, road.distance < road.width)
+	survey.chart.record_position(origin, road.distance < road.width)
 	_publish(origin, Vector2.UP.angle_to(Vector2(front.x, front.z)), stamp)
+
+func publish_chart() -> void:
+	if frame.is_empty(): return
+	frame = frame.duplicate()
+	survey.chart.publish(frame)
 
 func retune() -> void:
 	# Reuse the last position and cached sites. Input must not step power or terrain jobs.

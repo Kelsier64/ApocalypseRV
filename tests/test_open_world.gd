@@ -14,6 +14,7 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	for seed_value in [42, 913, 1701]: _regions(seed_value)
 	_bounds()
+	_trail_edits()
 	_survey_bearings()
 	_survey_visibility()
 	_continuity()
@@ -317,7 +318,7 @@ func _survey_bearings() -> void:
 	check(frame.log_count == 2 and frame.entries.size() == 1 and frame.entries[0].point.is_finite() and first.entries[0].count == 1,
 		"Cross bearings update a single recall row and preserve earlier snapshots")
 	var old := frame
-	survey.mark(Vector2.RIGHT, 1.0)
+	survey.chart.mark(Vector2.RIGHT, 1.0)
 	survey.azimuth = 180
 	frame = survey.sample([site], cross, 0, "fourth")
 	check(frame.rays.is_empty() and not frame.fixes.is_empty() and frame.fixes[0].stamp == "third" and old.marks.is_empty(), "Turning away preserves the last measurement and immutable frames")
@@ -391,10 +392,83 @@ func _survey_key(key: Key) -> void:
 	event.pressed = false
 	root.push_input(event, true)
 
-func _survey_click(control: Control, point: Vector2) -> void:
+func _trail_edits() -> void:
+	var chart := SignalSurvey.Chart.new()
+	for i in chart.TRAIL_LIMIT: chart.record_position(Vector2.RIGHT * i * 8, i % 2 == 0)
+	var old := {}
+	chart.publish(old)
+	var point := Vector2.RIGHT * 84
+	check(chart.erase_trail(point, point, 2.0, true), "A stationary brush hits the interior of an edge")
+	check(chart.surface[11] == chart.Surface.GAP and old.surface[11] == chart.Surface.DIRT, "Older maps retain erased edges")
+	chart.erase_trail(Vector2(98, -30), Vector2(98, 30), 2.0, false)
+	check(chart.surface[13] == chart.Surface.GAP, "Fast brush movement cannot skip a narrow crossing")
+	chart.record_position(chart.trail[-1] + Vector2.RIGHT * 8, true)
+	check(chart.surface[10] == chart.Surface.GAP and chart.surface[12] == chart.Surface.GAP, "Recording another edge preserves gaps")
+	check(chart.undo() and not chart.undo() and chart.surface[10] == chart.Surface.DIRT
+		and chart.surface[12] == chart.Surface.DIRT and chart.surface[-1] == chart.Surface.ROAD,
+		"One undo restores a stroke after history rolls over without removing new travel")
+
+func _survey_notes(panel: Node, antenna: SurveyAntenna) -> void:
+	var map: Control = panel.display
+	var chart := antenna.survey.chart
+	var a: Vector2 = map.center + Vector2(55, -70)
+	var b := a + Vector2(90, 0)
+	var c := b + Vector2(0, 90)
+	var before: Dictionary = map.frame
+	var shift := InputEventKey.new()
+	shift.keycode = KEY_SHIFT
+	shift.pressed = true
+	_survey_click(map, a)
+	root.push_input(shift, true)
+	_survey_click(map, a + Vector2(3, 1), MOUSE_BUTTON_LEFT, true)
+	_survey_click(map, b, MOUSE_BUTTON_LEFT, true)
+	_survey_click(map, c, MOUSE_BUTTON_LEFT, true)
+	shift.pressed = false
+	root.push_input(shift, true)
+	check(not map.anchor.is_finite() and not map.drawing and chart.lines.size() == 4
+		and chart.lines[0] == chart.marks[0] and chart.lines[1] == chart.lines[2]
+		and chart.lines[3].is_equal_approx(map.to_world(c)), "Shift chains segments from a snapped pin and releases the preview")
+	check(before.lines.is_empty() and map.frame.lines == chart.lines and panel.tablet.screen.frame.lines == chart.lines
+		and before.azimuth == map.frame.azimuth, "Edits update both views immediately without turning the sector or changing old snapshots")
+	_survey_click(map, a, MOUSE_BUTTON_RIGHT)
+	check(chart.marks.is_empty() and chart.lines.size() == 4, "Right click prioritizes the pin over its line")
+	_survey_click(map, b.lerp(c, 0.5), MOUSE_BUTTON_RIGHT)
+	check(chart.lines.size() == 2 and not panel._closing, "Right click removes just one segment and keeps the panel open")
+	var undo := InputEventKey.new()
+	undo.keycode = KEY_Z
+	undo.ctrl_pressed = true
+	undo.pressed = true
+	root.push_input(undo, true)
+	check(chart.lines.size() == 4, "Ctrl+Z restores a deleted segment")
+	for i in 14: chart.record_position(map.to_world(a.lerp(b, i / 13.0)), true)
+	panel._publish_chart()
+	var roads := chart.surface.count(chart.Surface.ROAD)
+	var transform := map.get_global_transform_with_canvas()
+	var brush := InputEventMouseButton.new()
+	brush.button_index = MOUSE_BUTTON_RIGHT
+	brush.pressed = true
+	brush.position = transform * a
+	root.push_input(brush, true)
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	move.position = transform * b
+	root.push_input(move, true)
+	brush.pressed = false
+	brush.position = move.position
+	root.push_input(brush, true)
+	check(chart.surface.count(chart.Surface.ROAD) < roads and chart.lines.size() == 4,
+		"A right drag erases the trail under a planned line without deleting that line")
+	root.push_input(undo, true)
+	check(chart.surface.count(chart.Surface.ROAD) == roads, "Undo restores the complete brush stroke")
+	_survey_click(map, b.lerp(c, 0.5), MOUSE_BUTTON_RIGHT)
+	_survey_click(map, a.lerp(b, 0.5), MOUSE_BUTTON_RIGHT)
+	check(chart.lines.is_empty(), "Both segments are individually removable")
+
+func _survey_click(control: Control, point: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> void:
 	var event := InputEventMouseButton.new()
 	event.position = control.get_global_transform_with_canvas() * point
-	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_index = button
+	event.shift_pressed = shift
 	event.pressed = true
 	root.push_input(event, true)
 	event.pressed = false
@@ -493,7 +567,7 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	var point := map.size * Vector2(0.25, 0.7)
 	var world: Vector2 = map.to_world(point)
 	_survey_click(map, point)
-	check(antenna.survey.marks.size() == 1 and antenna.survey.marks[0].is_equal_approx(world)
+	check(antenna.survey.chart.marks.size() == 1 and antenna.survey.chart.marks[0].is_equal_approx(world)
 		and map._project(world).is_equal_approx(point) and map.ground.project(world).is_equal_approx(point),
 		"Panning and zooming preserve the alignment of terrain and geographic pins")
 	_survey_key(KEY_HOME)
@@ -578,7 +652,7 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_click(map, map._project(world))
 	await process_frame
 	await process_frame
-	check(map.is_visible_in_tree() and antenna.survey.frequency == frequency and antenna.survey.marks.is_empty(), "The shared pin clears without changing the tuned frequency")
+	check(map.is_visible_in_tree() and antenna.survey.frequency == frequency and antenna.survey.chart.marks.is_empty(), "The shared pin clears without changing the tuned frequency")
 
 func _survey_extent(tiles: Dictionary, origin: Vector2) -> float:
 	var extent := 0.0
@@ -755,9 +829,10 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	var pixel: Vector2 = panel.display.center + Vector2.RIGHT * panel.display.radius * 0.5
 	_survey_click(panel.display, pixel)
 	var target: Vector2 = panel.display.frame.origin + Vector2.RIGHT * panel.display.scale_m * 0.5
-	check(survey.marks.size() == 1 and survey.marks[0].is_equal_approx(target), "The zoomed plot pins the selected position")
+	check(survey.chart.marks.size() == 1 and survey.chart.marks[0].is_equal_approx(target), "The zoomed plot pins the selected position")
 	_survey_click(panel.display, pixel)
-	check(survey.marks.is_empty(), "Clicking the pin again clears it")
+	check(survey.chart.marks.is_empty(), "Clicking the pin again clears it")
+	_survey_notes(panel, antenna)
 	_survey_key(KEY_MINUS)
 	var plot: Control = panel.display
 	var transform := plot.get_global_transform_with_canvas()
@@ -785,7 +860,7 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	press.position = turn.position
 	press.pressed = false
 	root.push_input(press, true)
-	check(survey.azimuth == 90 and survey.marks.is_empty(), "Dragging east aims the dial without dropping a pin")
+	check(survey.azimuth == 90 and survey.chart.marks.is_empty(), "Dragging east aims the dial without dropping a pin")
 	var old_gear := rv.gear
 	var last: Dictionary = antenna.frame
 	_survey_key(KEY_R)

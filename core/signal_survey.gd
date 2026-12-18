@@ -13,35 +13,18 @@ const MIN_CROSS := 0.12
 const FIX_RADIUS := 100.0
 const FINAL_RADIUS := 20.0
 const OVERLOAD := 1.35
-const TRAIL_LIMIT := 2048
+const Chart := preload("res://core/survey_chart.gd")
 var azimuth := 225.0
 var width := 60.0
 var gain := 50.0
 var frequency := 10450
 var _log := {}
 var _log_count := 0
-var trail: Array[Vector2] = []
-var paved: Array[bool] = []
+var chart := Chart.new()
 var fixes := {}
-var marks: Array[Vector2] = []
 var _regions := {}
 var _candidate := {}
 var _settings := []
-
-func record_position(origin: Vector2, road: bool) -> void:
-	if not trail.is_empty() and origin.distance_squared_to(trail.back()) < 36.0: return
-	trail.append(origin)
-	paved.append(road)
-	if trail.size() > TRAIL_LIMIT:
-		trail.pop_front()
-		paved.pop_front()
-
-func mark(point: Vector2, margin: float) -> void:
-	for old in marks:
-		if old.distance_to(point) < margin:
-			marks.erase(old)
-			return
-	marks.append(point)
 
 # The triangle encloses the entire angular bin out to the receiver's range.
 # Its far edge is tangent to the range circle, so an edge hit is never cut off.
@@ -177,10 +160,11 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 		var region: Dictionary = _regions[id]
 		if absi(region.frequency - frequency) > LOCK_TOLERANCE: continue
 		regions.append({"area": region.area.duplicate(), "count": region.stations.size(), "radius": region.radius})
-	return {"origin": origin, "heading": heading, "stamp": stamp, "azimuth": azimuth,
+	var frame := {"origin": origin, "heading": heading, "stamp": stamp, "azimuth": azimuth,
 		"width": width, "gain": gain, "frequency": frequency, "rays": rays, "spectrum": spectrum,
 		"locked": locked, "quality": quality, "level": minf(1.0, level + 0.025), "tone": tone,
 		"entries": _entries(), "log_count": _log_count,
 		"hint": hint, "can_log": not _candidate.is_empty(), "regions": regions,
-		"trail": trail.duplicate(), "paved": paved.duplicate(), "marks": marks.duplicate(),
 		"fixes": fixes.values().duplicate(true)}
+	chart.publish(frame)
+	return frame

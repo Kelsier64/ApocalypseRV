@@ -11,6 +11,10 @@ const SECTOR := Color("23665e7a")
 const EDGE := Color("5e968a")
 const BEARING := Color("88bcb0")
 const Ground := preload("res://props/survey_map.gd")
+const Chart := preload("res://core/survey_chart.gd")
+const ROUTE := Color("efa15f")
+const HIT_PX := 10.0
+const BRUSH_PX := 12.0
 const GOLD := Color("ffc87d")
 var ground: Ground
 var offset := Vector2.ZERO
@@ -22,6 +26,10 @@ var scale_m := 330.0
 var center := Vector2.ZERO
 var radius := 1.0
 var _origin := Vector2.ZERO
+var anchor := Vector2.INF
+var pointer := Vector2.INF
+var drawing := false
+var brushing := false
 
 func show_frame(data: Dictionary, connected: bool) -> void:
 	if is_same(data, frame) and connected == live: return
@@ -201,25 +209,68 @@ func _draw() -> void:
 	for region in frame.regions: _search_area(region.area)
 	for fix in frame.fixes: _fix(fix)
 	if expanded: _live_bearings()
-	for mark in frame.marks:
-		var pos := _project(mark)
+	_notes()
+	_vehicle()
+	if expanded: _plot_grid()
+
+func metres(pixels: float) -> float:
+	return pixels * scale_m / radius
+
+func snap_point(pixel: Vector2) -> Vector2:
+	var point := to_world(pixel)
+	var margin := metres(HIT_PX)
+	var pin := Chart.nearest(frame.marks, point, margin)
+	if pin >= 0: return frame.marks[pin]
+	var end := Chart.nearest(frame.lines, point, margin)
+	if end >= 0: return frame.lines[end]
+	if pixel.distance_to(center) < HIT_PX: return _origin
+	return point
+
+func _notes() -> void:
+	var hover := expanded and live and pointer.is_finite()
+	var pin := -1
+	var line := -1
+	if hover and not drawing and not brushing:
+		var point := to_world(pointer)
+		pin = Chart.nearest(frame.marks, point, metres(HIT_PX))
+		if pin < 0: line = Chart.nearest_line(frame.lines, point, metres(HIT_PX))
+	for i in range(0, frame.lines.size(), 2):
+		var a := _project(frame.lines[i])
+		var b := _project(frame.lines[i + 1])
+		_line(a, b, OUTLINE, 4.5 if expanded else 9.0)
+		_line(a, b, Color.WHITE if i == line else ROUTE, 2.2 if expanded else 5.0)
+		if expanded:
+			for end in [a, b]:
+				draw_rect(Rect2(end - Vector2(2, 2), Vector2(4, 4)), GOLD)
+	for i in frame.marks.size():
+		var pos := _project(frame.marks[i])
 		for dir in [Vector2.UP, Vector2.RIGHT]:
 			var arm: Vector2 = dir * (8 if expanded else 15)
 			if not expanded: _line(pos - arm, pos + arm, OUTLINE, 10.0)
-			_line(pos - arm, pos + arm, GOLD, 2.0 if expanded else 5.0)
-	_vehicle()
-	if expanded: _plot_grid()
+			_line(pos - arm, pos + arm, Color.WHITE if i == pin else GOLD, 2.0 if expanded else 5.0)
+	if not hover: return
+	if brushing:
+		draw_circle(pointer, BRUSH_PX, Color(OUTLINE, 0.35))
+		draw_arc(pointer, BRUSH_PX, 0, TAU, 32, FOCUS, 1.5, true)
+	elif drawing:
+		var tip := _project(snap_point(pointer))
+		if anchor.is_finite():
+			var start := _project(anchor)
+			draw_rect(Rect2(start - Vector2(3, 3), Vector2(6, 6)), GOLD)
+			if start.distance_to(tip) > 2.0:
+				draw_dashed_line(start, tip, GOLD, 2.0, 6.0)
+		draw_rect(Rect2(tip - Vector2(5, 5), Vector2(10, 10)), GOLD, false, 1.5)
 
 func _track() -> void:
 	var reach := radius * 50 / scale_m
 	var view := Rect2(Vector2.ZERO, size).grow(reach)
 	for i in range(1, frame.trail.size()):
+		if frame.surface[i] == Chart.Surface.GAP: continue
 		var b := _project(frame.trail[i])
 		if not view.has_point(b): continue
 		var a := _project(frame.trail[i - 1])
-		if a.distance_to(b) > reach: continue
 		if expanded:
-			_line(a, b, Color("8aaed4"), 4.0 if frame.paved[i] else 1.5)
+			_line(a, b, Color("8aaed4"), 4.0 if frame.surface[i] == Chart.Surface.ROAD else 1.5)
 		else:
 			var end := a.lerp(b, 0.65)
 			_line(a, end, OUTLINE, 5.0)
