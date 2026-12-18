@@ -748,6 +748,18 @@ func _survey_tile_edges() -> void:
 		"Updated elevations invalidate just the affected boundary and preserve earlier observations")
 	patch.refresh(atlas, corner)
 	check(patch.lines.is_empty(), "Returning to a frozen map removes later contours")
+	# A 1 m step inside one contour band still shades its two faces differently.
+	var bank := {}
+	for x in 3:
+		bank[Vector2i(x - 8, -8)] = Vector2(x, Ground.Terrain.Cover.GROUND)
+		bank[Vector2i(x - 8, -6)] = Vector2(2 - x, Ground.Terrain.Cover.GROUND)
+		bank[Vector2i(x - 8, -4)] = Vector2(1, Ground.Terrain.Cover.GROUND)
+	patch.refresh({corner: bank}, corner)
+	var facing: Color = patch.color_at(Vector2i(-7, -8))
+	var away: Color = patch.color_at(Vector2i(-7, -6))
+	var level: Color = patch.color_at(Vector2i(-7, -4))
+	check(facing.get_luminance() > level.get_luminance() and level.get_luminance() > away.get_luminance(),
+		"Northwest light separates a small bank's two faces from level ground in the same band")
 
 func _survey_signal_list(panel: Node) -> void:
 	var list: Button = panel._readings[0]

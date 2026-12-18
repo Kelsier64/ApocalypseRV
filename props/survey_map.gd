@@ -8,6 +8,8 @@ const ROAD := Color("f1dbac")
 const INTERVAL := 5
 # Each contour band above zero lightens the ground one step and each band below darkens it.
 const BAND_TINT := 0.06
+# Light from the northwest shades slopes, so 1-2 m banks show inside a single band.
+const LIGHT := 1.2
 var grid_visible := true
 var tiles := {}
 var _visible_tiles := {}
@@ -77,19 +79,27 @@ class Patch:
 	var _cells: Dictionary
 	var _east: Dictionary
 	var _south: Dictionary
+	var _west: Dictionary
+	var _north: Dictionary
+	var _tile := Vector2i.ZERO
 
 	func refresh(atlas: Dictionary, tile: Vector2i) -> void:
 		var cells: Dictionary = atlas[tile]
 		var east: Dictionary = atlas.get(tile + Vector2i.RIGHT, EMPTY)
 		var south: Dictionary = atlas.get(tile + Vector2i.DOWN, EMPTY)
-		# A later ring can supply the other side of an existing tile's contour.
-		if not is_same(_cells, cells):
-			_cells = cells
-			_paint(tile)
-		elif is_same(_east, east) and is_same(_south, south):
-			return
+		var west: Dictionary = atlas.get(tile + Vector2i.LEFT, EMPTY)
+		var north: Dictionary = atlas.get(tile + Vector2i.UP, EMPTY)
+		# A later ring can supply the other side of an existing tile's contour or edge shading.
+		var contours := not (is_same(_cells, cells) and is_same(_east, east) and is_same(_south, south))
+		if not contours and is_same(_west, west) and is_same(_north, north): return
+		_cells = cells
 		_east = east
 		_south = south
+		_west = west
+		_north = north
+		_tile = tile
+		_paint(tile)
+		if not contours: return
 		lines.clear()
 		for cell: Vector2i in cells:
 			var data: Vector2 = cells[cell]
@@ -106,18 +116,33 @@ class Patch:
 				lines.append(end - (Vector2.DOWN if step.x else Vector2.RIGHT) * Terrain.STEP)
 				lines.append(end)
 
+	func _height(cell: Vector2i, fallback: float) -> float:
+		var local := cell - _tile * Terrain.TILE
+		var block := _cells
+		if local.x >= Terrain.TILE: block = _east
+		elif local.x < 0: block = _west
+		elif local.y >= Terrain.TILE: block = _south
+		elif local.y < 0: block = _north
+		return block[cell].x if block.has(cell) else fallback
+
+	# Unobserved neighbours count as level ground, so a scan edge adds no false slope.
+	func color_at(cell: Vector2i) -> Color:
+		var data: Vector2 = _cells[cell]
+		var color := EARTH
+		match int(data.y):
+			Terrain.Cover.ROAD: return ROAD
+			Terrain.Cover.WATER: return WATER
+			Terrain.Cover.WOODS: color = WOODS
+		var tint := clampf(floori(data.x / INTERVAL) * BAND_TINT, -0.3, 0.5)
+		color = color.lightened(tint) if tint >= 0.0 else color.darkened(-tint)
+		var rise := _height(cell + Vector2i.RIGHT, data.x) - _height(cell + Vector2i.LEFT, data.x) \
+				+ _height(cell + Vector2i.DOWN, data.x) - _height(cell + Vector2i.UP, data.x)
+		var light := clampf(1.0 + rise / (2.0 * Terrain.STEP) * LIGHT, 0.65, 1.3)
+		return Color(color.r * light, color.g * light, color.b * light)
+
 	func _paint(tile: Vector2i) -> void:
 		var image := Image.create_empty(Terrain.TILE, Terrain.TILE, false, Image.FORMAT_RGBA8)
 		for cell: Vector2i in _cells:
-			var data: Vector2 = _cells[cell]
-			var color := EARTH
-			match int(data.y):
-				Terrain.Cover.ROAD: color = ROAD
-				Terrain.Cover.WATER: color = WATER
-				Terrain.Cover.WOODS: color = WOODS
-			if color == EARTH or color == WOODS:
-				var tint := clampf(floori(data.x / INTERVAL) * BAND_TINT, -0.3, 0.5)
-				color = color.lightened(tint) if tint >= 0.0 else color.darkened(-tint)
-			image.set_pixelv(cell - tile * Terrain.TILE, color)
+			image.set_pixelv(cell - tile * Terrain.TILE, color_at(cell))
 		if texture: texture.update(image)
 		else: texture = ImageTexture.create_from_image(image)
