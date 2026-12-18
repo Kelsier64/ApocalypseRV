@@ -7,11 +7,13 @@ const EARTH := Color("73694d")
 const ROAD := Color("f1dbac")
 const INTERVAL := 5
 var tiles := {}
+var _visible_tiles := {}
 var centre := Vector2.ZERO
 var metres_per_pixel := 1.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	show_behind_parent = true
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(queue_redraw)
@@ -41,20 +43,67 @@ func _draw() -> void:
 	for x in range(9, int(size.x), 18):
 		for y in range(9, int(size.y), 18):
 			draw_rect(Rect2(x, y, 1.5, 1.5), Color("29404b"))
-	if tiles.is_empty(): return
 	var view := Rect2(to_world(Vector2.ZERO), size * metres_per_pixel).grow(Terrain.STEP)
 	var side := Terrain.TILE * Terrain.STEP
 	var edge := Vector2.ONE * Terrain.STEP * 0.5
 	var contours := PackedVector2Array()
+	var visible_tiles := {}
 	for tile: Vector2i in tiles:
-		if not view.intersects(Rect2(Vector2(tile * side), Vector2.ONE * side).grow(Terrain.STEP)): continue
-		var block: Dictionary = tiles[tile]
-		for cell: Vector2i in block:
-			var p := Vector2(cell * Terrain.STEP)
-			if not view.has_point(p): continue
-			var data: Vector2 = block[cell]
-			var a := project(p - edge).round()
-			var b := project(p + edge).round()
+		var corner := Vector2(tile * side) - edge
+		if not view.intersects(Rect2(corner, Vector2.ONE * side)): continue
+		var patch: Patch = _visible_tiles.get(tile)
+		if not patch: patch = Patch.new()
+		patch.refresh(tiles, tile)
+		visible_tiles[tile] = patch
+		draw_texture_rect(patch.texture, Rect2(project(corner), Vector2.ONE * side / metres_per_pixel), false)
+		if metres_per_pixel * size.x <= 1600:
+			for point in patch.lines: contours.append(project(point).round())
+	_visible_tiles = visible_tiles
+	if not contours.is_empty(): draw_multiline(contours, Color("b6d2af"), 1.0)
+
+# A scan replaces only the blocks touched by the new ring. Keep one texel per
+# observed cell and contour endpoints in world space, independent of pan/zoom.
+class Patch:
+	var texture: ImageTexture
+	var lines := PackedVector2Array()
+	const EMPTY := {}
+	const NEIGHBORS := [Vector2i.RIGHT, Vector2i.DOWN]
+	var _cells: Dictionary
+	var _east: Dictionary
+	var _south: Dictionary
+
+	func refresh(atlas: Dictionary, tile: Vector2i) -> void:
+		var cells: Dictionary = atlas[tile]
+		var east: Dictionary = atlas.get(tile + Vector2i.RIGHT, EMPTY)
+		var south: Dictionary = atlas.get(tile + Vector2i.DOWN, EMPTY)
+		# A later ring can supply the other side of an existing tile's contour.
+		if not is_same(_cells, cells):
+			_cells = cells
+			_paint(tile)
+		elif is_same(_east, east) and is_same(_south, south):
+			return
+		_east = east
+		_south = south
+		lines.clear()
+		for cell: Vector2i in cells:
+			var data: Vector2 = cells[cell]
+			if data.y == Terrain.Cover.WATER or data.y == Terrain.Cover.ROAD: continue
+			var level := floori(data.x / INTERVAL)
+			for step: Vector2i in NEIGHBORS:
+				var other := cell + step
+				var adjacent := cells
+				if not cells.has(other):
+					adjacent = east if step.x else south
+					if not adjacent.has(other): continue
+				if floori(adjacent[other].x / INTERVAL) == level: continue
+				var end := (Vector2(cell) + Vector2.ONE * 0.5) * Terrain.STEP
+				lines.append(end - (Vector2.DOWN if step.x else Vector2.RIGHT) * Terrain.STEP)
+				lines.append(end)
+
+	func _paint(tile: Vector2i) -> void:
+		var image := Image.create_empty(Terrain.TILE, Terrain.TILE, false, Image.FORMAT_RGBA8)
+		for cell: Vector2i in _cells:
+			var data: Vector2 = _cells[cell]
 			var color := EARTH
 			match int(data.y):
 				Terrain.Cover.ROAD: color = ROAD
@@ -62,15 +111,6 @@ func _draw() -> void:
 				Terrain.Cover.WOODS: color = WOODS
 			if color == EARTH or color == WOODS:
 				color = color.lightened(clampf(data.x * 0.004, 0, 0.34))
-			draw_rect(Rect2(a, b - a), color)
-			if metres_per_pixel * size.x > 1600 or color == WATER or color == ROAD: continue
-			for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
-				var neighbor := cell + step
-				var other: Dictionary = block
-				if not block.has(neighbor):
-					other = tiles.get(Vector2i((Vector2(neighbor) / Terrain.TILE).floor()), {})
-				if not other.has(neighbor): continue
-				if floori(other[neighbor].x / INTERVAL) == floori(data.x / INTERVAL): continue
-				contours.append(Vector2(b.x, a.y) if step.x else Vector2(a.x, b.y))
-				contours.append(b)
-	if not contours.is_empty(): draw_multiline(contours, Color("b6d2af"), 1.0)
+			image.set_pixelv(cell - tile * Terrain.TILE, color)
+		if texture: texture.update(image)
+		else: texture = ImageTexture.create_from_image(image)

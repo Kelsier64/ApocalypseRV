@@ -86,9 +86,17 @@ static func observe(field: OpenWorldField, roof: Vector3, active: bool, sweep: S
 # Published tiles are immutable. Out-of-range tablets retain the old edition
 # without copying the entire trip for each radio sample.
 static func combine(previous: Dictionary, update: Dictionary) -> Dictionary:
-	var next := previous.duplicate()
+	# Repeated observations must not invalidate the map's unchanged tiles.
+	var next := previous
 	for tile in update:
-		var cells: Dictionary = previous.get(tile, {}).duplicate()
-		cells.merge(update[tile], true)
+		var block: Dictionary = previous.get(tile, {})
+		var cells := block
+		var samples: Dictionary = update[tile]
+		for cell in samples:
+			if block.get(cell) == samples[cell]: continue
+			if is_same(cells, block): cells = block.duplicate()
+			cells[cell] = samples[cell]
+		if is_same(cells, block): continue
+		if is_same(next, previous): next = previous.duplicate()
 		next[tile] = cells
 	return next

@@ -603,6 +603,29 @@ func _survey_visibility() -> void:
 	var added := {Vector2i.ZERO: {Vector2i.ONE: Vector2(3, 0)}}
 	var next: Dictionary = terrain.combine(previous, added)
 	check(previous[Vector2i.ZERO].size() == 1 and next[Vector2i.ZERO].size() == 2, "New observations preserve old ground and frozen maps")
+	check(is_same(terrain.combine(next, added), next), "An unchanged ring reuses the published map")
+	_survey_tile_edges()
+
+func _survey_tile_edges() -> void:
+	const Ground := preload("res://props/survey_map.gd")
+	var patch := Ground.Patch.new()
+	var corner := Vector2i(-1, -1)
+	var atlas := {corner: {corner: Vector2.ZERO}}
+	patch.refresh(atlas, corner)
+	check(patch.lines.is_empty(), "Unknown neighbors produce no contour")
+	var high := Vector2(Ground.INTERVAL, Ground.Terrain.Cover.GROUND)
+	var east := corner + Vector2i.RIGHT
+	var south := corner + Vector2i.DOWN
+	var extended := Ground.Terrain.combine(atlas, {east: {east: high}, south: {south: high}})
+	patch.refresh(extended, corner)
+	check(is_same(extended[corner], atlas[corner]) and patch.lines.size() == 4,
+		"New neighboring tiles complete both contours without replacing the center block")
+	var revised := Ground.Terrain.combine(extended, {east: {east: Vector2.ZERO}})
+	patch.refresh(revised, corner)
+	check(patch.lines.size() == 2 and extended[east][east] == high,
+		"Updated elevations invalidate just the affected boundary and preserve earlier observations")
+	patch.refresh(atlas, corner)
+	check(patch.lines.is_empty(), "Returning to a frozen map removes later contours")
 
 func _survey_signal_list(panel: Node) -> void:
 	var list: Label = panel._readings
@@ -847,7 +870,12 @@ func _drive(destination: Vector2) -> void:
 	check(stream.active_chunks.all(func(entry): return entry.node.get_node("Ground").material_overlay != null), "Boundary view covers all active squares")
 	stage._boundaries(false)
 	var receiver := rv.get_node("SurveyAntenna") as SurveyAntenna
-	var before_drive: Dictionary = receiver.frame.get("terrain", {})
+	if destination == GridPreview.OPEN_START:
+		# The parked sweep already covers the drive. Start with unknown terrain
+		# so this checks passive discovery, not allocation of a new dictionary.
+		receiver._atlas = {}
+		check(await Wait.until(self, func(): return not receiver.frame.is_empty() and receiver.frame.terrain.is_empty(), 5000, true),
+			"The closed displays start the passive drive with no charted terrain")
 	var start := rv.global_position
 	rv.allow_test_controls = true
 	rv.handbrake = false
@@ -870,7 +898,8 @@ func _drive(destination: Vector2) -> void:
 	rv.handbrake = true
 	rv.control_override.clear()
 	if destination == GridPreview.OPEN_START:
-		check(await Wait.until(self, func(): return not is_same(before_drive, receiver.frame.get("terrain", before_drive)), 5000, true), "Driving records nearby terrain with both terminals closed")
+		check(await Wait.until(self, func(): return not receiver.frame.get("terrain", {}).is_empty(), 5000, true),
+			"Driving records nearby terrain with both terminals closed")
 	check(await Wait.generator_idle(self, stream), "Navigation after driving")
 	stage.queue_free()
 	await process_frame
