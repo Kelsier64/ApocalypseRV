@@ -1,11 +1,12 @@
 extends Control
-## Cached ground under the receiver dial. Only terrain and view changes redraw it.
+## Cached ground for the navigation glass and receiver dial. Only terrain and view changes redraw it.
 const Terrain := SurveyAntenna.Terrain
 const WATER := Color("29739c")
 const WOODS := Color("32745c")
 const EARTH := Color("73694d")
 const ROAD := Color("f1dbac")
 const INTERVAL := 5
+var grid_visible := true
 var tiles := {}
 var _visible_tiles := {}
 var centre := Vector2.ZERO
@@ -40,9 +41,10 @@ func elevation(point: Vector2) -> String:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("0c171f"))
-	for x in range(9, int(size.x), 18):
-		for y in range(9, int(size.y), 18):
-			draw_rect(Rect2(x, y, 1.5, 1.5), Color("29404b"))
+	if grid_visible:
+		for x in range(9, int(size.x), 18):
+			for y in range(9, int(size.y), 18):
+				draw_rect(Rect2(x, y, 1.5, 1.5), Color("29404b"))
 	var view := Rect2(to_world(Vector2.ZERO), size * metres_per_pixel).grow(Terrain.STEP)
 	var side := Terrain.TILE * Terrain.STEP
 	var edge := Vector2.ONE * Terrain.STEP * 0.5
@@ -59,7 +61,9 @@ func _draw() -> void:
 		if metres_per_pixel * size.x <= 1600:
 			for point in patch.lines: contours.append(project(point).round())
 	_visible_tiles = visible_tiles
-	if not contours.is_empty(): draw_multiline(contours, Color("b6d2af"), 1.0)
+	if not contours.is_empty():
+		if grid_visible: draw_multiline(contours, Color("b6d2af"), 1.0)
+		else: draw_multiline(contours, Color("b6d2af99"), 2.0)
 
 # A scan replaces only the blocks touched by the new ring. Keep one texel per
 # observed cell and contour endpoints in world space, independent of pan/zoom.

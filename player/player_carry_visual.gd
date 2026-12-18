@@ -396,7 +396,10 @@ func _item_hold_pose(delta: float, large: bool) -> Transform3D:
 		# Keep the prop beside and above the rim. Its display can be seen by
 		# looking down while the grip stays fixed relative to the seat.
 		var seated_basis := Basis(Vector3.RIGHT, -.25)
-		var seated_center := Vector3(.415, 1.395, -.46) if item is SurveyTablet else Vector3(.30, 1.36, -.46)
+		var seated_center := Vector3(.30, 1.36, -.46)
+		if item is SurveyTablet:
+			seated_center = Vector3(.365, 1.39, -.56)
+			seated_basis = Basis.from_euler(Vector3(-.26, -.32, 0))
 		return Transform3D(seated_basis, seated_center - seated_basis * bounds.get_center())
 	# Pitch is limited by reach, independent of free camera look. Both observers
 	# and the first-person camera see these same hands and this same prop.

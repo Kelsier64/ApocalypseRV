@@ -797,6 +797,27 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_key(KEY_R)
 	check(antenna.enabled, "Keyboard can restart the paired receiver")
 
+func _navigation_glass(tablet: SurveyTablet) -> void:
+	var glass := tablet.screen
+	var surface: QuadMesh = tablet.get_node("Visuals/Screen").mesh
+	check(glass.size.aspect() > 1 and is_equal_approx(surface.size.aspect(), glass.size.aspect()),
+		"The dashboard and portable use a landscape map without stretching the terrain")
+	check(not glass.expanded and not glass.ground.grid_visible and is_same(glass.ground.tiles, tablet.record.frame.terrain),
+		"The physical map shows the shared terrain without the terminal grid")
+	var at: Vector2 = glass.frame.origin + Vector2(3, 1)
+	var heading := deg_to_rad(65)
+	var mark := at + Vector2.UP.rotated(heading) * 30
+	glass.follow_rv(at, heading)
+	var pin: Vector2 = glass._project(mark)
+	var terrain: Vector2 = glass.ground.get_transform() * glass.ground.project(mark)
+	check(is_equal_approx(pin.x, glass.center.x) and pin.y < glass.center.y and pin.is_equal_approx(terrain),
+		"The road ahead stays above the arrow and marks follow terrain through a turn")
+	check(glass.to_world(pin).distance_to(mark) < 0.001, "A heading-up pin projects back to its world position")
+	for corner in [Vector2.ZERO, glass.size, Vector2(glass.size.x, 0), Vector2(0, glass.size.y)]:
+		check(Rect2(Vector2.ZERO, glass.ground.size).has_point(glass.ground.get_transform().affine_inverse() * corner),
+			"Rotating the terrain still covers every corner of the glass")
+	glass.follow_rv(glass.frame.origin, glass.frame.heading)
+
 func _survey_kit(stage: Node) -> void:
 	var tablet := stage.rv.get_node_or_null("DashTablet") as SurveyTablet
 	var antenna := stage.rv.get_node("SurveyAntenna") as SurveyAntenna
@@ -809,6 +830,7 @@ func _survey_kit(stage: Node) -> void:
 	var connected := await Wait.until(self, func(): return tablet.live, 5000, true)
 	check(connected and antenna.frame.rays.is_empty() and antenna.frame.spectrum.count(0.0) < antenna.frame.spectrum.size(), "Seed 42 has anonymous peaks before tuning")
 	if not connected: return
+	_navigation_glass(tablet)
 	check(not PlacementRules.can_place(antenna, stage.rv, antenna.global_transform), "A bare chassis cannot support the antenna")
 	check(not SurveyAntenna.on_roof(antenna.mount_support, antenna.global_transform.translated_local(Vector3.DOWN)), "Underside of the roof is rejected")
 	stage.rv.handbrake = false
@@ -825,6 +847,8 @@ func _survey_kit(stage: Node) -> void:
 	if panel:
 		await process_frame
 		await _survey_terminal(panel, antenna, stage.rv)
+		check(panel.display.expanded and panel.display.ground.grid_visible and is_zero_approx(panel.display.ground.rotation),
+			"The expanded receiver keeps its north-up grid")
 		check(await Wait.until(self, func(): return tablet.live and panel.display.live, 3000, true), "Restarting the receiver restores the open terminal")
 		var old_gain := antenna.survey.gain
 		panel.controls[5].pressed.emit()
@@ -844,6 +868,7 @@ func _survey_kit(stage: Node) -> void:
 	check(await Wait.until(self, func(): return portable.live and portable.receiver == antenna, 3000, true), "Both displays pair to the same receiver")
 	check(is_same(portable.record.frame.terrain, tablet.record.frame.terrain) and not portable.record.frame.terrain.is_empty(),
 		"Handheld and dash share the completed map")
+	_navigation_glass(portable)
 	root.push_input(event, true)
 	await physics_frame
 	panel = stage.driver.get_node_or_null("SurveyPanel")
@@ -867,6 +892,10 @@ func _survey_kit(stage: Node) -> void:
 	remote.global_position += Vector3.RIGHT * (SurveyTablet.LINK + 1)
 	remote.refresh()
 	check(not remote.live and is_same(remote.record.frame, old) and not old.stamp.is_empty(), "Out of range freezes the last dated display")
+	var frozen: Vector2 = remote.screen._project(old.origin)
+	remote.screen.follow_rv(old.origin + Vector2.ONE * 10, 1.0)
+	check(remote.screen._project(old.origin) == frozen and not remote.get_node("Visuals/Link").visible,
+		"Disconnected glass freezes the last position and turns off the link light")
 	remote.global_position = antenna.global_position + Vector3.UP * 2
 	remote.refresh()
 	check(remote.live, "Returning to this vehicle restores live data")

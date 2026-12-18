@@ -52,6 +52,7 @@ func refresh() -> void:
 	receiver = nearby(LINK, record.vehicle) if not record.vehicle.is_empty() else null
 	live = receiver != null and receiver.can_operate() and receiver.powered and not receiver.frame.is_empty()
 	if live: record.frame = receiver.frame
+	$Visuals/Link.visible = live
 	screen.show_frame(record.frame, live)
 
 func _process(delta: float) -> void:
@@ -62,6 +63,12 @@ func _process(delta: float) -> void:
 	if _poll <= 0.0 or (sweeping and not is_same(record.frame, receiver.frame)):
 		_poll = 0.2
 		refresh()
+	if live and is_instance_valid(receiver):
+		var vehicle := receiver.get_connected_rv()
+		if vehicle:
+			var front := -vehicle.global_basis.z
+			var at := receiver.global_position
+			screen.follow_rv(Vector2(at.x, at.z), Vector2.UP.angle_to(Vector2(front.x, front.z)))
 
 func interact(player: Node3D) -> String:
 	if not is_fixed: return super.interact(player)
