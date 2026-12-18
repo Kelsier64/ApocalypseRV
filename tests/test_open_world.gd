@@ -415,6 +415,10 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(map.scale_m < span and is_equal_approx(map.offset.x * map.radius / map.scale_m, 30.0),
 		"Middle drag moves the zoomed terrain by the requested number of dial pixels")
 	check(map._rim_alpha() > 0 and map._rim_alpha() < 1, "The compass fades as the RV moves off centre")
+	var partial: float = map._rim_alpha()
+	_survey_key(KEY_MINUS)
+	check(map._rim_alpha() == partial, "Zoom leaves a partially faded compass unchanged")
+	_survey_key(KEY_EQUAL)
 	var pan: Vector2 = map.offset * 3
 	var zoom: float = map.scale_m
 	map.set_view(Vector2(-1, 1) * SignalSurvey.RANGE * 3, SignalSurvey.RANGE * 2)
@@ -422,6 +426,12 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 		"Aim still reaches the far corner with the RV offscreen beyond reception range")
 	map.set_view(pan, zoom)
 	check(map._rim_alpha() == 0 and map._fan_radius() > map.radius, "Panning hides the rim and extends the sector")
+	for i in 4: _survey_key(KEY_MINUS)
+	check(map.scale_m > zoom and map.offset == pan and map._rim_alpha() == 0,
+		"Zooming out after panning keeps the compass hidden")
+	map.set_view(Vector2.ZERO, zoom)
+	check(map._rim_alpha() == 0, "Passing back through the RV does not restore the compass")
+	map.set_view(pan, zoom)
 	var point := map.size * Vector2(0.25, 0.7)
 	var world: Vector2 = map.to_world(point)
 	_survey_click(map, point)

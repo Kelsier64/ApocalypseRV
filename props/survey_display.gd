@@ -12,7 +12,7 @@ const Ground := preload("res://props/survey_map.gd")
 const GOLD := Color("ffc87d")
 var ground: Ground
 var offset := Vector2.ZERO
-var _free_pan := false
+var _pan_pixels := 0.0
 var frame := {}
 var live := false
 var expanded := false
@@ -66,12 +66,12 @@ func _update_ground() -> void:
 	ground.show_ground(frame.get("terrain", {}), frame.get("origin", Vector2.ZERO) + offset, scale_m / radius)
 
 func center_on_rv() -> void:
-	_free_pan = false
 	set_view(Vector2.ZERO, scale_m)
+	_pan_pixels = 0.0
 
 func set_view(pan: Vector2, distance: float) -> void:
-	# Crossing the RV during a drag must not collapse the fan for a frame.
-	if not pan.is_zero_approx(): _free_pan = true
+	# Count drag travel, so zooming or crossing the RV cannot reverse the fade.
+	_pan_pixels += offset.distance_to(pan) * radius / scale_m
 	offset = pan
 	scale_m = clampf(distance, 66.0, 4000.0)
 	_layout_plot()
@@ -99,10 +99,10 @@ func _bearing_label(at: Vector2, value: String, tint: Color, font: int, opacity 
 
 func _rim_alpha() -> float:
 	if not expanded: return 1.0
-	return clampf(1.0 - center.distance_to(size * 0.5) / 50.0, 0.0, 1.0)
+	return maxf(0.0, 1.0 - _pan_pixels / 50.0)
 
 func _fan_radius() -> float:
-	if not expanded or not _free_pan: return radius
+	if not expanded or _pan_pixels == 0.0: return radius
 	# Clip aim to the viewport. Keep even the chords of the outer arc beyond its farthest corner.
 	var corner := center.abs().max((size - center).abs())
 	return corner.length() * 1.01
@@ -258,7 +258,7 @@ func _plot_grid() -> void:
 	else:
 		_label(Vector2(5, 18), "TO RV", RVTerminalTheme.DIM, 16)
 		var bearing := posmod(roundi(rad_to_deg(Vector2.UP.angle_to(-offset))), 360)
-		_label(Vector2(5, 45), "%03d°" % bearing, RVTerminalTheme.CYAN, 20)
+		_label(Vector2(5, 45), "---" if offset.is_zero_approx() else "%03d°" % bearing, RVTerminalTheme.CYAN, 20)
 	_label(Vector2(size.x - 77, 18), "HEADING", RVTerminalTheme.DIM, 16)
 	var heading := "---" if frame.is_empty() else "%03d°" % posmod(roundi(rad_to_deg(frame.heading)), 360)
 	_label(Vector2(size.x - 55, 45), heading, RVTerminalTheme.CYAN, 20)
