@@ -748,18 +748,22 @@ func _survey_tile_edges() -> void:
 		"Updated elevations invalidate just the affected boundary and preserve earlier observations")
 	patch.refresh(atlas, corner)
 	check(patch.lines.is_empty(), "Returning to a frozen map removes later contours")
-	# A 1 m step inside one contour band still shades its two faces differently.
-	var bank := {}
-	for x in 3:
-		bank[Vector2i(x - 8, -8)] = Vector2(x, Ground.Terrain.Cover.GROUND)
-		bank[Vector2i(x - 8, -6)] = Vector2(2 - x, Ground.Terrain.Cover.GROUND)
-		bank[Vector2i(x - 8, -4)] = Vector2(1, Ground.Terrain.Cover.GROUND)
-	patch.refresh({corner: bank}, corner)
-	var facing: Color = patch.color_at(Vector2i(-7, -8))
-	var away: Color = patch.color_at(Vector2i(-7, -6))
-	var level: Color = patch.color_at(Vector2i(-7, -4))
-	check(facing.get_luminance() > level.get_luminance() and level.get_luminance() > away.get_luminance(),
-		"Northwest light separates a small bank's two faces from level ground in the same band")
+	# One metre inside a tier brightens the ground, and the next tier changes its colour.
+	var ground := Ground.Terrain.Cover.GROUND
+	var woods := Ground.Terrain.Cover.WOODS
+	var step := {Vector2i(-8, -8): Vector2(1.5, ground), Vector2i(-7, -8): Vector2(2.5, ground),
+		Vector2i(-6, -8): Vector2(Ground.TIER_M + 1.5, ground),
+		Vector2i(-8, -6): Vector2(0.5, woods), Vector2i(-7, -6): Vector2(Ground.TIER_M - 0.5, woods),
+		Vector2i(-6, -6): Vector2(0.5, ground), Vector2i(-5, -6): Vector2(Ground.TIER_M - 0.5, ground)}
+	patch.refresh({corner: step}, corner)
+	var one: Color = patch.color_at(Vector2i(-8, -8))
+	var two: Color = patch.color_at(Vector2i(-7, -8))
+	var tier: Color = patch.color_at(Vector2i(-6, -8))
+	check(two.get_luminance() > one.get_luminance(), "Each metre inside a tier brightens open ground")
+	check(not is_equal_approx(tier.h, one.h), "The next 10 m tier changes the ground colour")
+	var woods_span: float = patch.color_at(Vector2i(-7, -6)).get_luminance() - patch.color_at(Vector2i(-8, -6)).get_luminance()
+	var ground_span: float = patch.color_at(Vector2i(-5, -6)).get_luminance() - patch.color_at(Vector2i(-6, -6)).get_luminance()
+	check(woods_span > 0.0 and woods_span < ground_span, "Woods brighten with height over a narrower range than open ground")
 
 func _survey_signal_list(panel: Node) -> void:
 	var list: Button = panel._readings[0]
