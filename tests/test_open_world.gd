@@ -407,6 +407,10 @@ func _trail_edits() -> void:
 	check(chart.undo() and not chart.undo() and chart.surface[10] == chart.Surface.DIRT
 		and chart.surface[12] == chart.Surface.DIRT and chart.surface[-1] == chart.Surface.ROAD,
 		"One undo restores a stroke after history rolls over without removing new travel")
+	var route := PackedVector2Array([Vector2.ZERO, Vector2(30, 0), Vector2(30, 0), Vector2(30, 40), Vector2(90, 0), Vector2(90, 10)])
+	check(is_equal_approx(chart.route_length(route, Vector2(30, 40)), 70.0) and is_equal_approx(chart.route_length(route, Vector2(90, 0)), 10.0)
+		and chart.route_length(route, Vector2(5, 5)) == 0.0, "Line length follows connected segments only")
+	check(chart.distance_text(84.4) == "84 m" and chart.distance_text(1420.0) == "1.42 km", "Line lengths switch to kilometres")
 
 func _survey_notes(panel: Node, antenna: SurveyAntenna) -> void:
 	var map: Control = panel.display
@@ -468,6 +472,13 @@ func _survey_drawing(panel: Node, chart: SignalSurvey.Chart) -> void:
 	_survey_click(map, map.center + Vector2(2, 1))
 	check(map.drawing and map.anchor == map.frame.origin and chart.marks.is_empty(), "Clicking the RV starts a line at its position")
 	_survey_click(map, d)
+	var hover := InputEventMouseMotion.new()
+	hover.position = map.get_global_transform_with_canvas() * e
+	root.push_input(hover, true)
+	var first: float = map.frame.origin.distance_to(map.to_world(d))
+	var step: float = map.to_world(d).distance_to(map.to_world(e))
+	var draft: Vector2 = map.draft_lengths()
+	check(is_equal_approx(draft.x, step) and is_equal_approx(draft.y, first + step), "The preview measures its segment and the whole line")
 	_survey_click(map, e)
 	var undo := InputEventKey.new()
 	undo.keycode = KEY_Z
@@ -479,6 +490,8 @@ func _survey_drawing(panel: Node, chart: SignalSurvey.Chart) -> void:
 	_survey_click(map, e)
 	_survey_click(map, d, MOUSE_BUTTON_RIGHT)
 	check(not map.drawing and chart.lines.size() == 4 and not panel._closing, "Right click finishes a line without deleting or closing")
+	check(is_equal_approx(map.line_length_at(d.lerp(e, 0.5)), first + step) and map.line_length_at(d + Vector2(60, 0)) < 0,
+		"Hovering a finished line measures all of its connected segments")
 	_survey_click(map, d)
 	_survey_key(KEY_ESCAPE)
 	check(not map.drawing and not panel._closing and chart.lines.size() == 4, "Esc finishes a line from a line end without closing the panel")

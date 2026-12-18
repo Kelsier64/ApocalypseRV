@@ -231,6 +231,17 @@ func snap_point(pixel: Vector2) -> Vector2:
 	var hit := hit_point(pixel)
 	return hit if hit.is_finite() else to_world(pixel)
 
+# Length of the connected line under the pixel, or a negative value.
+func line_length_at(pixel: Vector2) -> float:
+	var i := Chart.nearest_line(frame.lines, to_world(pixel), metres(HIT_PX))
+	return Chart.route_length(frame.lines, frame.lines[i]) if i >= 0 else -1.0
+
+# The previewed segment and the whole line it would extend, in metres.
+func draft_lengths() -> Vector2:
+	if not drawing or not anchor.is_finite() or not pointer.is_finite(): return Vector2.ZERO
+	var step := anchor.distance_to(snap_point(pointer))
+	return Vector2(step, Chart.route_length(frame.lines, anchor) + step)
+
 func _notes() -> void:
 	var hover := expanded and live and pointer.is_finite()
 	var pin := -1
@@ -264,6 +275,14 @@ func _notes() -> void:
 			draw_rect(Rect2(start - Vector2(3, 3), Vector2(6, 6)), GOLD)
 			if start.distance_to(tip) > 2.0:
 				draw_dashed_line(start, tip, GOLD, 2.0, 6.0)
+				var lengths := draft_lengths()
+				var text := Chart.distance_text(lengths.x)
+				if lengths.y - lengths.x > 0.5: text += "  ·  " + Chart.distance_text(lengths.y)
+				var width := text.length() * 15 * 0.61
+				var at := tip + Vector2(12, -10)
+				if at.x + width > size.x - 4: at.x = tip.x - 12 - width
+				if at.y < 20: at.y = tip.y + 24
+				_bearing_label(at, text, GOLD, 15)
 		draw_rect(Rect2(tip - Vector2(5, 5), Vector2(10, 10)), GOLD, false, 1.5)
 
 func _track() -> void:

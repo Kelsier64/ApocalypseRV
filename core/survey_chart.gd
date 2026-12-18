@@ -45,6 +45,24 @@ static func nearest_line(pairs: PackedVector2Array, point: Vector2, margin: floa
 			margin = distance
 	return best
 
+# Total length of the connected segments that share an end with point.
+# Ends are exact copies because drawing snaps to them.
+static func route_length(pairs: PackedVector2Array, point: Vector2) -> float:
+	var seen := {}
+	var open: Array[Vector2] = [point]
+	var total := 0.0
+	while not open.is_empty():
+		var end: Vector2 = open.pop_back()
+		for i in range(0, pairs.size(), 2):
+			if seen.has(i) or (pairs[i] != end and pairs[i + 1] != end): continue
+			seen[i] = true
+			total += pairs[i].distance_to(pairs[i + 1])
+			open.append(pairs[i + 1] if pairs[i] == end else pairs[i])
+	return total
+
+static func distance_text(metres: float) -> String:
+	return "%d m" % roundi(metres) if metres < 1000.0 else "%.2f km" % (metres / 1000.0)
+
 func _remember(change: Dictionary) -> void:
 	_history.append(change)
 	if _history.size() > UNDO_LIMIT: _history.pop_front()
