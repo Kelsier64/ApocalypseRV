@@ -240,7 +240,6 @@ func _draw() -> void:
 				draw_rect(Rect2(at - Vector2(28, 12), Vector2(56, 24)), Color("0b161f"))
 				_label(at + Vector2(-24, 6), "CH %02d" % ray.band, FOCUS, 16)
 		else:
-			_line(center, end, tint, 1.6)
 			draw_circle(end, 5, tint)
 	for mark in frame.marks:
 		var pos := _project(mark)
