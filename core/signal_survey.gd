@@ -104,6 +104,8 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 	var noise := clampf((gain - 70.0) / 30.0, 0, 1)
 	var bin_count := roundi(180.0 / (width / 30.0 + 3.0 * noise))
 	var spread := PI / bin_count
+	var wide_floor := 0.52 + noise * 0.12
+	var tuned_floor := 0.32 + noise * 0.12
 	for source in sources:
 		var offset: Vector2 = source.point - origin
 		var distance := offset.length()
@@ -121,12 +123,19 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 		var level := strength * (0.35 + gain / 65.0)
 		spectrum[band - 1] = maxf(spectrum[band - 1], level)
 		if channel != 0 and channel != band: continue
-		if level < (0.52 if channel == 0 else 0.32) + noise * 0.12: continue
+		if level < (wide_floor if channel == 0 else tuned_floor): continue
 		ids.append(id)
 		rays.append({"angle": snappedf(angle, spread * 2.0), "spread": spread,
 			"level": level, "overload": level > OVERLOAD, "band": band,
 			"fix": fixes[id].point if fixes.has(id) else Vector2.INF})
 	var hint := _prepare(ids, rays, origin, stamp)
+	# Untuned bars retain wide sensitivity while the selected channel gets a lower floor.
+	var weak := PackedInt32Array()
+	for i in CHANNELS:
+		var threshold := tuned_floor if channel == i + 1 else wide_floor
+		if spectrum[i] > 0 and spectrum[i] < threshold: weak.append(i + 1)
+	if channel in weak: hint = "Weak signal. Turn or raise gain"
+	elif channel == 0 and not weak.is_empty(): hint = "Select a channel to tune"
 	var regions := []
 	for id in _regions:
 		if fixes.has(id): continue
@@ -135,7 +144,7 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 		regions.append({"band": region.band, "area": region.area.duplicate(),
 			"count": region.stations.size(), "radius": region.radius})
 	return {"origin": origin, "heading": heading, "stamp": stamp, "azimuth": azimuth,
-		"width": width, "gain": gain, "channel": channel, "rays": rays, "spectrum": spectrum,
+		"width": width, "gain": gain, "channel": channel, "rays": rays, "spectrum": spectrum, "weak": weak,
 		"hint": hint, "can_log": not _candidate.is_empty(), "regions": regions,
 		"trail": trail.duplicate(), "paved": paved.duplicate(), "marks": marks.duplicate(),
 		"fixes": fixes.values().duplicate(true)}

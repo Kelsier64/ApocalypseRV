@@ -440,7 +440,18 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 		if is_equal_approx(meter.last - value, antenna.SCAN_COST): meter.paid += 1
 		meter.last = value
 	rv.power_changed.connect(monitor)
-	_survey_key(KEY_S)
+	# A receiver refresh can land between mouse-down and mouse-up.
+	panel._refresh()
+	var scan: Button = panel._scan
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = scan.get_global_transform_with_canvas() * (scan.size * 0.5)
+	click.pressed = true
+	root.push_input(click, true)
+	panel._refresh()
+	click.pressed = false
+	root.push_input(click, true)
+	check(antenna.scanning, "A mouse click spanning a receiver refresh starts the scan")
 	var done := await Wait.until(self, func(): return not map.frame.terrain.is_empty(), 15000, true)
 	rv.power_changed.disconnect(monitor)
 	check(done and not antenna.scanning and old.terrain.is_empty(), "Completed scan only updates connected snapshots")
@@ -495,6 +506,16 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_key(KEY_RIGHT)
 	check(survey.azimuth == initial and survey.gain > old_gain, "Up and down select a setting independently from tuning")
 	_survey_key(KEY_LEFT)
+	var probe := SignalSurvey.new()
+	var source := {"id": "weak", "point": Vector2.UP.rotated(deg_to_rad(probe.azimuth)) * SignalSurvey.RANGE * 0.8, "band": 4}
+	var weak := probe.sample([source], Vector2.ZERO, 0, "wide")
+	check(4 in weak.weak and weak.rays.is_empty() and panel._signal_rows(weak).contains("04  WEAK"), "Weak CH04 has a row without leaking a bearing")
+	probe.channel = 4
+	var tuned := probe.sample([source], Vector2.ZERO, 0, "tuned")
+	check(tuned.weak.is_empty() and tuned.can_log and not panel._signal_rows(tuned).contains("WEAK"), "Tuning replaces the weak row with a bearing")
+	probe.gain = 0
+	weak = probe.sample([source], Vector2.ZERO, 0, "low")
+	check(4 in weak.weak and not weak.can_log and weak.hint.contains("gain"), "A weak tuned channel suggests gain without permitting a log")
 	if antenna.frame.rays.is_empty():
 		check(false, "A signal is available for channel selection")
 		return

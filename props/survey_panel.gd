@@ -85,6 +85,7 @@ func _ready() -> void:
 	_table_line(signals, "CH   BEARING    LEVEL     RANGE", RVTerminalTheme.DIM)
 	_list = UI.scroll_page(signals)
 	_readings = _table_line(_list, "", RVTerminalTheme.INK)
+	_readings.add_theme_constant_override("line_spacing", -2)
 	_hint = _table_line(signals, "", RVTerminalTheme.AMBER)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_record = _button(signals, "Enter Log bearing", _log_bearing)
@@ -176,10 +177,12 @@ func _scan_ground() -> void:
 	_refresh()
 
 func _refresh_scanner() -> void:
-	_scan.disabled = true
-	_battery.text = "Battery  --"
-	_progress.text = "Receiver offline"
-	if not tablet.live: return
+	# Disabling a Button cancels a held mouse press, even if immediately re-enabled.
+	if not tablet.live:
+		_scan.disabled = true
+		_battery.text = "Battery  --"
+		_progress.text = "Receiver offline"
+		return
 	var antenna := tablet.receiver
 	var rv := antenna.get_connected_rv() as Chassis
 	_battery.text = "BAT %3d / %d         %d m  %d s" % [rv.current_power, rv.max_power, SurveyAntenna.Terrain.RANGE, SurveyAntenna.SCAN_SECONDS]
@@ -286,18 +289,24 @@ func _log_bearing() -> void:
 		_record.disabled = true
 		_hint.text = "Bearing logged"
 
+func _meter(strength: float) -> String:
+	var level := clampi(roundi(strength * 8), 1, 8)
+	return "█".repeat(level) + "░".repeat(8 - level)
+
 func _signal_rows(f: Dictionary) -> String:
 	if f.is_empty(): return "Waiting for receiver"
 	var lines := PackedStringArray()
 	for ray in f.rays:
 		var bearing := posmod(roundi(rad_to_deg(ray.angle)), 360)
-		var level := clampi(roundi(ray.level * 8), 1, 8)
-		var meter := "█".repeat(level) + "░".repeat(8 - level)
+		var meter := _meter(ray.level)
 		var distance := "  --"
 		if ray.fix.is_finite():
 			distance = "~%4d m" % snappedf(f.origin.distance_to(ray.fix), 10.0)
 		if ray.overload: meter = "OVERLOAD"
 		lines.append("%02d  %03d° ±%02d°  %s %7s" % [ray.band, bearing, ceili(rad_to_deg(ray.spread) - 0.00001), meter, distance])
+	for band in f.weak:
+		if f.channel == 0 or f.channel == band:
+			lines.append("%02d  WEAK       %s      --" % [band, _meter(f.spectrum[band - 1])])
 	lines.sort()
 	return "\n".join(lines) if not lines.is_empty() else "No signal at current settings"
 
@@ -326,7 +335,7 @@ func _refresh(first := false) -> void:
 		for value in _values: value.text = "----"
 		return
 	_totals.text = "%02d %s   %02d %s" % [
-		f.rays.size(), "SIGNAL " if f.rays.size() == 1 else "SIGNALS",
+		f.rays.size(), "BEARING " if f.rays.size() == 1 else "BEARINGS",
 		f.fixes.size(), "FIX" if f.fixes.size() == 1 else "FIXES"]
 	# Show the operator's latest setting while the next measurement is pending.
 	_show_settings(tablet.receiver.survey if tablet.live and is_instance_valid(tablet.receiver) else f)

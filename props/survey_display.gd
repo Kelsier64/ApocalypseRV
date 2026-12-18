@@ -182,7 +182,8 @@ func _draw() -> void:
 	var step := size.x * 0.45 / SignalSurvey.CHANNELS
 	for i in SignalSurvey.CHANNELS:
 		var height := 3.0 + minf(1.0, frame.spectrum[i]) * font * 1.45
-		var tint := GOLD if frame.channel == i + 1 else INK
+		var tint := Color("647e74") if (i + 1) in frame.weak else BEARING
+		if frame.channel == i + 1: tint = GOLD
 		draw_rect(Rect2(size.x * 0.51 + step * i, size.y - 12 - height, step - 3, height), tint)
 
 func _plot_grid() -> void:

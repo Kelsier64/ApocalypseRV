@@ -42,9 +42,12 @@ func _draw() -> void:
 		var x := floorf(i * pitch)
 		var selected: bool = not _frame.is_empty() and _frame.channel == i + 1
 		var hover := _live and _hover == i + 1
-		var ink := RVTerminalTheme.AMBER if selected or hover else RVTerminalTheme.CYAN
+		var ink := Color("88bcb0")
+		if not _frame.is_empty() and (i + 1) in _frame.weak: ink = Color("647e74")
+		if selected: ink = RVTerminalTheme.AMBER
 		if not _live: ink = RVTerminalTheme.DIM
 		var level := 0 if _frame.is_empty() else roundi(_frame.spectrum[i] * STEPS)
+		if not _frame.is_empty() and _frame.spectrum[i] > 0: level = maxi(1, level)
 		for j in STEPS:
 			var color := ink if j < level else Color("27343e")
 			if hover: color = color.lightened(0.24)
