@@ -16,6 +16,13 @@ const ROUTE := Color("efa15f")
 const HIT_PX := 10.0
 const BRUSH_PX := 12.0
 const GOLD := Color("ffc87d")
+# The dashboard glass is minified about 3:1 in the cab at the default render scale.
+# Its notes need widths that survive that, and dimmer ground underneath.
+const DASH_LINE := 11.0
+const DASH_EDGE := 19.0
+const DASH_PIN_ARM := 19.0
+const DASH_PIN := 9.0
+const DASH_GROUND := Color(0.62, 0.62, 0.62)
 var ground: Ground
 var offset := Vector2.ZERO
 var _pan_pixels := 0.0
@@ -52,6 +59,7 @@ func _ready() -> void:
 	clip_contents = true
 	ground = Ground.new()
 	ground.grid_visible = expanded
+	ground.self_modulate = Color.WHITE if expanded else DASH_GROUND
 	add_child(ground)
 	resized.connect(_layout_plot)
 	_layout_plot()
@@ -253,17 +261,27 @@ func _notes() -> void:
 	for i in range(0, frame.lines.size(), 2):
 		var a := _project(frame.lines[i])
 		var b := _project(frame.lines[i + 1])
-		_line(a, b, OUTLINE, 4.5 if expanded else 9.0)
-		_line(a, b, Color.WHITE if i == line else ROUTE, 2.2 if expanded else 5.0)
 		if expanded:
+			_line(a, b, OUTLINE, 4.5)
+			_line(a, b, Color.WHITE if i == line else ROUTE, 2.2)
 			for end in [a, b]:
 				draw_rect(Rect2(end - Vector2(2, 2), Vector2(4, 4)), GOLD)
+		else:
+			# Round ends close the gaps at bends.
+			for end in [a, b]: draw_circle(end, DASH_EDGE * 0.5, OUTLINE)
+			_line(a, b, OUTLINE, DASH_EDGE)
+	if not expanded:
+		for i in range(0, frame.lines.size(), 2):
+			var a := _project(frame.lines[i])
+			var b := _project(frame.lines[i + 1])
+			for end in [a, b]: draw_circle(end, DASH_LINE * 0.5, ROUTE)
+			_line(a, b, ROUTE, DASH_LINE)
 	for i in frame.marks.size():
 		var pos := _project(frame.marks[i])
 		for dir in [Vector2.UP, Vector2.RIGHT]:
-			var arm: Vector2 = dir * (8 if expanded else 15)
-			if not expanded: _line(pos - arm, pos + arm, OUTLINE, 10.0)
-			_line(pos - arm, pos + arm, Color.WHITE if i == pin else GOLD, 2.0 if expanded else 5.0)
+			var arm: Vector2 = dir * (8.0 if expanded else DASH_PIN_ARM)
+			if not expanded: _line(pos - arm * 1.2, pos + arm * 1.2, OUTLINE, DASH_EDGE)
+			_line(pos - arm, pos + arm, Color.WHITE if i == pin else GOLD, 2.0 if expanded else DASH_PIN)
 	if not hover: return
 	if brushing:
 		draw_circle(pointer, BRUSH_PX, Color(OUTLINE, 0.35))
