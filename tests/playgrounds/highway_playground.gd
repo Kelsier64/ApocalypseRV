@@ -147,13 +147,20 @@ func _preview(s: float) -> void:
 	preview_busy = false
 
 func _configure_parking(field: WorldField) -> void:
-	# The first roadside walk-in site whose access joins this road.
-	parking_site = OPEN_SITES.find(field, func(site: Dictionary) -> bool:
-		if site.kind != "walk_in" or site.placement != "roadside": return false
-		var joint := _project(_ground(field, site.plan.connection))
-		return joint.y < 20.0 and joint.x > 60.0 and joint.x < road.along[-1] - 80.0, 20, ChunkLayout.new().at(_frame(road.along[-1] * 0.5).origin, field.profile))
+	# Parking needs a roadside walk-in whose access joins the road. Roads mostly
+	# end at sites. After the trunk roads from --road onwards, fall back to
+	# county and dirt roads, longest first.
+	var roads := _trunk_roads(field)
+	roads = roads.slice(mini(road_index, roads.size() - 1))
+	var others := field.locations.roads_in(Rect2(-2400, -2400, 4800, 4800)).filter(func(link: OpenRoad) -> bool: return link.kind != OpenRoad.Kind.TRUNK)
+	others.sort_custom(func(a: OpenRoad, b: OpenRoad) -> bool: return a.along[-1] > b.along[-1])
+	parking_site = {}
+	for candidate: OpenRoad in roads + others:
+		road = candidate
+		parking_site = _joining_site(field)
+		if not parking_site.is_empty(): break
 	if parking_site.is_empty():
-		argument_error = "No roadside site joins the parking fixture's road"
+		argument_error = "No roadside site joins a road near the opening"
 		return
 	route_start = _project(_ground(field, parking_site.plan.connection)).x - 45.0
 	parking_points.clear()
@@ -247,11 +254,23 @@ func _clean_fixture() -> void:
 				child.queue_free()
 				removed_obstacles += 1
 
-## The `road_index`th longest bridge-free trunk road near the opening.
+## The `road_index`th longest trunk road near the opening.
 func _pick_road(field: WorldField) -> OpenRoad:
+	var roads := _trunk_roads(field)
+	return roads[mini(road_index, roads.size() - 1)] if not roads.is_empty() else null
+
+## Trunk roads within 2.4 km of the opening, longest first.
+static func _trunk_roads(field: WorldField) -> Array:
 	var roads := field.locations.roads_in(Rect2(-2400, -2400, 4800, 4800)).filter(func(link: OpenRoad) -> bool: return link.kind == OpenRoad.Kind.TRUNK)
 	roads.sort_custom(func(a: OpenRoad, b: OpenRoad) -> bool: return a.along[-1] > b.along[-1])
-	return roads[mini(road_index, roads.size() - 1)] if not roads.is_empty() else null
+	return roads
+
+## The nearest roadside walk-in whose access joins the current road.
+func _joining_site(field: WorldField) -> Dictionary:
+	return OPEN_SITES.find(field, func(site: Dictionary) -> bool:
+		if site.kind != "walk_in" or site.placement != "roadside": return false
+		var joint := _project(_ground(field, site.plan.connection))
+		return joint.y < 20.0 and joint.x > 60.0, 20, ChunkLayout.new().at(_frame(road.along[-1] * 0.5).origin, field.profile))
 
 func _frame(s: float) -> Transform3D:
 	return road.pose_at(clampf(s, 0.0, road.along[-1]))
@@ -350,11 +369,15 @@ func _physics_process(delta: float) -> void:
 					parking_leg = 0
 					parking_points = [_site_point(field, 8.0), _site_point(field, 20.0), _site_point(field, 35.0)]
 					print("PARK: reached clear bay; reversing along approach")
-				elif parking_reverse:
+				elif parking_reverse and _project(_ground(field, parking_site.plan.connection)).x + 45.0 < road.along[-1]:
 					parking_reverse = false
 					parking_pause = 2.0
 					parking_leg = 0
 					parking_points = [_frame(_project(_ground(field, parking_site.plan.connection)).x + 45.0).origin]
+				elif parking_reverse:
+					# A site at the end of its road has no road ahead to rejoin.
+					_finish(true, "parked at the roadside site at the road's end and reversed back onto the road using wheels")
+					return
 				else:
 					_finish(true, "parked at roadside site and returned to the road using wheels")
 					return
