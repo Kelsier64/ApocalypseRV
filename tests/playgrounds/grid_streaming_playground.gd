@@ -171,6 +171,7 @@ func _ready() -> void:
 		stream.empty = scenario == "Empty"
 		stream.fog = scenario == "Fog"
 	stream.player = probe
+	if open and destination == BOOKMARKS.Winch: _clear_winch_corridor()
 	add_child(stream)
 	if not await Wait.generator_idle(get_tree(), stream):
 		push_error("FAIL: grid did not initialize")
@@ -245,6 +246,21 @@ func _install_displays(seat: Node3D, antenna: SurveyAntenna) -> void:
 		portable.pair(antenna)
 		driver.inventory.select_slot(1)
 		driver.refresh_inventory()
+
+## Bogging needs a clear cable line from the winch to a tree ahead. Shrubs are
+## scatter that moves with any sampling change, so the Winch bookmark knocks
+## down those in the corridor ahead before its tiles build, as the RV would.
+func _clear_winch_corridor() -> void:
+	if stream.profile == null: stream.profile = WorldProfile.new()
+	var field := WorldField.new(stream.world_seed, stream.profile)
+	var start: Vector2 = BOOKMARKS.Winch
+	var corridor := Rect2(start.x - 3.0, start.y - 20.0, 6.0, 20.0)
+	var box := AABB(Vector3(corridor.position.x, 0.0, corridor.position.y), Vector3(corridor.size.x, 0.0, corridor.size.y))
+	for key in field.tiles.covering(box, stream.profile):
+		var brush: Array[Transform3D] = ChunkGenerator.plan(field, key).brush
+		for index in brush.size():
+			if corridor.has_point(Vector2(brush[index].origin.x, brush[index].origin.z)):
+				stream.destroyed_trees[TreeImpact.shrub_id(key, index)] = true
 
 func window_ready() -> bool:
 	var generator := stream as WorldGenerator
