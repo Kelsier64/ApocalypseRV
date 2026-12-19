@@ -10,6 +10,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
+## Long streaming slices near the relay on the sand route
+
+- **Symptom.** The seed 42 river approach streams relay `region:4,-6:slot:relay`. The owning tile (32, −47) took a 39.12 ms slice and neighbours (32, −48), (31, −48) and (31, −47) took 31–33 ms each. A separate scripted RV run measured 33.7 ms on the owner.
+- **Reproduction.** On `dbf5f375` run `uv run scripts/agent/launch-godot.py -- --log-file .godot/relay.log res://tests/playgrounds/weather_playground.tscn -- '--scenario=Deadwood fog'` in PowerShell. Wait for the giant to preload its tiles. Check `TERRAIN` lines for `tile=32,-47` and `tile=32,-48` after the initial load. Alternatively, stream from (5216, 6260) toward (5066, 6969) at 20 m/s for 713 m with the [route benchmark](scripts/benchmark_streaming.gd) camera and seed 42.
+- **Attempts.** In an isolated headless run the owner's slice before the facade worker wait took 31 ms. Timing [ChunkGenerator](world/chunk_generator.gd) in neighbours (32, −48) and (31, −47) measured 35 and 34 ms inside `_append_neighbour_obstacles` alone. The opening-road benchmark does not reach this relay.
+- **Unknown.** How much of this cost comes from regenerating the relay plan versus instantiating and collecting collision, and whether other relay layouts show the same stalls.
+
 ## Buttress tips on uneven ground
 
 - **Symptom.** A root tip reaching over the next terrain triangle can float by 2–15 cm.
