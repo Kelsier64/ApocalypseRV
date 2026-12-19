@@ -8,8 +8,6 @@ const SCENARIOS := ["Roadside", "Cabin", "Driver seat", "Dust storm", "Thunderst
 const WEATHERS := RVTerminalCommands.WEATHER_PRESETS
 const START_WEATHER := "overcast"
 const START_HOUR := 12.0
-## Road distance of the parked RV from the start of the route.
-const START_S := 60.0
 const METRICS_SECONDS := 5.0
 ## Playground tab rows: label, profile property, min, max, step.
 const DUST_TUNING := [
@@ -71,7 +69,7 @@ func _ready() -> void:
 	generator.world_seed = world_seed
 	generator.profile = WorldProfile.new()
 	# Park on the road and stream the world around the RV from the first frame.
-	var frame := WorldField.new(world_seed, generator.profile).road_frame(START_S)
+	var frame: Transform3D = preload("res://tests/support/open_road_probe.gd").frame(WorldField.new(world_seed, generator.profile), 12.0)
 	main.get_node("NewRv").transform = Transform3D.IDENTITY
 	rv = main.get_node("NewRv/Chassis")
 	# Crosswind sliders edit a copy, so Restart returns to the profile's values.
@@ -297,7 +295,7 @@ func _appearance() -> Vector3:
 	if clock.landform_override >= 0: return Vector3(clock.landform_override, clock.landform_override, 0)
 	var viewer := get_viewport().get_camera_3d()
 	if viewer == null: return Vector3.ZERO
-	return main.get_node("WorldGenerator").field.landforms.appearance_at(-viewer.global_position.z)
+	return main.get_node("WorldGenerator").field.landform_at(viewer.global_position.x, viewer.global_position.z)
 
 
 func _landform_text() -> String:

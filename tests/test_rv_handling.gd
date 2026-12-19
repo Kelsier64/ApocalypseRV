@@ -16,7 +16,7 @@ func run() -> void:
 	var combined := RVTireModel.force(PROFILE, Vector2(PROFILE.longitudinal_peak_slip, peak), 1.0)
 	check(is_equal_approx(combined.length(), 1.0) and combined.y < 1.0, "Braking and steering share the grip limit")
 	var field := WorldField.new(42)
-	var frame := field.road_frame(100.0)
+	var frame: Transform3D = preload("res://tests/support/open_road_probe.gd").frame(field, 70.0)
 	var asphalt := RVTireModel.surface_grip(PROFILE, field, frame.origin)
 	var dirt := RVTireModel.surface_grip(PROFILE, field, frame.origin + frame.basis.x * 35.0)
 	check(asphalt > dirt, "The world road query gives asphalt more grip than dirt")
@@ -122,12 +122,23 @@ func check_straight_line_driving() -> void:
 		if gear > 2:
 			check(vehicle.road_speed() > shift_speed and vehicle.engine_rpm() > shift_rpm,
 				"Full throttle on level pavement builds speed and RPM after shifting into gear %d" % gear)
+	# The off-road profile's wheel inertia keeps the service brakes below
+	# lock-up, so an emergency stop slows the RV without tyre squeal.
 	vehicle.control_override = {"brake": 1.0}
+	squealed = false
+	var brake_start := vehicle.road_speed()
+	for frame in Engine.physics_ticks_per_second:
+		await physics_frame
+		squealed = squealed or audio.tire_player.playing
+	check(vehicle.road_speed() < brake_start * 0.95 and not squealed, "Full service braking slows the RV without locking the wheels")
+	# Locked rear wheels slide, and a sliding tyre squeals.
+	var handbrake_start := vehicle.road_speed()
+	vehicle.set_handbrake(true)
 	squealed = false
 	for frame in Engine.physics_ticks_per_second:
 		await physics_frame
 		squealed = squealed or audio.tire_player.playing
-	check(squealed, "Hard braking from speed still plays tire squeal")
+	check(squealed and vehicle.road_speed() < handbrake_start, "Pulling the handbrake at speed locks the rear wheels and plays tire squeal")
 	await release_fixture(world)
 
 ## Crosswind pushes sideways only, grows with wind speed, and the strongest

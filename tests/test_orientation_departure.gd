@@ -194,11 +194,11 @@ func completion_check() -> bool:
 func _check_shelter_streaming() -> void:
 	var generator: Node = world.get_node("WorldGenerator")
 	for entry in generator.active_chunks:
-		if entry.key.y != 0: continue
+		if not entry.node.is_ancestor_of(run_owner.shelter): continue
 		generator.retire_chunk(entry)
 		break
-	if not check(run_owner.shelter == null and run_owner.gate == null, "Retiring the opening band clears its shelter and gate bindings before freeing them"): return
-	if not check(await WAIT.until(self, func(): return is_instance_valid(run_owner.shelter)), "Streaming the opening band back binds its replacement shelter"): return
+	if not check(run_owner.shelter == null and run_owner.gate == null, "Retiring the opening tile clears its shelter and gate bindings before freeing them"): return
+	if not check(await WAIT.until(self, func(): return is_instance_valid(run_owner.shelter)), "Streaming the opening tile back binds its replacement shelter"): return
 	check(run_owner.phase == "sealed" and run_owner.gate.target == 0.0, "Rebinding a streamed shelter retains the sealed departure")
 
 func clearance_probes(gate: ShelterGarageGate) -> void:

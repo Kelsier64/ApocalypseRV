@@ -11,10 +11,22 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from agent.tooling import ROOT, godot_console, require_tool
-from worldgen_map import font, INK, PAPER
+
+INK = "#172e37"
+PAPER = "#f5f3eb"
+
+
+def font(size, bold=False):
+    for name in (("segoeuib.ttf", "DejaVuSans-Bold.ttf") if bold else ("segoeui.ttf", "DejaVuSans.ttf")):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size)
+
 
 ACCESS = ("#3d574e", "#afbf9d", "#e0bf85")
 WATER = "#206693"

@@ -324,7 +324,7 @@ static func _check_owners(world: Node3D, check: Callable) -> void:
 	var poses: Array = [Transform3D(Basis.IDENTITY, Vector3(1, 0, 1))]
 	for host: Node3D in [first, second]:
 		var chunk := ChunkGenerator.new()
-		chunk.field = WorldField.new(42, TERRAIN.profile(14))
+		chunk.field = WorldField.new(42, TERRAIN.profile())
 		host.add_child(chunk)
 		var instances := ForestScenery.batch(chunk, "ForestBrush0", mesh, poses)
 		var node: MultiMeshInstance3D = instances[poses[0].origin].node

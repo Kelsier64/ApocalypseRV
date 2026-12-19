@@ -94,8 +94,9 @@ func check_world_sample() -> void:
 	var actual := DeviationPressure.new()
 	world.add_child(actual)
 	actual.set_physics_process(false)
-	var road := generator.field.road_frame(520.0)
-	actual.state.initialize(520.0, 0.0)
+	var road: Transform3D = preload("res://tests/support/open_road_probe.gd").frame(generator.field, actual.state.FOREST_START * 2.0)
+	check(road.origin.is_finite(), "Seed 42 has a trunk road with forest on both sides")
+	actual.state.initialize(Vector2(road.origin.x, road.origin.z).length(), 0.0)
 	check(is_equal_approx(actual.signal_strength_at(road.origin), 1.0), "Generated road has strong reception")
 	var far := road.origin + road.basis.x * actual.state.FOREST_START * 2.0
 	check(is_zero_approx(actual.signal_strength_at(far)), "Receiver samples the forest in the generated world")

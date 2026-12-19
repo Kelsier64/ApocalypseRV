@@ -148,9 +148,12 @@ static func _salvage_floor_pose(point: PoiLootPoint, bounds: AABB) -> Dictionary
 	query.collision_mask = 1
 	return {"transform": pose} if space.intersect_shape(query, 1).is_empty() else {}
 
-static func _content_rng(_generator: Node, site: Dictionary, domain: String) -> RandomNumberGenerator:
+## Content follows the site's stable identity. Authoring galleries pass a bare
+## site dictionary without a plan; they use the same identity rule.
+static func _content_rng(generator: Node, site: Dictionary, domain: String) -> RandomNumberGenerator:
 	var version := SitePlan.LOOT_VERSION if domain.ends_with("_loot") else SitePlan.ENCOUNTER_VERSION
-	return site.plan.rng(domain, version)
+	if site.has("plan"): return site.plan.rng(domain, version)
+	return SitePlan.random_for(generator.field.world_seed, str(site.id), domain, version)
 
 static func _ground_position(building: Node3D, point: Vector3, actor: CollisionObject3D = null) -> Vector3:
 	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 2.0, point - Vector3.UP * 4.0, 1)

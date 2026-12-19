@@ -50,6 +50,9 @@ static func profile_error(data: Dictionary) -> String:
 		if not VehicleSnapshot._number(data[key]): return "profile." + key
 	for key in strings:
 		if not data[key] is String: return "profile." + key
+	if data.generation_version != WorldProfile.CURRENT_GENERATION: return "profile.generation_version"
+	# F6 saves only the production opening; other scenes start elsewhere.
+	if data.opening_shelter != defaults.opening_shelter_id(): return "profile.opening_shelter"
 	var profile := WorldProfile.new()
 	for key in data: profile.set(key, data[key])
 	var geometry_error := profile.validation_error()

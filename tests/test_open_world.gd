@@ -1120,7 +1120,7 @@ class BasinFog extends WorldGenerator:
 		return fog
 
 	func _giant_plan_for_key(key: Vector2i) -> Dictionary:
-		if key != layout.at(SPAWN, profile) or 1 in generated_giant_segments: return {}
+		if key != layout.at(SPAWN, profile) or Vector2i(99, 99) in generated_giant_segments: return {}
 		# Test several points beside the same seam. Terrain and tree cover can
 		# obstruct an individual candidate. All must pass the live spawn checks.
 		var points: Array[Vector3] = []
@@ -1128,7 +1128,7 @@ class BasinFog extends WorldGenerator:
 			var point: Vector3 = SPAWN + Vector3.BACK * offset
 			point.y = field.height_at(point.x, point.z)
 			points.append(point)
-		return {"segment": 1, "candidates": points}
+		return {"segment": Vector2i(99, 99), "tile": key, "candidates": points}
 
 	func _valid_giant_point(point: Vector3) -> bool:
 		return not is_finite(field.surface(point.x, point.z).water_height) and field.normal_at(point.x, point.z).y > 0.90
@@ -1182,7 +1182,8 @@ func _precision() -> void:
 	stage.add_child(anchor)
 	var stream := WorldGenerator.new()
 	stream.world_seed = 42
-	stream.layout.radius = 1
+	stream.profile = WorldProfile.new()
+	stream.profile.stream_radius = 1
 	stream.player = anchor
 	stage.add_child(stream)
 	check(await Wait.generator_idle(self, stream), "Distant tile navigation publishes")

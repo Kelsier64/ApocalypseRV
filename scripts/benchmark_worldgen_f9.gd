@@ -1,7 +1,10 @@
 extends SceneTree
-## Use -- --fixtures once, then one fresh process per station in STATIONS.
-const STATIONS := [675, 60075, 180075]
-var fixture_pattern := "res://.godot/worldgen-f9-%d.save"
+## Use -- --fixtures once, then one fresh process per destination in TARGETS.
+## The destinations match the open load benchmark: clear ground near the
+## opening, a tile seam and a far corner, all at negative coordinates but near.
+const TARGETS := {"near": Vector2(652.15, -64.83), "seam": Vector2(-60035, -59998),
+	"far": Vector2(-180069.8, -180055.7)}
+var fixture_pattern := "res://.godot/worldgen-f9-%s.save"
 
 var last_tick := 0
 var max_gap := 0
@@ -19,10 +22,10 @@ func tick() -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() == 2 and args[1].is_valid_filename():
-		fixture_pattern = "res://.godot/worldgen-bench/%s/worldgen-f9-%%d.save" % args[1]
+		fixture_pattern = "res://.godot/worldgen-bench/%s/worldgen-f9-%%s.save" % args[1]
 		args.resize(1)
-	if args.size() != 1 or (args[0] != "--fixtures" and (not args[0].is_valid_int() or args[0].to_int() not in STATIONS)):
-		push_error("Use -- --fixtures or pass one of " + str(STATIONS))
+	if args.size() != 1 or (args[0] != "--fixtures" and not TARGETS.has(args[0])):
+		push_error("Use -- --fixtures or pass one of " + str(TARGETS.keys()))
 		quit(1)
 		return
 	seed(42)
@@ -39,14 +42,15 @@ func run() -> void:
 	if args[0] == "--fixtures":
 		quit(0 if write_fixtures(checkpoint, world) else 1)
 		return
-	var station := args[0].to_int()
+	var destination: String = args[0]
+	var target: Vector2 = TARGETS[destination]
 	await process_frame
 	var start := Time.get_ticks_usec()
 	last_tick = start
 	var initial_bytes := OS.get_static_memory_usage()
 	var prior_high_water := OS.get_static_memory_peak_usage()
 	process_frame.connect(tick)
-	var ok: bool = await checkpoint.load_world(world, fixture_pattern % station)
+	var ok: bool = await checkpoint.load_world(world, fixture_pattern % destination)
 	tick() # Includes synchronous disk read/staging and the final actor commit.
 	process_frame.disconnect(tick)
 	var elapsed := (last_tick - start) / 1000.0
@@ -55,7 +59,7 @@ func run() -> void:
 		quit(1)
 		return
 	var loaded := current_scene.get_node("WorldGenerator")
-	var center: Vector2i = loaded.layout.at(Vector3(0, 0, -station), loaded.profile)
+	var center: Vector2i = loaded.layout.at(Vector3(target.x, 0, target.y), loaded.profile)
 	var expected: Array = loaded.layout.window(center, loaded.profile)
 	for entry in loaded.active_chunks:
 		if entry.node.navigation_ready and entry.node.giant_navigation_ready: expected.erase(entry.key)
@@ -64,12 +68,12 @@ func run() -> void:
 		quit(1)
 		return
 	var player := current_scene.get_node("Player") as CharacterBody3D
-	if absf(-player.global_position.z - station) > 1 or player.is_gameplay_input_blocked():
+	if Vector2(player.global_position.x, player.global_position.z).distance_to(target) > 1 or player.is_gameplay_input_blocked():
 		push_error("Loaded player did not arrive ready for input")
 		quit(1)
 		return
-	print("F9_RESULT station=%d elapsed_ms=%.2f max_frame_ms=%.2f peak_static_mib=%.2f initial_static_mib=%.2f high_water_mib=%.2f prior_high_water_mib=%.2f" % [
-		station, elapsed, max_gap / 1000.0, peak_bytes / 1048576.0, initial_bytes / 1048576.0,
+	print("F9_RESULT x=%.2f z=%.2f elapsed_ms=%.2f max_frame_ms=%.2f peak_static_mib=%.2f initial_static_mib=%.2f high_water_mib=%.2f prior_high_water_mib=%.2f" % [
+		target.x, target.y, elapsed, max_gap / 1000.0, peak_bytes / 1048576.0, initial_bytes / 1048576.0,
 		OS.get_static_memory_peak_usage() / 1048576.0, prior_high_water / 1048576.0])
 	quit()
 
@@ -82,17 +86,20 @@ func write_fixtures(checkpoint: Node, world: Node3D) -> bool:
 	data.start_state.phase = "started"
 	data.start_state.tutorial.status = "skipped"
 	data.start_state.tutorial.departure_started = true
-	# Keep the same starter vehicle, inventory and ownership graph at each distance.
-	for station: int in STATIONS:
-		var frame: Transform3D = generator.field.road_frame(station)
-		data.player.transform = frame.translated_local(Vector3(0, 1.2, 0))
-		data.vehicles[0].transform = frame.translated_local(Vector3(0, 1.8, 9))
-		var band := floori(station / float(generator.profile.chunk_length))
-		data.chunk_keys.assign(generator.layout.window(Vector2i(0, band), generator.profile))
+	# Keep the same starter vehicle, inventory and ownership graph at each destination.
+	var field: WorldField = generator.field
+	for destination: String in TARGETS:
+		var target: Vector2 = TARGETS[destination]
+		var ground := Vector3(target.x, field.height_at(target.x, target.y), target.y)
+		data.player.transform = Transform3D(Basis.IDENTITY, ground + Vector3(0, 1.2, 0))
+		var parking := ground + Vector3(0, 0, 9)
+		parking.y = field.height_at(parking.x, parking.z)
+		data.vehicles[0].transform = Transform3D(Basis.IDENTITY, parking + Vector3(0, 1.8, 0))
+		data.chunk_keys.assign(generator.layout.window(generator.layout.at(ground, generator.profile), generator.profile))
 		data.generated_keys.assign(data.chunk_keys)
 		var invalid: String = checkpoint.validation_error(data)
-		if not invalid.is_empty() or not checkpoint.write_checkpoint(fixture_pattern % station, data):
+		if not invalid.is_empty() or not checkpoint.write_checkpoint(fixture_pattern % destination, data):
 			push_error("Invalid F9 fixture: " + invalid + str(checkpoint.last_error))
 			return false
-	print("F9_FIXTURES ", STATIONS)
+	print("F9_FIXTURES ", TARGETS.keys())
 	return true

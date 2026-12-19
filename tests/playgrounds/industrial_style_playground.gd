@@ -71,7 +71,7 @@ func _rv_material(source: Material) -> Material:
 	return mat
 
 func _refresh_assets() -> void:
-	# Drop streamed-out comparison resources instead of retaining every band.
+	# Drop streamed-out comparison resources instead of retaining every tile.
 	forest = forest.filter(func(entry: Dictionary) -> bool: return is_instance_valid(entry.node))
 	terrain = terrain.filter(func(entry: Dictionary) -> bool: return is_instance_valid(entry.node))
 	var candidates: Array[Node] = []

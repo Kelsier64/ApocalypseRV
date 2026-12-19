@@ -3,9 +3,8 @@ extends RefCounted
 
 static func capture(chunk: ChunkGenerator) -> Dictionary:
 	var terrain: Array = [chunk.grid.heights]
-	for path in ["Ground", "DistantTerrainLeft", "DistantTerrainRight", "Road"]:
-		var visual := chunk.get_node(path) as MeshInstance3D
-		terrain.append(visual.mesh.surface_get_arrays(0))
+	var visual := chunk.get_node("Ground") as MeshInstance3D
+	terrain.append(visual.mesh.surface_get_arrays(0))
 	var sights: Array = [chunk.sites, chunk.decoration_positions]
 	for child: Node3D in chunk.find_children("*", "Node3D", false, false):
 		if not child.has_meta("poi_id"): continue

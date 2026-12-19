@@ -1,5 +1,6 @@
 extends Node3D
 ## Production world. F2 views, 1-4 exterior variants, F3 real walking replay.
+const OPEN_SITES = preload("res://tests/support/open_sites.gd")
 var main: Node3D
 var player: CharacterBody3D
 var site: Dictionary
@@ -21,22 +22,20 @@ func _ready() -> void:
 	var generator = main.get_node("WorldGenerator")
 	generator.world_seed = 42
 	generator.profile = WorldProfile.new()
-	generator.profile.chunks_ahead = 1
-	generator.profile.chunks_behind = 1
+	generator.profile.stream_radius = 1
 	var preview := WorldField.new(42, generator.profile)
-	var anchor: Dictionary = preview.stop(3)
-	var band := floori(float(anchor.s) / generator.profile.chunk_length)
-	generator.restore_keys.assign(ChunkLayout.highway(range(band - 1, band + 2)))
+	var anchor := OPEN_SITES.find(preview, func(candidate: Dictionary) -> bool: return str(candidate.definition_id) in POIConfig.GENERATION_IDS, 30)
+	generator.restore_keys.assign(ChunkLayout.new().covering(anchor.bounds.grow(40.0), generator.profile))
 	add_child(main)
 	main.get_node("WorldClock").weather_running = false
-	site = generator.field.stop(3).duplicate()
+	site = anchor.duplicate()
 	variant = POIConfig.GENERATION_IDS.find(str(site.definition_id))
 	_prepare_walk_route(generator.field)
 	player = main.get_node("Player")
 	for enemy in get_tree().get_nodes_in_group(Groups.MONSTERS): enemy.queue_free()
 	var rv: Chassis = main.get_node("NewRv/Chassis")
-	rv.global_transform = site.road
-	rv.global_position = site.road * Vector3(float(site.side) * (generator.field.road_width(float(site.s)) * 0.5 + 3.0), 1, 8)
+	rv.global_transform = OPEN_SITES.approach(generator.field, site, 28.0)
+	rv.global_position += Vector3.UP
 	rv.linear_velocity = Vector3.ZERO
 	player.global_position = walk_route[0] + Vector3.UP * 0.1
 	camera = Camera3D.new()
@@ -55,9 +54,7 @@ func _ready() -> void:
 func _prepare_walk_route(field: WorldField) -> void:
 	# Replay waypoints are local to this playground, never physical world trails.
 	walk_route.clear()
-	var shoulder: Vector3 = site.road * Vector3(float(site.side) * (field.road_width(float(site.s)) * 0.5 + 3.0), 0, 0)
-	shoulder.y = field.height_at(shoulder.x, shoulder.z)
-	walk_route.append(shoulder)
+	walk_route.append(OPEN_SITES.approach(field, site, 20.0).origin)
 	walk_route.append(site.building * Vector3(0, 0.05, 14))
 	walk_route.append(site.building * Vector3(0, 0.05, 6.3))
 
@@ -72,7 +69,7 @@ func _validate_forest_alignment() -> void:
 			if not node is MultiMeshInstance3D or not str(node.name).begins_with("ForestTree"): continue
 			for i in range(node.multimesh.instance_count):
 				rendered.append((node.transform * node.multimesh.get_instance_transform(i)).origin)
-		for tree in ForestScenery.trees(chunk.field, chunk.band):
+		for tree in chunk.field.trees(chunk.key):
 			var nearest_error := INF
 			for point in rendered: nearest_error = minf(nearest_error, point.distance_to(tree.point))
 			largest_error = maxf(largest_error, nearest_error)
@@ -94,9 +91,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		site.definition_id = POIConfig.GENERATION_IDS[variant]
 		site.title = POIConfig.instance_titles()[variant]
 		var generator := main.get_node("WorldGenerator")
-		var owner_band := floori(float(site.s) / generator.profile.chunk_length)
 		for entry in generator.active_chunks:
-			if entry.key.y == owner_band:
+			if entry.node.sites.any(func(candidate: Dictionary) -> bool: return candidate.id == site.id):
 				generator.poi_spawner.spawn_site(site, entry.node)
 				break
 		_view()
@@ -143,13 +139,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func _view() -> void:
 	player.in_ui_mode = true
 	camera.current = true
-	var positions := [site.road.origin + Vector3(0, 2.3, 18), site.frame.origin + Vector3(0, 1.8, 8), walk_route[1] + Vector3.UP * 1.8, site.building * Vector3(11, 3, 21), walk_route[-1] + Vector3.UP * 1.8]
+	var approach := OPEN_SITES.approach(main.get_node("WorldGenerator").field, site, 30.0)
+	var forecourt: Vector3 = site.building * Vector3(0, 0, 14)
+	var positions := [approach.origin + Vector3(0, 2.3, 0), forecourt + Vector3(0, 1.8, 8), walk_route[1] + Vector3.UP * 1.8, site.building * Vector3(11, 3, 21), walk_route[-1] + Vector3.UP * 1.8]
 	var rv: Chassis = main.get_node("NewRv/Chassis")
 	positions.append_array([rv.to_global(Vector3(9, 3, -11)), rv.to_global(Vector3(0.8, 1.95, -1.8)), rv.to_global(Vector3(0.8, 1.8, 5.0))])
 	camera.global_position = positions[stage]
 	var target: Vector3 = site.building.origin + Vector3.UP * 5
 	if stage == 2: target = walk_route[-1] + Vector3.UP * 1.8
-	if stage == 4: target = site.frame.origin + Vector3.UP * 2
+	if stage == 4: target = forecourt + Vector3.UP * 2
 	if stage == 5: target = rv.to_global(Vector3(0, 1.1, 0))
 	if stage == 6: target = rv.to_global(Vector3(-0.45, 1.3, -5))
 	if stage == 7: target = rv.to_global(Vector3(-0.7, 1.0, 0))

@@ -92,7 +92,7 @@ func show_site() -> void:
 	for actor in WorldEntities.get_container(self).get_children(): actor.free()
 	host.outdoor_sites.clear()
 	host.field = WorldField.new(seed_value)
-	var definition := POIConfig.definition(StringName(MinorSites.definition_ids()[selected]))
+	var definition := POIConfig.definition(StringName(_definition_ids()[selected]))
 	var site := {"index": selected, "id": "gallery", "definition_id": str(definition.definition_id), "minor": true,
 		"seed": host.field.seed_for(selected, "minor_art"), "building": Transform3D.IDENTITY}
 	site_node = POISpawner.new().spawn_site(site, navigation)
@@ -148,3 +148,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		KEY_F2: overview()
 		KEY_F7: capture()
+
+## Every roadside small-site configuration, in catalogue order.
+static func _definition_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for definition: PoiDefinition in POIConfig.DEFINITIONS:
+		if str(definition.definition_id).begins_with("roadside_"): ids.append(str(definition.definition_id))
+	return ids

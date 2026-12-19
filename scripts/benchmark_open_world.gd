@@ -81,7 +81,7 @@ func matches(stage: Node, target: Vector2) -> bool:
 	var rv := stage.rv as Chassis
 	var player := stage.driver as CharacterBody3D
 	var profile := stream.profile as WorldProfile
-	if profile == null or not stream.layout.square or stream.world_seed != 42 or not stream.field is WorldField: return false
+	if profile == null or stream.world_seed != 42 or not stream.field is WorldField: return false
 	if not (stream.field.profile == profile and profile.region_size == stage.fixture.region_size
 		and profile.relay_group_side == stage.fixture.relay_group_side and profile.trunk_share == stage.fixture.trunk_share
 		and profile.wilderness_share == stage.fixture.wilderness_share): return false

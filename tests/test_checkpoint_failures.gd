@@ -2,6 +2,7 @@ extends SceneTree
 var failures: Array[String] = []
 var fixture_path := "res://.godot/test-checkpoint-failures-%d.save" % OS.get_process_id()
 const WAIT = preload("res://tests/support/test_wait.gd")
+const ROAD_PROBE = preload("res://tests/support/open_road_probe.gd")
 
 class FaultFiles extends CheckpointFiles:
 	var fault := ""
@@ -46,13 +47,12 @@ func check(ok: bool, detail: String) -> void:
 
 func _run() -> void:
 	var world: Node3D = load("res://world/main_world.tscn").instantiate()
-	# Disk faults and transactional rollback do not require seven terrain bands
+	# Disk faults and transactional rollback do not require 25 terrain tiles
 	# on every staged load. Keep real terrain/navigation with a fixed fixture.
 	var fixture_generator: Node = world.get_node("WorldGenerator")
 	fixture_generator.world_seed = 42
 	fixture_generator.profile = WorldProfile.new()
-	fixture_generator.profile.chunks_ahead = 1
-	fixture_generator.profile.chunks_behind = 1
+	fixture_generator.profile.stream_radius = 1
 	root.add_child(world)
 	current_scene = world
 	check(await world.wait_for_play(), "Production world becomes ready")
@@ -148,16 +148,15 @@ func _run() -> void:
 			"nan": bad.player.transform.origin.x = NAN
 			"singular": bad.player.transform.basis = Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 			"slot": bad.player.slot = 6
-			"profile": bad.profile.stop_spacing = "broken"
+			"profile": bad.profile.region_size = "broken"
 			"physics": bad.vehicles[0].mounted_items[0].physics = {"mode": 0}
 			"poi": bad.poi = {"visited": {"actors": [42]}}
 			"service": bad.vehicles[0].mounted_items[0].state.service["charging"] = 42
 		check(not checkpoint.validation_error(bad).is_empty(), "Reject " + kind + " before mutation")
-	var overlapping_stops := saved.duplicate(true)
-	overlapping_stops.profile.stop_spacing = 1.0
-	overlapping_stops.profile.stop_jitter = 0.0
-	check(checkpoint.validation_error(overlapping_stops).begins_with("profile.stop_spacing"),
-		"Checkpoint rejects overlapping major walk-in footprints before staging a world")
+	var tiny_regions := saved.duplicate(true)
+	tiny_regions.profile.region_size = 100
+	check(checkpoint.validation_error(tiny_regions).begins_with("profile."),
+		"Checkpoint rejects a region size the planner cannot lay out before staging a world")
 	var overflow := saved.duplicate(true)
 	overflow.vehicles[0].materials[ItemNames.METAL_PARTS] = 10000
 	check(checkpoint.validation_error(overflow).is_empty(), "Preserve legal material overflow")
@@ -390,8 +389,11 @@ func _test_manual_at_retired_site(world: Node3D) -> void:
 	var terminal := tutorial.designated_terminal()
 	check(terminal != null, "Restored tutorial has its designated terminal")
 	if terminal == null: return
-	var site: Dictionary = generator.field.stop(1)
-	check(site.get("definition_id") == "orbit_plaza", "Seed 42 supplies the open fuel stop fixture")
+	var site: Dictionary = {}
+	for key in generator.layout.span(Vector2i.ZERO, Vector2i.ZERO, 6):
+		for candidate in generator.field.locations.spawns(key, true):
+			if candidate.kind == "walk_in" and candidate.id != generator.field.opening.id and site.is_empty(): site = candidate
+	check(not site.is_empty(), "Seed 42 supplies a walk-in site near the opening")
 	if site.is_empty(): return
 	var identity := terminal.persistent_id
 	terminal.detach_from_support()
@@ -500,7 +502,7 @@ func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
 	check(not pressure.enabled and is_equal_approx(pressure.signal_strength_at(player.global_position + Vector3.RIGHT * RoutePressureState.FOREST_START * 4.0), 1.0),
 		"The production world ships with route pressure off and full dispatch signal off the road")
 	pressure.enabled = true
-	var road := field.road_frame(520.0)
+	var road := ROAD_PROBE.frame(field, RoutePressureState.FOREST_START * 2.0)
 	var delta := 1.0 / Engine.physics_ticks_per_second
 	start.phase = "started"
 	tutorial.status = "skipped"
@@ -692,42 +694,44 @@ func _test_orientation_generation(checkpoint: Node, saved: Dictionary) -> void:
 		checkpoint.pending = {}
 		var generator: Node = candidate.get_node("WorldGenerator")
 		var start_run: StartRun = candidate.get_node("StartRun")
-		check(generator.profile.generation_version == WorldProfile.CURRENT_GENERATION and generator.profile.terrain_half_width == 500.0, "Preparation retains the current terrain identity")
+		check(generator.profile.generation_version == WorldProfile.CURRENT_GENERATION and generator.profile.stream_radius == roundtrip.profile.stream_radius, "Preparation retains the current terrain identity")
 		check(start_run.is_orientation_shelter() and start_run.bay_gate_count() == 1, "Preparation restores the one-gate orientation shelter")
 		check(start_run.get_node("Tutorial").capture() == roundtrip.start_state.tutorial, "Preparation restores the complete current course and retry entry")
 		candidate.free()
 	for field in ["chunk_keys", "generated_keys"]:
 		var invalid := saved.duplicate(true)
-		invalid[field] = [Vector2i(1, 0)]
-		check(checkpoint.validation_error(invalid) == field, "Reject non-highway column in " + field)
+		invalid[field] = [Vector2i(-1, 2)]
+		check(checkpoint.validation_error(invalid).is_empty(), "Accept any grid tile in " + field)
+		invalid[field] = [Vector2i(ChunkLayout.KEY_LIMIT + 1, 0)]
+		check(checkpoint.validation_error(invalid) == field, "Reject an out-of-range tile in " + field)
 		invalid[field] = [Vector2i.ZERO, Vector2i.ZERO]
 		check(checkpoint.validation_error(invalid) == field, "Reject repeated chunk in " + field)
 	var dormant := saved.duplicate(true)
 	dormant.dormant_items[Vector2i.ZERO] = []
 	check(checkpoint.validation_error(dormant).is_empty(), "Dormant items accept a grid key")
-	dormant.dormant_items[Vector2i(-1, 0)] = []
-	check(checkpoint.validation_error(dormant) == "dormant_items.key", "Reject non-highway dormant items")
-	for version in [2, 6, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]:
+	dormant.dormant_items[Vector2i(-1, 3)] = []
+	check(checkpoint.validation_error(dormant).is_empty(), "Dormant items accept a negative grid key")
+	dormant.dormant_items[Vector2i(0, -ChunkLayout.KEY_LIMIT - 1)] = []
+	check(checkpoint.validation_error(dormant) == "dormant_items.key", "Reject out-of-range dormant items")
+	for version in [2, 6, 10, 14, 18, 19, 20]:
 		var unsupported := saved.duplicate(true)
 		unsupported.generation_version = version
 		check(checkpoint.validation_error(unsupported) == "generation_version", "Reject unsupported terrain identity v%d" % version)
+		unsupported.generation_version = WorldProfile.CURRENT_GENERATION
 		unsupported.profile.generation_version = version
 		check(checkpoint.validation_error(unsupported) == "profile.generation_version", "Reject unsupported terrain profile v%d" % version)
 	for identity in ["legacy", "unknown", "res://world/test_world.tscn"]:
 		var unsupported := saved.duplicate(true)
 		unsupported.world_id = identity
 		check(checkpoint.validation_error(unsupported) == "world_id", "Reject unsupported world identity " + identity)
-	for key in ["world_id", "profile", "generation_version", "start_state", "clock", "weather", "generated_keys", "generated_giant_segments", "rear_wreck_layout", "route_pressure", "destroyed_trees", "dormant_items", "outdoor_sites"]:
+	for key in ["world_id", "profile", "generation_version", "start_state", "clock", "weather", "generated_keys", "generated_giant_segments", "route_pressure", "destroyed_trees", "dormant_items", "outdoor_sites"]:
 		var incomplete := saved.duplicate(true)
 		incomplete.erase(key)
 		check(checkpoint.validation_error(incomplete) == "data.fields", "Require current capture field " + key)
 	for key in saved.profile:
 		var incomplete := saved.duplicate(true)
 		incomplete.profile.erase(key)
-		if key == "opening_shelter":
-			check(checkpoint.validation_error(incomplete).is_empty(), "Earlier profiles restore the default opening shelter")
-		else:
-			check(checkpoint.validation_error(incomplete) == "profile.fields", "Require current profile field " + key)
+		check(checkpoint.validation_error(incomplete) == "profile.fields", "Require current profile field " + key)
 	var wrong_opening := saved.duplicate(true)
 	wrong_opening.profile.opening_shelter = "starting_shelter"
 	check(checkpoint.validation_error(wrong_opening) == "profile.opening_shelter", "Orientation checkpoints reject a different opening shelter")

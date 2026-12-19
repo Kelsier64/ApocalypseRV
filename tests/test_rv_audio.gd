@@ -643,27 +643,35 @@ func _check_footstep_surfaces(chassis: Chassis) -> void:
 	building.free()
 	check(FootstepSurface.classify(chassis, chassis.to_global(Vector3(0, 0.45, 0))) == Kind.WOOD, "The RV cabin floor sounds like wood")
 	check(FootstepSurface.classify(chassis, chassis.to_global(Vector3(0, 2.75, 0))) == Kind.METAL, "The RV roof sounds like sheet metal")
-	# A loose chunk shaped like a streamed one: road and ground meshes over static bodies.
+	# A loose chunk shaped like a streamed one: one ground mesh over a static body.
 	var field := WorldField.new(4242)
 	var chunk := ChunkGenerator.new()
 	chunk.field = field
-	var floors := {}
-	for surface_name in ["Road", "Ground"]:
-		var surface := MeshInstance3D.new()
-		surface.name = surface_name
-		chunk.add_child(surface)
-		floors[surface_name] = StaticBody3D.new()
-		surface.add_child(floors[surface_name])
-	var frame := field.road_frame(400.0)
-	var edge := field.road_width(400.0) * 0.5
-	check(FootstepSurface.classify(floors.Road, frame.origin) == Kind.ASPHALT, "Streamed road sounds like asphalt")
-	var shoulder := frame.origin + frame.basis.x * (edge + FootstepSurface.SHOULDER * 0.5)
-	check(FootstepSurface.classify(floors.Ground, shoulder) == Kind.GRAVEL, "Ground just past the carriageway is the gravel shoulder")
+	var surface := MeshInstance3D.new()
+	surface.name = "Ground"
+	chunk.add_child(surface)
+	var floor_body := StaticBody3D.new()
+	surface.add_child(floor_body)
+	var trunk: OpenRoad
+	for road in field.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)):
+		if road.kind == OpenRoad.Kind.TRUNK and road.crossings.is_empty() and (trunk == null or road.along[-1] > trunk.along[-1]): trunk = road
+	check(trunk != null, "Seed 4242 has an asphalt trunk road near the origin")
+	if trunk == null:
+		chunk.free()
+		return
+	var frame := trunk.pose_at(trunk.along[-1] * 0.5)
+	var on_road := func(point: Vector3) -> Vector3:
+		return Vector3(point.x, field.height_at(point.x, point.z), point.z)
+	var edge: float = OpenRoad.WIDTH[trunk.kind] * 0.5
+	check(FootstepSurface.classify(floor_body, on_road.call(frame.origin)) == Kind.ASPHALT, "Streamed trunk road sounds like asphalt")
+	var shoulder: Vector3 = on_road.call(frame.origin + frame.basis.x * (edge + OpenRoad.SHOULDER * 0.5))
+	check(FootstepSurface.classify(floor_body, shoulder) == Kind.GRAVEL, "Ground just past the carriageway is the gravel shoulder")
 	for offset in range(40, 120, 10):
-		var kind := FootstepSurface.classify(floors.Ground, frame.origin + frame.basis.x * offset)
-		check(kind in [Kind.GRASS, Kind.DIRT, Kind.GRAVEL], "Open ground is grass, dirt or a gravel pad")
+		var kind := FootstepSurface.classify(floor_body, on_road.call(frame.origin + frame.basis.x * offset))
+		check(kind in [Kind.GRASS, Kind.DIRT, Kind.GRAVEL, Kind.ASPHALT], "Open ground is grass, dirt, gravel or another road")
 	var steep := Vector3(1, 1, 0).normalized()
-	check(FootstepSurface.ground(field, frame.origin + frame.basis.x * 80.0, steep) != Kind.GRASS, "Steep ground is bare earth, not grass")
+	var off_road: Vector3 = on_road.call(frame.origin + frame.basis.x * 80.0)
+	check(FootstepSurface.ground(field, off_road, steep) != Kind.GRASS, "Steep ground is bare earth, not grass")
 	chunk.free()
 
 

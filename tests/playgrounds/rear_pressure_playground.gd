@@ -17,8 +17,7 @@ func _ready() -> void:
 	generator = world.get_node("WorldGenerator")
 	generator.world_seed = 42
 	generator.profile = generator.profile.duplicate()
-	generator.profile.chunks_ahead = 0
-	generator.profile.chunks_behind = 1
+	generator.profile.stream_radius = 1
 	add_child(world)
 	player = world.get_node("Player")
 	observer = Camera3D.new()

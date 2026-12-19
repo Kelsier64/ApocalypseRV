@@ -1,5 +1,6 @@
 extends "res://world/world_base.gd"
 ## Visual QA using the real main scene, terrain, station and wheel physics.
+const OPEN_SITES = preload("res://tests/support/open_sites.gd")
 var site: Dictionary
 var observer: Camera3D
 var status: Label
@@ -12,19 +13,16 @@ func _enter_tree() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): world_seed = arg.trim_prefix("--seed=").to_int()
 	var field := WorldField.new(world_seed, profile)
-	for index in range(1, 601, 3):
-		site = field.stop(index)
-		if not site.is_empty(): break
+	site = OPEN_SITES.by_definition(field, "orbit_plaza", 0, 30)
 	if site.is_empty():
-		push_error("No Orbit plaza scheduled for this seed")
+		push_error("No seeded Orbit plaza near the opening")
 		get_tree().quit(1)
 		return
 	$WorldGenerator.world_seed = world_seed
 	$WorldGenerator.profile = profile
-	var band := floori(float(site.s) / 150)
-	for index in range(band - 2, band + 4): $WorldGenerator.restore_keys.append(Vector2i(0, index))
+	$WorldGenerator.restore_keys.assign(ChunkLayout.new().covering(site.bounds.grow(60.0), profile))
 	$Player.transform = site.building * Transform3D(Basis.IDENTITY, Vector3(0, 0.3, 21))
-	$NewRv/Chassis.transform = field.road_frame(float(site.s) - 35)
+	$NewRv/Chassis.transform = OPEN_SITES.approach(field, site, 35.0)
 	$NewRv/Chassis.position.y += 1.8
 
 func _ready() -> void:
@@ -105,9 +103,7 @@ func _drive() -> void:
 	$NewRv/Chassis/DriverSeat.interact_hold($Player)
 	observer.make_current()
 	var points: Array[Vector3] = []
-	for p in [Vector3(8,0,14), Vector3(23,0,3), Vector3(33,0,-4)]:
-		p.x *= float(site.side)
-		points.append(site.road * p)
+	for depth in [20.0, 8.0, 0.0]: points.append(_site_point(depth))
 	var leg := 0
 	for frame in range(2400):
 		var target := points[leg]
@@ -129,7 +125,14 @@ func _drive() -> void:
 	for frame in range(120): await get_tree().physics_frame
 	$NewRv/Chassis/DriverSeat.exit_seat()
 	driving = false
-	status.text = ("PASS: highway to station parking using real wheels" if leg == points.size() else "FAIL: parking route blocked") + "\nF3 walk and explore / E loot / F2 overview / F7 capture"
+	status.text = ("PASS: road to station parking using real wheels" if leg == points.size() else "FAIL: parking route blocked") + "\nF3 walk and explore / E loot / F2 overview / F7 capture"
 	print(status.text)
 	if site.definition_id == "orbit_plaza" and "--quit-after-replay" in OS.get_cmdline_user_args():
 		get_tree().quit(0 if leg == points.size() else 1)
+
+## A ground point `depth` metres out from the site's parking spot, on the axis
+## the RV approaches along.
+func _site_point(depth: float) -> Vector3:
+	var plan: SitePlan = site.plan
+	var point := plan.parking + plan.front * depth
+	return Vector3(point.x, $WorldGenerator.field.height_at(point.x, point.y), point.y)

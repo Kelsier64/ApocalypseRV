@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run with --headless --max-fps 120 --script scripts/benchmark_dynamic_cleanup.gd.
-## Seed 42, one loaded band, three windows of 120 ticks per distance.
+## Seed 42, a 3 × 3 tile window around tile (0, band), three windows of 120 ticks per distance.
 const GENERATOR := preload("res://world/world_generator.gd")
 const PLAYER := preload("res://player/player.tscn")
 const LOOSE := preload("res://props/scrap.tscn")
@@ -22,7 +22,7 @@ func run() -> void:
 	root.add_child(world)
 	current_scene = world
 	anchor = Node3D.new()
-	# Keep the synthetic anchor outside POI bounds so no site pins extra bands.
+	# Keep the synthetic anchor outside POI bounds so no site pins extra tiles.
 	anchor.position = Vector3(0, 1000, -75)
 	world.add_child(anchor)
 	generator = GENERATOR.new()
@@ -30,8 +30,7 @@ func run() -> void:
 	generator.world_seed = 42
 	generator.player = anchor
 	generator.profile = WorldProfile.new()
-	generator.profile.chunks_ahead = 0
-	generator.profile.chunks_behind = 0
+	generator.profile.stream_radius = 1
 	generator.restoring_entities = true # Suppress unrelated generated actors.
 	generator.restore_keys.append(Vector2i(0, 0))
 	world.add_child(generator)

@@ -118,11 +118,11 @@ func _run() -> void:
 	scrapper.confirm_placement(records[0].transform, shelf)
 	var streamer := StreamingFixture.new()
 	world.add_child(streamer)
-	# The upper Item sits in a different band. Retirement must still capture
+	# The upper Item sits in a different tile. Retirement must still capture
 	# both Items before releasing the support that owns the chain.
 	scrapper.global_position.z -= streamer.profile.chunk_length
 	container.move_child(shelf, 0)
-	streamer._despawn_entities_behind(Vector3.FORWARD * (streamer.profile.chunks_behind + 3) * streamer.profile.chunk_length)
+	streamer._despawn_entities_behind(Vector3.FORWARD * 10.0 * streamer.profile.chunk_length)
 	check(streamer.dormant_items.size() == 1 and streamer.dormant_items[Vector2i.ZERO].size() == 2 and container.get_child_count() == 0, "Outdoor retirement snapshots complete chain before freeing actors")
 	check(ItemState.unique_ids({"dormant_items": streamer.dormant_items}, {}), "Dormant outdoor ledger has unique item ownership")
 	streamer.restore_dormant_items(Vector2i.ZERO)
@@ -142,8 +142,21 @@ func _run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 
+## The first walk-in site that lies inside its owning tile, searched outward
+## from the origin so the fixture stays close to the opening.
+static func _single_tile_walk_in(field: WorldField) -> Dictionary:
+	for radius in range(1, 9):
+		for x in range(-radius, radius + 1):
+			for y in range(-radius, radius + 1):
+				if maxi(absi(x), absi(y)) != radius: continue
+				var key := Vector2i(x, y)
+				for site in field.locations.spawns(key, true):
+					if site.kind == "walk_in" and site.id != field.opening.id and field.tiles.covering(site.bounds, field.profile) == [key]: return site
+	return {}
+
+
 func _exercise_ground_dormancy(world: Node3D, streamer: Node3D) -> void:
-	var band := 1
+	var key := Vector2i(0, 1)
 	var field := WorldField.new(42, streamer.profile)
 	var container := WorldEntities.get_container(world)
 	var ids: Array[String] = []
@@ -151,9 +164,9 @@ func _exercise_ground_dormancy(world: Node3D, streamer: Node3D) -> void:
 		var chunk := ChunkGenerator.new()
 		chunk.name = "GroundFixture"
 		chunk.field = field
-		chunk.band = band
+		chunk.key = key
 		streamer.add_child(chunk)
-		await chunk._build_ground(false)
+		await chunk._build_ground(false, ChunkGenerator._sample_ground(field, field.tiles.rect(key, field.profile), []))
 		chunk.navigation_ready = true
 		# Keep the same anchor name across both incarnations of the ground.
 		var ground := chunk.get_node("Ground").get_child(0) as StaticBody3D
@@ -165,14 +178,14 @@ func _exercise_ground_dormancy(world: Node3D, streamer: Node3D) -> void:
 			var restored := {}
 			for item: Item in container.get_children():
 				if item.persistent_id in ids: restored[item.persistent_id] = item
-			check(restored.size() == 2 and streamer.dormant_items.is_empty(), "The ground's nonzero band restores both Items")
+			check(restored.size() == 2 and streamer.dormant_items.is_empty(), "The ground's nonzero tile restores both Items")
 			if restored.size() == 2:
 				check(restored[ids[0]].mount_support == ground and restored[ids[1]].mount_support == restored[ids[0]],
 					"Ground support and the stacked Item survive a streaming round trip")
 		else:
 			var support: Node3D = ground
 			for offset: float in [0.5, 1.5]:
-				var point := Vector3(50.0, 0.0, -(band + 0.5) * field.profile.chunk_length)
+				var point := Vector3(50.0, 0.0, -(key.y + 0.5) * field.profile.chunk_length)
 				point.y = field.height_at(point.x, point.z) + offset
 				var item := preload("res://props/scrap.tscn").instantiate() as Item
 				container.add_child(item)
@@ -180,7 +193,7 @@ func _exercise_ground_dormancy(world: Node3D, streamer: Node3D) -> void:
 				ids.append(item.persistent_id)
 				support = item
 			streamer.retire_chunk(entry)
-			check(streamer.dormant_items.get(Vector2i(0, band), []).size() == 2, "The band's terrain origin does not send its mounted Items to band zero")
+			check(streamer.dormant_items.get(key, []).size() == 2, "The tile's terrain origin does not send its mounted Items to tile zero")
 			await process_frame
 
 
@@ -189,11 +202,14 @@ func _exercise_walk_in_dormancy(world: Node3D, streamer: Node3D) -> void:
 	streamer.giant_navigation_map = NavigationServer3D.map_create()
 	NavigationServer3D.map_set_cell_size(streamer.giant_navigation_map, 0.275)
 	NavigationServer3D.map_set_active(streamer.giant_navigation_map, true)
-	var site: Dictionary = streamer.field.stop(1)
-	var band := floori(float(site.s) / streamer.profile.chunk_length)
+	var site := _single_tile_walk_in(streamer.field)
+	if site.is_empty():
+		check(false, "Seed 42 has a walk-in site inside one tile near the origin")
+		return
+	var key: Vector2i = streamer.layout.at(site.building.origin, streamer.profile)
 	var container := WorldEntities.get_container(world)
-	await streamer._spawn_chunk(Vector2i(0, band))
-	var entry: Dictionary = streamer.active_chunks.filter(func(candidate): return candidate.key == Vector2i(0, band))[0]
+	await streamer._spawn_chunk(key)
+	var entry: Dictionary = streamer.active_chunks.filter(func(candidate): return candidate.key == key)[0]
 	var chunk: ChunkGenerator = entry.node
 	var ground := chunk.get_node("Ground").get_child(0) as StaticBody3D
 	var mounted := preload("res://props/scrap.tscn").instantiate() as Item
@@ -208,8 +224,8 @@ func _exercise_walk_in_dormancy(world: Node3D, streamer: Node3D) -> void:
 	streamer.retire_chunk(entry)
 	check(not streamer.outdoor_sites[site.id].loaded and not is_instance_valid(mounted), "Walk-in retirement stores the mounted Item")
 	await process_frame
-	await streamer._spawn_chunk(Vector2i(0, band))
-	var revisited: ChunkGenerator = streamer.active_chunks.filter(func(candidate): return candidate.key == Vector2i(0, band))[0].node
+	await streamer._spawn_chunk(key)
+	var revisited: ChunkGenerator = streamer.active_chunks.filter(func(candidate): return candidate.key == key)[0].node
 	var new_ground := revisited.get_node("Ground").get_child(0) as StaticBody3D
 	var restored: Item
 	for actor in container.get_children():
@@ -219,24 +235,59 @@ func _exercise_walk_in_dormancy(world: Node3D, streamer: Node3D) -> void:
 	check(await wait.navigation_ready(self, [revisited]), "Revisited walk-in publishes navigation")
 
 
+## A seeded salvage shed moved onto a tile corner, so a bulky roll's floor
+## needs a neighbouring tile. Returns the site and the tiles it waits for.
+func _seam_salvage_site(world: Node3D) -> Dictionary:
+	var field := WorldField.new(42)
+	var layout := ChunkLayout.new()
+	for radius in range(1, 24):
+		for x in range(-radius, radius + 1):
+			for y in range(-radius, radius + 1):
+				if maxi(absi(x), absi(y)) != radius: continue
+				for candidate in field.locations.spawns(Vector2i(x, y), true):
+					if candidate.kind != "walk_in" or not (str(candidate.definition_id).begins_with("roadside_shed") or str(candidate.definition_id).begins_with("roadside_cargo")): continue
+					# Keep the seeded position so the terrain under the floor stays
+					# reserved; only sheds that already straddle a seam qualify.
+					var site: Dictionary = candidate
+					var probe := ChunkGenerator.new()
+					probe.field = field
+					probe.key = layout.at(site.building.origin, field.profile)
+					world.add_child(probe)
+					probe._build_site(site, POISpawner.new(), false)
+					var required: Array = probe.walk_in_support_keys.get(site.id, [])
+					var owner := probe.key
+					probe.free()
+					if not required.is_empty(): return {"site": site, "owner": owner, "required": required}
+	return {}
+
+
 func _exercise_cross_seam_salvage(world: Node3D) -> void:
 	var first_pose := Transform3D.IDENTITY
 	var cargo_scene := preload("res://props/scavenge_loot/circuit_board_rack.tscn")
+	var fixture := _seam_salvage_site(world)
+	if fixture.is_empty():
+		check(false, "A seeded salvage shed or cargo site straddling a tile seam needs a neighbouring floor")
+		return
+	var site: Dictionary = fixture.site
+	var owner: Vector2i = fixture.owner
+	var neighbours: Array[Vector2i] = []
+	neighbours.assign(fixture.required)
 	for owner_first: bool in [true, false]:
 		var streamer := StreamingFixture.new()
 		world.add_child(streamer)
 		streamer.set_meta("entity_domain", true)
 		streamer.field = WorldField.new(42, streamer.profile)
-		var site: Dictionary = streamer.field.minor_site(8)
-		var owner := floori(float(site.s) / streamer.profile.chunk_length)
-		var neighbour := owner - 1
 		var container := WorldEntities.get_container(streamer)
-		for index: int in ([owner, neighbour] if owner_first else [neighbour, owner]):
+		var order: Array[Vector2i] = []
+		if owner_first: order.append(owner)
+		order.append_array(neighbours)
+		if not owner_first: order.append(owner)
+		for index: Vector2i in order:
 			var chunk := ChunkGenerator.new()
 			chunk.field = streamer.field
-			chunk.band = index
+			chunk.key = index
 			streamer.add_child(chunk)
-			await chunk._build_ground(false)
+			await chunk._build_ground(false, ChunkGenerator._sample_ground(streamer.field, streamer.field.tiles.rect(index, streamer.profile), []))
 			if index == owner:
 				var building := chunk._build_site(site, POISpawner.new())
 				var marker := building.get_node("LootSpawns/Supply0") as PoiLootPoint
