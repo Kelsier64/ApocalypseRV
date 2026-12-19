@@ -90,6 +90,7 @@ Route each piece of work by this table. The first row that fits wins; it overrid
 | Images: reference images, textures, concept art, icons | agy |
 
 - **Discuss, then offer once.** Settle a task with the user first. Then ask who does it with one `AskUserQuestion` card, recommendation first, and wait. When the task is also a large change (see Git), put "worktree + PR or `main`" on the same card as a second question. Skip any question the user already answered in this request. One answer covers that task and its follow-up runs.
+- **A new task gets a new session.** Send a running or finished session only questions and corrections about its own task. Unrelated work, such as a fix found while reviewing its PR, goes to a fresh session, on that PR's branch when it lands there.
 - **Codex is paused.** The user stopped Codex delegation, and `.claude/settings.json` denies `Skill(codex)`. Do not offer Codex or run `codex-task.py`. When the user turns it back on, remove the deny rule and route settled, self-contained tasks to Codex through the `codex` skill again.
 - **agy** (Antigravity CLI, Gemini) generates images, which Claude and local ComfyUI cannot. Use it for anything else (a review, a second opinion) only when the user names agy or Gemini. Run it in an empty folder outside the repo and read the result before use; [reference images](.claude/skills/comfyui-image-to-3d/SKILL.md#1-reference-image) has the tested call and checks.
 
