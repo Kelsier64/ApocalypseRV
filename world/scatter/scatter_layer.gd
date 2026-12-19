@@ -16,8 +16,6 @@ enum Pattern {
 @export var per_row := 1
 ## Acceptance chance before landform and cluster weights.
 @export_range(0.0, 1.0) var density := 0.5
-## Multiplier per landform: meadow, cliff, wetland, ridge, canyon, basin.
-@export var landforms := PackedFloat32Array([1, 1, 1, 1, 1, 1])
 ## 0 spreads evenly; 1 follows the cluster noise completely.
 @export_range(0.0, 1.0) var cluster := 0.0
 ## Shifts the cluster noise so unrelated layers do not pile onto the same spots.
@@ -57,6 +55,5 @@ static func make(layer_id: StringName, values: Dictionary) -> ScatterLayer:
 	for key: String in values:
 		assert(key in layer, "Unknown scatter layer property: " + key)
 		if key == "variants": layer.variants.assign(values[key])
-		elif key == "landforms": layer.landforms = PackedFloat32Array(values[key])
 		else: layer.set(key, values[key])
 	return layer

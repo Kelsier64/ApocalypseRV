@@ -153,7 +153,12 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 		"body": player.body_state.capture(), "survival": survival}}
 	data["outdoor_sites"] = generator.outdoor_sites.duplicate(true)
 	data["dormant_items"] = generator.dormant_items.duplicate(true)
-	data["destroyed_trees"] = generator.destroyed_trees.duplicate()
+	# Forest trees grow back on load; F9 clears those under restored bodies.
+	# Shrubs and roadside signs keep their destruction.
+	var ledger := {}
+	for id: String in generator.destroyed_trees:
+		if not id.begins_with("forest:"): ledger[id] = true
+	data["destroyed_trees"] = ledger
 	data["generated_keys"] = generator.generated_keys.duplicate()
 	data["generated_giant_segments"] = generator.generated_giant_segments.duplicate()
 	var pressure := world.get_node_or_null("DeviationPressure")
@@ -412,11 +417,22 @@ func prepare_world(world: Node) -> void:
 	world.get_node("WorldGenerator").restoring_entities = true
 	world.get_node("WorldGenerator").outdoor_sites = pending.outdoor_sites.duplicate(true)
 	world.get_node("WorldGenerator").dormant_items = pending.dormant_items.duplicate(true)
-	world.get_node("WorldGenerator").destroyed_trees = pending.destroyed_trees.duplicate()
+	var ledger: Dictionary = pending.destroyed_trees.duplicate()
+	_clear_trees(pending, profile, ledger)
+	world.get_node("WorldGenerator").destroyed_trees = ledger
 	world.get_node("WorldGenerator").generated_keys.assign(pending.generated_keys)
 	world.get_node("WorldGenerator").generated_giant_segments.assign(pending.generated_giant_segments)
 	var pressure := world.get_node_or_null("DeviationPressure")
 	if pressure != null: pressure.restore(pending.route_pressure)
+
+## Clears forest trees whose trunks would stand inside the restored player or
+## any saved vehicle, including vehicles outside the initial load range.
+static func _clear_trees(data: Dictionary, profile: WorldProfile, ledger: Dictionary) -> void:
+	var boxes: Array = [[data.player.transform.translated_local(ForestStands.PLAYER_CENTRE), ForestStands.PLAYER_EXTENTS]]
+	for vehicle: Dictionary in data.vehicles:
+		var pose: Transform3D = vehicle.transform
+		boxes.append([pose.translated_local(ForestStands.VEHICLE_CENTRE), ForestStands.VEHICLE_EXTENTS])
+	ForestStands.clear_under(WorldField.new(data.seed, profile), ledger, boxes)
 
 func restore_world(world: Node) -> Dictionary:
 	if pending.is_empty(): return {"ok": true}

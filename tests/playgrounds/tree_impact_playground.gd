@@ -41,12 +41,12 @@ func _ready() -> void:
 	add_child(environment)
 	chunk = ChunkGenerator.new()
 	chunk.field = WorldField.new(42)
-	var planned: Array[Dictionary] = [{"point": Vector3(0, 0, -35), "height": 14.0, "width": 3.0, "angle": 0.0, "mesh_kind": 0}, {"point": Vector3(10, 0, -35), "height": 15.0, "width": 3.0, "angle": 0.5, "mesh_kind": 0}]
+	var planned: Array[Dictionary] = [ForestStands.simple(Vector3(0, 0, -35), 14.0, 0, 3.0), ForestStands.simple(Vector3(10, 0, -35), 15.0, 0, 3.0)]
 	if chain_mode:
 		planned.clear()
 		for row in range(8):
 			for x in [-0.8, 0.8]:
-				planned.append({"point": Vector3(x, 0, -13.0 - row * 6.0), "height": 14.0, "width": 3.0, "angle": 0.0, "mesh_kind": 0})
+				planned.append(ForestStands.simple(Vector3(x, 0, -13.0 - row * 6.0), 14.0, 0, 3.0))
 	chunk.field.forest_cache = {Vector2i.ZERO: planned}
 	add_child(chunk)
 	await ForestScenery.build_trees(chunk, planned, false)

@@ -45,7 +45,9 @@ static func build_trees(chunk: ChunkGenerator, planned: Array[Dictionary], gradu
 	chunk.add_child(body)
 
 static func _trunks(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: bool) -> ForestTrunks:
-	var tree_poses: Array = [[], [], [], [], [], [], [], []]
+	# Mesh kind -> poses and colours. Kinds come from BiomeCatalog.mesh_kind.
+	var poses: Dictionary[int, Array] = {}
+	var colors: Dictionary[int, Array] = {}
 	var body := ForestTrunks.new()
 	body.name = "ForestTrunks"
 	for i in range(planned.size()):
@@ -53,34 +55,47 @@ static func _trunks(chunk: ChunkGenerator, planned: Array[Dictionary], gradual: 
 		var tree_id := TreeImpact.forest_id(chunk.key, i)
 		if chunk.field.destroyed_trees.has(tree_id): continue
 		var kind: int = tree.mesh_kind
-		tree_poses[kind].append(Transform3D(Basis(Vector3.UP, tree.angle).scaled(Vector3(tree.width, tree.height, tree.width)), tree.point))
-		body.add_trunk(tree.point, tree.height, tree_id)
+		if not poses.has(kind):
+			poses[kind] = []
+			colors[kind] = []
+		poses[kind].append(tree.pose)
+		colors[kind].append(tree.color)
+		body.add_trunk(tree, tree_id)
 		chunk.decoration_positions.append(tree.point)
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
-	for kind in range(8):
-		body.visuals.merge(batch(chunk, "ForestTree%d" % kind, ForestMeshes.tree(kind), tree_poses[kind], body, ForestMeshes.tree(kind, true)))
+	var kinds := poses.keys()
+	kinds.sort()
+	for kind: int in kinds:
+		body.visuals.merge(batch(chunk, "ForestTree%d" % kind, ForestMeshes.tree(kind), poses[kind], body, ForestMeshes.tree(kind, true), colors[kind]))
 		if gradual and chunk.slice_exhausted(): await chunk._pause()
 	return body
 
-static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array, body: ForestTrunks = null, reduced: Mesh = null) -> Dictionary:
+## Optional colours, one per pose, become MultiMesh instance colours.
+static func batch(parent: Node3D, title: String, mesh: Mesh, poses: Array, body: ForestTrunks = null, reduced: Mesh = null, colors: Array = []) -> Dictionary:
 	var instances := {}
 	if poses.is_empty(): return instances
 	if body == null or reduced == null: reduced = mesh
 	# Cull local cells rather than rendering the whole tile at once.
 	var cells: Dictionary = {}
-	for pose: Transform3D in poses:
+	var tints: Dictionary = {}
+	for i in poses.size():
+		var pose: Transform3D = poses[i]
 		var cell := Vector2i(floori(pose.origin.x / 48.0), floori(pose.origin.z / 48.0))
-		if not cells.has(cell): cells[cell] = []
+		if not cells.has(cell):
+			cells[cell] = []
+			tints[cell] = []
 		cells[cell].append(pose)
+		if not colors.is_empty(): tints[cell].append(colors[i])
 	for cell: Vector2i in cells:
 		var origin := Vector3(cell.x * 48.0 + 24, 0, cell.y * 48.0 + 24)
-		instances.merge(_cell(parent, title, mesh, cells[cell], origin, cell, body, reduced))
+		instances.merge(_cell(parent, title, mesh, cells[cell], origin, cell, body, reduced, tints[cell]))
 	return instances
 
-static func _cell(parent: Node3D, title: String, mesh: Mesh, poses: Array, origin: Vector3, cell: Vector2i, body: ForestTrunks, reduced: Mesh) -> Dictionary:
+static func _cell(parent: Node3D, title: String, mesh: Mesh, poses: Array, origin: Vector3, cell: Vector2i, body: ForestTrunks, reduced: Mesh, colors: Array = []) -> Dictionary:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh
+	multi.use_colors = not colors.is_empty()
 	multi.instance_count = poses.size()
 	var terrain_mist: bool = parent is ChunkGenerator
 	# Neither culling nor the distance test may move when the mesh changes.
@@ -90,6 +105,7 @@ static func _cell(parent: Node3D, title: String, mesh: Mesh, poses: Array, origi
 		var pose: Transform3D = poses[i]
 		pose.origin -= origin
 		multi.set_instance_transform(i, pose)
+		if multi.use_colors: multi.set_instance_color(i, colors[i])
 		if terrain_mist or mesh != reduced:
 			var instance_bounds := pose * mesh_bounds
 			bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
@@ -100,7 +116,7 @@ static func _cell(parent: Node3D, title: String, mesh: Mesh, poses: Array, origi
 	var node := MultiMeshInstance3D.new()
 	node.name = "%s_%d_%d" % [title, cell.x, cell.y]
 	node.position = origin
-	node.set_meta("forest_kind", title.right(1).to_int())
+	node.set_meta("forest_kind", title.trim_prefix("ForestTree").trim_prefix("ForestBrush").to_int())
 	node.multimesh = multi
 	if title.begins_with("ForestBrush"):
 		# Trunks, canopy and terrain provide the large shadows; small undergrowth

@@ -87,7 +87,7 @@ func _build_road() -> void:
 	rng.seed = 2026112
 	for index in 260:
 		var tree := MeshInstance3D.new()
-		tree.mesh = ForestMeshes.tree(index % 6)
+		tree.mesh = ForestMeshes.tree(ForestMeshes.sample_kind(index))
 		tree.position = Vector3(rng.randf_range(10, 140) * (-1 if index % 2 else 1), 0, rng.randf_range(ROAD_END, ROAD_START))
 		tree.scale = Vector3(3.1, rng.randf_range(13, 21), 3.1)
 		tree.rotation.y = rng.randf_range(-PI, PI)

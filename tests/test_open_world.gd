@@ -1072,9 +1072,11 @@ func _drive(destination: Vector2) -> void:
 		var view := preload("res://tests/support/terrain_sightlines.gd").measure(stream, eye)
 		check(view.median_m > 0 and view.median_m < stream.visibility and view.p90_m >= view.median_m,
 			"Terrain and foliage limit the view from the cab before the mist cutoff")
-	stage._boundaries(true)
-	check(stream.active_chunks.all(func(entry): return entry.node.get_node("Ground").material_overlay != null), "Boundary view covers all active squares")
-	stage._boundaries(false)
+	for flag in ["show_tiles", "show_biomes", "show_stands"]:
+		stage._show(true, flag)
+		check(stream.active_chunks.all(func(entry): return entry.node.get_node("Ground").material_overlay != null), "Boundary view %s covers all active squares" % flag)
+		stage._show(false, flag)
+	check(stream.active_chunks.all(func(entry): return entry.node.get_node("Ground").material_overlay == null), "Boundary views turn off")
 	var receiver := rv.get_node("SurveyAntenna") as SurveyAntenna
 	if destination == GridPreview.OPEN_START:
 		# The parked sweep already covers the drive. Start with unknown terrain

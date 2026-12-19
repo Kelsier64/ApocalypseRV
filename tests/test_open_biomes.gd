@@ -1,0 +1,361 @@
+extends SceneTree
+## Biome patches, the environment field and their readers (world generation
+## stage 6); forest stands, tree records and checkpoint clearance (stage 7).
+var failures: Array[String] = []
+
+func _init() -> void:
+	run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok and not message in failures: failures.append(message)
+
+func run() -> void:
+	_catalog()
+	_environment()
+	for seed_value in [42, 137]: _reproducible(seed_value)
+	_bounded()
+	_shares()
+	_natives()
+	_boundary()
+	_readers()
+	_stands()
+	_trees()
+	_clearance()
+	for failure in failures: push_error("FAIL: " + failure)
+	if failures.is_empty(): print("PASS: biome patches, boundaries, environment field, readers and forest stands")
+	quit(0 if failures.is_empty() else 1)
+
+func _catalog() -> void:
+	var list := BiomeCatalog.biomes()
+	for kind in TerrainLandforms.KINDS.size():
+		check(list[kind].native_landform == kind, "Catalog index %d is the native biome of %s" % [kind, TerrainLandforms.KINDS[kind]])
+	var sand := BiomeCatalog.index_of(&"sand_deadwood")
+	check(sand >= TerrainLandforms.KINDS.size() and list[sand].native_landform == -1, "Sand deadwood is an alternative biome")
+	var hosts: Array[int] = []
+	for kind in TerrainLandforms.KINDS.size():
+		if sand in BiomeCatalog.alternatives(kind): hosts.append(kind)
+	check(hosts == [0, 5], "Sand deadwood replaces only meadow and forest basin")
+	check(not list[sand].opening, "Sand deadwood stays out of the opening region")
+	for biome in list:
+		check(biome.species.size() == biome.species_weights.size() and biome.species.size() == biome.health.size(), "%s has one weight and health split per species" % biome.id)
+		for split in biome.health: check(split.size() == TerrainLandforms.KINDS.size(), "%s health splits name every state" % biome.id)
+
+func _environment() -> void:
+	var field := WorldField.new(42)
+	var other := WorldField.new(42)
+	var sum_ok := true
+	var same := true
+	var sand := 0.0
+	for i in range(-60, 61):
+		var p := Vector2(i * 173.0, i * -97.0)
+		var a := field.environment.sample(p)
+		var b := other.environment.sample(p)
+		var total := 0.0
+		for w in a.soil: total += w
+		sum_ok = sum_ok and is_equal_approx(total, 1.0) and a.humidity >= 0.0 and a.humidity <= 1.0
+		same = same and a.soil == b.soil and a.humidity == b.humidity and a.disturbance == b.disturbance
+		sand = maxf(sand, a.soil[EnvironmentField.Soil.SAND])
+	check(sum_ok, "Soil weights form a convex blend and humidity stays in range")
+	check(same, "The environment field is a pure function of seed and position")
+	check(sand > 0.3, "Dry ground reaches sandy soil")
+
+## Patch choices and boundary weights do not depend on query order or cache state.
+func _reproducible(seed_value: int) -> void:
+	var points: Array[Vector2] = []
+	for j in range(-12, 13):
+		for i in range(-12, 13):
+			points.append(Vector2(i * 233.0 - 41.0, j * -211.0 + 17.0))
+	var forward := WorldField.new(seed_value)
+	var backward := WorldField.new(seed_value)
+	var evicted := WorldField.new(seed_value)
+	var first: Array = []
+	for p in points: first.append(forward.biomes.at(p))
+	var reversed: Array = []
+	for index in range(points.size() - 1, -1, -1): reversed.push_front(backward.biomes.at(points[index]))
+	# Fill both caches past their limits, then query again.
+	for i in BiomeMap.CACHE_LIMIT + 40: evicted.biomes.choices(Vector2i(4000 + i, -3000))
+	var mismatch := 0
+	for index in points.size():
+		var again := evicted.biomes.at(points[index])
+		for other: BiomeMap.BiomeBlend in [reversed[index], again]:
+			if other.ids != first[index].ids or other.weights != first[index].weights: mismatch += 1
+	check(mismatch == 0, "Seed %d boundaries reproduce in reverse order and after cache eviction" % seed_value)
+	var profile := WorldProfile.new()
+	profile.region_size += 300
+	var resized := WorldField.new(seed_value, profile)
+	var moved := 0
+	for p in points:
+		if maxf(absf(p.x), absf(p.y)) < 1000.0: continue
+		var a := forward.biomes.at(p)
+		var b := resized.biomes.at(p)
+		if a.ids != b.ids or a.weights != b.weights: moved += 1
+	check(moved == 0, "Seed %d biome patches do not move with the access grid" % seed_value)
+
+## One cold patch reads its neighbours' choices only through three parity levels.
+func _bounded() -> void:
+	for level_cell: Vector2i in [Vector2i(1, 1), Vector2i(-7, 3), Vector2i(10, -4)]:
+		var map := WorldField.new(42).biomes
+		map.choices(level_cell)
+		check(map._choices.size() <= 25, "A patch at %s resolves within a bounded neighbourhood (%d)" % [level_cell, map._choices.size()])
+	var map := WorldField.new(42).biomes
+	for cell: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		check(BiomeMap.parity(cell) == cell.x + 2 * cell.y, "Parity classes cover one 2 x 2 block")
+	for y in range(-6, 7):
+		for x in range(-6, 7):
+			var cell := Vector2i(x, y)
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if dx == 0 and dy == 0: continue
+					check(BiomeMap.parity(cell + Vector2i(dx, dy)) != BiomeMap.parity(cell), "Touching patches never share a parity class")
+	check(map.choices(Vector2i.ZERO).size() == TerrainLandforms.KINDS.size(), "A patch chooses for every landform")
+
+func _shares() -> void:
+	var sand := BiomeCatalog.index_of(&"sand_deadwood")
+	var hits := 0
+	var total := 0
+	var repeats := 0
+	var pairs := 0
+	for seed_value in [42, 137, 7, 2024]:
+		var map := WorldField.new(seed_value).biomes
+		for y in range(-14, 15):
+			for x in range(-14, 15):
+				var cell := Vector2i(x, y)
+				var choice := map.choices(cell)
+				if map.site(cell).length() <= BiomeMap.OPENING_CLEAR:
+					check(choice[0] == 0 and choice[5] == 5, "Patches near the opening keep native biomes")
+					continue
+				for kind in [0, 5]:
+					total += 1
+					if choice[kind] == sand: hits += 1
+				for kind in [1, 2, 3, 4]: check(choice[kind] == kind, "Wetland, ridge, cliff and canyon keep their native biome")
+				var right := map.choices(cell + Vector2i.RIGHT)
+				pairs += 1
+				if right[5] == sand and choice[5] == sand: repeats += 1
+	var share := float(hits) / total
+	print("BIOME_SHARE sand=%.3f sand_pairs=%.3f" % [share, float(repeats) / pairs])
+	check(share > 0.15 and share < 0.27, "Sand deadwood covers about a fifth of meadow and basin patches (%.3f)" % share)
+	check(float(repeats) / pairs < share * share * 1.2, "Neighbouring patches rarely repeat the alternative")
+	var field := WorldField.new(42)
+	var half := field.profile.region_size * 0.5
+	var leaked := 0.0
+	for j in range(-20, 21):
+		for i in range(-20, 21):
+			var p := Vector2(i, j) * (half - BiomeMap.OPENING_FADE) / 20.0
+			leaked = maxf(leaked, field.biomes.at(p).total(sand))
+	check(leaked == 0.0, "No sand deadwood inside the opening region")
+
+## Without a substituted patch a native reproduces its landform's former tables.
+func _natives() -> void:
+	var field := WorldField.new(42)
+	var compared := 0
+	for i in range(-200, 201):
+		var p := Vector2(i * 61.0, i * 37.0 - 900.0)
+		var mix := field.regions.blend(p)
+		var biome := field.biomes.at(p, mix)
+		if biome.total(BiomeCatalog.index_of(&"sand_deadwood")) > 0.0: continue
+		compared += 1
+		check(is_equal_approx(biome.amount(&"moisture"), mix.amount(TerrainLandforms.MOISTURE)), "Native biomes carry landform moisture")
+		check(is_equal_approx(biome.amount(&"rock"), mix.amount(TerrainLandforms.ROCK_EXPOSURE)), "Native biomes carry landform rock exposure")
+		for roll in [0.03, 0.31, 0.58, 0.97]:
+			check(biome.pick(roll) == mix.pick(roll), "Native biome rolls follow the landform rolls")
+	check(compared > 300, "Enough native samples to compare")
+
+## Both sides of a boundary read the same weights; the blend band stays narrow.
+func _boundary() -> void:
+	var field := WorldField.new(42)
+	var sand := BiomeCatalog.index_of(&"sand_deadwood")
+	var found := 0
+	var widths: Array[float] = []
+	for j in range(-60, 61):
+		for i in range(-60, 61):
+			var p := Vector2(i * 47.0, j * 47.0)
+			var share := field.biomes.at(p).total(sand)
+			if share > 0.05 and share < 0.95: found += 1
+			var patches: Dictionary = field.biomes.patches(p)
+			if patches.cells.size() != 2 or widths.size() >= 12: continue
+			var cell: Vector2i = patches.cells[0]
+			var weight := func(q: Vector2) -> float:
+				var near: Dictionary = field.biomes.patches(q)
+				var index: int = near.cells.find(cell)
+				return 0.0 if index < 0 else near.weights[index]
+			var step := Vector2(weight.call(p + Vector2.RIGHT) - weight.call(p + Vector2.LEFT), weight.call(p + Vector2.DOWN) - weight.call(p + Vector2.UP))
+			if step.length() < 0.0001: continue
+			step = step.normalized()
+			var low := p
+			var high := p
+			while weight.call(low) > 0.0 and low.distance_to(p) < 400.0: low -= step
+			while weight.call(high) < 1.0 and high.distance_to(p) < 400.0: high += step
+			widths.append(low.distance_to(high))
+	check(found > 0, "Seed 42 has a sand deadwood boundary near the opening")
+	check(widths.size() >= 12, "Enough patch boundaries sampled")
+	for width in widths:
+		check(width < BiomeMap.BLEND * 2.0 * 2.5, "A boundary blends within a narrow band (%.1f m)" % width)
+	# Continuous: weights change by little over half a metre anywhere.
+	var jump := 0.0
+	for i in range(-400, 401):
+		var p := Vector2(i * 9.7, 1830.0 - i * 4.1)
+		jump = maxf(jump, absf(field.biomes.at(p).total(sand) - field.biomes.at(p + Vector2(0.5, 0)).total(sand)))
+	check(jump < 0.05, "Boundary weights are continuous (%.3f per 0.5 m)" % jump)
+
+## Ground colour, shader weights, scatter and features read the biome blend.
+func _readers() -> void:
+	var field := WorldField.new(42)
+	var sand := BiomeCatalog.index_of(&"sand_deadwood")
+	var inside := Vector2.INF
+	for j in range(-80, 81):
+		for i in range(-80, 81):
+			var p := Vector2(i * 53.0, j * 53.0)
+			if field.biomes.at(p).total(sand) == 1.0 and not is_finite(field.terrain(p).water_height):
+				inside = p
+				break
+		if inside.is_finite(): break
+	check(inside.is_finite(), "Seed 42 has pure sand deadwood ground")
+	if not inside.is_finite(): return
+	var sample := field.surface(inside.x, inside.y)
+	var weights := field.surface_weights(sample)
+	check(is_equal_approx(weights.y, BiomeCatalog.biomes()[sand].moisture), "Sand ground reports its own dampness to the shader")
+	var tint := field.ground_tint(inside, sample, 0.0)
+	var bare := sample.duplicate()
+	bare.erase("biome")
+	check(tint.is_equal_approx(field.ground_tint(inside, bare, 0.0)), "A sample without a cached biome paints the same ground colour")
+	var paint := field.soil_paint(inside, sample.biome)
+	check(paint.a > 0.5 and tint.r > tint.b * 1.12, "Sand deadwood paints pale sandy ground")
+	var key := field.tiles.at(Vector3(inside.x, 0, inside.y), field.profile)
+	var plan := ChunkGenerator.plan(field, key)
+	var grass := 0
+	var drift := 0
+	for layer: StringName in plan.scatter:
+		for item: Dictionary in plan.scatter[layer]:
+			var at := Vector2(item.pose.origin.x, item.pose.origin.z)
+			if field.biomes.at(at).total(sand) < 1.0: continue
+			if layer in [&"grass", &"fern", &"tall_grass", &"reed"]: grass += 1
+			if layer in [&"drift_log", &"dry_tuft", &"sand_mound"]: drift += 1
+	check(grass == 0, "Sand deadwood grows no ordinary grass, fern or reed")
+	check(drift > 0, "Sand deadwood grows its own scatter")
+
+## Compact identity of a planned tile, for order and reproducibility checks.
+static func _signature(trees: Array[Dictionary]) -> Array:
+	var result := []
+	for tree in trees: result.append([tree.point, tree.mesh_kind, tree.pose, tree.color])
+	return result
+
+func _stands() -> void:
+	var key := Vector2i(-7, -2)
+	var neighbours := ChunkLayout.new().neighbours(key)
+	var forward := WorldField.new(42)
+	var own := _signature(forward.trees(key))
+	for next in neighbours: forward.trees(next)
+	var backward := WorldField.new(42)
+	var later := []
+	for i in range(neighbours.size() - 1, -1, -1): later.append(_signature(backward.trees(neighbours[i])))
+	check(_signature(backward.trees(key)) == own, "A tile plans the same trees whether its neighbours load before or after it")
+	later.reverse()
+	for i in neighbours.size():
+		check(later[i] == _signature(forward.trees(neighbours[i])), "Neighbour %s plans the same trees in either load order" % neighbours[i])
+	check(own.size() > 20, "The mixed-forest test tile holds a forest")
+	# Children of a lattice cell in another tile belong to the tile they root in.
+	var rect := forward.tiles.rect(key, forward.profile)
+	var crossing := 0
+	var seen := {}
+	var duplicates := 0
+	for cell in [key] + neighbours:
+		for tree in forward.trees(cell):
+			if seen.has(tree.point): duplicates += 1
+			seen[tree.point] = true
+			check(forward.tiles.at(tree.point, forward.profile) == cell, "Every tree belongs to the tile of its root")
+			if cell == key and not rect.has_point((Vector2(tree.lattice) + Vector2(0.5, 0.5)) * ForestStands.LATTICE): crossing += 1
+	check(crossing > 0, "Some trees in a tile grow from parent cells in a neighbouring tile")
+	check(duplicates == 0, "No tree is planned by two tiles")
+	# Plans never read the destruction ledger; builders apply it.
+	var ledgered := WorldField.new(42)
+	ledgered.destroyed_trees[TreeImpact.forest_id(key, 0)] = true
+	check(_signature(ledgered.trees(key)) == own, "The destruction ledger does not shift tree indices")
+	forward.forest_cache.clear()
+	check(_signature(forward.trees(key)) == own, "A tile replans identically after its cache is dropped")
+	for biome in BiomeCatalog.biomes():
+		check(BiomeCatalog.meshes(biome).size() <= BiomeCatalog.MAX_MESHES, "%s draws at most %d tree meshes" % [biome.id, BiomeCatalog.MAX_MESHES])
+
+func _trees() -> void:
+	var field := WorldField.new(42)
+	var kinds := {}
+	var leaning := 0
+	var floating := 0
+	var tips := 0
+	var checked := 0
+	var radii := []
+	var sunk_too_far := 0
+	for key: Vector2i in [Vector2i(-7, -2), Vector2i(3, 2), Vector2i(10, -3), Vector2i(6, 6)]:
+		for tree in field.trees(key):
+			kinds[tree.mesh_kind] = true
+			var trunk: Transform3D = tree.trunk
+			var axis := trunk.basis.y.normalized()
+			if axis.angle_to(Vector3.UP) > deg_to_rad(1.0): leaning += 1
+			check(trunk.origin.is_equal_approx(tree.point + trunk.basis.y * 0.5), "A trunk box stands on its tree's root")
+			check(is_equal_approx(trunk.basis.x.length(), tree.radius * 2.0), "A trunk box is as thick as the bole")
+			radii.append(tree.radius)
+			checked += 1
+			# A-10: the root meets the terrain triangle and the downhill buttress
+			# does not float above it.
+			var grid := field._tree_grid(Vector2(tree.point.x, tree.point.z))
+			grid.probe(tree.point.x, tree.point.z)
+			var ground := grid.height
+			var normal := grid.normal
+			if tree.point.y > ground + 0.001: floating += 1
+			var downhill := Vector2(normal.x, normal.z)
+			if downhill.length() > 0.05 and tree.health != TreeSpecies.Health.HALF_BURIED:
+				var tip: Vector2 = Vector2(tree.point.x, tree.point.z) + downhill.normalized() * float(tree.radius) * 1.96
+				var tip_grid := field._tree_grid(tip)
+				# The sink follows the root triangle's slope; a buttress tip over the
+				# next triangle may sit a little above a steeper fold.
+				if tip_grid.probe(tip.x, tip.y):
+					if tree.point.y > tip_grid.height + 0.15: floating += 1
+					elif tree.point.y > tip_grid.height + 0.02: tips += 1
+				if ground - tree.point.y > 1.5: sunk_too_far += 1
+	check(floating == 0 and tips * 20 < checked, "Tree roots and downhill buttresses meet the terrain triangles (A-10)")
+	check(sunk_too_far == 0, "Slope sinking stays shallow")
+	check(leaning > 0, "Some trees lean slightly")
+	check(radii.max() > radii.min() * 1.25, "Trunk collision follows bole thickness rather than a fixed column")
+	check(kinds.size() >= 4, "Several species, variants and health states appear")
+	# Sand deadwood: dead, snapped and half-buried trees, no living canopy.
+	var sand := BiomeCatalog.index_of(&"sand_deadwood")
+	var states := {}
+	var found := 0
+	for x in range(-30, 30):
+		for z in range(-30, 30):
+			if found > 120: break
+			var key := Vector2i(x, z)
+			var centre := field.tiles.rect(key, field.profile).get_center()
+			if field.biomes.at(centre).total(sand) < 0.999: continue
+			for tree in field.trees(key):
+				if field.biomes.at(Vector2(tree.point.x, tree.point.z)).total(sand) < 0.999: continue
+				states[tree.health] = true
+				found += 1
+	check(found > 10, "Sand deadwood grows trees")
+	check(not states.has(TreeSpecies.Health.LIVING), "Sand deadwood has no living canopy")
+	check(states.has(TreeSpecies.Health.DEAD) and states.size() >= 3, "Sand deadwood mixes dead, snapped and half-buried trees")
+
+func _clearance() -> void:
+	var field := WorldField.new(42)
+	var key := Vector2i(-7, -2)
+	var trees := field.trees(key)
+	var target: Dictionary = trees[trees.size() / 2]
+	var root: Vector3 = target.point
+	var ledger := {}
+	var player := Transform3D(Basis.IDENTITY, root + Vector3(0.3, 0.2, 0.0)).translated_local(ForestStands.PLAYER_CENTRE)
+	var added := ForestStands.clear_under(field, ledger, [[player, ForestStands.PLAYER_EXTENTS]])
+	var id := TreeImpact.forest_id(key, trees.size() / 2)
+	check(ledger.has(id) and id in added, "A player restored on a tree spot clears that tree")
+	var far := Transform3D(Basis.IDENTITY, root + Vector3(40, 0, 40))
+	var before := ledger.size()
+	var vehicle := far.translated_local(ForestStands.VEHICLE_CENTRE)
+	ForestStands.clear_under(field, ledger, [[vehicle, ForestStands.VEHICLE_EXTENTS]])
+	for cell in field.tiles.covering(AABB(far.origin - Vector3(16, 0, 16), Vector3(32, 1, 32)), field.profile):
+		var planned := field.trees(cell)
+		for i in planned.size():
+			if ForestStands.trunk_overlaps(planned[i], vehicle, ForestStands.VEHICLE_EXTENTS):
+				check(ledger.has(TreeImpact.forest_id(cell, i)), "Every trunk under a parked vehicle is cleared, in any tile")
+	check(ledger.size() >= before, "Clearing only adds records")
+	var upright := ForestStands.simple(Vector3.ZERO, 12.0)
+	check(ForestStands.trunk_overlaps(upright, Transform3D(Basis.IDENTITY, Vector3(0.0, 11.0, 0.0)), Vector3(0.3, 0.3, 0.3)), "A box at the top of a trunk overlaps it")
+	check(not ForestStands.trunk_overlaps(upright, Transform3D(Basis.IDENTITY, Vector3(0.0, 13.0, 0.0)), Vector3(0.3, 0.3, 0.3)), "A box above a trunk does not overlap it")
+	check(not ForestStands.trunk_overlaps(upright, Transform3D(Basis.IDENTITY, Vector3(2.0, 5.0, 0.0)), Vector3(0.5, 3.0, 0.5)), "A box beside a trunk does not overlap it")

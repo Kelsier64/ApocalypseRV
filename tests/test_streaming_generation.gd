@@ -264,11 +264,13 @@ func _check_opening_profiles() -> void:
 	check(field.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)).size() == reference.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)).size(),
 		"Sandbox uses the production road network")
 
-## A surface sample with its landform blend object replaced by its values.
+## A surface sample with its landform and biome blend objects replaced by their values.
 static func _comparable(sample: Dictionary) -> Dictionary:
 	var result := sample.duplicate()
 	var mix: RegionPlanner.Blend = result.mix
 	result.mix = [mix.kinds, mix.weights]
+	var biome: BiomeMap.BiomeBlend = result.biome
+	result.biome = [biome.ids, biome.weights]
 	return result
 
 func _check_rejected_profiles() -> void:
