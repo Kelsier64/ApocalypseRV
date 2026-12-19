@@ -25,7 +25,29 @@ static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid, brush
 			for column in count:
 				var p := bounds.position + Vector2(column + rng.randf_range(0.08, 0.92), row + rng.randf_range(0.08, 0.92)) * step
 				_consider(field, layer, rng, mask, grid, p.x, p.y, placements, bounds)
+	_root_drifts(field, key, grid, result[&"sand_mound"])
 	return result
+
+## Reuse the mound batches. The drift remains when its tree is knocked
+## down, like the rest of the soil. It never claims collision or an ID.
+static func _root_drifts(field: WorldField, key: Vector2i, grid: TerrainGrid, placements: Array) -> void:
+	for tree in field.trees(key, grid):
+		var point: Vector3 = tree.point
+		var p := Vector2(point.x, point.z)
+		var biome := field.biome_at(p)
+		if biome.scatter(&"sand_mound") <= 0.0: continue
+		var sand := field.soil_at(p, biome).soil[EnvironmentField.Soil.SAND]
+		if tree.health == TreeSpecies.Health.LIVING or sand < 0.5 or not grid.probe(p.x, p.y) or grid.normal.y < 0.86: continue
+		# Meet the protruding trunk even when its foot is buried and tilted.
+		var up: Vector3 = tree.pose.basis.y.normalized()
+		point += up * (tree.bury / up.y)
+		if not grid.probe(point.x, point.z) or grid.wet or grid.reserved: continue
+		point.y = grid.height
+		var wind := Vector3(0.83, 0, 0.56).slide(grid.normal).normalized()
+		var basis := Basis(wind, grid.normal, wind.cross(grid.normal))
+		var size := clampf(tree.radius * 2.5, 0.42, 0.9) * sand
+		var pose := Transform3D(basis.scaled_local(Vector3(size, size, size * 0.65)), point + wind * size * 0.35)
+		placements.append({"pose": pose, "variant": 0, "root": true})
 
 ## A 12 by 12 lattice leaves room in the shrub ledger. Reject wet and
 ## protected cells before fitting other scatters around the woody stems.
@@ -97,7 +119,16 @@ static func _consider(field: WorldField, layer: ScatterLayer, layer_rng: RandomN
 	if roll >= chance * (1.0 + layer.steep_bonus): return
 	var biome := field.biomes.at(Vector2(x, z))
 	if layer.bank_min <= 0.0: chance *= biome.scatter(layer.id)
-	if layer.moisture_min > 0.0: moisture = biome.amount(&"moisture")
+	if chance <= 0.0: return
+	if layer.id in [&"grass", &"tall_grass", &"fern", &"reed", &"dry_tuft", &"sand_mound", &"scree"]:
+		var soil := field.soil_at(Vector2(x, z), biome)
+		var sand := soil.soil[EnvironmentField.Soil.SAND]
+		var gravel := soil.soil[EnvironmentField.Soil.GRAVEL]
+		moisture = lerpf(biome.amount(&"moisture"), soil.humidity, 0.25)
+		match layer.id:
+			&"dry_tuft", &"sand_mound": chance *= smoothstep(0.12, 0.7, sand)
+			&"scree": chance *= lerpf(0.55, 1.0, smoothstep(0.0, 0.25, gravel))
+			_: chance *= (1.0 - smoothstep(0.12, 0.55, sand + gravel + soil.soil[EnvironmentField.Soil.ASH]))
 	if layer.cluster > 0.0:
 		var noise := field.clusters.get_noise_2d(x + layer.cluster_offset.x, z + layer.cluster_offset.y)
 		chance *= lerpf(1.0, clampf((noise + 0.30) * 1.8, 0.0, 1.0), layer.cluster)

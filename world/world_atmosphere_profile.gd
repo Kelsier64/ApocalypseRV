@@ -57,7 +57,7 @@ class_name WorldAtmosphereProfile
 ## share closer; keep dust_end * (1 - this) above WhiteApparition.SPAWN_MIN.
 @export_range(0.0, 0.9, 0.01) var dust_surge_reach := 0.35
 ## Dust colour where no landform is known (flat playgrounds, tests); on terrain
-## the colour comes from TerrainLandforms.DUST_COLORS.
+## the colour comes from Biome.dust_color.
 @export var dust_day_color := Color("a28b6b")
 ## Just enough scattering for headlight and lamp beams; the depth haze does the rest.
 @export_range(0.0, 1.0, 0.0001) var dust_volume_density := 0.008

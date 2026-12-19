@@ -52,6 +52,8 @@ var forest_override := -1.0
 var road_override := -1.0
 ## Place weights at the last sample.
 var forest := 0.0
+var canopy := 0.0
+var deadwood := 0.0
 var road := 0.0
 ## The last sound played and how far from the listener, and the wait to the next.
 var last_sound: StringName = &""
@@ -82,11 +84,11 @@ func _exit_tree() -> void:
 
 ## How likely each outdoor sound is, from daylight 0 to 1 and how much forest
 ## and road surround the listener, 0 to 1.
-static func weights(daylight: float, forest_weight: float, road_weight: float) -> Dictionary[StringName, float]:
+static func weights(daylight: float, forest_weight: float, road_weight: float, deadwood_weight := 0.0) -> Dictionary[StringName, float]:
 	var open := 1.0 - 0.5 * forest_weight
 	return {
 		&"crow": daylight * open,
-		&"tree_creak": forest_weight,
+		&"tree_creak": forest_weight + 2.0 * deadwood_weight,
 		&"branch_snap": forest_weight * 0.5,
 		&"metal_creak": road_weight * 0.8,
 		&"cricket": (1.0 - daylight) * open,
@@ -127,7 +129,7 @@ func play_next() -> bool:
 	var gain := 0.0
 	var event: SoundEvent
 	if sfx.listening_outdoors():
-		last_sound = _pick(weights(clock.daylight(), forest, road))
+		last_sound = _pick(weights(clock.daylight(), forest, road, deadwood))
 		if last_sound.is_empty(): return false
 		var fog := _fog(clock.effective_visual_weather().z)
 		last_distance = _rng.randf_range(OUTDOOR_DISTANCE.x, OUTDOOR_DISTANCE.y) * (1.0 + clock.atmosphere.ambience_fog_distance * fog)
@@ -176,7 +178,10 @@ func _sample_place(sfx: Node) -> void:
 	if camera == null: return
 	var at := camera.global_position
 	var field := _field()
-	forest = forest_override if forest_override >= 0.0 else _forest_at(field, at)
+	var cover := Vector3(forest_override, forest_override, 0.0) if forest_override >= 0.0 else forest_at(field, at)
+	forest = cover.x
+	canopy = cover.y
+	deadwood = cover.z
 	road = road_override if road_override >= 0.0 else _road_at(field, at)
 	var query := PhysicsRayQueryParameters3D.create(at, at + Vector3.UP * ROOF_PROBE, 1)
 	sfx.outdoor_shelter = ROOF_SHELTER if not camera.get_world_3d().direct_space_state.intersect_ray(query).is_empty() else 0.0
@@ -188,12 +193,20 @@ func _field() -> WorldField:
 	return generator.get(&"field") if generator != null else null
 
 
-static func _forest_at(field: WorldField, at: Vector3) -> float:
-	if field == null: return 0.0
-	var chance := 0.0
-	for offset in [Vector2.ZERO, Vector2(FOREST_RADIUS, 0), Vector2(-FOREST_RADIUS, 0), Vector2(0, FOREST_RADIUS), Vector2(0, -FOREST_RADIUS)]:
-		chance += field.tree_chance(Vector2(at.x + offset.x, at.z + offset.y))
-	return smoothstep(FOREST_SPARSE, FOREST_FULL, chance / 5.0 * field.profile.decoration_density)
+## Standing wood, leafy cover and dry trunks. Average the contribution
+## at each probe so a barren stand cannot borrow a neighbour's leaves.
+static func forest_at(field: WorldField, at: Vector3) -> Vector3:
+	if field == null: return Vector3.ZERO
+	var cover := Vector3.ZERO
+	for offset: Vector2 in [Vector2.ZERO, Vector2(FOREST_RADIUS, 0), Vector2(-FOREST_RADIUS, 0), Vector2(0, FOREST_RADIUS), Vector2(0, -FOREST_RADIUS)]:
+		var p := Vector2(at.x, at.z) + offset
+		var biome := field.biome_at(p)
+		var chance := field.tree_chance(p, biome) * field.profile.decoration_density
+		cover.x += chance
+		cover.y += chance * smoothstep(0.0, 0.16, biome.amount(&"canopy"))
+		cover.z += smoothstep(0.0, FOREST_SPARSE, chance) * biome.amount(&"deadwood")
+	return Vector3(smoothstep(FOREST_SPARSE, FOREST_FULL, cover.x / 5.0),
+		smoothstep(FOREST_SPARSE, FOREST_FULL, cover.y / 5.0), cover.z / 5.0)
 
 
 static func _road_at(field: WorldField, at: Vector3) -> float:

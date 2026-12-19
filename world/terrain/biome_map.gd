@@ -28,6 +28,18 @@ class BiomeBlend:
 	var ids := PackedInt32Array()
 	var weights := PackedFloat32Array()
 
+	## Fixed samples for weather overrides and fixtures.
+	static func single(id: int) -> BiomeBlend:
+		var blend := BiomeBlend.new()
+		blend.add(id, 1.0)
+		return blend
+
+	func dust_color() -> Color:
+		var list := BiomeCatalog.biomes()
+		var color := Color(0, 0, 0, 0)
+		for i in ids.size(): color += list[ids[i]].dust_color * weights[i]
+		return color
+
 	func add(id: int, weight: float) -> void:
 		if weight <= 0.0: return
 		if not ids.is_empty() and ids[ids.size() - 1] == id:

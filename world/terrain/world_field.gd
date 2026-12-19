@@ -157,33 +157,20 @@ func surface_weights(sample: Dictionary) -> Vector2:
 func biome_at(p: Vector2, mix: RegionPlanner.Blend = null) -> BiomeMap.BiomeBlend:
 	return biomes.at(p, mix)
 
-## Soil colour of the biomes that paint their own ground; alpha is their total
-## weight. Natives keep the landform ground colour and contribute nothing.
-func soil_paint(p: Vector2, biome: BiomeMap.BiomeBlend) -> Color:
-	var list := BiomeCatalog.biomes()
-	var soil: EnvironmentField.Sample = null
-	var paint := Color(0, 0, 0, 0)
-	for i in biome.ids.size():
-		var entry := list[biome.ids[i]]
-		if entry.surface <= 0.0: continue
-		if soil == null: soil = environment.sample(p)
-		var color := Color(0, 0, 0, 0)
-		var total := 0.0
-		for index in soil.soil.size():
-			var weight := soil.soil[index] * entry.soil_bias[index]
-			color += entry.soil_colors[index] * weight
-			total += weight
-		var tone := color / maxf(total, 0.0001)
-		var share := biome.weights[i] * entry.surface
-		paint = Color(paint.r + tone.r * share, paint.g + tone.g * share, paint.b + tone.b * share, paint.a + share)
-	if paint.a > 0.0:
-		var alpha := paint.a
-		paint /= alpha
-		paint.a = alpha
-	return paint
+func soil_at(p: Vector2, biome: BiomeMap.BiomeBlend) -> EnvironmentField.Sample:
+	var result := environment.sample(p)
+	result.apply_biomes(biome)
+	# Organic litter covers loose grains under living crowns. This uses
+	# the continuous stand field, so no tile needs its neighbour's trees.
+	var litter := smoothstep(0.0, 0.55, biome.amount(&"canopy")) * lerpf(0.35, 0.95, stand(p))
+	var covered := result.soil[EnvironmentField.Soil.SAND] * litter
+	result.soil[EnvironmentField.Soil.SAND] -= covered
+	result.soil[EnvironmentField.Soil.LOAM] += covered
+	result.paint.a *= 1.0 - litter
+	return result
 
 ## Slope is rise over run from the same height stencil as the mesh normal.
-func ground_tint(p: Vector2, sample: Dictionary, slope: float) -> Color:
+func ground_tint(p: Vector2, sample: Dictionary, slope: float, ground: EnvironmentField.Sample = null) -> Color:
 	var mix: RegionPlanner.Blend = sample.mix
 	var grain := soil.get_noise_2dv(p)
 	var bank := (1.0 - smoothstep(12.0, 113.0, sample.valley)) * (1.0 - smoothstep(-3.0, 6.0, sample.height))
@@ -195,7 +182,8 @@ func ground_tint(p: Vector2, sample: Dictionary, slope: float) -> Color:
 	var base := dirt.lerp(mix.tint(), 0.22)
 	var biome: BiomeMap.BiomeBlend = sample.get("biome")
 	if biome == null: biome = biomes.at(p, mix)
-	var paint := soil_paint(p, biome)
+	if ground == null: ground = soil_at(p, biome)
+	var paint := ground.paint
 	if paint.a > 0.0:
 		var share := paint.a * (1.0 - 0.6 * bank)
 		paint.a = 1.0

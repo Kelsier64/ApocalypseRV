@@ -1,6 +1,6 @@
 extends SceneTree
 ## Biome patches, the environment field and their readers (world generation
-## stage 6); forest stands, tree records and checkpoint clearance (stage 7).
+## stages 6–8), forest stands, tree records and checkpoint clearance.
 var failures: Array[String] = []
 
 func _init() -> void:
@@ -18,6 +18,7 @@ func run() -> void:
 	_natives()
 	_boundary()
 	_readers()
+	_deadwood()
 	_stands()
 	_trees()
 	_clearance()
@@ -218,7 +219,7 @@ func _readers() -> void:
 	var bare := sample.duplicate()
 	bare.erase("biome")
 	check(tint.is_equal_approx(field.ground_tint(inside, bare, 0.0)), "A sample without a cached biome paints the same ground colour")
-	var paint := field.soil_paint(inside, sample.biome)
+	var paint := field.soil_at(inside, sample.biome).paint
 	check(paint.a > 0.5 and tint.r > tint.b * 1.12, "Sand deadwood paints pale sandy ground")
 	var key := field.tiles.at(Vector3(inside.x, 0, inside.y), field.profile)
 	var plan := ChunkGenerator.plan(field, key)
@@ -232,6 +233,58 @@ func _readers() -> void:
 			if layer in [&"drift_log", &"dry_tuft", &"sand_mound"]: drift += 1
 	check(grass == 0, "Sand deadwood grows no ordinary grass, fern or reed")
 	check(drift > 0, "Sand deadwood grows its own scatter")
+
+func _deadwood() -> void:
+	var field := WorldField.new(42)
+	var sand := BiomeCatalog.index_of(&"sand_deadwood")
+	var native := BiomeMap.BiomeBlend.single(BiomeCatalog.index_of(&"mixed_forest"))
+	var dry := BiomeMap.BiomeBlend.single(sand)
+	check(WorldWind.exposure_for(dry) > WorldWind.exposure_for(native), "Bare trunks leave more side wind than a leafy forest")
+	check(WorldWind.dryness_for(dry) > WorldWind.dryness_for(native), "Dry forest lifts more dust")
+	check(dry.amount(&"dry_haze") > native.amount(&"dry_haze"), "Fog is tinted in deadwood")
+	var plan := SlenderSpeakerSpawns.plan(field, Vector2i(3, -5))
+	var found := false
+	for point: Vector3 in plan.candidates:
+		var p := Vector2(point.x, point.z)
+		var biome := field.biome_at(p)
+		if biome.total(sand) < 0.85 or not SlenderSpeakerSpawns.forest_valid(field, point): continue
+		found = true
+		check(SlenderSpeakerSpawns.static_valid(field, point), "Deadwood with standing trunks is giant habitat")
+		var entry := BiomeCatalog.biomes()[sand]
+		var allowed := entry.speaker_habitat
+		entry.speaker_habitat = false
+		var excluded := not SlenderSpeakerSpawns.static_valid(field, point)
+		entry.speaker_habitat = allowed
+		check(excluded, "The habitat flag can exclude an otherwise valid encounter")
+		var key := field.tiles.at(point, field.profile)
+		var tile := ChunkGenerator.plan(field, key)
+		var channels: PackedByteArray = tile.arrays[Mesh.ARRAY_CUSTOM2]
+		var vertices: PackedVector3Array = tile.arrays[Mesh.ARRAY_VERTEX]
+		check(channels.size() == 4 * vertices.size(), "Every mesh vertex carries four packed soil weights")
+		var heard := false
+		var bare := false
+		for i in range(0, vertices.size(), 23):
+			var v := vertices[i]
+			var at := Vector2(v.x, v.z)
+			var mix := field.biome_at(at)
+			var soil := field.soil_at(at, mix)
+			var sum := 0.0
+			for w in soil.soil: sum += w
+			check(is_equal_approx(sum, 1.0), "Blended soil stays normalised")
+			if is_finite(field.terrain(at).water_height): continue
+			for j in 4:
+				check(absf(channels[i * 4 + j] / 255.0 - soil.soil[j + 1]) <= 1.01 / 255.0, "Shader weights match the field")
+			if mix.total(sand) < 0.999: continue
+			if FootstepSurface.ground(field, v) == FootstepSurface.Kind.SAND: heard = true
+			var cover := WorldAmbience.forest_at(field, v)
+			if cover.y == 0.0 and cover.z > 0.0:
+				bare = true
+				check(WorldWindAudio.rush_rate(WorldWind.GALE, cover.y, 1.0) == 0.0, "No leaf rush in deadwood")
+				check(WorldAmbience.weights(1.0, cover.x, 0.0, cover.z).tree_creak > cover.x, "More creaks among dead trunks")
+		check(heard and bare, "Sand footfalls and bare stands occur on the encounter tile")
+		check(tile.scatter.sand_mound.any(func(item): return item.get("root", false)), "Sand collects around trunks")
+		break
+	check(found, "Seed 42 has an eligible deadwood encounter")
 
 ## Compact identity of a planned tile, for order and reproducibility checks.
 static func _signature(trees: Array[Dictionary]) -> Array:

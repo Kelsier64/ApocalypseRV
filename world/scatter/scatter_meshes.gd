@@ -180,7 +180,7 @@ static func _sand_mound(variant: int) -> ArrayMesh:
 	const SEGMENTS := 10
 	const RINGS := 3
 	var radius := 1.6 + variant * 0.5
-	var height := 0.32 + variant * 0.12
+	var height := 0.25 + variant * 0.10
 	var rows: Array[PackedVector3Array] = []
 	for ring in range(RINGS + 1):
 		var row := PackedVector3Array()
@@ -188,18 +188,25 @@ static func _sand_mound(variant: int) -> ArrayMesh:
 		for segment in range(SEGMENTS):
 			var angle := TAU * segment / SEGMENTS
 			# The lee side (+X) stretches further than the windward crest.
-			var reach := radius * (1.0 + 0.35 * maxf(cos(angle), 0.0)) * rng.randf_range(0.88, 1.08)
-			var lift := height * (1.0 - t * t) * rng.randf_range(0.9, 1.1)
-			row.append(Vector3(cos(angle) * reach * t, lift - 0.05, sin(angle) * reach * t))
+			var reach := radius * (1.0 + 0.53 * maxf(cos(angle), 0.0)) * rng.randf_range(0.75, 1.17)
+			var lift := height * (1.0 - t * t) * (1.0 if ring == 0 else rng.randf_range(0.85, 1.12))
+			row.append(Vector3(cos(angle) * reach * t, lift - 0.05, sin(angle) * reach * t * 0.67))
 		rows.append(row)
 	var inside := Vector3.DOWN * 0.5
 	for ring in range(RINGS):
 		for segment in range(SEGMENTS):
 			var next := (segment + 1) % SEGMENTS
-			var tint := SAND.lerp(SAND.darkened(0.1), rng.randf())
+			var tint := SAND.darkened(0.22 + rng.randf() * 0.03)
 			shape.facet(rows[ring][segment], rows[ring + 1][segment], rows[ring][next], inside, tint)
 			shape.facet(rows[ring][next], rows[ring + 1][segment], rows[ring + 1][next], inside, tint.darkened(0.03))
-	return shape.commit()
+	# Match the terrain's world-space ripples right up to the roots.
+	var mesh := shape.commit()
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://world/terrain/terrain_v14.gdshader")
+	material.set_shader_parameter("sand_drift", true)
+	material.set_shader_parameter("ground_texture", preload("res://assets/materials/industrial/forest_floor.png"))
+	mesh.surface_set_material(0, material)
+	return mesh
 
 static func _stump(variant: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
