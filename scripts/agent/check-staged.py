@@ -35,11 +35,19 @@ def commands(command):
         yield segment
 
 
+def shell_path(cwd, value):
+    """Join a cd or -C target; on Windows read Git Bash drive paths such as /c/Users as C:/Users."""
+    drive = re.fullmatch(r"/([A-Za-z])(/.*)?", value)
+    if drive and sys.platform == "win32":
+        value = f"{drive[1]}:{drive[2] or '/'}"
+    return cwd / value
+
+
 def worktrees_with_commits(command, cwd):
     additions = []
     for words in commands(command):
         if words[0].lower() in {"cd", "set-location", "sl", "pushd", "push-location"} and len(words) > 1:
-            cwd = cwd / words[-1]
+            cwd = shell_path(cwd, words[-1])
             continue
         if words[0] == "&" and len(words) > 1:
             words = words[1:]
@@ -53,7 +61,7 @@ def worktrees_with_commits(command, cwd):
                 continue
             value = args.pop(0)
             if option == "-C":
-                directory /= value
+                directory = shell_path(directory, value)
         if not args or args[0] not in {"add", "commit"}:
             continue
         if args[0] == "add":

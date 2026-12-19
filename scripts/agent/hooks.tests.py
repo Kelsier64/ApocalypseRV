@@ -142,9 +142,14 @@ class HookTests(unittest.TestCase):
         (self.root / "note with spaces.md").write_text("[Missing](another-missing.md)\n", encoding="utf-8")
         for harness in self.commands:
             self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": command}}), 0)
-            pending = f'cd "{self.root}" && git add -- "note with spaces.md" && git commit -m "docs"'
-            self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": pending}}),
-                             2, b"BROKEN: note with spaces.md -> another-missing.md")
+            roots = [str(self.root)]
+            if sys.platform == "win32":
+                # Git Bash writes C:/Users as /c/Users; the hook must not read it as C:/c/Users.
+                roots.append("/" + self.root.drive[0].lower() + self.root.as_posix()[2:])
+            for root in roots:
+                pending = f'cd "{root}" && git add -- "note with spaces.md" && git commit -m "docs"'
+                self.assert_hook(self.invoke(harness, "commit", {"cwd": cwd, "tool_input": {"command": pending}}),
+                                 2, b"BROKEN: note with spaces.md -> another-missing.md")
 
     def test_launcher_failure(self):
         # Edit and commit gates block (exit 2). SessionStart cannot block, so it tells Claude on stdout instead.
