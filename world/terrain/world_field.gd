@@ -14,6 +14,8 @@ var clusters := FastNoiseLite.new()
 var forest_cache: Dictionary = {}
 var destroyed_trees: Dictionary = {}
 var regions: RegionPlanner
+var environment: EnvironmentField
+var biomes: BiomeMap
 var locations: SitePlanner
 var tiles := ChunkLayout.new()
 var opening: Dictionary
@@ -31,6 +33,8 @@ func _init(value: int = 42, settings: WorldProfile = null) -> void:
 	world_seed = value
 	profile = settings if settings != null else WorldProfile.new()
 	regions = RegionPlanner.new(value, profile)
+	environment = EnvironmentField.new(regions)
+	biomes = BiomeMap.new(regions)
 	var noises := [macro, medium, detail, clusters, drainage, discharge, faults]
 	var scales := [0.00088, 0.0038, 0.034, 0.019, 0.00052, 0.00078, 0.0019]
 	for index in noises.size():
@@ -140,9 +144,41 @@ func track_data(p: Vector2, sample: Dictionary) -> Color:
 	var contact := OpenRoad.contact(sample.road, sample.height)
 	return Color(sample.road.get("rut", 0.0), softness(p, sample.height, sample.road, contact), 0)
 
+## Rock exposure and dampness for the terrain shader, footsteps and fog.
+## Raw terrain samples carry no biome and fall back to the landform tables.
 func surface_weights(sample: Dictionary) -> Vector2:
+	var biome: BiomeMap.BiomeBlend = sample.get("biome")
+	if biome != null: return Vector2(biome.amount(&"rock"), biome.amount(&"moisture"))
 	var mix: RegionPlanner.Blend = sample.mix
 	return Vector2(mix.amount(TerrainLandforms.ROCK_EXPOSURE), mix.amount(TerrainLandforms.MOISTURE))
+
+func biome_at(p: Vector2, mix: RegionPlanner.Blend = null) -> BiomeMap.BiomeBlend:
+	return biomes.at(p, mix)
+
+## Soil colour of the biomes that paint their own ground; alpha is their total
+## weight. Natives keep the landform ground colour and contribute nothing.
+func soil_paint(p: Vector2, biome: BiomeMap.BiomeBlend) -> Color:
+	var list := BiomeCatalog.biomes()
+	var soil: EnvironmentField.Sample = null
+	var paint := Color(0, 0, 0, 0)
+	for i in biome.ids.size():
+		var entry := list[biome.ids[i]]
+		if entry.surface <= 0.0: continue
+		if soil == null: soil = environment.sample(p)
+		var color := Color(0, 0, 0, 0)
+		var total := 0.0
+		for index in soil.soil.size():
+			var weight := soil.soil[index] * entry.soil_bias[index]
+			color += entry.soil_colors[index] * weight
+			total += weight
+		var tone := color / maxf(total, 0.0001)
+		var share := biome.weights[i] * entry.surface
+		paint = Color(paint.r + tone.r * share, paint.g + tone.g * share, paint.b + tone.b * share, paint.a + share)
+	if paint.a > 0.0:
+		var alpha := paint.a
+		paint /= alpha
+		paint.a = alpha
+	return paint
 
 ## Slope is rise over run from the same height stencil as the mesh normal.
 func ground_tint(p: Vector2, sample: Dictionary, slope: float) -> Color:
@@ -154,7 +190,15 @@ func ground_tint(p: Vector2, sample: Dictionary, slope: float) -> Color:
 	dirt = dirt.lerp(Color("3f5544"), smoothstep(0.44, 1.0, wet))
 	var exposed := smoothstep(0.17, 0.53, slope + grain * 0.055)
 	var rock := Color("8e7964").lerp(Color("676f66"), wet)
-	var base := dirt.lerp(mix.tint(), 0.22).lerp(rock, exposed * 0.86)
+	var base := dirt.lerp(mix.tint(), 0.22)
+	var biome: BiomeMap.BiomeBlend = sample.get("biome")
+	if biome == null: biome = biomes.at(p, mix)
+	var paint := soil_paint(p, biome)
+	if paint.a > 0.0:
+		var share := paint.a * (1.0 - 0.6 * bank)
+		paint.a = 1.0
+		base = base.lerp(paint * (1.0 + 0.05 * grain), share)
+	base = base.lerp(rock, exposed * 0.86)
 	base = base.lerp(Color("485842"), bank * 0.46) * (1.0 + 0.078 * grain)
 	var relief: float = sample.get("relief", 0.0)
 	base = base.lerp(Color("4e412f"), 0.52 * smoothstep(0.32, 1.5, -relief))
@@ -251,6 +295,7 @@ func surface(x: float, z: float) -> Dictionary:
 	var road := road_query(x, z)
 	sample.road = road
 	var p := Vector2(x, z)
+	sample.biome = biomes.at(p, sample.mix)
 	# Open ground uses vertex alpha for the surviving trail. Return the
 	# original earth, relief and plant clearance together at the broken end.
 	var trace: float = road.get("trace", 1.0)
@@ -319,10 +364,10 @@ func _plan_details(key: Vector2i) -> Dictionary:
 	var bounds := tiles.rect(key, profile)
 	var p := bounds.get_center() + Vector2(random.randf_range(-28, 28), random.randf_range(-28, 28))
 	var sample := terrain(p)
-	var kind: int = sample.mix.pick(random.randf())
-	var pond: bool = roll < WorldFeatures.POND_CHANCE[kind] * 0.22
-	if not pond and roll > WorldFeatures.POND_CHANCE[kind] * 0.22 + WorldFeatures.FIELD_CHANCE[kind] * 0.18: return {}
-	var options: Array = WorldFeatures.FIELD[kind]
+	var biome: Biome = BiomeCatalog.biomes()[biomes.at(p, sample.mix).pick(random.randf())]
+	var pond: bool = roll < biome.pond_chance * 0.22
+	if not pond and roll > biome.pond_chance * 0.22 + biome.field_chance * 0.18: return {}
+	var options := biome.fields
 	var type: String = options[random.randi_range(0, options.size() - 1)]
 	if type == "fence_run" and not pond: return {}
 	var radius := random.randf_range(8, 18) if pond else float(WorldFeatures.FIELD_RADIUS[type]) + 3.0
@@ -365,10 +410,12 @@ func stand(p: Vector2) -> float:
 	return smoothstep(-0.30, 0.26, groves.get_noise_2d(p.x, p.y) + 0.55 * clusters.get_noise_2d(p.x, p.y))
 
 ## Chance that a tree lattice point at p holds a trunk, before decoration density.
-func tree_chance(p: Vector2, mix: RegionPlanner.Blend = null) -> float:
-	if mix == null: mix = regions.blend(p)
-	return lerpf(mix.amount([0.008, 0.015, 0.01, 0.005, 0.006, 0.025]),
-		mix.amount([0.23, 0.39, 0.26, 0.15, 0.16, 0.56]), stand(p))
+func tree_chance(p: Vector2, biome: BiomeMap.BiomeBlend = null) -> float:
+	if biome == null: biome = biomes.at(p)
+	var density := Vector2.ZERO
+	var list := BiomeCatalog.biomes()
+	for i in biome.ids.size(): density += list[biome.ids[i]].tree_density * biome.weights[i]
+	return lerpf(density.x, density.y, stand(p))
 
 func trees(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 	if forest_cache.has(key): return forest_cache[key]
@@ -381,16 +428,16 @@ func trees(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 		for column in count:
 			var offset := Vector2(column + random.randf_range(0.08, 0.92), row + random.randf_range(0.08, 0.92))
 			var p := bounds.position + offset * spacing
-			var mix := regions.blend(p)
-			var chance := tree_chance(p, mix)
+			var biome := biomes.at(p)
+			var chance := tree_chance(p, biome)
 			if random.randf() >= chance * profile.decoration_density: continue
 			var lattice := grid if grid != null else _tree_grid(p)
 			if not lattice.probe(p.x, p.y) or lattice.reserved or lattice.wet or lattice.normal.y < cos(deg_to_rad(40)): continue
-			var kind := mix.pick(random.randf())
+			var kind := biome.pick(random.randf())
 			var height := random.randf_range(9, 19) * (0.68 if kind == 3 else 1.0)
 			result.append({"point": Vector3(p.x, lattice.height, p.y), "height": height,
 				"width": random.randf_range(3.3, 4.8), "angle": random.randf_range(-PI, PI),
-				"mesh_kind": TerrainLandforms.tree_for_kind(kind, random.randf())})
+				"mesh_kind": TerrainLandforms.tree_for_kind(kind if kind < 6 else 4, random.randf())})
 	remember_trees(key, result)
 	return result
 

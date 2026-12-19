@@ -5,11 +5,7 @@ class_name WorldFeatures
 ## Distance at which the terrain's track channel saturates (vertex colour alpha).
 const TRACK_REACH := 8.0
 const NONE := {}
-# Indexed by TerrainLandforms.KINDS: meadow, cliff, wetland, ridge, canyon, basin.
-const POND_CHANCE := [0.40, 0.05, 0.85, 0.04, 0.05, 0.45]
-const FIELD_CHANCE := [0.75, 0.30, 0.45, 0.35, 0.30, 0.45]
-const FIELD := [["hay_field", "tractor", "fence_run", "fence_run"], ["ruin", "container_dump"], ["fence_run", "tractor", "ruin"],
-	["ruin", "container_dump"], ["ruin", "container_dump"], ["ruin", "fence_run", "log_landing"]]
+# Pond and field chances and field types per biome live in Biome resources.
 const FIELD_RADIUS := {"hay_field": 15.0, "tractor": 4.5, "ruin": 8.0, "container_dump": 8.0, "log_landing": 9.0, "fence_run": 0.0}
 
 static func apply_plan(plan: Dictionary, x: float, z: float, height: float) -> Dictionary:

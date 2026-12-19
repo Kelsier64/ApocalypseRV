@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="Biome" format=3]
+
+[ext_resource type="Script" path="res://world/terrain/biome.gd" id="1_wp6av"]
+[ext_resource type="Script" path="res://world/terrain/tree_species.gd" id="2_1h63q"]
+[ext_resource type="Resource" path="res://world/terrain/species/oak.tres" id="3_svjgi"]
+[ext_resource type="Resource" path="res://world/terrain/species/birch.tres" id="4_moy6c"]
+
+[resource]
+script = ExtResource("1_wp6av")
+id = &"grassland"
+display_name = "Grassland"
+native_landform = 0
+landforms = PackedFloat32Array(0, 0, 0, 0, 0, 0)
+soil_colors = PackedColorArray(0.45490196, 0.45882353, 0.30588236, 1, 0.72156864, 0.67058825, 0.5411765, 1, 0.5568628, 0.5254902, 0.4627451, 1, 0.24705882, 0.2901961, 0.22745098, 1, 0.28235295, 0.2627451, 0.23921569, 1)
+soil_bias = PackedFloat32Array(1, 1, 1, 1, 1)
+species = Array[ExtResource("2_1h63q")]([ExtResource("3_svjgi"), ExtResource("4_moy6c")])
+species_weights = PackedFloat32Array(0.7, 0.3)
+health = Array[PackedFloat32Array]([PackedFloat32Array(0.95, 0.03, 0.02, 0, 0, 0), PackedFloat32Array(1, 0, 0, 0, 0, 0)])
+understory = 0.21
+scatter = {
+&"boulder": 0.12,
+&"deadfall": 0.15,
+&"dry_bush": 0.15,
+&"fern": 0.08,
+&"grass": 1.0,
+&"log": 0.2,
+&"outcrop": 0.03,
+&"reed": 0.03,
+&"road_litter": 1.0,
+&"roadside_grass": 1.0,
+&"sapling": 0.3,
+&"scree": 0.04,
+&"shore_reed": 1.0,
+&"stump": 0.25,
+&"tall_grass": 1.0,
+&"verge_weeds": 1.0
+}
+field_chance = 0.75
+fields = PackedStringArray("hay_field", "tractor", "fence_run", "fence_run")

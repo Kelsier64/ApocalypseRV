@@ -43,8 +43,7 @@ static func _plan_brush(field: WorldField, key: Vector2i, bounds: Rect2, grid: T
 			var yaw := rng.randf_range(-PI, PI)
 			if not grid.probe(p.x, p.y) or grid.reserved or grid.wet or grid.normal.y < 0.82: continue
 			var cover := field.stand(p)
-			var mix := field.regions.blend(p)
-			var density := mix.amount([0.21, 0.38, 0.58, 0.16, 0.18, 1.0])
+			var density := field.biomes.at(p).amount(&"understory")
 			var bank := smoothstep(0.05, 0.55, grid.bank)
 			var chance := maxf(density * lerpf(0.12, 1.0, cover), minf(1.0, bank * lerpf(0.35, 1.3, cover)))
 			if roll >= chance * field.profile.decoration_density or _blocked(mask, p.x, p.y, 0.95): continue
@@ -96,9 +95,9 @@ static func _consider(field: WorldField, layer: ScatterLayer, layer_rng: RandomN
 	var chance := layer.density * field.profile.decoration_density
 	var moisture := 0.0
 	if roll >= chance * (1.0 + layer.steep_bonus): return
-	var mix: RegionPlanner.Blend = field.regions.blend(Vector2(x, z))
-	if layer.bank_min <= 0.0: chance *= mix.amount(layer.landforms)
-	if layer.moisture_min > 0.0: moisture = mix.amount(TerrainLandforms.MOISTURE)
+	var biome := field.biomes.at(Vector2(x, z))
+	if layer.bank_min <= 0.0: chance *= biome.scatter(layer.id)
+	if layer.moisture_min > 0.0: moisture = biome.amount(&"moisture")
 	if layer.cluster > 0.0:
 		var noise := field.clusters.get_noise_2d(x + layer.cluster_offset.x, z + layer.cluster_offset.y)
 		chance *= lerpf(1.0, clampf((noise + 0.30) * 1.8, 0.0, 1.0), layer.cluster)

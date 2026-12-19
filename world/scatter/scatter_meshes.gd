@@ -9,6 +9,8 @@ const STONE_DARK := Color("7f8078")
 const MOSS := Color(0.42, 0.47, 0.33, 0.55)
 const BARK := Color("6e6558")
 const HEARTWOOD := Color("b3a78c")
+const BLEACHED := Color("c6bda9")
+const SAND := Color("c2b593")
 const STRAW := Color("a39f78")
 const SAGE := Color("8f9a79")
 const TWIG := Color("7b7163")
@@ -41,6 +43,9 @@ static func mesh(id: StringName) -> Mesh:
 		"boulder": result = _boulder(variant)
 		"outcrop": result = _outcrop(variant)
 		"log": result = _log(variant)
+		"drift_log": result = _log(variant, true)
+		"dry_tuft": result = _dry_tuft(variant)
+		"sand_mound": result = _sand_mound(variant)
 		"stump": result = _stump(variant)
 		"tall_grass": result = _tall_grass(variant)
 		"weeds": result = _weeds(variant)
@@ -131,23 +136,25 @@ static func _outcrop(variant: int) -> ArrayMesh:
 		shape.jagged(size, Transform3D(dip * Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), centre), STONE.lerp(STONE_DARK, 0.3 + 0.5 * (bed % 2)), rng, 0.14)
 	return shape.commit()
 
-static func _log(variant: int) -> ArrayMesh:
+## Bleached logs are sun-dried drift timber without moss, for sand ground.
+static func _log(variant: int, bleached := false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 5300 + variant
+	rng.seed = 5300 + variant + (40 if bleached else 0)
 	var shape := PropMesh.new()
-	shape.top_tint = Color(MOSS.r, MOSS.g, MOSS.b, 0.45)
+	shape.top_tint = Color(SAND.r, SAND.g, SAND.b, 0.3) if bleached else Color(MOSS.r, MOSS.g, MOSS.b, 0.45)
+	var bark := BLEACHED if bleached else BARK
 	var radius := 0.27 + variant * 0.09
 	var length := 5.4 - variant * 1.3
 	var a := Vector3(-length * 0.5, radius * 0.82, 0)
 	var middle := Vector3(rng.randf_range(-0.4, 0.4), radius * 0.8, 0.13)
 	var b := Vector3(length * 0.5, radius * 0.66, -0.06)
-	shape.limb(a, middle, radius, radius * 0.93, BARK, 7, HEARTWOOD)
-	shape.limb(middle, b, radius * 0.93, radius * 0.76, BARK, 7, HEARTWOOD)
+	shape.limb(a, middle, radius, radius * 0.93, bark, 7, HEARTWOOD)
+	shape.limb(middle, b, radius * 0.93, radius * 0.76, bark, 7, HEARTWOOD)
 	for stub in range(3):
 		var t := rng.randf_range(0.15, 0.9)
 		var root := a.lerp(b, t)
 		var direction := Vector3(rng.randf_range(-0.3, 0.3), rng.randf_range(0.3, 1.0), rng.randf_range(-1, 1)).normalized()
-		shape.limb(root, root + direction * rng.randf_range(0.45, 0.95), radius * 0.3, radius * 0.1, BARK.darkened(0.12), 5, HEARTWOOD)
+		shape.limb(root, root + direction * rng.randf_range(0.45, 0.95), radius * 0.3, radius * 0.1, bark.darkened(0.12), 5, HEARTWOOD)
 	# Splintered break at the thin end.
 	for spike in range(4):
 		var offset := Vector3(0, rng.randf_range(-0.6, 0.6), rng.randf_range(-0.6, 0.6)) * radius
@@ -159,10 +166,39 @@ static func _log(variant: int) -> ArrayMesh:
 			var angle := root * TAU / 9.0
 			var reach := rng.randf_range(0.75, 1.3)
 			var tip := a + Vector3(rng.randf_range(-0.25, 0.05), sin(angle) * reach, cos(angle) * reach)
-			shape.limb(a, tip, radius * 0.5, radius * 0.08, BARK.darkened(0.2), 4)
+			shape.limb(a, tip, radius * 0.5, radius * 0.08, bark.darkened(0.2), 4)
 			var next := a + Vector3(-0.1, sin(angle + 0.7) * reach * 0.8, cos(angle + 0.7) * reach * 0.8)
 			shape.facet(a + Vector3(-0.12, 0, 0), tip, next, a + Vector3.RIGHT, soil.darkened(rng.randf_range(0.0, 0.18)))
 			shape.facet(a + Vector3(-0.12, 0, 0), next, tip, a + Vector3.LEFT * 2.0, soil.darkened(0.1))
+	return shape.commit()
+
+## A low drift of sand: a flattened dome with a lee slope and soft rim.
+static func _sand_mound(variant: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5950 + variant
+	var shape := PropMesh.new()
+	const SEGMENTS := 10
+	const RINGS := 3
+	var radius := 1.6 + variant * 0.5
+	var height := 0.32 + variant * 0.12
+	var rows: Array[PackedVector3Array] = []
+	for ring in range(RINGS + 1):
+		var row := PackedVector3Array()
+		var t := float(ring) / RINGS
+		for segment in range(SEGMENTS):
+			var angle := TAU * segment / SEGMENTS
+			# The lee side (+X) stretches further than the windward crest.
+			var reach := radius * (1.0 + 0.35 * maxf(cos(angle), 0.0)) * rng.randf_range(0.88, 1.08)
+			var lift := height * (1.0 - t * t) * rng.randf_range(0.9, 1.1)
+			row.append(Vector3(cos(angle) * reach * t, lift - 0.05, sin(angle) * reach * t))
+		rows.append(row)
+	var inside := Vector3.DOWN * 0.5
+	for ring in range(RINGS):
+		for segment in range(SEGMENTS):
+			var next := (segment + 1) % SEGMENTS
+			var tint := SAND.lerp(SAND.darkened(0.1), rng.randf())
+			shape.facet(rows[ring][segment], rows[ring + 1][segment], rows[ring][next], inside, tint)
+			shape.facet(rows[ring][next], rows[ring + 1][segment], rows[ring + 1][next], inside, tint.darkened(0.03))
 	return shape.commit()
 
 static func _stump(variant: int) -> ArrayMesh:
@@ -207,6 +243,19 @@ static func _tall_grass(variant: int) -> ArrayMesh:
 		var height := rng.randf_range(0.65, 1.2) * (1.0 + variant * 0.25)
 		var color := STRAW.lerp(SAGE, rng.randf()) if variant == 0 else STRAW.darkened(rng.randf_range(0.0, 0.14))
 		_blade(st, root, direction, height, 0.05, rng.randf_range(0.15, 0.5), color)
+	return _commit_foliage(st)
+
+## Sparse bleached grass for sand ground: few, stiff, pale blades.
+static func _dry_tuft(variant: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5980 + variant
+	for blade in range(9 + variant * 3):
+		var angle := blade * 2.399 + variant * 0.7
+		var direction := Vector3(cos(angle), 0, sin(angle))
+		var color := STRAW.lightened(rng.randf_range(0.08, 0.22)).lerp(Color("b9a77e"), rng.randf() * 0.5)
+		_blade(st, direction * rng.randf_range(0.0, 0.18), direction, rng.randf_range(0.28, 0.62), 0.03, rng.randf_range(0.18, 0.45), color)
 	return _commit_foliage(st)
 
 static func _weeds(variant: int) -> ArrayMesh:

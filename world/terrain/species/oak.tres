@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="TreeSpecies" format=3]
+
+[ext_resource type="Script" path="res://world/terrain/tree_species.gd" id="1_ns82l"]
+
+[resource]
+script = ExtResource("1_ns82l")
+id = &"oak"
+form = 1
+bark = Color(0.53333336, 0.4745098, 0.4117647, 1)
+dead_bark = Color(0.7254902, 0.6862745, 0.60784316, 1)
+foliage = Color(0.44705883, 0.5019608, 0.33333334, 1)
+fork = 0.36
+lean = 0.31
+tints = PackedColorArray(1, 1, 1, 1, 0.93, 0.96, 0.9, 1, 1, 0.95, 0.85, 1)
