@@ -6,13 +6,7 @@ See the [system docs](../README.md#systems) for features and integration status 
 
 Newer playgrounds start in the state under review and use production controls. Use the mouse on the **Playground** tab in the Esc menu to select or restart a scenario, play or trigger an event, tune values, or inspect live readings. The tab explains its controls. This guide lists the scenes, purposes, and scenarios. See the playground authoring skill for [Claude](../../.claude/skills/godot-playgrounds/SKILL.md) or [Codex](../../.codex/skills/apocalypse-rv-playgrounds/SKILL.md).
 
-Playgrounds using the new controls include [rv_audio_playground](../../tests/playgrounds/rv_audio_playground.tscn), [monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn), [footstep_playground](../../tests/playgrounds/footstep_playground.tscn), [ambience_playground](../../tests/playgrounds/ambience_playground.tscn), [weather_playground](../../tests/playgrounds/weather_playground.tscn), [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) (reception, word-bank broadcasts, microphone replies, and captions), and [terrain_playground](../../tests/playgrounds/terrain_playground.tscn) (six landforms, rivers, and dry valleys). Older playgrounds use F-key shortcuts that differ from the main world. Convert them as needed.
-
-The [promo capture world](promo-capture.md) (`tests/playgrounds/promo/`) is a recording tool. Its F-key capture panel, free camera that takes over the keyboard, and automatic Movie Maker playback are intentional. Keep those controls.
-
-| Shot | Purpose | Locations |
-|---|---|---|
-| [O7](promo-capture.md#compass-walk) | Film the first-person approach to a Megashelter with the Electronic Compass in fog | Forest basin, canyon, meadow, cliffside |
+Playgrounds using the new controls include [rv_audio_playground](../../tests/playgrounds/rv_audio_playground.tscn), [monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn), [footstep_playground](../../tests/playgrounds/footstep_playground.tscn), [ambience_playground](../../tests/playgrounds/ambience_playground.tscn), [weather_playground](../../tests/playgrounds/weather_playground.tscn), [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) (reception, word-bank broadcasts, microphone replies, and captions), and [terrain_playground](../../tests/playgrounds/terrain_playground.tscn) (six landforms, river crossings, and road cuttings). Older playgrounds use F-key shortcuts that differ from the main world. Convert them as needed.
 
 ## Launch and capture
 
@@ -79,16 +73,15 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://t
 | [orientation_playground](../../tests/playgrounds/orientation_playground.tscn) | Main world with the current reception room, terminal lesson, repairs, and departure | Production controls. `--terminal-review` opens the production tutorial terminal, and `--workshop-review` shows the work area. |
 | [starting_shelter_playground](../../tests/playgrounds/starting_shelter_playground.tscn) | Main world entry for checking departure, the exterior shell, and the old garage | F2 wheel-driven departure, F3 exterior, F4 interior/player, F5 roadblock. `--replay`. |
 | [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) | Drive the RV on open terrain. Select first with C, release the brake with Space and accelerate with W | Open (default) starts with a paired [Survey Tablet](../systems/items.md#survey-tablet). While parked, click a peak, fine-tune the digits until LOCK and press Enter to log a bearing. Drive across it, park and log again. Press S to scan terrain on the same plot. Esc → Playground offers coordinates, landmarks, road bookmarks and [Mud and Winch approaches](worldgen-baselines.md#off-road-recovery) on seed 42 for wheelspin, moving the winch and pulling free, relay visits, road tier and distance, individual tyre health, tile and region lines and queue status. Forest, Fog and Empty retain the [automated fixtures](worldgen-baselines.md#square-grid-load-test). |
-| [highway_playground](../../tests/playgrounds/highway_playground.tscn) | Main world with road undulation, mountain roads, and wheel-driven stops | F1–F3 distance views, F6 driving, F7 parking, F8 driver/follow camera. `--replay` or `--parking`. |
+| [highway_playground](../../tests/playgrounds/highway_playground.tscn) | Main world, following one seeded trunk road with grades, curves, and a roadside walk-in | F1–F3 distance views, F6 driving, F7 parking, F8 driver/follow camera. `--road=N`, `--replay` or `--parking`. |
 | [world_detail_playground](../../tests/playgrounds/world_detail_playground.tscn) | Main world with fixed views of world detail, including ponds and lakes, branches, roadside and off-road sites, pylons, and road fixtures | `--seed=N --target=<name> [--skip=N]` jumps to the Nth feature of that type. `--list` lists targets and exits. F1 road level, F2 close-up, F3 overhead, F7 capture. `--capture` writes three views in order to `.godot/world-detail-captures/` and exits. Omit `--headless`. |
 | [terrain_playground](../../tests/playgrounds/terrain_playground.tscn) | Main world with six landforms (meadow, cliff, wetland, ridge, canyon, and forest basin), river bridges, and dry valleys | New controls. Scenarios `Meadow`, `Cliff`, `Wetland`, `Ridge`, `Canyon`, `Basin`, `River`, and `Valley` park the RV on the road in that terrain. `--seed=N` switches worlds, which changes landform order. Monsters are removed and time and weather are fixed at clear noon. |
 | [outdoor_horror_playground](../../tests/playgrounds/outdoor_horror_playground.tscn) | Main world outdoor atmosphere, entrances, and walking with a large item | F2 viewpoint, 1–4 entrance appearances, F3 carry replay, F4 enter/return, F6 RV, F10 tablet. |
-| [rear_pressure_playground](../../tests/playgrounds/rear_pressure_playground.tscn) | Main world fixture for passing the wreck behind the player and checking route pressure | F2 cross the wreck, F3 rear fog/encounter, F4 camera. `--replay` runs the crossing. |
 | [gas_station_playground](../../tests/playgrounds/gas_station_playground.tscn) | Archived standalone Northline showcase | F1 walk, F2 exterior, F3 shop, F4 service bay, F5 replay, F6 fuel pump, F7 graybox/model. |
 | [production_gas_station_playground](../../tests/playgrounds/production_gas_station_playground.tscn) | Main world with the large Orbit station, graded terrain, and forest | F2 overhead, F3 player, F5 wheel-driven parking, F7 capture. Monsters are removed in this scene. |
 | [building_kit_playground](../../tests/playgrounds/building_kit_playground.tscn) | Standalone [building kit](building-kit.md) reference building for appearance, scale, openings, and stairs | Production controls. Scenarios `Street`, `Store interior`, and `Upper landing`. The Playground tab in Esc switches to clay. |
 | [minor_poi_playground](../../tests/playgrounds/minor_poi_playground.tscn) | Standalone gallery of 18 production minor roadside POIs | Left/right select layout, N changes seed, F1 walk, F2 overview, F7 capture. `--capture-all`. |
-| [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) | Main world minor POI scheduling, terrain, and parking | `--seed=0 --cell=0` selects a site. F2 overview, F3 walk, F5 wheel-driven replay. `--replay`. |
+| [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) | Main world minor POI scheduling, terrain, and parking | `--seed=0 --index=0` selects the Nth nearest roadside walk-in. F2 overview, F3 walk, F5 wheel-driven replay. `--replay`. |
 | [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) | Multi-floor bunker generation, seeded furniture, facility events, map, and carrying | Esc → Playground for the five furniture room previews, seed controls, loot and encounter visits, and facility cues. `-- --seed=42` sets the starting seed. Full bunker has F1 walk, F2 overview, F3 cutaway and F5 carry. |
 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) | Main world bunker entrance, indoor instance, and return | F6 or `--replay` uses production E interactions to enter and return, F7 exterior, F8 capture. |
 | [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn) | Standalone production asset for the Megashelter exterior, growth modules, and parking | F2 exterior, F3 entrance, F4 walk, F5 next seed, F6 random seed, F7 weather/time, F8 modules, F10 wheel-driven replay. |
@@ -242,7 +235,7 @@ Add `--driver-pov` to oil-barrel, monster-impact, or pursuit replays to use the 
 - [RV body, cab, and doors](#section-2)
 - [Fixed RV structure and tablet construction](#structure-construction)
 - [Complete RV and replaceable engine](#section-3)
-- [Highway and roadside exploration](#section-4)
+- [Roads and roadside exploration](#section-4)
 - [POI assets and instances](#section-5)
 - [Day and night](#section-6)
 - [Production art and standalone samples](#section-7)
@@ -316,7 +309,7 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/shelter-playground.log
 uv run scripts/agent/launch-godot.py -- --log-file .godot/shelter-replay.log res://tests/playgrounds/starting_shelter_playground.tscn -- --replay
 ```
 
-Uses the production main scene, RV, supplies, terrain, and opening controller. F2 departs under wheel power from the original parking spot, F3 shows the exterior, F4 switches between an interior overview and the player's view, and F5 shows the wreck blocking the road. `--replay` opens the door, seats the player, drives out with throttle, brake, and steering, turns onto the highway, and exits after confirming the door is sealed. Add `--keep-open` to retain the result window. `--inspect-exterior` and `--inspect-roadblock` only choose the initial camera.
+Uses the production main scene, RV, supplies, terrain, and opening controller. F2 departs under wheel power from the original parking spot, F3 shows the exterior, F4 switches between an interior overview and the player's view, and F6/F7/F9 show the facade, wall and damage views. `--replay` opens the door, seats the player, drives out with throttle, brake, and steering, turns onto the access road, and exits after confirming the door is sealed. Add `--keep-open` to retain the result window. `--inspect-exterior` and `--inspect-roadblock` only choose the initial camera.
 
 The replay changes player mode only when sitting. It leaves the vehicle transform and speed to physics and keeps normal fuel use. It checks departure in the basic unloaded RV. Dedicated tests for three loaded devices at the old site, door anti-pinch, saves, and compatibility were removed. `test_orientation_departure.gd` now covers updated tutorial transactions, production departure, and restoring an open exit from a save. Rollovers, overloading, and pursuit by large groups need separate playtests.
 
@@ -346,16 +339,14 @@ The flashlight uses a dedicated grip. Its head faces forward with limited pitch,
 
 ```console
 uv run scripts/agent/launch-godot.py -- --log-file .godot/minor-gallery.log res://tests/playgrounds/minor_poi_playground.tscn
-uv run scripts/agent/launch-godot.py -- --log-file .godot/minor-production.log res://tests/playgrounds/production_minor_poi_playground.tscn -- --seed=0 --cell=0 --replay
+uv run scripts/agent/launch-godot.py -- --log-file .godot/minor-production.log res://tests/playgrounds/production_minor_poi_playground.tscn -- --seed=0 --index=0 --replay
 ```
 
 In the gallery, left/right switch among 18 layouts, N changes the seed, F1 walks, F2 shows a close overview, and F7 captures. WASD/E/G use production controls. Monster AI is paused for inspection. `--capture-all` writes each layout from `.godot/minor-captures/00.png` through `17.png` and leaves the window open.
 
-For the production-road playground, specify a world seed and minor POI cell. If the cell is empty, the scene finds the next site. F2 shows an overview, F3 walks, F5 uses production tire physics to pull in, reverse onto the highway, and leave in a forward gear, and F7 captures. Production streaming, road grade, and supplies are retained. Enemies are removed to isolate vehicle measurements. Other terrain and manual handling still need review.
+For the production-road playground, specify a world seed and an index: the scene takes the Nth nearest roadside walk-in site to the opening. F2 shows an overview, F3 walks, F5 uses production tire physics to pull in, reverse onto the road, and leave in a forward gear, and F7 captures. Production streaming, road grade, and supplies are retained. Enemies are removed to isolate vehicle measurements. Other terrain and manual handling still need review.
 
-To inspect checkpoint loot, pass `--seed=10 --cell=9` without replay arguments. Press F3 and search the supply spots for a Pistol and Pistol Ammo. Seed 42, cell 5 has ammo, wire, and a broken radio for checking recycling yields.
-
-Dedicated tests for 1,000 seeds, per-layout player and supply placement, streaming persistence, and cross-chunk walking are no longer in the core list. For a performance sample, run `uv run scripts/agent/launch-godot.py -- --headless -s res://scripts/profile_minor_streaming.gd`.
+Dedicated tests for 1,000 seeds, per-layout player and supply placement, streaming persistence, and cross-chunk walking are no longer in the core list.
 
 <a id="section-1"></a>
 
@@ -369,7 +360,7 @@ Press E at the item box to open shared storage without using power. Moving items
 
 Hold F to detach and pick up the battery socket. Tap F while holding it to mount it again. If the socket is removed, falls, or breaks, the battery drops as a separate pickup Item and keeps its charge. Canceling placement preview leaves the battery out and the socket off its original mount. Tap E to insert or swap a battery, and hold E to remove it to inventory. Only one battery per RV is connected. Batteries in storage do not supply power.
 
-F6 saves to `user://rv_checkpoint_v6.save`. F9 works only outdoors in the normal control state. The current game is replaced only after validation and reconstruction, so load failures leave the world active. A successful save backs up the previous valid file to `rv_checkpoint_v6.save.bak`. v6 saves the player, vehicle, individual structure slots, equipment supports, fuel, power, items, jobs, and visited POIs. Breaches, empty engine sockets, and door angles are preserved and equipment is not reissued. Construction and Item placement preview block saves. Construction progress is excluded. There is one checkpoint, and indoor instances cannot be saved from. This supports only v6, generation v14, and the current tutorial and room layouts. Earlier versions need a new run. There is no legacy migration or old-path detection.
+F6 saves to `user://rv_checkpoint_v8.save`. F9 works only outdoors in the normal control state. The current game is replaced only after validation and reconstruction, so load failures leave the world active. A successful save backs up the previous valid file to `rv_checkpoint_v6.save.bak`. v6 saves the player, vehicle, individual structure slots, equipment supports, fuel, power, items, jobs, and visited POIs. Breaches, empty engine sockets, and door angles are preserved and equipment is not reissued. Construction and Item placement preview block saves. Construction progress is excluded. There is one checkpoint, and indoor instances cannot be saved from. This supports only v6, generation v14, and the current tutorial and room layouts. Earlier versions need a new run. There is no legacy migration or old-path detection.
 
 ```console
 uv run scripts/agent/launch-godot.py -- --log-file .godot/rv-systems-visible.log res://tests/playgrounds/rv_systems_playground.tscn -- --replay
@@ -435,29 +426,27 @@ F8 engine bay (E opens the hatch), F9 rear doors/ramp, F10 fault lights, F11 nig
 
 <a id="section-4"></a>
 
-## Highway and roadside exploration
+## Roads and roadside exploration
 
-Outdoors uses overcast clouds, day/night lighting, local volumetric fog, and an industrial gray-green palette with tree belts, earth banks, rocks, walls, and signs. The road rolls gently through successive bends and narrows from 15→10 m in places. Slow down at SLOW signs. Every three stops include two off-road buildings and one small near-road supply point. Four entrance variants share the existing interiors. About 488 m of intersecting trails in dense forest and 1.8 m bottlenecks let the player carry large objects through on foot while preventing the RV from driving to the entrance.
-
-The highway playground uses generation v14. Older generation branches were removed. The woodland record from 2026-09-16 is historical. Display preferences under Esc save separately and do not migrate old display_preferences.cfg fields. F8 no longer switches display mode. Retro grading affects outdoor 3D only and leaves inventory, tablet, and interaction text at full resolution.
+Outdoors uses overcast clouds, day/night lighting, local volumetric fog, and an industrial gray-green palette with tree belts, earth banks, rocks, walls, and signs. Roads come in trunk, county and dirt tiers between relays, outposts and sites; see [world generation](../systems/world.md). Display preferences under Esc save separately. Retro grading affects outdoor 3D only and leaves inventory, tablet, and interaction text at full resolution.
 
 ```console
 uv run scripts/agent/launch-godot.py -- --log-file .godot/horror-visible.log res://tests/playgrounds/outdoor_horror_playground.tscn
 ```
 
-F2 cycles views of the highway, parking spot, sheltered trail, entrance, and the view looking back. 1–4 switch exterior variants, F3 replays the production player carrying an engine on foot, F4 sends an E interaction at the door or returns from inside, F5 switches window size, Esc opens production settings, and R resets. The playground swaps entrance models at one location for comparison. The production world places them by seed.
+F2 cycles views of the road, parking spot, sheltered trail, entrance, and the view looking back. 1–4 switch exterior variants, F3 replays the production player carrying an engine on foot, F4 sends an E interaction at the door or returns from inside, F5 switches window size, Esc opens production settings, and R resets. The playground swaps entrance models at one location for comparison. The production world places them by seed.
 
-Set `world_seed` on WorldGenerator to reproduce the route, or use `-1` for a fresh seed each run. `profile` collects scenery, road width, grade, density, and streaming settings. The current world streams in both directions. Distant scenery has no explorable collision.
+Set `world_seed` on WorldGenerator to reproduce a world, or use `-1` for a fresh seed each run. `profile` collects region, density and streaming settings. The world streams a square tile window around the player in every direction.
 
 ```console
 uv run scripts/agent/launch-godot.py -- --log-file .godot/highway-visible.log res://tests/playgrounds/highway_playground.tscn
 ```
 
-F1/F2/F3 preview scenery at different distances, F6 runs a fixed-seed wheel-driven route, F7 checks parking, reversing out, and returning to the highway, and F8 switches driver/follow cameras. Replay uses production throttle/steering and VehicleBody3D tire physics, with direct placement only at the start. The playground disables fuel use and removes random monsters, wrecks, and spike strips, keeping terrain and guardrail collision. After a run, press the replay key once to reload and again to start. Use `-- --replay` or `-- --parking` for automatic playback. `--keep-open` leaves the result window open, and headless runs can use `--fixed-fps 60`. `--from` and `--to` load the initial chunks only around the selected stretch. `--driver-view` uses the production seat camera.
+The playground follows one seeded trunk road near the opening: `--road=N` picks the Nth longest trunk road within 2.4 km (default 0). F1/F2/F3 preview scenery at different distances, F6 drives along the road under wheel power, F7 checks parking at a roadside walk-in, reversing out, and returning to the road, and F8 switches driver/follow cameras. Replay uses production throttle/steering and VehicleBody3D tire physics, with direct placement only at the start, and slows for curves ahead. The playground disables fuel use and removes random monsters, wrecks, and spike strips. After a run, press the replay key once to reload and again to start. Use `-- --replay` or `-- --parking` for automatic playback. `--keep-open` leaves the result window open, and headless runs can use `--fixed-fps 60`. `--from` and `--to` are distances in metres along the chosen road and load the initial tiles only around that stretch. `--driver-view` uses the production seat camera.
 
 ```console
-uv run scripts/agent/launch-godot.py -- --log-file .godot/mountain-uphill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=1660 --to=1900 --driver-view --keep-open
-uv run scripts/agent/launch-godot.py -- --log-file .godot/mountain-downhill.log res://tests/playgrounds/highway_playground.tscn -- --replay --from=4950 --to=5170 --driver-view --keep-open
+uv run scripts/agent/launch-godot.py -- --log-file .godot/road-drive.log res://tests/playgrounds/highway_playground.tscn -- --replay --driver-view --keep-open
+uv run scripts/agent/launch-godot.py -- --log-file .godot/road-parking.log res://tests/playgrounds/highway_playground.tscn -- --parking --keep-open
 ```
 
 The roadside modules are editable scenes. See the [roadside kit](../../world/roadside_kit/README.md).
@@ -620,7 +609,7 @@ The fuel pump uses a custom GLB. F6 gives a pump close-up, and F7 switches betwe
 
 `uv run scripts/agent/launch-godot.py --  --log-file .godot/production-station-visible.log res://tests/playgrounds/production_gas_station_playground.tscn`
 
-By default this starts at the first Orbit station on seed 42 with production terrain, supplies, and RV. Use `-- --seed=<number>` to switch worlds. `--capture` records the forecourt, breakfast bar, market, dispatch area, and receiving room in order. F2 overhead, F3 player view, F5 actual wheel-driven replay from the highway into parking, and F7 capture to `.godot/production-station.png`. Replay places the RV only during initialization and leaves its transform to physics while driving. Monsters are removed by default for parking measurements. Use `-- --seed=17 --encounters` to visit a site with Barrel Man and gas cans. Northline is archived as a standalone scene.
+By default this starts at the first Orbit station on seed 42 with production terrain, supplies, and RV. Use `-- --seed=<number>` to switch worlds. `--capture` records the forecourt, breakfast bar, market, dispatch area, and receiving room in order. F2 overhead, F3 player view, F5 actual wheel-driven replay from the road into parking, and F7 capture to `.godot/production-station.png`. Replay places the RV only during initialization and leaves its transform to physics while driving. Monsters are removed by default for parking measurements. Use `-- --seed=17 --encounters` to visit a site with Barrel Man and gas cans. Northline is archived as a standalone scene.
 
 ## Driving frame-time benchmark
 

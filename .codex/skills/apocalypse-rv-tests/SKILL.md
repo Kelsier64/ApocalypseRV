@@ -23,7 +23,7 @@ uv run scripts/test.py --keep-going
 - Add `--smoke` for the main scene, HUD, settings, startup, or player movement. An unfiltered run already includes smoke. Use `--skip-import` with a current import.
 - The runner starts each check in its own headless Godot process at `--fixed-fps 60`. Use `--real-time` for timing comparisons.
 - Start long runs with a short `exec_command` yield and poll the returned session.
-- Use `test_streaming_generation` for current road and terrain invariants, chunk slicing, and summit navigation. Use `test_world_terrain` for sampled v14 terrain, forests, fog, and weather. Use `test_world_contracts` for world detail, site placement, building-kit geometry, and Megashelter exteriors. Profile slow phases if a test approaches the local timeout.
+- Use `test_open_world`, `test_open_roads`, `test_open_sites` and `test_open_crossings` for planner invariants, `test_streaming_generation` for tile slicing and opening profiles, `test_world_terrain` for sampled terrain, forests, mist, fog, and weather, `test_world_contracts` for world detail, site contents, building-kit geometry, and Megashelter exteriors, and `test_open_checkpoint` for F6/F9 in the open world. Profile slow phases if a test approaches the local timeout.
 - Use the [playground skill](../apocalypse-rv-playgrounds/SKILL.md) for visuals, audio, feel, rollovers, and crowd behavior.
 
 ## Read failures

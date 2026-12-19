@@ -14,7 +14,7 @@
 
 | 內容 | 現在的生成方式 | 位置 |
 |---|---|---|
-| 彎道 | 兩個正弦相加，主週期約 530 m | [TerrainRoute.x](../../world/terrain/terrain_route.gd) |
+| 彎道 | 兩個正弦相加，主週期約 530 m | `TerrainRoute.x` |
 | 升降 | 一個正弦，約 6 km 一循環 | `TerrainRoute._vertical_slope` |
 | 路寬 | 兩個正弦 | `TerrainRoute.width` |
 | 路旁土堤 | 每 215 m 起伏一次 | `TerrainLandforms._height_v14` |
@@ -40,7 +40,7 @@
 
 **場址只有位置的排程，內容與資料結構各寫各的。**
 
-- 「放什麼 POI」寫死在五處：[ExplorationSite](../../world/terrain/exploration_site.gd)、[MinorSites](../../world/terrain/minor_sites.gd)、[OffroadSites](../../world/terrain/offroad_sites.gd)、`WorldField._plan_fuel_station` 與主停靠點的 `index % 3` 輪替。
+- 「放什麼 POI」寫死在五處：`ExplorationSite`、`MinorSites`、`OffroadSites`、`WorldField._plan_fuel_station` 與主停靠點的 `index % 3` 輪替。
 - 場址是無型別的 Dictionary，各池的鍵不同；整地與占地距離有四份實作；避讓用世界 AABB。
 - 越野場址的欄位是世界絕對 x（±450 m、三欄各 300 m），假設公路在 x≈0 附近。
 - 場址 id 內嵌 `generation_version`，升版就換掉所有場址身分；物資與敵人亂數用跨池重疊的 `site.index`。
@@ -187,7 +187,7 @@
 
 ### 生成版本與亂數域
 
-`generation_version` 管理檢查點相容性。第 5 階段切換正式世界時升版；之後若改變已可存檔世界的地形、碰撞、生成物身分或其他存檔引用，也須升版。舊檢查點依現行規則拒絕載入。
+`generation_version` 管理檢查點相容性。第 5 階段切換正式世界時已升到 21；之後若改變已可存檔世界的地形、碰撞、生成物身分或其他存檔引用，也須升版。舊檢查點依現行規則拒絕載入。
 
 亂數種子由各域的內容版本和穩定候選身分決定。第一次大改整體重抽，後續只更新需要重抽的域。單獨改樹種配方可以影響森林和檢查點相容性，場址與遭遇的抽選仍沿用原來的種子。這套規則取代 `seed_for` 把 16–20 對應回 15 的做法、各處寫死的版本覆寫，以及 `generation_version < 18` 的門檻分支。場址與生成物的身分不內嵌 `generation_version`。
 
@@ -209,20 +209,22 @@ F9 在開始重建區塊前，從已驗證的快照取得玩家與所有車輛�
 
 ## 要改的讀取端
 
+第 5 階段（2026-12-19）已改寫下表階段 1–5 的讀取端；標為「6 起」的列仍待做。
+
 | 讀取端 | 現在讀 | 改成 | 階段 |
 |---|---|---|---|
 | [Checkpoint](../../rv/checkpoint.gd)、[CheckpointSchema](../../core/checkpoint_schema.gd) | 二維鍵，正式公路限第 0 欄 | 切換時依新世界範圍驗證；`region_length`、`stop_spacing` 等失效欄位改成地區參數 | 5 |
 | [串流基準](../../scripts/benchmark_streaming.gd)、[遠距讀檔基準](../../scripts/benchmark_worldgen_f9.gd) | 固定里程、二維鍵與正式主場景 | [分階段量測](#遠距查詢與快取) | 2、5 |
 | [WorldField](../../world/terrain/world_field.gd)、[TerrainLandforms](../../world/terrain/terrain_landforms.gd) | 以公路為軸的剖面、固定週期 | 地區、世界座標地形與河谷 | 2 |
 | [ForestScenery](../../world/terrain/forest_scenery.gd)、[ScatterScenery](../../world/scatter/scatter_scenery.gd)、[WorldFeatures](../../world/terrain/world_features.gd) | 地形編號、離公路的距離 | 地區與地形（第 6 階段起改讀生態區） | 2 |
-| [MinorSites](../../world/terrain/minor_sites.gd)、[OffroadSites](../../world/terrain/offroad_sites.gd)、[ExplorationSite](../../world/terrain/exploration_site.gd)、[WalkInSites](../../world/terrain/walk_in_sites.gd)、[POIConfig](../../world/poi_config.gd)、[PoiDefinition](../../world/poi_definition.gd)、[POISpawner](../../world/poi_spawner.gd) | 停靠點週期、寫死比例、場址 Dictionary、`definition_id` 特判 | `SitePlan` 與定義資料 | 3 |
+| `MinorSites`、`OffroadSites`、`ExplorationSite`、[WalkInSites](../../world/terrain/walk_in_sites.gd)、[POIConfig](../../world/poi_config.gd)、[PoiDefinition](../../world/poi_definition.gd)、[POISpawner](../../world/poi_spawner.gd) | 停靠點週期、寫死比例、場址 Dictionary、`definition_id` 特判 | `SitePlan` 與定義資料 | 3 |
 | [BuildingLocator](../../core/building_locator.gd)、[電子羅盤](../../props/electronic_compass.gd) | 越野場址列與巨型避難所專屬池 | 依二維範圍查詢未載入的 `SitePlan`，依水平距離與穩定身分選站 | 3、5 |
-| [RoadDetails](../../world/terrain/road_details.gd)、[RoadsideStreetlights](../../world/terrain/roadside_streetlights.gd)、[BridgeBuilder](../../world/terrain/bridge_builder.gd)、[TerrainCrossings](../../world/terrain/terrain_crossings.gd)、[RoadSpawns](../../world/road_spawns.gd) | 單一路線、`bridge_at`、band | 路段與跨越物規劃 | 4 |
+| `RoadDetails`、`RoadsideStreetlights`、[BridgeBuilder](../../world/terrain/bridge_builder.gd)、`TerrainCrossings`、[RoadSpawns](../../world/road_spawns.gd) | 單一路線、`bridge_at`、band | 路段與跨越物規劃 | 4 |
 | [輪胎](../../rv/tire_model.gd)、[傳動](../../rv/drivetrain.gd)、[車輛聲音](../../rv/vehicle_audio.gd)、[腳步聲](../../core/audio/footstep_surface.gd) | 道路一律視為柏油 | 共用接觸位置的路面材質與路肩範圍，區分橋上、橋下與無路地面 | 4 |
-| [SlenderSpeakerSpawns](../../world/terrain/slender_speaker_spawns.gd)、[CrawlerEncounter](../../world/crawler_encounter.gd)、[RearWreckLayout](../../world/starting_shelter/rear_wreck_layout.gd)、[DemoWorldGenerator](../../world/demo_world_generator.gd) | 公路里程、離公路的距離 | 二維巨人預載與保護範圍，切換時改用路段查詢、地點與地形 | 1、5 |
+| [SlenderSpeakerSpawns](../../world/terrain/slender_speaker_spawns.gd)、[CrawlerEncounter](../../world/crawler_encounter.gd)、`RearWreckLayout`、[DemoWorldGenerator](../../world/demo_world_generator.gd) | 公路里程、離公路的距離 | 二維巨人預載與保護範圍，切換時改用路段查詢、地點與地形 | 1、5 |
 | [RoutePressureSample](../../world/route_pressure_sample.gd)、[DeviationPressure](../../world/deviation_pressure.gd)、[PressureSpawns](../../world/pressure_spawns.gd) | 公路里程與前進高水位 | 停用中，切換時只確保不壞；新規則另開計畫 | 5 |
 | 測試 `terrain_contracts`、`terrain_v14_contracts`、`offroad_site_contracts`、`megashelter_contracts`、`mile_end_contracts`、`orbit_plaza_contracts`、`world_detail_contracts`、`building_locator_contracts`、`test_streaming_generation` | 固定間隔、`stop(index)`、單一路線 | 地區、`SitePlan` 與路段 | 1–5 |
-| 試玩場 `highway`、`terrain`、`mile_end`、`production_gas_station`、`outdoor_horror`、`weather`，宣傳片鏡頭與 `scripts/promo_scout.gd` | 固定里程與單一路線 | 依場址身分或座標定位；宣傳片鏡頭重新取景 | 5 |
+| 試玩場 `highway`、`terrain`、`mile_end`、`production_gas_station`、`outdoor_horror`、`weather`，宣傳片系統 | 固定里程與單一路線 | 依場址身分或座標定位；宣傳片已拍完，整套刪除 | 5 |
 | [WorldWind](../../world/world_wind.gd)、[ForestFog](../../world/terrain/forest_fog.gd)、[WorldAmbience](../../world/world_ambience.gd)、[WorldWindAudio](../../world/world_wind_audio.gd)、[FootstepSurface](../../core/audio/footstep_surface.gd)、[WorldClock](../../world/world_clock.gd) | 地形編號的濕度、樹密度與粉塵 | 環境場、土質、樹冠量與樹幹量 | 6 起 |
 
 ## 階段
@@ -249,7 +251,7 @@ F9 在開始重建區塊前，從已驗證的快照取得玩家與所有車輛�
 
 [試玩場與自動路線](../guides/worldgen-baselines.md#square-grid-load-test)使用 150 m 方格、半徑兩格，作為第 2 階段的起始設定。正式世界保留公路寬度與前後載入數。檢查點格式已改，舊檔無法載入。
 
-- **先封存對照。** 在改動生成器前，另存 [RoadSpawns.plan](../../world/road_spawns.gd) 的固定種子樣本，涵蓋廢車、釘帶、油桶、油桶人與禁止生成的路段。比對種類、順序、位置、朝向與阻路狀態。既有[第 0 階段樣本](../../tests/test_worldgen_baseline.gd)維持原值，地形、森林、散佈、場址與環境逐項比對通過。只在公路比對工具把二維樹木身分映回原 band 與索引，另測新鍵不重複。
+- **先封存對照。** 在改動生成器前，另存 [RoadSpawns.plan](../../world/road_spawns.gd) 的固定種子樣本，涵蓋廢車、釘帶、油桶、油桶人與禁止生成的路段。比對種類、順序、位置、朝向與阻路狀態。既有`第 0 階段樣本`維持原值，地形、森林、散佈、場址與環境逐項比對通過。只在公路比對工具把二維樹木身分映回原 band 與索引，另測新鍵不重複。
 - **檢查狀態。** 跨越正負座標、四邊與四角，測兩套導航、跨格場址、物品休眠與喚醒、倒樹與灌木、離開再折返。公路 F6／F9 與教學階段重啟正常，重載不重複生成物資或敵人。
 - **測真實負載。** 空白格驗證邊界後，換成有地形、樹木、散佈、碰撞與雙層導航的二維測試場。固定種子跑高速直行、斜穿格角、連續急轉、折返與起霧追逐。巨人能從視野外出現、跨格追逐並釋放遠格。第 2 階段起在實際新世界重跑。
 - **看最壞情況。** 記錄每格排隊、地面碰撞可用、畫面完成與兩套導航發布的時間。視野內不能露出缺口，車不能早於碰撞抵達。重複路線的待建格數不能持續增加，停車後要清空。公路基準同機複測 P95 幀時間、最慢切片與繪製呼叫數，確認沒有退步再定格長與預載半徑。
