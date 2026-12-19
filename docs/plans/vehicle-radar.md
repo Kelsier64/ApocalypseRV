@@ -4,7 +4,7 @@
 
 ## Open 試玩版
 
-[Open 試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)已裝上車頂測向天線，轉速表右側固定一台測繪平板，快捷欄第一格另有一台手持平板。兩台都已配對這輛車。詳見[平板操作](../systems/items.md#survey-tablet)與[收訊規則](../systems/rv.md#survey-antenna)。2026-12-19 試玩確認單人能從避難所挑一個方向，沿途定位、繞開障礙，再找到同一處據點。2026-12-19 起[房車預製場景](../../rv/new_rv.tscn)預裝車頂天線和已配對的儀表板平板，正式世界、教學、示範與作弊世界開局都有。主管派遣尚未接入。
+[Open 試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)已裝上車頂測向天線，轉速表右側固定一台測繪平板，快捷欄第一格另有一台手持平板。兩台都已配對這輛車。詳見[平板操作](../systems/items.md#survey-tablet)與[收訊規則](../systems/rv.md#survey-antenna)。2026-12-19 試玩確認單人能從避難所挑一個方向，沿途定位、繞開障礙，再找到同一處據點。2026-12-19 起兩個房車預製場景（主遊戲用的 [starter_rv](../../rv/starter_rv.tscn) 與試玩場用的 [new_rv](../../rv/new_rv.tscn)）都預裝車頂天線和已配對的儀表板平板，正式世界、教學、示範與作弊世界開局都有。主管派遣尚未接入。
 
 ### 試玩後再決定
 
