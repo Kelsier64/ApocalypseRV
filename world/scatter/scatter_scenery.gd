@@ -37,7 +37,10 @@ static func _plan_brush(field: WorldField, key: Vector2i, bounds: Rect2, grid: T
 	for row in SIDE:
 		for col in SIDE:
 			var p := bounds.position + Vector2(col + rng.randf_range(0.14, 0.86), row + rng.randf_range(0.14, 0.86)) * step
+			# Draw every value of the cell before any rejection.
 			var roll := rng.randf()
+			var size := Vector3(rng.randf_range(3.0, 4.7), rng.randf_range(3.3, 4.8), rng.randf_range(2.6, 4.4))
+			var yaw := rng.randf_range(-PI, PI)
 			if not grid.probe(p.x, p.y) or grid.reserved or grid.wet or grid.normal.y < 0.82: continue
 			var cover := field.stand(p)
 			var mix := field.regions.blend(p)
@@ -46,8 +49,7 @@ static func _plan_brush(field: WorldField, key: Vector2i, bounds: Rect2, grid: T
 			var chance := maxf(density * lerpf(0.12, 1.0, cover), minf(1.0, bank * lerpf(0.35, 1.3, cover)))
 			if roll >= chance * field.profile.decoration_density or _blocked(mask, p.x, p.y, 0.95): continue
 			_claim(mask, p.x, p.y, 0.95)
-			var size := Vector3(rng.randf_range(3.0, 4.7), rng.randf_range(3.3, 4.8), rng.randf_range(2.6, 4.4))
-			var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled_local(size)
+			var basis := Basis(Vector3.UP, yaw).scaled_local(size)
 			brush.append(Transform3D(basis, Vector3(p.x, grid.height, p.y)))
 
 static func build_placements(chunk: ChunkGenerator, planned: Dictionary, gradual: bool) -> void:
@@ -85,7 +87,11 @@ static func build_placements(chunk: ChunkGenerator, planned: Dictionary, gradual
 	chunk.add_child(body)
 	print("SCATTER tile=%s placements=%d solids=%d" % [chunk.key, total, body.get_child_count()])
 
-static func _consider(field: WorldField, layer: ScatterLayer, rng: RandomNumberGenerator, mask: Dictionary, grid: TerrainGrid, x: float, z: float, placements: Array[Dictionary], tile := Rect2()) -> void:
+static func _consider(field: WorldField, layer: ScatterLayer, layer_rng: RandomNumberGenerator, mask: Dictionary, grid: TerrainGrid, x: float, z: float, placements: Array[Dictionary], tile := Rect2()) -> void:
+	# One draw per candidate from the layer stream. Whatever an earlier layer
+	# claimed, a rejection here cannot shift the samples of later candidates.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layer_rng.randi()
 	var roll := rng.randf()
 	var chance := layer.density * field.profile.decoration_density
 	var moisture := 0.0

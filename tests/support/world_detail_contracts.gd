@@ -60,6 +60,7 @@ static func _check_tile(tree: SceneTree, world: Node3D, field: WorldField, check
 	await chunk.generate(field, POISpawner.new(), false)
 	var planned: Dictionary = ChunkGenerator.plan(WorldField.new(field.world_seed, CONTRACTS.profile()), key).scatter
 	check.call(planned == ChunkGenerator.plan(field, key).scatter, label + "scatter placements match between the live field and a fresh one")
+	_check_scatter_independence(field, key, planned, label, check)
 	var solids := 0
 	var legal := true
 	var placements := 0
@@ -108,3 +109,29 @@ static func _check_tile(tree: SceneTree, world: Node3D, field: WorldField, check
 	await tree.process_frame
 	field.destroyed_trees.clear()
 	return true
+
+## A-19: a candidate an earlier layer blocked must consume the same layer
+## stream as one it accepts, so later candidates keep their samples.
+static func _check_scatter_independence(field: WorldField, key: Vector2i, planned: Dictionary, label: String, check: Callable) -> void:
+	var grid: TerrainGrid = ChunkGenerator.plan(field, key).grid
+	var rect := field.tiles.rect(key, field.profile)
+	var exercised := false
+	var aligned := true
+	for layer in ScatterCatalog.layers():
+		if layer.radius <= 0.0 or planned.get(layer.id, []).is_empty(): continue
+		var point: Vector3 = planned[layer.id][0].pose.origin
+		for trial in 64:
+			var free := RandomNumberGenerator.new()
+			free.seed = hash([key, layer.id, trial])
+			var blocked := RandomNumberGenerator.new()
+			blocked.seed = free.seed
+			var claimed := {}
+			ScatterScenery._claim(claimed, point.x, point.z, 40.0)
+			var accepted: Array[Dictionary] = []
+			var rejected: Array[Dictionary] = []
+			ScatterScenery._consider(field, layer, free, {}, grid, point.x, point.z, accepted, rect)
+			ScatterScenery._consider(field, layer, blocked, claimed, grid, point.x, point.z, rejected, rect)
+			aligned = aligned and free.state == blocked.state and rejected.is_empty()
+			exercised = exercised or not accepted.is_empty()
+	check.call(exercised and aligned, label + "a scatter candidate blocked by an earlier claim consumes the same layer stream as an accepted one")
+
