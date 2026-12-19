@@ -65,6 +65,11 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	else:
 		planned = plan(world, key)
 	sites = planned.sites
+	# Hold loaded PackedScenes through construction so the spawner's and the
+	# navigation bake's normal ResourceLoader lookups reuse them instead of
+	# reading a cold scene inside one slice.
+	var held := {}
+	if gradual: _request_scenes(held, planned)
 	await _build_ground(gradual, planned)
 	_deep_spans = planned.deep
 	if not planned.water.is_empty():
@@ -80,6 +85,8 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	for deck in _decks:
 		if deck.owned: OpenCrossings.build(self, deck.road, deck.span)
 	road_spawns = planned.roadside.events
+	for result: Dictionary in held.values():
+		while result.is_empty(): await _pause()
 	RoadSpawns.build_static(self, road_spawns)
 	OpenRoadside.build(self, planned.roadside)
 	for site in sites:
@@ -98,7 +105,23 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	await _build_navigation(gradual)
 	_stabilize_support_names(self)
 	ForestFog.build(self)
+	held.clear()
 	_measure_slice()
+
+## Starts loader-thread loads for every scene this tile instantiates: its own
+## sites, neighbouring sites whose collision the navigation bake reads, and
+## road wrecks. Each result fills once its load finishes.
+func _request_scenes(held: Dictionary, planned: Dictionary) -> void:
+	var paths: Array[String] = []
+	for site: Dictionary in planned.sites + _neighbour_obstacle_sites():
+		var definition := POIConfig.definition_for_site(site)
+		if definition != null: paths.append(definition.scene_path)
+	for placement: Dictionary in planned.roadside.events.wrecks: paths.append(placement.scene)
+	for path in paths:
+		if held.has(path): continue
+		var result := {}
+		held[path] = result
+		_load_site_scene(path, get_tree(), result)
 
 static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 	var bounds := world.tiles.rect(cell, world.profile)
@@ -530,15 +553,22 @@ func _bake_navigation(nav: NavigationMesh, giant_nav: NavigationMesh, source: Na
 func _append_neighbour_obstacles(source: NavigationMeshSourceGeometryData3D, mask: int) -> void:
 	# Query the shared plan, not loaded neighbours: bake order must not change
 	# walls at a seam. Physical segments still have exactly one owning chunk.
-	for site in field.sites_at_tile(key):
-		if layout.at(site.building.origin, field.profile) == key: continue
-		if key not in layout.covering(site.bounds.grow(5.0), field.profile): continue
+	for site in _neighbour_obstacle_sites():
 		# Read exterior collision without registering a second POI.
 		var model := POIConfig.instantiate_site(site, false)
 		if model == null: continue
 		if model.has_method("_ready"): model._ready()
 		_append_site_collision(source, model, site.building, mask)
 		model.free()
+
+## Sites owned by another tile whose exterior reaches into this tile's bake.
+func _neighbour_obstacle_sites() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for site in field.sites_at_tile(key):
+		if layout.at(site.building.origin, field.profile) == key: continue
+		if key not in layout.covering(site.bounds.grow(5.0), field.profile): continue
+		result.append(site)
+	return result
 
 func _append_site_collision(source: NavigationMeshSourceGeometryData3D, node: Node, pose: Transform3D, mask: int) -> void:
 	if node.get_meta("navigation_movable", false): return
