@@ -135,7 +135,7 @@ func _roadside(world: WorldField) -> void:
 	var lamps := 0
 	for cell: Vector2i in cells:
 		var rect := world.tiles.rect(cell, world.profile)
-		var terrain := ChunkGenerator._sample_ground(world, rect, [], true)
+		var terrain := ChunkGenerator._sample_ground(world, rect, [])
 		var plan := OpenRoadside.plan(world, cell, terrain.grid)
 		check(plan == OpenRoadside.plan(world, cell, terrain.grid), "Repeatable road events")
 		for slot in counts:
@@ -282,7 +282,7 @@ func _trial(field: FlatRoad, turn: bool) -> Dictionary:
 	collision.position.y = -0.1
 	ground.add_child(collision)
 	scene.add_child(ground)
-	var rv := PlaygroundStage.parked_rv(scene, Vector3.UP * 1.8, preload("res://rv/open_handling.tres"))
+	var rv := PlaygroundStage.parked_rv(scene, Vector3.UP * 1.8)
 	rv._terrain_field = field
 	rv.allow_test_controls = true
 	for i in 2 * Engine.physics_ticks_per_second: await physics_frame

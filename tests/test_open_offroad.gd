@@ -2,8 +2,9 @@ extends SceneTree
 ## Compare the real Open suspension and transmission on matched grades.
 ## The terrain test checks triangle interiors, including newly split edges.
 const Preview := preload("res://tests/playgrounds/grid_streaming_playground.gd")
-const Handling := preload("res://rv/open_handling.tres")
-const Highway := preload("res://rv/handling_profile.tres")
+const Handling := preload("res://rv/handling_profile.tres")
+## The script defaults are the former highway handling, kept for comparison.
+var highway := RVHandlingProfile.new()
 const Fixture := preload("res://tests/support/rv_handling_fixture.gd")
 var failures: Array[String] = []
 
@@ -27,7 +28,7 @@ func run() -> void:
 	var climb := await _grade(Handling, 1, 0.13)
 	var high := await _grade(Handling, 2, 0.13)
 	var descent := await _grade(Handling, 1, -0.10)
-	var coast := await _grade(Highway, 1, -0.10)
+	var coast := await _grade(highway, 1, -0.10)
 	print("OPEN_GRADE climb_m=", climb.x, " second_m=", high.x, " downhill_mps=", descent.y, " highway_mps=", coast.y)
 	check(climb.x > 2.0 and climb.x > high.x, "First gear climbs from rest more effectively than second")
 	check(descent.y > 0 and descent.y < coast.y and descent.y < 5.0, "First gear controls a descent off throttle")
@@ -100,7 +101,7 @@ func _drive_surface() -> void:
 	check(ready, "Both navigation layers ready for dirt road")
 	if ready:
 		await physics_frame
-		check(stage.rv.handling_profile == Handling, "Open RV uses the preview profile")
+		check(stage.rv.handling_profile == Handling, "Open RV uses the production profile")
 		print("OPEN_PARK health=", stage.rv.wheel_health)
 		check(stage.rv.wheel_health.min() > stage.rv.WHEEL_MAX_HEALTH - 0.1, "No impact on initial placement")
 		var world: WorldField = stage.stream.field

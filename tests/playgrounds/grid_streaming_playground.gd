@@ -190,8 +190,7 @@ func _ready() -> void:
 			push_warning("No safe parking near target. Returning to the shelter.")
 			_jump(OPEN_START, controls)
 		return
-	rv = PlaygroundStage.parked_rv(self, parking + Vector3.UP * 1.8,
-		preload("res://rv/open_handling.tres") if open else null)
+	rv = PlaygroundStage.parked_rv(self, parking + Vector3.UP * 1.8)
 	if open:
 		var winch: RecoveryWinch = load("res://equipment/recovery_winch.tscn").instantiate()
 		winch.position = Vector3(-1.31, -0.19, -6.29)
