@@ -129,10 +129,22 @@ static func _pick(weights: PackedFloat32Array, roll: float, excluded: int) -> in
 static func edge(cover: float) -> float:
 	return 4.0 * cover * (1.0 - cover)
 
+## -1 inside any glade, else the strongest glade rim at p. Glades may reach
+## past their own stand, so every stand within one cell is read.
+func glade(p: Vector2) -> float:
+	var base := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+	var rim := 0.0
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var value := stand(base + Vector2i(dx, dy)).clearing(p)
+			if value < 0.0: return -1.0
+			rim = maxf(rim, value)
+	return rim
+
 ## Woody understory cover: denser at forest edges and around clearings.
 func understory(p: Vector2) -> float:
 	var cover := field.stand(p)
-	var rim := maxf(at(p).clearing(p), 0.0)
+	var rim := maxf(glade(p), 0.0)
 	return clampf(cover + 0.3 * edge(cover) + 0.5 * rim, 0.0, 1.0)
 
 ## Per-candidate draws. Each lattice cell has its own stream and reads it in a
@@ -182,7 +194,7 @@ func plan(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 		if result.size() >= MAX_TREES: break
 		var point: Vector2 = candidate[5]
 		var stand: Stand = candidate[7]
-		if stand.clearing(point) < 0.0: continue
+		if glade(point) < 0.0: continue
 		var lattice := grid if grid != null else field._tree_grid(point)
 		if not lattice.probe(point.x, point.y) or lattice.reserved or lattice.wet or lattice.normal.y < MAX_SLOPE_COS: continue
 		var tree := _tree(point, lattice, stand, candidate[6], candidate[4] >= 0)
@@ -231,7 +243,9 @@ func _tree(point: Vector2, lattice: TerrainGrid, stand: Stand, draws: PackedFloa
 	var root := Vector3(point.x, lattice.height - sink(radius, lattice.normal) - bury, point.y)
 	var tint: Color = species.tints[mini(floori(fposmod(draws[1] * 7.31, 1.0) * species.tints.size()), species.tints.size() - 1)] if not species.tints.is_empty() else Color.WHITE
 	var tree := make(root, scale, yaw, _lean_axis(draws[3] + draws[7]), lean, kind, tint, radius, length, health, stand.key)
-	tree.bury = lattice.height - root.y
+	# Both heights round to single precision first, as the root does, so the
+	# tile grid and a seam neighbour's lattice samples record the same depth.
+	tree.bury = Vector3(0.0, lattice.height, 0.0).y - root.y
 	return tree
 
 static func _lean_axis(value: float) -> Vector3:
