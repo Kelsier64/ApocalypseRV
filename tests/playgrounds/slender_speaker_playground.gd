@@ -166,7 +166,7 @@ func _build_navigation_forest() -> void:
 	rng.seed = 9102026
 	for index in 72:
 		var tree := MeshInstance3D.new()
-		tree.mesh = ForestMeshes.tree(index % 6)
+		tree.mesh = ForestMeshes.tree(ForestMeshes.sample_kind(index))
 		tree.position = Vector3(rng.randf_range(22, 68) * (-1 if index % 2 else 1), 0, rng.randf_range(-560, 45))
 		tree.scale = Vector3(3.1, rng.randf_range(13, 21), 3.1)
 		tree.rotation.y = rng.randf_range(-PI, PI)

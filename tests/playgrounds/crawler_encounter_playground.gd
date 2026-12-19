@@ -62,9 +62,9 @@ func _plant_woodland(center_x: float) -> void:
 		var tree: Vector2 = trees[index]
 		var at := Vector3(center_x + tree.x, 0.0, tree.y)
 		var height := 10.0 + index % 4
-		trunks.add_trunk(at, height)
+		trunks.add_trunk(ForestStands.simple(at, height, ForestMeshes.sample_kind(index)))
 		var mesh := MeshInstance3D.new()
-		mesh.mesh = ForestMeshes.tree(index % 8)
+		mesh.mesh = ForestMeshes.tree(ForestMeshes.sample_kind(index))
 		mesh.position = at
 		mesh.rotation.y = index * 0.7
 		mesh.scale = Vector3(3.6, height, 3.6)

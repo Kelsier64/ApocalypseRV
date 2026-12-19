@@ -21,7 +21,7 @@ static func _check_catalog(check: Callable) -> void:
 	for layer in ScatterCatalog.layers():
 		check.call(not ids.has(layer.id), "Scatter layer %s has a unique id (its RNG stream)" % layer.id)
 		ids[layer.id] = true
-		bounded = bounded and layer.landforms.size() == TerrainLandforms.KINDS.size() and layer.spacing > 0.5 and not layer.variants.is_empty() and layer.scale_min <= layer.scale_max
+		bounded = bounded and layer.spacing > 0.5 and not layer.variants.is_empty() and layer.scale_min <= layer.scale_max
 		# A solid footprint keeps props off the shoulder that road encounters use.
 		if layer.solid: bounded = bounded and layer.radius > 0.0 and layer.road_min >= 4.5 and layer.pattern == ScatterLayer.Pattern.GRID
 		for variant in layer.variants:
@@ -29,7 +29,15 @@ static func _check_catalog(check: Callable) -> void:
 			meshes = meshes and mesh != null and mesh.get_surface_count() > 0 and mesh.get_faces().size() >= 3
 			if layer.solid: meshes = meshes and ScatterMeshes.solid(variant).size.x > 0.05 and ScatterMeshes.solid(variant).size.y > 0.05
 	check.call(ids.size() >= 12, "The catalog carries the natural, verge and carriageway layers")
-	check.call(bounded, "Every scatter layer has per-landform weights, variants and a legal footprint")
+	check.call(bounded, "Every scatter layer has variants and a legal footprint")
+	var grown := {}
+	for biome in BiomeCatalog.biomes():
+		for layer: StringName in biome.scatter:
+			check.call(ids.has(layer), "Biome %s weights an existing scatter layer %s" % [biome.id, layer])
+			grown[layer] = true
+	for layer in ScatterCatalog.layers():
+		if layer.pattern == ScatterLayer.Pattern.GRID and layer.bank_min <= 0.0:
+			check.call(grown.has(layer.id), "Some biome grows scatter layer %s" % layer.id)
 	check.call(meshes, "Every scatter variant resolves to real geometry, and solids to a collision box")
 	for id: StringName in ScatterMeshes.POSTS:
 		var mesh := ScatterMeshes.mesh(id)

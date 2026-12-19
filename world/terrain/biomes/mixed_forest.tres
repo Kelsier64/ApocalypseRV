@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="Biome" format=3]
+
+[ext_resource type="Script" path="res://world/terrain/biome.gd" id="1_84bit"]
+[ext_resource type="Script" path="res://world/terrain/tree_species.gd" id="2_82mi0"]
+[ext_resource type="Resource" path="res://world/terrain/species/oak.tres" id="3_2f84k"]
+[ext_resource type="Resource" path="res://world/terrain/species/birch.tres" id="4_wielm"]
+[ext_resource type="Resource" path="res://world/terrain/species/pine.tres" id="5_xsfei"]
+
+[resource]
+script = ExtResource("1_84bit")
+id = &"mixed_forest"
+display_name = "Mixed forest"
+native_landform = 5
+landforms = PackedFloat32Array(0, 0, 0, 0, 0, 0)
+soil_colors = PackedColorArray(0.45490196, 0.45882353, 0.30588236, 1, 0.72156864, 0.67058825, 0.5411765, 1, 0.5568628, 0.5254902, 0.4627451, 1, 0.24705882, 0.2901961, 0.22745098, 1, 0.28235295, 0.2627451, 0.23921569, 1)
+soil_bias = PackedFloat32Array(1, 1, 1, 1, 1)
+rock = 0.14
+moisture = 0.62
+tree_density = Vector2(0.025, 0.56)
+species = Array[ExtResource("2_82mi0")]([ExtResource("3_2f84k"), ExtResource("4_wielm"), ExtResource("5_xsfei")])
+species_weights = PackedFloat32Array(0.3, 0.3, 0.4)
+health = Array[PackedFloat32Array]([PackedFloat32Array(0.97, 0.03, 0, 0, 0, 0), PackedFloat32Array(1, 0, 0, 0, 0, 0), PackedFloat32Array(0.94, 0, 0.06, 0, 0, 0)])
+understory = 1.0
+scatter = {
+&"boulder": 0.16,
+&"deadfall": 1.0,
+&"dry_bush": 0.08,
+&"fern": 1.0,
+&"grass": 0.3,
+&"log": 1.0,
+&"outcrop": 0.05,
+&"reed": 0.08,
+&"road_litter": 1.0,
+&"roadside_grass": 0.7,
+&"sapling": 1.0,
+&"scree": 0.04,
+&"shore_reed": 1.0,
+&"stump": 1.0,
+&"tall_grass": 0.22,
+&"verge_weeds": 0.9
+}
+pond_chance = 0.45
+field_chance = 0.45
+fields = PackedStringArray("ruin", "fence_run", "log_landing")

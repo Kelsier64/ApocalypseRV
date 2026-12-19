@@ -38,6 +38,8 @@ var elapsed := 0.0
 var landed := false
 var crown_height := 1.0
 var ground_slope := 0.0
+## Per-instance colour of the standing tree, carried onto its falling pieces.
+var instance_tint := Color.WHITE
 var ground_refresh := 0.0
 var canopy_dispersed := false
 var rng := RandomNumberGenerator.new()
@@ -69,7 +71,7 @@ static func prepare(parent: Node) -> void:
 	light.shadow_enabled = true
 	stage.add_child(light)
 	for kind in range(6):
-		var mesh := ForestMeshes.tree(kind)
+		var mesh := ForestMeshes.tree(ForestMeshes.sample_kind(kind))
 		for surface in range(mesh.get_surface_count()): _surface_arrays(mesh, surface)
 	var source := MeshInstance3D.new()
 	source.mesh = ForestMeshes.tree(0)
@@ -111,7 +113,8 @@ static func spawn(source: Node3D, velocity: Vector3, vehicle_position: Vector3 =
 	effect.set_process(false)
 	effect.set_physics_process(false)
 	holder.add_child(effect)
-	effect.global_position = source.global_position + Vector3.UP * BREAK_HEIGHT
+	# Sunk and half-buried roots break where the trunk leaves the ground.
+	effect.global_position = source.global_position + Vector3.UP * (BREAK_HEIGHT + float(source.get_meta("bury", 0.0)))
 	effect.direction = velocity.slide(Vector3.UP).normalized()
 	if effect.direction.is_zero_approx(): effect.direction = Vector3.FORWARD
 	effect.axis = Vector3.UP.cross(effect.direction).normalized()
@@ -126,8 +129,9 @@ static func spawn(source: Node3D, velocity: Vector3, vehicle_position: Vector3 =
 	if source is MeshInstance3D: meshes.append(source)
 	else: meshes.assign(source.find_children("*", "MeshInstance3D", true, false))
 	effect.wood_removed = is_shrub
+	effect.instance_tint = source.get_meta("instance_tint", Color.WHITE)
 	if not is_shrub:
-		var radius := source.global_basis.get_scale().x * (0.1 if source is MeshInstance3D else 0.325)
+		var radius: float = source.get_meta("trunk_radius", source.global_basis.get_scale().x * (0.1 if source is MeshInstance3D else 0.325))
 		effect._make_wood(meshes, radius, velocity)
 	for original: MeshInstance3D in meshes:
 		if original.mesh != null: effect._make_leaves(original, is_shrub)
@@ -189,7 +193,7 @@ func _add_wood(original: MeshInstance3D, mesh: ArrayMesh, body: RigidBody3D) -> 
 		material.shader = FALL_MATERIAL
 		if original_material != null:
 			material.set_shader_parameter("surface_texture", original_material.albedo_texture)
-			material.set_shader_parameter("tint", original_material.albedo_color)
+			material.set_shader_parameter("tint", original_material.albedo_color * instance_tint)
 			material.set_shader_parameter("use_vertex_color", original_material.vertex_color_use_as_albedo)
 		visual.set_surface_override_material(surface, material)
 		crown_materials.append(material)
@@ -337,9 +341,10 @@ func _make_leaves(source: MeshInstance3D, whole_mesh: bool = false) -> void:
 			leaf_material.set_shader_parameter("foliage", true)
 			if material is ShaderMaterial:
 				leaf_material.set_shader_parameter("surface_texture", material.get_shader_parameter("surface_texture"))
+				leaf_material.set_shader_parameter("tint", instance_tint)
 			elif material is StandardMaterial3D:
 				leaf_material.set_shader_parameter("surface_texture", material.albedo_texture)
-				leaf_material.set_shader_parameter("tint", material.albedo_color)
+				leaf_material.set_shader_parameter("tint", material.albedo_color * instance_tint)
 				leaf_material.set_shader_parameter("use_vertex_color", material.vertex_color_use_as_albedo)
 			st.set_material(leaf_material)
 			var visual := MeshInstance3D.new()

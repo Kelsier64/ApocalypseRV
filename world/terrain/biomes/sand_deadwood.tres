@@ -1,0 +1,43 @@
+[gd_resource type="Resource" script_class="Biome" format=3]
+
+[ext_resource type="Script" path="res://world/terrain/biome.gd" id="1_rwc48"]
+[ext_resource type="Script" path="res://world/terrain/tree_species.gd" id="2_6y2qc"]
+[ext_resource type="Resource" path="res://world/terrain/species/pine.tres" id="3_f2554"]
+[ext_resource type="Resource" path="res://world/terrain/species/oak.tres" id="4_4tdou"]
+
+[resource]
+script = ExtResource("1_rwc48")
+id = &"sand_deadwood"
+display_name = "Sand deadwood"
+landforms = PackedFloat32Array(0.21, 0, 0, 0, 0, 0.21)
+opening = false
+surface = 0.92
+soil_colors = PackedColorArray(0.65882355, 0.6117647, 0.4862745, 1, 0.72156864, 0.67058825, 0.5411765, 1, 0.6039216, 0.57254905, 0.5019608, 1, 0.43529412, 0.4, 0.3137255, 1, 0.3529412, 0.32941177, 0.29803923, 1)
+soil_bias = PackedFloat32Array(0.35, 4, 1.2, 0.2, 1)
+rock = 0.12
+moisture = 0.04
+tree_density = Vector2(0.012, 0.12)
+species = Array[ExtResource("2_6y2qc")]([ExtResource("3_f2554"), ExtResource("4_4tdou")])
+species_weights = PackedFloat32Array(0.55, 0.45)
+health = Array[PackedFloat32Array]([PackedFloat32Array(0, 0.06, 0.52, 0, 0.2, 0.22), PackedFloat32Array(0, 0, 0.5, 0.06, 0.24, 0.2)])
+living_variants = 1
+cluster = 0.12
+height_scale = 0.9
+stand_contrast = 0.4
+clearings = 0.15
+lean_degrees = 7.0
+understory = 0.12
+scatter = {
+&"boulder": 0.3,
+&"deadfall": 0.9,
+&"drift_log": 1.0,
+&"dry_bush": 0.7,
+&"dry_tuft": 1.0,
+&"outcrop": 0.05,
+&"sand_mound": 1.0,
+&"scree": 0.1,
+&"stump": 0.5
+}
+pond_chance = 0.0
+field_chance = 0.3
+fields = PackedStringArray("ruin", "container_dump", "log_landing")

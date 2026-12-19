@@ -344,14 +344,22 @@ static func _check_streaming_mist_clock(world: Node3D, check: Callable) -> void:
 	if is_instance_valid(previous): previous.make_current()
 
 static func _check_forest_detail(world: Node3D, check: Callable) -> void:
-	for kind in 8:
+	var kinds := {}
+	for biome in BiomeCatalog.biomes():
+		for kind in BiomeCatalog.meshes(biome): kinds[kind] = true
+	for kind: int in kinds:
 		var full := ForestMeshes.tree(kind)
 		var reduced := ForestMeshes.tree(kind, true)
-		if kind in [4, 5]:
-			check.call(full == reduced, "Bare snags share one mesh at all distances")
+		var health := BiomeCatalog.kind_health(kind)
+		if health not in [TreeSpecies.Health.LIVING, TreeSpecies.Health.DYING]:
+			check.call(reduced == ForestMeshes.tree(kind, true) and full.get_surface_count() == 1 and reduced.get_surface_count() == 1,
+				"Leafless tree %d keeps one bark surface at both distances" % kind)
+			check.call(full.get_faces().size() > reduced.get_faces().size(), "Leafless tree %d adds twigs only to its close mesh" % kind)
+			check.call(reduced.get_aabb().grow(0.05).encloses(full.get_aabb()) or full.get_aabb().grow(0.05).encloses(reduced.get_aabb()),
+				"Leafless tree %d keeps its silhouette across detail levels" % kind)
 			continue
 		check.call(reduced == ForestMeshes.tree(kind, true) and reduced.get_faces().size() < full.get_faces().size(),
-			"Living tree %d has a smaller cached distant mesh" % kind)
+			"Leafy tree %d has a smaller cached distant mesh" % kind)
 		check.call(reduced.surface_get_material(1) == full.surface_get_material(1)
 			and TreeFall._is_foliage(reduced.surface_get_material(1)), "Both levels share cutout foliage for kind %d" % kind)
 	var shrub := FloraMeshes.ground(FloraMeshes.WOODY_SHRUB)

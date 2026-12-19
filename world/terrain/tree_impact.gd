@@ -29,7 +29,7 @@ static func valid_ledger(value: Variant) -> bool:
 			if parts.size() != 4: return false
 			for i in range(1, 4):
 				if not parts[i].is_valid_int() or str(parts[i].to_int()) != parts[i]: return false
-			var limit := 2128 if parts[0] == "forest" else SHRUB_ROWS * 6
+			var limit := ForestStands.MAX_TREES if parts[0] == "forest" else SHRUB_ROWS * 6
 			if absi(parts[1].to_int()) > 1000000 or absi(parts[2].to_int()) > 1000000: return false
 			if parts[3].to_int() < 0 or parts[3].to_int() >= limit: return false
 		elif parts[0] == "roadside":

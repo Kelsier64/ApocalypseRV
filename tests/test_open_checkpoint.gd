@@ -2,7 +2,10 @@ extends SceneTree
 ## F6/F9 in the real open main world. A checkpoint snapshot moves the player to
 ## a walk-in site at negative X and Z, one generated loot Item is taken, then the
 ## world is saved to disk and loaded back. The site must not restock, and the
-## player and RV must arrive where they were saved.
+## player and RV must arrive where they were saved. Then a forest tree is
+## knocked down and must stay down across streaming away and back; a snapshot
+## restores the player and two vehicles on tree spots, one outside the initial
+## load range, and those trees must not grow back through them.
 const SHUTDOWN_GUARD = preload("res://tests/support/godot_472_shutdown.gd")
 const WAIT = preload("res://tests/support/test_wait.gd")
 const OPEN_SITES = preload("res://tests/support/open_sites.gd")
@@ -95,7 +98,104 @@ func run() -> void:
 	check(Vector2(rv.global_position.x, rv.global_position.z).distance_to(Vector2(parking.origin.x, parking.origin.z)) < 3.0, "The RV stays parked at the site")
 	check(generator.outdoor_sites[site.id].loaded and generator.layout.at(player.global_position, generator.profile) in generator.active_chunks.map(func(entry: Dictionary) -> Vector2i: return entry.key),
 		"The loaded world streams the site tile around the player")
+	await _forest(checkpoint)
 	await finish()
+
+func _forest(checkpoint: Node) -> void:
+	var generator: Node = world.get_node("WorldGenerator")
+	var field: WorldField = generator.field
+	var player := world.get_node("Player") as CharacterBody3D
+	var trunks: ForestTrunks = null
+	var key := Vector2i.ZERO
+	for entry: Dictionary in generator.active_chunks:
+		var body := entry.node.get_node_or_null("ForestTrunks") as ForestTrunks
+		if body != null and body.get_child_count() > 3 and entry.key != generator.layout.at(player.global_position, generator.profile):
+			trunks = body
+			key = entry.key
+			break
+	if not check(trunks != null, "A loaded tile next to the player has a forest"): return
+	var standing := trunks.get_child_count()
+	var shape := trunks.get_child(0) as CollisionShape3D
+	var tree_id: String = shape.get_meta("tree_id")
+	check(trunks.vehicle_tree_impact(0, Vector3.FORWARD), "A vehicle impact knocks a forest tree down")
+	for frame in 3: await physics_frame
+	check(generator.destroyed_trees.has(tree_id), "The knocked tree is recorded in the session ledger")
+	var shrub_id := TreeImpact.shrub_id(key, 0)
+	var sign_id := TreeImpact.roadside_id(Vector3(12.5, 0.0, -40.25))
+	generator.destroyed_trees[shrub_id] = true
+	generator.destroyed_trees[sign_id] = true
+	# Stream away until the tile retires, then come back.
+	var home := player.global_position
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	player.global_position = home + Vector3(generator.profile.chunk_length * 4.0, 0.0, 0.0)
+	var loaded := func() -> Array: return generator.active_chunks.map(func(entry: Dictionary) -> Vector2i: return entry.key)
+	check(await WAIT.until(self, func() -> bool: return key not in loaded.call(), 60000), "Driving away retires the tile")
+	check(await WAIT.generator_idle(self, generator), "Streaming settles away from the forest")
+	player.global_position = home
+	check(await WAIT.until(self, func() -> bool: return key in loaded.call(), 60000) and await WAIT.generator_idle(self, generator), "Driving back rebuilds the tile")
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	var rebuilt: Node = generator.active_chunks.filter(func(entry: Dictionary) -> bool: return entry.key == key)[0].node
+	var ids: Array = rebuilt.get_node("ForestTrunks").get_children().map(func(node: Node) -> String: return node.get_meta("tree_id", ""))
+	check(tree_id not in ids and ids.size() == standing - 1, "A knocked tree stays down after driving away and back")
+	# F6 keeps shrubs and signs but not forest trees.
+	var data: Dictionary = checkpoint.capture_world(world, false)
+	if not check(not data.is_empty(), "Capture the forest world (%s)" % checkpoint.last_error): return
+	check(not data.destroyed_trees.has(tree_id) and data.destroyed_trees.has(shrub_id) and data.destroyed_trees.has(sign_id),
+		"F6 saves shrub and sign destruction but no forest trees")
+	# Restore the player on one tree spot, the RV over another and a second
+	# vehicle over a third tree far outside the loaded window.
+	var spots := _tree_spots(field, generator, key, data.chunk_keys)
+	if not check(spots.size() == 3, "Seed 42 has trees for the restore fixture"): return
+	data.player.transform = Transform3D(Basis.IDENTITY, spots[0].tree.point + Vector3(0.2, 0.3, 0.0))
+	data.vehicles[0].transform = Transform3D(Basis.IDENTITY, spots[1].tree.point + Vector3(0.0, 1.8, 1.0))
+	var second: Dictionary = _renamed(data.vehicles[0].duplicate(true))
+	second.mounted_items = []
+	second.items = []
+	second.transform = Transform3D(Basis.IDENTITY, spots[2].tree.point + Vector3(0.0, 1.8, -1.0))
+	data.vehicles.append(second)
+	if not check(await checkpoint.load_snapshot(world, data), "Restore onto tree spots (%s)" % checkpoint.last_error): return
+	if not await settle(checkpoint): return
+	generator = world.get_node("WorldGenerator")
+	for i in spots.size():
+		check(generator.destroyed_trees.has(spots[i].id), "F9 clears the tree under restored body %d" % i)
+	check(generator.destroyed_trees.has(shrub_id) and generator.destroyed_trees.has(sign_id), "F9 keeps shrubs and signs destroyed")
+	check(not generator.destroyed_trees.has(tree_id) or ForestStands.trunk_overlaps(field.trees(key)[int(tree_id.get_slice(":", 3))], Transform3D(Basis.IDENTITY, spots[0].tree.point), ForestStands.PLAYER_EXTENTS),
+		"F9 regrows a knocked tree that no restored body overlaps")
+	for entry: Dictionary in generator.active_chunks:
+		var body := entry.node.get_node_or_null("ForestTrunks") as ForestTrunks
+		if body == null: continue
+		for node in body.get_children():
+			check(node.get_meta("tree_id", "") not in [spots[0].id, spots[1].id], "No cleared trunk is rebuilt under the player or the RV")
+
+## A copy of saved state whose every item and vehicle ID is new.
+static func _renamed(value: Variant) -> Variant:
+	if value is Dictionary:
+		for field: Variant in value:
+			if field == "id" and value[field] is String and not value[field].is_empty(): value[field] += "_parked"
+			else: value[field] = _renamed(value[field])
+	elif value is Array:
+		for i in value.size(): value[i] = _renamed(value[i])
+	return value
+
+## Three trees for the restore fixture: two inside the saved window and one
+## at least three tiles outside it.
+func _tree_spots(field: WorldField, generator: Node, avoid: Vector2i, window: Array) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for cell: Vector2i in window:
+		if cell == avoid or result.size() == 2: continue
+		var trees := field.trees(cell)
+		if trees.is_empty(): continue
+		var index := trees.size() / 2
+		if not result.is_empty() and trees[index].point.distance_to(result[0].tree.point) < 25.0: continue
+		result.append({"id": TreeImpact.forest_id(cell, index), "tree": trees[index]})
+	var far: Vector2i = window[0] + Vector2i(6, 0)
+	for step in 12:
+		var cell := far + Vector2i(step, 0)
+		var trees := field.trees(cell)
+		if trees.is_empty(): continue
+		result.append({"id": TreeImpact.forest_id(cell, 0), "tree": trees[0]})
+		break
+	return result
 
 ## Loose Items inside the site bounds, keyed by scene and position to the
 ## centimetre. Sites own loot spatially, the same rule WalkInSites saves by.
