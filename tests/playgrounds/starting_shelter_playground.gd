@@ -31,13 +31,12 @@ func _setup_replay() -> void:
 	status.add_theme_constant_override("shadow_offset_x", 2)
 	status.add_theme_constant_override("shadow_offset_y", 2)
 	layer.add_child(status)
-	status.text = "F2 drive | F3 exterior | F4 interior / player | F5 roadblock | F6 facade | F7 wall | F9 damage"
+	status.text = "F2 drive | F3 exterior | F4 interior / player | F6 facade | F7 wall | F9 damage"
 	overview = Camera3D.new()
 	overview.fov = 82
 	add_child(overview)
 	_interior_camera()
 	if "--art-daylight" in OS.get_cmdline_user_args(): get_node("WorldClock").set_time(1, 15.0)
-	if "--inspect-roadblock" in OS.get_cmdline_user_args(): _roadblock_camera()
 	if "--inspect-exterior" in OS.get_cmdline_user_args(): _exterior_camera()
 	if "--inspect-facade" in OS.get_cmdline_user_args(): _facade_camera()
 	auto_replay = "--replay" in OS.get_cmdline_user_args()
@@ -49,19 +48,12 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_F2 or event.keycode == KEY_F2: _start_replay()
 		if event.physical_keycode == KEY_F3 or event.keycode == KEY_F3: _exterior_camera()
-		if event.physical_keycode == KEY_F5 or event.keycode == KEY_F5: _roadblock_camera()
 		if event.physical_keycode == KEY_F6 or event.keycode == KEY_F6: _facade_camera()
 		if event.physical_keycode == KEY_F7 or event.keycode == KEY_F7: _wall_camera()
 		if event.physical_keycode == KEY_F9 or event.keycode == KEY_F9: _damage_camera()
 		if (event.physical_keycode == KEY_F4 or event.keycode == KEY_F4) and is_instance_valid(overview):
 			if overview.current: get_node("Player").camera.make_current()
 			else: _interior_camera()
-
-func _roadblock_camera() -> void:
-	if not is_instance_valid(overview): return
-	overview.global_position = Vector3(-18, 8, -5)
-	overview.look_at(Vector3(0, 2, 20))
-	overview.make_current()
 
 func _exterior_camera() -> void:
 	if not is_instance_valid(overview): return
@@ -148,7 +140,7 @@ func _physics_process(delta: float) -> void:
 	elif replay_time > 100.0:
 		_finish(false, "departure timed out at %s" % replay_vehicle.global_position)
 	elif route_index == route.size() - 1 and distance < 5:
-		_finish(run.phase == "sealed", "exited, turned onto forward highway and garage " + run.phase)
+		_finish(run.phase == "sealed", "exited, turned onto the access road and garage " + run.phase)
 
 func _finish(ok: bool, detail: String) -> void:
 	replay_running = false
