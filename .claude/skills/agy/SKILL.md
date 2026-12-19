@@ -1,6 +1,6 @@
 ---
 name: agy
-description: Drive Google Antigravity CLI (agy, Gemini) to generate images — reference images, textures, concept art, icons — which Claude and local ComfyUI cannot. Load before any image generation. Use agy for other work (a review, a second opinion, comparing models) only when the user names agy, Antigravity or Gemini; otherwise reviews and parallel tasks go to Codex. Not for controlling the Antigravity desktop IDE.
+description: Drive Google Antigravity CLI (agy, Gemini) to generate images — reference images, textures, concept art, icons — which Claude and local ComfyUI cannot. Load before any image generation. Use agy for other work (a review, a second opinion, comparing models) only when the user names agy, Antigravity or Gemini; otherwise reviews and parallel tasks follow the Delegation table in CLAUDE.md. Not for controlling the Antigravity desktop IDE.
 ---
 
 # Antigravity CLI (agy)
