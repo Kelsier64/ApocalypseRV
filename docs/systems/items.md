@@ -18,7 +18,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Field repair supplies | Hold H with Duct Tape or a Tire Patch Kit on the matching damaged part | [RepairOperation](../../core/repair_operation.gd), [RV repair rules](rv.md#damage-repair-and-tire-blowout) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
 | Disposable lights | Road Flare and Chemical Lightstick illuminate from the hand or where they land | [DisposableLight](../../props/disposable_light.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
-| Survey Tablet | Open preview. Paired portable display and map for the [roof receiver](rv.md#survey-antenna) | [SurveyTablet](../../props/survey_tablet.gd) | [Open](../../tests/playgrounds/grid_streaming_playground.tscn) |
+| Survey Tablet | Preinstalled beside the tachometer in the RV prefab. Paired portable display and map for the [roof receiver](rv.md#survey-antenna) | [SurveyTablet](../../props/survey_tablet.gd) | [Open](../../tests/playgrounds/grid_streaming_playground.tscn) |
 | Electronic compass | Points toward the nearest Megashelter | [electronic_compass.gd](../../props/electronic_compass.gd), [BuildingLocator](../../core/building_locator.gd) | |
 | Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |
 | Shortwave radio | Intermittent broadcasts and interference play from the physical item | [shortwave_radio.gd](../../props/shortwave_radio.gd) | [player_carry](../../tests/playgrounds/player_carry_playground.tscn) |
@@ -97,7 +97,7 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 
 ### Survey tablet
 
-Open starts with a tablet beside the tachometer and a portable one in slot 1. Both are paired to the same roof receiver. They share tuning, pins, drawn lines and fixes, but each retains its own pairing and last frame. Neither uses a battery.
+Every world that uses the RV prefab starts with a tablet beside the tachometer. Open also puts a portable one in slot 1. Both are paired to the same roof receiver. They share tuning, pins, drawn lines and fixes, but each retains its own pairing and last frame. Neither uses a battery.
 
 The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins, drawn lines, the selected frequency's logged search area and anonymous fixes. The top of the map follows the RV's heading even on the portable. The map spans 320 m across and leaves more room ahead of the RV. Pins and drawn lines are thicker there, with dark edges over dimmed ground, so they stay readable from the driver's seat at the default render scale. Open ground changes colour every 10 m, from grey-purple below zero through brown, ochre and light brown to pale grey above 30 m. Within each tier every metre brightens it one step, from 20% darker to 25% lighter, so 1–2 m banks show as separate shades. Woods stay green with the same steps over a narrower range. A thin contour line marks each 10 m tier edge. Roads and water keep their own colours. Unknown terrain stays dark. The link light goes out and the last map dims when disconnected. Open the terminal to check the timestamp, north, scale, live bearings and receiver controls. The moulded side keys are cosmetic.
 

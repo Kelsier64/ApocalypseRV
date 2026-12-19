@@ -196,18 +196,13 @@ func _ready() -> void:
 		var winch: RecoveryWinch = load("res://equipment/recovery_winch.tscn").instantiate()
 		winch.position = Vector3(-1.31, -0.19, -6.29)
 		rv.add_child(winch)
-		var antenna: SurveyAntenna = preload("res://equipment/survey_antenna.tscn").instantiate()
-		antenna.position = rv.get_node("RoofFront").position + Vector3.UP * 0.1
-		antenna.initial_support = NodePath("../RoofFront")
-		antenna.freeze = true
-		rv.add_child(antenna)
 		if not is_zero_approx(_park_yaw): rv.global_rotation.y = _park_yaw
 	for i in Engine.physics_ticks_per_second: await get_tree().physics_frame
 	var aisle := rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
 	driver = PlaygroundStage.player(self, aisle, rv.global_rotation.y)
 	stream.player = driver
 	if open:
-		_install_displays(rv.get_node("DriverSeat"), rv.get_node("SurveyAntenna"))
+		_give_portable_tablet(rv.get_node("SurveyAntenna"))
 	await get_tree().physics_frame
 	rv.get_node("DriverSeat").interact_hold(driver)
 	await get_tree().physics_frame
@@ -231,15 +226,8 @@ func _ready() -> void:
 		print("GRID_CHECK ready=", ready, " loaded=", stream.active_chunks.size())
 		get_tree().quit(0 if ready else 1)
 
-func _install_displays(seat: Node3D, antenna: SurveyAntenna) -> void:
-	var dash := preload("res://props/survey_tablet.tscn").instantiate() as SurveyTablet
-	dash.name = "DashTablet"
-	rv.add_child(dash)
-	var bracket := preload("res://rv/visuals/survey_bracket.tscn").instantiate()
-	seat.get_node("CockpitVisual").add_child(bracket)
-	dash.confirm_placement(bracket.get_node("TabletPose").global_transform, rv, seat)
-	dash.pair(antenna)
-
+## The RV prefab carries the roof antenna and the paired dash tablet.
+func _give_portable_tablet(antenna: SurveyAntenna) -> void:
 	# Leave the driver's hands free until they select the portable in slot one.
 	if driver.add_item("Survey Tablet", false, SurveyTablet.SCENE):
 		var portable := driver.held_item_node as SurveyTablet

@@ -3,6 +3,9 @@ class_name SurveyTablet
 const LINK := 150.0
 const PAIR := 8.0
 const SCENE := "res://props/survey_tablet.tscn"
+## A tablet preset in a vehicle scene mounts on initial_support and pairs with
+## this antenna once both are in place. Portable tablets leave it empty.
+@export var preset_antenna: NodePath
 var record := {}
 var receiver: SurveyAntenna
 var live := false
@@ -25,6 +28,18 @@ func _ready() -> void:
 	if not domain.has_meta("survey_links"): domain.set_meta("survey_links", {})
 	var links: Dictionary = domain.get_meta("survey_links")
 	record = links.get_or_add(persistent_id, {"vehicle": "", "frame": {}})
+
+func _initialize_mount() -> void:
+	if preset_antenna.is_empty(): return super._initialize_mount()
+	var antenna := get_node_or_null(preset_antenna) as SurveyAntenna
+	if not presentation_only and not is_being_placed and not is_fixed and not _state_restored:
+		var rv := RVConnection.resolve(get_parent())
+		if rv == null: return
+		var support := get_node_or_null(initial_support) as Node3D
+		confirm_placement(global_transform, rv, support if support != null else rv)
+	# The antenna mounts in its own deferred call; pair after physics settles it.
+	await get_tree().physics_frame
+	if is_instance_valid(antenna) and record.vehicle.is_empty(): pair(antenna)
 
 func nearby(distance: float, vehicle := "") -> SurveyAntenna:
 	var candidate: SurveyAntenna
