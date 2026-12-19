@@ -14,7 +14,7 @@ func check(ok: bool, message: String) -> void:
 	if not ok and not message in failures: failures.append(message)
 
 func run() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	_tracks(world)
 	_gully(world)
 	_ground(world)
@@ -35,10 +35,10 @@ func run() -> void:
 	if failures.is_empty(): print("PASS: Open wheel tracks, seams, crossing protection, gully, first gear, traction, mud recovery and impact damage")
 	quit(int(not failures.is_empty()))
 
-func _tracks(world: OpenWorldField) -> void:
+func _tracks(world: WorldField) -> void:
 	var p: Vector2 = Preview.BOOKMARKS.Dirt
 	var key := world.tiles.at(Vector3(p.x, 0, p.y), world.profile)
-	var plan := OpenWorldChunk.plan(world, key)
+	var plan := ChunkGenerator.plan(world, key)
 	var grid: TerrainGrid = plan.grid
 	check(grid.refined != null, "Dirt tile has a finer height map")
 	if not grid.refined: return
@@ -54,13 +54,13 @@ func _tracks(world: OpenWorldField) -> void:
 		check(grid.probe(center.x, center.z), "Triangle within grid")
 		peak = maxf(peak, absf(center.y - grid.height))
 	check(peak < 0.001, "Rendered triangle interiors match wheel surface")
-	var next := OpenWorldChunk.plan(OpenWorldField.new(42), key + Vector2i.RIGHT)
+	var next := ChunkGenerator.plan(WorldField.new(42), key + Vector2i.RIGHT)
 	var edge := world.tiles.rect(key, world.profile).end
 	for i in range(1, grid.refined.rows - 3):
 		var z := edge.y - i * grid.refined.step_z
 		check(grid.probe(edge.x, z) and next.grid.probe(edge.x, z)
 			and absf(grid.height - next.grid.height) < 0.001, "Matching track elevations across the seam")
-	var rebuilt := OpenWorldChunk.plan(OpenWorldField.new(42), key)
+	var rebuilt := ChunkGenerator.plan(WorldField.new(42), key)
 	check(grid.refined.heights == rebuilt.grid.refined.heights, "Track shape survives rebuild")
 	var q := world.road_query(p.x, p.y)
 	var lateral: Vector2 = q.direction.orthogonal()
@@ -79,7 +79,7 @@ func _tracks(world: OpenWorldField) -> void:
 		var at: Vector2 = Preview.BOOKMARKS[tag]
 		check(is_zero_approx(world.rut_height(at, world.road_query(at.x, at.y))), tag + " clear of rutting")
 
-func _gully(world: OpenWorldField) -> void:
+func _gully(world: WorldField) -> void:
 	var deep: Vector2 = Preview.BOOKMARKS.Gully
 	var shallow: Vector2 = Preview.BOOKMARKS["Shallow line"]
 	var depths := PackedFloat32Array()
@@ -103,7 +103,7 @@ func _drive_surface() -> void:
 		check(stage.rv.handling_profile == Handling, "Open RV uses the preview profile")
 		print("OPEN_PARK health=", stage.rv.wheel_health)
 		check(stage.rv.wheel_health.min() > stage.rv.WHEEL_MAX_HEALTH - 0.1, "No impact on initial placement")
-		var world: OpenWorldField = stage.stream.field
+		var world: WorldField = stage.stream.field
 		var p: Vector2 = stage.destination
 		var q := world.road_query(p.x, p.y)
 		var space: PhysicsDirectSpaceState3D = stage.get_world_3d().direct_space_state
@@ -156,7 +156,7 @@ func _ground_budget() -> void:
 
 ## Roll into the same generated pits at two speeds. Remove distance wear
 ## so a single extra point of impact damage is observable.
-func _pits(rv: Chassis, world: OpenWorldField, points: PackedVector2Array, p: Vector2, speed: float) -> void:
+func _pits(rv: Chassis, world: WorldField, points: PackedVector2Array, p: Vector2, speed: float) -> void:
 	var route := Curve2D.new()
 	for vertex in points: route.add_point(vertex)
 	var start := route.get_closest_offset(p)
@@ -244,9 +244,9 @@ func _drop(speed: float, frame_only := false) -> void:
 	stage.queue_free()
 	await process_frame
 
-func _ground(world: OpenWorldField) -> void:
+func _ground(world: WorldField) -> void:
 	var p: Vector2 = Preview.BOOKMARKS.Mud
-	var rebuilt := OpenWorldField.new(42)
+	var rebuilt := WorldField.new(42)
 	var extremes := Vector2(1, 0)
 	for i in range(0, 65, 2):
 		var at := p + Vector2.UP * i
@@ -273,7 +273,7 @@ func _grade(profile: RVHandlingProfile, gear: int, grade: float, strip: Strip = 
 	ground.rotation.x = atan(grade)
 	var rv := PlaygroundStage.parked_rv(stage, Vector3.UP * 1.7, profile)
 	rv.rotation.x = ground.rotation.x
-	rv._terrain_field = strip if strip != null else OpenWorldField.new()
+	rv._terrain_field = strip if strip != null else WorldField.new()
 	rv.allow_test_controls = true
 	for i in Engine.physics_ticks_per_second * 2: await physics_frame
 	check(rv.set_engine_running(true), "Engine starts on grade")
@@ -296,7 +296,7 @@ func _grade(profile: RVHandlingProfile, gear: int, grade: float, strip: Strip = 
 	return result
 
 ## Isolate tyre behaviour from bumps, changing slopes and mixed wheel contacts.
-class Strip extends OpenWorldField:
+class Strip extends WorldField:
 	var depth := 0.0
 	var packed := false
 	var escape := false

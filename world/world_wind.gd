@@ -161,7 +161,7 @@ func speed(seconds: float, exposure := 1.0) -> float:
 func velocity(seconds: float, exposure := 1.0) -> Vector3:
 	return direction(seconds) * speed(seconds, exposure)
 
-## Dust 0 to 1 for a TerrainLandforms.appearance_at() value at this moment.
+## Dust 0 to 1 for a WorldField.landform_at() value at this moment.
 func dust_at(seconds: float, appearance: Vector3) -> float:
 	return dust_amount(speed(seconds, exposure_for(appearance)), dryness_for(appearance), weather.sample().y)
 

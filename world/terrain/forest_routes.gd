@@ -6,7 +6,7 @@ const SPACING := 54.0
 var _rng: RandomNumberGenerator
 var _ports: Array[Dictionary] = []
 
-func extend(world: OpenWorldField, key: Vector2i, net: RegionalRoads, roads: Array[OpenRoad]) -> void:
+func extend(world: WorldField, key: Vector2i, net: RegionalRoads, roads: Array[OpenRoad]) -> void:
 	_world = world
 	_key = key
 	_lots = net.sites
@@ -115,7 +115,7 @@ func _trail(slot: int) -> void:
 			var end: Vector2 = a.p + dir.rotated(_rng.randf_range(-0.75, 0.75)) * length
 			if not _area.grow(-40.0).has_point(end) or not _free(end, Vector2.INF, false): continue
 			var h := _world.raw_height(end.x, end.y)
-			if h < OpenWorldField.RIVER_LEVEL + 1.0: continue
+			if h < WorldField.RIVER_LEVEL + 1.0: continue
 			choices.append([_score(end, a.h), a, dir, end, h])
 	choices.sort_custom(func(a, b): return a[0] > b[0])
 	for i in mini(choices.size(), 12):

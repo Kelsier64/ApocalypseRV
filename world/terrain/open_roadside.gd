@@ -7,8 +7,12 @@ const BLOCK := 150.0
 const POST := 25.0
 # A long RV swings its front corner past the shoulder on a tight turn.
 const JUNCTION_CLEARANCE := 22.0
+const POLE_TOP := 8.5
+const CABLE := Color("3d3f3d")
+const LAMP_SCENE := preload("res://world/roadside_kit/streetlight.tscn")
+const WARM_WHITE := Color("ffe3bc")
 
-static func plan(world: OpenWorldField, cell: Vector2i, grid: TerrainGrid) -> Dictionary:
+static func plan(world: WorldField, cell: Vector2i, grid: TerrainGrid) -> Dictionary:
 	var bounds := world.tiles.rect(cell, world.profile)
 	var markers: Array[Dictionary] = []
 	var result := {"markers": markers, "poles": [], "lamps": [],
@@ -20,7 +24,7 @@ static func plan(world: OpenWorldField, cell: Vector2i, grid: TerrainGrid) -> Di
 			_events(world, road, block, bounds, grid, result.events)
 	return result
 
-static func _events(world: OpenWorldField, road: OpenRoad, block: int, bounds: Rect2, grid: TerrainGrid, events: Dictionary) -> void:
+static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2, grid: TerrainGrid, events: Dictionary) -> void:
 	var id := "road:%d:%s:%d" % [world.world_seed, road.id, block]
 	var wrecks := RoadSpawns._wreck_count(SitePlan.random_for(world.world_seed, id, "wrecks", 1).randf())
 	var slots := ["strip", "barrel", "man"]
@@ -67,7 +71,7 @@ static func _events(world: OpenWorldField, road: OpenRoad, block: int, bounds: R
 					if edge.get("id") != road.id or edge.distance > edge.width * 0.5: fits = false
 				if fits: events.wrecks.append({"transform": pose, "scene": RoadSpawns.WRECK_SCENE})
 
-static func _verge(world: OpenWorldField, road: OpenRoad, s: float, offset: float) -> Transform3D:
+static func _verge(world: WorldField, road: OpenRoad, s: float, offset: float) -> Transform3D:
 	if s < 20 or s > road.along[-1] - 20 or not road.clear_of_crossings(s, 12): return Transform3D.IDENTITY
 	var at := road.pose_at(s)
 	at.origin += at.basis.x * offset
@@ -77,7 +81,7 @@ static func _verge(world: OpenWorldField, road: OpenRoad, s: float, offset: floa
 	at.origin.y = sample.height
 	return at
 
-static func _furniture(world: OpenWorldField, road: OpenRoad, cell: Vector2i, result: Dictionary) -> void:
+static func _furniture(world: WorldField, road: OpenRoad, cell: Vector2i, result: Dictionary) -> void:
 	var bounds := world.tiles.rect(cell, world.profile).grow(10.0)
 	var half: float = OpenRoad.WIDTH[road.kind] * 0.5
 	var utility := road.kind == Kind.TRUNK or (road.kind == Kind.COUNTY and SitePlan.random_for(world.world_seed, road.id, "poles", 1).randf() < 0.55)
@@ -101,7 +105,7 @@ static func _furniture(world: OpenWorldField, road: OpenRoad, cell: Vector2i, re
 			if side < 0: at.basis *= Basis(Vector3.UP, PI)
 			result.markers.append({"mesh": &"marker_1" if road.kind == Kind.DIRT else &"marker_0", "pose": at})
 
-static func build(chunk: OpenWorldChunk, plan_data: Dictionary) -> void:
+static func build(chunk: ChunkGenerator, plan_data: Dictionary) -> void:
 	BreakableProps.build(chunk, "RoadFurniture", plan_data.markers)
 	var lines := PropMesh.new()
 	for pair in plan_data.poles:
@@ -110,14 +114,14 @@ static func build(chunk: OpenWorldChunk, plan_data: Dictionary) -> void:
 		chunk.add_child(pole)
 		if pair[1] == Transform3D.IDENTITY: continue
 		for x: float in [-1.1, 0.0, 1.1]:
-			var top := Vector3(x, RoadDetails.POLE_TOP, 0)
-			lines.wire(pair[0] * top, pair[1] * top, 1.2, 0.055, RoadDetails.CABLE, 9)
+			var top := Vector3(x, POLE_TOP, 0)
+			lines.wire(pair[0] * top, pair[1] * top, 1.2, 0.055, CABLE, 9)
 	if not lines.is_empty():
 		var wires := lines.instance(chunk, "PowerLines", Transform3D.IDENTITY) as MeshInstance3D
 		wires.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var clock := chunk.get_parent().get_parent().get_node_or_null("WorldClock") as WorldClock
 	for pose: Transform3D in plan_data.lamps:
-		var lamp := RoadsideStreetlights.SCENE.instantiate() as RoadsideStreetlight
+		var lamp := LAMP_SCENE.instantiate() as RoadsideStreetlight
 		lamp.transform = pose
-		lamp.configure(clock, RoadsideStreetlights.WARM_WHITE, RoadsideStreetlight.Fault.STEADY, hash(pose.origin))
+		lamp.configure(clock, WARM_WHITE, RoadsideStreetlight.Fault.STEADY, hash(pose.origin))
 		chunk.add_child(lamp)

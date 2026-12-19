@@ -37,7 +37,6 @@ extends Resource
 @export_group("Tires")
 @export var asphalt_grip := 0.82
 @export var shoulder_grip := 0.69
-@export var offroad_grip := 0.56
 @export var loose_surface_drag := 0.022
 @export var rolling_drag := 0.009
 @export var flat_grip := 0.45

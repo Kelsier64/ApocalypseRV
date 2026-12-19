@@ -8,10 +8,10 @@ const VERSIONS := {"location": 1, "count": 1, "role": 1, "terrain": 1, "definiti
 const LIMIT := 48
 const REACH := 120.0 # root to furthest corner including grading
 var _owner: WeakRef
-var field: OpenWorldField:
+var field: WorldField:
 	get: return _owner.get_ref()
 var regions: RegionPlanner
-var profile: OpenWorldProfile
+var profile: WorldProfile
 var _raw: Dictionary[Vector2i, Array] = {}
 var _roads: Dictionary[Vector2i, Array] = {}
 var _resolved: Dictionary[Vector2i, RegionalRoads] = {}
@@ -20,7 +20,7 @@ var _relays: Dictionary[Vector2i, SitePlan] = {}
 var peak_reads := 0
 var peak_ring := 0
 
-func _init(world: OpenWorldField) -> void:
+func _init(world: WorldField) -> void:
 	_owner = weakref(world)
 	profile = world.profile
 	regions = world.regions
@@ -274,7 +274,7 @@ func _segments(cell: Vector2i) -> Array:
 
 func nearest(p: Vector2) -> Dictionary:
 	var runs := _segments(Vector2i((p / BUCKET).floor()))
-	if runs.is_empty(): return OpenWorldField.NO_ROAD
+	if runs.is_empty(): return WorldField.NO_ROAD
 	var best := RANGE
 	var second := RANGE
 	var found: OpenRoad
@@ -319,7 +319,7 @@ func nearest(p: Vector2) -> Dictionary:
 			station = lerpf(road.along[index-1], road.along[index], t)
 		else:
 			second = minf(second, distance)
-	if found == null: return OpenWorldField.NO_ROAD
+	if found == null: return WorldField.NO_ROAD
 	if weight > 0.0: level = sum / weight
 	var span := found.crossing_at(station)
 	var inset := 0.0
@@ -334,7 +334,7 @@ func nearest(p: Vector2) -> Dictionary:
 		for crossing in found.crossings:
 			margin = minf(margin, maxf(found.along[crossing.first] - station, station - found.along[crossing.last]))
 		wear = smoothstep(9.0, 21.0, margin) * smoothstep(8.0, 16.0, second)
-	return {"trace": trace, "wear": wear * trace, "other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
+	return {"trace": trace, "wear": wear * trace, "station": station, "other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
 		"kind": found.kind, "id": found.id, "direction": tangent, "edges": edges, "rut": rut}
 
 func roads_in(bounds: Rect2) -> Array[OpenRoad]:

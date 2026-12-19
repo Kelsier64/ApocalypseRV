@@ -7,7 +7,7 @@ const RANGE := 300
 const TILE := 16
 enum Cover { GROUND, WOODS, WATER, ROAD }
 
-static func sample(field: OpenWorldField, cell: Vector2i) -> Vector2:
+static func sample(field: WorldField, cell: Vector2i) -> Vector2:
 	var p := Vector2(cell * STEP)
 	var surface := field.surface(p.x, p.y)
 	var road: Dictionary = surface.road
@@ -54,7 +54,7 @@ class Sweep:
 		_cancelled = true
 		_mutex.unlock()
 
-static func observe(field: OpenWorldField, roof: Vector3, active: bool, sweep: Sweep = null) -> Dictionary:
+static func observe(field: WorldField, roof: Vector3, active: bool, sweep: Sweep = null) -> Dictionary:
 	var point := Vector2(roof.x, roof.z)
 	var origin := Vector2i((point / STEP).round())
 	var radius := RANGE if active else NEAR

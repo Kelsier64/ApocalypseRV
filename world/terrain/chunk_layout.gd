@@ -1,33 +1,23 @@
 extends RefCounted
 class_name ChunkLayout
-## Keys increase east (+X) and forward (-Z). Rectangles are in world XZ.
-## The highway is a single column. Its row stays the original RNG band.
-var square := false
-var radius := 2
+## Square tiles. Keys increase east (+X) and forward (-Z). Rectangles are in world XZ.
+const KEY_LIMIT := 1000000
 
-static func highway(bands: Array) -> Array[Vector2i]:
-	var keys: Array[Vector2i] = []
-	for band: int in bands: keys.append(Vector2i(0, band))
-	return keys
-
-static func valid_highway_key(key: Variant) -> bool:
-	return key is Vector2i and key.x == 0 and absi(key.y) <= 1000000
+static func valid_key(key: Variant) -> bool:
+	return key is Vector2i and absi(key.x) <= KEY_LIMIT and absi(key.y) <= KEY_LIMIT
 
 func at(point: Vector3, profile: WorldProfile) -> Vector2i:
 	var side := profile.chunk_length
-	return Vector2i(floori(point.x / side) if square else 0, floori(-point.z / side))
+	return Vector2i(floori(point.x / side), floori(-point.z / side))
 
 func rect(key: Vector2i, profile: WorldProfile) -> Rect2:
 	var side := profile.chunk_length
-	var half := profile.terrain_half_width
-	return Rect2(key.x * side if square else -half, -(key.y + 1) * side, side if square else 2.0 * half, side)
+	return Rect2(key.x * side, -(key.y + 1) * side, side, side)
 
 func span(first: Vector2i, last: Vector2i, padding := 0) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	var left := first.x - padding if square else 0
-	var right := last.x + padding if square else 0
 	for row in range(first.y - padding, last.y + padding + 1):
-		for column in range(left, right + 1):
+		for column in range(first.x - padding, last.x + padding + 1):
 			result.append(Vector2i(column, row))
 	return result
 
@@ -37,8 +27,7 @@ func covering(box: AABB, profile: WorldProfile, padding := 0) -> Array[Vector2i]
 	return span(a.min(b), a.max(b), padding)
 
 func window(center: Vector2i, profile: WorldProfile) -> Array[Vector2i]:
-	if square: return span(center, center, radius)
-	return span(center - Vector2i(0, profile.chunks_behind), center + Vector2i(0, profile.chunks_ahead))
+	return span(center, center, profile.stream_radius)
 
 func neighbours(key: Vector2i) -> Array[Vector2i]:
 	var keys := span(key, key, 1)
@@ -65,13 +54,6 @@ static func distance_to(box: Rect2, point: Vector2) -> float:
 func clearance(eye: Vector3, complete: Dictionary, profile: WorldProfile) -> float:
 	var current := at(eye, profile)
 	if not complete.has(current): return 0.0
-	if not square:
-		var first := current
-		var last := current
-		while complete.has(first - Vector2i.DOWN): first -= Vector2i.DOWN
-		while complete.has(last + Vector2i.DOWN): last += Vector2i.DOWN
-		# Non-playable distant side meshes extend beyond both edges.
-		return minf(rect(first, profile).end.y - eye.z, eye.z - rect(last, profile).position.y)
 	var nearest := INF
 	var point := Vector2(eye.x, eye.z)
 	# A missing cell can limit sight only at a boundary of the completed union.

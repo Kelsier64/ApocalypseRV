@@ -15,7 +15,7 @@ func _enter_tree() -> void:
 	if not generator.profile.validation_error().is_empty(): return
 	generator.resolve_seed()
 	var field := WorldField.new(generator.world_seed, generator.profile)
-	var site := field.stop(0)
+	var site := field.opening
 	var opening: String = generator.profile.opening_shelter_id()
 	var orientation := opening == "orientation_shelter"
 	var spawn_z := -41.0 if orientation else -1.0

@@ -6,7 +6,7 @@ const Access := PoiDefinition.Access
 const Wait := preload("res://tests/support/test_wait.gd")
 var failures: Array[String] = []
 
-class BadValley extends OpenWorldField:
+class BadValley extends WorldField:
 	func terrain(_p: Vector2) -> Dictionary:
 		return {"valley": 0.0, "height": -7.0, "water_height": RIVER_LEVEL, "clearance": 0.0}
 
@@ -26,7 +26,7 @@ func run() -> void:
 	quit(int(not failures.is_empty()))
 
 func _geometry() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var data := POIConfig.definition(&"maintenance")
 	var axis := Vector2.ONE.normalized()
 	var edge := Vector2(world.regions.profile.region_size * 0.5, 0)
@@ -54,13 +54,13 @@ func _domains() -> void:
 		sample.set(tag, PackedStringArray(["excluded"]))
 		check(not SitePlanner.matches(sample, "Local", "meadow", "temperate"), "Enforce " + tag)
 		sample.set(tag, PackedStringArray())
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var key := Vector2i.ZERO
 	var before := _snapshot(world.locations.plan(key))
 	var choice := POIConfig.definition(&"roadside_camp_2")
 	var original := choice.weight
 	choice.weight = 0
-	var changed := OpenWorldField.new(42)
+	var changed := WorldField.new(42)
 	var after := _snapshot(changed.locations.plan(key))
 	choice.weight = original
 	var affected := 0
@@ -80,7 +80,7 @@ func _snapshot(plans: Array[SitePlan]) -> Dictionary:
 	return snapshot
 
 func _distribution() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var seen := {}
 	var definitions := {}
 	var samples := {}
@@ -120,17 +120,17 @@ func _distribution() -> void:
 	keys.reverse()
 	for key: Vector2i in keys:
 		check(_snapshot(world.locations.plan(key)) == samples[key], "Reverse query after eviction")
-	var low := OpenWorldProfile.new()
+	var low := WorldProfile.new()
 	low.connected_density = 0
 	low.wild_density = 0
-	var sparse := OpenWorldField.new(42, low)
+	var sparse := WorldField.new(42, low)
 	for key: Vector2i in keys:
 		for site in sparse.locations.plan(key):
 			check(site.role == Role.ANCHOR or site.id.ends_with(":outpost"), "Zero optional density leaves only mandatory sites")
 	print("SITES regions=", samples.size(), " placed=", placed.size(), " reads=", world.locations.peak_reads, " ring=", world.locations.peak_ring)
 
 func _compass() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var locator := BuildingLocator.new(world.scanner_field())
 	var key := world.regions.relay_key(Vector2i.ZERO)
 	var relay := world.locations.relay(world.regions.plan(key))
@@ -145,7 +145,7 @@ func _compass() -> void:
 	check(BuildingLocator.nearest_site([a, b], point + Vector3.RIGHT * 10).id == b.id, "Stable tie")
 	var across := point + Vector3.RIGHT * world.regions.profile.region_size * 0.7
 	check(locator.nearest(across).get("id") == relay.id, "Unloaded cross-region target")
-	var scan := locator.field as OpenWorldField
+	var scan := locator.field as WorldField
 	for i in SitePlanner.LIMIT + 2:
 		var far := scan.regions.relay_key(Vector2i(0, (i + 1) * scan.regions.profile.relay_group_side))
 		locator.nearest(_center(scan.regions.center(far)), 500)

@@ -1,10 +1,9 @@
 extends Node
 ## Main-world checkpoint. Serialized Variants contain no objects or executable code.
-const VERSION := 9
+const VERSION := 10
 const PATH := "user://rv_checkpoint_v8.save"
 const WORLD_SCENE := "res://world/main_world.tscn"
 const ROUTE_PRESSURE = preload("res://world/deviation_pressure.gd")
-const REAR_WRECK_LAYOUT = preload("res://world/starting_shelter/rear_wreck_layout.gd")
 var pending: Dictionary = {}
 var message: String = ""
 var label: Label
@@ -157,9 +156,6 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 	data["destroyed_trees"] = generator.destroyed_trees.duplicate()
 	data["generated_keys"] = generator.generated_keys.duplicate()
 	data["generated_giant_segments"] = generator.generated_giant_segments.duplicate()
-	# Keep the plan when its rear chunk is unloaded; returning must rebuild
-	# precisely the same wrecks rather than roll against a new actor footprint.
-	data["rear_wreck_layout"] = generator.rear_wreck_layout.duplicate(true)
 	var pressure := world.get_node_or_null("DeviationPressure")
 	if pressure != null: data["route_pressure"] = pressure.capture()
 	data["world_id"] = "shelter"
@@ -241,14 +237,14 @@ func validation_error(data: Dictionary) -> String:
 func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if not CheckpointSchema.bounded(data, 0, [CheckpointSchema.MAX_ENTRIES]): return "data.size/depth"
 	if not data.get("version") is int or data.version != VERSION: return "version"
-	if not data.has_all(["vehicles", "player", "actors", "seed", "chunk_keys", "poi", "profile", "generation_version", "generated_giant_segments", "route_pressure", "rear_wreck_layout", "world_id", "start_state", "clock", "weather", "dormant_items", "outdoor_sites", "destroyed_trees", "generated_keys"]): return "data.fields"
+	if not data.has_all(["vehicles", "player", "actors", "seed", "chunk_keys", "poi", "profile", "generation_version", "generated_giant_segments", "route_pressure", "world_id", "start_state", "clock", "weather", "dormant_items", "outdoor_sites", "destroyed_trees", "generated_keys"]): return "data.fields"
 	if not data.vehicles is Array: return "vehicles"
 	if not data.actors is Array: return "actors"
 	if not data.player is Dictionary: return "player"
 	if not data.chunk_keys is Array or data.chunk_keys.is_empty() or data.chunk_keys.size() > 256: return "chunk_keys"
 	var seen := {}
 	for key in data.chunk_keys:
-		if not ChunkLayout.valid_highway_key(key) or seen.has(key): return "chunk_keys"
+		if not ChunkLayout.valid_key(key) or seen.has(key): return "chunk_keys"
 		seen[key] = true
 	if not data.seed is int: return "seed"
 	if not data.profile is Dictionary: return "profile"
@@ -258,7 +254,6 @@ func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if data.profile.generation_version != data.generation_version: return "profile.generation_version"
 	if not SlenderSpeakerSpawns.valid_ledger(data.generated_giant_segments): return "generated_giant_segments"
 	if not ROUTE_PRESSURE.valid_state(data.route_pressure): return "route_pressure"
-	if not REAR_WRECK_LAYOUT.valid_checkpoint(data): return "rear_wreck_layout"
 	if not data.world_id is String or data.world_id != "shelter": return "world_id"
 	var start_state: Variant = data.start_state
 	if not start_state is Dictionary or not start_state.get("version") is int or start_state.version != 1: return "start_state.version"
@@ -300,7 +295,7 @@ func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	var outdoor_graph: Array = data.actors.duplicate()
 	for vehicle in data.vehicles: outdoor_graph.append_array(vehicle.mounted_items)
 	for key in dormant:
-		if not ChunkLayout.valid_highway_key(key) or not dormant[key] is Array: return "dormant_items.key"
+		if not ChunkLayout.valid_key(key) or not dormant[key] is Array: return "dormant_items.key"
 		for actor in dormant[key]:
 			if not WorldActorSnapshot.validation_error(actor, "dormant_items.actor").is_empty() or actor.kind != "item": return "dormant_items.actor"
 		outdoor_graph.append_array(dormant[key])
@@ -407,10 +402,9 @@ func prepare_world(world: Node) -> void:
 		clock.weather.restore(pending.weather)
 	world.get_node("Player").transform = pending.player.transform
 	world.get_node("WorldGenerator").world_seed = pending.seed
-	var profile := WorldProfile.new()
-	for key in pending.profile:
-		if key in profile and key != "terrain_half_width": profile.set(key, pending.profile[key])
-	profile.generation_version = pending.generation_version
+	# Keep the target scene's profile class, such as the cheat world's garage selector.
+	var profile: WorldProfile = world.get_node("WorldGenerator").profile.duplicate()
+	for key in pending.profile: profile.set(key, pending.profile[key])
 	world.get_node("WorldGenerator").profile = profile
 	var start_run := world.get_node_or_null("StartRun")
 	if start_run != null: start_run.restore(pending.start_state)
@@ -421,10 +415,6 @@ func prepare_world(world: Node) -> void:
 	world.get_node("WorldGenerator").destroyed_trees = pending.destroyed_trees.duplicate()
 	world.get_node("WorldGenerator").generated_keys.assign(pending.generated_keys)
 	world.get_node("WorldGenerator").generated_giant_segments.assign(pending.generated_giant_segments)
-	var generator := world.get_node("WorldGenerator")
-	generator.rear_wreck_layout = pending.rear_wreck_layout.duplicate(true)
-	generator.rear_wreck_exclusions.clear()
-	if generator.rear_wreck_layout.is_empty(): generator.rear_wreck_exclusions.assign(REAR_WRECK_LAYOUT.exclusions_for_checkpoint(pending))
 	var pressure := world.get_node_or_null("DeviationPressure")
 	if pressure != null: pressure.restore(pending.route_pressure)
 

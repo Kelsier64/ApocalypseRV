@@ -44,7 +44,7 @@ func frame(i: int) -> Transform3D:
 ## Follow the natural bed for shallow reaches. Reserve a continuous opening
 ## under raised crossings, with at least two approach samples at either end.
 func _crossings(raw: PackedFloat32Array, valleys: PackedFloat32Array) -> bool:
-	var water := OpenWorldField.RIVER_LEVEL
+	var water := WorldField.RIVER_LEVEL
 	var i := 0
 	while i < raw.size():
 		if raw[i] >= water:
@@ -64,7 +64,7 @@ func _crossings(raw: PackedFloat32Array, valleys: PackedFloat32Array) -> bool:
 		var type := Crossing.CULVERT
 		var a := mid - 2
 		var b := mid + 2
-		if bed > water - OpenWorldField.FORD_DEPTH and lift < 1.4:
+		if bed > water - WorldField.FORD_DEPTH and lift < 1.4:
 			type = Crossing.FORD
 			a = start - 1
 			b = i
@@ -76,7 +76,7 @@ func _crossings(raw: PackedFloat32Array, valleys: PackedFloat32Array) -> bool:
 		crossings.append({"kind": type, "first": a, "last": b})
 		if type == Crossing.FORD:
 			for j in range(start, i):
-				levels[j] = maxf(raw[j], water - OpenWorldField.FORD_DEPTH * 0.65)
+				levels[j] = maxf(raw[j], water - WorldField.FORD_DEPTH * 0.65)
 		else:
 			var floor_y := water + (2.8 if type == Crossing.BRIDGE else 1.25)
 			for j in range(a, b+1): levels[j] = maxf(levels[j], floor_y)
@@ -131,7 +131,7 @@ func smooth(path: PackedVector2Array) -> void:
 ## Fit the raw profile between fixed, level approaches. Two passes enforce
 ## the grade in both directions. Reject a deep cut or a long flooded reach
 ## instead of building a dam down the length of a valley.
-func grade(world: OpenWorldField, start: float, finish: float) -> bool:
+func grade(world: WorldField, start: float, finish: float) -> bool:
 	var limit: float = GRADE[kind]
 	var total := along[-1]
 	if absf(finish - start) > (total - 20.0) * limit: return false
@@ -143,14 +143,14 @@ func grade(world: OpenWorldField, start: float, finish: float) -> bool:
 		var sample := world.terrain(points[i])
 		var h: float = sample.height
 		protect.append(maxf(0.0, sample.clearance - 6.0) * limit)
-		if h < OpenWorldField.RIVER_LEVEL:
+		if h < WorldField.RIVER_LEVEL:
 			if i: flooded += along[i] - along[i-1]
 			if flooded > 65.0: return false
 		else:
 			flooded = 0.0
 		valleys.append(sample.valley)
 		raw.append(h)
-		levels.append(maxf(h, OpenWorldField.RIVER_LEVEL + 0.8))
+		levels.append(maxf(h, WorldField.RIVER_LEVEL + 0.8))
 	for pass_index in 5:
 		var previous := levels.duplicate()
 		for i in range(1, levels.size() - 1):
@@ -177,10 +177,10 @@ func grade(world: OpenWorldField, start: float, finish: float) -> bool:
 	for i in levels.size():
 		if absf(levels[i] - raw[i]) > minf(protect[i] + 0.001, 10.0): return false
 	for span in crossings:
-		if span.kind == Crossing.CULVERT and levels[(span.first+span.last) >> 1] > OpenWorldField.RIVER_LEVEL + 4.5:
+		if span.kind == Crossing.CULVERT and levels[(span.first+span.last) >> 1] > WorldField.RIVER_LEVEL + 4.5:
 			span.kind = Crossing.BRIDGE
-		if span.kind == Crossing.FORD and levels[(span.first+span.last) >> 1] >= OpenWorldField.RIVER_LEVEL: return false
+		if span.kind == Crossing.FORD and levels[(span.first+span.last) >> 1] >= WorldField.RIVER_LEVEL: return false
 		if span.kind < Crossing.CULVERT: continue
 		for i in range(span.first, span.last+1):
-			if levels[i] < OpenWorldField.RIVER_LEVEL + 1.0: return false
+			if levels[i] < WorldField.RIVER_LEVEL + 1.0: return false
 	return true

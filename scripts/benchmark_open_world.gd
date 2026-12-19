@@ -77,11 +77,11 @@ func run() -> void:
 	quit()
 
 func matches(stage: Node, target: Vector2) -> bool:
-	var stream := stage.stream as OpenWorldGenerator
+	var stream := stage.stream as WorldGenerator
 	var rv := stage.rv as Chassis
 	var player := stage.driver as CharacterBody3D
-	var profile := stream.profile as OpenWorldProfile
-	if profile == null or not stream.layout.square or stream.world_seed != 42 or not stream.field is OpenWorldField: return false
+	var profile := stream.profile as WorldProfile
+	if profile == null or not stream.layout.square or stream.world_seed != 42 or not stream.field is WorldField: return false
 	if not (stream.field.profile == profile and profile.region_size == stage.fixture.region_size
 		and profile.relay_group_side == stage.fixture.relay_group_side and profile.trunk_share == stage.fixture.trunk_share
 		and profile.wilderness_share == stage.fixture.wilderness_share): return false
@@ -96,7 +96,7 @@ func matches(stage: Node, target: Vector2) -> bool:
 		and player.seated_in == rv.get_node("DriverSeat") and stream.player == player)
 
 func fixtures(path: String) -> bool:
-	var profile := OpenWorldProfile.new()
+	var profile := WorldProfile.new()
 	for name in TARGETS:
 		var file := FileAccess.open(path % name, FileAccess.WRITE)
 		if file == null: return false
@@ -106,8 +106,8 @@ func fixtures(path: String) -> bool:
 		file.close()
 	# Isolate the actual Godot allocator delta for two saturated caches:
 	# active field plus the single streaming worker. No scene is loaded.
-	var main := OpenWorldField.new(42, profile)
-	var worker := OpenWorldField.new(42, profile)
+	var main := WorldField.new(42, profile)
+	var worker := WorldField.new(42, profile)
 	var before := OS.get_static_memory_usage()
 	var high := before
 	for i in RegionPlanner.CACHE_LIMIT * 3:

@@ -1,9 +1,12 @@
 extends RefCounted
 class_name SlenderSpeakerSpawns
-## A segment owns one roll and one candidate band, independent of every other spawn RNG.
+## Each square encounter cell owns one roll and one candidate tile, independent
+## of every other spawn RNG. Visited cells are kept in the checkpoint ledger.
 const SCENE := "res://enemies/slender_speaker/slender_speaker.tscn"
 const VISUAL_SCENE := preload("res://enemies/slender_speaker/slender_speaker_visual.tscn")
 const SEGMENT_LENGTH := 1500.0
+## No encounter rolls inside this horizontal radius of the opening shelter.
+const SAFE_RADIUS := 1500.0
 const CHANCE := 0.25
 const FOREST_MIN_DISTANCE := 350.0
 const FOREST_MAX_DISTANCE := 750.0
@@ -40,42 +43,43 @@ static func prepare_visual(parent: Node) -> void:
 static func horizontal_distance_squared(a: Vector3, b: Vector3) -> float:
 	return (a - b).slide(Vector3.UP).length_squared()
 
-static func plan(field: WorldField, segment: int) -> Dictionary:
-	if segment < 1: return {}
-	var rng := field.rng_for(segment, "slender_speaker_segment")
-	if rng.randf() >= CHANCE: return {"segment": segment, "band": segment * 10, "candidates": []}
-	var s := segment * SEGMENT_LENGTH + rng.randf_range(8.0, SEGMENT_LENGTH - 8.0)
-	var side := -1.0 if rng.randf() < 0.5 else 1.0
-	var band := floori(s / field.profile.chunk_length)
+static func segment_at(point: Vector2) -> Vector2i:
+	return Vector2i(floori(point.x / SEGMENT_LENGTH), floori(-point.y / SEGMENT_LENGTH))
+
+## Retry locally inside the chosen tile. No failed roll can turn into a
+## delayed encounter when another tile is rebuilt or the player returns.
+static func plan(field: WorldField, segment: Vector2i) -> Dictionary:
+	var rng := field.regions.rng(segment, "slender_speaker_cell")
+	if rng.randf() >= CHANCE: return {"segment": segment, "tile": null, "candidates": []}
+	var cell := Rect2(segment.x * SEGMENT_LENGTH, -(segment.y + 1) * SEGMENT_LENGTH, SEGMENT_LENGTH, SEGMENT_LENGTH)
+	var anchor := cell.position + Vector2(rng.randf(), rng.randf()) * cell.size
+	var tile := field.tiles.at(Vector3(anchor.x, 0, anchor.y), field.profile)
+	var bounds := field.tiles.rect(tile, field.profile).grow(-8.0)
 	var candidates: Array[Vector3] = []
 	for attempt in range(24):
-		# Retry locally inside the chosen band. No failed roll can turn into a
-		# delayed encounter when another chunk is rebuilt or the player returns.
-		var distance := s if attempt == 0 else band * field.profile.chunk_length + rng.randf_range(8.0, 142.0)
-		var road := field.road_frame(distance)
-		var point := road.origin + road.basis.x * side * (field.road_width(distance) * 0.5 + rng.randf_range(40.0, 100.0))
-		point.y = field.height_at(point.x, point.z)
-		if floori(-point.z / field.profile.chunk_length) != band: continue
+		var p := bounds.position + Vector2(rng.randf(), rng.randf()) * bounds.size
+		var point := Vector3(p.x, field.height_at(p.x, p.y), p.y)
 		if static_valid(field, point): candidates.append(point)
-	return {"segment": segment, "band": band, "candidates": candidates}
+	return {"segment": segment, "tile": tile, "candidates": candidates}
 
 static func static_valid(field: WorldField, point: Vector3) -> bool:
-	if -point.z < SEGMENT_LENGTH or not point.is_finite(): return false
-	var query := field.road_query(point.x, point.z)
-	var offset: float = query.distance - query.width * 0.5
-	if offset < 40.0 or offset > 100.0 or field.normal_at(point.x, point.z).y < cos(deg_to_rad(35.0)): return false
-	for site in field.sites_near_z(point.z, 400.0):
+	if not point.is_finite() or Vector2(point.x, point.z).length() < SAFE_RADIUS: return false
+	var sample := field.surface(point.x, point.z)
+	if is_finite(float(sample.water_height)) or sample.occupied: return false
+	var road: Dictionary = sample.road
+	if road.distance - road.width * 0.5 < 40.0 or field.normal_at(point.x, point.z).y < cos(deg_to_rad(35.0)): return false
+	for site in field.sites_near(point, 20.0 + RADIUS):
 		if field.court_distance(point.x, point.z, site) < 20.0: return false
 		if site.has("bounds") and site.bounds.grow(RADIUS + 3.0).has_point(point): return false
 	return true
 
 static func forest_valid(field: WorldField, point: Vector3) -> bool:
 	var nearby := 0
-	var band := floori(-point.z / field.profile.chunk_length)
-	for neighbour in [band - 1, band, band + 1]:
-		var trees := ForestScenery.planned_trees(field, neighbour)
+	var tile := field.tiles.at(point, field.profile)
+	for key in field.tiles.span(tile, tile, 1):
+		var trees := field.trees(key)
 		for index in range(trees.size()):
-			if field.destroyed_trees.has(TreeImpact.forest_id(Vector2i(0, neighbour), index)): continue
+			if field.destroyed_trees.has(TreeImpact.forest_id(key, index)): continue
 			var tree: Dictionary = trees[index]
 			var delta: Vector3 = tree.point - point
 			delta.y = 0.0
@@ -87,6 +91,6 @@ static func valid_ledger(value: Variant) -> bool:
 	if not value is Array: return false
 	var seen := {}
 	for segment in value:
-		if not segment is int or segment < 1 or seen.has(segment): return false
+		if not segment is Vector2i or not ChunkLayout.valid_key(segment) or seen.has(segment): return false
 		seen[segment] = true
 	return true

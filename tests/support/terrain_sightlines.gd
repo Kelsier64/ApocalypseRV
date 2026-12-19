@@ -5,7 +5,7 @@ extends RefCounted
 const RAYS := 121
 const HALF_ANGLE := PI / 6.0
 
-static func measure(stream: OpenWorldGenerator, eye: Transform3D) -> Dictionary:
+static func measure(stream: WorldGenerator, eye: Transform3D) -> Dictionary:
 	var distances: Array[float] = []
 	var ends := PackedVector3Array()
 	var start := eye.origin

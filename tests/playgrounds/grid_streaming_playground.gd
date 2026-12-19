@@ -71,7 +71,7 @@ func _open_controls(controls: PlaygroundControls) -> void:
 		var choices := []
 		for title in BOOKMARKS: choices.append([title, _jump.bind(BOOKMARKS[title], controls)])
 		controls.buttons(choices)
-	var preview := OpenWorldField.new(stream.world_seed, stream.profile)
+	var preview := WorldField.new(stream.world_seed, stream.profile)
 	var relay_key := preview.regions.relay_key(Vector2i.ZERO)
 	for site in preview.locations.plan(relay_key):
 		controls.button("Visit " + site.definition.display_name, _jump.bind(site.parking, controls))
@@ -101,7 +101,7 @@ func _ready() -> void:
 	var scenario := PlaygroundControls.scenario(SCENARIOS[0])
 	print("PLAYGROUND scenario=", scenario)
 	var open := scenario == "Open"
-	stream = OpenWorldGenerator.new() if open else Streamer.new()
+	stream = WorldGenerator.new() if open else Streamer.new()
 	stream.world_seed = 42
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): stream.world_seed = arg.trim_prefix("--seed=").to_int()
@@ -248,7 +248,7 @@ func _install_displays(seat: Node3D, antenna: SurveyAntenna) -> void:
 		driver.refresh_inventory()
 
 func window_ready() -> bool:
-	var generator := stream as OpenWorldGenerator
+	var generator := stream as WorldGenerator
 	if generator == null or generator.building or not generator.queued.is_empty(): return false
 	var key := generator.layout.at(driver.global_position, generator.profile)
 	var pending := generator.layout.window(key, generator.profile)
@@ -317,7 +317,7 @@ func _parking() -> Vector3:
 func _capture() -> void:
 	var prefix := "res://.godot/open-%d-%d" % [probe.position.x, probe.position.z]
 	for frame in 8: await RenderingServer.frame_post_draw
-	if stream is OpenWorldGenerator:
+	if stream is WorldGenerator:
 		var eye := get_viewport().get_camera_3d().get_camera_transform()
 		print("SIGHT eye=", eye, " ", preload("res://tests/support/terrain_sightlines.gd").measure(stream, eye))
 	get_viewport().get_texture().get_image().save_png(prefix + "-cab.png")

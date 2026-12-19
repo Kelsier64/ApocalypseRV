@@ -9,7 +9,7 @@ static func configure(site: Dictionary, definition_id: String) -> void:
 	site.title = definition.display_name
 	var side: float = site.side
 	# Front (+Z) faces the road. The RV parks across the open forecourt.
-	site.building = ExplorationSite.building_pose(site.road, side)
+	site.building = Transform3D(Basis.looking_at(site.road.basis.x * side), site.road * Vector3(side * 49, 0, 0))
 	site.frame = Transform3D(site.road.basis, site.road * Vector3(side * 33, 0, 0))
 	site.bounds = (site.building * definition.site_bounds).grow(5.0)
 	site.bounds = site.bounds.expand(site.road * Vector3(side * 8, -3, -23))
@@ -148,11 +148,9 @@ static func _salvage_floor_pose(point: PoiLootPoint, bounds: AABB) -> Dictionary
 	query.collision_mask = 1
 	return {"transform": pose} if space.intersect_shape(query, 1).is_empty() else {}
 
-static func _content_rng(generator: Node, site: Dictionary, domain: String) -> RandomNumberGenerator:
-	if site.has("plan"):
-		var version := SitePlan.LOOT_VERSION if domain.ends_with("_loot") else SitePlan.ENCOUNTER_VERSION
-		return site.plan.rng(domain, version)
-	return generator.field.rng_for(site.index, domain)
+static func _content_rng(_generator: Node, site: Dictionary, domain: String) -> RandomNumberGenerator:
+	var version := SitePlan.LOOT_VERSION if domain.ends_with("_loot") else SitePlan.ENCOUNTER_VERSION
+	return site.plan.rng(domain, version)
 
 static func _ground_position(building: Node3D, point: Vector3, actor: CollisionObject3D = null) -> Vector3:
 	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 2.0, point - Vector3.UP * 4.0, 1)
@@ -200,7 +198,7 @@ static func validation_error(data: Dictionary) -> String:
 	if not keys is Array: return "generated_keys"
 	var seen := {}
 	for key in keys:
-		if not ChunkLayout.valid_highway_key(key) or seen.has(key): return "generated_keys"
+		if not ChunkLayout.valid_key(key) or seen.has(key): return "generated_keys"
 		seen[key] = true
 	for id in sites:
 		var entry: Variant = sites[id]

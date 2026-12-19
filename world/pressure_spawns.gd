@@ -45,10 +45,10 @@ static func try_spawn_giant(owner: Node3D, sample: Dictionary, rng: RandomNumber
 		var direction := danger.rotated(Vector3.UP, rng.randf_range(-deg_to_rad(75.0), deg_to_rad(75.0)))
 		var candidate := anchor + direction * rng.randf_range(MIN_DISTANCE, MAX_DISTANCE)
 		candidate.y = field.height_at(candidate.x, candidate.z)
-		if not static_valid(field, candidate, capsule.radius) or not _band_ready(generator, candidate): continue
+		if not static_valid(field, candidate, capsule.radius) or not _tile_ready(generator, candidate): continue
 		var projected := NavigationServer3D.map_get_closest_point(map, candidate)
 		if planar_distance(projected, candidate) > NAV_TOLERANCE or not static_valid(field, projected, capsule.radius): continue
-		if not _band_ready(generator, projected) or (projected - anchor).slide(Vector3.UP).dot(danger) <= 0.0: continue
+		if not _tile_ready(generator, projected) or (projected - anchor).slide(Vector3.UP).dot(danger) <= 0.0: continue
 		var ground := support(space, projected, capsule.radius, foot)
 		if ground.is_empty(): continue
 		var point: Vector3 = ground.point
@@ -90,38 +90,15 @@ static func planar_distance(a: Vector3, b: Vector3) -> float:
 	return a.slide(Vector3.UP).distance_to(b.slide(Vector3.UP))
 
 static func static_valid(field: WorldField, point: Vector3, radius: float) -> bool:
-	if not point.is_finite() or absf(point.x) + radius >= field.profile.terrain_half_width: return false
+	if not point.is_finite(): return false
 	if field.normal_at(point.x, point.z).y < cos(deg_to_rad(35.0)): return false
 	var road := field.road_query(point.x, point.z)
 	if road.distance < road.width * .5 + radius + 1.0: return false
-	for site in field.sites_near_z(point.z, 400.0):
-		if _site_clearance(point, site, radius): return false
+	for site in field.sites_near(point, POI_CLEARANCE + radius):
+		if site.plan.distance_to(Vector2(point.x, point.z)) <= POI_CLEARANCE + radius: return false
 	return true
 
-static func _site_clearance(point: Vector3, site: Dictionary, radius: float) -> bool:
-	# Course terrain bounds can be hundreds of metres wide. Only the actual
-	# authored POI footprint and its real approach/trail reserve spawn space.
-	if site.get("kind", "") not in ["entrance", "walk_in"] and not site.has("definition_id"): return false
-	var definition := POIConfig.definition_for_site(site)
-	if definition == null or not site.get("building") is Transform3D: return false
-	var building: Transform3D = site.building
-	var local := building.affine_inverse() * Vector3(point.x, building.origin.y, point.z)
-	var box := definition.site_bounds
-	var nearest := Vector3(clampf(local.x, box.position.x, box.end.x), local.y, clampf(local.z, box.position.z, box.end.z))
-	var clearance := POI_CLEARANCE + radius
-	if planar_distance(local, nearest) <= clearance: return true
-	if not site.get("road") is Transform3D: return false
-	var road: Transform3D = site.road
-	if site.get("route") is PackedVector3Array:
-		var route: PackedVector3Array = site.route
-		if ExplorationSite.route_distance(point, route) <= clearance: return true
-		if not route.is_empty() and RoutePressureSample._segment_distance(point, road.origin, route[0]) <= clearance: return true
-	elif site.get("frame") is Transform3D:
-		var frame: Transform3D = site.frame
-		if RoutePressureSample._segment_distance(point, road.origin, frame.origin) <= clearance or RoutePressureSample._segment_distance(point, frame.origin, building.origin) <= clearance: return true
-	return false
-
-static func _band_ready(generator: Node, point: Vector3) -> bool:
+static func _tile_ready(generator: Node, point: Vector3) -> bool:
 	var key: Vector2i = generator.layout.at(point, generator.profile)
 	for entry in generator.active_chunks:
 		if entry.key != key: continue
