@@ -17,6 +17,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** Falls now break where a sunk root leaves the ground and keep the instance colour and trunk radius. Not tried: tilting the fall effect to the trunk axis. The floating tips are counted in `test_open_biomes` (fewer than 5% of trees, none above 15 cm).
 - **Unknown.** Whether the mismatch is visible in play; not hands-on checked.
 
+## Snapped Trees Show a Crown of Tall Spikes Up Close
+
+- **Symptom.** Within a few metres, a snapped tree's break point (snapped oak, kind 32, clearest) shows a cluster of tall, thin triangular spikes that reads as crude low-poly geometry, not splintered wood. Dead pine branches also stay thin and stick-like. The user saw it in sand deadwood and accepted it for PR #117.
+- **Reproduction.** Seed 42, `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/grid_streaming_playground.tscn -- --capture --at=-773.3,-101.8`; the right foreground tree is a snapped oak. Commit 879428d8.
+- **Attempts.** Commit 879428d8 gave leafless trees a close mesh in [forest_meshes.gd](world/terrain/forest_meshes.gd) with crooked limbs, blunt broken ends and twig stubs. The break-point splinters were left as they were. Not tried: short, ragged splinters at the break and thicker pine limbs.
+
 ## Intermittent Vulkan startup crash during Movie Maker capture
 
 - **Symptom.** One Godot 4.7.2 process exited with signal 11 before printing its Vulkan device or loading the scene. The stack included nvoglv64.dll and vulkan-1.dll.
