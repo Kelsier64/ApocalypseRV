@@ -58,6 +58,8 @@ func run() -> void:
 		await finish(); return
 	if not await settle(checkpoint): await finish(); return
 	generator = world.get_node("WorldGenerator")
+	# Fresh loot and the arriving player drop onto their supports first.
+	for frame in 2 * Engine.physics_ticks_per_second: await physics_frame
 	var loot := site_loot(site)
 	check(generator.outdoor_sites.has(site.id) and generator.outdoor_sites[site.id].loaded, "Loading the site tile activates it once")
 	if not check(not loot.is_empty(), "The walk-in site %s spawns generated loot" % site.id):
@@ -87,8 +89,7 @@ func run() -> void:
 	restored.sort()
 	check(taken_id not in restored, "The taken Item does not come back")
 	check(restored == remaining, "The site keeps exactly the loot left behind and does not restock (%d left)" % remaining.size())
-	var flat := func(point: Vector3) -> Vector2: return Vector2(point.x, point.z)
-	check(flat.call(player.global_position).distance_to(flat.call(saved_position)) < 0.5 and player.global_position.x < 0.0 and player.global_position.z < 0.0,
+	check(player.global_position.distance_to(saved_position) < 0.5 and player.global_position.x < 0.0 and player.global_position.z < 0.0,
 		"The player arrives at the saved negative coordinates")
 	var rv: Chassis = get_nodes_in_group(Groups.CHASSIS).filter(func(node: Node) -> bool: return world.is_ancestor_of(node))[0]
 	check(Vector2(rv.global_position.x, rv.global_position.z).distance_to(Vector2(parking.origin.x, parking.origin.z)) < 3.0, "The RV stays parked at the site")
@@ -96,14 +97,13 @@ func run() -> void:
 		"The loaded world streams the site tile around the player")
 	await finish()
 
-## Loose Items inside the site bounds, keyed by scene and horizontal position
-## to the decimetre (loot captured mid-settle may drop onto its shelf after a
-## load). Sites own loot spatially, the same rule WalkInSites saves by.
+## Loose Items inside the site bounds, keyed by scene and position to the
+## centimetre. Sites own loot spatially, the same rule WalkInSites saves by.
 func site_loot(site: Dictionary) -> Dictionary:
 	var result := {}
 	for actor in WorldEntities.get_container(world).get_children():
 		if not actor is Item or actor.is_queued_for_deletion() or not site.bounds.has_point(actor.global_position): continue
-		var at := (Vector2(actor.global_position.x, actor.global_position.z) * 10.0).round()
+		var at: Vector3 = (actor.global_position * 100.0).round()
 		result["%s@%s" % [actor.scene_file_path, at]] = actor
 	return result
 
