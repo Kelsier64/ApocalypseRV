@@ -12,6 +12,8 @@ For a delegated write run, pass the user's choice as `--landing main` or `--land
 
 The [review ledger](../../../.claude/skills/harness-review/ledger.md) is shared. The two Codex-native workflows in `NATIVE` in [skill_sync.py](../../../scripts/agent/skill_sync.py) are edited under `.codex/skills/`. The sync check validates their presence and metadata. All other Codex skill files must come from the generator.
 
+The `lead` skill is written to be copied into other projects as is. Keep project names, paths, documents and tools out of it; put ApocalypseRV specifics in the agent entry points or a more specific skill.
+
 ## Edit paired skills
 
 Edit the canonical `SKILL.md` under `.claude/skills/`. Keep shared instructions in the Markdown body and a description that says when to use the skill. Put Claude-specific prose in standalone `<!-- claude-only: topic -->` and `<!-- /claude-only -->` blocks. For a Codex replacement, add a block with the same topic in the adjacent `codex.md`, using `<!-- codex-only: topic -->` and `<!-- /codex-only -->`. Use unique topics across the skill and its references. An empty Claude block provides an insertion point for a Codex-only paragraph. Claude reads the canonical skill directly, so it sees its own prose and the shared instructions.
