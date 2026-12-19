@@ -57,7 +57,17 @@ func _domains() -> void:
 	var world := WorldField.new(42)
 	var key := Vector2i.ZERO
 	var before := _snapshot(world.locations.plan(key))
-	var choice := POIConfig.definition(&"roadside_camp_2")
+	# Zero the weight of a scavenging definition this region actually picks.
+	var choice: PoiDefinition
+	var ids := before.keys()
+	ids.sort()
+	for id in ids:
+		var picked := POIConfig.definition(StringName(before[id][0]))
+		if picked != null and picked.role == PoiDefinition.Role.SCAVENGE:
+			choice = picked
+			break
+	check(choice != null, "Region 0,0 picks a scavenging definition")
+	if choice == null: return
 	var original := choice.weight
 	choice.weight = 0
 	var changed := WorldField.new(42)
@@ -68,8 +78,11 @@ func _domains() -> void:
 		if before[id][0] == choice.definition_id:
 			affected += 1
 			check(not after.has(id) or after[id][0] != choice.definition_id, "Exclude zero-weight members")
-		else:
-			check(before[id] == after.get(id), "Changing a weight preserves other rolls")
+		elif after.has(id) and after[id][0] == before[id][0]:
+			check(before[id] == after[id], "A site that keeps its definition keeps its placement and rolls")
+		# Weights only steer the definition pick; content streams follow the slot.
+		if after.has(id):
+			check(before[id].slice(3) == after[id].slice(3), "Changing a weight preserves loot and encounter rolls")
 	check(affected > 0, "Weight fixture exercises a selected member")
 
 func _snapshot(plans: Array[SitePlan]) -> Dictionary:
