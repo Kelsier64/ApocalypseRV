@@ -127,6 +127,7 @@ func run() -> void:
 	await test_offset_point_velocity()
 	world.free()
 	await test_tree()
+	test_leaning_tree()
 	world.free()
 	await test_yielding_contact_order()
 	await test_monster()
@@ -189,6 +190,32 @@ func test_tree() -> void:
 	var expected_damage := VehicleImpact.damage(expected_loss, "tree")
 	check(is_equal_approx(event.damage, expected_damage), "A tree hit alone still charges damage from its full speed loss")
 	check(is_equal_approx(health_before - rv.get_engine().health, expected_damage), "The tree's speed loss is charged to engine durability")
+
+func test_leaning_tree() -> void:
+	var source := MeshInstance3D.new()
+	source.mesh = ForestMeshes.tree(BiomeCatalog.mesh_kind(0, TreeSpecies.Health.HALF_BURIED, 0))
+	var bury := 3.5
+	source.set_meta("bury", bury)
+	source.transform = Transform3D(Basis(Vector3.FORWARD, 0.35).scaled_local(Vector3(3, 16, 3)), Vector3(50, -bury, 20))
+	world.add_child(source)
+	var up := source.global_basis.y.normalized()
+	var expected := source.global_position + up * ((TreeFall.BREAK_HEIGHT + bury) / up.y)
+	var fall := TreeFall.spawn(source, Vector3.FORWARD * TreeImpact.MIN_SPEED)
+	check(fall.wood_bodies.size() > 1, "A half-buried trunk yields several logs")
+	for body in fall.wood_bodies:
+		var shape := body.find_children("*", "CollisionShape3D", false, false)[0] as CollisionShape3D
+		var length := (shape.shape as CylinderShape3D).height
+		check(shape.global_basis.y.is_equal_approx(up), "Log collision follows the lean")
+		check(shape.global_position.distance_to(expected + up * length * 0.5) < 0.001, "Log sections start on the exposed trunk axis")
+		for child in body.get_children():
+			if not child is MeshInstance3D or not child.mesh is ArrayMesh: continue
+			var to_body: Transform3D = child.transform
+			for point: Vector3 in child.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var height := (to_body * point).y
+				if height < -0.001 or height > length + 0.001:
+					check(false, "Cut timber stays between its cylinder caps")
+					break
+		expected += up * length
 
 func test_yielding_contact_order() -> void:
 	var tree_first := await run_yielding_step(false)
