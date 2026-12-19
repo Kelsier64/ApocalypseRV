@@ -431,7 +431,7 @@ func _build_navigation(gradual: bool = false) -> void:
 		# Emit the same box arrays at the same point in the traversal as the
 		# engine's static-body parser, with an index span for each tree ID.
 		var box := BoxMesh.new()
-		box.size = Vector3(0.7, 1.0, 0.7)
+		box.size = Vector3.ONE
 		var parser := NavigationServer3D.source_geometry_parser_create()
 		NavigationServer3D.source_geometry_parser_set_callback(parser, _parse_trunks.bind(trunks, box.get_mesh_arrays()))
 		var trunk_layer := trunks.collision_layer
@@ -461,7 +461,7 @@ func _build_navigation(gradual: bool = false) -> void:
 			var tree: Dictionary = planned[i]
 			if not near.has_point(Vector2(tree.point.x, tree.point.z)): continue
 			_tree_index_starts[tree_id] = source.get_indices().size()
-			_append_box_faces(source, Vector3(0.7, tree.height, 0.7), Transform3D(Basis.IDENTITY, tree.point + Vector3.UP * tree.height * 0.5))
+			_append_box_faces(source, Vector3.ONE, tree.trunk)
 	# Mountain roads can rise above the old fixed 150m ceiling. Derive only
 	# the vertical bake extent from the complete collision/halo/obstacle source.
 	# Shared voxel-aligned heights keep neighbouring tiles on the same lattice.

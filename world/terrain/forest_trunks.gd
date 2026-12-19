@@ -46,15 +46,18 @@ func update_detail(eye: Vector3) -> void:
 			# Retain all instance transforms, including zero-scale broken trees.
 			cell.batch.mesh = cell.full if near_camera else cell.reduced
 
-func add_trunk(point: Vector3, height: float, tree_id := "") -> void:
+## One collision box per tree, from the shared trunk record (ForestStands.make):
+## a unit box scaled to the bole's real thickness and tilted with the tree.
+func add_trunk(tree: Dictionary, tree_id := "") -> void:
 	if _trunk_shape == null:
 		_trunk_shape = BoxShape3D.new()
-		_trunk_shape.size = Vector3(0.7, 1.0, 0.7)
+		_trunk_shape.size = Vector3.ONE
 	var shape := CollisionShape3D.new()
 	shape.shape = _trunk_shape
-	shape.position = point + Vector3.UP * height * 0.5
-	shape.scale.y = height
-	shape.set_meta("tree_point", point)
+	shape.transform = tree.trunk
+	shape.set_meta("tree_point", tree.point)
+	shape.set_meta("trunk_radius", tree.radius)
+	shape.set_meta("bury", tree.get("bury", 0.0))
 	if not tree_id.is_empty(): shape.set_meta("tree_id", tree_id)
 	add_child(shape)
 
@@ -83,6 +86,9 @@ func _break_tree(shape: CollisionShape3D, direction: Vector3, vehicle_position: 
 	var fallen := MeshInstance3D.new()
 	var multi := batch_node.multimesh
 	fallen.mesh = multi.get_meta("full_detail", multi.mesh)
+	if multi.use_colors: fallen.set_meta("instance_tint", multi.get_instance_color(entry.index))
+	if shape.has_meta("trunk_radius"): fallen.set_meta("trunk_radius", shape.get_meta("trunk_radius"))
+	fallen.set_meta("bury", shape.get_meta("bury", 0.0))
 	get_parent().add_child(fallen)
 	fallen.global_transform = batch_node.global_transform * pose
 	# Only the hit instance disappears; its neighbours retain their transforms.

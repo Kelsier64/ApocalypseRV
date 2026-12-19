@@ -16,6 +16,7 @@ var destroyed_trees: Dictionary = {}
 var regions: RegionPlanner
 var environment: EnvironmentField
 var biomes: BiomeMap
+var stands: ForestStands
 var locations: SitePlanner
 var tiles := ChunkLayout.new()
 var opening: Dictionary
@@ -35,6 +36,7 @@ func _init(value: int = 42, settings: WorldProfile = null) -> void:
 	regions = RegionPlanner.new(value, profile)
 	environment = EnvironmentField.new(regions)
 	biomes = BiomeMap.new(regions)
+	stands = ForestStands.new(self)
 	var noises := [macro, medium, detail, clusters, drainage, discharge, faults]
 	var scales := [0.00088, 0.0038, 0.034, 0.019, 0.00052, 0.00078, 0.0019]
 	for index in noises.size():
@@ -417,27 +419,11 @@ func tree_chance(p: Vector2, biome: BiomeMap.BiomeBlend = null) -> float:
 	for i in biome.ids.size(): density += list[biome.ids[i]].tree_density * biome.weights[i]
 	return lerpf(density.x, density.y, stand(p))
 
+## Trees rooted in a tile, planned from world-seeded stands (ForestStands).
+## The cache holds plans only; the destruction ledger is applied by builders.
 func trees(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 	if forest_cache.has(key): return forest_cache[key]
-	var result: Array[Dictionary] = []
-	var random := regions.rng(key, "trees")
-	var bounds := tiles.rect(key, profile)
-	var count := ceili(profile.chunk_length / 8.0)
-	var spacing := profile.chunk_length / count
-	for row in count:
-		for column in count:
-			var offset := Vector2(column + random.randf_range(0.08, 0.92), row + random.randf_range(0.08, 0.92))
-			var p := bounds.position + offset * spacing
-			var biome := biomes.at(p)
-			var chance := tree_chance(p, biome)
-			if random.randf() >= chance * profile.decoration_density: continue
-			var lattice := grid if grid != null else _tree_grid(p)
-			if not lattice.probe(p.x, p.y) or lattice.reserved or lattice.wet or lattice.normal.y < cos(deg_to_rad(40)): continue
-			var kind := biome.pick(random.randf())
-			var height := random.randf_range(9, 19) * (0.68 if kind == 3 else 1.0)
-			result.append({"point": Vector3(p.x, lattice.height, p.y), "height": height,
-				"width": random.randf_range(3.3, 4.8), "angle": random.randf_range(-PI, PI),
-				"mesh_kind": TerrainLandforms.tree_for_kind(kind if kind < 6 else 4, random.randf())})
+	var result := stands.plan(key, grid)
 	remember_trees(key, result)
 	return result
 

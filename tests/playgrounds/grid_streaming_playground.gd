@@ -12,10 +12,14 @@ const BOOKMARKS := {
 	"Canyon": Vector2(1110, -450), "Trunk": Vector2(-61.6, -134),
 	"Bridge": Vector2(-3562.519, -1224.025), "Culvert": Vector2(893.23, 1416.285),
 	"Ford": Vector2(-490.814, -5119.628), "Cut": Vector2(-32.875, -3626.505),
-	"Winch": Vector2(116.317, 752.3215),
+	"Winch": Vector2(88.0, 756.0),
 	"Mud": Vector2(134, 396), "Gully": Vector2(-2511, -99), "Shallow line": Vector2(-2495, -99),
-	"County": Vector2(87.19, 649.06), "Dirt": Vector2(-323.7, -199), "Relay road": Vector2(-32, -2363)
+	"County": Vector2(87.19, 649.06), "Dirt": Vector2(-323.7, -199), "Relay road": Vector2(-32, -2363),
+	"Sand edge": Vector2(-850.3, -697.8)
 }
+const OVERLAY := preload("res://tests/playgrounds/support/world_bounds.gdshader")
+## Boundary-map texels per tile side for the biome and stand overlays.
+const MAP_SIDE := 75
 var stream: Node3D
 var probe := Node3D.new()
 var destination := Vector2.INF
@@ -29,7 +33,8 @@ func _physics_process(delta: float) -> void:
 
 var rv: Chassis
 var driver: CharacterBody3D
-var _lines: ShaderMaterial
+var _overlay := {"show_tiles": false, "show_biomes": false, "show_stands": false}
+var _maps: Dictionary[Vector2i, ImageTexture] = {}
 var _park_yaw := 0.0
 
 func _open_controls(controls: PlaygroundControls) -> void:
@@ -63,7 +68,14 @@ func _open_controls(controls: PlaygroundControls) -> void:
 		if not is_instance_valid(rv): return "Waiting for RV"
 		var h := rv.wheel_health
 		return "%.1f / %.1f / %.1f / %.1f" % [h[1], h[0], h[3], h[2]])
-	controls.toggle("Show tiles (cyan) and regions (orange)", false, _boundaries)
+	controls.readout("Biome / stand", func():
+		var p: Vector3 = stream.player.global_position
+		var at := Vector2(p.x, p.z)
+		var biome: Biome = BiomeCatalog.biomes()[stream.field.biomes.at(at).dominant()]
+		return "%s  /  stand %s" % [biome.display_name, stream.field.stands.at(at).key])
+	controls.toggle("Show tiles (cyan) and regions (orange)", false, _show.bind("show_tiles"))
+	controls.toggle("Show biome boundaries (bright band = blend)", false, _show.bind("show_biomes"))
+	controls.toggle("Show forest stand boundaries (white)", false, _show.bind("show_stands"))
 	controls.section("Restart near a location")
 	controls.note("Restarts on nearby clear ground. No progress is saved.")
 	controls.coordinates(destination, _jump.bind(controls))
@@ -80,20 +92,48 @@ func _jump(point: Vector2, controls: PlaygroundControls) -> void:
 	Engine.set_meta(LOCATION, point)
 	controls.restart("Open")
 
-func _boundaries(enabled: bool) -> void:
-	_lines = null
-	if enabled:
-		_lines = ShaderMaterial.new()
-		_lines.shader = preload("res://tests/playgrounds/support/grid_bounds.gdshader")
-		_lines.set_shader_parameter("spacing", Vector2(stream.profile.chunk_length, stream.profile.region_size))
-	for entry in stream.active_chunks: entry.node.get_node("Ground").material_overlay = _lines
-	set_process(enabled)
+func _show(enabled: bool, flag: String) -> void:
+	_overlay[flag] = enabled
+	for entry in stream.active_chunks: _apply_overlay(entry)
+	set_process(_overlay.values().has(true))
 
 func _process(_delta: float) -> void:
-	for entry in stream.active_chunks:
-		var ground := entry.node.get_node("Ground") as MeshInstance3D
-		if ground.material_overlay != _lines: ground.material_overlay = _lines
+	for entry in stream.active_chunks: _apply_overlay(entry)
 
+func _apply_overlay(entry: Dictionary) -> void:
+	var ground := entry.node.get_node("Ground") as MeshInstance3D
+	if not _overlay.values().has(true):
+		ground.material_overlay = null
+		return
+	var material := ground.material_overlay as ShaderMaterial
+	if material == null or material.shader != OVERLAY:
+		material = ShaderMaterial.new()
+		material.shader = OVERLAY
+		material.set_shader_parameter("spacing", Vector2(stream.profile.chunk_length, stream.profile.region_size))
+		ground.material_overlay = material
+	for flag: String in _overlay: material.set_shader_parameter(flag, _overlay[flag])
+	if (_overlay.show_biomes or _overlay.show_stands) and material.get_shader_parameter("map") == null:
+		var rect: Rect2 = stream.field.tiles.rect(entry.key, stream.profile)
+		material.set_shader_parameter("map", _map(entry.key, rect))
+		material.set_shader_parameter("origin", rect.position)
+		material.set_shader_parameter("size", rect.size.x)
+
+## Dominant biome, blend band and stand edges sampled across one tile.
+func _map(key: Vector2i, rect: Rect2) -> ImageTexture:
+	if _maps.has(key): return _maps[key]
+	var image := Image.create(MAP_SIDE, MAP_SIDE, false, Image.FORMAT_RGBA8)
+	var step := rect.size.x / MAP_SIDE
+	var field: WorldField = stream.field
+	for y in MAP_SIDE:
+		for x in MAP_SIDE:
+			var p := rect.position + (Vector2(x, y) + Vector2(0.5, 0.5)) * step
+			var blend := field.biomes.at(p)
+			var dominant := blend.dominant()
+			var edge := 1.0 if field.stands.edge_distance(p) < step * 0.6 else 0.0
+			image.set_pixel(x, y, Color(dominant / 7.0, 1.0 - blend.total(dominant), edge, 1.0))
+	if _maps.size() >= 64: _maps.erase(_maps.keys()[0])
+	_maps[key] = ImageTexture.create_from_image(image)
+	return _maps[key]
 
 func _ready() -> void:
 	set_process(false)
@@ -235,20 +275,39 @@ func _give_portable_tablet(antenna: SurveyAntenna) -> void:
 		driver.inventory.select_slot(1)
 		driver.refresh_inventory()
 
-## Bogging needs a clear cable line from the winch to a tree ahead. Shrubs are
-## scatter that moves with any sampling change, so the Winch bookmark knocks
-## down those in the corridor ahead before its tiles build, as the RV would.
+## Bogging needs a clear cable line from the winch to one tree ahead, and the
+## reverse-out check needs no second rescue tree. Shrubs and stand trees move
+## with any sampling change, so before its tiles build the Winch bookmark knocks
+## down the shrubs around the parking box and lane ahead, and every stand tree
+## in the lane except the anchor: the standing tree in the next tile north,
+## 14.5-17.5 m ahead, nearest the centreline.
 func _clear_winch_corridor() -> void:
 	if stream.profile == null: stream.profile = WorldProfile.new()
 	var field := WorldField.new(stream.world_seed, stream.profile)
 	var start: Vector2 = BOOKMARKS.Winch
-	var corridor := Rect2(start.x - 3.0, start.y - 20.0, 6.0, 20.0)
-	var box := AABB(Vector3(corridor.position.x, 0.0, corridor.position.y), Vector3(corridor.size.x, 0.0, corridor.size.y))
+	var shrubs := Rect2(start.x - 4.5, start.y - 24.0, 9.0, 34.0)
+	var lane := Rect2(start.x - 10.0, start.y - 32.0, 20.0, 42.0)
+	var box := AABB(Vector3(lane.position.x, 0.0, lane.position.y), Vector3(lane.size.x, 0.0, lane.size.y))
+	var home := field.tiles.at(Vector3(start.x, 0.0, start.y), stream.profile)
+	var anchor := ""
+	var best := INF
+	for tree_index in field.trees(home + Vector2i(0, 1)).size():
+		var tree: Dictionary = field.trees(home + Vector2i(0, 1))[tree_index]
+		var ahead: float = start.y - tree.point.z
+		var side: float = absf(tree.point.x - start.x)
+		if ahead < 14.5 or ahead > 17.5 or tree.health == TreeSpecies.Health.HALF_BURIED or side >= best: continue
+		best = side
+		anchor = TreeImpact.forest_id(home + Vector2i(0, 1), tree_index)
 	for key in field.tiles.covering(box, stream.profile):
 		var brush: Array[Transform3D] = ChunkGenerator.plan(field, key).brush
 		for index in brush.size():
-			if corridor.has_point(Vector2(brush[index].origin.x, brush[index].origin.z)):
+			if shrubs.has_point(Vector2(brush[index].origin.x, brush[index].origin.z)):
 				stream.destroyed_trees[TreeImpact.shrub_id(key, index)] = true
+		var trees := field.trees(key)
+		for index in trees.size():
+			var id := TreeImpact.forest_id(key, index)
+			if id != anchor and lane.has_point(Vector2(trees[index].point.x, trees[index].point.z)):
+				stream.destroyed_trees[id] = true
 
 func window_ready() -> bool:
 	var generator := stream as WorldGenerator
@@ -339,7 +398,7 @@ func _capture() -> void:
 	for frame in 4: await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(prefix + ".png")
 	if "--bounds" in OS.get_cmdline_user_args():
-		_boundaries(true)
+		for flag: String in _overlay: _show(true, flag)
 		camera.global_position = rv.global_position + Vector3(40, 95, 40)
 		camera.look_at(rv.global_position)
 		for frame in 4: await RenderingServer.frame_post_draw

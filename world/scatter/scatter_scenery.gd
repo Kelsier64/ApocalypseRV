@@ -42,7 +42,7 @@ static func _plan_brush(field: WorldField, key: Vector2i, bounds: Rect2, grid: T
 			var size := Vector3(rng.randf_range(3.0, 4.7), rng.randf_range(3.3, 4.8), rng.randf_range(2.6, 4.4))
 			var yaw := rng.randf_range(-PI, PI)
 			if not grid.probe(p.x, p.y) or grid.reserved or grid.wet or grid.normal.y < 0.82: continue
-			var cover := field.stand(p)
+			var cover := field.stands.understory(p)
 			var density := field.biomes.at(p).amount(&"understory")
 			var bank := smoothstep(0.05, 0.55, grid.bank)
 			var chance := maxf(density * lerpf(0.12, 1.0, cover), minf(1.0, bank * lerpf(0.35, 1.3, cover)))

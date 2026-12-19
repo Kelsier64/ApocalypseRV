@@ -15,12 +15,3 @@ const ROADSIDE_CREST := [5.5, 3.0, 3.8, 10.0, 3.5, 6.5]
 
 static func material_weights(appearance: Vector3) -> Vector2:
 	return Vector2(lerpf(ROCK_EXPOSURE[int(appearance.x)], ROCK_EXPOSURE[int(appearance.y)], appearance.z), lerpf(MOISTURE[int(appearance.x)], MOISTURE[int(appearance.y)], appearance.z))
-
-static func tree_for_kind(kind: int, roll: float) -> int:
-	var r := fposmod(roll * 7.39 + 0.17, 1.0)
-	match kind:
-		0: return 6 if r < 0.70 else 7
-		2: return 4 if r < 0.55 else (5 if r < 0.80 else 7)
-		5: return 6 if r < 0.40 else (7 if r < 0.70 else int(r * 4.0) % 4)
-		3: return 0 if r < 0.75 else 5
-	return 1 if r < 0.70 else 4

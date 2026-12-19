@@ -1,5 +1,6 @@
 extends SceneTree
-## Biome patches, the environment field and their readers (world generation stage 6).
+## Biome patches, the environment field and their readers (world generation
+## stage 6); forest stands, tree records and checkpoint clearance (stage 7).
 var failures: Array[String] = []
 
 func _init() -> void:
@@ -17,8 +18,11 @@ func run() -> void:
 	_natives()
 	_boundary()
 	_readers()
+	_stands()
+	_trees()
+	_clearance()
 	for failure in failures: push_error("FAIL: " + failure)
-	if failures.is_empty(): print("PASS: biome patches, boundaries, environment field and readers")
+	if failures.is_empty(): print("PASS: biome patches, boundaries, environment field, readers and forest stands")
 	quit(0 if failures.is_empty() else 1)
 
 func _catalog() -> void:
@@ -228,3 +232,130 @@ func _readers() -> void:
 			if layer in [&"drift_log", &"dry_tuft", &"sand_mound"]: drift += 1
 	check(grass == 0, "Sand deadwood grows no ordinary grass, fern or reed")
 	check(drift > 0, "Sand deadwood grows its own scatter")
+
+## Compact identity of a planned tile, for order and reproducibility checks.
+static func _signature(trees: Array[Dictionary]) -> Array:
+	var result := []
+	for tree in trees: result.append([tree.point, tree.mesh_kind, tree.pose, tree.color])
+	return result
+
+func _stands() -> void:
+	var key := Vector2i(-7, -2)
+	var neighbours := ChunkLayout.new().neighbours(key)
+	var forward := WorldField.new(42)
+	var own := _signature(forward.trees(key))
+	for next in neighbours: forward.trees(next)
+	var backward := WorldField.new(42)
+	var later := []
+	for i in range(neighbours.size() - 1, -1, -1): later.append(_signature(backward.trees(neighbours[i])))
+	check(_signature(backward.trees(key)) == own, "A tile plans the same trees whether its neighbours load before or after it")
+	later.reverse()
+	for i in neighbours.size():
+		check(later[i] == _signature(forward.trees(neighbours[i])), "Neighbour %s plans the same trees in either load order" % neighbours[i])
+	check(own.size() > 20, "The mixed-forest test tile holds a forest")
+	# Children of a lattice cell in another tile belong to the tile they root in.
+	var rect := forward.tiles.rect(key, forward.profile)
+	var crossing := 0
+	var seen := {}
+	var duplicates := 0
+	for cell in [key] + neighbours:
+		for tree in forward.trees(cell):
+			if seen.has(tree.point): duplicates += 1
+			seen[tree.point] = true
+			check(forward.tiles.at(tree.point, forward.profile) == cell, "Every tree belongs to the tile of its root")
+			if cell == key and not rect.has_point((Vector2(tree.lattice) + Vector2(0.5, 0.5)) * ForestStands.LATTICE): crossing += 1
+	check(crossing > 0, "Some trees in a tile grow from parent cells in a neighbouring tile")
+	check(duplicates == 0, "No tree is planned by two tiles")
+	# Plans never read the destruction ledger; builders apply it.
+	var ledgered := WorldField.new(42)
+	ledgered.destroyed_trees[TreeImpact.forest_id(key, 0)] = true
+	check(_signature(ledgered.trees(key)) == own, "The destruction ledger does not shift tree indices")
+	forward.forest_cache.clear()
+	check(_signature(forward.trees(key)) == own, "A tile replans identically after its cache is dropped")
+	for biome in BiomeCatalog.biomes():
+		check(BiomeCatalog.meshes(biome).size() <= BiomeCatalog.MAX_MESHES, "%s draws at most %d tree meshes" % [biome.id, BiomeCatalog.MAX_MESHES])
+
+func _trees() -> void:
+	var field := WorldField.new(42)
+	var kinds := {}
+	var leaning := 0
+	var floating := 0
+	var tips := 0
+	var checked := 0
+	var radii := []
+	var sunk_too_far := 0
+	for key: Vector2i in [Vector2i(-7, -2), Vector2i(3, 2), Vector2i(10, -3), Vector2i(6, 6)]:
+		for tree in field.trees(key):
+			kinds[tree.mesh_kind] = true
+			var trunk: Transform3D = tree.trunk
+			var axis := trunk.basis.y.normalized()
+			if axis.angle_to(Vector3.UP) > deg_to_rad(1.0): leaning += 1
+			check(trunk.origin.is_equal_approx(tree.point + trunk.basis.y * 0.5), "A trunk box stands on its tree's root")
+			check(is_equal_approx(trunk.basis.x.length(), tree.radius * 2.0), "A trunk box is as thick as the bole")
+			radii.append(tree.radius)
+			checked += 1
+			# A-10: the root meets the terrain triangle and the downhill buttress
+			# does not float above it.
+			var grid := field._tree_grid(Vector2(tree.point.x, tree.point.z))
+			grid.probe(tree.point.x, tree.point.z)
+			var ground := grid.height
+			var normal := grid.normal
+			if tree.point.y > ground + 0.001: floating += 1
+			var downhill := Vector2(normal.x, normal.z)
+			if downhill.length() > 0.05 and tree.health != TreeSpecies.Health.HALF_BURIED:
+				var tip: Vector2 = Vector2(tree.point.x, tree.point.z) + downhill.normalized() * float(tree.radius) * 1.96
+				var tip_grid := field._tree_grid(tip)
+				# The sink follows the root triangle's slope; a buttress tip over the
+				# next triangle may sit a little above a steeper fold.
+				if tip_grid.probe(tip.x, tip.y):
+					if tree.point.y > tip_grid.height + 0.15: floating += 1
+					elif tree.point.y > tip_grid.height + 0.02: tips += 1
+				if ground - tree.point.y > 1.5: sunk_too_far += 1
+	check(floating == 0 and tips * 20 < checked, "Tree roots and downhill buttresses meet the terrain triangles (A-10)")
+	check(sunk_too_far == 0, "Slope sinking stays shallow")
+	check(leaning > 0, "Some trees lean slightly")
+	check(radii.max() > radii.min() * 1.25, "Trunk collision follows bole thickness rather than a fixed column")
+	check(kinds.size() >= 4, "Several species, variants and health states appear")
+	# Sand deadwood: dead, snapped and half-buried trees, no living canopy.
+	var sand := BiomeCatalog.index_of(&"sand_deadwood")
+	var states := {}
+	var found := 0
+	for x in range(-30, 30):
+		for z in range(-30, 30):
+			if found > 120: break
+			var key := Vector2i(x, z)
+			var centre := field.tiles.rect(key, field.profile).get_center()
+			if field.biomes.at(centre).total(sand) < 0.999: continue
+			for tree in field.trees(key):
+				if field.biomes.at(Vector2(tree.point.x, tree.point.z)).total(sand) < 0.999: continue
+				states[tree.health] = true
+				found += 1
+	check(found > 10, "Sand deadwood grows trees")
+	check(not states.has(TreeSpecies.Health.LIVING), "Sand deadwood has no living canopy")
+	check(states.has(TreeSpecies.Health.DEAD) and states.size() >= 3, "Sand deadwood mixes dead, snapped and half-buried trees")
+
+func _clearance() -> void:
+	var field := WorldField.new(42)
+	var key := Vector2i(-7, -2)
+	var trees := field.trees(key)
+	var target: Dictionary = trees[trees.size() / 2]
+	var root: Vector3 = target.point
+	var ledger := {}
+	var player := Transform3D(Basis.IDENTITY, root + Vector3(0.3, 0.2, 0.0)).translated_local(ForestStands.PLAYER_CENTRE)
+	var added := ForestStands.clear_under(field, ledger, [[player, ForestStands.PLAYER_EXTENTS]])
+	var id := TreeImpact.forest_id(key, trees.size() / 2)
+	check(ledger.has(id) and id in added, "A player restored on a tree spot clears that tree")
+	var far := Transform3D(Basis.IDENTITY, root + Vector3(40, 0, 40))
+	var before := ledger.size()
+	var vehicle := far.translated_local(ForestStands.VEHICLE_CENTRE)
+	ForestStands.clear_under(field, ledger, [[vehicle, ForestStands.VEHICLE_EXTENTS]])
+	for cell in field.tiles.covering(AABB(far.origin - Vector3(16, 0, 16), Vector3(32, 1, 32)), field.profile):
+		var planned := field.trees(cell)
+		for i in planned.size():
+			if ForestStands.trunk_overlaps(planned[i], vehicle, ForestStands.VEHICLE_EXTENTS):
+				check(ledger.has(TreeImpact.forest_id(cell, i)), "Every trunk under a parked vehicle is cleared, in any tile")
+	check(ledger.size() >= before, "Clearing only adds records")
+	var upright := ForestStands.simple(Vector3.ZERO, 12.0)
+	check(ForestStands.trunk_overlaps(upright, Transform3D(Basis.IDENTITY, Vector3(0.0, 11.0, 0.0)), Vector3(0.3, 0.3, 0.3)), "A box at the top of a trunk overlaps it")
+	check(not ForestStands.trunk_overlaps(upright, Transform3D(Basis.IDENTITY, Vector3(0.0, 13.0, 0.0)), Vector3(0.3, 0.3, 0.3)), "A box above a trunk does not overlap it")
+	check(not ForestStands.trunk_overlaps(upright, Transform3D(Basis.IDENTITY, Vector3(2.0, 5.0, 0.0)), Vector3(0.5, 3.0, 0.5)), "A box beside a trunk does not overlap it")

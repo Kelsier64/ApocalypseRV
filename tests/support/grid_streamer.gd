@@ -29,7 +29,7 @@ class TestField extends WorldField:
 			var z := -(cell.y + rng.randf()) * length
 			# Open driving lanes through the centres, including the RV start.
 			if absf(fposmod(x, length) - length / 2) < 9 or absf(fposmod(-z, length) - length / 2) < 9: continue
-			result.append({"point": Vector3(x, height_at(x, z), z), "height": rng.randf_range(10, 17)})
+			result.append(ForestStands.simple(Vector3(x, height_at(x, z), z), rng.randf_range(10, 17), 0, 3.0))
 		forest_cache[cell] = result
 		if forest_cache.size() > 64: forest_cache.erase(forest_cache.keys()[0])
 		return result
@@ -59,10 +59,8 @@ class TestChunk extends ChunkGenerator:
 			for i in trees.size():
 				var id := TreeImpact.forest_id(key, i)
 				if field.destroyed_trees.has(id): continue
-				var point: Vector3 = trees[i].point
-				var height: float = trees[i].height
-				body.add_trunk(point, height, id)
-				poses.append(Transform3D(Basis.from_scale(Vector3(3, height, 3)), point))
+				body.add_trunk(trees[i], id)
+				poses.append(trees[i].pose)
 			body.visuals = ForestScenery.batch(self, "ForestTree0", ForestMeshes.tree(0), poses)
 			add_child(body)
 			if gradual and slice_exhausted(): await _pause()

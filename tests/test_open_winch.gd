@@ -177,7 +177,7 @@ func _faults(stage: Node3D, target: CollisionShape3D) -> void:
 	Input.action_press("move_forward")
 	await _seconds(6.0)
 	Input.action_release("move_forward")
-	print("WINCH reverse_m=", rv.global_position.z - start.z)
+	print("WINCH reverse_m=", rv.global_position.z - start.z, " at=", rv.global_position, " bogged=", rv.recovery.bogged, " driving=", rv.is_player_driving)
 	check(not rv.recovery.bogged and rv.global_position.z > start.z + 3, "Without a tree the RV can reverse out")
 	await _relocate(stage)
 
