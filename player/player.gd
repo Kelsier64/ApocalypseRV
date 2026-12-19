@@ -34,8 +34,8 @@ const CLIMB_DEBUG_LOG_ABORTS = false
 @onready var camera = $Camera3D
 @onready var game_settings = get_node("/root/GameSettings")
 
-# The promo scene replaces this script before _ready(). Allocate helper nodes
-# when _ready() can parent them so a script swap never abandons loose nodes.
+# Allocate helper nodes when _ready() can parent them, so a script swapped in
+# before _ready() never abandons loose nodes.
 const InjuryEffects := preload("res://player/player_injury_effects.gd")
 @onready var san_effects := PlayerSanEffects.new()
 @onready var injury_effects := InjuryEffects.new()

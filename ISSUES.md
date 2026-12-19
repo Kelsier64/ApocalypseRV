@@ -67,7 +67,7 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 ## Electronic Compass LCD Briefly Blanks After a Camera Snap
 
 - **Symptom.** The held Electronic Compass briefly shows a black LCD in a rendered O7 frame while its case and indicator remain visible.
-- **Reproduction.** Launch `uv run scripts/promo-capture.py --shot O7` on Godot 4.7.2 Forward+ at `29d736bc`. In seed 42, teleport to Meadow and walk toward the building until the compass reads 44 m. A scripted snap of the player camera toward a point 11 m above the building root reproduced the blank LCD in a capture two drawn frames later.
+- **Reproduction.** Seen in the promo capture rig (deleted later; restore `scripts/promo-capture.py --shot O7` from `29d736bc`) on Godot 4.7.2 Forward+. In seed 42 the player walked toward a building until the compass read 44 m. A scripted snap of the player camera toward a point 11 m above the building root reproduced the blank LCD in a capture two drawn frames later.
 - **Tried.** A follow-up capture of the same pose after 30 additional process frames showed the normal reading.
 - **Unknown.** The exact duration and whether ordinary mouse input reproduces it.
 
