@@ -24,7 +24,8 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Matched the square mesh and terrain sampler to the physical height-map diagonal. At X/Z (180075, −180075) all 720 ground probes were within 0.05 mm. The motion discrepancy persists.
 - **Distance sweep.** At `f8606fa7` a temporary loop in the same test called `_drive` near (d, −d) on tile centres. P95 step error was 0.09 mm at the shelter, 0.16 mm at 2 km, 0.24 mm at 8 km, 0.94 mm at 20 km, 1.92 mm at 40 km (2 stalled ticks), 1.93 mm at 60 km (1), 3.69 mm at 100 km (9) and 7.62 mm at 180 km (15). The error roughly tracks the float32 spacing of the coordinate. Several sweep starts sat on slopes or obstacles and moved less than 5 m, so they also fail the apron check.
 - **Scope of a fix.** Godot 4.7.2 official builds use single-precision transforms. A floating origin would have to shift every scene node and convert each world-coordinate consumer (chunk keys, field queries, sites, tree IDs, checkpoints, monsters, items); `world/`, `rv/`, `player/`, `enemies/`, `props/`, `equipment/` and `core/` contain about 850 `global_position` or `global_transform` uses in 130 files. Chunk meshes and collision also store world-space vertices, so they would need tile-local vertices.
-- **Unknown.** The first distance where players notice jitter, and how far a normal run travels. Decide with the user whether stage 5 switches first and treats this as a known limit, or builds the floating origin before switching.
+- **Decision (2026-12-19).** Stage 5 switches to the open world first and treats this as a known limit. Build a floating origin (or evaluate a double-precision engine build) once playtests show runs regularly travel beyond 20 km from the origin.
+- **Unknown.** The first distance where players notice jitter, and how far a normal run travels.
 
 ## Intermittent Jolt Job Limit Warning During Item Persistence
 
