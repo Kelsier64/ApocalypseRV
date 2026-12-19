@@ -352,7 +352,11 @@ static func _check_forest_detail(world: Node3D, check: Callable) -> void:
 		var reduced := ForestMeshes.tree(kind, true)
 		var health := BiomeCatalog.kind_health(kind)
 		if health not in [TreeSpecies.Health.LIVING, TreeSpecies.Health.DYING]:
-			check.call(full == reduced and full.get_surface_count() == 1, "Leafless tree %d shares one bark mesh at all distances" % kind)
+			check.call(reduced == ForestMeshes.tree(kind, true) and full.get_surface_count() == 1 and reduced.get_surface_count() == 1,
+				"Leafless tree %d keeps one bark surface at both distances" % kind)
+			check.call(full.get_faces().size() > reduced.get_faces().size(), "Leafless tree %d adds twigs only to its close mesh" % kind)
+			check.call(reduced.get_aabb().grow(0.05).encloses(full.get_aabb()) or full.get_aabb().grow(0.05).encloses(reduced.get_aabb()),
+				"Leafless tree %d keeps its silhouette across detail levels" % kind)
 			continue
 		check.call(reduced == ForestMeshes.tree(kind, true) and reduced.get_faces().size() < full.get_faces().size(),
 			"Leafy tree %d has a smaller cached distant mesh" % kind)

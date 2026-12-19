@@ -20,7 +20,7 @@ static func tree(kind: int, distant := false) -> ArrayMesh:
 	var species := BiomeCatalog.kind_species(kind)
 	var health := BiomeCatalog.kind_health(kind)
 	var leafy := health in [TreeSpecies.Health.LIVING, TreeSpecies.Health.DYING]
-	var meshes := distant_cache if distant and leafy else cache
+	var meshes := distant_cache if distant else cache
 	if meshes.has(kind): return meshes[kind]
 	var wood := SurfaceTool.new()
 	var leaf := SurfaceTool.new()
@@ -36,6 +36,11 @@ static func tree(kind: int, distant := false) -> ArrayMesh:
 	build.health = health
 	build.variant = BiomeCatalog.kind_variant(kind)
 	build.distant = distant
+	if not leafy and not distant:
+		# Close bare wood draws from its own stream so the skeleton shared
+		# with the distant mesh stays put when the detail level switches.
+		build.detail = RandomNumberGenerator.new()
+		build.detail.seed = species.seed_for(BiomeCatalog.kind_variant(kind) + 1000 * health)
 	build.cut = species.snap_height if health == TreeSpecies.Health.SNAPPED else INF
 	match health:
 		TreeSpecies.Health.BURNT: build.bark = BURNT_BARK
@@ -80,6 +85,12 @@ class Build:
 	var cut := INF
 	## Limb length factor for weathered and burnt trees.
 	var reach := 1.0
+	## Set only for the close mesh of a leafless tree: crooked, rounded limbs,
+	## blunt broken tips and forked twigs.
+	var detail: RandomNumberGenerator
+
+	func bare_detail() -> bool:
+		return detail != null
 
 	func dying_skips(index: int) -> bool:
 		return health == TreeSpecies.Health.DYING and posmod(index * 7 + variant, 5) < 3
@@ -91,8 +102,48 @@ class Build:
 			var t := (cut - a.y) / (b.y - a.y)
 			b = a.lerp(b, t)
 			rb = lerpf(ra, rb, t)
-		ForestMeshes._limb(wood, a, b, ra, rb, tint, sides)
+		if detail != null:
+			# Rounded close limbs; the distant level keeps flat facets.
+			wood.set_smooth_group(0)
+			ForestMeshes._limb(wood, a, b, ra, rb, tint, sides + 2)
+			wood.set_smooth_group(-1)
+		else:
+			ForestMeshes._limb(wood, a, b, ra, rb, tint, sides)
 		return true
+
+	## A limb from a to b with one crook. Without close detail it is straight.
+	## Returns the crook, or a when nothing remains below the snap height.
+	func crooked(a: Vector3, b: Vector3, ra: float, rb: float, tint: Color, sides: int) -> Vector3:
+		if detail == null:
+			return b if stem(a, b, ra, rb, tint, sides) else a
+		var length := Vector2(b.x - a.x, b.z - a.z).length()
+		var crook := a.lerp(b, detail.randf_range(0.4, 0.62)) + Vector3(detail.randf_range(-1, 1), detail.randf_range(-0.25, 0.25), detail.randf_range(-1, 1)) * length * 0.09
+		var middle := lerpf(ra, rb, 0.5)
+		if not stem(a, crook, ra, middle, tint, sides): return a
+		stem(crook, b, middle, rb, tint, sides)
+		return crook
+
+	## Dead twigs along a bare limb, some forked once.
+	func twigs(a: Vector3, b: Vector3, count: int, size: float, radius: float) -> void:
+		if detail == null: return
+		var along := Vector3(b.x - a.x, 0, b.z - a.z)
+		if along.length() < 0.001: along = Vector3.RIGHT
+		along = along.normalized()
+		for k in count:
+			var from := a.lerp(b, detail.randf_range(0.25, 0.95))
+			var side := 1.0 if k % 2 == 0 else -1.0
+			var direction := along.rotated(Vector3.UP, side * detail.randf_range(0.45, 1.1))
+			var length := size * detail.randf_range(0.6, 1.0)
+			# Instances stretch height about four times width, so rises stay small.
+			var tip := from + direction * length + Vector3.UP * length * detail.randf_range(-0.03, 0.07)
+			var fork := detail.randf() < 0.55
+			var spread := detail.randf_range(0.5, 0.9)
+			# One side requested: close detail rounds twigs to three sides.
+			if not stem(from, tip, radius, radius * 0.3, bark, 1): continue
+			if fork:
+				var start := from.lerp(tip, 0.55)
+				var twig := direction.rotated(Vector3.UP, -side * spread) * length * 0.5
+				stem(start, start + twig + Vector3.UP * length * 0.03, radius * 0.6, radius * 0.25, bark, 1)
 
 static func _direction(angle: float) -> Vector3:
 	return Vector3(cos(angle), 0, sin(angle))
@@ -134,11 +185,18 @@ static func _pine(build: Build, rng: RandomNumberGenerator, species: TreeSpecies
 		var shade := build.foliage.darkened(rng.randf_range(0.0, 0.28))
 		if build.health == TreeSpecies.Health.BURNT and i % 3 == 0: continue
 		if stub:
-			build.stem(base, base.lerp(end, 0.42), 0.018, 0.005, build.bark, 3)
+			build.stem(base, base.lerp(end, 0.42), 0.018, 0.008 if build.bare_detail() else 0.005, build.bark, 3)
 			continue
 		var bend := base.lerp(end, 0.55) - Vector3.UP * reach * bend_shift
 		bend += axis.cross(Vector3.UP) * twist * reach
 		if not build.stem(base, bend, 0.016, 0.009, build.bark, 3): continue
+		if build.bare_detail():
+			# Broken, blunt ends with the stubs of the twigs that held needles.
+			var crook := build.crooked(bend, end, 0.0095, 0.004, build.bark, 3)
+			if crook == bend: continue
+			if build.health != TreeSpecies.Health.BURNT:
+				build.twigs(bend, end, build.detail.randi_range(2, 4), reach * build.reach * 0.2, 0.0045)
+			continue
 		build.stem(bend, end, 0.009, 0.002, build.bark, 3)
 		if build.leaf != null and not build.dying_skips(i):
 			_cluster(build.wood, build.leaf, base, bend, end, axis, reach, drop, shade, i + build.variant * 42, build.distant)
@@ -160,13 +218,25 @@ static func _hardwood(build: Build, rng: RandomNumberGenerator, species: TreeSpe
 		var axis := _direction(i * SPIRAL + rng.randf_range(-0.42, 0.42))
 		var reach := (1.0 - i * 0.094) * rng.randf_range(0.77, 1.14) * (1.0 if wide else 0.71)
 		var bend := start + axis * reach * 0.64 * build.reach + Vector3.UP * rng.randf_range(0.04, 0.12)
-		var kept := build.stem(start, bend, 0.037 - 0.0025 * i, 0.014, build.bark, 4)
+		var kept := false
+		if build.bare_detail():
+			kept = build.crooked(start, bend, 0.037 - 0.0025 * i, 0.015, build.bark, 4) != start
+			if kept and build.health != TreeSpecies.Health.BURNT:
+				build.twigs(start.lerp(bend, 0.3), bend, build.detail.randi_range(1, 2), reach * build.reach * 0.18, 0.008)
+		else:
+			kept = build.stem(start, bend, 0.037 - 0.0025 * i, 0.014, build.bark, 4)
 		if build.health == TreeSpecies.Health.BURNT and i % 2 == 1: kept = false
 		for side: int in [-1, 1]:
 			var direction := axis.rotated(Vector3.UP, side * rng.randf_range(0.52, 1.18))
 			var end := bend + direction * reach * 0.45 * build.reach + Vector3.UP * rng.randf_range(0.038, 0.1)
 			var shade := build.foliage.darkened(rng.randf_range(0.04, 0.39))
-			if kept: build.stem(bend, end, 0.018, 0.005, build.bark, 3)
+			if kept:
+				if build.bare_detail():
+					build.crooked(bend, end, 0.018, 0.0075, build.bark, 3)
+					if build.health != TreeSpecies.Health.BURNT:
+						build.twigs(bend, end, build.detail.randi_range(1, 3), reach * build.reach * 0.16, 0.007)
+				else:
+					build.stem(bend, end, 0.018, 0.005, build.bark, 3)
 			# Crowns always draw from the shared stream, then land in a scratch
 			# surface when this branch carries none, keeping later skeletons fixed.
 			var target := build.leaf if kept and build.leaf != null and not build.dying_skips(i * 2 + side) else scratch
@@ -174,8 +244,10 @@ static func _hardwood(build: Build, rng: RandomNumberGenerator, species: TreeSpe
 			if kept and build.leaf == null and build.health != TreeSpecies.Health.BURNT:
 				# Bare twigs fan where a living tree carries its leaves.
 				var twig := end + direction * 0.16 + Vector3.UP * 0.06
-				build.stem(end, twig, 0.011, 0.002, build.bark, 3)
-				build.stem(end, end + direction.rotated(Vector3.UP, 0.9) * 0.12 + Vector3.UP * 0.09, 0.009, 0.002, build.bark, 3)
+				var tip := 0.0035 if build.bare_detail() else 0.002
+				build.stem(end, twig, 0.011, tip, build.bark, 3)
+				build.stem(end, end + direction.rotated(Vector3.UP, 0.9) * 0.12 + Vector3.UP * 0.09, 0.009, tip, build.bark, 3)
+				build.twigs(end, twig, build.detail.randi_range(1, 2) if build.bare_detail() else 0, 0.07, 0.005)
 
 static func _material(finish: Finish) -> Material:
 	if materials.has(finish): return materials[finish]
