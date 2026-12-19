@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless uncapped frame time from a real seam trunk impact through both bands' republication.
+## Headless uncapped frame time from a real seam trunk impact through both tiles' republication.
 const WAIT := preload("res://tests/support/test_wait.gd")
 const GENERATOR := preload("res://world/world_generator.gd")
 const FINGERPRINT := preload("res://tests/support/chunk_fingerprint.gd")
@@ -13,7 +13,7 @@ func run() -> void:
 	current_scene = world
 	var generator := GENERATOR.new()
 	generator.world_seed = 42
-	generator.restore_keys.assign(ChunkLayout.highway([0, 1]))
+	generator.restore_keys.assign([Vector2i(0, 0), Vector2i(0, 1)])
 	generator.restoring_entities = true
 	world.add_child(generator)
 	if not await WAIT.generator_idle(self, generator):
@@ -21,6 +21,8 @@ func run() -> void:
 		return
 	var chunks: Array[ChunkGenerator] = []
 	for entry in generator.active_chunks: chunks.append(entry.node)
+	# The impacted trunk stands in tile (0, 0) beside its northern seam.
+	chunks.sort_custom(func(a: ChunkGenerator, b: ChunkGenerator) -> bool: return a.key.y < b.key.y)
 	var verify := "--verify" in OS.get_cmdline_user_args()
 	var source_sizes: Array[int] = []
 	if verify:
@@ -57,14 +59,14 @@ func run() -> void:
 			await process_frame
 			quit()
 			return
-	_fail("both bands did not rebuild and republish")
+	_fail("both tiles did not rebuild and republish")
 
 func _verify_rebuild(chunks: Array[ChunkGenerator], source_sizes: Array[int]) -> bool:
 	var fingerprints: Array[Array] = []
 	for i in range(chunks.size()):
 		var chunk := chunks[i]
 		if source_sizes[i] - chunk._navigation_source.get_indices().size() != 36:
-			_fail("band %d did not remove exactly one tree box from its source" % chunk.band)
+			_fail("tile %s did not remove exactly one tree box from its source" % chunk.key)
 			return false
 		fingerprints.append(_navigation_fingerprints(chunk))
 		chunk.request_navigation_rebuild()
@@ -74,7 +76,7 @@ func _verify_rebuild(chunks: Array[ChunkGenerator], source_sizes: Array[int]) ->
 		return false
 	for i in range(chunks.size()):
 		if fingerprints[i] != _navigation_fingerprints(chunks[i]):
-			_fail("band %d cached rebuild differs from a fresh parse" % chunks[i].band)
+			_fail("tile %s cached rebuild differs from a fresh parse" % chunks[i].key)
 			return false
 	print("PASS: both cached tree rebuilds match fresh regular and giant navigation geometry")
 	return true

@@ -281,13 +281,13 @@ func _sample_wind() -> void:
 	dust_color = WorldWind.dust_color_for(appearance)
 	dust_surge = wind.surge(elapsed_seconds) if haze_dust > 0.0 else 0.0
 
-## TerrainLandforms.appearance_at() under a world position, honouring the
+## WorldField.landform_at() under a world position, honouring the
 ## playground override; x < 0 where there is no generated terrain.
 func landform_at(world_position: Vector3) -> Vector3:
 	if landform_override >= 0: return Vector3(landform_override, landform_override, 0)
 	var generator := get_parent().get_node_or_null("WorldGenerator") if get_parent() != null else null
 	if generator == null or generator.get("field") == null: return Vector3(-1, -1, 0)
-	return generator.field.landforms.appearance_at(-world_position.z)
+	return generator.field.landform_at(world_position.x, world_position.z)
 
 ## Wind velocity in m/s at a world position this instant, gusts and landform
 ## shelter included; open ground where there is no terrain. Physics reads this.

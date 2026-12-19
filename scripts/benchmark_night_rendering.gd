@@ -100,11 +100,15 @@ func count_main() -> void:
 	var level := await boot("res://world/main_world.tscn")
 	if level == null: return
 	var field: WorldField = level.get_node("WorldGenerator").field
+	# Stand on the opening road, 12 m short of a streetlight when one is loaded.
 	var lamps_on_road := level.find_children("StreetlightV3*", "Node3D", true, false)
-	var road_distance := 45.0
-	if not lamps_on_road.is_empty():
-		road_distance = -lamps_on_road[0].global_position.z - 12.0
-	var pose := field.road_frame(road_distance)
+	var target := Vector3(0, 0, -45.0)
+	if not lamps_on_road.is_empty(): target = lamps_on_road[0].global_position
+	var query := field.road_query(target.x, target.z)
+	var ahead := Vector3(query.direction.x, 0.0, query.direction.y)
+	var stand := target - ahead * 12.0
+	stand.y = field.height_at(stand.x, stand.z)
+	var pose := Transform3D(Basis.looking_at(ahead), stand)
 	var camera := Camera3D.new()
 	camera.far = player.camera.far
 	camera.cull_mask = player.camera.cull_mask
@@ -118,8 +122,8 @@ func count_main() -> void:
 	var fog := level.find_children("*", "FogVolume", true, false).filter(func(volume): return volume.is_visible_in_tree())
 	var lamps := level.find_children("*", "Light3D", true, false)
 	var shadow_locals := lamps.filter(func(light): return light.shadow_enabled and not light is DirectionalLight3D)
-	print("WORLD_COUNTS road_m=%.1f fog=%d lights=%d local_shadow_flags=%d" % [
-		road_distance, fog.size(), lamps.size(), shadow_locals.size()])
+	print("WORLD_COUNTS at=%s fog=%d lights=%d local_shadow_flags=%d" % [
+		stand.round(), fog.size(), lamps.size(), shadow_locals.size()])
 	for cycle in 3:
 		for enabled in [true, false]:
 			for volume in fog: volume.visible = enabled

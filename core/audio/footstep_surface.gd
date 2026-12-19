@@ -8,12 +8,9 @@ extends RefCounted
 
 enum Kind { ASPHALT, GRAVEL, DIRT, GRASS, WOOD, METAL, CONCRETE, WATER }
 const META := &"footstep_surface"
-## Metres past the carriageway edge that still count as the gravel shoulder; the
-## shoulder dressing in RoadDetails is about 1.5 m wide with a ragged edge.
-const SHOULDER := 2.2
 ## Terrain gravel weight (courts and graded pads) above which ground is gravel.
 const GRAVEL_WEIGHT := 0.5
-## Dirt-track distance (1 = none) below which ground is the bare track.
+## Abandoned-trail trace (1 = full road) below which ground is bare dirt.
 const TRACK_DIRT := 0.35
 ## Ground steeper than this support normal, or this rocky, is bare earth.
 const BARE_NORMAL_Y := 0.88
@@ -43,17 +40,10 @@ static func classify(collider: Object, point: Vector3, normal := Vector3.UP) -> 
 static func ground(field: WorldField, point: Vector3, normal := Vector3.UP) -> Kind:
 	if field == null: return Kind.GRASS
 	var sample := field.surface(point.x, point.z)
-	var road: Dictionary = sample.road
-	if field is OpenWorldField:
-		match OpenRoad.contact(road, point.y):
-			OpenRoad.Contact.ASPHALT: return Kind.ASPHALT
-			OpenRoad.Contact.GRAVEL: return Kind.GRAVEL
-			OpenRoad.Contact.DIRT: return Kind.DIRT
-		road = OpenWorldField.NO_ROAD
-	var edge := float(road.width) * 0.5
-	# Ground showing through on the carriageway itself, at road level, is still road.
-	if float(road.distance) <= edge and absf(point.y - float(road.height)) < 1.5: return Kind.ASPHALT
-	if float(road.distance) < edge + SHOULDER: return Kind.GRAVEL
+	match OpenRoad.contact(sample.road, point.y):
+		OpenRoad.Contact.ASPHALT: return Kind.ASPHALT
+		OpenRoad.Contact.GRAVEL: return Kind.GRAVEL
+		OpenRoad.Contact.DIRT: return Kind.DIRT
 	if float(sample.gravel) > GRAVEL_WEIGHT: return Kind.GRAVEL
 	if float(sample.track) < TRACK_DIRT: return Kind.DIRT
 	var rock := field.surface_weights(sample).x

@@ -14,10 +14,10 @@ var local: Array[OpenRoad] = []
 var arms: Dictionary[Vector2i, OpenRoad] = {}
 var _lots: Array[SitePlan]
 var _area: Rect2
-var _world: OpenWorldField
+var _world: WorldField
 var _key: Vector2i
 
-func build(world: OpenWorldField, key: Vector2i, lots: Array[SitePlan]) -> void:
+func build(world: WorldField, key: Vector2i, lots: Array[SitePlan]) -> void:
 	_world = world
 	_key = key
 	_lots = lots
@@ -92,7 +92,7 @@ func _exit(other: Vector2i, rank: OpenRoad.Kind) -> OpenRoad:
 	for index in range(-5, 6):
 		var p := middle + axis * (index * _area.size.x * 0.065)
 		var h := _world.raw_height(p.x, p.y)
-		if h < OpenWorldField.RIVER_LEVEL + 1.0: continue
+		if h < WorldField.RIVER_LEVEL + 1.0: continue
 		var normal := axis.orthogonal() * LEAD
 		var left := _world.raw_height(p.x - normal.x, p.y - normal.y)
 		var right := _world.raw_height(p.x + normal.x, p.y + normal.y)
@@ -204,7 +204,7 @@ func _corridor(a: Vector2, b: Vector2, finish: Vector2, attempt: int) -> PackedV
 			if row == 0:
 				costs[j] = 0.0
 				continue
-			var penalty := maxf(0.0, OpenWorldField.RIVER_LEVEL + 0.7 - h) * (20.0 if attempt == 0 else 85.0)
+			var penalty := maxf(0.0, WorldField.RIVER_LEVEL + 0.7 - h) * (20.0 if attempt == 0 else 85.0)
 			for k in range(maxi(0, j-1), mini(LANES, j+2)):
 				if not is_finite(previous[k]): continue
 				var climb := absf(h - heights[k])

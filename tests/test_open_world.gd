@@ -33,11 +33,11 @@ func run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 func _regions(seed_value: int) -> void:
-	var profile := OpenWorldProfile.new()
+	var profile := WorldProfile.new()
 	if seed_value == 913:
 		profile.relay_group_side += 1
 		profile.region_size += 300
-	var world := OpenWorldField.new(seed_value, profile)
+	var world := WorldField.new(seed_value, profile)
 	var planner := world.regions
 	var side := profile.relay_group_side
 	var kinds := {}
@@ -74,7 +74,7 @@ func _regions(seed_value: int) -> void:
 	check(planner.peak_count == RegionPlanner.CACHE_LIMIT, "Planner evicts old regions")
 
 func _bounds() -> void:
-	var profile := OpenWorldProfile.new()
+	var profile := WorldProfile.new()
 	profile.wilderness_share = NAN
 	check(not profile.validation_error().is_empty(), "Reject non-finite road probabilities")
 	profile.wilderness_share = 1.0
@@ -91,7 +91,7 @@ func _bounds() -> void:
 func _continuity() -> void:
 	# Colour changes over equal distances should not cluster at planning edges.
 	for value in [42, 137]:
-		var field := OpenWorldField.new(value)
+		var field := WorldField.new(value)
 		var size := field.regions.profile.region_size
 		var changes := Vector2.ZERO
 		var counts := Vector2.ZERO
@@ -110,7 +110,7 @@ func _continuity() -> void:
 		var mean := changes / counts
 		print("OPEN_TINT seed=", value, " interior=", mean.x, " boundary=", mean.y)
 		check(mean.x > 0 and mean.y < mean.x * 1.4, "No concentration of soil changes at regional boundaries")
-		var profile := OpenWorldProfile.new()
+		var profile := WorldProfile.new()
 		profile.region_size += 300
 		var other := RegionPlanner.new(value, profile)
 		for i in range(-80, 81):
@@ -120,21 +120,21 @@ func _continuity() -> void:
 			check(mix.kinds == shifted.kinds and mix.weights == shifted.weights, "Access grid cannot move mountain ranges")
 			check(mix.weights[mix.weights.min_axis_index()] >= 0 and is_equal_approx(mix.weights.dot(Vector4.ONE), 1.0),
 				"Landform weights form a convex blend")
-	var planner := RegionPlanner.new(42, OpenWorldProfile.new())
+	var planner := RegionPlanner.new(42, WorldProfile.new())
 	var marks := GridPreview.BOOKMARKS
 	for name in ["Basin", "Ridge", "Cliffs", "Wetland", "Canyon"]:
 		var kind := planner.blend(marks[name]).dominant()
 		check(TerrainLandforms.KINDS[kind] == name.to_lower().trim_suffix("s"), "Preview bookmark matches " + name)
 
 func _rebuild() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var points: Array[Vector2] = []
 	var expected: Array[Array] = []
 	for i in range(-80, 81):
 		var p := Vector2(i * 2411.0, i * -2047.0)
 		points.append(p)
 		expected.append(_fingerprint(world, p))
-	var direct := OpenWorldField.new(42)
+	var direct := WorldField.new(42)
 	direct.terrain(points.back())
 	check(direct.regions.misses <= 9, "Raw relief stays within one ring")
 	check(_fingerprint(direct, points.back()) == expected.back(), "Direct lookup matches traversal")
@@ -150,7 +150,7 @@ func _rebuild() -> void:
 		and direct.locations.peak_reads <= 9, "Site planning and relief use bounded independent rings")
 	for i in range(points.size() - 1, -1, -1):
 		check(_fingerprint(world, points[i]) == expected[i], "Reverse traversal after eviction")
-	check(_fingerprint(OpenWorldField.new(913), points[1]) != expected[1], "Seed changes the landscape")
+	check(_fingerprint(WorldField.new(913), points[1]) != expected[1], "Seed changes the landscape")
 	var ponds := 0
 	var pads := 0
 	for row in range(-10, 11):
@@ -167,17 +167,17 @@ func _rebuild() -> void:
 				check(world.surface(pad.x, pad.z).occupied, "Trace excludes vegetation")
 	check(ponds > 0 and pads > 0, "Ground features populate signed tiles")
 
-func _fingerprint(world: OpenWorldField, point: Vector2) -> Array:
+func _fingerprint(world: WorldField, point: Vector2) -> Array:
 	var sample := world.surface(point.x, point.y)
 	var plan := world.regions.plan(world.regions.at(point))
 	return [world.ground_tint(point, sample, 0.0), plan.access, plan.relay, plan.station, plan.outpost, plan.grade, sample.height,
 		sample.reserved, sample.water_height, sample.mix.weights, sample.mix.kinds, world.surface_weights(sample)]
 
 func _seams() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var tiles := world.tiles
 	var key := tiles.at(Vector3(-185, 0, -320), world.profile)
-	var plan := OpenWorldChunk.plan(world, key)
+	var plan := ChunkGenerator.plan(world, key)
 	check(not plan.water.is_empty() and not plan.deep.is_empty(), "Deep river creates water and navigation exclusions")
 	var grid: TerrainGrid = plan.grid
 	var current: Array = plan.arrays
@@ -196,8 +196,8 @@ func _seams() -> void:
 	check(compared > 0, "Dry bank has comparable terrain colours")
 	for step in tiles.neighbours(Vector2i.ZERO):
 		var next := key + step
-		var neighbour := OpenWorldField.new(world.world_seed)
-		var other := OpenWorldChunk.plan(neighbour, next)
+		var neighbour := WorldField.new(world.world_seed)
+		var other := ChunkGenerator.plan(neighbour, next)
 		check(world.trees(next) == neighbour.trees(next), "Halo and resident tree plans agree at %s" % next)
 		for axis in n:
 			var ix := n-1 if step.x > 0 else (0 if step.x < 0 else axis)
@@ -207,7 +207,7 @@ func _seams() -> void:
 			for channel in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2]:
 				check(current[channel][a] == other.arrays[channel][b], "Matching surface at %s channel %d" % [step, channel])
 			if step.x and step.y: break
-	var rebuild := OpenWorldChunk.plan(OpenWorldField.new(42), key)
+	var rebuild := ChunkGenerator.plan(WorldField.new(42), key)
 	check(plan.scatter == rebuild.scatter and plan.deep == rebuild.deep, "Rebuild reproduces scatter and water")
 	var props := 0
 	for placements: Array in plan.scatter.values():
@@ -240,11 +240,11 @@ func _check_cutout_sightline() -> void:
 	check(is_equal_approx(distances[0], 2.0), "A ray passes through a transparent leaf gap to the next opaque surface")
 
 func _understory() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var basin: Vector2 = GridPreview.BOOKMARKS.Basin
 	var key := world.tiles.at(Vector3(basin.x, 0, basin.y), world.profile)
-	var plan := OpenWorldChunk.plan(world, key)
-	var rebuilt := OpenWorldChunk.plan(OpenWorldField.new(42), key)
+	var plan := ChunkGenerator.plan(world, key)
+	var rebuilt := ChunkGenerator.plan(WorldField.new(42), key)
 	var brush: Array[Transform3D] = plan.brush
 	check(brush == rebuilt.brush and brush.size() > 1, "Repeatable forest understory")
 	if brush.size() < 2: return
@@ -255,7 +255,7 @@ func _understory() -> void:
 			and not grid.reserved and not grid.wet and is_equal_approx(grid.height, p.y), "Brush roots on dry, unclaimed ground")
 	var id := TreeImpact.shrub_id(key, 0)
 	world.destroyed_trees[id] = true
-	var chunk := OpenWorldChunk.new()
+	var chunk := ChunkGenerator.new()
 	chunk.key = key
 	chunk.field = world
 	root.add_child(chunk)
@@ -700,7 +700,7 @@ func _survey_visibility() -> void:
 	var ridge := {Vector2i(-1, 0): Vector2(6, 0), Vector2i(-2, 0): Vector2(0, 0)}
 	check(not terrain.visible(ridge, Vector2i.ZERO, Vector2i(-2, 0), 3.0)
 		and terrain.visible(ridge, Vector2i.ZERO, Vector2i(-2, 0), 15.0), "A higher viewpoint reveals terrain behind a ridge")
-	var field := OpenWorldField.new(42)
+	var field := WorldField.new(42)
 	var roof := Vector3(0, 4, -60)
 	var near: Dictionary = terrain.observe(field, roof, false)
 	var cells := 0
@@ -1052,8 +1052,8 @@ func _drive(destination: Vector2) -> void:
 		check(false, "Driver is seated and ready")
 		stage.queue_free()
 		return
-	var stream := stage.stream as OpenWorldGenerator
-	var world := stream.field as OpenWorldField
+	var stream := stage.stream as WorldGenerator
+	var world := stream.field as WorldField
 	var rv := stage.rv as Chassis
 	if destination.length() < RegionPlanner.OPENING_RADIUS:
 		check(world.opening.building.origin == Vector3.ZERO and stream.outdoor_sites.has(world.opening.id), "Real shelter is active at the origin")
@@ -1112,7 +1112,7 @@ func _drive(destination: Vector2) -> void:
 
 # The candidate is scripted. Its ground, both maps and the pursuit path
 # come from the real seeded basin, including trees and boulders.
-class BasinFog extends OpenWorldGenerator:
+class BasinFog extends WorldGenerator:
 	const SPAWN := Vector3(-1055, 0, 32)
 	var fog := false
 
@@ -1120,7 +1120,7 @@ class BasinFog extends OpenWorldGenerator:
 		return fog
 
 	func _giant_plan_for_key(key: Vector2i) -> Dictionary:
-		if key != layout.at(SPAWN, profile) or 1 in generated_giant_segments: return {}
+		if key != layout.at(SPAWN, profile) or Vector2i(99, 99) in generated_giant_segments: return {}
 		# Test several points beside the same seam. Terrain and tree cover can
 		# obstruct an individual candidate. All must pass the live spawn checks.
 		var points: Array[Vector3] = []
@@ -1128,7 +1128,7 @@ class BasinFog extends OpenWorldGenerator:
 			var point: Vector3 = SPAWN + Vector3.BACK * offset
 			point.y = field.height_at(point.x, point.z)
 			points.append(point)
-		return {"segment": 1, "candidates": points}
+		return {"segment": Vector2i(99, 99), "tile": key, "candidates": points}
 
 	func _valid_giant_point(point: Vector3) -> bool:
 		return not is_finite(field.surface(point.x, point.z).water_height) and field.normal_at(point.x, point.z).y > 0.90
@@ -1180,9 +1180,10 @@ func _precision() -> void:
 	var anchor := Node3D.new()
 	anchor.position = Vector3(180075, 0, -180075)
 	stage.add_child(anchor)
-	var stream := OpenWorldGenerator.new()
+	var stream := WorldGenerator.new()
 	stream.world_seed = 42
-	stream.layout.radius = 1
+	stream.profile = WorldProfile.new()
+	stream.profile.stream_radius = 1
 	stream.player = anchor
 	stage.add_child(stream)
 	check(await Wait.generator_idle(self, stream), "Distant tile navigation publishes")

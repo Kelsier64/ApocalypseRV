@@ -1,12 +1,12 @@
 extends Node3D
-## Streams both directions; indoor coordinates retain the outdoor anchor.
+class_name WorldGenerator
+## Streams a square window of tiles around the player on the infinite plane.
+## Indoor coordinates retain the outdoor anchor.
 var outdoor_sites: Dictionary = {}
 var dormant_items: Dictionary = {}
 var destroyed_trees: Dictionary = {}
 var generated_keys: Array[Vector2i] = []
-var generated_giant_segments: Array[int] = []
-var rear_wreck_layout: Dictionary = {}
-var rear_wreck_exclusions: Array[AABB] = []
+var generated_giant_segments: Array[Vector2i] = []
 var giant_navigation_map := RID()
 var _giant_plans: Dictionary = {}
 var restore_keys: Array[Vector2i] = []
@@ -22,8 +22,6 @@ var building: bool:
 var _previous_anchor := Vector3.INF
 var queued := {}
 var _wanted := {}
-
-var horizon: MeshInstance3D
 var generation_times: Array[float] = []
 var _cleanup_timer := 0.0
 @export var player: Node3D
@@ -53,6 +51,9 @@ func resolve_seed() -> void:
 		world_seed = int(Time.get_unix_time_from_system()) ^ int(Time.get_ticks_usec())
 
 func _create_field() -> WorldField:
+	if restore_keys.is_empty() and is_instance_valid(player):
+		restore_keys = layout.window(layout.at(player.global_position, profile), profile)
+	ScatterCatalog.layers()
 	return WorldField.new(world_seed, profile)
 
 func _ready() -> void:
@@ -75,17 +76,14 @@ func _ready() -> void:
 	NavigationServer3D.map_set_active(giant_navigation_map, true)
 	field.destroyed_trees = destroyed_trees
 	# Thin scenery and independently baked tile edges must not quantize into
-	# the same 25cm merge cell. On Open, two distinct terrain detail
-	# vertices can be less than a centimetre apart on the same contour.
-	NavigationServer3D.map_set_merge_rasterizer_cell_scale(get_world_3d().navigation_map,
-		0.025 if field is OpenWorldField else 0.1)
+	# the same merge cell. Two distinct terrain detail vertices can be less
+	# than a centimetre apart on the same contour.
+	NavigationServer3D.map_set_merge_rasterizer_cell_scale(get_world_3d().navigation_map, 0.025)
 	print("WORLD v%d seed=%d" % [profile.generation_version, world_seed])
 	SlenderSpeakerSpawns.prepare_visual(self)
 	var initial := layout.window(Vector2i.ZERO, profile) if restore_keys.is_empty() else restore_keys
 	for key in initial: _spawn_chunk(key)
-	if layout.square: return
-	_refresh_horizon(initial.max().y + 1, false)
-	if not get_parent().has_node("OutdoorPresentation"):
+	if get_parent() != null and not get_parent().has_node("OutdoorPresentation"):
 		var presentation := OutdoorPresentation.new()
 		presentation.name = "OutdoorPresentation"
 		get_parent().add_child.call_deferred(presentation)
@@ -133,8 +131,8 @@ func _process(delta: float) -> void:
 		if not queued.has(key): queued[key] = Time.get_ticks_usec()
 		var bounds := layout.rect(key, profile)
 		var priority := 0 if key == current or key in pinned else (1 if key in window else 2)
-		var eta := ChunkLayout.arrival(bounds, point, Vector2(velocity.x, velocity.z), visibility) if layout.square else 0.0
-		var distance := ChunkLayout.distance_to(bounds, point) if layout.square else float(absi(key.y - current.y))
+		var eta := ChunkLayout.arrival(bounds, point, Vector2(velocity.x, velocity.z), visibility)
+		var distance := ChunkLayout.distance_to(bounds, point)
 		var score := Vector3(priority, eta, distance)
 		if score < best:
 			best = score
@@ -163,7 +161,7 @@ func completed_scenery_clearance(eye: Vector3) -> float:
 
 func protected_keys(anchor: Vector3) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	var nearby := field.sites_at_tile(layout.at(anchor, profile)) if layout.square else field.sites_near_z(anchor.z, 400)
+	var nearby := field.sites_at_tile(layout.at(anchor, profile))
 	for site in nearby:
 		if not site.has("bounds") or not site.bounds.has_point(anchor): continue
 		for key in layout.covering(site.bounds, profile, 1):
@@ -176,27 +174,22 @@ func protected_keys(anchor: Vector3) -> Array[Vector2i]:
 		if not WorldEntities.same_world(self, giant) or giant.is_queued_for_deletion(): continue
 		if SlenderSpeakerSpawns.horizontal_distance_squared(anchor, giant.global_position) > SlenderSpeakerSpawns.ACTIVE_DISTANCE ** 2: continue
 		var center := layout.at(giant.global_position, profile)
-		if layout.square:
-			for key in layout.corridor(layout.at(anchor, profile), center):
-				if key not in result: result.append(key)
+		for key in layout.corridor(layout.at(anchor, profile), center):
+			if key not in result: result.append(key)
 		for key in layout.span(center, center, 1):
 			if key not in result: result.append(key)
 	return result
 
 func _preview_keys(anchor: Vector3, current: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	if layout.square:
-		if not _giant_weather_allows_spawn() or PressureSpawns.giant_present(self): return result
-		var reach := ceili(SlenderSpeakerSpawns.FOREST_MAX_DISTANCE / profile.chunk_length)
-		for key in layout.span(current, current, reach):
-			for point: Vector3 in _giant_plan_for_key(key).get("candidates", []):
-				var distance := SlenderSpeakerSpawns.horizontal_distance_squared(anchor, point)
-				if distance < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
-				# Fill the approach before publishing the spawn cell.
-				return layout.corridor(current, layout.at(point, profile))
-		return result
-	var band := _forest_lookahead_band(anchor, current.y)
-	if band >= 0: result.append(Vector2i(0, band))
+	if not _giant_weather_allows_spawn() or PressureSpawns.giant_present(self): return result
+	var reach := ceili(SlenderSpeakerSpawns.FOREST_MAX_DISTANCE / profile.chunk_length)
+	for key in layout.span(current, current, reach):
+		for point: Vector3 in _giant_plan_for_key(key).get("candidates", []):
+			var distance := SlenderSpeakerSpawns.horizontal_distance_squared(anchor, point)
+			if distance < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
+			# Fill the approach before publishing the spawn cell.
+			return layout.corridor(current, layout.at(point, profile))
 	return result
 
 func _new_chunk() -> ChunkGenerator:
@@ -210,27 +203,18 @@ func _spawn_chunk(key: Vector2i, gradual: bool = false, defer_actors: bool = fal
 	chunk.layout = layout
 	chunk.timing = {"queued": queued.get(key, Time.get_ticks_usec()), "start": Time.get_ticks_usec()}
 	queued.erase(key)
-	var index := key.y
 	# Saving a preview preserves its unpopulated state.
 	chunk.actors_deferred = defer_actors or (restoring_entities and key not in generated_keys)
 	add_child(chunk)
 	chunk.set_meta("skip_actors", restoring_entities or key in generated_keys)
-	if not layout.square and index == -1:
-		if rear_wreck_layout.is_empty():
-			chunk.field = field
-			for neighbour in [-2, -1, 0]: await ForestScenery.prepare(chunk, neighbour, gradual)
-			rear_wreck_layout = RearWreckLayout.plan(field, rear_wreck_exclusions)
-			rear_wreck_exclusions.clear()
-		RearWreckLayout.build(chunk, rear_wreck_layout)
-	await chunk.generate(field, index, poi_spawner, gradual)
-	if not layout.square and index == 0:
-		var start_run := get_parent().get_node_or_null("StartRun")
-		if start_run != null and start_run.has_method("bind_shelter"):
-			var site := field.stop(0)
-			for child in chunk.get_children():
-				if child is Node3D and child.get_meta("poi_id", "") == site.id:
-					start_run.bind_shelter(child, site)
-					break
+	await chunk.generate(field, poi_spawner, gradual)
+	# Only the tile that owns the opening's root builds the shelter.
+	var start_run := get_parent().get_node_or_null("StartRun")
+	if start_run != null and start_run.has_method("bind_shelter"):
+		for child in chunk.get_children():
+			if child is Node3D and child.get_meta("poi_id", "") == field.opening.id:
+				start_run.bind_shelter(child, field.opening)
+				break
 	if not chunk.actors_deferred and key not in generated_keys: generated_keys.append(key)
 	chunk.timing.scenery = Time.get_ticks_usec()
 	active_chunks.append({"node": chunk, "key": key, "bounds": layout.rect(key, profile)})
@@ -242,62 +226,16 @@ func _spawn_chunk(key: Vector2i, gradual: bool = false, defer_actors: bool = fal
 	generation_times.append(build_ms)
 	if generation_times.size() > 64:
 		generation_times.pop_front()
-	# Pinning may fill a band behind the player. Its horizon must not cover
-	# already-loaded roads and sites with a coarse visual-only terrain sheet.
-	if gradual and not layout.square and key == active_chunks.back().key:
-		await _refresh_horizon(index + 1, gradual, chunk)
-	print("TERRAIN band=%d build_ms=%.1f max_slice_ms=%.1f active=%d" % [index, build_ms, max_slice_ms, active_chunks.size()])
+	print("TERRAIN tile=%d,%d build_ms=%.1f max_slice_ms=%.1f active=%d" % [key.x, key.y, build_ms, max_slice_ms, active_chunks.size()])
 	_building.erase(key)
 
-func _refresh_horizon(index: int, gradual: bool, source: ChunkGenerator = null) -> void:
-	var cancellable := source != null
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var slice_start := Time.get_ticks_usec()
-	for j in range(31):
-		var z := -index * profile.chunk_length - j * 30.0
-		for i in range(71):
-			var x := -1050.0 + i * 30.0
-			var sample := field.surface(x, z)
-			var color := field.landforms.color_at(-z)
-			if is_finite(float(sample.water_height)): color = Color("454e43")
-			st.set_color(color.lerp(Color("716b54"), float(sample.river_bank) * 0.72))
-			st.set_uv(Vector2(sample.gravel, sample.river_bank))
-			st.set_uv2(field.landforms.material_weights(sample.appearance))
-			st.add_vertex(Vector3(x, sample.height, z))
-			if gradual and i % 16 == 0 and Time.get_ticks_usec() - slice_start >= ChunkGenerator.SLICE_BUDGET_USEC:
-				await get_tree().process_frame
-				if cancellable and (not is_instance_valid(source) or source.is_queued_for_deletion()): return
-				slice_start = Time.get_ticks_usec()
-	for j in range(30):
-		for i in range(70):
-			var a := j * 71 + i
-			for v in [a, a + 71, a + 1, a + 1, a + 71, a + 72]:
-				st.add_index(v)
-	st.generate_normals()
-	var next := MeshInstance3D.new()
-	next.name = "Horizon"
-	next.mesh = st.commit()
-	var terrain_material := ShaderMaterial.new()
-	terrain_material.shader = ChunkGenerator.TERRAIN_V14
-	terrain_material.set_shader_parameter("ground_texture", preload("res://assets/materials/industrial/forest_floor.png"))
-	next.material_override = terrain_material
-	add_child(next)
-	if is_instance_valid(horizon):
-		horizon.queue_free()
-	horizon = next
-
-func _cleanup_distance(point: Vector3, anchor: Vector3) -> float:
-	return (point - anchor).slide(Vector3.UP).length() if layout.square else absf(point.z - anchor.z)
-
 func _despawn_entities_behind(anchor: Vector3) -> void:
-	var distance := (profile.chunks_behind + 1) * profile.chunk_length
 	for node in get_tree().get_nodes_in_group(Groups.MONSTERS):
 		if not node is Node3D or not WorldEntities.same_world(self, node): continue
 		if node is SlenderSpeaker:
 			if SlenderSpeakerSpawns.horizontal_distance_squared(anchor, node.global_position) > SlenderSpeakerSpawns.ACTIVE_DISTANCE ** 2:
 				node.queue_free()
-		elif _cleanup_distance(node.global_position, anchor) > RoadSpawns.SAFE_DISTANCE and not _in_loaded_walk_in(node.global_position):
+		elif (node.global_position - anchor).slide(Vector3.UP).length() > RoadSpawns.SAFE_DISTANCE and not _in_loaded_walk_in(node.global_position):
 			node.queue_free()
 	var container := WorldEntities.get_container(self)
 	if container != null and container.is_inside_tree():
@@ -305,7 +243,7 @@ func _despawn_entities_behind(anchor: Vector3) -> void:
 		for child in container.get_children():
 			# Monsters already use the symmetric current-position policy above.
 			if child is Monster: continue
-			if child is Node3D and (layout.at(child.global_position, profile) not in _wanted if layout.square else child.global_position.z - anchor.z > distance) and not _in_loaded_walk_in(child.global_position):
+			if child is Node3D and layout.at(child.global_position, profile) not in _wanted and not _in_loaded_walk_in(child.global_position):
 				if child is Item:
 					retiring.append(child)
 				else: child.queue_free()
@@ -343,9 +281,9 @@ func retire_chunk(entry: Dictionary) -> void:
 		if not actor is Item or _in_loaded_walk_in(actor.global_position): continue
 		if _item_key(actor) == entry.key: retiring.append(actor)
 	_store_items(retiring)
-	if not layout.square and entry.key == Vector2i.ZERO:
-		var start_run := get_parent().get_node_or_null("StartRun") as StartRun
-		if start_run != null: start_run.unbind_shelter()
+	var start_run := get_parent().get_node_or_null("StartRun") as StartRun
+	if start_run != null and is_instance_valid(start_run.shelter) and entry.node.is_ancestor_of(start_run.shelter):
+		start_run.unbind_shelter()
 	active_chunks.erase(entry)
 	entry.node.queue_free()
 
@@ -398,25 +336,16 @@ func _giant_weather_allows_spawn() -> bool:
 	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
 	return clock != null and clock.weather.sample().z >= WorldWeather.FOG_LIGHT
 
+## One roll per encounter cell. The plan names the single tile that hosts
+## its candidates, so every other tile of the cell returns nothing.
 func _giant_plan_for_key(key: Vector2i) -> Dictionary:
-	return {} if layout.square else _giant_plan_for_band(key.y)
-
-func _giant_plan_for_band(band: int) -> Dictionary:
-	var segment := floori(band * profile.chunk_length / SlenderSpeakerSpawns.SEGMENT_LENGTH)
-	if segment < 1 or segment in generated_giant_segments: return {}
-	if not _giant_plans.has(segment): _giant_plans[segment] = SlenderSpeakerSpawns.plan(field, segment)
+	var segment := SlenderSpeakerSpawns.segment_at(layout.rect(key, profile).get_center())
+	if segment in generated_giant_segments: return {}
+	if not _giant_plans.has(segment):
+		if _giant_plans.size() >= 64: _giant_plans.erase(_giant_plans.keys()[0])
+		_giant_plans[segment] = SlenderSpeakerSpawns.plan(field, segment)
 	var plan: Dictionary = _giant_plans[segment]
-	return plan if int(plan.get("band", -1)) == band else {}
-
-func _forest_lookahead_band(anchor: Vector3, current: int) -> int:
-	if not _giant_weather_allows_spawn(): return -1
-	var band := current + profile.chunks_ahead + 1
-	var candidates: Array = _giant_plan_for_band(band).get("candidates", [])
-	for point: Vector3 in candidates:
-		var distance_squared := SlenderSpeakerSpawns.horizontal_distance_squared(point, anchor)
-		if distance_squared >= SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 and distance_squared <= SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2:
-			return -1 if PressureSpawns.giant_present(self) else band
-	return -1
+	return plan if plan.get("tile", null) == key else {}
 
 func _valid_giant_point(point: Vector3) -> bool:
 	return SlenderSpeakerSpawns.static_valid(field, point) and SlenderSpeakerSpawns.forest_valid(field, point)
@@ -428,16 +357,15 @@ func _spawn_giant_segments(anchor: Vector3) -> void:
 		var plan := _giant_plan_for_key(entry.key)
 		if plan.is_empty(): continue
 		var candidates: Array = plan.candidates
-		# A pinned band can be loaded well before its encounter is in range.
+		# A pinned tile can be loaded well before its encounter is in range.
 		if not candidates.is_empty() and candidates.all(func(point: Vector3): return SlenderSpeakerSpawns.horizontal_distance_squared(point, anchor) > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2): continue
-		if layout.square:
-			var corridor := layout.corridor(layout.at(anchor, profile), entry.key)
-			for active in active_chunks:
-				if active.node.giant_navigation_ready: corridor.erase(active.key)
-			if not corridor.is_empty(): continue
+		var corridor := layout.corridor(layout.at(anchor, profile), entry.key)
+		for active in active_chunks:
+			if active.node.giant_navigation_ready: corridor.erase(active.key)
+		if not corridor.is_empty(): continue
 		# Commit the encounter before choosing a location. Every failure is final
 		# for this segment, including an active giant or a too-close player.
-		var segment: int = plan.segment
+		var segment: Vector2i = plan.segment
 		generated_giant_segments.append(segment)
 		_giant_plans.erase(segment)
 		# A dry-weather encounter is spent too: fog arriving later must not
@@ -468,5 +396,5 @@ func _spawn_giant_segments(anchor: Vector3) -> void:
 			giant.position = container.to_local(spawn_point)
 			giant.set_giant_navigation_map(giant_navigation_map)
 			container.add_child(giant)
-			print("SLENDER_SPAWN segment=%d band=%d distance=%.1fm point=%s" % [segment, entry.key.y, sqrt(distance_squared), giant.global_position])
+			print("SLENDER_SPAWN segment=%s tile=%s distance=%.1fm point=%s" % [segment, entry.key, sqrt(distance_squared), giant.global_position])
 			break

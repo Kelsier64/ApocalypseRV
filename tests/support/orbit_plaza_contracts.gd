@@ -2,9 +2,9 @@ extends RefCounted
 
 static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 	var field := WorldField.new(42)
-	var site := field.stop(1)
-	check.call(site.get("definition_id") == "orbit_plaza" and POIConfig.definition(&"gas_station") == null,
-		"Orbit occupies the primary fuel stop and Northline is archived")
+	var site := preload("res://tests/support/open_sites.gd").by_definition(field, "orbit_plaza", 0, 30)
+	check.call(not site.is_empty() and POIConfig.definition(&"gas_station") == null,
+		"Seed 42 places an Orbit fuel plaza near the opening and Northline is archived")
 	if site.is_empty(): return
 	var variants := {}
 	var stock := {}

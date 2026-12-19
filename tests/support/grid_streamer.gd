@@ -1,5 +1,5 @@
 extends "res://world/world_generator.gd"
-## Stage 1 load fixture. Only the input plans differ from highway streaming.
+## Synthetic load fixture. Only the input plans differ from production streaming.
 const SPAWN := Vector3(606, 0, -75)
 var empty := false
 var fog := false
@@ -13,12 +13,12 @@ class TestField extends WorldField:
 	func surface(x: float, z: float) -> Dictionary:
 		return {"height": height_at(x, z), "reserved": false, "occupied": false, "gravel": 0.0,
 			"road": {"distance": 80.0, "width": 0.0}, "water_height": -INF, "river_bank": 0.0,
-			"track": 1.0, "appearance": landforms.appearance_at(-z)}
+			"track": 1.0, "mix": regions.blend(Vector2(x, z)), "valley": 200.0, "relief": 0.0}
 
-	func sites_near_z(_z: float, _radius: float = 240.0) -> Array[Dictionary]:
+	func sites_near(_point: Vector3, _radius: float) -> Array[Dictionary]:
 		return []
 
-	func trees(cell: Vector2i) -> Array[Dictionary]:
+	func trees(cell: Vector2i, _grid: TerrainGrid = null) -> Array[Dictionary]:
 		if forest_cache.has(cell): return forest_cache[cell]
 		var result: Array[Dictionary] = []
 		if flat: return result
@@ -38,7 +38,7 @@ class TestChunk extends ChunkGenerator:
 	func _seam_trees(neighbour: Vector2i) -> Array[Dictionary]:
 		return (field as TestField).trees(neighbour)
 
-	func generate(data: WorldField, _index: int, _spawner: POISpawner, gradual := false) -> void:
+	func generate(data: WorldField, _spawner: POISpawner, gradual := false) -> void:
 		field = data
 		name = "Grid_%d_%d" % [key.x, key.y]
 		_slice_start = Time.get_ticks_usec()
@@ -47,9 +47,9 @@ class TestChunk extends ChunkGenerator:
 		if gradual:
 			var sampler := TestField.new(field.world_seed, field.profile)
 			sampler.flat = (field as TestField).flat
-			ground = await _await_worker(_start_worker(get_tree(), _sample_ground.bind(sampler, rect, sites, true), "Grid ground"))
+			ground = await _await_worker(_start_worker(get_tree(), _sample_ground.bind(sampler, rect, sites), "Grid ground"))
 		else:
-			ground = _sample_ground(field, rect, sites, true)
+			ground = _sample_ground(field, rect, sites)
 		await _build_ground(gradual, ground)
 		if not (field as TestField).flat:
 			var trees := _seam_trees(key)
@@ -85,7 +85,6 @@ class TestChunk extends ChunkGenerator:
 		_measure_slice()
 
 func _init() -> void:
-	layout.square = true
 	profile = WorldProfile.new()
 	world_seed = 42
 
@@ -101,8 +100,9 @@ func _giant_weather_allows_spawn() -> bool:
 	return fog
 
 func _giant_plan_for_key(key: Vector2i) -> Dictionary:
-	if key != layout.at(SPAWN, profile) or 1 in generated_giant_segments: return {}
-	return {"segment": 1, "candidates": [Vector3(SPAWN.x, field.height_at(SPAWN.x, SPAWN.z), SPAWN.z)]}
+	var segment := Vector2i(99, 99)
+	if key != layout.at(SPAWN, profile) or segment in generated_giant_segments: return {}
+	return {"segment": segment, "tile": key, "candidates": [Vector3(SPAWN.x, field.height_at(SPAWN.x, SPAWN.z), SPAWN.z)]}
 
 func _valid_giant_point(point: Vector3) -> bool:
 	return point.is_finite() and field.normal_at(point.x, point.z).y > 0.95

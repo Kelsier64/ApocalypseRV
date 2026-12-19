@@ -1,23 +1,22 @@
 extends Node3D
 ## Tour every landform of the generated world: meadow, cliff, wetland, ridge,
-## canyon and basin, plus the river crossing and the dry valley cut. Each
-## scenario parks the RV on the road inside that terrain; walk out or drive on
-## to see it and the blend into the next landform.
+## canyon and basin, plus a river crossing and a road cutting. Each scenario
+## parks the RV on a road inside that terrain; walk out or drive on to see it
+## and the blend into the next landform.
 
 const SCENARIOS := ["Meadow", "Cliff", "Wetland", "Ridge", "Canyon", "Basin", "River", "Valley"]
 const DEFAULT_SEED := 42
 const START_HOUR := 12.0
-## Landform stations: the first one past the start where the terrain is fully
-## shaped, the ground does not blend for this far either way, and no river
-## bridge or dry valley is this close.
-const FIRST_S := 900.0
+## Landform poses: a road point where the ground is a single landform for this
+## far along the road either way, and no crossing is this close.
+const SCAN_REACH := 6000.0
 const SCAN_STEP := 20.0
-const SCAN_END := 20000.0
 const PURE_MARGIN := 150.0
 const CROSSING_CLEARANCE := 320.0
-## Prefer a station this far from any roadside or offroad site.
+## Prefer a pose this far from any site court.
 const SITE_CLEARANCE := 120.0
-## River and Valley park this far short of the crossing, facing it.
+## River (a ford, culvert or bridge) and Valley (a cutting) park this far
+## short of the crossing, facing it.
 const RIVER_APPROACH := 110.0
 const VALLEY_APPROACH := 260.0
 const STARTER_PROPS := ["OilBarrel", "Scrap", "Scrap2", "Scrap3", "GasolineCan", "SpareBattery", "Flashlight"]
@@ -30,7 +29,7 @@ var field: WorldField
 var rv: Chassis
 var player: CharacterBody3D
 var world_seed := DEFAULT_SEED
-var station := 0.0
+var parked := Transform3D.IDENTITY
 
 
 func _ready() -> void:
@@ -41,19 +40,20 @@ func _ready() -> void:
 		if argument.begins_with("--seed="): world_seed = argument.trim_prefix("--seed=").to_int()
 	var profile := WorldProfile.new()
 	field = WorldField.new(world_seed, profile)
-	station = station_for(field, scenario)
-	print("PLAYGROUND scenario=%s seed=%d s=%.0f kind=%s" % [scenario, world_seed, station, field.landforms.kind_at(station)])
+	parked = pose_for(field, scenario)
+	var here := field.landform_at(parked.origin.x, parked.origin.z)
+	print("PLAYGROUND scenario=%s seed=%d at=%s kind=%s" % [scenario, world_seed, parked.origin.round(), TerrainLandforms.KINDS[int(here.x)]])
 	main = load("res://world/test_world.tscn").instantiate()
 	var generator := main.get_node("WorldGenerator")
 	generator.world_seed = world_seed
 	generator.profile = profile
-	var band := floori(station / profile.chunk_length)
-	generator.restore_keys.assign(ChunkLayout.highway(range(band - profile.chunks_behind, band + profile.chunks_ahead + 1)))
+	var layout := ChunkLayout.new()
+	generator.restore_keys.assign(layout.window(layout.at(parked.origin, profile), profile))
 	# The fixture's starter items belong to the origin, which is not loaded here.
 	for title: String in STARTER_PROPS:
 		var prop := main.get_node_or_null(title)
 		if prop != null: prop.free()
-	var frame := field.road_frame(station)
+	var frame := parked
 	main.get_node("NewRv").transform = Transform3D.IDENTITY
 	rv = main.get_node("NewRv/Chassis")
 	rv.transform = frame
@@ -82,62 +82,64 @@ func _ready() -> void:
 	print("TERRAIN_READY scenario=%s ground=%s" % [scenario, _ground_text()])
 
 
-## Road distance where the scenario parks the RV, derived from the seed's plan.
-static func station_for(source: WorldField, scenario: String) -> float:
-	var landforms := source.landforms
-	match scenario:
-		"River":
-			var index := 0
-			while float(landforms.river(index).s) < FIRST_S: index += 1
-			return float(landforms.river(index).s) - RIVER_APPROACH
-		"Valley":
-			var row := 0
-			while float(landforms.dry_valley(row).s) - VALLEY_APPROACH < FIRST_S: row += 1
-			return float(landforms.dry_valley(row).s) - VALLEY_APPROACH
+## Road pose where the scenario parks the RV, derived from the seed's plan.
+## Roads nearest the opening are searched first.
+static func pose_for(source: WorldField, scenario: String) -> Transform3D:
+	var roads := source.locations.roads_in(Rect2(-SCAN_REACH, -SCAN_REACH, SCAN_REACH * 2.0, SCAN_REACH * 2.0))
+	roads.sort_custom(func(a: OpenRoad, b: OpenRoad) -> bool: return a.bounds.get_center().length() < b.bounds.get_center().length())
+	if scenario in ["River", "Valley"]:
+		var kinds := [OpenRoad.Crossing.CUT] if scenario == "Valley" else [OpenRoad.Crossing.FORD, OpenRoad.Crossing.CULVERT, OpenRoad.Crossing.BRIDGE]
+		var approach := VALLEY_APPROACH if scenario == "Valley" else RIVER_APPROACH
+		for road: OpenRoad in roads:
+			for span: Dictionary in road.crossings:
+				if span.kind not in kinds: continue
+				var s: float = road.along[span.first] - approach
+				if s > 0.0: return _ground_pose(source, road.pose_at(s))
+		push_warning("No %s crossing within %.0f m; parking at the origin" % [scenario, SCAN_REACH])
+		return _ground_pose(source, Transform3D.IDENTITY)
 	var kind := TerrainLandforms.KINDS.find(scenario.to_lower())
-	var fallback := -1.0
-	var s := FIRST_S
-	while s < SCAN_END:
-		if _pure(landforms, s, kind) and _pure(landforms, s - PURE_MARGIN, kind) and _pure(landforms, s + PURE_MARGIN, kind) and _clear_of_crossings(landforms, s):
-			if _site_distance(source, s) >= SITE_CLEARANCE: return s
-			if fallback < 0.0: fallback = s
-		s += SCAN_STEP
-	if fallback < 0.0:
-		push_warning("No clean %s station before s=%.0f; parking at the first stretch of it" % [scenario, SCAN_END])
-		s = FIRST_S
-		while landforms.kind_at(s) != TerrainLandforms.KINDS[kind] and s < SCAN_END: s += SCAN_STEP
-		fallback = s
-	return fallback
+	var fallback := Transform3D(Basis.IDENTITY, Vector3.INF)
+	for road: OpenRoad in roads:
+		var s := PURE_MARGIN
+		while s < road.along[-1] - PURE_MARGIN:
+			var pose := road.pose_at(s)
+			if _pure(source, pose.origin, kind) and _pure(source, road.pose_at(s - PURE_MARGIN).origin, kind) \
+					and _pure(source, road.pose_at(s + PURE_MARGIN).origin, kind) and road.clear_of_crossings(s, CROSSING_CLEARANCE):
+				if _site_distance(source, pose.origin) >= SITE_CLEARANCE: return _ground_pose(source, pose)
+				if not fallback.origin.is_finite(): fallback = pose
+			s += SCAN_STEP
+	if not fallback.origin.is_finite():
+		push_warning("No clean %s road within %.0f m; parking at the origin" % [scenario, SCAN_REACH])
+		fallback = Transform3D.IDENTITY
+	return _ground_pose(source, fallback)
 
 
-static func _pure(landforms: TerrainLandforms, s: float, kind: int) -> bool:
-	var a := landforms.appearance_at(s)
-	return int(a.x) == kind and a.z == 0.0
+static func _ground_pose(source: WorldField, pose: Transform3D) -> Transform3D:
+	pose.origin.y = source.height_at(pose.origin.x, pose.origin.z)
+	return pose
 
 
-static func _clear_of_crossings(landforms: TerrainLandforms, s: float) -> bool:
-	if landforms.dry_valley_weight(s) > 0.0: return false
-	for river: Dictionary in landforms.rivers_near(-s, CROSSING_CLEARANCE):
-		if absf(float(river.s) - s) < CROSSING_CLEARANCE: return false
-	return true
+static func _pure(source: WorldField, point: Vector3, kind: int) -> bool:
+	var a := source.landform_at(point.x, point.z)
+	return int(a.x) == kind and a.z < 0.02
 
 
-static func _site_distance(source: WorldField, s: float) -> float:
+static func _site_distance(source: WorldField, point: Vector3) -> float:
 	var nearest := INF
-	for site: Dictionary in source.sites_near_z(-s, SITE_CLEARANCE):
-		nearest = minf(nearest, absf(float(site.s) - s))
+	for site: Dictionary in source.sites_near(point, SITE_CLEARANCE):
+		nearest = minf(nearest, source.court_distance(point.x, point.z, site))
 	return nearest
 
 
 func _build_controls(scenario: String) -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
-	controls.note("Play normally: walk out from the road, board the RV and drive on to see the next landform blend in. Each landform lasts about 1.8 km of road. Monsters are removed and the clock is stopped at noon in clear weather. Pass --seed=N on the command line for another world; the landform order changes with the seed.")
+	controls.note("Play normally: walk out from the road, board the RV and drive on to see the next landform blend in. Landforms are regions about a kilometre across. Monsters are removed and the clock is stopped at noon in clear weather. Pass --seed=N on the command line for another world; the landform order changes with the seed.")
 	controls.choice("Weather", PackedStringArray(WEATHERS.map(func(key: String) -> String: return key.capitalize())), 0, _set_weather)
 	controls.slider("Hour", 0.0, 24.0, 0.25, START_HOUR, func(hour: float) -> void: clock.set_time(clock.day_number(), fmod(hour, 24.0)))
 	controls.toggle("Clock runs", false, func(on: bool) -> void: clock.running = on)
 	controls.readout("Ground", _ground_text)
-	controls.readout("Road distance", func() -> String: return "%.0f m (parked at %.0f m)" % [_viewer_s(), station])
+	controls.readout("Position", func() -> String: return "%s (parked at %s)" % [_viewer().round(), parked.origin.round()])
 	controls.readout("Next landform", _next_landform_text)
 	controls.readout("Seed", func() -> String: return str(world_seed))
 
@@ -149,25 +151,35 @@ func _set_weather(index: int) -> void:
 	clock.apply_time()
 
 
-func _viewer_s() -> float:
+func _viewer() -> Vector3:
 	var viewer := get_viewport().get_camera_3d()
-	return -viewer.global_position.z if viewer != null else station
+	return viewer.global_position if viewer != null else parked.origin
 
 
 func _ground_text() -> String:
-	var a := field.landforms.appearance_at(_viewer_s())
+	var at := _viewer()
+	var a := field.landform_at(at.x, at.z)
 	var text: String = TerrainLandforms.KINDS[int(a.x)].capitalize()
 	if a.z > 0.0: text += " > %s %.0f%%" % [TerrainLandforms.KINDS[int(a.y)].capitalize(), a.z * 100.0]
-	var weights := field.landforms.material_weights(a)
+	var weights := TerrainLandforms.material_weights(a)
 	return "%s, rock %.2f, moisture %.2f" % [text, weights.x, weights.y]
 
 
+## The next landform straight ahead of the camera.
 func _next_landform_text() -> String:
-	var s := _viewer_s()
-	var here := field.landforms.kind_at(s)
-	var ahead := s
-	while field.landforms.kind_at(ahead) == here and ahead < s + TerrainLandforms.REGION_LENGTH * 2.0: ahead += SCAN_STEP
-	return "%s in %.0f m" % [field.landforms.kind_at(ahead).capitalize(), ahead - s]
+	var viewer := get_viewport().get_camera_3d()
+	if viewer == null: return "-"
+	var at := viewer.global_position
+	var ahead := (-viewer.global_basis.z).slide(Vector3.UP).normalized()
+	if ahead.length() < 0.5: return "-"
+	var here := int(field.landform_at(at.x, at.z).x)
+	var distance := 0.0
+	while distance < 3000.0:
+		distance += SCAN_STEP
+		var point := at + ahead * distance
+		var kind := int(field.landform_at(point.x, point.z).x)
+		if kind != here: return "%s in %.0f m ahead" % [TerrainLandforms.KINDS[kind].capitalize(), distance]
+	return "None within 3 km ahead"
 
 
 func _remove_monster(node: Node) -> void:

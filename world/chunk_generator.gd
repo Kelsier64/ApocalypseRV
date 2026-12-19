@@ -1,19 +1,16 @@
 extends Node3D
 class_name ChunkGenerator
-## Fixed world-grid band. Roads curve inside it; the band never rotates.
+## One square tile of the open world. Construct only the layers already planned.
 const TERRAIN_V14 = preload("res://world/terrain/terrain_v14.gdshader")
 const SLICE_BUDGET_USEC := 4000
 var field: WorldField
 var layout := ChunkLayout.new()
 var key := Vector2i.ZERO
 var timing := {}
-var band: int:
-	get: return key.y
-	set(value): key.y = value
 var sites: Array[Dictionary] = []
+var decoration_positions: Array[Vector3] = []
 var pending_walk_ins: Array[Dictionary] = []
 var walk_in_support_keys: Dictionary = {}
-var decoration_positions: Array[Vector3] = []
 var build_ms: float = 0.0
 var worker_build_ms: float = 0.0
 var max_slice_ms: float = 0.0
@@ -38,6 +35,9 @@ var _removed_tree_indices: Array[int] = []
 var _pending_tree_ids: Dictionary[String, bool] = {}
 var _full_navigation_rebuild := false
 const TREE_INDEX_COUNT := 36
+var has_crossing := false
+var _decks: Array[Dictionary] = []
+var _deep_spans: Array[Rect2] = []
 
 func _enter_tree() -> void:
 	if not _navigation_publications.is_empty() and not get_tree().process_frame.is_connected(_poll_navigation_publications):
@@ -47,60 +47,108 @@ func _exit_tree() -> void:
 	if get_tree().process_frame.is_connected(_poll_navigation_publications):
 		get_tree().process_frame.disconnect(_poll_navigation_publications)
 
-func generate(data: WorldField, index: int, spawner: POISpawner, gradual: bool = false) -> void:
+func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	_slice_start = Time.get_ticks_usec()
 	field = data
-	band = index
-	name = "TerrainBand_%d" % band
-	var ground := await _ground_for_band(gradual)
-	sites = ground.sites
-	# Hold loaded PackedScenes through construction so the spawner's normal
-	# ResourceLoader lookup reuses them, including their textures and meshes.
-	var site_scenes := {}
-	var facade_jobs := {}
+	var world := data
+	name = "Tile_%d_%d" % [key.x, key.y]
+	var planned: Dictionary
 	if gradual:
-		for site in sites:
-			var definition := POIConfig.definition_for_site(site)
-			if definition != null and definition.exterior == PoiDefinition.Exterior.RELAY:
-				facade_jobs[site.id] = _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Megashelter facade")
-			if definition == null or site_scenes.has(definition.scene_path): continue
-			var result := {}
-			site_scenes[definition.scene_path] = result
-			_load_site_scene(definition.scene_path, get_tree(), result)
-	await _build_ground(gradual, ground)
-	if gradual:
-		await _pause()
-	_build_road()
-	if gradual and slice_exhausted(): await _pause()
-	await TerrainCrossings.build(self, gradual)
-	if gradual and slice_exhausted(): await _pause()
-	RoadsideStreetlights.build(field, band, $RoadSafety)
-	road_spawns = RoadSpawns.plan(field, band)
-	RoadSpawns.build_static(self, road_spawns)
-	if gradual and slice_exhausted(): await _pause()
-	for result: Dictionary in site_scenes.values():
+		# A worker owns its surface/region caches. Share only immutable site and tree plans.
+		var sampler := WorldField.new(world.world_seed, world.profile)
+		sampler.locations.reuse(world.locations)
+		for neighbour in layout.neighbours(key):
+			if world.forest_cache.has(neighbour): sampler.remember_trees(neighbour, world.forest_cache[neighbour])
+		planned = await _await_worker(_start_worker(get_tree(), plan.bind(sampler, key), "Open terrain"))
+		world.locations.reuse(sampler.locations)
+		for cell: Vector2i in sampler.forest_cache: world.remember_trees(cell, sampler.forest_cache[cell])
+	else:
+		planned = plan(world, key)
+	sites = planned.sites
+	# Hold loaded PackedScenes through construction so the spawner's and the
+	# navigation bake's normal ResourceLoader lookups reuse them instead of
+	# reading a cold scene inside one slice.
+	var held := {}
+	if gradual: _request_scenes(held, planned)
+	await _build_ground(gradual, planned)
+	_deep_spans = planned.deep
+	if not planned.water.is_empty():
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, planned.water)
+		var node := _mesh(mesh, "RiverWater", false)
+		var material := ShaderMaterial.new()
+		material.shader = OpenCrossings.WATER
+		node.material_override = material
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	has_crossing = planned.has_crossing
+	_decks = planned.decks
+	for deck in _decks:
+		if deck.owned: OpenCrossings.build(self, deck.road, deck.span)
+	road_spawns = planned.roadside.events
+	for result: Dictionary in held.values():
 		while result.is_empty(): await _pause()
+	RoadSpawns.build_static(self, road_spawns)
+	OpenRoadside.build(self, planned.roadside)
 	for site in sites:
+		var sliced: bool = gradual and site.plan.definition.exterior == PoiDefinition.Exterior.RELAY
+		if sliced: site.exterior_plan = MegashelterPlan.generate(site.seed)
+		var building := _build_site(site, spawner, not sliced)
+		if sliced and building != null:
+			var job := _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Relay facade")
+			await building.build_visuals_gradual(self, job)
 		if gradual and slice_exhausted(): await _pause()
-		var sliced_exterior := facade_jobs.has(site.id)
-		var site_start := Time.get_ticks_usec()
-		var exterior := _build_site(site, spawner, not sliced_exterior)
-		if "--profile-streaming" in OS.get_cmdline_user_args():
-			print("STREAM_SITE id=%s ms=%.2f" % [site.id, (Time.get_ticks_usec() - site_start) / 1000.0])
-		if sliced_exterior and exterior != null:
-			await exterior.build_visuals_gradual(self, facade_jobs[site.id])
-		if gradual and slice_exhausted(): await _pause()
-	await FeatureBuilder.build(self, gradual)
+	FeatureBuilder.build_tile(self, world.details(key))
+	await ForestScenery.build_trees(self, world.trees(key, grid), gradual)
+	await ForestScenery.build_brush(self, planned.brush, gradual)
+	await ScatterScenery.build_placements(self, planned.scatter, gradual)
 	if gradual: await _pause()
-	await ForestScenery.build(self, gradual)
-	await ScatterScenery.build(self, gradual)
-	if gradual:
-		await _pause()
 	await _build_navigation(gradual)
 	_stabilize_support_names(self)
-	_spawn_actors()
 	ForestFog.build(self)
+	held.clear()
 	_measure_slice()
+
+## Starts loader-thread loads for every scene this tile instantiates: its own
+## sites, neighbouring sites whose collision the navigation bake reads, and
+## road wrecks. Each result fills once its load finishes.
+func _request_scenes(held: Dictionary, planned: Dictionary) -> void:
+	var paths: Array[String] = []
+	for site: Dictionary in planned.sites + _neighbour_obstacle_sites():
+		var definition := POIConfig.definition_for_site(site)
+		if definition != null: paths.append(definition.scene_path)
+	for placement: Dictionary in planned.roadside.events.wrecks: paths.append(placement.scene)
+	for path in paths:
+		if held.has(path): continue
+		var result := {}
+		held[path] = result
+		_load_site_scene(path, get_tree(), result)
+
+static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
+	var bounds := world.tiles.rect(cell, world.profile)
+	var owned := world.locations.spawns(cell, true)
+	var result := _sample_ground(world, bounds, owned)
+	var brush: Array[Transform3D] = []
+	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid, brush)
+	result.brush = brush
+	for neighbour in world.tiles.neighbours(cell): world.trees(neighbour)
+	var spans: Array[Rect2] = []
+	result.water = _river(result.grid, spans)
+	result.deep = spans
+	result.has_crossing = false
+	var decks: Array[Dictionary] = []
+	var near := bounds.grow(12.0)
+	for road in world.locations.roads_in(near):
+		for span in road.crossings:
+			var center := road.frame((span.first + span.last) >> 1).origin
+			for i in range(span.first, span.last+1):
+				if not near.has_point(road.points[i]): continue
+				result.has_crossing = true
+				if span.kind >= OpenRoad.Crossing.CULVERT:
+					decks.append({"road": road, "span": span, "owned": world.tiles.at(center, world.profile) == cell})
+				break
+	result.decks = decks
+	result.roadside = OpenRoadside.plan(world, cell, result.grid)
+	return result
 
 static func _load_site_scene(path: String, tree: SceneTree, result: Dictionary) -> void:
 	# Godot 4.7's dummy renderer cannot allocate mesh RIDs concurrently with
@@ -108,7 +156,7 @@ static func _load_site_scene(path: String, tree: SceneTree, result: Dictionary) 
 	if DisplayServer.get_name() == "headless":
 		result.scene = ResourceLoader.load(path, "PackedScene") as PackedScene
 		return
-	# Drain the load even if a world transition frees the requesting band.
+	# Drain the load even if a world transition frees the requesting tile.
 	var scene: PackedScene
 	if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
 		while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -160,19 +208,7 @@ static func _finish_worker(tree: SceneTree, task: int, join: Callable) -> void:
 	tree.root.tree_exiting.disconnect(join)
 	join.call()
 
-func _ground_for_band(gradual: bool) -> Dictionary:
-	if not gradual: return _prepare_ground(field, band)
-	var sampler := WorldField.new(field.world_seed, field.profile)
-	sampler.merge_surface_plans(field)
-	var ground: Dictionary = await _await_worker(_start_worker(get_tree(), _prepare_ground.bind(sampler, band), "Chunk ground"))
-	field.merge_surface_plans(sampler)
-	return ground
-
-static func _prepare_ground(field: WorldField, band: int) -> Dictionary:
-	var bounds := ChunkLayout.new().rect(Vector2i(0, band), field.profile)
-	return _sample_ground(field, bounds, field.stops_in_band(band))
-
-static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictionary], square := false) -> Dictionary:
+static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictionary]) -> Dictionary:
 	var step := field.profile.terrain_step
 	var nx := roundi(bounds.size.x / step)
 	var step_x := bounds.size.x / nx
@@ -184,65 +220,53 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 		for i in range(-1, nx + 2):
 			row.append(field.surface(bounds.position.x + i * step_x, z0 - j * step))
 		rows.append(row)
-	var grid := TerrainGrid.from_samples(rows, bounds.position.x - step_x, z0 + step, step_x, step, square)
+	var grid := TerrainGrid.from_samples(rows, bounds.position.x - step_x, z0 + step, step_x, step, true)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if field is OpenWorldField:
-		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-		st.set_custom_format(1, SurfaceTool.CUSTOM_RG_FLOAT)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	st.set_custom_format(1, SurfaceTool.CUSTOM_RG_FLOAT)
 	for j in range(nz + 1):
-		var base_color := field.landforms.color_at(-z0 + j * step)
 		for i in range(nx + 1):
 			var sample: Dictionary = rows[j + 1][i + 1]
 			var normal := Vector3((float(rows[j + 1][i].height) - float(rows[j + 1][i + 2].height)) * step / step_x, 2.0 * step, float(rows[j + 2][i + 1].height) - float(rows[j][i + 1].height)).normalized()
-			var color := base_color
-			if field is OpenWorldField and not is_finite(float(sample.water_height)):
+			var color := Color("454e43").lerp(Color("716b54"), float(sample.river_bank) * 0.72)
+			if not is_finite(float(sample.water_height)):
 				var point := Vector2(bounds.position.x + i * step_x, z0 - j * step)
 				color = field.ground_tint(point, sample, Vector2(normal.x, normal.z).length() / normal.y)
-			else:
-				if is_finite(float(sample.water_height)): color = Color("454e43")
-				color = color.lerp(Color("716b54"), float(sample.river_bank) * 0.72)
-			# Alpha carries the dirt-track distance to the terrain shader (1 = none).
+			# Alpha carries the surviving trail trace to the terrain shader (1 = full).
 			color.a = float(sample.track)
 			st.set_normal(normal)
 			st.set_color(color)
-			if field is OpenWorldField:
-				st.set_custom(0, sample.road.get("edges", Color(12, 12, 12, 0)))
-				st.set_custom(1, field.track_data(Vector2(bounds.position.x + i * step_x, z0 - j * step), sample))
+			st.set_custom(0, sample.road.get("edges", Color(12, 12, 12, 0)))
+			st.set_custom(1, field.track_data(Vector2(bounds.position.x + i * step_x, z0 - j * step), sample))
 			st.set_uv(Vector2(sample.gravel, sample.river_bank))
 			st.set_uv2(field.surface_weights(sample))
 			st.add_vertex(Vector3(bounds.position.x + i * step_x, sample.height, z0 - j * step))
-	if square and field is OpenWorldField:
-		preload("res://world/terrain/open_tracks.gd").refine(field, rows, grid, st)
+	preload("res://world/terrain/open_tracks.gd").refine(field, rows, grid, st)
 	if grid.refined: return {"sites": sites, "grid": grid, "arrays": st.commit_to_arrays()}
 	for j in range(nz):
 		for i in range(nx):
 			var a := j * (nx + 1) + i
 			var b := a + nx + 1
-			var indices := [a, b, b+1, a, b+1, a+1] if square else [a, b, a+1, a+1, b, b+1]
-			for v in indices: st.add_index(v)
+			for v in [a, b, b+1, a, b+1, a+1]: st.add_index(v)
 	return {"sites": sites, "grid": grid, "arrays": st.commit_to_arrays()}
 
-func _build_ground(gradual: bool, ground: Dictionary = {}) -> void:
-	if ground.is_empty(): ground = await _ground_for_band(gradual)
+func _build_ground(gradual: bool, ground: Dictionary) -> void:
 	grid = ground.grid
 	var mesh := ArrayMesh.new()
-	var flags := 0
-	if field is OpenWorldField:
-		flags = (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-			| Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	var flags := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		| Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ground.arrays, [], {}, flags)
 	if gradual and slice_exhausted(): await _pause()
-	_terrain = _mesh(mesh, "Ground", not layout.square)
-	if layout.square: _build_height_collision()
+	_terrain = _mesh(mesh, "Ground", false)
+	_build_height_collision()
 	timing.collision = Time.get_ticks_usec()
 	var mat := ShaderMaterial.new()
 	mat.shader = TERRAIN_V14
-	if field is OpenWorldField: mat.set_shader_parameter("open_roads", true)
+	mat.set_shader_parameter("open_roads", true)
 	mat.set_shader_parameter("ground_texture", preload("res://assets/materials/industrial/forest_floor.png"))
 	_terrain.material_override = mat
 	if gradual: await _pause()
-	if not layout.square: await _build_distant_sides(gradual)
 
 func _build_height_collision() -> void:
 	# Use the sampled lattice directly. Trimesh ray tests can miss a shared
@@ -265,46 +289,6 @@ func _build_height_collision() -> void:
 	body.add_child(collider)
 	_terrain.add_child(body)
 
-func _build_distant_sides(gradual: bool) -> void:
-	var river_detail := not field.landforms.rivers_near(-(band + 0.5) * 150.0, 190.0).is_empty()
-	for side in [-1.0, 1.0]:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var edge := field.profile.terrain_half_width
-		var columns := [edge, edge + 30, edge + 90, edge + 210, edge + 450, edge + 810]
-		if river_detail:
-			# A 360m-wide far triangle cannot represent a 40m river. Keep the
-			# same banks beyond the collision boundary, on a shared 12m grid.
-			columns = []
-			for i in range(ceili(810.0 / 12.0)):
-				columns.append(edge + i * 12.0)
-			columns.append(edge + 810.0)
-		var stride := columns.size()
-		for j in range(51):
-			var z := -band * 150.0 - j * 3.0
-			for x in columns:
-				var sample := field.surface(x * side, z)
-				var color := field.landforms.color_at(-z)
-				if is_finite(float(sample.water_height)): color = Color("454e43")
-				st.set_color(color.lerp(Color("716b54"), float(sample.river_bank) * 0.72))
-				st.set_uv(Vector2(sample.gravel, sample.river_bank))
-				st.set_uv2(field.landforms.material_weights(sample.appearance))
-				st.add_vertex(Vector3(x * side, sample.height, z))
-				if gradual and slice_exhausted(): await _pause()
-			if gradual and slice_exhausted(): await _pause()
-		for j in range(50):
-			for i in range(stride - 1):
-				var a := j * stride + i
-				var indices := [a, a + stride, a + 1, a + 1, a + stride, a + stride + 1] if side > 0 else [a, a + 1, a + stride, a + 1, a + stride + 1, a + stride]
-				for v in indices:
-					st.add_index(v)
-		st.generate_normals()
-		var title := "DistantTerrainLeft" if side < 0.0 else "DistantTerrainRight"
-		var node := _mesh(st.commit(), title, false)
-		node.material_override = _terrain.material_override
-		if gradual:
-			await _pause()
-
 func _mesh(mesh: ArrayMesh, title: String, collision: bool) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = title
@@ -322,17 +306,6 @@ func _mesh(mesh: ArrayMesh, title: String, collision: bool) -> MeshInstance3D:
 		node.add_child(body)
 	return node
 
-func _build_road() -> void:
-	var road := _mesh(RoadDetails.surface_mesh(field, band), "Road", true)
-	road.material_override = RoadDetails.surface_material()
-	RoadDetails.build(self)
-
-func _place_module(kind: String, point: Vector3, orientation: Basis = Basis.IDENTITY) -> Node3D:
-	var node := RoadsideKit.instantiate_module(kind)
-	node.transform = Transform3D(orientation, Vector3(point.x, field.height_at(point.x, point.z), point.z))
-	add_child(node)
-	return node
-
 func _build_site(site: Dictionary, spawner: POISpawner, include_visuals: bool = true) -> Node3D:
 	var exterior: Node3D
 	if site.kind in ["entrance", "walk_in"]:
@@ -342,20 +315,6 @@ func _build_site(site: Dictionary, spawner: POISpawner, include_visuals: bool = 
 			var required := WalkInSites.salvage_support_keys(exterior, layout, field.profile)
 			required.erase(key)
 			if not required.is_empty(): walk_in_support_keys[site.id] = required
-	else:
-		_place_module(site.kind, site.building.origin, site.building.basis)
-	# Standalone entrances and wild sites have no road advertising or approach.
-	if layout.square or site.get("placement", "roadside") == "off_road" or site.kind == "entrance": return exterior
-	var sign_pos: Vector3 = site.road * Vector3(float(site.side) * 12.0, 0, 21.0)
-	_place_module("sign", sign_pos, site.road.basis)
-	for side in [-1.0, 1.0]:
-		var point: Vector3 = site.frame * Vector3(side * 6.2, 0.05, 0)
-		var stripe := RoadsideKit.part(self, Vector3(0.15, 0.03, 24), point, Color(0.72, 0.64, 0.43))
-		stripe.basis = site.frame.basis
-	for i in range(3):
-		var point: Vector3 = site.building * Vector3(0, 0.06, 7.5 + i)
-		var stripe := RoadsideKit.part(self, Vector3(2, 0.03, 0.25), point, Color(0.70, 0.65, 0.49))
-		stripe.basis = site.building.basis
 	return exterior
 
 func request_navigation_rebuild(tree_id: String = "") -> void:
@@ -413,11 +372,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	navigation_ready = false
 	_regular_navigation_ready = false
 	giant_navigation_ready = false
-	# A runtime rebake can outlive the 16-band placement cache. Recreate the
-	# same neighbour plans before capturing seam obstacles, just as at startup.
 	var neighbours := layout.neighbours(key)
-	for neighbour in neighbours:
-		if not layout.square: await ForestScenery.prepare(self, neighbour.y, gradual)
 	var nav := NavigationMesh.new()
 	nav.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nav.geometry_collision_mask &= ~TreeImpact.SHRUB_LAYER
@@ -430,11 +385,10 @@ func _build_navigation(gradual: bool = false) -> void:
 	# Sub-metre ground noise should not introduce near-collinear detail
 	# triangles into the already walkable voxel contour.
 	nav.detail_sample_max_error = 64.0
-	if self is OpenWorldChunk:
-		# Follow the road profile instead of interpolating from distant banks.
-		# Allow two extra voxels on dirt to avoid near-coincident detail edges.
-		if self.has_crossing: nav.detail_sample_max_error = 2.0
-		elif grid.refined: nav.detail_sample_max_error = 4.0
+	# Follow the road profile instead of interpolating from distant banks.
+	# Allow two extra voxels on dirt to avoid near-coincident detail edges.
+	if has_crossing: nav.detail_sample_max_error = 2.0
+	elif grid.refined: nav.detail_sample_max_error = 4.0
 	nav.border_size = 1.0
 	var bounds := layout.rect(key, field.profile)
 	if navigation == null:
@@ -450,10 +404,6 @@ func _build_navigation(gradual: bool = false) -> void:
 	var source := NavigationMeshSourceGeometryData3D.new()
 	_tree_index_starts.clear()
 	_removed_tree_indices.clear()
-	# The asphalt is only 7cm above the sculpted ground. Voxelizing both
-	# creates duplicate raster edges; use the ground once for navigation.
-	var road_body := get_node("Road").get_child(0) as StaticBody3D if has_node("Road") else null
-	if road_body: road_body.collision_layer = 0
 	# Moving leaves block physics, but their doorways remain in the static bake.
 	var gate_layers: Dictionary = {}
 	# Closed bridge undersides remain physical, but navigation uses the exact
@@ -499,7 +449,6 @@ func _build_navigation(gradual: bool = false) -> void:
 			if shape.get_meta("navigation_solid", false) and shape.shape is BoxShape3D and not shape.disabled:
 				_append_solid_box_obstruction(source, shape.shape.size, global_transform.affine_inverse() * shape.global_transform)
 	for leaf in gate_layers: leaf.collision_layer = gate_layers[leaf]
-	if road_body: road_body.collision_layer = 1
 	if gradual: await _pause()
 	await _append_halo(source, bounds, gradual)
 	_append_neighbour_obstacles(source, nav.geometry_collision_mask)
@@ -515,7 +464,7 @@ func _build_navigation(gradual: bool = false) -> void:
 			_append_box_faces(source, Vector3(0.7, tree.height, 0.7), Transform3D(Basis.IDENTITY, tree.point + Vector3.UP * tree.height * 0.5))
 	# Mountain roads can rise above the old fixed 150m ceiling. Derive only
 	# the vertical bake extent from the complete collision/halo/obstacle source.
-	# Shared voxel-aligned heights keep neighbouring bands on the same lattice.
+	# Shared voxel-aligned heights keep neighbouring tiles on the same lattice.
 	var source_bounds := source.get_bounds()
 	var vertical_padding := maxf(nav.agent_height, SlenderSpeakerSpawns.HEIGHT) + nav.agent_max_climb + nav.cell_height * 2.0
 	var bottom := floorf((source_bounds.position.y - vertical_padding) / nav.cell_height) * nav.cell_height
@@ -540,39 +489,42 @@ func _build_navigation(gradual: bool = false) -> void:
 	_navigation_indices = source.get_indices()
 	_bake_navigation(nav, giant_nav, source)
 
-func _append_water_obstacles(source: NavigationMeshSourceGeometryData3D) -> void:
-	if layout.square: return
-	TerrainCrossings.navigation_obstacles(field, band, source)
-	field.features.navigation_obstacles(band, source)
-
 func _seam_trees(neighbour: Vector2i) -> Array[Dictionary]:
-	return ForestScenery.trees(field, neighbour.y)
+	return field.trees(neighbour)
+
+func _append_water_obstacles(source: NavigationMeshSourceGeometryData3D) -> void:
+	for deck in _decks: OpenCrossings.add_navigation(source, deck.road, deck.span)
+	for span in _deep_spans:
+		var a := span.position
+		var b := span.end
+		var outline := PackedVector3Array([Vector3(a.x, 0, a.y), Vector3(b.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(a.x, 0, b.y)])
+		source.add_projected_obstruction(outline, WorldField.RIVER_LEVEL - 8.0, 8.1, false)
+	for pond: Dictionary in field.details(key).get("ponds", []):
+		source.add_projected_obstruction(WorldFeatures.pond_outline(pond, 0), pond.level - 8.0, 10.0, false)
 
 func _bake_bounds(bounds: Rect2, mesh: NavigationMesh, bottom: float, top: float) -> AABB:
 	# Snap both ends independently. The giant voxel size does not divide 150 m.
 	var margin := mesh.border_size
 	var south := snappedf(bounds.position.y, mesh.cell_size) - margin
 	var north := snappedf(bounds.end.y, mesh.cell_size) + margin
-	var west := snappedf(bounds.position.x, mesh.cell_size) - margin if layout.square else bounds.position.x
-	var east := snappedf(bounds.end.x, mesh.cell_size) + margin if layout.square else bounds.end.x
+	var west := snappedf(bounds.position.x, mesh.cell_size) - margin
+	var east := snappedf(bounds.end.x, mesh.cell_size) + margin
 	return AABB(Vector3(west, bottom, south), Vector3(east - west, top - bottom, north - south))
 
 func _append_halo(source: NavigationMeshSourceGeometryData3D, bounds: Rect2, gradual: bool) -> void:
 	# One ring of shared terrain triangles includes corners and preserves the
-	# diagonal of the rendered mesh. Highway side boundaries remain closed.
+	# diagonal of the rendered mesh.
 	var lattice := grid
 	var halo := 1
-	if layout.square and grid.refined:
+	if grid.refined:
 		lattice = grid.refined
 		halo = 2
-	var step := lattice.step_z if layout.square else field.profile.terrain_step
+	var step := lattice.step_z
 	var nx := roundi(bounds.size.x / step)
 	var nz := roundi(bounds.size.y / step)
 	var dx := bounds.size.x / nx
-	var strips := [Rect2i(0, -halo, nx, halo), Rect2i(0, nz, nx, halo)]
-	if layout.square:
-		strips.append(Rect2i(-halo, -halo, halo, nz + 2 * halo))
-		strips.append(Rect2i(nx, -halo, halo, nz + 2 * halo))
+	var strips := [Rect2i(0, -halo, nx, halo), Rect2i(0, nz, nx, halo),
+		Rect2i(-halo, -halo, halo, nz + 2 * halo), Rect2i(nx, -halo, halo, nz + 2 * halo)]
 	var faces := PackedVector3Array()
 	for strip: Rect2i in strips:
 		var previous := PackedVector3Array()
@@ -581,15 +533,11 @@ func _append_halo(source: NavigationMeshSourceGeometryData3D, bounds: Rect2, gra
 			for i in range(strip.position.x, strip.end.x + 1):
 				var x := bounds.position.x + i * dx
 				var z := bounds.end.y - j * step
-				var height := lattice.heights[(j + halo) * lattice.columns + i + halo] if layout.square else field.height_at(x, z)
-				row.append(Vector3(x, height, z))
+				row.append(Vector3(x, lattice.heights[(j + halo) * lattice.columns + i + halo], z))
 				if gradual and i % 32 == 0 and slice_exhausted(): await _pause()
 			if not previous.is_empty():
 				for i in strip.size.x:
-					if layout.square:
-						faces.append_array([previous[i], row[i], row[i+1], previous[i], row[i+1], previous[i+1]])
-					else:
-						faces.append_array([previous[i], row[i], previous[i+1], previous[i+1], row[i], row[i+1]])
+					faces.append_array([previous[i], row[i], row[i+1], previous[i], row[i+1], previous[i+1]])
 			previous = row
 	source.add_faces(faces, Transform3D.IDENTITY)
 
@@ -605,18 +553,22 @@ func _bake_navigation(nav: NavigationMesh, giant_nav: NavigationMesh, source: Na
 func _append_neighbour_obstacles(source: NavigationMeshSourceGeometryData3D, mask: int) -> void:
 	# Query the shared plan, not loaded neighbours: bake order must not change
 	# walls at a seam. Physical segments still have exactly one owning chunk.
-	for site in field.sites_at_tile(key):
-		if layout.square:
-			if layout.at(site.building.origin, field.profile) == key: continue
-			if key not in layout.covering(site.bounds.grow(5.0), field.profile): continue
-		elif floori(float(site.s) / 150.0) == band: continue
-		if site.has("bounds") and (site.bounds.position.z > -band * 150.0 + 5 or site.bounds.end.z < -(band + 1) * 150.0 - 5): continue
+	for site in _neighbour_obstacle_sites():
 		# Read exterior collision without registering a second POI.
 		var model := POIConfig.instantiate_site(site, false)
 		if model == null: continue
 		if model.has_method("_ready"): model._ready()
 		_append_site_collision(source, model, site.building, mask)
 		model.free()
+
+## Sites owned by another tile whose exterior reaches into this tile's bake.
+func _neighbour_obstacle_sites() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for site in field.sites_at_tile(key):
+		if layout.at(site.building.origin, field.profile) == key: continue
+		if key not in layout.covering(site.bounds.grow(5.0), field.profile): continue
+		result.append(site)
+	return result
 
 func _append_site_collision(source: NavigationMeshSourceGeometryData3D, node: Node, pose: Transform3D, mask: int) -> void:
 	if node.get_meta("navigation_movable", false): return
@@ -633,8 +585,8 @@ func _append_site_collision(source: NavigationMeshSourceGeometryData3D, node: No
 		_append_site_collision(source, child, pose * child.transform if child is Node3D else pose, mask)
 
 func _append_seam_faces(source: NavigationMeshSourceGeometryData3D, faces: PackedVector3Array, pose: Transform3D) -> void:
-	var north := -band * field.profile.chunk_length + 5.0
-	var south := -(band + 1) * field.profile.chunk_length - 5.0
+	var north := -key.y * field.profile.chunk_length + 5.0
+	var south := -(key.y + 1) * field.profile.chunk_length - 5.0
 	var retained := PackedVector3Array()
 	for index in range(0, faces.size(), 3):
 		var a := pose * faces[index]
@@ -729,24 +681,7 @@ func activate_deferred_actors(spawn_new: bool) -> void:
 	if not actors_deferred: return
 	actors_deferred = false
 	set_meta("skip_actors", not spawn_new)
-	_spawn_actors()
 	_spawn_road_monsters()
-
-func _spawn_actors() -> void:
-	if actors_deferred: return
-	var container := WorldEntities.get_container(self)
-	if container == null:
-		container = self
-	for site in sites:
-		if site.kind in ["walk_in", "entrance"] or get_meta("skip_actors", false):
-			continue
-		var loot := field.loot_plan(int(site.index))
-		for i in range(loot.size()):
-			var prop: Item = load(loot[i]).instantiate()
-			var point: Vector3 = site.building * Vector3(-2.0 + i * 2.0, 0, 4.5)
-			point.y = field.height_at(point.x, point.z) + 0.8
-			prop.position = point
-			container.add_child(prop)
 
 func _spawn_road_monsters() -> void:
 	# The shared once-only latch also owns loose barrels. They must not be
@@ -768,7 +703,38 @@ func _spawn_road_monsters() -> void:
 	for index in range(barrels.size()):
 		var placement: Dictionary = barrels[index]
 		var barrel: Item = load(placement.scene).instantiate()
-		var fallback := "road:%d:%d:%d:barrel:%d" % [field.profile.generation_version, field.world_seed, band, index]
-		barrel.restore_item_state({"id": placement.get("id", fallback)})
+		barrel.restore_item_state({"id": placement.id})
 		container.add_child(barrel)
 		barrel.global_transform = placement.transform
+
+## The terrain itself clips the waterline. Own only interior cells, but include
+## the one-cell halo in both navigation layers' deep-water exclusion spans.
+static func _river(lattice: TerrainGrid, spans: Array[Rect2]) -> Array:
+	var level := WorldField.RIVER_LEVEL
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wet := false
+	var stride := lattice.columns
+	var h := lattice.heights
+	for j in lattice.rows - 1:
+		var start := -1
+		var z := lattice.z0 - j * lattice.step_z
+		for i in stride - 1:
+			var a := j * stride + i
+			var b := a + stride
+			var lowest := minf(minf(h[a], h[a+1]), minf(h[b], h[b+1]))
+			var deep := lowest < level - WorldField.FORD_DEPTH
+			if deep and start < 0: start = i
+			if start >= 0 and (not deep or i == stride - 2):
+				var end := i + 1 if deep else i
+				spans.append(Rect2(lattice.x0 + start * lattice.step_x, z - lattice.step_z,
+					(end - start) * lattice.step_x, lattice.step_z))
+				start = -1
+			if lowest >= level or i == 0 or i == stride - 2 or j == 0 or j == lattice.rows - 2: continue
+			wet = true
+			for k in [a, b, b+1, a, b+1, a+1]:
+				var x := lattice.x0 + (i if k == a or k == b else i + 1) * lattice.step_x
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(x * 0.04, clampf(level - h[k], 0, 0.5)))
+				st.add_vertex(Vector3(x, level, z if k < b else z - lattice.step_z))
+	return st.commit_to_arrays() if wet else []

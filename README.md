@@ -33,8 +33,6 @@ uv run scripts/agent/launch-godot.py -- res://world/cheat_test_world.tscn
 
 The default renderer is Forward+/Vulkan. If the GPU does not support it, add `--rendering-method gl_compatibility --rendering-driver opengl3` to fall back from volumetric fog to distance fog. See the [playground guide](docs/guides/playgrounds.md) for launch commands and shortcuts.
 
-Run `uv run scripts/promo-capture.py` for the [promo recording tool](docs/guides/promo-capture.md). Press F2 to select and stage a shot.
-
 ## Development tools
 
 Use `uv run <script.py>` with Python 3.11 or newer. Run `uv python install 3.12` if uv needs an interpreter. Scripts that need packages declare them inline, and uv caches their environments outside the checkout. If application control blocks a generated launcher, use an approved local Python with the declared packages already installed. Run `uv run --python '<approved Python path>' python <script.py>`.
@@ -56,7 +54,7 @@ Run `uv run scripts/agent/probe-codex-hooks.py` to create an isolated folder und
 
 ## How to play
 
-A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the highway, stop at buildings for supplies, feed items into the recycler for materials, and use the tablet’s Crafting page to make fuel and parts.
+A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the tablet’s Crafting page to make fuel and parts.
 
 Press B to start the engine, C to select first gear, Space to release the parking brake, and W to accelerate. Leaving the seat leaves the engine and parking brake as set.
 

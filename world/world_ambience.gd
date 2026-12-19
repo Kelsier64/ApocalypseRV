@@ -192,7 +192,7 @@ static func _forest_at(field: WorldField, at: Vector3) -> float:
 	if field == null: return 0.0
 	var chance := 0.0
 	for offset in [Vector2.ZERO, Vector2(FOREST_RADIUS, 0), Vector2(-FOREST_RADIUS, 0), Vector2(0, FOREST_RADIUS), Vector2(0, -FOREST_RADIUS)]:
-		chance += field.landforms.flora_weights(at.x + offset.x, at.z + offset.y).x
+		chance += field.tree_chance(Vector2(at.x + offset.x, at.z + offset.y))
 	return smoothstep(FOREST_SPARSE, FOREST_FULL, chance / 5.0 * field.profile.decoration_density)
 
 

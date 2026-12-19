@@ -1,5 +1,5 @@
 extends Node3D
-## Begin on foot beside a parked RV at the first actual station for this seed.
+## Begin on foot beside a parked RV at the nearest seeded Mile End station.
 var site: Dictionary
 var world_seed := 25
 
@@ -7,20 +7,14 @@ func _enter_tree() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): world_seed = arg.trim_prefix("--seed=").to_int()
 	var field := WorldField.new(world_seed)
-	for index in range(2, 600, 3):
-		for candidate in field.sites_near_z(-index * field.profile.stop_spacing, 200):
-			if candidate.definition_id == "mile_end":
-				site = candidate
-				break
-		if not site.is_empty(): break
+	site = preload("res://tests/support/open_sites.gd").by_definition(field, "mile_end", 0, 30)
 	if site.is_empty():
 		push_error("No Mile End station found for seed %d" % world_seed)
 		get_tree().quit(1)
 		return
-	var band := floori(float(site.s) / field.profile.chunk_length)
 	$WorldGenerator.world_seed = world_seed
 	$WorldGenerator.profile = field.profile
-	$WorldGenerator.restore_keys.assign(ChunkLayout.highway(range(band - 1, band + 2)))
+	$WorldGenerator.restore_keys.assign(ChunkLayout.new().covering(site.bounds, field.profile, 1))
 	$Player.transform = site.building * Transform3D(Basis(Vector3.UP, 0.25), Vector3(4, 0.25, 13))
 	$NewRv/Chassis.transform = site.building * Transform3D(Basis(Vector3.UP, PI/2), Vector3(12, 1.65, 14))
 

@@ -12,7 +12,7 @@ var rv: Chassis
 var player: CharacterBody3D
 var coverage := CoverageDial.new()
 var field: WorldField
-var road_s := 520.0
+var road_frame: Transform3D
 var speaker: DispatchSpeaker
 
 func _ready() -> void:
@@ -22,13 +22,14 @@ func _ready() -> void:
 	generator.world_seed = 42
 	generator.profile = WorldProfile.new()
 	field = WorldField.new(generator.world_seed, generator.profile)
+	road_frame = preload("res://tests/support/open_road_probe.gd").frame(field, RoutePressureState.FOREST_START + 40.0)
 	coverage.name = "DeviationPressure"
 	world.add_child(coverage)
 	world.get_node("NewRv").transform = Transform3D.IDENTITY
 	rv = world.get_node("NewRv/Chassis")
 	player = world.get_node("Player")
 	speaker = rv.get_node("DispatchSpeaker")
-	rv.transform = _pose(road_s, 0)
+	rv.transform = _pose(0.0, 0)
 	player.position = rv.position + Vector3.UP * 2.0
 	add_child(world)
 	await world.wait_for_play()
@@ -46,27 +47,30 @@ func _ready() -> void:
 	controls.slider("Signal override", 0.0, 1.0, 0.01, 1.0, func(s: float): coverage.override_strength = s)
 	controls.button("Use route coverage", func(): coverage.override_strength = -1.0)
 	controls.readout("Reception", func(): return "%s  %.0f%%" % [speaker.get_status(), speaker.strength * 100] if is_instance_valid(speaker) else "Removed")
-	controls.buttons([["Road", _park.bind(road_s, 0.0)],
-		["Forest edge", _park.bind(road_s, (RoutePressureState.FOREST_SAFE + RoutePressureState.FOREST_START) * 0.5)],
-		["Deep forest", _park.bind(road_s, RoutePressureState.FOREST_START + 15.0)],
-		["Backtrack", _park.bind(road_s - RoutePressureState.BACKTRACK_START - 10.0, 0.0)]])
+	controls.buttons([["Road", _park.bind(0.0, 0.0)],
+		["Forest edge", _park.bind(0.0, (RoutePressureState.FOREST_SAFE + RoutePressureState.FOREST_START) * 0.5)],
+		["Deep forest", _park.bind(0.0, RoutePressureState.FOREST_START + 15.0)],
+		["Backtrack", _park.bind(-RoutePressureState.BACKTRACK_START - 10.0, 0.0)]])
 	controls.buttons([["Drain battery", _battery.bind(false)], ["Refill battery", _battery.bind(true)]])
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	print("DISPATCH_PLAYGROUND_READY seated=", is_instance_valid(rv.get_node("DriverSeat").current_driver))
 	if "--capture" in OS.get_cmdline_user_args():
 		await _capture()
 
-func _pose(progress: float, offset: float) -> Transform3D:
-	var frame := field.road_frame(progress)
+## `along` metres from the seeded road frame; negative values head toward the
+## origin, which is backtracking in the open world.
+func _pose(along: float, offset: float) -> Transform3D:
+	var homeward := signf(road_frame.basis.z.dot(Vector3(road_frame.origin.x, 0, road_frame.origin.z)))
+	var frame := road_frame.translated(road_frame.basis.z * homeward * -along)
 	if offset > 0:
 		var query := field.road_query(frame.origin.x, frame.origin.z)
 		frame.origin += frame.basis.x * (offset + float(query.width) * 0.5)
 	frame.origin.y = field.height_at(frame.origin.x, frame.origin.z) + 1.25
 	return frame
 
-func _park(progress: float, offset: float) -> void:
+func _park(along: float, offset: float) -> void:
 	coverage.override_strength = -1.0
-	var pose := _pose(progress, offset)
+	var pose := _pose(along, offset)
 	rv.global_transform = pose
 	rv.linear_velocity = Vector3.ZERO
 	rv.angular_velocity = Vector3.ZERO

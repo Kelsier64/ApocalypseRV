@@ -1,4 +1,4 @@
-"""Measure the seed-42 route, F9 and open terrain loads in fresh processes."""
+"""Measure the seed-42 road drive, F9 and open terrain loads in fresh processes."""
 
 import argparse
 from datetime import datetime
@@ -12,7 +12,7 @@ import sys
 
 from agent.tooling import ROOT, git, godot_console, require_tool, utf8_console
 
-STATIONS = (675, 60075, 180075)
+TARGETS = ("near", "seam", "far")
 F9_SCRIPT = "scripts/benchmark_worldgen_f9.gd"
 OPEN_SCRIPT = "scripts/benchmark_open_world.gd"
 
@@ -72,14 +72,14 @@ def benchmark(options):
             trials.append({"trial": name, "metrics": metric})
             groups.setdefault("route", []).append(metric)
         if options.mode in ("all", "f9"):
-            for station in STATIONS:
-                group = f"f9-{station}"
+            for target in TARGETS:
+                group = f"f9-{target}"
                 name = f"{group}-{index}"
-                metric = run_trial(engine, directory, name, F9_SCRIPT, "F9_RESULT", str(station), batch)
+                metric = run_trial(engine, directory, name, F9_SCRIPT, "F9_RESULT", target, batch)
                 trials.append({"trial": name, "metrics": metric})
                 groups.setdefault(group, []).append(metric)
         if options.mode in ("all", "open"):
-            for target in ("near", "seam", "far"):
+            for target in TARGETS:
                 group = f"open-{target}"
                 name = f"{group}-{index}"
                 metric = run_trial(engine, directory, name, OPEN_SCRIPT, "OPEN_RESULT", target, batch)

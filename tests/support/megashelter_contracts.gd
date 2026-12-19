@@ -1,26 +1,12 @@
 extends RefCounted
-## Closed exterior plans, shared build ownership and streamed navigation.
+## Closed exterior plans and shared build ownership. Relay placement is in
+## test_open_sites.
 const PLAN = preload("res://world/megashelter/megashelter_plan.gd")
 const KIT = preload("res://world/megashelter/megashelter_kit.gd")
 const WAIT = preload("res://tests/support/test_wait.gd")
 const NAV_SURFACE = preload("res://tests/support/nav_surface_probe.gd")
 
-class NavigationHost extends Node3D:
-	var giant_navigation_map := RID()
-	var field: WorldField
-	var outdoor_sites: Dictionary = {}
-
-class SeamField extends WorldField:
-	var fixture: Dictionary = {}
-
-	func sites_near_z(_z: float, _radius: float = 240.0) -> Array[Dictionary]:
-		return [fixture] if not fixture.is_empty() else []
-
-	func height_at(_x: float, _z: float) -> float:
-		return 0.0
-
 static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
-	_check_generation(check)
 	var ground_kinds := {}
 	var wall_variants := {}
 	var repair_geometry := {}
@@ -43,45 +29,6 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 	_check_seed_diversity(check)
 	_check_custom_heights(check)
 	for seed_value in range(8): _check_build(PLAN.generate(seed_value),check)
-	await _check_streaming_navigation(tree,world,PLAN.generate(0),check)
-
-static func _check_generation(check: Callable) -> void:
-	var accepted := 0
-	var ids := {}
-	for seed_value in [6, 42, 913, 2026]:
-		var field := WorldField.new(seed_value)
-		var reverse := WorldField.new(seed_value)
-		for row in range(37, 1, -1): reverse.megashelter_site(row)
-		check.call(field.megashelter_site(0).is_empty(), "Megashelters stay outside the opening area")
-		for row in range(2, 38):
-			var site := field.megashelter_site(row)
-			check.call(site == reverse.megashelter_site(row), "Megashelter placement survives reversed query order: %d/%d" % [seed_value, row])
-			if site.is_empty(): continue
-			accepted += 1
-			check.call(not ids.has(site.id), "Megashelters retain unique stable identities")
-			ids[site.id] = true
-			var envelope: AABB = site.building * (site.local_site_bounds as AABB).grow(20.0)
-			check.call(envelope.position.x >= -440.0 and envelope.end.x <= 440.0 and envelope.position.z >= -(row + 1) * 300.0 and envelope.end.z <= -row * 300.0, "Large-building terrain blend fits its row and terrain strip")
-			var band := floori(float(site.s) / field.profile.chunk_length)
-			var occurrences := 0
-			for neighbour in range(band - 1, band + 2):
-				for found: Dictionary in field.stops_in_band(neighbour):
-					if found.id == site.id:
-						occurrences += 1
-						check.call(neighbour == band, "Megashelter belongs to the chunk containing its root")
-			check.call(occurrences == 1, "Megashelter has exactly one streamed owner")
-			for other: Dictionary in field.sites_near_z(-float(site.s)):
-				if other.id == site.id: continue
-				var local_bounds: AABB = other.get("local_site_bounds", POIConfig.definition_for_site(other).site_bounds)
-				var bounds: AABB = other.building * local_bounds.grow(20.0)
-				check.call(not OffroadSites._intersects_xz(envelope, bounds), "Megashelter terrain blend avoids existing sites")
-			var surface := field.surface(site.building.origin.x, site.building.origin.z)
-			check.call(surface.reserved and absf(float(surface.height) - site.building.origin.y) < 0.12, "Generated megashelter remains grounded on its reserved pad")
-	# Four fixed seeds over 72 chunks each: measure accepted sites, including
-	# terrain rejection, rather than asserting the candidate probability.
-	var spacing := 288.0 / maxi(1, accepted)
-	check.call(spacing >= 3.0 and spacing <= 5.0, "Sampled megashelter density stays near one per 3-5 chunks: %.2f" % spacing)
-	print("MEGASHELTER_DENSITY chunks=288 accepted=", accepted, " mean_chunks=", spacing)
 
 static func _check_plan(plan: Dictionary, seed_value: int, check: Callable) -> void:
 	var label := "Megashelter seed %d: " % seed_value
@@ -481,7 +428,7 @@ static func _check_appearance_metadata(plan: Dictionary, building: Node3D, check
 
 static func _site(plan: Dictionary) -> Dictionary:
 	var pose := Transform3D(Basis.IDENTITY, Vector3(0, 0, -150))
-	return {"index": 1, "id": "v19:42:offroad:fixture", "s": 150.0, "building": pose, "frame": pose,
+	return {"index": 1, "id": "region:0,0:relay:fixture", "building": pose,
 		"bounds": pose * (plan.site_bounds as AABB), "placement": "off_road", "definition_id": "modular_megashelter",
 		"kind": "entrance", "title": "Abandoned Megashelter", "seed": plan.seed, "walls": [], "exterior_plan": plan}
 
@@ -535,85 +482,6 @@ static func _connected_ground_footprint(volumes: Array) -> bool:
 			var touch_z := absf(current.end.z - other.position.z) < 0.01 or absf(other.end.z - current.position.z) < 0.01
 			if (touch_x and overlap_z > 0.01) or (touch_z and overlap_x > 0.01): reached.append(index)
 	return reached.size() == volumes.size()
-
-static func _check_streaming_navigation(tree: SceneTree, world: Node3D, plan: Dictionary, check: Callable) -> void:
-	# A controlled level fixture isolates both production navigation branches:
-	# band 1 owns the actual POI; band 0 imports its collision from the plan.
-	# Ground, forest RNG and bridge geometry have their own existing fixtures.
-	var settings := WorldProfile.new()
-	settings.terrain_half_width = 60.0
-	var field := SeamField.new(42, settings)
-	field.fixture = _site(plan)
-	for band in range(-1, 3): field.forest_cache[band] = [] as Array[Dictionary]
-	var host := NavigationHost.new()
-	host.giant_navigation_map = world.giant_navigation_map
-	host.field = field
-	host.set_meta("entity_domain", true)
-	world.add_child(host)
-	var chunks: Array[ChunkGenerator] = []
-	var owners := 0
-	for band: int in [0, 1]:
-		var chunk := ChunkGenerator.new()
-		chunk.field = field
-		chunk.band = band
-		chunk.sites = field.stops_in_band(band)
-		chunk.set_meta("skip_actors", true)
-		host.add_child(chunk)
-		chunks.append(chunk)
-		_add_floor(chunk, band)
-		var road := Node3D.new()
-		road.name = "Road"
-		road.add_child(StaticBody3D.new())
-		chunk.add_child(road)
-		for site: Dictionary in chunk.sites:
-			var exterior := chunk._build_site(site, POISpawner.new(), false)
-			check.call(exterior.get_node("Visuals").get_child_count() == 0 and _collision_snapshot(exterior).size() == plan.collision_boxes.size(), "Sliced megashelter starts with complete collision before building any visual mesh")
-			var collision_before := _collision_snapshot(exterior)
-			var first_frame := Engine.get_process_frames()
-			chunk._slice_start = Time.get_ticks_usec() - ChunkGenerator.SLICE_BUDGET_USEC
-			await exterior.build_visuals_gradual(chunk)
-			var immediate := POIConfig.instantiate_site(site, true)
-			check.call(Engine.get_process_frames() > first_frame and _visual_snapshot(exterior) == _visual_snapshot(immediate), "Sliced megashelter yields a frame and preserves every immediate mesh array, transform and material kind")
-			check.call(collision_before == _collision_snapshot(exterior) and collision_before == _collision_snapshot(immediate), "Sliced visual construction preserves the complete immediate collision plan")
-			immediate.free()
-			owners += 1
-		await chunk._build_navigation(false)
-	check.call(owners == 1, "Megashelter crossing the seam has exactly one owning chunk")
-	WalkInSites.activate(host, field.fixture, chunks[1])
-	var actors := WorldEntities.get_container(host)
-	check.call(actors.get_child_count() == 0 and host.outdoor_sites[field.fixture.id].content_version == plan.version, "First exterior visit records versioned ownership without spawning loot or enemies")
-	WalkInSites.deactivate(host, field.fixture)
-	WalkInSites.activate(host, field.fixture, chunks[1])
-	check.call(actors.get_child_count() == 0 and host.outdoor_sites[field.fixture.id].loaded, "Exterior revisit restores an empty actor state without generating content")
-	if not await WAIT.navigation_ready(tree, chunks):
-		check.call(false, "Megashelter seam publishes ordinary and giant navigation")
-	else:
-		for giant: bool in [false, true]:
-			var label := "Giant" if giant else "Ordinary"
-			var map: RID = host.giant_navigation_map if giant else chunks[0].navigation.get_navigation_map()
-			var start := Vector3(-45, 0, -150)
-			var finish := Vector3(45, 0, -150)
-			var path := NavigationServer3D.map_get_path(map, start, finish, true)
-			var connected := path.size() >= 2 and path[0].distance_to(start) < 1.0 and path[-1].distance_to(finish) < 1.0
-			check.call(connected, label + " navigation detours around the closed megashelter across both streamed bands")
-			if connected:
-				var clear := true
-				for index in range(1, path.size()):
-					for step in range(21):
-						var point: Vector3 = path[index - 1].lerp(path[index], step / 20.0) - field.fixture.building.origin
-						for box: AABB in plan.volumes:
-							clear = clear and not box.grow(-0.05).has_point(point)
-				check.call(clear, label + " path contains no segment through a closed structural mass")
-			var interior_clear := true
-			for volume: AABB in plan.volumes:
-				# Probe actual occupied wings; the footprint's center may be a
-				# courtyard whose ground must remain available to navigation.
-				var interior_point: Vector3 = field.fixture.building * Vector3(volume.get_center().x, 0, volume.get_center().z)
-				var interior := NAV_SURFACE.point_at(chunks, interior_point, giant)
-				interior_clear = interior_clear and (not interior.is_finite() or absf(interior.y) > 2.0)
-			check.call(interior_clear, label + " neither owner nor neighbouring bake leaves navigable ground inside the megashelter")
-	host.queue_free()
-	await tree.process_frame
 
 static func _add_floor(chunk: ChunkGenerator, band: int) -> void:
 	var body := StaticBody3D.new()

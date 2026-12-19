@@ -200,18 +200,17 @@ class_name WorldAtmosphereProfile
 @export var rain_sun_disk_dimming := 0.95
 
 @export_group("Local Mist Volumes")
-@export var mist_rows := 3
-@export var mist_columns := 2
-@export var mist_road_offset := 28.0
-@export var mist_column_spacing := 52.0
-@export var mist_position_jitter := 5.0
+## Candidate puffs per tile side. Each candidate is dropped on reserved
+## ground, roads and site lots, or becomes a river puff over water.
+@export_range(1, 4) var mist_grid := 2
+@export var mist_position_jitter := 9.0
 @export var mist_road_clearance := 12.0
+## Puffs within this distance of a road use the near size.
+@export var mist_near_road := 60.0
 @export var mist_near_size := Vector3(70, 16, 78)
 @export var mist_far_size := Vector3(100, 20, 100)
 @export var mist_height_probe := 16.0
 @export var mist_ground_offset := 4.0
-@export var mist_river_search := 90.0
-@export var mist_river_laterals := PackedFloat64Array([-100.0, 0.0, 100.0])
 @export var mist_river_offset := 3.0
 @export var mist_river_size := Vector3(160, 18, 90)
 @export var mist_court_clearance := 4.0

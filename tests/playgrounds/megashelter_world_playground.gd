@@ -1,5 +1,6 @@
 extends "res://tests/playgrounds/megashelter_playground.gd"
-## Actual scheduled site, production terrain, navigation and streaming.
+## Actual seeded relay site, production terrain, navigation and streaming.
+## --relay=N picks the Nth nearest Megashelter to the opening (0 = nearest).
 var site: Dictionary
 var play_ready := false
 
@@ -10,30 +11,26 @@ func _enter_tree() -> void:
 		remove_child(node)
 		node.free()
 	var world_seed := 42
-	var row := 1
-	var column := -1
+	var relay := 0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--world-seed="): world_seed = arg.trim_prefix("--world-seed=").to_int()
-		if arg.begins_with("--row="): row = arg.trim_prefix("--row=").to_int()
-		if arg.begins_with("--column="): column = arg.trim_prefix("--column=").to_int()
+		if arg.begins_with("--relay="): relay = arg.trim_prefix("--relay=").to_int()
 	var profile: WorldProfile = $WorldGenerator.profile.duplicate()
-	profile.chunks_ahead = 1
-	profile.chunks_behind = 1
+	profile.stream_radius = 1
 	var field := WorldField.new(world_seed, profile)
-	site = field.megashelter_site(row) if column == -1 else field.offroad_site(row, column)
+	site = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", relay, 30)
 	if site.is_empty() or site.definition_id != "modular_megashelter":
-		push_error("Requested cell does not contain a scheduled megashelter")
+		push_error("No seeded Megashelter found near the opening")
 		get_tree().quit(1)
 		return
-	plan = site.exterior_plan
+	plan = site.get("exterior_plan", MegashelterPlan.generate(int(site.seed)))
 	seed_value = plan.seed
 	$WorldGenerator.world_seed = world_seed
 	$WorldGenerator.profile = profile
 	$Player.transform = site.building * Transform3D(Basis.IDENTITY, plan.access_point + Vector3(7, 0.5, 3))
 	$NewRv.transform = site.building * Transform3D(Basis.IDENTITY, Vector3(plan.access_point.x, 1.8, float(plan.depth) * 0.5 + 19))
-	var band := floori(float(site.s) / profile.chunk_length)
-	var player_band := floori(-$Player.position.z / profile.chunk_length)
-	$WorldGenerator.restore_keys.assign(ChunkLayout.highway(range(mini(band, player_band) - 1, maxi(band, player_band) + 2)))
+	var reach: AABB = site.bounds.expand($Player.position)
+	$WorldGenerator.restore_keys.assign(ChunkLayout.new().covering(reach, profile, 1))
 	get_tree().node_added.connect(_freeze_enemy)
 
 func _ready() -> void:

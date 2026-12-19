@@ -21,6 +21,9 @@
 
 [ext_resource type="PackedScene" path="res://equipment/side_door_ladder.tscn" id="side_ladder"]
 [ext_resource type="PackedScene" path="res://equipment/roof_ladder.tscn" id="roof_ladder"]
+[ext_resource type="PackedScene" path="res://equipment/survey_antenna.tscn" id="survey_antenna"]
+[ext_resource type="PackedScene" path="res://props/survey_tablet.tscn" id="survey_tablet"]
+[ext_resource type="PackedScene" path="res://rv/visuals/survey_bracket.tscn" id="survey_bracket"]
 
 [node name="NewRv" type="Node3D" unique_id=2120729524]
 
@@ -140,5 +143,21 @@ collision_mask = 0
 position = Vector3(-1.638, 0.5, 0)
 rotation_degrees = Vector3(0, 90, 0)
 initial_support = NodePath("../LeftMiddle")
+freeze = true
+collision_mask = 0
+
+[node name="SurveyAntenna" parent="Chassis" instance=ExtResource("survey_antenna")]
+position = Vector3(0, 2.7005738, 2.8)
+initial_support = NodePath("../RoofRear")
+freeze = true
+collision_mask = 0
+
+[node name="SurveyBracket" parent="Chassis/DriverSeat" instance=ExtResource("survey_bracket")]
+
+[node name="DashTablet" parent="Chassis" instance=ExtResource("survey_tablet")]
+position = Vector3(0.098, 1.73205, -4.775)
+rotation_degrees = Vector3(-12, -22, 2)
+initial_support = NodePath("../DriverSeat")
+preset_antenna = NodePath("../SurveyAntenna")
 freeze = true
 collision_mask = 0

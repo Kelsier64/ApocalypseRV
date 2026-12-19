@@ -28,7 +28,7 @@ func run() -> void:
 	quit(int(not failures.is_empty()))
 
 func _inspect(stage: Node3D, tag: String) -> void:
-	var field: OpenWorldField = stage.stream.field
+	var field: WorldField = stage.stream.field
 	var p: Vector2 = stage.destination
 	var q := field.road_query(p.x, p.y)
 	var space := stage.get_world_3d().direct_space_state
@@ -59,18 +59,18 @@ func _inspect(stage: Node3D, tag: String) -> void:
 						check(false, tag + " missing collision " + str(at))
 						continue
 					peak = maxf(peak, absf(hit.position.y - at.y))
-					depth = maxf(depth, OpenWorldField.RIVER_LEVEL - hit.position.y)
+					depth = maxf(depth, WorldField.RIVER_LEVEL - hit.position.y)
 					var query := field.road_query(at.x, at.z)
 					var expected := [FootstepSurface.Kind.ASPHALT, FootstepSurface.Kind.GRAVEL, FootstepSurface.Kind.DIRT]
 					check(OpenRoad.contact(query, hit.position.y) != OpenRoad.Contact.NONE, tag + " material")
 					check(FootstepSurface.classify(hit.collider, hit.position) == expected[road.kind], tag + " footstep")
 			print("CROSS ",tag," peak=",peak," depth=",depth)
 			check(peak < 0.25, tag + " profile")
-			if tag == "Ford": check(depth > 0 and depth <= OpenWorldField.FORD_DEPTH, "Shallow wet ford")
+			if tag == "Ford": check(depth > 0 and depth <= WorldField.FORD_DEPTH, "Shallow wet ford")
 			if span.kind >= OpenRoad.Crossing.CULVERT:
 				var center := road.frame((span.first + span.last) >> 1).origin
 				var ground := field.surface(center.x, center.z)
-				check(ground.height < OpenWorldField.RIVER_LEVEL and OpenRoad.contact(field.road_query(center.x, center.z), ground.height) == OpenRoad.Contact.NONE, "River below " + tag)
+				check(ground.height < WorldField.RIVER_LEVEL and OpenRoad.contact(field.road_query(center.x, center.z), ground.height) == OpenRoad.Contact.NONE, "River below " + tag)
 			await _walk(stage, road, span, tag)
 			return
 	check(false, tag + " missing at bookmark")

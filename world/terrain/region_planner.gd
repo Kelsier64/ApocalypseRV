@@ -49,7 +49,7 @@ class Blend:
 			if roll < 0.0: return kinds[i]
 		return kinds.w
 
-var profile: OpenWorldProfile
+var profile: WorldProfile
 var world_seed: int
 var cache: Dictionary[Vector2i, Region] = {}
 var peak_count := 0
@@ -61,7 +61,7 @@ var _folds := FastNoiseLite.new()
 var _basin := FastNoiseLite.new()
 var _local := FastNoiseLite.new()
 
-func _init(value: int, settings: OpenWorldProfile) -> void:
+func _init(value: int, settings: WorldProfile) -> void:
 	world_seed = value
 	profile = settings
 	_warp.seed = rng(Vector2i.ZERO, "boundary").randi()

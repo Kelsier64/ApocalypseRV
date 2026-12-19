@@ -33,7 +33,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.keycode == KEY_5:
 			camera.current = true
-			camera.global_position = site.road.origin + Vector3.UP * 30
+			camera.global_position = OPEN_SITES.approach(main.get_node("WorldGenerator").field, site, 30.0).origin + Vector3.UP * 30
 			camera.look_at(camera.global_position + clock.sun_direction() * 100)
 			return
 		if event.keycode == KEY_HOME:

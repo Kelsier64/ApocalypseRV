@@ -34,8 +34,7 @@ func run() -> void:
 	var generator: Node = world.get_node("WorldGenerator")
 	generator.profile = generator.profile.duplicate()
 	generator.profile.generation_version = WorldProfile.CURRENT_GENERATION
-	generator.profile.chunks_ahead = 0
-	generator.profile.chunks_behind = 1
+	generator.profile.stream_radius = 1
 	generator.world_seed = 42
 	root.add_child(world)
 	current_scene = world

@@ -59,7 +59,7 @@ func _rescue(stage: Node3D) -> void:
 	if target == null: return
 	var trunk := target.get_parent() as ForestTrunks
 	var tree := winch._point(target)
-	var field: OpenWorldField = stage.stream.field
+	var field: WorldField = stage.stream.field
 	check(field.tiles.at(start, field.profile) != field.tiles.at(tree, field.profile), "Anchor belongs to a neighbouring tile")
 	rv.set_gear(1)
 	rv.set_handbrake(false)

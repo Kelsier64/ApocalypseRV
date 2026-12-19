@@ -1,6 +1,6 @@
 extends RefCounted
 class_name TerrainGrid
-## One band's sampled surface on its render grid. Detail placement reads height,
+## One tile's sampled surface on its render grid. Detail placement reads height,
 ## slope and exclusions from here instead of re-querying the analytic surface:
 ## it is orders of magnitude cheaper, and props rest on the triangles the player
 ## actually sees rather than a few centimetres above or below them.
@@ -59,23 +59,6 @@ static func from_samples(samples: Array, first_x: float, first_z: float, x_step:
 			if sample.road.has("trace"): grid.edges[index] += 12.0 * (1.0 - sample.road.trace)
 			grid.flags[index] = (RESERVED if sample.reserved else 0) | (OCCUPIED if sample.occupied or water else 0) | (WET if water else 0)
 	return grid
-
-## Samples a band directly, for callers that never built its ground mesh.
-static func for_band(chunk: ChunkGenerator, gradual: bool) -> TerrainGrid:
-	var field := chunk.field
-	var step := field.profile.terrain_step
-	var nx := roundi(field.profile.terrain_half_width * 2.0 / step)
-	var x_step := field.profile.terrain_half_width * 2.0 / nx
-	var nz := roundi(field.profile.chunk_length / step)
-	var north := -chunk.band * field.profile.chunk_length
-	var samples: Array = []
-	for j in range(-1, nz + 2):
-		var row: Array = []
-		for i in range(-1, nx + 2):
-			row.append(field.surface(-field.profile.terrain_half_width + i * x_step, north - j * step))
-			if gradual and i % 32 == 0 and chunk.slice_exhausted(): await chunk._pause()
-		samples.append(row)
-	return from_samples(samples, -field.profile.terrain_half_width - x_step, north + step, x_step, step)
 
 ## Fills the result members for (x, z); false outside the grid.
 func probe(x: float, z: float) -> bool:

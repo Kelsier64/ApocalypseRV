@@ -6,7 +6,7 @@ const Access := PoiDefinition.Access
 const Wait := preload("res://tests/support/test_wait.gd")
 var failures: Array[String] = []
 
-class BadValley extends OpenWorldField:
+class BadValley extends WorldField:
 	func terrain(_p: Vector2) -> Dictionary:
 		return {"valley": 0.0, "height": -7.0, "water_height": RIVER_LEVEL, "clearance": 0.0}
 
@@ -26,7 +26,7 @@ func run() -> void:
 	quit(int(not failures.is_empty()))
 
 func _geometry() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var data := POIConfig.definition(&"maintenance")
 	var axis := Vector2.ONE.normalized()
 	var edge := Vector2(world.regions.profile.region_size * 0.5, 0)
@@ -54,13 +54,23 @@ func _domains() -> void:
 		sample.set(tag, PackedStringArray(["excluded"]))
 		check(not SitePlanner.matches(sample, "Local", "meadow", "temperate"), "Enforce " + tag)
 		sample.set(tag, PackedStringArray())
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var key := Vector2i.ZERO
 	var before := _snapshot(world.locations.plan(key))
-	var choice := POIConfig.definition(&"roadside_camp_2")
+	# Zero the weight of a scavenging definition this region actually picks.
+	var choice: PoiDefinition
+	var ids := before.keys()
+	ids.sort()
+	for id in ids:
+		var picked := POIConfig.definition(StringName(before[id][0]))
+		if picked != null and picked.role == PoiDefinition.Role.SCAVENGE:
+			choice = picked
+			break
+	check(choice != null, "Region 0,0 picks a scavenging definition")
+	if choice == null: return
 	var original := choice.weight
 	choice.weight = 0
-	var changed := OpenWorldField.new(42)
+	var changed := WorldField.new(42)
 	var after := _snapshot(changed.locations.plan(key))
 	choice.weight = original
 	var affected := 0
@@ -68,8 +78,11 @@ func _domains() -> void:
 		if before[id][0] == choice.definition_id:
 			affected += 1
 			check(not after.has(id) or after[id][0] != choice.definition_id, "Exclude zero-weight members")
-		else:
-			check(before[id] == after.get(id), "Changing a weight preserves other rolls")
+		elif after.has(id) and after[id][0] == before[id][0]:
+			check(before[id] == after[id], "A site that keeps its definition keeps its placement and rolls")
+		# Weights only steer the definition pick; content streams follow the slot.
+		if after.has(id):
+			check(before[id].slice(3) == after[id].slice(3), "Changing a weight preserves loot and encounter rolls")
 	check(affected > 0, "Weight fixture exercises a selected member")
 
 func _snapshot(plans: Array[SitePlan]) -> Dictionary:
@@ -80,7 +93,7 @@ func _snapshot(plans: Array[SitePlan]) -> Dictionary:
 	return snapshot
 
 func _distribution() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var seen := {}
 	var definitions := {}
 	var samples := {}
@@ -120,17 +133,17 @@ func _distribution() -> void:
 	keys.reverse()
 	for key: Vector2i in keys:
 		check(_snapshot(world.locations.plan(key)) == samples[key], "Reverse query after eviction")
-	var low := OpenWorldProfile.new()
+	var low := WorldProfile.new()
 	low.connected_density = 0
 	low.wild_density = 0
-	var sparse := OpenWorldField.new(42, low)
+	var sparse := WorldField.new(42, low)
 	for key: Vector2i in keys:
 		for site in sparse.locations.plan(key):
 			check(site.role == Role.ANCHOR or site.id.ends_with(":outpost"), "Zero optional density leaves only mandatory sites")
 	print("SITES regions=", samples.size(), " placed=", placed.size(), " reads=", world.locations.peak_reads, " ring=", world.locations.peak_ring)
 
 func _compass() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var locator := BuildingLocator.new(world.scanner_field())
 	var key := world.regions.relay_key(Vector2i.ZERO)
 	var relay := world.locations.relay(world.regions.plan(key))
@@ -145,7 +158,7 @@ func _compass() -> void:
 	check(BuildingLocator.nearest_site([a, b], point + Vector3.RIGHT * 10).id == b.id, "Stable tie")
 	var across := point + Vector3.RIGHT * world.regions.profile.region_size * 0.7
 	check(locator.nearest(across).get("id") == relay.id, "Unloaded cross-region target")
-	var scan := locator.field as OpenWorldField
+	var scan := locator.field as WorldField
 	for i in SitePlanner.LIMIT + 2:
 		var far := scan.regions.relay_key(Vector2i(0, (i + 1) * scan.regions.profile.relay_group_side))
 		locator.nearest(_center(scan.regions.center(far)), 500)

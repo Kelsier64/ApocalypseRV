@@ -9,7 +9,9 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 	var uses := {}
 	var encounters := {}
 	var fuel_rolls := {}
-	for seed_value: int in [0, 1, 3]:
+	# Sample stations until every furnishing use and outcome has appeared.
+	for seed_value: int in [0, 1, 3, 5, 7, 11, 42, 99173, -61]:
+		if uses.size() == 3 and encounters.size() == 2 and fuel_rolls.size() == 2: break
 		var host := SiteHost.new()
 		host.set_meta("entity_domain", true)
 		host.field = WorldField.new(seed_value)
@@ -111,10 +113,7 @@ static func _check_furniture_fit(check: Callable) -> void:
 
 
 static func _first_station(field: WorldField) -> Dictionary:
-	for index in range(2, 80, 3):
-		for site in field.sites_near_z(-index * field.profile.stop_spacing, 200):
-			if site.definition_id == "mile_end": return site
-	return {}
+	return preload("res://tests/support/open_sites.gd").by_definition(field, "mile_end", 0, 30)
 
 static func _collision_signature(building: Node3D) -> Dictionary:
 	var shapes := {}

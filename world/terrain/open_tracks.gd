@@ -3,7 +3,7 @@ extends RefCounted
 ## stays on its original triangle, including the NW-SE cell diagonal.
 ## This keeps shared edges, stream beds and scenery at their old heights.
 
-static func refine(field: OpenWorldField, rows: Array, grid: TerrainGrid, mesh: SurfaceTool) -> void:
+static func refine(field: WorldField, rows: Array, grid: TerrainGrid, mesh: SurfaceTool) -> void:
 	var active := false
 	for row: Array in rows:
 		for sample: Dictionary in row:
@@ -56,7 +56,7 @@ static func refine(field: OpenWorldField, rows: Array, grid: TerrainGrid, mesh: 
 				fine.z0 - floorf(float(index) / fine.columns) * fine.step_z)
 	_indices(field, grid, mesh, splits, cells)
 
-static func _indices(field: OpenWorldField, grid: TerrainGrid, mesh: SurfaceTool, splits: Dictionary, cells: Dictionary) -> void:
+static func _indices(field: WorldField, grid: TerrainGrid, mesh: SurfaceTool, splits: Dictionary, cells: Dictionary) -> void:
 	var fine := grid.refined
 	var nx := grid.columns - 2
 	var next := nx * (grid.rows - 2)

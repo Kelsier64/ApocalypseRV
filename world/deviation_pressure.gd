@@ -48,7 +48,7 @@ func _physics_process(delta: float) -> void:
 		_sample_timer = 0.1
 		_route_sample = RoutePressureSample.sample(generator.field, player.global_position)
 	if not state.initialized:
-		var origin := float(generator.field.stop(0).s)
+		var origin := 0.0
 		state.initialize(_route_sample.progress if _route_sample.progress_valid else origin, origin)
 	if not _rng_initialized:
 		rng.seed = generator.field.seed_for(0, "deviation_pressure")

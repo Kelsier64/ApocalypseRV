@@ -3,9 +3,10 @@ class_name OpenCrossings
 ## One owner builds the whole span. Every intersecting tile, including the
 ## navigation halo, independently reconstructs the same walkable deck faces.
 const Structure := OpenRoad.Crossing
+const WATER = preload("res://world/terrain/river_water.gdshader")
 const LIP := 0.035
 
-static func build(chunk: OpenWorldChunk, road: OpenRoad, span: Dictionary) -> void:
+static func build(chunk: ChunkGenerator, road: OpenRoad, span: Dictionary) -> void:
 	var bridge: bool = span.kind == Structure.BRIDGE
 	var root := Node3D.new()
 	root.name = "Bridge" if bridge else "BoxCulvert"
@@ -31,7 +32,7 @@ static func build(chunk: OpenWorldChunk, road: OpenRoad, span: Dictionary) -> vo
 					Transform3D(at.basis, at * Vector3(x, 0.66, 0)), "steel")
 	for i: int in [span.first + 1, span.last - 1]:
 		var at := road.frame(i)
-		var height := at.origin.y - OpenWorldField.RIVER_LEVEL + 3.2
+		var height := at.origin.y - WorldField.RIVER_LEVEL + 3.2
 		BridgeBuilder._box(root, "Headwall", Vector3(half*2.0, height, 0.8),
 			Transform3D(at.basis, at.origin - Vector3.UP * (height*0.5 + depth - 0.12)), "concrete", true)
 	if not bridge:
@@ -41,7 +42,7 @@ static func build(chunk: OpenWorldChunk, road: OpenRoad, span: Dictionary) -> vo
 		var cells := ceili((to - from) / 4.5)
 		for i in range(1, cells):
 			var at := road.pose_at(lerpf(from, to, float(i) / cells))
-			var height := at.origin.y - OpenWorldField.RIVER_LEVEL + 3.2
+			var height := at.origin.y - WorldField.RIVER_LEVEL + 3.2
 			BridgeBuilder._box(root, "Web", Vector3(half*2.0, height, 0.48),
 				Transform3D(at.basis, at.origin - Vector3.UP * (height*0.5 + depth - 0.1)), "concrete", true)
 	for i in range(span.first + 4, span.last - 2, 4):
@@ -49,7 +50,7 @@ static func build(chunk: OpenWorldChunk, road: OpenRoad, span: Dictionary) -> vo
 		for side: float in [-1.0, 1.0]:
 			var p := at * Vector3(side * half * 0.56, 0, 0)
 			BridgeBuilder._column(root, "Pier", Transform3D(at.basis, Vector3(p.x, 0, p.z)),
-				OpenWorldField.RIVER_LEVEL - 3.2, p.y - 0.54, 1.1, 1.55)
+				WorldField.RIVER_LEVEL - 3.2, p.y - 0.54, 1.1, 1.55)
 
 	# All tiles must parse identical geometry near a seam. Do not include
 	# rail and curb colliders only in the tile that owns the structure.
@@ -57,7 +58,7 @@ static func build(chunk: OpenWorldChunk, road: OpenRoad, span: Dictionary) -> vo
 		body.set_meta("bridge_deck", true)
 
 ## Carry the same signed edge, paint and rut channels as the ground.
-static func _wearing_surface(chunk: OpenWorldChunk, parent: Node3D, road: OpenRoad, span: Dictionary, width: float) -> void:
+static func _wearing_surface(chunk: ChunkGenerator, parent: Node3D, road: OpenRoad, span: Dictionary, width: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)

@@ -1,48 +1,10 @@
 extends RefCounted
 class_name FeatureBuilder
-## Builds what WorldFeatures planned for one band: pond water, human-trace
-## vignettes, fences and the transmission line. The band that contains a
-## feature's anchor owns all of its nodes.
+## Builds what the region planner placed in one tile: pond water and human-trace
+## vignettes. The tile that contains a feature's anchor owns all of its nodes.
 const WATER = preload("res://world/terrain/river_water.gdshader")
 const WRECK = preload("res://world/starting_shelter/reused_wreck.tscn")
 const TRACTOR_PATH := "res://assets/models/field_tractor/field_tractor.tscn"
-const CONDUCTOR := Color("3a3c3a")
-static func build(chunk: ChunkGenerator, gradual: bool) -> void:
-	var field := chunk.field
-	var features := field.features
-	var count := 0
-	var loose: Array[Dictionary] = []
-	for plan: Dictionary in features.cells_for_band(chunk.band):
-		for pond: Dictionary in plan.ponds:
-			if features.owns(chunk.band, pond.z):
-				_pond(chunk, pond, loose)
-				count += 1
-				if gradual and chunk.slice_exhausted(): await chunk._pause()
-		for track: Dictionary in plan.tracks:
-			var centre: Vector3 = track.centre
-			if not features.owns(chunk.band, centre.z): continue
-			_vignette(chunk, track.content, centre.x, centre.z, track.yaw, track.seed, loose)
-			count += 1
-			if gradual and chunk.slice_exhausted(): await chunk._pause()
-		for pad: Dictionary in plan.pads:
-			if not features.owns(chunk.band, pad.z): continue
-			if pad.type == "pylon": _pylon(chunk, pad, loose)
-			elif pad.type != "reserve": _vignette(chunk, pad.type, pad.x, pad.z, pad.yaw, pad.seed, loose)
-			count += 1
-			if gradual and chunk.slice_exhausted(): await chunk._pause()
-		for fence: Dictionary in plan.fences:
-			if not features.owns(chunk.band, fence.z): continue
-			var pose := Transform3D(Basis.IDENTITY, Vector3(fence.x, field.height_at(fence.x, fence.z), fence.z))
-			var shape := _shape(field, pose)
-			var rng := RandomNumberGenerator.new()
-			rng.seed = fence.seed
-			VignetteKit._fence(shape, rng, Vector3.ZERO, fence.yaw, fence.length)
-			_place(chunk, shape, "Fence", pose, loose)
-			count += 1
-			if gradual and chunk.slice_exhausted(): await chunk._pause()
-	BreakableProps.build(chunk, "FeatureProps", loose)
-	if count > 0: print("FEATURES band=%d built=%d" % [chunk.band, count])
-
 static func build_tile(chunk: ChunkGenerator, plan: Dictionary) -> void:
 	if plan.is_empty(): return
 	var loose: Array[Dictionary] = []
@@ -132,39 +94,3 @@ static func _pond(chunk: ChunkGenerator, pond: Dictionary, loose: Array[Dictiona
 	rng.seed = pond.seed
 	VignetteKit.jetty(shape, rng, float(pond.level))
 	_place(chunk, shape, "Jetty", pose, loose)
-
-static func _pylon(chunk: ChunkGenerator, pad: Dictionary, loose: Array[Dictionary]) -> void:
-	var field := chunk.field
-	var features := field.features
-	var index: int = pad.index
-	var next := features.tower(index + 1)
-	var pose := _tower_pose(pad, next, features.tower(index - 1))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = pad.seed
-	var shape := _shape(field, pose)
-	VignetteKit.compose("pylon", shape, rng)
-	_place(chunk, shape, "Pylon", pose, loose)
-	if next.is_empty(): return
-	var other := _tower_pose(next, features.tower(index + 2), pad)
-	var lines := PropMesh.new()
-	for arm: Vector2 in VignetteKit.ARMS:
-		for side: float in [-1.0, 1.0]:
-			var from := pose * Vector3(side * arm.x, arm.y - 1.1, 0)
-			# Some spans came down long ago; the stub still hangs from the insulator.
-			if rng.randf() < 0.14:
-				lines.wire(from, pose * Vector3(side * arm.x + rng.randf_range(-1.5, 1.5), arm.y - rng.randf_range(7.0, 13.0), -rng.randf_range(2.0, 6.0)), 0.8, 0.14, CONDUCTOR, 5)
-				continue
-			lines.wire(from, other * Vector3(side * arm.x, arm.y - 1.1, 0), rng.randf_range(4.5, 7.5), 0.14, CONDUCTOR, 14)
-	var node := lines.instance(chunk, "PylonLines_%d" % index, Transform3D.IDENTITY) as MeshInstance3D
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-## Cross-arms sit square to the line. Local -Z looks at the next tower, so both
-## ends of a span agree on which arm tip is which.
-static func _tower_pose(pad: Dictionary, next: Dictionary, previous: Dictionary) -> Transform3D:
-	var origin := Vector3(pad.x, pad.y, pad.z)
-	var span := Vector3.ZERO
-	if not next.is_empty(): span = Vector3(float(next.x) - origin.x, 0, float(next.z) - origin.z)
-	elif not previous.is_empty(): span = Vector3(origin.x - float(previous.x), 0, origin.z - float(previous.z))
-	if span.length() < 1.0: return Transform3D(Basis(Vector3.UP, pad.yaw), origin)
-	span = span.normalized()
-	return Transform3D(Basis(Vector3.UP, atan2(-span.x, -span.z)), origin)

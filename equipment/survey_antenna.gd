@@ -19,8 +19,8 @@ var scan_status := ""
 var survey := SignalSurvey.new()
 var frame := {}
 var powered := false
-var _field: OpenWorldField
-var _private: OpenWorldField
+var _field: WorldField
+var _private: WorldField
 var _worker: Thread
 var _requested := Vector2.INF
 var _center := Vector2.INF
@@ -37,7 +37,7 @@ func _ready() -> void:
 func _availability() -> void:
 	if not can_operate(): _on_service_stopped()
 
-static func sources(field: OpenWorldField, point: Vector2) -> Array:
+static func sources(field: WorldField, point: Vector2) -> Array:
 	var radius := Vector2.ONE * (SignalSurvey.RANGE + REFRESH * 2.0)
 	var low := field.regions.at(point - radius)
 	var high := field.regions.at(point + radius)
@@ -176,7 +176,7 @@ func step_work(delta: float) -> void:
 	_remaining = 0.2
 	var root: Node = get_parent()
 	while root != null and not root.has_meta("entity_domain"): root = root.get_parent()
-	var generator := root.get_node_or_null("WorldGenerator") as OpenWorldGenerator if root else null
+	var generator := root.get_node_or_null("WorldGenerator") as WorldGenerator if root else null
 	if generator == null or not WorldEntities.same_world(self, generator):
 		frame = {}
 		return
@@ -186,8 +186,8 @@ func step_work(delta: float) -> void:
 		_atlas = {}
 		_last_ground = Vector2.INF
 		scan_status = ""
-		_field = generator.field as OpenWorldField
-		_private = _field.scanner_field() as OpenWorldField
+		_field = generator.field as WorldField
+		_private = _field.scanner_field() as WorldField
 		_center = Vector2.INF
 		survey = SignalSurvey.new()
 	if _worker and not _worker.is_alive(): _finish()

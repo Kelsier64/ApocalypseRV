@@ -9,7 +9,7 @@ func _init() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var world := OpenWorldField.new(42)
+	var world := WorldField.new(42)
 	var snapshot := {}
 	var count := Vector3i.ZERO
 	var uses := {}
@@ -26,7 +26,7 @@ func run() -> void:
 	check(count[count.min_axis_index()] > 0, "All three surface types appear")
 	var reverse := snapshot.keys()
 	reverse.reverse()
-	var rebuilt := OpenWorldField.new(42)
+	var rebuilt := WorldField.new(42)
 	for key: Vector2i in reverse:
 		check(snapshot[key] == _snapshot(rebuilt.locations.roads(key)), "Reverse planning order")
 		check(snapshot[key] == _snapshot(world.locations.roads(key)), "Rebuild after eviction")
@@ -46,7 +46,7 @@ func _snapshot(roads: Array[OpenRoad]) -> Dictionary:
 	for road in roads: result[road.id] = [road.kind, road.use, road.points, road.levels, road.crossings]
 	return result
 
-func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> void:
+func _region(world: WorldField, key: Vector2i, roads: Array[OpenRoad]) -> void:
 	var region := world.regions.plan(key)
 	var net := world.locations.network(key)
 	var ends := []
@@ -81,7 +81,7 @@ func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> vo
 				check(ground.height <= ground.road.height + 0.01, "Clear deck")
 				continue
 			if crossing == OpenRoad.Crossing.FORD:
-				check(ground.height >= OpenWorldField.RIVER_LEVEL - OpenWorldField.FORD_DEPTH, "Shallow ford")
+				check(ground.height >= WorldField.RIVER_LEVEL - WorldField.FORD_DEPTH, "Shallow ford")
 			else:
 				check(not is_finite(ground.water_height), "Dry approaches")
 			check(absf(ground.height - road.levels[i]) < 0.75, "Ground follows the road")
@@ -101,7 +101,7 @@ func _region(world: OpenWorldField, key: Vector2i, roads: Array[OpenRoad]) -> vo
 		check(arm.points[0].direction_to(arm.points[1]).dot(mate.points[0].direction_to(mate.points[1])) < -0.999,
 			"Shared border tangent")
 
-func _forest(world: OpenWorldField, roads: Array[OpenRoad], road: OpenRoad) -> void:
+func _forest(world: WorldField, roads: Array[OpenRoad], road: OpenRoad) -> void:
 	var starts := false
 	var finishes := false
 	for base in roads:
@@ -120,7 +120,7 @@ func _forest(world: OpenWorldField, roads: Array[OpenRoad], road: OpenRoad) -> v
 	check(trace > 0.0 and trace < 1.0 and is_zero_approx(tail.track) and is_zero_approx(tail.road.wear),
 		"Abandoned tracks and ruts fade together")
 
-func _roadside(world: OpenWorldField) -> void:
+func _roadside(world: WorldField) -> void:
 	var cells := {}
 	for x in range(-2, 3):
 		for y in range(-2, 3):
@@ -135,7 +135,7 @@ func _roadside(world: OpenWorldField) -> void:
 	var lamps := 0
 	for cell: Vector2i in cells:
 		var rect := world.tiles.rect(cell, world.profile)
-		var terrain := ChunkGenerator._sample_ground(world, rect, [], true)
+		var terrain := ChunkGenerator._sample_ground(world, rect, [])
 		var plan := OpenRoadside.plan(world, cell, terrain.grid)
 		check(plan == OpenRoadside.plan(world, cell, terrain.grid), "Repeatable road events")
 		for slot in counts:
@@ -166,7 +166,7 @@ func _roadside(world: OpenWorldField) -> void:
 		if cells.has(world.tiles.at(tip, world.profile)): check(poles.has(tip), "Cable meets neighbouring pole")
 	print("ROADSIDE ", counts, " tiles=", cells.size(), " markers=", markers, " lamps=", lamps, " cables=", cables.size())
 
-func _contacts(world: OpenWorldField) -> void:
+func _contacts(world: WorldField) -> void:
 	var grips := []
 	var profile := RVHandlingProfile.new()
 	var steps := [FootstepSurface.Kind.ASPHALT, FootstepSurface.Kind.GRAVEL, FootstepSurface.Kind.DIRT]
@@ -185,7 +185,7 @@ func _contacts(world: OpenWorldField) -> void:
 		check(OpenRoad.contact(q, q.height - 4) == OpenRoad.Contact.NONE, "No elevated surface below the road")
 	check(grips.size() == 3 and grips[0] > grips[1] and grips[1] > grips[2], "Grip decreases across road tiers")
 
-func _connections(world: OpenWorldField) -> void:
+func _connections(world: WorldField) -> void:
 	var origin := Vector2i(0, 2)
 	var next := Vector2i(0, 3)
 	var other := Vector2i(-1, 3)
@@ -201,7 +201,7 @@ func _connections(world: OpenWorldField) -> void:
 		and world.locations.links(east).is_empty(),
 		"The overland drive connects two stations with no road between their networks")
 
-class Valley extends OpenWorldField:
+class Valley extends WorldField:
 	var wet_half_width := 123.0
 
 	func terrain(p: Vector2) -> Dictionary:
@@ -231,10 +231,10 @@ func _valley() -> void:
 		and plan.local.is_empty(), "No orphan after both attempts fail")
 
 func _fallback() -> void:
-	var profile := OpenWorldProfile.new()
+	var profile := WorldProfile.new()
 	profile.connected_density = 0
 	profile.wild_density = 0
-	var world := OpenWorldField.new(137, profile)
+	var world := WorldField.new(137, profile)
 	check(world.locations.roads(Vector2i.ZERO).is_empty(), "No orphan road from a lone shelter")
 	var region := world.regions.relay_key(Vector2i.ZERO)
 	check(world.locations.network(region).local.size() == 1, "Keep a station link even without optional sites")
@@ -244,7 +244,7 @@ func _fallback() -> void:
 
 ## Optional comparison on the same flat test pad with a constant material
 ## copied from a real road bookmark. This isolates handling from route grade.
-class FlatRoad extends OpenWorldField:
+class FlatRoad extends WorldField:
 	var strip: Dictionary
 
 	func road_query(_x: float, _z: float) -> Dictionary:
@@ -253,7 +253,7 @@ class FlatRoad extends OpenWorldField:
 	func softness(_p: Vector2, _height: float, _road: Dictionary, _contact: OpenRoad.Contact) -> float:
 		return 0.0
 
-func _handling(world: OpenWorldField) -> void:
+func _handling(world: WorldField) -> void:
 	var marks := preload("res://tests/playgrounds/grid_streaming_playground.gd").BOOKMARKS
 	var distances: Array[float] = []
 	var slips: Array[float] = []
@@ -282,7 +282,7 @@ func _trial(field: FlatRoad, turn: bool) -> Dictionary:
 	collision.position.y = -0.1
 	ground.add_child(collision)
 	scene.add_child(ground)
-	var rv := PlaygroundStage.parked_rv(scene, Vector3.UP * 1.8, preload("res://rv/open_handling.tres"))
+	var rv := PlaygroundStage.parked_rv(scene, Vector3.UP * 1.8)
 	rv._terrain_field = field
 	rv.allow_test_controls = true
 	for i in 2 * Engine.physics_ticks_per_second: await physics_frame

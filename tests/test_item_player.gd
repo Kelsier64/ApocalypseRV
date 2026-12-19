@@ -9,6 +9,7 @@ var glove_contacts: Dictionary = {}
 
 class CompassGenerator extends Node3D:
 	var field: WorldField
+	var world_seed := 6
 
 func check_compass() -> void:
 	clear_bag()
@@ -39,7 +40,7 @@ func check_compass() -> void:
 		await steps(1)
 		held._process(0.0)
 	check(not held.target_site.is_empty() and held.screen.status == "BUILDING", "Held compass receives a real unloaded building target")
-	check(generator.field._megashelter_sites.is_empty() and generator.field._offroad_sites.is_empty(), "Worker planning leaves live world caches untouched")
+	check(generator.field.locations._relays.is_empty() and generator.field.regions.cache.is_empty(), "Worker planning leaves live world caches untouched")
 	if not held.target_site.is_empty():
 		var offset: Vector3 = held.target_site.building.origin - actor.global_position
 		check(is_equal_approx(held.target_distance, Vector2(offset.x, offset.z).length()), "Screen distance measures the actual horizontal target distance")
@@ -1911,16 +1912,6 @@ func check_scavenge_selection() -> void:
 	check(other != null and other.scene_file_path == "res://props/battery.tscn" and other.global_transform.is_equal_approx(point.global_transform), "POI substitution preserves non-scrap scene and placement")
 	if other != null: other.free()
 	point.free()
-	var field := WorldField.new(42)
-	for index in 32:
-		var reference := field.rng_for(index, "loot")
-		var count := reference.randi_range(1, 2)
-		var plan := field.loot_plan(index)
-		check(plan.size() == count and plan == field.loot_plan(index), "Loose world supply counts and replay remain deterministic")
-		for slot in count:
-			var fuel := reference.randf() < 0.2
-			check((plan[slot] == "res://props/gas_can.tscn") == fuel, "New scrap variants preserve existing fuel chance rolls")
-			if not fuel: check(plan[slot] in ScavengeLoot.SCENES, "World scrap opportunities use the recyclable prop pool")
 
 func check_scavenge_loot() -> void:
 	check_scavenge_selection()

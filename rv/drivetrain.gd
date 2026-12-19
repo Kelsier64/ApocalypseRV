@@ -128,7 +128,7 @@ func apply_tire(vehicle: Chassis, field: WorldField, index: int, wheel: VehicleW
 	var rolling_drag := surface.y
 	# Soft soil builds a bow wave ahead of a fast tyre. At crawling speed
 	# it must still be possible to back out under ordinary engine torque.
-	if field is OpenWorldField and rolling_drag > profile.grass_response.y:
+	if rolling_drag > profile.grass_response.y:
 		rolling_drag = lerpf(profile.grass_response.y, rolling_drag, smoothstep(0.0, 4.0, absf(along)))
 	if condition <= 0.0: rolling_drag = maxf(rolling_drag, profile.flat_rolling_drag)
 	var rolling := -load * rolling_drag * clampf(along / 2.0, -1.0, 1.0)

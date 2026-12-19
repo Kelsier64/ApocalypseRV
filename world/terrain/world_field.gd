@@ -1,278 +1,410 @@
 extends RefCounted
 class_name WorldField
-## Pure world-coordinate queries. Never depends on global RNG or loaded nodes.
-const OPENING_STATION := 45.0
-const STOP_CYCLE := 3
-const MAJOR_WALK_IN_ID := "orbit_plaza"
+## Pure world-coordinate queries on the infinite plane. Never depends on global
+## RNG, loaded nodes or chunk load order, including across negative coordinates.
+const RIVER_LEVEL := -5.0
+const FORD_DEPTH := 0.38
+const NO_ROAD := {"distance": 1.0e8, "width": 0.0}
 var world_seed: int
 var profile: WorldProfile
 var macro := FastNoiseLite.new()
 var medium := FastNoiseLite.new()
 var detail := FastNoiseLite.new()
 var clusters := FastNoiseLite.new()
-var _stops: Dictionary = {}
-var _fuel_stations: Dictionary = {}
-var _minor_sites: Dictionary = {}
-var _offroad_sites: Dictionary = {}
-var _megashelter_sites: Dictionary = {}
-var _site_queries: Dictionary = {}
-var streetlight_cells: Dictionary = {}
 var forest_cache: Dictionary = {}
 var destroyed_trees: Dictionary = {}
-var route: TerrainRoute
-var landforms: TerrainLandforms
-var features: WorldFeatures
+var regions: RegionPlanner
+var locations: SitePlanner
+var tiles := ChunkLayout.new()
+var opening: Dictionary
+var drainage := FastNoiseLite.new()
+var discharge := FastNoiseLite.new()
+var faults := FastNoiseLite.new()
+var swells := FastNoiseLite.new()
+var erosion := FastNoiseLite.new()
+var wear := FastNoiseLite.new()
+var soil := FastNoiseLite.new()
+var groves := FastNoiseLite.new()
+var _details: Dictionary[Vector2i, Dictionary] = {}
 
-func _init(seed_value: int = 42, settings: WorldProfile = null) -> void:
-	world_seed = seed_value
+func _init(value: int = 42, settings: WorldProfile = null) -> void:
+	world_seed = value
 	profile = settings if settings != null else WorldProfile.new()
-	var noises := [macro, medium, detail, clusters]
-	var frequencies := [0.0011, 0.008, 0.07, 0.024]
-	for i in range(noises.size()):
-		noises[i].seed = seed_for(i, "noise", 13)
-		noises[i].noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		noises[i].frequency = frequencies[i]
-		noises[i].fractal_octaves = 3
-	route = TerrainRoute.new(self)
-	landforms = TerrainLandforms.new(self)
-	features = WorldFeatures.new(self)
+	regions = RegionPlanner.new(value, profile)
+	var noises := [macro, medium, detail, clusters, drainage, discharge, faults]
+	var scales := [0.00088, 0.0038, 0.034, 0.019, 0.00052, 0.00078, 0.0019]
+	for index in noises.size():
+		var noise: FastNoiseLite = noises[index]
+		noise.seed = regions.rng(Vector2i.ZERO, "noise_%d" % index).randi()
+		noise.frequency = scales[index]
+		noise.fractal_octaves = 2 if index != 4 else 1
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	# Keep the old noise seeds intact. Single-octave swells form smooth
+	# shoulders, while broad woodland gaps survive across tile boundaries.
+	swells.seed = regions.rng(Vector2i.ZERO, "swells").randi()
+	swells.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	swells.frequency = 0.008
+	swells.fractal_octaves = 1
+	groves.seed = regions.rng(Vector2i.ZERO, "groves").randi()
+	groves.frequency = 0.006
+	groves.fractal_octaves = 2
+	erosion.seed = regions.rng(Vector2i.ZERO, "erosion").randi()
+	erosion.frequency = 0.009
+	erosion.fractal_octaves = 1
+	erosion.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	wear.seed = regions.rng(Vector2i.ZERO, "ruts").randi()
+	wear.frequency = 0.098
+	wear.fractal_octaves = 2
+	soil.seed = regions.rng(Vector2i.ZERO, "country_5").randi()
+	soil.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	soil.frequency = 0.0045
+	soil.fractal_octaves = 2
+	# Use the authored shelter apron as the exit, facing north. Its building
+	# root is at exactly (0, 0, 0), so four chunks share the same foundation.
+	var frame := Transform3D(Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT), Vector3.FORWARD * 49.0)
+	opening = {"index": 0, "id": "opening", "s": 0.0, "road": frame, "side": 1.0,
+		"seed": regions.rng(Vector2i.ZERO, "opening").randi(), "placement": "roadside"}
+	WalkInSites.configure(opening, profile.opening_shelter_id())
+	opening.plan = SitePlan.new(value, opening.id, POIConfig.definition_for_site(opening),
+		PoiDefinition.Access.FIXED, Vector2.ZERO, Vector2.UP, 0.0)
+	locations = SitePlanner.new(self)
 
-func seed_for(id: int, domain: String, version_override: int = -1) -> int:
-	var version := profile.generation_version if version_override < 0 else version_override
-	# v16-v20 change the off-road pool, detail layers and save identity, while
-	# retaining the established v15 rolls for placement, roadside content and encounters.
-	if version_override < 0 and version in [16, 17, 18, 19, 20]: version = 15
-	return int(("%d:%d:%d:%s" % [version, world_seed, id, domain]).hash())
 
-func rng_for(id: int, domain: String, version_override: int = -1) -> RandomNumberGenerator:
+## Seeded stream for content without a stable site or road identity. Domain
+## names are stable identifiers; rename a domain to reroll only that content.
+func seed_for(id: int, domain: String) -> int:
+	return int(("world:%d:%d:%s" % [world_seed, id, domain]).hash())
+
+func rng_for(id: int, domain: String) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_for(id, domain, version_override)
+	rng.seed = seed_for(id, domain)
 	return rng
 
-## Surface workers own their mutable query caches. Completed plans are shared
-## by reference and are treated as read-only by both WorldFields.
-func merge_surface_plans(other: WorldField) -> void:
-	_stops.merge(other._stops)
-	_fuel_stations.merge(other._fuel_stations)
-	_minor_sites.merge(other._minor_sites)
-	_offroad_sites.merge(other._offroad_sites)
-	_megashelter_sites.merge(other._megashelter_sites)
-	_site_queries.merge(other._site_queries)
-	if _site_queries.size() > 256: _site_queries = other._site_queries.duplicate()
-	route.merge_height_prefix(other.route)
-	landforms.merge_surface_plans(other.landforms)
-	features.merge_surface_plans(other.features)
+func sites_at_tile(key: Vector2i) -> Array[Dictionary]:
+	return locations.spawns(key)
 
-func surface_weights(sample: Dictionary) -> Vector2:
-	return landforms.material_weights(sample.appearance)
-
-func raw_height(x: float, z: float) -> float:
-	return landforms.height(x, z, road_query(x, z))
-
-func road_x(s: float) -> float:
-	return route.x(s)
-
-func road_height(s: float) -> float:
-	return route.height(s)
-
-func road_frame(s: float) -> Transform3D:
-	var forward := Vector3(road_x(s + 0.5) - road_x(s - 0.5), 0.0, -1.0).normalized()
-	return Transform3D(Basis.looking_at(forward), Vector3(road_x(s), road_height(s), -s))
-
-func road_width(s: float) -> float:
-	return route.width(s)
-
-func road_query(x: float, z: float) -> Dictionary:
-	return route.query(x, z)
-
-func stop(index: int) -> Dictionary:
-	if index < 0:
-		return {}
-	if index % STOP_CYCLE == 2:
-		return {}
-	if _stops.has(index):
-		return _stops[index]
-	var rng := rng_for(index, "stop")
-	var s := OPENING_STATION if index == 0 else index * profile.stop_spacing + rng.randf_range(-profile.stop_jitter, profile.stop_jitter)
-	# Crossing banks must remain continuous: no driveway, building pad or POI
-	# terrace may fill the river or cut a bridge approach.
-	if index > 0 and not landforms.crossing_clearance(s):
-		return {}
-	var side := 1.0 if index == 0 or rng.randf() > 0.5 else -1.0
-	var road := road_frame(s)
-	var result := {"index": index, "id": "v%d:%d:stop:%d" % [profile.generation_version, world_seed, index], "s": s, "side": side, "road": road, "seed": seed_for(index, "interior"), "placement": "roadside"}
-	if index == 0 or index % STOP_CYCLE == 1:
-		result.side = ExplorationSite.select_side(road, side, self)
-		WalkInSites.configure(result, profile.opening_shelter_id() if index == 0 else MAJOR_WALK_IN_ID)
-	else:
-		ExplorationSite.configure(result, self)
-	if index > 0 and not landforms.site_clear(result):
-		_stops[index] = {}
-		return {}
-	_stops[index] = result
+## Every site whose lot touches a tile within `radius` of the point.
+func sites_near(point: Vector3, radius: float) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var seen := {}
+	for key in tiles.covering(AABB(point, Vector3.ZERO).grow(radius), profile):
+		for site in locations.spawns(key):
+			if seen.has(site.id): continue
+			seen[site.id] = true
+			result.append(site)
 	return result
 
-func stops_in_band(index: int) -> Array[Dictionary]:
-	var found: Array[Dictionary] = []
-	for candidate in sites_near_z(-(index + 0.5) * profile.chunk_length, profile.chunk_length):
-		if floori(float(candidate.s) / profile.chunk_length) == index:
-			found.append(candidate)
-	return found
+func court_distance(x: float, z: float, site: Dictionary) -> float:
+	return site.plan.distance_to(Vector2(x, z))
 
-## All placement pools share one query; consumers never infer sites from stops.
 func scanner_field() -> WorldField:
 	return WorldField.new(world_seed, profile.duplicate(true))
 
-func sites_at_tile(key: Vector2i) -> Array[Dictionary]:
-	return sites_near_z(-(key.y + 0.5) * profile.chunk_length, 400)
+## The two strongest landforms and their mix, the shape older environment
+## readers expect: Vector3(kind_a, kind_b, weight of b). Stage 6 replaces this.
+func landform_at(x: float, z: float) -> Vector3:
+	var mix := regions.blend(Vector2(x, z))
+	var first := mix.weights.max_axis_index()
+	var rest := mix.weights
+	rest[first] = -1.0
+	var second := rest.max_axis_index()
+	var a: float = mix.weights[first]
+	var b: float = maxf(mix.weights[second], 0.0)
+	return Vector3(mix.kinds[first], mix.kinds[second], b / maxf(a + b, 0.0001))
 
-func sites_near_z(z: float, radius: float = 240.0) -> Array[Dictionary]:
-	# Terrain rows repeatedly ask the same longitudinal question for different X.
-	# Results are read-only, like stop(); bound the cache during long drives.
-	radius = maxf(radius, 420.0)
-	# GDScript floats retain more precision than Vector2 components.
-	var key := PackedFloat64Array([z, radius])
-	if _site_queries.has(key): return _site_queries[key]
-	var found := _established_sites(z, radius)
-	var first := maxi(2, floori((-z - radius - profile.stop_jitter) / profile.stop_spacing))
-	var last := ceili((-z + radius + profile.stop_jitter) / profile.stop_spacing)
-	for index in range(first + posmod(2 - first, STOP_CYCLE), last + 1, STOP_CYCLE):
-		if not _fuel_stations.has(index): _fuel_stations[index] = _plan_fuel_station(index)
-		var station: Dictionary = _fuel_stations[index]
-		if not station.is_empty() and absf(float(station.s) + z) <= radius: found.append(station)
-	found.sort_custom(func(a, b): return a.s < b.s)
-	if _site_queries.size() >= 256: _site_queries.clear()
-	_site_queries[key] = found
-	return found
+func road_query(x: float, z: float) -> Dictionary:
+	return locations.nearest(Vector2(x, z))
 
-## Supplemental stations yield to every established placement pool, including
-## wilderness footprints. Check neighbours at the candidate, independent of caller radius.
-func _plan_fuel_station(index: int) -> Dictionary:
-	var rng := rng_for(index, "mile_end_placement")
-	if rng.randf() >= 0.65: return {}
-	var s := index * profile.stop_spacing + rng.randf_range(-profile.stop_jitter, profile.stop_jitter)
-	if not landforms.crossing_clearance(s): return {}
-	var road := road_frame(s)
-	var side := ExplorationSite.select_side(road, -1.0 if rng.randf() < 0.5 else 1.0, self)
-	var site := {"index": index, "id": "v%d:%d:mile_end:%d" % [profile.generation_version, world_seed, index],
-		"s": s, "road": road, "side": side, "placement": "roadside", "seed": seed_for(index, "mile_end_art")}
-	WalkInSites.configure(site, "mile_end")
-	if not landforms.site_clear(site): return {}
-	var yard: AABB = site.bounds.grow(20)
-	for other in _established_sites(-s, 420.0):
-		if other.get("placement") == "roadside" and absf(float(other.s) - s) < 120.0: return {}
-		var bounds: AABB = other.bounds
-		if Rect2(yard.position.x, yard.position.z, yard.size.x, yard.size.z).intersects(
-				Rect2(bounds.position.x, bounds.position.z, bounds.size.x, bounds.size.z).grow(20)): return {}
-	return site
+## Continuous bearing strength shared by tyre contacts and both mesh densities.
+## The river cuts below the ordinary terrain floor. Away from its banks, only
+## low, humid pockets collect enough water to turn loose soil into deep mud.
+func softness(p: Vector2, height: float, road: Dictionary, contact: OpenRoad.Contact) -> float:
+	if contact in [OpenRoad.Contact.ASPHALT, OpenRoad.Contact.GRAVEL]: return 0.0
+	var low := 1.0 - smoothstep(0.0, 9.0, height)
+	var bank := 1.0 - smoothstep(RIVER_LEVEL + 0.8, RIVER_LEVEL + 3.6, height)
+	var wet := regions.moisture(p) + soil.get_noise_2dv(p) * 0.2
+	var patch := detail.get_noise_2dv(p)
+	var loose := smoothstep(0.12, 0.55, wet + 0.18 * low + 0.26 * patch)
+	var mud := low * smoothstep(0.30, 0.59, wet + 0.24 * patch)
+	var amount := maxf(0.5 * loose + 0.5 * mud, bank)
+	if amount <= 0.0: return 0.0
+	var clearance := regions.plan(regions.at(p)).clearance(p)
+	amount *= smoothstep(8.0, 21.0, clearance)
+	# Packed tracks drain better. Keep junctions, crossings and their
+	# approaches firm using the same margin as the ruts.
+	if contact == OpenRoad.Contact.DIRT:
+		amount *= 0.72 * road.get("wear", 0.0)
+	return amount
 
-func _established_sites(z: float, radius: float) -> Array[Dictionary]:
-	var found: Array[Dictionary] = []
-	var first := maxi(0, floori((-z - radius - profile.stop_jitter) / profile.stop_spacing))
-	var last := maxi(0, ceili((-z + radius + profile.stop_jitter) / profile.stop_spacing))
-	for index in range(first, last + 1):
-		var site := stop(index)
-		if not site.is_empty() and absf(float(site.s) + z) <= radius:
-			found.append(site)
-	for cell in range(maxi(0, floori((-z - radius) / MinorSites.CELL_LENGTH)), maxi(0, floori((-z + radius) / MinorSites.CELL_LENGTH)) + 1):
-		var site := minor_site(cell)
-		if not site.is_empty() and absf(float(site.s) + z) <= radius:
-			found.append(site)
-	for row in range(maxi(0, floori((-z - radius) / OffroadSites.CELL_LENGTH)), maxi(0, floori((-z + radius) / OffroadSites.CELL_LENGTH)) + 1):
-		for column in range(OffroadSites.COLUMNS):
-			var site := offroad_site(row, column)
-			if not site.is_empty() and absf(float(site.s) + z) <= radius:
-				found.append(site)
-	for row in range(maxi(1, floori((-z - radius) / OffroadSites.MEGASHELTER_CELL_LENGTH)), maxi(0, floori((-z + radius) / OffroadSites.MEGASHELTER_CELL_LENGTH)) + 1):
-		var site := megashelter_site(row)
-		if not site.is_empty() and absf(float(site.s) + z) <= radius:
-			found.append(site)
-	return found
+func track_data(p: Vector2, sample: Dictionary) -> Color:
+	var contact := OpenRoad.contact(sample.road, sample.height)
+	return Color(sample.road.get("rut", 0.0), softness(p, sample.height, sample.road, contact), 0)
 
-func minor_site(cell: int) -> Dictionary:
-	if cell < 0: return {}
-	if not _minor_sites.has(cell): _minor_sites[cell] = MinorSites.plan(self, cell)
-	return _minor_sites[cell]
+func surface_weights(sample: Dictionary) -> Vector2:
+	var mix: RegionPlanner.Blend = sample.mix
+	return Vector2(mix.amount(TerrainLandforms.ROCK_EXPOSURE), mix.amount(TerrainLandforms.MOISTURE))
 
-func offroad_site(row: int, column: int) -> Dictionary:
-	if row < 0 or column < 0 or column >= OffroadSites.COLUMNS: return {}
-	var key := Vector2i(row, column)
-	if not _offroad_sites.has(key): _offroad_sites[key] = OffroadSites.plan(self, row, column)
-	return _offroad_sites[key]
+## Slope is rise over run from the same height stencil as the mesh normal.
+func ground_tint(p: Vector2, sample: Dictionary, slope: float) -> Color:
+	var mix: RegionPlanner.Blend = sample.mix
+	var grain := soil.get_noise_2dv(p)
+	var bank := (1.0 - smoothstep(12.0, 113.0, sample.valley)) * (1.0 - smoothstep(-3.0, 6.0, sample.height))
+	var wet := smoothstep(-0.55, 0.58, regions.moisture(p) + grain * 0.15 + 0.42 * bank)
+	var dirt := Color("927558").lerp(Color("74754e"), smoothstep(0.0, 0.51, wet))
+	dirt = dirt.lerp(Color("3f5544"), smoothstep(0.44, 1.0, wet))
+	var exposed := smoothstep(0.17, 0.53, slope + grain * 0.055)
+	var rock := Color("8e7964").lerp(Color("676f66"), wet)
+	var base := dirt.lerp(mix.tint(), 0.22).lerp(rock, exposed * 0.86)
+	base = base.lerp(Color("485842"), bank * 0.46) * (1.0 + 0.078 * grain)
+	var relief: float = sample.get("relief", 0.0)
+	base = base.lerp(Color("4e412f"), 0.52 * smoothstep(0.32, 1.5, -relief))
+	base = base.lerp(Color("a18c65"), 0.26 * smoothstep(0.52, 1.25, relief))
+	base.a = 1.0
+	return base.lerp(Color("716b54"), float(sample.river_bank) * 0.72)
 
-func megashelter_site(row: int) -> Dictionary:
-	if row < 1 or profile.generation_version < 18: return {}
-	if not _megashelter_sites.has(row): _megashelter_sites[row] = OffroadSites.plan_megashelter(self, row)
-	return _megashelter_sites[row]
+func raw_height(x: float, z: float) -> float:
+	return terrain(Vector2(x, z)).height
 
-func court_distance(x: float, z: float, site: Dictionary) -> float:
-	if site.has("plan"): return site.plan.distance_to(Vector2(x, z))
-	var point := Vector3(x, site.frame.origin.y, z)
-	if site.get("placement", "roadside") == "off_road" or site.kind == "entrance":
-		return OffroadSites.court_distance(point, site)
-	return WalkInSites.court_distance(point, site)
+func terrain(p: Vector2) -> Dictionary:
+	var region := regions.plan(regions.at(p))
+	var clearance := region.clearance(p)
+	var mix := regions.blend(p)
+	var broad := macro.get_noise_2d(p.x, p.y)
+	var folds := faults.get_noise_2d(p.x, p.y)
+	var roll := medium.get_noise_2d(p.x, p.y)
+	var grit := detail.get_noise_2d(p.x, p.y)
+	var mesa := smoothstep(-0.18, -0.02, folds) + smoothstep(0.21, 0.32, folds)
+	var ridge := 1.0 - smoothstep(0.0, 0.65, absf(folds))
+	var height := mix.amount([
+		6.0 + broad * 9.0 + roll * 2.6,
+		7.0 + broad * 11.0 + roll * 3.5 + smoothstep(-0.10, 0.055, folds) * 33.0,
+		2.0 + broad * 3.6 + roll * 1.0,
+		8.0 + broad * 15.0 + roll * 5.0 + ridge * ridge * 43.0,
+		4.0 + broad * 9.0 + roll * 2.3 + mesa * 19.0,
+		4.0 + broad * 7.0 + roll * 3.0 + smoothstep(0.24, 0.65, absf(folds)) * 21.0
+	]) + grit * 0.32
+	var swell := swells.get_noise_2d(p.x, p.y)
+	var crest := smoothstep(-0.04, 0.66, swell)
+	# Local knolls in low country and taller rock shoulders on high ground.
+	# Valley carving comes afterwards, so this cannot dam a channel.
+	height += crest * mix.amount([3.8, 9.0, 2.8, 7.5, 8.0, 4.6])
+	height = maxf(height, RIVER_LEVEL + 2.5)
+	# The zero contour cuts across regions. Push it around each protected
+	# lot on the same side as its centre. The warp dies inside its owner.
+	var value := drainage.get_noise_2d(p.x, p.y)
+	if clearance < 184.0:
+		var center := regions.center(region.key)
+		var side := -1.0 if drainage.get_noise_2d(center.x, center.y) < 0.0 else 1.0
+		value = lerpf(side * 0.38, value, smoothstep(16, 184, clearance))
+	var distance := absf(value) * 500.0
+	var bank := 0.0
+	var water := -INF
+	if distance < 154.0:
+		# A second, slower field changes valley reaches between dry cuts,
+		# shallow fords and broad channels without breaking the waterline.
+		var volume := smoothstep(-0.42, 0.52, discharge.get_noise_2d(p.x, p.y))
+		var width := lerpf(7.0, 31.0, volume)
+		var bed := RIVER_LEVEL + lerpf(1.4, -2.6, volume)
+		var bank_height := RIVER_LEVEL + 1.7
+		var channel := lerpf(bed, bank_height, smoothstep(width * 0.32, width + 7.0, distance))
+		height = lerpf(channel, height, smoothstep(width + 7.0, width + 123.0, distance))
+		# Raise occasional banks beyond the waterline. Leave low stretches
+		# open for sight of the river and access to shallow crossings.
+		var rim := smoothstep(width + 7.0, width + 29.0, distance) * (1.0 - smoothstep(width + 34.0, width + 82.0, distance))
+		height += rim * 5.0 * smoothstep(-0.46, 0.32, swell) * volume
+		bank = (1.0 - smoothstep(0.0, 3.5, absf(height - RIVER_LEVEL))) * volume
+	if clearance < 155.0:
+		height = lerpf(region.grade, height, smoothstep(7.0, 155.0, clearance))
+	if height < RIVER_LEVEL: water = RIVER_LEVEL
+	var reserved := clearance < 5.0 or is_finite(water)
+	return {"height": height, "reserved": reserved, "occupied": reserved, "gravel": 0.0,
+		"road": NO_ROAD, "water_height": water, "river_bank": bank, "track": 1.0,
+		"mix": mix, "valley": distance, "clearance": clearance}
+
+## Shape the final ground only. Route search, channel levels and site
+## selection still see the original valley, even after cache eviction.
+func _relief(p: Vector2, sample: Dictionary) -> float:
+	var amount := smoothstep(7.0, 34.0, sample.clearance) * smoothstep(RIVER_LEVEL + 2.1, RIVER_LEVEL + 5.5, sample.height)
+	if amount <= 0: return 0.0
+	var mix: RegionPlanner.Blend = sample.mix
+	var cut := erosion.get_noise_2dv(p)
+	# A winding channel, raised lips and a longer side slope. A second,
+	# independent field breaks up the banks with broad shallow saddles.
+	var gap := smoothstep(-0.38, 0.32, clusters.get_noise_2dv(p))
+	var bed := 1.0 - smoothstep(0.0, 0.235, absf(cut))
+	var lip := 1.0 - smoothstep(0.0, 0.25, absf(absf(cut) - 0.29))
+	var reach := mix.amount([0.83, 1.12, 0.65, 1.06, 1.16, 0.95])
+	return amount * reach * ((lip * 0.57 - bed * 1.9) * lerpf(0.09, 1.0, gap) + cut * 1.2)
+
+func rut_height(p: Vector2, road: Dictionary) -> float:
+	if road.get("wear", 0.0) <= 0.0: return 0.0
+	var d := absf(float(road.rut))
+	var track := 1.0 - smoothstep(0.15, 1.06, absf(d - 1.55))
+	var grain := wear.get_noise_2dv(p)
+	var hole := smoothstep(0.18, 0.66, grain)
+	var heave := 0.083 * wear.get_noise_2dv(p * 0.48)
+	return road.wear * (1.0 - smoothstep(2.35, 3.45, d)) * (heave - track * (0.088 + 0.13 * hole) - 0.105 * hole)
 
 func surface(x: float, z: float) -> Dictionary:
+	var sample := terrain(Vector2(x, z))
+	var key := tiles.at(Vector3(x, 0, z), profile)
 	var road := road_query(x, z)
-	var height := landforms.height(x, z, road)
-	var road_margin: bool = road.distance < road.width * 0.5 + 4.0
-	var reserved := false
-	var gravel := 0.0
-	for site in sites_near_z(z):
-		if site.has("bounds"):
-			var bounds: AABB = site.bounds.grow(25.0)
-			if z < bounds.position.z or z > bounds.end.z: continue
-		elif absf(-z - float(site.s)) > 180.0:
-			continue
-		var court_distance := court_distance(x, z, site)
-		var influence := 1.0 - smoothstep(0.0, 16.0, court_distance)
-		height = lerpf(height, site.frame.origin.y, influence)
-		gravel = maxf(gravel, influence)
-		reserved = reserved or court_distance < 4.0
-	# Ponds, graded tracks and human-trace pads keep clear of courts and rivers,
-	# so they apply between the two without either one overriding them.
-	var feature := features.apply(x, z, height)
-	var track := 1.0
-	if not feature.is_empty():
-		track = feature.track
-		height = feature.height
-		gravel = maxf(gravel, float(feature.gravel))
-		reserved = reserved or feature.reserved
-	# Road wins where the edge of a court approaches the live carriageway.
-	var earthwork_width := profile.road_earthwork_width()
-	var water_height := -INF
-	var river_bank := 0.0
-	var channel_influence := 0.0
-	var channel := landforms.channel(x, z, height)
-	height = channel.height
-	water_height = channel.water_height
-	channel_influence = landforms.bridge_gap(float(road.s))
-	river_bank = channel.bank
-	reserved = reserved or channel.wet
-	if not feature.is_empty():
-		water_height = maxf(water_height, float(feature.water_height))
-		river_bank = maxf(river_bank, float(feature.bank))
-	var road_blend := 1.0 - smoothstep(float(road.width) * 0.5, float(road.width) * 0.5 + earthwork_width, float(road.distance))
-	road_blend *= 1.0 - channel_influence
-	height = lerpf(height, float(road.height), road_blend)
-	# Shared safe spawn apron replaces the old scene's isolated CSG floor.
-	var spawn_distance := Vector2(maxf(absf(x) - 14.0, 0.0), maxf(absf(z) - 14.0, 0.0)).length()
-	height = lerpf(height, 0.0, 1.0 - smoothstep(0.0, 20.0, spawn_distance))
-	reserved = reserved or spawn_distance < 8.0
-	if profile.opening_shelter_id() == "orientation_shelter":
-		var orientation_surface := _orientation_shelter_surface(x, z, height)
-		height = orientation_surface.height
-		reserved = reserved or orientation_surface.reserved
-	elif z >= -100.0 and z <= 40.0:
-		var garage_surface := _starting_shelter_surface(x, z, height)
-		height = garage_surface.height
-		reserved = reserved or garage_surface.reserved
-	# `occupied` is reservation by anything except the bare carriageway margin.
-	var result := {"height": height, "reserved": reserved or road_margin, "occupied": reserved, "gravel": gravel, "road": road, "water_height": water_height, "river_bank": river_bank, "track": track}
-	result.appearance = landforms.appearance_at(-z)
-	var a: Vector3 = result.appearance
-	result.moisture = lerpf(TerrainLandforms.MOISTURE[int(a.x)], TerrainLandforms.MOISTURE[int(a.y)], a.z)
+	sample.road = road
+	var p := Vector2(x, z)
+	# Open ground uses vertex alpha for the surviving trail. Return the
+	# original earth, relief and plant clearance together at the broken end.
+	var trace: float = road.get("trace", 1.0)
+	sample.track = trace
+	# Retain the fitted grade while tyres still contact dirt. Only the
+	# off-road tail can follow the full drop into a nearby gully.
+	var support := smoothstep(0.0, OpenRoad.BROKEN_TRACE, trace)
+	if road.distance > 8.0 or support < 1.0:
+		var relief := _relief(p, sample) * lerpf(1.0, smoothstep(8.0, 19.0, road.distance), support)
+		var feature := details(key)
+		if not feature.is_empty():
+			var rect: Rect2 = feature.rect
+			relief *= smoothstep(0.0, 4.0, p.distance_to(p.clamp(rect.position + Vector2.ONE * 4.0, rect.end - Vector2.ONE * 4.0)))
+		sample.height += relief
+		sample.relief = relief
+	if road.distance < OpenRoad.FADE:
+		var flat: float = road.width * 0.5 + 4.5
+		var blend := 1.0 - smoothstep(flat, OpenRoad.FADE, road.distance)
+		blend *= support * smoothstep(0, 8.0, sample.clearance)
+		var target: float = road.height
+		if road.crossing >= OpenRoad.Crossing.CULVERT:
+			# Keep several metres of supported overlap at the deck joints.
+			var opening := smoothstep(4.0, 11.0, road.inset)
+			target = lerpf(target, minf(sample.height, target - 0.9), opening)
+			if opening > 0.25: sample.road.edges = Color(12, 12, 12, 0)
+		sample.height = lerpf(sample.height, target, blend)
+		if road.get("wear", 0.0) > 0:
+			road.wear *= smoothstep(0.45, 1.25, sample.height - RIVER_LEVEL) * smoothstep(0.0, 9.0, sample.clearance)
+			sample.height += rut_height(p, road)
+		sample.river_bank *= 1.0 - blend
+		sample.water_height = RIVER_LEVEL if sample.height < RIVER_LEVEL else -INF
+		sample.reserved = sample.reserved or road.distance < flat * support
+	for site in locations.touching(key):
+		if site.access == PoiDefinition.Access.FIXED and sample.clearance >= 15.0: continue
+		var grade := site.grade_at(Vector2(x, z), self, sample.height)
+		if grade.y <= 0: continue
+		sample.height = lerpf(sample.height, grade.x, grade.y)
+		if road.get("wear", 0.0) > 0: road.wear *= 1.0 - grade.y
+		sample.occupied = sample.occupied or grade.z > 0
+		sample.reserved = sample.reserved or sample.occupied
+		if site.access in [PoiDefinition.Access.SPUR, PoiDefinition.Access.ROADSIDE]: sample.gravel = grade.y
+		break
+	var plan := details(key)
+	if not plan.is_empty():
+		var patch := WorldFeatures.apply_plan(plan, x, z, sample.height)
+		if not patch.is_empty():
+			sample.height = patch.height
+			sample.occupied = sample.occupied or patch.reserved
+			sample.reserved = sample.reserved or sample.occupied
+			sample.river_bank = maxf(sample.river_bank, patch.bank)
+			sample.water_height = maxf(sample.water_height, patch.water_height)
+	return sample
+
+## One bounded candidate. Its entire grading radius stays in this tile.
+func details(key: Vector2i) -> Dictionary:
+	if _details.has(key): return _details[key]
+	var plan := _plan_details(key)
+	if _details.size() >= 64: _details.erase(_details.keys()[0])
+	_details[key] = plan
+	return plan
+
+func _plan_details(key: Vector2i) -> Dictionary:
+	var random := regions.rng(key, "features")
+	var roll := random.randf()
+	if roll > 0.32: return {}
+	var bounds := tiles.rect(key, profile)
+	var p := bounds.get_center() + Vector2(random.randf_range(-28, 28), random.randf_range(-28, 28))
+	var sample := terrain(p)
+	var kind: int = sample.mix.pick(random.randf())
+	var pond: bool = roll < WorldFeatures.POND_CHANCE[kind] * 0.22
+	if not pond and roll > WorldFeatures.POND_CHANCE[kind] * 0.22 + WorldFeatures.FIELD_CHANCE[kind] * 0.18: return {}
+	var options: Array = WorldFeatures.FIELD[kind]
+	var type: String = options[random.randi_range(0, options.size() - 1)]
+	if type == "fence_run" and not pond: return {}
+	var radius := random.randf_range(8, 18) if pond else float(WorldFeatures.FIELD_RADIUS[type]) + 3.0
+	var reach := radius * 1.35 + 14.0 if pond else radius
+	for site in locations.touching(key):
+		if site.distance_to(p) < reach + SitePlan.FADE: return {}
+	if locations.near_road(p, reach + OpenRoad.FADE): return {}
+	if sample.clearance < reach + 8.0 or sample.valley < 72.0: return {}
+	var low: float = sample.height
+	var high := low
+	for i in 8:
+		var edge := terrain(p + Vector2.from_angle(TAU * i / 8.0) * reach)
+		if edge.valley < 55.0: return {}
+		low = minf(low, edge.height)
+		high = maxf(high, edge.height)
+	if high - low > (4.0 if pond else 1.8) or (pond and low < RIVER_LEVEL + 3.0): return {}
+	var plan := {"rect": Rect2(p, Vector2.ZERO).grow(reach), "ponds": [], "tracks": [], "pads": []}
+	if pond:
+		plan.ponds.append({"x": p.x, "z": p.y, "r": radius, "level": low - 0.20,
+			"depth": random.randf_range(1, 2), "phase": random.randf() * TAU, "jetty": false})
+	else:
+		plan.pads.append({"x": p.x, "z": p.y, "r": radius, "type": type,
+			"yaw": random.randf() * TAU, "seed": random.randi()})
+	return plan
+
+## A seam can be baked before the adjacent tile exists. Reproduce just the
+## candidate's four lattice samples in that case, including exclusion flags.
+func _tree_grid(point: Vector2) -> TerrainGrid:
+	var step := profile.terrain_step
+	var x := floorf(point.x / step) * step
+	var z := ceilf(point.y / step) * step
+	return TerrainGrid.from_samples([
+		[surface(x, z), surface(x + step, z)],
+		[surface(x, z - step), surface(x + step, z - step)]
+	], x, z, step, step, true)
+
+## A common stand field concentrates trunks and understory in the same
+## patches. Separate placement streams leave gaps between individual stems.
+func stand(p: Vector2) -> float:
+	return smoothstep(-0.30, 0.26, groves.get_noise_2d(p.x, p.y) + 0.55 * clusters.get_noise_2d(p.x, p.y))
+
+## Chance that a tree lattice point at p holds a trunk, before decoration density.
+func tree_chance(p: Vector2, mix: RegionPlanner.Blend = null) -> float:
+	if mix == null: mix = regions.blend(p)
+	return lerpf(mix.amount([0.008, 0.015, 0.01, 0.005, 0.006, 0.025]),
+		mix.amount([0.23, 0.39, 0.26, 0.15, 0.16, 0.56]), stand(p))
+
+func trees(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
+	if forest_cache.has(key): return forest_cache[key]
+	var result: Array[Dictionary] = []
+	var random := regions.rng(key, "trees")
+	var bounds := tiles.rect(key, profile)
+	var count := ceili(profile.chunk_length / 8.0)
+	var spacing := profile.chunk_length / count
+	for row in count:
+		for column in count:
+			var offset := Vector2(column + random.randf_range(0.08, 0.92), row + random.randf_range(0.08, 0.92))
+			var p := bounds.position + offset * spacing
+			var mix := regions.blend(p)
+			var chance := tree_chance(p, mix)
+			if random.randf() >= chance * profile.decoration_density: continue
+			var lattice := grid if grid != null else _tree_grid(p)
+			if not lattice.probe(p.x, p.y) or lattice.reserved or lattice.wet or lattice.normal.y < cos(deg_to_rad(40)): continue
+			var kind := mix.pick(random.randf())
+			var height := random.randf_range(9, 19) * (0.68 if kind == 3 else 1.0)
+			result.append({"point": Vector3(p.x, lattice.height, p.y), "height": height,
+				"width": random.randf_range(3.3, 4.8), "angle": random.randf_range(-PI, PI),
+				"mesh_kind": TerrainLandforms.tree_for_kind(kind, random.randf())})
+	remember_trees(key, result)
 	return result
+
+func remember_trees(key: Vector2i, planned: Array[Dictionary]) -> void:
+	if not forest_cache.has(key) and forest_cache.size() >= 64:
+		forest_cache.erase(forest_cache.keys()[0])
+	forest_cache[key] = planned
+
+
+func height_at(x: float, z: float) -> float:
+	return float(surface(x, z).height)
+
+func normal_at(x: float, z: float) -> Vector3:
+	return Vector3(height_at(x - 0.5, z) - height_at(x + 0.5, z), 1.0, height_at(x, z - 0.5) - height_at(x, z + 0.5)).normalized()
 
 static func _bank_height(height: float, distance: float, local: Vector3, bounds: AABB) -> float:
 	if distance <= 0.0: return 0.0
@@ -282,10 +414,13 @@ static func _bank_height(height: float, distance: float, local: Vector3, bounds:
 	var rear_bank := (1.0 - smoothstep(4.0, 15.0, absf(local.z - bounds.position.z + 10.0))) * (1.0 - smoothstep(half_width + 4.0, half_width + 20.0, absf(local.x - bounds.get_center().x)))
 	return lerpf(height, 5.0, maxf(side_bank, rear_bank) * smoothstep(0.0, 6.0, distance))
 
-## Authored opening area: a level garage/forecourt with earth against its sides
-## and rear. Applied after the shared road/spawn blending to keep its floor exact.
+## The old garage opening, used by the cheat and demo worlds: a level garage and
+## forecourt with earth against its sides and rear. Measured in shelter space.
 func _starting_shelter_surface(x: float, z: float, height: float) -> Dictionary:
-	var site := stop(0)
+	var site := opening
+	var world_influence: AABB = site.bounds.grow(40.0)
+	if x < world_influence.position.x or x > world_influence.end.x or z < world_influence.position.z or z > world_influence.end.z:
+		return {"height": height, "reserved": false}
 	var point := Vector3(x, 0, z)
 	var local: Vector3 = site.building.affine_inverse() * point
 	var distance := WalkInSites.court_distance(point, site)
@@ -301,17 +436,17 @@ func _starting_shelter_surface(x: float, z: float, height: float) -> Dictionary:
 	height = lerpf(height, -0.08, slab_recess)
 	reserved = reserved or slab_recess > 0.0
 	# Keep the rear barrier vegetation clear of the garage.
-	var ridge := 1.0 - smoothstep(3.0, 16.0, absf(z - 20.0))
-	if ridge > 0.0:
+	var ridge := 1.0 - smoothstep(3.0, 16.0, absf(local.z + 20.0))
+	if ridge > 0.0 and absf(local.x) < 40.0:
 		reserved = true
-	if absf(x) <= 25.0 and z >= 14.0 and z <= 29.0:
+	if absf(local.x) <= 25.0 and -local.z >= 14.0 and -local.z <= 29.0:
 		height = 0.0
 		reserved = true
 	return {"height": height, "reserved": reserved}
 
 ## Keep the orientation shelter floor and apron clear of terrain.
 func _orientation_shelter_surface(x: float, z: float, height: float) -> Dictionary:
-	var site := stop(0)
+	var site := opening
 	var world_influence: AABB = site.bounds.grow(24.0)
 	if x < world_influence.position.x or x > world_influence.end.x or z < world_influence.position.z or z > world_influence.end.z:
 		return {"height": height, "reserved": false}
@@ -334,16 +469,3 @@ func _orientation_shelter_surface(x: float, z: float, height: float) -> Dictiona
 	height = lerpf(height, -0.08, slab_recess)
 	reserved = reserved or slab_recess > 0.0
 	return {"height": height, "reserved": reserved}
-
-func height_at(x: float, z: float) -> float:
-	return float(surface(x, z).height)
-
-func normal_at(x: float, z: float) -> Vector3:
-	return Vector3(height_at(x - 0.5, z) - height_at(x + 0.5, z), 1.0, height_at(x, z - 0.5) - height_at(x, z + 0.5)).normalized()
-
-func loot_plan(index: int) -> Array[String]:
-	var rng := rng_for(index, "loot")
-	var result: Array[String] = []
-	for i in range(rng.randi_range(1, 2)):
-		result.append("res://props/gas_can.tscn" if rng.randf() < 0.2 else ScavengeLoot.scene_for("world:%d:loot:%d:%d" % [world_seed, index, i]))
-	return result

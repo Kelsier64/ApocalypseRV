@@ -71,7 +71,7 @@ func _open_controls(controls: PlaygroundControls) -> void:
 		var choices := []
 		for title in BOOKMARKS: choices.append([title, _jump.bind(BOOKMARKS[title], controls)])
 		controls.buttons(choices)
-	var preview := OpenWorldField.new(stream.world_seed, stream.profile)
+	var preview := WorldField.new(stream.world_seed, stream.profile)
 	var relay_key := preview.regions.relay_key(Vector2i.ZERO)
 	for site in preview.locations.plan(relay_key):
 		controls.button("Visit " + site.definition.display_name, _jump.bind(site.parking, controls))
@@ -101,7 +101,7 @@ func _ready() -> void:
 	var scenario := PlaygroundControls.scenario(SCENARIOS[0])
 	print("PLAYGROUND scenario=", scenario)
 	var open := scenario == "Open"
-	stream = OpenWorldGenerator.new() if open else Streamer.new()
+	stream = WorldGenerator.new() if open else Streamer.new()
 	stream.world_seed = 42
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): stream.world_seed = arg.trim_prefix("--seed=").to_int()
@@ -171,6 +171,7 @@ func _ready() -> void:
 		stream.empty = scenario == "Empty"
 		stream.fog = scenario == "Fog"
 	stream.player = probe
+	if open and destination == BOOKMARKS.Winch: _clear_winch_corridor()
 	add_child(stream)
 	if not await Wait.generator_idle(get_tree(), stream):
 		push_error("FAIL: grid did not initialize")
@@ -190,24 +191,18 @@ func _ready() -> void:
 			push_warning("No safe parking near target. Returning to the shelter.")
 			_jump(OPEN_START, controls)
 		return
-	rv = PlaygroundStage.parked_rv(self, parking + Vector3.UP * 1.8,
-		preload("res://rv/open_handling.tres") if open else null)
+	rv = PlaygroundStage.parked_rv(self, parking + Vector3.UP * 1.8)
 	if open:
 		var winch: RecoveryWinch = load("res://equipment/recovery_winch.tscn").instantiate()
 		winch.position = Vector3(-1.31, -0.19, -6.29)
 		rv.add_child(winch)
-		var antenna: SurveyAntenna = preload("res://equipment/survey_antenna.tscn").instantiate()
-		antenna.position = rv.get_node("RoofFront").position + Vector3.UP * 0.1
-		antenna.initial_support = NodePath("../RoofFront")
-		antenna.freeze = true
-		rv.add_child(antenna)
 		if not is_zero_approx(_park_yaw): rv.global_rotation.y = _park_yaw
 	for i in Engine.physics_ticks_per_second: await get_tree().physics_frame
 	var aisle := rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
 	driver = PlaygroundStage.player(self, aisle, rv.global_rotation.y)
 	stream.player = driver
 	if open:
-		_install_displays(rv.get_node("DriverSeat"), rv.get_node("SurveyAntenna"))
+		_give_portable_tablet(rv.get_node("SurveyAntenna"))
 	await get_tree().physics_frame
 	rv.get_node("DriverSeat").interact_hold(driver)
 	await get_tree().physics_frame
@@ -231,15 +226,8 @@ func _ready() -> void:
 		print("GRID_CHECK ready=", ready, " loaded=", stream.active_chunks.size())
 		get_tree().quit(0 if ready else 1)
 
-func _install_displays(seat: Node3D, antenna: SurveyAntenna) -> void:
-	var dash := preload("res://props/survey_tablet.tscn").instantiate() as SurveyTablet
-	dash.name = "DashTablet"
-	rv.add_child(dash)
-	var bracket := preload("res://rv/visuals/survey_bracket.tscn").instantiate()
-	seat.get_node("CockpitVisual").add_child(bracket)
-	dash.confirm_placement(bracket.get_node("TabletPose").global_transform, rv, seat)
-	dash.pair(antenna)
-
+## The RV prefab carries the roof antenna and the paired dash tablet.
+func _give_portable_tablet(antenna: SurveyAntenna) -> void:
 	# Leave the driver's hands free until they select the portable in slot one.
 	if driver.add_item("Survey Tablet", false, SurveyTablet.SCENE):
 		var portable := driver.held_item_node as SurveyTablet
@@ -247,8 +235,23 @@ func _install_displays(seat: Node3D, antenna: SurveyAntenna) -> void:
 		driver.inventory.select_slot(1)
 		driver.refresh_inventory()
 
+## Bogging needs a clear cable line from the winch to a tree ahead. Shrubs are
+## scatter that moves with any sampling change, so the Winch bookmark knocks
+## down those in the corridor ahead before its tiles build, as the RV would.
+func _clear_winch_corridor() -> void:
+	if stream.profile == null: stream.profile = WorldProfile.new()
+	var field := WorldField.new(stream.world_seed, stream.profile)
+	var start: Vector2 = BOOKMARKS.Winch
+	var corridor := Rect2(start.x - 3.0, start.y - 20.0, 6.0, 20.0)
+	var box := AABB(Vector3(corridor.position.x, 0.0, corridor.position.y), Vector3(corridor.size.x, 0.0, corridor.size.y))
+	for key in field.tiles.covering(box, stream.profile):
+		var brush: Array[Transform3D] = ChunkGenerator.plan(field, key).brush
+		for index in brush.size():
+			if corridor.has_point(Vector2(brush[index].origin.x, brush[index].origin.z)):
+				stream.destroyed_trees[TreeImpact.shrub_id(key, index)] = true
+
 func window_ready() -> bool:
-	var generator := stream as OpenWorldGenerator
+	var generator := stream as WorldGenerator
 	if generator == null or generator.building or not generator.queued.is_empty(): return false
 	var key := generator.layout.at(driver.global_position, generator.profile)
 	var pending := generator.layout.window(key, generator.profile)
@@ -317,7 +320,7 @@ func _parking() -> Vector3:
 func _capture() -> void:
 	var prefix := "res://.godot/open-%d-%d" % [probe.position.x, probe.position.z]
 	for frame in 8: await RenderingServer.frame_post_draw
-	if stream is OpenWorldGenerator:
+	if stream is WorldGenerator:
 		var eye := get_viewport().get_camera_3d().get_camera_transform()
 		print("SIGHT eye=", eye, " ", preload("res://tests/support/terrain_sightlines.gd").measure(stream, eye))
 	get_viewport().get_texture().get_image().save_png(prefix + "-cab.png")

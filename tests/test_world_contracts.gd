@@ -32,7 +32,7 @@ func run() -> void:
 	await MEGASHELTER_CONTRACTS.run(self, world, check)
 	world.queue_free()
 	await process_frame
-	if failures.is_empty(): print("PASS: world detail, off-road sites, building locators and megashelter exteriors satisfy sampled contracts")
+	if failures.is_empty(): print("PASS: world detail, wild sites, fuel stations, building locators and megashelter exteriors satisfy sampled contracts")
 	quit(0 if failures.is_empty() else 1)
 
 

@@ -1,12 +1,14 @@
 extends "res://world/world_base.gd"
-## Review fixture for generated world detail: jumps to a planned feature or a road
-## station in the production generator and looks at it from fixed cameras.
-##   --seed=42 --target=pond          first feature of that type (see --list)
-##   --target=road --s=2400           a plain road station
+## Review fixture for generated world detail: jumps to a planned feature or a
+## road in the production generator and looks at it from fixed cameras.
+##   --seed=42 --target=pond          nearest feature of that type (see --list)
+##   --target=road --s=2400           the road nearest 2400 m north of the opening
 ##   --hour=12 --fog=0.5 --capture    fixed-state renders, then quit
 const VIEWS := ["road", "near", "over"]
+const OPEN_SITES = preload("res://tests/support/open_sites.gd")
 var world_seed := 42
 var target_name := "road"
+## Distance north of the opening for --target=road.
 var station := 900.0
 var hour := 12.0
 var fog := 0.0
@@ -14,6 +16,7 @@ var capture := false
 var skip := 0
 var focus := Vector3.ZERO
 var focus_radius := 6.0
+var road: Transform3D
 var observer: Camera3D
 var view := 0
 var status: Label
@@ -33,41 +36,42 @@ func _enter_tree() -> void:
 	field = WorldField.new(world_seed, profile)
 	var found := targets(field)
 	if "--list" in OS.get_cmdline_user_args():
-		for entry: Dictionary in found: print("TARGET %s s=%.0f x=%.0f" % [entry.name, -entry.point.z, entry.point.x])
+		for entry: Dictionary in found: print("TARGET %s x=%.0f z=%.0f" % [entry.name, entry.point.x, entry.point.z])
 		get_tree().quit.call_deferred()
 		return
 	if target_name != "road":
 		var matches := found.filter(func(entry: Dictionary) -> bool: return entry.name == target_name)
 		if matches.is_empty():
-			push_warning("No %s in the first 12 km of seed %d; showing the road instead" % [target_name, world_seed])
+			push_warning("No %s within 1.8 km of the opening for seed %d; showing the road instead" % [target_name, world_seed])
 			target_name = "road"
 		else:
 			var entry: Dictionary = matches[mini(skip, matches.size() - 1)]
 			focus = entry.point
 			focus_radius = entry.radius
-			station = float(field.road_query(focus.x, focus.z).s)
-	if target_name == "road": focus = field.road_frame(station).origin
+	road = OPEN_SITES.road_pose(field, Vector2(focus.x, focus.z) if target_name != "road" else Vector2(0, -station))
+	if target_name == "road": focus = road.origin
 	$WorldGenerator.world_seed = world_seed
 	$WorldGenerator.profile = profile
-	var band := floori(station / profile.chunk_length)
-	$WorldGenerator.restore_keys.assign(ChunkLayout.highway(range(band - 2, band + 3)))
+	var layout := ChunkLayout.new()
+	$WorldGenerator.restore_keys.assign(layout.span(layout.at(focus, profile), layout.at(focus, profile), 1))
 	# The fixture world's starter items and RV belong to the unloaded origin.
 	for title in ["NewRv", "OilBarrel", "Scrap", "Scrap2", "Scrap3", "GasolineCan", "SpareBattery", "Flashlight"]:
 		var node := get_node_or_null(title)
 		if node != null: node.free()
-	$Player.position = field.road_frame(station) * Vector3(0, 0.4, 0)
+	$Player.position = road * Vector3(0, 0.4, 0)
 	get_tree().node_added.connect(_freeze_actor)
 
 func _freeze_actor(node: Node) -> void:
 	if node is Monster: node.process_mode = Node.PROCESS_MODE_DISABLED
 
-## Every reviewable feature in the first 12 km, in route order.
+## Every reviewable feature within 1.8 km of the opening, nearest tiles first.
 static func targets(source: WorldField) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for index in range(40):
-		var plan := source.features.cell(index)
+	for key in OPEN_SITES.spiral(12):
+		var plan := source.details(key)
+		if plan.is_empty(): continue
 		for pond: Dictionary in plan.ponds:
-			result.append({"name": "lake" if pond.lake else "pond", "point": Vector3(pond.x, pond.level, pond.z), "radius": float(pond.r)})
+			result.append({"name": "lake" if pond.get("lake", false) else "pond", "point": Vector3(pond.x, pond.level, pond.z), "radius": float(pond.r)})
 		for track: Dictionary in plan.tracks:
 			result.append({"name": track.content, "point": track.centre, "radius": float(track.radius)})
 			var points: PackedVector3Array = track.points
@@ -75,8 +79,6 @@ static func targets(source: WorldField) -> Array[Dictionary]:
 		for pad: Dictionary in plan.pads:
 			if pad.type == "reserve": continue
 			result.append({"name": pad.type, "point": Vector3(pad.x, source.height_at(pad.x, pad.z), pad.z), "radius": float(pad.r)})
-		for fence: Dictionary in plan.fences:
-			result.append({"name": "fence_run", "point": Vector3(fence.x, source.height_at(fence.x, fence.z), fence.z), "radius": 8.0})
 	return result
 
 func _ready() -> void:
@@ -100,7 +102,7 @@ func _ready() -> void:
 	$Player.hide()
 	$Player.process_mode = Node.PROCESS_MODE_DISABLED
 	_show(0)
-	print("WORLD_DETAIL_READY target=%s s=%.0f seed=%d" % [target_name, station, world_seed])
+	print("WORLD_DETAIL_READY target=%s at=%s seed=%d" % [target_name, focus.round(), world_seed])
 	if not capture: return
 	status.hide()
 	# Fixed-state renders: no HUD, and a modest window keeps the files small.
@@ -113,14 +115,14 @@ func _ready() -> void:
 		for frame in range(8): await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
-		var path := "res://.godot/world-detail-captures/%s-%d-%d-%s.png" % [target_name, world_seed, roundi(station), VIEWS[index]]
+		var path := "res://.godot/world-detail-captures/%s-%d-%d-%s.png" % [target_name, world_seed, roundi(focus.x), VIEWS[index]]
 		get_viewport().get_texture().get_image().save_png(path)
 		print("CAPTURE: ", ProjectSettings.globalize_path(path))
 	get_tree().quit()
 
 func _show(index: int) -> void:
 	view = index
-	var frame := field.road_frame(station)
+	var frame := road
 	var eye := Vector3.ZERO
 	var look := focus + Vector3.UP * 1.2
 	var toward := frame.origin - focus
@@ -129,8 +131,8 @@ func _show(index: int) -> void:
 	match VIEWS[index]:
 		"road":
 			# Standing on the carriageway, the way a player first sees it.
-			eye = field.road_frame(station - 24.0) * Vector3(1.5, 1.7, 0)
-			look = (field.road_frame(station + 20.0).origin + focus) * 0.5 + Vector3.UP * 1.4
+			eye = road * Vector3(1.5, 1.7, 24.0)
+			look = (road * Vector3(0, 0, -20.0) + focus) * 0.5 + Vector3.UP * 1.4
 		"near":
 			eye = focus + toward * (focus_radius * 0.6 + 8.0)
 			eye.y = field.height_at(eye.x, eye.z) + 1.7
@@ -139,7 +141,7 @@ func _show(index: int) -> void:
 	observer.position = eye
 	observer.look_at(look)
 	observer.make_current()
-	status.text = "%s / seed %d / s %.0f / %s view\nF1 road  F2 near  F3 overview  F7 capture" % [target_name, world_seed, station, VIEWS[index]]
+	status.text = "%s / seed %d / at %s / %s view\nF1 road  F2 near  F3 overview  F7 capture" % [target_name, world_seed, focus.round(), VIEWS[index]]
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo: return
@@ -150,4 +152,4 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_F7:
 			await RenderingServer.frame_post_draw
 			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://.godot/world-detail-captures"))
-			get_viewport().get_texture().get_image().save_png("res://.godot/world-detail-captures/%s-%d-%d-manual.png" % [target_name, world_seed, roundi(station)])
+			get_viewport().get_texture().get_image().save_png("res://.godot/world-detail-captures/%s-%d-%d-manual.png" % [target_name, world_seed, roundi(focus.x)])

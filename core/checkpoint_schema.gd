@@ -36,29 +36,23 @@ static func bounded(value: Variant, depth := 0, budget: Array = [MAX_ENTRIES]) -
 
 static func profile_error(data: Dictionary) -> String:
 	var defaults := WorldProfile.new()
-	var constants := ["chunk_length", "terrain_step", "max_crossfall", "parking_size"]
-	var ranges := {"road_width": Vector2(1, 100), "narrow_width": Vector2(1, 100), "road_shoulder": Vector2(0, 100), "max_grade": Vector2(0, 0.5), "min_turn_radius": Vector2(1, 10000), "region_length": Vector2(1, 100000), "region_transition": Vector2(0, 100000), "stop_spacing": Vector2(1, 100000), "stop_jitter": Vector2(0, 100000), "decoration_density": Vector2(0, 10)}
-	var fields: Array = constants + ranges.keys() + ["generation_version", "terrain_half_width", "chunks_ahead", "chunks_behind"]
-	if not data.has_all(fields): return "profile.fields"
-	for key in data:
-		var value: Variant = data[key]
-		if key == "terrain_half_width":
-			if not VehicleSnapshot._number(value) or value != defaults.terrain_half_width: return "profile." + key
-		elif key == "generation_version":
-			if not value is int or value != defaults.generation_version: return "profile." + key
-		elif key == "opening_shelter":
-			# Older snapshots omit the selector and restore the default orientation shelter.
-			if not value is String or value != defaults.opening_shelter_id(): return "profile." + key
-		elif key in constants:
-			if value != defaults.get(key): return "profile." + key
-		elif key in ["chunks_ahead", "chunks_behind"]:
-			if not value is int or value < 0 or value > 32: return "profile." + key
-		elif ranges.has(key):
-			if not VehicleSnapshot._number(value) or value < ranges[key].x or value > ranges[key].y: return "profile." + key
-		else: return "profile." + str(key)
-	if data.narrow_width > data.road_width: return "profile.narrow_width"
-	if data.region_transition > data.region_length: return "profile.region_transition"
-	if data.stop_jitter * 2 >= data.stop_spacing: return "profile.stop_jitter"
+	var constants := ["chunk_length", "terrain_step"]
+	var integers := ["generation_version", "stream_radius", "region_size", "relay_group_side"]
+	var numbers := ["wilderness_share", "trunk_share", "connected_density", "wild_density", "decoration_density"]
+	var strings := ["biome_tag", "opening_shelter"]
+	var fields: Array = constants + integers + numbers + strings
+	if data.size() != fields.size() or not data.has_all(fields): return "profile.fields"
+	for key in constants:
+		if data[key] != defaults.get(key): return "profile." + key
+	for key in integers:
+		if not data[key] is int: return "profile." + key
+	for key in numbers:
+		if not VehicleSnapshot._number(data[key]): return "profile." + key
+	for key in strings:
+		if not data[key] is String: return "profile." + key
+	if data.generation_version != WorldProfile.CURRENT_GENERATION: return "profile.generation_version"
+	# F6 saves only the production opening; other scenes start elsewhere.
+	if data.opening_shelter != defaults.opening_shelter_id(): return "profile.opening_shelter"
 	var profile := WorldProfile.new()
 	for key in data: profile.set(key, data[key])
 	var geometry_error := profile.validation_error()

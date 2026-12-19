@@ -37,7 +37,7 @@ Site instance `site.id` and `site.seed` are provided by world planning. `POIConf
 
 Resource is a shared read-only setting. Execution time must not write pickup, door state, enemy health or individual site seed back to Resource. Validation tools need to change values first duplicate.
 
-There are six types of small roadside POI and 18 WALK_IN definitions. The four bunker entrances and the camp/shed definitions also serve the off-road category. In generation v19, off-road sites use a grid with 3 columns across and 300 × 900 m cells. Each cell has a 55% chance of a candidate and up to 8 placement attempts. A candidate rolls 40% bunker, 10% civilian_shelter, 10% courtyard_shelter, and 40% camp/shed. An independent 2% off-road roll replaces the ordinary candidate with `modular_megashelter`, preserving those weights and the 55% candidate rate. Position, theme, layout, art, supplies, and monsters use separate RNG. Outdoor consumers query `WorldField.sites_near_z()` or `stops_in_band()`. In v6, `stop(index % 3 == 2)` returns an empty dictionary, so fixed stop indexes are no longer a complete list of world sites. See the [small POI specifications](../../world/roadside_pois/README.md).
+There are six types of small roadside POI and 18 WALK_IN definitions. Each definition's `role` and `access_modes` decide which [SitePlanner](../../world/terrain/site_planner.gd) slots may pick it, weighted by `weight`; see [where sites appear](../systems/world.md#where-sites-appear) and the [selection rule](../systems/poi.md). Position, theme, layout, art, supplies and monsters use separate RNG streams keyed by the slot's stable ID. Outdoor consumers query `WorldField.sites_near()` or `SitePlanner.spawns()`. See the [small POI specifications](../../world/roadside_pois/README.md).
 
 **Adding a registration leaves the generation pool unchanged.** `GENERATION_IDS` is the current stable sampling order for the four instance entrances. WalkInSites schedules gas stations independently. A site must supply a registered definition. There is no maintenance_legacy fallback. Dynamically assembled assets use the `site.exterior_plan` dictionary for scene configuration. Consumers use those appearance and bounds values directly. Adding to or reordering the sampling pool requires verifying current site placement and persistence. Start a new run for unsupported saves.
 
@@ -104,7 +104,7 @@ When changing transition or save logic, run `uv run scripts/test.py --test-filte
 | Definition | Type/Access | Current Use |
 |---|---|---|
 | maintenance/warehouse/pump/research | Current Entrance Generation Pool for Copies | Path, display name, and order centralized. Same room profile |
-| orbit_plaza/mile_end | Highway main stop/highway gap | Seed-based gas station, outdoor resources, and barrel man |
+| orbit_plaza/mile_end | Connected supply slot | Seed-based gas station, outdoor resources, and barrel man |
 | gas_station | Previously sealed Northline independent exhibition venue | For viewing old scenes |
 | civilian_shelter | WALK_IN, only OFF_ROAD, content v1 | Abandoned small civilian megashelter. Along user outdoor location resources, streaming, and saving |
 | courtyard_shelter | WALK_IN, only OFF_ROAD, content v1 | L-shaped courtyard variant. Along user outdoor location resources, streaming, and saving |

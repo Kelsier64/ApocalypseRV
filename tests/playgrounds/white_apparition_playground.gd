@@ -4,6 +4,7 @@ const CAPTURE_DIRECTORY := "res://.godot/white_apparition"
 const CAPTURE_PATH := CAPTURE_DIRECTORY + "/context.png"
 const CAPTURE_AFTER_PATH := CAPTURE_DIRECTORY + "/context-after.png"
 const WORLD_SEED := 42
+## Start on the road nearest this far north of the opening.
 const ROAD_START := 330.0
 
 enum ReplayStep { WAITING, CAPTURING, PERIPHERAL, REPOSITIONING, LOOK_AWAY }
@@ -36,9 +37,9 @@ func _enter_tree() -> void:
 	fresh_start = false
 	get_node("StartRun").phase = "sealed"
 	var field := WorldField.new(WORLD_SEED, generator.profile)
-	var band := floori(ROAD_START / generator.profile.chunk_length)
-	generator.restore_keys.assign(ChunkLayout.highway(range(band - generator.profile.chunks_behind, band + generator.profile.chunks_ahead + 1)))
-	get_node("Player").transform = field.road_frame(ROAD_START).translated(Vector3.UP * 0.25)
+	var start := preload("res://tests/support/open_sites.gd").road_pose(field, Vector2(0, -ROAD_START))
+	generator.restore_keys.assign(ChunkLayout.new().window(ChunkLayout.new().at(start.origin, generator.profile), generator.profile))
+	get_node("Player").transform = start.translated(Vector3.UP * 0.25)
 
 func _ready() -> void:
 	super._ready()

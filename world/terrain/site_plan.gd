@@ -70,9 +70,9 @@ func overlaps(other: SitePlan, margin := 0.0) -> bool:
 
 ## Height, interpolation weight and reservation flag. The opening keeps
 ## the authored slab recess rather than lifting the garage floor to zero.
-func grade_at(point: Vector2, source: OpenWorldField, raw: float) -> Vector3:
+func grade_at(point: Vector2, source: WorldField, raw: float) -> Vector3:
 	if access == PoiDefinition.Access.FIXED:
-		var apron := source._orientation_shelter_surface(point.x, point.y, raw)
+		var apron := source._starting_shelter_surface(point.x, point.y, raw) if definition.definition_id == &"starting_shelter" else source._orientation_shelter_surface(point.x, point.y, raw)
 		return Vector3(apron.height, 1.0, float(apron.reserved))
 	var distance := distance_to(point)
 	return Vector3(building.origin.y, 1.0 - smoothstep(FLAT, FADE, distance), float(distance < FLAT))

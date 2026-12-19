@@ -13,7 +13,6 @@ func check(ok: bool, description: String) -> void:
 
 func run() -> void:
 	var layout := ChunkLayout.new()
-	layout.square = true
 	var profile := WorldProfile.new()
 	var length := profile.chunk_length
 	var initial := layout.window(Vector2i.ZERO, profile)
@@ -55,7 +54,7 @@ func run() -> void:
 		var generator := Streamer.new()
 		generator.empty = empty
 		generator.player = anchor
-		generator.layout.radius = 1
+		generator.profile.stream_radius = 1
 		world.add_child(generator)
 		# Rendered highway measurements suppress actors throughout streaming.
 		# Exercise that branch here as well, without requiring a renderer.

@@ -43,7 +43,6 @@ Most system docs have been rewritten against the code paragraph by paragraph. Th
 | [Code and asset layout](guides/codebase.md) | Directory responsibilities, references, and checks before reorganizing or deleting files |
 | [World generation baselines](guides/worldgen-baselines.md) | Fixed-seed regression samples, planning atlas, streaming and cold checkpoint benchmarks |
 | [Playgrounds](guides/playgrounds.md) | Purpose, scenarios, and launch commands for each playground |
-| [Promo capture](guides/promo-capture.md) | Capture panel, live recording and scripted playback, free camera, follow shots, camera paths, and shot groups |
 | [POI authoring](guides/poi-authoring.md) | Authoring and integrating rooms, furniture, and entrances |
 | [Building kit](guides/building-kit.md) | Shared building parts, material palette, building approval stages, and multi-angle review renders |
 | [Bunker room layouts](guides/bunker-interior.md) | Authoring and persistence contracts for military bunker layouts |

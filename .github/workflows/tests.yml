@@ -48,13 +48,13 @@ jobs:
         run: |
           uv run scripts/agent/launch-godot.py -- --headless --editor --import --quit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          uv run scripts/worldgen_map.py 42 0 12000
+          uv run scripts/open_world_map.py 42
       - name: Attach review map
         if: ${{ !cancelled() && steps.worldgen_map.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: worldgen-review-map
-          path: .godot/worldgen-map-42-0-12000.png
+          path: .godot/open-world-42-*.png
           include-hidden-files: true
       - name: Import and run core tests and main scene
         if: ${{ !cancelled() && steps.godot_setup.outcome == 'success' }}

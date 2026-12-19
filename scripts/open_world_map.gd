@@ -1,5 +1,5 @@
 extends SceneTree
-## Sample the same terrain and protected geometry as OpenWorldChunk. X east,
+## Sample the same terrain and protected geometry as ChunkGenerator. X east,
 ## Z south. Each survey point stores height in dm, blended RGB and wet depth.
 const COLORS := [Color("bac88f"), Color("aaa9a2"), Color("78b6ac"), Color("b2a4c4"), Color("d69f73"), Color("6b906b")]
 const PIXELS := 840
@@ -13,7 +13,7 @@ func sample() -> void:
 		push_error("Use scripts/open_world_map.py to supply atlas settings")
 		quit(1)
 		return
-	var profile := OpenWorldProfile.new()
+	var profile := WorldProfile.new()
 	if args[1] != "default":
 		profile.region_size = args[1].to_int()
 	if args[2] != "default":
@@ -26,7 +26,7 @@ func sample() -> void:
 		push_error(profile.validation_error())
 		quit(1)
 		return
-	var field := OpenWorldField.new(args[0].to_int(), profile)
+	var field := WorldField.new(args[0].to_int(), profile)
 	var regions := field.regions
 	var center := Vector2i(args[4].to_int(), args[5].to_int())
 	var span := profile.region_size * 7
@@ -34,7 +34,7 @@ func sample() -> void:
 	var info := {"seed": field.world_seed, "span": span, "start": [begin.x, begin.y],
 		"region": profile.region_size, "chunk": profile.chunk_length, "group": profile.relay_group_side,
 		"names": TerrainLandforms.KINDS, "colors": [], "access": RegionPlanner.ACCESS_NAMES,
-		"ford_cm": roundi(OpenWorldField.FORD_DEPTH * 100), "wilderness": profile.wilderness_share,
+		"ford_cm": roundi(WorldField.FORD_DEPTH * 100), "wilderness": profile.wilderness_share,
 		"radii": [RegionPlanner.RELAY_RADIUS, RegionPlanner.OUTPOST_RADIUS, RegionPlanner.CORRIDOR_RADIUS],
 		"connected": profile.connected_density, "wild": profile.wild_density,
 		"regions": [], "sites": [], "roads": [], "samples": []}
