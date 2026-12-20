@@ -37,9 +37,24 @@ func run() -> void:
 	root.add_child(world)
 	current_scene = world
 	await _check_streetlight_flicker(world)
+	# Cover both benchmark tiles and the separate relay facade worker.
+	var field := WorldField.new(42)
+	var region := field.regions.plan(field.regions.relay_key(Vector2i.ZERO))
+	var relay := field.locations.relay(region)
+	var relay_tile := field.tiles.at(relay.building.origin, field.profile)
+	for key: Vector2i in [Vector2i.ZERO, Vector2i(3, 2), relay_tile]:
+		if not await _check_tile(world, key, key == relay_tile):
+			quit(1)
+			return
+	await _check_distant_speaker(world)
+	world.queue_free()
+	await process_frame
+	if failures.is_empty(): print("PASS: sliced generation preserves geometry/collision; opening profiles, streetlight faults and distant encounters hold")
+	quit(0 if failures.is_empty() else 1)
+
+func _check_tile(world: Node3D, key: Vector2i, expect_relay: bool) -> bool:
 	var reference: Dictionary = {}
 	var settings := WorldProfile.new()
-	var key := Vector2i(3, 2)
 	for gradual: bool in [false, true]:
 		var chunk := ChunkGenerator.new()
 		chunk.set_meta("skip_actors", true)
@@ -51,24 +66,23 @@ func run() -> void:
 			check(shape.shape is BoxShape3D and not shape.disabled, "Trunks retain active box collision")
 		check(body.is_inside_tree() and body.collision_layer == 1, "Completed forest participates in physics")
 		if not await WAIT.navigation_ready(self, [chunk]):
-			check(false, "Navigation bake/publication timed out (gradual=%s)" % gradual)
-			quit(1)
-			return
+			check(false, "Navigation bake/publication timed out on %s (gradual=%s)" % [key, gradual])
+			return false
 		var snapshot := FINGERPRINT.capture(chunk)
+		if key == Vector2i.ZERO:
+			check(not chunk.sites.is_empty() and chunk.sites[0].plan is SitePlan, "Capture preserves the opening shelter plan")
+		if expect_relay:
+			check(chunk.get_children().any(func(node): return node is ModularMegashelter), "Relay tile includes the built facade")
 		if gradual:
 			for category in snapshot:
-				check(snapshot[category] == reference[category], "Sliced and immediate generation produce identical %s" % category)
+				check(snapshot[category] == reference[category], "Sliced and immediate generation produce identical %s on %s" % [category, key])
 		else:
 			reference = snapshot
 		var field_ref: WeakRef = weakref(chunk.field)
 		chunk.queue_free()
 		await process_frame
-		check(field_ref.get_ref() == null, "Unloading the only tile releases its world field and planning caches (gradual=%s)" % gradual)
-	await _check_distant_speaker(world)
-	world.queue_free()
-	await process_frame
-	if failures.is_empty(): print("PASS: sliced generation preserves geometry/collision; opening profiles, streetlight faults and distant encounters hold")
-	quit(0 if failures.is_empty() else 1)
+		check(field_ref.get_ref() == null, "Unloading %s releases its world field and planning caches (gradual=%s)" % [key, gradual])
+	return true
 
 func _check_headless_site_loading() -> void:
 	if DisplayServer.get_name() != "headless": return

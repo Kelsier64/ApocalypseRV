@@ -5,11 +5,24 @@ static func capture(chunk: ChunkGenerator) -> Dictionary:
 	var terrain: Array = [chunk.grid.heights]
 	var visual := chunk.get_node("Ground") as MeshInstance3D
 	terrain.append(visual.mesh.surface_get_arrays(0))
-	var sights: Array = [chunk.sites, chunk.decoration_positions]
+	# var_to_bytes encodes a RefCounted as its process-local instance ID.
+	# Compare the plans by value without editing the live spawn dictionaries.
+	var sites: Array[Dictionary] = []
+	for source in chunk.sites:
+		var site := source.duplicate()
+		var plan: SitePlan = source.plan
+		site.plan = [plan.id, plan.world_seed, plan.definition.definition_id, plan.access, plan.state,
+			plan.role, plan.building, plan.footprint, plan.center, plan.right, plan.front,
+			plan.parking, plan.connection, plan.bounds]
+		# Only the sliced builder caches this here. Both publish it on the building.
+		site.erase("exterior_plan")
+		sites.append(site)
+	var sights: Array = [sites, chunk.decoration_positions]
 	for child: Node3D in chunk.find_children("*", "Node3D", false, false):
 		if not child.has_meta("poi_id"): continue
 		sights.append([child.get_meta("poi_id"), child.transform])
 		if child is ModularMegashelter:
+			sights.append(child.exterior_plan)
 			for surface: MeshInstance3D in child.find_children("*", "MeshInstance3D", true, false):
 				if surface.get_parent() == child.get_node("Visuals"):
 					sights.append(surface.mesh.surface_get_arrays(0))
