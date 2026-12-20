@@ -23,6 +23,18 @@ func check_compass() -> void:
 	var held := actor.held_item_node as ElectronicCompass
 	check(held != null and held.presentation_only and held.persistent_id == saved.id, "Compass equip retains the physical Item identity")
 	check(InventoryItemIcons.texture_for(path) != InventoryItemIcons.FALLBACK, "Compass has a dedicated inventory icon")
+	# Resolve the two world poses separately, as the renderer does. Far from
+	# the origin, rounding their translations can bury the LCD in the bezel.
+	var bezel: MeshInstance3D = held.get_node("Visuals/Bezel")
+	var lcd: MeshInstance3D = held.get_node("Visuals/Screen")
+	for z in [0.0, 12000.0, -12000.0]:
+		var pose := Transform3D(Basis.IDENTITY, Vector3(0, 0, z))
+		var relative := (pose * bezel.transform).affine_inverse() * (pose * lcd.transform)
+		check((relative * lcd.get_aabb().get_center()).z > bezel.get_aabb().end.z,
+			"Compass LCD stays in front of its bezel at z = %s m" % z)
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		check(_compass_lit(lcd), "The first drawn frame already contains the compass readout")
 	check(is_zero_approx(ElectronicCompass.bearing(Vector3.FORWARD, Vector3.FORWARD)), "Compass points up for a target ahead")
 	check(is_equal_approx(ElectronicCompass.bearing(Vector3.RIGHT, Vector3.FORWARD), PI / 2.0), "Compass points right for an east target")
 	check(is_equal_approx(absf(ElectronicCompass.bearing(Vector3.BACK, Vector3.FORWARD)), PI), "Compass points down for a target behind")
@@ -81,6 +93,21 @@ func check_compass() -> void:
 	actor.rotation = Vector3.ZERO
 	clear_bag()
 	await steps()
+
+func _compass_lit(lcd: MeshInstance3D) -> bool:
+	var view: Node = actor.get_node("Visuals/FirstPersonCarry")
+	if not view.active: return false
+	var image: Image = view.viewport.get_texture().get_image()
+	var box := lcd.get_aabb()
+	var area := Rect2(view.camera.unproject_position(lcd.to_global(box.get_center())), Vector2.ZERO)
+	for i in 8:
+		area = area.expand(view.camera.unproject_position(lcd.to_global(box.get_endpoint(i))))
+	var pixels := Rect2i(area).intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+	for y in range(pixels.position.y, pixels.end.y):
+		for x in range(pixels.position.x, pixels.end.x):
+			var color := image.get_pixel(x, y)
+			if color.g > 0.5 and color.g > color.r * 1.5: return true
+	return false
 
 func check_field_terminal() -> void:
 	clear_bag()
@@ -515,6 +542,15 @@ func check_survival() -> void:
 	start.free()
 	manager.free()
 
+# Rendered runs hold the eyelids closed for one draw. Split the simulated
+# advance there so the same reopening checks run with and without a GPU.
+func _advance_blink(advance: Callable, past_end := .01) -> void:
+	var effects: PlayerSanEffects = actor.san_effects
+	if DisplayServer.get_name() != "headless":
+		advance.call(effects._blink_remaining - effects._blink_open_duration() + .001)
+		await process_frame
+	advance.call(effects._blink_remaining + past_end)
+
 func check_san_effects() -> void:
 	var effects: PlayerSanEffects = actor.san_effects
 	var walk := PlayerSanEffects.InputMode.WALK
@@ -529,7 +565,7 @@ func check_san_effects() -> void:
 	actor._advance_san_effects(.01)
 	check(effects._overlay.visible and effects.walk_direction(Vector2.UP) == Vector2.UP, "Blink can occur independently of directional disruption")
 	effects._blink_wait = 1.0
-	actor._advance_san_effects(effects._blink_duration + .01)
+	await _advance_blink(actor._advance_san_effects)
 	check(not effects._overlay.visible, "Blink clears quickly")
 	effects._blink_wait = 0.0
 	actor._advance_san_effects(.01)
@@ -666,7 +702,7 @@ func check_medium_san_vision() -> void:
 	effects._long_blink_wait = 0.0
 	effects.advance(.01, 10.0, walk)
 	check(effects._overlay.visible and not effects._long_blink and not grade.visible, "A blink above zero SAN starts normally with no grade change while closing")
-	effects.advance(effects._blink_remaining + .01, 10.0, walk)
+	await _advance_blink(effects.advance.bind(10.0, walk))
 	check(effects._vision_profile == profile and grade.visible, "Ordinary reopening below 20 SAN can enable vision distortion above zero")
 
 	effects.reset()
@@ -679,7 +715,7 @@ func check_medium_san_vision() -> void:
 	effects.advance(.25, 0.0, walk)
 	var closure := float(effects._eyelids.get_shader_parameter("closure"))
 	check(closure > .9 and not grade.visible and effects._vision_profile == -1, "Closed eyelids leave the normal grade in place until reopening")
-	effects.advance(effects._blink_remaining - .1, 0.0, walk)
+	await _advance_blink(effects.advance.bind(0.0, walk), -.1)
 	check(grade.visible and float(vision_material.get_shader_parameter("san_amount")) > 0.0, "Reopening the eyes can enable the shared filter")
 	effects._blink_wait = 10.0
 	effects._long_blink_wait = 10.0
@@ -689,7 +725,7 @@ func check_medium_san_vision() -> void:
 	for blink in 3:
 		effects._blink_wait = 0.0
 		effects.advance(.01, 10.0, walk)
-		effects.advance(effects._blink_remaining + .01, 10.0, walk)
+		await _advance_blink(effects.advance.bind(10.0, walk))
 		check(effects._vision_profile == profile and grade.visible, "An early reopening keeps the same filter even after SAN rises above zero")
 	effects._blink_wait = 100.0
 	effects._long_blink_wait = 100.0
@@ -698,7 +734,7 @@ func check_medium_san_vision() -> void:
 	effects._blink_wait = 0.0
 	effects.advance(.01, 0.0, walk)
 	check(effects._vision_profile == profile and grade.visible, "Closing the next blink still leaves the expired filter in place")
-	effects.advance(effects._blink_remaining + .01, 0.0, walk)
+	await _advance_blink(effects.advance.bind(0.0, walk))
 	check(effects._vision_profile != profile, "The next reopening clears or replaces the expired filter")
 	for key in base_preferences:
 		check(settings.get_setting(key) == base_preferences[key], "SAN does not change the player's base filter preference for " + String(key))
@@ -722,7 +758,7 @@ func check_medium_san_vision() -> void:
 	actor.survival.advance(.01)
 	actor._advance_san_effects(.01)
 	check(effects._overlay.visible and effects._vision_profile == profile and grade.visible, "A recovery blink closes with the active grade still in place")
-	actor._advance_san_effects(effects._blink_remaining + .01)
+	await _advance_blink(actor._advance_san_effects)
 	check(effects._vision_profile == -1 and not grade.visible and is_zero_approx(float(vision_material.get_shader_parameter("san_amount"))), "Reopening the recovery blink clears the active grade")
 	actor.survival.reset()
 
@@ -2291,8 +2327,8 @@ func run() -> void:
 	wall.position = Vector3(0, 2, 0)
 	await steps()
 	check_survival()
-	check_san_effects()
-	check_medium_san_vision()
+	await check_san_effects()
+	await check_medium_san_vision()
 	check_san_vision_chances()
 	check_long_blink_distribution()
 	check_eating()

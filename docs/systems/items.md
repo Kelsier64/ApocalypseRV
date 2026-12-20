@@ -117,6 +117,7 @@ The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins
 ### Electronic compass
 
 - Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The held compass uses `ElectronicCompass.SIGNAL_RANGE`.
+- The [LCD and bezel](../../props/electronic_compass.tscn) share a transform. The quad's mesh offset keeps the display in front of the bezel even where world coordinates lose submillimetre precision.
 - It displays `SCANNING` during a search. It displays `NO SIGNAL` if there is no target in range or the player is in an indoor instance.
 - It uses no power. Get one from the tutorial warehouse, craft it at the workbench, or search deep bunkers.
 
@@ -162,6 +163,7 @@ Six slots at the bottom of the screen show the inventory. Occupied slots use pre
 - For a two-finger pinch, place a `PinchContact` marker on a clear sealing margin. It locates both pads in the plane of the packet, mirrored across its long axis for the left hand. The visible front and back surfaces determine their depth.
 - `hold_rotation` sets the shaft's tilt and which end points up or away. WRAP uses the longest mesh axis and fits the hand around the shaft. `GripRight` and `GripLeft` Marker3D positions take priority over the computed palm contact.
 - The [carry overlay](../../player/player_carry_visual.gd) owns the presentation pose. Pistols, large items, articulated supports, RV-connected machines, and driving or grab poses retain their specialized paths.
+- The [first-person camera](../../player/player_first_person_carry.gd) draws after the held item's `Display` subviewport so the first frame shows its readout. When the overlay releases the item, the display resumes drawing for the item's world viewport.
 - Disposable lights use the existing item fields for activation and remaining burn. The active owner advances the burn, whether it is the physical prop, player inventory, or onboard storage. Held meshes display the record, and placement previews stay dark.
 
 ### Mounting and support

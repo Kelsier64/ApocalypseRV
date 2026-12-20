@@ -198,6 +198,7 @@ func update_view() -> void:
 	image_rect.show()
 
 func _bind_item() -> void:
+	_set_display_parent(viewport)
 	for mesh: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
 		if mesh.mesh == null or mesh.is_queued_for_deletion() or mesh.has_meta(MESH_COPY) or mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
 		var copies: Array[MeshInstance3D] = []
@@ -225,12 +226,21 @@ func _bind_item() -> void:
 			light_copies.erase(id)
 		held_light_copies[id] = _copy_light(source)
 
+# The item and viewmodel are siblings in the world viewport. Order an
+# onboard display before the camera sampling it, including on the first draw.
+func _set_display_parent(consumer: Viewport) -> void:
+	var display := item.get_node_or_null("Display") as SubViewport
+	if display != null:
+		RenderingServer.viewport_set_parent_viewport(display.get_viewport_rid(), consumer.get_viewport_rid())
+
 func _restore_arm_layers() -> void:
 	for mesh: MeshInstance3D in hidden_arms:
 		if is_instance_valid(mesh): mesh.layers = hidden_arms[mesh]
 	hidden_arms.clear()
 
 func _clear_item() -> void:
+	if is_instance_valid(item) and item.is_inside_tree():
+		_set_display_parent(item.get_viewport())
 	for entry in held_light_copies.values():
 		if is_instance_valid(entry.copy):
 			entry.copy.hide()

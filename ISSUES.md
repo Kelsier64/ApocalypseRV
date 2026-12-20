@@ -70,13 +70,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** An audit-only `override.cfg` with `debug/settings/profiler/max_timestamp_query_elements = 1024` yielded complete GPU frames and valid viewport timers. The benchmark discards saturated timestamp sets and overflowed viewport samples.
 - **Unknown.** Whether Godot can flag the truncated viewport timer at the default limit.
 
-## Electronic Compass LCD Briefly Blanks After a Camera Snap
-
-- **Symptom.** The held Electronic Compass briefly shows a black LCD in a rendered O7 frame while its case and indicator remain visible.
-- **Reproduction.** Seen in the promo capture rig (deleted later; restore `scripts/promo-capture.py --shot O7` from `29d736bc`) on Godot 4.7.2 Forward+. In seed 42 the player walked toward a building until the compass read 44 m. A scripted snap of the player camera toward a point 11 m above the building root reproduced the blank LCD in a capture two drawn frames later.
-- **Tried.** A follow-up capture of the same pose after 30 additional process frames showed the normal reading.
-- **Unknown.** The exact duration and whether ordinary mouse input reproduces it.
-
 ## Runner Unit Tests Errored Once
 
 - **Symptom.** `uv run scripts/test-runner.tests.py` reported `Ran 6 tests ... FAILED (errors=1)` once. The traceback was not kept because the output was cut to its last lines.

@@ -35,6 +35,7 @@ material = SubResource("rubber")
 
 [sub_resource type="QuadMesh" id="screen"]
 size = Vector2(0.108, 0.140)
+center_offset = Vector3(0, 0, 0.0065)
 
 [sub_resource type="CylinderMesh" id="screw"]
 top_radius = 0.0036
@@ -107,7 +108,7 @@ position = Vector3(0, 0.012, 0.027)
 mesh = SubResource("bezel")
 
 [node name="Screen" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(0, 0.012, 0.0335)
+position = Vector3(0, 0.012, 0.027)
 mesh = SubResource("screen")
 cast_shadow = 0
 

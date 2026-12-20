@@ -28,7 +28,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | Core tests | Main purpose |
 |---|---|
 | [item_catalog](test_item_catalog.gd) | Item names, scene whitelist, icons, recipes, food and loot consistency |
-| [item_player](test_item_player.gd), [item_persistence](test_item_persistence.gd) | Production player pickup and placement, item IDs and ownership, and persistence |
+| [item_player](test_item_player.gd), [item_persistence](test_item_persistence.gd) | Production player pickup and placement, item IDs, ownership, persistence and compass LCD clearance at distant coordinates. With a renderer, `test_item_player` also checks the first frame after equipping the compass |
 | [body_recovery](test_body_recovery.gd) | Revival through fabrication, bodies in underground facilities, queues, insufficient materials, and cancellation when work stops |
 | [fabricator_audio](test_fabricator_audio.gd) | Local axis velocity, pitch, imported loop format and silence at rest or during placement |
 | [fabricator_motion](test_fabricator_motion.gd) | Disconnected cross-sections, infill directions, deterministic seeks, recipe deadlines, commanded rail velocity and return sounds |
