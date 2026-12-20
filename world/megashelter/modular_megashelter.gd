@@ -38,7 +38,9 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 	_publish_visuals(plan, _prepare_visuals(plan, _box_arrays()))
 
 static func visuals_job(plan: Dictionary) -> Callable:
-	return _prepare_visuals.bind(plan, _box_arrays())
+	# Mesh resources are private until the worker returns. The dummy
+	# renderer cannot allocate mesh RIDs concurrently with chunk builds.
+	return _prepare_visuals.bind(plan, _box_arrays(), DisplayServer.get_name() != "headless")
 
 func build_visuals_gradual(chunk: ChunkGenerator, job: Dictionary = {}) -> void:
 	if job.is_empty():
@@ -52,7 +54,7 @@ static func _box_arrays() -> Array:
 	box.size = Vector3.ONE
 	return box.get_mesh_arrays()
 
-static func _prepare_visuals(plan: Dictionary, box: Array) -> Dictionary:
+static func _prepare_visuals(plan: Dictionary, box: Array, bake_meshes := false) -> Dictionary:
 	var surfaces: Array[MegashelterKit.Batch] = []
 	var roof_modules: Array[Dictionary] = []
 	for index in range(3):
@@ -70,7 +72,11 @@ static func _prepare_visuals(plan: Dictionary, box: Array) -> Dictionary:
 	for batch: MegashelterKit.Batch in surfaces: batch.set_appearance(int(plan.seed),0.04)
 	for piece: Dictionary in MegashelterDetails.forecourt(int(plan.seed)):
 		surfaces[piece.material].add_piece(forecourt_pose,piece)
-	return {"surfaces": surfaces, "roof": roof_modules}
+	var materials: Array = _surface_materials(plan) if bake_meshes else []
+	var meshes: Array[ArrayMesh] = []
+	if bake_meshes:
+		for batch in surfaces: meshes.append(batch.mesh())
+	return {"surfaces": surfaces, "meshes": meshes, "materials": materials, "roof": roof_modules}
 
 static func _append_module(surfaces: Array[MegashelterKit.Batch], module: Dictionary, seed_value: int) -> void:
 	var pieces := MegashelterKit.pieces(module.kind, module.size, module.variant,module.get("repair_variant",-1))
@@ -92,7 +98,7 @@ static func _append_module(surfaces: Array[MegashelterKit.Batch], module: Dictio
 	for piece: Dictionary in pieces:
 		if piece.get("visible",true): surfaces[piece.material].add_piece(module.transform,piece)
 
-func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator = null) -> void:
+static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 	# Actual drain endpoints, prioritising the entrance pair at the end of the plan.
 	var drains := PackedVector4Array()
 	for module_index in range(plan.modules.size() - 1, -1, -1):
@@ -104,9 +110,8 @@ func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator
 	var drain_count := drains.size()
 	drains.resize(4)
 	var surface_colors := _surface_colors(plan)
-	var meshes: Array[ArrayMesh] = []
-	for index in range(build.surfaces.size()):
-		var mesh: ArrayMesh = build.surfaces[index].mesh()
+	var materials: Array[ShaderMaterial] = []
+	for index in surface_colors.size():
 		var material := ShaderMaterial.new()
 		material.shader = SURFACE
 		material.set_shader_parameter("base_color", surface_colors[index])
@@ -114,7 +119,15 @@ func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator
 		material.set_shader_parameter("wear_seed", float(posmod(int(plan.seed), 10000)))
 		material.set_shader_parameter("drain_count", drain_count)
 		material.set_shader_parameter("drain_sources", drains)
-		mesh.surface_set_material(0, material)
+		materials.append(material)
+	return materials
+
+func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator = null) -> void:
+	var materials: Array = build.materials if not build.materials.is_empty() else _surface_materials(plan)
+	var meshes: Array[ArrayMesh] = []
+	for index in range(build.surfaces.size()):
+		var mesh: ArrayMesh = build.surfaces[index].mesh() if build.meshes.is_empty() else build.meshes[index]
+		mesh.surface_set_material(0, materials[index])
 		meshes.append(mesh)
 		if chunk != null and index + 1 < build.surfaces.size() and chunk.slice_exhausted(): await chunk._pause()
 	# Commit the complete facade in one frame after the sliced mesh uploads.

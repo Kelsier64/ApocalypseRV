@@ -93,10 +93,12 @@ func stand(cell: Vector2i) -> Stand:
 	result.density = random.randf_range(-1.0, 1.0)
 	result.share = random.randf_range(0.15, 0.45)
 	var list := BiomeCatalog.biomes()
+	var woodland := field.regions.rng(cell, "stand_woodland")
 	for biome in list:
-		var main := _pick(biome.species_weights, random.randf(), -1)
+		var pool := woodland if biome.woodland else random
+		var main := _pick(biome.species_weights, pool.randf(), -1)
 		result.main.append(main)
-		result.second.append(_pick(biome.species_weights, random.randf(), main))
+		result.second.append(_pick(biome.species_weights, pool.randf(), main))
 	var glades := random.randi_range(0, 2)
 	for i in 2:
 		var offset := Vector2.from_angle(random.randf_range(-PI, PI)) * random.randf_range(0.0, CELL * 0.35)
@@ -168,6 +170,11 @@ func plan(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 			# Densest biome, stand and edge bonus bound the chance cheaply.
 			if roll >= 0.8 * density: continue
 			var biome := field.biomes.at(p)
+			# World-aligned rows continue across tiles and retain density gaps.
+			var alignment := biome.amount(&"row_alignment")
+			if alignment > 0.0:
+				p.x = lerpf(p.x, (ix + 0.5) * LATTICE, alignment)
+				p.y = lerpf(p.y, (iz + 0.5) * LATTICE, alignment * 0.72)
 			var cover := field.stand(p)
 			var stand := at(p)
 			var chance := _chance(biome, cover, stand)
@@ -213,7 +220,7 @@ func _chance(biome: BiomeMap.BiomeBlend, cover: float, stand: Stand) -> float:
 
 ## Expected children per parent: clustering plus a thicker forest edge.
 func _children(biome: BiomeMap.BiomeBlend, cover: float) -> float:
-	return 3.0 * biome.amount(&"cluster") + 0.8 * edge(cover)
+	return (3.0 * biome.amount(&"cluster") + 0.8 * edge(cover)) * (1.0 - biome.amount(&"row_alignment"))
 
 func _tree(point: Vector2, lattice: TerrainGrid, stand: Stand, draws: PackedFloat32Array, child: bool) -> Dictionary:
 	var blend := field.biomes.at(point)

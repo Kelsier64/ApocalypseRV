@@ -1,6 +1,6 @@
 extends SceneTree
 ## Biome patches, the environment field and their readers (world generation
-## stages 6–8), forest stands, tree records and checkpoint clearance.
+## stages 6–9), forest stands, tree records and checkpoint clearance.
 var failures: Array[String] = []
 
 func _init() -> void:
@@ -19,9 +19,12 @@ func run() -> void:
 	_boundary()
 	_readers()
 	_deadwood()
+	_woodlands()
+	_lakes()
 	_stands()
 	_trees()
 	_clearance()
+	await _navigation()
 	for failure in failures: push_error("FAIL: " + failure)
 	if failures.is_empty(): print("PASS: biome patches, boundaries, environment field, readers and forest stands")
 	quit(0 if failures.is_empty() else 1)
@@ -123,12 +126,12 @@ func _shares() -> void:
 				var cell := Vector2i(x, y)
 				var choice := map.choices(cell)
 				if map.site(cell).length() <= BiomeMap.OPENING_CLEAR:
-					check(choice[0] == 0 and choice[5] == 5, "Patches near the opening keep native biomes")
+					for kind in choice.size(): check(choice[kind] == kind, "Opening patches stay native")
 					continue
 				for kind in [0, 5]:
 					total += 1
 					if choice[kind] == sand: hits += 1
-				for kind in [1, 2, 3, 4]: check(choice[kind] == kind, "Wetland, ridge, cliff and canyon keep their native biome")
+				for kind in [2, 4]: check(choice[kind] == kind, "Wetland and canyon keep their native biome")
 				var right := map.choices(cell + Vector2i.RIGHT)
 				pairs += 1
 				if right[5] == sand and choice[5] == sand: repeats += 1
@@ -142,18 +145,23 @@ func _shares() -> void:
 	for j in range(-20, 21):
 		for i in range(-20, 21):
 			var p := Vector2(i, j) * (half - BiomeMap.OPENING_FADE) / 20.0
-			leaked = maxf(leaked, field.biomes.at(p).total(sand))
-	check(leaked == 0.0, "No sand deadwood inside the opening region")
+			var blend := field.biomes.at(p)
+			for id in blend.ids:
+				if not BiomeCatalog.biomes()[id].opening: leaked = maxf(leaked, blend.total(id))
+	check(leaked == 0.0, "No alternative forest or sand inside the opening region")
 
 ## Without a substituted patch a native reproduces its landform's former tables.
 func _natives() -> void:
 	var field := WorldField.new(42)
 	var compared := 0
-	for i in range(-200, 201):
+	for i in range(-500, 501):
 		var p := Vector2(i * 61.0, i * 37.0 - 900.0)
 		var mix := field.regions.blend(p)
 		var biome := field.biomes.at(p, mix)
-		if biome.total(BiomeCatalog.index_of(&"sand_deadwood")) > 0.0: continue
+		var native := true
+		for id in biome.ids:
+			if BiomeCatalog.biomes()[id].native_landform < 0: native = false
+		if not native: continue
 		compared += 1
 		check(is_equal_approx(biome.amount(&"moisture"), mix.amount(TerrainLandforms.MOISTURE)), "Native biomes carry landform moisture")
 		check(is_equal_approx(biome.amount(&"rock"), mix.amount(TerrainLandforms.ROCK_EXPOSURE)), "Native biomes carry landform rock exposure")
@@ -285,6 +293,119 @@ func _deadwood() -> void:
 		check(tile.scatter.sand_mound.any(func(item): return item.get("root", false)), "Sand collects around trunks")
 		break
 	check(found, "Seed 42 has an eligible deadwood encounter")
+
+const BOOKMARKS = preload("res://tests/playgrounds/grid_streaming_playground.gd").BOOKMARKS
+const SURVEY = preload("res://world/terrain/terrain_survey.gd")
+
+func _woodlands() -> void:
+	var field := WorldField.new(42)
+	var locations := {"Burnt forest": &"burnt_forest", "Plantation": &"plantation",
+		"Dense conifers": &"dense_conifers", "Birch grove": &"birch_grove"}
+	for label in locations:
+		var p: Vector2 = BOOKMARKS[label]
+		var mix := field.biome_at(p)
+		var entry := BiomeCatalog.biomes()[mix.dominant()]
+		check(entry.woodland and entry.id == locations[label] and entry.speaker_habitat, "%s landmark selects the expected woodland and habitat" % label)
+		var trees := field.trees(field.tiles.at(Vector3(p.x, 0, p.y), field.profile))
+		var matched := 0
+		var charred := 0
+		for tree in trees:
+			var at := Vector2(tree.point.x, tree.point.z)
+			if field.biome_at(at).total(mix.dominant()) < 0.999: continue
+			matched += 1
+			if tree.health == TreeSpecies.Health.BURNT: charred += 1
+			check(BiomeCatalog.kind_species(tree.mesh_kind) in entry.species, "Only the configured species grow inside %s" % label)
+			if entry.row_alignment > 0.0:
+				var row: float = (tree.lattice.x + 0.5) * ForestStands.LATTICE
+				check(absf(at.x - row) < ForestStands.LATTICE * 0.1, "Plantation rows stay aligned")
+		check(matched > 3, "%s includes a stand of trees" % label)
+		if entry.ash_cover > 0.0:
+			var soil := field.soil_at(p, mix)
+			check(soil.soil[EnvironmentField.Soil.ASH] > 0.5 and charred > matched / 2, "Ash and charred trunks dominate the burn")
+	var pine := field.biome_at(BOOKMARKS["Dense conifers"])
+	var birch := field.biome_at(BOOKMARKS["Birch grove"])
+	check(WorldWind.exposure_for(pine) < WorldWind.exposure_for(birch), "Pines give more shelter than the open grove")
+
+func _lakes() -> void:
+	var field := WorldField.new(42)
+	check(field.lakes.at(field, Vector2.ZERO) == null, "The opening never owns a lake")
+	var lake := field.lakes.at(field, BOOKMARKS.Lake)
+	check(lake != null, "The lake bookmark reaches a lake region")
+	if lake == null: return
+	var p := lake.center
+	var ground := field.surface(p.x, p.y)
+	check(lake.shore(BOOKMARKS.Lake) > 0.0 and lake.shore(BOOKMARKS.Lake) < RegionalLakes.BANK, "The RV starts on the lake bank")
+	check(ground.reserved and ground.occupied and ground.water_height == lake.level and ground.height < lake.level - WorldField.FORD_DEPTH, "The lake centre is reserved deep water")
+	var observed := SURVEY.sample(field, Vector2i((p / SURVEY.STEP).round()))
+	check(observed.y == SURVEY.Cover.WATER and is_equal_approx(observed.x, lake.level), "Survey records the water surface")
+	check(not field.locations.near_road(p, lake.reach + OpenRoad.FADE), "No road shoulder crosses the lake")
+	for site in field.locations.plan(field.regions.at(p)):
+		check(site.distance_to(p) >= lake.reach + SitePlan.FADE, "Lake avoids the graded lot")
+	var key := field.tiles.at(Vector3(p.x, 0, p.y), field.profile)
+	var rect := field.tiles.rect(key, field.profile)
+	var side := Vector2i.RIGHT if p.x > rect.get_center().x else Vector2i.LEFT
+	var fresh := WorldField.new(42)
+	var other := ChunkGenerator.plan(fresh, key + side)
+	var own := ChunkGenerator.plan(field, key)
+	for plan in [own, other]:
+		check(not plan.deep.is_empty() and not plan.water.is_empty(), "Both tiles emit water and deep navigation exclusions")
+		if plan.water.is_empty(): continue
+		for flag: Vector2 in plan.water[Mesh.ARRAY_TEX_UV2]:
+			check(flag.x == 1.0, "Lake triangles select wind ripples across the seam")
+		for vertex: Vector3 in plan.water[Mesh.ARRAY_VERTEX]:
+			check(is_equal_approx(vertex.y, lake.level), "One flat lake surface crosses the tile seam")
+		for span: AABB in plan.deep:
+			check(span.position.y < lake.level and span.end.y > lake.level, "Navigation obstruction follows the local waterline")
+	var a: TerrainGrid = own.grid
+	var b: TerrainGrid = other.grid
+	var wet := 0
+	for j in a.rows:
+		var i := j * a.columns + (a.columns - 2 if side.x > 0 else 1)
+		var k := j * b.columns + (1 if side.x > 0 else b.columns - 2)
+		if a.flags[i] & TerrainGrid.WET: wet += 1
+		check(a.heights[i] == b.heights[k] and a.flags[i] == b.flags[k], "Lake and shore match across independently planned tiles")
+	check(wet > 0, "The tested seam crosses open water")
+	for i in RegionalLakes.LIMIT + 1:
+		field.lakes.at(field, field.regions.center(Vector2i(2000 + i, -1000)))
+	var rebuilt := field.lakes.at(field, p)
+	check(rebuilt != null and rebuilt != lake and rebuilt.center == p and rebuilt.shore(BOOKMARKS.Lake) == lake.shore(BOOKMARKS.Lake), "Lake geometry survives eviction")
+	check(field.lakes._plans.size() <= RegionalLakes.LIMIT, "Lake cache stays bounded")
+
+## Reproduce thin detail triangles on two dirt tiles and test both navigation
+## maps on a third tile with a deep lake and a walkable bank.
+func _navigation() -> void:
+	var host := preload("res://tests/support/terrain_host.gd").new()
+	root.add_child(host)
+	NavigationServer3D.map_set_merge_rasterizer_cell_scale(host.get_world_3d().navigation_map, 0.025)
+	var field := WorldField.new(42)
+	var lake := field.lakes.at(field, BOOKMARKS.Lake)
+	if lake != null:
+		var center := Vector3(lake.center.x, lake.level, lake.center.y)
+		var shore := field.tiles.at(center, field.profile)
+		for key: Vector2i in [Vector2i(3, 22), Vector2i(-22, 8), shore]:
+			var chunk := ChunkGenerator.new()
+			chunk.key = key
+			chunk.set_meta("skip_actors", true)
+			host.add_child(chunk)
+			await chunk.generate(field, POISpawner.new(), true)
+			var ready := await preload("res://tests/support/test_wait.gd").navigation_ready(self, [chunk])
+			check(ready, "Both navigation bakes finish at %s" % key)
+			if not ready: continue
+			var mesh := chunk.giant_navigation.navigation_mesh
+			var edges := {}
+			for i in mesh.get_polygon_count():
+				var face := mesh.get_polygon(i)
+				for j in face.size():
+					var edge := Vector2i(mini(face[j], face[j-1]), maxi(face[j], face[j-1]))
+					edges[edge] = edges.get(edge, 0) + 1
+					check(edges[edge] <= 2, "No giant navigation edge has three owners at %s" % key)
+			if key == shore:
+				var bank := Vector3(BOOKMARKS.Lake.x, field.height_at(BOOKMARKS.Lake.x, BOOKMARKS.Lake.y), BOOKMARKS.Lake.y)
+				for map: RID in [host.get_world_3d().navigation_map, host.giant_navigation_map]:
+					check(NavigationServer3D.map_get_closest_point(map, center).distance_to(center) > lake.radius * 0.4, "Deep lake bed excludes navigation")
+					check(NavigationServer3D.map_get_closest_point(map, bank).distance_to(bank) < 3.0, "Lake bank is navigable")
+	host.queue_free()
+	await process_frame
 
 ## Compact identity of a planned tile, for order and reproducibility checks.
 static func _signature(trees: Array[Dictionary]) -> Array:

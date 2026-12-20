@@ -18,6 +18,7 @@ var environment: EnvironmentField
 var biomes: BiomeMap
 var stands: ForestStands
 var locations: SitePlanner
+var lakes := RegionalLakes.new()
 var tiles := ChunkLayout.new()
 var opening: Dictionary
 var drainage := FastNoiseLite.new()
@@ -132,6 +133,9 @@ func softness(p: Vector2, height: float, road: Dictionary, contact: OpenRoad.Con
 	var patch := detail.get_noise_2dv(p)
 	var loose := smoothstep(0.12, 0.55, wet + 0.18 * low + 0.26 * patch)
 	var mud := low * smoothstep(0.30, 0.59, wet + 0.24 * patch)
+	var lake := lakes.at(self, p)
+	if lake != null and p.distance_squared_to(lake.center) < lake.reach * lake.reach:
+		bank = maxf(bank, 1.0 - smoothstep(-3.0, 6.0, lake.shore(p)))
 	var amount := maxf(0.5 * loose + 0.5 * mud, bank)
 	if amount <= 0.0: return 0.0
 	var clearance := regions.plan(regions.at(p)).clearance(p)
@@ -328,6 +332,8 @@ func surface(x: float, z: float) -> Dictionary:
 		sample.reserved = sample.reserved or sample.occupied
 		if site.access in [PoiDefinition.Access.SPUR, PoiDefinition.Access.ROADSIDE]: sample.gravel = grade.y
 		break
+	var lake := lakes.at(self, p)
+	if lake != null: lake.apply(p, sample)
 	var plan := details(key)
 	if not plan.is_empty():
 		var patch := WorldFeatures.apply_plan(plan, x, z, sample.height)
@@ -362,6 +368,8 @@ func _plan_details(key: Vector2i) -> Dictionary:
 	if type == "fence_run" and not pond: return {}
 	var radius := random.randf_range(8, 18) if pond else float(WorldFeatures.FIELD_RADIUS[type]) + 3.0
 	var reach := radius * 1.35 + 14.0 if pond else radius
+	var lake := lakes.at(self, p)
+	if lake != null and lake.center.distance_to(p) < lake.reach + reach: return {}
 	for site in locations.touching(key):
 		if site.distance_to(p) < reach + SitePlan.FADE: return {}
 	if locations.near_road(p, reach + OpenRoad.FADE): return {}

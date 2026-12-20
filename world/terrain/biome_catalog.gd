@@ -11,6 +11,10 @@ const PATHS := [
 	"res://world/terrain/biomes/canyon_scrub.tres",
 	"res://world/terrain/biomes/mixed_forest.tres",
 	"res://world/terrain/biomes/sand_deadwood.tres",
+	"res://world/terrain/biomes/burnt_forest.tres",
+	"res://world/terrain/biomes/plantation.tres",
+	"res://world/terrain/biomes/dense_conifers.tres",
+	"res://world/terrain/biomes/birch_grove.tres",
 ]
 ## Distinct tree meshes one biome may produce; bounds MultiMesh batches per cell.
 const MAX_MESHES := 8

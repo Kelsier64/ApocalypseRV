@@ -37,7 +37,8 @@ var _full_navigation_rebuild := false
 const TREE_INDEX_COUNT := 36
 var has_crossing := false
 var _decks: Array[Dictionary] = []
-var _deep_spans: Array[Rect2] = []
+var _neighbour_sites: Array[Dictionary] = []
+var _deep_spans: Array[AABB] = []
 
 func _enter_tree() -> void:
 	if not _navigation_publications.is_empty() and not get_tree().process_frame.is_connected(_poll_navigation_publications):
@@ -65,6 +66,7 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	else:
 		planned = plan(world, key)
 	sites = planned.sites
+	_neighbour_sites = planned.neighbours
 	# Hold loaded PackedScenes through construction so the spawner's and the
 	# navigation bake's normal ResourceLoader lookups reuse them instead of
 	# reading a cold scene inside one slice.
@@ -91,13 +93,13 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	OpenRoadside.build(self, planned.roadside)
 	for site in sites:
 		var sliced: bool = gradual and site.plan.definition.exterior == PoiDefinition.Exterior.RELAY
-		if sliced: site.exterior_plan = MegashelterPlan.generate(site.seed)
 		var building := _build_site(site, spawner, not sliced)
 		if sliced and building != null:
 			var job := _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Relay facade")
 			await building.build_visuals_gradual(self, job)
 		if gradual and slice_exhausted(): await _pause()
-	FeatureBuilder.build_tile(self, world.details(key))
+	FeatureBuilder.build_tile(self, planned.features)
+	if gradual and slice_exhausted(): await _pause()
 	await ForestScenery.build_trees(self, world.trees(key, grid), gradual)
 	await ForestScenery.build_brush(self, planned.brush, gradual)
 	await ScatterScenery.build_placements(self, planned.scatter, gradual)
@@ -113,7 +115,7 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 ## road wrecks. Each result fills once its load finishes.
 func _request_scenes(held: Dictionary, planned: Dictionary) -> void:
 	var paths: Array[String] = []
-	for site: Dictionary in planned.sites + _neighbour_obstacle_sites():
+	for site: Dictionary in planned.sites + planned.neighbours:
 		var definition := POIConfig.definition_for_site(site)
 		if definition != null: paths.append(definition.scene_path)
 	for placement: Dictionary in planned.roadside.events.wrecks: paths.append(placement.scene)
@@ -125,14 +127,26 @@ func _request_scenes(held: Dictionary, planned: Dictionary) -> void:
 
 static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 	var bounds := world.tiles.rect(cell, world.profile)
-	var owned := world.locations.spawns(cell, true)
+	# Resolve the exterior once on the planning worker, including across
+	# navigation seams. Scene instantiation still belongs to the main thread.
+	var owned: Array[Dictionary] = []
+	var neighbours: Array[Dictionary] = []
+	for site in world.sites_at_tile(cell):
+		var home := world.tiles.at(site.building.origin, world.profile) == cell
+		if not home and cell not in world.tiles.covering(site.bounds.grow(5.0), world.profile): continue
+		if site.plan.definition.exterior == PoiDefinition.Exterior.RELAY:
+			site.exterior_plan = MegashelterPlan.generate(site.seed)
+		if home: owned.append(site)
+		else: neighbours.append(site)
 	var result := _sample_ground(world, bounds, owned)
+	result.neighbours = neighbours
+	result.features = world.details(cell)
 	var brush: Array[Transform3D] = []
 	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid, brush)
 	result.brush = brush
 	for neighbour in world.tiles.neighbours(cell): world.trees(neighbour)
-	var spans: Array[Rect2] = []
-	result.water = _river(result.grid, spans)
+	var spans: Array[AABB] = []
+	result.water = _water(result.grid, spans)
 	result.deep = spans
 	result.has_crossing = false
 	var decks: Array[Dictionary] = []
@@ -481,6 +495,9 @@ func _build_navigation(gradual: bool = false) -> void:
 	giant_nav.agent_radius = SlenderSpeakerSpawns.RADIUS
 	# Four voxels represent the requested 1.1m radius exactly; 0.5m cells
 	# silently round it up to 1.5m and reject otherwise legal forest gaps.
+	# At this voxel width, fine dirt detail can create three triangles
+	# on one edge. Allow half a voxel more vertical error away from crossings.
+	if grid.refined and not has_crossing: giant_nav.detail_sample_max_error = 4.5
 	giant_nav.cell_size = 0.275
 	giant_nav.border_size = 2.2
 	giant_nav.filter_baking_aabb = _bake_bounds(bounds, giant_nav, bottom, top)
@@ -503,8 +520,8 @@ func _append_water_obstacles(source: NavigationMeshSourceGeometryData3D) -> void
 	for span in _deep_spans:
 		var a := span.position
 		var b := span.end
-		var outline := PackedVector3Array([Vector3(a.x, 0, a.y), Vector3(b.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(a.x, 0, b.y)])
-		source.add_projected_obstruction(outline, WorldField.RIVER_LEVEL - 8.0, 8.1, false)
+		var outline := PackedVector3Array([Vector3(a.x, 0, a.z), Vector3(b.x, 0, a.z), Vector3(b.x, 0, b.z), Vector3(a.x, 0, b.z)])
+		source.add_projected_obstruction(outline, a.y, span.size.y, false)
 	for pond: Dictionary in field.details(key).get("ponds", []):
 		source.add_projected_obstruction(WorldFeatures.pond_outline(pond, 0), pond.level - 8.0, 10.0, false)
 
@@ -559,22 +576,13 @@ func _bake_navigation(nav: NavigationMesh, giant_nav: NavigationMesh, source: Na
 func _append_neighbour_obstacles(source: NavigationMeshSourceGeometryData3D, mask: int) -> void:
 	# Query the shared plan, not loaded neighbours: bake order must not change
 	# walls at a seam. Physical segments still have exactly one owning chunk.
-	for site in _neighbour_obstacle_sites():
+	for site in _neighbour_sites:
 		# Read exterior collision without registering a second POI.
 		var model := POIConfig.instantiate_site(site, false)
 		if model == null: continue
 		if model.has_method("_ready"): model._ready()
 		_append_site_collision(source, model, site.building, mask)
 		model.free()
-
-## Sites owned by another tile whose exterior reaches into this tile's bake.
-func _neighbour_obstacle_sites() -> Array[Dictionary]:
-	var result: Array[Dictionary] = []
-	for site in field.sites_at_tile(key):
-		if layout.at(site.building.origin, field.profile) == key: continue
-		if key not in layout.covering(site.bounds.grow(5.0), field.profile): continue
-		result.append(site)
-	return result
 
 func _append_site_collision(source: NavigationMeshSourceGeometryData3D, node: Node, pose: Transform3D, mask: int) -> void:
 	if node.get_meta("navigation_movable", false): return
@@ -715,8 +723,9 @@ func _spawn_road_monsters() -> void:
 
 ## The terrain itself clips the waterline. Own only interior cells, but include
 ## the one-cell halo in both navigation layers' deep-water exclusion spans.
-static func _river(lattice: TerrainGrid, spans: Array[Rect2]) -> Array:
-	var level := WorldField.RIVER_LEVEL
+static func _water(lattice: TerrainGrid, spans: Array[AABB]) -> Array:
+	var lakes := lattice.lake_levels
+	var deep_level := WorldField.RIVER_LEVEL
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var wet := false
@@ -729,12 +738,17 @@ static func _river(lattice: TerrainGrid, spans: Array[Rect2]) -> Array:
 			var a := j * stride + i
 			var b := a + stride
 			var lowest := minf(minf(h[a], h[a+1]), minf(h[b], h[b+1]))
+			var level := WorldField.RIVER_LEVEL
+			if not lakes.is_empty():
+				level = maxf(maxf(lakes[a], lakes[a+1]), maxf(lakes[b], lakes[b+1]))
 			var deep := lowest < level - WorldField.FORD_DEPTH
-			if deep and start < 0: start = i
+			if deep and start < 0:
+				start = i
+				deep_level = level
 			if start >= 0 and (not deep or i == stride - 2):
 				var end := i + 1 if deep else i
-				spans.append(Rect2(lattice.x0 + start * lattice.step_x, z - lattice.step_z,
-					(end - start) * lattice.step_x, lattice.step_z))
+				spans.append(AABB(Vector3(lattice.x0 + start * lattice.step_x, deep_level - 8.0, z - lattice.step_z),
+					Vector3((end - start) * lattice.step_x, 8.1, lattice.step_z)))
 				start = -1
 			if lowest >= level or i == 0 or i == stride - 2 or j == 0 or j == lattice.rows - 2: continue
 			wet = true
@@ -742,5 +756,6 @@ static func _river(lattice: TerrainGrid, spans: Array[Rect2]) -> Array:
 				var x := lattice.x0 + (i if k == a or k == b else i + 1) * lattice.step_x
 				st.set_normal(Vector3.UP)
 				st.set_uv(Vector2(x * 0.04, clampf(level - h[k], 0, 0.5)))
+				if not lakes.is_empty(): st.set_uv2(Vector2(1.0 if level != WorldField.RIVER_LEVEL else 0.0, 0))
 				st.add_vertex(Vector3(x, level, z if k < b else z - lattice.step_z))
 	return st.commit_to_arrays() if wet else []

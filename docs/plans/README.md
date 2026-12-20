@@ -9,7 +9,7 @@
 | 計畫 | 狀態 | 剩餘工作 |
 |---|---|---|
 | [RV 擬真操控、翻車與車損](rv-handling-rollover.md) | 首版已實作並合回 main，等待人工驗收 | 輪胎、傳動、部位車損、乘員與跳車傷害、兩段千斤頂救援的試玩手感與聽感 |
-| [世界生成重構](world-generation-overhaul.md) | 第 1 至 4.5 階段已通過試玩，據點密度採標準方案。第 5 至 8 階段已實作，待試玩 | 開局出發、教學重啟、越野搜刮及回訪。再走[沙地枯木林路線](world-generation-overhaul.md#第-8-階段實作與試玩)，驗收後才開始第 9 階段的生態區與湖泊。遠距抖動視實際行車距離再處理 |
+| [世界生成重構](world-generation-overhaul.md) | 第 1 至 4.5 階段與第 8 階段已通過試玩。第 9 階段已實作 | 試駕[四種新森林與湖岸](world-generation-overhaul.md#第-9-階段試玩)，檢查長途串流及接縫。第 5 至 7 階段仍待確認開局、教學重啟、越野搜刮與回訪。遠距抖動視行車距離再處理 |
 | [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與 [地形掃描](vehicle-radar.md#地形掃描與地圖下載)。2026-12-19 試玩確認單人停車操作能找到第一處據點。舊圖下載與匯入尚未實作 | [舊圖下載](vehicle-radar.md#下載與回收資料)，以及排在其後的[環境收訊、收聽與升級](vehicle-radar.md#後續擴充) |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 7 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
@@ -22,7 +22,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
-| 世界生成第 8 階段 | [天氣試玩場](../guides/playgrounds.md#weather-verification)的 Forest to sand、Deadwood、Deadwood fog。檢查交界、樹根積沙、沙地腳步、少葉的風聲、霧中預警與回程。撞倒傾斜枯樹確認木段位置。 |
+| 世界生成第 9 階段 | [開放世界試玩場](../guides/playgrounds.md)的 Burnt forest、Plantation、Dense conifers、Birch grove、Lake。檢查林木排列、遮蔽與湖岸繞行，長途駕駛中留意卡頓和接縫。 |
 | 操作音效與短配樂 | 已透過 Godot 混音錄音試聽。用實際耳機和喇叭在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)的 `Supplies` 比較換物、進食、包紮、落地和心跳，從 Esc → Playground 觸發短配樂。切到 `Driver seat`，大雨時拉高轉速，聽左、右兩側的遠方預警。實際遊玩時確認車庫門、維修中斷和地堡回音。見[聲音與混音說明](../../assets/audio/README.md)。 |
 | 製造台步進馬達與走線 | 在[列印試玩場](../../tests/playgrounds/crafting_station_playground.tscn)試印身體、千斤頂和繃帶。觀察外框、空移和顯影高度，聽直線定音、升降換音與停機靜音。 |
 | 分解機進料 | 在[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)選 Recycler intake，分別試投廢金屬和油桶，再按 Toss a batch 連投。觀察上層廢料在下層捲入後是否自然落下，每件是否都從落點接續捲入。 |

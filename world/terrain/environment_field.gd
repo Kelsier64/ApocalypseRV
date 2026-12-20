@@ -38,10 +38,11 @@ class Sample:
 			var total := 0.0
 			for j in base.size(): total += base[j] * entry.soil_bias[j]
 			var share := biome.weights[i]
-			var scale := (1.0 - entry.sand_cover) / maxf(total, 0.0001)
+			var scale := (1.0 - entry.sand_cover - entry.ash_cover) / maxf(total, 0.0001)
 			for j in base.size():
 				var weight := base[j] * entry.soil_bias[j] * scale
 				if j == Soil.SAND: weight += entry.sand_cover
+				if j == Soil.ASH: weight += entry.ash_cover
 				soil[j] += share * weight
 				if entry.surface > 0.0:
 					paint += entry.soil_colors[j] * (weight * share * entry.surface)

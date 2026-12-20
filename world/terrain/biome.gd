@@ -15,6 +15,10 @@ class_name Biome
 @export var landforms := PackedFloat32Array([0, 0, 0, 0, 0, 0])
 ## Allowed in the opening region around the start.
 @export var opening := true
+## Forest variants compete for land left after permanent ground cover.
+@export var woodland := false
+## Multipliers at the dry and wet ends of the regional climate.
+@export var climate_weight := Vector2.ONE
 
 @export_group("Surface")
 ## 0 keeps the landform ground colour; 1 paints the soil colours below.
@@ -29,6 +33,7 @@ class_name Biome
 
 ## Fraction of the ground permanently covered in wind-blown sand.
 @export_range(0.0, 1.0) var sand_cover := 0.0
+@export_range(0.0, 1.0) var ash_cover := 0.0
 
 @export_group("Atmosphere")
 @export var dust_color := Color("a8946a")
@@ -51,6 +56,8 @@ class_name Biome
 @export_range(1, 4) var living_variants := 2
 ## 0 spaces trees evenly; 1 grows most of them in clusters around a parent.
 @export_range(0.0, 1.0) var cluster := 0.35
+## Pull candidates toward planting rows and suppress wild satellites.
+@export_range(0.0, 1.0) var row_alignment := 0.0
 @export var height_scale := 1.0
 ## Spread of tree density between neighbouring stands.
 @export_range(0.0, 1.0) var stand_contrast := 0.5

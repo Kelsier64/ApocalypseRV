@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="Biome" format=3]
+
+[ext_resource type="Script" path="res://world/terrain/biome.gd" id="1"]
+[ext_resource type="Script" path="res://world/terrain/tree_species.gd" id="2"]
+[ext_resource type="Resource" path="res://world/terrain/species/pine.tres" id="3"]
+
+[resource]
+script = ExtResource("1")
+id = &"dense_conifers"
+display_name = "Dense conifers"
+landforms = PackedFloat32Array(0, 0.18, 0, 0.49, 0, 0.26)
+opening = false
+woodland = true
+climate_weight = Vector2(0.5, 1.5)
+moisture = 0.7
+canopy = 0.95
+speaker_habitat = true
+tree_density = Vector2(0.42, 0.76)
+species = Array[ExtResource("2")]([ExtResource("3")])
+species_weights = PackedFloat32Array(1)
+health = Array[PackedFloat32Array]([PackedFloat32Array(0.94, 0.04, 0.02, 0, 0, 0)])
+surface = 0.47
+cluster = 0.25
+stand_contrast = 0.14
+height_scale = 1.23
+clearings = 0.16
+understory = 1.0
+field_chance = 0.05
+scatter = {
+&"boulder": 0.14,
+&"deadfall": 0.92,
+&"fern": 1.6,
+&"grass": 0.1,
+&"log": 0.76,
+&"outcrop": 0.23,
+&"roadside_grass": 0.42,
+&"sapling": 1.6,
+&"shore_reed": 0.85,
+&"stump": 0.75,
+&"verge_weeds": 0.6
+}
