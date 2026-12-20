@@ -10,7 +10,7 @@
 |---|---|---|
 | [RV 擬真操控、翻車與車損](rv-handling-rollover.md) | 首版已實作並合回 main，等待人工驗收 | 輪胎、傳動、部位車損、乘員與跳車傷害、兩段千斤頂救援的試玩手感與聽感 |
 | [世界生成重構](world-generation-overhaul.md) | 第 1 至 9 階段已實作，剩第 5 至 7 階段的人工驗收 | 在正式世界[開局、重啟教學、越野搜刮後回訪](world-generation-overhaul.md#第-5-階段驗收)，確認[跨林區、倒樹與讀檔後駛離](world-generation-overhaul.md#第-7-階段驗收)。遠距抖動視行車距離再處理 |
-| [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與 [地形掃描](vehicle-radar.md#地形掃描與地圖下載)。2026-12-19 試玩確認單人停車操作能找到第一處據點。舊圖下載與匯入尚未實作 | [舊圖下載](vehicle-radar.md#下載與回收資料)，以及排在其後的[環境收訊、收聽與升級](vehicle-radar.md#後續擴充) |
+| [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與 [地形掃描](vehicle-radar.md#地形掃描與地圖下載)。2026-12-19 試玩確認單人停車操作能找到第一處據點。 | [環境收訊、收聽與升級](vehicle-radar.md#後續擴充)。暫緩[從據點下載舊地圖與匯入前任派遣員的行車紀錄](vehicle-radar.md#下載與回收資料) |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 7 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
