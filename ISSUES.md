@@ -56,13 +56,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Fresh processes reproduced the stall at all three distances. The worst median was 7.53 seconds on an RTX 4060 Laptop GPU at the original Windows baseline and 3.81 seconds on an Apple M6 after merging `30761eae`. Timing includes disk read, synchronous candidate creation, navigation readiness and the final actor commit. The candidate's initial terrain bands use the synchronous generation path. The Stage 4 preview branch still reproduced this on the production highway at 180,075 m with a 7.94 second median stall and a 9.07 second maximum over three runs. After the stage 5 switch to the open world, on a Ryzen 7 7800X3D with an RTX 5070 Ti, the median longest frame was 2.31 s (near), 2.52 s (seam) and 2.21 s (far) within 2.5–2.85 s total loads; the highway took 6.9–7.3 s on the same machine.
 - **Unknown.** How the largest interval divides among per-tile construction, scene instantiation and other staging work.
 
-## Streaming Benchmark Leaks Objects at Shutdown
-
-- **Symptom.** The headless streaming benchmark exits successfully but reports 10 leaked ObjectDB instances.
-- **Reproduction.** On Windows with Godot 4.7.2, run `uv run scripts/agent/launch-godot.py -- --headless --script res://scripts/benchmark_streaming.gd -- --fingerprint` with the seed-42 benchmark from the performance experiment. The warning appeared with the benchmark harness on `36a53ef1` before any generation changes and again after them.
-- **Tried.** Waited for both navigation layers and freed each chunk and its host before exit. A verbose run with a log file still reproduced the warning. At `95dc2775` (not reachable from `origin/main`), the seed-42 bands 0 and 3 fixture with dynamic spawns disabled also reproduced it with the `LocalLights` autoload enabled and disabled, inside and outside the sandbox. Both bands published navigation and the process exited with code 0.
-- **Unknown.** Which objects are retained at shutdown and whether ordinary gameplay exits retain the same objects.
-
 ## macOS Compatibility Renderer Logs Texture Leaks at Exit
 
 - **Symptom.** Godot 4.7.2 logs four `Texture with GL ID ... leaked 349524 bytes` errors at shutdown after a native seed-42 caption capture. Both screenshots finish and the process exits with code 0.

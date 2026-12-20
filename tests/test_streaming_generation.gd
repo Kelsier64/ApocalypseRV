@@ -60,8 +60,10 @@ func run() -> void:
 				check(snapshot[category] == reference[category], "Sliced and immediate generation produce identical %s" % category)
 		else:
 			reference = snapshot
+		var field_ref: WeakRef = weakref(chunk.field)
 		chunk.queue_free()
 		await process_frame
+		check(field_ref.get_ref() == null, "Unloading the only tile releases its world field and planning caches (gradual=%s)" % gradual)
 	await _check_distant_speaker(world)
 	world.queue_free()
 	await process_frame

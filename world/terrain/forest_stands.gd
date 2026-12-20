@@ -19,7 +19,10 @@ const MAX_TREES := 2048
 const CACHE_LIMIT := 256
 const MAX_SLOPE_COS := 0.766044 # cos(40 degrees)
 
-var field: WorldField
+## WorldField owns this planner, including on short-lived streaming workers.
+var _owner: WeakRef
+var field: WorldField:
+	get: return _owner.get_ref()
 var _sites: Dictionary[Vector2i, Vector2] = {}
 var _stands: Dictionary[Vector2i, Stand] = {}
 
@@ -47,7 +50,7 @@ class Stand:
 		return rim
 
 func _init(world: WorldField) -> void:
-	field = world
+	_owner = weakref(world)
 
 func site(cell: Vector2i) -> Vector2:
 	if _sites.has(cell): return _sites[cell]
