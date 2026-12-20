@@ -118,34 +118,45 @@ func choices(cell: Vector2i) -> PackedByteArray:
 		for dx in range(-1, 2):
 			var other := cell + Vector2i(dx, dy)
 			if other != cell and parity(other) < level: lower.append(choices(other))
-	var open := site(cell).length() > OPENING_CLEAR
-	var roll := regions.rng(cell, "biome_patch").randf()
-	var list := BiomeCatalog.biomes()
+	var centre := site(cell)
+	var open := centre.length() > OPENING_CLEAR
+	var cover_roll := regions.rng(cell, "biome_patch").randf()
+	var forest_roll := regions.rng(cell, "woodland").randf()
+	var humidity := smoothstep(-0.45, 0.45, regions.moisture(centre))
 	for kind in landforms:
-		var candidates := PackedInt32Array([kind])
-		var weights := PackedFloat32Array([1.0])
-		for alternative in BiomeCatalog.alternatives(kind):
-			if not open and not list[alternative].opening: continue
-			candidates.append(alternative)
-			weights.append(list[alternative].landforms[kind])
-		if candidates.size() > 1:
-			for i in candidates.size():
-				for neighbour in lower:
-					if neighbour[kind] == candidates[i]:
-						weights[i] *= REPEAT_PENALTY
-						break
-		var sum := 0.0
-		for weight in weights: sum += weight
-		var target := roll * sum
-		result[kind] = candidates[candidates.size() - 1]
-		for i in candidates.size():
-			target -= weights[i]
-			if target < 0.0:
-				result[kind] = candidates[i]
-				break
+		var id := _choose(kind, lower, open, false, cover_roll, humidity)
+		if id == kind: id = _choose(kind, lower, open, true, forest_roll, humidity)
+		result[kind] = id
 	if _choices.size() >= CACHE_LIMIT: _choices.erase(_choices.keys()[0])
 	_choices[cell] = result
 	return result
+
+## A forest still counts as native ground in the first draw. This preserves
+## the sand pattern, including the neighbour penalty, as forests are added.
+static func _choose(kind: int, lower: Array[PackedByteArray], open: bool, woodland: bool, roll: float, humidity: float) -> int:
+	var list := BiomeCatalog.biomes()
+	var weights := PackedFloat32Array([1.0])
+	var ids := PackedInt32Array([kind])
+	for id in BiomeCatalog.alternatives(kind):
+		var entry := list[id]
+		if entry.woodland != woodland or (not open and not entry.opening): continue
+		ids.append(id)
+		weights.append(entry.landforms[kind] * lerpf(entry.climate_weight.x, entry.climate_weight.y, humidity))
+	if ids.size() == 1: return kind
+	var total := 0.0
+	for i in ids.size():
+		for neighbour in lower:
+			var other := neighbour[kind]
+			if not woodland and list[other].woodland: other = kind
+			if other == ids[i]:
+				weights[i] *= REPEAT_PENALTY
+				break
+		total += weights[i]
+	var target := roll * total
+	for i in ids.size():
+		target -= weights[i]
+		if target < 0.0: return ids[i]
+	return ids[-1]
 
 func warped(p: Vector2) -> Vector2:
 	return p + Vector2(_warp.get_noise_2dv(p), _warp.get_noise_2d(-p.y, p.x)) * WARP

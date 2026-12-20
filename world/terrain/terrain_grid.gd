@@ -21,6 +21,8 @@ var rows: int
 var heights := PackedFloat32Array()
 var edges := PackedFloat32Array()
 var banks := PackedFloat32Array()
+## Only tiles with elevated lake water allocate this channel.
+var lake_levels := PackedFloat32Array()
 var flags := PackedByteArray()
 # Result of the last probe(); members avoid allocating a Dictionary per query.
 var height := 0.0
@@ -54,6 +56,11 @@ static func from_samples(samples: Array, first_x: float, first_z: float, x_step:
 			grid.heights[index] = sample.height
 			grid.edges[index] = float(sample.road.distance) - float(sample.road.width) * 0.5
 			grid.banks[index] = sample.river_bank
+			if sample.has("lake_level"):
+				if grid.lake_levels.is_empty():
+					grid.lake_levels.resize(total)
+					grid.lake_levels.fill(WorldField.RIVER_LEVEL)
+				grid.lake_levels[index] = sample.lake_level
 			var water := is_finite(float(sample.water_height))
 			# Let verge vegetation grow back across disused tracks.
 			if sample.road.has("trace"): grid.edges[index] += 12.0 * (1.0 - sample.road.trace)

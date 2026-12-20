@@ -1,0 +1,43 @@
+[gd_resource type="Resource" script_class="Biome" format=3]
+
+[ext_resource type="Script" path="res://world/terrain/biome.gd" id="1"]
+[ext_resource type="Script" path="res://world/terrain/tree_species.gd" id="2"]
+[ext_resource type="Resource" path="res://world/terrain/species/pine.tres" id="3"]
+[ext_resource type="Resource" path="res://world/terrain/species/oak.tres" id="4"]
+
+[resource]
+script = ExtResource("1")
+id = &"burnt_forest"
+display_name = "Burnt forest"
+landforms = PackedFloat32Array(0.07, 0, 0, 0.19, 0, 0.22)
+opening = false
+woodland = true
+climate_weight = Vector2(1.75, 0.25)
+moisture = 0.16
+canopy = 0.04
+speaker_habitat = true
+tree_density = Vector2(0.12, 0.47)
+species = Array[ExtResource("2")]([ExtResource("3"), ExtResource("4")])
+species_weights = PackedFloat32Array(0.65, 0.35)
+health = Array[PackedFloat32Array]([PackedFloat32Array(0, 0, 0.08, 0.73, 0.19, 0), PackedFloat32Array(0, 0, 0.1, 0.76, 0.14, 0)])
+surface = 0.85
+ash_cover = 0.73
+dust_color = Color(0.45, 0.43, 0.41, 1)
+deadwood = 0.92
+dry_haze = 0.35
+cluster = 0.14
+lean_degrees = 6.0
+understory = 0.06
+pond_chance = 0.0
+field_chance = 0.1
+scatter = {
+&"boulder": 0.14,
+&"deadfall": 1.2,
+&"dry_bush": 0.22,
+&"dry_tuft": 0.42,
+&"log": 0.76,
+&"roadside_grass": 0.06,
+&"shore_reed": 0.85,
+&"stump": 1.45,
+&"verge_weeds": 0.6
+}
