@@ -23,6 +23,7 @@ func run() -> void:
 	_lakes()
 	_stands()
 	_trees()
+	_leaning_fall()
 	_clearance()
 	await _navigation()
 	for failure in failures: push_error("FAIL: " + failure)
@@ -507,6 +508,61 @@ func _trees() -> void:
 	check(found > 10, "Sand deadwood grows trees")
 	check(not states.has(TreeSpecies.Health.LIVING), "Sand deadwood has no living canopy")
 	check(states.has(TreeSpecies.Health.DEAD) and states.size() >= 3, "Sand deadwood mixes dead, snapped and half-buried trees")
+
+func _leaning_fall() -> void:
+	var field := WorldField.new(42)
+	var tested := {}
+	for candidate in field.trees(Vector2i(-6, 4)):
+		if candidate.health != TreeSpecies.Health.HALF_BURIED: continue
+		var species := BiomeCatalog.kind_species(candidate.mesh_kind)
+		var cut_height: float = candidate.bury + TreeFall.BREAK_HEIGHT
+		var above_fork: bool = cut_height > candidate.pose.basis.y.y * species.fork
+		if tested.has(above_fork) or candidate.trunk.basis.y.y - cut_height <= TreeFall.MAX_LOG_LENGTH: continue
+		_check_logs(candidate)
+		tested[above_fork] = true
+	check(tested.size() == 2, "Seed 42 has half-buried trees that break both above and below the fork")
+
+func _check_logs(tree: Dictionary) -> void:
+	var host := Node3D.new()
+	root.add_child(host)
+	var trunks := ForestTrunks.new()
+	host.add_child(trunks)
+	trunks.add_trunk(tree)
+	var mesh := ForestMeshes.tree(tree.mesh_kind)
+	trunks.visuals = ForestScenery.batch(host, "ForestTree%d" % tree.mesh_kind, mesh, [tree.pose])
+	# Inspect the real break before physics moves the separate bodies.
+	trunks._break_tree(trunks.get_child(0), Vector3.FORWARD, Vector3.INF)
+	var fall: TreeFall = host.get_node("TreeDebris").get_child(0)
+	var up: Vector3 = tree.trunk.basis.y.normalized()
+	var path: PackedVector3Array = mesh.get_meta("trunk_leader")
+	var start := fall.stump.global_position
+	check(absf(start.y - tree.point.y - tree.bury - TreeFall.BREAK_HEIGHT) < 0.001 and fall.stump.global_basis.y.is_equal_approx(up),
+		"The stump follows the buried trunk up to the break height above ground")
+	check(fall.wood_bodies.size() > 1, "The leaning tree produces multiple logs")
+	for body in fall.wood_bodies:
+		var shape: CollisionShape3D = body.find_children("*", "CollisionShape3D", false, false)[0]
+		var half: Vector3 = shape.global_basis.y * shape.shape.height * 0.5
+		var end := shape.global_position + half
+		check((shape.global_position - half).distance_to(start) < 0.001, "Each collider starts at the previous cut")
+		check(body.center_of_mass.is_equal_approx(shape.position) and shape.shape.height <= TreeFall.MAX_LOG_LENGTH + 0.001,
+			"Each log keeps a centred, bounded collider")
+		for point: Vector3 in [start, end]:
+			var local: Vector3 = tree.pose.affine_inverse() * point
+			var expected := Vector3.UP * local.y
+			if local.y > path[0].y:
+				expected = path[0].lerp(path[1], inverse_lerp(path[0].y, path[1].y, local.y))
+			check(point.distance_to(tree.pose * expected) < 0.001, "Log ends follow the rendered trunk through its bend")
+		var bottom := INF
+		var top := -INF
+		for child in body.get_children():
+			if not child is MeshInstance3D or not child.mesh is ArrayMesh: continue
+			for vertex: Vector3 in child.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				var height := up.dot(child.to_global(vertex) - start)
+				bottom = minf(bottom, height)
+				top = maxf(top, height)
+		check(absf(bottom) < 0.001 and absf(top - up.dot(end - start)) < 0.001, "The wood is cut at the two ends of its collider")
+		start = end
+	host.free()
 
 func _clearance() -> void:
 	var field := WorldField.new(42)

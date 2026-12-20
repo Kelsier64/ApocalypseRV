@@ -3,6 +3,7 @@ class_name TreeFall
 ## Light physical timber and falling foliage, retained until outside the camera.
 const BREAK_HEIGHT := 0.75
 const MAX_LOG_LENGTH := 3.2
+const CAP_INSET := 0.02
 const MIN_KEEP_SECONDS := 6.0
 const OFFSCREEN_SECONDS := 2.0
 const WOOD_MIN_KEEP_SECONDS := 8.0
@@ -43,6 +44,33 @@ var instance_tint := Color.WHITE
 var ground_refresh := 0.0
 var canopy_dispersed := false
 var rng := RandomNumberGenerator.new()
+
+## Distances follow the two straight parts of the rendered trunk. Its local
+## Y axis follows the lower part, so adjacent cuts share one plane even at
+## the fork. Each cylinder joins the centres of its two cuts.
+class Trunk:
+	var root: Vector3
+	var tilt: Basis
+	var fork := INF
+	var leader := Vector3.UP
+	var cut: float
+
+	func _init(source: Node3D) -> void:
+		root = source.global_position
+		tilt = source.global_basis.orthonormalized()
+		if source is MeshInstance3D and source.mesh != null and source.mesh.has_meta("trunk_leader"):
+			var path: PackedVector3Array = source.mesh.get_meta("trunk_leader")
+			fork = (source.global_basis * path[0]).length()
+			leader = tilt.transposed() * (source.global_basis * (path[1] - path[0])).normalized()
+		# Burial and break height are measured vertically, even for a buried fork.
+		cut = distance_at(BREAK_HEIGHT + float(source.get_meta("bury", 0.0)), tilt.transposed() * Vector3.UP)
+
+	func distance_at(height: float, normal := Vector3.UP) -> float:
+		if height <= fork * normal.y: return height / normal.y
+		return fork + (height - fork * normal.y) / leader.dot(normal)
+
+	func point(distance: float) -> Vector3:
+		return Vector3.UP * minf(distance, fork) + leader * maxf(distance - fork, 0.0)
 
 static func prepare(parent: Node) -> void:
 	if prepared: return
@@ -113,10 +141,10 @@ static func spawn(source: Node3D, velocity: Vector3, vehicle_position: Vector3 =
 	effect.set_process(false)
 	effect.set_physics_process(false)
 	holder.add_child(effect)
-	# Sunk and half-buried roots break where the trunk leaves the ground.
-	var up := source.global_basis.y.normalized() if not is_shrub else Vector3.UP
-	var rise := BREAK_HEIGHT + float(source.get_meta("bury", 0.0))
-	effect.global_position = source.global_position + up * (rise / up.y)
+	# Keep gravity and the particle simulation in world axes.
+	var trunk := Trunk.new(source) if not is_shrub else null
+	var break_offset := trunk.tilt * trunk.point(trunk.cut) if trunk else Vector3.UP * BREAK_HEIGHT
+	effect.global_transform = Transform3D(Basis.IDENTITY, source.global_position + break_offset)
 	effect.direction = velocity.slide(Vector3.UP).normalized()
 	if effect.direction.is_zero_approx(): effect.direction = Vector3.FORWARD
 	effect.axis = Vector3.UP.cross(effect.direction).normalized()
@@ -134,34 +162,40 @@ static func spawn(source: Node3D, velocity: Vector3, vehicle_position: Vector3 =
 	effect.instance_tint = source.get_meta("instance_tint", Color.WHITE)
 	if not is_shrub:
 		var radius: float = source.get_meta("trunk_radius", source.global_basis.get_scale().x * (0.1 if source is MeshInstance3D else 0.325))
-		effect._make_wood(meshes, radius, velocity, up)
+		effect._make_wood(meshes, radius, velocity, trunk)
 	for original: MeshInstance3D in meshes:
 		if original.mesh != null: effect._make_leaves(original, is_shrub)
 	if not is_shrub:
 		if effect.crown != null: effect._refresh_ground()
 		effect._emit_chips()
-	effect._emit_dust(-up * (BREAK_HEIGHT / up.y), 5, 0.6)
+	effect._emit_dust(-break_offset * (BREAK_HEIGHT / break_offset.y), 5, 0.6)
 	source.hide()
 	if source is MeshInstance3D: source.queue_free()
 	effect.set_process(true)
 	effect.set_physics_process(effect.crown != null)
 	return effect
 
-func _make_wood(meshes: Array[Node], radius: float, velocity: Vector3, up: Vector3) -> void:
-	# Keep leaves and chips in world axes for gravity. Cut just the timber
-	# in a frame whose Y axis follows the standing trunk through the break.
-	var frame := Transform3D(Basis(Quaternion(Vector3.UP, up)), global_position)
-	var to_trunk := frame.inverse()
+func _make_wood(meshes: Array[Node], radius: float, velocity: Vector3, trunk: Trunk) -> void:
+	# Measure and slice in metres along the trunk. Keep mesh scale out of
+	# the physics transforms, including for non-uniformly scaled trees.
+	var to_trunk := Transform3D(trunk.tilt.transposed(), Vector3.ZERO)
+	var poses: Dictionary[MeshInstance3D, Transform3D] = {}
 	var height := 0.0
 	for original: MeshInstance3D in meshes:
 		if original.mesh == null: continue
+		var pose := original.global_transform
+		pose.origin -= trunk.root
+		pose = to_trunk * pose
+		poses[original] = pose
 		for surface in range(original.mesh.get_surface_count()):
 			if _is_foliage(original.get_active_material(surface)): continue
-			var pose := to_trunk * original.global_transform
 			for vertex: Vector3 in _surface_arrays(original.mesh, surface)[Mesh.ARRAY_VERTEX]:
 				height = maxf(height, (pose * vertex).y)
-	var offset := 0.0
-	while offset < height:
+	var total := trunk.distance_at(height)
+	var offset := trunk.cut
+	var base := trunk.point(offset)
+	var start := base
+	while offset < total:
 		var body := RigidBody3D.new()
 		if crown == null: crown = body
 		body.name = "FallenTrunk%d" % wood_bodies.size()
@@ -171,19 +205,24 @@ func _make_wood(meshes: Array[Node], radius: float, velocity: Vector3, up: Vecto
 		body.continuous_cd = true
 		body.contact_monitor = true
 		body.max_contacts_reported = 16
+		body.transform = Transform3D(trunk.tilt, trunk.tilt * (start - base))
 		add_child(body)
-		body.global_transform = frame.translated_local(Vector3.UP * offset)
 		wood_bodies.append(body)
-		var length := minf(MAX_LOG_LENGTH, height - offset)
-		for original: MeshInstance3D in meshes:
-			if original.mesh == null: continue
-			var mesh := _cut_upper(original, to_trunk * original.global_transform, offset, offset + length)
-			_add_wood(original, mesh, body)
-		_make_collision(body, radius * lerpf(1.0, 0.2, offset / height), length, velocity)
-		offset += length
-	crown_height = height
-	_make_stump(radius, up.y)
-	stump.global_transform = frame
+		var next := minf(total, offset + MAX_LOG_LENGTH)
+		# Split the final pair evenly if their last slice cannot fit both caps.
+		if next < total and total - next < 4.0 * CAP_INSET: next = (offset + total) * 0.5
+		var end := trunk.point(next)
+		for original: MeshInstance3D in poses:
+			var pose := poses[original]
+			var mesh := _cut_upper(original, pose, start.y, end.y if next < total else INF)
+			_add_wood(pose.translated(-start), mesh, body)
+		var taper := lerpf(1.0, 0.2, (offset - trunk.cut) / (total - trunk.cut))
+		_make_collision(body, radius * taper, end - start, velocity)
+		offset = next
+		start = end
+	crown_height = total - trunk.cut
+	_make_stump(radius, base)
+	stump.basis = trunk.tilt
 
 static func _is_foliage(material: Material) -> bool:
 	if material != null and material.get_meta("forest_foliage", false): return true
@@ -191,7 +230,7 @@ static func _is_foliage(material: Material) -> bool:
 	if standard == null: return false
 	return standard.albedo_color.g > standard.albedo_color.r * 1.12
 
-func _add_wood(original: MeshInstance3D, mesh: ArrayMesh, body: RigidBody3D) -> void:
+func _add_wood(pose: Transform3D, mesh: ArrayMesh, body: RigidBody3D) -> void:
 	if mesh.get_surface_count() == 0: return
 	var visual := MeshInstance3D.new()
 	visual.mesh = mesh
@@ -205,41 +244,42 @@ func _add_wood(original: MeshInstance3D, mesh: ArrayMesh, body: RigidBody3D) -> 
 			material.set_shader_parameter("use_vertex_color", original_material.vertex_color_use_as_albedo)
 		visual.set_surface_override_material(surface, material)
 		crown_materials.append(material)
+	visual.transform = pose
 	body.add_child(visual)
-	visual.global_transform = original.global_transform
 	visibility_meshes.append(visual)
 	wood_meshes.append(visual)
 
-func _make_collision(body: RigidBody3D, radius: float, length: float, velocity: Vector3) -> void:
+func _make_collision(body: RigidBody3D, radius: float, span: Vector3, velocity: Vector3) -> void:
 	# The collision and mesh share the same moving rigid body. A yielded trunk
 	# gets pushed by the vehicle instead of disabling collision under its mesh.
 	var trunk := CollisionShape3D.new()
 	var cylinder := CylinderShape3D.new()
+	var length := span.length()
 	cylinder.radius = radius
 	cylinder.height = length
 	trunk.shape = cylinder
-	trunk.position.y = length * 0.5
+	trunk.transform = Transform3D(Basis(Quaternion(Vector3.UP, span.normalized())), span * 0.5)
 	body.add_child(trunk)
 	if cut_material == null:
 		cut_material = StandardMaterial3D.new()
 		cut_material.albedo_color = Color("a18b63")
 		cut_material.roughness = 1.0
-	for end in [0.02, length - 0.02]:
+	for end in [false, true]:
 		var cut := MeshInstance3D.new()
 		var cap := CylinderMesh.new()
-		cap.top_radius = radius * (1.0 if end < 0.1 else 0.85)
+		cap.top_radius = radius * (0.85 if end else 1.0)
 		cap.bottom_radius = cap.top_radius
 		cap.height = 0.035
 		cap.radial_segments = 9
 		cap.material = cut_material
 		cut.mesh = cap
-		cut.position.y = end
+		cut.position = span - Vector3.UP * CAP_INSET if end else Vector3.UP * CAP_INSET
 		body.add_child(cut)
 		visibility_meshes.append(cut)
 		wood_meshes.append(cut)
 	body.mass = clampf(length * radius * 3, 2, 4)
 	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	body.center_of_mass = Vector3.UP * length * 0.5
+	body.center_of_mass = trunk.position
 	body.linear_damp = 0.15
 	body.angular_damp = 0.3
 	var material := PhysicsMaterial.new()
@@ -266,12 +306,11 @@ static func _cut_upper(source: MeshInstance3D, pose: Transform3D, cut_y: float, 
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var written := 0
-		var height_axis := Vector3(pose.basis.x.y, pose.basis.y.y, pose.basis.z.y)
 		for triangle in range(0, count, 3):
 			var polygon: Array[Dictionary] = []
 			for corner in range(3):
 				var i := indices[triangle + corner] if not indices.is_empty() else triangle + corner
-				polygon.append({"p": vertices[i], "h": height_axis.dot(vertices[i]) + pose.origin.y, "n": normals[i] if normals.size() == vertices.size() else Vector3.UP,
+				polygon.append({"p": vertices[i], "h": (pose * vertices[i]).y, "n": normals[i] if normals.size() == vertices.size() else Vector3.UP,
 					"uv": uvs[i] if uvs.size() == vertices.size() else Vector2.ZERO,
 					"color": colors[i] if colors.size() == vertices.size() else Color.WHITE})
 			var clipped: Array[Dictionary] = []
@@ -462,7 +501,7 @@ func _cleanup_leaves() -> void:
 	canopy_materials.clear()
 	canopy.hide()
 
-func _make_stump(radius: float, vertical: float) -> void:
+func _make_stump(radius: float, base: Vector3) -> void:
 	if bark_material == null:
 		bark_material = StandardMaterial3D.new()
 		bark_material.albedo_color = Color("75614a")
@@ -482,8 +521,8 @@ func _make_stump(radius: float, vertical: float) -> void:
 	for i in range(9):
 		var a := rim[i]
 		var b := rim[(i + 1) % 9]
-		var bottom_a := Vector3(a.x, -BREAK_HEIGHT / vertical, a.z)
-		var bottom_b := Vector3(b.x, -BREAK_HEIGHT / vertical, b.z)
+		var bottom_a := Vector3(a.x, 0, a.z) - base
+		var bottom_b := Vector3(b.x, 0, b.z) - base
 		for point in [bottom_a, a, b, bottom_a, b, bottom_b]:
 			sides.set_uv(Vector2(point.x + point.z, point.y))
 			sides.add_vertex(point)

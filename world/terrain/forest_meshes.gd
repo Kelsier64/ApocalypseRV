@@ -14,8 +14,8 @@ static var cache: Dictionary = {}
 static var distant_cache: Dictionary = {}
 static var materials: Dictionary = {}
 
-## A kind from BiomeCatalog.mesh_kind(). Dead, burnt and snapped trees have no
-## leaves, so their distant mesh is the full one.
+## A kind from BiomeCatalog.mesh_kind(). Leafless trees shed fine branch
+## detail at distance but retain the same trunk and limb positions.
 static func tree(kind: int, distant := false) -> ArrayMesh:
 	var species := BiomeCatalog.kind_species(kind)
 	var health := BiomeCatalog.kind_health(kind)
@@ -54,6 +54,8 @@ static func tree(kind: int, distant := false) -> ArrayMesh:
 	else: _hardwood(build, rng, species)
 	wood.generate_normals()
 	var result := wood.commit()
+	# The upper trunk bends independently of the whole instance's lean.
+	result.set_meta("trunk_leader", PackedVector3Array([Vector3.UP * species.fork, build.tip]))
 	result.surface_set_material(0, _material(Finish.BARK))
 	if leafy:
 		leaf.generate_normals()
@@ -79,6 +81,7 @@ class Build:
 	var health: int
 	var variant: int
 	var distant: bool
+	var tip: Vector3
 	var bark: Color
 	var foliage: Color
 	## Mesh-space height above which a snapped tree has no wood.
@@ -166,6 +169,7 @@ static func _splinters(build: Build, top: Vector3, radius: float, rng: RandomNum
 static func _pine(build: Build, rng: RandomNumberGenerator, species: TreeSpecies) -> void:
 	var fork := Vector3.UP * species.fork
 	var tip := Vector3.UP + _direction(build.variant * 1.8 + 0.6) * species.lean
+	build.tip = tip
 	var radius := species.bole_radius
 	_bole(build, fork, radius)
 	build.stem(fork, tip, radius * 0.604, 0.002, build.bark, 6)
@@ -205,6 +209,7 @@ static func _hardwood(build: Build, rng: RandomNumberGenerator, species: TreeSpe
 	var wide := species.wide
 	var fork := Vector3.UP * species.fork
 	var top := Vector3(0, 0.89, 0) + _direction(build.variant * 2.1 + 0.3) * species.lean
+	build.tip = top
 	var radius := species.bole_radius
 	_bole(build, fork, radius)
 	build.stem(fork, top, radius * 0.635, 0.008, build.bark, 6)

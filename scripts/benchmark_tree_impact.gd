@@ -21,19 +21,25 @@ func run() -> void:
 		return
 	var chunks: Array[ChunkGenerator] = []
 	for entry in generator.active_chunks: chunks.append(entry.node)
-	# The impacted trunk stands in tile (0, 0) beside its northern seam.
+	if chunks.size() != 2:
+		_fail("expected two tiles on the seam")
+		return
+	# Either tile can own a trunk baked into both navigation sources.
 	chunks.sort_custom(func(a: ChunkGenerator, b: ChunkGenerator) -> bool: return a.key.y < b.key.y)
 	var verify := "--verify" in OS.get_cmdline_user_args()
 	var source_sizes: Array[int] = []
 	if verify:
 		for chunk in chunks: source_sizes.append(chunk._navigation_source.get_indices().size())
-	var body := chunks[0].get_node("ForestTrunks") as ForestTrunks
+	var body: ForestTrunks
 	var shape_index := -1
-	for owner_id: int in body.get_shape_owners():
-		var shape := body.shape_owner_get_owner(owner_id) as CollisionShape3D
-		if shape.get_meta("tree_point").z >= -145.0: continue
-		shape_index = body.shape_owner_get_shape_index(owner_id, 0)
-		break
+	for i in chunks.size():
+		body = chunks[i].get_node("ForestTrunks") as ForestTrunks
+		for owner_id: int in body.get_shape_owners():
+			var shape := body.shape_owner_get_owner(owner_id) as CollisionShape3D
+			if not chunks[1 - i]._tree_index_starts.has(shape.get_meta("tree_id")): continue
+			shape_index = body.shape_owner_get_shape_index(owner_id, 0)
+			break
+		if shape_index >= 0: break
 	if shape_index < 0:
 		_fail("seed 42 has no seam trunk")
 		return
@@ -65,7 +71,7 @@ func _verify_rebuild(chunks: Array[ChunkGenerator], source_sizes: Array[int]) ->
 	var fingerprints: Array[Array] = []
 	for i in range(chunks.size()):
 		var chunk := chunks[i]
-		if source_sizes[i] - chunk._navigation_source.get_indices().size() != 36:
+		if source_sizes[i] - chunk._navigation_source.get_indices().size() != ChunkGenerator.TREE_INDEX_COUNT:
 			_fail("tile %s did not remove exactly one tree box from its source" % chunk.key)
 			return false
 		fingerprints.append(_navigation_fingerprints(chunk))

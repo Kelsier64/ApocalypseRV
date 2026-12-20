@@ -169,9 +169,9 @@ Sustained low-speed wheelspin under heavy throttle on deeply muddy rear contacts
 
 Park with the handbrake on. Leave the seat and walk to the winch. Press E at the chosen winch, then E on a standing trunk or a designated fixed anchor within 12 m. Return to the seat and release the handbrake. Hold E to reel at 0.5 m/s for 0.8 power/s. The engine can be off. Steering and throttle remain available. Release E to pause, tap E to stand or press F to unhook. The [Recovery Jack](../../props/recovery_jack.gd) handles rollovers.
 
-### Crash Trees
+### Tree impacts
 
-Minivan crashes into tree trunk with at least 3 m/s (about 11 km/h) horizontal speed will destroy single tree, high-speed side swipe also breaks. Low-speed light touch, leaving tree trunk and vertical landing do not trigger. Each tree destroyed retains about 85% of forward speed, continuous throttle can chain multiple trees. Collision with walls or other physical obstacles still causes obstruction. Each tree deducts engine durability once based on actual loss of forward speed, continue using collision damage formula below. After zero, continue using engine failure, repair pack and engine replacement process.
+An approaching RV can knock down several trees in succession. Each yielding trunk retains a share of the RV's horizontal speed (`TreeImpact.SPEED_RETAINED`). [RVImpact](../../rv/impact.gd) divides the measured speed loss between yielding contacts and charges engine damage once per trunk. Walls and other solid obstacles still block the RV.
 
 The trunk breaks at `TreeFall.BREAK_HEIGHT` above the surface. The [fall effect](world.md#knocking-down-scenery) splits the wood along the trunk into light physical sections that the RV can push aside. Leaves fall separately. Debris is temporary and yields no collectible wood. See the same section for which trees stand again after loading.
 
