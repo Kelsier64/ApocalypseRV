@@ -439,13 +439,7 @@ F9 全部低於 PR #92 的上限（9.50 秒、停頓 8.75 秒、672 MiB）。開
 
 ### 第 9 階段試玩
 
-已實作，待駕駛驗收。世界生成版本升到 23，前一版的 F6 檢查點無法使用。開局保持原生生態區，沙地維持原本的抽選。其餘林地依地形與濕度抽選四種新森林。每個非開局地區最多一座湖，優先安排在濕潤低地，避開道路、據點與河道，沒有合適位置就略過。生成規則見[世界系統](../systems/world.md)。
-
-在[開放世界試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)以種子 42 啟動 Open，在 Esc → Playground 選地點。
-
-- 選 Burnt forest 看焦木與灰燼，選 Plantation 沿著殘存樹列開車，確認缺口可辨識。
-- 比較 Dense conifers 與 Birch grove 的視線、明暗及穿越空間。四種森林都沿用原本的霧中巨人條件。
-- 選 Lake，停車測繪湖面，沿岸找路繞行。打開區塊邊界，檢查水面、樹木與岸線在接縫處是否連續，長途開車再折返，留意卡頓、空洞和碰撞。
+[四種新森林與湖泊](https://github.com/Kelsier64/ApocalypseRV/pull/119)已通過試玩。生成規則見[世界系統](../systems/world.md)，試駕地點見[開放世界試玩場](../guides/playgrounds.md)。
 
 ## 沙地枯木林（第一個新生態區）
 
