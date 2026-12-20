@@ -27,6 +27,19 @@ class_name Biome
 @export_range(0.0, 1.0) var rock := 0.1
 @export_range(0.0, 1.0) var moisture := 0.25
 
+## Fraction of the ground permanently covered in wind-blown sand.
+@export_range(0.0, 1.0) var sand_cover := 0.0
+
+@export_group("Atmosphere")
+@export var dust_color := Color("a8946a")
+## Fraction of wind blocked by foliage before the shelter scale.
+@export_range(0.0, 1.0) var canopy := 0.16
+@export_range(0.0, 1.0) var dry_haze := 0.0
+## Extra creaks from leafless stands.
+@export_range(0.0, 1.0) var deadwood := 0.0
+## The encounter still needs fog, standing trunks and a clear spawn.
+@export var speaker_habitat := false
+
 @export_group("Trees")
 ## Chance that an 8 m lattice point holds a trunk, in open ground and full cover.
 @export var tree_density := Vector2(0.008, 0.23)

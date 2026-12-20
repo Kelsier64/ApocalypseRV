@@ -107,7 +107,7 @@ static func _check_weather(check: Callable) -> void:
 				DEFAULT.mist(conditions)
 				DEFAULT.day_color(conditions)
 				wind.velocity(sample_index * 97.0, 0.5)
-				wind.dust_at(sample_index * 97.0, Vector3(sample_index, sample_index + 1, 0.5))
+				wind.dust_at(sample_index * 97.0, BiomeMap.BiomeBlend.single(sample_index))
 				wind.description()
 			check.call(weather.capture() == saved, "Atmosphere, weather and wind sampling do not consume natural RNG or transition time")
 			# The outgoing transition completes before its duration expires.
@@ -240,7 +240,7 @@ static func _check_dust_haze(world: Node3D, check: Callable) -> void:
 	check.call(DEFAULT.mist(Vector3(0, 0, WorldWeather.FOG_HEAVY), 1.0).dust_mix < storm.dust_mix, "Fog takes a share of the haze color from dust")
 	var driest := 0
 	for kind in range(TerrainLandforms.KINDS.size()):
-		if WorldWind.dryness_for(Vector3(kind, kind, 0)) > WorldWind.dryness_for(Vector3(driest, driest, 0)): driest = kind
+		if WorldWind.dryness_for(BiomeMap.BiomeBlend.single(kind)) > WorldWind.dryness_for(BiomeMap.BiomeBlend.single(driest)): driest = kind
 	var host := _owner(world, DEFAULT)
 	var clock := host.get_node("WorldClock") as WorldClock
 	clock.weather.set_weather(Vector3(1, 0, 0), true)

@@ -161,31 +161,21 @@ func speed(seconds: float, exposure := 1.0) -> float:
 func velocity(seconds: float, exposure := 1.0) -> Vector3:
 	return direction(seconds) * speed(seconds, exposure)
 
-## Dust 0 to 1 for a WorldField.landform_at() value at this moment.
-func dust_at(seconds: float, appearance: Vector3) -> float:
-	return dust_amount(speed(seconds, exposure_for(appearance)), dryness_for(appearance), weather.sample().y)
+## Weather, vehicle physics and audio share the same canopy shelter.
+func dust_at(seconds: float, biome: BiomeMap.BiomeBlend) -> float:
+	return dust_amount(speed(seconds, exposure_for(biome)), dryness_for(biome), weather.sample().y)
 
-## Dust at the mean wind, without gusts; the haze reads this so it does not pump.
-func mean_dust_at(appearance: Vector3) -> float:
-	return dust_amount(mean_speed() * exposure_for(appearance), dryness_for(appearance), weather.sample().y)
+func mean_dust_at(biome: BiomeMap.BiomeBlend) -> float:
+	return dust_amount(mean_speed() * exposure_for(biome), dryness_for(biome), weather.sample().y)
 
 func description() -> String:
 	return DESCRIPTIONS[target_tier()]
 
-static func _blend_landform(table: Array, appearance: Vector3) -> float:
-	return lerpf(table[int(appearance.x)], table[int(appearance.y)], appearance.z)
+static func dryness_for(biome: BiomeMap.BiomeBlend) -> float:
+	return (1.0 - biome.amount(&"moisture")) * (1.0 - biome.amount(&"canopy"))
 
-## 0 (wet, wooded) to 1 (bare and dry), from the landform moisture and trees.
-static func dryness_for(appearance: Vector3) -> float:
-	return (1.0 - _blend_landform(TerrainLandforms.MOISTURE, appearance)) * (1.0 - _blend_landform(TerrainLandforms.TREE_DENSITY, appearance))
-
-## Day colour of the dust raised here, blended across landform transitions.
-static func dust_color_for(appearance: Vector3) -> Color:
-	return TerrainLandforms.DUST_COLORS[int(appearance.x)].lerp(TerrainLandforms.DUST_COLORS[int(appearance.y)], appearance.z)
-
-## Fraction of the open-ground wind that reaches this landform.
-static func exposure_for(appearance: Vector3) -> float:
-	return 1.0 - _blend_landform(TerrainLandforms.TREE_DENSITY, appearance) * TREE_SHELTER
+static func exposure_for(biome: BiomeMap.BiomeBlend) -> float:
+	return 1.0 - biome.amount(&"canopy") * TREE_SHELTER
 
 ## Dust 0 to 1 from local wind speed, dryness and the rain sample (0 to 2).
 ## Any rain at full light-rain strength or more lays the dust completely.

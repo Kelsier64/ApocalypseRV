@@ -6,7 +6,7 @@ class_name WeatherDust
 ## grit streaks skimming the ground, large clouds rolling past in the distance,
 ## and dense sheets streaming past close up that open and close the view.
 ## Strong gusts thicken the sheets into a passing wall (wall). Colour follows the
-## landform (clock.dust_color) and the sheets scatter some sunlight.
+## biome (clock.dust_color) and the sheets scatter some sunlight.
 ## Billows add a volumetric FogVolume of rolling dust (Forward+ with
 ## volumetric fog only); they are off unless show_billows is set. Roof shelter (cover caches and roof shapes) is
 ## WeatherRain's; dust adds no rays.

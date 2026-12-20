@@ -225,20 +225,25 @@ static func _sample_ground(field: WorldField, bounds: Rect2, sites: Array[Dictio
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	st.set_custom_format(1, SurfaceTool.CUSTOM_RG_FLOAT)
+	st.set_custom_format(2, SurfaceTool.CUSTOM_RGBA8_UNORM)
 	for j in range(nz + 1):
 		for i in range(nx + 1):
 			var sample: Dictionary = rows[j + 1][i + 1]
 			var normal := Vector3((float(rows[j + 1][i].height) - float(rows[j + 1][i + 2].height)) * step / step_x, 2.0 * step, float(rows[j + 2][i + 1].height) - float(rows[j][i + 1].height)).normalized()
 			var color := Color("454e43").lerp(Color("716b54"), float(sample.river_bank) * 0.72)
+			var point := Vector2(bounds.position.x + i * step_x, z0 - j * step)
+			var channels := Color(0, 0, 0, 0)
 			if not is_finite(float(sample.water_height)):
-				var point := Vector2(bounds.position.x + i * step_x, z0 - j * step)
-				color = field.ground_tint(point, sample, Vector2(normal.x, normal.z).length() / normal.y)
+				var ground := field.soil_at(point, sample.biome)
+				channels = ground.channels()
+				color = field.ground_tint(point, sample, Vector2(normal.x, normal.z).length() / normal.y, ground)
 			# Alpha carries the surviving trail trace to the terrain shader (1 = full).
 			color.a = float(sample.track)
 			st.set_normal(normal)
 			st.set_color(color)
 			st.set_custom(0, sample.road.get("edges", Color(12, 12, 12, 0)))
-			st.set_custom(1, field.track_data(Vector2(bounds.position.x + i * step_x, z0 - j * step), sample))
+			st.set_custom(1, field.track_data(point, sample))
+			st.set_custom(2, channels)
 			st.set_uv(Vector2(sample.gravel, sample.river_bank))
 			st.set_uv2(field.surface_weights(sample))
 			st.add_vertex(Vector3(bounds.position.x + i * step_x, sample.height, z0 - j * step))
@@ -255,7 +260,8 @@ func _build_ground(gradual: bool, ground: Dictionary) -> void:
 	grid = ground.grid
 	var mesh := ArrayMesh.new()
 	var flags := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
-		| Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+		| Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
+		| Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, ground.arrays, [], {}, flags)
 	if gradual and slice_exhausted(): await _pause()
 	_terrain = _mesh(mesh, "Ground", false)

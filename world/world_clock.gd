@@ -19,8 +19,9 @@ var _rain: WeatherRain
 ## haze, sky and sunlight do not pump with every gust.
 var dust := 0.0
 var haze_dust := 0.0
-## Day colour of the dust at the camera, from the landform.
+## Day colour of the dust at the camera, from the biome.
 var dust_color := Color.BLACK
+var dry_haze := 0.0
 ## 0 to 1: the slow swell of a dust storm at the camera (WorldWind.surge).
 var dust_surge := 0.0
 var wind_velocity := Vector3.ZERO
@@ -217,7 +218,9 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var wind_speed := wind_velocity.length()
 	mist_drift += wind.direction(elapsed_seconds) * atmosphere.mist_drift_speed(wind_speed) * real_delta
 	mist_torn = atmosphere.mist_torn(wind_speed)
-	var dust_mix: float = profile.dust_mix
+	# Dry forest fog takes the local sand tint without changing visibility,
+	# weather fog level, encounter eligibility or wind-driven particles.
+	var dust_mix: float = lerpf(profile.dust_mix, 1.0, dry_haze * mist)
 	# Quality controls scattering only; all qualities retain the same haze.
 	var has_scattering: bool = profile.global_density > 0.0 or profile.local_density > 0.0
 	environment.volumetric_fog_enabled = volumetric and (has_scattering or keep_volumetric_fog_active)
@@ -264,36 +267,35 @@ func apply_time(real_delta: float = 0.0) -> void:
 ## Wind and dust where the camera is. Without terrain (flat playgrounds, tests)
 ## there is no ground to raise dust, unless a landform override names one.
 func _sample_wind() -> void:
-	var appearance := Vector3(-1, -1, 0)
+	var biome: BiomeMap.BiomeBlend
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if landform_override >= 0 or (camera != null and camera.get_world_3d() == get_viewport().world_3d):
-		appearance = landform_at(camera.global_position if camera != null else Vector3.ZERO)
-	if appearance.x < 0:
+		biome = biome_at(camera.global_position if camera != null else Vector3.ZERO)
+	if biome == null:
+		dry_haze = 0.0
 		dust = 0.0
 		haze_dust = 0.0
 		dust_color = atmosphere.dust_day_color
 		dust_surge = 0.0
 		wind_velocity = wind.velocity(elapsed_seconds)
 		return
-	wind_velocity = wind.velocity(elapsed_seconds, WorldWind.exposure_for(appearance))
-	dust = wind.dust_at(elapsed_seconds, appearance)
-	haze_dust = wind.mean_dust_at(appearance)
-	dust_color = WorldWind.dust_color_for(appearance)
+	wind_velocity = wind.velocity(elapsed_seconds, WorldWind.exposure_for(biome))
+	dust = wind.dust_at(elapsed_seconds, biome)
+	haze_dust = wind.mean_dust_at(biome)
+	dust_color = biome.dust_color()
+	dry_haze = biome.amount(&"dry_haze")
 	dust_surge = wind.surge(elapsed_seconds) if haze_dust > 0.0 else 0.0
 
-## WorldField.landform_at() under a world position, honouring the
-## playground override; x < 0 where there is no generated terrain.
-func landform_at(world_position: Vector3) -> Vector3:
-	if landform_override >= 0: return Vector3(landform_override, landform_override, 0)
+## A flat playground has no terrain unless a native biome is selected.
+func biome_at(world_position: Vector3) -> BiomeMap.BiomeBlend:
+	if landform_override >= 0: return BiomeMap.BiomeBlend.single(landform_override)
 	var generator := get_parent().get_node_or_null("WorldGenerator") if get_parent() != null else null
-	if generator == null or generator.get("field") == null: return Vector3(-1, -1, 0)
-	return generator.field.landform_at(world_position.x, world_position.z)
+	if generator == null or generator.get("field") == null: return null
+	return generator.field.biome_at(Vector2(world_position.x, world_position.z))
 
-## Wind velocity in m/s at a world position this instant, gusts and landform
-## shelter included; open ground where there is no terrain. Physics reads this.
 func wind_at(world_position: Vector3) -> Vector3:
-	var appearance := landform_at(world_position)
-	return wind.velocity(elapsed_seconds, WorldWind.exposure_for(appearance) if appearance.x >= 0 else 1.0)
+	var biome := biome_at(world_position)
+	return wind.velocity(elapsed_seconds, WorldWind.exposure_for(biome) if biome != null else 1.0)
 
 func _completed_scenery_mist_limit(real_delta: float) -> float:
 	var generator := get_parent().get_node_or_null("WorldGenerator")

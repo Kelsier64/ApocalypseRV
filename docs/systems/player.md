@@ -7,7 +7,7 @@ Movement, stamina, health and death, limb loss, hunger, SAN and body printing. C
 | Function | Status and Scope | Main Source / Playground |
 |---|---|---|
 | First-person Movement | Formal. Walking, sprinting, jumping, crouching, maintaining crouch when obstructed. Relative movement and safe seat release on moving vehicles | [Player](../../player/player.gd), [player driving](../../tests/playgrounds/player_driving_playground.tscn) |
-| Footsteps | Formal. Audio based on the surface underfoot, asphalt, gravel, dirt, grass, hardwood, metal sheet or concrete, sprinting is louder, crouching is lighter, landing adds a heavier step | [footsteps](../../player/player_footsteps.gd), [surface](../../core/audio/footstep_surface.gd), [footstep playground](../../tests/playgrounds/footstep_playground.tscn) |
+| Footsteps | Formal. Audio based on the surface underfoot, asphalt, gravel, dirt, sand, grass, wood, metal, concrete or shallow water, sprinting is louder, crouching is lighter, landing adds a heavier step | [footsteps](../../player/player_footsteps.gd), [surface](../../core/audio/footstep_surface.gd), [footstep playground](../../tests/playgrounds/footstep_playground.tscn) |
 | Stamina | Formal. Sprinting/jumping consumption, delayed recovery and depletion limits. Driving and climbing do not consume stamina | [Player](../../player/player.gd) |
 | Ladder Climbing | Formal. W to climb up, S to climb down, Space to dismount, includes reaching the top and descending from above. Large carried items, missing arms or legs limit ladder climbing | [RV ladder](../../equipment/rv_ladder.gd), [rv climb](../../tests/playgrounds/rv_climb_playground.tscn) |
 | Full body and animation | In production. The body is visible when looking down and casts a complete shadow. Four-way walking and running, jumping and landing, ladder climbing, holding items, and driving poses | [model visual](../../player/player_model_visual.gd), [animation](../../tests/playgrounds/player_animation_playground.tscn), [carry](../../tests/playgrounds/player_carry_playground.tscn) |
@@ -52,7 +52,7 @@ The required `player.body` field (v1, five booleans indicating which parts are i
 
 Walking, sprinting and crouching use different stride lengths and levels. A successful jump pushes off the surface underfoot. Landing after more than 0.3 seconds in the air adds one heavier step. Crawling drags fabric with distance travelled. Climbing sounds at the rung as the player moves relative to the ladder. A moving vehicle alone cannot trigger either contact. Sitting, flying and menu input produce no steps.
 
-The material underfoot determines the recording. Trunk roads use asphalt. County roads, shoulders and gravel areas use gravel. Dirt roads, steep slopes and rocky areas use soil. Other terrain uses grass. The RV cabin uses wood, while the roof and exterior tread use metal. Untagged interior floors use concrete. In a [bunker pool](poi.md), splashes follow the same waterline as the slower movement.
+The material underfoot determines the recording. Trunk roads use asphalt. County roads, shoulders and gravel areas use gravel. Dirt roads, steep slopes and rocky areas use soil. Away from them, loose sand has a soft impact and a sliding tail. Gravel and ash patches use gravel and dirt respectively. Other terrain uses grass. The RV cabin uses wood, while the roof and exterior tread use metal. Untagged interior floors use concrete. In a [bunker pool](poi.md), splashes follow the same waterline as the slower movement.
 
 ### Stamina
 
@@ -108,7 +108,7 @@ An open tablet or tool box locks movement input, jumps, climbing, item use, and 
 
 `PlayerFootsteps` is the `Footsteps` child node added to Player in `_ready`. Every physics frame after movement, it reads the player’s own horizontal speed, so standing on a moving RV is silent. Step length and gain differences are in `STRIDE` and `GAIN`. At each step it casts a ray down from the player origin to find the floor, passes the result to `FootstepSurface.classify`, and plays the material’s `SoundEvent` at the contact point. Sfx then routes to `Cabin` or `Exterior` by position.
 
-`FootstepSurface.classify` sequentially determines: if a collision body or any ancestor has `FootstepSurface.META` (e.g., `"wood"`), use that material. If it belongs to an RV, check if the contact point is inside the vehicle. Block's `Road` is asphalt. Block's `Ground` reads `WorldField.surface`'s road distance, gravel weight, dirt road distance, regional rockiness, and slope. Others are concrete. New floors do not need marking, only indoor areas wanting other sounds like wood add meta.
+`FootstepSurface.classify` checks material tags on the collider and its ancestors, then the RV cabin and exterior. On streamed ground, [road contact](world.md#implementation-contracts), graded gravel, trails, slope and rock take priority. `WorldField.soil_at` supplies the loose soil fractions. Half or more sand selects one of the [sand takes](../../assets/audio/player/README.md). Untagged building floors default to concrete.
 
 
 ### Survival Status

@@ -2,10 +2,12 @@ shader_type spatial;
 render_mode cull_back;
 uniform sampler2D ground_texture : repeat_enable, filter_linear_mipmap;
 uniform bool open_roads = false;
+uniform bool sand_drift = false;
 // Signed edge distance for asphalt, gravel and dirt, then centre paint offset.
 varying vec4 road;
 varying float lateral;
 varying float softness;
+varying vec4 minerals; // sand, gravel, peat, ash
 varying vec3 world_position;
 varying vec3 world_normal;
 varying vec3 view_position;
@@ -13,6 +15,7 @@ void vertex() {
 	road = CUSTOM0;
 	lateral = CUSTOM1.r;
 	softness = CUSTOM1.g;
+	minerals = sand_drift ? vec4(1.0, 0.0, 0.0, 0.0) : CUSTOM2;
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	view_position = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -32,7 +35,23 @@ void fragment() {
 	float beds = 0.91 + 0.09 * sin(p.y * 0.83 + grain * 5.0);
 	vec3 soil = COLOR.rgb * mix(0.74, 1.10, smoothstep(0.12, 0.40, grain)) * mix(0.87, 1.08, smoothstep(0.12, 0.40, stain));
 	vec3 stone = mix(vec3(0.31, 0.32, 0.30), COLOR.rgb * 0.92, 0.58) * beds * mix(0.78, 1.08, smoothstep(0.12, 0.38, grain));
-	vec3 ground = mix(soil, stone, rock);
+	// Wind ripples follow a single prevailing direction across tile borders.
+	// Fade below pixel resolution before the crests start to shimmer.
+	vec2 wind = vec2(dot(p.xz, vec2(0.83, 0.56)), dot(p.xz, vec2(-0.56, 0.83)));
+	float phase = 19.0 * wind.x + 2.8 * sin(wind.y * 1.8 + wind.x * 0.5) + 6.0 * grain;
+	phase += 1.8 * sin(3.4 * wind.y - wind.x + 8.0 * stain);
+	float ripple = (sin(phase) + 0.35 * sin(phase * 2.0)) * (1.0 - smoothstep(0.6, 2.6, fwidth(phase)));
+	float fleck = texture(ground_texture, p.xz * 0.77).r;
+	float sand = sand_drift ? 1.0 : minerals.r * (1.0 - smoothstep(0.08, 0.3, slope));
+	vec3 dune = mix(COLOR.rgb, vec3(0.72, 0.65, 0.49), 0.32 * smoothstep(0.16, 0.62, sand));
+	dune *= 0.88 + 0.19 * grain + 0.21 * fleck + 0.088 * ripple * smoothstep(0.05, 0.32, grain);
+	vec3 gravel_soil = mix(stone, vec3(0.32, 0.29, 0.25), 0.34) * (0.64 + fleck);
+	vec3 peat = soil * vec3(0.68, 0.66, 0.55);
+	vec3 ash = mix(soil, vec3(0.16, 0.15, 0.14), 0.72) * (0.80 + fleck);
+	float loam = max(0.0, 1.0 - dot(minerals, vec4(1.0)));
+	vec3 bed = soil * (loam + minerals.r - sand) + dune * sand
+		+ gravel_soil * minerals.g + peat * minerals.b + ash * minerals.a;
+	vec3 ground = sand_drift ? dune : mix(bed, stone, rock);
 	float damp = UV2.y * (1.0 - smoothstep(0.10, 0.45, slope)) * smoothstep(0.15, 0.37, stain);
 	ground *= 1.0 - damp * 0.25;
 	ground = mix(ground, vec3(0.38, 0.35, 0.27) * mix(0.75, 1.0, grain), max(UV.x * 0.85, UV.y * 0.65));
@@ -57,6 +76,8 @@ void fragment() {
 		ground = mix(ground, earth, dirt * (1.0 - smoothstep(-0.8, 0.65, road.z + broken)));
 		// Broken edges on loose soil darken into continuous wet hollows.
 		float soft = smoothstep(0.16, 0.88, softness - broken * 0.35);
+		// Dry sand masks light staining while deep wheel-sinking mud stays visible.
+		soft *= 1.0 - sand * (1.0 - smoothstep(0.48, 0.85, softness));
 		vec3 clay = mix(vec3(0.185, 0.119, 0.073), vec3(0.071, 0.052, 0.039), soft);
 		ground = mix(ground, clay * grit * (1.0 - wheel * dirt * 0.21), soft * 0.88);
 		vec3 gravel = vec3(0.265, 0.251, 0.213) * grit;

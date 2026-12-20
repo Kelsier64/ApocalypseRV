@@ -6,7 +6,7 @@ extends RefCounted
 ## and every other floor is hard concrete. A node, or any ancestor of the
 ## collider, can override this with a FootstepSurface.META string such as "wood".
 
-enum Kind { ASPHALT, GRAVEL, DIRT, GRASS, WOOD, METAL, CONCRETE, WATER }
+enum Kind { ASPHALT, GRAVEL, DIRT, GRASS, WOOD, METAL, CONCRETE, WATER, SAND }
 const META := &"footstep_surface"
 ## Terrain gravel weight (courts and graded pads) above which ground is gravel.
 const GRAVEL_WEIGHT := 0.5
@@ -36,7 +36,7 @@ static func classify(collider: Object, point: Vector3, normal := Vector3.UP) -> 
 
 
 ## Streamed terrain: shoulder and graded pads are gravel, tracks and steep or
-## rocky ground bare dirt, the rest grass.
+## rocky ground bare dirt, then loose soil or grass.
 static func ground(field: WorldField, point: Vector3, normal := Vector3.UP) -> Kind:
 	if field == null: return Kind.GRASS
 	var sample := field.surface(point.x, point.z)
@@ -48,6 +48,10 @@ static func ground(field: WorldField, point: Vector3, normal := Vector3.UP) -> K
 	if float(sample.track) < TRACK_DIRT: return Kind.DIRT
 	var rock := field.surface_weights(sample).x
 	if normal.y < BARE_NORMAL_Y or rock > BARE_ROCK: return Kind.DIRT
+	var ground := field.soil_at(Vector2(point.x, point.z), sample.biome)
+	if ground.soil[EnvironmentField.Soil.SAND] >= 0.5: return Kind.SAND
+	if ground.soil[EnvironmentField.Soil.GRAVEL] >= GRAVEL_WEIGHT: return Kind.GRAVEL
+	if ground.soil[EnvironmentField.Soil.ASH] >= 0.5: return Kind.DIRT
 	return Kind.GRASS
 
 

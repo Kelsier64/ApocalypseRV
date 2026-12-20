@@ -65,6 +65,7 @@ static func plan(field: WorldField, segment: Vector2i) -> Dictionary:
 static func static_valid(field: WorldField, point: Vector3) -> bool:
 	if not point.is_finite() or Vector2(point.x, point.z).length() < SAFE_RADIUS: return false
 	var sample := field.surface(point.x, point.z)
+	if sample.biome.amount(&"speaker_habitat") < 0.5: return false
 	if is_finite(float(sample.water_height)) or sample.occupied: return false
 	var road: Dictionary = sample.road
 	if road.distance - road.width * 0.5 < 40.0 or field.normal_at(point.x, point.z).y < cos(deg_to_rad(35.0)): return false

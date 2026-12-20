@@ -214,11 +214,11 @@ static func _check_dust(check: Callable) -> void:
 	for speed_value: float in [strong_speed, gale_speed]:
 		for w: int in wet:
 			for d: int in dry:
-				var low := WorldWind.dust_amount(speed_value * WorldWind.exposure_for(Vector3(w, w, 0)), WorldWind.dryness_for(Vector3(w, w, 0)), 0.0)
-				var high := WorldWind.dust_amount(speed_value * WorldWind.exposure_for(Vector3(d, d, 0)), WorldWind.dryness_for(Vector3(d, d, 0)), 0.0)
+				var low := WorldWind.dust_amount(speed_value * WorldWind.exposure_for(BiomeMap.BiomeBlend.single(w)), WorldWind.dryness_for(BiomeMap.BiomeBlend.single(w)), 0.0)
+				var high := WorldWind.dust_amount(speed_value * WorldWind.exposure_for(BiomeMap.BiomeBlend.single(d)), WorldWind.dryness_for(BiomeMap.BiomeBlend.single(d)), 0.0)
 				ordered = ordered and low < high
 	check.call(ordered, "Wetland and forest basin raise less dust than canyon and ridge in the same wind")
-	var canyon := Vector3(dry[0], dry[0], 0)
+	var canyon := BiomeMap.BiomeBlend.single(dry[0])
 	var canyon_strong := WorldWind.dust_amount(strong_speed * WorldWind.exposure_for(canyon), WorldWind.dryness_for(canyon), 0.0)
 	var canyon_gale := WorldWind.dust_amount(gale_speed * WorldWind.exposure_for(canyon), WorldWind.dryness_for(canyon), 0.0)
 	check.call(canyon_gale > canyon_strong and canyon_strong > 0.0, "Dust grows from strong wind to a gale on dry ground")
@@ -229,15 +229,16 @@ static func _check_dust(check: Callable) -> void:
 	check.call(WorldWind.dust_amount(0.0, 1.0, 0.0) == 0.0, "Calm raises no dust")
 	var blend_ok := true
 	for t: float in [0.0, 0.25, 0.5, 0.75, 1.0]:
-		var mixed := WorldWind.dryness_for(Vector3(wet[0], dry[0], t))
-		blend_ok = blend_ok and mixed >= WorldWind.dryness_for(Vector3(wet[0], wet[0], 0)) - 0.0001 and mixed <= WorldWind.dryness_for(canyon) + 0.0001
+		var blend := BiomeMap.BiomeBlend.new()
+		blend.add(wet[0], 1.0 - t)
+		blend.add(dry[0], t)
+		var mixed := WorldWind.dryness_for(blend)
+		check.call(blend.dust_color().is_equal_approx(BiomeCatalog.biomes()[wet[0]].dust_color.lerp(canyon.dust_color(), t)), "Dust color blends across the transition")
+		blend_ok = blend_ok and mixed >= WorldWind.dryness_for(BiomeMap.BiomeBlend.single(wet[0])) - 0.0001 and mixed <= WorldWind.dryness_for(canyon) + 0.0001
 	check.call(blend_ok, "Dryness blends continuously across a landform transition")
-	check.call(TerrainLandforms.DUST_COLORS.size() == kinds.size(), "Every landform names a dust color")
-	var red_canyon: Color = WorldWind.dust_color_for(canyon)
-	var pale_ridge: Color = WorldWind.dust_color_for(Vector3(dry[1], dry[1], 0))
+	var red_canyon := canyon.dust_color()
+	var pale_ridge := BiomeMap.BiomeBlend.single(dry[1]).dust_color()
 	check.call(red_canyon.r - red_canyon.b > pale_ridge.r - pale_ridge.b, "Canyon dust is redder than ridge dust")
-	var ends_ok := WorldWind.dust_color_for(Vector3(wet[0], dry[0], 0.0)).is_equal_approx(TerrainLandforms.DUST_COLORS[wet[0]]) and WorldWind.dust_color_for(Vector3(wet[0], dry[0], 1.0)).is_equal_approx(TerrainLandforms.DUST_COLORS[dry[0]])
-	check.call(ends_ok, "Dust color blends from one landform to the next across a transition")
 	# The live path: calm first segment has no dust; an overridden gale over
 	# canyon in a rain-free segment does, and rain removes it.
 	var weather := _fresh(42)

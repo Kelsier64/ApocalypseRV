@@ -66,12 +66,14 @@ static func _indices(field: WorldField, grid: TerrainGrid, mesh: SurfaceTool, sp
 		var h := fine.heights
 		var normal := Vector3((h[index-1] - h[index+1]) / fine.step_x, 2.0,
 			(h[index+fine.columns] - h[index-fine.columns]) / fine.step_z).normalized()
-		var color := field.ground_tint(p, sample, Vector2(normal.x, normal.z).length() / normal.y)
+		var ground := field.soil_at(p, sample.biome)
+		var color := field.ground_tint(p, sample, Vector2(normal.x, normal.z).length() / normal.y, ground)
 		color.a = sample.track
 		mesh.set_normal(normal)
 		mesh.set_color(color)
 		mesh.set_custom(0, sample.road.get("edges", Color(12, 12, 12, 0)))
 		mesh.set_custom(1, field.track_data(p, sample))
+		mesh.set_custom(2, ground.channels() if not is_finite(float(sample.water_height)) else Color(0, 0, 0, 0))
 		mesh.set_uv(Vector2(sample.gravel, sample.river_bank))
 		mesh.set_uv2(field.surface_weights(sample))
 		mesh.add_vertex(Vector3(p.x, h[index], p.y))

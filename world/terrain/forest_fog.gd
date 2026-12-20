@@ -67,13 +67,19 @@ static func build(chunk: ChunkGenerator) -> void:
 		ancestor = ancestor.get_parent()
 	var clock := ancestor.get_node("WorldClock") as WorldClock if ancestor != null else null
 	var profile := clock.atmosphere if clock != null else DEFAULT_PROFILE
-	var center := chunk.field.tiles.rect(chunk.key, chunk.field.profile).get_center()
-	var material := make_material(profile, chunk.field.surface_weights(chunk.field.terrain(center)).y)
-	if clock != null:
-		clock.register_fog(material)
-		holder.tree_exiting.connect(func() -> void:
-			if is_instance_valid(clock): clock.unregister_fog(material))
 	for plan in plans(chunk.field, chunk.key, profile):
+		var point: Vector3 = plan.position
+		var p := Vector2(point.x, point.z)
+		var biome := chunk.field.biome_at(p)
+		var wetness := lerpf(biome.amount(&"moisture"), chunk.field.environment.humidity(p), 0.2)
+		var material := make_material(profile, 1.0 if plan.river else wetness)
+		if not plan.river:
+			var tint := biome.dust_color()
+			material.set_shader_parameter("mist_albedo", profile.mist_albedo.lerp(Vector3(tint.r, tint.g, tint.b), biome.amount(&"dry_haze")))
+		if clock != null:
+			clock.register_fog(material)
+			holder.tree_exiting.connect(func() -> void:
+				if is_instance_valid(clock): clock.unregister_fog(material))
 		var volume := FogVolume.new()
 		volume.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
 		volume.size = plan.size

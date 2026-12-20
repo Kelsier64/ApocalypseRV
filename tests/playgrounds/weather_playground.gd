@@ -4,7 +4,14 @@ extends Node3D
 ## and the dust haze, grit and clouds a strong wind raises. Play with the
 ## normal controls; everything else is in the Esc Playground tab.
 
-const SCENARIOS := ["Roadside", "Cabin", "Driver seat", "Dust storm", "Thunderstorm"]
+const SCENARIOS := ["Roadside", "Cabin", "Driver seat", "Dust storm", "Thunderstorm", "Forest to sand", "Deadwood", "Deadwood fog"]
+## Seed 42, facing the same riverbank. The fog start is inside the spawn
+## distance band of the natural encounter in cell (3, -5).
+const SAND_ROUTE := {
+	"Forest to sand": Vector2(5216, 6260),
+	"Deadwood": Vector2(5136, 6637),
+	"Deadwood fog": Vector2(5176, 6451),
+}
 const WEATHERS := RVTerminalCommands.WEATHER_PRESETS
 const START_WEATHER := "overcast"
 const START_HOUR := 12.0
@@ -63,13 +70,22 @@ func _ready() -> void:
 	var world_seed := 42
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--seed="): world_seed = argument.trim_prefix("--seed=").to_int()
+	if scenario in SAND_ROUTE: world_seed = 42
 	print("PLAYGROUND scenario=%s seed=%d" % [scenario, world_seed])
 	main = load("res://world/test_world.tscn").instantiate()
 	var generator := main.get_node("WorldGenerator")
 	generator.world_seed = world_seed
 	generator.profile = WorldProfile.new()
 	# Park on the road and stream the world around the RV from the first frame.
-	var frame: Transform3D = preload("res://tests/support/open_road_probe.gd").frame(WorldField.new(world_seed, generator.profile), 12.0)
+	var field := WorldField.new(world_seed, generator.profile)
+	var frame: Transform3D
+	if scenario in SAND_ROUTE:
+		var p: Vector2 = SAND_ROUTE[scenario]
+		frame = Transform3D(Basis(Vector3.UP, deg_to_rad(168.0)), Vector3(p.x, field.height_at(p.x, p.y), p.y))
+		for child in main.get_children():
+			if child is Item: child.free()
+	else:
+		frame = preload("res://tests/support/open_road_probe.gd").frame(field, 12.0)
 	main.get_node("NewRv").transform = Transform3D.IDENTITY
 	rv = main.get_node("NewRv/Chassis")
 	# Crosswind sliders edit a copy, so Restart returns to the profile's values.
@@ -78,7 +94,7 @@ func _ready() -> void:
 	rv.position.y += 1.8
 	player = main.get_node("Player")
 	player.position = rv.position + frame.basis.x * 4.0
-	get_tree().node_added.connect(_remove_monster)
+	if scenario != "Deadwood fog": get_tree().node_added.connect(_remove_monster)
 	add_child(main)
 	clock = main.get_node("WorldClock")
 	# Tuning sliders edit a copy, so Restart returns to the profile's values.
@@ -90,6 +106,9 @@ func _ready() -> void:
 	clock.wind.set_override(WorldWind.STRONG)
 	if scenario == "Thunderstorm":
 		_weather = WEATHERS.keys().find("heavy_rain")
+	elif scenario == "Deadwood fog":
+		_weather = WEATHERS.keys().find("medium_fog")
+		clock.wind.set_override(WorldWind.BREEZE)
 	elif scenario == "Dust storm":
 		# Clear and dry: a gale over the driest landform, wherever the RV parked.
 		_weather = WEATHERS.keys().find("clear")
@@ -98,12 +117,14 @@ func _ready() -> void:
 	_apply_weather()
 	rv.handbrake = true
 	rv.set_gear(0)
-	for enemy in get_tree().get_nodes_in_group(Groups.MONSTERS): enemy.queue_free()
+	if scenario != "Deadwood fog":
+		for enemy in get_tree().get_nodes_in_group(Groups.MONSTERS): enemy.queue_free()
 	_build_controls(scenario)
 	await main.wait_for_play()
 	# Let the chassis settle on its wheels before placing the player on or in it.
 	for i in range(Engine.physics_ticks_per_second): await get_tree().physics_frame
-	await _place_player(scenario)
+	await _place_player("Driver seat" if scenario in ["Forest to sand", "Deadwood fog"] else scenario)
+	if scenario in SAND_ROUTE: print("SAND_ROUTE start=", rv.global_position, " ground=", _landform_text())
 	if "--capture" in OS.get_cmdline_user_args(): _capture()
 
 
@@ -118,6 +139,9 @@ func _place_player(scenario: String) -> void:
 				await get_tree().physics_frame
 				rv.set_engine_running(true)
 				rv.get_node("DriverSeat").interact_hold(player)
+		"Deadwood":
+			_stand_beside(4.5)
+			player.rotation.y = rv.global_rotation.y - PI / 4.0
 		"Thunderstorm":
 			_stand_beside(12.0)
 		_:
@@ -137,7 +161,11 @@ func _stand_beside(distance: float) -> void:
 func _build_controls(scenario: String) -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
-	controls.note("Play normally: walk, board the RV, drive. Monsters are removed. Weather stays where this tab puts it until you turn on Natural weather. The clock runs so gusts move; stop it to hold the light.")
+	if scenario in SAND_ROUTE:
+		controls.note("Seed 42. Follow the starting heading toward the riverbank at X 5066, Z 6969. Stop before the drop. Select Deadwood fog for a fresh approach with monsters enabled. Other scenarios remove monsters.")
+		controls.readout("RV X / Z", func(): return "%.0f / %.0f" % [rv.global_position.x, rv.global_position.z])
+	else:
+		controls.note("Walk, board the RV or drive. Monsters are removed. Turn on Natural weather to let the weather change.")
 	controls.section("Weather")
 	controls.choice("Weather", PackedStringArray(WEATHERS.keys().map(func(key: String) -> String: return key.capitalize())), _weather, func(index: int) -> void:
 		_weather = index
@@ -180,7 +208,7 @@ func _build_controls(scenario: String) -> void:
 		var mist_property: StringName = row[1]
 		controls.slider(row[0], row[2], row[3], row[4], clock.atmosphere.get(mist_property), func(value: float) -> void: clock.atmosphere.set(mist_property, value))
 	controls.section("Dust tuning")
-	controls.note("The haze is a faint brown backdrop; the sheets block the view close up and the clouds roll past farther out. Billows are rolling 3D dust you can stand in, only with Forward+ and fog quality on. A strong gust thickens the sheets into a wall. The storm comes in waves a little over a minute apart: in a surge the haze closes in and walls come more often. Dust colour follows the landform. Haze only leaves just the haze and the grit. Values are at full dust and last until Restart; Log values prints them to the log so they can go into the atmosphere profile.")
+	controls.note("The haze is a faint brown backdrop; the sheets block the view close up and the clouds roll past farther out. Billows are rolling 3D dust you can stand in, only with Forward+ and fog quality on. A strong gust thickens the sheets into a wall. The storm comes in waves a little over a minute apart: in a surge the haze closes in and walls come more often. Dust colour follows the biome. Haze only leaves just the haze and the grit. Values are at full dust and last until Restart; Log values prints them to the log so they can go into the atmosphere profile.")
 	controls.choice("Dust style", PackedStringArray(DUST_STYLES.keys()), 0, _set_dust_style)
 	var profile := clock.atmosphere
 	for row: Array in DUST_TUNING:
@@ -287,22 +315,17 @@ func _remove_monster(node: Node) -> void:
 func _driest_landform() -> int:
 	var driest := 0
 	for kind in range(TerrainLandforms.KINDS.size()):
-		if WorldWind.dryness_for(Vector3(kind, kind, 0)) > WorldWind.dryness_for(Vector3(driest, driest, 0)): driest = kind
+		if WorldWind.dryness_for(BiomeMap.BiomeBlend.single(kind)) > WorldWind.dryness_for(BiomeMap.BiomeBlend.single(driest)): driest = kind
 	return driest
 
 
-func _appearance() -> Vector3:
-	if clock.landform_override >= 0: return Vector3(clock.landform_override, clock.landform_override, 0)
-	var viewer := get_viewport().get_camera_3d()
-	if viewer == null: return Vector3.ZERO
-	return main.get_node("WorldGenerator").field.landform_at(viewer.global_position.x, viewer.global_position.z)
-
-
 func _landform_text() -> String:
-	var a := _appearance()
-	var kind: String = TerrainLandforms.KINDS[int(a.x)].capitalize()
-	if a.z > 0.0: kind += " > %s %.0f%%" % [TerrainLandforms.KINDS[int(a.y)].capitalize(), a.z * 100.0]
-	return "%s, dryness %.2f, exposure %.2f" % [kind, WorldWind.dryness_for(a), WorldWind.exposure_for(a)]
+	var viewer := get_viewport().get_camera_3d()
+	if viewer == null: return "-"
+	var biome := clock.biome_at(viewer.global_position)
+	if biome == null: return "-"
+	var kind := BiomeCatalog.biomes()[biome.dominant()].display_name
+	return "%s, dryness %.2f, exposure %.2f" % [kind, WorldWind.dryness_for(biome), WorldWind.exposure_for(biome)]
 
 
 ## Logs rain cost every few seconds so runs can be compared from the log.

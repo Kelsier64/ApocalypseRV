@@ -21,6 +21,34 @@ class Sample:
 	var soil := PackedFloat32Array([1, 0, 0, 0, 0])
 	## Fire, blight and logging, each from 0 (none) to 1 (severe).
 	var disturbance := Vector3.ZERO
+	var paint := Color(0, 0, 0, 0)
+
+	## CUSTOM2 carries the four non-loam fractions. Loam is the remainder.
+	func channels() -> Color:
+		return Color(soil[Soil.SAND], soil[Soil.GRAVEL], soil[Soil.PEAT], soil[Soil.ASH])
+
+	## Each recipe normalises its own soil before blending. Permanent sand
+	## can cover wet basin ground even when the natural sand weight is zero.
+	func apply_biomes(biome: BiomeMap.BiomeBlend) -> void:
+		var list := BiomeCatalog.biomes()
+		var base := soil
+		soil = PackedFloat32Array([0, 0, 0, 0, 0])
+		for i in biome.ids.size():
+			var entry := list[biome.ids[i]]
+			var total := 0.0
+			for j in base.size(): total += base[j] * entry.soil_bias[j]
+			var share := biome.weights[i]
+			var scale := (1.0 - entry.sand_cover) / maxf(total, 0.0001)
+			for j in base.size():
+				var weight := base[j] * entry.soil_bias[j] * scale
+				if j == Soil.SAND: weight += entry.sand_cover
+				soil[j] += share * weight
+				if entry.surface > 0.0:
+					paint += entry.soil_colors[j] * (weight * share * entry.surface)
+		if paint.a > 0.0:
+			var alpha := paint.a
+			paint /= alpha
+			paint.a = alpha
 
 func _init(planner: RegionPlanner) -> void:
 	regions = planner

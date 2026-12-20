@@ -11,9 +11,10 @@ class TestField extends WorldField:
 		return 0.0 if flat else 1.2 * sin(x / 45.0) * sin(z / 37.0)
 
 	func surface(x: float, z: float) -> Dictionary:
+		var mix := regions.blend(Vector2(x, z))
 		return {"height": height_at(x, z), "reserved": false, "occupied": false, "gravel": 0.0,
 			"road": {"distance": 80.0, "width": 0.0}, "water_height": -INF, "river_bank": 0.0,
-			"track": 1.0, "mix": regions.blend(Vector2(x, z)), "valley": 200.0, "relief": 0.0}
+			"track": 1.0, "mix": mix, "biome": biome_at(Vector2(x, z), mix), "valley": 200.0, "relief": 0.0}
 
 	func sites_near(_point: Vector3, _radius: float) -> Array[Dictionary]:
 		return []

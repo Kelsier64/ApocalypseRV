@@ -7,6 +7,7 @@ extends Node
 
 const Kind := FootstepSurface.Kind
 const EVENTS := {
+	Kind.SAND: preload("res://assets/audio/events/player/step_sand.tres"),
 	Kind.WATER: preload("res://assets/audio/events/player/step_water.tres"),
 	Kind.ASPHALT: preload("res://assets/audio/events/player/step_asphalt.tres"),
 	Kind.GRAVEL: preload("res://assets/audio/events/player/step_gravel.tres"),

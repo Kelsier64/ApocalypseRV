@@ -10,12 +10,19 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
-## Fallen Leaning Trees Use Upright Log Collision
+## Long streaming slices near the relay on the sand route
 
-- **Symptom.** Stage 7 trees lean up to 7° (dead and snapped up to 14°, half-buried 10–22°). When one falls, [TreeFall](world/terrain/tree_fall.gd) slices the mesh at horizontal heights and stacks the log bodies straight up from the break point, so the log collision of a leaning tree can sit up to a few metres to the side of its visible wood until it lands. Separately, a buttress tip that reaches over the next terrain triangle may float 2–15 cm, because the root sinks by the slope of its own triangle only.
-- **Reproduction.** Seed 42, `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/grid_streaming_playground.tscn -- --at=-850.3,-697.8` (Sand edge), knock down a leaning dead or half-buried tree at speed and watch the logs. Commit 123a328b.
-- **Attempts.** Falls now break where a sunk root leaves the ground and keep the instance colour and trunk radius. Not tried: tilting the fall effect to the trunk axis. The floating tips are counted in `test_open_biomes` (fewer than 5% of trees, none above 15 cm).
-- **Unknown.** Whether the mismatch is visible in play; not hands-on checked.
+- **Symptom.** The seed 42 river approach streams relay `region:4,-6:slot:relay`. The owning tile (32, −47) took a 39.12 ms slice and neighbours (32, −48), (31, −48) and (31, −47) took 31–33 ms each. A separate scripted RV run measured 33.7 ms on the owner.
+- **Reproduction.** On `dbf5f375` run `uv run scripts/agent/launch-godot.py -- --log-file .godot/relay.log res://tests/playgrounds/weather_playground.tscn -- '--scenario=Deadwood fog'` in PowerShell. Wait for the giant to preload its tiles. Check `TERRAIN` lines for `tile=32,-47` and `tile=32,-48` after the initial load. Alternatively, stream from (5216, 6260) toward (5066, 6969) at 20 m/s for 713 m with the [route benchmark](scripts/benchmark_streaming.gd) camera and seed 42.
+- **Attempts.** In an isolated headless run the owner's slice before the facade worker wait took 31 ms. Timing [ChunkGenerator](world/chunk_generator.gd) in neighbours (32, −48) and (31, −47) measured 35 and 34 ms inside `_append_neighbour_obstacles` alone. The opening-road benchmark does not reach this relay.
+- **Unknown.** How much of this cost comes from regenerating the relay plan versus instantiating and collecting collision, and whether other relay layouts show the same stalls.
+
+## Buttress tips on uneven ground
+
+- **Symptom.** A root tip reaching over the next terrain triangle can float by 2–15 cm.
+- **Reproduction.** At 3934aec8 run `uv run scripts/test.py --test-filter test_open_biomes.gd`. The root probes in `_trees` count floating tips in four seed-42 tiles.
+- **Attempts.** The root sinks according to the slope of its own triangle. The test bounds the remaining cases to fewer than 5% of trees and at most 15 cm.
+- **Unknown.** How noticeable those remaining gaps are when walking around a tree.
 
 ## Snapped Trees Show a Crown of Tall Spikes Up Close
 
