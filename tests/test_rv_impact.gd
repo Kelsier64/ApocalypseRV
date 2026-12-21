@@ -198,24 +198,40 @@ func test_leaning_tree() -> void:
 	source.set_meta("bury", bury)
 	source.transform = Transform3D(Basis(Vector3.FORWARD, 0.35).scaled_local(Vector3(3, 16, 3)), Vector3(50, -bury, 20))
 	world.add_child(source)
-	var up := source.global_basis.y.normalized()
-	var expected := source.global_position + up * ((TreeFall.BREAK_HEIGHT + bury) / up.y)
+	var path: PackedVector3Array = source.mesh.get_meta("trunk_leader")
+	var break_y := source.global_position.y + bury + TreeFall.BREAK_HEIGHT
 	var fall := TreeFall.spawn(source, Vector3.FORWARD * TreeImpact.MIN_SPEED)
 	check(fall.wood_bodies.size() > 1, "A half-buried trunk yields several logs")
+	check(absf(fall.stump.global_position.y - break_y) < 0.001, "The break clears the buried root")
+	var previous := fall.stump.global_position
 	for body in fall.wood_bodies:
 		var shape := body.find_children("*", "CollisionShape3D", false, false)[0] as CollisionShape3D
 		var length := (shape.shape as CylinderShape3D).height
-		check(shape.global_basis.y.is_equal_approx(up), "Log collision follows the lean")
-		check(shape.global_position.distance_to(expected + up * length * 0.5) < 0.001, "Log sections start on the exposed trunk axis")
+		# Read the cut planes from the wood in the original mesh's coordinates.
+		# A log spanning the fork has one end on each of the two trunk axes.
+		var low := INF
+		var high := -INF
 		for child in body.get_children():
 			if not child is MeshInstance3D or not child.mesh is ArrayMesh: continue
-			var to_body: Transform3D = child.transform
+			var to_source: Transform3D = source.global_transform.affine_inverse() * child.global_transform
 			for point: Vector3 in child.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-				var height := (to_body * point).y
-				if height < -0.001 or height > length + 0.001:
-					check(false, "Cut timber stays between its cylinder caps")
-					break
-		expected += up * length
+				var height := (to_source * point).y
+				low = minf(low, height)
+				high = maxf(high, height)
+		check(low < high, "Each log contains cut timber")
+		if low >= high: continue
+		var start := source.to_global(_trunk_at(path, low))
+		var end := source.to_global(_trunk_at(path, high))
+		check(start.distance_to(previous) < 0.001, "Log sections meet at the exposed trunk cuts")
+		check(shape.global_basis.y.angle_to(end - start) < 0.001, "Log collision follows the lean and bend")
+		var half := shape.global_basis.y * length * 0.5
+		check((shape.global_position - half).distance_to(start) < 0.001 and (shape.global_position + half).distance_to(end) < 0.001,
+			"The cylinder spans the two cut centres")
+		previous = end
+
+func _trunk_at(path: PackedVector3Array, height: float) -> Vector3:
+	if height <= path[0].y: return Vector3.UP * height
+	return path[0].lerp(path[1], inverse_lerp(path[0].y, path[1].y, height))
 
 func test_yielding_contact_order() -> void:
 	var tree_first := await run_yielding_step(false)
