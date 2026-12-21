@@ -191,7 +191,7 @@ The interior light strips are removable items, with new vehicles pre-installed w
 
 Switching headlamps via driving L or tablet Overview page. Tail lamps follow headlamps, brake lamps follow braking or handbrake, and reverse lamps follow reverse gear. Power consumption per second: head/tail lamps 0.12, brake lamps 0.04, reverse lamps 0.04, and they turn off when out of power. HUD still retains the low power warning.
 
-Physical dashboard and HUD share engine, fuel, battery, charging, doors, handbrake, tires, ramp, headlamps, and vehicle tilt indicators. Dashboard light indicators use only three colors: information yellow, attention amber, and failure red. Engine below 30%, fuel below 15%, tires below 30%, and battery below 20% trigger amber lights. Missing or zeroed values trigger red lights. Full battery and reserved fuel temporarily do not count as failures. Open doors and maintenance covers trigger red lights, and extended ramp triggers amber lights, while actual headlamp power and charging trigger yellow lights. Tablets list the same text reasons.
+The physical dashboard shows engine, fuel, battery, charging, doors, handbrake, tires, ramp, headlamps, and vehicle tilt indicators. Dashboard light indicators use only three colors: information yellow, attention amber, and failure red. Engine below 30%, fuel below 15%, tires below 30%, and battery below 20% trigger amber lights. Missing or zeroed values trigger red lights. Full battery and reserved fuel temporarily do not count as failures. Open doors and maintenance covers trigger red lights, and extended ramp triggers amber lights, while actual headlamp power and charging trigger yellow lights. Tablets list the same text reasons.
 
 ### Ladders
 

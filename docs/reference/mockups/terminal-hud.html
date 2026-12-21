@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ApocalypseRV — 終端風格 HUD 草稿</title>
+<style>
+@font-face{font-family:"GameMono";src:url("../../../assets/fonts/NotoSansMono-Regular.ttf")}
+:root{
+  --bg:#101419; --ink:#d8dee9; --dim:#8995a6;
+  --net:#9fe0c0; --net-dim:#6fa792;        /* 網路／主管：青瓷綠，取自野外終端螢幕 */
+  --info:#e3d36b; --warn:#edb04f; --fault:#e5594b;  /* 儀表板三色：資訊黃、注意琥珀、故障紅 */
+  --mono:"GameMono","Noto Sans Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#07090b;color:#cfd6df;font:14px/1.5 system-ui,"Microsoft JhengHei",sans-serif}
+.wrap{display:grid;grid-template-columns:1fr 300px;gap:16px;padding:16px;min-height:100vh}
+.stage{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border:1px solid #222a31;background:#000}
+#frame{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;font-family:var(--mono)}
+/* --- 背景：只是示意的夜間場景 --- */
+.scene{position:absolute;inset:0;background:
+  radial-gradient(ellipse 60% 30% at 50% 58%,#1d2a2a 0%,transparent 70%),
+  linear-gradient(#0b1014 0%,#121a1d 52%,#0a0d0e 53%,#070909 100%)}
+.road{position:absolute;left:50%;bottom:0;width:900px;height:340px;transform:translateX(-50%);
+  background:linear-gradient(#1a1d1d,#262826);clip-path:polygon(47% 0,53% 0,100% 100%,0 100%);opacity:.8}
+.trees{position:absolute;left:0;right:0;top:250px;height:130px;background:
+  repeating-linear-gradient(90deg,transparent 0 14px,#06090a 14px 22px,transparent 22px 41px);
+  -webkit-mask:linear-gradient(transparent,#000 40%);mask:linear-gradient(transparent,#000 40%);opacity:.9}
+.dash{position:absolute;left:0;right:0;bottom:0;height:210px;background:linear-gradient(#0c0e0f,#050606);
+  clip-path:polygon(0 30%,30% 18%,70% 18%,100% 30%,100% 100%,0 100%);display:none}
+.driving .dash{display:block}
+/* --- HUD 共用 --- */
+.hud{position:absolute;color:var(--ink);font-size:16px;letter-spacing:.02em;
+  text-shadow:0 0 6px rgba(216,222,233,.18),0 1px 2px rgba(0,0,0,.9)}
+.dim{color:var(--dim)} .net{color:var(--net)} .netd{color:var(--net-dim)}
+.info{color:var(--info)} .warn{color:var(--warn)} .fault{color:var(--fault)}
+/* 生命數值 */
+#vitals{left:24px;top:20px;line-height:1.45}
+#vitals .row{display:grid;grid-template-columns:52px auto 40px;column-gap:10px;align-items:center}
+.bar{font-size:15px;letter-spacing:0;white-space:pre;line-height:1}
+.num{text-align:right}
+#unit{margin-bottom:6px;font-size:13px}
+/* 字幕 */
+#caption{left:50%;top:22px;transform:translateX(-50%);max-width:720px;text-align:center;
+  background:rgba(16,20,25,.62);padding:6px 14px;font-size:17px;color:var(--net);
+  text-shadow:0 0 6px rgba(159,224,192,.3)}
+/* 操作提示 */
+#hints{right:28px;top:180px;width:286px;font-size:14px}
+#hints .h{display:flex;justify-content:space-between;color:var(--warn);margin-bottom:6px}
+#hints .r{display:grid;grid-template-columns:96px 1fr;line-height:1.6}
+.key{color:#fff}
+/* 準星與互動 */
+#reticle{left:638px;top:358px;width:4px;height:4px;background:var(--ink);opacity:.85;box-shadow:0 0 3px #000}
+#prompt{left:50%;top:384px;transform:translateX(-50%);font-size:16px;white-space:nowrap}
+/* 訊息列 */
+#log{left:24px;bottom:150px;width:600px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;font-size:15px}
+.line{display:grid;grid-template-columns:86px 42px 1fr;white-space:pre;transition:opacity 1.4s linear;
+  background:linear-gradient(90deg,rgba(16,20,25,.55),rgba(16,20,25,0));padding:1px 6px}
+.line .t{color:var(--dim)}
+.line.out{opacity:0}
+.cur{display:inline-block;width:.6em;height:1em;vertical-align:-.15em;background:currentColor;margin-left:1px}
+.count{color:var(--dim)}
+/* 車況列（駕駛時） */
+#rv{left:50%;bottom:120px;transform:translateX(-50%);font-size:15px;display:none;gap:22px}
+/* 快捷列 */
+#hotbar{left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:8px}
+#hotbar{gap:18px;align-items:flex-end}
+.slot{width:64px;height:88px;position:relative;color:var(--ink);opacity:.6;transition:opacity .12s}
+.slot img{position:absolute;left:4px;top:0;width:56px;height:56px;object-fit:contain;filter:saturate(.7) drop-shadow(0 1px 2px #000)}
+.slot .q{position:absolute;right:-6px;top:-4px;font-size:12px}
+.slot .lg{position:absolute;right:-6px;top:-4px;font-size:11px;color:var(--warn)}
+.slot .ch{position:absolute;left:12px;width:40px;top:60px;height:2px;background:rgba(216,222,233,.18)}
+.slot .ch i{display:block;height:100%;background:var(--ink)}
+.slot .ch.low i{background:var(--warn)} .slot .ch.zero i{background:var(--fault)}
+.slot .k{position:absolute;left:0;right:0;top:66px;text-align:center;font-size:13px;color:var(--dim)}
+.slot .x{position:absolute;left:0;right:0;top:20px;text-align:center;color:var(--dim);font-size:16px}
+.slot.sel{opacity:1}
+.slot.sel .k{color:var(--ink)}
+.slot.sel::after{content:"";position:absolute;left:18px;right:18px;bottom:0;height:2px;background:var(--warn)}
+.slot.locked{opacity:.18}
+#held{left:50%;bottom:118px;transform:translateX(-50%);font-size:15px;white-space:pre;
+  background:linear-gradient(90deg,transparent,rgba(16,20,25,.6) 12%,rgba(16,20,25,.6) 88%,transparent);padding:2px 28px}
+.driving #held{display:none}
+.driving #hotbar{display:none}
+/* 選用：掃描線，給你比較用 */
+#scan{position:absolute;inset:0;pointer-events:none;display:none;
+  background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.28) 2px 3px);mix-blend-mode:multiply}
+.scan #scan{display:block}
+.nocarrier .netline .msg{filter:blur(.3px)}
+/* --- 右側說明 --- */
+aside h2{font-size:15px;margin:14px 0 6px;color:#e8edf2}
+aside h2:first-child{margin-top:0}
+aside button{display:block;width:100%;margin:4px 0;padding:6px 8px;background:#151b21;color:#d8dee9;
+  border:1px solid #2b3640;text-align:left;cursor:pointer;font:13px system-ui,"Microsoft JhengHei",sans-serif}
+aside button:hover{border-color:#62707c}
+aside button.on{border-color:var(--warn);color:#fff}
+aside .sw{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:0}
+aside p,aside li{font-size:13px;color:#aeb7c1;margin:4px 0}
+aside ul{padding-left:18px;margin:4px 0}
+</style>
+<body>
+<div class="wrap">
+<div>
+  <div class="stage" id="stage"><div id="frame">
+    <div class="scene"></div><div class="road"></div><div class="trees"></div><div class="dash"></div>
+
+    <div class="hud" id="vitals">
+      <div id="unit"><span class="netd">UNIT</span> <span class="net">K-47</span> <span class="dim">·</span> <span id="linkstate" class="netd">LINK OK</span></div>
+      <div class="row"><span>HP</span><span class="bar" id="b-hp"></span><span class="num" id="n-hp"></span></div>
+      <div class="row"><span>STA</span><span class="bar" id="b-sta"></span><span class="num" id="n-sta"></span></div>
+      <div class="row"><span>FOOD</span><span class="bar warn" id="b-food"></span><span class="num warn" id="n-food"></span></div>
+      <div class="row"><span>SAN</span><span class="bar" id="b-san"></span><span class="num" id="n-san"></span></div>
+    </div>
+
+    <div class="hud" id="caption">Unit Kilo 47. Manifest updated. Station Delta 12 requests 4 fuel cans.</div>
+
+    <div class="hud" id="hints">
+      <div class="h"><span>-- Field Terminal</span><span><span class="key">[J]</span> <span class="dim">Hide</span></span></div>
+      <div class="r"><span class="key">[E]</span><span>Pick up</span></div>
+      <div class="r"><span class="key">[Hold F]</span><span>Remove from mount</span></div>
+      <div class="r"><span class="key">[G]</span><span>Drop</span></div>
+    </div>
+
+    <div class="hud" id="reticle"></div>
+    <div class="hud" id="prompt"><span class="dim">&gt;</span> <span class="key">[E]</span> Open door</div>
+
+    <div class="hud" id="log"></div>
+
+    <div class="hud" id="rv">
+      <span>ENG <span>72</span></span>
+      <span class="warn">FUEL 12</span>
+      <span>BAT 61 <span class="info">CHG</span></span>
+      <span>TIRES <span>ok</span></span>
+      <span class="info">LIGHTS</span>
+      <span class="fault">DOOR OPEN</span>
+    </div>
+
+    <div class="hud" id="held"></div>
+    <div class="hud" id="hotbar"></div>
+    <div id="scan"></div>
+  </div></div>
+  <p style="color:#77828d;font-size:12px;margin-top:8px">這是 1280×720 的邏輯畫面，遊戲裡用 UILayout 等比縮放。背景只是示意，字型是遊戲用的 Noto Sans Mono（沒裝的話會改用 Cascadia Mono 或 Consolas 顯示）。HUD 上的字依硬規則全用英文。</p>
+</div>
+
+<aside>
+  <h2>場景</h2>
+  <button id="s-foot" class="on">步行（野外終端拿在手上）</button>
+  <button id="s-drive">駕駛中</button>
+  <h2>推送事件到訊息列</h2>
+  <button data-ev="manifest">DSP 清單更新</button>
+  <button data-ev="deadline">DSP 配額將到期（琥珀）</button>
+  <button data-ev="strike">DSP 授權打擊（紅）</button>
+  <button data-ev="delivered">DSP 交貨確認</button>
+  <button data-ev="join">LNK 單位連線（未來多人）</button>
+  <button data-ev="leave">LNK 單位離線（未來多人）</button>
+  <button data-ev="reprint">LNK 核准重新列印</button>
+  <button data-ev="save">SYS 檢查點存檔 F6</button>
+  <button data-ev="burst">連發三次清單更新（看合併）</button>
+  <h2>道具欄（數字鍵 1–6 或滾輪切換）</h2>
+  <button id="t-large">拿起大型物品（引擎）</button>
+  <button id="t-eat">吃東西進度（選第 3 格）</button>
+  <h2>狀態</h2>
+  <button id="t-signal">離開訊號範圍</button>
+  <button id="t-caption" class="on">廣播字幕</button>
+  <button id="t-hints" class="on">操作提示</button>
+  <button id="t-scan">CRT 掃描線（不推薦，比較用）</button>
+  <h2>顏色表示誰在說話</h2>
+  <p><span class="sw" style="background:var(--net)"></span>青瓷綠：主管和網路（DSP、LNK、字幕）</p>
+  <p><span class="sw" style="background:var(--ink)"></span>白：自己的身體、背包、RV</p>
+  <p><span class="sw" style="background:var(--info)"></span><span class="sw" style="background:var(--warn)"></span><span class="sw" style="background:var(--fault)"></span>儀表板三色：資訊、注意、故障</p>
+  <h2>訊息列規則（草稿）</h2>
+  <ul>
+    <li>行首依序是遊戲日與時間、來源代碼。打字機效果約每秒 60 字，9 秒後淡出，最多同時 4 行。</li>
+    <li>同樣的訊息合併成一行，加上 ×N。</li>
+    <li>道具欄：不畫格子，只排一列遊戲圖示，選中的亮起並加底線，其他變暗。有電量的物品在圖示下方有一條細電量線，低於 20% 變琥珀色。手持物的狀態統一顯示在上方那一行。駕駛時不顯示道具欄和車況。</li>
+    <li>配額倒數和清單不常駐，要看就去派遣螢幕或手持終端。</li>
+    <li>離開訊號範圍時，網路來的訊息會斷續，最後顯示 NO CARRIER；自己身體的資料照常顯示。</li>
+  </ul>
+  <h2>已定案</h2>
+  <ul>
+    <li>左上角的 UNIT／LINK 這一行常駐顯示。</li>
+    <li>斷線期間漏掉的訊息，恢復連線後補發。</li>
+    <li>訊息列放在左下角，避開右側的操作提示。</li>
+  </ul>
+</aside>
+</div>
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const frame = $('#frame'), stage = $('#stage');
+const fit = () => { frame.style.transform = 'scale(' + stage.clientWidth / 1280 + ')'; };
+addEventListener('resize', fit); fit();
+
+// 生命數值：字元進度條
+const W = 20;
+const bar = v => '█'.repeat(Math.round(v / 100 * W)) + '░'.repeat(W - Math.round(v / 100 * W));
+const vit = {hp:78, sta:100, food:31, san:74};
+const drawVitals = () => { for (const k in vit) { $('#b-' + k).textContent = bar(vit[k]); $('#n-' + k).textContent = Math.round(vit[k]); } };
+drawVitals();
+setInterval(() => { vit.sta = Math.max(40, Math.min(100, vit.sta + (Math.random() < .5 ? -6 : 4))); drawVitals(); }, 900);
+
+// 快捷列：圖示沿用 assets/inventory
+const ICON = n => '../../../assets/inventory/' + n + '.png';
+const items = [
+  {name:'FIELD TERMINAL', icon:'field_terminal', charge:88},
+  {name:'FLASHLIGHT', icon:'flashlight', charge:62, on:true},
+  {name:'BEEF JERKY', icon:'food_beef_jerky'},
+  {name:'BATTERY', icon:'battery', charge:7},
+  {name:'PISTOL', icon:'pistol', rounds:9, cap:12},
+  {name:'PISTOL AMMO', icon:'pistol_ammo', box:24},
+];
+const ENGINE = {name:'ENGINE', icon:'engine_standard', large:true};
+let sel = 1, large = false, eating = 0;
+const mini = v => { const n = Math.round(v / 10); return '█'.repeat(n) + '░'.repeat(10 - n); };
+const tone = v => v <= 0 ? 'fault' : v < 20 ? 'warn' : '';
+function readout(it) {
+  if (!it) return '<span class="dim">EMPTY</span>';
+  let s = it.name.padEnd(16);
+  if (it.charge !== undefined) s += 'BAT <span class="' + tone(it.charge) + '">' + mini(it.charge) + ' ' + String(it.charge).padStart(3) + '%</span>';
+  if (it.on !== undefined) s += '   ' + (it.on ? '<span class="info">ON</span>' : '<span class="dim">OFF</span>');
+  if (it.rounds !== undefined) s += 'RND ' + it.rounds + '/' + it.cap + '   RSV 24';
+  if (it.box !== undefined) s += 'RND ' + it.box;
+  if (it.large) s += '<span class="warn">2H</span>   <span class="dim">slots locked · no climb · no drive</span>';
+  if (it.name === 'BEEF JERKY') s += eating ? 'EATING <span class="info">' + mini(eating) + ' ' + String(eating).padStart(3) + '%</span>' : '<span class="dim">[RMB]</span> Eat';
+  return s;
+}
+function drawHotbar() {
+  const hb = $('#hotbar'); hb.innerHTML = '';
+  items.forEach((base, i) => {
+    const it = large && i === sel ? ENGINE : base;
+    const d = document.createElement('div');
+    d.className = 'slot' + (i === sel ? ' sel' : '') + (large && i !== sel ? ' locked' : '');
+    let h = '<span class="k">' + (i + 1) + '</span>';
+    if (it) {
+      h += '<img src="' + ICON(it.icon) + '" alt="">';
+      if (it.large) h += '<span class="lg">2H</span>';
+      else if (it.rounds !== undefined) h += '<span class="q">' + it.rounds + '/' + it.cap + '</span>';
+      else if (it.box !== undefined) h += '<span class="q">' + it.box + '</span>';
+      if (it.charge !== undefined) h += '<span class="ch ' + (it.charge <= 0 ? 'zero' : it.charge < 20 ? 'low' : '') + '"><i style="width:' + Math.max(it.charge, 3) + '%"></i></span>';
+    } else h += '<span class="x">·</span>';
+    d.innerHTML = h; hb.appendChild(d);
+  });
+  $('#held').innerHTML = readout(large ? ENGINE : items[sel]);
+}
+drawHotbar();
+addEventListener('keydown', e => { if (!large && e.key >= '1' && e.key <= '6') { sel = +e.key - 1; eating = 0; drawHotbar(); } });
+addEventListener('wheel', e => { if (large) return; sel = (sel + (e.deltaY > 0 ? 1 : 5)) % 6; eating = 0; drawHotbar(); });
+setInterval(() => { const f = items[1]; if (f.on && f.charge > 0 && Math.random() < .25) { f.charge--; drawHotbar(); } }, 1000);
+
+// 遊戲時鐘：一天 20 分鐘，每秒約 1.2 遊戲分鐘
+let gameMin = 18 * 60 + 42; const day = 2;
+setInterval(() => { gameMin += 1.2; }, 1000);
+const stamp = () => { const m = Math.floor(gameMin) % 1440; return 'D' + day + ' ' + String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+
+// 事件內容
+const EV = {
+  manifest: {src:'DSP', cls:'net', text:'Manifest updated. 3 stations.'},
+  deadline: {src:'DSP', cls:'warn', text:'Quota deadline in 6 h.'},
+  strike:   {src:'DSP', cls:'fault', text:'Unit K-47 overdue. Strike authorized.'},
+  delivered:{src:'DSP', cls:'net', text:'Delivery confirmed. Commendation 4812.'},
+  join:     {src:'LNK', cls:'net', text:'Unit K-52 linked to RV-07.'},
+  leave:    {src:'LNK', cls:'netd', text:'Unit K-52 link closed.'},
+  reprint:  {src:'LNK', cls:'net', text:'Reprint approved. Unit K-47 restored.'},
+  save:     {src:'SYS', cls:'dim', text:'Checkpoint written.'},
+};
+const NET = new Set(['DSP', 'LNK']);
+const log = $('#log'); const MAX = 4, LIFE = 9000;
+let offline = false; const held = [];
+
+const garble = s => s.replace(/[^ .]/g, c => Math.random() < .35 ? '░▒▓'[Math.floor(Math.random() * 3)] : c);
+
+function type(el, text, done) {
+  const cur = document.createElement('span'); cur.className = 'cur';
+  let i = 0; el.textContent = ''; el.appendChild(cur);
+  const step = () => {
+    i = Math.min(text.length, i + 1);
+    el.textContent = text.slice(0, i); el.appendChild(cur);
+    if (i < text.length) setTimeout(step, 16); else { setTimeout(() => cur.remove(), 500); done && done(); }
+  };
+  step();
+}
+function retire(line) {
+  clearTimeout(line._t);
+  line._t = setTimeout(() => { line.classList.add('out'); setTimeout(() => line.remove(), 1500); }, LIFE);
+}
+function push(key, opts = {}) {
+  const ev = EV[key];
+  if (offline && NET.has(ev.src) && !opts.force) {
+    held.push(key);
+    return add({src: ev.src, cls: 'netd', text: garble(ev.text)}, true);
+  }
+  // 合併：同一則訊息還在畫面上時，加上 ×N
+  const same = [...log.children].find(l => l.dataset.key === key && !l.classList.contains('out'));
+  if (same) {
+    same._n = (same._n || 1) + 1;
+    same.querySelector('.count').textContent = '  ×' + same._n;
+    same.querySelector('.t').textContent = stamp();
+    retire(same); return;
+  }
+  add(ev, false, key);
+}
+function add(ev, noisy, key) {
+  const line = document.createElement('div');
+  line.className = 'line' + (NET.has(ev.src) ? ' netline' : '');
+  if (key) line.dataset.key = key;
+  line.innerHTML = '<span class="t"></span><span class="' + (NET.has(ev.src) ? 'netd' : 'dim') + '">' + ev.src + '</span><span><span class="msg ' + ev.cls + '"></span><span class="count"></span></span>';
+  line.querySelector('.t').textContent = stamp();
+  log.appendChild(line);
+  while (log.children.length > MAX) log.firstChild.remove();
+  type(line.querySelector('.msg'), ev.text);
+  retire(line);
+}
+
+document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => {
+  if (b.dataset.ev === 'burst') { push('manifest'); setTimeout(() => push('manifest'), 700); setTimeout(() => push('manifest'), 1400); }
+  else push(b.dataset.ev);
+});
+
+const toggle = (id, fn) => { const b = $(id); b.onclick = () => { b.classList.toggle('on'); fn(b.classList.contains('on')); }; };
+toggle('#t-signal', on => {
+  offline = on;
+  document.body.classList.toggle('nocarrier', on);
+  const ls = $('#linkstate');
+  if (on) { ls.textContent = 'NO CARRIER'; ls.className = 'warn'; add({src:'LNK', cls:'warn', text:'-- NO CARRIER --'}); }
+  else {
+    ls.textContent = 'LINK OK'; ls.className = 'netd';
+    const n = held.length;
+    add({src:'LNK', cls:'net', text:'Link restored.' + (n ? ' ' + n + ' held.' : '')});
+    held.splice(0).forEach((k, i) => setTimeout(() => push(k, {force:true}), 900 * (i + 1)));
+  }
+});
+toggle('#t-caption', on => { $('#caption').style.display = on ? '' : 'none'; });
+toggle('#t-hints', on => { $('#hints').style.display = on ? '' : 'none'; });
+toggle('#t-scan', on => { document.body.classList.toggle('scan', on); });
+toggle('#t-large', on => { large = on; drawHotbar(); });
+$('#t-eat').onclick = () => { if (large) return; sel = 2; eating = 0; drawHotbar();
+  const iv = setInterval(() => { eating = Math.min(100, eating + 5); drawHotbar(); if (eating >= 100) { clearInterval(iv); setTimeout(() => { eating = 0; drawHotbar(); }, 800); } }, 120); };
+const scene = s => { document.body.classList.toggle('driving', s === 'drive'); $('#s-foot').classList.toggle('on', s !== 'drive'); $('#s-drive').classList.toggle('on', s === 'drive');
+  $('#prompt').innerHTML = s === 'drive' ? '<span class="dim">&gt;</span> <span class="key">[Hold E]</span> Leave seat' : '<span class="dim">&gt;</span> <span class="key">[E]</span> Open door';
+  $('#hints').style.visibility = s === 'drive' ? 'hidden' : ''; };
+$('#s-foot').onclick = () => scene('foot'); $('#s-drive').onclick = () => scene('drive');
+
+// 開場示範
+setTimeout(() => push('reprint'), 400);
+setTimeout(() => push('manifest'), 1800);
+setTimeout(() => push('join'), 3200);
+})();
+</script>
+</body>
+</html>
