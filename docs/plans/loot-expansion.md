@@ -117,7 +117,7 @@ Orbit 的 market 表、Mile End 的零食區也加入 Instant Coffee 與 Canned 
 
 ### 不做
 
-- Dispatcher Black Box 延後，等「前任派遣員遺骸」與中繼站派遣單一起做。
+- Dispatcher Black Box 延後，等「前任派遣員遺骸」與中繼站需求一起做。
 - 依 [GDD](../../GDD.md) 排除油桶人與白影的偵測器，以及可充電的手電筒。
 
 ### 第 2 階段交付順序
