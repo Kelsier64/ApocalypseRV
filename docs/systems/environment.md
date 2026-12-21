@@ -155,7 +155,7 @@ During the tutorial, the menu provides additional options to restart the stage o
 
 - F12 toggles the gameplay HUD layers registered with `HUDVisibility`.
 - The interface is based on 1280×720 and scales with the window. When the window is very small, the overall size is reduced, but at least 960×540 layout space is retained. Adjusting 3D resolution does not affect the clarity of the interface.
-- [Body readings](../../player/health_bar_ui.gd) use four rows of fifteen ticks on a flat 30% black background. SAN debt remains numeric with an empty bar. The terminal font is shared with captions, inventory and the transparent right-hand J guide. The guide starts hidden. K-47 is the prototype call sign. No reception status appears until coverage exists.
+- [Body readings](../../player/health_bar_ui.gd) use four rows of fifteen ticks on a flat 30% black background. SAN debt remains numeric with an empty bar. The terminal font is shared with captions, inventory and the transparent right-hand J guide. The [J guide](../../player/control_hints.gd) starts hidden. Rows fit their content without a heading. Keycaps align to the right edge, with the primary action first in amber and Hide last. K-47 is the prototype call sign. No reception status appears until coverage exists.
 - [HUD feed](../../player/hud_feed.gd) displays up to four timestamped notices above the hotbar. A matching source, severity and message refresh the newest occurrence with a count. Text appears at 60 characters per second and fades over 1.4 seconds after nine seconds by default. A successful F6 posts SYS and waking in a newly printed body posts LNK. Notices are transient and follow the player through interior transfers.
 - Quick access bar see [items](items.md#hotbar).
 

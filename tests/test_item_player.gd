@@ -2072,9 +2072,9 @@ func check_control_hints() -> void:
 	check(ray.get_collider() == target and not hints.visible, "An aimed item stays hidden until hints are enabled")
 	Input.parse_input_event(key)
 	await steps()
-	check(hints.visible and hints._heading.text == "ON FOOT" and hints._bindings == {"E": "Pick up"}, "An aimed loose item shows only its pickup key")
+	check(hints.visible and hints._bindings == {"E": "Pick up"}, "An aimed loose item shows only its pickup key")
 	check(Rect2(Vector2.ZERO, Vector2(root.size)).encloses(layout.get_global_rect()), "The hint guide %s fits the %s viewport" % [layout.get_global_rect(), root.size])
-	check(hints._rows.get_child(0).text == "[E]", "The terminal guide brackets each key")
+	check(layout.get_child(0).get_child(1).text == "E", "Pickup shows E in a right-aligned keycap")
 	key.echo = true
 	Input.parse_input_event(key)
 	await steps()
@@ -2095,13 +2095,22 @@ func check_control_hints() -> void:
 	terminal.queue_free()
 	check(actor.add_item("Flashlight", false, "res://props/flashlight.tscn"), "Equip a flashlight for the item guide")
 	await steps()
-	check(hints.visible and hints._bindings == {"G": "Drop", "F": "Place", "RMB": "Toggle flashlight"}, "Held flashlight shows only drop, placement and toggle hints")
+	check(hints.visible and hints._bindings == {"G": "Drop", "F": "Place", "RMB": "Toggle"}, "Held flashlight shows only drop, placement and toggle hints")
+	var guide: VBoxContainer = hints._layout
+	check(guide.get_child_count() == hints._bindings.size() + 1 and guide.get_child(0).get_child(1).text == "RMB"
+		and guide.get_child(-1).get_child(1).text == "J", "Compact hints lead with the tool and end with Hide without a title")
+	var compact_width := guide.size.x
+	for row in guide.get_children():
+		var cap: Label = row.get_child(1)
+		check(is_equal_approx(cap.position.x + cap.size.x, guide.size.x), "Keycaps share a right edge")
 	check(actor.enter_equipment_placement(), "Open a real placement preview")
 	await steps()
-	check(hints.visible and hints._heading.text == "PLACEMENT" and hints._bindings.get("LMB") == "Place" and not hints._bindings.has("E"), "Placement replaces walking and interaction hints")
+	check(hints.visible and hints._bindings.get("LMB") == "Place" and not hints._bindings.has("E"), "Placement replaces walking and interaction hints")
+	check(guide.size.x > compact_width and guide.get_child(0).get_child(1).text == "LMB", "Long placement gestures expand the guide to fit")
 	Input.parse_input_event(right_mouse_event(true))
 	Input.parse_input_event(right_mouse_event(false))
 	await steps()
+	check(is_equal_approx(guide.size.x, compact_width), "Guide shrinks after placement")
 	check(not actor.is_placing_equipment() and not actor.inventory.active_item().state.flashlight.on, "Right-click cancels placement without switching on the flashlight")
 	var menu := actor.get_node("SettingsMenu")
 	check(menu.open_menu(), "Settings can open while hints are enabled")
@@ -2109,7 +2118,7 @@ func check_control_hints() -> void:
 	check(not hints.visible, "Settings temporarily hide hints")
 	menu.close_menu()
 	await steps()
-	check(hints.visible and hints._heading.text == actor.inventory.active_item().name, "Closing Settings restores the selected hint state")
+	check(hints.visible and hints._bindings.get("RMB") == "Toggle", "Closing Settings restores the selected hint state")
 	key.pressed = false
 	Input.parse_input_event(key)
 	await steps()

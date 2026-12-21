@@ -35,7 +35,7 @@ static func verify(player: CharacterBody3D, source: AudioStreamPlayer3D, check: 
 	interaction.repair_label.text = "Hold H to repair"
 	interaction.repair_label.show()
 	interaction.action_panel.show()
-	interaction._control_hints.present("ON FOOT", {"F": "Place", "RMB": "Toggle radio", "G": "Drop"})
+	interaction._control_hints.present({"F": "Place", "RMB": "Toggle", "G": "Drop"})
 	var controls: Array[Control] = [
 		player.inventory_ui.slots_container, player.inventory_ui.selected_name,
 		interaction.action_panel, interaction.aim_marker.get_child(0), interaction._control_hints._layout,

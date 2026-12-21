@@ -48,10 +48,11 @@ html,body{margin:0;background:#07090b;color:#cfd6df;font:14px/1.5 system-ui,"Mic
   background:rgba(16,20,25,.62);padding:6px 14px;font-size:17px;color:var(--net);
   text-shadow:0 0 6px rgba(159,224,192,.3)}
 /* 操作提示 */
-#hints{right:28px;top:180px;width:286px;font-size:14px}
-#hints .h{display:flex;justify-content:space-between;color:var(--warn);margin-bottom:6px}
-#hints .r{display:grid;grid-template-columns:96px 1fr;line-height:1.6}
-.key{color:#fff}
+#hints{right:28px;top:180px;font-size:15px;display:grid;gap:4px}
+#hints .r{display:flex;justify-content:flex-end;align-items:center;gap:9px;line-height:22px}
+#hints .key{font-size:14px;text-align:center;min-width:26px;padding:0 5px;background:#0a0d10ad;border-radius:3px;box-shadow:inset 0 -1px #ffffff55}
+#hints .primary .key{color:var(--warn)}
+#hints .dim{font-size:13px}
 /* 準星與互動 */
 #reticle{left:638px;top:358px;width:4px;height:4px;background:var(--ink);opacity:.85;box-shadow:0 0 3px #000}
 #prompt{left:50%;top:384px;transform:translateX(-50%);font-size:16px;white-space:nowrap}
@@ -119,9 +120,10 @@ aside ul{padding-left:18px;margin:4px 0}
     <div class="hud" id="caption">Unit Kilo 47. Manifest updated. Station Delta 12 requests 4 fuel cans.</div>
 
     <div class="hud" id="hints">
-      <div class="h"><span>-- Field Terminal</span><span><span class="key">[J]</span> <span class="dim">Hide</span></span></div>
-      <div class="r" id="use"><span class="key">[RMB]</span><span></span></div>
-      <div class="r"><span class="key">[G]</span><span>Drop</span></div>
+      <div class="r primary" id="use"><span></span><span class="key">RMB</span></div>
+      <div class="r" id="drop">Drop<span class="key">G</span></div>
+      <div class="r" id="place">Place<span class="key">F</span></div>
+      <div class="r dim">Hide<span class="key">J</span></div>
     </div>
 
     <div class="hud" id="reticle"></div>
@@ -226,11 +228,11 @@ function readout(it) {
   return s;
 }
 function drawHotbar() {
-  const heldItem = large ? ENGINE : items[sel];
-  $('#hints .h>span').textContent = '-- ' + heldItem.name;
-  const use = large ? '' : ['', 'Toggle flashlight', 'Eat', '', 'Hold to aim', ''][sel];
+  const use = large ? '' : ['Read', 'Toggle', 'Eat', '', 'Hold to aim', ''][sel];
+  $('#drop').classList.toggle('primary', !use);
+  $('#place').style.display = large ? 'none' : '';
   $('#use').style.display = use ? '' : 'none';
-  $('#use span:last-child').textContent = use;
+  $('#use span:first-child').textContent = use;
   const hb = $('#hotbar'); hb.innerHTML = '';
   items.forEach((base, i) => {
     const it = large && i === sel ? ENGINE : base;

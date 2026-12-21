@@ -106,14 +106,14 @@ func _update_control_hints(obj: Node = null, blocked := false) -> void:
 				var keys := {"Tap E": "Stand", "F": "Unhook"}
 				if rv.handbrake: keys["Space"] = "Release brake"
 				else: keys["Hold E"] = "Reel in"
-				_control_hints.present("WINCH", keys)
+				_control_hints.present(keys)
 			else:
 				_control_hints.hide()
 		player.PlayerMode.PLACING:
-			_control_hints.present("PLACEMENT", PLACE_HINTS)
+			_control_hints.present(PLACE_HINTS)
 		player.PlayerMode.GRABBED:
 			if player.grab_control.accepting:
-				_control_hints.present("STRUGGLE", {"Tap Space": "Repeat to break free"})
+				_control_hints.present({"Tap Space": "Repeat to break free"})
 			else:
 				_control_hints.hide()
 		player.PlayerMode.NORMAL:
@@ -123,10 +123,10 @@ func _update_control_hints(obj: Node = null, blocked := false) -> void:
 
 func _show_on_foot_hints(obj: Node) -> void:
 	if player.locomotion_state == player.LocomotionState.CLIMBING:
-		_control_hints.present("LADDER", {"W": "Climb", "S": "Descend", "Space": "Let go"})
+		_control_hints.present({"W": "Climb", "S": "Descend", "Space": "Let go"})
 		return
 	if player.is_cheat_flying():
-		_control_hints.present("FLIGHT", {"W A S D": "Fly", "Space": "Ascend", "Ctrl": "Descend", "Shift": "Fly faster"})
+		_control_hints.present({"W A S D": "Fly", "Space": "Ascend", "Ctrl": "Descend", "Shift": "Fly faster"})
 		return
 	var bindings := {}
 	var held: Dictionary = player.inventory.active_item()
@@ -140,14 +140,14 @@ func _show_on_foot_hints(obj: Node) -> void:
 	if can_place:
 		if not held.get("is_large", false) and not bindings.has("F"): bindings["F"] = "Place"
 		if player.held_item_node is Flashlight:
-			bindings["RMB"] = "Toggle flashlight"
+			bindings["RMB"] = "Toggle"
 		elif player.held_item_node is DisposableLight:
 			var light_hint: String = player.held_item_node.activation_hint()
 			if not light_hint.is_empty(): bindings["RMB"] = light_hint
 		elif player.held_item_node is ShortwaveRadio:
-			bindings["RMB"] = "Toggle radio"
+			bindings["RMB"] = "Toggle"
 		elif player.held_item_node is TrainingTerminal:
-			bindings["RMB"] = "Read terminal"
+			bindings["RMB"] = "Read"
 		elif player.weapon.can_use():
 			bindings["RMB"] = "Hold to aim"
 		else:
@@ -156,7 +156,7 @@ func _show_on_foot_hints(obj: Node) -> void:
 	if bindings.is_empty():
 		_control_hints.hide()
 	else:
-		_control_hints.present(held.get("name", "ON FOOT"), bindings)
+		_control_hints.present(bindings)
 
 func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void:
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion() or not _can_interact(obj): return

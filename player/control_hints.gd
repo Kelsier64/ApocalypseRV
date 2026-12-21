@@ -1,13 +1,11 @@
 extends CanvasLayer
 ## Transparent, right-aligned guide. The interaction ray supplies the bindings.
 
-const HEADING_COLOR := RVTerminalTheme.WARN
 const KEY_COLOR := Color.WHITE
 const TEXT_OUTLINE := Color(0.025, 0.02, 0.015, 0.95)
 
 var _layout: VBoxContainer
-var _heading: Label
-var _rows: GridContainer
+var _cap := StyleBoxFlat.new()
 var _bindings: Dictionary = {}
 
 func _ready() -> void:
@@ -27,32 +25,15 @@ func _ready() -> void:
 	_layout = VBoxContainer.new()
 	_layout.theme = RVTerminalTheme.hud(16)
 	_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_layout.custom_minimum_size.x = 286
 	_layout.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_layout.add_theme_constant_override("separation", 10)
+	_layout.add_theme_constant_override("separation", 4)
 	right_edge.add_child(_layout)
-	var header := HBoxContainer.new()
-	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_theme_constant_override("separation", 8)
-	_layout.add_child(header)
-	var accent := ColorRect.new()
-	accent.color = HEADING_COLOR
-	accent.custom_minimum_size = Vector2(10, 2)
-	accent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_child(accent)
-	_heading = _label("", HEADING_COLOR, 14)
-	_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(_heading)
-	header.add_child(_keycap("J"))
-	header.add_child(_label("Hide", RVTerminalTheme.DIM, 14))
-
-	_rows = GridContainer.new()
-	_rows.columns = 2
-	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_rows.add_theme_constant_override("h_separation", 12)
-	_rows.add_theme_constant_override("v_separation", 4)
-	_layout.add_child(_rows)
+	_cap.bg_color = Color(0.04, 0.05, 0.06, 0.68)
+	_cap.set_corner_radius_all(3)
+	_cap.content_margin_left = 5
+	_cap.content_margin_right = 5
+	_cap.border_width_bottom = 1
+	_cap.border_color = Color(1, 1, 1, 0.33)
 	var layout := UILayout.attach(self, screen)
 	var position_guide := func(logical_size: Vector2) -> void:
 		# Keep optional guides within short viewports.
@@ -62,22 +43,40 @@ func _ready() -> void:
 	layout.resized.connect(position_guide)
 	position_guide.call(screen.size)
 
-func present(heading: String, bindings: Dictionary) -> void:
+func present(bindings: Dictionary) -> void:
+	if bindings.is_empty():
+		hide()
+		return
 	show()
-	if _heading.text == heading and _bindings == bindings: return
-	_heading.text = heading
+	if _bindings == bindings: return
 	_bindings = bindings
-	for row in _rows.get_children():
-		_rows.remove_child(row)
+	for row in _layout.get_children():
+		_layout.remove_child(row)
 		row.queue_free()
+	# Prefer the aimed interaction, then the active tool. Placement keeps LMB first.
+	var primary: String = bindings.keys()[0]
+	for key in ["E", "Hold E", "LMB", "RMB"]:
+		if bindings.has(key):
+			primary = key
+			break
+	_add_row(primary, bindings[primary], RVTerminalTheme.WARN)
 	for key: String in bindings:
-		var key_label := _keycap(key)
-		key_label.custom_minimum_size.x = 84
-		_rows.add_child(key_label)
-		_rows.add_child(_label(bindings[key], RVTerminalTheme.INK, 14))
+		if key != primary: _add_row(key, bindings[key], KEY_COLOR)
+	_add_row("J", "Hide", RVTerminalTheme.DIM)
 
-func _keycap(text: String) -> Label:
-	return _label("[%s]" % text, KEY_COLOR, 14)
+func _add_row(key: String, action: String, ink: Color) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 9)
+	_layout.add_child(row)
+	var secondary := key == "J"
+	row.add_child(_label(action, RVTerminalTheme.DIM if secondary else RVTerminalTheme.INK, 13 if secondary else 15))
+	var cap := _label(key, ink, 14)
+	cap.custom_minimum_size = Vector2(26, 20)
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.add_theme_stylebox_override("normal", _cap)
+	row.add_child(cap)
 
 func _label(text: String, ink: Color, font_size: int) -> Label:
 	var label := Label.new()
