@@ -32,6 +32,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [body_recovery](test_body_recovery.gd) | Revival through fabrication, bodies in underground facilities, queues, insufficient materials, and cancellation when work stops |
 | [fabricator_audio](test_fabricator_audio.gd) | Local axis velocity, pitch, imported loop format and silence at rest or during placement |
 | [fabricator_motion](test_fabricator_motion.gd) | Disconnected cross-sections, infill directions, deterministic seeks, recipe deadlines, commanded rail velocity and return sounds |
+| [relay_dispatch](test_relay_dispatch.gd) | Dispatch profile contract, seeded station demands and shares, quota countdown, warning, strike escalation, death, stale reveals, one delivery per station, bearings, and greedy delivery runs on real relay plans |
 | [dispatch_speaker](test_dispatch_speaker.gd) | Preinstalled speaker, crafting, reception along the route, volume and power, microphone raycast, local replies, and dropping when support is lost |
 | [rv_resource_cycle](test_rv_resource_cycle.gd), [rv_engine](test_rv_engine.gd) | Recycling, crafting, fuel, repairs, energy, engine, and onboard cheat, time, weather, and wind commands |
 | [rv_structure_modules](test_rv_structure_modules.gd), [rv_braking](test_rv_braking.gd) | Body structure and support, and braking on the actual tires |

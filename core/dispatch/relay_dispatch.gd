@@ -1,0 +1,59 @@
+extends RefCounted
+class_name RelayDispatch
+## Owns the quota and the derived demands for one world. Stations are
+## {"id": String, "point": Vector2} records from RelayDirectory.
+enum Bearing { N, NE, E, SE, S, SW, W, NW }
+var world_seed: int
+var origin: Vector2
+var profile: DispatchProfile
+var known_recipes: PackedStringArray
+var tutorial_id: String
+var quota: DispatchQuota
+var _demands: Dictionary[String, RelayDemand] = {}
+
+func _init(seed_value: int, opening: Vector2, settings: DispatchProfile, recipes: PackedStringArray,
+		first_station: String) -> void:
+	world_seed = seed_value
+	origin = opening
+	profile = settings
+	known_recipes = recipes
+	tutorial_id = first_station
+	quota = DispatchQuota.new(settings, opening)
+
+## Unlocking recipes can change what unvisited stations ask for.
+func set_known_recipes(recipes: PackedStringArray) -> void:
+	known_recipes = recipes
+	_demands.clear()
+
+func demand(station: Dictionary) -> RelayDemand:
+	var id: String = station.id
+	if not _demands.has(id):
+		_demands[id] = RelayDemand.create(world_seed, id, origin.distance_to(station.point),
+			known_recipes, profile, id == tutorial_id)
+	return _demands[id]
+
+## North is -Z, matching RegionPlanner keys that grow east and north.
+static func bearing(from: Vector2, to: Vector2) -> Bearing:
+	var delta := to - from
+	var angle := fposmod(atan2(delta.x, -delta.y), TAU)
+	return (roundi(angle / (TAU / 8.0)) % 8) as Bearing
+
+## The supervisor's list: the nearest stations that still take a delivery.
+func board(stations: Array[Dictionary], rv_point: Vector2) -> Array[Dictionary]:
+	var open: Array[Dictionary] = []
+	for station in stations:
+		if quota.completed.has(station.id): continue
+		var distance := rv_point.distance_to(station.point)
+		if distance > profile.list_radius: continue
+		open.append({"station": station, "distance": distance})
+	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a.distance < b.distance or (a.distance == b.distance and a.station.id < b.station.id))
+	var result: Array[Dictionary] = []
+	for entry in open.slice(0, profile.list_size):
+		var station: Dictionary = entry.station
+		var need := demand(station)
+		var row := need.listed(quota.revealed.has(station.id))
+		row.merge({"id": station.id, "point": station.point, "distance": entry.distance,
+			"bearing": bearing(rv_point, station.point), "reward": need.reward})
+		result.append(row)
+	return result

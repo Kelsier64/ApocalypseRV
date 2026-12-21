@@ -1,6 +1,6 @@
 # 中繼站派遣
 
-設計意圖見 [GDD 世界觀](../../GDD.md#世界觀)：主管只盯配額期限，各中繼站各自提出需求，玩家挑站交貨；逾期由主管授權打擊 RV。這份計畫把它分階段做出來。目前全部未實作。
+設計意圖見 [GDD 世界觀](../../GDD.md#世界觀)：主管只盯配額期限，各中繼站各自提出需求，玩家挑站交貨；逾期由主管授權打擊 RV。這份計畫把它分階段做出來。第 1 階段的規則核心已完成，見[派遣系統](../systems/dispatch.md)；遊戲內還沒有任何地方用到它。
 
 ## 已有、可以沿用的
 
@@ -15,7 +15,7 @@
 
 ## 階段
 
-順序：0（已完成）→ 1 與 2 同時進行 → 3 → 4 → 5 → 6 → 7。第 1 階段只寫邏輯，第 2 階段只做模型，兩者互不依賴。
+順序：0、1（已完成）→ 2 → 3 → 4 → 5 → 6 → 7。第 1 階段只寫邏輯，第 2 階段只做模型，兩者互不依賴。
 
 ### 第 0 階段：設計定案
 
@@ -23,7 +23,7 @@
 
 ### 第 1 階段：規則核心
 
-純邏輯，不做畫面，測試不必啟動整個遊戲。
+已完成：[DispatchProfile](../../core/dispatch/dispatch_profile.gd)、[RelayDemand](../../core/dispatch/relay_demand.gd)、[DispatchQuota](../../core/dispatch/dispatch_quota.gd)、[RelayDispatch](../../core/dispatch/relay_dispatch.gd) 與 [RelayDirectory](../../world/terrain/relay_directory.gd)，測試是 [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd)。原本的項目：
 
 - 需求產生器：由種子、站代號、站離開局的距離段與已知配方算出這座站的需求物品與件數；每座站只收一次貨。
 - 站的在線或廢棄狀態，以及主管資料過時的標記，都由種子決定。

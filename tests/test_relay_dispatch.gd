@@ -1,0 +1,204 @@
+extends SceneTree
+## Relay dispatch rules: profile contract, seeded demands, the quota state
+## machine, the supervisor's list, and a delivery run on real relay plans.
+const PROFILE := preload("res://core/dispatch/dispatch_profile.tres")
+const SEEDS := [42, 7, 913, 2024]
+const RUN_LENGTH := 6
+var failures: Array[String] = []
+
+func _init() -> void: run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok and message not in failures: failures.append(message)
+
+func run() -> void:
+	_profile_contract()
+	_demands()
+	_distribution()
+	_quota_timeline()
+	_deliveries()
+	_bearing()
+	_world_runs()
+	for message in failures: push_error("FAIL: " + message)
+	if failures.is_empty(): print("PASS: relay dispatch profile, demands, quota, list and seeded delivery runs")
+	quit(int(not failures.is_empty()))
+
+func _known() -> PackedStringArray:
+	return RelayDirectory.known_recipes()
+
+func _profile_contract() -> void:
+	var allowed := ItemNames.MATERIALS.duplicate()
+	allowed.erase(ItemNames.UNKNOWN_MATERIAL)
+	for id in PROFILE.demand_recipes:
+		var recipe := RecipeCatalog.find(id)
+		check(recipe != null, "Demand recipe %s exists" % id)
+		if recipe == null: continue
+		for material: String in recipe.costs:
+			check(material in allowed, "Demand %s uses only scavengeable materials, not %s" % [id, material])
+	check(PROFILE.band_counts.size() == PROFILE.band_edges.size() + 1, "Every band has an item count")
+	check(PROFILE.band_rewards.size() == PROFILE.band_edges.size() + 1, "Every band has a reward")
+	for i in range(1, PROFILE.band_counts.size()):
+		check(PROFILE.band_counts[i] >= PROFILE.band_counts[i - 1], "Farther bands ask for at least as many items")
+	var power_recipes := 0
+	for recipe in RecipeCatalog.all():
+		if recipe.display_name in PROFILE.power_items and recipe.recipe_id in _known(): power_recipes += 1
+	check(power_recipes > 0, "A battery for an abandoned station can always be crafted")
+	check(PROFILE.band(0.0) == 0 and PROFILE.band(PROFILE.band_edges[-1] + 1.0) == PROFILE.band_edges.size(),
+		"Bands grow with distance from the opening")
+
+func _demands() -> void:
+	var near := 0.0
+	var far := PROFILE.band_edges[-1] + 1.0
+	var a := RelayDemand.create(42, "region:3,1:slot:relay", far, _known(), PROFILE)
+	var b := RelayDemand.create(42, "region:3,1:slot:relay", far, _known(), PROFILE)
+	check(a.state == b.state and a.stale == b.stale and a.item == b.item and a.count == b.count,
+		"A demand is rebuilt identically from seed and station id")
+	var differs := false
+	for i in 40:
+		var id := "region:%d,0:slot:relay" % i
+		var x := RelayDemand.create(42, id, near, _known(), PROFILE)
+		var y := RelayDemand.create(43, id, near, _known(), PROFILE)
+		if x.state != y.state or x.item != y.item: differs = true
+	check(differs, "The world seed changes station demands")
+	var tutorial := RelayDemand.create(42, "region:1,0:slot:relay", near, _known(), PROFILE, true)
+	check(tutorial.needs_power() and not tutorial.stale, "The tutorial station starts abandoned and listed truthfully")
+	check(tutorial.listed(false).power, "The supervisor lists the tutorial station as needing power")
+	var items := PROFILE.demand_items(_known())
+	for band in PROFILE.band_counts.size():
+		var distance := 0.0 if band == 0 else PROFILE.band_edges[band - 1] + 1.0
+		for i in 30:
+			var need := RelayDemand.create(42, "region:%d,%d:slot:relay" % [i, band], distance, _known(), PROFILE)
+			check(need.band == band and need.reward == PROFILE.band_rewards[band], "Band %d sets the reward" % band)
+			check(need.item in items, "Listed items come from the whitelist")
+			check(need.count >= 1 and need.count <= PROFILE.band_counts[band], "Band %d keeps the item count in range" % band)
+	var none := RelayDemand.create(42, "region:9,9:slot:relay", near, PackedStringArray(), PROFILE)
+	check(none.needs_power() and not none.stale, "Without known supplies a station only asks for power")
+
+func _distribution() -> void:
+	var online := 0
+	var abandoned := 0
+	var stale := 0
+	var total := 400
+	for i in total:
+		var need := RelayDemand.create(42, "region:%d,%d:slot:relay" % [i % 20, i / 20], 0.0, _known(), PROFILE)
+		if need.state == RelayDemand.State.ONLINE:
+			online += 1
+			check(not need.stale, "Online stations are never stale")
+		else:
+			abandoned += 1
+			if need.stale: stale += 1
+	check(absf(float(online) / total - PROFILE.online_share) < 0.1, "Online share follows the profile")
+	check(abandoned > 0 and absf(float(stale) / abandoned - PROFILE.stale_share) < 0.12, "Stale share follows the profile")
+
+func _quota_timeline() -> void:
+	var hour := DispatchProfile.HOUR
+	var start := Vector2.ZERO
+	var quota := DispatchQuota.new(PROFILE, start)
+	var phases: Array = []
+	quota.phase_changed.connect(func(phase: int, level: int) -> void: phases.append([phase, level]))
+	quota.update(1000.0, start + Vector2(PROFILE.leave_radius * 0.5, 0))
+	check(quota.phase == DispatchQuota.Phase.WAITING, "The countdown waits near the start point")
+	check(quota.remaining(5000.0) == PROFILE.quota_seconds(), "A waiting quota shows its full length")
+	var t := 2000.0
+	quota.update(t, start + Vector2(PROFILE.leave_radius + 1.0, 0))
+	check(quota.phase == DispatchQuota.Phase.ON_TIME and is_equal_approx(quota.deadline, t + PROFILE.quota_seconds()),
+		"Leaving the start point starts the full quota")
+	quota.update(quota.deadline - 1.0, Vector2.ZERO)
+	check(quota.phase == DispatchQuota.Phase.ON_TIME, "Returning to the start does not pause the countdown")
+	quota.update(quota.deadline, Vector2.ZERO)
+	check(quota.phase == DispatchQuota.Phase.WARNING, "The deadline brings a warning")
+	var authorized := quota.deadline + PROFILE.warning_hours * hour
+	quota.update(authorized - 1.0, Vector2.ZERO)
+	check(quota.phase == DispatchQuota.Phase.WARNING, "The warning lasts its grace period")
+	quota.update(authorized, Vector2.ZERO)
+	check(quota.phase == DispatchQuota.Phase.STRIKE and quota.strike_level == 1, "The supervisor authorizes a strike")
+	var interval := PROFILE.strike_interval_hours * hour
+	quota.update(authorized + interval * 1.5, Vector2.ZERO)
+	check(quota.strike_level == 2, "Strikes escalate each interval")
+	quota.on_death(authorized + interval * 1.5)
+	check(quota.strike_level == 1, "Death drops the strike one level")
+	quota.on_death(authorized + interval * 1.6)
+	check(quota.strike_level == 1 and quota.phase == DispatchQuota.Phase.STRIKE, "Death never cancels the strike")
+	quota.update(authorized + interval * 2.0, Vector2.ZERO)
+	check(quota.strike_level == 1, "Death restarts the escalation interval")
+	quota.update(authorized + interval * 1000.0, Vector2.ZERO)
+	check(quota.strike_level == PROFILE.max_strike_level, "Strikes stop escalating at the maximum level")
+	var skipped := DispatchQuota.new(PROFILE, start)
+	skipped.update(0.0, start + Vector2(PROFILE.leave_radius + 1.0, 0))
+	skipped.update(skipped.deadline + PROFILE.warning_hours * hour + interval * 2.5, Vector2.ZERO)
+	check(skipped.phase == DispatchQuota.Phase.STRIKE and skipped.strike_level == mini(3, PROFILE.max_strike_level),
+		"A long sleep passes through every stage it skipped")
+	check(phases.size() >= 4 and phases[0][0] == DispatchQuota.Phase.ON_TIME, "Phase changes are announced")
+
+func _station(index: int, online: bool, stale := false) -> RelayDemand:
+	for i in 500:
+		var need := RelayDemand.create(42, "region:%d,%d:slot:relay" % [index, i], 0.0, _known(), PROFILE)
+		if (need.state == RelayDemand.State.ONLINE) == online and need.stale == stale: return need
+	return null
+
+func _deliveries() -> void:
+	var quota := DispatchQuota.new(PROFILE, Vector2.ZERO)
+	quota.update(0.0, Vector2(PROFILE.leave_radius + 1.0, 0))
+	var online := _station(1, true)
+	var station_point := Vector2(3000, 0)
+	check(not quota.offer(online, "Unknown Material", station_point), "A station refuses items it did not ask for")
+	var taken := 0
+	for i in online.count:
+		if quota.offer(online, online.item, station_point): taken += 1
+	check(taken == online.count and quota.completed.has(online.station_id), "A station completes after its full count")
+	check(quota.phase == DispatchQuota.Phase.WAITING and quota.anchor == station_point, "A delivery resets the quota at the station")
+	check(not quota.offer(online, online.item, station_point), "Each station accepts only one delivery")
+	var abandoned := _station(2, false)
+	check(not quota.offer(abandoned, abandoned.item if abandoned.item != "" else "Wheel", station_point) or abandoned.item in PROFILE.power_items,
+		"An abandoned station only takes power")
+	check(quota.offer(abandoned, PROFILE.power_items[0], station_point), "A battery brings an abandoned station online")
+	var stale := _station(3, false, true)
+	check(stale != null and not stale.listed(false).power and stale.listed(true).power, "A stale station is listed with a supply until revealed")
+	var running := DispatchQuota.new(PROFILE, Vector2.ZERO)
+	running.update(0.0, Vector2(PROFILE.leave_radius + 1.0, 0))
+	var overdue := running.deadline + PROFILE.warning_hours * DispatchProfile.HOUR + 1.0
+	running.update(overdue, Vector2.ZERO)
+	var before := running.deadline
+	check(running.reveal(stale, overdue), "Arriving at a stale station reveals it")
+	check(is_equal_approx(running.deadline, before + PROFILE.stale_extension_hours * DispatchProfile.HOUR), "Revealing extends the quota")
+	if PROFILE.stale_extension_hours * DispatchProfile.HOUR > overdue - before:
+		check(running.phase == DispatchQuota.Phase.ON_TIME and running.strike_level == 0, "An extension past now calls off the strike")
+	check(not running.reveal(stale, overdue), "A stale station extends the quota only once")
+	check(not running.reveal(online, overdue), "Only stale stations extend the quota")
+
+func _bearing() -> void:
+	var names := [[Vector2(0, -100), RelayDispatch.Bearing.N], [Vector2(100, -100), RelayDispatch.Bearing.NE],
+		[Vector2(100, 0), RelayDispatch.Bearing.E], [Vector2(0, 100), RelayDispatch.Bearing.S],
+		[Vector2(-100, 0), RelayDispatch.Bearing.W], [Vector2(-100, -100), RelayDispatch.Bearing.NW]]
+	for pair in names:
+		check(RelayDispatch.bearing(Vector2.ZERO, pair[0]) == pair[1], "Bearing %s is %d" % [pair[0], pair[1]])
+
+func _world_runs() -> void:
+	for seed_value: int in SEEDS:
+		var field := WorldField.new(seed_value)
+		var dispatch := RelayDirectory.dispatch(field, PROFILE)
+		check(dispatch.tutorial_id != "", "Seed %d has a relay near the opening" % seed_value)
+		var rv := dispatch.origin
+		var now := 0.0
+		for step in RUN_LENGTH:
+			var stations := RelayDirectory.stations(field, rv, PROFILE.list_radius)
+			var list := dispatch.board(stations, rv)
+			check(not list.is_empty(), "Seed %d step %d: the supervisor lists a station" % [seed_value, step])
+			if list.is_empty(): break
+			check(list.size() <= PROFILE.list_size, "Seed %d: the list stays short" % seed_value)
+			var first: Dictionary = list[0]
+			if step == 0:
+				check(first.id == dispatch.tutorial_id and first.power, "Seed %d: the first listed station is the abandoned tutorial relay" % seed_value)
+			for row: Dictionary in list:
+				check(not dispatch.quota.completed.has(row.id), "Seed %d: supplied stations leave the list" % seed_value)
+				check(row.power or row.item in PROFILE.demand_items(dispatch.known_recipes), "Seed %d: every listed demand can be crafted" % seed_value)
+			var station := {"id": first.id, "point": first.point}
+			var need := dispatch.demand(station)
+			dispatch.quota.reveal(need, now)
+			var item: String = PROFILE.power_items[0] if need.needs_power() else need.item
+			for i in need.needed_count(): dispatch.quota.offer(need, item, first.point)
+			check(dispatch.quota.completed.has(first.id), "Seed %d step %d: the delivery completes" % [seed_value, step])
+			rv = first.point
+			now += DispatchProfile.DAY
+			dispatch.quota.update(now, rv)
+			check(dispatch.quota.phase == DispatchQuota.Phase.WAITING, "Seed %d: the quota waits at the station just supplied" % seed_value)
