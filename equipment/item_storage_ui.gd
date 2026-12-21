@@ -21,7 +21,7 @@ func _ready() -> void:
 	screen.add_child(margin)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 18)
-	box.theme = IndustrialTheme.make(24)
+	box.theme = RVTerminalTheme.hud(24)
 	margin.add_child(box)
 	title = Label.new()
 	box.add_child(title)

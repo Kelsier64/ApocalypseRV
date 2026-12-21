@@ -39,7 +39,7 @@ static func verify(player: CharacterBody3D, source: AudioStreamPlayer3D, check: 
 	var controls: Array[Control] = [
 		player.inventory_ui.slots_container, player.inventory_ui.selected_name,
 		interaction.action_panel, interaction.aim_marker.get_child(0), interaction._control_hints._layout,
-		player.health_bar.health_bar,
+		player.health_bar.panel,
 	]
 	for size in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(600, 1000), Vector2i(640, 360)]:
 		window.size = size

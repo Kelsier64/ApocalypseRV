@@ -66,10 +66,9 @@ func _message(text: String) -> void:
 func driver_hint() -> String:
 	if not _notice.is_empty() and Time.get_ticks_msec() < _notice_until: return _notice
 	if linked():
-		var action := "Space  Release brake" if rv.handbrake else "Hold E  Reel in"
-		return "%s   %.1f m   %.1f kN    %s    Tap E  Stand    F  Unhook" % [
-			"STUCK" if rv.recovery.bogged else "WINCH", length, tension / 1000.0, action]
-	if rv.recovery.bogged: return "STUCK    Set brake and leave seat    E  Take hook from a mounted winch"
+		return "%s   %.1f m   %.1f kN" % [
+			"STUCK" if rv.recovery.bogged else "WINCH", length, tension / 1000.0]
+	if rv.recovery.bogged: return "STUCK    Set brake and leave seat    Take hook from a mounted winch"
 	if rv.recovery.dug > 0.3: return "Wheels digging in    Ease off the throttle"
 	return ""
 
@@ -78,8 +77,8 @@ func foot_hint(target: Node) -> String:
 	if target == self:
 		if not can_operate(): return "Winch offline    Mount on RV and enable it"
 		if rv.winch != null and rv.winch != self and rv.winch.busy(): return "Retract the other winch first"
-		return "E  Retract winch" if busy() else "E  Take winch hook    Hold F  Detach"
-	if is_instance_valid(carrier): return "E  Hook a standing tree    %.1f / %.0f m    Return to winch to cancel" % [global_position.distance_to(carrier.global_position), REACH]
+		return ""
+	if is_instance_valid(carrier): return "Hook a standing tree    %.1f / %.0f m    Return to winch to cancel" % [global_position.distance_to(carrier.global_position), REACH]
 	if linked(): return "Winch attached    Return to the driver seat"
 	return ""
 

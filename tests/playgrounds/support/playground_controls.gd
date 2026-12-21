@@ -43,7 +43,7 @@ func scenarios(names: PackedStringArray, current: String) -> void:
 func section(title: String) -> void:
 	_rows.append(func(page: VBoxContainer):
 		var heading := _label(title, 18)
-		heading.add_theme_color_override("font_color", IndustrialTheme.AMBER)
+		heading.add_theme_color_override("font_color", RVTerminalTheme.AMBER)
 		page.add_child(heading))
 
 

@@ -1,208 +1,130 @@
 extends CanvasLayer
 ## Presentation only: inventory records and input remain owned by Player.
-
-const SLOT_SIZE := Vector2(84, 84)
-const SLOT_GAP := 8
-const BAR_WIDTH := PlayerInventory.MAX_SLOTS * 84 + (PlayerInventory.MAX_SLOTS - 1) * SLOT_GAP
-const MUTED := Color("8c968e")
+const Readout = preload("res://core/item_readout.gd")
+const SLOT_SIZE := Vector2(64, 88)
+const SLOT_GAP := 18
+const BAR_WIDTH := PlayerInventory.MAX_SLOTS * SLOT_SIZE.x + (PlayerInventory.MAX_SLOTS - 1) * SLOT_GAP
 
 var slots_container: HBoxContainer
 var selected_name: Label
-var flashlight_hint: Label
-var pistol_hint: Label
-var consumable_hint: Label
+var _detail := ""
+var _progress := ""
 
 func _ready() -> void:
 	HUDVisibility.attach(self)
-	var control := Control.new()
-	control.theme = IndustrialTheme.make(16)
-	control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(control)
-
-	flashlight_hint = _label("FlashlightHint", "", 13, IndustrialTheme.AMBER)
-	control.add_child(flashlight_hint)
-	_above_slot(flashlight_hint, -54, -32)
-	pistol_hint = _label("PistolHint", "", 13, IndustrialTheme.AMBER)
-	control.add_child(pistol_hint)
-	_above_slot(pistol_hint, -54, -32)
-	pistol_hint.offset_left = -160
-	pistol_hint.offset_right = 160
-	consumable_hint = _label("ConsumableHint", "", 13, IndustrialTheme.AMBER)
-	control.add_child(consumable_hint)
-	_above_slot(consumable_hint, -54, -32)
-	consumable_hint.hide()
-
+	var screen := Control.new()
+	screen.theme = RVTerminalTheme.hud(15)
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(screen)
+	selected_name = _label(screen, "Readout", 15)
+	selected_name.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	selected_name.offset_left = -420
+	selected_name.offset_right = 420
+	selected_name.offset_top = -145
+	selected_name.offset_bottom = -118
+	selected_name.uppercase = true
+	selected_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	slots_container = HBoxContainer.new()
 	slots_container.name = "Slots"
 	slots_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	control.add_child(slots_container)
+	screen.add_child(slots_container)
 	slots_container.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	slots_container.offset_left = -BAR_WIDTH / 2.0
 	slots_container.offset_right = BAR_WIDTH / 2.0
-	slots_container.offset_top = -108
-	slots_container.offset_bottom = -24
-	slots_container.alignment = BoxContainer.ALIGNMENT_CENTER
+	slots_container.offset_top = -110
+	slots_container.offset_bottom = -22
 	slots_container.add_theme_constant_override("separation", SLOT_GAP)
-	for index in range(PlayerInventory.MAX_SLOTS):
+	for index in PlayerInventory.MAX_SLOTS:
 		_make_slot(index)
 	update_slots([])
-	UILayout.attach(self, control)
+	UILayout.attach(self, screen)
 
 func _make_slot(index: int) -> void:
-	var panel := Panel.new()
-	panel.name = "Slot%d" % (index + 1)
-	panel.custom_minimum_size = SLOT_SIZE
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slots_container.add_child(panel)
-	var item_name := _label("ItemName", "", 16, IndustrialTheme.INK)
-	panel.add_child(item_name)
-	_above_slot(item_name, -30, -6)
-	item_name.hide()
-
-	var key := _label("Key", str(index + 1), 13, MUTED)
-	panel.add_child(key)
-	key.position = Vector2(8, 3)
-
+	var slot := Control.new()
+	slot.name = "Slot%d" % (index + 1)
+	slot.custom_minimum_size = SLOT_SIZE
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slots_container.add_child(slot)
 	var icon := TextureRect.new()
 	icon.name = "ItemIcon"
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	panel.add_child(icon)
-	icon.position = Vector2(12, 18)
-	icon.size = Vector2(60, 60)
+	slot.add_child(icon)
+	icon.position = Vector2(4, 0)
+	icon.size = Vector2(56, 56)
+	var key := _label(slot, "Key", 13)
+	key.text = str(index + 1)
+	key.position = Vector2(0, 65)
+	key.size.x = SLOT_SIZE.x
+	var count := _label(slot, "AmmoCount", 12)
+	count.position = Vector2(0, -4)
+	count.size.x = 70
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var empty := _label(slot, "EmptyMark", 16)
+	empty.text = "·"
+	empty.position = Vector2(0, 18)
+	empty.size.x = SLOT_SIZE.x
+	_line(slot, "Selection", Vector2(18, 86), 28, RVTerminalTheme.WARN)
+	_line(slot, "Track", Vector2(12, 60), 40, Color(RVTerminalTheme.INK, .2))
+	_line(slot, "Charge", Vector2(12, 60), 40, RVTerminalTheme.INK)
 
-	var large := _label("LargeItem", "2H", 11, IndustrialTheme.AMBER)
-	panel.add_child(large)
-	large.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	large.offset_left = -25
-	large.offset_right = -5
-	large.offset_top = 4
-	large.offset_bottom = 20
-	large.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var ammo_count := _label("AmmoCount", "", 11, IndustrialTheme.AMBER)
-	panel.add_child(ammo_count)
-	ammo_count.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	ammo_count.offset_left = -52
-	ammo_count.offset_right = -6
-	ammo_count.offset_top = 4
-	ammo_count.offset_bottom = 20
-	ammo_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+func _line(slot: Control, id: String, pos: Vector2, width: float, color: Color) -> void:
+	var line := ColorRect.new()
+	line.name = id
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.color = color
+	line.position = pos
+	line.size = Vector2(width, 2)
+	slot.add_child(line)
 
-	var empty_mark := Control.new()
-	empty_mark.name = "EmptyMark"
-	empty_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(empty_mark)
-	empty_mark.position = Vector2(36, 42)
-	for mark_size in [Vector2(12, 2), Vector2(2, 12)]:
-		var line := ColorRect.new()
-		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		line.color = Color("46534e")
-		line.position = (Vector2(12, 12) - mark_size) / 2.0
-		line.size = mark_size
-		empty_mark.add_child(line)
-
-	var selection := ColorRect.new()
-	selection.name = "Selection"
-	selection.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	selection.color = IndustrialTheme.AMBER
-	panel.add_child(selection)
-	selection.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	selection.offset_left = 14
-	selection.offset_right = -14
-	selection.offset_top = -3
-	selection.offset_bottom = -1
-
-func update_slots(inventory: Array, active_slot: int = 0, show_flashlight_hint: bool = true, weapon_data: Dictionary = {}) -> void:
-	if not slots_container:
-		return
+func update_slots(inventory: Array, active_slot := 0, show_detail := true, weapon_data: Dictionary = {}, two_hands := true) -> void:
+	if not slots_container: return
 	var selected: Dictionary = inventory[active_slot] if active_slot >= 0 and active_slot < inventory.size() else {}
-	var flashlight: Dictionary = selected.get("state", {}).get("flashlight", {}) if selected.get("scene_path", "") == "res://props/flashlight.tscn" else {}
-	flashlight_hint.visible = show_flashlight_hint and not flashlight.is_empty()
-	flashlight_hint.text = "Battery %d%% · %s" % [ceili(float(flashlight.get("charge", 0.0))), "ON" if flashlight.get("on", false) else "OFF"] if flashlight_hint.visible else ""
-	pistol_hint.visible = show_flashlight_hint and selected.get("scene_path", "") == PistolRules.PISTOL_SCENE
-	pistol_hint.text = ""
-	if pistol_hint.visible:
-		var rounds := int(selected.get("state", {}).get("pistol", {}).get("loaded_rounds", 0))
-		pistol_hint.text = "Ammo %d/%d · Reserve %d" % [rounds, PistolRules.MAGAZINE_CAPACITY, int(weapon_data.get("reserve", 0))]
-		var remaining := float(weapon_data.get("reload_remaining", 0.0))
-		if remaining > 0.0:
-			pistol_hint.text += " · Reload %.1fs" % remaining
-		if not weapon_data.get("can_use", true):
-			pistol_hint.text += " · Unavailable"
-
-	for index in range(slots_container.get_child_count()):
-		var panel := slots_container.get_child(index) as Panel
+	_detail = str(selected.get("name", ""))
+	for index in slots_container.get_child_count():
+		var slot := slots_container.get_child(index) as Control
 		var item: Dictionary = inventory[index] if index < inventory.size() else {}
-		var occupied := not item.is_empty()
 		var active := index == active_slot
-		var large := bool(item.get("is_large", false))
-		var item_name := panel.get_node("ItemName") as Label
-		item_name.text = str(item.get("name", "Item")) if occupied else ""
-		item_name.visible = active and occupied
-		if active:
-			selected_name = item_name
-			if flashlight_hint.get_parent() != panel:
-				flashlight_hint.reparent(panel, false)
-			if pistol_hint.get_parent() != panel:
-				pistol_hint.reparent(panel, false)
-			if consumable_hint.get_parent() != panel:
-				consumable_hint.reparent(panel, false)
-		var icon := panel.get_node("ItemIcon") as TextureRect
-		icon.texture = InventoryItemIcons.texture_for(str(item.get("scene_path", "")), item.get("state", {})) if occupied else null
-		icon.visible = occupied
-		var ammo_count := panel.get_node("AmmoCount") as Label
-		ammo_count.text = ""
-		if item.get("scene_path", "") == PistolRules.AMMO_SCENE:
-			ammo_count.text = str(int(item.get("state", {}).get("ammo", {}).get("rounds", 0)))
-		elif item.get("scene_path", "") == PistolRules.PISTOL_SCENE:
-			ammo_count.text = "%d/%d" % [int(item.get("state", {}).get("pistol", {}).get("loaded_rounds", 0)), PistolRules.MAGAZINE_CAPACITY]
-		ammo_count.visible = not ammo_count.text.is_empty()
-		panel.get_node("EmptyMark").visible = not occupied
-		panel.get_node("LargeItem").visible = large
-		panel.get_node("Selection").visible = active
-		panel.get_node("Key").modulate = IndustrialTheme.AMBER if active else Color.WHITE
-		# Reuse the style while charge/state refreshes leave slot appearance unchanged.
-		var appearance := "%s:%s:%s" % [occupied, active, large]
-		if panel.get_meta("appearance", "") == appearance:
-			continue
-		panel.set_meta("appearance", appearance)
-		var fill := Color("252e2e") if occupied else Color("121b1d")
-		if large:
-			fill = Color("342e25")
-		if active:
-			fill = fill.lightened(0.08)
-		var style := IndustrialTheme.box(fill, IndustrialTheme.AMBER if active else Color("46534e"), 0)
-		style.set_corner_radius_all(5)
-		style.set_border_width_all(2 if active else 1)
-		panel.add_theme_stylebox_override("panel", style)
-
-func _above_slot(label: Label, top: float, bottom: float) -> void:
-	# Only the held item's caption is visible, so it can extend beyond its square.
-	label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	label.offset_left = -120
-	label.offset_right = 120
-	label.offset_top = top
-	label.offset_bottom = bottom
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var locked: bool = not active and two_hands and selected.get("is_large", false)
+		var reading := Readout.new(item, weapon_data)
+		if active and show_detail and not reading.detail.is_empty():
+			_detail += "   " + reading.detail
+		slot.modulate.a = 1.0 if active else (.34 if locked else .76)
+		slot.get_node("Key").visible = not locked
+		slot.get_node("Key").modulate = Color.WHITE if active else RVTerminalTheme.DIM
+		slot.get_node("Selection").visible = active
+		slot.get_node("EmptyMark").visible = item.is_empty() and not locked
+		var icon := slot.get_node("ItemIcon") as TextureRect
+		icon.texture = InventoryItemIcons.texture_for(item.scene_path, item.state) if not item.is_empty() else null
+		var count := slot.get_node("AmmoCount") as Label
+		count.text = "" if locked else reading.count
+		var track := slot.get_node("Track") as ColorRect
+		var line := slot.get_node("Charge") as ColorRect
+		track.visible = not locked and reading.charge >= 0
+		line.visible = track.visible
+		line.size.x = maxf(1.0, track.size.x * reading.charge / 100.0)
+		line.color = RVTerminalTheme.FAULT if reading.charge == 0 else (RVTerminalTheme.WARN if reading.charge < 20 else RVTerminalTheme.INK)
+	_update_text()
 
 func set_consumable_hint(data: Dictionary) -> void:
-	if consumable_hint == null: return
-	consumable_hint.visible = not data.is_empty()
-	if not consumable_hint.visible: return
-	var percent := clampi(int(100.0 * float(data.elapsed) / float(data.seconds)), 0, 100)
-	consumable_hint.text = "%s %d%%" % [data.action, percent]
+	var progress := Readout.progress(data)
+	if progress == _progress: return
+	_progress = progress
+	_update_text()
 
-func _label(node_name: String, text: String, font_size: int, color: Color) -> Label:
+func _update_text() -> void:
+	selected_name.text = _detail if _progress.is_empty() else _detail + "   " + _progress
+	selected_name.visible = not _detail.is_empty()
+
+func _label(parent: Control, id: String, font_size: int) -> Label:
 	var label := Label.new()
-	label.name = node_name
-	label.text = text
+	label.name = id
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	parent.add_child(label)
 	return label
 
 func _process(_delta: float) -> void:

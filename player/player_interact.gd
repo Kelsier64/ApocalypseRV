@@ -53,6 +53,7 @@ func _ready() -> void:
 	add_child(prompt_layer)
 	HUDVisibility.attach(prompt_layer)
 	var screen := Control.new()
+	screen.theme = RVTerminalTheme.hud(16)
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prompt_layer.add_child(screen)
 	UILayout.attach(prompt_layer, screen)
@@ -72,7 +73,7 @@ func _ready() -> void:
 	action_progress.show_percentage = false
 	action_progress.hide()
 	box.add_child(action_progress)
-	repair_label = _label(box, 20)
+	repair_label = _label(box, 16)
 	panel.hide()
 	_driver_panel = PanelContainer.new()
 	_driver_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -80,7 +81,8 @@ func _ready() -> void:
 	_driver_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_driver_panel.position = Vector2(-380, -24)
 	layer.add_child(_driver_panel)
-	_driver_hint = _label(_driver_panel, 20)
+	_driver_panel.theme = screen.theme
+	_driver_hint = _label(_driver_panel, 16)
 	_driver_panel.hide()
 	_control_hints.name = "ControlHints"
 	add_child(_control_hints)
@@ -99,7 +101,14 @@ func _update_control_hints(obj: Node = null, blocked := false) -> void:
 		return
 	match player.get_player_mode():
 		player.PlayerMode.SEATED:
-			_control_hints.hide()
+			var rv := ClimbMath.find_rv_ancestor(player.seated_in) as Chassis
+			if rv and rv.winch and rv.winch.linked():
+				var keys := {"Tap E": "Stand", "F": "Unhook"}
+				if rv.handbrake: keys["Space"] = "Release brake"
+				else: keys["Hold E"] = "Reel in"
+				_control_hints.present("WINCH", keys)
+			else:
+				_control_hints.hide()
 		player.PlayerMode.PLACING:
 			_control_hints.present("PLACEMENT", PLACE_HINTS)
 		player.PlayerMode.GRABBED:
@@ -124,10 +133,12 @@ func _show_on_foot_hints(obj: Node) -> void:
 	var can_place: bool = not held.is_empty() and player.can_use_hands(2 if held.get("is_large", false) else 1)
 	if not held.is_empty(): bindings["G"] = "Drop"
 	_add_target_hints(obj, bindings, can_place)
+	if is_instance_valid(_winch) and _winch.carrier == player and obj != _winch and obj is StaticBody3D:
+		bindings["E"] = "Attach hook"
 	var repair_hint := RepairOperation.field_hint(player, obj)
 	if not repair_hint.is_empty(): bindings["H"] = repair_hint
 	if can_place:
-		if not bindings.has("F"): bindings["F"] = "Place"
+		if not held.get("is_large", false) and not bindings.has("F"): bindings["F"] = "Place"
 		if player.held_item_node is Flashlight:
 			bindings["RMB"] = "Toggle flashlight"
 		elif player.held_item_node is DisposableLight:
@@ -145,7 +156,7 @@ func _show_on_foot_hints(obj: Node) -> void:
 	if bindings.is_empty():
 		_control_hints.hide()
 	else:
-		_control_hints.present("ON FOOT", bindings)
+		_control_hints.present(held.get("name", "ON FOOT"), bindings)
 
 func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void:
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion() or not _can_interact(obj): return
@@ -154,6 +165,10 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 		return
 	if obj is RecoveryJack:
 		bindings["E"] = "Pick up / hold to lift RV"
+		return
+	if obj is RecoveryWinch and obj.is_fixed:
+		bindings["E"] = "Retract winch" if obj.busy() else "Take winch hook"
+		if obj.can_pickup(player): bindings["Hold F"] = "Detach"
 		return
 	if obj is Item and not obj.is_fixed:
 		bindings["E"] = "Pick up (burns out)" if obj.scene_file_path == DisposableLight.FLARE and obj.enabled else "Pick up"
@@ -385,10 +400,7 @@ func _recovery_prompt(obj: Node) -> String:
 		var hint := _winch.foot_hint(obj)
 		if not hint.is_empty(): return hint
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion(): return ""
-	if RecoveryJack.deployment_target(player, obj) != null: return "Hold E to deploy the Recovery Jack"
-	if obj is RecoveryJack and player.can_use_hands():
-		if obj.is_lifting(): return obj.lift_prompt()
-		return "E  Pick up Recovery Jack    Hold E  Lift nearby RV"
+	if obj is RecoveryJack and obj.is_lifting(): return obj.lift_prompt()
 	return ""
 
 func _show_progress(fraction: float) -> void:

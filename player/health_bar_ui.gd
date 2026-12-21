@@ -1,126 +1,60 @@
 extends CanvasLayer
+## Body readings and the event feed share the same visibility and scale gate.
+const Feed = preload("res://player/hud_feed.gd")
+const ROWS := ["HP", "STA", "FOOD", "SAN"]
+const TICKS := 15
+var panel: Control
+var feed := Feed.new()
+var values := [100, 100, ceili(PlayerSurvival.MAX_HUNGER), ceili(PlayerSurvival.MAX_SAN)]
+var ticks := [TICKS, TICKS, TICKS, TICKS]
 
-var health_bar: ProgressBar
-var health_label: Label
-var stamina_bar: ProgressBar
-var stamina_label: Label
-var food_bar: ProgressBar
-var food_label: Label
-var san_bar: ProgressBar
-var san_label: Label
-
-func _ready():
+func _ready() -> void:
 	HUDVisibility.attach(self)
 	var screen := Control.new()
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(screen)
-	# Create the UI elements programmatically
-	var margin = MarginContainer.new()
-	margin.theme = IndustrialTheme.make(18)
-	margin.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	margin.add_theme_constant_override("margin_left", 20)
-	margin.add_theme_constant_override("margin_top", 20)
-	screen.add_child(margin)
-	
-	var vbox = VBoxContainer.new()
-	margin.add_child(vbox)
-	
-	health_label = Label.new()
-	health_label.text = "HP: 100 / 100"
-	health_label.add_theme_font_size_override("font_size", 18)
-	health_label.add_theme_color_override("font_color", IndustrialTheme.INK)
-	vbox.add_child(health_label)
-	
-	health_bar = ProgressBar.new()
-	health_bar.min_value = 0
-	health_bar.max_value = 100
-	health_bar.value = 100
-	health_bar.custom_minimum_size = Vector2(200, 20)
-	health_bar.show_percentage = false
-	
-	# Style the bar
-	var fill_style = StyleBoxFlat.new()
-	fill_style.bg_color = Color("a5543e")
-	health_bar.add_theme_stylebox_override("fill", fill_style)
-	
-	var bg_style = StyleBoxFlat.new()
-	bg_style.bg_color = IndustrialTheme.BACKGROUND
-	bg_style.border_color = IndustrialTheme.BORDER
-	bg_style.set_border_width_all(1)
-	health_bar.add_theme_stylebox_override("background", bg_style)
-	
-	vbox.add_child(health_bar)
-
-	stamina_label = Label.new()
-	stamina_label.text = "STA: 100 / 100"
-	stamina_label.add_theme_font_size_override("font_size", 18)
-	stamina_label.add_theme_color_override("font_color", IndustrialTheme.INK)
-	vbox.add_child(stamina_label)
-
-	stamina_bar = ProgressBar.new()
-	stamina_bar.min_value = 0
-	stamina_bar.max_value = 100
-	stamina_bar.value = 100
-	stamina_bar.custom_minimum_size = Vector2(200, 14)
-	stamina_bar.show_percentage = false
-	var stamina_fill = StyleBoxFlat.new()
-	stamina_fill.bg_color = IndustrialTheme.AMBER
-	stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
-	stamina_bar.add_theme_stylebox_override("background", bg_style)
-	vbox.add_child(stamina_bar)
-	food_label = Label.new()
-	vbox.add_child(food_label)
-	food_bar = ProgressBar.new()
-	food_bar.max_value = PlayerSurvival.MAX_HUNGER
-	food_bar.custom_minimum_size = Vector2(200, 14)
-	food_bar.show_percentage = false
-	food_bar.add_theme_stylebox_override("background", bg_style)
-	vbox.add_child(food_bar)
-	set_food(PlayerSurvival.MAX_HUNGER)
-
-	san_label = Label.new()
-	vbox.add_child(san_label)
-	san_bar = ProgressBar.new()
-	san_bar.max_value = PlayerSurvival.MAX_SAN
-	san_bar.custom_minimum_size = Vector2(200, 14)
-	san_bar.show_percentage = false
-	san_bar.add_theme_stylebox_override("background", bg_style)
-	var san_fill := StyleBoxFlat.new()
-	san_fill.bg_color = Color("a99aba")
-	san_bar.add_theme_stylebox_override("fill", san_fill)
-	vbox.add_child(san_bar)
-	set_san(PlayerSurvival.MAX_SAN)
-	
+	panel = Control.new()
+	panel.position = Vector2(12, 13)
+	panel.size = Vector2(237, 132)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(panel)
+	panel.draw.connect(_draw_panel)
+	screen.add_child(feed)
 	UILayout.attach(self, screen)
 
-func set_health(current: float, maximum: float):
-	if health_bar:
-		health_bar.max_value = maximum
-		health_bar.value = current
-	if health_label:
-		health_label.text = "HP: " + str(int(current)) + " / " + str(int(maximum))
-	
+func _draw_panel() -> void:
+	panel.draw_rect(Rect2(Vector2.ZERO, panel.size), Color(0, 0, 0, 0.30))
+	_text(Vector2(13, 23), "UNIT K-47", 13, RVTerminalTheme.NET)
+	for i in ROWS.size():
+		var y := 45 + 22 * i
+		var ink := RVTerminalTheme.INK
+		if i == 2 and values[i] < 40:
+			ink = RVTerminalTheme.FAULT if values[i] <= 20 else RVTerminalTheme.WARN
+		_text(Vector2(13, y), ROWS[i], 14, ink)
+		for j in TICKS:
+			panel.draw_rect(Rect2(66 + j * 8, y - 9, 6, 8), ink if j < ticks[i] else Color(ink, .21))
+		_text(Vector2(184, y), str(values[i]), 15, ink, HORIZONTAL_ALIGNMENT_RIGHT)
+
+func _text(pos: Vector2, text: String, size: int, ink: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	var width := 40 if align == HORIZONTAL_ALIGNMENT_RIGHT else -1
+	panel.draw_string(RVTerminalTheme.FONT, pos + Vector2.ONE, text, align, width, size, Color(0, 0, 0, .75))
+	panel.draw_string(RVTerminalTheme.FONT, pos, text, align, width, size, ink)
+
+func _set_row(index: int, current: float, maximum: float, displayed: int) -> void:
+	var filled := roundi(TICKS * clampf(current / maxf(maximum, .001), 0, 1))
+	if ticks[index] == filled and values[index] == displayed: return
+	values[index] = displayed
+	ticks[index] = filled
+	if panel: panel.queue_redraw()
+
+func set_health(current: float, maximum: float) -> void:
+	_set_row(0, current, maximum, int(current))
+
 func set_stamina(current: float, maximum: float) -> void:
-	if stamina_bar:
-		stamina_bar.max_value = maximum
-		stamina_bar.value = current
-	if stamina_label:
-		stamina_label.text = "STA: %d / %d" % [ceili(current), int(maximum)]
+	_set_row(1, current, maximum, ceili(current))
 
 func set_food(current: float) -> void:
-	if not food_bar: return
-	food_bar.value = current
-	food_label.text = "FOOD: %d / 100" % ceili(current)
-	var color := Color("c6503e") if current <= 20.0 else (IndustrialTheme.AMBER if current < 40.0 else IndustrialTheme.INK)
-	food_label.add_theme_color_override("font_color", color)
-	var fill := food_bar.get_theme_stylebox("fill") as StyleBoxFlat
-	if fill == null or fill.bg_color != color:
-		fill = StyleBoxFlat.new()
-		fill.bg_color = color
-		food_bar.add_theme_stylebox_override("fill", fill)
+	_set_row(2, current, PlayerSurvival.MAX_HUNGER, ceili(current))
 
 func set_san(current: float) -> void:
-	if not san_bar: return
-	san_bar.value = maxf(0.0, current)
-	var displayed := floorf(current) if current < 0.0 else ceilf(current)
-	san_label.text = "SAN: %s / %d" % [String.num(displayed, 0), int(PlayerSurvival.MAX_SAN)]
+	_set_row(3, current, PlayerSurvival.MAX_SAN, floori(current) if current < 0 else ceili(current))

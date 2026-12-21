@@ -1,14 +1,13 @@
 extends CanvasLayer
 ## Transparent, right-aligned guide. The interaction ray supplies the bindings.
 
-const HEADING_COLOR := Color("efcd90")
-const KEY_COLOR := Color("fff1d7")
+const HEADING_COLOR := RVTerminalTheme.WARN
+const KEY_COLOR := Color.WHITE
 const TEXT_OUTLINE := Color(0.025, 0.02, 0.015, 0.95)
 
 var _layout: VBoxContainer
 var _heading: Label
 var _rows: GridContainer
-var _key_frame: StyleBoxFlat
 var _bindings: Dictionary = {}
 
 func _ready() -> void:
@@ -26,18 +25,12 @@ func _ready() -> void:
 	right_edge.offset_right = -28.0
 
 	_layout = VBoxContainer.new()
-	_layout.theme = IndustrialTheme.make(16)
+	_layout.theme = RVTerminalTheme.hud(16)
 	_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layout.custom_minimum_size.x = 286
 	_layout.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_layout.add_theme_constant_override("separation", 10)
 	right_edge.add_child(_layout)
-	_key_frame = IndustrialTheme.box(Color.TRANSPARENT, Color(0.92, 0.86, 0.74, 0.68), 0)
-	_key_frame.draw_center = false
-	_key_frame.set_corner_radius_all(3)
-	_key_frame.content_margin_left = 7
-	_key_frame.content_margin_right = 7
-
 	var header := HBoxContainer.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_theme_constant_override("separation", 8)
@@ -52,7 +45,7 @@ func _ready() -> void:
 	_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_heading)
 	header.add_child(_keycap("J"))
-	header.add_child(_label("Hide", IndustrialTheme.INK, 13))
+	header.add_child(_label("Hide", RVTerminalTheme.DIM, 14))
 
 	_rows = GridContainer.new()
 	_rows.columns = 2
@@ -78,23 +71,13 @@ func present(heading: String, bindings: Dictionary) -> void:
 		_rows.remove_child(row)
 		row.queue_free()
 	for key: String in bindings:
-		var key_column := HBoxContainer.new()
-		key_column.alignment = BoxContainer.ALIGNMENT_END
-		key_column.custom_minimum_size.x = 98
-		key_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		key_column.add_child(_keycap(key))
-		_rows.add_child(key_column)
-		_rows.add_child(_label(bindings[key], IndustrialTheme.INK, 16))
+		var key_label := _keycap(key)
+		key_label.custom_minimum_size.x = 84
+		_rows.add_child(key_label)
+		_rows.add_child(_label(bindings[key], RVTerminalTheme.INK, 14))
 
-func _keycap(text: String) -> PanelContainer:
-	var cap := PanelContainer.new()
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cap.add_theme_stylebox_override("panel", _key_frame)
-	cap.custom_minimum_size = Vector2(23, 22)
-	var label := _label(text, KEY_COLOR, 13)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cap.add_child(label)
-	return cap
+func _keycap(text: String) -> Label:
+	return _label("[%s]" % text, KEY_COLOR, 14)
 
 func _label(text: String, ink: Color, font_size: int) -> Label:
 	var label := Label.new()
@@ -102,7 +85,7 @@ func _label(text: String, ink: Color, font_size: int) -> Label:
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_font_size_override("outline_size", 5)
+	label.add_theme_font_size_override("outline_size", 2)
 	label.add_theme_color_override("font_color", ink)
 	label.add_theme_color_override("font_outline_color", TEXT_OUTLINE)
 	return label

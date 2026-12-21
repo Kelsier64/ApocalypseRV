@@ -16,7 +16,7 @@ Outdoor time, sun, weather, fog, and dark adaptation, plus the Esc settings menu
 | Wind Sound | Quiet when there is no wind. Low wind sounds with gusts when there is wind, tree branches howling in strong winds in forests, RV shell whistling and body claps. Strong winds cover distant sounds outside the RV | [WorldWindAudio](../../world/world_wind_audio.gd), [RVWindAudio](../../rv/vehicle_wind_audio.gd), [Material](../../assets/audio/weather/README.md) | [ambience](../../tests/playgrounds/ambience_playground.tscn) |
 | Dark adaptation | Grayscale outlines of nearby objects in areas without light | [NightVisionEffect](../../world/night_vision_effect.gd), [DarkAdaptationProfile](../../world/dark_adaptation_profile.gd) | [outdoor_horror](../../tests/playgrounds/outdoor_horror_playground.tscn) |
 | Settings | Display, controls, volume preferences and save | [GameSettings](../../core/game_settings.gd) (autoload), [settings_menu.gd](../../player/settings_menu.gd) | |
-| HUD and Interface Scaling | HUD display toggle, interface scaling with window size | [HUDVisibility](../../core/hud_visibility.gd), [UILayout](../../core/ui_layout.gd), [IndustrialTheme](../../core/industrial_theme.gd) | |
+| HUD and Interface Scaling | HUD display toggle, interface scaling with window size | [HUDVisibility](../../core/hud_visibility.gd), [UILayout](../../core/ui_layout.gd), [RVTerminalTheme](../../equipment/terminal_theme.gd) | |
 | Outdoor Art | Shared materials for outdoor buildings and RV | [IndustrialArt](../../world/industrial_art.gd) | [industrial_style](../../tests/playgrounds/industrial_style_playground.tscn) |
 
 Automated coverage includes [checkpoint weather and time](../../tests/test_checkpoint_failures.gd), [atmosphere and wind contracts](../../tests/test_world_terrain.gd), [display settings](../../scripts/validate_settings_display.gd), and [ambience and wind audio](../../tests/test_rv_audio.gd).
@@ -155,7 +155,8 @@ During the tutorial, the menu provides additional options to restart the stage o
 
 - F12 toggles the gameplay HUD layers registered with `HUDVisibility`.
 - The interface is based on 1280×720 and scales with the window. When the window is very small, the overall size is reduced, but at least 960×540 layout space is retained. Adjusting 3D resolution does not affect the clarity of the interface.
-- Backpack slots, health, and driving information use the same style of dark background, gray-white text, and dark yellow selection box. The tablet uses its own monospace terminal style.
+- [Body readings](../../player/health_bar_ui.gd) use four rows of fifteen ticks on a flat 30% black background. SAN debt remains numeric with an empty bar. The terminal font is shared with captions, inventory and the transparent right-hand J guide. The guide starts hidden. K-47 is the prototype call sign. No reception status appears until coverage exists.
+- [HUD feed](../../player/hud_feed.gd) displays up to four timestamped notices above the hotbar. A matching source, severity and message refresh the newest occurrence with a count. Text appears at 60 characters per second and fades over 1.4 seconds after nine seconds by default. A successful F6 posts SYS and waking in a newly printed body posts LNK. Notices are transient and follow the player through interior transfers.
 - Quick access bar see [items](items.md#hotbar).
 
 ## Implementation contracts

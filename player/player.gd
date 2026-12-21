@@ -214,7 +214,9 @@ func _create_granted_item_state(scene_path: String, state: Dictionary) -> Dictio
 
 func _update_inventory_display():
 	if inventory_ui and inventory_ui.has_method("update_slots"):
-		inventory_ui.update_slots(inventory.items, inventory.active_slot, get_player_mode() == PlayerMode.NORMAL and can_use_hands(), {"reload_remaining": weapon.reload_remaining, "reserve": weapon.reserve_rounds(), "can_use": weapon.can_use()})
+		inventory_ui.update_slots(inventory.items, inventory.active_slot, get_player_mode() == PlayerMode.NORMAL and can_use_hands(), {
+			"reload_remaining": weapon.reload_remaining, "reserve": weapon.reserve_rounds(), "can_use": weapon.can_use(),
+		}, can_use_hands(2))
 
 func _active_flashlight_state() -> Dictionary:
 	var item := inventory.active_item()
@@ -522,6 +524,7 @@ func exit_ui_mode():
 	_ui_freezes_movement = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	_advance_flashlight(0.0)
+	_update_inventory_display()
 
 func complete_world_transition(at: Transform3D) -> void:
 	if sleep.active(): exit_ui_mode()

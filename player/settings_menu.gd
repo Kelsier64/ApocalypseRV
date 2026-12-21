@@ -145,7 +145,7 @@ func _process(_delta: float) -> void:
 func _build() -> void:
 	_root = Control.new()
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root.theme = IndustrialTheme.make(18)
+	_root.theme = RVTerminalTheme.hud(18)
 	add_child(_root)
 	_shade = ColorRect.new()
 	_shade.color = Color(0.0, 0.0, 0.0, 0.4)
@@ -164,7 +164,7 @@ func _build() -> void:
 	content.add_theme_constant_override("separation", 12)
 	_panel.add_child(content)
 	var title := _label("Settings", 28)
-	title.add_theme_color_override("font_color", IndustrialTheme.AMBER)
+	title.add_theme_color_override("font_color", RVTerminalTheme.AMBER)
 	content.add_child(title)
 	_status = _label("")
 	content.add_child(_status)
@@ -257,7 +257,7 @@ func _section(page: VBoxContainer, title: String) -> void:
 	page.add_child(row)
 	var heading := _label(title, 18)
 	heading.autowrap_mode = TextServer.AUTOWRAP_OFF
-	heading.add_theme_color_override("font_color", IndustrialTheme.AMBER)
+	heading.add_theme_color_override("font_color", RVTerminalTheme.AMBER)
 	row.add_child(heading)
 	var line := HSeparator.new()
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -294,7 +294,7 @@ func _build_help(page: VBoxContainer) -> void:
 		var box := VBoxContainer.new()
 		page.add_child(box)
 		var title := _label(item[0])
-		title.add_theme_color_override("font_color", IndustrialTheme.AMBER)
+		title.add_theme_color_override("font_color", RVTerminalTheme.AMBER)
 		box.add_child(title)
 		box.add_child(_label(item[1]))
 
@@ -343,7 +343,7 @@ func _add_slider(page: VBoxContainer, key: StringName, title: String, descriptio
 	var row := _row(page, title, description, slider)
 	row.current.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.current.add_theme_font_size_override("font_size", 20)
-	row.current.add_theme_color_override("font_color", IndustrialTheme.AMBER)
+	row.current.add_theme_color_override("font_color", RVTerminalTheme.AMBER)
 	controls[key] = {"control": slider, "current": row.current, "reason": row.reason, "format": format_kind, "panel": row.panel}
 	slider.value_changed.connect(func(value: float):
 		if not _refreshing:
@@ -351,7 +351,7 @@ func _add_slider(page: VBoxContainer, key: StringName, title: String, descriptio
 
 func _row(page: VBoxContainer, title: String, description: String, control: Control) -> Dictionary:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", IndustrialTheme.box(Color("20272a")))
+	panel.add_theme_stylebox_override("panel", RVTerminalTheme.box(Color("20272a")))
 	page.add_child(panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
@@ -372,7 +372,7 @@ func _row(page: VBoxContainer, title: String, description: String, control: Cont
 	var current := _label("", 16)
 	value_box.add_child(current)
 	var reason := _label("", 15)
-	reason.add_theme_color_override("font_color", IndustrialTheme.AMBER)
+	reason.add_theme_color_override("font_color", RVTerminalTheme.AMBER)
 	reason.visible = false
 	value_box.add_child(reason)
 	return {"current": current, "reason": reason, "description": detail, "panel": panel}

@@ -96,7 +96,10 @@ func _physics_process(delta: float) -> void:
 			_set_shade(1.0 - smoothstep(.12, WAKE_SECONDS, elapsed))
 			if waking_in_printed_body:
 				player.camera.rotation.x = lerpf(wake_pitch, -.06, smoothstep(.7, WAKE_SECONDS, elapsed))
-			if elapsed >= WAKE_SECONDS: reset()
+			if elapsed >= WAKE_SECONDS:
+				if waking_in_printed_body:
+					player.health_bar.feed.push("LNK", "Reprint approved. Unit restored.")
+				reset()
 
 func _start_watching() -> void:
 	if not is_instance_valid(station) or not station.is_inside_tree():

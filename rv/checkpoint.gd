@@ -38,6 +38,7 @@ func _ready() -> void:
 	add_child(layer)
 	HUDVisibility.attach(layer)
 	label = Label.new()
+	label.theme = RVTerminalTheme.hud(16)
 	label.position = Vector2(24, 280)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", 22)
@@ -55,7 +56,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if loading: return
 	if event.physical_keycode == KEY_F6:
-		message = "Checkpoint saved" if save_world(world, checkpoint_path) else error_message()
+		if save_world(world, checkpoint_path):
+			message = "Checkpoint saved"
+			label.text = ""
+			world.get_node("Player").health_bar.feed.push("SYS", message)
+			return
+		message = error_message()
 	elif event.physical_keycode == KEY_F9:
 		load_world.call_deferred(world, checkpoint_path)
 		return

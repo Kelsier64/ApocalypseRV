@@ -82,6 +82,8 @@ func _run() -> void:
 	check(not captured.is_empty() and captured.actors.all(func(record): return record.scene != orphan.get("scene")), "F6 leaves the transient crawler with its controller")
 	_press_checkpoint_key(KEY_F6)
 	check(checkpoint.message == "Checkpoint saved", "F6 writes the isolated production fixture")
+	var feed = world.get_node("Player").health_bar.feed
+	check(feed.lines.back().source == "SYS" and feed.lines.back().text == checkpoint.message and checkpoint.label.text.is_empty(), "F6 posts once to the player's feed")
 	encounter._clear()
 	opening_door.restore_angles([0.0, 0.0])
 	var saved: Dictionary = checkpoint.read_checkpoint(fixture_path)

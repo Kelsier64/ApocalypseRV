@@ -520,10 +520,10 @@ func check_survival() -> void:
 	check(is_equal_approx(actor.survival.san, PlayerSurvival.MAX_SAN - 2.0 * san_drain), "Staging and checkpoint loading stop SAN loss")
 	checkpoint.loading = false
 	actor.drain_san(actor.survival.san)
-	check(actor.health_bar.san_label.text == "SAN: 0 / 100", "SAN HUD shows zero")
+	check(actor.health_bar.values[3] == 0, "SAN HUD shows zero")
 	actor.drain_san(0.25)
 	actor._advance_survival(1.0)
-	check(actor.survival.san == -0.25 and actor.health_bar.san_bar.value == 0.0 and actor.health_bar.san_label.text == "SAN: -1 / 100", "Hostile loss passes below zero, passive loss preserves debt, and HUD shows the negative value")
+	check(actor.survival.san == -0.25 and actor.health_bar.ticks[3] == 0 and actor.health_bar.values[3] == -1, "Hostile loss passes below zero, passive loss preserves debt, and HUD shows the negative value")
 	actor.survival.restore({"hunger": 0.0, "starvation_elapsed": starvation - 1.0})
 	actor.damage_cooldown = .4
 	actor.current_player_health = 100.0
@@ -2074,7 +2074,7 @@ func check_control_hints() -> void:
 	await steps()
 	check(hints.visible and hints._heading.text == "ON FOOT" and hints._bindings == {"E": "Pick up"}, "An aimed loose item shows only its pickup key")
 	check(Rect2(Vector2.ZERO, Vector2(root.size)).encloses(layout.get_global_rect()), "The hint guide %s fits the %s viewport" % [layout.get_global_rect(), root.size])
-	check(not hints._key_frame.draw_center, "Keycaps have outlines without a fill")
+	check(hints._rows.get_child(0).text == "[E]", "The terminal guide brackets each key")
 	key.echo = true
 	Input.parse_input_event(key)
 	await steps()
@@ -2109,7 +2109,7 @@ func check_control_hints() -> void:
 	check(not hints.visible, "Settings temporarily hide hints")
 	menu.close_menu()
 	await steps()
-	check(hints.visible and hints._heading.text == "ON FOOT", "Closing Settings restores the selected hint state")
+	check(hints.visible and hints._heading.text == actor.inventory.active_item().name, "Closing Settings restores the selected hint state")
 	key.pressed = false
 	Input.parse_input_event(key)
 	await steps()
@@ -2304,7 +2304,29 @@ func check_held_terminal_boot() -> void:
 		check(not ItemState.valid(path, invalid), "An initialized terminal cannot save with incomplete boot progress")
 	clear_bag()
 
+func check_terminal_hud() -> void:
+	var feed := preload("res://player/hud_feed.gd").new()
+	feed.push("SYS", "Saved")
+	feed.push("SYS", "Saved")
+	check(feed.lines.size() == 1 and feed.lines[0].count == 2, "Repeated notices combine")
+	feed.push("LNK", "Saved")
+	feed.push("SYS", "Saved", "warn")
+	check(feed.lines.size() == 3, "Severity and source distinguish notices")
+	feed.push("SYS", "A", "normal", 1.0)
+	feed.push("SYS", "B", "normal", 1.0)
+	check(feed.lines.size() == 4 and feed.lines.front().source == "LNK", "Only the newest four lines remain")
+	feed._process(1.0 + feed.FADE)
+	check(feed.lines.size() == 2, "Expired entries leave after fading")
+	feed.free()
+	var reading := preload("res://core/item_readout.gd").new({"state": {"battery": {"charge": 25, "capacity": 200}}})
+	check(reading.charge == 13 and reading.detail.ends_with("13%"), "Charge uses actual capacity and rounds up")
+	var readout := preload("res://core/item_readout.gd")
+	var gun = readout.new({"state": {"pistol": {"loaded_rounds": 2}}}, {"reserve": 9, "reload_remaining": .5})
+	check(gun.detail.contains("RSV 9") and gun.detail.contains("RELOAD 0.5s"), "Weapon status follows reserve and reload state")
+	check(readout.progress({"action": "Eating", "elapsed": 1, "seconds": 2}).ends_with("50%"), "Consumption follows elapsed time")
+
 func run() -> void:
+	check_terminal_hud()
 	root.size = Vector2i(1280, 720)
 	world = Node3D.new()
 	world.set_meta("entity_domain", true)
@@ -2394,7 +2416,7 @@ func run() -> void:
 	check(not held.is_visible_in_tree(), "Carry updates cannot reveal the held model during preview")
 	var slot_icon: TextureRect = actor.inventory_ui.slots_container.get_child(0).get_node("ItemIcon")
 	check(slot_icon.is_visible_in_tree() and slot_icon.texture == InventoryItemIcons.texture_for(actor.inventory.active_item().scene_path), "Preview keeps the Item icon visible in the inventory bar")
-	check(actor.inventory_ui.selected_name.text == actor.inventory.active_item().name, "Preview retains the selected Item name")
+	check(actor.inventory_ui.selected_name.text == actor.inventory.active_item().name + "   2H", "Placement retains the selected name and the two-hand indicator without control hints")
 	var cancel := InputEventMouseButton.new()
 	cancel.button_index = MOUSE_BUTTON_RIGHT
 	cancel.pressed = true

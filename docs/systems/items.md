@@ -145,7 +145,7 @@ When selected and held, its screen displays health, stamina, hunger, SAN, and th
 
 ### Hotbar
 
-Six slots at the bottom of the screen show the inventory. Occupied slots use pre-rendered item icons. The selected slot has a gold border, with the item name above it. Large items show `2H`. The flashlight shows charge and power status. The pistol and ammo boxes show remaining rounds.
+Six slots at the bottom of the screen show the inventory. The selected icon has an amber underline. Other icons use 76% opacity, dropping to 34% while locked by a large item. A thin charge line turns amber below 20% and red at zero. [Item readouts](../../core/item_readout.gd) derive a single line from the selected record, weapon state and use progress. It shows the name, charge, rounds, reload, consumption progress or `2H` as applicable. The J guide owns action keys. Carrying a large item shows only Drop without a target. Placement still works with F. Driving hides the hotbar.
 
 ## Implementation contracts
 

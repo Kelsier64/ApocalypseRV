@@ -3,7 +3,8 @@ class_name BroadcastCaptions
 ## Screen-space captions for the dispatch voice. Off unless the "captions" setting is on;
 ## shown only while the speaking player is playing and the camera is within its range.
 const NODE_NAME := &"BroadcastCaptions"
-const PANEL_WIDTH := 480.0
+# Leave room for the vitals even at the minimum logical width of 960.
+const PANEL_WIDTH := 448.0
 const TOP_MARGIN := 8.0
 
 var source: AudioStreamPlayer3D
@@ -45,8 +46,8 @@ func _ready() -> void:
 	top.offset_bottom = TOP_MARGIN
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.theme = IndustrialTheme.make(18)
-	var background := IndustrialTheme.box(Color(0.03, 0.035, 0.035, 0.8), Color.TRANSPARENT, 8)
+	_panel.theme = RVTerminalTheme.hud(18)
+	var background := RVTerminalTheme.box(Color(0.06, 0.08, 0.1, 0.62), Color.TRANSPARENT, 8)
 	background.content_margin_top = 5
 	background.content_margin_bottom = 5
 	_panel.add_theme_stylebox_override("panel", background)
@@ -55,7 +56,7 @@ func _ready() -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.add_theme_color_override("font_color", IndustrialTheme.INK)
+	_label.add_theme_color_override("font_color", RVTerminalTheme.NET)
 	_panel.add_child(_label)
 	_panel.hide()
 	HUDVisibility.attach(self)

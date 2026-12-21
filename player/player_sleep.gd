@@ -185,7 +185,7 @@ func _build_controls(player: Node3D) -> void:
 	player.add_child(_layer)
 	var screen := Control.new()
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.theme = IndustrialTheme.make(18)
+	screen.theme = RVTerminalTheme.hud(18)
 	_layer.add_child(screen)
 	UILayout.attach(_layer, screen)
 	_shade = ColorRect.new()
@@ -201,7 +201,7 @@ func _build_controls(player: Node3D) -> void:
 	bottom.offset_bottom = -158
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	card.add_theme_stylebox_override("panel", IndustrialTheme.box(Color(0.06, 0.08, 0.085, 0.96), IndustrialTheme.BORDER, 12))
+	card.add_theme_stylebox_override("panel", RVTerminalTheme.box(Color(0.06, 0.08, 0.085, 0.96), RVTerminalTheme.BORDER, 12))
 	bottom.add_child(card)
 	var content := VBoxContainer.new()
 	content.custom_minimum_size.x = 350.0

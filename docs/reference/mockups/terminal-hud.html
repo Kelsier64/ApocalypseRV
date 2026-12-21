@@ -34,11 +34,15 @@ html,body{margin:0;background:#07090b;color:#cfd6df;font:14px/1.5 system-ui,"Mic
 .dim{color:var(--dim)} .net{color:var(--net)} .netd{color:var(--net-dim)}
 .info{color:var(--info)} .warn{color:var(--warn)} .fault{color:var(--fault)}
 /* 生命數值 */
-#vitals{left:24px;top:20px;line-height:1.45}
-#vitals .row{display:grid;grid-template-columns:52px auto 40px;column-gap:10px;align-items:center}
-.bar{font-size:15px;letter-spacing:0;white-space:pre;line-height:1}
+#vitals{left:12px;top:13px;padding:9px 13px;background:rgba(0,0,0,.30);font-size:15px}
+#vitals .row{display:grid;grid-template-columns:43px 118px 30px;gap:10px;align-items:center;height:22px}
+#vitals .row>span:first-child{font-size:14px}
+.bar{display:flex;gap:2px;height:8px}
+.bar i{flex:1;background:currentColor}
+.bar i.empty{opacity:.21}
 .num{text-align:right}
-#unit{margin-bottom:6px;font-size:13px}
+#unit{margin-bottom:7px;font-size:13px}
+#linkstate{float:right}
 /* 字幕 */
 #caption{left:50%;top:22px;transform:translateX(-50%);max-width:720px;text-align:center;
   background:rgba(16,20,25,.62);padding:6px 14px;font-size:17px;color:var(--net);
@@ -64,7 +68,7 @@ html,body{margin:0;background:#07090b;color:#cfd6df;font:14px/1.5 system-ui,"Mic
 /* 快捷列 */
 #hotbar{left:50%;bottom:22px;transform:translateX(-50%);display:flex;gap:8px}
 #hotbar{gap:18px;align-items:flex-end}
-.slot{width:64px;height:88px;position:relative;color:var(--ink);opacity:.6;transition:opacity .12s}
+.slot{width:64px;height:88px;position:relative;color:var(--ink);opacity:.76;transition:opacity .12s}
 .slot img{position:absolute;left:4px;top:0;width:56px;height:56px;object-fit:contain;filter:saturate(.7) drop-shadow(0 1px 2px #000)}
 .slot .q{position:absolute;right:-6px;top:-4px;font-size:12px}
 .slot .lg{position:absolute;right:-6px;top:-4px;font-size:11px;color:var(--warn)}
@@ -76,7 +80,8 @@ html,body{margin:0;background:#07090b;color:#cfd6df;font:14px/1.5 system-ui,"Mic
 .slot.sel{opacity:1}
 .slot.sel .k{color:var(--ink)}
 .slot.sel::after{content:"";position:absolute;left:18px;right:18px;bottom:0;height:2px;background:var(--warn)}
-.slot.locked{opacity:.18}
+.slot.locked{opacity:.34}
+.slot.locked :is(.k,.q,.ch){display:none}
 #held{left:50%;bottom:118px;transform:translateX(-50%);font-size:15px;white-space:pre;
   background:linear-gradient(90deg,transparent,rgba(16,20,25,.6) 12%,rgba(16,20,25,.6) 88%,transparent);padding:2px 28px}
 .driving #held{display:none}
@@ -115,14 +120,11 @@ aside ul{padding-left:18px;margin:4px 0}
 
     <div class="hud" id="hints">
       <div class="h"><span>-- Field Terminal</span><span><span class="key">[J]</span> <span class="dim">Hide</span></span></div>
-      <div class="r"><span class="key">[E]</span><span>Pick up</span></div>
-      <div class="r"><span class="key">[Hold F]</span><span>Remove from mount</span></div>
+      <div class="r" id="use"><span class="key">[RMB]</span><span></span></div>
       <div class="r"><span class="key">[G]</span><span>Drop</span></div>
     </div>
 
     <div class="hud" id="reticle"></div>
-    <div class="hud" id="prompt"><span class="dim">&gt;</span> <span class="key">[E]</span> Open door</div>
-
     <div class="hud" id="log"></div>
 
     <div class="hud" id="rv">
@@ -191,10 +193,10 @@ const fit = () => { frame.style.transform = 'scale(' + stage.clientWidth / 1280 
 addEventListener('resize', fit); fit();
 
 // 生命數值：字元進度條
-const W = 20;
-const bar = v => '█'.repeat(Math.round(v / 100 * W)) + '░'.repeat(W - Math.round(v / 100 * W));
+const W = 15;
+const bar = v => Array.from({length:W}, (_,i)=> i < Math.round(v*W/100) ? '<i></i>' : '<i class="empty"></i>').join('');
 const vit = {hp:78, sta:100, food:31, san:74};
-const drawVitals = () => { for (const k in vit) { $('#b-' + k).textContent = bar(vit[k]); $('#n-' + k).textContent = Math.round(vit[k]); } };
+const drawVitals = () => { for (const k in vit) { $('#b-' + k).innerHTML = bar(vit[k]); $('#n-' + k).textContent = Math.round(vit[k]); } };
 drawVitals();
 setInterval(() => { vit.sta = Math.max(40, Math.min(100, vit.sta + (Math.random() < .5 ? -6 : 4))); drawVitals(); }, 900);
 
@@ -209,7 +211,7 @@ const items = [
   {name:'PISTOL AMMO', icon:'pistol_ammo', box:24},
 ];
 const ENGINE = {name:'ENGINE', icon:'engine_standard', large:true};
-let sel = 1, large = false, eating = 0;
+let sel = 0, large = false, eating = 0;
 const mini = v => { const n = Math.round(v / 10); return '█'.repeat(n) + '░'.repeat(10 - n); };
 const tone = v => v <= 0 ? 'fault' : v < 20 ? 'warn' : '';
 function readout(it) {
@@ -219,11 +221,16 @@ function readout(it) {
   if (it.on !== undefined) s += '   ' + (it.on ? '<span class="info">ON</span>' : '<span class="dim">OFF</span>');
   if (it.rounds !== undefined) s += 'RND ' + it.rounds + '/' + it.cap + '   RSV 24';
   if (it.box !== undefined) s += 'RND ' + it.box;
-  if (it.large) s += '<span class="warn">2H</span>   <span class="dim">slots locked · no climb · no drive</span>';
-  if (it.name === 'BEEF JERKY') s += eating ? 'EATING <span class="info">' + mini(eating) + ' ' + String(eating).padStart(3) + '%</span>' : '<span class="dim">[RMB]</span> Eat';
+  if (it.large) s += '<span class="warn">2H</span>';
+  if (it.name === 'BEEF JERKY' && eating) s += 'EATING <span class="info">' + mini(eating) + ' ' + String(eating).padStart(3) + '%</span>';
   return s;
 }
 function drawHotbar() {
+  const heldItem = large ? ENGINE : items[sel];
+  $('#hints .h>span').textContent = '-- ' + heldItem.name;
+  const use = large ? '' : ['', 'Toggle flashlight', 'Eat', '', 'Hold to aim', ''][sel];
+  $('#use').style.display = use ? '' : 'none';
+  $('#use span:last-child').textContent = use;
   const hb = $('#hotbar'); hb.innerHTML = '';
   items.forEach((base, i) => {
     const it = large && i === sel ? ENGINE : base;
@@ -232,8 +239,7 @@ function drawHotbar() {
     let h = '<span class="k">' + (i + 1) + '</span>';
     if (it) {
       h += '<img src="' + ICON(it.icon) + '" alt="">';
-      if (it.large) h += '<span class="lg">2H</span>';
-      else if (it.rounds !== undefined) h += '<span class="q">' + it.rounds + '/' + it.cap + '</span>';
+      if (it.rounds !== undefined) h += '<span class="q">' + it.rounds + '/' + it.cap + '</span>';
       else if (it.box !== undefined) h += '<span class="q">' + it.box + '</span>';
       if (it.charge !== undefined) h += '<span class="ch ' + (it.charge <= 0 ? 'zero' : it.charge < 20 ? 'low' : '') + '"><i style="width:' + Math.max(it.charge, 3) + '%"></i></span>';
     } else h += '<span class="x">·</span>';
@@ -335,7 +341,6 @@ toggle('#t-large', on => { large = on; drawHotbar(); });
 $('#t-eat').onclick = () => { if (large) return; sel = 2; eating = 0; drawHotbar();
   const iv = setInterval(() => { eating = Math.min(100, eating + 5); drawHotbar(); if (eating >= 100) { clearInterval(iv); setTimeout(() => { eating = 0; drawHotbar(); }, 800); } }, 120); };
 const scene = s => { document.body.classList.toggle('driving', s === 'drive'); $('#s-foot').classList.toggle('on', s !== 'drive'); $('#s-drive').classList.toggle('on', s === 'drive');
-  $('#prompt').innerHTML = s === 'drive' ? '<span class="dim">&gt;</span> <span class="key">[Hold E]</span> Leave seat' : '<span class="dim">&gt;</span> <span class="key">[E]</span> Open door';
   $('#hints').style.visibility = s === 'drive' ? 'hidden' : ''; };
 $('#s-foot').onclick = () => scene('foot'); $('#s-drive').onclick = () => scene('drive');
 

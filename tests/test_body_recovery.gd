@@ -170,6 +170,7 @@ func _interior_revival() -> void:
 	check(player.is_gameplay_input_blocked(), "Opening eyes precedes control")
 	await frames(100)
 	check(not player.is_gameplay_input_blocked() and not player.recovery.visible, "Normal input and HUD return after waking")
+	check(player.health_bar.feed.lines.any(func(line): return line.source == "LNK"), "Waking in the printed body posts a link notice")
 
 func _check_print_ceiling_clearance() -> void:
 	var roof: CollisionShape3D = rv.get_node("RoofMiddle/CollisionRear")
