@@ -14,7 +14,7 @@
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 7 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
-| [中繼站派遣](relay-dispatch.md) | 設計已寫進 GDD，尚未實作 | 第 0 階段設計定案，接著規則核心與 3D 建模同時進行 |
+| [中繼站派遣](relay-dispatch.md) | 第 0 階段設計已定案，尚未實作 | 規則核心與 3D 建模同時進行 |
 | [持物握法原型](hand-grip-archetypes.md) | 圓柱包握、能量棒與藥板捏握、軍糧托握已實作，待試玩 | 其餘形狀的捏握與托握 |
 
 ## 待人工驗收
@@ -23,6 +23,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
+| 一天 20 分鐘 | `WorldClock.day_length_minutes` 從 30 改成 20。在正式世界玩過一整個晝夜，確認夜晚長度、黃昏的 Crawler、白影與黑影出現的頻率、天氣變化的速度都不會太趕 |
 | 操作音效與短配樂 | 已透過 Godot 混音錄音試聽。用實際耳機和喇叭在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)的 `Supplies` 比較換物、進食、包紮、落地和心跳，從 Esc → Playground 觸發短配樂。切到 `Driver seat`，大雨時拉高轉速，聽左、右兩側的遠方預警。實際遊玩時確認車庫門、維修中斷和地堡回音。見[聲音與混音說明](../../assets/audio/README.md)。 |
 | 製造台步進馬達與走線 | 在[列印試玩場](../../tests/playgrounds/crafting_station_playground.tscn)試印身體、千斤頂和繃帶。觀察外框、空移和顯影高度，聽直線定音、升降換音與停機靜音。 |
 | 分解機進料 | 在[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)選 Recycler intake，分別試投廢金屬和油桶，再按 Toss a batch 連投。觀察上層廢料在下層捲入後是否自然落下，每件是否都從落點接續捲入。 |
