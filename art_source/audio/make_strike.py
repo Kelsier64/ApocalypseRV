@@ -69,35 +69,54 @@ def incoming():
     return (0.40 * whistle * near * (1 - 0.6 * close) + 0.35 * air * near + 0.9 * air * close + 1.3 * roar * close) * np.minimum(1, t / 0.4)
 
 
+def rubble(t):
+    """Short clusters of stone impacts, with lighter chips trailing the first bounce."""
+    track = np.zeros_like(t)
+    s = t[:int(0.08 * RATE)]
+    for _ in range(62):
+        at = 0.23 + rng.gamma(2.3, 0.32)
+        size = rng.uniform(0.3, 1.0)
+        level = size ** 2 * np.exp(-at * 0.85)
+        for bounce in range(3):
+            start = int(at * RATE)
+            if start + len(s) > len(t):
+                break
+            knock = noise(s, 180 / size, 1200 / size) * np.exp(-s * 105 / size)
+            chip = noise(s, 1600, 8400) * np.exp(-s * 315)
+            track[start:start + len(s)] += level * (knock + 0.75 * chip)
+            at += rng.uniform(0.018, 0.105) / (bounce + 1)
+            level *= 0.48
+    return track
+
+
 def blast():
     t = clock(4.6)
-    drop = 2 * np.pi * np.cumsum(30 + 62 * np.exp(-t * 7)) / RATE
-    thump = np.sin(drop) * np.exp(-t * 3.4)
-    crack = noise(t, 700, 9000) * np.exp(-t * 26)
-    body = noise(t, 45, 900) * np.exp(-t * 5.2)
-    tail = noise(t, 30, 260) * np.exp(-t * 1.25) * np.minimum(1, t / 0.12)
-    # Road and rocket coming down again.
-    debris = np.zeros_like(t)
-    for _ in range(46):
-        at = 0.6 + rng.gamma(2.2, 0.42)
-        i = int(at * RATE)
-        if i >= len(t) - 2000:
-            continue
-        s = t[:2000 + int(rng.integers(0, 2500))][: len(t) - i]
-        debris[i:i + len(s)] += rng.uniform(0.1, 0.5) * np.sin(2 * np.pi * rng.uniform(140, 900) * s) * np.exp(-s * rng.uniform(60, 160))
-    dirt = noise(t, 1500, 7000) * np.exp(-((t - 1.35) / 0.65) ** 2) * 0.10
-    mix = np.tanh(1.9 * (1.25 * thump + 0.9 * crack + 1.0 * body)) + 0.55 * tail + 0.35 * debris + dirt
-    return mix * np.minimum(1, (4.6 - t) / 0.4)
+    # A pressure front followed by a short rarefaction. No sustained pitch.
+    x = t / 0.004
+    front = (1 - x) * np.exp(-x)
+    crack = noise(t, 590, 9400) * np.exp(-t * 39)
+    rip = noise(t, 145, 2800) * np.exp(-t * 5.8)
+    body = noise(t, 55, 370) * np.exp(-t * 3.7)
+    roll = noise(t, 29, 104) * np.exp(-t * 2.15)
+    # Uneven reflections broaden the initial report before the outdoor bus takes over.
+    report = 1.4 * front + 1.7 * crack + 1.15 * rip + 1.3 * body
+    reflected = band(report, 70, 1600)
+    for delay, gain in ((0.019, -0.48), (0.057, 0.42), (0.123, 0.35), (0.203, -0.27), (0.34, 0.2)):
+        i = int(delay * RATE)
+        report[i:] += gain * reflected[:-i]
+    air = noise(t, 85, 1550) * np.exp(-t * 2.25)
+    surge = 0.7 + 0.55 * noise(t, 3, 21)
+    mix = np.tanh(1.95 * (report + 1.85 * roll + 0.95 * surge * air)) + 0.47 * rubble(t)
+    return band(mix, 25, 13500) * np.minimum(1, t / 0.0003) * np.minimum(1, (4.6 - t) / 0.4)
 
 
-def thud():
-    """The same burst through a roof and several floors."""
+def thud(burst):
+    """The outdoor report through the roof, with a little loose grit overhead."""
     t = clock(3.2)
-    drop = 2 * np.pi * np.cumsum(27 + 38 * np.exp(-t * 6)) / RATE
-    hum = np.sin(drop) * np.exp(-t * 2.6)
-    shell = noise(t, 35, 190) * np.exp(-t * 2.2)
-    rattle = noise(t, 1200, 3600) * np.exp(-((t - 0.32) / 0.22) ** 2) * 0.05
-    return (np.tanh(1.6 * hum) + 0.8 * shell + rattle) * np.minimum(1, t / 0.012) * np.minimum(1, (3.2 - t) / 0.4)
+    through_roof = band(burst, 32, 220)[:len(t)]
+    rattle = noise(t, 440, 3100) * np.exp(-((t - 0.34) / 0.21) ** 2)
+    grit = band(rubble(t), 250, 2800)
+    return (through_roof + 0.06 * rattle + 0.23 * grit) * np.minimum(1, t / 0.004) * np.minimum(1, (3.2 - t) / 0.4)
 
 
 def dud():
@@ -109,13 +128,25 @@ def dud():
     return (np.tanh(1.7 * knock + slap) + casing + dirt) * np.minimum(1, (1.7 - t) / 0.2)
 
 
-OUT.mkdir(parents=True, exist_ok=True)
-for make, peak in ((siren, .7), (tone, .7), (incoming, .9), (blast, .97), (thud, .9), (dud, .85)):
-    track = make()
-    track *= peak / np.abs(track).max()
-    with wave.open(str(OUT / f"{make.__name__}.wav"), "wb") as out:
+def write(name, track, peak):
+    track = track * (peak / np.abs(track).max())
+    with wave.open(str(OUT / f"{name}.wav"), "wb") as out:
         out.setnchannels(1)
         out.setsampwidth(2)
         out.setframerate(RATE)
         out.writeframes((track * 32767).astype("<i2").tobytes())
-    print(make.__name__, round(len(track) / RATE, 2), "s, RMS", round(20 * np.log10(np.sqrt(np.mean(track ** 2))), 1), "dB")
+    print(name, round(len(track) / RATE, 2), "s, RMS", round(20 * np.log10(np.sqrt(np.mean(track ** 2))), 1), "dB")
+
+
+OUT.mkdir(parents=True, exist_ok=True)
+write("siren", siren(), .7)
+write("tone", tone(), .7)
+write("incoming", incoming(), .9)
+burst = blast()
+write("blast", burst, .97)
+write("thud", thud(burst), .9)
+
+# Keep the original dud's noise sequence independent of changes to the burst.
+rng = np.random.default_rng(5721)
+rng.bit_generator.advance(1_963_449)
+write("dud", dud(), .85)

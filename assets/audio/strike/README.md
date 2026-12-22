@@ -7,8 +7,9 @@ Sounds of the [overdue strike](../../../docs/systems/dispatch.md#overdue-strike)
 | `siren.wav` | One beat of the body link's mechanical buzzer. The game sets the pace |
 | `tone.wav` | The same buzzer held, before the second round of the final strike |
 | `incoming.wav` | A round on its way. It ends on the hit, so playback starts as far from the end as the round has left to fly |
-| `blast.wav`, `dud.wav` | The burst, and a round that only buries itself |
-| `thud.wav` | A hit heard from inside a building |
+| `blast.wav` | A sharp report, low rumble and scattered stone impacts. The [blast event](../events/strike/blast.tres) sets the level and outdoor echo |
+| `dud.wav` | A round that only buries itself |
+| `thud.wav` | The same blast filtered through the roof, with grit rattling overhead. Indoor duds use a quieter playback |
 
 ```console
 uv run art_source/audio/make_strike.py
