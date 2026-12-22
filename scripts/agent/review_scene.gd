@@ -228,6 +228,11 @@ func _views(bounds: AABB, fov: float) -> Dictionary:
 	return views
 
 
+## Godot stores null instead of an empty array for meshes built without an index.
+func _indices(arrays: Array) -> PackedInt32Array:
+	return arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+
+
 func _stats(scene: Node) -> Dictionary:
 	var triangles := 0
 	var surfaces := 0
@@ -243,7 +248,7 @@ func _stats(scene: Node) -> Dictionary:
 			if material != null:
 				materials[material.get_instance_id()] = true
 			var arrays := instance.mesh.surface_get_arrays(s)
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var indices := _indices(arrays)
 			triangles += indices.size() / 3 if not indices.is_empty() else (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
 	var multimeshes := 0
 	for batch: MultiMeshInstance3D in scene.find_children("*", "MultiMeshInstance3D", true, false):
@@ -257,7 +262,7 @@ func _stats(scene: Node) -> Dictionary:
 			if material != null:
 				materials[material.get_instance_id()] = true
 			var arrays := mesh.surface_get_arrays(s)
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var indices := _indices(arrays)
 			var per := indices.size() / 3 if not indices.is_empty() else (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
 			triangles += per * batch.multimesh.instance_count
 	return {"mesh_instances": meshes, "surfaces": surfaces, "materials": materials.size(), "triangles": triangles, "multimesh_instances": multimeshes}
