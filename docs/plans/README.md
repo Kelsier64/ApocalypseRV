@@ -12,7 +12,7 @@
 | [世界生成重構](world-generation-overhaul.md) | 第 1 至 9 階段已實作，剩第 5 至 7 階段的人工驗收 | 在正式世界[開局、重啟教學、越野搜刮後回訪](world-generation-overhaul.md#第-5-階段驗收)，確認[跨林區、倒樹與讀檔後駛離](world-generation-overhaul.md#第-7-階段驗收)。遠距抖動視行車距離再處理 |
 | [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與 [地形掃描](vehicle-radar.md#地形掃描與地圖下載)。2026-12-19 試玩確認單人停車操作能找到第一處據點。 | [環境收訊、收聽與升級](vehicle-radar.md#後續擴充)。暫緩[從據點下載舊地圖與匯入前任派遣員的行車紀錄](vehicle-radar.md#下載與回收資料) |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
-| [地堡重做](bunker-overhaul.md) | 第 1A 至 7 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
+| [地堡重做](bunker-overhaul.md) | 第 1A 至 8 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
 | [中繼站派遣](relay-dispatch.md) | 設計已定案，第 1 階段規則核心已完成，遊戲內尚未接上。第 2 階段 3D 建模已完成，七個模型都經確認 | 第 3 階段落地：調度室與天線塔進巨型避難所，接上派遣螢幕、交貨與修站上線 |
 | [終端風格 HUD](terminal-hud.md) | 第 1–3 階段已實作，待試玩 | 確認夜間圖示與訊息節奏，第 4 階段等待中繼涵蓋 |
@@ -37,8 +37,8 @@
 | 行進間操作車內介面 | 在 [RV 攀爬試玩場](../../tests/playgrounds/rv_climb_playground.tscn)按 F7 從側門上車，進入車廂後按 F2 開始移動。對平板長按 E，嘗試走動或跳躍。關閉平板後確認角色仍站在車內原位，並可恢復操作。 |
 | 地堡 Raker 與黑影行為 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 選 Encounter behavior。確認 Raker 的蟄伏、喚醒、隔牆視線、追丟後搜索與兩房巡邏，再用黑影檢查光照、注視與追丟後返回暗房。 |
 | 地堡環境危險 | 在 Environmental hazards 檢查蒸汽預兆、涉水聲與速度、B2 恢復供電前後的積水、吊線接觸與閃光、崩塌落灰與繞路。[步驟](bunker-overhaul.md#7-環境危險) |
-| 地堡手擺房間 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 步行檢查門口、四個寢室床位、三張病床與樓梯燈的吊桿。 |
-| 地堡程序化家具 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)開 Esc → Playground，選五種大廳與大房，再用 Next seed 和 Previous seed 比對。確認房間用途、走道與油桶組看起來合理。 |
+| 地堡手擺房間 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 步行檢查入口、樓梯、通道與走廊的門口，以及樓梯燈的吊桿。 |
+| 地堡房間外觀、家具與氛圍 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)開 Esc → Playground，選各種房間，再用 Next seed 和 Previous seed 比對。確認用途、走道、油桶組、牆面、燈色、薄霧與天花板。[檢查重點](bunker-overhaul.md#8-房間外觀與氛圍) |
 | 地堡物資與遭遇 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用 Esc → Playground 的 Loot stash、Black Apparition、Barrel Man、Raker 前往生成位置。確認小件物資放得自然、各種怪物的初始位置合理，並試玩追擊與回訪。 |
 | 地堡恢復供電 | 用種子 42 分別在 B1 投入電池、B2 倒入汽油，確認聲響、壞燈暗房與黑影退路，出入地堡後檢查燈況。[試玩步驟](bunker-overhaul.md#6-恢復供電) |
 | 地堡設施動靜 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42，從 Esc → Playground 逐一觸發事件。聽聲音的方向、遠近和殘響，對照風扇轉動、喇叭亮燈、管線震動、管夾落地和滴水。走過門口時從側面看風道、配線、管路和發電機排氣管的接合，再檢查故障燈與暗房。 |
@@ -88,6 +88,7 @@
 | 設定檔統一管理 | 原 GitHub issue #30，只有標題沒有範圍；動工前先跟使用者確認要統一哪些設定 |
 | 植被隨風擺動 | 樹、草與布料不隨風擺動，目前沒有任何擺動著色器，所有植被材質都要改；輕物件也不會被吹動。其他風的延伸方向在 [GDD 第 9 節](../../GDD.md#section-9) |
 | 休眠 RV 不受側風 | 停到休眠的 RV 不跑 `_integrate_forces`，陣風來時不會晃，要等別的東西喚醒它；若試玩覺得停車時該晃，在底盤的物理步依風力喚醒 |
+| 地堡地面入口造型 | 入口外觀是素面的水泥盒加平板門，缺少軍事設施的感覺。動工前需要一張參考圖 |
 | 終端指令 | `spawn`、`list`、`freeze`、`camera thirdperson` 尚未實作 |
 | 建築改用 kit | 既有建築仍各自用 11 套方塊函式（Orbit、Mile End、巨型避難所三套、避難所牆、POI kit、橋等），要逐棟改用[建築 kit](../guides/building-kit.md)並比較前後。Orbit 的青綠金黃配色不符 GDD 的冷灰低飽和，遷移時一併調整 |
 | 建築貼圖重複 | kit 材質以單一照片貼圖平鋪，大面牆看得出重複；需要大尺度的明暗變化或第二層污漬 |

@@ -16,10 +16,6 @@
 
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/soot.tres" id="v_soot"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/hazard.tres" id="v_hazard"]
-[ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/aggregate.tres" id="ab_aggregate"]
-[ext_resource type="Mesh" path="res://world/poi_kit/rooms/bunker/v2/visuals/chipped_wall.obj" id="ab_wall_mesh"]
-[ext_resource type="Mesh" path="res://world/poi_kit/rooms/bunker/v2/visuals/aggregate_chip.obj" id="ab_chip_mesh"]
-[ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/damaged_concrete.tres" id="ab_damaged"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/conduit_run.res" id="conduit_run"]
 
@@ -33,7 +29,6 @@
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/drain_grate.res" id="drain_grate"]
 
-[ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/paint_flake.res" id="paint_flake"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/loose_ceiling_panel.res" id="loose_ceiling_panel"]
 
@@ -437,39 +432,6 @@ rotation = Vector3(-1.570796, 0, 0)
 scale = Vector3(0.58, 1.1, 1)
 cast_shadow = 0
 mesh = ExtResource("damp")
-
-[node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.234, 1.25, 0)
-rotation = Vector3(0.102, 0, 0)
-scale = Vector3(1, 1, 0.656)
-mesh = ExtResource("ab_wall_mesh")
-material_override = ExtResource("ab_damaged")
-
-[node name="AggregateFacetA" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.215, 1.63, -0.31)
-rotation = Vector3(-0.2, 0, 0)
-scale = Vector3(1, 0.26, 0.31)
-mesh = ExtResource("ab_chip_mesh")
-material_override = ExtResource("ab_aggregate")
-
-[node name="AggregateFacetB" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.213, 0.94, 0.26)
-rotation = Vector3(0.24, 0, 0)
-scale = Vector3(1, 0.34, 0.2)
-mesh = ExtResource("ab_chip_mesh")
-material_override = ExtResource("ab_aggregate")
-
-[node name="AggregateFacetC" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.21, 1.31, 0.43)
-rotation = Vector3(-0.12, 0, 0)
-scale = Vector3(1, 0.19, 0.23)
-mesh = ExtResource("ab_chip_mesh")
-material_override = ExtResource("ab_aggregate")
-
-[node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-1.253, 0.8, -0.43)
-rotation = Vector3(0.19, 0, 0)
-mesh = ExtResource("paint_flake")
 
 [node name="CeilingVoid" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(-0.88, 2.986, 1.25)

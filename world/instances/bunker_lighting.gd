@@ -9,6 +9,29 @@ const FIXTURE_GAIN := 2.6
 const FIXTURE_ATTENUATION := 2.0
 const OFF_MATERIAL: Material = preload("res://world/poi_kit/materials/bunker/lamp_off.tres")
 
+## Tube stock. Rooms mostly keep the tubes their purpose was fitted with.
+const COOL := Color(0.74, 0.83, 0.92)
+const WARM := Color(0.98, 0.83, 0.62)
+const GREEN := Color(0.79, 0.90, 0.71)
+const PLAIN := Color(0.82, 0.86, 0.72)
+const TONES: Array[Color] = [COOL, WARM, GREEN, PLAIN]
+const ROOM_TONES := {
+	&"small_01": WARM, &"small_02": WARM, &"small_03": COOL,
+	&"medium_01": WARM, &"medium_02": COOL,
+	&"large_01": GREEN, &"large_02": PLAIN,
+	&"hall_01": COOL, &"hall_02": GREEN, &"hall_03": WARM,
+}
+const ODD_TUBE_CHANCE := 0.3
+## Share of a tube's light that shows in the haze right below it.
+const TUBE_HAZE := 0.6
+## Lit ordinary rooms left on their battery emergency lamps.
+const EMERGENCY_CHANCE := 0.18
+const EMERGENCY_COLOR := Color(1.0, 0.19, 0.11)
+const EMERGENCY_HEIGHT := 2.25
+const PLACEMENT_RULES := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
+const EMERGENCY_CASE := preload("res://assets/models/bunker_room_furniture/emergency_case.res")
+const EMERGENCY_LENS := preload("res://assets/models/bunker_room_furniture/emergency_lens.res")
+
 static func create_environment() -> Environment:
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
@@ -57,6 +80,74 @@ static func apply(room: PoiRoom, _definition: InteriorRoomDefinition, dark: bool
 		if dark:
 			child.set_meta(&"powered_material", child.material_override)
 			child.material_override = OFF_MATERIAL
+
+## Seeded tube colour and output. Which rooms are lit does not change.
+static func vary(room: PoiRoom, bunker_seed: int, room_id: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("bunker-tone-v1:%d:%s" % [bunker_seed, room_id]).sha256_text().substr(0, 15).hex_to_int()
+	var tone: Color = ROOM_TONES.get(room.room_id, PLAIN)
+	if rng.randf() < ODD_TUBE_CHANCE: tone = TONES[rng.randi() % TONES.size()]
+	var visuals := room.get_node("Visuals")
+	var tubes := visuals.find_children("LampTube*", "MeshInstance3D", true, false)
+	var lights := visuals.find_children("*", "Light3D", true, false)
+	var fixed: bool = room.room_id in [&"entry", &"stairs"]
+	var emergency := rng.randf() < EMERGENCY_CHANCE and not fixed and not is_dark(room)
+	for light: Light3D in lights:
+		# Old tubes in one room no longer match each other.
+		var output := rng.randf_range(0.65, 1.3)
+		var tube := _nearest_tube(light, tubes)
+		if emergency and _fit_emergency(room, light, rng):
+			if tube != null: tube.material_override = OFF_MATERIAL
+			continue
+		light.light_color = tone
+		light.light_volumetric_fog_energy = TUBE_HAZE
+		light.light_energy *= output
+		if tube == null: continue
+		tubes.erase(tube)
+		var dark := tube.has_meta(&"powered_material")
+		var lens := (tube.get_meta(&"powered_material") if dark else tube.get_active_material(0)).duplicate() as StandardMaterial3D
+		lens.emission = tone.darkened(0.15)
+		lens.emission_energy_multiplier *= output
+		if dark: tube.set_meta(&"powered_material", lens)
+		else: tube.material_override = lens
+
+
+## Move a ceiling light into a red bulkhead lamp on a clear stretch of wall.
+static func _fit_emergency(room: PoiRoom, light: Light3D, rng: RandomNumberGenerator) -> bool:
+	var geometry := PLACEMENT_RULES.room_geometry(room)
+	var half := room.footprint * 0.5
+	var poses: Array[Transform3D] = []
+	for wall in geometry.walls:
+		if wall.position.y > EMERGENCY_HEIGHT - 0.2 or wall.end.y < EMERGENCY_HEIGHT + 0.4: continue
+		var center := wall.get_center()
+		var along_z := wall.size.z > wall.size.x
+		if (wall.size.z if along_z else wall.size.x) < 0.5: continue
+		var inward := Vector3(-signf(center.x), 0, 0) if along_z else Vector3(0, 0, -signf(center.z))
+		var face := center + inward * (wall.size.x if along_z else wall.size.z) * 0.5
+		if along_z: face.z = clampf(light.position.z + rng.randf_range(-0.8, 0.8), wall.position.z + 0.2, wall.end.z - 0.2)
+		else: face.x = clampf(light.position.x + rng.randf_range(-0.8, 0.8), wall.position.x + 0.2, wall.end.x - 0.2)
+		face.y = EMERGENCY_HEIGHT
+		if absf(face.x) > half.x or absf(face.z) > half.y: continue
+		var pose := Transform3D(Basis.looking_at(-inward), face + inward * 0.062)
+		var body := (pose * EMERGENCY_CASE.get_aabb()).grow(0.04)
+		if geometry.obstacles.any(func(box: AABB): return box != wall and box.intersects(body)): continue
+		if geometry.doorways.any(func(door): return (door.pose * door.volume(0.0)).intersects(body)): continue
+		poses.append(pose)
+	if poses.is_empty(): return false
+	var pose := poses[rng.randi() % poses.size()]
+	var visuals := room.get_node("Visuals")
+	for mesh: Mesh in [EMERGENCY_CASE, EMERGENCY_LENS]:
+		var part := MeshInstance3D.new()
+		part.name = "EmergencyCase" if mesh == EMERGENCY_CASE else "LampTubeEmergency"
+		part.mesh = mesh
+		part.transform = pose
+		# The lamp sits behind its own lens and would shadow the whole room.
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		visuals.add_child(part, true)
+	light.position = pose * Vector3(0, 0.12, 0.16)
+	light.light_color = EMERGENCY_COLOR
+	return true
+
 
 ## Persistent room lighting, independent of a faulty lamp's flicker frame.
 static func is_dark(room: PoiRoom) -> bool:

@@ -58,7 +58,7 @@ func _signature(bunker: PoiInterior) -> Dictionary:
 		for light: Light3D in visuals.find_children("*", "Light3D", true, false):
 			var faulty := light.has_meta(&"bunker_fault")
 			_check(not dark or not (light.visible or faulty), "Dark room lamps are off and never flicker (%s)" % light.get_path())
-			signature.append([light.name, faulty])
+			signature.append([light.name, faulty, light.position, light.light_color])
 		for tube: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
 			_check(not dark or tube.material_override == BunkerLighting.OFF_MATERIAL, "Dark room tubes do not emit")
 		for fixture in room.get_node("Furnishings").get_children():
@@ -68,8 +68,27 @@ func _signature(bunker: PoiInterior) -> Dictionary:
 				_check(screen.get_active_material(0).emission_enabled != dark, "Screens glow only in lit rooms")
 			signature.append([fixture.scene_file_path, fixture.transform])
 		signature.append_array(_check_services(room))
+		signature.append_array(_check_dressing(room))
 		rooms[room.name] = signature
 	return rooms
+
+
+func _check_dressing(room: PoiRoom) -> Array:
+	const DRESSING := preload("res://world/instances/bunker_room_dressing.gd")
+	var signature := []
+	var raker := preload("res://enemies/raker.tscn").instantiate()
+	var tallest: float = raker.get_node("CollisionShape").shape.height
+	raker.free()
+	_check(DRESSING.HEADROOM > tallest, "Overhead services clear a standing Raker")
+	for part in room.get_node("Visuals").get_children():
+		var title := str(part.name)
+		if not title.begins_with("Overhead") and not title.begins_with("Debris"): continue
+		var bounds: AABB = part.get_aabb()
+		signature.append([title, bounds])
+		if title.begins_with("Debris"): _check(bounds.end.y < 0.25, "Unsolid debris stays ankle high (%s)" % room.name)
+		elif title.begins_with("OverheadCable"): _check(bounds.position.y >= DRESSING.CABLE_LOW, "Loose cables stay overhead (%s)" % room.name)
+		else: _check(bounds.position.y > tallest, "Ceiling ribs and services leave headroom (%s)" % room.name)
+	return signature
 
 
 func _check_services(room: PoiRoom) -> Array:
