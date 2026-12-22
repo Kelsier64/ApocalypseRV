@@ -17,13 +17,35 @@ const SCREEN_BACK := 0.156 # Wall plate to the model's origin.
 const STATIONS := [["K7", "NE", "104.2"], ["M3", "E", "98.6"], ["D9", "SW", "101.4"]]
 
 const TERMINAL := preload("res://assets/models/dispatch_network/supervisor_terminal.glb")
-const ROOM := Vector2(9, 8)
+const ROOM := Vector2(6, 6)
 ## Origin on the wall surface. 1.5 m stands the conduits on the floor and the tube just above eye height.
 const TERMINAL_MOUNT := Vector3(0, 1.5, -ROOM.y * 0.5 + 0.24)
 const DEMAND := [["CAR BATTERY", "x1"], ["BANDAGE", "x2"]]
 const SPEECH := ["DELIVERY\nRECEIVED.", "COMMENDATION\n4812.", "NEW DEMANDS\nON FILE."]
 const PHRASE := 1.8 # Seconds each phrase stays up; the voice fills the first part.
 const VOICED := 0.8
+
+const PORT := preload("res://assets/models/dispatch_network/delivery_port.glb")
+const DOOR := preload("res://assets/models/dispatch_network/sealed_door.glb")
+const WALL := 0.264 # Room edge to the lower wall's painted face.
+const CONCRETE := 0.24 # And to the bare face above it.
+const SUPPLIES := preload("res://core/dispatch/dispatch_profile.tres")
+const BREECH := Vector3(0, 1.03, 0.46) # Middle of the port's chamber, in its own space.
+const PORT_MOUNT := Vector3(-ROOM.x * 0.5 + WALL, 0, -0.9)
+const DOOR_MOUNT := Vector3(ROOM.x * 0.5 - WALL, 0, -0.75)
+## The port's flange, in its own space.
+const PORT_TOP := Vector3(0, 1.82, 0.36)
+const ENTRY := Vector3(ROOM.x * 0.5 - CONCRETE, 2.1, 0.35) # Where the tube goes into the wall.
+## Delivery, in seconds: lever, hatch open, hatch closed, lever, launch, into the wall, light behind the door.
+const LATCH := 0.25
+const OPENED := 0.9
+const CLOSING := 1.4
+const LAUNCH := 2.5
+const FLIGHT := 3.0
+const SILENCE := 1.0
+const LIGHT_HOLD := 0.9
+const LIGHT_FADE := 0.35
+const DELIVERY_END := LAUNCH + FLIGHT + SILENCE + LIGHT_HOLD + LIGHT_FADE + 0.2
 
 var scenario := ""
 var player: CharacterBody3D
@@ -43,6 +65,18 @@ var room: PoiRoom
 var glow: OmniLight3D
 var trace: Control
 var speaking := false
+var port: Node3D
+var door: Node3D
+var run: TubeRun
+var gap: StandardMaterial3D
+var gap_energy: float
+var gap_glow: OmniLight3D
+var port_lens: StandardMaterial3D
+var delivery := -1.0 ## Seconds since the lever moved, or below zero when idle.
+var abandoned := false
+var goods := "battery"
+var placed: Node3D ## The same goods lying in the open port.
+var torch: SpotLight3D ## Stands in for the player's flashlight in the dark station.
 
 
 func _ready() -> void:
@@ -67,7 +101,9 @@ func _process(delta: float) -> void:
 func _advance(delta: float) -> void:
 	clock += delta
 	if scenario == "RV cab": _advance_cab()
-	else: _advance_room()
+	else:
+		_advance_room()
+		_advance_delivery(delta)
 
 
 func _power(on: bool) -> void:
@@ -179,8 +215,18 @@ func _setup_room(controls: PlaygroundControls) -> void:
 	glow.omni_range = 6.0
 	glow.position = Vector3(0, 0.24, 0.62)
 	device.add_child(glow)
+	_setup_delivery()
 	_power(true)
-	player = PlaygroundStage.player(self, Vector3(0, 0.05, -1.4))
+	player = PlaygroundStage.player(self, Vector3(0.2, 0.05, 0.6))
+	torch = SpotLight3D.new()
+	torch.light_color = Color("ffe9c4")
+	torch.light_energy = 5.0
+	torch.spot_range = 14.0
+	torch.spot_angle = 34.0
+	torch.shadow_enabled = true
+	torch.position = Vector3(0.18, -0.15, 0)
+	torch.visible = false
+	player.camera.add_child(torch)
 	for i in 10: await get_tree().physics_frame
 	controls.section("Supervisor terminal")
 	controls.button("Supervisor speaks", _speak)
@@ -189,12 +235,119 @@ func _setup_room(controls: PlaygroundControls) -> void:
 		_speak())
 	controls.toggle("Powered", true, _power)
 	controls.toggle("Room light", true, _room_light)
+	controls.section("Pneumatic delivery")
+	var names := PackedStringArray()
+	for recipe in SUPPLIES.demand_recipes: names.append(RecipeCatalog.find(recipe).display_name)
+	controls.choice("Goods", names, SUPPLIES.demand_recipes.find(goods), func(index: int): _load(SUPPLIES.demand_recipes[index]))
+	controls.button("Send a delivery", func(): delivery = 0.0)
+	controls.toggle("Abandoned station", false, _abandon)
 
 
 func _room_light(on: bool) -> void:
 	for light: Light3D in room.find_children("*", "Light3D", true, false): light.visible = on
 	for lamp: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
 		lamp.visible = on
+
+
+## The port, the tube around three walls and the door it ends beside.
+func _setup_delivery() -> void:
+	port = PORT.instantiate()
+	port.position = PORT_MOUNT
+	port.rotation.y = PI * 0.5
+	add_child(port)
+	port_lens = _own_material(port.get_node("PilotLens"))
+	door = DOOR.instantiate()
+	door.position = DOOR_MOUNT
+	door.rotation.y = -PI * 0.5
+	add_child(door)
+	gap = _own_material(door.get_node("GapLight"))
+	gap_energy = gap.emission_energy_multiplier
+	gap_glow = OmniLight3D.new()
+	gap_glow.light_color = gap.emission
+	gap_glow.light_specular = 0.0
+	gap_glow.omni_range = 3.0
+	# Just behind the leaf's face, so the light reaches the floor and the tube but not the front of the door.
+	gap_glow.position = Vector3(0, 0.45, 0.06)
+	door.add_child(gap_glow)
+	_solid(port, Vector3(0, 0.95, 0.36), Vector3(0.86, 1.9, 0.72))
+	_solid(door, Vector3(0, 1.28, 0.08), Vector3(1.4, 2.56, 0.16))
+	_solid(self, ENTRY + Vector3(-0.4, 0.45, 0), Vector3(0.8, 1.5, 0.6))
+	_lay_tube()
+
+
+func _lay_tube() -> void:
+	if run: run.free()
+	run = TubeRun.new()
+	add_child(run)
+	var top := room.clear_height - TubeRun.CEILING
+	var from := port.transform * PORT_TOP
+	var drop := ENTRY.x - TubeRun.BEND - 0.1
+	run.lay(PackedVector3Array([from, Vector3(from.x, top, from.z), Vector3(from.x, top, 1.8), Vector3(drop, top, 1.8),
+		Vector3(drop, top, ENTRY.z), Vector3(drop, ENTRY.y, ENTRY.z), ENTRY]),
+		["glass", "glass", "broken" if abandoned else "glass", "steel", "steel", "steel"], room.clear_height)
+	var kit := TubeRun.KIT.instantiate()
+	var collar: MeshInstance3D = kit.get_node("Collar").duplicate()
+	kit.free()
+	collar.transform = Transform3D(Basis.looking_at(Vector3.RIGHT), ENTRY)
+	run.add_child(collar)
+	_load(goods)
+
+
+func _load(recipe: String) -> void:
+	goods = recipe
+	var scene: PackedScene = load(RecipeCatalog.find(recipe).scene_path)
+	run.load_goods(scene)
+	if placed: placed.free()
+	placed = TubeRun.fit(scene)
+	placed.position = BREECH
+	placed.visible = false
+	port.add_child(placed)
+
+
+func _abandon(on: bool) -> void:
+	abandoned = on
+	delivery = -1.0
+	_lay_tube()
+	_room_light(not on)
+	_power(not on)
+	torch.visible = on
+
+
+func _solid(parent: Node3D, at: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	collision.shape = box
+	collision.position = at
+	body.add_child(collision)
+	parent.add_child(body)
+
+
+func _own_material(part: MeshInstance3D) -> StandardMaterial3D:
+	var material: StandardMaterial3D = part.get_active_material(0).duplicate()
+	part.set_surface_override_material(0, material)
+	return material
+
+
+func _advance_delivery(delta: float) -> void:
+	if delivery >= 0.0: delivery += delta
+	if delivery > DELIVERY_END: delivery = -1.0
+	var opened := smoothstep(LATCH, OPENED, delivery) - smoothstep(CLOSING, CLOSING + OPENED - LATCH, delivery)
+	var freed := smoothstep(0.0, LATCH, delivery) - smoothstep(CLOSING + OPENED - LATCH, CLOSING + OPENED, delivery)
+	port.get_node("Hatch").rotation.y = deg_to_rad(-105.0) * opened
+	port.get_node("Lever").rotation.z = PI * 0.5 * freed
+	var flight := (delivery - LAUNCH) / FLIGHT
+	# Pressure drops while the goods travel and recovers behind the wall.
+	var suction := smoothstep(LAUNCH - 0.2, LAUNCH, delivery) - smoothstep(LAUNCH + FLIGHT, LAUNCH + FLIGHT + 0.6, delivery)
+	port.get_node("Needle").rotation.z = deg_to_rad(125.0 if not tube.powered else lerpf(-55.0, 60.0 + 4.0 * sin(clock * 31.0), suction))
+	port_lens.emission_energy_multiplier = 1.0 if tube.powered and (flight < 0.0 or flight > 1.0 or int(delivery / 0.2) % 2 == 0) else 0.0
+	placed.visible = delivery > OPENED - 0.1 and delivery < LAUNCH
+	run.carry(flight * run.length if flight >= 0.0 and flight <= 1.0 else -10.0)
+	var lit := delivery - (LAUNCH + FLIGHT + SILENCE)
+	var shine := smoothstep(0.0, 0.06, lit) - smoothstep(LIGHT_HOLD, LIGHT_HOLD + LIGHT_FADE, lit)
+	gap.emission_energy_multiplier = gap_energy * 2.0 * shine
+	gap_glow.light_energy = 1.6 * shine
 
 
 func _speak() -> void:
@@ -310,7 +463,7 @@ func _capture_room(camera: Camera3D) -> void:
 		["terminal", Vector3(0.0, eye, -1.7), TERMINAL_MOUNT + Vector3(0, 0.05, 0.2), true, true, -1.0],
 		["terminal_reading", Vector3(0.0, eye, -2.1), tube_at, true, true, -1.0],
 		["terminal_speaking", Vector3(0.0, eye, -2.1), tube_at, true, true, PHRASE * 1.6],
-		["terminal_door", Vector3(0.6, eye, 3.6), TERMINAL_MOUNT, true, true, -1.0],
+		["terminal_door", Vector3(0.6, eye, 2.3), TERMINAL_MOUNT, true, true, -1.0],
 		["terminal_side", Vector3(1.35, eye, -2.3), TERMINAL_MOUNT + Vector3(0, 0.0, 0.1), true, true, -1.0],
 		["terminal_grille", Vector3(-0.35, eye, -2.6), TERMINAL_MOUNT + Vector3(0, -0.2, 0.25), true, true, -1.0],
 		["terminal_dark", Vector3(-1.5, eye, 0.6), TERMINAL_MOUNT, true, false, -1.0],
@@ -324,6 +477,7 @@ func _capture_room(camera: Camera3D) -> void:
 		_advance(0.0)
 		for i in 20: await get_tree().process_frame
 		await _save(shot[0])
+	await _capture_delivery(camera, eye)
 	# The whole announcement and the return to the status page.
 	_aim(camera, Vector3(0.0, eye, -2.0), tube_at + Vector3(0, -0.2, 0))
 	_power(true)
@@ -331,6 +485,53 @@ func _capture_room(camera: Camera3D) -> void:
 	for frame in 44:
 		await _save("speech_%02d" % frame)
 		_advance(0.15)
+
+
+func _capture_delivery(camera: Camera3D, eye: float) -> void:
+	torch.reparent(camera, false)
+	_power(true)
+	_room_light(true)
+	var glow_at := LAUNCH + FLIGHT + SILENCE + LIGHT_HOLD * 0.5
+	# name, eye position, target, seconds into the delivery, abandoned, goods
+	for shot: Array in [
+		["port", Vector3(-0.7, eye, -0.5), PORT_MOUNT + Vector3(0.4, 1.15, 0), -1.0, false],
+		["port_open", Vector3(-0.6, eye, -1.5), PORT_MOUNT + Vector3(0.5, 1.05, 0), (OPENED + CLOSING) * 0.5, false, "battery"],
+		["port_gasoline", Vector3(-0.6, eye, -1.5), PORT_MOUNT + Vector3(0.5, 1.05, 0), (OPENED + CLOSING) * 0.5, false, "gasoline"],
+		["tube_west", Vector3(1.0, eye, -0.9), Vector3(-2.3, 2.3, 0.3), LAUNCH + 0.15, false],
+		["tube_battery", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), LAUNCH + FLIGHT * 0.53, false, "battery"],
+		["tube_gasoline", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), LAUNCH + FLIGHT * 0.53, false, "gasoline"],
+		["tube_bandage", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), LAUNCH + FLIGHT * 0.53, false, "bandage"],
+		["tube_repair_kit", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), LAUNCH + FLIGHT * 0.53, false, "engine_repair_kit"],
+		["door", Vector3(-0.6, eye, -0.3), Vector3(2.7, 1.6, -0.2), -1.0, false],
+		["door_plate", Vector3(1.3, eye, -0.75), DOOR_MOUNT + Vector3(0, 1.5, 0), -1.0, false],
+		["door_lit", Vector3(-0.6, eye, -0.3), Vector3(2.7, 1.6, -0.2), glow_at, false],
+		["room_corner", Vector3(2.0, eye, 2.1), Vector3(-1.4, 1.7, -1.4), -1.0, false],
+		["room_entry", Vector3(0.0, eye, 2.5), Vector3(0.0, 1.6, -1.0), -1.0, false],
+		["abandoned_tube", Vector3(0.5, eye, 0.1), Vector3(0.0, 2.95, 1.8), -1.0, true],
+		["abandoned_door", Vector3(-0.6, eye, 0.3), Vector3(2.7, 1.5, -0.2), -1.0, true],
+	]:
+		if shot[4] != abandoned: _abandon(shot[4])
+		if shot.size() > 5 and shot[5] != goods: _load(shot[5])
+		_aim(camera, shot[1], shot[2])
+		delivery = shot[3]
+		_advance(0.0)
+		for i in 20: await get_tree().process_frame
+		await _save(shot[0])
+	_abandon(false)
+	_load("battery")
+	# The whole delivery, with the eye following the goods and then resting on the door.
+	delivery = 0.0
+	var look := PORT_MOUNT + Vector3(0.5, 1.2, 0)
+	var frame := 0
+	while delivery >= 0.0:
+		var target := look
+		if delivery > LAUNCH: target = run.at(clampf((delivery - LAUNCH) / FLIGHT, 0.0, 1.0) * run.length).origin
+		if delivery > LAUNCH + FLIGHT: target = Vector3(2.7, 1.6, -0.3)
+		look = look.lerp(target, 0.35)
+		_aim(camera, Vector3(0.2, eye, -0.5), look)
+		await _save("delivery_%03d" % frame)
+		frame += 1
+		_advance(0.1)
 
 
 ## Both points are in the space the camera sits in: the chassis or this scene.

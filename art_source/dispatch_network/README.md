@@ -1,6 +1,6 @@
 # Dispatch network devices
 
-Sources for the supervisor's wartime hardware. Every device uses the finishes in `kit.py`: dark worn steel shared with the [cab dispatch speaker](../../equipment/dispatch_speaker.tscn), black rubber, bakelite controls, an amber lamp and blank plates. Models and textures carry no readable text.
+Sources for the supervisor's wartime hardware. Every device uses the finishes in `kit.py`: dark worn steel shared with the [cab dispatch speaker](../../equipment/dispatch_speaker.tscn), black rubber, bakelite controls, an amber lamp and blank plates. Apart from the sealed door's `NO ENTRY` plate, models and textures carry no readable text.
 
 Run from the repository root with Blender 5.2:
 
@@ -12,8 +12,22 @@ blender --background --factory-startup --python-exit-code 1 --python art_source/
 blender --background --factory-startup .godot/art-work/dispatch_network/supervisor_terminal.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 0.96 0.339 2.216 --ground -1.5 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_terminal --strict
 ```
 
+The delivery port, tube kit and sealed door follow the same pattern:
+
+```console
+uv run art_source/dispatch_network/no_entry.py
+blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/delivery_port.py
+blender --background --factory-startup .godot/art-work/dispatch_network/delivery_port.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 0.86 0.98 2.03 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_port --strict
+blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/pneumatic_tube.py
+blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/sealed_door.py
+blender --background --factory-startup .godot/art-work/dispatch_network/sealed_door.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 1.40 0.18 2.56 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_door --strict
+```
+
+The tube kit has no strict audit: its loose pieces share one origin, so the ground and contact checks do not apply. Review it in the playground.
+
+- `no_entry.py` engraves the door's plate, colour and normal map. It is the only readable text in the set.
 - `steel.py` grows the seamless [steel sheet](../../assets/materials/dispatch_network/steel.jpg) from the speaker's housing texture. Run it only to change the sheet.
-- `kit.py` holds the shapes, finishes, export and the parts every device repeats: visor, glass, lamp, key, fuses, louvres and plate. The `.blend` it writes is a review file. The GLB leaves out the steel image, and its import settings map `Network steel` to the shared [steel.tres](../../assets/materials/dispatch_network/steel.tres). Copy that `_subresources` entry to the `.import` file of each new device.
+- `kit.py` holds the shapes, finishes, export and the parts every device repeats: visor, glass, lamp, key, fuses, louvres and plate. The `.blend` it writes is a review file. The GLB leaves out the steel image, and its import settings map `Network steel` to the shared [steel.tres](../../assets/materials/dispatch_network/steel.tres), `Entry plate` to `no_entry.tres` and `Tube glass` to `tube_glass.tres`. Copy that `_subresources` entry to the `.import` file of each new device.
 - Blender's -Y becomes Godot's +Z, the side the player reads.
 
 Node names, sizes and mounting are in the [dispatch system file](../../docs/systems/dispatch.md#device-models).

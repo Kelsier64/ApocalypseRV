@@ -11,7 +11,8 @@ import bpy
 from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
-STEEL_IMAGE = ROOT / "assets/materials/dispatch_network/steel.jpg"
+IMAGES = {name: ROOT / "assets/materials/dispatch_network" / file for name, file in (
+    ("Network steel", "steel.jpg"), ("Entry plate", "no_entry.png"))}
 SHEET = 0.84  # Metres covered by one repeat of the steel sheet, as on the cab speaker.
 
 # name: (colour, roughness, metallic, glow colour or None)
@@ -24,6 +25,9 @@ FINISHES = {
     "Cable rubber": ((0.017, 0.016, 0.015), 0.82, 0.0, None),
     "Pilot lens": ((0.10, 0.034, 0.004), 0.22, 0.0, (0.95, 0.40, 0.04)),
     "Phosphor glass": ((0.010, 0.022, 0.016), 0.16, 0.0, None),
+    "Tube glass": ((0.16, 0.21, 0.18), 0.12, 0.0, None),
+    "Entry plate": ((0.2, 0.2, 0.2), 0.55, 0.4, None),
+    "Gap light": ((0.02, 0.02, 0.02), 0.6, 0.0, (0.62, 0.028, 0.012)),
 }
 
 
@@ -40,9 +44,9 @@ def finish(name):
     if glow:
         shader.inputs["Emission Color"].default_value = (*glow, 1)
         shader.inputs["Emission Strength"].default_value = 1
-    if name == "Network steel":
+    if name in IMAGES:
         texture = result.node_tree.nodes.new("ShaderNodeTexImage")
-        texture.image = bpy.data.images.load(str(STEEL_IMAGE))
+        texture.image = bpy.data.images.load(str(IMAGES[name]))
         result.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
     return result
 
@@ -277,8 +281,21 @@ def repeat_button(x, z, face, k=1.0):
     return part.build()
 
 
+TUBE = 0.25  # Outer radius of the pneumatic tube.
+
+
+def flange(part, at, axis, bolts=12):
+    """Bolted joint ring of the pneumatic tube, 4 cm thick and centred on `at`."""
+    at, axis = Vector(at), Vector(axis).normalized()
+    part.turned(at - axis * 0.020, axis, [(0, 0.292), (0.004, 0.297), (0.017, 0.297), (0.018, 0.286), (0.022, 0.286), (0.023, 0.297),
+                                          (0.036, 0.297), (0.040, 0.292)],
+                ["Worn edge", "Network steel", "Dark fitting", "Dark fitting", "Dark fitting", "Network steel", "Worn edge"], 32, (True, True))
+    for seat in circle(at, axis, 0.274, bolts):
+        part.turned(seat - axis * 0.031, axis, [(0, 0.0095), (0.062, 0.0095)], "Screw steel", 6)
+
+
 def save(name):
-    """Write the editable file for review and the runtime GLB without the shared steel image."""
+    """Write the editable file for review and the runtime GLB without the shared images."""
     work = ROOT / ".godot/art-work/dispatch_network"
     work.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(work / f"{name}.blend"))
