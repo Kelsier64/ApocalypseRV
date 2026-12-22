@@ -935,7 +935,7 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_key(KEY_R)
 	check(antenna.enabled, "Keyboard can restart the paired receiver")
 
-## A station's voice needs exact tuning and yields to the supervisor.
+## A station's voice needs exact tuning and stops for the supervisor.
 func _station_radio(tablet: SurveyTablet) -> void:
 	var network := DispatchNetwork.new()
 	network._field = WorldField.new(42)
@@ -950,7 +950,6 @@ func _station_radio(tablet: SurveyTablet) -> void:
 	var monitor := tablet.monitor
 	var frame := {"heard": online, "quality": 1.0, "locked": true, "tone": 0}
 	monitor.tune(frame, network, false)
-	monitor._process(1.0) # The stage's own speaker may have been talking.
 	var clear := monitor.voice.volume_db
 	check(monitor.voice.playing and monitor.voice.bus == SurveyMonitor.BUS and AudioServer.get_bus_index(SurveyMonitor.BUS) > 0, "A tuned station speaks through its own filter")
 	check(monitor.tone.volume_db < monitor.hiss.volume_db, "The voice replaces the tuning tone")
@@ -959,10 +958,9 @@ func _station_radio(tablet: SurveyTablet) -> void:
 	check(monitor.voice.volume_db < clear - 40.0, "Poor tuning buries the voice")
 	frame.quality = 1.0
 	monitor.tune(frame, network, true)
-	monitor._process(1.0)
-	check(is_equal_approx(monitor.voice.volume_db, clear + SurveyMonitor.DUCK_DB), "The supervisor talks over the tablet")
+	check(not monitor.voice.playing and not monitor.playing() and not monitor.tone.playing, "The station stops while the supervisor speaks")
 	monitor.tune(frame, network, false)
-	monitor._process(1.0)
+	check(monitor.voice.playing and monitor.voice.get_playback_position() < 0.1, "The station starts over after the supervisor")
 	frame.heard = dead
 	monitor.tune(frame, network, false)
 	check(not monitor.voice.playing and monitor.tone.playing, "A dead station has only its beacon tone")
@@ -994,6 +992,8 @@ func _survey_kit(stage: Node) -> void:
 	var antenna := stage.rv.get_node("SurveyAntenna") as SurveyAntenna
 	check(tablet != null and antenna.roof_mounted() and not stage.driver.held_item_node, "Open starts hands-free with a dash display and roof receiver")
 	if not tablet: return
+	# The supervisor's random broadcasts would silence the tablet mid-check.
+	stage.rv.get_node("DispatchSpeaker").set_enabled(false)
 	var cockpit: Node3D = stage.driver.seated_in
 	var eye: Vector3 = cockpit.seat_camera.global_position
 	check(tablet.is_fixed and tablet.mount_support == cockpit and cockpit.to_local(tablet.global_position).x > 0 and tablet.global_basis.z.dot(tablet.global_position.direction_to(eye)) > 0.8, "The tablet faces the driver on the right of the cluster")

@@ -1,13 +1,11 @@
 class_name SurveyMonitor
 extends Node3D
 ## What a survey tablet plays while its Audio is on: static and a tuning tone, or the programme of a
-## relay station on the air. The supervisor never comes through here; its cab speaker ducks this.
+## relay station on the air. The supervisor never comes through here, and this stays quiet while it speaks.
 
 const BUS := &"Station"
 const PITCH := 0.86 ## With the bus filters, tells a station from the supervisor, who shares its words.
 const VOICE_DB := -4.0
-const DUCK_DB := -16.0
-const DUCK_RATE := 60.0
 const REST := 4.0 ## Dead air between two readings of a programme.
 const AUDIBLE := Vector2(0.35, 0.9) ## Reception quality over which a voice comes out of the static.
 const CAPTIONED := 0.6
@@ -16,8 +14,7 @@ var tone: AudioStreamPlayer3D
 var hiss: AudioStreamPlayer3D
 var voice: AudioStreamPlayer3D
 var station := "" ## Relay station being heard, or empty.
-var ducked := false
-var _duck := 0.0
+var held := false ## Quiet because the supervisor is speaking.
 var _programme := "" ## Lines the voice stream was made from.
 var _lines: Array = []
 var _length := 0.0
@@ -35,19 +32,23 @@ func tune(frame: Dictionary, network: DispatchNetwork, supervisor_speaking: bool
 		hiss = _player(_loop(true), &"Voice")
 		voice = _player(null, BUS)
 		voice.pitch_scale = PITCH
-	ducked = supervisor_speaking
+	if supervisor_speaking:
+		silence()
+		held = true
+		return
 	var heard: String = frame.heard
 	station = heard if network != null and not heard.is_empty() and network.broadcasting(heard) else ""
 	if station.is_empty(): _stop_voice()
 	else: _load(SupervisorVoice.station_report(network, station))
 	if not hiss.playing:
-		_duck = DUCK_DB if ducked else 0.0
 		tone.play()
 		hiss.play()
+	held = false
 	_mix(frame)
 
 
 func silence() -> void:
+	held = false
 	if tone == null: return
 	tone.stop()
 	hiss.stop()
@@ -62,23 +63,14 @@ func _mix(frame: Dictionary) -> void:
 	_level(tone, linear_to_db(maxf(0.00001, quality * 0.055 * (1.0 - words))))
 	_level(hiss, linear_to_db(0.002 if frame.locked and station.is_empty() else 0.08 * (1.0 - quality) + 0.01))
 	_level(voice, VOICE_DB + linear_to_db(maxf(0.00001, words)))
-	_show(_line() if quality >= CAPTIONED and not ducked else "")
-
-
-func _process(delta: float) -> void:
-	if not playing(): return
-	var target := DUCK_DB if ducked else 0.0
-	if _duck == target: return
-	var next := move_toward(_duck, target, DUCK_RATE * delta)
-	for player: AudioStreamPlayer3D in [tone, hiss, voice]: SoundAttenuation.set_level_db(player, player.volume_db + next - _duck, 0.0)
-	_duck = next
+	_show(_line() if quality >= CAPTIONED else "")
 
 
 func _level(player: AudioStreamPlayer3D, db: float) -> void:
-	SoundAttenuation.set_level_db(player, db + _duck, 0.0)
+	SoundAttenuation.set_level_db(player, db, 0.0)
 
 
-## The programme repeats on its own clock, so tuning in lands anywhere in it.
+## The programme repeats on its own clock, so tuning in lands anywhere in it. After the supervisor it starts over.
 func _load(lines: PackedStringArray) -> void:
 	var programme := "\n".join(lines)
 	if programme != _programme:
@@ -95,7 +87,7 @@ func _load(lines: PackedStringArray) -> void:
 		_programme = programme
 		_lines = speech.lines
 		_length = clip.loop_end / float(clip.mix_rate)
-	if not voice.playing: voice.play(fposmod(Time.get_ticks_msec() / 1000.0 * PITCH + absi(station.hash()) % 100, _length))
+	if not voice.playing: voice.play(0.0 if held else fposmod(Time.get_ticks_msec() / 1000.0 * PITCH + absi(station.hash()) % 100, _length))
 
 
 func _stop_voice() -> void:
