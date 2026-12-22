@@ -81,7 +81,7 @@ func _ready() -> void:
 	controls.button("Strike", _set_final.bind(INF))
 	controls.button("1 minute to the final strike", _set_final.bind(61.0))
 	controls.button("Final strike", _set_final.bind(0.0))
-	controls.button("Send a round now", func() -> void: if network.strikes.stage == StrikeControl.Stage.SIREN: network.strikes.launch(player, false))
+	controls.button("Send a round now", func() -> void: if network.strikes.stage == StrikeControl.Stage.SIREN: network.strikes._next = minf(network.strikes._next, network.strikes.warning()))
 	controls.readout("Next hit", func() -> String: return "%.0f s" % (network.strikes.flight if network.strikes.stage == StrikeControl.Stage.INCOMING else network.strikes._next) if network.strikes.stage != StrikeControl.Stage.OFF else "none")
 	if not await Wait.until(get_tree(), func() -> bool: return network.dispatch != null and not network.list.is_empty(), 60000, true):
 		push_error("FAIL: the dispatch network never listed a station")

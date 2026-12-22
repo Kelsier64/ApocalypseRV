@@ -130,8 +130,9 @@ func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, d
 	_next -= delta
 	var lead := _along(rules.strike_lead)
 	if dead: _siren.stop()
-	else: _alarm(delta, _next if _grace <= 0.0 and network.strike_seconds() > lead else INF, indoors(player) == null)
-	if dead or _grace > 0.0: _next = maxf(_next, lead)
+	# No acceleration towards a round the final strike would replace.
+	else: _alarm(delta, _next if network.strike_seconds() > _next else INF, indoors(player) == null)
+	if dead or _grace > 0.0: _next = maxf(_next, _grace + lead) # Lock after the grace, yet accelerate towards it in full.
 	elif _next <= lead and network.strike_seconds() > lead: launch(player, false)
 
 
@@ -143,7 +144,7 @@ func _alarm(delta: float, left: float, outdoors := false) -> void:
 	var rules := DispatchNetwork.rules()
 	var base := _along(rules.strike_beat)
 	if _approach == null: _compose(base)
-	var until_run := left - _whistle - (PEAK_PAIRS + rules.strike_rest) * rules.strike_top_gap - _run_up
+	var until_run := left - warning()
 	if until_run <= 0.0:
 		_siren.volume_db = lerpf(STEADY_DB, LOUD_DB, minf(-until_run / _run_up, 1.0)) + 5.0 * clampf(LAST_CALL + 1.0 - left, 0.0, 1.0)
 		var clip := _cut if outdoors else _approach
@@ -161,6 +162,13 @@ func _alarm(delta: float, left: float, outdoors := false) -> void:
 	_siren.stream = SIREN
 	_siren.volume_db = STEADY_DB
 	_siren.play()
+
+
+## Seconds from the first accelerating pair to the hit.
+func warning() -> float:
+	var rules := DispatchNetwork.rules()
+	if _approach == null: _compose(_along(rules.strike_beat))
+	return _whistle + (PEAK_PAIRS + rules.strike_rest) * rules.strike_top_gap + _run_up
 
 
 ## Joined to the sample, because frame timing would shake pairs this close together.
