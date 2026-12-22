@@ -22,8 +22,8 @@ const DAY := 86400.0
 @export_range(0.0, 1.0) var online_share := 0.5
 ## Share of abandoned stations the supervisor still lists as online.
 @export_range(0.0, 1.0) var stale_share := 0.25
-## Recipe ids of the supplies a station may ask for.
-@export var demand_recipes := PackedStringArray(["gasoline", "battery", "wheel", "engine_repair_kit",
+## Recipe ids of the supplies a station may ask for. Each must fit the 0.5 m delivery tube, so no wheels.
+@export var demand_recipes := PackedStringArray(["gasoline", "battery", "engine_repair_kit",
 	"flashlight", "road_flare", "pistol_ammo", "bandage", "duct_tape", "tire_patch_kit"])
 ## Items a battery socket accepts to bring an abandoned station online.
 @export var power_items := PackedStringArray(["Battery", "Large Capacity Battery"])
