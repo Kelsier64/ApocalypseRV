@@ -9,6 +9,8 @@ var exterior_plan: Dictionary = {}
 var _configured := false
 var _tower: AntennaTower
 var _online := true
+var _reported := false
+var _apron: RelayApron
 var _code := ""
 
 func _ready() -> void:
@@ -40,10 +42,17 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 	if not include_visuals: return
 	_publish_visuals(plan, _prepare_visuals(plan, _box_arrays()))
 
-## The relay station's state shows on the roof.
+## The relay station's state shows on the roof and at the door.
 func set_online(on: bool) -> void:
 	_online = on
+	_reported = true
 	if _tower: _tower.online = on
+	if is_instance_valid(_apron): _apron.set_powered(on)
+
+## The apron starts in its seeded state until the network reports a newer one.
+func attach_apron(apron: RelayApron) -> void:
+	_apron = apron
+	if _reported: _apron.set_powered(_online)
 
 ## The network paints its own code on the wall.
 func set_code(code: String) -> void:

@@ -91,12 +91,20 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 		while result.is_empty(): await _pause()
 	RoadSpawns.build_static(self, road_spawns)
 	OpenRoadside.build(self, planned.roadside)
+	var shelters := {}
 	for site in sites:
 		var sliced: bool = gradual and site.plan.definition.exterior == PoiDefinition.Exterior.RELAY
 		var building := _build_site(site, spawner, not sliced)
+		if building is ModularMegashelter: shelters[site.id] = building
 		if sliced and building != null:
 			var job := _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Relay facade")
 			await building.build_visuals_gradual(self, job)
+		if gradual and slice_exhausted(): await _pause()
+	for apron: Dictionary in planned.aprons:
+		var paving := RelayApron.build(apron.grounds, apron.slabs, not apron.abandoned)
+		add_child(paving)
+		var shelter: ModularMegashelter = shelters.get(apron.grounds.site.id)
+		if shelter != null: shelter.attach_apron(paving)
 		if gradual and slice_exhausted(): await _pause()
 	FeatureBuilder.build_tile(self, planned.features)
 	if gradual and slice_exhausted(): await _pause()
@@ -135,7 +143,7 @@ static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 		var home := world.tiles.at(site.building.origin, world.profile) == cell
 		if not home and cell not in world.tiles.covering(site.bounds.grow(5.0), world.profile): continue
 		if site.plan.definition.exterior == PoiDefinition.Exterior.RELAY:
-			site.exterior_plan = MegashelterPlan.generate(site.seed)
+			site.exterior_plan = world.grounds(site.plan).plan
 		if home: owned.append(site)
 		else: neighbours.append(site)
 	var result := _sample_ground(world, bounds, owned)
@@ -144,6 +152,12 @@ static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 	var brush: Array[Transform3D] = []
 	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid, brush)
 	result.brush = brush
+	result.aprons = []
+	for site in owned:
+		if site.plan.definition.exterior != PoiDefinition.Exterior.RELAY: continue
+		var abandoned := world.relay_abandoned(site.id)
+		result.aprons.append({"grounds": world.grounds(site.plan), "abandoned": abandoned,
+			"slabs": RelayApron.prepare(world.grounds(site.plan), abandoned)})
 	for neighbour in world.tiles.neighbours(cell): world.trees(neighbour)
 	var spans: Array[AABB] = []
 	result.water = _water(result.grid, spans)

@@ -59,6 +59,16 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	if building == null: return
 	var station: RelayStation = manager.interior.station
 	var room := station.room
+	var field := WorldField.new(SEED)
+	var relay: Dictionary = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", 0, 30)
+	var grounds := field.grounds(relay.plan)
+	var apron := RelayApron.build(grounds, RelayApron.prepare(grounds, true), true)
+	arena.add_child(apron)
+	building.attach_apron(apron)
+	network.register_building(building, id)
+	quota.delivered.connect(network._delivered)
+	var lamp: Light3D = apron.get_node("DoorLamp")
+	check.call(not lamp.visible, "An abandoned station's door is dark")
 	check.call(is_equal_approx(quota.deadline - deadline, PROFILE.stale_extension_hours * DispatchProfile.HOUR), "Walking into a wrongly listed station extends the quota once")
 	check.call(room.abandoned and not room.charged and _lit(manager.interior) == 0, "An abandoned station has no working lamp and an empty socket")
 	var inside: Vector3 = room.global_transform * Vector3(0, 1, 0)
@@ -76,6 +86,9 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	while Engine.get_physics_frames() < limit and _lit(manager.interior) < normal: await tree.physics_frame
 	check.call(room.awake == 1.0 and _lit(manager.interior) == normal, "The machine wakes, then every working lamp in the building returns")
 	check.call(network.online(id) and room.shelters(inside), "The repaired station is online and its dispatch room is safe")
+	check.call(lamp.visible, "Repairing a station lights its door")
+	quota.delivered.disconnect(network._delivered)
+	apron.free()
 	await manager.leave()
 	building.queue_free()
 	building = await _enter(arena, manager, player, id, check)

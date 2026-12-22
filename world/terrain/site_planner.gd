@@ -17,6 +17,7 @@ var _roads: Dictionary[Vector2i, Array] = {}
 var _resolved: Dictionary[Vector2i, RegionalRoads] = {}
 var _tiles: Dictionary[Vector2i, Array] = {}
 var _relays: Dictionary[Vector2i, SitePlan] = {}
+var _grounds: Dictionary[String, RelayGrounds] = {}
 var peak_reads := 0
 var peak_ring := 0
 
@@ -33,6 +34,17 @@ func reuse(other: SitePlanner) -> void:
 			if layer[0].has(key): continue
 			if layer[0].size() >= LIMIT: layer[0].erase(layer[0].keys()[0])
 			layer[0][key] = layer[1][key]
+	# Growing a building takes tens of milliseconds. Workers hand theirs over.
+	for id in other._grounds:
+		if not _grounds.has(id): _keep_grounds(id, other._grounds[id])
+
+func grounds(site: SitePlan) -> RelayGrounds:
+	if not _grounds.has(site.id): _keep_grounds(site.id, RelayGrounds.new(site))
+	return _grounds[site.id]
+
+func _keep_grounds(id: String, value: RelayGrounds) -> void:
+	if _grounds.size() >= 8: _grounds.erase(_grounds.keys()[0])
+	_grounds[id] = value
 
 func _rng(identity: String, domain: String) -> RandomNumberGenerator:
 	return SitePlan.random_for(regions.world_seed, identity, domain, VERSIONS[domain])

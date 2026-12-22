@@ -37,7 +37,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 
 - The ground floor of every relay shelter has one dispatch room beside the hall. The space behind its sealed door stays empty in the layout, and the stairs door is never put in this room.
 - Aim at the port to deliver the held supply, at the battery socket to fit a battery, and at the terminal to hear the message again. The port takes only what the station asks for. A fitted battery is locked for good.
-- A battery wakes the machine wall in about 4 s, stops the beacon, then lights the other rooms one after another, `ROOM_DELAY` apart. The roof lamps come on at once. Bunker power changes on the next visit.
+- A battery wakes the machine wall in about 4 s, stops the beacon, then lights the other rooms one after another, `ROOM_DELAY` apart. The roof lamps and the [door lamp](world.md#relay-surroundings) come on at once. Bunker power changes on the next visit.
 - Commendations count from 4812.
 - Shadow figures never appear in an online dispatch room. The relays hold for a second when the player walks in. The player's tube beats faster with lost health, and each death adds a flat line.
 - The RV screen lists code, bearing and frequency, with the quota above. Its glass opens a full-screen page with every demand; its key has the supervisor read the quota and the list. It needs RV power. The quota reads `STANDBY` until the RV leaves the station.

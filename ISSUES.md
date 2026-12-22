@@ -45,6 +45,7 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Symptom.** Godot reports three edge errors during navigation region synchronization. Both navigation layers become ready and the checkpoint, off-road and open world tests pass.
 - **Reproduction.** On Windows with Godot 4.7.2 at `408ce4cd`, run `uv run scripts/test.py --test-filter test_open_checkpoint.gd`. Check the log when the seed-42 world loads the negative-X site. To isolate the geometry, include `Vector2i(-3, 0)` in the tile loop in [the biome navigation test](tests/test_open_biomes.gd) and run that test.
 - **Tried.** Baked the nine tiles from (-4, 0) to (-2, 2) individually with actors disabled and counted polygons sharing each pair of vertex indices. Only the giant mesh at (-3, 0) had edges with more than two owners. Two of the three edges meet near (-367.71, 3.00, 0.00). The regular mesh had no such edges.
+- **Also at the relay `region:1,-2:slot:relay`.** At `574d6f67`, open `res://tests/playgrounds/megashelter_world_playground.tscn` with `-- --world-seed=42 --relay=1`. One edge error appears while the site loads. The two nearby seed-42 relays checked, `--relay=0` and `--relay=4`, report none.
 - **Unknown.** Which source geometry produces the overlap and whether it changes a Slender Speaker's path across the tile.
 
 ## Intermittent Jolt Job Limit Warning During Item Persistence

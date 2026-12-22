@@ -56,6 +56,7 @@
 | 教學基地 | 階段四的建築美術 |
 | 公路隨機生成 | 手動輪驅穿越新分布、追擊、玩家拾取、車撞油桶爆炸 |
 | 巨型避難所 | 完整自由遊玩與最終美術 |
+| 被野地吞沒的中繼站 | 在[巨型避難所正式世界試玩場](../../tests/playgrounds/megashelter_world_playground.tscn)用種子 42，分別加 `--relay=0`（廢棄）、`--relay=4`（在線）與 `--relay=1`（沙地，在線）。開 RV 進出並在門前掉頭，確認車道看得出來、不覺得擠；下車繞大樓一圈，看植物的密度、沙堆的高度、穿進牆面的枝葉與夜裡的門燈。 |
 | [Orbit 大型加油站](../../tests/playgrounds/production_gas_station_playground.tscn) | 實際開 RV 在加油島間停靠，從早餐吧經調度窗口走到後場，評估貨架可讀性與搬運距離。 |
 | [Mile End 廢棄小站](../../tests/playgrounds/mile_end_playground.tscn) | 開 RV 停靠、徒步搜店再搬油回車，確認油桶人露出的位置與時機。預設種子 25 可遇敵。 |
 | [建築 kit](../../tests/playgrounds/building_kit_playground.tscn) | 走過參考建築的三個情境：冷灰材質是否符合想要的調性、牆面貼圖重複是否明顯、門窗框與窗台的比例、破窗與完整玻璃的觀感、戶外樓梯上下的手感、從側面能不能走進樓梯、欄杆會不會卡人，以及素模下量體是否清楚 |

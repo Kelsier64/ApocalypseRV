@@ -16,7 +16,7 @@ static func sample(field: WorldField, cell: Vector2i) -> Vector2:
 		if road.crossing >= OpenRoad.Crossing.CULVERT: height = maxf(height, road.height)
 		if height >= surface.water_height: return Vector2(height, Cover.ROAD)
 	if surface.water_height > height: return Vector2(surface.water_height, Cover.WATER)
-	var forest := not bool(surface.reserved) and field.stand(p) > 0.55
+	var forest: bool = (not surface.reserved or surface.get("overgrown", false)) and field.stand(p) > 0.55
 	return Vector2(height, Cover.WOODS if forest else Cover.GROUND)
 
 static func visible(grid: Dictionary, origin: Vector2i, target: Vector2i, eye: float) -> bool:

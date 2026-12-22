@@ -206,8 +206,14 @@ func plan(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 		var stand: Stand = candidate[7]
 		if glade(point) < 0.0: continue
 		var lattice := grid if grid != null else field._tree_grid(point)
-		if not lattice.probe(point.x, point.y) or lattice.reserved or lattice.wet or lattice.normal.y < MAX_SLOPE_COS: continue
-		var tree := _tree(point, lattice, stand, candidate[6], candidate[4] >= 0)
+		if not lattice.probe(point.x, point.y) or lattice.barred() or lattice.wet or lattice.normal.y < MAX_SLOPE_COS: continue
+		var vigor := 1.0
+		if lattice.overgrown:
+			var relay := field.grounds_near(point)
+			if relay != null:
+				if not relay.fits(point, 2.5, 4.0): continue
+				vigor = relay.vigor(point)
+		var tree := _tree(point, lattice, stand, candidate[6], candidate[4] >= 0, vigor)
 		tree.lattice = Vector2i(candidate[3], candidate[2])
 		result.append(tree)
 	return result
@@ -225,7 +231,7 @@ func _chance(biome: BiomeMap.BiomeBlend, cover: float, stand: Stand) -> float:
 func _children(biome: BiomeMap.BiomeBlend, cover: float) -> float:
 	return (3.0 * biome.amount(&"cluster") + 0.8 * edge(cover)) * (1.0 - biome.amount(&"row_alignment"))
 
-func _tree(point: Vector2, lattice: TerrainGrid, stand: Stand, draws: PackedFloat32Array, child: bool) -> Dictionary:
+func _tree(point: Vector2, lattice: TerrainGrid, stand: Stand, draws: PackedFloat32Array, child: bool, vigor := 1.0) -> Dictionary:
 	var blend := field.biomes.at(point)
 	var index := blend.pick(draws[0])
 	var biome: Biome = BiomeCatalog.biomes()[index]
@@ -238,8 +244,8 @@ func _tree(point: Vector2, lattice: TerrainGrid, stand: Stand, draws: PackedFloa
 	var kind := BiomeCatalog.mesh_kind(BiomeCatalog.species().find(species), health, variant)
 	var cover := field.stand(point)
 	var height := lerpf(species.height_range.x, species.height_range.y, draws[4]) * biome.height_scale
-	height *= lerpf(0.78, 1.12, stand.age) * (1.0 - 0.22 * edge(cover)) * (lerpf(0.6, 0.85, draws[9]) if child else 1.0)
-	var width := lerpf(species.width_range.x, species.width_range.y, draws[5])
+	height *= lerpf(0.78, 1.12, stand.age) * (1.0 - 0.22 * edge(cover)) * (lerpf(0.6, 0.85, draws[9]) if child else 1.0) * vigor
+	var width := lerpf(species.width_range.x, species.width_range.y, draws[5]) * vigor
 	var scale := Vector3(width, height, width * lerpf(0.88, 1.12, draws[6]))
 	var yaw := lerpf(-PI, PI, draws[7])
 	var lean := deg_to_rad(biome.lean_degrees) * draws[8]

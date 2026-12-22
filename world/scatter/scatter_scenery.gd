@@ -26,7 +26,106 @@ static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid, brush
 				var p := bounds.position + Vector2(column + rng.randf_range(0.08, 0.92), row + rng.randf_range(0.08, 0.92)) * step
 				_consider(field, layer, rng, mask, grid, p.x, p.y, placements, bounds)
 	_root_drifts(field, key, grid, result[&"sand_mound"])
+	for site in field.locations.touching(key):
+		if site.definition.exterior == PoiDefinition.Exterior.RELAY:
+			_overgrow(field, key, field.grounds(site), grid, mask, brush, result)
 	return result
+
+## Undergrowth crowding a relay station, whatever its biome grows elsewhere.
+## World-aligned cells own their streams, so tiles agree without overlapping.
+static func _overgrow(field: WorldField, key: Vector2i, grounds: RelayGrounds, grid: TerrainGrid,
+		mask: Dictionary, brush: Array[Transform3D], result: Dictionary) -> void:
+	const STEP := 2.4
+	const REACH := 34.0
+	var bounds := field.tiles.rect(key, field.profile)
+	var abandoned := field.relay_abandoned(grounds.site.id)
+	var lot := grounds.site.bounds
+	var area := Rect2(lot.position.x, lot.position.z, lot.size.x, lot.size.z).grow(REACH * 0.5).intersection(bounds)
+	if not area.has_area(): return
+	for row in range(floori(area.position.y / STEP), ceili(area.end.y / STEP)):
+		for col in range(floori(area.position.x / STEP), ceili(area.end.x / STEP)):
+			var rng := field.regions.rng(Vector2i(col, row), "overgrowth")
+			var p := Vector2(col + rng.randf(), row + rng.randf()) * STEP
+			if not bounds.has_point(p): continue
+			var at := grounds.local(p)
+			var wall := grounds.wall(at)
+			var paving := grounds.paving(at)
+			var roll := rng.randf()
+			var kind := rng.randf()
+			if wall < 0.5 or not grid.probe(p.x, p.y) or grid.wet: continue
+			var bare := bare_soil(field, p)
+			if paving < 0.4:
+				# Joints of the old paving. A dead station's court is half lost.
+				var share := 0.30 if abandoned else 0.05
+				share *= lerpf(0.5, 1.6, smoothstep(-9.0, 0.0, paving))
+				if roll < share:
+					var id: StringName = &"dry_tuft" if bare else &"tall_grass" if abandoned and kind < 0.45 else &"verge_weeds"
+					_put(rng, grid, p, id, result)
+				continue
+			# Sand buries a station instead, with little but dry stems on it.
+			if not grid.overgrown or roll >= (0.22 if bare else 0.85) * grounds.thicket(at): continue
+			_grow(rng, grid, p, kind, bare, mask, brush, result)
+	if abandoned:
+		_fell_log(field, grounds, grid, bounds, mask, result)
+		_screen_door(field, grounds, grid, bounds, mask, brush, result)
+
+## Growth over the right half of a dead station's door. Everything roots far
+## enough aside that the way in on the left stays open.
+static func _screen_door(field: WorldField, grounds: RelayGrounds, grid: TerrainGrid, bounds: Rect2,
+		mask: Dictionary, brush: Array[Transform3D], result: Dictionary) -> void:
+	var rng := field.regions.rng(field.tiles.at(grounds.site.building.origin, field.profile), "relay_door")
+	const ROOTS := [Vector2(2.6, 5.6), Vector2(4.3, 5.0), Vector2(5.9, 6.0), Vector2(3.5, 8.6), Vector2(6.6, 8.8),
+		Vector2(2.4, 7.6), Vector2(5.0, 9.4), Vector2(7.6, 5.2)]
+	for i in ROOTS.size():
+		var offset: Vector2 = ROOTS[i] + Vector2(rng.randf_range(-0.4, 0.4), rng.randf_range(-0.4, 0.4))
+		offset.x = maxf(offset.x, RelayGrounds.PATH_RIGHT + 1.2)
+		var p := grounds.world(grounds.door + offset)
+		var size := Vector3(rng.randf_range(2.6, 3.4), rng.randf_range(3.4, 4.8), rng.randf_range(2.6, 3.4))
+		var yaw := rng.randf_range(-PI, PI)
+		if not bounds.has_point(p) or not grid.probe(p.x, p.y): continue
+		var bare := bare_soil(field, p)
+		if i < 5 and not bare and brush.size() < TreeImpact.SHRUB_ROWS * 6:
+			_claim(mask, p.x, p.y, 0.9)
+			brush.append(Transform3D(Basis(Vector3.UP, yaw).scaled_local(size), Vector3(p.x, grid.height, p.y)))
+		else: _put(rng, grid, p, &"dry_bush" if i % 2 == 1 else &"dry_tuft" if bare else &"tall_grass", result)
+
+static func _grow(rng: RandomNumberGenerator, grid: TerrainGrid, p: Vector2, kind: float, bare: bool,
+		mask: Dictionary, brush: Array[Transform3D], result: Dictionary) -> void:
+	if bare:
+		_put(rng, grid, p, &"dry_bush" if kind < 0.35 else &"sand_mound" if kind < 0.6 else &"dry_tuft", result)
+	elif kind < 0.24 and brush.size() < TreeImpact.SHRUB_ROWS * 6 - 8 and not _blocked(mask, p.x, p.y, 0.9):
+		_claim(mask, p.x, p.y, 0.9)
+		var size := Vector3(rng.randf_range(2.6, 4.2), rng.randf_range(2.6, 4.4), rng.randf_range(2.4, 4.0))
+		brush.append(Transform3D(Basis(Vector3.UP, rng.randf_range(-PI, PI)).scaled_local(size), Vector3(p.x, grid.height, p.y)))
+	elif kind < 0.42: _put(rng, grid, p, &"sapling", result)
+	elif kind < 0.62: _put(rng, grid, p, &"dry_bush", result)
+	else: _put(rng, grid, p, &"tall_grass", result)
+
+static func _put(rng: RandomNumberGenerator, grid: TerrainGrid, p: Vector2, id: StringName, result: Dictionary) -> void:
+	for layer in ScatterCatalog.layers():
+		if layer.id != id: continue
+		var pose := _pose(layer, rng, Vector3(p.x, grid.height, p.y), grid.normal, rng.randf_range(layer.scale_min, layer.scale_max))
+		result[id].append({"pose": pose, "variant": rng.randi_range(0, layer.variants.size() - 1)})
+		return
+
+## One fallen trunk lies beside the way in, inside its own tile like every
+## solid prop. A tile seam at the door leaves only the undergrowth.
+static func _fell_log(field: WorldField, grounds: RelayGrounds, grid: TerrainGrid, bounds: Rect2,
+		mask: Dictionary, result: Dictionary) -> void:
+	var rng := field.regions.rng(field.tiles.at(grounds.site.building.origin, field.profile), "relay_log")
+	var id: StringName = &"log"
+	for layer in ScatterCatalog.layers():
+		if layer.id != id: continue
+		var size := rng.randf_range(layer.scale_min, layer.scale_max)
+		var p := grounds.world(grounds.door + Vector2(4.9, rng.randf_range(6.8, 7.6)))
+		if not bounds.grow(-layer.radius * size - SEAM).has_point(p) or not grid.probe(p.x, p.y): return
+		var along := grounds.site.right.rotated(rng.randf_range(-0.25, 0.25))
+		var box := ScatterMeshes.solid(layer.variants[0]).size
+		var side := Vector3(along.x, 0, along.y)
+		var basis := Basis(side, Vector3.UP, side.cross(Vector3.UP))
+		if box.z > box.x: basis = basis.rotated(Vector3.UP, PI * 0.5)
+		_claim(mask, p.x, p.y, layer.radius * size)
+		result[id].append({"pose": Transform3D(basis.scaled_local(Vector3.ONE * size), Vector3(p.x, grid.height, p.y)), "variant": 0})
 
 ## Reuse the mound batches. The drift remains when its tree is knocked
 ## down, like the rest of the soil. It never claims collision or an ID.
@@ -41,7 +140,7 @@ static func _root_drifts(field: WorldField, key: Vector2i, grid: TerrainGrid, pl
 		# Meet the protruding trunk even when its foot is buried and tilted.
 		var up: Vector3 = tree.pose.basis.y.normalized()
 		point += up * (tree.bury / up.y)
-		if not grid.probe(point.x, point.z) or grid.wet or grid.reserved: continue
+		if not grid.probe(point.x, point.z) or grid.wet or grid.barred(): continue
 		point.y = grid.height
 		var wind := Vector3(0.83, 0, 0.56).slide(grid.normal).normalized()
 		var basis := Basis(wind, grid.normal, wind.cross(grid.normal))
@@ -63,12 +162,14 @@ static func _plan_brush(field: WorldField, key: Vector2i, bounds: Rect2, grid: T
 			var roll := rng.randf()
 			var size := Vector3(rng.randf_range(3.0, 4.7), rng.randf_range(3.3, 4.8), rng.randf_range(2.6, 4.4))
 			var yaw := rng.randf_range(-PI, PI)
-			if not grid.probe(p.x, p.y) or grid.reserved or grid.wet or grid.normal.y < 0.82: continue
+			if not grid.probe(p.x, p.y) or grid.barred() or grid.wet or grid.normal.y < 0.82: continue
+			if grid.overgrown and not _clear_of_relay(field, p, 1.6, 1.4): continue
 			var cover := field.stands.understory(p)
 			var density := field.biomes.at(p).amount(&"understory")
 			var bank := smoothstep(0.05, 0.55, grid.bank)
 			var chance := maxf(density * lerpf(0.12, 1.0, cover), minf(1.0, bank * lerpf(0.35, 1.3, cover)))
 			if roll >= chance * field.profile.decoration_density or _blocked(mask, p.x, p.y, 0.95): continue
+			if grid.overgrown and bare_soil(field, p): continue
 			_claim(mask, p.x, p.y, 0.95)
 			var basis := Basis(Vector3.UP, yaw).scaled_local(size)
 			brush.append(Transform3D(basis, Vector3(p.x, grid.height, p.y)))
@@ -136,7 +237,7 @@ static func _consider(field: WorldField, layer: ScatterLayer, layer_rng: RandomN
 	if not grid.probe(x, z) or grid.wet: return
 	# Verge layers grow right up to the asphalt, inside the carriageway margin
 	# that every other layer treats as reserved.
-	if grid.occupied if layer.road_min < 4.0 else grid.reserved: return
+	if not grid.overgrown and (grid.occupied if layer.road_min < 4.0 else grid.reserved): return
 	var size := rng.randf_range(layer.scale_min, layer.scale_max)
 	var footprint := layer.radius * size
 	if grid.edge < layer.road_min + footprint or grid.edge > layer.road_max + 1.0: return
@@ -146,9 +247,13 @@ static func _consider(field: WorldField, layer: ScatterLayer, layer_rng: RandomN
 	if layer.solid:
 		# Solid props stay inside their own tile and clear of roads and sites.
 		if not tile.grow(-footprint - SEAM).has_point(Vector2(x, z)): return
-		if field.regions.plan(field.regions.at(Vector2(x, z))).clearance(Vector2(x, z)) < footprint + 5.0: return
-		for site in field.locations.touching(field.tiles.at(Vector3(x, 0, z), field.profile)):
-			if site.distance_to(Vector2(x, z)) < footprint + SitePlan.FLAT: return
+		if grid.overgrown:
+			if not _clear_of_relay(field, Vector2(x, z), footprint + 2.0, footprint + 1.0): return
+		else:
+			if field.regions.plan(field.regions.at(Vector2(x, z))).clearance(Vector2(x, z)) < footprint + 5.0: return
+			for site in field.locations.touching(field.tiles.at(Vector3(x, 0, z), field.profile)):
+				if site.distance_to(Vector2(x, z)) < footprint + SitePlan.FLAT: return
+	elif grid.overgrown and not _clear_of_relay(field, Vector2(x, z), footprint + 0.3, footprint + 0.5): return
 	if footprint > 0.0:
 		if _blocked(mask, x, z, footprint): return
 		_claim(mask, x, z, footprint)
@@ -163,6 +268,15 @@ static func _pose(layer: ScatterLayer, rng: RandomNumberGenerator, point: Vector
 		if axis.length() > 0.01: basis = basis.rotated(axis.normalized(), rng.randf_range(0.0, layer.tilt))
 	var stretch := Vector3(size, size * rng.randf_range(layer.height_scale.x, layer.height_scale.y), size)
 	return Transform3D(basis.scaled_local(stretch), point - up * layer.sink * size)
+
+## Loose sand and ash carry no leafy undergrowth.
+static func bare_soil(field: WorldField, p: Vector2) -> bool:
+	var soil := field.soil_at(p, field.biomes.at(p)).soil
+	return soil[EnvironmentField.Soil.SAND] + soil[EnvironmentField.Soil.ASH] > 0.4
+
+static func _clear_of_relay(field: WorldField, p: Vector2, margin: float, wall_margin: float) -> bool:
+	var grounds := field.grounds_near(p)
+	return grounds == null or grounds.fits(p, margin, wall_margin)
 
 static func _claim(mask: Dictionary, x: float, z: float, radius: float) -> void:
 	for cx in range(floori((x - radius) / MASK_CELL), floori((x + radius) / MASK_CELL) + 1):
