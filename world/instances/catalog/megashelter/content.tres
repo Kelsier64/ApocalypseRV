@@ -9,7 +9,7 @@
 [resource]
 script = ExtResource("rules")
 loot_tables = Array[ExtResource("table")]([ExtResource("rations"), ExtResource("stock")])
-excluded_groups = Array[StringName]([&"hall", &"passage", &"corridor"])
+excluded_groups = Array[StringName]([&"hall", &"passage", &"corridor", &"dispatch"])
 area_per_supply = 120.0
 area_supply_range = Vector2i(2, 4)
 guaranteed_tables = Array[ExtResource("table")]([ExtResource("rations"), ExtResource("stock")])

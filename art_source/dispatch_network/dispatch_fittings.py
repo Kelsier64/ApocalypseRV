@@ -13,7 +13,7 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import OUT, Part, rect, save  # noqa: E402
 
-HOOKS, HOOK_PITCH = 9, 0.28
+HOOKS, HOOK_PITCH = 9, 0.22
 
 
 def bow(points, radius, steps=5):

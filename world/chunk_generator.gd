@@ -91,15 +91,20 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 		while result.is_empty(): await _pause()
 	RoadSpawns.build_static(self, road_spawns)
 	OpenRoadside.build(self, planned.roadside)
+	var shelters := {}
 	for site in sites:
 		var sliced: bool = gradual and site.plan.definition.exterior == PoiDefinition.Exterior.RELAY
 		var building := _build_site(site, spawner, not sliced)
+		if building is ModularMegashelter: shelters[site.id] = building
 		if sliced and building != null:
 			var job := _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Relay facade")
 			await building.build_visuals_gradual(self, job)
 		if gradual and slice_exhausted(): await _pause()
 	for apron: Dictionary in planned.aprons:
-		add_child(RelayApron.build(apron.grounds, apron.slabs, not apron.abandoned))
+		var paving := RelayApron.build(apron.grounds, apron.slabs, not apron.abandoned)
+		add_child(paving)
+		var shelter: ModularMegashelter = shelters.get(apron.grounds.site.id)
+		if shelter != null: shelter.attach_apron(paving)
 		if gradual and slice_exhausted(): await _pause()
 	FeatureBuilder.build_tile(self, planned.features)
 	if gradual and slice_exhausted(): await _pause()

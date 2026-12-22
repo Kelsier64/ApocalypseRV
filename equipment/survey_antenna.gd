@@ -47,12 +47,15 @@ static func sources(field: WorldField, point: Vector2) -> Array:
 			for site in field.locations.plan(Vector2i(x, y)):
 				if site.access == PoiDefinition.Access.FIXED: continue
 				var pos: Vector3 = site.building.origin
-				var rng := site.rng("survey_frequency", 1)
-				# Leave room for fine tuning on both sides of every coarse step.
-				var coarse := rng.randi_range(0, SignalSurvey.BINS - 2)
-				var frequency := SignalSurvey.MIN_FREQ + coarse * SignalSurvey.COARSE + rng.randi_range(SignalSurvey.LOCK_TOLERANCE + 1, SignalSurvey.COARSE - SignalSurvey.LOCK_TOLERANCE - 1)
-				result.append({"id": site.id, "point": Vector2(pos.x, pos.z), "frequency": frequency, "site": site})
+				result.append({"id": site.id, "point": Vector2(pos.x, pos.z), "frequency": frequency_of(site), "site": site})
 	return result
+
+## The carrier every receiver and the supervisor's list agree on, in hundredths.
+static func frequency_of(site: SitePlan) -> int:
+	var rng := site.rng("survey_frequency", 1)
+	# Leave room for fine tuning on both sides of every coarse step.
+	var coarse := rng.randi_range(0, SignalSurvey.BINS - 2)
+	return SignalSurvey.MIN_FREQ + coarse * SignalSurvey.COARSE + rng.randi_range(SignalSurvey.LOCK_TOLERANCE + 1, SignalSurvey.COARSE - SignalSurvey.LOCK_TOLERANCE - 1)
 
 static func on_roof(support: Node3D, pose: Transform3D) -> bool:
 	if not is_instance_valid(support) or not support is RVStructurePanel or support.structure_kind != "roof": return false

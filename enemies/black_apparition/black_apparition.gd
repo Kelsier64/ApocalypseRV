@@ -290,6 +290,8 @@ func _find_dark_spot(camera: Camera3D) -> Vector3:
 		var sample := player_floor + view_forward.rotated(Vector3.UP, angle) * _rng.randf_range(min_distance, frustum_distance)
 		var point := _spawn_floor(space, map, sample)
 		if not point.is_finite() or not _outside_view(camera, point): continue
+		# A working dispatch room is the one place that stays safe however dim it is.
+		if get_tree().get_nodes_in_group(DispatchRoom.REFUGE).any(func(refuge: DispatchRoom) -> bool: return refuge.shelters(point)): continue
 		var distance := (point - player_floor).slide(Vector3.UP).length()
 		if distance < min_distance or distance > frustum_distance: continue
 		if phase != Phase.HIDDEN and point.distance_squared_to(global_position) < 16.0: continue

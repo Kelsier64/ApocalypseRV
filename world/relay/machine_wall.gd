@@ -1,6 +1,6 @@
 class_name MachineWall
 extends Node3D
-## The supervisor's machine wall with sample pulses and lamps, until the station's equipment drives it.
+## The supervisor's machine wall: small tubes with one pulse per dispatcher, and the relay lamps.
 ## The origin is on the floor at the wall; the terminal is a separate device hung in the bay.
 
 const KIT := preload("res://assets/models/dispatch_network/supervisor_mainframe.glb")
@@ -54,7 +54,7 @@ func restore(wrecked: bool) -> void:
 
 ## Draws the moment. `awake` runs from 0 to 1 as the relays come up; `voice` gives the loudness at a time.
 func show_at(clock: float, awake: float, speaking: bool, voice: Callable) -> void:
-	for shader: ShaderMaterial in [tubes, lamps]: shader.set_shader_parameter("clock", clock)
+	tubes.set_shader_parameter("clock", clock)
 	lamps.set_shader_parameter("awake", minf(awake * 1.3, 1.0))
 	tubes.set_shader_parameter("lit", int(awake * 25.0))
 	tubes.set_shader_parameter("speaking", speaking)
@@ -62,6 +62,16 @@ func show_at(clock: float, awake: float, speaking: bool, voice: Callable) -> voi
 	for i in 24: levels.append(voice.call(clock - VOICE_SPAN * (1.0 - i / 23.0)) if speaking else 0.0)
 	tubes.set_shader_parameter("levels", levels)
 	for glow in glows: glow.light_energy = 0.35 * awake
+
+
+## The relays' own clock, which can hold, and the player's heartbeats so far. Every death leaves
+## one more flat line, taken from the tubes that never lit.
+func show_pulse(relays: float, beats: float, fallen: int) -> void:
+	lamps.set_shader_parameter("clock", relays)
+	tubes.set_shader_parameter("pulse_at", beats)
+	var dark := DEAD
+	for i in fallen: dark &= dark - 1
+	tubes.set_shader_parameter("dead", dark)
 
 
 func _block(at: Vector3, size: Vector3, turn: float) -> StaticBody3D:

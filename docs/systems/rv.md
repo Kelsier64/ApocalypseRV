@@ -19,6 +19,7 @@ Chassis, driving, tires, engine, body structure, construction, vehicle damage an
 | Weight and center of gravity | Official simplified model. Chassis, surviving body, engine and fixed Item summed by position. Fuel, inventory, materials and battery body not counted, external torque still has limits | [Chassis](../../rv/chassis.gd), [structure limit](../../architecture.md#6-known-limitations) |
 | Crosswind | Weather wind pushes RV sideways, side tilt, gusts make steering wheel vibrate | [wind load](../../rv/wind_load.gd), [weather](../../tests/playgrounds/weather_playground.tscn) |
 | Dispatch speaker | Pre-installed network receiver on the ceiling above the co-driver, broadcasting, signal meter and local microphone reply | [equipment](../../equipment/dispatch_speaker.tscn), [playground scene](../../tests/playgrounds/dispatch_speaker_playground.tscn) |
+| Dispatch screen | Pre-installed on the left window post of both RV prefabs. Shows the quota and the nearest relay stations; see [relay stations in play](dispatch.md#relay-stations-in-play) | [equipment](../../equipment/dispatch_screen.tscn), [playground scene](../../tests/playgrounds/relay_run_playground.tscn) |
 | Lighting, sound and visuals | Official. Headlight, interior / repair lighting, engine and operation feedback, engine appearance vibration. Interior fog and roof rain shield | [lights](../../rv/vehicle_lights.gd), [audio](../../rv/vehicle_audio.gd), [cabin air](../../rv/cabin_air.gd) |
 
 ## Rules and values

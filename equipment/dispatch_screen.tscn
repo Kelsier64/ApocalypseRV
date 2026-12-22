@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://equipment/dispatch_screen.gd" id="script"]
+[ext_resource type="Resource" path="res://equipment/dispatch_screen_definition.tres" id="definition"]
+[ext_resource type="PackedScene" path="res://assets/models/dispatch_network/dispatch_screen.glb" id="model"]
+
+[sub_resource type="BoxShape3D" id="housing"]
+size = Vector3(0.597, 0.494, 0.282)
+
+[node name="DispatchScreen" type="RigidBody3D"]
+script = ExtResource("script")
+definition = ExtResource("definition")
+bottom_face = 2
+
+[node name="Model" parent="." instance=ExtResource("model")]
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, -0.015)
+shape = SubResource("housing")
+
+[node name="Voice" type="AudioStreamPlayer3D" parent="."]
+bus = &"Voice"
+volume_db = -7.0
+unit_size = 2.4
+max_db = 2.0
+max_distance = 20.0

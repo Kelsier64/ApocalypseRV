@@ -1,6 +1,6 @@
 class_name BeaconBox
 extends Node3D
-## The emergency beacon's clockwork, until the station's equipment drives it. The origin is on the wall.
+## The emergency beacon's clockwork. The origin is on the wall.
 
 const KIT := preload("res://assets/models/dispatch_network/beacon_box.glb")
 const TICK := 1.5 ## Seconds between ticks.

@@ -18,10 +18,15 @@ func run() -> void:
 	_quota_timeline()
 	_deliveries()
 	_bearing()
+	_stencils()
 	_world_runs()
 	for message in failures: push_error("FAIL: " + message)
 	if failures.is_empty(): print("PASS: relay dispatch profile, demands, quota, list and seeded delivery runs")
 	quit(int(not failures.is_empty()))
+
+func _stencils() -> void:
+	for glyph in RelayDirectory.LETTERS + "0123456789":
+		check(StationCode.GLYPHS.contains(glyph), "The wall stencil sheet holds %s" % glyph)
 
 func _known() -> PackedStringArray:
 	return RelayDirectory.known_recipes()

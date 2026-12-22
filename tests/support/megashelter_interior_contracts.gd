@@ -46,19 +46,29 @@ static func _check_layouts(profile: InteriorProfile, check: Callable) -> void:
 			if layout.is_empty(): continue
 			check.call(layout == MegashelterInteriorLayout.generate(seed_value, exterior_area, profile), label + "seed and exterior area reproduce the manifest")
 			check.call(layout.profile == "megashelter" and InteriorLayout.floor_count(layout) == 1 and layout.target_floors == 1, label + "profile has one ground floor")
-			check.call(layout.rooms.size() >= 6 and layout.rooms.size() <= 8, label + "layout stays a compact six-to-eight-module visit")
+			check.call(layout.rooms.size() >= profile.min_rooms and layout.rooms.size() <= profile.max_rooms, label + "layout stays a compact visit")
 			var entry_count := 0
 			var hall_count := 0
 			var functional_count := 0
+			var dispatch_rooms: Array[int] = []
 			for index in layout.rooms.size():
 				var definition := InteriorLayout.definition(layout, index, profile)
 				var group := str(definition.selection_group)
 				if definition.role == &"entry": entry_count += 1
 				elif group == "hall": hall_count += 1
+				elif group == "dispatch": dispatch_rooms.append(index)
 				elif group not in ["passage", "corridor", "connector"]: functional_count += 1
 				var bounds: AABB = definition.describe().bounds
 				areas[exterior_area] += bounds.size.x * bounds.size.z
 			check.call(entry_count == 1 and hall_count >= 1 and functional_count >= 3 and functional_count <= 5, label + "entry and hall serve only three-to-five functional rooms")
+			check.call(dispatch_rooms.size() == 1, label + "has exactly one dispatch room")
+			if dispatch_rooms.size() == 1:
+				var hall := InteriorLayout.definition(layout, 1, profile)
+				check.call(hall.selection_group == &"hall" and layout.links.any(func(link: Dictionary) -> bool: return link.a == 1 and link.b == dispatch_rooms[0]), label + "the dispatch room opens off the hall")
+				var reserve := MegashelterInteriorLayout.solitude(layout, dispatch_rooms[0], profile)
+				for index in layout.rooms.size():
+					if index in [1, dispatch_rooms[0]]: continue
+					check.call(not reserve.intersects(layout.rooms[index].transform * InteriorLayout.definition(layout, index, profile).describe().bounds), label + "no room lies behind the sealed door")
 			signatures[str(layout.rooms)] = true
 	check.call(areas[800.0] < areas[2600.0], "Larger exteriors select larger interior modules without many extra rooms")
 	check.call(signatures.size() >= 8, "Fixed megashelter sample produces varied room arrangements")

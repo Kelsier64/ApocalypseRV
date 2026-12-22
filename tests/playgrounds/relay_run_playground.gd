@@ -1,0 +1,183 @@
+extends Node3D
+## The whole dispatch loop in the seeded world: read the list, reach a station, repair or supply it,
+## get a new list. Starts parked at the relay nearest the opening. Moving on keeps the quota.
+const OpenSites := preload("res://tests/support/open_sites.gd")
+const Wait := preload("res://tests/support/test_wait.gd")
+const RUN := &"relay_run"
+const CAPTURES := "res://.godot/relay-run-captures/"
+
+var site: Dictionary
+var plan: Dictionary
+var network: DispatchNetwork
+var player: CharacterBody3D
+var rv: Chassis
+var building: Node3D
+
+
+func _enter_tree() -> void:
+	for path in ["StartRun", "WhiteApparitionEncounter", "BlackApparitionEncounter"]:
+		var node := get_node(path)
+		remove_child(node)
+		node.free()
+	var world_seed := 42
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="): world_seed = arg.trim_prefix("--seed=").to_int()
+	var profile: WorldProfile = $WorldGenerator.profile
+	var field := WorldField.new(world_seed, profile)
+	var id: String = Engine.get_meta(RUN).station if Engine.has_meta(RUN) else RelayDirectory.tutorial_id(field, DispatchNetwork.rules())
+	var at: Vector2 = RelayDirectory.station(field, id).point
+	site = OpenSites.find(field, func(found: Dictionary) -> bool: return found.id == id, 3, ChunkLayout.new().at(Vector3(at.x, 0, at.y), profile))
+	plan = site.get("exterior_plan", MegashelterPlan.generate(int(site.seed)))
+	$WorldGenerator.world_seed = world_seed
+	$Player.transform = site.building * Transform3D(Basis.IDENTITY, plan.access_point + Vector3(7, 0.5, 9))
+	$NewRv.transform = site.building * Transform3D(Basis.IDENTITY, Vector3(plan.access_point.x, 1.8, plan.depth * 0.5 + 19.0))
+	$WorldGenerator.restore_keys.assign(ChunkLayout.new().covering(site.bounds.expand($Player.position), profile, 1))
+
+
+func _ready() -> void:
+	get_window().title = "ApocalypseRV - Relay Run"
+	player = $Player
+	rv = $NewRv/Chassis
+	network = $DispatchNetwork
+	$WorldClock.weather_running = false
+	$WorldClock.set_time(1, 14)
+	$WorldClock.weather.set_weather(Vector3.ZERO, true)
+	var controls := PlaygroundControls.new()
+	add_child(controls)
+	controls.note("Read the dispatch screen in the RV, enter the shelter and find the dispatch room. Hold the demanded item at the port, or a battery at the socket of a dark station.")
+	controls.readout("This station", func() -> String: return "%s  %s" % [network.code(site.id), "supplied" if network.completed(site.id) else _demand()])
+	controls.readout("Quota", network.quota_text)
+	controls.button("Give what this station needs", _give)
+	controls.section("Drive on")
+	controls.note("Parks at the station on the list. The quota and finished stations are kept.")
+	for i in DispatchNetwork.rules().list_size: controls.button("Station %d on the list" % (i + 1), _go.bind(i, controls))
+	controls.section("Quota")
+	controls.button("5 minutes left", _set_remaining.bind(300.0))
+	controls.button("Overdue", _set_remaining.bind(0.0))
+	controls.button("Strike", func() -> void: _set_remaining(-DispatchNetwork.rules().warning_hours * DispatchProfile.HOUR))
+	if not await Wait.until(get_tree(), func() -> bool: return network.dispatch != null and not network.list.is_empty(), 60000, true):
+		push_error("FAIL: the dispatch network never listed a station")
+		get_tree().quit(1)
+		return
+	_continue()
+	player.inventory.add_item(ItemNames.FLASHLIGHT, false, "res://props/flashlight.tscn", {"flashlight": {"charge": Flashlight.FULL_CHARGE, "on": false}})
+	player.refresh_inventory()
+	print("RELAY_RUN_READY ", site.id, " ", network.code(site.id), " ", _demand())
+	if "--capture" in OS.get_cmdline_user_args(): await _walk()
+
+
+func _demand() -> String:
+	var need := network.need(site.id)
+	if need.is_empty(): return "nothing"
+	return "needs a battery" if need.power else "needs %s x%d" % [need.item, need.count]
+
+
+## Picks up the quota of the previous stop.
+func _continue() -> void:
+	if not Engine.has_meta(RUN): return
+	var run: Dictionary = Engine.get_meta(RUN)
+	Engine.remove_meta(RUN)
+	$WorldClock.elapsed_seconds = run.time
+	for key: StringName in run.quota: network.dispatch.quota.set(key, run.quota[key])
+	network._relist()
+
+
+func _go(index: int, controls: PlaygroundControls) -> void:
+	if index >= network.list.size(): return
+	var kept := {}
+	for key: StringName in [&"phase", &"strike_level", &"deadline", &"anchor", &"_next_escalation", &"completed", &"received", &"revealed"]:
+		kept[key] = network.dispatch.quota.get(key)
+	Engine.set_meta(RUN, {"station": network.list[index].id, "time": network.now(), "quota": kept})
+	controls.restart()
+
+
+func _give() -> void:
+	var need := network.need(site.id)
+	if need.is_empty(): return
+	var item: String = DispatchNetwork.rules().power_items[0] if need.power else need.item
+	for recipe in RecipeCatalog.all():
+		if recipe.display_name != item: continue
+		var scene: Item = load(recipe.scene_path).instantiate()
+		player.inventory.add_item(item, scene.is_large, recipe.scene_path)
+		scene.free()
+	player.refresh_inventory()
+
+
+func _set_remaining(seconds: float) -> void:
+	network.dispatch.quota.deadline = network.now() + seconds
+
+
+# Walks the loop by itself and leaves pictures of each step.
+
+
+func _walk() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CAPTURES))
+	var screen: DispatchScreen = rv.get_node("DispatchScreen")
+	await _expect(func() -> bool: return screen.powered and screen.page.rows.size() > 0, "the RV screen shows the list")
+	var before: String = network.list[0].id
+	await _look(screen.to_global(Vector3(0.05, 0.02, 0.95)), screen.global_position, "rv_screen")
+	var manager: PoiInstanceManager = $PoiInstances
+	await _expect(func() -> bool:
+		for found in get_tree().get_nodes_in_group("poi_entrances"):
+			if found.get_meta("poi_id", "") == site.id: building = found
+		return building != null and building.has_node("Visuals/AntennaTower"), "the station streams in")
+	await _expect(func() -> bool: return not $WorldGenerator.building and $WorldGenerator.active_chunks.all(func(entry: Dictionary) -> bool: return entry.node.navigation_ready), "the terrain settles")
+	await get_tree().create_timer(2.0).timeout
+	var view: Vector3 = site.building * Vector3(plan.access_point.x + 9.0, 2.2, plan.depth * 0.5 + 24.0)
+	view.y = maxf(view.y, $WorldGenerator.field.height_at(view.x, view.z) + 1.7)
+	await _look(view, site.building * Vector3(plan.access_point.x, 5.5, plan.depth * 0.5), "outside")
+	view = site.building * Vector3(plan.access_point.x + 16.0, 3.0, plan.depth * 0.5 + 34.0)
+	await _look(view, site.building * Vector3(plan.access_point.x, 14.0, plan.depth * 0.5), "code")
+	await manager.enter(player, building, site.id, building.get_meta("poi_seed"))
+	await _expect(func() -> bool: return manager.interior != null and manager.interior.station != null, "the interior opens with its station")
+	var station := manager.interior.station
+	var room := station.room
+	var middle := room.room.global_transform
+	player.global_transform = middle * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 1.6))
+	player._set_active_slot(0)
+	player._toggle_flashlight()
+	await _shoot("room_before")
+	player._toggle_flashlight()
+	_give()
+	player._set_active_slot(player.inventory.items.size() - 1)
+	var needed := network.need(site.id)
+	print("RELAY_RUN need ", needed)
+	(room.socket_control if needed.power else room.port_control).interact(player)
+	await _expect(func() -> bool: return room.awake >= 1.0 and (needed.power or room.delivery < 0.0), "the station answers")
+	await get_tree().create_timer(1.0).timeout
+	await _shoot("room_after")
+	await _expect(func() -> bool: return network.completed(site.id), "the delivery counts")
+	await get_tree().create_timer(6.0).timeout
+	player.global_transform = manager.interior.rooms[1].global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0))
+	await _shoot("hall_after")
+	await manager.leave()
+	await _expect(func() -> bool: return not network.list.is_empty() and network.list.all(func(row: Dictionary) -> bool: return row.id != site.id), "the list moves on")
+	print("RELAY_RUN list ", before, " -> ", network.list.map(func(row: Dictionary) -> String: return row.code), " quota ", network.quota_text())
+	await get_tree().create_timer(1.0).timeout
+	await _look(screen.to_global(Vector3(0.05, 0.02, 0.95)), screen.global_position, "rv_screen_after")
+	print("RELAY_RUN_DONE")
+	get_tree().quit()
+
+
+func _expect(condition: Callable, what: String) -> void:
+	if await Wait.until(get_tree(), condition, 90000, true): return
+	push_error("FAIL: expected that " + what)
+	get_tree().quit(1)
+
+
+func _look(from: Vector3, to: Vector3, shot: String) -> void:
+	var camera := Camera3D.new()
+	camera.near = 0.025
+	add_child(camera)
+	camera.look_at_from_position(from, to)
+	camera.make_current()
+	await _shoot(shot)
+	camera.free()
+	player.camera.make_current()
+
+
+func _shoot(shot: String) -> void:
+	for i in 40: await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_window().get_texture().get_image().save_png(CAPTURES + shot + ".png")
+	print("CAPTURE: ", shot)

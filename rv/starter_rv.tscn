@@ -16,6 +16,7 @@
 
 [ext_resource type="PackedScene" path="res://equipment/tablet_screen.tscn" id="preset_tablet_screen"]
 [ext_resource type="PackedScene" path="res://equipment/dispatch_speaker.tscn" id="dispatch"]
+[ext_resource type="PackedScene" path="res://equipment/dispatch_screen.tscn" id="dispatch_screen"]
 [ext_resource type="PackedScene" path="res://equipment/cabin_light_strip.tscn" id="cabin_strip"]
 
 [ext_resource type="PackedScene" path="res://equipment/side_door_ladder.tscn" id="side_ladder"]
@@ -48,6 +49,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -5.9)
 position = Vector3(0.7, 2.343, -5.385)
 rotation_degrees = Vector3(0, -40, 0)
 initial_support = NodePath("../RoofFront")
+freeze = true
+collision_mask = 0
+
+[node name="DispatchScreen" parent="Chassis" instance=ExtResource("dispatch_screen")]
+position = Vector3(-1.644, 2.03, 2)
+rotation_degrees = Vector3(0, 90, 0)
+initial_support = NodePath("../LeftRear")
 freeze = true
 collision_mask = 0
 
