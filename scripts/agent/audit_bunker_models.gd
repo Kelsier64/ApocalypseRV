@@ -73,7 +73,7 @@ func _run() -> void:
 			continue
 		root.add_child(room)
 		_audit_room(room, "authored")
-		var procedural := Furniture.ROWS.has(room.room_id)
+		var procedural := Furniture.ROOMS.has(room.room_id)
 		room.free()
 		if procedural: _audit_furniture_seeds(scene)
 	if _rooms_checked == 0:
@@ -143,8 +143,10 @@ func _audit_furniture_seeds(scene: PackedScene) -> void:
 			layout.append([piece.scene_file_path, piece.transform])
 		draws.append(layout)
 		var required := 0
-		for row: Array in Furniture.ROWS[room.room_id]: required += row.size()
-		if layout.size() != required:
+		var plan: Dictionary = Furniture.ROOMS[room.room_id]
+		for row: Array in plan.rows: required += row.size()
+		if plan.has("islands"): required += plan.island_count.x
+		if layout.size() < required:
 			_error("%s seed %d omitted furniture" % [room.room_id, seed])
 		var drums := Furniture.oil_drum_group(room)
 		if room.room_id in [&"large_01", &"hall_02"]:

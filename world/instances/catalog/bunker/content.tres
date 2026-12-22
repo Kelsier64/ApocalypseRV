@@ -24,6 +24,25 @@ supply_budget_scale = 0.87
 room_coverage = 0.9
 stash_fraction = 0.09
 minimum_stashes = PackedInt32Array(0, 0, 1)
+item_groups = Dictionary[StringName, PackedStringArray]({
+&"medical": PackedStringArray("medical_tin", "pharmacy_bottles", "bandage", "first_aid_kit", "painkillers"),
+&"food": PackedStringArray("canned_food", "energy_bar", "military_ration", "beef_jerky", "enamel_kettle"),
+&"machine": PackedStringArray("scrap", "broken_pipe_elbow", "bent_steel_plate", "gas_can", "dented_paint_bucket", "salvaged_motor", "recovery_winch", "copper_wire_spool", "battery"),
+&"military": PackedStringArray("pistol", "pistol_ammo", "empty_ammo_crate", "gas_mask", "road_flare", "chemical_lightstick", "military_radio_pack"),
+&"signals": PackedStringArray("broken_shortwave_radio", "field_telephone", "military_radio_pack", "circuit_board_rack", "field_terminal", "electronic_compass", "battery")
+})
+room_groups = Dictionary[StringName, PackedStringArray]({
+&"small_01": PackedStringArray("military", "signals"),
+&"small_02": PackedStringArray("food", "military", "machine"),
+&"small_03": PackedStringArray("medical", "food"),
+&"medium_01": PackedStringArray("food", "military"),
+&"medium_02": PackedStringArray("medical"),
+&"large_01": PackedStringArray("machine", "food", "military"),
+&"large_02": PackedStringArray("machine", "signals"),
+&"hall_01": PackedStringArray("signals", "military"),
+&"hall_02": PackedStringArray("machine"),
+&"hall_03": PackedStringArray("food", "medical")
+})
 jackpot = ExtResource("jackpot")
 encounter_rates = PackedFloat32Array(0.2, 0.35, 0.5)
 encounter_weights = Array[Vector3i]([Vector3i(70, 20, 10), Vector3i(40, 25, 35), Vector3i(15, 20, 65)])

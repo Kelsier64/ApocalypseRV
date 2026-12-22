@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/cargo_crate.res" id="crate"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/cargo_crate.res" id="crate_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-0.6716, 0, -0.3619, 1.3431, 1.284, 0.7237)
+front_clearance = 0.55
+row_spacing = 0.15
+loot_slots = Array[AABB]([AABB(-0.2976, 1.284, -0.2223, 0.48, 0.42, 0.44)])
+
+[node name="crate_stack" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="crate_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.3476, 0, -0.0023)
+rotation = Vector3(0, 0.03, 0)
+mesh = ExtResource("crate")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.3476, 0, -0.0023)
+rotation = Vector3(0, 0.03, 0)
+shape = ExtResource("crate_shape")
+
+[node name="crate_1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.3424, 0, 0.0177)
+rotation = Vector3(0, -0.05, 0)
+mesh = ExtResource("crate")
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.3424, 0, 0.0177)
+rotation = Vector3(0, -0.05, 0)
+shape = ExtResource("crate_shape")
+
+[node name="crate_2" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.0576, 0.642, -0.0023)
+rotation = Vector3(0, 0.16, 0)
+mesh = ExtResource("crate")
+
+[node name="Collision_2" type="CollisionShape3D" parent="."]
+position = Vector3(-0.0576, 0.642, -0.0023)
+rotation = Vector3(0, 0.16, 0)
+shape = ExtResource("crate_shape")

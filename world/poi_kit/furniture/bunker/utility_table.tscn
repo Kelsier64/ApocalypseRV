@@ -10,7 +10,7 @@ type = 1
 bounds = AABB(-0.745, 0, -0.34675, 1.49, 0.8555, 0.6935)
 front_clearance = 0.65
 row_spacing = 0.2
-loot_slots = Array[AABB]([AABB(-0.56, 0.8555, -0.22, 0.45, 0.36, 0.44), AABB(0.11, 0.8555, -0.22, 0.45, 0.36, 0.44)])
+loot_slots = Array[AABB]([AABB(-0.6, 0.8555, -0.25, 0.55, 0.45, 0.5), AABB(0.05, 0.8555, -0.25, 0.55, 0.45, 0.5)])
 
 [node name="utility_table" type="StaticBody3D"]
 metadata/placement = SubResource("placement")

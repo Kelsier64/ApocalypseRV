@@ -16,6 +16,10 @@ class_name InteriorContentRules
 @export var room_coverage := 0.0
 @export var stash_fraction := 0.0
 @export var minimum_stashes: PackedInt32Array
+## Supply groups by item scene name, and the groups each room id favours. Rolled
+## items are matched to rooms by these, so the tables alone set what a site holds.
+@export var item_groups: Dictionary[StringName, PackedStringArray] = {}
+@export var room_groups: Dictionary[StringName, PackedStringArray] = {}
 
 @export var area_per_supply := 0.0
 @export var area_supply_range := Vector2i.ZERO
@@ -31,6 +35,18 @@ class_name InteriorContentRules
 @export var encounter_scenes: Array[PackedScene] = []
 @export var rooms_per_encounter := 0
 @export var encounter_range := Vector2i.ZERO
+
+
+## 2 when the room is meant for the item, 0 when it belongs elsewhere, 1 when neutral.
+func room_fit(scene: PackedScene, room_id: StringName) -> int:
+	if not room_groups.has(room_id): return 1
+	var item := scene.resource_path.get_file().get_basename()
+	var neutral := true
+	for group: StringName in item_groups:
+		if item not in item_groups[group]: continue
+		if group in room_groups[room_id]: return 2
+		neutral = false
+	return 1 if neutral else 0
 
 
 func band(distance: float, max_distance: float) -> int:

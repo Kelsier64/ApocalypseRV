@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_room_furniture/mess_table.res" id="mess"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/mess_table.res" id="mess_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_room_furniture/steel_chair.res" id="chair"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/steel_chair.res" id="chair_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-0.9035, 0, -0.9862, 1.807, 0.8416, 1.9724)
+front_clearance = 0.5
+row_spacing = 0.3
+loot_slots = Array[AABB]([AABB(-0.7005, 0.747, -0.2867, 0.55, 0.45, 0.5), AABB(0.1495, 0.747, -0.2867, 0.55, 0.45, 0.5)])
+
+[node name="briefing_table" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="mess_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.0005, 0, -0.0367)
+mesh = ExtResource("mess")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.0005, 0, -0.0367)
+shape = ExtResource("mess_shape")
+
+[node name="chair_1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.4505, 0, 0.6233)
+rotation = Vector3(0, 3.3216, 0)
+mesh = ExtResource("chair")
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.4505, 0, 0.6233)
+rotation = Vector3(0, 3.3216, 0)
+shape = ExtResource("chair_shape")
+
+[node name="chair_2" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.4195, 0, 0.6833)
+rotation = Vector3(0, 2.7916, 0)
+mesh = ExtResource("chair")
+
+[node name="Collision_2" type="CollisionShape3D" parent="."]
+position = Vector3(0.4195, 0, 0.6833)
+rotation = Vector3(0, 2.7916, 0)
+shape = ExtResource("chair_shape")
+
+[node name="chair_3" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.0995, 0, -0.7167)
+rotation = Vector3(0, 0.12, 0)
+mesh = ExtResource("chair")
+
+[node name="Collision_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.0995, 0, -0.7167)
+rotation = Vector3(0, 0.12, 0)
+shape = ExtResource("chair_shape")

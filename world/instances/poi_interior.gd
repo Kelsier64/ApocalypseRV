@@ -86,12 +86,14 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
 			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
-			BUNKER_FURNITURE.furnish(room, int(layout.seed), str(data.id))
-			facility_sources.append_array(BUNKER_FACILITY_PLACEMENT.furnish(room, int(layout.seed), str(data.id)))
 		for socket in room.get_node("DoorSockets").get_children():
 			if not InteriorLayout.used(layout, i, str(socket.socket_id)) and not InteriorLayout.collapsed(layout, i, str(socket.socket_id)):
 				_seal(room, socket)
 		if profile_id == &"megashelter": room.call("finish_sealed_sockets", data.connections)
+		if profile_id == &"bunker":
+			# Sealed doorways are plain wall by now, so furniture can stand against them.
+			BUNKER_FURNITURE.furnish(room, int(layout.seed), str(data.id))
+			facility_sources.append_array(BUNKER_FACILITY_PLACEMENT.furnish(room, int(layout.seed), str(data.id)))
 		if i % 4 == 3:
 			await get_tree().process_frame
 			if cancelled or Time.get_ticks_msec() - started > build_timeout_ms: return false

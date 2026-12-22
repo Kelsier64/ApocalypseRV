@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
 const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const Fixtures := preload("res://world/instances/bunker_facility_placement.gd")
 const STEAM := preload("res://world/poi_kit/hazards/steam_pipe.tscn")
@@ -30,7 +31,12 @@ static func furnish(inside: Node3D) -> void:
 		elif rng.randf() < SETTINGS.wire_chance: scene = WIRE
 		else: continue
 		var hazard := scene.instantiate() as BunkerHazard
-		if _place(room, hazard, rng):
+		# Optional furniture sometimes gives way, which keeps the wide floor hazards
+		# about as common as they were before the rooms were filled.
+		var fits := not _place(room, hazard, rng).is_empty()
+		if not fits and hazard.kind != BunkerHazard.Kind.WIRE and rng.randf() < SETTINGS.clearing_chance:
+			fits = Furniture.make_way(room, _place.bind(room, hazard, rng))
+		if fits:
 			_register(inside, hazard, index)
 		else:
 			hazard.free()
@@ -43,7 +49,7 @@ static func _register(inside: Node3D, hazard: BunkerHazard, index: int) -> void:
 		("%d:%s:%d" % [inside.layout.seed, room.name, hazard.kind]).hash())
 
 
-static func _place(room: PoiRoom, hazard: BunkerHazard, rng: RandomNumberGenerator) -> bool:
+static func _place(room: PoiRoom, hazard: BunkerHazard, rng: RandomNumberGenerator) -> Array[AABB]:
 	var geometry := Rules.room_geometry(room)
 	var data := Rules.data_for(hazard)
 	for slot in Rules.loot_slots(room):
@@ -71,5 +77,5 @@ static func _place(room: PoiRoom, hazard: BunkerHazard, rng: RandomNumberGenerat
 		if geometry.doorways.any(func(door: Rules.Doorway) -> bool: return (door.pose * door.volume(0.0)).intersects(effect)): continue
 		room.add_child(hazard)
 		hazard.transform = pose
-		return true
-	return false
+		return [bypass, pose * data.bounds]
+	return []

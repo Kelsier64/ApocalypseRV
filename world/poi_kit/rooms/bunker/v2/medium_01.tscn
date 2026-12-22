@@ -14,9 +14,6 @@
 
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/lamp.tres" id="lamp"]
 
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/bunk_bed_graybox.tscn" id="p_bunk_bed_graybox"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/locker_graybox.tscn" id="p_locker_graybox"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/ration_stack.tscn" id="p_ration_stack"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/soot.tres" id="v_soot"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/hazard.tres" id="v_hazard"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/aggregate.tres" id="ab_aggregate"]
@@ -604,22 +601,6 @@ mesh = ExtResource("damp")
 position = Vector3(2.48, 0.012, 3.95)
 mesh = SubResource("v2_8")
 material_override = ExtResource("v_hazard")
-
-[node name="bunk_bed_graybox_0" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-2.31, 0, -2.85)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="bunk_bed_graybox_3" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-2.31, 0, 2.85)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="locker_graybox_1" parent="Furnishings" instance=ExtResource("p_locker_graybox")]
-position = Vector3(2.47, 0, 2.8)
-rotation = Vector3(0, -1.570796, 0)
-
-[node name="ration_stack_2" parent="Furnishings" instance=ExtResource("p_ration_stack")]
-position = Vector3(2.3, 0, -2.7)
-rotation = Vector3(0, 0, 0)
 
 [node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(-2.734, 1.25, 3.25)

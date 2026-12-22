@@ -26,6 +26,11 @@ const FURNITURE_ROOMS := {
 	"Hall 03 · Evacuation living area": "hall_03",
 	"Large 01 · Storage": "large_01",
 	"Large 02 · Repair workshop": "large_02",
+	"Medium 01 · Dormitory": "medium_01",
+	"Medium 02 · Infirmary": "medium_02",
+	"Small 01 · Guard post": "small_01",
+	"Small 02 · Supplies": "small_02",
+	"Small 03 · Medical stores": "small_03",
 }
 const SEED_META := &"bunker_playground_seed"
 

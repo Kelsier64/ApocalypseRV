@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="PackedScene" path="res://assets/models/bunker_bunk_bed/bunker_bunk_bed.glb" id="bunk"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/bunk_bed_graybox.res" id="bunk_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-1, 0, -0.91, 2, 1.85, 1.82)
+front_clearance = 0.7
+row_spacing = 0.3
+loot_slots = Array[AABB]([AABB(0.5, 0.52, 0.26, 0.36, 0.32, 0.34)])
+
+[node name="bunk_block" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="bunk_0" parent="Visuals" instance=ExtResource("bunk")]
+position = Vector3(0, 0, 0.46)
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, 0.46)
+shape = ExtResource("bunk_shape")
+
+[node name="bunk_1" parent="Visuals" instance=ExtResource("bunk")]
+position = Vector3(0, 0, -0.46)
+rotation = Vector3(0, 3.1416, 0)
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, -0.46)
+rotation = Vector3(0, 3.1416, 0)
+shape = ExtResource("bunk_shape")

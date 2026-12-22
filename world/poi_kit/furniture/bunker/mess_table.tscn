@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_room_furniture/mess_table.res" id="mess"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/mess_table.res" id="mess_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_room_furniture/mess_bench.res" id="bench"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/mess_bench.res" id="bench_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-0.9035, 0, -0.7656, 1.807, 0.746, 1.5313)
+front_clearance = 0.6
+row_spacing = 0.3
+loot_slots = Array[AABB]([AABB(-0.7005, 0.747, -0.241, 0.55, 0.45, 0.5), AABB(0.1495, 0.747, -0.241, 0.55, 0.45, 0.5)])
+
+[node name="mess_table" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="mess_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.0005, 0, 0.009)
+mesh = ExtResource("mess")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.0005, 0, 0.009)
+shape = ExtResource("mess_shape")
+
+[node name="bench_1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.0295, 0, 0.609)
+rotation = Vector3(0, 0.02, 0)
+mesh = ExtResource("bench")
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.0295, 0, 0.609)
+rotation = Vector3(0, 0.02, 0)
+shape = ExtResource("bench_shape")
+
+[node name="bench_2" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.0505, 0, -0.601)
+rotation = Vector3(0, -0.03, 0)
+mesh = ExtResource("bench")
+
+[node name="Collision_2" type="CollisionShape3D" parent="."]
+position = Vector3(-0.0505, 0, -0.601)
+rotation = Vector3(0, -0.03, 0)
+shape = ExtResource("bench_shape")

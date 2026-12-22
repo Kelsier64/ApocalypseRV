@@ -14,8 +14,6 @@
 
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/lamp.tres" id="lamp"]
 
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/ration_stack.tscn" id="p_ration_stack"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/wall_shelf.tscn" id="p_wall_shelf"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/soot.tres" id="v_soot"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/hazard.tres" id="v_hazard"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/aggregate.tres" id="ab_aggregate"]
@@ -513,14 +511,6 @@ mesh = ExtResource("damp")
 position = Vector3(2.48, 0.012, 2.45)
 mesh = SubResource("v2_8")
 material_override = ExtResource("v_hazard")
-
-[node name="wall_shelf_0" parent="Furnishings" instance=ExtResource("p_wall_shelf")]
-position = Vector3(2.4685, 0, 0)
-rotation = Vector3(0, -1.5708, 0)
-
-[node name="ration_stack_1" parent="Furnishings" instance=ExtResource("p_ration_stack")]
-position = Vector3(2.35, 0, 2.34)
-rotation = Vector3(0, 0, 0)
 
 [node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(2.734, 1.25, -2)

@@ -41,12 +41,13 @@ static func data_for(model: Node) -> PoiFurniturePlacement:
 	return model.get_meta(&"placement", null) as PoiFurniturePlacement if model.has_meta(&"placement") else null
 
 
-## Collect room-local geometry before unused sockets are sealed.
+## Collect room-local geometry. Sockets already sealed with a wall are not doorways.
 static func room_geometry(room: PoiRoom) -> RoomGeometry:
 	var geometry := RoomGeometry.new()
 	geometry.footprint = room.footprint
 	geometry.ceiling_y = room.clear_height
 	for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
+		if room.has_node("Collision/Sealed_" + str(socket.socket_id)): continue
 		geometry.doorways.append(Doorway.new(str(socket.socket_id), room.socket_transform(socket), socket.opening))
 	var exit := room.get_node_or_null("Walkway/Exit") as Marker3D
 	if exit != null:
@@ -60,7 +61,7 @@ static func room_geometry(room: PoiRoom) -> RoomGeometry:
 		geometry.walls.append(bounds)
 		geometry.obstacles.append(bounds)
 	for child in room.get_node("Visuals").get_children():
-		if child is MeshInstance3D and child.mesh != null:
+		if child is MeshInstance3D and child.mesh != null and not child.is_queued_for_deletion():
 			var bounds: AABB = _room_pose(room, child) * child.get_aabb()
 			# Floor markings and flat decals do not obstruct furniture or its approach.
 			if bounds.end.y > geometry.floor_y + 0.02: geometry.obstacles.append(bounds)
