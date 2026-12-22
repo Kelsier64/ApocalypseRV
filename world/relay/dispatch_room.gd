@@ -20,9 +20,11 @@ const WALL := 0.264 ## Room edge to the lower wall's painted face.
 const CONCRETE := 0.24 ## And to the bare face above it.
 const LAMP_HEIGHT := 3.12 ## The bulb over the dais.
 const HOOKS := 9
-const HOOK_PITCH := 0.28
+const HOOK_PITCH := 0.22
+const RAIL_Z := 1.19 ## Between the port and the corner pier.
+const PORT_Z := -0.42 ## Clear of the machine's wing, also with the hatch open.
 const MASK_DROP := Vector3(0, -0.105, 0.115) ## From the hook to the mask's middle, in the rail's space.
-const CEILING_DIM := 0.85 ## The ceiling lamp is failing; the lamp over the dais carries the room.
+const CEILING_DIM := 0.42 ## The ceiling lamp is failing; the lamp over the dais carries the room.
 const TASK_LIGHT := 14.0
 const CEILING_WAKES := 0.45 ## Share of the wake-up after which each lamp is back.
 const TASK_WAKES := 0.75
@@ -99,7 +101,6 @@ var _drawn := ""
 var _task := SpotLight3D.new()
 var _bulb: StandardMaterial3D
 var _rail_glow := OmniLight3D.new()
-var _bay_glow := OmniLight3D.new()
 var _ceiling_lights: Array[Light3D] = []
 var _ceiling_tubes: Array[MeshInstance3D] = []
 var _masks: Array[Node3D] = []
@@ -310,7 +311,7 @@ func _build() -> void:
 	# Without shadows, or the cabinet would black out the wall around itself.
 	_glow.light_color = DispatchTube.INK
 	_glow.light_specular = 0.0
-	_glow.omni_range = 8.0
+	_glow.omni_range = 6.0
 	_glow.position = Vector3(0, 0.3, 0.82)
 	device.add_child(_glow)
 	_voice.bus = &"Voice"
@@ -343,7 +344,6 @@ func _light() -> void:
 	for source in _ceiling_lights: source.visible = ceiling
 	for lamp in _ceiling_tubes: lamp.visible = ceiling
 	_rail_glow.visible = ceiling
-	_bay_glow.visible = ceiling
 	_task.visible = lit and awake > TASK_WAKES
 	_bulb.emission_energy_multiplier = 3.0 if _task.visible else 0.0
 
@@ -376,18 +376,16 @@ func _furnish() -> void:
 	_task.rotation.x = -PI * 0.5
 	_task.position = over_dais - Vector3(0, 0.05, 0)
 	add_child(_task)
-	# What the ceiling lamp still throws on the rail and on the wall across from it.
-	for glow: OmniLight3D in [_rail_glow, _bay_glow]:
-		glow.light_color = Color("c9cdb0")
-		glow.light_energy = 0.4
-		glow.light_specular = 0.2
-		glow.omni_range = 3.2
-		add_child(glow)
-	_rail_glow.position = _side(Vector3(1.6 - _half.x, 2.3, 1.1))
-	_bay_glow.position = _side(Vector3(_half.x - 1.7, 2.3, _half.y - 2.1))
+	# What the ceiling lamp still throws on the rail.
+	_rail_glow.light_color = Color("c9cdb0")
+	_rail_glow.light_energy = 0.4
+	_rail_glow.light_specular = 0.2
+	_rail_glow.omni_range = 2.6
+	_rail_glow.position = _side(Vector3(1.5 - _half.x, 2.3, 1.1))
+	add_child(_rail_glow)
 	var stand := wall.position + MachineWall.STAND
 	var port_side := 1.4 - _half.x
-	_wear(room.footprint, 0.005, PackedVector2Array([Vector2(0, _half.y), Vector2(-0.35, 1.2), Vector2(port_side, 2.4 - _half.y),
+	_wear(room.footprint, 0.005, PackedVector2Array([Vector2(0, _half.y), Vector2(-0.35, 1.2), Vector2(port_side, PORT_Z + 0.1),
 		Vector2(-0.6, 2.5 - _half.y), Vector2(0, 2.4 - _half.y), Vector2(0.1, 1.0), Vector2(0, _half.y)]))
 	_wear(Vector2(1.9, 0.86), stand.y + 0.004, PackedVector2Array([Vector2(0, 0.6), Vector2.ZERO]), Vector2(0, stand.z))
 	for i in HOOKS - 1: # The last hook is free.
@@ -397,7 +395,7 @@ func _furnish() -> void:
 
 
 func _rail() -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, PI * 0.5 * hand), _side(Vector3(WALL - _half.x, 1.79, 0.95)))
+	return Transform3D(Basis(Vector3.UP, PI * 0.5 * hand), _side(Vector3(WALL - _half.x, 1.79, RAIL_Z)))
 
 
 ## A dead station's masks have dropped off their hooks, all but a few.
@@ -435,7 +433,7 @@ func _wear(size: Vector2, height: float, path: PackedVector2Array, middle := Vec
 ## The port, the tube around three walls and the door it ends beside.
 func _build_delivery() -> void:
 	port = PORT.instantiate()
-	port.position = _side(Vector3(WALL - _half.x, 0, 2.1 - _half.y))
+	port.position = _side(Vector3(WALL - _half.x, 0, PORT_Z))
 	port.rotation.y = PI * 0.5 * hand
 	add_child(port)
 	_port_lens = _own_material(port.get_node("PilotLens"))
@@ -550,7 +548,7 @@ func _advance_delivery(delta: float) -> void:
 		sent.emit()
 	var opened := smoothstep(LATCH, OPENED, delivery) - smoothstep(CLOSING, CLOSING + OPENED - LATCH, delivery)
 	var freed := smoothstep(0.0, LATCH, delivery) - smoothstep(CLOSING + OPENED - LATCH, CLOSING + OPENED, delivery)
-	port.get_node("Hatch").rotation.y = deg_to_rad(-105.0) * opened
+	port.get_node("Hatch").rotation.y = deg_to_rad(-105.0 if hand > 0.0 else -80.0) * opened # Mirrored, it swings toward the machine.
 	port.get_node("Lever").rotation.z = PI * 0.5 * freed
 	var flight := (delivery - LAUNCH) / FLIGHT
 	# Pressure drops while the goods travel and recovers behind the wall.
