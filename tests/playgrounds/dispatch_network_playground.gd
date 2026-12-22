@@ -2,7 +2,7 @@ extends Node3D
 ## Look over the supervisor's network devices where the player meets them.
 ## The models have no game logic yet; this scene only lights them and draws sample screens.
 
-const SCENARIOS: PackedStringArray = ["RV cab", "Dispatch room"]
+const SCENARIOS: PackedStringArray = ["RV cab", "Dispatch room", "Shelter roof"]
 const CAPTURES := "res://.godot/dispatch-network-captures/"
 
 const SCREEN := preload("res://assets/models/dispatch_network/dispatch_screen.glb")
@@ -67,6 +67,7 @@ var capturing := false
 var clock := 0.0
 var drawn := ""
 var environment: Environment
+var site: TowerSite ## Only in the roof scenario.
 
 var rv: Chassis
 var strike := false
@@ -109,6 +110,11 @@ func _ready() -> void:
 	controls.scenarios(SCENARIOS, scenario)
 	controls.note("Model review only. The screens show sample data and the devices cannot be used yet.")
 	if scenario == "RV cab": await _setup_cab(controls)
+	elif scenario == "Shelter roof":
+		site = TowerSite.new()
+		add_child(site)
+		await site.setup(controls)
+		player = site.player
 	else: await _setup_room(controls)
 	set_process(true)
 	print("DISPATCH_NETWORK_READY ", scenario)
@@ -121,7 +127,8 @@ func _process(delta: float) -> void:
 
 func _advance(delta: float) -> void:
 	clock += delta
-	if scenario == "RV cab": _advance_cab()
+	if site: site.advance(delta)
+	elif rv: _advance_cab()
 	else:
 		if not abandoned and awake < 1.0:
 			awake = minf(awake + delta / MachineWall.WAKE, 1.0)
@@ -559,7 +566,8 @@ func _capture() -> void:
 	camera.near = 0.025
 	(rv if rv else self).add_child(camera)
 	camera.make_current()
-	if rv: await _capture_cab(camera)
+	if site: await site.capture(camera, _save)
+	elif rv: await _capture_cab(camera)
 	else: await _capture_room(camera)
 	get_tree().quit(0)
 

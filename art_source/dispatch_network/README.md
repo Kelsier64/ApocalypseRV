@@ -12,7 +12,7 @@ blender --background --factory-startup --python-exit-code 1 --python art_source/
 blender --background --factory-startup .godot/art-work/dispatch_network/supervisor_terminal.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 1.25 0.44 1.86 --ground -0.91 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_terminal --strict
 ```
 
-The delivery port, tube kit, sealed door, machine wall, room fittings and beacon box follow the same pattern:
+The delivery port, tube kit, sealed door, machine wall, room fittings, beacon box and antenna tower follow the same pattern:
 
 ```console
 uv run art_source/dispatch_network/no_entry.py
@@ -27,6 +27,8 @@ blender --background --factory-startup --python-exit-code 1 --python art_source/
 blender --background --factory-startup .godot/art-work/dispatch_network/dispatch_fittings.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 2.56 0.526 0.89 --ground -0.047 --budget 8000 --render-dir .godot/art-work/dispatch_network/review_fittings --strict
 blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/beacon_box.py
 blender --background --factory-startup .godot/art-work/dispatch_network/beacon_box.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 0.33 0.20 2.34 --ground -0.44 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_beacon --strict
+blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/antenna_tower.py
+blender --background --factory-startup .godot/art-work/dispatch_network/antenna_tower.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 7.95 7.95 31.98 --size-tolerance 0.2 --budget 22000 --render-dir .godot/art-work/dispatch_network/review_tower --strict
 ```
 
 The tube kit has no strict audit: its loose pieces share one origin, so the ground and contact checks do not apply. Review it in the playground.
