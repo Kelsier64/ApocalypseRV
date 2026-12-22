@@ -34,11 +34,14 @@ The network's hardware is modeled before it gets game logic. View it in the [dis
 | Model | Size and mounting | Nodes the game drives |
 |---|---|---|
 | [RV dispatch screen](../../assets/models/dispatch_network/dispatch_screen.glb) | 0.60 × 0.49 × 0.31 m. Origin at the center, wall plate on -Z at 0.156 m, glass facing +Z. Meant for the post between the left middle and left rear panels, center 2.03 m in chassis space | `Screen` (4:3, UV 0–1), `PilotLens`, `RepeatButton` (presses along -Z) |
+| [Supervisor terminal](../../assets/models/dispatch_network/supervisor_terminal.glb) | Cabinet 0.96 × 1.42 × 0.34 m, conduits down to the floor. Origin on the wall at the cabinet's middle, 1.5 m above the floor, glass facing +Z. Shelter walls stand 0.24 m into the room | `Screen` (4:3, UV 0–1), `PilotLens`, `RepeatButton` (presses along -Z) |
 
 - The picture is a `SubViewport` shown through [crt_glass.gdshader](../../assets/models/dispatch_network/crt_glass.gdshader) on `Screen`.
 - At the default 540-line 3D resolution the screen reads clearly from about 1.6 m with 80 px type on a 640 × 480 page. 56 px type is only reliable at about 1 m.
-- Approved page: an inverse bar with the quota time left, then three rows of station code, bearing and frequency. Demands stay off the tube.
-- Approved strike picture: the whole tube flashes inverse three times, 0.4 s inverse and 0.4 s normal, with `STRIKE` and the level. The list then holds for the same 2.4 s. The lamp blinks on the same beat throughout. The playground script holds this reference until the equipment exists.
+- Approved dispatch screen page: an inverse bar with the quota time left, then three rows of station code, bearing and frequency. Demands stay off the tube.
+- Approved strike picture: the whole tube flashes inverse three times, 0.4 s inverse and 0.4 s normal, with `STRIKE` and the level. The list then holds for the same 2.4 s. The lamp blinks on the same beat throughout. The playground script holds these pictures until the equipment exists.
+- Approved terminal page: an inverse bar with the station code and state, the demand with counts, and the quota at the bottom. While the supervisor speaks, the whole page changes to the current phrase in 80 px type over a moving voice trace, and the lamp blinks every 0.4 s.
+- The terminal needs a light of its own: an `OmniLight3D` in the screen's green 0.6 m in front of the wall, without specular or shadows, brightening with the voice. With shadows on, the cabinet blacks out the wall around itself. Without them the light passes through walls, so check the neighboring rooms when the dispatch room is built.
 
 ## Implementation contracts
 

@@ -6,6 +6,8 @@ uniform float power : hint_range(0.0, 1.0) = 1.0;
 
 void fragment() {
 	ALBEDO = vec3(0.010, 0.022, 0.016);
-	ROUGHNESS = 0.16;
+	// Etched face: a room lamp leaves a dull sheen instead of a spot that hides the words.
+	ROUGHNESS = 0.34;
+	SPECULAR = 0.12;
 	EMISSION = texture(page, UV).rgb * power;
 }

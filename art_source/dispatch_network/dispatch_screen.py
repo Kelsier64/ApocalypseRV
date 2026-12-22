@@ -12,12 +12,13 @@ import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import Part, rect, save  # noqa: E402
+from kit import (OUT, Part, fuse, hood, key_guard, lamp_socket, louvres, maker_plate, pilot_lens, rect,  # noqa: E402
+                 repeat_button, save, tube_glass)
 
 FACE = -0.080  # Front sheet of the case.
 SCREEN = (-0.036, 0.031, 0.270, 0.2025)  # Centre X and Z, width, height: 4:3.
 COLUMN = 0.163  # Lamp, button and fuses to the right of the tube.
-OUT = (0, -1, 0)
+STRIP = FACE - 0.004  # Front of the raised control strip.
 
 
 def case():
@@ -38,102 +39,19 @@ def case():
         part.loft([[Vector((cx + sx * 0.0075, y, top + lift)) for sx, y, top in
                     ((-1, 0.027, 0.1532), (1, 0.027, 0.1532), (1, 0.053, 0.1236), (-1, 0.053, 0.1236))]
                    for lift in (-0.004, 0.0012)], "Dark fitting")
-    # Pressed louvres under the tube shed drips and shade their slots.
-    for row in range(3):
-        top = -0.1105 - row * 0.0165
-        part.slab(-0.080, top - 0.0065, 0.196, 0.0055, 0.002, FACE + 0.002, FACE - 0.0008, "Dark fitting", bevel=0.0004)
-        half = 0.104
-        profile = [(FACE + 0.001, top + 0.004), (FACE - 0.0068, top - 0.0036), (FACE - 0.0060, top - 0.0050),
-                   (FACE + 0.001, top - 0.0036)]
-        part.loft([[Vector((-0.080 + end * half, y, zz)) for y, zz in profile]
-                   for end in (-1, 1)], "Network steel")
-    # Blank stamped maker's plate.
-    part.slab(0.092, -0.128, 0.076, 0.034, 0.003, FACE + 0.001, FACE - 0.0018, "Screw steel", "Worn edge", 0.0006)
-    part.slab(0.092, -0.128, 0.060, 0.020, 0.002, FACE, FACE - 0.0024, "Worn edge", bevel=0.0004)
-    for sx in (-1, 1):
-        part.turned((0.092 + sx * 0.0338, -0.0815, -0.128), OUT, [(0, 0.0024), (0.0012, 0.0024), (0.002, 0.0014)],
-                    "Dark fitting", 10)
+    louvres(part, -0.080, -0.1105, 0.208, 3, FACE)
+    maker_plate(part, 0.092, -0.128, FACE)
     for sx in (-1, 1):
         for sz in (-1, 1):
             part.screw((sx * 0.194, FACE, sz * 0.159), OUT, 0.0055)
     # Raised control strip.
-    part.slab(COLUMN, 0.031, 0.062, 0.232, 0.008, FACE + 0.001, FACE - 0.004, "Network steel", "Worn edge", 0.0012)
+    part.slab(COLUMN, 0.031, 0.062, 0.232, 0.008, FACE + 0.001, STRIP, "Network steel", "Worn edge", 0.0012)
     for z in (-0.0755, 0.1375):
-        part.screw((COLUMN, FACE - 0.004, z), OUT, 0.0038)
-    # Lamp socket, button guard and two capped fuses.
-    strip = FACE - 0.004
-    part.turned((COLUMN, strip + 0.001, 0.101), OUT,
-                [(0, 0.0165), (0.004, 0.0165), (0.0055, 0.0150), (0.0055, 0.0118), (0.002, 0.0115)],
-                ["Dark fitting", "Worn edge", "Screw steel", "Dark fitting"], 24)
-    part.loft([rect(COLUMN, 0.036, 0.050, 0.050, 0.007, strip + 0.001), rect(COLUMN, 0.036, 0.050, 0.050, 0.007, strip - 0.007),
-               rect(COLUMN, 0.036, 0.047, 0.047, 0.006, strip - 0.0085), rect(COLUMN, 0.036, 0.041, 0.041, 0.005, strip - 0.0085),
-               rect(COLUMN, 0.036, 0.040, 0.040, 0.005, strip - 0.0005)],
-              ["Dark fitting", "Worn edge", "Worn edge", "Dark fitting"])
+        part.screw((COLUMN, STRIP, z), OUT, 0.0038)
+    lamp_socket(part, COLUMN, 0.101, STRIP)
+    key_guard(part, COLUMN, 0.036, STRIP)
     for sx in (-1, 1):
-        at = (COLUMN + sx * 0.0135, strip + 0.001, -0.038)
-        part.turned(at, OUT, [(0, 0.0112), (0.003, 0.0112), (0.0035, 0.0090), (0.012, 0.0086), (0.0135, 0.0072)],
-                    ["Screw steel", "Screw steel", "Bakelite", "Bakelite"], 18)
-        part.loft([[Vector((at[0] + a * 0.0058, y, -0.038 + b * 0.0011)) for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
-                   for y in (strip - 0.012, strip - 0.0131)], "Screw steel")
-    return part.build()
-
-
-def hood():
-    """Rolled steel visor around the tube with a rubber viewing lip and a deep dark throat."""
-    part = Part("Hood")
-    x, z, w, h = SCREEN
-    outer = rect(x, z, w + 0.050, h + 0.050, 0.032, FACE + 0.002)
-    top = z + h / 2 + 0.025
-    bottom = z - h / 2 - 0.025
-
-    def reach(point, deep, shallow):
-        """The visor projects fully at the top and tapers toward the bottom."""
-        blend = min(max((point.z - bottom) / (top - bottom), 0), 1)
-        return shallow + (deep - shallow) * blend ** 0.8
-
-    def ring(grow, deep, shallow):
-        return [Vector((p.x, -reach(p, deep, shallow), p.z)) for p in rect(x, z, w + grow, h + grow, 0.012 + grow * 0.4, 0)]
-
-    part.loft([outer, ring(0.050, 0.1125, 0.0880), ring(0.0535, 0.1130, 0.0885), ring(0.0535, 0.1190, 0.0945),
-               ring(0.0490, 0.1200, 0.0955), ring(0.0410, 0.1200, 0.0955), ring(0.0370, 0.1180, 0.0935),
-               ring(0.0370, 0.1100, 0.0860), rect(x, z, w + 0.006, h + 0.006, 0.0150, -0.066),
-               rect(x, z, w - 0.004, h - 0.004, 0.0130, -0.056)],
-              ["Network steel"] + ["Cable rubber"] * 5 + ["Dark fitting"] * 3, (False, False))
-    return part.build()
-
-
-def screen():
-    part = Part("Screen")
-    x, z, w, h = SCREEN
-    columns, rows = 16, 12
-    points = []
-    for row in range(rows + 1):
-        for column in range(columns + 1):
-            u, v = column / columns * 2 - 1, row / rows * 2 - 1
-            points.append((x + u * w / 2, -0.0595 - 0.0085 * (1 - u * u) * (1 - v * v) ** 0.9, z + v * h / 2))
-    faces = [[row * (columns + 1) + c, row * (columns + 1) + c + 1, (row + 1) * (columns + 1) + c + 1,
-              (row + 1) * (columns + 1) + c] for row in range(rows) for c in range(columns)]
-    part.add(points, faces, "Phosphor glass")
-    built = part.build(SCREEN)
-    if built.data.polygons[0].normal.y > 0:
-        built.data.flip_normals()
-    return built
-
-
-def lamp():
-    pivot = (COLUMN, FACE - 0.004, 0.101)
-    part = Part("PilotLens", pivot)
-    part.turned(pivot, OUT, [(0, 0.0117), (0.004, 0.0117), (0.0085, 0.0092), (0.0105, 0.0045)], "Pilot lens", 8)
-    return part.build(smooth=5)
-
-
-def button():
-    pivot = (COLUMN, FACE - 0.004, 0.036)
-    part = Part("RepeatButton", pivot)
-    part.slab(COLUMN, 0.036, 0.0375, 0.0375, 0.0045, pivot[1], pivot[1] - 0.0125, "Bakelite", bevel=0.0018)
-    # Three finger ribs.
-    for step in (-1, 0, 1):
-        part.slab(COLUMN, 0.036 + step * 0.008, 0.022, 0.0028, 0.0012, pivot[1] - 0.012, pivot[1] - 0.0138, "Bakelite", bevel=0.0005)
+        fuse(part, COLUMN + sx * 0.0135, -0.038, STRIP)
     return part.build()
 
 
@@ -182,6 +100,11 @@ def lead():
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 Part.scale = 1.3
-for build in (case, hood, screen, lamp, button, yoke, lead):
-    build()
+case()
+hood(SCREEN, FACE)
+tube_glass(SCREEN, FACE)
+pilot_lens(COLUMN, 0.101, STRIP)
+repeat_button(COLUMN, 0.036, STRIP)
+yoke()
+lead()
 save("dispatch_screen")

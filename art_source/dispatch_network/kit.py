@@ -172,6 +172,111 @@ class Part:
         return built
 
 
+# The parts every device in the family repeats. `face` is the Y of the sheet they sit on, `k` their
+# size over the cab screen's, and `screen` the tube as centre X, centre Z, width and height.
+
+OUT = (0, -1, 0)
+
+
+def louvres(part, x, top, width, rows, face, k=1.0):
+    """Pressed louvres shed drips and shade their slots."""
+    for row in range(rows):
+        z = top - row * 0.0165 * k
+        part.slab(x, z - 0.0065 * k, width - 0.012 * k, 0.0055 * k, 0.002 * k, face + 0.002, face - 0.0008, "Dark fitting", bevel=0.0004)
+        profile = [(face + 0.001, z + 0.004 * k), (face - 0.0068 * k, z - 0.0036 * k), (face - 0.0060 * k, z - 0.0050 * k),
+                   (face + 0.001, z - 0.0036 * k)]
+        part.loft([[Vector((x + end * width / 2, y, zz)) for y, zz in profile] for end in (-1, 1)], "Network steel")
+
+
+def maker_plate(part, x, z, face, k=1.0):
+    """Stamped plate with nothing on it."""
+    part.slab(x, z, 0.076 * k, 0.034 * k, 0.003 * k, face + 0.001, face - 0.0018 * k, "Screw steel", "Worn edge", 0.0006 * k)
+    part.slab(x, z, 0.060 * k, 0.020 * k, 0.002 * k, face, face - 0.0024 * k, "Worn edge", bevel=0.0004 * k)
+    for sx in (-1, 1):
+        part.turned((x + sx * 0.0338 * k, face - 0.0015 * k, z), OUT,
+                    [(0, 0.0024 * k), (0.0012 * k, 0.0024 * k), (0.002 * k, 0.0014 * k)], "Dark fitting", 10)
+
+
+def lamp_socket(part, x, z, face, k=1.0):
+    part.turned((x, face + 0.001 * k, z), OUT,
+                [(0, 0.0165 * k), (0.004 * k, 0.0165 * k), (0.0055 * k, 0.0150 * k), (0.0055 * k, 0.0118 * k), (0.002 * k, 0.0115 * k)],
+                ["Dark fitting", "Worn edge", "Screw steel", "Dark fitting"], 24)
+
+
+def key_guard(part, x, z, face, k=1.0):
+    def ring(size, radius, out):
+        return rect(x, z, size * k, size * k, radius * k, face - out * k)
+    part.loft([ring(0.050, 0.007, -0.001), ring(0.050, 0.007, 0.007), ring(0.047, 0.006, 0.0085), ring(0.041, 0.005, 0.0085),
+               ring(0.040, 0.005, 0.0005)], ["Dark fitting", "Worn edge", "Worn edge", "Dark fitting"])
+
+
+def fuse(part, x, z, face, k=1.0):
+    """Slotted bakelite fuse cap."""
+    part.turned((x, face + 0.001 * k, z), OUT,
+                [(0, 0.0112 * k), (0.003 * k, 0.0112 * k), (0.0035 * k, 0.0090 * k), (0.012 * k, 0.0086 * k), (0.0135 * k, 0.0072 * k)],
+                ["Screw steel", "Screw steel", "Bakelite", "Bakelite"], 18)
+    part.loft([[Vector((x + a * 0.0058 * k, face - out * k, z + b * 0.0011 * k)) for a, b in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+               for out in (0.012, 0.0131)], "Screw steel")
+
+
+def hood(screen, face, k=1.0):
+    """Node: rolled steel visor around the tube with a rubber viewing lip and a deep dark throat."""
+    part = Part("Hood")
+    x, z, w, h = screen
+    top = z + h / 2 + 0.025 * k
+    bottom = z - h / 2 - 0.025 * k
+
+    def ring(grow, deep, shallow):
+        """The visor projects fully at the top and tapers toward the bottom."""
+        points = rect(x, z, w + grow * k, h + grow * k, (0.012 + grow * 0.4) * k, 0)
+        return [Vector((p.x, face - k * (shallow + (deep - shallow) * min(max((p.z - bottom) / (top - bottom), 0), 1) ** 0.8), p.z))
+                for p in points]
+
+    part.loft([rect(x, z, w + 0.050 * k, h + 0.050 * k, 0.032 * k, face + 0.002),
+               ring(0.050, 0.0325, 0.0080), ring(0.0535, 0.0330, 0.0085), ring(0.0535, 0.0390, 0.0145),
+               ring(0.0490, 0.0400, 0.0155), ring(0.0410, 0.0400, 0.0155), ring(0.0370, 0.0380, 0.0135),
+               ring(0.0370, 0.0300, 0.0060), rect(x, z, w + 0.006 * k, h + 0.006 * k, 0.0150 * k, face + 0.014 * k),
+               rect(x, z, w - 0.004 * k, h - 0.004 * k, 0.0130 * k, face + 0.024 * k)],
+              ["Network steel"] + ["Cable rubber"] * 5 + ["Dark fitting"] * 3, (False, False))
+    return part.build()
+
+
+def tube_glass(screen, face, k=1.0):
+    """Node: bulged glass whose UV covers the picture once."""
+    part = Part("Screen")
+    x, z, w, h = screen
+    columns, rows = 16, 12
+    points = []
+    for row in range(rows + 1):
+        for column in range(columns + 1):
+            u, v = column / columns * 2 - 1, row / rows * 2 - 1
+            points.append((x + u * w / 2, face + k * (0.0205 - 0.0085 * (1 - u * u) * (1 - v * v) ** 0.9), z + v * h / 2))
+    faces = [[row * (columns + 1) + c, row * (columns + 1) + c + 1, (row + 1) * (columns + 1) + c + 1,
+              (row + 1) * (columns + 1) + c] for row in range(rows) for c in range(columns)]
+    part.add(points, faces, "Phosphor glass")
+    built = part.build(screen)
+    if built.data.polygons[0].normal.y > 0:
+        built.data.flip_normals()
+    return built
+
+
+def pilot_lens(x, z, face, k=1.0):
+    pivot = (x, face, z)
+    part = Part("PilotLens", pivot)
+    part.turned(pivot, OUT, [(0, 0.0117 * k), (0.004 * k, 0.0117 * k), (0.0085 * k, 0.0092 * k), (0.0105 * k, 0.0045 * k)], "Pilot lens", 8)
+    return part.build(smooth=5)
+
+
+def repeat_button(x, z, face, k=1.0):
+    pivot = (x, face, z)
+    part = Part("RepeatButton", pivot)
+    part.slab(x, z, 0.0375 * k, 0.0375 * k, 0.0045 * k, face, face - 0.0125 * k, "Bakelite", bevel=0.0018 * k)
+    # Three finger ribs.
+    for step in (-1, 0, 1):
+        part.slab(x, z + step * 0.008 * k, 0.022 * k, 0.0028 * k, 0.0012 * k, face - 0.012 * k, face - 0.0138 * k, "Bakelite", bevel=0.0005 * k)
+    return part.build()
+
+
 def save(name):
     """Write the editable file for review and the runtime GLB without the shared steel image."""
     work = ROOT / ".godot/art-work/dispatch_network"
