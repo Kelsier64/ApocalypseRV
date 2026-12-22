@@ -52,6 +52,8 @@
     "level": "Level", "record": "Record", "corrected": "Corrected",
     "battery": "Battery", "gasoline": "Gasoline", "engine": "Engine", "kit": "Kit", "flashlight": "Flashlight",
     "flare": "Flare", "pistol": "Pistol", "ammunition": "Ammunition", "bandage": "Bandage", "duct": "Duct", "tape": "Tape",
-    "tire": "Tire", "patch": "Patch"
+    "tire": "Tire", "patch": "Patch",
+    "north": "North", "northeast": "Northeast", "east": "East", "southeast": "Southeast", "south": "South",
+    "southwest": "Southwest", "west": "West", "northwest": "Northwest", "frequency": "Frequency", "point": "Point"
   }
 }

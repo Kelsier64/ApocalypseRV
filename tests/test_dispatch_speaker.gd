@@ -50,6 +50,7 @@ func run() -> void:
 		check(count == 1 and speaker.mount_support == rv.get_node("RoofFront"), "Both RV presets hang one receiver from the front roof")
 		var to_driver: Vector3 = rv.get_node("DriverSeat/Camera3D").global_position - speaker.global_position
 		check(speaker.global_basis.z.dot(to_driver.normalized()) > 0.9, "The preinstalled receiver faces the driver")
+		check_screen(rv)
 		if shell_scene.resource_path.ends_with("new_rv.tscn"):
 			check_device(rv, speaker)
 			await check_caption_sources(speaker)
@@ -70,6 +71,30 @@ func run() -> void:
 	for failure in failures: push_error(failure)
 	if failures.is_empty(): print("PASS: dispatch speaker coverage, power, mounting, controls, word bank voice, captions and removal")
 	quit(0 if failures.is_empty() else 1)
+
+func check_screen(rv: Chassis) -> void:
+	var screen := rv.get_node("DispatchScreen") as DispatchScreen
+	check(screen.is_fixed and screen.mount_support == rv.get_node("LeftRear"), "Both RV presets carry a dispatch screen on the left window post")
+	screen.step_work(0.1)
+	check(screen.powered, "RV power lights the dispatch screen")
+	var network := DispatchNetwork.new()
+	network.name = "DispatchNetwork"
+	network.dispatch = RelayDispatch.new(7, Vector2.ZERO, DispatchNetwork.rules(), RelayDirectory.known_recipes(), "")
+	var station := {"id": "region:0,0:slot:relay", "point": Vector2(0, -900), "frequency": 10437}
+	for row in network.dispatch.board([station] as Array[Dictionary], Vector2.ZERO): network.list.append(row.merged({"code": "K7", "frequency": station.frequency}))
+	world.add_child(network)
+	network.set_process(false)
+	screen.advance(1.0)
+	check(screen.page.rows == [["K7", "N", "104.3"]], "The tube lists each station's code, bearing and coarse frequency, never its demand")
+	var entry: Dictionary = screen.ui.entries()[0]
+	check(entry.needs.size() == 1 and entry.needs[0][1] == network.list[0].count, "The full page lists what the station asks for")
+	check(SupervisorVoice.BANK.missing(WordBank.tokenize(" ".join(SupervisorVoice.board(network)))).is_empty(), "The supervisor can read the whole list")
+	check(screen.aims_at_key(screen.get_node("Model/RepeatButton").global_position) and not screen.aims_at_key(screen.global_position), "Only the key repeats the message")
+	screen.network = null
+	screen.set_enabled(false)
+	check(not screen.powered, "Switching the screen off clears the tube")
+	screen.set_enabled(true)
+	network.free()
 
 func check_coverage() -> void:
 	var state := RoutePressureState.new()

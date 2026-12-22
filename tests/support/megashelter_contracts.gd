@@ -378,7 +378,11 @@ static func _check_build(plan: Dictionary, check: Callable) -> void:
 	check.call(not visual.find_children("*", "MeshInstance3D", true, false).is_empty() and collision.find_children("*", "MeshInstance3D", true, false).is_empty(), "Neighbour factory omits only visual mesh construction")
 	var bounds_ok := true
 	var shapes_solid := true
+	# The relay tower stands on a roof, above the planned building.
+	var tower := visual.get_node("Visuals/AntennaTower") as Node3D
+	check.call((plan.building_bounds as AABB).has_point(tower.position), "The relay tower stands on the building")
 	for mesh: MeshInstance3D in visual.get_node("Visuals").find_children("*", "MeshInstance3D", true, false):
+		if tower.is_ancestor_of(mesh): continue
 		bounds_ok = bounds_ok and (plan.building_bounds as AABB).grow(0.02).encloses(_local_pose(visual, mesh) * mesh.get_aabb())
 	for mesh: MeshInstance3D in visual.get_node("Furnishings").find_children("*", "MeshInstance3D", true, false):
 		bounds_ok = bounds_ok and (plan.site_bounds as AABB).grow(0.02).encloses(_local_pose(visual, mesh) * mesh.get_aabb())

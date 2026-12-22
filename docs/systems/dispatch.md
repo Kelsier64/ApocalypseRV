@@ -1,6 +1,6 @@
 # Dispatch
 
-The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Relay stations take deliveries and batteries in their dispatch rooms; strikes, rewards and radio broadcasts do not exist yet.
+The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. An overdue quota already warns and shows `STRIKE`, but nothing falls yet; rewards and station broadcasts do not exist either.
 
 ## Features
 
@@ -11,8 +11,14 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Quota | Countdown, warning, strike levels, deliveries, stale reveals and death | [DispatchQuota](../../core/dispatch/dispatch_quota.gd) |
 | Supervisor list | Nearest stations that still take a delivery, with a rough bearing | [RelayDispatch](../../core/dispatch/relay_dispatch.gd) |
 | World adapter | Relay records, the opening point and the tutorial relay from a `WorldField` | [RelayDirectory](../../world/terrain/relay_directory.gd) |
+| World network | Surveys the relays around the RV on a worker thread, owns the quota and the list, records deliveries, tells buildings their state and code, and sends HUD notices | [DispatchNetwork](../../world/relay/dispatch_network.gd), a child of `MainWorld` |
+| Dispatch room | The machine wall, terminal, port, tube, sealed door, battery socket, beacon and light of one room, and their timing | [DispatchRoom](../../world/relay/dispatch_room.gd) |
+| Relay station | Interactions, the supervisor's replies and the lights spreading through one interior | [RelayStation](../../world/relay/relay_station.gd) |
+| Voice | Joins bank words into the lines the terminal and the RV screen speak | [SupervisorVoice](../../world/relay/supervisor_voice.gd) |
+| RV dispatch screen | Craftable device, preinstalled on the left window post of both RV presets | [DispatchScreen](../../equipment/dispatch_screen.gd), [full page](../../equipment/dispatch_screen_ui.gd) |
+| Outside | Warning lamps on the roof and the station code on the wall | [AntennaTower](../../world/relay/antenna_tower.gd), [StationCode](../../world/relay/station_code.gd) |
 
-Automated test: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd).
+Automated tests: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd) covers the rules, [relay_station_contracts.gd](../../tests/support/relay_station_contracts.gd) (run by `test_poi_transition_persistence`) the rooms and deliveries, and [test_dispatch_speaker.gd](../../tests/test_dispatch_speaker.gd) the RV screen. Walk the whole loop in the [relay run playground](../../tests/playgrounds/relay_run_playground.tscn).
 
 ## Rules and values
 
@@ -27,9 +33,19 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - The relay nearest the opening within `tutorial_radius` is always abandoned and listed truthfully.
 - The list holds up to `list_size` unsupplied stations within `list_radius` of the RV, nearest first, each with an eight-point bearing.
 
+### Relay stations in play
+
+- The ground floor of every relay shelter has one dispatch room beside the hall. The space behind its sealed door stays empty in the layout, and the stairs door is never put in this room.
+- Aim at the port to deliver the held supply, at the battery socket to fit a battery, and at the terminal to hear the message again. The port takes only what the station asks for. A fitted battery is locked for good.
+- A battery wakes the machine wall in about 4 s, stops the beacon, then lights the other rooms one after another, `ROOM_DELAY` apart. The roof lamps come on at once. Bunker power changes on the next visit.
+- Commendations count from 4812.
+- Shadow figures never appear in an online dispatch room. The relays hold for a second when the player walks in. The player's tube beats faster with lost health, and each death adds a flat line.
+- The RV screen lists code, bearing and frequency, with the quota above. Its glass opens a full-screen page with every demand; its key has the supervisor read the quota and the list. It needs RV power. The quota reads `STANDBY` until the RV leaves the station.
+- The station code is stencilled 20 m up, above the entrance, between the second storey's beams. A letter and a digit repeat only every 24 by 10 relay groups.
+
 ## Device models
 
-The network's hardware is modeled before it gets game logic. View it in the [dispatch network playground](../../tests/playgrounds/dispatch_network_playground.tscn). Sources and build commands are in [art_source/dispatch_network](../../art_source/dispatch_network/README.md).
+The strike models are still shown only in the playground. View every model in the [dispatch network playground](../../tests/playgrounds/dispatch_network_playground.tscn). Sources and build commands are in [art_source/dispatch_network](../../art_source/dispatch_network/README.md).
 
 | Model | Size and mounting | Nodes the game drives |
 |---|---|---|
@@ -48,13 +64,13 @@ The network's hardware is modeled before it gets game logic. View it in the [dis
 - The picture is a `SubViewport` shown through [crt_glass.gdshader](../../assets/models/dispatch_network/crt_glass.gdshader) on `Screen`.
 - At the default 540-line 3D resolution the screen reads clearly from about 1.6 m with 80 px type on a 640 × 480 page. 56 px type is only reliable at about 1 m.
 - Approved dispatch screen page: an inverse bar with the quota time left, then three rows of station code, bearing and frequency. Demands stay off the tube.
-- Approved strike picture: the whole tube flashes inverse three times, 0.4 s inverse and 0.4 s normal, with `STRIKE` and the level. The list then holds for the same 2.4 s. The lamp blinks on the same beat throughout. The playground script holds these pictures until the equipment exists.
+- Approved strike picture: the whole tube flashes inverse three times, 0.4 s inverse and 0.4 s normal, with `STRIKE` and the level. The list then holds for the same 2.4 s. The lamp blinks on the same beat throughout. [DispatchScreen](../../equipment/dispatch_screen.gd) holds the beat.
 - Approved terminal page: an inverse bar with the station code and state, the demand with counts, and the quota at the bottom. While the supervisor speaks, the whole page changes to the current phrase in 80 px type over a moving voice trace, and the lamp blinks every 0.4 s.
 - [monitor_bank.gdshader](../../assets/models/dispatch_network/monitor_bank.gdshader) draws all small tubes without viewports: flat lines, one heartbeat (`yours`, tube 16, right of the terminal), or the voice from 24 `levels`. `lit` wakes them in order with the player's tube last; `dead` and `missing` are bit masks. [lamp_bank.gdshader](../../assets/models/dispatch_network/lamp_bank.gdshader) blinks the lamps; stopping its `clock` freezes every relay. [MachineWall](../../world/relay/machine_wall.gd) shows how to drive both and where the colliders go.
 - [floor_wear.gdshader](../../assets/models/dispatch_network/floor_wear.gdshader) wears the paint off along up to eight points on a flat mesh just above the floor, with optional foot hollows.
-- Approved dispatch room: one shaded lamp over the dais, the ceiling lamp dimmed to 0.42, green light from the tubes, masks on the port's wall with the last hook free. The playground script holds the placements and light values.
-- The terminal needs a light of its own: an `OmniLight3D` in the screen's green 0.8 m in front of its back plate, without specular or shadows, brightening with the voice. With shadows on, the cabinet blacks out the wall around itself. Without them the light passes through walls, so check the neighboring rooms when the dispatch room is built.
-- The delivered item itself travels in the tube. `TubeRun.fit` in the [playground support](../../world/relay/tube_run.gd) copies its visible meshes, turns the slimmest section across the tube and shrinks anything wider than the 0.43 m bore. Of the nine demand items only the gasoline can shrinks, to about half. Dark items are hard to see behind the glass; the user turned down a lamp in the glass sections.
+- Approved dispatch room: one shaded lamp over the dais, the ceiling lamp dimmed to 0.42, green light from the tubes, masks on the port's wall with the last hook free. [DispatchRoom](../../world/relay/dispatch_room.gd) holds the placements and light values.
+- The terminal needs a light of its own: an `OmniLight3D` in the screen's green 0.8 m in front of its back plate, without specular or shadows, brightening with the voice. With shadows on, the cabinet blacks out the wall around itself. Without them the light passes through walls into the neighboring rooms.
+- The delivered item itself travels in the tube. [TubeRun](../../world/relay/tube_run.gd)`.fit` copies its visible meshes, turns the slimmest section across the tube and shrinks anything wider than the 0.43 m bore. Of the nine demand items only the gasoline can shrinks, to about half. Dark items are hard to see behind the glass; the user turned down a lamp in the glass sections.
 - Keep at least 0.35 m of barrel between a glass section and an elbow, because the goods are drawn only while they overlap glass and would cut through a bend.
 - The tube hangs 0.34 m below the 3.6 m ceiling, which clears the 3 m doorways. Stay 1.2 m from the north and south walls, where the beams are, and off the ceiling duct.
 - Approved beacon: a tick every 1.5 s, on which the wheel jumps one of its 12 positions and the lamp flashes for about 0.2 s and fades. Position 6 has no notch, so every twelfth tick has no flash. The `OmniLight3D` in the lamp casts shadows, so the cage throws its bars on the wall; `Lamp` and `Window` must not cast any. A small pilot light behind the window shows the wheel on each flash, and the filament keeps a faint glow. It runs while the station is dead and stops where it stands when the wake-up finishes. [BeaconBox](../../world/relay/beacon_box.gd) holds the values.
@@ -70,4 +86,8 @@ The network's hardware is modeled before it gets game logic. View it in the [dis
 - `DispatchQuota` reads only the times and points it is given, in `WorldClock.elapsed_seconds` and world XZ. It announces changes through `phase_changed` and `delivered`.
 - Bearings treat -Z as north, matching `RegionPlanner` keys.
 - Every whitelisted supply has a recipe made only of scavengeable materials, and a power item can always be crafted. The test also walks six greedy deliveries on several seeds and checks that the list never empties.
+- Where no `DispatchNetwork` is in the tree, a station counts as online and asks for nothing, so interiors can be shown and tested alone.
+- `DispatchNetwork.station_of` maps an interior, its stairs or its bunker to the relay id `region:x,y:slot:relay`.
+- `StationCode` cuts its characters from [station_stencil.png](../../assets/materials/dispatch_network/station_stencil.png); its `GLYPHS` must match the order in [station_code.py](../../art_source/dispatch_network/station_code.py).
+- Every item a station can ask for, and every line the supervisor speaks, needs its words in the [word bank](../../scripts/audio/dispatch_voice/words.json).
 - Dispatch state is not part of the F6 checkpoint. A load starts a new quota, per the [save freeze](saves.md#freeze-policy).

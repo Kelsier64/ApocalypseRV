@@ -158,10 +158,22 @@ static func powers(item_name: String) -> bool:
 	return item_name in rules().power_items
 
 
+## Items a listed station still waits for.
+func wanted(row: Dictionary) -> int:
+	return row.count - int(dispatch.quota.received.get(row.id, 0))
+
+
+## Carrier as the RV's displays show it, coarse enough to leave the fine tuning to the player.
+static func megahertz(frequency: int) -> String:
+	return "%.1f" % (floorf(frequency / 10.0) / 10.0)
+
+
 ## One item into a station's port or socket. Returns whether the network takes it.
 func offer(id: String, item_name: String) -> bool:
 	var wanted := demand(id)
-	return wanted != null and dispatch.quota.offer(wanted, item_name, station(id).point)
+	if wanted == null or not dispatch.quota.offer(wanted, item_name, station(id).point): return false
+	changed.emit()
+	return true
 
 
 ## The player walked in. A dead station the list calls online is corrected once.
@@ -181,6 +193,7 @@ func commendation() -> int:
 func quota_text() -> String:
 	if dispatch == null: return "--"
 	var quota := dispatch.quota
+	if quota.phase == DispatchQuota.Phase.WAITING: return "STANDBY"
 	if quota.phase == DispatchQuota.Phase.STRIKE: return "STRIKE %d" % quota.strike_level
 	if quota.phase == DispatchQuota.Phase.WARNING: return "OVERDUE"
 	var minutes := maxi(0, ceili(quota.remaining(now()) / 60.0))
@@ -202,7 +215,9 @@ func register_building(building: Node3D, id: String) -> void:
 
 func _show(id: String) -> void:
 	var building: Node3D = _buildings[id].get_ref()
-	if building != null: building.call("set_online", online(id))
+	if building == null: return
+	building.call("set_online", online(id))
+	building.call("set_code", code(id))
 
 
 func _relist() -> void:

@@ -3,12 +3,6 @@ extends Node
 ## Runs one relay station's dispatch room: takes deliveries and the battery, lets the
 ## supervisor speak, and brings the building's lights back when the power returns.
 
-## How the supervisor says each demand; every word must be in the word bank.
-const SPOKEN := {
-	"Gasoline Can": "gasoline", "Battery": "battery", "Engine Repair Kit": "engine repair kit",
-	"Flashlight": "flashlight", "Road Flare": "road flare", "Pistol Ammo": "pistol ammunition",
-	"Bandage": "bandage", "Duct Tape": "duct tape", "Tire Patch Kit": "tire patch kit",
-}
 const ROOM_DELAY := 0.55 ## Seconds between rooms as the light spreads.
 const CALM := 1.15 ## Heartbeats per second, unhurt and near death.
 const FAILING := 2.4
@@ -100,7 +94,7 @@ func _deliver(player: Node3D) -> void:
 func _received() -> void:
 	if network == null: return
 	if network.completed(id): room.speak(PackedStringArray(["delivery received .", _commendation(), "new demands on file ."]))
-	else: room.speak(PackedStringArray(["item received .", "%s more required ." % _digits(network.need(id).count)]))
+	else: room.speak(PackedStringArray(["item received .", "%s more required ." % SupervisorVoice.digits(network.need(id).count)]))
 
 
 func _socket_hint(player: Node3D) -> String:
@@ -119,7 +113,7 @@ func _install(player: Node3D) -> void:
 
 func _woke() -> void:
 	_refresh()
-	room.speak(PackedStringArray(["power restored .", "station %s online ." % _spoken_code(), _commendation()]))
+	room.speak(PackedStringArray(["power restored .", "station %s online ." % SupervisorVoice.code(network.code(id)), _commendation()]))
 	_spread_light()
 
 
@@ -141,33 +135,15 @@ func _repeat() -> void:
 	if not _awake(): return
 	room.tube.press(room.device.get_node("RepeatButton"), 0.008)
 	if network == null: return
-	room.speak(PackedStringArray(["station %s ." % _spoken_code()]) + _demand_lines() + PackedStringArray([_quota_line()]))
+	room.speak(PackedStringArray(["station %s ." % SupervisorVoice.code(network.code(id))]) + _demand_lines() + PackedStringArray([SupervisorVoice.quota(network)]))
 
 
 func _demand_lines() -> PackedStringArray:
 	var want := network.need(id)
 	if want.is_empty(): return PackedStringArray(["no new demands ."])
-	return PackedStringArray(["demand . %s . %s ." % [SPOKEN[want.item], _digits(want.count)]])
-
-
-func _quota_line() -> String:
-	if network.dispatch == null: return "end of message ."
-	var quota := network.dispatch.quota
-	if quota.phase == DispatchQuota.Phase.STRIKE: return "strike authorized . level %s ." % _digits(quota.strike_level)
-	if quota.phase == DispatchQuota.Phase.WARNING: return "warning . quota overdue ."
-	var hours := ceili(quota.remaining(network.now()) / DispatchProfile.HOUR)
-	return "quota %s days %s hours ." % [_digits(hours / 24), _digits(hours % 24)]
+	return PackedStringArray(["demand . " + SupervisorVoice.demand(want.item, want.count)])
 
 
 func _commendation() -> String:
-	return "commendation %s ." % _digits(network.commendation() if network != null else 0)
+	return "commendation %s ." % SupervisorVoice.digits(network.commendation() if network != null else 0)
 
-
-func _spoken_code() -> String:
-	var code := network.code(id) if network != null else ""
-	if code.length() < 2: return ""
-	return "%s %s" % [WordBank.LETTERS[code.unicode_at(0) - 65], _digits(code.substr(1).to_int())]
-
-
-static func _digits(value: int) -> String:
-	return " ".join(Array(str(value).split("")).map(func(digit: String) -> String: return WordBank.DIGITS[digit.to_int()]))

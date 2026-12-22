@@ -5,16 +5,11 @@ extends Node3D
 const SCENARIOS: PackedStringArray = ["RV cab", "Dispatch room", "Shelter roof", "Strike"]
 const CAPTURES := "res://.godot/dispatch-network-captures/"
 
-const SCREEN := preload("res://assets/models/dispatch_network/dispatch_screen.glb")
-## A strike swaps the whole tube between inverse and normal on an even beat, then holds the list as long.
-## The lamp blinks on the same beat throughout, so the cycle is an even number of beats.
-const STRIKE_BEAT := 0.4
-const STRIKE_SWAPS := 6
-const STRIKE_HOLD := STRIKE_SWAPS
-## Wall plate on the post between the left middle and left rear panels, in chassis space.
-const SCREEN_MOUNT := Vector3(-1.8, 2.03, 2.0)
-const SCREEN_BACK := 0.156 # Wall plate to the model's origin.
-const STATIONS := [["K7", "NE", "104.2"], ["M3", "E", "98.6"], ["D9", "SW", "101.4"]]
+const SAMPLE := {"quota": "2D 14:20", "strike": 0, "rows": [["K7", "NE", "104.2"], ["M3", "E", "109.6"], ["D9", "SW", "101.4"]],
+	"samples": [
+		{"code": "K7", "bearing": "NORTHEAST", "frequency": "104.2", "state": "ONLINE", "needs": [["Engine Repair Kit", 2]]},
+		{"code": "M3", "bearing": "EAST", "frequency": "109.6", "state": "NO POWER", "needs": [["Battery", 1]]},
+		{"code": "D9", "bearing": "SOUTHWEST", "frequency": "101.4", "state": "ONLINE", "needs": [["Bandage", 3]]}]}
 
 const ROOM := Vector2(6, 6)
 const SPEECH := ["delivery received .", "commendation four eight one two .", "new demands on file ."]
@@ -22,16 +17,12 @@ const SUPPLIES := preload("res://core/dispatch/dispatch_profile.tres")
 
 var scenario := ""
 var player: CharacterBody3D
-var device: Node3D
-var tube := DispatchTube.new()
+var screen: DispatchScreen ## The one mounted in the RV.
 var capturing := false
-var clock := 0.0
-var drawn := ""
 var environment: Environment
 var site: Node3D ## Only in the outdoor scenarios.
 
 var rv: Chassis
-var strike := false
 var sun: DirectionalLight3D
 var daylight: Vector2
 
@@ -48,11 +39,9 @@ func _ready() -> void:
 	var controls := PlaygroundControls.new()
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
-	controls.note("Model review only. The screens show sample data and the devices cannot be used yet.")
+	controls.note("The devices show sample data here. Play the relay run for the working network.")
 	if scenario == "RV cab": await _setup_cab(controls)
 	elif scenario in ["Shelter roof", "Strike"]:
-		tube.page.free() # No screen out here.
-		tube.free()
 		site = TowerSite.new() if scenario == "Shelter roof" else StrikeSite.new()
 		add_child(site)
 		await site.setup(controls)
@@ -68,15 +57,14 @@ func _process(delta: float) -> void:
 
 
 func _advance(delta: float) -> void:
-	clock += delta
 	if site: site.advance(delta)
-	elif rv: _advance_cab()
+	elif rv: screen.advance(delta)
 	else: station.advance(delta)
 
 
 func _power(on: bool) -> void:
-	tube.power(on)
-	_advance(0.0)
+	if on: screen.turn_on()
+	else: screen._on_service_stopped()
 
 
 # RV cab: the dispatch screen on its window post.
@@ -89,58 +77,22 @@ func _setup_cab(controls: PlaygroundControls) -> void:
 		if child is DirectionalLight3D: sun = child
 	daylight = Vector2(environment.ambient_light_energy, sun.light_energy)
 	rv = PlaygroundStage.parked_rv(self)
-	device = SCREEN.instantiate()
-	device.rotation.y = PI * 0.5
-	device.position = SCREEN_MOUNT + Vector3.RIGHT * SCREEN_BACK
-	rv.add_child(device)
-	tube.attach(device)
-	_power(true)
+	screen = rv.get_node("DispatchScreen")
+	screen.page = SAMPLE.duplicate(true)
+	screen.set_process(false)
 	for i in 60: await get_tree().physics_frame
 	player = PlaygroundStage.player(self, rv.to_global(Vector3(-0.2, 0.55, 2.0)), PI * 0.5)
 	controls.section("Dispatch screen")
 	controls.toggle("Strike", false, _strike)
 	controls.toggle("Powered", true, _power)
 	controls.toggle("Night", false, _night)
-	controls.button("Press repeat button", func(): tube.press(device.get_node("RepeatButton"), 0.005))
+	controls.button("Press repeat button", screen.repeat)
 
 
 func _strike(on: bool) -> void:
-	strike = on
-	clock = 0.0
+	screen.page.strike = 1 if on else 0
+	screen.clock = 0.0
 	_advance(0.0)
-
-
-func _advance_cab() -> void:
-	var beat := int(clock / STRIKE_BEAT) % (STRIKE_SWAPS + STRIKE_HOLD)
-	var alarm := strike and beat < STRIKE_SWAPS
-	var inverse := beat % 2 == 0
-	var wanted := "alarm_%s" % inverse if alarm else "list_%s" % strike
-	if wanted != drawn:
-		drawn = wanted
-		if alarm: _draw_alarm(inverse)
-		else: _draw_stations()
-	tube.lamp(inverse or not strike)
-
-
-func _draw_alarm(inverse: bool) -> void:
-	var ink := DispatchTube.BACK if inverse else DispatchTube.INK
-	tube.clear(DispatchTube.INK if inverse else DispatchTube.BACK)
-	tube.text("STRIKE", Vector2(28, 70), 158, ink)
-	tube.text("LEVEL 1", Vector2(28, 262), 110, ink)
-
-
-## Where to go, never what to bring: a station may ask for more than a line can hold.
-func _draw_stations() -> void:
-	tube.clear()
-	tube.bar(Rect2(0, 0, 640, 96), DispatchTube.INK)
-	tube.text("STRIKE" if strike else "QUOTA", Vector2(28, 4), 64, DispatchTube.BACK)
-	tube.text("LEVEL 1" if strike else "2D 14:20", Vector2(28, 4), 64, DispatchTube.BACK, true)
-	for i in STATIONS.size():
-		var top := 100 + i * 124
-		if i > 0: tube.bar(Rect2(28, top, 584, 4), DispatchTube.DIM)
-		tube.text(STATIONS[i][0], Vector2(28, top - 5), 96, DispatchTube.INK)
-		tube.text(STATIONS[i][1], Vector2(204, top + 7), 80, DispatchTube.INK)
-		tube.text(STATIONS[i][2], Vector2(28, top + 7), 80, DispatchTube.DIM, true)
 
 
 func _night(on: bool) -> void:
@@ -154,8 +106,6 @@ func _night(on: bool) -> void:
 
 func _setup_room(controls: PlaygroundControls) -> void:
 	set_meta("entity_domain", true)
-	tube.page.free() # The room brings its own screen.
-	tube.free()
 	environment = BunkerLighting.create_environment()
 	var world := WorldEnvironment.new()
 	world.environment = environment
@@ -246,33 +196,38 @@ func _capture() -> void:
 
 
 func _capture_cab(camera: Camera3D) -> void:
+	var mount := screen.position
 	var eye: float = rv.to_local(player.camera.global_position).y
 	# name, eye position, target, powered, night, strike
 	for shot: Array in [
-		["reading", Vector3(-0.75, eye, 1.95), SCREEN_MOUNT, true, false, false],
-		["strike", Vector3(-0.75, eye, 1.95), SCREEN_MOUNT, true, false, true],
-		["reading_far", Vector3(-0.2, eye, 1.95), SCREEN_MOUNT, true, false, false],
-		["aisle", Vector3(0.35, eye, 0.7), SCREEN_MOUNT + Vector3(0, -0.25, 0), true, false, false],
-		["from_driver", Vector3(-0.1, eye, -2.6), SCREEN_MOUNT, true, false, false],
-		["side", Vector3(-1.05, eye - 0.1, 1.35), SCREEN_MOUNT, true, false, false],
-		["off", Vector3(-0.95, eye, 2.35), SCREEN_MOUNT, false, false, false],
-		["night", Vector3(0.1, eye, 1.4), SCREEN_MOUNT + Vector3(0, -0.15, 0), true, true, false],
+		["reading", Vector3(-0.75, eye, 1.95), mount, true, false, false],
+		["strike", Vector3(-0.75, eye, 1.95), mount, true, false, true],
+		["reading_far", Vector3(-0.2, eye, 1.95), mount, true, false, false],
+		["aisle", Vector3(0.35, eye, 0.7), mount + Vector3(0, -0.25, 0), true, false, false],
+		["from_driver", Vector3(-0.1, eye, -2.6), mount, true, false, false],
+		["side", Vector3(-1.05, eye - 0.1, 1.35), mount, true, false, false],
+		["off", Vector3(-0.95, eye, 2.35), mount, false, false, false],
+		["night", Vector3(0.1, eye, 1.4), mount + Vector3(0, -0.15, 0), true, true, false],
 	]:
 		_aim(camera, shot[1], shot[2])
 		_power(shot[3])
 		_night(shot[4])
 		_strike(shot[5])
-		_advance(STRIKE_BEAT * (STRIKE_SWAPS + 0.5))
+		_advance(DispatchScreen.STRIKE_BEAT * (DispatchScreen.STRIKE_SWAPS + 0.5))
 		await _save(shot[0])
 	# One frame per beat, through the alarm and into the held list.
-	_aim(camera, Vector3(-0.75, eye, 1.95), SCREEN_MOUNT)
+	_aim(camera, Vector3(-0.75, eye, 1.95), mount)
 	_power(true)
 	_night(false)
 	_strike(true)
-	_advance(STRIKE_BEAT * 0.5)
-	for frame in STRIKE_SWAPS + 2:
+	_advance(DispatchScreen.STRIKE_BEAT * 0.5)
+	for frame in DispatchScreen.STRIKE_SWAPS + 2:
 		await _save("strike_%02d" % frame)
-		_advance(STRIKE_BEAT)
+		_advance(DispatchScreen.STRIKE_BEAT)
+	_strike(false)
+	screen.ui.open()
+	await _save("page")
+	screen.ui.visible = false
 
 
 func _capture_room(camera: Camera3D) -> void:

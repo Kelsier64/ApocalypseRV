@@ -180,6 +180,16 @@
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/tape.wav" id="tape"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/tire.wav" id="tire"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/patch.wav" id="patch"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/north.wav" id="north"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/northeast.wav" id="northeast"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/east.wav" id="east"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/southeast.wav" id="southeast"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/south.wav" id="south"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/southwest.wav" id="southwest"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/west.wav" id="west"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/northwest.wav" id="northwest"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/frequency.wav" id="frequency"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/point.wav" id="point"]
 
 [resource]
 script = ExtResource("script")
@@ -362,5 +372,15 @@ words = Dictionary[StringName, AudioStreamWAV]({
 &"duct": ExtResource("duct"),
 &"tape": ExtResource("tape"),
 &"tire": ExtResource("tire"),
-&"patch": ExtResource("patch")
+&"patch": ExtResource("patch"),
+&"north": ExtResource("north"),
+&"northeast": ExtResource("northeast"),
+&"east": ExtResource("east"),
+&"southeast": ExtResource("southeast"),
+&"south": ExtResource("south"),
+&"southwest": ExtResource("southwest"),
+&"west": ExtResource("west"),
+&"northwest": ExtResource("northwest"),
+&"frequency": ExtResource("frequency"),
+&"point": ExtResource("point")
 })

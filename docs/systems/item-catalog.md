@@ -12,6 +12,7 @@
 | Bed | res://equipment/bed.tscn | 大型 | 24.0 | 120.0 | 是 | rv_bunk（材料 6 × Metal Parts、耗電 2.0、6.0 秒） | 2.0 × Metal Parts | 是 | 是 |
 | Cabin light strip | res://equipment/cabin_light_strip.tscn | 大型 | 1.5 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Crafting Station | res://equipment/crafting_station.tscn | 大型 | 25.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
+| Dispatch Screen | res://equipment/dispatch_screen.tscn | 大型 | 7.5 | 120.0 | 是 | dispatch_screen（材料 3 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 2.0 × Metal Parts | 是 | 是 |
 | Dispatch Speaker | res://equipment/dispatch_speaker.tscn | 大型 | 4.2 | 120.0 | 是 | dispatch_speaker（材料 2 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 2.0 × Metal Parts | 是 | 是 |
 | Driver Seat | res://equipment/driver_seat.tscn | 大型 | 1.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Fuel inlet | res://equipment/fuel_port.tscn | 大型 | 8.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |

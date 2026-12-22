@@ -16,6 +16,7 @@ The delivery port, tube kit, sealed door, machine wall, room fittings, beacon bo
 
 ```console
 uv run art_source/dispatch_network/no_entry.py
+uv run art_source/dispatch_network/station_code.py
 blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/delivery_port.py
 blender --background --factory-startup .godot/art-work/dispatch_network/delivery_port.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 0.86 0.98 2.03 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_port --strict
 blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/pneumatic_tube.py
@@ -36,7 +37,8 @@ blender --background --factory-startup .godot/art-work/dispatch_network/strike_d
 
 The tube kit has no strict audit: its loose pieces share one origin, so the ground and contact checks do not apply. Review it in the playground.
 
-- `no_entry.py` engraves the door's plate, colour and normal map. It is the only readable text in the set.
+- `no_entry.py` engraves the door's plate, colour and normal map. It is the only readable text on the models.
+- `station_code.py` paints the stencil alphabet for the station codes on the outer walls.
 - `steel.py` grows the seamless [steel sheet](../../assets/materials/dispatch_network/steel.jpg) from the speaker's housing texture. Run it only to change the sheet.
 - `kit.py` holds the shapes, finishes, export and the parts every device repeats: visor, glass, lamp, key, fuses, louvres and plate. The `.blend` it writes is a review file. The GLB leaves out the steel image, and its import settings map `Network steel` to the shared [steel.tres](../../assets/materials/dispatch_network/steel.tres), `Entry plate` to `no_entry.tres`, `Tube glass` to `tube_glass.tres`, `Old asphalt` to `old_asphalt.tres` and `Subsoil` to `subsoil.tres`. Copy that `_subresources` entry to the `.import` file of each new device.
 - Blender's -Y becomes Godot's +Z, the side the player reads.

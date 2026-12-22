@@ -9,6 +9,7 @@ var exterior_plan: Dictionary = {}
 var _configured := false
 var _tower: AntennaTower
 var _online := true
+var _code := ""
 
 func _ready() -> void:
 	if not _configured: configure_exterior(MegashelterPlan.generate(preview_seed))
@@ -43,6 +44,20 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 func set_online(on: bool) -> void:
 	_online = on
 	if _tower: _tower.online = on
+
+## The network paints its own code on the wall.
+func set_code(code: String) -> void:
+	if code == _code: return
+	_code = code
+	if _tower: _paint_code()
+
+func _paint_code() -> void:
+	var old := $Visuals.get_node_or_null("StationCode")
+	if old: old.free()
+	if _code.is_empty(): return
+	var paint := StationCode.new(_code)
+	paint.transform = StationCode.spot(exterior_plan)
+	$Visuals.add_child(paint)
 
 static func visuals_job(plan: Dictionary) -> Callable:
 	# Mesh resources are private until the worker returns. The dummy
@@ -157,6 +172,7 @@ func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator
 	_tower.transform = AntennaTower.spot(plan)
 	_tower.online = _online
 	$Visuals.add_child(_tower)
+	_paint_code()
 
 static func _surface_colors(plan: Dictionary) -> Array[Color]:
 	# A separate domain keeps colour choices stable without consuming layout RNG.

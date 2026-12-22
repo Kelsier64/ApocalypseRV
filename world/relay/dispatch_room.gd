@@ -26,9 +26,6 @@ const CEILING_DIM := 0.42 ## The ceiling lamp is failing; the lamp over the dais
 const TASK_LIGHT := 14.0
 const CEILING_WAKES := 0.45 ## Share of the wake-up after which each lamp is back.
 const TASK_WAKES := 0.75
-const BANK: WordBank = preload("res://assets/audio/dispatch_voice/word_bank.tres")
-const WORD_GAP := 0.07
-const STOP_GAP := 0.55 ## Also how long a line stays up after its last word.
 const LEVELS := 60 ## Loudness samples per second of speech.
 const COLUMNS := 12 ## Characters across the glass at the size of the spoken words.
 const HUSH := 1.0 ## Seconds every relay holds when someone walks in.
@@ -108,6 +105,8 @@ var _masks: Array[Node3D] = []
 var _gap: StandardMaterial3D
 var _gap_energy: float
 var _gap_glow := OmniLight3D.new()
+var _needle: StandardMaterial3D
+var _needle_energy: float
 var _port_lens: StandardMaterial3D
 var _goods: PackedScene
 var _placed: Node3D ## The same goods lying in the open port.
@@ -186,22 +185,15 @@ func come_online() -> void:
 
 ## Reads token lines from the word bank, one screenful each.
 func speak(lines: PackedStringArray) -> void:
-	_lines.clear()
-	var data := PackedByteArray()
-	var clip: AudioStreamWAV
-	for line in lines:
-		var tokens := WordBank.tokenize(line)
-		clip = BANK.compose(tokens, WORD_GAP, STOP_GAP)
-		if clip == null: continue
-		data.append_array(clip.data)
-		_lines.append({"text": fold(WordBank.caption(tokens).to_upper()), "until": data.size() / 2.0 / clip.mix_rate})
-	if clip == null: return
-	clip.data = data
-	_levels = _measure(data, clip.mix_rate)
-	_voice.stream = clip
+	var speech := SupervisorVoice.record(lines)
+	if speech.is_empty(): return
+	_lines.assign(speech.lines)
+	for line in _lines: line.text = fold(line.text.to_upper())
+	_levels = _measure(speech.clip.data, speech.clip.mix_rate)
+	_voice.stream = speech.clip
 	if _voice.is_inside_tree():
 		_voice.play()
-		BroadcastCaptions.show_for(_voice, " ".join(Array(lines).map(func(line: String) -> String: return WordBank.caption(WordBank.tokenize(line)))))
+		BroadcastCaptions.show_for(_voice, speech.caption)
 	speaking = true
 	clock = 0.0
 	_drawn = ""
@@ -443,6 +435,8 @@ func _build_delivery() -> void:
 	port.rotation.y = PI * 0.5 * hand
 	add_child(port)
 	_port_lens = _own_material(port.get_node("PilotLens"))
+	_needle = _own_material(port.get_node("Needle"))
+	_needle_energy = _needle.emission_energy_multiplier
 	door = DOOR.instantiate()
 	door.position = _side(Vector3(_half.x - WALL, 0, 2.25 - _half.y))
 	door.rotation.y = -PI * 0.5 * hand
@@ -558,6 +552,7 @@ func _advance_delivery(delta: float) -> void:
 	# Pressure drops while the goods travel and recovers behind the wall.
 	var suction := smoothstep(LAUNCH - 0.2, LAUNCH, delivery) - smoothstep(LAUNCH + FLIGHT, LAUNCH + FLIGHT + 0.6, delivery)
 	port.get_node("Needle").rotation.z = deg_to_rad(125.0 if not tube.powered else lerpf(-55.0, 60.0 + 4.0 * sin(clock * 31.0), suction))
+	_needle.emission_energy_multiplier = _needle_energy if tube.powered else 0.0
 	_port_lens.emission_energy_multiplier = 1.0 if tube.powered and (flight < 0.0 or flight > 1.0 or int(delivery / 0.2) % 2 == 0) else 0.0
 	_placed.visible = delivery > OPENED - 0.1 and delivery < LAUNCH
 	run.carry(flight * run.length if flight >= 0.0 and flight <= 1.0 else -10.0)

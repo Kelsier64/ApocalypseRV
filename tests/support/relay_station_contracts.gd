@@ -110,9 +110,9 @@ static func _deliver(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager
 	_hold(player, need.item, scene)
 	room.port_control.interact(player)
 	check.call(player.get_active_item_name() == need.item, "A station takes only one delivery")
-	for item: String in RelayStation.SPOKEN:
-		check.call(DispatchRoom.BANK.compose(WordBank.tokenize(RelayStation.SPOKEN[item]), 0.0, 0.0) != null, "The supervisor can say " + item)
+	for item: String in SupervisorVoice.SPOKEN:
+		check.call(SupervisorVoice.BANK.missing(WordBank.tokenize(SupervisorVoice.SPOKEN[item])).is_empty(), "The supervisor can say " + item)
 	for recipe in PROFILE.demand_recipes:
-		check.call(RecipeCatalog.find(recipe).display_name in RelayStation.SPOKEN, "The supervisor has words for " + recipe)
+		check.call(RecipeCatalog.find(recipe).display_name in SupervisorVoice.SPOKEN, "The supervisor has words for " + recipe)
 	await manager.leave()
 	building.queue_free()
