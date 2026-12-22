@@ -69,26 +69,6 @@ def incoming():
     return (0.40 * whistle * near * (1 - 0.6 * close) + 0.35 * air * near + 0.9 * air * close + 1.3 * roar * close) * np.minimum(1, t / 0.4)
 
 
-def rubble(t):
-    """Short clusters of stone impacts, with lighter chips trailing the first bounce."""
-    track = np.zeros_like(t)
-    s = t[:int(0.08 * RATE)]
-    for _ in range(62):
-        at = 0.23 + rng.gamma(2.3, 0.32)
-        size = rng.uniform(0.3, 1.0)
-        level = size ** 2 * np.exp(-at * 0.85)
-        for bounce in range(3):
-            start = int(at * RATE)
-            if start + len(s) > len(t):
-                break
-            knock = noise(s, 180 / size, 1200 / size) * np.exp(-s * 105 / size)
-            chip = noise(s, 1600, 8400) * np.exp(-s * 315)
-            track[start:start + len(s)] += level * (knock + 0.75 * chip)
-            at += rng.uniform(0.018, 0.105) / (bounce + 1)
-            level *= 0.48
-    return track
-
-
 def blast():
     t = clock(4.6)
     # A pressure front followed by a short rarefaction. No sustained pitch.
@@ -106,7 +86,7 @@ def blast():
         report[i:] += gain * reflected[:-i]
     air = noise(t, 85, 1550) * np.exp(-t * 2.25)
     surge = 0.7 + 0.55 * noise(t, 3, 21)
-    mix = np.tanh(1.95 * (report + 1.85 * roll + 0.95 * surge * air)) + 0.47 * rubble(t)
+    mix = np.tanh(1.95 * (report + 1.85 * roll + 0.95 * surge * air))
     return band(mix, 25, 13500) * np.minimum(1, t / 0.0003) * np.minimum(1, (4.6 - t) / 0.4)
 
 
@@ -115,8 +95,7 @@ def thud(burst):
     t = clock(3.2)
     through_roof = band(burst, 32, 220)[:len(t)]
     rattle = noise(t, 440, 3100) * np.exp(-((t - 0.34) / 0.21) ** 2)
-    grit = band(rubble(t), 250, 2800)
-    return (through_roof + 0.06 * rattle + 0.23 * grit) * np.minimum(1, t / 0.004) * np.minimum(1, (3.2 - t) / 0.4)
+    return (through_roof + 0.06 * rattle) * np.minimum(1, t / 0.004) * np.minimum(1, (3.2 - t) / 0.4)
 
 
 def dud():
