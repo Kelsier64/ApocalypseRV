@@ -34,7 +34,11 @@ const DAY := 86400.0
 
 @export_group("Strike")
 ## Pairs run from the authorization to the final strike, in real seconds or metres.
-@export var strike_beat := Vector2(0.9, 0.55)
+@export var strike_beat := Vector2(0.71, 0.5)
+## Seconds to accelerate, seconds at high speed before the whistle, and seconds per fast pair.
+@export_range(1.0, 5.0, 0.5) var strike_ramp := 3.0
+@export_range(1.0, 7.0, 0.5) var strike_fast_advance := 5.0
+@export_range(0.33, 0.48, 0.01) var strike_fast_gap := 0.36
 ## From one hit to the next.
 @export var strike_interval := Vector2(40.0, 15.0)
 ## From target lock to the hit.

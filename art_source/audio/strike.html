@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>空襲警報試聽 · ApocalypseRV</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111615;color:#eef3ee;font:15px/1.55 system-ui,"Microsoft JhengHei",sans-serif;--mint:#97edc7;--gold:#ffbe78}
+main{width:min(900px,94%);margin:4vh auto;padding:clamp(12px,3vw,32px)}
+header,footer,.row,.bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer,.row{justify-content:space-between}
+h1{font-size:26px;margin:4px 0 16px}
+small,p,footer{color:#afbfba;font-size:13px}
+small{letter-spacing:.15em}
+output,time{color:var(--mint);font:600 16px ui-monospace,monospace}
+time{font-size:24px}
+section{background:#1a2220;padding:20px;border-radius:14px}
+canvas{width:100%;display:block;height:148px;cursor:crosshair}
+.bar{margin-top:14px}
+button{border:1px solid #435650;color:inherit;background:#23312c;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--mint)}
+#play{background:var(--mint);color:#10251b;font-weight:700;min-width:110px}
+#save{color:var(--mint)}
+input{accent-color:var(--mint);cursor:pointer}
+input[type=range]{width:100%;margin:12px 0 0}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:24px 38px;margin:28px 4px}
+.controls label{display:block}
+footer{border-top:1px solid #34453e;padding-top:18px}
+p{margin:10px 0;overflow-wrap:anywhere}
+#notice{color:var(--gold)}
+@media(max-width:590px){.controls{grid-template-columns:1fr;gap:14px}section{padding:12px}button{padding:8px 11px}h1{font-size:22px}}
+</style>
+<main>
+  <header><div><small>APOCALYPSE RV　/　E1</small><h1>空襲警報試聽</h1></div><time id="clock">0.0 s</time></header>
+  <section>
+    <div class="row"><strong id="stage">第一發倒數</strong><span style="color:var(--gold)">下墜聲約第 12.3 秒出現</span></div>
+    <canvas id="line" aria-label="雙短音時間軸，點擊任意位置開始試聽"></canvas>
+    <div class="bar">
+      <button id="play">▶ 從頭播放</button><button id="quick">從加速前聽</button>
+      <label><input type="checkbox" id="whistle" checked> 下墜聲</label>
+      <label><input type="checkbox" id="blast"> 爆炸聲</label>
+    </div>
+  </section>
+  <div class="controls">
+    <label><span class="row">下墜聲前多久達到高速<output id="aheadOut"></output></span>
+      <input id="ahead" type="range" min="1" max="7" step=".5" value="5"></label>
+    <label><span class="row">高速時每秒幾組<output id="fastOut"></output></span>
+      <input id="fast" type="range" min="2.1" max="3" step=".1" value="2.8"></label>
+    <label><span class="row">起步時每秒幾組<output id="startOut"></output></span>
+      <input id="start" type="range" min="1.1" max="1.8" step=".1" value="1.4"></label>
+    <label><span class="row">從起步加速到高速要多久<output id="rampOut"></output></span>
+      <input id="ramp" type="range" min="1" max="5" step=".5" value="3"></label>
+  </div>
+  <footer>
+    <div class="bar" style="margin:0"><button id="reset">還原預設</button><button id="copy">複製設定</button></div>
+    <button id="save">套用到遊戲</button>
+  </footer>
+  <p id="notice" role="status"></p>
+  <p>用 Chrome 或 Edge 開啟。首次套用時選取專案內的 <code>core/dispatch/dispatch_profile.tres</code>，再重新執行遊戲。只寫入四項節奏設定。下墜聲和爆炸聲開關只影響試聽。</p>
+  <p>每組是先高後低兩聲。點時間軸可跳聽。這裡用第一發的時間與原始音檔，遊戲內的距離、遮蔽和音量會隨場景改變。</p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const fields = ['ahead','fast','start','ramp'];
+const hit = 20, descent = hit - 10 + 10 / 35 + 2;
+const clips = {};
+for (const name of ['siren','tone','incoming','blast']) {
+  const clip = new Audio('../../assets/audio/strike/' + name + '.wav');
+  clip.preload = 'auto';
+  clip.onerror = () => $('notice').textContent = '找不到 ' + name + '.wav，請從專案原位置開啟試聽頁。';
+  clips[name] = clip;
+}
+const gap = id => Math.round(100 / Number($(id).value)) / 100;
+let events, fastAt, rampAt, playing = false, origin, frame, position = 0, index, handle;
+function schedule() {
+  fastAt = descent - Number($('ahead').value);
+  rampAt = fastAt - Number($('ramp').value);
+  events = [];
+  const base = gap('start'), fast = gap('fast');
+  let t = 0;
+  // The first round locks after 10 + 10/35 seconds as the quota advances.
+  while (t < fastAt) {
+    events.push({t, name:'siren'});
+    const slow = Math.min(1, (fastAt - t) / (fastAt - rampAt));
+    t += fast + (base + (.5 - base) * t / 180 - fast) * slow ** 2;
+  }
+  const span = hit - 2 - t, n = Math.round(2 * span / (fast + .32));
+  const step = 2 * (span / n - .32) / (n - 1);
+  for (let i = n; i > 0; i--)
+    events.push({t:hit - 2 - i * (.32 + (i - 1) * step / 2), name:'siren'});
+  events.push({t:hit - 2, name:'tone'});
+  if ($('whistle').checked) events.push({t:descent, name:'incoming', offset:8 - (hit - descent)});
+  if ($('blast').checked) events.push({t:hit, name:'blast'});
+  events.sort((a,b) => a.t - b.t);
+}
+function draw() {
+  const canvas = $('line'), w = canvas.clientWidth, ctx = canvas.getContext('2d');
+  const scale = devicePixelRatio || 1;
+  canvas.width = w * scale; canvas.height = 148 * scale; ctx.scale(scale,scale);
+  const x = t => 8 + (w - 16) * t / hit;
+  ctx.font = '12px system-ui';
+  for (let i = 0; i <= hit; i++) {
+    ctx.fillStyle = '#34453e'; ctx.fillRect(x(i),38,1,80);
+    if (i % 5 === 0) {
+      ctx.fillStyle = '#afbfba'; ctx.textAlign = i === hit ? 'right' : i ? 'center' : 'left';
+      ctx.fillText(i + 's',x(i),140);
+    }
+  }
+  ctx.fillStyle = '#97edc712'; ctx.fillRect(x(fastAt),38,x(descent)-x(fastAt),80);
+  function pair(t) {
+    ctx.fillStyle = t >= fastAt ? '#97edc7' : '#839e95';
+    ctx.fillRect(x(t),53,Math.min(3,w/200),52);
+    if (w > 480) ctx.fillRect(x(t)+3.5,68,1.5,37);
+  }
+  for (const event of events) if (event.name === 'siren') pair(event.t);
+  let t = hit - 2;
+  for (const d of [.32,.29,.26,.235,.215,.195,.18,.16,.145]) {pair(t); t += d;}
+  function marker(at, text, color, align) {
+    ctx.fillStyle = color; ctx.textAlign = align;
+    ctx.fillText(text,x(at),24); ctx.fillRect(x(at),30,1,88);
+  }
+  marker(fastAt,'高速','#97edc7','right');
+  marker(descent,'下墜聲','#ffbe78','left');
+  marker(hit,'命中','#efb5a5','right');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(x(Math.min(position,hit)),36,2,85);
+  $('clock').textContent = position.toFixed(1) + ' s';
+  $('stage').textContent = position >= hit ? '命中' : position >= hit-2 ? '最後急鳴' :
+    position >= descent ? '導彈下墜' : position >= fastAt ? '高速警報' : position >= rampAt ? '加速中' : '起步';
+}
+function stop() {
+  cancelAnimationFrame(frame);
+  for (const clip of Object.values(clips)) clip.pause();
+  playing = false; $('play').textContent = '▶ 從頭播放';
+}
+function sound(event,skip) {
+  const clip = clips[event.name];
+  clip.currentTime = (event.offset || 0) + skip;
+  clip.volume = {siren:.32,tone:.42,incoming:.26,blast:.42}[event.name];
+  clip.play().catch(e => {if (e.name !== 'AbortError') $('notice').textContent = e.message;});
+}
+function tick() {
+  position = (performance.now() - origin) / 1000;
+  while (index < events.length && events[index].t <= position) {
+    const event = events[index++], skip = position - event.t;
+    if (skip < ({siren:.275,tone:2,incoming:hit-descent,blast:4.6})[event.name]) sound(event,skip);
+  }
+  draw();
+  if (position >= hit + ($('blast').checked ? 4.6 : 0)) stop();
+  else frame = requestAnimationFrame(tick);
+}
+function play(from) {
+  stop(); index = 0; playing = true; origin = performance.now() - 1000 * from;
+  $('play').textContent = '■ 停止'; tick();
+}
+function update() {
+  for (const id of fields) $(id+'Out').textContent = $(id).value + (['start','fast'].includes(id) ? ' 組' : ' 秒');
+  schedule();
+  if (playing) play(position);
+  else {position = 0; draw();}
+}
+function settings() {
+  return {strike_beat:'Vector2(' + gap('start') + ', 0.5)',strike_ramp:Number($('ramp').value).toFixed(1),
+    strike_fast_advance:Number($('ahead').value).toFixed(1),strike_fast_gap:gap('fast').toFixed(2)};
+}
+function patch(text) {
+  if (!text.includes('res://core/dispatch/dispatch_profile.gd') || !text.includes('[resource]'))
+    throw Error('請選擇正確的 dispatch_profile.tres。');
+  for (const [key,value] of Object.entries(settings())) {
+    const re = new RegExp('^'+key+'[ \\t]*=[^\\r\\n]*','m');
+    const line = key+' = '+value;
+    text = re.test(text) ? text.replace(re,line) : text.replace('[resource]','[resource]\n'+line);
+  }
+  return text;
+}
+$('save').onclick = async () => {
+  try {
+    if (!window.showOpenFilePicker) throw Error('請使用 Chrome 或 Edge 開啟此頁，或複製設定。');
+    if (!handle) {
+      const [file] = await showOpenFilePicker({id:'strike',multiple:false});
+      if (file.name !== 'dispatch_profile.tres') throw Error('請選擇 core/dispatch/dispatch_profile.tres。');
+      handle = file;
+    }
+    const data = patch(await (await handle.getFile()).text());
+    const stream = await handle.createWritable();
+    await stream.write(data); await stream.close();
+    try {localStorage.setItem('strike',JSON.stringify(fields.map(id => $(id).value)));} catch {}
+    $('notice').textContent = '已套用。重新執行遊戲即可聽到新節奏。';
+  } catch(e) {handle = null; $('notice').textContent = e.name === 'AbortError' ? '已取消' : e.message;}
+};
+$('copy').onclick = async () => {
+  const text = Object.entries(settings()).map(([k,v]) => k+' = '+v).join('\n');
+  try {await navigator.clipboard.writeText(text); $('notice').textContent = '已複製四項設定。';}
+  catch {window.prompt('複製設定',text);}
+};
+$('reset').onclick = () => {for (const id of fields) $(id).value = $(id).defaultValue; $('notice').textContent = ''; update();};
+$('play').onclick = () => playing ? stop() : play(0);
+$('quick').onclick = () => play(Math.max(0,rampAt - 1));
+$('line').onclick = e => play(Math.max(0,Math.min(hit,hit*(e.offsetX-8)/($('line').clientWidth-16))));
+for (const id of [...fields,'whistle','blast']) $(id).oninput = () => {$('notice').textContent = ''; update();};
+window.onresize = draw;
+try {
+  const saved = JSON.parse(localStorage.getItem('strike'));
+  if (saved?.length === fields.length) fields.forEach((id,i) => $(id).value = saved[i]);
+} catch {}
+update();
+</script>
+</html>

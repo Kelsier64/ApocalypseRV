@@ -14,9 +14,7 @@ const CLOUD := preload("res://enemies/barrel_explosion_effect.gd")
 const LOUD_DB := -17.0
 const BACKGROUND_DB := -27.0
 const LOUD_SECONDS := 7.0 ## The siren starts loud, then settles behind the game.
-const EARLY := 6.0 ## Seconds before target lock that the double beeps begin to close up.
-const LOCK_BEAT := 0.5 ## Already two pairs per second before the descent is audible.
-const FAST_BEAT := 0.42 ## Interval at the start of the final run of beeps in tone.wav.
+const FAST_BEAT := 0.32 ## Interval at the start of the final run of beeps in tone.wav.
 const RESUME := 1.4 ## Silence after a hit.
 const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
 const COVER := 1.5 ## Metres above the head that count as a roof.
@@ -44,6 +42,7 @@ var _grace := 0.0
 var _open := 0.0
 var _beat := 0.0
 var _pairs_left := 0
+var _gap_step := 0.0
 var _heard := 0.0
 var _waited := 0.0
 var _toned := false
@@ -145,23 +144,21 @@ func _alarm(delta: float, left: float, lead: float) -> void:
 			_siren.volume_db = LOUD_DB + 5.0
 			_siren.play(-until_fast)
 		return
-	var slow := clampf(until_fast / (lead + EARLY - TONE.get_length()), 0.0, 1.0)
-	if left > lead: _pairs_left = 0
+	var rules := DispatchNetwork.rules()
+	var fast_in := left - (lead - rules.strike_quiet + rules.strike_fast_advance)
+	var slow := clampf(fast_in / rules.strike_ramp, 0.0, 1.0)
+	if fast_in > 0.0: _pairs_left = 0
 	if _beat > 0.0: return
-	var interval := LOCK_BEAT
-	if left > lead:
-		# Close most of the gap early, then ease into the fast beat at lock.
-		var before_lock := minf((left - lead) / EARLY, 1.0)
-		interval = lerpf(LOCK_BEAT, _along(DispatchNetwork.rules().strike_beat), before_lock * before_lock)
-	else:
-		# Fit a descending series of intervals to the remaining time. Recompute
-		# the first term from the sum each beat to absorb frame rounding.
+	var interval := lerpf(rules.strike_fast_gap, _along(rules.strike_beat), slow * slow)
+	if fast_in <= 0.0:
+		# Fit the rapid pairs once. Count backwards from the final clip so
+		# rounding to frames cannot accumulate or cut short the last pair.
 		if until_fast < SIREN.get_length(): return
 		if _pairs_left == 0:
-			_pairs_left = ceili(2.0 * until_fast / (interval + FAST_BEAT))
-			_pairs_left = clampi(_pairs_left, 1, maxi(1, floori(until_fast / FAST_BEAT)))
-		interval = (2.0 * until_fast - (_pairs_left - 1) * FAST_BEAT) / (_pairs_left + 1)
+			_pairs_left = maxi(1, roundi(2.0 * until_fast / (interval + FAST_BEAT)))
+			_gap_step = 2.0 * (until_fast / _pairs_left - FAST_BEAT) / maxi(1, _pairs_left - 1)
 		_pairs_left -= 1
+		interval = until_fast - _pairs_left * (FAST_BEAT + (_pairs_left - 1) * _gap_step * 0.5)
 	_beat = interval
 	var idle_db := lerpf(LOUD_DB, BACKGROUND_DB, smoothstep(LOUD_SECONDS * 0.6, LOUD_SECONDS, _heard))
 	_siren.stream = SIREN

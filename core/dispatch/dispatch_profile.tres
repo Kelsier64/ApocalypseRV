@@ -4,3 +4,7 @@
 
 [resource]
 script = ExtResource("1")
+strike_beat = Vector2(0.71, 0.5)
+strike_ramp = 3.0
+strike_fast_advance = 5.0
+strike_fast_gap = 0.36

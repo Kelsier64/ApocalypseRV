@@ -55,8 +55,8 @@ def tone():
     """The last two seconds of every approach, timed down to the sample."""
     track = np.zeros(2 * RATE)
     start = 0
-    for period in (.42, .36, .31, .27, .24, .21, .19):
-        pair = siren(period / .42)
+    for period in (.32, .29, .26, .235, .215, .195, .18, .16, .145):
+        pair = siren(period / .32)
         track[start:start + len(pair)] = pair
         start += round(period * RATE)
     return track
