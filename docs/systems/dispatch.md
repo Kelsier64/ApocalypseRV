@@ -35,7 +35,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 
 ### Relay stations in play
 
-- The ground floor of every relay shelter has one dispatch room beside the hall. The space behind its sealed door stays empty in the layout, and the stairs door is never put in this room.
+- The ground floor of every relay shelter has one dispatch room beside the hall, 8 m square, or 8.8 m in the largest shelters. The space behind its sealed door stays empty in the layout, and the stairs door is never put in this room.
 - Aim at the port to deliver the held supply, at the battery socket to fit a battery, and at the terminal to hear the message again. The port takes only what the station asks for. A fitted battery is locked for good.
 - A battery wakes the machine wall in about 4 s, stops the beacon, then lights the other rooms one after another, `ROOM_DELAY` apart. The roof lamps come on at once. Bunker power changes on the next visit.
 - Commendations count from 4812.
@@ -68,7 +68,7 @@ The strike models are still shown only in the playground. View every model in th
 - Approved terminal page: an inverse bar with the station code and state, the demand with counts, and the quota at the bottom. While the supervisor speaks, the whole page changes to the current phrase in 80 px type over a moving voice trace, and the lamp blinks every 0.4 s.
 - [monitor_bank.gdshader](../../assets/models/dispatch_network/monitor_bank.gdshader) draws all small tubes without viewports: flat lines, one heartbeat (`yours`, tube 16, right of the terminal), or the voice from 24 `levels`. `lit` wakes them in order with the player's tube last; `dead` and `missing` are bit masks. [lamp_bank.gdshader](../../assets/models/dispatch_network/lamp_bank.gdshader) blinks the lamps; stopping its `clock` freezes every relay. [MachineWall](../../world/relay/machine_wall.gd) shows how to drive both and where the colliders go.
 - [floor_wear.gdshader](../../assets/models/dispatch_network/floor_wear.gdshader) wears the paint off along up to eight points on a flat mesh just above the floor, with optional foot hollows.
-- Approved dispatch room: one shaded lamp over the dais, the ceiling lamp dimmed to 0.42, green light from the tubes, masks on the port's wall with the last hook free. [DispatchRoom](../../world/relay/dispatch_room.gd) holds the placements and light values.
+- Approved dispatch room: one shaded lamp over the dais, the ceiling lamp dimmed, green light from the tubes, a faint fill on the two side walls, masks on the port's wall with the last hook free. [DispatchRoom](../../world/relay/dispatch_room.gd) holds the placements and light values.
 - The terminal needs a light of its own: an `OmniLight3D` in the screen's green 0.8 m in front of its back plate, without specular or shadows, brightening with the voice. With shadows on, the cabinet blacks out the wall around itself. Without them the light passes through walls into the neighboring rooms.
 - The delivered item itself travels in the tube. [TubeRun](../../world/relay/tube_run.gd)`.fit` copies its visible meshes, turns the slimmest section across the tube and shrinks anything wider than the 0.43 m bore. Of the nine demand items only the gasoline can shrinks, to about half. Dark items are hard to see behind the glass; the user turned down a lamp in the glass sections.
 - Keep at least 0.35 m of barrel between a glass section and an elbow, because the goods are drawn only while they overlap glass and would cut through a bend.

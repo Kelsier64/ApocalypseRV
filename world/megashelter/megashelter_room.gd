@@ -185,6 +185,7 @@ func finish_sealed_sockets(connections: Array) -> void:
 	_batches.clear()
 
 func _damaged_side(side: int) -> bool:
+	if function_id == "dispatch": return false
 	return (function_id != "reception" or side != 2) and side == posmod(str(room_id).hash(), 4)
 
 func _subtract(rect: Rect2, cut: Rect2) -> Array[Rect2]:
@@ -236,7 +237,7 @@ func _cavity(pose: Transform3D, area: Rect2) -> void:
 		_piece_local(pose*turn,Vector3.ZERO,Vector3(rng.randf_range(0.1,0.26),0.07,rng.randf_range(0.12,0.25)),0,"chip")
 
 func _detail_wall(pose: Transform3D, span: float, side: int) -> void:
-	if span < 7: return
+	if span < 7 or function_id == "dispatch": return # Its walls carry the network's equipment.
 	var variant := posmod((str(room_id)+":bay:%d"%side).hash(), 4)
 	_append_pieces(pose, FITTINGS.wall_bay(span, clear_height, variant))
 

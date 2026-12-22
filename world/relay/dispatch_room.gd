@@ -22,7 +22,7 @@ const LAMP_HEIGHT := 3.12 ## The bulb over the dais.
 const HOOKS := 9
 const HOOK_PITCH := 0.28
 const MASK_DROP := Vector3(0, -0.105, 0.115) ## From the hook to the mask's middle, in the rail's space.
-const CEILING_DIM := 0.42 ## The ceiling lamp is failing; the lamp over the dais carries the room.
+const CEILING_DIM := 0.85 ## The ceiling lamp is failing; the lamp over the dais carries the room.
 const TASK_LIGHT := 14.0
 const CEILING_WAKES := 0.45 ## Share of the wake-up after which each lamp is back.
 const TASK_WAKES := 0.75
@@ -99,6 +99,7 @@ var _drawn := ""
 var _task := SpotLight3D.new()
 var _bulb: StandardMaterial3D
 var _rail_glow := OmniLight3D.new()
+var _bay_glow := OmniLight3D.new()
 var _ceiling_lights: Array[Light3D] = []
 var _ceiling_tubes: Array[MeshInstance3D] = []
 var _masks: Array[Node3D] = []
@@ -309,7 +310,7 @@ func _build() -> void:
 	# Without shadows, or the cabinet would black out the wall around itself.
 	_glow.light_color = DispatchTube.INK
 	_glow.light_specular = 0.0
-	_glow.omni_range = 6.0
+	_glow.omni_range = 8.0
 	_glow.position = Vector3(0, 0.3, 0.82)
 	device.add_child(_glow)
 	_voice.bus = &"Voice"
@@ -342,6 +343,7 @@ func _light() -> void:
 	for source in _ceiling_lights: source.visible = ceiling
 	for lamp in _ceiling_tubes: lamp.visible = ceiling
 	_rail_glow.visible = ceiling
+	_bay_glow.visible = ceiling
 	_task.visible = lit and awake > TASK_WAKES
 	_bulb.emission_energy_multiplier = 3.0 if _task.visible else 0.0
 
@@ -374,13 +376,15 @@ func _furnish() -> void:
 	_task.rotation.x = -PI * 0.5
 	_task.position = over_dais - Vector3(0, 0.05, 0)
 	add_child(_task)
-	# What the ceiling lamp still throws on the rail.
-	_rail_glow.light_color = Color("c9cdb0")
-	_rail_glow.light_energy = 0.4
-	_rail_glow.light_specular = 0.2
-	_rail_glow.omni_range = 2.6
-	_rail_glow.position = _side(Vector3(1.5 - _half.x, 2.3, 1.1))
-	add_child(_rail_glow)
+	# What the ceiling lamp still throws on the rail and on the wall across from it.
+	for glow: OmniLight3D in [_rail_glow, _bay_glow]:
+		glow.light_color = Color("c9cdb0")
+		glow.light_energy = 0.4
+		glow.light_specular = 0.2
+		glow.omni_range = 3.2
+		add_child(glow)
+	_rail_glow.position = _side(Vector3(1.6 - _half.x, 2.3, 1.1))
+	_bay_glow.position = _side(Vector3(_half.x - 1.7, 2.3, _half.y - 2.1))
 	var stand := wall.position + MachineWall.STAND
 	var port_side := 1.4 - _half.x
 	_wear(room.footprint, 0.005, PackedVector2Array([Vector2(0, _half.y), Vector2(-0.35, 1.2), Vector2(port_side, 2.4 - _half.y),

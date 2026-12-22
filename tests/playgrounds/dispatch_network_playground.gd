@@ -11,7 +11,6 @@ const SAMPLE := {"quota": "2D 14:20", "strike": 0, "rows": [["K7", "NE", "104.2"
 		{"code": "M3", "bearing": "EAST", "frequency": "109.6", "state": "NO POWER", "needs": [["Battery", 1]]},
 		{"code": "D9", "bearing": "SOUTHWEST", "frequency": "101.4", "state": "ONLINE", "needs": [["Bandage", 3]]}]}
 
-const ROOM := Vector2(6, 6)
 const SPEECH := ["delivery received .", "commendation four eight one two .", "new demands on file ."]
 const SUPPLIES := preload("res://core/dispatch/dispatch_profile.tres")
 
@@ -27,6 +26,7 @@ var sun: DirectionalLight3D
 var daylight: Vector2
 
 var station: DispatchRoom
+var spread := Vector2.ZERO ## How far the walls stand outside the 6 m room the capture views were written for.
 var goods := "battery"
 var torch: SpotLight3D ## Stands in for the player's flashlight in the dark station.
 var torch_wanted := true
@@ -118,6 +118,7 @@ func _setup_room(controls: PlaygroundControls) -> void:
 	MegashelterInteriorLighting.apply(room, null, false)
 	station = DispatchRoom.furnish(room, "--mirror" in OS.get_cmdline_user_args())
 	station.set_process(false)
+	spread = room.footprint * 0.5 - Vector2(3, 3)
 	station.status = {"code": "K7", "state": "ONLINE", "need": [["ENGINE REPAIR", ""], ["KIT", "x2"]], "quota": "2D 14:20"}
 	station.refresh()
 	player = PlaygroundStage.player(self, Vector3(0.2, 0.05, 0.6))
@@ -230,11 +231,20 @@ func _capture_cab(camera: Camera3D) -> void:
 	screen.ui.visible = false
 
 
+## Keeps a view beside the same wall in a wider room, and back again for a real position.
+func _spot(at: Vector3) -> Vector3:
+	return at + Vector3(clampf(at.x, -1.0, 1.0) * spread.x, 0, clampf(at.z, -1.0, 1.0) * spread.y)
+
+
+func _unspot(at: Vector3) -> Vector3:
+	return at - Vector3(clampf(at.x / (1.0 + spread.x), -1.0, 1.0) * spread.x, 0, clampf(at.z / (1.0 + spread.y), -1.0, 1.0) * spread.y)
+
+
 func _capture_room(camera: Camera3D) -> void:
 	var eye: float = player.camera.global_position.y
 	var up := eye + MachineWall.STAND.y
 	torch.reparent(camera, false)
-	var rail := Vector3(-ROOM.x * 0.5 + DispatchRoom.WALL, 1.79, 0.95)
+	var rail := Vector3(DispatchRoom.WALL - 3.0, 1.79, 0.95)
 	# name, eye position, target, seconds into the speech or -1, abandoned
 	for shot: Array in [
 		["entry", Vector3(0, eye, 2.75), Vector3(0, 1.55, -2.2), -1.0, false],
@@ -279,7 +289,7 @@ func _capture_room(camera: Camera3D) -> void:
 
 func _capture_beacon(camera: Camera3D, eye: float) -> void:
 	station.light(true)
-	var box := station.beacon.position
+	var box := _unspot(station.beacon.position)
 	# name, eye position, target, abandoned, flashlight, seconds after the tick
 	for shot: Array in [
 		["beacon_online", Vector3(1.5, eye, 0.9), box, false, false, 0.0],
@@ -314,8 +324,8 @@ func _capture_beacon(camera: Camera3D, eye: float) -> void:
 func _capture_delivery(camera: Camera3D, eye: float) -> void:
 	_power_room(true)
 	station.light(true)
-	var port_at := station.port.position
-	var door_at := station.door.position
+	var port_at := _unspot(station.port.position)
+	var door_at := _unspot(station.door.position)
 	var glow_at := DispatchRoom.LAUNCH + DispatchRoom.FLIGHT + DispatchRoom.SILENCE + DispatchRoom.LIGHT_HOLD * 0.5
 	# name, eye position, target, seconds into the delivery, abandoned, goods
 	for shot: Array in [
@@ -363,8 +373,8 @@ func _capture_delivery(camera: Camera3D, eye: float) -> void:
 ## Both points are in the space the camera sits in: the chassis or this scene.
 func _aim(camera: Camera3D, from: Vector3, to: Vector3) -> void:
 	var space := camera.get_parent() as Node3D
-	camera.position = from
-	camera.look_at(space.to_global(to), space.global_basis.y)
+	camera.position = _spot(from)
+	camera.look_at(space.to_global(_spot(to)), space.global_basis.y)
 
 
 func _save(shot: String) -> void:

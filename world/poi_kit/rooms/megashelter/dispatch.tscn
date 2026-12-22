@@ -5,7 +5,7 @@
 [node name="dispatch" type="Node3D"]
 script = ExtResource("1")
 room_id = &"dispatch"
-footprint = Vector2(6, 6)
+footprint = Vector2(8, 8)
 clear_height = 3.6
 category = &"functional"
 function_id = "dispatch"
