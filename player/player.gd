@@ -1606,7 +1606,7 @@ func _begin_death_physics() -> void:
 	_sync_body_collision_to_locomotion()
 	visible = true
 	grab_control.clear_execution_observer()
-	camera.make_current()
+	if not recovery.watched: camera.make_current()
 	ragdoll_control.start(death_velocity)
 	recovery.try_queue()
 	if _death_corpse_released: ragdoll_control.release_body_for_recycling()

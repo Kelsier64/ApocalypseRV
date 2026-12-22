@@ -274,7 +274,14 @@ func _final_complete() -> void:
 	check(await until(func() -> bool: return not player.is_gameplay_input_blocked() and not player.recovery.visible, 3.0), "The player opens their eyes and has control")
 	check(not is_instance_valid(strikes.ending) and not strikes._siren.playing, "For a moment it looks like another life")
 	check(await until(func() -> bool: return strikes._siren.playing, StrikeControl.AWAKE + 0.2) and strikes._siren.stream == StrikeControl.TONE, "Then one long tone sounds")
-	check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.TONE.get_length() + 0.2), "The second round cuts the run")
+	check(await until(func() -> bool: return player.is_player_dead, StrikeControl.TONE.get_length() + 0.2), "The second round hits")
+	var second := strikes._second
+	check(is_instance_valid(second) and second._hit and second.bare and not is_instance_valid(strikes.ending), "It bursts in plain view before the cut")
+	check(second._target.distance_to(rv.global_position) < 2.0 and root.get_camera_3d() == strikes._outside and not player.recovery.shade.visible, "The view from outside shows it hit the RV")
+	await frames(2)
+	check(not is_instance_valid(station) or station.is_destroyed or station.is_queued_for_deletion(), "The fabricator is destroyed")
+	check(strikes._panels().all(func(panel: Node) -> bool: return panel.is_destroyed), "So is the whole hull")
+	check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.SHOWN + 0.2), "Then the run is cut")
 	if not is_instance_valid(strikes.ending): return
 	check(player.health_bar != null and DispatchNetwork.unit == 47, "The first unit of a session is 47")
 	check(strikes.ending.text == "Unit Kilo %d. Reprint complete." % DispatchNetwork.unit, "The record says so: %s" % strikes.ending.text)

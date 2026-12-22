@@ -19,6 +19,8 @@ var interior: PoiInstanceManager
 var attempted := false
 ## The final strike has closed this unit: it still wakes from a finished print, but never revives beside its remains.
 var condemned := false
+## This death is shown from outside, so the view does not close.
+var watched := false
 var elapsed := 0.0
 var _death_fade_seconds := DEATH_FADE_SECONDS
 var shade: ColorRect
@@ -214,6 +216,7 @@ func wake() -> void:
 	_set_shade(1.0)
 
 func _set_shade(closure: float) -> void:
+	if watched: closure = 0.0
 	shade.visible = closure > .001
 	if is_instance_valid(exterior_shade): exterior_shade.visible = shade.visible
 	shade.material.set_shader_parameter("closure", closure)

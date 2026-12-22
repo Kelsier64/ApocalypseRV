@@ -20,6 +20,10 @@ const COVER := 1.5 ## Metres above the head that count as a roof.
 const LOW := 0.9 ## Anything lower is ground, such as a paved yard.
 const PIERCE := 0.9 ## A direct hit bursts this far under the vehicle's roof.
 const KEEP := 420.0 ## Craters farther from the player are forgotten.
+const PlayerVisual := preload("res://player/player_model_visual.gd")
+const OUTSIDE := Vector2(13.0, 3.2) ## Distance and height of the view of the vehicle's end.
+const OUTSIDE_LEAD := 0.9 ## Seconds before the hit that the view leaves the body.
+const SHOWN := 2.4 ## Seconds the vehicle burns before everything is cut.
 const AWAKE := 0.6 ## Seconds of control in the new body before the last tone.
 const DENIED_AFTER := 3.0 ## Seconds without a working print before the run is closed.
 const PATIENCE := 45.0
@@ -41,6 +45,10 @@ var _waited := 0.0
 var _toned := false
 var _dud := false
 var _round: StrikeImpact
+var _second: StrikeImpact ## The round that ends the run.
+var _burst := false
+var _home: Chassis ## The vehicle that printed the last body.
+var _outside: Camera3D
 var _siren := AudioStreamPlayer.new()
 var _thud := AudioStreamPlayer.new()
 var _incoming := AudioStreamPlayer3D.new()
@@ -207,13 +215,23 @@ func _close_unit(player: CharacterBody3D) -> void:
 	_waited = 0.0
 	_open = 0.0
 	_toned = false
+	_second = null
+	_burst = false
 
 
 ## The reprint runs its whole course: the player wakes, has control for a moment, and is hit again.
 func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 	if _toned:
 		flight -= delta
-		if flight <= 0.0: _finish("complete")
+		if not is_instance_valid(_home): # Something else has finished the vehicle first.
+			_finish("complete")
+			return
+		if _outside == null and flight <= OUTSIDE_LEAD: _show_from_outside(player)
+		if _second == null and flight <= StrikeImpact.SEEN:
+			_second = _prepare(Vector2(_home.global_position.x, _home.global_position.z), false, maxf(flight, 0.0))
+			_second.strike_above(_home.global_position + Vector3.DOWN * 1.4) # The fire rises from its mark, so this wraps the hull.
+		if flight <= 0.0 and not _burst: _destroy_home(player)
+		if flight <= -SHOWN: _finish("complete")
 		return
 	_waited += delta
 	var recovery: Node = player.recovery
@@ -228,10 +246,59 @@ func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 		return
 	if not recovery.attempted and _waited < PATIENCE: return
 	if recovery.awaiting_print() and not recovery.stalled:
+		_home = RVConnection.resolve(recovery.station)
 		_open = 0.0
 		return
 	_open += delta
 	if _open >= DENIED_AFTER: _finish("denied")
+
+
+## The vehicle that could print is what the last round is for, so its end is watched from outside.
+func _show_from_outside(player: CharacterBody3D) -> void:
+	var middle := _home.global_position + Vector3.UP * 1.2
+	var space := _home.get_world_3d().direct_space_state
+	var ignored := _actors()
+	ignored.append(_home.get_rid())
+	for panel in _panels(): ignored.append(panel.get_rid())
+	var best := Vector3.ZERO
+	var clearest := -1.0
+	for i in 12:
+		var heading := _home.global_rotation.y + deg_to_rad(40.0) + TAU * i / 12.0
+		var place := middle + Vector3(sin(heading), 0, cos(heading)) * OUTSIDE.x
+		place.y = maxf(middle.y, _ground(place.x, place.z)[0]) + OUTSIDE.y
+		var query := PhysicsRayQueryParameters3D.create(middle + Vector3.UP * 1.5, place, 1, ignored)
+		var hit := space.intersect_ray(query)
+		var free := middle.distance_to(place if hit.is_empty() else hit.position)
+		if free > clearest + 0.5:
+			clearest = free
+			best = place if hit.is_empty() else hit.position.lerp(middle, 0.06)
+	_outside = Camera3D.new()
+	_outside.fov = 62.0
+	_outside.cull_mask = (player.camera.cull_mask | PlayerVisual.FULL_BODY_LAYER) & ~PlayerVisual.LOCAL_VIEW_LAYER
+	_home.get_parent().add_child(_outside)
+	_outside.look_at_from_position(best, middle)
+	_outside.make_current()
+	HUDVisibility.set_cinematic(player.get_viewport(), true)
+
+
+func _panels() -> Array[Node]:
+	return get_tree().get_nodes_in_group(Groups.MONSTER_DAMAGEABLE).filter(func(node: Node) -> bool: return node is RVStructurePanel and node.get_connected_rv() == _home)
+
+
+## Nothing aboard is left that could print another body.
+func _destroy_home(player: CharacterBody3D) -> void:
+	_burst = true
+	_siren.stop()
+	_second.advance(0.001)
+	player.recovery.watched = true
+	var blast := DispatchNetwork.rules().blast()
+	var origin := _home.global_position + Vector3.UP * 1.2
+	BarrelExplosion.damage(_second, origin, _home, blast)
+	player.kill()
+	for panel in _panels():
+		if not panel.is_destroyed: panel.take_damage(panel.current_health)
+	for device: Node in _home.get_equipment():
+		if device is Item and not device.is_destroyed: device.take_damage(device.current_health)
 
 
 func _finish(outcome: String) -> void:

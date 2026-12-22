@@ -60,7 +60,7 @@ The profile's `Strike` group holds the numbers. A pair runs from the authorizati
 - No round is sent while a body is printing or for `reprint_grace` after it wakes. The siren is silent while the player is dead.
 - The warning wakes a sleeping player, and beds refuse until a delivery. A sleep skip stops at the deadline.
 - The dispatch screen counts down to the final strike. The HUD notices repeat it at 1 minute and 30 seconds.
-- **Final strike.** At zero the next round waits until the player has been in the open or in a vehicle for a moment, then follows them. A delivery still cancels it before it lands. The unit is then written off: the reprint is ordered as usual and runs its whole course. The player wakes and has control for `AWAKE`, then a long tone announces the second round, which cuts picture and sound. If no body can be printed, or the print stalls, the run ends as denied. If the player is already dead at zero, the first round is skipped.
+- **Final strike.** At zero the next round waits until the player has been in the open or in a vehicle for a moment, then follows them. A delivery still cancels it before it lands. The unit is then written off: the reprint is ordered as usual and runs its whole course. The player wakes and has control for `AWAKE`, then a long tone announces the second round. Just before the hit the view moves outside, and the round destroys the hull and every device of the RV that printed the body, the crafting station included. That is why no further reprint is possible. After `SHOWN` picture and sound are cut. If no body can be printed, or the print stalls, the run ends as denied. If the player is already dead at zero, the first round is skipped.
 - The record reads `Reprint complete.` or `Reprint denied.` The starter RV has no crafting station, so an early loss is always denied. The next unit starts from the opening shelter with a new seed and the next unit number on the HUD.
 
 ### Relay stations in play
@@ -119,7 +119,7 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 - `DispatchQuota` reads only the times and points it is given, in `WorldClock.elapsed_seconds` and world XZ. It announces changes through `phase_changed` and `delivered`.
 - `DispatchNetwork` converts the quota's game time to real seconds (`strike_seconds`, `strike_length`); `StrikeControl` works in real seconds and reads the countdown from there. It owns the round in the air, so `stand_down` removes it.
 - `StrikeControl` treats a player inside a `PoiInstanceManager` as indoors and uses the manager's `stream_anchor` as their place outdoors.
-- `BodyRecovery.condemned` marks a unit the network has written off. It still wakes from a finished print, but never revives on the spot.
+- `BodyRecovery.condemned` marks a unit the network has written off. It still wakes from a finished print, but never revives on the spot. `watched` keeps its death from closing the view or taking the camera back.
 - Rounds share `BarrelExplosion.damage` with the oil barrel. `DispatchProfile.blast()` supplies the numbers.
 - `StrikeEnding` lives under the tree root, pauses the tree and stays black until the reloaded scene's `wait_for_play` returns.
 - Bearings treat -Z as north, matching `RegionPlanner` keys.
