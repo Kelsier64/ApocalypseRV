@@ -17,6 +17,9 @@ Shared by [Claude](SKILL.md) and [Codex](../../../.codex/skills/apocalypse-rv-ha
 
 | Date | Scope | Proposal | Decision | Reason |
 |---|---|---|---|---|
+| 2026-12-22 | Claude | Cap repeated validation in CLAUDE.md: selected tests once after the last edit, full suite left to CI unless `godot-tests` calls for it | Adopted | [Opus 5.6 guide](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/): the model checks more by default. Its "full suite once at the end" was not copied: a local full run takes 10 to 12 minutes and CI repeats it. |
+| 2026-12-22 | Both | List mismatches between reference views and wrapper dimensions before modeling | Adopted | Same guide: better at reading drawings and finding inconsistencies between them |
+| 2026-12-22 | Claude | Fresh-subagent critique with a blind old/new comparison, two rounds at most, before the final captures of a new building or major redesign | Deferred | Same guide. Try it once on the next new building, then decide whether it goes in the 3D scenes skill. |
 | 2026-12-22 | Claude | Hide unrelated account skills with `skillOverrides`, turn off `includeGitInstructions`, shorten CLAUDE.md and the SessionStart test line | Adopted | A headless session start fell from about 50,800 to 45,900 tokens. Project `enabledPlugins` does not hide account-synced plugins. |
 | 2026-12-16 | Both | Freeze loose prop roots for static scene review and check small prop fit directly | Adopted | The repair kit fell through the preview floor and produced 16 false collision hits. Freezing removed all hits. The probe tolerance is 0.25 m. |
 | 2026-12-15 | Both | SessionStart reports the latest CI run on main and makes an unreadable local report actionable | Adopted | Old-format report hid that the last full local run was 148 commits and 13 days behind |

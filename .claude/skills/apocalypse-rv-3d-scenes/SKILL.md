@@ -18,7 +18,7 @@ Skip small details that cost a lot of work for little visible gain at play dista
 
 ## New buildings and major visual redesigns
 
-1. Prepare a reference and a style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or follow the [reference-image workflow](../comfyui-image-to-3d/SKILL.md#1-reference-image). Confirm the direction with the user before modeling, reusing any approval already given.
+1. Prepare a reference and a style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or follow the [reference-image workflow](../comfyui-image-to-3d/SKILL.md#1-reference-image). List where the reference views disagree with each other or with the wrapper's dimensions and openings, and settle those points with the user before modeling. Confirm the direction with the user before modeling, reusing any approval already given.
 2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and send the user captures of the massing and routes. Launch a playable blockout with the [playground skill](../godot-playgrounds/SKILL.md) only when a route has to be walked to judge it. Get the user's approval on massing and routes before detailing.
 3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared finishes. Start with the kit's standard dimensions. Review fixed views against the reference and send the user the final captures.
 
