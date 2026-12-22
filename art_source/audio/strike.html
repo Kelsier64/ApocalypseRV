@@ -33,18 +33,18 @@ p{margin:10px 0;overflow-wrap:anywhere}
 <main>
   <header><div><small>APOCALYPSE RV　/　E1</small><h1>空襲警報試聽</h1></div><time id="clock">0.0 s</time></header>
   <section>
-    <div class="row"><strong id="stage">第一發倒數</strong><span style="color:var(--gold)">下墜聲約第 12.3 秒出現</span></div>
+    <div class="row"><strong id="stage">第一發倒數</strong><span style="color:var(--gold)">第 15 秒由下墜聲接手</span></div>
     <canvas id="line" aria-label="雙短音時間軸，點擊任意位置開始試聽"></canvas>
     <div class="bar">
       <button id="play">▶ 從頭播放</button><button id="quick">從加速前聽</button>
-      <label><input type="checkbox" id="whistle" checked> 下墜聲</label>
+      <label><input type="checkbox" id="indoors"> 室內</label>
       <label><input type="checkbox" id="blast"> 爆炸聲</label>
     </div>
   </section>
   <div class="controls">
     <label><span class="row">起步時每秒幾組<output id="startOut"></output></span>
       <input id="start" type="range" min="1.1" max="1.8" step=".1" value="1.4"></label>
-    <label><span class="row">下墜聲前花多久加速<output id="rampOut"></output></span>
+    <label><span class="row">花多久加速到最高速<output id="rampOut"></output></span>
       <input id="ramp" type="range" min="2" max="7" step=".5" value="4.5"></label>
     <label><span class="row">最高速每秒幾組<output id="topOut"></output></span>
       <input id="top" type="range" min="3.5" max="8" step=".1" value="6.9"></label>
@@ -54,15 +54,15 @@ p{margin:10px 0;overflow-wrap:anywhere}
     <button id="save">套用到遊戲</button>
   </footer>
   <p id="notice" role="status"></p>
-  <p>用 Chrome 或 Edge 開啟。首次套用時選取專案內的 <code>core/dispatch/dispatch_profile.tres</code>，再重新執行遊戲。只寫入三項節奏設定。下墜聲和爆炸聲開關只影響試聽。</p>
+  <p>用 Chrome 或 Edge 開啟。首次套用時選取專案內的 <code>core/dispatch/dispatch_profile.tres</code>，再重新執行遊戲。只寫入三項節奏設定。室內和爆炸聲開關只影響試聽。</p>
   <p>每組是先高後低兩聲。點時間軸可跳聽。這裡用第一發的時間，遊戲內的距離、遮蔽和音量會隨場景改變。</p>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const fields = ['start','ramp','top'];
 const RATE = 44100, hit = 20;
-// The first round locks after 10 + 10/35 seconds as the quota advances.
-const descent = hit - 10 + 10 / 35 + 2;
+// Outdoors the whistle takes over from the alarm; indoors the alarm runs on to the hit.
+const descent = hit - 5, peak = .5;
 const clips = {};
 for (const name of ['incoming','blast']) {
   const clip = new Audio('../../assets/audio/strike/' + name + '.wav');
@@ -80,14 +80,15 @@ function schedule() {
   for (;;) {
     const p = top * (base / top) ** (run / ramp);
     if (run + p > ramp) break;
-    run += p; pairs.unshift({t:descent - run, p});
+    run += p; pairs.unshift({t:descent - peak - run, p});
   }
-  runAt = descent - run;
+  runAt = descent - peak - run;
   const n = Math.round(runAt / base);
   for (let i = n - 1; i >= 0; i--) pairs.unshift({t:i * runAt / n, p:runAt / n});
-  for (let t = descent; t < hit; t += top) pairs.push({t, p:top});
+  const end = $('indoors').checked ? hit : descent;
+  for (let t = descent - peak; t < end - .001; t += top) pairs.push({t, p:Math.min(top, end - t)});
   events = [];
-  if ($('whistle').checked) events.push({t:descent, name:'incoming', offset:8 - (hit - descent)});
+  if (!$('indoors').checked) events.push({t:descent, name:'incoming', offset:8 - (hit - descent)});
   if ($('blast').checked) events.push({t:hit, name:'blast'});
 }
 // The notes of make_strike.py, shortened the way the game shortens them.
@@ -121,7 +122,7 @@ function draw() {
   }
   ctx.fillStyle = '#97edc712'; ctx.fillRect(x(runAt),38,x(descent)-x(runAt),80);
   function pair(t) {
-    ctx.fillStyle = t >= descent - .001 ? '#97edc7' : '#839e95';
+    ctx.fillStyle = t >= descent - peak - .001 ? '#97edc7' : '#839e95';
     ctx.fillRect(x(t),53,Math.min(2.5,w/300),52);
   }
   for (const {t} of pairs) pair(t);
@@ -130,11 +131,11 @@ function draw() {
     ctx.fillText(text,x(at),24); ctx.fillRect(x(at),30,1,88);
   }
   marker(runAt,'開始加速','#97edc7','right');
-  marker(descent,'最高速＋下墜聲','#ffbe78','left');
+  if (!$('indoors').checked) marker(descent,'警報切斷，下墜聲','#ffbe78','left');
   marker(hit,'命中','#efb5a5','right');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(x(Math.min(position,hit)),36,2,85);
   $('clock').textContent = position.toFixed(1) + ' s';
-  $('stage').textContent = position >= hit ? '命中' : position >= descent ? '最高速，導彈下墜' : position >= runAt ? '加速中' : '起步';
+  $('stage').textContent = position >= hit ? '命中' : position >= descent && !$('indoors').checked ? '導彈下墜' : position >= descent - peak ? '最高速' : position >= runAt ? '加速中' : '起步';
 }
 function stop() {
   cancelAnimationFrame(frame);
@@ -146,7 +147,7 @@ function stop() {
 function sound(event,skip) {
   const clip = clips[event.name];
   clip.currentTime = (event.offset || 0) + skip;
-  clip.volume = {incoming:.26,blast:.42}[event.name];
+  clip.volume = {incoming:.5,blast:.6}[event.name];
   clip.play().catch(e => {if (e.name !== 'AbortError') $('notice').textContent = e.message;});
 }
 function tick() {
@@ -210,7 +211,7 @@ $('reset').onclick = () => {for (const id of fields) $(id).value = $(id).default
 $('play').onclick = () => playing ? stop() : play(0);
 $('quick').onclick = () => play(Math.max(0,runAt - 1));
 $('line').onclick = e => play(Math.max(0,Math.min(hit,hit*(e.offsetX-8)/($('line').clientWidth-16))));
-for (const id of [...fields,'whistle','blast']) $(id).oninput = () => {$('notice').textContent = ''; update();};
+for (const id of [...fields,'indoors','blast']) $(id).oninput = () => {$('notice').textContent = ''; update();};
 window.onresize = draw;
 try {
   const saved = JSON.parse(localStorage.getItem('strike2'));

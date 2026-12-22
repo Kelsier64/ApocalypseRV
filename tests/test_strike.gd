@@ -132,7 +132,7 @@ func _rapid() -> bool:
 
 func _until_whistle() -> float:
 	var left := strikes.flight if strikes.stage == StrikeControl.Stage.INCOMING else strikes._next
-	return left - strikes._along(rules.strike_lead) + rules.strike_quiet
+	return left - strikes._along(rules.strike_whistle)
 
 
 ## The clip repeats one pair at the top pace from here on.
@@ -156,17 +156,21 @@ func _rounds() -> void:
 	check(await until(_rapid, rules.first_round), "The acceleration starts")
 	check(not strikes._incoming.playing and strikes._run_up > rules.strike_ramp - rules.strike_beat.x and strikes._run_up <= rules.strike_ramp,
 		"It leads the whistle by the configured time within one pair")
-	check(absf(_until_whistle() - strikes._run_up) < 0.1, "It reaches the top pace as the whistle starts")
-	check(_steady_after(strikes._run_up) and not _steady_after(0.0), "The pace climbs until the whistle and then holds")
+	check(absf(_until_whistle() - StrikeControl.PEAK - strikes._run_up) < 0.1, "It reaches the top pace just before the whistle")
+	check(_steady_after(strikes._run_up) and not _steady_after(0.0), "The pace climbs and then holds")
 	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.INCOMING, rules.first_round), "The first round comes on time")
 	check(not strikes._incoming.playing, "The directional flight sound waits after lock")
+	check(await until(func() -> bool: return _until_whistle() < StrikeControl.PEAK * 0.5, rules.strike_lead.x) and _rapid() and not strikes._incoming.playing, "The alarm peaks alone")
 	var aimed := strikes.target
 	var item := strikes._round
 	player.position = Vector3(110, 1, 0)
 	check(await until(func() -> bool: return strikes._incoming.playing, rules.strike_lead.x), "The round can be heard before it lands")
 	check(strikes.stage == StrikeControl.Stage.INCOMING and strikes.target == aimed, "The place stays fixed through the warning")
 	check(absf(StrikeControl.INCOMING.get_length() - strikes._incoming.get_playback_position() - strikes.flight) < 0.4, "Its sound ends on the hit")
-	check(_rapid() and strikes._approach.get_length() - strikes._run_up >= strikes.flight, "The top pace lasts until impact")
+	await frames(2)
+	check(not strikes._siren.playing and strikes._incoming.playing, "The whistle cuts the alarm off outdoors")
+	strikes._alarm(0.0, strikes.flight)
+	check(_rapid() and strikes._approach.get_length() - strikes._siren.get_playback_position() >= strikes.flight, "Where nobody hears the whistle, the top pace lasts until impact")
 	var health: float = player.current_player_health
 	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, rules.strike_lead.x), "The round lands")
 	check(not strikes._siren.playing and not strikes._incoming.playing, "Both warnings stop on impact")
@@ -177,7 +181,7 @@ func _rounds() -> void:
 func _called_off() -> void:
 	strikes.launch(player, false)
 	var flying := strikes.rounds.size()
-	check(await until(func() -> bool: return _rapid() and strikes._incoming.playing, rules.strike_lead.x), "A delivery can interrupt even the last pairs")
+	check(await until(func() -> bool: return strikes._incoming.playing, rules.strike_lead.x), "A delivery can interrupt even the whistle")
 	var need: RelayDemand
 	for i in 200:
 		need = RelayDemand.create(42, "region:1,%d:slot:relay" % i, 0.0, network.dispatch.known_recipes, rules)

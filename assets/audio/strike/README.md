@@ -5,7 +5,7 @@ Sounds of the [overdue strike](../../../docs/systems/dispatch.md#overdue-strike)
 | File | Heard |
 | --- | --- |
 | `siren.wav` | One high-low pair on the body link. The game cuts its notes shorter at the same pitch to join the faster pairs, so it is imported uncompressed |
-| `incoming.wav` | A round on its way. It ends on the hit, so playback starts as far from the end as the round has left to fly |
+| `incoming.wav` | A round on its way, with a whistle that is clear from the start. It ends on the hit, so playback starts as far from the end as the round has left to fly |
 | `blast.wav` | A sharp report fading into a low rumble. The [blast event](../events/strike/blast.tres) sets the level and outdoor echo |
 | `dud.wav` | A round that only buries itself |
 | `thud.wav` | The same blast filtered through the roof, with a brief rustle of dust. Indoor duds use a quieter playback |

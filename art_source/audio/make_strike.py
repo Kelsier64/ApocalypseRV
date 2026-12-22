@@ -52,7 +52,9 @@ def siren():
 
 
 def incoming():
-    """Eight seconds that end on the hit: a falling whistle, then the roar overtakes it."""
+    """Eight seconds that end on the hit: a falling whistle, then the roar overtakes it.
+
+    The game cuts in 3 to 5 seconds before the end, so the whistle is already clear there."""
     t = clock(8.0)
     left = 8.0 - t
     pitch = 620 + 1250 * (left / 8.0) ** 0.8
@@ -61,7 +63,7 @@ def incoming():
     whistle = np.sin(phase) + 0.35 * np.sin(2 * phase + 0.4) + 0.12 * np.sin(3 * phase)
     air = noise(t, 500, 4200)
     roar = noise(t, 60, 420) * (0.7 + 0.3 * np.sin(2 * np.pi * 23 * t))
-    near = np.exp(-left / 1.9)
+    near = .3 + .7 * np.exp(-left / 1.5)
     close = np.exp(-left / 0.45)
     return (0.40 * whistle * near * (1 - 0.6 * close) + 0.35 * air * near + 0.9 * air * close + 1.3 * roar * close) * np.minimum(1, t / 0.4)
 

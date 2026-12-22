@@ -48,7 +48,7 @@ const DAY := 86400.0
 @export_group("Strike")
 ## Pairs run from the authorization to the final strike, in real seconds or metres.
 @export var strike_beat := Vector2(0.71, 0.5)
-## Seconds of acceleration, ending as the whistle starts, and seconds per pair from there to the hit.
+## Seconds of acceleration, and seconds per pair at the top pace just before the whistle takes over.
 @export_range(2.0, 7.0, 0.5) var strike_ramp := 4.5
 @export_range(0.12, 0.3, 0.005) var strike_top_gap := 0.145
 ## From one hit to the next.
@@ -58,8 +58,8 @@ const DAY := 86400.0
 ## Farthest a round is laid from where the player is heading.
 @export var strike_error := Vector2(25.0, 5.0)
 @export var first_round := 20.0
-## Delay before the directional flight sound joins the body alarm.
-@export var strike_quiet := 2.0
+## From the start of the directional whistle to the hit.
+@export var strike_whistle := Vector2(5.0, 3.0)
 @export var final_lead := 7.0
 @export_range(0.0, 1.0) var dud_share := 0.1667
 ## No round falls on a printing body, nor this long after it wakes.
