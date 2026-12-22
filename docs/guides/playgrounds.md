@@ -17,6 +17,7 @@ Use `--background` before the launcher's first `--` for an interactive handoff. 
 For a fixed state such as a model, dashboard, lighting, or vehicle condition, use the scene's `--capture` argument and inspect the resulting PNGs. The scene writes them to `.godot/<name>-captures/`, prints each `CAPTURE:` path in the log, and exits.
 
 - Omit `--headless`. Without a renderer, the output is blank.
+- On Windows, the launcher runs `--capture` and `--write-movie` on an invisible desktop, and stopping the launcher stops Godot. Add `--hidden` before the first `--` for other unattended runs that need a renderer. Use `--background` to watch a capture on screen.
 - To add capture mode, follow [rv_design_workshop.gd](../../tests/playgrounds/rv_design_workshop.gd). Set a fixed vehicle state, use the production camera plus a close-up, and wait for two `frame_post_draw` events before each shot.
 - Reposition cameras not parented to the moving vehicle every frame. Spectator cameras should use the gameplay camera's `cull_mask` to keep the player's head out of the shot.
 - Outdoors, the default 3D resolution is about 540 lines (`render_mode` in `core/game_settings.gd`). Judge readability at that resolution during play.

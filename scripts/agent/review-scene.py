@@ -2,10 +2,10 @@
 
 import argparse
 import re
-import subprocess
 import sys
 from pathlib import Path
 
+import hidden_desktop
 from tooling import ROOT, godot_console, read_json, require_tool, utf8_console
 
 
@@ -36,8 +36,8 @@ def main():
         user_args += [f"--eye={eye.strip()}" for group in args.eye for eye in group.split(";") if eye.strip()]
         user_args += [f"--{key}={value}" for key in ("focus", "call") if (value := getattr(args, key))]
         user_args += ["--" + key.replace("_", "-") for key in ("clay", "no_ground", "no_probe", "live_physics") if getattr(args, key)]
-        code = subprocess.call([engine, "--path", root, "--log-file", log, "-s",
-                                "res://scripts/agent/review_scene.gd", "--", *user_args])
+        code = hidden_desktop.call([engine, "--path", root, "--log-file", log, "-s",
+                                    "res://scripts/agent/review_scene.gd", "--", *user_args])
         errors = [line for line in log.read_text(encoding="utf-8", errors="replace").splitlines()
                   if re.search(r"SCRIPT ERROR:|^ERROR:", line) and "root certificate store" not in line] if log.is_file() else []
         if code or errors:
