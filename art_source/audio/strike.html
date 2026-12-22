@@ -99,7 +99,7 @@ function schedule() {
 function alarm() {
   const buffer = context.createBuffer(1, hit * RATE, RATE), out = buffer.getChannelData(0);
   for (const {t, p} of pairs) {
-    const short = Math.min(1, p / .32), level = .18 + .05 * Math.max(0, Math.min(1, t - (hit - 3)));
+    const short = Math.min(1, p / .32), level = .18 * 10 ** (-5 / 20 * (1 - Math.max(0, Math.min(1, (t - runAt) / (descent - peak - runAt))))) + .05 * Math.max(0, Math.min(1, t - (hit - 3)));
     for (const [hz, at, long] of [[1024,0,.095],[775,.148,.127]]) {
       const from = Math.round((t + at * short) * RATE), length = long * short;
       for (let i = 0; i < length * RATE && from + i < out.length; i++) {

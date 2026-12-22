@@ -10,9 +10,8 @@ const INCOMING := preload("res://assets/audio/strike/incoming.wav")
 const THUD := preload("res://assets/audio/strike/thud.wav")
 const NEAR := preload("res://assets/audio/attenuation/strike.tres")
 const CLOUD := preload("res://enemies/barrel_explosion_effect.gd")
-const LOUD_DB := -17.0
-const BACKGROUND_DB := -27.0
-const LOUD_SECONDS := 7.0 ## The siren starts loud, then settles behind the game.
+const STEADY_DB := -22.0 ## The even pairs never change level: the alarm is in the body, so louder only means closer.
+const LOUD_DB := -17.0 ## At the top pace.
 const PAIR := 0.32 ## Closest interval for a whole pair. Tighter ones shorten both notes and the gap.
 const NOTES: Array[Vector2] = [Vector2(0.0, 0.095), Vector2(0.148, 0.127)] ## Start and length of each note in siren.wav.
 const FADE := 0.012 ## Release of a shortened note.
@@ -49,7 +48,6 @@ var _approach: AudioStreamWAV ## The acceleration, then the top pace, long enoug
 var _cut: AudioStreamWAV ## The same, ending by itself after PEAK_PAIRS.
 var _whistle := 0.0 ## Seconds before the hit that the whistle starts, fixed for each round to stay on the beat.
 var _run_up := 0.0 ## Seconds of acceleration at the start of _approach.
-var _heard := 0.0
 var _waited := 0.0
 var _toned := false
 var _dud := false
@@ -92,7 +90,6 @@ func _process(delta: float) -> void:
 		_next = DispatchNetwork.rules().first_round
 		_beat = 0.0
 		_approach = null
-		_heard = 0.0
 	match stage:
 		Stage.SIREN: _sound_siren(delta, quota, player, dead)
 		Stage.INCOMING: _fly(delta, quota, player)
@@ -142,15 +139,13 @@ func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, d
 ## few beats and leaves the whistle alone, so its direction is clear. Indoors silence would sound like a
 ## delivery, so the alarm runs on.
 func _alarm(delta: float, left: float, outdoors := false) -> void:
-	_heard += delta
 	_beat -= delta
 	var rules := DispatchNetwork.rules()
 	var base := _along(rules.strike_beat)
 	if _approach == null: _compose(base)
-	var idle_db := lerpf(LOUD_DB, BACKGROUND_DB, smoothstep(LOUD_SECONDS * 0.6, LOUD_SECONDS, _heard))
 	var until_run := left - _whistle - (PEAK_PAIRS + rules.strike_rest) * rules.strike_top_gap - _run_up
 	if until_run <= 0.0:
-		_siren.volume_db = lerpf(idle_db, LOUD_DB, minf(-until_run / _run_up, 1.0)) + 5.0 * clampf(LAST_CALL + 1.0 - left, 0.0, 1.0)
+		_siren.volume_db = lerpf(STEADY_DB, LOUD_DB, minf(-until_run / _run_up, 1.0)) + 5.0 * clampf(LAST_CALL + 1.0 - left, 0.0, 1.0)
 		var clip := _cut if outdoors else _approach
 		if -until_run >= clip.get_length():
 			# The clip ends by itself on its last whole pair, unless playback has fallen behind.
@@ -164,7 +159,7 @@ func _alarm(delta: float, left: float, outdoors := false) -> void:
 	if _beat > 0.0 or until_run < base * 0.5: return
 	_beat = base if is_inf(until_run) else until_run / roundi(until_run / base)
 	_siren.stream = SIREN
-	_siren.volume_db = idle_db
+	_siren.volume_db = STEADY_DB
 	_siren.play()
 
 

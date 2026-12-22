@@ -160,7 +160,12 @@ func _rounds() -> void:
 	await frames(3)
 	check(strikes.stage == StrikeControl.Stage.SIREN and strikes._siren.playing, "The siren starts with the strike")
 	check(await _next_gap() < 1.0, "The opening pairs repeat within a second")
-	check(await until(_rapid, rules.first_round), "The acceleration starts")
+	var steady := strikes._siren.volume_db
+	var level := [true]
+	check(await until(func() -> bool:
+		if not _rapid(): level[0] = level[0] and strikes._siren.volume_db == steady
+		return _rapid(), rules.first_round), "The acceleration starts")
+	check(level[0], "The even pairs keep one level")
 	check(not strikes._incoming.playing and strikes._run_up > rules.strike_ramp - rules.strike_beat.x and strikes._run_up <= rules.strike_ramp,
 		"It leads the whistle by the configured time within one pair")
 	check(absf(_until_whistle() - strikes._cut.get_length() - rules.strike_rest * rules.strike_top_gap) < 0.05 and strikes._siren.stream == strikes._cut, "It ends the configured beats before the whistle")
@@ -169,7 +174,7 @@ func _rounds() -> void:
 	check(_steady_after(strikes._run_up) and not _steady_after(0.0), "The pace climbs and then holds")
 	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.INCOMING, rules.first_round), "The first round comes on time")
 	check(not strikes._incoming.playing, "The directional flight sound waits after lock")
-	check(await until(func() -> bool: return _until_whistle() < rules.strike_top_gap * (rules.strike_rest + 1.5), rules.strike_lead.x) and _rapid() and not strikes._incoming.playing, "The alarm peaks alone")
+	check(await until(func() -> bool: return _until_whistle() < rules.strike_top_gap * (rules.strike_rest + 1.5), rules.strike_lead.x) and _rapid() and not strikes._incoming.playing and strikes._siren.volume_db > steady, "The alarm peaks alone, louder than its even pairs")
 	var aimed := strikes.target
 	var item := strikes._round
 	player.position = Vector3(110, 1, 0)
@@ -184,7 +189,7 @@ func _rounds() -> void:
 	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, rules.strike_lead.x), "The round lands")
 	check(not strikes._siren.playing and not strikes._incoming.playing, "Both warnings stop on impact")
 	check(item._hit and item.crater.visible and player.current_player_health == health, "It leaves a crater and spares a player who ran")
-	check(await until(func() -> bool: return strikes._siren.playing, StrikeControl.RESUME + 0.5), "The siren resumes after the hit")
+	check(await until(func() -> bool: return strikes._siren.playing, StrikeControl.RESUME + 0.5) and strikes._siren.volume_db == steady, "The siren resumes after the hit at its even level")
 
 
 func _called_off() -> void:
