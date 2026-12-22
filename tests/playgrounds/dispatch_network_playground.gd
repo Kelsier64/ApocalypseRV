@@ -18,8 +18,19 @@ const STATIONS := [["K7", "NE", "104.2"], ["M3", "E", "98.6"], ["D9", "SW", "101
 
 const TERMINAL := preload("res://assets/models/dispatch_network/supervisor_terminal.glb")
 const ROOM := Vector2(6, 6)
-## Origin on the wall surface. 1.5 m stands the conduits on the floor and the tube just above eye height.
-const TERMINAL_MOUNT := Vector3(0, 1.5, -ROOM.y * 0.5 + 0.24)
+const WALL_MOUNT := Vector3(0, 0, -ROOM.y * 0.5 + 0.24) # The machine wall, on the floor at the wall.
+const TERMINAL_MOUNT := WALL_MOUNT + MachineWall.BAY
+const FITTINGS := preload("res://assets/models/dispatch_network/dispatch_fittings.glb")
+const WEAR := preload("res://assets/models/dispatch_network/floor_wear.gdshader")
+const MASK := preload("res://assets/models/gas_mask/gas_mask.glb")
+const LAMP_MOUNT := Vector3(0, 3.12, -0.85) # The bulb over the dais.
+const CHAIR_MOUNT := Vector3(1.35, 0, 0.45)
+const RAIL_MOUNT := Vector3(-ROOM.x * 0.5 + WALL, 1.79, 0.95)
+const HOOKS := 9
+const HOOK_PITCH := 0.28
+const MASK_DROP := Vector3(0, -0.105, 0.115) # From the hook to the mask's middle, in the rail's space.
+const CEILING_DIM := 0.42 # The ceiling lamp is failing; the lamp over the dais carries the room.
+const TASK_LIGHT := 14.0
 const DEMAND := [["CAR BATTERY", "x1"], ["BANDAGE", "x2"]]
 const SPEECH := ["DELIVERY\nRECEIVED.", "COMMENDATION\n4812.", "NEW DEMANDS\nON FILE."]
 const PHRASE := 1.8 # Seconds each phrase stays up; the voice fills the first part.
@@ -64,6 +75,13 @@ var daylight: Vector2
 var room: PoiRoom
 var glow: OmniLight3D
 var trace: Control
+var wall: MachineWall
+var task: SpotLight3D
+var bulb: StandardMaterial3D
+var rail_glow: OmniLight3D
+var masks: Array[Node3D] = []
+var awake := 1.0 ## 0 in a dead station; runs to 1 as the relays come up.
+var room_lit := true
 var speaking := false
 var port: Node3D
 var door: Node3D
@@ -102,6 +120,10 @@ func _advance(delta: float) -> void:
 	clock += delta
 	if scenario == "RV cab": _advance_cab()
 	else:
+		if not abandoned and awake < 1.0:
+			awake = minf(awake + delta / MachineWall.WAKE, 1.0)
+			_light_room()
+			if awake == 1.0: _power(true)
 		_advance_room()
 		_advance_delivery(delta)
 
@@ -203,6 +225,10 @@ func _setup_room(controls: PlaygroundControls) -> void:
 		for path in socket.frame_nodes: socket.get_node(path).queue_free()
 	room.call("finish_sealed_sockets", ["south"])
 	MegashelterInteriorLighting.apply(room, null, false)
+	wall = MachineWall.new()
+	wall.position = WALL_MOUNT
+	add_child(wall)
+	_furnish()
 	device = TERMINAL.instantiate()
 	device.position = TERMINAL_MOUNT
 	add_child(device)
@@ -213,7 +239,7 @@ func _setup_room(controls: PlaygroundControls) -> void:
 	glow.light_color = DispatchTube.INK
 	glow.light_specular = 0.0
 	glow.omni_range = 6.0
-	glow.position = Vector3(0, 0.24, 0.62)
+	glow.position = Vector3(0, 0.3, 0.82)
 	device.add_child(glow)
 	_setup_delivery()
 	_power(true)
@@ -235,6 +261,7 @@ func _setup_room(controls: PlaygroundControls) -> void:
 		_speak())
 	controls.toggle("Powered", true, _power)
 	controls.toggle("Room light", true, _room_light)
+	controls.button("Station comes online", _come_online)
 	controls.section("Pneumatic delivery")
 	var names := PackedStringArray()
 	for recipe in SUPPLIES.demand_recipes: names.append(RecipeCatalog.find(recipe).display_name)
@@ -244,9 +271,103 @@ func _setup_room(controls: PlaygroundControls) -> void:
 
 
 func _room_light(on: bool) -> void:
-	for light: Light3D in room.find_children("*", "Light3D", true, false): light.visible = on
+	room_lit = on
+	_light_room()
+
+
+## The ceiling lamp comes up with the relays, then the lamp over the dais.
+func _light_room() -> void:
+	var ceiling := room_lit and awake > 0.45
+	for light: Light3D in room.find_children("*", "Light3D", true, false): light.visible = ceiling
 	for lamp: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
-		lamp.visible = on
+		lamp.visible = ceiling
+	rail_glow.visible = ceiling
+	task.visible = room_lit and awake > 0.75
+	bulb.emission_energy_multiplier = 3.0 if task.visible else 0.0
+
+
+func _come_online() -> void:
+	_abandon(false)
+	awake = 0.0
+	_power(false)
+	_light_room()
+
+
+## The lamp over the dais, the paint walked off between the door, the port and the machine, the chair and the masks.
+func _furnish() -> void:
+	for light: Light3D in room.find_children("*", "Light3D", true, false):
+		light.light_energy = CEILING_DIM
+		light.light_specular = 0.0
+	for lamp: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
+		lamp.material_override.albedo_color = Color.BLACK
+		lamp.material_override.emission_energy_multiplier = 0.12
+	var kit := FITTINGS.instantiate()
+	add_child(kit)
+	(kit.get_node("Chair") as Node3D).transform = Transform3D(Basis(Vector3.UP, deg_to_rad(152.0)), CHAIR_MOUNT)
+	(kit.get_node("LampShade") as Node3D).position = LAMP_MOUNT
+	(kit.get_node("LampBulb") as Node3D).position = LAMP_MOUNT
+	bulb = _own_material(kit.get_node("LampBulb"))
+	var rail: Node3D = kit.get_node("MaskRail")
+	rail.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), RAIL_MOUNT)
+	_solid(self, CHAIR_MOUNT + Vector3(0, 0.42, 0), Vector3(0.45, 0.84, 0.45))
+	task = SpotLight3D.new()
+	task.light_color = Color("ffe2b0")
+	task.light_energy = TASK_LIGHT
+	task.spot_range = 5.0
+	task.spot_angle = 24.0
+	task.spot_angle_attenuation = 0.7
+	task.shadow_enabled = true
+	task.rotation.x = -PI * 0.5
+	task.position = LAMP_MOUNT - Vector3(0, 0.05, 0)
+	add_child(task)
+	# What the ceiling lamp still throws on the rail.
+	rail_glow = OmniLight3D.new()
+	rail_glow.light_color = Color("c9cdb0")
+	rail_glow.light_energy = 0.4
+	rail_glow.light_specular = 0.2
+	rail_glow.omni_range = 2.6
+	rail_glow.position = Vector3(-1.5, 2.3, 1.1)
+	add_child(rail_glow)
+	var stand := WALL_MOUNT + MachineWall.STAND
+	_wear(ROOM, 0.005, PackedVector2Array([Vector2(0, 3), Vector2(-0.35, 1.2), Vector2(-1.6, -0.6), Vector2(-0.6, -0.5), Vector2(0, -0.6),
+		Vector2(0.1, 1.0), Vector2(0, 3)]))
+	_wear(Vector2(1.9, 0.86), stand.y + 0.004, PackedVector2Array([Vector2(0, 0.6), Vector2.ZERO]), Vector2(0, stand.z))
+	for i in HOOKS - 1: # The last hook is free.
+		var mask: Node3D = MASK.instantiate()
+		add_child(mask)
+		masks.append(mask)
+	_hang_masks(true)
+
+
+## A dead station's masks have dropped off their hooks, all but a few.
+func _hang_masks(hung: bool) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var rail := Transform3D(Basis(Vector3.UP, PI * 0.5), RAIL_MOUNT)
+	for i in masks.size():
+		var x := ((HOOKS - 1) * 0.5 - i) * HOOK_PITCH
+		var spot := rail * Transform3D(Basis(Vector3.BACK, rng.randf_range(-0.06, 0.06)), Vector3(x, 0, 0) + MASK_DROP)
+		if not hung and i % 3 != 1:
+			var basis := Basis(Vector3.UP, rng.randf_range(-PI, PI)) * Basis(Vector3.RIGHT, -PI * rng.randf_range(0.36, 0.5))
+			spot = Transform3D(basis, Vector3(RAIL_MOUNT.x + rng.randf_range(0.2, 0.75), 0.085, spot.origin.z + rng.randf_range(-0.12, 0.12)))
+		masks[i].transform = spot
+
+
+func _wear(size: Vector2, height: float, path: PackedVector2Array, middle := Vector2.ZERO) -> void:
+	var sheet := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = size
+	sheet.mesh = plane
+	var worn := ShaderMaterial.new()
+	worn.shader = WEAR
+	var points := path.duplicate()
+	points.resize(8)
+	worn.set_shader_parameter("path", points)
+	worn.set_shader_parameter("points", path.size())
+	worn.set_shader_parameter("hollows", 0.0 if size == ROOM else 1.0)
+	sheet.material_override = worn
+	sheet.position = Vector3(middle.x, height, middle.y)
+	add_child(sheet)
 
 
 ## The port, the tube around three walls and the door it ends beside.
@@ -307,9 +428,13 @@ func _load(recipe: String) -> void:
 func _abandon(on: bool) -> void:
 	abandoned = on
 	delivery = -1.0
+	awake = 0.0 if on else 1.0
+	speaking = false
+	wall.restore(on)
+	_hang_masks(not on)
 	_lay_tube()
-	_room_light(not on)
 	_power(not on)
+	_light_room()
 	torch.visible = on
 
 
@@ -367,6 +492,7 @@ func _advance_room() -> void:
 	tube.lamp(not speaking or int(clock / 0.4) % 2 == 0)
 	glow.light_energy = 0.0 if not tube.powered else (0.35 + 0.25 * _voice(clock) if speaking else 0.45)
 	if speaking: trace.queue_redraw()
+	wall.show_at(clock, awake, speaking, _voice)
 
 
 func _draw_status() -> void:
@@ -457,38 +583,44 @@ func _capture_cab(camera: Camera3D) -> void:
 
 func _capture_room(camera: Camera3D) -> void:
 	var eye: float = player.camera.global_position.y
-	var tube_at := TERMINAL_MOUNT + Vector3(0, 0.28, 0.27)
-	# name, eye position, target, powered, room light, seconds into the speech or -1
+	var up := eye + MachineWall.STAND.y
+	torch.reparent(camera, false)
+	# name, eye position, target, seconds into the speech or -1, abandoned
 	for shot: Array in [
-		["terminal", Vector3(0.0, eye, -1.7), TERMINAL_MOUNT + Vector3(0, 0.05, 0.2), true, true, -1.0],
-		["terminal_reading", Vector3(0.0, eye, -2.1), tube_at, true, true, -1.0],
-		["terminal_speaking", Vector3(0.0, eye, -2.1), tube_at, true, true, PHRASE * 1.6],
-		["terminal_door", Vector3(0.6, eye, 2.3), TERMINAL_MOUNT, true, true, -1.0],
-		["terminal_side", Vector3(1.35, eye, -2.3), TERMINAL_MOUNT + Vector3(0, 0.0, 0.1), true, true, -1.0],
-		["terminal_grille", Vector3(-0.35, eye, -2.6), TERMINAL_MOUNT + Vector3(0, -0.2, 0.25), true, true, -1.0],
-		["terminal_dark", Vector3(-1.5, eye, 0.6), TERMINAL_MOUNT, true, false, -1.0],
-		["terminal_off", Vector3(0.7, eye, -1.9), TERMINAL_MOUNT, false, true, -1.0],
+		["entry", Vector3(0, eye, 2.75), Vector3(0, 1.55, -2.2), -1.0, false],
+		["approach", Vector3(-0.35, eye, 0.9), Vector3(0.05, 1.8, -2.0), -1.0, false],
+		["standing", Vector3(0, up, -1.0), Vector3(0, 1.95, -2.0), -1.0, false],
+		["standing_up", Vector3(0, up, -1.1), Vector3(0, 2.75, -1.8), -1.0, false],
+		["wing", Vector3(-0.1, up, -1.0), Vector3(1.2, 1.7, -1.5), -1.0, false],
+		["speaking", Vector3(-0.3, eye, 0.75), Vector3(0.05, 1.8, -2.0), PHRASE * 0.4, false],
+		["leaving", Vector3(0.9, eye, -0.7), Vector3(-1.9, 1.35, 1.7), -1.0, false],
+		["masks", Vector3(-1.3, eye, 0.9), RAIL_MOUNT + Vector3(0, -0.1, 0.3), -1.0, false],
+		["chair", Vector3(-0.8, eye, 1.2), Vector3(1.9, 0.9, -0.4), -1.0, false],
+		["dead_entry", Vector3(0, eye, 2.3), Vector3(0, 1.7, -2.2), -1.0, true],
+		["dead_masks", Vector3(0.9, eye, -0.3), Vector3(-2.2, 1.0, 1.0), -1.0, true],
 	]:
+		if shot[4] != abandoned: _abandon(shot[4])
 		_aim(camera, shot[1], shot[2])
-		_room_light(shot[4])
-		_power(shot[3])
-		speaking = shot[5] >= 0.0
-		clock = maxf(shot[5], 0.0)
+		speaking = shot[3] >= 0.0
+		clock = maxf(shot[3], 0.0)
 		_advance(0.0)
 		for i in 20: await get_tree().process_frame
 		await _save(shot[0])
-	await _capture_delivery(camera, eye)
-	# The whole announcement and the return to the status page.
-	_aim(camera, Vector3(0.0, eye, -2.0), tube_at + Vector3(0, -0.2, 0))
-	_power(true)
+	# The station comes up, then the whole announcement and the return to the status page.
+	_aim(camera, Vector3(-0.2, eye, 1.3), Vector3(0, 1.75, -2.0))
+	_come_online()
+	torch.visible = false
+	for frame in 30:
+		await _save("online_%02d" % frame)
+		_advance(0.15)
 	_speak()
 	for frame in 44:
 		await _save("speech_%02d" % frame)
 		_advance(0.15)
+	await _capture_delivery(camera, eye)
 
 
 func _capture_delivery(camera: Camera3D, eye: float) -> void:
-	torch.reparent(camera, false)
 	_power(true)
 	_room_light(true)
 	var glow_at := LAUNCH + FLIGHT + SILENCE + LIGHT_HOLD * 0.5

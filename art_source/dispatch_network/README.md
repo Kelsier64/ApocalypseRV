@@ -9,10 +9,10 @@ uv run art_source/dispatch_network/steel.py
 blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/dispatch_screen.py
 blender --background --factory-startup .godot/art-work/dispatch_network/dispatch_screen.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 0.60 0.312 0.51 --ground -0.26 --budget 14000 --render-dir .godot/art-work/dispatch_network/review --strict
 blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/supervisor_terminal.py
-blender --background --factory-startup .godot/art-work/dispatch_network/supervisor_terminal.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 0.96 0.339 2.216 --ground -1.5 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_terminal --strict
+blender --background --factory-startup .godot/art-work/dispatch_network/supervisor_terminal.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 1.25 0.44 1.86 --ground -0.91 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_terminal --strict
 ```
 
-The delivery port, tube kit and sealed door follow the same pattern:
+The delivery port, tube kit, sealed door, machine wall and room fittings follow the same pattern:
 
 ```console
 uv run art_source/dispatch_network/no_entry.py
@@ -21,6 +21,10 @@ blender --background --factory-startup .godot/art-work/dispatch_network/delivery
 blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/pneumatic_tube.py
 blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/sealed_door.py
 blender --background --factory-startup .godot/art-work/dispatch_network/sealed_door.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 1.40 0.18 2.56 --budget 16000 --render-dir .godot/art-work/dispatch_network/review_door --strict
+blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/supervisor_mainframe.py
+blender --background --factory-startup .godot/art-work/dispatch_network/supervisor_mainframe.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 4.41 2.71 3.63 --budget 60000 --render-dir .godot/art-work/dispatch_network/review_wall --strict
+blender --background --factory-startup --python-exit-code 1 --python art_source/dispatch_network/dispatch_fittings.py
+blender --background --factory-startup .godot/art-work/dispatch_network/dispatch_fittings.blend --python-exit-code 1 --python scripts/blender/asset_audit.py -- --size 2.56 0.526 0.89 --ground -0.047 --budget 8000 --render-dir .godot/art-work/dispatch_network/review_fittings --strict
 ```
 
 The tube kit has no strict audit: its loose pieces share one origin, so the ground and contact checks do not apply. Review it in the playground.

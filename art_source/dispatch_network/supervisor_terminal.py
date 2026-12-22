@@ -1,7 +1,7 @@
-"""Supervisor terminal: the dispatch room's wall cabinet, a CRT over a speaker grille, 0.96 x 1.42 x 0.34 m.
+"""Supervisor terminal: the CRT over a speaker grille in the middle of the machine wall, 1.25 x 1.85 x 0.44 m.
 
-The origin is on the wall at the middle of the cabinet, 1.5 m above the floor, which puts the tube
-just above standing eye height. The wall is Y = 0. The conduits reach the floor at Z = -1.5.
+Drawn at the size of a wall cabinet and built 1.3 times larger. The origin is on the back plate at the
+middle of the cabinet, 1.62 m above the floor in the machine wall's bay. The back plate is Y = 0.
 """
 
 import math
@@ -22,8 +22,6 @@ ROW = -0.076  # Lamp, key, plate and fuses between the tube and the speaker.
 STRIP = FACE - 0.010
 LAMP, KEY = -0.318, -0.205
 GRILLE = (0, -0.405, 0.800, 0.520)  # Centre X and Z, width, height.
-FLOOR = -1.5
-LINES = ((-0.290, 0.026), (-0.160, 0.026), (0.235, 0.038))  # Conduit X and radius.
 
 
 def cabinet():
@@ -111,34 +109,12 @@ def speaker():
     return part.build()
 
 
-def conduits():
-    """Power and trunk lines from the cabinet floor into the slab."""
-    part = Part("Conduits")
-    bottom = -0.680
-    for cx, radius in LINES:
-        y = -0.120
-        gland = [(0, radius * 1.75), (0.022, radius * 1.75), (0.026, radius * 1.45), (0.052, radius * 1.35), (0.056, radius)]
-        part.turned((cx, y, bottom + 0.002), (0, 0, -1), gland, ["Dark fitting", "Dark fitting", "Screw steel", "Dark fitting"], 8)
-        part.turned((cx, y, bottom - 0.050), (0, 0, -1), [(0, radius), (bottom - 0.050 - FLOOR - 0.010, radius)], "Network steel", 18)
-        part.turned((cx, y, FLOOR), (0, 0, 1), [(0, radius * 2.3), (0.008, radius * 2.3), (0.011, radius * 2.1), (0.011, radius * 1.3),
-                                                (0.034, radius * 1.25), (0.037, radius)],
-                    ["Dark fitting", "Dark fitting", "Dark fitting", "Screw steel", "Screw steel"], 20)
-    # One saddle holds all three to the wall.
-    part.slab(-0.025, -1.120, 0.670, 0.044, 0.004, -0.0005, -0.030, "Network steel", "Worn edge", 0.002)
-    for cx, radius in LINES:
-        outer = radius + 0.005
-        arch = [(cx + outer * math.cos(math.pi * i / 12), -0.120 - outer * math.sin(math.pi * i / 12)) for i in range(13)]
-        shape = [(cx + outer, -0.028)] + arch + [(cx - outer, -0.028)]
-        part.loft([[Vector((px, py, -1.120 + end * 0.015)) for px, py in shape] for end in (-1, 1)], "Dark fitting")
-    return part.build()
-
-
 bpy.ops.wm.read_factory_settings(use_empty=True)
+Part.scale = 1.3
 cabinet()
 hood(SCREEN, FACE, K)
 tube_glass(SCREEN, FACE, K)
 speaker()
 pilot_lens(LAMP, ROW, STRIP, 2.0)
 repeat_button(KEY, ROW, STRIP, K)
-conduits()
 save("supervisor_terminal")
