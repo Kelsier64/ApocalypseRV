@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy>=2"]
 # ///
-"""Synthesizes the supervisor's strike: the siren beat, the incoming round, its burst and the final tone.
+"""Synthesizes the supervisor's strike alarms, the incoming round and its burst.
 
     uv run art_source/audio/make_strike.py
 """
@@ -34,24 +34,32 @@ def noise(t, low, high):
     return track / np.abs(track).max()
 
 
-def buzzer(t):
-    """An iron armature on a coil: a hard 118 Hz buzz with a loose rattle on top."""
-    phase = 2 * np.pi * 118 * t + 0.05 * np.sin(2 * np.pi * 9 * t)
-    body = sum(np.sin(phase * n + n * n * 0.4) * a for n, a in ((1, .45), (2, .7), (3, 1.0), (4, .8), (5, .65), (7, .4), (9, .22)))
-    rattle = noise(t, 1400, 3800) * np.maximum(0, np.sin(phase)) ** 4
-    return band(np.tanh(1.6 * body) + 0.35 * rattle, 170, 3200)
+def chirp(hz, duration):
+    t = clock(duration)
+    phase = 2 * np.pi * hz * t
+    note = (.78 * np.sin(phase) + .27 * np.sin(2 * phase + .5)
+            + .16 * np.sin(3 * phase) + .19 * np.sin(.5 * phase))
+    gate = np.minimum(1, t / .005) * np.minimum(1, (t[-1] - t) / .012)
+    return note * gate * (.82 + .18 * np.exp(-t * 26))
 
 
-def siren():
-    t = clock(0.38)
-    gate = np.minimum(1, t / 0.006) * np.minimum(1, (0.38 - t) / 0.03)
-    clack = noise(t, 900, 5000) * np.exp(-t * 190)
-    return buzzer(t) * gate + 0.8 * clack
+def siren(scale=1.0):
+    """Shorten both notes and the gap without raising the pitch."""
+    high = chirp(1024, .095 * scale)
+    low = chirp(775, .127 * scale)
+    gap = np.zeros(round(.148 * scale * RATE) - len(high))
+    return np.concatenate((high, gap, low))
 
 
 def tone():
-    t = clock(2.0)
-    return buzzer(t) * np.minimum(1, t / 0.006) * np.minimum(1, (2.0 - t) / 0.004)
+    """The last two seconds of every approach, timed down to the sample."""
+    track = np.zeros(2 * RATE)
+    start = 0
+    for period in (.42, .36, .31, .27, .24, .21, .19):
+        pair = siren(period / .42)
+        track[start:start + len(pair)] = pair
+        start += round(period * RATE)
+    return track
 
 
 def incoming():
@@ -120,6 +128,8 @@ def write(name, track, peak):
 OUT.mkdir(parents=True, exist_ok=True)
 write("siren", siren(), .7)
 write("tone", tone(), .7)
+# Preserve the original flight and impact noise after replacing the mechanical buzzer.
+rng.bit_generator.advance(124_315)
 write("incoming", incoming(), .9)
 burst = blast()
 write("blast", burst, .97)

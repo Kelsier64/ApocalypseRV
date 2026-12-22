@@ -37,12 +37,12 @@ const DAY := 86400.0
 @export var strike_beat := Vector2(2.0, 0.5)
 ## From one hit to the next.
 @export var strike_interval := Vector2(40.0, 15.0)
-## From the siren falling silent to the hit.
+## From target lock to the hit.
 @export var strike_lead := Vector2(10.0, 5.0)
 ## Farthest a round is laid from where the player is heading.
 @export var strike_error := Vector2(25.0, 5.0)
 @export var first_round := 20.0
-## Silence before the incoming round can be heard.
+## Delay before the directional flight sound joins the body alarm.
 @export var strike_quiet := 2.0
 @export var final_lead := 7.0
 @export_range(0.0, 1.0) var dud_share := 0.1667

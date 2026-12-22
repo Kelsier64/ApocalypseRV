@@ -1,6 +1,6 @@
 class_name StrikeControl
 extends Node
-## The strike on an overdue quota: the siren of the body's own link, the rounds it stops for, and the
+## The strike on an overdue quota: the alarm on the body's own link, the rounds it warns of, and the
 ## final round that ends the run. DispatchNetwork owns one and keeps the countdown; this node owns
 ## everything heard, seen and harmed. Times here are real seconds.
 
@@ -14,6 +14,8 @@ const CLOUD := preload("res://enemies/barrel_explosion_effect.gd")
 const LOUD_DB := -17.0
 const BACKGROUND_DB := -27.0
 const LOUD_SECONDS := 7.0 ## The siren starts loud, then settles behind the game.
+const EARLY := 3.0 ## Seconds before target lock that the double beeps begin to close up.
+const FAST_BEAT := 0.42 ## Interval at the start of the final run of beeps in tone.wav.
 const RESUME := 1.4 ## Silence after a hit.
 const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
 const COVER := 1.5 ## Metres above the head that count as a roof.
@@ -24,7 +26,7 @@ const PlayerVisual := preload("res://player/player_model_visual.gd")
 const OUTSIDE := Vector2(13.0, 3.2) ## Distance and height of the view of the vehicle's end.
 const OUTSIDE_LEAD := 0.9 ## Seconds before the hit that the view leaves the body.
 const SHOWN := 2.4 ## Seconds the vehicle burns before everything is cut.
-const AWAKE := 0.6 ## Seconds of control in the new body before the last tone.
+const AWAKE := 0.6 ## Seconds of control in the new body before the last alarm.
 const DENIED_AFTER := 3.0 ## Seconds without a working print before the run is closed.
 const PATIENCE := 45.0
 
@@ -40,6 +42,7 @@ var _next := 0.0 ## Seconds until the next hit.
 var _grace := 0.0
 var _open := 0.0
 var _beat := 0.0
+var _pairs_left := 0
 var _heard := 0.0
 var _waited := 0.0
 var _toned := false
@@ -82,6 +85,7 @@ func _process(delta: float) -> void:
 		stage = Stage.SIREN
 		_next = DispatchNetwork.rules().first_round
 		_beat = 0.0
+		_pairs_left = 0
 		_heard = 0.0
 	match stage:
 		Stage.SIREN: _sound_siren(delta, quota, player, dead)
@@ -111,34 +115,61 @@ func _along(pair: Vector2) -> float:
 
 
 func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, dead: bool) -> void:
-	_heard += delta
-	_beat -= delta
-	if dead: _siren.stop() # The link is in the body.
-	elif _beat <= 0.0:
-		_beat = _along(DispatchNetwork.rules().strike_beat)
-		_siren.stream = SIREN
-		_siren.volume_db = lerpf(LOUD_DB, BACKGROUND_DB, smoothstep(LOUD_SECONDS * 0.6, LOUD_SECONDS, _heard))
-		_siren.play()
+	var rules := DispatchNetwork.rules()
 	if quota.phase == DispatchQuota.Phase.FINAL:
 		if dead:
 			_close_unit(player)
 			return
 		_open = _open + delta if exposed(player) else 0.0
+		_alarm(delta, rules.final_lead + OUTDOORS - _open if _open > 0.0 else INF, rules.final_lead)
 		if _open >= OUTDOORS: launch(player, true)
 		return
 	_next -= delta
-	var lead := _along(DispatchNetwork.rules().strike_lead)
+	var lead := _along(rules.strike_lead)
+	if dead: _siren.stop()
+	else: _alarm(delta, _next if _grace <= 0.0 and network.strike_seconds() > lead else INF, lead)
 	if dead or _grace > 0.0: _next = maxf(_next, lead)
 	elif _next <= lead and network.strike_seconds() > lead: launch(player, false)
 
 
-## The siren falls silent and a round is on its way.
+## One cadence across target lock. The last pairs are baked together so frame
+## timing cannot stretch the gaps, and the same clip warns of the second final hit.
+func _alarm(delta: float, left: float, lead: float) -> void:
+	_heard += delta
+	_beat -= delta
+	var until_fast := left - TONE.get_length()
+	if until_fast <= 0.0:
+		if _siren.stream != TONE or not _siren.playing:
+			_siren.stream = TONE
+			_siren.volume_db = LOUD_DB + 5.0
+			_siren.play(-until_fast)
+		return
+	var slow := clampf(until_fast / (lead + EARLY - TONE.get_length()), 0.0, 1.0)
+	if slow >= 1.0: _pairs_left = 0
+	if _beat > 0.0: return
+	var interval := _along(DispatchNetwork.rules().strike_beat)
+	if slow < 1.0:
+		# Fit a descending series of intervals to the remaining time. Recompute
+		# the first term from the sum each beat to absorb frame rounding.
+		if until_fast < SIREN.get_length(): return
+		if _pairs_left == 0:
+			_pairs_left = ceili(2.0 * until_fast / (interval + FAST_BEAT))
+			_pairs_left = clampi(_pairs_left, 1, maxi(1, floori(until_fast / FAST_BEAT)))
+		interval = (2.0 * until_fast - (_pairs_left - 1) * FAST_BEAT) / (_pairs_left + 1)
+		_pairs_left -= 1
+	_beat = interval
+	var idle_db := lerpf(LOUD_DB, BACKGROUND_DB, smoothstep(LOUD_SECONDS * 0.6, LOUD_SECONDS, _heard))
+	_siren.stream = SIREN
+	_siren.volume_db = lerpf(LOUD_DB, idle_db, slow)
+	_siren.play()
+
+
+## Lock the target without interrupting the body's countdown.
 func launch(player: CharacterBody3D, last: bool) -> void:
 	var rules := DispatchNetwork.rules()
 	stage = Stage.INCOMING
 	final = last
 	_open = 0.0
-	_siren.stop()
 	flight = rules.final_lead if last else _along(rules.strike_lead)
 	var origin := position_of(player)
 	if last:
@@ -160,6 +191,10 @@ func _fly(delta: float, quota: DispatchQuota, player: CharacterBody3D) -> void:
 	if final:
 		var here := position_of(player)
 		target = Vector2(here.x, here.z)
+	if player.is_player_dead: _siren.stop()
+	elif flight > 0.0:
+		var rules := DispatchNetwork.rules()
+		_alarm(delta, flight, rules.final_lead if final else _along(rules.strike_lead))
 	_sound_incoming(player)
 	if final and _round == null and flight <= StrikeImpact.SEEN: _round = _prepare(target, false, maxf(flight, 0.0))
 	if flight <= 0.0: _land(quota, player)
@@ -178,9 +213,11 @@ func _sound_incoming(player: CharacterBody3D) -> void:
 
 
 func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
+	_siren.stop()
 	_incoming.stop()
 	stage = Stage.SIREN
 	_beat = RESUME
+	_pairs_left = 0
 	_next = _along(DispatchNetwork.rules().strike_interval)
 	var item := _round
 	_round = null

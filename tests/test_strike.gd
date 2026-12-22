@@ -123,16 +123,24 @@ func _rounds() -> void:
 	check(quota.phase == DispatchQuota.Phase.STRIKE and network.countdown() == "03:00", "The strike starts with its whole countdown: %s" % network.countdown())
 	await frames(3)
 	check(strikes.stage == StrikeControl.Stage.SIREN and strikes._siren.playing, "The siren starts with the strike")
+	check(await until(func() -> bool: return strikes._pairs_left > 0, rules.first_round), "The alarm starts accelerating")
+	var early_gap := strikes._beat
+	check(strikes.stage == StrikeControl.Stage.SIREN and early_gap < strikes._along(rules.strike_beat), "Pairs close up before lock")
 	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.INCOMING, rules.first_round), "The first round comes on time")
-	check(not strikes._siren.playing and not strikes._incoming.playing, "The siren stops and nothing is heard yet")
+	check(not strikes._incoming.playing, "The directional flight sound waits after lock")
 	var aimed := strikes.target
 	var item := strikes._round
 	player.position = Vector3(110, 1, 0)
+	check(await until(func() -> bool: return strikes._siren.playing and not strikes._incoming.playing, rules.strike_quiet), "The link keeps beeping through lock")
+	check(strikes._beat < early_gap, "The alarm keeps accelerating after lock")
 	check(await until(func() -> bool: return strikes._incoming.playing, rules.strike_lead.x), "The round can be heard before it lands")
-	check(strikes.stage == StrikeControl.Stage.INCOMING and strikes.target == aimed, "The place is fixed once the siren stops")
+	check(strikes.stage == StrikeControl.Stage.INCOMING and strikes.target == aimed, "The place stays fixed through the warning")
 	check(absf(StrikeControl.INCOMING.get_length() - strikes._incoming.get_playback_position() - strikes.flight) < 0.4, "Its sound ends on the hit")
+	check(await until(func() -> bool: return strikes._siren.stream == StrikeControl.TONE and strikes._siren.playing, rules.strike_lead.x), "Each approach ends in rapid pairs")
+	check(strikes._incoming.playing and absf(strikes.flight - StrikeControl.TONE.get_length()) < 0.1, "The last pairs overlap the incoming round and end on impact")
 	var health: float = player.current_player_health
 	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, rules.strike_lead.x), "The round lands")
+	check(not strikes._siren.playing and not strikes._incoming.playing, "Both warnings stop on impact")
 	check(item._hit and item.crater.visible and player.current_player_health == health, "It leaves a crater and spares a player who ran")
 	check(await until(func() -> bool: return strikes._siren.playing, StrikeControl.RESUME + 0.5), "The siren resumes after the hit")
 
@@ -140,6 +148,7 @@ func _rounds() -> void:
 func _called_off() -> void:
 	strikes.launch(player, false)
 	var flying := strikes.rounds.size()
+	check(await until(func() -> bool: return strikes._siren.stream == StrikeControl.TONE and strikes._siren.playing, rules.strike_lead.x), "A delivery can interrupt even the last pairs")
 	var need: RelayDemand
 	for i in 200:
 		need = RelayDemand.create(42, "region:1,%d:slot:relay" % i, 0.0, network.dispatch.known_recipes, rules)
@@ -273,7 +282,7 @@ func _final_complete() -> void:
 	check(station.jobs.is_empty() and not is_instance_valid(strikes.ending) and not strikes._siren.playing, "Nothing disturbs the print")
 	check(await until(func() -> bool: return not player.is_gameplay_input_blocked() and not player.recovery.visible, 3.0), "The player opens their eyes and has control")
 	check(not is_instance_valid(strikes.ending) and not strikes._siren.playing, "For a moment it looks like another life")
-	check(await until(func() -> bool: return strikes._siren.playing, StrikeControl.AWAKE + 0.2) and strikes._siren.stream == StrikeControl.TONE, "Then one long tone sounds")
+	check(await until(func() -> bool: return strikes._siren.playing, StrikeControl.AWAKE + 0.2) and strikes._siren.stream == StrikeControl.TONE, "Then the rapid pairs warn of the last hit")
 	check(await until(func() -> bool: return player.is_player_dead, StrikeControl.TONE.get_length() + 0.2), "The second round hits")
 	var second := strikes._second
 	check(is_instance_valid(second) and second._hit and second.bare and not is_instance_valid(strikes.ending), "It bursts in plain view before the cut")

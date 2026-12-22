@@ -4,8 +4,8 @@ Sounds of the [overdue strike](../../../docs/systems/dispatch.md#overdue-strike)
 
 | File | Heard |
 | --- | --- |
-| `siren.wav` | One beat of the body link's mechanical buzzer. The game sets the pace |
-| `tone.wav` | The same buzzer held, before the second round of the final strike |
+| `siren.wav` | One high-low pair on the body link. The game closes the gaps as a round approaches |
+| `tone.wav` | The last two seconds of rapid pairs, also used after the final reprint. Both notes shorten without changing pitch |
 | `incoming.wav` | A round on its way. It ends on the hit, so playback starts as far from the end as the round has left to fly |
 | `blast.wav` | A sharp report fading into a low rumble. The [blast event](../events/strike/blast.tres) sets the level and outdoor echo |
 | `dud.wav` | A round that only buries itself |
