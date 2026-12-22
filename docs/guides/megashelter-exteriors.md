@@ -38,7 +38,7 @@ Collision coverage covers the building shell and should not block the outer appr
 
 ## Generation rules
 
-Current generation v19 retains the v18 site scheduling: general off-road candidate grids are selected with an independent 2% probability, and there is an independent building candidate band every 300 m. The off-road candidate rate remains at 55%, and other POI weights remain unchanged. An independent RNG is used, and the road RNG domain should not be consumed or altered. Official generation and neighboring area navigation share the same site planning. `ModularMegashelter.configure_exterior(plan, include_visuals)` Assemble the scene based on the planning. The navigation end disables visual nodes but uses the same volume, collision, and bounds.
+Megashelters appear only as [relay stations](../systems/world.md#where-sites-appear), one per relay group. The paving beyond the threshold, the door lamp and the plants around the shell belong to the [relay surroundings](../systems/world.md#relay-surroundings), not to the exterior plan. Official generation and neighboring area navigation share the same site planning. `ModularMegashelter.configure_exterior(plan, include_visuals)` Assemble the scene based on the planning. The navigation end disables visual nodes but uses the same volume, collision, and bounds.
 
 Shell content version is 7. Dimension selection continues to use the original v1 massing RNG domain. Footprint, wing heights, structure, and roof configuration continue to use the v5 RNG domain. Ground attachments use the v7 independent domain. Generation v18 and older save files are restarted under existing policies and do not provide migration. Changes in v19 are for instance integration, and the appearance plan remains v7.
 

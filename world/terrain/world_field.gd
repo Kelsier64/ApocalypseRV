@@ -4,6 +4,7 @@ class_name WorldField
 ## RNG, loaded nodes or chunk load order, including across negative coordinates.
 const RIVER_LEVEL := -5.0
 const FORD_DEPTH := 0.38
+const DISPATCH := preload("res://core/dispatch/dispatch_profile.tres")
 const NO_ROAD := {"distance": 1.0e8, "width": 0.0}
 var world_seed: int
 var profile: WorldProfile
@@ -30,6 +31,8 @@ var wear := FastNoiseLite.new()
 var soil := FastNoiseLite.new()
 var groves := FastNoiseLite.new()
 var _details: Dictionary[Vector2i, Dictionary] = {}
+var _tutorial_relay := ""
+var _tutorial_known := false
 
 func _init(value: int = 42, settings: WorldProfile = null) -> void:
 	world_seed = value
@@ -100,6 +103,22 @@ func sites_near(point: Vector3, radius: float) -> Array[Dictionary]:
 			seen[site.id] = true
 			result.append(site)
 	return result
+
+func grounds(site: SitePlan) -> RelayGrounds:
+	return locations.grounds(site)
+
+## The relay whose clearing may hold p, or null.
+func grounds_near(p: Vector2) -> RelayGrounds:
+	var region := regions.plan(regions.at(p))
+	if not region.relay or p.distance_to(region.station) > RelayGrounds.REACH: return null
+	return grounds(locations.relay(region))
+
+## The state a station starts the run with.
+func relay_abandoned(id: String) -> bool:
+	if not _tutorial_known:
+		_tutorial_relay = RelayDirectory.tutorial_id(self, DISPATCH)
+		_tutorial_known = true
+	return RelayDemand.rolled_state(world_seed, id, DISPATCH, id == _tutorial_relay) == RelayDemand.State.ABANDONED
 
 func court_distance(x: float, z: float, site: Dictionary) -> float:
 	return site.plan.distance_to(Vector2(x, z))
@@ -332,6 +351,13 @@ func surface(x: float, z: float) -> Dictionary:
 		sample.reserved = sample.reserved or sample.occupied
 		if site.access in [PoiDefinition.Access.SPUR, PoiDefinition.Access.ROADSIDE]: sample.gravel = grade.y
 		break
+	if sample.reserved and not is_finite(sample.water_height) and road.distance >= road.width * 0.5 + 4.5:
+		var relay := grounds_near(p)
+		if relay != null:
+			# Still reserved for everything except plants.
+			var gap := relay.gap(relay.local(p))
+			sample.overgrown = gap > 0.0
+			sample.gravel *= 1.0 - smoothstep(0.0, 4.0, gap)
 	var lake := lakes.at(self, p)
 	if lake != null: lake.apply(p, sample)
 	var plan := details(key)

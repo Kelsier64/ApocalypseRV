@@ -112,7 +112,7 @@ Bunker layout v4 records up to one retired loop in `collapses`. Its sockets rema
 
 ### Megashelter
 
-- **Shell**: A sealed, windowless building, with its size generated step by step from the seed, without a fixed planar template. The shell itself has no supplies or monsters. Specifications see [Shell Guide](../guides/megashelter-exteriors.md), materials see [Material Description](../../assets/materials/megashelter/README.md).
+- **Shell**: A sealed, windowless building, with its size generated step by step from the seed, without a fixed planar template. The shell itself has no supplies or monsters. [Forest and undergrowth](world.md#relay-surroundings) crowd it on every side. Specifications see [Shell Guide](../guides/megashelter-exteriors.md), materials see [Material Description](../../assets/materials/megashelter/README.md).
 - **Interior Configuration**: Reception room, lobby, service corridor, plus three to five functional rooms (bedroom, medical, storage, dining, service, hygiene, selected randomly). The larger the shell area, the more functional rooms there are. When the area is large enough, larger room types are used. The formula is in `MegashelterInteriorLayout.generate`.
 - **Content.** One ration-table draw and one general supply are guaranteed as loose items. The generator adds two to four loose items by functional-room area, alternating those tables, and places a Circuit Board Rack on the services room floor when it fits. The timed apparition still runs. [Megashelter content rules](../../world/instances/catalog/megashelter/content.tres)
 - **Lighting**: Functional rooms have `MegashelterInteriorLighting.DARK_FRACTION` of the lights turned off, reception room, lobby, and corridors remain lit.

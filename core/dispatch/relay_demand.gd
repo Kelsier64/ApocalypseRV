@@ -21,6 +21,11 @@ static func random_for(seed_value: int, id: String, domain: String) -> RandomNum
 	random.seed = ("dispatch:%d:%s:%s:%d" % [seed_value, id, domain, VERSION]).hash()
 	return random
 
+## The state alone, for world generation, which knows no recipes.
+static func rolled_state(seed_value: int, id: String, profile: DispatchProfile, tutorial := false) -> State:
+	if tutorial: return State.ABANDONED
+	return State.ONLINE if random_for(seed_value, id, "state").randf() < profile.online_share else State.ABANDONED
+
 static func create(seed_value: int, id: String, distance: float, known_recipes: PackedStringArray,
 		profile: DispatchProfile, tutorial := false) -> RelayDemand:
 	var result := RelayDemand.new()
@@ -28,11 +33,10 @@ static func create(seed_value: int, id: String, distance: float, known_recipes: 
 	result._power = profile.power_items
 	result.band = profile.band(distance)
 	result.reward = profile.band_rewards[result.band]
-	var roll := random_for(seed_value, id, "state")
-	if tutorial:
-		result.state = State.ABANDONED
-	else:
-		result.state = State.ONLINE if roll.randf() < profile.online_share else State.ABANDONED
+	result.state = rolled_state(seed_value, id, profile, tutorial)
+	if not tutorial:
+		var roll := random_for(seed_value, id, "state")
+		roll.randf() # The state's own draw.
 		result.stale = result.state == State.ABANDONED and roll.randf() < profile.stale_share
 	# Abandoned stations draw an item too: a stale one lists it until revealed.
 	var pool := profile.demand_items(known_recipes)

@@ -20,6 +20,7 @@ func run() -> void:
 	_geometry()
 	_domains()
 	_distribution()
+	preload("res://tests/support/relay_grounds_contracts.gd").run(check)
 	await _compass()
 	for message in failures: push_error("FAIL: " + message)
 	if failures.is_empty(): print("PASS: open sites, access, grading, conflicts, domains, fallback, compass and live relay")

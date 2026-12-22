@@ -8,6 +8,8 @@ const RESERVED := 1
 ## Reserved by something other than the carriageway margin (court, pad, water).
 const OCCUPIED := 2
 const WET := 4
+## Reserved relay ground that plants alone may reclaim.
+const OVERGROWN := 8
 # A HeightMapShape3D uses the opposite cell diagonal to highway trimeshes.
 var height_map := false
 ## Optional half-step height lattice. Exclusions stay on the original grid.
@@ -32,6 +34,7 @@ var bank := 0.0
 var reserved := false
 var occupied := false
 var wet := false
+var overgrown := false
 
 ## `samples[j][i]` is WorldField.surface() at x = first_x + i * step_x, z = first_z - j * step_z.
 static func from_samples(samples: Array, first_x: float, first_z: float, x_step: float, z_step: float, square := false) -> TerrainGrid:
@@ -64,8 +67,12 @@ static func from_samples(samples: Array, first_x: float, first_z: float, x_step:
 			var water := is_finite(float(sample.water_height))
 			# Let verge vegetation grow back across disused tracks.
 			if sample.road.has("trace"): grid.edges[index] += 12.0 * (1.0 - sample.road.trace)
-			grid.flags[index] = (RESERVED if sample.reserved else 0) | (OCCUPIED if sample.occupied or water else 0) | (WET if water else 0)
+			grid.flags[index] = (RESERVED if sample.reserved else 0) | (OCCUPIED if sample.occupied or water else 0) | (WET if water else 0) | (OVERGROWN if sample.get("overgrown", false) else 0)
 	return grid
+
+## Whether the last probe() hit ground closed to plants.
+func barred() -> bool:
+	return reserved and not overgrown
 
 ## Fills the result members for (x, z); false outside the grid.
 func probe(x: float, z: float) -> bool:
@@ -80,7 +87,8 @@ func probe(x: float, z: float) -> bool:
 	var b := a + columns
 	# Outside the road reserve use the same coarse arithmetic as seam trees.
 	var combined := flags[a] | flags[a + 1] | flags[b] | flags[b + 1]
-	if not refined or not (combined & RESERVED):
+	overgrown = combined & OVERGROWN != 0 and flags[a] & flags[a + 1] & flags[b] & flags[b + 1] & OVERGROWN != 0
+	if not refined or overgrown or not (combined & RESERVED):
 		_sample_triangle(a, u, v)
 	else:
 		var x2 := (i * 2) + int(u >= 0.5)
