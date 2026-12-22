@@ -78,7 +78,7 @@ mesh = SubResource("lens_mesh")
 position = Vector3(0, 0.16, 0)
 rotation_degrees = Vector3(90, 0, 0)
 light_color = Color(1, 0.96, 0.87, 1)
-light_energy = 35.0
+light_energy = 45.0
 light_projector = SubResource("beam_projector")
 light_size = 0.025
 light_volumetric_fog_energy = 0.0
@@ -93,9 +93,9 @@ visible = false
 
 [node name="Spill" type="SpotLight3D" parent="Beam"]
 light_color = Color(1, 0.91, 0.76, 1)
-light_energy = 1.0
+light_energy = 2.0
 light_size = 0.025
-light_volumetric_fog_energy = 0.35
+light_volumetric_fog_energy = 0.18
 shadow_enabled = true
 shadow_bias = 0.05
 shadow_normal_bias = 1.0
@@ -103,6 +103,15 @@ spot_range = 14.0
 spot_attenuation = 1.0
 spot_angle = 43.0
 spot_angle_attenuation = 2.0
+
+[node name="HandBounce" type="OmniLight3D" parent="Beam"]
+position = Vector3(0, 0.3, 0.45)
+light_color = Color(1, 0.91, 0.76, 1)
+light_energy = 0.09
+light_specular = 0.0
+light_volumetric_fog_energy = 0.0
+omni_range = 1.2
+omni_attenuation = 0.6
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 shape = SubResource("collision")

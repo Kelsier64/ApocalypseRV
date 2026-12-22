@@ -40,7 +40,8 @@ static func _check_profile(check: Callable) -> void:
 	custom.volume_max_length = 80.0
 	custom.volume_end_ratio = 0.4
 	check.call(is_equal_approx(custom.volume_length(150.0), 60.0) and is_equal_approx(custom.volume_length(300.0), 80.0) and is_equal_approx(custom.volume_length(0.0), 0.1), "Atmosphere resource controls scattering integration with a positive minimum and maximum")
-	check.call(DEFAULT.day_color(Vector3.ZERO).is_equal_approx(Color("a4afb0")) and DEFAULT.day_color(Vector3(1, 0, 0)).is_equal_approx(Color("d0cbb8")) and DEFAULT.day_color(Vector3(0, 0, 0.5)).is_equal_approx(Color("c3cbc8")), "Overcast, sunny and light-fog daytime terminal colors remain distinct")
+	check.call(DEFAULT.day_color(Vector3.ZERO).is_equal_approx(DEFAULT.overcast_day_color) and DEFAULT.day_color(Vector3(1, 0, 0)).is_equal_approx(DEFAULT.clear_day_color) and DEFAULT.day_color(Vector3(0, 0, WorldWeather.FOG_LIGHT)).is_equal_approx(DEFAULT.day_mist_color)
+		and not DEFAULT.overcast_day_color.is_equal_approx(DEFAULT.clear_day_color) and not DEFAULT.overcast_day_color.is_equal_approx(DEFAULT.day_mist_color) and not DEFAULT.clear_day_color.is_equal_approx(DEFAULT.day_mist_color), "Overcast, sunny and light-fog daytime terminal colors remain distinct")
 	custom.overcast_day_color = Color("405060")
 	custom.clear_day_color = Color("c0a080")
 	custom.day_mist_color = Color("e0e8e0")
@@ -299,7 +300,7 @@ static func _check_owners(world: Node3D, check: Callable) -> void:
 	var clock := first.get_node("WorldClock") as WorldClock
 	var other := second.get_node("WorldClock") as WorldClock
 	var shared_clock := shared.get_node("WorldClock") as WorldClock
-	check.call(is_equal_approx(clock.environment.fog_depth_end, 420.0) and is_equal_approx(other.environment.fog_depth_end, 230.0) and clock.environment.fog_light_color.is_equal_approx(Color("a1b2c3")) and is_equal_approx(clock.sun.light_energy, 0.31) and is_equal_approx(other.sun.light_energy, 0.45), "Each clock uses its own atmosphere resource for the terminal interval, daylight color and sun energy")
+	check.call(is_equal_approx(clock.environment.fog_depth_end, 420.0) and is_equal_approx(other.environment.fog_depth_end, 230.0) and clock.environment.fog_light_color.is_equal_approx(Color("a1b2c3")) and is_equal_approx(clock.sun.light_energy, 0.31) and is_equal_approx(other.sun.light_energy, second_profile.overcast_sun_energy), "Each clock uses its own atmosphere resource for the terminal interval, daylight color and sun energy")
 	clock.set_time(1, 0.0)
 	check.call(clock.environment.fog_light_color.is_equal_approx(Color("010203")), "Clock uses the owning atmosphere's night color")
 	clock.set_time(1, 12.0)

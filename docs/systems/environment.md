@@ -117,6 +117,9 @@ If ungenerated terrain is within the player's visible range, fog immediately clo
 - Low-poly models, cold gray, low-saturation green, earth brown, rust colors, and subdued lighting.
 - By default, outdoor 3D render height is capped at 540 pixels and uses retro grading. UI renders at window resolution.
 - No pixel grid, dithering, noise interference, or helmet frame.
+- Light carries the contrast. A strong sun over a low fill gives daytime ground clear shadows under a darker overcast sky. `overcast_sun_energy`, `clear_sun_energy`, `overcast_ambient_energy` and `clear_ambient_energy` in the atmosphere profile set the balance. `mist_sun_scattering` keeps the sun from washing out the mist.
+- Door lamps, gas station lights and bunker fixtures are bright close up and fall off steeply, so entrances read as focal points and corners stay dark. `BunkerLighting.FIXTURE_GAIN` and `FIXTURE_ATTENUATION` apply this to every bunker and Megashelter room.
+- The RV's green paint stays light enough to read as green on its shaded side.
 - Automatic 3D resolution uses native scale indoors. Custom Scale also applies indoors. Retro grading applies outdoors.
 
 ### Settings menu

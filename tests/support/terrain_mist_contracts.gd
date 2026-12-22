@@ -190,13 +190,16 @@ static func _check_thunder(clock: WorldClock, check: Callable) -> void:
 		"The delayed roll reaches the rain bus even if the storm has passed")
 
 static func _check_weather_appearance(clock: WorldClock, check: Callable) -> void:
-	for fixture: Array in [[Vector3(1, 0, 0), Color("d0cbb8"), 1.3], [Vector3.ZERO, Color("a4afb0"), 0.45], [Vector3(0, 0, 0.5), Color("c3cbc8"), 0.354375]]:
+	var look := clock.atmosphere
+	var hazy_sun := look.overcast_sun_energy * (1.0 - WorldWeather.FOG_LIGHT / WorldWeather.FOG_HEAVY * look.fog_sun_dimming)
+	check.call(look.clear_sun_energy > look.overcast_sun_energy and look.overcast_sun_energy > hazy_sun and look.clear_ambient_energy < look.clear_sun_energy and look.overcast_ambient_energy < look.overcast_sun_energy, "daylight keeps the sun above the shade fill and weakens it from clear to overcast to fog")
+	for fixture: Array in [[Vector3(1, 0, 0), look.clear_day_color, look.clear_sun_energy], [Vector3.ZERO, look.overcast_day_color, look.overcast_sun_energy], [Vector3(0, 0, WorldWeather.FOG_LIGHT), look.day_mist_color, hazy_sun]]:
 		clock.weather.set_weather(fixture[0], true)
 		clock.set_time(1, 12.0)
 		check.call(clock.environment.fog_light_color.is_equal_approx(fixture[1]) and is_equal_approx(clock.sun.light_energy, fixture[2]), "sunny, overcast and light fog have distinct daytime terminal tones and sun strengths at %s" % fixture[0])
 		var saved := clock.weather.capture()
 		clock.set_deviation_fog(WorldWeather.FOG_LIGHT)
-		check.call(clock.environment.fog_light_color.is_equal_approx(Color("c3cbc8")) and is_equal_approx(clock.environment.fog_depth_end, 150.0) and clock.weather.capture() == saved, "deviation light fog uses the same white haze and cap without changing natural weather or RNG")
+		check.call(clock.environment.fog_light_color.is_equal_approx(look.day_mist_color) and is_equal_approx(clock.environment.fog_depth_end, 150.0) and clock.weather.capture() == saved, "deviation light fog uses the same white haze and cap without changing natural weather or RNG")
 		clock.set_deviation_fog(0.0)
 		check.call(clock.environment.fog_light_color.is_equal_approx(fixture[1]) and is_equal_approx(clock.sun.light_energy, fixture[2]) and clock.weather.capture() == saved, "clearing deviation restores the natural weather's terminal tone and sun strength")
 	clock.weather.set_weather(Vector3(1, 0, 0), true)
@@ -204,7 +207,7 @@ static func _check_weather_appearance(clock: WorldClock, check: Callable) -> voi
 	clock.weather.advance(WorldWeather.TRANSITION * 0.5)
 	var saved := clock.weather.capture()
 	clock.apply_time()
-	check.call(is_equal_approx(clock.environment.fog_depth_begin, 44.0) and is_equal_approx(clock.environment.fog_depth_end, 230.0) and clock.environment.fog_light_color.is_equal_approx(Color("a4afb0").lerp(Color("d0cbb8"), 0.5)) and is_equal_approx(clock.sun.light_energy, 0.875) and clock.weather.capture() == saved, "a natural clear-to-overcast midpoint blends onset, terminal tone and sun energy without a render-time RNG draw")
+	check.call(is_equal_approx(clock.environment.fog_depth_begin, 44.0) and is_equal_approx(clock.environment.fog_depth_end, 230.0) and clock.environment.fog_light_color.is_equal_approx(look.overcast_day_color.lerp(look.clear_day_color, 0.5)) and is_equal_approx(clock.sun.light_energy, lerpf(look.overcast_sun_energy, look.clear_sun_energy, 0.5)) and clock.weather.capture() == saved, "a natural clear-to-overcast midpoint blends onset, terminal tone and sun energy without a render-time RNG draw")
 
 static func _check_mist_transition(clock: WorldClock, material: ShaderMaterial, _volumetric: bool, check: Callable) -> void:
 	for fixture: Array in [[0.625, 140.0], [0.75, 130.0], [1.5, 74.0]]:
@@ -218,7 +221,7 @@ static func _check_mist_transition(clock: WorldClock, material: ShaderMaterial, 
 	clock.register_fog(material)
 	var midpoint_end := 190.0
 	check.call(clock.weather.sample().is_equal_approx(Vector3(0, 0, 0.25)) and clock.weather.target.z == WorldWeather.FOG_LIGHT, "natural fog transition retains its source/target and produces the halfway sample")
-	check.call(clock.environment.fog_light_color.is_equal_approx(Color("a4afb0").lerp(Color("c3cbc8"), 0.5)), "natural light-fog midpoint blends the overcast and white terminal tones")
+	check.call(clock.environment.fog_light_color.is_equal_approx(clock.atmosphere.overcast_day_color.lerp(clock.atmosphere.day_mist_color, 0.5)), "natural light-fog midpoint blends the overcast and white terminal tones")
 	check.call(is_equal_approx(clock.environment.fog_depth_end, midpoint_end) and is_equal_approx(clock.environment.volumetric_fog_density, 0.00125) and is_equal_approx(float(material.get_shader_parameter("density")), 0.07), "global and newly registered local mist use the interpolated weather sample")
 	var saved := clock.weather.capture()
 	var restored := WorldWeather.new()

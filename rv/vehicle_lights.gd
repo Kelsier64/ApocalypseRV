@@ -1,4 +1,6 @@
 extends Node3D
+## Beam strength over the lens glow, so brighter headlights do not flare the lamp faces.
+const HEADLIGHT_BEAM := 3.0
 var rv: Node3D
 var lamps: Dictionary = {}
 func _ready() -> void:
@@ -36,5 +38,5 @@ func _process(_delta: float) -> void:
 			elif key.begins_with("reverse"): strength = 1.5 if rv.gear < 0 else 0.0
 			else: strength = 2.0 if rv.handbrake or rv.brake_input > 0.0 else (0.5 if rv.headlights_requested else 0.0)
 		lamps[key].material.emission_energy_multiplier = strength
-		lamps[key].light.light_energy = strength
+		lamps[key].light.light_energy = strength * (HEADLIGHT_BEAM if key.begins_with("head") else 1.0)
 		lamps[key].light.visible = strength > 0.0

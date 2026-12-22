@@ -11,13 +11,18 @@ class_name WorldAtmosphereProfile
 @export_range(0.0, 1.0, 0.01) var white_strength := 1.0
 @export var night_mist_color := Color.BLACK
 @export var day_mist_color := Color("c3cbc8")
-@export var overcast_day_color := Color("a4afb0")
+@export var overcast_day_color := Color("879192")
 @export var clear_day_color := Color("d0cbb8")
 @export_range(0.0, 1.0, 0.01) var sky_white_blend := 0.16
 
 @export_group("Daylight")
-@export_range(0.0, 4.0, 0.01) var overcast_sun_energy := 0.45
-@export_range(0.0, 4.0, 0.01) var clear_sun_energy := 1.3
+@export_range(0.0, 4.0, 0.01) var overcast_sun_energy := 0.95
+@export_range(0.0, 4.0, 0.01) var clear_sun_energy := 1.9
+## Fill in the shade. Kept low against the sun so shadows give the ground shape.
+@export_range(0.0, 1.0, 0.01) var overcast_ambient_energy := 0.21
+@export_range(0.0, 1.0, 0.01) var clear_ambient_energy := 0.26
+## Share of the sun that lights the mist, so a strong sun does not wash it out.
+@export_range(0.0, 1.0, 0.01) var mist_sun_scattering := 0.5
 
 @export_group("Weather Haze")
 @export_range(0.0, 500.0, 0.5, "suffix:m") var weather_begin := 8.0
@@ -76,7 +81,7 @@ class_name WorldAtmosphereProfile
 @export_range(0.0, 4.0, 0.05) var dust_gust_wall := 1.2
 ## Sunlight the sheets and clouds scatter: brighter and warmer in sun, dull
 ## under cloud, none at night.
-@export_range(0.0, 2.0, 0.01) var dust_sun_glow := 0.3
+@export_range(0.0, 2.0, 0.01) var dust_sun_glow := 0.2
 ## Volumetric billows (Forward+ with volumetric fog): peak extinction per
 ## metre, the share of the air they fill, their size and height falloff.
 ## The cabin's CabinAir volumes cancel up to 1.0 in total.

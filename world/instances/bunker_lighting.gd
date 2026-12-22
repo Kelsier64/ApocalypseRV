@@ -4,6 +4,9 @@ class_name BunkerLighting
 const DARK_FRACTION := 0.6
 const FAULT_CHANCE := 0.25
 const AMBIENT_ENERGY := 0.0
+## Bright pools at each fixture with a steep falloff, leaving corners dark.
+const FIXTURE_GAIN := 2.6
+const FIXTURE_ATTENUATION := 2.0
 const OFF_MATERIAL: Material = preload("res://world/poi_kit/materials/bunker/lamp_off.tres")
 
 static func create_environment() -> Environment:
@@ -39,6 +42,7 @@ static func apply(room: PoiRoom, _definition: InteriorRoomDefinition, dark: bool
 	for child in room.find_children("*", "Light3D", true, false):
 		var light := child as Light3D
 		light.visible = not dark
+		light.light_energy *= FIXTURE_GAIN
 		light.shadow_enabled = true
 		light.shadow_bias = 0.05
 		light.light_size = maxf(light.light_size, 0.12)
@@ -48,7 +52,7 @@ static func apply(room: PoiRoom, _definition: InteriorRoomDefinition, dark: bool
 		if light is OmniLight3D:
 			light.omni_range = minf(light.omni_range, 7.5)
 			# Concentrate the light around each fixture instead of filling the room.
-			light.omni_attenuation = maxf(light.omni_attenuation, 1.6)
+			light.omni_attenuation = maxf(light.omni_attenuation, FIXTURE_ATTENUATION)
 	for child in room.find_children("LampTube*", "MeshInstance3D", true, false):
 		if dark:
 			child.set_meta(&"powered_material", child.material_override)

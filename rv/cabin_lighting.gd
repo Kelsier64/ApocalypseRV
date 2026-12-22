@@ -7,7 +7,7 @@ func _ready() -> void:
 	light.position = Vector3(0, -0.045, 0)
 	light.rotation.x = -PI * 0.5
 	light.light_color = Color("efd3a2")
-	light.light_energy = 2.0
+	light.light_energy = 4.5
 	light.spot_range = 4.0
 	light.spot_angle = 68.0
 	light.shadow_enabled = true

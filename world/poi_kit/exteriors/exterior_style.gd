@@ -24,8 +24,9 @@ func _ready() -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0,3.7,5.1)
 	lamp.light_color = Color("e1d6a8")
-	lamp.light_energy = 1.6
+	lamp.light_energy = 5.5
 	lamp.omni_range = 7
+	lamp.omni_attenuation = 1.6
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 28
 	lamp.distance_fade_length = 12

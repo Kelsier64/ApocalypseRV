@@ -256,10 +256,10 @@ func apply_time(real_delta: float = 0.0) -> void:
 	zenith = zenith.lerp(WeatherThunder.FLASH_COLOR, thunder.flash)
 	environment.fog_light_color = horizon
 	environment.ambient_light_color = Color("7a8da5").lerp(Color("9ba9b0"), daylight)
-	environment.ambient_light_energy = (0.24 + clear * 0.07 - rain * atmosphere.rain_ambient_dimming) * daylight + thunder.flash * 0.65
+	environment.ambient_light_energy = (lerpf(atmosphere.overcast_ambient_energy, atmosphere.clear_ambient_energy, clear) - rain * atmosphere.rain_ambient_dimming) * daylight + thunder.flash * 0.65
 	sun.light_color = Color("e4ad7d").lerp(Color("dedbcc"), smoothstep(0.0, 0.48, direction.y))
 	sun.light_energy = lerpf(atmosphere.overcast_sun_energy, atmosphere.clear_sun_energy, clear) * smoothstep(0.0, 0.32, direction.y) * (1.0 - rain * atmosphere.rain_sun_dimming) * (1.0 - mist * atmosphere.fog_sun_dimming) * (1.0 - haze_dust * atmosphere.dust_sun_dimming)
-	sun.light_volumetric_fog_energy = lerpf(1.0, atmosphere.fog_sun_min_scattering, mist)
+	sun.light_volumetric_fog_energy = atmosphere.mist_sun_scattering * lerpf(1.0, atmosphere.fog_sun_min_scattering, mist)
 	# The light emits along -Z; the visible disk sits in the opposite direction.
 	sun.global_basis = Basis.looking_at(-direction, Vector3.UP)
 	sky_material.set_shader_parameter("horizon_color", horizon)

@@ -1085,22 +1085,24 @@ candidates = Array[PackedScene]([ExtResource("scrap")])
 [node name="Shop" type="OmniLight3D" parent="Lights"]
 position = Vector3(-4, 3.6, -9)
 light_color = Color(1, 0.82, 0.56, 1)
-light_energy = 1.5
-omni_range = 9
+light_energy = 4.0
+omni_range = 9.0
+omni_attenuation = 1.5
 shadow_enabled = true
 
 [node name="Workshop" type="OmniLight3D" parent="Lights"]
 position = Vector3(6.5, 3.6, -10)
 light_color = Color(1, 0.82, 0.56, 1)
-light_energy = 1.1
-omni_range = 8
+light_energy = 3.0
+omni_range = 8.0
+omni_attenuation = 1.5
 shadow_enabled = true
 
 [node name="WestForecourt" type="SpotLight3D" parent="Lights"]
 position = Vector3(-3.15, 5.78, 7)
 rotation_degrees = Vector3(-90, 0, 0)
 light_color = Color(1, 0.82, 0.56, 1)
-light_energy = 0.9
+light_energy = 3.0
 spot_range = 10
 spot_angle = 57
 
@@ -1108,7 +1110,7 @@ spot_angle = 57
 position = Vector3(3.15, 5.78, 7)
 rotation_degrees = Vector3(-90, 0, 0)
 light_color = Color(1, 0.82, 0.56, 1)
-light_energy = 0.9
+light_energy = 3.0
 spot_range = 10
 spot_angle = 57
 
