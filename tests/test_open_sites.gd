@@ -124,8 +124,11 @@ func _distribution() -> void:
 				for point: Vector2 in [p, site.parking, site.connection, site.center,
 						site.center + site.right * site.footprint.size.x * 0.5 - site.front * site.footprint.size.y * 0.5]:
 					var ground := world.surface(point.x, point.y)
+					# Sand may bury a relay's lot, but only dusts its parking and approach.
+					var relay := site.definition.exterior == PoiDefinition.Exterior.RELAY
+					var buried := 0.0 if not relay else 0.25 if point in [site.parking, site.connection] else 4.5
 					check(ground.reserved and not is_finite(ground.water_height) and ground.valley >= 72
-						and absf(ground.height - root3.y) < 0.001, "Flat dry foundation, approach and yard")
+						and ground.height > root3.y - 0.001 and ground.height < root3.y + 0.001 + buried, "Flat dry foundation, approach and yard")
 			check(relays == int(region.relay), "Every slot has one relay")
 	for data: PoiDefinition in POIConfig.DEFINITIONS:
 		if data.access_modes == Access.FIXED: continue

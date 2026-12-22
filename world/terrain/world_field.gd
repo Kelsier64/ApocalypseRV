@@ -358,6 +358,8 @@ func surface(x: float, z: float) -> Dictionary:
 			var gap := relay.gap(relay.local(p))
 			sample.overgrown = gap > 0.0
 			sample.gravel *= 1.0 - smoothstep(0.0, 4.0, gap)
+			var sand := soil_at(p, sample.biome).soil[EnvironmentField.Soil.SAND]
+			if sand > 0.3: sample.height += relay.drift(relay.local(p), relay_abandoned(relay.site.id)) * smoothstep(0.3, 0.6, sand)
 	var lake := lakes.at(self, p)
 	if lake != null: lake.apply(p, sample)
 	var plan := details(key)

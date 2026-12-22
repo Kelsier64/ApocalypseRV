@@ -17,6 +17,8 @@ const PORTAL := Vector2(14.0, 16.0)
 ## Right-hand limit, from the middle of the door, of the way in that growth
 ## over a dead station's door must leave open.
 const PATH_RIGHT := 1.0
+## Same prevailing wind as the drifts at tree roots.
+const WIND := Vector2(0.83, 0.56)
 
 var site: SitePlan
 var plan: Dictionary
@@ -68,6 +70,25 @@ func vigor(point: Vector2) -> float:
 ## Extra undergrowth that hides the clearing even where the biome is bare.
 func thicket(at: Vector2) -> float:
 	return maxf(1.0 - smoothstep(6.0, 28.0, wall(at)), 0.75 * (1.0 - smoothstep(1.0, 14.0, paving(at))))
+
+## Height of the sand lying against a station on open sand, in metres. Deepest
+## on the lee side of the walls, thinning out over the edges of the paving.
+func drift(at: Vector2, abandoned: bool) -> float:
+	var beside := wall(at)
+	var open := paving(at)
+	if beside > 14.0 and open > 14.0: return 0.0
+	var phase := float(int(plan.seed) % 628) * 0.01
+	var ripple := 0.5 + 0.28 * sin(at.x * 0.21 + phase) + 0.22 * sin(at.y * 0.27 - at.x * 0.08 + phase * 2.3)
+	var lee := (site.right * at.x + site.front * at.y).normalized().dot(WIND)
+	var crest := (1.1 + 2.7 * ripple) * lerpf(0.6, 1.0, smoothstep(-0.6, 0.6, lee))
+	var height := crest * (1.0 - smoothstep(-FACADE, 1.0 + crest * 2.7, beside)) * smoothstep(0.0, 6.0, open)
+	var cover := smoothstep(-4.5, 0.5, open) * (1.0 - smoothstep(4.0, 14.0, open))
+	height += cover * ripple * (0.24 if abandoned else 0.15)
+	if abandoned:
+		# Banked over the right half of the door, clear of PATH_RIGHT.
+		var bank := (at - door - Vector2(6.0, 5.5)) / Vector2(4.0, 5.0)
+		height += 1.3 * (1.0 - smoothstep(0.0, 1.0, bank.length()))
+	return height
 
 static func _outside(rect: Rect2, at: Vector2) -> float:
 	var delta := (at - rect.get_center()).abs() - rect.size * 0.5
