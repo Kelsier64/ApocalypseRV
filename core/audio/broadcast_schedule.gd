@@ -18,11 +18,14 @@ const SIGNAL_GAP := Vector2(18.0, 42.0)
 
 @export var transmissions: Array[AudioStream] = []
 ## Token lines with slots: {unit} call letter and two digits, {letter}, {digit}, {a|b} one of the words.
+## {station} and {status} read one station from the supervisor's list; without a list the line is skipped.
 @export var templates: PackedStringArray = []
 @export var voice: WordBank
 @export var word_gap: float
 @export var stop_gap: float
 var rng := RandomNumberGenerator.new()
+## DispatchNetwork.list rows the templates may name.
+var stations: Array[Dictionary] = []
 ## Caption of the last draw; empty for a clip without words.
 var caption := ""
 var _last := -1
@@ -43,6 +46,8 @@ func draw() -> AudioStream:
 	var count := _count()
 	caption = ""
 	if count == 0: return null
+	var network := DispatchNetwork.find(self) if is_inside_tree() else null
+	if network != null: stations = network.list
 	# Space out interruptions. A single forced template stays deterministic for auditions.
 	if is_inside_tree() and voice and templates.size() > 1:
 		var world := get_tree().current_scene
@@ -54,12 +59,20 @@ func draw() -> AudioStream:
 				_last_insert = insert
 				return play_insert(insert)
 			_last_insert = -1
-	var exclude := count > 1 and _last >= 0 and _last < count
-	var index := rng.randi_range(0, count - (2 if exclude else 1))
-	if exclude and index >= _last: index += 1
+	var choices := _drawable()
+	if choices.size() > 1: choices.erase(_last)
+	if choices.is_empty(): return null
+	var index := choices[rng.randi_range(0, choices.size() - 1)]
 	_last = index
 	if index < transmissions.size(): return transmissions[index]
 	return speak(fill(templates[index - transmissions.size()]))
+
+func _drawable() -> Array[int]:
+	var out: Array[int] = []
+	for index in _count():
+		var spoken := index - transmissions.size()
+		if spoken < 0 or not stations.is_empty() or not "{station}" in templates[spoken]: out.append(index)
+	return out
 
 static func choose_insert(roll: float, fog: float, daylight: float) -> int:
 	if roll < .02: return Insert.ANOMALOUS
@@ -77,6 +90,7 @@ func play_insert(kind: int) -> AudioStream:
 ## Fills a template's slots from this schedule's own generator, never the gameplay one.
 func fill(template: String) -> PackedStringArray:
 	var out := PackedStringArray()
+	var station: Dictionary = stations[rng.randi_range(0, stations.size() - 1)] if not stations.is_empty() and "{station}" in template else {}
 	for token in WordBank.tokenize(template):
 		if not token.begins_with("{"):
 			out.append(token)
@@ -86,6 +100,8 @@ func fill(template: String) -> PackedStringArray:
 			"unit": out.append_array([_pick(WordBank.LETTERS), _pick(WordBank.DIGITS), _pick(WordBank.DIGITS)])
 			"letter": out.append(_pick(WordBank.LETTERS))
 			"digit": out.append(_pick(WordBank.DIGITS))
+			"station": if not station.is_empty(): out.append_array(WordBank.tokenize(SupervisorVoice.code(station.code)))
+			"status": if not station.is_empty(): out.append("offline" if station.power else "nominal")
 			_: out.append(_pick(slot.split("|")))
 	return out
 

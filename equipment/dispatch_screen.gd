@@ -170,6 +170,10 @@ func repeat() -> void:
 	BroadcastCaptions.show_for(_voice, speech.caption)
 
 
+func speaking() -> bool:
+	return _voice.playing
+
+
 func begin_world_transfer() -> void:
 	_close()
 	super.begin_world_transfer()

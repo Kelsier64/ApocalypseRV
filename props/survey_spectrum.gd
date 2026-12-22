@@ -2,6 +2,7 @@ extends Control
 ## Continuous spectrum, digit editor and scope share one receiver snapshot.
 signal tuned(frequency: int)
 signal selected
+signal audio_toggled
 
 const PLACES := [1000, 100, 10, 1]
 const JADE := Color("99c6b8")
@@ -20,8 +21,6 @@ var _drag := false
 var _phase := 0
 var _elapsed := 0.0
 var _audio: Button
-var _tone: AudioStreamPlayer
-var _hiss: AudioStreamPlayer
 
 func _ready() -> void:
 	custom_minimum_size.y = HEIGHT
@@ -30,7 +29,7 @@ func _ready() -> void:
 	_audio.focus_mode = FOCUS_NONE
 	_audio.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	_audio.add_theme_font_size_override("font_size", 15)
-	_audio.pressed.connect(_toggle_audio)
+	_audio.pressed.connect(audio_toggled.emit)
 	add_child(_audio)
 	_audio.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
 	_audio.offset_left = -136
@@ -38,68 +37,15 @@ func _ready() -> void:
 	for state in ["normal", "pressed", "hover", "disabled"]:
 		_audio.add_theme_stylebox_override(state, RVTerminalTheme.style(Color("26333c") if state == "hover" else Color.TRANSPARENT, 1))
 
-func show_frame(data: Dictionary, connected: bool, active: bool) -> void:
+func show_frame(data: Dictionary, connected: bool, active: bool, listening := false) -> void:
 	_frame = data
 	_live = connected
 	editing = active and connected
 	_audio.disabled = not connected
-	if not connected:
-		_drag = false
-		_stop_audio()
-	elif _tone and _tone.playing:
-		_mix()
+	_audio.text = "[ Audio on ]" if listening else "[ Audio off ]"
+	if not connected: _drag = false
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND if connected else CURSOR_ARROW
 	queue_redraw()
-
-# Short, seamless loops on the UI bus. Pitch and hiss follow the same response as the scope.
-func _loop(noise: bool) -> AudioStreamPlayer:
-	var stream := AudioStreamWAV.new()
-	stream.mix_rate = 16000
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_end = stream.mix_rate
-	var bytes := PackedByteArray()
-	bytes.resize(stream.loop_end * 2)
-	var rng := RandomNumberGenerator.new()
-	var last := 0.0
-	for i in stream.loop_end:
-		var value := sin(TAU * 400.0 * i / stream.mix_rate)
-		if noise:
-			var sample := rng.randf_range(-1, 1)
-			value = (sample + last) * 0.5
-			last = sample
-		bytes.encode_s16(i * 2, roundi(value * 30000))
-	stream.data = bytes
-	var player := AudioStreamPlayer.new()
-	player.stream = stream
-	player.bus = &"UI"
-	add_child(player)
-	return player
-
-func _stop_audio() -> void:
-	if not _tone or not _tone.playing: return
-	_tone.stop()
-	_hiss.stop()
-	_audio.text = "[ Audio off ]"
-
-func _toggle_audio() -> void:
-	if not _live: return
-	if _tone and _tone.playing:
-		_stop_audio()
-		return
-	if not _tone:
-		_tone = _loop(false)
-		_hiss = _loop(true)
-	_mix()
-	_tone.play()
-	_hiss.play()
-	_audio.text = "[ Audio on ]"
-
-func _mix() -> void:
-	var q: float = _frame.quality
-	_tone.pitch_scale = ((554.0 if _frame.tone else 370.0) + (1.0 - q) * 230.0) / 400.0
-	_tone.volume_db = linear_to_db(maxf(0.00001, q * 0.055))
-	_hiss.volume_db = linear_to_db(0.002 if _frame.locked else 0.08 * (1.0 - q) + 0.01)
 
 func _process(delta: float) -> void:
 	if not _live: return

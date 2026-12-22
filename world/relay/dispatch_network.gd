@@ -5,6 +5,7 @@ extends Node
 
 signal changed ## The list, a station or the quota's phase moved on.
 signal delivered(station_id: String)
+signal announced(lines: PackedStringArray) ## The supervisor breaks into the cab speaker.
 signal corrected(station_id: String) ## A station listed as online turned out to be dead.
 
 const REFRESH := 400.0 ## Metres the RV moves before the stations around it are read again.
@@ -23,6 +24,7 @@ var _center := Vector2.INF
 var _requested := Vector2.INF
 var _next := 0.0
 var _warned := false
+var _filed: Dictionary[String, bool] = {} ## Stations whose demand has already been announced.
 var _dead := false
 var _buildings: Dictionary[String, WeakRef] = {}
 
@@ -60,6 +62,7 @@ func _process(delta: float) -> void:
 		_field = field
 		_private = field.scanner_field() as WorldField
 		dispatch = null
+		_filed.clear()
 		_center = Vector2.INF
 	if _worker != null and not _worker.is_alive(): _publish(_join())
 	var point: Variant = rv_point()
@@ -79,6 +82,7 @@ func _process(delta: float) -> void:
 	if dispatch.quota.phase == DispatchQuota.Phase.ON_TIME and not _warned and dispatch.quota.remaining(now()) < DUE_SOON:
 		_warned = true
 		notice("Quota due in %s." % quota_text(), "warn")
+		announced.emit(SupervisorVoice.due(ceili(dispatch.quota.remaining(now()) / DispatchProfile.HOUR)))
 
 
 func _exit_tree() -> void:
@@ -138,6 +142,12 @@ func online(id: String) -> bool:
 	return need == null or not need.needs_power() or completed(id)
 
 
+## Whether a station is on the air. Unlike `online`, false until the network has read it.
+func broadcasting(id: String) -> bool:
+	var wanted := demand(id)
+	return wanted != null and (not wanted.needs_power() or completed(id))
+
+
 func completed(id: String) -> bool:
 	return dispatch != null and dispatch.quota.completed.has(id)
 
@@ -180,6 +190,7 @@ func offer(id: String, item_name: String) -> bool:
 func arrive(id: String) -> void:
 	var wanted := demand(id)
 	if wanted == null or not dispatch.quota.reveal(wanted, now()): return
+	_warned = false # The extension may lead up to a second deadline.
 	corrected.emit(id)
 	notice("Record corrected. Station %s requires power. Quota extended." % code(id), "warn")
 	_relist()
@@ -229,7 +240,20 @@ func _relist() -> void:
 			for known in _stations:
 				if known.id == row.id: row.frequency = known.frequency
 			list.append(row)
+	_file_new()
 	changed.emit()
+
+
+## Announces each station once, when it first comes onto the list. The opening list is not news.
+func _file_new() -> void:
+	var first := _filed.is_empty()
+	var rows: Array[Dictionary] = []
+	for row in list:
+		if not _filed.has(row.id): rows.append(row)
+		_filed[row.id] = true
+	if first or rows.is_empty(): return
+	notice("New demand on file: %s." % ", ".join(rows.map(func(row: Dictionary) -> String: return "%s %s" % [row.code, RelayDispatch.Bearing.keys()[row.bearing]])))
+	announced.emit(SupervisorVoice.new_demands(self, rows))
 
 
 func _delivered(id: String) -> void:
@@ -245,4 +269,5 @@ func _phase_changed(phase: DispatchQuota.Phase, level: int) -> void:
 		DispatchQuota.Phase.ON_TIME: notice("Quota running. Deliver to any station within %d days." % roundi(rules().quota_days))
 		DispatchQuota.Phase.WARNING: notice("Quota overdue. Deliver immediately.", "warn")
 		DispatchQuota.Phase.STRIKE: notice("Strike authorized. Level %d." % level, "fault")
+	if phase in [DispatchQuota.Phase.WARNING, DispatchQuota.Phase.STRIKE]: announced.emit(SupervisorVoice.overdue(self))
 	changed.emit()

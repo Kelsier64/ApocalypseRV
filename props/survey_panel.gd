@@ -102,6 +102,7 @@ func _ready() -> void:
 	bands.add_child(spectrum)
 	spectrum.tuned.connect(_tune)
 	spectrum.selected.connect(_select.bind(TUNING))
+	spectrum.audio_toggled.connect(_toggle_audio)
 	var log_row := HBoxContainer.new()
 	bands.add_child(log_row)
 	_hint = _table_line(log_row, "", RVTerminalTheme.AMBER)
@@ -277,7 +278,7 @@ func _select(index: int) -> void:
 	if index != _selected:
 		_selected = index
 		_highlight()
-		spectrum.show_frame(display.frame, tablet.live, index == TUNING)
+		spectrum.show_frame(display.frame, tablet.live, index == TUNING, tablet.listening())
 
 func _row_input(event: InputEvent, index: int) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -460,6 +461,10 @@ func _power() -> void:
 		tablet.refresh()
 		_refresh()
 
+func _toggle_audio() -> void:
+	tablet.toggle_audio()
+	_refresh()
+
 func _pair() -> void:
 	tablet.pair(tablet.nearby(SurveyTablet.PAIR))
 	_refresh()
@@ -523,7 +528,7 @@ func _refresh(first := false) -> void:
 		_chart = chart
 	if first or display.live != tablet.live: _highlight()
 	display.show_frame(f, tablet.live)
-	spectrum.show_frame(f, tablet.live, _selected == TUNING)
+	spectrum.show_frame(f, tablet.live, _selected == TUNING, tablet.listening())
 	_refresh_scanner()
 	var state := "UNPAIRED" if tablet.record.vehicle.is_empty() else "LINK LOST"
 	if is_instance_valid(tablet.receiver):

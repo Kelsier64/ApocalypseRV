@@ -9,6 +9,7 @@ const SCENE := "res://props/survey_tablet.tscn"
 var record := {}
 var receiver: SurveyAntenna
 var live := false
+var monitor: SurveyMonitor
 var _poll := 0.0
 @onready var screen: Control = $Display/Screen
 
@@ -18,6 +19,8 @@ func _ready() -> void:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_texture = $Display.get_texture()
 	$Visuals/Screen.material_override = material
+	monitor = SurveyMonitor.new()
+	add_child(monitor)
 	# Slot changes recreate the held actor. Keep its link and frozen frame in
 	# the owning run, keyed by item identity, outside the checkpoint format.
 	var domain: Node = self
@@ -69,9 +72,31 @@ func refresh() -> void:
 	if live: record.frame = receiver.frame
 	$Visuals/Link.visible = live
 	screen.show_frame(record.frame, live)
+	if listening(): monitor.tune(record.frame, DispatchNetwork.find(receiver), _supervisor_speaking())
+	else: monitor.silence()
+
+## Several tablets can share a receiver, but only one of them plays it.
+func listening() -> bool:
+	return live and receiver.listener == persistent_id
+
+func toggle_audio() -> void:
+	refresh()
+	if not live: return
+	receiver.listener = "" if listening() else persistent_id
+	refresh()
+
+## The supervisor's own devices in this vehicle, close enough to talk over the tablet.
+func _supervisor_speaking() -> bool:
+	var rv := receiver.get_connected_rv() as Chassis
+	if rv == null: return false
+	for device in rv.get_equipment():
+		if (device is DispatchSpeaker or device is DispatchScreen) and device.speaking() and global_position.distance_to(device.global_position) < PAIR: return true
+	return false
 
 func _process(delta: float) -> void:
-	if is_being_placed or not is_visible_in_tree(): return
+	if is_being_placed or not is_visible_in_tree():
+		monitor.silence()
+		return
 	_poll -= delta
 	# A 5 m scan ring arrives faster than the normal link poll, including the final frame.
 	var sweeping: bool = live and is_instance_valid(receiver) and (receiver.scanning or record.frame.get("scan_radius", -1) >= 0)

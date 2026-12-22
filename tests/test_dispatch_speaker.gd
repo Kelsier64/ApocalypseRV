@@ -53,6 +53,7 @@ func run() -> void:
 		check_screen(rv)
 		if shell_scene.resource_path.ends_with("new_rv.tscn"):
 			check_device(rv, speaker)
+			check_inserts(rv, speaker)
 			await check_caption_sources(speaker)
 			rv.get_node("RoofFront").take_damage(rv.get_node("RoofFront").max_health)
 			await process_frame
@@ -127,6 +128,78 @@ func check_world_sample() -> void:
 	check(is_zero_approx(actual.signal_strength_at(far)), "Receiver samples the forest in the generated world")
 	actual.free()
 	generator.free()
+
+## The supervisor's private line: alerts cut routine broadcasts, never each other or a reading.
+func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
+	var network := DispatchNetwork.new()
+	network.name = "DispatchNetwork"
+	network.set_process(false)
+	network._field = WorldField.new(42)
+	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, DispatchNetwork.rules(), RelayDirectory.known_recipes(), "")
+	world.add_child(network)
+	unit.network = null
+	coverage.strength = 1.0
+	unit._sample()
+	unit.speaker.stop()
+	unit._finished()
+	unit.receive()
+	var routine := unit.speaker.stream
+	network.dispatch.quota.phase_changed.connect(network._phase_changed)
+	network.dispatch.quota.deadline = 0.0
+	network.dispatch.quota.phase = DispatchQuota.Phase.ON_TIME
+	network.dispatch.quota.update(1.0, Vector2.ZERO)
+	check(unit.inserting and unit.speaking() and unit.speaker.stream != routine, "An overdue quota breaks into the routine broadcast")
+	var alert := unit.speaker.stream as AudioStreamWAV
+	var lead: PackedByteArray = SupervisorVoice.ALERT.data
+	check(SupervisorVoice.ALERT.format == alert.format and SupervisorVoice.ALERT.mix_rate == alert.mix_rate and alert.data.slice(0, lead.size()) == lead, "An alert opens with the attention tone")
+	unit.receive()
+	check(unit.speaker.stream == alert and unit.key_handset() == "Line busy", "Nothing local cuts an alert short")
+	unit.insert(SupervisorVoice.due(6))
+	check(unit.speaker.stream == alert, "A second alert waits its turn")
+	unit._finished()
+	unit._process(0.0)
+	check(unit.inserting and unit.speaker.stream != alert, "The waiting alert follows")
+	unit._finished()
+	check(not unit.inserting and not unit.schedule.is_stopped(), "Routine broadcasts resume after the alerts")
+	var screen := rv.get_node("DispatchScreen") as DispatchScreen
+	screen._voice.stream = SupervisorVoice.record(SupervisorVoice.due(6)).clip
+	screen._voice.play()
+	unit.insert(SupervisorVoice.due(6))
+	check(not unit.inserting, "An alert lets the dispatch screen finish reading")
+	screen._voice.stop()
+	unit._process(0.0)
+	check(unit.inserting, "The alert plays once the screen is quiet")
+	unit._on_service_stopped()
+	unit.insert(SupervisorVoice.due(6))
+	check(not unit.inserting and not unit.speaking(), "A dead receiver drops alerts")
+	unit.step_work(0.1)
+	unit._sample()
+	var spoken: Array = []
+	network.announced.connect(func(lines: PackedStringArray) -> void: spoken.append(lines))
+	var rows: Array[Dictionary] = []
+	for item: String in SupervisorVoice.SPOKEN: rows.append({"id": item, "code": "K7", "bearing": rows.size() % 8, "power": item == "Battery", "item": item, "count": 2})
+	network.list = rows.slice(0, 1)
+	network._file_new()
+	check(spoken.is_empty(), "The opening list is not announced")
+	network.list = rows
+	network._file_new()
+	network._file_new()
+	check(spoken.size() == 1 and spoken[0].size() == rows.size(), "Each new station is announced once")
+	var bank := SupervisorVoice.BANK
+	var id := ""
+	for i in 40:
+		var candidate := "region:%d,0:slot:relay" % i
+		network._stations.append({"id": candidate, "point": Vector2(i, 0), "frequency": 10437})
+		if id.is_empty() and network.broadcasting(candidate): id = candidate
+		check(network.broadcasting(candidate) != network.demand(candidate).needs_power(), "Only stations with power are on the air, whatever the list says")
+	var report := SupervisorVoice.station_report(network, id)
+	network.dispatch.quota.completed[id] = true
+	var supplied := SupervisorVoice.station_report(network, id)
+	check(report != supplied and network.broadcasting(id), "A supplied station stays on the air without a demand")
+	for lines: PackedStringArray in [spoken[0], report, supplied, SupervisorVoice.due(6), SupervisorVoice.overdue(network)]:
+		check(bank.missing(WordBank.tokenize(" ".join(lines))).is_empty(), "Every word is banked: %s" % " ".join(lines))
+	network.free()
+	unit.network = null
 
 func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	rv.unlimited_power = false
@@ -220,6 +293,15 @@ func check_word_bank() -> void:
 	check(pcm, "Every word imports as uncompressed 16-bit mono at one rate")
 	check(bank.missing(PackedStringArray(WordBank.DIGITS + WordBank.LETTERS)).is_empty(), "Bank holds every digit and call letter")
 	schedule.rng.seed = 7
+	for draw in 40:
+		schedule.draw()
+		check(not schedule.caption.begins_with("Relay station") and not "relay station" in schedule.caption, "Without a list the supervisor names no station")
+	schedule.stations.assign([{"code": "K7", "power": false}, {"code": "B2", "power": true}])
+	for template in schedule.templates:
+		if not "{station}" in template: continue
+		var named := WordBank.caption(schedule.fill(template))
+		check("Kilo 7" in named or "Bravo 2" in named, "Routine broadcasts name listed stations: %s" % named)
+		if "{status}" in template: check(("Kilo 7" in named) == ("nominal" in named), "A station's status follows the list")
 	var generated := false
 	for template in schedule.templates:
 		generated = generated or "{" in template

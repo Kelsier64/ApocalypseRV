@@ -1,6 +1,6 @@
 extends Item
 class_name SurveyAntenna
-## Preview-only source model. Query the final site plans on a private field.
+## Queries the final site plans on a private field. Relay stations on the air reach farther.
 const POWER_PER_SECOND := 0.1
 const REFRESH := 250.0
 const Terrain := preload("res://world/terrain/terrain_survey.gd")
@@ -19,6 +19,8 @@ var scan_status := ""
 var survey := SignalSurvey.new()
 var frame := {}
 var powered := false
+## Persistent id of the one paired tablet that plays what the receiver hears.
+var listener := ""
 var _field: WorldField
 var _private: WorldField
 var _worker: Thread
@@ -42,10 +44,16 @@ static func sources(field: WorldField, point: Vector2) -> Array:
 	var low := field.regions.at(point - radius)
 	var high := field.regions.at(point + radius)
 	var result := []
+	var relays := {}
+	for data in field.locations.relays(point, SignalSurvey.BROADCAST_RANGE + REFRESH * 2.0):
+		var at := Vector2(data.building.origin.x, data.building.origin.z)
+		if at.distance_to(point) > SignalSurvey.BROADCAST_RANGE + REFRESH * 2.0: continue
+		relays[data.id] = true
+		result.append({"id": data.id, "point": at, "frequency": frequency_of(data.plan), "site": data.plan, "relay": true})
 	for x in range(mini(low.x, high.x), maxi(low.x, high.x) + 1):
 		for y in range(mini(low.y, high.y), maxi(low.y, high.y) + 1):
 			for site in field.locations.plan(Vector2i(x, y)):
-				if site.access == PoiDefinition.Access.FIXED: continue
+				if site.access == PoiDefinition.Access.FIXED or relays.has(site.id): continue
 				var pos: Vector3 = site.building.origin
 				result.append({"id": site.id, "point": Vector2(pos.x, pos.z), "frequency": frequency_of(site), "site": site})
 	return result
@@ -227,6 +235,10 @@ func retune() -> void:
 		_publish(frame.origin, frame.heading, frame.stamp)
 
 func _publish(origin: Vector2, heading: float, stamp: String) -> void:
+	var network := DispatchNetwork.find(self)
+	for source: Dictionary in _sources:
+		if not source.has("relay"): continue
+		source.range = SignalSurvey.BROADCAST_RANGE if network != null and network.broadcasting(source.id) else SignalSurvey.RANGE
 	frame = survey.sample(_sources, origin, heading, stamp)
 	_set_ground()
 	$Rotor.rotation.y = Vector2.UP.angle_to(Vector2(-global_basis.z.x, -global_basis.z.z)) - deg_to_rad(survey.azimuth)

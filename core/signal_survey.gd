@@ -1,7 +1,8 @@
 extends RefCounted
 class_name SignalSurvey
 ## Passive scans fill the spectrum. Only the operator can log a bearing.
-const RANGE := 2000.0
+const RANGE := 2000.0 ## Reach of an ordinary site's carrier.
+const BROADCAST_RANGE := 5000.0 ## Reach of a relay station on the air.
 # Integer tuning ticks of 10 kHz keep lock boundaries exact across digit carries.
 const MIN_FREQ := 10100
 const MAX_FREQ := 11300
@@ -26,10 +27,10 @@ var _regions := {}
 var _candidate := {}
 var _settings := []
 
-# The triangle encloses the entire angular bin out to the receiver's range.
+# The triangle encloses the entire angular bin out to the carrier's range.
 # Its far edge is tangent to the range circle, so an edge hit is never cut off.
-static func wedge(origin: Vector2, angle: float, spread: float) -> PackedVector2Array:
-	var length := RANGE / cos(spread)
+static func wedge(origin: Vector2, angle: float, spread: float, reach := RANGE) -> PackedVector2Array:
+	var length := reach / cos(spread)
 	return PackedVector2Array([origin, origin + Vector2.UP.rotated(angle - spread) * length,
 		origin + Vector2.UP.rotated(angle + spread) * length])
 
@@ -42,7 +43,7 @@ func log_bearing() -> bool:
 	var id: String = _candidate.id
 	var ray: Dictionary = _candidate.ray
 	var origin: Vector2 = _candidate.origin
-	var area := wedge(origin, ray.angle, ray.spread)
+	var area := wedge(origin, ray.angle, ray.spread, ray.range)
 	var previous: Dictionary = _regions.get(id, {})
 	if not previous.is_empty():
 		var overlap := Geometry2D.intersect_polygons(previous.area, area)
@@ -110,6 +111,7 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 	var level := 0.0
 	var quality := 0.0
 	var tone := 0
+	var heard := "" # The source whose carrier the tuning responds to most.
 	var in_sector := false
 	var hint := "SEARCH"
 	var target := ""
@@ -117,7 +119,8 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 	for source in sources:
 		var offset: Vector2 = source.point - origin
 		var distance := offset.length()
-		if distance > RANGE: continue
+		var reach: float = source.get("range", RANGE)
+		if distance > reach: continue
 		var id: String = source.id
 		if source.has("site") and source.site.distance_to(origin) <= 0.0:
 			fixes[id] = {"point": source.point, "radius": 0.0, "stamp": stamp, "visited": true}
@@ -126,7 +129,7 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 		var error := absf(angle_difference(deg_to_rad(azimuth), angle))
 		if error > half: continue
 		var carrier: int = source.frequency
-		var strength := (1.0 - distance / (RANGE * 1.2)) * (1.0 - 0.35 * error / half) * (0.35 + gain / 65.0)
+		var strength := (1.0 - distance / (reach * 1.2)) * (1.0 - 0.35 * error / half) * (0.35 + gain / 65.0)
 		_peak(spectrum, carrier, strength)
 		var gap := absi(carrier - frequency)
 		var response := exp(-pow(float(gap) / COARSE, 2))
@@ -135,18 +138,20 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 			level = response * strength
 			quality = minf(0.91, response * minf(1.0, strength / threshold))
 			tone = carrier % 2
+			heard = id
 			hint = "Fine tune" if gap <= 14 else "SEARCH"
 			if gap <= 14 and strength < threshold: hint = "Weak · raise gain"
 		if gap > LOCK_TOLERANCE or strength < threshold: continue
 		matches += 1
 		target = id
 		ray = {"angle": snappedf(angle, spread * 2.0), "spread": spread,
-			"level": strength, "frequency": carrier}
+			"level": strength, "frequency": carrier, "range": reach}
 	if not in_sector: hint = "No signal"
 	var locked: bool = matches == 1 and ray.level <= OVERLOAD
 	if locked:
 		level = ray.level
 		tone = ray.frequency % 2
+		heard = target
 		quality = 1.0
 		hint = _prepare(target, ray, origin, stamp)
 		if not fixes.has(target) and (not _regions.has(target) or not _candidate.is_empty()):
@@ -162,7 +167,7 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 		regions.append({"area": region.area.duplicate(), "count": region.stations.size(), "radius": region.radius})
 	var frame := {"origin": origin, "heading": heading, "stamp": stamp, "azimuth": azimuth,
 		"width": width, "gain": gain, "frequency": frequency, "rays": rays, "spectrum": spectrum,
-		"locked": locked, "quality": quality, "level": minf(1.0, level + 0.025), "tone": tone,
+		"locked": locked, "quality": quality, "level": minf(1.0, level + 0.025), "tone": tone, "heard": heard,
 		"entries": _entries(), "log_count": _log_count,
 		"hint": hint, "can_log": not _candidate.is_empty(), "regions": regions,
 		"fixes": fixes.values().duplicate(true)}

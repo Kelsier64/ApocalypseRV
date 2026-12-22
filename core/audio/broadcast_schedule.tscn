@@ -8,7 +8,7 @@
 script = ExtResource("script")
 one_shot = true
 transmissions = Array[AudioStream]([ExtResource("carrier")])
-templates = PackedStringArray("attention unit {unit} . proceed to relay station {letter} {digit} . end of message .", "all units . maintain assigned route . do not deviate . repeat . do not deviate . end of message .", "advisory . road {clear|blocked} ahead . {two|three|four|five|six|seven|eight|nine} kilometers . remain on route .", "relay station {letter} {digit} . status {nominal|closed} . end of message .", "shelter {letter} {digit} {digit} . status {open|closed} . end of message .")
+templates = PackedStringArray("attention unit {unit} . proceed to relay station {station} . end of message .", "all units . maintain assigned route . do not deviate . repeat . do not deviate . end of message .", "advisory . road {clear|blocked} ahead . {two|three|four|five|six|seven|eight|nine} kilometers . remain on route .", "relay station {station} . status {status} . end of message .", "shelter {letter} {digit} {digit} . status {open|closed} . end of message .", "survival rules . do not look at white figures . end of message .", "survival rules . do not light dark figures . end of message .", "survival rules . if you hear music . drive . do not return . end of message .")
 voice = ExtResource("voice")
 word_gap = 0.07
 stop_gap = 0.45

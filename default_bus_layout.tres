@@ -30,6 +30,18 @@ cutoff_hz = 20500.0
 [sub_resource type="AudioEffectLowPassFilter" id="rain_muffle"]
 cutoff_hz = 16000.0
 
+[sub_resource type="AudioEffectHighPassFilter" id="station_low_cut"]
+cutoff_hz = 620.0
+
+[sub_resource type="AudioEffectDistortion" id="station_grit"]
+mode = 0
+pre_gain = 4.0
+drive = 0.35
+post_gain = -3.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="station_high_cut"]
+cutoff_hz = 2300.0
+
 [resource]
 bus/0/effect/0/effect = SubResource("master_limiter")
 bus/0/effect/0/enabled = true
@@ -131,3 +143,15 @@ bus/14/volume_db = 0.0
 bus/14/send = &"Ambience"
 bus/14/effect/0/effect = SubResource("outdoors_muffle")
 bus/14/effect/0/enabled = false
+bus/15/name = &"Station"
+bus/15/solo = false
+bus/15/mute = false
+bus/15/bypass_fx = false
+bus/15/volume_db = 0.0
+bus/15/send = &"Voice"
+bus/15/effect/0/effect = SubResource("station_low_cut")
+bus/15/effect/0/enabled = true
+bus/15/effect/1/effect = SubResource("station_grit")
+bus/15/effect/1/enabled = true
+bus/15/effect/2/effect = SubResource("station_high_cut")
+bus/15/effect/2/enabled = true

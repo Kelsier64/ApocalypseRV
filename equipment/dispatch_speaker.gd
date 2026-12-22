@@ -1,5 +1,6 @@
 extends Item
 class_name DispatchSpeaker
+## Carries only the supervisor's private line. Relay stations are heard from the survey tablet.
 
 const SCENE := "res://equipment/dispatch_speaker.tscn"
 const KNOB := preload("res://assets/audio/events/dispatch_speaker/knob.tres")
@@ -35,6 +36,10 @@ var level := 1
 var strength := 0.0
 var powered := false
 var replying := false
+## An alert is playing. Alerts cut routine broadcasts and wait only for a reply or the dispatch screen.
+var inserting := false
+var network: DispatchNetwork
+var _inserts: Array[PackedStringArray] = []
 var _reply_index := 0
 var _rng := RandomNumberGenerator.new()
 var _sample_in := 0.0
@@ -96,6 +101,8 @@ func _on_service_stopped() -> void:
 	if sfx: sfx.stop_from(self)
 	powered = false
 	replying = false
+	inserting = false
+	_inserts.clear()
 	_fading = false
 	_drop_db = 0.0
 	_drop_in = 0.0
@@ -109,6 +116,9 @@ func _on_service_stopped() -> void:
 
 func _sample() -> void:
 	_sample_in = 0.5
+	if network == null:
+		network = DispatchNetwork.find(self)
+		if network != null: network.announced.connect(insert)
 	# Resolve within this world even when a playground wraps it in another scene.
 	var world: Node = self
 	while world != null and not world.has_meta("entity_domain"):
@@ -121,6 +131,7 @@ func _sample() -> void:
 		_fade_left = fade_seconds
 
 func _process(delta: float) -> void:
+	if not _inserts.is_empty(): _play_insert()
 	_sample_in -= delta
 	if _sample_in <= 0.0: _sample()
 	var angle := lerpf(ZERO_ANGLE, -ZERO_ANGLE, strength) + _jitter
@@ -154,8 +165,11 @@ func _exterior_gain() -> float:
 	return -14.0 * vehicle_audio.shell_cover()
 
 func receive() -> void:
-	if not powered or replying: return
+	if not powered or replying or inserting: return
 	schedule.stop()
+	if _screen_speaking():
+		schedule.start(1.0)
+		return
 	if strength < minimum_signal:
 		schedule.start_next()
 		return
@@ -165,10 +179,38 @@ func receive() -> void:
 		SoundAttenuation.set_level_db(speaker, level_db[level] + _exterior_gain(), _speaker_cap)
 		speaker.play()
 		BroadcastCaptions.show_for(speaker, schedule.caption)
+	else: schedule.start_next()
+
+## Breaks into the routine broadcast with the attention tone and these lines.
+func insert(lines: PackedStringArray) -> void:
+	if not powered or strength < minimum_signal: return
+	_inserts.append(lines)
+	_play_insert()
+
+func _play_insert() -> void:
+	if inserting or replying or _screen_speaking(): return
+	var speech := SupervisorVoice.record(_inserts.pop_front(), true)
+	if speech.is_empty(): return
+	schedule.stop()
+	_fading = false
+	inserting = true
+	speaker.stream = speech.clip
+	SoundAttenuation.set_level_db(speaker, level_db[level] + _exterior_gain(), _speaker_cap)
+	speaker.play()
+	BroadcastCaptions.show_for(speaker, speech.caption)
+
+## Words are on the air, not just a carrier.
+func speaking() -> bool:
+	return speaker.playing and (inserting or not schedule.caption.is_empty())
+
+func _screen_speaking() -> bool:
+	var rv := get_connected_rv() as Chassis
+	return rv != null and rv.get_equipment().any(func(device: Node) -> bool: return device is DispatchScreen and device.speaking())
 
 func _finished() -> void:
 	if replying: _cue(HANG, $HandsetCollision.position)
 	replying = false
+	inserting = false
 	_fading = false
 	if powered: schedule.start_next()
 
@@ -201,7 +243,7 @@ func key_handset() -> String:
 	var at: Vector3 = $HandsetCollision.position
 	_cue(KEY, at)
 	if not powered or not can_operate() or not get_connected_rv().has_usable_power(0.000001): return "Handset clicks"
-	if replying: return "Line busy"
+	if replying or inserting: return "Line busy"
 	_cue(LIFT, at)
 	schedule.stop()
 	noise.stop()

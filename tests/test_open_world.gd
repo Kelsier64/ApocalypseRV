@@ -335,6 +335,15 @@ func _survey_bearings() -> void:
 	var strong := {"id": "near", "point": Vector2.DOWN * 200, "frequency": far.frequency}
 	frame = survey.sample([strong], Vector2.ZERO, 0, "hot")
 	check(frame.rays.is_empty() and not frame.locked and not survey.log_bearing(), "High gain overloads strong signals")
+	var beacon := {"id": "relay", "point": Vector2.DOWN * SignalSurvey.RANGE * 1.5, "frequency": far.frequency}
+	check(survey.sample([beacon], Vector2.ZERO, 0, "beacon").heard.is_empty(), "A beacon ends at the ordinary range")
+	beacon.range = SignalSurvey.BROADCAST_RANGE
+	frame = survey.sample([beacon], Vector2.ZERO, 0, "broadcast")
+	check(frame.locked and frame.heard == beacon.id, "A station on the air is heard past the ordinary range")
+	check(survey.log_bearing() and Geometry2D.is_point_in_polygon(beacon.point, survey._regions[beacon.id].area), "Its logged bearing reaches out to the station")
+	survey.azimuth += 180
+	check(survey.sample([beacon], Vector2.ZERO, 0, "away").heard.is_empty(), "An antenna turned away hears nothing")
+	survey.azimuth -= 180
 	survey.gain = SignalSurvey.new().gain
 	frame = survey.sample([strong], Vector2.ZERO, 0, "clear")
 	check(frame.locked and frame.can_log, "Lower gain restores a usable bearing")
@@ -867,7 +876,8 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_key(KEY_DOWN)
 	check(survey.frequency == carrier and panel.display.frame.locked, "Arrows fine-tune one digit")
 	_survey_click(chart._audio, chart._audio.size * 0.5)
-	check(chart._tone != null and chart._tone.playing and chart._hiss.playing, "Opt-in monitor plays the tuned tone and hiss")
+	var monitor: SurveyMonitor = panel.tablet.monitor
+	check(panel.tablet.listening() and monitor.tone.playing and monitor.hiss.playing and chart._audio.text == "[ Audio on ]", "Opt-in monitor plays the tuned tone and hiss from the tablet")
 	_survey_key(KEY_ENTER)
 	check(await Wait.until(self, func(): return not panel.display.frame.regions.is_empty(), 3000, true), "Enter records an area on the tablet")
 	check(not antenna.frame.can_log and antenna.frame.fixes.is_empty(), "Stationary input cannot log twice")
@@ -921,9 +931,42 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_click(chart, point)
 	check(not antenna.enabled and rv.gear == old_gear, "Receiver standby cannot shift the RV")
 	check(survey.frequency == carrier and not panel.display.live and is_same(last, panel.display.frame), "Standby freezes the plot and prevents tuning")
-	check(chart._tone != null and not chart._tone.playing and not chart._hiss.playing, "Standby stops monitoring")
+	check(not monitor.playing() and not monitor.tone.playing, "Standby stops monitoring")
 	_survey_key(KEY_R)
 	check(antenna.enabled, "Keyboard can restart the paired receiver")
+
+## A station's voice needs exact tuning and yields to the supervisor.
+func _station_radio(tablet: SurveyTablet) -> void:
+	var network := DispatchNetwork.new()
+	network._field = WorldField.new(42)
+	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, DispatchNetwork.rules(), RelayDirectory.known_recipes(), "")
+	var online := ""
+	var dead := ""
+	for i in 40:
+		var id := "region:%d,0:slot:relay" % i
+		network._stations.append({"id": id, "point": Vector2.ZERO, "frequency": 10437})
+		if network.broadcasting(id): online = id
+		else: dead = id
+	var monitor := tablet.monitor
+	var frame := {"heard": online, "quality": 1.0, "locked": true, "tone": 0}
+	monitor.tune(frame, network, false)
+	monitor._process(1.0) # The stage's own speaker may have been talking.
+	var clear := monitor.voice.volume_db
+	check(monitor.voice.playing and monitor.voice.bus == SurveyMonitor.BUS and AudioServer.get_bus_index(SurveyMonitor.BUS) > 0, "A tuned station speaks through its own filter")
+	check(monitor.tone.volume_db < monitor.hiss.volume_db, "The voice replaces the tuning tone")
+	frame.quality = SurveyMonitor.AUDIBLE.x
+	monitor.tune(frame, network, false)
+	check(monitor.voice.volume_db < clear - 40.0, "Poor tuning buries the voice")
+	frame.quality = 1.0
+	monitor.tune(frame, network, true)
+	monitor._process(1.0)
+	check(is_equal_approx(monitor.voice.volume_db, clear + SurveyMonitor.DUCK_DB), "The supervisor talks over the tablet")
+	monitor.tune(frame, network, false)
+	monitor._process(1.0)
+	frame.heard = dead
+	monitor.tune(frame, network, false)
+	check(not monitor.voice.playing and monitor.tone.playing, "A dead station has only its beacon tone")
+	network.free()
 
 func _navigation_glass(tablet: SurveyTablet) -> void:
 	var glass := tablet.screen
@@ -994,6 +1037,14 @@ func _survey_kit(stage: Node) -> void:
 	check(not portable.open_panel(stage.driver), "The portable also requires the parking brake")
 	stage.rv.handbrake = true
 	check(await Wait.until(self, func(): return portable.live and portable.receiver == antenna, 3000, true), "Both displays pair to the same receiver")
+	tablet.refresh()
+	check(tablet.listening() and tablet.monitor.playing(), "The dash keeps playing after its terminal closes")
+	portable.toggle_audio()
+	tablet.refresh()
+	check(portable.monitor.playing() and not tablet.monitor.playing(), "Only one tablet plays a receiver")
+	_station_radio(portable)
+	portable.toggle_audio()
+	check(not portable.monitor.playing(), "Audio off silences the tablet")
 	check(is_same(portable.record.frame.terrain, tablet.record.frame.terrain) and not portable.record.frame.terrain.is_empty(),
 		"Handheld and dash share the completed map")
 	_navigation_glass(portable)

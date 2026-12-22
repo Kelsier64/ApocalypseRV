@@ -5,4 +5,5 @@ Broadcast and handheld shortwave radio share [Broadcast Scheduling](../../../cor
 | Materials | Sources and Processing |
 | --- | --- |
 | `receiver_static.wav` | JovianSounds' walkie-talkie background noise, CC0. Taken from the middle of an open audition file, mixed to mono, cross-faded at the beginning and end for looping. [Radio Static](https://freesound.org/people/JovianSounds/sounds/524204/) |
+| `alert.wav` | Attention tone before an urgent message, original synthesis by [make_dispatch_alert.py](../../../art_source/audio/make_dispatch_alert.py) in the word bank's 16 kHz mono PCM format |
 | Knob, Push-to-Talk Button, Pick Up and Hang Up | Four spatial sound events reference existing CC0 switch and metal clasp recordings, with adjusted volume and pitch variations. [Sources and Licensing](../rv/README.md) |

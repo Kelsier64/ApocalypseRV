@@ -51,7 +51,12 @@ func _ready() -> void:
 	controls.section("Drive on")
 	controls.note("Parks at the station on the list. The quota and finished stations are kept.")
 	for i in DispatchNetwork.rules().list_size: controls.button("Station %d on the list" % (i + 1), _go.bind(i, controls))
+	controls.section("Station radio")
+	controls.note("Aims the roof antenna, tunes a station and turns the dashboard tablet's Audio on. Silence means it is dead or too far.")
+	for i in DispatchNetwork.rules().list_size: controls.button("Listen to station %d" % (i + 1), _listen.bind(i))
+	controls.readout("Tablet hears", func() -> String: return network.code(rv.get_node("DashTablet").monitor.station) if not rv.get_node("DashTablet").monitor.station.is_empty() else "no station")
 	controls.section("Quota")
+	controls.button("6 hours left", _set_remaining.bind(DispatchNetwork.DUE_SOON))
 	controls.button("5 minutes left", _set_remaining.bind(300.0))
 	controls.button("Overdue", _set_remaining.bind(0.0))
 	controls.button("Strike", func() -> void: _set_remaining(-DispatchNetwork.rules().warning_hours * DispatchProfile.HOUR))
@@ -89,6 +94,19 @@ func _go(index: int, controls: PlaygroundControls) -> void:
 		kept[key] = network.dispatch.quota.get(key)
 	Engine.set_meta(RUN, {"station": network.list[index].id, "time": network.now(), "quota": kept})
 	controls.restart()
+
+
+func _listen(index: int) -> void:
+	if index >= network.list.size(): return
+	var row: Dictionary = network.list[index]
+	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
+	var from := Vector2(antenna.global_position.x, antenna.global_position.z)
+	antenna.survey.frequency = row.frequency
+	antenna.survey.azimuth = wrapf(snappedf(rad_to_deg(Vector2.UP.angle_to(row.point - from)), 5.0), 0, 360)
+	antenna.retune()
+	var tablet: SurveyTablet = rv.get_node("DashTablet")
+	if not tablet.listening(): tablet.toggle_audio()
+	else: tablet.refresh()
 
 
 func _give() -> void:

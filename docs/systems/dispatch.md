@@ -1,6 +1,6 @@
 # Dispatch
 
-The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. An overdue quota already warns and shows `STRIKE`, but nothing falls yet; rewards and station broadcasts do not exist either.
+The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. Stations on the air can be heard from the survey tablet, and the supervisor breaks into the cab speaker with urgent messages. An overdue quota already warns and shows `STRIKE`, but nothing falls yet; rewards and the building's own announcements do not exist either.
 
 ## Features
 
@@ -16,9 +16,11 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Relay station | Interactions, the supervisor's replies and the lights spreading through one interior | [RelayStation](../../world/relay/relay_station.gd) |
 | Voice | Joins bank words into the lines the terminal and the RV screen speak | [SupervisorVoice](../../world/relay/supervisor_voice.gd) |
 | RV dispatch screen | Craftable device, preinstalled on the left window post of both RV presets | [DispatchScreen](../../equipment/dispatch_screen.gd), [full page](../../equipment/dispatch_screen_ui.gd) |
+| Cab alerts | Attention tone and message on the [cab speaker](rv.md#onboard-dispatch-speaker) for new demands, a quota about to run out, an overdue quota and a strike | [DispatchSpeaker](../../equipment/dispatch_speaker.gd) |
+| Station radio | The programme of a station on the air, played by the [survey tablet](items.md#survey-tablet) | [SurveyMonitor](../../props/survey_monitor.gd) |
 | Outside | Warning lamps on the roof and the station code on the wall | [AntennaTower](../../world/relay/antenna_tower.gd), [StationCode](../../world/relay/station_code.gd) |
 
-Automated tests: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd) covers the rules, [relay_station_contracts.gd](../../tests/support/relay_station_contracts.gd) (run by `test_poi_transition_persistence`) the rooms and deliveries, and [test_dispatch_speaker.gd](../../tests/test_dispatch_speaker.gd) the RV screen. Walk the whole loop in the [relay run playground](../../tests/playgrounds/relay_run_playground.tscn).
+Automated tests: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd) covers the rules, [relay_station_contracts.gd](../../tests/support/relay_station_contracts.gd) (run by `test_poi_transition_persistence`) the rooms and deliveries, [test_dispatch_speaker.gd](../../tests/test_dispatch_speaker.gd) the RV screen and the alerts, and [test_open_world.gd](../../tests/test_open_world.gd) station reception. Walk the whole loop in the [relay run playground](../../tests/playgrounds/relay_run_playground.tscn).
 
 ## Rules and values
 
@@ -32,6 +34,15 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - `online_share` of stations are online. `stale_share` of abandoned stations are listed with a supply until the player reveals them; the first reveal adds `stale_extension_hours` to a running quota and calls off a strike if the new deadline is still ahead.
 - The relay nearest the opening within `tutorial_radius` is always abandoned and listed truthfully.
 - The list holds up to `list_size` unsupplied stations within `list_radius` of the RV, nearest first, each with an eight-point bearing.
+
+### Supervisor line and station radio
+
+- The supervisor has a private line to the cab speaker. It has no frequency and never shows on the spectrum, so tuning cannot lose it. Each station has its own carrier.
+- An alert cuts the routine broadcast. It waits only for a handset reply or the RV screen's reading, and alerts queue in order. A speaker that is off, unpowered or out of signal drops it; the HUD notice still appears.
+- A station is announced once, when it first comes onto the list. The opening list is not announced. The quota alert comes `DUE_SOON` before the deadline, again after an extension.
+- Routine broadcasts name only stations on the list and give the supervisor's record of them, which can be stale.
+- A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
+- The voice needs the antenna's sector on the station and exact tuning, and fades into static with reception quality. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
 
 ### Relay stations in play
 
