@@ -45,6 +45,8 @@ var ambience: WorldAmbience
 ## Playground override for the share of open-ground wind reaching the listener,
 ## 0 to 1; negative reads the clock's sample at the camera.
 var exposure_override := -1.0
+## Playground gain on the breeze bed alone.
+var breeze_gain_db := 0.0
 ## Playground override for the three beds; empty uses BEDS.
 var bed_override: Array[AudioStream] = []
 ## Playground override for the treetop rush event; null uses TREE_RUSH.
@@ -152,6 +154,6 @@ func _update_beds(strength: float, gust: float, exposure: float) -> void:
 		if bed_levels[index] < SoundLoop.SILENT_LEVEL:
 			if bed.playing: bed.stop()
 			continue
-		bed.volume_db = BED_DB[index] + swell + linear_to_db(bed_levels[index])
+		bed.volume_db = BED_DB[index] + swell + linear_to_db(bed_levels[index]) + (breeze_gain_db if index == 0 else 0.0)
 		bed.pitch_scale = pitch
 		if not bed.playing: bed.play(_rng.randf() * stream.get_length())

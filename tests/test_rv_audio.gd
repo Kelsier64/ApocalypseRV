@@ -329,6 +329,7 @@ func _run() -> void:
 	_check_footstep_surfaces(chassis)
 	await _check_rv_footsteps(chassis)
 	await _check_wind_audio(sfx, chassis)
+	await _check_air_audio(sfx, chassis)
 	vehicle.queue_free()
 	await _check_monster_footfalls()
 	_check_gate(sfx)
@@ -584,6 +585,47 @@ func _check_wind_audio(sfx: Node, chassis: Chassis) -> void:
 	ambience.free()
 	clock.free()
 	check(sfx.wind_masking == 0.0, "Removing the wind audio clears its masking")
+
+
+func _check_air_audio(sfx: Node, chassis: Chassis) -> void:
+	for place: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0.4, 0.5)]:
+		var power := 0.0
+		for weight in WorldAirAudio.mix(place.x, place.y).values(): power += weight * weight
+		check(is_equal_approx(power, 1.0), "Air grounds crossfade at equal power for %s" % place)
+	var day := WorldAirAudio.presence(1.0, 0.0, 0.0, float(WorldWind.CALM))
+	check(day > WorldAirAudio.presence(0.0, 0.0, 0.0, float(WorldWind.CALM)) and day > WorldAirAudio.presence(1.0, 1.0, 0.0, float(WorldWind.CALM)),
+		"Night and fog thin the air")
+	check(WorldAirAudio.presence(0.0, 1.0, 0.0, float(WorldWind.CALM)) > 0.0, "A calm foggy night still has air")
+	check(WorldAirAudio.presence(1.0, 0.0, 1.0, float(WorldWind.CALM)) == 0.0 and WorldAirAudio.presence(1.0, 0.0, 0.0, float(WorldWind.STRONG)) == 0.0,
+		"Heavy rain and a strong wind replace the air")
+
+	var clock := WorldClock.new()
+	clock.weather.initialize(7710)
+	clock.weather.set_weather(Vector3.ZERO, true)
+	clock.wind.initialize(clock.weather, 7710)
+	clock.wind.set_override(WorldWind.CALM)
+	var listener := Camera3D.new()
+	root.add_child(listener)
+	listener.make_current()
+	listener.global_position = chassis.to_global(Vector3(30, 1.6, 0))
+	var loop := load("res://assets/audio/weather/wind_breeze.ogg") as AudioStream
+	var air := WorldAirAudio.new()
+	air.clock = clock
+	air.room = loop
+	root.add_child(air)
+	var open: AudioStreamPlayer = air._players[&"open"]
+	check(await WAIT.until(self, func(): return air.levels[&"open"] >= 0.5, FADE_TIMEOUT_MS) and not open.playing, "Air without a stream stays silent")
+	air.beds[&"open"] = loop
+	await process_frame
+	check(open.playing and open.bus == &"Outdoors", "Calm air loops on the outdoor ambience bus")
+	sfx.outdoor_shelter = 1.0
+	check(await WAIT.until(self, func(): return air._room.playing, FADE_TIMEOUT_MS) and air._room.bus == &"Ambience", "A building's roof fades its room tone in")
+	listener.global_position = chassis.to_global(Vector3(0, 1.65, 0.75))
+	check(await WAIT.until(self, func(): return not air._room.playing, FADE_TIMEOUT_MS), "The RV cabin has no building tone")
+	sfx.outdoor_shelter = 0.0
+	listener.queue_free()
+	air.free()
+	clock.free()
 
 
 func _check_monster_footfalls() -> void:

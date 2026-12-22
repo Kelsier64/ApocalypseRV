@@ -7,7 +7,7 @@ extends Node3D
 ## a dark bed swelling with the gusts, treetop rushes among trees, the RV hull
 ## whistling and rattling, and distant outside sounds masked in a strong wind.
 
-const SCENARIOS := ["Lot"]
+const SCENARIOS := ["Lot", "Quiet air"]
 const PLACES := {"Open ground": Vector2(0, 0), "Forest": Vector2(1, 0), "Roadside": Vector2(0, 1), "Road through forest": Vector2(1, 1)}
 const FOG := [WorldWeather.FOG_NONE, WorldWeather.FOG_LIGHT, WorldWeather.FOG_MEDIUM, WorldWeather.FOG_HEAVY]
 const RAIN := [0.0, 1.0, 2.0]
@@ -24,6 +24,15 @@ const START_WIND := WorldWind.STRONG
 ## wind_strong.ogg and wind_gale.ogg; kept out of Git under .godot.
 const CANDIDATES := "res://.godot/wind-candidates"
 const BED_FILES := ["wind_breeze.ogg", "wind_strong.ogg", "wind_gale.ogg"]
+## Candidate air beds and building room tones, one folder per set, built by
+## art_source/audio/make_air.py and kept out of Git under .godot.
+const AIR_CANDIDATES := "res://.godot/air-candidates"
+const AIR_GROUNDS := ["Follow Place", "Dry deadwood"]
+const AIR_MATERIALS := ["Off", "Wood", "Metal", "Concrete"]
+## Quiet cues the air must not cover: the giant's melody far off and a black
+## apparition breathing close by.
+const GIANT_DISTANCE := 600.0
+const BREATH_DISTANCE := 4.0
 ## A distant outside cue for hearing the wind mask it, repeated while the toggle is on.
 const DISTANT_CUE := "res://assets/audio/events/raker/growl.tres"
 const DISTANT_CUE_DISTANCE := 25.0
@@ -41,6 +50,12 @@ var _candidates: Array[String] = []
 var _rush_sets: Array[String] = []
 var _growl_every := false
 var _growl_in := 0.0
+var air: WorldAirAudio
+var _air_sets: Array[String] = []
+var _air_set := ""
+var _air_material := 0
+var _giant: Node3D
+var _breath: SoundLoop
 
 
 func _ready() -> void:
@@ -63,7 +78,13 @@ func _ready() -> void:
 	add_child(clock)
 	clock.set_time(1, START_HOUR)
 	_apply_weather()
-	clock.wind.set_override(START_WIND)
+	var start_wind: int = WorldWind.CALM if scenario == "Quiet air" else START_WIND
+	clock.wind.set_override(start_wind)
+	air = WorldAirAudio.new()
+	air.name = "WorldAirAudio"
+	air.clock = clock
+	air.ambience = _ambience()
+	clock.add_child(air)
 	# An empty interior world to listen from, with its own camera at the centre.
 	interior_listener = SubViewport.new()
 	interior_listener.own_world_3d = true
@@ -87,9 +108,10 @@ func _ready() -> void:
 	controls.readout("Last sound", _last_sound)
 	controls.readout("Next in", func() -> String: return "%d s" % ceili(_ambience().until_next) if _ambience() else "-")
 	controls.readout("Muffle", func() -> String: return "%d%%" % roundi(get_node("/root/Sfx").cover(&"Outdoors") * 100.0))
+	_air_controls(scenario)
 	controls.section("Wind")
 	controls.note("Calm is silent. From a breeze up, a low wind bed swells and fades with the gusts; Place Forest shelters the ground, so the bed drops and treetop rushes pass overhead in a strong wind or gale. Strong wind and gales whistle over the RV roof and rattle its panels; every missing panel whistles louder. A strong wind masks distant outside sound: turn on the distant growl and step Strength from Calm to Gale. Inside the RV cabin and under the shed the wind is muffled; Interior fades it out. Play a treetop rush plays one now at the current strength (stand in Place Forest to hear it as in the game). Recordings and Treetop rushes switch to candidate cuts if any are on disk.")
-	controls.choice("Strength", PackedStringArray(WIND_TIERS), START_WIND, func(index: int) -> void: clock.wind.set_override(index))
+	controls.choice("Strength", PackedStringArray(WIND_TIERS), start_wind, func(index: int) -> void: clock.wind.set_override(index))
 	controls.toggle("Clock runs", true, func(on: bool) -> void: clock.running = on)
 	controls.toggle("Distant growl every 3 s", false, func(on: bool) -> void:
 		_growl_every = on
@@ -116,6 +138,79 @@ func _ready() -> void:
 	var player := PlaygroundStage.player(self, Vector3(0, 0.05, 2))
 	# Rain looks for its listener when the clock starts, before the player exists.
 	clock.get_node("WeatherRain").listener = player
+
+
+func _air_controls(scenario: String) -> void:
+	controls.section("Quiet air")
+	if DirAccess.dir_exists_absolute(AIR_CANDIDATES):
+		_air_sets.assign(Array(DirAccess.get_directories_at(AIR_CANDIDATES)))
+	if _air_sets.is_empty():
+		controls.note("No candidates on disk. Build them with art_source/audio/make_air.py.")
+		return
+	controls.note("Air set Off is the game as it ships now. Every set has the same loudness, so compare character first, then set Air level. Set Strength to Calm; a strong wind and rain replace the air. Place and Ground change the loop. Stand under the shed (ahead, right) to hear Building tone, which stands in for a walk-in building of that material. The two cues below must stay easy to hear.")
+	var start := 1 if scenario == "Quiet air" else 0
+	var names := PackedStringArray(["Off"])
+	for folder in _air_sets: names.append(folder.capitalize())
+	controls.choice("Air set", names, start, _set_air)
+	controls.slider("Air level", -12.0, 12.0, 1.0, 0.0, func(db: float) -> void: air.gain_db = db)
+	controls.choice("Ground", PackedStringArray(AIR_GROUNDS), 0, func(index: int) -> void: air.dry_override = float(index))
+	controls.choice("Building tone", PackedStringArray(AIR_MATERIALS), start, _set_air_material)
+	controls.slider("Breeze level", 0.0, 12.0, 1.0, 0.0, func(db: float) -> void: _wind_audio().breeze_gain_db = db)
+	controls.toggle("Giant's melody at 600 m", false, _set_giant)
+	controls.toggle("Black apparition breathing at 4 m", false, _set_breath)
+	controls.readout("Air", func() -> String: return "open %.2f, forest %.2f, dry %.2f, building %.2f" % [air.levels[&"open"], air.levels[&"forest"], air.levels[&"dry"], air.room_level])
+	air.dry_override = 0.0
+	_air_material = start
+	_set_air(start)
+
+
+func _set_air(index: int) -> void:
+	_air_set = _air_sets[index - 1] if index > 0 else ""
+	air.beds.clear()
+	if index > 0:
+		for ground in WorldAirAudio.GROUNDS: air.beds[ground] = _air_loop("air_%s" % ground)
+	_set_air_material(_air_material)
+
+
+func _set_air_material(index: int) -> void:
+	_air_material = index
+	air.room = _air_loop("room_%s" % AIR_MATERIALS[index].to_lower()) if index > 0 and not _air_set.is_empty() else null
+
+
+func _air_loop(file: String) -> AudioStream:
+	var stream := AudioStreamOggVorbis.load_from_file(ProjectSettings.globalize_path(AIR_CANDIDATES.path_join(_air_set).path_join(file + ".ogg")))
+	if stream != null: stream.loop = true
+	return stream
+
+
+func _ahead(distance: float) -> Vector3:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null: return Vector3.ZERO
+	return camera.global_position - (camera.global_basis.z * Vector3(1, 0, 1)).normalized() * distance
+
+
+func _set_giant(on: bool) -> void:
+	if is_instance_valid(_giant): _giant.queue_free()
+	_giant = null
+	if not on: return
+	_giant = load("res://enemies/slender_speaker/loudspeaker.tscn").instantiate()
+	add_child(_giant)
+	_giant.global_position = _ahead(GIANT_DISTANCE)
+	_giant.start()
+
+
+func _set_breath(on: bool) -> void:
+	if is_instance_valid(_breath): _breath.queue_free()
+	_breath = null
+	if not on: return
+	# The same loop, level and falloff as BlackApparition's own audio node.
+	_breath = SoundLoop.new()
+	_breath.stream = load("res://assets/audio/apparitions/black_breathing.wav")
+	_breath.base_db = -12.0
+	load("res://assets/audio/attenuation/breath.tres").apply(_breath)
+	add_child(_breath)
+	_breath.global_position = _ahead(BREATH_DISTANCE)
+	_breath.set_level(1.0)
 
 
 func _ambience() -> WorldAmbience:
