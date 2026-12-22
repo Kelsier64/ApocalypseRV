@@ -67,8 +67,46 @@ func _signature(bunker: PoiInterior) -> Dictionary:
 			if screen != null:
 				_check(screen.get_active_material(0).emission_enabled != dark, "Screens glow only in lit rooms")
 			signature.append([fixture.scene_file_path, fixture.transform])
+		signature.append_array(_check_services(room))
 		rooms[room.name] = signature
 	return rooms
+
+
+func _check_services(room: PoiRoom) -> Array:
+	var signature := []
+	var geometry := PoiFurniturePlacementRules.room_geometry(room)
+	var sources := room.get_node("Furnishings").get_children().filter(
+		func(node): return node.has_meta(&"mount_height") or node is BunkerGenerator)
+	for hazard in room.get_children():
+		if hazard is BunkerHazard and hazard.kind in [BunkerHazard.Kind.STEAM, BunkerHazard.Kind.WATER]:
+			sources.append(hazard)
+	for source in sources:
+		var run := room.get_node_or_null("Services_" + source.name) as MeshInstance3D
+		_check(run != null and run.mesh != null, "Fitted services at %s" % source.get_path())
+		if run == null or run.mesh == null: continue
+		_check(run.global_transform.is_equal_approx(source.global_transform), "Services align with %s" % source.name)
+		var casing := PoiFurniturePlacementRules.data_for(source).bounds
+		var bounds := run.get_aabb()
+		_check(bounds.intersects(casing), "Connection touches %s" % source.name)
+		if (source is BunkerFacilityProp and source.kind == BunkerFacilityProp.Kind.PIPE) or (source is BunkerHazard and source.kind == BunkerHazard.Kind.STEAM):
+			_check(bounds.position.x < casing.position.x and bounds.end.x > casing.end.x, "Both pipe ends connect")
+		else:
+			_check(bounds.end.y > casing.end.y, "A feed or duct extends above %s" % source.get_path())
+		for piece: MeshInstance3D in [run] + run.get_children():
+			var pose := room.global_transform.affine_inverse() * piece.global_transform
+			var volume := pose * piece.get_aabb()
+			_check(room.occupancy().grow(0.001).encloses(volume) and volume.end.y <= room.clear_height + 0.001,
+				"Services fit inside %s" % piece.get_path())
+			var vertices: PackedVector3Array = piece.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			signature.append([piece.name, pose, hash(vertices)])
+			for door in geometry.doorways:
+				var clearance := door.pose * door.volume(0.01)
+				if not volume.intersects(clearance): continue
+				for point in vertices:
+					if clearance.has_point(pose * point):
+						_check(false, "%s intrudes on %s" % [piece.get_path(), door.id])
+						break
+	return signature
 
 
 func _check_seed_variation() -> void:
@@ -100,6 +138,7 @@ func _check_supply_drop_paths(viewport: SubViewport) -> void:
 			bunker.free()
 			continue
 		var pipes := bunker.facility.sources.filter(func(source): return source.kind == BunkerFacilityProp.Kind.PIPE)
+		for room in bunker.rooms: _check_services(room)
 		var supplies := bunker.entities.get_children().filter(func(actor): return actor is Item)
 		_check(not pipes.is_empty() and not supplies.is_empty(), "Seed %d supplies pipes and loose items" % seed_value)
 		for pipe: BunkerFacilityProp in pipes:

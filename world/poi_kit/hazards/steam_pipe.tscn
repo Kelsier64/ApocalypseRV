@@ -5,40 +5,29 @@
 [ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/steam_pipe.res" id="model"]
 [ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/vent.wav" id="audio"]
 [ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/steam_pipe.res" id="collider"]
+[ext_resource type="Shader" path="res://world/poi_kit/hazards/steam.gdshader" id="mist"]
+[ext_resource type="Texture2D" path="res://assets/effects/barrel_blast/turbulence.png" id="noise"]
 
 [sub_resource type="Resource" id="envelope"]
 script = ExtResource("placement")
 type = 2
 bounds = AABB(-0.51, 0, 0, 1.02, 0.32, 0.37)
 
-[sub_resource type="Gradient" id="falloff"]
-colors = PackedColorArray(1, 1, 1, 0.9, 1, 1, 1, 0)
-
-[sub_resource type="GradientTexture2D" id="puff"]
-gradient = SubResource("falloff")
-fill = 1
-fill_from = Vector2(0.5, 0.5)
-fill_to = Vector2(1, 0.5)
-
-[sub_resource type="StandardMaterial3D" id="particle_material"]
-transparency = 1
-shading_mode = 1
-vertex_color_use_as_albedo = true
-billboard_mode = 3
-albedo_color = Color(0.84, 0.91, 0.91, 0.62)
-albedo_texture = SubResource("puff")
+[sub_resource type="ShaderMaterial" id="particle_material"]
+shader = ExtResource("mist")
+shader_parameter/turbulence = ExtResource("noise")
 
 [sub_resource type="Curve" id="expansion"]
 _data = [Vector2(0, 0.14), 0.0, 1.3, 0, 0, Vector2(1, 1), 0.4, 0.0, 0, 0]
 point_count = 2
 
 [sub_resource type="Gradient" id="fade"]
-offsets = PackedFloat32Array(0, 0.58, 1)
-colors = PackedColorArray(1, 1, 1, 0.8, 1, 1, 1, 0.64, 1, 1, 1, 0)
+offsets = PackedFloat32Array(0, 0.09, 0.55, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 0.78, 1, 1, 1, 0.46, 1, 1, 1, 0)
 
 [sub_resource type="QuadMesh" id="particle"]
 material = SubResource("particle_material")
-size = Vector2(0.44, 0.44)
+size = Vector2(0.62, 0.62)
 
 [node name="SteamPipe" type="Node3D"]
 script = ExtResource("hazard")
@@ -62,9 +51,11 @@ max_distance = 15.0
 bus = &"Exterior"
 
 [node name="Particles" type="CPUParticles3D" parent="."]
-position = Vector3(0, 0.16, 0.36)
+position = Vector3(0, 0.16, 0.38)
+cast_shadow = 0
+fixed_fps = 60
 emitting = false
-amount = 32
+amount = 56
 lifetime = 0.62
 one_shot = false
 explosiveness = 0.0

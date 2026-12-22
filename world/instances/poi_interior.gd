@@ -105,6 +105,8 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			generators.append(generator)
 			generator.started.connect(_start_floor_power.bind(level))
 		preload("res://world/instances/bunker_hazard_placement.gd").furnish(self)
+		for room in rooms:
+			preload("res://world/instances/bunker_services.gd").furnish(room)
 	_add_exit()
 	var mesh := NavigationMesh.new()
 	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
