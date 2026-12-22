@@ -43,23 +43,12 @@ def chirp(hz, duration):
     return note * gate * (.82 + .18 * np.exp(-t * 26))
 
 
-def siren(scale=1.0):
-    """Shorten both notes and the gap without raising the pitch."""
-    high = chirp(1024, .095 * scale)
-    low = chirp(775, .127 * scale)
-    gap = np.zeros(round(.148 * scale * RATE) - len(high))
+def siren():
+    """The game cuts the notes at these times to build the faster pairs."""
+    high = chirp(1024, .095)
+    low = chirp(775, .127)
+    gap = np.zeros(round(.148 * RATE) - len(high))
     return np.concatenate((high, gap, low))
-
-
-def tone():
-    """The last two seconds of every approach, timed down to the sample."""
-    track = np.zeros(2 * RATE)
-    start = 0
-    for period in (.32, .29, .26, .235, .215, .195, .18, .16, .145):
-        pair = siren(period / .32)
-        track[start:start + len(pair)] = pair
-        start += round(period * RATE)
-    return track
 
 
 def incoming():
@@ -127,7 +116,6 @@ def write(name, track, peak):
 
 OUT.mkdir(parents=True, exist_ok=True)
 write("siren", siren(), .7)
-write("tone", tone(), .7)
 # Preserve the original flight and impact noise after replacing the mechanical buzzer.
 rng.bit_generator.advance(124_315)
 write("incoming", incoming(), .9)

@@ -6,7 +6,6 @@ extends Node
 
 enum Stage { OFF, SIREN, INCOMING, REPRINT }
 const SIREN := preload("res://assets/audio/strike/siren.wav")
-const TONE := preload("res://assets/audio/strike/tone.wav")
 const INCOMING := preload("res://assets/audio/strike/incoming.wav")
 const THUD := preload("res://assets/audio/strike/thud.wav")
 const NEAR := preload("res://assets/audio/attenuation/strike.tres")
@@ -14,7 +13,10 @@ const CLOUD := preload("res://enemies/barrel_explosion_effect.gd")
 const LOUD_DB := -17.0
 const BACKGROUND_DB := -27.0
 const LOUD_SECONDS := 7.0 ## The siren starts loud, then settles behind the game.
-const FAST_BEAT := 0.32 ## Interval at the start of the final run of beeps in tone.wav.
+const PAIR := 0.32 ## Closest interval for a whole pair. Tighter ones shorten both notes and the gap.
+const NOTES: Array[Vector2] = [Vector2(0.0, 0.095), Vector2(0.148, 0.127)] ## Start and length of each note in siren.wav.
+const FADE := 0.012 ## Release of a shortened note.
+const LAST_CALL := 2.0 ## Seconds before a hit that the alarm is loudest, and the whole warning of the second final hit.
 const RESUME := 1.4 ## Silence after a hit.
 const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
 const COVER := 1.5 ## Metres above the head that count as a roof.
@@ -41,8 +43,8 @@ var _next := 0.0 ## Seconds until the next hit.
 var _grace := 0.0
 var _open := 0.0
 var _beat := 0.0
-var _pairs_left := 0
-var _gap_step := 0.0
+var _approach: AudioStreamWAV ## The acceleration, then the top pace up to the hit.
+var _run_up := 0.0 ## Seconds of acceleration at the start of _approach.
 var _heard := 0.0
 var _waited := 0.0
 var _toned := false
@@ -85,7 +87,7 @@ func _process(delta: float) -> void:
 		stage = Stage.SIREN
 		_next = DispatchNetwork.rules().first_round
 		_beat = 0.0
-		_pairs_left = 0
+		_approach = null
 		_heard = 0.0
 	match stage:
 		Stage.SIREN: _sound_siren(delta, quota, player, dead)
@@ -132,38 +134,72 @@ func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, d
 	elif _next <= lead and network.strike_seconds() > lead: launch(player, false)
 
 
-## One cadence across target lock. The last pairs are baked together so frame
-## timing cannot stretch the gaps, and the same clip warns of the second final hit.
+## Even pairs, then one clip that accelerates into the whistle and holds the top pace until the hit.
 func _alarm(delta: float, left: float, lead: float) -> void:
 	_heard += delta
 	_beat -= delta
-	var until_fast := left - TONE.get_length()
-	if until_fast <= 0.0:
-		if _siren.stream != TONE or not _siren.playing:
-			_siren.stream = TONE
-			_siren.volume_db = LOUD_DB + 5.0
-			_siren.play(-until_fast)
-		return
-	var rules := DispatchNetwork.rules()
-	var fast_in := left - (lead - rules.strike_quiet + rules.strike_fast_advance)
-	var slow := clampf(fast_in / rules.strike_ramp, 0.0, 1.0)
-	if fast_in > 0.0: _pairs_left = 0
-	if _beat > 0.0: return
-	var interval := lerpf(rules.strike_fast_gap, _along(rules.strike_beat), slow * slow)
-	if fast_in <= 0.0:
-		# Fit the rapid pairs once. Count backwards from the final clip so
-		# rounding to frames cannot accumulate or cut short the last pair.
-		if until_fast < SIREN.get_length(): return
-		if _pairs_left == 0:
-			_pairs_left = maxi(1, roundi(2.0 * until_fast / (interval + FAST_BEAT)))
-			_gap_step = 2.0 * (until_fast / _pairs_left - FAST_BEAT) / maxi(1, _pairs_left - 1)
-		_pairs_left -= 1
-		interval = until_fast - _pairs_left * (FAST_BEAT + (_pairs_left - 1) * _gap_step * 0.5)
-	_beat = interval
+	var base := _along(DispatchNetwork.rules().strike_beat)
+	if _approach == null: _compose(base)
 	var idle_db := lerpf(LOUD_DB, BACKGROUND_DB, smoothstep(LOUD_SECONDS * 0.6, LOUD_SECONDS, _heard))
+	var until_run := left - (lead - DispatchNetwork.rules().strike_quiet) - _run_up
+	if until_run <= 0.0:
+		_siren.volume_db = lerpf(idle_db, LOUD_DB, minf(-until_run / _run_up, 1.0)) + 5.0 * clampf(LAST_CALL + 1.0 - left, 0.0, 1.0)
+		if _siren.stream != _approach or not _siren.playing:
+			_siren.stream = _approach
+			_siren.play(-until_run)
+		return
+	# Spread the even pairs so the last one leads straight into the acceleration.
+	if _beat > 0.0 or until_run < base * 0.5: return
+	_beat = base if is_inf(until_run) else until_run / roundi(until_run / base)
 	_siren.stream = SIREN
-	_siren.volume_db = lerpf(LOUD_DB, idle_db, slow)
+	_siren.volume_db = idle_db
 	_siren.play()
+
+
+## Joined to the sample, because frame timing would shake pairs this close together.
+func _compose(base: float) -> void:
+	var rules := DispatchNetwork.rules()
+	var top := rules.strike_top_gap
+	var data := PackedByteArray()
+	_run_up = 0.0
+	# Back from the whistle, each second slows the pairs by the same ratio.
+	while true:
+		var gap := top * pow(base / top, _run_up / rules.strike_ramp)
+		if _run_up + gap > rules.strike_ramp: break
+		data = _pair(gap) + data
+		_run_up += gap
+	var held := _pair(top)
+	for i in ceili((maxf(rules.strike_lead.x, rules.final_lead) - rules.strike_quiet) / top) + 1: data.append_array(held)
+	_approach = AudioStreamWAV.new()
+	_approach.format = AudioStreamWAV.FORMAT_16_BITS
+	_approach.mix_rate = SIREN.mix_rate
+	_approach.data = data
+
+
+## One pair of PCM16 samples filling `seconds`, at its original pitch.
+func _pair(seconds: float) -> PackedByteArray:
+	var rate := SIREN.mix_rate
+	var fade := int(FADE * rate)
+	var shorten := minf(seconds / PAIR, 1.0)
+	var data := PackedByteArray()
+	for note in NOTES:
+		data.append_array(_silence(roundi(note.x * shorten * rate) * 2 - data.size()))
+		var from := roundi(note.x * rate)
+		var length := int(note.y * shorten * rate)
+		var piece := SIREN.data.slice(from * 2, (from + length) * 2)
+		for i in fade:
+			var at := (length - 1 - i) * 2
+			piece.encode_s16(at, piece.decode_s16(at) * i / fade)
+		data.append_array(piece)
+	data.append_array(_silence(roundi(seconds * rate) * 2 - data.size()))
+	return data
+
+
+func _silence(bytes: int) -> PackedByteArray:
+	var data := PackedByteArray()
+	data.resize(bytes)
+	data.fill(0)
+	return data
 
 
 ## Lock the target without interrupting the body's countdown.
@@ -219,7 +255,7 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 	_incoming.stop()
 	stage = Stage.SIREN
 	_beat = RESUME
-	_pairs_left = 0
+	_approach = null
 	_next = _along(DispatchNetwork.rules().strike_interval)
 	var item := _round
 	_round = null
@@ -278,10 +314,11 @@ func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 		_open = 0.0 if recovery.visible else _open + delta # Hidden once the eyes are open.
 		if _open < AWAKE: return
 		_toned = true
-		flight = TONE.get_length()
-		_siren.stream = TONE
+		flight = LAST_CALL
+		if _approach == null: _compose(_along(DispatchNetwork.rules().strike_beat))
+		_siren.stream = _approach
 		_siren.volume_db = LOUD_DB + 5.0
-		_siren.play()
+		_siren.play(_run_up)
 		return
 	if not recovery.attempted and _waited < PATIENCE: return
 	if recovery.awaiting_print() and not recovery.stalled:
