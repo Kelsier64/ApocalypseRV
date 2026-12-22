@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="PoiDefinition" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://world/poi_definition.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/audio/ambience/building_concrete.ogg" id="building_tone"]
 
 [resource]
 script = ExtResource("1")
@@ -19,3 +20,4 @@ entrance_path = NodePath("Entrance")
 return_path = NodePath("ReturnPoint")
 access_paths = Array[NodePath]([NodePath("AccessPoints/Front")])
 interior_profile = &"megashelter"
+building_tone = ExtResource("building_tone")

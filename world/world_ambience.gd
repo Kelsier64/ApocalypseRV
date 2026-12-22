@@ -1,6 +1,6 @@
 class_name WorldAmbience
 extends Node
-## Ambience that leaves the world mostly silent. Outdoors there is no bed: every
+## Sparse ambience over the quiet air of WorldAirAudio. Outdoors, every
 ## INTERVAL seconds one distant, positioned sound plays somewhere around the
 ## listener, picked by time of day and place: a crow by day, a creaking trunk or
 ## a snapping branch among trees, creaking metal by the road, a cricket at night.
@@ -45,6 +45,12 @@ const ROAD_FADE := 45.0
 ## Outdoor shelter while something solid is overhead within ROOF_PROBE metres.
 const ROOF_SHELTER := 0.7
 const ROOF_PROBE := 30.0
+## Walls are probed at eye height in WALL_PROBES directions, WALL_REACH metres
+## out. ENCLOSURE is the share of hits at which a roofed place starts to sound
+## like a room and at which it fully does, so a canopy or lean-to stays outdoors.
+const WALL_PROBES := 8
+const WALL_REACH := 20.0
+const ENCLOSURE := Vector2(0.25, 0.75)
 
 var clock: WorldClock
 ## Playground overrides for the place weights, 0 to 1; negative reads the terrain.
@@ -55,6 +61,10 @@ var forest := 0.0
 var canopy := 0.0
 var deadwood := 0.0
 var road := 0.0
+## The site whose building is overhead at the last sample, or null, and how
+## much its walls enclose the listener, 0 to 1.
+var building: PoiDefinition
+var enclosure := 0.0
 ## The last sound played and how far from the listener, and the wait to the next.
 var last_sound: StringName = &""
 var last_distance := 0.0
@@ -184,7 +194,19 @@ func _sample_place(sfx: Node) -> void:
 	deadwood = cover.z
 	road = road_override if road_override >= 0.0 else _road_at(field, at)
 	var query := PhysicsRayQueryParameters3D.create(at, at + Vector3.UP * ROOF_PROBE, 1)
-	sfx.outdoor_shelter = ROOF_SHELTER if not camera.get_world_3d().direct_space_state.intersect_ray(query).is_empty() else 0.0
+	var space := camera.get_world_3d().direct_space_state
+	var overhead := space.intersect_ray(query)
+	sfx.outdoor_shelter = ROOF_SHELTER if not overhead.is_empty() else 0.0
+	building = POIConfig.definition_around(overhead.collider) if not overhead.is_empty() else null
+	enclosure = _enclosure_at(space, at) if building != null else 0.0
+
+
+static func _enclosure_at(space: PhysicsDirectSpaceState3D, at: Vector3) -> float:
+	var walls := 0
+	for index in range(WALL_PROBES):
+		var reach := Vector3.FORWARD.rotated(Vector3.UP, index * TAU / WALL_PROBES) * WALL_REACH
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + reach, 1)).is_empty(): walls += 1
+	return smoothstep(ENCLOSURE.x, ENCLOSURE.y, float(walls) / WALL_PROBES)
 
 
 func _field() -> WorldField:

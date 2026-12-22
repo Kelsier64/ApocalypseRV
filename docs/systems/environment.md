@@ -12,7 +12,7 @@ Outdoor time, sun, weather, fog, and dark adaptation, plus the Esc settings menu
 | Appearance of Fog | Persistent distant fog, weather fog, localized fog in forests | [WorldAtmosphereProfile](../../world/world_atmosphere_profile.gd), [world_atmosphere_profile.tres](../../world/world_atmosphere_profile.tres), [ForestFog](../../world/terrain/forest_fog.gd) | [volumetric_fog](../../tests/playgrounds/volumetric_fog_playground.tscn) |
 | Visibility Protection on Load | Areas where the terrain hasn't generated yet are covered with fog | [WorldStreamVisibility](../../world/stream_visibility_guard.gd) | |
 | Rain | Rain curtain, water splashes, rain sounds, roof shielding | [WeatherRain](../../world/weather_rain.gd), [RainCover](../../world/rain_cover.gd) | [weather](../../tests/playgrounds/weather_playground.tscn) |
-| Environmental Sound | Mainly quiet, with occasional distant sounds based on time and location. Faint hum and occasional sounds in indoor instances | [WorldAmbience](../../world/world_ambience.gd), [Material](../../assets/audio/ambience/README.md) | [ambience](../../tests/playgrounds/ambience_playground.tscn) |
+| Environmental Sound | Quiet air that depends on the ground, a room tone inside walk-in buildings, and occasional distant sounds based on time and location. Faint hum and occasional sounds in indoor instances | [WorldAmbience](../../world/world_ambience.gd), [WorldAirAudio](../../world/world_air_audio.gd), [Material](../../assets/audio/ambience/README.md) | [ambience](../../tests/playgrounds/ambience_playground.tscn) |
 | Wind Sound | Quiet when there is no wind. Low wind sounds with gusts when there is wind, tree branches howling in strong winds in forests, RV shell whistling and body claps. Strong winds cover distant sounds outside the RV | [WorldWindAudio](../../world/world_wind_audio.gd), [RVWindAudio](../../rv/vehicle_wind_audio.gd), [Material](../../assets/audio/weather/README.md) | [ambience](../../tests/playgrounds/ambience_playground.tscn) |
 | Dark adaptation | Grayscale outlines of nearby objects in areas without light | [NightVisionEffect](../../world/night_vision_effect.gd), [DarkAdaptationProfile](../../world/dark_adaptation_profile.gd) | [outdoor_horror](../../tests/playgrounds/outdoor_horror_playground.tscn) |
 | Settings | Display, controls, volume preferences and save | [GameSettings](../../core/game_settings.gd) (autoload), [settings_menu.gd](../../player/settings_menu.gd) | |
@@ -87,12 +87,14 @@ If ungenerated terrain is within the player's visible range, fog immediately clo
 
 ### Ambient audio
 
-- Outdoor ambience uses intermittent positioned events with a base interval of 30 to 90 seconds and base range of 25 to 60 m. Fog and rain can lengthen the interval, and fog shifts events farther out.
+- A quiet air bed always plays outdoors in calm or light wind. Open, wooded and dry ground each have a loop, crossfaded by place. Night and fog thin it. Heavy rain and strong wind replace it, and the RV cabin and roofs muffle it. It must stay below the Slender Speaker's melody and the Black Apparition's breathing.
+- Inside a walk-in building, the site's `building_tone` fades in with the walls around the listener. Concrete sites and bunker entrances use the concrete tone, Mile End and the checkpoint guardhouse the metal one. Canopies, lean-to sheds and the RV cabin have no tone.
+- Outdoor ambience also uses intermittent positioned events with a base interval of 30 to 90 seconds and base range of 25 to 60 m. Fog and rain can lengthen the interval, and fog shifts events farther out.
 - Which sound is chosen depends on the time of day and location: crows during the day, a cricket at night, creaking tree trunks and breaking branches in wooded areas, and metal sign creaks near roads. Day and night follow the sun's height and synchronize with lighting.
 - Weather and deviation fog both count for outdoor ambience. Fog lengthens the interval, shifts the source farther away, and reduces its gain. Rain lengthens the interval.
 - Inside the RV cabin, these sounds and other external sounds become smaller and more muffled, and are covered by engine RPMs when high. When there is a roof overhead (inside buildings, under awnings), it also becomes muffled, but not as much as inside the cabin.
 - Inside an instance with a room tone, ambience plays that loop and nearby drips or metal ticks at 30- to 90-second intervals. Bunkers use [placed facility sounds](poi.md#random-military-bunker). Positioned interior sounds use the room reverb.
-- Outdoor sounds and indoor hum follow the environmental sound slider in the settings. Indoor dripping and contraction sounds follow the sound effects.
+- The air, building tones, outdoor sounds and indoor hum follow the environmental sound slider in the settings. Indoor dripping and contraction sounds follow the sound effects.
 
 ### Wind audio
 
@@ -218,6 +220,8 @@ During the tutorial, the menu provides additional options to restart the stage o
 - Every `SAMPLE_SECONDS`, `WorldAmbience.forest_at` samples tree density, canopy and deadwood at the listener and four points around them. Deadwood increases trunk creaks even where the canopy is absent. Road noise uses distance to the road edge. A ray upward sets `Sfx.outdoor_shelter` under roofs.
 - The volume and cutoff frequency of `Outdoors` are written by `Sfx`: occlusion value takes the larger of `Exterior`'s cabin occlusion and `outdoor_shelter`, curves and engine occlusion are the same as `Exterior`.
 - `Sfx.play_at` positions a pooled emitter at the selected event point in the listening world.
+- `WorldAirAudio` loops `BEDS` on `Outdoors` with `mix(forest, dry)` weights and `presence(daylight, fog, rain, strength)`. Dry ground reads `WorldClock.dry_haze`. Slow noise moves the level by `DRIFT_DB`.
+- For building tones, the ray that finds a roof names the site through `POIConfig.definition_around`, and `WorldAmbience` sets `enclosure` from `WALL_PROBES` horizontal rays against `ENCLOSURE`. `WorldAirAudio` plays `PoiDefinition.building_tone` on `Ambience` and fades one tone out before the next. A new walk-in building needs that field set, or it stays silent.
 - Indoor judgment looks at `Sfx.listening_outdoors()`, not `PoiInstanceManager.active_id`: outdoor replay cameras after death are still in the instance, but they listen to outdoor sounds. Indoor dripping and cold contraction sounds follow `Exterior` based on position, so they are subject to room reverb. `InteriorProfile.room_tone` is passed via `Sfx.set_listener_viewport`, `Sfx.room_tone()` is read, and it directly follows `ROOM_TONE_DB` via `Ambience`; when switching to different hum sounds, the old one fades out before playing the new one.
 
 ### Wind audio

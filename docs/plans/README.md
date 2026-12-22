@@ -47,7 +47,7 @@
 | 製造台復活 | 試玩 F7，確認眼睛閉合與睜開，以及移動中車內的觀看舒適度 |
 | 受傷暈眩 | 手動重撞、近爆或連續受傷時，確認全黑長度、復焦、耳鳴與逃生操作手感 |
 | RV 撞擊 | 在[撞樹試玩場](../../tests/playgrounds/tree_impact_playground.tscn)按 F6，確認樹幹倒下、RV 保留前進速度且引擎耐久下降。在 [Raker 撞擊試玩場](../../tests/playgrounds/raker_impact_playground.tscn)按 Space，確認 Raker 受傷倒地後起身且 RV 繼續前進 |
-| 戶外底噪與建築室內聲 | 使用者決定補上低音量底噪，候選還沒選定，正式遊戲尚未接上。在[環境音試聽場](../../tests/playgrounds/ambience_playground.tscn)的 `Quiet air` 比較 Field、Hollow、Uneasy 三組與 Off，再定音量、微風增益和木、鐵皮、混凝土三種建築室內聲；巨人旋律與黑影呼吸仍要聽得清楚。選定後把素材收進 `assets/audio/ambience/`，由 `WorldClock` 建立 [WorldAirAudio](../../world/world_air_audio.gd)，依場址給建築材質，並改寫 GDD 的「世界大多是安靜的」與[環境音規則](../systems/environment.md#ambient-audio)。配樂等底噪定案後再談 |
+| 戶外底噪與建築室內聲 | 已接進正式遊戲（使用者選定 Field 組，音量用預設值）。在正式世界確認：無風時走在空地、樹林與沙地枯木，底噪不搶耳也不會覺得斷掉。走進開局基地、平民避難所與 Mile End 時聽得出換了空間，出來時淡出自然。巨人旋律與黑影呼吸仍聽得清楚。音量可在[環境音試聽場](../../tests/playgrounds/ambience_playground.tscn)的 `Quiet air` 微調，微風是否加大也還沒決定。配樂等這層驗收後再談。規則見[環境音](../systems/environment.md#ambient-audio) |
 | 風聲 | 在[環境音試聽場](../../tests/playgrounds/ambience_playground.tscn)聽平靜到暴風、空地與樹林（樹梢呼嘯的錄音已選定）、車廂內與棚下、室內淡出、RV 嘯聲與拍打、強風蓋過遠處的低吼；規則見[環境的風聲](../systems/environment.md#wind-audio) |
 | 雷雨 | 在[天氣試玩場](../../tests/playgrounds/weather_playground.tscn)選 Thunderstorm，在路旁和車內各聽幾次，確認遠近雷的延遲與音量、車頂下的悶響，以及黃昏閃光的亮度。 |
 | 沙塵畫面 | 在[天氣試玩場](../../tests/playgrounds/weather_playground.tscn)看沙霧的濃淡與顏色、飛沙與沙團、車廂與屋簷下沒有沙、夜裡車燈的光束、雨幕隨風傾斜、路旁霧塊順風飄與強風時變薄；同時開大霧、夜晚與沙塵暴，確認畫面沒有暗到不能玩；規則見[環境的沙塵](../systems/environment.md#dust) |

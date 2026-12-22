@@ -121,6 +121,11 @@ func _ready() -> void:
 	wind_audio.clock = self
 	wind_audio.ambience = ambience
 	add_child(wind_audio)
+	var air_audio := WorldAirAudio.new()
+	air_audio.name = "WorldAirAudio"
+	air_audio.clock = self
+	air_audio.ambience = ambience
+	add_child(air_audio)
 	apply_time()
 	_last_minute = -1
 	_notify_minute()

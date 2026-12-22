@@ -1,10 +1,9 @@
 extends Node3D
-## Listen to the sparse ambience: mostly silence, with a distant sound now and
+## Listen to the sparse ambience: quiet air, with a distant sound now and
 ## then that depends on the hour and the place, rarer and farther in fog and
 ## rain, muffled in the RV cabin and under a roof; and the faint interior hum
 ## with its drips and creaks. Real terrain picks forest and road by itself; check
-## that part in the generated world. Also the weather wind: silent when calm,
-## a dark bed swelling with the gusts, treetop rushes among trees, the RV hull
+## that part in the generated world. Also the weather wind: a dark bed swelling with the gusts, treetop rushes among trees, the RV hull
 ## whistling and rattling, and distant outside sounds masked in a strong wind.
 
 const SCENARIOS := ["Lot", "Quiet air"]
@@ -24,11 +23,12 @@ const START_WIND := WorldWind.STRONG
 ## wind_strong.ogg and wind_gale.ogg; kept out of Git under .godot.
 const CANDIDATES := "res://.godot/wind-candidates"
 const BED_FILES := ["wind_breeze.ogg", "wind_strong.ogg", "wind_gale.ogg"]
-## Candidate air beds and building room tones, one folder per set, built by
-## art_source/audio/make_air.py and kept out of Git under .godot.
-const AIR_CANDIDATES := "res://.godot/air-candidates"
 const AIR_GROUNDS := ["Follow Place", "Dry deadwood"]
-const AIR_MATERIALS := ["Off", "Wood", "Metal", "Concrete"]
+const BUILDING_TONES := {
+	"Off": null,
+	"Metal": preload("res://assets/audio/ambience/building_metal.ogg"),
+	"Concrete": preload("res://assets/audio/ambience/building_concrete.ogg"),
+}
 ## Quiet cues the air must not cover: the giant's melody far off and a black
 ## apparition breathing close by.
 const GIANT_DISTANCE := 600.0
@@ -51,9 +51,6 @@ var _rush_sets: Array[String] = []
 var _growl_every := false
 var _growl_in := 0.0
 var air: WorldAirAudio
-var _air_sets: Array[String] = []
-var _air_set := ""
-var _air_material := 0
 var _giant: Node3D
 var _breath: SoundLoop
 
@@ -80,11 +77,7 @@ func _ready() -> void:
 	_apply_weather()
 	var start_wind: int = WorldWind.CALM if scenario == "Quiet air" else START_WIND
 	clock.wind.set_override(start_wind)
-	air = WorldAirAudio.new()
-	air.name = "WorldAirAudio"
-	air.clock = clock
-	air.ambience = _ambience()
-	clock.add_child(air)
+	air = clock.get_node("WorldAirAudio")
 	# An empty interior world to listen from, with its own camera at the centre.
 	interior_listener = SubViewport.new()
 	interior_listener.own_world_3d = true
@@ -94,7 +87,7 @@ func _ready() -> void:
 	room_camera.current = true
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
-	controls.note("Mostly silence is the point: a sound comes every 30 to 90 seconds, rarer in fog and rain. Play one now skips the wait. The weather is frozen at the values below; the clock runs so the wind gusts, and Clock runs (Wind section) freezes the hour too. The lot has no terrain, so Place stands in for the trees and road around you. Sit in the RV (ahead, left) or stand under the open shed (ahead, right) to hear them muffled. Interior listens as if you had walked into one; the lot goes quiet meanwhile.")
+	controls.note("Quiet is the point: a sound comes every 30 to 90 seconds, rarer in fog and rain. Play one now skips the wait. The weather is frozen at the values below; the clock runs so the wind gusts, and Clock runs (Wind section) freezes the hour too. The lot has no terrain, so Place stands in for the trees and road around you. Sit in the RV (ahead, left) or stand under the open shed (ahead, right) to hear them muffled. Interior listens as if you had walked into one; the lot goes quiet meanwhile.")
 	controls.button("Play one now", func() -> void: _ambience().play_next())
 	controls.slider("Hour", 0.0, 24.0, 0.25, START_HOUR, func(hour: float) -> void: clock.set_time(1, fmod(hour, 24.0)))
 	controls.choice("Place", PackedStringArray(PLACES.keys()), 0, _set_place)
@@ -110,7 +103,7 @@ func _ready() -> void:
 	controls.readout("Muffle", func() -> String: return "%d%%" % roundi(get_node("/root/Sfx").cover(&"Outdoors") * 100.0))
 	_air_controls(scenario)
 	controls.section("Wind")
-	controls.note("Calm is silent. From a breeze up, a low wind bed swells and fades with the gusts; Place Forest shelters the ground, so the bed drops and treetop rushes pass overhead in a strong wind or gale. Strong wind and gales whistle over the RV roof and rattle its panels; every missing panel whistles louder. A strong wind masks distant outside sound: turn on the distant growl and step Strength from Calm to Gale. Inside the RV cabin and under the shed the wind is muffled; Interior fades it out. Play a treetop rush plays one now at the current strength (stand in Place Forest to hear it as in the game). Recordings and Treetop rushes switch to candidate cuts if any are on disk.")
+	controls.note("Calm has no wind bed. From a breeze up, a low wind bed swells and fades with the gusts; Place Forest shelters the ground, so the bed drops and treetop rushes pass overhead in a strong wind or gale. Strong wind and gales whistle over the RV roof and rattle its panels; every missing panel whistles louder. A strong wind masks distant outside sound: turn on the distant growl and step Strength from Calm to Gale. Inside the RV cabin and under the shed the wind is muffled; Interior fades it out. Play a treetop rush plays one now at the current strength (stand in Place Forest to hear it as in the game). Recordings and Treetop rushes switch to candidate cuts if any are on disk.")
 	controls.choice("Strength", PackedStringArray(WIND_TIERS), start_wind, func(index: int) -> void: clock.wind.set_override(index))
 	controls.toggle("Clock runs", true, func(on: bool) -> void: clock.running = on)
 	controls.toggle("Distant growl every 3 s", false, func(on: bool) -> void:
@@ -142,45 +135,22 @@ func _ready() -> void:
 
 func _air_controls(scenario: String) -> void:
 	controls.section("Quiet air")
-	if DirAccess.dir_exists_absolute(AIR_CANDIDATES):
-		_air_sets.assign(Array(DirAccess.get_directories_at(AIR_CANDIDATES)))
-	if _air_sets.is_empty():
-		controls.note("No candidates on disk. Build them with art_source/audio/make_air.py.")
-		return
-	controls.note("Air set Off is the game as it ships now. Every set has the same loudness, so compare character first, then set Air level. Set Strength to Calm; a strong wind and rain replace the air. Place and Ground change the loop. Stand under the shed (ahead, right) to hear Building tone, which stands in for a walk-in building of that material. The two cues below must stay easy to hear.")
-	var start := 1 if scenario == "Quiet air" else 0
-	var names := PackedStringArray(["Off"])
-	for folder in _air_sets: names.append(folder.capitalize())
-	controls.choice("Air set", names, start, _set_air)
+	controls.note("The air keeps a calm from being silent; a strong wind and rain replace it, so set Strength to Calm. Place and Ground change the loop. Stand under the shed (ahead, right) to hear Building tone, which stands in for a walk-in building of that material; in the game it needs walls too. The two cues below must stay easy to hear.")
+	controls.toggle("Air and building tones", true, func(on: bool) -> void: air.enabled = on)
 	controls.slider("Air level", -12.0, 12.0, 1.0, 0.0, func(db: float) -> void: air.gain_db = db)
 	controls.choice("Ground", PackedStringArray(AIR_GROUNDS), 0, func(index: int) -> void: air.dry_override = float(index))
-	controls.choice("Building tone", PackedStringArray(AIR_MATERIALS), start, _set_air_material)
+	var start := 1 if scenario == "Quiet air" else 0
+	controls.choice("Building tone", PackedStringArray(BUILDING_TONES.keys()), start, _set_building_tone)
 	controls.slider("Breeze level", 0.0, 12.0, 1.0, 0.0, func(db: float) -> void: _wind_audio().breeze_gain_db = db)
 	controls.toggle("Giant's melody at 600 m", false, _set_giant)
 	controls.toggle("Black apparition breathing at 4 m", false, _set_breath)
-	controls.readout("Air", func() -> String: return "open %.2f, forest %.2f, dry %.2f, building %.2f" % [air.levels[&"open"], air.levels[&"forest"], air.levels[&"dry"], air.room_level])
+	controls.readout("Air", func() -> String: return "open %.2f, forest %.2f, dry %.2f, building %.2f" % [air.levels[&"open"], air.levels[&"forest"], air.levels[&"dry"], air.building_level])
 	air.dry_override = 0.0
-	_air_material = start
-	_set_air(start)
+	_set_building_tone(start)
 
 
-func _set_air(index: int) -> void:
-	_air_set = _air_sets[index - 1] if index > 0 else ""
-	air.beds.clear()
-	if index > 0:
-		for ground in WorldAirAudio.GROUNDS: air.beds[ground] = _air_loop("air_%s" % ground)
-	_set_air_material(_air_material)
-
-
-func _set_air_material(index: int) -> void:
-	_air_material = index
-	air.room = _air_loop("room_%s" % AIR_MATERIALS[index].to_lower()) if index > 0 and not _air_set.is_empty() else null
-
-
-func _air_loop(file: String) -> AudioStream:
-	var stream := AudioStreamOggVorbis.load_from_file(ProjectSettings.globalize_path(AIR_CANDIDATES.path_join(_air_set).path_join(file + ".ogg")))
-	if stream != null: stream.loop = true
-	return stream
+func _set_building_tone(index: int) -> void:
+	air.building_override = BUILDING_TONES.values()[index]
 
 
 func _ahead(distance: float) -> Vector3:

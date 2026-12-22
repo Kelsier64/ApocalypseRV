@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="PoiDefinition" format=3]
 
 [ext_resource type="Script" path="res://world/poi_definition.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/audio/ambience/building_concrete.ogg" id="building_tone"]
 
 [resource]
 script = ExtResource("1")
@@ -15,3 +16,4 @@ access_paths = Array[NodePath]([NodePath("ReturnPoint")])
 interior_profile = &"bunker"
 
 placement_modes = 3
+building_tone = ExtResource("building_tone")

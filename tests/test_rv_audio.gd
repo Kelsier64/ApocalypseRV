@@ -608,24 +608,60 @@ func _check_air_audio(sfx: Node, chassis: Chassis) -> void:
 	root.add_child(listener)
 	listener.make_current()
 	listener.global_position = chassis.to_global(Vector3(30, 1.6, 0))
-	var loop := load("res://assets/audio/weather/wind_breeze.ogg") as AudioStream
+	var ambience := WorldAmbience.new()
+	ambience.clock = clock
+	ambience.forest_override = 0.0
+	ambience.road_override = 0.0
+	root.add_child(ambience)
 	var air := WorldAirAudio.new()
 	air.clock = clock
-	air.room = loop
+	air.ambience = ambience
 	root.add_child(air)
+	for ground in WorldAirAudio.BEDS:
+		var bed := WorldAirAudio.BEDS[ground] as AudioStreamOggVorbis
+		check(bed != null and bed.loop, "The %s air is a looping Ogg Vorbis bed" % ground)
 	var open: AudioStreamPlayer = air._players[&"open"]
-	check(await WAIT.until(self, func(): return air.levels[&"open"] >= 0.5, FADE_TIMEOUT_MS) and not open.playing, "Air without a stream stays silent")
-	air.beds[&"open"] = loop
-	await process_frame
-	check(open.playing and open.bus == &"Outdoors", "Calm air loops on the outdoor ambience bus")
-	sfx.outdoor_shelter = 1.0
-	check(await WAIT.until(self, func(): return air._room.playing, FADE_TIMEOUT_MS) and air._room.bus == &"Ambience", "A building's roof fades its room tone in")
+	check(await WAIT.until(self, func(): return open.playing, FADE_TIMEOUT_MS) and open.bus == &"Outdoors", "Calm air loops on the outdoor ambience bus")
+	check(not air._building.playing, "Open ground has no building tone")
+
+	# A real shelter far from the RV: its walls and roof name the tone.
+	var definition := POIConfig.definition(&"civilian_shelter")
+	for entry: PoiDefinition in POIConfig.DEFINITIONS:
+		if entry.building_tone != null:
+			check((entry.building_tone as AudioStreamOggVorbis).loop, "%s names a looping building tone" % entry.definition_id)
+	var shelter := POIConfig.instantiate_site({"definition_id": definition.definition_id, "seed": 1}, false)
+	root.add_child(shelter)
+	shelter.global_position = chassis.global_position + Vector3(120, 0, 0)
+	for i in range(3): await physics_frame
+	listener.global_position = shelter.to_global(_enclosed_point(definition, shelter))
+	check(await WAIT.until(self, func(): return ambience.building == definition and air._building.playing, FADE_TIMEOUT_MS),
+		"Inside a walk-in building its tone fades in")
+	check(air._building.stream == definition.building_tone and air._building.bus == &"Ambience", "The definition picks the tone")
 	listener.global_position = chassis.to_global(Vector3(0, 1.65, 0.75))
-	check(await WAIT.until(self, func(): return not air._room.playing, FADE_TIMEOUT_MS), "The RV cabin has no building tone")
-	sfx.outdoor_shelter = 0.0
+	check(await WAIT.until(self, func(): return ambience.building == null and not air._building.playing, 2 * FADE_TIMEOUT_MS), "The RV cabin has no building tone")
+	shelter.queue_free()
 	listener.queue_free()
 	air.free()
+	ambience.free()
 	clock.free()
+
+
+## The most walled-in roofed point at eye height, in the building's space.
+func _enclosed_point(definition: PoiDefinition, building: Node3D) -> Vector3:
+	var space := building.get_world_3d().direct_space_state
+	var bounds := definition.building_bounds
+	var best := Vector3.ZERO
+	var most := -1.0
+	for x in range(1, 12):
+		for z in range(1, 12):
+			var local := Vector3(bounds.position.x + bounds.size.x * x / 12.0, 1.6, bounds.position.z + bounds.size.z * z / 12.0)
+			var at := building.to_global(local)
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3.UP * WorldAmbience.ROOF_PROBE, 1)).is_empty(): continue
+			var walls := WorldAmbience._enclosure_at(space, at)
+			if walls > most:
+				most = walls
+				best = local
+	return best
 
 
 func _check_monster_footfalls() -> void:

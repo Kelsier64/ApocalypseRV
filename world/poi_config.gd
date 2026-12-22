@@ -40,6 +40,15 @@ static func definition(id: StringName) -> PoiDefinition:
 		if entry.definition_id == id: return entry
 	return null
 
+## The definition whose exterior scene holds node, or null outside every site.
+static func definition_around(node: Node) -> PoiDefinition:
+	while node != null:
+		if not node.scene_file_path.is_empty():
+			for entry: PoiDefinition in DEFINITIONS:
+				if entry.scene_path == node.scene_file_path: return entry
+		node = node.get_parent()
+	return null
+
 static func definition_for_site(site: Dictionary) -> PoiDefinition:
 	return definition(StringName(site.get("definition_id", site.get("exterior", ""))))
 

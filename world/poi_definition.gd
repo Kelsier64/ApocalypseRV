@@ -33,6 +33,8 @@ enum Exterior { STATIC, FUEL, RELAY }
 @export var interior_profile: StringName = &"bunker"
 ## Existing procedural silhouettes are explicitly grandfathered, not strict assets.
 @export var legacy_visual_layout := false
+## Loop heard inside the outdoor building, picked for its shell. Null stays silent.
+@export var building_tone: AudioStream
 ## Optional outdoor encounters. Zero preserves existing peaceful walk-in assets.
 @export var enemy_count_range := Vector2i.ZERO
 
