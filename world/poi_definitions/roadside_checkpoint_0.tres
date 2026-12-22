@@ -7,6 +7,7 @@
 script = ExtResource("1_mrr34")
 definition_id = &"roadside_checkpoint_0"
 display_name = "CHECKPOINT"
+survey_name = "CHECKPOINT"
 kind = 1
 scene_path = "res://world/roadside_pois/checkpoint_0.tscn"
 building_bounds = AABB(-14, -0.5, -11, 28, 7, 20)

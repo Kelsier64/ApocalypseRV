@@ -91,6 +91,14 @@ func check_screen(rv: Chassis) -> void:
 	check(entry.needs.size() == 1 and entry.needs[0][1] == network.list[0].count, "The full page lists what the station asks for")
 	check(SupervisorVoice.BANK.missing(WordBank.tokenize(" ".join(SupervisorVoice.board(network)))).is_empty(), "The supervisor can read the whole list")
 	check(screen.aims_at_key(screen.get_node("Model/RepeatButton").global_position) and not screen.aims_at_key(screen.global_position), "Only the key repeats the message")
+	var fabricator := rv.get_node_or_null("CraftingStation") as CraftingStation
+	if fabricator != null:
+		var locked := network.dispatch.profile.unlocks[0]
+		check(fabricator.craft_rejection_reason(locked) == "Not authorized" and fabricator.queue_recipe(locked).is_empty(), "The crafting station refuses a locked recipe")
+		check(fabricator.craft_rejection_reason("battery") != "Not authorized", "Ordinary recipes need no authorization")
+		for i in network.dispatch.profile.unlock_every: network.dispatch.quota.completed["region:%d,9:slot:relay" % i] = true
+		check(fabricator.craft_rejection_reason(locked) != "Not authorized", "Supplying enough stations opens the recipe")
+		network.dispatch.quota.completed.clear()
 	screen.network = null
 	screen.set_enabled(false)
 	check(not screen.powered, "Switching the screen off clears the tube")

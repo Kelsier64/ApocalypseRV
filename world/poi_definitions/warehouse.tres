@@ -9,6 +9,7 @@ definition_id = &"warehouse"
 role = 2
 access_modes = 12
 display_name = "WAREHOUSE"
+survey_name = "BUNKER"
 scene_path = "res://world/poi_kit/exteriors/warehouse.tscn"
 legacy_visual_layout = true
 access_paths = Array[NodePath]([NodePath("ReturnPoint")])

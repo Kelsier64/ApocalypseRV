@@ -27,6 +27,9 @@ func craft_rejection_reason(recipe_id: String) -> String:
 	var rv := RVConnection.resolve(get_parent())
 	if rv == null:
 		return "Workstation unavailable"
+	var network := DispatchNetwork.find(self)
+	if network != null and not network.authorized(recipe_id):
+		return "Not authorized"
 	if jobs.size() >= queue_capacity:
 		return "Queue full"
 	# Chassis.current_power finds a socket through Item.can_operate(), which may

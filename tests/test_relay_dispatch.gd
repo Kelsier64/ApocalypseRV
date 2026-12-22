@@ -19,6 +19,9 @@ func run() -> void:
 	_deliveries()
 	_bearing()
 	_stencils()
+	_unlocks()
+	_forecast()
+	_records()
 	_world_runs()
 	for message in failures: push_error("FAIL: " + message)
 	if failures.is_empty(): print("PASS: relay dispatch profile, demands, quota, list and seeded delivery runs")
@@ -41,7 +44,8 @@ func _profile_contract() -> void:
 		for material: String in recipe.costs:
 			check(material in allowed, "Demand %s uses only scavengeable materials, not %s" % [id, material])
 	check(PROFILE.band_counts.size() == PROFILE.band_edges.size() + 1, "Every band has an item count")
-	check(PROFILE.band_rewards.size() == PROFILE.band_edges.size() + 1, "Every band has a reward")
+	for id in PROFILE.unlocks:
+		check(RecipeCatalog.find(id) != null and id not in PROFILE.demand_recipes and id != "printed_player", "%s can be locked without blocking a demand or a reprint" % id)
 	for i in range(1, PROFILE.band_counts.size()):
 		check(PROFILE.band_counts[i] >= PROFILE.band_counts[i - 1], "Farther bands ask for at least as many items")
 	var power_recipes := 0
@@ -73,7 +77,7 @@ func _demands() -> void:
 		var distance := 0.0 if band == 0 else PROFILE.band_edges[band - 1] + 1.0
 		for i in 30:
 			var need := RelayDemand.create(42, "region:%d,%d:slot:relay" % [i, band], distance, _known(), PROFILE)
-			check(need.band == band and need.reward == PROFILE.band_rewards[band], "Band %d sets the reward" % band)
+			check(need.band == band, "Distance sets band %d" % band)
 			check(need.item in items, "Listed items come from the whitelist")
 			check(need.count >= 1 and need.count <= PROFILE.band_counts[band], "Band %d keeps the item count in range" % band)
 	var none := RelayDemand.create(42, "region:9,9:slot:relay", near, PackedStringArray(), PROFILE)
@@ -171,6 +175,65 @@ func _deliveries() -> void:
 		check(running.phase == DispatchQuota.Phase.ON_TIME and not running.under_strike(), "An extension past now calls off the strike")
 	check(not running.reveal(stale, overdue), "A stale station extends the quota only once")
 	check(not running.reveal(online, overdue), "Only stale stations extend the quota")
+
+func _unlocks() -> void:
+	var network := DispatchNetwork.new()
+	check(network.authorized("battery") and not network.authorized(PROFILE.unlocks[0]), "Only the locked recipes wait for the network")
+	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, PROFILE, _known(), "")
+	var opened: Array[String] = []
+	for i in PROFILE.unlock_every * (PROFILE.unlocks.size() + 1):
+		network.dispatch.quota.completed["region:%d,0:slot:relay" % i] = true
+		var id := network.dispatch.just_unlocked()
+		if not id.is_empty(): opened.append(id)
+		check(id.is_empty() == ((i + 1) % PROFILE.unlock_every != 0 or opened.size() > PROFILE.unlocks.size() or i >= PROFILE.unlock_every * PROFILE.unlocks.size()),
+			"A recipe opens on every %dth station until none is left" % PROFILE.unlock_every)
+		for k in PROFILE.unlocks.size():
+			check(network.authorized(PROFILE.unlocks[k]) == (k < opened.size()), "Recipes open one at a time")
+	check(PackedStringArray(opened) == PROFILE.unlocks, "Recipes open in the profile's order")
+	network.free()
+	for id in PROFILE.unlocks:
+		check(SupervisorVoice.record(SupervisorVoice.unlocked(RecipeCatalog.find(id).display_name)).get("lines", []).size() == 2, "The supervisor can read out " + id)
+
+## The forecast must match what the weather then does, and must not change it.
+func _forecast() -> void:
+	var horizon := PROFILE.forecast_hours * DispatchProfile.HOUR
+	var severe := 0
+	for seed_value in 40:
+		var weather := WorldWeather.new()
+		weather.initialize(seed_value)
+		var before := weather.capture()
+		var ahead := weather.forecast(horizon)
+		check(weather.capture() == before, "Reading a forecast leaves the weather alone")
+		check(not SupervisorVoice.record(PackedStringArray([SupervisorVoice.forecast(ahead)])).is_empty(), "The supervisor can read every forecast")
+		var bad := func() -> bool: return weather.target.y >= 2.0 or weather.target.z >= WorldWeather.FOG_HEAVY
+		if ahead.is_empty():
+			var seen := [false]
+			weather.changed.connect(func() -> void: if bad.call(): seen[0] = true)
+			weather.advance(horizon - 1.0)
+			check(not seen[0], "Seed %d: nothing severe comes unannounced" % seed_value)
+			continue
+		severe += 1
+		weather.advance(ahead.seconds + 1.0)
+		check(weather.target == ahead.weather and bad.call(), "Seed %d: the forecast weather arrives on time" % seed_value)
+	check(severe > 0, "Some seeds have severe weather ahead")
+
+func _records() -> void:
+	var held := 0
+	var asked := 0
+	for seed_value: int in SEEDS:
+		var field := WorldField.new(seed_value)
+		for station in RelayDirectory.stations(field, RelayDirectory.opening_point(field), PROFILE.list_radius).slice(0, 8):
+			asked += 1
+			var sites := RelayDirectory.survey_record(field, station.id, PROFILE)
+			check(sites == RelayDirectory.survey_record(field, station.id, PROFILE), "A record is rebuilt identically")
+			check(sites.size() <= PROFILE.record_sites, "A record stays short")
+			if not sites.is_empty(): held += 1
+			for site in sites:
+				check(site.point.distance_to(station.point) <= PROFILE.record_radius and not String(site.name).is_empty(), "Recorded sites are named and nearby")
+				var key := site.id.split(":")[1].split(",") as PackedStringArray
+				check(field.locations.plan(Vector2i(key[0].to_int(), key[1].to_int())).any(func(plan: SitePlan) -> bool: return plan.id == site.id), "Every recorded place exists")
+	check(held > 0 and held < asked, "Some stations hold a record and some do not")
+	print("records at %d of %d stations" % [held, asked])
 
 func _bearing() -> void:
 	var names := [[Vector2(0, -100), RelayDispatch.Bearing.N], [Vector2(100, -100), RelayDispatch.Bearing.NE],

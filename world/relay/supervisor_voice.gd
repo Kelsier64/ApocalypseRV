@@ -11,6 +11,7 @@ const SPOKEN := {
 	"Gasoline Can": "gasoline", "Battery": "battery", "Engine Repair Kit": "engine repair kit",
 	"Flashlight": "flashlight", "Road Flare": "road flare", "Pistol Ammo": "pistol ammunition",
 	"Bandage": "bandage", "Duct Tape": "duct tape", "Tire Patch Kit": "tire patch kit",
+	"Large Capacity Battery": "large capacity battery", "Upgraded Engine": "upgraded engine",
 }
 const BEARINGS := ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
 
@@ -64,6 +65,27 @@ static func code(station: String) -> String:
 
 static func demand(item: String, count: int) -> String:
 	return "%s . %s ." % [SPOKEN.get(item, "item"), digits(count)]
+
+
+static func unlocked(item: String) -> PackedStringArray:
+	return PackedStringArray(["fabrication authorized .", "%s ." % SPOKEN.get(item, "item")])
+
+
+## Reads a WorldWeather.forecast record; an empty one reports nothing ahead.
+static func forecast(ahead: Dictionary) -> String:
+	if ahead.is_empty(): return "forecast . nominal ."
+	return "forecast . %s in %s hours ." % [" . ".join(severe(ahead.weather)), digits(hours_until(ahead))]
+
+
+static func severe(weather: Vector3) -> PackedStringArray:
+	var result := PackedStringArray()
+	if weather.y >= 2.0: result.append("heavy rain")
+	if weather.z >= WorldWeather.FOG_HEAVY: result.append("heavy fog")
+	return result
+
+
+static func hours_until(ahead: Dictionary) -> int:
+	return maxi(1, roundi(ahead.seconds / DispatchProfile.HOUR))
 
 
 static func quota(network: DispatchNetwork) -> String:

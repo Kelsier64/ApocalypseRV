@@ -19,6 +19,8 @@ enum Exterior { STATIC, FUEL, RELAY }
 @export var content_domain := ""
 @export var definition_id: StringName
 @export var display_name: String
+## What an old survey record calls this place. Empty for sites too small to be on file.
+@export var survey_name := ""
 @export var kind: Kind = Kind.INSTANCE_ENTRANCE
 ## Placement pools are independent of whether exploration uses an instance.
 @export_flags("Roadside", "Off road") var placement_modes: int = Placement.ROADSIDE

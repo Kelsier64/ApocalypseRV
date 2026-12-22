@@ -9,6 +9,7 @@ definition_id = &"civilian_shelter"
 access_modes = 14
 weight = 0.55
 display_name = "ABANDONED SHELTER"
+survey_name = "SHELTER"
 kind = 1
 placement_modes = 2
 scene_path = "res://world/roadside_pois/civilian_shelter.tscn"

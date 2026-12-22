@@ -240,5 +240,7 @@ func _publish(origin: Vector2, heading: float, stamp: String) -> void:
 		if not source.has("relay"): continue
 		source.range = SignalSurvey.BROADCAST_RANGE if network != null and network.broadcasting(source.id) else SignalSurvey.RANGE
 	frame = survey.sample(_sources, origin, heading, stamp)
+	# A place the player has seen for themself no longer needs its old record.
+	frame.records = network.records.filter(func(site: Dictionary) -> bool: return not survey.fixes.get(site.id, {}).get("visited", false)) if network != null else []
 	_set_ground()
 	$Rotor.rotation.y = Vector2.UP.angle_to(Vector2(-global_basis.z.x, -global_basis.z.z)) - deg_to_rad(survey.azimuth)

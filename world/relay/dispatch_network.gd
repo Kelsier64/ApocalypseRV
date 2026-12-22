@@ -31,6 +31,9 @@ var _warned := false
 var _reminded := INF
 var _filed: Dictionary[String, bool] = {} ## Stations whose demand has already been announced.
 var _dead := false
+var records: Array[Dictionary] = [] ## Sites from old survey records, for the survey tablet's map.
+var _found: Dictionary[String, Array] = {} ## Records of repaired stations, held until the machine reads them out.
+var _ask := "" ## A repaired station whose record still has to be looked up.
 var _owed: Dictionary[String, float] = {} ## Repaired stations whose roof still has to name them, and the wait left.
 var _buildings: Dictionary[String, WeakRef] = {}
 
@@ -76,10 +79,17 @@ func _process(delta: float) -> void:
 		dispatch = null
 		_filed.clear()
 		_owed.clear()
+		records.clear()
+		_found.clear()
+		_ask = ""
 		_center = Vector2.INF
 	if _worker != null and not _worker.is_alive(): _publish(_join())
 	var point: Variant = rv_point()
 	if point == null: return
+	if _worker == null and not _ask.is_empty():
+		_worker = Thread.new()
+		if _worker.start(_look_up.bind(_private, _ask)) != OK: _worker = null
+		else: _ask = ""
 	if _worker == null and _center.distance_to(point) > REFRESH:
 		_requested = point
 		_worker = Thread.new()
@@ -110,6 +120,10 @@ static func _survey(field: WorldField, point: Vector2, first: bool) -> Dictionar
 	return {"stations": stations, "tutorial": RelayDirectory.tutorial_id(field, rules()) if first else ""}
 
 
+static func _look_up(field: WorldField, id: String) -> Dictionary:
+	return {"record": id, "sites": RelayDirectory.survey_record(field, id, rules())}
+
+
 func _join() -> Variant:
 	if _worker == null: return null
 	var result: Variant = _worker.wait_to_finish()
@@ -119,6 +133,9 @@ func _join() -> Variant:
 
 func _publish(found: Variant) -> void:
 	if found == null: return
+	if found.has("record"):
+		_found[found.record] = found.sites
+		return
 	_center = _requested
 	_stations = found.stations
 	if dispatch == null:
@@ -237,6 +254,40 @@ func arrive(id: String) -> void:
 	_relist()
 
 
+## Whether the supervisor lets the crafting station make this recipe.
+func authorized(recipe_id: String) -> bool:
+	return rules().unlocked_at(recipe_id) == 0 or dispatch != null and dispatch.authorized(recipe_id)
+
+
+## Display name of the recipe the latest delivery opened, or "".
+func just_unlocked() -> String:
+	var recipe := RecipeCatalog.find(dispatch.just_unlocked()) if dispatch != null else null
+	return recipe.display_name if recipe != null else ""
+
+
+## Puts a repaired station's old survey record on the map. Returns how many sites it held.
+func open_record(id: String) -> int:
+	var sites: Array = _found.get(id, [])
+	_found.erase(id)
+	var added := 0
+	for site: Dictionary in sites:
+		if records.any(func(known: Dictionary) -> bool: return known.id == site.id): continue
+		records.append(site)
+		added += 1
+	if added > 0: notice("Survey record received. %d %s marked on the survey map." % [added, "site" if added == 1 else "sites"])
+	return added
+
+
+## What the supervisor says about the weather after this station's delivery, or "" when it does not.
+func forecast(id: String) -> String:
+	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
+	if clock == null or dispatch == null or not dispatch.rolls(id, "forecast", rules().forecast_chance): return ""
+	var ahead := clock.weather.forecast(rules().forecast_hours * DispatchProfile.HOUR)
+	if ahead.is_empty(): notice("Forecast: no severe weather.")
+	else: notice("Forecast: %s in about %d h." % [" and ".join(SupervisorVoice.severe(ahead.weather)), SupervisorVoice.hours_until(ahead)])
+	return SupervisorVoice.forecast(ahead)
+
+
 func commendation() -> int:
 	return FIRST_COMMENDATION - 1 + (dispatch.quota.completed.size() if dispatch != null else 0)
 
@@ -332,6 +383,8 @@ func _delivered(id: String) -> void:
 	if _buildings.has(id): _show(id)
 	delivered.emit(id)
 	notice("Delivery logged. Commendation %d. Quota reset." % commendation())
+	if not just_unlocked().is_empty(): notice("Fabrication authorized: %s." % just_unlocked())
+	if demand(id).needs_power(): _ask = id
 	_relist()
 
 

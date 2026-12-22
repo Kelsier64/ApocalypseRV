@@ -2,7 +2,6 @@ extends Resource
 class_name DispatchProfile
 ## Tuning for the supervisor's delivery quota and the relay station demands.
 ## Distances are metres in world XZ from the opening shelter; times are game hours.
-enum Reward { COMMENDATION, INTEL, RECIPE }
 const HOUR := 3600.0
 const DAY := 86400.0
 
@@ -18,7 +17,6 @@ const DAY := 86400.0
 @export var band_edges := PackedFloat32Array([4000.0, 10000.0])
 ## Largest item count a station in each band asks for.
 @export var band_counts := PackedInt32Array([1, 2, 3])
-@export var band_rewards := PackedInt32Array([Reward.COMMENDATION, Reward.INTEL, Reward.RECIPE])
 @export_range(0.0, 1.0) var online_share := 0.5
 ## Share of abandoned stations the supervisor still lists as online.
 @export_range(0.0, 1.0) var stale_share := 0.25
@@ -31,6 +29,21 @@ const DAY := 86400.0
 @export var list_radius := 8000.0
 ## The relay nearest the opening within this radius starts abandoned.
 @export var tutorial_radius := 6000.0
+
+@export_group("Rewards")
+## Recipe ids the crafting station refuses until enough stations are supplied, in the order they open.
+@export var unlocks := PackedStringArray(["battery_large", "engine_upgraded"])
+## Supplied stations, repaired or delivered to, for each unlock.
+@export var unlock_every := 3
+## Share of repaired stations that still hold a survey record of the sites around them.
+@export_range(0.0, 1.0) var record_chance := 0.5
+@export var record_sites := 3
+@export var record_radius := 3000.0
+## Share of recorded sites filed under the wrong kind.
+@export_range(0.0, 1.0) var record_error := 0.2
+## Share of deliveries answered with a weather forecast, and how far it looks ahead.
+@export_range(0.0, 1.0) var forecast_chance := 0.5
+@export var forecast_hours := 24.0
 
 @export_group("Strike")
 ## Pairs run from the authorization to the final strike, in real seconds or metres.
@@ -72,6 +85,10 @@ func blast() -> BarrelManSettings:
 		settings.set(key, get(key))
 	settings.double_limb_radius = 1.5
 	return settings
+
+## Supplied stations a recipe waits for; 0 for one that is never locked.
+func unlocked_at(recipe_id: String) -> int:
+	return (unlocks.find(recipe_id) + 1) * unlock_every
 
 func quota_seconds() -> float:
 	return quota_days * DAY

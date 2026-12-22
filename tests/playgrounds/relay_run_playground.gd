@@ -63,8 +63,11 @@ func _ready() -> void:
 	controls.readout("Quota", network.quota_text)
 	controls.button("Give what this station needs", _give)
 	controls.section("Drive on")
-	controls.note("Parks at the station on the list. The quota and finished stations are kept.")
+	controls.note("Parks at the station on the list. The quota, finished stations and survey records are kept. Every third finished station opens a recipe.")
 	for i in DispatchNetwork.rules().list_size: controls.button("Station %d on the list" % (i + 1), _go.bind(i, controls))
+	controls.section("Weather")
+	controls.note("Weather is held still here. Let it run to see a forecast come true.")
+	controls.button("Let the weather run", func() -> void: $WorldClock.weather_running = true)
 	controls.section("Station radio")
 	controls.note("Aims the roof antenna, tunes a station and turns the dashboard tablet's Audio on. Silence means it is dead or too far.")
 	for i in DispatchNetwork.rules().list_size: controls.button("Listen to station %d" % (i + 1), _listen.bind(i))
@@ -104,6 +107,7 @@ func _continue() -> void:
 	Engine.remove_meta(RUN)
 	$WorldClock.elapsed_seconds = run.time
 	for key: StringName in run.quota: network.dispatch.quota.set(key, run.quota[key])
+	network.records.assign(run.records)
 	network._relist()
 
 
@@ -112,7 +116,7 @@ func _go(index: int, controls: PlaygroundControls) -> void:
 	var kept := {}
 	for key: StringName in [&"phase", &"deadline", &"anchor", &"completed", &"received", &"revealed"]:
 		kept[key] = network.dispatch.quota.get(key)
-	Engine.set_meta(RUN, {"station": network.list[index].id, "time": network.now(), "quota": kept})
+	Engine.set_meta(RUN, {"station": network.list[index].id, "time": network.now(), "quota": kept, "records": network.records})
 	controls.restart()
 
 

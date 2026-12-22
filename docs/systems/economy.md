@@ -88,6 +88,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 
 ### Workbench
 
+- Some recipes answer `Not authorized` until the [supervisor opens them](dispatch.md#recipes-records-and-forecasts).
 - Select the workbench and recipe on the tablet's Crafting page and add to the queue. The queue can have up to `queue_capacity` items.
 - **When Adding to the Queue**: The workbench checks for the full electricity cost and immediately deducts materials. Zero-power recipes can be queued without a battery.
 - **In Progress**: Electricity is paid gradually according to progress. If the electricity is insufficient, the process pauses.

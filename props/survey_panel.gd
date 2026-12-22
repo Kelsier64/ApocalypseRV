@@ -567,6 +567,10 @@ func _update_legend() -> void:
 			if cursor.distance_to(display._project(fix.point)) < 13:
 				_legend.text = ("Visited   " if fix.visited else "Fix ±%d m   " % ceili(fix.radius)) + fix.stamp
 				return
+		for site: Dictionary in f.get("records", []):
+			if cursor.distance_to(display._project(site.point)) < 13:
+				_legend.text = "Old record   %s   %s from RV" % [site.name, SignalSurvey.Chart.distance_text(site.point.distance_to(f.origin))]
+				return
 		var length := -1.0 if display.drawing else display.line_length_at(cursor)
 		if length >= 0:
 			_legend.text = "Line   " + SignalSurvey.Chart.distance_text(length)

@@ -11,6 +11,7 @@ exterior = 1
 barrel_decoy = true
 content_domain = "orbit_plaza"
 display_name = "ORBIT TRAVEL PLAZA"
+survey_name = "FUEL"
 kind = 1
 scene_path = "res://world/roadside_pois/orbit_plaza/plaza.tscn"
 building_bounds = AABB(-17.5, -0.3, -18, 35, 10.6, 37)

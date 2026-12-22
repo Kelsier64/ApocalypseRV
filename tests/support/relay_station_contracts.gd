@@ -89,6 +89,7 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	check.call(not player.get_active_item_name().is_empty() and room.delivery < 0.0, "A dead port takes nothing")
 	station.room.socket_control.interact(player)
 	check.call(room.charged and player.get_active_item_name().is_empty() and network.completed(id), "One battery is locked in and counts as the delivery")
+	network._found[id] = [{"id": "region:0,0:slot:0", "point": Vector2.ZERO, "name": "BUNKER"}] as Array
 	var normal := manager.interior.rooms.size() - 1 - MegashelterInteriorLighting.dark_room_ids(manager.interior.layout, manager.interior.profile).size()
 	var limit := Engine.get_physics_frames() + 40 * Engine.physics_ticks_per_second
 	while Engine.get_physics_frames() < limit and _lit(manager.interior) < normal: await tree.physics_frame
@@ -98,6 +99,7 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	var ident := SupervisorVoice.IDENT.data
 	var said := room._voice.stream as AudioStreamWAV
 	check.call(room.speaking and said.data.slice(0, ident.size()) == ident and SupervisorVoice.IDENT.mix_rate == said.mix_rate, "The building opens its announcement with the station ident")
+	check.call(network.records.size() == 1 and network._found.is_empty(), "The announcement puts the station's old survey record on the map")
 	var horns: AudioStreamPlayer3D = building._tower.horns
 	check.call(horns.playing and horns.stream == said and station.ducts.values().all(func(duct: StationDuct) -> bool: return duct.voice.playing and duct.voice.stream == said), "Every horn in the building and on its roof says it together")
 	check.call(network.online(id) and room.shelters(inside), "The repaired station is online and its dispatch room is safe")

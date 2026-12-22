@@ -1,13 +1,13 @@
 # Dispatch
 
-The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. Stations on the air can be heard from the survey tablet, and the supervisor breaks into the cab speaker with urgent messages. An overdue quota ends in a strike on the player and, at the end of its countdown, in game over. Rewards do not exist yet.
+The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. Stations on the air can be heard from the survey tablet, and the supervisor breaks into the cab speaker with urgent messages. An overdue quota ends in a strike on the player and, at the end of its countdown, in game over. Supplied stations open recipes, and some give an old survey record or a weather forecast.
 
 ## Features
 
 | Function | Scope | Source |
 |---|---|---|
-| Tuning | Quota length, warning and strike timing, distance bands, item counts, rewards, online and stale shares, supply whitelist, list size and radius | [DispatchProfile](../../core/dispatch/dispatch_profile.gd), [dispatch_profile.tres](../../core/dispatch/dispatch_profile.tres) |
-| Station demand | One station's state (online or abandoned, stale), band, reward, listed supply and count | [RelayDemand](../../core/dispatch/relay_demand.gd) |
+| Tuning | Quota length, warning and strike timing, distance bands, item counts, recipe unlocks, survey record and forecast chances, online and stale shares, supply whitelist, list size and radius | [DispatchProfile](../../core/dispatch/dispatch_profile.gd), [dispatch_profile.tres](../../core/dispatch/dispatch_profile.tres) |
+| Station demand | One station's state (online or abandoned, stale), band, listed supply and count | [RelayDemand](../../core/dispatch/relay_demand.gd) |
 | Quota | Countdown, warning, strike, final strike, deliveries and stale reveals | [DispatchQuota](../../core/dispatch/dispatch_quota.gd) |
 | Supervisor list | Nearest stations that still take a delivery, with a rough bearing | [RelayDispatch](../../core/dispatch/relay_dispatch.gd) |
 | World adapter | Relay records, the opening point and the tutorial relay from a `WorldField` | [RelayDirectory](../../world/terrain/relay_directory.gd) |
@@ -34,10 +34,17 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - At the deadline the quota enters a warning for `warning_hours`, then a strike for `strike_hours`, then the [final strike](#overdue-strike). A completed delivery at any station clears all of it.
 - Time keeps running through sleep and death.
 - Each station accepts one delivery. Online stations ask for one whitelisted supply (`demand_recipes`, limited to recipes the player knows) in a count from 1 to the band's `band_counts` entry. Abandoned stations take one item from `power_items` in their battery socket.
-- Bands follow the straight distance from the opening, split at `band_edges`. Each band sets the count limit and the reward kind in `band_rewards`.
+- Bands follow the straight distance from the opening, split at `band_edges`. Each band sets the count limit.
 - `online_share` of stations are online. `stale_share` of abandoned stations are listed with a supply until the player reveals them; the first reveal adds `stale_extension_hours` to a running quota and calls off a strike if the new deadline is still ahead.
 - The relay nearest the opening within `tutorial_radius` is always abandoned and listed truthfully.
 - The list holds up to `list_size` unsupplied stations within `list_radius` of the RV, nearest first, each with an eight-point bearing.
+
+### Recipes, records and forecasts
+
+- Recipes in `unlocks` stay locked until enough stations are supplied, one for each `unlock_every`, in that order. Repairs and deliveries both count. The crafting page answers `Not authorized` and shows no progress. The supervisor reads out an opened recipe. Found items are not restricted, and every world starts locked again.
+- A repaired station holds an old survey record with `record_chance`. The machine reports it after the sign-on, and up to `record_sites` places within `record_radius` appear on the [survey tablet](items.md#survey-tablet) as dim diamonds with a kind. Places without a `survey_name` in their [definition](../../world/poi_definition.gd) are never on file. Every place exists; `record_error` of them carry the wrong kind. A mark disappears once the player has been there.
+- A delivery is answered with a forecast at `forecast_chance`: the next heavy rain or dense fog within `forecast_hours`, or `nominal`. It reads the weather's own coming segments, so it is right unless something else sets the weather.
+- Which stations have a record or a forecast is fixed by the seed and never shown beforehand. The rest give only the commendation.
 
 ### Supervisor line and station radio
 

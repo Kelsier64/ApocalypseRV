@@ -11,6 +11,7 @@ exterior = 1
 barrel_decoy = true
 content_domain = "mile_end"
 display_name = "MILE END MOTOR FUEL"
+survey_name = "FUEL"
 kind = 1
 scene_path = "res://world/roadside_pois/mile_end/station.tscn"
 building_bounds = AABB(-10, -0.5, -11.5, 20, 7, 22.5)

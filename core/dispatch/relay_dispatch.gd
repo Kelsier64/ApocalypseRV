@@ -20,10 +20,18 @@ func _init(seed_value: int, opening: Vector2, settings: DispatchProfile, recipes
 	tutorial_id = first_station
 	quota = DispatchQuota.new(settings, opening)
 
-## Unlocking recipes can change what unvisited stations ask for.
-func set_known_recipes(recipes: PackedStringArray) -> void:
-	known_recipes = recipes
-	_demands.clear()
+func authorized(recipe_id: String) -> bool:
+	return quota.completed.size() >= profile.unlocked_at(recipe_id)
+
+## The recipe the latest delivery opened, or "".
+func just_unlocked() -> String:
+	for id in profile.unlocks:
+		if profile.unlocked_at(id) == quota.completed.size(): return id
+	return ""
+
+## Whether a station has one of the extras that only some have, fixed by the seed.
+func rolls(id: String, extra: String, chance: float) -> bool:
+	return RelayDemand.random_for(world_seed, id, extra).randf() < chance
 
 func demand(station: Dictionary) -> RelayDemand:
 	var id: String = station.id
@@ -54,6 +62,6 @@ func board(stations: Array[Dictionary], rv_point: Vector2) -> Array[Dictionary]:
 		var need := demand(station)
 		var row := need.listed(quota.revealed.has(station.id))
 		row.merge({"id": station.id, "point": station.point, "distance": entry.distance,
-			"bearing": bearing(rv_point, station.point), "reward": need.reward})
+			"bearing": bearing(rv_point, station.point)})
 		result.append(row)
 	return result

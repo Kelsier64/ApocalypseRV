@@ -33,6 +33,33 @@ static func code(id: String, profile: WorldProfile) -> String:
 	var group := Vector2i((Vector2(key) / profile.relay_group_side).floor())
 	return "%s%d" % [LETTERS[posmod(group.x * 7 + 9, LETTERS.length())], posmod(group.y * 3 + 7, 10)]
 
+## The old survey record a repaired station still holds: {id, point, name} of sites around it.
+## Every place exists; the kind on file is sometimes wrong. Empty when the station has none.
+static func survey_record(field: WorldField, id: String, profile: DispatchProfile) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var station := station(field, id)
+	var random := RelayDemand.random_for(field.world_seed, id, "record")
+	if station.is_empty() or random.randf() >= profile.record_chance: return result
+	var reach := Vector2.ONE * profile.record_radius
+	var a := field.regions.at(station.point - reach)
+	var b := field.regions.at(station.point + reach)
+	var kinds := PackedStringArray()
+	for x in range(mini(a.x, b.x), maxi(a.x, b.x) + 1):
+		for y in range(mini(a.y, b.y), maxi(a.y, b.y) + 1):
+			for site in field.locations.plan(Vector2i(x, y)):
+				var at := Vector2(site.building.origin.x, site.building.origin.z)
+				if site.definition.survey_name.is_empty() or at.distance_to(station.point) > profile.record_radius: continue
+				result.append({"id": site.id, "point": at, "name": site.definition.survey_name})
+				if site.definition.survey_name not in kinds: kinds.append(site.definition.survey_name)
+	result.sort_custom(func(one: Dictionary, two: Dictionary) -> bool: return one.id < two.id)
+	kinds.sort()
+	while result.size() > profile.record_sites: result.remove_at(random.randi_range(0, result.size() - 1))
+	for entry in result:
+		var wrong := random.randf() < profile.record_error
+		var step := random.randi_range(1, maxi(1, kinds.size() - 1))
+		if wrong: entry.name = kinds[(kinds.find(entry.name) + step) % kinds.size()]
+	return result
+
 static func opening_point(field: WorldField) -> Vector2:
 	return (field.opening.plan as SitePlan).center
 

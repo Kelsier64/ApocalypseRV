@@ -75,6 +75,18 @@ func advance(seconds: float) -> void:
 			changing.emit()
 			_replace(choose(rng.randf(), rng.randf(), rng.randf()), false)
 
+## The next heavy rain or dense fog to set in within `horizon` seconds: {weather, seconds}, or empty.
+## Plays the coming segments on a copy of the generator, so the weather itself is untouched.
+func forecast(horizon: float) -> Dictionary:
+	var ahead := RandomNumberGenerator.new()
+	ahead.state = rng.state
+	var at := remaining
+	while at < horizon:
+		var next := choose(ahead.randf(), ahead.randf(), ahead.randf())
+		if next.y >= 2.0 or next.z >= FOG_HEAVY: return {"weather": next, "seconds": at}
+		at += ahead.randf_range(MIN_DURATION, MAX_DURATION)
+	return {}
+
 func description() -> String:
 	if target.x > 0.5: return "Clear"
 	var result := "Overcast"

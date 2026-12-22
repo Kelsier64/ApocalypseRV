@@ -10,7 +10,6 @@ var state := State.ONLINE
 ## Abandoned, but the supervisor lists it as online until the player arrives.
 var stale := false
 var band := 0
-var reward := 0
 ## The supply the supervisor lists while it believes the station is online.
 var item := ""
 var count := 1
@@ -32,7 +31,6 @@ static func create(seed_value: int, id: String, distance: float, known_recipes: 
 	result.station_id = id
 	result._power = profile.power_items
 	result.band = profile.band(distance)
-	result.reward = profile.band_rewards[result.band]
 	result.state = rolled_state(seed_value, id, profile, tutorial)
 	if not tutorial:
 		var roll := random_for(seed_value, id, "state")

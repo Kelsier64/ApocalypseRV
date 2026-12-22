@@ -182,6 +182,12 @@
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/tape.wav" id="tape"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/tire.wav" id="tire"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/patch.wav" id="patch"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/large.wav" id="large"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/capacity.wav" id="capacity"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/upgraded.wav" id="upgraded"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/forecast.wav" id="forecast"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/heavy.wav" id="heavy"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/rain.wav" id="rain"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/north.wav" id="north"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/northeast.wav" id="northeast"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/east.wav" id="east"]
@@ -377,6 +383,12 @@ words = Dictionary[StringName, AudioStreamWAV]({
 &"tape": ExtResource("tape"),
 &"tire": ExtResource("tire"),
 &"patch": ExtResource("patch"),
+&"large": ExtResource("large"),
+&"capacity": ExtResource("capacity"),
+&"upgraded": ExtResource("upgraded"),
+&"forecast": ExtResource("forecast"),
+&"heavy": ExtResource("heavy"),
+&"rain": ExtResource("rain"),
 &"north": ExtResource("north"),
 &"northeast": ExtResource("northeast"),
 &"east": ExtResource("east"),

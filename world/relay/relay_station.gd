@@ -113,7 +113,12 @@ func _deliver(player: Node3D) -> void:
 
 func _received() -> void:
 	if network == null: return
-	if network.completed(id): room.speak(PackedStringArray(["delivery received .", _commendation(), "new demands on file ."]))
+	if network.completed(id):
+		var lines := PackedStringArray(["delivery received .", _commendation()]) + _unlocked()
+		var weather := network.forecast(id)
+		if not weather.is_empty(): lines.append(weather)
+		lines.append("new demands on file .")
+		room.speak(lines)
 	else: room.speak(PackedStringArray(["item received .", "%s more required ." % SupervisorVoice.digits(network.need(id).count)]))
 
 
@@ -137,7 +142,9 @@ func _woke() -> void:
 	_spread_light()
 	network.owe_sign_on(id)
 	create_tween().tween_callback(func() -> void:
-		room.speak(PackedStringArray([SupervisorVoice.sign_on(network, id), "power restored .", _commendation()]), SupervisorVoice.ident())).set_delay(SIGN_ON)
+		var lines := PackedStringArray([SupervisorVoice.sign_on(network, id), "power restored .", _commendation()]) + _unlocked()
+		if network.open_record(id) > 0: lines.append("survey record received .")
+		room.speak(lines, SupervisorVoice.ident())).set_delay(SIGN_ON)
 
 
 ## Rooms whose circuits still work, besides the dispatch room.
@@ -171,6 +178,11 @@ func _demand_lines() -> PackedStringArray:
 	var want := network.need(id)
 	if want.is_empty(): return PackedStringArray(["no new demands ."])
 	return PackedStringArray(["demand . " + SupervisorVoice.demand(want.item, want.count)])
+
+
+func _unlocked() -> PackedStringArray:
+	var item := network.just_unlocked()
+	return SupervisorVoice.unlocked(item) if not item.is_empty() else PackedStringArray()
 
 
 func _commendation() -> String:

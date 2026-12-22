@@ -16,6 +16,7 @@ const ROUTE := Color("efa15f")
 const HIT_PX := 10.0
 const BRUSH_PX := 12.0
 const GOLD := Color("ffc87d")
+const FILED := Color("8fa3b5")
 # The dashboard glass is minified about 3:1 in the cab at the default render scale.
 # Its notes need widths that survive that, and dimmer ground underneath.
 const DASH_LINE := 11.0
@@ -215,6 +216,7 @@ func _draw() -> void:
 		_dial(18)
 	_track()
 	for region in frame.regions: _search_area(region.area)
+	for site: Dictionary in frame.get("records", []): _record(site)
 	for fix in frame.fixes: _fix(fix)
 	if expanded: _live_bearings()
 	_notes()
@@ -330,6 +332,16 @@ func _fix(fix: Dictionary) -> void:
 		draw_circle(pos, 8.0, OUTLINE)
 		draw_circle(pos, 5.0, GOLD)
 	if fix.visited: _line(pos + Vector2(-5, 8), pos + Vector2(5, 8), INK, 2.0)
+
+# An old record is drawn dimmer than anything the player has measured.
+func _record(site: Dictionary) -> void:
+	var pos := _project(site.point)
+	var reach := 7.0 if expanded else 17.0
+	var outline := PackedVector2Array()
+	for corner in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP]: outline.append(pos + corner * reach)
+	draw_polyline(outline, OUTLINE, 5.0 if expanded else DASH_EDGE * 0.7, true)
+	draw_polyline(outline, FILED, 2.0 if expanded else DASH_PIN * 0.7, true)
+	if expanded: _bearing_label(pos + Vector2(12, 5), site.name, FILED, 14)
 
 func _live_bearings() -> void:
 	var extent := _fan_radius()
