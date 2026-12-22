@@ -113,6 +113,13 @@ func _aiming() -> void:
 		led = led and strikes.aim(Vector3.ZERO, Vector3(20, 0, 0), 8.0, rules.strike_error.y).distance_to(Vector2(160, 0)) <= rules.strike_error.y + 0.001
 	check(still, "A round lands within its error of a player standing still")
 	check(led, "A round is laid ahead of a driving player")
+	player.velocity = Vector3(player.SPEED, -3.0, 0)
+	check(strikes._travel(player) == Vector3(player.SPEED, 0, 0), "And ahead of one on foot")
+	player.velocity = Vector3.ZERO
+	check(rules.strike_lead.x >= rules.strike_whistle.x and rules.strike_lead.y >= rules.strike_whistle.y, "The place is fixed before the whistle starts")
+	var reach := rules.blast_radius + rules.strike_error.y
+	check(player.SPRINT_SPEED * (rules.strike_whistle.y - 1.0) >= reach, "Even the last whistle leaves time to sprint clear")
+	check(rules.strike_error.x <= rules.blast_radius * 1.2, "A player who ignores the warning is hit from the first round")
 	check(rules.strike_lead.x > rules.strike_lead.y and rules.strike_error.x > rules.strike_error.y and rules.strike_interval.x > rules.strike_interval.y and rules.strike_beat.x > rules.strike_beat.y,
 		"The strike closes in towards its end")
 

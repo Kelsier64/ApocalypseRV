@@ -54,12 +54,12 @@ const DAY := 86400.0
 ## Silent beats at the top pace between the alarm and the whistle.
 @export_range(1, 4) var strike_rest := 2
 ## From one hit to the next.
-@export var strike_interval := Vector2(40.0, 15.0)
-## From target lock to the hit.
-@export var strike_lead := Vector2(10.0, 5.0)
+@export var strike_interval := Vector2(18.0, 10.0)
+## From target lock to the hit. Never shorter than the whistle, which needs a place to come from.
+@export var strike_lead := Vector2(6.5, 4.0)
 ## Farthest a round is laid from where the player is heading.
-@export var strike_error := Vector2(25.0, 5.0)
-@export var first_round := 20.0
+@export var strike_error := Vector2(12.0, 4.0)
+@export var first_round := 15.0
 ## From the start of the directional whistle to the hit.
 @export var strike_whistle := Vector2(5.0, 3.0)
 @export var final_lead := 7.0

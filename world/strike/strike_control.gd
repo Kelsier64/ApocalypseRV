@@ -572,4 +572,4 @@ func _travel(player: CharacterBody3D) -> Vector3:
 	if indoors(player) != null: return Vector3.ZERO
 	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if rv is Chassis and _aboard(player, rv): return Vector3(rv.linear_velocity.x, 0, rv.linear_velocity.z)
-	return Vector3.ZERO
+	return Vector3(player.velocity.x, 0, player.velocity.z) # On foot too, or simply walking on would dodge every round.
