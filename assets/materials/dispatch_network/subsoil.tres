@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://assets/materials/dispatch_network/broken_ground.gdshader" id="1"]
+[ext_resource type="Texture2D" path="res://assets/materials/industrial/forest_floor.png" id="2"]
+
+[resource]
+shader = ExtResource("1")
+shader_parameter/base = Vector3(0.15, 0.10, 0.063)
+shader_parameter/ground_texture = ExtResource("2")

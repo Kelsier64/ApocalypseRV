@@ -2,7 +2,7 @@ extends Node3D
 ## Look over the supervisor's network devices where the player meets them.
 ## The models have no game logic yet; this scene only lights them and draws sample screens.
 
-const SCENARIOS: PackedStringArray = ["RV cab", "Dispatch room", "Shelter roof"]
+const SCENARIOS: PackedStringArray = ["RV cab", "Dispatch room", "Shelter roof", "Strike"]
 const CAPTURES := "res://.godot/dispatch-network-captures/"
 
 const SCREEN := preload("res://assets/models/dispatch_network/dispatch_screen.glb")
@@ -67,7 +67,7 @@ var capturing := false
 var clock := 0.0
 var drawn := ""
 var environment: Environment
-var site: TowerSite ## Only in the roof scenario.
+var site: Node3D ## Only in the outdoor scenarios.
 
 var rv: Chassis
 var strike := false
@@ -110,8 +110,10 @@ func _ready() -> void:
 	controls.scenarios(SCENARIOS, scenario)
 	controls.note("Model review only. The screens show sample data and the devices cannot be used yet.")
 	if scenario == "RV cab": await _setup_cab(controls)
-	elif scenario == "Shelter roof":
-		site = TowerSite.new()
+	elif scenario in ["Shelter roof", "Strike"]:
+		tube.page.free() # No screen out here.
+		tube.free()
+		site = TowerSite.new() if scenario == "Shelter roof" else StrikeSite.new()
 		add_child(site)
 		await site.setup(controls)
 		player = site.player

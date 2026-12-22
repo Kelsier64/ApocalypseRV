@@ -1,0 +1,182 @@
+class_name StrikeImpact
+extends Node3D
+## One round of the supervisor's strike: a blur, then either the blast or a dud standing in the ground.
+
+const ROUND := preload("res://assets/models/dispatch_network/warhead.glb")
+const BLAST := preload("res://enemies/barrel_explosion_effect.gd")
+const SPEED := 330.0
+const SEEN := 0.42 ## Seconds before the hit that the blur can be seen.
+const BLUR := 24.0
+const SUNK := 0.85 ## Metres of a dud's nose under the ground.
+const BLAST_SCALE := 2.5
+const SET := 3.4 ## Metres the fireball is lowered into the crater.
+
+var crater: StrikeCrater
+var time := -SEEN ## Zero at the hit.
+var dud := false
+var _back: Vector3 ## Unit vector from the target back up the flight path.
+var _target: Vector3
+var _round: Node3D
+var _blur: MeshInstance3D
+var _hit := false
+
+
+func setup(world_seed: int, at: Vector2, on_road: bool, as_dud: bool, ground: Callable) -> void:
+	dud = as_dud
+	var dice := RandomNumberGenerator.new()
+	dice.seed = world_seed ^ 0x5721
+	var steep := deg_to_rad(dice.randf_range(20.0, 30.0))
+	var heading := dice.randf() * TAU
+	_back = Vector3(sin(heading) * sin(steep), cos(steep), cos(heading) * sin(steep))
+	crater = StrikeCrater.new()
+	crater.visible = false
+	add_child(crater)
+	crater.build(world_seed, at, on_road, dud, ground)
+	_target = crater.position
+	_round = ROUND.instantiate()
+	add_child(_round)
+	_blur = MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1, 1)
+	_blur.mesh = quad
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://assets/models/dispatch_network/strike_streak.gdshader")
+	_blur.material_override = material
+	_blur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_blur.extra_cull_margin = BLUR
+	add_child(_blur)
+	_pose()
+
+
+## Straight to what is left on the ground.
+func finish() -> void:
+	time = 60.0
+	_hit = true
+	crater.visible = true
+	_blur.visible = false
+	_pose()
+	if dud:
+		_stand()
+		_smoke()
+
+
+func advance(delta: float) -> void:
+	time += delta
+	if time >= 0.0 and not _hit: _strike()
+	if _hit and time < crater.flight + 0.1: crater.throw(time)
+	_pose()
+
+
+func _pose() -> void:
+	var side := _back.cross(Vector3(0.31, 0, 0.95)).normalized()
+	var facing := Basis(side, _back, side.cross(_back))
+	if not _hit:
+		var nose := _target - _back * SPEED * time
+		_round.transform = Transform3D(facing, nose)
+		_blur.transform = Transform3D(Basis(side * 0.8, -_back * BLUR, side.cross(_back)), nose + _back * BLUR * 0.5)
+	elif dud:
+		# The tail shudders to a stop.
+		var shake := 0.09 * exp(-time * 5.5) * sin(time * 62.0)
+		_round.transform = Transform3D(Basis(side, shake) * facing, _target - _back * SUNK)
+	else:
+		_round.visible = false
+
+
+func _strike() -> void:
+	_hit = true
+	_blur.visible = false
+	crater.visible = true
+	if dud:
+		_stand()
+		_smoke()
+		_dust(18, 1.4, 2.0, 5.0, 0.9)
+		return
+	var blast := BLAST.new()
+	blast.blast_scale = BLAST_SCALE
+	blast.position = _target + Vector3.UP * 0.6
+	add_child(blast)
+	# The oil barrel's own scraps do not belong here.
+	for scrap in blast.fragments: scrap.mesh.queue_free()
+	blast.fragments.clear()
+	# A barrel burns above its drum; a round bursts in the ground.
+	for part: Node3D in blast.get_children():
+		if not part.name in ["FuelFire", "RollingSoot"]: part.position.y += SET
+	blast.position.y -= SET
+	_dust(64, 2.6, 4.0, 15.0, 2.5)
+
+
+static func _cloud(color: Color, density: float) -> ShaderMaterial:
+	var material := BLAST._cloud_material(color, density)
+	material.set_shader_parameter("heat", 0.0)
+	return material
+
+
+## Earth thrown straight up.
+func _dust(count: int, seconds: float, slow: float, fast: float, size: float) -> void:
+	var column := CPUParticles3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.4, 1.4)
+	column.mesh = quad
+	column.material_override = _cloud(Color("5a4a38"), 0.75)
+	column.emitting = false
+	column.one_shot = true
+	column.explosiveness = 0.95
+	column.amount = count
+	column.lifetime = seconds
+	column.direction = Vector3.UP
+	column.spread = 24.0
+	column.initial_velocity_min = slow
+	column.initial_velocity_max = fast
+	column.damping_min = 1.0
+	column.damping_max = 4.0
+	column.gravity = Vector3(0, -7.0, 0)
+	column.angle_max = 180.0
+	column.scale_amount_min = size * 0.6
+	column.scale_amount_max = size * 1.3
+	column.color_ramp = BLAST._alpha([0.95, 0.8, 0.35, 0.0])
+	column.position = _target + Vector3.UP * 0.3
+	column.finished.connect(column.queue_free)
+	add_child(column)
+	column.emitting = true
+
+
+## A thin plume from the motor that failed.
+func _smoke() -> void:
+	var plume := CPUParticles3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.5, 0.5)
+	plume.mesh = quad
+	plume.material_override = _cloud(Color("54524e"), 0.42)
+	plume.amount = 16
+	plume.lifetime = 3.2
+	plume.preprocess = 0.0 if time < 1.0 else 4.0
+	plume.direction = Vector3.UP
+	plume.spread = 9.0
+	plume.initial_velocity_min = 0.35
+	plume.initial_velocity_max = 0.6
+	plume.gravity = Vector3(0.12, 0.10, 0.05)
+	plume.angle_max = 180.0
+	plume.scale_amount_min = 0.7
+	plume.scale_amount_max = 1.1
+	var growth := Curve.new()
+	growth.max_value = 3.0
+	growth.add_point(Vector2(0, 0.5))
+	growth.add_point(Vector2(1, 2.6))
+	plume.scale_amount_curve = growth
+	plume.color_ramp = BLAST._alpha([0.0, 0.8, 0.45, 0.0])
+	plume.position = _target + _back * (2.40 - SUNK)
+	add_child(plume)
+
+
+## A dud is an obstacle: the one part of a strike with a body.
+func _stand() -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var tube := CylinderShape3D.new()
+	tube.radius = 0.27
+	tube.height = 2.40
+	shape.shape = tube
+	body.add_child(shape)
+	_pose()
+	body.transform = _round.transform.translated_local(Vector3.UP * 1.2)
+	add_child(body)
