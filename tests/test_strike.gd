@@ -117,22 +117,33 @@ func _aiming() -> void:
 		"The strike closes in towards its end")
 
 
+## Read the newly scheduled interval. Headless playback can outlast the game clock.
+func _next_gap() -> float:
+	for i in ceili(rules.strike_beat.x * Engine.physics_ticks_per_second) + 2:
+		var previous := strikes._beat
+		await physics_frame
+		if strikes._beat > previous: return strikes._beat
+	return INF
+
+
 func _rounds() -> void:
 	check(strikes.stage == StrikeControl.Stage.OFF and not strikes._siren.playing, "A running quota is silent")
 	_countdown(network.strike_length())
 	check(quota.phase == DispatchQuota.Phase.STRIKE and network.countdown() == "03:00", "The strike starts with its whole countdown: %s" % network.countdown())
 	await frames(3)
 	check(strikes.stage == StrikeControl.Stage.SIREN and strikes._siren.playing, "The siren starts with the strike")
-	check(await until(func() -> bool: return strikes._pairs_left > 0, rules.first_round), "The alarm starts accelerating")
-	var early_gap := strikes._beat
+	check(await _next_gap() < 1.0, "The opening pairs repeat within a second")
+	check(await until(func() -> bool: return strikes._next <= strikes._along(rules.strike_lead) + StrikeControl.EARLY * 0.5, rules.first_round), "The alarm reaches the middle of its ramp")
+	var early_gap := await _next_gap()
 	check(strikes.stage == StrikeControl.Stage.SIREN and early_gap < strikes._along(rules.strike_beat), "Pairs close up before lock")
 	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.INCOMING, rules.first_round), "The first round comes on time")
 	check(not strikes._incoming.playing, "The directional flight sound waits after lock")
 	var aimed := strikes.target
 	var item := strikes._round
 	player.position = Vector3(110, 1, 0)
-	check(await until(func() -> bool: return strikes._siren.playing and not strikes._incoming.playing, rules.strike_quiet), "The link keeps beeping through lock")
-	check(strikes._beat < early_gap, "The alarm keeps accelerating after lock")
+	var locked_gap := await _next_gap()
+	check(strikes._siren.playing and not strikes._incoming.playing and locked_gap <= StrikeControl.LOCK_BEAT and locked_gap < early_gap,
+		"The pairs are already fast before the directional flight sound starts")
 	check(await until(func() -> bool: return strikes._incoming.playing, rules.strike_lead.x), "The round can be heard before it lands")
 	check(strikes.stage == StrikeControl.Stage.INCOMING and strikes.target == aimed, "The place stays fixed through the warning")
 	check(absf(StrikeControl.INCOMING.get_length() - strikes._incoming.get_playback_position() - strikes.flight) < 0.4, "Its sound ends on the hit")

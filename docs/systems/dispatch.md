@@ -52,7 +52,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 
 The profile's `Strike` group holds the numbers. A pair runs from the authorization to the final strike.
 
-- The body link plays high-low pairs everywhere, louder for the first seconds. The baseline pace follows `strike_beat`. For a scheduled round the pairs accelerate starting `EARLY` seconds before lock and continue through the approach. The final pairs in `tone.wav` end at impact. The baseline returns after `RESUME`.
+- The body link plays high-low pairs everywhere, louder for the first seconds. The baseline interval follows `strike_beat` and starts under a second. From `EARLY` seconds before lock the gaps shrink rapidly, reaching `LOCK_BEAT` at lock, before the directional flight sound starts. They keep shrinking toward `FAST_BEAT`, then `tone.wav` plays the final pairs up to impact. The baseline returns after `RESUME`.
 - An ordinary round locks its target `strike_lead` seconds before impact. It aims at the player's position, led by the vehicle's velocity when aboard, off by up to `strike_error`. Running or braking afterwards avoids it. After `strike_quiet` the directional flight sound joins the alarm outdoors.
 - A round bursts on whatever it meets first. On an RV it comes through the roof and also reaches the people inside; under any other roof the player is shielded. It damages the hull, engine, equipment and monsters too. The crafting station and the dispatch screen always keep at least 1 health.
 - About `dud_share` of the rounds are duds: a solid obstacle in the road. Craters and debris have no collision. All of them are forgotten `KEEP` metres away.

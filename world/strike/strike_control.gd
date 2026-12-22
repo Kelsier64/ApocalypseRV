@@ -15,6 +15,7 @@ const LOUD_DB := -17.0
 const BACKGROUND_DB := -27.0
 const LOUD_SECONDS := 7.0 ## The siren starts loud, then settles behind the game.
 const EARLY := 6.0 ## Seconds before target lock that the double beeps begin to close up.
+const LOCK_BEAT := 0.5 ## Already two pairs per second before the descent is audible.
 const FAST_BEAT := 0.42 ## Interval at the start of the final run of beeps in tone.wav.
 const RESUME := 1.4 ## Silence after a hit.
 const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
@@ -145,10 +146,14 @@ func _alarm(delta: float, left: float, lead: float) -> void:
 			_siren.play(-until_fast)
 		return
 	var slow := clampf(until_fast / (lead + EARLY - TONE.get_length()), 0.0, 1.0)
-	if slow >= 1.0: _pairs_left = 0
+	if left > lead: _pairs_left = 0
 	if _beat > 0.0: return
-	var interval := _along(DispatchNetwork.rules().strike_beat)
-	if slow < 1.0:
+	var interval := LOCK_BEAT
+	if left > lead:
+		# Close most of the gap early, then ease into the fast beat at lock.
+		var before_lock := minf((left - lead) / EARLY, 1.0)
+		interval = lerpf(LOCK_BEAT, _along(DispatchNetwork.rules().strike_beat), before_lock * before_lock)
+	else:
 		# Fit a descending series of intervals to the remaining time. Recompute
 		# the first term from the sum each beat to absorb frame rounding.
 		if until_fast < SIREN.get_length(): return

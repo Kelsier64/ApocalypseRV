@@ -34,7 +34,7 @@ const DAY := 86400.0
 
 @export_group("Strike")
 ## Pairs run from the authorization to the final strike, in real seconds or metres.
-@export var strike_beat := Vector2(2.0, 0.5)
+@export var strike_beat := Vector2(0.9, 0.55)
 ## From one hit to the next.
 @export var strike_interval := Vector2(40.0, 15.0)
 ## From target lock to the hit.
