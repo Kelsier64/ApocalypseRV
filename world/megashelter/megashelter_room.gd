@@ -61,7 +61,9 @@ func _build() -> void:
 	ceiling.material_override = _material(0)
 	_room_visuals.add_child(ceiling)
 	_collider(ceiling.position, slab.size)
-	var sides := ["north"] if function_id == "reception" else ["north", "east", "south", "west"]
+	var sides := ["north", "east", "south", "west"]
+	if function_id == "reception": sides = ["north"]
+	elif function_id == "dispatch": sides = ["south"] # The machine, the port and the sealed door take the other walls.
 	for side in 4:
 		var side_name: String = ["north", "east", "south", "west"][side]
 		var angle := -PI * 0.5 * side

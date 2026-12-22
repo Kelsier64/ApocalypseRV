@@ -1,6 +1,6 @@
 class_name DispatchTube
 extends Node
-## Sample picture and lamp for one of the network's CRT devices, until the equipment draws its own.
+## Picture and pilot lamp of one of the network's CRT devices.
 
 const GLASS := preload("res://assets/models/dispatch_network/crt_glass.gdshader")
 const BACK := Color("07110d")

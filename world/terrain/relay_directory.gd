@@ -7,8 +7,31 @@ static func stations(field: WorldField, point: Vector2, radius: float) -> Array[
 	for data in field.locations.relays(point, radius):
 		var origin: Vector3 = (data.building as Transform3D).origin
 		var at := Vector2(origin.x, origin.z)
-		if at.distance_to(point) <= radius: result.append({"id": data.id, "point": at})
+		if at.distance_to(point) <= radius: result.append({"id": data.id, "point": at, "frequency": SurveyAntenna.frequency_of(data.plan)})
 	return result
+
+## One relay by its id, or an empty record for any other site.
+static func station(field: WorldField, id: String) -> Dictionary:
+	var key: Variant = region_key(id)
+	if key == null: return {}
+	var plan := field.locations.relay(field.regions.plan(key))
+	if plan == null: return {}
+	return {"id": id, "point": Vector2(plan.building.origin.x, plan.building.origin.z), "frequency": SurveyAntenna.frequency_of(plan)}
+
+static func region_key(id: String) -> Variant:
+	var parts := id.split(":")
+	if parts.size() != 4 or parts[0] != "region" or parts[3] != "relay": return null
+	var xy := parts[1].split(",")
+	return Vector2i(xy[0].to_int(), xy[1].to_int()) if xy.size() == 2 else null
+
+## The letter and digit the network calls a station by. They repeat only every
+## 24 by 10 relay groups, so no two stations on one list share a code.
+const LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ"
+static func code(id: String, profile: WorldProfile) -> String:
+	var key: Variant = region_key(id)
+	if key == null: return ""
+	var group := Vector2i((Vector2(key) / profile.relay_group_side).floor())
+	return "%s%d" % [LETTERS[posmod(group.x * 7 + 9, LETTERS.length())], posmod(group.y * 3 + 7, 10)]
 
 static func opening_point(field: WorldField) -> Vector2:
 	return (field.opening.plan as SitePlan).center

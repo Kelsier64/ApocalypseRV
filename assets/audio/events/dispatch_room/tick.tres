@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="event"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_room/tick.wav" id="sample"]
+[ext_resource type="Resource" path="res://assets/audio/attenuation/near.tres" id="attenuation"]
+
+[resource]
+script = ExtResource("event")
+samples = Array[AudioStream]([ExtResource("sample")])
+volume_db = -13.0
+attenuation = ExtResource("attenuation")
+priority = 0

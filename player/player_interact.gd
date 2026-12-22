@@ -176,7 +176,7 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 	if obj is BunkerCache:
 		bindings["E"] = "Hold to search"
 		return
-	if obj is BunkerGenerator:
+	if obj is BunkerGenerator or obj is RelayControl:
 		bindings["E"] = obj.interaction_hint(player)
 		return
 	var has_tap := obj is Bed or obj is BatterySocket or (not obj is Item and obj.has_method("interact"))

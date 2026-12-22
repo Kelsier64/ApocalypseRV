@@ -3,6 +3,7 @@ extends SceneTree
 const PLAYER := preload("res://player/player.tscn")
 const SCRAP := preload("res://props/scrap.tscn")
 const MEGASHELTER := preload("res://tests/support/megashelter_interior_contracts.gd")
+const RELAY := preload("res://tests/support/relay_station_contracts.gd")
 const CHAIN := preload("res://tests/support/megashelter_chain_contracts.gd")
 const CAPTION_LAYOUT := preload("res://tests/support/broadcast_caption_layout.gd")
 
@@ -359,6 +360,7 @@ func _run() -> void:
 	await _check_local_black_apparition()
 	await _check_timed_black_apparition()
 	await MEGASHELTER.run(self, arena, manager, player, check)
+	await RELAY.run(self, arena, manager, player, check)
 	await _retired("megashelter exit")
 	await CHAIN.run(self, arena, manager, player, check)
 	await _retired("chained shelter exit")

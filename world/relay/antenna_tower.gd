@@ -1,6 +1,6 @@
 class_name AntennaTower
 extends Node3D
-## The relay station's roof tower and its warning lamps, until the station's state drives them.
+## The relay station's roof tower and its warning lamps.
 ## The origin is on the roof deck; +Z faces the building's front.
 
 const KIT := preload("res://assets/models/dispatch_network/antenna_tower.glb")
@@ -15,6 +15,7 @@ const FACADE := 2.3 ## How far a taller wing's wall may stand out beside a lower
 const WALKWAY := 0.4 ## Least gap to the roof plant.
 const MARGIN := 4.6 ## Preferred distance to the roof's edge, so the horns stay over it.
 
+var online := true
 var level := 0.0
 var _lens: StandardMaterial3D
 var _halo := ShaderMaterial.new()
@@ -45,7 +46,12 @@ func _init() -> void:
 		light.position = part.position
 		add_child(light)
 		_lights.append(light)
-	advance(0.0, false)
+	advance(0.0, online)
+
+
+## Every station breathes with the same clock.
+func _process(_delta: float) -> void:
+	advance(Time.get_ticks_msec() * 0.001, online)
 
 
 func advance(clock: float, online: bool) -> void:

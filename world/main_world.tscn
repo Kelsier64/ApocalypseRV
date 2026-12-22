@@ -16,6 +16,8 @@
 [ext_resource type="Script" path="res://world/black_apparition_encounter.gd" id="24_black_apparition"]
 [ext_resource type="Script" path="res://world/crawler_encounter.gd" id="25_crawler"]
 
+[ext_resource type="Script" path="res://world/relay/dispatch_network.gd" id="26_dispatch"]
+
 [sub_resource type="Resource" id="ProductionProfile"]
 script = ExtResource("19_profile")
 
@@ -60,6 +62,9 @@ profile = SubResource("ProductionProfile")
 
 [node name="WorldClock" type="Node" parent="." unique_id=1066342904]
 script = ExtResource("17_clock")
+
+[node name="DispatchNetwork" type="Node" parent="."]
+script = ExtResource("26_dispatch")
 
 [node name="DarkAdaptation" type="Node3D" parent="."]
 script = ExtResource("22_adaptation")

@@ -1,0 +1,233 @@
+class_name DispatchNetwork
+extends Node
+## The supervisor's side of one world: which relay stations are up, what they ask for and the
+## running quota. A sibling of WorldGenerator, WorldClock and the RV; nothing here is saved.
+
+signal changed ## The list, a station or the quota's phase moved on.
+signal delivered(station_id: String)
+signal corrected(station_id: String) ## A station listed as online turned out to be dead.
+
+const REFRESH := 400.0 ## Metres the RV moves before the stations around it are read again.
+const FIRST_COMMENDATION := 4812 ## The player's first delivery follows thousands.
+const DUE_SOON := 6.0 * DispatchProfile.HOUR
+
+static var _rules: DispatchProfile
+var dispatch: RelayDispatch ## Null until the first survey of the stations returns.
+var deaths := 0 ## Bodies this unit has gone through; each leaves a flat line on every machine wall.
+var list: Array[Dictionary] = [] ## RelayDispatch.board rows with their code and frequency.
+var _field: WorldField
+var _private: WorldField
+var _stations: Array[Dictionary] = []
+var _worker: Thread
+var _center := Vector2.INF
+var _requested := Vector2.INF
+var _next := 0.0
+var _warned := false
+var _dead := false
+var _buildings: Dictionary[String, WeakRef] = {}
+
+
+## Loaded on first use: the recipes behind it reach this script again while it compiles.
+static func rules() -> DispatchProfile:
+	if _rules == null: _rules = load("res://core/dispatch/dispatch_profile.tres")
+	return _rules
+
+
+## The relay an interior belongs to: its own id, or the one above for its stairs and bunker.
+static func station_of(instance_id: String) -> String:
+	var parts := instance_id.split(":")
+	return ":".join(parts.slice(0, 4)) if parts.size() >= 4 and parts[3] == "relay" else ""
+
+
+static func find(from: Node) -> DispatchNetwork:
+	var node := from
+	while node != null:
+		var network := node.get_node_or_null("DispatchNetwork") as DispatchNetwork
+		if network != null: return network
+		node = node.get_parent()
+	return null
+
+
+func _process(delta: float) -> void:
+	_next -= delta
+	if _next > 0.0: return
+	_next = 0.5
+	var generator := get_parent().get_node_or_null("WorldGenerator")
+	var field: WorldField = generator.get("field") if generator != null else null
+	if field == null: return
+	if field != _field:
+		_join()
+		_field = field
+		_private = field.scanner_field() as WorldField
+		dispatch = null
+		_center = Vector2.INF
+	if _worker != null and not _worker.is_alive(): _publish(_join())
+	var point: Variant = rv_point()
+	if point == null: return
+	if _worker == null and _center.distance_to(point) > REFRESH:
+		_requested = point
+		_worker = Thread.new()
+		if _worker.start(_survey.bind(_private, point, dispatch == null)) != OK: _worker = null
+	var player := get_tree().get_first_node_in_group(Groups.PLAYER)
+	var dead: bool = player != null and player.get("is_player_dead") == true
+	if dead and not _dead:
+		deaths += 1
+		if dispatch != null: dispatch.quota.on_death(now())
+	_dead = dead
+	if dispatch == null: return
+	dispatch.quota.update(now(), point)
+	if dispatch.quota.phase == DispatchQuota.Phase.ON_TIME and not _warned and dispatch.quota.remaining(now()) < DUE_SOON:
+		_warned = true
+		notice("Quota due in %s." % quota_text(), "warn")
+
+
+func _exit_tree() -> void:
+	_join()
+
+
+static func _survey(field: WorldField, point: Vector2, first: bool) -> Dictionary:
+	var stations := RelayDirectory.stations(field, point, rules().list_radius + REFRESH)
+	return {"stations": stations, "tutorial": RelayDirectory.tutorial_id(field, rules()) if first else ""}
+
+
+func _join() -> Variant:
+	if _worker == null: return null
+	var result: Variant = _worker.wait_to_finish()
+	_worker = null
+	return result
+
+
+func _publish(found: Variant) -> void:
+	if found == null: return
+	_center = _requested
+	_stations = found.stations
+	if dispatch == null:
+		dispatch = RelayDispatch.new(_field.world_seed, RelayDirectory.opening_point(_field), rules(),
+			RelayDirectory.known_recipes(), found.tutorial)
+		dispatch.quota.phase_changed.connect(_phase_changed)
+		dispatch.quota.delivered.connect(_delivered)
+		for id in _buildings: _show(id)
+	_relist()
+
+
+func now() -> float:
+	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
+	return clock.elapsed_seconds if clock != null else 0.0
+
+
+func rv_point() -> Variant:
+	var rv := get_parent().get_node_or_null("NewRv/Chassis") as Node3D
+	return Vector2(rv.global_position.x, rv.global_position.z) if rv != null else null
+
+
+## The rules' record of a station, also when it is not on the list.
+func station(id: String) -> Dictionary:
+	for known in _stations:
+		if known.id == id: return known
+	return RelayDirectory.station(_field, id) if _field != null else {}
+
+
+func demand(id: String) -> RelayDemand:
+	var record := station(id) if dispatch != null else {}
+	return dispatch.demand(record) if not record.is_empty() else null
+
+
+## A repaired station counts as online. Sites the network does not know stay up.
+func online(id: String) -> bool:
+	var need := demand(id)
+	return need == null or not need.needs_power() or completed(id)
+
+
+func completed(id: String) -> bool:
+	return dispatch != null and dispatch.quota.completed.has(id)
+
+
+func code(id: String) -> String:
+	return RelayDirectory.code(id, _field.profile) if _field != null else ""
+
+
+## What a station still wants: item name and count, or an empty record.
+func need(id: String) -> Dictionary:
+	var wanted := demand(id)
+	if wanted == null or completed(id): return {}
+	return {"power": wanted.needs_power(), "item": wanted.item,
+		"count": wanted.needed_count() - int(dispatch.quota.received.get(id, 0))}
+
+
+static func powers(item_name: String) -> bool:
+	return item_name in rules().power_items
+
+
+## One item into a station's port or socket. Returns whether the network takes it.
+func offer(id: String, item_name: String) -> bool:
+	var wanted := demand(id)
+	return wanted != null and dispatch.quota.offer(wanted, item_name, station(id).point)
+
+
+## The player walked in. A dead station the list calls online is corrected once.
+func arrive(id: String) -> void:
+	var wanted := demand(id)
+	if wanted == null or not dispatch.quota.reveal(wanted, now()): return
+	corrected.emit(id)
+	notice("Record corrected. Station %s requires power. Quota extended." % code(id), "warn")
+	_relist()
+
+
+func commendation() -> int:
+	return FIRST_COMMENDATION - 1 + (dispatch.quota.completed.size() if dispatch != null else 0)
+
+
+## "2D 14:20", or the strike level once time has run out.
+func quota_text() -> String:
+	if dispatch == null: return "--"
+	var quota := dispatch.quota
+	if quota.phase == DispatchQuota.Phase.STRIKE: return "STRIKE %d" % quota.strike_level
+	if quota.phase == DispatchQuota.Phase.WARNING: return "OVERDUE"
+	var minutes := maxi(0, ceili(quota.remaining(now()) / 60.0))
+	return "%dD %02d:%02d" % [minutes / 1440, minutes / 60 % 24, minutes % 60]
+
+
+## A line from the supervisor in the player's message feed.
+func notice(text: String, severity := "normal") -> void:
+	var player := get_tree().get_first_node_in_group(Groups.PLAYER)
+	if player != null and is_instance_valid(player.get("health_bar")): player.health_bar.feed.push("DSP", text, severity)
+
+
+## Keeps the lamps on a station's roof in step with its state.
+func register_building(building: Node3D, id: String) -> void:
+	if station_of(id).is_empty(): return
+	_buildings[id] = weakref(building)
+	_show(id)
+
+
+func _show(id: String) -> void:
+	var building: Node3D = _buildings[id].get_ref()
+	if building != null: building.call("set_online", online(id))
+
+
+func _relist() -> void:
+	list.clear()
+	var point: Variant = rv_point()
+	if dispatch != null and point != null:
+		for row in dispatch.board(_stations, point):
+			row.code = code(row.id)
+			for known in _stations:
+				if known.id == row.id: row.frequency = known.frequency
+			list.append(row)
+	changed.emit()
+
+
+func _delivered(id: String) -> void:
+	_warned = false
+	if _buildings.has(id): _show(id)
+	delivered.emit(id)
+	notice("Delivery logged. Commendation %d. Quota reset." % commendation())
+	_relist()
+
+
+func _phase_changed(phase: DispatchQuota.Phase, level: int) -> void:
+	match phase:
+		DispatchQuota.Phase.ON_TIME: notice("Quota running. Deliver to any station within %d days." % roundi(rules().quota_days))
+		DispatchQuota.Phase.WARNING: notice("Quota overdue. Deliver immediately.", "warn")
+		DispatchQuota.Phase.STRIKE: notice("Strike authorized. Level %d." % level, "fault")
+	changed.emit()

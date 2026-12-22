@@ -61,6 +61,8 @@ func register_entrance(building: Node3D, seed_value: int, stable_id: String = ""
 	building.set_meta("poi_id", id)
 	building.set_meta("poi_seed", seed_value)
 	building.add_to_group("poi_entrances")
+	var network := DispatchNetwork.find(get_parent())
+	if network != null and building is ModularMegashelter: network.register_building(building, id)
 
 func enter(player: Node3D, building: Node3D, id: String, seed_value: int) -> void:
 	if busy or not active_id.is_empty() or not is_instance_valid(building) or not is_instance_valid(player):
@@ -185,6 +187,7 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 	interior.instance_id = active_id
 	interior.profile_id = profile
 	interior.exterior_area = area
+	interior.network = DispatchNetwork.find(get_parent())
 	viewport.add_child(interior)
 	var build_result := {"done": false, "ok": false}
 	_build_interior(interior, seed_value, _saved_interior(profile), build_result)
@@ -211,6 +214,7 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 	var entry_count: int = _entry_counts.get(active_id, 0) + 1
 	_entry_counts[active_id] = entry_count
 	interior.bind_player(_player as CharacterBody3D, generator.field if generator != null else null, seed_value, entry_count)
+	if interior.station != null and interior.network != null: interior.network.arrive(interior.station.id)
 	_status.text = ""
 	print("POI ENTER: ", active_id, " rooms=", interior.rooms.size())
 

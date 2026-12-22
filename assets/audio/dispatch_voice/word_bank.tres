@@ -147,6 +147,39 @@
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/new.wav" id="new"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/return.wav" id="return"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/immediately.wav" id="immediately"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/delivery.wav" id="delivery"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/received.wav" id="received"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/commendation.wav" id="commendation"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/demand.wav" id="demand"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/demands.wav" id="demands"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/file.wav" id="file"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/quota.wav" id="quota"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/item.wav" id="item"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/more.wav" id="more"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/required.wav" id="required"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/refused.wav" id="refused"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/restored.wav" id="restored"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/online.wav" id="online"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/hours.wav" id="hours"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/warning.wav" id="warning"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/overdue.wav" id="overdue"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/strike.wav" id="strike"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/level.wav" id="level"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/record.wav" id="record"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/corrected.wav" id="corrected"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/battery.wav" id="battery"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/gasoline.wav" id="gasoline"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/engine.wav" id="engine"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/kit.wav" id="kit"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/flashlight.wav" id="flashlight"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/flare.wav" id="flare"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/pistol.wav" id="pistol"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/ammunition.wav" id="ammunition"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/bandage.wav" id="bandage"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/duct.wav" id="duct"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/tape.wav" id="tape"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/tire.wav" id="tire"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/patch.wav" id="patch"]
 
 [resource]
 script = ExtResource("script")
@@ -296,5 +329,38 @@ words = Dictionary[StringName, AudioStreamWAV]({
 &"briefing": ExtResource("briefing"),
 &"new": ExtResource("new"),
 &"return": ExtResource("return"),
-&"immediately": ExtResource("immediately")
+&"immediately": ExtResource("immediately"),
+&"delivery": ExtResource("delivery"),
+&"received": ExtResource("received"),
+&"commendation": ExtResource("commendation"),
+&"demand": ExtResource("demand"),
+&"demands": ExtResource("demands"),
+&"file": ExtResource("file"),
+&"quota": ExtResource("quota"),
+&"item": ExtResource("item"),
+&"more": ExtResource("more"),
+&"required": ExtResource("required"),
+&"refused": ExtResource("refused"),
+&"restored": ExtResource("restored"),
+&"online": ExtResource("online"),
+&"hours": ExtResource("hours"),
+&"warning": ExtResource("warning"),
+&"overdue": ExtResource("overdue"),
+&"strike": ExtResource("strike"),
+&"level": ExtResource("level"),
+&"record": ExtResource("record"),
+&"corrected": ExtResource("corrected"),
+&"battery": ExtResource("battery"),
+&"gasoline": ExtResource("gasoline"),
+&"engine": ExtResource("engine"),
+&"kit": ExtResource("kit"),
+&"flashlight": ExtResource("flashlight"),
+&"flare": ExtResource("flare"),
+&"pistol": ExtResource("pistol"),
+&"ammunition": ExtResource("ammunition"),
+&"bandage": ExtResource("bandage"),
+&"duct": ExtResource("duct"),
+&"tape": ExtResource("tape"),
+&"tire": ExtResource("tire"),
+&"patch": ExtResource("patch")
 })

@@ -20,6 +20,8 @@ var link_return_transforms: Dictionary = {}
 var navigation: NavigationRegion3D
 var hazards: Array[BunkerHazard] = []
 var facility: BunkerFacility
+var network: DispatchNetwork ## Set before build; null outside a world.
+var station: RelayStation
 var noise: IndoorNoise
 var generators: Array[BunkerGenerator] = [] # Indexed by floor, starting at the entrance.
 var cancelled := false
@@ -73,6 +75,8 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	navigation.name = "MegashelterGeometry" if profile_id == &"megashelter" else "BunkerGeometry"
 	add_child(navigation)
 	var dark_rooms: Array[String] = MegashelterInteriorLighting.dark_room_ids(layout, profile) if profile_id == &"megashelter" else BunkerLighting.dark_room_ids(layout, profile)
+	if profile_id == &"megashelter" and not _powered():
+		dark_rooms.assign(layout.rooms.map(func(data: Dictionary) -> String: return data.id))
 	var facility_sources: Array[BunkerFacilityProp] = []
 	for i in layout.rooms.size():
 		var data: Dictionary = layout.rooms[i]
@@ -82,7 +86,13 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		room.transform = data.transform
 		navigation.add_child(room)
 		rooms.append(room)
-		if profile_id == &"megashelter": MegashelterInteriorLighting.apply(room, definition, str(data.id) in dark_rooms)
+		if definition.selection_group == &"dispatch":
+			MegashelterInteriorLighting.apply(room, definition, false)
+			station = RelayStation.new()
+			station.name = "RelayStation"
+			station.setup(self, DispatchRoom.furnish(room, DispatchRoom.mirrored(int(layout.seed))), network)
+			add_child(station)
+		elif profile_id == &"megashelter": MegashelterInteriorLighting.apply(room, definition, str(data.id) in dark_rooms)
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
 			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
@@ -143,12 +153,23 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		content = BunkerContent.empty(profile_id)
 		if populate_content and profile.content_rules != null:
 			if not InteriorContentGenerator.new(self).populate(content, facility_sources): return false
+	if profile_id == &"bunker" and network != null and not DispatchNetwork.station_of(instance_id).is_empty() and _powered():
+		for level in generators.size():
+			if generators[level].running: continue
+			generators[level].running = true
+			content.powered_floors.append(level)
+			_light_floor(level)
+			refresh_bunker_darkness(level)
 	for actor in entities.get_children():
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
 	_add_map()
 	build_msec = Time.get_ticks_msec() - started
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
 	return true
+
+## Whether the relay station this interior belongs to has power. Other sites have no say in it.
+func _powered() -> bool:
+	return network == null or network.online(DispatchNetwork.station_of(instance_id))
 
 func bind_player(player: CharacterBody3D, field: WorldField, site_seed: int, entry_count: int) -> void:
 	var rules := profile.content_rules

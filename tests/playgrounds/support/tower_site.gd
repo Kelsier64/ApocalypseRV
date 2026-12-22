@@ -79,9 +79,8 @@ func _rebuild() -> void:
 	plan = MegashelterPlan.generate(_seed)
 	_building = POIConfig.instantiate_site({"definition_id": "modular_megashelter", "seed": _seed, "exterior_plan": plan})
 	add_child(_building)
-	tower = AntennaTower.new()
-	tower.transform = AntennaTower.spot(plan)
-	_building.add_child(tower)
+	tower = _building.get_node("Visuals/AntennaTower")
+	tower.set_process(false)
 
 
 func _ground() -> void:

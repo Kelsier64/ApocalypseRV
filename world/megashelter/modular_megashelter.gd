@@ -7,6 +7,8 @@ const ROOF_PLANT = [preload("res://assets/models/shelter_roof_air_handler/shelte
 @export var preview_seed: int = 42
 var exterior_plan: Dictionary = {}
 var _configured := false
+var _tower: AntennaTower
+var _online := true
 
 func _ready() -> void:
 	if not _configured: configure_exterior(MegashelterPlan.generate(preview_seed))
@@ -36,6 +38,11 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 		$Collision.add_child(shape)
 	if not include_visuals: return
 	_publish_visuals(plan, _prepare_visuals(plan, _box_arrays()))
+
+## The relay station's state shows on the roof.
+func set_online(on: bool) -> void:
+	_online = on
+	if _tower: _tower.online = on
 
 static func visuals_job(plan: Dictionary) -> Callable:
 	# Mesh resources are private until the worker returns. The dummy
@@ -144,6 +151,12 @@ func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator
 		equipment.position = Vector3(0,1.36 if module.variant == 0 else 1.11,-module.size.z*0.5)
 		wrapper.add_child(equipment)
 		$Visuals.add_child(wrapper)
+	if Engine.is_editor_hint(): return
+	_tower = AntennaTower.new()
+	_tower.name = "AntennaTower"
+	_tower.transform = AntennaTower.spot(plan)
+	_tower.online = _online
+	$Visuals.add_child(_tower)
 
 static func _surface_colors(plan: Dictionary) -> Array[Color]:
 	# A separate domain keeps colour choices stable without consuming layout RNG.

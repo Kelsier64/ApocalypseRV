@@ -4,7 +4,7 @@ shader_type spatial;
 
 uniform vec3 ink : source_color = vec3(0.62, 0.91, 0.78);
 uniform float clock = 0.0;
-uniform float beats = 1.15; // Per second.
+uniform float pulse_at = 0.0; // Your heartbeats so far.
 uniform int count = 25;
 uniform int yours = 16;
 uniform int lit = 25; // Tubes awake, with yours the last to wake.
@@ -35,7 +35,7 @@ float trace(float x) {
 		float t = clock - (1.0 - x) * 1.1;
 		return 0.22 * level * sin(t * 71.0) * (0.55 + 0.45 * sin(t * 23.7 + float(number)));
 	}
-	return number == yours ? pulse(clock * beats - (1.0 - x) * 2.3) : 0.0;
+	return number == yours ? pulse(pulse_at - (1.0 - x) * 2.3) : 0.0;
 }
 
 void fragment() {

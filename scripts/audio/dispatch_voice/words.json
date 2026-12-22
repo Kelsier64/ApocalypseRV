@@ -44,6 +44,14 @@
     "expired": "Expired", "terrain": "Terrain", "unverified": "Unverified",
 
     "for": "For", "days": "Days", "mission": "Mission", "briefing": "Briefing",
-    "new": "New", "return": "Return", "immediately": "Immediately"
+    "new": "New", "return": "Return", "immediately": "Immediately",
+
+    "delivery": "Delivery", "received": "Received", "commendation": "Commendation", "demand": "Demand", "demands": "Demands",
+    "file": "File", "quota": "Quota", "item": "Item", "more": "More", "required": "Required", "refused": "Refused",
+    "restored": "Restored", "online": "Online", "hours": "Hours", "warning": "Warning", "overdue": "Overdue", "strike": "Strike",
+    "level": "Level", "record": "Record", "corrected": "Corrected",
+    "battery": "Battery", "gasoline": "Gasoline", "engine": "Engine", "kit": "Kit", "flashlight": "Flashlight",
+    "flare": "Flare", "pistol": "Pistol", "ammunition": "Ammunition", "bandage": "Bandage", "duct": "Duct", "tape": "Tape",
+    "tire": "Tire", "patch": "Patch"
   }
 }
