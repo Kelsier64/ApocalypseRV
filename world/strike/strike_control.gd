@@ -16,7 +16,7 @@ const LOUD_SECONDS := 7.0 ## The siren starts loud, then settles behind the game
 const PAIR := 0.32 ## Closest interval for a whole pair. Tighter ones shorten both notes and the gap.
 const NOTES: Array[Vector2] = [Vector2(0.0, 0.095), Vector2(0.148, 0.127)] ## Start and length of each note in siren.wav.
 const FADE := 0.012 ## Release of a shortened note.
-const PEAK := 0.5 ## Seconds at the top pace before the whistle.
+const PEAK_PAIRS := 4 ## Whole pairs at the top pace before the alarm ends outdoors.
 const CABIN_BOOST_DB := 14.0 ## The shell muffles the whistle, yet a driver has to hear it start over the engine.
 const LAST_CALL := 2.0 ## Seconds before a hit that the alarm is loudest, and the whole warning of the second final hit.
 const RESUME := 1.4 ## Silence after a hit.
@@ -46,6 +46,8 @@ var _grace := 0.0
 var _open := 0.0
 var _beat := 0.0
 var _approach: AudioStreamWAV ## The acceleration, then the top pace, long enough to reach the hit.
+var _cut: AudioStreamWAV ## The same, ending by itself after PEAK_PAIRS.
+var _whistle := 0.0 ## Seconds before the hit that the whistle starts, fixed for each round to stay on the beat.
 var _run_up := 0.0 ## Seconds of acceleration at the start of _approach.
 var _heard := 0.0
 var _waited := 0.0
@@ -125,34 +127,37 @@ func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, d
 			_close_unit(player)
 			return
 		_open = _open + delta if exposed(player) else 0.0
-		_alarm(delta, rules.final_lead + OUTDOORS - _open if _open > 0.0 else INF)
+		_alarm(delta, rules.final_lead + OUTDOORS - _open if _open > 0.0 else INF, indoors(player) == null)
 		if _open >= OUTDOORS: launch(player, true)
 		return
 	_next -= delta
 	var lead := _along(rules.strike_lead)
 	if dead: _siren.stop()
-	else: _alarm(delta, _next if _grace <= 0.0 and network.strike_seconds() > lead else INF)
+	else: _alarm(delta, _next if _grace <= 0.0 and network.strike_seconds() > lead else INF, indoors(player) == null)
 	if dead or _grace > 0.0: _next = maxf(_next, lead)
 	elif _next <= lead and network.strike_seconds() > lead: launch(player, false)
 
 
-## Even pairs, then one clip that accelerates to the top pace. Where the whistle can be heard it cuts
-## the alarm off, so the direction is clear. Indoors silence would sound like a delivery, so it runs on.
-func _alarm(delta: float, left: float, whistled := false) -> void:
+## Even pairs, then one clip that accelerates to the top pace. Outdoors it ends on a whole pair, rests a
+## few beats and leaves the whistle alone, so its direction is clear. Indoors silence would sound like a
+## delivery, so the alarm runs on.
+func _alarm(delta: float, left: float, outdoors := false) -> void:
 	_heard += delta
 	_beat -= delta
-	var base := _along(DispatchNetwork.rules().strike_beat)
+	var rules := DispatchNetwork.rules()
+	var base := _along(rules.strike_beat)
 	if _approach == null: _compose(base)
 	var idle_db := lerpf(LOUD_DB, BACKGROUND_DB, smoothstep(LOUD_SECONDS * 0.6, LOUD_SECONDS, _heard))
-	var whistle := _along(DispatchNetwork.rules().strike_whistle)
-	if whistled and left <= whistle:
-		_siren.stop()
-		return
-	var until_run := left - whistle - PEAK - _run_up
+	var until_run := left - _whistle - (PEAK_PAIRS + rules.strike_rest) * rules.strike_top_gap - _run_up
 	if until_run <= 0.0:
 		_siren.volume_db = lerpf(idle_db, LOUD_DB, minf(-until_run / _run_up, 1.0)) + 5.0 * clampf(LAST_CALL + 1.0 - left, 0.0, 1.0)
-		if _siren.stream != _approach or not _siren.playing:
-			_siren.stream = _approach
+		var clip := _cut if outdoors else _approach
+		if -until_run >= clip.get_length():
+			# The clip ends by itself on its last whole pair, unless playback has fallen behind.
+			if _siren.stream != clip or left <= _whistle: _siren.stop()
+			return
+		if _siren.stream != clip or not _siren.playing:
+			_siren.stream = clip
 			_siren.play(-until_run)
 		return
 	# Spread the even pairs so the last one leads straight into the acceleration.
@@ -176,11 +181,19 @@ func _compose(base: float) -> void:
 		data = _pair(gap) + data
 		_run_up += gap
 	var held := _pair(top)
-	for i in ceili((PEAK + rules.strike_whistle.x) / top) + 1: data.append_array(held)
-	_approach = AudioStreamWAV.new()
-	_approach.format = AudioStreamWAV.FORMAT_16_BITS
-	_approach.mix_rate = SIREN.mix_rate
-	_approach.data = data
+	for i in PEAK_PAIRS: data.append_array(held)
+	_whistle = _along(rules.strike_whistle)
+	_cut = _clip(data)
+	for i in ceili(_whistle / top) + rules.strike_rest + 1: data.append_array(held)
+	_approach = _clip(data)
+
+
+func _clip(data: PackedByteArray) -> AudioStreamWAV:
+	var clip := AudioStreamWAV.new()
+	clip.format = AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate = SIREN.mix_rate
+	clip.data = data
+	return clip
 
 
 ## One pair of PCM16 samples filling `seconds`, at its original pitch.
@@ -215,6 +228,7 @@ func launch(player: CharacterBody3D, last: bool) -> void:
 	stage = Stage.INCOMING
 	final = last
 	_open = 0.0
+	if _approach == null: _compose(_along(rules.strike_beat))
 	flight = rules.final_lead if last else _along(rules.strike_lead)
 	var origin := position_of(player)
 	if last:
@@ -244,7 +258,7 @@ func _fly(delta: float, quota: DispatchQuota, player: CharacterBody3D) -> void:
 
 
 func _sound_incoming(player: CharacterBody3D) -> void:
-	if flight > _along(DispatchNetwork.rules().strike_whistle) or flight <= 0.0: return
+	if flight > _whistle or flight <= 0.0: return
 	if indoors(player) != null:
 		_incoming.stop()
 		return

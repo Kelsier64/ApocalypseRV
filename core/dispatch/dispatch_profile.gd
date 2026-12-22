@@ -51,6 +51,8 @@ const DAY := 86400.0
 ## Seconds of acceleration, and seconds per pair at the top pace just before the whistle takes over.
 @export_range(2.0, 7.0, 0.5) var strike_ramp := 4.5
 @export_range(0.12, 0.3, 0.005) var strike_top_gap := 0.145
+## Silent beats at the top pace between the alarm and the whistle.
+@export_range(1, 4) var strike_rest := 2
 ## From one hit to the next.
 @export var strike_interval := Vector2(40.0, 15.0)
 ## From target lock to the hit.

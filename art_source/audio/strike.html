@@ -48,21 +48,23 @@ p{margin:10px 0;overflow-wrap:anywhere}
       <input id="ramp" type="range" min="2" max="7" step=".5" value="4.5"></label>
     <label><span class="row">最高速每秒幾組<output id="topOut"></output></span>
       <input id="top" type="range" min="3.5" max="8" step=".1" value="6.9"></label>
+    <label><span class="row">警報結束後停幾拍<output id="restOut"></output></span>
+      <input id="rest" type="range" min="1" max="4" step="1" value="2"></label>
   </div>
   <footer>
     <div class="bar" style="margin:0"><button id="reset">還原預設</button><button id="copy">複製設定</button></div>
     <button id="save">套用到遊戲</button>
   </footer>
   <p id="notice" role="status"></p>
-  <p>用 Chrome 或 Edge 開啟。首次套用時選取專案內的 <code>core/dispatch/dispatch_profile.tres</code>，再重新執行遊戲。只寫入三項節奏設定。室內和爆炸聲開關只影響試聽。</p>
+  <p>用 Chrome 或 Edge 開啟。首次套用時選取專案內的 <code>core/dispatch/dispatch_profile.tres</code>，再重新執行遊戲。只寫入四項節奏設定。室內和爆炸聲開關只影響試聽。</p>
   <p>每組是先高後低兩聲。點時間軸可跳聽。這裡用第一發的時間，遊戲內的距離、遮蔽和音量會隨場景改變。</p>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const fields = ['start','ramp','top'];
+const fields = ['start','ramp','top','rest'];
 const RATE = 44100, hit = 20;
 // Outdoors the whistle takes over from the alarm; indoors the alarm runs on to the hit.
-const descent = hit - 5, peak = .5;
+const descent = hit - 5;
 const clips = {};
 for (const name of ['incoming','blast']) {
   const clip = new Audio('../../assets/audio/strike/' + name + '.wav');
@@ -71,10 +73,12 @@ for (const name of ['incoming','blast']) {
   clips[name] = clip;
 }
 const gap = id => Math.round(200 / Number($(id).value)) / 200;
-let pairs, events, runAt, playing = false, origin, frame, position = 0, index, handle, context, voice;
+let pairs, events, runAt, peak, playing = false, origin, frame, position = 0, index, handle, context, voice;
 // The same pairs as StrikeControl._compose().
 function schedule() {
   const base = gap('start'), top = gap('top'), ramp = Number($('ramp').value);
+  const rest = Number($('rest').value);
+  peak = (4 + rest) * top; // Four whole pairs, then the silent beats.
   pairs = [];
   let run = 0;
   for (;;) {
@@ -85,7 +89,7 @@ function schedule() {
   runAt = descent - peak - run;
   const n = Math.round(runAt / base);
   for (let i = n - 1; i >= 0; i--) pairs.unshift({t:i * runAt / n, p:runAt / n});
-  const end = $('indoors').checked ? hit : descent;
+  const end = $('indoors').checked ? hit : descent - rest * top;
   for (let t = descent - peak; t < end - .001; t += top) pairs.push({t, p:Math.min(top, end - t)});
   events = [];
   if (!$('indoors').checked) events.push({t:descent, name:'incoming', offset:8 - (hit - descent)});
@@ -131,11 +135,11 @@ function draw() {
     ctx.fillText(text,x(at),24); ctx.fillRect(x(at),30,1,88);
   }
   marker(runAt,'開始加速','#97edc7','right');
-  if (!$('indoors').checked) marker(descent,'警報切斷，下墜聲','#ffbe78','left');
+  if (!$('indoors').checked) marker(descent,'下墜聲','#ffbe78','left');
   marker(hit,'命中','#efb5a5','right');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(x(Math.min(position,hit)),36,2,85);
   $('clock').textContent = position.toFixed(1) + ' s';
-  $('stage').textContent = position >= hit ? '命中' : position >= descent && !$('indoors').checked ? '導彈下墜' : position >= descent - peak ? '最高速' : position >= runAt ? '加速中' : '起步';
+  $('stage').textContent = position >= hit ? '命中' : position >= descent && !$('indoors').checked ? '導彈下墜' : position >= descent - peak ? $('indoors').checked || position < descent - Number($('rest').value) * gap('top') ? '最高速' : '停拍' : position >= runAt ? '加速中' : '起步';
 }
 function stop() {
   cancelAnimationFrame(frame);
@@ -168,14 +172,14 @@ function play(from) {
   $('play').textContent = '■ 停止'; tick();
 }
 function update() {
-  for (const id of fields) $(id+'Out').textContent = $(id).value + (['start','top'].includes(id) ? ' 組' : ' 秒');
+  for (const id of fields) $(id+'Out').textContent = $(id).value + (id === 'rest' ? ' 拍' : ['start','top'].includes(id) ? ' 組' : ' 秒');
   schedule();
   if (playing) play(position);
   else {position = 0; draw();}
 }
 function settings() {
   return {strike_beat:'Vector2(' + gap('start') + ', 0.5)',strike_ramp:Number($('ramp').value).toFixed(1),
-    strike_top_gap:gap('top')};
+    strike_top_gap:gap('top'),strike_rest:$('rest').value};
 }
 function patch(text) {
   if (!text.includes('res://core/dispatch/dispatch_profile.gd') || !text.includes('[resource]'))
@@ -204,7 +208,7 @@ $('save').onclick = async () => {
 };
 $('copy').onclick = async () => {
   const text = Object.entries(settings()).map(([k,v]) => k+' = '+v).join('\n');
-  try {await navigator.clipboard.writeText(text); $('notice').textContent = '已複製三項設定。';}
+  try {await navigator.clipboard.writeText(text); $('notice').textContent = '已複製四項設定。';}
   catch {window.prompt('複製設定',text);}
 };
 $('reset').onclick = () => {for (const id of fields) $(id).value = $(id).defaultValue; $('notice').textContent = ''; update();};
