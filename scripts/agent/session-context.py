@@ -41,7 +41,8 @@ def summarize_tests(root, head):
         if failed:
             text += f"; failed: {', '.join(failed)}"
         if missing:
-            text += f"; not run: {', '.join(missing)}"
+            reason = "stopped early" if failed else "INCOMPLETE, interrupted or still running"
+            text += f"; {reason}: {len(missing)} not run"
         days = (datetime.now() - datetime.strptime(stamp, "%Y%m%d-%H%M%S")).days
         behind = 0
         if commit and commit[:8] != head:

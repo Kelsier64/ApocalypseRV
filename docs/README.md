@@ -42,6 +42,7 @@ Most system docs have been rewritten against the code paragraph by paragraph. Th
 | Guide | Use |
 |---|---|
 | [Code and asset layout](guides/codebase.md) | Directory responsibilities, references, and checks before reorganizing or deleting files |
+| [Worktree and pull request](guides/worktree-pr.md) | Steps for a large change that lands through a PR |
 | [World generation baselines](guides/worldgen-baselines.md) | Fixed-seed regression samples, planning atlas, streaming and cold checkpoint benchmarks |
 | [Playgrounds](guides/playgrounds.md) | Purpose, scenarios, and launch commands for each playground |
 | [POI authoring](guides/poi-authoring.md) | Authoring and integrating rooms, furniture, and entrances |

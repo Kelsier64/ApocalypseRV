@@ -4,6 +4,24 @@
   "permissions": {
     "deny": ["Skill(codex)", "Skill(agy)"]
   },
+  "includeGitInstructions": false,
+  "skillOverrides": {
+    "codex": "off",
+    "agy": "off",
+    "anthropic-skills:android-widget-builder": "user-invocable-only",
+    "anthropic-skills:iphone-widget-builder": "user-invocable-only",
+    "anthropic-skills:deep-research": "user-invocable-only",
+    "anthropic-skills:docs": "user-invocable-only",
+    "anthropic-skills:docx": "user-invocable-only",
+    "anthropic-skills:pptx": "user-invocable-only",
+    "anthropic-skills:xlsx": "user-invocable-only",
+    "anthropic-skills:pdf": "user-invocable-only",
+    "anthropic-skills:learn": "user-invocable-only",
+    "anthropic-skills:setup-claude": "user-invocable-only",
+    "anthropic-skills:skill-creator": "user-invocable-only",
+    "anthropic-skills:explain-usage": "user-invocable-only",
+    "anthropic-skills:consolidate-memory": "user-invocable-only"
+  },
   "hooks": {
     "SessionStart": [
       {

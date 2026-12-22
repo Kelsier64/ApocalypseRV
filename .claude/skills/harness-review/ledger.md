@@ -17,6 +17,7 @@ Shared by [Claude](SKILL.md) and [Codex](../../../.codex/skills/apocalypse-rv-ha
 
 | Date | Scope | Proposal | Decision | Reason |
 |---|---|---|---|---|
+| 2026-12-22 | Claude | Hide unrelated account skills with `skillOverrides`, turn off `includeGitInstructions`, shorten CLAUDE.md and the SessionStart test line | Adopted | A headless session start fell from about 50,800 to 45,900 tokens. Project `enabledPlugins` does not hide account-synced plugins. |
 | 2026-12-16 | Both | Freeze loose prop roots for static scene review and check small prop fit directly | Adopted | The repair kit fell through the preview floor and produced 16 false collision hits. Freezing removed all hits. The probe tolerance is 0.25 m. |
 | 2026-12-15 | Both | SessionStart reports the latest CI run on main and makes an unreadable local report actionable | Adopted | Old-format report hid that the last full local run was 148 commits and 13 days behind |
 | 2026-12-15 | Claude | SessionStart failure prints a notice on stdout and exits 0 so Claude sees it | Adopted | Exit 2 on SessionStart shows stderr to the user only; Claude lost live context silently |

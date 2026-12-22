@@ -9,6 +9,10 @@ description: Maintain ApocalypseRV agent instructions, project skills, hooks, de
 Keep persistent Claude Code guidance in [CLAUDE.md](../../../CLAUDE.md), native hooks in `.claude/settings.json`, and the Blender MCP configuration in `.mcp.json`. The MCP is disabled for both agents: `disabledMcpjsonServers` in `.claude/settings.json` and `enabled = false` in `.codex/config.toml`. Keep the `mcp-for-blender` pin the same in both files. Keep project skills under `.claude/skills/`. Invoke them with `Skill` when the task calls for the workflow. Keep `lead`, `agy`, `codex`, and `harness-review` as project skills. `harness-review` runs only when the user asks for it (`/harness-review` or in words) and records decisions in the shared ledger.
 
 Follow [Claude delegation](../../../CLAUDE.md#delegation) for the `AskUserQuestion` decision card, the `codex` skill, and `start_session`. Read Codex guidance when shared changes or a delegated task depend on it.
+
+`codex` and `agy` are paused at the user's request. When the user turns one back on, remove its `Skill(...)` deny rule and its `skillOverrides` entry in `.claude/settings.json`, and restore its row in the Delegation table: settled, self-contained tasks go to Codex through the `codex` skill, images go to the `agy` skill.
+
+`skillOverrides` also hides account skills this project does not use, to keep them out of the always-loaded skill list. They stay available to the user as slash commands. `includeGitInstructions` is off because the built-in Git instructions contradict the project's Git section.
 <!-- /claude-only -->
 
 The [review ledger](../../../.claude/skills/harness-review/ledger.md) is shared. The two Codex-native workflows in `NATIVE` in [skill_sync.py](../../../scripts/agent/skill_sync.py) are edited under `.codex/skills/`. The sync check validates their presence and metadata. All other Codex skill files must come from the generator.
