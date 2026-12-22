@@ -1,0 +1,183 @@
+"""Shared shapes and finishes for the network's wartime devices.
+
+Points are Blender metres: X right, Z up, and the face the player reads toward -Y.
+"""
+
+import math
+from pathlib import Path
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+ROOT = Path(__file__).resolve().parents[2]
+STEEL_IMAGE = ROOT / "assets/materials/dispatch_network/steel.jpg"
+SHEET = 0.84  # Metres covered by one repeat of the steel sheet, as on the cab speaker.
+
+# name: (colour, roughness, metallic, glow colour or None)
+FINISHES = {
+    "Network steel": ((0.075, 0.066, 0.058), 0.68, 0.22, None),
+    "Worn edge": ((0.19, 0.165, 0.14), 0.5, 0.55, None),
+    "Dark fitting": ((0.022, 0.020, 0.018), 0.6, 0.2, None),
+    "Screw steel": ((0.24, 0.22, 0.19), 0.42, 0.7, None),
+    "Bakelite": ((0.030, 0.020, 0.015), 0.38, 0.0, None),
+    "Cable rubber": ((0.017, 0.016, 0.015), 0.82, 0.0, None),
+    "Pilot lens": ((0.10, 0.034, 0.004), 0.22, 0.0, (0.95, 0.40, 0.04)),
+    "Phosphor glass": ((0.010, 0.022, 0.016), 0.16, 0.0, None),
+}
+
+
+def finish(name):
+    found = bpy.data.materials.get(name)
+    if found:
+        return found
+    color, roughness, metallic, glow = FINISHES[name]
+    result = bpy.data.materials.new(name)
+    shader = next(node for node in result.node_tree.nodes if node.type == "BSDF_PRINCIPLED")
+    shader.inputs["Base Color"].default_value = (*color, 1)
+    shader.inputs["Roughness"].default_value = roughness
+    shader.inputs["Metallic"].default_value = metallic
+    if glow:
+        shader.inputs["Emission Color"].default_value = (*glow, 1)
+        shader.inputs["Emission Strength"].default_value = 1
+    if name == "Network steel":
+        texture = result.node_tree.nodes.new("ShaderNodeTexImage")
+        texture.image = bpy.data.images.load(str(STEEL_IMAGE))
+        result.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
+    return result
+
+
+def rect(cx, cz, width, height, radius, y, steps=4):
+    """Rounded rectangle facing the player, starting at the upper right corner."""
+    points = []
+    for corner, (sx, sz) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for step in range(steps + 1):
+            angle = math.pi / 2 * (corner + step / steps)
+            points.append(Vector((cx + sx * (width / 2 - radius) + radius * math.cos(angle), y,
+                                  cz + sz * (height / 2 - radius) + radius * math.sin(angle))))
+    return points
+
+
+def circle(center, axis, radius, steps):
+    axis = Vector(axis).normalized()
+    u = axis.orthogonal().normalized()
+    v = axis.cross(u)
+    return [Vector(center) + radius * (u * math.cos(math.tau * i / steps) + v * math.sin(math.tau * i / steps))
+            for i in range(steps)]
+
+
+class Part:
+    """One exported node. Its pivot is where the game moves or lights it."""
+
+    scale = 1.0  # Final size over the drawn size. Steel keeps its real-world grain.
+
+    def __init__(self, name, pivot=(0, 0, 0)):
+        self.name, self.pivot = name, Vector(pivot)
+        self.points, self.faces, self.finishes = [], [], []
+
+    def add(self, points, faces, name):
+        base = len(self.points)
+        self.points += [Vector(p) for p in points]
+        self.faces += [[base + i for i in face] for face in faces]
+        self.finishes += [name] * len(faces)
+
+    def loft(self, rings, finishes, ends=(True, True), closed=False):
+        """Bridge rings of equal length. One finish per band; the end caps take the nearest."""
+        if isinstance(finishes, str):
+            finishes = [finishes] * (len(rings) - (0 if closed else 1))
+        base, sides = len(self.points), len(rings[0])
+        self.points += [Vector(p) for ring in rings for p in ring]
+        for band, name in enumerate(finishes):
+            following = (band + 1) % len(rings)
+            for i in range(sides):
+                j = (i + 1) % sides
+                self.faces.append([base + band * sides + i, base + band * sides + j,
+                                   base + following * sides + j, base + following * sides + i])
+                self.finishes.append(name)
+        if closed:
+            return
+        for wanted, ring, name in ((ends[0], 0, finishes[0]), (ends[1], len(rings) - 1, finishes[-1])):
+            if wanted:
+                self.faces.append([base + ring * sides + i for i in range(sides)])
+                self.finishes.append(name)
+
+    def slab(self, cx, cz, width, height, radius, back, front, name, edge=None, bevel=0.002):
+        """Sheet or casting parallel to the wall; `front` is the smaller Y."""
+        self.loft([rect(cx, cz, width - 2 * bevel, height - 2 * bevel, max(radius - bevel, 0.0005), back),
+                   rect(cx, cz, width, height, radius, back - bevel),
+                   rect(cx, cz, width, height, radius, front + bevel),
+                   rect(cx, cz, width - 2 * bevel, height - 2 * bevel, max(radius - bevel, 0.0005), front)],
+                  [name, name, edge or name])
+        self.finishes[-1] = name
+
+    def turned(self, origin, axis, profile, finishes, steps=24, ends=(True, True)):
+        origin, axis = Vector(origin), Vector(axis).normalized()
+        self.loft([circle(origin + axis * travel, axis, radius, steps) for travel, radius in profile], finishes, ends)
+
+    def tube(self, path, radius, name, steps=12):
+        path = [Vector(p) for p in path]
+        rings, side = [], None
+        for i, point in enumerate(path):
+            along = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+            side = along.orthogonal().normalized() if side is None else (side - along * side.dot(along)).normalized()
+            up = along.cross(side)
+            rings.append([point + radius * (side * math.cos(math.tau * k / steps) + up * math.sin(math.tau * k / steps))
+                          for k in range(steps)])
+        self.loft(rings, name)
+
+    def screw(self, at, axis, radius=0.006):
+        """Slotted cheese head on a washer."""
+        at, axis = Vector(at), Vector(axis).normalized()
+        self.turned(at - axis * 0.001, axis, [(0, radius * 1.4), (0.002, radius * 1.4), (0.0025, radius * 1.25)],
+                    "Dark fitting", 16)
+        self.turned(at + axis * 0.001, axis, [(0, radius), (0.003, radius), (0.004, radius * 0.75)], "Screw steel", 14)
+        side = Matrix.Rotation(at.x * 90 + at.z * 57, 3, axis) @ axis.orthogonal().normalized()
+        across = axis.cross(side)
+        top = at + axis * 0.0052
+        half, thin = side * radius * 0.7, across * radius * 0.13
+        ring = [top + half + thin, top - half + thin, top - half - thin, top + half - thin]
+        self.loft([[p - axis * 0.001 for p in ring], ring], "Dark fitting")
+
+    def build(self, screen=None, smooth=35):
+        mesh = bpy.data.meshes.new(self.name)
+        mesh.from_pydata([(p - self.pivot) * self.scale for p in self.points], [], self.faces)
+        slots = list(dict.fromkeys(self.finishes))
+        for slot in slots:
+            mesh.materials.append(finish(slot))
+        for face, name in zip(mesh.polygons, self.finishes):
+            face.material_index = slots.index(name)
+        shape = bmesh.new()
+        shape.from_mesh(mesh)
+        bmesh.ops.recalc_face_normals(shape, faces=shape.faces)
+        shape.to_mesh(mesh)
+        shape.free()
+        uv = mesh.uv_layers.new(name="UVMap")
+        for face in mesh.polygons:
+            axis = max(range(3), key=lambda i: abs(face.normal[i]))
+            for loop in face.loop_indices:
+                p = mesh.vertices[mesh.loops[loop].vertex_index].co + self.pivot * self.scale
+                if screen:
+                    cx, cz, width, height = (value * self.scale for value in screen)
+                    uv.data[loop].uv = ((p.x - cx) / width + 0.5, (p.z - cz) / height + 0.5)
+                else:
+                    # Rust runs follow gravity on every upright face.
+                    u, v = ((p.y + 0.31, p.z), (p.x, p.z), (p.x, p.y + 0.57))[axis]
+                    uv.data[loop].uv = (u / SHEET + 0.13, v / SHEET + 0.29)
+        for face in mesh.polygons:
+            face.use_smooth = True
+        mesh.set_sharp_from_angle(angle=math.radians(smooth))
+        built = bpy.data.objects.new(self.name, mesh)
+        built.location = self.pivot * self.scale
+        bpy.context.collection.objects.link(built)
+        return built
+
+
+def save(name):
+    """Write the editable file for review and the runtime GLB without the shared steel image."""
+    work = ROOT / ".godot/art-work/dispatch_network"
+    work.mkdir(parents=True, exist_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(work / f"{name}.blend"))
+    target = ROOT / f"assets/models/dispatch_network/{name}.glb"
+    bpy.ops.export_scene.gltf(filepath=str(target), export_format="GLB", export_yup=True,
+                              export_apply=True, export_image_format="NONE")
+    print("EXPORTED", target)

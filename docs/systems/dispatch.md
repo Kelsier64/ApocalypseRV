@@ -1,6 +1,6 @@
 # Dispatch
 
-The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Only the rules core exists: nothing in the running game creates a dispatch yet, and no station, screen or broadcast shows it.
+The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Only the rules core exists: nothing in the running game creates a dispatch yet, and no station, screen or broadcast shows it. The device models are ready for the ones listed [below](#device-models).
 
 ## Features
 
@@ -26,6 +26,19 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - `online_share` of stations are online. `stale_share` of abandoned stations are listed with a supply until the player reveals them; the first reveal adds `stale_extension_hours` to a running quota and calls off a strike if the new deadline is still ahead.
 - The relay nearest the opening within `tutorial_radius` is always abandoned and listed truthfully.
 - The list holds up to `list_size` unsupplied stations within `list_radius` of the RV, nearest first, each with an eight-point bearing.
+
+## Device models
+
+The network's hardware is modeled before it gets game logic. View it in the [dispatch network playground](../../tests/playgrounds/dispatch_network_playground.tscn). Sources and build commands are in [art_source/dispatch_network](../../art_source/dispatch_network/README.md).
+
+| Model | Size and mounting | Nodes the game drives |
+|---|---|---|
+| [RV dispatch screen](../../assets/models/dispatch_network/dispatch_screen.glb) | 0.60 × 0.49 × 0.31 m. Origin at the center, wall plate on -Z at 0.156 m, glass facing +Z. Meant for the post between the left middle and left rear panels, center 2.03 m in chassis space | `Screen` (4:3, UV 0–1), `PilotLens`, `RepeatButton` (presses along -Z) |
+
+- The picture is a `SubViewport` shown through [crt_glass.gdshader](../../assets/models/dispatch_network/crt_glass.gdshader) on `Screen`.
+- At the default 540-line 3D resolution the screen reads clearly from about 1.6 m with 80 px type on a 640 × 480 page. 56 px type is only reliable at about 1 m.
+- Approved page: an inverse bar with the quota time left, then three rows of station code, bearing and frequency. Demands stay off the tube.
+- Approved strike picture: the whole tube swaps between inverse and normal every 0.4 s, four times, with `STRIKE` and the level. The list then holds for 3.2 s. The lamp blinks on the same beat throughout. The playground script holds this reference until the equipment exists.
 
 ## Implementation contracts
 
