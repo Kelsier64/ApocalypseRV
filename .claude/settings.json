@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "disabledMcpjsonServers": ["blender"],
   "permissions": {
-    "deny": ["Skill(codex)"]
+    "deny": ["Skill(codex)", "Skill(agy)"]
   },
   "hooks": {
     "SessionStart": [

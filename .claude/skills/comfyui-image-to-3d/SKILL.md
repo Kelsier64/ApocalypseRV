@@ -20,15 +20,7 @@ Run from the repository root on the GPU machine. The scripts declare their Pytho
 Follow the [shared reference image requirements](../../../docs/guides/image-to-3d-workflow.md#reference-images). Reuse a suitable image from `art_source/<asset>/` if available. Open the selected image and inspect it. Get approval before generation when the user requests a reference-image review.
 
 <!-- claude-only: image-tool -->
-If a new image is needed, use Gemini through Antigravity CLI. Its `image-generator` subagent generates the image and agy removes the background.
-
-Run agy in a fresh, empty folder **outside the repository**. Use `--mode auto` to allow background removal. `accept-edits` blocks that step and ends early. Allow about 4–5 minutes and launch with `run_in_background`.
-
-Save the image brief as a UTF-8 file. Ask for one complete object in three-quarter view, near-horizontal camera, transparent background, and no floor, shadow, text, or labels. Instruct agy to save `<asset>.png` and wait until it exists. Use the agy path from the SessionStart machine line and run this command in the Bash tool inside the scratch folder.
-
-```bash
-"<agy executable>" --output-format json --mode auto --sandbox --print-timeout 480s < "<scratchpad>/image-brief.md"
-```
+If a new image is needed, ask the user to supply one that meets those requirements. agy is paused ([Delegation](../../../CLAUDE.md#delegation)).
 <!-- /claude-only -->
 
 ## 2. Generate
