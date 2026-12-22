@@ -45,7 +45,7 @@ func _run() -> void:
 	await _final_denied()
 	await _tear_down()
 	await _build()
-	await _final_incomplete()
+	await _final_complete()
 	await _tear_down()
 	for message in failures: push_error(message)
 	if failures.is_empty(): print("PASS: strike siren, rounds, protections, sleep and endings")
@@ -259,7 +259,7 @@ func _final_denied() -> void:
 	check(player.is_player_dead and paused and strikes.ending.text == "Unit Kilo %d. Reprint denied." % DispatchNetwork.unit, "The record says so: %s" % strikes.ending.text)
 
 
-func _final_incomplete() -> void:
+func _final_complete() -> void:
 	var station: CraftingStation = rv.get_node("CraftingStation")
 	rv.inventory.clear()
 	rv.current_power = rv.max_power
@@ -269,12 +269,12 @@ func _final_incomplete() -> void:
 	check(await until(func() -> bool: return player.is_player_dead, StrikeControl.OUTDOORS + rules.final_lead + 1.0), "The final round kills")
 	check(await until(func() -> bool: return player.recovery.awaiting_print(), 3.0), "The supervisor still approves the reprint")
 	rv.set_physics_process(true)
-	var started := Engine.get_physics_frames()
-	while not is_instance_valid(strikes.ending) and Engine.get_physics_frames() - started < recipe.duration * 1.5 * 60:
-		if station.jobs.size() > 0 and station.jobs[0].remaining == recipe.duration: station.step_work(1.0 / 60.0)
-		await physics_frame
-	check(is_instance_valid(strikes.ending) and player.is_player_dead, "The second round arrives before the body is finished")
+	check(await until(func() -> bool: return not player.is_player_dead, recipe.duration * 1.5), "The body is finished")
+	check(station.jobs.is_empty() and not is_instance_valid(strikes.ending) and not strikes._siren.playing, "Nothing disturbs the print")
+	check(await until(func() -> bool: return not player.is_gameplay_input_blocked() and not player.recovery.visible, 3.0), "The player opens their eyes and has control")
+	check(not is_instance_valid(strikes.ending) and not strikes._siren.playing, "For a moment it looks like another life")
+	check(await until(func() -> bool: return strikes._siren.playing, StrikeControl.AWAKE + 0.2) and strikes._siren.stream == StrikeControl.TONE, "Then one long tone sounds")
+	check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.TONE.get_length() + 0.2), "The second round cuts the run")
 	if not is_instance_valid(strikes.ending): return
-	check(absf(player.recovery.print_left() / recipe.duration - StrikeControl.SECOND_HIT) < 0.06, "It hits at about 70%% of the print: %.2f left" % (player.recovery.print_left() / recipe.duration))
 	check(player.health_bar != null and DispatchNetwork.unit == 47, "The first unit of a session is 47")
-	check(strikes.ending.text == "Unit Kilo %d. Reprint incomplete." % DispatchNetwork.unit, "The record says so: %s" % strikes.ending.text)
+	check(strikes.ending.text == "Unit Kilo %d. Reprint complete." % DispatchNetwork.unit, "The record says so: %s" % strikes.ending.text)

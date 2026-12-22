@@ -74,7 +74,7 @@ func _ready() -> void:
 	controls.button("5 minutes left", _set_remaining.bind(300.0))
 	controls.button("Overdue", _set_remaining.bind(0.0))
 	controls.section("Strike")
-	controls.note("The final strike ends the run and restarts this playground. The starter RV has no fabricator, so its ending is Reprint denied; the other RV shows Reprint incomplete.")
+	controls.note("The final strike ends the run and restarts this playground. The starter RV has no fabricator, so its ending is Reprint denied; the other RV finishes the print first.")
 	controls.button("Strike", _set_final.bind(INF))
 	controls.button("1 minute to the final strike", _set_final.bind(61.0))
 	controls.button("Final strike", _set_final.bind(0.0))

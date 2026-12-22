@@ -20,7 +20,7 @@ const COVER := 1.5 ## Metres above the head that count as a roof.
 const LOW := 0.9 ## Anything lower is ground, such as a paved yard.
 const PIERCE := 0.9 ## A direct hit bursts this far under the vehicle's roof.
 const KEEP := 420.0 ## Craters farther from the player are forgotten.
-const SECOND_HIT := 0.3 ## Share of the reprint left when the second final round arrives.
+const AWAKE := 0.6 ## Seconds of control in the new body before the last tone.
 const DENIED_AFTER := 3.0 ## Seconds without a working print before the run is closed.
 const PATIENCE := 45.0
 
@@ -205,31 +205,33 @@ func _close_unit(player: CharacterBody3D) -> void:
 	_siren.stop()
 	stage = Stage.REPRINT
 	_waited = 0.0
+	_open = 0.0
 	_toned = false
 
 
+## The reprint runs its whole course: the player wakes, has control for a moment, and is hit again.
 func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
+	if _toned:
+		flight -= delta
+		if flight <= 0.0: _finish("complete")
+		return
 	_waited += delta
 	var recovery: Node = player.recovery
-	if not player.is_player_dead: # The print finished in the same moment.
-		_finish("incomplete")
-		return
-	if not recovery.attempted and _waited < PATIENCE: return
-	var left: float = recovery.print_left()
-	if left < 0.0 or recovery.stalled:
-		_open += delta
-		if _open >= DENIED_AFTER: _finish("denied")
-		return
-	_open = 0.0
-	if not _toned and (left <= recovery.print_length() * SECOND_HIT + TONE.get_length() or _waited > PATIENCE):
+	if not player.is_player_dead:
+		_open = 0.0 if recovery.visible else _open + delta # Hidden once the eyes are open.
+		if _open < AWAKE: return
 		_toned = true
 		flight = TONE.get_length()
 		_siren.stream = TONE
 		_siren.volume_db = LOUD_DB + 5.0
 		_siren.play()
-	if not _toned: return
-	flight -= delta
-	if flight <= 0.0: _finish("incomplete")
+		return
+	if not recovery.attempted and _waited < PATIENCE: return
+	if recovery.awaiting_print() and not recovery.stalled:
+		_open = 0.0
+		return
+	_open += delta
+	if _open >= DENIED_AFTER: _finish("denied")
 
 
 func _finish(outcome: String) -> void:

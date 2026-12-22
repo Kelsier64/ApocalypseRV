@@ -17,7 +17,7 @@ var exterior_shade: ColorRect
 var exterior_status: Label
 var interior: PoiInstanceManager
 var attempted := false
-## The final strike has closed this unit: it prints for nothing and never revives beside its remains.
+## The final strike has closed this unit: it still wakes from a finished print, but never revives beside its remains.
 var condemned := false
 var elapsed := 0.0
 var _death_fade_seconds := DEATH_FADE_SECONDS
@@ -84,16 +84,6 @@ func try_queue() -> void:
 
 func awaiting_print() -> bool:
 	return not job_id.is_empty()
-
-## Seconds left on this death's print, its full length while it waits in line, or -1 without one.
-func print_left() -> float:
-	if not awaiting_print() or not is_instance_valid(station): return -1.0
-	for index in station.jobs.size():
-		if station.jobs[index].id == job_id: return station.jobs[index].remaining if index == 0 else print_length()
-	return -1.0
-
-func print_length() -> float:
-	return RecipeCatalog.find(RECIPE).duration
 
 func _physics_process(delta: float) -> void:
 	elapsed += delta
