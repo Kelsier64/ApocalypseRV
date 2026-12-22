@@ -254,6 +254,7 @@ func _ceiling_services() -> void:
 		_append_pieces(Transform3D.IDENTITY, flange)
 	var positions: Array[Vector3] = [Vector3(0, clear_height - 0.27, 0)]
 	if function_id == "common_hall": positions.assign([Vector3(-4, clear_height - 0.27, 0), Vector3(4, clear_height - 0.27, 0)])
+	if function_id == "dispatch": positions.clear() # The network hung its own lamp there.
 	for i in positions.size():
 		var at: Vector3 = positions[i]
 		_piece(at, Vector3(1.7, 0.14, 0.42), 2)

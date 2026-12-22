@@ -24,10 +24,9 @@ const HOOK_PITCH := 0.22
 const RAIL_Z := 1.19 ## Between the port and the corner pier.
 const PORT_Z := -0.42 ## Clear of the machine's wing, also with the hatch open.
 const MASK_DROP := Vector3(0, -0.105, 0.115) ## From the hook to the mask's middle, in the rail's space.
-const CEILING_DIM := 0.42 ## The ceiling lamp is failing; the lamp over the dais carries the room.
-const TASK_LIGHT := 14.0
-const CEILING_WAKES := 0.45 ## Share of the wake-up after which each lamp is back.
-const TASK_WAKES := 0.75
+const LAMPLIGHT := Color("ffcb8e") ## The bulb's own color.
+const TASK_LIGHT := 9.0
+const TASK_WAKES := 0.75 ## Share of the wake-up after which the lamp is back.
 const LEVELS := 60 ## Loudness samples per second of speech.
 const COLUMNS := 12 ## Characters across the glass at the size of the spoken words.
 const HUSH := 1.0 ## Seconds every relay holds when someone walks in.
@@ -100,9 +99,8 @@ var _trace: Control
 var _drawn := ""
 var _task := SpotLight3D.new()
 var _bulb: StandardMaterial3D
-var _rail_glow := OmniLight3D.new()
-var _ceiling_lights: Array[Light3D] = []
-var _ceiling_tubes: Array[MeshInstance3D] = []
+var _shade_glow := OmniLight3D.new()
+var _bounce := OmniLight3D.new()
 var _masks: Array[Node3D] = []
 var _gap: StandardMaterial3D
 var _gap_energy: float
@@ -297,8 +295,6 @@ func _side(at: Vector3) -> Vector3:
 
 
 func _build() -> void:
-	for source: Light3D in room.find_children("*", "Light3D", true, false): _ceiling_lights.append(source)
-	for lamp: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false): _ceiling_tubes.append(lamp)
 	wall = MachineWall.new()
 	wall.position = Vector3(0, 0, CONCRETE - _half.y)
 	add_child(wall)
@@ -307,11 +303,15 @@ func _build() -> void:
 	device.position = wall.position + MachineWall.BAY
 	add_child(device)
 	tube.attach(device)
-	# The glass itself casts nothing: this lights the cabinet's own face, the wall and the floor.
-	# Without shadows, or the cabinet would black out the wall around itself.
+	# The glass itself casts nothing: this lights the machine's face and throws the chair, the port
+	# and whoever stands here as shadows on the walls. The machine keeps it off the wall behind.
 	_glow.light_color = DispatchTube.INK
 	_glow.light_specular = 0.0
 	_glow.omni_range = 6.0
+	_glow.omni_attenuation = 1.5
+	_glow.shadow_enabled = true
+	_glow.shadow_bias = 0.05
+	_glow.light_size = 0.12
 	_glow.position = Vector3(0, 0.3, 0.82)
 	device.add_child(_glow)
 	_voice.bus = &"Voice"
@@ -338,25 +338,15 @@ func _build() -> void:
 	abandon(false)
 
 
-## The ceiling lamp comes up with the relays, then the lamp over the dais.
+## The lamp over the dais is the room's only one. It comes up after the relays.
 func _light() -> void:
-	var ceiling := lit and awake > CEILING_WAKES
-	for source in _ceiling_lights: source.visible = ceiling
-	for lamp in _ceiling_tubes: lamp.visible = ceiling
-	_rail_glow.visible = ceiling
-	_task.visible = lit and awake > TASK_WAKES
-	_bulb.emission_energy_multiplier = 3.0 if _task.visible else 0.0
+	var on := lit and awake > TASK_WAKES
+	for source: Light3D in [_task, _shade_glow, _bounce]: source.visible = on
+	_bulb.emission_energy_multiplier = 3.0 if on else 0.0
 
 
 ## The lamp over the dais, the paint walked off between the door, the port and the machine, the chair and the masks.
 func _furnish() -> void:
-	for source in _ceiling_lights:
-		source.light_energy = CEILING_DIM
-		source.light_specular = 0.0
-	for lamp in _ceiling_tubes:
-		lamp.material_override = lamp.material_override.duplicate()
-		lamp.material_override.albedo_color = Color.BLACK
-		lamp.material_override.emission_energy_multiplier = 0.12
 	var kit := FITTINGS.instantiate()
 	add_child(kit)
 	var chair := _side(Vector3(_half.x - 1.65, 0, 0.45))
@@ -367,22 +357,34 @@ func _furnish() -> void:
 	(kit.get_node("LampBulb") as Node3D).position = over_dais
 	_bulb = _own_material(kit.get_node("LampBulb"))
 	(kit.get_node("MaskRail") as Node3D).transform = _rail()
-	_task.light_color = Color("ffe2b0")
+	_task.light_color = LAMPLIGHT
 	_task.light_energy = TASK_LIGHT
 	_task.spot_range = 5.0
-	_task.spot_angle = 24.0
-	_task.spot_angle_attenuation = 0.7
+	_task.spot_angle = 36.0
+	_task.spot_angle_attenuation = 2.4 # A bright middle that runs out before the walls, without an edge.
 	_task.shadow_enabled = true
+	_task.light_size = 0.05
 	_task.rotation.x = -PI * 0.5
 	_task.position = over_dais - Vector3(0, 0.05, 0)
 	add_child(_task)
-	# What the ceiling lamp still throws on the rail.
-	_rail_glow.light_color = Color("c9cdb0")
-	_rail_glow.light_energy = 0.4
-	_rail_glow.light_specular = 0.2
-	_rail_glow.omni_range = 2.6
-	_rail_glow.position = _side(Vector3(1.5 - _half.x, 2.3, 1.1))
-	add_child(_rail_glow)
+	# The bulb on the lining of its shade and the machine's head. The shade keeps it off the ceiling.
+	(kit.get_node("LampBulb") as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shade_glow.light_color = LAMPLIGHT
+	_shade_glow.light_energy = 0.4
+	_shade_glow.light_specular = 0.0
+	_shade_glow.omni_range = 1.8
+	_shade_glow.omni_attenuation = 1.5
+	_shade_glow.shadow_enabled = true
+	_shade_glow.shadow_bias = 0.02
+	_shade_glow.position = over_dais
+	add_child(_shade_glow)
+	# What the dais throws back up at the machine.
+	_bounce.light_color = LAMPLIGHT
+	_bounce.light_energy = 0.22
+	_bounce.light_specular = 0.0
+	_bounce.omni_range = 2.2
+	_bounce.position = Vector3(0, 0.55, over_dais.z)
+	add_child(_bounce)
 	var stand := wall.position + MachineWall.STAND
 	var port_side := 1.4 - _half.x
 	_wear(room.footprint, 0.005, PackedVector2Array([Vector2(0, _half.y), Vector2(-0.35, 1.2), Vector2(port_side, PORT_Z + 0.1),
@@ -575,7 +577,7 @@ func _advance_terminal() -> void:
 		if speaking: _draw_speech(phrase)
 		else: _draw_status()
 	tube.lamp(not speaking or int(clock / 0.4) % 2 == 0)
-	_glow.light_energy = 0.0 if not tube.powered else (0.35 + 0.25 * voice(clock) if speaking else 0.45)
+	_glow.light_energy = 0.0 if not tube.powered else (0.45 + 0.35 * voice(clock) if speaking else 0.6)
 	if speaking: _trace.queue_redraw()
 	wall.show_at(clock, awake, speaking, voice)
 	wall.show_pulse(_relay_clock, _pulse, fallen)

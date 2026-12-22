@@ -32,7 +32,7 @@ func _init() -> void:
 		var glow := OmniLight3D.new()
 		glow.light_color = DispatchTube.INK
 		glow.light_specular = 0.0
-		glow.omni_range = 3.2
+		glow.omni_range = 2.0 # Short of the side walls, which it would light through the wings.
 		glow.position = Vector3(side * 0.8, 1.8, 1.76)
 		add_child(glow)
 		glows.append(glow)
