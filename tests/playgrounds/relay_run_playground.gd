@@ -65,6 +65,7 @@ func _ready() -> void:
 	controls.section("Drive on")
 	controls.note("Parks at the station on the list. The quota, finished stations and survey records are kept. Every third finished station opens a recipe.")
 	for i in DispatchNetwork.rules().list_size: controls.button("Station %d on the list" % (i + 1), _go.bind(i, controls))
+	controls.button("A dead station listed as online", _go_stale.bind(controls))
 	controls.section("Weather")
 	controls.note("Weather is held still here. Let it run to see a forecast come true.")
 	controls.button("Let the weather run", func() -> void: $WorldClock.weather_running = true)
@@ -112,11 +113,28 @@ func _continue() -> void:
 
 
 func _go(index: int, controls: PlaygroundControls) -> void:
-	if index >= network.list.size(): return
+	if index < network.list.size(): _visit(network.list[index].id, controls)
+
+
+## The nearest station whose record is out of date, on the list or not.
+func _go_stale(controls: PlaygroundControls) -> void:
+	var here := Vector2(rv.global_position.x, rv.global_position.z)
+	var best := ""
+	var nearest := INF
+	for station in RelayDirectory.stations(network.field(), here, 20000.0):
+		var distance := here.distance_to(station.point)
+		if distance >= nearest or network.completed(station.id) or network.dispatch.quota.revealed.has(station.id): continue
+		if not network.dispatch.demand(station).stale: continue
+		best = station.id
+		nearest = distance
+	if not best.is_empty(): _visit(best, controls)
+
+
+func _visit(id: String, controls: PlaygroundControls) -> void:
 	var kept := {}
 	for key: StringName in [&"phase", &"deadline", &"anchor", &"completed", &"received", &"revealed"]:
 		kept[key] = network.dispatch.quota.get(key)
-	Engine.set_meta(RUN, {"station": network.list[index].id, "time": network.now(), "quota": kept, "records": network.records})
+	Engine.set_meta(RUN, {"station": id, "time": network.now(), "quota": kept, "records": network.records})
 	controls.restart()
 
 
