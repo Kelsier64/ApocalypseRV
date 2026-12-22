@@ -8,6 +8,8 @@ description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings
 
 Review changes in the scene where the player meets them and run the covering checks. Keep small changes to focused checks.
 
+Skip small details that cost a lot of work for little visible gain at play distance, such as tiny fasteners, hidden faces, or minor shading flaws. Spend the effort on silhouette, scale, materials, and anything the player touches. Mention a skipped detail in one line when the user would notice it.
+
 ## Choose the geometry
 
 - Use [BuildingKit](../../../world/building_kit/building_kit.gd) for walls, doors, windows, floors, roofs, columns, and stairs. Follow the [building kit guide](../../../docs/guides/building-kit.md) for dimensions, collision, and assembly.
@@ -18,8 +20,8 @@ Review changes in the scene where the player meets them and run the covering che
 ## New buildings and major visual redesigns
 
 1. Prepare a reference and a style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or follow the [reference-image workflow](../apocalypse-rv-image-to-3d/SKILL.md#1-reference-image). Confirm the direction with the user before modeling, reusing any approval already given.
-2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and launch a playable blockout with the [playground skill](../apocalypse-rv-playgrounds/SKILL.md). Get the user's approval on massing and routes before detailing.
-3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared finishes. Start with the kit's standard dimensions. Review fixed views against the reference, then launch the final gameplay check.
+2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and send the user captures of the massing and routes. Launch a playable blockout with the [playground skill](../apocalypse-rv-playgrounds/SKILL.md) only when a route has to be walked to judge it. Get the user's approval on massing and routes before detailing.
+3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared finishes. Start with the kit's standard dimensions. Review fixed views against the reference and send the user the final captures.
 
 
 ## Inspect the integrated result
@@ -59,6 +61,6 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ble
 
 1. Establish dimensions, contact points, and the target silhouette from the reference and Godot wrapper. Audit each structural change. For a new model, render the blockout before detailing. Render the exported GLB again after changes. Pass the actual ground, size, and triangle budget when known.
 2. Open `sheet.png` and read `audit.json`. Compare all six angles against the reference, pairing material and clay views. Check silhouette, joins, gaps, surface shading, and texture scale. Open individual PNGs or render close-ups for ambiguous details.
-3. Fix visible defects at their source and rerender into a fresh directory. Compare the same views and verify the result in Godot. For moving parts check key poses and transitions. Share representative views and report unresolved defects. A clean audit alone cannot establish visual quality.
+3. Fix defects that show at play distance at their source and rerender into a fresh directory. Compare the same views and verify the result in Godot. For moving parts check key poses and transitions. Share representative views and report unresolved defects. A clean audit alone cannot establish visual quality.
 
 Blender MCP is disabled for Claude and Codex. Work from saved files in a separate process. If an edit exists only in an unsaved session, ask for a saved copy. Adapt legacy live scripts to use explicit scene names and paths on a copy.

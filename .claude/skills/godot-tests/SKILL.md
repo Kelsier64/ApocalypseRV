@@ -25,7 +25,7 @@ uv run scripts/test.py --keep-going
 - Start multi-minute runs with `run_in_background` and wait for the exit notification.
 <!-- /claude-only -->
 - Use `test_open_world`, `test_open_roads`, `test_open_sites` and `test_open_crossings` for planner invariants, `test_streaming_generation` for tile slicing and opening profiles, `test_world_terrain` for sampled terrain, forests, mist, fog, and weather, `test_world_contracts` for world detail, site contents, building-kit geometry, and Megashelter exteriors, and `test_open_checkpoint` for F6/F9 in the open world. Profile slow phases if a test approaches the local timeout.
-- Use the [playground skill](../godot-playgrounds/SKILL.md) for visuals, audio, feel, rollovers, and crowd behavior.
+- Use the [playground skill](../godot-playgrounds/SKILL.md) for visuals, audio, feel, rollovers, and crowd behavior. It covers when to send captures and when the user needs to play.
 
 ## Read failures
 

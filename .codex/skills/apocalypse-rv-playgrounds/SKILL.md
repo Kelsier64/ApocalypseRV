@@ -1,10 +1,22 @@
 ---
 # Generated from .claude/skills/godot-playgrounds/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-playgrounds
-description: Build, convert, launch, and check ApocalypseRV Godot playgrounds (tests/playgrounds/, 測試場) for visual, audio, game-feel, and hands-on verification. Also use when exporting ApocalypseRV videos for user review.
+description: Build, convert, launch, and check ApocalypseRV Godot playgrounds (tests/playgrounds/, 測試場) when the user has to play something to judge it, such as driving feel, controls, or combat pacing. Also use when capturing screenshots, video, or audio of the game for the user to review.
 ---
 
 # ApocalypseRV Playgrounds
+
+## Choose files or play
+
+Send the user a file whenever a file can answer the question. Open a playground for them only when they need to play: driving feel, controls, combat pacing, or a route they must walk, or when they ask for one.
+
+| To judge | Send |
+|---|---|
+| A look, layout, model, or lighting state | Screenshots |
+| Motion, animation, effects, or sound matched to action | A short video |
+| A sound, mix, or loop | Audio files, one per version when comparing |
+
+Existing playgrounds are also the place to record from. Building or launching one to make a capture is your own tool use, so finish with the files and skip the launch handoff.
 
 ## Build or reuse
 
@@ -22,11 +34,22 @@ Load each affected scenario headless and exercise the changed Playground control
 
 For a fixed visual, use the scene's `--capture` mode with a renderer and open the relevant PNGs. When adding capture support, wait for two `RenderingServer.frame_post_draw` frames before saving each shot. Keep logs and captures under `.godot/`. Keep capture, scripted replay, and automated behavior checks such as `--headless-check` opt-in so the default entry remains playable. See the [launch and capture guide](../../../docs/guides/playgrounds.md#launch-and-capture).
 
-## Videos for user review
+## Files for user review
+
+Record video with sound through Godot's movie writer. It needs a renderer, so omit `--headless`. Add the scene's own scripted replay when it has one, and set `--quit-after` to the number of frames to record.
+
+```console
+uv run scripts/agent/launch-godot.py -- --write-movie .godot/review/rv-audio.avi --fixed-fps 30 --quit-after 300 --log-file .godot/review/rv-audio.log res://tests/playgrounds/rv_audio_playground.tscn -- '--scenario=Driver seat'
+```
+
+For audio, send the source file when the sound itself is in question and an in-game recording when the mix or distance matters. Check each file before sending it, keep clips short, and say what to look or listen for.
+
 
 Use English for all text visible in any ApocalypseRV video delivered to the user, including titles, subtitles, captions, labels, overlays, and UI shown in the footage. Check the exported video before sharing it.
 
 ## Launch for the user
+
+Use this handoff only when the user needs to play.
 
 After pulling changes that add a `class_name`, run `uv run scripts/agent/launch-godot.py -- --headless --import` to refresh the global class cache before launching. A stale cache can cause cascading `Could not find type` errors.
 
