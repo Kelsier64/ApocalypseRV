@@ -343,13 +343,12 @@ func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 		_siren.volume_db = LOUD_DB + 5.0
 		_siren.play(_run_up)
 		return
-	if not recovery.attempted and _waited < PATIENCE: return
 	if recovery.awaiting_print() and not recovery.stalled:
 		_home = RVConnection.resolve(recovery.station)
 		_open = 0.0
 		return
 	_open += delta
-	if _open >= DENIED_AFTER: _finish("denied")
+	if _open >= DENIED_AFTER and (recovery.attempted or _waited >= PATIENCE): _finish("denied")
 
 
 ## The vehicle that could print is what the last round is for, so its end is watched from outside.

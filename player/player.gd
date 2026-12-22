@@ -1608,11 +1608,12 @@ func _begin_death_physics() -> void:
 	grab_control.clear_execution_observer()
 	if not recovery.watched: camera.make_current()
 	ragdoll_control.start(death_velocity)
-	recovery.try_queue()
+	if recovery.phase == recovery.Phase.IDLE: recovery.begin()
 	if _death_corpse_released: ragdoll_control.release_body_for_recycling()
 
 func _respawn():
 	if not is_player_dead or recovery.awaiting_print() or recovery.condemned: return
+	if recovery.phase != recovery.Phase.IDLE and not recovery.attempted: return
 	if ragdoll_control.active:
 		var standing: Vector3 = ragdoll_control.recovery_position()
 		if not standing.is_finite(): return

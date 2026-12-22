@@ -47,7 +47,7 @@
 | 逾期打擊 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)按 Strike，徒步與開車各躲幾發。確認壓力夠不夠：站著或直走會被炸，每發都得轉向；快結束時約 10 秒一發，徒步喘不喘得過氣、開車煞車躲不躲得掉。確認警報切斷、下墜聲接手後能不能聽出來襲方向、來不來得及躲，長時間聽會不會煩。走進大樓確認警報響到命中，聽悶響、看落塵。用 Final strike 看結局是否公平；選 RV that can reprint 聽重印後的急鳴、看車被炸毀，預設車輛看拒絕重印。確認下一個單位從新世界的開局避難所開始（要在正式世界看）。 |
 | 中繼站電台與主管插播 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)用 Esc → Playground 的 Listen to station 聽各站，再自己用平板調頻、轉扇區找一次。確認調準的過程好不好懂、電台與主管的聲音分不分得開、沒聲音時想不想得到站可能已廢棄。用 6 hours left、Overdue、Strike 聽插播，確認提示音不刺耳、不會太常響。 |
 | 配方解鎖、地點紀錄與天氣預報 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)反覆按 Give what this station needs 交貨或修站，再用 Station 1 on the list 前往下一座。確認三座站解鎖一項的節奏合不合適、聽不聽得懂主管念的配方與預報、平板上的舊地點會不會讓你想繞路。按 Let the weather run 看預報是否應驗。 |
-| 製造台復活 | 試玩 F7，確認眼睛閉合與睜開，以及移動中車內的觀看舒適度 |
+| 製造台復活 | 試玩 F7，確認倒地、變暗、黑幕紀錄到開始列印的節奏（前段約 5 秒），眼睛閉合與睜開，以及移動中車內的觀看舒適度 |
 | 受傷暈眩 | 手動重撞、近爆或連續受傷時，確認全黑長度、復焦、耳鳴與逃生操作手感 |
 | RV 撞擊 | 在[撞樹試玩場](../../tests/playgrounds/tree_impact_playground.tscn)按 F6，確認樹幹倒下、RV 保留前進速度且引擎耐久下降。在 [Raker 撞擊試玩場](../../tests/playgrounds/raker_impact_playground.tscn)按 Space，確認 Raker 受傷倒地後起身且 RV 繼續前進 |
 | 加強明暗的燈光 | 天光、門燈、加油站、路燈、手電筒、車燈、車內燈與地堡燈都已調整，RV 綠漆調亮。在正式世界開車走一段白天與夜晚，再進一次地堡：確認夜裡仍有壓迫感、手電筒照近牆不刺眼、RV 背光面認得出來、霧天與陰天切換自然。描邊等這項驗收後再決定要不要做。 |

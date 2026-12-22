@@ -1,11 +1,15 @@
 extends CanvasLayer
 ## Owns one death's print order and the camera handoff. The station owns all work.
-enum Phase { IDLE, DYING, WATCHING, WAKING }
+enum Phase { IDLE, DYING, RECORD, WATCHING, WAKING }
 const RECIPE := "printed_player"
 const PlayerVisual = preload("res://player/player_model_visual.gd")
-const OBSERVATION_DELAY := 1.0
-const DEATH_FADE_SECONDS := 1.0
+const FALL_SECONDS := 1.5 ## The view stays open while the body comes down.
+const DEATH_FADE_SECONDS := 1.5
 const CRASH_FADE_SECONDS := 0.075
+const SUDDEN_HOLD := 1.0 ## Least time from death to the record, for deaths that cut to black.
+const RECORD_SECONDS := 2.0 ## Black and silent; the print is ordered when it ends.
+const APPROVAL_AT := 0.9 ## Into the record.
+const TYPING := 0.02
 const WAKE_SECONDS := 1.5
 var phase := Phase.IDLE
 var waking_in_printed_body := false
@@ -16,13 +20,15 @@ var exterior_layer: CanvasLayer
 var exterior_shade: ColorRect
 var exterior_status: Label
 var interior: PoiInstanceManager
-var attempted := false
+var attempted := false ## The order was placed, or nothing could take it.
 ## The final strike has closed this unit: it still wakes from a finished print, but never revives beside its remains.
 var condemned := false
 ## This death is shown from outside, so the view does not close.
 var watched := false
 var elapsed := 0.0
+var _fall_seconds := FALL_SECONDS
 var _death_fade_seconds := DEATH_FADE_SECONDS
+var record: Label
 var shade: ColorRect
 var status: Label
 var stalled := false
@@ -47,6 +53,14 @@ func _ready() -> void:
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.add_theme_constant_override("outline_size", 5)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	record = Label.new()
+	record.theme = RVTerminalTheme.hud(26)
+	record.add_theme_color_override("font_color", RVTerminalTheme.NET)
+	record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	record.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	record.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(record)
+	record.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 	set_physics_process(false)
 
@@ -56,15 +70,14 @@ func begin(crash := false) -> void:
 	var lost_head: bool = not player.body_state.has_part(&"head")
 	_death_fade_seconds = CRASH_FADE_SECONDS if crash else DEATH_FADE_SECONDS
 	if lost_head: _death_fade_seconds = 0.0
+	_fall_seconds = 0.0 if crash or lost_head else FALL_SECONDS
 	show()
 	_hide_hud(get_viewport())
 	_set_shade(1.0 if lost_head else 0.0)
 	set_physics_process(true)
 
-func try_queue() -> void:
-	if attempted: return
-	if phase == Phase.IDLE: begin()
-	attempted = true
+func _find_station() -> void:
+	station = null
 	var domain: Node3D = player
 	var origin := player.global_position
 	interior = player.get_viewport().get_parent() as PoiInstanceManager
@@ -80,6 +93,10 @@ func try_queue() -> void:
 		if distance < closest and candidate.craft_rejection_reason(RECIPE).is_empty():
 			station = candidate
 			closest = distance
+
+func _place_order() -> void:
+	attempted = true
+	_find_station()
 	if station != null:
 		job_id = station.queue_recipe(RECIPE)
 		if awaiting_print(): station.job_delivered.connect(_on_delivered)
@@ -92,8 +109,21 @@ func _physics_process(delta: float) -> void:
 	match phase:
 		Phase.DYING:
 			if _death_fade_seconds > 0.0:
-				_set_shade(smoothstep(0.0, _death_fade_seconds, elapsed))
-			if elapsed >= OBSERVATION_DELAY and awaiting_print(): _start_watching()
+				_set_shade(smoothstep(_fall_seconds, _fall_seconds + _death_fade_seconds, elapsed))
+			if not attempted and elapsed >= maxf(_fall_seconds + _death_fade_seconds, SUDDEN_HOLD):
+				_find_station()
+				if station == null:
+					attempted = true
+				else:
+					phase = Phase.RECORD
+					elapsed = 0.0
+					_set_shade(1.0)
+		Phase.RECORD:
+			_type_record()
+			if elapsed >= RECORD_SECONDS:
+				_place_order()
+				if awaiting_print(): _start_watching()
+				else: _abandon_print()
 		Phase.WATCHING:
 			_update_watch()
 		Phase.WAKING:
@@ -105,7 +135,14 @@ func _physics_process(delta: float) -> void:
 					player.health_bar.feed.push("LNK", "Reprint approved. Unit restored.")
 				reset()
 
+func _type_record() -> void:
+	if watched: return
+	var lost := "Unit Kilo %d. Lost." % DispatchNetwork.unit
+	record.text = lost.left(int(elapsed / TYPING))
+	if elapsed >= APPROVAL_AT: record.text += "\n" + "Reprint approved.".left(int((elapsed - APPROVAL_AT) / TYPING))
+
 func _start_watching() -> void:
+	record.text = ""
 	if not is_instance_valid(station) or not station.is_inside_tree():
 		_abandon_print()
 		return
@@ -173,8 +210,9 @@ func _input(event: InputEvent) -> void:
 func _abandon_print() -> void:
 	_release_order()
 	_end_observation()
+	record.text = ""
 	phase = Phase.DYING
-	elapsed = _death_fade_seconds
+	elapsed = _fall_seconds + _death_fade_seconds
 	_set_shade(1.0)
 	player.camera.make_current()
 
@@ -220,10 +258,10 @@ func _set_shade(closure: float) -> void:
 	shade.visible = closure > .001
 	if is_instance_valid(exterior_shade): exterior_shade.visible = shade.visible
 	shade.material.set_shader_parameter("closure", closure)
-	var sudden_blackout := phase == Phase.DYING and _death_fade_seconds == 0.0
-	game_settings.set_temporary_master_mute(self, sudden_blackout)
+	var silent := phase == Phase.RECORD or (phase == Phase.DYING and _death_fade_seconds == 0.0)
+	game_settings.set_temporary_master_mute(self, silent and not watched)
 	if DisplayServer.get_name() != "headless":
-		player.injury_effects.set_consciousness_muffle(0.0 if sudden_blackout else closure)
+		player.injury_effects.set_consciousness_muffle(0.0 if silent else closure)
 
 func _release_order() -> void:
 	if is_instance_valid(station):
@@ -257,6 +295,7 @@ func reset() -> void:
 	_release_order()
 	_end_observation()
 	_hide_hud(null)
+	record.text = ""
 	if phase != Phase.IDLE and is_instance_valid(player.injury_effects):
 		player.injury_effects.set_consciousness_muffle(0.0)
 	game_settings.set_temporary_master_mute(self, false)

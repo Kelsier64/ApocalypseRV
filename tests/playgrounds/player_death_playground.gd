@@ -76,8 +76,15 @@ func _print_replay() -> void:
 	var station: CraftingStation = $NewRv/Chassis/CraftingStation
 	await _capture_current("revival-0-before")
 	_fund_and_die()
-	await seconds($Player.recovery.DEATH_FADE_SECONDS * .55)
-	await _capture_current("revival-1-death")
+	var recovery: Node = $Player.recovery
+	await seconds(recovery.FALL_SECONDS)
+	await _capture_current("revival-1-landed")
+	await seconds(recovery.DEATH_FADE_SECONDS * .5)
+	await _capture_current("revival-1-fade")
+	await seconds(recovery.DEATH_FADE_SECONDS * .5 + recovery.RECORD_SECONDS * .85)
+	await _capture_current("revival-1-record")
+	await seconds(recovery.RECORD_SECONDS * .15 + .6)
+	await _capture_current("revival-2-first-layer")
 	await seconds(recipe.duration * .66)
 	await _capture_current("revival-2-print")
 	for frame in ceili(recipe.duration * Engine.physics_ticks_per_second):
@@ -139,7 +146,7 @@ func _replay() -> void:
 		await seconds(.65)
 		await capture(scenario + "_ground_first_person", false)
 		await capture(scenario + "_ground_external", true)
-		await seconds(1.1)
+		while $Player.is_player_dead: await get_tree().physics_frame
 		await capture(scenario + "_recovered", false)
 		var position_before: Vector3 = $Player.global_position
 		Input.action_press("move_back")

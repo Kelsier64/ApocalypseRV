@@ -16,6 +16,15 @@ func check(ok: bool, message: String) -> void:
 func frames(count: int) -> void:
 	for i in count: await physics_frame
 
+func seconds(duration: float) -> void:
+	await frames(ceili(duration * Engine.physics_ticks_per_second))
+
+func until(predicate: Callable, limit: float) -> bool:
+	for i in ceili(limit * Engine.physics_ticks_per_second):
+		if predicate.call(): return true
+		await physics_frame
+	return predicate.call()
+
 func _run() -> void:
 	root.add_child(world)
 	current_scene = world
@@ -53,10 +62,14 @@ func _run() -> void:
 		"Lethal damage releases the bed and hands off the current body position")
 	bed.queue_free()
 	check(player.is_player_dead and not player.recovery.shade.visible and not AudioServer.is_bus_mute(master), "An ordinary fatal hit starts with an open view and no hard mute")
-	await frames(ceili(player.recovery.DEATH_FADE_SECONDS * Engine.physics_ticks_per_second * 0.5))
+	await seconds(player.recovery.FALL_SECONDS * 0.8)
+	check(not player.recovery.shade.visible and player.camera.current, "The view stays open while the body falls")
+	await seconds(player.recovery.FALL_SECONDS * 0.2 + player.recovery.DEATH_FADE_SECONDS * 0.5)
 	var closure: float = player.recovery.shade.material.get_shader_parameter("closure")
 	check(player.recovery.shade.visible and closure > 0.0 and closure < 1.0, "An ordinary death gradually closes the view")
-	await frames(135)
+	check(player.is_player_dead, "Recovery near the remains waits for the view to close")
+	await until(func() -> bool: return not player.is_player_dead, player.recovery.DEATH_FADE_SECONDS + 1.0)
+	check(player.recovery.record.text.is_empty(), "No approval is filed without a print")
 	check(not player.is_player_dead and station.jobs.is_empty() and player.position.x > 8 and player.global_basis.y.is_equal_approx(Vector3.UP),
 		"Missing materials allow upright recovery near the remains")
 	var remains := WorldEntities.get_container(player).get_children().filter(func(item): return item is CorpseProp and item.kind == "player")
@@ -80,8 +93,13 @@ func _run() -> void:
 	settings.set_setting(&"master_volume", 0.5, false)
 	await frames(1)
 	check(AudioServer.is_bus_mute(master), "Changing the volume during the blackout preserves the mute")
-	await frames(75)
-	check(player.recovery.awaiting_print() and station.jobs.size() == 1, "Death places and pays for one body order")
+	await seconds(player.recovery.SUDDEN_HOLD + player.recovery.RECORD_SECONDS * 0.8)
+	check(player.recovery.record.text.contains("Kilo %d" % DispatchNetwork.unit) and player.recovery.record.text.ends_with("Reprint approved."), "The black screen files the loss and the approval (%s)" % player.recovery.record.text)
+	check(AudioServer.is_bus_mute(master) and station.jobs.is_empty() and rv.has_materials(recipe.costs), "The record is silent and printing has not started")
+	check(await until(player.recovery.awaiting_print, player.recovery.RECORD_SECONDS), "The order follows the record")
+	check(station.jobs.size() == 1 and station.jobs[0].remaining > recipe.duration * 0.98, "Death places one body order and shows it from the first layer")
+	check(not rv.has_materials(recipe.costs) and player.recovery.record.text.is_empty(), "The order is paid for and the record is gone")
+	await frames(3)
 	check(raker._get_current_combat_target_node() == null and not raker._collect_player_candidates().has(player),
 		"A player awaiting printing is no longer a cached target or candidate")
 	raker._process_sight_search(0.0)
@@ -144,7 +162,10 @@ func _interior_revival() -> void:
 	rv.deposit_materials(recipe.costs)
 	var prior := station.queue_recipe(recipe.recipe_id)
 	player.kill()
-	await frames(135)
+	await seconds(player.ragdoll_control.RESPAWN_DELAY + 0.5)
+	check(player.is_player_dead, "The recovery timer waits for the record")
+	await until(player.recovery.awaiting_print, player.recovery.FALL_SECONDS + player.recovery.DEATH_FADE_SECONDS + player.recovery.RECORD_SECONDS)
+	await frames(3)
 	check(player.is_player_dead and station.jobs.size() == 2 and player.recovery.job_id != prior, "Queued revival suppresses the old timer and preserves queue order")
 	if not player.recovery.awaiting_print(): return
 	check(root.get_camera_3d() == player.recovery.observer and not manager._display.visible, "An indoor death shows the exterior bed camera")
