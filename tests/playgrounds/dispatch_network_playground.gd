@@ -31,6 +31,7 @@ const HOOK_PITCH := 0.28
 const MASK_DROP := Vector3(0, -0.105, 0.115) # From the hook to the mask's middle, in the rail's space.
 const CEILING_DIM := 0.42 # The ceiling lamp is failing; the lamp over the dais carries the room.
 const TASK_LIGHT := 14.0
+const BEACON_MOUNT := Vector3(ROOM.x * 0.5 - 0.47, 1.42, ROOM.y * 0.5 - 0.78) # The corner pier behind the entrance, on its inner face.
 const DEMAND := [["CAR BATTERY", "x1"], ["BANDAGE", "x2"]]
 const SPEECH := ["DELIVERY\nRECEIVED.", "COMMENDATION\n4812.", "NEW DEMANDS\nON FILE."]
 const PHRASE := 1.8 # Seconds each phrase stays up; the voice fills the first part.
@@ -95,6 +96,8 @@ var abandoned := false
 var goods := "battery"
 var placed: Node3D ## The same goods lying in the open port.
 var torch: SpotLight3D ## Stands in for the player's flashlight in the dark station.
+var torch_wanted := true
+var beacon: BeaconBox
 
 
 func _ready() -> void:
@@ -126,6 +129,8 @@ func _advance(delta: float) -> void:
 			if awake == 1.0: _power(true)
 		_advance_room()
 		_advance_delivery(delta)
+		# The beacon gives up its job when the station is back.
+		beacon.advance(delta, awake < 1.0)
 
 
 func _power(on: bool) -> void:
@@ -242,6 +247,11 @@ func _setup_room(controls: PlaygroundControls) -> void:
 	glow.position = Vector3(0, 0.3, 0.82)
 	device.add_child(glow)
 	_setup_delivery()
+	beacon = BeaconBox.new()
+	beacon.position = BEACON_MOUNT
+	beacon.rotation.y = PI
+	add_child(beacon)
+	_solid(beacon, Vector3(0, -0.07, 0.085), Vector3(0.33, 0.75, 0.17))
 	_power(true)
 	player = PlaygroundStage.player(self, Vector3(0.2, 0.05, 0.6))
 	torch = SpotLight3D.new()
@@ -268,6 +278,9 @@ func _setup_room(controls: PlaygroundControls) -> void:
 	controls.choice("Goods", names, SUPPLIES.demand_recipes.find(goods), func(index: int): _load(SUPPLIES.demand_recipes[index]))
 	controls.button("Send a delivery", func(): delivery = 0.0)
 	controls.toggle("Abandoned station", false, _abandon)
+	controls.toggle("Flashlight in the dark", true, func(on: bool):
+		torch_wanted = on
+		torch.visible = on and abandoned)
 
 
 func _room_light(on: bool) -> void:
@@ -435,7 +448,7 @@ func _abandon(on: bool) -> void:
 	_lay_tube()
 	_power(not on)
 	_light_room()
-	torch.visible = on
+	torch.visible = on and torch_wanted
 
 
 func _solid(parent: Node3D, at: Vector3, size: Vector3) -> void:
@@ -617,7 +630,42 @@ func _capture_room(camera: Camera3D) -> void:
 	for frame in 44:
 		await _save("speech_%02d" % frame)
 		_advance(0.15)
+	await _capture_beacon(camera, eye)
 	await _capture_delivery(camera, eye)
+
+
+func _capture_beacon(camera: Camera3D, eye: float) -> void:
+	_room_light(true)
+	var box := BEACON_MOUNT
+	# name, eye position, target, abandoned, flashlight, seconds after the tick
+	for shot: Array in [
+		["beacon_online", Vector3(1.5, eye, 0.9), box, false, false, 0.0],
+		["beacon_flash", Vector3(1.4, eye, 0.7), box, true, false, 0.2],
+		["beacon_between", Vector3(1.4, eye, 0.7), box, true, false, 1.2],
+		["beacon_torch", Vector3(1.7, eye, 1.1), box, true, true, 1.2],
+		["beacon_close", Vector3(2.3, eye - 0.05, 1.62), box + Vector3(0, 0.03, 0), true, true, 0.2],
+		["beacon_doorway", Vector3(0, eye, 2.75), Vector3(1.4, 1.4, -0.4), true, false, 0.2],
+		["beacon_from_dais", Vector3(0, eye + 0.15, -0.9), Vector3(1.2, 1.3, 2.4), true, false, 0.2],
+	]:
+		if shot[3] != abandoned: _abandon(shot[3])
+		torch.visible = shot[4]
+		_aim(camera, shot[1], shot[2])
+		beacon.elapsed = BeaconBox.TICK * 2.0 + shot[5]
+		_advance(0.0)
+		for i in 30: await get_tree().process_frame
+		await _save(shot[0])
+	# Walking in, then turning toward the ticking.
+	torch.visible = false
+	beacon.elapsed = 0.0
+	for frame in 90:
+		var time := frame * 0.075
+		var walk := smoothstep(0.0, 2.8, time)
+		var turn := smoothstep(2.6, 4.4, time)
+		var from := Vector3(0, eye, 2.75).lerp(Vector3(0.9, eye, 0.5), walk)
+		_aim(camera, from, from + Vector3.FORWARD.rotated(Vector3.UP, lerpf(-0.35, -PI + 0.75, turn)) * 2.0 - Vector3(0, 0.1 * turn, 0))
+		await _save("beacon_%03d" % frame)
+		_advance(0.075)
+	_abandon(false)
 
 
 func _capture_delivery(camera: Camera3D, eye: float) -> void:
