@@ -4,6 +4,11 @@ extends RefCounted
 
 const Furniture := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const CONTACT_GAP := 0.002
+## Loose items sit this far from the wall or furniture they were left against.
+const LEAN_GAP := Vector2(0.05, 0.22)
+const FLOOR_ATTEMPTS := 48
+## Upright hand items more slender than this lie on their side.
+const SLENDER := 1.8
 
 var inside: Node3D
 var rng: RandomNumberGenerator
@@ -28,9 +33,10 @@ func _init(interior: Node3D, positions: RandomNumberGenerator) -> void:
 
 func item_pose(index: int, item: Item, furniture_allowed: bool) -> Variant:
 	var room: PoiRoom = inside.rooms[index]
-	var bounds := item.get_placement_bounds()
+	var rest := resting_basis(item)
+	var bounds := Transform3D(rest, Vector3.ZERO) * item.get_placement_bounds()
 	# Keep the authored horizontal anchor and use collision for vertical contact.
-	var anchor := item.get_floor_placement_origin()
+	var anchor := rest * item.get_floor_placement_origin()
 	anchor.y = bounds.position.y
 	if furniture_allowed:
 		var slots := Furniture.loot_slots(room)
@@ -40,17 +46,101 @@ func item_pose(index: int, item: Item, furniture_allowed: bool) -> Variant:
 			var support := _support_height(surface.origin, slot.furniture)
 			if not is_finite(support): continue
 			surface.origin.y = support
-			var pose := _grounded_pose(surface, anchor)
-			var relative := surface.affine_inverse() * pose * bounds
-			var envelope := AABB(Vector3(-slot.max_size.x / 2, 0, -slot.max_size.z / 2), slot.max_size)
-			if not envelope.grow(0.001).encloses(relative): continue
+			var pose := _slot_pose(surface, slot.max_size, bounds, anchor)
+			if not pose.is_finite(): continue
 			var data := Furniture.data_for(slot.furniture)
 			var front := slot.furniture.global_basis * data.front
 			var approach := surface.origin + front * (data.bounds.size.z / 2 + 0.55)
 			approach.y = room.global_position.y
 			if _clear(pose, bounds) and can_approach(approach, 0.55):
-				return pose
-	return floor_pose(index, bounds, anchor, false)
+				return pose * Transform3D(rest, Vector3.ZERO)
+	var leaning: Variant = _leaning_pose(index, bounds, anchor)
+	if leaning == null: leaning = floor_pose(index, bounds, anchor, false)
+	return null if leaning == null else leaning * Transform3D(rest, Vector3.ZERO)
+
+
+## A flashlight or bottle-shaped tool left behind lies on its side.
+static func resting_basis(item: Item) -> Basis:
+	var size := item.get_placement_bounds().size
+	var large := item.definition.is_large if item.definition != null else item.is_large
+	if large or size.y < maxf(size.x, size.z) * SLENDER: return Basis.IDENTITY
+	return Basis(Vector3.BACK, PI / 2.0)
+
+
+## Turn and shift an item inside its slot, falling back to a square fit.
+func _slot_pose(surface: Transform3D, room_for: Vector3, bounds: AABB, anchor: Vector3) -> Transform3D:
+	for angle: float in [rng.randf_range(-PI, PI), rng.randf_range(-0.3, 0.3), 0.0, PI / 2.0]:
+		var turned := Transform3D(Basis(Vector3.UP, angle), Vector3.ZERO)
+		var box := turned * AABB(bounds.position - anchor, bounds.size)
+		var slack := room_for - box.size
+		if slack.x < 0.0 or slack.y < 0.0 or slack.z < 0.0: continue
+		var centre := box.get_center()
+		turned.origin = Vector3(rng.randf_range(-0.5, 0.5) * slack.x - centre.x, 0, rng.randf_range(-0.5, 0.5) * slack.z - centre.z)
+		return _grounded_pose(surface * turned, anchor)
+	return Transform3D(Basis.IDENTITY, Vector3.INF)
+
+
+## Leave floor items against a wall or beside furniture instead of in the open.
+func _leaning_pose(index: int, bounds: AABB, anchor: Vector3) -> Variant:
+	var room: PoiRoom = inside.rooms[index]
+	var geometry := Furniture.room_geometry(room)
+	var sockets: Array[Transform3D] = []
+	var openings: Array[float] = []
+	for door in geometry.doorways:
+		sockets.append(door.pose)
+		openings.append(door.opening.x)
+	var sides := _open_sides(room, geometry)
+	if sides.is_empty(): return null
+	for attempt in FLOOR_ATTEMPTS:
+		var side: Dictionary = sides[rng.randi_range(0, sides.size() - 1)]
+		var facing := Basis(Vector3.UP, rng.randf_range(-0.4, 0.4) + rng.randi_range(0, 3) * PI / 2.0)
+		var box := Transform3D(facing, Vector3.ZERO) * AABB(bounds.position - anchor, bounds.size)
+		var normal: Vector3 = side.normal
+		var reach := box.size[normal.abs().max_axis_index()] * 0.5 + rng.randf_range(LEAN_GAP.x, LEAN_GAP.y)
+		var local: Vector3 = side.from.lerp(side.to, rng.randf()) + normal * reach
+		local -= box.get_center().slide(Vector3.UP)
+		if not _clear_of_doors(local, sockets, openings): continue
+		var surface := room.global_transform * Transform3D(facing, local)
+		var support := _support_height(surface.origin)
+		if not is_finite(support): continue
+		surface.origin.y = support
+		var pose := _grounded_pose(surface, anchor)
+		if _clear(pose, bounds) and can_approach(surface.origin, 0.75): return pose
+	return null
+
+
+## Room-local edges along the inner wall faces and around standing furniture.
+func _open_sides(room: PoiRoom, geometry: Furniture.RoomGeometry) -> Array[Dictionary]:
+	var sides: Array[Dictionary] = []
+	var half := room.footprint * 0.5
+	for wall in geometry.walls:
+		if wall.position.y > geometry.floor_y + 0.1 or wall.end.y < 1.0: continue
+		for axis in [Vector3.AXIS_X, Vector3.AXIS_Z]:
+			var tangent := Vector3.AXIS_Z if axis == Vector3.AXIS_X else Vector3.AXIS_X
+			if wall.size[axis] >= wall.size[tangent]: continue
+			var normal := Vector3.ZERO
+			normal[axis] = -signf(wall.get_center()[axis])
+			_add_side(sides, wall, axis, tangent, normal)
+	for layer in [^"Furnishings"]:
+		for child: Node3D in room.get_node(layer).get_children():
+			var data := Furniture.data_for(child)
+			if data == null or not Furniture.requires_floor(data) or child.is_queued_for_deletion(): continue
+			var box := child.transform * data.bounds
+			for normal: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+				var axis := normal.abs().max_axis_index()
+				var edge := box.get_support(normal)[axis] * signf(normal[axis])
+				if edge > (half.x if axis == Vector3.AXIS_X else half.y) - 0.5: continue
+				_add_side(sides, box, axis, Vector3.AXIS_Z if axis == Vector3.AXIS_X else Vector3.AXIS_X, normal)
+	return sides
+
+
+static func _add_side(sides: Array[Dictionary], box: AABB, axis: int, tangent: int, normal: Vector3) -> void:
+	var from := Vector3.ZERO
+	from[axis] = box.end[axis] if normal[axis] > 0.0 else box.position[axis]
+	var to := from
+	from[tangent] = box.position[tangent]
+	to[tangent] = box.end[tangent]
+	sides.append({"from": from, "to": to, "normal": normal})
 
 
 func floor_pose(index: int, bounds: AABB, anchor: Vector3, hide_away: bool) -> Variant:
@@ -75,7 +165,8 @@ func can_approach(point: Vector3, lateral: float) -> bool:
 	var nearest := NavigationServer3D.map_get_closest_point(map, point)
 	if absf(nearest.y - point.y) > 0.65 or (nearest - point).slide(Vector3.UP).length() > lateral: return false
 	var path := NavigationServer3D.map_get_path(map, start, nearest, true)
-	return not path.is_empty() and path[-1].distance_to(nearest) <= 0.5
+	# A path to a closed-off pocket stops at the gap, so it must end on the point itself.
+	return not path.is_empty() and path[-1].distance_to(nearest) <= 0.1
 
 
 func _floor_points(index: int, room: PoiRoom, hide_away: bool) -> Array[Vector3]:

@@ -14,15 +14,8 @@
 
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/lamp.tres" id="lamp"]
 
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/bunk_bed_graybox.tscn" id="p_bunk_bed_graybox"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/locker_graybox.tscn" id="p_locker_graybox"]
-[ext_resource type="PackedScene" path="res://world/poi_kit/furniture/bunker/ration_stack.tscn" id="p_ration_stack"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/soot.tres" id="v_soot"]
 [ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/hazard.tres" id="v_hazard"]
-[ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/aggregate.tres" id="ab_aggregate"]
-[ext_resource type="Mesh" path="res://world/poi_kit/rooms/bunker/v2/visuals/chipped_wall.obj" id="ab_wall_mesh"]
-[ext_resource type="Mesh" path="res://world/poi_kit/rooms/bunker/v2/visuals/aggregate_chip.obj" id="ab_chip_mesh"]
-[ext_resource type="Material" path="res://world/poi_kit/materials/bunker/v2/damaged_concrete.tres" id="ab_damaged"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/conduit_run.res" id="conduit_run"]
 
@@ -36,7 +29,6 @@
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/drain_grate.res" id="drain_grate"]
 
-[ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/paint_flake.res" id="paint_flake"]
 
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/loose_ceiling_panel.res" id="loose_ceiling_panel"]
 
@@ -604,55 +596,6 @@ mesh = ExtResource("damp")
 position = Vector3(2.48, 0.012, 3.95)
 mesh = SubResource("v2_8")
 material_override = ExtResource("v_hazard")
-
-[node name="bunk_bed_graybox_0" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-2.31, 0, -2.85)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="bunk_bed_graybox_3" parent="Furnishings" instance=ExtResource("p_bunk_bed_graybox")]
-position = Vector3(-2.31, 0, 2.85)
-rotation = Vector3(0, 1.5708, 0)
-
-[node name="locker_graybox_1" parent="Furnishings" instance=ExtResource("p_locker_graybox")]
-position = Vector3(2.47, 0, 2.8)
-rotation = Vector3(0, -1.570796, 0)
-
-[node name="ration_stack_2" parent="Furnishings" instance=ExtResource("p_ration_stack")]
-position = Vector3(2.3, 0, -2.7)
-rotation = Vector3(0, 0, 0)
-
-[node name="BreakRecess" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.734, 1.25, 3.25)
-rotation = Vector3(0.168, 0, 0)
-scale = Vector3(1, 1, 1)
-mesh = ExtResource("ab_wall_mesh")
-material_override = ExtResource("ab_damaged")
-
-[node name="AggregateFacetA" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.715, 1.63, 2.94)
-rotation = Vector3(-0.2, 0, 0)
-scale = Vector3(1, 0.26, 0.31)
-mesh = ExtResource("ab_chip_mesh")
-material_override = ExtResource("ab_aggregate")
-
-[node name="AggregateFacetB" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.713, 0.94, 3.51)
-rotation = Vector3(0.24, 0, 0)
-scale = Vector3(1, 0.34, 0.2)
-mesh = ExtResource("ab_chip_mesh")
-material_override = ExtResource("ab_aggregate")
-
-[node name="AggregateFacetC" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.71, 1.31, 3.68)
-rotation = Vector3(-0.12, 0, 0)
-scale = Vector3(1, 0.19, 0.23)
-mesh = ExtResource("ab_chip_mesh")
-material_override = ExtResource("ab_aggregate")
-
-[node name="PaintFlake" type="MeshInstance3D" parent="Visuals"]
-position = Vector3(-2.753, 0.8, 2.82)
-rotation = Vector3(0.19, 0, 0)
-mesh = ExtResource("paint_flake")
 
 [node name="CeilingVoid" type="MeshInstance3D" parent="Visuals"]
 position = Vector3(-2.38, 3.586, 1.25)

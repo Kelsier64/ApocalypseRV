@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="PackedScene" path="res://assets/models/bunker_command_console/bunker_command_console.tscn" id="console"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/command_console_graybox.res" id="console_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_room_furniture/steel_chair.res" id="chair"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/steel_chair.res" id="chair_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 0
+bounds = AABB(-0.9, 0, -0.6651, 1.8, 1.2, 1.3303)
+front_clearance = 0.5
+row_spacing = 0.25
+
+[node name="console_station" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="console_0" parent="Visuals" instance=ExtResource("console")]
+position = Vector3(0, 0, -0.3051)
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, -0.3051)
+shape = ExtResource("console_shape")
+
+[node name="chair_1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.12, 0, 0.3749)
+rotation = Vector3(0, 2.8916, 0)
+mesh = ExtResource("chair")
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(-0.12, 0, 0.3749)
+rotation = Vector3(0, 2.8916, 0)
+shape = ExtResource("chair_shape")

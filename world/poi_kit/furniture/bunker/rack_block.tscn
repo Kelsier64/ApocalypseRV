@@ -1,0 +1,54 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/storeroom_rack.res" id="rack"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/wall_shelf.res" id="rack_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-1.206, 0, -0.587, 2.412, 1.895, 1.174)
+front_clearance = 0.7
+row_spacing = 0.3
+loot_slots = Array[AABB]([AABB(-1.115, 0.202, 0.085, 0.47, 0.5, 0.42), AABB(-0.565, 0.202, 0.085, 0.47, 0.5, 0.42), AABB(-1.115, 1.002, 0.085, 0.47, 0.5, 0.42), AABB(-0.565, 1.002, 0.085, 0.47, 0.5, 0.42), AABB(-1.115, 0.202, -0.505, 0.47, 0.5, 0.42), AABB(-0.565, 0.202, -0.505, 0.47, 0.5, 0.42), AABB(-1.115, 1.002, -0.505, 0.47, 0.5, 0.42), AABB(-0.565, 1.002, -0.505, 0.47, 0.5, 0.42), AABB(0.095, 0.202, 0.085, 0.47, 0.5, 0.42), AABB(0.645, 0.202, 0.085, 0.47, 0.5, 0.42), AABB(0.095, 1.002, 0.085, 0.47, 0.5, 0.42), AABB(0.645, 1.002, 0.085, 0.47, 0.5, 0.42), AABB(0.095, 0.202, -0.505, 0.47, 0.5, 0.42), AABB(0.645, 0.202, -0.505, 0.47, 0.5, 0.42), AABB(0.095, 1.002, -0.505, 0.47, 0.5, 0.42), AABB(0.645, 1.002, -0.505, 0.47, 0.5, 0.42)])
+
+[node name="rack_block" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="rack_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.605, 0, 0.295)
+mesh = ExtResource("rack")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.605, 0, 0.295)
+shape = ExtResource("rack_shape")
+
+[node name="rack_1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.605, 0, 0.295)
+mesh = ExtResource("rack")
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.605, 0, 0.295)
+shape = ExtResource("rack_shape")
+
+[node name="rack_2" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.605, 0, -0.295)
+rotation = Vector3(0, 3.1416, 0)
+mesh = ExtResource("rack")
+
+[node name="Collision_2" type="CollisionShape3D" parent="."]
+position = Vector3(-0.605, 0, -0.295)
+rotation = Vector3(0, 3.1416, 0)
+shape = ExtResource("rack_shape")
+
+[node name="rack_3" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.605, 0, -0.295)
+rotation = Vector3(0, 3.1416, 0)
+mesh = ExtResource("rack")
+
+[node name="Collision_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.605, 0, -0.295)
+rotation = Vector3(0, 3.1416, 0)
+shape = ExtResource("rack_shape")

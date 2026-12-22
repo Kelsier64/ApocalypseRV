@@ -543,11 +543,12 @@ def build(factory, size):
                                export_format="GLB",export_yup=True, export_animations=False)
 
 
-WORK.mkdir(exist_ok=True, parents=True)
-requested = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
-for factory,size in ((fan,(.72,.195,.72)),(speaker,(.42,.22,.25)),
-                     (terminal,(.51,.19,.39)),(pipe,(.54,.171,.2)),
-                     (generator,(1.12,.64,1.02)), (steam_pipe,(1.02,.37,.32)),
-                     (broken_cable,None), (hanging_wire,None), (collapse,None)):
-    if not requested or factory.__name__ in requested:
-        build(factory,size)
+if __name__ == "__main__":
+    WORK.mkdir(exist_ok=True, parents=True)
+    requested = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
+    for factory,size in ((fan,(.72,.195,.72)),(speaker,(.42,.22,.25)),
+                         (terminal,(.51,.19,.39)),(pipe,(.54,.171,.2)),
+                         (generator,(1.12,.64,1.02)), (steam_pipe,(1.02,.37,.32)),
+                         (broken_cable,None), (hanging_wire,None), (collapse,None)):
+        if not requested or factory.__name__ in requested:
+            build(factory,size)

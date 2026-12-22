@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_room_furniture/filter_skid.res" id="skid"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/filter_skid.res" id="skid_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-1.05, 0, -0.38, 2.1, 1.705, 0.76)
+front_clearance = 0.8
+row_spacing = 0.4
+
+[node name="filter_skid" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="skid_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0, -0.025)
+mesh = ExtResource("skid")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, -0.025)
+shape = ExtResource("skid_shape")

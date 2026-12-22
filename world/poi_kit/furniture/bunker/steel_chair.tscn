@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_room_furniture/steel_chair.res" id="chair"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/steel_chair.res" id="chair_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-0.223, 0, -0.2291, 0.446, 0.8416, 0.4581)
+front_clearance = 0.4
+row_spacing = 0.15
+
+[node name="steel_chair" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="chair_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0, 0.0219)
+mesh = ExtResource("chair")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, 0.0219)
+shape = ExtResource("chair_shape")

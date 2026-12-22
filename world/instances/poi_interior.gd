@@ -6,6 +6,7 @@ const WALL = preload("res://world/poi_kit/materials/bunker/concrete.tres")
 const DARK_ADAPTATION_PROFILE: DarkAdaptationProfile = preload("res://world/instances/interior_dark_adaptation.tres")
 const BUNKER_STAIR_ACCESS = preload("res://world/instances/bunker_stair_access.gd")
 const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility_placement.gd")
+const BUNKER_FINISH = preload("res://world/instances/bunker_room_finish.gd")
 const BUNKER_FURNITURE = preload("res://world/instances/bunker_room_furniture.gd")
 const ContentPlacement = preload("res://world/instances/interior_content_placement.gd")
 var profile_id: StringName = &"bunker"
@@ -66,6 +67,11 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	environment.name = "WorldEnvironment"
 	environment.environment = BunkerLighting.create_environment()
 	add_child(environment)
+	if profile_id == &"bunker":
+		var air := preload("res://world/instances/bunker_air.gd").new()
+		air.name = "Air"
+		air.environment = environment.environment
+		add_child(air)
 	var adaptation := NightVisionEffect.new()
 	adaptation.name = "DarkAdaptation"
 	adaptation.profile = DARK_ADAPTATION_PROFILE
@@ -95,13 +101,17 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		elif profile_id == &"megashelter": MegashelterInteriorLighting.apply(room, definition, str(data.id) in dark_rooms)
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
+			BUNKER_FINISH.apply(room, int(layout.seed), str(data.id))
+			BunkerLighting.vary(room, int(layout.seed), str(data.id))
 			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
-			BUNKER_FURNITURE.furnish(room, int(layout.seed), str(data.id))
-			facility_sources.append_array(BUNKER_FACILITY_PLACEMENT.furnish(room, int(layout.seed), str(data.id)))
 		for socket in room.get_node("DoorSockets").get_children():
 			if not InteriorLayout.used(layout, i, str(socket.socket_id)) and not InteriorLayout.collapsed(layout, i, str(socket.socket_id)):
 				_seal(room, socket)
 		if profile_id == &"megashelter": room.call("finish_sealed_sockets", data.connections)
+		if profile_id == &"bunker":
+			# Sealed doorways are plain wall by now, so furniture can stand against them.
+			BUNKER_FURNITURE.furnish(room, int(layout.seed), str(data.id))
+			facility_sources.append_array(BUNKER_FACILITY_PLACEMENT.furnish(room, int(layout.seed), str(data.id)))
 		if i % 4 == 3:
 			await get_tree().process_frame
 			if cancelled or Time.get_ticks_msec() - started > build_timeout_ms: return false
@@ -117,6 +127,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		preload("res://world/instances/bunker_hazard_placement.gd").furnish(self)
 		for room in rooms:
 			preload("res://world/instances/bunker_services.gd").furnish(room)
+			preload("res://world/instances/bunker_room_dressing.gd").furnish(room, int(layout.seed))
 	_add_exit()
 	var mesh := NavigationMesh.new()
 	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS

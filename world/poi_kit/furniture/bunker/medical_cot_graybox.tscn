@@ -19,6 +19,7 @@ type = 1
 bounds = AABB(-1.05, 0, -0.475, 2.1, 0.85, 0.95)
 front_clearance = 0.75
 row_spacing = 0.35
+loot_slots = Array[AABB]([AABB(0.4, 0.555, -0.2, 0.45, 0.35, 0.4)])
 
 [node name="medical_cot_graybox" type="StaticBody3D"]
 metadata/placement = SubResource("placement")

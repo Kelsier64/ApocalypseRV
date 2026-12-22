@@ -116,9 +116,23 @@ func _place_band(band: int, rooms: Array) -> void:
 		destinations.append(rooms[i])
 	while destinations.size() < budget:
 		destinations.append(rooms[destinations.size() % maxi(stash_count, 1)])
+	var rolled: Array[PackedScene] = []
+	for slot in budget: rolled.append(_rules.loot_tables[band].roll(_loot))
 	for slot in budget:
+		# Hand each destination the remaining item that suits its room best.
+		var best := 0
+		for i in rolled.size():
+			if _fit(rolled[i], destinations[slot]) > _fit(rolled[best], destinations[slot]): best = i
+		var scene: PackedScene = rolled.pop_at(best)
 		var order := _rotated(rooms, rooms.find(destinations[slot]))
-		_place_item(_rules.loot_tables[band].roll(_loot), _prefix + "band:%d:supply:%d" % [band, slot], order)
+		if _fit(scene, destinations[slot]) == 0:
+			var suited := order.filter(func(index: int) -> bool: return _fit(scene, index) > 0)
+			order = suited + order.filter(func(index: int) -> bool: return index not in suited)
+		_place_item(scene, _prefix + "band:%d:supply:%d" % [band, slot], order)
+
+
+func _fit(scene: PackedScene, index: int) -> int:
+	return _rules.room_fit(scene, _inside.rooms[index].room_id)
 
 
 ## The jackpot keeps its authored state (a full Large Capacity Battery); other loot is found used.

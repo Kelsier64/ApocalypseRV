@@ -10,7 +10,7 @@ type = 0
 bounds = AABB(-0.6005, 0, -0.2915, 1.201, 1.895, 0.583)
 front_clearance = 0.7
 row_spacing = 0.15
-loot_slots = Array[AABB]([AABB(-0.43, 0.202, -0.18, 0.34, 0.25, 0.36), AABB(0.09, 0.202, -0.18, 0.34, 0.25, 0.36), AABB(-0.43, 1.002, -0.18, 0.34, 0.25, 0.36), AABB(0.09, 1.002, -0.18, 0.34, 0.25, 0.36)])
+loot_slots = Array[AABB]([AABB(-0.51, 0.202, -0.2, 0.47, 0.5, 0.42), AABB(0.04, 0.202, -0.2, 0.47, 0.5, 0.42), AABB(-0.51, 1.002, -0.2, 0.47, 0.5, 0.42), AABB(0.04, 1.002, -0.2, 0.47, 0.5, 0.42)])
 
 [node name="wall_shelf" type="StaticBody3D"]
 metadata/placement = SubResource("placement")

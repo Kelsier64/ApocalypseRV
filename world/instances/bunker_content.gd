@@ -1,7 +1,7 @@
 extends RefCounted
 class_name BunkerContent
 ## Persistent content state and Raker tuning for an isolated bunker.
-const VERSION := 4
+const VERSION := 5
 const BEHAVIOR: BunkerEncounterRules = preload("res://world/instances/catalog/bunker/behavior.tres")
 
 

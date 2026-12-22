@@ -4,6 +4,8 @@ extends Resource
 @export_range(0, 1) var steam_chance: float
 @export_range(0, 1) var water_chance: float
 @export_range(0, 1) var wire_chance: float
+## Chance that steam or water claims floor held by optional furniture.
+@export_range(0, 1) var clearing_chance := 0.2
 @export var bypass_width: float
 @export_group("Steam")
 @export var steam_period: float
