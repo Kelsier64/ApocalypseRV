@@ -50,6 +50,7 @@
     "file": "File", "quota": "Quota", "item": "Item", "more": "More", "required": "Required", "refused": "Refused",
     "restored": "Restored", "online": "Online", "hours": "Hours", "warning": "Warning", "overdue": "Overdue", "strike": "Strike",
     "level": "Level", "record": "Record", "corrected": "Corrected",
+    "reprint": "Reprint", "incomplete": "Incomplete", "denied": "Denied",
     "battery": "Battery", "gasoline": "Gasoline", "engine": "Engine", "kit": "Kit", "flashlight": "Flashlight",
     "flare": "Flare", "pistol": "Pistol", "ammunition": "Ammunition", "bandage": "Bandage", "duct": "Duct", "tape": "Tape",
     "tire": "Tire", "patch": "Patch",

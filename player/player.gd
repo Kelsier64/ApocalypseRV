@@ -1612,7 +1612,7 @@ func _begin_death_physics() -> void:
 	if _death_corpse_released: ragdoll_control.release_body_for_recycling()
 
 func _respawn():
-	if not is_player_dead or recovery.awaiting_print(): return
+	if not is_player_dead or recovery.awaiting_print() or recovery.condemned: return
 	if ragdoll_control.active:
 		var standing: Vector3 = ragdoll_control.recovery_position()
 		if not standing.is_finite(): return

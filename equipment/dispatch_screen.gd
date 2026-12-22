@@ -21,7 +21,7 @@ var current_user: Node3D
 var powered := false
 var clock := 0.0
 ## What the tube shows. rows hold code, bearing and frequency.
-var page := {"quota": "--", "strike": 0, "rows": []}
+var page := {"quota": "--", "strike": false, "rows": []}
 var _drawn := ""
 var _next := 0.0
 
@@ -87,17 +87,17 @@ func _read_network() -> void:
 	if network == null: network = DispatchNetwork.find(self)
 	if network == null or network.dispatch == null: return
 	var quota := network.dispatch.quota
-	page = {"quota": network.quota_text(), "strike": quota.strike_level if quota.phase == DispatchQuota.Phase.STRIKE else 0,
+	page = {"quota": network.countdown() if quota.under_strike() else network.quota_text(), "strike": quota.under_strike(),
 		"rows": network.list.map(func(row: Dictionary) -> Array:
 			return [row.code, RelayDispatch.Bearing.keys()[row.bearing], DispatchNetwork.megahertz(row.frequency)])}
 
 
 func _draw() -> void:
 	var beat := int(clock / STRIKE_BEAT) % (STRIKE_SWAPS + STRIKE_HOLD)
-	var alarm: bool = page.strike > 0 and beat < STRIKE_SWAPS
+	var alarm: bool = page.strike and beat < STRIKE_SWAPS
 	var inverse := beat % 2 == 0
 	var wanted := "%s %s %s" % [alarm, inverse if alarm else "", page]
-	tube.lamp(inverse or page.strike == 0)
+	tube.lamp(inverse or not page.strike)
 	if wanted == _drawn: return
 	_drawn = wanted
 	if alarm: _draw_alarm(inverse)
@@ -108,7 +108,7 @@ func _draw_alarm(inverse: bool) -> void:
 	var ink := DispatchTube.BACK if inverse else DispatchTube.INK
 	tube.clear(DispatchTube.INK if inverse else DispatchTube.BACK)
 	tube.text("STRIKE", Vector2(28, 70), 158, ink)
-	tube.text("LEVEL %d" % page.strike, Vector2(28, 262), 110, ink)
+	tube.text(page.quota, Vector2(28, 262), 110, ink)
 
 
 ## Where to go, never what to bring: a station may ask for more than a line can hold.
@@ -116,7 +116,7 @@ func _draw_stations() -> void:
 	tube.clear()
 	tube.bar(Rect2(0, 0, 640, 96), DispatchTube.INK)
 	tube.text("STRIKE" if page.strike else "QUOTA", Vector2(28, 4), 64, DispatchTube.BACK)
-	tube.text("LEVEL %d" % page.strike if page.strike else page.quota, Vector2(28, 4), 64, DispatchTube.BACK, true)
+	tube.text(page.quota, Vector2(28, 4), 64, DispatchTube.BACK, true)
 	if page.rows.is_empty(): tube.text("NO STATIONS", Vector2(28, 220), 80, DispatchTube.DIM)
 	for i in page.rows.size():
 		var top: int = 100 + i * 124

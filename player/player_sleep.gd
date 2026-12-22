@@ -31,6 +31,7 @@ func active() -> bool:
 	return is_instance_valid(_layer)
 
 func begin(player: Node3D, target: Bed) -> String:
+	if rest_until(player) <= 0.0: return "Quota overdue. No rest until a delivery is made"
 	if player.is_gameplay_input_blocked() or player.get_player_mode() != player.PlayerMode.NORMAL or player.locomotion_state != player.LocomotionState.NORMAL:
 		return "Bed unavailable"
 	if player.is_crawling() or player.is_crouching() or player.inventory.is_holding_large_item() or not player.is_on_floor():
@@ -60,9 +61,10 @@ func begin(player: Node3D, target: Bed) -> String:
 
 func request_skip(hours: int) -> void:
 	if not active() or _skip_end > 0.0 or not _clock_running() or hours not in HOURS: return
-	_skip_span = hours * 3600.0
-	_skip_end = clock.elapsed_seconds + _skip_span
-	_skip_rate = maxf(0.0, _skip_span / SKIP_DURATION - clock.game_seconds_per_real_second())
+	_skip_rate = maxf(0.0, hours * 3600.0 / SKIP_DURATION - clock.game_seconds_per_real_second())
+	# The supervisor wakes its unit at the deadline.
+	_skip_end = minf(clock.elapsed_seconds + hours * 3600.0, rest_until(bed.occupant))
+	_skip_span = maxf(1.0, _skip_end - clock.elapsed_seconds)
 	_status.text = "Sleeping…"
 	_progress.value = 0.0
 	_progress.show()
@@ -88,6 +90,7 @@ func advance(player: Node3D, delta: float) -> float:
 			exit = _find_exit(player, frame, nearby, [player.get_rid()])
 		_stand_up(player, exit if exit.is_finite() else player.global_position)
 		return delta
+	if rest_until(player) <= 0.0: request_wake()
 	if _wake_requested:
 		_wake_requested = false
 		var exit := _bed_exit(player, false)
@@ -114,6 +117,11 @@ func advance(player: Node3D, delta: float) -> float:
 		_options.show()
 		_progress.hide()
 	return delta + seconds / clock.game_seconds_per_real_second()
+
+## Game time the network lets its unit sleep to, or 0 once the quota is overdue.
+static func rest_until(player: Node) -> float:
+	var network := DispatchNetwork.find(player)
+	return network.rest_until() if network != null else INF
 
 func recover_amount(delta: float) -> float:
 	# Fall back to the standard day length when resting in a clockless scene.

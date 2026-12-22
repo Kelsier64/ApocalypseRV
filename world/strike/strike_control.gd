@@ -1,0 +1,410 @@
+class_name StrikeControl
+extends Node
+## The strike on an overdue quota: the siren of the body's own link, the rounds it stops for, and the
+## final round that ends the run. DispatchNetwork owns one and keeps the countdown; this node owns
+## everything heard, seen and harmed. Times here are real seconds.
+
+enum Stage { OFF, SIREN, INCOMING, REPRINT }
+const SIREN := preload("res://assets/audio/strike/siren.wav")
+const TONE := preload("res://assets/audio/strike/tone.wav")
+const INCOMING := preload("res://assets/audio/strike/incoming.wav")
+const THUD := preload("res://assets/audio/strike/thud.wav")
+const NEAR := preload("res://assets/audio/attenuation/strike.tres")
+const CLOUD := preload("res://enemies/barrel_explosion_effect.gd")
+const LOUD_DB := -17.0
+const BACKGROUND_DB := -27.0
+const LOUD_SECONDS := 7.0 ## The siren starts loud, then settles behind the game.
+const RESUME := 1.4 ## Silence after a hit.
+const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
+const COVER := 1.5 ## Metres above the head that count as a roof.
+const LOW := 0.9 ## Anything lower is ground, such as a paved yard.
+const PIERCE := 0.9 ## A direct hit bursts this far under the vehicle's roof.
+const KEEP := 420.0 ## Craters farther from the player are forgotten.
+const SECOND_HIT := 0.3 ## Share of the reprint left when the second final round arrives.
+const DENIED_AFTER := 3.0 ## Seconds without a working print before the run is closed.
+const PATIENCE := 45.0
+
+var network: DispatchNetwork
+var stage := Stage.OFF
+var final := false ## The round on its way is the final one.
+var flight := 0.0 ## Seconds until the round on its way hits.
+var target := Vector2.ZERO
+var rounds: Array[StrikeImpact] = []
+var ending: StrikeEnding
+var rng := RandomNumberGenerator.new()
+var _next := 0.0 ## Seconds until the next hit.
+var _grace := 0.0
+var _open := 0.0
+var _beat := 0.0
+var _heard := 0.0
+var _waited := 0.0
+var _toned := false
+var _dud := false
+var _round: StrikeImpact
+var _siren := AudioStreamPlayer.new()
+var _thud := AudioStreamPlayer.new()
+var _incoming := AudioStreamPlayer3D.new()
+
+
+func _init() -> void:
+	name = "StrikeControl"
+	rng.randomize()
+
+
+func _ready() -> void:
+	_siren.bus = &"Self"
+	_thud.bus = &"Effects"
+	_thud.stream = THUD
+	_incoming.stream = INCOMING
+	NEAR.apply(_incoming)
+	for player: Node in [_siren, _thud, _incoming]: add_child(player)
+
+
+func _process(delta: float) -> void:
+	for item in rounds: item.advance(delta)
+	var quota := network.dispatch.quota if network.dispatch != null else null
+	var player := _player()
+	if quota == null or not quota.under_strike() or player == null:
+		if stage != Stage.OFF: stand_down()
+		return
+	if is_instance_valid(ending): return
+	var dead: bool = player.is_player_dead
+	_grace = DispatchNetwork.rules().reprint_grace if dead else maxf(0.0, _grace - delta)
+	if stage == Stage.OFF:
+		stage = Stage.SIREN
+		_next = DispatchNetwork.rules().first_round
+		_beat = 0.0
+		_heard = 0.0
+	match stage:
+		Stage.SIREN: _sound_siren(delta, quota, player, dead)
+		Stage.INCOMING: _fly(delta, quota, player)
+		Stage.REPRINT: _watch_reprint(delta, player)
+
+
+## A delivery or a corrected record calls everything off, also the round in the air.
+func stand_down() -> void:
+	stage = Stage.OFF
+	final = false
+	_siren.stop()
+	_incoming.stop()
+	if is_instance_valid(_round):
+		rounds.erase(_round)
+		_round.queue_free()
+	_round = null
+
+
+## 0 at the authorization, 1 at the final strike.
+func progress() -> float:
+	return clampf(1.0 - network.strike_seconds() / maxf(network.strike_length(), 0.001), 0.0, 1.0)
+
+
+func _along(pair: Vector2) -> float:
+	return lerpf(pair.x, pair.y, progress())
+
+
+func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, dead: bool) -> void:
+	_heard += delta
+	_beat -= delta
+	if dead: _siren.stop() # The link is in the body.
+	elif _beat <= 0.0:
+		_beat = _along(DispatchNetwork.rules().strike_beat)
+		_siren.stream = SIREN
+		_siren.volume_db = lerpf(LOUD_DB, BACKGROUND_DB, smoothstep(LOUD_SECONDS * 0.6, LOUD_SECONDS, _heard))
+		_siren.play()
+	if quota.phase == DispatchQuota.Phase.FINAL:
+		if dead:
+			_close_unit(player)
+			return
+		_open = _open + delta if exposed(player) else 0.0
+		if _open >= OUTDOORS: launch(player, true)
+		return
+	_next -= delta
+	var lead := _along(DispatchNetwork.rules().strike_lead)
+	if dead or _grace > 0.0: _next = maxf(_next, lead)
+	elif _next <= lead and network.strike_seconds() > lead: launch(player, false)
+
+
+## The siren falls silent and a round is on its way.
+func launch(player: CharacterBody3D, last: bool) -> void:
+	var rules := DispatchNetwork.rules()
+	stage = Stage.INCOMING
+	final = last
+	_open = 0.0
+	_siren.stop()
+	flight = rules.final_lead if last else _along(rules.strike_lead)
+	var origin := position_of(player)
+	if last:
+		target = Vector2(origin.x, origin.z)
+		return
+	target = aim(origin, _travel(player), flight, _along(rules.strike_error))
+	_dud = rng.randf() < rules.dud_share
+	_round = _prepare(target, _dud, flight)
+
+
+## Where a round is laid: ahead of a moving player, off by up to `error`.
+func aim(origin: Vector3, velocity: Vector3, lead: float, error: float) -> Vector2:
+	var ahead := origin + velocity * lead
+	return Vector2(ahead.x, ahead.z) + Vector2.from_angle(rng.randf() * TAU) * error * sqrt(rng.randf())
+
+
+func _fly(delta: float, quota: DispatchQuota, player: CharacterBody3D) -> void:
+	flight -= delta
+	if final:
+		var here := position_of(player)
+		target = Vector2(here.x, here.z)
+	_sound_incoming(player)
+	if final and _round == null and flight <= StrikeImpact.SEEN: _round = _prepare(target, false, maxf(flight, 0.0))
+	if flight <= 0.0: _land(quota, player)
+
+
+func _sound_incoming(player: CharacterBody3D) -> void:
+	var lead := DispatchNetwork.rules().final_lead if final else _along(DispatchNetwork.rules().strike_lead)
+	if flight > lead - DispatchNetwork.rules().strike_quiet or flight <= 0.0: return
+	if indoors(player) != null:
+		_incoming.stop()
+		return
+	var height: float = _ground(target.x, target.y)[0]
+	_incoming.global_position = Vector3(target.x, height + 2.0 + 14.0 * flight, target.y)
+	_incoming.bus = get_node("/root/Sfx").bus_at(_incoming.global_position, player.get_world_3d())
+	if not _incoming.playing: _incoming.play(maxf(0.0, INCOMING.get_length() - flight))
+
+
+func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
+	_incoming.stop()
+	stage = Stage.SIREN
+	_beat = RESUME
+	_next = _along(DispatchNetwork.rules().strike_interval)
+	var item := _round
+	_round = null
+	var middle: Vector3 = Vector3(target.x, _ground(target.x, target.y)[0], target.y) if final else item.crater.global_position
+	var above := _in_the_way(middle)
+	var rv: Node3D = above.get("rv")
+	if item.dud and (not above.is_empty() or _crowded(middle, player)):
+		# A dud is a solid obstacle, so it never stands inside something.
+		rounds.erase(item)
+		item.queue_free()
+		item = _prepare(target, false, 0.0)
+	var origin := middle + Vector3.UP * 0.6
+	if not above.is_empty():
+		item.strike_above(above.point)
+		origin = above.point + (Vector3.DOWN * PIERCE if rv != null else Vector3.UP * 0.3)
+	item.advance(0.001)
+	if not item.dud: _harm(item, origin, rv, player)
+	_feel(origin, item.dud, player)
+	if not final: return
+	final = false
+	if not exposed(player) and not player.is_player_dead: return # They reached cover; the next one waits for them.
+	_close_unit(player)
+
+
+## The network has written the unit off. Whatever still runs is only the reprint procedure.
+func _close_unit(player: CharacterBody3D) -> void:
+	player.recovery.condemned = true
+	network.dispatch.quota.lose()
+	player.kill()
+	_siren.stop()
+	stage = Stage.REPRINT
+	_waited = 0.0
+	_toned = false
+
+
+func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
+	_waited += delta
+	var recovery: Node = player.recovery
+	if not player.is_player_dead: # The print finished in the same moment.
+		_finish("incomplete")
+		return
+	if not recovery.attempted and _waited < PATIENCE: return
+	var left: float = recovery.print_left()
+	if left < 0.0 or recovery.stalled:
+		_open += delta
+		if _open >= DENIED_AFTER: _finish("denied")
+		return
+	_open = 0.0
+	if not _toned and (left <= recovery.print_length() * SECOND_HIT + TONE.get_length() or _waited > PATIENCE):
+		_toned = true
+		flight = TONE.get_length()
+		_siren.stream = TONE
+		_siren.volume_db = LOUD_DB + 5.0
+		_siren.play()
+	if not _toned: return
+	flight -= delta
+	if flight <= 0.0: _finish("incomplete")
+
+
+func _finish(outcome: String) -> void:
+	_siren.stop()
+	ending = StrikeEnding.new()
+	ending.lines = PackedStringArray(["unit kilo %s ." % SupervisorVoice.digits(DispatchNetwork.unit), "reprint %s ." % outcome])
+	get_tree().root.add_child(ending)
+
+
+func _prepare(at: Vector2, dud: bool, lead: float) -> StrikeImpact:
+	var item := StrikeImpact.new()
+	add_child(item)
+	var field := network.field()
+	var height: float = _ground(at.x, at.y)[0]
+	var apron := _apron(Vector3(at.x, height, at.y))
+	var paved := apron > 0.02 or field != null and OpenRoad.contact(field.road_query(at.x, at.y), height) == OpenRoad.Contact.ASPHALT
+	var level := func(x: float, z: float) -> Array:
+		var ground := _ground(x, z)
+		return [ground[0] + apron, ground[1]]
+	item.setup(rng.randi() & 0x7fffffff, at, paved, dud, level, lead)
+	rounds.append(item)
+	var here := position_of(_player())
+	for old: StrikeImpact in rounds.duplicate():
+		if old == item or old.crater.global_position.distance_to(here) < KEEP: continue
+		rounds.erase(old)
+		old.queue_free()
+	return item
+
+
+## [height, normal] of the ground as built, or as planned where nothing is loaded.
+func _ground(x: float, z: float) -> Array:
+	var generator := network.get_parent().get_node_or_null("WorldGenerator")
+	if generator != null:
+		for entry: Dictionary in generator.active_chunks:
+			var grid: TerrainGrid = entry.node.grid if is_instance_valid(entry.node) else null
+			if grid != null and grid.probe(x, z): return [grid.height, grid.normal]
+	var field := network.field()
+	return [field.height_at(x, z) if field != null else 0.0, Vector3.UP]
+
+
+## Height of a paved yard over the terrain below it.
+func _apron(ground: Vector3) -> float:
+	var world := _outdoors()
+	if world == null: return 0.0
+	var query := PhysicsRayQueryParameters3D.create(ground + Vector3.UP * LOW, ground, 1, _actors())
+	var hit := world.direct_space_state.intersect_ray(query)
+	return hit.position.y - ground.y if not hit.is_empty() and hit.collider is StaticBody3D and hit.normal.y > 0.9 else 0.0
+
+
+## The roof, bridge or vehicle a round meets before the ground: {point, rv}, or empty.
+func _in_the_way(ground: Vector3) -> Dictionary:
+	var world := _outdoors()
+	if world == null: return {}
+	var query := PhysicsRayQueryParameters3D.create(ground + Vector3.UP * 160.0, ground + Vector3.UP * 0.4, 1, _actors())
+	var hit := world.direct_space_state.intersect_ray(query)
+	if hit.is_empty() or hit.position.y - ground.y < LOW: return {}
+	return {"point": hit.position, "rv": RVConnection.resolve(hit.collider)}
+
+
+func _actors() -> Array[RID]:
+	var result: Array[RID] = []
+	for group in [Groups.PLAYER, Groups.MONSTERS]:
+		for node in get_tree().get_nodes_in_group(group):
+			if node is CollisionObject3D: result.append(node.get_rid())
+	return result
+
+
+func _crowded(at: Vector3, player: CharacterBody3D) -> bool:
+	if position_of(player).distance_to(at) < 3.0: return true
+	return get_tree().get_nodes_in_group(Groups.CHASSIS).any(func(rv: Node3D) -> bool: return rv.global_position.distance_to(at) < 7.0)
+
+
+func _harm(source: Node3D, origin: Vector3, rv: Node3D, player: CharacterBody3D) -> void:
+	var rules := DispatchNetwork.rules()
+	var before: float = player.current_player_health
+	BarrelExplosion.damage(source, origin, rv, rules.blast())
+	# The hull shields nobody aboard once a round has come through its roof.
+	if rv != null and player.current_player_health == before and WorldEntities.same_world(source, player) and _aboard(player, rv):
+		var amount := BarrelExplosion.falloff(origin.distance_to(player.global_position), rules.player_full_damage_radius, rules.blast_radius, rules.player_damage)
+		player.apply_explosion_hit(amount, 0, (player.global_position - origin).normalized() * 4.0)
+	for chassis in get_tree().get_nodes_in_group(Groups.CHASSIS):
+		if not chassis is Chassis or not WorldEntities.same_world(source, chassis): continue
+		for device: Node in chassis.get_equipment():
+			if not device is Item: continue
+			var amount := BarrelExplosion.falloff(origin.distance_to(device.global_position), rules.shell_full_damage_radius, rules.blast_radius, rules.equipment_damage)
+			if amount <= 0.0 or not (chassis == rv or _in_sight(source, origin, device)): continue
+			if device is CraftingStation or device is DispatchScreen: amount = minf(amount, device.current_health - 1.0)
+			device.take_damage(amount)
+	for monster in get_tree().get_nodes_in_group(Groups.MONSTERS):
+		if not monster is Node3D or not monster.has_method("take_damage") or not WorldEntities.same_world(source, monster): continue
+		var amount := BarrelExplosion.falloff(origin.distance_to(monster.global_position), rules.player_full_damage_radius, rules.blast_radius, rules.monster_damage)
+		if amount > 0.0 and _in_sight(source, origin, monster): monster.take_damage(amount)
+
+
+func _in_sight(source: Node3D, origin: Vector3, node: Node3D) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(origin, node.global_position + node.global_basis.y * 0.2, 1, _actors())
+	var hit := source.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.is_empty() or hit.collider == node or node.is_ancestor_of(hit.collider)
+
+
+func _aboard(player: CharacterBody3D, rv: Node3D) -> bool:
+	if is_instance_valid(player.seated_in) and RVConnection.resolve(player.seated_in) == rv: return true
+	var audio := rv.get_node_or_null("Audio")
+	return audio != null and audio.contains_cabin_point(player.global_position + Vector3.UP * 0.5)
+
+
+## Indoors a hit is a dull thud and dust off the ceiling.
+func _feel(origin: Vector3, dud: bool, player: CharacterBody3D) -> void:
+	if indoors(player) == null: return
+	var near := 1.0 - clampf(position_of(player).distance_to(origin) / 90.0, 0.0, 1.0)
+	_thud.volume_db = lerpf(-26.0, -9.0, near) - (12.0 if dud else 0.0)
+	_thud.play()
+	if dud: return
+	var head := player.global_position + Vector3.UP * 0.5
+	var query := PhysicsRayQueryParameters3D.create(head, head + Vector3.UP * 9.0, 1, [player.get_rid()])
+	var ceiling := player.get_world_3d().direct_space_state.intersect_ray(query)
+	if ceiling.is_empty(): return
+	var dust := CPUParticles3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.16, 0.16)
+	dust.mesh = quad
+	dust.material_override = CLOUD._cloud_material(Color("8b8576"), 0.5)
+	dust.material_override.set_shader_parameter("heat", 0.0)
+	dust.emitting = false
+	dust.one_shot = true
+	dust.explosiveness = 0.7
+	dust.amount = 60
+	dust.lifetime = 3.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(2.6, 0.02, 2.6)
+	dust.direction = Vector3.DOWN
+	dust.spread = 12.0
+	dust.initial_velocity_max = 0.5
+	dust.gravity = Vector3(0, -1.5, 0)
+	dust.scale_amount_min = 0.4
+	dust.scale_amount_max = 1.6
+	dust.color_ramp = CLOUD._alpha([0.0, 0.55, 0.35, 0.0])
+	dust.finished.connect(dust.queue_free)
+	player.get_parent().add_child(dust)
+	dust.global_position = ceiling.position - Vector3.UP * 0.05
+	dust.emitting = true
+
+
+func _player() -> CharacterBody3D:
+	return get_tree().get_first_node_in_group(Groups.PLAYER) as CharacterBody3D
+
+
+func _outdoors() -> World3D:
+	var world := network.get_parent() as Node3D
+	return world.get_world_3d() if world != null else null
+
+
+## The manager whose interior holds the player, or null in the open world.
+static func indoors(player: Node) -> PoiInstanceManager:
+	return player.get_viewport().get_parent() as PoiInstanceManager
+
+
+## The player's place outdoors; inside a building, where they went in.
+static func position_of(player: Node3D) -> Vector3:
+	var manager := indoors(player)
+	return manager.stream_anchor if manager != null else player.global_position
+
+
+## In the open or in a vehicle, where the final round can reach the player.
+func exposed(player: CharacterBody3D) -> bool:
+	if indoors(player) != null: return false
+	var head := player.global_position + Vector3.UP * 0.6
+	var query := PhysicsRayQueryParameters3D.create(head + Vector3.UP * COVER, head + Vector3.UP * 160.0, 1, _actors())
+	query.hit_from_inside = true
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.is_empty() or RVConnection.resolve(hit.collider) != null
+
+
+func _travel(player: CharacterBody3D) -> Vector3:
+	if indoors(player) != null: return Vector3.ZERO
+	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
+		if rv is Chassis and _aboard(player, rv): return Vector3(rv.linear_velocity.x, 0, rv.linear_velocity.z)
+	return Vector3.ZERO

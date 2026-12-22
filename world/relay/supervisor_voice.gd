@@ -69,7 +69,7 @@ static func demand(item: String, count: int) -> String:
 static func quota(network: DispatchNetwork) -> String:
 	if network.dispatch == null: return "end of message ."
 	var state := network.dispatch.quota
-	if state.phase == DispatchQuota.Phase.STRIKE: return "strike authorized . level %s ." % digits(state.strike_level)
+	if state.under_strike(): return "strike authorized ."
 	if state.phase == DispatchQuota.Phase.WARNING: return "warning . quota overdue ."
 	var hours := ceili(state.remaining(network.now()) / DispatchProfile.HOUR)
 	return "quota %s days %s hours ." % [digits(hours / 24), digits(hours % 24)]

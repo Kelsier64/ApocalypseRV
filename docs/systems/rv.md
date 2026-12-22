@@ -200,7 +200,7 @@ Side door boarding ladders and interior roof ladders are movable equipment (hold
 
 ### Beds
 
-The starting RV has a pre-installed bed on the left rear side. Existing saves can be made by consuming 6 Metal Parts on the crafting table. Time syncs with weather and hunger, and time is frozen during the tutorial phase, allowing players to lie down first, with the time sync option appearing only after leaving the tutorial area.
+The starting RV has a pre-installed bed on the left rear side. Existing saves can be made by consuming 6 Metal Parts on the crafting table. Time syncs with weather and hunger, and time is frozen during the tutorial phase, allowing players to lie down first, with the time sync option appearing only after leaving the tutorial area. An [overdue quota](dispatch.md#overdue-strike) wakes the sleeper and keeps beds closed until a delivery.
 
 ### Vehicle weight, shell, and driver operation
 

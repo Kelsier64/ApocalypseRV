@@ -17,6 +17,8 @@ var exterior_shade: ColorRect
 var exterior_status: Label
 var interior: PoiInstanceManager
 var attempted := false
+## The final strike has closed this unit: it prints for nothing and never revives beside its remains.
+var condemned := false
 var elapsed := 0.0
 var _death_fade_seconds := DEATH_FADE_SECONDS
 var shade: ColorRect
@@ -82,6 +84,16 @@ func try_queue() -> void:
 
 func awaiting_print() -> bool:
 	return not job_id.is_empty()
+
+## Seconds left on this death's print, its full length while it waits in line, or -1 without one.
+func print_left() -> float:
+	if not awaiting_print() or not is_instance_valid(station): return -1.0
+	for index in station.jobs.size():
+		if station.jobs[index].id == job_id: return station.jobs[index].remaining if index == 0 else print_length()
+	return -1.0
+
+func print_length() -> float:
+	return RecipeCatalog.find(RECIPE).duration
 
 func _physics_process(delta: float) -> void:
 	elapsed += delta
@@ -150,7 +162,7 @@ func _update_watch() -> void:
 	var reason := station.work_blockage if station.can_operate() else "Workstation unavailable"
 	stalled = not reason.is_empty()
 	if stalled:
-		status.text = reason + "   ·   [E] Revive near remains"
+		status.text = reason if condemned else reason + "   ·   [E] Revive near remains"
 	elif index > 0:
 		status.text = "Body queued   ·   %d ahead" % index
 	else:
@@ -162,7 +174,7 @@ func _update_watch() -> void:
 	_set_shade(maxf(1.0 - smoothstep(0.0, .45, elapsed), closing))
 
 func _input(event: InputEvent) -> void:
-	if phase == Phase.WATCHING and stalled and event.is_action_pressed("interact"):
+	if phase == Phase.WATCHING and stalled and not condemned and event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
 		_abandon_print()
 

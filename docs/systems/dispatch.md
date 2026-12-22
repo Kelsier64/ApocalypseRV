@@ -1,6 +1,6 @@
 # Dispatch
 
-The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. Stations on the air can be heard from the survey tablet, and the supervisor breaks into the cab speaker with urgent messages. An overdue quota already warns and shows `STRIKE`, but nothing falls yet, and rewards do not exist either.
+The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. Stations on the air can be heard from the survey tablet, and the supervisor breaks into the cab speaker with urgent messages. An overdue quota ends in a strike on the player and, at the end of its countdown, in game over. Rewards do not exist yet.
 
 ## Features
 
@@ -8,7 +8,7 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 |---|---|---|
 | Tuning | Quota length, warning and strike timing, distance bands, item counts, rewards, online and stale shares, supply whitelist, list size and radius | [DispatchProfile](../../core/dispatch/dispatch_profile.gd), [dispatch_profile.tres](../../core/dispatch/dispatch_profile.tres) |
 | Station demand | One station's state (online or abandoned, stale), band, reward, listed supply and count | [RelayDemand](../../core/dispatch/relay_demand.gd) |
-| Quota | Countdown, warning, strike levels, deliveries, stale reveals and death | [DispatchQuota](../../core/dispatch/dispatch_quota.gd) |
+| Quota | Countdown, warning, strike, final strike, deliveries and stale reveals | [DispatchQuota](../../core/dispatch/dispatch_quota.gd) |
 | Supervisor list | Nearest stations that still take a delivery, with a rough bearing | [RelayDispatch](../../core/dispatch/relay_dispatch.gd) |
 | World adapter | Relay records, the opening point and the tutorial relay from a `WorldField` | [RelayDirectory](../../world/terrain/relay_directory.gd) |
 | World network | Surveys the relays around the RV on a worker thread, owns the quota and the list, records deliveries, tells buildings their state and code, and sends HUD notices | [DispatchNetwork](../../world/relay/dispatch_network.gd), a child of `MainWorld` |
@@ -18,18 +18,21 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Voice | Joins bank words into the lines the terminal and the RV screen speak | [SupervisorVoice](../../world/relay/supervisor_voice.gd) |
 | RV dispatch screen | Craftable device, preinstalled on the left window post of both RV presets | [DispatchScreen](../../equipment/dispatch_screen.gd), [full page](../../equipment/dispatch_screen_ui.gd) |
 | Cab alerts | Attention tone and message on the [cab speaker](rv.md#onboard-dispatch-speaker) for new demands, a quota about to run out, an overdue quota and a strike | [DispatchSpeaker](../../equipment/dispatch_speaker.gd) |
+| Strike | Siren, aiming, rounds, damage, the final strike and what protects from it | [StrikeControl](../../world/strike/strike_control.gd), a child of `DispatchNetwork` |
+| Strike picture | One round: its fall, burst, crater, debris or dud | [StrikeImpact](../../world/strike/strike_impact.gd), [StrikeCrater](../../world/strike/strike_crater.gd) |
+| Game over | Black screen with the supervisor's record, then the next unit in a new world | [StrikeEnding](../../world/strike/strike_ending.gd) |
 | Station radio | The programme of a station on the air, played by the [survey tablet](items.md#survey-tablet) | [SurveyMonitor](../../props/survey_monitor.gd) |
 | Outside | Warning lamps and speaking horns on the roof and the station code on the wall | [AntennaTower](../../world/relay/antenna_tower.gd), [StationCode](../../world/relay/station_code.gd) |
 
-Automated tests: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd) covers the rules, [relay_station_contracts.gd](../../tests/support/relay_station_contracts.gd) (run by `test_poi_transition_persistence`) the rooms and deliveries, [test_dispatch_speaker.gd](../../tests/test_dispatch_speaker.gd) the RV screen and the alerts, and [test_open_world.gd](../../tests/test_open_world.gd) station reception. Walk the whole loop in the [relay run playground](../../tests/playgrounds/relay_run_playground.tscn).
+Automated tests: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd) covers the rules, [test_strike.gd](../../tests/test_strike.gd) the strike and both endings, [relay_station_contracts.gd](../../tests/support/relay_station_contracts.gd) (run by `test_poi_transition_persistence`) the rooms and deliveries, [test_dispatch_speaker.gd](../../tests/test_dispatch_speaker.gd) the RV screen and the alerts, and [test_open_world.gd](../../tests/test_open_world.gd) station reception. Walk the whole loop in the [relay run playground](../../tests/playgrounds/relay_run_playground.tscn).
 
 ## Rules and values
 
 Values live in `dispatch_profile.tres`; the script defaults hold the same numbers.
 
 - The quota lasts `quota_days` game days. It starts counting once the RV is farther than `leave_radius` from the opening or from the station it last supplied.
-- At the deadline the quota enters a warning for `warning_hours`, then strike level 1. The level rises every `strike_interval_hours` up to `max_strike_level`. A completed delivery at any station clears it.
-- Time keeps running through sleep and death. Death lowers an active strike by one level, never below 1, and restarts the escalation interval.
+- At the deadline the quota enters a warning for `warning_hours`, then a strike for `strike_hours`, then the [final strike](#overdue-strike). A completed delivery at any station clears all of it.
+- Time keeps running through sleep and death.
 - Each station accepts one delivery. Online stations ask for one whitelisted supply (`demand_recipes`, limited to recipes the player knows) in a count from 1 to the band's `band_counts` entry. Abandoned stations take one item from `power_items` in their battery socket.
 - Bands follow the straight distance from the opening, split at `band_edges`. Each band sets the count limit and the reward kind in `band_rewards`.
 - `online_share` of stations are online. `stale_share` of abandoned stations are listed with a supply until the player reveals them; the first reveal adds `stale_extension_hours` to a running quota and calls off a strike if the new deadline is still ahead.
@@ -44,6 +47,21 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - Routine broadcasts name only stations on the list and give the supervisor's record of them, which can be stale.
 - A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats the [station ident](../../assets/audio/dispatch_speaker/README.md), its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
 - The voice needs the antenna's sector on the station and exact tuning, and fades into static with reception quality. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
+
+### Overdue strike
+
+The profile's `Strike` group holds the numbers. A pair runs from the authorization to the final strike.
+
+- The siren comes from the body's own link, so it is heard everywhere, louder for the first seconds. Its beat quickens with the countdown. It falls silent before every hit, stays silent for `strike_quiet`, and then the round itself can be heard from the direction it will land.
+- The place is fixed when the siren stops: the player's position, led by the vehicle's velocity when aboard, off by up to `strike_error`. Running or braking afterwards avoids it.
+- A round bursts on whatever it meets first. On an RV it comes through the roof and also reaches the people inside; under any other roof the player is shielded. It damages the hull, engine, equipment and monsters too. The crafting station and the dispatch screen always keep at least 1 health.
+- About `dud_share` of the rounds are duds: a solid obstacle in the road. Craters and debris have no collision. All of them are forgotten `KEEP` metres away.
+- Indoors nothing can hit the player. A hit is a thud with dust off the ceiling, and the countdown runs on.
+- No round is sent while a body is printing or for `reprint_grace` after it wakes. The siren is silent while the player is dead.
+- The warning wakes a sleeping player, and beds refuse until a delivery. A sleep skip stops at the deadline.
+- The dispatch screen counts down to the final strike. The HUD notices repeat it at 1 minute and 30 seconds.
+- **Final strike.** At zero the next round waits until the player has been in the open or in a vehicle for a moment, then follows them. A delivery still cancels it before it lands. The unit is then written off: the reprint is ordered as usual, and at about 70% a long tone announces the second round, which cuts picture and sound. If no body can be printed, the run ends after the first round. If the player is already dead at zero, the first round is skipped.
+- The record reads `Reprint incomplete.` or `Reprint denied.` The starter RV has no crafting station, so an early loss is always denied. The next unit starts from the opening shelter with a new seed and the next unit number on the HUD.
 
 ### Relay stations in play
 
@@ -60,7 +78,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 
 ## Device models
 
-The strike models are still shown only in the playground. View every model in the [dispatch network playground](../../tests/playgrounds/dispatch_network_playground.tscn). Sources and build commands are in [art_source/dispatch_network](../../art_source/dispatch_network/README.md).
+View every model in the [dispatch network playground](../../tests/playgrounds/dispatch_network_playground.tscn). Sources and build commands are in [art_source/dispatch_network](../../art_source/dispatch_network/README.md).
 
 | Model | Size and mounting | Nodes the game drives |
 |---|---|---|
@@ -79,7 +97,7 @@ The strike models are still shown only in the playground. View every model in th
 - The picture is a `SubViewport` shown through [crt_glass.gdshader](../../assets/models/dispatch_network/crt_glass.gdshader) on `Screen`.
 - At the default 540-line 3D resolution the screen reads clearly from about 1.6 m with 80 px type on a 640 × 480 page. 56 px type is only reliable at about 1 m.
 - Approved dispatch screen page: an inverse bar with the quota time left, then three rows of station code, bearing and frequency. Demands stay off the tube.
-- Approved strike picture: the whole tube flashes inverse three times, 0.4 s inverse and 0.4 s normal, with `STRIKE` and the level. The list then holds for the same 2.4 s. The lamp blinks on the same beat throughout. [DispatchScreen](../../equipment/dispatch_screen.gd) holds the beat.
+- Approved strike picture: the whole tube flashes inverse three times, 0.4 s inverse and 0.4 s normal, with `STRIKE` and the time left until the final strike. The list then holds for the same 2.4 s. The lamp blinks on the same beat throughout. [DispatchScreen](../../equipment/dispatch_screen.gd) holds the beat.
 - Approved terminal page: an inverse bar with the station code and state, the demand with counts, and the quota at the bottom. While the supervisor speaks, the whole page changes to the current phrase in 80 px type over a moving voice trace, and the lamp blinks every 0.4 s.
 - [monitor_bank.gdshader](../../assets/models/dispatch_network/monitor_bank.gdshader) draws all small tubes without viewports: flat lines, one heartbeat (`yours`, tube 16, right of the terminal), or the voice from 24 `levels`. `lit` wakes them in order with the player's tube last; `dead` and `missing` are bit masks. [lamp_bank.gdshader](../../assets/models/dispatch_network/lamp_bank.gdshader) blinks the lamps; stopping its `clock` freezes every relay. [MachineWall](../../world/relay/machine_wall.gd) shows how to drive both and where the colliders go.
 - [floor_wear.gdshader](../../assets/models/dispatch_network/floor_wear.gdshader) wears the paint off along up to eight points on a flat mesh just above the floor, with optional foot hollows.
@@ -91,14 +109,19 @@ The strike models are still shown only in the playground. View every model in th
 - Approved beacon: a tick every 1.5 s, on which the wheel jumps one of its 12 positions and the lamp flashes for about 0.2 s and fades. Position 6 has no notch, so every twelfth tick has no flash. The `OmniLight3D` in the lamp casts shadows, so the cage throws its bars on the wall; `Lamp` and `Window` must not cast any. A small pilot light behind the window shows the wheel on each flash, and the filament keeps a faint glow. It runs while the station is dead and stops where it stands when the wake-up finishes. [BeaconBox](../../world/relay/beacon_box.gd) holds the values.
 - Approved warning lamps: all three breathe together, 4 s from one full glow to the next, down to 14%, and are off in a dead station. [warning_glow.gdshader](../../assets/models/dispatch_network/warning_glow.gdshader) draws the halo without fog and keeps a minimum size on screen, so the lamps show before the building does. They still disappear with the unloaded chunk.
 - [AntennaTower](../../world/relay/antenna_tower.gd) holds the lamp values and `spot(plan)`, which places the tower on the tallest roof, clear of roof plant, parapets and taller wings. On seeds 1 to 1000 it always finds a place, 50 of them on a lower roof because the tallest has no room.
-- Approved strike: the round shows for its last 0.42 s at 330 m/s as a dark shape with a faint 24 m blur. A blast leaves a ring 0.27 m high around a hole 3.9 m wide, soot out to 7.5 m and pieces out to 12 m. A dud leaves a ring 0.3 times that size, shudders for half a second and smokes. [StrikeImpact](../../tests/playgrounds/support/strike_impact.gd) holds the values and borrows the oil barrel's fire effect.
-- [StrikeCrater](../../tests/playgrounds/support/strike_crater.gd) builds the ground from a seed over any `ground(x, z)` query, such as the chunk's `TerrainGrid`. [crater.gdshader](../../assets/models/dispatch_network/crater.gdshader) follows the view ray into a bowl 0.75 m deep, so the terrain and its collision stay as they are; anything standing in the hole appears to float. Only a dud has a collider.
+- Approved strike: the round shows for its last 0.42 s at 330 m/s as a dark shape with a faint 24 m blur. A blast leaves a ring 0.27 m high around a hole 3.9 m wide, soot out to 7.5 m and pieces out to 12 m. A dud leaves a ring 0.3 times that size, shudders for half a second and smokes. [StrikeImpact](../../world/strike/strike_impact.gd) holds the values and borrows the oil barrel's fire effect with [its own sounds](../../assets/audio/strike/README.md).
+- [StrikeCrater](../../world/strike/strike_crater.gd) builds the ground from a seed over any `ground(x, z)` query, such as the chunk's `TerrainGrid`. [crater.gdshader](../../assets/models/dispatch_network/crater.gdshader) follows the view ray into a bowl 0.75 m deep, so the terrain and its collision stay as they are; anything standing in the hole appears to float. Only a dud has a collider.
 - Approved delivery: about 3 s of travel, 1 s of silence, then the door's gap glows dark red for 0.9 s and fades. Put its `OmniLight3D` just behind the leaf's face, without specular or shadows, so it lights the floor and the tube but not the front of the door.
 
 ## Implementation contracts
 
 - Demands are pure functions of the world seed, the station id, the distance from the opening and the known recipes (`RelayDemand.random_for`, versioned by `RelayDemand.VERSION`). They are rebuilt, not saved. `RelayDispatch.set_known_recipes` drops cached demands.
 - `DispatchQuota` reads only the times and points it is given, in `WorldClock.elapsed_seconds` and world XZ. It announces changes through `phase_changed` and `delivered`.
+- `DispatchNetwork` converts the quota's game time to real seconds (`strike_seconds`, `strike_length`); `StrikeControl` works in real seconds and reads the countdown from there. It owns the round in the air, so `stand_down` removes it.
+- `StrikeControl` treats a player inside a `PoiInstanceManager` as indoors and uses the manager's `stream_anchor` as their place outdoors.
+- `BodyRecovery.condemned` marks a unit the network has written off. It never revives, neither by a finished print nor on the spot.
+- Rounds share `BarrelExplosion.damage` with the oil barrel. `DispatchProfile.blast()` supplies the numbers.
+- `StrikeEnding` lives under the tree root, pauses the tree and stays black until the reloaded scene's `wait_for_play` returns.
 - Bearings treat -Z as north, matching `RegionPlanner` keys.
 - Every whitelisted supply has a recipe made only of scavengeable materials, and a power item can always be crafted. The test also walks six greedy deliveries on several seeds and checks that the list never empties.
 - Where no `DispatchNetwork` is in the tree, a station counts as online and asks for nothing, so interiors can be shown and tested alone.
@@ -108,4 +131,4 @@ The strike models are still shown only in the playground. View every model in th
 - `SupervisorVoice.ident(pitch)` compensates for the tablet's lower playback speed, so the ident sounds the same everywhere.
 - `StationCode` cuts its characters from [station_stencil.png](../../assets/materials/dispatch_network/station_stencil.png); its `GLYPHS` must match the order in [station_code.py](../../art_source/dispatch_network/station_code.py).
 - Every item a station can ask for, and every line the supervisor speaks, needs its words in the [word bank](../../scripts/audio/dispatch_voice/words.json).
-- Dispatch state is not part of the F6 checkpoint. A load starts a new quota, per the [save freeze](saves.md#freeze-policy).
+- Dispatch state is not part of the F6 checkpoint. A load starts a new quota, also during a strike, per the [save freeze](saves.md#freeze-policy).

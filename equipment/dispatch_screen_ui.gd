@@ -62,9 +62,8 @@ func _process(_delta: float) -> void:
 
 
 func refresh() -> void:
-	var strike: int = screen.page.strike
-	_title.text = "STRIKE AUTHORIZED" if strike else "DELIVERY QUOTA"
-	_quota.text = "LEVEL %d" % strike if strike else screen.page.quota
+	_title.text = "STRIKE AUTHORIZED" if screen.page.strike else "DELIVERY QUOTA"
+	_quota.text = screen.page.quota
 	var stations := entries()
 	if str(stations) == _shown: return
 	_shown = str(stations)

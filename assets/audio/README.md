@@ -30,7 +30,7 @@ Audio is prepared offline. The game selects takes, blends loops and joins record
 | Player, items, UI and short accents | [Movement and actions](actions/README.md), [floor materials](player/README.md) |
 | Vehicle and devices | [RV](rv/README.md), [fabricator](fabricator/README.md), [scrapper](scrapper/README.md) |
 | Broadcasts | [Receiver](dispatch_speaker/README.md), [word bank](dispatch_voice/README.md), [operator lines](actions/README.md#original-sounds) |
-| World | [Ambience](ambience/README.md), [weather and thunder](weather/README.md), [bunker hazards and generator](bunker_hazards/README.md), [dispatch room](dispatch_room/README.md) |
+| World | [Ambience](ambience/README.md), [weather and thunder](weather/README.md), [bunker hazards and generator](bunker_hazards/README.md), [dispatch room](dispatch_room/README.md), [strike](strike/README.md) |
 | Encounters | [Common movement](monsters/README.md), [apparitions](apparitions/README.md), [Raker](raker/README.md), [Barrel Man](barrel_man/README.md), [Slender Speaker](slender_speaker/README.md) |
 | Impacts | [Other recorded effects](pistol/README.md), [cue renderer](../../art_source/audio/make_cues.py) |
 

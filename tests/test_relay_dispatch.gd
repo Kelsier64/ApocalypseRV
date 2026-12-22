@@ -99,8 +99,8 @@ func _quota_timeline() -> void:
 	var hour := DispatchProfile.HOUR
 	var start := Vector2.ZERO
 	var quota := DispatchQuota.new(PROFILE, start)
-	var phases: Array = []
-	quota.phase_changed.connect(func(phase: int, level: int) -> void: phases.append([phase, level]))
+	var phases: Array[int] = []
+	quota.phase_changed.connect(func(phase: int) -> void: phases.append(phase))
 	quota.update(1000.0, start + Vector2(PROFILE.leave_radius * 0.5, 0))
 	check(quota.phase == DispatchQuota.Phase.WAITING, "The countdown waits near the start point")
 	check(quota.remaining(5000.0) == PROFILE.quota_seconds(), "A waiting quota shows its full length")
@@ -116,24 +116,25 @@ func _quota_timeline() -> void:
 	quota.update(authorized - 1.0, Vector2.ZERO)
 	check(quota.phase == DispatchQuota.Phase.WARNING, "The warning lasts its grace period")
 	quota.update(authorized, Vector2.ZERO)
-	check(quota.phase == DispatchQuota.Phase.STRIKE and quota.strike_level == 1, "The supervisor authorizes a strike")
-	var interval := PROFILE.strike_interval_hours * hour
-	quota.update(authorized + interval * 1.5, Vector2.ZERO)
-	check(quota.strike_level == 2, "Strikes escalate each interval")
-	quota.on_death(authorized + interval * 1.5)
-	check(quota.strike_level == 1, "Death drops the strike one level")
-	quota.on_death(authorized + interval * 1.6)
-	check(quota.strike_level == 1 and quota.phase == DispatchQuota.Phase.STRIKE, "Death never cancels the strike")
-	quota.update(authorized + interval * 2.0, Vector2.ZERO)
-	check(quota.strike_level == 1, "Death restarts the escalation interval")
-	quota.update(authorized + interval * 1000.0, Vector2.ZERO)
-	check(quota.strike_level == PROFILE.max_strike_level, "Strikes stop escalating at the maximum level")
+	check(quota.phase == DispatchQuota.Phase.STRIKE and quota.under_strike(), "The supervisor authorizes a strike")
+	check(is_equal_approx(quota.final_at() - authorized, PROFILE.strike_hours * hour), "One countdown runs to the final strike")
+	quota.update(quota.final_at() - 1.0, Vector2.ZERO)
+	check(quota.phase == DispatchQuota.Phase.STRIKE, "The strike lasts its whole countdown")
+	quota.update(quota.final_at(), Vector2.ZERO)
+	check(quota.phase == DispatchQuota.Phase.FINAL, "The countdown ends in the final strike")
 	var skipped := DispatchQuota.new(PROFILE, start)
+	var passed: Array[int] = []
+	skipped.phase_changed.connect(func(phase: int) -> void: passed.append(phase))
 	skipped.update(0.0, start + Vector2(PROFILE.leave_radius + 1.0, 0))
-	skipped.update(skipped.deadline + PROFILE.warning_hours * hour + interval * 2.5, Vector2.ZERO)
-	check(skipped.phase == DispatchQuota.Phase.STRIKE and skipped.strike_level == mini(3, PROFILE.max_strike_level),
-		"A long sleep passes through every stage it skipped")
-	check(phases.size() >= 4 and phases[0][0] == DispatchQuota.Phase.ON_TIME, "Phase changes are announced")
+	skipped.update(skipped.final_at() + hour, Vector2.ZERO)
+	check(passed == phases and passed.size() == 4, "A long gap announces every stage it skipped")
+	var online := _station(1, true)
+	for i in online.count: skipped.offer(online, online.item, Vector2(3000, 0))
+	check(skipped.phase == DispatchQuota.Phase.WAITING, "A delivery calls off even the final strike before it lands")
+	var other := _station(4, true)
+	quota.lose()
+	quota.update(quota.final_at() + hour, Vector2(9000, 0))
+	check(not quota.offer(other, other.item, Vector2.ZERO) and quota.phase == DispatchQuota.Phase.LOST, "Nothing calls off a strike that has landed")
 
 func _station(index: int, online: bool, stale := false) -> RelayDemand:
 	for i in 500:
@@ -167,7 +168,7 @@ func _deliveries() -> void:
 	check(running.reveal(stale, overdue), "Arriving at a stale station reveals it")
 	check(is_equal_approx(running.deadline, before + PROFILE.stale_extension_hours * DispatchProfile.HOUR), "Revealing extends the quota")
 	if PROFILE.stale_extension_hours * DispatchProfile.HOUR > overdue - before:
-		check(running.phase == DispatchQuota.Phase.ON_TIME and running.strike_level == 0, "An extension past now calls off the strike")
+		check(running.phase == DispatchQuota.Phase.ON_TIME and not running.under_strike(), "An extension past now calls off the strike")
 	check(not running.reveal(stale, overdue), "A stale station extends the quota only once")
 	check(not running.reveal(online, overdue), "Only stale stations extend the quota")
 

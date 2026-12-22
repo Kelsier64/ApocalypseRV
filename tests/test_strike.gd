@@ -1,0 +1,280 @@
+extends SceneTree
+## The overdue strike around a real player and RV on flat ground: siren, rounds, protections, sleep and both endings.
+
+var failures: Array[String] = []
+var world: Node3D
+var player: CharacterBody3D
+var rv: Chassis
+var clock: WorldClock
+var network: DispatchNetwork
+var strikes: StrikeControl
+var quota: DispatchQuota
+var rules: DispatchProfile
+var recipe := RecipeCatalog.find("printed_player")
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func check(ok: bool, message: String) -> void:
+	if not ok: failures.append(message)
+
+
+func frames(count: int) -> void:
+	for i in count: await physics_frame
+
+
+func until(condition: Callable, seconds: float) -> bool:
+	for i in ceili(seconds * Engine.physics_ticks_per_second):
+		if condition.call(): return true
+		await physics_frame
+	return condition.call()
+
+
+func _run() -> void:
+	rules = DispatchNetwork.rules()
+	await _build()
+	_aiming()
+	await _rounds()
+	await _called_off()
+	await _shelter()
+	await _reprint_guard()
+	await _direct_hits()
+	await _sleep()
+	await _final_denied()
+	await _tear_down()
+	await _build()
+	await _final_incomplete()
+	await _tear_down()
+	for message in failures: push_error(message)
+	if failures.is_empty(): print("PASS: strike siren, rounds, protections, sleep and endings")
+	quit(0 if failures.is_empty() else 1)
+
+
+func _build() -> void:
+	world = Node3D.new()
+	root.add_child(world)
+	current_scene = world
+	world.set_meta("entity_domain", true)
+	var floor_body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = WorldBoundaryShape3D.new()
+	floor_body.add_child(shape)
+	world.add_child(floor_body)
+	clock = WorldClock.new()
+	clock.name = "WorldClock"
+	world.add_child(clock)
+	var shell := preload("res://rv/new_rv.tscn").instantiate()
+	world.add_child(shell)
+	rv = shell.get_node("Chassis")
+	rv.freeze = true
+	rv.set_physics_process(false)
+	player = preload("res://player/player.tscn").instantiate()
+	player.position = Vector3(60, 1, 0)
+	world.add_child(player)
+	network = DispatchNetwork.new()
+	network.name = "DispatchNetwork"
+	world.add_child(network)
+	strikes = network.strikes
+	strikes.rng.seed = 5
+	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, rules, RelayDirectory.known_recipes(), "")
+	quota = network.dispatch.quota
+	quota.phase_changed.connect(network._phase_changed)
+	quota.update(network.now(), Vector2(rules.leave_radius + 1.0, 0))
+	await frames(10)
+
+
+func _tear_down() -> void:
+	paused = false
+	if is_instance_valid(strikes.ending): strikes.ending.free()
+	current_scene = null
+	world.free()
+	await process_frame
+
+
+## Sets the countdown to this many real seconds before the final strike.
+func _countdown(seconds: float) -> void:
+	quota.deadline = network.now() + seconds * clock.game_seconds_per_real_second() - (rules.strike_hours + rules.warning_hours) * DispatchProfile.HOUR
+	quota._set_phase(DispatchQuota.Phase.ON_TIME)
+	quota.update(network.now(), Vector2.ZERO)
+
+
+func _call_off() -> void:
+	quota.deadline = network.now() + rules.quota_seconds()
+	quota._set_phase(DispatchQuota.Phase.ON_TIME)
+
+
+func _aiming() -> void:
+	var still := true
+	var led := true
+	for i in 200:
+		still = still and strikes.aim(Vector3(5, 0, 7), Vector3.ZERO, 8.0, rules.strike_error.x).distance_to(Vector2(5, 7)) <= rules.strike_error.x + 0.001
+		led = led and strikes.aim(Vector3.ZERO, Vector3(20, 0, 0), 8.0, rules.strike_error.y).distance_to(Vector2(160, 0)) <= rules.strike_error.y + 0.001
+	check(still, "A round lands within its error of a player standing still")
+	check(led, "A round is laid ahead of a driving player")
+	check(rules.strike_lead.x > rules.strike_lead.y and rules.strike_error.x > rules.strike_error.y and rules.strike_interval.x > rules.strike_interval.y and rules.strike_beat.x > rules.strike_beat.y,
+		"The strike closes in towards its end")
+
+
+func _rounds() -> void:
+	check(strikes.stage == StrikeControl.Stage.OFF and not strikes._siren.playing, "A running quota is silent")
+	_countdown(network.strike_length())
+	check(quota.phase == DispatchQuota.Phase.STRIKE and network.countdown() == "03:00", "The strike starts with its whole countdown: %s" % network.countdown())
+	await frames(3)
+	check(strikes.stage == StrikeControl.Stage.SIREN and strikes._siren.playing, "The siren starts with the strike")
+	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.INCOMING, rules.first_round), "The first round comes on time")
+	check(not strikes._siren.playing and not strikes._incoming.playing, "The siren stops and nothing is heard yet")
+	var aimed := strikes.target
+	var item := strikes._round
+	player.position = Vector3(110, 1, 0)
+	check(await until(func() -> bool: return strikes._incoming.playing, rules.strike_lead.x), "The round can be heard before it lands")
+	check(strikes.stage == StrikeControl.Stage.INCOMING and strikes.target == aimed, "The place is fixed once the siren stops")
+	check(absf(StrikeControl.INCOMING.get_length() - strikes._incoming.get_playback_position() - strikes.flight) < 0.4, "Its sound ends on the hit")
+	var health: float = player.current_player_health
+	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, rules.strike_lead.x), "The round lands")
+	check(item._hit and item.crater.visible and player.current_player_health == health, "It leaves a crater and spares a player who ran")
+	check(await until(func() -> bool: return strikes._siren.playing, StrikeControl.RESUME + 0.5), "The siren resumes after the hit")
+
+
+func _called_off() -> void:
+	strikes.launch(player, false)
+	var flying := strikes.rounds.size()
+	var need: RelayDemand
+	for i in 200:
+		need = RelayDemand.create(42, "region:1,%d:slot:relay" % i, 0.0, network.dispatch.known_recipes, rules)
+		if not need.needs_power(): break
+	for i in need.needed_count(): quota.offer(need, need.item, Vector2.ZERO)
+	await frames(2)
+	check(quota.phase == DispatchQuota.Phase.WAITING and strikes.stage == StrikeControl.Stage.OFF, "A delivery calls the strike off")
+	check(strikes.rounds.size() == flying - 1 and not strikes._siren.playing and not strikes._incoming.playing, "Also the round in the air")
+	quota.update(network.now(), Vector2(rules.leave_radius + 1.0, 0))
+
+
+func _shelter() -> void:
+	player.position = Vector3(60, 1, 0)
+	var roof := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(12, 0.4, 12)
+	roof.add_child(shape)
+	roof.position = Vector3(60, 5, 0)
+	world.add_child(roof)
+	await frames(2)
+	check(not strikes.exposed(player), "A roof is cover")
+	_countdown(0.0)
+	await frames(ceili((StrikeControl.OUTDOORS + 1.0) * 60))
+	check(quota.phase == DispatchQuota.Phase.FINAL and strikes.stage == StrikeControl.Stage.SIREN, "The final strike waits for the player to come out")
+	_call_off()
+	await frames(2)
+	_countdown(60.0)
+	await frames(2)
+	strikes.launch(player, false)
+	strikes.target = Vector2(60, 0)
+	strikes.rounds.erase(strikes._round)
+	strikes._round.free()
+	strikes._round = strikes._prepare(strikes.target, true, strikes.flight)
+	strikes.flight = 0.0
+	await frames(2)
+	var landed: StrikeImpact = strikes.rounds.back()
+	check(landed.bare and not landed.dud and landed._target.y > 5.0, "A round over a roof bursts on it")
+	check(player.current_player_health == player.max_player_health, "The roof shields the player")
+	roof.queue_free()
+	_call_off()
+	await frames(2)
+	check(strikes.exposed(player), "Open sky is no cover")
+
+
+func _reprint_guard() -> void:
+	_countdown(network.strike_length() * 0.6)
+	await frames(2)
+	strikes._next = 0.1
+	player.kill()
+	await frames(60)
+	check(player.is_player_dead and strikes.stage == StrikeControl.Stage.SIREN and not strikes._siren.playing, "Nothing falls on a dead player and the link is silent")
+	check(await until(func() -> bool: return not player.is_player_dead, 6.0), "The player revives during the strike")
+	var left := network.strike_seconds()
+	check(left < network.strike_length() * 0.6 - 2.0 and quota.phase == DispatchQuota.Phase.STRIKE, "The countdown runs on through death")
+	await frames(ceili((rules.reprint_grace - 1.0) * 60))
+	check(strikes.stage == StrikeControl.Stage.SIREN, "Nothing falls just after waking")
+	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.INCOMING, 3.0), "The strike goes on after the grace")
+	_call_off()
+	await frames(2)
+
+
+func _direct_hits() -> void:
+	var station: CraftingStation = rv.get_node("CraftingStation")
+	var screen: DispatchScreen = rv.get_node("DispatchScreen")
+	var roof: RVStructurePanel = rv.get_node("RoofMiddle")
+	var above := strikes._in_the_way(Vector3(roof.global_position.x, 0, roof.global_position.z))
+	check(above.get("rv") == rv, "A round over the RV meets its roof")
+	if above.is_empty(): return
+	var origin: Vector3 = above.point + Vector3.DOWN * StrikeControl.PIERCE
+	var whole := roof.current_health
+	for hit in 4:
+		var source := Node3D.new()
+		world.add_child(source)
+		strikes._harm(source, origin, rv, player)
+		source.free()
+		if hit == 0: check(roof.current_health < whole and not roof.is_destroyed and rv.get_engine().health > 0.0, "One hit wrecks but does not destroy a sound hull")
+	await frames(2)
+	check(is_instance_valid(station) and not station.is_destroyed and station.current_health >= 1.0, "The fabricator survives every ordinary round")
+	check(is_instance_valid(screen) and not screen.is_destroyed and screen.current_health >= 1.0, "So does the dispatch screen")
+
+
+func _sleep() -> void:
+	var bed := preload("res://equipment/bed.tscn").instantiate() as Bed
+	bed.is_fixed = true
+	bed.freeze = true
+	bed.position = Vector3(61, 0, 0)
+	player.position = Vector3(60, 1, 0)
+	world.add_child(bed)
+	await frames(60)
+	quota.deadline = network.now() + 0.5 * DispatchProfile.HOUR
+	check(player.begin_rest(bed).is_empty(), "The player may sleep before the deadline")
+	if player.sleep.active():
+		player.sleep.request_skip(6)
+		await until(func() -> bool: return network.now() >= quota.deadline, 5.0)
+		check(network.now() - quota.deadline < 0.1 * DispatchProfile.HOUR, "Sleep never runs past the deadline")
+		quota.update(network.now(), Vector2.ZERO)
+		await frames(6)
+		check(quota.phase == DispatchQuota.Phase.WARNING and not player.sleep.active(), "The warning wakes the player")
+	check(not player.begin_rest(bed).is_empty() and not player.sleep.active(), "No rest while the quota is overdue")
+	bed.queue_free()
+	_call_off()
+	await frames(2)
+
+
+func _final_denied() -> void:
+	player.position = Vector3(60, 1, 0)
+	rv.inventory.clear()
+	_countdown(0.0)
+	check(await until(func() -> bool: return strikes.final, StrikeControl.OUTDOORS + 1.0), "The final round is sent")
+	player.position = Vector3(75, 1, 5)
+	check(await until(func() -> bool: return player.is_player_dead, rules.final_lead + 1.0), "It follows the player")
+	check(strikes.target.distance_to(Vector2(player.position.x, player.position.z)) < 1.0, "It lands where they are")
+	check(quota.phase == DispatchQuota.Phase.LOST, "The unit is written off")
+	check(await until(func() -> bool: return is_instance_valid(strikes.ending), 12.0), "Without a print the run ends")
+	if not is_instance_valid(strikes.ending): return
+	check(player.is_player_dead and paused and strikes.ending.text == "Unit Kilo %d. Reprint denied." % DispatchNetwork.unit, "The record says so: %s" % strikes.ending.text)
+
+
+func _final_incomplete() -> void:
+	var station: CraftingStation = rv.get_node("CraftingStation")
+	rv.inventory.clear()
+	rv.current_power = rv.max_power
+	rv.deposit_materials(recipe.costs)
+	player.position = Vector3(60, 1, 0)
+	_countdown(0.0)
+	check(await until(func() -> bool: return player.is_player_dead, StrikeControl.OUTDOORS + rules.final_lead + 1.0), "The final round kills")
+	check(await until(func() -> bool: return player.recovery.awaiting_print(), 3.0), "The supervisor still approves the reprint")
+	rv.set_physics_process(true)
+	var started := Engine.get_physics_frames()
+	while not is_instance_valid(strikes.ending) and Engine.get_physics_frames() - started < recipe.duration * 1.5 * 60:
+		if station.jobs.size() > 0 and station.jobs[0].remaining == recipe.duration: station.step_work(1.0 / 60.0)
+		await physics_frame
+	check(is_instance_valid(strikes.ending) and player.is_player_dead, "The second round arrives before the body is finished")
+	if not is_instance_valid(strikes.ending): return
+	check(absf(player.recovery.print_left() / recipe.duration - StrikeControl.SECOND_HIT) < 0.06, "It hits at about 70%% of the print: %.2f left" % (player.recovery.print_left() / recipe.duration))
+	check(player.health_bar != null and DispatchNetwork.unit == 47, "The first unit of a session is 47")
+	check(strikes.ending.text == "Unit Kilo %d. Reprint incomplete." % DispatchNetwork.unit, "The record says so: %s" % strikes.ending.text)

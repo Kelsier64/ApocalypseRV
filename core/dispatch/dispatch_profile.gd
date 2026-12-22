@@ -10,8 +10,8 @@ const DAY := 86400.0
 ## The countdown starts once the RV is this far from the last delivery point.
 @export var leave_radius := 250.0
 @export var warning_hours := 2.0
-@export var strike_interval_hours := 1.0
-@export var max_strike_level := 4
+## From the authorized strike to the final one: three real minutes at the usual day length.
+@export var strike_hours := 3.6
 ## Added once when a station listed as online turns out to be abandoned.
 @export var stale_extension_hours := 12.0
 ## Upper edges of the near and middle bands; beyond the last edge is far.
@@ -32,10 +32,43 @@ const DAY := 86400.0
 ## The relay nearest the opening within this radius starts abandoned.
 @export var tutorial_radius := 6000.0
 
+@export_group("Strike")
+## Pairs run from the authorization to the final strike, in real seconds or metres.
+@export var strike_beat := Vector2(2.0, 0.5)
+## From one hit to the next.
+@export var strike_interval := Vector2(40.0, 15.0)
+## From the siren falling silent to the hit.
+@export var strike_lead := Vector2(10.0, 5.0)
+## Farthest a round is laid from where the player is heading.
+@export var strike_error := Vector2(25.0, 5.0)
+@export var first_round := 20.0
+## Silence before the incoming round can be heard.
+@export var strike_quiet := 2.0
+@export var final_lead := 7.0
+@export_range(0.0, 1.0) var dud_share := 0.1667
+## No round falls on a printing body, nor this long after it wakes.
+@export var reprint_grace := 15.0
+@export var blast_radius := 11.0
+@export var player_full_damage_radius := 3.5
+@export var player_damage := 140.0
+@export var shell_full_damage_radius := 3.0
+@export var shell_damage := 70.0
+@export var engine_damage := 150.0
+@export var equipment_damage := 70.0
+@export var monster_damage := 150.0
+
 func band(distance: float) -> int:
 	for i in band_edges.size():
 		if distance < band_edges[i]: return i
 	return band_edges.size()
+
+## Damage tuning in the form the shared blast resolver reads.
+func blast() -> BarrelManSettings:
+	var settings := BarrelManSettings.new()
+	for key: StringName in [&"blast_radius", &"player_full_damage_radius", &"player_damage", &"shell_full_damage_radius", &"shell_damage", &"engine_damage"]:
+		settings.set(key, get(key))
+	settings.double_limb_radius = 1.5
+	return settings
 
 func quota_seconds() -> float:
 	return quota_days * DAY

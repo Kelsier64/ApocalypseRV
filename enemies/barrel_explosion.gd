@@ -4,10 +4,22 @@ class_name BarrelExplosion
 ## A source already marked dead is valid; only the blast's own latch deduplicates.
 
 static func explode(source: Node3D, origin: Vector3, contacted_rv: Node3D = null, settings: BarrelManSettings = null, fragment_color := Color.TRANSPARENT) -> void:
-	if not is_instance_valid(source) or not source.is_inside_tree() or not origin.is_finite(): return
-	if source.has_meta("barrel_blast_resolved"): return
-	source.set_meta("barrel_blast_resolved", true)
 	if settings == null: settings = BarrelManSettings.new()
+	if not damage(source, origin, contacted_rv, settings): return
+	var container := WorldEntities.get_container(source)
+	if container != null:
+		var effect := preload("res://enemies/barrel_explosion_effect.gd").new()
+		# _ready starts world-space particles and samples the nearby floor.
+		effect.position = container.to_local(origin)
+		effect.blast_scale = maxf(settings.blast_radius / BarrelManSettings.DEFAULT_BLAST_RADIUS, 0.01)
+		effect.fragment_color = fragment_color
+		container.add_child(effect)
+
+## The harm alone, for blasts that bring their own effect. False when this source already went off.
+static func damage(source: Node3D, origin: Vector3, contacted_rv: Node3D, settings: BarrelManSettings) -> bool:
+	if not is_instance_valid(source) or not source.is_inside_tree() or not origin.is_finite(): return false
+	if source.has_meta("barrel_blast_resolved"): return false
+	source.set_meta("barrel_blast_resolved", true)
 	var excluded: Array[RID] = []
 	_collect_rids(source, excluded)
 	# Items retain their immunity and never transfer a hit to their RV ancestor.
@@ -57,14 +69,7 @@ static func explode(source: Node3D, origin: Vector3, contacted_rv: Node3D = null
 		if is_instance_valid(hit.node): hit.node.take_damage(hit.damage)
 	for hit in engines.values():
 		if is_instance_valid(hit.node): hit.node.take_damage(falloff(hit.distance, settings.shell_full_damage_radius, settings.blast_radius, settings.engine_damage))
-	var container := WorldEntities.get_container(source)
-	if container != null:
-		var effect := preload("res://enemies/barrel_explosion_effect.gd").new()
-		# _ready starts world-space particles and samples the nearby floor.
-		effect.position = container.to_local(origin)
-		effect.blast_scale = maxf(settings.blast_radius / BarrelManSettings.DEFAULT_BLAST_RADIUS, 0.01)
-		effect.fragment_color = fragment_color
-		container.add_child(effect)
+	return true
 
 static func falloff(distance: float, full_radius: float, radius: float, amount: float) -> float:
 	if distance >= radius: return 0.0

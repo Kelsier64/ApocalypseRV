@@ -5,6 +5,8 @@ const OpenSites := preload("res://tests/support/open_sites.gd")
 const Wait := preload("res://tests/support/test_wait.gd")
 const RUN := &"relay_run"
 const CAPTURES := "res://.godot/relay-run-captures/"
+const STARTER := "Starter RV"
+const EQUIPPED := "RV that can reprint" ## Fabricator, full battery and the materials for one body.
 
 var site: Dictionary
 var plan: Dictionary
@@ -19,6 +21,14 @@ func _enter_tree() -> void:
 		var node := get_node(path)
 		remove_child(node)
 		node.free()
+	if PlaygroundControls.scenario(STARTER) == EQUIPPED:
+		var starter := $NewRv
+		var place := starter.get_index()
+		remove_child(starter)
+		starter.free()
+		var equipped := preload("res://rv/new_rv.tscn").instantiate()
+		add_child(equipped)
+		move_child(equipped, place)
 	var world_seed := 42
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): world_seed = arg.trim_prefix("--seed=").to_int()
@@ -45,6 +55,10 @@ func _ready() -> void:
 	var controls := PlaygroundControls.new()
 	add_child(controls)
 	controls.note("Read the dispatch screen in the RV, enter the shelter and find the dispatch room. Hold the demanded item at the port, or a battery at the socket of a dark station.")
+	controls.scenarios([STARTER, EQUIPPED], PlaygroundControls.scenario(STARTER))
+	if PlaygroundControls.scenario(STARTER) == EQUIPPED:
+		rv.current_power = rv.max_power
+		rv.deposit_materials(RecipeCatalog.find("printed_player").costs)
 	controls.readout("This station", func() -> String: return "%s  %s" % [network.code(site.id), "supplied" if network.completed(site.id) else _demand()])
 	controls.readout("Quota", network.quota_text)
 	controls.button("Give what this station needs", _give)
@@ -59,7 +73,13 @@ func _ready() -> void:
 	controls.button("6 hours left", _set_remaining.bind(DispatchNetwork.DUE_SOON))
 	controls.button("5 minutes left", _set_remaining.bind(300.0))
 	controls.button("Overdue", _set_remaining.bind(0.0))
-	controls.button("Strike", func() -> void: _set_remaining(-DispatchNetwork.rules().warning_hours * DispatchProfile.HOUR))
+	controls.section("Strike")
+	controls.note("The final strike ends the run and restarts this playground. The starter RV has no fabricator, so its ending is Reprint denied; the other RV shows Reprint incomplete.")
+	controls.button("Strike", _set_final.bind(INF))
+	controls.button("1 minute to the final strike", _set_final.bind(61.0))
+	controls.button("Final strike", _set_final.bind(0.0))
+	controls.button("Send a round now", func() -> void: if network.strikes.stage == StrikeControl.Stage.SIREN: network.strikes.launch(player, false))
+	controls.readout("Next hit", func() -> String: return "%.0f s" % (network.strikes.flight if network.strikes.stage == StrikeControl.Stage.INCOMING else network.strikes._next) if network.strikes.stage != StrikeControl.Stage.OFF else "none")
 	if not await Wait.until(get_tree(), func() -> bool: return network.dispatch != null and not network.list.is_empty(), 60000, true):
 		push_error("FAIL: the dispatch network never listed a station")
 		get_tree().quit(1)
@@ -90,7 +110,7 @@ func _continue() -> void:
 func _go(index: int, controls: PlaygroundControls) -> void:
 	if index >= network.list.size(): return
 	var kept := {}
-	for key: StringName in [&"phase", &"strike_level", &"deadline", &"anchor", &"_next_escalation", &"completed", &"received", &"revealed"]:
+	for key: StringName in [&"phase", &"deadline", &"anchor", &"completed", &"received", &"revealed"]:
 		kept[key] = network.dispatch.quota.get(key)
 	Engine.set_meta(RUN, {"station": network.list[index].id, "time": network.now(), "quota": kept})
 	controls.restart()
@@ -123,6 +143,14 @@ func _give() -> void:
 
 func _set_remaining(seconds: float) -> void:
 	network.dispatch.quota.deadline = network.now() + seconds
+	network.dispatch.quota._set_phase(DispatchQuota.Phase.ON_TIME)
+
+
+## Real seconds left until the final strike, at most a whole strike.
+func _set_final(seconds: float) -> void:
+	var rules := DispatchNetwork.rules()
+	var left := minf(seconds / network.strike_length(), 1.0) * rules.strike_hours
+	_set_remaining((left - rules.strike_hours - rules.warning_hours) * DispatchProfile.HOUR)
 
 
 # Walks the loop by itself and leaves pictures of each step.

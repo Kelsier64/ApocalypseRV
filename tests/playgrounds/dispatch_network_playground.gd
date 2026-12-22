@@ -5,7 +5,7 @@ extends Node3D
 const SCENARIOS: PackedStringArray = ["RV cab", "Dispatch room", "Shelter roof", "Strike"]
 const CAPTURES := "res://.godot/dispatch-network-captures/"
 
-const SAMPLE := {"quota": "2D 14:20", "strike": 0, "rows": [["K7", "NE", "104.2"], ["M3", "E", "109.6"], ["D9", "SW", "101.4"]],
+const SAMPLE := {"quota": "2D 14:20", "strike": false, "rows": [["K7", "NE", "104.2"], ["M3", "E", "109.6"], ["D9", "SW", "101.4"]],
 	"samples": [
 		{"code": "K7", "bearing": "NORTHEAST", "frequency": "104.2", "state": "ONLINE", "needs": [["Engine Repair Kit", 2]]},
 		{"code": "M3", "bearing": "EAST", "frequency": "109.6", "state": "NO POWER", "needs": [["Battery", 1]]},
@@ -90,7 +90,8 @@ func _setup_cab(controls: PlaygroundControls) -> void:
 
 
 func _strike(on: bool) -> void:
-	screen.page.strike = 1 if on else 0
+	screen.page.strike = on
+	screen.page.quota = "02:41" if on else SAMPLE.quota
 	screen.clock = 0.0
 	_advance(0.0)
 

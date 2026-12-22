@@ -1,6 +1,7 @@
 class_name StrikeImpact
 extends Node3D
 ## One round of the supervisor's strike: a blur, then either the blast or a dud standing in the ground.
+## Only the look, the sound and a dud's body; StrikeControl decides where it falls and what it harms.
 
 const ROUND := preload("res://assets/models/dispatch_network/warhead.glb")
 const BLAST := preload("res://enemies/barrel_explosion_effect.gd")
@@ -10,10 +11,14 @@ const BLUR := 24.0
 const SUNK := 0.85 ## Metres of a dud's nose under the ground.
 const BLAST_SCALE := 2.5
 const SET := 3.4 ## Metres the fireball is lowered into the crater.
+const BOOM := preload("res://assets/audio/events/strike/blast.tres")
+const DUD := preload("res://assets/audio/events/strike/dud.tres")
+const SETTLED := 20.0
 
 var crater: StrikeCrater
 var time := -SEEN ## Zero at the hit.
 var dud := false
+var bare := false ## Bursts on a roof or a vehicle and leaves the ground alone.
 var _back: Vector3 ## Unit vector from the target back up the flight path.
 var _target: Vector3
 var _round: Node3D
@@ -21,8 +26,10 @@ var _blur: MeshInstance3D
 var _hit := false
 
 
-func setup(world_seed: int, at: Vector2, on_road: bool, as_dud: bool, ground: Callable) -> void:
+## `lead` is the wait until the hit; the ground is prepared now.
+func setup(world_seed: int, at: Vector2, on_road: bool, as_dud: bool, ground: Callable, lead := SEEN) -> void:
 	dud = as_dud
+	time = -lead
 	var dice := RandomNumberGenerator.new()
 	dice.seed = world_seed ^ 0x5721
 	var steep := deg_to_rad(dice.randf_range(20.0, 30.0))
@@ -48,6 +55,13 @@ func setup(world_seed: int, at: Vector2, on_road: bool, as_dud: bool, ground: Ca
 	_pose()
 
 
+## Moves the hit onto something that stands in the way.
+func strike_above(point: Vector3) -> void:
+	bare = true
+	dud = false
+	_target = point
+
+
 ## Straight to what is left on the ground.
 func finish() -> void:
 	time = 60.0
@@ -61,6 +75,7 @@ func finish() -> void:
 
 
 func advance(delta: float) -> void:
+	if time > SETTLED: return
 	time += delta
 	if time >= 0.0 and not _hit: _strike()
 	if _hit and time < crater.flight + 0.1: crater.throw(time)
@@ -71,6 +86,8 @@ func _pose() -> void:
 	var side := _back.cross(Vector3(0.31, 0, 0.95)).normalized()
 	var facing := Basis(side, _back, side.cross(_back))
 	if not _hit:
+		_round.visible = time >= -SEEN
+		_blur.visible = _round.visible
 		var nose := _target - _back * SPEED * time
 		_round.transform = Transform3D(facing, nose)
 		_blur.transform = Transform3D(Basis(side * 0.8, -_back * BLUR, side.cross(_back)), nose + _back * BLUR * 0.5)
@@ -85,19 +102,23 @@ func _pose() -> void:
 func _strike() -> void:
 	_hit = true
 	_blur.visible = false
-	crater.visible = true
+	crater.visible = not bare
 	if dud:
+		_round.visible = true
 		_stand()
 		_smoke()
 		_dust(18, 1.4, 2.0, 5.0, 0.9)
+		get_node("/root/Sfx").play(DUD, self, _target)
 		return
 	var blast := BLAST.new()
+	blast.boom = BOOM
 	blast.blast_scale = BLAST_SCALE
 	blast.position = _target + Vector3.UP * 0.6
 	add_child(blast)
 	# The oil barrel's own scraps do not belong here.
 	for scrap in blast.fragments: scrap.mesh.queue_free()
 	blast.fragments.clear()
+	if bare: return
 	# A barrel burns above its drum; a round bursts in the ground.
 	for part: Node3D in blast.get_children():
 		if not part.name in ["FuelFire", "RollingSoot"]: part.position.y += SET

@@ -167,6 +167,9 @@
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/level.wav" id="level"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/record.wav" id="record"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/corrected.wav" id="corrected"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/reprint.wav" id="reprint"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/incomplete.wav" id="incomplete"]
+[ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/denied.wav" id="denied"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/battery.wav" id="battery"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/gasoline.wav" id="gasoline"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_voice/words/engine.wav" id="engine"]
@@ -360,6 +363,9 @@ words = Dictionary[StringName, AudioStreamWAV]({
 &"level": ExtResource("level"),
 &"record": ExtResource("record"),
 &"corrected": ExtResource("corrected"),
+&"reprint": ExtResource("reprint"),
+&"incomplete": ExtResource("incomplete"),
+&"denied": ExtResource("denied"),
 &"battery": ExtResource("battery"),
 &"gasoline": ExtResource("gasoline"),
 &"engine": ExtResource("engine"),

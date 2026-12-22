@@ -24,7 +24,7 @@ func _ready() -> void:
 
 func _draw_panel() -> void:
 	panel.draw_rect(Rect2(Vector2.ZERO, panel.size), Color(0, 0, 0, 0.30))
-	_text(Vector2(13, 23), "UNIT K-47", 13, RVTerminalTheme.NET)
+	_text(Vector2(13, 23), "UNIT K-%d" % DispatchNetwork.unit, 13, RVTerminalTheme.NET)
 	for i in ROWS.size():
 		var y := 45 + 22 * i
 		var ink := RVTerminalTheme.INK

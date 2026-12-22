@@ -14,7 +14,7 @@
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 8 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
-| [中繼站派遣](relay-dispatch.md) | 第 1 到 3 階段已完成：調度室、交貨、修站上線、天線塔、站代號與 RV 派遣螢幕都在遊戲裡。第 4 階段的無線電與建築聲音也已實作。使用者還沒試玩 | 試玩第 3 與第 4 階段；接著做第 5 階段的逾期打擊 |
+| [中繼站派遣](relay-dispatch.md) | 第 1 到 3 階段已完成：調度室、交貨、修站上線、天線塔、站代號與 RV 派遣螢幕都在遊戲裡。第 4 階段的無線電與建築聲音、第 5 階段的逾期打擊也已實作。使用者還沒試玩 | 試玩第 3 到第 5 階段；接著做第 6 階段的獎勵與成長 |
 | [終端風格 HUD](terminal-hud.md) | 第 1–3 階段已實作，待試玩 | 確認夜間圖示與訊息節奏，第 4 階段等待中繼涵蓋 |
 | [持物握法原型](hand-grip-archetypes.md) | 圓柱包握、能量棒與藥板捏握、軍糧托握已實作，待試玩 | 其餘形狀的捏握與托握 |
 
@@ -45,6 +45,7 @@
 | 物資擴充 | 用[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)確認治療長按、打斷、疊加回血和食物效果。在 Lighting 確認燈光、落地可見度及黑影反應。在 Field repair 確認車板與輪胎維修的操作。在 Salvage 確認廢料外觀、雙手搬運、回收與丙烷罐爆炸。進正式 POI 後確認新物資分布與大件辨識度。 |
 | 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續與淡出；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#onboard-dispatch-speaker)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |
 | 修站的建築聲音 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)按 Give what this station needs 拿電池，裝進調度室的電池座。聽風扇啟動、識別音與站名的先後；廣播時走到別的房間，確認每間都聽得清楚、不會糊成一團；走出大樓後聽屋頂大喇叭再報一次站名。確認風道的風聲不會太吵，且與廢棄站有差別。 |
+| 逾期打擊 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)按 Strike，徒步與開車各躲幾發：警報停住後聽不聽得出落點方向、來不來得及跑、警報會不會煩、越後面是否越有壓力。走進大樓聽悶響、看落塵。用 Final strike 看結局是否公平；選 RV that can reprint 看重印到一半被炸，預設車輛看拒絕重印。確認下一個單位從新世界的開局避難所開始（要在正式世界看）。 |
 | 中繼站電台與主管插播 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)用 Esc → Playground 的 Listen to station 聽各站，再自己用平板調頻、轉扇區找一次。確認調準的過程好不好懂、電台與主管的聲音分不分得開、沒聲音時想不想得到站可能已廢棄。用 6 hours left、Overdue、Strike 聽插播，確認提示音不刺耳、不會太常響。 |
 | 製造台復活 | 試玩 F7，確認眼睛閉合與睜開，以及移動中車內的觀看舒適度 |
 | 受傷暈眩 | 手動重撞、近爆或連續受傷時，確認全黑長度、復焦、耳鳴與逃生操作手感 |

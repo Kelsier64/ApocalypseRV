@@ -12,8 +12,10 @@ const REFRESH := 400.0 ## Metres the RV moves before the stations around it are 
 const FIRST_COMMENDATION := 4812 ## The player's first delivery follows thousands.
 const DUE_SOON := 6.0 * DispatchProfile.HOUR
 const STEP_OUT := 2.5 ## Seconds outdoors before a repaired station's roof names it.
+const REMINDERS := {60.0: "Final strike in 1 minute.", 30.0: "Final strike in 30 seconds."}
 
 static var _rules: DispatchProfile
+static var unit := 47 ## Printed on the HUD; a lost run passes the van on to the next one.
 var dispatch: RelayDispatch ## Null until the first survey of the stations returns.
 var deaths := 0 ## Bodies this unit has gone through; each leaves a flat line on every machine wall.
 var list: Array[Dictionary] = [] ## RelayDispatch.board rows with their code and frequency.
@@ -24,7 +26,9 @@ var _worker: Thread
 var _center := Vector2.INF
 var _requested := Vector2.INF
 var _next := 0.0
+var strikes := StrikeControl.new()
 var _warned := false
+var _reminded := INF
 var _filed: Dictionary[String, bool] = {} ## Stations whose demand has already been announced.
 var _dead := false
 var _owed: Dictionary[String, float] = {} ## Repaired stations whose roof still has to name them, and the wait left.
@@ -52,6 +56,11 @@ static func find(from: Node) -> DispatchNetwork:
 	return null
 
 
+func _init() -> void:
+	strikes.network = self
+	add_child(strikes)
+
+
 func _process(delta: float) -> void:
 	_next -= delta
 	if _next > 0.0: return
@@ -77,9 +86,7 @@ func _process(delta: float) -> void:
 		if _worker.start(_survey.bind(_private, point, dispatch == null)) != OK: _worker = null
 	var player := get_tree().get_first_node_in_group(Groups.PLAYER)
 	var dead: bool = player != null and player.get("is_player_dead") == true
-	if dead and not _dead:
-		deaths += 1
-		if dispatch != null: dispatch.quota.on_death(now())
+	if dead and not _dead: deaths += 1
 	_dead = dead
 	if dispatch == null: return
 	dispatch.quota.update(now(), point)
@@ -87,6 +94,11 @@ func _process(delta: float) -> void:
 		_warned = true
 		notice("Quota due in %s." % quota_text(), "warn")
 		announced.emit(SupervisorVoice.due(ceili(dispatch.quota.remaining(now()) / DispatchProfile.HOUR)))
+	if dispatch.quota.phase == DispatchQuota.Phase.STRIKE:
+		for left: float in REMINDERS:
+			if strike_seconds() > left or _reminded <= left: continue
+			_reminded = left
+			notice(REMINDERS[left], "fault")
 
 
 func _exit_tree() -> void:
@@ -121,6 +133,31 @@ func _publish(found: Variant) -> void:
 func now() -> float:
 	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
 	return clock.elapsed_seconds if clock != null else 0.0
+
+
+func field() -> WorldField:
+	return _field
+
+
+## Real seconds until the final strike.
+func strike_seconds() -> float:
+	return maxf(0.0, dispatch.quota.final_at() - now()) / _pace() if dispatch != null and dispatch.quota.overdue() else strike_length()
+
+
+## Real seconds from the authorization to the final strike.
+func strike_length() -> float:
+	return rules().strike_hours * DispatchProfile.HOUR / _pace()
+
+
+func _pace() -> float:
+	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
+	return clock.game_seconds_per_real_second() if clock != null else 1.0
+
+
+## Game time the player may sleep to, or 0 once the quota is overdue.
+func rest_until() -> float:
+	if dispatch == null: return INF
+	return 0.0 if dispatch.quota.overdue() else dispatch.quota.deadline
 
 
 func rv_point() -> Variant:
@@ -204,12 +241,18 @@ func commendation() -> int:
 	return FIRST_COMMENDATION - 1 + (dispatch.quota.completed.size() if dispatch != null else 0)
 
 
-## "2D 14:20", or the strike level once time has run out.
+## "02:41" until the final strike.
+func countdown() -> String:
+	var seconds := ceili(strike_seconds())
+	return "%02d:%02d" % [seconds / 60, seconds % 60]
+
+
+## "2D 14:20", or the strike's countdown once time has run out.
 func quota_text() -> String:
 	if dispatch == null: return "--"
 	var quota := dispatch.quota
 	if quota.phase == DispatchQuota.Phase.WAITING: return "STANDBY"
-	if quota.phase == DispatchQuota.Phase.STRIKE: return "STRIKE %d" % quota.strike_level
+	if quota.under_strike(): return "STRIKE " + countdown()
 	if quota.phase == DispatchQuota.Phase.WARNING: return "OVERDUE"
 	var minutes := maxi(0, ceili(quota.remaining(now()) / 60.0))
 	return "%dD %02d:%02d" % [minutes / 1440, minutes / 60 % 24, minutes % 60]
@@ -292,10 +335,12 @@ func _delivered(id: String) -> void:
 	_relist()
 
 
-func _phase_changed(phase: DispatchQuota.Phase, level: int) -> void:
+func _phase_changed(phase: DispatchQuota.Phase) -> void:
 	match phase:
 		DispatchQuota.Phase.ON_TIME: notice("Quota running. Deliver to any station within %d days." % roundi(rules().quota_days))
 		DispatchQuota.Phase.WARNING: notice("Quota overdue. Deliver immediately.", "warn")
-		DispatchQuota.Phase.STRIKE: notice("Strike authorized. Level %d." % level, "fault")
+		DispatchQuota.Phase.STRIKE:
+			_reminded = INF
+			notice("Strike authorized. Final strike in %d minutes." % roundi(strike_length() / 60.0), "fault")
 	if phase in [DispatchQuota.Phase.WARNING, DispatchQuota.Phase.STRIKE]: announced.emit(SupervisorVoice.overdue(self))
 	changed.emit()

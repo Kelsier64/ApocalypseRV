@@ -15,6 +15,7 @@ const MAX_LANDINGS := 5
 ## About the ring length of one landing divided by three overlapping voices.
 const LANDING_SPACING := 0.14
 var blast_scale := 1.0
+var boom := BOOM
 var fragment_color := Color.TRANSPARENT
 var age := 0.0
 var last_landing := -INF
@@ -53,7 +54,7 @@ func _ready() -> void:
 	# A single short-lived shadowed light avoids illuminating a sealed room.
 	flash.shadow_enabled = true
 	add_child(flash)
-	get_node("/root/Sfx").play(BOOM, self)
+	get_node("/root/Sfx").play(boom, self)
 	_update_visuals()
 
 func _process(delta: float) -> void:
