@@ -4,11 +4,11 @@ extends Node3D
 
 const SCREEN := preload("res://assets/models/dispatch_network/dispatch_screen.glb")
 const GLASS := preload("res://assets/models/dispatch_network/crt_glass.gdshader")
-## A strike swaps the whole tube between inverse and normal on an even beat, then holds the list.
+## A strike swaps the whole tube between inverse and normal on an even beat, then holds the list as long.
 ## The lamp blinks on the same beat throughout, so the cycle is an even number of beats.
 const STRIKE_BEAT := 0.4
 const STRIKE_SWAPS := 6
-const STRIKE_HOLD := 8
+const STRIKE_HOLD := STRIKE_SWAPS
 ## Wall plate on the post between the left middle and left rear panels, in chassis space.
 const SCREEN_MOUNT := Vector3(-1.8, 2.03, 2.0)
 const SCREEN_BACK := 0.156 # Wall plate to the model's origin.
