@@ -6,6 +6,7 @@ extends Node3D
 ## Lives inside the room module: floor centred, the doorway on +Z, the machine on -Z.
 
 signal woke ## The last relay is up and the terminal is back.
+signal spoke(clip: AudioStream, caption: String) ## The terminal has started to speak.
 signal sent ## The goods have gone and the light behind the door is out again.
 
 const TERMINAL := preload("res://assets/models/dispatch_network/supervisor_terminal.glb")
@@ -183,9 +184,9 @@ func come_online() -> void:
 	advance(0.0)
 
 
-## Reads token lines from the word bank, one screenful each.
-func speak(lines: PackedStringArray) -> void:
-	var speech := SupervisorVoice.record(lines)
+## Reads token lines from the word bank, one screenful each, after an optional tone.
+func speak(lines: PackedStringArray, lead := PackedByteArray()) -> void:
+	var speech := SupervisorVoice.record(lines, lead)
 	if speech.is_empty(): return
 	_lines.assign(speech.lines)
 	for line in _lines: line.text = fold(line.text.to_upper())
@@ -198,6 +199,7 @@ func speak(lines: PackedStringArray) -> void:
 	clock = 0.0
 	_drawn = ""
 	advance(0.0)
+	spoke.emit(speech.clip, speech.caption)
 
 
 func hold_tongue() -> void:

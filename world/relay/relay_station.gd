@@ -1,9 +1,10 @@
 class_name RelayStation
 extends Node
-## Runs one relay station's dispatch room: takes deliveries and the battery, lets the
-## supervisor speak, and brings the building's lights back when the power returns.
+## Runs one relay station's dispatch room: takes deliveries and the battery, lets the supervisor
+## speak through the whole building, and brings its lights and air back when the power returns.
 
 const ROOM_DELAY := 0.55 ## Seconds between rooms as the light spreads.
+const SIGN_ON := 1.6 ## Seconds the first fans run before the building names itself.
 const CALM := 1.15 ## Heartbeats per second, unhurt and near death.
 const FAILING := 2.4
 
@@ -11,6 +12,8 @@ var inside: Node3D ## The PoiInterior.
 var room: DispatchRoom
 var network: DispatchNetwork ## Null where a building is shown without a world.
 var id := ""
+var ducts: Dictionary[PoiRoom, StationDuct] = {} ## Every room but the dispatch room.
+var own_duct: StationDuct ## The dispatch room's, over the machine; the terminal speaks for it.
 var _present := false
 var _next := 0.0
 
@@ -31,7 +34,24 @@ func setup(interior: Node3D, dispatch_room: DispatchRoom, world_network: Dispatc
 	room.socket_control.hint = _socket_hint
 	room.woke.connect(_woke)
 	room.sent.connect(_received)
+	room.spoke.connect(_repeat_aloud)
 	_refresh()
+
+
+## Call once every room stands.
+func wire() -> void:
+	own_duct = StationDuct.fit(room.room, false)
+	for module: PoiRoom in inside.rooms:
+		if module != room.room: ducts[module] = StationDuct.fit(module)
+	if not powered(): return
+	own_duct.ventilate(true)
+	for module in _working_rooms(): ducts[module].ventilate(true)
+
+
+## The other rooms and the roof say what the terminal says.
+func _repeat_aloud(clip: AudioStream, caption: String) -> void:
+	for duct: StationDuct in ducts.values(): duct.say(clip, caption)
+	if network != null: network.call_out(id, clip, caption)
 
 
 func powered() -> bool:
@@ -113,14 +133,22 @@ func _install(player: Node3D) -> void:
 
 func _woke() -> void:
 	_refresh()
-	room.speak(PackedStringArray(["power restored .", "station %s online ." % SupervisorVoice.code(network.code(id)), _commendation()]))
+	own_duct.ventilate()
 	_spread_light()
+	network.owe_sign_on(id)
+	create_tween().tween_callback(func() -> void:
+		room.speak(PackedStringArray([SupervisorVoice.sign_on(network, id), "power restored .", _commendation()]), SupervisorVoice.ident())).set_delay(SIGN_ON)
 
 
-## Lamps come back one room after another, away from the machine. Failed circuits stay dark.
-func _spread_light() -> void:
+## Rooms whose circuits still work, besides the dispatch room.
+func _working_rooms() -> Array:
 	var failed := MegashelterInteriorLighting.dark_room_ids(inside.layout, inside.profile)
-	var order: Array = inside.rooms.filter(func(module: PoiRoom) -> bool: return module != room.room and str(module.name) not in failed)
+	return inside.rooms.filter(func(module: PoiRoom) -> bool: return module != room.room and str(module.name) not in failed)
+
+
+## Lamps and fans come back one room after another, away from the machine. Failed circuits stay dark and still.
+func _spread_light() -> void:
+	var order := _working_rooms()
 	order.sort_custom(func(a: PoiRoom, b: PoiRoom) -> bool:
 		return a.global_position.distance_squared_to(room.global_position) < b.global_position.distance_squared_to(room.global_position))
 	var spread := create_tween()
@@ -128,6 +156,7 @@ func _spread_light() -> void:
 		spread.tween_interval(ROOM_DELAY)
 		spread.tween_callback(func() -> void:
 			MegashelterInteriorLighting.restore(module)
+			ducts[module].ventilate()
 			get_node("/root/Sfx").play(preload("res://assets/audio/events/rv/light_switch.tres"), module, Vector3(0, 3, 0)))
 
 

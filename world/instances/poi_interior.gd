@@ -115,6 +115,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		if i % 4 == 3:
 			await get_tree().process_frame
 			if cancelled or Time.get_ticks_msec() - started > build_timeout_ms: return false
+	if station != null: station.wire()
 	if profile_id == &"bunker":
 		for level in mini(2, InteriorLayout.floor_count(layout)):
 			var floor_rooms := rooms.filter(func(room: PoiRoom) -> bool: return floor_at(room.global_position) == level)

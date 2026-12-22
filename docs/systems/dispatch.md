@@ -1,6 +1,6 @@
 # Dispatch
 
-The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. Stations on the air can be heard from the survey tablet, and the supervisor breaks into the cab speaker with urgent messages. An overdue quota already warns and shows `STRIKE`, but nothing falls yet; rewards and the building's own announcements do not exist either.
+The supervisor's delivery quota and the relay station demands. Design intent is in the [GDD world section](../../GDD.md#世界觀); the remaining work is in the [relay dispatch plan](../plans/relay-dispatch.md). Every relay shelter has a dispatch room that takes deliveries or a battery, and the RV carries the supervisor's screen. Stations on the air can be heard from the survey tablet, and the supervisor breaks into the cab speaker with urgent messages. An overdue quota already warns and shows `STRIKE`, but nothing falls yet, and rewards do not exist either.
 
 ## Features
 
@@ -14,11 +14,12 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | World network | Surveys the relays around the RV on a worker thread, owns the quota and the list, records deliveries, tells buildings their state and code, and sends HUD notices | [DispatchNetwork](../../world/relay/dispatch_network.gd), a child of `MainWorld` |
 | Dispatch room | The machine wall, terminal, port, tube, sealed door, battery socket, beacon and light of one room, and their timing | [DispatchRoom](../../world/relay/dispatch_room.gd) |
 | Relay station | Interactions, the supervisor's replies and the lights spreading through one interior | [RelayStation](../../world/relay/relay_station.gd) |
+| Building sound | Air in every shelter room's ceiling duct, and horns that repeat the terminal in every other room | [StationDuct](../../world/relay/station_duct.gd) |
 | Voice | Joins bank words into the lines the terminal and the RV screen speak | [SupervisorVoice](../../world/relay/supervisor_voice.gd) |
 | RV dispatch screen | Craftable device, preinstalled on the left window post of both RV presets | [DispatchScreen](../../equipment/dispatch_screen.gd), [full page](../../equipment/dispatch_screen_ui.gd) |
 | Cab alerts | Attention tone and message on the [cab speaker](rv.md#onboard-dispatch-speaker) for new demands, a quota about to run out, an overdue quota and a strike | [DispatchSpeaker](../../equipment/dispatch_speaker.gd) |
 | Station radio | The programme of a station on the air, played by the [survey tablet](items.md#survey-tablet) | [SurveyMonitor](../../props/survey_monitor.gd) |
-| Outside | Warning lamps on the roof and the station code on the wall | [AntennaTower](../../world/relay/antenna_tower.gd), [StationCode](../../world/relay/station_code.gd) |
+| Outside | Warning lamps and speaking horns on the roof and the station code on the wall | [AntennaTower](../../world/relay/antenna_tower.gd), [StationCode](../../world/relay/station_code.gd) |
 
 Automated tests: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd) covers the rules, [relay_station_contracts.gd](../../tests/support/relay_station_contracts.gd) (run by `test_poi_transition_persistence`) the rooms and deliveries, [test_dispatch_speaker.gd](../../tests/test_dispatch_speaker.gd) the RV screen and the alerts, and [test_open_world.gd](../../tests/test_open_world.gd) station reception. Walk the whole loop in the [relay run playground](../../tests/playgrounds/relay_run_playground.tscn).
 
@@ -41,7 +42,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - An alert cuts the routine broadcast. It waits only for a handset reply or the RV screen's reading, and alerts queue in order. A speaker that is off, unpowered or out of signal drops it; the HUD notice still appears.
 - A station is announced once, when it first comes onto the list. The opening list is not announced. The quota alert comes `DUE_SOON` before the deadline, again after an extension.
 - Routine broadcasts name only stations on the list and give the supervisor's record of them, which can be stale.
-- A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
+- A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats the [station ident](../../assets/audio/dispatch_speaker/README.md), its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
 - The voice needs the antenna's sector on the station and exact tuning, and fades into static with reception quality. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
 
 ### Relay stations in play
@@ -49,6 +50,9 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - The ground floor of every relay shelter has one dispatch room beside the hall. The space behind its sealed door stays empty in the layout, and the stairs door is never put in this room.
 - Aim at the port to deliver the held supply, at the battery socket to fit a battery, and at the terminal to hear the message again. The port takes only what the station asks for. A fitted battery is locked for good.
 - A battery wakes the machine wall in about 4 s, stops the beacon, then lights the other rooms one after another, `ROOM_DELAY` apart. The roof lamps and the [door lamp](world.md#relay-surroundings) come on at once. Bunker power changes on the next visit.
+- The fans start with the lamps, first in the dispatch room. `SIGN_ON` later the building plays its ident, its code and the supervisor's reply. The roof names the station once more, `STEP_OUT` after the player comes outdoors.
+- Everything the terminal says plays at the same time from a horn in every other room and from the roof. Horns also work in rooms whose lamps failed; their air stays off.
+- A station with power always has moving air. A dead one has none.
 - Commendations count from 4812.
 - Shadow figures never appear in an online dispatch room. The relays hold for a second when the player walks in. The player's tube beats faster with lost health, and each death adds a flat line.
 - The RV screen lists code, bearing and frequency, with the quota above. Its glass opens a full-screen page with every demand; its key has the supervisor read the quota and the list. It needs RV power. The quota reads `STANDBY` until the RV leaves the station.
@@ -99,6 +103,9 @@ The strike models are still shown only in the playground. View every model in th
 - Every whitelisted supply has a recipe made only of scavengeable materials, and a power item can always be crafted. The test also walks six greedy deliveries on several seeds and checks that the list never empties.
 - Where no `DispatchNetwork` is in the tree, a station counts as online and asks for nothing, so interiors can be shown and tested alone.
 - `DispatchNetwork.station_of` maps an interior, its stairs or its bunker to the relay id `region:x,y:slot:relay`.
+- `PoiInterior` calls `RelayStation.wire` once all rooms stand; the horns hang on each shelter room's `duct_face`.
+- The player is never outdoors when a station comes up, so `DispatchNetwork` keeps the roof's sign-on until the player and the building share a world.
+- `SupervisorVoice.ident(pitch)` compensates for the tablet's lower playback speed, so the ident sounds the same everywhere.
 - `StationCode` cuts its characters from [station_stencil.png](../../assets/materials/dispatch_network/station_stencil.png); its `GLYPHS` must match the order in [station_code.py](../../art_source/dispatch_network/station_code.py).
 - Every item a station can ask for, and every line the supervisor speaks, needs its words in the [word bank](../../scripts/audio/dispatch_voice/words.json).
 - Dispatch state is not part of the F6 checkpoint. A load starts a new quota, per the [save freeze](saves.md#freeze-policy).

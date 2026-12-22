@@ -189,7 +189,7 @@ func insert(lines: PackedStringArray) -> void:
 
 func _play_insert() -> void:
 	if inserting or replying or _screen_speaking(): return
-	var speech := SupervisorVoice.record(_inserts.pop_front(), true)
+	var speech := SupervisorVoice.record(_inserts.pop_front(), SupervisorVoice.ALERT.data)
 	if speech.is_empty(): return
 	schedule.stop()
 	_fading = false

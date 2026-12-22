@@ -74,7 +74,7 @@ func _level(player: AudioStreamPlayer3D, db: float) -> void:
 func _load(lines: PackedStringArray) -> void:
 	var programme := "\n".join(lines)
 	if programme != _programme:
-		var speech := SupervisorVoice.record(lines)
+		var speech := SupervisorVoice.record(lines, SupervisorVoice.ident(PITCH))
 		if speech.is_empty(): return
 		var clip: AudioStreamWAV = speech.clip
 		var data := clip.data

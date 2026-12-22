@@ -3,6 +3,7 @@ class_name SupervisorVoice
 
 const BANK: WordBank = preload("res://assets/audio/dispatch_voice/word_bank.tres")
 const ALERT := preload("res://assets/audio/dispatch_speaker/alert.wav") ## In the bank's PCM format.
+const IDENT := preload("res://assets/audio/dispatch_speaker/ident.wav") ## Same format.
 const WORD_GAP := 0.07
 const STOP_GAP := 0.55 ## Also how long a line stays up after its last word.
 ## How each demand is said; every word must be in the word bank.
@@ -15,11 +16,12 @@ const BEARINGS := ["north", "northeast", "east", "southeast", "south", "southwes
 
 
 ## Joins lines into one clip: {clip, lines: [{text, until}], caption}. Empty when nothing can be said.
-## An alert starts with the attention tone.
-static func record(lines: PackedStringArray, alert := false) -> Dictionary:
-	var data := ALERT.data.duplicate() if alert else PackedByteArray()
+## `lead` is a tone in the bank's format to put first; it gets a line without words.
+static func record(lines: PackedStringArray, lead := PackedByteArray()) -> Dictionary:
+	var data := lead.duplicate()
 	var clip: AudioStreamWAV
 	var parts: Array[Dictionary] = []
+	if not lead.is_empty(): parts.append({"text": "", "until": lead.size() / 2.0 / IDENT.mix_rate})
 	for line in lines:
 		var tokens := WordBank.tokenize(line)
 		var part := BANK.compose(tokens, WORD_GAP, STOP_GAP)
@@ -29,7 +31,25 @@ static func record(lines: PackedStringArray, alert := false) -> Dictionary:
 		parts.append({"text": WordBank.caption(tokens), "until": data.size() / 2.0 / part.mix_rate})
 	if clip == null: return {}
 	clip.data = data
-	return {"clip": clip, "lines": parts, "caption": " ".join(parts.map(func(part: Dictionary) -> String: return part.text))}
+	return {"clip": clip, "lines": parts, "caption": " ".join(parts.map(func(part: Dictionary) -> String: return part.text)).strip_edges()}
+
+
+## The station ident, squeezed so that it keeps its own pitch on a player running at `pitch`.
+static func ident(pitch := 1.0) -> PackedByteArray:
+	if pitch == 1.0: return IDENT.data
+	var data := PackedByteArray()
+	data.resize(int(IDENT.data.size() / 2 * pitch) * 2)
+	for i in data.size() / 2:
+		var at := i / pitch
+		var from := IDENT.data.decode_s16(int(at) * 2)
+		var to := IDENT.data.decode_s16(mini(int(at) + 1, IDENT.data.size() / 2 - 1) * 2)
+		data.encode_s16(i * 2, roundi(lerpf(from, to, fposmod(at, 1.0))))
+	return data
+
+
+## How a station names itself, after its ident.
+static func sign_on(network: DispatchNetwork, id: String) -> String:
+	return "relay station %s . online ." % code(network.code(id))
 
 
 static func digits(value: int) -> String:
@@ -71,7 +91,7 @@ static func new_demands(network: DispatchNetwork, rows: Array[Dictionary]) -> Pa
 
 ## What a station itself transmits: its own name and state, not the supervisor's record of it.
 static func station_report(network: DispatchNetwork, id: String) -> PackedStringArray:
-	var lines := PackedStringArray(["relay station %s . online ." % code(network.code(id))])
+	var lines := PackedStringArray([sign_on(network, id)])
 	var need := network.need(id)
 	lines.append("no new demands ." if need.is_empty() else "demand . " + demand(need.item, need.count))
 	lines.append("end of message .")

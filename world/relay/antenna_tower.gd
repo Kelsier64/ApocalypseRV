@@ -1,10 +1,15 @@
 class_name AntennaTower
 extends Node3D
-## The relay station's roof tower and its warning lamps.
+## The relay station's roof tower: its warning lamps and the ring of horns that speaks to the yard.
 ## The origin is on the roof deck; +Z faces the building's front.
 
 const KIT := preload("res://assets/models/dispatch_network/antenna_tower.glb")
 const GLOW := preload("res://assets/models/dispatch_network/warning_glow.gdshader")
+const HORNS := 7.75 ## Height of the ring of horns.
+const HORN_DB := 4.0
+const ECHO_DB := -9.0 ## The echo beside the direct sound.
+const HORN_SIZE := 24.0 ## Distance at which the horns have their full level.
+const HORN_REACH := 350.0
 const BREATH := 4.0 ## Seconds from one full glow to the next.
 const EMBER := 0.14 ## What is left at the darkest moment.
 const DECK := 0.26 ## Roof slab above the top of its volume.
@@ -17,6 +22,8 @@ const MARGIN := 4.6 ## Preferred distance to the roof's edge, so the horns stay 
 
 var online := true
 var level := 0.0
+var horns := AudioStreamPlayer3D.new()
+var _echo := AudioStreamPlayer3D.new()
 var _lens: StandardMaterial3D
 var _halo := ShaderMaterial.new()
 var _lights: Array[OmniLight3D] = []
@@ -46,7 +53,25 @@ func _init() -> void:
 		light.position = part.position
 		add_child(light)
 		_lights.append(light)
+	_mount(horns, &"Loudspeaker", HORN_DB)
+	_mount(_echo, &"OutdoorEcho", HORN_DB + ECHO_DB)
 	advance(0.0, online)
+
+
+func _mount(player: AudioStreamPlayer3D, bus: StringName, db: float) -> void:
+	player.bus = bus
+	player.unit_size = HORN_SIZE
+	player.max_distance = HORN_REACH
+	player.position.y = HORNS
+	SoundAttenuation.set_level_db(player, db, HORN_DB)
+	add_child(player)
+
+
+func say(clip: AudioStream, caption: String) -> void:
+	for player: AudioStreamPlayer3D in [horns, _echo]:
+		player.stream = clip
+		player.play()
+	BroadcastCaptions.show_for(horns, caption)
 
 
 ## Every station breathes with the same clock.

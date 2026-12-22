@@ -52,6 +52,10 @@ static func _lit(interior: PoiInterior) -> int:
 		func(light: Light3D) -> bool: return light.visible and light.light_energy > 0.0)).size()
 
 
+static func _airy(station: RelayStation) -> Array:
+	return station.ducts.values().map(func(duct: StationDuct) -> bool: return duct.running)
+
+
 static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, network: DispatchNetwork, id: String, check: Callable) -> void:
 	var quota := network.dispatch.quota
 	var deadline := quota.deadline
@@ -65,12 +69,16 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	var apron := RelayApron.build(grounds, RelayApron.prepare(grounds, true), true)
 	arena.add_child(apron)
 	building.attach_apron(apron)
+	if building._tower == null: # The fixture spawns without visuals.
+		building._tower = AntennaTower.new()
+		building.get_node("Visuals").add_child(building._tower)
 	network.register_building(building, id)
 	quota.delivered.connect(network._delivered)
 	var lamp: Light3D = apron.get_node("DoorLamp")
 	check.call(not lamp.visible, "An abandoned station's door is dark")
 	check.call(is_equal_approx(quota.deadline - deadline, PROFILE.stale_extension_hours * DispatchProfile.HOUR), "Walking into a wrongly listed station extends the quota once")
 	check.call(room.abandoned and not room.charged and _lit(manager.interior) == 0, "An abandoned station has no working lamp and an empty socket")
+	check.call(station.ducts.size() == manager.interior.rooms.size() - 1 and not _airy(station).any(func(on: bool) -> bool: return on), "Every other room has a horn, and no air moves without power")
 	var inside: Vector3 = room.global_transform * Vector3(0, 1, 0)
 	check.call(not room.shelters(inside), "An abandoned dispatch room protects nobody")
 	_hold(player, "Bandage", RecipeCatalog.find("bandage").scene_path)
@@ -85,15 +93,27 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	var limit := Engine.get_physics_frames() + 40 * Engine.physics_ticks_per_second
 	while Engine.get_physics_frames() < limit and _lit(manager.interior) < normal: await tree.physics_frame
 	check.call(room.awake == 1.0 and _lit(manager.interior) == normal, "The machine wakes, then every working lamp in the building returns")
+	check.call(_airy(station).count(true) == normal, "The air returns with the lamps and stays off where they failed")
+	while Engine.get_physics_frames() < limit and not room.speaking: await tree.physics_frame
+	var ident := SupervisorVoice.IDENT.data
+	var said := room._voice.stream as AudioStreamWAV
+	check.call(room.speaking and said.data.slice(0, ident.size()) == ident and SupervisorVoice.IDENT.mix_rate == said.mix_rate, "The building opens its announcement with the station ident")
+	var horns: AudioStreamPlayer3D = building._tower.horns
+	check.call(horns.playing and horns.stream == said and station.ducts.values().all(func(duct: StationDuct) -> bool: return duct.voice.playing and duct.voice.stream == said), "Every horn in the building and on its roof says it together")
 	check.call(network.online(id) and room.shelters(inside), "The repaired station is online and its dispatch room is safe")
 	check.call(lamp.visible, "Repairing a station lights its door")
 	quota.delivered.disconnect(network._delivered)
 	apron.free()
+	horns.stop()
 	await manager.leave()
+	limit = Engine.get_physics_frames() + 10 * Engine.physics_ticks_per_second
+	while Engine.get_physics_frames() < limit and not horns.playing: await tree.physics_frame
+	check.call(horns.playing and horns.stream != said and network._owed.is_empty(), "The roof names the station once the player steps out")
 	building.queue_free()
 	building = await _enter(arena, manager, player, id, check)
 	if building == null: return
 	check.call(not manager.interior.station.room.abandoned and manager.interior.station.room.charged, "A repaired station stays up on the next visit")
+	check.call(_airy(manager.interior.station).count(true) == normal, "And its air is already running")
 	await manager.leave()
 	building.queue_free()
 

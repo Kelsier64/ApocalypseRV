@@ -11,6 +11,7 @@ signal corrected(station_id: String) ## A station listed as online turned out to
 const REFRESH := 400.0 ## Metres the RV moves before the stations around it are read again.
 const FIRST_COMMENDATION := 4812 ## The player's first delivery follows thousands.
 const DUE_SOON := 6.0 * DispatchProfile.HOUR
+const STEP_OUT := 2.5 ## Seconds outdoors before a repaired station's roof names it.
 
 static var _rules: DispatchProfile
 var dispatch: RelayDispatch ## Null until the first survey of the stations returns.
@@ -26,6 +27,7 @@ var _next := 0.0
 var _warned := false
 var _filed: Dictionary[String, bool] = {} ## Stations whose demand has already been announced.
 var _dead := false
+var _owed: Dictionary[String, float] = {} ## Repaired stations whose roof still has to name them, and the wait left.
 var _buildings: Dictionary[String, WeakRef] = {}
 
 
@@ -54,6 +56,7 @@ func _process(delta: float) -> void:
 	_next -= delta
 	if _next > 0.0: return
 	_next = 0.5
+	_pay_sign_on(_next)
 	var generator := get_parent().get_node_or_null("WorldGenerator")
 	var field: WorldField = generator.get("field") if generator != null else null
 	if field == null: return
@@ -63,6 +66,7 @@ func _process(delta: float) -> void:
 		_private = field.scanner_field() as WorldField
 		dispatch = null
 		_filed.clear()
+		_owed.clear()
 		_center = Vector2.INF
 	if _worker != null and not _worker.is_alive(): _publish(_join())
 	var point: Variant = rv_point()
@@ -229,6 +233,30 @@ func _show(id: String) -> void:
 	if building == null: return
 	building.call("set_online", online(id))
 	building.call("set_code", code(id))
+
+
+## The horns on a station's roof repeat what its terminal says.
+func call_out(id: String, clip: AudioStream, caption: String) -> void:
+	var building: Node3D = _buildings[id].get_ref() if _buildings.has(id) else null
+	if building != null: building.call("call_out", clip, caption)
+
+
+## The player is indoors when a station comes up, so its roof names it again once they step out.
+func owe_sign_on(id: String) -> void:
+	_owed[id] = STEP_OUT
+
+
+func _pay_sign_on(delta: float) -> void:
+	if _owed.is_empty(): return
+	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as Node3D
+	for id: String in _owed.keys():
+		var building: Node3D = _buildings[id].get_ref() if _buildings.has(id) else null
+		if player == null or building == null or not WorldEntities.same_world(building, player) or building.call("calling_out"): continue
+		_owed[id] -= delta
+		if _owed[id] > 0.0: continue
+		_owed.erase(id)
+		var speech := SupervisorVoice.record(PackedStringArray([SupervisorVoice.sign_on(self, id)]), SupervisorVoice.ident())
+		call_out(id, speech.clip, speech.caption)
 
 
 func _relist() -> void:

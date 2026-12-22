@@ -9,6 +9,7 @@ var _room_visuals: Node3D
 var _room_collision: StaticBody3D
 var _furnishings: Node3D
 var _materials: Dictionary = {}
+const DUCT := 1.1 ## From the north edge to the middle of the ceiling duct.
 const SURFACE = preload("res://world/megashelter/megashelter_surface.gdshader")
 const FINISH = preload("res://world/megashelter/interior_finish.gdshader")
 const FITTINGS = preload("res://world/megashelter/megashelter_interior_kit.gd")
@@ -240,9 +241,17 @@ func _detail_wall(pose: Transform3D, span: float, side: int) -> void:
 	var variant := posmod((str(room_id)+":bay:%d"%side).hash(), 4)
 	_append_pieces(pose, FITTINGS.wall_bay(span, clear_height, variant))
 
+## The middle of the ceiling duct's front face, between the two joints nearest the room's middle. +Z faces the room.
+func duct_face() -> Transform3D:
+	var half := footprint * 0.5
+	if half.x < 3.0: return Transform3D(Basis.IDENTITY, Vector3(0.6, clear_height - 0.5, DUCT - half.y + 0.29)) # One joint, in the middle.
+	var x := -floori(half.x) + 3.5
+	while x + 3.0 < half.x - 1.5 and absf(x + 3.0) < absf(x): x += 3.0
+	return Transform3D(Basis.IDENTITY, Vector3(x, clear_height - 0.5, DUCT - half.y + 0.29))
+
 func _ceiling_services() -> void:
 	var half := footprint * 0.5
-	var z := -half.y + 1.1
+	var z := DUCT - half.y
 	_piece(Vector3(0, clear_height - 0.5, z), Vector3(maxf(1, footprint.x - 1.3), 0.34, 0.58), 2)
 	for x in range(-floori(half.x) + 2, floori(half.x) - 1, 3):
 		_piece(Vector3(x, clear_height - 0.5, z), Vector3(0.055, 0.4, 0.65), 2)

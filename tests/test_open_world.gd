@@ -953,6 +953,8 @@ func _station_radio(tablet: SurveyTablet) -> void:
 	var clear := monitor.voice.volume_db
 	check(monitor.voice.playing and monitor.voice.bus == SurveyMonitor.BUS and AudioServer.get_bus_index(SurveyMonitor.BUS) > 0, "A tuned station speaks through its own filter")
 	check(monitor.tone.volume_db < monitor.hiss.volume_db, "The voice replaces the tuning tone")
+	var ident := SupervisorVoice.ident(SurveyMonitor.PITCH)
+	check(absf(ident.size() / SurveyMonitor.PITCH - SupervisorVoice.IDENT.data.size()) < 8.0 and monitor.voice.stream.data.slice(0, ident.size()) == ident, "A programme opens with the ident at its own speed")
 	frame.quality = SurveyMonitor.AUDIBLE.x
 	monitor.tune(frame, network, false)
 	check(monitor.voice.volume_db < clear - 40.0, "Poor tuning buries the voice")

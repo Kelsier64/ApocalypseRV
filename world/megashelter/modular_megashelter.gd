@@ -49,6 +49,13 @@ func set_online(on: bool) -> void:
 	if _tower: _tower.online = on
 	if is_instance_valid(_apron): _apron.set_powered(on)
 
+## The horns on the roof. A building shown without visuals has none.
+func call_out(clip: AudioStream, caption: String) -> void:
+	if _tower: _tower.say(clip, caption)
+
+func calling_out() -> bool:
+	return _tower != null and _tower.horns.playing
+
 ## The apron starts in its seeded state until the network reports a newer one.
 func attach_apron(apron: RelayApron) -> void:
 	_apron = apron
