@@ -36,6 +36,8 @@ func run(scene_tree: SceneTree, world: Node3D, checker: Callable) -> void:
 	await _patrol_past_unreachable_points()
 	await _patrol_rehomes_from_unreachable_territory()
 	await _reachable_survivor_is_attacked()
+	await _fallen_timber_does_not_hold_it()
+	await _route_ignores_surface_height()
 	await _unreachable_survivor_ends_in_disengage()
 	await _unreachable_vehicle_ends_in_disengage()
 	giant.set_physics_process(false)
@@ -159,6 +161,58 @@ func _reachable_survivor_is_attacked() -> void:
 	check.call(giant.get("_liveness_escalations") == 0, "An ordinary chase needs no stall recovery")
 	_hide_player()
 	_place_giant(Vector3.ZERO)
+
+## Logs from trees it broke are solid to other bodies and absent from navigation.
+func _fallen_timber_does_not_hold_it() -> void:
+	var timber := TreeFall.new()
+	stage.add_child(timber)
+	timber.set_process(false)
+	timber.set_physics_process(false)
+	var trunk := RigidBody3D.new()
+	trunk.freeze = true
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(HALF, 1.2, 1.2)
+	collision.shape = shape
+	trunk.add_child(collision)
+	timber.add_child(trunk)
+	trunk.position = Vector3(0, shape.size.y * .5, -10)
+	player.global_position = ORIGIN + Vector3(0, 0, -20)
+	_place_giant(Vector3.ZERO)
+	var stats := await _simulate(20.0, func() -> bool: return giant.phase == SlenderSpeaker.Phase.GRAB)
+	check.call(stats.stopped, "Fallen timber between them does not stop the pursuit")
+	_hide_player()
+	_place_giant(Vector3.ZERO)
+	timber.queue_free()
+	await tree.physics_frame
+
+## Terrain navigation can hang metres off the real floor on a slope. Its nearest
+## place in 3D is then somewhere else on the ground plan.
+func _route_ignores_surface_height() -> void:
+	var slope := NavigationServer3D.map_create()
+	NavigationServer3D.map_set_cell_size(slope, .275)
+	NavigationServer3D.map_set_active(slope, true)
+	var region := NavigationServer3D.region_create()
+	var mesh := NavigationMesh.new()
+	mesh.cell_size = .275
+	# Rises toward +X, five metres above the floor the body stands on.
+	mesh.vertices = PackedVector3Array([Vector3(-30, -15, -30), Vector3(30, 15, -30), Vector3(30, 15, 30), Vector3(-30, -15, 30)])
+	mesh.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+	NavigationServer3D.region_set_navigation_mesh(region, mesh)
+	NavigationServer3D.region_set_transform(region, Transform3D(Basis.IDENTITY, Vector3.UP * 5.0))
+	NavigationServer3D.region_set_map(region, slope)
+	for frame in 120:
+		await tree.physics_frame
+		if NavigationServer3D.map_get_iteration_id(slope) > 1: break
+	var from := Vector3(-10, -5, 4)
+	var to := Vector3(12, 6, -8)
+	var route := SlenderSpeaker.Route.new()
+	route.plan(slope, from, to)
+	check.call(route.path.size() > 1 and (route.path[0] - from).slide(Vector3.UP).length() < .1 and (route.path[-1] - to).slide(Vector3.UP).length() < .1,
+		"A route starts and ends straight above the body and its goal")
+	check.call((route.advance(from) - to).slide(Vector3.UP).length() < .1, "It heads for the goal, not back to its own start")
+	NavigationServer3D.free_rid(region)
+	NavigationServer3D.free_rid(slope)
 
 func _unreachable_survivor_ends_in_disengage() -> void:
 	# Beyond every arm's reach of the navigable edge, in plain sight.

@@ -650,6 +650,7 @@ func _navigation_baked(nav: NavigationMesh) -> void:
 
 func _giant_navigation_baked(nav: NavigationMesh) -> void:
 	if _rebake_overlap(nav, _giant_navigation_baked): return
+	GiantNavigationSeams.align(nav, grid)
 	_queue_navigation_publication(giant_navigation, nav, true)
 
 ## Tight height tolerances occasionally make Recast emit overlapping detail
@@ -680,10 +681,11 @@ func _queue_navigation_publication(region: NavigationRegion3D, nav: NavigationMe
 	region.remove_meta("pending_navigation_bake")
 	var probe := Vector3.ZERO
 	if nav.get_polygon_count() > 0:
+		# The map fans polygons into triangles, and terrain ones are not flat.
+		# Only a point inside one of those triangles is surely on the surface.
 		var polygon := nav.get_polygon(0)
 		var vertices := nav.get_vertices()
-		for index in polygon: probe += vertices[index]
-		probe /= polygon.size()
+		probe = (vertices[polygon[0]] + vertices[polygon[1]] + vertices[polygon[2]]) / 3.0
 	_navigation_publications.append({"region": region, "mesh": nav, "giant": giant, "before": -1, "probe": probe, "map": RID(), "iteration": -1})
 	if is_inside_tree() and not get_tree().process_frame.is_connected(_poll_navigation_publications):
 		get_tree().process_frame.connect(_poll_navigation_publications)

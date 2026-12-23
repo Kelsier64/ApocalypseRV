@@ -9,6 +9,7 @@ const ParkedAttack := preload("res://enemies/slender_speaker/slender_speaker_par
 const Encounter := preload("res://enemies/slender_speaker/slender_speaker_encounter.gd")
 const HeadLook := preload("res://enemies/slender_speaker/slender_speaker_look.gd")
 const FootContact := preload("res://enemies/slender_speaker/slender_speaker_foot_contact.gd")
+const Route := preload("res://enemies/slender_speaker/slender_speaker_route.gd")
 const Loudspeaker := preload("res://enemies/slender_speaker/slender_speaker_loudspeaker.gd")
 ## Locomotion clips from slow to fast and the metres each covers per cycle.
 ## art_source/slender_speaker_motion/build.py authors them to these numbers.
@@ -22,6 +23,11 @@ const SETTLE_SECONDS := 1.2
 const TRANSITION_SECONDS := .4
 ## Cycle phase with the right foot under the body and the left one passing it.
 const FIRST_STEP_PHASE := .33
+const CAREFUL_SPEED := 2.0
+const CAREFUL_SECONDS := 5.0
+## Trying to walk without leaving a spot for this long is a navigation stall.
+const NAVIGATION_ANCHOR_SECONDS := 2.5
+const NAVIGATION_ANCHOR_DISTANCE := 1.5
 @export var settings: SlenderSpeakerSettings = SlenderSpeakerSettings.new()
 var _encounter := Encounter.new()
 var _observation: Dictionary = {}
@@ -40,10 +46,18 @@ var _lost_seconds := 0.0
 var _patrol_index := 0
 var _patrol_obstacle: Dictionary = {}
 var _patrol_route: Dictionary = {}
+var _route := Route.new()
 var _navigation_stall_seconds := 0.0
 var _navigation_map_iteration := 0
 var _navigation_recovery_point := Vector3.INF
 var _navigation_recovery_seconds := 0.0
+## After catching on an obstacle, follow the route slowly and without cutting
+## corners for a while. Repeats near one place step out in other directions.
+var _navigation_careful_seconds := 0.0
+var _navigation_recoveries := 0
+var _navigation_recovery_origin := Vector3.INF
+var _navigation_anchor := Vector3.INF
+var _navigation_anchor_seconds := 0.0
 var _animation_time := 0.0
 var _animation_clip := ""
 var _stagger_remaining := 0.0
@@ -160,6 +174,7 @@ func set_giant_navigation_map(map: RID) -> void:
 	if map == giant_navigation_map: return
 	giant_navigation_map = map
 	_navigation_map_iteration = 0
+	_route.clear()
 	if nav_agent: nav_agent.set_navigation_map(map)
 
 func reset_after_restore() -> void:
@@ -181,10 +196,16 @@ func reset_after_restore() -> void:
 	_parked_approach_remaining = 0.0
 	_patrol_obstacle.clear()
 	_patrol_route = {}
+	_route.clear()
 	_navigation_stall_seconds = 0.0
 	_navigation_map_iteration = 0
 	_navigation_recovery_point = Vector3.INF
 	_navigation_recovery_seconds = 0.0
+	_navigation_careful_seconds = 0.0
+	_navigation_recoveries = 0
+	_navigation_recovery_origin = Vector3.INF
+	_navigation_anchor = Vector3.INF
+	_navigation_anchor_seconds = 0.0
 	_parked_facing_waypoint = Vector3.INF
 	_parked_recovery_point = Vector3.INF
 	_parked_recovery_seconds = 0.0
@@ -1247,43 +1268,21 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 		else:
 			_navigation_recovery_point = Vector3.INF
 			_navigation_requery = true
-	nav_agent.target_desired_distance = arrival_distance
+	_navigation_careful_seconds = maxf(0.0, _navigation_careful_seconds - delta)
+	_route.radius = Route.CAREFUL_RADIUS if _navigation_careful_seconds > 0.0 else Route.WAYPOINT_RADIUS
+	if _navigation_careful_seconds > 0.0: speed = minf(speed, CAREFUL_SPEED)
 	# Only an actual final cabin approach needs centimetre precision. A stale
 	# cabin memory must not force a moving pursuit to requery every tiny drift.
 	var refresh_distance := .01 if _parked_move_goal != Vector3.INF else 1.0
 	var stalled := _navigation_stall_seconds >= .5
-	var target_shift := (nav_agent.target_position - point).slide(Vector3.UP).length()
-	# Finished partial paths stop listening for map changes. When streamed
-	# terrain arrives, resubmit an unmet goal instead of staying at that edge.
-	var retry_finished := map_changed and (point - global_position).slide(Vector3.UP).length() > arrival_distance and nav_agent.is_navigation_finished()
-	if target_shift > refresh_distance or phase_elapsed < delta * 1.5 or stalled or retry_finished or _navigation_requery:
+	var target_shift := (_route.goal - point).slide(Vector3.UP).length() if _route.goal != Vector3.INF else INF
+	if target_shift > refresh_distance or phase_elapsed < delta * 1.5 or stalled or map_changed or _navigation_requery or _route.strayed(global_position):
 		_navigation_requery = false
-		var nav_target := point
-		if point == _parked_move_goal:
-			# The stance specifies XZ at foot height. Put the path target at the
-			# height of the nearest nav face at that XZ so a slope can't shift
-			# the endpoint sideways out of the stance's arrival band.
-			var surface := NavigationServer3D.map_get_closest_point(giant_navigation_map, point)
-			var normal := NavigationServer3D.map_get_closest_point_normal(giant_navigation_map, point)
-			if not is_zero_approx(normal.y):
-				nav_target.y -= normal.dot(point - surface) / normal.y
-		nav_agent.target_position = nav_target
+		_route.plan(giant_navigation_map, global_position, point)
 		# A moving RV may refresh this goal several times during one real stall.
 		if stalled: _navigation_stall_seconds = 0.0
-	# Simplified terrain polygons can sit above or below the physical floor.
-	# Advance a grounded waypoint at its actual foot height once its horizontal
-	# tolerance is met, retaining narrow clearance around trees and RV corners.
-	nav_agent.path_height_offset = 0.0
-	# Updating the target invalidates the old path. Build the current path
-	# before correcting its height, including on the very first chase step.
-	var next := nav_agent.get_next_path_position()
-	var path := nav_agent.get_current_navigation_path()
-	var path_index := nav_agent.get_current_navigation_path_index()
-	if is_on_floor() and path_index < path.size():
-		var waypoint := path[path_index]
-		if global_position.slide(Vector3.UP).distance_to(waypoint.slide(Vector3.UP)) < nav_agent.path_desired_distance:
-			nav_agent.path_height_offset = waypoint.y - global_position.y
-			next = nav_agent.get_next_path_position()
+	var next := _route.advance(global_position)
+	var path := _route.path
 	# A path can end short of a goal that lies outside connected navigation.
 	# Steering at that last point overshoots and orbits it, turning the body
 	# away from the goal. Brake into it, then stop there facing the goal.
@@ -1291,6 +1290,7 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 	var path_end := path[path.size() - 1] if not path.is_empty() else global_position
 	var unreachable := path.is_empty() or (path_end - point).slide(Vector3.UP).length() > arrival_distance + .5
 	var end_band := maxf(arrival_distance, .5)
+	var braking := VehicleFollow.FOLLOW_BRAKING if is_instance_valid(target_vehicle) and _visible_target else settings.braking
 	if unreachable and goal_gap > arrival_distance:
 		if (path_end - global_position).slide(Vector3.UP).length() <= end_band:
 			_navigation_status = "blocked"
@@ -1300,13 +1300,11 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 			return Vector3.ZERO
 		_navigation_status = "detour"
 		if brake_at_path_end:
-			var remaining := (next - global_position).slide(Vector3.UP).length()
-			for index in range(path_index, path.size() - 1):
-				remaining += (path[index + 1] - path[index]).slide(Vector3.UP).length()
-			var braking := VehicleFollow.FOLLOW_BRAKING if is_instance_valid(target_vehicle) and _visible_target else settings.braking
+			var remaining := _route.remaining(global_position)
 			speed = minf(speed, maxf(.3, sqrt(2.0 * braking * maxf(0.0, remaining - end_band * .5))))
 	else:
 		_navigation_status = "arrived" if goal_gap <= arrival_distance else "moving"
+	speed = _route.corner_speed(global_position, minf(speed, settings.chase_speed), braking)
 	var direction := (next - global_position).slide(Vector3.UP).normalized()
 	if direction.length_squared() < 0.1: return Vector3.ZERO
 	var facing_direction := direction if facing_point == Vector3.INF else (facing_point - global_position).slide(Vector3.UP).normalized()
@@ -1375,8 +1373,8 @@ func _move_swept(desired: Vector3, delta: float) -> void:
 		var hit := get_slide_collision(index)
 		var rv := RVConnection.resolve(hit.get_collider())
 		if rv != null: receive_vehicle_body_contact(rv, hit.get_normal(), hit.get_position())
-		elif _break_contact_tree(hit): continue
-		elif hit.get_collider() is StaticBody3D and absf(hit.get_normal().y) < .5:
+		elif _step_over_timber(hit.get_collider()) or _break_contact_tree(hit): continue
+		elif hit.get_collider() is StaticBody3D and absf(hit.get_normal().y) < cos(floor_max_angle):
 			wall_normal = hit.get_normal().slide(Vector3.UP).normalized()
 	# Trees yield through their deferred destruction contract. Other solids
 	# still require recovery from the actual blocked body position.
@@ -1384,15 +1382,50 @@ func _move_swept(desired: Vector3, delta: float) -> void:
 	if not wall_normal.is_zero_approx() and desired.slide(Vector3.UP).length() > .5 and displacement < .2 * delta:
 		_navigation_stall_seconds += delta
 	else: _navigation_stall_seconds = 0.0
-	if _navigation_stall_seconds >= .5 and _navigation_recovery_point == Vector3.INF and giant_navigation_map.is_valid():
-		# Projecting a body pressed against a trunk can reproduce the same
-		# blocked first segment. Walk out along the real contact normal before
-		# resuming the route. Recovery still uses navigation, gravity and sweeps.
-		var escape := global_position + wall_normal * 2.0
-		var reachable := NavigationServer3D.map_get_closest_point(giant_navigation_map, escape)
-		if reachable.slide(Vector3.UP).distance_to(escape.slide(Vector3.UP)) < .75:
-			_navigation_recovery_point = reachable
-			_navigation_recovery_seconds = 3.0
+	if _navigation_stall_seconds >= .5: _recover_navigation(wall_normal)
+	_watch_navigation_anchor(desired, wall_normal, delta)
+
+## Catches what no single contact shows, such as circling or creeping in place.
+## Beside an observed RV the stance and liveness rules judge progress instead.
+func _watch_navigation_anchor(desired: Vector3, wall_normal: Vector3, delta: float) -> void:
+	if desired.slide(Vector3.UP).length() <= .5 or _parked_move_goal != Vector3.INF or _vehicle_is_observed(target_vehicle) \
+		or _navigation_recovery_point != Vector3.INF or _navigation_anchor == Vector3.INF \
+		or global_position.slide(Vector3.UP).distance_to(_navigation_anchor.slide(Vector3.UP)) > NAVIGATION_ANCHOR_DISTANCE:
+		_navigation_anchor = global_position
+		_navigation_anchor_seconds = 0.0
+		return
+	_navigation_anchor_seconds += delta
+	if _navigation_anchor_seconds >= NAVIGATION_ANCHOR_SECONDS:
+		_navigation_anchor = Vector3.INF
+		_recover_navigation(wall_normal)
+
+func _recover_navigation(wall_normal: Vector3) -> void:
+	if _navigation_recovery_point != Vector3.INF or not giant_navigation_map.is_valid(): return
+	if _navigation_recovery_origin == Vector3.INF or global_position.slide(Vector3.UP).distance_to(_navigation_recovery_origin.slide(Vector3.UP)) > 8.0:
+		_navigation_recoveries = 0
+		_navigation_recovery_origin = global_position
+	_navigation_careful_seconds = CAREFUL_SECONDS
+	_navigation_requery = true
+	# Projecting a body pressed against a trunk can reproduce the same
+	# blocked first segment. Walk out along the real contact normal before
+	# resuming the route. Recovery still uses navigation, gravity and sweeps.
+	var outward := wall_normal if not wall_normal.is_zero_approx() else global_basis.z.slide(Vector3.UP).normalized()
+	# Fan out left and right of that, farther each time, until one place works.
+	for attempt in range(_navigation_recoveries, _navigation_recoveries + 5):
+		var turn := ceili(attempt * .5) * deg_to_rad(40.0) * (1.0 if attempt % 2 else -1.0)
+		var escape := global_position + outward.rotated(Vector3.UP, turn) * minf(2.0 + _navigation_recoveries, 6.0)
+		var reachable := Route.surface(giant_navigation_map, escape)
+		if reachable.slide(Vector3.UP).distance_to(escape.slide(Vector3.UP)) >= .75: continue
+		_navigation_recovery_point = reachable
+		_navigation_recovery_seconds = 3.0
+		break
+	_navigation_recoveries += 1
+
+## Fallen logs are absent from navigation and lie below the giant's knees.
+func _step_over_timber(collider: Object) -> bool:
+	if not collider is RigidBody3D or not collider.get_parent() is TreeFall: return false
+	add_collision_exception_with(collider)
+	return true
 
 func _break_contact_tree(hit: KinematicCollision3D) -> bool:
 	# Use the incoming sweep velocity: the slide solver can already have

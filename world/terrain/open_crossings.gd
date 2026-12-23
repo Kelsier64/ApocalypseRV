@@ -5,6 +5,7 @@ class_name OpenCrossings
 const Structure := OpenRoad.Crossing
 const WATER = preload("res://world/terrain/river_water.gdshader")
 const LIP := 0.035
+const RAIL_TOP := 1.04
 
 static func build(chunk: ChunkGenerator, road: OpenRoad, span: Dictionary) -> void:
 	var bridge: bool = span.kind == Structure.BRIDGE
@@ -23,7 +24,7 @@ static func build(chunk: ChunkGenerator, road: OpenRoad, span: Dictionary) -> vo
 		var curb := _strip(road, span, x - 0.16, x + 0.16, 0.28, LIP)
 		BridgeBuilder._mesh(root, "Curb", curb, "concrete", true)
 		if bridge:
-			for y: float in [0.64, 1.04]:
+			for y: float in [0.64, RAIL_TOP]:
 				var rail := _strip(road, span, x - 0.09, x + 0.09, y, y-0.16)
 				BridgeBuilder._mesh(root, "Rail", rail, "steel", true)
 			for i in range(span.first, span.last+1):
@@ -92,6 +93,12 @@ static func add_navigation(source: NavigationMeshSourceGeometryData3D, road: Ope
 		var left := Vector3(-half, LIP, 0)
 		var right := Vector3(half, LIP, 0)
 		BridgeBuilder._quad(faces, a * left, b * left, b * right, a * right)
+		# Where the deck meets its bank the ground beside it is level with it,
+		# so only the rails keep a route from cutting through the parapet.
+		if span.kind == Structure.BRIDGE:
+			var rail: float = OpenRoad.WIDTH[road.kind] * 0.5 + 0.99
+			for x: float in [-rail, rail]:
+				BridgeBuilder._quad(faces, a * Vector3(x, LIP, 0), b * Vector3(x, LIP, 0), b * Vector3(x, RAIL_TOP, 0), a * Vector3(x, RAIL_TOP, 0))
 		a = b
 	source.add_faces(faces, Transform3D.IDENTITY)
 

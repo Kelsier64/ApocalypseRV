@@ -90,3 +90,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** At 32492839 run `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 --quit-after 2400 res://tests/playgrounds/slender_speaker_playground.tscn -- --mode=5 --headless-check --quit-after-review`, and the same with `--mode=2` or `--mode=4`.
 - **Attempts.** None. The results were the same before and after the December 2026 motion rework.
 - **Unknown.** Whether the replay expectations are out of date or the smash misses the shell.
+
+## General Monster Navigation Is Cut Along Some Tile Borders
+
+- **Symptom.** On the ordinary navigation map, walkable ground on both sides of a tile border is often not connected across it, so outdoor monsters other than the Slender Speaker take long detours or stop at the border.
+- **Reproduction.** World seed 42, 25 loaded tiles, commit 09013140. Sampling every border at 2 m and asking for a path between points 0.7 m to either side: 179 of 2547 crossings were cut or detoured by over 5 m around (722, 818), 401 of 2440 around (-2511, -99), 440 of 2630 around (641, -3113) and none of 2364 around (750, 90).
+- **Attempts.** `GiantNavigationSeams.align` fixes the same fault on the giant map. Applying it to the ordinary map is untried.
+- **Unknown.** How often this holds up a real chase. Whether the height mismatch or the different polygon division dominates at the 0.25 m voxel size.
