@@ -1,0 +1,831 @@
+extends "res://world/world_base.gd"
+## The ten-minute demo: wake on the print bed, search a bunker, craft a battery, drive to a dead
+## station under the strike, light it and lose the body to the giant on the way back.
+## The world, the strike and its game over are the game's own. This scene only sets the stage:
+## the remains, the key loot and one Raker in the bunker, the fallen trees, the deadline and the giant.
+const OpenSites := preload("res://tests/support/open_sites.gd")
+const Placement := preload("res://world/instances/interior_content_placement.gd")
+const WAKE := "Wake on the print bed"
+const DRIVE := "Battery ready, before the drive"
+const WALK := "At the fallen trees"
+const LIT := "Station repaired"
+const SCENARIOS: PackedStringArray = [WAKE, DRIVE, WALK, LIT]
+const CAPTURES := "res://.godot/dispatch-demo-captures/"
+## Picked by hand: 1.6 km of road between the two, and dense forest before the station.
+const SEED := 2
+const BUNKER := "region:0,-2:slot:connected1"
+const STATION := "region:0,-1:slot:relay"
+## A real minute is 72 in the game and the sun sets at 18:00, so the giant arrives at dusk, not in the dark.
+const HOURS := {WAKE: 9, DRIVE: 14, WALK: 16, LIT: 17}
+const STEADY_SPEED := 10.0 ## m/s from which a round rarely hits. Two hits kill the engine, and this dirt road is slower than the highway.
+const SOCKET_HEALTH := 100000.0 ## The strike must not take the battery the reprint needs.
+const BODIES := 3 ## Reprints the RV can pay for at the start.
+const KEY_LOOT: Array[String] = ["res://props/scavenge_loot/military_radio_pack.tscn", "res://props/scavenge_loot/corroded_car_battery.tscn"]
+const BATTERY := "res://props/battery.tscn"
+const TORCH := "res://props/flashlight.tscn"
+const LOOT_WALK := 26.0 ## Metres of corridor from the bunker door to the key loot.
+const RAKER_DELAY := 1.2
+const QUOTA_HOURS := 10.0
+const HELD_HOURS := 1.0 ## The deadline waits here until the RV leaves.
+const WARNING_SECONDS := 18.0
+const STRIKE_MINUTES := 5.0
+const LEAVE := 200.0 ## Metres the RV drives before the quota runs out.
+const BLOCK := 110.0 ## Metres of road between the fallen trees and the station's drive.
+const LOG_SCALE := 1.9
+const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
+const GIANT_DELAY := 8.0
+const AFTERMATH := 3.0 ## Seconds awake in the last body.
+const DARK := 4.0
+
+enum Step { WAKE, SEARCH, CHASED, CRAFT, DRIVE, WALK, REPAIR, RETURN, REPRINT, OVER }
+var step := Step.WAKE
+var bunker: SitePlan
+var station: SitePlan
+var grounds: RelayGrounds
+var trees := Transform3D.IDENTITY ## Middle of the fallen trees, looking along the road to the station.
+var trees_from := Vector3.ZERO
+var path := PackedVector2Array() ## The road from the bunker to the station.
+var network: DispatchNetwork
+var manager: PoiInstanceManager
+var player: CharacterBody3D
+var rv: Chassis
+var giant: SlenderSpeaker
+var raker: Raker
+var loot: Array[Item] = []
+var times: Dictionary[Step, float] = {}
+var running := false
+var elapsed := 0.0
+var departed := false
+var _staged := false
+var _taken := -1.0
+var _outside := 0.0
+var _curtain := CanvasLayer.new()
+var _record := Label.new()
+var _status := ""
+var _sweep := 0.0
+static var hazards := false ## Kept through a restart.
+
+
+func _enter_tree() -> void:
+	# The starter RV has neither a recycler nor a print bed.
+	var starter := $NewRv
+	var place := starter.get_index()
+	remove_child(starter)
+	starter.free()
+	var equipped := preload("res://rv/new_rv.tscn").instantiate()
+	add_child(equipped)
+	move_child(equipped, place)
+	super._enter_tree()
+	for path in ["StartRun", "WhiteApparitionEncounter", "BlackApparitionEncounter", "CrawlerEncounter"]:
+		var node := get_node_or_null(path)
+		if node == null: continue
+		remove_child(node)
+		node.free()
+	# This scene's own copy, so the shorter countdown never reaches another world.
+	var rules: DispatchProfile = DispatchNetwork.rules().duplicate()
+	DispatchNetwork._rules = rules
+	var pace: float = DispatchProfile.DAY / ($WorldClock.day_length_minutes * 60.0)
+	rules.warning_hours = WARNING_SECONDS * pace / DispatchProfile.HOUR
+	rules.strike_hours = STRIKE_MINUTES * 60.0 * pace / DispatchProfile.HOUR
+	rules.drive_hit_speed = STEADY_SPEED
+	var generator := $WorldGenerator
+	var field := WorldField.new(SEED, generator.profile)
+	bunker = _site(field, BUNKER)
+	station = _site(field, STATION)
+	grounds = RelayGrounds.new(station)
+	_plan_trees(field)
+	generator.world_seed = SEED
+	var at_station := PlaygroundControls.scenario(WAKE) in [WALK, LIT]
+	var park := _ground(field, bunker.parking, 1.8)
+	var facing := Vector3(bunker.front.x, 0, bunker.front.y)
+	if at_station:
+		facing = -trees.basis.z
+		park = _ground(field, Vector2(trees_from.x, trees_from.z), 1.8)
+	$NewRv.transform = Transform3D(Basis.looking_at(facing), park)
+	$Player.transform = Transform3D(Basis.looking_at(facing), park + facing.cross(Vector3.UP) * 5.0)
+	if PlaygroundControls.scenario(WAKE) == LIT:
+		var door := grounds.world(grounds.door + Vector2(0, 14))
+		$Player.transform = Transform3D(Basis.looking_at(Vector3(station.front.x, 0, station.front.y)), _ground(field, door, 0.6))
+	var around := AABB($NewRv.position, Vector3.ZERO).expand($Player.position)
+	generator.restore_keys.assign(ChunkLayout.new().covering(around, generator.profile, 1))
+	# The only giant is the staged one.
+	for x in range(-6, 7):
+		for y in range(-6, 7): generator.generated_giant_segments.append(Vector2i(x, y))
+
+
+func _exit_tree() -> void:
+	DispatchNetwork._rules = null
+	get_node("/root/GameSettings").set_temporary_master_mute(self, false)
+	super._exit_tree()
+
+
+func _ready() -> void:
+	super._ready()
+	get_window().title = "ApocalypseRV - Dispatch Demo"
+	player = $Player
+	rv = $NewRv/Chassis
+	network = $DispatchNetwork
+	manager = $PoiInstances
+	var clock: WorldClock = $WorldClock
+	clock.weather_running = false
+	clock.set_time(1, HOURS[PlaygroundControls.scenario(WAKE)])
+	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT), true)
+	_build_curtain()
+	_lay_trees()
+	_add_controls()
+	if not await wait_for_play(): return
+	await _until(func() -> bool: return network.dispatch != null and not network.list.is_empty(), 30.0)
+	for i in 60: await get_tree().physics_frame
+	_stock()
+	_open_quota()
+	var scenario := PlaygroundControls.scenario(WAKE)
+	running = true
+	match scenario:
+		WAKE, DRIVE:
+			_wake_on_bed()
+			if scenario == DRIVE: _give(BATTERY)
+			_enter(Step.WAKE if scenario == WAKE else Step.CRAFT)
+		WALK:
+			_give(BATTERY)
+			_depart()
+			_enter(Step.WALK)
+		LIT:
+			departed = true
+			network.offer(station.id, ItemNames.BATTERY)
+			_enter(Step.RETURN)
+	_curtain.hide()
+	print("DISPATCH_DEMO_READY ", scenario, " materials=", rv.storage.items, " power=", rv.current_power)
+	if "--capture" in OS.get_cmdline_user_args(): await _walk()
+
+
+func _add_controls() -> void:
+	var controls := PlaygroundControls.new()
+	add_child(controls)
+	controls.section("Demo")
+	controls.buttons([["Restart from the beginning", controls.restart.bind(WAKE)], ["Restart this checkpoint", controls.restart]])
+	controls.buttons([["Give key materials", _give_loot], ["Give finished battery", _give.bind(BATTERY)], ["Give flashlight", _give.bind(TORCH)]])
+	controls.readout("Last item", func() -> String: return _status)
+	controls.section("Checkpoints")
+	var current := PlaygroundControls.scenario(WAKE)
+	var entries: Array = []
+	for scenario in SCENARIOS: entries.append([("> " + scenario) if scenario == current else scenario, controls.restart.bind(scenario)])
+	controls.buttons(entries)
+	controls.section("Pacing")
+	controls.readout("Step", func() -> String: return Step.keys()[step].capitalize())
+	controls.readout("Elapsed", func() -> String: return _clock(elapsed))
+	controls.readout("Steps reached", _reached)
+	controls.readout("Quota", network.quota_text)
+	controls.button("Run the quota out now", _depart)
+	controls.slider("Strike minutes", 2.0, 8.0, 0.5, STRIKE_MINUTES, func(value: float) -> void:
+		DispatchNetwork.rules().strike_hours = value * 60.0 * network._pace() / DispatchProfile.HOUR)
+	controls.section("Route")
+	controls.toggle("Spike strips and wrecks on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
+	controls.button("Tune the tablet to the station", _tune)
+	controls.button("Bring the giant now", _bring_giant)
+	controls.note("Fixed seed and light fog. The RV's battery does not run down. Other bunker monsters, apparitions and the crawler are removed. The strike and its game over are the game's own.")
+
+
+## ---- Stage
+
+func _site(field: WorldField, id: String) -> SitePlan:
+	var key: Vector2i
+	var xy := id.split(":")[1].split(",")
+	key = Vector2i(xy[0].to_int(), xy[1].to_int())
+	if id.ends_with(":relay"): return field.locations.relay(field.regions.plan(key))
+	for plan: SitePlan in field.locations.plan(key):
+		if plan.id == id: return plan
+	push_error("FAIL: seed %d has no site %s" % [SEED, id])
+	return null
+
+
+func _ground(field: WorldField, at: Vector2, above: float) -> Vector3:
+	return Vector3(at.x, field.height_at(at.x, at.y) + above, at.y)
+
+
+## Follows the roads from the bunker, so the trees lie on the side the player comes from.
+func _plan_trees(field: WorldField) -> void:
+	path = _route(field, bunker.parking, station.connection)
+	if path.size() < 2:
+		push_error("FAIL: no road from the bunker to the station")
+		return
+	var at := _back_along(path, BLOCK)
+	var ahead := _back_along(path, BLOCK - 6.0)
+	var facing := (ahead - at).normalized()
+	trees = Transform3D(Basis.looking_at(Vector3(facing.x, 0, facing.y)), _ground(field, at, 0.0))
+	var before := _back_along(path, BLOCK + 18.0)
+	trees_from = _ground(field, before, 0.0)
+
+
+func _route(field: WorldField, from: Vector2, to: Vector2) -> PackedVector2Array:
+	const JOIN := 9.0
+	var star := AStar2D.new()
+	var cells: Dictionary[Vector2i, PackedInt32Array] = {}
+	var next := 0
+	for road in field.locations.roads_in(Rect2(from, Vector2.ZERO).expand(to).grow(500.0)):
+		var last := -1
+		for point in road.points:
+			star.add_point(next, point)
+			if last >= 0: star.connect_points(last, next)
+			last = next
+			var cell := Vector2i((point / JOIN).floor())
+			for x in range(-1, 2):
+				for y in range(-1, 2):
+					for other in cells.get(cell + Vector2i(x, y), PackedInt32Array()):
+						if star.get_point_position(other).distance_to(point) < JOIN: star.connect_points(other, next)
+			var held: PackedInt32Array = cells.get(cell, PackedInt32Array())
+			held.append(next)
+			cells[cell] = held
+			next += 1
+	if next == 0: return PackedVector2Array()
+	return star.get_point_path(star.get_closest_point(from), star.get_closest_point(to))
+
+
+func _back_along(path: PackedVector2Array, distance: float) -> Vector2:
+	for i in range(path.size() - 1, 0, -1):
+		var length := path[i].distance_to(path[i - 1])
+		if length >= distance: return path[i].lerp(path[i - 1], distance / length)
+		distance -= length
+	return path[0]
+
+
+## Two staggered rows of trunks across the road and into the forest on both sides.
+func _lay_trees() -> void:
+	var field: WorldField = $WorldGenerator.field
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED
+	var mesh := ScatterMeshes.mesh(&"log_0")
+	var solid := ScatterMeshes.solid(&"log_0")
+	var length := mesh.get_aabb().size.x * LOG_SCALE
+	var body := StaticBody3D.new()
+	body.name = "FallenTrees"
+	add_child(body)
+	for row in 2:
+		for i in range(-2, 3):
+			var across := (i + row * 0.5) * (length + PERSON_GAP)
+			var middle := trees * Vector3(across, 0, row * -4.5 + rng.randf_range(-0.8, 0.8))
+			var side := trees.basis.x.rotated(Vector3.UP, rng.randf_range(-0.16, 0.16)) * (1.0 if rng.randf() < 0.5 else -1.0)
+			var a := middle - side * length * 0.35
+			var b := middle + side * length * 0.35
+			a.y = field.height_at(a.x, a.z)
+			b.y = field.height_at(b.x, b.z)
+			var along := (b - a).normalized()
+			var up := along.cross(Vector3.UP).cross(along).normalized()
+			var pose := Transform3D(Basis(along, up, along.cross(up)).scaled_local(Vector3.ONE * LOG_SCALE), (a + b) * 0.5)
+			var visual := MeshInstance3D.new()
+			visual.mesh = mesh
+			body.add_child(visual)
+			visual.global_transform = pose
+			var shape := CollisionShape3D.new()
+			shape.shape = BoxShape3D.new()
+			shape.shape.size = solid.size * LOG_SCALE
+			body.add_child(shape)
+			shape.global_transform = Transform3D(pose.basis.orthonormalized(), pose * solid.get_center())
+
+
+## The bodies are for the reprints the game orders itself; the battery lacks only what the bunker holds.
+func _stock() -> void:
+	var stock: Dictionary = {}
+	var body: Dictionary = RecipeCatalog.find("printed_player").costs
+	for item: String in body: stock[item] = body[item] * BODIES
+	stock[ItemNames.METAL_PARTS] = stock.get(ItemNames.METAL_PARTS, 0) + RecipeCatalog.find("battery").costs[ItemNames.METAL_PARTS]
+	if not rv.deposit_materials(stock): push_error("FAIL: the RV cannot hold the starting materials")
+	rv.add_fuel(rv.max_fuel)
+	rv.current_power = rv.max_power
+	rv.unlimited_power = true # Parked devices empty a full battery in under five minutes, before the last print.
+	_give(TORCH)
+	_socket().max_health = SOCKET_HEALTH
+	_socket().current_health = SOCKET_HEALTH
+
+
+func _socket() -> BatterySocket:
+	return rv.get_node("BatterySocket")
+
+
+## The last scene needs a body, also after the player spent the materials or took the battery to the station.
+func _ready_the_bed() -> void:
+	if _socket().installed_battery == null: _socket().installed_battery = BatteryState.new()
+	var short: Dictionary = {}
+	var costs: Dictionary = RecipeCatalog.find("printed_player").costs
+	for item: String in costs:
+		var missing: int = costs[item] - int(rv.storage.items.get(item, 0))
+		if missing > 0: short[item] = missing
+	if not short.is_empty(): rv.deposit_materials(short)
+	var reason: String = rv.get_node("CraftingStation").craft_rejection_reason("printed_player")
+	if not reason.is_empty(): push_error("FAIL: no body can be printed: " + reason)
+
+
+func _open_quota() -> void:
+	var quota := network.dispatch.quota
+	quota.phase = DispatchQuota.Phase.ON_TIME # Without the opening notice, which counts in days.
+	quota.deadline = network.now() + QUOTA_HOURS * DispatchProfile.HOUR
+	network.changed.emit()
+
+
+func _depart() -> void:
+	if departed: return
+	departed = true
+	network.dispatch.quota.deadline = network.now()
+	_enter(Step.DRIVE)
+
+
+## The same handover the game makes when a print finishes.
+func _wake_on_bed() -> void:
+	var bed: CraftingStation = rv.get_node("CraftingStation")
+	var body := bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, false, 0, 0) as PrintedPlayerBody
+	if body == null: body = bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, true, 0, 0) as PrintedPlayerBody
+	if body == null:
+		push_error("FAIL: no room on the print bed: " + bed.last_error)
+		return
+	var target := body.controller_pose(player)
+	var nozzle: Vector3 = (bed.get_node("Details/Gantry/Carriage/Head") as Node3D).global_position
+	body.collision_layer = 0
+	body.collision_mask = 0
+	body.hide()
+	player.global_transform = target
+	player._finish_respawn(body.crouching)
+	body.attach_controller_to_floor(player, target, body.linear_velocity)
+	var direction: Vector3 = nozzle - player.camera.global_position
+	player.rotation.y = atan2(-direction.x, -direction.z)
+	player.camera.rotation.x = clampf(atan2(direction.y, Vector2(direction.x, direction.z).length()), -0.85, 0.85)
+	player.recovery.wake_pitch = player.camera.rotation.x
+	player.recovery.waking_in_printed_body = true
+	player.reset_physics_interpolation()
+	body.queue_free()
+
+
+## Remains near the door, the key loot further in and a sleeping Raker beyond it.
+func _stage_bunker(inside: PoiInterior) -> void:
+	for actor in inside.entities.get_children():
+		if actor is Monster or actor is BlackApparition: actor.queue_free()
+	await get_tree().physics_frame
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED
+	var placement := Placement.new(inside, rng)
+	var map := inside.navigation.get_navigation_map()
+	var door := inside.navigation_anchor(0)
+	var walk: Dictionary[int, float] = {}
+	for i in range(1, inside.rooms.size()):
+		if inside.floor_at(inside.rooms[i].global_position) != 0: continue
+		var path := NavigationServer3D.map_get_path(map, door, inside.navigation_anchor(i), true)
+		var length := 0.0
+		for j in range(1, path.size()): length += path[j].distance_to(path[j - 1])
+		if not path.is_empty(): walk[i] = length
+	var rooms: Array[int] = []
+	rooms.assign(walk.keys())
+	var near_first := rooms.duplicate()
+	near_first.sort_custom(func(a: int, b: int) -> bool: return walk[a] < walk[b])
+	_lay_remains(inside, placement, near_first)
+	var by_loot := rooms.duplicate()
+	by_loot.sort_custom(func(a: int, b: int) -> bool: return absf(walk[a] - LOOT_WALK) < absf(walk[b] - LOOT_WALK))
+	var loot_room := -1
+	for index: int in by_loot:
+		if _place_loot(inside, placement, index):
+			loot_room = index
+			break
+	if loot_room < 0:
+		push_error("FAIL: the key loot fits nowhere")
+		return
+	# Deeper than the loot, so the way out stays open.
+	var beyond := rooms.filter(func(i: int) -> bool: return i != loot_room)
+	beyond.sort_custom(func(a: int, b: int) -> bool: return _beyond(walk[a] - walk[loot_room]) < _beyond(walk[b] - walk[loot_room]))
+	for index: int in beyond:
+		if _place_raker(inside, placement, index): break
+	if raker == null: push_error("FAIL: the Raker fits nowhere")
+	print("DISPATCH_DEMO_BUNKER loot=%s %.0fm raker=%s" % [inside.rooms[loot_room].name, walk[loot_room], raker])
+
+
+func _beyond(extra: float) -> float:
+	return absf(extra - 12.0) if extra > 0.0 else 1000.0 - extra
+
+
+func _lay_remains(inside: PoiInterior, placement: Placement, rooms: Array) -> void:
+	var bounds := AABB(Vector3(-0.5, 0, -1.0), Vector3(1.0, 0.5, 2.0))
+	for index: int in rooms:
+		var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, false)
+		if pose == null: continue
+		placement.reserve(pose, bounds)
+		var remains: CorpseProp = load("res://props/corpse.tscn").instantiate()
+		remains.kind = "player"
+		remains.item_name = "Player remains"
+		remains.body_state.sever(&"left_arm")
+		inside.entities.add_child(remains)
+		remains.scrap_yields[ItemNames.UNKNOWN_MATERIAL] = Vector2.ONE * CorpseProp.PLAYER_ANOMALOUS_YIELD
+		remains.global_transform = pose * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.UP * 0.35)
+		return
+	push_error("FAIL: the remains fit nowhere")
+
+
+func _place_loot(inside: PoiInterior, placement: Placement, index: int) -> bool:
+	var placed: Array[Item] = []
+	var poses: Array[Transform3D] = []
+	for path in KEY_LOOT:
+		var item: Item = load(path).instantiate()
+		var pose: Variant = placement.item_pose(index, item, true)
+		if pose == null:
+			item.free()
+			for other in placed: other.free()
+			return false
+		placement.reserve(pose, item.get_placement_bounds())
+		placed.append(item)
+		poses.append(pose)
+	for i in placed.size():
+		inside.entities.add_child(placed[i])
+		placed[i].global_transform = poses[i]
+	loot = placed
+	return true
+
+
+func _place_raker(inside: PoiInterior, placement: Placement, index: int) -> bool:
+	var actor: Raker = load("res://enemies/raker.tscn").instantiate()
+	var shape := actor.get_node("CollisionShape") as CollisionShape3D
+	var bounds := shape.transform * shape.shape.get_debug_mesh().get_aabb()
+	var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, true)
+	if pose == null:
+		actor.free()
+		return false
+	actor.position = inside.entities.to_local(pose.origin)
+	actor.set_meta("bunker_actor_id", "demo:raker")
+	BunkerContent.configure_monster(actor)
+	inside.entities.add_child(actor)
+	actor.configure_bunker_behavior(inside, index, -1, true)
+	raker = actor
+	return true
+
+
+## Two flat tyres or a wreck in the middle of a dirt road would cost more time than the strike leaves.
+func _clear_road(delta: float) -> void:
+	_sweep -= delta
+	if _sweep > 0.0 or hazards: return
+	_sweep = 0.5
+	for tile in $WorldGenerator.get_children():
+		for node in tile.get_children():
+			if node is TireSpikeStrip or str(node.name).begins_with("RoadWreck"): node.queue_free()
+
+
+## Lifting the loot is loud enough to bring the Raker.
+func _wake_raker() -> void:
+	if not is_instance_valid(raker) or manager.interior == null: return
+	raker.bunker_behavior.dormant = false
+	# It knows where the noise came from until it is close enough to see for itself.
+	raker.requires_sight = false
+	raker.detection_range = 80.0
+	raker.lose_interest_range = 100.0
+
+
+func _raker_sees() -> bool:
+	if raker.global_position.distance_to(player.global_position) > 9.0: return false
+	var query := PhysicsRayQueryParameters3D.create(raker.global_position + Vector3.UP * 1.4, player.global_position + Vector3.UP, 1, [raker.get_rid(), player.get_rid()])
+	return raker.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Between the player and the RV, off to one side and looking away.
+func _bring_giant() -> void:
+	if is_instance_valid(giant): return
+	var generator := $WorldGenerator
+	var map: RID = generator.giant_navigation_map
+	var from := player.global_position if manager.active_id.is_empty() else manager.stream_anchor
+	var toward := (rv.global_position - from).slide(Vector3.UP).normalized()
+	var container := WorldEntities.get_container(generator)
+	for distance: float in [85.0, 70.0, 100.0, 60.0, 115.0, 50.0]:
+		for side: float in [22.0, -22.0, 34.0, -34.0, 10.0, -10.0, 0.0]:
+			var wanted := from + toward * distance + toward.cross(Vector3.UP) * side
+			wanted.y = generator.field.height_at(wanted.x, wanted.z)
+			var point := NavigationServer3D.map_get_closest_point(map, wanted)
+			if (point - wanted).slide(Vector3.UP).length() > 6.0: continue
+			var way := NavigationServer3D.map_get_path(map, point, from, true)
+			if way.is_empty() or way[-1].distance_to(from) > 12.0: continue
+			var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 4.0, point - Vector3.UP * 4.0, 1)
+			var ground := get_world_3d().direct_space_state.intersect_ray(ray)
+			if ground.is_empty() or not _giant_fits(ground.position): continue
+			giant = load(SlenderSpeakerSpawns.SCENE).instantiate()
+			giant.transform = container.global_transform.affine_inverse() * Transform3D(Basis.looking_at(toward), ground.position + Vector3.UP * 0.1)
+			giant.set_giant_navigation_map(map)
+			container.add_child(giant)
+			print("DISPATCH_DEMO_GIANT %.0fm from the player" % ground.position.distance_to(from))
+			return
+	_status = "No room for the giant here"
+	print("DISPATCH_DEMO_GIANT found no place")
+
+
+func _giant_fits(point: Vector3) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.height = SlenderSpeakerSpawns.HEIGHT
+	shape.radius = SlenderSpeakerSpawns.RADIUS
+	query.shape = shape
+	query.transform.origin = point + Vector3.UP * (SlenderSpeakerSpawns.HEIGHT * 0.5 + 0.2)
+	query.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+
+
+## ---- Run
+
+func _process(delta: float) -> void:
+	if not running or step == Step.OVER: return
+	if step != Step.REPRINT: elapsed += delta
+	if "--capture" in OS.get_cmdline_user_args(): _trace(delta)
+	var quota := network.dispatch.quota if network.dispatch != null else null
+	if quota == null: return
+	if not departed:
+		quota.deadline = maxf(quota.deadline, network.now() + HELD_HOURS * DispatchProfile.HOUR)
+		if rv.global_position.slide(Vector3.UP).distance_to(Vector3(bunker.parking.x, 0, bunker.parking.y)) > LEAVE: _depart()
+	var inside := manager.interior if manager.state == PoiInstanceManager.State.INDOOR else null
+	if inside != null and manager.active_id == bunker.id and not _staged:
+		_staged = true
+		_enter(Step.SEARCH)
+		_stage_bunker(inside)
+	if inside != null and manager.active_id == station.id: _calm(inside)
+	_follow_loot(delta, inside)
+	_clear_road(delta)
+	if is_instance_valid(raker) and not raker.requires_sight and inside != null and _raker_sees(): BunkerContent.configure_monster(raker)
+	if step == Step.CHASED and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
+	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and player.global_position.distance_to(trees.origin) < 45.0: _enter(Step.WALK)
+	if step < Step.REPAIR and network.completed(station.id): _enter(Step.REPAIR)
+	if step == Step.REPAIR and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
+		_ready_the_bed()
+		_enter(Step.RETURN)
+	if step == Step.RETURN:
+		_outside += delta
+		if _outside >= GIANT_DELAY and not is_instance_valid(giant):
+			_outside = GIANT_DELAY - 2.0 # Tries again from wherever the player has walked to.
+			_bring_giant()
+		_lead_giant()
+		if player.is_player_dead: _finish()
+
+
+## The station's own shadow figure would end the demo at random.
+func _calm(inside: PoiInterior) -> void:
+	for path in ["BlackApparitionEncounter"]:
+		var encounter := inside.get_node_or_null(path)
+		if encounter != null: encounter.queue_free()
+
+
+func _follow_loot(delta: float, inside: PoiInterior) -> void:
+	if step != Step.SEARCH or loot.is_empty(): return
+	if _taken < 0.0:
+		if loot.any(func(item: Variant) -> bool: return not is_instance_valid(item) or item.is_queued_for_deletion()): _taken = 0.0
+		return
+	_taken += delta
+	if _taken < RAKER_DELAY or inside == null: return
+	_wake_raker()
+	_enter(Step.CHASED)
+
+
+## Until it sees someone the giant circles its home, so its home comes along.
+func _lead_giant() -> void:
+	if not is_instance_valid(giant) or giant.phase != SlenderSpeaker.Phase.PATROL: return
+	giant.home_position = player.global_position if manager.active_id.is_empty() else manager.stream_anchor
+
+
+## The game prints the next body. It opens its eyes, still hears the melody, and everything is cut.
+func _finish() -> void:
+	_enter(Step.REPRINT)
+	await _until(func() -> bool: return not player.is_player_dead and player.recovery.phase == player.recovery.Phase.IDLE, 90.0)
+	await get_tree().create_timer(AFTERMATH).timeout
+	_enter(Step.OVER)
+	_record.text = ""
+	_curtain.show()
+	get_node("/root/GameSettings").set_temporary_master_mute(self, true)
+	print("DISPATCH_DEMO_OVER ", _reached())
+	if "--capture" in OS.get_cmdline_user_args(): return
+	await get_tree().create_timer(DARK).timeout
+	Engine.set_meta(PlaygroundControls.SCENARIO_META, WAKE)
+	get_tree().reload_current_scene.call_deferred()
+
+
+func _enter(next: Step) -> void:
+	step = next
+	times[next] = elapsed
+	print("DISPATCH_DEMO_STEP %s %s" % [Step.keys()[next], _clock(elapsed)])
+
+
+func _reached() -> String:
+	var parts := PackedStringArray()
+	for key in times: parts.append("%s %s" % [Step.keys()[key].capitalize(), _clock(times[key])])
+	return " / ".join(parts)
+
+
+func _clock(seconds: float) -> String:
+	return "%d:%02d" % [int(seconds) / 60, int(seconds) % 60]
+
+
+func _give_loot() -> void:
+	for path in KEY_LOOT: _give(path)
+
+
+func _give(path: String) -> void:
+	var item: Item = load(path).instantiate()
+	var label: String = item.definition.display_name if item.definition != null else item.item_name
+	var state := {"flashlight": {"charge": Flashlight.FULL_CHARGE, "on": false}} if path == TORCH else {}
+	_status = ("%s added" if player.add_item(label, item.is_large, path, state) else "No room for %s") % label
+	item.free()
+	player.refresh_inventory()
+
+
+func _tune() -> void:
+	var record := network.station(station.id)
+	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
+	var from := Vector2(antenna.global_position.x, antenna.global_position.z)
+	antenna.survey.frequency = record.frequency
+	antenna.survey.azimuth = wrapf(snappedf(rad_to_deg(Vector2.UP.angle_to(record.point - from)), 5.0), 0, 360)
+	antenna.retune()
+	rv.get_node("DashTablet").refresh()
+
+
+func _build_curtain() -> void:
+	_curtain.layer = 90
+	add_child(_curtain)
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	_curtain.add_child(black)
+	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_record.theme = RVTerminalTheme.hud(26)
+	_record.add_theme_color_override("font_color", RVTerminalTheme.NET)
+	_record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_record.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_record.text = "Unit Kilo %d. Lost.\nReprint approved." % (DispatchNetwork.unit - 1)
+	_curtain.add_child(_record)
+	_record.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func _until(done: Callable, seconds: float) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		if done.call(): return true
+		await get_tree().process_frame
+	return false
+
+
+## ---- Walks the beats by itself, jumping between places, and leaves a picture of each.
+
+func _walk() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CAPTURES))
+	var scenario := PlaygroundControls.scenario(WAKE)
+	if scenario == WAKE:
+		await get_tree().create_timer(2.5).timeout
+		await _shoot("01_wake")
+		var building := await _entrance(bunker.id)
+		await manager.enter(player, building, bunker.id, building.get_meta("poi_seed"))
+		await _expect(func() -> bool: return is_instance_valid(raker), "the bunker is staged")
+		await get_tree().create_timer(2.0).timeout
+		player._toggle_flashlight()
+		var remains: Node3D = manager.interior.entities.get_children().filter(func(node: Node) -> bool: return node is CorpseProp)[0]
+		await _face(remains.global_position, "02_remains")
+		await _face(loot[0].global_position, "03_loot")
+		for item in loot.duplicate(): item.interact(player)
+		await _expect(func() -> bool: return step == Step.CHASED, "taking the loot wakes the Raker")
+		await _expect(func() -> bool: return is_instance_valid(raker) and raker.global_position.distance_to(player.global_position) < 5.0, "the Raker comes", 25.0)
+		await _face(raker.global_position + Vector3.UP, "04_raker")
+		player.current_player_health = player.max_player_health
+		await manager.leave()
+		await _expect(func() -> bool: return step == Step.CRAFT, "back outside")
+		if raker != null and player.is_player_dead: print("DISPATCH_DEMO note: the Raker killed the idle player")
+		var recycler: Node = rv.get_node("Scrapper")
+		print("DISPATCH_DEMO carried ", player.inventory.items.map(func(item: Dictionary) -> String: return item.item_name if item.has("item_name") else str(item)), " recycler=", recycler)
+		# What the recycler yields at the least, without the wait.
+		rv.deposit_materials({ItemNames.CHEMICALS: 2, ItemNames.ELECTRONIC_SCRAP: 4})
+		var bed: CraftingStation = rv.get_node("CraftingStation")
+		var made := [false]
+		bed.job_delivered.connect(func(_id: String, _item: Item) -> void: made[0] = true)
+		await _expect(func() -> bool: return not bed.queue_recipe("battery").is_empty(), "the battery can be ordered: " + bed.last_error, 5.0)
+		await _expect(func() -> bool: return made[0], "the battery is printed", 30.0)
+		_depart()
+		await _expect(func() -> bool: return network.strikes.stage != StrikeControl.Stage.OFF, "the strike follows the overdue quota", 40.0)
+	elif scenario == DRIVE:
+		await _drive()
+	elif scenario == WALK:
+		print("DISPATCH_DEMO %s: a person fits between the trees" % ("ok" if _passable(0.45, 14.0) else "FAIL"))
+		print("DISPATCH_DEMO %s: the RV does not pass within 32 m of the road" % ("ok" if not _passable(1.9, 32.0) else "FAIL"))
+		await _face(trees.origin + Vector3.UP * 0.5, "05_trees", trees_from + trees.basis.x * 5.0 - trees.basis.z * 3.0)
+		var building := await _entrance(station.id)
+		await manager.enter(player, building, station.id, building.get_meta("poi_seed"))
+		await _expect(func() -> bool: return manager.interior != null and manager.interior.station != null, "the station opens")
+		var room := manager.interior.station.room
+		player.global_transform = room.room.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 1.6))
+		for i in player.inventory.items.size():
+			player._set_active_slot(i)
+			if player.get_active_item_name() == ItemNames.BATTERY: break
+		room.socket_control.interact(player)
+		await _expect(func() -> bool: return step == Step.REPAIR and network.strikes.stage == StrikeControl.Stage.OFF, "the battery lights the station and ends the strike", 20.0)
+		await get_tree().create_timer(6.0).timeout
+		await _shoot("06_lit_room")
+		await manager.leave()
+	if scenario in [WALK, LIT]:
+		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
+		await get_tree().create_timer(4.0).timeout
+		await _expect(func() -> bool: return giant.global_position.distance_to(player.global_position) < 40.0, "the giant closes in", 60.0)
+		await _face(giant.global_position + Vector3.UP * 7.0, "07_giant")
+		await _expect(func() -> bool: return player.is_player_dead, "the giant catches the player", 120.0)
+		await _expect(func() -> bool: return step == Step.OVER, "the reprint ends the demo", 90.0)
+	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
+	get_tree().quit()
+
+
+var _traced := 0.0
+
+func _trace(delta: float) -> void:
+	_traced -= delta
+	if _traced > 0.0: return
+	_traced = 5.0
+	var line := "DISPATCH_DEMO_TRACE %s power=%.0f health=%.0f" % [_clock(elapsed), rv.current_power, player.current_player_health]
+	if is_instance_valid(raker) and manager.interior != null and step <= Step.CHASED:
+		line += " raker %.1fm state=%s dormant=%s sight=%s v=%.1f at=%s" % [raker.global_position.distance_to(player.global_position), Monster.State.keys()[raker.ai_state], raker.bunker_behavior.dormant, raker.requires_sight, raker.velocity.length(), raker.global_position]
+	if is_instance_valid(giant): line += " giant %.0fm %s nav=%s v=%.1f" % [giant.global_position.distance_to(player.global_position), SlenderSpeaker.Phase.keys()[giant.phase], giant._navigation_status, giant.velocity.length()]
+	print(line)
+
+
+func _entrance(id: String) -> Node3D:
+	var found: Array[Node3D] = [null]
+	await _expect(func() -> bool:
+		for node in get_tree().get_nodes_in_group("poi_entrances"):
+			if node.get_meta("poi_id", "") == id: found[0] = node
+		return found[0] != null, "%s streams in" % id, 60.0)
+	return found[0]
+
+
+func _expect(done: Callable, what: String, seconds := 30.0) -> void:
+	print("DISPATCH_DEMO %s: %s" % ["ok" if await _until(done, seconds) else "FAIL", what])
+
+
+## A plain driver on the real road: how long the trip takes and that the trees stop the RV.
+func _drive() -> void:
+	await get_tree().create_timer(3.0).timeout
+	rv.get_node("DriverSeat").interact_hold(player)
+	await _expect(func() -> bool: return is_instance_valid(player.seated_in), "the player sits down", 5.0)
+	rv.allow_test_controls = true
+	rv.handbrake = false
+	rv.set_engine_running(true)
+	rv.vehicle_impact.connect(func(kind: String, loss: float, damage: float) -> void:
+		print("DISPATCH_DEMO impact %s loss=%.1f damage=%.0f at=%s by=%s" % [kind, loss, damage, rv.global_position, rv.get_colliding_bodies().map(func(node: Node) -> String: return str(node.get_path()).right(50))]))
+	var next := 0
+	var from := elapsed
+	var stopped := 0.0
+	var limit: float = rv.max_steering
+	while elapsed - from < 400.0 and not player.is_player_dead:
+		var delta := get_physics_process_delta_time()
+		var here := Vector2(rv.global_position.x, rv.global_position.z)
+		while next < path.size() - 1 and path[next].distance_to(here) < 14.0: next += 1
+		var local := rv.to_local(Vector3(path[next].x, rv.global_position.y, path[next].y))
+		var angle := atan2(-local.x, -local.z)
+		var speed := -rv.linear_velocity.dot(rv.global_basis.z)
+		rv.set_gear(1 if speed < 4.0 else 2 if speed < 7.5 else 3 if speed < 11.5 else 4)
+		var wanted := lerpf(15.0, 5.0, clampf(absf(angle) * 2.0, 0.0, 1.0))
+		rv.control_override = {"throttle": clampf((wanted - speed) * 0.4, 0, 1), "brake": clampf((speed - wanted - 2.0) * 0.3, 0, 1), "steering": clampf(angle * 1.8 / limit, -1, 1)}
+		stopped = stopped + delta if rv.linear_velocity.length() < 0.5 else 0.0
+		if Engine.get_physics_frames() % 120 == 0:
+			print("DISPATCH_DEMO_AUTO %.0fs node %d/%d %.0fm off, v=%.1f gear=%d up=%.2f at=%s engine=%.0f fuel=%.0f tires=%s strike=%s power=%.0f throttle=%.1f angle=%.2f wanted=%.1f pitch=%.2f" % [elapsed - from, next, path.size(), path[next].distance_to(here), speed, rv.gear, rv.global_basis.y.y, rv.global_position, rv.get_engine().health if rv.get_engine() != null else -1.0, rv.current_fuel, rv.wheel_health, network.strikes.stage, rv.current_power, rv.control_override.get("throttle", 0.0), angle, wanted, rv.global_basis.z.y])
+		if stopped > 8.0 or next >= path.size() - 1: break
+		await get_tree().physics_frame
+	rv.control_override = {}
+	for part: String in ["CraftingStation", "BatterySocket"]:
+		var device: Item = rv.get_node_or_null(part)
+		print("DISPATCH_DEMO part %s %s" % [part, "gone" if device == null else "health=%.0f lost=%s destroyed=%s parent=%s" % [device.current_health, device.support_lost, device.is_destroyed, device.get_parent().name]])
+	print("DISPATCH_DEMO bed: '%s'" % (rv.get_node("CraftingStation").craft_rejection_reason("printed_player") if rv.has_node("CraftingStation") else "gone"))
+	print("DISPATCH_DEMO drive %.0f s, stopped %.0f m from the trees, %.0f m past, health=%.0f, engine=%s" % [elapsed - from, rv.global_position.distance_to(trees.origin), -trees.affine_inverse().basis.z.dot(rv.global_position - trees.origin), player.current_player_health, rv.energy.engine_running])
+	await _shoot("08_drive_end")
+
+
+## Whether a body of this radius gets past the fallen trees without leaving the given strip.
+func _passable(radius: float, half_width: float) -> bool:
+	const CELL := 0.3
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = CylinderShape3D.new()
+	query.shape.radius = radius
+	query.shape.height = 0.8
+	query.exclude = [player.get_rid(), rv.get_rid()]
+	var space := player.get_world_3d().direct_space_state
+	var field: WorldField = $WorldGenerator.field
+	var open: Array[Vector2i] = []
+	for x in range(-int(half_width / CELL), int(half_width / CELL) + 1): open.append(Vector2i(x, 0))
+	var seen: Dictionary = {}
+	while not open.is_empty():
+		var cell: Vector2i = open.pop_back()
+		if seen.has(cell) or absf(cell.x * CELL) > half_width or cell.y < 0: continue
+		seen[cell] = true
+		var at := trees * Vector3(cell.x * CELL, 0, 7.0 - cell.y * CELL)
+		at.y = field.height_at(at.x, at.z) + 1.0
+		query.transform = Transform3D(Basis.IDENTITY, at)
+		if space.intersect_shape(query, 8).any(func(hit: Dictionary) -> bool: return not RVConnection.is_rv(RVConnection.resolve(hit.collider))): continue
+		if 7.0 - cell.y * CELL < -11.0: return true
+		for step_to: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]: open.append(cell + step_to)
+	return false
+
+
+func _face(at: Vector3, shot: String, from := Vector3.INF) -> void:
+	var map := player.get_world_3d().navigation_map if from == Vector3.INF else RID()
+	if from.is_finite(): player.global_position = from + Vector3.UP * 0.8
+	elif manager.interior != null:
+		map = manager.interior.navigation.get_navigation_map()
+		var near := NavigationServer3D.map_get_closest_point(map, at + (player.global_position - at).slide(Vector3.UP).normalized() * 2.4)
+		player.global_position = near + Vector3.UP * 0.1
+	player.velocity = Vector3.ZERO
+	for i in 20: await get_tree().physics_frame
+	player.look_at(Vector3(at.x, player.global_position.y, at.z))
+	player.camera.look_at(at)
+	await _shoot(shot)
+
+
+func _shoot(shot: String) -> void:
+	if DisplayServer.get_name() == "headless": return
+	for i in 2: await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(CAPTURES + shot + ".png")

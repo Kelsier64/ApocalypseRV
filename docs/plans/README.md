@@ -24,6 +24,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
+| 十分鐘 demo | 在 [demo 試玩場](../../tests/playgrounds/dispatch_demo_playground.tscn)從列印台醒來玩到再次列印。看全程是否在 10 分鐘內、Raker 追逐是否逃得掉、落彈下的車程是否緊張但開得到、倒樹是否讓人自然下車，以及巨人抓人是否像自己沒跑掉。Esc → Playground 有各步驟的時間 |
 | 一天 20 分鐘 | `WorldClock.day_length_minutes` 從 30 改成 20。在正式世界玩過一整個晝夜，確認夜晚長度、黃昏的 Crawler、白影與黑影出現的頻率、天氣變化的速度都不會太趕 |
 | 操作音效與短配樂 | 已透過 Godot 混音錄音試聽。用實際耳機和喇叭在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)的 `Supplies` 比較換物、進食、包紮、落地和心跳，從 Esc → Playground 觸發短配樂。切到 `Driver seat`，大雨時拉高轉速，聽左、右兩側的遠方預警。實際遊玩時確認車庫門、維修中斷和地堡回音。見[聲音與混音說明](../../assets/audio/README.md)。 |
 | 製造台步進馬達與走線 | 在[列印試玩場](../../tests/playgrounds/crafting_station_playground.tscn)試印身體、千斤頂和繃帶。觀察外框、空移和顯影高度，聽直線定音、升降換音與停機靜音。 |
