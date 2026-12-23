@@ -138,8 +138,8 @@ static func _surface_samples(shape: Shape3D, transform: Transform3D, origin: Vec
 		var half: float = shape.height * 0.5
 		var end: float = maxf(0, half - shape.radius) if shape is CapsuleShape3D else half
 		for y: float in [-end, 0.0, end]: result.append(transform * (Vector3.UP * y + radial * shape.radius))
-		result.append(transform * Vector3.UP * half)
-		result.append(transform * Vector3.DOWN * half)
+		result.append(transform * (Vector3.UP * half))
+		result.append(transform * (Vector3.DOWN * half))
 	elif shape is BoxShape3D:
 		var half: Vector3 = shape.size * 0.5
 		for axis: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.FORWARD, Vector3.BACK]: result.append(transform * (axis * half))

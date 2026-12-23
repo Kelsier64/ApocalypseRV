@@ -60,6 +60,10 @@ func geometry() -> void:
 	var cylinder := CylinderShape3D.new()
 	cylinder.radius = 0.4; cylinder.height = 1.0
 	check(BarrelExplosion.closest_shape_point(cylinder, Transform3D.IDENTITY, Vector3(1, 0, 0)).point == Vector3(0.4, 0, 0), "Cylinder projects to radial surface")
+	var away := Transform3D(Basis(Vector3.UP, 0.4), Vector3(8, 2, 80))
+	for shape: Shape3D in [capsule, cylinder]:
+		var reach: float = shape.height * 0.5 + shape.radius
+		check(BarrelExplosion._surface_samples(shape, away, Vector3.ZERO, away.origin).all(func(at: Vector3) -> bool: return at.distance_to(away.origin) <= reach), "Every sample stays on a body far from the world's origin")
 	check(is_equal_approx(BarrelExplosion.falloff(1.5, 1.5, 4, 70), 70), "Player full damage includes 1.5 m boundary")
 	check(is_equal_approx(BarrelExplosion.falloff(2.75, 1.5, 4, 70), 35), "Player outer damage decreases linearly")
 	check(BarrelExplosion.falloff(4, 1.5, 4, 70) == 0, "Outer radius is excluded")
