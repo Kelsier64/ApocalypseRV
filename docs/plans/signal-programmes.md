@@ -2,7 +2,7 @@
 
 [計畫總覽](README.md) · [GDD 世界觀](../../GDD.md#世界觀) · [派遣系統](../systems/dispatch.md#supervisor-line-and-station-radio) · [平板](../systems/items.md#survey-tablet)
 
-設計意圖在 GDD「每個頻段自己在播東西」。這裡只寫怎麼做、順序與驗收。音樂由另一個 agent 製作，程式不必等它。
+設計意圖在 GDD「每個頻段自己在播東西」。這裡只寫怎麼做、順序與驗收。音樂由另一個 agent 一首一首製作，每首各有一份 prompt，程式不必等它。先做 `empty_ballroom`、`closed_mall`、`training_tape`、`still_rooms` 四首，使用者聽過再決定留哪些、補哪些。
 
 ## 現況
 
