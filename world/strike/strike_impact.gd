@@ -1,13 +1,14 @@
 class_name StrikeImpact
 extends Node3D
-## One round of the supervisor's strike: a blur, then either the blast or a dud standing in the ground.
+## One round of the supervisor's strike: a burning trail, then either the blast or a dud standing in the ground.
 ## Only the look, the sound and a dud's body; StrikeControl decides where it falls and what it harms.
 
 const ROUND := preload("res://assets/models/dispatch_network/warhead.glb")
 const BLAST := preload("res://enemies/barrel_explosion_effect.gd")
 const SPEED := 330.0
-const SEEN := 0.42 ## Seconds before the hit that the blur can be seen.
-const BLUR := 24.0
+const SEEN := 0.42 ## Seconds before the hit that the round and its trail can be seen.
+const LINGER := 3.0 ## Seconds that the trail hangs in the air.
+const TRAIL := SPEED * SEEN ## The whole path on show.
 const SUNK := 0.85 ## Metres of a dud's nose under the ground.
 const BLAST_SCALE := 2.5
 const SET := 3.4 ## Metres the fireball is lowered into the crater.
@@ -22,7 +23,7 @@ var bare := false ## Bursts on a roof or a vehicle and leaves the ground alone.
 var _back: Vector3 ## Unit vector from the target back up the flight path.
 var _target: Vector3
 var _round: Node3D
-var _blur: MeshInstance3D
+var _trail: MeshInstance3D
 var _hit := false
 
 
@@ -42,16 +43,22 @@ func setup(world_seed: int, at: Vector2, on_road: bool, as_dud: bool, ground: Ca
 	_target = crater.position
 	_round = ROUND.instantiate()
 	add_child(_round)
-	_blur = MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(1, 1)
-	_blur.mesh = quad
+	_trail = MeshInstance3D.new()
+	var strip := PlaneMesh.new()
+	strip.orientation = PlaneMesh.FACE_Z
+	strip.size = Vector2(1, 1)
+	strip.subdivide_depth = 47 # The trail widens along its length.
+	_trail.mesh = strip
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://assets/models/dispatch_network/strike_streak.gdshader")
-	_blur.material_override = material
-	_blur.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_blur.extra_cull_margin = BLUR
-	add_child(_blur)
+	material.set_shader_parameter("turbulence", BLAST.TURBULENCE)
+	material.set_shader_parameter("speed", SPEED)
+	material.set_shader_parameter("path", TRAIL)
+	material.set_shader_parameter("linger", LINGER)
+	_trail.material_override = material
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail.extra_cull_margin = 4.0
+	add_child(_trail)
 	_pose()
 
 
@@ -67,7 +74,6 @@ func finish() -> void:
 	time = 60.0
 	_hit = true
 	crater.visible = true
-	_blur.visible = false
 	_pose()
 	if dud:
 		_stand()
@@ -85,12 +91,14 @@ func advance(delta: float) -> void:
 func _pose() -> void:
 	var side := _back.cross(Vector3(0.31, 0, 0.95)).normalized()
 	var facing := Basis(side, _back, side.cross(_back))
+	_trail.visible = time >= -SEEN and time < LINGER
+	if _trail.visible:
+		_trail.transform = Transform3D(Basis(side, _back * TRAIL, side.cross(_back)), _target + _back * TRAIL * 0.5)
+		(_trail.material_override as ShaderMaterial).set_shader_parameter("time", time)
 	if not _hit:
 		_round.visible = time >= -SEEN
-		_blur.visible = _round.visible
 		var nose := _target - _back * SPEED * time
 		_round.transform = Transform3D(facing, nose)
-		_blur.transform = Transform3D(Basis(side * 0.8, -_back * BLUR, side.cross(_back)), nose + _back * BLUR * 0.5)
 	elif dud:
 		# The tail shudders to a stop.
 		var shake := 0.09 * exp(-time * 5.5) * sin(time * 62.0)
@@ -101,7 +109,6 @@ func _pose() -> void:
 
 func _strike() -> void:
 	_hit = true
-	_blur.visible = false
 	crater.visible = not bare
 	if dud:
 		_round.visible = true

@@ -176,4 +176,21 @@ func capture(camera: Camera3D, save: Callable) -> void:
 		for frame in 70 if not dud else 90:
 			await save.call("%s_%03d" % ["dud" if dud else "blast", frame])
 			item.advance(0.05)
+	# The trail of a round by day and by night: from the cab, on foot beside it and from down the road.
+	_dud = false
+	for time: String in ["Day", "Night"]:
+		_set_sky(time, "Overcast")
+		for view: Array in [
+			["cab", Vector3.ZERO, Vector3(0.4, 4.0, -22.0)],
+			["foot", Vector3(3.2, eye, -4.0), Vector3(0.4, 9.0, -20.5)],
+			["far", Vector3(4.0, eye, 60.0), Vector3(0.4, 22.0, -20.5)],
+		]:
+			clear()
+			_seed = 1
+			_look(camera, view[1], view[2])
+			for i in 40: await get_tree().process_frame
+			var item := drop()
+			for frame in 40:
+				await save.call("fall_%s_%s_%03d" % [time.to_lower(), view[0], frame])
+				item.advance(0.05)
 	clear()
