@@ -372,8 +372,9 @@ func _lakes() -> void:
 	check(rebuilt != null and rebuilt != lake and rebuilt.center == p and rebuilt.shore(BOOKMARKS.Lake) == lake.shore(BOOKMARKS.Lake), "Lake geometry survives eviction")
 	check(field.lakes._plans.size() <= RegionalLakes.LIMIT, "Lake cache stays bounded")
 
-## Reproduce thin detail triangles on two dirt tiles and test both navigation
-## maps on a third tile with a deep lake and a walkable bank.
+## Reproduce thin detail triangles on dirt tiles, in the giant layer on the
+## first three and the regular layer on the fourth, and test both navigation
+## maps on a last tile with a deep lake and a walkable bank.
 func _navigation() -> void:
 	var host := preload("res://tests/support/terrain_host.gd").new()
 	root.add_child(host)
@@ -383,7 +384,7 @@ func _navigation() -> void:
 	if lake != null:
 		var center := Vector3(lake.center.x, lake.level, lake.center.y)
 		var shore := field.tiles.at(center, field.profile)
-		for key: Vector2i in [Vector2i(3, 22), Vector2i(-22, 8), shore]:
+		for key: Vector2i in [Vector2i(3, 22), Vector2i(-22, 8), Vector2i(-3, 0), Vector2i(7, -15), shore]:
 			var chunk := ChunkGenerator.new()
 			chunk.key = key
 			chunk.set_meta("skip_actors", true)
@@ -392,14 +393,16 @@ func _navigation() -> void:
 			var ready := await preload("res://tests/support/test_wait.gd").navigation_ready(self, [chunk])
 			check(ready, "Both navigation bakes finish at %s" % key)
 			if not ready: continue
-			var mesh := chunk.giant_navigation.navigation_mesh
-			var edges := {}
-			for i in mesh.get_polygon_count():
-				var face := mesh.get_polygon(i)
-				for j in face.size():
-					var edge := Vector2i(mini(face[j], face[j-1]), maxi(face[j], face[j-1]))
-					edges[edge] = edges.get(edge, 0) + 1
-					check(edges[edge] <= 2, "No giant navigation edge has three owners at %s" % key)
+			for region: NavigationRegion3D in [chunk.navigation, chunk.giant_navigation]:
+				var mesh := region.navigation_mesh
+				check(mesh.get_polygon_count() > 0, "%s keeps its polygons at %s" % [region.name, key])
+				var edges := {}
+				for i in mesh.get_polygon_count():
+					var face := mesh.get_polygon(i)
+					for j in face.size():
+						var edge := Vector2i(mini(face[j], face[j-1]), maxi(face[j], face[j-1]))
+						edges[edge] = edges.get(edge, 0) + 1
+						check(edges[edge] <= 2, "No %s edge has three owners at %s" % [region.name, key])
 			if key == shore:
 				var bank := Vector3(BOOKMARKS.Lake.x, field.height_at(BOOKMARKS.Lake.x, BOOKMARKS.Lake.y), BOOKMARKS.Lake.y)
 				for map: RID in [host.get_world_3d().navigation_map, host.giant_navigation_map]:

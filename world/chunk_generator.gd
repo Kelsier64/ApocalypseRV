@@ -35,6 +35,8 @@ var _removed_tree_indices: Array[int] = []
 var _pending_tree_ids: Dictionary[String, bool] = {}
 var _full_navigation_rebuild := false
 const TREE_INDEX_COUNT := 36
+## Detail height error that adds no samples between contour vertices.
+const CONTOUR_ONLY_ERROR := 64.0
 var has_crossing := false
 var _decks: Array[Dictionary] = []
 var _neighbour_sites: Array[Dictionary] = []
@@ -418,7 +420,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	nav.cell_height = 0.25
 	# Sub-metre ground noise should not introduce near-collinear detail
 	# triangles into the already walkable voxel contour.
-	nav.detail_sample_max_error = 64.0
+	nav.detail_sample_max_error = CONTOUR_ONLY_ERROR
 	# Follow the road profile instead of interpolating from distant banks.
 	# Allow two extra voxels on dirt to avoid near-coincident detail edges.
 	if has_crossing: nav.detail_sample_max_error = 2.0
@@ -643,10 +645,35 @@ func _append_box_faces(source: NavigationMeshSourceGeometryData3D, size: Vector3
 	source.add_faces(faces, pose)
 
 func _navigation_baked(nav: NavigationMesh) -> void:
+	if _rebake_overlap(nav, _navigation_baked): return
 	_queue_navigation_publication(navigation, nav, false)
 
 func _giant_navigation_baked(nav: NavigationMesh) -> void:
+	if _rebake_overlap(nav, _giant_navigation_baked): return
 	_queue_navigation_publication(giant_navigation, nav, true)
+
+## Tight height tolerances occasionally make Recast emit overlapping detail
+## triangles, and no tolerance that still follows a dirt road avoids it on
+## every tile. Bake such a tile again from its walkable contour alone.
+func _rebake_overlap(nav: NavigationMesh, baked: Callable) -> bool:
+	if nav.detail_sample_max_error >= CONTOUR_ONLY_ERROR or not has_overlapping_edges(nav): return false
+	nav.detail_sample_max_error = CONTOUR_ONLY_ERROR
+	NavigationServer3D.bake_from_source_geometry_data_async(nav, _navigation_source, baked.bind(nav))
+	return true
+
+## Whether more than two polygons share an edge, which navigation maps reject.
+static func has_overlapping_edges(nav: NavigationMesh) -> bool:
+	var owners := {}
+	for i in nav.get_polygon_count():
+		var face := nav.get_polygon(i)
+		var from := face[-1]
+		for to in face:
+			var edge := mini(from, to) << 32 | maxi(from, to)
+			var count: int = owners.get(edge, 0) + 1
+			if count > 2: return true
+			owners[edge] = count
+			from = to
+	return false
 
 func _queue_navigation_publication(region: NavigationRegion3D, nav: NavigationMesh, giant: bool) -> void:
 	if not is_instance_valid(region): return
