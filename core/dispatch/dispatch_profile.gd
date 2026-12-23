@@ -57,8 +57,14 @@ const DAY := 86400.0
 @export var strike_interval := Vector2(18.0, 10.0)
 ## From target lock to the hit. Never shorter than the whistle, which needs a place to come from.
 @export var strike_lead := Vector2(6.5, 4.0)
-## Farthest a round is laid from where the player is heading.
+## Farthest a round is laid from where a player on foot is heading.
 @export var strike_error := Vector2(12.0, 4.0)
+## Rounds on a vehicle fall around it. Chance of a direct hit when parked, and from drive_hit_speed (m/s) up.
+@export var drive_hit_chance := Vector2(0.5, 0.04)
+@export var drive_hit_speed := 20.0
+## Share of the misses that fall in front, and how far beyond the blast radius a miss stays from the hull.
+@export_range(0.0, 1.0) var drive_front_share := 0.6
+@export var drive_clearance := Vector2(1.0, 4.0)
 @export var first_round := 15.0
 ## From the start of the directional whistle to the hit.
 @export var strike_whistle := Vector2(5.0, 3.0)

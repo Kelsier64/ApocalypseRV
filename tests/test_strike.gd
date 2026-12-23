@@ -45,6 +45,9 @@ func _run() -> void:
 	await _final_denied()
 	await _tear_down()
 	await _build()
+	await _driving()
+	await _tear_down()
+	await _build()
 	await _final_complete()
 	await _tear_down()
 	for message in failures: push_error(message)
@@ -112,9 +115,9 @@ func _aiming() -> void:
 		still = still and strikes.aim(Vector3(5, 0, 7), Vector3.ZERO, 8.0, rules.strike_error.x).distance_to(Vector2(5, 7)) <= rules.strike_error.x + 0.001
 		led = led and strikes.aim(Vector3.ZERO, Vector3(20, 0, 0), 8.0, rules.strike_error.y).distance_to(Vector2(160, 0)) <= rules.strike_error.y + 0.001
 	check(still, "A round lands within its error of a player standing still")
-	check(led, "A round is laid ahead of a driving player")
+	check(led, "A round is laid ahead of a moving player")
 	player.velocity = Vector3(player.SPEED, -3.0, 0)
-	check(strikes._travel(player) == Vector3(player.SPEED, 0, 0), "And ahead of one on foot")
+	check(strikes._travel(player) == Vector3(player.SPEED, 0, 0), "Walking counts as moving")
 	player.velocity = Vector3.ZERO
 	check(rules.strike_lead.x >= rules.strike_whistle.x and rules.strike_lead.y >= rules.strike_whistle.y, "The place is fixed before the whistle starts")
 	var reach := rules.blast_radius + rules.strike_error.y
@@ -305,6 +308,54 @@ func _sleep() -> void:
 		check(quota.phase == DispatchQuota.Phase.WARNING and not player.sleep.active(), "The warning wakes the player")
 	check(not player.begin_rest(bed).is_empty() and not player.sleep.active(), "No rest while the quota is overdue")
 	bed.queue_free()
+	_call_off()
+	await frames(2)
+
+
+## Around a vehicle a round mostly frightens; speed decides how rarely it hits.
+func _driving() -> void:
+	var hull := Rect2(StrikeControl.HULL.position.x, StrikeControl.HULL.position.z, StrikeControl.HULL.size.x, StrikeControl.HULL.size.z)
+	var sides := {"front": 0, "rear": 0, "left": 0, "right": 0}
+	var clear := true
+	for i in 400:
+		var at := strikes.beside()
+		clear = clear and at.distance_to(at.clamp(hull.position, hull.end)) > rules.blast_radius
+		sides["front" if at.y < hull.position.y else "rear" if at.y > hull.end.y else "left" if at.x < 0.0 else "right"] += 1
+	check(clear, "A miss keeps the whole hull out of the blast")
+	check(sides.values().min() > 0 and sides.front > sides.rear + sides.left + sides.right, "Misses fall on every side, mostly in front: %s" % sides)
+	check(strikes.hit_chance(0.0) > strikes.hit_chance(rules.drive_hit_speed * 0.5) and strikes.hit_chance(rules.drive_hit_speed * 0.5) > strikes.hit_chance(rules.drive_hit_speed)
+		and strikes.hit_chance(rules.drive_hit_speed * 2.0) == rules.drive_hit_chance.y, "The faster the vehicle, the rarer a hit")
+	var chance := rules.drive_hit_chance
+	var seat: Node = rv.get_equipment().filter(func(device: Node) -> bool: return device.has_method("exit_seat"))[0]
+	var roof: RVStructurePanel = rv.get_node("RoofMiddle")
+	_call_off()
+	await frames(2)
+	_countdown(network.strike_length())
+	await frames(2)
+	player.current_player_health = player.max_player_health
+	seat.interact_hold(player)
+	await frames(2)
+	check(strikes._vehicle(player) == rv, "The driver is aboard")
+	for hits in [false, true]:
+		rules.drive_hit_chance = Vector2.ONE if hits else Vector2.ZERO
+		var whole := roof.current_health
+		var health: float = player.current_player_health
+		strikes.launch(player, false)
+		strikes.flight = StrikeImpact.SEEN + 0.5
+		var before := strikes.target
+		rv.position += Vector3(0, 0, -40)
+		await frames(3)
+		check(strikes.target.distance_to(before + Vector2(0, -40)) < 0.5 and strikes._round == null, "The round keeps its place beside a moving vehicle")
+		check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, 3.0), "It lands beside the vehicle")
+		await frames(2)
+		if hits: check(roof.current_health < whole and player.current_player_health < health and not player.is_player_dead, "A hit wrecks the roof and hurts a healthy driver without killing them")
+		else: check(roof.current_health == whole and player.current_player_health == health, "A miss harms neither hull nor driver")
+	strikes.launch(player, false)
+	seat.exit_seat(true)
+	player.position = Vector3(60, 1, 0)
+	await frames(3)
+	check(not strikes._following and strikes._round != null, "Getting out settles where the round falls")
+	rules.drive_hit_chance = chance
 	_call_off()
 	await frames(2)
 

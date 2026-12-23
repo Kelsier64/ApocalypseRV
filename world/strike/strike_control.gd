@@ -23,6 +23,9 @@ const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
 const COVER := 1.5 ## Metres above the head that count as a roof.
 const LOW := 0.9 ## Anything lower is ground, such as a paved yard.
 const PIERCE := 0.9 ## A direct hit bursts this far under the vehicle's roof.
+const HULL := Chassis.CABIN
+const AHEAD_SPREAD := 6.0 ## Metres to either side of the course for a round in front, so it stays in the windscreen.
+const REAR := Vector2(2.5, 4.5) ## A hit on a vehicle comes through the roof this far behind its middle, away from the driver.
 const KEEP := 420.0 ## Craters farther from the player are forgotten.
 const PlayerVisual := preload("res://player/player_model_visual.gd")
 const OUTSIDE := Vector2(13.0, 3.2) ## Distance and height of the view of the vehicle's end.
@@ -51,6 +54,9 @@ var _run_up := 0.0 ## Seconds of acceleration at the start of _approach.
 var _waited := 0.0
 var _toned := false
 var _dud := false
+var _following := false ## The round on its way keeps its place beside the vehicle.
+var _carrier: Chassis
+var _beside := Vector2.ZERO ## That place on the vehicle's own ground plan: x to the right, y to the rear.
 var _round: StrikeImpact
 var _second: StrikeImpact ## The round that ends the run.
 var _burst := false
@@ -106,6 +112,7 @@ func stand_down() -> void:
 		rounds.erase(_round)
 		_round.queue_free()
 	_round = null
+	_following = false
 
 
 ## 0 at the authorization, 1 at the final strike.
@@ -237,12 +244,58 @@ func launch(player: CharacterBody3D, last: bool) -> void:
 	if last:
 		target = Vector2(origin.x, origin.z)
 		return
-	target = aim(origin, _travel(player), flight, _along(rules.strike_error))
 	_dud = rng.randf() < rules.dud_share
+	_carrier = _vehicle(player)
+	_following = _carrier != null
+	if _following:
+		_beside = beside()
+		target = _place(_beside, 0.0)
+		return
+	target = aim(origin, _travel(player), flight, _along(rules.strike_error))
 	_round = _prepare(target, _dud, flight)
 
 
-## Where a round is laid: ahead of a moving player, off by up to `error`.
+## A place around a vehicle, mostly in front, where the blast just misses the whole hull.
+func beside() -> Vector2:
+	var rules := DispatchNetwork.rules()
+	var half := Vector2(HULL.size.x, HULL.size.z) * 0.5
+	var clear := rules.blast_radius + rng.randf_range(rules.drive_clearance.x, rules.drive_clearance.y)
+	if rng.randf() < rules.drive_front_share: return Vector2(rng.randf_range(-AHEAD_SPREAD, AHEAD_SPREAD), -half.y - clear)
+	match rng.randi() % 3:
+		0: return Vector2(-half.x - clear, rng.randf_range(-half.y, 0.0))
+		1: return Vector2(half.x + clear, rng.randf_range(-half.y, 0.0))
+	return Vector2(rng.randf_range(-half.x, half.x), half.y + clear)
+
+
+## Chance that a round meant for a vehicle at this speed hits it.
+func hit_chance(speed: float) -> float:
+	var rules := DispatchNetwork.rules()
+	return lerpf(rules.drive_hit_chance.x, rules.drive_hit_chance.y, clampf(speed / rules.drive_hit_speed, 0.0, 1.0))
+
+
+## A place on the vehicle's ground plan, where it will be in `lead` seconds.
+func _place(local: Vector2, lead: float) -> Vector2:
+	var back := _carrier.global_basis.z.slide(Vector3.UP)
+	back = back.normalized() if back.length() > 0.1 else Vector3.BACK
+	var at := _carrier.global_position + _carrier.linear_velocity * lead + Vector3.UP.cross(back) * local.x + back * local.y
+	return Vector2(at.x, at.z)
+
+
+## The last moment, or the player got out: only now is it settled whether the vehicle is hit.
+func _commit() -> void:
+	_following = false
+	if is_instance_valid(_carrier):
+		var speed := _carrier.linear_velocity.slide(Vector3.UP).length()
+		if rng.randf() < hit_chance(speed):
+			_beside = Vector2(0.0, rng.randf_range(REAR.x, REAR.y))
+			_dud = false
+		elif _beside.y < -HULL.size.z * 0.5 and speed > 1.0:
+			_dud = false # Nobody could stop before a dud this close in front.
+		target = _place(_beside, clampf(flight, 0.0, StrikeImpact.SEEN))
+	_round = _prepare(target, _dud, maxf(flight, 0.0))
+
+
+## Where a round is laid for a player on foot: ahead of them, off by up to `error`.
 func aim(origin: Vector3, velocity: Vector3, lead: float, error: float) -> Vector2:
 	var ahead := origin + velocity * lead
 	return Vector2(ahead.x, ahead.z) + Vector2.from_angle(rng.randf() * TAU) * error * sqrt(rng.randf())
@@ -253,6 +306,9 @@ func _fly(delta: float, quota: DispatchQuota, player: CharacterBody3D) -> void:
 	if final:
 		var here := position_of(player)
 		target = Vector2(here.x, here.z)
+	elif _following:
+		if _vehicle(player) != _carrier or flight <= StrikeImpact.SEEN: _commit()
+		else: target = _place(_beside, 0.0)
 	if player.is_player_dead: _siren.stop()
 	elif flight > 0.0: _alarm(delta, flight, indoors(player) == null)
 	_sound_incoming(player)
@@ -570,8 +626,14 @@ func exposed(player: CharacterBody3D) -> bool:
 	return hit.is_empty() or RVConnection.resolve(hit.collider) != null
 
 
-func _travel(player: CharacterBody3D) -> Vector3:
-	if indoors(player) != null: return Vector3.ZERO
+## The vehicle the player is in, or null.
+func _vehicle(player: CharacterBody3D) -> Chassis:
+	if indoors(player) != null: return null
 	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
-		if rv is Chassis and _aboard(player, rv): return Vector3(rv.linear_velocity.x, 0, rv.linear_velocity.z)
-	return Vector3(player.velocity.x, 0, player.velocity.z) # On foot too, or simply walking on would dodge every round.
+		if rv is Chassis and WorldEntities.same_world(rv, player) and _aboard(player, rv): return rv
+	return null
+
+
+## Leads a player on foot, or simply walking on would dodge every round.
+func _travel(player: CharacterBody3D) -> Vector3:
+	return Vector3.ZERO if indoors(player) != null else Vector3(player.velocity.x, 0, player.velocity.z)
