@@ -83,3 +83,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** On Windows 11 with Smart App Control on at `bab6d009` and MCP for Blender 2.5.2 installed, run `blender --background --factory-startup --python-exit-code 1 --python-expr "import addon_utils; assert addon_utils.enable('blender_mcp', default_set=False).ADDON_PROTOCOL_VERSION == 19"`. No project scene or seed is needed.
 - **Tried.** Repeating the check with output captured registered and unregistered the add-on successfully without new block events.
 - **Unknown.** Whether either DLL caused the first failure and whether it recurs after a restart.
+
+## Slender Speaker replays 2, 4 and 5 report an invalid run
+
+- **Symptom.** The straight chase, one-panel smash and moving one-panel smash replays end with `"valid":false` and `"broken_panels":0` in `SLENDER_RUNTIME_CHECK`, exit code 1. Modes 3 and 6 pass.
+- **Reproduction.** At 32492839 run `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 --quit-after 2400 res://tests/playgrounds/slender_speaker_playground.tscn -- --mode=5 --headless-check --quit-after-review`, and the same with `--mode=2` or `--mode=4`.
+- **Attempts.** None. The results were the same before and after the December 2026 motion rework.
+- **Unknown.** Whether the replay expectations are out of date or the smash misses the shell.

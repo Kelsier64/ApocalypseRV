@@ -10,6 +10,18 @@ const Encounter := preload("res://enemies/slender_speaker/slender_speaker_encoun
 const HeadLook := preload("res://enemies/slender_speaker/slender_speaker_look.gd")
 const FootContact := preload("res://enemies/slender_speaker/slender_speaker_foot_contact.gd")
 const Loudspeaker := preload("res://enemies/slender_speaker/slender_speaker_loudspeaker.gd")
+## Locomotion clips from slow to fast and the metres each covers per cycle.
+## art_source/slender_speaker_motion/build.py authors them to these numbers.
+const GAITS: Array[String] = ["walk_short", "walk", "run"]
+const GAIT_STRIDES: Array[float] = [4.6, 9.6, 15.6]
+## How far ahead of the body each clip's heel lands, in metres.
+const GAIT_REACH: Array[float] = [1.5, 2.72, 2.52]
+const TURN_CLIP_DEGREES := 60.0
+const STANDING := ["idle_play", "scan"]
+const SETTLE_SECONDS := 1.2
+const TRANSITION_SECONDS := .4
+## Cycle phase with the right foot under the body and the left one passing it.
+const FIRST_STEP_PHASE := .33
 @export var settings: SlenderSpeakerSettings = SlenderSpeakerSettings.new()
 var _encounter := Encounter.new()
 var _observation: Dictionary = {}
@@ -55,7 +67,11 @@ var _recovery_pose: Array[Transform3D] = []
 var _recovery_lift_time := 0.0
 var _gait_phase := 0.0
 var _gait_frame := -1
-var _gait_blend := 0.0
+## Position along GAITS: 0 is the first clip, 2 the last.
+var _gait_blend := 1.0
+var _transition_feet: Dictionary = {}
+var _body_sway := Vector2.ZERO
+var _sway_speed := 0.0
 var _locomotion_clip := "idle_play"
 var _locomotion_transition_pose: Array[Transform3D] = []
 var _locomotion_transition_elapsed := 1.0
@@ -482,35 +498,108 @@ func _animate_locomotion(delta: float, speed: float) -> void:
 	var clip := "run" if speed >= 8.0 or (_locomotion_clip == "run" and speed > 6.0) else "walk" if speed > .035 else "scan" if phase == Phase.SEARCH else "idle_play"
 	if speed < .8 and absf(_body_turn_rate) > deg_to_rad(5.0):
 		clip = "turn_left" if _body_turn_rate > 0.0 else "turn_right"
+	var walking := clip in ["walk", "run"]
 	if clip != _locomotion_clip or _animation_clip != clip:
-		_locomotion_transition_pose = _capture_pose()
-		_locomotion_transition_elapsed = 0.0
-		_locomotion_transitions += 1
+		# Walk and run already blend inside the shared gait.
+		if not (walking and _animation_clip in ["walk", "run"]):
+			_locomotion_transition_pose = _capture_pose()
+			_locomotion_transition_elapsed = 0.0
+			_locomotion_transitions += 1
+			for side in ["R", "L"]: _transition_feet[side] = to_local(_bone_position("foot." + side))
+			if walking and _locomotion_clip not in ["walk", "run"]:
+				_gait_phase = FIRST_STEP_PHASE
+				_gait_blend = 0.0
 		_locomotion_clip = clip
 	_locomotion_transition_elapsed += delta
-	if clip in ["walk", "run"]:
+	if walking:
 		_sample_gait(delta, speed)
 	elif clip in ["turn_left", "turn_right"]:
-		_animation_time += delta * clampf(absf(_body_turn_rate) / deg_to_rad(60.0), .25, 1.5)
+		var authored_rate := deg_to_rad(TURN_CLIP_DEGREES) / _duration(clip)
+		_animation_time += delta * clampf(absf(_body_turn_rate) / authored_rate, .25, 2.0)
 		_sample(clip, fmod(_animation_time, _duration(clip)))
 	else:
 		_animation_time += delta
 		_sample(clip, fmod(_animation_time, _duration(clip)))
-	_blend_from_pose(_locomotion_transition_pose, smoothstep(0.0, .22, _locomotion_transition_elapsed))
+	_blend_locomotion_transition(clip in STANDING)
+	_sway_body(delta, speed)
+
+## Blends out of the previous pose. Coming to rest, the feet step into the
+## standing pose one after the other instead of sliding there.
+func _blend_locomotion_transition(settling: bool) -> void:
+	var progress := _locomotion_transition_elapsed / (SETTLE_SECONDS if settling else TRANSITION_SECONDS)
+	if progress >= 1.0 or _transition_feet.size() < 2 or visual == null or visual.get("available") != true: return
+	var ankles: Dictionary = {}
+	for side: String in _transition_feet:
+		var from: Vector3 = _transition_feet[side]
+		var to := to_local(_bone_position("foot." + side))
+		var step := progress
+		if settling:
+			# The trailing foot steps first; -Z is forward.
+			var trailing: bool = from.z >= _transition_feet["L" if side == "R" else "R"].z
+			step = clampf(progress / .55 if trailing else (progress - .45) / .55, 0.0, 1.0)
+		var ankle := from.lerp(to, smoothstep(0.0, 1.0, step))
+		if settling: ankle.y += minf(.35, from.distance_to(to) * .25) * sin(PI * step)
+		ankles[side] = to_global(ankle)
+	_blend_from_pose(_locomotion_transition_pose, smoothstep(0.0, 1.0, progress))
+	_place_ankles(ankles)
+
+## Moves the ankles, raised where the turned sole would sink into the ground.
+func _place_ankles(ankles: Dictionary) -> void:
+	var soles := _foot_contact.samples(self)
+	for side: String in ankles:
+		if not soles.has(side): continue
+		var lowest := INF
+		for i in FootContact.PROBES.size(): lowest = minf(lowest, soles[side][i].y - FootContact.PROBES[i].w)
+		var ankle: Vector3 = ankles[side]
+		ankle.y = maxf(ankle.y, global_position.y + _bone_position("foot." + side).y - lowest)
+		ArmIK.reach(visual.skeleton, side, ankle, true)
+
+## The tall torso leans into speeding up, back from braking and into turns.
+func _sway_body(delta: float, speed: float) -> void:
+	var acceleration := clampf((speed - _sway_speed) / maxf(delta, .000001), -settings.braking, settings.acceleration)
+	_sway_speed = speed
+	var target := Vector2(acceleration * .015, clampf(_body_turn_rate * speed * .035, -.12, .12))
+	_body_sway = _body_sway.lerp(target, 1.0 - exp(-2.5 * delta))
+	if _body_sway.length_squared() < .000001 or visual == null or visual.get("available") != true: return
+	var skeleton: Skeleton3D = visual.skeleton
+	var index := skeleton.find_bone("spine")
+	var pose := skeleton.global_transform * skeleton.get_bone_global_pose(index)
+	pose.basis = Basis(global_basis.x.normalized(), -_body_sway.x) * Basis(global_basis.z.normalized(), _body_sway.y) * pose.basis
+	ArmIK._set_global(skeleton, index, skeleton.global_transform.affine_inverse() * pose)
 
 func _sample_gait(delta: float, speed: float) -> void:
-	# Both clips share a continuous foot phase. Blend their authored stride
-	# distances as well as their poses so crossing 8 m/s cannot drop cadence.
-	_gait_blend = move_toward(_gait_blend, smoothstep(4.0, 12.0, speed), delta * 4.0)
-	var stride := lerpf(_duration("walk") * 4.0, _duration("run") * 10.0, _gait_blend)
+	# The clips share a continuous foot phase. Blend their authored stride
+	# distances as well as their poses so a speed change cannot drop cadence.
+	var previous_blend := _gait_blend
+	_gait_blend = move_toward(_gait_blend, smoothstep(1.0, 3.5, speed) + smoothstep(4.0, 12.0, speed), delta * 2.0)
+	var slower := mini(int(_gait_blend), GAITS.size() - 2)
+	var weight := _gait_blend - slower
+	var stride := lerpf(GAIT_STRIDES[slower], GAIT_STRIDES[slower + 1], weight)
 	var gait_direction := -1.0 if velocity.slide(Vector3.UP).dot(-global_basis.z) < -.1 else 1.0
-	_gait_phase = fposmod(_gait_phase + gait_direction * delta * speed / maxf(.001, stride), 1.0)
+	# A longer stride also moves the planted foot. Advance the cycle by that
+	# much more or less, so the foot stays put while the giant changes speed.
+	var shift := 0.0
+	var support := 0.0
+	for offset: float in [0.0, .5]:
+		var stance := fposmod(_gait_phase + offset, 1.0)
+		var load := sin(PI * minf(stance / .6, 1.0))
+		shift += load * (GAIT_REACH[slower + 1] - GAIT_REACH[slower] - (GAIT_STRIDES[slower + 1] - GAIT_STRIDES[slower]) * stance)
+		support += load
+	shift *= (_gait_blend - previous_blend) / maxf(.001, support)
+	_gait_phase = fposmod(_gait_phase + (gait_direction * delta * speed + shift) / maxf(.001, stride), 1.0)
 	_gait_frame = Engine.get_physics_frames()
-	_sample("walk", _gait_phase * _duration("walk"))
-	if _gait_blend > .0001:
-		var walking := _capture_pose()
-		_sample("run", _gait_phase * _duration("run"))
-		_blend_from_pose(walking, _gait_blend)
+	if weight < .9999: _sample(GAITS[slower], _gait_phase * _duration(GAITS[slower]))
+	if weight > .0001:
+		var slower_pose := _capture_pose()
+		var ankles: Dictionary = {}
+		for side in ["R", "L"]: ankles[side] = _bone_position("foot." + side)
+		_sample(GAITS[slower + 1], _gait_phase * _duration(GAITS[slower + 1]))
+		if weight < .9999:
+			# Blended joint angles bend a leg off its path. Blend the ankles
+			# themselves, so a planted foot keeps pace with the blended stride.
+			for side in ["R", "L"]: ankles[side] = ankles[side].lerp(_bone_position("foot." + side), weight)
+			_blend_from_pose(slower_pose, weight)
+			_place_ankles(ankles)
 	_animation_clip = _locomotion_clip
 
 func _player_can_be_executed() -> bool:

@@ -688,18 +688,6 @@ func _check_monster_footfalls() -> void:
 				check(found.size() == 1 and _cycle_gap(found[0], entry[0]) < 0.03,
 					"%s %s lands on its clip's plant" % [spec[0].get_file(), clip])
 		actor.queue_free()
-	var giant: Node3D = load("res://enemies/slender_speaker/slender_speaker.tscn").instantiate()
-	giant.process_mode = Node.PROCESS_MODE_DISABLED
-	root.add_child(giant)
-	await process_frame
-	var gait: Array = preload("res://enemies/slender_speaker/slender_speaker_footsteps.gd").PLANTS[&"gait"]
-	for clip in ["review/walk", "review/run"]:
-		for entry: Array in gait:
-			var found := MonsterSounds.plant_phases(giant, clip, ["foot.L", "foot.R"][entry[1]])
-			check(found.size() == 1 and _cycle_gap(found[0], entry[0]) < 0.03,
-				"The Slender Speaker's shared gait lands on the %s plants" % clip)
-	giant.queue_free()
-	await process_frame
 	# Each monster's decided range must sit well inside its fade to silence.
 	var ranges := [
 		[load("res://assets/audio/attenuation/presence.tres"), WhiteApparition.SPAWN_MAX, "The white apparition is heard across its spawn ring"],

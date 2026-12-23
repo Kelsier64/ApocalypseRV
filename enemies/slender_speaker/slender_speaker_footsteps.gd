@@ -4,8 +4,8 @@ extends Node3D
 ## far away the loudspeaker melody stays the only warning.
 
 const STEP: SoundEvent = preload("res://assets/audio/events/slender_speaker/step.tres")
-## Plant phases of the shared cycle, between those of the walk and run clips.
-const PLANTS := {&"gait": [[0.44, 0], [0.94, 1]]}
+## Heel strikes of the cycle that the walk and run clips share.
+const PLANTS := {&"gait": [[0.0, 1], [0.5, 0]]}
 const FEET := ["foot.L", "foot.R"]
 ## The footfalls must still be plainly audible this far away.
 const HEARD_WITHIN := 80.0

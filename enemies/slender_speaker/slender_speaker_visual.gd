@@ -1,7 +1,7 @@
 extends Node3D
 ## Stage 2 presentation only. No actor ownership, hits, death or music.
-const CLIPS := ["idle_play", "scan", "walk", "run", "turn_left", "turn_right", "smash", "grab_miss", "grab", "hold", "lift", "crush", "retract"]
-const LOOPS := ["idle_play", "scan", "walk", "run", "turn_left", "turn_right", "hold"]
+const CLIPS := ["idle_play", "scan", "walk_short", "walk", "run", "turn_left", "turn_right", "smash", "grab_miss", "grab", "hold", "lift", "crush", "retract"]
+const LOOPS := ["idle_play", "scan", "walk_short", "walk", "run", "turn_left", "turn_right", "hold"]
 const REVIEW_CLIPS := ["review_hand_open", "review_hand_fist"]
 const HEAD_FILL_ENERGY := 8.0
 const HEAD_FILL_NIGHT_SHARE := 0.2
