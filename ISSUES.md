@@ -17,11 +17,11 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** The root sinks according to the slope of its own triangle. The test bounds the remaining cases to fewer than 5% of trees and at most 15 cm.
 - **Unknown.** How noticeable those remaining gaps are when walking around a tree.
 
-## Snapped Trees Show a Crown of Tall Spikes Up Close
+## Dead Pine Branches Look Stick-Like Up Close
 
-- **Symptom.** Within a few metres, a snapped tree's break point (snapped oak, kind 32, clearest) shows a cluster of tall, thin triangular spikes that reads as crude low-poly geometry, not splintered wood. Dead pine branches also stay thin and stick-like. The user saw it in sand deadwood and accepted it for PR #117.
-- **Reproduction.** Seed 42, `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/grid_streaming_playground.tscn -- --capture --at=-773.3,-101.8`; the right foreground tree is a snapped oak. Commit 879428d8.
-- **Attempts.** Commit 879428d8 gave leafless trees a close mesh in [forest_meshes.gd](world/terrain/forest_meshes.gd) with crooked limbs, blunt broken ends and twig stubs. The break-point splinters were left as they were. Not tried: short, ragged splinters at the break and thicker pine limbs.
+- **Symptom.** Within a few metres, the branches of dead and snapped pines are thin and read as sticks. The user saw this in sand deadwood and accepted it for PR #117.
+- **Reproduction.** Seed 42, a snapped pine (kind 160) stands at (-802.1, -45.6). Run `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/grid_streaming_playground.tscn -- --at=-802,-40` and walk up to it.
+- **Attempts.** The close mesh in [forest_meshes.gd](world/terrain/forest_meshes.gd) has crooked limbs, blunt ends and twig stubs. Thicker pine limbs were not tried.
 
 ## Intermittent Vulkan startup crash during Movie Maker capture
 

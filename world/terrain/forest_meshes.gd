@@ -9,6 +9,7 @@ enum Finish { BARK, NEEDLE, LEAF }
 
 const BURNT_BARK := Color("2f2a25")
 const DYING_FOLIAGE := Color("8d7d4e")
+const BROKEN_WOOD := Color("b8a98a")
 
 static var cache: Dictionary = {}
 static var distant_cache: Dictionary = {}
@@ -158,13 +159,61 @@ static func _bole(build: Build, fork: Vector3, radius: float) -> void:
 		var root := _direction(i * SPIRAL) * (radius * 1.56 + 0.035 * sin(i * 3.7))
 		build.stem(root, Vector3.UP * (0.09 + 0.03 * cos(i * 4.1)), radius * 0.365, radius * 0.406, build.bark.darkened(0.18), 3)
 
-## Jagged splinters where a snapped trunk broke.
+## Low splinters where a snapped trunk broke, for the distant mesh. The close
+## mesh takes the same draws, so both levels keep one skeleton, then _break()
+## models its torn end.
 static func _splinters(build: Build, top: Vector3, radius: float, rng: RandomNumberGenerator) -> void:
 	for i in 5:
 		var angle := i * TAU / 5.0 + rng.randf_range(-0.3, 0.3)
 		var base := top + _direction(angle) * radius * 0.55
-		var tip := base + Vector3(cos(angle) * 0.01, rng.randf_range(0.02, 0.07), sin(angle) * 0.01)
-		_limb(build.wood, base, tip, radius * 0.35, 0.0, build.bark.lerp(Color("b8a98a"), 0.4), 3)
+		var tip := base + Vector3(cos(angle) * 0.01, rng.randf_range(0.008, 0.028), sin(angle) * 0.01)
+		if not build.bare_detail():
+			_limb(build.wood, base, tip, radius * 0.35, 0.0, build.bark.lerp(BROKEN_WOOD, 0.4), 3)
+
+## The torn end of the trunk segment a to b at the snap height. The bark wall
+## runs up into a ragged rim, higher on the side that tore last, and pale wood
+## closes the hollow stem.
+static func _break(build: Build, a: Vector3, b: Vector3, ra: float, rb: float, sides: int) -> void:
+	var t := inverse_lerp(a.y, b.y, build.cut)
+	var top := a.lerp(b, t)
+	var radius := lerpf(ra, rb, t)
+	# Match the wall that Build.stem() ends here, with one more point per side.
+	sides += 2
+	var frame := _frame(a, b, 4.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = build.detail.seed + 1
+	var tear := rng.randf_range(0, TAU)
+	var count := sides * 2
+	var wall := PackedVector3Array()
+	var rim := PackedVector3Array()
+	var core := PackedVector3Array()
+	for i in count:
+		var angle := i * TAU / count
+		var out: Vector3 = frame[0] * cos(angle) + frame[1] * sin(angle)
+		# Odd points sit halfway along the flat sides of the wall.
+		if i % 2 == 1: out *= cos(PI / sides)
+		var torn := pow(maxf(cos(angle - tear), 0.0), 2.0)
+		var rise := rng.randf_range(0.004, 0.011) if i % 2 == 1 else rng.randf_range(0.0, 0.004)
+		rise += torn * rng.randf_range(0.007, 0.018)
+		wall.append(top + out * radius)
+		rim.append(top + out * radius * rng.randf_range(0.9, 0.99) + Vector3.UP * rise)
+		core.append(top + out * radius * rng.randf_range(0.45, 0.7) + Vector3.UP * (rise * 0.35 + rng.randf_range(-0.004, 0.003)))
+	var heart := top + Vector3.UP * rng.randf_range(-0.003, 0.003)
+	var pale := build.bark.lerp(BROKEN_WOOD, 0.65)
+	# Continue the bark wrap of _tube() so its grain runs on into the rim.
+	var length := maxf(a.distance_to(top), 0.1) * 2.0
+	for i in count:
+		var j := (i + 1) % count
+		var bark := [wall[i], rim[i], wall[j], rim[j]]
+		build.wood.set_color(build.bark)
+		for index in [0, 1, 2, 2, 1, 3]:
+			var at: Vector3 = bark[index]
+			build.wood.set_uv(Vector2(float(i + index / 2) / count, length + (at.y - top.y) * 2.0))
+			build.wood.add_vertex(at)
+		var shade := pale.darkened(rng.randf_range(0.0, 0.2))
+		_triangle(build.wood, rim[i], core[i], rim[j], shade)
+		_triangle(build.wood, rim[j], core[i], core[j], shade)
+		_triangle(build.wood, core[i], heart, core[j], shade.darkened(0.12))
 
 static func _pine(build: Build, rng: RandomNumberGenerator, species: TreeSpecies) -> void:
 	var fork := Vector3.UP * species.fork
@@ -176,6 +225,9 @@ static func _pine(build: Build, rng: RandomNumberGenerator, species: TreeSpecies
 	if build.cut < 1.0:
 		var top := Vector3.UP * build.cut if build.cut <= fork.y else fork.lerp(tip, inverse_lerp(fork.y, tip.y, build.cut))
 		_splinters(build, top, radius * lerpf(0.75, 0.3, build.cut), rng)
+		if build.bare_detail():
+			if build.cut <= fork.y: _break(build, Vector3.ZERO, fork, radius, radius * 0.594, 7)
+			else: _break(build, fork, tip, radius * 0.604, 0.002, 6)
 	for i in 28:
 		var y := 0.21 + i * 0.028 + rng.randf_range(-0.011, 0.011)
 		var base := fork.lerp(tip, inverse_lerp(fork.y, tip.y, y)) if y > fork.y else Vector3.UP * y
@@ -216,6 +268,9 @@ static func _hardwood(build: Build, rng: RandomNumberGenerator, species: TreeSpe
 	if build.cut < 1.0:
 		var at := Vector3.UP * build.cut if build.cut <= fork.y else fork.lerp(top, inverse_lerp(fork.y, top.y, build.cut))
 		_splinters(build, at, radius * lerpf(0.75, 0.3, build.cut), rng)
+		if build.bare_detail():
+			if build.cut <= fork.y: _break(build, Vector3.ZERO, fork, radius, radius * 0.594, 7)
+			else: _break(build, fork, top, radius * 0.635, 0.008, 6)
 	var scratch := SurfaceTool.new()
 	scratch.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 7:
@@ -285,13 +340,20 @@ static func _triangle(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint:
 static func _limb(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, tint: Color, sides: int) -> void:
 	_tube(st, a, b, ra, rb, tint, sides, 4.0)
 
-static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, tint: Color, sides: int, aspect := 1.0) -> void:
+## The two mesh-space radius directions of a tube from a to b.
+static func _frame(a: Vector3, b: Vector3, aspect: float) -> PackedVector3Array:
 	var axis := ((b - a) * Vector3(1, aspect, 1)).normalized()
 	var reference := Vector3.UP if absf(axis.z) > 0.99 else Vector3.FORWARD
 	var tangent := axis.cross(reference).normalized()
 	var side := axis.cross(tangent).normalized()
 	tangent.y /= aspect
 	side.y /= aspect
+	return [tangent, side]
+
+static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float, tint: Color, sides: int, aspect := 1.0) -> void:
+	var frame := _frame(a, b, aspect)
+	var tangent := frame[0]
+	var side := frame[1]
 	var length := maxf(a.distance_to(b), 0.1) * 2.0
 	for i in range(sides):
 		var p := tangent * cos(i * TAU / sides) + side * sin(i * TAU / sides)
