@@ -8,7 +8,7 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 |---|---|---|
 | Tuning | Quota length, warning and strike timing, distance bands, item counts, recipe unlocks, survey record and forecast chances, online and stale shares, supply whitelist, list size and radius | [DispatchProfile](../../core/dispatch/dispatch_profile.gd), [dispatch_profile.tres](../../core/dispatch/dispatch_profile.tres) |
 | Station demand | One station's state (online or abandoned, stale), band, listed supply and count | [RelayDemand](../../core/dispatch/relay_demand.gd) |
-| Quota | Countdown, warning, strike, final strike, deliveries and stale reveals | [DispatchQuota](../../core/dispatch/dispatch_quota.gd) |
+| Quota | Countdown, warning, strike, final strike, deliveries, repairs and stale reveals | [DispatchQuota](../../core/dispatch/dispatch_quota.gd) |
 | Supervisor list | Nearest stations that still take a delivery, with a rough bearing | [RelayDispatch](../../core/dispatch/relay_dispatch.gd) |
 | World adapter | Relay records, the opening point and the tutorial relay from a `WorldField` | [RelayDirectory](../../world/terrain/relay_directory.gd) |
 | World network | Surveys the relays around the RV on a worker thread, owns the quota and the list, records deliveries, tells buildings their state and code, and sends HUD notices | [DispatchNetwork](../../world/relay/dispatch_network.gd), a child of `MainWorld` |
@@ -31,9 +31,11 @@ Automated tests: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd) co
 Values live in `dispatch_profile.tres`; the script defaults hold the same numbers.
 
 - The quota lasts `quota_days` game days. It starts counting once the RV is farther than `leave_radius` from the opening or from the station it last supplied.
-- At the deadline the quota enters a warning for `warning_hours`, then a strike for `strike_hours`, then the [final strike](#overdue-strike). A completed delivery at any station clears all of it.
+- At the deadline the quota enters a warning for `warning_hours`, then a strike for `strike_hours`, then the [final strike](#overdue-strike). A completed delivery at any station clears all of it, and a repair calls it off.
 - Time keeps running through sleep and death.
-- Each station accepts one delivery. Online stations ask for one whitelisted supply (`demand_recipes`, limited to recipes the player knows) in a count from 1 to the band's `band_counts` entry. Abandoned stations take one item from `power_items` in their battery socket.
+- Each station accepts one delivery. Online stations ask for one whitelisted supply (`demand_recipes`, limited to recipes the player knows) in a count from 1 to the band's `band_counts` entry.
+- Abandoned stations first take one item from `power_items` in their battery socket. This repair is not a delivery: it adds `repair_extension_hours` to a running quota, counted from now once the quota is overdue, so it always calls off a strike. A quota that is not running yet stays at its full length.
+- A repaired station then asks for one supply like an online one, but never for a power item, and stays on the list until it is delivered. A station that was listed as online asks for the supply on that listing.
 - Bands follow the straight distance from the opening, split at `band_edges`. Each band sets the count limit.
 - `online_share` of stations are online. `stale_share` of abandoned stations are listed with a supply until the player reveals them; the first reveal adds `stale_extension_hours` to a running quota and calls off a strike if the new deadline is still ahead.
 - The relay nearest the opening within `tutorial_radius` is always abandoned and listed truthfully.
@@ -41,7 +43,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 
 ### Recipes, records and forecasts
 
-- Recipes in `unlocks` stay locked until enough stations are supplied, one for each `unlock_every`, in that order. Repairs and deliveries both count. The crafting page answers `Not authorized` and shows no progress. The supervisor reads out an opened recipe. Found items are not restricted, and every world starts locked again.
+- Recipes in `unlocks` stay locked until enough stations are supplied, one for each `unlock_every`, in that order. Repairs and deliveries both count, but one station counts once. The crafting page answers `Not authorized` and shows no progress. The supervisor reads out an opened recipe. Found items are not restricted, and every world starts locked again.
 - A repaired station holds an old survey record with `record_chance`. The machine reports it after the sign-on, and up to `record_sites` places within `record_radius` appear on the [survey tablet](items.md#survey-tablet) as dim diamonds with a kind. Places without a `survey_name` in their [definition](../../world/poi_definition.gd) are never on file. Every place exists; `record_error` of them carry the wrong kind. A mark disappears once the player has been there.
 - A delivery is answered with a forecast at `forecast_chance`: the next heavy rain or dense fog within `forecast_hours`, or `nominal`. It reads the weather's own coming segments, so it is right unless something else sets the weather.
 - Which stations have a record or a forecast is fixed by the seed and never shown beforehand. The rest give only the commendation.
@@ -69,9 +71,9 @@ The profile's `Strike` group holds the numbers. A pair runs from the authorizati
 - About `dud_share` of the rounds are duds: a solid obstacle in the road. Craters and debris have no collision. All of them are forgotten `KEEP` metres away.
 - Indoors nothing can hit the player. A hit is a thud with dust off the ceiling, and the countdown runs on.
 - No round is aimed while a body is printing or for `reprint_grace` after it wakes. The first one afterwards locks as the grace ends, so its alarm accelerates in full during the grace. The siren is silent while the player is dead.
-- The warning wakes a sleeping player, and beds refuse until a delivery. A sleep skip stops at the deadline.
+- The warning wakes a sleeping player, and beds refuse until a delivery or a repair. A sleep skip stops at the deadline.
 - The dispatch screen counts down to the final strike. The HUD notices repeat it at 1 minute and 30 seconds.
-- **Final strike.** At zero the next round waits until the player has been in the open or in a vehicle for a moment, then follows them. A delivery still cancels it before it lands. The unit is then written off. The reprint is ordered as usual and runs its whole course. The player wakes and has control for `AWAKE`, then the rapid pairs announce the second round. Just before the hit the view moves outside, and the round destroys the hull and every device of the RV that printed the body, the crafting station included. That is why no further reprint is possible. After `SHOWN` picture and sound are cut. If no body can be printed, or the print stalls, the run ends as denied. If the player is already dead at zero, the first round is skipped.
+- **Final strike.** At zero the next round waits until the player has been in the open or in a vehicle for a moment, then follows them. A delivery or a repair still cancels it before it lands. The unit is then written off. The reprint is ordered as usual and runs its whole course. The player wakes and has control for `AWAKE`, then the rapid pairs announce the second round. Just before the hit the view moves outside, and the round destroys the hull and every device of the RV that printed the body, the crafting station included. That is why no further reprint is possible. After `SHOWN` picture and sound are cut. If no body can be printed, or the print stalls, the run ends as denied. If the player is already dead at zero, the first round is skipped.
 - The record reads `Reprint complete.` or `Reprint denied.` The starter RV has no crafting station, so an early loss is always denied. The next unit starts from the opening shelter with a new seed and the next unit number on the HUD.
 
 ### Relay stations in play
@@ -79,10 +81,10 @@ The profile's `Strike` group holds the numbers. A pair runs from the authorizati
 - The ground floor of every relay shelter has one dispatch room beside the hall. The space behind its sealed door stays empty in the layout, and the stairs door is never put in this room.
 - Aim at the port to deliver the held supply, at the battery socket to fit a battery, and at the terminal to hear the message again. The port takes only what the station asks for. A fitted battery is locked for good.
 - A battery wakes the machine wall in about 4 s, stops the beacon, then lights the other rooms one after another, `ROOM_DELAY` apart. The roof lamps and the [door lamp](world.md#relay-surroundings) come on at once. Bunker power changes on the next visit.
-- The fans start with the lamps, first in the dispatch room. `SIGN_ON` later the building plays its ident, its code and the supervisor's reply. The roof names the station once more, `STEP_OUT` after the player comes outdoors.
+- The fans start with the lamps, first in the dispatch room. `SIGN_ON` later the building plays its ident, its code and the supervisor's reply, which ends with the station's demand and the quota left. The roof names the station once more, `STEP_OUT` after the player comes outdoors.
 - Everything the terminal says plays at the same time from a horn in every other room and from the roof. Horns also work in rooms whose lamps failed; their air stays off.
 - A station with power always has moving air. A dead one has none.
-- Commendations count from 4812.
+- Commendations count from 4812. A repair and a delivery each get one.
 - Shadow figures never appear in an online dispatch room. The relays hold for a second when the player walks in. The player's tube beats faster with lost health, and each death adds a flat line.
 - The RV screen lists code, bearing and frequency, with the quota above. Its glass opens a full-screen page with every demand; its key has the supervisor read the quota and the list. It needs RV power. The quota reads `STANDBY` until the RV leaves the station.
 - The station code is stencilled 20 m up, above the entrance, between the second storey's beams. A letter and a digit repeat only every 24 by 10 relay groups.
@@ -127,7 +129,7 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 ## Implementation contracts
 
 - Demands are pure functions of the world seed, the station id, the distance from the opening and the known recipes (`RelayDemand.random_for`, versioned by `RelayDemand.VERSION`). They are rebuilt, not saved. `RelayDispatch.set_known_recipes` drops cached demands.
-- `DispatchQuota` reads only the times and points it is given, in `WorldClock.elapsed_seconds` and world XZ. It announces changes through `phase_changed` and `delivered`.
+- `DispatchQuota` reads only the times and points it is given, in `WorldClock.elapsed_seconds` and world XZ. It announces changes through `phase_changed`, `delivered` and `restored`. It also knows which stations are repaired; `RelayDemand.needs_power` only tells how a station started, so ask `DispatchQuota.needs_power` for the current state.
 - `DispatchNetwork` converts the quota's game time to real seconds (`strike_seconds`, `strike_length`); `StrikeControl` works in real seconds and reads the countdown from there. It owns the round in the air, so `stand_down` removes it.
 - `StrikeControl` treats a player inside a `PoiInstanceManager` as indoors and uses the manager's `stream_anchor` as their place outdoors.
 - `BodyRecovery.condemned` marks a unit the network has written off. It still wakes from a finished print, but never revives on the spot. `watched` keeps its death from closing the view or taking the camera back.

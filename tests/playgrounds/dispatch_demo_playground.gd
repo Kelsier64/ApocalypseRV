@@ -540,7 +540,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(raker) and not raker.requires_sight and inside != null and _raker_sees(): BunkerContent.configure_monster(raker)
 	if step == Step.CHASED and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
 	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and player.global_position.distance_to(trees.origin) < 45.0: _enter(Step.WALK)
-	if step < Step.REPAIR and network.completed(station.id): _enter(Step.REPAIR)
+	if step < Step.REPAIR and network.broadcasting(station.id): _enter(Step.REPAIR)
 	if step == Step.REPAIR and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
 		_ready_the_bed()
 		_enter(Step.RETURN)

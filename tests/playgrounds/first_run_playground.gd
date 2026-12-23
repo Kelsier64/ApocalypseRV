@@ -30,7 +30,7 @@ func _ready() -> void:
 	controls.scenarios([FULL, READY], PlaygroundControls.scenario(FULL))
 	controls.section("Progress")
 	controls.readout("World seed", func() -> String: return str($WorldGenerator.world_seed))
-	controls.readout("Stations supplied", func() -> String: return str(network.dispatch.quota.completed.size()) if network.dispatch != null else "0")
+	controls.readout("Stations repaired or supplied", func() -> String: return str(network.dispatch.quota.served()) if network.dispatch != null else "0")
 	controls.readout("Quota", network.quota_text)
 	controls.readout("Nearest station", _nearest)
 	if not await wait_for_play(): return

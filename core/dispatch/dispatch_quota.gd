@@ -3,10 +3,11 @@ class_name DispatchQuota
 ## The supervisor's delivery quota. Times are WorldClock.elapsed_seconds and
 ## keep running through sleep and death. The countdown waits until the RV has
 ## left the last delivery point. Any station's completed delivery resets it,
-## also a strike, until the final round has landed.
+## and a repair extends it. Both call off a strike until the final round has landed.
 enum Phase { WAITING, ON_TIME, WARNING, STRIKE, FINAL, LOST }
 signal phase_changed(phase: Phase)
 signal delivered(station_id: String)
+signal restored(station_id: String)
 
 var profile: DispatchProfile
 var phase := Phase.WAITING
@@ -15,6 +16,8 @@ var anchor := Vector2.ZERO
 ## Station ids that accepted their one delivery.
 var completed: Dictionary[String, bool] = {}
 var received: Dictionary[String, int] = {}
+## Stations a battery brought online. Each then asks for its own supply.
+var repaired: Dictionary[String, bool] = {}
 ## Stale stations the player has found abandoned.
 var revealed: Dictionary[String, bool] = {}
 
@@ -55,18 +58,41 @@ func under_strike() -> bool:
 func lose() -> void:
 	_set_phase(Phase.LOST)
 
+func needs_power(demand: RelayDemand) -> bool:
+	return demand.needs_power() and not repaired.has(demand.station_id)
+
+## Items the station still waits for.
+func missing(demand: RelayDemand) -> int:
+	return 1 if needs_power(demand) else demand.count - received.get(demand.station_id, 0)
+
+## Stations repaired or delivered to. One that is both counts once.
+func served() -> int:
+	return completed.size() + repaired.keys().filter(func(id: String) -> bool: return not completed.has(id)).size()
+
 ## One item into a station's hatch or socket. Returns whether it was taken.
-func offer(demand: RelayDemand, item_name: String, at: Vector2) -> bool:
+func offer(demand: RelayDemand, item_name: String, at: Vector2, now: float) -> bool:
 	var id := demand.station_id
-	if phase == Phase.LOST or completed.has(id) or not demand.accepts(item_name): return false
-	if demand.stale: revealed[id] = true
+	if phase == Phase.LOST or completed.has(id): return false
+	if needs_power(demand): return _repair(demand, item_name, now)
+	if item_name != demand.item: return false
 	received[id] = received.get(id, 0) + 1
-	if received[id] < demand.needed_count(): return true
+	if missing(demand) > 0: return true
 	completed[id] = true
 	anchor = at
 	deadline = INF
 	_set_phase(Phase.WAITING)
 	delivered.emit(id)
+	return true
+
+## An overdue quota is extended from now, so a repair always calls off a strike.
+func _repair(demand: RelayDemand, item_name: String, now: float) -> bool:
+	if item_name not in profile.power_items: return false
+	repaired[demand.station_id] = true
+	if demand.stale: revealed[demand.station_id] = true
+	if phase != Phase.WAITING:
+		deadline = maxf(deadline, now) + profile.repair_extension_hours * DispatchProfile.HOUR
+		_set_phase(Phase.ON_TIME)
+	restored.emit(demand.station_id)
 	return true
 
 ## The player reached a stale station. Extends the running quota once.

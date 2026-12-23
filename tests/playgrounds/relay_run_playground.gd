@@ -54,7 +54,7 @@ func _ready() -> void:
 	$WorldClock.weather.set_weather(Vector3.ZERO, true)
 	var controls := PlaygroundControls.new()
 	add_child(controls)
-	controls.note("Read the dispatch screen in the RV, enter the shelter and find the dispatch room. Hold the demanded item at the port, or a battery at the socket of a dark station.")
+	controls.note("Read the dispatch screen in the RV, enter the shelter and find the dispatch room. Hold the demanded item at the port, or a battery at the socket of a dark station. A repaired station then asks for a supply.")
 	controls.scenarios([STARTER, EQUIPPED], PlaygroundControls.scenario(STARTER))
 	if PlaygroundControls.scenario(STARTER) == EQUIPPED:
 		rv.current_power = rv.max_power
@@ -63,7 +63,7 @@ func _ready() -> void:
 	controls.readout("Quota", network.quota_text)
 	controls.button("Give what this station needs", _give)
 	controls.section("Drive on")
-	controls.note("Parks at the station on the list. The quota, finished stations and survey records are kept. Every third finished station opens a recipe.")
+	controls.note("Parks at the station on the list. The quota, finished stations and survey records are kept. Every third repaired or supplied station opens a recipe.")
 	for i in DispatchNetwork.rules().list_size: controls.button("Station %d on the list" % (i + 1), _go.bind(i, controls))
 	controls.button("A dead station listed as online", _go_stale.bind(controls))
 	controls.section("Weather")
@@ -123,7 +123,7 @@ func _go_stale(controls: PlaygroundControls) -> void:
 	var nearest := INF
 	for station in RelayDirectory.stations(network.field(), here, 20000.0):
 		var distance := here.distance_to(station.point)
-		if distance >= nearest or network.completed(station.id) or network.dispatch.quota.revealed.has(station.id): continue
+		if distance >= nearest or network.dispatch.quota.revealed.has(station.id): continue
 		if not network.dispatch.demand(station).stale: continue
 		best = station.id
 		nearest = distance
@@ -132,7 +132,7 @@ func _go_stale(controls: PlaygroundControls) -> void:
 
 func _visit(id: String, controls: PlaygroundControls) -> void:
 	var kept := {}
-	for key: StringName in [&"phase", &"deadline", &"anchor", &"completed", &"received", &"revealed"]:
+	for key: StringName in [&"phase", &"deadline", &"anchor", &"completed", &"received", &"revealed", &"repaired"]:
 		kept[key] = network.dispatch.quota.get(key)
 	Engine.set_meta(RUN, {"station": id, "time": network.now(), "quota": kept, "records": network.records})
 	controls.restart()
@@ -214,12 +214,12 @@ func _walk() -> void:
 	await _expect(func() -> bool: return room.awake >= 1.0 and (needed.power or room.delivery < 0.0), "the station answers")
 	await get_tree().create_timer(1.0).timeout
 	await _shoot("room_after")
-	await _expect(func() -> bool: return network.completed(site.id), "the delivery counts")
+	await _expect(func() -> bool: return network.broadcasting(site.id) if needed.power else network.completed(site.id), "the repair or delivery counts")
 	await get_tree().create_timer(6.0).timeout
 	player.global_transform = manager.interior.rooms[1].global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0))
 	await _shoot("hall_after")
 	await manager.leave()
-	await _expect(func() -> bool: return not network.list.is_empty() and network.list.all(func(row: Dictionary) -> bool: return row.id != site.id), "the list moves on")
+	await _expect(func() -> bool: return not network.list.is_empty() and network.list.all(func(row: Dictionary) -> bool: return row.id != site.id or needed.power and not row.power), "the list moves on")
 	print("RELAY_RUN list ", before, " -> ", network.list.map(func(row: Dictionary) -> String: return row.code), " quota ", network.quota_text())
 	await get_tree().create_timer(1.0).timeout
 	await _look(screen.to_global(Vector3(0.05, 0.02, 0.95)), screen.global_position, "rv_screen_after")

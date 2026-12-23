@@ -203,7 +203,7 @@ func _called_off() -> void:
 	for i in 200:
 		need = RelayDemand.create(42, "region:1,%d:slot:relay" % i, 0.0, network.dispatch.known_recipes, rules)
 		if not need.needs_power(): break
-	for i in need.needed_count(): quota.offer(need, need.item, Vector2.ZERO)
+	for i in need.count: quota.offer(need, need.item, Vector2.ZERO, network.now())
 	await frames(2)
 	check(quota.phase == DispatchQuota.Phase.WAITING and strikes.stage == StrikeControl.Stage.OFF, "A delivery calls the strike off")
 	check(strikes.rounds.size() == flying - 1 and not strikes._siren.playing and not strikes._incoming.playing, "Also the round in the air")

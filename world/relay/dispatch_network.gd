@@ -143,6 +143,7 @@ func _publish(found: Variant) -> void:
 			RelayDirectory.known_recipes(), found.tutorial)
 		dispatch.quota.phase_changed.connect(_phase_changed)
 		dispatch.quota.delivered.connect(_delivered)
+		dispatch.quota.restored.connect(_restored)
 		for id in _buildings: _show(id)
 	_relist()
 
@@ -197,15 +198,16 @@ func demand(id: String) -> RelayDemand:
 ## A repaired station counts as online. Sites the network does not know stay up.
 func online(id: String) -> bool:
 	var need := demand(id)
-	return need == null or not need.needs_power() or completed(id)
+	return need == null or not dispatch.quota.needs_power(need)
 
 
 ## Whether a station is on the air. Unlike `online`, false until the network has read it.
 func broadcasting(id: String) -> bool:
 	var wanted := demand(id)
-	return wanted != null and (not wanted.needs_power() or completed(id))
+	return wanted != null and not dispatch.quota.needs_power(wanted)
 
 
+## Whether a station has had its one delivery. A repair alone is not one.
 func completed(id: String) -> bool:
 	return dispatch != null and dispatch.quota.completed.has(id)
 
@@ -218,8 +220,7 @@ func code(id: String) -> String:
 func need(id: String) -> Dictionary:
 	var wanted := demand(id)
 	if wanted == null or completed(id): return {}
-	return {"power": wanted.needs_power(), "item": wanted.item,
-		"count": wanted.needed_count() - int(dispatch.quota.received.get(id, 0))}
+	return {"power": dispatch.quota.needs_power(wanted), "item": wanted.item, "count": dispatch.quota.missing(wanted)}
 
 
 static func powers(item_name: String) -> bool:
@@ -239,7 +240,7 @@ static func megahertz(frequency: int) -> String:
 ## One item into a station's port or socket. Returns whether the network takes it.
 func offer(id: String, item_name: String) -> bool:
 	var wanted := demand(id)
-	if wanted == null or not dispatch.quota.offer(wanted, item_name, station(id).point): return false
+	if wanted == null or not dispatch.quota.offer(wanted, item_name, station(id).point, now()): return false
 	changed.emit()
 	return true
 
@@ -259,9 +260,9 @@ func authorized(recipe_id: String) -> bool:
 	return rules().unlocked_at(recipe_id) == 0 or dispatch != null and dispatch.authorized(recipe_id)
 
 
-## Display name of the recipe the latest delivery opened, or "".
-func just_unlocked() -> String:
-	var recipe := RecipeCatalog.find(dispatch.just_unlocked()) if dispatch != null else null
+## Display name of the recipe opened by the latest repair or delivery, made at this station, or "".
+func just_unlocked(id: String) -> String:
+	var recipe := RecipeCatalog.find(dispatch.just_unlocked(id)) if dispatch != null else null
 	return recipe.display_name if recipe != null else ""
 
 
@@ -288,8 +289,9 @@ func forecast(id: String) -> String:
 	return SupervisorVoice.forecast(ahead)
 
 
+## Repairs and deliveries are each commended, also at the same station.
 func commendation() -> int:
-	return FIRST_COMMENDATION - 1 + (dispatch.quota.completed.size() if dispatch != null else 0)
+	return FIRST_COMMENDATION - 1 + (dispatch.quota.repaired.size() + dispatch.quota.completed.size() if dispatch != null else 0)
 
 
 ## "02:41" until the final strike.
@@ -380,17 +382,32 @@ func _file_new() -> void:
 
 func _delivered(id: String) -> void:
 	_warned = false
-	if _buildings.has(id): _show(id)
 	delivered.emit(id)
 	notice("Delivery logged. Commendation %d. Quota reset." % commendation())
-	if not just_unlocked().is_empty(): notice("Fabrication authorized: %s." % just_unlocked())
-	if demand(id).needs_power(): _ask = id
+	_notice_unlocked(id)
 	_relist()
+
+
+func _restored(id: String) -> void:
+	_warned = false # The extension leads up to a second deadline.
+	if _buildings.has(id): _show(id)
+	var waiting := dispatch.quota.phase == DispatchQuota.Phase.WAITING
+	notice("Station %s online. Commendation %d.%s" % [code(id), commendation(), "" if waiting else " Quota extended."])
+	_notice_unlocked(id)
+	_ask = id
+	_relist()
+
+
+func _notice_unlocked(id: String) -> void:
+	var recipe := just_unlocked(id)
+	if not recipe.is_empty(): notice("Fabrication authorized: %s." % recipe)
 
 
 func _phase_changed(phase: DispatchQuota.Phase) -> void:
 	match phase:
-		DispatchQuota.Phase.ON_TIME: notice("Quota running. Deliver to any station within %d days." % roundi(rules().quota_days))
+		DispatchQuota.Phase.ON_TIME:
+			# An extension of an overdue quota has its own notice.
+			if is_equal_approx(dispatch.quota.remaining(now()), rules().quota_seconds()): notice("Quota running. Deliver to any station within %d days." % roundi(rules().quota_days))
 		DispatchQuota.Phase.WARNING: notice("Quota overdue. Deliver immediately.", "warn")
 		DispatchQuota.Phase.STRIKE:
 			_reminded = INF

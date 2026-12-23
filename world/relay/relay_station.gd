@@ -144,6 +144,8 @@ func _woke() -> void:
 	create_tween().tween_callback(func() -> void:
 		var lines := PackedStringArray([SupervisorVoice.sign_on(network, id), "power restored .", _commendation()]) + _unlocked()
 		if network.open_record(id) > 0: lines.append("survey record received .")
+		lines.append_array(_demand_lines())
+		lines.append(SupervisorVoice.quota(network))
 		room.speak(lines, SupervisorVoice.ident())).set_delay(SIGN_ON)
 
 
@@ -181,7 +183,7 @@ func _demand_lines() -> PackedStringArray:
 
 
 func _unlocked() -> PackedStringArray:
-	var item := network.just_unlocked()
+	var item := network.just_unlocked(id)
 	return SupervisorVoice.unlocked(item) if not item.is_empty() else PackedStringArray()
 
 

@@ -1,5 +1,5 @@
 extends RefCounted
-## A real megashelter visited as a relay station: repair with a battery, then a delivery.
+## Real megashelters visited as relay stations: a repair followed by a delivery, and a delivery to an online one.
 const PROFILE := preload("res://core/dispatch/dispatch_profile.tres")
 const SEED := 913
 
@@ -73,7 +73,7 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 		building._tower = AntennaTower.new()
 		building.get_node("Visuals").add_child(building._tower)
 	network.register_building(building, id)
-	quota.delivered.connect(network._delivered)
+	quota.restored.connect(network._restored)
 	var lamp: Light3D = apron.get_node("DoorLamp")
 	check.call(not lamp.visible, "An abandoned station's door is dark")
 	check.call(is_equal_approx(quota.deadline - deadline, PROFILE.stale_extension_hours * DispatchProfile.HOUR), "Walking into a wrongly listed station extends the quota once")
@@ -87,8 +87,10 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	_hold(player, PROFILE.power_items[0], "res://props/battery.tscn")
 	station.room.port_control.interact(player)
 	check.call(not player.get_active_item_name().is_empty() and room.delivery < 0.0, "A dead port takes nothing")
+	deadline = quota.deadline
 	station.room.socket_control.interact(player)
-	check.call(room.charged and player.get_active_item_name().is_empty() and network.completed(id), "One battery is locked in and counts as the delivery")
+	check.call(room.charged and player.get_active_item_name().is_empty() and network.online(id), "One battery is locked in and brings the station up")
+	check.call(not network.completed(id) and is_equal_approx(quota.deadline - deadline, PROFILE.repair_extension_hours * DispatchProfile.HOUR), "It extends the quota without counting as the delivery")
 	network._found[id] = [{"id": "region:0,0:slot:0", "point": Vector2.ZERO, "name": "BUNKER"}] as Array
 	var normal := manager.interior.rooms.size() - 1 - MegashelterInteriorLighting.dark_room_ids(manager.interior.layout, manager.interior.profile).size()
 	var limit := Engine.get_physics_frames() + 40 * Engine.physics_ticks_per_second
@@ -104,7 +106,7 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	check.call(horns.playing and horns.stream == said and station.ducts.values().all(func(duct: StationDuct) -> bool: return duct.voice.playing and duct.voice.stream == said), "Every horn in the building and on its roof says it together")
 	check.call(network.online(id) and room.shelters(inside), "The repaired station is online and its dispatch room is safe")
 	check.call(lamp.visible, "Repairing a station lights its door")
-	quota.delivered.disconnect(network._delivered)
+	quota.restored.disconnect(network._restored)
 	apron.free()
 	horns.stop()
 	await manager.leave()
@@ -116,8 +118,29 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	if building == null: return
 	check.call(not manager.interior.station.room.abandoned and manager.interior.station.room.charged, "A repaired station stays up on the next visit")
 	check.call(_airy(manager.interior.station).count(true) == normal, "And its air is already running")
+	check.call(not network.need(id).power, "A repaired station asks for a supply of its own")
+	await _send_all(tree, player, network, id, manager.interior.station.room, check)
+	check.call(quota.phase == DispatchQuota.Phase.WAITING, "Its delivery resets the quota")
 	await manager.leave()
 	building.queue_free()
+
+
+static func _scene(item: String) -> String:
+	for recipe in RecipeCatalog.all():
+		if recipe.display_name == item: return recipe.scene_path
+	return ""
+
+
+static func _send_all(tree: SceneTree, player: CharacterBody3D, network: DispatchNetwork, id: String, room: DispatchRoom, check: Callable) -> void:
+	var need := network.need(id)
+	for sent in need.count:
+		check.call(not network.completed(id), "The station waits for the full amount")
+		_hold(player, need.item, _scene(need.item))
+		room.port_control.interact(player)
+		check.call(player.get_active_item_name().is_empty() and room.delivery >= 0.0, "The port takes one demanded item at a time")
+		var limit := Engine.get_physics_frames() + 20 * Engine.physics_ticks_per_second
+		while Engine.get_physics_frames() < limit and room.delivery >= 0.0: await tree.physics_frame
+	check.call(network.completed(id) and network.need(id).is_empty(), "The last item completes the delivery")
 
 
 static func _deliver(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, network: DispatchNetwork, id: String, check: Callable) -> void:
@@ -131,18 +154,8 @@ static func _deliver(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager
 	_hold(player, wrong, "res://props/battery.tscn")
 	room.port_control.interact(player)
 	check.call(player.get_active_item_name() == wrong and room.delivery < 0.0 and room.speaking, "The supervisor refuses anything it did not ask for")
-	var scene := ""
-	for recipe in RecipeCatalog.all():
-		if recipe.display_name == need.item: scene = recipe.scene_path
-	for sent in need.count:
-		check.call(not network.completed(id), "The station waits for the full amount")
-		_hold(player, need.item, scene)
-		room.port_control.interact(player)
-		check.call(player.get_active_item_name().is_empty() and room.delivery >= 0.0, "The port takes one demanded item at a time")
-		var limit := Engine.get_physics_frames() + 20 * Engine.physics_ticks_per_second
-		while Engine.get_physics_frames() < limit and room.delivery >= 0.0: await tree.physics_frame
-	check.call(network.completed(id) and network.need(id).is_empty(), "The last item completes the delivery")
-	_hold(player, need.item, scene)
+	await _send_all(tree, player, network, id, room, check)
+	_hold(player, need.item, _scene(need.item))
 	room.port_control.interact(player)
 	check.call(player.get_active_item_name() == need.item, "A station takes only one delivery")
 	for item: String in SupervisorVoice.SPOKEN:

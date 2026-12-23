@@ -21,12 +21,14 @@ func _init(seed_value: int, opening: Vector2, settings: DispatchProfile, recipes
 	quota = DispatchQuota.new(settings, opening)
 
 func authorized(recipe_id: String) -> bool:
-	return quota.completed.size() >= profile.unlocked_at(recipe_id)
+	return quota.served() >= profile.unlocked_at(recipe_id)
 
-## The recipe the latest delivery opened, or "".
-func just_unlocked() -> String:
+## The recipe opened by the latest repair or delivery, made at this station, or "".
+func just_unlocked(station_id: String) -> String:
+	# A delivery after a repair does not count again.
+	if quota.repaired.has(station_id) and quota.completed.has(station_id): return ""
 	for id in profile.unlocks:
-		if profile.unlocked_at(id) == quota.completed.size(): return id
+		if profile.unlocked_at(id) == quota.served(): return id
 	return ""
 
 ## Whether a station has one of the extras that only some have, fixed by the seed.
@@ -60,7 +62,7 @@ func board(stations: Array[Dictionary], rv_point: Vector2) -> Array[Dictionary]:
 	for entry in open.slice(0, profile.list_size):
 		var station: Dictionary = entry.station
 		var need := demand(station)
-		var row := need.listed(quota.revealed.has(station.id))
+		var row := need.listed(quota.revealed.has(station.id), quota.repaired.has(station.id))
 		row.merge({"id": station.id, "point": station.point, "distance": entry.distance,
 			"bearing": bearing(rv_point, station.point)})
 		result.append(row)

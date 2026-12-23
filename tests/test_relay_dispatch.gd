@@ -71,7 +71,7 @@ func _demands() -> void:
 	check(differs, "The world seed changes station demands")
 	var tutorial := RelayDemand.create(42, "region:1,0:slot:relay", near, _known(), PROFILE, true)
 	check(tutorial.needs_power() and not tutorial.stale, "The tutorial station starts abandoned and listed truthfully")
-	check(tutorial.listed(false).power, "The supervisor lists the tutorial station as needing power")
+	check(tutorial.listed(false, false).power, "The supervisor lists the tutorial station as needing power")
 	var items := PROFILE.demand_items(_known())
 	for band in PROFILE.band_counts.size():
 		var distance := 0.0 if band == 0 else PROFILE.band_edges[band - 1] + 1.0
@@ -133,12 +133,12 @@ func _quota_timeline() -> void:
 	skipped.update(skipped.final_at() + hour, Vector2.ZERO)
 	check(passed == phases and passed.size() == 4, "A long gap announces every stage it skipped")
 	var online := _station(1, true)
-	for i in online.count: skipped.offer(online, online.item, Vector2(3000, 0))
+	for i in online.count: skipped.offer(online, online.item, Vector2(3000, 0), skipped.final_at() + hour)
 	check(skipped.phase == DispatchQuota.Phase.WAITING, "A delivery calls off even the final strike before it lands")
 	var other := _station(4, true)
 	quota.lose()
 	quota.update(quota.final_at() + hour, Vector2(9000, 0))
-	check(not quota.offer(other, other.item, Vector2.ZERO) and quota.phase == DispatchQuota.Phase.LOST, "Nothing calls off a strike that has landed")
+	check(not quota.offer(other, other.item, Vector2.ZERO, 0.0) and quota.phase == DispatchQuota.Phase.LOST, "Nothing calls off a strike that has landed")
 
 func _station(index: int, online: bool, stale := false) -> RelayDemand:
 	for i in 500:
@@ -151,19 +151,21 @@ func _deliveries() -> void:
 	quota.update(0.0, Vector2(PROFILE.leave_radius + 1.0, 0))
 	var online := _station(1, true)
 	var station_point := Vector2(3000, 0)
-	check(not quota.offer(online, "Unknown Material", station_point), "A station refuses items it did not ask for")
+	check(not quota.offer(online, "Unknown Material", station_point, 0.0), "A station refuses items it did not ask for")
 	var taken := 0
 	for i in online.count:
-		if quota.offer(online, online.item, station_point): taken += 1
+		if quota.offer(online, online.item, station_point, 0.0): taken += 1
 	check(taken == online.count and quota.completed.has(online.station_id), "A station completes after its full count")
 	check(quota.phase == DispatchQuota.Phase.WAITING and quota.anchor == station_point, "A delivery resets the quota at the station")
-	check(not quota.offer(online, online.item, station_point), "Each station accepts only one delivery")
+	check(not quota.offer(online, online.item, station_point, 0.0), "Each station accepts only one delivery")
 	var abandoned := _station(2, false)
-	check(not quota.offer(abandoned, abandoned.item if abandoned.item != "" else "Wheel", station_point) or abandoned.item in PROFILE.power_items,
-		"An abandoned station only takes power")
-	check(quota.offer(abandoned, PROFILE.power_items[0], station_point), "A battery brings an abandoned station online")
+	check(not quota.offer(abandoned, abandoned.item, station_point, 0.0), "An abandoned station only takes power")
+	check(quota.offer(abandoned, PROFILE.power_items[0], station_point, 0.0) and not quota.needs_power(abandoned), "A battery brings an abandoned station online")
+	check(quota.phase == DispatchQuota.Phase.WAITING, "A repair does not start a waiting quota")
+	_repairs()
 	var stale := _station(3, false, true)
-	check(stale != null and not stale.listed(false).power and stale.listed(true).power, "A stale station is listed with a supply until revealed")
+	check(stale != null and not stale.listed(false, false).power and stale.listed(true, false).power, "A stale station is listed with a supply until revealed")
+	check(stale.listed(true, true).item == stale.listed(false, false).item, "Once repaired it asks for the supply it was listed with")
 	var running := DispatchQuota.new(PROFILE, Vector2.ZERO)
 	running.update(0.0, Vector2(PROFILE.leave_radius + 1.0, 0))
 	var overdue := running.deadline + PROFILE.warning_hours * DispatchProfile.HOUR + 1.0
@@ -176,14 +178,48 @@ func _deliveries() -> void:
 	check(not running.reveal(stale, overdue), "A stale station extends the quota only once")
 	check(not running.reveal(online, overdue), "Only stale stations extend the quota")
 
+## A battery buys time; only the delivery after it resets the quota.
+func _repairs() -> void:
+	var extension := PROFILE.repair_extension_hours * DispatchProfile.HOUR
+	check(extension > 0.0 and extension < PROFILE.quota_seconds(), "A repair buys less time than a delivery")
+	var station := _station(2, false)
+	var point := Vector2(3000, 0)
+	var battery := PROFILE.power_items[0]
+	for i in 60:
+		check(_station(i, false).item not in PROFILE.power_items, "A repaired station never asks for another battery")
+	var quota := DispatchQuota.new(PROFILE, Vector2.ZERO)
+	quota.update(0.0, Vector2(PROFILE.leave_radius + 1.0, 0))
+	var before := quota.deadline
+	check(quota.offer(station, battery, point, 10.0) and is_equal_approx(quota.deadline, before + extension), "A repair extends the running quota")
+	check(quota.phase == DispatchQuota.Phase.ON_TIME and quota.anchor == Vector2.ZERO and not quota.completed.has(station.station_id), "A repair is not a delivery")
+	check(quota.served() == 1 and quota.missing(station) == station.count, "It counts as a served station, which now asks for its supply")
+	check(not quota.offer(station, battery, point, 10.0), "A station takes only one battery")
+	for i in station.count: check(quota.offer(station, station.item, point, 10.0), "A repaired station takes its supply")
+	check(quota.completed.has(station.station_id) and quota.phase == DispatchQuota.Phase.WAITING and quota.anchor == point, "The delivery then resets the quota")
+	check(quota.served() == 1, "Repair and delivery at one station count once")
+	for late: float in [0.0, PROFILE.warning_hours + 0.5, 1000.0]:
+		var overdue := DispatchQuota.new(PROFILE, Vector2.ZERO)
+		overdue.update(0.0, Vector2(PROFILE.leave_radius + 1.0, 0))
+		var now := overdue.deadline + late * DispatchProfile.HOUR
+		overdue.update(now, Vector2.ZERO)
+		check(overdue.overdue() and overdue.offer(station, battery, point, now), "An overdue unit can still repair")
+		check(not overdue.overdue() and is_equal_approx(overdue.remaining(now), extension), "It calls off any strike and leaves the whole extension")
+	quota.lose()
+	check(not quota.offer(_station(5, false), battery, point, 10.0), "No repair calls off a strike that has landed")
+
 func _unlocks() -> void:
 	var network := DispatchNetwork.new()
 	check(network.authorized("battery") and not network.authorized(PROFILE.unlocks[0]), "Only the locked recipes wait for the network")
 	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, PROFILE, _known(), "")
 	var opened: Array[String] = []
 	for i in PROFILE.unlock_every * (PROFILE.unlocks.size() + 1):
-		network.dispatch.quota.completed["region:%d,0:slot:relay" % i] = true
-		var id := network.dispatch.just_unlocked()
+		var station := "region:%d,0:slot:relay" % i
+		var quota := network.dispatch.quota
+		(quota.repaired if i % 2 == 0 else quota.completed)[station] = true
+		var id := network.dispatch.just_unlocked(station)
+		if i % 2 == 0:
+			quota.completed[station] = true
+			check(network.dispatch.just_unlocked(station).is_empty() and quota.served() == i + 1, "Delivering to a repaired station opens nothing more")
 		if not id.is_empty(): opened.append(id)
 		check(id.is_empty() == ((i + 1) % PROFILE.unlock_every != 0 or opened.size() > PROFILE.unlocks.size() or i >= PROFILE.unlock_every * PROFILE.unlocks.size()),
 			"A recipe opens on every %dth station until none is left" % PROFILE.unlock_every)
@@ -264,8 +300,11 @@ func _world_runs() -> void:
 			var station := {"id": first.id, "point": first.point}
 			var need := dispatch.demand(station)
 			dispatch.quota.reveal(need, now)
-			var item: String = PROFILE.power_items[0] if need.needs_power() else need.item
-			for i in need.needed_count(): dispatch.quota.offer(need, item, first.point)
+			if need.needs_power():
+				check(dispatch.quota.offer(need, PROFILE.power_items[0], first.point, now), "Seed %d step %d: the battery is taken" % [seed_value, step])
+				var row: Dictionary = dispatch.board(stations, rv)[0]
+				check(row.id == first.id and not row.power and row.item in PROFILE.demand_items(dispatch.known_recipes), "Seed %d: a repaired station stays listed with its supply" % seed_value)
+			for i in need.count: dispatch.quota.offer(need, need.item, first.point, now)
 			check(dispatch.quota.completed.has(first.id), "Seed %d step %d: the delivery completes" % [seed_value, step])
 			rv = first.point
 			now += DispatchProfile.DAY

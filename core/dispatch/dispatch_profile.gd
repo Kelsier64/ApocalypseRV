@@ -13,6 +13,8 @@ const DAY := 86400.0
 @export var strike_hours := 3.6
 ## Added once when a station listed as online turns out to be abandoned.
 @export var stale_extension_hours := 12.0
+## Added when a battery brings a station online. Only a delivery resets the quota.
+@export var repair_extension_hours := 24.0
 ## Upper edges of the near and middle bands; beyond the last edge is far.
 @export var band_edges := PackedFloat32Array([4000.0, 10000.0])
 ## Largest item count a station in each band asks for.
@@ -33,7 +35,7 @@ const DAY := 86400.0
 @export_group("Rewards")
 ## Recipe ids the crafting station refuses until enough stations are supplied, in the order they open.
 @export var unlocks := PackedStringArray(["battery_large", "engine_upgraded"])
-## Supplied stations, repaired or delivered to, for each unlock.
+## Stations repaired or delivered to for each unlock. One that is both counts once.
 @export var unlock_every := 3
 ## Share of repaired stations that still hold a survey record of the sites around them.
 @export_range(0.0, 1.0) var record_chance := 0.5
