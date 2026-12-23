@@ -58,23 +58,24 @@ func check_ground_animation(raker: Raker) -> void:
 	check(walk != null and walk != other_animation.get_animation("game/walk"), "Rakers own separate gameplay animation resources")
 	if walk == null: return
 	var model_scale: float = visual.get_node("Model").scale.z
+	var gait_speeds: Dictionary = visual.GAIT_SPEEDS
 	visual._ground_locomotion(.01, .2)
-	check(animation.current_animation == "game/walk" and is_equal_approx(animation.speed_scale, .2 / (1.13 * model_scale)), "Slow walk cadence follows movement during gait filtering")
+	check(animation.current_animation == "game/walk" and is_equal_approx(animation.speed_scale, .2 / (gait_speeds.walk * model_scale)), "Slow walk cadence follows movement during gait filtering")
 	var phase := .37
 	animation.seek(phase * walk.length, true)
 	visual._ground_locomotion(1.0, 3.0)
 	check(animation.current_animation == "game/chase" and is_equal_approx(animation.current_animation_position / animation.current_animation_length, phase), "Walk to chase preserves normalized step phase")
 	visual._ground_locomotion(.01, .9)
-	check(animation.current_animation == "game/chase" and is_equal_approx(animation.speed_scale, .9 / (2.3 * model_scale)), "Chase cadence follows deceleration before the gait changes")
+	check(animation.current_animation == "game/chase" and is_equal_approx(animation.speed_scale, .9 / (gait_speeds.chase * model_scale)), "Chase cadence follows deceleration before the gait changes")
 	raker.pursuit_gait = Raker.PursuitGait.RUN
 	visual._ground_locomotion(1.0, 5.4)
 	check(animation.current_animation == "game/sprint" and is_equal_approx(animation.current_animation_position / animation.current_animation_length, phase), "Chase to sprint preserves normalized step phase")
 	raker.pursuit_gait = Raker.PursuitGait.VEHICLE_SPRINT
 	visual._ground_locomotion(1.0, 4.5)
-	check(animation.current_animation == "game/sprint" and is_equal_approx(animation.speed_scale, 4.5 / (6.0 * model_scale)), "Sprint hysteresis keeps the gait and matches its cadence to 4.5 m/s")
+	check(animation.current_animation == "game/sprint" and is_equal_approx(animation.speed_scale, 4.5 / (gait_speeds.sprint * model_scale)), "Sprint hysteresis keeps the gait and matches its cadence to 4.5 m/s")
 	raker.set_crouched(true)
 	visual._ground_locomotion(1.0, .16)
-	check(animation.current_animation == "game/crouch_walk" and is_equal_approx(animation.speed_scale, .16 / (.4 * model_scale)), "Slow crouch cadence follows movement")
+	check(animation.current_animation == "game/crouch_walk" and is_equal_approx(animation.speed_scale, .16 / (gait_speeds.crouch_walk * model_scale)), "Slow crouch cadence follows movement")
 
 func check_grab_clips(animation: AnimationPlayer) -> void:
 	# Clip timing is authored in Blender against the same phase clock.
@@ -98,6 +99,48 @@ func check_grab_clips(animation: AnimationPlayer) -> void:
 		var hold_track := hold.find_track(bite.track_get_path(track), Animation.TYPE_ROTATION_3D)
 		check(hold_track >= 0 and absf(closed.angle_to(hold.rotation_track_interpolate(hold_track, GrabRules.HOLD_DURATION)) - wound_up) < deg_to_rad(3), "Hold winds the jaw up into the bite (%s)" % variant)
 		check(wound_up > clamp + deg_to_rad(15) and clamp > deg_to_rad(4), "Jaw snaps from gaping to clamped on flesh at contact (%s)" % variant)
+
+func check_alert(animation: AnimationPlayer) -> void:
+	const STEP := 1.0 / 60.0
+	var clip := animation.get_animation("game/alert")
+	check(clip != null and clip.loop_mode == Animation.LOOP_NONE and is_equal_approx(clip.length, Raker.ALERT_SECONDS), "The alert clip plays once for the whole stand-off")
+	for interrupted in [false, true]:
+		reset()
+		actor.ai_state = Monster.State.WANDER
+		actor.current_combat_target = {}
+		actor.velocity = Vector3.ZERO
+		actor.is_idle = true
+		actor.idle_timer = 10.0
+		player.velocity = Vector3.ZERO
+		player.position = Vector3(4, .02, -actor.detection_range * 2.0)
+		for _frame in 20:
+			await physics_frame
+			actor._physics_process(STEP)
+		check(actor.is_on_floor() and actor.ai_state == Monster.State.WANDER, "The Raker waits on the ground while nobody is near")
+		player.position = Vector3(4, .02, -4)
+		await physics_frame
+		actor._physics_process(STEP)
+		check(actor.ai_state == Monster.State.CHASE and actor.alert_remaining > 0.0, "Noticing a player on foot starts the stand-off")
+		var start := actor.position
+		if interrupted:
+			actor.take_damage(8)
+			check(is_zero_approx(actor.alert_remaining), "A solid hit breaks the stand-off")
+			actor.current_health = actor.max_health
+			continue
+		var held := 0.0
+		while actor.alert_remaining > 0.0 and held < 2.0:
+			await physics_frame
+			actor._physics_process(STEP)
+			if actor.alert_remaining > 0.0: held += STEP
+		check(absf(held - Raker.ALERT_SECONDS) < STEP * 3.0, "The stand-off lasts as long as its clip (%.2f s)" % held)
+		check((actor.position - start).slide(Vector3.UP).length() < .15, "It holds its ground while it stares")
+		check((-actor.global_basis.z).angle_to((player.position - actor.position).slide(Vector3.UP).normalized()) < deg_to_rad(10), "It turns to face the player before charging")
+		for _frame in 30:
+			await physics_frame
+			actor._physics_process(STEP)
+		check((actor.position - start).slide(Vector3.UP).length() > .3, "The charge follows the stand-off")
+	reset()
+	animation.play("game/idle", 0.0)
 
 func check_foot_pursuit(animation: AnimationPlayer) -> void:
 	const STEP := 1.0 / 60.0
@@ -436,6 +479,7 @@ func run() -> void:
 	actor.grab.tick(.6)
 	check(actor.grab.phase==Grab.Phase.MISS and not player.is_grabbed(),"Windup rechecks range")
 	check_grab_clips(animation)
+	await check_alert(animation)
 	await check_foot_pursuit(animation)
 	await check_sounds(animation)
 	for path in [DisposableLight.FLARE, DisposableLight.LIGHTSTICK]:

@@ -37,6 +37,7 @@
 | RV 擬真操控 | 見[計畫](rv-handling-rollover.md)的未結項目 |
 | 行進間操作車內介面 | 在 [RV 攀爬試玩場](../../tests/playgrounds/rv_climb_playground.tscn)按 F7 從側門上車，進入車廂後按 F2 開始移動。對平板長按 E，嘗試走動或跳躍。關閉平板後確認角色仍站在車內原位，並可恢復操作。 |
 | 地堡 Raker 與黑影行為 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 選 Encounter behavior。確認 Raker 的蟄伏、喚醒、隔牆視線、追丟後搜索與兩房巡邏，再用黑影檢查光照、注視與追丟後返回暗房。 |
+| Raker 沉重步態與追擊 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 選 Encounter behavior，生成巡邏的 Raker 後讓牠看見你，再繞過門口與轉角逃跑。確認走路夠沉重、對峙的停頓不拖也不突兀、過彎不擦牆，以及難度沒有高到甩不掉。 |
 | 地堡環境危險 | 在 Environmental hazards 檢查蒸汽預兆、涉水聲與速度、B2 恢復供電前後的積水、吊線接觸與閃光、崩塌落灰與繞路。[步驟](bunker-overhaul.md#7-環境危險) |
 | 地堡手擺房間 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 步行檢查入口、樓梯、通道與走廊的門口，以及樓梯燈的吊桿。 |
 | 地堡房間外觀、家具與氛圍 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)開 Esc → Playground，選各種房間，再用 Next seed 和 Previous seed 比對。確認用途、走道、油桶組、牆面、燈色、薄霧與天花板。[檢查重點](bunker-overhaul.md#8-房間外觀與氛圍) |

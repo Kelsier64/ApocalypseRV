@@ -18,9 +18,9 @@ const MOUTH := Vector3(0.0, 2.2, 0.0)
 const VOCAL_HEARD_WITHIN := 30.0
 ## Plant phases of the gait clips, from the foot bones' lowest points.
 const PLANTS := {
-	&"game/walk": [[0.18, 0], [0.68, 1]],
-	&"game/chase": [[0.21, 0], [0.71, 1]],
-	&"game/sprint": [[0.28, 0], [0.78, 1]],
+	&"game/walk": [[0.19, 0], [0.69, 1]],
+	&"game/chase": [[0.24, 0], [0.74, 1]],
+	&"game/sprint": [[0.34, 0], [0.84, 1]],
 	&"game/crouch_walk": [[0.17, 0], [0.67, 1]],
 }
 const FEET := ["foot_L", "foot_R"]
@@ -36,6 +36,7 @@ func _ready() -> void:
 	_rng.randomize()
 	vocal_in = _rng.randf_range(WANDER_VOCAL_SECONDS.x, WANDER_VOCAL_SECONDS.y)
 	actor.attack_started.connect(_on_attack_started)
+	actor.alert_started.connect(_on_alert_started)
 
 
 func _physics_process(delta: float) -> void:
@@ -61,6 +62,11 @@ func _footfalls() -> void:
 	var player: AnimationPlayer = visual.get("animation_player")
 	for foot in footfalls.advance(player.current_animation, MonsterFootfalls.player_phase(player)):
 		get_node("/root/Sfx").play(STEP, actor, actor.to_local(visual.bone_world_position(FEET[foot])))
+
+
+func _on_alert_started() -> void:
+	get_node("/root/Sfx").play(GROWL, actor, MOUTH)
+	vocal_in = _rng.randf_range(CHASE_VOCAL_SECONDS.x, CHASE_VOCAL_SECONDS.y)
 
 
 func _on_attack_started(clip: String, _duration: float) -> void:

@@ -83,7 +83,7 @@ def export(scene, rig, mesh, path):
             track.mute = True
 
 
-def install(source, target, previous):
+def install(source, target, previous, added=frozenset()):
     """Keep the names Godot derives its extracted texture files from."""
     data = source.read_bytes()
     length = struct.unpack_from('<I', data, 12)[0]
@@ -93,7 +93,7 @@ def install(source, target, previous):
         image['name'] = IMAGE_NAMES.get(image['name'], image['name'])
     old = previous.read_bytes()
     old = json.loads(old[20:20 + struct.unpack_from('<I', old, 12)[0]])
-    assert {a['name'] for a in gltf['animations']} == {a['name'] for a in old['animations']}, 'animation set changed'
+    assert {a['name'] for a in gltf['animations']} == {a['name'] for a in old['animations']} | added, 'animation set changed'
     assert [n['name'] for n in gltf['nodes'] if 'mesh' in n] == ['Raker_Mesh']
     assert sorted(old['nodes'][j]['name'] for j in old['skins'][0]['joints']) == sorted(gltf['nodes'][j]['name'] for j in gltf['skins'][0]['joints']), 'skeleton changed'
     assert [m['name'] for m in gltf['materials']] == [m['name'] for m in old['materials']], 'material order changed'
@@ -143,4 +143,5 @@ def main():
     print('BUILD', json.dumps({k: v for k, v in report.items() if k != 'clips'}))
 
 
-main()
+if __name__ == '__main__':
+    main()

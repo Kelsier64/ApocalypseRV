@@ -8,6 +8,9 @@ var locked := 0.0
 var previous_climbing := false
 var previous_floor := true
 const GAITS := ["walk", "chase", "sprint"]
+## Ground speed in unscaled metres per second that plants each clip's feet at
+## normal playback, as authored in art_source/raker_motion_v024 and v022.
+const GAIT_SPEEDS := {"walk": 1.13, "chase": 2.3, "sprint": 6.0, "crouch_walk": 0.4}
 var ground_clip := "idle"
 var filtered_speed := 0.0
 var airborne_time := 0.0
@@ -33,6 +36,7 @@ func _ready() -> void:
 	actor.attack_started.connect(_attack)
 	actor.reaction_started.connect(_reaction)
 	actor.death_started.connect(_death)
+	actor.alert_started.connect(_alert)
 	skeleton = $Model.find_child("Skeleton3D", true, false)
 	pose_modifier = preload("res://enemies/raker_pose_modifier.gd").new()
 	pose_modifier.actor = actor
@@ -67,10 +71,8 @@ func _ground_locomotion(delta: float, speed: float) -> void:
 	# Filter only gait selection. Planted feet must follow the current travel
 	# speed, including slow starts and the sprint exit hysteresis range.
 	match ground_clip:
-		"walk": rate = clampf(speed / (1.13 * stride_scale), .05, 1.8)
-		"chase": rate = clampf(speed / (2.3 * stride_scale), .05, 1.8)
-		"sprint": rate = clampf(speed / (6.0 * stride_scale), .05, 2.5)
-		"crouch_walk": rate = clampf(speed / (.4 * stride_scale), .05, 1.8)
+		"walk", "chase", "sprint", "crouch_walk":
+			rate = clampf(speed / (GAIT_SPEEDS[ground_clip] * stride_scale), .05, 2.5 if ground_clip == "sprint" else 1.8)
 	play(ground_clip, rate)
 
 func _attack(clip: String, duration: float) -> void:
@@ -85,6 +87,10 @@ func _attack(clip: String, duration: float) -> void:
 			speed = .6 / duration
 			blend = .10 if duration < actor.grab.REACH_DURATION else .06
 	play(clip, speed, true, blend)
+
+func _alert() -> void:
+	locked = Raker.ALERT_SECONDS
+	play("alert", 1.0, true, .12)
 
 func _reaction() -> void:
 	locked = .3

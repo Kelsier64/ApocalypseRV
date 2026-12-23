@@ -4,6 +4,8 @@ class_name Raker
 signal attack_started(clip: String, duration: float)
 signal reaction_started
 signal death_started
+## It has just seen a player and unfolds to stare before it charges.
+signal alert_started
 const BunkerBehavior := preload("res://enemies/raker_bunker_behavior.gd")
 
 const STANDING_HEIGHT := 2.616
@@ -12,6 +14,15 @@ const FOOT_OFFSET := 0.25
 const SWEEP_CONTACT := 0.72
 const FOOT_PURSUIT_SPEED := 6.4
 const PURSUIT_ACCELERATION := 6.0
+## It bears down on a standing target at no less than this, in m/s.
+const CLOSING_SPEED := 4.6
+## Length of the alert clip, authored in art_source/raker_motion_v024.
+const ALERT_SECONDS := 0.6
+## Off-heading range over which it brakes from full pace to turning in place.
+const TURN_BRAKE_START := deg_to_rad(30.0)
+const TURN_BRAKE_FULL := deg_to_rad(110.0)
+## A second stall within this time, in seconds, falls back to the shared hop.
+const STALL_WINDOW := 4.0
 enum PursuitGait { STALK, RUN, VEHICLE_SPRINT }
 @export var vehicle_sprint_margin := 1.2
 @export var vehicle_sprint_cap := 18.0
@@ -39,6 +50,9 @@ var grab: Node
 var ragdoll: Node
 var impact_stagger_remaining := 0.0
 var bunker_behavior: BunkerBehavior
+var alert_remaining := 0.0
+var path_follow := preload("res://enemies/raker_path_follow.gd").new()
+var stall_window_remaining := 0.0
 
 func _ready() -> void:
 	super._ready()
@@ -80,10 +94,18 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 	reaction_remaining = maxf(0, reaction_remaining - delta)
+	alert_remaining = maxf(0.0, alert_remaining - delta)
+	stall_window_remaining = maxf(0.0, stall_window_remaining - delta)
 	if not grab.busy(): _update_posture()
 	grab.tick(delta)
 	_tick_strike(delta)
+	var was_wandering := ai_state == State.WANDER
 	super._physics_process(delta)
+	if was_wandering and ai_state == State.CHASE and is_foot_pursuit(_get_current_combat_target_node()):
+		alert_remaining = ALERT_SECONDS
+		alert_started.emit()
+	elif ai_state != State.CHASE:
+		alert_remaining = 0.0
 	if bunker_behavior != null and ai_state != State.WANDER:
 		bunker_behavior.leave_idle()
 	if ai_state != State.CHASE or locomotion_state != LocomotionState.NORMAL:
@@ -113,6 +135,9 @@ func _process_chase(delta: float, destination: Vector3) -> bool:
 	steering_delta = delta
 	if grab.busy() or strike_elapsed >= 0 or reaction_remaining > 0:
 		_apply_grab_approach()
+		return false
+	if alert_remaining > 0.0:
+		_turn_in_place(destination, delta)
 		return false
 	var configured_speed := move_speed
 	var desired_speed := _chase_speed(_get_current_combat_target_node(), destination)
@@ -148,15 +173,45 @@ func _chase_speed(victim: Node3D, destination: Vector3) -> float:
 	if crouched: return 0.7
 	if not is_foot_pursuit(victim): return move_speed
 	var offset := (destination - global_position).slide(Vector3.UP)
-	# Brake for a reachable, stationary target. Keep closing on a retreating
-	# target, and keep full pace while routing around an obstruction.
+	# Ease off only for the last stride to a reachable, stationary target. Keep
+	# closing on a retreating one, and keep full pace around an obstruction.
 	var remaining := maxf(0.0, offset.length() - attack_range)
 	var retreat_speed := maxf(0.0, victim.velocity.dot(offset.normalized()))
-	var closing_speed := maxf(2.0, sqrt(2.0 * PURSUIT_ACCELERATION * remaining))
+	var closing_speed := maxf(CLOSING_SPEED, sqrt(2.0 * PURSUIT_ACCELERATION * remaining))
 	var approach_speed := retreat_speed + closing_speed
 	if approach_speed >= FOOT_PURSUIT_SPEED or not _has_attack_line_of_sight_to_target(victim):
 		return FOOT_PURSUIT_SPEED
 	return approach_speed
+
+func _get_navigation_direction(destination: Vector3) -> Vector3:
+	# The shared step keeps the agent's path and waypoint progress up to date.
+	var direct := super._get_navigation_direction(destination)
+	if fallback_steer_timer > 0.0 or crouched or boarding.cabin.active or not _can_use_navigation(): return direct
+	var origin := global_position + Vector3.UP * nav_agent.path_height_offset
+	var steered := path_follow.direction(nav_agent.get_navigation_map(), nav_agent.get_current_navigation_path(),
+		nav_agent.get_current_navigation_path_index(), origin, Vector2(velocity.x, velocity.z).length())
+	return direct if steered.is_zero_approx() else steered
+
+func _trigger_stuck_recovery() -> void:
+	# A first stall replans and steps off the wall. Only a second one in a row,
+	# such as an obstacle the mesh does not know, needs the shared hop.
+	if boarding.cabin.active or not is_on_floor() or not _can_use_navigation() or stall_window_remaining > 0.0:
+		super._trigger_stuck_recovery()
+		return
+	stall_window_remaining = STALL_WINDOW
+	stuck_timer = 0.0
+	nav_has_target = false
+	if is_on_wall():
+		var away := get_wall_normal().slide(Vector3.UP).normalized() * move_speed * 0.5
+		velocity.x = away.x
+		velocity.z = away.z
+
+func _turn_in_place(destination: Vector3, delta: float) -> void:
+	velocity.x = 0.0
+	velocity.z = 0.0
+	var offset := destination - global_position
+	if offset.slide(Vector3.UP).length_squared() < 0.0001: return
+	global_rotation = Vector3(0, rotate_toward(global_rotation.y, atan2(-offset.x, -offset.z), ground_turn_rate * delta), 0)
 
 func _face_movement_direction() -> void:
 	# Shared navigation supplies the desired velocity. Turn the actor first,
@@ -180,9 +235,10 @@ func _face_movement_direction() -> void:
 	var yaw := global_rotation.y + reversal_side * step if not is_zero_approx(reversal_side) else rotate_toward(global_rotation.y, target_yaw, step)
 	global_rotation = Vector3(0, yaw, 0)
 	var forward := -global_basis.z
-	# Turn in place when the target is behind; brake into sharp corners.
-	var alignment := maxf(0, forward.dot(direction))
-	var motion := forward * speed * alignment
+	# Carry speed through a bend, brake into a sharp corner and turn in place
+	# when the target is behind.
+	var pace := 1.0 - smoothstep(TURN_BRAKE_START, TURN_BRAKE_FULL, forward.angle_to(direction))
+	var motion := forward * speed * pace
 	velocity.x = motion.x
 	velocity.z = motion.z
 
@@ -330,6 +386,7 @@ func take_damage(amount: float) -> void:
 		vehicle_sprint_speed = 0.0
 		strike_elapsed = -1
 		strike_target = {}
+		alert_remaining = 0.0
 		reaction_remaining = .3
 		reaction_started.emit()
 

@@ -150,11 +150,16 @@ func _check_baked_search() -> void:
 	_check(sees_player and is_instance_valid(raker.nav_agent), "Bunker Raker spots the player across the low divider with its real navigation agent")
 	player.position = Vector3(3, 0, -5)
 	await _ticks(2)
-	var trace := {"crossed": false, "hidden": true}
+	var trace := {"crossed": false, "hidden": true, "at_pace": false, "slowest": INF}
 	var reached := await TestWait.until(self, func() -> bool:
 		trace.hidden = trace.hidden and raker.current_combat_target.is_empty()
 		trace.crossed = trace.crossed or (raker.position.x >= 0.0 and raker.position.z > DIVIDER_END)
+		var pace := Vector2(raker.velocity.x, raker.velocity.z).length()
+		trace.at_pace = trace.at_pace or pace > raker.move_speed * 0.9
+		if trace.at_pace and raker._sight_search_remaining < 0.0: trace.slowest = minf(trace.slowest, pace)
 		return raker._sight_search_remaining >= 0.0, 5000, true)
+	_check(trace.at_pace and trace.slowest > raker.move_speed * 0.6,
+		"It rounds the divider without stopping to pivot (slowest %.2f m/s)" % trace.slowest)
 	_check(trace.crossed and trace.hidden, "The Raker goes around the divider without reacquiring the hidden player")
 	_check(reached and raker._sight_search_origin.distance_to(last_seen) <= raker.nav_target_desired_distance + 0.1,
 		"Raker navigates to the last seen point and starts a local search")

@@ -140,7 +140,7 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://t
 
 | Scene | Purpose and integration | Main controls or modes |
 |---|---|---|
-| [raker_playground](../../tests/playgrounds/raker_playground.tscn) | Production Raker AI and animation with raised player HP | Space move target, F6 injury, F7 death, F8 23 clips, F9 freeze, R restore AI. |
+| [raker_playground](../../tests/playgrounds/raker_playground.tscn) | Production Raker AI and animation with raised player HP | Space move target, F6 injury, F7 death, F8 next clip, F9 freeze, R restore AI. |
 | [raker_vehicle_playground](../../tests/playgrounds/raker_vehicle_playground.tscn) | Production wheel-driven pursuit, gaits, turning, and grab-bites on the ground, in the cabin, or while driving | F2 fixed speed, F4 camera, F6 respawn, F8 preview, F10 turn, F11 grab-bite scenario, F12 retry. `--grab-ground`, `--grab-cabin`, or `--grab-driver`, with `--grab-capture` for fixed frames. |
 | [raker_impact_playground](../../tests/playgrounds/raker_impact_playground.tscn) | Production wheel-driven impacts, standing up after surviving, and lethal ragdolls | 1–4 cases, Space start, R replay, F4 camera, F9 pause. `--replay --review --case=0`. |
 | [monster_pursuit_playground](../../tests/playgrounds/monster_pursuit_playground.tscn) | Production Raker pursuit, player/equipment damage, and wall occlusion | F3 add a wall and fix movement, F4 remove the wall. Player HP is raised and the attack cooldown is unchanged. |

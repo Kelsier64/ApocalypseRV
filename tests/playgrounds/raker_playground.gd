@@ -1,7 +1,7 @@
 extends "res://tests/playgrounds/monster_pursuit_playground.gd"
 var clip_index := 0
 var preview := false
-var clips: Array[String] = ["idle","walk","chase","sprint","attack_left","attack_right","crouch_idle","crouch_walk","crouch_attack","climb_loop","hang_idle","attack_door","mantle","roof_settle","attack_down","slip_loop","fall_loop","land","hit_react","death","crouch_hit_react","crouch_land","crouch_death"]
+var clips: Array[String] = ["idle","walk","chase","sprint","attack_left","attack_right","crouch_idle","crouch_walk","crouch_attack","climb_loop","hang_idle","attack_door","mantle","roof_settle","attack_down","slip_loop","fall_loop","land","hit_react","death","crouch_hit_react","crouch_land","crouch_death","alert"]
 
 func _ready() -> void:
 	monster_scene = preload("res://enemies/raker.tscn")

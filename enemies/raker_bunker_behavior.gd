@@ -12,6 +12,7 @@ var _patrol_goal := -1
 var _route := PackedVector3Array()
 var _route_index := 0
 var _route_retry := 0.0
+var _path_follow := preload("res://enemies/raker_path_follow.gd").new()
 
 func _init(inside: Node3D, home: int, neighbor: int, asleep: bool) -> void:
 	interior = inside
@@ -85,8 +86,11 @@ func _move_patrol(actor: Raker, delta: float) -> void:
 			return
 	while _route_index < _route.size():
 		var offset := (_route[_route_index] - actor.global_position).slide(Vector3.UP)
-		if offset.length() > 0.15:
-			var direction := offset.normalized() * rules.patrol_speed
+		# Corners are swung wide, so only the last point needs a close arrival.
+		if offset.length() > (0.15 if _route_index == _route.size() - 1 else actor.nav_path_desired_distance):
+			var heading: Vector3 = _path_follow.direction(interior.navigation.get_navigation_map(), _route, _route_index,
+				actor.global_position + Vector3.UP * actor.nav_agent.path_height_offset, rules.patrol_speed)
+			var direction := (offset.normalized() if heading.is_zero_approx() else heading) * rules.patrol_speed
 			actor.velocity.x = direction.x
 			actor.velocity.z = direction.z
 			actor._face_movement_direction()

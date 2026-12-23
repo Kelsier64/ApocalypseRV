@@ -1,28 +1,30 @@
 # Split Claws Raker
 
-A separate new monster. The game uses v023 mouth and grab-bite actions, v022 gaits and swings, v021 rebuilt left and right hands, v019 palm orientation, and the denser v012 mesh, with 41 animation clips total. Idle, walk, run, and sprint share the hunched back, forward neck, tucked elbows, forward thumbs, inward palms, and four fingers curled toward the palm. Gait switches preserve foot phase. Both palms, thumb bases, gaps, and four three-joint fingers were remodeled, rigged, and animated to open and close in all 41 clips in Blender. Palm orientation remains inward.
+A separate new monster. The game uses v024 idle, gaits and alert, v023 mouth and grab-bite actions, v022 crouch gaits and swings, v021 rebuilt left and right hands, v019 palm orientation, and the denser v012 mesh. Idle, walk, run, and sprint share the hunched back, forward neck, tucked elbows, forward thumbs, inward palms, and four fingers curled toward the palm. Gait switches preserve foot phase. Both palms, thumb bases, gaps, and four three-joint fingers were remodeled, rigged, and animated to open and close in all 41 clips in Blender. Palm orientation remains inward.
 
-[v022 motion refinement](../../../art_source/raker_motion_v022/README.md) responsible for idle/crouch_idle, walk/chase/sprint/crouch_walk and three ground swings: breathing is driven by chest, back, and shoulders, gait has weight transfer, shoulder and hip reverse rotation, and wrist delay, with foot sole equal-speed backward movement during landing. Swings have torso power-up, twist, and stabilization. [v023](../../../art_source/raker_motion_v023/README.md) reconstructed mouth and redone 18 segments of biting. Skeleton, body, and hand textures continue to use v021.
+[v024](../../../art_source/raker_motion_v024/README.md) makes idle, walk, chase, sprint and the alert stand-off: long slow strides, weight that drops onto the planted leg, trailing arms and a level head. [v022 motion refinement](../../../art_source/raker_motion_v022/README.md) is responsible for crouch_idle, crouch_walk and three ground swings: breathing is driven by chest, back, and shoulders, gait has weight transfer, shoulder and hip reverse rotation, and wrist delay, with foot sole equal-speed backward movement during landing. Swings have torso power-up, twist, and stabilization. [v023](../../../art_source/raker_motion_v023/README.md) reconstructed mouth and redone 18 segments of biting. Skeleton, body, and hand textures continue to use v021.
 
 The main world's new outdoor spawn points use this scene. New visit to the bunker has each qualified encounter independently generated with 30% chance from the expandable enemy pool, currently only Raker is in the pool, one bunker can have 0, 1, or multiple Rakers. Existing Raker save files are restored as is. Removed monsters in old checkpoints are skipped, other world data is retained. Zombie is no longer a current enemy or new bunker candidate.
 
 - Editable source: [monster_refined_v021.blend](../../../art_source/monster_refined_v021/monster_refined_v021.blend), detailed scene `MONSTER_REFINED_V021`; retain previous model scene and animations. Original animation source is `C:/Users/evan4/Projects/3d/raker_animated_v008.blend`.
 - Latest source: [raker_motion_v023.blend](../../../art_source/raker_motion_v023/raker_motion_v023.blend), scene `RAKER_MOTION_V023`, Blender 5.2.3 LTS. Built from v022 source with script, retaining complete model and 41 NLA tracks, refined segments are frame-baked.
-- Exported assets: [raker.glb](raker.glb), fully exported from v023 build script. GlTF 2.0 Binary, NLA track split, constraints baked, 54 deformation bones, Y-up.
+- The current idle, gaits and alert are scripts on top of that source: [raker_motion_v024](../../../art_source/raker_motion_v024/README.md).
+- Exported assets: [raker.glb](raker.glb), fully exported by the v024 build script. GlTF 2.0 Binary, NLA track split, constraints baked, 54 deformation bones, Y-up.
 - From neutral foot to head 2.18 m, 17,298 source vertices, 34,068 triangles, 6 materials, UV0. 2048 × 2048 body grime texture, 1024 × 1024 hand atlas, and two oral/teeth color gradients embedded in GLB, eye sockets and mouth have geometric depth. Mouth split extends to cheeks, lips retracted, showing interlocking needle-like teeth when closed. Jaw lower jaw bone drives the entire lower face, cheeks and below jaw smoothly stretched, mouth contains gums, upper jaw, tongue, and throat. Segments other than biting remain closed.
 - Godot Model scaled proportionally to 1.20 times, neutral height increased from 2.18 m to **2.616 m (approximately 2.62 m)**. Retain original mesh, skeleton, and 41 animation sets, with nine segments applying v022 refinement. Rotate Y 180° to make asset +Z face character -Z. BodyMesh Y=0.25 aligns with original foot coordinate, CharacterBody3D itself not scaled.
 - Standing capsule and navigation height 2.616 m, crouched capsule 1.85 m. V022 three crouched animations reach up to approximately 1.508 m, scaled up to approximately 1.810 m. Capsule radius retained at 0.40 m, standing requires real collision clearance. Gait playback speed calculated by scaled step length, movement speed unchanged.
 
 ## Animations
 
-41 independent segments, 60 fps (original segment duration retained), all segments root fixed. World displacement handled by Monster/Raker.
+Independent segments, 60 fps (original segment duration retained), all segments root fixed. World displacement handled by Monster/Raker.
 
 | Segments | Seconds | Loop | Hit seconds |
 | --- | ---: | --- | ---: |
-| idle | 2.4 | Yes | — |
-| walk | 1.2 | Yes | — |
-| chase | 0.8 | Yes | — |
-| sprint | 0.6 | Yes | — |
+| idle | 4.0 | Yes | — |
+| walk | 1.5 | Yes | — |
+| chase | 0.95 | Yes | — |
+| sprint | 0.7 | Yes | — |
+| alert | 0.6 | No | — |
 | attack_left / attack_right | 1.2 | No | 0.72 |
 | crouch_idle | 2.4 | Yes | — |
 | crouch_walk | 1.2 | Yes | — |
@@ -46,13 +48,13 @@ Godot consumes the `_loop` suffix of the imported name. The independent `game` l
 
 Formal death has been changed to 15 physics bone-driven ragdolls. Source `death`/`crouch_death` animations retained for asset preview. Strong vehicle collisions will temporarily switch physics, survivors stop and stand, then blend up after standing. GLB, skinned, bone names, and import scaling remain unchanged. Collision size and body_offset offset the appearance 1.2x scaling at runtime.
 
-Walking speed is approximately 1.13 m/s, chasing at about 2.3 m/s, crouching at about 0.4 m/s, adjust playback speed according to actual horizontal speed. Sprinting uses an independent 0.6-second loop, low crouch, long stride, and arm swing. Chasing vehicle speed is vehicle speed +1.2 m/s, maximum 18 m/s, acceleration 10 m/s². Vehicle speed starts at least 4 m/s, drops below 3 m/s to exit. Boarding, crouching, climbing, attacking, and heavy hit interruptions all exit. These are in-place animations, no running foot terrain IK. Steep slopes and sharp turns may still slide. Climbing uses shared movement, no specific IK for any wall.
+Walking speed is approximately 1.13 m/s, chasing at about 2.3 m/s, crouching at about 0.4 m/s, adjust playback speed according to actual horizontal speed. Sprinting uses an independent loop, low crouch, long stride, and arm swing. Chasing vehicle speed is vehicle speed +1.2 m/s, maximum 18 m/s, acceleration 10 m/s². Vehicle speed starts at least 4 m/s, drops below 3 m/s to exit. Boarding, crouching, climbing, attacking, and heavy hit interruptions all exit. These are in-place animations, no running foot terrain IK. Steep slopes and sharp turns may still slide. Climbing uses shared movement, no specific IK for any wall.
 
 Step pattern selection uses smooth speed and hysteresis, step frequency directly follows current horizontal speed, low speed minimum is 0.05 times, avoid fast stepping during start/reduce and sprint exit intervals. Walk → chase → sprint retains normalized phase. Standing swing hit duration is 0.72 seconds, crouching is 0.60 seconds.
 
 ## Reconstruction and inspection
 
-Appearance binding requirements see [v021 explanation](../../../art_source/monster_refined_v021/README.md), using v011 already baked textures and v021 hand texture atlas. Official GLB is generated by [v023 build script](../../../art_source/raker_motion_v023/README.md) from v022 source once (mouth, bite fragments, export and installation). Cannot overwrite official GLB with exports from v021 or v022, otherwise new mouth and actions will be lost. After building, check Godot import, official scene animation and Raker bite regression.
+Appearance binding requirements see [v021 explanation](../../../art_source/monster_refined_v021/README.md), using v011 already baked textures and v021 hand texture atlas. The official GLB is generated by the [v024 build script](../../../art_source/raker_motion_v024/README.md) from the [v023](../../../art_source/raker_motion_v023/README.md) source. Exports from earlier versions must not overwrite it, or the current gaits, mouth and bite clips are lost. After building, check Godot import, official scene animation and Raker bite regression.
 
 Old v007→v008 build and animation scanning scripts were removed on 2026-09-29. Currently using the above v021 source process, no longer providing build entry for early versions.
 

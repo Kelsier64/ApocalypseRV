@@ -10,7 +10,7 @@ Blender 5.2.3 LTS, Scene `RAKER_MOTION_V023`, Objects `Motion023_Rig`/`Motion023
 blender --background art_source/raker_motion_v022/raker_motion_v022.blend --python art_source/raker_motion_v023/build.py
 ```
 
-[build.py](build.py) sequentially reconstructs the mouth, re-creates 18 segments of grabbing, frame-by-frame checks geometry, exports full GLB, writes this folder's `.blend`, and overwrites the official GLB. Adding `-- --no-install` only generates source and `.godot/raker-motion-v023/` exports and `build-report.json`, without touching official assets. After setup, execute `uv run scripts/test.py --test-filter test_raker_grab.gd` to re-import and verify.
+[build.py](build.py) sequentially reconstructs the mouth, re-creates 18 segments of grabbing, frame-by-frame checks geometry, exports full GLB, writes this folder's `.blend`, and overwrites the official GLB. Run the [v024 build](../raker_motion_v024/README.md) afterwards to restore the current gaits. Adding `-- --no-install` only generates source and `.godot/raker-motion-v023/` exports and `build-report.json`, without touching official assets. After setup, execute `uv run scripts/test.py --test-filter test_raker_grab.gd` to re-import and verify.
 
 Official GLB is a complete re-export (mesh has changed). When exporting, revert embedded images back to `raker_albedo_2k`/`hand_albedo`, so Godot's extracted texture filenames remain unchanged. And verify the animation name set, 54 joint names, and material order are consistent with the previous version.
 
