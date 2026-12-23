@@ -58,6 +58,7 @@ func _signature(bunker: PoiInterior) -> Dictionary:
 		for light: Light3D in visuals.find_children("*", "Light3D", true, false):
 			var faulty := light.has_meta(&"bunker_fault")
 			_check(not dark or not (light.visible or faulty), "Dark room lamps are off and never flicker (%s)" % light.get_path())
+			_check(light.has_node("ClearAir"), "Haze stays clear of the lamp core (%s)" % light.get_path())
 			signature.append([light.name, faulty, light.position, light.light_color])
 		for tube: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
 			_check(not dark or tube.material_override == BunkerLighting.OFF_MATERIAL, "Dark room tubes do not emit")

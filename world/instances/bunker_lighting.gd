@@ -24,6 +24,10 @@ const ROOM_TONES := {
 const ODD_TUBE_CHANCE := 0.3
 ## Share of a tube's light that shows in the haze right below it.
 const TUBE_HAZE := 0.6
+## Haze-free radius around each lamp. Light there is so steep that single coarse
+## fog cells would flash as the camera moves.
+const CLEAR_AIR_RADIUS := 0.4
+const CLEAR_AIR := preload("res://world/instances/lamp_clear_air.tres")
 ## Lit ordinary rooms left on their battery emergency lamps.
 const EMERGENCY_CHANCE := 0.18
 const EMERGENCY_COLOR := Color(1.0, 0.19, 0.11)
@@ -95,6 +99,7 @@ static func vary(room: PoiRoom, bunker_seed: int, room_id: String) -> void:
 	for light: Light3D in lights:
 		# Old tubes in one room no longer match each other.
 		var output := rng.randf_range(0.65, 1.3)
+		_clear_air(light)
 		var tube := _nearest_tube(light, tubes)
 		if emergency and _fit_emergency(room, light, rng):
 			if tube != null: tube.material_override = OFF_MATERIAL
@@ -110,6 +115,16 @@ static func vary(room: PoiRoom, bunker_seed: int, room_id: String) -> void:
 		lens.emission_energy_multiplier *= output
 		if dark: tube.set_meta(&"powered_material", lens)
 		else: tube.material_override = lens
+
+
+## The pocket follows its lamp when moved, switched or faulty.
+static func _clear_air(light: Light3D) -> void:
+	var pocket := FogVolume.new()
+	pocket.name = "ClearAir"
+	pocket.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+	pocket.size = Vector3.ONE * CLEAR_AIR_RADIUS * 2.0
+	pocket.material = CLEAR_AIR
+	light.add_child(pocket)
 
 
 ## Move a ceiling light into a red bulkhead lamp on a clear stretch of wall.
