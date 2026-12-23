@@ -22,10 +22,11 @@ const RESUME := 1.4 ## Silence after a hit.
 const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
 const COVER := 1.5 ## Metres above the head that count as a roof.
 const LOW := 0.9 ## Anything lower is ground, such as a paved yard.
-const PIERCE := 0.9 ## A direct hit bursts this far under the vehicle's roof.
 const HULL := Chassis.CABIN
 const AHEAD_SPREAD := 6.0 ## Metres to either side of the course for a round in front, so it stays in the windscreen.
 const REAR := Vector2(2.5, 4.5) ## A hit on a vehicle comes through the roof this far behind its middle, away from the driver.
+const DUD_SHAKE := 0.35 ## Share of the shaking a dud gives.
+const RATTLE := preload("res://assets/audio/events/rv/panel_rattle.tres")
 const KEEP := 420.0 ## Craters farther from the player are forgotten.
 const PlayerVisual := preload("res://player/player_model_visual.gd")
 const OUTSIDE := Vector2(13.0, 3.2) ## Distance and height of the view of the vehicle's end.
@@ -349,10 +350,11 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 	var origin := middle + Vector3.UP * 0.6
 	if not above.is_empty():
 		item.strike_above(above.point)
-		origin = above.point + (Vector3.DOWN * PIERCE if rv != null else Vector3.UP * 0.3)
+		origin = above.point + Vector3.UP * 0.3 # Outside, so whatever it met shields the people under it.
 	item.advance(0.001)
-	if not item.dud: _harm(item, origin, rv, player)
+	if not item.dud: _harm(item, origin, rv)
 	_feel(origin, item.dud, player)
+	_shake(origin, item.dud, player)
 	if not final: return
 	final = false
 	if not exposed(player) and not player.is_player_dead: return # They reached cover; the next one waits for them.
@@ -525,14 +527,9 @@ func _crowded(at: Vector3, player: CharacterBody3D) -> bool:
 	return get_tree().get_nodes_in_group(Groups.CHASSIS).any(func(rv: Node3D) -> bool: return rv.global_position.distance_to(at) < 7.0)
 
 
-func _harm(source: Node3D, origin: Vector3, rv: Node3D, player: CharacterBody3D) -> void:
+func _harm(source: Node3D, origin: Vector3, rv: Node3D) -> void:
 	var rules := DispatchNetwork.rules()
-	var before: float = player.current_player_health
 	BarrelExplosion.damage(source, origin, rv, rules.blast())
-	# The hull shields nobody aboard once a round has come through its roof.
-	if rv != null and player.current_player_health == before and WorldEntities.same_world(source, player) and _aboard(player, rv):
-		var amount := BarrelExplosion.falloff(origin.distance_to(player.global_position), rules.player_full_damage_radius, rules.blast_radius, rules.player_damage)
-		player.apply_explosion_hit(amount, 0, (player.global_position - origin).normalized() * 4.0)
 	for chassis in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if not chassis is Chassis or not WorldEntities.same_world(source, chassis): continue
 		for device: Node in chassis.get_equipment():
@@ -557,6 +554,25 @@ func _aboard(player: CharacterBody3D, rv: Node3D) -> bool:
 	if is_instance_valid(player.seated_in) and RVConnection.resolve(player.seated_in) == rv: return true
 	var audio := rv.get_node_or_null("Audio")
 	return audio != null and audio.contains_cabin_point(player.global_position + Vector3.UP * 0.5)
+
+
+## The blast wave rocks vehicles well beyond the reach of its damage. Aboard, the blow also comes
+## through the hull itself, because the shell muffles the blast outside.
+func _shake(origin: Vector3, dud: bool, player: CharacterBody3D) -> void:
+	var rules := DispatchNetwork.rules()
+	var aboard := _vehicle(player)
+	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
+		if not rv is Chassis or rv.get_world_3d() != _outdoors(): continue
+		var local: Vector3 = rv.to_local(origin)
+		var strength := (1.0 - local.distance_to(local.clamp(HULL.position, HULL.end)) / rules.shake_radius) * (DUD_SHAKE if dud else 1.0)
+		if strength <= 0.0: continue
+		# High on the side that faces the blast, so the body leans away before it settles.
+		var struck: Vector3 = rv.to_global(Vector3(clampf(local.x, HULL.position.x, HULL.end.x), HULL.get_center().y, clampf(local.z, HULL.position.z, HULL.end.z)))
+		rv.blast_wave(struck, (struck - origin).normalized(), strength, rules.shake_speed)
+		if rv != aboard: continue
+		_thud.volume_db = lerpf(-20.0, -2.0, strength)
+		_thud.play()
+		get_node("/root/Sfx").play(RATTLE, rv, rv.to_local(struck))
 
 
 ## Indoors a hit is a dull thud and dust off the ceiling.

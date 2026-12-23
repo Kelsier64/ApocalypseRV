@@ -448,6 +448,16 @@ func _present_collision(direction: Vector3, loss: float, point := Vector3.INF) -
 	if is_instance_valid(seat):
 		seat.cabin_impact(direction, strength)
 
+## Rocks the vehicle from a blast it took no contact from. Strength runs from 0 to 1.
+func blast_wave(point: Vector3, direction: Vector3, strength: float, speed: float) -> void:
+	if not freeze:
+		sleeping = false
+		apply_impulse(direction * speed * strength * mass, point - global_position)
+	if not is_instance_valid(_player_driver) or not is_instance_valid(_player_driver.seated_in): return
+	# The body moves away, so the head swings towards the blast.
+	_player_driver.seated_in.cabin_impact(-direction, strength)
+	_player_driver.seated_in.cabin_shake(strength)
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_impact.begin_step(state.step)
 	if not freeze and not sleeping: wind_load.apply(self, state)

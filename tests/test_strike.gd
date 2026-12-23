@@ -276,12 +276,12 @@ func _direct_hits() -> void:
 	var above := strikes._in_the_way(Vector3(roof.global_position.x, 0, roof.global_position.z))
 	check(above.get("rv") == rv, "A round over the RV meets its roof")
 	if above.is_empty(): return
-	var origin: Vector3 = above.point + Vector3.DOWN * StrikeControl.PIERCE
+	var origin: Vector3 = above.point + Vector3.UP * 0.3
 	var whole := roof.current_health
 	for hit in 4:
 		var source := Node3D.new()
 		world.add_child(source)
-		strikes._harm(source, origin, rv, player)
+		strikes._harm(source, origin, rv)
 		source.free()
 		if hit == 0: check(roof.current_health < whole and not roof.is_destroyed and rv.get_engine().health > 0.0, "One hit wrecks but does not destroy a sound hull")
 	await frames(2)
@@ -348,8 +348,14 @@ func _driving() -> void:
 		check(strikes.target.distance_to(before + Vector2(0, -40)) < 0.5 and strikes._round == null, "The round keeps its place beside a moving vehicle")
 		check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, 3.0), "It lands beside the vehicle")
 		await frames(2)
-		if hits: check(roof.current_health < whole and player.current_player_health < health and not player.is_player_dead, "A hit wrecks the roof and hurts a healthy driver without killing them")
-		else: check(roof.current_health == whole and player.current_player_health == health, "A miss harms neither hull nor driver")
+		check(roof.current_health < whole if hits else roof.current_health == whole, "Only a hit harms the hull")
+		check(player.current_player_health == health, "The hull shields the driver from hits and misses")
+		check(seat._shake > 0.0 and strikes._thud.playing, "Either one shakes the cabin")
+	var inside := Node3D.new()
+	world.add_child(inside)
+	strikes._harm(inside, rv.to_global(Vector3(0, 1.4, 2.0)), rv)
+	inside.free()
+	check(player.current_player_health < player.max_player_health, "A blast with no wall between still hurts")
 	strikes.launch(player, false)
 	seat.exit_seat(true)
 	player.position = Vector3(60, 1, 0)

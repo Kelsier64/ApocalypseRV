@@ -65,6 +65,9 @@ const DAY := 86400.0
 ## Share of the misses that fall in front, and how far beyond the blast radius a miss stays from the hull.
 @export_range(0.0, 1.0) var drive_front_share := 0.6
 @export var drive_clearance := Vector2(1.0, 4.0)
+## Metres from the hull within which a hit rocks a vehicle, and the speed (m/s) it gives one right beside it.
+@export var shake_radius := 35.0
+@export var shake_speed := 1.0
 @export var first_round := 15.0
 ## From the start of the directional whistle to the hit.
 @export var strike_whistle := Vector2(5.0, 3.0)

@@ -5,6 +5,9 @@ const REST_CAMERA_ROTATION := Vector3(-0.12, 0.0, 0.0)
 const LOOK_DOWN_LEAN := Vector3(0.0, -0.21, -0.32)
 const IMPACT_SECONDS := 0.18
 const INERTIA_REFERENCE_HZ := 60.0
+const SHAKE_DECAY := 4.5
+const SHAKE_REACH := Vector3(0.022, 0.034, 0.012)
+const SHAKE_ROLL := 0.022
 
 @onready var seat_camera: Camera3D = $Camera3D
 @onready var game_settings = get_node("/root/GameSettings")
@@ -16,6 +19,8 @@ var _inertia_offset := Vector3.ZERO
 var _impact_direction := Vector3.ZERO
 var _impact_strength := 0.0
 var _impact_age := IMPACT_SECONDS
+var _shake := 0.0
+var _shake_age := 0.0
 
 func _ready() -> void:
 	super._ready()
@@ -213,7 +218,15 @@ func cabin_impact(world_direction: Vector3, strength: float) -> void:
 	_impact_age = 0.0
 	_inertia_offset = Vector3.ZERO
 
+## The rattle after a jolt, dying away in about a second.
+func cabin_shake(strength: float) -> void:
+	if not is_instance_valid(current_driver) or current_driver.is_grabbed() or strength <= _shake: return
+	_shake = strength
+	_shake_age = 0.0
+
 func _reset_camera_motion() -> void:
+	_shake = 0.0
+	seat_camera.rotation.z = 0.0
 	_inertia_offset = Vector3.ZERO
 	_impact_age = IMPACT_SECONDS
 	_impact_strength = 0.0
@@ -241,4 +254,8 @@ func _physics_process(delta: float) -> void:
 		# behind the eye, including when the driver looks over a shoulder.
 		var lean_weight := smoothstep(8.0, 50.0, -seat_camera.rotation_degrees.x)
 		var lean := LOOK_DOWN_LEAN.rotated(Vector3.UP, seat_camera.rotation.y) * lean_weight
-		seat_camera.position = _camera_rest_position + lean + _inertia_offset + shift
+		_shake_age += delta
+		_shake = _shake * exp(-delta * SHAKE_DECAY) if _shake > 0.01 else 0.0
+		var wave := Vector3(sin(_shake_age * 71.0), sin(_shake_age * 89.0 + 0.8), sin(_shake_age * 57.0 + 1.9)) * _shake
+		seat_camera.rotation.z = sin(_shake_age * 63.0 + 0.4) * _shake * SHAKE_ROLL
+		seat_camera.position = _camera_rest_position + lean + _inertia_offset + shift + wave * SHAKE_REACH
