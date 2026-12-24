@@ -339,7 +339,7 @@ static func _blast_doors(parts: Array[Dictionary], variant: int) -> void:
 			_piece(parts,Vector3(middle+x,y,-2.5),Vector3(0.3,0.46,0.27),2,3,0.04)
 
 static func _pedestrian_bay(parts: Array[Dictionary]) -> void:
-	# Cast infill with a real opening, so the door stands in the wall's depth.
+	# Cast infill with a real recess, so the door stands in the wall's depth.
 	_piece(parts,Vector3(-4.8,3.73,-2.65),Vector3(0.4,7.46,0.7),0,1)
 	_piece(parts,Vector3(-2.9,3.73,-2.65),Vector3(0.4,7.46,0.7),0,1)
 	_piece(parts,Vector3(-3.85,5.08,-2.65),Vector3(1.5,4.76,0.7),0,1)
@@ -351,9 +351,9 @@ static func _pedestrian_bay(parts: Array[Dictionary]) -> void:
 	_piece(parts,Vector3(-3.85,2.76,-2.3),Vector3(1.62,0.12,0.32),2,2,0.025)
 	_piece(parts,Vector3(-3.85,0.03,-2.4),Vector3(1.38,0.06,0.5),2,3)
 	_piece(parts,Vector3(-3.85,1.36,-2.96),Vector3(1.5,2.72,0.04),2)
-	parts.back()["shade"] = 0.0 # Unlit passage behind the leaf.
-	# The leaf hangs ajar into the opening, away from the approach.
-	var hinge := Transform3D(Basis(Vector3.UP,0.5),Vector3(-4.53,0.06,-2.24))
+	parts.back()["shade"] = 0.0 # Dark joint around the leaf.
+	# The leaf is shut, square in its frame.
+	var hinge := Vector3(-4.52,0.06,-2.24)
 	var leaf := parts.size()
 	_piece(parts,Vector3(0.67,1.3,0),Vector3(1.34,2.6,0.08),1,0,0.02)
 	for y: float in [0.8,1.98]:
@@ -364,8 +364,7 @@ static func _pedestrian_bay(parts: Array[Dictionary]) -> void:
 	for y: float in [0.35,1.3,2.25]:
 		_piece(parts,Vector3(0.0,y,0.05),Vector3(0.09,0.26,0.09),2,3,0,"cylinder")
 	for index in range(leaf,parts.size()):
-		parts[index].center = hinge*(parts[index].center as Vector3)
-		parts[index]["basis"] = hinge.basis
+		parts[index].center += hinge
 	_piece(parts,Vector3(-2.93,1.4,-2.06),Vector3(0.15,0.3,0.06),2,3,0.015)
 
 static func _piece(parts: Array[Dictionary], center: Vector3, size: Vector3, material: int, variant: int = 0, bevel: float = 0, shape: String = "box") -> void:

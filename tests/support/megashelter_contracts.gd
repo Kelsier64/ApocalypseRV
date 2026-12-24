@@ -110,14 +110,22 @@ static func _check_doors(plan: Dictionary, label: String, check: Callable) -> vo
 	for box: AABB in plan.collision_boxes:
 		if box.has_point(entrance.transform * Vector3(0, 1, -entrance.size.z)) and box.size.x < entrance.size.x: closing = box
 	var behind := closing.has_volume()
-	var openings: Array[float] = []
+	var openings: Array[AABB] = []
+	var leaves: Array[AABB] = []
 	for piece: Dictionary in KIT.pieces(entrance.kind, entrance.size, entrance.variant):
 		var bounds: AABB = entrance.transform * Transform3D(piece.get("basis", Basis.IDENTITY), piece.center) * AABB(-piece.size * 0.5, piece.size)
-		if piece.shade == 0.0: openings.append(piece.center.x + piece.size.x * 0.5)
+		var local: AABB = Transform3D(piece.get("basis", Basis.IDENTITY), piece.center) * AABB(-piece.size * 0.5, piece.size)
+		if piece.shade == 0.0: openings.append(local)
+		elif piece.material == 1: leaves.append(local)
 		if bounds.position.x >= closing.position.x - 0.01 and bounds.end.x <= closing.end.x + 0.01 and bounds.end.y <= closing.end.y + 0.02:
 			behind = behind and bounds.end.z <= closing.end.z + 0.001
 	check.call(behind, label + "doors and their fittings stay behind the portal's closing collider")
-	check.call(openings.size() == 1 and openings[0] < RelayGrounds.PATH_RIGHT and signf(openings[0]) == signf(ROOM.PEDESTRIAN_DOOR_X), label + "one pedestrian door stands ajar on the open side, matching the reception inside")
+	check.call(openings.size() == 1 and openings[0].end.x < RelayGrounds.PATH_RIGHT and signf(openings[0].end.x) == signf(ROOM.PEDESTRIAN_DOOR_X), label + "one pedestrian door stands on the open side, matching the reception inside")
+	# A leaf swung on its hinge gets deeper and narrower than the shut one.
+	var shut := openings.size() == 1 and leaves.any(func(leaf: AABB) -> bool:
+		return leaf.size.z < 0.15 and leaf.size.x > openings[0].size.x * 0.85 and leaf.size.y > openings[0].size.y * 0.9 and leaf.position.z > openings[0].end.z and absf(leaf.get_center().x - openings[0].get_center().x) < 0.05)
+	check.call(shut, label + "the pedestrian door is shut in its frame")
+
 static func _check_ground_details(plan: Dictionary, seen_kinds: Dictionary, check: Callable) -> void:
 	var label := "Megashelter seed %d: " % int(plan.seed)
 	var kinds := ["service_cabinet","pipe_manifold","intake_hood","wall_salvage"]
