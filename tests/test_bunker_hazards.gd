@@ -142,6 +142,13 @@ func _exercise() -> void:
 				_check(hazard.get_node("Flash").visible, "Spark lights the room")
 				hazard._physics_process(hazard.SETTINGS.flash_seconds)
 				_check(not hazard.get_node("Flash").visible, "Spark light expires")
+				var last := sound.stream
+				seed(7710)
+				var expected := randi()
+				seed(7710)
+				hazard._play_arc(sound)
+				_check(randi() == expected, "Choosing a spark leaves the gameplay RNG sequence intact")
+				_check(sound.playing and sound.stream != last, "Consecutive sparks use different takes")
 			Kind.COLLAPSE:
 				_check(events.has(hazard.get_node("Sound").global_position) and hazard.get_node("Particles").emitting, "Dust falls at its audible noise source")
 

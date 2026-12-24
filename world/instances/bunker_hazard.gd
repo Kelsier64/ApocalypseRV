@@ -6,6 +6,11 @@ enum Phase { IDLE, WARNING, VENTING, FLASH }
 const SETTINGS = preload("res://world/instances/bunker_hazard_settings.tres")
 const VENT := preload("res://assets/audio/bunker_hazards/vent.wav")
 const PRESSURE := preload("res://assets/audio/bunker_hazards/pressure.wav")
+const ARCS: Array[AudioStream] = [
+	preload("res://assets/audio/bunker_hazards/arc_a.wav"), preload("res://assets/audio/bunker_hazards/arc_b.wav"),
+	preload("res://assets/audio/bunker_hazards/arc_c.wav"), preload("res://assets/audio/bunker_hazards/arc_d.wav"),
+]
+const ARC_PITCH_VARIATION := 0.05
 
 @export var kind: Kind
 ## Local extent reserved for this hazard, including its active effect.
@@ -17,9 +22,12 @@ var cooldown := 0.0
 var inside: Node3D
 var floor_index := 0
 var rng := RandomNumberGenerator.new()
+## Kept apart from rng, which times the hazard, and from the gameplay generator.
+var _sound_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_sound_rng.randomize()
 	var sound := $Sound as AudioStreamPlayer3D
 	SoundAttenuation.set_level_db(sound, sound.volume_db)
 
@@ -95,12 +103,20 @@ func advance() -> void:
 				remaining = SETTINGS.flash_seconds
 				$Flash.show()
 				particles.restart()
-				sound.play()
+				_play_arc(sound)
 		Kind.COLLAPSE:
 			remaining = _interval()
 			particles.restart()
 			sound.play()
 			inside.noise.emit_noise(sound.global_position, SETTINGS.dust_loudness)
+
+
+## Any take but the last one played here.
+func _play_arc(sound: AudioStreamPlayer3D) -> void:
+	var next := _sound_rng.randi_range(1, ARCS.size() - 1)
+	sound.stream = ARCS[(ARCS.find(sound.stream) + next) % ARCS.size()]
+	sound.pitch_scale = _sound_rng.randf_range(1.0 - ARC_PITCH_VARIATION, 1.0 + ARC_PITCH_VARIATION)
+	sound.play()
 
 
 func bypass_box(pose: Transform3D) -> AABB:

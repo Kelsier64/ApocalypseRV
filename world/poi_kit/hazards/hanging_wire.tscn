@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://world/instances/bunker_hazard.gd" id="hazard"]
 [ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
 [ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/hanging_wire.res" id="model"]
-[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/arc.tres" id="audio"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/arc_a.wav" id="audio"]
 
 [sub_resource type="BoxShape3D" id="housing"]
 size = Vector3(0.33, 0.16, 0.22)

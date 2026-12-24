@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://world/instances/bunker_hazard.gd" id="hazard"]
 [ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
 [ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/broken_cable.res" id="model"]
-[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/arc.tres" id="audio"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/arc_a.wav" id="audio"]
 [ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/standing_water.res" id="water"]
 
 [sub_resource type="BoxShape3D" id="housing"]
