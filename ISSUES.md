@@ -32,10 +32,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 
 ## RV Equipment Flickers When the Camera Moves
 
-- **Symptom.** Two surfaces share a plane and swap from frame to frame: the orange lip and teal wall at the four upper corners of the scrapper, the lower outer face of the battery bay, the side guards and lower screen edge of the wall terminal, and a small patch on the item box latch. Painted surfaces of the scrapper, crafting station, item box and bunk also sparkle, because their GLBs import textures without mipmaps.
-- **Reproduction.** At 67c4341e open `rv/new_rv.tscn` in a playground, look at a scrapper corner from about 1.5 m and strafe slowly. For the sparkle, `git grep -l "embedded_image_handling=3" -- '*.glb.import'` lists the 12 affected files.
-- **Tried.** Scanned the parked RV for coplanar faces, then rendered 960 × 540 pans without anti-aliasing. Generating mipmaps at runtime halved the frame-to-frame noise on the scrapper's side panel (2.39 to 1.14) and left the corners swapping. Disabling mesh LOD, or moving the RV from 1.7 km out to the origin, changed nothing. No asset has been changed.
-- **Unknown.** Thin bevels on the cutters, the terminal bezel and the crafting bed grid still alias with anti-aliasing off, which is the default. The scrapper while running, night lighting and the driving RV were not checked.
+- **Symptom.** Two surfaces share a plane and swap from frame to frame: the lower outer face of the battery bay, the side guards and lower screen edge of the wall terminal, and a small patch on the item box latch. Painted surfaces of the crafting station, item box and bunk also sparkle, because their GLBs import textures without mipmaps.
+- **Reproduction.** At 67c4341e open `rv/new_rv.tscn` in a playground, look at the lower outer edge of the battery bay from about 2 m and strafe slowly. For the sparkle, `git grep -l "embedded_image_handling=3" -- '*.glb.import'` lists the 10 affected files.
+- **Tried.** Scanned the parked RV for coplanar faces, then rendered 960 × 540 pans without anti-aliasing. Disabling mesh LOD, or moving the RV from 1.7 km out to the origin, changed nothing. The scrapper had both faults and is fixed: its lips were moved off the wall plane, and `embedded_image_handling=2` in its import files gave the textures mipmaps, which halved the noise on its side panel. The other equipment has not been changed.
+- **Unknown.** Thin bevels on the cutters, the terminal bezel and the crafting bed grid still alias with anti-aliasing off, which is the default. Night lighting and the driving RV were not checked.
 
 ## RV Motion Quantization at Distant World Coordinates
 

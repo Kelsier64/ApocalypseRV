@@ -168,8 +168,9 @@ def body():
         # Inner liners sit on wall faces; preserve the full open feed path.
         m.box((sign*.454,.353,0),(.008,.556,.89),'steel',.002)
         m.box((0,.353,sign*.454),(.89,.556,.008),'steel',.002)
-        m.box((0,.67,sign*.49),(1.05,.07,.08),'orange',.007)
-        m.box((sign*.49,.67,0),(.08,.07,.90),'orange',.006)
+        # The lips stand 5 mm proud of the walls on every side. A shared plane flickers.
+        m.box((0,.67,sign*.49),(1.06,.07,.08),'orange',.007)
+        m.box((sign*.49,.67,0),(.08,.07,.904),'orange',.006)
         # Reinforced external end plates and flush bearing cartridges.
         m.box((0,.455,sign*.528),(.84,.37,.014),'dark',.004)
         for x in (-.20,.20):
