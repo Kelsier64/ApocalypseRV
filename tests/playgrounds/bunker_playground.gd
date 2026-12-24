@@ -11,7 +11,7 @@ const FACILITY_BUTTONS := {
 }
 const FULL_BUNKER := "Full bunker"
 const HAZARD_SCENARIO := "Environmental hazards"
-const HAZARD_SEED := 99
+const HAZARD_SEED := 512
 const HAZARD_VISITS := {
 	"Visit steam pipe": BunkerHazard.Kind.STEAM,
 	"Visit standing water": BunkerHazard.Kind.WATER,
@@ -19,7 +19,7 @@ const HAZARD_VISITS := {
 	"Visit hanging wire": BunkerHazard.Kind.WIRE,
 }
 const FLOOD_SCENARIO := "Flooded rooms"
-const FLOOD_SEED := 201
+const FLOOD_SEED := 8
 const ENCOUNTER_BEHAVIOR := "Encounter behavior"
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const FURNITURE_ROOMS := {

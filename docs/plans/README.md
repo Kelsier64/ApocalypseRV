@@ -14,7 +14,7 @@
 | [頻段節目與音樂](signal-programmes.md) | 設計已定案，尚未動工。音樂由另一個 agent 製作 | 雜訊與調準聲、節目表、接上音樂、試玩調整 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 8 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
-| [地堡樓梯房重做](bunker-stairs.md) | 第 1 階段的折返梯已完成，待確認外觀 | 直跑與三跑繞井、加入地堡抽選，再加種子變化 |
+| [地堡樓梯房重做](bunker-stairs.md) | 三種格局已加入地堡抽選，待確認直跑與繞井外觀 | 梯底、破損與管線的種子變化，再收尾試玩 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
 | [終端風格 HUD](terminal-hud.md) | 第 1–3 階段已實作，待試玩 | 確認夜間圖示與訊息節奏；第 4 階段的連線狀態可以動工 |
 | [持物握法原型](hand-grip-archetypes.md) | 圓柱包握、能量棒與藥板捏握、軍糧托握已實作，待試玩 | 其餘形狀的捏握與托握 |
@@ -42,12 +42,12 @@
 | 地堡環境危險 | 在 Environmental hazards 檢查蒸汽預兆、涉水聲與速度、B2 恢復供電前後的積水、吊線接觸與閃光、崩塌落灰與繞路。[步驟](bunker-overhaul.md#7-環境危險) |
 | 地堡淹水房與深水 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)選 Flooded rooms，走幾間淹水房再踩進深水。用手電筒和供電後的室內燈各走一次，檢查直走和側移時的水花方向、落回水面後交錯的細波、晃動的倒影，以及破膜時的少量小泡。確認停步後水面恢復平靜、死水夠噁心、腳步聲有黏稠感、深水難認但不覺得不公平、沉沒的畫面與悶掉的聲音，以及有製造台時的重新列印。[步驟](bunker-overhaul.md#7-環境危險) |
 | 地堡手擺房間 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 步行檢查入口、樓梯、通道與走廊的門口，以及樓梯燈的吊桿。 |
-| 地堡房間外觀、家具與氛圍 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)開 Esc → Playground，選各種房間，再用 Next seed 和 Previous seed 比對。確認用途、走道、油桶組、牆面、燈色、薄霧與天花板。[檢查重點](bunker-overhaul.md#8-房間外觀與氛圍) |
-| 地堡物資與遭遇 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用 Esc → Playground 的 Loot stash、Black Apparition、Barrel Man、Raker 前往生成位置。確認小件物資放得自然、各種怪物的初始位置合理，並試玩追擊與回訪。 |
+| 地堡房間外觀、家具與氛圍 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)開 Esc → Playground，選各種房間，再用 Next seed 和 Previous seed 比對。確認用途、走道、牆面、燈色、薄霧與天花板。[檢查重點](bunker-overhaul.md#8-房間外觀與氛圍) |
+| 地堡物資與遭遇 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用 Esc → Playground 的 Loot stash、Black Apparition、Barrel Man、Raker 前往生成位置。確認小件物資放得自然、各種怪物的初始位置合理，單獨出現的油桶搬得動、看不出哪個是油桶人，並試玩追擊與回訪。 |
 | 地堡恢復供電 | 用種子 42 分別在 B1 投入電池、B2 倒入汽油，確認聲響、壞燈暗房與黑影退路，出入地堡後檢查燈況。[試玩步驟](bunker-overhaul.md#6-恢復供電) |
 | 地堡設施動靜 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42，從 Esc → Playground 逐一觸發事件。聽聲音的方向、遠近和殘響，對照風扇轉動、喇叭亮燈、管線震動、管夾落地和滴水。走過門口時從側面看風道、配線、管路和發電機排氣管的接合，再檢查故障燈與暗房。 |
 | 物資擴充 | 用[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)確認治療長按、打斷、疊加回血和食物效果。在 Lighting 確認燈光、落地可見度及黑影反應。在 Field repair 確認車板與輪胎維修的操作。在 Salvage 確認廢料外觀、雙手搬運、回收與丙烷罐爆炸。進正式 POI 後確認新物資分布與大件辨識度。 |
-| 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#onboard-dispatch-speaker)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |
+| 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：開頭的識別音每次都放會不會膩、會不會讓修站上線那一刻失色，每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#onboard-dispatch-speaker)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |
 | 修站的建築聲音 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)按 Give what this station needs 拿電池，裝進調度室的電池座。聽風扇啟動、識別音與站名的先後；廣播時走到別的房間，確認每間都聽得清楚、不會糊成一團；走出大樓後聽屋頂大喇叭再報一次站名。確認風道的風聲不會太吵，且與廢棄站有差別。 |
 | 逾期打擊 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)按 Strike，徒步躲幾發，再開車挨幾發。徒步確認壓力夠不夠：站著或直走會被炸，每發都得轉向；快結束時約 10 秒一發，喘不喘得過氣。白天和夜裡各看幾發，確認燃燒軌跡夠清楚、夜裡不會太刺眼。開車確認爆炸看不看得到、嚇不嚇人，前方會不會太多，車身與視野的震動夠不夠、會不會暈，悶爆聲夠不夠重，彎道與坡地上是否仍落在車旁，高速時被命中的次數合不合理。確認警報切斷、下墜聲接手後能不能聽出來襲方向、來不來得及躲，長時間聽會不會煩。走進大樓確認警報響到命中，聽悶響、看落塵。用 Final strike 看結局是否公平；選 RV that can reprint 聽重印後的急鳴、看車被炸毀，預設車輛看拒絕重印。確認下一個單位從新世界的開局避難所開始（要在正式世界看）。 |
 | 中繼站電台與主管插播 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)用 Esc → Playground 的 Listen to station 聽各站，再自己用平板調頻、轉扇區找一次。確認調準的過程好不好懂、電台與主管的聲音分不分得開、沒聲音時想不想得到站可能已廢棄。用 6 hours left、Overdue、Strike 聽插播，確認提示音不刺耳、不會太常響。 |

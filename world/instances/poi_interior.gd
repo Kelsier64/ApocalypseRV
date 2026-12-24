@@ -140,9 +140,10 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	mesh.agent_max_slope = 40.0
 	mesh.cell_size = 0.25
 	mesh.cell_height = 0.25
-	# Stairs put a landing above their own entrance. Watershed regions overlap
-	# themselves there, and the bake silently drops whole flights.
-	mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_LAYERS
+	# Stairs stack a landing over their own entrance. Other partitions, or merged
+	# regions, drop flights there or join the two levels with a false slope.
+	mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_MONOTONE
+	mesh.region_merge_size = 0.0
 	navigation.navigation_mesh = mesh
 	if not await _bake(): return false
 	# Choose the service door against published geometry before supplies or
@@ -160,11 +161,6 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			for level: int in content.powered_floors:
 				generators[level].running = true
 				_light_floor(level)
-		for room: PoiRoom in rooms:
-			if str(room.name) not in content.barrel_rooms: continue
-			var drums := BUNKER_FURNITURE.oil_drum_group(room)
-			if drums.size() != 3: return false
-			drums[1].free()
 		_restore(saved.actors)
 	else:
 		content = BunkerContent.empty(profile_id)

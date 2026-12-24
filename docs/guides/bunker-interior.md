@@ -8,7 +8,7 @@ Outdoor Bunker Entrance and [Megashelter's Underground Passage](megashelter-inte
 
 Press E on the exit door of the entrance room to return to the location where you entered the bunker. When coming from the Megashelter, you return to the B1 staircase platform. When coming from outdoors, you return to the ground level. M shows the explored map, Page Up/Down switches floors, and unexplored rooms are not displayed. The map only retains floor, room outline, connections, and staircase icons, without internal room numbers. Scattered parts are picked up by short-pressing E. The deepest eligible room has a large jackpot to carry back to the RV. The pool includes an Upgraded Engine at 70% condition, a charged Large Capacity Battery, and a full Oil Barrel. 2026-11-08 Removed permanent room names, room counts, exploration counts, target positions, and return/button instructions in copies. Load and failure messages are only used for transitions. The outdoor world continues to run. Items brought in and dropped by players can be saved, and outdoor F6/F9 uses checkpoints (path see `Checkpoint.PATH`). Scattered/fixed items in copies return to storage upon unloading, and direct disk saving within copies is not supported.
 
-First visits draw loose loot from three tables by distance along room connections. Check shelves and worktables for small supplies and the floor for bulky pieces. A seeded draw places encounters in rooms beyond the entrance. Dark rooms can hold a waiting Black Apparition or a Raker. Inspect drum rows carefully. [POI loot and encounter rules](../systems/poi.md#random-military-bunker)
+First visits draw loose loot from three tables by distance along room connections. Check shelves and worktables for small supplies and the floor for bulky pieces. A seeded draw places encounters in rooms beyond the entrance. Dark rooms can hold a waiting Black Apparition or a Raker. Storage, workshop and mechanical rooms sometimes hold a single oil barrel to carry out, and some of those are a Barrel Man. [POI loot and encounter rules](../systems/poi.md#random-military-bunker)
 
 ## Service stairs and unlit column hall
 
@@ -43,9 +43,9 @@ Set a room type's paint, floor and wear in `FINISHES` of [bunker_room_finish.gd]
 | large | 9×12 | 2 | 15 |
 | hall | 12×18 | 3 | 8 |
 | entry | 6×6 | 1 | Exclusive |
-| stairs | 6×12 | 1 | Cross-layer Attempt |
+| stairs | 6×9 switchback, 7.5×7.5 open well, 6×12 straight | 3 | Cross-layer Attempt |
 
-Passageway clear height 3 m, ordinary room 3.6 m, hall 4 m. Initial floor distance 4.5 m. Staircase clear space box height 7.5 m, spans two floors, 9 m slope length increases 4.5 m, continuous wedge collision with visible steps, both ends platforms and railings. Floor surface is the room origin Y=0, floor below 0.25 m; +X East, -Z North, root node maintains unit scaling.
+Passageway clear height 3 m, ordinary room 3.6 m, hall 4 m. Initial floor distance 4.5 m. Stair rooms are 7.5 m high and span two floors. [bunker_stairs.gd](../../world/poi_kit/rooms/bunker/bunker_stairs.gd) generates their structure from the scene's `layout` and door sockets: ramp collision under visible steps, landings, parapets and railings taller than a standing jump. The scene holds the doors, route markers and lamps. Floor surface is the room origin Y=0, floor below 0.25 m; +X East, -Z North, root node maintains unit scaling.
 
 Wall thickness 0.24 m, **the entire wall must be within its occupied range**. Adjacent rooms do not place visible faces on the same plane. Unconnected interfaces are filled with concrete walls and continue the lower half paint, removing the original door frame. Interfaces selected as duty staircase entrances have an interactive steel door installed in front of the sealed wall. Basic furnishings avoid full door width and 2 m inside door entry area.
 

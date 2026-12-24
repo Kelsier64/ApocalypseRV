@@ -353,18 +353,18 @@ func check_word_bank() -> void:
 	for kind in schedule.Insert.values():
 		var insert := schedule.play_insert(kind)
 		check(insert != null and insert.get_length() > 0 and not schedule.caption.is_empty(), "Interruption includes audio and caption")
+		check(_has_ident(insert) == schedule.ADVISORIES.has(kind), "Only the machine's interruptions open with the ident")
 		if schedule.ADVISORIES.has(kind):
 			check(bank.missing(WordBank.tokenize(schedule.ADVISORIES[kind])).is_empty(), "Advisory words are banked")
-	var spoken := 0
 	for draw in 12:
-		var stream := schedule.draw()
-		if stream in schedule.transmissions:
-			check(schedule.caption.is_empty(), "Wordless clips have no caption")
-		else:
-			spoken += 1
-			check(stream is AudioStreamWAV and not schedule.caption.is_empty(), "Spoken draws carry their caption")
-	check(spoken > 0, "Schedule draws spoken broadcasts")
+		var stream := schedule.draw() as AudioStreamWAV
+		check(_has_ident(stream) and not schedule.caption.is_empty(), "Routine broadcasts open with the ident and carry their caption")
+	check(not _has_ident(schedule.speak(tokens)), "Handset replies have no ident")
 	schedule.free()
+
+func _has_ident(clip: AudioStreamWAV) -> bool:
+	var ident := SupervisorVoice.IDENT
+	return clip != null and clip.mix_rate == ident.mix_rate and clip.data.size() > ident.data.size() and clip.data.slice(0, ident.data.size()) == ident.data
 
 func check_captions() -> void:
 	var settings := root.get_node("GameSettings")

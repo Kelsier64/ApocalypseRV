@@ -11,7 +11,6 @@ const COT := preload("res://world/poi_kit/furniture/bunker/medical_cot_graybox.t
 const CRATE := preload("res://world/poi_kit/furniture/bunker/cargo_crate.tscn")
 const CRATE_STACK := preload("res://world/poi_kit/furniture/bunker/crate_stack.tscn")
 const DESK := preload("res://world/poi_kit/furniture/bunker/desk_station.tscn")
-const DRUM := preload("res://world/poi_kit/furniture/bunker/barrel.tscn")
 const FILTERS := preload("res://world/poi_kit/furniture/bunker/filter_skid.tscn")
 const GENERATOR := preload("res://world/poi_kit/furniture/bunker/diesel_generator_graybox.tscn")
 const LOCKER := preload("res://world/poi_kit/furniture/bunker/locker_graybox.tscn")
@@ -32,13 +31,13 @@ const ROOMS := {
 	&"small_03": {"rows": [[SHELF]], "extras": [[COT], [LOCKER], [TABLE], [SHELF], [CRATE, RATIONS], [CHAIR]], "extra_count": Vector2i(2, 3)},
 	&"medium_01": {"rows": [[BED], [BED]], "extras": [[BED], [LOCKER, LOCKER], [LOCKER], [DESK], [RATIONS], [CHAIR], [CRATE]], "extra_count": Vector2i(2, 4)},
 	&"medium_02": {"rows": [[COT], [COT]], "extras": [[COT], [SHELF], [LOCKER], [DESK], [TABLE], [CHAIR], [CRATE]], "extra_count": Vector2i(2, 4)},
-	&"large_01": {"rows": [[SHELF], [DRUM, DRUM, DRUM]], "extras": [[SHELF, SHELF], [CRATE, CRATE, CRATE], [CRATE_STACK], [CRATE_STACK, CRATE], [SHELF]], "extra_count": Vector2i(2, 4),
+	&"large_01": {"rows": [[SHELF]], "extras": [[SHELF, SHELF], [CRATE, CRATE, CRATE], [CRATE_STACK], [CRATE_STACK, CRATE], [SHELF]], "extra_count": Vector2i(2, 4),
 		"islands": [RACKS, RACKS, RACKS, CRATE_STACK, CRATE_STACK, CRATE_STACK], "island_count": Vector2i(2, 5)},
 	&"large_02": {"rows": [[WORKBENCH], [SWITCHGEAR]], "extras": [[TABLE, TABLE], [WORKBENCH], [CRATE, CRATE], [SHELF], [LOCKER], [CRATE_STACK]], "extra_count": Vector2i(1, 3),
 		"islands": [DESK, FILTERS, RACKS, CRATE_STACK, CRATE_STACK], "island_count": Vector2i(2, 4)},
 	&"hall_01": {"rows": [[CONSOLE], [CONSOLE], [SWITCHGEAR]], "extras": [[CONSOLE], [DESK, DESK], [SHELF, SHELF], [LOCKER, LOCKER], [CRATE_STACK]], "extra_count": Vector2i(3, 5),
 		"islands": [BRIEFING, BRIEFING, BRIEFING, DESK, DESK, DESK, DESK, RACKS], "island_count": Vector2i(4, 7)},
-	&"hall_02": {"rows": [[SWITCHGEAR], [GENERATOR], [PUMP, PUMP], [DRUM, DRUM, DRUM]], "extras": [[SWITCHGEAR, SWITCHGEAR], [WORKBENCH], [CRATE_STACK], [PUMP], [SHELF, SHELF]], "extra_count": Vector2i(2, 3),
+	&"hall_02": {"rows": [[SWITCHGEAR], [GENERATOR], [PUMP, PUMP]], "extras": [[SWITCHGEAR, SWITCHGEAR], [WORKBENCH], [CRATE_STACK], [PUMP], [SHELF, SHELF]], "extra_count": Vector2i(2, 3),
 		"islands": [FILTERS, FILTERS, FILTERS, FILTERS, RACKS, RACKS, CRATE_STACK, CRATE_STACK], "island_count": Vector2i(4, 7)},
 	&"hall_03": {"rows": [[BED, BED], [LOCKER, LOCKER], [BED]], "extras": [[BED], [TABLE, RATIONS], [CRATE_STACK], [LOCKER, LOCKER], [RATIONS, RATIONS], [CRATE, CRATE]], "extra_count": Vector2i(3, 5),
 		"islands": [BED_BLOCK, BED_BLOCK, BED_BLOCK, BED_BLOCK, MESS, MESS, MESS, CRATE_STACK], "island_count": Vector2i(2, 6)},
@@ -46,7 +45,6 @@ const ROOMS := {
 const CONTACT := 0.02
 const PENETRATION := 0.01
 const FACING_TOLERANCE := 0.01
-const DRUM_GROUP := &"bunker_oil_drum_group"
 ## Pieces that may give way to equipment the floor cannot do without.
 const OPTIONAL := &"bunker_optional_furniture"
 ## Free floor between an island and any solid. The navigation bake can lose up to
@@ -99,16 +97,6 @@ static func make_way(room: PoiRoom, place: Callable) -> bool:
 	return not claimed.is_empty()
 
 
-## The room has at most one generated drum row. Members are returned in row
-## order so an encounter can use their transforms or replace a specific drum.
-static func oil_drum_group(room: PoiRoom) -> Array[StaticBody3D]:
-	var drums: Array[StaticBody3D] = []
-	for model in room.get_node("Furnishings").get_children():
-		if model.has_meta(DRUM_GROUP) and not model.is_queued_for_deletion():
-			drums.append(model)
-	return drums
-
-
 static func _add_row(room: PoiRoom, geometry: Rules.RoomGeometry, solids: Array[AABB], lanes: Array[AABB],
 		scenes: Array, rng: RandomNumberGenerator, aisle: float) -> bool:
 	var models: Array[StaticBody3D] = []
@@ -141,7 +129,6 @@ static func _add(room: PoiRoom, geometry: Rules.RoomGeometry, solids: Array[AABB
 	var furnishings := room.get_node("Furnishings") as Node3D
 	model.name = "Piece_%02d_%s" % [furnishings.get_child_count(), model.name]
 	model.transform = furnishings.transform.affine_inverse() * pose
-	if model.scene_file_path == DRUM.resource_path: model.set_meta(DRUM_GROUP, true)
 	furnishings.add_child(model)
 	solids.append(pose * data.bounds)
 	geometry.obstacles.append(pose * data.bounds)

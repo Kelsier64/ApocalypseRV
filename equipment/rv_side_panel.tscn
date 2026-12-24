@@ -25,7 +25,7 @@ size = Vector3(3.96, 0.1, 0.21)
 material = ExtResource("cream")
 
 [sub_resource type="BoxMesh" id="m5"]
-size = Vector3(3.96, 0.075, 0.212)
+size = Vector3(3.97, 0.075, 0.212)
 material = ExtResource("orange")
 
 [sub_resource type="BoxMesh" id="m6"]

@@ -1,0 +1,96 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/rooms/bunker/bunker_stairs.gd" id="room"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_door_socket.gd" id="socket"]
+[ext_resource type="Material" path="res://world/poi_kit/materials/bunker/lamp.tres" id="lamp"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/guarded_batten.res" id="guarded_batten"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/fluorescent_pair.res" id="fluorescent_pair"]
+
+[node name="StairsStraight" type="Node3D"]
+script = ExtResource("room")
+room_id = &"stairs"
+footprint = Vector2(6, 12)
+clear_height = 7.5
+category = &"stairs"
+layout = 2
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Collision" type="Node3D" parent="."]
+
+[node name="DoorSockets" type="Node3D" parent="."]
+
+[node name="Furnishings" type="Node3D" parent="."]
+
+[node name="Walkway" type="Node3D" parent="."]
+
+[node name="lower" type="Marker3D" parent="DoorSockets"]
+position = Vector3(-1.2, 0, 6)
+rotation = Vector3(0, 3.141592653589793, 0)
+script = ExtResource("socket")
+socket_id = &"lower"
+interface_type = &"bunker_240"
+opening = Vector2(2.4, 2.8)
+
+[node name="upper" type="Marker3D" parent="DoorSockets"]
+position = Vector3(-1.2, 4.5, -6)
+script = ExtResource("socket")
+socket_id = &"upper"
+interface_type = &"bunker_240"
+opening = Vector2(2.4, 2.8)
+
+[node name="Route0" type="Marker3D" parent="Walkway"]
+position = Vector3(-1.2, 0, 4.8)
+
+[node name="Route1" type="Marker3D" parent="Walkway"]
+position = Vector3(-1.2, 4.5, -4.8)
+
+[node name="LampHousingEntry" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-1.2, 3.6, 5.51)
+rotation = Vector3(1.5707963267948966, 0, 0)
+mesh = ExtResource("guarded_batten")
+
+[node name="LampTubeEntry" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-1.2, 3.6, 5.445)
+rotation = Vector3(1.5707963267948966, 0, 0)
+material_override = ExtResource("lamp")
+mesh = ExtResource("fluorescent_pair")
+
+[node name="LightEntry" type="OmniLight3D" parent="Visuals"]
+position = Vector3(-1.2, 3.6, 5.26)
+light_color = Color(0.82, 0.86, 0.72, 1)
+light_energy = 2.2
+omni_range = 7.5
+omni_attenuation = 1.3
+
+[node name="LampHousingFlight" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.6, 7.25, 0.4)
+mesh = ExtResource("guarded_batten")
+
+[node name="LampTubeFlight" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.6, 7.185, 0.4)
+material_override = ExtResource("lamp")
+mesh = ExtResource("fluorescent_pair")
+
+[node name="LightFlight" type="OmniLight3D" parent="Visuals"]
+position = Vector3(-0.6, 7, 0.4)
+light_color = Color(0.82, 0.86, 0.72, 1)
+light_energy = 1.8
+omni_range = 7.5
+omni_attenuation = 1.3
+
+[node name="LampHousingLanding" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.4, 7.25, -3.6)
+mesh = ExtResource("guarded_batten")
+
+[node name="LampTubeLanding" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.4, 7.185, -3.6)
+material_override = ExtResource("lamp")
+mesh = ExtResource("fluorescent_pair")
+
+[node name="LightLanding" type="OmniLight3D" parent="Visuals"]
+position = Vector3(0.4, 7, -3.6)
+light_color = Color(0.82, 0.86, 0.72, 1)
+light_energy = 1.4
+omni_range = 7.5
+omni_attenuation = 1.3

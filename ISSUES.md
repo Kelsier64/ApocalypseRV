@@ -111,3 +111,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** World seed 42, 25 loaded tiles, commit 09013140. Sampling every border at 2 m and asking for a path between points 0.7 m to either side: 179 of 2547 crossings were cut or detoured by over 5 m around (722, 818), 401 of 2440 around (-2511, -99), 440 of 2630 around (641, -3113) and none of 2364 around (750, 90).
 - **Attempts.** `GiantNavigationSeams.align` fixes the same fault on the giant map. Applying it to the ordinary map is untried.
 - **Unknown.** How often this holds up a real chase. Whether the height mismatch or the different polygon division dominates at the 0.25 m voxel size.
+
+## Bunker Hazard Bypasses Are Sometimes Blocked
+
+- **Symptom.** About 3% of bunker steam pipes, live wires and puddles have something inside the walking strip that should let the player avoid them. Steam pipes and one puddle overlap a wall fixture or a second hazard in the same room by up to 1.2 m. Wires overlap low pieces a few centimetres high.
+- **Reproduction.** Build bunker seeds 77, 124, 268 or 465 and intersect `hazard.bypass_box(hazard.transform)` with `PoiFurniturePlacementRules.room_geometry(room).obstacles`. Setting `HAZARD_SEED` in [bunker_playground.gd](tests/playgrounds/bunker_playground.gd) to 268 or 465 makes `uv run scripts/test.py --test-filter test_bunker_hazards.gd` fail with "Clear body-width path around the hazard".
+- **Attempts.** Seeds 1–180 and 250–290 gave 43 blocked bypasses out of 1246 hazards, all in ordinary rooms. The playground uses seed 512, which has none.
+- **Unknown.** Whether the player still has room to pass in each case. [Placement](world/instances/bunker_hazard_placement.gd) tests a candidate's bypass against what is already in the room; whether later pieces respect it was not traced.

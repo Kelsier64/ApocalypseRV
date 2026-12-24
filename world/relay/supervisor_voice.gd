@@ -35,7 +35,7 @@ static func record(lines: PackedStringArray, lead := PackedByteArray()) -> Dicti
 	return {"clip": clip, "lines": parts, "caption": " ".join(parts.map(func(part: Dictionary) -> String: return part.text)).strip_edges()}
 
 
-## The station ident, squeezed so that it keeps its own pitch on a player running at `pitch`.
+## The network ident, squeezed so that it keeps its own pitch on a player running at `pitch`.
 static func ident(pitch := 1.0) -> PackedByteArray:
 	if pitch == 1.0: return IDENT.data
 	var data := PackedByteArray()
@@ -46,6 +46,12 @@ static func ident(pitch := 1.0) -> PackedByteArray:
 		var to := IDENT.data.decode_s16(mini(int(at) + 1, IDENT.data.size() / 2 - 1) * 2)
 		data.encode_s16(i * 2, roundi(lerpf(from, to, fposmod(at, 1.0))))
 	return data
+
+
+## Puts the network ident in front of a spoken clip.
+static func opened(clip: AudioStreamWAV) -> AudioStreamWAV:
+	if clip != null: clip.data = IDENT.data + clip.data
+	return clip
 
 
 ## How a station names itself, after its ident.

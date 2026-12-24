@@ -92,6 +92,7 @@ func _run() -> void:
 
 	world.queue_free()
 	await process_frame
+	await _check_exhausted_sprint()
 	if failures.is_empty():
 		print("PASS: passive player physics with the tablet open")
 		quit(0)
@@ -99,6 +100,41 @@ func _run() -> void:
 		for failure in failures:
 			push_error("FAIL: " + failure)
 		quit(1)
+
+## Holding sprint through exhaustion must not restart the run on recovery.
+func _check_exhausted_sprint() -> void:
+	var floor_body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = WorldBoundaryShape3D.new()
+	floor_body.add_child(shape)
+	root.add_child(floor_body)
+	var player := PLAYER.instantiate() as CharacterBody3D
+	player.position.y = 0.05
+	root.add_child(player)
+	var ticks := Engine.physics_ticks_per_second
+	for frame in ticks: await physics_frame
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for frame in ceili(ticks * (player.MAX_STAMINA / player.SPRINT_STAMINA_PER_SECOND + 1.0)):
+		await physics_frame
+		if player.stamina_exhausted: break
+	_expect(player.stamina_exhausted, "Sprinting runs the player out of stamina.")
+	await physics_frame
+	var restarted := false
+	for frame in ceili(ticks * (player.STAMINA_RECOVERY_DELAY + player.STAMINA_EXHAUSTION_RECOVERY / player.STAMINA_RECOVERY_PER_SECOND + 1.0)):
+		await physics_frame
+		restarted = restarted or player.sprinting
+	_expect(not player.stamina_exhausted and not restarted, "A sprint key held through exhaustion does not restart the run after recovery.")
+	Input.action_release("sprint")
+	for frame in 2: await physics_frame
+	Input.action_press("sprint")
+	for frame in 2: await physics_frame
+	_expect(player.sprinting, "Pressing sprint again after recovery runs.")
+	Input.action_release("sprint")
+	Input.action_release("move_forward")
+	player.queue_free()
+	floor_body.queue_free()
+	await process_frame
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition:

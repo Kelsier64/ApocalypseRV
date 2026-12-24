@@ -1,7 +1,7 @@
 extends Timer
 class_name BroadcastSchedule
 ## The receiver decides whether a due transmission is audible.
-## A draw is either a fixed clip or a template the dispatch computer reads from its word bank.
+## The dispatch computer opens every announcement with the network ident; the operators cut in without it.
 const OPERATORS := [
 	preload("res://assets/audio/actions/reply.wav"),
 	preload("res://assets/audio/actions/lights.wav"),
@@ -16,7 +16,6 @@ const ADVISORIES := {
 const FIRST_SIGNAL_DELAY := Vector2(3.0, 7.0)
 const SIGNAL_GAP := Vector2(18.0, 42.0)
 
-@export var transmissions: Array[AudioStream] = []
 ## Token lines with slots: {unit} call letter and two digits, {letter}, {digit}, {a|b} one of the words.
 ## {station} and {status} read one station from the supervisor's list; without a list the line is skipped.
 @export var templates: PackedStringArray = []
@@ -26,7 +25,7 @@ const SIGNAL_GAP := Vector2(18.0, 42.0)
 var rng := RandomNumberGenerator.new()
 ## DispatchNetwork.list rows the templates may name.
 var stations: Array[Dictionary] = []
-## Caption of the last draw; empty for a clip without words.
+## Caption of the last draw.
 var caption := ""
 var _last := -1
 var _last_insert := -1
@@ -40,7 +39,7 @@ func start_next() -> void:
 		start(rng.randf_range(SIGNAL_GAP.x, SIGNAL_GAP.y))
 
 func _count() -> int:
-	return transmissions.size() + (templates.size() if voice else 0)
+	return templates.size() if voice else 0
 
 func draw() -> AudioStream:
 	var count := _count()
@@ -64,14 +63,12 @@ func draw() -> AudioStream:
 	if choices.is_empty(): return null
 	var index := choices[rng.randi_range(0, choices.size() - 1)]
 	_last = index
-	if index < transmissions.size(): return transmissions[index]
-	return speak(fill(templates[index - transmissions.size()]))
+	return announce(fill(templates[index]))
 
 func _drawable() -> Array[int]:
 	var out: Array[int] = []
 	for index in _count():
-		var spoken := index - transmissions.size()
-		if spoken < 0 or not stations.is_empty() or not "{station}" in templates[spoken]: out.append(index)
+		if not stations.is_empty() or not "{station}" in templates[index]: out.append(index)
 	return out
 
 static func choose_insert(roll: float, fog: float, daylight: float) -> int:
@@ -83,7 +80,7 @@ static func choose_insert(roll: float, fog: float, daylight: float) -> int:
 	return -1
 
 func play_insert(kind: int) -> AudioStream:
-	if ADVISORIES.has(kind): return speak(WordBank.tokenize(ADVISORIES[kind]))
+	if ADVISORIES.has(kind): return announce(WordBank.tokenize(ADVISORIES[kind]))
 	caption = OPERATOR_LINES[kind]
 	return OPERATORS[kind]
 
@@ -105,7 +102,11 @@ func fill(template: String) -> PackedStringArray:
 			_: out.append(_pick(slot.split("|")))
 	return out
 
-func speak(tokens: PackedStringArray) -> AudioStream:
+func announce(tokens: PackedStringArray) -> AudioStream:
+	return SupervisorVoice.opened(speak(tokens))
+
+## Without the ident, for the handset's local replies.
+func speak(tokens: PackedStringArray) -> AudioStreamWAV:
 	caption = WordBank.caption(tokens)
 	return voice.compose(tokens, word_gap, stop_gap)
 

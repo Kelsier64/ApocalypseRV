@@ -1,8 +1,7 @@
 extends SceneTree
 
-const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
-const SEEDS := [1, 2, 4, 11, 22, 35, 42]
+const SEEDS := [1, 2, 4, 11, 13, 22, 42]
 var failures: Array[String] = []
 var species := {}
 var missed_all := false
@@ -21,7 +20,9 @@ func check(ok: bool, detail: String) -> void:
 func _run() -> void:
 	for seed_value: int in SEEDS:
 		await _check_seed(seed_value)
-	check(species.size() == 3, "Fixed seeds cover all three species")
+	check(species.size() == 2, "Fixed seeds cover Black Apparition and Raker encounters")
+	await _check_barrel_outcome(0.0)
+	await _check_barrel_outcome(1.0)
 	check(missed_all, "At least one fixed seed has no encounters")
 	if failures.is_empty(): print("PASS: bunker encounter rolls, placement and snapshot replay")
 	quit(int(not failures.is_empty()))
@@ -41,7 +42,9 @@ func _check_seed(seed_value: int) -> void:
 		for level in inside.generators.size():
 			var generator := inside.generators[level]
 			check(inside.floor_at(generator.global_position) == level, "The generator belongs to its own floor")
+		_check_navigation(inside, seed_value)
 		_check_actors(inside, seed_value)
+		_check_barrels(inside, seed_value)
 		var saved := inside.snapshot()
 		check(CheckpointSchema.poi_error({"bunker": saved}).is_empty(), "Seed %d serializes valid content" % seed_value)
 		if seed_value in [2, 11]:
@@ -54,6 +57,20 @@ func _check_seed(seed_value: int) -> void:
 	await process_frame
 
 
+## Stairs stack two walkable levels. A bake that joins them lets monsters path up
+## through a landing from the recess below it.
+func _check_navigation(inside: PoiInterior, seed_value: int) -> void:
+	var mesh := inside.navigation.navigation_mesh
+	var vertices := mesh.get_vertices()
+	var steepest := 0.0
+	for index in mesh.get_polygon_count():
+		var polygon := mesh.get_polygon(index)
+		for i in polygon.size():
+			var edge := vertices[polygon[i]] - vertices[polygon[(i + 1) % polygon.size()]]
+			if absf(edge.y) > mesh.agent_height * 0.5: steepest = maxf(steepest, atan2(absf(edge.y), Vector2(edge.x, edge.z).length()))
+	check(rad_to_deg(steepest) <= mesh.agent_max_slope + 5.0, "Seed %d has no navigation shortcut between stacked levels, steepest %.0f°" % [seed_value, rad_to_deg(steepest)])
+
+
 func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 	var distances := InteriorLayout.distances(inside.layout)
 	var farthest := 0.0
@@ -64,7 +81,7 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 	var encountered := 0
 	var placement := Placement.new(inside, RandomNumberGenerator.new())
 	for actor in inside.entities.get_children():
-		if not (actor is Monster or actor is BlackApparition): continue
+		if not (actor is Monster or actor is BlackApparition) or actor is BarrelMan: continue
 		species[actor.scene_file_path] = true
 		encountered += 1
 		var room: PoiRoom
@@ -74,14 +91,8 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 				break
 		check(room != null and room != inside.rooms[0], "Seed %d has no encounter in the entry" % seed_value)
 		if room == null: continue
-		if actor is BarrelMan:
-			var drums := Furniture.oil_drum_group(room)
-			check(drums.size() == 2 and actor.global_position.is_equal_approx((drums[0].global_position + drums[1].global_position) * 0.5),
-				"Barrel Man takes the middle slot of a real drum row")
-			check(placement.can_approach(actor.global_position + actor.global_basis.z * 0.8, 0.65), "The drum row is reachable")
-		else:
-			check(room.get_meta(&"bunker_dark", false), "Black Apparition and Raker start in dark rooms")
-			check(placement.can_approach(actor.global_position, 0.55), "The encounter is reachable")
+		check(room.get_meta(&"bunker_dark", false), "Black Apparition and Raker start in dark rooms")
+		check(placement.can_approach(actor.global_position, 0.55), "The encounter is reachable")
 		if actor is Raker:
 			var distance: float = actor.wander_target_position.distance_to(actor.global_position)
 			check(distance >= actor.wander_min_distance - 0.001 and distance <= actor.wander_max_distance + 0.001,
@@ -95,3 +106,51 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 	check(not inside.has_node("BlackApparitionEncounter"), "Bunkers omit the apparition timer")
 	player.free()
 	missed_all = missed_all or expected == 0
+
+
+## Every barrel stands alone in a room that rolled one, and is what that room rolled.
+## Returns how many rooms hold one. The jackpot may also be an Oil Barrel.
+func _check_barrels(inside: PoiInterior, seed_value: int) -> int:
+	var rolls := {}
+	for roll in InteriorContentGenerator.new(inside).barrel_rolls(): rolls[roll.room] = roll
+	var found := {}
+	for actor in inside.entities.get_children():
+		if not (actor is OilBarrel and actor.scene_file_path == OilBarrel.OIL_BARREL_SCENE or actor is BarrelMan): continue
+		if actor is Item and actor.persistent_id == inside.content.cargo_id: continue
+		var index := inside.rooms.find_custom(func(room: PoiRoom) -> bool: return room.occupancy().grow(0.01).has_point(room.to_local(actor.global_position)))
+		check(rolls.has(index) and rolls[index].present, "Seed %d has a barrel only where a room rolled one" % seed_value)
+		check(not found.has(index), "Seed %d puts at most one barrel in a room" % seed_value)
+		found[index] = true
+		if not rolls.has(index): continue
+		check(rolls[index].mimic == (actor is BarrelMan), "Seed %d room %d holds the kind of barrel it rolled" % [seed_value, index])
+		var foot: Vector3 = actor.global_position if actor is BarrelMan else actor.global_transform * actor.get_floor_placement_origin()
+		check(absf(foot.y - inside.rooms[index].global_position.y) < 0.05, "Seed %d stands its barrel on the floor" % seed_value)
+	return found.size()
+
+
+## Force a barrel into every suitable room, all real or all Barrel Men.
+func _check_barrel_outcome(barrel_man_chance: float) -> void:
+	var rules := InteriorProfiles.BUNKER.content_rules
+	var authored := Vector2(rules.barrel_chance, rules.barrel_man_chance)
+	rules.barrel_chance = 1.0
+	rules.barrel_man_chance = barrel_man_chance
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var inside := PoiInterior.new()
+	viewport.add_child(inside)
+	var built := await inside.build(SEEDS[0])
+	check(built, "Build a bunker with forced barrels")
+	if built:
+		var wanted := InteriorContentGenerator.new(inside).barrel_rolls().size()
+		var placed := _check_barrels(inside, SEEDS[0])
+		check(wanted > 0 and placed == wanted, "All %d suitable rooms fit a barrel, got %d" % [wanted, placed])
+		var saved := inside.snapshot()
+		inside.free()
+		inside = PoiInterior.new()
+		viewport.add_child(inside)
+		check(await inside.build(SEEDS[0], saved) and inside.snapshot() == saved, "Barrels and Barrel Men survive a return visit")
+	rules.barrel_chance = authored.x
+	rules.barrel_man_chance = authored.y
+	viewport.queue_free()
+	await process_frame
