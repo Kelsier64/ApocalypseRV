@@ -2,7 +2,8 @@
 extends PoiRoom
 ## Poured-concrete stairs between two bunker floors. The scene authors the doors,
 ## route markers and lamps; the structure is generated from them. Doors use both
-## sockets, so frames are part of the structure.
+## sockets, so frames are part of the structure. A bare scene is undamaged.
+## rebuild() draws the wear and pipe routes of one bunker from its random stream.
 
 enum Layout {SWITCHBACK, WELL, STRAIGHT}
 enum Surface {CONCRETE, PAINT, STEEL, FLOOR, WORN_STEEL}
@@ -29,9 +30,37 @@ const RAIL := 0.95
 const GUARD := 1.25
 const WAINSCOT := 1.25
 const SKIRTING := 0.15
+const AGGREGATE := Color("77776d")
+const OXIDE := Color("7a4a33")
+## Pipes sharing one riser, as offsets along the wall and radii.
+const RISERS: Array[Array] = [
+	[Vector2(-0.13, 0.065), Vector2(0.11, 0.042)],
+	[Vector2(-0.13, 0.045), Vector2(0, 0.045), Vector2(0.13, 0.045)],
+	[Vector2(-0.02, 0.095)],
+	[Vector2(-0.12, 0.036), Vector2(0.09, 0.075)]]
+const DAMAGED_TREADS := Vector2(0.12, 0.38) ## Least and most worn staircase.
+## Conduits on a flight's wall clear the grab rail and a raised hand.
+const CONDUIT_HEIGHT := 2.05
 
 @export var layout := Layout.SWITCHBACK
 
+## Room-space surfaces the seeded dressing may use. Landings are {level, area};
+## panels are {pose, rect} with +Z into the room; soffits are {pose, size} with +Z down.
+var landings: Array[Dictionary] = []
+var panels: Array[Dictionary] = []
+var soffits: Array[Dictionary] = []
+## Floor under the stairs. +Z runs from the back wall to the way out.
+var bay := Transform3D.IDENTITY
+var bay_size := Vector3.ZERO ## Width, lowest headroom and usable depth.
+## Air above the lowest walkway, where a cable can hang down to shaft_low.
+var shaft := Rect2()
+var shaft_low := 0.0
+
+var _rng: RandomNumberGenerator
+var _rakes: Array[Dictionary] = []
+var _generated: Array[MeshInstance3D] = []
+var _damage: PropMesh
+var _wear := 0.0
 var _built := false
 var _inner := Vector2.ZERO
 var _visuals: Node3D
@@ -40,12 +69,18 @@ var _batches: Array[MegashelterKit.Batch] = []
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_SCENE_INSTANTIATED: _build()
+	if what == NOTIFICATION_SCENE_INSTANTIATED and not _built: rebuild()
 
 
-func _build() -> void:
-	if _built: return
+## Replace the generated structure. Collision only differs in the riser's position.
+func rebuild(rng: RandomNumberGenerator = null) -> void:
 	_built = true
+	_rng = rng
+	for mesh in _generated: mesh.free()
+	if _solids != null: _solids.free()
+	for list: Array in [_generated, landings, panels, soffits, _rakes]: list.clear()
+	_damage = PropMesh.new()
+	_wear = 0.0 if rng == null else rng.randf_range(DAMAGED_TREADS.x, DAMAGED_TREADS.y)
 	_inner = footprint * 0.5 - Vector2.ONE * WALL
 	_visuals = get_node("Visuals")
 	_solids = StaticBody3D.new()
@@ -57,10 +92,12 @@ func _build() -> void:
 		Layout.SWITCHBACK: _switchback()
 		Layout.WELL: _well()
 		Layout.STRAIGHT: _straight()
+	if _rng != null: _conduits()
 	for surface in _batches.size():
 		if _batches[surface].vertices.is_empty(): continue
 		_add_mesh(str(Surface.keys()[surface]).to_pascal_case(), _batches[surface].mesh(), MATERIALS[surface])
 	_batches.clear()
+	if not _damage.is_empty(): _add_mesh("Damage", _damage.commit(), PropMesh.material())
 
 
 ## Two flights share a turn landing. A solid spine between them hides one flight
@@ -81,6 +118,11 @@ func _switchback() -> void:
 	_box(Vector3(0, upper.y - SLAB - 0.1, edge + 0.17), Vector3(_inner.x * 2, 0.2, 0.34), Surface.CONCRETE)
 	_flight(Vector3(-lane, lower.y, edge), Vector3(-lane, middle, -edge), width)
 	_flight(Vector3(lane, middle, -edge), Vector3(lane, upper.y, edge), width)
+	_soffit(Vector3(lane, middle, -edge), Vector3(lane, upper.y, edge), width)
+	bay = Transform3D(Basis.IDENTITY, Vector3(minf(side * SPINE * 0.5, side * _inner.x), 0, -edge))
+	bay_size = Vector3(width, middle - StairPieces.SLAB * 1.4, 2.0)
+	shaft = Rect2(-lane - 0.6, -edge, 1.2, edge * 1.6)
+	shaft_low = middle + 2.3
 
 	# The curb past the top of the flight also closes the landing over the well.
 	var corner := edge + SPINE * 0.25
@@ -110,7 +152,7 @@ func _switchback() -> void:
 	for rail: Array in [[-lane - side * (width * 0.5 - 0.14), -side, lower.y, 1], [-lane + side * (width * 0.5 - 0.14), side, lower.y, 1], [lane + side * (width * 0.5 - 0.14), side, middle, -1]]:
 		var low := Vector3(rail[0], rail[2] + 0.96, edge * rail[3])
 		_pieces(StairPieces.wall_rail(low, low + Vector3(0, middle, -2.0 * edge * rail[3]), Vector3(rail[1] * 0.14, 0, 0)))
-	_risers(Vector3(side * (_inner.x - 0.32), middle, -_inner.y + 0.14))
+	_risers([Vector3(side * (_inner.x - 0.32), middle, -_inner.y + 0.14), Vector3(-side * (_inner.x - 0.32), middle, -_inner.y + 0.14)])
 
 
 ## Three equal flights climb the walls of a square room around an open well. The
@@ -132,6 +174,12 @@ func _well() -> void:
 	_landing(rise, Rect2(-outer, -outer, width, width))
 	_landing(rise * 2.0, Rect2(hole, -outer, width, width))
 	_landing(top, Rect2(-outer, hole, outer * 2, _inner.y - hole))
+	_soffit(Vector3(-(outer + hole) * 0.5, 0, hole), Vector3(-(outer + hole) * 0.5, rise, -hole), width, Transform3D(Basis(Vector3.UP, -PI), Vector3.UP * rise * 2.0))
+	_flat_soffit(rise * 2.0, Rect2(hole, -outer, width, width))
+	bay = Transform3D(Basis.IDENTITY, Vector3(hole, 0, -outer))
+	bay_size = Vector3(width, rise * 2.0 - SLAB, width)
+	shaft = Rect2(-hole + 0.5, -hole + 0.5, hole * 2.0 - 1.0, hole * 2.0 - 1.0)
+	shaft_low = 2.3
 	_balcony(top, hole - PARAPET * 0.5, hole - PARAPET * 0.5, -outer)
 	# The first two flights are closed below. The recess starts past this wall.
 	_end_wall(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.UP * rise), outer, hole, hole, rise, -rise)
@@ -140,7 +188,7 @@ func _well() -> void:
 	_paint(Vector3(hole, 0, -outer), Vector3(outer, 0, -outer))
 	for x: float in [-outer, outer]: _paint(Vector3(x, top, hole), Vector3(x, top, _inner.y))
 	for y: float in [0.0, top]: _paint(Vector3(-outer, y, _inner.y), Vector3(outer, y, _inner.y))
-	_risers(Vector3(-outer + 0.32, rise, -outer + 0.14))
+	_risers([Vector3(-outer + 0.32, rise, -outer + 0.14), Vector3(outer - 0.32, rise * 2.0, -outer + 0.14)])
 
 
 ## One long flight in line with both doors. The aisle beside it runs back to an
@@ -152,6 +200,11 @@ func _straight() -> void:
 	_leg(Transform3D.IDENTITY, _inner.x, side, edge, upper.y, 0.0)
 	_end_wall(Transform3D.IDENTITY, _inner.x, side, edge, upper.y, 0.0)
 	_landing(upper.y, Rect2(-_inner.x, -_inner.y, _inner.x * 2, LANDING))
+	_flat_soffit(upper.y, Rect2(-_inner.x, -_inner.y, _inner.x - side, LANDING))
+	bay = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-_inner.x, 0, -edge))
+	bay_size = Vector3(LANDING, upper.y - SLAB, 1.8)
+	shaft = Rect2(-side + 0.6, -edge + 0.4, _inner.x + side - 1.0, edge * 2.0 - 0.8)
+	shaft_low = 2.3
 	_balcony(upper.y, -edge + PARAPET * 0.5, -side + PARAPET * 0.5, _inner.x)
 	for x: float in [-_inner.x, _inner.x]: _paint(Vector3(x, upper.y, -_inner.y), Vector3(x, upper.y, -edge))
 	for y: float in [0.0, upper.y]: _paint(Vector3(-_inner.x, y, -_inner.y), Vector3(_inner.x, y, -_inner.y))
@@ -159,7 +212,7 @@ func _straight() -> void:
 	_paint(Vector3(-_inner.x, 0, edge), Vector3(-_inner.x, 0, _inner.y))
 	_paint(Vector3(_inner.x, 0, -_inner.y), Vector3(_inner.x, 0, _inner.y))
 	_paint(Vector3(-_inner.x, 0, _inner.y), Vector3(_inner.x, 0, _inner.y))
-	_risers(Vector3(_inner.x - 0.32, 0, -_inner.y + 0.14))
+	_risers([Vector3(_inner.x - 0.32, 0, -_inner.y + 0.14), Vector3(_inner.x - 0.32, 0, _inner.y - 0.14)])
 
 
 ## A flight climbing toward local -Z between a wall at -outer and a parapet at
@@ -204,6 +257,7 @@ func _balcony(level: float, z: float, newel: float, wall: float) -> void:
 
 func _shell() -> void:
 	var size := Vector3(footprint.x, 0.25, footprint.y)
+	landings.append({"level": 0.0, "area": Rect2(-_inner, _inner * 2.0)})
 	_box(Vector3(0, -0.125, 0), size, Surface.FLOOR)
 	# A separate ceiling lets the playground's cutaway view hide it.
 	var ceiling := MegashelterKit.Batch.new()
@@ -215,18 +269,20 @@ func _shell() -> void:
 		var turn := Basis(Vector3.UP, -PI * 0.5 * side)
 		var pose := Transform3D(turn, turn * Vector3(0, 0, -(footprint.y if across else footprint.x) * 0.5))
 		var span := footprint.x if across else _inner.y * 2.0
-		var panels: Array[Rect2] = [Rect2(-span * 0.5, 0, span, clear_height)]
+		var pieces: Array[Rect2] = [Rect2(-span * 0.5, 0, span, clear_height)]
 		for socket: PoiDoorSocket in get_node("DoorSockets").get_children():
 			var local := pose.affine_inverse() * socket_transform(socket)
 			if absf(local.origin.z) > 0.01 or local.basis.z.z < 0.99: continue
 			var opening := Rect2(Vector2(local.origin.x - socket.opening.x * 0.5, local.origin.y), socket.opening)
 			var cut: Array[Rect2] = []
-			for panel in panels: cut.append_array(_around(panel, opening))
-			panels = cut
+			for panel in pieces: cut.append_array(_around(panel, opening))
+			pieces = cut
 			for edge: float in [-1, 1]:
 				_box(Vector3(local.origin.x + edge * (socket.opening.x * 0.5 + 0.05), opening.position.y + 1.425, WALL + 0.03), Vector3(0.08, 2.85, 0.08), Surface.STEEL, pose, false)
 			_box(Vector3(local.origin.x, opening.end.y + 0.04, WALL + 0.03), Vector3(socket.opening.x + 0.18, 0.08, 0.08), Surface.STEEL, pose, false)
-		for panel in panels:
+		for panel in pieces:
+			var face := panel.intersection(Rect2(-_inner.x if across else -_inner.y, 0, (_inner.x if across else _inner.y) * 2.0, clear_height))
+			panels.append({"pose": pose * Transform3D(Basis.IDENTITY, Vector3(0, 0, WALL)), "rect": face})
 			var center := panel.get_center()
 			_box(Vector3(center.x, center.y, WALL * 0.5), Vector3(panel.size.x, panel.size.y, WALL), Surface.CONCRETE, pose)
 
@@ -245,6 +301,7 @@ func _around(panel: Rect2, opening: Rect2) -> Array[Rect2]:
 
 ## A structural slab under a floor screed, over an area in x and z.
 func _landing(level: float, area: Rect2) -> void:
+	landings.append({"level": level, "area": area})
 	var middle := area.get_center()
 	var center := Vector3(middle.x, level - SLAB * 0.5, middle.y)
 	var size := Vector3(area.size.x, SLAB, area.size.y)
@@ -255,7 +312,15 @@ func _landing(level: float, area: Rect2) -> void:
 
 func _flight(low: Vector3, high: Vector3, width: float, pose := Transform3D.IDENTITY) -> void:
 	var treads := roundi((high.y - low.y) / TREAD_RISE)
-	_pieces(StairPieces.flight(low, high, width, treads, Surface.FLOOR, Surface.WORN_STEEL, NOSING), pose)
+	var pieces := StairPieces.flight(low, high, width, treads, Surface.FLOOR, Surface.WORN_STEEL, NOSING)
+	if _rng != null:
+		# The first piece is the slab. Each tread follows with its nosing.
+		for i in range(treads - 1, -1, -1):
+			if _rng.randf() >= _wear: continue
+			_chipped_tread(pose, low + (high - low) * (float(i) / treads), width, (high - low) / treads)
+			pieces.remove_at(i * 2 + 2)
+			pieces.remove_at(i * 2 + 1)
+	_pieces(pieces, pose)
 	# One ramp runs through the riser midpoints, so feet neither sink nor float.
 	var half_run := Vector3(0, 0, (high.z - low.z) / treads * 0.5)
 	var slope := StairPieces.slope(low, high)
@@ -311,6 +376,7 @@ func _paint(a: Vector3, b: Vector3, inward := Vector3.ZERO) -> void:
 			cut.append(Vector2(span.x, minf(span.y, center - socket.opening.x * 0.5)))
 			cut.append(Vector2(maxf(span.x, center + socket.opening.x * 0.5), span.y))
 		spans = cut
+	if not is_equal_approx(a.y, b.y): _rakes.append({"from": a, "to": b, "inward": inward})
 	# Steps hide the lower edge of a raking band.
 	var foot := SKIRTING if is_equal_approx(a.y, b.y) else 0.0
 	for span in spans:
@@ -320,19 +386,135 @@ func _paint(a: Vector3, b: Vector3, inward := Vector3.ZERO) -> void:
 		_batches[Surface.PAINT]._face(Transform3D.IDENTITY, Vector3.ZERO, [from + Vector3.UP * foot, to + Vector3.UP * foot, to + Vector3.UP * WAINSCOT, from + Vector3.UP * WAINSCOT], inward, 0.9)
 
 
-## Feed and return pipes climb the corner of the turn.
-func _risers(foot: Vector3) -> void:
+## Feed and return pipes climb one of the corners clear of the walking line.
+func _risers(feet: Array[Vector3]) -> void:
+	var foot: Vector3 = feet[0] if _rng == null else feet[_rng.randi() % feet.size()]
+	var lines: Array = RISERS[0] if _rng == null else RISERS[_rng.randi() % RISERS.size()]
+	var toward := -signf(foot.z)
 	var pipes: Array[Dictionary] = []
 	var height := clear_height - foot.y
-	for line: Vector2 in [Vector2(-0.13, 0.065), Vector2(0.11, 0.042)]:
+	for line: Vector2 in lines:
 		var at := foot + Vector3(line.x, 0, 0)
 		MegashelterInteriorKit.pipe(pipes, at, at + Vector3.UP * height, line.y)
 		for y: float in [0.05, height * 0.34, height * 0.68, height - 0.1]:
 			MegashelterInteriorKit.pipe(pipes, at + Vector3.UP * y, at + Vector3.UP * (y + 0.05), line.y + 0.024)
 	_pieces(pipes)
 	for y: float in [height * 0.34, height * 0.68]:
-		_box(foot + Vector3(0, y - 0.03, -0.07), Vector3(0.48, 0.05, 0.14), Surface.STEEL, Transform3D.IDENTITY, false)
+		_box(foot + Vector3(0, y - 0.03, -0.07 * toward), Vector3(0.48, 0.05, 0.14), Surface.STEEL, Transform3D.IDENTITY, false)
 	_solid(Transform3D(Basis.IDENTITY, foot + Vector3.UP * height * 0.5), Vector3(0.42, height, 0.24))
+
+
+## Electrical runs under the ceiling and up one flight, on walls the seed picks.
+func _conduits() -> void:
+	var walls: Array[Dictionary] = []
+	var upper := socket_transform(get_socket(&"upper"))
+	for panel in panels:
+		var pose: Transform3D = panel.pose
+		if pose.basis.z.dot(upper.basis.z) > 0.99 or panel.rect.end.y < clear_height - 0.01 or panel.rect.size.x < 2.0: continue
+		walls.append(panel)
+	for i in _rng.randi_range(1, 2):
+		var wall: Dictionary = walls.pop_at(_rng.randi() % walls.size())
+		var area: Rect2 = wall.rect
+		var lines := _rng.randi_range(1, 3)
+		var top := clear_height - _rng.randf_range(0.16, 0.42)
+		var pipes: Array[Dictionary] = []
+		for line in lines:
+			var y := top - line * 0.085
+			MegashelterInteriorKit.pipe(pipes, Vector3(area.position.x, y, 0.05), Vector3(area.end.x, y, 0.05), 0.021)
+		for clip in range(ceili(area.size.x / 1.4)):
+			var x := area.position.x + 0.35 + clip * 1.4
+			if x < area.end.x: _box(Vector3(x, top - (lines - 1) * 0.0425, 0.038), Vector3(0.05, lines * 0.085 + 0.03, 0.076), Surface.STEEL, wall.pose, false)
+		# One line drops to a junction box above head height.
+		var at := _rng.randf_range(area.position.x + 0.5, area.end.x - 0.5)
+		var foot := upper.origin.y + _rng.randf_range(1.45, 1.9)
+		MegashelterInteriorKit.pipe(pipes, Vector3(at, top, 0.05), Vector3(at, foot, 0.05), 0.021)
+		_box(Vector3(at, foot, 0.05), Vector3(0.24, 0.32, 0.1), Surface.STEEL, wall.pose, false)
+		_pieces(pipes, wall.pose)
+	if _rng.randf() < 0.3: return
+	var rake: Dictionary = _rakes[_rng.randi() % _rakes.size()]
+	var out: Vector3 = rake.inward
+	var from: Vector3 = rake.from + out * 0.095 + Vector3.UP * CONDUIT_HEIGHT
+	var to: Vector3 = rake.to + out * 0.095 + Vector3.UP * CONDUIT_HEIGHT
+	var run: Array[Dictionary] = []
+	for line in _rng.randi_range(1, 2):
+		var drop := Vector3.DOWN * line * 0.08
+		MegashelterInteriorKit.pipe(run, from + drop, to + drop, 0.021)
+	MegashelterInteriorKit.pipe(run, to, Vector3(to.x, clear_height, to.z), 0.021)
+	_pieces(run)
+	var along := absf(out.x) > 0.5
+	for t: float in [0.0, 0.33, 0.66, 1.0]:
+		var size := Vector3(0.18, 0.26, 0.12) if t == 0.0 else Vector3(0.05, 0.16, 0.12)
+		if along: size = Vector3(size.z, size.y, size.x)
+		_box(from.lerp(to, t) - out * 0.035 - Vector3.UP * 0.03, size, Surface.STEEL, Transform3D.IDENTITY, false)
+
+
+## A tread whose front edge has broken away, sometimes down to its reinforcement.
+## The ramp collision under it stays whole.
+func _chipped_tread(pose: Transform3D, toe: Vector3, width: float, step: Vector3) -> void:
+	var toward := signf(step.z)
+	var top := toe.y + step.y * 1.005
+	var foot := toe.y - step.y * 0.445
+	var span := _rng.randf_range(0.2, 0.75)
+	var from := _rng.randf_range(-width * 0.5, width * 0.5 - span)
+	var deep := _rng.randf_range(0.05, 0.15)
+	var tall := _rng.randf_range(0.05, step.y * 0.72)
+	var left := toe.x - width * 0.5
+	var right := toe.x + width * 0.5
+	from += toe.x
+	var to := from + span
+	for side: Vector2 in [Vector2(left, from), Vector2(to, right)]:
+		if side.y - side.x < 0.01: continue
+		_box(Vector3((side.x + side.y) * 0.5, (top + foot) * 0.5, toe.z + step.z * 0.5), Vector3(side.y - side.x, top - foot, absf(step.z)), Surface.FLOOR, pose, false)
+		var strip := Vector2(maxf(side.x, left + 0.04), minf(side.y, right - 0.04))
+		if strip.y - strip.x > 0.02:
+			_box(Vector3((strip.x + strip.y) * 0.5, toe.y + step.y + 0.003, toe.z + step.z * 0.085 + toward * (NOSING - 0.037) * 0.5), Vector3(strip.y - strip.x, 0.012, NOSING), Surface.WORN_STEEL, pose, false)
+	var slices := maxi(4, ceili(span / 0.07))
+	var previous := Vector3(from, 0, 0)
+	for i in range(1, slices + 1):
+		# Break depth and height at each slice. Both ends meet the whole tread.
+		var next := Vector3(lerpf(from, to, float(i) / slices), 0, 0)
+		if i < slices:
+			var bite := _rng.randf_range(0.6, 1.0) * minf(1.0, sin(PI * i / slices) * 1.6)
+			next = Vector3(next.x, tall * bite * _rng.randf_range(0.8, 1.0), deep * bite)
+		var a := _break_line(previous, toe.z, toward, top)
+		var b := _break_line(next, toe.z, toward, top)
+		var back := toe.z + step.z
+		_batches[Surface.FLOOR]._face(pose, Vector3.ZERO, [a[0], b[0], Vector3(b[0].x, top, back), Vector3(a[0].x, top, back)], Vector3.UP, 0.9)
+		_batches[Surface.FLOOR]._face(pose, Vector3.ZERO, [a[2], b[2], Vector3(b[2].x, foot, toe.z), Vector3(a[2].x, foot, toe.z)], Vector3(0, 0, -toward), 0.9)
+		var inside := pose * Vector3((a[0].x + b[0].x) * 0.5, top - tall, toe.z + step.z)
+		for row in 2:
+			var tint := AGGREGATE.darkened(_rng.randf_range(0.12, 0.4))
+			_damage.facet(pose * a[row], pose * b[row], pose * b[row + 1], inside, tint)
+			_damage.facet(pose * a[row], pose * b[row + 1], pose * a[row + 1], inside, tint.darkened(0.08))
+		previous = next
+	if tall > 0.075:
+		var bar := Vector3(0, top - tall * 0.42, toe.z + toward * deep * 0.3)
+		_damage.limb(pose * Vector3(from + span * 0.08, bar.y, bar.z), pose * Vector3(to - span * 0.08, bar.y - 0.006, bar.z), 0.009, 0.009, OXIDE)
+	for i in _rng.randi_range(2, 6):
+		var size := _rng.randf_range(0.015, 0.05)
+		var spot := Vector3(_rng.randf_range(from, to), toe.y + size * 0.25, toe.z - toward * _rng.randf_range(0.04, 0.2))
+		_damage.jagged(Vector3(size * 1.4, size * 0.7, size), pose * Transform3D(Basis(Vector3.UP, _rng.randf_range(0, TAU)), spot), AGGREGATE.darkened(_rng.randf_range(0.1, 0.4)), _rng, 0.16)
+
+
+## Top edge, hollow and front edge of a broken nose at one point across the tread.
+func _break_line(cut: Vector3, front: float, toward: float, top: float) -> Array[Vector3]:
+	return [Vector3(cut.x, top, front + toward * cut.z), Vector3(cut.x, top - cut.y * 0.68, front + toward * cut.z * 0.7), Vector3(cut.x, top - cut.y, front)]
+
+
+func _soffit(low: Vector3, high: Vector3, width: float, pose := Transform3D.IDENTITY) -> void:
+	var slope := StairPieces.slope(low, high)
+	var facing := Basis(slope.x, slope.y.cross(slope.x) * -1.0, -slope.y)
+	soffits.append({"pose": pose * Transform3D(facing, (low + high) * 0.5 - slope.y * StairPieces.SLAB), "size": Vector2(width, low.distance_to(high))})
+
+
+func _flat_soffit(level: float, area: Rect2) -> void:
+	var middle := area.get_center()
+	soffits.append({"pose": Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(middle.x, level - SLAB, middle.y)), "size": area.size})
+
+
+## Extra collision for dressing that stands in the room.
+func add_solid(pose: Transform3D, size: Vector3) -> void:
+	_solid(pose, size)
 
 
 func _pieces(pieces: Array[Dictionary], pose := Transform3D.IDENTITY) -> void:
@@ -359,3 +541,4 @@ func _add_mesh(label: String, mesh: Mesh, material: Material) -> void:
 	visual.mesh = mesh
 	visual.material_override = material
 	_visuals.add_child(visual)
+	_generated.append(visual)

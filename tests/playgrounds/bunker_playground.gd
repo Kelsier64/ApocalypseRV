@@ -34,6 +34,12 @@ const FURNITURE_ROOMS := {
 	"Small 02 · Supplies": "small_02",
 	"Small 03 · Medical stores": "small_03",
 }
+const StairFixture := preload("res://tests/support/bunker_stair_fixture.gd")
+const STAIR_ROOMS := {
+	"Stairs · Switchback": "stairs_switchback",
+	"Stairs · Well": "stairs_well",
+	"Stairs · Straight": "stairs_straight",
+}
 const SEED_META := &"bunker_playground_seed"
 
 var inside: PoiInterior
@@ -71,6 +77,9 @@ func _ready() -> void:
 	inside.populate_content = scenario not in [ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO, FLOOD_SCENARIO]
 	var room_type: String = FURNITURE_ROOMS.get(scenario, "")
 	var fixture := _furniture_fixture(seed_value, room_type) if not room_type.is_empty() else {}
+	if STAIR_ROOMS.has(scenario):
+		room_type = STAIR_ROOMS[scenario]
+		fixture = StairFixture.saved(seed_value, room_type)
 	add_child(inside)
 	if not await inside.build(seed_value, fixture):
 		status.text = "FAIL: bunker build"
@@ -82,7 +91,7 @@ func _ready() -> void:
 	var controls := PlaygroundControls.new()
 	controls.name = "PlaygroundControls"
 	add_child(controls)
-	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO, FLOOD_SCENARIO] + FURNITURE_ROOMS.keys()), scenario)
+	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO, FLOOD_SCENARIO] + FURNITURE_ROOMS.keys() + STAIR_ROOMS.keys()), scenario)
 	controls.readout("Layout seed", func() -> String: return str(seed_value))
 	if scenario != HAZARD_SCENARIO:
 		controls.buttons([
@@ -136,6 +145,11 @@ func _ready() -> void:
 		for label: String in FACILITY_BUTTONS:
 			buttons.append([label, _preview_facility.bind(FACILITY_BUTTONS[label])])
 		controls.buttons(buttons)
+	elif STAIR_ROOMS.has(scenario):
+		controls.section("Stairs")
+		controls.readout("Under the stairs", func() -> String: return str(inside.rooms[1].get_meta(&"under_stairs")).capitalize())
+		controls.buttons([["Upper door", _visit_stair_door.bind(&"upper")], ["Lower door", _visit_stair_door.bind(&"lower")]])
+		controls.note("The seed changes the space below, broken treads, pipes, cables and stains. No loot or monsters.")
 	else:
 		controls.note("Room preview starts with a flashlight and skips loot and monsters.")
 	art_inspect = "--art-inspect" in OS.get_cmdline_user_args()
@@ -154,7 +168,11 @@ func _ready() -> void:
 	inspection_light.hide()
 	add_child(inspection_light)
 	status.text = "BUNKER / seed %d / %d rooms / %d floors\nF1 walk / F2 overview / F3 cutaway / F5 replay / F8 capture / R reset" % [seed_value,inside.rooms.size(),InteriorLayout.floor_count(inside.layout)]
-	if not room_type.is_empty():
+	if STAIR_ROOMS.has(scenario):
+		_equip_flashlight()
+		_visit_stair_door(&"upper")
+		status.hide()
+	elif not room_type.is_empty():
 		var start := inside.navigation_anchor(1) + Vector3.UP * 0.1
 		player.complete_world_transition(Transform3D(inside.rooms[1].global_basis, start))
 		_equip_flashlight()
@@ -187,6 +205,15 @@ func _furniture_fixture(seed_value: int, room_type: String) -> Dictionary:
 	profile.rooms = [PoiInterior.PROFILE.room("entry"), PoiInterior.PROFILE.room(room_type)]
 	var manifest := InteriorLayout.generate(seed_value, 2, profile, 1)
 	return {"layout": manifest, "explored": [], "actors": [], "content": inside.content}
+
+func _visit_stair_door(id: StringName) -> void:
+	var room := inside.rooms[1]
+	var door := room.global_transform * room.socket_transform(room.get_socket(id))
+	player.close_settings()
+	player.camera.current = true
+	player.set_physics_process(true)
+	inspection_light.hide()
+	player.complete_world_transition(Transform3D(door.basis * Basis(Vector3.UP, PI), door.origin + door.basis.z * 0.9 + Vector3.UP * 0.08))
 
 func _restart_with_seed(controls: PlaygroundControls, seed_value: int) -> void:
 	if running: return

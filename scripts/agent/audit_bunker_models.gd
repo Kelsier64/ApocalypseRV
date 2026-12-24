@@ -7,7 +7,10 @@ const ROOM_DIR := "res://world/poi_kit/rooms/bunker/v2"
 const FURNITURE_DIR := "res://world/poi_kit/furniture/bunker"
 const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
+const Stairs := preload("res://world/instances/bunker_stair_variation.gd")
+const StairFixture := preload("res://tests/support/bunker_stair_fixture.gd")
 const SEEDS := [1, 42, 44]
+const MAX_STAIR_SEED := 40
 const STATION := "station"
 const ANKLE_HEIGHT := 0.10
 const CONTACT := 0.025
@@ -87,6 +90,7 @@ func _run() -> void:
 		_audit_model(model, model)
 		model.free()
 
+	for layout in StairFixture.LAYOUTS: await _audit_stairs(layout)
 	for seed in SEEDS:
 		await _build(seed, &"bunker", "seed %d" % seed)
 	# The column hall's doors are portal markers rather than traversal sockets.
@@ -156,6 +160,67 @@ func _audit_furniture_seeds(scene: PackedScene) -> void:
 		room.free()
 	if draws[0] != draws[-1] or draws.slice(1, -1).all(func(draw: Array) -> bool: return draw == draws[0]):
 		_error("%s did not produce repeatable seed-dependent furniture" % scene.resource_path)
+
+
+## Build one stair layout with every kind of space below it, then the first again.
+func _audit_stairs(layout: String) -> void:
+	var seeds: Array[int] = []
+	var kinds := {}
+	for seed in range(1, MAX_STAIR_SEED):
+		var saved := StairFixture.saved(seed, layout)
+		var kind := Stairs.under(seed, str(saved.layout.rooms[1].id))
+		if kinds.has(kind): continue
+		kinds[kind] = true
+		seeds.append(seed)
+	if kinds.size() != Stairs.Under.size(): _error("%s seeds miss a kind of space below the stairs" % layout)
+	var looks: Array[String] = []
+	for seed in seeds + [seeds[0]]:
+		var label := "%s seed %d" % [layout, seed]
+		var viewport := SubViewport.new()
+		viewport.own_world_3d = true
+		root.add_child(viewport)
+		var bunker := PoiInterior.new()
+		viewport.add_child(bunker)
+		if not await bunker.build(seed, StairFixture.saved(seed, layout)):
+			_error("PoiInterior.build failed for " + label)
+			viewport.free()
+			continue
+		var room := bunker.rooms[1]
+		looks.append(_stair_look(room))
+		if looks.size() <= seeds.size():
+			_audit_room(room, label)
+			_audit_flights(bunker, room, label)
+		viewport.free()
+	if looks.size() <= seeds.size(): return
+	if looks[0] != looks[-1]: _error(layout + " changes between visits with the same seed")
+	for i in seeds.size():
+		if looks.find(looks[i]) != i: _error("%s looks the same for two seeds" % layout)
+
+
+func _stair_look(room: PoiRoom) -> String:
+	var parts: Array = []
+	for node: Node3D in room.get_node("Furnishings").get_children() + room.get_node("Visuals").get_children():
+		parts.append([node.name, node.transform, (node as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if node is MeshInstance3D else null])
+	return var_to_str(parts).sha256_text()
+
+
+## Both ways between the doors, staying on the flights of a lit room.
+func _audit_flights(bunker: PoiInterior, room: PoiRoom, label: String) -> void:
+	var map := bunker.navigation.get_navigation_map()
+	var mesh := bunker.navigation.navigation_mesh
+	var ends: Array[Vector3] = []
+	for id: StringName in [&"lower", &"upper"]:
+		ends.append(room.global_transform * room.socket_transform(room.get_socket(id)) * Vector3(0, 0, Rules.DOOR_DEPTH * 0.5))
+	for way: Array in [[ends[0], ends[1]], [ends[1], ends[0]]]:
+		var path := NavigationServer3D.map_get_path(map, way[0], way[1], true)
+		if path.is_empty() or (path[0] - way[0]).slide(Vector3.UP).length() > mesh.agent_radius or (path[-1] - way[1]).slide(Vector3.UP).length() > mesh.agent_radius:
+			_error("%s cannot be walked from door to door: %s" % [label, path])
+			continue
+		for i in range(1, path.size()):
+			var step := path[i] - path[i - 1]
+			if absf(step.y) > mesh.agent_height * 0.5 and rad_to_deg(atan2(absf(step.y), Vector2(step.x, step.z).length())) > mesh.agent_max_slope + 5.0:
+				_error(label + " has a route that skips its flights")
+	if room.get_meta(&"bunker_dark", true): _error(label + " has no light")
 
 
 func _build(seed: int, profile: StringName, label: String, exterior_area := 1000.0) -> void:

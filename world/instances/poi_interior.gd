@@ -7,6 +7,7 @@ const DARK_ADAPTATION_PROFILE: DarkAdaptationProfile = preload("res://world/inst
 const BUNKER_STAIR_ACCESS = preload("res://world/instances/bunker_stair_access.gd")
 const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility_placement.gd")
 const BUNKER_FINISH = preload("res://world/instances/bunker_room_finish.gd")
+const BUNKER_STAIRS = preload("res://world/instances/bunker_stair_variation.gd")
 const BUNKER_FURNITURE = preload("res://world/instances/bunker_room_furniture.gd")
 const MEGASHELTER_FURNITURE = preload("res://world/instances/megashelter_room_furniture.gd")
 const ContentPlacement = preload("res://world/instances/interior_content_placement.gd")
@@ -105,6 +106,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
+			BUNKER_STAIRS.apply(room, int(layout.seed), str(data.id))
 			BUNKER_FINISH.apply(room, int(layout.seed), str(data.id))
 			BunkerLighting.vary(room, int(layout.seed), str(data.id))
 			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))

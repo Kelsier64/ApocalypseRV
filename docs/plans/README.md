@@ -11,7 +11,6 @@
 | [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與[地形掃描](vehicle-radar.md#地形掃描與地圖下載)，已通過試玩 | [環境收訊、收聽與升級](vehicle-radar.md#後續擴充)。暫緩[從據點下載舊地圖與匯入前任派遣員的行車紀錄](vehicle-radar.md#下載與回收資料) |
 | [頻段節目與音樂](signal-programmes.md) | 設計已定案，尚未動工。音樂由另一個 agent 製作 | 雜訊與調準聲、節目表、接上音樂、試玩調整 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
-| [地堡樓梯房重做](bunker-stairs.md) | 三種格局已加入地堡抽選，外觀已確認 | 梯底、破損與管線的種子變化，再收尾試玩 |
 | [物資擴充](loot-expansion.md) | 第 1、2 階段已驗收 | 第 3 階段可修復的野外設備，細節待討論 |
 | [終端風格 HUD](terminal-hud.md) | 第 1–3 階段已驗收，第 4 階段的連線狀態待試玩 | 確認第 5 階段的派遣通知，多人連線訊息留待合作模式 |
 | [持物握法原型](hand-grip-archetypes.md) | 圓柱包握、能量棒與藥板捏握、軍糧托握已驗收 | 其餘形狀的捏握與托握 |
@@ -24,6 +23,7 @@
 |---|---|
 | HUD 連線狀態 | 開車離開開局避難所約 1.5 公里，左上角從 LINK OK 變成琥珀色的 NO CARRIER，往回開約 25 公尺後恢復，在邊緣來回不閃爍；進出涵蓋範圍內外的建築時狀態不變。不想開遠路時用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 的 Signal 滑桿 |
 | 中繼站一樓的擺設與動靜 | 大廳像不像倉促的收容所、各功能房夠不夠滿；搬大件和被黑影追時走道會不會卡；漏水聲與閃燈的頻率。用 [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn)，F6 換種子 |
+| 地堡樓梯 | 三種格局上下樓、搬大件轉彎、上樓與下樓時被 Raker 追；欄杆會不會卡人或翻得過去；梯底的雜物會不會礙事，不同種子看不看得出差別。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Stairs` 場景，Esc → Playground 換種子；Raker 要在 `Full bunker` 遇到 |
 
 ## 待辦
 
