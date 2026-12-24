@@ -22,10 +22,11 @@ static func apply(room: PoiRoom, definition: InteriorRoomDefinition, dark: bool)
 	BunkerLighting.apply(room, definition, dark)
 	room.set_meta("megashelter_dark", dark)
 
-## Brings back a room that lost its light with the station.
-static func restore(room: PoiRoom) -> void:
+## Brings back a room that lost its light with the station. Worn tubes flicker again from then on.
+static func restore(room: PoiRoom, layout_seed: int) -> void:
 	for light: Light3D in room.find_children("*", "Light3D", true, false): light.visible = true
 	for tube: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
 		if tube.has_meta(&"powered_material"): tube.material_override = tube.get_meta(&"powered_material")
 	room.set_meta("bunker_dark", false)
 	room.set_meta("megashelter_dark", false)
+	BunkerLighting.add_faults(room, layout_seed, str(room.name))

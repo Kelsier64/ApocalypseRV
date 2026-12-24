@@ -164,7 +164,7 @@ func _spread_light() -> void:
 	for module: PoiRoom in order:
 		spread.tween_interval(ROOM_DELAY)
 		spread.tween_callback(func() -> void:
-			MegashelterInteriorLighting.restore(module)
+			MegashelterInteriorLighting.restore(module, int(inside.layout.seed))
 			ducts[module].ventilate()
 			get_node("/root/Sfx").play(preload("res://assets/audio/events/rv/light_switch.tres"), module, Vector3(0, 3, 0)))
 

@@ -100,7 +100,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			station.name = "RelayStation"
 			station.setup(self, DispatchRoom.furnish(room, DispatchRoom.mirrored(int(layout.seed))), network)
 			add_child(station)
-		elif profile_id == &"megashelter": MegashelterInteriorLighting.apply(room, definition, str(data.id) in dark_rooms)
+		elif profile_id == &"megashelter":
+			MegashelterInteriorLighting.apply(room, definition, str(data.id) in dark_rooms)
+			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
 			BUNKER_FINISH.apply(room, int(layout.seed), str(data.id))
