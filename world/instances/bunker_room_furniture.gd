@@ -1,5 +1,6 @@
 extends RefCounted
-## Seeded furniture for bunker rooms: rows along the walls and islands on the open floor.
+## Seeded furniture for bunker rooms: rows along the walls, ranks and islands on the open floor.
+## The relay stations' ground floor arranges its own plans with the same rules.
 
 const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const BED := preload("res://world/poi_kit/furniture/bunker/bunk_bed_graybox.tscn")
@@ -61,17 +62,21 @@ const LOOSE := [CRATE, CRATE_STACK, RATIONS, CHAIR]
 
 static func furnish(room: PoiRoom, layout_seed: int, room_id: String) -> void:
 	if not ROOMS.has(room.room_id): return
-	var plan: Dictionary = ROOMS[room.room_id]
+	arrange(room, ROOMS[room.room_id], "bunker-furniture-v2:%d:%s" % [layout_seed, room_id], Rules.room_geometry(room))
+
+
+## Fill a room from its plan. The caller may add doorways and obstacles to the geometry first.
+static func arrange(room: PoiRoom, plan: Dictionary, key: String, geometry: Rules.RoomGeometry) -> void:
 	var rng := RandomNumberGenerator.new()
-	var key := "bunker-furniture-v2:%d:%s" % [layout_seed, room_id]
 	rng.seed = key.sha256_text().substr(0, 15).hex_to_int()
-	var geometry := Rules.room_geometry(room)
 	var solids: Array[AABB] = geometry.walls.duplicate()
 	var lanes := walking_lanes(room, geometry)
-	var aisle := ROW_AISLE if plan.has("islands") else 0.0
+	var aisle := ROW_AISLE if plan.has("islands") or plan.has("ranks") else 0.0
+	if plan.has("clusters"): _add_clusters(room, geometry, solids, lanes, plan.clusters, rng)
 	for row: Array in plan.rows:
 		if not _add_row(room, geometry, solids, lanes, row, rng, aisle):
-			push_error("Bunker furniture row does not fit %s (%s)" % [room_id, room.room_id])
+			push_error("Furniture row does not fit %s (%s)" % [key, room.room_id])
+	for rank: Dictionary in plan.get("ranks", []): _add_ranks(room, geometry, solids, lanes, rank, rng)
 	var furnishings := room.get_node("Furnishings")
 	var required := furnishings.get_child_count()
 	if plan.has("islands"):
@@ -192,6 +197,103 @@ static func _wall_spans(geometry: Rules.RoomGeometry, axis: int, tangent: int, s
 	return spans
 
 
+## Parallel ranks of one piece across the open floor, with an aisle around every run.
+## "run" is the longest unbroken line. "side_by_side" lines the pieces up by their
+## long sides with "spacing" between them, like the beds of a ward.
+static func _add_ranks(room: PoiRoom, geometry: Rules.RoomGeometry, solids: Array[AABB], lanes: Array[AABB], rank: Dictionary, rng: RandomNumberGenerator) -> void:
+	var sample := (rank.scene as PackedScene).instantiate() as StaticBody3D
+	var data := Rules.data_for(sample)
+	sample.free()
+	var wanted := rng.randi_range(rank.count.x, rank.count.y)
+	var turn := rng.randi_range(0, 1) * PI / 2.0
+	var mirror := Vector2(1 if rng.randf() < 0.5 else -1, 1 if rng.randf() < 0.5 else -1)
+	var poses := _rank_poses(room, geometry, solids, lanes, rank, data, turn, mirror)
+	if poses.size() < wanted:
+		var other := _rank_poses(room, geometry, solids, lanes, rank, data, PI / 2.0 - turn, mirror)
+		if other.size() > poses.size(): poses = other
+	# Pieces missing from a full floor leave holes in the ranks.
+	while poses.size() > wanted: poses.remove_at(rng.randi_range(0, poses.size() - 1))
+	for pose in poses: _add(room, geometry, solids, rank.scene.instantiate(), data, pose)
+
+
+static func _rank_poses(room: PoiRoom, geometry: Rules.RoomGeometry, solids: Array[AABB], lanes: Array[AABB],
+		rank: Dictionary, data: PoiFurniturePlacement, turn: float, mirror: Vector2) -> Array[Transform3D]:
+	var basis := Basis(Vector3.UP, turn)
+	var beside: bool = rank.get("side_by_side", false)
+	var size := Vector2(data.bounds.size.z, data.bounds.size.x) if beside else Vector2(data.bounds.size.x, data.bounds.size.z)
+	var along := basis.z if beside else basis.x
+	var across := basis.x if beside else basis.z
+	# Beside each other, pieces look out over their neighbours and keep their front free.
+	var spacing: float = rank.get("spacing", (maxf(data.front_clearance, data.row_spacing) if beside else data.row_spacing) + 0.10)
+	var half := Vector3(room.footprint.x, 0, room.footprint.y) * 0.5 - Vector3(1, 0, 1) * (0.24 + ISLAND_GAP)
+	var reach := Vector2(absf(along.dot(half)), absf(across.dot(half))) - size * 0.5
+	var centre := data.bounds.get_center() * Vector3(1, 0, 1)
+	var poses: Array[Transform3D] = []
+	var boxes: Array[AABB] = []
+	var v := -reach.y
+	while v <= reach.y:
+		var line := poses.size()
+		var run := 0
+		var u := -reach.x
+		while u <= reach.x:
+			var pose := Transform3D(basis, along * u * mirror.x + across * v * mirror.y + Vector3.UP * geometry.floor_y - basis * centre)
+			var box := pose * data.bounds
+			var others := boxes.slice(0, -1) if run > 0 else boxes
+			if _stands_clear(box, solids, lanes, others) and Rules.placement_issues(data, pose, geometry, CONTACT, PENETRATION, FACING_TOLERANCE).is_empty():
+				poses.append(pose)
+				boxes.append(box)
+				run += 1
+				u += size.x + (spacing if run < rank.run else ISLAND_GAP)
+				run %= int(rank.run)
+			else:
+				run = 0
+				u += 0.25
+		v += size.y + ISLAND_GAP if poses.size() > line else 0.25
+	return poses
+
+
+## Groups gathered around the free-standing piers, each piece with its back to one face.
+## Every array in "clusters" is drawn in random order and gives each pier one piece.
+static func _add_clusters(room: PoiRoom, geometry: Rules.RoomGeometry, solids: Array[AABB], lanes: Array[AABB], pools: Array, rng: RandomNumberGenerator) -> void:
+	var inner := AABB(Vector3(-room.footprint.x * 0.5 + 1, geometry.floor_y, -room.footprint.y * 0.5 + 1), Vector3(room.footprint.x - 2, 1, room.footprint.y - 2))
+	var piers := geometry.walls.filter(func(wall: AABB) -> bool:
+		return wall.size.y > 1.0 and maxf(wall.size.x, wall.size.z) < 1.5 and inner.has_point(wall.get_center() * Vector3(1, 0, 1) + Vector3.UP * (geometry.floor_y + 0.5)))
+	for pier: AABB in piers:
+		var others := solids.filter(func(solid: AABB) -> bool: return solid != pier)
+		var sides := _shuffled([0, 1, 2, 3], rng)
+		for pool: Array in pools:
+			var placed := false
+			for scene: PackedScene in _shuffled(pool, rng):
+				var model := scene.instantiate() as StaticBody3D
+				var data := Rules.data_for(model)
+				for side: int in sides:
+					var basis := Basis(Vector3.UP, side * PI / 2.0)
+					var reach := absf(basis.z.dot(pier.size)) * 0.5
+					var play := maxf(data.bounds.size.x * 0.5 - 0.3, 0.0)
+					for attempt in 6:
+						var at := pier.get_center() + basis.z * (reach + 0.05 - data.bounds.position.z) + basis.x * (rng.randf_range(-play, play) - data.bounds.get_center().x)
+						at.y = geometry.floor_y
+						var pose := Transform3D(basis, at)
+						if not _stands_clear(pose * data.bounds, others, lanes): continue
+						if not Rules.placement_issues(data, pose, geometry, CONTACT, PENETRATION, FACING_TOLERANCE).is_empty(): continue
+						_add(room, geometry, solids, model, data, pose)
+						placed = true
+						break
+					if placed:
+						sides.erase(side)
+						break
+				if placed: break
+				model.free()
+
+
+## Whether an island leaves the lanes and a walkable gap to every other solid.
+static func _stands_clear(box: AABB, solids: Array[AABB], lanes: Array[AABB], others: Array[AABB] = []) -> bool:
+	if lanes.any(func(lane: AABB) -> bool: return lane.intersects(box)): return false
+	var wide := AABB(box.position - Vector3(ISLAND_GAP, -0.1, ISLAND_GAP), box.size + Vector3(ISLAND_GAP * 2.0, -0.1, ISLAND_GAP * 2.0))
+	return not solids.any(func(solid: AABB) -> bool: return solid.intersects(wide)) \
+		and not others.any(func(solid: AABB) -> bool: return solid.intersects(wide))
+
+
 static func _add_islands(room: PoiRoom, geometry: Rules.RoomGeometry, solids: Array[AABB], lanes: Array[AABB], pool: Array, wanted: int, rng: RandomNumberGenerator) -> void:
 	for scene: PackedScene in _shuffled(pool, rng):
 		if wanted == 0: return
@@ -202,10 +304,7 @@ static func _add_islands(room: PoiRoom, geometry: Rules.RoomGeometry, solids: Ar
 			var turn := rng.randi_range(0, 3) * PI / 2.0
 			var reach := room.footprint * 0.5 - Vector2.ONE * (0.24 + ISLAND_GAP)
 			var pose := Transform3D(Basis(Vector3.UP, turn), Vector3(rng.randf_range(-reach.x, reach.x), geometry.floor_y, rng.randf_range(-reach.y, reach.y)))
-			var box := pose * data.bounds
-			if lanes.any(func(lane: AABB) -> bool: return lane.intersects(box)): continue
-			var wide := AABB(box.position - Vector3(ISLAND_GAP, -0.1, ISLAND_GAP), box.size + Vector3(ISLAND_GAP * 2.0, -0.1, ISLAND_GAP * 2.0))
-			if solids.any(func(solid: AABB) -> bool: return solid.intersects(wide)): continue
+			if not _stands_clear(pose * data.bounds, solids, lanes): continue
 			if not Rules.placement_issues(data, pose, geometry, CONTACT, PENETRATION, FACING_TOLERANCE).is_empty(): continue
 			_add(room, geometry, solids, model, data, pose)
 			placed = true

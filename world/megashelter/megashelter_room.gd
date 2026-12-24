@@ -9,6 +9,9 @@ var _room_visuals: Node3D
 var _room_collision: StaticBody3D
 var _furnishings: Node3D
 var _materials: Dictionary = {}
+## Room-space boxes of everything fixed to the shell, for placement around the batched meshes.
+var fittings: Array[AABB] = []
+const STALL := 1.5 ## Between the partitions of the washroom's cubicles.
 const DUCT := 1.1 ## From the north edge to the middle of the ceiling duct.
 const SURFACE = preload("res://world/megashelter/megashelter_surface.gdshader")
 ## The reception's doors stand on the same sides as the entrance outside.
@@ -265,7 +268,7 @@ func _ceiling_services() -> void:
 				FITTINGS.pipe(flange, Vector3(x-0.045, clear_height-0.5+y, z+zz), Vector3(x+0.045, clear_height-0.5+y, z+zz), 0.025)
 		_append_pieces(Transform3D.IDENTITY, flange)
 	var positions: Array[Vector3] = [Vector3(0, clear_height - 0.27, 0)]
-	if function_id == "common_hall": positions.assign([Vector3(-4, clear_height - 0.27, 0), Vector3(4, clear_height - 0.27, 0)])
+	if footprint.x > 12.0: positions.assign([Vector3(-footprint.x*0.25, clear_height - 0.27, 0), Vector3(footprint.x*0.25, clear_height - 0.27, 0)])
 	if function_id == "dispatch": positions.clear() # The network hung its own lamp there.
 	for i in positions.size():
 		var at: Vector3 = positions[i]
@@ -295,62 +298,43 @@ func _ceiling_services() -> void:
 		light.light_energy = 2.3
 		light.omni_range = 10 if function_id == "common_hall" else 7.5
 		light.shadow_enabled = true
-		_furnishings.add_child(light)
+		_room_visuals.add_child(light)
 
+## Only what is built into the room. MegashelterRoomFurniture brings in the rest by seed.
 func _furniture() -> void:
 	var hx := footprint.x * 0.5
 	var hz := footprint.y * 0.5
 	match function_id:
 		"reception":
 			_table(Vector3(-hx + 1.4, 0, -0.9), Vector2(1.5, 3.0))
-			_asset("locker", Vector3(hx - 0.8, 0, -1.4))
-			_asset("locker", Vector3(hx - 0.8, 0, -2.15))
 			_entrance_doors()
 		"common_hall":
-			for x in [-hx + 1.1, hx - 1.1]:
-				_bench(Vector3(x, 0, -hz + 3.5))
-				_bench(Vector3(x, 0, hz - 3.5))
+			for x in [-hx + 1.1, hx - 1.1]: _bench(Vector3(x, 0, hz - 3.5))
 			# Structural aisle uses four piers, with a broad clear central route.
 			for x in [-hx * 0.5, hx * 0.5]:
 				for z in [-hz * 0.5, hz * 0.5]:
 					_piece(Vector3(x, clear_height*0.5, z), Vector3(0.72, clear_height, 0.72), 0, "bevel", true)
-		"sleeping":
-			for z in [-hz + 1.6, -hz + 3.2]: _asset("bunk_bed", Vector3(-hx + 1.6, 0, z))
-			_asset("locker", Vector3(hx - 1.1, 0, -hz + 1.5))
-			_asset("locker", Vector3(hx - 1.8, 0, -hz + 1.5))
-		"medical":
-			_asset("medical_cot", Vector3(-hx + 1.8, 0, -hz + 1.6))
-			_asset("medical_cot", Vector3(-hx + 1.8, 0, -hz + 3.1))
-			_asset("locker", Vector3(hx - 1.1, 0, -hz + 1.2))
-			_table(Vector3(hx - 1.1, 0, -hz + 2.8), Vector2(1.2, 1.6))
-		"storage":
-			for z in [-hz + 1.4, -hz + 3.5]:
-				_shelf(Vector3(-hx + 1.2, 0, z))
-			_asset("locker", Vector3(hx - 1.1, 0, -hz + 1.5))
 		"canteen":
-			for z in [-hz + 2.1, hz - 2.1]:
-				_table(Vector3(-hx + 2.4, 0, z), Vector2(2.8, 1.0))
-				_bench(Vector3(-hx + 2.4, 0, z + 0.9), PI * 0.5)
 			_table(Vector3(hx - 1.1, 0, -hz + 2.1), Vector2(1.2, 2.8))
-		"services":
-			_asset("filtration_pump", Vector3(-hx + 1.7, 0, -hz + 1.4))
-			_asset("switchgear", Vector3(hx - 1.3, 0, -hz + 1.3))
-			_asset("diesel_generator", Vector3(-hx + 2.2, 0, hz - 1.5))
 		"sanitary":
-			for z in [-hz + 1.6, -hz + 3.3]:
+			for z in _bays(1.6, 1.7):
 				_append_pieces(Transform3D(Basis(Vector3.UP, PI*0.5), Vector3(-hx+0.8, 0, z)), FITTINGS.sink())
 				_collider(Vector3(-hx+0.8, 0.5, z), Vector3(0.8, 1, 1.0))
-			for z in [-hz + 1.0, -hz + 3.3]:
+			for z in _bays(0.9, STALL):
 				_box(Vector3(hx - 1.7, 1.15, z), Vector3(2.6, 2.3, 0.08), 1, true)
-			_append_pieces(Transform3D(Basis(Vector3.UP, -PI*0.5), Vector3(hx-0.9, 0, -hz+2.1)), FITTINGS.toilet())
-			_collider(Vector3(hx-0.9, 0.5, -hz+2.1), Vector3(0.8, 1, 0.6))
+				_fit(AABB(Vector3(hx - 3.0, 0, z - 0.04), Vector3(2.6, 2.3, 0.08)))
+			for z in _bays(0.9 + STALL*0.5, STALL):
+				_append_pieces(Transform3D(Basis(Vector3.UP, -PI*0.5), Vector3(hx-0.9, 0, z)), FITTINGS.toilet())
+				_collider(Vector3(hx-0.9, 0.5, z), Vector3(0.8, 1, 0.6))
 
-func _asset(kind: String, at: Vector3) -> void:
-	var scene := load("res://world/poi_kit/furniture/bunker/%s_graybox.tscn" % kind) as PackedScene
-	var asset := scene.instantiate() as Node3D
-	asset.name = kind.capitalize() + str(_furnishings.get_child_count())
-	asset.position = at
-	_furnishings.add_child(asset)
+## Positions along a side wall on both sides of its doorway, starting at the corners.
+func _bays(from_corner: float, pitch: float) -> Array[float]:
+	var bays: Array[float] = []
+	var z := footprint.y*0.5 - from_corner
+	while z > 2.0:
+		bays.append_array([-z, z])
+		z -= pitch
+	return bays
 
 func _function_details() -> void:
 	var hx := footprint.x*0.5
@@ -383,23 +367,6 @@ func _function_details() -> void:
 				FITTINGS._plate(services, Vector3(x,0,0.04), Vector2(0.15,0.16))
 				FITTINGS._bolt(services, Vector3(x,0,0.08), 0.035)
 			_append_pieces(Transform3D(Basis(Vector3.UP, PI*0.5), Vector3(-hx+0.29, 1.45, -hz+2.35)), services)
-			# A raised-lip instrument tray on the table, not another large prop.
-			var at := Vector3(hx-1.1, 0.925, -hz+2.8)
-			_piece(at, Vector3(0.5, 0.025, 0.34), 2, "bevel")
-			for x in [-0.25, 0.25]: _piece(at+Vector3(x,0.04,0), Vector3(0.025,0.08,0.34),2)
-			for z in [-0.17, 0.17]: _piece(at+Vector3(0,0.04,z), Vector3(0.5,0.08,0.025),2)
-			_papers(at+Vector3(0,0.025,0), 2)
-		"storage":
-			for z in [-hz+1.4, -hz+3.5]:
-				var bracing: Array[Dictionary] = []
-				FITTINGS.pipe(bracing, Vector3(-0.79,0.2,-0.39), Vector3(0.79,1.88,-0.39),0.013)
-				FITTINGS.pipe(bracing, Vector3(0.79,0.2,-0.39), Vector3(-0.79,1.88,-0.39),0.013)
-				_append_pieces(Transform3D(Basis.IDENTITY, Vector3(-hx+1.2,0,z)), bracing)
-				# Seams, a folded lid and straps distinguish the existing shelf boxes.
-				var box_at := Vector3(-hx+1.43,0.5,z)
-				_piece(box_at, Vector3(0.62,0.018,0.56),5)
-				_piece(box_at+Vector3(0.06,0.012,0),Vector3(0.045,0.008,0.56),4)
-				_piece(box_at+Vector3(0.06,-0.15,0.282),Vector3(0.045,0.3,0.008),4)
 		"canteen":
 			# Simple serving counter front, inset doors and a worn draining surface.
 			var x := hx-1.1
@@ -408,7 +375,6 @@ func _function_details() -> void:
 				_piece(Vector3(x-0.57,0.55,z+0.3), Vector3(0.07,0.04,0.21),2)
 			for i in 6:
 				_piece(Vector3(x,0.908,-hz+2.75+i*0.08),Vector3(0.75,0.009,0.012),2)
-			_papers(Vector3(-hx+2.3,0.915,-hz+2.1),1)
 		"services":
 			var manifold: Array[Dictionary] = []
 			for i in 2:
@@ -423,22 +389,27 @@ func _function_details() -> void:
 			_grate(Vector3(-hx+0.8,0.012,3.6),Vector2(0.5,1.2))
 		"sanitary":
 			# Glazed splashback, visible joints and oxidised mirror frames.
-			_box(Vector3(-hx+0.265,1.05,-hz+2.45),Vector3(0.035,1.7,3.8),3)
-			for z in [-hz+0.6,-hz+1.55,-hz+2.5,-hz+3.45,-hz+4.3]:
-				_box(Vector3(-hx+0.287,1.05,z),Vector3(0.012,1.7,0.012),4)
-			for y in [0.63,1.05,1.48]: _box(Vector3(-hx+0.287,y,-hz+2.45),Vector3(0.012,0.01,3.8),4)
-			for z in [-hz+1.6,-hz+3.3]:
+			var tiled := hz - 2.2
+			for side: float in [-1.0, 1.0]:
+				var middle := side*(1.65 + tiled*0.5)
+				_box(Vector3(-hx+0.265,1.05,middle),Vector3(0.035,1.7,tiled),3)
+				var joints := roundi(tiled/0.95)
+				for i in joints + 1:
+					_box(Vector3(-hx+0.287,1.05,middle+(float(i)/joints-0.5)*(tiled-0.05)),Vector3(0.012,1.7,0.012),4)
+				for y in [0.63,1.05,1.48]: _box(Vector3(-hx+0.287,y,middle),Vector3(0.012,0.01,tiled),4)
+				_grate(Vector3(-hx+1.4,0.012,side*(hz-2.5)),Vector2(0.35,1.7))
+			for z in _bays(1.6, 1.7):
 				var frame: Array[Dictionary] = []
 				FITTINGS._plate(frame,Vector3.ZERO,Vector2(0.69,0.58))
 				FITTINGS._part(frame,Vector3(0,0,0.025),Vector3(0.59,0.48,0.015),4,"box")
 				_append_pieces(Transform3D(Basis(Vector3.UP,PI*0.5),Vector3(-hx+0.3,1.66,z)),frame)
-			_grate(Vector3(-hx+1.4,0.012,-hz+2.5),Vector2(0.35,1.7))
-			var roll: Array[Dictionary] = []
-			FITTINGS.pipe(roll,Vector3(-0.12,0,0.1),Vector3(0.12,0,0.1),0.025)
-			FITTINGS._part(roll,Vector3(0,0,0.1),Vector3(0.18,0.15,0.15),6,"cylinder")
-			roll[-1].axis = 0
-			FITTINGS._part(roll,Vector3(0,-0.1,0.16),Vector3(0.16,0.15,0.008),6,"box")
-			_append_pieces(Transform3D(Basis.IDENTITY,Vector3(hx-1.1,0.9,-hz+1.05)),roll)
+			for z in _bays(0.9 + STALL, STALL):
+				var roll: Array[Dictionary] = []
+				FITTINGS.pipe(roll,Vector3(-0.12,0,0.1),Vector3(0.12,0,0.1),0.025)
+				FITTINGS._part(roll,Vector3(0,0,0.1),Vector3(0.18,0.15,0.15),6,"cylinder")
+				roll[-1].axis = 0
+				FITTINGS._part(roll,Vector3(0,-0.1,0.16),Vector3(0.16,0.15,0.008),6,"box")
+				_append_pieces(Transform3D(Basis.IDENTITY if z < 0 else Basis(Vector3.UP,PI),Vector3(hx-1.1,0.9,z+(-STALL if z < 0 else STALL)+(0.05 if z < 0 else -0.05))),roll)
 
 func _papers(at: Vector3, count: int) -> void:
 	for i in count:
@@ -469,13 +440,6 @@ func _bench(at: Vector3, angle: float = 0) -> void:
 	var pose := Transform3D(Basis(Vector3.UP, angle), at)
 	_append_pieces(pose, FITTINGS.bench())
 
-func _shelf(at: Vector3) -> void:
-	for x in [-0.8, 0.8]:
-		for z in [-0.35, 0.35]: _piece(at+Vector3(x, 1.0, z), Vector3(0.06, 2.0, 0.06), 2)
-	for y in [0.16, 0.8, 1.5, 1.95]: _box(at+Vector3(0, y, 0), Vector3(1.7, 0.055, 0.8), 2)
-	_box(at+Vector3(0.23, 0.35, 0), Vector3(0.6, 0.3, 0.55), 1)
-	_collider(at+Vector3(0, 1.0, 0), Vector3(1.7, 2.0, 0.8))
-
 func _box(at: Vector3, size: Vector3, material: int, solid := false) -> void:
 	_batches[material].add_box(Transform3D.IDENTITY, at, size, 0.9)
 	if solid: _collider(at, size)
@@ -484,16 +448,25 @@ func _piece(at: Vector3, size: Vector3, material: int, shape := "box", solid := 
 	_piece_local(Transform3D.IDENTITY, at, size, material, shape)
 	if solid: _collider(at, size)
 
+## Floor drains and paper stay out: nothing has to keep clear of them.
+func _fit(box: AABB) -> void:
+	if box.end.y > 0.05: fittings.append(box)
+
 func _piece_local(pose: Transform3D, at: Vector3, size: Vector3, material: int, shape := "box") -> void:
+	_fit(pose * AABB(at - size*0.5, size))
 	_batches[material].add_piece(pose, {"center": at, "size": size, "material": material, "shade": 0.92, "shape": shape, "bevel": 0.06, "steel_corrosion": 0.55, "chip_variant": int(at.x*37)})
 
 func _append_pieces(pose: Transform3D, pieces: Array[Dictionary]) -> void:
+	var bounds := AABB()
 	for piece in pieces:
+		var box := pose * Transform3D(piece.basis, piece.center) * AABB(piece.size * -0.5, piece.size)
+		bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
 		var batch: MegashelterKit.Batch = _batches[piece.material]
 		if piece.shape == "lathe": FITTINGS.add_lathe(batch, pose, piece)
 		else: batch.add_piece(pose, piece)
 		if piece.get("solid", false):
 			_collider(pose * piece.center, piece.size, pose.basis * piece.basis)
+	_fit(bounds)
 
 func _entrance_doors() -> void:
 	var assembly := Node3D.new()

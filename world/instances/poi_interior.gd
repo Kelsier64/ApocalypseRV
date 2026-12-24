@@ -8,6 +8,7 @@ const BUNKER_STAIR_ACCESS = preload("res://world/instances/bunker_stair_access.g
 const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility_placement.gd")
 const BUNKER_FINISH = preload("res://world/instances/bunker_room_finish.gd")
 const BUNKER_FURNITURE = preload("res://world/instances/bunker_room_furniture.gd")
+const MEGASHELTER_FURNITURE = preload("res://world/instances/megashelter_room_furniture.gd")
 const ContentPlacement = preload("res://world/instances/interior_content_placement.gd")
 var profile_id: StringName = &"bunker"
 var profile: InteriorProfile = PROFILE
@@ -117,6 +118,10 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			await get_tree().process_frame
 			if cancelled or Time.get_ticks_msec() - started > build_timeout_ms: return false
 	if station != null: station.wire()
+	if profile_id == &"megashelter":
+		# The stairs door is hung after the bake. Its first choice keeps clear floor until then.
+		var stairs := _stair_candidates()
+		facility_sources = MEGASHELTER_FURNITURE.furnish(layout, rooms, stairs[0] if not stairs.is_empty() else {})
 	if profile_id == &"bunker":
 		for level in mini(2, InteriorLayout.floor_count(layout)):
 			var floor_rooms := rooms.filter(func(room: PoiRoom) -> bool: return floor_at(room.global_position) == level)
@@ -149,7 +154,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	# Choose the service door against published geometry before supplies or
 	# restored actors can influence placement on a later visit.
 	if not _add_links(saved.is_empty()): return false
-	if profile_id == &"bunker":
+	if profile_id in [&"bunker", &"megashelter"]:
 		facility = BunkerFacility.new()
 		facility.name = "Facility"
 		facility.sources = facility_sources
@@ -317,7 +322,8 @@ func _add_marked_link(destination: StringName, door_path: NodePath, landing_path
 	_add_link(destination, marker.global_transform, marker.get_meta("opening"))
 	link_return_transforms[destination] = rooms[0].get_node(landing_path).global_transform
 
-func _add_stair_access() -> bool:
+## Closed sockets that could take the stairs door, in seeded order.
+func _stair_candidates() -> Array[Dictionary]:
 	var candidates: Array[Dictionary] = []
 	for i in range(1, rooms.size()):
 		for socket: PoiDoorSocket in rooms[i].get_node("DoorSockets").get_children():
@@ -326,6 +332,11 @@ func _add_stair_access() -> bool:
 			candidates.append({"room": rooms[i], "pose": pose})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("megashelter-stair-access:v1:%d" % int(layout.seed)).sha256_text().substr(0, 15).hex_to_int()
+	var order: Array[Dictionary] = []
+	while not candidates.is_empty(): order.append(candidates.pop_at(rng.randi_range(0, candidates.size() - 1)))
+	return order
+
+func _add_stair_access() -> bool:
 	var clearance := PhysicsShapeQueryParameters3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(1.4, 2.1, 1.5)
@@ -333,8 +344,7 @@ func _add_stair_access() -> bool:
 	clearance.collision_mask = 1
 	var map := navigation.get_navigation_map()
 	var space := get_world_3d().direct_space_state
-	while not candidates.is_empty():
-		var candidate: Dictionary = candidates.pop_at(rng.randi_range(0, candidates.size() - 1))
+	for candidate in _stair_candidates():
 		var room: PoiRoom = candidate.room
 		var pose: Transform3D = room.global_transform * candidate.pose
 		clearance.transform = pose * Transform3D(Basis.IDENTITY, Vector3(0, 1.1, 1.05))

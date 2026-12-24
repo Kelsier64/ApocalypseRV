@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/shelter_camp/bedroll.res" id="bedroll"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/bedroll.res" id="bedroll_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-0.93, 0, -0.4104, 1.86, 0.2167, 0.8208)
+front_clearance = 0.5
+row_spacing = 0.2
+
+[node name="bedroll" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="bedroll_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0, -0.0304)
+mesh = ExtResource("bedroll")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, -0.0304)
+shape = ExtResource("bedroll_shape")

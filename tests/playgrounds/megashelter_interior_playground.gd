@@ -117,12 +117,22 @@ func _inspect(index: int) -> void:
 	var room := manager.interior.rooms[inspect_index]
 	player.set_physics_process(false)
 	player.hide()
-	var at := room.to_global(Vector3(room.footprint.x*0.32, 1.65, room.footprint.y*0.14))
+	# Just inside the first open door, where the player gets the first look at the room.
+	var door := room.get_node("Walkway/Spawn") as Marker3D if room.has_node("Walkway/Spawn") else null
+	var pose := door.transform.rotated_local(Vector3.UP, PI) if door != null else Transform3D.IDENTITY
+	if door == null:
+		var layout := manager.interior.layout
+		for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
+			if InteriorLayout.used(layout, inspect_index, str(socket.socket_id)):
+				pose = room.socket_transform(socket)
+				break
+	var at := room.to_global(pose * Vector3(0, 1.65, 0.9))
 	preview.projection = Camera3D.PROJECTION_PERSPECTIVE
 	preview.fov = 75
 	preview.global_position = at
-	preview.look_at(room.to_global(Vector3(-room.footprint.x*0.25, 1.4, -room.footprint.y*0.25)))
+	preview.look_at(room.to_global(pose * Vector3(-1.2, 1.25, 6.0)))
 	preview.current = true
+	inspection_torch.visible = room.get_meta("megashelter_dark", false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	status.text = "SHELTER / %s / %s\nF1 walk / F4 next room / F5 carry replay / F6 next seed / F8 capture" % [room.room_id, "DARK" if room.get_meta("megashelter_dark", false) else "LIT"]
 
@@ -188,8 +198,10 @@ func _capture() -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	for index in manager.interior.rooms.size():
 		_inspect(index)
+		if "--torch" in OS.get_cmdline_user_args(): inspection_torch.show()
 		for i in 12: await get_tree().process_frame
 		get_viewport().get_texture().get_image().save_png("%s/%d-%s.png" % [dir, seed_value, manager.interior.rooms[index].room_id])
+	inspection_torch.hide()
 	_inspect_entrance()
 	for i in 12: await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png("%s/%d-reception-entrance.png" % [dir, seed_value])

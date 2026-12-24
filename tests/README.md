@@ -43,7 +43,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [moving_rv_climbing](test_moving_rv_climbing.gd) | Player and Raker climbing on a moving RV |
 | [bunker_raker_sight](test_bunker_raker_sight.gd) | Indoor target occlusion, last-seen search, reacquisition, chase range, and outdoor distance-only detection |
 | [bunker_behavior](test_bunker_behavior.gd) | Dormancy, wake sources, silent crouched footfalls, audible running, two-room patrol, apparition refuge, and the seed-42 Playground controls |
-| [bunker_placement](test_bunker_placement.gd) | Furniture support, collision, declared clearances and doorway volumes in authored bunker rooms and fixed-seed production interiors |
+| [bunker_placement](test_bunker_placement.gd) | Furniture support, collision, declared clearances and doorway volumes in authored bunker rooms and fixed-seed production interiors, including the relay stations' ground floor |
 | [bunker_hazards](test_bunker_hazards.gd) | Post-collapse routes, clearance, hazard visits, injury, warning and vent timing, water footsteps, powered revisits, flooded rooms, their parting skin, directional waves, spray landings, bubbles at fresh tears, and drowning in a pit |
 | [bunker_power](test_bunker_power.gd) | Generator interaction, starter and motor range, floor isolation, seeded lamp failures, encounter reactions, saved power, listening worlds and playground controls |
 | [bunker_facility](test_bunker_facility.gd) | Seeded facility placement, lamp tones, overhead dressing and faulty lights on reentry, ceiling headroom, dark room presentation, and visible source changes for every facility cue |

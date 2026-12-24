@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="PackedScene" path="res://assets/models/bunker_medical_cot/bunker_medical_cot.glb" id="cot"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/medical_cot_graybox.res" id="cot_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/shelter_camp/blanket_screen.res" id="screen"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/blanket_screen.res" id="screen_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-1.05, 0, -0.7712, 2.1, 1.791, 1.5424)
+front_clearance = 0.4
+row_spacing = 0.2
+loot_slots = Array[AABB]([AABB(0.4, 0.555, -0.4962, 0.45, 0.35, 0.4)])
+
+[node name="ward_bed" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="cot_0" parent="Visuals" instance=ExtResource("cot")]
+position = Vector3(0, 0, -0.2962)
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, -0.2962)
+shape = ExtResource("cot_shape")
+
+[node name="screen_1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.04, 0, 0.5038)
+rotation = Vector3(0, 0.02, 0)
+mesh = ExtResource("screen")
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.04, 0, 0.5038)
+rotation = Vector3(0, 0.02, 0)
+shape = ExtResource("screen_shape")

@@ -1,0 +1,62 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/shelter_camp/bedroll.res" id="bedroll"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/bedroll.res" id="bedroll_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/cargo_crate.res" id="crate"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/cargo_crate.res" id="crate_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/shelter_camp/luggage.res" id="luggage"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/luggage.res" id="luggage_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-1.3572, 0, -0.9655, 2.7145, 0.642, 1.931)
+front_clearance = 0.5
+row_spacing = 0.2
+loot_slots = Array[AABB]([AABB(0.6935, 0.642, -0.7855, 0.4, 0.4, 0.4)])
+
+[node name="camp_floor" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="bedroll_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.9165, 0, -0.0355)
+rotation = Vector3(0, -1.5708, 0)
+mesh = ExtResource("bedroll")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(-0.9165, 0, -0.0355)
+rotation = Vector3(0, -1.5708, 0)
+shape = ExtResource("bedroll_shape")
+
+[node name="bedroll_1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.0135, 0, 0.0145)
+rotation = Vector3(0, -1.5008, 0)
+mesh = ExtResource("bedroll")
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(0.0135, 0, 0.0145)
+rotation = Vector3(0, -1.5008, 0)
+shape = ExtResource("bedroll_shape")
+
+[node name="crate_2" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.8935, 0, -0.5855)
+rotation = Vector3(0, 0.12, 0)
+mesh = ExtResource("crate")
+
+[node name="Collision_2" type="CollisionShape3D" parent="."]
+position = Vector3(0.8935, 0, -0.5855)
+rotation = Vector3(0, 0.12, 0)
+shape = ExtResource("crate_shape")
+
+[node name="luggage_3" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.9535, 0, 0.3245)
+rotation = Vector3(0, -1.2, 0)
+mesh = ExtResource("luggage")
+
+[node name="Collision_3" type="CollisionShape3D" parent="."]
+position = Vector3(0.9535, 0, 0.3245)
+rotation = Vector3(0, -1.2, 0)
+shape = ExtResource("luggage_shape")

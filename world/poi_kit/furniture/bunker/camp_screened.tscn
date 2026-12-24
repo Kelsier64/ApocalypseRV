@@ -1,0 +1,64 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/shelter_camp/bedroll.res" id="bedroll"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/bedroll.res" id="bedroll_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_fittings/cargo_crate.res" id="crate"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/cargo_crate.res" id="crate_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/shelter_camp/blanket_screen.res" id="screen"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/blanket_screen.res" id="screen_shape"]
+[ext_resource type="ArrayMesh" path="res://assets/models/shelter_camp/luggage.res" id="luggage"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/luggage.res" id="luggage_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-1.6545, 0, -0.767, 3.309, 1.791, 1.534)
+front_clearance = 0.5
+row_spacing = 0.2
+loot_slots = Array[AABB]([AABB(-1.5178, 0.642, -0.5464, 0.4, 0.4, 0.4)])
+
+[node name="camp_screened" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="bedroll_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.0422, 0, -0.3664)
+rotation = Vector3(0, 0.03, 0)
+mesh = ExtResource("bedroll")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(0.0422, 0, -0.3664)
+rotation = Vector3(0, 0.03, 0)
+shape = ExtResource("bedroll_shape")
+
+[node name="crate_1" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-1.3178, 0, -0.3464)
+rotation = Vector3(0, -0.08, 0)
+mesh = ExtResource("crate")
+
+[node name="Collision_1" type="CollisionShape3D" parent="."]
+position = Vector3(-1.3178, 0, -0.3464)
+rotation = Vector3(0, -0.08, 0)
+shape = ExtResource("crate_shape")
+
+[node name="screen_2" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.0922, 0, 0.4736)
+rotation = Vector3(0, -0.05, 0)
+mesh = ExtResource("screen")
+
+[node name="Collision_2" type="CollisionShape3D" parent="."]
+position = Vector3(0.0922, 0, 0.4736)
+rotation = Vector3(0, -0.05, 0)
+shape = ExtResource("screen_shape")
+
+[node name="luggage_3" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(1.3622, 0, -0.1964)
+rotation = Vector3(0, 1.45, 0)
+mesh = ExtResource("luggage")
+
+[node name="Collision_3" type="CollisionShape3D" parent="."]
+position = Vector3(1.3622, 0, -0.1964)
+rotation = Vector3(0, 1.45, 0)
+shape = ExtResource("luggage_shape")

@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="ArrayMesh" path="res://assets/models/shelter_camp/blanket_screen.res" id="screen"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/blanket_screen.res" id="screen_shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 1
+bounds = AABB(-0.878, 0, -0.25, 1.756, 1.791, 0.5)
+front_clearance = 0.3
+row_spacing = 0.1
+
+[node name="blanket_screen" type="StaticBody3D"]
+metadata/placement = SubResource("placement")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="screen_0" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0, 0)
+mesh = ExtResource("screen")
+
+[node name="Collision_0" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0, 0)
+shape = ExtResource("screen_shape")

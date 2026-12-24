@@ -60,8 +60,11 @@ static func room_geometry(room: PoiRoom) -> RoomGeometry:
 		var bounds := _room_pose(room, shape) * AABB(-size * 0.5, size)
 		geometry.walls.append(bounds)
 		geometry.obstacles.append(bounds)
+	# Rooms that batch their shell into room-sized meshes list their fittings themselves.
+	var batched := "fittings" in room
+	if batched: geometry.obstacles.append_array(room.get("fittings"))
 	for child in room.get_node("Visuals").get_children():
-		if child is MeshInstance3D and child.mesh != null and not child.is_queued_for_deletion():
+		if not batched and child is MeshInstance3D and child.mesh != null and not child.is_queued_for_deletion():
 			var bounds: AABB = _room_pose(room, child) * child.get_aabb()
 			# Floor markings and flat decals do not obstruct furniture or its approach.
 			if bounds.end.y > geometry.floor_y + 0.02: geometry.obstacles.append(bounds)
