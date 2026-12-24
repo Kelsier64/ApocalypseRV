@@ -83,9 +83,13 @@ func _attack(clip: String, duration: float) -> void:
 		if clip.ends_with("_bite") or clip.ends_with("_release"):
 			# Authored at gameplay speed; the lunge and the rip must not be softened.
 			blend = .05
+		elif clip.ends_with("_miss"):
+			blend = .06
 		elif clip.ends_with("_reach"):
 			speed = .6 / duration
-			blend = .10 if duration < actor.grab.REACH_DURATION else .06
+			# The player fades in clip time; keep the fade out of the stride a
+			# fixed share of the reach however fast the clip runs.
+			blend = duration * .4 * speed
 	play(clip, speed, true, blend)
 
 func _alert() -> void:
@@ -102,8 +106,10 @@ func _death() -> void:
 
 func _process(delta: float) -> void:
 	if actor.is_dead or (actor.ragdoll != null and actor.ragdoll.is_busy()): return
-	if is_instance_valid(actor.grab) and actor.grab.busy(): return
+	# The lock also runs down during a grab, or its last pose would freeze for a
+	# second time once the grab is over.
 	locked = maxf(0, locked-delta)
+	if is_instance_valid(actor.grab) and actor.grab.busy(): return
 	var climbing := actor.locomotion_state == Monster.LocomotionState.CLIMBING
 	var floor_now := actor.is_on_floor()
 	if not floor_now and not climbing: airborne_time += delta

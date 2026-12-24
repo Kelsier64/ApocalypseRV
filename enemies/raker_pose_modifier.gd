@@ -23,9 +23,28 @@ const ARM_THRASH_TURN := 28.0
 var head_latched := false
 var latched_bite := Vector3.ZERO
 var latched_facing := Vector3.FORWARD
+# The reaching hands swing wide, then slam shut from both sides at contact.
+const REACH_COCK := .15 # Share of the reach spent opening the arms.
+const REACH_SWING := Vector3(1.5, .35, 0.0) # Outward and up, fading to contact.
+const MISS_SNAP_SECONDS := .13 # The head follows the dive, then whips round.
+const WHIP_SPEED := PI * 3.5
+# Distance of the mouth from the victim's eyes in a standing grab, in metres: the
+# pounce drives it in, it gnashes up close, then draws back for the bite. The
+# hands clasp the skull behind the eyes, so they frame the face.
+const POUNCE_GAP := .62
+const FACE_GAP := .33
+const WINDUP_GAP := .46
+const FACE_RISE := .05
+const CLASP := .15
+var face_hold := 0.0
+var face_gap := POUNCE_GAP
+var last_eye := Vector3.ZERO # Actor-local.
+var last_grip: Dictionary = {} # side -> actor-local wrist target
+var last_grip_weight := 0.0
+var let_go := 0.0
 const RIP_PULL := Vector3(.10, .05, .16) # Actor-local: aside, up and back.
 
-func step_angles(direction: Vector3, delta: float, tracking: bool = true, crouched: bool = false, down_limit: float = 25.0) -> void:
+func step_angles(direction: Vector3, delta: float, tracking: bool = true, crouched: bool = false, down_limit: float = 25.0, turn_speed: float = PI) -> void:
 	var target_yaw := 0.0
 	var target_pitch := 0.0
 	if tracking and direction.length_squared() > .0001:
@@ -37,7 +56,7 @@ func step_angles(direction: Vector3, delta: float, tracking: bool = true, crouch
 		target_yaw = clampf(raw, -PI / 2, PI / 2)
 		target_pitch = clampf(atan2(direction.y, Vector2(direction.x, direction.z).length()), deg_to_rad(-down_limit), deg_to_rad(40 if crouched else 30))
 	else: rear_side = 0
-	var next := Vector2(yaw, pitch).move_toward(Vector2(target_yaw, target_pitch), PI * delta)
+	var next := Vector2(yaw, pitch).move_toward(Vector2(target_yaw, target_pitch), turn_speed * delta)
 	yaw = next.x
 	pitch = clampf(next.y, deg_to_rad(-down_limit), deg_to_rad(40 if crouched else 30))
 
@@ -56,6 +75,8 @@ func _process_modification_with_delta(delta: float) -> void:
 			var pull := sk.global_basis.inverse() * actor.global_basis * RIP_PULL
 			_position_mouth(sk, mouth_position(sk).lerp(bite_mouth + pull, rip), face_direction(sk))
 			tracking_weight = 0.0
+			last_grip.clear()
+			face_hold = 0.0
 			_cache_contacts(sk)
 			return
 	var target: Node3D = actor.target_player
@@ -72,7 +93,10 @@ func _process_modification_with_delta(delta: float) -> void:
 		direction = _standing_gaze_direction(sk, view)
 	# Reach/hold keep the authored back posture; bite contact is solved below.
 	# The neck looks down to a nearby player; locomotion retains its old cap.
-	step_angles(direction, delta, tracking, actor.crouched, 70.0 if standing_grab else 25.0)
+	# A missed dive bites the air ahead before the face snaps back to the player.
+	var missed: bool = actor.grab.phase == actor.grab.Phase.MISS
+	var diving: bool = missed and actor.grab.elapsed < MISS_SNAP_SECONDS
+	step_angles(direction, delta, tracking and not diving, actor.crouched, 70.0 if standing_grab else 25.0, WHIP_SPEED if missed else PI)
 	# The rip and the escape stagger throw the head on their own; the face
 	# finds the target again as those clips settle.
 	var authored_head: bool = actor.grab.phase in [actor.grab.Phase.RELEASE, actor.grab.Phase.ESCAPE] and actor.grab.elapsed < actor.grab.DURATIONS[actor.grab.phase] - .22
@@ -80,13 +104,24 @@ func _process_modification_with_delta(delta: float) -> void:
 	var biting: bool = is_instance_valid(actor.grab) and actor.grab.phase == actor.grab.Phase.BITE
 	var desired := actor.global_basis * Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 	_align_face(sk, desired, tracking_weight)
+	_hold_face(sk, delta)
 	if biting and is_instance_valid(actor.grab.victim):
 		_solve_bite(sk)
 	if is_instance_valid(actor.grab) and is_instance_valid(actor.grab.victim):
 		var weight := 1.0
-		if actor.grab.phase == actor.grab.Phase.REACH: weight = smoothstep(0, actor.grab.reach_duration, actor.grab.elapsed)
+		var reaching: bool = actor.grab.phase == actor.grab.Phase.REACH
+		var swing := Vector3.ZERO
+		var anchor := Vector3.ZERO
+		if reaching:
+			var u := clampf(actor.grab.elapsed / actor.grab.reach_duration, 0.0, 1.0)
+			weight = pow(clampf((u - REACH_COCK) / (1.0 - REACH_COCK), 0.0, 1.0), 1.6)
+			swing = REACH_SWING * (1.0 - weight)
+			anchor = actor.grab.update_reach_anchor()
 		for side in [-1, 1]:
 			var grip: Vector3 = actor.grab.victim.grab_contact_position(side, actor)
+			if reaching:
+				grip = actor.grab.head_grip(anchor, actor.global_basis, side) + actor.global_basis * Vector3(swing.x * side, swing.y, 0.0)
+			if not actor.crouched: grip -= actor.global_basis.z * CLASP
 			var victim_grab: Node = actor.grab.victim.grab_control
 			var arm_weight: float = victim_grab.arm_grip_weight if actor.grab.victim.is_grabbed() else 0.0
 			if arm_weight > 0.0:
@@ -95,6 +130,11 @@ func _process_modification_with_delta(delta: float) -> void:
 				var at := target_sk.global_transform * target_sk.get_bone_global_pose(bone).origin
 				grip = grip.lerp(at, arm_weight)
 			_solve_arm(sk, side, grip, weight)
+			last_grip[side] = actor.to_local(grip)
+		last_grip_weight = weight
+		let_go = 0.0
+	elif not last_grip.is_empty():
+		_let_go(sk, delta)
 	if biting and is_instance_valid(actor.grab.victim):
 		bite_pose.clear()
 		for bone in sk.get_bone_count(): bite_pose.append(sk.get_bone_pose(bone))
@@ -103,6 +143,48 @@ func _process_modification_with_delta(delta: float) -> void:
 		bite_pose.clear()
 	if not biting: head_latched = false
 	_cache_contacts(sk)
+
+func _hold_face(sk: Skeleton3D, delta: float) -> void:
+	# The clip carries the body; the spine then brings the mouth to the same
+	# place in the victim's view at any catching distance.
+	var grab: Node = actor.grab
+	if is_instance_valid(grab.victim) and not actor.crouched and not is_instance_valid(grab.victim.seated_in):
+		if grab.phase == grab.Phase.REACH:
+			last_eye = actor.to_local(grab.update_reach_anchor())
+			var u: float = grab.elapsed / grab.reach_duration
+			face_hold = smoothstep(0.0, .5, u)
+			face_gap = lerpf(POUNCE_GAP, FACE_GAP, smoothstep(.4, 1.0, u))
+		else:
+			face_gap = lerpf(FACE_GAP, WINDUP_GAP, smoothstep(.70, .96, grab.elapsed)) if grab.phase == grab.Phase.HOLD else WINDUP_GAP
+			last_eye = actor.to_local(grab.victim.grab_contact_origin())
+			face_hold = 1.0
+	else:
+		face_hold = move_toward(face_hold, 0.0, delta / .14)
+	if face_hold <= 0.0: return
+	var back := -last_eye.slide(Vector3.UP).normalized()
+	var goal := sk.to_local(actor.to_global(last_eye + back * face_gap + Vector3.UP * FACE_RISE))
+	_position_mouth(sk, mouth_position(sk).lerp(goal, face_hold), face_direction(sk))
+
+func _let_go(sk: Skeleton3D, delta: float) -> void:
+	# Ease the hands out of their last grip instead of dropping them in one frame.
+	let_go += delta
+	var hold := 0.0
+	var fade := .16
+	var drift := Vector3.ZERO # Outward, up and back.
+	match actor.grab.phase:
+		actor.grab.Phase.MISS:
+			# Both hands clap shut where the head was and are carried on by the dive.
+			hold = .07
+			fade = .20
+			drift = Vector3(-.12, -.30, -.45) * smoothstep(0.0, .09, let_go)
+		actor.grab.Phase.ESCAPE:
+			drift = Vector3(.40, .10, .12) * smoothstep(0.0, .10, let_go)
+	var weight := last_grip_weight * (1.0 - smoothstep(hold, hold + fade, let_go))
+	if weight <= 0.0 or actor.is_dead:
+		last_grip.clear()
+		return
+	for side: int in last_grip:
+		_solve_arm(sk, side, actor.to_global(last_grip[side] + Vector3(drift.x * side, drift.y, drift.z)), weight)
 
 func _cache_contacts(sk: Skeleton3D) -> void:
 	for name in ["head", "upper_arm_L", "upper_arm_R", "hand_L", "hand_R"]:
@@ -278,8 +360,13 @@ func _solve_arm(sk: Skeleton3D, side: int, contact: Vector3, weight: float) -> v
 	var along := (length_a * length_a - length_b * length_b + distance * distance) / (2 * distance)
 	var height := sqrt(maxf(0, length_a * length_a - along * along))
 	var up := is_instance_valid(actor.grab.victim) and is_instance_valid(actor.grab.victim.seated_in)
-	var down := sk.global_basis.inverse() * ((Vector3.UP if up else Vector3.DOWN) + actor.global_basis.x * float(side) * (.75 if up else .25))
+	var down := sk.global_basis.inverse() * ((Vector3.UP if up else Vector3.DOWN * .5) + actor.global_basis.x * float(side) * (.75 if up else .9))
 	var bend := down.slide(direction).normalized()
+	if not up:
+		# Swing the elbow out of the clip pose together with the hand.
+		var relaxed := (elbow - shoulder).slide(direction).normalized()
+		var eased := relaxed.lerp(bend, smoothstep(0.0, .4, weight))
+		if eased.length_squared() > .01: bend = eased.normalized()
 	var elbow_target := shoulder + direction * along + bend * height
 	if up:
 		var model_scale := sk.global_basis.get_scale().x

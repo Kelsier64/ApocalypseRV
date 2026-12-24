@@ -32,6 +32,13 @@ const THRASH_CYCLES := 3.0
 const HOLD_TUGS := [.06, .27, .48]
 const HOLD_TUG_ATTACK := .06
 const HOLD_TUG_RELEASE := .14
+const GRAB_RANGE := 1.25
+const CROUCHED_GRAB_RANGE := 1.65
+const GRAB_CONE := deg_to_rad(65)
+const SNATCH_CONE := deg_to_rad(40) # How far aside the hands follow a dodge.
+## Where the reaching hands close, relative to the Raker. It stops at the edge
+## of what a grab can catch, so a dodged reach snatches the air beside the player.
+var reach_anchor := Vector3.INF
 var clamped := false
 var resolving := false
 const DURATIONS := {Phase.REACH: REACH_DURATION, Phase.HOLD: GrabRules.HOLD_DURATION, Phase.BITE: BITE_DURATION, Phase.RELEASE: .6, Phase.ESCAPE: 1.0, Phase.MISS: .45}
@@ -47,6 +54,7 @@ func busy() -> bool:
 func start(target: CharacterBody3D) -> bool:
 	if busy() or not target.can_be_grabbed(): return false
 	victim = target
+	reach_anchor = Vector3.INF
 	bite_part = &""
 	outcome = 0
 	resolved = false
@@ -77,6 +85,19 @@ func _change(next: Phase) -> void:
 	if next == Phase.NONE: bite_part = &""
 	if next != Phase.NONE:
 		actor.attack_started.emit("grab_" + variant + "_" + CLIPS[next], reach_duration if next == Phase.REACH else DURATIONS[next])
+
+func update_reach_anchor() -> Vector3:
+	var at := actor.to_local(victim.grab_contact_origin())
+	var flat := Vector2(at.x, -at.z)
+	var angle := atan2(flat.x, flat.y)
+	var reach := CROUCHED_GRAB_RANGE if actor.crouched else GRAB_RANGE
+	if absf(angle) <= PI * .5 or not reach_anchor.is_finite():
+		# A catchable player is followed exactly; the cone narrows as they get away.
+		var cone := lerpf(GRAB_CONE, SNATCH_CONE, smoothstep(reach, reach * 1.6, flat.length()))
+		angle = clampf(angle, -cone, cone)
+		flat = Vector2(sin(angle), cos(angle)) * minf(flat.length(), reach)
+		reach_anchor = Vector3(flat.x, at.y, -flat.y)
+	return actor.to_global(reach_anchor)
 
 static func tear_progress(seconds: float) -> float:
 	return clampf((seconds - BITE_CONTACT) / BITE_TEAR, 0.0, 1.0)
@@ -222,10 +243,10 @@ func _contact_possible(victim: CharacterBody3D, captured: bool) -> bool:
 			contact_failure = "seat_lost"
 			return false
 	var offset := (victim.global_position - actor.global_position).slide(Vector3.UP)
-	if offset.length() > (1.65 if actor.crouched else 1.25):
+	if offset.length() > (CROUCHED_GRAB_RANGE if actor.crouched else GRAB_RANGE):
 		contact_failure = "distance"
 		return false
-	if offset.length() > .1 and (-actor.global_basis.z).dot(offset.normalized()) < cos(deg_to_rad(65)):
+	if offset.length() > .1 and (-actor.global_basis.z).dot(offset.normalized()) < cos(GRAB_CONE):
 		contact_failure = "facing"
 		return false
 	return reach_clear_from(actor.global_position, actor.global_basis, victim)

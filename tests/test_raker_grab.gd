@@ -100,6 +100,41 @@ func check_grab_clips(animation: AnimationPlayer) -> void:
 		check(hold_track >= 0 and absf(closed.angle_to(hold.rotation_track_interpolate(hold_track, GrabRules.HOLD_DURATION)) - wound_up) < deg_to_rad(3), "Hold winds the jaw up into the bite (%s)" % variant)
 		check(wound_up > clamp + deg_to_rad(15) and clamp > deg_to_rad(4), "Jaw snaps from gaping to clamped on flesh at contact (%s)" % variant)
 
+func check_grab_transitions(animation: AnimationPlayer) -> void:
+	const STEP := 1.0 / 60.0
+	var visual := actor.get_node("BodyMesh")
+	# The clip lock is spent during the grab, not served again after it.
+	for phase in [Grab.Phase.MISS, Grab.Phase.RELEASE, Grab.Phase.ESCAPE]:
+		reset()
+		actor.grab._change(phase)
+		for _frame in ceili(Grab.DURATIONS[phase] / STEP) + 1: visual._process(STEP)
+		check(is_zero_approx(visual.locked), "%s leaves no frozen pose behind" % Grab.Phase.keys()[phase])
+	# Dodged hands stop at the edge of the catch and carry on into the miss.
+	reset()
+	actor.grab.start(player)
+	var caught: Vector3 = actor.grab.update_reach_anchor()
+	check(caught.is_equal_approx(player.grab_contact_origin()), "Hands aim straight at a player who can be caught")
+	var hand := Vector3.INF
+	var largest_reach_step := 0.0
+	var miss_step := -1.0
+	while actor.grab.phase in [Grab.Phase.REACH, Grab.Phase.MISS] and miss_step < 0.0:
+		player.position.x += 5.0 * STEP
+		var was_reaching: bool = actor.grab.phase == Grab.Phase.REACH
+		actor.grab.tick(STEP)
+		animation.advance(STEP)
+		await process_frame
+		await process_frame
+		var now: Vector3 = actor.to_local(visual.bone_world_position("hand_R"))
+		if hand.is_finite():
+			if actor.grab.phase == Grab.Phase.REACH: largest_reach_step = maxf(largest_reach_step, now.distance_to(hand))
+			elif was_reaching: miss_step = now.distance_to(hand)
+		hand = now
+	check(actor.grab.phase == Grab.Phase.MISS, "The dodge makes the reach miss")
+	check(actor.grab.reach_anchor.slide(Vector3.UP).length() <= Grab.GRAB_RANGE + .001, "Dodged hands do not chase past the catching range")
+	check(miss_step >= 0.0 and miss_step <= largest_reach_step, "Hands flow from the reach into the miss (%.3f m against %.3f m)" % [miss_step, largest_reach_step])
+	reset()
+	animation.play("game/idle", 0.0)
+
 func check_alert(animation: AnimationPlayer) -> void:
 	const STEP := 1.0 / 60.0
 	var clip := animation.get_animation("game/alert")
@@ -479,6 +514,7 @@ func run() -> void:
 	actor.grab.tick(.6)
 	check(actor.grab.phase==Grab.Phase.MISS and not player.is_grabbed(),"Windup rechecks range")
 	check_grab_clips(animation)
+	await check_grab_transitions(animation)
 	await check_alert(animation)
 	await check_foot_pursuit(animation)
 	await check_sounds(animation)

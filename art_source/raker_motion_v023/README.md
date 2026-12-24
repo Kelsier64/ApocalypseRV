@@ -31,14 +31,14 @@ The mouth and teeth use the original material slots (`Raker018_OralCavity`/`Rake
 
 | Segments | Seconds | Content |
 | --- | ---: | --- |
-| reach | 0.6 | Lowering and leaning forward, slightly open mouth. Execution period accelerates based on reaching out time |
+| reach | 0.6 | Lowering and leaning forward, slightly open mouth. Standing, it dives into a low split-legged crouch with the mouth wide open. Execution period accelerates based on reaching out time |
 | hold | 1.0 | Both feet stable, three backward sits, shoulder pulls, repeated lower jaw bites. Last about 0.3 seconds of backward lean and maximum mouth opening |
 | bite | 0.667 | Forward lunge, bite, then three gradually intensified pulls: body leans back, shoulder pulls, tight bite. Head twist calculated during execution period |
 | release | 0.6 | Pulling away, head shake, two swallows, returning to standby pose |
 | escape | 1.0 | Backward lean, right foot step back, mouth open scream, then stabilize |
-| miss | 0.45 | Forward lunge, empty bite, then stabilize |
+| miss | 0.45 | Forward lunge, empty bite, then stabilize. Standing, the dive carries past the target and the rear foot stamps through to catch the weight |
 
-Three poses `stand`/`low`/`seat` share the same set of curves. Crouch pose amplitude is 0.6 times, and does not rise or lean back much.
+Three poses `stand`/`low`/`seat` share the same set of curves. Crouch pose amplitude is 0.6 times, and does not rise or lean back much. Only `stand` adds the pounce (`b` in the script): a drop of about 0.2 m and split feet from reach through bite, brought back together in release, escape and miss.
 
 Constants `BITE_CONTACT`, `BITE_TEAR`, `THRASH_CYCLES`, `HOLD_TUGS`, `HOLD_TUG_ATTACK`, `HOLD_TUG_RELEASE` and [raker_grab.gd](../../enemies/raker_grab.gd) must be consistent, `hold_tug`/`yank`/`thrash` also correspond to their same-named functions: execution period drags the victim and twists the head, segments only apply backward force on the same set of beats, and the pelvis does not swing left or right. `test_raker_grab.gd` checks that the segment length covers all phases, and that the lower jaw opens during charging and closes tightly during biting.
 

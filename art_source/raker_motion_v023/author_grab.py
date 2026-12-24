@@ -89,49 +89,79 @@ def thrash(t):
 
 # --- stances -----------------------------------------------------------------
 # fwd/drop/sway in metres (toward the victim, down, to the Raker's left);
-# lean/twist/roll/shrug/jaw/head_* in degrees; step = {side: (back, lift)}.
+# lean/twist/roll/shrug/jaw/head_* in degrees; step = {side: (back, lift, heel)}
+# with the heel pitch in degrees. b is 1 for the standing attack, which stays in
+# a low split-legged crouch from the pounce to the recovery, and 0 for the
+# crouched and seat variants, which work under a ceiling.
 
-def reach(t, u):
+FRONT, REAR, REAR_HEEL = -0.20, 0.24, 24.0   # planted feet of the pounce
+BALL = Vector((0.0, -0.166, -0.083))         # ball of the foot from the ankle
+
+
+def split(b, front=1.0, rear=1.0, front_lift=0.0, rear_lift=0.0):
+    return {'L': (FRONT * b * front, front_lift * b, 0.0),
+            'R': (REAR * b * rear, rear_lift * b, REAR_HEEL * b * max(0.0, min(1.0, rear)))}
+
+
+def hop(a, b, x):
+    return math.sin(math.pi * max(0.0, min(1.0, (x - a) / (b - a))))
+
+
+def reach(t, u, b):
+    # Dive under the victim's eye line first, then drive the open mouth in.
     swell = math.sin(math.pi * u)
-    return {'fwd': 0.05 * ease(u), 'drop': 0.035 * swell, 'lean': 3.0 * ease(u) + 4.0 * swell,
-            'twist': 4.0 * swell, 'jaw': 4.0 * ease(u)}
+    dive = ramp(0.0, 0.40, u)
+    drive = ramp(0.35, 1.0, u)
+    return {'fwd': 0.05 * ease(u) + b * (0.02 * dive + 0.08 * drive),
+            'drop': 0.035 * swell + b * (0.26 * dive - 0.04 * drive),
+            'lean': 3.0 * ease(u) + 4.0 * swell + b * (20.0 * dive - 6.0 * drive),
+            'shrug': b * 14.0 * dive,
+            'twist': 4.0 * swell, 'jaw': 4.0 * ease(u) + b * 30.0 * ramp(0.25, 0.80, u),
+            'step': split(b, front=ramp(0.0, 0.5, u), front_lift=0.07 * hop(0.0, 0.5, u))}
 
 
-def hold(t, u):
+def hold(t, u, b):
     struggle = 1.0 - ramp(0.66, 0.80, t)
     windup = ramp(0.70, 0.96, t)
     chomp = (t * 2.6) % 1.0
     gnash = 24.0 * (ease(chomp / 0.72) if chomp < 0.72 else 1.0 - ease((chomp - 0.72) / 0.28))
     # Planted and square to the victim: each heave sinks the hips back and
     # hunches the shoulders while the arms haul the head in.
+    # The pounce lands with its mouth open and the teeth snap in the face.
     tug = hold_tug(t) * struggle
-    return {'fwd': lerp(0.05 - 0.04 * tug, -0.03, windup),
-            'drop': lerp(0.015 * tug, -0.015, windup),
-            'lean': lerp(3.0 - 7.0 * tug, -7.0, windup),
-            'shrug': lerp(2.0 + 6.0 * tug, 5.0, windup),
-            'jaw': lerp(4.0 + gnash * struggle, 38.0, windup)}
+    caught = ramp(0.0, 0.16, t)
+    return {'fwd': lerp(0.05 - 0.04 * tug, -0.03, windup) + b * lerp(0.10, 0.04, caught),
+            'drop': lerp(0.015 * tug, -0.015, windup) + b * lerp(0.22, 0.16, windup),
+            'lean': lerp(3.0 - 7.0 * tug, -7.0, windup) + b * lerp(14.0, 9.0, caught),
+            'shrug': lerp(2.0 * (1.0 - b) + 6.0 * tug, 5.0, windup) + b * lerp(14.0, 8.0, caught),
+            'jaw': lerp(4.0 + max(gnash * struggle, b * 30.0 * (1.0 - ramp(0.02, 0.10, t))), 38.0, windup),
+            'step': split(b)}
 
 
-def bite(t, u):
+def bite(t, u, b):
     lunge = ramp(0.02, BITE_CONTACT, t)
     tear = tear_progress(t)
     heave = yank(t)
     # Feet planted and hips square: every wrench sits the body back against
     # the clamped flesh. The head roll itself is solved at runtime.
-    return {'fwd': lerp(-0.03, 0.12, lunge) - 0.04 * ease(tear) - 0.04 * heave,
-            'drop': lerp(-0.015, 0.05, lunge) + 0.015 * heave,
-            'lean': lerp(-7.0, 10.0, lunge) - 4.0 * ease(tear) - 6.0 * heave,
-            'shrug': lerp(5.0, 0.0, lunge) + 6.0 * heave,
+    return {'fwd': lerp(-0.03, 0.12, lunge) - 0.04 * ease(tear) - 0.04 * heave + b * 0.04,
+            'drop': lerp(-0.015, 0.05, lunge) + 0.015 * heave + b * 0.16,
+            'lean': lerp(-7.0, 10.0, lunge) - 4.0 * ease(tear) - 6.0 * heave + b * 9.0,
+            'shrug': lerp(5.0, 0.0, lunge) + 6.0 * heave + b * 8.0, 'step': split(b),
             'jaw': keys(t, [(0.0, 38.0), (0.085, 38.0), (BITE_CONTACT, 12.0)]) - 3.0 * heave}
 
 
-def release(t, u):
+def release(t, u, b):
     rip = ramp(0.0, 0.12, t)
     settle = ramp(0.30, 0.60, t)
     swing = math.sin(math.pi * min(1.0, t / 0.30))
-    return {'fwd': lerp(lerp(0.04, -0.07, rip), 0.0, settle),
-            'drop': lerp(lerp(0.03, -0.02, rip), 0.0, settle),
-            'lean': lerp(lerp(4.0, -12.0, rip), 0.0, settle),
+    low = b * (1.0 - settle)
+    return {'fwd': lerp(lerp(0.04, -0.07, rip), 0.0, settle) + 0.04 * low,
+            'drop': lerp(lerp(0.03, -0.02, rip), 0.0, settle) + 0.16 * low,
+            'lean': lerp(lerp(4.0, -12.0, rip), 0.0, settle) + 9.0 * low,
+            'shrug': 8.0 * low,
+            'step': split(b, 1.0 - ramp(0.38, 0.58, t), 1.0 - ramp(0.22, 0.42, t),
+                          0.04 * hop(0.38, 0.58, t), 0.05 * hop(0.22, 0.42, t)),
             'twist': 14.0 * swing,
             'roll': -8.0 * swing,
             'head_pitch': 24.0 * rip * (1.0 - settle),
@@ -140,30 +170,47 @@ def release(t, u):
             'jaw': keys(t, [(0.0, 12.0), (0.10, 17.0), (0.22, 5.0), (0.32, 13.0), (0.42, 3.0), (0.52, 0.0)])}
 
 
-def escape(t, u):
+def escape(t, u, b):
     hit = ramp(0.0, 0.10, t)
     recover = ramp(0.45, 0.95, t)
     reel = hit * (1.0 - recover)
-    return {'fwd': lerp(lerp(0.05, -0.11, hit), 0.0, recover),
-            'drop': 0.04 * math.sin(math.pi * ramp(0.05, 0.70, t)),
+    low = b * (1.0 - ramp(0.0, 0.22, t))
+    home = 1.0 - ramp(0.14, 0.40, t)
+    stagger = ramp(0.08, 0.30, t) - ramp(0.62, 0.86, t)
+    return {'fwd': lerp(lerp(0.05, -0.11, hit), 0.0, recover) + 0.04 * low,
+            'drop': 0.04 * math.sin(math.pi * ramp(0.05, 0.70, t)) + 0.22 * low,
             'sway': 0.04 * wave(1.2, t, 0.5) * reel,
-            'lean': lerp(lerp(3.0, -15.0, hit), 0.0, recover),
+            'lean': lerp(lerp(3.0, -15.0, hit), 0.0, recover) + 9.0 * low,
             'twist': -10.0 * wave(1.2, t) * reel,
             'roll': 5.0 * wave(1.2, t, 0.9) * reel,
-            'shrug': 6.0 * reel,
+            'shrug': 6.0 * reel + 8.0 * low,
             'head_pitch': 28.0 * ramp(0.0, 0.12, t) * (1.0 - ramp(0.30, 0.60, t)),
             'head_yaw': 10.0 * wave(3.0, t) * ramp(0.50, 0.60, t) * (1.0 - ramp(0.85, 1.0, t)),
             'jaw': keys(t, [(0.0, 6.0), (0.10, 32.0), (0.38, 26.0), (0.62, 4.0), (0.80, 0.0)]),
-            'step': {'R': (0.14 * (ramp(0.08, 0.30, t) - ramp(0.62, 0.86, t)),
-                           0.05 * (math.sin(math.pi * ramp(0.08, 0.30, t)) + math.sin(math.pi * ramp(0.62, 0.86, t))))}}
+            'step': {'L': (FRONT * b * home, 0.05 * b * hop(0.14, 0.40, t), 0.0),
+                     'R': (0.14 * stagger + b * REAR * (1.0 - ramp(0.08, 0.30, t)),
+                           0.05 * (math.sin(math.pi * ramp(0.08, 0.30, t)) + math.sin(math.pi * ramp(0.62, 0.86, t))),
+                           REAR_HEEL * b * (1.0 - ramp(0.08, 0.30, t)))}}
 
 
-def miss(t, u):
-    over = math.sin(math.pi * ramp(0.0, 0.75, u))
+def miss(t, u, b):
+    # Standing, the dive carries past the empty spot: the teeth slam on air, the
+    # rear foot stamps through to catch the weight and it stays low to go again.
+    over = math.sin(math.pi * ramp(0.0, 0.75, u)) * (1.0 - 0.6 * b)
     back = 1.0 - ramp(0.60, 1.0, u)
-    return {'fwd': 0.05 * back + 0.10 * over, 'drop': 0.06 * over, 'lean': 3.0 * back + 13.0 * over,
+    go = ramp(0.0, 0.36, u)
+    gather = ramp(0.55, 1.0, u)
+    stamp = ramp(0.10, 0.46, u)
+    return {'fwd': 0.05 * back + 0.10 * over + b * lerp(lerp(0.10, 0.28, go), 0.03, gather),
+            'drop': 0.06 * over + b * lerp(lerp(0.22, 0.27, go), 0.10, gather),
+            'lean': 3.0 * back + 13.0 * over + b * lerp(lerp(14.0, 28.0, go), 12.0, gather),
+            'shrug': b * lerp(14.0, 4.0, gather),
             'twist': 6.0 * over,
-            'jaw': keys(u, [(0.0, 4.0), (0.16, 30.0), (0.27, 30.0), (0.34, 0.0)])}
+            'jaw': lerp(keys(u, [(0.0, 4.0), (0.16, 30.0), (0.27, 30.0), (0.34, 0.0)]),
+                        keys(u, [(0.0, 34.0), (0.14, 38.0), (0.24, 0.0), (0.55, 0.0), (0.85, 14.0)]), b),
+            'step': {'L': (FRONT * b * (1.0 - gather), 0.05 * b * hop(0.55, 1.0, u), 0.0),
+                     'R': (b * lerp(REAR, -0.30, stamp), 0.10 * b * hop(0.10, 0.46, u),
+                           REAR_HEEL * b * (1.0 - stamp))}}
 
 
 STANCES = {'reach': reach, 'hold': hold, 'bite': bite, 'release': release, 'escape': escape, 'miss': miss}
@@ -289,12 +336,23 @@ def author(scene, rig, report):
             for f in range(frames + 1):
                 restore(base[f])
                 feet = {side: pb['foot_' + side].matrix.copy() for side, _ in LEGS}
-                stance = STANCES[part](f / FPS, f / frames)
+                toes = {side: pb['toe_' + side].matrix.to_quaternion() for side, _ in LEGS}
+                stance = STANCES[part](f / FPS, f / frames, float(variant == 'stand'))
                 apply(stance, k)
                 for side, sign in LEGS:
-                    back, lift = stance.get('step', {}).get(side, (0.0, 0.0))
-                    feet[side].translation += Vector((0.0, back * k, lift * k))
+                    back, lift, heel = stance.get('step', {}).get(side, (0.0, 0.0, 0.0))
+                    ankle = feet[side].translation + Vector((0.0, back * k, lift * k))
+                    if heel > 0.0:
+                        tilt = Quaternion(X, math.radians(heel))
+                        feet[side] = tilt.to_matrix().to_4x4() @ Matrix.Translation(-feet[side].translation) @ feet[side]
+                        ankle += BALL - tilt @ BALL
+                    feet[side].translation = ankle
                     ankle_error = max(ankle_error, solve_leg(side, sign, feet[side]))
+                    if heel > 0.0:
+                        # The toes stay flat under a raised heel.
+                        toe = pb['toe_' + side].matrix.translation.copy()
+                        pb['toe_' + side].matrix = Matrix.Translation(toe) @ toes[side].to_matrix().to_4x4()
+                        bpy.context.view_layer.update()
                 output.append({n: pb[n].matrix_basis.copy() for n in deform})
             action = source.copy()
             action.name = 'raker_v023_' + name
