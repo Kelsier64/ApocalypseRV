@@ -10,7 +10,7 @@ const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
 const Stairs := preload("res://world/instances/bunker_stair_variation.gd")
 const StairFixture := preload("res://tests/support/bunker_stair_fixture.gd")
 const SEEDS := [1, 42, 44]
-const MAX_STAIR_SEED := 40
+const STAIR_SEEDS := 12
 const STATION := "station"
 const ANKLE_HEIGHT := 0.10
 const CONTACT := 0.025
@@ -162,15 +162,12 @@ func _audit_furniture_seeds(scene: PackedScene) -> void:
 		_error("%s did not produce repeatable seed-dependent furniture" % scene.resource_path)
 
 
-## Build one stair layout with every kind of space below it, then the first again.
+## Build one stair layout for a run of seeds, then the first again.
 func _audit_stairs(layout: String) -> void:
 	var seeds: Array[int] = []
 	var kinds := {}
-	for seed in range(1, MAX_STAIR_SEED):
-		var saved := StairFixture.saved(seed, layout)
-		var kind := Stairs.under(seed, str(saved.layout.rooms[1].id))
-		if kinds.has(kind): continue
-		kinds[kind] = true
+	for seed in range(1, STAIR_SEEDS + 1):
+		kinds[Stairs.under(seed, str(StairFixture.saved(seed, layout).layout.rooms[1].id))] = true
 		seeds.append(seed)
 	if kinds.size() != Stairs.Under.size(): _error("%s seeds miss a kind of space below the stairs" % layout)
 	var looks: Array[String] = []
@@ -220,7 +217,9 @@ func _audit_flights(bunker: PoiInterior, room: PoiRoom, label: String) -> void:
 			var step := path[i] - path[i - 1]
 			if absf(step.y) > mesh.agent_height * 0.5 and rad_to_deg(atan2(absf(step.y), Vector2(step.x, step.z).length())) > mesh.agent_max_slope + 5.0:
 				_error(label + " has a route that skips its flights")
-	if room.get_meta(&"bunker_dark", true): _error(label + " has no light")
+	# A faulty tube blacks out for a moment. The others stay on.
+	if room.find_children("*", "Light3D", true, false).any(func(light: Light3D) -> bool: return not light.visible and not light.has_meta(&"bunker_fault")):
+		_error(label + " has an unlit lamp")
 
 
 func _build(seed: int, profile: StringName, label: String, exterior_area := 1000.0) -> void:

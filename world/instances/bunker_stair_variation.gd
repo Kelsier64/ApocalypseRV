@@ -187,7 +187,8 @@ func _stains() -> void:
 			if panel.rect.position.y > under_slab - 0.9 or panel.rect.end.y < under_slab or panel.rect.size.x < 0.8: return false
 			return landing.area.grow(0.05).has_point(_flat(panel, 0.5)))
 		if touching.is_empty(): continue
-		_stain(touching[_rng.randi() % touching.size()], under_slab, minf(1.5, under_slab))
+		var panel: Dictionary = touching[_rng.randi() % touching.size()]
+		_stain(panel, under_slab, minf(1.5, under_slab - panel.rect.position.y))
 
 
 static func _flat(panel: Dictionary, along: float) -> Vector2:
@@ -205,19 +206,24 @@ func _stain(panel: Dictionary, from: float, longest: float) -> void:
 	stain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Slack loops stay above head height on the upper floor. Broken ends hang only over
+## Slack loops stay above head height on the upper floor and clear of its door. Broken ends hang only over
 ## the lower walkway.
 func _cables() -> void:
 	var top := _room.clear_height
 	var half := _room.footprint * 0.5 - Vector2.ONE * 0.5
 	var lamps: Array[Vector2] = []
 	for lamp in _visuals.find_children("LampHousing*", "MeshInstance3D", false, false): lamps.append(Vector2(lamp.position.x, lamp.position.z))
+	var doors: Array[AABB] = []
+	for door in Rules.room_geometry(_room).doorways: doors.append(door.pose * door.volume(0.0))
 	for i in _rng.randi_range(0, 3):
 		var a := Vector2(_rng.randf_range(-half.x, half.x), _rng.randf_range(-half.y, half.y))
 		var b := (a + Vector2.from_angle(_rng.randf_range(0, TAU)) * _rng.randf_range(0.9, 2.4)).clamp(-half, half)
 		if lamps.any(func(lamp: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(lamp, a, b).distance_to(lamp) < 0.8): continue
+		var sag := _rng.randf_range(0.2, 0.5)
+		var space := AABB(Vector3(a.x, top - sag, a.y), Vector3.ZERO).expand(Vector3(b.x, top, b.y)).grow(0.05)
+		if doors.any(func(door: AABB) -> bool: return door.intersects(space)): continue
 		var cable := PropMesh.new()
-		cable.wire(Vector3(a.x, top, a.y), Vector3(b.x, top, b.y), _rng.randf_range(0.2, 0.5), 0.03, RUBBER, 10)
+		cable.wire(Vector3(a.x, top, a.y), Vector3(b.x, top, b.y), sag, 0.03, RUBBER, 10)
 		for end in [a, b]: cable.block(Vector3(0.09, 0.03, 0.09), Vector3(end.x, top - 0.03, end.y), CAST)
 		_attach("HangingCable", cable.commit(), _steel())
 	for i in _rng.randi_range(0, 2):
@@ -352,8 +358,8 @@ func _puddle(center: Vector2, reach: Vector2) -> void:
 	for i in 20:
 		var a := rim[i]
 		var b := rim[(i + 1) % 20]
-		var inner_a := center.lerp(a, 0.82)
-		var inner_b := center.lerp(b, 0.82)
+		var inner_a := center.lerp(a, 0.6)
+		var inner_b := center.lerp(b, 0.6)
 		film.tri(_bay(center.x, 0.006, center.y), _bay(inner_a.x, 0.006, inner_a.y), _bay(inner_b.x, 0.006, inner_b.y), Vector3.UP, wet)
 		for corner: Array in [[inner_a, wet, inner_b, wet, b, dry], [inner_a, wet, b, dry, a, dry]]: _fade(film, corner)
 	var visual := _attach("Seepage", film.commit(), _wet())
