@@ -30,6 +30,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Two subsequent recordings using the same renderer reached the end of the drive. The final recording released the preview before shutdown and exited cleanly.
 - **Unknown.** The crash has not repeated. The stack has no debug symbols and the role of concurrent processes is unknown.
 
+## RV Equipment Flickers When the Camera Moves
+
+- **Symptom.** Two surfaces share a plane and swap from frame to frame: the orange lip and teal wall at the four upper corners of the scrapper, the lower outer face of the battery bay, the side guards and lower screen edge of the wall terminal, and a small patch on the item box latch. Painted surfaces of the scrapper, crafting station, item box and bunk also sparkle, because their GLBs import textures without mipmaps.
+- **Reproduction.** At 67c4341e open `rv/new_rv.tscn` in a playground, look at a scrapper corner from about 1.5 m and strafe slowly. For the sparkle, `git grep -l "embedded_image_handling=3" -- '*.glb.import'` lists the 12 affected files.
+- **Tried.** Scanned the parked RV for coplanar faces, then rendered 960 × 540 pans without anti-aliasing. Generating mipmaps at runtime halved the frame-to-frame noise on the scrapper's side panel (2.39 to 1.14) and left the corners swapping. Disabling mesh LOD, or moving the RV from 1.7 km out to the origin, changed nothing. No asset has been changed.
+- **Unknown.** Thin bevels on the cutters, the terminal bezel and the crafting bed grid still alias with anti-aliasing off, which is the default. The scrapper while running, night lighting and the driving RV were not checked.
+
 ## RV Motion Quantization at Distant World Coordinates
 
 - **Symptom.** On a six-second first-gear launch the RV can report longitudinal speed above 0.1 m/s while its Z coordinate stays unchanged for a tick. At X/Z (−60075, 60075) and (−180075, −180075) the run recorded 1 and 14 such ticks, respectively. P95 absolute step errors were 1.86 and 7.48 mm, compared with 0.048 mm and no stalls near the shelter.
