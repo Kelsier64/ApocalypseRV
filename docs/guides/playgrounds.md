@@ -484,7 +484,9 @@ For encounter behavior, launch with `-- --seed=42` and choose **Encounter behavi
 
 For floor power, use seed 42 and open Esc → Playground. Choose **Visit generator B1**, then **Hold battery** and press E at the generator. On B2 use **Hold gasoline can**. Check the startup sound, which floors light up, broken tubes, flicker and encounter reactions. Use the production entrance to check a return visit.
 
-For facility life, open Esc → Playground in the seed 42 bunker. Each event button closes the menu and takes you to a source. Listen for the cue's direction, distance, and room tail. Watch the fan spin up or coast to a stop, the PA indicator during static and speech, the pipe collar jolt, and the falling clamp land by the puddle. The **Leaks** buttons visit dripping water over a flooded room, a standing pool and a dry floor; press one again for the next leak of that kind. Walk between rooms to see the tube and its light flicker together. Right-click a held flashlight to inspect a dark room.
+For facility life, open Esc → Playground in the seed 42 bunker. Each event button closes the menu and takes you to a source. Listen for the cue's direction, distance, and room tail. Watch the fan spin up or coast to a stop, the PA indicator during static and speech, the pipe collar jolt, and the falling clamp land by the puddle. Walk between rooms to see the tube and its light flicker together. Right-click a held flashlight to inspect a dark room.
+
+For leaks, choose the **Flooded rooms** scenario, whose default seed has every kind. The **Leaks** buttons visit dripping water in a flooded room, over a live pool and on a dry floor. Press one again for the next leak of that kind.
 
 <a id="section-6"></a>
 
