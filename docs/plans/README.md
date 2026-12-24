@@ -16,7 +16,7 @@
 | [地堡重做](bunker-overhaul.md) | 第 1A 至 8 階段已實作 | 全階段及 Raker 室內視線整體試玩 |
 | [地堡樓梯房重做](bunker-stairs.md) | 設計已定案，尚未動工 | 折返雙跑、直跑與三跑繞井三種格局，再加種子變化 |
 | [物資擴充](loot-expansion.md) | 第 1 階段已驗收。第 2 階段已實作，待試玩。 | 第 3 階段可修復的野外設備，細節待討論 |
-| [終端風格 HUD](terminal-hud.md) | 第 1–3 階段已實作，待試玩 | 確認夜間圖示與訊息節奏，第 4 階段等待中繼涵蓋 |
+| [終端風格 HUD](terminal-hud.md) | 第 1–3 階段已實作，待試玩 | 確認夜間圖示與訊息節奏；第 4 階段的連線狀態可以動工 |
 | [持物握法原型](hand-grip-archetypes.md) | 圓柱包握、能量棒與藥板捏握、軍糧托握已實作，待試玩 | 其餘形狀的捏握與托握 |
 
 ## 待人工驗收
@@ -47,7 +47,7 @@
 | 地堡恢復供電 | 用種子 42 分別在 B1 投入電池、B2 倒入汽油，確認聲響、壞燈暗房與黑影退路，出入地堡後檢查燈況。[試玩步驟](bunker-overhaul.md#6-恢復供電) |
 | 地堡設施動靜 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42，從 Esc → Playground 逐一觸發事件。聽聲音的方向、遠近和殘響，對照風扇轉動、喇叭亮燈、管線震動、管夾落地和滴水。走過門口時從側面看風道、配線、管路和發電機排氣管的接合，再檢查故障燈與暗房。 |
 | 物資擴充 | 用[物資試玩場](../../tests/playgrounds/loot_expansion_playground.tscn)確認治療長按、打斷、疊加回血和食物效果。在 Lighting 確認燈光、落地可見度及黑影反應。在 Field repair 確認車板與輪胎維修的操作。在 Salvage 確認廢料外觀、雙手搬運、回收與丙烷罐爆炸。進正式 POI 後確認新物資分布與大件辨識度。 |
-| 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續與淡出；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#onboard-dispatch-speaker)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |
+| 主管詞庫語音 | 在[調度喇叭試玩場](../../tests/playgrounds/dispatch_speaker_playground.tscn)聽拼字廣播與話筒回覆：每個詞是否清楚、平板音高與字間停頓像不像舊機器、窄頻音色、訊號弱時的斷續；設定的 Audio 頁開啟 Broadcast Captions 後字幕是否與聲音一致。規則見[車內調度喇叭](../systems/rv.md#onboard-dispatch-speaker)，素材見[詞庫說明](../../assets/audio/dispatch_voice/README.md) |
 | 修站的建築聲音 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)按 Give what this station needs 拿電池，裝進調度室的電池座。聽風扇啟動、識別音與站名的先後；廣播時走到別的房間，確認每間都聽得清楚、不會糊成一團；走出大樓後聽屋頂大喇叭再報一次站名。確認風道的風聲不會太吵，且與廢棄站有差別。 |
 | 逾期打擊 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)按 Strike，徒步躲幾發，再開車挨幾發。徒步確認壓力夠不夠：站著或直走會被炸，每發都得轉向；快結束時約 10 秒一發，喘不喘得過氣。白天和夜裡各看幾發，確認燃燒軌跡夠清楚、夜裡不會太刺眼。開車確認爆炸看不看得到、嚇不嚇人，前方會不會太多，車身與視野的震動夠不夠、會不會暈，悶爆聲夠不夠重，彎道與坡地上是否仍落在車旁，高速時被命中的次數合不合理。確認警報切斷、下墜聲接手後能不能聽出來襲方向、來不來得及躲，長時間聽會不會煩。走進大樓確認警報響到命中，聽悶響、看落塵。用 Final strike 看結局是否公平；選 RV that can reprint 聽重印後的急鳴、看車被炸毀，預設車輛看拒絕重印。確認下一個單位從新世界的開局避難所開始（要在正式世界看）。 |
 | 中繼站電台與主管插播 | 在[中繼站試玩場](../../tests/playgrounds/relay_run_playground.tscn)用 Esc → Playground 的 Listen to station 聽各站，再自己用平板調頻、轉扇區找一次。確認調準的過程好不好懂、電台與主管的聲音分不分得開、沒聲音時想不想得到站可能已廢棄。用 6 hours left、Overdue、Strike 聽插播，確認提示音不刺耳、不會太常響。 |
@@ -81,7 +81,8 @@
 | Slender Speaker 遠距預警 | 在[喇叭試聽場景](../../tests/playgrounds/slender_speaker_audio_playground.tscn)從 900 m 開近：遠處悶、帶回音、方向較模糊，靠近時持續變響變清楚，最後幾十公尺最有壓迫感；近距離限幅是否刺耳，回音是否太濕；關門與開門的差別。在正式世界確認關門行駛時仍能在看見巨人前聽出方向 |
 | Slender Speaker 撞樹追逐 | 每棵樹保速 0.3 已定案。在正式世界的霧中森林，或[撞樹試玩場](../../tests/playgrounds/giant_tree_chase_playground.tscn)確認：倒樹聲能否聽出距離與方向、坡地上直線追逐是否自然、開 RV 時倒木會不會卡住車 |
 | Slender Speaker 地形追蹤 | 在[地塊串流場景](../../tests/playgrounds/grid_streaming_playground.tscn)以 `--scenario=Fog` 引牠穿過樹林、坡地與橋頭：是否還會打轉或停在地塊邊界，跨過倒木、轉彎前減速與卡住後的退步看起來是否自然 |
-| [車內調度喇叭](../../tests/playgrounds/dispatch_speaker_playground.tscn) | 駕駛時能否辨認錶針及起霧前的預警；高音量與引擎、巨人預警的平衡；開關門後車外音量、弱訊斷續及話筒的機器回覆。Esc 的 Playground 頁可立即播報、調訊號、切換路線位置及放電／補電。 |
+| 中繼站涵蓋範圍 | 在正式世界的霧中森林被巨人追時往在線站開：訊號表回升能否當成快到的提示，牠停在邊界目送、再轉身離開看起來是否自然，修好廢棄站後那一帶有沒有變安全的感覺。半徑約 1.5 公里合不合適，調整值是 `DispatchProfile` 的 `coverage_radius` 與 `coverage_fade`。規則見[派遣系統](../systems/dispatch.md#relay-coverage) |
+| [車內調度喇叭](../../tests/playgrounds/dispatch_speaker_playground.tscn) | 駕駛時能否辨認錶針；高音量與引擎、巨人預警的平衡；開關門後車外音量及話筒的機器回覆。用 Esc 的 Playground 頁切換 In coverage、At the edge、Far outside：例行廣播的斷續與雜訊會不會太重或太輕，警告在雜訊下是否每個字都聽得清楚 |
 | 短波收音機 | 實際遊玩時的人聲能否聽清、廣播間隔與車內音量 |
 | 長途經濟 | 油電與材料的長途平衡；極端載重、外掛力矩與怪物群 |
 | 大型物品與攀梯 | 手持大型物品時拒絕攀梯、攀梯中取得大型物品的脫離 |
@@ -98,7 +99,6 @@
 | 統一的遊戲結束畫面 | 判定規則見 [GDD 生命與死亡](../../GDD.md#section-4)：玩家死亡，而且製造台無法啟動列印。動工時把[死亡流程](../../player/body_recovery.gd)的原地復活換成失敗，並把[最終打擊的結尾](../../world/strike/strike_ending.gd)併進同一個畫面。動工前跟使用者確認：開局教學還沒裝好製造台時死亡怎麼算、列印到一半缺電或製造台被毀算不算失敗、佇列已滿時身體要不要插隊 |
 | 一般座位與丟物手感 | 尚未製作 |
 | 中繼站鏈 | 依[找路與推進](../../GDD.md#section-9)規劃。[車載雷達](vehicle-radar.md)不標示中繼站身分。另規劃測向接收機的分工。配額、各站需求、派遣螢幕與逾期打擊見[派遣系統](../systems/dispatch.md) |
-| 中繼站涵蓋範圍 | 在線站周圍不生成 Slender Speaker，範圍外的也不會跨進來，並由調度喇叭的訊號表顯示是否在範圍內，設計見 [GDD 世界觀](../../GDD.md#世界觀)。先試玩配額與打擊的完整循環，確認修站需要更有感才動工。半徑從約 1.5 公里試起。範圍外（`NO CARRIER`）例行廣播斷續，警報與打擊照常。[調度喇叭](../../equipment/dispatch_speaker.gd)已有弱訊斷續與雜訊，動工時改三處：訊號再弱也不停播、不丟插播；插播不套用斷續；沒人說話時不放雜訊。[十分鐘 demo](../../tests/playgrounds/dispatch_demo_playground.gd) 的巨人在剛修好的站外抓人，動工時要把牠移到涵蓋範圍外 |
 | 在線站與廢棄站的室內差異 | 兩種站的雜亂程度與物資量目前相同；廢棄站再加積水與塌落的天花板 |
 | 中繼站的遠景燈與電台情報 | 屋頂紅燈只在世界載入範圍內（約 300 公尺）看得到，要更遠得另做不隨區塊載入的光點。電台再加念主管不知道的附近情報，例如起霧或巨人出沒 |
 | 火箭彈的爆炸特效 | 目前借用油桶的火焰，要做自己的 |

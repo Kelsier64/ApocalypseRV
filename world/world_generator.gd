@@ -191,6 +191,7 @@ func _preview_keys(anchor: Vector3, current: Vector2i) -> Array[Vector2i]:
 		for point: Vector3 in _giant_plan_for_key(key).get("candidates", []):
 			var distance := SlenderSpeakerSpawns.horizontal_distance_squared(anchor, point)
 			if distance < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
+			if _covered(point): continue
 			# Fill the approach before publishing the spawn cell.
 			return layout.corridor(current, layout.at(point, profile))
 	return result
@@ -377,8 +378,13 @@ func _giant_plan_for_key(key: Vector2i) -> Dictionary:
 	var plan: Dictionary = _giant_plans[segment]
 	return plan if plan.get("tile", null) == key else {}
 
+## Relay coverage keeps giants out. A covered candidate fails like any other.
+func _covered(point: Vector3) -> bool:
+	var network := get_parent().get_node_or_null("DispatchNetwork") as DispatchNetwork
+	return network != null and network.coverage_gap(point) <= 0.0
+
 func _valid_giant_point(point: Vector3) -> bool:
-	return SlenderSpeakerSpawns.static_valid(field, point) and SlenderSpeakerSpawns.forest_valid(field, point)
+	return not _covered(point) and SlenderSpeakerSpawns.static_valid(field, point) and SlenderSpeakerSpawns.forest_valid(field, point)
 
 func _spawn_giant_segments(anchor: Vector3) -> void:
 	if not giant_navigation_map.is_valid() or NavigationServer3D.map_get_iteration_id(giant_navigation_map) == 0: return

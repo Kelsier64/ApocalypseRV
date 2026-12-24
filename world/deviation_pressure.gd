@@ -1,8 +1,8 @@
 extends Node
 class_name DeviationPressure
 ## Owns route pressure only. Existing actors keep their normal AI and lifetime.
-## Disabled: no deviation fog, no pressure giants, full dispatch signal. Production
-## worlds keep it off until free exploration gets its own pressure rule (GDD section 9).
+## Disabled: no deviation fog, no pressure giants. Production worlds keep it off;
+## relay coverage (DispatchNetwork) took its place.
 @export var enabled := true:
 	set(value):
 		enabled = value
@@ -15,11 +15,6 @@ var _route_sample: Dictionary = {}
 
 func _ready() -> void:
 	_sync_fog()
-
-func signal_strength_at(point: Vector3) -> float:
-	var generator := get_parent().get_node_or_null("WorldGenerator")
-	if not enabled or generator == null: return 1.0
-	return state.signal_strength(RoutePressureSample.sample(generator.field, point))
 
 func _sync_fog() -> void:
 	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock

@@ -2,16 +2,13 @@ extends SceneTree
 
 const CAPTION_LAYOUT := preload("res://tests/support/broadcast_caption_layout.gd")
 
-class TestCoverage extends DeviationPressure:
+class TestCoverage extends DispatchNetwork:
 	var strength := 1.0
 	var sampled_point := Vector3.INF
 
-	func signal_strength_at(point: Vector3) -> float:
+	func signal_at(point: Vector3) -> float:
 		sampled_point = point
 		return strength
-
-class TestGenerator extends Node:
-	var field := WorldField.new(42, WorldProfile.new())
 
 var failures: Array[String] = []
 var world := Node3D.new()
@@ -28,10 +25,6 @@ func run() -> void:
 	world.set_meta("entity_domain", true)
 	root.add_child(world)
 	current_scene = world
-	coverage.name = "DeviationPressure"
-	world.add_child(coverage)
-	coverage.set_physics_process(false)
-	check_world_sample()
 	check_word_bank()
 	await check_captions()
 	var recipe := RecipeCatalog.find("dispatch_speaker")
@@ -68,6 +61,7 @@ func run() -> void:
 		shell.queue_free()
 		await process_frame
 	world.queue_free()
+	coverage.free()
 	await process_frame
 	for failure in failures: push_error(failure)
 	if failures.is_empty(): print("PASS: dispatch speaker coverage, power, mounting, controls, word bank voice, captions and removal")
@@ -105,37 +99,36 @@ func check_screen(rv: Chassis) -> void:
 	screen.set_enabled(true)
 	network.free()
 
+## Coverage follows the stations on the air, and the line follows coverage.
 func check_coverage() -> void:
-	var state := RoutePressureState.new()
-	state.initialize(500.0, 0.0)
-	var sample := {"progress": state.highwater - state.BACKTRACK_SAFE, "forest_offset": state.FOREST_SAFE, "exempt": false}
-	check(state.signal_strength(sample) == 1.0, "Full strength at both safe boundaries")
-	for fraction: float in [0.25, 0.5, 0.75, 1.0]:
-		sample.progress = state.highwater - lerpf(state.BACKTRACK_SAFE, state.BACKTRACK_START, fraction)
-		sample.forest_offset = lerpf(state.FOREST_SAFE, state.FOREST_START, fraction * 0.5)
-		check(is_equal_approx(state.signal_strength(sample), 1.0 - fraction), "Backtracking is the weaker axis")
-		sample.progress = state.highwater
-		check(is_equal_approx(state.signal_strength(sample), 1.0 - fraction * 0.5), "Forest margin reduces reception independently")
-	sample.forest_offset = state.FOREST_START + 1.0
-	check(state.signal_strength(sample) == 0.0, "No signal beyond the forest threshold")
-	sample.exempt = true
-	check(state.signal_strength(sample) == 1.0, "Exempt locations retain full reception")
-
-func check_world_sample() -> void:
-	var generator := TestGenerator.new()
-	generator.name = "WorldGenerator"
-	world.add_child(generator)
-	var actual := DeviationPressure.new()
-	world.add_child(actual)
-	actual.set_physics_process(false)
-	var road: Transform3D = preload("res://tests/support/open_road_probe.gd").frame(generator.field, actual.state.FOREST_START * 2.0)
-	check(road.origin.is_finite(), "Seed 42 has a trunk road with forest on both sides")
-	actual.state.initialize(Vector2(road.origin.x, road.origin.z).length(), 0.0)
-	check(is_equal_approx(actual.signal_strength_at(road.origin), 1.0), "Generated road has strong reception")
-	var far := road.origin + road.basis.x * actual.state.FOREST_START * 2.0
-	check(is_zero_approx(actual.signal_strength_at(far)), "Receiver samples the forest in the generated world")
-	actual.free()
-	generator.free()
+	var network := DispatchNetwork.new()
+	var rules := DispatchNetwork.rules()
+	check(network.coverage_gap(Vector3.ZERO) == INF and network.signal_at(Vector3.ZERO) == 1.0, "Before the first survey nothing is covered and the line is clear")
+	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, rules, RelayDirectory.known_recipes(), "")
+	var spacing := rules.coverage_radius * 4.0
+	for i in range(1, 9): network._stations.append({"id": "region:%d,0:slot:relay" % i, "point": Vector2(i * spacing, 0), "frequency": 10437})
+	network._map_coverage()
+	check(is_equal_approx(network.coverage_gap(Vector3.ZERO), -rules.coverage_radius), "The opening shelter is covered")
+	var dead := {}
+	var live := false
+	for station in network._stations:
+		var covered := network.coverage_gap(Vector3(station.point.x, 80.0, station.point.y)) < 0.0
+		check(covered == network.broadcasting(station.id), "Only stations on the air cover their surroundings")
+		live = live or covered
+		if not covered: dead = station
+	check(live and not dead.is_empty(), "The fixture holds live and dead stations")
+	network.dispatch.quota.repaired[dead.id] = true
+	network._map_coverage()
+	check(network.coverage_gap(Vector3(dead.point.x, 0, dead.point.y)) < 0.0, "A repair covers the station's surroundings")
+	var at := func(gap: float) -> float: return network.signal_at(Vector3(0, 0, rules.coverage_radius + gap))
+	check(at.call(-rules.coverage_fade.x) == 1.0 and at.call(rules.coverage_fade.y) == 0.0, "The line is clear well inside and at its worst far outside")
+	check(at.call(-rules.coverage_fade.x * 0.5) > at.call(0.0) and at.call(0.0) > at.call(rules.coverage_fade.y * 0.5), "The meter falls before the edge and keeps falling beyond it")
+	network._rules = rules.duplicate()
+	network._rules.coverage_radius = 0.0
+	network._map_coverage()
+	check(network.coverage_gap(Vector3.ZERO) == INF and network.signal_at(Vector3(0, 0, spacing)) == 1.0, "Without a radius the rule is off")
+	DispatchNetwork._rules = rules
+	network.free()
 
 ## The supervisor's private line: alerts cut routine broadcasts, never each other or a reading.
 func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
@@ -146,7 +139,6 @@ func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
 	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, DispatchNetwork.rules(), RelayDirectory.known_recipes(), "")
 	world.add_child(network)
 	unit.network = null
-	coverage.strength = 1.0
 	unit._sample()
 	unit.speaker.stop()
 	unit._finished()
@@ -212,6 +204,7 @@ func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
 func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	rv.unlimited_power = false
 	rv.current_power = rv.max_power
+	unit.network = coverage
 	unit.step_work(1.0)
 	check(unit.get_status() == "Receiving" and unit.schedule.time_left > 0, "Powered unit schedules the first signal")
 	check(unit.power_draw < rv.cabin_light_draw, "Receiver draws less power than one cabin light")
@@ -242,20 +235,29 @@ func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	charge = rv.current_power
 	unit.step_work(1.0)
 	check(unit.enabled and unit.level == 1 and is_equal_approx(charge - rv.current_power, unit.power_draw), "Refill preserves volume and resumes metered draw")
-	var encounter_rng := coverage.rng.state
 	seed(472)
 	var expected := randi()
 	seed(472)
 	unit.receive()
 	check(unit.speaker.playing and unit.speaker.stream != null, "Plays a scheduled transmission")
-	var clear_cap := unit.speaker.max_db
+	unit._process(0.1)
+	check(not unit.noise.playing, "A clear line carries no static")
 	coverage.strength = 0.0
 	unit._sample()
-	unit._process(unit.fade_seconds * .5)
-	check(unit.speaker.max_db < clear_cap and unit.speaker.playing, "Signal loss fades even with the listener at the cone")
-	unit._process(unit.fade_seconds * .5)
+	check(unit.get_status() == "Weak signal" and unit.speaker.playing, "Leaving coverage weakens the line without cutting it")
+	var routine := _lost(unit)
+	check(unit.noise.playing and routine > 0.0 and routine < 0.5, "Far outside coverage a routine broadcast loses some words, not most (%.2f)" % routine)
+	unit.speaker.stop()
+	unit._finished()
+	unit._process(0.1)
+	check(not unit.noise.playing, "The line is silent between messages")
 	unit.receive()
-	check(not unit.speaker.playing and not unit.schedule.is_stopped() and unit.noise.playing, "Lost signal fades to static and skips the next transmission")
+	check(unit.speaker.playing, "Routine broadcasts still arrive outside coverage")
+	unit.insert(SupervisorVoice.due(6))
+	var alert := _lost(unit)
+	check(unit.inserting and unit.noise.playing and alert == 0.0, "An alert keeps every word over the static")
+	unit.speaker.stop()
+	unit._finished()
 	check(coverage.sampled_point.is_equal_approx(unit.global_position), "Coverage queries the mounted receiver's position")
 	coverage.strength = 1.0
 	unit._sample()
@@ -272,7 +274,7 @@ func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	unit._sample()
 	unit.key_handset()
 	check(unit.replying and unit.schedule.caption != first_line, "Distinct alternating local answer works without coverage")
-	check(randi() == expected and coverage.rng.state == encounter_rng, "Receiver audio and sampling preserve gameplay RNG")
+	check(randi() == expected, "Receiver audio and sampling preserve gameplay RNG")
 	unit.detach_from_support()
 	check(not unit.powered and unit.schedule.is_stopped() and not unit.speaker.playing and not unit.noise.playing, "Detaching silences every playback layer")
 	unit.confirm_placement(unit.global_transform, rv, rv.get_node("RoofFront"))
@@ -285,6 +287,17 @@ func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	check(unit.enabled and unit.level == 1, "Restoring a powered speaker resets the volume to medium")
 	unit.step_work(0.1)
 	unit.key_handset()
+
+## Share of ten seconds in which the voice sits well below its level.
+func _lost(unit: DispatchSpeaker) -> float:
+	var level: float = unit.level_db[unit.level] + unit._exterior_gain()
+	var lost := 0
+	var steps := 600
+	for i in 60: unit._process(1.0 / 60.0)
+	for i in steps:
+		unit._process(1.0 / 60.0)
+		if unit.speaker.volume_db < level - unit.dropout_depth_db * 0.5: lost += 1
+	return float(lost) / steps
 
 func check_word_bank() -> void:
 	var schedule := preload("res://core/audio/broadcast_schedule.tscn").instantiate() as BroadcastSchedule
@@ -410,7 +423,6 @@ func check_caption_sources(unit: DispatchSpeaker) -> void:
 	settings.set_setting(&"captions", true, false)
 	unit.speaker.stop()
 	unit._finished()
-	coverage.strength = 1.0
 	unit._sample()
 	CAPTION_LAYOUT.use_longest_template(unit.schedule)
 	unit.receive()

@@ -501,8 +501,7 @@ func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
 	var original_start := start.capture()
 	var original_pose := player.global_transform
 	var original_pressure := pressure.capture()
-	check(not pressure.enabled and is_equal_approx(pressure.signal_strength_at(player.global_position + Vector3.RIGHT * RoutePressureState.FOREST_START * 4.0), 1.0),
-		"The production world ships with route pressure off and full dispatch signal off the road")
+	check(not pressure.enabled, "The production world ships with route pressure off")
 	pressure.enabled = true
 	var road := ROAD_PROBE.frame(field, RoutePressureState.FOREST_START * 2.0)
 	var delta := 1.0 / Engine.physics_ticks_per_second

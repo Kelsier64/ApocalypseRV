@@ -12,11 +12,14 @@ const ZERO_ANGLE := 55.0
 
 @export var level_db: Vector3
 @export var power_draw: float
-@export var minimum_signal: float
+## Below this the routine broadcast starts to break up.
 @export var clear_signal: float
 @export var dropout_interval: Vector2
 @export var dropout_depth_db: float
-@export var fade_seconds: float
+## Share of intervals lost with no signal at all. Alerts and local replies lose none.
+@export_range(0.0, 1.0) var dropout_share: float
+## Static under a voice with no signal at all, relative to the volume.
+@export var hiss_db: float
 ## Local answers the receiver speaks from the broadcast word bank.
 @export var replies: PackedStringArray
 
@@ -46,8 +49,6 @@ var _sample_in := 0.0
 var _jitter := 0.0
 var _drop_in := 0.0
 var _drop_db := 0.0
-var _fading := false
-var _fade_left := 0.0
 
 func _ready() -> void:
 	super._ready()
@@ -103,7 +104,6 @@ func _on_service_stopped() -> void:
 	replying = false
 	inserting = false
 	_inserts.clear()
-	_fading = false
 	_drop_db = 0.0
 	_drop_in = 0.0
 	strength = 0.0
@@ -119,16 +119,8 @@ func _sample() -> void:
 	if network == null:
 		network = DispatchNetwork.find(self)
 		if network != null: network.announced.connect(insert)
-	# Resolve within this world even when a playground wraps it in another scene.
-	var world: Node = self
-	while world != null and not world.has_meta("entity_domain"):
-		world = world.get_parent()
-	var coverage := world.get_node_or_null("DeviationPressure") as DeviationPressure if world != null else null
-	strength = coverage.signal_strength_at(global_position) if coverage else 1.0
+	strength = network.signal_at(global_position) if network != null else 1.0
 	_jitter = _rng.randf_range(-2.8, 2.8) * (1.0 - strength)
-	if strength < minimum_signal and speaker.playing and not replying and not _fading:
-		_fading = true
-		_fade_left = fade_seconds
 
 func _process(delta: float) -> void:
 	if not _inserts.is_empty(): _play_insert()
@@ -137,24 +129,19 @@ func _process(delta: float) -> void:
 	var angle := lerpf(ZERO_ANGLE, -ZERO_ANGLE, strength) + _jitter
 	$Needle.rotation_degrees.z = lerpf($Needle.rotation_degrees.z, angle, 1.0 - exp(-7.0 * delta))
 	var base := level_db[level] + _exterior_gain()
-	if _fading:
-		_fade_left = maxf(0, _fade_left - delta)
-		SoundAttenuation.set_level_db(speaker, base + linear_to_db(maxf(0.0001, _fade_left / fade_seconds)), _speaker_cap)
-		if _fade_left <= 0.0:
-			speaker.stop()
-			_finished()
-	elif speaker.playing:
+	if speaker.playing:
 		_drop_in -= delta
 		if _drop_in <= 0.0:
 			_drop_in = _rng.randf_range(dropout_interval.x, dropout_interval.y)
-			_drop_db = -dropout_depth_db if _rng.randf() > strength else 0.0
-		var loss := 0.0 if replying or strength >= clear_signal else _drop_db * (1.0 - strength)
+			_drop_db = -dropout_depth_db if _rng.randf() < dropout_share * (1.0 - strength) else 0.0
+		var loss := 0.0 if replying or inserting or strength >= clear_signal else _drop_db
 		SoundAttenuation.set_level_db(speaker, move_toward(speaker.volume_db, base + loss, 135.0 * delta), _speaker_cap)
-	var hiss := 0.0 if replying else 1.0 - strength
+	# The line is silent between messages; only a voice carries its static.
+	var hiss := 1.0 - strength if speaker.playing and not replying else 0.0
 	if hiss <= 0.001:
 		noise.stop()
 	else:
-		SoundAttenuation.set_level_db(noise, base + linear_to_db(hiss) - (5.0 if speaker.playing else 21.0), _noise_cap)
+		SoundAttenuation.set_level_db(noise, base + linear_to_db(hiss) + hiss_db, _noise_cap)
 		if not noise.playing: noise.play()
 
 func _exterior_gain() -> float:
@@ -170,10 +157,6 @@ func receive() -> void:
 	if _screen_speaking():
 		schedule.start(1.0)
 		return
-	if strength < minimum_signal:
-		schedule.start_next()
-		return
-	_fading = false
 	speaker.stream = schedule.draw()
 	if speaker.stream:
 		SoundAttenuation.set_level_db(speaker, level_db[level] + _exterior_gain(), _speaker_cap)
@@ -183,7 +166,7 @@ func receive() -> void:
 
 ## Breaks into the routine broadcast with the attention tone and these lines.
 func insert(lines: PackedStringArray) -> void:
-	if not powered or strength < minimum_signal: return
+	if not powered: return
 	_inserts.append(lines)
 	_play_insert()
 
@@ -192,7 +175,6 @@ func _play_insert() -> void:
 	var speech := SupervisorVoice.record(_inserts.pop_front(), SupervisorVoice.ALERT.data)
 	if speech.is_empty(): return
 	schedule.stop()
-	_fading = false
 	inserting = true
 	speaker.stream = speech.clip
 	SoundAttenuation.set_level_db(speaker, level_db[level] + _exterior_gain(), _speaker_cap)
@@ -211,7 +193,6 @@ func _finished() -> void:
 	if replying: _cue(HANG, $HandsetCollision.position)
 	replying = false
 	inserting = false
-	_fading = false
 	if powered: schedule.start_next()
 
 func aims_at_handset(point: Vector3) -> bool:
@@ -247,7 +228,6 @@ func key_handset() -> String:
 	_cue(LIFT, at)
 	schedule.stop()
 	noise.stop()
-	_fading = false
 	replying = true
 	speaker.stream = schedule.speak(WordBank.tokenize(replies[_reply_index]))
 	_reply_index = (_reply_index + 1) % replies.size()
@@ -263,5 +243,4 @@ func _cue(event: SoundEvent, at: Vector3) -> void:
 func get_status() -> String:
 	if not enabled: return "Off"
 	if not powered or not can_operate(): return "No power: disabled, removed or damaged"
-	if strength < minimum_signal: return "No signal"
 	return "Weak signal" if strength < clear_signal else "Receiving"

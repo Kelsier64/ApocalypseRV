@@ -42,6 +42,7 @@ func run(scene_tree: SceneTree, world: Node3D, checker: Callable) -> void:
 	await _route_ignores_surface_height()
 	await _unreachable_survivor_ends_in_disengage()
 	await _unreachable_vehicle_ends_in_disengage()
+	await _relay_coverage_stops_it()
 	giant.set_physics_process(false)
 	stage.queue_free()
 	await tree.physics_frame
@@ -305,3 +306,71 @@ func _unreachable_vehicle_ends_in_disengage() -> void:
 	check.call(not stats.stopped, "Disengaged giant does not reacquire the same parked RV at once")
 	vehicle.queue_free()
 	await tree.physics_frame
+
+## Covers everything beyond this offset toward -Z.
+func _cover(network: DispatchNetwork, edge: float) -> void:
+	network.coverage = PackedVector2Array([Vector2(ORIGIN.x, ORIGIN.z + edge - DispatchNetwork.rules().coverage_radius)])
+
+func _relay_coverage_stops_it() -> void:
+	var network := DispatchNetwork.new()
+	network.name = "DispatchNetwork"
+	network.set_process(false)
+	stage.add_child(network)
+	var nearest := {"gap": INF}
+	var track := func() -> void: nearest.gap = minf(nearest.gap, network.coverage_gap(giant.global_position))
+
+	# A patrol whose ring crosses the edge.
+	_cover(network, 0.0)
+	_hide_player()
+	_place_giant(Vector3(0, 0, 10))
+	giant.home_position = ORIGIN + Vector3(0, 0, -60)
+	var stats := await _simulate(40.0, func() -> bool:
+		track.call()
+		return false)
+	check.call(nearest.gap > 0.0 and giant.phase == SlenderSpeaker.Phase.PATROL, "A patrol turns away at the edge of relay coverage (%.1f m)" % nearest.gap)
+	check.call(stats.travel >= giant.settings.patrol_speed * stats.elapsed * .3, "A patrol at the edge keeps walking (%.1fm)" % stats.travel)
+
+	# A survivor in plain sight just inside.
+	nearest.gap = INF
+	player.global_position = ORIGIN + Vector3(0, 0, -15)
+	_place_giant(Vector3(0, 0, 30))
+	stats = await _simulate(20.0, func() -> bool:
+		track.call()
+		return giant.phase == SlenderSpeaker.Phase.WATCH)
+	check.call(stats.stopped and nearest.gap > 0.0, "A chase stops at the edge of relay coverage (%.1f m)" % nearest.gap)
+	stats = await _simulate(giant.settings.edge_watch_seconds * .5, func() -> bool:
+		track.call()
+		return giant.phase != SlenderSpeaker.Phase.WATCH)
+	check.call(not stats.stopped and giant._facing_dot(player.global_position) > .9 and giant.patrol_music.playing, "It stands there watching with its melody on")
+	stats = await _simulate(giant.settings.edge_watch_seconds, func() -> bool:
+		track.call()
+		return giant.phase == SlenderSpeaker.Phase.LEAVE)
+	check.call(stats.stopped, "It gives up after a while")
+	stats = await _simulate(12.0, func() -> bool:
+		track.call()
+		return network.coverage_gap(giant.global_position) > 20.0)
+	check.call(stats.stopped and nearest.gap > 0.0, "It walks away from the edge with the survivor still in sight (%.1f m)" % network.coverage_gap(giant.global_position))
+	check.call(not player.is_executing() and not player.is_player_dead, "Coverage keeps the survivor out of its hands")
+
+	# Stepping back out ends the truce.
+	_place_giant(Vector3(0, 0, 15))
+	stats = await _simulate(20.0, func() -> bool: return giant.phase == SlenderSpeaker.Phase.WATCH)
+	player.global_position = ORIGIN + Vector3(20, 0, -8)
+	await _simulate(3.0)
+	check.call(giant.phase == SlenderSpeaker.Phase.WATCH and giant._facing_dot(player.global_position) > cos(deg_to_rad(SlenderSpeaker.WATCH_TURN_DEGREES.y)), "Its body follows a survivor walking along inside the edge")
+	player.global_position = ORIGIN + Vector3(20, 0, 3)
+	stats = await _simulate(15.0, func() -> bool: return giant.phase == SlenderSpeaker.Phase.GRAB)
+	check.call(stats.stopped, "A survivor who steps out again is hunted")
+
+	# The station comes up around a hunting giant.
+	network.coverage.clear()
+	player.global_position = ORIGIN + Vector3(0, 0, -30)
+	_place_giant(Vector3(0, 0, 20))
+	stats = await _simulate(5.0, func() -> bool: return giant.phase == SlenderSpeaker.Phase.CHASE)
+	check.call(stats.stopped, "Without coverage it hunts as before")
+	_cover(network, 25.0)
+	stats = await _simulate(20.0, func() -> bool: return network.coverage_gap(giant.global_position) > 0.0)
+	check.call(stats.stopped and giant.phase == SlenderSpeaker.Phase.LEAVE and not player.is_executing(), "A repair ends the hunt and sends it out of the new coverage")
+	_hide_player()
+	network.free()
+	_place_giant(Vector3.ZERO)
