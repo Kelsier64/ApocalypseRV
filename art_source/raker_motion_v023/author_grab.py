@@ -19,9 +19,8 @@ FRAMES = {'reach': 36, 'hold': 60, 'bite': 40, 'release': 36, 'escape': 60, 'mis
 BITE_CONTACT = 0.14
 BITE_TEAR = 0.52
 THRASH_CYCLES = 3.0
-HOLD_TUGS = (0.06, 0.27, 0.48)
-HOLD_TUG_ATTACK = 0.06
-HOLD_TUG_RELEASE = 0.14
+LIFT_START = 0.02
+LIFT_END = 0.24
 LEGS = (('L', 1), ('R', -1))
 X = Vector((1, 0, 0))
 Y = Vector((0, 1, 0))
@@ -51,48 +50,20 @@ def keys(x, knots):
     return knots[-1][1]
 
 
-def wave(cycles, x, phase=0.0):
-    return math.sin(math.tau * cycles * x + phase)
-
-
-# Heave timing, mirrored by RakerGrab.hold_tug()/yank()/thrash(). The runtime
-# drags the victim on these beats; the clips only brace the body behind them,
-# so the Raker never rocks on its own.
-
-def _yank(x, attack, release):
-    if x <= 0.0 or x >= attack + release:
-        return 0.0
-    if x < attack:
-        return ease(x / attack)
-    return 1.0 - ease((x - attack) / release)
-
-
-def hold_tug(t):
-    return max(_yank(t - at, HOLD_TUG_ATTACK, HOLD_TUG_RELEASE) for at in HOLD_TUGS)
-
-
 def tear_progress(t):
     return max(0.0, min(1.0, (t - BITE_CONTACT) / BITE_TEAR))
 
 
-def yank(t):
-    tear = tear_progress(t)
-    if tear <= 0.0 or tear >= 1.0:
-        return 0.0
-    cycle = tear * THRASH_CYCLES
-    return _yank(cycle - math.floor(cycle), 0.3, 0.7) * lerp(0.6, 1.0, tear)
-
-
-def thrash(t):
-    return yank(t) * (1.0 if int(tear_progress(t) * THRASH_CYCLES) % 2 == 0 else -1.0)
-
+# The Raker never shakes itself. It stands planted while the runtime swings its
+# arms and the victim hanging from them (RakerGrab.hold_shake()/thrash()), so no
+# clip here rocks, rolls or wags the body or head.
 
 # --- stances -----------------------------------------------------------------
 # fwd/drop/sway in metres (toward the victim, down, to the Raker's left);
 # lean/twist/roll/shrug/jaw/head_* in degrees; step = {side: (back, lift, heel)}
 # with the heel pitch in degrees. b is 1 for the standing attack, which stays in
-# a low split-legged crouch from the pounce to the recovery, and 0 for the
-# crouched and seat variants, which work under a ceiling.
+# a low split-legged crouch through the pounce and rears up as it hoists the
+# victim, and 0 for the crouched and seat variants, which work under a ceiling.
 
 FRONT, REAR, REAR_HEEL = -0.20, 0.24, 24.0   # planted feet of the pounce
 BALL = Vector((0.0, -0.166, -0.083))         # ball of the foot from the ankle
@@ -125,15 +96,14 @@ def hold(t, u, b):
     windup = ramp(0.70, 0.96, t)
     chomp = (t * 2.6) % 1.0
     gnash = 24.0 * (ease(chomp / 0.72) if chomp < 0.72 else 1.0 - ease((chomp - 0.72) / 0.28))
-    # Planted and square to the victim: each heave sinks the hips back and
-    # hunches the shoulders while the arms haul the head in.
-    # The pounce lands with its mouth open and the teeth snap in the face.
-    tug = hold_tug(t) * struggle
+    # The pounce lands low with its mouth open, then rears up and stays there:
+    # planted, square to the victim it holds up, with only the jaw working.
     caught = ramp(0.0, 0.16, t)
-    return {'fwd': lerp(0.05 - 0.04 * tug, -0.03, windup) + b * lerp(0.10, 0.04, caught),
-            'drop': lerp(0.015 * tug, -0.015, windup) + b * lerp(0.22, 0.16, windup),
-            'lean': lerp(3.0 - 7.0 * tug, -7.0, windup) + b * lerp(14.0, 9.0, caught),
-            'shrug': lerp(2.0 * (1.0 - b) + 6.0 * tug, 5.0, windup) + b * lerp(14.0, 8.0, caught),
+    rise = ramp(LIFT_START, LIFT_END, t)
+    return {'fwd': lerp(0.05, -0.03, windup) + b * lerp(0.10, 0.02, caught),
+            'drop': lerp(0.0, -0.015, windup) + b * lerp(0.22, 0.05, rise),
+            'lean': lerp(3.0, -7.0, windup) + b * lerp(14.0, 3.0, rise),
+            'shrug': lerp(2.0 * (1.0 - b), 5.0, windup) + b * lerp(14.0, 9.0, caught),
             'jaw': lerp(4.0 + max(gnash * struggle, b * 30.0 * (1.0 - ramp(0.02, 0.10, t))), 38.0, windup),
             'step': split(b)}
 
@@ -141,51 +111,42 @@ def hold(t, u, b):
 def bite(t, u, b):
     lunge = ramp(0.02, BITE_CONTACT, t)
     tear = tear_progress(t)
-    heave = yank(t)
-    # Feet planted and hips square: every wrench sits the body back against
-    # the clamped flesh. The head roll itself is solved at runtime.
-    return {'fwd': lerp(-0.03, 0.12, lunge) - 0.04 * ease(tear) - 0.04 * heave + b * 0.04,
-            'drop': lerp(-0.015, 0.05, lunge) + 0.015 * heave + b * 0.16,
-            'lean': lerp(-7.0, 10.0, lunge) - 4.0 * ease(tear) - 6.0 * heave + b * 9.0,
-            'shrug': lerp(5.0, 0.0, lunge) + 6.0 * heave + b * 8.0, 'step': split(b),
-            'jaw': keys(t, [(0.0, 38.0), (0.085, 38.0), (BITE_CONTACT, 12.0)]) - 3.0 * heave}
+    # One strike, then the jaws stay shut and still while the arms do the tearing.
+    return {'fwd': lerp(-0.03, 0.12, lunge) - 0.04 * ease(tear) + b * 0.02,
+            'drop': lerp(-0.015, 0.05, lunge) + b * 0.05,
+            'lean': lerp(-7.0, 10.0, lunge) - 4.0 * ease(tear) + b * 3.0,
+            'shrug': lerp(5.0, 0.0, lunge) + b * 9.0, 'step': split(b),
+            'jaw': keys(t, [(0.0, 38.0), (0.085, 38.0), (BITE_CONTACT, 12.0)])}
 
 
 def release(t, u, b):
     rip = ramp(0.0, 0.12, t)
     settle = ramp(0.30, 0.60, t)
-    swing = math.sin(math.pi * min(1.0, t / 0.30))
     low = b * (1.0 - settle)
-    return {'fwd': lerp(lerp(0.04, -0.07, rip), 0.0, settle) + 0.04 * low,
-            'drop': lerp(lerp(0.03, -0.02, rip), 0.0, settle) + 0.16 * low,
-            'lean': lerp(lerp(4.0, -12.0, rip), 0.0, settle) + 9.0 * low,
-            'shrug': 8.0 * low,
+    return {'fwd': lerp(lerp(0.04, -0.07, rip), 0.0, settle) + 0.02 * low,
+            'drop': lerp(lerp(0.03, -0.02, rip), 0.0, settle) + 0.05 * low,
+            'lean': lerp(lerp(4.0, -12.0, rip), 0.0, settle) + 3.0 * low,
+            'shrug': 9.0 * low,
             'step': split(b, 1.0 - ramp(0.38, 0.58, t), 1.0 - ramp(0.22, 0.42, t),
                           0.04 * hop(0.38, 0.58, t), 0.05 * hop(0.22, 0.42, t)),
-            'twist': 14.0 * swing,
-            'roll': -8.0 * swing,
             'head_pitch': 24.0 * rip * (1.0 - settle),
-            'head_yaw': 16.0 * swing,
-            'head_roll': 10.0 * swing,
             'jaw': keys(t, [(0.0, 12.0), (0.10, 17.0), (0.22, 5.0), (0.32, 13.0), (0.42, 3.0), (0.52, 0.0)])}
 
 
 def escape(t, u, b):
+    # Knocked back once, a step to catch the weight, then upright again.
     hit = ramp(0.0, 0.10, t)
     recover = ramp(0.45, 0.95, t)
     reel = hit * (1.0 - recover)
     low = b * (1.0 - ramp(0.0, 0.22, t))
     home = 1.0 - ramp(0.14, 0.40, t)
     stagger = ramp(0.08, 0.30, t) - ramp(0.62, 0.86, t)
-    return {'fwd': lerp(lerp(0.05, -0.11, hit), 0.0, recover) + 0.04 * low,
-            'drop': 0.04 * math.sin(math.pi * ramp(0.05, 0.70, t)) + 0.22 * low,
-            'sway': 0.04 * wave(1.2, t, 0.5) * reel,
-            'lean': lerp(lerp(3.0, -15.0, hit), 0.0, recover) + 9.0 * low,
-            'twist': -10.0 * wave(1.2, t) * reel,
-            'roll': 5.0 * wave(1.2, t, 0.9) * reel,
-            'shrug': 6.0 * reel + 8.0 * low,
+    return {'fwd': lerp(lerp(0.05, -0.11, hit), 0.0, recover) + 0.02 * low,
+            'drop': 0.04 * math.sin(math.pi * ramp(0.05, 0.70, t)) + 0.05 * low,
+            'lean': lerp(lerp(3.0, -15.0, hit), 0.0, recover) + 3.0 * low,
+            'twist': -6.0 * reel,
+            'shrug': 6.0 * reel + 9.0 * low,
             'head_pitch': 28.0 * ramp(0.0, 0.12, t) * (1.0 - ramp(0.30, 0.60, t)),
-            'head_yaw': 10.0 * wave(3.0, t) * ramp(0.50, 0.60, t) * (1.0 - ramp(0.85, 1.0, t)),
             'jaw': keys(t, [(0.0, 6.0), (0.10, 32.0), (0.38, 26.0), (0.62, 4.0), (0.80, 0.0)]),
             'step': {'L': (FRONT * b * home, 0.05 * b * hop(0.14, 0.40, t), 0.0),
                      'R': (0.14 * stagger + b * REAR * (1.0 - ramp(0.08, 0.30, t)),

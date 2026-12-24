@@ -1587,7 +1587,8 @@ func _player_die(crash := false):
 	if is_grabbed(): grab_control.end("death")
 	cancel_equipment_placement()
 	if is_instance_valid(seated_in): seated_in.exit_seat(true)
-	death_velocity = velocity
+	death_velocity = velocity + grab_control.release_velocity
+	grab_control.release_velocity = Vector3.ZERO
 	if locomotion_state == LocomotionState.CLIMBING:
 		death_velocity = climb_carrier_velocity
 	elif is_instance_valid(rv_support.rv):
@@ -1680,6 +1681,10 @@ func refresh_inventory() -> void:
 
 func is_grabbed() -> bool:
 	return is_instance_valid(grab_control) and grab_control.active()
+
+## Hangs from the Raker's hands during a grab, then lands back on its feet.
+func limp_body() -> Node:
+	return get_node("Visuals/LimpBody")
 
 func can_be_grabbed() -> bool:
 	return not is_crawling() and not drowning.active and is_instance_valid(grab_control) and grab_control.can_begin()

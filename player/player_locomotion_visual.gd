@@ -341,6 +341,7 @@ func reset_posture() -> void:
 	# Restores/respawns are discontinuous: do not blend an upright head through
 	# a low ceiling or reuse the crouch eye offset after ragdoll recovery.
 	get_parent().get_node("Carry").clear_pose()
+	get_parent().get_node("LimpBody").reset()
 	driving.clear(skeleton)
 	_clear_pose_offset()
 	current_clip = ""

@@ -15,17 +15,24 @@ const STAND_CLEARANCE := .05
 const PlayerVisual = preload("res://player/player_model_visual.gd")
 const RakerGrab = preload("res://enemies/raker_grab.gd")
 const RakerPose = preload("res://enemies/raker_pose_modifier.gd")
-# The Raker's heaves move the victim, not the other way round. Struggle heaves
-# haul the gripped head straight in; any sideways turn of the view would read
-# as the Raker swaying. A clamped head rides on the Raker's skull instead
-# (follow_captor_head). The body behind a clamped arm is only jerked. Drags in
-# metres, turns in degrees.
-const HOLD_TUG_DRAG := .16
-const HOLD_TUG_NOD := 4.0
-const ARM_TEAR_DRAG := .02
-const ARM_TEAR_YANK_DRAG := .05
-const ARM_TEAR_TURN := 6.0
-const ARM_TEAR_ROLL := 4.0
+# The Raker hoists a victim off the ground by the head and throws them from side
+# to side while it stands still itself. Only the view and the hanging body
+# (player_limp_body.gd) are carried: the controller keeps its place on the
+# ground. Metres and degrees; (nod, turn, roll) at full strength.
+const LIFT_HEIGHT := .55
+const LIFT_HEADROOM := .22 # Skull above the eyes, kept clear of a ceiling.
+const HOLD_DISTANCE := .95 # Hauled in this close to the Raker while hanging.
+const HOLD_VIEW_PITCH := 9.0 # Level with its face up there, not looking up at it.
+const HOLD_SWING := .17
+const HOLD_SWING_DIP := .05
+const HOLD_TURN := Vector3(4, 8, 13)
+const CRAMPED_SHAKE := .55 # Share of the shaking left in a seat or a crawlspace.
+const HEAD_SWING := .04 # A head clamped in the jaws can hardly move, only twist.
+const HEAD_TURN := Vector3(8, 12, 22)
+const ARM_SWING := .09
+const ARM_TURN := Vector3(3, 7, 9)
+const BITE_FLING := 60.0 # m/s² on the hanging body at each wrench.
+const ARM_FLING := 32.0
 const WRENCH_FLASH := .3 # Red pulse at each wrench after the clamp.
 const ARM_JOLT := .4 # Share of that motion felt through a bitten arm.
 const ARM_VIEW_FOCUS := Vector3(-.34, 1.32, -.34) # Torn shoulder, player-local.
@@ -83,6 +90,10 @@ var tear_view_ready := false
 var tear_view_weight := 0.0
 var wrench := Vector3.ZERO # Camera-local pitch, yaw and roll in radians.
 var wrench_cycle := 0
+var lift_room := 0.0
+var hang_view := Quaternion.IDENTITY
+var hoist := Vector3.ZERO # World offset the victim is held up at, without the shaking.
+var release_velocity := Vector3.ZERO # Of the hanging body, for a fatal bite's ragdoll.
 var head_lock := false
 var head_lock_offset := Transform3D.IDENTITY
 var keep_flashlight := false
@@ -189,11 +200,37 @@ func begin(owner_node: Node3D, count: int) -> bool:
 	bite_pull_ready = false
 	bite_pull_offset = Vector3.ZERO
 	_clear_tear_view()
+	release_velocity = Vector3.ZERO
+	hoist = Vector3.ZERO
+	lift_room = _lift_room()
+	hang_view = camera_target
+	if not is_instance_valid(player.seated_in): player.limp_body().begin()
 	if is_instance_valid(player.held_item_node): player.held_item_node.show()
 	player._advance_flashlight(0.0)
 	hud.show()
 	update_progress(remaining)
 	return true
+
+func _lift_room() -> float:
+	# A crouched Raker has no room to lift, and nothing lifts a driver.
+	if is_instance_valid(player.seated_in) or captor.get("crouched") == true: return 0.0
+	var room := _safe_camera_motion(camera, Vector3.UP * (LIFT_HEIGHT + LIFT_HEADROOM), captor).y
+	return clampf(room - LIFT_HEADROOM, 0.0, LIFT_HEIGHT)
+
+## The victim's eyes as the Raker holds them up, without the shaking.
+func hold_origin() -> Vector3:
+	return (camera.get_parent() as Node3D).to_global(camera_rest_position) + hoist
+
+## How far and which way the Raker throws the victim now: its own right, signed.
+func shake_side() -> float:
+	if not active() or mode != Mode.RAKER: return 0.0
+	var grab: Node = captor.grab
+	if grab.phase == grab.Phase.HOLD: return RakerGrab.hold_shake(grab.elapsed)
+	return RakerGrab.thrash(grab.elapsed) if grab.phase == grab.Phase.BITE else 0.0
+
+func _twist(degrees: Vector3, side: float) -> Vector3:
+	# The flung head tilts into the throw and half turns after the face it left.
+	return Vector3(-absf(side) * deg_to_rad(degrees.x), -side * deg_to_rad(degrees.y), side * deg_to_rad(degrees.z))
 
 func can_begin_execution() -> bool:
 	# Giant hands can reach crawling, roof-supported and climbing survivors.
@@ -565,19 +602,22 @@ func _update_bite_pull(delta: float = 1.0 / 60.0) -> void:
 	var anchor := parent.to_global(camera_rest_position)
 	var weight := 0.0
 	var tear := 0.0
-	var shake := 0.0
-	var tug := 0.0
+	var shake := shake_side()
+	hoist = Vector3.ZERO
+	if lift_room > 0.0:
+		var gap: Vector3 = (captor.global_position - anchor).slide(Vector3.UP)
+		hoist = Vector3.UP * lift_room + gap.normalized() * maxf(0.0, gap.length() - HOLD_DISTANCE)
 	# The monster can restrain the arm before biting, but the camera keeps its
 	# face view until the teeth actually close.
 	var preparing_arm: bool = captor.grab.phase == captor.grab.Phase.HOLD and remaining <= ARM_GRIP_LEAD_TIME and player.body_state.has_part(&"left_arm") and GrabRules.reaches_wounded_threshold(presses, required)
 	var arm_bite: bool = captor.grab.bite_part == &"left_arm" or preparing_arm
 	arm_grip_weight = move_toward(arm_grip_weight, 1.0 if arm_bite else 0.0, delta / .18)
 	if captor.grab.phase == captor.grab.Phase.HOLD:
-		tug = RakerGrab.hold_tug(captor.grab.elapsed)
+		hoist *= RakerGrab.lift(captor.grab.elapsed)
 	elif captor.grab.phase == captor.grab.Phase.BITE:
 		if not bite_pull_ready:
 			var toward: Vector3 = (captor.global_position-anchor).slide(Vector3.UP).normalized()
-			var pull := toward * .18
+			var pull := toward * (.18 if lift_room <= 0.0 else 0.0) # A hanging victim is close already.
 			# A crouched captor pulls a standing head down too. The full-body
 			# player's eyes are higher than the old capsule-only camera.
 			if is_instance_valid(player.seated_in) or captor.get("crouched") == true:
@@ -593,27 +633,24 @@ func _update_bite_pull(delta: float = 1.0 / 60.0) -> void:
 		weight = RakerPose.bite_weight(captor.grab.elapsed)
 		if captor.grab.bite_part == &"left_arm": weight *= .15
 		tear = RakerGrab.tear_progress(captor.grab.elapsed)
-		shake = RakerGrab.thrash(captor.grab.elapsed)
-	# Hands pull the victim's head forward during the bite. Keep body/seat fixed,
-	# and latch the direction once so camera/mouth solvers never chase each other.
+	# Hands pull the victim's head forward during the bite. Latch the direction once so camera/mouth solvers never chase each other.
 	# Seat-local offset follows moving RVs; a sphere sweep prevents wall clipping.
 	var pull := parent.global_basis * bite_pull_offset
-	var offset := pull * weight
+	var offset := pull * weight + hoist
 	var arm: bool = captor.grab.bite_part == &"left_arm"
 	var jolt := ARM_JOLT if arm else 1.0
 	wrench = Vector3.ZERO
-	if tug > 0.0:
-		# The hands follow this camera, so the Raker is seen heaving the head
-		# in and nodding it forward.
-		offset += (captor.global_position - anchor).slide(Vector3.UP).normalized() * tug * HOLD_TUG_DRAG
-		wrench = Vector3(-tug * deg_to_rad(HOLD_TUG_NOD), 0.0, 0.0)
+	# The hands follow this camera, so the arms are seen doing the throwing.
+	var side: Vector3 = captor.global_basis.x.slide(Vector3.UP).normalized()
+	if captor.grab.phase == captor.grab.Phase.HOLD:
+		if lift_room <= 0.0: shake *= CRAMPED_SHAKE
+		offset += side * shake * HOLD_SWING - Vector3.UP * absf(shake) * HOLD_SWING_DIP
+		wrench = _twist(HOLD_TURN, shake)
 	if tear > 0.0:
 		if arm:
-			# The body behind a clamped arm is jerked with each wrench; the
-			# arm itself is hauled out by the visual (player_carry_visual.gd).
-			var toward := pull.slide(Vector3.UP).normalized()
-			offset += toward * (smoothstep(0.0, 1.0, tear) * ARM_TEAR_DRAG + absf(shake) * ARM_TEAR_YANK_DRAG)
-			wrench = Vector3(0.0, shake * deg_to_rad(ARM_TEAR_TURN), shake * deg_to_rad(ARM_TEAR_ROLL))
+			if is_instance_valid(player.seated_in): shake *= CRAMPED_SHAKE
+			offset += side * shake * ARM_SWING
+			wrench = _twist(ARM_TURN, shake)
 		var cycle := floori(tear * RakerGrab.THRASH_CYCLES)
 		if cycle > wrench_cycle:
 			# Each later wrench lands like the clamp did.
@@ -628,14 +665,18 @@ func _update_bite_pull(delta: float = 1.0 / 60.0) -> void:
 	camera.position = parent.to_local(anchor + motion)
 
 func follow_captor_head(head: Transform3D) -> void:
-	# Called by the Raker's pose solver after it wrenches a clamped head. The
-	# view rides rigidly on the skull from the moment the tearing starts, so
-	# the face stays put in frame and the world swings behind it.
+	# Called by the Raker's pose solver while its jaws hold the head. The skull
+	# stays still and the view is twisted between the teeth as the hands throw
+	# the body, so the face and the world roll past the victim together.
 	if not active() or not is_instance_valid(camera): return
 	if not head_lock:
 		head_lock = true
 		head_lock_offset = head.affine_inverse() * camera.global_transform
 	var want := head * head_lock_offset
+	var side := shake_side()
+	if is_instance_valid(player.seated_in): side *= CRAMPED_SHAKE
+	want.basis = want.basis * Basis.from_euler(_twist(HEAD_TURN, side))
+	want.origin += captor.global_basis.x * side * HEAD_SWING
 	var parent := camera.get_parent() as Node3D
 	var anchor := parent.to_global(camera_rest_position)
 	camera.global_position = anchor + _safe_camera_motion(camera, want.origin - anchor, captor)
@@ -694,6 +735,13 @@ func _process(delta: float) -> void:
 	# Lift toward the face once, then hold that parent-local view through the
 	# lunge. Following the lunging mouth caused a downward whip at contact.
 	var view :=camera_start.slerp(camera_target, clampf(camera_elapsed / .15, 0, 1))
+	if lift_room > 0.0:
+		var level: Vector3 = (captor.global_position - hold_origin()).slide(Vector3.UP).normalized()
+		if level != Vector3.ZERO and captor.grab.phase == captor.grab.Phase.HOLD:
+			var parent := camera.get_parent() as Node3D
+			var facing := Basis.looking_at(level.rotated(level.cross(Vector3.UP), deg_to_rad(HOLD_VIEW_PITCH)), Vector3.UP)
+			hang_view = (parent.global_basis.inverse() * facing).get_rotation_quaternion()
+		view = view.slerp(hang_view, RakerGrab.lift(captor.grab.elapsed) if captor.grab.phase == captor.grab.Phase.HOLD else 1.0)
 	# An arm bite draws the eyes down to the shoulder being torn.
 	if tear_view_weight > 0.0: view = view.slerp(tear_view, tear_view_weight)
 	camera.basis = Basis(view) * Basis.from_euler(wrench)
@@ -751,7 +799,19 @@ func end(reason: String = "cancelled") -> void:
 		execution_death_focus = Vector3.ZERO
 	else:
 		clear_execution_observer()
+	var limp: Node = player.limp_body()
+	var drop := Vector3.ZERO # The rest of the way down to the controller's own eyes.
+	if not was_execution and limp.active:
+		if reason == "death":
+			release_velocity = limp.velocity()
+			limp.reset() # The ragdoll takes over the body where it hangs.
+		elif reason in ["world_transition", "world_changed", "player_removed"]: limp.reset()
+		else:
+			drop = hoist if arm_release else camera.global_position - (camera.get_parent() as Node3D).to_global(camera_rest_position)
+			limp.release(drop)
+	var hanging_death: bool = reason == "death" and not was_execution and camera == player.camera
 	captor = null
+	hoist = Vector3.ZERO
 	execution_anchor = null
 	execution_look_target = null
 	execution_guided_basis = Basis.IDENTITY
@@ -781,7 +841,7 @@ func end(reason: String = "cancelled") -> void:
 			recovery_rotation = camera.rotation - seated_camera_rotation
 			for axis in 3: recovery_rotation[axis] = wrapf(recovery_rotation[axis], -PI, PI)
 			recovery_start_rotation = recovery_rotation
-			recovery_position = camera.position - camera_rest_position
+			recovery_position = camera.position - camera_rest_position - (camera.get_parent() as Node3D).global_basis.inverse() * drop
 			var parent := camera.get_parent() as Node3D
 			var motion := _safe_camera_motion(camera, player.global_basis * Vector3(-.13, .06, .12), previous)
 			recovery_target_position = parent.global_basis.inverse() * motion
@@ -791,7 +851,7 @@ func end(reason: String = "cancelled") -> void:
 			for axis in 3: recovery_target_rotation[axis] = recovery_rotation[axis] + wrapf(recovery_target_rotation[axis] - recovery_rotation[axis], -PI, PI)
 			recovery_elapsed = 0.0
 			recovery_anchor = player.global_position
-		else:
+		elif not hanging_death:
 			camera.position = camera_rest_position
 		camera.near = camera_rest_near
 		camera.fov = camera_rest_fov
@@ -799,6 +859,7 @@ func end(reason: String = "cancelled") -> void:
 		var view := camera.global_basis.get_euler()
 		player.global_rotation.y = view.y
 		camera.rotation = Vector3(clampf(view.x, deg_to_rad(-80), deg_to_rad(80)), 0, 0)
+		if not hanging_death: limp.carry_view()
 	elif is_instance_valid(camera) and camera != player.camera and not arm_release:
 		camera.rotation = seated_camera_rotation
 	camera = null
@@ -830,7 +891,7 @@ func _recover_view(delta: float) -> void:
 	recovery_rotation = recovery_camera.rotation - base_rotation
 	var parent := recovery_camera.get_parent() as Node3D
 	var motion := parent.global_basis * recovery_position.lerp(recovery_target_position, turn) * after
-	recovery_camera.position = camera_rest_position + parent.global_basis.inverse() * _safe_camera_motion(recovery_camera, motion)
+	recovery_camera.position = camera_rest_position + parent.global_basis.inverse() * (_safe_camera_motion(recovery_camera, motion) + player.limp_body().offset)
 	if after <= 0.0: clear_view_recovery()
 
 func _limit_free_view(rotation: Vector3) -> Vector3:

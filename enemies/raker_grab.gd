@@ -28,10 +28,11 @@ const BITE_CONTACT := .14 # Teeth close on the victim.
 const BITE_TEAR := .52 # Thrashing while clamped.
 const BITE_DURATION := BITE_CONTACT + BITE_TEAR # Damage, severing and release.
 const THRASH_CYCLES := 3.0
-# Struggle heaves during the hold: start times, then attack and give in seconds.
-const HOLD_TUGS := [.06, .27, .48]
-const HOLD_TUG_ATTACK := .06
-const HOLD_TUG_RELEASE := .14
+# The hold hoists the victim off the ground, then the arms throw them from side
+# to side: (seconds, side). They hang still again before the bite winds up.
+const LIFT_START := .02
+const LIFT_END := .24
+const HOLD_SHAKES := [Vector2(.12, 0), Vector2(.22, 1), Vector2(.38, -1), Vector2(.54, 1), Vector2(.70, 0)]
 const GRAB_RANGE := 1.25
 const CROUCHED_GRAB_RANGE := 1.65
 const GRAB_CONE := deg_to_rad(65)
@@ -108,12 +109,17 @@ static func _yank(x: float, attack: float, release: float) -> float:
 	if x < attack: return smoothstep(0.0, attack, x)
 	return 1.0 - smoothstep(0.0, release, x - attack)
 
-static func hold_tug(seconds: float) -> float:
-	# The gripping arms heave the victim in during the struggle, 0..1. The hold
-	# clips brace the body on the same beats.
-	var tug := 0.0
-	for at in HOLD_TUGS: tug = maxf(tug, _yank(seconds - at, HOLD_TUG_ATTACK, HOLD_TUG_RELEASE))
-	return tug
+static func lift(seconds: float) -> float:
+	return smoothstep(LIFT_START, LIFT_END, seconds)
+
+static func hold_shake(seconds: float) -> float:
+	# Signed side the arms throw the victim to, -1..1. Only the arms and the
+	# victim move; the Raker stands planted.
+	for i in HOLD_SHAKES.size() - 1:
+		var a: Vector2 = HOLD_SHAKES[i]
+		var b: Vector2 = HOLD_SHAKES[i + 1]
+		if seconds >= a.x and seconds < b.x: return lerpf(a.y, b.y, smoothstep(a.x, b.x, seconds))
+	return 0.0
 
 static func yank(seconds: float) -> float:
 	# Unsigned strength of each clamped wrench, 0..1, growing to the rip and
@@ -124,9 +130,8 @@ static func yank(seconds: float) -> float:
 	return _yank(cycle - floorf(cycle), .3, .7) * lerpf(.6, 1.0, tear)
 
 static func thrash(seconds: float) -> float:
-	# Signed wrench: the jaws twist the clamped flesh one way, then the other.
-	# The mouth stays on the wound; the head rolls about the bite and the
-	# victim is dragged toward the braced body.
+	# Signed wrench: the hands throw the victim's body one way, then the other,
+	# against jaws that stay shut and still on the wound.
 	var cycle := floori(tear_progress(seconds) * THRASH_CYCLES)
 	return yank(seconds) * (1.0 if cycle % 2 == 0 else -1.0)
 

@@ -32,15 +32,15 @@ The mouth and teeth use the original material slots (`Raker018_OralCavity`/`Rake
 | Segments | Seconds | Content |
 | --- | ---: | --- |
 | reach | 0.6 | Lowering and leaning forward, slightly open mouth. Standing, it dives into a low split-legged crouch with the mouth wide open. Execution period accelerates based on reaching out time |
-| hold | 1.0 | Both feet stable, three backward sits, shoulder pulls, repeated lower jaw bites. Last about 0.3 seconds of backward lean and maximum mouth opening |
-| bite | 0.667 | Forward lunge, bite, then three gradually intensified pulls: body leans back, shoulder pulls, tight bite. Head twist calculated during execution period |
-| release | 0.6 | Pulling away, head shake, two swallows, returning to standby pose |
-| escape | 1.0 | Backward lean, right foot step back, mouth open scream, then stabilize |
+| hold | 1.0 | Both feet planted, repeated lower jaw bites. Standing, it rears up from the crouch while the runtime lifts the victim. Last about 0.3 seconds of backward lean and maximum mouth opening |
+| bite | 0.667 | Forward lunge and bite, then the body and jaws hold still while the runtime arms throw the victim |
+| release | 0.6 | One rip backward, two swallows, returning to standby pose |
+| escape | 1.0 | Knocked back once, right foot steps back, mouth open scream, then stabilize |
 | miss | 0.45 | Forward lunge, empty bite, then stabilize. Standing, the dive carries past the target and the rear foot stamps through to catch the weight |
 
-Three poses `stand`/`low`/`seat` share the same set of curves. Crouch pose amplitude is 0.6 times, and does not rise or lean back much. Only `stand` adds the pounce (`b` in the script): a drop of about 0.2 m and split feet from reach through bite, brought back together in release, escape and miss.
+Three poses `stand`/`low`/`seat` share the same set of curves. Crouch pose amplitude is 0.6 times, and does not rise or lean back much. Only `stand` adds the pounce (`b` in the script): a drop of about 0.2 m in the reach that rises to 0.05 m as the victim is lifted, and split feet from reach through bite, brought back together in release, escape and miss.
 
-Constants `BITE_CONTACT`, `BITE_TEAR`, `THRASH_CYCLES`, `HOLD_TUGS`, `HOLD_TUG_ATTACK`, `HOLD_TUG_RELEASE` and [raker_grab.gd](../../enemies/raker_grab.gd) must be consistent, `hold_tug`/`yank`/`thrash` also correspond to their same-named functions: execution period drags the victim and twists the head, segments only apply backward force on the same set of beats, and the pelvis does not swing left or right. `test_raker_grab.gd` checks that the segment length covers all phases, and that the lower jaw opens during charging and closes tightly during biting.
+Constants `BITE_CONTACT`, `BITE_TEAR`, `THRASH_CYCLES`, `LIFT_START`, `LIFT_END` and [raker_grab.gd](../../enemies/raker_grab.gd) must be consistent. No clip rocks, rolls or wags the body or head: the runtime moves only the arms and the victim, so the Raker never looks like it shakes itself. `test_raker_grab.gd` checks that the segment length covers all phases, and that the lower jaw opens during charging and closes tightly during biting.
 
 Execution period still calculates facial direction, biting position, and the two arms' grip via `raker_pose_modifier.gd`; head movements in the segments only display during pulling away and struggling (at this time, the tracking weight temporarily drops to 0).
 

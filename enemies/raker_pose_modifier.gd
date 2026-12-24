@@ -11,15 +11,8 @@ var bite_mouth := Vector3.ZERO
 const Grab = preload("res://enemies/raker_grab.gd")
 const WEIGHTS := [.35, .35, .30]
 const BONES := ["neck_01", "neck_02", "head"]
-# Clamped wrench at full strength: the skull rolls about the bite, turns to
-# the side and dips (degrees), and the body hauls the bite point back (metres).
-# A bitten arm only gets the turn and roll; the arm itself is dragged.
-const THRASH_ROLL := 24.0
-const HEAD_TURN := 28.0
-const HEAD_DIP := 28.0
-const HEAD_HAUL := .05
-const HEAD_YANK_HAUL := .12
-const ARM_THRASH_TURN := 28.0
+# Half the width of the grip on a hanging victim's chest during a head bite.
+const BODY_GRIP := .20
 var head_latched := false
 var latched_bite := Vector3.ZERO
 var latched_facing := Vector3.FORWARD
@@ -89,7 +82,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		direction = actor.global_basis.inverse() * (at - face)
 	var standing_grab: bool = not actor.crouched and actor.grab.phase in [actor.grab.Phase.REACH, actor.grab.Phase.HOLD, actor.grab.Phase.BITE]
 	if tracking and standing_grab:
-		var view: Vector3 = target.grab_contact_origin()
+		var view: Vector3 = target.grab_control.hold_origin() if target.is_grabbed() else target.grab_contact_origin()
 		direction = _standing_gaze_direction(sk, view)
 	# Reach/hold keep the authored back posture; bite contact is solved below.
 	# The neck looks down to a nearby player; locomotion retains its old cap.
@@ -129,6 +122,11 @@ func _process_modification_with_delta(delta: float) -> void:
 				var bone := target_sk.find_bone("hand_L" if side > 0 else "spine_02")
 				var at := target_sk.global_transform * target_sk.get_bone_global_pose(bone).origin
 				grip = grip.lerp(at, arm_weight)
+			elif biting and not is_instance_valid(actor.grab.victim.seated_in):
+				# The jaws have the head: the hands take the chest and throw it.
+				var target_sk: Skeleton3D = actor.grab.victim.get_node("Visuals").skeleton
+				var chest := target_sk.global_transform * target_sk.get_bone_global_pose(target_sk.find_bone("spine_02")).origin
+				grip = grip.lerp(chest + actor.global_basis.x * float(side) * BODY_GRIP, bite_weight(actor.grab.elapsed))
 			_solve_arm(sk, side, grip, weight)
 			last_grip[side] = actor.to_local(grip)
 		last_grip_weight = weight
@@ -156,7 +154,9 @@ func _hold_face(sk: Skeleton3D, delta: float) -> void:
 			face_gap = lerpf(POUNCE_GAP, FACE_GAP, smoothstep(.4, 1.0, u))
 		else:
 			face_gap = lerpf(FACE_GAP, WINDUP_GAP, smoothstep(.70, .96, grab.elapsed)) if grab.phase == grab.Phase.HOLD else WINDUP_GAP
-			last_eye = actor.to_local(grab.victim.grab_contact_origin())
+			# Where the victim is held up, not where the shaking throws them: the
+			# face hangs still while they are thrown about in front of it.
+			last_eye = actor.to_local(grab.victim.grab_control.hold_origin())
 			face_hold = 1.0
 	else:
 		face_hold = move_toward(face_hold, 0.0, delta / .14)
@@ -276,37 +276,24 @@ func _solve_face_contact(sk: Skeleton3D, view: Camera3D, weight: float, clearanc
 		# Approach the shoulder from its front, rather than plunging vertically
 		# through the victim's eye with the back of the skull and neck.
 		contact_facing = ((wound - actor.global_position).slide(Vector3.UP).normalized() - Vector3.UP * .12).normalized()
-	# The Raker does the wrenching: the jaws hold the bite point while the head
-	# turns, dips and rolls about it and the braced body hauls it back. A
-	# clamped head is then carried rigidly by the skull (see follow_captor_head),
-	# so the victim sees the face hold still while the world is thrown about.
-	# On an arm the skull swings across the wound and the arm is dragged along.
+	# Once the teeth close, the jaws stay where they closed: the hands throw the
+	# victim against them, and a clamped head is twisted in place (see
+	# follow_captor_head). The Raker itself never shakes.
 	var tear := Grab.tear_progress(actor.grab.elapsed)
-	var shake := Grab.thrash(actor.grab.elapsed)
-	var clamped_head: bool = tear > 0.0 and not wound.is_finite() and actor.grab.victim.is_grabbed()
-	if clamped_head:
+	var clamped: bool = tear > 0.0 and actor.grab.victim.is_grabbed()
+	if clamped:
 		var frame := view.get_parent() as Node3D # Seat-local, so a moving RV carries the bite.
 		if not head_latched:
 			head_latched = true
 			latched_bite = frame.to_local(sk.to_global(goal))
 			latched_facing = frame.global_basis.inverse() * contact_facing
 		contact_facing = (frame.global_basis * latched_facing).normalized()
-		var haul := HEAD_HAUL * smoothstep(0.0, 1.0, tear) + HEAD_YANK_HAUL * absf(shake)
-		goal = sk.to_local(frame.to_global(latched_bite) - contact_facing.slide(Vector3.UP).normalized() * haul)
-		var across := contact_facing.cross(Vector3.UP).normalized()
-		contact_facing = contact_facing.rotated(across, -absf(shake) * deg_to_rad(HEAD_DIP)).rotated(Vector3.UP, shake * deg_to_rad(HEAD_TURN))
-	elif wound.is_finite():
-		contact_facing = contact_facing.rotated(Vector3.UP, shake * deg_to_rad(ARM_THRASH_TURN))
+		goal = sk.to_local(frame.to_global(latched_bite))
 	var target := mouth_position(sk).lerp(goal, weight)
 	var bite_facing := face_direction(sk).slerp(contact_facing, weight).normalized()
 	_position_mouth(sk, target, bite_facing)
-	var head := sk.find_bone("head")
-	if not is_zero_approx(shake):
-		var pose := sk.get_bone_global_pose(head)
-		pose.basis = Basis((sk.global_basis.inverse() * face_direction(sk)).normalized(), shake * deg_to_rad(THRASH_ROLL)) * pose.basis
-		_set_global(sk, head, pose)
-	if clamped_head:
-		actor.grab.victim.grab_control.follow_captor_head(sk.global_transform * sk.get_bone_global_pose(head))
+	if clamped and not wound.is_finite():
+		actor.grab.victim.grab_control.follow_captor_head(sk.global_transform * sk.get_bone_global_pose(sk.find_bone("head")))
 
 func _position_mouth(sk: Skeleton3D, target: Vector3, bite_facing: Vector3) -> void:
 	var chain := ["spine_01", "spine_02", "spine_03"]

@@ -35,6 +35,9 @@ func _ready() -> void:
 	var locomotion := preload("res://player/player_locomotion_visual.gd").new()
 	locomotion.name = "Locomotion"
 	add_child(locomotion)
+	var limp := preload("res://player/player_limp_body.gd").new()
+	limp.name = "LimpBody"
+	add_child(limp) # After locomotion, before the carried item's arms.
 	var carry := preload("res://player/player_carry_visual.gd").new()
 	carry.name = "Carry"
 	add_child(carry)

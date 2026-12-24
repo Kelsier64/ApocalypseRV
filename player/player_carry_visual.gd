@@ -343,18 +343,18 @@ func _grab_arms(holding_item: bool) -> void:
 				_arm(side, actor.to_global(Vector3(-.32 if side == "L" else .32, .62 if actor.is_crawling() else 1.26, -.38)), weight)
 		return
 	var bite := 0.0
-	var haul := 0.0
-	var shake := 0.0
 	var captor_grab: Node = grab.captor.grab
 	if captor_grab.phase == captor_grab.Phase.BITE and captor_grab.bite_part == &"left_arm":
 		bite = preload("res://enemies/raker_pose_modifier.gd").bite_weight(captor_grab.elapsed)
-		shake = captor_grab.thrash(captor_grab.elapsed)
-		haul = smoothstep(0.0, 1.0, captor_grab.tear_progress(captor_grab.elapsed)) * .04 + absf(shake) * .12
-	# The jaws hold the wound: each wrench hauls the clamped arm out toward the
-	# Raker and twists it a little with the rolling head. The mouth follows it.
-	var toward := actor.to_local(grab.captor.global_position).slide(Vector3.UP).normalized()
-	var left := Vector3(-.28, 1.53, -.49).lerp(Vector3(-.38, 1.48, -.55), bite) + toward * haul + Vector3(.03 * shake, 0, 0)
 	grip_kind = "small"
+	var limp: Node = get_parent().get_node("LimpBody")
+	if limp.active:
+		# Hanging arms swing with the body (player_limp_body.gd). Only the one in
+		# the Raker's hand is stretched out while the shoulder is torn.
+		if bite > 0.0 and not (holding_item and active_hand == "L"):
+			_arm("L", limp.frame() * Vector3(-.40, 1.48, -.52), bite)
+		return
+	var left := Vector3(-.28, 1.53, -.49).lerp(Vector3(-.38, 1.48, -.55), bite)
 	if actor.body_state.has_part(&"left_arm") and not (holding_item and active_hand == "L"):
 		_arm("L", actor.to_global(left), weight)
 	if actor.body_state.has_part(&"right_arm") and not (holding_item and active_hand == "R"):
@@ -363,7 +363,7 @@ func _grab_arms(holding_item: bool) -> void:
 func _update_item(delta: float, large: bool) -> void:
 	if grip_kind == "round" or grip_style == Item.GripStyle.WRAP or not flat_grips.is_empty(): item.transform = item_hold_transform
 	var marker: Node3D = item.get_parent()
-	marker.global_transform = actor.global_transform * _item_hold_pose(delta, large)
+	marker.global_transform = get_parent().get_node("LimpBody").frame() * _item_hold_pose(delta, large)
 	if item.has_method("update_held_grips"): item.update_held_grips()
 	if grip_kind == "wrap":
 		_update_wrap_frame()
@@ -411,7 +411,8 @@ func _item_hold_pose(delta: float, large: bool) -> Transform3D:
 	# Follow the animated torso while keeping the shared prop and real arms
 	# visible to both the local camera and observers.
 	var shoulder := skeleton.find_bone("upper_arm_" + active_hand)
-	var shoulder_height := actor.to_local(skeleton.global_transform * skeleton.get_bone_global_pose(shoulder).origin).y
+	var body: Transform3D = get_parent().get_node("LimpBody").frame()
+	var shoulder_height := (body.affine_inverse() * (skeleton.global_transform * skeleton.get_bone_global_pose(shoulder).origin)).y
 	var crouch_drop := 0.0
 	var crouch_depth := 0.0
 	var crouch_eye_drop: float = get_parent().get_node("Locomotion").crouch_eye_drop

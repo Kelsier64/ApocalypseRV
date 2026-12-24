@@ -36,6 +36,7 @@ func reset() -> void:
 	actor.rotation = Vector3.ZERO
 	player.rotation = Vector3.ZERO
 	player.camera.rotation = Vector3.ZERO
+	player.get_node("Visuals/Locomotion").reset_posture()
 	actor.get_node("BodyMesh").pose_modifier.world_positions.clear()
 	key(false)
 func capture(count: int, facing: float = 0.0, player_yaw: float = 0.0) -> void:
@@ -132,6 +133,62 @@ func check_grab_transitions(animation: AnimationPlayer) -> void:
 	check(actor.grab.phase == Grab.Phase.MISS, "The dodge makes the reach miss")
 	check(actor.grab.reach_anchor.slide(Vector3.UP).length() <= Grab.GRAB_RANGE + .001, "Dodged hands do not chase past the catching range")
 	check(miss_step >= 0.0 and miss_step <= largest_reach_step, "Hands flow from the reach into the miss (%.3f m against %.3f m)" % [miss_step, largest_reach_step])
+	reset()
+	animation.play("game/idle", 0.0)
+
+func check_hoist(animation: AnimationPlayer) -> void:
+	# The Raker stands still and throws the victim, who hangs limp off the ground.
+	const STEP := 1.0 / 60.0
+	var visual := actor.get_node("BodyMesh")
+	var limp: Node = player.limp_body()
+	for ending in ["escape", "head", "left_arm"]:
+		capture(10)
+		player.set_physics_process(false) # Every release hands the controller back.
+		visual.pose_modifier.yaw = 0.0
+		var stood := player.global_transform
+		var eye: Vector3 = player.grab_contact_origin()
+		var foot_height: float = limp._world_bone("foot_L").y
+		var body_side := Vector2.ZERO # Least and greatest, along the Raker's right.
+		var mouth_side := Vector2.ZERO
+		var base := Vector2.INF
+		var raised := INF
+		player.grab_control.presses = 6 if ending == "left_arm" else 0
+		var previous_eye := Vector3.INF
+		var largest_view_step := 0.0
+		var face_turn := 0.0
+		while player.is_grabbed():
+			if ending == "escape" and actor.grab.elapsed > Grab.HOLD_SHAKES[3].x: actor.grab.escape()
+			else: actor.grab.tick(STEP)
+			if not player.is_grabbed(): break
+			animation.advance(STEP)
+			player.grab_control._update_bite_pull(STEP)
+			player.grab_control._process(STEP)
+			limp._physics_process(STEP)
+			await process_frame
+			var now: Vector3 = player.camera.global_position
+			if previous_eye.is_finite(): largest_view_step = maxf(largest_view_step, now.distance_to(previous_eye))
+			previous_eye = now
+			if actor.grab.phase != Grab.Phase.HOLD or actor.grab.elapsed < Grab.HOLD_SHAKES[0].x + .06: continue
+			var sides := Vector2(actor.to_local(limp._world_bone("pelvis")).x, actor.to_local(visual.bone_world_position("mouth")).x)
+			if not base.is_finite(): base = sides
+			body_side = Vector2(minf(body_side.x, sides.x - base.x), maxf(body_side.y, sides.x - base.x))
+			mouth_side = Vector2(minf(mouth_side.x, sides.y - base.y), maxf(mouth_side.y, sides.y - base.y))
+			face_turn = maxf(face_turn, absf(visual.pose_modifier.yaw))
+			if actor.grab.elapsed > Grab.LIFT_END + .05: raised = minf(raised, limp._world_bone("foot_L").y - foot_height)
+		check(player.global_position.is_equal_approx(stood.origin), "Hanging leaves the controller where it stood (%s)" % ending)
+		check(raised > .1, "The Raker lifts the victim's feet off the ground (%s, %.2f m)" % [ending, raised])
+		check(body_side.y - body_side.x > .1 and body_side.y - body_side.x > (mouth_side.y - mouth_side.x) * 3.0, "The victim is shaken, not the Raker (%s, %.3f m against %.3f m)" % [ending, body_side.y - body_side.x, mouth_side.y - mouth_side.x])
+		check(face_turn < deg_to_rad(12), "The Raker's face stays square to the victim it shakes (%s, %.1f degrees)" % [ending, rad_to_deg(face_turn)])
+		check(largest_view_step < .2, "The carried view never jumps (%s, %.3f m)" % [ending, largest_view_step])
+		if ending == "head":
+			check(player.is_player_dead and not limp.active, "A fatal bite hands the hanging body to the ragdoll (dead %s, limp %s, %s)" % [player.is_player_dead, limp.active, actor.grab.contact_failure])
+			continue
+		check(player.camera.global_position.y > eye.y + .1, "A released victim falls from where they hung (%s)" % ending)
+		for _frame in ceili(limp.LAND_SECONDS / STEP) + 2:
+			player.get_node("Visuals/Locomotion")._physics_process(STEP)
+			limp._physics_process(STEP)
+		check(limp.landing < 0.0 and limp.offset == Vector3.ZERO, "They land and the body is theirs again (%s)" % ending)
+		check(absf(player.camera.position.y - player.get_node("Visuals/Locomotion").camera_rest_position.y) < .001, "The eyes return to standing height (%s)" % ending)
 	reset()
 	animation.play("game/idle", 0.0)
 
@@ -345,7 +402,7 @@ func run() -> void:
 	var wrench := func(cycle: float) -> float: return Grab.thrash(Grab.BITE_CONTACT + Grab.BITE_TEAR * cycle / Grab.THRASH_CYCLES)
 	check(is_zero_approx(Grab.thrash(Grab.BITE_CONTACT)) and is_zero_approx(Grab.thrash(Grab.BITE_DURATION)), "Wrenches start at the clamp and settle by the tear")
 	check(wrench.call(.3) > .3 and wrench.call(1.3) < -.3 and wrench.call(2.3) > wrench.call(.3), "Wrenches alternate sides and grow")
-	check(Grab.hold_tug(Grab.HOLD_TUGS[0] + Grab.HOLD_TUG_ATTACK) > .99 and is_zero_approx(Grab.hold_tug(GrabRules.HOLD_DURATION - .3)), "Struggle heaves end before the wind-up")
+	check(Grab.hold_shake(Grab.HOLD_SHAKES[1].x) > .99 and Grab.hold_shake(Grab.HOLD_SHAKES[2].x) < -.99 and is_zero_approx(Grab.hold_shake(GrabRules.HOLD_DURATION - .3)), "The struggle throws the victim both ways and ends before the wind-up")
 	actor.grab.tick(.021)
 	check(player.current_player_health==50,"Bite bypasses ordinary hurt cooldown")
 	check(not player.body_state.has_part(&"left_arm") and player.body_state.has_part(&"head") and player.body_state.has_part(&"right_arm"),"Wounded contact severs only the left arm")
@@ -397,7 +454,9 @@ func run() -> void:
 		check(not player.is_grabbed() and player.grab_control.camera == null,"Released view recovery does not reacquire ownership %.2f" % facing)
 	capture(10)
 	player.grab_control._process(.2)
-	actor.grab.tick(GrabRules.HOLD_DURATION)
+	actor.grab.tick(GrabRules.HOLD_DURATION - .01)
+	player.grab_control._process(.01)
+	actor.grab.tick(.01)
 	var held_view: Quaternion = player.camera.quaternion
 	actor.grab.tick(Grab.BITE_CONTACT * .5)
 	player.grab_control._update_bite_pull()
@@ -515,6 +574,7 @@ func run() -> void:
 	check(actor.grab.phase==Grab.Phase.MISS and not player.is_grabbed(),"Windup rechecks range")
 	check_grab_clips(animation)
 	await check_grab_transitions(animation)
+	await check_hoist(animation)
 	await check_alert(animation)
 	await check_foot_pursuit(animation)
 	await check_sounds(animation)
