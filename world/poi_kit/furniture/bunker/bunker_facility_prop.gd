@@ -5,6 +5,11 @@ extends StaticBody3D
 enum Kind { FAN, SPEAKER, PIPE }
 enum Event { FAN_START, FAN_STOP, PA_STATIC, PA_BROADCAST, PIPE_KNOCK, FALL, DRIP }
 
+const FAN_SPEED := 17.0
+## Seconds for the heavy rotor to reach speed, and to coast to rest.
+const SPIN_UP := 1.2
+const SPIN_DOWN := 2.2
+
 @export var kind: Kind
 var fan_running := false
 var _busy := false
@@ -30,12 +35,12 @@ func _sync_motor() -> void:
 		if _fan_speed == 0.0: return
 		_motor = SoundLoop.new()
 		_motor.bus = &"Exterior"
-		_motor.base_db = -23.0
-		_motor.stream = preload("res://assets/audio/actions/fan.wav")
+		_motor.base_db = -17.0
+		_motor.stream = preload("res://assets/audio/bunker_hazards/fan.wav")
 		preload("res://assets/audio/attenuation/near.tres").apply(_motor)
 		add_child(_motor)
 		_motor.position = $Rotor.position
-	var fraction := _fan_speed / 17.0
+	var fraction := _fan_speed / FAN_SPEED
 	_motor.set_level(fraction, lerpf(.46, 1.0, fraction))
 
 
@@ -58,7 +63,7 @@ func allows(event: Event) -> bool:
 func prepare_fan(running: bool) -> bool:
 	if kind != Kind.FAN or _busy: return false
 	fan_running = running
-	_fan_speed = 17.0 if running else 0.0
+	_fan_speed = FAN_SPEED if running else 0.0
 	_sync_motor()
 	set_process(running)
 	return true
@@ -73,7 +78,7 @@ func trigger(event: Event, sound: SoundEvent) -> bool:
 			fan_running = event == Event.FAN_START
 			set_process(true)
 			_play(sound, $Rotor.position)
-			motion.tween_property(self, "_fan_speed", 17.0 if fan_running else 0.0, 0.65)
+			motion.tween_property(self, "_fan_speed", FAN_SPEED if fan_running else 0.0, SPIN_UP if fan_running else SPIN_DOWN)
 			motion.finished.connect(func():
 				_sync_motor()
 				set_process(fan_running))

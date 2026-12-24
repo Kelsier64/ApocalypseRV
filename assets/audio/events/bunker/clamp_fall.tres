@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="Resource" path="res://assets/audio/attenuation/near.tres" id="attenuation"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/clamp_fall_a.wav" id="clamp_fall_a"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/clamp_fall_b.wav" id="clamp_fall_b"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/clamp_fall_c.wav" id="clamp_fall_c"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("clamp_fall_a"), ExtResource("clamp_fall_b"), ExtResource("clamp_fall_c")])
+bus = &"Exterior"
+occlusion_by_position = false
+volume_db = -9.0
+pitch_variation = 0.08
+attenuation = ExtResource("attenuation")
+priority = 1

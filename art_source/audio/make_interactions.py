@@ -153,8 +153,12 @@ def handling(folder):
             latch = take(folder, 657832, at, at+.5)
         else:
             latch = cut("rv/hatch_latch_a", .28, max(.8, min(2, freq/240)))
-        save(name, mix((0, .64*tap(freq, .011)), (.01, .19*cloth(delay+.07)), (delay, latch)))
-        event(name, db, priority=1)
+        clip = mix((0, .64*tap(freq, .011)), (.01, .19*cloth(delay+.07)), (delay, latch))
+        # Retired, but its random draws keep every later clip reproducible.
+        if name == "fan_stop": continue
+        save(name, clip)
+        # The dispatch room has its own event for the fan start.
+        if name != "fan_start": event(name, db, priority=1)
     for name, freq, delay in [("tick", 810, 0), ("page", 520, .034), ("open", 405, .06),
                               ("close", 710, .06), ("accept", 620, .088), ("reject", 265, .095)]:
         second = freq * (.67 if name in ("close", "reject") else 1.48)

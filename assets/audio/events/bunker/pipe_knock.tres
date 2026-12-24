@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="Resource" path="res://assets/audio/attenuation/vehicle.tres" id="attenuation"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/pipe_knock_a.wav" id="pipe_knock_a"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/pipe_knock_b.wav" id="pipe_knock_b"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/pipe_knock_c.wav" id="pipe_knock_c"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("pipe_knock_a"), ExtResource("pipe_knock_b"), ExtResource("pipe_knock_c")])
+bus = &"Exterior"
+occlusion_by_position = false
+volume_db = -7.0
+pitch_variation = 0.05
+attenuation = ExtResource("attenuation")
+priority = 1

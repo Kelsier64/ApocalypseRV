@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dpg66cx6e5nix"
-path="res://.godot/imported/arc.wav-b29b522112861829415c65b93d9d58ed.sample"
+uid="uid://cre5b1juropqr"
+path="res://.godot/imported/arc_b.wav-a1fa033b53aeef9e578825d271154c73.sample"
 
 [deps]
 
-source_file="res://assets/audio/bunker_hazards/arc.wav"
-dest_files=["res://.godot/imported/arc.wav-b29b522112861829415c65b93d9d58ed.sample"]
+source_file="res://assets/audio/bunker_hazards/arc_b.wav"
+dest_files=["res://.godot/imported/arc_b.wav-a1fa033b53aeef9e578825d271154c73.sample"]
 
 [params]
 
