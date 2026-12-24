@@ -34,6 +34,8 @@ const PROBE_ABOVE := 1.0
 const PROBE_BELOW := 0.6
 ## Height of the sound above the floor contact.
 const SOURCE_HEIGHT := 0.15
+## A flooded room's skin sucks at the boots; a clean pool only splashes.
+const MIRE := preload("res://assets/audio/events/player/step_mire.tres")
 const RUNG := preload("res://assets/audio/events/actions/rung.tres")
 const CRAWL := preload("res://assets/audio/events/actions/crawl.tres")
 const RUNG_STRIDE := .52
@@ -47,6 +49,7 @@ var _sprint_speed: float
 ## The most recent footfall's surface and gain, and the count so far, for tests
 ## and playground readouts.
 var last_surface: Kind = Kind.CONCRETE
+var last_event: SoundEvent
 var last_gain_db := 0.0
 var steps_taken := 0
 var _travel := 0.0
@@ -115,7 +118,9 @@ func gait() -> StringName:
 func step(gain_db := 0.0) -> bool:
 	var hit := _floor()
 	if hit.is_empty(): return false
-	last_surface = Kind.WATER if player.standing_water() != null else FootstepSurface.classify(hit.collider, hit.position, hit.normal)
+	var water: Node3D = player.standing_water()
+	last_surface = Kind.WATER if water != null else FootstepSurface.classify(hit.collider, hit.position, hit.normal)
+	last_event = MIRE if water is BunkerFlood else EVENTS[last_surface]
 	last_gain_db = gain_db
 	steps_taken += 1
 	# Ankle height, so a step on the cabin floor sits inside the cabin box and routes to Cabin.
@@ -123,7 +128,7 @@ func step(gain_db := 0.0) -> bool:
 	if player.get(&"sprinting") and not player.call(&"is_crouching"):
 		var indoor_noise := IndoorNoise.at(player)
 		if indoor_noise != null: indoor_noise.emit_noise(at, indoor_noise.rules.running_loudness)
-	return get_node("/root/Sfx").play(EVENTS[last_surface], player, player.to_local(at), gain_db)
+	return get_node("/root/Sfx").play(last_event, player, player.to_local(at), gain_db)
 
 
 func _ground_mode() -> bool:

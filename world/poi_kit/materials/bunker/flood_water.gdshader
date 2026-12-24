@@ -1,16 +1,27 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Still, silty water over a bunker floor. Opacity follows the length of water the
-// eye looks through, so a pit differs from ankle-deep water only by the faint
-// floor that no longer shows. The surface mirrors what is on screen above it.
+// Water that has stood for decades: a wrinkled grey-green skin over black water,
+// with froth along the walls and an oily shine where the skin is torn.
+// Nothing here depends on how deep the water is, so a pit looks like the floor.
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
 uniform sampler2D film_noise : repeat_enable, filter_linear_mipmap;
-uniform vec3 silt : source_color = vec3(0.105, 0.108, 0.085);
-uniform vec3 scum : source_color = vec3(0.20, 0.20, 0.165);
-uniform float murk = 20.0;
+uniform sampler2D fold_noise : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D cell_noise : repeat_enable, filter_linear_mipmap_anisotropic;
+// The clock reading when something last pushed the skin aside, over the room's plan.
+uniform sampler2D parted : repeat_disable, filter_linear;
+uniform vec2 room_size = vec2(6.0);
+uniform float clock = 0.0;
+uniform float close_seconds = 7.0;
+// Plan position, swelling from 0 to 1, and radius. Zero radius is unused.
+uniform vec4 bubbles[4];
+uniform vec3 water : source_color = vec3(0.045, 0.043, 0.030);
+uniform vec3 skin_dark : source_color = vec3(0.235, 0.235, 0.135);
+uniform vec3 skin_pale : source_color = vec3(0.43, 0.45, 0.33);
+uniform vec3 froth_color : source_color = vec3(0.56, 0.51, 0.37);
 const int STEPS = 28;
-varying vec3 world_position;
+varying vec2 plan;
+varying vec2 ground;
 
 vec3 view_position(vec2 uv, float depth, mat4 inverse_projection) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -21,51 +32,136 @@ vec3 view_position(vec2 uv, float depth, mat4 inverse_projection) {
 	return point.xyz / point.w;
 }
 
+vec2 drift(vec2 p) {
+	return p + (vec2(texture(film_noise, p * 0.19).r, texture(film_noise, p * 0.19 + 0.41).r) - 0.5) * 0.7;
+}
+
+// Wrinkles where the skin has bunched up, in metres.
+float folds(vec2 p) {
+	vec2 q = drift(p);
+	float bunched = smoothstep(0.35, 0.7, texture(film_noise, p * 0.21 + 0.13).r);
+	return texture(fold_noise, q * vec2(0.34, 0.17)).r * mix(0.004, 0.024, bunched) + texture(fold_noise, q.yx * 0.8 + 0.6).r * mix(0.001, 0.004, bunched);
+}
+
 void vertex() {
-	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	plan = VERTEX.xz;
+	ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
 
 void fragment() {
-	vec3 bed = view_position(SCREEN_UV, textureLod(depth_texture, SCREEN_UV, 0.0).r, INV_PROJECTION_MATRIX);
-	float thickness = max(0.0, distance(bed, VERTEX));
-	vec2 p = world_position.xz;
-	float film = texture(film_noise, p * 0.11).r * 0.65 + texture(film_noise, p * 0.43 + 0.37).r * 0.35;
-	float patches = smoothstep(0.50, 0.72, film);
-	ALBEDO = mix(silt, scum, patches * 0.5);
-	ROUGHNESS = mix(0.06, 0.35, patches);
-	// Barely moving: a slow tilt keeps lamp reflections from looking painted on.
-	vec2 sway = vec2(texture(film_noise, p * 0.23 + TIME * 0.006).r, texture(film_noise, p * 0.23 + 0.5 - TIME * 0.005).r) - 0.5;
-	vec3 tilt = normalize(vec3(sway.x * 0.03, 1.0, sway.y * 0.03));
+	vec3 behind = view_position(SCREEN_UV, textureLod(depth_texture, SCREEN_UV, 0.0).r, INV_PROJECTION_MATRIX);
+	float contact = distance(behind, VERTEX);
+	vec2 p = ground;
+	vec2 to_wall = room_size * 0.5 - abs(plan);
+	float wall = min(to_wall.x, to_wall.y);
+	float corner = length(max(vec2(0.0), 1.1 - to_wall));
+
+	float broad = texture(film_noise, p * 0.13).r;
+	float ragged = texture(film_noise, p * 0.67 + 0.37).r;
+	float fine = texture(fold_noise, p * 0.9 + 0.2).r;
+	// Old skin covers most of the room and thickens towards the walls.
+	float cover = broad * 0.72 + ragged * 0.28 + (fine - 0.5) * 0.05 + smoothstep(0.9, 0.0, wall) * 0.22;
+	float skin = smoothstep(0.395, 0.425, cover);
+	float lip = smoothstep(0.425, 0.44, cover) * (1.0 - smoothstep(0.44, 0.50, cover));
+
+	// Footsteps tear it. The tear closes from its edges in.
+	float healed = (clock - texture(parted, plan / room_size + 0.5).r) / close_seconds + (ragged - 0.5) * 0.5 + (fine - 0.5) * 0.16;
+	float tear = 1.0 - smoothstep(0.80, 0.86, healed);
+	lip = max(lip, smoothstep(0.76, 0.86, healed) * (1.0 - smoothstep(0.86, 1.02, healed)) * skin);
+	skin *= 1.0 - tear;
+
+	float cells = texture(cell_noise, p * 0.95).r;
+	float beads = texture(cell_noise, p * 1.25 + 0.3).r;
+	float froth_at = smoothstep(0.30, 0.0, wall + (ragged - 0.5) * 0.5) + smoothstep(0.75, 1.35, corner + (broad - 0.5) * 0.8)
+		+ smoothstep(0.70, 0.80, texture(film_noise, p * 0.29 + 0.71).r) * 0.7;
+	float froth = clamp(froth_at, 0.0, 1.0) * (1.0 - tear);
+	// Scum clings around whatever stands in the water.
+	froth = max(froth, (1.0 - smoothstep(0.02, 0.055, contact)) * 0.8);
+	froth *= smoothstep(0.25, 0.75, froth + (ragged - 0.5));
+
+	float mottle = texture(film_noise, p * 0.47 + 0.55).r;
+	vec3 skin_color = mix(skin_dark, skin_pale, smoothstep(0.34, 0.74, mottle * 0.85 + ragged * 0.15));
+	// Brown rot and small pale colonies break up the green.
+	skin_color = mix(skin_color, vec3(0.060, 0.038, 0.014), smoothstep(0.52, 0.78, texture(film_noise, p * 0.31 + 0.9).r) * 0.75);
+	float colony = smoothstep(0.30, 0.14, cells) * smoothstep(0.55, 0.66, texture(film_noise, p * 0.38 + 0.23).r);
+	skin_color = mix(skin_color, skin_pale * 1.35, colony * 0.7);
+	// Slime gathers dark in the creases.
+	float crease = texture(fold_noise, drift(p) * vec2(0.34, 0.17)).r;
+	skin_color *= mix(0.55, 1.08, smoothstep(0.10, 0.62, crease)) * mix(0.90, 1.04, fine);
+	skin_color = mix(skin_color, skin_pale * 1.1, lip * 0.55);
+
+	const float APART = 0.012;
+	float height = folds(p);
+	vec2 slope = vec2(folds(p + vec2(APART, 0.0)) - height, folds(p + vec2(0.0, APART)) - height) / APART * skin;
+	// Froth is a crust of small domes.
+	vec2 dome = vec2(texture(cell_noise, (p + vec2(0.006, 0.0)) * 1.25 + 0.3).r, texture(cell_noise, (p + vec2(0.0, 0.006)) * 1.25 + 0.3).r) - beads;
+	slope = mix(slope, dome * 5.0, froth);
+	vec2 sway = vec2(texture(film_noise, p * 0.23 + clock * 0.004).r, texture(film_noise, p * 0.23 + 0.5 - clock * 0.003).r) - 0.5;
+	slope += sway * 0.03;
+
+	vec3 color = mix(water, skin_color, skin);
+	color = mix(color, froth_color * mix(0.50, 1.05, smoothstep(0.10, 0.55, beads)), froth * 0.8);
+	float rough = mix(mix(0.05, mix(0.20, 0.38, mottle), skin), 0.16, froth);
+	float solid = max(skin, froth);
+
+	// Gas swells under the skin, then bursts.
+	for (int i = 0; i < 4; i++) {
+		vec4 bubble = bubbles[i];
+		if (bubble.w <= 0.0) continue;
+		vec2 from = plan - bubble.xy;
+		float radius = bubble.w * sqrt(clamp(bubble.z, 0.0, 1.0));
+		float r = length(from) / max(radius, 0.001);
+		if (r >= 1.0) continue;
+		slope = -from / max(length(from), 0.001) * r * 1.6;
+		float rim = smoothstep(0.72, 0.96, r);
+		color = mix(mix(color, water * 1.6 + skin_dark * 0.25, 0.65), skin_pale, rim * 0.5);
+		rough = 0.08;
+		solid = 0.55;
+	}
+
+	vec3 tilt = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(FRONT_FACING ? tilt : -tilt, 0.0)).xyz);
+	ALBEDO = color;
+	ROUGHNESS = rough;
+	SPECULAR = 0.5;
 
 	vec3 view = normalize(VERTEX);
-	vec3 ray = reflect(view, NORMAL);
-	float reach = 0.06;
-	float previous = 0.0;
+	float facing = clamp(dot(-view, NORMAL), 0.0, 1.0);
+	// A thin oil film colours the open water, strongest at the edge of the skin.
+	float film = texture(film_noise, p * 0.41 + sway * 0.05).r * 2.2 + facing * 0.7 + broad;
+	vec3 oil = mix(vec3(0.5), 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.33, 0.67))), 0.55);
+	float oily = smoothstep(0.45, 0.70, texture(film_noise, p * 0.26 + 0.05).r);
+	ALBEDO += oil * oily * 0.012 * (1.0 - solid);
+
 	vec3 mirrored = vec3(0.0);
-	for (int i = 0; i < STEPS && FRONT_FACING; i++) {
-		vec3 at = VERTEX + ray * reach;
-		vec4 clip = PROJECTION_MATRIX * vec4(at, 1.0);
-		vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-		if (clip.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
-		float gap = view_position(uv, textureLod(depth_texture, uv, 0.0).r, INV_PROJECTION_MATRIX).z - at.z;
-		if (gap > 0.0 && gap < (reach - previous) * 1.5 + 0.1) {
-			for (int j = 0; j < 5; j++) {
-				float middle = (previous + reach) * 0.5;
-				vec3 probe = VERTEX + ray * middle;
-				vec4 projected = PROJECTION_MATRIX * vec4(probe, 1.0);
-				uv = projected.xy / projected.w * 0.5 + 0.5;
-				if (view_position(uv, textureLod(depth_texture, uv, 0.0).r, INV_PROJECTION_MATRIX).z > probe.z) reach = middle;
-				else previous = middle;
+	if (FRONT_FACING && solid < 0.9) {
+		vec3 ray = reflect(view, NORMAL);
+		float reach = 0.06;
+		float previous = 0.0;
+		for (int i = 0; i < STEPS; i++) {
+			vec3 at = VERTEX + ray * reach;
+			vec4 clip = PROJECTION_MATRIX * vec4(at, 1.0);
+			vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+			if (clip.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
+			float gap = view_position(uv, textureLod(depth_texture, uv, 0.0).r, INV_PROJECTION_MATRIX).z - at.z;
+			if (gap > 0.0 && gap < (reach - previous) * 1.5 + 0.1) {
+				for (int j = 0; j < 5; j++) {
+					float middle = (previous + reach) * 0.5;
+					vec3 probe = VERTEX + ray * middle;
+					vec4 projected = PROJECTION_MATRIX * vec4(probe, 1.0);
+					uv = projected.xy / projected.w * 0.5 + 0.5;
+					if (view_position(uv, textureLod(depth_texture, uv, 0.0).r, INV_PROJECTION_MATRIX).z > probe.z) reach = middle;
+					else previous = middle;
+				}
+				vec2 rim = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv);
+				mirrored = textureLod(screen_texture, uv, 0.0).rgb * rim.x * rim.y;
+				break;
 			}
-			vec2 rim = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv);
-			mirrored = textureLod(screen_texture, uv, 0.0).rgb * rim.x * rim.y;
-			break;
+			previous = reach;
+			reach *= 1.2;
 		}
-		previous = reach;
-		reach *= 1.2;
 	}
-	float grazing = pow(1.0 - clamp(dot(-view, NORMAL), 0.0, 1.0), 4.0);
-	EMISSION = mirrored * mix(0.06, 0.85, grazing) * (1.0 - patches * 0.6);
-	ALPHA = clamp(1.0 - exp(-thickness * murk) + patches * 0.15 + grazing * 0.3, 0.0, 1.0);
+	EMISSION = mirrored * mix(vec3(1.0), oil * 1.5, oily * 0.3) * mix(0.09, 0.85, pow(1.0 - facing, 4.0)) * (1.0 - solid);
+	// Opaque over any bed. Only the line where something breaks the surface is soft.
+	ALPHA = smoothstep(0.0, 0.012, contact);
 }

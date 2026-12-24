@@ -36,6 +36,12 @@ extends Resource
 @export var pit_margin: float
 @export var sink_speed: float
 @export var drown_seconds: float
+## How long the skin on the water takes to close behind a footstep.
+@export var skin_close_seconds: float
+## Pause between bubbles that rise near the player.
+@export var bubble_interval: Vector2
+## Height the walls of a flooded room are slimed to, above the floor.
+@export var tide_height: float
 @export_group("Collapse")
 @export var dust_interval: Vector2
 @export var dust_loudness: float

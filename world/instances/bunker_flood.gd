@@ -6,6 +6,7 @@ extends Node3D
 
 const SETTINGS = BunkerHazard.SETTINGS
 const WATER := preload("res://world/poi_kit/materials/bunker/flood_water.gdshader")
+const AGED := preload("res://world/poi_kit/materials/bunker/aged_surface.gdshader")
 const STEEL := preload("res://world/poi_kit/materials/bunker/v2/steel.tres")
 ## Feet this far below the floor edge are past climbing back.
 const LOST_FOOTING := 0.35
@@ -13,6 +14,16 @@ const SILL := Vector2(0.10, 0.12)
 const SLAB := 0.25
 const CONCRETE := Color("4c4d45")
 const REBAR := Color("5a3a28")
+const BUBBLE := preload("res://assets/audio/events/ambience/mire_bubble.tres")
+## Plan spacing of the record of where the skin was pushed aside.
+const CELL := 0.125
+const TREAD_RADIUS := 0.42
+## A body this far below the floor no longer breaks the surface.
+const BODY_HEIGHT := 1.75
+const BUBBLE_SLOTS := 4
+const BUBBLE_SECONDS := 1.3
+## Bubbles only rise this close to the player.
+const BUBBLE_REACH := 5.0
 
 static var _surface: ShaderMaterial
 var inside: Node3D
@@ -20,6 +31,14 @@ var room: PoiRoom
 var room_index := 0
 ## Plan of the pit as (x, z). Empty in rooms that are only ankle deep.
 var pit := Rect2()
+var _water: ShaderMaterial
+var _clock := 0.0
+var _parted: Image
+var _parted_view: ImageTexture
+## Last place and time each body tore the skin, so one standing still costs little.
+var _treads := {}
+var _bubbles := PackedVector4Array()
+var _next_bubble := 0.0
 
 
 ## Call before the navigation bake. The floor gives way under the pit here.
@@ -32,7 +51,7 @@ func setup(interior: Node3D, index: int, opening: Rect2, doorways: Array, rng: R
 	transform = room.transform
 	_add_surface()
 	for door: PoiFurniturePlacementRules.Doorway in doorways: _add_sill(door)
-	set_physics_process(pit.has_area())
+	_slime_walls()
 	if not pit.has_area(): return
 	_open_floor()
 	_add_shell()
@@ -67,33 +86,139 @@ func pit_clearance(margin: float) -> AABB:
 	return AABB(Vector3(area.position.x, -0.1, area.position.y), Vector3(area.size.x, 2.1, area.size.y))
 
 
-## Routes avoid the pit, but a lunge or a shove can still end in it.
-func _physics_process(_delta: float) -> void:
-	for actor in inside.entities.get_children():
-		if not actor is CharacterBody3D or actor.is_queued_for_deletion() or not swallows(to_local(actor.global_position)): continue
-		if actor is BlackApparition: actor.queue_free()
-		elif actor is Monster and not actor.is_dead: actor.die()
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	for actor in inside.get_children() + inside.entities.get_children():
+		if not actor is CharacterBody3D or actor.is_queued_for_deletion(): continue
+		var is_player: bool = actor.has_method("feet_position")
+		var feet := to_local(actor.feet_position() if is_player else actor.global_position)
+		if is_player: _bubble_up(feet, delta)
+		if not contains(feet): continue
+		if feet.y <= SETTINGS.flood_depth and feet.y > -BODY_HEIGHT: _tread(actor, feet)
+		# Routes avoid the pit, but a lunge or a shove can still end in it.
+		if swallows(feet):
+			if actor is BlackApparition: actor.queue_free()
+			elif actor is Monster and not actor.is_dead: actor.die()
+	_water.set_shader_parameter("clock", _clock)
+
+
+## How far the skin is pushed aside here: 1 is freshly torn, 0 has closed.
+func parting(local: Vector3) -> float:
+	var cell := _cell(Vector2(local.x, local.z))
+	if not Rect2i(Vector2i.ZERO, _parted.get_size()).has_point(cell): return 0.0
+	return clampf(1.0 - (_clock - _parted.get_pixelv(cell).r) / SETTINGS.skin_close_seconds, 0.0, 1.0)
+
+
+func _tread(actor: Node3D, feet: Vector3) -> void:
+	var at := Vector2(feet.x, feet.z)
+	var last: Vector3 = _treads.get(actor.get_instance_id(), Vector3(INF, INF, -INF))
+	if at.distance_to(Vector2(last.x, last.y)) < CELL * 0.5 and _clock - last.z < 0.25: return
+	_treads[actor.get_instance_id()] = Vector3(at.x, at.y, _clock)
+	_part(at, TREAD_RADIUS * (1.5 if swallows(feet) else 1.0))
+
+
+## Tear the skin around a point. The rim is recorded as older, so it closes first.
+func _part(at: Vector2, radius: float) -> void:
+	var bounds := Rect2i(Vector2i.ZERO, _parted.get_size())
+	var from := _cell(at - Vector2.ONE * radius)
+	var to := _cell(at + Vector2.ONE * radius)
+	for y in range(from.y, to.y + 1):
+		for x in range(from.x, to.x + 1):
+			var cell := Vector2i(x, y)
+			if not bounds.has_point(cell): continue
+			var spread := at.distance_squared_to((Vector2(cell) + Vector2.ONE * 0.5) * _step() - room.footprint * 0.5) / (radius * radius)
+			var opened: float = _clock - SETTINGS.skin_close_seconds * spread
+			if opened > _parted.get_pixelv(cell).r: _parted.set_pixelv(cell, Color(opened, 0, 0))
+	_parted_view.update(_parted)
+
+
+func _cell(at: Vector2) -> Vector2i:
+	return Vector2i(((at + room.footprint * 0.5) / _step()).floor())
+
+
+func _step() -> Vector2:
+	return room.footprint / Vector2(_parted.get_size())
+
+
+## Gas from the rot below. It rises anywhere in the room, over a pit or not.
+func _bubble_up(listener: Vector3, delta: float) -> void:
+	var changed := false
+	for i in BUBBLE_SLOTS:
+		var bubble := _bubbles[i]
+		if bubble.w <= 0.0: continue
+		bubble.z += delta / BUBBLE_SECONDS
+		if bubble.z >= 1.0:
+			_part(Vector2(bubble.x, bubble.y), bubble.w * 1.7)
+			get_node("/root/Sfx").play(BUBBLE, self, Vector3(bubble.x, SETTINGS.flood_depth, bubble.y))
+			bubble.w = 0.0
+		_bubbles[i] = bubble
+		changed = true
+	_next_bubble -= delta
+	if _next_bubble <= 0.0:
+		_next_bubble = randf_range(SETTINGS.bubble_interval.x, SETTINGS.bubble_interval.y)
+		var spot := Vector2(listener.x, listener.z) + Vector2.from_angle(randf() * TAU) * randf_range(0.8, BUBBLE_REACH)
+		var free := -1
+		for i in BUBBLE_SLOTS:
+			if _bubbles[i].w <= 0.0: free = i
+		if free >= 0 and contains(Vector3(spot.x, 0, spot.y)) and absf(listener.y) < room.clear_height:
+			_bubbles[free] = Vector4(spot.x, spot.y, 0.0, randf_range(0.035, 0.10))
+			changed = true
+	if changed: _water.set_shader_parameter("bubbles", _bubbles)
 
 
 func _add_surface() -> void:
 	if _surface == null:
 		_surface = ShaderMaterial.new()
 		_surface.shader = WATER
-		var noise := FastNoiseLite.new()
-		noise.seed = 907
-		noise.frequency = 0.02
-		noise.fractal_octaves = 4
-		var film := NoiseTexture2D.new()
-		film.width = 256
-		film.height = 256
-		film.seamless = true
-		film.generate_mipmaps = true
-		film.noise = noise
-		_surface.set_shader_parameter("film_noise", film)
+		var film := FastNoiseLite.new()
+		film.seed = 907
+		film.frequency = 0.02
+		film.fractal_octaves = 4
+		_surface.set_shader_parameter("film_noise", _tiling(film, 256))
+		var folds := FastNoiseLite.new()
+		folds.seed = 411
+		folds.frequency = 0.022
+		folds.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+		folds.fractal_octaves = 2
+		_surface.set_shader_parameter("fold_noise", _tiling(folds, 512))
+		var cells := FastNoiseLite.new()
+		cells.seed = 58
+		cells.noise_type = FastNoiseLite.TYPE_CELLULAR
+		cells.frequency = 0.05
+		cells.fractal_type = FastNoiseLite.FRACTAL_NONE
+		cells.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+		_surface.set_shader_parameter("cell_noise", _tiling(cells, 512))
+	_parted = Image.create_empty(ceili(room.footprint.x / CELL), ceili(room.footprint.y / CELL), false, Image.FORMAT_RF)
+	_parted.fill(Color(-1000.0, 0, 0))
+	_parted_view = ImageTexture.create_from_image(_parted)
+	_bubbles.resize(BUBBLE_SLOTS)
+	_water = _surface.duplicate()
+	_water.set_shader_parameter("parted", _parted_view)
+	_water.set_shader_parameter("room_size", room.footprint)
+	_water.set_shader_parameter("close_seconds", SETTINGS.skin_close_seconds)
+	_water.set_shader_parameter("bubbles", _bubbles)
 	var plane := PlaneMesh.new()
 	plane.size = room.footprint
-	var visual := _visual("Surface", plane, _surface, Vector3.UP * SETTINGS.flood_depth)
+	var visual := _visual("Surface", plane, _water, Vector3.UP * SETTINGS.flood_depth)
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func _tiling(noise: FastNoiseLite, side: int) -> NoiseTexture2D:
+	var texture := NoiseTexture2D.new()
+	texture.width = side
+	texture.height = side
+	texture.seamless = true
+	texture.generate_mipmaps = true
+	texture.noise = noise
+	return texture
+
+
+## Slime and old waterlines on this room's own wall finish.
+func _slime_walls() -> void:
+	for mesh in room.get_node("Visuals").get_children():
+		if not mesh is MeshInstance3D: continue
+		var finish := mesh.material_override as ShaderMaterial
+		if finish != null and finish.shader == AGED: finish.set_shader_parameter("tide", SETTINGS.tide_height)
 
 
 ## A steel lip holds the water at each opening. It has no collision, so walking

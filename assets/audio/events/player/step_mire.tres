@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="Resource" path="res://assets/audio/attenuation/near.tres" id="near"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/mire_step_a.wav" id="0"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/mire_step_b.wav" id="1"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/mire_step_c.wav" id="2"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/mire_step_d.wav" id="3"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/mire_step_e.wav" id="4"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("0"), ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("4")])
+volume_db = -14
+pitch_variation = 0.07
+attenuation = ExtResource("near")

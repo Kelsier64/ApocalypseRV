@@ -18,6 +18,8 @@ uniform float tile = 0.0;
 uniform float floor_y = 0.0;
 uniform float room_height = 3.6;
 uniform vec3 room_offset = vec3(0.0);
+// How far standing water has slimed the walls above the floor. Zero is a dry room.
+uniform float tide = 0.0;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -143,6 +145,24 @@ void fragment() {
 		float iron = step(0.55, value_noise(vec3(at.x * 0.9, at.z, 31.0)));
 		color = mix(color, mix(color * 0.42, rust * grit * 1.1, iron), run * 0.75);
 		wet = max(wet, run * 0.5);
+		if (tide > 0.0) {
+			// Slime up from the water, hanging in strings, below the rings of older levels.
+			float strings = value_noise(vec3(at.x * 11.0, above * 0.7, at.z + 60.0));
+			float edge = tide * (0.62 + 0.45 * fbm(vec3(at.x * 1.3, at.z, 71.0)) + 0.35 * strings * strings);
+			float slime = 1.0 - smoothstep(edge - 0.05, edge, above + (fine - 0.5) * 0.05);
+			vec3 growth = mix(vec3(0.030, 0.036, 0.014), vec3(0.105, 0.110, 0.048), smoothstep(0.3, 0.75, fbm(at * 5.0 + 9.0)));
+			float ring = 0.0;
+			for (int i = 1; i <= 3; i++) {
+				float level_y = tide * (1.0 + float(i) * 0.42) + (fbm(vec3(at.x * 0.9, at.z, float(i) * 7.0)) - 0.5) * 0.035;
+				ring = max(ring, (1.0 - smoothstep(0.0, 0.035, abs(above - level_y))) * (0.9 - float(i) * 0.18) * smoothstep(0.25, 0.6, fine));
+			}
+			float stained = 1.0 - smoothstep(tide * 1.1, tide * 2.5, above);
+			color *= mix(vec3(1.0), vec3(0.62, 0.58, 0.42), stained);
+			color = mix(color, vec3(0.085, 0.066, 0.028), ring * 0.7);
+			color = mix(color, growth, slime * 0.93);
+			relief += slime * strings * 0.006;
+			wet = max(wet, slime * mix(0.75, 1.0, strings));
+		}
 	}
 
 	ALBEDO = color;

@@ -52,7 +52,7 @@ The required `player.body` field (v1, five booleans indicating which parts are i
 
 Walking, sprinting and crouching use different stride lengths and levels. A successful jump pushes off the surface underfoot. Landing after more than 0.3 seconds in the air adds one heavier step. Crawling drags fabric with distance travelled. Climbing sounds at the rung as the player moves relative to the ladder. A moving vehicle alone cannot trigger either contact. Sitting, flying and menu input produce no steps.
 
-The material underfoot determines the recording. Trunk roads use asphalt. County roads, shoulders and gravel areas use gravel. Dirt roads, steep slopes and rocky areas use soil. Away from them, loose sand has a soft impact and a sliding tail. Gravel and ash patches use gravel and dirt respectively. Other terrain uses grass. The RV cabin uses wood, while the roof and exterior tread use metal. Untagged interior floors use concrete. In a [bunker pool](poi.md), splashes follow the same waterline as the slower movement.
+The material underfoot determines the recording. Trunk roads use asphalt. County roads, shoulders and gravel areas use gravel. Dirt roads, steep slopes and rocky areas use soil. Away from them, loose sand has a soft impact and a sliding tail. Gravel and ash patches use gravel and dirt respectively. Other terrain uses grass. The RV cabin uses wood, while the roof and exterior tread use metal. Untagged interior floors use concrete. In a [bunker pool](poi.md), splashes follow the same waterline as the slower movement. A flooded room replaces them with a sucking step.
 
 ### Stamina
 
