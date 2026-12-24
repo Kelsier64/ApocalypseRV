@@ -401,6 +401,7 @@ func _bind_bunker(inside: PoiInterior) -> void:
 	loot.assign(inside.entities.get_children().filter(func(node: Node) -> bool: return node is Item and node.persistent_id in _loot_ids))
 	var rakers := inside.entities.get_children().filter(func(node: Node) -> bool: return node is Raker)
 	raker = rakers[0] if not rakers.is_empty() else null
+	if step == Step.SEARCH: _keep_asleep()
 
 
 ## Remains near the door, the key loot further in and a sleeping Raker beyond it.
@@ -501,6 +502,7 @@ func _place_raker(inside: PoiInterior, placement: Placement, index: int) -> bool
 	inside.entities.add_child(actor)
 	actor.configure_bunker_behavior(inside, index, -1, true)
 	raker = actor
+	_keep_asleep()
 	return true
 
 
@@ -514,9 +516,27 @@ func _clear_road(delta: float) -> void:
 			if node is TireSpikeStrip or str(node.name).begins_with("RoadWreck"): node.queue_free()
 
 
-## Lifting the loot is loud enough to bring the Raker.
+## Only the last of the needed items brings the Raker: until then it hears and sees nothing. An attack still wakes it.
+func _keep_asleep() -> void:
+	if raker == null: return
+	var deaf: BunkerEncounterRules = raker.bunker_behavior.rules.duplicate()
+	deaf.hearing_height = -1.0
+	deaf.sight_wake_distance = 0.0
+	deaf.flashlight_wake_distance = 0.0
+	raker.bunker_behavior.rules = deaf
+
+
+## One of each kind; the second roll of tape is a spare.
+func _has_everything() -> bool:
+	return KEY_LOOT.all(func(path: String) -> bool:
+		var left := loot.filter(func(item: Variant) -> bool: return is_instance_valid(item) and not item.is_queued_for_deletion() and item.scene_file_path == path)
+		return left.size() < KEY_LOOT.count(path))
+
+
+## Lifting the last of the loot is loud enough to bring the Raker.
 func _wake_raker() -> void:
 	if not is_instance_valid(raker) or manager.interior == null: return
+	raker.bunker_behavior.rules = manager.interior.noise.rules
 	raker.bunker_behavior.dormant = false
 	# It knows where the noise came from until it is close enough to see for itself.
 	raker.requires_sight = false
@@ -622,9 +642,9 @@ func _calm(inside: PoiInterior) -> void:
 
 
 func _follow_loot(delta: float, inside: PoiInterior) -> void:
-	if step != Step.SEARCH or loot.is_empty() or inside == null or inside != _bunker: return
+	if step != Step.SEARCH or _loot_ids.is_empty() or inside == null or inside != _bunker: return
 	if _taken < 0.0:
-		if loot.any(func(item: Variant) -> bool: return not is_instance_valid(item) or item.is_queued_for_deletion()): _taken = 0.0
+		if _has_everything(): _taken = 0.0
 		return
 	_taken += delta
 	if _taken < RAKER_DELAY: return
@@ -751,10 +771,18 @@ func _walk() -> void:
 		await get_tree().create_timer(RAKER_DELAY + 0.5).timeout
 		print("DISPATCH_DEMO %s: leaving without the loot wakes nothing" % ("ok" if step == Step.SEARCH else "FAIL"))
 		await _face(loot[0].global_position, "03_loot")
+		for item in loot.duplicate():
+			if item.scene_file_path != SUPPLY: item.interact(player)
+		await manager.leave()
+		await manager.enter_link(&"bunker")
+		await _expect(func() -> bool: return manager.interior == _bunker and loot.size() == KEY_LOOT.count(SUPPLY) and is_instance_valid(raker), "coming back finds only the tape", 10.0)
+		manager.interior.noise.heard.emit(raker.global_position, 50.0)
+		await get_tree().create_timer(RAKER_DELAY + 0.5).timeout
+		print("DISPATCH_DEMO %s: the Raker sleeps on without the tape taken" % ("ok" if step == Step.SEARCH and raker.bunker_behavior.dormant else "FAIL"))
 		for item in loot.duplicate(): item.interact(player)
 		await _expect(func() -> bool: return KEY_LOOT.all(func(path: String) -> bool:
 			return player.inventory.items.filter(func(item: Dictionary) -> bool: return item.scene_path == path).size() >= KEY_LOOT.count(path)), "everything needed is carried out of one room", 5.0)
-		await _expect(func() -> bool: return step == Step.CHASED, "taking the loot wakes the Raker")
+		await _expect(func() -> bool: return step == Step.CHASED, "taking the last of the loot wakes the Raker")
 		await _expect(func() -> bool: return is_instance_valid(raker) and raker.global_position.distance_to(player.global_position) < 5.0, "the Raker comes", 25.0)
 		await _face(raker.global_position + Vector3.UP, "04_raker")
 		player.current_player_health = player.max_player_health
