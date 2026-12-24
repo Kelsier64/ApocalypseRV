@@ -64,45 +64,21 @@ func _turn_wall() -> void:
 func _flight(x: float, base_y: float, low_z: float, high_z: float) -> void:
 	var low := Vector3(x, base_y, low_z)
 	var high := Vector3(x, base_y + MID_LEVEL, high_z)
-	var along := high - low
-	var slope := Basis(Vector3.RIGHT, -atan(along.y / along.z))
-	var slab := Transform3D(slope, (low + high) * 0.5 - slope.y * 0.15)
-	var size := Vector3(FLIGHT_WIDTH, 0.30, along.length())
-	_piece_local(slab, Vector3.ZERO, size, 0)
+	_append_pieces(Transform3D.IDENTITY, StairPieces.flight(low, high, FLIGHT_WIDTH, TREADS))
 	# A continuous collision surface makes each direction walkable with cargo.
-	_collider(slab.origin, size, slope)
-	var run := along.z / TREADS
-	var rise := MID_LEVEL / TREADS
-	for i in TREADS:
-		var toe := low + along * (float(i) / TREADS)
-		_box(toe + Vector3(0, rise * 0.28, run * 0.5), Vector3(FLIGHT_WIDTH, rise * 1.45, absf(run)), 0)
-		# Recessed steel nosings catch grazing light without bright warning paint.
-		_piece(toe + Vector3(0, rise + 0.003, run * 0.085), Vector3(FLIGHT_WIDTH - 0.08, 0.012, 0.037), 2)
+	var slope := StairPieces.slope(low, high)
+	_collider((low + high) * 0.5 - slope.y * StairPieces.SLAB * 0.5, Vector3(FLIGHT_WIDTH, StairPieces.SLAB, low.distance_to(high)), slope)
 	var rail_offset := Vector3(-signf(x) * 1.27, 0, 0)
 	_balustrade(low + rail_offset, high + rail_offset)
 	var wall_offset := Vector3(signf(x) * 1.22, 0.96, 0)
-	var pipes: Array[Dictionary] = []
-	FITTINGS.pipe(pipes, low + wall_offset, high + wall_offset, 0.038)
-	for t: float in [0.08, 0.46, 0.9]:
-		var bracket := low.lerp(high, t) + wall_offset
-		FITTINGS.pipe(pipes, bracket, bracket + Vector3(0, -0.13, 0), 0.019)
-		FITTINGS.pipe(pipes, bracket + Vector3(0, -0.13, 0), bracket + Vector3(signf(x) * 0.13, -0.13, 0), 0.019)
-	_append_pieces(Transform3D.IDENTITY, pipes)
+	_append_pieces(Transform3D.IDENTITY, StairPieces.wall_rail(low + wall_offset, high + wall_offset, Vector3(signf(x) * 0.13, 0, 0)))
 	# Follow the rake with the same worn half-height paint as the landings.
 	var a := Vector3(signf(x) * 3.038, base_y, low_z)
 	var b := Vector3(a.x, high.y, high_z)
 	_batches[1]._face(Transform3D.IDENTITY, Vector3.ZERO, [a, b, b + Vector3.UP * 1.24, a + Vector3.UP * 1.24], Vector3.LEFT * signf(x), 0.91)
 
 func _balustrade(a: Vector3, b: Vector3) -> void:
-	var pipes: Array[Dictionary] = []
-	var spans := ceili(a.distance_to(b) / 1.5)
-	for i in range(spans + 1):
-		var foot := a.lerp(b, float(i) / spans)
-		_piece(foot + Vector3.UP * 0.03, Vector3(0.16, 0.06, 0.16), 2, "bevel")
-		_box(foot + Vector3.UP * 0.52, Vector3(0.054, 1.04, 0.054), 2)
-	for height: float in [0.32, 0.65, 1.04]:
-		FITTINGS.pipe(pipes, a + Vector3.UP * height, b + Vector3.UP * height, 0.037 if height > 1 else 0.02)
-	_append_pieces(Transform3D.IDENTITY, pipes)
+	_append_pieces(Transform3D.IDENTITY, StairPieces.balustrade(a, b))
 	# Keep the player and carried items on the stairs. Match the rail silhouette.
 	var delta := b - a
 	var longitudinal := Basis.looking_at(delta.normalized(), Vector3.UP)

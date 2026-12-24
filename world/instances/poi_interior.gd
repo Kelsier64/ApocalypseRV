@@ -140,6 +140,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	mesh.agent_max_slope = 40.0
 	mesh.cell_size = 0.25
 	mesh.cell_height = 0.25
+	# Stairs put a landing above their own entrance. Watershed regions overlap
+	# themselves there, and the bake silently drops whole flights.
+	mesh.sample_partition_type = NavigationMesh.SAMPLE_PARTITION_LAYERS
 	navigation.navigation_mesh = mesh
 	if not await _bake(): return false
 	# Choose the service door against published geometry before supplies or
