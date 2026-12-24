@@ -40,7 +40,7 @@
 | 地堡 Raker 與黑影行為 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 選 Encounter behavior。確認 Raker 的蟄伏、喚醒、隔牆視線、追丟後搜索與兩房巡邏，再用黑影檢查光照、注視與追丟後返回暗房。 |
 | Raker 沉重步態與追擊 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 選 Encounter behavior，生成巡邏的 Raker 後讓牠看見你，再繞過門口與轉角逃跑。確認走路夠沉重、對峙的停頓不拖也不突兀、過彎不擦牆，以及難度沒有高到甩不掉。 |
 | 地堡環境危險 | 在 Environmental hazards 檢查蒸汽預兆、涉水聲與速度、B2 恢復供電前後的積水、吊線接觸與閃光、崩塌落灰與繞路。[步驟](bunker-overhaul.md#7-環境危險) |
-| 地堡淹水房與深水 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)選 Flooded rooms，走幾間淹水房再踩進深水。用手電筒和供電後的室內燈各走一次，確認往前走時能看到浮沫和倒影被推開、破膜時只有少量小泡。確認停步後水面恢復平靜、死水夠噁心、腳步聲有黏稠感、深水難認但不覺得不公平、沉沒的畫面與悶掉的聲音，以及有製造台時的重新列印。[步驟](bunker-overhaul.md#7-環境危險) |
+| 地堡淹水房與深水 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)選 Flooded rooms，走幾間淹水房再踩進深水。用手電筒和供電後的室內燈各走一次，檢查直走和側移時的水花方向、落回水面後交錯的細波、晃動的倒影，以及破膜時的少量小泡。確認停步後水面恢復平靜、死水夠噁心、腳步聲有黏稠感、深水難認但不覺得不公平、沉沒的畫面與悶掉的聲音，以及有製造台時的重新列印。[步驟](bunker-overhaul.md#7-環境危險) |
 | 地堡手擺房間 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用種子 42 步行檢查入口、樓梯、通道與走廊的門口，以及樓梯燈的吊桿。 |
 | 地堡房間外觀、家具與氛圍 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)開 Esc → Playground，選各種房間，再用 Next seed 和 Previous seed 比對。確認用途、走道、油桶組、牆面、燈色、薄霧與天花板。[檢查重點](bunker-overhaul.md#8-房間外觀與氛圍) |
 | 地堡物資與遭遇 | 在[地堡試玩場](../../tests/playgrounds/bunker_playground.tscn)用 Esc → Playground 的 Loot stash、Black Apparition、Barrel Man、Raker 前往生成位置。確認小件物資放得自然、各種怪物的初始位置合理，並試玩追擊與回訪。 |

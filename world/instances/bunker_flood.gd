@@ -17,10 +17,15 @@ const REBAR := Color("5a3a28")
 ## Plan spacing of the record of where the skin was pushed aside.
 const CELL := 0.075
 const TREAD_RADIUS := 0.46
-const RIPPLE_SLOTS := 8
+## Mesh spacing for the moving surface, independent of the slow film texture.
+const WAVE_CELL := 0.055
+const RIPPLE_SLOTS := 16
 ## A body this far below the floor no longer breaks the surface.
 const BODY_HEIGHT := 1.75
 const BUBBLE_SLOTS := 4
+## Three steps fit while the first set of landing ripples fades.
+const SPLASH_SLOTS := 24
+const GRAVITY := 9.8
 
 static var _surface: ShaderMaterial
 var inside: Node3D
@@ -39,6 +44,12 @@ var _pushes := PackedVector2Array()
 var _next_ripple := 0
 var _bubbles := PackedVector4Array()
 var _next_bubble := 0
+var _spray: MultiMesh
+## Room-local launch points and times. Impacts also carry the diameter.
+var _drops := PackedVector3Array()
+var _impacts := PackedVector4Array()
+var _next_drop := 0
+var _spray_rng := RandomNumberGenerator.new()
 
 
 ## Call before the navigation bake. The floor gives way under the pit here.
@@ -99,6 +110,7 @@ func _physics_process(delta: float) -> void:
 			if actor is BlackApparition: actor.queue_free()
 			elif actor is Monster and not actor.is_dead: actor.die()
 	_water.set_shader_parameter("clock", _clock)
+	if _spray != null and _spray.visible_instance_count > 0: _move_drops()
 
 
 ## How far the skin is pushed aside here: 1 is freshly torn, 0 has closed.
@@ -116,17 +128,20 @@ func _tread(actor: Node3D, feet: Vector3) -> void:
 	_treads[actor.get_instance_id()] = Vector3(at.x, at.y, _clock)
 	# Shins drag small scraps aside between steps. Standing still keeps the
 	# opening but sends no more waves.
-	_part(at, TREAD_RADIUS * (1.25 if swallows(feet) else 0.65))
+	_part(at, TREAD_RADIUS * (1.25 if swallows(feet) else 0.69))
 	if not is_finite(travel):
 		_ripple(at, 1.0)
 	elif travel >= TREAD_RADIUS:
-		_ripple(at, 0.24)
+		_ripple(at, 0.32)
 
 
 ## The boot landing pushes a wider hole and a stronger wave than the drag.
 func footfall(world_point: Vector3, boot_offset: Vector3, velocity: Vector3) -> void:
 	var local := to_local(world_point + boot_offset)
-	var at := Vector2(local.x, local.z)
+	var motion := global_basis.inverse() * velocity
+	var push := Vector2(motion.x, motion.z)
+	# The sole lands ahead of the hips. Keep the heel inside the shin trail.
+	var at := Vector2(local.x, local.z) + push.limit_length(3.5) * 0.1
 	# Test the outer edge before the boot widens the gap between the shins.
 	var offset := global_basis.inverse() * boot_offset
 	var out := Vector2(offset.x, offset.z).normalized()
@@ -134,8 +149,77 @@ func footfall(world_point: Vector3, boot_offset: Vector3, velocity: Vector3) -> 
 	_trap_air(edge, 0.021)
 	_trap_air(edge + out.orthogonal() * 0.054, 0.013)
 	_part(at, TREAD_RADIUS)
-	var motion := global_basis.inverse() * velocity
-	_ripple(at, 1.0, Vector2(motion.x, motion.z))
+	_ripple(at, 1.0, push)
+	if push.length() > 0.8: _kick_water(at, push, out)
+
+
+func _add_spray() -> void:
+	var drop := SphereMesh.new()
+	drop.radial_segments = 8
+	drop.rings = 4
+	var wet := StandardMaterial3D.new()
+	# Draw after the water. A tiny opaque drop in the depth buffer
+	# would drag a long streak through the screen-space reflection.
+	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wet.render_priority = 1
+	wet.albedo_color = Color("aab5ac99")
+	wet.roughness = 0.18
+	drop.material = wet
+	_spray = MultiMesh.new()
+	_spray.transform_format = MultiMesh.TRANSFORM_3D
+	_spray.mesh = drop
+	_spray.instance_count = SPLASH_SLOTS
+	_spray.visible_instance_count = 0
+	var spray := MultiMeshInstance3D.new()
+	spray.name = "Spray"
+	spray.multimesh = _spray
+	spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spray.position.y = SETTINGS.flood_depth
+	add_child(spray)
+	_drops.resize(SPLASH_SLOTS)
+	_impacts.resize(SPLASH_SLOTS)
+	_spray_rng.seed = room_index
+
+
+## A few drops leave the toe in a fan. Store the landing once so the mesh
+## and the secondary ring agree, even when the player turns mid-stride.
+func _kick_water(at: Vector2, push: Vector2, out: Vector2) -> void:
+	if _spray == null: _add_spray()
+	var speed := minf(push.length(), 3.6)
+	var toe := at + push.normalized() * 0.18
+	for i in ceili(speed * 2.2):
+		var flight := _spray_rng.randf_range(0.30, 0.46) * sqrt(speed / 3.1)
+		var kick := push.normalized().rotated(_spray_rng.randf_range(-0.41, 0.41))
+		var hit := toe + (kick * _spray_rng.randf_range(1.68, 2.43) + out * 0.17) * speed * flight
+		if not contains(Vector3(hit.x, 0, hit.y)): continue
+		_drops[_next_drop] = Vector3(toe.x, toe.y, _clock)
+		_impacts[_next_drop] = Vector4(hit.x, hit.y, _clock + flight, _spray_rng.randf_range(0.008, 0.021))
+		_next_drop = (_next_drop + 1) % SPLASH_SLOTS
+	_water.set_shader_parameter("impacts", _impacts)
+	_water.set_shader_parameter("last_kick", _clock)
+	_move_drops()
+
+
+func _move_drops() -> void:
+	var visible_drops := 0
+	for i in _drops.size():
+		var hit := _impacts[i]
+		if hit.z <= _clock: continue
+		var start := _drops[i]
+		_spray.set_instance_transform(visible_drops, _drop_pose(start, hit, _clock))
+		visible_drops += 1
+	_spray.visible_instance_count = visible_drops
+
+
+static func _drop_pose(start: Vector3, hit: Vector4, time: float) -> Transform3D:
+	var flight := hit.z - start.z
+	var left := hit.z - time
+	var age := time - start.z
+	var pos := Vector2(start.x, start.y).lerp(Vector2(hit.x, hit.y), age / flight)
+	var height := GRAVITY * 0.5 * age * left
+	var direction := Vector3(hit.x - start.x, GRAVITY * (left - age) * 0.5 * flight, hit.y - start.y)
+	var axes := Basis.looking_at(direction).scaled_local(Vector3(1.0, 1.0, 1.9) * hit.w)
+	return Transform3D(axes, Vector3(pos.x, height, pos.y))
 
 
 func _trap_air(at: Vector2, radius: float) -> void:
@@ -213,7 +297,10 @@ func _add_surface() -> void:
 	_water.set_shader_parameter("ripples", _ripples)
 	var plane := PlaneMesh.new()
 	plane.size = room.footprint
+	plane.subdivide_width = ceili(plane.size.x / WAVE_CELL) - 1
+	plane.subdivide_depth = ceili(plane.size.y / WAVE_CELL) - 1
 	var visual := _visual("Surface", plane, _water, Vector3.UP * SETTINGS.flood_depth)
+	visual.extra_cull_margin = SETTINGS.flood_depth
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
