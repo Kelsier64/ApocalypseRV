@@ -19,6 +19,23 @@ extends Resource
 @export var damage_interval: float
 @export var spark_interval: Vector2
 @export var flash_seconds: float
+@export_group("Flooding")
+## Share of eligible lower-floor rooms under water from wall to wall.
+@export_range(0, 1) var flood_chance: float
+## The same for large rooms and halls, the only ones with space for a pit.
+@export_range(0, 1) var roomy_flood_chance: float
+## Shortest side of a room that counts as roomy.
+@export var roomy_side: float
+@export var flood_depth: float
+## Chance that a roomy flooded room tries to open a deep pit.
+@export_range(0, 1) var pit_chance: float
+@export var pit_depth: float
+## Shortest and longest side of a pit.
+@export var pit_side: Vector2
+## Floor kept clear all the way around a pit.
+@export var pit_margin: float
+@export var sink_speed: float
+@export var drown_seconds: float
 @export_group("Collapse")
 @export var dust_interval: Vector2
 @export var dust_loudness: float

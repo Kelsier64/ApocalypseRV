@@ -192,6 +192,10 @@ func release_body_for_recycling() -> void:
 
 func recovery_position() -> Vector3:
 	var center: Vector3 = recovery_anchor if body_released else bodies["pelvis"].global_position
+	# Search the floor around a pit, never its bed: reviving there would drown again.
+	var interior := player.get_parent() as PoiInterior
+	var flood: BunkerFlood = interior.flood_at(center) if interior != null else null
+	if flood != null and flood.over_pit(flood.to_local(center), 0.05): center.y = maxf(center.y, flood.global_position.y + 0.2)
 	var candidates: Array[Vector3] = [center]
 	for radius in [0.6, 1.2, 2.0, 3.0]:
 		for i in 12:
@@ -203,6 +207,7 @@ func recovery_position() -> Vector3:
 	var sole_y := upright.origin.y - capsule.height * 0.5
 	var space := player.get_world_3d().direct_space_state
 	for candidate in candidates:
+		if flood != null and flood.over_pit(flood.to_local(candidate), player.standing_collision_shape.radius): continue
 		# Search below the body; a low ceiling must not become a roof teleport.
 		var ray := PhysicsRayQueryParameters3D.create(candidate + Vector3.UP * 0.4, candidate - Vector3.UP * 3.0, player.collision_mask, [player.get_rid()])
 		var hit := space.intersect_ray(ray)

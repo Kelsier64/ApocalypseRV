@@ -64,13 +64,14 @@ func _ready() -> void:
 	hide()
 	set_physics_process(false)
 
-func begin(crash := false) -> void:
+func begin(crash := false, sunk := false) -> void:
 	reset()
 	phase = Phase.DYING
 	var lost_head: bool = not player.body_state.has_part(&"head")
 	_death_fade_seconds = CRASH_FADE_SECONDS if crash else DEATH_FADE_SECONDS
 	if lost_head: _death_fade_seconds = 0.0
-	_fall_seconds = 0.0 if crash or lost_head else FALL_SECONDS
+	# A drowned body has already gone down with its view open.
+	_fall_seconds = 0.0 if crash or lost_head or sunk else FALL_SECONDS
 	show()
 	_hide_hud(get_viewport())
 	_set_shade(1.0 if lost_head else 0.0)

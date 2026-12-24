@@ -11,13 +11,15 @@ const FACILITY_BUTTONS := {
 }
 const FULL_BUNKER := "Full bunker"
 const HAZARD_SCENARIO := "Environmental hazards"
-const HAZARD_SEED := 244
+const HAZARD_SEED := 99
 const HAZARD_VISITS := {
 	"Visit steam pipe": BunkerHazard.Kind.STEAM,
 	"Visit standing water": BunkerHazard.Kind.WATER,
 	"Visit collapse": BunkerHazard.Kind.COLLAPSE,
 	"Visit hanging wire": BunkerHazard.Kind.WIRE,
 }
+const FLOOD_SCENARIO := "Flooded rooms"
+const FLOOD_SEED := 201
 const ENCOUNTER_BEHAVIOR := "Encounter behavior"
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const FURNITURE_ROOMS := {
@@ -45,6 +47,7 @@ var art_inspect := false
 var inspect_index := 0
 var inspect_corner := 0
 var behavior_actor: CharacterBody3D
+var flood_visit := -1
 func _ready() -> void:
 	DisplayServer.window_set_title("ApocalypseRV - Bunker Test")
 	var canvas := CanvasLayer.new()
@@ -64,7 +67,8 @@ func _ready() -> void:
 	if Engine.has_meta(SEED_META): seed_value = int(Engine.get_meta(SEED_META))
 	var scenario := PlaygroundControls.scenario(FULL_BUNKER)
 	if scenario == HAZARD_SCENARIO: seed_value = HAZARD_SEED
-	inside.populate_content = scenario not in [ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO]
+	if scenario == FLOOD_SCENARIO and not Engine.has_meta(SEED_META): seed_value = FLOOD_SEED
+	inside.populate_content = scenario not in [ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO, FLOOD_SCENARIO]
 	var room_type: String = FURNITURE_ROOMS.get(scenario, "")
 	var fixture := _furniture_fixture(seed_value, room_type) if not room_type.is_empty() else {}
 	add_child(inside)
@@ -78,7 +82,7 @@ func _ready() -> void:
 	var controls := PlaygroundControls.new()
 	controls.name = "PlaygroundControls"
 	add_child(controls)
-	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO] + FURNITURE_ROOMS.keys()), scenario)
+	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO, FLOOD_SCENARIO] + FURNITURE_ROOMS.keys()), scenario)
 	controls.readout("Layout seed", func() -> String: return str(seed_value))
 	if scenario != HAZARD_SCENARIO:
 		controls.buttons([
@@ -98,6 +102,14 @@ func _ready() -> void:
 		for label: String in HAZARD_VISITS:
 			controls.button(label, _visit_hazard.bind(HAZARD_VISITS[label]))
 		controls.note("Fixed layout, no monsters. Visit the B2 generator to energize its standing water.")
+	elif scenario == FLOOD_SCENARIO:
+		controls.section("Flooded rooms")
+		controls.buttons([
+			["Next flooded room", _visit_flood.bind(false)],
+			["Next room with deep water", _visit_flood.bind(true)],
+		])
+		controls.readout("Deep water", _deep_water_readout)
+		controls.note("No monsters or loot. Deep water kills. Without a print bed in this scene, you revive beside the pit.")
 	elif scenario == ENCOUNTER_BEHAVIOR:
 		controls.section("Encounter behavior")
 		controls.buttons([
@@ -224,6 +236,33 @@ func _visit_hazard(kind: BunkerHazard.Kind) -> bool:
 		hazard.advance()
 		return true
 	return false
+
+## Stand at the safe middle of the next flooded room, facing its pit when it has one.
+func _visit_flood(deep: bool) -> bool:
+	var choices := inside.floods.filter(func(flood: BunkerFlood) -> bool: return flood.pit.has_area() or not deep)
+	if choices.is_empty(): return false
+	flood_visit = (flood_visit + 1) % choices.size()
+	var flood: BunkerFlood = choices[flood_visit]
+	var spot := inside.navigation_anchor(flood.room_index)
+	var aim := spot + flood.global_basis.z * 3.0
+	if flood.pit.has_area(): aim = flood.to_global(Vector3(flood.pit.get_center().x, 0, flood.pit.get_center().y))
+	player.close_settings()
+	player.camera.current = true
+	player.set_physics_process(true)
+	inspection_light.hide()
+	player.complete_world_transition(Transform3D(flood.global_basis, spot + Vector3.UP * 0.08))
+	player.look_at(Vector3(aim.x, player.global_position.y, aim.z))
+	player.camera.look_at(aim)
+	return true
+
+func _deep_water_readout() -> String:
+	if not is_instance_valid(player): return ""
+	var flood := inside.flood_at(player.global_position)
+	if flood == null: return "Not in a flooded room"
+	if not flood.pit.has_area(): return "None in this room"
+	var at := flood.to_local(player.global_position)
+	var edge := Vector2(at.x, at.z).clamp(flood.pit.position, flood.pit.end)
+	return "%.1f m away" % edge.distance_to(Vector2(at.x, at.z))
 
 func _visit_generator(level: int) -> void:
 	var generator := inside.generators[level]

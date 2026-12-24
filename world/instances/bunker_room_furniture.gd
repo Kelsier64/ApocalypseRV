@@ -69,7 +69,7 @@ static func furnish(room: PoiRoom, layout_seed: int, room_id: String) -> void:
 	rng.seed = key.sha256_text().substr(0, 15).hex_to_int()
 	var geometry := Rules.room_geometry(room)
 	var solids: Array[AABB] = geometry.walls.duplicate()
-	var lanes := _lanes(room, geometry)
+	var lanes := walking_lanes(room, geometry)
 	var aisle := ROW_AISLE if plan.has("islands") else 0.0
 	for row: Array in plan.rows:
 		if not _add_row(room, geometry, solids, lanes, row, rng, aisle):
@@ -228,7 +228,7 @@ static func _add_islands(room: PoiRoom, geometry: Rules.RoomGeometry, solids: Ar
 
 
 ## Straight lanes from every open door to the room centre, where navigation is anchored.
-static func _lanes(room: PoiRoom, geometry: Rules.RoomGeometry) -> Array[AABB]:
+static func walking_lanes(room: PoiRoom, geometry: Rules.RoomGeometry) -> Array[AABB]:
 	var centre := (room.get_node("Walkway").get_child(0) as Marker3D).position
 	centre.y = geometry.floor_y
 	var lanes: Array[AABB] = [AABB(centre, Vector3.UP).grow(LANE)]

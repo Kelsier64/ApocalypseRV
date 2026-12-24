@@ -23,10 +23,11 @@ func _run() -> void:
 		_exercise()
 		await _revisit()
 	else: _check(false, "Hazards playground built")
-	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	stage.free()
 	await process_frame
-	if not failed: print("PASS: bunker hazard placement, safe routes, exposure, floor power and playground visits")
+	await _flooding()
+	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
+	if not failed: print("PASS: bunker hazard placement, safe routes, exposure, floor power, flooding, drowning and playground visits")
 	quit(int(failed))
 
 
@@ -145,6 +146,98 @@ func _exercise() -> void:
 				_check(events.has(hazard.get_node("Sound").global_position) and hazard.get_node("Particles").emitting, "Dust falls at its audible noise source")
 
 
+func _flooding() -> void:
+	Engine.set_meta(PlaygroundControls.SCENARIO_META, "Flooded rooms")
+	stage = PLAYGROUND.instantiate()
+	root.add_child(stage)
+	if not await WAIT.until(self, func(): return stage.inspection_light != null, 30000):
+		_check(false, "Flooding playground built")
+		stage.free()
+		return
+	inside = stage.inside
+	player = stage.player
+	var map := inside.navigation.get_navigation_map()
+	for flood in inside.floods:
+		var room := flood.room
+		_check(inside.floor_at(room.global_position) > 0, "Flooding only below B1")
+		_check(not inside.hazards.any(func(h): return room.is_ancestor_of(h) and h.kind != Kind.COLLAPSE), "A flooded room has no live wiring or steam")
+		if not flood.pit.has_area(): continue
+		var hole := flood.pit_clearance(0.0)
+		var geometry := PoiFurniturePlacementRules.room_geometry(room)
+		for lane in preload("res://world/instances/bunker_room_furniture.gd").walking_lanes(room, geometry):
+			_check(not lane.intersects(hole), "Walking lanes between doors stay shallow")
+		var around := flood.pit_clearance(flood.SETTINGS.pit_margin)
+		around.position.y = 0.03
+		around.size.y = 1.9
+		var ring := PhysicsShapeQueryParameters3D.new()
+		ring.shape = BoxShape3D.new()
+		ring.shape.size = around.size
+		ring.transform = room.global_transform * Transform3D(Basis.IDENTITY, around.get_center())
+		ring.collision_mask = 1
+		_check(inside.get_world_3d().direct_space_state.intersect_shape(ring).is_empty(), "A pit can be walked around on every side")
+		var middle := flood.to_global(hole.get_center())
+		_check(not flood.over_pit(flood.to_local(NavigationServer3D.map_get_closest_point(map, middle))), "Navigation avoids the pit")
+	_check(stage._visit_flood(true), "The deep-water visit has a target")
+	var deep := inside.flood_at(player.global_position)
+	_check(await WAIT.until(self, func(): return player.is_on_floor(), 2000), "The visit lands on the flooded floor")
+	_check(player.standing_water() == deep, "The whole room wets the feet")
+	var steps := player.get_node("Footsteps")
+	steps.step()
+	_check(steps.last_surface == FootstepSurface.Kind.WATER, "Flooded floors splash")
+	Input.action_press("move_right")
+	player._process_normal_movement(1.0 / Engine.physics_ticks_per_second)
+	Input.action_release("move_right")
+	_check(is_equal_approx(player.velocity.slide(Vector3.UP).length(), player.SPEED * deep.SETTINGS.water_stride_scale), "Flooded floors slow walking")
+	_check(not player.drowning.active, "Shallow water is harmless")
+
+	# Walk in from the room side, as a player would.
+	var centre := deep.to_global(Vector3(deep.pit.get_center().x, player.global_position.y - deep.global_position.y, deep.pit.get_center().y))
+	player.look_at(centre)
+	Input.action_press("move_forward")
+	var fell := await WAIT.until(self, func(): return player.drowning.active, 8000)
+	Input.action_release("move_forward")
+	_check(fell, "Walking over the edge starts drowning")
+	if fell:
+		_check(player.is_gameplay_input_blocked() and not player.is_player_dead and player.current_player_health > 0, "Sinking takes control before it kills")
+		var ticks := 0
+		while not player.is_player_dead and ticks < Engine.physics_ticks_per_second * 5:
+			await physics_frame
+			ticks += 1
+		_check(absf(float(ticks) / Engine.physics_ticks_per_second - deep.SETTINGS.drown_seconds) < 0.1, "The player drowns after the authored delay")
+		_check(deep.submerged(deep.to_local(player.camera.global_position)), "The view has gone under by then")
+		var revived := await WAIT.until(self, func(): return not player.is_player_dead, 20000)
+		_check(revived, "A death without a print bed still revives")
+		for i in 30: await physics_frame
+		_check(not deep.over_pit(deep.to_local(player.global_position)) and player.is_on_floor() and not player.drowning.active and not player.is_player_dead,
+			"Revival stands beside the pit, not in it")
+		var corpses := inside.entities.get_children().filter(func(actor): return actor is CorpseProp)
+		_check(corpses.size() == 1, "The drowned body stays behind")
+	var raker := preload("res://enemies/raker.tscn").instantiate() as Raker
+	inside.entities.add_child(raker)
+	raker.global_position = deep.to_global(Vector3(deep.pit.get_center().x, -1.0, deep.pit.get_center().y))
+	for i in 3: await physics_frame
+	_check(not is_instance_valid(raker) or raker.is_dead, "A monster in deep water drowns too")
+
+	# Loot placement keeps supplies visible and out of the pit.
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var stocked := PoiInterior.new()
+	viewport.add_child(stocked)
+	_check(await stocked.build(int(inside.layout.seed)), "Flooded bunker builds with contents")
+	_check(stocked.floods.map(func(f): return [f.room_index, f.pit]) == inside.floods.map(func(f): return [f.room_index, f.pit]), "One seed always floods the same rooms")
+	for actor: Node3D in stocked.entities.get_children():
+		var flood := stocked.flood_at(actor.global_position)
+		if flood == null: continue
+		_check(not flood.over_pit(flood.to_local(actor.global_position)), "Contents stay out of the pit")
+		if actor is Item:
+			var top: float = (flood.global_transform.affine_inverse() * actor.global_transform * actor.get_placement_bounds()).end.y
+			_check(top > flood.SETTINGS.flood_depth, "Supplies show above the water")
+	viewport.free()
+	stage.free()
+	await process_frame
+
+
 func _revisit() -> void:
 	var saved := inside.snapshot()
 	var viewport := SubViewport.new()
@@ -152,7 +245,7 @@ func _revisit() -> void:
 	root.add_child(viewport)
 	var revisit := PoiInterior.new()
 	viewport.add_child(revisit)
-	var built := await revisit.build(99, saved)
+	var built := await revisit.build(98, saved)
 	_check(built and revisit.layout == inside.layout and revisit.hazards.size() == inside.hazards.size(), "Restore uses saved layout and hazard placements")
 	if built and revisit.hazards.size() == inside.hazards.size():
 		for i in revisit.hazards.size():

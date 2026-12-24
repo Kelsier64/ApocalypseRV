@@ -15,6 +15,9 @@ static func choose(inside: Node3D) -> Dictionary:
 	var candidates: Array[Dictionary] = []
 	for i in range(1, inside.rooms.size()):
 		if InteriorLayout.definition(inside.layout, i, inside.profile).role != &"ordinary": continue
+		# Arrivals step straight into the room, and no lane is kept from this door.
+		var flood: BunkerFlood = inside.flood_in(i)
+		if flood != null and flood.pit.has_area(): continue
 		for socket: PoiDoorSocket in inside.rooms[i].get_node("DoorSockets").get_children():
 			var id := str(socket.socket_id)
 			if not InteriorLayout.used(inside.layout, i, id) and not InteriorLayout.collapsed(inside.layout, i, id):

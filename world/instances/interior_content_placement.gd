@@ -29,6 +29,8 @@ func _init(interior: Node3D, positions: RandomNumberGenerator) -> void:
 		var room := hazard.get_parent() as PoiRoom
 		occupied.append(room.global_transform * hazard.bypass_box(hazard.transform))
 		occupied.append(hazard.global_transform * hazard.exposure)
+	for flood: BunkerFlood in interior.floods:
+		if flood.pit.has_area(): occupied.append(flood.global_transform * flood.pit_clearance(0.3))
 
 
 func item_pose(index: int, item: Item, furniture_allowed: bool) -> Variant:
@@ -38,10 +40,13 @@ func item_pose(index: int, item: Item, furniture_allowed: bool) -> Variant:
 	# Keep the authored horizontal anchor and use collision for vertical contact.
 	var anchor := rest * item.get_floor_placement_origin()
 	anchor.y = bounds.position.y
+	var flood: BunkerFlood = inside.flood_in(index)
+	var waterline: float = flood.SETTINGS.flood_depth if flood != null else 0.0
 	if furniture_allowed:
 		var slots := Furniture.loot_slots(room)
 		while not slots.is_empty():
 			var slot: Furniture.LootSlot = slots.pop_at(rng.randi_range(0, slots.size() - 1))
+			if flood != null and slot.pose.origin.y <= waterline: continue
 			var surface := room.global_transform * slot.pose
 			var support := _support_height(surface.origin, slot.furniture)
 			if not is_finite(support): continue
@@ -54,6 +59,8 @@ func item_pose(index: int, item: Item, furniture_allowed: bool) -> Variant:
 			approach.y = room.global_position.y
 			if _clear(pose, bounds) and can_approach(approach, 0.55):
 				return pose * Transform3D(rest, Vector3.ZERO)
+	# Loot lying in murky water has to show above it.
+	if flood != null and bounds.size.y < waterline * 2.5: return null
 	var leaning: Variant = _leaning_pose(index, bounds, anchor)
 	if leaning == null: leaning = floor_pose(index, bounds, anchor, false)
 	return null if leaning == null else leaning * Transform3D(rest, Vector3.ZERO)

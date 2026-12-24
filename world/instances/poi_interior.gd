@@ -20,6 +20,7 @@ var link_doors: Dictionary = {}
 var link_return_transforms: Dictionary = {}
 var navigation: NavigationRegion3D
 var hazards: Array[BunkerHazard] = []
+var floods: Array[BunkerFlood] = []
 var facility: BunkerFacility
 var network: DispatchNetwork ## Set before build; null outside a world.
 var station: RelayStation
@@ -125,6 +126,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 				return false
 			generators.append(generator)
 			generator.started.connect(_start_floor_power.bind(level))
+		preload("res://world/instances/bunker_flood_placement.gd").furnish(self)
 		preload("res://world/instances/bunker_hazard_placement.gd").furnish(self)
 		for room in rooms:
 			preload("res://world/instances/bunker_services.gd").furnish(room)
@@ -197,9 +199,23 @@ func _start_floor_power(level: int) -> void:
 	noise.emit_noise(generators[level].global_position, noise.rules.generator_loudness)
 	refresh_bunker_darkness(level)
 
-func water_at(feet: Vector3) -> BunkerHazard:
+## The puddle or flooded room that wets these feet.
+func water_at(feet: Vector3) -> Node3D:
 	for hazard in hazards:
 		if hazard.kind == BunkerHazard.Kind.WATER and hazard.wets(hazard.to_local(feet)): return hazard
+	for flood in floods:
+		if flood.wets(flood.to_local(feet)): return flood
+	return null
+
+func flood_in(index: int) -> BunkerFlood:
+	for flood in floods:
+		if flood.room_index == index: return flood
+	return null
+
+## The flooded room around a point, down to the bed of its pit.
+func flood_at(point: Vector3) -> BunkerFlood:
+	for flood in floods:
+		if flood.contains(flood.to_local(point)): return flood
 	return null
 
 func _light_floor(level: int) -> void:

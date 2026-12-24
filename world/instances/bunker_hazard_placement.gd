@@ -21,6 +21,7 @@ static func furnish(inside: Node3D) -> void:
 	for index in range(1, inside.rooms.size()):
 		var room: PoiRoom = inside.rooms[index]
 		if InteriorLayout.definition(inside.layout, index).role != &"ordinary": continue
+		if inside.flood_in(index) != null: continue
 		var rng := RandomNumberGenerator.new()
 		rng.seed = ("bunker-hazards:%d:%s" % [inside.layout.seed, room.name]).sha256_text().substr(0, 15).hex_to_int()
 		var draw := rng.randf()

@@ -40,6 +40,7 @@ const InjuryEffects := preload("res://player/player_injury_effects.gd")
 @onready var san_effects := PlayerSanEffects.new()
 @onready var injury_effects := InjuryEffects.new()
 @onready var recovery := preload("res://player/body_recovery.gd").new()
+@onready var drowning := preload("res://player/player_drowning.gd").new()
 @onready var weapon: PlayerWeapon = preload("res://player/player_weapon.gd").new()
 
 # Get the gravity from the project settings to be synced with RigidBody nodes.
@@ -358,6 +359,7 @@ func _ready():
 	add_child(injury_effects)
 	add_child(body_audio)
 	add_child(recovery)
+	add_child(drowning)
 	grab_control = preload("res://player/player_grab.gd").new()
 	add_child(grab_control)
 	grab_started.connect(close_settings)
@@ -442,7 +444,7 @@ func _capture_settings_release_latch() -> void:
 		if Input.is_action_pressed(action): _settings_release_actions.append(action)
 
 func is_gameplay_input_blocked() -> bool:
-	if settings_open or recovery.waking_in_printed_body or (in_ui_mode and seated_in != null): return true
+	if settings_open or drowning.active or recovery.waking_in_printed_body or (in_ui_mode and seated_in != null): return true
 	for index in range(_settings_release_keys.size() - 1, -1, -1):
 		if not Input.is_physical_key_pressed(_settings_release_keys[index]): _settings_release_keys.remove_at(index)
 	for index in range(_settings_release_buttons.size() - 1, -1, -1):
@@ -529,6 +531,7 @@ func exit_ui_mode():
 func complete_world_transition(at: Transform3D) -> void:
 	if sleep.active(): exit_ui_mode()
 	recovery.reset()
+	drowning.reset()
 	san_effects.reset()
 	injury_effects.reset()
 	consumables.cancel()
@@ -970,8 +973,7 @@ func _process_normal_movement(delta: float) -> void:
 	if is_crawling(): movement_speed = crawl_speed()
 	elif is_crouching(): movement_speed = CROUCH_SPEED
 	else: movement_speed *= injury_effects.stride_scale()
-	var water := standing_water()
-	if water != null: movement_speed *= water.SETTINGS.water_stride_scale
+	if standing_water() != null: movement_speed *= BunkerHazard.SETTINGS.water_stride_scale
 	if crawl_transition_remaining > 0.0: movement_speed = 0.0
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized() * input_dir.length()
 	if direction:
@@ -1417,6 +1419,8 @@ func _physics_process(delta):
 		return
 	if freeze_ui_movement:
 		return
+	if locomotion_state == LocomotionState.NORMAL and drowning.advance(delta):
+		return
 	_update_crouch()
 
 	if climb_reenter_cooldown_remaining > 0.0:
@@ -1445,12 +1449,14 @@ func _physics_process(delta):
 
 
 
-func standing_water() -> BunkerHazard:
+func standing_water() -> Node3D:
 	var interior := get_parent() as PoiInterior
-	if interior == null: return null
+	return interior.water_at(feet_position()) if interior != null else null
+
+func feet_position() -> Vector3:
 	var capsule := body_collision_shape.shape as CapsuleShape3D
 	var half_axis := (capsule.height * 0.5 - capsule.radius) * absf(body_collision_shape.global_basis.y.y)
-	return interior.water_at(body_collision_shape.global_position - Vector3.UP * (half_axis + capsule.radius))
+	return body_collision_shape.global_position - Vector3.UP * (half_axis + capsule.radius)
 
 
 func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_limb := false) -> void:
@@ -1566,6 +1572,8 @@ func _player_die(crash := false):
 	consumables.cancel()
 	weapon.cancel_actions()
 	_death_corpse_released = false
+	var sunk: bool = drowning.active
+	drowning.reset()
 	close_settings()
 	var was_seated := is_instance_valid(seated_in)
 	var death_view: Vector3 = (seated_in.seat_camera.global_basis if was_seated else camera.global_basis).get_euler()
@@ -1597,7 +1605,7 @@ func _player_die(crash := false):
 	exit_ui_mode()
 	if is_instance_valid(held_item_node): held_item_node.hide()
 	print(">>> PLAYER DIED! <<<")
-	recovery.begin(crash)
+	recovery.begin(crash, sunk)
 	# A hit may arrive while physics queries are being flushed.
 	_begin_death_physics.call_deferred()
 
@@ -1670,7 +1678,7 @@ func is_grabbed() -> bool:
 	return is_instance_valid(grab_control) and grab_control.active()
 
 func can_be_grabbed() -> bool:
-	return not is_crawling() and is_instance_valid(grab_control) and grab_control.can_begin()
+	return not is_crawling() and not drowning.active and is_instance_valid(grab_control) and grab_control.can_begin()
 
 func begin_grab(captor: Node3D, required: int) -> bool:
 	if not can_be_grabbed(): return false
