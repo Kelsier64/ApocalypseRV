@@ -56,7 +56,7 @@ The material underfoot determines the recording. Trunk roads use asphalt. County
 
 ### Stamina
 
-Player endurance limit is 100, below 15 cannot jump. Climbing and driving do not consume endurance.
+Player endurance limit is 100, below 15 cannot jump. Running out ends the sprint: after recovering past `STAMINA_EXHAUSTION_RECOVERY`, the player must release and press sprint again to run. Climbing and driving do not consume endurance.
 
 ### SAN (sanity)
 

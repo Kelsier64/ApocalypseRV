@@ -132,6 +132,8 @@ var is_player_dead: bool = false
 var current_stamina: float = MAX_STAMINA
 var stamina_recovery_delay_remaining: float = 0.0
 var stamina_exhausted: bool = false
+# Running dry ends the sprint: a held key must not restart it on recovery.
+var _sprint_release_required := false
 var body_audio := preload("res://player/body_audio.gd").new()
 var footsteps := preload("res://player/player_footsteps.gd").new()
 
@@ -897,7 +899,7 @@ func _find_rv_ancestor(node: Node) -> Node3D:
 
 func _can_sprint(moving: bool) -> bool:
 	return moving and not is_gameplay_input_blocked() and not is_crawling() and not is_crouching() and not is_grabbed() and get_player_mode() == PlayerMode.NORMAL \
-		and survival.hunger > 20.0 and not stamina_exhausted and current_stamina > 0.0 and Input.is_action_pressed("sprint")
+		and survival.hunger > 20.0 and not stamina_exhausted and current_stamina > 0.0 and not _sprint_release_required and Input.is_action_pressed("sprint")
 
 func _spend_stamina(amount: float) -> bool:
 	if current_stamina < amount:
@@ -906,6 +908,7 @@ func _spend_stamina(amount: float) -> bool:
 	stamina_recovery_delay_remaining = STAMINA_RECOVERY_DELAY
 	if current_stamina <= 0.0:
 		stamina_exhausted = true
+		_sprint_release_required = true
 	_update_stamina_bar()
 	return true
 
@@ -1390,6 +1393,7 @@ func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 
 func _physics_process(delta):
 	sprinting = false
+	if not Input.is_action_pressed("sprint"): _sprint_release_required = false
 	var survival_delta := sleep.advance(self, delta)
 	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
 	consumables.advance_healing(self, delta)
