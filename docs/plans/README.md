@@ -76,6 +76,7 @@
 | 夜間手電筒 | 在[林地試玩場](../guides/playgrounds.md#reverse-crawler-encounter)快速抬頭、低頭與轉身，確認光束跟得上視線。抬到約 65° 以上時留意燈頭旁的霧中是否有方形亮斑 |
 | Slender Speaker 抓取與處決 | 在[巨人試玩場](../guides/playgrounds.md#slender-speaker-runtime)以 `--mode=8 --pov` 留在駕駛座，對照手掌接觸、提舉、切換至第三人稱與處決的時機 |
 | Slender Speaker 遠距預警 | 在[喇叭試聽場景](../../tests/playgrounds/slender_speaker_audio_playground.tscn)從 900 m 開近：遠處悶、帶回音、方向較模糊，靠近時持續變響變清楚，最後幾十公尺最有壓迫感；近距離限幅是否刺耳，回音是否太濕；關門與開門的差別。在正式世界確認關門行駛時仍能在看見巨人前聽出方向 |
+| Slender Speaker 撞樹追逐 | 在[撞樹試玩場](../../tests/playgrounds/giant_tree_chase_playground.tscn)徒步與開車各逃幾次：樹倒聲能否聽出距離與方向、撞樹後的頓挫是否自然、密林是否真的比較好逃，並用滑桿決定每棵樹的保速比例。手感確認後才在正式世界烘焙不含樹幹的巨人導航（只做巨人附近的地塊），正式世界目前追逐時仍繞樹 |
 | Slender Speaker 地形追蹤 | 在[地塊串流場景](../../tests/playgrounds/grid_streaming_playground.tscn)以 `--scenario=Fog` 引牠穿過樹林、坡地與橋頭：是否還會打轉或停在地塊邊界，跨過倒木、轉彎前減速與卡住後的退步看起來是否自然 |
 | [車內調度喇叭](../../tests/playgrounds/dispatch_speaker_playground.tscn) | 駕駛時能否辨認錶針及起霧前的預警；高音量與引擎、巨人預警的平衡；開關門後車外音量、弱訊斷續及話筒的機器回覆。Esc 的 Playground 頁可立即播報、調訊號、切換路線位置及放電／補電。 |
 | 短波收音機 | 實際遊玩時的人聲能否聽清、廣播間隔與車內音量 |

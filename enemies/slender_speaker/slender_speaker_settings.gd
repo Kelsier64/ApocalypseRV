@@ -9,6 +9,10 @@ class_name SlenderSpeakerSettings
 @export var acceleration := 2.5
 @export var braking := 6.0
 @export_range(0.0, 1.0) var turn_speed_ratio := 0.45
+## Share of its speed the giant keeps after knocking down one tree. Real dense
+## forest puts a trunk in a straight path only every 27-50 m, so a high share
+## makes the forest no safer than open ground for someone on foot.
+@export_range(0.0, 1.0) var tree_speed_retained := 0.3
 @export var fast_turn_degrees := 45.0
 @export var near_turn_degrees := 90.0
 @export var head_yaw_degrees := 75.0

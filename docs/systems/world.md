@@ -98,7 +98,7 @@ Scenery only has appearance and collision, no resources or enemies:
 
 - RV collides with tree trunks at a fast enough speed (`TreeImpact.MIN_SPEED`), the tree will break and fall, RV retains most of its speed (`SPEED_RETAINED`) and is damaged according to the actual loss of speed. Low speed, scraping off and leaving, or falling from above will not break the tree
 - Bushes, signs, signposts, and fences can also be knocked down, with less speed loss than trees (each `vehicle_speed_retained`)
-- Slender Speaker also knocks down trees when walking or chasing
+- Slender Speaker also knocks down trees it walks into, losing part of its speed each time. See [enemies](enemies.md#slender-speaker)
 - A knocked-down tree stays down for the rest of the session, including after its tile unloads and rebuilds. The checkpoint records knocked-down shrubs and roadside props but not forest trees: after F9, trees grow back except those that would stand inside the restored player or any saved vehicle. Fallen log and leaf effects are temporary.
 
 ### Not yet implemented

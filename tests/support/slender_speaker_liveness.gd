@@ -12,6 +12,7 @@ var tree: SceneTree
 var check: Callable
 var stage: Node3D
 var map: RID
+var floor_mesh: NavigationMesh
 var giant: SlenderSpeaker
 var player: CharacterBody3D
 
@@ -37,6 +38,7 @@ func run(scene_tree: SceneTree, world: Node3D, checker: Callable) -> void:
 	await _patrol_rehomes_from_unreachable_territory()
 	await _reachable_survivor_is_attacked()
 	await _fallen_timber_does_not_hold_it()
+	await _hunting_giant_runs_trees_down()
 	await _route_ignores_surface_height()
 	await _unreachable_survivor_ends_in_disengage()
 	await _unreachable_vehicle_ends_in_disengage()
@@ -72,6 +74,7 @@ func _build_navigation() -> bool:
 	region.add_child(floor_body)
 	floor_body.position = Vector3(0, -.15, 0)
 	region.bake_navigation_mesh(false)
+	floor_mesh = mesh
 	for frame in 120:
 		await tree.physics_frame
 		if NavigationServer3D.map_get_iteration_id(map) > 0: return true
@@ -185,6 +188,49 @@ func _fallen_timber_does_not_hold_it() -> void:
 	_place_giant(Vector3.ZERO)
 	timber.queue_free()
 	await tree.physics_frame
+
+## Hunting switches to the map without trunks; each tree it breaks costs a share of speed.
+func _hunting_giant_runs_trees_down() -> void:
+	var chunk := ChunkGenerator.new()
+	chunk.field = WorldField.new(42)
+	stage.add_child(chunk)
+	var planned: Array[Dictionary] = [ForestStands.simple(Vector3(0, 0, -5), 14.0)]
+	await ForestScenery.build_trees(chunk, planned, false)
+	var charge := NavigationServer3D.map_create()
+	NavigationServer3D.map_set_cell_size(charge, .275)
+	NavigationServer3D.map_set_active(charge, true)
+	var region := NavigationServer3D.region_create()
+	NavigationServer3D.region_set_navigation_mesh(region, floor_mesh)
+	NavigationServer3D.region_set_transform(region, Transform3D(Basis.IDENTITY, ORIGIN))
+	NavigationServer3D.region_set_map(region, charge)
+	giant.set_charge_navigation_map(charge)
+	_hide_player()
+	_place_giant(Vector3(0, 0, 30))
+	await _simulate(1.0)
+	check.call(giant.phase == SlenderSpeaker.Phase.PATROL and giant._route_map == map, "A patrol keeps to the map with the trunks in it")
+	player.global_position = ORIGIN + Vector3(0, 0, -30)
+	_place_giant(Vector3(0, 0, 30))
+	var seen := {"speed": 0.0, "before": 0.0, "after": -1.0, "charged": false}
+	var stats := await _simulate(20.0, func() -> bool:
+		if giant.phase == SlenderSpeaker.Phase.CHASE and giant._route_map == charge: seen.charged = true
+		var speed := giant.velocity.slide(Vector3.UP).length()
+		if seen.after < 0.0 and not chunk.field.destroyed_trees.is_empty():
+			seen.before = seen.speed
+			seen.after = speed
+		seen.speed = speed
+		return giant.phase == SlenderSpeaker.Phase.GRAB)
+	check.call(seen.charged, "A hunting giant plans on the map without trunks")
+	check.call(chunk.field.destroyed_trees.size() == 1, "A tree in its way falls")
+	var expected: float = seen.before * giant.settings.tree_speed_retained
+	check.call(seen.before > giant.settings.patrol_speed and absf(seen.after - expected) < .5, "The tree costs its share of speed (%.1f to %.1f, expected %.1f)" % [seen.before, seen.after, expected])
+	check.call(stats.stopped, "A tree between them does not stop the pursuit")
+	giant.set_charge_navigation_map(RID())
+	_hide_player()
+	_place_giant(Vector3.ZERO)
+	chunk.queue_free()
+	await tree.physics_frame
+	NavigationServer3D.free_rid(region)
+	NavigationServer3D.free_rid(charge)
 
 ## Terrain navigation can hang metres off the real floor on a slope. Its nearest
 ## place in 3D is then somewhere else on the ground plan.

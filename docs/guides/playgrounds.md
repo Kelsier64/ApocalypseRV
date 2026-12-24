@@ -45,7 +45,7 @@ The player starts with a fully charged flashlight. Turn right to find the white 
 
 ## Complete scene catalog (2026-11-02)
 
-The inventory of scene files and scripts counts **59 local scenes** in `tests/playgrounds/` and at the top level of `tests/`. These include **54 playgrounds** (52 top-level, 2 nested) and **5 viewers, workshops, or review scenes**. **57 are tracked in Git and 2 are local-only and ignored**. The tables cover them all and list 5 play or art entry points under `world/`.
+The inventory of scene files and scripts counts **60 local scenes** in `tests/playgrounds/` and at the top level of `tests/`. These include **55 playgrounds** (53 top-level, 2 nested) and **5 viewers, workshops, or review scenes**. **58 are tracked in Git and 2 are local-only and ignored**. The tables cover them all and list 5 play or art entry points under `world/`.
 
 “Production systems” means a playground uses the production actors, equipment, or services. “Main world” means it uses the production world or a derived scene. “Standalone experiment” denotes visual or model research and does not imply main-game integration. A playground can still raise HP, freeze the RV, or remove monsters while using production systems. See the sections below and the scene scripts for details.
 
@@ -157,6 +157,7 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://t
 | Scene | Purpose and integration | Main controls or modes |
 |---|---|---|
 | [slender_speaker_audio_playground](../../tests/playgrounds/slender_speaker_audio_playground.tscn) | Straight 1.5 km road, stationary giant, and drivable RV for listening to the speaker's distance mix | F2 switches and resets the starting distance between 900/400/120 m. F3 changes the giant's offset from the road between 20/60/120 m. The HUD shows distance and mix values. |
+| [giant_tree_chase_playground](../../tests/playgrounds/giant_tree_chase_playground.tscn) | New controls. Production giant, player and RV among real seed-42 forest plans on flat ground, for the giant running trees down while hunting and weaving on patrol | Production controls. Scenarios `Dense forest`, `Mixed forest`, `Dense forest in the RV` and `Patrol`. The Esc menu's Playground tab switches charging off, sets the speed kept per tree and makes the giant ignore you. The giant can kill |
 | [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) | Production giant, player, and RV for free driving and 8 behavior replays | Defaults to free mode 0. F2 toggles the giant, F6 camera, F7 pause, F11 reset. `--mode=1` to `--mode=8` explicitly enable replay. |
 | [day_night_playground](../../tests/playgrounds/day_night_playground.tscn) | Main world with production day/night timing, lighting, and night-vision curve | F1 four times of day, F12 fast-forward, Home pause, F2 viewpoint, 5 sun from above, K reload night curve. |
 | [weather_playground](../../tests/playgrounds/weather_playground.tscn) | Generated world with production rain, fog, clear and overcast weather, time, roof shelter from rain and sand, angled rain, dust haze, and sand particles. Uses new controls | Scenarios Roadside, Cabin, Driver seat, Dust storm, Thunderstorm and the seed-42 sand route below. `--seed=N`. See [weather verification](#weather-verification). |

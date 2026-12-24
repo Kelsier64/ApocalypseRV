@@ -10,6 +10,9 @@ const Encounter := preload("res://enemies/slender_speaker/slender_speaker_encoun
 const HeadLook := preload("res://enemies/slender_speaker/slender_speaker_look.gd")
 const FootContact := preload("res://enemies/slender_speaker/slender_speaker_foot_contact.gd")
 const Route := preload("res://enemies/slender_speaker/slender_speaker_route.gd")
+const TREE_BREAK: SoundEvent = preload("res://assets/audio/events/slender_speaker/tree_break.tres")
+## A falling tree must still be plainly audible this far away.
+const TREE_HEARD_WITHIN := 200.0
 const Loudspeaker := preload("res://enemies/slender_speaker/slender_speaker_loudspeaker.gd")
 ## Locomotion clips from slow to fast and the metres each covers per cycle.
 ## art_source/slender_speaker_motion/build.py authors them to these numbers.
@@ -40,6 +43,11 @@ var target_vehicle: Node3D
 var last_seen_position := Vector3.ZERO
 var home_position := Vector3.ZERO
 var giant_navigation_map: RID
+## The same ground without tree trunks, for charging at a target. Optional: the
+## giant weaves between trees while it is not set.
+var charge_navigation_map: RID
+## The map the current route was planned on.
+var _route_map: RID
 var _sense_remaining := 0.0
 var _visible_target := false
 var _lost_seconds := 0.0
@@ -176,6 +184,17 @@ func set_giant_navigation_map(map: RID) -> void:
 	_navigation_map_iteration = 0
 	_route.clear()
 	if nav_agent: nav_agent.set_navigation_map(map)
+
+func set_charge_navigation_map(map: RID) -> void:
+	charge_navigation_map = map
+
+## Weaves between trees until it hunts someone, then runs straight at them and
+## lets the trees fall. Close work beside a parked RV and every recovery step
+## keep the exact map.
+func _travel_map() -> RID:
+	if not charge_navigation_map.is_valid() or phase not in [Phase.CHASE, Phase.SEARCH, Phase.SMASH, Phase.RECOVER]: return giant_navigation_map
+	if _parked_move_goal != Vector3.INF or _parked_recovery_point != Vector3.INF or _reposition_point != Vector3.INF or _navigation_recovery_point != Vector3.INF: return giant_navigation_map
+	return charge_navigation_map if NavigationServer3D.map_get_iteration_id(charge_navigation_map) > 0 else giant_navigation_map
 
 func reset_after_restore() -> void:
 	grab.cancel(self, "restore")
@@ -1254,9 +1273,11 @@ func _navigate_around_vehicles(point: Vector3, speed: float, delta: float) -> Ve
 func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1.5, facing_point := Vector3.INF, brake_at_path_end := true) -> Vector3:
 	_navigation_status = "no_map"
 	if not giant_navigation_map.is_valid() or nav_agent == null: return Vector3.ZERO
-	var map_iteration := NavigationServer3D.map_get_iteration_id(giant_navigation_map)
-	if map_iteration <= 0: return Vector3.ZERO
-	var map_changed := map_iteration != _navigation_map_iteration
+	if NavigationServer3D.map_get_iteration_id(giant_navigation_map) <= 0: return Vector3.ZERO
+	var travel_map := _travel_map()
+	var map_iteration := NavigationServer3D.map_get_iteration_id(travel_map)
+	var map_changed := map_iteration != _navigation_map_iteration or travel_map != _route_map
+	_route_map = travel_map
 	_navigation_map_iteration = map_iteration
 	if _navigation_recovery_point != Vector3.INF:
 		_navigation_recovery_seconds -= delta
@@ -1278,7 +1299,7 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 	var target_shift := (_route.goal - point).slide(Vector3.UP).length() if _route.goal != Vector3.INF else INF
 	if target_shift > refresh_distance or phase_elapsed < delta * 1.5 or stalled or map_changed or _navigation_requery or _route.strayed(global_position):
 		_navigation_requery = false
-		_route.plan(giant_navigation_map, global_position, point)
+		_route.plan(travel_map, global_position, point)
 		# A moving RV may refresh this goal several times during one real stall.
 		if stalled: _navigation_stall_seconds = 0.0
 	var next := _route.advance(global_position)
@@ -1369,13 +1390,23 @@ func _move_swept(desired: Vector3, delta: float) -> void:
 	var starting_position := global_position
 	move_and_slide()
 	var wall_normal := Vector3.ZERO
+	var yielded := false
+	var speed_retained := 1.0
 	for index in get_slide_collision_count():
 		var hit := get_slide_collision(index)
 		var rv := RVConnection.resolve(hit.get_collider())
 		if rv != null: receive_vehicle_body_contact(rv, hit.get_normal(), hit.get_position())
-		elif _step_over_timber(hit.get_collider()) or _break_contact_tree(hit): continue
+		elif _step_over_timber(hit.get_collider()): yielded = true
+		elif _is_yielding_tree(hit):
+			yielded = true
+			if _break_contact_tree(hit): speed_retained *= settings.tree_speed_retained
 		elif hit.get_collider() is StaticBody3D and absf(hit.get_normal().y) < cos(floor_max_angle):
 			wall_normal = hit.get_normal().slide(Vector3.UP).normalized()
+	# The sweep stopped the body dead at wood that gives way. Each tree it breaks
+	# costs a share of the incoming speed; its logs cost nothing.
+	if yielded and wall_normal.is_zero_approx():
+		velocity.x = contact_approach_velocity.x * speed_retained
+		velocity.z = contact_approach_velocity.z * speed_retained
 	# Trees yield through their deferred destruction contract. Other solids
 	# still require recovery from the actual blocked body position.
 	var displacement := (global_position - starting_position).slide(Vector3.UP).length()
@@ -1427,19 +1458,25 @@ func _step_over_timber(collider: Object) -> bool:
 	add_collision_exception_with(collider)
 	return true
 
-func _break_contact_tree(hit: KinematicCollision3D) -> bool:
+## A tree pushed into, whether it still stands or already broke this tick.
+func _is_yielding_tree(hit: KinematicCollision3D) -> bool:
 	# Use the incoming sweep velocity: the slide solver can already have
 	# removed its inward component by the time the contact is inspected.
 	var incoming := contact_approach_velocity.slide(Vector3.UP)
 	var normal := hit.get_normal()
 	if not incoming.is_finite() or not normal.is_finite() or absf(normal.y) > .65: return false
 	if -incoming.dot(normal.normalized()) < .1: return false
-	var tree := TreeImpact.target_for(hit.get_collider())
-	if tree == null: return false
-	if tree.vehicle_tree_is_broken(hit.get_collider_shape_index()): return true
+	return TreeImpact.target_for(hit.get_collider()) != null
+
+## Knocks a standing tree down; false when this contact's tree already broke.
+func _break_contact_tree(hit: KinematicCollision3D) -> bool:
 	# Shape ownership selects exactly one dense-forest trunk. Roadside trees
 	# resolve through their parent; both retain falls, navigation and tombstones.
-	return tree.vehicle_tree_impact(hit.get_collider_shape_index(), incoming, global_position)
+	var tree := TreeImpact.target_for(hit.get_collider())
+	if not tree.vehicle_tree_impact(hit.get_collider_shape_index(), contact_approach_velocity.slide(Vector3.UP), global_position): return false
+	var sfx := get_node("/root/Sfx")
+	if sfx.listening_to(self): sfx.play_at(TREE_BREAK, hit.get_position())
+	return true
 
 func _begin_smash(kind := "vehicle_assault") -> void:
 	_moving_smash = velocity.slide(Vector3.UP).length() > .25 or (is_instance_valid(target_vehicle) and ClimbMath.point_velocity(target_vehicle, target_vehicle.global_position).slide(Vector3.UP).length() > .25)
