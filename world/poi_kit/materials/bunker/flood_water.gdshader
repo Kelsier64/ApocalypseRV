@@ -17,6 +17,8 @@ uniform float close_seconds = 7.0;
 uniform vec4 bubbles[4];
 // Room-local centre, time of impact, strength. Old rings die out in place.
 uniform vec4 ripples[8];
+// Horizontal boot velocity at impact, in the same room-local axes.
+uniform vec2 pushes[8];
 uniform vec3 water : source_color = vec3(0.085, 0.106, 0.101);
 uniform vec3 skin_dark : source_color = vec3(0.14, 0.17, 0.105);
 uniform vec3 skin_pale : source_color = vec3(0.32, 0.36, 0.23);
@@ -50,31 +52,41 @@ void vertex() {
 	ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
 
-// Short wave trains. A boot moves more water than the drag between steps.
-vec2 wave_slope(vec2 pos) {
-	vec2 slope = vec2(0.0);
+// The leading wave carries the boot's momentum, then coasts to a stop.
+// xy slopes bend reflections, z gathers film along the crest.
+vec3 wake(vec2 pos) {
+	vec3 result = vec3(0.0);
 	for (int i = 0; i < 8; i++) {
 		vec4 wave = ripples[i];
 		float age = clock - wave.z;
-		if (wave.w <= 0.0 || age >= 1.65) continue;
-		vec2 delta = pos - wave.xy;
+		if (wave.w <= 0.0 || age >= 1.05) continue;
+		vec2 push = pushes[i];
+		float moving = smoothstep(0.0, 1.6, length(push));
+		vec2 delta = pos - wave.xy - push * age * (1.0 - 0.46 * age);
 		float d = length(delta);
-		float offset = d - (0.06 + age * mix(0.86, 1.30, wave.w));
-		if (offset > 0.10 || offset < -0.40) continue;
-		float envelope = smoothstep(-0.40, -0.08, offset) * (1.0 - smoothstep(0.0, 0.10, offset));
-		float fade = 1.0 - smoothstep(0.0, 1.65, age);
-		float phase = offset * mix(42.0, 28.0, wave.w);
-		slope += delta / max(d, 0.08) * (cos(phase) * envelope * fade * wave.w);
+		float reach = 0.20 + age * mix(1.35, 6.8 - 2.55 * age, moving);
+		float offset = (d - reach) / mix(0.5, 1.25, moving);
+		if (offset > 0.19 || offset < -1.1) continue;
+		float envelope = smoothstep(-1.1, -0.10, offset) * (1.0 - smoothstep(0.0, 0.19, offset));
+		float fade = 1.0 - smoothstep(0.40, 1.05, age);
+		float phase = offset * (13.0 - 3.0 * offset);
+		vec2 radial = delta / max(d, 0.15);
+		float forward = max(dot(radial, push / max(length(push), 0.01)), 0.0);
+		float power = envelope * fade * wave.w * mix(1.0, 0.34 + 0.66 * forward, moving);
+		result.xy += radial * cos(phase) * power;
+		result.z += sin(phase) * power;
 	}
-	return slope;
+	return result;
 }
 
 void fragment() {
 	vec3 behind = view_position(SCREEN_UV, textureLod(depth_texture, SCREEN_UV, 0.0).r, INV_PROJECTION_MATRIX);
 	float contact = distance(behind, VERTEX);
-	vec2 wave = wave_slope(plan);
+	vec2 chop = vec2(texture(film_noise, ground * 0.52).r, texture(film_noise, ground * 0.68 + 0.51).r) - 0.5;
+	vec3 disturbance = wake(plan + chop * 0.18);
+	vec2 wave = disturbance.xy;
 	vec2 surge = (MODEL_MATRIX * vec4(wave.x, 0.0, wave.y, 0.0)).xz;
-	vec2 p = ground - surge * 0.022;
+	vec2 p = ground - surge * 0.068;
 	vec2 to_wall = room_size * 0.5 - abs(plan);
 	float wall = min(to_wall.x, to_wall.y);
 	float corner = length(max(vec2(0.0), 1.1 - to_wall));
@@ -85,6 +97,8 @@ void fragment() {
 	// Thin slicks between rafts of scum still reflect the room.
 	float cover = broad * 0.65 + ragged * 0.35 + (fine - 0.5) * 0.11 + (1.0 - smoothstep(0.0, 0.8, wall)) * 0.17;
 	float skin = smoothstep(0.45, 0.64, cover);
+	float crest = max(disturbance.z, 0.0);
+	float trough = max(-disturbance.z, 0.0);
 	float lip = smoothstep(0.48, 0.51, cover) * (1.0 - smoothstep(0.51, 0.54, cover));
 
 	// Footsteps tear it. The tear closes from its edges in.
@@ -95,6 +109,7 @@ void fragment() {
 	lip = lip * (1.0 - tear) + 4.0 * tear * (1.0 - tear) * skin;
 	float broken_skin = skin * tear;
 	skin -= broken_skin;
+	skin *= 1.0 - smoothstep(0.0, 0.75, trough);
 
 	float cells = texture(cell_noise, p * 0.95).r;
 	float beads = texture(cell_noise, p * 1.25 + 0.3).r;
@@ -104,6 +119,8 @@ void fragment() {
 	// Scum clings around whatever stands in the water.
 	froth = max(froth, (1.0 - smoothstep(0.02, 0.055, contact)) * 0.8);
 	froth *= smoothstep(0.25, 0.75, froth + (ragged - 0.5));
+	// Floating scraps crowd together on the front of the wave.
+	froth = max(froth, smoothstep(0.16, 0.92, crest) * smoothstep(0.22, 0.66, ragged) * 0.75);
 
 	float mottle = texture(film_noise, p * 0.47 + 0.55).r;
 	vec3 skin_color = mix(skin_dark, skin_pale, smoothstep(0.34, 0.74, mottle * 0.85 + ragged * 0.15));
@@ -122,7 +139,7 @@ void fragment() {
 	vec2 dome = vec2(texture(cell_noise, (p + vec2(0.006, 0.0)) * 1.25 + 0.3).r, texture(cell_noise, (p + vec2(0.0, 0.006)) * 1.25 + 0.3).r) - beads;
 	slope = mix(slope, dome * 2.0, froth);
 	vec2 sway = vec2(texture(film_noise, p * 0.43 + clock * 0.012).r, texture(film_noise, p * 0.6 + 0.5 - clock * 0.009).r) - 0.5;
-	slope += sway * 0.055 + surge * mix(0.22, 0.08, skin);
+	slope += sway * 0.055 + surge * mix(0.27, 0.18, skin);
 
 	vec3 color = mix(water, skin_color, skin);
 	color = mix(color, skin_pale, lip * 0.32);

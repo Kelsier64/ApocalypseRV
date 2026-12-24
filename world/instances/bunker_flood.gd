@@ -16,7 +16,7 @@ const CONCRETE := Color("4c4d45")
 const REBAR := Color("5a3a28")
 ## Plan spacing of the record of where the skin was pushed aside.
 const CELL := 0.075
-const TREAD_RADIUS := 0.32
+const TREAD_RADIUS := 0.46
 const RIPPLE_SLOTS := 8
 ## A body this far below the floor no longer breaks the surface.
 const BODY_HEIGHT := 1.75
@@ -35,6 +35,7 @@ var _parted_view: ImageTexture
 ## Last place and time each body tore the skin, so one standing still costs little.
 var _treads := {}
 var _ripples := PackedVector4Array()
+var _pushes := PackedVector2Array()
 var _next_ripple := 0
 var _bubbles := PackedVector4Array()
 var _next_bubble := 0
@@ -115,7 +116,7 @@ func _tread(actor: Node3D, feet: Vector3) -> void:
 	_treads[actor.get_instance_id()] = Vector3(at.x, at.y, _clock)
 	# Shins drag small scraps aside between steps. Standing still keeps the
 	# opening but sends no more waves.
-	_part(at, TREAD_RADIUS * (1.8 if swallows(feet) else 0.65))
+	_part(at, TREAD_RADIUS * (1.25 if swallows(feet) else 0.65))
 	if not is_finite(travel):
 		_ripple(at, 1.0)
 	elif travel >= TREAD_RADIUS:
@@ -123,7 +124,7 @@ func _tread(actor: Node3D, feet: Vector3) -> void:
 
 
 ## The boot landing pushes a wider hole and a stronger wave than the drag.
-func footfall(world_point: Vector3, boot_offset: Vector3) -> void:
+func footfall(world_point: Vector3, boot_offset: Vector3, velocity: Vector3) -> void:
 	var local := to_local(world_point + boot_offset)
 	var at := Vector2(local.x, local.z)
 	# Test the outer edge before the boot widens the gap between the shins.
@@ -133,7 +134,8 @@ func footfall(world_point: Vector3, boot_offset: Vector3) -> void:
 	_trap_air(edge, 0.021)
 	_trap_air(edge + out.orthogonal() * 0.054, 0.013)
 	_part(at, TREAD_RADIUS)
-	_ripple(at, 1.0)
+	var motion := global_basis.inverse() * velocity
+	_ripple(at, 1.0, Vector2(motion.x, motion.z))
 
 
 func _trap_air(at: Vector2, radius: float) -> void:
@@ -144,10 +146,12 @@ func _trap_air(at: Vector2, radius: float) -> void:
 	_water.set_shader_parameter("bubbles", _bubbles)
 
 
-func _ripple(at: Vector2, strength: float) -> void:
+func _ripple(at: Vector2, strength: float, push := Vector2.ZERO) -> void:
 	_ripples[_next_ripple] = Vector4(at.x, at.y, _clock, strength)
+	_pushes[_next_ripple] = push
 	_next_ripple = (_next_ripple + 1) % RIPPLE_SLOTS
 	_water.set_shader_parameter("ripples", _ripples)
+	_water.set_shader_parameter("pushes", _pushes)
 
 
 ## Tear the skin around a point. The rim is recorded as older, so it closes first.
@@ -200,6 +204,7 @@ func _add_surface() -> void:
 	_parted_view = ImageTexture.create_from_image(_parted)
 	_bubbles.resize(BUBBLE_SLOTS)
 	_ripples.resize(RIPPLE_SLOTS)
+	_pushes.resize(RIPPLE_SLOTS)
 	_water = _surface.duplicate()
 	_water.set_shader_parameter("parted", _parted_view)
 	_water.set_shader_parameter("room_size", room.footprint)

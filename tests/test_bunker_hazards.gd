@@ -213,6 +213,12 @@ func _flooding() -> void:
 	player._process_normal_movement(1.0 / Engine.physics_ticks_per_second)
 	Input.action_release("move_right")
 	_check(is_equal_approx(player.velocity.slide(Vector3.UP).length(), player.SPEED * deep.SETTINGS.water_stride_scale), "Flooded floors slow walking")
+	var moving_step := deep._next_ripple
+	steps.step()
+	var pushes: PackedVector2Array = deep._water.get_shader_parameter("pushes")
+	var local_velocity := deep.global_basis.inverse() * player.velocity
+	_check(pushes[moving_step].is_equal_approx(Vector2(local_velocity.x, local_velocity.z)), "A moving boot pushes water in the direction of travel")
+	_check(pushes[first].is_zero_approx() and pushes[second].is_zero_approx(), "Stationary steps have no forward push")
 	_check(not player.drowning.active, "Shallow water is harmless")
 
 	# Walk in from the room side, as a player would.
