@@ -1,27 +1,35 @@
 extends "res://world/world_base.gd"
-## The ten-minute demo: wake on the print bed, search a bunker, craft a battery, drive to a dead
-## station under the strike, light it and lose the body to the giant on the way back.
+## The ten-minute demo: wake on the print bed outside a station that has had its delivery, search it and
+## the bunker below, craft a battery, drive to a dead station under the strike, light it, send the
+## supply it asks for and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
-## the remains, the key loot and one Raker in the bunker, the fallen trees, the deadline and the giant.
+## the supply in the first station, the remains, the key loot and one Raker in the bunker, the fallen
+## trees, the deadline and the giant.
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const WAKE := "Wake on the print bed"
 const DRIVE := "Battery ready, before the drive"
 const WALK := "At the fallen trees"
-const LIT := "Station repaired"
+const LIT := "Station supplied"
 const SCENARIOS: PackedStringArray = [WAKE, DRIVE, WALK, LIT]
 const CAPTURES := "res://.godot/dispatch-demo-captures/"
-## Picked by hand: 1.6 km of road between the two, and dense forest before the station.
+## Picked by hand: the seed puts HOME on the air over a bunker, STATION dead and truthfully listed, asking for
+## one roll of tape once repaired, and 1.45 km of road between them.
 const SEED := 2
-const BUNKER := "region:0,-2:slot:connected1"
-const STATION := "region:0,-1:slot:relay"
+const HOME := "region:2,3:slot:relay"
+const STATION := "region:2,2:slot:relay"
+const SERVED: Array[String] = [HOME, "region:3,3:slot:relay"] ## The second is nearer than STATION, on the other road.
+const STAIRS := HOME + ":stairs"
+const BUNKER := HOME + ":bunker"
 ## A real minute is 72 in the game and the sun sets at 18:00, so the giant arrives at dusk, not in the dark.
 const HOURS := {WAKE: 9, DRIVE: 14, WALK: 16, LIT: 17}
-const STEADY_SPEED := 10.0 ## m/s from which a round rarely hits. Two hits kill the engine, and this dirt road is slower than the highway.
+const STEADY_SPEED := 10.0 ## m/s from which a round rarely hits. Two hits kill the engine.
 const SOCKET_HEALTH := 100000.0 ## The strike must not take the battery the reprint needs.
 const BODIES := 3 ## Reprints the RV can pay for at the start.
 const KEY_LOOT: Array[String] = ["res://props/scavenge_loot/military_radio_pack.tscn", "res://props/scavenge_loot/corroded_car_battery.tscn"]
 const BATTERY := "res://props/battery.tscn"
+const SUPPLY := "res://props/repair/duct_tape.tscn"
+const SPARES := 2 ## Rolls in the first station; one may go to a repair on the way.
 const TORCH := "res://props/flashlight.tscn"
 const LOOT_WALK := 26.0 ## Metres of corridor from the bunker door to the key loot.
 const RAKER_DELAY := 1.2
@@ -34,17 +42,19 @@ const BLOCK := 110.0 ## Metres of road between the fallen trees and the station'
 const LOG_SCALE := 1.9
 const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
 const GIANT_DELAY := 8.0
+const FORGOTTEN := 180.0 ## The giant waits this long for a player who still has to fetch the supply.
 const AFTERMATH := 3.0 ## Seconds awake in the last body.
 const DARK := 4.0
 
-enum Step { WAKE, SEARCH, CHASED, CRAFT, DRIVE, WALK, REPAIR, RETURN, REPRINT, OVER }
+enum Step { WAKE, STATION, SEARCH, CHASED, CRAFT, DRIVE, WALK, REPAIR, DELIVER, RETURN, REPRINT, OVER }
 var step := Step.WAKE
-var bunker: SitePlan
+var home: SitePlan
+var home_grounds: RelayGrounds
 var station: SitePlan
 var grounds: RelayGrounds
 var trees := Transform3D.IDENTITY ## Middle of the fallen trees, looking along the road to the station.
 var trees_from := Vector3.ZERO
-var path := PackedVector2Array() ## The road from the bunker to the station.
+var path := PackedVector2Array() ## The road from the first station to the dead one.
 var network: DispatchNetwork
 var manager: PoiInstanceManager
 var player: CharacterBody3D
@@ -57,6 +67,9 @@ var running := false
 var elapsed := 0.0
 var departed := false
 var _staged := false
+var _supplied := false
+var _bunker: PoiInterior ## The visit whose loot and Raker are bound.
+var _loot_ids: Array[String] = [] ## The bunker holds more of the same kinds.
 var _taken := -1.0
 var _outside := 0.0
 var _curtain := CanvasLayer.new()
@@ -88,16 +101,19 @@ func _enter_tree() -> void:
 	rules.warning_hours = WARNING_SECONDS * pace / DispatchProfile.HOUR
 	rules.strike_hours = STRIKE_MINUTES * 60.0 * pace / DispatchProfile.HOUR
 	rules.drive_hit_speed = STEADY_SPEED
+	rules.list_size = 1 # The supervisor names the next station only.
+	rules.unlock_every = SERVED.size() + 2 # Those already served must not open a recipe halfway through.
 	var generator := $WorldGenerator
 	var field := WorldField.new(SEED, generator.profile)
-	bunker = _site(field, BUNKER)
+	home = _site(field, HOME)
+	home_grounds = RelayGrounds.new(home)
 	station = _site(field, STATION)
 	grounds = RelayGrounds.new(station)
 	_plan_trees(field)
 	generator.world_seed = SEED
 	var at_station := PlaygroundControls.scenario(WAKE) in [WALK, LIT]
-	var park := _ground(field, bunker.parking, 1.8)
-	var facing := Vector3(bunker.front.x, 0, bunker.front.y)
+	var park := _ground(field, _park(), 1.8)
+	var facing := Vector3(home.front.x, 0, home.front.y)
 	if at_station:
 		facing = -trees.basis.z
 		park = _ground(field, Vector2(trees_from.x, trees_from.z), 1.8)
@@ -143,15 +159,19 @@ func _ready() -> void:
 	match scenario:
 		WAKE, DRIVE:
 			_wake_on_bed()
-			if scenario == DRIVE: _give(BATTERY)
+			if scenario == DRIVE:
+				_give(BATTERY)
+				_give(SUPPLY)
 			_enter(Step.WAKE if scenario == WAKE else Step.CRAFT)
 		WALK:
 			_give(BATTERY)
+			_give(SUPPLY)
 			_depart()
 			_enter(Step.WALK)
 		LIT:
 			departed = true
 			network.offer(station.id, ItemNames.BATTERY)
+			network.offer(station.id, network.need(station.id).item)
 			_enter(Step.RETURN)
 	_curtain.hide()
 	print("DISPATCH_DEMO_READY ", scenario, " materials=", rv.storage.items, " power=", rv.current_power)
@@ -163,7 +183,7 @@ func _add_controls() -> void:
 	add_child(controls)
 	controls.section("Demo")
 	controls.buttons([["Restart from the beginning", controls.restart.bind(WAKE)], ["Restart this checkpoint", controls.restart]])
-	controls.buttons([["Give key materials", _give_loot], ["Give finished battery", _give.bind(BATTERY)], ["Give flashlight", _give.bind(TORCH)]])
+	controls.buttons([["Give key materials", _give_loot], ["Give finished battery", _give.bind(BATTERY)], ["Give the station's supply", _give.bind(SUPPLY)], ["Give flashlight", _give.bind(TORCH)]])
 	controls.readout("Last item", func() -> String: return _status)
 	controls.section("Checkpoints")
 	var current := PlaygroundControls.scenario(WAKE)
@@ -202,11 +222,16 @@ func _ground(field: WorldField, at: Vector2, above: float) -> Vector3:
 	return Vector3(at.x, field.height_at(at.x, at.y) + above, at.y)
 
 
-## Follows the roads from the bunker, so the trees lie on the side the player comes from.
+## Where the RV starts: the turning court of the first station.
+func _park() -> Vector2:
+	return home_grounds.world(home_grounds.court)
+
+
+## Follows the roads from the first station, so the trees lie on the side the player comes from.
 func _plan_trees(field: WorldField) -> void:
-	path = _route(field, bunker.parking, station.connection)
+	path = _route(field, home.connection, station.connection)
 	if path.size() < 2:
-		push_error("FAIL: no road from the bunker to the station")
+		push_error("FAIL: no road between the stations")
 		return
 	var at := _back_along(path, BLOCK)
 	var ahead := _back_along(path, BLOCK - 6.0)
@@ -316,9 +341,11 @@ func _ready_the_bed() -> void:
 
 func _open_quota() -> void:
 	var quota := network.dispatch.quota
+	for id in SERVED: quota.completed[id] = true # So the battery is no use here either.
 	quota.phase = DispatchQuota.Phase.ON_TIME # Without the opening notice, which counts in days.
 	quota.deadline = network.now() + QUOTA_HOURS * DispatchProfile.HOUR
-	network.changed.emit()
+	player.health_bar.feed.lines.clear()
+	network._relist() # Announces STATION.
 
 
 func _depart() -> void:
@@ -353,8 +380,55 @@ func _wake_on_bed() -> void:
 	body.queue_free()
 
 
+## The supply for the dead station, in the first room off the way to the stairs with space for it.
+func _stage_home(inside: PoiInterior) -> void:
+	for item in inside.entities.get_children():
+		if item is Item and item.item_name == ItemNames.BATTERY: item.queue_free() # It would skip the bunker.
+	await get_tree().physics_frame
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED
+	var placement := Placement.new(inside, rng)
+	var map := inside.navigation.get_navigation_map()
+	var stairs: Transform3D = inside.link_return_transforms.get(&"megashelter_stairwell", Transform3D.IDENTITY)
+	if not inside.link_doors.has(&"megashelter_stairwell"): push_error("FAIL: the first station has no stairs")
+	var route := NavigationServer3D.map_get_path(map, inside.navigation_anchor(0), stairs.origin, true)
+	var near := func(index: int) -> float:
+		var at := inside.navigation_anchor(index)
+		var best := INF
+		for point in route: best = minf(best, point.distance_to(at))
+		return best
+	var rooms := range(1, inside.rooms.size())
+	rooms.sort_custom(func(a: int, b: int) -> bool: return near.call(a) < near.call(b))
+	var left := SPARES
+	for index: int in rooms:
+		while left > 0:
+			var item: Item = load(SUPPLY).instantiate()
+			var pose: Variant = placement.item_pose(index, item, true)
+			if pose == null:
+				item.free()
+				break
+			placement.reserve(pose, item.get_placement_bounds())
+			inside.entities.add_child(item)
+			item.global_transform = pose
+			left -= 1
+	if left > 0: push_error("FAIL: the supply fits nowhere")
+	var length := 0.0
+	for i in range(1, route.size()): length += route[i].distance_to(route[i - 1])
+	print("DISPATCH_DEMO_HOME rooms=%d stairs=%.0fm" % [inside.rooms.size(), length])
+
+
+## Coming back down rebuilds the bunker, so the loot and the Raker are new nodes.
+func _bind_bunker(inside: PoiInterior) -> void:
+	if inside == _bunker: return
+	_bunker = inside
+	loot.assign(inside.entities.get_children().filter(func(node: Node) -> bool: return node is Item and node.persistent_id in _loot_ids))
+	var rakers := inside.entities.get_children().filter(func(node: Node) -> bool: return node is Raker)
+	raker = rakers[0] if not rakers.is_empty() else null
+
+
 ## Remains near the door, the key loot further in and a sleeping Raker beyond it.
 func _stage_bunker(inside: PoiInterior) -> void:
+	_bunker = inside
 	for actor in inside.entities.get_children():
 		if actor is Monster or actor is BlackApparition: actor.queue_free()
 	await get_tree().physics_frame
@@ -432,6 +506,7 @@ func _place_loot(inside: PoiInterior, placement: Placement, index: int) -> bool:
 		inside.entities.add_child(placed[i])
 		placed[i].global_transform = poses[i]
 	loot = placed
+	_loot_ids.assign(placed.map(func(item: Item) -> String: return item.persistent_id))
 	return true
 
 
@@ -452,7 +527,7 @@ func _place_raker(inside: PoiInterior, placement: Placement, index: int) -> bool
 	return true
 
 
-## Two flat tyres or a wreck in the middle of a dirt road would cost more time than the strike leaves.
+## Two flat tyres or a wreck in the middle of the road would cost more time than the strike leaves.
 func _clear_road(delta: float) -> void:
 	_sweep -= delta
 	if _sweep > 0.0 or hazards: return
@@ -528,26 +603,36 @@ func _process(delta: float) -> void:
 	if quota == null: return
 	if not departed:
 		quota.deadline = maxf(quota.deadline, network.now() + HELD_HOURS * DispatchProfile.HOUR)
-		if rv.global_position.slide(Vector3.UP).distance_to(Vector3(bunker.parking.x, 0, bunker.parking.y)) > LEAVE: _depart()
+		if rv.global_position.slide(Vector3.UP).distance_to(Vector3(_park().x, 0, _park().y)) > LEAVE: _depart()
 	var inside := manager.interior if manager.state == PoiInstanceManager.State.INDOOR else null
-	if inside != null and manager.active_id == bunker.id and not _staged:
-		_staged = true
-		_enter(Step.SEARCH)
-		_stage_bunker(inside)
-	if inside != null and manager.active_id == station.id: _calm(inside)
+	if inside != null and manager.active_id == HOME and not _supplied:
+		_supplied = true
+		if step == Step.WAKE: _enter(Step.STATION)
+		_stage_home(inside)
+	if inside != null and manager.active_id == BUNKER:
+		if _staged: _bind_bunker(inside)
+		else:
+			_staged = true
+			if step <= Step.STATION: _enter(Step.SEARCH)
+			_stage_bunker(inside)
+	if inside != null and manager.active_id in [HOME, station.id]: _calm(inside)
 	_follow_loot(delta, inside)
 	_clear_road(delta)
 	if is_instance_valid(raker) and not raker.requires_sight and inside != null and _raker_sees(): BunkerContent.configure_monster(raker)
 	if step == Step.CHASED and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
 	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and player.global_position.distance_to(trees.origin) < 45.0: _enter(Step.WALK)
 	if step < Step.REPAIR and network.broadcasting(station.id): _enter(Step.REPAIR)
-	if step == Step.REPAIR and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
+	if step in [Step.REPAIR, Step.RETURN] and network.completed(station.id) and not times.has(Step.DELIVER):
+		_outside = 0.0
+		_enter(Step.DELIVER)
+	if step in [Step.REPAIR, Step.DELIVER] and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
 		_ready_the_bed()
 		_enter(Step.RETURN)
 	if step == Step.RETURN:
 		_outside += delta
-		if _outside >= GIANT_DELAY and not is_instance_valid(giant):
-			_outside = GIANT_DELAY - 2.0 # Tries again from wherever the player has walked to.
+		var wait := GIANT_DELAY if network.completed(station.id) else FORGOTTEN
+		if _outside >= wait and not is_instance_valid(giant):
+			_outside = wait - 2.0 # Tries again from wherever the player has walked to.
 			_bring_giant()
 		_lead_giant()
 		if player.is_player_dead: _finish()
@@ -561,12 +646,12 @@ func _calm(inside: PoiInterior) -> void:
 
 
 func _follow_loot(delta: float, inside: PoiInterior) -> void:
-	if step != Step.SEARCH or loot.is_empty(): return
+	if step != Step.SEARCH or loot.is_empty() or inside == null or inside != _bunker: return
 	if _taken < 0.0:
 		if loot.any(func(item: Variant) -> bool: return not is_instance_valid(item) or item.is_queued_for_deletion()): _taken = 0.0
 		return
 	_taken += delta
-	if _taken < RAKER_DELAY or inside == null: return
+	if _taken < RAKER_DELAY: return
 	_wake_raker()
 	_enter(Step.CHASED)
 
@@ -664,20 +749,40 @@ func _walk() -> void:
 	if scenario == WAKE:
 		await get_tree().create_timer(2.5).timeout
 		await _shoot("01_wake")
-		var building := await _entrance(bunker.id)
-		await manager.enter(player, building, bunker.id, building.get_meta("poi_seed"))
+		print("DISPATCH_DEMO %s: the supervisor names the dead station (%s)" % ["ok" if _listed() else "FAIL", network.list])
+		var building := await _entrance(HOME)
+		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", rv.global_position + rv.global_basis.x * 5.0)
+		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
+		var spare := func() -> Array: return manager.interior.entities.get_children().filter(func(node: Node) -> bool: return node.scene_file_path == SUPPLY)
+		await _expect(func() -> bool: return manager.interior != null and spare.call().size() >= SPARES, "the first station holds the supply")
+		print("DISPATCH_DEMO %s: the first station wants nothing more" % ("ok" if network.online(HOME) and network.need(HOME).is_empty() else "FAIL"))
+		print("DISPATCH_DEMO home items ", manager.interior.entities.get_children().map(func(node: Node) -> String: return node.item_name if node is Item else str(node.name)))
+		await _shoot("01c_home_inside")
+		await _face(spare.call()[0].global_position, "01d_supply")
+		spare.call()[0].interact(player)
+		await _expect(func() -> bool: return player.inventory.items.any(func(item: Dictionary) -> bool: return item.get("scene_path", "") == SUPPLY), "the supply is picked up", 5.0)
+		await _face(manager.interior.link_doors[&"megashelter_stairwell"].global_position + Vector3.UP, "01e_stairs")
+		await manager.enter_link(&"megashelter_stairwell")
+		await _expect(func() -> bool: return manager.active_id == STAIRS and manager.state == PoiInstanceManager.State.INDOOR, "the stairs open")
+		await manager.enter_link(&"bunker")
+		await _expect(func() -> bool: return manager.active_id == BUNKER, "the stairs lead to the bunker")
 		await _expect(func() -> bool: return is_instance_valid(raker), "the bunker is staged")
 		await get_tree().create_timer(2.0).timeout
 		player._toggle_flashlight()
 		var remains: Node3D = manager.interior.entities.get_children().filter(func(node: Node) -> bool: return node is CorpseProp)[0]
 		await _face(remains.global_position, "02_remains")
+		await manager.leave()
+		await manager.enter_link(&"bunker")
+		await _expect(func() -> bool: return manager.interior == _bunker and _loot_ids.all(func(id: String) -> bool: return not id.is_empty()) and loot.size() == KEY_LOOT.size() and is_instance_valid(raker), "going up and back down keeps the loot and the Raker", 10.0)
+		await get_tree().create_timer(RAKER_DELAY + 0.5).timeout
+		print("DISPATCH_DEMO %s: leaving without the loot wakes nothing" % ("ok" if step == Step.SEARCH else "FAIL"))
 		await _face(loot[0].global_position, "03_loot")
 		for item in loot.duplicate(): item.interact(player)
 		await _expect(func() -> bool: return step == Step.CHASED, "taking the loot wakes the Raker")
 		await _expect(func() -> bool: return is_instance_valid(raker) and raker.global_position.distance_to(player.global_position) < 5.0, "the Raker comes", 25.0)
 		await _face(raker.global_position + Vector3.UP, "04_raker")
 		player.current_player_health = player.max_player_health
-		await manager.leave()
+		for i in 3: await manager.leave()
 		await _expect(func() -> bool: return step == Step.CRAFT, "back outside")
 		if raker != null and player.is_player_dead: print("DISPATCH_DEMO note: the Raker killed the idle player")
 		var recycler: Node = rv.get_node("Scrapper")
@@ -702,13 +807,18 @@ func _walk() -> void:
 		await _expect(func() -> bool: return manager.interior != null and manager.interior.station != null, "the station opens")
 		var room := manager.interior.station.room
 		player.global_transform = room.room.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 1.6))
-		for i in player.inventory.items.size():
-			player._set_active_slot(i)
-			if player.get_active_item_name() == ItemNames.BATTERY: break
+		_holding(ItemNames.BATTERY)
 		room.socket_control.interact(player)
 		await _expect(func() -> bool: return step == Step.REPAIR and network.strikes.stage == StrikeControl.Stage.OFF, "the battery lights the station and ends the strike", 20.0)
 		await get_tree().create_timer(6.0).timeout
 		await _shoot("06_lit_room")
+		var want := network.need(station.id)
+		print("DISPATCH_DEMO %s: the station asks for the supply (%s)" % ["ok" if not want.is_empty() and _holding(want.item) and want.count == 1 else "FAIL", want])
+		await _expect(func() -> bool: return room.awake >= 1.0, "the machine wakes", 20.0)
+		room.port_control.interact(player)
+		await _expect(func() -> bool: return step == Step.DELIVER and network.dispatch.quota.phase == DispatchQuota.Phase.WAITING, "the delivery resets the quota", 10.0)
+		await get_tree().create_timer(1.5).timeout
+		await _shoot("06b_delivery")
 		await manager.leave()
 	if scenario in [WALK, LIT]:
 		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
@@ -719,6 +829,18 @@ func _walk() -> void:
 		await _expect(func() -> bool: return step == Step.OVER, "the reprint ends the demo", 90.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
 	get_tree().quit()
+
+
+func _listed() -> bool:
+	return network.list.size() == 1 and network.list[0].id == station.id
+
+
+## Takes the item in hand, if the player carries one.
+func _holding(label: String) -> bool:
+	for i in player.inventory.items.size():
+		player._set_active_slot(i)
+		if player.get_active_item_name() == label: return true
+	return false
 
 
 var _traced := 0.0
@@ -780,6 +902,7 @@ func _drive() -> void:
 	for part: String in ["CraftingStation", "BatterySocket"]:
 		var device: Item = rv.get_node_or_null(part)
 		print("DISPATCH_DEMO part %s %s" % [part, "gone" if device == null else "health=%.0f lost=%s destroyed=%s parent=%s" % [device.current_health, device.support_lost, device.is_destroyed, device.get_parent().name]])
+	print("DISPATCH_DEMO %s: the dead station is still the one on the list" % ("ok" if _listed() else "FAIL"))
 	print("DISPATCH_DEMO bed: '%s'" % (rv.get_node("CraftingStation").craft_rejection_reason("printed_player") if rv.has_node("CraftingStation") else "gone"))
 	print("DISPATCH_DEMO drive %.0f s, stopped %.0f m from the trees, %.0f m past, health=%.0f, engine=%s" % [elapsed - from, rv.global_position.distance_to(trees.origin), -trees.affine_inverse().basis.z.dot(rv.global_position - trees.origin), player.current_player_health, rv.energy.engine_running])
 	await _shoot("08_drive_end")
