@@ -87,7 +87,7 @@ size = Vector3(1.4, 0.08, 1.65)
 size = Vector3(1.4, 0.08, 1.65)
 
 [sub_resource type="BoxMesh" id="r24"]
-size = Vector3(1.4, 0.24, 0.06)
+size = Vector3(1.41, 0.24, 0.07)
 
 [sub_resource type="BoxShape3D" id="r26"]
 size = Vector3(0.32, 0.39, 0.14)
@@ -218,7 +218,7 @@ mesh = SubResource("r23")
 material_override = ExtResource("metal")
 
 [node name="RearFace" type="MeshInstance3D" parent="Stowed"]
-position = Vector3(0, -0.22, 0.03)
+position = Vector3(0, -0.22, 0.035)
 mesh = SubResource("r24")
 material_override = ExtResource("teal")
 
