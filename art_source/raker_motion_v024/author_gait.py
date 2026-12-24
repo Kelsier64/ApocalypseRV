@@ -137,17 +137,19 @@ def idle_stance(u):
 
 
 def alert_stance(t):
-    """Unfold to full height over the victim, hold, then load the first step."""
-    rise = ramp(0.0, 0.26, t)
-    load = ramp(0.42, ALERT_SECONDS, t)
-    up = rise * (1.0 - load)
-    return {'drop': 0.012 * (1.0 - rise) - 0.03 * up + 0.10 * load,
-            'lean': 2.0 * (1.0 - rise) - 24.0 * up + 14.0 * load,
-            'scapula_L': 4.0 + 12.0 * up, 'scapula_R': 4.0 + 12.0 * up,
-            'arm_L': -10.0 * up + 6.0 * load, 'arm_R': -10.0 * up + 6.0 * load,
-            'spread': 13.0 * up + 5.0 * load,
-            'elbow_L': 14.0 * up + 10.0 * load, 'elbow_R': 14.0 * up + 10.0 * load,
-            'jaw': 13.0 * ramp(0.10, 0.28, t) * (1.0 - load), 'head_up': 6.0}
+    """Drop into a low coil with the face on the victim, sink a little further,
+    then roll forward into the first step. The arms stay close to the body."""
+    snap = ramp(0.0, 0.18, t)
+    coil = ramp(0.14, 0.46, t)
+    load = ramp(0.44, ALERT_SECONDS, t)
+    return {'drop': 0.012 + 0.125 * snap + 0.03 * coil - 0.065 * load,
+            'lean': 2.0 + 20.0 * snap + 5.0 * coil - 9.0 * load,
+            'chest_yaw': 9.0 * snap - 4.0 * load, 'hip_yaw': -4.0 * snap,
+            'scapula_L': 4.0 + 4.0 * snap, 'scapula_R': 4.0 + 7.0 * snap,
+            'arm_L': -20.0 * snap - 5.0 * coil + 15.0 * load, 'arm_R': -13.0 * snap - 5.0 * coil + 10.0 * load,
+            'tuck': 8.0 * snap - 3.0 * load,
+            'elbow_L': 20.0 * snap + 5.0 * coil - 9.0 * load, 'elbow_R': 16.0 * snap + 5.0 * coil - 7.0 * load,
+            'jaw': 9.0 * ramp(0.10, 0.30, t) * (1.0 - load), 'head_up': 6.0}
 
 
 def author(scene, rig, report):
@@ -226,7 +228,7 @@ def author(scene, rig, report):
             turn('clavicle_' + side, Y, -sign * get('scapula_' + side, 0.0))
             # Arms keep hanging under a leaning chest.
             turn('upper_arm_' + side, X, -lean * 0.75 - get('arm_' + side, 0.0))
-            turn('upper_arm_' + side, Y, -sign * get('spread', 0.0))
+            turn('upper_arm_' + side, Y, sign * get('tuck', 0.0))
             turn('forearm_' + side, X, -get('elbow_' + side, 0.0))
             turn('hand_' + side, X, get('elbow_' + side, 0.0) * 0.4)
         # Level the head: whatever the body does, the face holds its line.

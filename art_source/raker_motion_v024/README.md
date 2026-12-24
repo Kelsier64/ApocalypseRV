@@ -16,7 +16,7 @@ The scripts are the source. The build writes the export, `build-report.json` and
 - **Trailing arms.** Upper arms lag the legs, and forearms lag the upper arms.
 - **Level head.** The neck cancels the body's roll and turn. The runtime face aim still applies on top.
 - **Feet.** The planted sole moves back at constant speed, with a heel strike, a roll onto the ball and flat toes at push-off. Each foot leaves and meets the ground at ground speed.
-- **Alert.** It unfolds with spread arms and an open mouth, holds, then sinks into the first step.
+- **Alert.** It drops into a low coil with the face on the victim, one shoulder ahead and the arms tucked and drawn back, sinks a little further, then rolls forward into the first step.
 
 `GAITS` in the script holds all tuning. Three values are mirrored in code: each gait's `speed` in `GAIT_SPEEDS` of `enemies/raker_visual.gd`, `ALERT_SECONDS` in `enemies/raker.gd`, and the plant phases in `enemies/raker_audio.gd`. The left foot swings through at phase 0 and the right at 0.5 in every gait, because gait changes keep the step phase.
 
