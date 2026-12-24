@@ -182,14 +182,62 @@ func _flooding() -> void:
 	_check(await WAIT.until(self, func(): return player.is_on_floor(), 2000), "The visit lands on the flooded floor")
 	_check(player.standing_water() == deep, "The whole room wets the feet")
 	var steps := player.get_node("Footsteps")
+	var quiet: PackedVector4Array = deep._water.get_shader_parameter("bubbles")
+	_check(quiet.count(Vector4.ZERO) == quiet.size(), "Entering water without a footfall releases no bubbles")
+	var first := deep._next_ripple
 	steps.step()
 	_check(steps.last_surface == FootstepSurface.Kind.WATER and steps.last_event == steps.MIRE, "Flooded floors suck at the boots")
+	# The shader parameter shares the room's buffer. Snapshot it before the next step.
+	var bubbles: PackedVector4Array = deep._water.get_shader_parameter("bubbles").duplicate()
+	var released := bubbles.size() - bubbles.count(Vector4.ZERO)
+	_check(released > 0 and released <= 2, "A fresh footfall can release at most two small bubbles")
+	var second := deep._next_ripple
+	steps.step()
+	var rings: PackedVector4Array = deep._water.get_shader_parameter("ripples")
+	var left := rings[first]
+	var right := rings[second]
+	_check(left.w > 0 and right.w > 0 and Vector2(left.x, left.y) != Vector2(right.x, right.y), "Alternating boots disturb different spots")
+	for bubble in bubbles:
+		if bubble.w == 0: continue
+		var offset := Vector2(bubble.x - left.x, bubble.y - left.y)
+		_check(offset.length() + bubble.w < deep.TREAD_RADIUS, "The bubbles stay inside the boot tear")
 	var stood := deep.to_local(player.feet_position())
 	_check(await WAIT.until(self, func(): return deep.parting(stood) > 0.5, 2000), "Standing in the water parts its skin")
+	var after_steps: PackedVector4Array = deep._water.get_shader_parameter("bubbles").duplicate()
+	var resting := deep._next_ripple
+	for i in int(Engine.physics_ticks_per_second * deep.SETTINGS.skin_close_seconds * 0.15): await physics_frame
+	_check(deep._next_ripple == resting and deep._water.get_shader_parameter("bubbles") == after_steps, "Standing still sends no waves or bubbles")
+	_check(deep._spray == null, "Stationary contacts kick no water forward")
+	steps.step()
+	_check(deep._water.get_shader_parameter("bubbles") == after_steps, "A boot crossing its fresh tear releases no more bubbles")
 	Input.action_press("move_right")
 	player._process_normal_movement(1.0 / Engine.physics_ticks_per_second)
 	Input.action_release("move_right")
 	_check(is_equal_approx(player.velocity.slide(Vector3.UP).length(), player.SPEED * deep.SETTINGS.water_stride_scale), "Flooded floors slow walking")
+	var moving_step := deep._next_ripple
+	steps.step()
+	var pushes: PackedVector2Array = deep._water.get_shader_parameter("pushes")
+	var local_velocity := deep.global_basis.inverse() * player.velocity
+	_check(pushes[moving_step].is_equal_approx(Vector2(local_velocity.x, local_velocity.z)), "A moving boot pushes water in the direction of travel")
+	_check(pushes[first].is_zero_approx() and pushes[second].is_zero_approx(), "Stationary steps have no forward push")
+	var impacts: PackedVector4Array = deep._water.get_shader_parameter("impacts")
+	var boot := deep._ripples[moving_step]
+	_check(impacts.count(Vector4.ZERO) < impacts.size(), "A walking step kicks up spray")
+	var last_hit := deep._clock
+	for slot in impacts.size():
+		var hit := impacts[slot]
+		if hit.w == 0: continue
+		var travel := Vector2(hit.x - boot.x, hit.y - boot.y)
+		_check(hit.z > boot.z and travel.dot(pushes[moving_step]) > 0.0, "Drops return later, ahead of the moving boot")
+		_check(deep.contains(Vector3(hit.x, 0, hit.y)), "Spray returns inside the flooded room")
+		var takeoff := deep._drops[slot]
+		var apex := deep._drop_pose(takeoff, hit, (takeoff.z + hit.z) * 0.5)
+		var landing := deep._drop_pose(takeoff, hit, hit.z)
+		_check(apex.origin.y > 0.0 and landing.origin.is_equal_approx(Vector3(hit.x, 0.0, hit.y)), "Spray arcs back to the centre of its ripple")
+		last_hit = maxf(last_hit, hit.z)
+	_check(deep._spray.visible_instance_count > 0, "A moving boot shows spray")
+	_check(await WAIT.until(self, func(): return deep._clock > last_hit, 2000), "The spray lands")
+	_check(deep._spray.visible_instance_count == 0, "All drops have returned once their rings start")
 	_check(not player.drowning.active, "Shallow water is harmless")
 
 	# Walk in from the room side, as a player would.
