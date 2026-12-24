@@ -53,8 +53,9 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - The supervisor has a private line to the cab speaker. It has no frequency and never shows on the spectrum, so tuning cannot lose it. Each station has its own carrier.
 - An alert cuts the routine broadcast. It waits only for a handset reply or the RV screen's reading, and alerts queue in order. A speaker that is off or unpowered drops it; the HUD notice still appears.
 - A station is announced once, when it first comes onto the list. The opening list is not announced. The quota alert comes `DUE_SOON` before the deadline, again after an extension.
+- Routine broadcasts open with the same network ident as the stations. Alerts open with their own attention tone instead.
 - Routine broadcasts name only stations on the list and give the supervisor's record of them, which can be stale.
-- A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats the [station ident](../../assets/audio/dispatch_speaker/README.md), its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
+- A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats the [network ident](../../assets/audio/dispatch_speaker/README.md), its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
 - The voice needs the antenna's sector on the station and exact tuning, and fades into static with reception quality. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
 
 ### Relay coverage

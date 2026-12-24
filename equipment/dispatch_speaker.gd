@@ -181,9 +181,8 @@ func _play_insert() -> void:
 	speaker.play()
 	BroadcastCaptions.show_for(speaker, speech.caption)
 
-## Words are on the air, not just a carrier.
 func speaking() -> bool:
-	return speaker.playing and (inserting or not schedule.caption.is_empty())
+	return speaker.playing
 
 func _screen_speaking() -> bool:
 	var rv := get_connected_rv() as Chassis

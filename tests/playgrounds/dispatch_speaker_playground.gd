@@ -43,7 +43,7 @@ func _ready() -> void:
 	controls.section("Dispatch speaker")
 	controls.note("Broadcasts are read from the word bank. Captions: Settings > Audio > Broadcast Captions.")
 	controls.button("Play next broadcast", func(): if is_instance_valid(speaker): speaker.receive())
-	controls.readout("Last line", func(): return speaker.schedule.caption if is_instance_valid(speaker) and not speaker.schedule.caption.is_empty() else "Carrier tone")
+	controls.readout("Last line", func(): return speaker.schedule.caption if is_instance_valid(speaker) and not speaker.schedule.caption.is_empty() else "None yet")
 	controls.button("Play an alert", func(): if is_instance_valid(speaker): speaker.insert(SupervisorVoice.due(6)))
 	controls.slider("Signal", 0.0, 1.0, 0.01, 1.0, func(s: float): coverage.strength = s)
 	controls.readout("Reception", func(): return "%s  %.0f%%" % [speaker.get_status(), speaker.strength * 100] if is_instance_valid(speaker) else "Removed")

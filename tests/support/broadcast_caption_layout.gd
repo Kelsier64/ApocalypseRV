@@ -7,7 +7,6 @@ static func use_longest_template(schedule: BroadcastSchedule) -> void:
 		if template.length() > longest.length():
 			longest = template
 	schedule.templates = PackedStringArray([longest])
-	schedule.transmissions = []
 
 static func start_carried_radio(player: CharacterBody3D) -> ShortwaveRadio:
 	if not player.add_item("Shortwave Radio", false, ShortwaveRadio.SCENE):
