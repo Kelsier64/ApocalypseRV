@@ -23,7 +23,7 @@ func _ready() -> void:
 		Event.FAN_START: _exterior(settings.fan),
 		Event.FAN_STOP: _exterior(settings.fan_stop),
 		Event.PA_STATIC: _clip(static_clip, settings.pa_static_db),
-		Event.PA_BROADCAST: _clip(settings.broadcast_voice.compose(line, 0.07, 0.45), settings.broadcast_db),
+		Event.PA_BROADCAST: _clip(SupervisorVoice.opened(settings.broadcast_voice.compose(line, 0.07, 0.45)), settings.broadcast_db),
 		Event.PIPE_KNOCK: _exterior(settings.pipe_knock),
 		Event.FALL: _exterior(settings.fall),
 		Event.DRIP: _exterior(settings.drip),

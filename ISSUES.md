@@ -10,6 +10,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
+## Bunker lamps load an unsupported fog shader in Compatibility
+
+- **Symptom.** Godot 4.7.2 logs `shader type fog not supported in OpenGL renderer` while building a bunker. The room still renders.
+- **Reproduction.** On Windows at `87aa6dd7` with the water changes, run `uv run scripts/agent/launch-godot.py -- --rendering-method gl_compatibility res://tests/playgrounds/bunker_playground.tscn -- '--scenario=Flooded rooms'` (seed 201).
+- **Attempts.** Compared the same room in Forward+ and Compatibility. Only OpenGL reported the error. The trace points to [BunkerLighting._clear_air](world/instances/bunker_lighting.gd) attaching a fog volume to a lamp during the build.
+- **Unknown.** Whether skipping these volumes in Compatibility would remove all fog errors in the main world.
+
 ## Buttress tips on uneven ground
 
 - **Symptom.** A root tip reaching over the next terrain triangle can float by 2–15 cm.

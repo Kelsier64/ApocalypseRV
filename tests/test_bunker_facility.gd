@@ -46,6 +46,9 @@ func _build(viewport: SubViewport, seed_value: int, saved := {}) -> PoiInterior:
 		bunker.free()
 		return null
 	_check(bunker.facility != null, "One facility scheduler belongs to the bunker")
+	var announcement := bunker.facility._events[BunkerFacilityProp.Event.PA_BROADCAST].samples[0] as AudioStreamWAV
+	var ident := SupervisorVoice.IDENT.data
+	_check(announcement.data.size() > ident.size() and announcement.data.slice(0, ident.size()) == ident, "The bunker's broadcast opens with the network ident")
 	return bunker
 
 

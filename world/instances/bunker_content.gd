@@ -1,12 +1,12 @@
 extends RefCounted
 class_name BunkerContent
 ## Persistent content state and Raker tuning for an isolated bunker.
-const VERSION := 5
+const VERSION := 6
 const BEHAVIOR: BunkerEncounterRules = preload("res://world/instances/catalog/bunker/behavior.tres")
 
 
 static func empty(profile_id: StringName = &"bunker") -> Dictionary:
-	var content := {"version": InteriorProfiles.content_version(profile_id), "cargo_id": "", "cargo_room": "", "barrel_rooms": []}
+	var content := {"version": InteriorProfiles.content_version(profile_id), "cargo_id": "", "cargo_room": ""}
 	if profile_id == &"bunker": content["powered_floors"] = []
 	return content
 

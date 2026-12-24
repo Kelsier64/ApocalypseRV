@@ -3,8 +3,7 @@ class_name InteriorContentGenerator
 ## Rolls supplies and encounters from independent streams over one seeded layout.
 
 const Placement := preload("res://world/instances/interior_content_placement.gd")
-const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
-enum Species { APPARITION, BARREL, RAKER }
+enum Species { APPARITION, RAKER }
 
 var _inside: Node3D
 var _rules: InteriorContentRules
@@ -37,7 +36,8 @@ func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) 
 		return a < b if is_equal_approx(distances[a], distances[b]) else distances[a] > distances[b])
 	var depth := distances[eligible[0]] if not eligible.is_empty() else 0.0
 	if _rules.jackpot != null and not _place_jackpot(content, eligible): return false
-	if not _rules.encounter_rates.is_empty() and not _place_encounters(content, distances, depth): return false
+	if not _rules.encounter_rates.is_empty() and not _place_encounters(distances, depth): return false
+	_place_barrels()
 
 	var order := _shuffled(eligible, _positions)
 	if _rules.fixed_item != null:
@@ -171,7 +171,33 @@ func encounter_opportunities(distances: Array[float], depth: float) -> Array[Dic
 	return result
 
 
-func _place_encounters(content: Dictionary, distances: Array[float], depth: float) -> bool:
+## One roll per suitable room: whether a barrel stands there, and whether it is a Barrel Man.
+func barrel_rolls() -> Array[Dictionary]:
+	var rolls := _stream(0x4452554d)
+	var result: Array[Dictionary] = []
+	for index in range(1, _inside.rooms.size()):
+		if _inside.rooms[index].room_id not in _rules.barrel_room_ids: continue
+		# Draw both every time so one room's outcome never shifts the next.
+		var present := rolls.randf() < _rules.barrel_chance
+		var mimic := rolls.randf() < _rules.barrel_man_chance
+		result.append({"room": index, "present": present, "mimic": present and mimic})
+	return result
+
+
+## A Barrel Man takes the exact pose its real barrel would have had. A room
+## without a clear, reachable spot stays empty.
+func _place_barrels() -> void:
+	for roll in barrel_rolls():
+		if not roll.present: continue
+		var index: int = roll.room
+		var barrel := _place_item(_rules.barrel_scene, _prefix + "barrel:%d" % index, [index], true)
+		if barrel == null or not roll.mimic: continue
+		var pose := barrel.global_transform.translated_local(barrel.get_floor_placement_origin())
+		barrel.free()
+		_add_enemy(_rules.barrel_man_scene.instantiate(), _prefix + "enemy:barrel:%d" % index, pose)
+
+
+func _place_encounters(distances: Array[float], depth: float) -> bool:
 	var species := _stream(0x42415252)
 	var opportunities := encounter_opportunities(distances, depth)
 	var fallback := _shuffled(range(1, _inside.rooms.size()), _stream(0x454e454d))
@@ -181,15 +207,13 @@ func _place_encounters(content: Dictionary, distances: Array[float], depth: floa
 		var band: int = chance.band
 		var order: Array = [chance.room]
 		order.append_array(fallback.filter(func(index: int) -> bool: return index != chance.room and _rules.band(distances[index], depth) == band))
-		var same_band := order.size()
 		order.append_array(fallback.filter(func(index: int) -> bool: return _rules.band(distances[index], depth) != band))
 		var weights := _rules.encounter_weights[band]
 		var identity := _prefix + "enemy:%d" % slot
 		var placed := false
-		while weights.x + weights.y + weights.z > 0:
+		while weights.x + weights.y > 0:
 			var kind := _roll_species(weights, species)
-			var candidates := order.slice(0, same_band) if kind == Species.BARREL else order
-			if _place_enemy(content, identity, kind, candidates, slot):
+			if _place_enemy(identity, kind, order, slot):
 				placed = true
 				break
 			weights[kind] = 0
@@ -199,30 +223,16 @@ func _place_encounters(content: Dictionary, distances: Array[float], depth: floa
 	return true
 
 
-func _place_enemy(content: Dictionary, identity: String, kind: int, candidates: Array, slot: int) -> bool:
+func _place_enemy(identity: String, kind: int, candidates: Array, slot: int) -> bool:
 	var enemy := _rules.encounter_scenes[kind].instantiate() as CharacterBody3D
 	var shape: CollisionShape3D = enemy.get_node("CollisionShape3D" if enemy is BlackApparition else "CollisionShape")
 	var bounds: AABB = shape.transform * shape.shape.get_debug_mesh().get_aabb()
 	for index: int in candidates:
 		var room: PoiRoom = _inside.rooms[index]
-		var pose: Variant
-		if kind == Species.BARREL:
-			var drums := Furniture.oil_drum_group(room)
-			if drums.size() < 3: continue
-			pose = drums[1].global_transform
-			if not _placement.can_approach(pose.origin + pose.basis.z * 0.8, 0.65): continue
-			drums[1].free()
-			content.barrel_rooms.append(str(room.name))
-		else:
-			if not BunkerLighting.is_dark(room): continue
-			pose = _placement.floor_pose(index, bounds, Vector3.ZERO, true)
-			if pose == null: continue
-		# Raker initializes its movement target from its transform in _ready().
-		enemy.transform = _inside.entities.global_transform.affine_inverse() * pose
-		if enemy is Raker: BunkerContent.configure_monster(enemy)
-		enemy.set_meta(&"bunker_actor_id", identity)
-		enemy.process_mode = Node.PROCESS_MODE_DISABLED
-		_inside.entities.add_child(enemy)
+		if not BunkerLighting.is_dark(room): continue
+		var pose: Variant = _placement.floor_pose(index, bounds, Vector3.ZERO, true)
+		if pose == null: continue
+		_add_enemy(enemy, identity, pose)
 		if enemy is Raker and _inside.profile_id == &"bunker":
 			# Keep this draw independent of loot, encounter and pose selection.
 			var behavior_rng := _stream(0x50415452 ^ slot)
@@ -238,11 +248,17 @@ func _place_enemy(content: Dictionary, identity: String, kind: int, candidates: 
 	return false
 
 
-static func _roll_species(weights: Vector3i, rng: RandomNumberGenerator) -> int:
-	var roll := rng.randi_range(1, weights.x + weights.y + weights.z)
-	if roll <= weights.x: return Species.APPARITION
-	if roll <= weights.x + weights.y: return Species.BARREL
-	return Species.RAKER
+func _add_enemy(enemy: CharacterBody3D, identity: String, pose: Transform3D) -> void:
+	# Raker initializes its movement target from its transform in _ready().
+	enemy.transform = _inside.entities.global_transform.affine_inverse() * pose
+	if enemy is Raker: BunkerContent.configure_monster(enemy)
+	enemy.set_meta(&"bunker_actor_id", identity)
+	enemy.process_mode = Node.PROCESS_MODE_DISABLED
+	_inside.entities.add_child(enemy)
+
+
+static func _roll_species(weights: Vector2i, rng: RandomNumberGenerator) -> int:
+	return Species.APPARITION if rng.randi_range(1, weights.x + weights.y) <= weights.x else Species.RAKER
 
 
 func _stream(salt: int) -> RandomNumberGenerator:

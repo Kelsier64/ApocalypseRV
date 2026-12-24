@@ -14,7 +14,7 @@ These Freesound recordings are released under [CC0 1.0](https://creativecommons.
 
 `arc.wav` is an original synthesis of noise bursts over a decaying electrical buzz. The renderer uses a local fixed seed.
 
-`mire_step_*.wav` layer the project's own wades and concrete steps, slowed and filtered, under synthesized bubbles and suction. `mire_bubble_*.wav` are fully synthesized. Both use fixed seeds and play in [flooded rooms](../../../docs/systems/poi.md).
+`mire_step_*.wav` layer the project's own wades and concrete steps, slowed and filtered, under synthesized bubbles and suction. These fixed-seed takes carry the sound of bubbles in [flooded rooms](../../../docs/systems/poi.md).
 
 ## Rebuild
 

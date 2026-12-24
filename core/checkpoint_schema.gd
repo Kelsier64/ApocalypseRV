@@ -130,14 +130,6 @@ static func _bunker_content_error(entry: Dictionary, version: int) -> String:
 	for room: Dictionary in entry.layout.rooms:
 		if room.id == content.cargo_room: room_exists = true
 	if content.cargo_id.is_empty() != content.cargo_room.is_empty() or (not content.cargo_id.is_empty() and not room_exists): return "content.room"
-	var barrel_rooms: Variant = content.get("barrel_rooms")
-	if not barrel_rooms is Array: return "content.barrel_rooms"
-	var seen: Array[String] = []
-	for id in barrel_rooms:
-		if not id is String or id in seen or entry.layout.profile != "bunker": return "content.barrel_rooms"
-		var index: int = entry.layout.rooms.find_custom(func(room): return room.id == id)
-		if index < 1 or entry.layout.rooms[index].definition not in ["hall_02", "large_01"]: return "content.barrel_rooms"
-		seen.append(id)
 	return ""
 
 static func yields_valid(value: Variant) -> bool:

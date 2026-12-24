@@ -30,7 +30,6 @@ pit_margin = 0.9
 sink_speed = 1.7
 drown_seconds = 1.5
 skin_close_seconds = 7.0
-bubble_interval = Vector2(1.6, 5.5)
 tide_height = 0.42
 dust_interval = Vector2(16, 28)
 dust_loudness = 18.0

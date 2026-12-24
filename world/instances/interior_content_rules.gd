@@ -30,11 +30,18 @@ class_name InteriorContentRules
 @export var jackpot_engine_condition := 70.0
 
 @export var encounter_rates: PackedFloat32Array
-## Weight order is Black Apparition, Barrel Man, Raker.
-@export var encounter_weights: Array[Vector3i] = []
+## Weight order is Black Apparition, Raker.
+@export var encounter_weights: Array[Vector2i] = []
 @export var encounter_scenes: Array[PackedScene] = []
 @export var rooms_per_encounter := 0
 @export var encounter_range := Vector2i.ZERO
+
+## Each listed room rolls once for a single Oil Barrel, which may be a Barrel Man instead.
+@export var barrel_room_ids: Array[StringName] = []
+@export_range(0.0, 1.0) var barrel_chance := 0.0
+@export_range(0.0, 1.0) var barrel_man_chance := 0.0
+@export var barrel_scene: PackedScene
+@export var barrel_man_scene: PackedScene
 
 
 ## 2 when the room is meant for the item, 0 when it belongs elsewhere, 1 when neutral.

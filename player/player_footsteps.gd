@@ -123,6 +123,9 @@ func step(gain_db := 0.0) -> bool:
 	last_event = MIRE if water is BunkerFlood else EVENTS[last_surface]
 	last_gain_db = gain_db
 	steps_taken += 1
+	if water is BunkerFlood:
+		var side := 0.12 if steps_taken % 2 == 0 else -0.12
+		water.footfall(hit.position, player.global_basis.x * side, player.velocity)
 	# Ankle height, so a step on the cabin floor sits inside the cabin box and routes to Cabin.
 	var at: Vector3 = hit.position + Vector3.UP * SOURCE_HEIGHT
 	if player.get(&"sprinting") and not player.call(&"is_crouching"):

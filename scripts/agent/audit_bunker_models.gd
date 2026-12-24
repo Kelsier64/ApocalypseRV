@@ -148,12 +148,6 @@ func _audit_furniture_seeds(scene: PackedScene) -> void:
 		if plan.has("islands"): required += plan.island_count.x
 		if layout.size() < required:
 			_error("%s seed %d omitted furniture" % [room.room_id, seed])
-		var drums := Furniture.oil_drum_group(room)
-		if room.room_id in [&"large_01", &"hall_02"]:
-			if drums.size() < 2 or drums.any(func(drum: StaticBody3D) -> bool: return drum.scene_file_path != Furniture.DRUM.resource_path):
-				_error("%s seed %d has no usable static oil drum group" % [room.room_id, seed])
-		elif not drums.is_empty():
-			_error("%s seed %d exposed an unexpected oil drum group" % [room.room_id, seed])
 		if draws.size() <= SEEDS.size(): _audit_room(room, "furniture seed %d" % seed)
 		room.free()
 	if draws[0] != draws[-1] or draws.slice(1, -1).all(func(draw: Array) -> bool: return draw == draws[0]):

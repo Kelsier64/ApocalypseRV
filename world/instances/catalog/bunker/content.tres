@@ -6,7 +6,8 @@
 [ext_resource type="Resource" path="res://world/loot_tables/bunker_deep.tres" id="deep"]
 [ext_resource type="Resource" path="res://world/loot_tables/bunker_jackpot.tres" id="jackpot"]
 [ext_resource type="PackedScene" path="res://enemies/black_apparition/black_apparition.tscn" id="apparition"]
-[ext_resource type="PackedScene" path="res://enemies/barrel_man.tscn" id="barrel"]
+[ext_resource type="PackedScene" path="res://enemies/barrel_man.tscn" id="barrel_man"]
+[ext_resource type="PackedScene" path="res://props/oil_barrel.tscn" id="oil_barrel"]
 [ext_resource type="PackedScene" path="res://enemies/raker.tscn" id="raker"]
 [ext_resource type="Script" path="res://world/poi_kit/loot_table.gd" id="table"]
 
@@ -45,7 +46,12 @@ room_groups = Dictionary[StringName, PackedStringArray]({
 })
 jackpot = ExtResource("jackpot")
 encounter_rates = PackedFloat32Array(0.2, 0.35, 0.5)
-encounter_weights = Array[Vector3i]([Vector3i(70, 20, 10), Vector3i(40, 25, 35), Vector3i(15, 20, 65)])
-encounter_scenes = Array[PackedScene]([ExtResource("apparition"), ExtResource("barrel"), ExtResource("raker")])
+encounter_weights = Array[Vector2i]([Vector2i(70, 10), Vector2i(40, 35), Vector2i(15, 65)])
+encounter_scenes = Array[PackedScene]([ExtResource("apparition"), ExtResource("raker")])
 rooms_per_encounter = 15
 encounter_range = Vector2i(1, 4)
+barrel_room_ids = Array[StringName]([&"large_01", &"large_02", &"hall_02"])
+barrel_chance = 0.25
+barrel_man_chance = 0.3
+barrel_scene = ExtResource("oil_barrel")
+barrel_man_scene = ExtResource("barrel_man")
