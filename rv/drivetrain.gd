@@ -3,7 +3,9 @@ extends RefCounted
 
 var spin := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var slip_speed := 0.0
-var rear_drag := 0.0
+## How deep each wheel has dug in, from 0 to 1. There is no separate stuck
+## state: the RV stops when the ruts resist more than the tyres can push.
+var sink := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 
 static func ratio(profile: RVHandlingProfile, gear: int) -> float:
 	if gear == 0: return 0.0
@@ -35,11 +37,11 @@ func step(vehicle: Chassis, field: WorldField, delta: float, parking: bool, enga
 	var loads := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 	var travel := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 	slip_speed = 0.0
-	rear_drag = 0.0
 	for i in loads.size():
 		var wheel: VehicleWheel3D = vehicle.installed_wheels[i]
 		if wheel == null:
 			spin[i] = 0.0
+			sink[i] = 0.0
 			continue
 		if not wheel.is_in_contact(): continue
 		var point := wheel.get_contact_point()
@@ -116,10 +118,10 @@ func apply_tire(vehicle: Chassis, field: WorldField, index: int, wheel: VehicleW
 	var across := relative.dot(lateral)
 	var reference_speed := maxf(1.5, absf(along))
 	var slip := Vector2((free_spin * radius - along) / reference_speed, -atan2(across, reference_speed))
-	var surface := RVTireModel.response(profile, field, point)
-	if index >= 2: rear_drag += surface.y * 0.5
+	var surface := RVTireModel.ground(profile, field, point)
+	_dig(profile, index, surface.z, absf(spin[index] * radius) - absf(along), absf(along) * delta, delta)
 	var condition := vehicle.wheel_health[index]
-	var grip := RVTireModel.grip_limit(profile, load, vehicle.mass * 9.8 * 0.25, surface.x, condition)
+	var grip := RVTireModel.grip_limit(profile, load, vehicle.mass * 9.8 * 0.25, surface.x * lerpf(1.0, profile.rut_grip, sink[index]), condition)
 	var force := RVTireModel.force(profile, slip, grip)
 	var stop_response := profile.wheel_inertia / (radius * radius * maxf(delta, 0.001))
 	var brake_headroom := maxf(0.0, stop_torque - absf(spin[index]) * profile.wheel_inertia / delta) / radius if is_zero_approx(free_spin) else 0.0
@@ -133,6 +135,8 @@ func apply_tire(vehicle: Chassis, field: WorldField, index: int, wheel: VehicleW
 	if condition <= 0.0: rolling_drag = maxf(rolling_drag, profile.flat_rolling_drag)
 	var rolling := -load * rolling_drag * clampf(along / 2.0, -1.0, 1.0)
 	var tread_force := (force + Vector2(rolling, 0.0)).limit_length(grip)
+	# The rut wall pushes on the wheel itself, so tread grip does not limit it.
+	tread_force.x -= load * profile.rut_drag * sink[index] * clampf(along / profile.rut_crawl_speed, -1.0, 1.0)
 	vehicle.apply_force(forward * tread_force.x + lateral * tread_force.y, point - vehicle.global_position)
 	# Audio measures the wheel speed retained from the previous contact solve.
 	# The free-spin prediction includes this step's torque before the tire reacts.
@@ -140,6 +144,12 @@ func apply_tire(vehicle: Chassis, field: WorldField, index: int, wheel: VehicleW
 	if absf(longitudinal_slip_speed) > profile.longitudinal_peak_slip * reference_speed or absf(slip.y) > profile.lateral_peak_angle:
 		slip_speed = maxf(slip_speed, Vector2(longitudinal_slip_speed, across).length())
 	return force.x
+
+func _dig(profile: RVHandlingProfile, index: int, softness: float, wheelspin: float, travel: float, delta: float) -> void:
+	var limit := smoothstep(0.35, 1.0, softness)
+	var climbed := sink[index] * exp(-travel / profile.rut_length)
+	var dug := profile.rut_dig_rate * clampf((wheelspin - 1.0) / 4.0, 0.0, 1.0) * delta
+	sink[index] = minf(climbed + dug, limit)
 
 static func apply_support(vehicle: Chassis, wheel: VehicleWheel3D, load: float) -> void:
 	vehicle.apply_force(wheel.get_contact_normal() * load, wheel.get_contact_point() - vehicle.global_position)

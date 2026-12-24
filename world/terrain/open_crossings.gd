@@ -57,6 +57,7 @@ static func build(chunk: ChunkGenerator, road: OpenRoad, span: Dictionary) -> vo
 	# rail and curb colliders only in the tile that owns the structure.
 	for body in root.find_children("*", "StaticBody3D", true, false):
 		body.set_meta("bridge_deck", true)
+		if body.get_parent() != slab: body.add_to_group(RecoveryWinch.ANCHORS)
 
 ## Carry the same signed edge, paint and rut channels as the ground.
 static func _wearing_surface(chunk: ChunkGenerator, parent: Node3D, road: OpenRoad, span: Dictionary, width: float) -> void:

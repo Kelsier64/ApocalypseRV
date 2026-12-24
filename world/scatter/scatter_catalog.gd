@@ -11,10 +11,10 @@ static func layers() -> Array[ScatterLayer]:
 	# Rock: bedrock ledges and loose boulders mark the stony landforms.
 	_add(&"outcrop", {"spacing": 26.0, "density": 0.26, "cluster": 0.7, "cluster_offset": Vector2(310, -120),
 		"steep_bonus": 1.5, "road_min": 11.0, "normal_min": 0.62, "start": 120.0, "variants": [&"outcrop_0", &"outcrop_1"],
-		"scale_min": 0.7, "scale_max": 1.5, "align": 0.35, "sink": 0.35, "radius": 2.6, "solid": true, "shadows": true})
+		"scale_min": 0.7, "scale_max": 1.5, "align": 0.35, "sink": 0.35, "radius": 2.6, "solid": true, "anchor": true, "shadows": true})
 	_add(&"boulder", {"spacing": 13.0, "density": 0.2, "cluster": 0.6, "cluster_offset": Vector2(-90, 200),
 		"steep_bonus": 1.0, "road_min": 7.0, "normal_min": 0.6, "start": 120.0, "variants": [&"boulder_0", &"boulder_1", &"boulder_2"],
-		"scale_min": 0.45, "scale_max": 1.5, "height_scale": Vector2(0.8, 1.2), "align": 0.5, "tilt": 0.25, "sink": 0.12, "radius": 1.0, "solid": true, "shadows": true})
+		"scale_min": 0.45, "scale_max": 1.5, "height_scale": Vector2(0.8, 1.2), "align": 0.5, "tilt": 0.25, "sink": 0.12, "radius": 1.0, "solid": true, "anchor": true, "shadows": true})
 	# Dead wood follows the forest clusters.
 	_add(&"log", {"spacing": 17.0, "density": 0.22, "cluster": 0.5,
 		"road_min": 8.5, "normal_min": 0.82, "start": 120.0, "variants": [&"log_0", &"log_1"],
@@ -25,7 +25,7 @@ static func layers() -> Array[ScatterLayer]:
 		"scale_min": 0.8, "scale_max": 1.3, "align": 1.0, "tilt": 0.08, "sink": 0.22, "radius": 2.5, "solid": true, "shadows": true})
 	_add(&"stump", {"spacing": 12.0, "density": 0.2, "cluster": 0.6,
 		"road_min": 6.5, "normal_min": 0.8, "start": 120.0, "variants": [&"stump_0", &"stump_1"],
-		"scale_min": 0.8, "scale_max": 1.5, "tilt": 0.06, "sink": 0.04, "radius": 0.7, "solid": true, "shadows": true})
+		"scale_min": 0.8, "scale_max": 1.5, "tilt": 0.06, "sink": 0.04, "radius": 0.7, "solid": true, "anchor": true, "shadows": true})
 	_add(&"deadfall", {"spacing": 13.0, "density": 0.26, "cluster": 0.7,
 		"road_min": 6.0, "normal_min": 0.8, "variants": [&"deadfall_0"], "scale_min": 0.8, "scale_max": 1.4, "align": 1.0})
 	# Understory between ground cover and canopy.

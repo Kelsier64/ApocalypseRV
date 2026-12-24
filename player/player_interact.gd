@@ -360,7 +360,7 @@ func _invoke(obj: Node, method: String) -> void:
 		_winch.take(player)
 		return
 	if is_instance_valid(_winch) and _winch.carrier == player and obj is StaticBody3D and obj == get_collider():
-		_winch.attach(RecoveryWinch.target_shape(obj, get_collider_shape()))
+		_winch.attach(RecoveryWinch.target_shape(obj, get_collider_shape()), get_collision_point())
 		return
 	if obj is PrintedPlayerBody:
 		obj.interact(player)

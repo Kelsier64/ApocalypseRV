@@ -274,8 +274,8 @@ func _give_portable_tablet(antenna: SurveyAntenna) -> void:
 		driver.inventory.select_slot(1)
 		driver.refresh_inventory()
 
-## Bogging needs a clear cable line from the winch to one tree ahead, and the
-## reverse-out check needs no second rescue tree. Shrubs and stand trees move
+## The rescue needs a clear cable line from the winch to one tree ahead and a
+## clear way back in reverse. Shrubs and stand trees move
 ## with any sampling change, so before its tiles build the Winch bookmark knocks
 ## down the shrubs around the parking box and lane ahead, and every stand tree
 ## in the lane except the anchor: the standing tree in the next tile north,

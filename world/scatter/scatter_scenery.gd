@@ -5,6 +5,8 @@ class_name ScatterScenery
 ## so adding, removing or retuning a layer never moves another layer's props.
 const MASK_CELL := 8.0
 const SEAM := 4.0
+## Collider width in metres from which an anchor layer's instance holds a winch.
+const ANCHOR_SIZE := 1.2
 
 ## Open tiles use only ground layers. Fit a whole number of jitter cells to
 ## each tile on both axes so every candidate has exactly one owner.
@@ -197,6 +199,8 @@ static func build_placements(chunk: ChunkGenerator, planned: Dictionary, gradual
 				shape.shape = shapes[id]
 				var pose: Transform3D = placement.pose
 				shape.transform = pose.translated_local(ScatterMeshes.solid(id).get_center())
+				if layer.anchor and (shape.transform.basis.get_scale() * shapes[id].size).x >= ANCHOR_SIZE:
+					shape.add_to_group(RecoveryWinch.ANCHORS)
 				body.add_child(shape)
 			var instances := ForestScenery.batch(chunk, "Scatter_%s_%d" % [layer.id, variant], ScatterMeshes.mesh(id), poses)
 			if not layer.shadows:

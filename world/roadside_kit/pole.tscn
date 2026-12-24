@@ -27,7 +27,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.5, 0)
 material_override = SubResource("StandardMaterial3D_hbqxf")
 mesh = SubResource("BoxMesh_p5txn")
 
-[node name="@StaticBody3D@17" type="StaticBody3D" parent="@MeshInstance3D@15" unique_id=2081439538]
+[node name="@StaticBody3D@17" type="StaticBody3D" parent="@MeshInstance3D@15" unique_id=2081439538 groups=["winch_anchor"]]
 
 [node name="@CollisionShape3D@16" type="CollisionShape3D" parent="@MeshInstance3D@15/@StaticBody3D@17" unique_id=1498769223]
 shape = SubResource("BoxShape3D_guio2")

@@ -61,6 +61,20 @@ extends Resource
 @export var soil_response := Vector2(0.37, 0.073)
 @export var mud_response := Vector2(0.26, 0.19)
 
+@export_group("Ruts")
+## A wheel spinning on soft ground digs itself in. Every value below is reached
+## at full depth in deep mud; firmer soil allows a shallower rut.
+@export var rut_depth := 0.16
+## Share of full depth dug per second at fast wheelspin.
+@export var rut_dig_rate := 0.35
+## Travel over which the wheel climbs most of the way out onto fresh ground.
+@export var rut_length := 1.0
+@export var rut_grip := 0.6
+## Resistance as a share of wheel load. It builds up to this crawl speed, so
+## any traction left over still inches the RV out without a winch.
+@export var rut_drag := 0.13
+@export var rut_crawl_speed := 0.15
+
 @export_group("Transmission")
 @export var max_steering := 0.6
 @export var high_speed_steering_ratio := 0.18

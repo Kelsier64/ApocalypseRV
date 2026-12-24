@@ -19,17 +19,21 @@ static func force(profile: RVHandlingProfile, slip: Vector2, grip: float) -> Vec
 
 enum Surface { ASPHALT, SHOULDER, OFFROAD }
 
-## One lookup per wheel. X is peak grip, Y is rolling resistance.
 static func response(profile: RVHandlingProfile, field: WorldField, point: Vector3) -> Vector2:
-	if field == null: return Vector2(profile.asphalt_grip, profile.rolling_drag)
+	var at := ground(profile, field, point)
+	return Vector2(at.x, at.y)
+
+## One lookup per wheel. X is peak grip, Y is rolling resistance, Z is softness.
+static func ground(profile: RVHandlingProfile, field: WorldField, point: Vector3) -> Vector3:
+	if field == null: return Vector3(profile.asphalt_grip, profile.rolling_drag, 0.0)
 	var road := field.road_query(point.x, point.z)
 	var contact := OpenRoad.contact(road, point.y)
-	if contact == OpenRoad.Contact.ASPHALT: return Vector2(profile.asphalt_grip, profile.rolling_drag)
-	if contact == OpenRoad.Contact.GRAVEL: return Vector2(profile.shoulder_grip, profile.loose_surface_drag)
+	if contact == OpenRoad.Contact.ASPHALT: return Vector3(profile.asphalt_grip, profile.rolling_drag, 0.0)
+	if contact == OpenRoad.Contact.GRAVEL: return Vector3(profile.shoulder_grip, profile.loose_surface_drag, 0.0)
 	var soft: float = field.softness(Vector2(point.x, point.z), point.y, road, contact)
 	var firm := profile.dirt_response if contact == OpenRoad.Contact.DIRT else profile.grass_response
-	if soft <= 0.5: return firm.lerp(profile.soil_response, soft * 2.0)
-	return profile.soil_response.lerp(profile.mud_response, soft * 2.0 - 1.0)
+	var blend := firm.lerp(profile.soil_response, soft * 2.0) if soft <= 0.5 else profile.soil_response.lerp(profile.mud_response, soft * 2.0 - 1.0)
+	return Vector3(blend.x, blend.y, soft)
 
 static func surface_grip(profile: RVHandlingProfile, field: WorldField, point: Vector3) -> float:
 	return response(profile, field, point).x

@@ -47,6 +47,9 @@ enum Pattern {
 @export var radius := 0.0
 ## Solid layers get colliders from ScatterMeshes.solid() and join navigation.
 @export var solid := false
+## Heavy or rooted solids that can hold the RV on a winch line. Instances
+## smaller than ScatterScenery.ANCHOR_SIZE are too light and stay out.
+@export var anchor := false
 @export var shadows := false
 
 static func make(layer_id: StringName, values: Dictionary) -> ScatterLayer:

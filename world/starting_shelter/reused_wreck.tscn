@@ -195,7 +195,7 @@ size = Vector3(1.7, 0.85, 2)
 [node name="Visuals" type="Node3D" parent="."]
 position = Vector3(5, 0, 5)
 
-[node name="Collision" type="StaticBody3D" parent="."]
+[node name="Collision" type="StaticBody3D" parent="." groups=["winch_anchor"]]
 position = Vector3(5, 0, 5)
 
 [node name="Model" parent="Visuals" instance=ExtResource("wreck_car_model")]

@@ -903,7 +903,7 @@ position = Vector3(-6, 0.55, 3)
 mesh = SubResource("mesh55")
 material_override = SubResource("yellow")
 
-[node name="Bollard-6_3" type="CollisionShape3D" parent="Collision"]
+[node name="Bollard-6_3" type="CollisionShape3D" parent="Collision" groups=["winch_anchor"]]
 position = Vector3(-6, 0.55, 3)
 shape = SubResource("shape55")
 
@@ -912,7 +912,7 @@ position = Vector3(-6, 0.55, 11)
 mesh = SubResource("mesh56")
 material_override = SubResource("yellow")
 
-[node name="Bollard-6_11" type="CollisionShape3D" parent="Collision"]
+[node name="Bollard-6_11" type="CollisionShape3D" parent="Collision" groups=["winch_anchor"]]
 position = Vector3(-6, 0.55, 11)
 shape = SubResource("shape56")
 
@@ -938,7 +938,7 @@ position = Vector3(6, 0.55, 3)
 mesh = SubResource("mesh61")
 material_override = SubResource("yellow")
 
-[node name="Bollard6_3" type="CollisionShape3D" parent="Collision"]
+[node name="Bollard6_3" type="CollisionShape3D" parent="Collision" groups=["winch_anchor"]]
 position = Vector3(6, 0.55, 3)
 shape = SubResource("shape61")
 
@@ -947,7 +947,7 @@ position = Vector3(6, 0.55, 11)
 mesh = SubResource("mesh62")
 material_override = SubResource("yellow")
 
-[node name="Bollard6_11" type="CollisionShape3D" parent="Collision"]
+[node name="Bollard6_11" type="CollisionShape3D" parent="Collision" groups=["winch_anchor"]]
 position = Vector3(6, 0.55, 11)
 shape = SubResource("shape62")
 

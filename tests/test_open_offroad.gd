@@ -20,6 +20,7 @@ func run() -> void:
 	_gully(world)
 	_ground(world)
 	await _tractions()
+	await _ruts()
 	_ground_budget()
 	await _drop(Handling.tire_strike_speed + 0.5)
 	await _drop(Handling.hard_landing_speed + 1.0)
@@ -33,7 +34,7 @@ func run() -> void:
 	check(climb.x > 2.0 and climb.x > high.x, "First gear climbs from rest more effectively than second")
 	check(descent.y > 0 and descent.y < coast.y and descent.y < 5.0, "First gear controls a descent off throttle")
 	for message in failures: push_error("FAIL: " + message)
-	if failures.is_empty(): print("PASS: Open wheel tracks, seams, crossing protection, gully, first gear, traction, mud recovery and impact damage")
+	if failures.is_empty(): print("PASS: Open wheel tracks, seams, crossing protection, gully, first gear, traction, ruts, mud recovery and impact damage")
 	quit(int(not failures.is_empty()))
 
 func _tracks(world: WorldField) -> void:
@@ -332,3 +333,44 @@ func _tractions() -> void:
 		previous_coast = coast.x
 		if strip.packed: dry_slip = result.z
 		if label == "Mud": check(result.z > dry_slip, "More drive slip in deep mud than packed dirt")
+
+## Spin up a muddy slope until the RV digs in, then back out without a winch.
+func _ruts() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	current_scene = stage
+	var ground := Fixture.ground(stage)
+	ground.rotation.x = atan(0.05)
+	var rv := PlaygroundStage.parked_rv(stage, Vector3.UP * 1.7, Handling)
+	rv.rotation.x = ground.rotation.x
+	var strip := Strip.new()
+	strip.depth = 1.0
+	rv._terrain_field = strip
+	rv.allow_test_controls = true
+	await _seconds(2.0)
+	rv.set_engine_running(true)
+	rv.handbrake = false
+	rv.set_gear(1)
+	rv.control_override = {"throttle": 1.0}
+	var radius: float = rv.installed_wheels[2].wheel_radius
+	await _seconds(6.0)
+	var sink := maxf(rv.drivetrain.sink[2], rv.drivetrain.sink[3])
+	var stuck := rv.global_position
+	await _seconds(1.0)
+	print("OPEN_RUT sink=", rv.drivetrain.sink, " creep_m=", stuck.distance_to(rv.global_position))
+	check(sink > 0.8 and stuck.distance_to(rv.global_position) < 0.1, "Sustained wheelspin in deep mud digs the driven wheels in until the RV stops")
+	check(is_zero_approx(rv.drivetrain.sink[0]) and is_zero_approx(rv.drivetrain.sink[1]), "Undriven wheels do not dig")
+	check(minf(rv.installed_wheels[2].wheel_radius, rv.installed_wheels[3].wheel_radius) < radius, "The hub rides lower in a rut")
+	rv.set_gear(-1)
+	await _seconds(6.0)
+	print("OPEN_RUT reverse_m=", stuck.distance_to(rv.global_position), " sink=", rv.drivetrain.sink)
+	check(stuck.distance_to(rv.global_position) > Handling.rut_length * 3.0, "Backing down the slope leaves the ruts without a winch")
+	check(maxf(rv.drivetrain.sink[2], rv.drivetrain.sink[3]) < sink * 0.5, "Fresh ground resets the ruts")
+	strip.depth = 0.0
+	await _seconds(0.2)
+	check(is_zero_approx(maxf(rv.drivetrain.sink[2], rv.drivetrain.sink[3])), "Firm ground holds no rut")
+	stage.queue_free()
+	await process_frame
+
+func _seconds(seconds: float) -> void:
+	for i in ceili(seconds * Engine.physics_ticks_per_second): await physics_frame

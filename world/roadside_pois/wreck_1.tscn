@@ -649,19 +649,19 @@ mesh = SubResource("BoxMesh_1h77d")
 
 [node name="Collision" type="StaticBody3D" parent="." unique_id=954022996]
 
-[node name="@CollisionShape3D@19" type="CollisionShape3D" parent="Collision" unique_id=1448972948]
+[node name="@CollisionShape3D@19" type="CollisionShape3D" parent="Collision" unique_id=1448972948 groups=["winch_anchor"]]
 transform = Transform3D(0.87758255, 0, -0.47942555, 0, 1, 0, 0.47942555, 0, 0.87758255, -5, 0.78, -5)
 shape = SubResource("BoxShape3D_xpqlf")
 
-[node name="@CollisionShape3D@20" type="CollisionShape3D" parent="Collision" unique_id=654757014]
+[node name="@CollisionShape3D@20" type="CollisionShape3D" parent="Collision" unique_id=654757014 groups=["winch_anchor"]]
 transform = Transform3D(0.87758255, 0, -0.47942555, 0, 1, 0, 0.47942555, 0, 0.87758255, -4.9041147, 1.47, -5.1755166)
 shape = SubResource("BoxShape3D_i5dg5")
 
-[node name="@CollisionShape3D@29" type="CollisionShape3D" parent="Collision" unique_id=954686994]
+[node name="@CollisionShape3D@29" type="CollisionShape3D" parent="Collision" unique_id=954686994 groups=["winch_anchor"]]
 transform = Transform3D(0.5403023, 0, 0.84147096, 0, 1, 0, -0.84147096, 0, 0.5403023, 0, 0.78, -6)
 shape = SubResource("BoxShape3D_i7qm1")
 
-[node name="@CollisionShape3D@30" type="CollisionShape3D" parent="Collision" unique_id=1174562762]
+[node name="@CollisionShape3D@30" type="CollisionShape3D" parent="Collision" unique_id=1174562762 groups=["winch_anchor"]]
 transform = Transform3D(0.5403023, 0, 0.84147096, 0, 1, 0, -0.84147096, 0, 0.5403023, -0.16829419, 1.47, -6.1080604)
 shape = SubResource("BoxShape3D_6bddy")
 

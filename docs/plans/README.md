@@ -72,6 +72,7 @@
 | 環境音（實際遊戲） | 試聽場已驗收。實際遊戲中確認教學基地室內聽到的戶外聲夠悶，開進樹林與靠近公路時挑到的聲音跟看到的一致 |
 | 玩家腳步（實際遊戲） | 試聽場已驗收。實際遊戲中從公路走到路肩、草地和土路，確認聽到的材質跟看到的地面一致 |
 | 怪物聲音（實際遊戲） | 試聽場已驗收。實際遊戲中再聽一次地堡的 Raker 與霧中的巨人腳步，確認在真實地形與殘響下仍好認 |
+| 車輪下陷與絞盤救車 | 在[地塊串流場景](../../tests/playgrounds/grid_streaming_playground.tscn)用種子 42，從 Esc → Playground 選 **Winch**（泥岸）與 **Gully**（深溝）：不看提示能否從空轉、下沉和聲音看出車正在陷進去；下陷快慢與倒車退出的難度；能否一眼判斷哪些東西掛得住鉤子；過溝時收線的速度與側傾。規則見[絞盤](../systems/rv.md#winch-recovery) |
 | 爬行者遭遇 | 在[試玩場](../../tests/playgrounds/crawler_encounter_playground.tscn)確認橫爬是否容易看見、轉向追逐的反應，再跨幾個遊戲夜晚確認正式公路、草地和林地的出現頻率及利用遮蔽逃跑的手感 |
 | 夜間手電筒 | 在[林地試玩場](../guides/playgrounds.md#reverse-crawler-encounter)快速抬頭、低頭與轉身，確認光束跟得上視線。抬到約 65° 以上時留意燈頭旁的霧中是否有方形亮斑 |
 | Slender Speaker 抓取與處決 | 在[巨人試玩場](../guides/playgrounds.md#slender-speaker-runtime)以 `--mode=8 --pov` 留在駕駛座，對照手掌接觸、提舉、切換至第三人稱與處決的時機 |
