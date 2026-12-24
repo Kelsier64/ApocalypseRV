@@ -372,6 +372,17 @@ func _check_distant_speaker(world: Node3D) -> void:
 	for index in range(forest_checks.size()):
 		check(forest_checks[index] == SlenderSpeakerSpawns.forest_valid(generator.field, plan.candidates[index]),
 			"Evicting forest plans leaves encounter clearance unchanged")
+	var network := DispatchNetwork.new()
+	network.name = "DispatchNetwork"
+	network.set_process(false)
+	network.coverage.append(Vector2(candidate.x, candidate.z))
+	world.add_child(network)
+	check(generator._preview_keys(anchor, current).is_empty(), "Relay coverage leaves no encounter to preview")
+	generator._spawn_giant_segments(anchor)
+	check(get_nodes_in_group("slender_speaker").is_empty(), "No giant spawns inside relay coverage")
+	generator.generated_giant_segments.erase(segment)
+	world.remove_child(network)
+	network.free()
 	generator._spawn_giant_segments(anchor)
 	var giant := get_first_node_in_group("slender_speaker") as SlenderSpeaker
 	check(giant != null and segment in generator.generated_giant_segments, "A real distant giant spawns once from the loaded forest tile")

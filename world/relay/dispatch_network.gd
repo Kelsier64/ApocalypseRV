@@ -19,6 +19,7 @@ static var unit := 47 ## Printed on the HUD; a lost run passes the van on to the
 var dispatch: RelayDispatch ## Null until the first survey of the stations returns.
 var deaths := 0 ## Bodies this unit has gone through; each leaves a flat line on every machine wall.
 var list: Array[Dictionary] = [] ## RelayDispatch.board rows with their code and frequency.
+var coverage := PackedVector2Array() ## The opening shelter and the known stations on the air.
 var _field: WorldField
 var _private: WorldField
 var _stations: Array[Dictionary] = []
@@ -78,6 +79,7 @@ func _process(delta: float) -> void:
 		_private = field.scanner_field() as WorldField
 		dispatch = null
 		_filed.clear()
+		coverage.clear()
 		_owed.clear()
 		records.clear()
 		_found.clear()
@@ -205,6 +207,28 @@ func online(id: String) -> bool:
 func broadcasting(id: String) -> bool:
 	var wanted := demand(id)
 	return wanted != null and not dispatch.quota.needs_power(wanted)
+
+
+## Metres to the nearest edge of coverage: negative inside, INF while nothing is covered.
+func coverage_gap(point: Vector3) -> float:
+	var nearest := INF
+	for center in coverage: nearest = minf(nearest, center.distance_to(Vector2(point.x, point.z)))
+	return nearest - rules().coverage_radius
+
+
+## Quality of the supervisor's line, from 1 well inside coverage to 0 far outside.
+func signal_at(point: Vector3) -> float:
+	if coverage.is_empty(): return 1.0
+	var fade := rules().coverage_fade
+	return clampf(inverse_lerp(fade.y, -fade.x, coverage_gap(point)), 0.0, 1.0)
+
+
+func _map_coverage() -> void:
+	coverage.clear()
+	if dispatch == null or rules().coverage_radius <= 0.0: return
+	coverage.append(dispatch.origin)
+	for known in _stations:
+		if broadcasting(known.id): coverage.append(known.point)
 
 
 ## Whether a station has had its one delivery. A repair alone is not one.
@@ -356,6 +380,7 @@ func _pay_sign_on(delta: float) -> void:
 
 
 func _relist() -> void:
+	_map_coverage()
 	list.clear()
 	var point: Variant = rv_point()
 	if dispatch != null and point != null:

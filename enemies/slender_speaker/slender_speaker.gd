@@ -1,7 +1,7 @@
 extends Monster
 class_name SlenderSpeaker
 ## Visual-only giant. Inherited Raker combat/boarding code is never processed.
-enum Phase { PATROL, CONFIRM, CHASE, SEARCH, SMASH, GRAB, LIFT, HOLD, CRUSH, RECOVER, STAGGER }
+enum Phase { PATROL, CONFIRM, CHASE, SEARCH, SMASH, GRAB, LIFT, HOLD, CRUSH, RECOVER, STAGGER, WATCH, LEAVE }
 const Grab := preload("res://enemies/slender_speaker/slender_speaker_grab.gd")
 const ArmIK := preload("res://enemies/slender_speaker/slender_speaker_arm_ik.gd")
 const VehicleFollow := preload("res://enemies/slender_speaker/slender_speaker_vehicle_follow.gd")
@@ -10,6 +10,7 @@ const Encounter := preload("res://enemies/slender_speaker/slender_speaker_encoun
 const HeadLook := preload("res://enemies/slender_speaker/slender_speaker_look.gd")
 const FootContact := preload("res://enemies/slender_speaker/slender_speaker_foot_contact.gd")
 const Route := preload("res://enemies/slender_speaker/slender_speaker_route.gd")
+const Coverage := preload("res://enemies/slender_speaker/slender_speaker_coverage.gd")
 const TREE_BREAK: SoundEvent = preload("res://assets/audio/events/slender_speaker/tree_break.tres")
 ## A falling tree must still be plainly audible this far away.
 const TREE_HEARD_WITHIN := 200.0
@@ -151,6 +152,13 @@ var _reposition_seconds := 0.0
 var _reposition_sign := 1.0
 var _ground_blocked := false
 var _patrol_blocked_skips := 0
+var _coverage := Coverage.new()
+var _watch_turning := false
+var _leave_point := Vector3.INF
+var _leave_detours := 0
+var _leave_blocked := false
+const LEAVE_STEP := 30.0
+const WATCH_TURN_DEGREES := Vector2(5.0, 40.0) # Stops and starts turning the body after the head.
 const REPOSITION_ARC := 1.75 # About 100 degrees around a ground target.
 const REPOSITION_MIN_RADIUS := 6.0
 const REPOSITION_MAX_RADIUS := 16.0
@@ -262,6 +270,8 @@ func reset_after_restore() -> void:
 	_reposition_seconds = 0.0
 	_ground_blocked = false
 	_patrol_blocked_skips = 0
+	_leave_point = Vector3.INF
+	_leave_detours = 0
 	_set_phase(Phase.PATROL)
 
 func is_execution_active() -> bool:
@@ -287,16 +297,23 @@ func _physics_process(delta: float) -> void:
 	_sense_remaining -= delta
 	if _sense_remaining <= 0.0:
 		_refresh_sight()
+		_coverage.refresh(self)
 		_sense_remaining = 0.1
 	_update_encounter(delta)
+	_respect_coverage()
 	var desired := Vector3.ZERO
 	match phase:
 		Phase.PATROL:
 			if _encounter_decision.get("intent") == "search": _set_phase(Phase.SEARCH)
 			elif _visible_target: _set_phase(Phase.CONFIRM)
 			else:
-				var angle := float(_patrol_index) * 2.399963
-				var point := home_position + Vector3(cos(angle), 0, sin(angle)) * 22.0
+				var point := _patrol_point()
+				for skip in 8:
+					if _coverage.gap(point) > Coverage.WATCH_WITHIN: break
+					_patrol_index += 1
+					point = _patrol_point()
+				# A station can come up around the home of a giant that wandered out.
+				if _coverage.gap(home_position) < -22.0: home_position = global_position
 				if global_position.slide(Vector3.UP).distance_to(point.slide(Vector3.UP)) < 2.0:
 					_patrol_index += 1
 					_patrol_blocked_skips = 0
@@ -323,8 +340,10 @@ func _physics_process(delta: float) -> void:
 			if _moving_smash and _recovery_source == Phase.SMASH and _vehicle_is_observed(target_vehicle): desired = _follow_vehicle(delta)
 		Phase.STAGGER:
 			if phase_elapsed >= settings.stagger_seconds: _set_phase(Phase.CHASE if _visible_target else Phase.SEARCH)
+		Phase.WATCH: _face_watched(delta)
+		Phase.LEAVE: desired = _walk_out(delta)
 	_body_turn_rate = angle_difference(starting_yaw, rotation.y) / maxf(delta, .000001)
-	if phase in [Phase.PATROL, Phase.CHASE, Phase.SEARCH]:
+	if phase in [Phase.PATROL, Phase.CHASE, Phase.SEARCH, Phase.WATCH, Phase.LEAVE]:
 		var speed := velocity.slide(Vector3.UP).length()
 		_animate_locomotion(delta, speed)
 	_move_swept(desired, delta)
@@ -339,6 +358,66 @@ func _physics_process(delta: float) -> void:
 	_update_head_look(delta)
 	_foot_contact.update(self, delta)
 	_update_audio_positions()
+
+func _patrol_point() -> Vector3:
+	var angle := float(_patrol_index) * 2.399963
+	return home_position + Vector3(cos(angle), 0, sin(angle)) * 22.0
+
+## Relay coverage ends every pursuit at its edge. An attack already under way finishes.
+func _respect_coverage() -> void:
+	if phase not in [Phase.PATROL, Phase.CONFIRM, Phase.CHASE, Phase.SEARCH, Phase.WATCH, Phase.LEAVE]: return
+	var gap := _coverage.gap(global_position)
+	var target_covered := _coverage.gap(last_seen_position) < 0.0
+	if gap < 0.0:
+		if phase != Phase.LEAVE: _leave_coverage()
+	elif phase in [Phase.CHASE, Phase.SEARCH]:
+		if not target_covered or gap > Coverage.WATCH_WITHIN: return
+		_replan(true)
+		_reposition_point = Vector3.INF
+		_watch_turning = false
+		_set_phase(Phase.WATCH)
+	elif phase in [Phase.WATCH, Phase.LEAVE]:
+		if _visible_target and not target_covered: _set_phase(Phase.CHASE)
+		elif phase == Phase.WATCH:
+			if phase_elapsed >= settings.edge_watch_seconds: _leave_coverage()
+		elif gap >= settings.edge_leave_distance:
+			home_position = global_position
+			_set_phase(Phase.PATROL)
+
+func _leave_coverage() -> void:
+	_disengage("relay coverage")
+	_leave_point = Vector3.INF
+	_leave_detours = 0
+	_leave_blocked = false
+	_set_phase(Phase.LEAVE)
+
+## The head follows at once; the body turns only when the head cannot reach.
+func _face_watched(delta: float) -> void:
+	var direction := (last_seen_position - global_position).slide(Vector3.UP).normalized()
+	if direction.is_zero_approx(): return
+	var yaw := atan2(-direction.x, -direction.z)
+	var off := absf(rad_to_deg(angle_difference(rotation.y, yaw)))
+	_watch_turning = off > (WATCH_TURN_DEGREES.x if _watch_turning else WATCH_TURN_DEGREES.y)
+	if _watch_turning: rotation.y = rotate_toward(rotation.y, yaw, deg_to_rad(settings.near_turn_degrees) * delta)
+
+## Walks away from the edge in stretches; a blocked one fans out left and right.
+func _walk_out(delta: float) -> Vector3:
+	var stuck := _leave_blocked or _liveness_idle_seconds >= settings.liveness_stall_seconds
+	if _leave_point != Vector3.INF and global_position.slide(Vector3.UP).distance_to(_leave_point.slide(Vector3.UP)) < 2.0:
+		_leave_point = Vector3.INF
+		_leave_detours = 0
+	elif stuck:
+		_leave_point = Vector3.INF
+		_leave_detours += 1
+		_liveness_idle_seconds = 0.0
+		_liveness_anchor = Vector3.INF
+	if _leave_point == Vector3.INF:
+		var turn := ceili((_leave_detours % 9) * .5) * deg_to_rad(40.0) * (1.0 if _leave_detours % 2 else -1.0)
+		_leave_point = global_position + _coverage.way_out(global_position, settings.edge_leave_distance).rotated(Vector3.UP, turn) * LEAVE_STEP
+		_navigation_requery = true
+	var motion := _navigate_around_vehicles(_leave_point, settings.patrol_speed, delta)
+	_leave_blocked = _navigation_status == "blocked"
+	return motion
 
 func _chase_encounter(delta: float) -> Vector3:
 	var intent: String = _encounter_decision.get("intent", "none")
@@ -469,12 +548,12 @@ func _search_encounter(delta: float) -> Vector3:
 
 func _update_head_look(delta: float) -> void:
 	var point := Vector3.INF
-	if phase in [Phase.CONFIRM, Phase.CHASE, Phase.SEARCH]:
+	if phase in [Phase.CONFIRM, Phase.CHASE, Phase.SEARCH, Phase.WATCH]:
 		if is_instance_valid(target_player) and can_see_player(target_player):
 			point = _player_contact(target_player)
 		elif not _parked_approach_memory.is_empty() and _parked_approach_remaining > 0.0:
 			point = _parked_approach_memory.surface_point
-		elif _visible_target or phase == Phase.SEARCH:
+		elif _visible_target or phase in [Phase.SEARCH, Phase.WATCH]:
 			point = last_seen_position
 	_head_look.update(self, point, delta)
 
@@ -485,7 +564,7 @@ func _set_phase(next: Phase) -> void:
 	if next != Phase.PATROL:
 		_patrol_obstacle.clear()
 		_patrol_route.clear()
-	if next in [Phase.PATROL, Phase.CONFIRM, Phase.CHASE, Phase.SEARCH, Phase.STAGGER]:
+	if next in [Phase.PATROL, Phase.CONFIRM, Phase.CHASE, Phase.SEARCH, Phase.STAGGER, Phase.WATCH, Phase.LEAVE]:
 		_action_context.clear()
 	if next not in [Phase.CHASE, Phase.SEARCH, Phase.STAGGER]:
 		_parked_recovery_point = Vector3.INF
@@ -997,7 +1076,7 @@ func _update_liveness(delta: float) -> void:
 	# or hurt is recovered by a replan, a reposition and finally disengagement.
 	_liveness_calm_seconds += delta
 	if _liveness_level > 0 and _liveness_calm_seconds >= settings.liveness_calm_seconds: _liveness_level = 0
-	if phase not in [Phase.PATROL, Phase.CONFIRM, Phase.CHASE, Phase.SEARCH]:
+	if phase not in [Phase.PATROL, Phase.CONFIRM, Phase.CHASE, Phase.SEARCH, Phase.LEAVE]:
 		_liveness_anchor = Vector3.INF
 		_liveness_idle_seconds = 0.0
 		if phase_elapsed > _action_budget():
@@ -1016,7 +1095,7 @@ func _update_liveness(delta: float) -> void:
 		_liveness_idle_seconds = 0.0
 	else:
 		_liveness_idle_seconds += delta
-	if phase == Phase.PATROL:
+	if phase in [Phase.PATROL, Phase.LEAVE]:
 		_liveness_drought_seconds = 0.0
 		return
 	# Turning and short steps reset the stall clock but achieve nothing alone.
@@ -1391,6 +1470,7 @@ func _move_swept(desired: Vector3, delta: float) -> void:
 		horizontal = _vehicle_follow.constrain_observed_velocity(self, _parked_approach_memory.route_frame, _parked_approach_memory.route_shell, horizontal, delta, _parked_body_margin()).limit_length(settings.chase_speed)
 	elif phase == Phase.PATROL and not _patrol_route.is_empty():
 		horizontal = _vehicle_follow.constrain_observed_velocity(self, _patrol_route.frame, _patrol_route.shell, horizontal, delta, 1.1).limit_length(settings.chase_speed)
+	horizontal = _coverage.hold_back(global_position, horizontal, settings.braking)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	if not is_on_floor(): velocity.y -= gravity * delta

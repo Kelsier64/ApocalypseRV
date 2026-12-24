@@ -32,6 +32,12 @@ const DAY := 86400.0
 ## The relay nearest the opening within this radius starts abandoned.
 @export var tutorial_radius := 6000.0
 
+@export_group("Coverage")
+## Metres around the opening shelter and every station on the air that no Slender Speaker enters. 0 turns the rule off.
+@export var coverage_radius := 1500.0
+## The supervisor's line weakens from this far inside the edge to this far beyond it.
+@export var coverage_fade := Vector2(300.0, 900.0)
+
 @export_group("Rewards")
 ## Recipe ids the crafting station refuses until enough stations are supplied, in the order they open.
 @export var unlocks := PackedStringArray(["battery_large", "engine_upgraded"])

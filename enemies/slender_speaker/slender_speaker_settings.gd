@@ -43,6 +43,11 @@ class_name SlenderSpeakerSettings
 @export var impact_speed := 10.0
 @export var stagger_seconds := 0.8
 @export var stagger_cooldown := 8.0
+@export_group("Relay coverage")
+## Seconds it stands at the edge watching whoever got inside.
+@export var edge_watch_seconds := 12.0
+## It then walks this far from the edge, out of sight of anyone inside.
+@export var edge_leave_distance := 250.0
 @export_group("Liveness")
 ## Tracking without this much travel or turning, for this long, is a stall.
 @export var liveness_stall_seconds := 3.0

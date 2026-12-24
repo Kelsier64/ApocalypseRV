@@ -42,12 +42,6 @@ func initialize(progress: float, start_origin: float) -> void:
 	origin = start_origin
 	highwater = maxf(progress, origin)
 
-func signal_strength(sample: Dictionary) -> float:
-	if sample.is_empty() or sample.exempt: return 1.0
-	var backtrack := clampf(inverse_lerp(BACKTRACK_START, BACKTRACK_SAFE, highwater - float(sample.progress)), 0.0, 1.0)
-	var forest := clampf(inverse_lerp(FOREST_START, FOREST_SAFE, sample.forest_offset), 0.0, 1.0)
-	return minf(backtrack, forest)
-
 func advance(delta: float, sample: Dictionary) -> void:
 	if not initialized or not is_finite(delta) or delta <= 0.0: return
 	if not _number(sample.get("progress"), -MAX_PROGRESS, MAX_PROGRESS): return

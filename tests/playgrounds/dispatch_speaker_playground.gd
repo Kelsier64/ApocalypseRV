@@ -1,11 +1,10 @@
 extends Node3D
 
-class CoverageDial extends DeviationPressure:
-	var override_strength := -1.0
+class CoverageDial extends DispatchNetwork:
+	var strength := 1.0
 
-	func signal_strength_at(point: Vector3) -> float:
-		if override_strength >= 0.0: return override_strength
-		return super.signal_strength_at(point)
+	func signal_at(_point: Vector3) -> float:
+		return strength
 
 var world: Node3D
 var rv: Chassis
@@ -23,13 +22,14 @@ func _ready() -> void:
 	generator.profile = WorldProfile.new()
 	field = WorldField.new(generator.world_seed, generator.profile)
 	road_frame = preload("res://tests/support/open_road_probe.gd").frame(field, RoutePressureState.FOREST_START + 40.0)
-	coverage.name = "DeviationPressure"
+	coverage.name = "DispatchNetwork"
+	coverage.set_process(false)
 	world.add_child(coverage)
 	world.get_node("NewRv").transform = Transform3D.IDENTITY
 	rv = world.get_node("NewRv/Chassis")
 	player = world.get_node("Player")
 	speaker = rv.get_node("DispatchSpeaker")
-	rv.transform = _pose(0.0, 0)
+	rv.transform = road_frame.translated(Vector3.UP * 1.25)
 	player.position = rv.position + Vector3.UP * 2.0
 	add_child(world)
 	await world.wait_for_play()
@@ -44,41 +44,19 @@ func _ready() -> void:
 	controls.note("Broadcasts are read from the word bank. Captions: Settings > Audio > Broadcast Captions.")
 	controls.button("Play next broadcast", func(): if is_instance_valid(speaker): speaker.receive())
 	controls.readout("Last line", func(): return speaker.schedule.caption if is_instance_valid(speaker) and not speaker.schedule.caption.is_empty() else "Carrier tone")
-	controls.slider("Signal override", 0.0, 1.0, 0.01, 1.0, func(s: float): coverage.override_strength = s)
-	controls.button("Use route coverage", func(): coverage.override_strength = -1.0)
+	controls.button("Play an alert", func(): if is_instance_valid(speaker): speaker.insert(SupervisorVoice.due(6)))
+	controls.slider("Signal", 0.0, 1.0, 0.01, 1.0, func(s: float): coverage.strength = s)
 	controls.readout("Reception", func(): return "%s  %.0f%%" % [speaker.get_status(), speaker.strength * 100] if is_instance_valid(speaker) else "Removed")
-	controls.buttons([["Road", _park.bind(0.0, 0.0)],
-		["Forest edge", _park.bind(0.0, (RoutePressureState.FOREST_SAFE + RoutePressureState.FOREST_START) * 0.5)],
-		["Deep forest", _park.bind(0.0, RoutePressureState.FOREST_START + 15.0)],
-		["Backtrack", _park.bind(-RoutePressureState.BACKTRACK_START - 10.0, 0.0)]])
+	var fade := DispatchNetwork.rules().coverage_fade
+	controls.buttons([["In coverage", _tune.bind(1.0)], ["At the edge", _tune.bind(fade.y / (fade.x + fade.y))], ["Far outside", _tune.bind(0.0)]])
 	controls.buttons([["Drain battery", _battery.bind(false)], ["Refill battery", _battery.bind(true)]])
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	print("DISPATCH_PLAYGROUND_READY seated=", is_instance_valid(rv.get_node("DriverSeat").current_driver))
 	if "--capture" in OS.get_cmdline_user_args():
 		await _capture()
 
-## `along` metres from the seeded road frame; negative values head toward the
-## origin, which is backtracking in the open world.
-func _pose(along: float, offset: float) -> Transform3D:
-	var homeward := signf(road_frame.basis.z.dot(Vector3(road_frame.origin.x, 0, road_frame.origin.z)))
-	var frame := road_frame.translated(road_frame.basis.z * homeward * -along)
-	if offset > 0:
-		var query := field.road_query(frame.origin.x, frame.origin.z)
-		frame.origin += frame.basis.x * (offset + float(query.width) * 0.5)
-	frame.origin.y = field.height_at(frame.origin.x, frame.origin.z) + 1.25
-	return frame
-
-func _park(along: float, offset: float) -> void:
-	coverage.override_strength = -1.0
-	var pose := _pose(along, offset)
-	rv.global_transform = pose
-	rv.linear_velocity = Vector3.ZERO
-	rv.angular_velocity = Vector3.ZERO
-	rv.reset_physics_interpolation()
-	rv.handbrake = true
-	if not is_instance_valid(rv.get_node("DriverSeat").current_driver):
-		player.global_position = pose * Vector3(0.0, 0.7, -3.0)
-		player.velocity = Vector3.ZERO
+func _tune(strength: float) -> void:
+	coverage.strength = strength
 
 func _battery(full: bool) -> void:
 	if not full: rv.set_engine_running(false)
