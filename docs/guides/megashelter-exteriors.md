@@ -8,7 +8,7 @@ This guide describes the implemented procedural exterior shell of the Abandoned 
 - Core components include wall, rib_wall, corner, pier, beam, vent, entrance, roof, along with roof_plant, drain, service_spine, and buttress. Precise structure uses native geometry, roof reuses existing air conditioning and filtration equipment GLB.
 - Growth Plan: From the entrance core, gradually join new wing sections to existing module sides. Random branches, length, width, offset, and height form the overall building silhouette.
 - Generation Range Width: 48, 56, or 64 m. Depth: 32, 40, or 48 m. Maximum Building Height: 54, 67.5, or 81 m. Actual volume does not need to fill the range. Existing massing random domain retains these dimension choices.
-- No windows or window frames are created. Use wall panels and closed facades. Entrance overall size is about 12 × 9 m, double steel doors total width about 7.2 m, height 6.24 m, kept closed.
+- No windows or window frames are created. Use wall panels and closed facades. The entrance is 12 × 9 × 3 m. Double blast doors fill an opening about 6 × 6 m and stay closed: three thick plates a leaf, with locking beams across the seam. A pedestrian door of normal size (1.25 × 2.4 m) stands ajar in its own cast bay to the left, the side that [growth over a dead station](../systems/world.md#relay-surroundings) leaves open and the door lamp lights. Its unlit back is sealed, and the reception inside has its doors on the same sides (`LARGE_DOOR_X`, `PEDESTRIAN_DOOR_X`). Everything between the piers stays behind the collider that closes the portal; both doors share the one `Entrance` interaction.
 
 ## Growth Rules
 
@@ -16,9 +16,13 @@ First establish the entrance core aligned with the front side, then join up to 2
 
 ## Appearance and Assembly
 
-Structure selection (five types) and facade color palette (three types) are independently selected, no fixed building type/structure/color palette family binding. Each height wing is assembled with facade according to actual exposed silhouette, and segmented by 13.5 m height band. Boundaries obscured by inner courtyard or adjacent wings do not repeat exterior walls. Roof equipment is configured on each wing roof. Entrance position is derived from continuous available segment on the footprint front side boundary.
+Structure (five types) and entrance style (three types) are selected independently of each other. Each height wing is assembled with facade according to actual exposed silhouette, and segmented by 13.5 m height band. Boundaries obscured by inner courtyard or adjacent wings do not repeat exterior walls. Roof equipment is configured on each wing roof. Entrance position is derived from continuous available segment on the footprint front side boundary.
 
-Use cold gray concrete, faded gray green, and deep rust brown. Thick columns, service recesses, chamfers, door frames, tracks, reinforcing ribs, hinges, louvers, parapets, and peeling patches are presented with geometry, wear is supplemented by low-resolution shading. Keep simple silhouette, no yellow exterior walls or warning paint. All configurations can be reproduced by seed.
+Every building rolls its own paint hue from the full circle, but only as a faint cast on grey: `ModularMegashelter._surface_colors` keeps the saturation low, and that is the value to change if a wall reads as coloured. The concrete stays a cold or warm grey, and rust is brown. Walls read as heavy cast concrete: bays taller than 9 m are two stacked panels with an open joint, and each panel has a wide chamfer.
+
+`exterior_shell` in [the surface shader](../../world/megashelter/megashelter_surface.gdshader) adds what only the outside has: shutter lines, tie holes, water and rust running down from the panel tops, and peeling kept to panel edges and wall feet. Panels pass their half size to it through vertex colour (`panel` pieces in `MegashelterKit`). The rooms share the shader without this switch.
+
+Thick columns, service recesses, chamfers, door frames, tracks, reinforcing ribs, hinges, louvers, parapets, and peeling patches are presented with geometry, wear is supplemented by low-resolution shading. Keep simple silhouette, no yellow exterior walls or warning paint. All configurations can be reproduced by seed.
 
 ## Site, Collision, and Navigation
 
@@ -28,7 +32,7 @@ Wall cover configuration continues to use the four improved previous wall tile 0
 
 No use of per building ten set upper limit or high floor sparse sampling. Wall tiles occupied by ground equipment still remove covers, but retain damage variants. Wall foot damage restores original irregular concrete peeling surface and rebar grid, ground fragments maintain improved version.
 
-Rust level of wall cover and ground service iron parts is independently selected based on building seed and component ID, from light rust to heavy rust, same group parts share rust history. Shader adjusts corrosion coverage rate, retaining continuous rust spots, rain stains, and dirt. Reload remains unchanged, no configuration RNG consumption. Structural steel and roof maintain existing surface treatment.
+Rust level of wall cover and ground service iron parts is independently selected based on building seed and component ID, from light rust to heavy rust, same group parts share rust history. Shader adjusts corrosion coverage rate, retaining continuous rust spots, rain stains, and dirt. Reload remains unchanged, no configuration RNG consumption. The entrance doors carry a fixed light corrosion (`DOOR_CORROSION`) so their plates stay readable. Other structural steel and the roof keep the seeded finish.
 
 Ground attachments avoid physical structures and service groups, only allowing wall-mounted parts to enter the belonging wall's collision skin. Entrance pavement includes threshold, horizontal drainage groove, expansion joint, and damaged edge, visual top surface not exceeding 4 cm above ground, no added walking obstacles. Native decoration and pavement share three material batches, roof configuration remains unchanged.
 

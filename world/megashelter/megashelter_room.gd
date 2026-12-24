@@ -11,6 +11,9 @@ var _furnishings: Node3D
 var _materials: Dictionary = {}
 const DUCT := 1.1 ## From the north edge to the middle of the ceiling duct.
 const SURFACE = preload("res://world/megashelter/megashelter_surface.gdshader")
+## The reception's doors stand on the same sides as the entrance outside.
+const LARGE_DOOR_X := 0.95
+const PEDESTRIAN_DOOR_X := -2.45
 const FINISH = preload("res://world/megashelter/interior_finish.gdshader")
 const FITTINGS = preload("res://world/megashelter/megashelter_interior_kit.gd")
 
@@ -125,17 +128,17 @@ func _build() -> void:
 	if function_id == "reception":
 		var spawn := Marker3D.new()
 		spawn.name = "Spawn"
-		spawn.position = Vector3(-0.95, 0.08, half.y - 2.05)
+		spawn.position = Vector3(LARGE_DOOR_X, 0.08, half.y - 2.05)
 		get_node("Walkway").add_child(spawn)
 		var exit := Marker3D.new()
 		exit.name = "Exit"
-		exit.position = Vector3(-0.95, 0, half.y - 0.82)
+		exit.position = Vector3(LARGE_DOOR_X, 0, half.y - 0.82)
 		exit.rotation.y = PI
 		exit.set_meta("opening", Vector2(3.7, 3.03))
 		get_node("Walkway").add_child(exit)
 		var pedestrian := Marker3D.new()
 		pedestrian.name = "PedestrianExit"
-		pedestrian.position = Vector3(2.45, 0, half.y - 0.82)
+		pedestrian.position = Vector3(PEDESTRIAN_DOOR_X, 0, half.y - 0.82)
 		pedestrian.rotation.y = PI
 		pedestrian.set_meta("opening", Vector2(0.94, 2.2))
 		get_node("Walkway").add_child(pedestrian)
@@ -496,8 +499,8 @@ func _entrance_doors() -> void:
 	var assembly := Node3D.new()
 	assembly.name = "EntranceDoors"
 	_room_visuals.add_child(assembly)
-	_model(assembly, "LargeDoor", Transform3D(Basis(Vector3.UP, PI), Vector3(-0.95, 0, footprint.y*0.5-0.35)), FITTINGS.large_door())
-	_model(assembly, "PedestrianDoor", Transform3D(Basis(Vector3.UP, PI), Vector3(2.45, 0, footprint.y*0.5-0.35)), FITTINGS.pedestrian_door())
+	_model(assembly, "LargeDoor", Transform3D(Basis(Vector3.UP, PI), Vector3(LARGE_DOOR_X, 0, footprint.y*0.5-0.35)), FITTINGS.large_door())
+	_model(assembly, "PedestrianDoor", Transform3D(Basis(Vector3.UP, PI), Vector3(PEDESTRIAN_DOOR_X, 0, footprint.y*0.5-0.35)), FITTINGS.pedestrian_door())
 
 func add_stair_access(pose: Transform3D) -> Transform3D:
 	# The wall behind the closed door remains solid across the instance boundary.
