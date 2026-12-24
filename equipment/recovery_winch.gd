@@ -8,6 +8,7 @@ const RATE := 0.5
 const POWER := 0.8
 const MAX_FORCE := 24000.0
 const HOLD := 0.3
+const STIFFNESS := 32000.0
 const BREAKOUT := 2.5
 const DIG_TIME := 1.35
 
@@ -17,7 +18,10 @@ var anchor: CollisionShape3D
 var carrier: CharacterBody3D
 var length := 0.0
 var tension := 0.0
-var _hold_time := -1.0
+## Set by the player each tick E is held at the winch; the motor consumes it.
+var _operator: Node3D
+## The vehicle whose brake the running motor holds off, null while stopped.
+var _hauled: Chassis
 var _notice := ""
 var _notice_until := 0
 
@@ -33,11 +37,22 @@ func can_pickup(player: Node3D) -> bool:
 func linked() -> bool:
 	return is_instance_valid(anchor) and anchor.is_inside_tree()
 
+func reeling() -> bool:
+	return is_instance_valid(_hauled)
+
+func reel_in(player: Node3D) -> void:
+	if linked(): _operator = player
+
+func _stop_motor() -> void:
+	if reeling(): _hauled.set_handbrake(true)
+	_hauled = null
+	tension = 0.0
+
 func release(reason := "") -> void:
+	_stop_motor()
+	_operator = null
 	anchor = null
 	carrier = null
-	_hold_time = -1.0
-	tension = 0.0
 	length = 0.0
 	$Line.hide()
 	$Strap.hide()
@@ -65,9 +80,7 @@ func _message(text: String) -> void:
 
 func driver_hint() -> String:
 	if not _notice.is_empty() and Time.get_ticks_msec() < _notice_until: return _notice
-	if linked():
-		return "%s   %.1f m   %.1f kN" % [
-			"STUCK" if rv.recovery.bogged else "WINCH", length, tension / 1000.0]
+	if linked(): return ("STUCK    " if rv.recovery.bogged else "") + "Winch attached    Reel in or retract at the winch"
 	if rv.recovery.bogged: return "STUCK    Set brake and leave seat    Take hook from a mounted winch"
 	if rv.recovery.dug > 0.3: return "Wheels digging in    Ease off the throttle"
 	return ""
@@ -77,26 +90,14 @@ func foot_hint(target: Node) -> String:
 	if target == self:
 		if not can_operate(): return "Winch offline    Mount on RV and enable it"
 		if rv.winch != null and rv.winch != self and rv.winch.busy(): return "Retract the other winch first"
-		return ""
+		return _readout() if linked() else ""
 	if is_instance_valid(carrier): return "Hook a standing tree    %.1f / %.0f m    Return to winch to cancel" % [global_position.distance_to(carrier.global_position), REACH]
-	if linked(): return "Winch attached    Return to the driver seat"
+	if linked(): return _readout() if reeling() else "Winch attached    Return to the winch"
 	return ""
 
-# Called only by the occupied seat. The press used to sit down never starts the motor.
-func driver_input(event: InputEvent, seat: Node) -> bool:
-	if not linked(): return false
-	if event.is_action_pressed("place_equipment"):
-		release("Winch released")
-		return true
-	if event.is_action_pressed("interact"):
-		_hold_time = 0.0
-		return true
-	if event.is_action_released("interact") and _hold_time >= 0:
-		var tap := _hold_time < HOLD
-		_hold_time = -1.0
-		if tap: seat.exit_seat()
-		return true
-	return false
+func _readout() -> String:
+	return "%s   %.1f m   %.1f kN" % [
+		"STUCK" if rv.recovery.bogged else "WINCH", length, tension / 1000.0]
 
 static func target_shape(body: Object, index: int) -> CollisionShape3D:
 	if not body is StaticBody3D or index < 0: return null
@@ -159,6 +160,8 @@ func _find_anchor() -> CollisionShape3D:
 	return null
 
 func run_motor(delta: float) -> void:
+	var operated := is_instance_valid(_operator)
+	_operator = null
 	tension = 0.0
 	if is_instance_valid(carrier):
 		var end := carrier.global_position + Vector3.UP * 1.05
@@ -173,15 +176,21 @@ func run_motor(delta: float) -> void:
 		else:
 			var end := _point(anchor)
 			_draw_line(end)
-			_pull(delta, end - global_position)
+			_pull(delta, end - global_position, operated)
 	elif $Line.visible: release()
 
-func _pull(delta: float, offset: Vector3) -> void:
-	if not rv.is_player_driving or rv.driver_controls_locked() or not Input.is_action_pressed("interact"):
-		_hold_time = -1.0
-	if _hold_time < 0: return
-	_hold_time += delta
-	if _hold_time < HOLD or rv.handbrake or rv.drive_blocked() or rv.freeze: return
+func _pull(delta: float, offset: Vector3, operated: bool) -> void:
+	if operated and rv.drive_blocked():
+		_message("Secure the rear ramp first")
+		operated = false
+	if not operated or rv.freeze:
+		_stop_motor()
+		return
+	if not reeling():
+		# Take up slack left by driving; keep the stretch of a paused pull.
+		length = clampf(length, offset.length() - MAX_FORCE / STIFFNESS, offset.length())
+		_hauled = rv
+		rv.set_handbrake(false)
 	if not consume_rv_power(POWER * delta):
 		release("Winch battery empty")
 		return
@@ -190,7 +199,7 @@ func _pull(delta: float, offset: Vector3) -> void:
 	if stretch <= 0: return
 	var axis := offset.normalized()
 	var speed := ClimbMath.point_velocity(rv, global_position).dot(axis)
-	tension = clampf(stretch * 32000.0 - speed * 16500.0, 0.0, MAX_FORCE)
+	tension = clampf(stretch * STIFFNESS - speed * 16500.0, 0.0, MAX_FORCE)
 	rv.apply_force(axis * tension, global_position - rv.global_position)
 
 func _draw_line(end: Vector3) -> void:

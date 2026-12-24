@@ -159,7 +159,7 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	if open:
-		controls.note("Park with the handbrake on and right-click the Survey Tablet. Click a peak. Use left/right to select a digit and up/down to tune. Press Enter at LOCK. Click a log row to recall. B selects Bearing. Drive across the bearing, park and log again. Drag the dial to aim. Press S to scan terrain. C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the seat and hold E to pull.")
+		controls.note("Park with the handbrake on and right-click the Survey Tablet. Click a peak. Use left/right to select a digit and up/down to tune. Press Enter at LOCK. Click a log row to recall. B selects Bearing. Drive across the bearing, park and log again. Drag the dial to aim. Press S to scan terrain. C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the winch, stand beside it and hold E to pull. Tap E there to retract.")
 		var instances := PoiInstanceManager.new()
 		instances.name = "PoiInstances"
 		add_child(instances)

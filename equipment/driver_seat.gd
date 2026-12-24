@@ -98,12 +98,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		seat_camera.rotation.x = clamp(seat_camera.rotation.x, deg_to_rad(-80), deg_to_rad(80))
 		seat_camera.rotation.y = clamp(seat_camera.rotation.y, deg_to_rad(-120), deg_to_rad(120))
 
-	if event.is_action("interact") or event.is_action("place_equipment"):
-		var vehicle := get_connected_rv() as Chassis
-		if vehicle and vehicle.winch and vehicle.winch.driver_input(event, self):
-			get_viewport().set_input_as_handled()
-			return
-
 	# Only fresh presses can trigger a drive action; skip the RV lookup otherwise.
 	if event.is_pressed() and not event.is_echo():
 		var rv := get_connected_rv()

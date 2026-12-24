@@ -24,6 +24,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
+| 在絞盤旁收線 | 在 [Open 試玩場](../../tests/playgrounds/grid_streaming_playground.tscn)選 Winch 書籤，依[步驟](world-generation-overhaul.md#第-45-階段驗收)陷車後救車。確認站在側面跟著車走順不順、按住 E 會不會只是乾等、陷車地點有沒有安全的站位、放手後車停得穩不穩。覺得乾等或站位不足時，再考慮加回車內收線 |
 | 十分鐘 demo | 在 [demo 試玩場](../../tests/playgrounds/dispatch_demo_playground.tscn)從在線中繼站外的列印台醒來，玩到修好下一座站、交貨、再次列印。看全程是否在 10 分鐘內、是否自己找得到通往地堡的樓梯與要交的 Duct Tape、Raker 追逐是否逃得掉、落彈下的車程是否緊張但開得到、倒樹是否讓人自然下車（離開路面約 45 公尺就繞得過去），以及巨人抓人是否像自己沒跑掉。Esc → Playground 有各步驟的時間 |
 | 一天 20 分鐘 | `WorldClock.day_length_minutes` 從 30 改成 20。在正式世界玩過一整個晝夜，確認夜晚長度、黃昏的 Crawler、白影與黑影出現的頻率、天氣變化的速度都不會太趕 |
 | 操作音效與短配樂 | 已透過 Godot 混音錄音試聽。用實際耳機和喇叭在[音效試玩場](../../tests/playgrounds/rv_audio_playground.tscn)的 `Supplies` 比較換物、進食、包紮、落地和心跳，從 Esc → Playground 觸發短配樂。切到 `Driver seat`，大雨時拉高轉速，聽左、右兩側的遠方預警。實際遊玩時確認車庫門、維修中斷和地堡回音。見[聲音與混音說明](../../assets/audio/README.md)。 |

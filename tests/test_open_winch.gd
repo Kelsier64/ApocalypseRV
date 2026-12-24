@@ -48,6 +48,35 @@ func _aim(player: CharacterBody3D, point: Vector3, offset: Vector3) -> void:
 	player.camera.look_at(point)
 	player.interaction.force_raycast_update()
 
+## Stand on the ground beside a winch, clear of the vehicle's path.
+func _stand(player: CharacterBody3D, winch: RecoveryWinch, offset: Vector3) -> void:
+	var at := winch.global_position + offset
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.0, at + Vector3.DOWN * 3.0, 1, [player.get_rid(), winch.rv.get_rid()])
+	var ground := player.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not ground.is_empty(), "Ground beside the winch")
+	if ground.is_empty(): return
+	player.global_position = ground.position + Vector3.UP * 0.05
+	player.velocity = Vector3.ZERO
+	player.camera.look_at(winch.global_position)
+
+func _approach(player: CharacterBody3D, winch: RecoveryWinch, offset: Vector3) -> void:
+	# A teleport reads as a very fast kinematic move, so do not let it touch the RV.
+	var layer := player.collision_layer
+	player.collision_layer = 0
+	await physics_frame
+	_stand(player, winch, offset)
+	for i in 3: await physics_frame
+	player.collision_layer = layer
+	await _reel(player, winch, offset, 0.2)
+	player.interaction.force_raycast_update()
+	check(player.interaction.get_collider() == winch, "Can target the winch from beside the bumper")
+
+## Walk along with the moving bumper, as the operator would.
+func _reel(player: CharacterBody3D, winch: RecoveryWinch, offset: Vector3, seconds: float) -> void:
+	for i in ceili(seconds * Engine.physics_ticks_per_second):
+		_stand(player, winch, offset)
+		await physics_frame
+
 func _rescue(stage: Node3D) -> void:
 	var rv: Chassis = stage.rv
 	var winch := rv.winch
@@ -76,6 +105,7 @@ func _rescue(stage: Node3D) -> void:
 	check(player.seated_in == null, "Exit driver's seat")
 	check(player.interaction._recovery_message.is_empty(), "Exit E does not also use the cab speaker")
 	var aisle := player.global_position
+	var rv_aisle := rv.to_local(aisle)
 	await _aim(player, winch.global_position, Vector3.FORWARD * 1.8)
 	check(player.interaction.get_collider() == winch, "Can target bumper winch")
 	await _tap("interact")
@@ -91,41 +121,54 @@ func _rescue(stage: Node3D) -> void:
 	player.camera.rotation = Vector3.ZERO
 	await _seconds(0.2)
 	seat.interact_hold(player)
+	check(player.seated_in == seat, "Sit down with the line hooked")
 	await _key("interact", true)
+	check(player.seated_in == null and winch.linked(), "E in the seat only stands up")
 	await _seconds(0.5)
 	await _key("interact", false)
-	check(rv.is_player_driving and winch.length == original, "Handbrake interlock and long E stays seated")
-	await _tap("interact")
-	check(player.seated_in == null and winch.linked(), "Tap E leaves seat while line remains hooked")
-	seat.interact_hold(player)
+	check(winch.length == original and rv.handbrake, "The seat does not run the motor")
+	# Leave first gear in: the pull must not fight the driveline.
 	rv.set_engine_running(false)
-	rv.set_gear(0)
-	rv.set_handbrake(false)
+	rv.set_gear(1)
 	var power := rv.current_power
+	var beside := -rv.global_basis.x * 1.5 - rv.global_basis.z * 0.6
+	await _approach(player, winch, beside)
 	await _key("interact", true)
-	await _seconds(2.0)
+	await _reel(player, winch, beside, 2.0)
+	check(winch.reeling() and not rv.handbrake, "Holding E on foot runs the motor and frees the brake")
 	check(winch.tension > 0 and winch.tension <= RecoveryWinch.MAX_FORCE and rv.current_power < power, "Bounded electric pull with engine off")
 	await _key("interact", false)
+	await _seconds(0.1)
 	var paused := winch.length
+	var held := rv.global_position
 	await _seconds(0.5)
 	check(paused < original and winch.length == paused and winch.linked() and winch.tension == 0, "Letting go stops motor without disconnecting")
-	await _key("interact", true)
-	await _seconds(6.2)
-	print("WINCH pull_m=", stuck.distance_to(rv.global_position), " battery_used=", power-rv.current_power, " left_m=", winch.length)
-	check(not rv.recovery.bogged and stuck.distance_to(rv.global_position) > RecoveryWinch.BREAKOUT, "Winch alone frees the RV")
+	check(rv.handbrake and held.distance_to(rv.global_position) < 0.1, "Letting go sets the brake")
 	rv.set_engine_running(true)
-	rv.set_gear(1)
-	Input.action_press("move_forward", 0.5)
-	Input.action_press("move_left")
-	await _seconds(0.45)
-	check(rv.throttle_input > 0 and rv.steering > 0 and winch.linked() and rv.is_player_driving, "Can assist with steering and throttle")
-	Input.action_release("move_left")
+	await _approach(player, winch, beside)
+	await _key("interact", true)
+	await _reel(player, winch, beside, 6.2)
+	print("WINCH pull_m=", stuck.distance_to(rv.global_position), " battery_used=", power-rv.current_power, " left_m=", winch.length)
+	check(not rv.recovery.bogged and stuck.distance_to(rv.global_position) > RecoveryWinch.BREAKOUT, "Winch alone frees the RV in gear")
+	player.global_position = winch.global_position + beside * 4.0
+	await _seconds(0.2)
+	check(not winch.reeling() and rv.handbrake and winch.linked(), "Walking away stops the motor and sets the brake")
 	await _key("interact", false)
-	await _tap("place_equipment")
+	await _approach(player, winch, beside)
+	await _tap("interact")
+	await _seconds(0.1)
+	check(not winch.busy(), "Tap E at the winch retracts the hook")
+	player.global_position = rv.to_global(rv_aisle)
+	player.velocity = Vector3.ZERO
+	await _seconds(0.2)
+	seat.interact_hold(player)
+	rv.set_handbrake(false)
+	Input.action_press("move_forward", 0.6)
 	var restart := rv.global_position
-	await _seconds(1.1)
+	await _seconds(3.0)
 	Input.action_release("move_forward")
-	check(not winch.linked() and restart.distance_to(rv.global_position) > 0.4, "Unhook and drive on")
+	print("WINCH drive_on_m=", restart.distance_to(rv.global_position))
+	check(not winch.linked() and restart.distance_to(rv.global_position) > 0.4, "Retract and drive on")
 	rv.set_handbrake(true)
 	await _seconds(1.0)
 	await _tap("interact")
@@ -254,19 +297,18 @@ func _relocate(stage: Node3D) -> void:
 	rear.attach(shape)
 	spare.take(player)
 	check(rear.linked() and not rear.can_pickup(player) and not spare.busy() and rv.winch == rear, "Only one deployed cable per vehicle")
-	player.global_position = rv.to_global(Vector3(0.25, rv.get_node("Audio").CABIN.position.y + 0.1, 1.65))
-	player.velocity = Vector3.ZERO
-	rv.get_node("DriverSeat").interact_hold(player)
 	rv.set_gear(0)
-	rv.set_handbrake(false)
 	var start := rv.global_position
 	var back := rv.global_basis.z
+	var beside := rv.global_basis.x * 1.5 + rv.global_basis.z * 0.6
+	await _approach(player, rear, beside)
 	await _key("interact", true)
-	await _seconds(2.5)
+	await _reel(player, rear, beside, 2.5)
 	await _key("interact", false)
 	print("WINCH rear_pull_m=", back.dot(rv.global_position - start))
-	check(back.dot(rv.global_position - start) > 0.3 and rear.linked() and not spare.busy(), "Seat pulls backward using the selected rear cable")
-	rv.set_handbrake(true)
+	check(back.dot(rv.global_position - start) > 0.3 and rear.linked() and not spare.busy(), "Pulls backward using the selected rear cable")
+	await _seconds(0.1)
+	check(rv.handbrake, "Rear pull sets the brake when released")
 	rear._support_removed()
 	await _seconds(0.15)
 	check(not rear.is_fixed and not rear.busy() and not rear.can_operate() and rv.winch == spare, "Lost support drops item, clears cable and transfers control")

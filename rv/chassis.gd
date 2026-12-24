@@ -610,7 +610,9 @@ func _physics_process(delta: float) -> void:
 		var applied: Vector2 = _player_driver.hallucinated_driving_input(turn, throttle if braking_input == 0.0 else 0.0)
 		turn = applied.x
 		throttle = applied.y
-	var drive_engaged := gear != 0 and not handbrake and not drive_blocked() and rollover_state() == Rollover.UPRIGHT
+	# A running winch opens the driveline so a gear left in does not brake the pull.
+	var hauling := winch != null and winch.reeling()
+	var drive_engaged := gear != 0 and not hauling and not handbrake and not drive_blocked() and rollover_state() == Rollover.UPRIGHT
 	var pedal := clampf(throttle, 0.0, 1.0) if braking_input == 0.0 else 0.0
 	var target_throttle := pedal if drive_engaged else 0.0
 	var throttle_response := throttle_apply_seconds if target_throttle > throttle_input else throttle_release_seconds
