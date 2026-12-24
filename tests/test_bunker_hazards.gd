@@ -207,10 +207,11 @@ func _flooding() -> void:
 			ticks += 1
 		_check(absf(float(ticks) / Engine.physics_ticks_per_second - deep.SETTINGS.drown_seconds) < 0.1, "The player drowns after the authored delay")
 		_check(deep.submerged(deep.to_local(player.camera.global_position)), "The view has gone under by then")
+		_check(player.drowning._choke.playing, "The player chokes while sinking")
 		var revived := await WAIT.until(self, func(): return not player.is_player_dead, 20000)
 		_check(revived, "A death without a print bed still revives")
 		for i in 30: await physics_frame
-		_check(not deep.over_pit(deep.to_local(player.global_position)) and player.is_on_floor() and not player.drowning.active and not player.is_player_dead,
+		_check(not deep.over_pit(deep.to_local(player.global_position)) and player.is_on_floor() and not player.drowning.active and not player.is_player_dead and not player.drowning._choke.playing,
 			"Revival stands beside the pit, not in it")
 		var corpses := inside.entities.get_children().filter(func(actor): return actor is CorpseProp)
 		_check(corpses.size() == 1, "The drowned body stays behind")

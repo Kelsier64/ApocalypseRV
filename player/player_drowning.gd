@@ -5,11 +5,15 @@ extends CanvasLayer
 const SETTINGS = BunkerHazard.SETTINGS
 const SPLASH := preload("res://assets/audio/events/player/step_water.tres")
 const SPLASH_GAIN_DB := 11.0
+## Choking on the water, heard from inside the head and so past the muffle.
+const CHOKES := [preload("res://assets/audio/bunker_hazards/drown_a.wav"), preload("res://assets/audio/bunker_hazards/drown_b.wav")]
+const CHOKE_DB := -5.0
 const DRAG := 14.0
 const MURK := Color(0.032, 0.046, 0.034, 0.74)
 var active := false
 var elapsed := 0.0
 var _murk := ColorRect.new()
+var _choke := AudioStreamPlayer.new()
 @onready var player: CharacterBody3D = get_parent()
 
 
@@ -21,6 +25,9 @@ func _ready() -> void:
 	add_child(_murk)
 	_murk.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_murk.hide()
+	_choke.bus = &"Self"
+	_choke.volume_db = CHOKE_DB
+	add_child(_choke)
 
 
 ## Returns true while the water owns the body's movement.
@@ -64,6 +71,10 @@ func _process(_delta: float) -> void:
 		player.injury_effects.set_consciousness_muffle(1.0)
 	elif _murk.visible and not player.is_player_dead:
 		player.injury_effects.set_consciousness_muffle(0.0)
+	if under and not _murk.visible:
+		_choke.stream = CHOKES.pick_random()
+		_choke.play()
+	elif not under: _choke.stop()
 	_murk.visible = under
 
 

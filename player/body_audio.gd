@@ -47,7 +47,7 @@ func _take(clips: Array, previous: AudioStream) -> AudioStream:
 
 
 func _listening() -> bool:
-	if not is_instance_valid(actor) or actor.is_player_dead or actor.sleep.active(): return false
+	if not is_instance_valid(actor) or actor.is_player_dead or actor.drowning.active or actor.sleep.active(): return false
 	var view: Camera3D = actor.seated_in.seat_camera if is_instance_valid(actor.seated_in) else actor.camera
 	return is_instance_valid(view) and view == sfx.listener_camera()
 
