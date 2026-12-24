@@ -105,12 +105,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** None. The results were the same before and after the December 2026 motion rework.
 - **Unknown.** Whether the replay expectations are out of date or the smash misses the shell.
 
-## General Monster Navigation Is Cut Along Some Tile Borders
+## Tile Borders Still Part Beside One-Sided Obstacles
 
-- **Symptom.** On the ordinary navigation map, walkable ground on both sides of a tile border is often not connected across it, so outdoor monsters other than the Slender Speaker take long detours or stop at the border.
-- **Reproduction.** World seed 42, 25 loaded tiles, commit 09013140. Sampling every border at 2 m and asking for a path between points 0.7 m to either side: 179 of 2547 crossings were cut or detoured by over 5 m around (722, 818), 401 of 2440 around (-2511, -99), 440 of 2630 around (641, -3113) and none of 2364 around (750, 90).
-- **Attempts.** `GiantNavigationSeams.align` fixes the same fault on the giant map. Applying it to the ordinary map is untried.
-- **Unknown.** How often this holds up a real chase. Whether the height mismatch or the different polygon division dominates at the 0.25 m voxel size.
+- **Symptom.** Where an obstacle stands on one side of a tile border only, the two tiles divide it differently and one shared edge does not join. The Slender Speaker's map is affected most, because its shared edges reach 17.6 m; other monsters' edges reach 4 m.
+- **Reproduction.** Sampling every border at 2 m around 13 places (seeds 42, 1234 and 7; 25 loaded tiles each) and asking for a path between points 0.7 m to either side: 538 of 33811 giant crossings detour by over 5 m, the longest by about 38 m, for example 97 of 2495 around (1045, 1163) with seed 1234. On the ordinary map 14 of 34553 do, the longest route being 18.4 m at (300, -196) with seed 1234. Eleven of those are openings of 2 to 4 m between staggered obstacles; the other three are hillsides where the polygon surface lies far from the terrain.
+- **Attempts.** Limiting giant edges to 4.4 m (`NavigationSeams.GIANT_LARGEST` = 4) left 2 of 10350 at the four seed 42 places first measured, but made its oblique routes about 2% longer on average. It was not adopted, to keep the giant's pursuit unchanged.
+- **Unknown.** Whether this ever holds up a giant's chase.
 
 ## Bunker Hazard Bypasses Are Sometimes Blocked
 

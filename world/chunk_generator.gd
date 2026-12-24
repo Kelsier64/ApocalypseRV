@@ -654,11 +654,12 @@ func _append_box_faces(source: NavigationMeshSourceGeometryData3D, size: Vector3
 
 func _navigation_baked(nav: NavigationMesh) -> void:
 	if _rebake_overlap(nav, _navigation_source, _navigation_baked): return
+	NavigationSeams.align(nav, grid)
 	_queue_navigation_publication(navigation, nav, false)
 
 func _giant_navigation_baked(nav: NavigationMesh) -> void:
 	if _rebake_overlap(nav, _navigation_source, _giant_navigation_baked): return
-	GiantNavigationSeams.align(nav, grid)
+	NavigationSeams.align(nav, grid, NavigationSeams.GIANT_LARGEST)
 	_queue_navigation_publication(giant_navigation, nav, true)
 
 ## Adds or drops the tile's trunkless giant ground. Returns true if it started a bake.
@@ -702,7 +703,7 @@ func _charge_navigation_baked(nav: NavigationMesh, source: NavigationMeshSourceG
 	charge_navigation_baking = false
 	_charge_bake.queue_free()
 	if not _charge_wanted or build != _charge_source: return
-	GiantNavigationSeams.align(nav, grid)
+	NavigationSeams.align(nav, grid, NavigationSeams.GIANT_LARGEST)
 	if charge_navigation != null: charge_navigation.queue_free()
 	# A fresh region that already holds its mesh needs no upload handshake.
 	charge_navigation = NavigationRegion3D.new()

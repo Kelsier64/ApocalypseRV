@@ -1,6 +1,7 @@
 extends SceneTree
 const Streamer := preload("res://tests/support/grid_streamer.gd")
 const Wait := preload("res://tests/support/test_wait.gd")
+const Seams := preload("res://tests/support/navigation_seams_probe.gd")
 const GiantRoute := preload("res://enemies/slender_speaker/slender_speaker_route.gd")
 var failed := false
 
@@ -70,7 +71,8 @@ func run() -> void:
 					goal.y = generator.field.height_at(goal.x, goal.z)
 					var path := NavigationServer3D.map_get_path(map, origin, goal, true)
 					check(not path.is_empty() and path[-1].distance_to(goal) < 2.0, "Navigation reaches %s empty=%s giant=%s" % [step, empty, map == generator.giant_navigation_map])
-			_check_giant_seams(generator)
+			var seams := Seams.measure(generator, generator.giant_navigation_map)
+			check(seams.crossings > 0 and seams.cut <= seams.crossings * 0.05, "Giant navigation connects along tile borders (%s)" % seams)
 			if not empty:
 				# The original triangle collider missed both points in a stationary world.
 				var space := world.get_world_3d().direct_space_state
@@ -85,33 +87,6 @@ func run() -> void:
 		await process_frame
 	if not failed: print("PASS: signed grid, dual navigation, fog encounter and release")
 	quit(1 if failed else 0)
-
-## Ground walkable on both sides of a tile border must also connect across it.
-func _check_giant_seams(generator: Streamer) -> void:
-	var map := generator.giant_navigation_map
-	var side := generator.profile.chunk_length
-	var crossings := 0
-	var cut := 0
-	for entry in generator.active_chunks:
-		for step: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
-			if not generator.active_chunks.any(func(other): return other.key == entry.key + step): continue
-			var rect: Rect2 = entry.bounds
-			for along in range(4, int(side) - 3, 2):
-				var border := Vector3(rect.end.x, 0, rect.position.y + along) if step.x else Vector3(rect.position.x + along, 0, rect.position.y)
-				var across := Vector3.RIGHT if step.x else Vector3.FORWARD
-				var ends: Array[Vector3] = []
-				for offset: float in [-0.7, 0.7]:
-					var point := border + across * offset
-					point.y = generator.field.height_at(point.x, point.z)
-					var surface := GiantRoute.surface(map, point)
-					if (surface - point).slide(Vector3.UP).length() < 0.05: ends.append(surface)
-				if ends.size() < 2: continue
-				crossings += 1
-				var path := NavigationServer3D.map_get_path(map, ends[0], ends[1], true)
-				var length := 0.0
-				for i in range(1, path.size()): length += (path[i] - path[i - 1]).slide(Vector3.UP).length()
-				if path.is_empty() or path[-1].distance_to(ends[1]) > 0.5 or length > 5.0: cut += 1
-	check(crossings > 0 and cut <= crossings * 0.05, "Giant navigation connects along tile borders (%d of %d cut)" % [cut, crossings])
 
 func encounter(generator: Streamer, anchor: Node3D) -> void:
 	generator.fog = true

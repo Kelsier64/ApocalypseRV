@@ -2,6 +2,7 @@ extends SceneTree
 ## Real streamed height maps, structural collision and both navigation maps.
 const Preview = preload("res://tests/playgrounds/grid_streaming_playground.tscn")
 const Wait = preload("res://tests/support/test_wait.gd")
+const Seams = preload("res://tests/support/navigation_seams_probe.gd")
 var failures: Array[String] = []
 
 func _init() -> void:
@@ -21,6 +22,9 @@ func run() -> void:
 		if ready:
 			await physics_frame
 			await _inspect(stage, tag)
+			# Only an obstacle on one side of a border may still part its edges.
+			var seams := Seams.measure(stage.stream, stage.get_world_3d().navigation_map)
+			check(seams.crossings > 0 and seams.cut <= seams.crossings * 0.005, "%s navigation connects along tile borders %s" % [tag, seams])
 		stage.queue_free()
 		for i in 5: await process_frame
 	for message in failures: push_error("FAIL: " + message)

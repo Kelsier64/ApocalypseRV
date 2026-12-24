@@ -1,6 +1,6 @@
 extends RefCounted
-class_name GiantNavigationSeams
-## Makes the border of one tile's giant navigation identical to its neighbour's.
+class_name NavigationSeams
+## Makes the border of one tile's navigation identical to its neighbour's.
 ## Navigation maps join tiles only where both sides own the very same edge, but
 ## Recast divides each side of a border between polygons at different places,
 ## which left walkable ground cut along tile borders.
@@ -9,11 +9,14 @@ class_name GiantNavigationSeams
 ## terrain alone, so both tiles choose the same edges. They are wide where they
 ## can be: a route may only cross inside the one edge that its search picked.
 
-## Voxels in the smallest shared edge, 1.1 m at the giant voxel size.
+## Voxels in the smallest shared edge, 1 m on the ordinary map and 1.1 m on the giant one.
 const STEP := 4
-## Edges double in length up to this many steps, 17.6 m. Shorter ones bend
-## routes along borders; longer ones part where only one side is obstructed.
-const LARGEST := 16
+## Edges double in length up to this many steps. Shorter ones bend routes along
+## borders; longer ones part where only one side is obstructed, and the detour
+## then grows with the edge. Ordinary ground is denser with obstacles at its
+## smaller agent radius, so its edges stay within 4 m; giant ones reach 17.6 m.
+const LARGEST := 4
+const GIANT_LARGEST := 16
 ## An edge is halved while the terrain below it leaves its line by more.
 const TERRAIN_ERROR := 2.5
 ## A border vertex this close to the terrain stands on it, not on a deck or roof.
@@ -22,11 +25,18 @@ const GROUND_TOLERANCE := 1.0
 const HEIGHT_STEP := 0.5
 ## Vertices between two polygons step back this far, behind the shared edges.
 const INSET := 0.1
-## The map merges vertices by truncating to a tenth of a voxel. Keep the shared
-## ones in the middle of that cell instead of on its rounding boundary.
-const MERGE_CENTRE := 0.05
+## Vertices of the tile's interior nearer than this make room for them in order,
+## or the step back would pass them and turn their polygons over.
+const SQUEEZE := 0.4
+## Vertices on a border lie on it to within float rounding. Detail ones inside
+## the tile can come within a tenth of a metre and must not count, in voxels.
+const ON_BORDER := 0.05
+## Maps merge vertices by truncating to a fraction of a voxel, 0.025 on the
+## ordinary map and 0.1 on the giant ones. Keep the shared vertices inside that
+## cell on either: half the finer one is clear of both rounding boundaries.
+const MERGE_CENTRE := 0.0125
 
-static func align(nav: NavigationMesh, grid: TerrainGrid) -> void:
+static func align(nav: NavigationMesh, grid: TerrainGrid, largest := LARGEST) -> void:
 	var cell := nav.cell_size
 	var box := nav.filter_baking_aabb
 	var border := nav.border_size
@@ -37,12 +47,24 @@ static func align(nav: NavigationMesh, grid: TerrainGrid) -> void:
 	var grounded := PackedByteArray()
 	sides.resize(vertices.size())
 	grounded.resize(vertices.size())
+	var near := cell * ON_BORDER
+	var inner := Rect2(planes[0] + SQUEEZE, planes[2] + SQUEEZE, planes[1] - planes[0] - SQUEEZE * 2.0, planes[3] - planes[2] - SQUEEZE * 2.0)
 	for index in vertices.size():
 		var at := vertices[index]
+		# Nearly every vertex lies inside the tile, away from all four borders.
+		if inner.has_point(Vector2(at.x, at.z)): continue
 		var mask := 0
 		for side in 4:
-			if absf((at.x if side < 2 else at.z) - planes[side]) < cell * 0.5: mask |= 1 << side
-		if mask == 0: continue
+			if absf((at.x if side < 2 else at.z) - planes[side]) < near: mask |= 1 << side
+		if mask == 0:
+			for side in 4:
+				var gap := absf((at.x if side < 2 else at.z) - planes[side])
+				if gap >= SQUEEZE: continue
+				var step := INSET * (1.0 - gap / SQUEEZE) * (1.0 if side == 0 or side == 2 else -1.0)
+				if side < 2: at.x += step
+				else: at.z += step
+			vertices[index] = at
+			continue
 		# Only the coordinate across the border is shared by every vertex on it.
 		var x := _shared(at.x, cell) if mask & 3 else at.x
 		var z := _shared(at.z, cell) if mask & 12 else at.z
@@ -58,7 +80,13 @@ static func align(nav: NavigationMesh, grid: TerrainGrid) -> void:
 	for index in nav.get_polygon_count():
 		var face := nav.get_polygon(index)
 		var flat := 15
-		for vertex in face: flat &= sides[vertex]
+		var touched := 0
+		for vertex in face:
+			flat &= sides[vertex]
+			touched |= sides[vertex]
+		if touched == 0:
+			polygons.append(face)
+			continue
 		# Detail slivers along a border have no area and would own its edges twice.
 		if flat != 0: continue
 		for corner in face.size():
@@ -80,7 +108,7 @@ static func align(nav: NavigationMesh, grid: TerrainGrid) -> void:
 			for vertex in [start, chain[-1]]:
 				if side < 2: vertices[vertex].z = _shared(vertices[vertex].z, cell)
 				else: vertices[vertex].x = _shared(vertices[vertex].x, cell)
-			var shared := _shared_points(side, chain, vertices, grounded, nav, grid)
+			var shared := _shared_points(side, chain, vertices, grounded, nav, grid, largest)
 			var first := vertices.size()
 			vertices.append_array(shared)
 			var line := PackedInt32Array(range(first, vertices.size()))
@@ -135,24 +163,22 @@ static func _outline(face: PackedInt32Array, lines: Dictionary) -> PackedInt32Ar
 	return outline
 
 ## The shared vertices strictly between both ends of one stretch, in its order.
-static func _shared_points(side: int, chain: PackedInt32Array, vertices: PackedVector3Array, grounded: PackedByteArray, nav: NavigationMesh, grid: TerrainGrid) -> PackedVector3Array:
+static func _shared_points(side: int, chain: PackedInt32Array, vertices: PackedVector3Array, grounded: PackedByteArray, nav: NavigationMesh, grid: TerrainGrid, largest: int) -> PackedVector3Array:
 	var spacing := nav.cell_size * STEP
 	var from := _along(side, vertices[chain[0]])
 	var to := _along(side, vertices[chain[-1]])
 	var tolerance := nav.cell_size * 0.5
 	var low := ceili((minf(from, to) - tolerance) / spacing)
 	var high := floori((maxf(from, to) + tolerance) / spacing)
-	var on_ground := true
-	for vertex in chain: on_ground = on_ground and grounded[vertex] == 1
 	var heights := {}
 	var height := func(step: int) -> float:
-		if not heights.has(step): heights[step] = _height(side, step * spacing, chain, vertices, grid if on_ground else null)
+		if not heights.has(step): heights[step] = _height(side, step * spacing, chain, vertices, grounded, grid)
 		return heights[step]
 	var steps := PackedInt32Array()
 	if low <= high: steps.append(low)
 	while low < high:
 		# The largest block that starts at a multiple of its own length.
-		var size := LARGEST
+		var size := largest
 		while size > 1 and (posmod(low, size) != 0 or low + size > high or _uneven(low, size, height)): size >>= 1
 		low += size
 		steps.append(low)
@@ -176,15 +202,22 @@ static func _uneven(low: int, size: int, height: Callable) -> bool:
 		if absf(height.call(low + offset) - lerpf(first, last, float(offset) / size)) > TERRAIN_ERROR: return true
 	return false
 
-static func _height(side: int, along: float, chain: PackedInt32Array, vertices: PackedVector3Array, grid: TerrainGrid) -> float:
+## Terrain height where the stretch stands on terrain, its own height on a deck.
+static func _height(side: int, along: float, chain: PackedInt32Array, vertices: PackedVector3Array, grounded: PackedByteArray, grid: TerrainGrid) -> float:
 	var start := vertices[chain[0]]
-	if grid != null and grid.probe(start.x if side < 2 else along, along if side < 2 else start.z): return grid.height
+	var height := start.y
+	var on_ground := grounded[chain[0]] == 1
 	for index in range(1, chain.size()):
-		var a := _along(side, vertices[chain[index - 1]])
-		var b := _along(side, vertices[chain[index]])
+		var from := vertices[chain[index - 1]]
+		var to := vertices[chain[index]]
+		var a := _along(side, from)
+		var b := _along(side, to)
 		if along >= minf(a, b) and along <= maxf(a, b) and not is_equal_approx(a, b):
-			return lerpf(vertices[chain[index - 1]].y, vertices[chain[index]].y, (along - a) / (b - a))
-	return start.y
+			height = lerpf(from.y, to.y, (along - a) / (b - a))
+			on_ground = grounded[chain[index - 1]] == 1 and grounded[chain[index]] == 1
+			break
+	if not grid.probe(start.x if side < 2 else along, along if side < 2 else start.z): return height
+	return grid.height if on_ground or absf(height - grid.height) <= GROUND_TOLERANCE else height
 
 static func _along(side: int, point: Vector3) -> float:
 	return point.z if side < 2 else point.x
