@@ -5,7 +5,7 @@ extends Node
 
 signal changed ## The list, a station or the quota's phase moved on.
 signal delivered(station_id: String)
-signal announced(lines: PackedStringArray) ## The supervisor breaks into the cab speaker.
+signal announced(lines: PackedStringArray, urgent: bool) ## The supervisor breaks into the cab speaker.
 signal corrected(station_id: String) ## A station listed as online turned out to be dead.
 
 const REFRESH := 400.0 ## Metres the RV moves before the stations around it are read again.
@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 	if dispatch.quota.phase == DispatchQuota.Phase.ON_TIME and not _warned and dispatch.quota.remaining(now()) < DUE_SOON:
 		_warned = true
 		notice("Quota due in %s." % quota_text(), "warn")
-		announced.emit(SupervisorVoice.due(ceili(dispatch.quota.remaining(now()) / DispatchProfile.HOUR)))
+		announced.emit(SupervisorVoice.due(ceili(dispatch.quota.remaining(now()) / DispatchProfile.HOUR)), true)
 	if dispatch.quota.phase == DispatchQuota.Phase.STRIKE:
 		for left: float in REMINDERS:
 			if strike_seconds() > left or _reminded <= left: continue
@@ -409,7 +409,7 @@ func _file_new() -> void:
 		_filed[row.id] = true
 	if first or rows.is_empty(): return
 	notice("New demand on file: %s." % ", ".join(rows.map(func(row: Dictionary) -> String: return "%s %s" % [row.code, RelayDispatch.Bearing.keys()[row.bearing]])))
-	announced.emit(SupervisorVoice.new_demands(self, rows))
+	announced.emit(SupervisorVoice.new_demands(self, rows), false)
 
 
 func _delivered(id: String) -> void:
@@ -444,5 +444,5 @@ func _phase_changed(phase: DispatchQuota.Phase) -> void:
 		DispatchQuota.Phase.STRIKE:
 			_reminded = INF
 			notice("Strike authorized. Final strike in %d minutes." % roundi(strike_length() / 60.0), "fault")
-	if phase in [DispatchQuota.Phase.WARNING, DispatchQuota.Phase.STRIKE]: announced.emit(SupervisorVoice.overdue(self))
+	if phase in [DispatchQuota.Phase.WARNING, DispatchQuota.Phase.STRIKE]: announced.emit(SupervisorVoice.overdue(self), true)
 	changed.emit()

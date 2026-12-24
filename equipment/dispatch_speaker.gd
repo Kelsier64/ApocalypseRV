@@ -42,7 +42,7 @@ var replying := false
 ## An alert is playing. Alerts cut routine broadcasts and wait only for a reply or the dispatch screen.
 var inserting := false
 var network: DispatchNetwork
-var _inserts: Array[PackedStringArray] = []
+var _inserts: Array[Dictionary] = [] ## SupervisorVoice.record clips waiting their turn.
 var _reply_index := 0
 var _rng := RandomNumberGenerator.new()
 var _sample_in := 0.0
@@ -164,16 +164,17 @@ func receive() -> void:
 		BroadcastCaptions.show_for(speaker, schedule.caption)
 	else: schedule.start_next()
 
-## Breaks into the routine broadcast with the attention tone and these lines.
-func insert(lines: PackedStringArray) -> void:
+## Breaks into the routine broadcast. Urgent lines open with the attention tone, news with the network ident.
+func insert(lines: PackedStringArray, urgent := true) -> void:
 	if not powered: return
-	_inserts.append(lines)
+	var speech := SupervisorVoice.record(lines, SupervisorVoice.ALERT.data if urgent else SupervisorVoice.ident())
+	if speech.is_empty(): return
+	_inserts.append(speech)
 	_play_insert()
 
 func _play_insert() -> void:
 	if inserting or replying or _screen_speaking(): return
-	var speech := SupervisorVoice.record(_inserts.pop_front(), SupervisorVoice.ALERT.data)
-	if speech.is_empty(): return
+	var speech: Dictionary = _inserts.pop_front()
 	schedule.stop()
 	inserting = true
 	speaker.stream = speech.clip

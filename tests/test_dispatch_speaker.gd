@@ -220,7 +220,7 @@ func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
 	unit.step_work(0.1)
 	unit._sample()
 	var spoken: Array = []
-	network.announced.connect(func(lines: PackedStringArray) -> void: spoken.append(lines))
+	network.announced.connect(func(lines: PackedStringArray, _urgent: bool) -> void: spoken.append(lines))
 	var rows: Array[Dictionary] = []
 	for item: String in SupervisorVoice.SPOKEN: rows.append({"id": item, "code": "K7", "bearing": rows.size() % 8, "power": item == "Battery", "item": item, "count": 2})
 	network.list = rows.slice(0, 1)
@@ -230,6 +230,7 @@ func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
 	network._file_new()
 	network._file_new()
 	check(spoken.size() == 1 and spoken[0].size() == rows.size(), "Each new station is announced once")
+	check(unit.inserting and _has_ident(unit.speaker.stream), "New demands open with the network ident, not the attention tone")
 	var bank := SupervisorVoice.BANK
 	var id := ""
 	for i in 40:

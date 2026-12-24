@@ -17,7 +17,7 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Building sound | Air in every shelter room's ceiling duct, and horns that repeat the terminal in every other room | [StationDuct](../../world/relay/station_duct.gd) |
 | Voice | Joins bank words into the lines the terminal and the RV screen speak | [SupervisorVoice](../../world/relay/supervisor_voice.gd) |
 | RV dispatch screen | Craftable device, preinstalled on the left window post of both RV presets | [DispatchScreen](../../equipment/dispatch_screen.gd), [full page](../../equipment/dispatch_screen_ui.gd) |
-| Cab alerts | Attention tone and message on the [cab speaker](rv.md#onboard-dispatch-speaker) for new demands, a quota about to run out, an overdue quota and a strike | [DispatchSpeaker](../../equipment/dispatch_speaker.gd) |
+| Cab alerts | Tone and message on the [cab speaker](rv.md#onboard-dispatch-speaker) for new demands, a quota about to run out, an overdue quota and a strike | [DispatchSpeaker](../../equipment/dispatch_speaker.gd) |
 | Strike | Siren, aiming, rounds, damage, the final strike and what protects from it | [StrikeControl](../../world/strike/strike_control.gd), a child of `DispatchNetwork` |
 | Strike picture | One round: its fall, burst, crater, debris or dud | [StrikeImpact](../../world/strike/strike_impact.gd), [StrikeCrater](../../world/strike/strike_crater.gd) |
 | Game over | Black screen with the supervisor's record, then the next unit in a new world | [StrikeEnding](../../world/strike/strike_ending.gd) |
@@ -53,7 +53,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - The supervisor has a private line to the cab speaker. It has no frequency and never shows on the spectrum, so tuning cannot lose it. Each station has its own carrier.
 - An alert cuts the routine broadcast. It waits only for a handset reply or the RV screen's reading, and alerts queue in order. A speaker that is off or unpowered drops it; the HUD notice still appears.
 - A station is announced once, when it first comes onto the list. The opening list is not announced. The quota alert comes `DUE_SOON` before the deadline, again after an extension.
-- Routine broadcasts open with the same network ident as the stations. Alerts open with their own attention tone instead.
+- Routine broadcasts open with the same network ident as the stations. So does the announcement of new demands, which still cuts in. Quota and strike alerts open with their own attention tone instead.
 - Routine broadcasts name only stations on the list and give the supervisor's record of them, which can be stale.
 - A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats the [network ident](../../assets/audio/dispatch_speaker/README.md), its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
 - The voice needs the antenna's sector on the station and exact tuning, and fades into static with reception quality. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
