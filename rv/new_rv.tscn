@@ -12,6 +12,8 @@
 [ext_resource type="PackedScene" path="res://equipment/rv_side_panel.tscn" id="sidewall"]
 [ext_resource type="PackedScene" path="res://equipment/rv_side_door.tscn" id="sidedoor"]
 [ext_resource type="PackedScene" path="res://equipment/rv_rear_door.tscn" id="reardoor"]
+[ext_resource type="PackedScene" path="res://equipment/bed.tscn" id="bed"]
+[ext_resource type="PackedScene" path="res://equipment/recovery_winch.tscn" id="winch"]
 
 [ext_resource type="PackedScene" path="res://equipment/crafting_station.tscn" id="preset_crafting_station"]
 [ext_resource type="PackedScene" path="res://equipment/scrapper.tscn" id="preset_scrapper"]
@@ -134,9 +136,21 @@ freeze = true
 collision_mask = 0
 
 [node name="TabletScreen" parent="Chassis" instance=ExtResource("preset_tablet_screen")]
-initial_support = NodePath("../CraftingStation")
-position = Vector3(-1.15, 0.87, 0.57)
-rotation_degrees = Vector3(90, 180, 0)
+initial_support = NodePath("../RightFront")
+position = Vector3(1.774, 1.45, -3.8)
+rotation_degrees = Vector3(0, 0, 90)
+freeze = true
+collision_mask = 0
+
+[node name="Bunk" parent="Chassis" instance=ExtResource("bed")]
+initial_support = NodePath("..")
+position = Vector3(-1.22, 0.5, 3.8)
+freeze = true
+collision_mask = 0
+
+[node name="Winch" parent="Chassis" instance=ExtResource("winch")]
+initial_support = NodePath("..")
+position = Vector3(-1.31, -0.19, -6.29)
 freeze = true
 collision_mask = 0
 

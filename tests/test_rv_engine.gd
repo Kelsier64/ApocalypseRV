@@ -341,11 +341,11 @@ func _run() -> void:
 	check_engine_rpm(rv)
 	check_instrument_cluster(rv, world)
 	check(not rv.has_node("Generator"), "Charging needs no portable generator")
-	for name in ["CraftingStation", "Scrapper", "TabletScreen", "ItemBox", "FuelPort", "DriverSeat"]:
+	for name in ["CraftingStation", "Scrapper", "TabletScreen", "ItemBox", "FuelPort", "DriverSeat", "Bunk", "Winch"]:
 		check(rv.get_node(name).can_operate(), "Default installed service: " + name)
 	check(rv.stored_items.filter(func(entry: Dictionary) -> bool: return entry.scene_path.ends_with("engine_repair_kit.tscn")).size() == 2, "Starter engine kits")
 	check(rv.stored_items.any(func(entry: Dictionary) -> bool: return entry.scene_path == RecoveryJack.SCENE), "Starter recovery jack")
-	check(rv.get_node("TabletScreen").mount_support == rv.get_node("CraftingStation"), "Tabletop tablet depends on workstation")
+	check(rv.get_node("TabletScreen").mount_support == rv.get_node("RightFront"), "Preinstalled tablet hangs on the right front wall")
 	var bay := rv.engine_bay
 	var starter_engine := rv.get_engine()
 	check(starter_engine.model_id == "standard", "Production RV starts with the standard engine")

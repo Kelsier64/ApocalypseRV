@@ -164,7 +164,7 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 	var player_pose := player.global_transform
 	var camera: Camera3D = player.camera
 	var camera_pose := camera.transform
-	player.global_position += rv.to_global(Vector3(-0.4, 1.15, -0.4)) - camera.global_position
+	player.global_position += rv.to_global(rv.to_local(terminal.global_position) + Vector3(-1.2, 0.45, 0.3)) - camera.global_position
 	camera.look_at(terminal.global_position, rv.global_basis.y)
 	var ray: RayCast3D = camera.get_node("InteractRay")
 	ray.force_raycast_update()

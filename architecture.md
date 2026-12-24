@@ -48,7 +48,7 @@ MainWorld
 └── StartRun                Garage door, preparation/departure/closed states
 ```
 
-Official RV uses an independent starter_rv configuration, retaining engine, battery, two repair packs, tablet, and complete cockpit. Workbench and disassembler are provided by the starting garage. New_rv retains test configuration and no longer includes a generator.
+Official RV uses an independent starter_rv configuration, retaining engine, battery, two repair packs, tablet, and complete cockpit. Workbench and disassembler are provided by the starting garage. New_rv is the test configuration: it adds the workbench, disassembler and a front winch, and has no generator.
 
 <a id="section-2"></a>
 

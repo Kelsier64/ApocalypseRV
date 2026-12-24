@@ -184,9 +184,12 @@ func _run() -> void:
 	mounted.availability_changed.connect(func():
 		if mounted.get_connected_rv() == null: released_velocities.append(mounted.linear_velocity))
 	var neighbour_health := neighbour.current_health
+	var tablet: Item = rv.get_node("TabletScreen")
+	check(tablet.mount_support == support_panel, "Preinstalled tablet hangs on the right front wall")
 	support_panel.take_damage(100000.0)
 	await physics_frame
 	await physics_frame
+	check(tablet.get_connected_rv() == null and not tablet.freeze, "Destroyed wall drops the preinstalled tablet")
 	check(mounted.get_connected_rv() == null and not mounted.freeze, "Destroyed wall drops its mounted tablet")
 	check(indirect.get_connected_rv() == null and not indirect.freeze, "Wall removal cascades through indirect Item support")
 	check(not released_velocities.is_empty() and released_velocities[0].is_equal_approx(expected_velocity), "Dropped device inherits the vehicle point velocity")
@@ -237,11 +240,9 @@ func _run() -> void:
 	var through_floor := PhysicsRayQueryParameters3D.create(rv.to_global(Vector3(0, 1.0, 2.6)), rv.to_global(Vector3(0, -0.4, 2.6)), 1)
 	var hit := world.get_world_3d().direct_space_state.intersect_ray(through_floor)
 	check(hit.get("collider") == rv, "Deck ray hits the chassis rather than a separate structure body")
-	for node_name in ["DriverSeat", "ItemBox", "CraftingStation", "Scrapper"]:
+	for node_name in ["DriverSeat", "ItemBox", "CraftingStation", "Scrapper", "Bunk", "Winch"]:
 		var preset: Item = rv.get_node(node_name)
 		check(preset.get_connected_rv() == rv and preset.freeze and preset.mount_support == rv, "Shell breaches retain stock equipment on fixed chassis support: " + node_name)
-	var tablet: Item = rv.get_node("TabletScreen")
-	check(tablet.get_connected_rv() == rv and tablet.freeze and tablet.mount_support == rv.get_node("CraftingStation"), "Fixed floor retains indirect workstation tablet support")
 	var roof_ladder: Item = rv.get_node("RoofLadder")
 	check(roof_ladder.get_connected_rv() == rv and roof_ladder.freeze and roof_ladder.mount_support == ladder_wall, "Shell breaches retain the separately wall-mounted roof ladder")
 	rv.update_load()
