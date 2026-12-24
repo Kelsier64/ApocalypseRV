@@ -118,3 +118,17 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** Build bunker seeds 77, 124, 268 or 465 and intersect `hazard.bypass_box(hazard.transform)` with `PoiFurniturePlacementRules.room_geometry(room).obstacles`. Setting `HAZARD_SEED` in [bunker_playground.gd](tests/playgrounds/bunker_playground.gd) to 268 or 465 makes `uv run scripts/test.py --test-filter test_bunker_hazards.gd` fail with "Clear body-width path around the hazard".
 - **Attempts.** Seeds 1–180 and 250–290 gave 43 blocked bypasses out of 1246 hazards, all in ordinary rooms. The playground uses seed 512, which has none.
 - **Unknown.** Whether the player still has room to pass in each case. [Placement](world/instances/bunker_hazard_placement.gd) tests a candidate's bypass against what is already in the room; whether later pieces respect it was not traced.
+
+## Relay station navigation bake drops overlapping edges
+
+- **Symptom.** Godot logs a navmesh edge merge warning from `_build_step_find_edge_connection_pairs` while building one furnished ground floor. The station builds and its stairs door stays reachable from the entrance.
+- **Reproduction.** At 266905ce build a `PoiInterior` with profile `megashelter`, seed 23 and an `exterior_area` of 1600 or 2600.
+- **Attempts.** Building 24 seeds at 800, 1392, 1600 and 2600 m2 gave the warning only for seed 23 at the two larger areas. The same 96 builds before the furniture was added gave none.
+- **Unknown.** Which pieces cause it, and whether a path elsewhere on that floor takes a detour.
+
+## A relay station failed to build once
+
+- **Symptom.** `PoiInterior.build()` returned false at once, without an error message, for profile `megashelter`, seed 0 and an `exterior_area` of 1392. A player would not have been able to enter that station.
+- **Reproduction.** Not reproduced. It happened in one headless run of 96 builds on 2026-12-24, before the ground floor was furnished.
+- **Attempts.** The same case built in two later runs of the same 96 cases. `MegashelterInteriorLayout.generate()` returned a layout for seeds 0 to 399 at 800, 1392, 1600 and 2600 m2.
+- **Unknown.** The cause. Other sessions were editing files in the same checkout at the time.
