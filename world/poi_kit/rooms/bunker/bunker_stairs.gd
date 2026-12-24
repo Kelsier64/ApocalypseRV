@@ -4,6 +4,7 @@ extends PoiRoom
 ## route markers and lamps; the structure is generated from them. Doors use both
 ## sockets, so frames are part of the structure.
 
+enum Layout {SWITCHBACK, WELL, STRAIGHT}
 enum Surface {CONCRETE, PAINT, STEEL, FLOOR, WORN_STEEL}
 ## The room finish replaces the concrete, paint and floor materials by identity.
 const MATERIALS: Array[Material] = [
@@ -17,6 +18,8 @@ const SLAB := 0.24
 const LANDING := 2.11 ## Depth, leaving the full door clearance flat.
 const TREAD_RISE := 0.165
 const SPINE := 0.24
+const PARAPET := 0.2 ## Wall along the open side of a well or straight flight.
+const GOING := 0.3
 const NOSING := 0.065 ## Wide enough to stay a solid line down a whole flight.
 ## The spine and landing edge stand this far above the walking line.
 const CURB := 0.22
@@ -26,6 +29,8 @@ const RAIL := 0.95
 const GUARD := 1.25
 const WAINSCOT := 1.25
 const SKIRTING := 0.15
+
+@export var layout := Layout.SWITCHBACK
 
 var _built := false
 var _inner := Vector2.ZERO
@@ -48,7 +53,10 @@ func _build() -> void:
 	get_node("Collision").add_child(_solids)
 	for surface in MATERIALS.size(): _batches.append(MegashelterKit.Batch.new())
 	_shell()
-	_switchback()
+	match layout:
+		Layout.SWITCHBACK: _switchback()
+		Layout.WELL: _well()
+		Layout.STRAIGHT: _straight()
 	for surface in _batches.size():
 		if _batches[surface].vertices.is_empty(): continue
 		_add_mesh(str(Surface.keys()[surface]).to_pascal_case(), _batches[surface].mesh(), MATERIALS[surface])
@@ -66,17 +74,19 @@ func _switchback() -> void:
 	var width := _inner.x - SPINE * 0.5
 	var lane := side * (SPINE * 0.5 + width * 0.5)
 
-	_landing(middle, -_inner.y, -edge)
+	_landing(middle, Rect2(-_inner.x, -_inner.y, _inner.x * 2, LANDING))
 	# The space under the turn is too low to stand in.
 	_box(Vector3(0, (middle - SLAB) * 0.5, -(edge + _inner.y) * 0.5), Vector3(_inner.x * 2, middle - SLAB, LANDING), Surface.CONCRETE)
-	_landing(upper.y, edge, _inner.y)
+	_landing(upper.y, Rect2(-_inner.x, edge, _inner.x * 2, LANDING))
 	_box(Vector3(0, upper.y - SLAB - 0.1, edge + 0.17), Vector3(_inner.x * 2, 0.2, 0.34), Surface.CONCRETE)
 	_flight(Vector3(-lane, lower.y, edge), Vector3(-lane, middle, -edge), width)
 	_flight(Vector3(lane, middle, -edge), Vector3(lane, upper.y, edge), width)
 
 	# The curb past the top of the flight also closes the landing over the well.
 	var corner := edge + SPINE * 0.25
-	_spine(edge, corner + SPINE * 0.25, middle + CURB, upper.y + CURB)
+	var end := corner + SPINE * 0.25
+	_prism(Transform3D.IDENTITY, -SPINE * 0.5, SPINE * 0.5, [Vector2(-edge, 0), Vector2(-edge, middle + CURB),
+		Vector2(edge, upper.y + CURB), Vector2(end, upper.y + CURB), Vector2(end, 0)])
 	_box(Vector3(-side * (_inner.x + SPINE * 0.5) * 0.5, upper.y + CURB * 0.5, corner), Vector3(width, CURB, SPINE * 0.5), Surface.CONCRETE)
 	var newel := Vector3(0, upper.y + CURB, corner)
 	_guard(Vector3(0, middle + CURB, -edge + 0.05), newel)
@@ -101,6 +111,95 @@ func _switchback() -> void:
 		var low := Vector3(rail[0], rail[2] + 0.96, edge * rail[3])
 		_pieces(StairPieces.wall_rail(low, low + Vector3(0, middle, -2.0 * edge * rail[3]), Vector3(rail[1] * 0.14, 0, 0)))
 	_risers(Vector3(side * (_inner.x - 0.32), middle, -_inner.y + 0.14))
+
+
+## Three equal flights climb the walls of a square room around an open well. The
+## upper landing overlooks it, so both floors see each other.
+func _well() -> void:
+	var top := socket_transform(get_socket(&"upper")).origin.y
+	var outer := _inner.x
+	var rise := top / 3.0
+	var hole := roundi(rise / TREAD_RISE) * GOING * 0.5
+	var width := outer - hole
+	var bases: Array[float] = [0.0, -rise, NAN]
+	for i in 3:
+		var pose := Transform3D(Basis(Vector3.UP, -PI * 0.5 * i), Vector3.UP * rise * i)
+		_leg(pose, outer, hole, hole, rise, bases[i])
+		if i == 2: break
+		var turn := pose * Vector3(-outer, rise, -outer)
+		_paint(pose * Vector3(-outer, rise, -hole), turn)
+		_paint(turn, pose * Vector3(-hole, rise, -outer))
+	_landing(rise, Rect2(-outer, -outer, width, width))
+	_landing(rise * 2.0, Rect2(hole, -outer, width, width))
+	_landing(top, Rect2(-outer, hole, outer * 2, _inner.y - hole))
+	_balcony(top, hole - PARAPET * 0.5, hole - PARAPET * 0.5, -outer)
+	# The first two flights are closed below. The recess starts past this wall.
+	_end_wall(Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.UP * rise), outer, hole, hole, rise, -rise)
+	_paint(Vector3(-outer, 0, hole), Vector3(-outer, 0, _inner.y))
+	_paint(Vector3(outer, 0, -outer), Vector3(outer, 0, _inner.y))
+	_paint(Vector3(hole, 0, -outer), Vector3(outer, 0, -outer))
+	for x: float in [-outer, outer]: _paint(Vector3(x, top, hole), Vector3(x, top, _inner.y))
+	for y: float in [0.0, top]: _paint(Vector3(-outer, y, _inner.y), Vector3(outer, y, _inner.y))
+	_risers(Vector3(-outer + 0.32, rise, -outer + 0.14))
+
+
+## One long flight in line with both doors. The aisle beside it runs back to an
+## alcove under the upper landing.
+func _straight() -> void:
+	var upper := socket_transform(get_socket(&"upper")).origin
+	var edge := _inner.y - LANDING
+	var side := -upper.x * 2.0 - _inner.x # The door is centred on the flight.
+	_leg(Transform3D.IDENTITY, _inner.x, side, edge, upper.y, 0.0)
+	_end_wall(Transform3D.IDENTITY, _inner.x, side, edge, upper.y, 0.0)
+	_landing(upper.y, Rect2(-_inner.x, -_inner.y, _inner.x * 2, LANDING))
+	_balcony(upper.y, -edge + PARAPET * 0.5, -side + PARAPET * 0.5, _inner.x)
+	for x: float in [-_inner.x, _inner.x]: _paint(Vector3(x, upper.y, -_inner.y), Vector3(x, upper.y, -edge))
+	for y: float in [0.0, upper.y]: _paint(Vector3(-_inner.x, y, -_inner.y), Vector3(_inner.x, y, -_inner.y))
+	_paint(Vector3(-_inner.x, 0, -_inner.y), Vector3(-_inner.x, 0, -edge))
+	_paint(Vector3(-_inner.x, 0, edge), Vector3(-_inner.x, 0, _inner.y))
+	_paint(Vector3(_inner.x, 0, -_inner.y), Vector3(_inner.x, 0, _inner.y))
+	_paint(Vector3(-_inner.x, 0, _inner.y), Vector3(_inner.x, 0, _inner.y))
+	_risers(Vector3(_inner.x - 0.32, 0, -_inner.y + 0.14))
+
+
+## A flight climbing toward local -Z between a wall at -outer and a parapet at
+## -inner. The parapet stands on base, or hangs from the flight when base is NAN.
+func _leg(pose: Transform3D, outer: float, inner: float, half: float, rise: float, base: float) -> void:
+	var lane := -(outer + inner) * 0.5
+	_flight(Vector3(lane, 0, half), Vector3(lane, rise, -half), outer - inner, pose)
+	var hung := is_nan(base)
+	var foot := -0.36 if hung else base
+	_prism(pose, -inner, -inner + PARAPET, [Vector2(-half, rise + foot if hung else base), Vector2(-half, rise + CURB), Vector2(half, CURB), Vector2(half, foot)])
+	var rail := -inner + PARAPET * 0.5
+	var inset := half - PARAPET * 0.5
+	_guard(pose * Vector3(rail, CURB, inset), pose * Vector3(rail, rise + CURB, -inset))
+	var low := Vector3(-outer + 0.14, 0.96, half)
+	_pieces(StairPieces.wall_rail(low, low + Vector3(0, rise, -half * 2.0), Vector3(-0.14, 0, 0)), pose)
+	_paint(pose * Vector3(-outer, 0, half), pose * Vector3(-outer, rise, -half))
+	if hung: return
+	# The band on the parapet stops where the wall itself is lower.
+	var top := base + WAINSCOT
+	var band: Array[Vector3] = [Vector3(0, base + SKIRTING, half), Vector3(0, base + SKIRTING, -half), Vector3(0, top, -half)]
+	if top > CURB: band.append_array([Vector3(0, top, half - (top - CURB) / rise * half * 2.0), Vector3(0, CURB, half)])
+	else: band.append(Vector3(0, top, half))
+	_batches[Surface.PAINT]._face(pose, Vector3(-inner + PARAPET + 0.008, 0, 0), band, Vector3.RIGHT, 0.9)
+
+
+## Closes the space under a flight at its high end.
+func _end_wall(pose: Transform3D, outer: float, inner: float, half: float, rise: float, base: float) -> void:
+	var height := rise - SLAB - base
+	_box(Vector3(-(outer + inner) * 0.5, base + height * 0.5, -half + 0.06), Vector3(outer - inner, height, 0.12), Surface.CONCRETE, pose)
+	_paint(pose * Vector3(-outer, base, -half), pose * Vector3(-inner, base, -half), pose.basis * Vector3.FORWARD)
+
+
+## The open edge of an upper landing: a beam with a curb, railed from the newel
+## at the head of the flight to the wall.
+func _balcony(level: float, z: float, newel: float, wall: float) -> void:
+	var toward := signf(wall - newel)
+	var from := newel + toward * PARAPET * 0.5
+	var drop := SLAB + 0.2
+	_box(Vector3((from + wall) * 0.5, level + (CURB - drop) * 0.5, z), Vector3(absf(wall - from), CURB + drop, PARAPET), Surface.CONCRETE)
+	_guard(Vector3(newel, level + CURB, z), Vector3(wall - toward * 0.08, level + CURB, z))
 
 
 func _shell() -> void:
@@ -144,48 +243,47 @@ func _around(panel: Rect2, opening: Rect2) -> Array[Rect2]:
 	return parts
 
 
-## A structural slab under a floor screed, between two depths.
-func _landing(level: float, from: float, to: float) -> void:
-	var size := Vector3(_inner.x * 2, SLAB, to - from)
-	var center := Vector3(0, level - SLAB * 0.5, (from + to) * 0.5)
+## A structural slab under a floor screed, over an area in x and z.
+func _landing(level: float, area: Rect2) -> void:
+	var middle := area.get_center()
+	var center := Vector3(middle.x, level - SLAB * 0.5, middle.y)
+	var size := Vector3(area.size.x, SLAB, area.size.y)
 	_solid(Transform3D(Basis.IDENTITY, center), size)
 	_box(center + Vector3.DOWN * 0.02, size - Vector3(0, 0.04, 0), Surface.CONCRETE, Transform3D.IDENTITY, false)
-	_box(Vector3(0, level - 0.02, center.z), Vector3(size.x, 0.04, size.z), Surface.FLOOR, Transform3D.IDENTITY, false)
+	_box(Vector3(center.x, level - 0.02, center.z), Vector3(size.x, 0.04, size.z), Surface.FLOOR, Transform3D.IDENTITY, false)
 
 
-func _flight(low: Vector3, high: Vector3, width: float) -> void:
+func _flight(low: Vector3, high: Vector3, width: float, pose := Transform3D.IDENTITY) -> void:
 	var treads := roundi((high.y - low.y) / TREAD_RISE)
-	_pieces(StairPieces.flight(low, high, width, treads, Surface.FLOOR, Surface.WORN_STEEL, NOSING))
+	_pieces(StairPieces.flight(low, high, width, treads, Surface.FLOOR, Surface.WORN_STEEL, NOSING), pose)
 	# One ramp runs through the riser midpoints, so feet neither sink nor float.
 	var half_run := Vector3(0, 0, (high.z - low.z) / treads * 0.5)
 	var slope := StairPieces.slope(low, high)
 	var center := (low + high) * 0.5 - half_run - slope.y * StairPieces.SLAB * 0.5
-	_solid(Transform3D(slope, center), Vector3(width, StairPieces.SLAB, low.distance_to(high)))
-	_solid(Transform3D(Basis.IDENTITY, high - half_run * 0.5 + Vector3.DOWN * 0.1), Vector3(width, 0.2, absf(half_run.z)))
+	_solid(pose * Transform3D(slope, center), Vector3(width, StairPieces.SLAB, low.distance_to(high)))
+	_solid(pose * Transform3D(Basis.IDENTITY, high - half_run * 0.5 + Vector3.DOWN * 0.1), Vector3(width, 0.2, absf(half_run.z)))
 
 
-## The wall between the flights. Its top follows the upper flight.
-func _spine(edge: float, end: float, low: float, high: float) -> void:
-	var outline: Array[Vector2] = [Vector2(-edge, 0), Vector2(-edge, low), Vector2(edge, high), Vector2(end, high), Vector2(end, 0)]
+## A concrete wall between two x positions with a convex outline in z and y,
+## listed from the low z end over the top.
+func _prism(pose: Transform3D, from: float, to: float, outline: Array[Vector2]) -> void:
 	var points := PackedVector3Array()
 	var batch := _batches[Surface.CONCRETE]
-	for x: float in [-0.5, 0.5]:
+	for x: float in [from, to]:
 		var face: Array[Vector3] = []
-		for point in outline: face.append(Vector3(x * SPINE, point.y, point.x))
+		for point in outline: face.append(Vector3(x, point.y, point.x))
 		points.append_array(PackedVector3Array(face))
-		batch._face(Transform3D.IDENTITY, Vector3.ZERO, face, Vector3(signf(x), 0, 0), 0.9)
+		batch._face(pose, Vector3.ZERO, face, Vector3.LEFT if x == from else Vector3.RIGHT, 0.9)
 	for i in outline.size():
 		var a := outline[i]
 		var b := outline[(i + 1) % outline.size()]
-		var normal := Vector3(0, b.x - a.x, a.y - b.y).normalized()
-		var quad: Array[Vector3] = []
-		for corner: Vector3 in [Vector3(-0.5, a.y, a.x), Vector3(0.5, a.y, a.x), Vector3(0.5, b.y, b.x), Vector3(-0.5, b.y, b.x)]:
-			quad.append(corner * Vector3(SPINE, 1, 1))
-		batch._face(Transform3D.IDENTITY, Vector3.ZERO, quad, normal, 0.9)
+		var quad: Array[Vector3] = [Vector3(from, a.y, a.x), Vector3(to, a.y, a.x), Vector3(to, b.y, b.x), Vector3(from, b.y, b.x)]
+		batch._face(pose, Vector3.ZERO, quad, Vector3(0, b.x - a.x, a.y - b.y).normalized(), 0.9)
 	var hull := ConvexPolygonShape3D.new()
 	hull.points = points
 	var shape := CollisionShape3D.new()
 	shape.shape = hull
+	shape.transform = pose
 	_solids.add_child(shape)
 
 
@@ -237,8 +335,8 @@ func _risers(foot: Vector3) -> void:
 	_solid(Transform3D(Basis.IDENTITY, foot + Vector3.UP * height * 0.5), Vector3(0.42, height, 0.24))
 
 
-func _pieces(pieces: Array[Dictionary]) -> void:
-	for piece in pieces: _batches[piece.material].add_piece(Transform3D.IDENTITY, piece)
+func _pieces(pieces: Array[Dictionary], pose := Transform3D.IDENTITY) -> void:
+	for piece in pieces: _batches[piece.material].add_piece(pose, piece)
 
 
 func _box(at: Vector3, size: Vector3, surface: Surface, pose := Transform3D.IDENTITY, solid := true) -> void:

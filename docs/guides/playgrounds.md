@@ -474,7 +474,7 @@ In the bunker playground, F1 walks, F2 shows an overview, F3 cuts away the roof,
 
 For a direct jackpot check, run the bunker playground with `--seed=42 --art-inspect --inspect-room=r043`. Use the staged flashlight to find and pick up the full Oil Barrel. Use the main world instance playground to pick up a loose item, leave the bunker through the entrance, and verify that a return visit preserves the remaining loot.
 
-Select **Environmental hazards** for a monster-free production layout at fixed seed 99. **Visit steam pipe** starts the warning. **Visit standing water** goes to a B2 pool. Wade before and after using **Visit generator B2**, **Hold battery**, and E at the generator. **Visit hanging wire** takes you to the exposed tip. **Visit collapse** triggers falling dust at the blocked passage. Walk the detour and compare it with the explored map.
+Select **Environmental hazards** for a monster-free production layout at the fixed `HAZARD_SEED`. **Visit steam pipe** starts the warning. **Visit standing water** goes to a B2 pool. Wade before and after using **Visit generator B2**, **Hold battery**, and E at the generator. **Visit hanging wire** takes you to the exposed tip. **Visit collapse** triggers falling dust at the blocked passage. Walk the detour and compare it with the explored map.
 
 Select **Flooded rooms** for a monster-free layout with several flooded rooms. **Next flooded room** steps through them. **Next room with deep water** goes to one with a pit, and the **Deep water** readout shows how far away it is. Walk in to drown.
 

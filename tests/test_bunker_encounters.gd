@@ -2,7 +2,7 @@ extends SceneTree
 
 const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
-const SEEDS := [1, 2, 4, 11, 22, 35, 42]
+const SEEDS := [1, 2, 4, 11, 13, 22, 42]
 var failures: Array[String] = []
 var species := {}
 var missed_all := false
@@ -41,6 +41,7 @@ func _check_seed(seed_value: int) -> void:
 		for level in inside.generators.size():
 			var generator := inside.generators[level]
 			check(inside.floor_at(generator.global_position) == level, "The generator belongs to its own floor")
+		_check_navigation(inside, seed_value)
 		_check_actors(inside, seed_value)
 		var saved := inside.snapshot()
 		check(CheckpointSchema.poi_error({"bunker": saved}).is_empty(), "Seed %d serializes valid content" % seed_value)
@@ -52,6 +53,20 @@ func _check_seed(seed_value: int) -> void:
 			check(restored and inside.snapshot() == saved, "Restoring seed %d preserves all actors and content state" % seed_value)
 	viewport.queue_free()
 	await process_frame
+
+
+## Stairs stack two walkable levels. A bake that joins them lets monsters path up
+## through a landing from the recess below it.
+func _check_navigation(inside: PoiInterior, seed_value: int) -> void:
+	var mesh := inside.navigation.navigation_mesh
+	var vertices := mesh.get_vertices()
+	var steepest := 0.0
+	for index in mesh.get_polygon_count():
+		var polygon := mesh.get_polygon(index)
+		for i in polygon.size():
+			var edge := vertices[polygon[i]] - vertices[polygon[(i + 1) % polygon.size()]]
+			if absf(edge.y) > mesh.agent_height * 0.5: steepest = maxf(steepest, atan2(absf(edge.y), Vector2(edge.x, edge.z).length()))
+	check(rad_to_deg(steepest) <= mesh.agent_max_slope + 5.0, "Seed %d has no navigation shortcut between stacked levels, steepest %.0f°" % [seed_value, rad_to_deg(steepest)])
 
 
 func _check_actors(inside: PoiInterior, seed_value: int) -> void:

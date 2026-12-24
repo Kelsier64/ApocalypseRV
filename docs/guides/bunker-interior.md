@@ -43,9 +43,9 @@ Set a room type's paint, floor and wear in `FINISHES` of [bunker_room_finish.gd]
 | large | 9×12 | 2 | 15 |
 | hall | 12×18 | 3 | 8 |
 | entry | 6×6 | 1 | Exclusive |
-| stairs | 6×12 | 1 | Cross-layer Attempt |
+| stairs | 6×9 switchback, 7.5×7.5 open well, 6×12 straight | 3 | Cross-layer Attempt |
 
-Passageway clear height 3 m, ordinary room 3.6 m, hall 4 m. Initial floor distance 4.5 m. Staircase clear space box height 7.5 m, spans two floors, 9 m slope length increases 4.5 m, continuous wedge collision with visible steps, both ends platforms and railings. Floor surface is the room origin Y=0, floor below 0.25 m; +X East, -Z North, root node maintains unit scaling.
+Passageway clear height 3 m, ordinary room 3.6 m, hall 4 m. Initial floor distance 4.5 m. Stair rooms are 7.5 m high and span two floors. [bunker_stairs.gd](../../world/poi_kit/rooms/bunker/bunker_stairs.gd) generates their structure from the scene's `layout` and door sockets: ramp collision under visible steps, landings, parapets and railings taller than a standing jump. The scene holds the doors, route markers and lamps. Floor surface is the room origin Y=0, floor below 0.25 m; +X East, -Z North, root node maintains unit scaling.
 
 Wall thickness 0.24 m, **the entire wall must be within its occupied range**. Adjacent rooms do not place visible faces on the same plane. Unconnected interfaces are filled with concrete walls and continue the lower half paint, removing the original door frame. Interfaces selected as duty staircase entrances have an interactive steel door installed in front of the sealed wall. Basic furnishings avoid full door width and 2 m inside door entry area.
 

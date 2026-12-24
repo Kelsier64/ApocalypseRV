@@ -2,7 +2,7 @@ extends RefCounted
 class_name InteriorLayout
 ## Pure socket-frontier growth. A saved manifest is authoritative, never rerolled.
 const VERSION := 3
-const BUNKER_VERSION := 4
+const BUNKER_VERSION := 5
 const PROFILE = preload("res://world/instances/catalog/bunker.tres")
 
 static func generate(seed_value: int, count := 0, profile: InteriorProfile = PROFILE, floors := 0) -> Dictionary:

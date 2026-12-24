@@ -2,12 +2,12 @@
 
 [計畫總覽](README.md) · [地堡重做](bunker-overhaul.md) · [地堡指南](../guides/bunker-interior.md) · [POI 系統](../systems/poi.md#random-military-bunker)
 
-| 狀態 | 第 1 階段的折返梯已完成，等使用者確認外觀。它還沒加入地堡抽選，遊戲裡仍是舊的直跑梯。 |
+| 狀態 | 折返、繞井與直跑三種格局都已加入地堡抽選，取代舊的直跑梯。折返梯外觀已確認，繞井與直跑待使用者看截圖。接著做種子變化。 |
 |---|---|
 | 目標 | 樓梯房看起來像蓋在地堡裡的混凝土結構，走過時有轉折與視線變化，不同地堡遇到的樓梯不一樣 |
-| 範圍 | 地堡布局裡連接上下樓層的 [`stairs`](../../world/poi_kit/rooms/bunker/v2/stairs.tscn) 房間。勤務鋼門後的獨立樓梯間（`bunker_stairwell`、`megashelter_stairwell`）外觀與行為不變 |
+| 範圍 | 地堡布局裡連接上下樓層的樓梯房間。勤務鋼門後的獨立樓梯間（`bunker_stairwell`、`megashelter_stairwell`）外觀與行為不變 |
 
-## 現況問題
+## 重做前的問題
 
 - 6 × 12 m 的盒子裡只有一條 9 m 直跑梯，站在門口就看到底，沒有轉角或停留點。
 - 踏階整塊套用深色鋼材，在室內燈光下幾乎全黑，看不出階緣。
@@ -41,8 +41,8 @@
 | 格局 | 玩起來的差別 | 尺寸起點 |
 |---|---|---|
 | 折返雙跑 | 兩段梯之間是整道混凝土中牆，走到轉角平台才看得到另一段，追逐時能斷開 Raker 的視線。上段梯底是照不到燈的凹室，可以躲人 | 6 × 9 m，轉角平台在半層高 |
-| 三跑繞井 | 沿牆繞空井，隔著井能看見上下，照手電筒會露出下層，自己也會被看見 | 7.5 × 9 m，兩個轉角平台 |
-| 直跑 | 視線最長、沒有遮蔽，只能拚速度 | 沿用 6 × 12 m 與門的位置，梯段重做 |
+| 三跑繞井 | 沿牆繞空井，隔著井能看見上下，照手電筒會露出下層，自己也會被看見。井底可以走，末段梯下有暗處 | 7.5 × 7.5 m，兩個轉角平台 |
+| 直跑 | 視線最長，梯上沒有遮蔽，只能拚速度。梯旁走道通到上層平台下的暗室，是死路 | 6 × 12 m，兩端的門對齊梯段 |
 
 三種權重先設成相同。同一座地堡的兩座樓梯可能抽到同一種，不另外排除。
 
@@ -65,15 +65,15 @@
 - 每種格局一個場景和一筆 [`InteriorRoomDefinition`](../../world/instances/room_definition.gd)，門口、導航點與燈留在場景裡。定義 ID 不同，但 `room_id` 都用 `stairs`，[燈光](../../world/instances/bunker_lighting.gd)、[雜項](../../world/instances/bunker_room_dressing.gd)與[設施](../../world/instances/bunker_facility_placement.gd)的例外判斷就不必改。
 - 梯段、欄杆和靠牆扶手的零件在 [`StairPieces`](../../world/poi_kit/stair_pieces.gd)，與獨立樓梯間共用，材質和碰撞由呼叫端決定。牆、平台、中牆與漆面由 [`bunker_stairs.gd`](../../world/poi_kit/rooms/bunker/bunker_stairs.gd) 依場景的門口位置產生，新格局加在這裡。
 - 產生的網格要直接放在 `Visuals` 下，並使用 v2 的 `concrete`、`paint` 與 `floor` 材質，[房間外觀](../../world/instances/bunker_room_finish.gd)才會替換成有剝落和水漬的版本。
-- 平台疊在自己的入口上方時，預設的 watershed 導航分區會隨機漏掉整段樓梯，所以 `PoiInterior` 改用 `LAYERS` 分區。新格局要用不同的網格對齊位置烘焙，不能只看一個種子。
+- 平台疊在自己的入口上方時，預設的 watershed 導航分區會隨機漏掉整段樓梯，`LAYERS` 則會用假陡坡把上下兩層接起來，把怪物引進死路。`PoiInterior` 改用不合併區域的單調分區。新格局要用不同的網格對齊位置烘焙，並檢查有沒有過陡的多邊形，不能只看能否到達。
 - 梯段用連續斜面碰撞，坡度與寬度要留在 [`PoiInterior`](../../world/instances/poi_interior.gd) 的導航設定內。門寬與門內 2 m 淨空照[地堡指南](../guides/bunker-interior.md)。
 - 種子變化用自己的亂數流，不影響現有的燈光、家具與危險。
 - 同一種子的地堡布局會改變。提高 `InteriorLayout.BUNKER_VERSION`，拒絕舊的室內存檔，不做轉換。
 
 ## 階段
 
-1. **折返雙跑。** 共用零件、混凝土外觀與[折返格局](../../world/poi_kit/rooms/bunker/v2/stairs_switchback.tscn)已完成，待使用者依截圖確認外觀。
-2. **直跑與三跑繞井。** 用同一套零件完成另外兩種，加入抽選並提高布局版本。
+1. **折返雙跑。** 共用零件、混凝土外觀與[折返格局](../../world/poi_kit/rooms/bunker/v2/stairs_switchback.tscn)已完成，外觀已確認。
+2. **直跑與三跑繞井。** 已完成並加入抽選，布局版本已提高，待使用者依截圖確認外觀。
 3. **種子變化。** 梯底、破損與管線。
 4. **收尾。** 更新 [GDD](../../GDD.md)、[POI 系統](../systems/poi.md)與地堡指南，把試玩項目移到[待人工驗收](README.md#待人工驗收)，刪除本計畫。
 
