@@ -182,10 +182,27 @@ func _flooding() -> void:
 	_check(await WAIT.until(self, func(): return player.is_on_floor(), 2000), "The visit lands on the flooded floor")
 	_check(player.standing_water() == deep, "The whole room wets the feet")
 	var steps := player.get_node("Footsteps")
+	var first := deep._next_ripple
 	steps.step()
 	_check(steps.last_surface == FootstepSurface.Kind.WATER and steps.last_event == steps.MIRE, "Flooded floors suck at the boots")
+	var second := deep._next_ripple
+	steps.step()
+	var rings: PackedVector4Array = deep._water.get_shader_parameter("ripples")
+	var left := rings[first]
+	var right := rings[second]
+	_check(left.w > 0 and right.w > 0 and Vector2(left.x, left.y) != Vector2(right.x, right.y), "Alternating boots disturb different spots")
 	var stood := deep.to_local(player.feet_position())
 	_check(await WAIT.until(self, func(): return deep.parting(stood) > 0.5, 2000), "Standing in the water parts its skin")
+	deep._next_bubble = INF
+	deep._bubbles.fill(Vector4.ZERO)
+	var resting := deep._next_ripple
+	for i in Engine.physics_ticks_per_second: await physics_frame
+	_check(deep._next_ripple == resting, "Standing still sends no further waves")
+	var vent := deep.pit.get_center()
+	deep._bubbles[0] = Vector4(vent.x, vent.y, 1.0, deep.CELL)
+	await physics_frame
+	rings = deep._water.get_shader_parameter("ripples")
+	_check(Vector2(rings[resting].x, rings[resting].y).is_equal_approx(vent) and rings[resting].w > 0, "Gas bursting over deep water sends a ripple from the bubble")
 	Input.action_press("move_right")
 	player._process_normal_movement(1.0 / Engine.physics_ticks_per_second)
 	Input.action_release("move_right")
