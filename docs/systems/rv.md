@@ -329,4 +329,4 @@ VehicleAudio holds engine, road noise, wind sound, and contact loop, as well as 
 
 [test_rv_engine](../../tests/test_rv_engine.gd) retains pre-installed, engine ownership, swap, repair, performance, car light, save and production checks. Terminal presentation, ramp and driving posture need separate verification. Visible entry is `rv_rebuild_playground.tscn`.
 
-This record uses local Godot 4.7.2. The current CI is also fixed to 4.7.2. External equipment collision torque, extreme rollover, monster groups and long-distance economy are not considered complete because of this.
+This record uses local Godot 4.7.2. The current CI is also fixed to 4.7.2.

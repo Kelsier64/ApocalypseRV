@@ -1,8 +1,8 @@
 # 地堡樓梯房重做
 
-[計畫總覽](README.md) · [地堡重做](bunker-overhaul.md) · [地堡指南](../guides/bunker-interior.md) · [POI 系統](../systems/poi.md#random-military-bunker)
+[計畫總覽](README.md) · [地堡指南](../guides/bunker-interior.md) · [POI 系統](../systems/poi.md#random-military-bunker)
 
-| 狀態 | 折返、繞井與直跑三種格局都已加入地堡抽選，取代舊的直跑梯。折返梯外觀已確認，繞井與直跑待使用者看截圖。接著做種子變化。 |
+| 狀態 | 折返、繞井與直跑三種格局都已加入地堡抽選，取代舊的直跑梯。三種外觀都已確認。接著做種子變化。 |
 |---|---|
 | 目標 | 樓梯房看起來像蓋在地堡裡的混凝土結構，走過時有轉折與視線變化，不同地堡遇到的樓梯不一樣 |
 | 範圍 | 地堡布局裡連接上下樓層的樓梯房間。勤務鋼門後的獨立樓梯間（`bunker_stairwell`、`megashelter_stairwell`）外觀與行為不變 |
@@ -73,7 +73,7 @@
 ## 階段
 
 1. **折返雙跑。** 共用零件、混凝土外觀與[折返格局](../../world/poi_kit/rooms/bunker/v2/stairs_switchback.tscn)已完成，外觀已確認。
-2. **直跑與三跑繞井。** 已完成並加入抽選，布局版本已提高，待使用者依截圖確認外觀。
+2. **直跑與三跑繞井。** 已完成並加入抽選，布局版本已提高，外觀已確認。
 3. **種子變化。** 梯底、破損與管線。
 4. **收尾。** 更新 [GDD](../../GDD.md)、[POI 系統](../systems/poi.md)與地堡指南，把試玩項目移到[待人工驗收](README.md#待人工驗收)，刪除本計畫。
 
