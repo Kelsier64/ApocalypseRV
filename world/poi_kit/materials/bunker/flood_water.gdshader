@@ -13,7 +13,7 @@ uniform sampler2D parted : repeat_disable, filter_linear;
 uniform vec2 room_size = vec2(6.0);
 uniform float clock = 0.0;
 uniform float close_seconds = 7.0;
-// Plan position, swelling from 0 to 1, and radius. Zero radius is unused.
+// Plan position, time of footfall and radius. Zero radius is unused.
 uniform vec4 bubbles[4];
 // Room-local centre, time of impact, strength. Old rings die out in place.
 uniform vec4 ripples[8];
@@ -50,7 +50,7 @@ void vertex() {
 	ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
 
-// Short wave trains. A boot moves more water than a small burst of gas.
+// Short wave trains. A boot moves more water than the drag between steps.
 vec2 wave_slope(vec2 pos) {
 	vec2 slope = vec2(0.0);
 	for (int i = 0; i < 8; i++) {
@@ -93,7 +93,8 @@ void fragment() {
 	float edge = healed + (ragged - 0.5) * 0.7 + (fine - 0.5) * 0.42;
 	float tear = (1.0 - smoothstep(0.45, 0.92, edge)) * (1.0 - smoothstep(0.8, 1.0, healed));
 	lip = lip * (1.0 - tear) + 4.0 * tear * (1.0 - tear) * skin;
-	skin *= 1.0 - tear;
+	float broken_skin = skin * tear;
+	skin -= broken_skin;
 
 	float cells = texture(cell_noise, p * 0.95).r;
 	float beads = texture(cell_noise, p * 1.25 + 0.3).r;
@@ -129,12 +130,14 @@ void fragment() {
 	float rough = mix(mix(0.14, mix(0.22, 0.36, mottle), skin), 0.30, froth);
 	float solid = max(skin, froth);
 
-	// Gas swells under the skin, then bursts.
+	// A little trapped air escapes only where the boot tore through film.
 	for (int i = 0; i < 4; i++) {
 		vec4 bubble = bubbles[i];
-		if (bubble.w <= 0.0) continue;
+		float age = clock - bubble.z;
+		float lifetime = 0.35 + 18.0 * bubble.w;
+		if (bubble.w <= 0.0 || age >= lifetime || broken_skin < 0.04) continue;
 		vec2 from = plan - bubble.xy;
-		float radius = bubble.w * sqrt(clamp(bubble.z, 0.0, 1.0));
+		float radius = bubble.w * smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(lifetime - 0.06, lifetime, age));
 		float r = length(from) / max(radius, 0.001);
 		if (r >= 1.0) continue;
 		vec2 radial = (MODEL_MATRIX * vec4(from.x, 0.0, from.y, 0.0)).xz;

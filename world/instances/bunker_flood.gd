@@ -14,7 +14,6 @@ const SILL := Vector2(0.10, 0.12)
 const SLAB := 0.25
 const CONCRETE := Color("4c4d45")
 const REBAR := Color("5a3a28")
-const BUBBLE := preload("res://assets/audio/events/ambience/mire_bubble.tres")
 ## Plan spacing of the record of where the skin was pushed aside.
 const CELL := 0.075
 const TREAD_RADIUS := 0.32
@@ -22,9 +21,6 @@ const RIPPLE_SLOTS := 8
 ## A body this far below the floor no longer breaks the surface.
 const BODY_HEIGHT := 1.75
 const BUBBLE_SLOTS := 4
-const BUBBLE_SECONDS := 1.3
-## Bubbles only rise this close to the player.
-const BUBBLE_REACH := 5.0
 
 static var _surface: ShaderMaterial
 var inside: Node3D
@@ -41,7 +37,7 @@ var _treads := {}
 var _ripples := PackedVector4Array()
 var _next_ripple := 0
 var _bubbles := PackedVector4Array()
-var _next_bubble := 0.0
+var _next_bubble := 0
 
 
 ## Call before the navigation bake. The floor gives way under the pit here.
@@ -95,7 +91,6 @@ func _physics_process(delta: float) -> void:
 		if not actor is CharacterBody3D or actor.is_queued_for_deletion(): continue
 		var is_player: bool = actor.has_method("feet_position")
 		var feet := to_local(actor.feet_position() if is_player else actor.global_position)
-		if is_player: _bubble_up(feet, delta)
 		if not contains(feet): continue
 		if feet.y <= SETTINGS.flood_depth and feet.y > -BODY_HEIGHT: _tread(actor, feet)
 		# Routes avoid the pit, but a lunge or a shove can still end in it.
@@ -128,11 +123,25 @@ func _tread(actor: Node3D, feet: Vector3) -> void:
 
 
 ## The boot landing pushes a wider hole and a stronger wave than the drag.
-func footfall(world_point: Vector3) -> void:
-	var local := to_local(world_point)
+func footfall(world_point: Vector3, boot_offset: Vector3) -> void:
+	var local := to_local(world_point + boot_offset)
 	var at := Vector2(local.x, local.z)
+	# Test the outer edge before the boot widens the gap between the shins.
+	var offset := global_basis.inverse() * boot_offset
+	var out := Vector2(offset.x, offset.z).normalized()
+	var edge := at + out * TREAD_RADIUS * 0.45
+	_trap_air(edge, 0.021)
+	_trap_air(edge + out.orthogonal() * 0.054, 0.013)
 	_part(at, TREAD_RADIUS)
 	_ripple(at, 1.0)
+
+
+func _trap_air(at: Vector2, radius: float) -> void:
+	var point := Vector3(at.x, 0, at.y)
+	if not contains(point) or parting(point) > 0.2: return
+	_bubbles[_next_bubble] = Vector4(at.x, at.y, _clock, radius)
+	_next_bubble = (_next_bubble + 1) % BUBBLE_SLOTS
+	_water.set_shader_parameter("bubbles", _bubbles)
 
 
 func _ripple(at: Vector2, strength: float) -> void:
@@ -162,34 +171,6 @@ func _cell(at: Vector2) -> Vector2i:
 
 func _step() -> Vector2:
 	return room.footprint / Vector2(_parted.get_size())
-
-
-## Gas from the rot below. It rises anywhere in the room, over a pit or not.
-func _bubble_up(listener: Vector3, delta: float) -> void:
-	var changed := false
-	for i in BUBBLE_SLOTS:
-		var bubble := _bubbles[i]
-		if bubble.w <= 0.0: continue
-		bubble.z += delta / BUBBLE_SECONDS
-		if bubble.z >= 1.0:
-			var at := Vector2(bubble.x, bubble.y)
-			_part(at, maxf(bubble.w * 1.7, CELL * 1.5))
-			_ripple(at, bubble.w * 6.0)
-			get_node("/root/Sfx").play(BUBBLE, self, Vector3(bubble.x, SETTINGS.flood_depth, bubble.y))
-			bubble.w = 0.0
-		_bubbles[i] = bubble
-		changed = true
-	_next_bubble -= delta
-	if _next_bubble <= 0.0:
-		_next_bubble = randf_range(SETTINGS.bubble_interval.x, SETTINGS.bubble_interval.y)
-		var spot := Vector2(listener.x, listener.z) + Vector2.from_angle(randf() * TAU) * randf_range(0.8, BUBBLE_REACH)
-		var free := -1
-		for i in BUBBLE_SLOTS:
-			if _bubbles[i].w <= 0.0: free = i
-		if free >= 0 and contains(Vector3(spot.x, 0, spot.y)) and absf(listener.y) < room.clear_height:
-			_bubbles[free] = Vector4(spot.x, spot.y, 0.0, randf_range(0.035, 0.10))
-			changed = true
-	if changed: _water.set_shader_parameter("bubbles", _bubbles)
 
 
 func _add_surface() -> void:

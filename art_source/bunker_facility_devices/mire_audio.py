@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy==2.3.5", "soundfile==0.14.0"]
 # ///
-"""Boots in a skinned-over flood, gas bursting from it and a man choking under water. See assets/audio/bunker_hazards."""
+"""Boots in a skinned-over flood and a man choking under water. See assets/audio/bunker_hazards."""
 import argparse
 from pathlib import Path
 import sys
@@ -96,12 +96,6 @@ def render(folder, previews):
         away = rng.uniform(.21, .26)
         save(folder, "mire_step_" + letter, mix((0, .55 * sole), (.018, .8 * slop), (.02, .5 * press),
                                                (away, .62 * pull), (away + .05, .6 * lift)), -20)
-    for index, letter in enumerate("abcd"):
-        rng = np.random.default_rng(7200 + index)
-        big = bubble(rng, rng.uniform(120, 210), rng.uniform(1.1, 1.8), rng.uniform(.10, .15))
-        skin = band(rng.normal(size=1300), 500, 3000) * np.exp(-np.arange(1300) / 220)
-        after = cloud(rng, .24, 7 + index * 2, 260, 1200, .8, ([0, .2, 1], [.3, 1, .1]))
-        save(folder, "mire_bubble_" + letter, mix((0, big), (.052, .28 * skin), (.07, .34 * after)), -22)
     if previews is None: return
     for index, (letter, cuts) in enumerate(DROWNINGS.items()):
         save(folder, "drown_" + letter, drown(np.random.default_rng(7300 + index), previews, cuts), -17)
