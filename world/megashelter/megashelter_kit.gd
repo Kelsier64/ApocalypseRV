@@ -340,33 +340,33 @@ static func _blast_doors(parts: Array[Dictionary], variant: int) -> void:
 
 static func _pedestrian_bay(parts: Array[Dictionary]) -> void:
 	# Cast infill with a real opening, so the door stands in the wall's depth.
-	_piece(parts,Vector3(-4.71,3.73,-2.65),Vector3(0.58,7.46,0.7),0,1)
-	_piece(parts,Vector3(-2.935,3.73,-2.65),Vector3(0.47,7.46,0.7),0,1)
-	_piece(parts,Vector3(-3.795,4.94,-2.65),Vector3(1.25,5.04,0.7),0,1)
-	_piece(parts,Vector3(-3.795,2.78,-2.36),Vector3(1.95,0.2,0.62),0,0,0.045)
-	for x: float in [-4.42,-3.17]:
-		_piece(parts,Vector3(x,1.23,-2.3),Vector3(0.12,2.46,0.32),2,2,0.025)
+	_piece(parts,Vector3(-4.8,3.73,-2.65),Vector3(0.4,7.46,0.7),0,1)
+	_piece(parts,Vector3(-2.9,3.73,-2.65),Vector3(0.4,7.46,0.7),0,1)
+	_piece(parts,Vector3(-3.85,5.08,-2.65),Vector3(1.5,4.76,0.7),0,1)
+	_piece(parts,Vector3(-3.85,3.08,-2.36),Vector3(2.2,0.2,0.62),0,0,0.045)
+	for side: float in [-1.0,1.0]:
+		_piece(parts,Vector3(-3.85+side*0.75,1.38,-2.3),Vector3(0.12,2.76,0.32),2,2,0.025)
 		# A raised pale surround marks the way in from across the court.
-		_piece(parts,Vector3(x+signf(x+3.795)*0.17,1.34,-2.24),Vector3(0.22,2.68,0.3),0,0,0.035)
-	_piece(parts,Vector3(-3.795,2.46,-2.3),Vector3(1.37,0.12,0.32),2,2,0.025)
-	_piece(parts,Vector3(-3.795,0.03,-2.4),Vector3(1.13,0.06,0.5),2,3)
-	_piece(parts,Vector3(-3.795,1.21,-2.96),Vector3(1.25,2.42,0.04),2)
+		_piece(parts,Vector3(-3.85+side*0.92,1.49,-2.24),Vector3(0.22,2.98,0.3),0,0,0.035)
+	_piece(parts,Vector3(-3.85,2.76,-2.3),Vector3(1.62,0.12,0.32),2,2,0.025)
+	_piece(parts,Vector3(-3.85,0.03,-2.4),Vector3(1.38,0.06,0.5),2,3)
+	_piece(parts,Vector3(-3.85,1.36,-2.96),Vector3(1.5,2.72,0.04),2)
 	parts.back()["shade"] = 0.0 # Unlit passage behind the leaf.
 	# The leaf hangs ajar into the opening, away from the approach.
-	var hinge := Transform3D(Basis(Vector3.UP,0.62),Vector3(-4.35,0.06,-2.26))
+	var hinge := Transform3D(Basis(Vector3.UP,0.5),Vector3(-4.53,0.06,-2.24))
 	var leaf := parts.size()
-	_piece(parts,Vector3(0.555,1.16,0),Vector3(1.11,2.32,0.08),1,0,0.02)
-	for y: float in [0.62,1.68]:
-		_piece(parts,Vector3(0.555,y,0.05),Vector3(0.88,0.9,0.03),1,0,0.012)
-	_piece(parts,Vector3(0.555,0.12,0.055),Vector3(1.02,0.2,0.03),2,3)
-	_piece(parts,Vector3(1.0,1.14,0.13),Vector3(0.05,0.42,0.05),2,3,0.012)
-	for y: float in [0.96,1.32]: _piece(parts,Vector3(1.0,y,0.085),Vector3(0.05,0.05,0.1),2,3)
-	for y: float in [0.32,1.16,2.0]:
+	_piece(parts,Vector3(0.67,1.3,0),Vector3(1.34,2.6,0.08),1,0,0.02)
+	for y: float in [0.8,1.98]:
+		_piece(parts,Vector3(0.67,y,0.05),Vector3(1.08,1.02,0.03),1,0,0.012)
+	_piece(parts,Vector3(0.67,0.12,0.055),Vector3(1.24,0.2,0.03),2,3)
+	_piece(parts,Vector3(1.22,1.2,0.13),Vector3(0.05,0.42,0.05),2,3,0.012)
+	for y: float in [1.02,1.38]: _piece(parts,Vector3(1.22,y,0.085),Vector3(0.05,0.05,0.1),2,3)
+	for y: float in [0.35,1.3,2.25]:
 		_piece(parts,Vector3(0.0,y,0.05),Vector3(0.09,0.26,0.09),2,3,0,"cylinder")
 	for index in range(leaf,parts.size()):
 		parts[index].center = hinge*(parts[index].center as Vector3)
 		parts[index]["basis"] = hinge.basis
-	_piece(parts,Vector3(-2.8,1.36,-2.25),Vector3(0.18,0.34,0.12),2,3,0.025)
+	_piece(parts,Vector3(-2.93,1.4,-2.06),Vector3(0.15,0.3,0.06),2,3,0.015)
 
 static func _piece(parts: Array[Dictionary], center: Vector3, size: Vector3, material: int, variant: int = 0, bevel: float = 0, shape: String = "box") -> void:
 	parts.append({"center": center, "size": size, "material": material, "shade": 1.0 - variant * 0.055,

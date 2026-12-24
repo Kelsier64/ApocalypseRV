@@ -68,8 +68,9 @@ void fragment() {
 	float abrasion = filtered_noise(p * 6.5 + seed + 47.9, footprint * 6.5);
 	vec3 peel_frequency = vec3(1.35,1.8 * patch_stretch,1.35) * patch_scale;
 	float skin = layers(warped * peel_frequency + seed + 17.3, footprint * 2.8 * patch_scale) * 0.62 + abrasion * 0.25 + grit * 0.13;
-	// Below any authored shade lies the unlit inside of an open door.
-	float shade = mix(0.90, 1.03, COLOR.r) * smoothstep(0.02, 0.2, COLOR.r);
+	// Below any authored shade lies the unlit inside of the shell's open door.
+	float lit = exterior_shell ? smoothstep(0.02, 0.2, COLOR.r) : 1.0;
+	float shade = mix(0.90, 1.03, COLOR.r) * lit;
 	vec3 mineral_tint = mix(vec3(0.92,0.98,1.06), vec3(1.06,1.01,0.89), warmth);
 	vec3 cement = mix(vec3(0.18,0.185,0.17), vec3(0.34,0.335,0.295), mineral) * mineral_tint;
 	cement *= 0.82 + abrasion * 0.12 + grit * 0.20 + (grain - 0.5) * 0.12;
@@ -96,7 +97,7 @@ void fragment() {
 	float skin_width = max(fwidth(skin) * 0.65, 0.012);
 	float missing_paint = smoothstep(peel_level - skin_width, peel_level + skin_width, skin);
 	if (surface_kind < 0.5) {
-		color = mix(cement * 1.28, base_color.rgb * 0.68, 0.42) * (exterior_shell ? 0.80 : 1.0);
+		color = mix(cement * 1.28, base_color.rgb * 0.68, 0.42) * (exterior_shell ? mix(1.0, 0.80, vertical) : 1.0);
 		color *= 0.88 + mineral * 0.23;
 		// Authored spall geometry exposes a granular interior, not a pasted patch.
 		// Bare concrete pits in small clusters. Broad exposed aggregate belongs
@@ -227,7 +228,7 @@ void fragment() {
 	ALBEDO = color;
 	ROUGHNESS = roughness;
 	METALLIC = metal;
-	SPECULAR = surface_kind > 1.5 ? 0.32 : 0.18;
+	SPECULAR = (surface_kind > 1.5 ? 0.32 : 0.18) * lit;
 	relief *= detail * 0.28;
 	vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX);
 	vec3 across_x = cross(dy,NORMAL), across_y = cross(NORMAL,dx);
