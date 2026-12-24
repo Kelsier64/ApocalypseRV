@@ -10,6 +10,8 @@ const MAX_DEVIATION := 4.0
 const SURFACE_REACH := 10.0
 ## Farther than this from navigation, first walk back onto it.
 const OFF_NAVIGATION := 0.75
+## Bodies and goals beside an obstacle still count as on the map this near it.
+const COVER_GAP := 2.0
 ## Corners sharper than this are worth slowing down for.
 const CORNER_ANGLE := deg_to_rad(20.0)
 const CORNER_SPEED := 3.0
@@ -34,6 +36,10 @@ static func surface(map: RID, point: Vector3) -> Vector3:
 	var crossing := NavigationServer3D.map_get_closest_point_to_segment(map, above, below, true)
 	if _gap(crossing, point) < 0.01: return crossing
 	return NavigationServer3D.map_get_closest_point_to_segment(map, above, below)
+
+## Whether the map reaches the ground at the point, not just somewhere near it.
+static func covers(map: RID, point: Vector3) -> bool:
+	return _gap(surface(map, point), point) <= COVER_GAP
 
 func plan(map: RID, from: Vector3, to: Vector3) -> void:
 	goal = to

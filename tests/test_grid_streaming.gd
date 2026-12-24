@@ -121,6 +121,7 @@ func encounter(generator: Streamer, anchor: Node3D) -> void:
 	var giant := get_first_node_in_group("slender_speaker") as SlenderSpeaker
 	giant.set_physics_process(false)
 	var key := generator.layout.at(giant.position, generator.profile)
+	await _check_charge_ground(generator, giant, key)
 	check(key not in generator.generated_keys and giant.position.distance_to(anchor.position) > generator.visibility, "Preview has no ordinary actors")
 	# Keep the target visible to locomotion regardless of perception tuning.
 	var dt := 1.0 / Engine.physics_ticks_per_second
@@ -133,8 +134,43 @@ func encounter(generator: Streamer, anchor: Node3D) -> void:
 	anchor.position = giant.position + Vector3.LEFT * (SlenderSpeakerSpawns.ACTIVE_DISTANCE + 1)
 	generator._despawn_entities_behind(anchor.position)
 	check(giant.is_queued_for_deletion() and key not in generator.protected_keys(anchor.position), "Out-of-range giant releases floor")
+	check(await Wait.until(self, func(): return generator.active_chunks.all(func(entry): return entry.node.charge_navigation == null), 30000, true), "Trunkless ground goes with its giant")
 	anchor.position = Vector3(75, 0, -75)
 	check(await Wait.until(self, func(): return not generator.building and generator.queued.is_empty() and generator.active_chunks.size() == 9, 30000, true), "All extra cells retire")
+
+## Around a giant, a second map holds the same ground without tree trunks.
+func _check_charge_ground(generator: Streamer, giant: SlenderSpeaker, key: Vector2i) -> void:
+	var tiles := generator.layout.span(key, key, 1)
+	var ground := func() -> Array:
+		return generator.active_chunks.filter(func(entry): return entry.node.charge_navigation != null).map(func(entry): return entry.key)
+	check(await Wait.until(self, func(): return tiles.all(func(tile): return tile in ground.call()), 60000, true), "Trunkless ground covers the giant's tile and its neighbours")
+	check(ground.call().size() == tiles.size(), "Tiles away from the giant bake no trunkless ground (%d)" % ground.call().size())
+	var maps: Array[RID] = [generator.giant_navigation_map, generator.charge_navigation_map]
+	for i in 10: await physics_frame
+	var trees := generator.field.trees(key)
+	var opened := 0
+	for tree: Dictionary in trees:
+		var trunk: Vector3 = tree.point
+		if GiantRoute.covers(maps[0], trunk) and (GiantRoute.surface(maps[0], trunk) - trunk).slide(Vector3.UP).length() < 0.05: continue
+		if (GiantRoute.surface(maps[1], trunk) - trunk).slide(Vector3.UP).length() < 0.05: opened += 1
+	check(trees.size() > 0 and opened >= trees.size() * 0.95, "Trunks block the weaving map only (%d of %d)" % [opened, trees.size()])
+	# Straight through the trees and over a tile border, the charge route is the shorter one.
+	var from := giant.position
+	var to := from + Vector3(-1, 0, 0) * generator.profile.chunk_length + Vector3(0, 0, 30)
+	to.y = generator.field.height_at(to.x, to.z)
+	var lengths: Array[float] = []
+	for map in maps:
+		var path := NavigationServer3D.map_get_path(map, GiantRoute.surface(map, from), GiantRoute.surface(map, to), true)
+		check(not path.is_empty() and (path[-1] - to).slide(Vector3.UP).length() < 2.0, "Giant route crosses the border, charge=%s" % (map == maps[1]))
+		var length := 0.0
+		for i in range(1, path.size()): length += (path[i] - path[i - 1]).slide(Vector3.UP).length()
+		lengths.append(length)
+	check(lengths[1] <= lengths[0] + 0.1 and lengths[1] < (to - from).slide(Vector3.UP).length() * 1.02, "The charge runs straight: %.1f m, weaving %.1f m" % [lengths[1], lengths[0]])
+	giant.phase = SlenderSpeaker.Phase.CHASE
+	check(giant._travel_map(to, 0.0) == maps[1], "A hunting giant uses the trunkless ground in the streamed world")
+	giant._charge_check_seconds = 0.0
+	check(giant._travel_map(from + Vector3.LEFT * generator.profile.chunk_length * 4.0, 0.0) == maps[0], "A goal beyond the trunkless ground keeps the weaving map")
+	giant.phase = SlenderSpeaker.Phase.PATROL
 
 func revisit(generator: Streamer, anchor: Node3D) -> void:
 	var container := WorldEntities.get_container(generator)

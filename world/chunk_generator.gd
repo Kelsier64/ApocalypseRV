@@ -19,6 +19,14 @@ var navigation: NavigationRegion3D
 var navigation_ready := false
 var giant_navigation: NavigationRegion3D
 var giant_navigation_ready := true
+## The giant's ground without tree trunks, baked only while a giant is near.
+var charge_navigation: NavigationRegion3D
+## True while a bake thread still owns a charge mesh; the tile must stay.
+var charge_navigation_baking := false
+var _charge_wanted := false
+var _charge_bake: NavigationRegion3D
+## The full navigation build that the charge region was baked from.
+var _charge_source: NavigationMeshSourceGeometryData3D
 var actors_deferred := false
 var _regular_navigation_ready := false
 var _terrain: MeshInstance3D
@@ -645,21 +653,72 @@ func _append_box_faces(source: NavigationMeshSourceGeometryData3D, size: Vector3
 	source.add_faces(faces, pose)
 
 func _navigation_baked(nav: NavigationMesh) -> void:
-	if _rebake_overlap(nav, _navigation_baked): return
+	if _rebake_overlap(nav, _navigation_source, _navigation_baked): return
 	_queue_navigation_publication(navigation, nav, false)
 
 func _giant_navigation_baked(nav: NavigationMesh) -> void:
-	if _rebake_overlap(nav, _giant_navigation_baked): return
+	if _rebake_overlap(nav, _navigation_source, _giant_navigation_baked): return
 	GiantNavigationSeams.align(nav, grid)
 	_queue_navigation_publication(giant_navigation, nav, true)
+
+## Adds or drops the tile's trunkless giant ground. Returns true if it started a bake.
+func want_charge_navigation(wanted: bool) -> bool:
+	_charge_wanted = wanted
+	if not wanted:
+		_charge_source = null
+		if charge_navigation != null: charge_navigation.queue_free()
+		charge_navigation = null
+		return false
+	# Fallen trees change nothing here; only a full build replaces the ground.
+	if charge_navigation_baking or not navigation_ready or _charge_source == _navigation_source: return false
+	var trunks: Array[int] = _removed_tree_indices.duplicate()
+	trunks.append_array(_tree_index_starts.values())
+	trunks.sort()
+	var indices := PackedInt32Array()
+	var start := 0
+	for trunk in trunks:
+		indices.append_array(_navigation_indices.slice(start, trunk))
+		start = trunk + TREE_INDEX_COUNT
+	indices.append_array(_navigation_indices.slice(start))
+	var source := NavigationMeshSourceGeometryData3D.new()
+	source.set_vertices(_navigation_source.get_vertices())
+	source.set_indices(indices)
+	source.set_projected_obstructions(_navigation_source.get_projected_obstructions())
+	_charge_source = _navigation_source
+	charge_navigation_baking = true
+	var nav: NavigationMesh = giant_navigation.navigation_mesh.duplicate()
+	# Retiring worlds find unfinished bakes through this marker on a region.
+	_charge_bake = NavigationRegion3D.new()
+	_charge_bake.name = "ChargeNavigationBake"
+	_charge_bake.enabled = false
+	_charge_bake.set_meta("pending_navigation_bake", nav)
+	_charge_bake.set_navigation_map(get_parent().charge_navigation_map)
+	add_child(_charge_bake)
+	NavigationServer3D.bake_from_source_geometry_data_async(nav, source, _charge_navigation_baked.bind(nav, source, _charge_source))
+	return true
+
+func _charge_navigation_baked(nav: NavigationMesh, source: NavigationMeshSourceGeometryData3D, build: NavigationMeshSourceGeometryData3D) -> void:
+	if _rebake_overlap(nav, source, _charge_navigation_baked.bind(source, build)): return
+	charge_navigation_baking = false
+	_charge_bake.queue_free()
+	if not _charge_wanted or build != _charge_source: return
+	GiantNavigationSeams.align(nav, grid)
+	if charge_navigation != null: charge_navigation.queue_free()
+	# A fresh region that already holds its mesh needs no upload handshake.
+	charge_navigation = NavigationRegion3D.new()
+	charge_navigation.name = "ChargeNavigationRegion"
+	charge_navigation.use_edge_connections = false
+	charge_navigation.navigation_mesh = nav
+	charge_navigation.set_navigation_map(get_parent().charge_navigation_map)
+	add_child(charge_navigation)
 
 ## Tight height tolerances occasionally make Recast emit overlapping detail
 ## triangles, and no tolerance that still follows a dirt road avoids it on
 ## every tile. Bake such a tile again from its walkable contour alone.
-func _rebake_overlap(nav: NavigationMesh, baked: Callable) -> bool:
+func _rebake_overlap(nav: NavigationMesh, source: NavigationMeshSourceGeometryData3D, baked: Callable) -> bool:
 	if nav.detail_sample_max_error >= CONTOUR_ONLY_ERROR or not has_overlapping_edges(nav): return false
 	nav.detail_sample_max_error = CONTOUR_ONLY_ERROR
-	NavigationServer3D.bake_from_source_geometry_data_async(nav, _navigation_source, baked.bind(nav))
+	NavigationServer3D.bake_from_source_geometry_data_async(nav, source, baked.bind(nav))
 	return true
 
 ## Whether more than two polygons share an edge, which navigation maps reject.

@@ -46,6 +46,11 @@ var giant_navigation_map: RID
 ## The same ground without tree trunks, for charging at a target. Optional: the
 ## giant weaves between trees while it is not set.
 var charge_navigation_map: RID
+## Whether that map covers both the giant and its goal, checked now and then:
+## streamed worlds bake it only near the giant.
+var _charge_covers := false
+var _charge_check_seconds := 0.0
+const CHARGE_CHECK_SECONDS := 0.5
 ## The map the current route was planned on.
 var _route_map: RID
 var _sense_remaining := 0.0
@@ -191,10 +196,16 @@ func set_charge_navigation_map(map: RID) -> void:
 ## Weaves between trees until it hunts someone, then runs straight at them and
 ## lets the trees fall. Close work beside a parked RV and every recovery step
 ## keep the exact map.
-func _travel_map() -> RID:
-	if not charge_navigation_map.is_valid() or phase not in [Phase.CHASE, Phase.SEARCH, Phase.SMASH, Phase.RECOVER]: return giant_navigation_map
+func _travel_map(point: Vector3, delta: float) -> RID:
+	if not charge_navigation_map.is_valid() or phase not in [Phase.CHASE, Phase.SEARCH, Phase.SMASH, Phase.RECOVER]:
+		_charge_check_seconds = 0.0
+		return giant_navigation_map
 	if _parked_move_goal != Vector3.INF or _parked_recovery_point != Vector3.INF or _reposition_point != Vector3.INF or _navigation_recovery_point != Vector3.INF: return giant_navigation_map
-	return charge_navigation_map if NavigationServer3D.map_get_iteration_id(charge_navigation_map) > 0 else giant_navigation_map
+	_charge_check_seconds -= delta
+	if _charge_check_seconds <= 0.0:
+		_charge_check_seconds = CHARGE_CHECK_SECONDS
+		_charge_covers = NavigationServer3D.map_get_iteration_id(charge_navigation_map) > 0 and Route.covers(charge_navigation_map, global_position) and Route.covers(charge_navigation_map, point)
+	return charge_navigation_map if _charge_covers else giant_navigation_map
 
 func reset_after_restore() -> void:
 	grab.cancel(self, "restore")
@@ -1274,7 +1285,7 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 	_navigation_status = "no_map"
 	if not giant_navigation_map.is_valid() or nav_agent == null: return Vector3.ZERO
 	if NavigationServer3D.map_get_iteration_id(giant_navigation_map) <= 0: return Vector3.ZERO
-	var travel_map := _travel_map()
+	var travel_map := _travel_map(point, delta)
 	var map_iteration := NavigationServer3D.map_get_iteration_id(travel_map)
 	var map_changed := map_iteration != _navigation_map_iteration or travel_map != _route_map
 	_route_map = travel_map

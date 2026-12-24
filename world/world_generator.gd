@@ -8,6 +8,8 @@ var destroyed_trees: Dictionary = {}
 var generated_keys: Array[Vector2i] = []
 var generated_giant_segments: Array[Vector2i] = []
 var giant_navigation_map := RID()
+## Giant ground without tree trunks, on the tiles around each giant only.
+var charge_navigation_map := RID()
 var _giant_plans: Dictionary = {}
 var restore_keys: Array[Vector2i] = []
 var restoring_entities: bool = false
@@ -36,15 +38,20 @@ var profile_error := ""
 func _enter_tree() -> void:
 	if giant_navigation_map.is_valid():
 		NavigationServer3D.map_set_active(giant_navigation_map, true)
+		NavigationServer3D.map_set_active(charge_navigation_map, true)
 		_bind_giants.call_deferred()
 
 func _exit_tree() -> void:
-	if giant_navigation_map.is_valid(): NavigationServer3D.map_set_active(giant_navigation_map, false)
+	if giant_navigation_map.is_valid():
+		NavigationServer3D.map_set_active(giant_navigation_map, false)
+		NavigationServer3D.map_set_active(charge_navigation_map, false)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and giant_navigation_map.is_valid():
 		NavigationServer3D.free_rid(giant_navigation_map)
+		NavigationServer3D.free_rid(charge_navigation_map)
 		giant_navigation_map = RID()
+		charge_navigation_map = RID()
 
 func resolve_seed() -> void:
 	if _automatic_seed:
@@ -68,12 +75,8 @@ func _ready() -> void:
 		return
 	resolve_seed()
 	field = _create_field()
-	giant_navigation_map = NavigationServer3D.map_create()
-	NavigationServer3D.map_set_cell_size(giant_navigation_map, 0.275)
-	NavigationServer3D.map_set_cell_height(giant_navigation_map, 0.25)
-	NavigationServer3D.map_set_merge_rasterizer_cell_scale(giant_navigation_map, 0.1)
-	NavigationServer3D.map_set_edge_connection_margin(giant_navigation_map, 0.8)
-	NavigationServer3D.map_set_active(giant_navigation_map, true)
+	giant_navigation_map = _create_giant_map()
+	charge_navigation_map = _create_giant_map()
 	field.destroyed_trees = destroyed_trees
 	# Thin scenery and independently baked tile edges must not quantize into
 	# the same merge cell. Two distinct terrain detail vertices can be less
@@ -272,7 +275,7 @@ func _activate_walk_in_sites() -> void:
 
 func retire_chunk(entry: Dictionary) -> void:
 	# Never retire a region while its asynchronous bake still owns the mesh.
-	if not entry.node.navigation_ready: return
+	if not entry.node.navigation_ready or entry.node.charge_navigation_baking: return
 	for site in entry.node.sites:
 		if site.kind == "walk_in": WalkInSites.deactivate(self, site)
 	var retiring: Array = []
@@ -324,11 +327,38 @@ func restore_dormant_items(index: Vector2i) -> void:
 	dormant_items.erase(index)
 	WorldActorSnapshot.restore_supports(records, actors, WorldActorSnapshot.domain(self))
 
+func _create_giant_map() -> RID:
+	var map := NavigationServer3D.map_create()
+	NavigationServer3D.map_set_cell_size(map, 0.275)
+	NavigationServer3D.map_set_cell_height(map, 0.25)
+	NavigationServer3D.map_set_merge_rasterizer_cell_scale(map, 0.1)
+	NavigationServer3D.map_set_edge_connection_margin(map, 0.8)
+	NavigationServer3D.map_set_active(map, true)
+	return map
+
 func _bind_giants() -> void:
 	if not giant_navigation_map.is_valid(): return
+	var hunting_grounds: Array[Vector2i] = []
+	var kept: Array[Vector2i] = []
 	for giant in get_tree().get_nodes_in_group("slender_speaker"):
 		if WorldEntities.same_world(self, giant) and giant.has_method("set_giant_navigation_map"):
 			giant.set_giant_navigation_map(giant_navigation_map)
+			giant.set_charge_navigation_map(charge_navigation_map)
+			var center := layout.at(giant.global_position, profile)
+			# The giant's own tile first; a wider ring keeps border walks from rebaking.
+			hunting_grounds.append(center)
+			hunting_grounds.append_array(layout.span(center, center, 1))
+			kept.append_array(layout.span(center, center, 2))
+	var baking := false
+	var tiles: Dictionary[Vector2i, ChunkGenerator] = {}
+	for entry in active_chunks:
+		tiles[entry.key] = entry.node
+		baking = baking or entry.node.charge_navigation_baking
+		if entry.key not in kept: entry.node.want_charge_navigation(false)
+	# One tile at a time leaves the bake threads to terrain streaming.
+	for key in hunting_grounds:
+		if baking: break
+		if tiles.has(key): baking = tiles[key].want_charge_navigation(true)
 
 func _giant_weather_allows_spawn() -> bool:
 	# Read this outdoor world's simulated weather, not render-quality fog or
