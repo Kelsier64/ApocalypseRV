@@ -67,7 +67,7 @@ static func pieces(kind: String, size: Vector3, variant: int) -> Array[Dictionar
 				p.back()["basis"] = Basis(Vector3.UP,debris_rng.randf_range(-PI,PI))
 				p.back()["chip_variant"] = index+variant*19
 		"portal_canopy":
-			_box(p,Vector3(0,0.62,-size.z*0.5),Vector3(size.x,0.38,size.z),2,0.09)
+			_box(p,Vector3(0,0.62,-size.z*0.5),Vector3(size.x,0.38,size.z),0,0.09,0.94)
 			_box(p,Vector3(0,0.4,-0.12),Vector3(size.x,0.4,0.24),0,0.05)
 			for x: float in [-4.8,-2.4,0,2.4,4.8]:
 				_box(p,Vector3(x,0.26,-size.z*0.5),Vector3(0.18,0.52,size.z-0.2),2,0.035)

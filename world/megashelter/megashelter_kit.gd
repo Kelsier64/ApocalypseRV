@@ -1,5 +1,7 @@
 extends RefCounted
 class_name MegashelterKit
+const PANEL_RANGE := 16.0 ## Metres at a full colour channel; the surface shader's panel_range.
+const PANEL_JOINT := 0.09 ## Open joint between the two cast panels of one tall bay.
 class Batch extends RefCounted:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
@@ -8,6 +10,7 @@ class Batch extends RefCounted:
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var source: Array
+	var _extent := Vector2.ZERO
 	var _damage := 0.0
 	var _appearance := Vector2.ZERO
 
@@ -27,7 +30,7 @@ class Batch extends RefCounted:
 		var source_vertices: PackedVector3Array = source[Mesh.ARRAY_VERTEX]
 		var source_normals: PackedVector3Array = source[Mesh.ARRAY_NORMAL]
 		var source_uvs: PackedVector2Array = source[Mesh.ARRAY_TEX_UV]
-		var tint := Color(shade, shade, shade, _damage)
+		var tint := _tint(shade)
 		for index in range(source_vertices.size()):
 			vertices.append(pose * (center + source_vertices[index] * size))
 			normals.append(pose.basis * source_normals[index])
@@ -35,6 +38,12 @@ class Batch extends RefCounted:
 			appearance.append(_appearance)
 			colors.append(tint)
 		for index: int in source[Mesh.ARRAY_INDEX]: indices.append(offset + index)
+
+	## Wall panels carry half their size in green and blue, so the surface shader
+	## can keep wear near their edges. Everything else stays a neutral grey.
+	func _tint(shade: float) -> Color:
+		if _extent == Vector2.ZERO: return Color(shade, shade, shade, _damage)
+		return Color(shade, _extent.x / PANEL_RANGE, _extent.y / PANEL_RANGE, _damage)
 
 	func mesh() -> ArrayMesh:
 		var arrays: Array = []
@@ -55,6 +64,7 @@ class Batch extends RefCounted:
 			piece = piece.duplicate()
 			piece.center = Vector3.ZERO
 		_damage = 1.0 if piece.get("shape", "box") == "spall" else 0.0
+		_extent = Vector2(piece.size.x, piece.size.y) * 0.5 if piece.get("panel", false) else Vector2.ZERO
 		if piece.material == 2: _damage = float(piece.get("steel_corrosion",0.0))
 		match piece.get("shape", "box"):
 			"bevel": _beveled(pose, piece.center, piece.size, piece.shade, piece.bevel)
@@ -71,7 +81,7 @@ class Batch extends RefCounted:
 			normals.append((pose.basis * normal).normalized())
 			uvs.append(Vector2(point.x, point.y))
 			appearance.append(_appearance)
-			colors.append(Color(shade, shade, shade, _damage))
+			colors.append(_tint(shade))
 		var reverse := (points[1] - points[0]).cross(points[2] - points[0]).dot(normal) > 0.0
 		for index in range(1, points.size() - 1):
 			indices.append(offset)
@@ -199,7 +209,12 @@ static func pieces(kind: String, size: Vector3, variant: int = 0, repair_variant
 				var depth := size.z * (1.0 - level * 0.22)
 				_piece(result,Vector3(0,(level+0.5)*size.y/3,-depth*0.5),Vector3(size.x-level*0.45,size.y/3,depth),0,level,0.16)
 		"wall", "rib_wall":
-			_piece(result, Vector3(0, size.y * 0.5, -size.z * 0.5), Vector3(size.x - 0.055, size.y - 0.045, size.z), 1, variant, 0.045)
+			# Tall bays are two stacked cast panels with an open joint between them.
+			var rows := 2 if size.y > 9.0 else 1
+			var panel := (size.y - 0.045 - PANEL_JOINT * (rows - 1)) / rows
+			for row in range(rows):
+				_piece(result, Vector3(0, 0.0225 + panel * 0.5 + row * (panel + PANEL_JOINT), -size.z * 0.5), Vector3(size.x - 0.055, panel, size.z), 1, variant, 0.11)
+				result.back()["panel"] = true
 			# Raised vertical returns and a chipped exposed-concrete patch.
 			if kind == "rib_wall":
 				_piece(result, Vector3(-size.x * 0.5 + 0.12, size.y * 0.5, 0.035), Vector3(0.22, size.y - 0.02, 0.14), 0, 1, 0.03)
@@ -281,46 +296,77 @@ static func pieces(kind: String, size: Vector3, variant: int = 0, repair_variant
 				_piece(result,Vector3(0,minf(size.y-0.6,y+0.7),0.06),Vector3(1.5,0.5,0.14),2,3,0.035)
 	return result
 
+## Recessed blast doors under a stepped concrete header, with a pedestrian door
+## in its own bay on the left: growth over a dead station covers the right.
 static func _entrance(parts: Array[Dictionary], variant: int) -> void:
 	for x: float in [-5.5,5.5]:
-		_piece(parts,Vector3(x,4.5,-1.5),Vector3(1,9,3),0,0,0.14)
+		_piece(parts,Vector3(x,4.5,-1.5),Vector3(1,9,3),0,0,0.2)
 		_piece(parts,Vector3(x,0.65,-1.5),Vector3(1.18,1.3,3.12),0,2,0.12)
 	_piece(parts,Vector3(0,8.25,-1.5),Vector3(10,1.5,3),0,0,0.13)
 	_piece(parts,Vector3(0,7.55,-1.36),Vector3(10,0.18,3.08),0,1,0.05)
-	# Closed double blast leaves with raised perimeter frames and reinforcing ribs.
-	for side in range(2):
-		var x := -2.92 + side*3.64
-		_piece(parts,Vector3(x,3.12,-2.79),Vector3(3.58,6.24,0.32),2,side,0.07)
-		for edge: float in [-1.0,1.0]:
-			_piece(parts,Vector3(x+edge*1.65,3.12,-2.55),Vector3(0.16,6.05,0.2),2,1,0.035)
-		for y: float in [0.24,2.15,4.2,6.02]:
-			_piece(parts,Vector3(x,y,-2.55),Vector3(3.4,0.18,0.2),2,1,0.035)
-		# Layered armor, hinge housings and locking rams remain inside the portal collider.
-		for y: float in [1.15,3.15,5.1]:
-			_piece(parts,Vector3(x,y,-2.53),Vector3(2.7,1.35,0.12),2,variant,0.06)
-			for edge: float in [-1.0,1.0]:
-				_piece(parts,Vector3(x+edge*1.2,y,-2.42),Vector3(0.13,0.13,0.12),2,1,0.025)
-			if variant == 1:
-				_piece(parts,Vector3(x,y,-2.33),Vector3(2.8,0.16,0.26),2,2,0.035)
-		for y: float in [1.0,3.1,5.2]:
-			_piece(parts,Vector3(x+(-1.6 if side == 0 else 1.6),y,-2.38),Vector3(0.3,0.6,0.28),2,2,0.045)
-	for y: float in [1.15,3.15,5.1]:
-		_piece(parts,Vector3(-1.1,y,-2.3),Vector3(1.0,0.23,0.23),2,1,0,"cylinder")
-	for x: float in [-4.85,2.78]:
-		_piece(parts,Vector3(x,3.3,-2.62),Vector3(0.25,6.6,0.6),2,1,0.045)
-	_piece(parts,Vector3(-1.1,6.75,-2.5),Vector3(8.1,0.7,0.8),2,1,0.08)
-	_piece(parts,Vector3(-1.1,7.08,-2.42),Vector3(8.4,0.12,0.94),0,1,0.025)
-	# A separately framed pedestrian leaf, three hinges, latch and dead reader.
-	_piece(parts,Vector3(3.85,1.5,-2.72),Vector3(1.72,3.0,0.4),0,1,0.045)
-	_piece(parts,Vector3(3.85,1.36,-2.43),Vector3(1.35,2.72,0.22),2,1,0.035)
-	for y: float in [0.4,1.4,2.4]:
-		_piece(parts,Vector3(4.46,y,-2.24),Vector3(0.11,0.23,0.12),2,1,0,"cylinder")
-	_piece(parts,Vector3(3.42,1.25,-2.22),Vector3(0.13,0.38,0.14),2,2,0.025)
-	_piece(parts,Vector3(2.85,1.5,-2.35),Vector3(0.24,0.45,0.22),2,2,0.03)
-	# Large visible anchors, with no bright active lights or warning paint.
-	for x: float in [-4.85,2.78]:
-		for y: float in [0.35,2.3,4.3,6.3]:
-			_piece(parts,Vector3(x,y,-2.27),Vector3(0.15,0.15,0.1),2,3,0.025)
+	# Second step: header, jamb and mullion stop just behind the portal collider.
+	_piece(parts,Vector3(1.55,6.83,-2.52),Vector3(6.9,1.26,0.96),0,1,0.09)
+	_piece(parts,Vector3(4.83,3.1,-2.52),Vector3(0.36,6.2,0.96),0,1,0.07)
+	_piece(parts,Vector3(-2.3,3.73,-2.52),Vector3(0.8,7.46,0.96),0,1,0.09)
+	_blast_doors(parts,variant)
+	_pedestrian_bay(parts)
+
+static func _blast_doors(parts: Array[Dictionary], variant: int) -> void:
+	var middle := 1.375
+	for side: float in [-1.0,1.0]:
+		_piece(parts,Vector3(middle+side*3.15,3.1,-2.62),Vector3(0.25,6.2,0.64),2,2,0.045)
+	_piece(parts,Vector3(middle,6.075,-2.62),Vector3(6.55,0.25,0.64),2,2,0.045)
+	for side: float in [-1.0,1.0]:
+		var x := middle+side*1.5125
+		_piece(parts,Vector3(x,2.96,-2.83),Vector3(2.975,5.86,0.26),2,3,0.06)
+		# Three thick plates a leaf; the gaps between them carry the drawing.
+		for y: float in [1.02,2.95,4.88]:
+			_piece(parts,Vector3(x,y,-2.66),Vector3(2.55,1.72,0.1),2,0,0.045)
+			if variant == 2:
+				for rib: float in [-0.64,0.64]: _piece(parts,Vector3(x+rib,y,-2.58),Vector3(0.14,1.5,0.1),2,1,0.03)
+			var hinge := middle+side*2.9
+			_piece(parts,Vector3(hinge-side*0.42,y,-2.57),Vector3(0.9,0.22,0.1),2,2,0.025)
+			_piece(parts,Vector3(hinge,y,-2.55),Vector3(0.26,0.66,0.26),2,3,0,"cylinder")
+			parts.back()["axis"] = 1
+			parts.back()["steel_corrosion"] = 0.6
+	_piece(parts,Vector3(middle,2.96,-2.63),Vector3(0.24,5.8,0.12),2,2,0.03)
+	# Locking beams lie across both leaves, in keepers either side of the seam.
+	var beams: Array[float] = [1.985,3.915]
+	if variant == 1: beams.append(0.32)
+	for y in beams:
+		_piece(parts,Vector3(middle,y,-2.52),Vector3(3.7,0.26,0.18),2,1,0.04)
+		for x: float in [-1.35,0,1.35]:
+			_piece(parts,Vector3(middle+x,y,-2.5),Vector3(0.3,0.46,0.27),2,3,0.04)
+
+static func _pedestrian_bay(parts: Array[Dictionary]) -> void:
+	# Cast infill with a real opening, so the door stands in the wall's depth.
+	_piece(parts,Vector3(-4.8,3.73,-2.65),Vector3(0.4,7.46,0.7),0,1)
+	_piece(parts,Vector3(-2.9,3.73,-2.65),Vector3(0.4,7.46,0.7),0,1)
+	_piece(parts,Vector3(-3.85,5.08,-2.65),Vector3(1.5,4.76,0.7),0,1)
+	_piece(parts,Vector3(-3.85,3.08,-2.36),Vector3(2.2,0.2,0.62),0,0,0.045)
+	for side: float in [-1.0,1.0]:
+		_piece(parts,Vector3(-3.85+side*0.75,1.38,-2.3),Vector3(0.12,2.76,0.32),2,2,0.025)
+		# A raised pale surround marks the way in from across the court.
+		_piece(parts,Vector3(-3.85+side*0.92,1.49,-2.24),Vector3(0.22,2.98,0.3),0,0,0.035)
+	_piece(parts,Vector3(-3.85,2.76,-2.3),Vector3(1.62,0.12,0.32),2,2,0.025)
+	_piece(parts,Vector3(-3.85,0.03,-2.4),Vector3(1.38,0.06,0.5),2,3)
+	_piece(parts,Vector3(-3.85,1.36,-2.96),Vector3(1.5,2.72,0.04),2)
+	parts.back()["shade"] = 0.0 # Unlit passage behind the leaf.
+	# The leaf hangs ajar into the opening, away from the approach.
+	var hinge := Transform3D(Basis(Vector3.UP,0.5),Vector3(-4.53,0.06,-2.24))
+	var leaf := parts.size()
+	_piece(parts,Vector3(0.67,1.3,0),Vector3(1.34,2.6,0.08),1,0,0.02)
+	for y: float in [0.8,1.98]:
+		_piece(parts,Vector3(0.67,y,0.05),Vector3(1.08,1.02,0.03),1,0,0.012)
+	_piece(parts,Vector3(0.67,0.12,0.055),Vector3(1.24,0.2,0.03),2,3)
+	_piece(parts,Vector3(1.22,1.2,0.13),Vector3(0.05,0.42,0.05),2,3,0.012)
+	for y: float in [1.02,1.38]: _piece(parts,Vector3(1.22,y,0.085),Vector3(0.05,0.05,0.1),2,3)
+	for y: float in [0.35,1.3,2.25]:
+		_piece(parts,Vector3(0.0,y,0.05),Vector3(0.09,0.26,0.09),2,3,0,"cylinder")
+	for index in range(leaf,parts.size()):
+		parts[index].center = hinge*(parts[index].center as Vector3)
+		parts[index]["basis"] = hinge.basis
+	_piece(parts,Vector3(-2.93,1.4,-2.06),Vector3(0.15,0.3,0.06),2,3,0.015)
 
 static func _piece(parts: Array[Dictionary], center: Vector3, size: Vector3, material: int, variant: int = 0, bevel: float = 0, shape: String = "box") -> void:
 	parts.append({"center": center, "size": size, "material": material, "shade": 1.0 - variant * 0.055,

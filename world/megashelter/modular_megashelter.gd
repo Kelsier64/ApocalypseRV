@@ -4,6 +4,7 @@ class_name ModularMegashelter
 const SURFACE = preload("res://world/megashelter/megashelter_surface.gdshader")
 const ROOF_PLANT = [preload("res://assets/models/shelter_roof_air_handler/shelter_roof_air_handler.glb"),
 	preload("res://assets/models/shelter_roof_filter_bank/shelter_roof_filter_bank.glb")]
+const DOOR_CORROSION := 0.2 ## Light enough for the doors' plates and beams to read.
 @export var preview_seed: int = 42
 var exterior_plan: Dictionary = {}
 var _configured := false
@@ -133,6 +134,9 @@ static func _append_module(surfaces: Array[MegashelterKit.Batch], module: Dictio
 		var corrosion := MegashelterDetails.corrosion_amount(seed_value,str(module.id))
 		for piece: Dictionary in pieces:
 			if piece.material == 2: piece["steel_corrosion"] = corrosion
+	elif module.kind == "entrance":
+		for piece: Dictionary in pieces:
+			if piece.material == 2 and not piece.has("steel_corrosion"): piece["steel_corrosion"] = DOOR_CORROSION
 	for piece: Dictionary in pieces:
 		if piece.get("visible",true): surfaces[piece.material].add_piece(module.transform,piece)
 
@@ -154,6 +158,8 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 		material.shader = SURFACE
 		material.set_shader_parameter("base_color", surface_colors[index])
 		material.set_shader_parameter("surface_kind", float(index))
+		material.set_shader_parameter("exterior_shell", true)
+		material.set_shader_parameter("panel_range", MegashelterKit.PANEL_RANGE)
 		material.set_shader_parameter("wear_seed", float(posmod(int(plan.seed), 10000)))
 		material.set_shader_parameter("drain_count", drain_count)
 		material.set_shader_parameter("drain_sources", drains)
@@ -195,12 +201,12 @@ static func _surface_colors(plan: Dictionary) -> Array[Color]:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("megashelter:palette:v1:%d:%d" % [int(plan.seed), int(plan.get("style",0))]).hash()
 	# Continuous full-hue sampling generates a new RGB colour, with no swatch list.
-	# Match the old grey coats' saturation/value while retaining random hue.
-	var paint := Color.from_hsv(rng.randf(),rng.randf_range(0.10,0.16),rng.randf_range(0.50,0.54))
+	# Any hue may come up, but only as a cast on grey: weathered mineral paint.
+	var paint := Color.from_hsv(rng.randf(),rng.randf_range(0.035,0.075),rng.randf_range(0.44,0.49))
 	var concrete_hue := rng.randf_range(0.53,0.62) if rng.randf() < 0.45 else rng.randf_range(0.09,0.17)
 	var concrete := Color.from_hsv(concrete_hue,rng.randf_range(0.035,0.10),rng.randf_range(0.61,0.64))
 	var steel := Color.from_hsv(fposmod(paint.h + rng.randf_range(-0.035,0.035),1.0),
-		rng.randf_range(0.10,0.17),rng.randf_range(0.34,0.36))
+		rng.randf_range(0.04,0.08),rng.randf_range(0.34,0.36))
 	# Only the original coats change hue. The shader still applies physical dirt,
 	# exposed cement, mildew and rust colours after the coat, without recolouring them.
 	return [concrete,paint,steel]

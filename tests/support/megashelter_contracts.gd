@@ -3,6 +3,7 @@ extends RefCounted
 ## test_open_sites.
 const PLAN = preload("res://world/megashelter/megashelter_plan.gd")
 const KIT = preload("res://world/megashelter/megashelter_kit.gd")
+const ROOM = preload("res://world/megashelter/megashelter_room.gd")
 const WAIT = preload("res://tests/support/test_wait.gd")
 const NAV_SURFACE = preload("res://tests/support/nav_surface_probe.gd")
 
@@ -87,6 +88,7 @@ static func _check_plan(plan: Dictionary, seed_value: int, check: Callable) -> v
 	check.call(collision_enclosed, label + "closed-door collision remains inside declared bounds")
 	_check_facade_and_equipment_clearance(plan, label, check)
 	_check_entrance_clearance(plan, label, check)
+	_check_doors(plan, label, check)
 
 static func _check_entrance_clearance(plan: Dictionary, label: String, check: Callable) -> void:
 	var portal := AABB()
@@ -100,6 +102,22 @@ static func _check_entrance_clearance(plan: Dictionary, label: String, check: Ca
 			blocked = blocked or PLAN.module_bounds(module).intersects(portal.grow(-0.01))
 	check.call(portal.size.x > 0.0 and not blocked, label + "structural beams leave the full entrance portal clear")
 
+## The leaves and their fittings stay behind the solid that closes the portal,
+## and the way in stays on the side a dead station's growth leaves open.
+static func _check_doors(plan: Dictionary, label: String, check: Callable) -> void:
+	var entrance: Dictionary = plan.modules.filter(func(module: Dictionary) -> bool: return module.kind == "entrance")[0]
+	var closing := AABB()
+	for box: AABB in plan.collision_boxes:
+		if box.has_point(entrance.transform * Vector3(0, 1, -entrance.size.z)) and box.size.x < entrance.size.x: closing = box
+	var behind := closing.has_volume()
+	var openings: Array[float] = []
+	for piece: Dictionary in KIT.pieces(entrance.kind, entrance.size, entrance.variant):
+		var bounds: AABB = entrance.transform * Transform3D(piece.get("basis", Basis.IDENTITY), piece.center) * AABB(-piece.size * 0.5, piece.size)
+		if piece.shade == 0.0: openings.append(piece.center.x + piece.size.x * 0.5)
+		if bounds.position.x >= closing.position.x - 0.01 and bounds.end.x <= closing.end.x + 0.01 and bounds.end.y <= closing.end.y + 0.02:
+			behind = behind and bounds.end.z <= closing.end.z + 0.001
+	check.call(behind, label + "doors and their fittings stay behind the portal's closing collider")
+	check.call(openings.size() == 1 and openings[0] < RelayGrounds.PATH_RIGHT and signf(openings[0]) == signf(ROOM.PEDESTRIAN_DOOR_X), label + "one pedestrian door stands ajar on the open side, matching the reception inside")
 static func _check_ground_details(plan: Dictionary, seen_kinds: Dictionary, check: Callable) -> void:
 	var label := "Megashelter seed %d: " % int(plan.seed)
 	var kinds := ["service_cabinet","pipe_manifold","intake_hood","wall_salvage"]
