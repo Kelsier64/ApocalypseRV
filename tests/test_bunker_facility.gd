@@ -220,14 +220,36 @@ func _check_events(bunker: PoiInterior, viewport: SubViewport) -> void:
 			Event.PIPE_KNOCK:
 				_check(not is_equal_approx(collar.position.y, collar_rest_y), "Pipe collar jumps during a knock")
 				_check(await WAIT.until(self, func(): return source.allows(Event.FALL), 1500), "Pipe finishes shaking")
-			Event.FALL, Event.DRIP:
-				var falling := source.get_node("Clamp" if event == Event.FALL else "Drop") as Node3D
+			Event.FALL:
+				var falling := source.get_node("Clamp") as Node3D
 				var start_y := falling.position.y
 				_check(falling.visible, "The pipe releases a visible %s" % Event.find_key(event))
 				_check(await WAIT.until(self, func(): return falling.position.y < start_y - 0.1, 1500), "The released object falls")
 				_check(await WAIT.until(self, func(): return not falling.visible, 2000), "The falling object clears after impact")
 
+	await _check_leaks(bunker, camera)
 	await _check_automatic(facility, camera, viewport)
+
+
+func _check_leaks(bunker: PoiInterior, camera: Camera3D) -> void:
+	var pipe: BunkerFacilityProp
+	for source in bunker.facility.sources:
+		if source.kind == BunkerFacilityProp.Kind.PIPE: pipe = source
+	_check(pipe != null and pipe.leak != null, "A leaking pipe drips on its own")
+	for leak: BunkerDrip in bunker.leaks + ([pipe.leak] if pipe != null else []):
+		var ground := leak.to_global(Vector3.DOWN * leak.drop)
+		var puddle := (pipe.get_node("Puddle") if leak == pipe.leak else leak.get_node_or_null("Puddle")) as BunkerPuddle
+		var room := leak.get_parent() as PoiRoom
+		if room != null:
+			var level := room.to_local(ground).y
+			var flooded := bunker.flood_in(bunker.rooms.find(room)) != null
+			_check(is_equal_approx(level, BunkerFlood.SETTINGS.flood_depth if flooded else 0.0), "Drops land on the surface below (%s)" % leak.get_path())
+			_check(leak.position.y <= room.clear_height + 0.05 and leak.position.y > 2.0, "Leaks start overhead (%s)" % leak.get_path())
+		if puddle == null: continue
+		camera.global_position = ground + Vector3.UP
+		_check(await WAIT.until(self, func(): return puddle._drips.count(Vector4.ZERO) < puddle.SLOTS, 15000), "Falling drops ring the puddle (%s)" % leak.get_path())
+		var hit := puddle._drips[0]
+		_check(Vector2(hit.x, hit.y).length() < puddle.reach.length(), "The ring starts inside the puddle")
 
 
 func _check_flicker(bunker: PoiInterior, viewport: SubViewport) -> void:

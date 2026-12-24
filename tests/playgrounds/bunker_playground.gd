@@ -7,7 +7,6 @@ const FACILITY_BUTTONS := {
 	"PA broadcast": Event.PA_BROADCAST,
 	"Pipe knock": Event.PIPE_KNOCK,
 	"Falling clamp": Event.FALL,
-	"Drip": Event.DRIP,
 }
 const FULL_BUNKER := "Full bunker"
 const HAZARD_SCENARIO := "Environmental hazards"
@@ -54,6 +53,7 @@ var inspect_index := 0
 var inspect_corner := 0
 var behavior_actor: CharacterBody3D
 var flood_visit := -1
+var leak_visit := {}
 func _ready() -> void:
 	DisplayServer.window_set_title("ApocalypseRV - Bunker Test")
 	var canvas := CanvasLayer.new()
@@ -105,6 +105,12 @@ func _ready() -> void:
 		controls.buttons([
 			["Hold battery", _hold_supply.bind(preload("res://props/battery.tscn"))],
 			["Hold gasoline can", _hold_supply.bind(preload("res://props/gas_can.tscn"))],
+		])
+		controls.section("Leaks")
+		controls.buttons([
+			["Next leak in a flooded room", _visit_leak.bind("flood")],
+			["Next leak over a live pool", _visit_leak.bind("pool")],
+			["Next leak on a dry floor", _visit_leak.bind("dry")],
 		])
 	if scenario == HAZARD_SCENARIO:
 		controls.section("Environmental hazards")
@@ -263,6 +269,39 @@ func _visit_hazard(kind: BunkerHazard.Kind) -> bool:
 		hazard.advance()
 		return true
 	return false
+
+## Face the next ceiling leak of one kind from a dry, clear spot nearby.
+func _visit_leak(kind: String) -> bool:
+	var choices := inside.leaks.filter(func(leak: BunkerDrip) -> bool: return _leak_kind(leak) == kind)
+	if choices.is_empty(): return false
+	leak_visit[kind] = (leak_visit.get(kind, -1) + 1) % choices.size()
+	var leak: BunkerDrip = choices[leak_visit[kind]]
+	var room := leak.get_parent() as PoiRoom
+	var ground := leak.to_global(Vector3.DOWN * leak.drop)
+	var map := inside.navigation.get_navigation_map()
+	var spot := inside.navigation_anchor(inside.rooms.find(room))
+	var best := INF
+	for step in 16:
+		var wanted := ground + Vector3.FORWARD.rotated(Vector3.UP, step * TAU / 16) * 2.2
+		var near := NavigationServer3D.map_get_closest_point(map, wanted)
+		if near.distance_to(wanted) >= best or not room.occupancy().has_point(room.to_local(near)): continue
+		best = near.distance_to(wanted)
+		spot = near
+	player.close_settings()
+	player.camera.current = true
+	player.set_physics_process(true)
+	inspection_light.hide()
+	player.complete_world_transition(Transform3D(room.global_basis, Vector3(spot.x, room.global_position.y + 0.08, spot.z)))
+	player.look_at(Vector3(ground.x, player.global_position.y, ground.z))
+	player.camera.look_at(ground + Vector3.UP * 0.3)
+	if room.get_meta(&"bunker_dark", false):
+		if player.inventory.items.is_empty(): _equip_flashlight()
+		if not player._active_flashlight_state().get("on", false): player._toggle_flashlight()
+	return true
+
+func _leak_kind(leak: BunkerDrip) -> String:
+	if inside.flood_in(inside.rooms.find(leak.get_parent())) != null: return "flood"
+	return "dry" if leak.has_node("Puddle") else "pool"
 
 ## Stand at the safe middle of the next flooded room, facing its pit when it has one.
 func _visit_flood(deep: bool) -> bool:
@@ -430,7 +469,7 @@ func _preview_facility(event: BunkerFacilityProp.Event) -> bool:
 	inspection_light.hide()
 	var aim := source.to_global(Vector3(0, 0.12, 0.16))
 	var view_distance := 2.25
-	if event in [Event.DRIP, Event.FALL]:
+	if event == Event.FALL:
 		aim.y = source_room.global_position.y + 1.01
 		view_distance = 2.9
 	var spot := inside.navigation_anchor(inside.rooms.find(source_room))

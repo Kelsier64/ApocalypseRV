@@ -6,7 +6,7 @@
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/pipe_casting.res" id="pipe_casting"]
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/loose_band.res" id="loose_band"]
 [ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/falling_clamp.res" id="falling_clamp"]
-[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/water_drop.res" id="water_drop"]
+[ext_resource type="Script" path="res://world/instances/bunker_puddle.gd" id="puddle"]
 
 [sub_resource type="Resource" id="placement"]
 script = ExtResource("placement")
@@ -15,16 +15,6 @@ bounds = AABB(-0.27, 0, -0.08, 0.54, 0.2, 0.171)
 
 [sub_resource type="BoxShape3D" id="housing_shape"]
 size = Vector3(0.19, 0.2, 0.045)
-
-[sub_resource type="Gradient" id="damp_edge"]
-offsets = PackedFloat32Array(0, 0.68, 1)
-colors = PackedColorArray(0.16, 0.21, 0.20, 0.79, 0.13, 0.18, 0.17, 0.58, 0.12, 0.16, 0.15, 0)
-
-[sub_resource type="GradientTexture2D" id="damp"]
-gradient = SubResource("damp_edge")
-fill = 1
-fill_from = Vector2(0.5, 0.5)
-fill_to = Vector2(1, 0.5)
 
 [node name="leaking_pipe" type="StaticBody3D"]
 script = ExtResource("fixture")
@@ -60,14 +50,7 @@ mesh = ExtResource("falling_clamp")
 visible = false
 cast_shadow = 0
 
-[node name="Drop" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0, 0)
-mesh = ExtResource("water_drop")
-visible = false
-cast_shadow = 0
-
-[node name="Puddle" type="Decal" parent="."]
+[node name="Puddle" type="MeshInstance3D" parent="."]
 position = Vector3(0, 0, 0.17)
-size = Vector3(0.46, 0.12, 0.36)
-texture_albedo = SubResource("damp")
-normal_fade = 0.4
+script = ExtResource("puddle")
+reach = Vector2(0.15, 0.12)

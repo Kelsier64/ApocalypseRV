@@ -5,6 +5,7 @@
 [ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/broken_cable.res" id="model"]
 [ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/arc_a.wav" id="audio"]
 [ext_resource type="Mesh" path="res://assets/models/bunker_facility_devices/standing_water.res" id="water"]
+[ext_resource type="Script" path="res://world/instances/bunker_puddle.gd" id="puddle"]
 
 [sub_resource type="BoxShape3D" id="housing"]
 size = Vector3(0.32, 0.4, 0.14)
@@ -48,7 +49,9 @@ metadata/placement = SubResource("envelope")
 mesh = ExtResource("model")
 
 [node name="Pool" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.014, 0)
 mesh = ExtResource("water")
+script = ExtResource("puddle")
 
 [node name="Housing" type="StaticBody3D" parent="."]
 

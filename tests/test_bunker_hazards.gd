@@ -188,6 +188,15 @@ func _flooding() -> void:
 	var deep := inside.flood_at(player.global_position)
 	_check(await WAIT.until(self, func(): return player.is_on_floor(), 2000), "The visit lands on the flooded floor")
 	_check(player.standing_water() == deep, "The whole room wets the feet")
+	for flood in inside.floods:
+		_check(inside.leaks.any(func(leak): return leak.get_parent() == flood.room), "Every flooded room has a leak (%s)" % flood.name)
+	for hazard in inside.hazards:
+		if hazard.kind != Kind.WATER: continue
+		var above := inside.leaks.filter(func(leak): return leak.get_parent() == hazard.get_parent())
+		_check(above.size() == 1 and hazard.wets(hazard.to_local(above[0].to_global(Vector3.DOWN * above[0].drop))), "A leak feeds each live pool")
+	_check(await WAIT.until(self, func(): return deep._drips.count(Vector4.ZERO) < deep.DRIP_SLOTS, 15000), "Drops ring the flooded surface")
+	var dripped := deep._drips[0]
+	_check(deep.parting(Vector3(dripped.x, 0, dripped.y)) > 0.5, "A drop opens the skin where it lands")
 	var steps := player.get_node("Footsteps")
 	var quiet: PackedVector4Array = deep._water.get_shader_parameter("bubbles")
 	_check(quiet.count(Vector4.ZERO) == quiet.size(), "Entering water without a footfall releases no bubbles")

@@ -1,10 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "ripple.gdshaderinc"
+#include "reflection.gdshaderinc"
 // Water that has stood for decades: a wrinkled grey-green skin over black water,
 // with froth along the walls and an oily shine where the skin is torn.
 // Nothing here depends on how deep the water is, so a pit looks like the floor.
-uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
-uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
 uniform sampler2D film_noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D fold_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cell_noise : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -22,24 +22,16 @@ uniform vec2 pushes[16];
 // Where the toe spray lands, time of arrival, droplet diameter.
 uniform vec4 impacts[24];
 uniform float last_kick = -10.0;
+// Where ceiling leaks land, time of arrival, strength.
+uniform vec4 drips[8];
 uniform vec3 water : source_color = vec3(0.085, 0.106, 0.101);
 uniform vec3 skin_dark : source_color = vec3(0.14, 0.17, 0.105);
 uniform vec3 skin_pale : source_color = vec3(0.32, 0.36, 0.23);
 uniform vec3 froth_color : source_color = vec3(0.56, 0.51, 0.37);
-const int STEPS = 28;
 varying vec2 plan;
 varying vec2 ground;
 varying vec3 swell;
 varying vec2 transport;
-
-vec3 view_position(vec2 uv, float depth, mat4 inverse_projection) {
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	vec4 point = inverse_projection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-#else
-	vec4 point = inverse_projection * vec4(uv * 2.0 - 1.0, depth, 1.0);
-#endif
-	return point.xyz / point.w;
-}
 
 vec2 drift(vec2 p) {
 	return p + (vec2(texture(film_noise, p * 0.19).r, texture(film_noise, p * 0.19 + 0.41).r) - 0.5) * 0.7;
@@ -50,20 +42,6 @@ float folds(vec2 p) {
 	vec2 q = drift(p);
 	float bunched = smoothstep(0.35, 0.7, texture(film_noise, p * 0.21 + 0.13).r);
 	return texture(fold_noise, q * vec2(0.34, 0.17)).r * mix(0.004, 0.024, bunched) + texture(fold_noise, q.yx * 0.8 + 0.6).r * mix(0.001, 0.004, bunched);
-}
-
-// A short steep front followed by lower, closer ripples. The z component
-// displaces the mesh in metres. xy is its slope for smooth specular lighting.
-vec3 packet(vec2 delta, float radius, float width, float amplitude) {
-	float d = length(delta);
-	float t = (d - radius) / width;
-	if (t < -4.0 || t > 1.0) return vec3(0.0);
-	float decay = t > 0.0 ? 3.8 : 0.34;
-	float envelope = exp(-t * t * decay);
-	float phase = t * (3.0 - t * 0.32);
-	float h = cos(phase) * amplitude * envelope;
-	float slope = -sin(phase) * (3.0 - t * 0.64) * amplitude * envelope - h * t * 2.0 * decay;
-	return vec3(delta * slope / (max(d, 0.04) * width), h);
 }
 
 void vertex() {
@@ -125,6 +103,11 @@ void fragment() {
 			hit.w * 0.92 * (1.0 - smoothstep(0.0, 0.8, age)) / (1.0 + age * 3.0));
 		wave += ring.xy;
 		churn += abs(ring.z) * 38.0;
+	}
+	for (int i = 0; i < 8; i++) {
+		vec3 ring = drip_ring(plan, drips[i], clock);
+		wave += ring.xy;
+		churn += abs(ring.z) * 14.0;
 	}
 	vec2 surge = (MODEL_MATRIX * vec4(wave.x, 0.0, wave.y, 0.0)).xz;
 	vec2 flow = (MODEL_MATRIX * vec4(transport.x, 0.0, transport.y, 0.0)).xz;
@@ -227,36 +210,8 @@ void fragment() {
 	vec3 mirrored = vec3(0.0);
 	vec3 ray = reflect(view, NORMAL);
 	// Even a steep ripple must never pick up the floor or the pit below.
-	if (FRONT_FACING && froth < 0.9 && (INV_VIEW_MATRIX * vec4(ray, 0.0)).y > 0.0) {
-		float reach = 0.06;
-		float previous = 0.0;
-		for (int i = 0; i < STEPS; i++) {
-			vec3 at = VERTEX + ray * reach;
-			vec4 clip = PROJECTION_MATRIX * vec4(at, 1.0);
-			vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-			if (clip.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
-			float gap = view_position(uv, textureLod(depth_texture, uv, 0.0).r, INV_PROJECTION_MATRIX).z - at.z;
-			if (gap > 0.0 && gap < (reach - previous) * 1.5 + 0.1) {
-				for (int j = 0; j < 5; j++) {
-					float middle = (previous + reach) * 0.5;
-					vec3 probe = VERTEX + ray * middle;
-					vec4 projected = PROJECTION_MATRIX * vec4(probe, 1.0);
-					uv = projected.xy / projected.w * 0.5 + 0.5;
-					if (view_position(uv, textureLod(depth_texture, uv, 0.0).r, INV_PROJECTION_MATRIX).z > probe.z) reach = middle;
-					else previous = middle;
-				}
-				// At a silhouette, the last search sample can land on the bed
-				// even for an upward ray. Check the same texel we read colour from.
-				vec3 hit = view_position(uv, textureLod(depth_texture, uv, 0.0).r, INV_PROJECTION_MATRIX);
-				if ((INV_VIEW_MATRIX * vec4(hit, 1.0)).y <= MODEL_MATRIX[3].y) break;
-				vec2 rim = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv);
-				mirrored = textureLod(screen_texture, uv, 0.0).rgb * rim.x * rim.y;
-				break;
-			}
-			previous = reach;
-			reach *= 1.2;
-		}
-	}
+	if (FRONT_FACING && froth < 0.9 && (INV_VIEW_MATRIX * vec4(ray, 0.0)).y > 0.0)
+		mirrored = trace_reflection(VERTEX, ray, MODEL_MATRIX[3].y, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
 	float fresnel = mix(0.33, 0.98, pow(1.0 - facing, 2.0));
 	EMISSION = mirrored * mix(vec3(1.0), oil * 1.5, oily * 0.25) * fresnel * (1.0 - 0.72 * solid);
 	// Opaque over any bed. Only the line where something breaks the surface is soft.

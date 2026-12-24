@@ -5,7 +5,6 @@
 [ext_resource type="Resource" path="res://assets/audio/events/bunker/fan_stop.tres" id="fan_stop"]
 [ext_resource type="Resource" path="res://assets/audio/events/bunker/pipe_knock.tres" id="knock"]
 [ext_resource type="Resource" path="res://assets/audio/events/bunker/clamp_fall.tres" id="fall"]
-[ext_resource type="Resource" path="res://assets/audio/events/ambience/drip.tres" id="drip"]
 [ext_resource type="AudioStream" path="res://assets/audio/dispatch_speaker/receiver_static.wav" id="static"]
 [ext_resource type="Resource" path="res://assets/audio/dispatch_voice/word_bank.tres" id="voice"]
 
@@ -18,9 +17,13 @@ fan = ExtResource("fan")
 fan_stop = ExtResource("fan_stop")
 pipe_knock = ExtResource("knock")
 fall = ExtResource("fall")
-drip = ExtResource("drip")
 pa_static = ExtResource("static")
 pa_static_db = -17.0
 broadcast_voice = ExtResource("voice")
 broadcast_line = "all units . maintain assigned route . do not deviate . end of message ."
 broadcast_db = -10.0
+leak_period = Vector2(0.8, 3.4)
+dry_leak_chance = 0.28
+flood_area_per_leak = 32.0
+flood_leak_clearance = 0.15
+flood_leak_db = 4.0

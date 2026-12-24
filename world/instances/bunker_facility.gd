@@ -26,7 +26,6 @@ func _ready() -> void:
 		Event.PA_BROADCAST: _clip(SupervisorVoice.opened(settings.broadcast_voice.compose(line, 0.07, 0.45)), settings.broadcast_db),
 		Event.PIPE_KNOCK: _exterior(settings.pipe_knock),
 		Event.FALL: _exterior(settings.fall),
-		Event.DRIP: _exterior(settings.drip),
 	}
 
 

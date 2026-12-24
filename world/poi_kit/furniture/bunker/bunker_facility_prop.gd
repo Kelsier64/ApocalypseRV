@@ -3,7 +3,7 @@ extends StaticBody3D
 ## Each cue comes from the fixture that performs the corresponding motion.
 
 enum Kind { FAN, SPEAKER, PIPE }
-enum Event { FAN_START, FAN_STOP, PA_STATIC, PA_BROADCAST, PIPE_KNOCK, FALL, DRIP }
+enum Event { FAN_START, FAN_STOP, PA_STATIC, PA_BROADCAST, PIPE_KNOCK, FALL }
 
 const FAN_SPEED := 17.0
 ## Seconds for the heavy rotor to reach speed, and to coast to rest.
@@ -12,6 +12,7 @@ const SPIN_DOWN := 2.2
 
 @export var kind: Kind
 var fan_running := false
+var leak: BunkerDrip
 var _busy := false
 var _fan_speed := 0.0
 var _motor: SoundLoop
@@ -23,6 +24,13 @@ func _ready() -> void:
 		var floor_offset: float = get_meta(&"room_floor_offset", -float(get_meta(&"mount_height")))
 		$Puddle.position.y = floor_offset + 0.01
 		$Impact.position.y = floor_offset + 0.015
+		# The pipe drips on its own time, whatever the scheduler plays.
+		leak = BunkerDrip.new()
+		leak.name = "Leak"
+		leak.position = $Outlet.position
+		leak.drop = $Outlet.position.y - $Impact.position.y
+		leak.landed.connect($Puddle.drip)
+		add_child(leak)
 
 
 func _process(delta: float) -> void:
@@ -55,7 +63,7 @@ func allows(event: Event) -> bool:
 	match kind:
 		Kind.FAN: return event == (Event.FAN_STOP if fan_running else Event.FAN_START)
 		Kind.SPEAKER: return event in [Event.PA_STATIC, Event.PA_BROADCAST]
-		Kind.PIPE: return event in [Event.PIPE_KNOCK, Event.FALL, Event.DRIP]
+		Kind.PIPE: return event in [Event.PIPE_KNOCK, Event.FALL]
 	return false
 
 
@@ -94,8 +102,6 @@ func trigger(event: Event, sound: SoundEvent) -> bool:
 			motion.tween_property($Collar, "position:y", 0.07, 0.11)
 		Event.FALL:
 			_fall(motion, $Clamp, sound, 1.8)
-		Event.DRIP:
-			_fall(motion, $Drop, sound, 0.08)
 	motion.finished.connect(func(): _busy = false)
 	return true
 

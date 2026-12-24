@@ -8,9 +8,18 @@ extends Resource
 @export var fan_stop: SoundEvent
 @export var pipe_knock: SoundEvent
 @export var fall: SoundEvent
-@export var drip: SoundEvent
 @export var pa_static: AudioStreamWAV
 @export var pa_static_db: float
 @export var broadcast_voice: WordBank
 @export var broadcast_line: String
 @export var broadcast_db: float
+@export_group("Leaks")
+## Average seconds between drops, drawn per leak.
+@export var leak_period: Vector2
+## Chance that a dry room without a leaking pipe drips from its ceiling.
+@export_range(0.0, 1.0) var dry_leak_chance: float
+## Floor area each ceiling leak in a flooded room accounts for.
+@export var flood_area_per_leak: float
+## Gap between a flooded room's drops and its furniture.
+@export var flood_leak_clearance: float
+@export var flood_leak_db: float

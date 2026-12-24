@@ -23,6 +23,8 @@ var link_return_transforms: Dictionary = {}
 var navigation: NavigationRegion3D
 var hazards: Array[BunkerHazard] = []
 var floods: Array[BunkerFlood] = []
+## Drips from the ceiling. Leaking wall pipes keep their own.
+var leaks: Array[BunkerDrip] = []
 var facility: BunkerFacility
 var network: DispatchNetwork ## Set before build; null outside a world.
 var station: RelayStation
@@ -140,6 +142,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		for room in rooms:
 			preload("res://world/instances/bunker_services.gd").furnish(room)
 			preload("res://world/instances/bunker_room_dressing.gd").furnish(room, int(layout.seed))
+		preload("res://world/instances/bunker_leak_placement.gd").furnish(self)
 	_add_exit()
 	var mesh := NavigationMesh.new()
 	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS

@@ -25,6 +25,9 @@ const BODY_HEIGHT := 1.75
 const BUBBLE_SLOTS := 4
 ## Three steps fit while the first set of landing ripples fades.
 const SPLASH_SLOTS := 24
+const DRIP_SLOTS := 8
+## Skin a falling drop punches open.
+const DRIP_RADIUS := 0.17
 const GRAVITY := 9.8
 
 static var _surface: ShaderMaterial
@@ -49,6 +52,8 @@ var _spray: MultiMesh
 var _drops := PackedVector3Array()
 var _impacts := PackedVector4Array()
 var _next_drop := 0
+var _drips := PackedVector4Array()
+var _next_drip := 0
 var _spray_rng := RandomNumberGenerator.new()
 
 
@@ -157,14 +162,7 @@ func _add_spray() -> void:
 	var drop := SphereMesh.new()
 	drop.radial_segments = 8
 	drop.rings = 4
-	var wet := StandardMaterial3D.new()
-	# Draw after the water. A tiny opaque drop in the depth buffer
-	# would drag a long streak through the screen-space reflection.
-	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wet.render_priority = 1
-	wet.albedo_color = Color("aab5ac99")
-	wet.roughness = 0.18
-	drop.material = wet
+	drop.material = BunkerDrip.wet_material()
 	_spray = MultiMesh.new()
 	_spray.transform_format = MultiMesh.TRANSFORM_3D
 	_spray.mesh = drop
@@ -220,6 +218,16 @@ static func _drop_pose(start: Vector3, hit: Vector4, time: float) -> Transform3D
 	var direction := Vector3(hit.x - start.x, GRAVITY * (left - age) * 0.5 * flight, hit.y - start.y)
 	var axes := Basis.looking_at(direction).scaled_local(Vector3(1.0, 1.0, 1.9) * hit.w)
 	return Transform3D(axes, Vector3(pos.x, height, pos.y))
+
+
+## A drop from a leak lands at this global point. Its rings cross the room and its hole in the skin stays open.
+func drip(point: Vector3, strength: float) -> void:
+	var local := to_local(point)
+	var at := Vector2(local.x, local.z)
+	_drips[_next_drip] = Vector4(at.x, at.y, _clock, strength)
+	_next_drip = (_next_drip + 1) % DRIP_SLOTS
+	_water.set_shader_parameter("drips", _drips)
+	_part(at, DRIP_RADIUS)
 
 
 func _trap_air(at: Vector2, radius: float) -> void:
@@ -288,6 +296,7 @@ func _add_surface() -> void:
 	_parted_view = ImageTexture.create_from_image(_parted)
 	_bubbles.resize(BUBBLE_SLOTS)
 	_ripples.resize(RIPPLE_SLOTS)
+	_drips.resize(DRIP_SLOTS)
 	_pushes.resize(RIPPLE_SLOTS)
 	_water = _surface.duplicate()
 	_water.set_shader_parameter("parted", _parted_view)
@@ -295,6 +304,7 @@ func _add_surface() -> void:
 	_water.set_shader_parameter("close_seconds", SETTINGS.skin_close_seconds)
 	_water.set_shader_parameter("bubbles", _bubbles)
 	_water.set_shader_parameter("ripples", _ripples)
+	_water.set_shader_parameter("drips", _drips)
 	var plane := PlaneMesh.new()
 	plane.size = room.footprint
 	plane.subdivide_width = ceili(plane.size.x / WAVE_CELL) - 1
