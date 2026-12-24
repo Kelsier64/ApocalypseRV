@@ -1,7 +1,6 @@
 # Abandoned Megashelter Exterior: Outdoor Shell Construction Guide
 
-This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`, content version 7). Generation v19 makes this site an instance entrance. `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies. Use the [selected concept art](../reference/art/modular-megashelter/README.md) as the visual reference.
-
+This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`, content version 7). Generation v19 makes this site an instance entrance. `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies.
 ## Geometric Specifications
 
 - Plan height map uses a 4 m grid, visual building height 4.5 m. Exterior walls are assembled in 13.5 m large blocks, equipment band height 1.4 m and actually recessed.
@@ -22,7 +21,7 @@ Every building rolls its own paint hue from the full circle, but only as a faint
 
 `exterior_shell` in [the surface shader](../../world/megashelter/megashelter_surface.gdshader) adds what only the outside has: shutter lines, tie holes, water and rust running down from the panel tops, and peeling kept to panel edges and wall feet. Panels pass their half size to it through vertex colour (`panel` pieces in `MegashelterKit`). The rooms share the shader without this switch.
 
-Thick columns, service recesses, chamfers, door frames, tracks, reinforcing ribs, hinges, louvers, parapets, and peeling patches are presented with geometry, wear is supplemented by low-resolution shading. Keep simple silhouette, no yellow exterior walls or warning paint. All configurations can be reproduced by seed.
+Thick columns, service recesses, chamfers, door frames, tracks, reinforcing ribs, hinges, louvers, parapets, and peeling patches are presented with geometry, wear is supplemented by low-resolution shading. Tall concrete columns rise above the roof, and deep horizontal equipment bands separate the large closed wall blocks. Flat walls with stains or fog cannot stand in for that depth. Keep simple silhouette, no yellow exterior walls or warning paint. All configurations can be reproduced by seed.
 
 ## Site, Collision, and Navigation
 

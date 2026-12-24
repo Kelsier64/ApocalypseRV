@@ -498,7 +498,7 @@ For a quick look at four times of day, run `uv run scripts/agent/launch-godot.py
 
 ## Production art and standalone samples
 
-The production outdoors uses [low-poly target D](../reference/art_targets/outdoor/2026-09-17-d-revision.md), with branched low-poly canopies, simplified dirt, cool fog, and fixed clouds. Esc settings offer the older outdoor mode at about 540p or a custom 3D resolution, plus retro grading. There is no additional pixel grid or dithering. The HUD stays sharp.
+The production outdoors uses a low-poly style with branched low-poly canopies, simplified dirt, cool fog, and fixed clouds. Esc settings offer the older outdoor mode at about 540p or a custom 3D resolution, plus retro grading. There is no additional pixel grid or dithering. The HUD stays sharp.
 
 Run `uv run scripts/agent/launch-godot.py --  --log-file .godot/style-sample.log res://tests/playgrounds/industrial_style_playground.tscn` to compare art on the same seed. F1 switches sample/current art, F2 fixed viewpoints, F3 replays the production player carrying an engine along the entire route, F4 enter/return, F6 RV/cab/equipment views, F7 changes test battery charge, F9 tests panel damage, F10 tablet, F11 hides sample text, and F5 switches window size. Esc opens production settings. Sample shortcuts are separate from production controls.
 

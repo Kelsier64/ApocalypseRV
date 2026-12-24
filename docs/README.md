@@ -66,8 +66,6 @@ The [plan index](plans/README.md) lists active plans, implemented work awaiting 
 | Location | Contents |
 |---|---|
 | [reference/research/](reference/research/lethal-company-horror-atmosphere.md) | Research on the horror atmosphere and visual direction of Lethal Company |
-| [reference/art_targets/outdoor/](reference/art_targets/outdoor/README.md) | Outdoor art targets and generation prompts. Direction D was adopted |
-| [reference/art/](reference/art/modular-megashelter/README.md) | Megashelter art baseline and early concepts |
 | `reference/ref_picture/` | Style reference images supplied by the user |
 | `reference/mockups/` | UI mockups |
 
