@@ -91,7 +91,6 @@ html,body{margin:0;background:#07090b;color:#cfd6df;font:14px/1.5 system-ui,"Mic
 #scan{position:absolute;inset:0;pointer-events:none;display:none;
   background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.28) 2px 3px);mix-blend-mode:multiply}
 .scan #scan{display:block}
-.nocarrier .netline .msg{filter:blur(.3px)}
 /* --- 右側說明 --- */
 aside h2{font-size:15px;margin:14px 0 6px;color:#e8edf2}
 aside h2:first-child{margin-top:0}
@@ -177,12 +176,12 @@ aside ul{padding-left:18px;margin:4px 0}
     <li>同樣的訊息合併成一行，加上 ×N。</li>
     <li>道具欄：不畫格子，只排一列遊戲圖示，選中的亮起並加底線，其他變暗。有電量的物品在圖示下方有一條細電量線，低於 20% 變琥珀色。手持物的狀態統一顯示在上方那一行。駕駛時不顯示道具欄和車況。</li>
     <li>配額倒數和清單不常駐，要看就去派遣螢幕或手持終端。</li>
-    <li>離開訊號範圍時，網路來的訊息會斷續，最後顯示 NO CARRIER；自己身體的資料照常顯示。</li>
+    <li>離開訊號範圍時顯示 NO CARRIER；文字訊息照常完整送達，只有聲音斷續；自己身體的資料照常顯示。</li>
   </ul>
   <h2>已定案</h2>
   <ul>
     <li>左上角的 UNIT／LINK 這一行常駐顯示。</li>
-    <li>斷線期間漏掉的訊息，恢復連線後補發。</li>
+    <li>斷線時文字訊息不延後，也不補發。</li>
     <li>訊息列放在左下角，避開右側的操作提示。</li>
   </ul>
 </aside>
@@ -272,9 +271,6 @@ const EV = {
 };
 const NET = new Set(['DSP', 'LNK']);
 const log = $('#log'); const MAX = 4, LIFE = 9000;
-let offline = false; const held = [];
-
-const garble = s => s.replace(/[^ .]/g, c => Math.random() < .35 ? '░▒▓'[Math.floor(Math.random() * 3)] : c);
 
 function type(el, text, done) {
   const cur = document.createElement('span'); cur.className = 'cur';
@@ -290,12 +286,8 @@ function retire(line) {
   clearTimeout(line._t);
   line._t = setTimeout(() => { line.classList.add('out'); setTimeout(() => line.remove(), 1500); }, LIFE);
 }
-function push(key, opts = {}) {
+function push(key) {
   const ev = EV[key];
-  if (offline && NET.has(ev.src) && !opts.force) {
-    held.push(key);
-    return add({src: ev.src, cls: 'netd', text: garble(ev.text)}, true);
-  }
   // 合併：同一則訊息還在畫面上時，加上 ×N
   const same = [...log.children].find(l => l.dataset.key === key && !l.classList.contains('out'));
   if (same) {
@@ -304,11 +296,11 @@ function push(key, opts = {}) {
     same.querySelector('.t').textContent = stamp();
     retire(same); return;
   }
-  add(ev, false, key);
+  add(ev, key);
 }
-function add(ev, noisy, key) {
+function add(ev, key) {
   const line = document.createElement('div');
-  line.className = 'line' + (NET.has(ev.src) ? ' netline' : '');
+  line.className = 'line';
   if (key) line.dataset.key = key;
   line.innerHTML = '<span class="t"></span><span class="' + (NET.has(ev.src) ? 'netd' : 'dim') + '">' + ev.src + '</span><span><span class="msg ' + ev.cls + '"></span><span class="count"></span></span>';
   line.querySelector('.t').textContent = stamp();
@@ -325,15 +317,11 @@ document.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => {
 
 const toggle = (id, fn) => { const b = $(id); b.onclick = () => { b.classList.toggle('on'); fn(b.classList.contains('on')); }; };
 toggle('#t-signal', on => {
-  offline = on;
-  document.body.classList.toggle('nocarrier', on);
   const ls = $('#linkstate');
   if (on) { ls.textContent = 'NO CARRIER'; ls.className = 'warn'; add({src:'LNK', cls:'warn', text:'-- NO CARRIER --'}); }
   else {
     ls.textContent = 'LINK OK'; ls.className = 'netd';
-    const n = held.length;
-    add({src:'LNK', cls:'net', text:'Link restored.' + (n ? ' ' + n + ' held.' : '')});
-    held.splice(0).forEach((k, i) => setTimeout(() => push(k, {force:true}), 900 * (i + 1)));
+    add({src:'LNK', cls:'net', text:'Link restored.'});
   }
 });
 toggle('#t-caption', on => { $('#caption').style.display = on ? '' : 'none'; });

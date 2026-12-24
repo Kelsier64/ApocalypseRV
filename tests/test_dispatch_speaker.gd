@@ -26,6 +26,7 @@ func run() -> void:
 	root.add_child(world)
 	current_scene = world
 	check_word_bank()
+	check_hud_link()
 	await check_captions()
 	var recipe := RecipeCatalog.find("dispatch_speaker")
 	check(recipe != null and recipe.scene_path == DispatchSpeaker.SCENE, "Fabricator produces the registered speaker")
@@ -128,6 +129,50 @@ func check_coverage() -> void:
 	network._map_coverage()
 	check(network.coverage_gap(Vector3.ZERO) == INF and network.signal_at(Vector3(0, 0, spacing)) == 1.0, "Without a radius the rule is off")
 	DispatchNetwork._rules = rules
+	network.free()
+
+## The HUD's carrier: clear without a network or a survey, lost at the edge, regained a margin inside.
+func check_hud_link() -> void:
+	var rules := DispatchNetwork.rules()
+	var player := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	world.add_child(player)
+	player.set_physics_process(false)
+	var hud = player.health_bar
+	var read := func(node: Node3D, gap: float) -> bool:
+		node.global_position = Vector3(0, 0, rules.coverage_radius + gap)
+		hud._process(hud.LINK_SAMPLE)
+		return hud.linked
+	check(rules.link_margin > 0.0 and rules.link_margin < rules.coverage_radius, "The regain margin lies inside coverage")
+	check(DispatchNetwork.find(player) == null and read.call(player, rules.coverage_fade.y), "Without a network the HUD keeps its link")
+	var network := DispatchNetwork.new()
+	network.name = "DispatchNetwork"
+	network.set_process(false)
+	world.add_child(network)
+	check(read.call(player, rules.coverage_fade.y) and hud.link_text() == "LINK OK", "Before the first survey the HUD keeps its link")
+	network.coverage.append(Vector2.ZERO)
+	check(read.call(player, -rules.coverage_radius), "The link holds at a station")
+	check(read.call(player, -rules.link_margin * 0.5), "The link holds up to the edge")
+	check(not read.call(player, rules.link_margin * 0.5) and hud.link_text() == "NO CARRIER", "Past the edge the carrier is gone")
+	check(not read.call(player, -rules.link_margin * 0.5), "Stepping back over the edge does not flicker the link")
+	check(read.call(player, -rules.link_margin * 1.5), "Well inside again the link returns")
+	check(not read.call(player, rules.coverage_fade.y), "Far outside there is no carrier")
+	var text := "Quota running. Deliver to any station."
+	network.notice(text)
+	check(hud.feed.lines.any(func(line): return line.source == "DSP" and line.text == text), "A notice arrives in full without a carrier")
+	# An interior has its own coordinates; the link is judged where the player went in.
+	var manager := PoiInstanceManager.new()
+	world.add_child(manager)
+	var room := SubViewport.new()
+	room.own_world_3d = true
+	manager.add_child(room)
+	player.reparent(room)
+	manager.stream_anchor = Vector3.ZERO
+	check(read.call(player, rules.coverage_fade.y), "Inside a covered building the link holds at any interior position")
+	manager.stream_anchor = Vector3(0, 0, rules.coverage_radius + rules.link_margin)
+	check(not read.call(player, -rules.coverage_radius), "Inside a building beyond the edge there is no carrier")
+	network.coverage.clear()
+	check(read.call(player, 0.0), "With the rule off the link returns")
+	manager.free()
 	network.free()
 
 ## The supervisor's private line: alerts cut routine broadcasts, never each other or a reading.

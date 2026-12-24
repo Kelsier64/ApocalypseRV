@@ -3,8 +3,12 @@ extends Node3D
 class CoverageDial extends DispatchNetwork:
 	var strength := 1.0
 
-	func signal_at(_point: Vector3) -> float:
-		return strength
+	func _init() -> void:
+		super()
+		coverage.append(Vector2.ZERO)
+
+	func coverage_gap(_point: Vector3) -> float:
+		return lerpf(rules().coverage_fade.y, -rules().coverage_fade.x, strength)
 
 var world: Node3D
 var rv: Chassis
@@ -46,6 +50,7 @@ func _ready() -> void:
 	controls.readout("Last line", func(): return speaker.schedule.caption if is_instance_valid(speaker) and not speaker.schedule.caption.is_empty() else "None yet")
 	controls.button("Play an alert", func(): if is_instance_valid(speaker): speaker.insert(SupervisorVoice.due(6)))
 	controls.slider("Signal", 0.0, 1.0, 0.01, 1.0, func(s: float): coverage.strength = s)
+	controls.readout("HUD link", func(): return player.health_bar.link_text())
 	controls.readout("Reception", func(): return "%s  %.0f%%" % [speaker.get_status(), speaker.strength * 100] if is_instance_valid(speaker) else "Removed")
 	var fade := DispatchNetwork.rules().coverage_fade
 	controls.buttons([["In coverage", _tune.bind(1.0)], ["At the edge", _tune.bind(fade.y / (fade.x + fade.y))], ["Far outside", _tune.bind(0.0)]])
@@ -67,6 +72,7 @@ func _capture() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	await get_tree().create_timer(1.0).timeout
 	await _snapshot(folder + "driver.png")
+	await _capture_link(folder)
 	var camera := Camera3D.new()
 	camera.cull_mask = get_viewport().get_camera_3d().cull_mask
 	speaker.add_child(camera)
@@ -92,6 +98,16 @@ func _capture() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_tree().quit(0)
+
+## The HUD line in, just past, just back inside and well inside the edge.
+func _capture_link(folder: String) -> void:
+	var rules := DispatchNetwork.rules()
+	for shot: Array in [["link_inside", -rules.coverage_fade.x], ["link_outside", rules.link_margin], ["link_edge", -rules.link_margin * 0.5], ["link_restored", -rules.link_margin * 2.0]]:
+		coverage.strength = inverse_lerp(rules.coverage_fade.y, -rules.coverage_fade.x, shot[1])
+		await get_tree().create_timer(player.health_bar.LINK_SAMPLE * 2.0).timeout
+		print("LINK: ", shot[0], " ", player.health_bar.link_text())
+		await _snapshot(folder + shot[0] + ".png")
+	coverage.strength = 1.0
 
 func _snapshot(path: String) -> void:
 	await RenderingServer.frame_post_draw

@@ -3,10 +3,13 @@ extends CanvasLayer
 const Feed = preload("res://player/hud_feed.gd")
 const ROWS := ["HP", "STA", "FOOD", "SAN"]
 const TICKS := 15
+const LINK_SAMPLE := 0.5 ## Seconds between readings of the coverage, as on the cab speaker.
 var panel: Control
 var feed := Feed.new()
 var values := [100, 100, ceili(PlayerSurvival.MAX_HUNGER), ceili(PlayerSurvival.MAX_SAN)]
 var ticks := [TICKS, TICKS, TICKS, TICKS]
+var linked := true
+var _link_in := 0.0
 
 func _ready() -> void:
 	HUDVisibility.attach(self)
@@ -22,9 +25,28 @@ func _ready() -> void:
 	screen.add_child(feed)
 	UILayout.attach(self, screen)
 
+func _process(delta: float) -> void:
+	_link_in -= delta
+	if _link_in > 0.0: return
+	_link_in = LINK_SAMPLE
+	var player := get_parent() as Node3D
+	if player == null: return
+	var network := DispatchNetwork.find(player)
+	var now := network == null or network.linked_at(StrikeControl.position_of(player), linked)
+	if now == linked: return
+	linked = now
+	panel.queue_redraw()
+
+func link_text() -> String:
+	return "LINK OK" if linked else "NO CARRIER"
+
 func _draw_panel() -> void:
 	panel.draw_rect(Rect2(Vector2.ZERO, panel.size), Color(0, 0, 0, 0.30))
-	_text(Vector2(13, 23), "UNIT K-%d" % DispatchNetwork.unit, 13, RVTerminalTheme.NET)
+	var x := 13.0
+	for part: Array in [["UNIT ", RVTerminalTheme.NET_DIM], ["K-%d" % DispatchNetwork.unit, RVTerminalTheme.NET],
+		[" · ", RVTerminalTheme.DIM], [link_text(), RVTerminalTheme.NET_DIM if linked else RVTerminalTheme.WARN]]:
+		_text(Vector2(x, 23), part[0], 13, part[1])
+		x += RVTerminalTheme.FONT.get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	for i in ROWS.size():
 		var y := 45 + 22 * i
 		var ink := RVTerminalTheme.INK

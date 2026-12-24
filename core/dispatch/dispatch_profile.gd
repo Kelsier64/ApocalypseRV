@@ -37,6 +37,8 @@ const DAY := 86400.0
 @export var coverage_radius := 1500.0
 ## The supervisor's line weakens from this far inside the edge to this far beyond it.
 @export var coverage_fade := Vector2(300.0, 900.0)
+## How far back inside the edge the HUD regains its lost carrier, so walking along the edge cannot flicker it.
+@export var link_margin := 25.0
 
 @export_group("Rewards")
 ## Recipe ids the crafting station refuses until enough stations are supplied, in the order they open.

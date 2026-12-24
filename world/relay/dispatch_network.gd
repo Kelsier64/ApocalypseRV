@@ -223,6 +223,13 @@ func signal_at(point: Vector3) -> float:
 	return clampf(inverse_lerp(fade.y, -fade.x, coverage_gap(point)), 0.0, 1.0)
 
 
+## Whether the body link has a carrier at an outdoor point. Lost at the edge, regained `link_margin`
+## inside it. Like the speaker's line, it stays clear while nothing is covered.
+func linked_at(point: Vector3, linked := true) -> bool:
+	if coverage.is_empty(): return true
+	return coverage_gap(point) < (0.0 if linked else -rules().link_margin)
+
+
 func _map_coverage() -> void:
 	coverage.clear()
 	if dispatch == null or rules().coverage_radius <= 0.0: return

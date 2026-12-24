@@ -4,6 +4,7 @@ class_name RVTerminalTheme
 const FONT = preload("res://assets/fonts/NotoSansMono-Regular.ttf")
 const INK := Color("d8dee9")
 const NET := Color("9fe0c0")
+const NET_DIM := Color("6fa792")
 const INFO := Color("e3d36b")
 const WARN := Color("edb04f")
 const FAULT := Color("e5594b")
