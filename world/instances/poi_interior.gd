@@ -161,11 +161,6 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			for level: int in content.powered_floors:
 				generators[level].running = true
 				_light_floor(level)
-		for room: PoiRoom in rooms:
-			if str(room.name) not in content.barrel_rooms: continue
-			var drums := BUNKER_FURNITURE.oil_drum_group(room)
-			if drums.size() != 3: return false
-			drums[1].free()
 		_restore(saved.actors)
 	else:
 		content = BunkerContent.empty(profile_id)
