@@ -2,7 +2,7 @@
 
 [計畫總覽](README.md) · [GDD 世界觀](../../GDD.md#世界觀) · [派遣系統](../systems/dispatch.md#supervisor-line-and-station-radio) · [平板](../systems/items.md#survey-tablet)
 
-設計意圖在 GDD「每個頻段自己在播東西」。這裡只寫怎麼做、順序與驗收。音樂由另一個 agent 一首一首製作，每首各有一份 prompt，程式不必等它。先做 `empty_ballroom`、`closed_mall`、`training_tape`、`still_rooms` 四首，使用者聽過再決定留哪些、補哪些。
+設計意圖在 GDD「每個頻段自己在播東西」。這裡只寫怎麼做、順序與驗收。音樂由另一個 agent 一首一首製作，每首各有一份 prompt，程式不必等它。先做 `empty_ballroom`、`closed_mall`、`training_tape`、`still_rooms` 四首，使用者聽過再決定留哪些、補哪些。娛樂節目的內容（題目、聲音、曲子、長度）也跟音樂一樣另外逐一討論，這裡只留位置；沒有內容時，抽到的訊號只有載波。
 
 ## 現況
 
@@ -73,8 +73,7 @@
 - **中繼站報巨人。** 只報世界上已經生成的巨人，距離在該站的廣播範圍內，方位從站算起，每段最多一隻，有巨人時約三分之一的報告會加。例：`warning unit sierra four . status lost . two kilometers west .`。同一隻巨人的編號由牠的種子決定，主管的誤報也用同一個編號，玩家才對得起來。
 - **戰時的過去。** 例：`shelter delta one four . status open . power nominal . bodies three one two .`、`forecast . heavy rain in six hours . evacuation route closed .`、`evacuation of shelter delta one four complete . bodies received zero .`
 - **戰時的命令與紀錄。** 原本主管的例行台詞，單位與站代號由種子決定，站代號避開世界上真實的站。例：`all units . maintain assigned route . do not deviate . repeat . do not deviate . end of message .`、`attention unit oscar two two . proceed to relay station tango four . end of message .`、`all units . maintain vehicle . replacement vehicle not provided .`、`all units . recover materials along assigned route .`、`unit oscar two two . delivery received . commendation one .`、`unit oscar two two . status lost . replacement assigned .`、`all units . resupply arrival in zero days .`、`mission progress nominal . days active nine nine nine nine .`
-- **晨間體操。** 用現有數字錄音數 `one two three four`，對齊音樂的拍子，不用 `WordBank.compose` 的固定間隔。數幾分鐘後在一輪中間斷掉，安靜很久，再從頭開始。第 3 階段跟音樂一起做，需要一首專用的曲子；在那之前抽到的訊號只有載波。
-- **猜謎節目。** 需要真人聲音，在[第 5 階段](#第-5-階段真人錄音)做。
+- **娛樂節目。** 目前選定猜謎節目與晨間體操，概念見 GDD，內容另外討論。
 - **守則。** 約五分之一的資訊訊號固定念一則守則，沿用主管現有的兩句：`survival rules . do not look at white figures .`、`survival rules . do not light dark figures .`。離開局 6 公里內至少有一個守則訊號。不加「聽到音樂就開車」。
 - **真線索。** 約十分之一的資訊訊號改念線索，用 `survey record` 開頭，跟過去的訊息分得開。只指向詞庫念得出的避難所與廢棄中繼站，距離由種子從真實場址查出，地點保證存在。例：`survey record . shelter delta one four . abandoned . three kilometers east . end of message .`
 - **陣亡名冊。** 種子在離開局一定距離內（先試 15 公里）選定一個普通訊號，整個世界只有它播。編號從一號念到 `DispatchNetwork.unit` 的前一號，念完一輪約三分鐘。編號從 99 繞回 1 時改念完整的 99 個。例：`unit kilo four six . status lost .`
@@ -107,10 +106,9 @@
 
 1. 節目表新增錄音段落，只有少數訊號會抽到。同一個訊號永遠播同一段。
 2. 先寫不求救的短片段，每個說話的人用不同聲音，附字幕，不放網路識別音。
-3. 猜謎節目：一個專用的主持人聲音加一段罐頭掌聲。一集三到四題，每題後固定空五秒，再說答對並放掌聲；題目只問戰時的日常，永遠不說答案。題目草稿待使用者確認，例：`For ten ration stamps: how many blankets does a family of four need?`（五秒）`That's correct!`
-4. 求救內容等據點能放出還在播的錄音機與它的主人後再加。
+3. 求救內容等據點能放出還在播的錄音機與它的主人後再加。
 
-驗收：同一訊號重聽是完全相同的錄音；猜謎的空檔裡完全沒有聲音；主管的喇叭上聽不到任何真人聲音。
+驗收：同一訊號重聽是完全相同的錄音；主管的喇叭上聽不到任何真人聲音。
 
 ## 測試與文件
 
