@@ -10,13 +10,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
-## Buttress tips on uneven ground
-
-- **Symptom.** A root tip reaching over the next terrain triangle can float by 2–15 cm.
-- **Reproduction.** At 3934aec8 run `uv run scripts/test.py --test-filter test_open_biomes.gd`. The root probes in `_trees` count floating tips in four seed-42 tiles.
-- **Attempts.** The root sinks according to the slope of its own triangle. The test bounds the remaining cases to fewer than 5% of trees and at most 15 cm.
-- **Unknown.** How noticeable those remaining gaps are when walking around a tree.
-
 ## Crouched Legs Shuffle Too Fast
 
 - **Symptom.** Crouch walking takes about seven tiny steps a second at `CROUCH_SPEED`. The boots hold the ground, but the legs look hurried and only every third plant is given a sound.

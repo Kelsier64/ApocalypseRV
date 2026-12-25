@@ -458,8 +458,8 @@ func _trees() -> void:
 	var kinds := {}
 	var leaning := 0
 	var floating := 0
-	var tips := 0
-	var checked := 0
+	var hanging := 0
+	var root_ends: Dictionary[int, PackedVector3Array] = {}
 	var radii := []
 	var sunk_too_far := 0
 	for key: Vector2i in [Vector2i(-7, -2), Vector2i(3, 2), Vector2i(10, -3), Vector2i(6, 6)]:
@@ -471,9 +471,8 @@ func _trees() -> void:
 			check(trunk.origin.is_equal_approx(tree.point + trunk.basis.y * 0.5), "A trunk box stands on its tree's root")
 			check(is_equal_approx(trunk.basis.x.length(), tree.radius * 2.0), "A trunk box is as thick as the bole")
 			radii.append(tree.radius)
-			checked += 1
-			# A-10: the root meets the terrain triangle and the downhill buttress
-			# does not float above it.
+			# A-10: the root meets the terrain triangle and no buttress ends above
+			# the ground, also where it reaches over the next triangle.
 			var grid := field._tree_grid(Vector2(tree.point.x, tree.point.z))
 			grid.probe(tree.point.x, tree.point.z)
 			var ground := grid.height
@@ -481,15 +480,14 @@ func _trees() -> void:
 			if tree.point.y > ground + 0.001: floating += 1
 			var downhill := Vector2(normal.x, normal.z)
 			if downhill.length() > 0.05 and tree.health != TreeSpecies.Health.HALF_BURIED:
-				var tip: Vector2 = Vector2(tree.point.x, tree.point.z) + downhill.normalized() * float(tree.radius) * 1.96
-				var tip_grid := field._tree_grid(tip)
-				# The sink follows the root triangle's slope; a buttress tip over the
-				# next triangle may sit a little above a steeper fold.
-				if tip_grid.probe(tip.x, tip.y):
-					if tree.point.y > tip_grid.height + 0.15: floating += 1
-					elif tree.point.y > tip_grid.height + 0.02: tips += 1
 				if ground - tree.point.y > 1.5: sunk_too_far += 1
-	check(floating == 0 and tips * 20 < checked, "Tree roots and downhill buttresses meet the terrain triangles (A-10)")
+			if not root_ends.has(tree.mesh_kind): root_ends[tree.mesh_kind] = _root_ends(ForestMeshes.tree(tree.mesh_kind))
+			for vertex in root_ends[tree.mesh_kind]:
+				var end: Vector3 = tree.pose * vertex
+				var end_grid := field._tree_grid(Vector2(end.x, end.z))
+				if end_grid.probe(end.x, end.z) and end.y > end_grid.height: hanging += 1
+	check(floating == 0, "Tree roots meet the terrain triangles (A-10)")
+	check(hanging == 0, "Every buttress ends in the ground (%d root vertices hang above it)" % hanging)
 	check(sunk_too_far == 0, "Slope sinking stays shallow")
 	check(leaning > 0, "Some trees lean slightly")
 	check(radii.max() > radii.min() * 1.25, "Trunk collision follows bole thickness rather than a fixed column")
@@ -511,6 +509,14 @@ func _trees() -> void:
 	check(found > 10, "Sand deadwood grows trees")
 	check(not states.has(TreeSpecies.Health.LIVING), "Sand deadwood has no living canopy")
 	check(states.has(TreeSpecies.Health.DEAD) and states.size() >= 3, "Sand deadwood mixes dead, snapped and half-buried trees")
+
+## The end rings of the buttresses: the lowest wood of a close tree mesh.
+static func _root_ends(mesh: ArrayMesh) -> PackedVector3Array:
+	var lowest := mesh.get_aabb().position.y
+	var ends := {}
+	for vertex: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if vertex.y < lowest * 0.5: ends[vertex] = true
+	return PackedVector3Array(ends.keys())
 
 func _leaning_fall() -> void:
 	var field := WorldField.new(42)

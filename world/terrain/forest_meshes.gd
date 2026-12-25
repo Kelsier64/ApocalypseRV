@@ -4,6 +4,10 @@ class_name ForestMeshes
 ## Geometry lives in unit height and crown-width space. Keep the lower
 ## bole upright for ForestTrunks. Only mesh-local RNG advances here.
 const TREE_SCALE := Vector3(1, 0.25, 1)
+## Every root bends down past its tip and ends this far below the root plane,
+## so a tip that reaches over a steeper terrain triangle still meets the ground.
+const ROOT_DEPTH := 0.07
+const ROOT_SPREAD := 1.15
 const SPIRAL := 2.399963
 enum Finish { BARK, NEEDLE, LEAF }
 
@@ -115,6 +119,13 @@ class Build:
 			ForestMeshes._limb(wood, a, b, ra, rb, tint, sides)
 		return true
 
+	## One continuous limb through several points, for close meshes. Unlike a
+	## chain of stems it has no gaps where it bends.
+	func sweep(points: PackedVector3Array, radii: PackedFloat32Array, tint: Color, sides: int) -> void:
+		if detail != null: wood.set_smooth_group(0)
+		ForestMeshes._sweep(wood, points, radii, tint, sides + (2 if detail != null else 0))
+		wood.set_smooth_group(-1)
+
 	## A limb from a to b with one crook. Without close detail it is straight.
 	## Returns the crook, or a when nothing remains below the snap height.
 	func crooked(a: Vector3, b: Vector3, ra: float, rb: float, tint: Color, sides: int) -> Vector3:
@@ -156,8 +167,14 @@ static func _bole(build: Build, fork: Vector3, radius: float) -> void:
 	# Small buttresses flare into the ground without moving the root.
 	build.stem(Vector3.ZERO, fork, radius, radius * 0.594, build.bark, 7)
 	for i in 5:
-		var root := _direction(i * SPIRAL) * (radius * 1.56 + 0.035 * sin(i * 3.7))
-		build.stem(root, Vector3.UP * (0.09 + 0.03 * cos(i * 4.1)), radius * 0.365, radius * 0.406, build.bark.darkened(0.18), 3)
+		var tip := _direction(i * SPIRAL) * (radius * 1.56 + 0.035 * sin(i * 3.7))
+		var top := Vector3.UP * (0.09 + 0.03 * cos(i * 4.1))
+		var tint := build.bark.darkened(0.18)
+		if build.distant:
+			build.stem(tip, top, radius * 0.365, radius * 0.406, tint, 3)
+			continue
+		var end := tip * ROOT_SPREAD + Vector3.DOWN * ROOT_DEPTH
+		build.sweep([end, tip, top], [radius * 0.25, radius * 0.365, radius * 0.406], tint, 3)
 
 ## Low splinters where a snapped trunk broke, for the distant mesh. The close
 ## mesh takes the same draws, so both levels keep one skeleton, then _break()
@@ -368,6 +385,37 @@ static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float,
 		for index in [0, 1, 2, 2, 1, 3]:
 			st.set_uv(uv[index])
 			st.add_vertex(ring[index])
+
+## A tube through every point with one shared ring per bend. The rings follow
+## the path without twisting and are round at the tree instance's aspect.
+static func _sweep(st: SurfaceTool, points: PackedVector3Array, radii: PackedFloat32Array, tint: Color, sides: int) -> void:
+	const ASPECT := Vector3(1, 4, 1)
+	var tangent := Vector3.ZERO
+	var before := PackedVector3Array()
+	var along := 0.0
+	st.set_color(tint)
+	for i in points.size():
+		var axis := Vector3.ZERO
+		if i > 0: axis += ((points[i] - points[i - 1]) * ASPECT).normalized()
+		if i < points.size() - 1: axis += ((points[i + 1] - points[i]) * ASPECT).normalized()
+		axis = axis.normalized()
+		if i == 0: tangent = axis.cross(Vector3.UP if absf(axis.z) > 0.99 else Vector3.FORWARD)
+		tangent = tangent.slide(axis).normalized()
+		var side := axis.cross(tangent)
+		var ring := PackedVector3Array()
+		for k in sides:
+			var angle := k * TAU / sides
+			ring.append(points[i] + (tangent * cos(angle) + side * sin(angle)) * radii[i] / ASPECT)
+		if i > 0:
+			var next := along + points[i].distance_to(points[i - 1]) * 2.0
+			for k in sides:
+				var j := (k + 1) % sides
+				var corners := [before[k], ring[k], before[j], ring[j]]
+				for index in [0, 1, 2, 2, 1, 3]:
+					st.set_uv(Vector2(float(k + index / 2) / sides, next if index % 2 == 1 else along))
+					st.add_vertex(corners[index])
+			along = next
+		before = ring
 
 static func _bough(st: SurfaceTool, a: Vector3, b: Vector3, width: float, tint: Color) -> void:
 	var axis := b - a
