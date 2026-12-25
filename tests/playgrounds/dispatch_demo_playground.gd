@@ -3,8 +3,8 @@ extends "res://world/world_base.gd"
 ## the bunker below, craft a battery, drive to a dead station under the strike, light it, send the
 ## supply it asks for or leave without, and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
-## the remains, a Barrel Man, a flooded room, everything the player needs and the Raker that comes
-## once they have it in the bunker, the fallen trees, the deadline and the giant.
+## the remains, a Barrel Man, a flooded room, everything the player needs and the Raker that waits
+## outside the loot room once they take any of it, the fallen trees, the deadline and the giant.
 const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
@@ -24,6 +24,8 @@ const SERVED: Array[String] = [HOME, "region:3,3:slot:relay"] ## The second is n
 const SECTOR := 30.0 ## What the Esc menu's shortcut tunes to. Narrow enough for two bearings to give a fix with room to spare.
 const STAIRS := HOME + ":stairs"
 const BUNKER := HOME + ":bunker"
+## The bunker the rooms below were picked in. Held here, so a change to the relay buildings never swaps it.
+const BUNKER_SEED := 522974211199491802
 ## A real minute is 72 in the game. held_dusk_clock.gd keeps the sky at dusk, so the giant never arrives in the dark.
 const HOURS := {WAKE: 9, DRIVE: 14, WALK: 16, LIT: 17}
 const STEADY_SPEED := 10.0 ## m/s from which a round rarely hits. Two hits kill the engine.
@@ -42,10 +44,12 @@ const FLOOD_ROOM := "r004"
 ## player cuts across. The placement rules only keep pits off the square lanes from door to centre.
 const PIT := Rect2(1.2, -3.0, 1.7, 1.8)
 const LOOT_ROOM := "r029" ## Deep enough that a full sprint runs dry about at the way out.
-const RAKER_ROOM := "r035" ## The only room behind the loot, so the way out stays open.
-const RAKER_TRIES := 12 ## Places looked at. The nearest one out of the player's sight wins.
-const RAKER_DELAY := 0.3 ## Seconds from taking the last of the loot.
-const RAKER_RETRY := 0.2
+const RAKER_ROOM := "r013" ## Its home: the corridor outside the loot room.
+## Once anything of the loot is taken, the Raker stands here (in the bunker), facing the loot room: at the end of the
+## corridor, straight ahead of a player who turns to leave by the only open door, and past the turn to the exit.
+const RAKER_SPOT := Vector3(37.6, 0, 2.6)
+const RAKER_WAKE := Rect2(33.0, -11.0, 9.0, 5.6) ## It wakes when the player gets here (x and z in the bunker): the loot room's door side.
+const RAKER_STARE := 2.5 ## Seconds at most that it waits, awake, for a player still in the loot room.
 const RAKER_CATCH_UP := 8.5 ## m/s when the player is far ahead, just above their sprint. Close by it keeps the game's own pace.
 const RAKER_PACE_GAP := Vector2(5.0, 10.0) ## Metres to the player between the game's own pace and the catch-up.
 const RAKER_HEEL := 5.2 ## m/s right behind a player who keeps running: a little over their pace once out of breath.
@@ -53,7 +57,6 @@ const RAKER_HEEL_GAP := Vector2(3.0, 5.0) ## Metres to the player between that a
 const RUNNING := 4.0 ## m/s of a player who has not slowed down. Below it the Raker comes on at full pace.
 const SLAM_GAP := 20.0 ## It hits the door behind a player who got out with it no farther than this.
 const SLAM_SOUND := preload("res://assets/audio/events/rv/crash_medium.tres")
-const RAKER_GAP := 6.0 ## Never appears nearer than this.
 const QUOTA_HOURS := 10.0
 const HELD_HOURS := 1.0 ## The deadline waits here until the RV leaves.
 const WARNING_SECONDS := 18.0
@@ -91,10 +94,9 @@ var _staged := false
 var _home_visit: PoiInterior ## The visit already cleared of what belongs in the bunker.
 var _bunker: PoiInterior ## The visit whose loot and monsters are bound.
 var _loot_ids: Array[String] = [] ## The bunker holds more of the same kinds.
-var _taken := -1.0 ## Seconds in the bunker since the last of the loot was taken.
-var _summoned := false
+var _stare := 0.0
+var _summoned := false ## The Raker stands in the bunker, blind until it hunts.
 var _hunting := false ## The Raker always knows where the player is.
-var _faced := false ## It has stood off with the player.
 var _chase_gap := INF ## Metres between the two when the player last was in the bunker.
 var _slammed := false
 var _outside := 0.0
@@ -108,6 +110,9 @@ static var hazards := false ## Kept through a restart.
 
 ## The seed leaves this one-floor bunker dry. Every visit builds the same flood and pit.
 class StagedInterior extends PoiInterior:
+	func build(seed_value: int, saved: Dictionary = {}) -> bool:
+		return await super(BUNKER_SEED if instance_id == BUNKER else seed_value, saved)
+
 	func _place_floods() -> void:
 		super()
 		if instance_id != BUNKER: return
@@ -450,7 +455,7 @@ func _bind_bunker(inside: PoiInterior) -> void:
 	loot.assign(inside.entities.get_children().filter(func(node: Node) -> bool: return node is Item and node.persistent_id in _loot_ids))
 	var rakers := inside.entities.get_children().filter(func(node: Node) -> bool: return node is Raker)
 	raker = rakers[0] if not rakers.is_empty() else null
-	if raker != null and _hunting: _hunt()
+	if raker != null: _hunt() if _hunting else _hold()
 
 
 ## Remains and a Barrel Man on the way in, the key loot behind the flooded room.
@@ -547,52 +552,20 @@ func _place_loot(inside: PoiInterior, placement: Placement, index: int) -> bool:
 	return true
 
 
-## Behind the loot, as near as it can be without being seen. False while the player can see every place tried.
-func _summon_raker(inside: PoiInterior) -> bool:
-	var actor: Raker = load("res://enemies/raker.tscn").instantiate()
-	var shape := actor.get_node("CollisionShape") as CollisionShape3D
-	var bounds := shape.transform * shape.shape.get_debug_mesh().get_aabb()
-	var placement := _placement(inside)
-	var index := _room(inside, RAKER_ROOM)
-	var map := inside.navigation.get_navigation_map()
-	var place := Vector3.INF
-	var shortest := INF
-	for i in RAKER_TRIES:
-		var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, false)
-		if pose == null or _in_sight(pose.origin): continue
-		var length := _length(NavigationServer3D.map_get_path(map, pose.origin, player.global_position, true))
-		if length <= 0.0 or length >= shortest: continue
-		shortest = length
-		place = pose.origin
-	if not place.is_finite():
-		actor.free()
-		return false
-	actor.position = inside.entities.to_local(place)
-	actor.set_meta("bunker_actor_id", "demo:raker")
-	inside.entities.add_child(actor)
-	actor.configure_bunker_behavior(inside, index, -1, false)
-	raker = actor
+func _summon_raker(inside: PoiInterior) -> void:
+	raker = load("res://enemies/raker.tscn").instantiate()
+	raker.position = RAKER_SPOT
+	raker.set_meta("bunker_actor_id", "demo:raker")
+	inside.entities.add_child(raker)
+	raker.configure_bunker_behavior(inside, _room(inside, RAKER_ROOM), -1, false)
 	_summoned = true
-	_hunting = true
-	_hunt()
-	print("DISPATCH_DEMO_RAKER %.0fm to run" % shortest)
-	return true
+	_hold()
 
 
-func _length(way: PackedVector3Array) -> float:
-	var total := 0.0
-	for i in range(1, way.size()): total += way[i].distance_to(way[i - 1])
-	return total
-
-
-## Whether the player could see a Raker standing here, whichever way they look.
-func _in_sight(point: Vector3) -> bool:
-	var eye: Vector3 = player.camera.global_position
-	if eye.distance_to(point) < RAKER_GAP: return true
-	for height: float in [0.3, 1.1, 2.0]:
-		var query := PhysicsRayQueryParameters3D.create(eye, point + Vector3.UP * height, 1, [player.get_rid()])
-		if player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(): return true
-	return false
+## Blind, so it stands still.
+func _hold() -> void:
+	raker.requires_sight = true
+	raker.detection_range = 0.0
 
 
 ## Two flat tyres or a wreck in the middle of the road would cost more time than the strike leaves.
@@ -605,39 +578,35 @@ func _clear_road(delta: float) -> void:
 			if node is TireSpikeStrip or str(node.name).begins_with("RoadWreck"): node.queue_free()
 
 
-## One of each kind; the second roll of tape is a spare.
-func _has_everything() -> bool:
-	return KEY_LOOT.all(func(path: String) -> bool:
-		var left := loot.filter(func(item: Variant) -> bool: return is_instance_valid(item) and not item.is_queued_for_deletion() and item.scene_file_path == path)
-		return left.size() < KEY_LOOT.count(path))
+func _took_something() -> bool:
+	return loot.size() < KEY_LOOT.size() or loot.any(func(item: Variant) -> bool: return not is_instance_valid(item) or item.is_queued_for_deletion())
 
 
-## Lifting the last of the loot was loud. It never loses the player, or the chase would end at the first corner.
+## It never loses the player, or the chase would end at the first corner.
 func _hunt() -> void:
 	raker.requires_sight = false
 	raker.detection_range = 80.0
 	raker.lose_interest_range = 100.0
 
 
-## Its head and chest are clear of walls and furniture from the player's eyes.
-func _raker_shows() -> bool:
-	if _chase_gap > 9.0: return false
-	for height: float in [1.2, 2.0]:
-		var query := PhysicsRayQueryParameters3D.create(player.camera.global_position, raker.global_position + Vector3.UP * height, 1, [raker.get_rid(), player.get_rid()])
-		if not raker.get_world_3d().direct_space_state.intersect_ray(query).is_empty(): return false
-	return true
-
-
-## It stops and stares once in the doorway, if the player is still at the loot, and then stays on their heels.
-func _drive_raker() -> void:
+## It stares while the player stays at the loot, and then stays on their heels.
+func _drive_raker(delta: float) -> void:
 	_chase_gap = raker.global_position.distance_to(player.global_position)
+	_stare = _stare - delta if _room_at(_bunker, player.global_position) == LOOT_ROOM else 0.0
+	if _stare > 0.0 and raker.ai_state == Monster.State.CHASE: raker.alert_remaining = maxf(raker.alert_remaining, 0.1)
 	var running_away := player.velocity.slide(Vector3.UP).length() > RUNNING
 	var near := RAKER_HEEL if running_away else Raker.FOOT_PURSUIT_SPEED
 	raker.pursuit_speed = lerpf(near, Raker.FOOT_PURSUIT_SPEED, smoothstep(RAKER_HEEL_GAP.x, RAKER_HEEL_GAP.y, _chase_gap)) \
 		+ (RAKER_CATCH_UP - Raker.FOOT_PURSUIT_SPEED) * smoothstep(RAKER_PACE_GAP.x, RAKER_PACE_GAP.y, _chase_gap)
-	if _faced or raker.alert_remaining > 0.0 or not _raker_shows(): return
-	_faced = true
-	if _room_at(_bunker, player.global_position) == LOOT_ROOM: raker.stand_off()
+
+
+## Whether a Raker here is on the player's screen, clear of walls and furniture.
+func _shows(at: Vector3) -> bool:
+	var chest := at + Vector3.UP * 1.4
+	if not player.camera.is_position_in_frustum(chest): return false
+	var query := PhysicsRayQueryParameters3D.create(player.camera.global_position, chest, 1, [player.get_rid()])
+	if is_instance_valid(raker): query.exclude += [raker.get_rid()]
+	return player.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 ## The player got out with it close behind: it runs into the shut door, and stays below.
@@ -691,12 +660,12 @@ func _process(delta: float) -> void:
 			if step <= Step.STATION: _enter(Step.SEARCH)
 			_stage_bunker(inside)
 	if inside != null and manager.active_id in [HOME, station.id]: _calm(inside)
-	_follow_loot(delta, inside)
+	_follow_loot(inside)
 	_clear_road(delta)
-	if inside != null and inside == _bunker and _hunting and is_instance_valid(raker) and not raker.is_dead: _drive_raker()
+	if inside != null and inside == _bunker and _hunting and is_instance_valid(raker) and not raker.is_dead: _drive_raker(delta)
 	elif inside == _bunker or manager.active_id.is_empty(): _chase_gap = INF
 	if inside != null and manager.active_id == STAIRS and _chase_gap < SLAM_GAP and not _slammed: _slam_door(inside)
-	if (step == Step.CHASED or (step == Step.SEARCH and _taken >= 0.0)) and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
+	if (step == Step.CHASED or (step == Step.SEARCH and not _loot_ids.is_empty() and _took_something())) and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
 	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and player.global_position.distance_to(trees.origin) < 45.0: _enter(Step.WALK)
 	if step < Step.REPAIR and network.broadcasting(station.id):
 		_enter(Step.REPAIR)
@@ -728,16 +697,16 @@ func _calm(inside: PoiInterior) -> void:
 
 
 ## In any step: a player who drove off without the tape and came back for it meets the Raker too.
-func _follow_loot(delta: float, inside: PoiInterior) -> void:
-	if _summoned or _loot_ids.is_empty() or inside == null or inside != _bunker: return
-	if _taken < 0.0:
-		if _has_everything(): _taken = 0.0
-		return
-	_taken += delta
-	if _taken < RAKER_DELAY or player.is_player_dead: return
-	if not _summon_raker(inside):
-		_taken = RAKER_DELAY - RAKER_RETRY
-		return
+func _follow_loot(inside: PoiInterior) -> void:
+	if _hunting or _loot_ids.is_empty() or inside == null or inside != _bunker or player.is_player_dead or not _took_something(): return
+	var at := inside.to_local(player.global_position)
+	var leaving := RAKER_WAKE.has_point(Vector2(at.x, at.z))
+	if not _summoned and (leaving or not _shows(inside.to_global(RAKER_SPOT))): _summon_raker(inside)
+	if not leaving or not is_instance_valid(raker) or raker.is_dead: return
+	_hunting = true
+	_stare = RAKER_STARE
+	_hunt()
+	print("DISPATCH_DEMO_RAKER wakes %.0fm away" % raker.global_position.distance_to(player.global_position))
 	if step == Step.SEARCH: _enter(Step.CHASED)
 
 
@@ -907,16 +876,19 @@ func _walk() -> void:
 		await manager.leave()
 		await manager.enter_link(&"bunker")
 		await _expect(func() -> bool: return manager.interior == _bunker and loot.size() == KEY_LOOT.count(SUPPLY), "coming back finds only the tape", 10.0)
-		await get_tree().create_timer(RAKER_DELAY + 0.5).timeout
-		print("DISPATCH_DEMO %s: no Raker without the tape taken" % ("ok" if step == Step.SEARCH and not is_instance_valid(raker) and not _summoned else "FAIL"))
+		await get_tree().create_timer(0.5).timeout
+		var waits := func() -> bool: return step == Step.SEARCH and is_instance_valid(raker) and not _hunting and raker.global_position.distance_to(manager.interior.to_global(RAKER_SPOT)) < 0.5
+		print("DISPATCH_DEMO %s: with something taken, the Raker stands in the corridor" % ("ok" if waits.call() else "FAIL"))
 		await _face(loot[0].global_position, "03b_tape")
 		for item in loot.duplicate(): item.interact(player)
 		await _expect(func() -> bool: return KEY_LOOT.all(func(path: String) -> bool:
 			return player.inventory.items.filter(func(item: Dictionary) -> bool: return item.scene_path == path).size() >= KEY_LOOT.count(path)), "everything needed is carried out of one room", 5.0)
-		await _expect(func() -> bool: return step == Step.CHASED and is_instance_valid(raker), "taking the last of the loot brings the Raker")
-		await _expect(func() -> bool: return _faced and raker.alert_remaining > 0.0, "the Raker stops and stares at the player from the doorway", 5.0)
-		player.look_at(Vector3(raker.global_position.x, player.global_position.y, raker.global_position.z))
-		player.camera.look_at(raker.global_position + Vector3.UP * 1.4)
+		print("DISPATCH_DEMO %s: it stays there while the player stands at the loot" % ("ok" if waits.call() else "FAIL"))
+		player.global_position = manager.interior.to_global(Vector3(37.4, 0.1, -10.4))
+		player.rotation = Vector3(0, PI, 0) # Towards the corridor.
+		player.camera.rotation = Vector3.ZERO
+		await _expect(func() -> bool: return step == Step.CHASED and is_instance_valid(raker), "walking to the door with the loot wakes the Raker", 2.0)
+		await _expect(func() -> bool: return _hunting and raker.alert_remaining > 0.0 and _shows(raker.global_position), "the Raker wakes ahead of the player and stares", 2.0)
 		await _shoot("03c_stand_off")
 		await manager.leave()
 		await _expect(func() -> bool: return _slammed, "the Raker runs into the door behind the player", 3.0)
