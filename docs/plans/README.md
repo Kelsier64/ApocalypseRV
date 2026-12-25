@@ -28,7 +28,7 @@
 | 中繼站的五種外觀 | 開車抵達時一眼分不分得出是哪一種、像不像同一個網路蓋的；房車在雙塔之間和懸空的大樓底下掉頭會不會卡；站代號加了深色底後在陰影裡夠不夠清楚；抬頭看懸挑底面、走到筒倉的出料口和檢修門旁邊，細節夠不夠、會不會卡。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F5 依序換家族 |
 | 中繼站一樓的擺設與動靜 | 大廳像不像倉促的收容所、各功能房夠不夠滿；搬大件和被黑影追時走道會不會卡；漏水聲與閃燈的頻率。用 [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn)，F6 換種子 |
 | 地堡入口 | 開車經過時認不認得出是地堡、夜裡靠門燈找不找得到；走進通道、搬大件出來會不會卡到落石、油桶或矮柱；爬上土丘和從牆頂跳下來順不順；不同地點看不看得出差別。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=bunker`，加 `--index=1` 等換一座 |
-| 疊印的追逐 | 聽不聽得出牠在哪、離多遠；門能不能真的救命，直線會不會來不及跑；牠停下來聽的時候夠不夠緊張，蹲著溜不溜得掉；撲過來時躲不躲得掉，被拖進身體看不看得懂；大隻和小隻玩起來差別夠不夠；吵醒後四處遊走會不會太煩；屍體被融進去、從牠身上冒出來看不看得懂；身體彎過轉角、擠門和上下樓梯看起來順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Overprint` 場景 |
+| 疊印的追逐 | 聽不聽得出牠在哪、離多遠；門能不能真的救命，直線會不會來不及跑；牠停下來聽的時候夠不夠緊張，蹲著溜不溜得掉；撲過來時躲不躲得掉，被拖進身體看不看得懂；大隻和小隻玩起來差別夠不夠；吵醒後四處遊走會不會太煩；靠太近被發現的距離合不合理；調頭看起來順不順；屍體被融進去、從牠身上冒出來看不看得懂；身體彎過轉角、擠門和上下樓梯看起來順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Overprint` 場景 |
 | 地堡樓梯 | 三種格局上下樓、搬大件轉彎、上樓與下樓時被 Raker 追；欄杆會不會卡人或翻得過去；梯底的雜物會不會礙事，不同種子看不看得出差別。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Stairs` 場景，Esc → Playground 換種子；Raker 要在 `Full bunker` 遇到 |
 | 地堡漏水 | 滴水的間隔與音量夠不夠自然、會不會太吵；水波和天花板水漬在手電筒下看不看得清楚；淹水房多處漏水時順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Leaks` |
 | Raker 撲抓 | 正面、背後被抓夠不夠嚇人；被抓離地面甩動時畫面會不會太晃，布娃娃身體自不自然；掙脫後落地順不順；側閃後撲空的動作順不順；狹窄走道裡手肘會不會穿牆。用 [raker_playground](../../tests/playgrounds/raker_playground.tscn) 或在地堡遇到 |

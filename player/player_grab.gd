@@ -329,6 +329,7 @@ func advance_execution(_delta: float) -> void:
 		query.collision_mask = player.collision_mask
 		var exclusions: Array[RID] = [player.get_rid()]
 		if captor is CollisionObject3D: exclusions.append(captor.get_rid())
+		if captor.has_method("execution_passes_through"): exclusions.append_array(captor.execution_passes_through())
 		var seat_exclusion := _execution_seat_exclusion()
 		if seat_exclusion.is_valid(): exclusions.append(seat_exclusion)
 		query.exclude = exclusions
@@ -442,6 +443,7 @@ func _execution_shape_query(owner_node: Node3D, seat: Node3D = null) -> PhysicsS
 	query.collision_mask = player.collision_mask
 	var exclusions: Array[RID] = [player.get_rid()]
 	if owner_node is CollisionObject3D: exclusions.append(owner_node.get_rid())
+	if owner_node.has_method("execution_passes_through"): exclusions.append_array(owner_node.execution_passes_through())
 	if seat is CollisionObject3D: exclusions.append(seat.get_rid())
 	var seat_exclusion := _execution_seat_exclusion()
 	if seat_exclusion.is_valid(): exclusions.append(seat_exclusion)

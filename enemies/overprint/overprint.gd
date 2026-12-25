@@ -41,6 +41,7 @@ const PATROL_RANGE := Vector2(8.0, 70.0)
 const PATROL_TRIES := 8
 const PATROL_MEMORY := 4
 const REMAINS_INTERVAL := 0.2
+const SENSE_INTERVAL := 0.2
 ## Remains this close to the body are drawn in.
 const REMAINS_GAP := 0.8
 const REMAINS_SPEED := 4.0
@@ -79,7 +80,10 @@ var _target := Vector3.ZERO
 var _target_point := Vector3.ZERO # Where the noise really was, before the navmesh.
 var _heard_ago := INF
 var _heard_share := INF # Distance over loudness of that noise. Less is louder.
+var _heard_loudness := 1.0
 var _trail := Vector3.ZERO # Which way the runner it hears is going.
+var _ignored_at := Vector3.INF
+var _ignored_ago := INF
 var _guesses := 0
 ## Places it found empty, each with the seconds left before it falls for them again.
 var _empty: Dictionary[Vector3, float] = {}
@@ -87,6 +91,7 @@ var _clock := 0.0
 var _rouse_time := 0.0
 var _searched := 0
 var _strike_wait := 0.0
+var _sense_wait := 0.0
 var _stuck := 0.0
 var _stalls := 0
 var _detour := 0.0
@@ -106,6 +111,8 @@ var _doors: Array[Dictionary] = []
 var _door := {}
 var _door_way := Vector3.ZERO
 var _rng := RandomNumberGenerator.new()
+## What every look for a wall ignores: itself, the player and the furniture, which it reaches and rolls over.
+var _soft: Array[RID] = []
 
 func _ready() -> void:
 	spine.set_probe(collision_mask, [get_rid()])
@@ -131,11 +138,25 @@ func configure(interior: PoiInterior, player: CharacterBody3D, size := -1) -> vo
 	visual.configure(int(interior.layout.seed), mini(size, OverprintVisual.MAX_MIDDLES))
 	visual.play(&"sleep", 0.0, 0.0)
 	_fit_spine()
+	_ignore_furniture()
 	_read_doorways()
 	spine.reset(get_world_3d().direct_space_state, global_position, _heading)
 	if not interior.noise.heard.is_connected(_hear):
 		interior.noise.heard.connect(_hear)
 		interior.noise.stepped.connect(_hear)
+
+## Its routes still lead round the furniture, but nothing in a room can hold up a body this size.
+func _ignore_furniture() -> void:
+	_soft = [get_rid(), _player.get_rid()]
+	var pieces: Array[RID] = []
+	for room in _interior.rooms:
+		var furnishings := room.get_node_or_null("Furnishings")
+		if furnishings == null: continue
+		for piece in furnishings.find_children("*", "StaticBody3D", true, false):
+			add_collision_exception_with(piece)
+			pieces.append(piece.get_rid())
+	_soft.append_array(pieces)
+	spine.set_probe(collision_mask, [get_rid()], pieces)
 
 func _fit_spine() -> void:
 	var solid := visual.body_end()
@@ -209,14 +230,31 @@ func _hear(at: Vector3, loudness: float) -> void:
 	var fresh := _heard_ago < settings.trail_seconds
 	var step := at - _target_point
 	if not fresh or step.length() > TRAIL_STEP:
-		if fresh and phase == Phase.HUNTING and not _trail.is_zero_approx() and distance / loudness > _heard_share * DISTRACTION: return
+		if phase == Phase.HUNTING and step.length() > TRAIL_STEP:
+			# On its way somewhere, only what sounds louder from here turns it round.
+			var holds := global_position.distance_to(_target_point) / _heard_loudness
+			if fresh and not _trail.is_zero_approx(): holds = minf(holds, _heard_share) * DISTRACTION
+			var on_trail := fresh and not _trail.is_zero_approx()
+			if distance / loudness > holds and (on_trail or not _on_the_move(at)): return
 		_trail = Vector3.ZERO
 	elif step.length() > 0.3:
 		_trail = (_trail + step.normalized()).normalized()
 	_heard_share = distance / loudness
+	_heard_loudness = loudness
+	_notice(at)
+
+## Whether a noise it was about to ignore comes from someone running, not from a machine.
+func _on_the_move(at: Vector3) -> bool:
+	var step := at.distance_to(_ignored_at)
+	var moving := _ignored_ago < settings.trail_seconds and step > 0.3 and step <= TRAIL_STEP
+	_ignored_at = at
+	_ignored_ago = 0.0
+	return moving
+
+func _notice(at: Vector3) -> void:
 	_guesses = 0
 	_target_point = at
-	_target = NavigationServer3D.map_get_closest_point(map, at)
+	_target = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, at)
 	_heard_ago = 0.0
 	_searched = 0
 	_repath = 0.0
@@ -265,6 +303,7 @@ func _physics_process(delta: float) -> void:
 	if not dead and not PlayerSurvival.simulation_active(_player): return
 	_clock += delta
 	_heard_ago += delta
+	_ignored_ago += delta
 	_strike_wait = maxf(0.0, _strike_wait - delta)
 	for spot: Vector3 in _empty.keys():
 		_empty[spot] -= delta
@@ -302,7 +341,9 @@ func _physics_process(delta: float) -> void:
 	_pose()
 	_feel_for_remains(delta)
 	if _fed: _settle(dead, delta)
-	elif not dead: _feel_player()
+	elif not dead:
+		_sense_player(delta)
+		_feel_player()
 
 func _hunt(delta: float) -> void:
 	var gap := (_target_point - global_position).slide(Vector3.UP)
@@ -312,6 +353,9 @@ func _hunt(delta: float) -> void:
 		_enter(Phase.STRIKING)
 		return
 	if not _travel(_target, sized(settings.top_speed, settings.size_speed), delta): return
+	if _heard_ago < 0.6 and gap.length() < settings.strike_range and _open_between(_target_point + Vector3.UP * 0.6):
+		_turn(gap.normalized(), delta) # Out of its way but within its reach.
+		return
 	if _run_on(): return
 	if _guesses == 0: _empty[_target_point] = settings.machine_seconds
 	_enter(Phase.LISTENING)
@@ -352,6 +396,7 @@ func _ahead(route: PackedVector3Array, distance: float) -> Vector3:
 ## clip, so whoever is out of reach by then gets away.
 func _strike(delta: float) -> void:
 	var share := _clock / visual.clip_length(&"strike")
+	if share > STRIKE_HITS.x and share - delta / visual.clip_length(&"strike") <= STRIKE_HITS.x: speed = maxf(speed, settings.lunge_speed)
 	if share > STRIKE_HITS.x: speed = move_toward(speed, 0.0, settings.braking * 0.6 * delta)
 	_move(_heading, delta)
 	if share >= STRIKE_HITS.x and share <= STRIKE_HITS.y and not _player.is_player_dead and _covers_player(settings.strike_reach):
@@ -370,6 +415,10 @@ func _seize(delta: float) -> void:
 	_move(_heading, delta)
 	_aim_hold(minf(_clock / settings.seize_seconds, 1.0))
 	if _clock >= settings.seize_seconds or not _player.is_executing(): _kill()
+
+## Bodies that do not stop it from hauling someone in, asked by the player's hold.
+func execution_passes_through() -> Array[RID]:
+	return _soft
 
 func _aim_hold(share: float) -> void:
 	var into := spine.nearest(_caught_at, true) + Vector3.UP * HOLD_HEIGHT
@@ -448,7 +497,10 @@ func _travel(goal: Vector3, top: float, delta: float) -> bool:
 	_doorway(toward)
 	if not rush: top = minf(top, sqrt(2.0 * settings.braking * maxf(0.0, remaining - ARRIVED)) + 0.6)
 	if squeezing(): top = minf(top, (FRONT + SHOULDERS) / sized(settings.doorway_seconds, settings.size_doorway))
-	else: top *= lerpf(settings.turning_speed, 1.0, maxf(0.0, _heading.dot(toward)))
+	else:
+		# It comes round before it sets off again.
+		var facing := _heading.dot(toward)
+		top *= lerpf(settings.turning_speed, 1.0, facing) if facing > 0.0 else settings.turning_speed * (1.0 + facing)
 	speed = move_toward(speed, top, (settings.acceleration if speed < top else settings.braking * (4.0 if squeezing() else 1.0)) * delta)
 	var before := global_position
 	_move(toward, delta)
@@ -565,6 +617,21 @@ func _settle(dead: bool, delta: float) -> void:
 	var shape := _player.body_collision_shape.shape as CapsuleShape3D
 	if not spine.covering(_player.feet_position(), shape.radius + 0.4, 0.0).is_finite(): _fed = false
 
+## However quiet, nobody stays unnoticed this close to any part of it.
+func _sense_player(delta: float) -> void:
+	_sense_wait -= delta
+	if _sense_wait > 0.0: return
+	_sense_wait = SENSE_INTERVAL
+	var feet: Vector3 = _player.feet_position()
+	var gap := feet - spine.nearest(feet)
+	if absf(gap.y) > 2.0 or gap.slide(Vector3.UP).length() > (settings.sleeping_sense if phase == Phase.ASLEEP else settings.sense): return
+	if not _open_between(feet + Vector3.UP * 0.6): return
+	if _heard_ago > settings.trail_seconds: _trail = Vector3.ZERO
+	elif feet.distance_to(_target_point) > 0.3: _trail = (_trail + (feet - _target_point).normalized()).normalized()
+	_heard_share = 0.0
+	_heard_loudness = _interior.noise.rules.gunshot_loudness
+	_notice(feet)
+
 ## Asleep or awake, it lunges at whoever its body or a searching hand touches.
 func _feel_player() -> void:
 	if phase in [Phase.STRIKING, Phase.SEIZING] or _strike_wait > 0.0 or not _covers_player(_reach()): return
@@ -579,7 +646,7 @@ func _covers_player(reach: float) -> bool:
 	var from := spine.covering(feet, shape.radius, reach)
 	if not from.is_finite(): return false
 	# The walls it presses against still protect whoever is behind them.
-	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.9, feet + Vector3.UP * 0.6, collision_mask, [get_rid(), _player.get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.9, feet + Vector3.UP * 0.6, collision_mask, _soft)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.is_empty() or hit.collider is RigidBody3D
 
@@ -599,7 +666,7 @@ func _feel_for_remains(delta: float) -> void:
 		if phase in [Phase.LISTENING, Phase.GROPING, Phase.CREEPING, Phase.PATROLLING, Phase.FUSING]: _enter(Phase.FUSING)
 
 func _open_between(at: Vector3) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(spine.nearest(at) + Vector3.UP * 0.9, at, collision_mask, [get_rid(), _player.get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(spine.nearest(at) + Vector3.UP * 0.9, at, collision_mask, _soft)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.is_empty() or hit.collider is RigidBody3D
 

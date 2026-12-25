@@ -17,6 +17,10 @@ class_name OverprintSettings
 @export var guesses := 2
 ## How long it ignores a noise from a place it has found empty.
 @export var machine_seconds := 60.0
+## Distance from the line of its body at which it notices anyone, however quiet. Walls block it.
+@export var sense := 4.0
+## The same while it sleeps.
+@export var sleeping_sense := 2.8
 @export_group("Movement")
 @export var top_speed := 9.5
 @export var acceleration := 5.0
@@ -42,6 +46,8 @@ class_name OverprintSettings
 @export_group("Reach")
 @export var strike_range := 3.4
 @export var strike_reach := 0.9
+## Speed it throws itself forward at as its arms close.
+@export var lunge_speed := 3.5
 @export var doorway_reach := 0.6
 @export var grope_reach := 0.35
 @export var strike_wait := 1.2

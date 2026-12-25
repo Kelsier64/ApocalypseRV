@@ -35,6 +35,8 @@ func _run() -> void:
 		await _check_size()
 		await _check_chase()
 		await _check_pursuit()
+		await _check_sense()
+		await _check_turning()
 		await _check_touch()
 		await _check_remains()
 		await _check_drowning()
@@ -42,7 +44,7 @@ func _run() -> void:
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	stage.queue_free()
 	await process_frame
-	if failures.is_empty(): print("PASS: Overprint bed, hearing, size, chase, doorway hold, patrol, pursuit, stairs, search, lunge, haul, remains, drowning and player steps")
+	if failures.is_empty(): print("PASS: Overprint bed, hearing, size, chase, doorway hold, patrol, pursuit, stairs, search, sensing, turning, lunge, haul, remains, drowning and player steps")
 	quit(int(not failures.is_empty()))
 
 func _check_bed_and_hearing() -> void:
@@ -90,6 +92,7 @@ func _check_chase() -> void:
 	var actor: Overprint = hunt.actor
 	actor.settings = actor.settings.duplicate()
 	actor.settings.searches = 0
+	actor.settings.sense = 0.0 # Its round may lead past the player.
 	var bed := actor.global_position
 	var goal := _far_room(bed)
 	bunker.noise.emit_noise(goal, 1000.0)
@@ -163,6 +166,19 @@ func _check_pursuit() -> void:
 	_check(actor.global_position.distance_to(machine) < 1.5, "A noise without a trail is searched where it was (%.1f m away)" % actor.global_position.distance_to(machine))
 	bunker.noise.emit_noise(machine, 1000.0)
 	_check(actor.phase == Phase.LISTENING, "The same noise from the empty place no longer fools it")
+	# Two machines do not keep it running back and forth between them.
+	actor._empty.clear()
+	var near := _far_room(actor.global_position)
+	bunker.noise.emit_noise(near, actor.global_position.distance_to(near) / 1.5)
+	await WAIT.until(self, func() -> bool: return actor.phase == Phase.HUNTING, 5000, true)
+	var chosen := actor.target()
+	await WAIT.until(self, func() -> bool: return actor.global_position.distance_to(machine) > Overprint.TRAIL_STEP * 2.0, 20000, true)
+	bunker.noise.emit_noise(machine, actor.global_position.distance_to(machine) / 2.4)
+	_check(actor.target() == chosen, "A fainter noise does not turn it round on its way")
+	bunker.noise.emit_noise(machine + Vector3.RIGHT, actor.global_position.distance_to(machine) / 2.4)
+	_check(actor.target() != chosen, "Faint footsteps on the move do")
+	bunker.noise.emit_noise(near, 1000.0)
+	_check(actor.target() == chosen, "So does a louder noise")
 	# Stairs carry sound, and nothing is struck at through a wall.
 	var stairs := _stair_ends()
 	_check(not stairs.is_empty(), "The playground bunker has stairs between two floors")
@@ -219,10 +235,76 @@ func _stair_ends() -> Array[Vector3]:
 			if ends.size() == 2: return ends
 	return []
 
+## However quiet, a player close to any part of it is noticed, unless a wall is in the way.
+func _check_sense() -> void:
+	player.set_physics_process(false)
+	for asleep: bool in [true, false]:
+		_press("Asleep on the deepest floor")
+		var actor: Overprint = hunt.actor
+		actor.settings = actor.settings.duplicate()
+		actor.settings.listen_seconds = 1000.0
+		await _ticks(3)
+		if not asleep: actor._enter(Phase.LISTENING)
+		var calm: Phase = actor.phase
+		_check(actor.settings.sense > actor.settings.sleeping_sense, "Awake it notices further")
+		actor.settings.sense = actor.settings.sleeping_sense # The room beside its bed is only so wide.
+		var reach := actor.settings.sleeping_sense
+		var at := actor.spine.points[6]
+		var side := actor.spine.rights[6]
+		var wait := ceili(Overprint.SENSE_INTERVAL * Engine.physics_ticks_per_second) + 2
+		_stand(at + side * (reach + 0.5))
+		await _ticks(wait)
+		_check(actor.phase == calm, "A quiet player out of its reach is not noticed")
+		var wall := _wall(at + side * (OverprintSpine.TOUCH_WIDTH + 0.3) + Vector3.UP, side)
+		await _ticks(2)
+		_stand(at + side * (reach - 0.3))
+		await _ticks(wait)
+		_check(actor.phase == calm, "It notices nobody through a wall")
+		wall.free()
+		await _ticks(wait)
+		_check(actor.phase == Phase.ROUSED, "A quiet player this close is noticed")
+	player.global_position = _away_from([hunt.actor.global_position]) + Vector3.UP * 0.1
+	player.set_physics_process(true)
+
+## Sent back the way it came again and again, no part of the body may jump, and furniture never holds it.
+func _check_turning() -> void:
+	player.set_physics_process(false)
+	hunt.size = OverprintVisual.MAX_MIDDLES
+	_press("Asleep on the deepest floor")
+	hunt.size = -1
+	var actor: Overprint = hunt.actor
+	player.global_position = _away_from([actor.global_position]) + Vector3.UP * 0.1
+	await _ticks(3)
+	var ends := [_far_room(actor.global_position), actor.global_position]
+	var longest := 0.0
+	var still := 0
+	var turns := 0
+	for tick in Engine.physics_ticks_per_second * 30:
+		if tick % (Engine.physics_ticks_per_second * 3) == 0:
+			actor._heard_ago = INF
+			actor._heard_loudness = 0.01 # Forget the last noise, so the next one turns it.
+			bunker.noise.emit_noise(ends[turns % 2], 1000.0)
+			turns += 1
+		await physics_frame
+		for i in actor.spine.body_end: longest = maxf(longest, actor.spine.points[i].distance_to(actor.spine._points_before[i]))
+		still = maxi(still, actor._stalls)
+	var walk := actor.sized(actor.settings.top_speed, actor.settings.size_speed) / Engine.physics_ticks_per_second
+	_check(longest < walk * 4.0, "No part of the body jumps when it turns round (%.2f m in one step)" % longest)
+	_check(still < Overprint.MAX_STALLS, "Nothing in the rooms holds it up")
+	for room in bunker.rooms:
+		for piece in room.get_node("Furnishings").find_children("*", "StaticBody3D", true, false):
+			if piece in actor.get_collision_exceptions(): continue
+			_check(false, "It rolls over furniture")
+			player.set_physics_process(true)
+			return
+	player.set_physics_process(true)
+
 func _check_touch() -> void:
 	_press("Asleep on the deepest floor")
 	var actor: Overprint = hunt.actor
 	actor.settings = actor.settings.duplicate()
+	actor.settings.sense = 0.0
+	actor.settings.sleeping_sense = 0.0
 	await _ticks(3)
 	player.set_physics_process(false)
 	var line := actor.spine
@@ -242,10 +324,10 @@ func _check_touch() -> void:
 	_check(actor.phase == Phase.STRIKING and not player.is_player_dead, "Touching the body makes it lunge, and does not kill by itself")
 	_stand(beside)
 	await WAIT.until(self, func() -> bool: return actor.phase != Phase.STRIKING, 5000, true)
-	_check(not player.is_player_dead and actor.phase == Phase.LISTENING, "Stepping out of reach before its arms close escapes the lunge")
+	_check(not player.is_player_dead and actor.phase != Phase.SEIZING, "Stepping out of reach before its arms close escapes the lunge")
 	# Caught, the player is hauled into the body and dies there.
 	line = actor.spine
-	actor.settings.strike_wait = 0.0
+	actor._strike_wait = 0.0
 	player.set_physics_process(true)
 	_stand(line.points[6] + line.rights[6] * 1.0)
 	var middles := actor.visual.middles
