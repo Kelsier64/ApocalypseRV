@@ -127,7 +127,7 @@ func _show_on_foot_hints(obj: Node) -> void:
 	var can_place: bool = not held.is_empty() and player.can_use_hands(2 if held.get("is_large", false) else 1)
 	if not held.is_empty(): bindings["G"] = "Drop"
 	_add_target_hints(obj, bindings, can_place)
-	if is_instance_valid(_winch) and _winch.carrier == player and obj != _winch and obj is StaticBody3D:
+	if is_instance_valid(_winch) and _winch.carrier == player and obj != _winch and (obj is StaticBody3D or obj is RoadWreck):
 		bindings["E"] = "Attach hook"
 	var repair_hint := RepairOperation.field_hint(player, obj)
 	if not repair_hint.is_empty(): bindings["H"] = repair_hint
@@ -355,7 +355,7 @@ func _invoke(obj: Node, method: String) -> void:
 		_winch = obj
 		_winch.take(player)
 		return
-	if is_instance_valid(_winch) and _winch.carrier == player and obj is StaticBody3D and obj == get_collider():
+	if is_instance_valid(_winch) and _winch.carrier == player and (obj is StaticBody3D or obj is RoadWreck) and obj == get_collider():
 		_winch.attach(RecoveryWinch.target_shape(obj, get_collider_shape()), get_collision_point())
 		return
 	if obj is PrintedPlayerBody:

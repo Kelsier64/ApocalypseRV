@@ -142,7 +142,9 @@ func _roadside(world: WorldField) -> void:
 			for event in plan.events[slot]:
 				var at: Vector3 = event if slot == "monsters" else event.transform.origin
 				var q := world.road_query(at.x, at.z)
-				check(q.distance <= q.width * 0.5 and q.crossing == OpenRoad.Crossing.NONE, "On-road encounter")
+				# Blockade wrecks also stand on the shoulders, see test_open_blockades.
+				var reach: float = OpenRoad.SHOULDER + 1.5 if slot == "wrecks" and event.has("footprint") else 0.0
+				check(q.distance <= q.width * 0.5 + reach and q.crossing == OpenRoad.Crossing.NONE, "On-road encounter")
 				check(Vector2(at.x, at.z).length() >= RoadSpawns.SAFE_DISTANCE, "Opening stays safe")
 				check(world.tiles.at(at, world.profile) == cell, "Event has a single tile owner")
 				if slot == "barrels":
