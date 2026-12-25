@@ -50,4 +50,4 @@ The script also compares appearance and collision: shooting rays from above and 
 
 ## Current status
 
-The kit is currently only used for reference buildings. Existing buildings still use their own block functions, migration is pending in [Overview](../plans/README.md)'s to-do list.
+The reference buildings and the [seeded roadside sites](../../world/roadside_pois/README.md#seeded-sites) use the kit. Other buildings still use their own block functions; their migration is in the [backlog](../plans/README.md#待辦).

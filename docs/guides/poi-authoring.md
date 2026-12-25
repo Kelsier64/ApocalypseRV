@@ -22,6 +22,7 @@ Each type of asset creates one [PoiDefinition](../../world/poi_definition.gd) `.
 | `kind` | Copy entrance or direct exploration, both have different validation requirements |
 | `scene_path` | `res://` PackedScene path. Centralized in definition to avoid using different assets for appearance loading and navigation |
 | `content_version` | Asset content version, starts at 1. Not a checkpoint format or terrain generation version |
+| `exterior` | How the site is assembled: `STATIC` scene, `FUEL` station, `RELAY` station, or `SEEDED` small site. `FUEL` and `SEEDED` scenes implement `configure(seed, with_meshes)` |
 | `placement_modes` | Placement category flags `ROADSIDE`, `OFF_ROAD`; can be set simultaneously, separate from `kind` |
 | `building_bounds` | Building local AABB, includes store, canopy, collision and landmark complete occupancy volume |
 | `site_bounds` | Local AABB, includes building and required clear space entrance, backyard, maintenance path. Contains building_bounds |

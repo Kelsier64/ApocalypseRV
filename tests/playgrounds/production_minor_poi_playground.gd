@@ -2,21 +2,25 @@ extends "res://tests/playgrounds/production_gas_station_playground.gd"
 ## Uses the same wheel-driven approach controller as the production station fixture.
 var minor_seed := 0
 var minor_index := 0
+var minor_site := ""
 
 func _enter_tree() -> void:
 	# Intentionally bypass the station fixture's Orbit plaza setup.
-	# --index=N picks the Nth nearest roadside walk-in site to the opening.
+	# --index=N picks the Nth nearest roadside walk-in site to the opening, and
+	# --site=roadside_shed_0 (or any prefix) limits the choice to that definition.
 	set_meta("entity_domain", true)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): minor_seed = arg.trim_prefix("--seed=").to_int()
 		if arg.begins_with("--index="): minor_index = arg.trim_prefix("--index=").to_int()
+		if arg.begins_with("--site="): minor_site = arg.trim_prefix("--site=")
 	var profile := WorldProfile.new()
 	var field := WorldField.new(minor_seed, profile)
-	var seen := [0]
-	site = OPEN_SITES.find(field, func(candidate: Dictionary) -> bool:
-		if candidate.kind != "walk_in" or candidate.placement != "roadside" or str(candidate.definition_id) in ["orbit_plaza", "mile_end"]: return false
-		seen[0] += 1
-		return seen[0] > minor_index, 30)
+	site = _find_site(field)
+	while site.is_empty() and minor_seed < 40:
+		minor_seed += 1
+		field = WorldField.new(minor_seed, profile)
+		site = _find_site(field)
+	if site.is_empty(): push_error("No roadside site matches --site=%s" % minor_site)
 	$WorldGenerator.world_seed = minor_seed
 	$WorldGenerator.profile = profile
 	$WorldGenerator.restore_keys.assign(ChunkLayout.new().covering(site.bounds.grow(60.0), profile))
@@ -26,6 +30,15 @@ func _enter_tree() -> void:
 	# Keep AI out of the parking measurement; the production encounters remain enabled.
 	get_tree().node_added.connect(_freeze_fixture_enemy)
 
+## The Nth nearest match, or nothing when this seed has none near the opening.
+func _find_site(field: WorldField) -> Dictionary:
+	var seen := [0]
+	return OPEN_SITES.find(field, func(candidate: Dictionary) -> bool:
+		if candidate.kind != "walk_in" or candidate.placement != "roadside" or str(candidate.definition_id) in ["orbit_plaza", "mile_end"]: return false
+		if not str(candidate.definition_id).begins_with(minor_site): return false
+		seen[0] += 1
+		return seen[0] > minor_index, 30)
+
 func _freeze_fixture_enemy(node: Node) -> void:
 	if node is Monster: node.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -34,6 +47,28 @@ func _ready() -> void:
 	get_window().title = "ApocalypseRV - Production Roadside POI"
 	status.text = "%s / seed %d / index %d\nF2 overview / F3 walk / F5 wheel-driven entry and exit / F7 capture" % [site.definition_id, minor_seed, minor_index]
 	print("PRODUCTION_MINOR_READY ", site.definition_id, " id=", site.id)
+	if "--capture" in OS.get_cmdline_user_args(): await _capture_views()
+
+## Overview, the approach and a view from the forecourt, without the interface.
+func _capture_views() -> void:
+	var folder := "res://.godot/production-minor-captures"
+	DirAccess.make_dir_recursive_absolute(folder)
+	var views := {"overview": [Vector3(17, 11, 17), Vector3(0, 0.5, -3)], "approach": [Vector3(2, 1.7, 24), Vector3(0, 1.6, -3)],
+		"left": [Vector3(-9, 1.7, 8), Vector3(1, 1.3, -6)], "right": [Vector3(9, 1.7, 8), Vector3(-1, 1.3, -6)]}
+	$WorldClock.set_time(1, 14.0)
+	observer.cull_mask = $Player.camera.cull_mask
+	observer.make_current()
+	for frame in 120: await get_tree().process_frame
+	for layer in get_tree().root.find_children("*", "CanvasLayer", true, false): layer.visible = false
+	for view: String in views:
+		observer.position = site.building * (views[view][0] as Vector3)
+		observer.look_at(site.building * (views[view][1] as Vector3))
+		for frame in 30: await get_tree().process_frame
+		for frame in 2: await RenderingServer.frame_post_draw
+		var path := "%s/%s-%d-%d-%s.png" % [folder, site.definition_id, minor_seed, minor_index, view]
+		get_viewport().get_texture().get_image().save_png(path)
+		print("CAPTURE ", path)
+	get_tree().quit()
 
 func _view() -> void:
 	observer.position = site.building * Vector3(24, 17, 32)

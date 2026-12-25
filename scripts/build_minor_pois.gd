@@ -1,9 +1,10 @@
 extends SceneTree
 ## First-build source. Generated scenes are ordinary editable, static .tscn assets.
+## The shed, checkpoint and cargo sites assemble at runtime, see world/roadside_pois/seeded/.
 ## Refuses to overwrite any output. Changes after initial authoring belong in scenes.
-const THEMES := ["wreck", "camp", "shed", "checkpoint", "cargo", "rest"]
-const TITLES := ["ROADSIDE SALVAGE", "ABANDONED CAMP", "MAINTENANCE", "CHECKPOINT", "LOST FREIGHT", "FOREST REST"]
-const SECONDARY := ["gas_can", "battery", "wheel", "battery", "gas_can", "battery"]
+const THEMES := ["wreck", "camp", "rest"]
+const TITLES := ["ROADSIDE SALVAGE", "ABANDONED CAMP", "FOREST REST"]
+const SECONDARY := ["gas_can", "battery", "battery"]
 var root_node: Node3D
 var visuals: Node3D
 var bodies: StaticBody3D
@@ -107,19 +108,15 @@ func tent(p: Vector3, abandoned := false) -> void:
 	part(Vector3(0.08, 1.85, 0.08), p + Vector3(0, 0.93, -1.65), "steel")
 	part(Vector3(1.2, 0.13, 2.2), p + Vector3(0, 0.10, -0.2), "paint", false)
 
-func shelter(p: Vector3, broken := false, booth := false) -> void:
-	var width := 3.2 if booth else 7.0
-	var depth := 3.0 if booth else 4.0
+func shelter(p: Vector3) -> void:
+	var width := 7.0
+	var depth := 4.0
 	for x in [-width / 2, width / 2]:
 		for z in [-depth / 2, depth / 2]: part(Vector3(0.16, 2.8, 0.16), p + Vector3(x, 1.4, z), "steel")
 	part(Vector3(width, 2.5, 0.12), p + Vector3(0, 1.25, -depth / 2), "paint")
-	if booth:
-		for x in [-width / 2, width / 2]: part(Vector3(0.12, 2.5, depth), p + Vector3(x, 1.25, 0), "paint")
 	for i in range(7):
-		if broken and i in [1, 2]: continue
 		part(Vector3(width / 7 + 0.04, 0.12, depth + 0.8), p + Vector3(-width / 2 + (i + 0.5) * width / 7, 2.9, 0), "rust", true, Vector3(0.06, 0, 0))
 		part(Vector3(0.05, 0.10, depth + 0.8), p + Vector3(-width / 2 + i * width / 7, 3.0, 0), "steel", false)
-	if broken: part(Vector3(1.6, 0.08, 2.3), p + Vector3(width / 2 + 1, 0.3, 0), "rust", false, Vector3(0.1, 0.2, 0.2))
 
 func barrier(p: Vector3) -> void:
 	for x in [-1.1, 1.1]: part(Vector3(0.18, 1.1, 0.5), p + Vector3(x, 0.55, 0), "steel")
@@ -147,33 +144,6 @@ func dress(theme: int, variant: int) -> void:
 			table(Vector3(8, 0, 0) if variant == 1 else Vector3(5, 0, -5))
 			crate(Vector3(-9, 0, 0))
 		2:
-			if variant != 1: shelter(Vector3(0, 0, -6), variant == 2)
-			for x in [-7, 6, 9]:
-				pallet(Vector3(x, 0, -6))
-				crate(Vector3(x, 0.24, -6))
-			if variant == 1:
-				for x in [-3, 0, 3]: part(Vector3(0.6, 0.65, 3.0), Vector3(x, 0.4, -6), "rust")
-		3:
-			if variant == 0: shelter(Vector3(-5, 0, -6), false, true)
-			if variant == 2: car(Vector3(-5, 0, -6), 0.4)
-			for x in [0, 4, 8]:
-				if variant == 1:
-					for row in range(3):
-						for j in range(3): part(Vector3(0.85, 0.28, 0.5), Vector3(x + j * 0.85 - 0.85 + (0.25 if row == 1 else 0), 0.15 + row * 0.28, -5), "sand")
-				else: barrier(Vector3(x, 0, -5))
-			part(Vector3(0.10, 4.2, 0.1), Vector3(-10, 2.1, -6), "steel")
-			part(Vector3(1.6, 0.8, 0.05), Vector3(-9.2, 3.65, -6), "cloth", false)
-		4:
-			if variant == 0:
-				car(Vector3(-6, 0, -6), PI / 2)
-				part(Vector3(3.8, 2.5, 2.3), Vector3(-3, 1.8, -6), "paint")
-				for z in [-7.18, -4.82]: part(Vector3(3.8, 0.12, 0.05), Vector3(-3, 2.6, z), "steel", false)
-			for i in range(4):
-				var p := Vector3(-7 + i * 4.3, 0, -3 if variant == 2 else -6)
-				pallet(p)
-				crate(p + Vector3(0, 0.24, 0), Vector3(1.4, 1.15 if variant == 2 else 0.8, 1.1))
-				if variant == 1 and i % 2 == 0: crate(p + Vector3(0.1, 1.04, 0.1))
-		5:
 			if variant == 1: shelter(Vector3(0, 0, -6))
 			table(Vector3(-5, 0, -4))
 			if variant != 2: table(Vector3(5, 0, -4))
@@ -187,7 +157,7 @@ func dress(theme: int, variant: int) -> void:
 		slot.name = "DecorSlot%d" % i
 		visuals.add_child(slot)
 		var p := Vector3(-11 + i * 7.2, 0, -9.0)
-		for j in range(3): part(Vector3(0.6, 0.06, 0.12), p + Vector3(j * 0.18, 0.09, j * 0.12), "rust" if theme in [0, 2, 3, 4] else "wood", false, Vector3(0, j * 0.7, 0), slot)
+		for j in range(3): part(Vector3(0.6, 0.06, 0.12), p + Vector3(j * 0.18, 0.09, j * 0.12), "rust" if theme == 0 else "wood", false, Vector3(0, j * 0.7, 0), slot)
 	for x in [-13, 13]:
 		part(Vector3(0.15, 1.1, 0.15), Vector3(x, 0.55, 7), "wood")
 		part(Vector3(0.17, 0.2, 0.17), Vector3(x, 0.92, 7), "white", false)
@@ -205,7 +175,7 @@ func build() -> void:
 					push_error("Refusing to overwrite " + path)
 					quit(1)
 					return
-	for theme in range(6):
+	for theme in THEMES.size():
 		for variant in range(3):
 			serial = 0
 			root_node = Node3D.new()
@@ -258,5 +228,5 @@ func build() -> void:
 			definition.enemy_count_range = Vector2i(0, 2)
 			ResourceSaver.save(definition, "res://world/poi_definitions/%s.tres" % definition.definition_id)
 			root_node.free()
-	print("PASS: authored 18 roadside scenes and definitions")
+	print("PASS: authored 9 roadside scenes and definitions")
 	quit()

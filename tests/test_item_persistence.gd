@@ -240,7 +240,7 @@ func _exercise_walk_in_dormancy(world: Node3D, streamer: Node3D) -> void:
 func _seam_salvage_site(world: Node3D) -> Dictionary:
 	var field := WorldField.new(42)
 	var layout := ChunkLayout.new()
-	for radius in range(1, 24):
+	for radius in range(1, 80):
 		for x in range(-radius, radius + 1):
 			for y in range(-radius, radius + 1):
 				if maxi(absi(x), absi(y)) != radius: continue

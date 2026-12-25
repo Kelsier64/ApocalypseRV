@@ -5,6 +5,8 @@
 [resource]
 script = ExtResource("1_dqmf2")
 definition_id = &"roadside_shed_2"
+exterior = 3
+content_version = 2
 access_modes = 14
 barrel_decoy = true
 display_name = "MAINTENANCE"

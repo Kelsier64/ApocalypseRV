@@ -127,25 +127,25 @@ static func _utility_hut(shape: PropMesh, rng: RandomNumberGenerator) -> void:
 		shape.box(Vector3(2.2, 0.05, 0.05), lean * _at(0, -0.9, 0), STEEL)
 		for bar in range(6): shape.box(Vector3(0.04, 1.8, 0.04), lean * _at(-1.08 + bar * 0.43, 0, 0), STEEL)
 
-static func _jersey(shape: PropMesh, pose: Transform3D) -> void:
+static func jersey_barrier(shape: PropMesh, pose: Transform3D) -> void:
 	shape.box(Vector3(3.0, 0.26, 0.6), pose * _at(0, 0.13, 0), CONCRETE)
 	shape.box(Vector3(3.0, 0.3, 0.38), pose * _at(0, 0.41, 0), CONCRETE.darkened(0.05))
 	shape.box(Vector3(3.0, 0.32, 0.22), pose * _at(0, 0.72, 0), CONCRETE)
 	_solid(shape, Vector3(3.0, 0.88, 0.6), pose * _at(0, 0.44, 0))
 
-static func _cone(shape: PropMesh, pose: Transform3D) -> void:
+static func traffic_cone(shape: PropMesh, pose: Transform3D) -> void:
 	shape.box(Vector3(0.36, 0.04, 0.36), pose * _at(0, 0.02, 0), ORANGE.darkened(0.2))
 	shape.prism(0.15, 0.1, 0.22, pose * _at(0, 0.04, 0), ORANGE, 7)
 	shape.prism(0.1, 0.075, 0.12, pose * _at(0, 0.26, 0), WHITE, 7)
 	shape.prism(0.075, 0.03, 0.2, pose * _at(0, 0.38, 0), ORANGE, 7)
 
-static func _drum(shape: PropMesh, pose: Transform3D, tone: Color) -> void:
+static func oil_drum(shape: PropMesh, pose: Transform3D, tone: Color) -> void:
 	shape.prism(0.29, 0.29, 0.88, pose, tone, 9)
 	shape.prism(0.3, 0.3, 0.06, pose * _at(0, 0.28, 0), tone.darkened(0.2), 9)
 	shape.prism(0.3, 0.3, 0.06, pose * _at(0, 0.58, 0), tone.darkened(0.2), 9)
 	_solid(shape, Vector3(0.56, 0.88, 0.56), pose * _at(0, 0.44, 0))
 
-static func _pallet(shape: PropMesh, pose: Transform3D) -> void:
+static func wood_pallet(shape: PropMesh, pose: Transform3D) -> void:
 	shape.box(Vector3(1.1, 0.1, 0.9), pose * _at(0, 0.05, 0), WOOD_DARK)
 	shape.box(Vector3(1.2, 0.04, 1.0), pose * _at(0, 0.12, 0), WOOD)
 
@@ -155,16 +155,16 @@ static func _roadworks(shape: PropMesh, rng: RandomNumberGenerator) -> void:
 		var x := -6.8 + index * 3.4
 		if rng.randf() < 0.18: continue
 		var toppled := rng.randf() < 0.22
-		_jersey(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.14, 0.14)) * Basis(Vector3.RIGHT, 1.45 if toppled else 0.0), shape.on_ground(x, 1.6, 0.28 if toppled else 0.0)))
+		jersey_barrier(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.14, 0.14)) * Basis(Vector3.RIGHT, 1.45 if toppled else 0.0), shape.on_ground(x, 1.6, 0.28 if toppled else 0.0)))
 	for cone in range(7):
 		var x := rng.randf_range(-8.0, 8.0)
 		var z := rng.randf_range(2.4, 3.0)
 		var fallen := rng.randf() < 0.35
-		_cone(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, 1.5 if fallen else 0.0), shape.on_ground(x, z, 0.14 if fallen else 0.0)))
+		traffic_cone(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, 1.5 if fallen else 0.0), shape.on_ground(x, z, 0.14 if fallen else 0.0)))
 	for drum in range(3):
 		var fallen := rng.randf() < 0.3
 		var point := shape.on_ground(-1.5 + drum * 1.1 + rng.randf_range(-0.2, 0.2), -0.6 + rng.randf_range(-0.4, 0.4), 0.29 if fallen else 0.0)
-		_drum(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, PI * 0.5 if fallen else 0.0), point), RUST if drum != 1 else FADED[0].darkened(0.2))
+		oil_drum(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, PI * 0.5 if fallen else 0.0), point), RUST if drum != 1 else FADED[0].darkened(0.2))
 	var heap := shape.on_ground(-5.0, -1.0, -0.08)
 	shape.prism(2.0, 0.3, 1.0, Transform3D(Basis.IDENTITY, heap), GRAVEL, 9)
 	_solid(shape, Vector3(2.3, 0.7, 2.3), Transform3D(Basis.IDENTITY, heap + Vector3.UP * 0.35))
@@ -175,7 +175,7 @@ static func _roadworks(shape: PropMesh, rng: RandomNumberGenerator) -> void:
 		shape.limb(stack + offset + Vector3(-1.2, 0, 0), stack + offset + Vector3(1.2, 0, 0), 0.5, 0.5, CONCRETE, 10, CONCRETE_DARK)
 		shape.limb(stack + offset + Vector3(-1.21, 0, 0), stack + offset + Vector3(1.21, 0, 0), 0.38, 0.38, BLACK, 10)
 	_solid(shape, Vector3(2.4, 1.9, 2.1), Transform3D(Basis.IDENTITY, stack + Vector3.UP * 0.95))
-	for pallet in range(3): _pallet(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), shape.on_ground(7.0, -1.2, pallet * 0.15)))
+	for pallet in range(3): wood_pallet(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), shape.on_ground(7.0, -1.2, pallet * 0.15)))
 	# Folding warning frame: a blank diamond, kicked over as often as not.
 	var frame := Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)) * Basis(Vector3.RIGHT, -1.35 if rng.randf() < 0.5 else 0.0), shape.on_ground(-8.2, 2.6, 0.05))
 	shape.box(Vector3(0.9, 1.15, 0.04), frame * Transform3D(Basis(Vector3.RIGHT, 0.28), Vector3(0, 0.55, 0.12)), YELLOW)
@@ -310,10 +310,10 @@ static func _container_dump(shape: PropMesh, rng: RandomNumberGenerator) -> void
 		# A second box dropped askew, one end sunk into soft ground.
 		var second := Transform3D(Basis(Vector3.UP, rng.randf_range(0.9, 1.5)) * Basis(Vector3.RIGHT, rng.randf_range(0.04, 0.1)), shape.on_ground(3.4, 2.4, -0.25))
 		_container(shape, second, CONTAINER[rng.randi_range(0, 3)], rng)
-	for pallet in range(4): _pallet(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), shape.on_ground(-5.6, 3.6, pallet * 0.15)))
+	for pallet in range(4): wood_pallet(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), shape.on_ground(-5.6, 3.6, pallet * 0.15)))
 	for drum in range(4):
 		var fallen := rng.randf() < 0.35
-		_drum(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, PI * 0.5 if fallen else 0.0), shape.on_ground(0.6 + drum * 0.75, -4.6 + rng.randf_range(-0.5, 0.5), 0.29 if fallen else 0.0)), RUST if drum % 2 == 0 else FADED[1].darkened(0.2))
+		oil_drum(shape, Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, PI * 0.5 if fallen else 0.0), shape.on_ground(0.6 + drum * 0.75, -4.6 + rng.randf_range(-0.5, 0.5), 0.29 if fallen else 0.0)), RUST if drum % 2 == 0 else FADED[1].darkened(0.2))
 	var tyres := shape.on_ground(5.5, -3.4)
 	for tyre in range(rng.randi_range(3, 5)):
 		var slip := Vector3(rng.randf_range(-0.06, 0.06), tyre * 0.22, rng.randf_range(-0.06, 0.06))

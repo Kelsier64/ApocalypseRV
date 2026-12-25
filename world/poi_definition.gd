@@ -7,7 +7,8 @@ enum Placement { ROADSIDE = 1, OFF_ROAD = 2 }
 ## Independent of the v20 highway pools. Access values double as mask bits.
 enum Role { ANCHOR, SUPPLY, DEEP, SCAVENGE }
 enum Access { FIXED = 1, ROADSIDE = 2, SPUR = 4, WILD = 8 }
-enum Exterior { STATIC, FUEL, RELAY }
+## SEEDED scenes assemble themselves in configure(seed, with_meshes), like FUEL.
+enum Exterior { STATIC, FUEL, RELAY, SEEDED }
 @export var role := Role.SCAVENGE
 @export_flags("Fixed", "Roadside", "Spur", "Wild") var access_modes := 6
 @export_range(0, 100) var weight := 1.0

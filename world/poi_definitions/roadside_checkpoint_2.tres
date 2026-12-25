@@ -5,6 +5,8 @@
 [resource]
 script = ExtResource("1_4x3od")
 definition_id = &"roadside_checkpoint_2"
+exterior = 3
+content_version = 2
 display_name = "CHECKPOINT"
 survey_name = "CHECKPOINT"
 kind = 1

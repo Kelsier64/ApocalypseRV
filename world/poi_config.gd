@@ -72,7 +72,7 @@ static func instantiate_site(site: Dictionary, include_visuals := true) -> Node3
 	if building == null:
 		instance.free()
 		return null
-	if definition_data.exterior == PoiDefinition.Exterior.FUEL:
+	if definition_data.exterior in [PoiDefinition.Exterior.FUEL, PoiDefinition.Exterior.SEEDED]:
 		building.configure(int(site.seed), include_visuals)
 	elif definition_data.exterior == PoiDefinition.Exterior.RELAY:
 		var plan: Dictionary = site.get("exterior_plan", {})

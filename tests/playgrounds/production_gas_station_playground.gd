@@ -41,7 +41,7 @@ func _ready() -> void:
 	status.position = Vector2(20, 110)
 	status.add_theme_font_size_override("font_size", 20)
 	layer.add_child(status)
-	status.text = "%s\nF2 site overview / F3 walk / F5 wheel-driven parking replay / F7 capture" % site.title
+	status.text = "%s\nF2 site overview / F3 walk / F5 wheel-driven parking replay / F7 capture" % site.definition_id
 	_view()
 	print("PRODUCTION_STATION_READY at=",site.building.origin)
 	if "--replay" in OS.get_cmdline_user_args(): _drive()

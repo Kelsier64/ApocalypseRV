@@ -5,6 +5,8 @@
 [resource]
 script = ExtResource("1_iiki4")
 definition_id = &"roadside_cargo_2"
+exterior = 3
+content_version = 2
 barrel_decoy = true
 display_name = "LOST FREIGHT"
 kind = 1
