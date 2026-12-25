@@ -315,6 +315,50 @@ func _check_blocked_return() -> void:
 		"First physics step after leaving has player collision clearance")
 
 
+func _hold(key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func _walks(label: String) -> void:
+	var from := player.global_position
+	for i in 20: await physics_frame
+	var walked := Vector2(player.global_position.x - from.x, player.global_position.z - from.z).length()
+	check(not player.is_gameplay_input_blocked() and walked > 0.5, label + " keeps a held movement key working (%.2f m)" % walked)
+
+func _check_held_keys() -> void:
+	manager.interior_factory = func(): return SmallInterior.new()
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	player.set_physics_process(true)
+	_hold(KEY_W, true)
+	if await _enter("held-keys"):
+		await _walks("Entering")
+		await manager.leave()
+		await _walks("Leaving")
+	_hold(KEY_W, false)
+	await _retired("held keys")
+	_hold(KEY_E, true)
+	if await _enter("held-keys"):
+		# Aim at the exit with the E from the entrance still down.
+		var exit := manager.interior.exit_door.global_transform
+		player.global_position = exit * Vector3(0, 0.1, 1.5)
+		player.camera.look_at(exit * Vector3(0, 1.2, 0))
+		for i in 20: await physics_frame
+		check(manager.state == PoiInstanceManager.State.INDOOR, "The E held from the entrance does not use the door behind it")
+		_hold(KEY_E, false)
+		for i in 3: await physics_frame
+		_hold(KEY_E, true)
+		var deadline := Time.get_ticks_msec() + 5000
+		while manager.state != PoiInstanceManager.State.OUTDOOR and Time.get_ticks_msec() < deadline: await process_frame
+		check(manager.state == PoiInstanceManager.State.OUTDOOR, "A new E press uses the exit")
+	_hold(KEY_E, false)
+	await _retired("held interact")
+	player.set_physics_process(false)
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+
 func _run() -> void:
 	arena = Node3D.new()
 	arena.name = "PoiTransitionArena"
@@ -357,6 +401,7 @@ func _run() -> void:
 	await _retired("failed entry")
 	manager.transition_timeout_ms = 60000
 	await _check_blocked_return()
+	await _check_held_keys()
 	await _check_local_black_apparition()
 	await _check_timed_black_apparition()
 	await MEGASHELTER.run(self, arena, manager, player, check)

@@ -207,7 +207,7 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 	_display.texture = viewport.get_texture()
 	_display.show()
 	_release_retained_view()
-	_player.exit_ui_mode()
+	_player.exit_ui_mode(true)
 	busy = false
 	state = State.INDOOR
 	var generator := get_parent().get_node_or_null("WorldGenerator")
@@ -258,7 +258,7 @@ func leave() -> void:
 	active_id = ""
 	_route_stack.clear()
 	_status.text = ""
-	_player.exit_ui_mode()
+	_player.exit_ui_mode(true)
 	busy = false
 	state = State.OUTDOOR
 
@@ -299,7 +299,7 @@ func _resume_indoor(reason: String) -> void:
 		_retained_title = ""
 		viewport.process_mode = Node.PROCESS_MODE_INHERIT
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_player.exit_ui_mode()
+	_player.exit_ui_mode(true)
 	state = State.INDOOR
 	busy = false
 	_status.text = reason
@@ -350,7 +350,7 @@ func cancel_transition(reason := "Transition cancelled") -> void:
 				return
 			_player.reparent(_home)
 			_reset_player(landing)
-		_player.exit_ui_mode()
+		_player.exit_ui_mode(true)
 	_clear_interior_view()
 	active_id = ""
 	_route_stack.clear()

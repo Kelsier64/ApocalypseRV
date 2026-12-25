@@ -102,7 +102,7 @@ The [first-person carry renderer](../../player/player_first_person_carry.gd) use
 
 ### Equipment UI movement
 
-An open tablet or tool box locks movement input, jumps, climbing, item use, and gameplay shortcuts. Gravity and collision still apply and the player follows their RV support. POI transitions request a movement freeze while their destination loads.
+An open tablet or tool box locks movement input, jumps, climbing, item use, and gameplay shortcuts. Gravity and collision still apply and the player follows their RV support. POI transitions request a movement freeze while their destination loads. Closing a menu ignores input until every held key is released; a finished transition does not, so a held movement key keeps working, while a held E needs a new press to interact.
 
 ### Footstep implementation
 

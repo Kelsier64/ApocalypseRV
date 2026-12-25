@@ -520,9 +520,17 @@ func enter_ui_mode(freeze_movement := false) -> bool:
 	_advance_flashlight(0.0)
 	return true
 
-func exit_ui_mode():
+## A menu waits for its keys to come up before play resumes. A world transition
+## passes keep_held_input, so walking and looking continue through the door.
+func exit_ui_mode(keep_held_input := false) -> void:
 	sleep.end(self)
-	if in_ui_mode:
+	if keep_held_input:
+		_settings_release_keys.clear()
+		_settings_release_buttons.clear()
+		_settings_release_actions.clear()
+		# The E that opened the door must not count as a new press behind it.
+		if interaction != null: interaction.cancel_input_gestures()
+	elif in_ui_mode:
 		_capture_settings_release_latch()
 	in_ui_mode = false
 	_ui_freezes_movement = false
