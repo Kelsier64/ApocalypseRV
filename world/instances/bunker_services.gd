@@ -26,6 +26,15 @@ static func furnish(room: PoiRoom) -> void:
 	for child in room.get_children():
 		if child is BunkerHazard and child.kind in [BunkerHazard.Kind.STEAM, BunkerHazard.Kind.WATER]:
 			fixtures.append(child)
+	_connect(room, fixtures)
+
+
+## A feed for one fixture that was mounted after the others.
+static func connect_late(room: PoiRoom, fixture: Node3D) -> void:
+	_connect(room, [fixture])
+
+
+static func _connect(room: PoiRoom, fixtures: Array[Node]) -> void:
 	if fixtures.is_empty(): return
 	var geometry := Rules.room_geometry(room)
 	for door in geometry.doorways:
@@ -33,6 +42,8 @@ static func furnish(room: PoiRoom) -> void:
 	for child in room.get_children():
 		if child is BunkerHazard:
 			geometry.obstacles.append(child.transform * Rules.data_for(child).bounds)
+		elif child is MeshInstance3D and child.name.begins_with("Services_"):
+			geometry.obstacles.append(child.transform * child.get_aabb())
 	for fixture: Node3D in fixtures:
 		var pose := fixture.transform
 		if fixture.get_parent() != room: pose = fixture.get_parent().transform * pose
@@ -61,6 +72,8 @@ func _build(source: Node3D, pose: Transform3D, geometry: Rules.RoomGeometry) -> 
 	elif source is BunkerHazard:
 		if source.kind == BunkerHazard.Kind.STEAM: _plumbing(Vector3(0.51, 0.16, 0.17), 0.09)
 		else: _feed(Vector3(-0.45, 1.02, 0.07))
+	elif source is BunkerAlarmBox: _feed(Vector3(-0.07, bounds.end.y - 0.01, -0.01))
+	elif source is BunkerAlarmSensor: _feed(Vector3(-0.04, bounds.end.y - 0.01, -0.03))
 	elif source is BunkerGenerator:
 		# A column can project from the wall directly behind the generator.
 		_wall = -geometry.footprint.length()

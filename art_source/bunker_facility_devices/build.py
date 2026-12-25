@@ -521,6 +521,61 @@ def collapse():
     return [body]
 
 
+def lamp(p, name, x, h, z, r):
+    """A caged signal lamp: its socket belongs to the case, the lens is its own part."""
+    turned(p,(x,h,z),FRONT,[(-.004,r*1.45),(.004,r*1.5),(.009,r*1.3),(.011,r*1.05)],
+           ["Iron","Steel","Steel","Iron"],24)
+    lens = Part(name,(x,h,z))
+    turned(lens,(x,h,z),FRONT,[(.006,r),(.017,r*.97),(.027,r*.75),(.033,r*.35)],["RedLens"]*4,24)
+    return lens
+
+
+def alarm_sensor():
+    body = Part("AlarmSensorCase")
+    panel(body,0,.13,-.060,-.046,.17,.26,.014,bevel=.003)
+    panel(body,0,.13,-.050,.006,.145,.232,.018,bevel=.006)
+    # The head turns between two cheeks that stand off the case.
+    for side in (-1,1):
+        panel(body,side*.056,.10,-.004,.066,.016,.080,.007,"Iron",.002)
+        rod(body,(side*.047,.10,.045),(side*.071,.10,.045),.013,"Steel",12)
+    for side in (-1,1):
+        for yy in (.020,.240):
+            bolt(body,side*.070,yy,-.046,.006)
+    rod(body,(-.040,.243,-.030),(-.040,.330,-.030),.010,"Iron")
+    glow = lamp(body,"AlarmSensorLamp",.0,.200,.006,.021)
+    head = Part("AlarmSensorHead",(0,.10,.045))
+    turned(head,(-.044,.10,.045),RIGHT,[(0,.026),(.005,.033),(.083,.033),(.088,.026)],
+           ["Iron","Enamel","Rolled","Iron"],24)
+    turned(head,(0,.10,.045),FRONT,[(.020,.022),(.052,.022),(.056,.025),(.066,.025),(.066,.019),(.054,.017)],
+           ["Iron","Iron","Steel","Steel","Iron","RedLens"],24)
+    return [body,glow,head]
+
+
+def alarm_box():
+    body = Part("AlarmBoxCase")
+    panel(body,0,.21,-.070,-.054,.34,.42,.014,bevel=.004)
+    panel(body,0,.21,-.060,.040,.300,.380,.016,bevel=.005)
+    # An overlapping door, hinged on the left, in the red of a fire fitting.
+    panel(body,.004,.205,.034,.056,.270,.345,.014,"Red",.004)
+    panel(body,.004,.105,.052,.060,.205,.095,.008,"Iron",.002)
+    for yy in (.090,.320):
+        rod(body,(-.143,yy-.028,.046),(-.143,yy+.028,.046),.009,"Steel",12)
+    for i in range(4):
+        panel(body,.004,.078+i*.018,.057,.063,.165,.007,.0025,"Rolled",.001)
+    for side in (-1,1):
+        for yy in (.014,.406):
+            bolt(body,side*.156,yy,-.054,.007)
+    rod(body,(-.070,.398,-.010),(-.070,.520,-.010),.014,"Iron")
+    rod(body,(-.070,.396,-.010),(-.070,.420,-.010),.020,"Steel",6)
+    glow = lamp(body,"AlarmBoxLamp",.004,.300,.056,.024)
+    turned(body,(.146,.215,.0),RIGHT,[(0,.034),(.012,.034),(.017,.028)],["Iron","Steel","Iron"],20)
+    lever = Part("AlarmBoxLever",(.170,.215,.0))
+    turned(lever,(.160,.215,.0),RIGHT,[(0,.020),(.022,.020),(.026,.014)],["Steel","Rolled","Steel"],16)
+    rod(lever,(.172,.222,.0),(.172,.318,.022),.008,"Steel",12)
+    rod(lever,(.172,.310,.020),(.172,.362,.032),.015,"Red",14)
+    return [body,glow,lever]
+
+
 def build(factory, size):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
@@ -537,7 +592,7 @@ def build(factory, size):
     print(factory.__name__, sum(r["triangles"] for r in reports), issues, flush=True)
     if issues:
         raise RuntimeError("Asset audit failed")
-    if factory not in (terminal, steam_pipe, broken_cable, hanging_wire, collapse):
+    if factory not in (terminal, steam_pipe, broken_cable, hanging_wire, collapse, alarm_sensor, alarm_box):
         collision_proxy(parts[0], objects[0])
     bpy.ops.export_scene.gltf(filepath=str(WORK / f"{factory.__name__}.glb"),
                                export_format="GLB",export_yup=True, export_animations=False)
@@ -549,6 +604,7 @@ if __name__ == "__main__":
     for factory,size in ((fan,(.72,.195,.72)),(speaker,(.42,.22,.25)),
                          (terminal,(.51,.19,.39)),(pipe,(.54,.171,.2)),
                          (generator,(1.12,.64,1.02)), (steam_pipe,(1.02,.37,.32)),
-                         (broken_cable,None), (hanging_wire,None), (collapse,None)):
+                         (broken_cable,None), (hanging_wire,None), (collapse,None),
+                         (alarm_sensor,None), (alarm_box,None)):
         if not requested or factory.__name__ in requested:
             build(factory,size)
