@@ -366,6 +366,7 @@ func _pursue_player(camera: Camera3D, player: CharacterBody3D, sees_player: bool
 			_clear()
 			return
 	if crawler.pursue(player, _last_seen, sees_player, delta):
+		player.blame("crawler")
 		player.kill()
 		_clear()
 

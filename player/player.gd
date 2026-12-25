@@ -89,6 +89,10 @@ signal item_acquired(identity: String, scene_path: String)
 signal item_unmounted(identity: String, rv_id: String)
 var grab_control: Node
 var _execution_crush_in_progress := false
+var death_cause := "" ## What the network files for the last death.
+var _blamed := ""
+var _blamed_at := -1
+const HARM_NAMES := {InjuryEffects.Cause.IMPACT: "injuries", InjuryEffects.Cause.CRASH: "rv", InjuryEffects.Cause.BLAST: "explosion", InjuryEffects.Cause.STARVATION: "hunger"}
 var ragdoll_control: Node
 var death_velocity := Vector3.ZERO
 enum PlayerMode { NORMAL, PLACING, UI, SEATED, DEAD, GRABBED, RESTING }
@@ -1010,6 +1014,7 @@ func _process_normal_movement(delta: float) -> void:
 	if _departure_profile:
 		_resolve_rv_departure(incoming, delta, fall)
 	elif fall > 0.0:
+		blame("fall")
 		take_damage(fall)
 
 func injury_motion_scale() -> float:
@@ -1089,6 +1094,7 @@ func _resolve_rv_departure(incoming: Vector3, delta: float, fall: float) -> void
 	if damage > 0.0 and not _departure_hit:
 		_departure_hit = true
 		_departure_stagger_remaining = profile.departure_stagger_seconds
+		blame("fall")
 		take_damage(damage)
 
 func _climb_feet() -> Vector3:
@@ -1504,6 +1510,11 @@ func feet_position() -> Vector3:
 	return body_collision_shape.global_position - Vector3.UP * (half_axis + capsule.radius)
 
 
+## Names what is about to harm the player. It counts for harm done in the same frame only.
+func blame(source: String) -> void:
+	_blamed = source
+	_blamed_at = Engine.get_process_frames()
+
 func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_limb := false) -> void:
 	if is_player_dead: return
 	if damage_cooldown > 0.0: return
@@ -1520,6 +1531,7 @@ func _commit_health_loss(amount: float, cause: InjuryEffects.Cause, severed_limb
 	if current_player_health < before and interaction != null: interaction.interrupt_field_repair()
 	_update_health_bar()
 	if current_player_health == 0.0:
+		if _blamed_at != Engine.get_process_frames(): blame(HARM_NAMES[cause])
 		_player_die(cause == InjuryEffects.Cause.CRASH)
 	elif current_player_health < before:
 		body_audio.hurt()
@@ -1613,6 +1625,7 @@ func _update_health_bar():
 
 func _player_die(sudden := false):
 	if is_player_dead: return
+	death_cause = _blamed if _blamed_at == Engine.get_process_frames() else HARM_NAMES[InjuryEffects.Cause.IMPACT]
 	san_effects.reset()
 	injury_effects.reset()
 	consumables.cancel()
@@ -1667,7 +1680,7 @@ func _begin_death_physics() -> void:
 	if _death_corpse_released: ragdoll_control.release_body_for_recycling()
 
 func _respawn():
-	if not is_player_dead or recovery.awaiting_print() or recovery.condemned: return
+	if not is_player_dead or recovery.awaiting_print() or recovery.condemned or recovery.lost: return
 	if recovery.phase != recovery.Phase.IDLE and not recovery.attempted: return
 	if ragdoll_control.active:
 		var standing: Vector3 = ragdoll_control.recovery_position()
@@ -1782,6 +1795,7 @@ func crush_in_scrapper(owner: Node3D) -> bool:
 	if is_player_dead or not is_instance_valid(owner) or not WorldEntities.same_world(self, owner) or not owner.has_method("is_powered_feed") or not owner.is_powered_feed(): return false
 	current_player_health = 0.0
 	_update_health_bar()
+	blame("scrapper")
 	_player_die() # Physical collapse first; rollers cut only contacting branches.
 	return true
 
@@ -1814,6 +1828,7 @@ func sever_scrapper_part(part: StringName, owner: Node3D) -> bool:
 	return true
 
 func _crush_body(context: Dictionary) -> void:
+	if context.get("captor") is Monster: blame(context.captor.monster_name.to_lower())
 	_execution_crush_in_progress = true
 	for part: StringName in [&"left_arm", &"right_arm", &"left_leg", &"right_leg", &"head"]:
 		sever_part(part, context)
@@ -1858,6 +1873,7 @@ func apply_grab_clamp(captor: Node3D) -> void:
 func apply_grab_bite(captor: Node3D, fatal: bool) -> void:
 	if not is_grabbed() or grab_control.captor != captor or is_player_dead: return
 	grab_control.bite_impact()
+	if captor is Monster: blame(captor.monster_name.to_lower())
 	consumables.cancel()
 	var head_bite := fatal or not body_state.has_part(&"left_arm")
 	if head_bite:

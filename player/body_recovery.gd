@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Owns one death's print order and the camera handoff. The station owns all work.
 enum Phase { IDLE, DYING, RECORD, WATCHING, WAKING }
-const RECIPE := "printed_player"
+const RECIPE := CraftingStation.BODY
 const PlayerVisual = preload("res://player/player_model_visual.gd")
 const FALL_SECONDS := 1.5 ## The view stays open while the body comes down.
 const DEATH_FADE_SECONDS := 1.5
@@ -23,6 +23,8 @@ var interior: PoiInstanceManager
 var attempted := false ## The order was placed, or nothing could take it.
 ## The final strike has closed this unit: it still wakes from a finished print, but never revives beside its remains.
 var condemned := false
+## Nothing could print the next body, so the run is over.
+var lost := false
 ## This death is shown from outside, so the view does not close.
 var watched := false
 var elapsed := 0.0
@@ -131,6 +133,7 @@ func _physics_process(delta: float) -> void:
 				_find_station()
 				if station == null:
 					attempted = true
+					if not condemned and _run_ends(): _lose()
 				else:
 					phase = Phase.RECORD
 					elapsed = 0.0
@@ -213,7 +216,8 @@ func _update_watch() -> void:
 	var reason := station.work_blockage if station.can_operate() else "Workstation unavailable"
 	stalled = not reason.is_empty()
 	if stalled:
-		status.text = reason if condemned else reason + "   ·   [E] Revive near remains"
+		status.text = reason
+		if not condemned: status.text += "   ·   [E] " + ("Give up this unit" if _run_ends() else "Revive near remains")
 	elif index > 0:
 		status.text = "Body queued   ·   %d ahead" % index
 	else:
@@ -227,16 +231,36 @@ func _update_watch() -> void:
 func _input(event: InputEvent) -> void:
 	if phase == Phase.WATCHING and stalled and not condemned and event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
-		_abandon_print()
+		if _run_ends(): _lose()
+		else: _abandon_print()
 
 func _abandon_print() -> void:
 	_release_order()
 	_end_observation()
 	record.text = ""
 	phase = Phase.DYING
-	elapsed = _fall_seconds + _death_fade_seconds
+	elapsed = maxf(_fall_seconds + _death_fade_seconds, SUDDEN_HOLD)
+	# Another order is placed if anything can still print. Otherwise the run is lost.
+	if not condemned and _run_ends(): attempted = false
 	_set_shade(1.0)
 	player.camera.make_current()
+
+## A dead unit that nothing can print is lost. Two cases still revive near the remains: scenes without a
+## network, and the opening training before its first fabricator is installed.
+func _run_ends() -> bool:
+	var network := DispatchNetwork.find(player)
+	if network == null: return false
+	var start := network.get_parent().get_node_or_null("StartRun") as StartRun
+	if start == null or not start.tutorial_active(): return true
+	return get_tree().get_nodes_in_group(Groups.CRAFTING_STATIONS).any(func(candidate: CraftingStation) -> bool:
+		return WorldEntities.same_world(network.get_parent(), candidate) and candidate._craft_service_ready(candidate))
+
+func _lose() -> void:
+	lost = true
+	attempted = true
+	_release_order()
+	_set_shade(1.0)
+	RunEnding.begin(player, player.death_cause)
 
 func _on_delivered(id: String, item: Item) -> void:
 	if id != job_id or not item is PrintedPlayerBody: return
