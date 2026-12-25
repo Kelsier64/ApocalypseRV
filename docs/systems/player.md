@@ -32,7 +32,7 @@ Backpack and equipment follow the player. Respawn restores all limbs, health, st
 
 General hit, car crash, eject, explosion, grab bite and hunger damage share the player-side damage calculation. Sudden damage adjusts the darkening, blur and recovery time continuously based on the proportion of actual damage taken to maximum health. New limb loss increases the minimum effect intensity. Light injuries start with peripheral blur, when reaching full black threshold, first keep a moment of impact image, then enter black screen and ringing. Full black lasts about 0.15–0.40 seconds, brightness comes back first, then focus on the center, the heaviest visual recovery takes about 3.2 seconds, near explosion ringing lasts longer. When recovering, if another effective hit is taken, continue with the same full black and deepen blur or extend ringing.
 
-Dizziness preserves direction input and driving operation. Severe injuries initially briefly shorten walking step length. Non-fatal hunger damage only brings brief fading and surrounding darkening. Effects are temporary, cleared at death and world switch, not replayed on load. Time and proportion see [Injury Effects](../../player/player_injury_effects.gd).
+Dizziness preserves direction input and driving operation. Any hit except hunger slows movement and view turning for a short time (stronger and longer with the damage), and health below `WOUNDED_HEALTH` adds a lighter slowdown that grows until healed; the stronger of the two applies, on foot including crouching and crawling, not while climbing or driving. Non-fatal hunger damage only brings brief fading and surrounding darkening. Effects are temporary, cleared at death and world switch, not replayed on load. Time and proportion see [Injury Effects](../../player/player_injury_effects.gd).
 
 ### Model and Animation
 
@@ -91,6 +91,9 @@ Saved fields see below <Survival Status>.
 FOOD decreases from 100 to 0 over 20 minutes of actual gameplay time. Below 40% stamina recovery is halved, below 20% prohibits sprinting, zeroing deducts 1 HP every 5 seconds. Teaching preparation does not consume, after departure, driving, indoor, and menu still progress. Canned food, energy bar, and beef jerky respectively add 40/20/30, each one slot. Teaching warehouse has one each on the lower shelf of the first row on the right side near the reception room entrance, can also obtain at gas station and roadside rest stations. Switching printed bodies swaps hunger value, new printed and reborn bodies are full. Food and hunger status are saved in v7 checkpoint. Old files need to restart.
 
 ## Implementation contracts
+
+- **Walking backwards** scales speed by `BACKPEDAL_SPEED_SCALE` in proportion to the backward part of the input and blocks sprint. Crawling is exempt. [Player](../../player/player.gd)
+- **Falls** are judged on landing by the downward speed relative to the floor, expressed as free-fall height: free up to `FALL_SAFE_HEIGHT`, lethal from `FALL_FATAL_HEIGHT`. Teleports zero velocity, so they never charge. Riding the RV, or dropping back onto the one just left, is exempt. Leaving a moving RV also uses the `departure_*` values of the [handling profile](../../rv/handling_profile.gd); one landing charges the larger of the two, and nothing after a crash ejection has already charged that flight.
 
 ### Carry grip
 

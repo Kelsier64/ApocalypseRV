@@ -13,6 +13,10 @@ const CRAWL_RADIUS := 0.24
 const CRAWL_ONE_LEG_LENGTH := 1.4
 const CRAWL_NO_LEGS_LENGTH := 0.95
 const JUMP_VELOCITY = 4.5
+const BACKPEDAL_SPEED_SCALE := 0.7
+## Landings are judged by the free-fall height that gives the same impact speed.
+const FALL_SAFE_HEIGHT := 3.0
+const FALL_FATAL_HEIGHT := 10.0
 const MAX_STAMINA = 100.0
 const SPRINT_STAMINA_PER_SECOND = 20.0
 var sprinting := false
@@ -775,7 +779,7 @@ func _unhandled_input(event):
 	
 	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		# Rotate horizontal (body) normally
-		var sensitivity := MOUSE_SENSITIVITY * float(game_settings.get_setting(&"sensitivity"))
+		var sensitivity := look_sensitivity()
 		var y_direction := -1.0 if bool(game_settings.get_setting(&"invert_y")) else 1.0
 		rotate_y(-event.relative.x * sensitivity)
 		# Rotate vertical (camera)
@@ -978,12 +982,13 @@ func _process_normal_movement(delta: float) -> void:
 	if input_allowed:
 		input_dir = san_effects.walk_direction(input_dir)
 
-	sprinting = _can_sprint(input_dir != Vector2.ZERO)
+	sprinting = _can_sprint(input_dir != Vector2.ZERO and input_dir.y < 0.1)
 	_update_stamina(delta, sprinting)
 	var movement_speed := SPRINT_SPEED if sprinting else SPEED
 	if is_crawling(): movement_speed = crawl_speed()
 	elif is_crouching(): movement_speed = CROUCH_SPEED
-	else: movement_speed *= injury_effects.stride_scale()
+	if not is_crawling(): movement_speed *= lerpf(1.0, BACKPEDAL_SPEED_SCALE, maxf(input_dir.y, 0.0))
+	movement_speed *= injury_motion_scale()
 	if standing_water() != null: movement_speed *= BunkerHazard.SETTINGS.water_stride_scale
 	if crawl_transition_remaining > 0.0: movement_speed = 0.0
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized() * input_dir.length()
@@ -1001,13 +1006,45 @@ func _process_normal_movement(delta: float) -> void:
 	velocity.x -= released_carrier_velocity.x
 	velocity.z -= released_carrier_velocity.z
 	var on_rv := rv_support.capture(self)
+	# Riding the vehicle is never a fall, however hard it bounces.
+	var fall := 0.0 if on_rv and had_support else fall_damage(_landing_speed(incoming, carrier))
 	if not on_rv and was_supported:
 		released_carrier_velocity = support_velocity
 		velocity.y += support_velocity.y
 		_begin_rv_departure(carrier, support_velocity)
 		incoming += support_velocity
 	if _departure_profile:
-		_resolve_rv_departure(incoming, delta)
+		_resolve_rv_departure(incoming, delta, fall)
+	elif fall > 0.0:
+		take_damage(fall)
+
+func injury_motion_scale() -> float:
+	return injury_effects.motion_scale(current_player_health / maxf(max_player_health, 1.0))
+
+## Radians turned per pixel of mouse motion.
+func look_sensitivity() -> float:
+	return MOUSE_SENSITIVITY * float(game_settings.get_setting(&"sensitivity")) * injury_motion_scale()
+
+func fall_damage(impact_speed: float) -> float:
+	var height: float = impact_speed * impact_speed / (2.0 * gravity)
+	return max_player_health * clampf(inverse_lerp(FALL_SAFE_HEIGHT, FALL_FATAL_HEIGHT, height), 0.0, 1.0)
+
+## Downward speed relative to the floor met this step. Spawns and teleports
+## zero the velocity, so they arrive without any.
+func _landing_speed(incoming: Vector3, carrier: Chassis) -> float:
+	var speed := 0.0
+	if not is_on_floor(): return speed
+	for i in get_slide_collision_count():
+		var collision := get_slide_collision(i)
+		if collision.get_normal().dot(up_direction) < cos(floor_max_angle): continue
+		var contact_rv := _find_rv_ancestor(collision.get_collider()) as Chassis
+		var contact_velocity := collision.get_collider_velocity()
+		if contact_rv != null:
+			# Dropping back onto the vehicle just left is part of riding it.
+			if contact_rv == carrier or contact_rv == _departure_rv: continue
+			contact_velocity = _rv_point_velocity(contact_rv, collision.get_position())
+		speed = maxf(speed, -(incoming - contact_velocity).y)
+	return speed
 
 func _begin_rv_departure(rv: Chassis, inherited: Vector3) -> void:
 	if not is_instance_valid(rv) or inherited.is_zero_approx(): return
@@ -1023,7 +1060,7 @@ func _clear_rv_departure() -> void:
 func _rv_point_velocity(rv: Chassis, point: Vector3) -> Vector3:
 	return rv.linear_velocity + rv.angular_velocity.cross(point - rv.to_global(rv.center_of_mass))
 
-func _resolve_rv_departure(incoming: Vector3, delta: float) -> void:
+func _resolve_rv_departure(incoming: Vector3, delta: float, fall: float) -> void:
 	var profile := _departure_profile
 	var damage := 0.0
 	var slide := Vector3(released_carrier_velocity.x, 0.0, released_carrier_velocity.z)
@@ -1053,10 +1090,12 @@ func _resolve_rv_departure(incoming: Vector3, delta: float) -> void:
 	if is_instance_valid(rv_support.rv) or (is_on_floor() and slide.is_zero_approx()):
 		_departure_rv = null
 		_departure_profile = null
+	# One jump is charged once: the worse of the fall and the vehicle's speed.
+	damage = maxf(damage * profile.departure_damage_scale, fall)
 	if damage > 0.0 and not _departure_hit:
 		_departure_hit = true
 		_departure_stagger_remaining = profile.departure_stagger_seconds
-		take_damage(damage * profile.departure_damage_scale)
+		take_damage(damage)
 
 func _climb_feet() -> Vector3:
 	var capsule := body_collision_shape.shape as CapsuleShape3D

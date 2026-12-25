@@ -12,6 +12,15 @@ const MAX_BLACKOUT_SECONDS := 0.40
 const RETURN_LIGHT_SECONDS := 0.20
 const MAX_VISUAL_SECONDS := 3.2
 const MAX_RING_SECONDS := 4.1
+# Movement and view turning are multiplied by these. The two slowdowns do not
+# stack: the stronger one applies.
+const HIT_SCALE_LIGHT := 0.75
+const HIT_SCALE_SEVERE := 0.5
+const HIT_SLOW_LIGHT_SECONDS := 0.8
+const HIT_SLOW_SEVERE_SECONDS := 2.0
+const HIT_SLOW_HELD := 0.35
+const WOUNDED_HEALTH := 0.5
+const WOUNDED_SCALE_MIN := 0.7
 const RINGING := preload("res://assets/audio/player/tinnitus.wav")
 
 var _age := 0.0
@@ -28,7 +37,9 @@ var _ring_start := -1.0
 var _ring_end := 0.0
 var _ring_peak := 0.0
 var _fatigue := 0.0
-var _stumbled_at := -1.0
+var _slow_floor := 1.0
+var _slow_start := 0.0
+var _slow_end := 0.0
 var _shade: ColorRect
 var _tone: AudioStreamPlayer
 var _grade: ShaderMaterial
@@ -74,8 +85,11 @@ func play_hit(fraction: float, cause: Cause, severed_limb := false, follows_cabi
 	elif _black_start < 0.0:
 		_dim_at = onset
 		_dim_peak = 0.52 * smoothstep(0.07, BLACKOUT_THRESHOLD, severity)
-	if severity >= SEVERE_INJURY and _age >= _stumbled_at + 0.23:
-		_stumbled_at = _age
+	var weight := smoothstep(0.0, SEVERE_INJURY, severity)
+	var floor_scale := minf(lerpf(HIT_SCALE_LIGHT, HIT_SCALE_SEVERE, weight), stride_scale())
+	_slow_end = maxf(_slow_end, _age + lerpf(HIT_SLOW_LIGHT_SECONDS, HIT_SLOW_SEVERE_SECONDS, weight))
+	_slow_floor = floor_scale
+	_slow_start = _age
 
 	var duration := 0.18 + 0.53 * smoothstep(0.01, 0.15, severity) + 1.21 * smoothstep(0.15, BLACKOUT_THRESHOLD, severity) + 1.28 * strong
 	var focus := lerpf(0.05, 0.92, smoothstep(0.0, SEVERE_INJURY, severity))
@@ -103,14 +117,23 @@ func _black_at(at: float) -> float:
 	if _black_start < 0.0 or at < _black_start: return 0.0
 	return 1.0 - smoothstep(_black_end, _black_end + RETURN_LIGHT_SECONDS, at)
 
+## The short slowdown after a hit: held, then eased back to normal.
 func stride_scale() -> float:
-	if _stumbled_at < 0.0: return 1.0
-	return lerpf(0.66, 1.0, smoothstep(_stumbled_at, _stumbled_at + 0.23, _age))
+	if _age >= _slow_end: return 1.0
+	var release := lerpf(_slow_start, _slow_end, HIT_SLOW_HELD)
+	return lerpf(_slow_floor, 1.0, smoothstep(release, _slow_end, _age))
+
+## The lasting slowdown follows current health, so healing lifts it.
+func wounded_scale(health_ratio: float) -> float:
+	return lerpf(WOUNDED_SCALE_MIN, 1.0, clampf(health_ratio / WOUNDED_HEALTH, 0.0, 1.0))
+
+func motion_scale(health_ratio: float) -> float:
+	return minf(stride_scale(), wounded_scale(health_ratio))
 
 func _process(delta: float) -> void:
 	_age += delta
 	_fatigue = move_toward(_fatigue, 0.0, delta * 0.12)
-	if _age >= maxf(_focus_end, _ring_end) and _fatigue <= 0.0:
+	if _age >= maxf(maxf(_focus_end, _ring_end), _slow_end) and _fatigue <= 0.0:
 		reset()
 		return
 
@@ -199,7 +222,9 @@ func reset() -> void:
 	_ring_end = 0.0
 	_ring_peak = 0.0
 	_fatigue = 0.0
-	_stumbled_at = -1.0
+	_slow_floor = 1.0
+	_slow_start = 0.0
+	_slow_end = 0.0
 	set_process(false)
 
 func _exit_tree() -> void:
