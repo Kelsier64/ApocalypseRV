@@ -43,6 +43,7 @@ var phase_elapsed := 0.0
 var target_vehicle: Node3D
 var last_seen_position := Vector3.ZERO
 var home_position := Vector3.ZERO
+var serial := 0 ## Seed of its unit number in the network's records.
 ## A staged encounter names the one survivor the giant always knows about, through
 ## cover, at any range and after a failed attack. Null leaves it to its own sight.
 var quarry: Node3D
@@ -173,6 +174,7 @@ const REPOSITION_MAX_RADIUS := 16.0
 
 func _ready() -> void:
 	enable_boarding_visual = false
+	if serial == 0: serial = hash(Vector2i(roundi(global_position.x), roundi(global_position.z)))
 	contact_damage = 0.0
 	super._ready()
 	add_to_group("slender_speaker")

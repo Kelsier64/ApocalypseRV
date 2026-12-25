@@ -307,6 +307,14 @@ static func _cut_upper(source: MeshInstance3D, pose: Transform3D, cut_y: float, 
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var written := 0
 		for triangle in range(0, count, 3):
+			# Most triangles belong to another log: skip them before clipping.
+			var low := INF
+			var high := -INF
+			for corner in range(3):
+				var h := (pose * vertices[indices[triangle + corner] if not indices.is_empty() else triangle + corner]).y
+				low = minf(low, h)
+				high = maxf(high, h)
+			if high < cut_y or low > top_y: continue
 			var polygon: Array[Dictionary] = []
 			for corner in range(3):
 				var i := indices[triangle + corner] if not indices.is_empty() else triangle + corner

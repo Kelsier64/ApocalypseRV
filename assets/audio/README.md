@@ -14,7 +14,7 @@
 
 | Control | Routing |
 | --- | --- |
-| Effects | Spatial cues enter `Exterior` or `Cabin` by position. The engine uses `Engine`, radio speech uses `Voice` and body-transmitted impacts use `Effects` directly. These pass through `World`. UI clicks and the player's own tinnitus use `UI` and `Self` directly into `Master`. |
+| Effects | Spatial cues enter `Exterior` or `Cabin` by position. The engine uses `Engine`, radio speech uses `Voice`, which also takes the `Station` bus of the relay stations and the narrower, duller `Band` bus of the other signals. Body-transmitted impacts use `Effects` directly. These all pass through `World`. UI clicks and the player's own tinnitus use `UI` and `Self` directly into `Master`. |
 | Ambience | Outdoor details and weather wind use `Outdoors`, rain uses `Rain` and indoor hum uses `Ambience`. They pass through `World`. Spatial drips and creaks remain on the effects mix for room reverb. |
 | Music | A dedicated player handles brief accents on departure, entry and nearby pursuit. The in-world warning melody and radio stay on Effects. |
 | Master | The final mix from all the other controls. Temporary game mutes respect the player's volume setting. |
@@ -29,7 +29,7 @@ Audio is prepared offline. The game selects takes, blends loops and joins record
 | --- | --- |
 | Player, items, UI and short accents | [Movement and actions](actions/README.md), [floor materials](player/README.md) |
 | Vehicle and devices | [RV](rv/README.md), [fabricator](fabricator/README.md), [scrapper](scrapper/README.md) |
-| Broadcasts | [Receiver](dispatch_speaker/README.md), [word bank](dispatch_voice/README.md) |
+| Broadcasts | [Receiver](dispatch_speaker/README.md), [word bank](dispatch_voice/README.md). [Morse](../../core/audio/morse.gd) is synthesized in the game |
 | World | [Ambience](ambience/README.md), [weather and thunder](weather/README.md), [bunker hazards and generator](bunker_hazards/README.md), [dispatch room](dispatch_room/README.md), [strike](strike/README.md) |
 | Encounters | [Common movement](monsters/README.md), [apparitions](apparitions/README.md), [Raker](raker/README.md), [Barrel Man](barrel_man/README.md), [Slender Speaker](slender_speaker/README.md) |
 | Impacts | [Other recorded effects](pistol/README.md), [cue renderer](../../art_source/audio/make_cues.py) |

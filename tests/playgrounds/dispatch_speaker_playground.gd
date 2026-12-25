@@ -45,9 +45,10 @@ func _ready() -> void:
 	var controls := PlaygroundControls.new()
 	add_child(controls)
 	controls.section("Dispatch speaker")
-	controls.note("Broadcasts are read from the word bank. Captions: Settings > Audio > Broadcast Captions.")
-	controls.button("Play next broadcast", func(): if is_instance_valid(speaker): speaker.receive())
-	controls.readout("Last line", func(): return speaker.schedule.caption if is_instance_valid(speaker) and not speaker.schedule.caption.is_empty() else "None yet")
+	controls.note("The supervisor only speaks when something happens. Reminders break up outside coverage, alerts never do. Captions: Settings > Audio > Broadcast Captions.")
+	controls.buttons([["Fog", _remind.bind(SupervisorReminders.FOG)], ["Night", _remind.bind(SupervisorReminders.NIGHT)],
+		["Previous unit", _remind.bind(SupervisorReminders.predecessor(DispatchNetwork.unit))], ["Giant misread", _remind.bind("warning unit sierra four . ahead . status nominal .")]])
+	controls.readout("Last line", func(): return speaker.caption if is_instance_valid(speaker) and not speaker.caption.is_empty() else "None yet")
 	controls.button("Play an alert", func(): if is_instance_valid(speaker): speaker.insert(SupervisorVoice.due(6)))
 	controls.slider("Signal", 0.0, 1.0, 0.01, 1.0, func(s: float): coverage.strength = s)
 	controls.readout("HUD link", func(): return player.health_bar.link_text())
@@ -59,6 +60,9 @@ func _ready() -> void:
 	print("DISPATCH_PLAYGROUND_READY seated=", is_instance_valid(rv.get_node("DriverSeat").current_driver))
 	if "--capture" in OS.get_cmdline_user_args():
 		await _capture()
+
+func _remind(line: String) -> void:
+	if is_instance_valid(speaker): speaker.remind(PackedStringArray([line]))
 
 func _tune(strength: float) -> void:
 	coverage.strength = strength

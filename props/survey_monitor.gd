@@ -1,12 +1,14 @@
 class_name SurveyMonitor
 extends Node3D
-## What a survey tablet plays while its Audio is on: static and a tuning tone, or the programme of a
-## relay station on the air. The supervisor never comes through here, and this stays quiet while it speaks.
+## What a survey tablet plays while its Audio is on: static and a tuning tone, or the programme of the
+## signal it hears. The supervisor never comes through here, and this stays quiet while it speaks.
 
 const BUS := &"Station"
+const BAND := &"Band" ## Ordinary signals, narrower and duller than a station.
 const PITCH := 0.86 ## With the bus filters, tells a station from the supervisor, who shares its words.
 const VOICE_DB := -4.0
-const REST := 4.0 ## Dead air between two readings of a programme.
+const FADE := 1.0 ## Seconds a segment takes to come up from its start.
+const TAIL := 1.0 ## How long a clip may run into the gap after it before it is cut.
 const AUDIBLE := Vector2(0.35, 0.9) ## Reception quality over which a voice comes out of the static.
 const CAPTIONED := 0.6
 const TONE_HOLD := 1.5 ## Seconds the steady tone of a lock stays before it fades.
@@ -15,11 +17,10 @@ const TONE_FADE := 1.0 ## Seconds it takes to fade out.
 var tone: AudioStreamPlayer3D
 var hiss: AudioStreamPlayer3D
 var voice: AudioStreamPlayer3D
-var station := "" ## Relay station being heard, or empty.
-var held := false ## Quiet because the supervisor is speaking.
-var _programme := "" ## Lines the voice stream was made from.
+var heard := "" ## Signal being heard, or empty.
+var _playing := [] ## Signal and start of the segment the voice stream was made from.
+var _finished := false ## That clip has played to its end.
 var _lines: Array = []
-var _length := 0.0
 var _caption := ""
 var _frame := {}
 var _tuning := [] ## Dials of the last reading; turning any brings the lock tone back.
@@ -32,69 +33,76 @@ func playing() -> bool:
 
 ## Reads the receiver again. Called with the tablet's own link poll. Static and the
 ## tuning tone only sound while the tablet is being operated.
-func tune(frame: Dictionary, network: DispatchNetwork, supervisor_speaking: bool, operated: bool) -> void:
+func tune(frame: Dictionary, programmes: SignalProgrammes, network: DispatchNetwork, supervisor_speaking: bool, operated: bool) -> void:
 	if tone == null:
 		tone = _player(_loop(false), &"Voice")
 		hiss = _player(_loop(true), &"Voice")
 		voice = _player(null, BUS)
-		voice.pitch_scale = PITCH
-	if supervisor_speaking:
-		silence()
-		held = true
-		return
-	# A followed signal keeps the speaker; without one, a station fades in while it is tuned.
+		voice.finished.connect(func() -> void: _finished = true)
+	# A followed signal keeps the speaker; without one, a programme fades in while it is tuned.
 	var followed: String = frame.get("followed", "")
-	var source: String = frame.heard if followed.is_empty() else followed
-	station = source if network != null and not source.is_empty() and network.broadcasting(source) else ""
-	if station.is_empty(): _stop_voice()
-	else: _load(SupervisorVoice.station_report(network, station))
+	heard = frame.heard if followed.is_empty() else followed
+	if supervisor_speaking:
+		_stop_noise()
+		_stop_voice()
+		return
+	if followed.is_empty() and frame.quality < AUDIBLE.x: _stop_voice()
+	else: _follow(programmes, network)
 	if not operated:
 		_stop_noise()
 	elif not hiss.playing:
 		tone.play()
 		hiss.play()
-	held = false
 	_mix(frame)
 
 
 func _process(delta: float) -> void:
-	if tone == null or not tone.playing or not _frame.locked: return
+	if tone == null or _frame.is_empty(): return
+	if voice.playing: _mix_voice()
+	if not tone.playing or not _frame.locked: return
 	_steady += delta
 	_mix_tone()
 
 
 func silence() -> void:
-	held = false
 	if tone == null: return
 	_stop_noise()
-	station = ""
+	heard = ""
 	_stop_voice()
 
 
 func _mix(frame: Dictionary) -> void:
 	_frame = frame
 	var quality := _reception()
-	var words := smoothstep(AUDIBLE.x, AUDIBLE.y, quality) if not station.is_empty() else 0.0
 	tone.pitch_scale = ((554.0 if frame.tone else 370.0) + (1.0 - quality) * 230.0) / 400.0
 	var tuning := [frame.get("frequency"), frame.get("azimuth"), frame.get("width"), frame.get("gain")]
 	if tuning != _tuning or not frame.locked: _steady = 0.0
 	_tuning = tuning
 	_mix_tone()
-	_level(hiss, linear_to_db(0.002 if frame.locked and station.is_empty() else 0.08 * (1.0 - quality) + 0.01))
-	_level(voice, VOICE_DB + linear_to_db(maxf(0.00001, words)))
+	_level(hiss, linear_to_db(0.002 if frame.locked and not voice.playing else 0.08 * (1.0 - quality) + 0.01))
+	_mix_voice()
 	_show(_line() if quality >= CAPTIONED else "")
 
 
 func _mix_tone() -> void:
-	var quality := _reception()
-	var words := smoothstep(AUDIBLE.x, AUDIBLE.y, quality) if not station.is_empty() else 0.0
 	var held_back := 1.0 - smoothstep(TONE_HOLD, TONE_HOLD + TONE_FADE, _steady)
-	_level(tone, linear_to_db(maxf(0.00001, quality * 0.055 * (1.0 - words) * held_back)))
+	_level(tone, linear_to_db(maxf(0.00001, _reception() * 0.055 * (1.0 - _words()) * held_back)))
 
 
-# The sector may point elsewhere: a followed station stays clear.
+# A segment heard from its start comes up slowly; one tuned in halfway is already there.
+func _mix_voice() -> void:
+	var risen := smoothstep(0.0, FADE, voice.get_playback_position() / voice.pitch_scale)
+	_level(voice, VOICE_DB + linear_to_db(maxf(0.00001, _words() * risen)))
+
+
+## How clearly the programme comes out of the static, from 0 to 1.
+func _words() -> float:
+	return smoothstep(AUDIBLE.x, AUDIBLE.y, _reception()) if voice.playing else 0.0
+
+
+# The sector may point elsewhere: the programme of a followed signal stays clear.
 func _reception() -> float:
-	return 1.0 if not station.is_empty() and station == _frame.get("followed", "") else float(_frame.quality)
+	return 1.0 if voice.playing and heard == _frame.get("followed", "") else float(_frame.quality)
 
 
 func _stop_noise() -> void:
@@ -107,36 +115,40 @@ func _level(player: AudioStreamPlayer3D, db: float) -> void:
 	SoundAttenuation.set_level_db(player, db, 0.0)
 
 
-## The programme repeats on its own clock, so tuning in lands anywhere in it. After the supervisor it starts over.
-func _load(lines: PackedStringArray) -> void:
-	var programme := "\n".join(lines)
-	if programme != _programme:
-		var speech := SupervisorVoice.record(lines, SupervisorVoice.ident(PITCH))
-		if speech.is_empty(): return
-		var clip: AudioStreamWAV = speech.clip
-		var data := clip.data
-		data.resize(data.size() + int(REST * clip.mix_rate) * 2)
-		clip.data = data
-		clip.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		clip.loop_end = data.size() / 2
+## Joins the programme wherever it is by now. Nothing on the air waits for a listener.
+func _follow(programmes: SignalProgrammes, network: DispatchNetwork) -> void:
+	var segment := programmes.now(heard, network) if not heard.is_empty() else null
+	if segment == null:
+		_stop_voice()
+		return
+	var since := programmes.clock - segment.start
+	if not segment.speaks():
+		if _playing.is_empty() or _playing[0] != heard or since > TAIL: _stop_voice()
+		return
+	if _playing != [heard, segment.start]:
+		var speech := programmes.speech(heard, segment, network)
+		var station := segment.kind == SignalSchedule.Kind.REPORT
 		voice.stop()
-		voice.stream = clip
-		_programme = programme
+		_playing = [heard, segment.start]
+		_finished = speech.is_empty()
+		if _finished: return
+		voice.stream = speech.clip
+		voice.bus = BUS if station else BAND
+		voice.pitch_scale = PITCH if station else SignalBulletins.PITCH
 		_lines = speech.lines
-		_length = clip.loop_end / float(clip.mix_rate)
-	if not voice.playing: voice.play(0.0 if held else fposmod(Time.get_ticks_msec() / 1000.0 * PITCH + absi(station.hash()) % 100, _length))
+	var from := since * voice.pitch_scale
+	if not voice.playing and not _finished and from < voice.stream.get_length(): voice.play(from)
 
 
 func _stop_voice() -> void:
 	if voice == null: return
 	voice.stop()
-	_programme = ""
 	_show("")
 
 
 func _line() -> String:
 	if not voice.playing: return ""
-	var at := fposmod(voice.get_playback_position(), _length)
+	var at := voice.get_playback_position()
 	for line: Dictionary in _lines:
 		if at < line.until: return line.text
 	return ""

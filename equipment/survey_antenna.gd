@@ -21,6 +21,9 @@ var frame := {}
 var powered := false
 ## Persistent id of the one paired tablet that plays what the receiver hears.
 var listener := ""
+## Runs on without power or a listener; only pausing the game holds it.
+var programmes := SignalProgrammes.new()
+var _bulletins: SignalBulletins ## Only for the worker.
 var _field: WorldField
 var _private: WorldField
 var _worker: Thread
@@ -35,11 +38,17 @@ func _ready() -> void:
 	if not presentation_only:
 		add_to_group(RECEIVERS)
 		availability_changed.connect(_availability)
+	else: set_process(false)
+
+func _process(delta: float) -> void:
+	programmes.clock += delta
+	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as Node3D
+	if player == null or WorldEntities.same_world(self, player): programmes.sign_on(DispatchNetwork.find(self))
 
 func _availability() -> void:
 	if not can_operate(): _on_service_stopped()
 
-static func sources(field: WorldField, point: Vector2) -> Array:
+static func sources(field: WorldField, point: Vector2, bulletins: SignalBulletins) -> Array:
 	var radius := Vector2.ONE * (SignalSurvey.RANGE + REFRESH * 2.0)
 	var low := field.regions.at(point - radius)
 	var high := field.regions.at(point + radius)
@@ -55,7 +64,8 @@ static func sources(field: WorldField, point: Vector2) -> Array:
 			for site in field.locations.plan(Vector2i(x, y)):
 				if site.access == PoiDefinition.Access.FIXED or relays.has(site.id): continue
 				var pos: Vector3 = site.building.origin
-				result.append({"id": site.id, "point": Vector2(pos.x, pos.z), "frequency": frequency_of(site), "site": site})
+				var at := Vector2(pos.x, pos.z)
+				result.append({"id": site.id, "point": at, "frequency": frequency_of(site), "site": site, "bulletin": bulletins.of(site.id, at)})
 	return result
 
 ## The carrier every receiver and the supervisor's list agree on, in hundredths.
@@ -91,6 +101,7 @@ func _finish() -> void:
 	match _job:
 		Job.SOURCES:
 			_sources = result
+			programmes.publish(result)
 			_center = _requested
 		Job.PASSIVE:
 			_atlas = Terrain.combine(_atlas, result)
@@ -201,6 +212,8 @@ func step_work(delta: float) -> void:
 		scan_status = ""
 		_field = generator.field as WorldField
 		_private = _field.scanner_field() as WorldField
+		_bulletins = SignalBulletins.new(_private, SignalProgrammes.rules())
+		programmes = SignalProgrammes.new(_field.world_seed)
 		_center = Vector2.INF
 		survey = SignalSurvey.new()
 	if _worker and not _worker.is_alive(): _finish()
@@ -208,7 +221,7 @@ func step_work(delta: float) -> void:
 	var gap := _center.distance_to(origin)
 	if not _worker and not scanning:
 		if gap > REFRESH:
-			_start(Job.SOURCES, sources.bind(_private, origin), origin)
+			_start(Job.SOURCES, sources.bind(_private, origin, _bulletins), origin)
 		elif not _last_ground.is_finite():
 			_last_ground = origin
 		elif origin.distance_to(_last_ground) >= Terrain.STEP:

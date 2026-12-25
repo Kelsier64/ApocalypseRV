@@ -2,13 +2,19 @@ extends Node3D
 
 const Fixture := preload("res://tests/support/rv_handling_fixture.gd")
 const JACK := preload("res://props/recovery_jack.tscn")
-const STATIONS := ["Slalom", "Cross-slope", "Curb trip", "Wall crash", "Recovery"]
+const STATIONS := ["Slalom", "Cross-slope", "Curb trip", "Wall crash", "Recovery", "Tire blowout"]
+# The blowout road has no F key; pick it in the station menu or the Esc menu's Playground tab.
+const BLOWOUT_MODE := 7
+const BLOWOUT_ROAD := 4000.0
+const RANDOM_TIRE := 4
+const BURST_DELAY := 1.5
 const TIPS := [
 	"WASD drive, R/T shift, Space handbrake. Follow the cones or turn right into the circle.",
 	"Start from the slope. Switch to chase view to watch the wheels lift.",
 	"Start a sideways slide into the curb. Check the tilt and tire damage afterward.",
 	"Choose a seated or standing occupant, then start the 12 m/s approach.",
 	"Tap E to pick up the jack. Aim at the RV and hold E to lift. F9 moves you into range.",
+	"A tire bursts shortly after the start. Tire and speed are in Esc > Playground.",
 ]
 
 var station: Node3D
@@ -34,6 +40,10 @@ var peak_speed := 0.0
 var front_health := 0.0
 var tire_health := 0.0
 var help_text := ""
+var burst_tire := 1
+var burst_speed_kmh := 90.0
+var burst_left := 0.0
+var controls: PlaygroundControls
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -72,7 +82,7 @@ func _ready() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	var mode := 2
 	for argument in arguments:
-		if argument.begins_with("--station="): mode = clampi(int(argument.get_slice("=", 1)), 2, 6)
+		if argument.begins_with("--station="): mode = clampi(int(argument.get_slice("=", 1)), 2, BLOWOUT_MODE)
 	if "--capture" in arguments: sun.look_at_from_position(Vector3(5, 7, 5), Vector3.ZERO)
 	await _setup(mode)
 	if "--capture" in arguments:
@@ -100,6 +110,47 @@ func _input(event: InputEvent) -> void:
 		KEY_F9: _stage_jack()
 		_: _setup(key - KEY_F2 + 2)
 
+## Rebuilt for every station, so a new player's Esc menu shows the current choices.
+func _build_controls() -> void:
+	if is_instance_valid(controls):
+		remove_child(controls)
+		controls.queue_free()
+	controls = PlaygroundControls.new()
+	controls.section("Tire blowout")
+	var tires := PackedStringArray(TireDynamics.NAMES)
+	tires.append("Random")
+	controls.choice("Tire", tires, burst_tire, func(index: int) -> void: burst_tire = index)
+	controls.slider("Run-up speed (km/h)", 30, 120, 5, burst_speed_kmh, func(value: float) -> void: burst_speed_kmh = value)
+	controls.buttons([
+		["Run up and burst", _start_blowout],
+		["Burst while driving", func() -> void: _schedule_burst()],
+		["Repair all tires", _repair_tires],
+	])
+	controls.note("Run up puts you at that speed on a long straight. The tire bursts %.1f s after this menu closes." % BURST_DELAY)
+	add_child(controls)
+
+func _start_blowout() -> void:
+	await _setup(BLOWOUT_MODE)
+	if active_mode == BLOWOUT_MODE and awaiting_start: _start_run()
+
+func _schedule_burst() -> void:
+	if not changing: burst_left = BURST_DELAY
+
+func _repair_tires() -> void:
+	burst_left = 0.0
+	if changing: return
+	for slot in 4:
+		vehicle.wheel_health[slot] = vehicle.WHEEL_MAX_HEALTH
+		vehicle._update_wheel_condition(slot)
+
+func _physics_process(delta: float) -> void:
+	if burst_left <= 0.0 or changing or menu_open or get_tree().paused or player.settings_open: return
+	burst_left -= delta
+	if burst_left > 0.0: return
+	var slot := randi() % 4 if burst_tire == RANDOM_TIRE else burst_tire
+	var speed := vehicle.linear_velocity.length() * 3.6
+	print("BURST tire=%s speed=%.0f km/h burst=%s" % [TireDynamics.NAMES[slot], speed, vehicle.puncture_wheel(slot)])
+
 func _build_menu(screen: Control) -> void:
 	menu_shade = ColorRect.new()
 	menu_shade.color = Color(0.02, 0.03, 0.04, 0.48)
@@ -125,7 +176,7 @@ func _build_menu(screen: Control) -> void:
 	contents.add_child(title)
 	for i in STATIONS.size():
 		var button := Button.new()
-		button.text = "F%d   %s" % [i + 2, STATIONS[i]]
+		button.text = ("F%d   " % (i + 2) if i + 2 < BLOWOUT_MODE else "") + STATIONS[i]
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size.y = 32.0
 		button.toggle_mode = true
@@ -189,10 +240,12 @@ func _continue_from_menu() -> void:
 func _setup(mode: int) -> void:
 	if changing: return
 	if is_instance_valid(player): player.close_settings()
+	_build_controls()
 	changing = true
 	active_mode = mode
 	get_window().title = "ApocalypseRV - Hydraulic Recovery Jack" if mode == 6 else "ApocalypseRV - Handling and Recovery"
-	awaiting_start = mode in [3, 4, 5]
+	awaiting_start = mode in [3, 4, 5, BLOWOUT_MODE]
+	burst_left = 0.0
 	chase = false
 	help_text = ""
 	peak_speed = 0.0
@@ -208,7 +261,11 @@ func _setup(mode: int) -> void:
 	add_child(station)
 	var tilt := 1.08 if mode == 3 else 0.0
 	var surface := Fixture.ground(station, tilt)
-	RoadsideKit.part(surface, Vector3(220.0, 1.0, 220.0), Vector3.DOWN * 0.5, Color("#45494b"))
+	var lot := ((surface.get_child(0) as CollisionShape3D).shape as BoxShape3D)
+	if mode == BLOWOUT_MODE:
+		lot.size.z = BLOWOUT_ROAD
+		surface.position.z = 100.0 - BLOWOUT_ROAD * 0.5
+	RoadsideKit.part(surface, lot.size, Vector3.DOWN * 0.5, Color("#45494b"))
 	var spawn := Vector3(0, 1.5, 23)
 	var roll := tilt
 	match mode:
@@ -228,6 +285,15 @@ func _setup(mode: int) -> void:
 		6:
 			spawn = Vector3(0, 2.9, 0)
 			roll = PI
+		BLOWOUT_MODE:
+			# Right-hand lane of a two-lane road, with shoulder posts to read the speed.
+			spawn.x = 2.0
+			for side in [-4.0, 4.0]:
+				RoadsideKit.part(station, Vector3(0.12, 0.02, BLOWOUT_ROAD), Vector3(side, 0.01, surface.position.z), Color("#c9c7b8"))
+			for i in 150:
+				RoadsideKit.part(station, Vector3(0.12, 0.02, 4.0), Vector3(0, 0.01, 40.0 - i * 12.0), Color("#c8ba83"))
+				if i % 3 == 0:
+					for side in [-7.0, 7.0]: RoadsideKit.part(station, Vector3(0.12, 1.0, 0.12), Vector3(side, 0.5, 40.0 - i * 12.0), Color("#d2d0aa"))
 	vehicle = Fixture.vehicle(station, spawn, roll)
 	vehicle.freeze = mode == 3
 	vehicle.unlimited_fuel = true
@@ -283,6 +349,13 @@ func _start_run() -> void:
 		vehicle.freeze = false
 		return
 	vehicle.set_handbrake(false)
+	if active_mode == BLOWOUT_MODE:
+		var speed := burst_speed_kmh / 3.6
+		vehicle.set_gear(2 if speed < 14.0 else (3 if speed < 24.0 else 4))
+		vehicle.linear_velocity = -vehicle.global_basis.z * speed
+		for slot in 4: vehicle.drivetrain.spin[slot] = speed / vehicle.WHEEL_RADIUS
+		_schedule_burst()
+		return
 	vehicle.set_gear(0)
 	vehicle.linear_velocity = Vector3(-18.0, 0.0, -7.0) if active_mode == 4 else Vector3.FORWARD * 12.0
 
@@ -381,10 +454,11 @@ func _process(delta: float) -> void:
 	if awaiting_start: instruction = "Ready. Press Enter to start. " + instruction
 	if active_mode == 6 and not help_text.is_empty(): instruction = help_text
 	var status := "%s  |  %.0f km/h  |  %.0f HP" % [state, speed, player.current_player_health]
+	if active_mode == BLOWOUT_MODE and not vehicle.tire_warning().is_empty(): status += "  |  " + vehicle.tire_warning().get_slice(" | ", 0)
 	if active_mode in [4, 5]:
 		status += "  |  Peak %.0f km/h  |  Front −%.0f  |  Tire −%.0f" % [peak_speed, front_health - _front_health(), tire_health - _lowest_tire()]
-	hud.text = "F%d %s  ·  %s\n%s\nTab Stations  ·  F7 Retry  ·  F8 Camera%s" % [
-		active_mode, STATIONS[active_mode - 2], status, instruction, "  ·  F9 Position for lift" if active_mode == 6 else ""
+	hud.text = "%s%s  ·  %s\n%s\nTab Stations  ·  F7 Retry  ·  F8 Camera%s" % [
+		"F%d " % active_mode if active_mode < BLOWOUT_MODE else "", STATIONS[active_mode - 2], status, instruction, "  ·  F9 Position for lift" if active_mode == 6 else ""
 	]
 
 func _capture_jack() -> void:

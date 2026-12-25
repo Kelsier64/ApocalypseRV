@@ -449,6 +449,13 @@ func _present_collision(direction: Vector3, loss: float, point := Vector3.INF) -
 	if is_instance_valid(seat):
 		seat.cabin_impact(direction, strength)
 
+## Bang and shake from a tyre bursting at speed, without a collision or damage.
+func jolt_cabin(direction: Vector3, strength: float, at: Vector3) -> void:
+	_cue("crash", at, strength)
+	if not is_instance_valid(_player_driver) or not is_instance_valid(_player_driver.seated_in): return
+	_player_driver.seated_in.cabin_impact(direction, strength)
+	_player_driver.seated_in.cabin_shake(strength)
+
 ## Rocks the vehicle from a blast it took no contact from. Strength runs from 0 to 1.
 func blast_wave(point: Vector3, direction: Vector3, strength: float, speed: float) -> void:
 	if not freeze:
@@ -589,8 +596,12 @@ func _physics_process(delta: float) -> void:
 	for index in range(4):
 		var wheel: VehicleWheel3D = installed_wheels[index]
 		if wheel and wheel.is_in_contact():
-			wheel_health[index] = maxf(0.0, wheel_health[index] - linear_velocity.length() * delta * wheel_wear_per_meter)
-			_update_wheel_condition(index)
+			var worn := linear_velocity.length() * delta * wheel_wear_per_meter
+			if wheel_health[index] > 0.0 and worn >= wheel_health[index]:
+				puncture_wheel(index)
+			else:
+				wheel_health[index] = maxf(0.0, wheel_health[index] - worn)
+				_update_wheel_condition(index)
 	var throttle := 0.0
 	var braking_input := 0.0
 	var turn := 0.0
@@ -798,6 +809,7 @@ func puncture_wheel(slot: int) -> bool:
 	wheel_health[slot] = 0.0
 	_update_wheel_condition(slot)
 	feedback(PUNCTURE_SOUND, WHEEL_SLOTS[slot].position)
+	drivetrain.blowout.start(self, slot)
 	return true
 
 func damage_tire(slot: int, damage: float) -> void:

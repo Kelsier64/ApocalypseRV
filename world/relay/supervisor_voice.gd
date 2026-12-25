@@ -69,6 +69,27 @@ static func code(station: String) -> String:
 	return "%s %s" % [WordBank.LETTERS[station.unicode_at(0) - 65], digits(station.substr(1).to_int())]
 
 
+## The number before this one. They start over after 99.
+static func previous_unit(unit: int) -> int:
+	return unit - 1 if unit > 1 else 99
+
+
+## "three kilometers east" from one point to another, to the tenth where a whole number would be zero or one.
+static func heading(from: Vector2, to: Vector2) -> String:
+	var tenths := roundi(from.distance_to(to) / 100.0)
+	var far := digits(roundi(tenths / 10.0)) if tenths >= 15 else "%s point %s" % [digits(tenths / 10), digits(tenths % 10)]
+	return "%s kilometers %s" % [far, BEARINGS[RelayDispatch.bearing(from, to)]]
+
+
+## A giant is a unit in the network's records. Its number follows from its seed, and is never the player's letter.
+static func giant_unit(giant: Node3D) -> String:
+	return " ".join(SignalBulletins.fill("{letter} {digit}", SignalSchedule.random_for(giant.get("serial"), "giant", "unit")))
+
+
+static func lost_giant(giant: Node3D, from: Vector2) -> String:
+	return "warning unit %s . status lost . %s ." % [giant_unit(giant), heading(from, Vector2(giant.global_position.x, giant.global_position.z))]
+
+
 static func demand(item: String, count: int) -> String:
 	return "%s . %s ." % [SPOKEN.get(item, "item"), digits(count)]
 

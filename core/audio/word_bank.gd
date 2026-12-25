@@ -52,6 +52,15 @@ func compose(tokens: PackedStringArray, word_gap: float, stop_gap: float) -> Aud
 	clip.data = data
 	return clip
 
+## Seconds `compose` makes of the same tokens.
+func duration(tokens: PackedStringArray, word_gap: float, stop_gap: float) -> float:
+	var length := 0.0
+	for token in tokens:
+		var word: AudioStreamWAV = words.get(StringName(token))
+		if StringName(token) == STOP: length += stop_gap
+		elif word != null: length += word.data.size() / 2.0 / word.mix_rate + word_gap
+	return length
+
 ## The on-screen text for the same tokens: sentence case, call letters capitalised,
 ## and runs of digits written as one number ("kilo four seven" reads "Kilo 47").
 static func caption(tokens: PackedStringArray) -> String:

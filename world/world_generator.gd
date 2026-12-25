@@ -411,7 +411,8 @@ func _spawn_giant_segments(anchor: Vector3) -> void:
 		# replenish a visited segment. Existing/restored actors are unaffected.
 		if not _giant_weather_allows_spawn(): continue
 		if PressureSpawns.giant_present(self): continue
-		var giant := _place_giant(SlenderSpeakerSpawns.SCENE, plan.candidates, anchor, _valid_giant_point)
+		var giant := _place_giant(SlenderSpeakerSpawns.SCENE, plan.candidates, anchor, _valid_giant_point,
+			func(speaker: Node3D) -> void: speaker.serial = hash([world_seed, segment]))
 		if giant != null:
 			print("SLENDER_SPAWN segment=%s tile=%s distance=%.1fm point=%s" % [segment, entry.key, sqrt(SlenderSpeakerSpawns.horizontal_distance_squared(giant.global_position, anchor)), giant.global_position])
 
@@ -425,7 +426,7 @@ func _giant_approach_ready(plan: Dictionary, key: Vector2i, anchor: Vector3) -> 
 	return corridor.is_empty()
 
 ## Puts a giant on the first candidate that is far enough, valid and clear, or returns null.
-func _place_giant(scene: String, candidates: Array, anchor: Vector3, valid: Callable) -> Node3D:
+func _place_giant(scene: String, candidates: Array, anchor: Vector3, valid: Callable, prepare := Callable()) -> Node3D:
 	for candidate: Vector3 in candidates:
 		var distance_squared := SlenderSpeakerSpawns.horizontal_distance_squared(candidate, anchor)
 		if distance_squared < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance_squared > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
@@ -449,6 +450,7 @@ func _place_giant(scene: String, candidates: Array, anchor: Vector3, valid: Call
 		var giant: Node3D = load(scene).instantiate()
 		giant.position = container.to_local(spawn_point)
 		giant.set_giant_navigation_map(giant_navigation_map)
+		if prepare.is_valid(): prepare.call(giant)
 		container.add_child(giant)
 		return giant
 	return null

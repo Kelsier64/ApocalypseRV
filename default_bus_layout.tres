@@ -42,6 +42,18 @@ post_gain = -3.0
 [sub_resource type="AudioEffectLowPassFilter" id="station_high_cut"]
 cutoff_hz = 2300.0
 
+[sub_resource type="AudioEffectHighPassFilter" id="band_low_cut"]
+cutoff_hz = 500.0
+
+[sub_resource type="AudioEffectDistortion" id="band_grit"]
+mode = 0
+pre_gain = 5.0
+drive = 0.45
+post_gain = -3.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="band_high_cut"]
+cutoff_hz = 1400.0
+
 [resource]
 bus/0/effect/0/effect = SubResource("master_limiter")
 bus/0/effect/0/enabled = true
@@ -155,3 +167,15 @@ bus/15/effect/1/effect = SubResource("station_grit")
 bus/15/effect/1/enabled = true
 bus/15/effect/2/effect = SubResource("station_high_cut")
 bus/15/effect/2/enabled = true
+bus/16/name = &"Band"
+bus/16/solo = false
+bus/16/mute = false
+bus/16/bypass_fx = false
+bus/16/volume_db = 0.0
+bus/16/send = &"Voice"
+bus/16/effect/0/effect = SubResource("band_low_cut")
+bus/16/effect/0/enabled = true
+bus/16/effect/1/effect = SubResource("band_grit")
+bus/16/effect/1/enabled = true
+bus/16/effect/2/effect = SubResource("band_high_cut")
+bus/16/effect/2/enabled = true

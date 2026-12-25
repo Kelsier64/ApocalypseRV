@@ -84,8 +84,9 @@ func run() -> void:
 	await release_fixture(world)
 	await check_straight_line_driving()
 	await check_crosswind()
+	await check_tire_blowout()
 	for failure in failures: push_error(failure)
-	if failures.is_empty(): print("PASS: tire grip, handling, rollover, acceleration, tire audio and crosswind")
+	if failures.is_empty(): print("PASS: tire grip, handling, rollover, acceleration, tire audio, crosswind and tire blowouts")
 	quit(1 if not failures.is_empty() else 0)
 
 func check_straight_line_driving() -> void:
@@ -206,6 +207,127 @@ func check_crosswind() -> void:
 			if not vehicle.wind_load.force.is_zero_approx(): break
 		check(not vehicle.wind_load.force.is_zero_approx() and vehicle.wind_load.shake == 0.0, "First active wind sample applies force without a stale shake impulse")
 		await release_fixture(world)
+
+class Blowout:
+	var slot := -1
+	var speed := 0.0
+	var driver := ""
+	var rv: Chassis
+	var start: Transform3D
+	var yaw_early := 0.0
+	var yaw := 0.0
+	var peak_yaw := 0.0
+	var peak_slide := 0.0
+	var drift_early := 0.0
+	var lowest_up := 1.0
+
+	func _init(tire: int, at: float, how := "hold") -> void:
+		slot = tire
+		speed = at
+		driver = how
+
+	## Positive yaw and drift are toward the burst side (the right for healthy tyres).
+	func sample(early: bool) -> void:
+		var side := signf(rv.WHEEL_SLOTS[maxi(slot, 0)].position.x)
+		var forward := (-rv.global_basis.z).slide(Vector3.UP).normalized()
+		var travel := rv.linear_velocity.slide(Vector3.UP)
+		yaw = -side * (-start.basis.z).signed_angle_to(forward, Vector3.UP)
+		peak_yaw = maxf(peak_yaw, absf(yaw))
+		if travel.length() > 3.0: peak_slide = maxf(peak_slide, forward.angle_to(travel))
+		lowest_up = minf(lowest_up, rv.global_basis.y.y)
+		if early:
+			yaw_early = yaw
+			drift_early = side * (rv.global_position - start.origin).dot(start.basis.x)
+
+	## A driver who needs a moment to react, then steers back to the old heading.
+	func drive(seconds: float) -> void:
+		var controls := {"throttle": 0.4}
+		if driver != "hold" and seconds > 0.45:
+			var side := signf(rv.WHEEL_SLOTS[slot].position.x)
+			var back := side * yaw * 3.0 - rv.angular_velocity.y * 1.2
+			controls = {"steering": clampf(back, -1.0, 1.0)}
+			if driver == "brake": controls["brake"] = 1.0
+		rv.control_override = controls
+
+## Every case drives its own lane of one flat lot, so they all see the same ground.
+func check_tire_blowout() -> void:
+	var world := Node3D.new()
+	root.add_child(world)
+	current_scene = world
+	var lot := (Fixture.ground(world).get_child(0) as CollisionShape3D).shape as BoxShape3D
+	lot.size = Vector3(4000.0, 1.0, 2000.0)
+	var town := PROFILE.blowout_min_speed * 0.95
+	var middle := (PROFILE.blowout_min_speed + PROFILE.blowout_full_speed) * 0.5
+	var fast := PROFILE.blowout_full_speed + 1.0
+	var healthy := Blowout.new(-1, fast)
+	var held: Array[Blowout] = []
+	for slot in 4: held.append(Blowout.new(slot, fast))
+	# The same flat without the burst: what a fast RV did before losing control.
+	var limps: Array[Blowout] = []
+	for slot in 4: limps.append(Blowout.new(slot, fast, "hold"))
+	var cases: Array[Blowout] = [healthy]
+	cases.append_array(held)
+	cases.append_array(limps)
+	var slower := {}
+	var eased := {}
+	var braked := {}
+	for slot in [1, 3]:
+		slower[slot] = [Blowout.new(slot, town), Blowout.new(slot, middle)]
+		eased[slot] = Blowout.new(slot, fast, "ease")
+		braked[slot] = Blowout.new(slot, fast, "brake")
+		cases.append_array(slower[slot])
+		cases.append(eased[slot])
+		cases.append(braked[slot])
+	for i in cases.size():
+		cases[i].rv = Fixture.vehicle(world, Vector3((i - cases.size() * 0.5) * 120.0, 1.4, 0.0))
+		cases[i].rv.allow_test_controls = true
+	var hz := Engine.physics_ticks_per_second
+	for frame in 2 * hz: await physics_frame
+	for case in cases:
+		var rv := case.rv
+		rv.set_handbrake(false)
+		rv.set_gear(2 if case.speed < 14.0 else (3 if case.speed < 24.0 else 4))
+		rv.set_engine_running(true)
+		rv.linear_velocity = -rv.global_basis.z * case.speed
+		for i in 4: rv.drivetrain.spin[i] = case.speed / rv.WHEEL_RADIUS
+		rv.control_override = {"throttle": 0.4}
+	for frame in hz: await physics_frame
+	for case in cases:
+		case.start = case.rv.global_transform
+		if case.slot < 0: continue
+		check(case.rv.puncture_wheel(case.slot), "A moving tyre bursts")
+		if case in limps: case.rv.drivetrain.blowout.strength[case.slot] = 0.0
+	check(is_zero_approx(slower[1][0].rv.drivetrain.blowout.strength[1]) and slower[1][1].rv.drivetrain.blowout.strength[1] > 0.0,
+		"A burst below town speed leaves only the limp of a flat tyre")
+	for frame in 4 * hz:
+		for case in cases: case.drive(float(frame) / hz)
+		await physics_frame
+		for case in cases: case.sample(frame <= 2 * hz)
+	for case in cases:
+		print("BLOWOUT slot=%d %s v=%.0f yaw 2s=%.1f peak=%.1f end=%.1f slide=%.1f drift 2s=%.2f up=%.3f" % [case.slot, case.driver, case.speed,
+			rad_to_deg(case.yaw_early), rad_to_deg(case.peak_yaw), rad_to_deg(case.yaw), rad_to_deg(case.peak_slide), case.drift_early, case.lowest_up])
+		check(case.rv.rollover_state() == Chassis.Rollover.UPRIGHT and case.lowest_up > 0.9, "A burst does not flip the RV on flat ground (slot %d, %s)" % [case.slot, case.driver])
+	var quiet := healthy.rv.drivetrain.blowout
+	check(healthy.peak_yaw < 0.02 and absf(healthy.drift_early) < 0.1, "Healthy tyres keep a straight line")
+	check(is_zero_approx(quiet.steering_pull(healthy.rv)) and quiet.grip(PROFILE, 3) == 1.0 and is_zero_approx(quiet.drag(healthy.rv, 3)), "Healthy tyres get no blowout forces")
+	for slot in 4:
+		check(held[slot].yaw_early > 0.0 and held[slot].drift_early > 0.0, "A burst pulls toward its own side (slot %d)" % slot)
+		check(held[slot].yaw_early > limps[slot].yaw_early * 1.2, "A burst at speed is more violent than driving on a flat (slot %d)" % slot)
+	for side in 2:
+		check(held[side + 2].peak_slide > held[side].peak_slide * 3.0 and held[side + 2].peak_slide > limps[side + 2].peak_slide * 3.0, "A rear burst lets the tail step out")
+	for slot in [1, 3]:
+		check(slower[slot][0].yaw_early < slower[slot][1].yaw_early and slower[slot][1].yaw_early < held[slot].yaw_early, "Loss of control grows with speed (slot %d)" % slot)
+		check(eased[slot].peak_yaw < held[slot].peak_yaw * 0.5 and absf(eased[slot].yaw) < eased[slot].peak_yaw and absf(eased[slot].rv.angular_velocity.y) < 0.1,
+			"Countersteering off the throttle brings the RV back (slot %d)" % slot)
+		check(braked[slot].peak_yaw > eased[slot].peak_yaw * 1.2, "Hard braking makes a burst worse than easing off (slot %d)" % slot)
+	var repaired := held[3].rv
+	repaired.drivetrain.blowout.strength[3] = 1.0
+	repaired.wheel_health[3] = repaired.WHEEL_MAX_HEALTH
+	healthy.rv.wheel_health[0] = 0.0001
+	for frame in 2: await physics_frame
+	check(is_zero_approx(repaired.drivetrain.blowout.strength[3]), "Repairing the tyre ends the burst")
+	check(healthy.rv.wheel_health[0] == 0.0 and healthy.rv.drivetrain.blowout.strength[0] > 0.0, "A tyre worn through at speed bursts too")
+	await release_fixture(world)
 
 func release_fixture(world: Node3D) -> void:
 	world.process_mode = Node.PROCESS_MODE_DISABLED
