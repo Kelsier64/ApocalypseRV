@@ -115,11 +115,11 @@
 - **現在就能刪：** 亂數編造的「前方道路暢通／封閉」，等公路事件能提供真實路況再加回來。避難所狀態。
 - **等第 2 階段一起移走：** 兩句 `survival rules`。先刪會讓遊戲裡沒有任何地方念守則。
 
-只剩三句會太常重複。補位草稿都能用現有單字拼出，用詞待使用者確認：
+只剩三句會太常重複，所以補上這些，用詞已定案，都能用現有單字拼出：
 
 - 命令：`all units . maintain vehicle . replacement vehicle not provided .`、`all units . recover materials along assigned route .`
 - 紀錄：`unit {unit} . delivery received . commendation {digit} .`、`unit {unit} . status lost . replacement assigned .`
-- 上一任：`unit kilo four six . status lost . vehicle assigned to unit kilo four seven .`，編號取自 `DispatchNetwork.unit`。
+- 上一任：`unit kilo four six . status lost . vehicle assigned to unit kilo four seven .`，編號取自 `DispatchNetwork.unit`。不進抽選，每局離開開局避難所後的第一次例行廣播播這句，之後不再播。
 - 黑色幽默，四句最多一句：`all units . resupply arrival in zero days .`、`mission progress nominal . days active nine nine nine nine .`
 
 ## 測試與文件
