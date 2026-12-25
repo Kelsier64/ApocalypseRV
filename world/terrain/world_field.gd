@@ -14,10 +14,14 @@ var detail := FastNoiseLite.new()
 var clusters := FastNoiseLite.new()
 var forest_cache: Dictionary = {}
 var destroyed_trees: Dictionary = {}
+## Tile -> cell -> direction of tall grass an RV laid flat. Kept for this world
+## only: checkpoints do not carry it, and loaded RVs press their own ground.
+var pressed_grass: Dictionary[Vector2i, Dictionary] = {}
 var regions: RegionPlanner
 var environment: EnvironmentField
 var biomes: BiomeMap
 var stands: ForestStands
+var grass: GrassStands
 var locations: SitePlanner
 var lakes := RegionalLakes.new()
 var tiles := ChunkLayout.new()
@@ -41,6 +45,7 @@ func _init(value: int = 42, settings: WorldProfile = null) -> void:
 	environment = EnvironmentField.new(regions)
 	biomes = BiomeMap.new(regions)
 	stands = ForestStands.new(self)
+	grass = GrassStands.new(regions)
 	var noises := [macro, medium, detail, clusters, drainage, discharge, faults]
 	var scales := [0.00088, 0.0038, 0.034, 0.019, 0.00052, 0.00078, 0.0019]
 	for index in noises.size():

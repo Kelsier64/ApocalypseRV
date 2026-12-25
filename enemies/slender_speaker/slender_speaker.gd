@@ -868,6 +868,7 @@ func encounter_debug_text() -> String:
 func can_see_player(player: Node3D) -> bool:
 	if not is_instance_valid(player) or not WorldEntities.same_world(self, player) or player.get("is_player_dead") == true: return false
 	if is_instance_valid(quarry) and player == quarry: return true
+	if TallGrass.conceals(player): return false
 	# Visible head/shoulders count even when a console hides the chest.
 	# Each posed point still needs the actual speaker cone and an unobstructed ray.
 	for proxy in _seated_contact_proxies(player):

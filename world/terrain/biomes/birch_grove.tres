@@ -25,6 +25,7 @@ clearings = 0.72
 understory = 0.32
 pond_chance = 0.72
 fields = PackedStringArray("ruin", "log_landing")
+tall_grass_stands = 0.55
 scatter = {
 &"boulder": 0.14,
 &"fern": 0.72,

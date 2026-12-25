@@ -121,6 +121,7 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	await ForestScenery.build_trees(self, world.trees(key, grid), gradual)
 	await ForestScenery.build_brush(self, planned.brush, gradual)
 	await ScatterScenery.build_placements(self, planned.scatter, gradual)
+	await TallGrass.build(self, planned.grass, gradual)
 	if gradual: await _pause()
 	await _build_navigation(gradual)
 	_stabilize_support_names(self)
@@ -162,6 +163,7 @@ static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 	var brush: Array[Transform3D] = []
 	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid, brush)
 	result.brush = brush
+	result.grass = world.grass.plan(world, cell, result.grid)
 	result.aprons = []
 	for site in owned:
 		if site.plan.definition.exterior != PoiDefinition.Exterior.RELAY: continue
