@@ -31,7 +31,8 @@ const BODIES := 3 ## Reprints the RV can pay for at the start.
 const BATTERY := "res://props/battery.tscn"
 const SUPPLY := "res://props/repair/duct_tape.tscn"
 ## All of it lies in one bunker room. The second roll may go to a repair on the way.
-const KEY_LOOT: Array[String] = ["res://props/scavenge_loot/military_radio_pack.tscn", "res://props/scavenge_loot/corroded_car_battery.tscn", SUPPLY, SUPPLY]
+const KEY_LOOT: Array[String] = ["res://props/scavenge_loot/field_telephone.tscn", "res://props/scavenge_loot/corroded_car_battery.tscn", SUPPLY, SUPPLY]
+const TELEPHONE_SHORT := 2 ## Electronic scrap the battery needs beyond the least a telephone gives.
 const TORCH := "res://props/flashlight.tscn"
 const LOOT_WALK := 26.0 ## Metres of corridor from the bunker door to the key loot.
 const RAKER_DELAY := 1.2
@@ -317,6 +318,7 @@ func _stock() -> void:
 	var body: Dictionary = RecipeCatalog.find("printed_player").costs
 	for item: String in body: stock[item] = body[item] * BODIES
 	stock[ItemNames.METAL_PARTS] = stock.get(ItemNames.METAL_PARTS, 0) + RecipeCatalog.find("battery").costs[ItemNames.METAL_PARTS]
+	stock[ItemNames.ELECTRONIC_SCRAP] = stock.get(ItemNames.ELECTRONIC_SCRAP, 0) + TELEPHONE_SHORT
 	if not rv.deposit_materials(stock): push_error("FAIL: the RV cannot hold the starting materials")
 	rv.add_fuel(rv.max_fuel)
 	rv.current_power = rv.max_power
@@ -843,7 +845,7 @@ func _walk() -> void:
 		var recycler: Node = rv.get_node("Scrapper")
 		print("DISPATCH_DEMO carried ", player.inventory.items.map(func(item: Dictionary) -> String: return item.item_name if item.has("item_name") else str(item)), " recycler=", recycler)
 		# What the recycler yields at the least, without the wait.
-		rv.deposit_materials({ItemNames.CHEMICALS: 2, ItemNames.ELECTRONIC_SCRAP: 4})
+		rv.deposit_materials({ItemNames.CHEMICALS: 2, ItemNames.ELECTRONIC_SCRAP: 2})
 		var bed: CraftingStation = rv.get_node("CraftingStation")
 		var made := [false]
 		bed.job_delivered.connect(func(_id: String, _item: Item) -> void: made[0] = true)
