@@ -51,6 +51,8 @@ var ragdoll: Node
 var impact_stagger_remaining := 0.0
 var bunker_behavior: BunkerBehavior
 var alert_remaining := 0.0
+## Pace on foot after a player. A staged chase may change it.
+var pursuit_speed := FOOT_PURSUIT_SPEED
 var path_follow := preload("res://enemies/raker_path_follow.gd").new()
 var stall_window_remaining := 0.0
 
@@ -102,8 +104,7 @@ func _physics_process(delta: float) -> void:
 	var was_wandering := ai_state == State.WANDER
 	super._physics_process(delta)
 	if was_wandering and ai_state == State.CHASE and is_foot_pursuit(_get_current_combat_target_node()):
-		alert_remaining = ALERT_SECONDS
-		alert_started.emit()
+		stand_off()
 	elif ai_state != State.CHASE:
 		alert_remaining = 0.0
 	if bunker_behavior != null and ai_state != State.WANDER:
@@ -114,6 +115,11 @@ func _physics_process(delta: float) -> void:
 		vehicle_sprint_speed = 0.0
 	# All visible sway belongs to the authored bones.
 	_body_mesh.rotation = Vector3.ZERO
+
+## Stops, coils and stares at the player it is chasing, then charges.
+func stand_off() -> void:
+	alert_remaining = ALERT_SECONDS
+	alert_started.emit()
 
 func _process_wander(delta: float) -> bool:
 	steering_delta = delta
@@ -179,8 +185,8 @@ func _chase_speed(victim: Node3D, destination: Vector3) -> float:
 	var retreat_speed := maxf(0.0, victim.velocity.dot(offset.normalized()))
 	var closing_speed := maxf(CLOSING_SPEED, sqrt(2.0 * PURSUIT_ACCELERATION * remaining))
 	var approach_speed := retreat_speed + closing_speed
-	if approach_speed >= FOOT_PURSUIT_SPEED or not _has_attack_line_of_sight_to_target(victim):
-		return FOOT_PURSUIT_SPEED
+	if approach_speed >= pursuit_speed or not _has_attack_line_of_sight_to_target(victim):
+		return pursuit_speed
 	return approach_speed
 
 func _get_navigation_direction(destination: Vector3) -> Vector3:
