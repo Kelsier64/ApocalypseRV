@@ -26,6 +26,7 @@
 | 棚屋、檢查哨、貨運點重做 | 九種格局從路上看不看得出是什麼地方；進屋、上貨櫃坡道、上瞭望台、鑽進翻覆的貨櫃會不會卡；物資找得到但不會太顯眼；拖車倒進去好不好停。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=roadside_shed_0` 等參數指定格局 |
 | HUD 連線狀態 | 開車離開開局避難所約 1.5 公里，左上角從 LINK OK 變成琥珀色的 NO CARRIER，往回開約 25 公尺後恢復，在邊緣來回不閃爍；進出涵蓋範圍內外的建築時狀態不變。不想開遠路時用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 的 Signal 滑桿 |
 | 中繼站的五種外觀 | 開車抵達時一眼分不分得出是哪一種、像不像同一個網路蓋的；房車在雙塔之間和懸空的大樓底下掉頭會不會卡；站代號加了深色底後在陰影裡夠不夠清楚；抬頭看懸挑底面、走到筒倉的出料口和檢修門旁邊，細節夠不夠、會不會卡。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F5 依序換家族 |
+| 廢棄中繼站的大型損毀 | 開車抵達時看不看得出這站廢棄；輕度的（只缺一角）會不會太不明顯；瓦礫堆踩上去、開車擦過去會不會怪；晚上和陰影裡的破口像不像大樓的一部分。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F11 切換損毀、F5 換下一種 |
 | 中繼站一樓的擺設與動靜 | 大廳像不像倉促的收容所、各功能房夠不夠滿；搬大件和被黑影追時走道會不會卡；漏水聲與閃燈的頻率。用 [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn)，F6 換種子 |
 | 地堡入口 | 開車經過時認不認得出是地堡、夜裡靠門燈找不找得到；走進通道、搬大件出來會不會卡到落石、油桶或矮柱；爬上土丘和從牆頂跳下來順不順；不同地點看不看得出差別。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=bunker`，加 `--index=1` 等換一座 |
 | 地堡樓梯 | 三種格局上下樓、搬大件轉彎、上樓與下樓時被 Raker 追；欄杆會不會卡人或翻得過去；梯底的雜物會不會礙事，不同種子看不看得出差別。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Stairs` 場景，Esc → Playground 換種子；Raker 要在 `Full bunker` 遇到 |

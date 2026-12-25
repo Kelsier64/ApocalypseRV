@@ -27,6 +27,7 @@ static func _sand(field: WorldField, plan: SitePlan) -> bool:
 static func _station(field: WorldField, plan: SitePlan, abandoned: bool, sand: bool, check: Callable) -> void:
 	var label := ("abandoned" if abandoned else "online") + (" on sand" if sand else "")
 	var grounds := field.grounds(plan)
+	check.call(grounds.plan.ruin.is_empty() != abandoned, "Exactly the stations that start abandoned are ruins: " + label)
 	var court := field.surface(grounds.world(grounds.court).x, grounds.world(grounds.court).y)
 	check.call(court.reserved and not court.get("overgrown", false), "The court stays closed to plants: " + label)
 	var sides := {}

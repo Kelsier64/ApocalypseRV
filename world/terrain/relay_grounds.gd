@@ -29,9 +29,10 @@ var _walls: Array[Rect2] = []
 var _rounds: Array[Vector3] = [] ## Round and polygonal bodies as (x, y, radius).
 var _overhead: Array[Rect2] = [] ## Decks and heads that trees must not grow into.
 
-func _init(data: SitePlan) -> void:
+## A station that starts the run abandoned is a ruin, with heaps against its walls.
+func _init(data: SitePlan, abandoned := false) -> void:
 	site = data
-	plan = MegashelterPlan.generate(site.spawn_data().seed)
+	plan = MegashelterPlan.generate(site.spawn_data().seed, null, -1, abandoned)
 	door = Vector2(plan.access_point.x, float(plan.depth) * 0.5)
 	court = door + Vector2(0, COURT + 4.0)
 	_walls.assign(plan.footprint)
