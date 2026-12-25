@@ -3,7 +3,7 @@ extends "res://world/world_base.gd"
 ## the bunker below, craft a battery, drive to a dead station under the strike, light it, send the
 ## supply it asks for or leave without, and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
-## the remains, a Barrel Man, a flooded room, everything the player needs and the Raker that waits
+## the remains, a flooded room, everything the player needs and the Raker that waits
 ## outside the loot room once they take any of it, the fallen trees, the deadline and the giant.
 const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
 const OpenSites := preload("res://tests/support/open_sites.gd")
@@ -38,7 +38,7 @@ const KEY_LOOT: Array[String] = ["res://props/scavenge_loot/field_telephone.tscn
 const TELEPHONE_SHORT := 2 ## Electronic scrap the battery needs beyond the least a telephone gives.
 const TORCH := "res://props/flashlight.tscn"
 ## The seed's bunker has one way from the door to the loot, through these in this order.
-const BARREL_ROOM := "r003" ## Holds the remains too.
+const REMAINS_ROOM := "r003"
 const FLOOD_ROOM := "r004"
 ## In the flooded room's own space: a corner well off the straight run between the two doors, which a chased
 ## player cuts across. The placement rules only keep pits off the square lanes from door to centre.
@@ -458,15 +458,15 @@ func _bind_bunker(inside: PoiInterior) -> void:
 	if raker != null: _hunt() if _hunting else _hold()
 
 
-## Remains and a Barrel Man on the way in, the key loot behind the flooded room.
+## Remains on the way in, the key loot behind the flooded room. The seed's own Barrel Men stay where they are, off that
+## way, for a player who looks around.
 func _stage_bunker(inside: PoiInterior) -> void:
 	_bunker = inside
 	for actor in inside.entities.get_children():
 		if actor is BlackApparition or (actor is Monster and not actor is BarrelMan): actor.queue_free()
 	await get_tree().physics_frame
 	var placement := _placement(inside)
-	_lay_remains(inside, placement, _room(inside, BARREL_ROOM))
-	_move_barrel(inside, placement)
+	_lay_remains(inside, placement, _room(inside, REMAINS_ROOM))
 	if not _place_loot(inside, placement, _room(inside, LOOT_ROOM)): push_error("FAIL: the key loot does not fit")
 	print("DISPATCH_DEMO_BUNKER barrel men=%s pit=%s" % [_barrels(inside).map(func(actor: BarrelMan) -> String: return _room_at(inside, actor.global_position)), inside.floods[0].pit])
 
@@ -491,28 +491,6 @@ func _room_at(inside: PoiInterior, point: Vector3) -> String:
 
 func _barrels(inside: PoiInterior) -> Array:
 	return inside.entities.get_children().filter(func(node: Node) -> bool: return node is BarrelMan and not node.is_queued_for_deletion())
-
-
-## The seed's own Barrel Men stand off the way to the loot. The nearest one moves onto it.
-func _move_barrel(inside: PoiInterior, placement: Placement) -> void:
-	var index := _room(inside, BARREL_ROOM)
-	var barrels := _barrels(inside)
-	if barrels.is_empty():
-		push_error("FAIL: the seed has no Barrel Man")
-		return
-	var goal := inside.rooms[index].global_position
-	barrels.sort_custom(func(a: BarrelMan, b: BarrelMan) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
-	var actor: BarrelMan = barrels[0]
-	var shape: CollisionShape3D = actor.body_collision_shape
-	var bounds: AABB = shape.transform * shape.shape.get_debug_mesh().get_aabb()
-	var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, false)
-	if pose == null:
-		push_error("FAIL: the Barrel Man does not fit")
-		return
-	placement.reserve(pose, bounds)
-	actor.global_transform = pose
-	actor.velocity = Vector3.ZERO
-	actor.reset_physics_interpolation()
 
 
 func _lay_remains(inside: PoiInterior, placement: Placement, index: int) -> void:
@@ -853,7 +831,7 @@ func _walk() -> void:
 		await _expect(func() -> bool: return loot.size() == KEY_LOOT.size(), "the bunker is staged")
 		var pit := _check_bunker()
 		var barrels := _barrels(manager.interior)
-		var trap: BarrelMan = barrels.filter(func(actor: BarrelMan) -> bool: return _room_at(manager.interior, actor.global_position) == BARREL_ROOM)[0]
+		var trap: BarrelMan = barrels[0]
 		await get_tree().create_timer(2.0).timeout
 		player._toggle_flashlight()
 		print("DISPATCH_DEMO %s: the Barrel Man waits in disguise" % ("ok" if trap.phase == BarrelMan.Phase.DISGUISED else "FAIL"))
@@ -987,7 +965,8 @@ func _check_bunker() -> Rect2:
 			var id := _room_at(inside, point)
 			if not id.is_empty() and id not in passed: passed.append(id)
 			dry = dry and not flood.over_pit(flood.to_local(point), 0.25)
-	print("DISPATCH_DEMO %s: the way to the loot passes the Barrel Man's room, then the flood (%s)" % ["ok" if passed.back() == LOOT_ROOM and passed.has(BARREL_ROOM) and passed.find(BARREL_ROOM) < passed.find(FLOOD_ROOM) else "FAIL", passed])
+	print("DISPATCH_DEMO %s: the way to the loot passes the remains, then the flood (%s)" % ["ok" if passed.back() == LOOT_ROOM and passed.has(REMAINS_ROOM) and passed.find(REMAINS_ROOM) < passed.find(FLOOD_ROOM) else "FAIL", passed])
+	print("DISPATCH_DEMO %s: no Barrel Man in a room on that way" % ("ok" if _barrels(inside).all(func(actor: BarrelMan) -> bool: return _room_at(inside, actor.global_position) not in passed) else "FAIL"))
 	print("DISPATCH_DEMO %s: one flooded room, with a pit off that way" % ("ok" if inside.floods.size() == 1 and flood.pit.has_area() and dry else "FAIL"))
 	print("DISPATCH_DEMO %s: no Raker before the loot is taken" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Raker) else "FAIL"))
 	return flood.pit
