@@ -1,7 +1,7 @@
 extends Node3D
 ## Side and cabin mirrors share the vehicle world; no extra simulation or audio listener.
 ## Each mirror hangs from one structure slot, vanishes with it, and renders only while
-## the player drives. Mirrors refresh round-robin, each at refresh_hz.
+## the player drives or can see its face. Mirrors refresh round-robin, each at refresh_hz.
 const MIRROR_LAYER := 1 << 19
 ## The cabin mirror never shows the complete player model.
 const INTERIOR_CULL_MASK := 0xFFFFF & ~MIRROR_LAYER & ~PlayerModelVisual.FULL_BODY_LAYER
@@ -18,6 +18,8 @@ const INTERIOR_FACE_WIDTH := 0.48
 @export var resolution := Vector2i(192, 256)
 @export var interior_resolution := Vector2i(480, 168)
 @export_range(1.0, 30.0) var refresh_hz := 15.0
+## Without a driver, a mirror farther than this from the camera keeps its last image.
+@export var view_range := 20.0
 var mirrors: Array[Dictionary] = []
 var dirty := true
 var elapsed := 0.0
@@ -91,13 +93,25 @@ func _add_mirror(slot: String, rig: Node3D, surface: Node3D, face_size: Vector2,
 	mat.uv1_offset.x = 1.0
 	face.material_override = mat
 	surface.add_child(face)
-	mirrors.append({"slot": slot, "rig": rig, "viewport": viewport, "camera": camera, "panel": null, "face": face, "lens": lens})
+	mirrors.append({"slot": slot, "rig": rig, "viewport": viewport, "camera": camera, "panel": null, "face": face, "lens": lens, "live": false})
 
 ## RV-local mirror by slot ("left_0", "right_0", "front"); empty when absent.
 func mirror_for(slot: String) -> Dictionary:
 	for mirror in mirrors:
 		if mirror.slot == slot: return mirror
 	return {}
+
+## Whether the camera is in front of the mirror, in range, and has its face in view.
+func _is_seen(mirror: Dictionary, camera: Camera3D) -> bool:
+	if camera == null or camera.get_world_3d() != get_world_3d(): return false
+	var face: MeshInstance3D = mirror.face
+	var to_camera := camera.global_position - face.global_position
+	if to_camera.length() > view_range or to_camera.dot(face.global_basis.z) <= 0.0: return false
+	if camera.is_position_in_frustum(face.global_position): return true
+	var half: Vector2 = face.mesh.size * 0.5
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		if camera.is_position_in_frustum(face.to_global(Vector3(corner.x * half.x, corner.y * half.y, 0.0))): return true
+	return false
 
 func _process(delta: float) -> void:
 	if dirty:
@@ -107,8 +121,8 @@ func _process(delta: float) -> void:
 				if device.get("mount_slot") == mirror.slot:
 					mirror.panel = weakref(device)
 		dirty = false
-	var driver_camera := get_viewport().get_camera_3d()
-	var driving := render_enabled and rv.is_player_driving and driver_camera != null and rv.is_ancestor_of(driver_camera)
+	var view_camera := get_viewport().get_camera_3d()
+	var driving := rv.is_player_driving and view_camera != null and rv.is_ancestor_of(view_camera)
 	elapsed += delta
 	var refresh := elapsed >= 1.0 / (refresh_hz * mirrors.size())
 	if refresh: elapsed = 0.0
@@ -117,15 +131,18 @@ func _process(delta: float) -> void:
 		var panel: RVStructurePanel = mirror.panel.get_ref() if mirror.panel else null
 		var mounted := is_instance_valid(panel) and panel.can_operate() and panel.get_connected_rv() == rv
 		mirror.rig.visible = mounted
-		if not mounted or not driving:
+		if not mounted or not render_enabled or not (driving or _is_seen(mirror, view_camera)):
+			mirror.live = false
 			mirror.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			_register_night_view(mirror.viewport, false)
 			continue
 		if mirror.viewport.world_3d != get_world_3d(): mirror.viewport.world_3d = get_world_3d()
 		# SubViewport cameras do not inherit the RV transform; place them each frame.
 		mirror.camera.global_transform = rv.global_transform * mirror.lens
-		if refresh and i == next_mirror:
+		# A mirror coming into view draws at once: its target is black or out of date.
+		if not mirror.live or (refresh and i == next_mirror):
 			mirror.viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		mirror.live = true
 		_register_night_view(mirror.viewport, true)
 	if refresh: next_mirror = (next_mirror + 1) % mirrors.size()
 

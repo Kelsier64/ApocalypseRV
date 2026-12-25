@@ -262,7 +262,7 @@ func _run() -> void:
 	quit(0 if failures.is_empty() else 1)
 
 ## The digital cabin mirror hangs from the front wall, faces the driver, views rearward,
-## never sees the complete player model and renders only while the player drives.
+## never sees the complete player model and renders only while driven or looked at.
 func _exercise_field_repairs(panel: RVStructurePanel, ray: RayCast3D) -> void:
 	var repair: RepairOperation = ray.repair
 	var sfx := root.get_node("Sfx")
@@ -385,9 +385,28 @@ func _exercise_interior_mirror(slots: RVStructureSlots) -> void:
 	var rear_doors: Vector3 = RVStructureSlots.slot_info("rear").pose.origin
 	var rear_half_depth: float = RVStructureSlots.slot_info("rear").size.z * 0.5
 	check(lens.origin.z > rear_doors.z + rear_half_depth and lens.basis.z.dot(Vector3.BACK) < -0.95, "Digital cabin mirror looks rearward from outside the rear doors, past the cabin")
-	await process_frame
 	var rig: Node3D = mirror.rig
-	check(rig.visible and viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Mounted cabin mirror stays idle while nobody drives")
+	var view: Camera3D = player.get_node("Camera3D")
+	var player_position := player.global_position
+	view.current = true
+	aim(face.global_position, normal)
+	view.look_at(view.global_position + normal)
+	await process_frame
+	await process_frame
+	check(rig.visible and viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Mounted cabin mirror stays idle while nobody drives or sees it")
+	aim(face.global_position, normal)
+	await process_frame
+	await process_frame
+	check(not rv.is_player_driving and mirror.live and viewport.render_target_update_mode == SubViewport.UPDATE_ONCE, "A mirror shows its view to a player who has not driven yet")
+	aim(face.global_position, normal * (mirrors.view_range + 1.0))
+	await process_frame
+	await process_frame
+	check(not mirror.live and viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED, "A mirror out of range stops rendering")
+	aim(face.global_position, -normal)
+	await process_frame
+	await process_frame
+	check(not mirror.live, "A mirror seen from behind does not render")
+	player.global_position = player_position
 	seat_camera.current = true
 	rv.set_driving_state(true, player)
 	var scheduled := false
