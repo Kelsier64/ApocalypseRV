@@ -14,11 +14,14 @@ const MIN_CROSS := 0.12
 const FIX_RADIUS := 100.0
 const FINAL_RADIUS := 20.0
 const OVERLOAD := 1.35
+const NEAR_STATION := 300.0 ## A relay station this close is heard without a lock or an aimed sector.
 const Chart := preload("res://core/survey_chart.gd")
 var azimuth := 225.0
 var width := 60.0
 var gain := 50.0
 var frequency := 10450
+## The signal the speaker stays on once heard, whatever the sector does.
+var followed := ""
 var _log := {}
 var _log_count := 0
 var chart := Chart.new()
@@ -116,6 +119,8 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 	var hint := "SEARCH"
 	var target := ""
 	var ray := {}
+	var near := ""
+	var still_followed := false
 	for source in sources:
 		var offset: Vector2 = source.point - origin
 		var distance := offset.length()
@@ -125,6 +130,10 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 		if source.has("site") and source.site.distance_to(origin) <= 0.0:
 			fixes[id] = {"point": source.point, "radius": 0.0, "stamp": stamp, "visited": true}
 			_regions.erase(id)
+		# Listening goes by range and tuning alone.
+		if absi(int(source.frequency) - frequency) <= LOCK_TOLERANCE:
+			if id == followed: still_followed = true
+			if source.has("relay") and distance <= NEAR_STATION: near = id
 		var angle := Vector2.UP.angle_to(offset)
 		var error := absf(angle_difference(deg_to_rad(azimuth), angle))
 		if error > half: continue
@@ -159,6 +168,8 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 	elif matches > 0:
 		hint = "Narrow sector" if matches > 1 else "Reduce gain"
 		quality *= 0.45
+	# A signal already being heard wins over another on its frequency.
+	if not still_followed: followed = near if not near.is_empty() else (heard if locked else "")
 	var regions := []
 	for id in _regions:
 		if fixes.has(id): continue
@@ -167,7 +178,7 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 		regions.append({"area": region.area.duplicate(), "count": region.stations.size(), "radius": region.radius})
 	var frame := {"origin": origin, "heading": heading, "stamp": stamp, "azimuth": azimuth,
 		"width": width, "gain": gain, "frequency": frequency, "rays": rays, "spectrum": spectrum,
-		"locked": locked, "quality": quality, "level": minf(1.0, level + 0.025), "tone": tone, "heard": heard,
+		"locked": locked, "quality": quality, "level": minf(1.0, level + 0.025), "tone": tone, "heard": heard, "followed": followed,
 		"entries": _entries(), "log_count": _log_count,
 		"hint": hint, "can_log": not _candidate.is_empty(), "regions": regions,
 		"fixes": fixes.values().duplicate(true)}

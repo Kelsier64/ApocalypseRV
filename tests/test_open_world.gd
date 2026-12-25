@@ -342,7 +342,26 @@ func _survey_bearings() -> void:
 	check(frame.locked and frame.heard == beacon.id, "A station on the air is heard past the ordinary range")
 	check(survey.log_bearing() and Geometry2D.is_point_in_polygon(beacon.point, survey._regions[beacon.id].area), "Its logged bearing reaches out to the station")
 	survey.azimuth += 180
-	check(survey.sample([beacon], Vector2.ZERO, 0, "away").heard.is_empty(), "An antenna turned away hears nothing")
+	var away := survey.sample([beacon], Vector2.ZERO, 0, "away")
+	check(away.heard.is_empty() and away.followed == beacon.id and not away.can_log and not survey.log_bearing(),
+		"An antenna turned away keeps listening to the locked signal without logging it")
+	var rival := beacon.duplicate()
+	rival.id = "rival"
+	rival.point = -beacon.point
+	frame = survey.sample([rival, beacon], Vector2.ZERO, 0, "rival")
+	check(frame.heard == rival.id and frame.followed == beacon.id, "Another signal on the frequency does not take over")
+	var beyond: Vector2 = beacon.point * (1.0 + 2.0 * SignalSurvey.BROADCAST_RANGE / beacon.point.length())
+	check(survey.sample([beacon], beyond, 0, "gone").followed.is_empty(), "Leaving its range drops the signal")
+	check(survey.sample([beacon], Vector2.ZERO, 0, "back").followed.is_empty(), "A dropped signal needs another lock")
+	var close: Vector2 = beacon.point - Vector2(0, SignalSurvey.NEAR_STATION * 0.5).rotated(PI * 0.5)
+	beacon.relay = true
+	survey.gain = 100.0
+	frame = survey.sample([beacon], close, 0, "near")
+	check(frame.followed == beacon.id and not frame.can_log, "A nearby relay is heard without a lock or an aimed sector, even at full gain")
+	survey.frequency += SignalSurvey.COARSE
+	check(survey.sample([beacon], close, 0, "retuned").followed.is_empty(), "Retuning drops the signal")
+	survey.frequency -= SignalSurvey.COARSE
+	beacon.erase("relay")
 	survey.azimuth -= 180
 	survey.gain = SignalSurvey.new().gain
 	frame = survey.sample([strong], Vector2.ZERO, 0, "clear")
@@ -968,6 +987,13 @@ func _station_radio(tablet: SurveyTablet) -> void:
 	check(not monitor.voice.playing and not monitor.playing() and not monitor.tone.playing, "The station stops while the supervisor speaks")
 	monitor.tune(frame, network, false, true)
 	check(monitor.voice.playing and monitor.voice.get_playback_position() < 0.1, "The station starts over after the supervisor")
+	frame.followed = online
+	frame.heard = ""
+	frame.quality = 0.0
+	monitor.tune(frame, network, false, true)
+	check(monitor.voice.playing and is_equal_approx(monitor.voice.volume_db, clear), "A followed station stays clear with the sector turned away")
+	frame.followed = ""
+	frame.quality = 1.0
 	frame.heard = dead
 	monitor.tune(frame, network, false, true)
 	check(not monitor.voice.playing and monitor.tone.playing, "A dead station has only its beacon tone")

@@ -174,6 +174,7 @@ func _exit_tree() -> void:
 func _on_service_stopped() -> void:
 	_cancel_scan()
 	powered = false
+	survey.followed = ""
 	frame = {}
 	_remaining = 0.0
 

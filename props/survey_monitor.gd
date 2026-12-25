@@ -42,8 +42,10 @@ func tune(frame: Dictionary, network: DispatchNetwork, supervisor_speaking: bool
 		silence()
 		held = true
 		return
-	var heard: String = frame.heard
-	station = heard if network != null and not heard.is_empty() and network.broadcasting(heard) else ""
+	# A followed signal keeps the speaker; without one, a station fades in while it is tuned.
+	var followed: String = frame.get("followed", "")
+	var source: String = frame.heard if followed.is_empty() else followed
+	station = source if network != null and not source.is_empty() and network.broadcasting(source) else ""
 	if station.is_empty(): _stop_voice()
 	else: _load(SupervisorVoice.station_report(network, station))
 	if not operated:
@@ -70,13 +72,13 @@ func silence() -> void:
 
 
 func _mix(frame: Dictionary) -> void:
-	var quality: float = frame.quality
+	_frame = frame
+	var quality := _reception()
 	var words := smoothstep(AUDIBLE.x, AUDIBLE.y, quality) if not station.is_empty() else 0.0
 	tone.pitch_scale = ((554.0 if frame.tone else 370.0) + (1.0 - quality) * 230.0) / 400.0
 	var tuning := [frame.get("frequency"), frame.get("azimuth"), frame.get("width"), frame.get("gain")]
 	if tuning != _tuning or not frame.locked: _steady = 0.0
 	_tuning = tuning
-	_frame = frame
 	_mix_tone()
 	_level(hiss, linear_to_db(0.002 if frame.locked and station.is_empty() else 0.08 * (1.0 - quality) + 0.01))
 	_level(voice, VOICE_DB + linear_to_db(maxf(0.00001, words)))
@@ -84,10 +86,15 @@ func _mix(frame: Dictionary) -> void:
 
 
 func _mix_tone() -> void:
-	var quality: float = _frame.quality
+	var quality := _reception()
 	var words := smoothstep(AUDIBLE.x, AUDIBLE.y, quality) if not station.is_empty() else 0.0
 	var held_back := 1.0 - smoothstep(TONE_HOLD, TONE_HOLD + TONE_FADE, _steady)
 	_level(tone, linear_to_db(maxf(0.00001, quality * 0.055 * (1.0 - words) * held_back)))
+
+
+# The sector may point elsewhere: a followed station stays clear.
+func _reception() -> float:
+	return 1.0 if not station.is_empty() and station == _frame.get("followed", "") else float(_frame.quality)
 
 
 func _stop_noise() -> void:

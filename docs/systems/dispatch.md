@@ -56,7 +56,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - Routine broadcasts open with the same network ident as the stations. So does the announcement of new demands, which still cuts in. Quota and strike alerts open with their own attention tone instead.
 - Routine broadcasts name only stations on the list and give the supervisor's record of them, which can be stale.
 - A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats the [network ident](../../assets/audio/dispatch_speaker/README.md), its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
-- The voice needs the antenna's sector on the station and exact tuning, and fades into static with reception quality. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
+- The voice starts with the antenna's sector on the station and fine tuning, and comes out of the static with reception quality. After a lock the receiver keeps the signal (`SignalSurvey.followed`): sound then depends on range and frequency only, until the RV leaves range, the frequency changes or the receiver loses power or stands by. A relay station within `SignalSurvey.NEAR_STATION` is followed on its frequency without a lock, whatever the sector or gain. A followed signal wins over another on the same frequency. Bearings, spectrum and waveform still follow the sector. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
 
 ### Relay coverage
 
