@@ -108,8 +108,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.is_action_pressed("drive_gear_reverse"): rv.set_gear(-1)
 			elif event.is_action_pressed("drive_gear_neutral"): rv.set_gear(0)
 			elif event.is_action_pressed("drive_gear_forward"): rv.set_gear(1)
-			elif event.is_action_pressed("drive_gear_up"): rv.set_gear(rv.gear + 1)
-			elif event.is_action_pressed("drive_gear_down"): rv.set_gear(maxi(1, rv.gear - 1))
+			elif event.is_action_pressed("drive_gear_up"): rv.shift_gear(1)
+			elif event.is_action_pressed("drive_gear_down"): rv.shift_gear(-1)
 	if event.is_action_pressed("interact"):
 		exit_seat()
 		get_viewport().set_input_as_handled()

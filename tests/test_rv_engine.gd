@@ -166,8 +166,32 @@ func check_direction_shifts(rv: Chassis) -> void:
 		check(not rv.set_gear(-direction) and rv.gear == direction, "Direct shift against motion is rejected")
 		check(rv.set_gear(0) and not rv.set_gear(-direction) and rv.gear == 0, "Neutral is available but cannot bypass the direction interlock")
 		check(rv.set_gear(direction), "RV can reselect a gear that matches its travel direction")
+		check(not rv.shift_gear(-direction) and rv.gear == direction, "Stepping against motion keeps the current gear")
 	rv.linear_velocity = Vector3.ZERO
 	rv.set_gear(previous_gear)
+
+## The seated driver's shift keys walk R-1-2-3-4 and skip neutral.
+func check_shift_keys(rv: Chassis, seat: Item) -> void:
+	var previous_gear := rv.gear
+	rv.linear_velocity = Vector3.ZERO
+	rv.set_gear(4)
+	for expected in [3, 2, 1, -1, -1]:
+		press_drive_key(seat, &"drive_gear_down")
+		check(rv.gear == expected, "Shifting down while stopped reaches gear %d" % expected)
+	for expected in [1, 2, 3, 4, 4]:
+		press_drive_key(seat, &"drive_gear_up")
+		check(rv.gear == expected, "Shifting up while stopped reaches gear %d" % expected)
+	for action: StringName in [&"drive_gear_down", &"drive_gear_up"]:
+		rv.set_gear(0)
+		press_drive_key(seat, action)
+		check(rv.gear == (1 if action == &"drive_gear_up" else -1), "Neutral shifts straight into a drive gear")
+	rv.set_gear(previous_gear)
+
+func press_drive_key(seat: Item, action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	seat._unhandled_input(event)
 
 func check_fuel_exhaustion(rv: Chassis) -> void:
 	var fuel_before := rv.current_fuel
@@ -389,6 +413,7 @@ func _run() -> void:
 	var seat: Item = rv.get_node("DriverSeat")
 	seat.interact_hold(player)
 	check(seat.current_driver == player, "Broken engine still permits driving controls and seat access")
+	check_shift_keys(rv, seat)
 	var inertia: Array[Vector3] = []
 	var acceleration := Vector3.BACK * 2.0
 	for rate in [60, 120]:

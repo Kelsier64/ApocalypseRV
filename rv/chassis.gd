@@ -11,6 +11,7 @@ const ENGINE_IDLE_RPM := 750.0
 const ENGINE_REDLINE_RPM := 4200.0
 const ENGINE_MAX_RPM := 4800.0
 const HANDBRAKE_SOUND: SoundEvent = preload("res://assets/audio/events/rv/handbrake.tres")
+const GEAR_GRIND_SOUND: SoundEvent = preload("res://assets/audio/events/rv/gear_grind.tres")
 const SWITCH_SOUND: SoundEvent = preload("res://assets/audio/events/rv/light_switch.tres")
 const INSTALL_SOUND: SoundEvent = preload("res://assets/audio/events/rv/install.tres")
 const PUNCTURE_SOUND: SoundEvent = preload("res://assets/audio/events/rv/puncture.tres")
@@ -848,10 +849,16 @@ func set_gear(next: int) -> bool:
 	next = clampi(next, -1, 4)
 	var forward_speed := -linear_velocity.dot(global_basis.z.normalized())
 	if (next < 0 and forward_speed > 0.5) or (next > 0 and forward_speed < -0.5):
+		if gear != next: feedback(GEAR_GRIND_SOUND, LEVER_POSITION)
 		return false
 	if gear != next: _cue("gear", LEVER_POSITION)
 	gear = next
 	return true
+
+## One step up (1) or down (-1) through R-1-2-3-4. Neutral is only selected directly.
+func shift_gear(step: int) -> bool:
+	var next := gear + step
+	return set_gear(next if next != 0 else step)
 
 func driver_controls_locked() -> bool:
 	for player in get_tree().get_nodes_in_group(Groups.PLAYER):

@@ -268,6 +268,16 @@ func _run() -> void:
 	audio.engine_speed = revved_speed
 	audio.play_cue("gear", Vector3(-0.1, 1, -4))
 	check(pool != null and _playing_any(pool, load(audio.GEAR_SHIFT).samples), "Changing gear plays a lever recording")
+	var gear_before := chassis.gear
+	var velocity_before := chassis.linear_velocity
+	chassis.linear_velocity = Vector3.ZERO
+	chassis.set_gear(1)
+	check(not _playing_any(pool, Chassis.GEAR_GRIND_SOUND.samples), "Accepted shifts do not grind")
+	chassis.linear_velocity = -chassis.global_basis.z * 2.0
+	check(not chassis.set_gear(-1) and _playing_any(pool, Chassis.GEAR_GRIND_SOUND.samples), "A shift refused while rolling grinds the gears")
+	chassis.linear_velocity = Vector3.ZERO
+	chassis.set_gear(gear_before)
+	chassis.linear_velocity = velocity_before
 	chassis.set_handbrake(not chassis.handbrake)
 	check(_playing_any(pool, Chassis.HANDBRAKE_SOUND.samples), "The parking brake plays its lever recording")
 	chassis.set_handbrake(not chassis.handbrake)

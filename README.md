@@ -75,7 +75,7 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Pistol | Craft the pistol and ammunition at a crafting station. Left-click fires one round, hold right-click to aim, and R reloads. A magazine holds 12 rounds. A box holds 24 rounds and occupies one slot |
 | Drive | W accelerates, A/D steer, S applies the progressive foot brake, Space toggles the parking brake, and E leaves the seat. Use 1–6 or the scroll wheel to switch held small items. Keep one hand on the wheel |
 | [Survey Tablet](docs/systems/items.md#survey-tablet) in the Open playground | Right-click the held tablet while parked with the handbrake set. Use ↑/↓ to select a setting and ←/→ to tune it. Press Esc or right-click to close |
-| Engine, headlights, gears | B starts or stops the engine and L toggles headlights. Z selects reverse, X neutral, C first, R shifts up, and T shifts down |
+| Engine, headlights, gears | B starts or stops the engine and L toggles headlights. R shifts up and T shifts down; when stopped, T goes from first to reverse and R goes back. Z selects reverse, X neutral, and C first directly |
 | Interior lighting | The tablet’s Overview page controls headlights, cabin lights and the engine bay lamp. The Equipment page switches individual devices. Hold F to remove or reinstall the interior light strips |
 | Bed | Stop the RV and press E beside the bed to lie down. Rest restores 10 SAN per game hour. Skip 1, 3, or 6 hours. Press E, Esc, or Get up to stand |
 | Battery | Hold a battery and tap E at the socket to swap it. Hold E to remove it |

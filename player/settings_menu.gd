@@ -280,7 +280,7 @@ func _build_help(page: VBoxContainer) -> void:
 		["Placement Adjustments", "Q/E to rotate 15°. Hold Shift for 5° steps. Arrow keys move 5 cm."],
 		["Held Items", "Use 1–6 or the mouse wheel to select and G to drop. Large items lock selection. Right-click to toggle a flashlight or open a portable terminal. Hold right-click to eat, treat wounds, or aim a pistol."],
 		["Driving", "W for throttle, A/D to steer, S for the foot brake, Space for the parking brake and E to exit. Driving controls are disabled while Settings is open."],
-		["Engine, Gears and Lights", "B toggles the engine and L toggles headlights. Z selects reverse, X neutral, C first gear, R shifts up and T shifts down."],
+		["Engine, Gears and Lights", "B toggles the engine and L toggles headlights. R shifts up and T shifts down. When stopped, T goes from first to reverse and R goes back. Z selects reverse, X neutral and C first gear directly."],
 		["Lights and Dashboard", "Use the tablet to control cabin, work and service lights, dashboard brightness and engine camera shake."],
 		["Battery and Engine", "Tap E while holding a part to swap it, or hold E to remove it. Stop, shut off the engine and set the parking brake before an engine swap."],
 		["Repairs", "Hold H for 3 seconds with an Engine Repair Kit. For equipment and wheel slots, stop, shut off the engine and hold H for 2 seconds. Costs 2 Metal Parts."],
