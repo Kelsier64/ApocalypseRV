@@ -44,6 +44,7 @@ var max_player_height := 0.0
 var max_giant_speed := 0.0
 var vehicle_start := Vector3.ZERO
 var vehicle_distance := 0.0
+var vehicle_lowest_y := INF
 var giant_distance := 0.0
 var giant_start := Vector3.ZERO
 var broken_before := 0
@@ -166,6 +167,26 @@ func _build_navigation_forest() -> void:
 	surface.material_override = floor_material
 	floor_body.add_child(surface)
 	surface.position.y = .151
+	# Side aprons carry a fast RV past the floor's edge. They stay out of the
+	# navigation region so the giant's map is unchanged.
+	for side in [-1.0, 1.0]:
+		var apron := StaticBody3D.new()
+		var apron_collision := CollisionShape3D.new()
+		var apron_shape := BoxShape3D.new()
+		apron_shape.size = Vector3(225, .3, 700)
+		apron_collision.shape = apron_shape
+		apron.add_child(apron_collision)
+		var apron_mesh := MeshInstance3D.new()
+		var apron_plane := PlaneMesh.new()
+		apron_plane.size = Vector2(225, 700)
+		apron_mesh.mesh = apron_plane
+		var apron_material: StandardMaterial3D = floor_material.duplicate()
+		apron_material.uv1_scale = Vector3(52.5, 160, 1)
+		apron_mesh.material_override = apron_material
+		apron_mesh.position.y = .151
+		apron.add_child(apron_mesh)
+		add_child(apron)
+		apron.position = Vector3(side * 187.5, -.15, -275)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9102026
 	for index in 72:
@@ -250,6 +271,7 @@ func select_mode(next: int) -> bool:
 	max_player_height = 0.0
 	max_giant_speed = 0.0
 	vehicle_distance = 0.0
+	vehicle_lowest_y = INF
 	giant_distance = 0.0
 	player = null
 	rv = null
@@ -420,6 +442,7 @@ func _physics_process(delta: float) -> void:
 		max_player_height = maxf(max_player_height, player.global_position.y)
 		if player.is_executing(): music_during_execution = music_during_execution or giant.patrol_music.playing
 	if is_instance_valid(rv):
+		vehicle_lowest_y = minf(vehicle_lowest_y, rv.global_position.y)
 		vehicle_distance = maxf(vehicle_distance, rv.global_position.distance_to(vehicle_start))
 		var steering := .35 if mode == 3 and elapsed > 4.0 and elapsed < 10.0 else 0.0
 		var driving := not (mode == 4 and phase_seen.has(int(SlenderSpeaker.Phase.CONFIRM)))
@@ -537,8 +560,10 @@ func _finish_check() -> void:
 	if mode == 6:
 		valid = valid and peak_follow_braking <= 2.01 and first_braking_gap > 8.0
 		print("SLENDER_GENTLE_APPROACH ", JSON.stringify({"peak_braking_mps2": peak_follow_braking, "first_braking_gap_m": first_braking_gap}))
+	# The floor's top is at y = 0; a chassis below it has left the floor.
+	valid = valid and (mode == 1 or vehicle_lowest_y > 0.0)
 	last_valid = valid
-	print("SLENDER_RUNTIME_CHECK ", JSON.stringify({"mode": mode, "valid": valid, "execution": execution_seen, "death": death_seen, "music_during_execution": music_during_execution, "max_player_height": max_player_height, "max_giant_speed": max_giant_speed, "fast_yaw_deg_per_sec": fast_yaw_rate, "near_yaw_deg_per_sec": near_yaw_rate, "vehicle_distance": vehicle_distance, "giant_distance": giant_distance, "broken_panels": _broken_panels(), "smash_swings": smash_swings, "shell_hits": shell_hits.size(), "phase_seen": phase_seen.keys(), "capture_frames": captured_frames, "vehicle_body_contacts": vehicle_body_contacts, "moving_attack_distance": moving_attack_distance, "moving_recovery_distance": moving_recovery_distance}))
+	print("SLENDER_RUNTIME_CHECK ", JSON.stringify({"mode": mode, "valid": valid, "execution": execution_seen, "death": death_seen, "music_during_execution": music_during_execution, "max_player_height": max_player_height, "max_giant_speed": max_giant_speed, "fast_yaw_deg_per_sec": fast_yaw_rate, "near_yaw_deg_per_sec": near_yaw_rate, "vehicle_distance": vehicle_distance, "vehicle_lowest_y": vehicle_lowest_y if rv != null else 0.0, "giant_distance": giant_distance, "broken_panels": _broken_panels(), "smash_swings": smash_swings, "shell_hits": shell_hits.size(), "phase_seen": phase_seen.keys(), "capture_frames": captured_frames, "vehicle_body_contacts": vehicle_body_contacts, "moving_attack_distance": moving_attack_distance, "moving_recovery_distance": moving_recovery_distance}))
 	if capture_requested:
 		var file := FileAccess.open(capture_directory.path_join("manifest.json"), FileAccess.WRITE)
 		if file != null:

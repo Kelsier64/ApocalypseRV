@@ -99,13 +99,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Repeating the check with output captured registered and unregistered the add-on successfully without new block events.
 - **Unknown.** Whether either DLL caused the first failure and whether it recurs after a restart.
 
-## Slender Speaker bend replay drives off its floor
-
-- **Symptom.** In replay 3 the RV leaves the 150 m wide playground floor about 16 s in, just after the second smash, and falls until the replay ends at 24 s. The giant searches the edge. The replay still passes, because the chase and both smashes are over by then, but `vehicle_distance` includes the fall.
-- **Reproduction.** `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 --log-file .godot/bend.log --quit-after 2400 res://tests/playgrounds/slender_speaker_playground.tscn -- --mode=3 --headless-check --quit-after-review`, then read the player heights in `SLENDER_RUNTIME_PHASE`.
-- **Attempts.** None.
-- **Unknown.** Whether to widen the floor or steer back; both change the replay's route.
-
 ## Tile Borders Still Part Beside One-Sided Obstacles
 
 - **Symptom.** Where an obstacle stands on one side of a tile border only, the two tiles divide it differently and one shared edge does not join. The Slender Speaker's map is affected most, because its shared edges reach 17.6 m; other monsters' edges reach 4 m.
