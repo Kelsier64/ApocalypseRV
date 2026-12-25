@@ -70,11 +70,12 @@
 意圖見 GDD「三種聲音各說一個時間」。機率與距離是起始值，放進資源檔。
 
 - **中繼站報巨人。** 只報世界上已經生成的巨人，距離在該站的廣播範圍內，方位從站算起，每段最多一隻，有巨人時約三分之一的報告會加。例：`warning unit sierra four . status lost . two kilometers west .`。同一隻巨人的編號由牠的種子決定，主管的誤報也用同一個編號，玩家才對得起來。
-- **戰時的過去。** 例：`shelter delta one four . status open . power nominal . bodies three one two .`、`forecast . heavy rain in six hours . evacuation route closed .`
+- **戰時的過去。** 例：`shelter delta one four . status open . power nominal . bodies three one two .`、`forecast . heavy rain in six hours . evacuation route closed .`、`evacuation of shelter delta one four complete . bodies received zero .`
+- **守則。** 約五分之一的資訊訊號固定念一則守則，沿用主管現有的兩句：`survival rules . do not look at white figures .`、`survival rules . do not light dark figures .`。離開局 6 公里內至少有一個守則訊號。不加「聽到音樂就開車」。
 - **真線索。** 約十分之一的資訊訊號改念線索，用 `survey record` 開頭，跟過去的訊息分得開。只指向詞庫念得出的避難所與廢棄中繼站，距離由種子從真實場址查出，地點保證存在。例：`survey record . shelter delta one four . abandoned . three kilometers east . end of message .`
 - **陣亡名冊。** 種子在離開局一定距離內（先試 15 公里）選定一個普通訊號，整個世界只有它播。編號從一號念到 `DispatchNetwork.unit` 的前一號，念完一輪約三分鐘。編號從 99 繞回 1 時改念完整的 99 個。例：`unit kilo four six . status lost .`
 
-驗收：中繼站報出的巨人真的在那個方位；線索指的地點存在，而且不是發訊地點自己；名冊最後一號永遠是玩家的前一號。
+驗收：主管不念守則、避難所狀態與路況；開局附近找得到守則訊號；中繼站報出的巨人真的在那個方位；線索指的地點存在，而且不是發訊地點自己；名冊最後一號永遠是玩家的前一號。
 
 ## 第 3 階段：接上音樂
 
@@ -106,14 +107,20 @@
 
 驗收：同一訊號重聽是完全相同的錄音；主管的喇叭上聽不到任何真人聲音。
 
-## 待確認
+## 主管的例行台詞
 
-主管的例行台詞只有 7 句，間隔拉長後約 20 分鐘就會重複。以下草稿都能用現有單字拼出，還沒定案：
+內容分配見 GDD「主管自己送上門，頻段要自己去找」。調整後的範本：
 
-- 刪除亂數編造的「前方道路暢通／封閉」，等公路事件能提供真實路況再加回來。
-- 守則：`survival rules . if you hear music . drive .`
-- 黑色幽默：`all units . resupply arrival in zero days .`、`evacuation of shelter delta one four complete . bodies received zero .`
-- 跟玩家有關：`unit kilo four six . status lost . vehicle assigned to unit kilo four seven .`
+- **保留：** 前往中繼站、維持路線、中繼站狀態。
+- **現在就能刪：** 亂數編造的「前方道路暢通／封閉」，等公路事件能提供真實路況再加回來。避難所狀態。
+- **等第 2 階段一起移走：** 兩句 `survival rules`。先刪會讓遊戲裡沒有任何地方念守則。
+
+只剩三句會太常重複。補位草稿都能用現有單字拼出，用詞待使用者確認：
+
+- 命令：`all units . maintain vehicle . replacement vehicle not provided .`、`all units . recover materials along assigned route .`
+- 紀錄：`unit {unit} . delivery received . commendation {digit} .`、`unit {unit} . status lost . replacement assigned .`
+- 上一任：`unit kilo four six . status lost . vehicle assigned to unit kilo four seven .`，編號取自 `DispatchNetwork.unit`。
+- 黑色幽默，四句最多一句：`all units . resupply arrival in zero days .`、`mission progress nominal . days active nine nine nine nine .`
 
 ## 測試與文件
 
