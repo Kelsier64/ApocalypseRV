@@ -53,7 +53,7 @@ After each marker's spawn check, its table draws from common, uncommon, and rare
 | Shed | Wire, household and vehicle salvage, Wheel, Duct Tape, Tire Patch Kit and Plastic Water Drum | Recovery Jack |
 | Cargo | Metal salvage, empty ammo crates, Gasoline Can, Plastic Water Drum and Propane Tank | Battery |
 | Rest | Coffee, peaches and light salvage, plus a guaranteed Canned Food at the food marker | Flashlight, Painkillers |
-| Civilian shelters | Medical salvage, household items, food and Bandage | Shortwave Radio, First Aid Kit |
+| Civilian shelters | Medical salvage, household items, food and Bandage | First Aid Kit |
 | Megashelter | Network rations, Bandage, medical and electronic salvage | Field Terminal, First Aid Kit |
 
 Orbit uses separate kitchen, market, dispatch, and receiving tables. Cash Register and Field Telephone can appear at dispatch. Both receiving variants can draw a Vending Machine Core or Plastic Water Drum. Mile End's workshop can draw an Alternator or repair supplies, and its refuge can draw treatment supplies. Orbit's market and Mile End's snack shelf share a table with coffee and peaches. Orbit's breakfast counter always gets food. Separate Gasoline Can rolls run at the Orbit freight marker (33%) and Mile End delivery marker (25%).

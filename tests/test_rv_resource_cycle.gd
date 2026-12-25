@@ -213,7 +213,7 @@ func _exercise_salvage_yields(world: Node3D, rv: Chassis, recycler: Item) -> voi
 func _exercise_portable_recipes(rv: Chassis, station: CraftingStation) -> void:
 	var materials := rv.inventory.duplicate(true)
 	var charge := rv.current_power
-	for id in ["flashlight", "electronic_compass", "pistol", "pistol_ammo", "field_terminal", "shortwave_radio", "road_flare", "duct_tape", "tire_patch_kit"]:
+	for id in ["flashlight", "electronic_compass", "pistol", "pistol_ammo", "field_terminal", "road_flare", "duct_tape", "tire_patch_kit"]:
 		var recipe := RecipeCatalog.find(id)
 		check(recipe != null, "Portable recipe is registered: " + id)
 		if recipe == null: continue
@@ -238,8 +238,6 @@ func _exercise_portable_recipes(rv: Chassis, station: CraftingStation) -> void:
 				check(state.ammo.rounds == PistolRules.BOX_CAPACITY, "Crafted ammunition box contains 24 rounds")
 			elif id in ["electronic_compass", "field_terminal"]:
 				check(ItemState.valid(recipe.scene_path, state), "Crafted device uses the persistent portable Item contract: " + id)
-			elif id == "shortwave_radio":
-				check(output is ShortwaveRadio and not output.is_large and not output.enabled and ItemState.valid(recipe.scene_path, state), "The crafted one-hand radio uses the portable Item contract and starts switched off")
 			elif id == "road_flare":
 				check(output is DisposableLight and not output.is_large and not state.enabled and ItemState.valid(recipe.scene_path, state), "Crafted flare is an unlit, registered one-hand item")
 			elif id in ["duct_tape", "tire_patch_kit"]:

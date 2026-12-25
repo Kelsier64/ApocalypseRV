@@ -138,8 +138,6 @@ func _show_on_foot_hints(obj: Node) -> void:
 		elif player.held_item_node is DisposableLight:
 			var light_hint: String = player.held_item_node.activation_hint()
 			if not light_hint.is_empty(): bindings["RMB"] = light_hint
-		elif player.held_item_node is ShortwaveRadio:
-			bindings["RMB"] = "Toggle"
 		elif player.held_item_node is TrainingTerminal:
 			bindings["RMB"] = "Read"
 		elif player.weapon.can_use():
@@ -178,8 +176,6 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 		bindings["E"] = "Key handset" if obj.aims_at_handset(get_collision_point()) else "Change volume"
 	elif obj is DispatchScreen:
 		bindings["E"] = "Repeat message" if obj.aims_at_key(get_collision_point()) else "Open list"
-	elif obj is ShortwaveRadio:
-		bindings["E"] = "Toggle radio"
 	elif _held_delivery(obj):
 		bindings["E"] = "Hold to feed item"
 	elif _uses_hold(obj):

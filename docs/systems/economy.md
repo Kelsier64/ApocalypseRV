@@ -102,7 +102,7 @@ Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and el
 
 - Fuel and Electricity: Gas canister, battery, large capacity battery
 - Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, [Winch](rv.md#winch-recovery), bed
-- Tools: Flashlight, [Road Flare](../../equipment/road_flare_recipe.tres), electronic compass, wilderness terminal, shortwave radio, in-car dispatch speaker
+- Tools: Flashlight, [Road Flare](../../equipment/road_flare_recipe.tres), electronic compass, wilderness terminal, in-car dispatch speaker
 - Weapons: Handgun, handgun ammunition
 - Medical: [Bandage](../../equipment/bandage_recipe.tres)
 - Field repairs use crafted or scavenged [Duct Tape](../../equipment/duct_tape_recipe.tres) and [Tire Patch Kit](../../equipment/tire_patch_kit_recipe.tres).

@@ -335,7 +335,6 @@ func _equip_active_slot():
 			held_item_node.hide()
 			if held_item_node is Item: held_item_node.presentation_only = true
 			_restore_prop_state(held_item_node, item_data)
-			if held_item_node is ShortwaveRadio: held_item_node.set_carried()
 			if held_item_node.has_method("set_held"): held_item_node.set_held(true)
 			# Disable physics so it's just visual while held
 			if held_item_node is RigidBody3D:
@@ -766,11 +765,6 @@ func _unhandled_input(event):
 			return
 		if held_item_node is DisposableLight:
 			_activate_disposable_light(held_item_node)
-			get_viewport().set_input_as_handled()
-			return
-		if held_item_node is ShortwaveRadio and can_use_hands():
-			held_item_node.toggle_power()
-			inventory.active_item()["state"]["enabled"] = held_item_node.enabled
 			get_viewport().set_input_as_handled()
 			return
 		if held_item_node is TrainingTerminal and read_held_terminal() != null:

@@ -12,16 +12,6 @@
 - 收聽跟測向共用同一次取樣（[SignalSurvey](../../core/signal_survey.gd)），訊號一離開扇區就沒有聲音。扇區固定朝地理方位，開過據點就斷。
 - `Station` 匯流排只留約 620 到 2300 Hz 再加失真，適合人聲，會毀掉音樂。站台的聲音另以 `PITCH` 降速播放，音樂不能共用那個播放器。
 
-## 移除手持短波收音機
-
-不依賴其他階段。頻段的聲音只從平板出來，主管的聲音只從車上與建築的設備出來。
-
-1. 刪除 `Shortwave Radio` 的場景、腳本、定義、配方、圖示、模型、音效與 `art_source/shortwave_radio/`，並從配方清單、搜刮表、[存檔白名單](../../core/save_scene_catalog.gd)、玩家操作與測試移除。含有它的舊存檔會讀不進來，直接刪掉。
-2. 廢料 `Broken Shortwave Radio` 是另一件物品，保留。
-3. 同步改寫[物品](../systems/items.md#shortwave-radio)、[物品目錄](../systems/item-catalog.md)、[RV](../systems/rv.md#onboard-dispatch-speaker)、[經濟](../systems/economy.md)、[場址](../systems/poi.md)、[聲音說明](../../assets/audio/dispatch_speaker/README.md)與 GDD 的合成清單。
-
-驗收：遊戲裡做不出、也撿不到手持收音機；車上喇叭與字幕照常。
-
 ## 主管只講重要的事
 
 內容分配見 GDD「主管自己送上門，頻段要自己去找」。主管不再抽選例行台詞，每句話都由事件觸發。

@@ -21,7 +21,6 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Survey Tablet | Preinstalled beside the tachometer in both RV prefabs. Paired portable display and map for the [roof receiver](rv.md#survey-antenna) | [SurveyTablet](../../props/survey_tablet.gd) | [Open](../../tests/playgrounds/grid_streaming_playground.tscn) |
 | Electronic compass | Points toward the nearest Megashelter | [electronic_compass.gd](../../props/electronic_compass.gd), [BuildingLocator](../../core/building_locator.gd) | |
 | Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |
-| Shortwave radio | Intermittent broadcasts and interference play from the physical item | [shortwave_radio.gd](../../props/shortwave_radio.gd) | [player_carry](../../tests/playgrounds/player_carry_playground.tscn) |
 | Pistol and ammunition | Single shots, aiming, and reloading | [player_weapon.gd](../../player/player_weapon.gd), [PistolRules](../../core/pistol_rules.gd) | [pistol](../../tests/playgrounds/pistol_playground.tscn) |
 
 [test_item_player.gd](../../tests/test_item_player.gd) covers pickup, placement, support, and held items. [test_item_persistence.gd](../../tests/test_item_persistence.gd) covers item persistence, and [test_pistol.gd](../../tests/test_pistol.gd) covers the pistol.
@@ -126,12 +125,6 @@ The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins
 ### Field terminal
 
 When selected and held, its screen displays health, stamina, hunger, SAN, and the in-game day and time. It uses the outdoor world's clock in indoor instances. Get one from the tutorial warehouse, craft it at the workbench, or look in a megashelter or deep bunker.
-
-### Shortwave radio
-
-- Craft a `Shortwave Radio` at the workbench or find one rarely in civilian shelters. Right-click while holding it or press E while aiming at it after fixed placement to toggle it. An amber light indicates that it is on.
-- After a short delay, the radio receives a scheduled broadcast. See the [onboard dispatch speaker](rv.md#onboard-dispatch-speaker) for broadcast content, templates, and caption rules. When left on, the radio waits a random interval after each segment and draws a different playlist entry from the previous one when there is more than one entry. The radio and dispatch speaker share a [playlist and schedule](../../core/audio/broadcast_schedule.tscn), but each draws its own delays from `BroadcastSchedule.FIRST_SIGNAL_DELAY` and `SIGNAL_GAP`. Route pressure does not affect handheld radio reception.
-- Sound attenuates with distance. A radio on the ground or mounted can keep playing. It goes quiet in an inventory slot and resumes according to its original power-switch position when held again. It has its own power supply.
 
 ### Pistol
 

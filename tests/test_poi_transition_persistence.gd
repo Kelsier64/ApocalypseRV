@@ -162,11 +162,10 @@ func _check_caption_composition() -> void:
 	settings.set_setting(&"captions", true, false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	player.set_physics_process(false)
-	var radio := CAPTION_LAYOUT.start_carried_radio(player)
-	check(radio != null and radio.get_viewport() == manager.viewport, "Bunker player carries a radio in the interior viewport")
-	if radio != null:
-		await CAPTION_LAYOUT.verify(player, radio._speaker, check, manager)
-		player.consume_active_item()
+	var source := CAPTION_LAYOUT.start_receiver(player)
+	check(source.playing and source.get_viewport() == manager.viewport, "A broadcast plays in the interior viewport")
+	await CAPTION_LAYOUT.verify(player, source, check, manager)
+	source.free()
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	settings.set_setting(&"captions", saved, false)
 

@@ -6,7 +6,7 @@ const ITEMS := [
 	"scrap", "battery", "engine_repair_kit", "gas_can", "gas_can_empty", "wheel", "oil_barrel",
 	"engine_standard", "scavenge_loot/copper_wire_spool", "scavenge_loot/broken_shortwave_radio",
 	"scavenge_loot/salvaged_motor", "scavenge_loot/medical_tin", "scavenge_loot/industrial_valve",
-	"scavenge_loot/enamel_kettle", "shortwave_radio", "",
+	"scavenge_loot/enamel_kettle", "",
 ]
 const VIEWS := ["First person", "Observer", "Hands"]
 var actor: CharacterBody3D

@@ -349,9 +349,6 @@ func check_word_bank() -> void:
 	var schedule := preload("res://core/audio/broadcast_schedule.tscn").instantiate() as BroadcastSchedule
 	var bank := schedule.voice
 	check(bank != null and not bank.words.is_empty(), "Broadcasts speak from the generated word bank")
-	var radio := preload("res://props/shortwave_radio.tscn").instantiate()
-	check(radio.get_node("SignalTimer").voice == bank, "Handheld radio shares the dispatch word bank")
-	radio.free()
 	var rate := -1
 	var pcm := true
 	for word: AudioStreamWAV in bank.words.values():
@@ -473,10 +470,5 @@ func check_caption_sources(unit: DispatchSpeaker) -> void:
 	unit.receive()
 	await CAPTION_LAYOUT.verify(player, unit.speaker, check)
 	unit.speaker.stop()
-
-	var radio := CAPTION_LAYOUT.start_carried_radio(player)
-	check(radio != null, "Player equips a shortwave radio")
-	if radio != null:
-		await CAPTION_LAYOUT.verify(player, radio._speaker, check)
 	settings.set_setting(&"captions", false, false)
 	player.queue_free()

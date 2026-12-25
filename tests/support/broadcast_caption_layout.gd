@@ -8,16 +8,17 @@ static func use_longest_template(schedule: BroadcastSchedule) -> void:
 			longest = template
 	schedule.templates = PackedStringArray([longest])
 
-static func start_carried_radio(player: CharacterBody3D) -> ShortwaveRadio:
-	if not player.add_item("Shortwave Radio", false, ShortwaveRadio.SCENE):
-		return null
-	player._set_active_slot(player.inventory.items.size() - 1)
-	var radio := player.held_item_node as ShortwaveRadio
-	if radio != null:
-		use_longest_template(radio._signal_timer)
-		radio.toggle_power()
-		radio._receive()
-	return radio
+## A captioned broadcast from a 3D speaker in the player's world, for places with no dispatch equipment.
+static func start_receiver(player: CharacterBody3D) -> AudioStreamPlayer3D:
+	var schedule := preload("res://core/audio/broadcast_schedule.tscn").instantiate() as BroadcastSchedule
+	use_longest_template(schedule)
+	var source := AudioStreamPlayer3D.new()
+	player.add_child(source)
+	source.stream = schedule.draw()
+	source.play()
+	BroadcastCaptions.show_for(source, schedule.caption)
+	schedule.free()
+	return source
 
 static func verify(player: CharacterBody3D, source: AudioStreamPlayer3D, check: Callable, manager: PoiInstanceManager = null) -> void:
 	var tree := player.get_tree()

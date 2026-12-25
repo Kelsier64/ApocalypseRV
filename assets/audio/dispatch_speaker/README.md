@@ -1,6 +1,6 @@
 # Dispatch Speaker Sound
 
-Broadcast and handheld shortwave radio share [Broadcast Scheduling](../../../core/audio/broadcast_schedule.tscn): The manager's words are composed from [Vocabulary](../dispatch_voice/README.md) and open with `ident.wav`. The two refusals from the in-car machine are also spoken by the same vocabulary, without melody.
+The dispatch speaker uses [Broadcast Scheduling](../../../core/audio/broadcast_schedule.tscn): The manager's words are composed from [Vocabulary](../dispatch_voice/README.md) and open with `ident.wav`. The two refusals from the in-car machine are also spoken by the same vocabulary, without melody.
 
 | Materials | Sources and Processing |
 | --- | --- |
