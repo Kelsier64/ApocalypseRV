@@ -238,14 +238,14 @@ def layout(player):
         gazes = p.y < 0.3 and rng.random() < 0.75
         add("shell", "Shell%d" % (i % 5), p - n * rng.uniform(0.02, 0.12) - tangent * 0.1, tangent + n * rng.uniform(0.0, 0.35), face, hands=hands, feet=feet,
             gaze=0.9 if gazes else 0.0, loose="h" if gazes else "")
-    # Joined: where the player ends up. Hidden until a death puts them there, and still clean.
-    for i, (d, lean) in enumerate((((-0.75, -0.75, 0.55), 0.7), ((0.95, -0.55, 0.45), 0.6), ((0.25, -0.65, 0.95), 0.8))):
-        p, n = surface(Vector(d))
-        up = n * lean + Vector((0, -0.6, 0.35))
-        side = up.cross(n).normalized()
-        hands = [p + n * rng.uniform(0.45, 0.7) + side * s * 0.45 + Vector((0, -0.45, rng.uniform(-0.3, 0.2))) for s in (1, -1)]
-        if side.dot(frame(up, Vector((0, -1, 0.1))).col[0].to_3d()) < 0: hands.reverse()
-        add("joined", "Joined%d" % i, p - n * 0.02, up, Vector((0, -1, 0.1)), hands=hands, gaze=1.0, loose="h", age=0.0)
+    # Joined: where the player ends up. Hidden until a death puts them there, and still clean. They hang out of
+    # the front at eye height, over everything older, so whoever it chases sees them first.
+    for i, (at, up, reach) in enumerate((((-0.08, -1.42, 1.02), (0.0, -0.62, 1), 0.62), ((-0.66, -1.40, 0.98), (-0.36, -0.66, 1), 0.55), ((0.58, -1.34, 1.30), (0.40, -0.72, 1), 0.55))):
+        at, up = Vector(at), Vector(up).normalized()
+        chest = at + up * 0.45
+        # Facing the prey, a body's left hand lies toward +X.
+        hands = [chest + Vector((s * rng.uniform(0.34, 0.46) + at.x * 0.25, -reach - rng.uniform(0.0, 0.15), rng.uniform(-0.12, 0.22))) for s in (1, -1)]
+        add("joined", "Joined%d" % i, at, up, Vector((0, -1, -0.2)), hands=hands, gaze=1.2, spine=Vector((0, -0.1, 1)), loose="ha", age=0.0)
     return prints
 
 

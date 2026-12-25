@@ -19,7 +19,7 @@ blender --background --factory-startup .godot/art-work/overprint/mesh/overprint.
 | `Limbs` | Walkers and front bodies whose arms carry the weight, and the legs that drag behind |
 | `Crest`, `Reach` | One body printed repeatedly with a slip: the row of masks, and the fan of arms |
 | `Shell0` to `Shell4` | Bodies across the surface. A hidden group leaves only its melted shape in the core |
-| `Joined0` to `Joined2` | The player's own bodies, hidden until a death adds one |
+| `Joined0` to `Joined2` | The player's own bodies, hidden until a death adds one. They hang out of the front at eye height, the first in the middle |
 
 ## Rig and clips
 

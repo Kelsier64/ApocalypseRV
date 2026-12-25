@@ -34,7 +34,7 @@ void vertex() {
 	if (bent) {
 		vec3 body = (to_body * vec4(VERTEX, 1.0)).xyz;
 		vec3 facing = mat3(to_body) * NORMAL;
-		body = mix(vec3(body.x * 0.2, 1.1 + (body.y - 1.1) * 0.2, body.z), body, risen);
+		body = mix(vec3(body.x * 0.2, 1.1 + (body.y - 1.1) * 0.2, body.z * 0.2), body, risen);
 		float place = (body.z - FRONT) / SPACING;
 		float held = clamp(place, 0.0, float(STATIONS) - 1.001);
 		int i = int(held);

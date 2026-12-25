@@ -109,9 +109,9 @@ def loose(s, u, reach, shift=Vector(), rate=1):
     for limb in limbs:
         if limb["planted"]: continue
         n = limb["bones"][0]
-        k = reach if limb["kind"] == "crest" else reach * 0.4
-        s["hand"][n] = limb["points"][2] + (shift if limb["kind"] == "crest" else Vector()) \
-            + Vector((wobble(n, u, 0, rate), wobble(n, u, 2, rate), wobble(n, u, 4, rate) * (1 if limb["kind"] == "crest" else 0.3))) * k
+        k, follow, rise = {"crest": (1, 1, 1), "joined": (0.8, 0.4, 1)}.get(limb["kind"], (0.4, 0, 0.3))
+        s["hand"][n] = limb["points"][2] + shift * follow \
+            + Vector((wobble(n, u, 0, rate), wobble(n, u, 2, rate), wobble(n, u, 4, rate) * rise)) * reach * k
 
 
 def sleep(u):
