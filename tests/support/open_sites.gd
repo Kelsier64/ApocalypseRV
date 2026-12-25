@@ -29,6 +29,14 @@ static func by_definition(field: WorldField, prefix: String, index := 0, radius 
 		seen[0] += 1
 		return seen[0] > index, radius)
 
+## The `index`th roadside bunker entrance (0 = nearest).
+static func bunker(field: WorldField, index := 0, radius := 30) -> Dictionary:
+	var seen := [0]
+	return find(field, func(site: Dictionary) -> bool:
+		if site.placement != "roadside" or str(site.definition_id) not in POIConfig.GENERATION_IDS: return false
+		seen[0] += 1
+		return seen[0] > index, radius)
+
 ## The site with this stable id, such as "region:0,0:slot:connected0".
 static func by_id(field: WorldField, id: String, radius := 24) -> Dictionary:
 	return find(field, func(site: Dictionary) -> bool: return site.id == id, radius, Vector2i.ZERO, true)

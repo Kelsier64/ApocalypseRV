@@ -43,6 +43,7 @@
 | Demo 結尾的巨人 | 出站後聽不聽得出旋律在 RV 那一側；牠走出霧、橫越去路時像不像剛好走過來；走到一半突然轉頭、不停步就追過來的那一刻嚇不嚇人；從約 48 公尺外開始追，來不來得及反應。距離與秒數在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。開車逃離還沒測過。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
 | 受傷減速、倒退與墜落傷害 | 挨打後和低血量時走路、轉視角會不會太黏或太不明顯，血少時還逃不逃得掉；倒退速度順不順；從屋頂、梯子、土丘跳下和不同車速跳車的扣血合不合理；房車劇烈顛簸時站在車內不應扣血 |
 | 檢查點檔名跟著版本 | 主世界按 F6 再按 F9 能存能讀。檔名現在跟著 `Checkpoint.VERSION`，舊的 `rv_checkpoint_v8.save` 不會再被讀取 |
+| 地堡往返測試場 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) 開場就在真實地堡入口前；F7 的外觀視角看不看得到門面，F6 往返後停在戶外、場景不關閉。自動的 `--replay` 已通過，這兩個按鍵沒人按過 |
 
 ## 待辦
 

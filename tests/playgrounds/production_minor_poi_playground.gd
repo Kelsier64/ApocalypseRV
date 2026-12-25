@@ -33,12 +33,11 @@ func _enter_tree() -> void:
 
 ## The Nth nearest match, or nothing when this seed has none near the opening.
 func _find_site(field: WorldField) -> Dictionary:
+	if minor_site == "bunker": return OPEN_SITES.bunker(field, minor_index)
 	var seen := [0]
 	return OPEN_SITES.find(field, func(candidate: Dictionary) -> bool:
 		if candidate.placement != "roadside": return false
-		if minor_site == "bunker":
-			if str(candidate.definition_id) not in POIConfig.GENERATION_IDS: return false
-		elif candidate.kind != "walk_in" or str(candidate.definition_id) in ["orbit_plaza", "mile_end"] or not str(candidate.definition_id).begins_with(minor_site): return false
+		if candidate.kind != "walk_in" or str(candidate.definition_id) in ["orbit_plaza", "mile_end"] or not str(candidate.definition_id).begins_with(minor_site): return false
 		seen[0] += 1
 		return seen[0] > minor_index, 30)
 
