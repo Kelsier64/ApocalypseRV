@@ -151,6 +151,6 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 - `PoiInterior` calls `RelayStation.wire` once all rooms stand; the horns hang on each shelter room's `duct_face`.
 - The player is never outdoors when a station comes up, so `DispatchNetwork` keeps the roof's sign-on until the player and the building share a world.
 - `SupervisorVoice.ident(pitch)` compensates for the tablet's lower playback speed, so the ident sounds the same everywhere.
-- `StationCode` cuts its characters from [station_stencil.png](../../assets/materials/dispatch_network/station_stencil.png); its `GLYPHS` must match the order in [station_code.py](../../art_source/dispatch_network/station_code.py).
+- `StationCode` paints a worn dark field behind its characters, so they read on sunlit and shaded walls. It cuts the characters from [station_stencil.png](../../assets/materials/dispatch_network/station_stencil.png); its `GLYPHS` must match the order in [station_code.py](../../art_source/dispatch_network/station_code.py).
 - Every item a station can ask for, and every line the supervisor speaks, needs its words in the [word bank](../../scripts/audio/dispatch_voice/words.json).
 - Dispatch state is not part of the F6 checkpoint. A load starts a new quota, also during a strike, per the [save freeze](saves.md#freeze-policy).

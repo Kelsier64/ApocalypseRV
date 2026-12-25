@@ -5,7 +5,7 @@ class_name MegashelterPlan
 ## in MegashelterFamilies. All share these cassettes, details and collision.
 const PROFILE = preload("res://world/megashelter/megashelter_profile.gd")
 const KINDS := ["wall", "rib_wall", "corner", "pier", "beam", "vent", "entrance", "roof", "roof_plant", "drain", "service_spine", "buttress", "service_cabinet", "pipe_manifold", "intake_hood", "wall_salvage", "portal_canopy", "service_fan",
-	"drum", "polygon", "collar", "nest", "soffit", "haunch", "fin", "strut"]
+	"drum", "polygon", "collar", "nest", "soffit", "haunch", "fin", "strut", "silo_chute", "silo_hatch", "silo_riser"]
 const FAMILIES := MegashelterFamilies.NAMES
 
 ## The seed carries the family, so every caller that knows it gets the same building.
@@ -133,7 +133,7 @@ static func _massed(seed_value: int, family: int) -> Dictionary:
 		plan.rounds.append(Vector3(drum.center.x,drum.center.y,drum.radius))
 	for strut in massing.struts: _strut(plan,strut)
 	for part in massing.fittings:
-		_add(plan,part.kind,part.at,part.size,part.angle,part.variant,part.solid)
+		_add(plan,part.kind,part.at,part.size,part.angle,part.variant if part.kind == "pier" else _wear(plan),part.solid)
 		if part.kind == "fin":
 			var foot := module_bounds(plan.modules.back())
 			plan.footprint.append(Rect2(foot.position.x,foot.position.z,foot.size.x,foot.size.z))
@@ -144,7 +144,8 @@ static func _massed(seed_value: int, family: int) -> Dictionary:
 			plan.overhead.append(Rect2(volume.position.x,volume.position.z,volume.size.x,volume.size.z))
 			if not _carried(massing.volumes,volume):
 				var skirt := volume.grow(2.1)
-				_add(plan,"soffit",Vector3(skirt.get_center().x,volume.position.y-1.1,skirt.end.z),Vector3(skirt.size.x,1.1,skirt.size.z),0,0,true)
+				_add(plan,"soffit",Vector3(skirt.get_center().x,volume.position.y-1.1,skirt.end.z),Vector3(skirt.size.x,1.1,skirt.size.z),0,_wear(plan),true)
+	_silo_plant(plan)
 	_roof_plants(plan,rng)
 	return _finish(plan)
 
@@ -223,13 +224,49 @@ static func _polygon(plan: Dictionary, prism: Dictionary, rng: RandomNumberGener
 			_add(plan,"pier",Vector3(center.x,y,center.y)+corner*Vector3(0,0,prism.apothem/cos(PI/sides)+2.5),Vector3(2.4,h,2.9),angle+PI/sides,0,true)
 		y += h
 
+## A part's own wear, so two brackets of one station break differently.
+static func _wear(plan: Dictionary) -> int:
+	return posmod(("wear:%d:%d" % [plan.seed,plan.modules.size()]).hash(),997)
+
+## Hoppers, service doors and risers at the drums' feet, wherever a drum still
+## stands free. The ladder keeps the front, and the entrance keeps the court.
+static func _silo_plant(plan: Dictionary) -> void:
+	const KINDS_HERE := ["silo_chute","silo_hatch","silo_riser"]
+	const SEAT := 0.7 # Sunk into the staves, whose face curves away from a flat back.
+	var rng := _rng(plan.seed,"silo_plant")
+	var placed := rng.randi_range(0,1)
+	for index in range(plan.rounds.size() if plan.family == FAMILIES.find(&"silo") else 0):
+		var drum: Vector3 = plan.rounds[index]
+		var outward := signf(drum.x) if absf(drum.x) > 0.1 else 1.0
+		var taken: Array[float] = []
+		for angle: float in [35.0,60.0,-35.0,90.0,-60.0,120.0,-90.0,150.0,180.0]:
+			if taken.size() >= 3: break
+			if taken.any(func(other: float) -> bool: return absf(other-angle) < 40.0 or absf(other-angle) > 320.0): continue
+			var kind: String = KINDS_HERE[placed%3]
+			var size: Vector3 = {"silo_chute":Vector3(4.0,6.4,3.4),"silo_hatch":Vector3(3.0,4.2,1.9),"silo_riser":Vector3(1.8,18.0,1.5)}[kind]
+			var turn := deg_to_rad(angle*outward)
+			var way := Vector3(sin(turn),0,cos(turn))
+			var pose := Transform3D(Basis(Vector3.UP,turn),Vector3(drum.x,0,drum.y)+way*(drum.z+size.z-SEAT))
+			var body := pose*AABB(Vector3(-size.x*0.5,0,-size.z),size)
+			# Room to stand in front of it.
+			var room := body.merge(pose*AABB(Vector3(-size.x*0.5,0,0),Vector3(size.x,3.0,2.0)))
+			var free: bool = plan.volumes.all(func(volume: AABB) -> bool: return volume.position.y > size.y or not volume.grow(3.4).intersects(room))
+			for other in range(plan.rounds.size()):
+				var near: Vector3 = plan.rounds[other]
+				if other != index and Vector2(room.get_center().x,room.get_center().z).distance_to(Vector2(near.x,near.y)) < near.z+size.x*0.5+0.6: free = false
+			if not free: continue
+			_add(plan,kind,pose.origin,size,turn,_wear(plan),true)
+			if kind != "silo_riser": plan.footprint.append(Rect2(body.position.x,body.position.z,body.size.x,body.size.z))
+			taken.append(angle)
+			placed += 1
+
 static func _strut(plan: Dictionary, strut: Dictionary) -> void:
 	var from: Vector2 = strut.from
 	var to: Vector2 = strut.to
 	var thick: float = strut.thick
 	var turned := to.x < from.x
 	var size := Vector3(absf(to.x-from.x)+thick,strut.height,thick)
-	_add(plan,"strut",Vector3((from.x+to.x)*0.5,0,from.y+(-thick if turned else thick)*0.5),size,PI if turned else 0.0,0)
+	_add(plan,"strut",Vector3((from.x+to.x)*0.5,0,from.y+(-thick if turned else thick)*0.5),size,PI if turned else 0.0,_wear(plan))
 	# Its box would block the ground the leg leans over, so it collides in steps.
 	const STEPS := 6
 	for step in range(STEPS):

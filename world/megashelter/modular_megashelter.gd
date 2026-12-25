@@ -132,15 +132,18 @@ static func _append_module(surfaces: Array[MegashelterKit.Batch], module: Dictio
 		batch.set_appearance(str(module.id).hash(), ledge_height)
 	# Wall repairs and ground fittings have independent light-to-heavy corrosion.
 	# Roof equipment, structural steel and paving retain their existing finish.
-	if module.kind in ["wall","rib_wall","service_cabinet","pipe_manifold","intake_hood","wall_salvage"]:
+	if module.kind in ["wall","rib_wall","service_cabinet","pipe_manifold","intake_hood","wall_salvage","soffit","haunch","fin","strut","nest","silo_chute","silo_hatch","silo_riser"]:
 		var corrosion := MegashelterDetails.corrosion_amount(seed_value,str(module.id))
 		for piece: Dictionary in pieces:
-			if piece.material == 2: piece["steel_corrosion"] = corrosion
+			if piece.material == 2 and not piece.has("steel_corrosion"): piece["steel_corrosion"] = corrosion
 	elif module.kind == "entrance":
 		for piece: Dictionary in pieces:
 			if piece.material == 2 and not piece.has("steel_corrosion"): piece["steel_corrosion"] = DOOR_CORROSION
 	for piece: Dictionary in pieces:
-		if piece.get("visible",true): surfaces[piece.material].add_piece(module.transform,piece)
+		if not piece.get("visible",true): continue
+		# Tall cast members shed water from their own joints, not only from the top.
+		surfaces[piece.material].set_appearance(str(module.id).hash(), float(module.transform.origin.y)+float(piece.ledge) if piece.has("ledge") else ledge_height)
+		surfaces[piece.material].add_piece(module.transform,piece)
 
 static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 	# Actual drain endpoints, prioritising the entrance pair at the end of the plan.
