@@ -6,9 +6,9 @@
 
 ## 現況
 
-- [SurveyMonitor](../../props/survey_monitor.gd) 只替在線的中繼站播一段循環的站台報告。其他據點只有沙沙聲和一直響的調音聲。
-- 收起平板後，沙沙聲和調音聲照播。行駛中不能展開平板，所以開車時聽到的一定是收起後的聲音。
-- 平板的 `Audio` 預設關閉（[SurveyAntenna](../../equipment/survey_antenna.gd) 的 `listener` 是空的）。不改的話，多數玩家不會聽到任何節目。
+- [SurveyMonitor](../../props/survey_monitor.gd) 只替在線的中繼站播一段循環的站台報告。其他據點只有沙沙聲和調音聲，而且只在操作平板時聽得到。
+- 行駛中不能展開平板，所以開車時聽到的一定是收起後的聲音。
+- 駕駛座的平板預設開啟 `Audio`，手持平板關閉。
 - 收聽跟測向共用同一次取樣（[SignalSurvey](../../core/signal_survey.gd)），訊號一離開扇區就沒有聲音。扇區固定朝地理方位，開過據點就斷。
 - `Station` 匯流排只留約 620 到 2300 Hz 再加失真，適合人聲，會毀掉音樂。站台的聲音另以 `PITCH` 降速播放，音樂不能共用那個播放器。
 
@@ -23,16 +23,6 @@
 5. 第 2 階段完成時，刪掉 [BroadcastSchedule](../../core/audio/broadcast_schedule.gd) 的例行抽選與念錯編號的異常。台詞移到頻段；「前方道路暢通／封閉」與中繼站狀態直接刪除，前者是亂編的，後者派遣螢幕上已經有。在那之前先保留，否則遊戲裡沒有地方念守則。
 
 驗收：沒有事件時主管完全不說話；起霧與天黑各提醒一次，不重複；附近沒有巨人時絕不播巨人那句，同一隻不播第二次；配額、需求與打擊的內容不受誤報影響。
-
-## 第 1 階段：雜訊與調準聲
-
-不需要音樂，可以先做。
-
-1. 平板知道自己是否正被操作（[SurveyPanel](../../props/survey_panel.gd) 開著）。只有操作時才播沙沙聲與調音聲；收起後只播節目。
-2. 鎖定後，穩定的調音聲多留一兩秒再淡掉。改變頻率、扇區或增益後重新計算。
-3. 駕駛座的平板預設開啟 `Audio`。手持平板維持關閉，一台接收機仍只有一台平板出聲。
-
-驗收：收起平板後，沒有節目的據點完全無聲；重新展開立刻恢復沙沙聲。真空期調準時聽得到穩定音，之後變安靜。關掉 `Audio` 全部靜音。
 
 ## 收聽跟著訊號
 
@@ -103,7 +93,7 @@
 ## 測試與文件
 
 - 擴充 [test_open_world](../../tests/test_open_world.gd) 的收音段落：節目表的重現性與規則、收起後無雜訊、主管插播後節目往前走。原本「收起平板後繼續播雜訊」與「主管說完後站台從頭播」的斷言要跟著新規則改。
-- 平板預設開啟後，另跑 `test_item_player` 與 `test_player_ui_physics`；中繼站報告有動到時再跑 `test_poi_transition_persistence`。
+- 改到平板聲音時，另跑 `test_item_player` 與 `test_player_ui_physics`；中繼站報告有動到時再跑 `test_poi_transition_persistence`。
 - 每階段同步更新[派遣系統](../systems/dispatch.md)、[平板](../systems/items.md#survey-tablet)與[聲音說明](../../assets/audio/README.md)。
 
 ## 不做

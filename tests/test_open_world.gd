@@ -877,9 +877,12 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(survey.frequency == carrier + 1, "Wheel edits the digit beneath the cursor")
 	_survey_key(KEY_DOWN)
 	check(survey.frequency == carrier and panel.display.frame.locked, "Arrows fine-tune one digit")
-	_survey_click(chart._audio, chart._audio.size * 0.5)
 	var monitor: SurveyMonitor = panel.tablet.monitor
-	check(panel.tablet.listening() and monitor.tone.playing and monitor.hiss.playing and chart._audio.text == "[ Audio on ]", "Opt-in monitor plays the tuned tone and hiss from the tablet")
+	check(panel.tablet.listening() and chart._audio.text == "[ Audio on ]", "The dash starts with its Audio on")
+	_survey_click(chart._audio, chart._audio.size * 0.5)
+	check(not panel.tablet.listening() and not monitor.playing() and not monitor.tone.playing, "Audio off mutes the whole tablet")
+	_survey_click(chart._audio, chart._audio.size * 0.5)
+	check(panel.tablet.listening() and monitor.tone.playing and monitor.hiss.playing, "An operated tablet plays the tuned tone and hiss")
 	_survey_key(KEY_ENTER)
 	check(await Wait.until(self, func(): return not panel.display.frame.regions.is_empty(), 3000, true), "Enter records an area on the tablet")
 	check(not antenna.frame.can_log and antenna.frame.fixes.is_empty(), "Stationary input cannot log twice")
@@ -951,23 +954,37 @@ func _station_radio(tablet: SurveyTablet) -> void:
 		else: dead = id
 	var monitor := tablet.monitor
 	var frame := {"heard": online, "quality": 1.0, "locked": true, "tone": 0}
-	monitor.tune(frame, network, false)
+	monitor.tune(frame, network, false, true)
 	var clear := monitor.voice.volume_db
 	check(monitor.voice.playing and monitor.voice.bus == SurveyMonitor.BUS and AudioServer.get_bus_index(SurveyMonitor.BUS) > 0, "A tuned station speaks through its own filter")
 	check(monitor.tone.volume_db < monitor.hiss.volume_db, "The voice replaces the tuning tone")
 	var ident := SupervisorVoice.ident(SurveyMonitor.PITCH)
 	check(absf(ident.size() / SurveyMonitor.PITCH - SupervisorVoice.IDENT.data.size()) < 8.0 and monitor.voice.stream.data.slice(0, ident.size()) == ident, "A programme opens with the ident at its own speed")
 	frame.quality = SurveyMonitor.AUDIBLE.x
-	monitor.tune(frame, network, false)
+	monitor.tune(frame, network, false, true)
 	check(monitor.voice.volume_db < clear - 40.0, "Poor tuning buries the voice")
 	frame.quality = 1.0
-	monitor.tune(frame, network, true)
+	monitor.tune(frame, network, true, true)
 	check(not monitor.voice.playing and not monitor.playing() and not monitor.tone.playing, "The station stops while the supervisor speaks")
-	monitor.tune(frame, network, false)
+	monitor.tune(frame, network, false, true)
 	check(monitor.voice.playing and monitor.voice.get_playback_position() < 0.1, "The station starts over after the supervisor")
 	frame.heard = dead
-	monitor.tune(frame, network, false)
+	monitor.tune(frame, network, false, true)
 	check(not monitor.voice.playing and monitor.tone.playing, "A dead station has only its beacon tone")
+	var steady := monitor.tone.volume_db
+	monitor._process(SurveyMonitor.TONE_HOLD * 0.5)
+	check(is_equal_approx(monitor.tone.volume_db, steady), "A fresh lock holds its tone")
+	monitor._process(SurveyMonitor.TONE_HOLD + SurveyMonitor.TONE_FADE)
+	monitor.tune(frame, network, false, true)
+	check(monitor.tone.volume_db < steady - 40.0, "The lock tone fades out and stays quiet")
+	frame.gain = 60.0
+	monitor.tune(frame, network, false, true)
+	check(is_equal_approx(monitor.tone.volume_db, steady), "Turning a dial brings the tone back")
+	monitor.tune(frame, network, false, false)
+	check(not monitor.playing() and not monitor.tone.playing, "A tablet put away is silent without a programme")
+	frame.heard = online
+	monitor.tune(frame, network, false, false)
+	check(monitor.voice.playing and not monitor.hiss.playing and not monitor.tone.playing, "A tablet put away plays only the programme")
 	network.free()
 
 func _navigation_glass(tablet: SurveyTablet) -> void:
@@ -1044,10 +1061,11 @@ func _survey_kit(stage: Node) -> void:
 	stage.rv.linear_velocity = Vector3.ZERO
 	check(await Wait.until(self, func(): return portable.live and portable.receiver == antenna, 3000, true), "Both displays pair to the same receiver")
 	tablet.refresh()
-	check(tablet.listening() and tablet.monitor.playing(), "The dash keeps playing after its terminal closes")
+	check(tablet.listening() and not tablet.monitor.hiss.playing and not tablet.monitor.tone.playing, "A closed terminal keeps Audio on without static")
+	check(not portable.listening(), "A portable starts with its Audio off")
 	portable.toggle_audio()
 	tablet.refresh()
-	check(portable.monitor.playing() and not tablet.monitor.playing(), "Only one tablet plays a receiver")
+	check(portable.listening() and not tablet.listening() and not tablet.monitor.playing(), "Only one tablet plays a receiver")
 	_station_radio(portable)
 	portable.toggle_audio()
 	check(not portable.monitor.playing(), "Audio off silences the tablet")

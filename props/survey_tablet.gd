@@ -10,6 +10,7 @@ var record := {}
 var receiver: SurveyAntenna
 var live := false
 var monitor: SurveyMonitor
+var operator: Node ## The open terminal, or null while the tablet is put away.
 var _poll := 0.0
 @onready var screen: Control = $Display/Screen
 
@@ -42,7 +43,10 @@ func _initialize_mount() -> void:
 		confirm_placement(global_transform, rv, support if support != null else rv)
 	# The antenna mounts in its own deferred call; pair after physics settles it.
 	await get_tree().physics_frame
-	if is_instance_valid(antenna) and record.vehicle.is_empty(): pair(antenna)
+	# The dash starts with its Audio on; a portable waits to be switched on.
+	if is_instance_valid(antenna) and record.vehicle.is_empty() and pair(antenna) and antenna.listener.is_empty():
+		antenna.listener = persistent_id
+		refresh()
 
 func nearby(distance: float, vehicle := "") -> SurveyAntenna:
 	var candidate: SurveyAntenna
@@ -72,7 +76,7 @@ func refresh() -> void:
 	if live: record.frame = receiver.frame
 	$Visuals/Link.visible = live
 	screen.show_frame(record.frame, live)
-	if listening(): monitor.tune(record.frame, DispatchNetwork.find(receiver), _supervisor_speaking())
+	if listening(): monitor.tune(record.frame, DispatchNetwork.find(receiver), _supervisor_speaking(), is_instance_valid(operator))
 	else: monitor.silence()
 
 ## Several tablets can share a receiver, but only one of them plays it.

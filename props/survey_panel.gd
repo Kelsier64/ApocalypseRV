@@ -141,6 +141,8 @@ func _ready() -> void:
 	_battery.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_build_footer(body)
 	actor.grab_started.connect(close)
+	tablet.operator = self
+	tablet.refresh()
 	_refresh(true)
 
 func _section(parent: Control, title: String) -> VBoxContainer:
@@ -652,11 +654,18 @@ func _input(event: InputEvent) -> void:
 			else: return
 	get_viewport().set_input_as_handled()
 
+func _release() -> void:
+	if is_instance_valid(tablet) and tablet.operator == self:
+		tablet.operator = null
+		if tablet.is_inside_tree(): tablet.refresh()
+
 func close() -> void:
 	if _closing: return
 	_closing = true
+	_release()
 	if is_instance_valid(actor) and actor.in_ui_mode: actor.exit_ui_mode()
 	queue_free()
 
 func _exit_tree() -> void:
+	_release()
 	if not _closing and is_instance_valid(actor) and actor.in_ui_mode: actor.exit_ui_mode()

@@ -9,6 +9,8 @@ const VOICE_DB := -4.0
 const REST := 4.0 ## Dead air between two readings of a programme.
 const AUDIBLE := Vector2(0.35, 0.9) ## Reception quality over which a voice comes out of the static.
 const CAPTIONED := 0.6
+const TONE_HOLD := 1.5 ## Seconds the steady tone of a lock stays before it fades.
+const TONE_FADE := 1.0 ## Seconds it takes to fade out.
 
 var tone: AudioStreamPlayer3D
 var hiss: AudioStreamPlayer3D
@@ -19,14 +21,18 @@ var _programme := "" ## Lines the voice stream was made from.
 var _lines: Array = []
 var _length := 0.0
 var _caption := ""
+var _frame := {}
+var _tuning := [] ## Dials of the last reading; turning any brings the lock tone back.
+var _steady := 0.0 ## Seconds the lock tone has been heard since then.
 
 
 func playing() -> bool:
-	return hiss != null and hiss.playing
+	return hiss != null and (hiss.playing or voice.playing)
 
 
-## Reads the receiver again. Called with the tablet's own link poll.
-func tune(frame: Dictionary, network: DispatchNetwork, supervisor_speaking: bool) -> void:
+## Reads the receiver again. Called with the tablet's own link poll. Static and the
+## tuning tone only sound while the tablet is being operated.
+func tune(frame: Dictionary, network: DispatchNetwork, supervisor_speaking: bool, operated: bool) -> void:
 	if tone == null:
 		tone = _player(_loop(false), &"Voice")
 		hiss = _player(_loop(true), &"Voice")
@@ -40,18 +46,25 @@ func tune(frame: Dictionary, network: DispatchNetwork, supervisor_speaking: bool
 	station = heard if network != null and not heard.is_empty() and network.broadcasting(heard) else ""
 	if station.is_empty(): _stop_voice()
 	else: _load(SupervisorVoice.station_report(network, station))
-	if not hiss.playing:
+	if not operated:
+		_stop_noise()
+	elif not hiss.playing:
 		tone.play()
 		hiss.play()
 	held = false
 	_mix(frame)
 
 
+func _process(delta: float) -> void:
+	if tone == null or not tone.playing or not _frame.locked: return
+	_steady += delta
+	_mix_tone()
+
+
 func silence() -> void:
 	held = false
 	if tone == null: return
-	tone.stop()
-	hiss.stop()
+	_stop_noise()
 	station = ""
 	_stop_voice()
 
@@ -60,10 +73,27 @@ func _mix(frame: Dictionary) -> void:
 	var quality: float = frame.quality
 	var words := smoothstep(AUDIBLE.x, AUDIBLE.y, quality) if not station.is_empty() else 0.0
 	tone.pitch_scale = ((554.0 if frame.tone else 370.0) + (1.0 - quality) * 230.0) / 400.0
-	_level(tone, linear_to_db(maxf(0.00001, quality * 0.055 * (1.0 - words))))
+	var tuning := [frame.get("frequency"), frame.get("azimuth"), frame.get("width"), frame.get("gain")]
+	if tuning != _tuning or not frame.locked: _steady = 0.0
+	_tuning = tuning
+	_frame = frame
+	_mix_tone()
 	_level(hiss, linear_to_db(0.002 if frame.locked and station.is_empty() else 0.08 * (1.0 - quality) + 0.01))
 	_level(voice, VOICE_DB + linear_to_db(maxf(0.00001, words)))
 	_show(_line() if quality >= CAPTIONED else "")
+
+
+func _mix_tone() -> void:
+	var quality: float = _frame.quality
+	var words := smoothstep(AUDIBLE.x, AUDIBLE.y, quality) if not station.is_empty() else 0.0
+	var held_back := 1.0 - smoothstep(TONE_HOLD, TONE_HOLD + TONE_FADE, _steady)
+	_level(tone, linear_to_db(maxf(0.00001, quality * 0.055 * (1.0 - words) * held_back)))
+
+
+func _stop_noise() -> void:
+	tone.stop()
+	hiss.stop()
+	_steady = 0.0
 
 
 func _level(player: AudioStreamPlayer3D, db: float) -> void:
