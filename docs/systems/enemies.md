@@ -1,6 +1,6 @@
 # Enemies and Encounters
 
-Encounters with Raker, Barrel Man, Slender Speaker, White apparition, Black apparition, Reverse Crawler, and the Overprint, as well as climbing, target selection, and route pressure. The code is in [enemies/](../../enemies/); route pressure judgment is in [world/deviation_pressure.gd](../../world/deviation_pressure.gd).
+Encounters with Raker, Barrel Man, Slender Speaker, the lighthouse giant, White apparition, Black apparition, Reverse Crawler, and the Overprint, as well as climbing, target selection, and route pressure. The code is in [enemies/](../../enemies/); route pressure judgment is in [world/deviation_pressure.gd](../../world/deviation_pressure.gd).
 
 ## Features
 
@@ -10,6 +10,7 @@ Encounters with Raker, Barrel Man, Slender Speaker, White apparition, Black appa
 | Climbing, In-Car Pursuit and Shell Removal | Official Monster Process. Climbing Pursuit, Car Cabin Path / Low Posture Movement, Attacking Player and Car Shell, Breaking Doors and Roof, Falling with Support Destruction | [boarding](../../enemies/monster_boarding.gd), [cabin route](../../enemies/monster_cabin_route.gd), [boarding playground](../../tests/playgrounds/monster_boarding_playground.tscn) |
 | Barrel Man and Explosion | Official. Barrel Man Camouflage, Awakening Pursuit, Close-Range Countdown / Contact / Lethal Gunshot Explosion, Blocking and Damage. Explosive Cargo Reacts to Vehicle Impacts, Falls and Pistol Hits | [barrel man](../../enemies/barrel_man.gd), [explosion](../../enemies/barrel_explosion.gd), [playground](../../tests/playgrounds/barrel_man_playground.tscn) |
 | Slender Speaker | Official. Foggy Forest Generation, Visual Search / Memory / Tracking, Car Pursuit and Circumvention, Piece-by-Piece Shell Removal, Reaching Across Car Cabin, Grab and Lift / Execution, Colliding Trees. Currently Invincible | [giant](../../enemies/slender_speaker/slender_speaker.gd), [encounter](../../enemies/slender_speaker/slender_speaker_encounter.gd), [playground](../../tests/playgrounds/slender_speaker_playground.tscn) |
+| Lighthouse giant | Official. Patrols clear nights with a searchlight, locks on, chases, stomps. Invincible. The grab is not built | [giant](../../enemies/lighthouse_giant/lighthouse_giant.gd), [beam](../../enemies/lighthouse_giant/lighthouse_beam.gd), [settings](../../enemies/lighthouse_giant/lighthouse_giant_settings.gd), [spawns](../../world/terrain/lighthouse_giant_spawns.gd), [playground](../../tests/playgrounds/lighthouse_giant_playground.tscn) |
 | Monster Sounds | Official. White apparition, Black apparition, Raker, and Barrel Man's Characteristic Sounds and Slender Speaker Footsteps, Determine When to Reveal Position | [footfalls](../../enemies/monster_footfalls.gd), [monster audio playground](../../tests/playgrounds/monster_audio_playground.tscn) |
 | Reverse Crawler | Crawl horizontally on the back in front of pedestrians on roads or in the wild at night with a flashlight or fog in the day, using the Raker's appearance and sound effects. Getting too close will trigger immediate pursuit, and contact results in death | [Encounter Controller](../../world/crawler_encounter.gd), [Pursuit](../../enemies/crawler.gd), [Playground](../../tests/playgrounds/crawler_encounter_playground.tscn) |
 
@@ -115,6 +116,18 @@ Slender Speaker only generates in formal forests when actual weather reaches lig
 
 After players inside a vehicle are seen by Slender Speaker and then lose line of sight, the giant will attack the last seen vehicle position. If there is a roof obstruction, it will first remove that roof section, and if the player is still not visible after removing it, it will smash toward the remembered position, moving away can avoid the punch. The memory duration remains at 8 seconds, and the position and capture are updated and restored only when the player is seen again. If only the RV is seen and the player's position is unknown, the roof removal check starts from the nearest visible roof.
 
+### Lighthouse giant
+
+A 15 m thin figure with a wartime air-defence searchlight for a head. All values are in `LighthouseGiantSettings`.
+
+- **Where.** It needs a night without fog (below `WorldWeather.FOG_LIGHT`, where the Slender Speaker starts). Each 1500 m cell rolls `LighthouseGiantSpawns.CHANCE` once a night and places it 350–750 m away on open dry ground. One giant of either kind exists at a time.
+- **Patrol.** It walks slowly and sweeps the beam to both sides at three heights. Only what lies in the beam counts, up to 160 m.
+- **Lock-on.** A second in the beam with any light on, two and a half with every light off. Headlights, cabin or service lights and any light a player carries give a target away. Brake lights do not. The beam follows a lit target; across a dark one the sweep only slows.
+- **Chase.** Faster than a walking player and slower than a sprint; 36 km/h after an RV. A lit target is noticed well beside the beam, a dark one only inside it, and the beam follows a dark one slowly. Three seconds without sight (one and a half with lights off) turn the chase into a search of the last seen place.
+- **Stomp.** The foot stops following the target shortly before it lands. It kills a player on foot, on a roof or on a ladder, unless something solid is above them. On an RV it takes one roof panel per stomp; a hole lets the next one hurt whoever is under it. An RV nobody is in is ignored.
+- **Coverage, dawn and fog.** Relay coverage works as for the Slender Speaker. Daylight or fog puts its lamp out, it walks off and is removed once the haze hides it.
+- A hard RV impact staggers it for a moment. Nothing kills it.
+
 ### Barrels and Barrel Man
 
 Movable Oil Barrels and Propane Tanks explode immediately when a vehicle makes real contact, with the contact point normal relative to the vehicle approaching speed reaching 6 m/s (approximately 22 km/h). Light touch, stationary contact, and same speed movement do not trigger an explosion. Impact includes front, side, reverse, wheel groove, and external equipment fixed on the vehicle. A direct pistol hit also detonates either item. The Oil Barrel uses the 4 m blast below. The Propane Tank scales damage and all damage radii to 60%, giving it a 2.4 m outer radius. G retains 3 m/s forward throw, inheriting the player's movement and release position's RV linear/angular velocity. The release position sweeps along the player's side to check the vehicle shell, and if space is insufficient, the backpack items are retained, currently no prompt is given. Explosive cargo fixed on an RV ignores contact with that RV. Unfixed cargo explodes when they fall from the highest position in the air at least 2 meters and actually hit an upward supporting surface, low drop or side collision in the air do not trigger an explosion. The drop distance is saved in the Item state, reset upon pickup or fixed placement. Light push by the player, Area probe, and other explosions do not trigger explosive cargo. Detonation consumes the item.
@@ -139,6 +152,7 @@ Each monster's sound determines when it reveals its position. Single sound uses 
 | Overprint | Asleep, and while it listens | A low growl when it hears something from rest. Hands slap the floor faster the faster it moves, a doorway takes the whole weight with a crack, and it growls as it lunges. |
 | Barrel Man | In disguise, when retracting legs | Metal impact once when standing up from camouflage. Leg retraction and standing up again does not replay. During pursuit, each step of the barrel produces a knock and liquid shaking. During self-destruct countdown, the vocal pitch rises from 0.85 to 1.6 |
 | Slender Speaker | Only melody from afar | Footstep sound from walking and running is audible within about 80 m. |
+| Lighthouse giant | From afar, where only the beam warns | The lamp hums within about 50 m and each step lands within about 65 m. Raising the foot creaks, the stomp carries farther. It has no melody. |
 
 Attack preparation sound and Black apparition scream have the highest priority. When the sound source pool is full, it takes over the lower priority sound channels. Players inside POI cannot hear monsters outside.
 
@@ -254,6 +268,16 @@ The liveness contract requires patrol, confirmation, pursuit, and search to keep
 - `encounter_debug_text()` displays navigation status, stagnation seconds, recovery staircase, and the last stagnation reason, with each stagnation and detachment printing one line `SlenderSpeaker liveness:`.
 
 2026-10-10 Wandering and Turning Correction: PATROL bypasses unbaked RVs in terrain navigation based on observed vehicle shells, retains the last observed collision geometry when turning out of sight. Updates position only upon re-seeing the vehicle, clears upon leaving PATROL or restoration. Patrol points occupied by vehicle shells are skipped, not reacquiring outdated empty vehicle encounters. Horizontal movement uses the movement axis for steering, speed is adjusted separately by addition and subtraction rates, avoiding retaining significant lateral components in velocity vector after direction change. Reverse before braking to zero, then start with normal acceleration, vehicle shell collision limits are applied last. Regression covers two RV orientations, continuous patrol points, and 30/60/120 Hz turning and reverse braking.
+
+### Lighthouse giant implementation
+
+- The giant uses the Slender Speaker's route, coverage, arm reach and vehicle footprint modules, its body size and its exact giant navigation map, and [WorldGenerator](../../world/world_generator.gd) places both through `_place_giant`. `PressureSpawns.giants` lists both kinds and guards the single slot.
+- Every sight check goes through `LighthouseGiant.can_see(target, point)`. Add a hiding place there and nowhere else.
+- `shows_light` reads the RV's powered lights and every `Groups.LOCAL_LIGHTS` member under a player.
+- The spot and spill lights carry the `ApparitionLightExposure.IGNORED` mark, so the beam never sets off a black apparition.
+- The shaft and the lens glare are drawn by shaders that ignore the distance fog, because night mist hides everything else beyond about 230 m. Volumetric fog is not involved. The Compatibility renderer uses the same shaders with a stronger colour.
+- Night rolls live in memory only. A loaded checkpoint may roll the current night again.
+- The stomp clip's contact time is stretched to `stomp_windup`, and the right leg reaches for the real landing point. `STRIDES` and `STOMP_IMPACT` must match the [model's build script](../../assets/models/lighthouse_giant/README.md).
 
 ### Generation version and category of Slender Speaker
 

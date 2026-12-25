@@ -61,7 +61,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 ### Relay coverage
 
 - The opening shelter and every station on the air, including a repaired one, cover `coverage_radius` around them. `DispatchNetwork.coverage_gap` gives the distance to the nearest edge, negative inside.
-- No Slender Speaker spawns inside or walks in, and one caught inside by a repair leaves. See [enemies](enemies.md#slender-speaker). Other monsters ignore coverage.
+- No Slender Speaker or lighthouse giant spawns inside or walks in, and one caught inside by a repair leaves. See [enemies](enemies.md#slender-speaker). Other monsters ignore coverage.
 - The supervisor's line weakens across `coverage_fade`, from inside the edge to beyond it (`signal_at`). The [cab speaker](rv.md#onboard-dispatch-speaker) shows it on the meter. Alerts, the quota, strikes and HUD notices work everywhere.
 - The [HUD](environment.md) shows LINK OK inside coverage and NO CARRIER outside (`linked_at`). The carrier drops at the edge and returns `link_margin` inside it, so the edge does not flicker. Inside a building the entry point outdoors decides. Without a network, before the first survey and with the rule off the link stays up, like the speaker's line.
 - A `coverage_radius` of 0 turns the rule off. The ten-minute demo does this, because its giant takes the player outside a repaired station.

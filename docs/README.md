@@ -30,7 +30,7 @@ Each system has one file with three sections (Features, Rules and values, and Im
 | [Economy](systems/economy.md) | Fuel, power, materials, salvage, crafting, recipes, and onboard tablet |
 | [World](systems/world.md) | World entry points, generation, roads and terrain, streaming, detail layers, and highway generation |
 | [POI](systems/poi.md) | Gas stations, roadside and off-road sites, bunkers, Megashelters, and instance transitions |
-| [Enemies](systems/enemies.md) | Raker, Barrel Man, Slender Speaker, white apparition, climbing onto the RV, target selection, and route pressure |
+| [Enemies](systems/enemies.md) | Raker, Barrel Man, Slender Speaker, lighthouse giant, white apparition, climbing onto the RV, target selection, and route pressure |
 | [Environment](systems/environment.md) | Day and night, weather, fog, dark adaptation, art direction, HUD, and settings |
 | [Dispatch](systems/dispatch.md) | Supervisor quota, relay station demands, strikes and the supervisor's list |
 | [Saves](systems/saves.md) | F6/F9 checkpoint scope, validation, and freeze policy |

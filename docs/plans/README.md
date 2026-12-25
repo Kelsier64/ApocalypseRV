@@ -46,6 +46,7 @@
 | 巨人只追車才奔跑 | 徒步被追時，大步走來夠不夠有壓迫感；衝刺拉得開、體力用完又被追近的節奏好不好；密林裡撞樹減速後會不會太好逃。車子起步與停下時，跑與走的切換自不自然。速度是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `walk_chase_speed` |
 | 巨人砸行駛中的車 | 一塊完整的車板要挨兩拳才掉：第一拳打中後看不看得出車板受損，兩拳之間約五秒的間隔夠不夠有壓迫感；車子剛起步時第一拳會落空，像不像被你甩開，還是像沒打準；加速逃跑時兩拳可能落在不同車板上，會不會覺得牠砸不動車。用 [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) 加 `-- --mode=5` |
 | Demo 結尾的巨人 | 出站後聽不聽得出旋律在 RV 那一側；牠走出霧、橫越去路時像不像剛好走過來；走到一半突然轉頭、不停步就追過來的那一刻嚇不嚇人；從約 48 公尺外開始追，來不來得及反應。距離與秒數在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。開車逃離還沒測過。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
+| 燈塔巨人 | 夜裡遠遠的光柱夠不夠明顯、嚇不嚇人；一秒與兩秒半的鎖定、關燈和躲到牆後甩掉牠的感覺；徒步追逐的速度，抬腳時躲不躲得開；踩垮車頂的力道與聲音；近處的電流聲和腳步聲夠不夠。數值在 [lighthouse_giant_settings.gd](../../enemies/lighthouse_giant/lighthouse_giant_settings.gd)，出現機率在 [lighthouse_giant_spawns.gd](../../world/terrain/lighthouse_giant_spawns.gd)。用 [lighthouse_giant_playground](../../tests/playgrounds/lighthouse_giant_playground.tscn)，Esc → Playground 換場景、距離、燈光與時間 |
 | 受傷減速、倒退與墜落傷害 | 挨打後和低血量時走路、轉視角會不會太黏或太不明顯，血少時還逃不逃得掉；倒退速度順不順；從屋頂、梯子、土丘跳下和不同車速跳車的扣血合不合理；房車劇烈顛簸時站在車內不應扣血 |
 | 平板雜訊與調準聲 | 收起平板後沒有節目的地方完全安靜，會不會讓人以為壞了，重新展開有沒有立刻聽到沙沙聲；對準時穩定音停一下再淡掉聽不聽得出已經調到；駕駛座平板一開始就開著聲音會不會嫌吵 |
 | 收聽跟著訊號 | 鎖定中繼站後開車經過、把扇區轉去測別的方向，聲音會不會照播；中繼站 300 公尺內只調頻率就聽到合不合理；離開範圍時突然斷掉會不會突兀 |
@@ -66,6 +67,7 @@
 | 中繼站鏈 | 依[找路與推進](../../GDD.md#section-9)規劃。[車載雷達](vehicle-radar.md)不標示中繼站身分。中繼站的密度跟著一起調整。另規劃測向接收機的分工。配額、各站需求、派遣螢幕與逾期打擊見[派遣系統](../systems/dispatch.md) |
 | 在線站與廢棄站的室內差異 | 兩種站的家具與物資量目前相同；廢棄站再加積水與塌落的天花板 |
 | 中繼站的遠景燈與電台情報 | 屋頂紅燈只在世界載入範圍內（約 300 公尺）看得到，要更遠得另做不隨區塊載入的光點。電台念附近的巨人見[頻段節目計畫](signal-programmes.md#各頻段念什麼) |
+| 燈塔巨人抓人 | 用手把玩家從地上、車頂或踩破的車頂裡抓起來。模型已有五指與手臂骨架，伸手可用 Slender Speaker 的手臂 IK；抓取、掙脫與處決流程還沒做。設計見 [GDD 怪物](../../GDD.md) |
 | 火箭彈的爆炸特效 | 目前借用油桶的火焰，要做自己的 |
 | 公路事件 | 斷橋改道、前任派遣員的翻車與黑盒子、會響的電話亭、調度喇叭預告前方不通。現有的廢車、釘帶、油桶與油桶人已接到路段上，見[世界系統](../systems/world.md#road-events) |
 | 設定檔統一管理 | 原 GitHub issue #30，只有標題沒有範圍；動工前先跟使用者確認要統一哪些設定 |
