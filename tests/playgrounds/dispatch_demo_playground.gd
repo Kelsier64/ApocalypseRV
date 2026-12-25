@@ -595,12 +595,12 @@ func _bring_giant(anywhere := false) -> void:
 			wanted.y = generator.field.height_at(wanted.x, wanted.z)
 			var point := NavigationServer3D.map_get_closest_point(map, wanted)
 			if (point - wanted).slide(Vector3.UP).length() > 6.0: continue
-			var way := NavigationServer3D.map_get_path(map, point, from, true)
-			if way.is_empty() or way[-1].distance_to(from) > 12.0: continue
 			var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 4.0, point - Vector3.UP * 4.0, 1)
 			var ground := get_world_3d().direct_space_state.intersect_ray(ray)
 			if ground.is_empty() or not _giant_fits(ground.position): continue
 			if not anywhere and not _giant_shows(camera, ground.position): continue
+			var way := NavigationServer3D.map_get_path(map, point, from, true)
+			if way.is_empty() or way[-1].distance_to(from) > 12.0: continue
 			giant = load(SlenderSpeakerSpawns.SCENE).instantiate()
 			giant.transform = container.global_transform.affine_inverse() * Transform3D(Basis.looking_at((from - ground.position).slide(Vector3.UP).normalized()), ground.position + Vector3.UP * 0.1)
 			giant.set_giant_navigation_map(map)
