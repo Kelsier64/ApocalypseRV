@@ -113,13 +113,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** Limiting giant edges to 4.4 m (`NavigationSeams.GIANT_LARGEST` = 4) left 2 of 10350 at the four seed 42 places first measured, but made its oblique routes about 2% longer on average. It was not adopted, to keep the giant's pursuit unchanged.
 - **Unknown.** Whether this ever holds up a giant's chase.
 
-## Bunker Hazard Bypasses Are Sometimes Blocked
-
-- **Symptom.** About 3% of bunker steam pipes, live wires and puddles have something inside the walking strip that should let the player avoid them. Steam pipes and one puddle overlap a wall fixture or a second hazard in the same room by up to 1.2 m. Wires overlap low pieces a few centimetres high.
-- **Reproduction.** Build bunker seeds 77, 124, 268 or 465 and intersect `hazard.bypass_box(hazard.transform)` with `PoiFurniturePlacementRules.room_geometry(room).obstacles`. Setting `HAZARD_SEED` in [bunker_playground.gd](tests/playgrounds/bunker_playground.gd) to 268 or 465 makes `uv run scripts/test.py --test-filter test_bunker_hazards.gd` fail with "Clear body-width path around the hazard".
-- **Attempts.** Seeds 1–180 and 250–290 gave 43 blocked bypasses out of 1246 hazards, all in ordinary rooms. The playground uses seed 512, which has none.
-- **Unknown.** Whether the player still has room to pass in each case. [Placement](world/instances/bunker_hazard_placement.gd) tests a candidate's bypass against what is already in the room; whether later pieces respect it was not traced.
-
 ## Relay station navigation bake drops overlapping edges
 
 - **Symptom.** Godot logs a navmesh edge merge warning from `_build_step_find_edge_connection_pairs` while building one furnished ground floor. The station builds and its stairs door stays reachable from the entrance.

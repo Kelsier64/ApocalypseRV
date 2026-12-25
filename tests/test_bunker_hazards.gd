@@ -3,7 +3,7 @@ extends SceneTree
 const WAIT := preload("res://tests/support/test_wait.gd")
 const PLAYGROUND := preload("res://tests/playgrounds/bunker_playground.tscn")
 const Kind := BunkerHazard.Kind
-const PIT_SEEDS: Array[int] = [9, 57, 97]
+const SWEPT_SEEDS: Array[int] = [9, 39, 57, 97, 268]
 var failed := false
 var stage: Node3D
 var inside: PoiInterior
@@ -63,8 +63,7 @@ func _layout_contract() -> void:
 		var geometry := PoiFurniturePlacementRules.room_geometry(room)
 		for door in geometry.doorways:
 			_check(not (door.pose * door.volume(0)).intersects(area), "Door approach remains clear")
-		var bypass := hazard.bypass_box(hazard.transform)
-		_check(not geometry.obstacles.any(func(box: AABB): return box.intersects(bypass)), "Clear body-width path around the hazard")
+		_check_bypass(hazard)
 		for slot in PoiFurniturePlacementRules.loot_slots(room):
 			_check(not area.has_point(slot.pose.origin), "Loot point remains clear")
 		if hazard.kind == Kind.WATER: _check(hazard.floor_index > 0, "Water only below B1")
@@ -154,6 +153,21 @@ func _exercise() -> void:
 				_check(events.has(hazard.get_node("Sound").global_position) and hazard.get_node("Particles").emitting, "Dust falls at its audible noise source")
 
 
+## Only colliders count: a fixture's empty use space and flat debris can be walked over.
+func _check_bypass(hazard: BunkerHazard) -> void:
+	var bypass := hazard.bypass_box(hazard.transform)
+	var room := hazard.get_parent() as PoiRoom
+	var query := PhysicsShapeQueryParameters3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = bypass.size - Vector3(0.004, 0.0, 0.004)
+	query.shape = shape
+	query.transform = room.global_transform * Transform3D(Basis.IDENTITY, bypass.get_center())
+	query.collision_mask = 1
+	var solid := room.get_world_3d().direct_space_state.intersect_shape(query, 64).filter(
+		func(hit: Dictionary): return not hazard.is_ancestor_of(hit.collider))
+	_check(solid.is_empty(), "Clear body-width path around the hazard in %s" % room.name)
+
+
 func _check_door_lines(flood: BunkerFlood) -> void:
 	var body := (player.get_node("CollisionShape3D") as CollisionShape3D).shape as CapsuleShape3D
 	var hole := flood.pit_clearance(0.0).grow(body.radius)
@@ -165,10 +179,11 @@ func _check_door_lines(flood: BunkerFlood) -> void:
 			_check(hole.intersects_segment(from, to) == null, "The straight line between two doors stays shallow")
 
 
-## Seeds that used to put a pit across the line between two offset doors.
-func _offset_doors() -> void:
+## Seeds that used to put a pit across the line between two offset doors, or
+## rubble in a hazard's walking strip, or a use space in it.
+func _swept_seeds() -> void:
 	var pits := 0
-	for seed_value: int in PIT_SEEDS:
+	for seed_value: int in SWEPT_SEEDS:
 		var viewport := SubViewport.new()
 		viewport.own_world_3d = true
 		root.add_child(viewport)
@@ -176,6 +191,10 @@ func _offset_doors() -> void:
 		built.populate_content = false
 		viewport.add_child(built)
 		if await built.build(seed_value):
+			await physics_frame
+			await physics_frame
+			for hazard in built.hazards:
+				if hazard.kind != Kind.COLLAPSE: _check_bypass(hazard)
 			for flood in built.floods:
 				if not flood.pit.has_area(): continue
 				pits += 1
@@ -345,7 +364,7 @@ func _flooding() -> void:
 			var top: float = (flood.global_transform.affine_inverse() * actor.global_transform * actor.get_placement_bounds()).end.y
 			_check(top > flood.SETTINGS.flood_depth, "Supplies show above the water")
 	viewport.free()
-	await _offset_doors()
+	await _swept_seeds()
 	stage.free()
 	await process_frame
 

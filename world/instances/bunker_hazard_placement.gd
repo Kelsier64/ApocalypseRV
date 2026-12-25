@@ -34,9 +34,9 @@ static func furnish(inside: Node3D) -> void:
 		var hazard := scene.instantiate() as BunkerHazard
 		# Optional furniture sometimes gives way, which keeps the wide floor hazards
 		# about as common as they were before the rooms were filled.
-		var fits := not _place(room, hazard, rng).is_empty()
+		var fits := not _place(inside, room, hazard, rng).is_empty()
 		if not fits and hazard.kind != BunkerHazard.Kind.WIRE and rng.randf() < SETTINGS.clearing_chance:
-			fits = Furniture.make_way(room, _place.bind(room, hazard, rng))
+			fits = Furniture.make_way(room, _place.bind(inside, room, hazard, rng))
 		if fits:
 			_register(inside, hazard, index)
 		else:
@@ -50,7 +50,7 @@ static func _register(inside: Node3D, hazard: BunkerHazard, index: int) -> void:
 		("%d:%s:%d" % [inside.layout.seed, room.name, hazard.kind]).hash())
 
 
-static func _place(room: PoiRoom, hazard: BunkerHazard, rng: RandomNumberGenerator) -> Array[AABB]:
+static func _place(inside: Node3D, room: PoiRoom, hazard: BunkerHazard, rng: RandomNumberGenerator) -> Array[AABB]:
 	var geometry := Rules.room_geometry(room)
 	var data := Rules.data_for(hazard)
 	for slot in Rules.loot_slots(room):
@@ -58,6 +58,10 @@ static func _place(room: PoiRoom, hazard: BunkerHazard, rng: RandomNumberGenerat
 	for fixture in room.get_node("Furnishings").get_children():
 		if fixture is BunkerFacilityProp and fixture.kind == BunkerFacilityProp.Kind.PIPE:
 			geometry.obstacles.append(fixture.drop_clearance(fixture.get_parent().transform * fixture.transform))
+	# Rubble stands beside the rooms in the tree, so the room's geometry misses it.
+	for other: BunkerHazard in inside.hazards:
+		if other.kind == BunkerHazard.Kind.COLLAPSE:
+			geometry.obstacles.append(room.transform.affine_inverse() * other.transform * Rules.data_for(other).bounds)
 	var height := 1.0 if hazard.kind == BunkerHazard.Kind.STEAM else 0.0
 	var poses := Fixtures.wall_poses(geometry, data, height)
 	while not poses.is_empty():
