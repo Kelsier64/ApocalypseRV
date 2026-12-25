@@ -9,7 +9,9 @@
 | `wind_gale.ogg` | [Polar Wind, Fission9](https://freesound.org/people/Fission9/sounds/521820/) | Underlying storm, take from 13 seconds for about 24 seconds |
 | `tree_rush_a.wav`–`tree_rush_e.wav` | [gusts in a tree, bruno.auzet](https://freesound.org/people/bruno.auzet/sounds/714265/) | Whistling tree tops, each segment is a full gust of wind through the canopy, the rise and fall are within the segment, avoiding branch snapping and recording clicks, mono |
 
-`thunder_roll.wav` is an original synthesized one-shot. A short broadband crack leads into several overlapping rolls of low-frequency noise.
+`thunder_roll.wav` is an original synthesized one-shot. A short broadband crack leads into several overlapping rolls of low-frequency noise. It plays for strikes at middle distance.
+
+`thunder_near_a.wav`, `thunder_near_b.wav` and `thunder_far_a.wav`–`thunder_far_c.wav` are original too, rendered by [make_thunder.py](../../../art_source/audio/make_thunder.py). It sums the pressure waves arriving from every piece of a crooked lightning channel, so a near take cracks and then rolls, and a far take only rumbles.
 
 The recordings in the table are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), sampled from Freesound public high-quality preview files. Using equal power crossfade to join, then using soft limiting to suppress raindrop transients, heavy rain is about 4 dB louder than light rain. Processing method in [make_cues.py](../../../art_source/audio/make_cues.py). Loops longer than 10 seconds are temporarily still WAV, reason see [RV recording](../rv/README.md).
 

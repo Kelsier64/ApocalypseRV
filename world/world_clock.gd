@@ -252,11 +252,13 @@ func apply_time(real_delta: float = 0.0) -> void:
 		_apply_fog(material, local_density)
 	# The fogged sky and fully hidden geometry must share one color, or distant
 	# objects reappear as white silhouettes against the darker sky.
-	horizon = horizon.lerp(WeatherThunder.FLASH_COLOR, thunder.flash)
-	zenith = zenith.lerp(WeatherThunder.FLASH_COLOR, thunder.flash)
+	# The strike's own side of the sky is brighter; WeatherThunder adds that light.
+	horizon = horizon.lerp(WeatherThunder.FLASH_COLOR, thunder.flash * WeatherThunder.SKY_SHARE)
+	zenith = zenith.lerp(WeatherThunder.FLASH_COLOR, thunder.flash * WeatherThunder.SKY_SHARE)
 	environment.fog_light_color = horizon
 	environment.ambient_light_color = Color("7a8da5").lerp(Color("9ba9b0"), daylight)
-	environment.ambient_light_energy = (lerpf(atmosphere.overcast_ambient_energy, atmosphere.clear_ambient_energy, clear) - rain * atmosphere.rain_ambient_dimming) * daylight + thunder.flash * 0.65
+	environment.ambient_light_energy = (lerpf(atmosphere.overcast_ambient_energy, atmosphere.clear_ambient_energy, clear) - rain * atmosphere.rain_ambient_dimming) * daylight + thunder.flash * WeatherThunder.AMBIENT_ENERGY
+	thunder.present(environment, conditions.z, daylight)
 	sun.light_color = Color("e4ad7d").lerp(Color("dedbcc"), smoothstep(0.0, 0.48, direction.y))
 	sun.light_energy = lerpf(atmosphere.overcast_sun_energy, atmosphere.clear_sun_energy, clear) * smoothstep(0.0, 0.32, direction.y) * (1.0 - rain * atmosphere.rain_sun_dimming) * (1.0 - mist * atmosphere.fog_sun_dimming) * (1.0 - haze_dust * atmosphere.dust_sun_dimming)
 	sun.light_volumetric_fog_energy = atmosphere.mist_sun_scattering * lerpf(1.0, atmosphere.fog_sun_min_scattering, mist)
