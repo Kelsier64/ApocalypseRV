@@ -1,0 +1,54 @@
+extends Node3D
+class_name OverprintVisual
+## The mass of printed dispatchers: its modules, materials and clips. Faces -Z.
+
+const ATLAS := preload("res://assets/models/player_test_v020/player_export_test_v020_PLAYER_BaseColor_512.png")
+const SHADER := preload("res://enemies/overprint/overprint.gdshader")
+const KINDS := {"OVERPRINT_Body": 0, "OVERPRINT_Mask": 1, "OVERPRINT_Core": 2}
+const SHELLS := 5
+const JOINED := 3
+## Shell groups that have melted into the mass. The rest keep their bodies.
+const MIN_MELTED := 1
+const MAX_MELTED := 3
+## Speeds the travelling clips were authored for, in metres per second.
+const CLIP_SPEEDS := {&"crawl": 1.6, &"charge": 8.8, &"squeeze": 0.9}
+
+static var _materials := {}
+
+@onready var animation: AnimationPlayer = $Model/AnimationPlayer
+var _parts := {}
+
+func _ready() -> void:
+	for mesh: MeshInstance3D in $Model.find_children("OVERPRINT_*", "MeshInstance3D"):
+		_parts[mesh.name.trim_prefix("OVERPRINT_")] = mesh
+		for surface in mesh.mesh.get_surface_count():
+			mesh.set_surface_override_material(surface, _material(mesh.mesh.surface_get_material(surface).resource_name))
+	set_joined(0)
+
+## Picks which bodies are still whole. The same seed always gives the same mass.
+func configure(layout_seed: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = layout_seed
+	var whole := range(SHELLS)
+	for _melted in rng.randi_range(MIN_MELTED, MAX_MELTED):
+		whole.remove_at(rng.randi_range(0, whole.size() - 1))
+	for i in SHELLS: _parts["Shell%d" % i].visible = i in whole
+
+## Shows how many of the player's own bodies the mass has taken.
+func set_joined(count: int) -> void:
+	for i in JOINED: _parts["Joined%d" % i].visible = i < count
+
+## Plays a clip. A travelling clip keeps its hands planted at the given ground speed.
+func play(clip: StringName, speed := 0.0, blend := 0.25) -> void:
+	var rate := 1.0
+	if speed > 0.0 and CLIP_SPEEDS.has(clip): rate = speed / CLIP_SPEEDS[clip]
+	animation.play(clip, blend, rate)
+
+static func _material(kind: String) -> ShaderMaterial:
+	if not _materials.has(kind):
+		var material := ShaderMaterial.new()
+		material.shader = SHADER
+		material.set_shader_parameter("surface_kind", KINDS[kind])
+		material.set_shader_parameter("atlas", ATLAS)
+		_materials[kind] = material
+	return _materials[kind]
