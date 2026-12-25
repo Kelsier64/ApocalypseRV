@@ -10,6 +10,7 @@ const TUNING := {
 	"Acceleration (m/s²)": [&"acceleration", 0.5, 8.0, 0.1],
 	"Doorway hold (s)": [&"doorway_seconds", 0.5, 6.0, 0.1],
 	"Hearing (x noise radius)": [&"hearing", 0.5, 5.0, 0.1],
+	"Hearing asleep (x noise radius)": [&"sleeping_hearing", 0.5, 5.0, 0.1],
 	"Hearing on the hunt (x noise radius)": [&"hunting_hearing", 0.5, 6.0, 0.1],
 	"Doorways run through on a guess": [&"guesses", 0, 5, 1],
 	"Listening pause (s)": [&"listen_seconds", 0.5, 8.0, 0.5],
@@ -17,6 +18,9 @@ const TUNING := {
 
 var stage: Node3D
 var actor: Overprint
+## Off, the player stays where the fallback without a printer revives them.
+var return_to_entrance := true
+var _died := false
 var settings: OverprintSettings = preload("res://enemies/overprint/overprint_settings.tres").duplicate()
 
 func setup(playground: Node3D, controls: PlaygroundControls) -> void:
@@ -37,7 +41,14 @@ func setup(playground: Node3D, controls: PlaygroundControls) -> void:
 	for label: String in TUNING:
 		var row: Array = TUNING[label]
 		controls.slider(label, row[1], row[2], row[3], settings.get(row[0]), func(value: float): settings.set(row[0], value))
-	controls.note("Walking and running can be heard, crouching cannot. Any contact kills, and you revive nearby. It takes the dead into itself, yours and any it finds. Placing it again replaces the last one.")
+	controls.note("Walking and running can be heard, crouching cannot. Any contact kills, and you come back in through the entrance, as after a print in the RV. It takes the dead into itself, yours and any it finds. Placing it again replaces the last one.")
+
+## In the game a new body is printed in the RV, so the player always comes back in through the entrance.
+func _physics_process(_delta: float) -> void:
+	if stage == null or not is_instance_valid(stage.player) or not is_instance_valid(stage.inside): return
+	var dead: bool = stage.player.is_player_dead
+	if _died and not dead and return_to_entrance: stage.player.complete_world_transition(stage.inside.spawn_transform())
+	_died = dead
 
 func begin() -> void:
 	_give_scrap()

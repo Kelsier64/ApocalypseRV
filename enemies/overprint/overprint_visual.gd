@@ -13,6 +13,9 @@ const MAX_MELTED := 3
 ## Speeds the travelling clips were authored for, in metres per second.
 const CLIP_SPEEDS := {&"crawl": 1.6, &"charge": 8.8, &"squeeze": 0.9}
 
+## Share of the strike clip spent coiling, as authored in animate.py.
+const STRIKE_WIND_UP := 0.26
+
 @onready var animation: AnimationPlayer = $Model/AnimationPlayer
 var _parts := {}
 var _materials := {}
@@ -51,6 +54,11 @@ func play(clip: StringName, speed := 0.0, blend := 0.25) -> void:
 	var rate := 1.0
 	if speed > 0.0 and CLIP_SPEEDS.has(clip): rate = speed / CLIP_SPEEDS[clip]
 	animation.play(clip, blend, rate)
+
+## Strikes at once, for a victim already within reach: the clip without its wind-up.
+func lunge() -> void:
+	animation.play(&"strike", 0.05)
+	animation.seek(clip_length(&"strike") * STRIKE_WIND_UP, true)
 
 func clip_length(clip: StringName) -> float:
 	return animation.get_animation(clip).length

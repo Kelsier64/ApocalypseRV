@@ -478,6 +478,7 @@ func _touch() -> void:
 	if not hit.is_empty() and not hit.collider is RigidBody3D: return
 	_fed = true
 	_enter(Phase.STRIKING)
+	visual.lunge()
 	_player.kill()
 
 func _can_take(remains: CorpseProp) -> bool:

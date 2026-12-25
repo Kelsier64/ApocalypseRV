@@ -8,7 +8,7 @@ class_name OverprintSettings
 ## The same while it hunts or searches.
 @export var hunting_hearing := 3.5
 ## The same while it sleeps.
-@export var sleeping_hearing := 1.5
+@export var sleeping_hearing := 2.5
 ## Distance added for each floor between it and the noise.
 @export var floor_muffle := 12.0
 ## Steps this close in time make a trail, and it runs on along the trail where the sound ends.

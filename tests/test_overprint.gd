@@ -23,6 +23,7 @@ func _run() -> void:
 	_check(ready, "The Overprint playground places its monster")
 	if ready:
 		hunt = stage.overprint_stage
+		hunt.return_to_entrance = false # The checks on reviving beside it need the fallback.
 		bunker = stage.inside
 		player = stage.player
 		for hazard in bunker.hazards: hazard.set_physics_process(false)
