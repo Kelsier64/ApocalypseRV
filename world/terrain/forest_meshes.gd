@@ -199,26 +199,29 @@ class Build:
 	func _wander(size: float) -> Vector3:
 		return Vector3(detail.randf_range(-1, 1), detail.randf_range(-0.25, 0.25), detail.randf_range(-1, 1)) * size
 
-	## A limb from a to b with one crook. Without close detail it is straight.
-	## Returns the crook, or a when nothing remains below the snap height.
-	func crooked(a: Vector3, b: Vector3, ra: float, rb: float, tint: Color, sides: int) -> Vector3:
-		if detail == null:
-			return b if stem(a, b, ra, rb, tint, sides) else a
+	## A close limb from a to b with one crook. Returns its path, which is empty
+	## when nothing remains below the snap height.
+	func crooked(a: Vector3, b: Vector3, ra: float, rb: float, tint: Color, sides: int) -> PackedVector3Array:
 		var length := Vector2(b.x - a.x, b.z - a.z).length()
 		var crook := a.lerp(b, detail.randf_range(0.4, 0.62)) + Vector3(detail.randf_range(-1, 1), detail.randf_range(-0.25, 0.25), detail.randf_range(-1, 1)) * length * 0.09
-		var middle := lerpf(ra, rb, 0.5)
-		if not stem(a, crook, ra, middle, tint, sides): return a
-		stem(crook, b, middle, rb, tint, sides)
-		return crook
+		if a.y >= cut: return []
+		sweep([a, crook, b], [ra, lerpf(ra, rb, 0.5), rb], tint, sides)
+		return [a, crook, b]
 
-	## Dead twigs along a bare limb, some forked once.
-	func twigs(a: Vector3, b: Vector3, count: int, size: float, radius: float) -> void:
-		if detail == null: return
+	## Dead twigs along the path of a bare limb, some forked once. They leave
+	## out the given share of the path next to the trunk.
+	func twigs(path: PackedVector3Array, count: int, size: float, radius: float, bare := 0.0) -> void:
+		if detail == null or path.is_empty(): return
+		var a := path[0]
+		var b := path[-1]
+		# A straight path has its elbow at the end.
+		var elbow := a.distance_to(path[1]) / (a.distance_to(path[1]) + path[1].distance_to(b))
 		var along := Vector3(b.x - a.x, 0, b.z - a.z)
 		if along.length() < 0.001: along = Vector3.RIGHT
 		along = along.normalized()
 		for k in count:
-			var from := a.lerp(b, detail.randf_range(0.25, 0.95))
+			var share := lerpf(bare, 1.0, detail.randf_range(0.25, 0.95))
+			var from := a.lerp(path[1], share / elbow) if share < elbow else path[1].lerp(b, (share - elbow) / (1.0 - elbow))
 			var side := 1.0 if k % 2 == 0 else -1.0
 			var direction := along.rotated(Vector3.UP, side * detail.randf_range(0.45, 1.1))
 			var length := size * detail.randf_range(0.6, 1.0)
@@ -370,9 +373,10 @@ static func _hardwood(build: Build, rng: RandomNumberGenerator, species: TreeSpe
 		var bend := start + axis * reach * 0.64 * build.reach + Vector3.UP * rng.randf_range(0.04, 0.12)
 		var kept := false
 		if build.bare_detail():
-			kept = build.crooked(start, bend, 0.037 - 0.0025 * i, 0.015, build.bark, 4) != start
+			var path := build.crooked(start, bend, 0.037 - 0.0025 * i, 0.015, build.bark, 4)
+			kept = not path.is_empty()
 			if kept and build.health != TreeSpecies.Health.BURNT:
-				build.twigs(start.lerp(bend, 0.3), bend, build.detail.randi_range(1, 2), reach * build.reach * 0.18, 0.008)
+				build.twigs(path, build.detail.randi_range(1, 2), reach * build.reach * 0.18, 0.008, 0.3)
 		else:
 			kept = build.stem(start, bend, 0.037 - 0.0025 * i, 0.014, build.bark, 4)
 		if build.health == TreeSpecies.Health.BURNT and i % 2 == 1: kept = false
@@ -382,9 +386,9 @@ static func _hardwood(build: Build, rng: RandomNumberGenerator, species: TreeSpe
 			var shade := build.foliage.darkened(rng.randf_range(0.04, 0.39))
 			if kept:
 				if build.bare_detail():
-					build.crooked(bend, end, 0.018, 0.0075, build.bark, 3)
+					var path := build.crooked(bend, end, 0.018, 0.0075, build.bark, 3)
 					if build.health != TreeSpecies.Health.BURNT:
-						build.twigs(bend, end, build.detail.randi_range(1, 3), reach * build.reach * 0.16, 0.007)
+						build.twigs(path, build.detail.randi_range(1, 3), reach * build.reach * 0.16, 0.007)
 				else:
 					build.stem(bend, end, 0.018, 0.005, build.bark, 3)
 			# Crowns always draw from the shared stream, then land in a scratch
@@ -397,7 +401,7 @@ static func _hardwood(build: Build, rng: RandomNumberGenerator, species: TreeSpe
 				var tip := 0.0035 if build.bare_detail() else 0.002
 				build.stem(end, twig, 0.011, tip, build.bark, 3)
 				build.stem(end, end + direction.rotated(Vector3.UP, 0.9) * 0.12 + Vector3.UP * 0.09, 0.009, tip, build.bark, 3)
-				build.twigs(end, twig, build.detail.randi_range(1, 2) if build.bare_detail() else 0, 0.07, 0.005)
+				build.twigs([end, twig], build.detail.randi_range(1, 2) if build.bare_detail() else 0, 0.07, 0.005)
 
 static func _material(finish: Finish) -> Material:
 	if materials.has(finish): return materials[finish]
