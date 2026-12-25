@@ -13,6 +13,8 @@ const FRONT := -3.0
 const LEAD := 3
 ## First and last station with solid body around them.
 const BODY := Vector2i(1, 11)
+## Stations deep enough to hide a whole body.
+const CORE := Vector2i(4, 8)
 const HALF_WIDTH := 1.9
 ## Half width that counts as touching. The outermost hands are thin.
 const TOUCH_WIDTH := 1.4
@@ -140,6 +142,15 @@ func covering(feet: Vector3, radius: float, reach: float) -> Vector3:
 		var hand := _closest(feet, front, tip)
 		if absf(feet.y - hand.y) < 1.6 and (feet - hand).slide(Vector3.UP).length() < HANDS_WIDTH + radius: return hand
 	return Vector3.INF
+
+## The point of the body's line closest to at. inside keeps to the thick middle.
+func nearest(at: Vector3, inside := false) -> Vector3:
+	var span := CORE if inside else BODY
+	var best := points[span.x]
+	for i in range(span.x, span.y):
+		var closest := _closest(at, points[i], points[i + 1])
+		if (at - closest).slide(Vector3.UP).length() < (at - best).slide(Vector3.UP).length(): best = closest
+	return best
 
 func _closest(to: Vector3, a: Vector3, b: Vector3) -> Vector3:
 	var flat := (b - a).slide(Vector3.UP)

@@ -18,6 +18,8 @@ const int STATIONS = 13;
 const float SPACING = 0.5;
 const float FRONT = -3.0;
 uniform bool bent = false;
+// How far a newly fused body has pushed out of the core.
+instance uniform float risen : hint_range(0.0, 1.0) = 1.0;
 uniform mat4 to_body = mat4(1.0);
 uniform vec4 spine[STATIONS];
 uniform vec4 flank[STATIONS];
@@ -32,6 +34,7 @@ void vertex() {
 	if (bent) {
 		vec3 body = (to_body * vec4(VERTEX, 1.0)).xyz;
 		vec3 facing = mat3(to_body) * NORMAL;
+		body = mix(vec3(body.x * 0.2, 1.1 + (body.y - 1.1) * 0.2, body.z), body, risen);
 		float place = (body.z - FRONT) / SPACING;
 		float held = clamp(place, 0.0, float(STATIONS) - 1.001);
 		int i = int(held);

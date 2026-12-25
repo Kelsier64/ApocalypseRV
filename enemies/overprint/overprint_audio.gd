@@ -24,6 +24,7 @@ func _ready() -> void:
 	_last = actor.global_position
 	actor.phase_changed.connect(_on_phase)
 	actor.doorway_entered.connect(func(): _sfx().play(JAM, actor, HEIGHT))
+	actor.remains_claimed.connect(func(): _sfx().play(JAM, actor, HEIGHT, -5.0))
 
 func _on_phase(phase: Overprint.Phase) -> void:
 	if phase == Overprint.Phase.ROUSED: _sfx().play(WAKE, actor, HEIGHT)

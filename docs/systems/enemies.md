@@ -81,11 +81,13 @@ The bunker's blind hunter, 3.6 m wide and 5 m long. [Design and remaining work](
 | Striking | Lunges at a fresh noise right in front of it | The clip ends |
 | Listening, groping | Stops dead in silence, then feels out the floor around it | It hears something, or time runs out |
 | Creeping | Crawls to a random spot nearby and listens again | It has searched its set number of places |
+| Fusing | Stays with remains it has found while they sink into it | `fuse_seconds` pass, or it hears something |
 | Returning | Goes back to its bed | It lies down, or hears something |
 
 - **Hearing.** It multiplies the radius of every indoor noise by its own hearing, and each floor in between adds distance. It hears upright walking at close range. Crouching is silent. The latest noise always wins, so any noise can lure it. Light and sight mean nothing to it.
 - **Doorways.** A doorway that leads out of a wider space holds it for `doorway_seconds`, and its speed starts over behind it. Corridor joints as wide as the corridor do not.
-- **Contact.** Touching the body kills, asleep or awake. So do the hands reaching ahead of it in a doorway, a lunge or while groping. Walls still protect the player. After a kill it returns to its bed and neither hears nor kills until it sleeps.
+- **Contact.** Touching the body kills, asleep or awake. So do the hands reaching ahead of it in a doorway, a lunge or while groping. Walls still protect the player. After a kill it returns to its bed. It neither hears nor kills until it sleeps and the player has stepped clear of it, so reviving beside the bed is safe.
+- **Remains.** It fuses the dead into itself: the player it has just killed, and any loose player or Raker remains its body or hands reach. While searching it heads for remains nearby first. During a chase it sweeps them up without stopping. The first three player bodies push out of the mass, cleaner than the rest. Absorbed remains cannot be recycled, and remains someone carries are left alone.
 - **Deep water.** It runs straight at a noise in the same flooded room when nothing solid stands between, so a noise across the pit drowns it. Nothing else can kill it.
 
 ### Slender Speaker
@@ -177,6 +179,7 @@ Encounter RNG streams derive from the world seed and stable keys for each encoun
 
 - [Overprint](../../enemies/overprint/overprint.gd) moves a collider narrower than the navigation agent, so furniture and stairs cannot jam it. Call `configure(interior, player)` once it stands in the interior; `Overprint.find_bed(interior)` gives the seeded bed. Loose rigid bodies are thrown clear on contact and ignored afterwards.
 - [OverprintSpine](../../enemies/overprint/overprint_spine.gd) is the line the body lies along. The rear is towed behind the actor, and each station measures the walls, floor and ceiling around it every physics step. The [shader](../../enemies/overprint/overprint.gdshader) bends the model onto this line and presses it into the measured room. Contact uses the same line, so what kills matches what is drawn. `STATIONS`, `SPACING` and `FRONT` in the shader must match the spine's constants.
+- Remains are claimed through `processing_owner`, like items in a recycler, so nothing can pick up or save them on the way in. A kill calls the player's `release_death_corpse()`, which also stops the revive from leaving a second body. `bodies_joined` counts player bodies for one actor's lifetime.
 - Checkpoints accept the scene but do not store the actor.
 
 ### Slender Speaker Behavior Implementation

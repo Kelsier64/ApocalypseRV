@@ -18,15 +18,21 @@ const CHARGE_SPEED := 3.0
 const ARRIVED := 0.8
 const STUCK_SECONDS := 1.0
 const SINK_SECONDS := 3.0
-const FED_SECONDS := 2.5
+## After a kill, the lunge lasts this long before it starts on the remains.
+const TAKE_SECONDS := 1.0
+const REMAINS_INTERVAL := 0.2
+## Remains this close to the body are drawn in.
+const REMAINS_GAP := 0.8
+const REMAINS_SPEED := 4.0
 ## Bed clearance around the actor, which sits near the front of the mass.
 const BED := AABB(Vector3(-1.5, 0.3, -1.4), Vector3(3.0, 1.9, 5.2))
 const TIGHT_BED := AABB(Vector3(-0.9, 0.3, -0.9), Vector3(1.8, 1.7, 3.4))
 
-enum Phase { ASLEEP, ROUSED, HUNTING, STRIKING, LISTENING, GROPING, CREEPING, RETURNING, DROWNED }
+enum Phase { ASLEEP, ROUSED, HUNTING, STRIKING, LISTENING, GROPING, CREEPING, RETURNING, FUSING, DROWNED }
 
 signal phase_changed(phase: Phase)
 signal doorway_entered
+signal remains_claimed
 
 @export var settings: OverprintSettings = preload("res://enemies/overprint/overprint_settings.tres")
 
@@ -36,6 +42,8 @@ var phase := Phase.ASLEEP
 var speed := 0.0
 ## Doorways the mass has jammed in since it was placed.
 var doorways_passed := 0
+## Player bodies fused into the mass since it was placed.
+var bodies_joined := 0
 var spine := OverprintSpine.new()
 var _interior: PoiInterior
 var _player: CharacterBody3D
@@ -49,8 +57,12 @@ var _rouse_time := 0.0
 var _searched := 0
 var _strike_wait := 0.0
 var _stuck := 0.0
-## After a kill it goes back to bed and hears nothing until it lies down.
+## After a kill it goes back to bed. It hears and kills nothing until it lies there
+## and the player is out of reach.
 var _fed := false
+## Remains on their way into the mass, each with the seconds since it was claimed.
+var _claimed: Dictionary[CorpseProp, float] = {}
+var _remains_wait := 0.0
 var _path := PackedVector3Array()
 var _path_index := 0
 var _repath := 0.0
@@ -139,7 +151,7 @@ func _hear(at: Vector3, loudness: float) -> void:
 	_repath = 0.0
 	match phase:
 		Phase.ASLEEP: _rouse(settings.wake_seconds)
-		Phase.LISTENING, Phase.GROPING: _rouse(settings.react_seconds)
+		Phase.LISTENING, Phase.GROPING, Phase.FUSING: _rouse(settings.react_seconds)
 		Phase.CREEPING, Phase.RETURNING: _enter(Phase.HUNTING)
 
 func _rouse(seconds: float) -> void:
@@ -158,6 +170,7 @@ func _physics_process(delta: float) -> void:
 	if phase == Phase.DROWNED:
 		_sink(delta)
 		return
+	_fuse(delta)
 	if not is_instance_valid(_interior) or not WorldEntities.same_world(self, _player): return
 	var dead: bool = _player.is_player_dead
 	if not dead and not PlayerSurvival.simulation_active(_player): return
@@ -182,12 +195,16 @@ func _physics_process(delta: float) -> void:
 			if _travel(_target, settings.creep_speed, delta): _enter(Phase.LISTENING)
 		Phase.RETURNING:
 			if _travel(_home, settings.return_speed, delta):
-				_fed = false
 				_enter(Phase.ASLEEP)
+		Phase.FUSING:
+			_rest(delta)
+			if _clock >= settings.fuse_seconds: _enter(Phase.RETURNING if _fed else Phase.LISTENING)
 	if phase != Phase.ASLEEP or _clock < 2.0: spine.advance(get_world_3d().direct_space_state, global_position, _heading, delta)
 	look_at(global_position + _heading)
 	_pose()
-	if not dead and not _fed: _touch()
+	_feel_for_remains(delta)
+	if _fed: _settle(dead)
+	elif not dead: _touch()
 
 func _hunt(delta: float) -> void:
 	var gap := (_target_point - global_position).slide(Vector3.UP)
@@ -201,7 +218,9 @@ func _strike(delta: float) -> void:
 	speed = move_toward(speed, 0.0, settings.braking * 0.6 * delta)
 	_move(_heading, delta)
 	if _fed:
-		if _clock >= FED_SECONDS: _enter(Phase.RETURNING)
+		if _clock < TAKE_SECONDS: return
+		_claim(_player.release_death_corpse())
+		_enter(Phase.FUSING)
 	elif _clock >= visual.clip_length(&"strike"):
 		_strike_wait = settings.strike_wait
 		_enter(Phase.HUNTING if _heard_ago < _clock else Phase.LISTENING)
@@ -213,6 +232,11 @@ func _search_on() -> void:
 		return
 	var map := get_world_3d().navigation_map
 	_target = global_position
+	var remains := _nearest_remains()
+	if remains != null:
+		_target = NavigationServer3D.map_get_closest_point(map, remains.global_position)
+		_enter(Phase.CREEPING)
+		return
 	for _attempt in 12:
 		var wish := global_position + Vector3.FORWARD.rotated(Vector3.UP, _rng.randf() * TAU) * _rng.randf_range(0.4, 1.0) * settings.search_radius
 		var point := NavigationServer3D.map_get_closest_point(map, wish)
@@ -324,7 +348,7 @@ func _pose() -> void:
 	match phase:
 		Phase.ASLEEP: visual.play(&"sleep", 0.0, 1.2)
 		Phase.ROUSED, Phase.LISTENING: visual.play(&"listen")
-		Phase.GROPING: visual.play(&"feel", 0.0, 0.5)
+		Phase.GROPING, Phase.FUSING: visual.play(&"feel", 0.0, 0.5)
 		Phase.STRIKING: visual.play(&"strike", 0.0, 0.08)
 		_:
 			if squeezing(): visual.play(&"squeeze", maxf(speed, 0.4))
@@ -336,6 +360,12 @@ func _reach() -> float:
 		var share := _clock / visual.clip_length(&"strike")
 		return settings.strike_reach if share > 0.2 and share < 0.75 else 0.0
 	return settings.grope_reach if phase == Phase.GROPING else 0.0
+
+## The player may revive beside the bed, so it stays harmless until they step clear.
+func _settle(dead: bool) -> void:
+	if phase != Phase.ASLEEP or dead: return
+	var shape := _player.body_collision_shape.shape as CapsuleShape3D
+	if not spine.covering(_player.feet_position(), shape.radius + 0.4, 0.0).is_finite(): _fed = false
 
 func _touch() -> void:
 	var feet: Vector3 = _player.feet_position()
@@ -349,6 +379,74 @@ func _touch() -> void:
 	_fed = true
 	_enter(Phase.STRIKING)
 	_player.kill()
+
+func _can_take(remains: CorpseProp) -> bool:
+	return remains.initialized and not remains.held and not remains.is_fixed and not remains.is_being_placed and not remains.presentation_only \
+		and not remains.is_queued_for_deletion() and not is_instance_valid(remains.processing_owner)
+
+## Anything dead that it lies against joins it. A chase never stops for one.
+func _feel_for_remains(delta: float) -> void:
+	_remains_wait -= delta
+	if _remains_wait > 0.0: return
+	_remains_wait = REMAINS_INTERVAL
+	for remains in _interior.entities.get_children():
+		if not remains is CorpseProp or not _can_take(remains) or not spine.covering(remains.global_position, REMAINS_GAP, _reach()).is_finite(): continue
+		if not _open_between(remains.global_position + Vector3.UP * 0.4): continue
+		_claim(remains)
+		if phase in [Phase.LISTENING, Phase.GROPING, Phase.CREEPING, Phase.RETURNING, Phase.FUSING]: _enter(Phase.FUSING)
+
+func _open_between(at: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(spine.nearest(at) + Vector3.UP * 0.9, at, collision_mask, [get_rid(), _player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.is_empty() or hit.collider is RigidBody3D
+
+func _nearest_remains() -> CorpseProp:
+	var best: CorpseProp
+	var map := get_world_3d().navigation_map
+	for remains in _interior.entities.get_children():
+		if not remains is CorpseProp or not _can_take(remains): continue
+		var distance: float = remains.global_position.distance_to(global_position)
+		if distance > settings.search_radius or (best != null and distance >= best.global_position.distance_to(global_position)): continue
+		var route := NavigationServer3D.map_get_path(map, global_position, remains.global_position, true)
+		if route.is_empty() or route[-1].distance_to(remains.global_position) > 1.2 or _length(route) > settings.search_radius * 1.6: continue
+		best = remains
+	return best
+
+func _claim(remains: CorpseProp) -> void:
+	if remains == null: return
+	# Claimed like an item in a recycler: nobody can pick it up or save it any more.
+	remains.processing_owner = self
+	remains.collision_layer = 0
+	_claimed[remains] = 0.0
+	remains_claimed.emit()
+
+func _fuse(delta: float) -> void:
+	for remains: CorpseProp in _claimed.keys():
+		if not is_instance_valid(remains) or remains.is_queued_for_deletion():
+			_claimed.erase(remains)
+			continue
+		if not remains.initialized: continue
+		_claimed[remains] += delta
+		var into := spine.nearest(remains.global_position, true) + Vector3.UP
+		for bone: PhysicalBone3D in remains.bodies.values():
+			bone.collision_layer = 0
+			bone.collision_mask = 0
+			bone.linear_velocity = ((into - bone.global_position) * 5.0).limit_length(maxf(REMAINS_SPEED, speed * 1.5))
+			bone.angular_velocity *= 0.9
+		# Gone once it is buried, or when something has held it back for too long.
+		if remains.global_position.distance_to(into) > 0.35 and _claimed[remains] < settings.fuse_seconds: continue
+		if _claimed[remains] < settings.fuse_seconds * 0.4: continue
+		_claimed.erase(remains)
+		if remains.kind == "player":
+			bodies_joined += 1
+			visual.set_joined(bodies_joined, settings.fuse_seconds)
+		remains.queue_free()
+
+func _exit_tree() -> void:
+	# Whatever was halfway in goes with it.
+	for remains in _claimed:
+		if is_instance_valid(remains): remains.queue_free()
+	_claimed.clear()
 
 ## Called by the flooded room when it goes into the deep water.
 func drown() -> void:

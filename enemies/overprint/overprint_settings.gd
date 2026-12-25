@@ -36,3 +36,6 @@ class_name OverprintSettings
 @export var doorway_reach := 0.6
 @export var grope_reach := 0.35
 @export var strike_wait := 1.2
+@export_group("Remains")
+## Time it stays with a body it has found.
+@export var fuse_seconds := 3.0

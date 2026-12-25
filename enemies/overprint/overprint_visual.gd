@@ -34,9 +34,17 @@ func configure(layout_seed: int) -> void:
 		whole.remove_at(rng.randi_range(0, whole.size() - 1))
 	for i in SHELLS: _parts["Shell%d" % i].visible = i in whole
 
-## Shows how many of the player's own bodies the mass has taken.
-func set_joined(count: int) -> void:
-	for i in JOINED: _parts["Joined%d" % i].visible = i < count
+## Shows how many of the player's own bodies the mass has taken. New ones push out
+## of it over the given time.
+func set_joined(count: int, seconds := 0.0) -> void:
+	for i in JOINED:
+		var part: MeshInstance3D = _parts["Joined%d" % i]
+		var emerging := seconds > 0.0 and i < count and not part.visible
+		part.visible = i < count
+		part.set_instance_shader_parameter("risen", 0.0 if emerging else 1.0)
+		if emerging:
+			create_tween().tween_method(func(risen: float): part.set_instance_shader_parameter("risen", risen), 0.0, 1.0, seconds) \
+				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 ## Plays a clip. A travelling clip keeps its hands planted at the given ground speed.
 func play(clip: StringName, speed := 0.0, blend := 0.25) -> void:

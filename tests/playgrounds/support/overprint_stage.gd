@@ -22,18 +22,20 @@ func setup(playground: Node3D, controls: PlaygroundControls) -> void:
 	controls.section("Overprint")
 	controls.readout("State", _state)
 	controls.readout("Distance", _distance)
+	controls.readout("Player bodies in it", func() -> String: return str(actor.bodies_joined) if is_instance_valid(actor) else "")
 	controls.buttons([
 		["Asleep nearby", spawn_near],
 		["Asleep on the deepest floor", spawn_in_bed],
 		["Visit it", visit],
 		["Make a noise here", _noise],
 		["Give scrap to throw", _give_scrap],
+		["Leave remains here", leave_remains],
 	])
 	controls.section("Tuning")
 	for label: String in TUNING:
 		var row: Array = TUNING[label]
 		controls.slider(label, row[1], row[2], row[3], settings.get(row[0]), func(value: float): settings.set(row[0], value))
-	controls.note("Walking and running can be heard, crouching cannot. Any contact kills, and you revive nearby. Placing it again replaces the last one.")
+	controls.note("Walking and running can be heard, crouching cannot. Any contact kills, and you revive nearby. It takes the dead into itself, yours and any it finds. Placing it again replaces the last one.")
 
 func begin() -> void:
 	_give_scrap()
@@ -100,6 +102,15 @@ func visit() -> bool:
 func _noise() -> void:
 	stage.player.close_settings()
 	stage.inside.noise.emit_noise(stage.player.global_position, stage.inside.noise.rules.gunshot_loudness)
+
+func leave_remains() -> CorpseProp:
+	stage.player.close_settings()
+	var remains := preload("res://props/corpse.tscn").instantiate() as CorpseProp
+	remains.kind = "player"
+	remains.item_name = "Player remains"
+	stage.inside.entities.add_child(remains)
+	remains.global_position = stage.player.global_position - stage.player.global_basis.z * 1.2 + Vector3.UP
+	return remains
 
 func _give_scrap() -> void:
 	stage.player.close_settings()

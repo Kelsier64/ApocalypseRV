@@ -24,7 +24,7 @@ When dead, seat, grab, climbing and interaction are released, ragdoll continues 
 
 Third-person camera follows the manufacturing station to watch the actual progress. Only when the current order successfully produces the item, the player will open their eyes from the new body and recover operations. Low vehicle roof continues printing crouch. If no station can take the order, no record is shown and the player revives at a safe position near the corpse once the view has closed, at least `RESPAWN_DELAY` after death. If ordered and then power runs out or production is blocked, wait or press E to cancel the current order, respawn near the death location. Cancelling returns the materials but not the electricity already consumed.
 
-Backpack and equipment follow the player. Respawn restores all limbs, health, stamina, fullness and SAN. A recyclable corpse is left at the death location, preserving the posture and missing limbs at the time. If the torso has been taken by the disassembler, the corpse will not be generated again. [Death and Camera Flow](../../player/body_recovery.gd)
+Backpack and equipment follow the player. Respawn restores all limbs, health, stamina, fullness and SAN. A recyclable corpse is left at the death location, preserving the posture and missing limbs at the time. If the torso has been taken by the disassembler or the [Overprint](enemies.md#overprint), the corpse will not be generated again. [Death and Camera Flow](../../player/body_recovery.gd)
 
 ### Injury Feedback
 

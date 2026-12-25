@@ -33,12 +33,13 @@ func _run() -> void:
 		await _check_bed_and_hearing()
 		await _check_chase()
 		await _check_touch()
+		await _check_remains()
 		await _check_drowning()
 		await _check_player_steps()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	stage.queue_free()
 	await process_frame
-	if failures.is_empty(): print("PASS: Overprint bed, hearing, chase, doorway hold, search, contact, drowning and player steps")
+	if failures.is_empty(): print("PASS: Overprint bed, hearing, chase, doorway hold, search, contact, remains, drowning and player steps")
 	quit(int(not failures.is_empty()))
 
 func _check_bed_and_hearing() -> void:
@@ -121,7 +122,49 @@ func _check_touch() -> void:
 	_check(actor.phase == Phase.STRIKING, "Fed, it no longer listens")
 	var slept := await WAIT.until(self, func() -> bool: return actor.phase == Phase.ASLEEP, 30000, true)
 	_check(slept, "After a kill it goes back to sleep")
+	_check(actor.bodies_joined == 1 and actor.visual._parts["Joined0"].visible, "The body it killed is now part of it")
+	var revived := await WAIT.until(self, func() -> bool: return not player.is_player_dead, 20000, true)
+	await _ticks(5)
+	_check(revived and _remains().is_empty(), "The player revives and leaves no second body behind")
+	player.global_position += line.points[6] - player.feet_position()
+	await _ticks(30)
+	_check(not player.is_player_dead, "Reviving against its bed does not kill the player again")
+	player.global_position += beside - player.feet_position()
+	await _ticks(3)
+	player.global_position += line.points[6] - player.feet_position()
+	await _ticks(3)
+	_check(player.is_player_dead, "Once the player has stepped clear, touching it kills again")
+	await WAIT.until(self, func() -> bool: return not player.is_player_dead, 20000, true)
 	player.set_physics_process(true)
+
+func _check_remains() -> void:
+	player.complete_world_transition(bunker.spawn_transform())
+	_press("Asleep on the deepest floor")
+	var actor: Overprint = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	actor.settings.listen_seconds = 0.2
+	actor.settings.grope_seconds = 0.2
+	await _ticks(3)
+	var player_body: CorpseProp = hunt.leave_remains()
+	player_body.global_position = actor.spine.points[6] + actor.spine.rights[6] * 0.8 + Vector3.UP
+	var held: CorpseProp = hunt.leave_remains()
+	held.global_position = player_body.global_position
+	held.set_held(true)
+	var joined := await WAIT.until(self, func() -> bool: return actor.bodies_joined == 1, 10000, true)
+	_check(joined, "Remains lying against it are fused in, even while it sleeps")
+	_check(is_instance_valid(held) and held.processing_owner == null, "Remains someone carries are left alone")
+	held.free()
+	var raker: CorpseProp = preload("res://props/corpse.tscn").instantiate()
+	bunker.entities.add_child(raker)
+	var map := bunker.navigation.get_navigation_map()
+	raker.global_position = NavigationServer3D.map_get_closest_point(map, actor.global_position - actor.global_basis.z * actor.settings.search_radius * 0.6) + Vector3.UP
+	await _ticks(60)
+	actor._enter(Phase.GROPING)
+	var found := await WAIT.until(self, func() -> bool: return _remains().is_empty(), 30000, true)
+	_check(found and actor.bodies_joined == 1, "Searching, it finds other remains nearby and takes them too")
+
+func _remains() -> Array[Node]:
+	return bunker.entities.get_children().filter(func(child: Node) -> bool: return child is CorpseProp and not child.is_queued_for_deletion())
 
 func _check_player_steps() -> void:
 	var steps: Array[float] = []
