@@ -10,6 +10,17 @@ class TestCoverage extends DispatchNetwork:
 		sampled_point = point
 		return strength
 
+## Stands in for a Slender Speaker, which the network only knows by its group, place and serial.
+class Giant extends Node3D:
+	var serial := 0
+
+	static func at(point: Vector3, number: int) -> Giant:
+		var giant := Giant.new()
+		giant.position = point
+		giant.serial = number
+		giant.add_to_group("slender_speaker")
+		return giant
+
 var failures: Array[String] = []
 var world := Node3D.new()
 var coverage := TestCoverage.new()
@@ -27,6 +38,7 @@ func run() -> void:
 	current_scene = world
 	check_word_bank()
 	check_hud_link()
+	check_station_giants()
 	await check_captions()
 	var recipe := RecipeCatalog.find("dispatch_speaker")
 	check(recipe != null and recipe.scene_path == DispatchSpeaker.SCENE, "Fabricator produces the registered speaker")
@@ -246,6 +258,45 @@ func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
 		check(bank.missing(WordBank.tokenize(" ".join(lines))).is_empty(), "Every word is banked: %s" % " ".join(lines))
 	network.free()
 	unit.network = null
+
+## A station's report at times adds a giant that really walks there.
+func check_station_giants() -> void:
+	var network := DispatchNetwork.new()
+	network.set_process(false)
+	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, DispatchNetwork.rules(), RelayDirectory.known_recipes(), "")
+	world.add_child(network)
+	var id := ""
+	for i in 40:
+		id = "region:%d,0:slot:relay" % i
+		network._stations.assign([{"id": id, "point": Vector2(400, -300), "frequency": 10437}])
+		if network.broadcasting(id): break
+	var programmes := SignalProgrammes.new(42)
+	var reports := func() -> Array:
+		var result := []
+		for index in 200:
+			var segment := SignalSchedule.Segment.new()
+			segment.kind = SignalSchedule.Kind.REPORT
+			segment.index = index
+			segment.start = index
+			result.append(" ".join(programmes.report(id, segment, network)))
+		return result.filter(func(report: String) -> bool: return "status lost" in report)
+	check(reports.call().is_empty(), "Without a giant no station reports one")
+	var far := Giant.at(Vector3(400 + SignalSurvey.BROADCAST_RANGE + 50.0, 0, -300), 1)
+	world.add_child(far)
+	programmes = SignalProgrammes.new(42)
+	check(reports.call().is_empty(), "A giant out of the station's range goes unreported")
+	var giant := Giant.at(Vector3(400, 0, 1800), 2)
+	world.add_child(giant)
+	programmes = SignalProgrammes.new(42)
+	var heard: Array = reports.call()
+	check(absf(heard.size() / 200.0 - SignalProgrammes.rules().giant_chance) < 0.1, "Some of a station's reports add a giant (%d of 200)" % heard.size())
+	var line := "warning unit %s . status lost . two kilometers south ." % SupervisorVoice.giant_unit(giant)
+	check(heard.all(func(report: String) -> bool: return line in report), "The report gives the giant's number and its way from the station: %s" % heard[0])
+	check(SupervisorVoice.BANK.missing(WordBank.tokenize(heard[0])).is_empty(), "The report is banked")
+	check(SupervisorVoice.giant_unit(giant) != SupervisorVoice.giant_unit(far), "Two giants have their own numbers")
+	far.free()
+	giant.free()
+	network.free()
 
 func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	rv.unlimited_power = false

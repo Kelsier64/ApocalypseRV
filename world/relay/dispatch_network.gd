@@ -202,6 +202,19 @@ func broadcasting(id: String) -> bool:
 	return wanted != null and not dispatch.quota.needs_power(wanted)
 
 
+## The nearest giant walking this world within `radius` of a point, or null.
+func giant_near(point: Vector2, radius: float) -> Node3D:
+	var nearest: Node3D
+	if not is_inside_tree(): return nearest
+	for giant: Node in get_tree().get_nodes_in_group("slender_speaker"):
+		if not "serial" in giant or giant.is_queued_for_deletion() or not WorldEntities.same_world(get_parent() as Node3D, giant): continue
+		var distance := point.distance_to(Vector2(giant.global_position.x, giant.global_position.z))
+		if distance > radius: continue
+		nearest = giant
+		radius = distance
+	return nearest
+
+
 ## Metres to the nearest edge of coverage: negative inside, INF while nothing is covered.
 func coverage_gap(point: Vector3) -> float:
 	var nearest := INF

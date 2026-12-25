@@ -21,7 +21,7 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Strike | Siren, aiming, rounds, damage, the final strike and what protects from it | [StrikeControl](../../world/strike/strike_control.gd), a child of `DispatchNetwork` |
 | Strike picture | One round: its fall, burst, crater, debris or dud | [StrikeImpact](../../world/strike/strike_impact.gd), [StrikeCrater](../../world/strike/strike_crater.gd) |
 | Game over | Black screen with the supervisor's record, then the next unit in a new world | [StrikeEnding](../../world/strike/strike_ending.gd) |
-| Station radio | The programme of a station on the air, played by the [survey tablet](items.md#survey-tablet) | [SurveyMonitor](../../props/survey_monitor.gd) |
+| Radio programmes | What every signal plays and when, with its shares, gaps and wording in one profile. The [survey tablet](items.md#survey-tablet) plays it | [SignalSchedule](../../core/audio/signal_schedule.gd), [signal_profile.tres](../../core/audio/signal_profile.tres), [SignalBulletins](../../world/relay/signal_bulletins.gd), [SignalProgrammes](../../world/relay/signal_programmes.gd), [SurveyMonitor](../../props/survey_monitor.gd) |
 | Outside | Warning lamps and speaking horns on the roof and the station code on the wall | [AntennaTower](../../world/relay/antenna_tower.gd), [StationCode](../../world/relay/station_code.gd) |
 
 Automated tests: [test_relay_dispatch.gd](../../tests/test_relay_dispatch.gd) covers the rules, [test_strike.gd](../../tests/test_strike.gd) the strike and both endings, [relay_station_contracts.gd](../../tests/support/relay_station_contracts.gd) (run by `test_poi_transition_persistence`) the rooms and deliveries, [test_dispatch_speaker.gd](../../tests/test_dispatch_speaker.gd) the RV screen and the alerts, and [test_open_world.gd](../../tests/test_open_world.gd) station reception. Walk the whole loop in the [relay run playground](../../tests/playgrounds/relay_run_playground.tscn).
@@ -55,8 +55,21 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - A station is announced once, when it first comes onto the list. The opening list is not announced. The quota alert comes `DUE_SOON` before the deadline, again after an extension.
 - Routine broadcasts open with the same network ident as the stations. So does the announcement of new demands, which still cuts in. Quota and strike alerts open with their own attention tone instead.
 - Routine broadcasts name only stations on the list and give the supervisor's record of them, which can be stale.
-- A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and repeats the [network ident](../../assets/audio/dispatch_speaker/README.md), its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does.
+- A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and takes turns between a report and a song. The report opens with the [network ident](../../assets/audio/dispatch_speaker/README.md) and gives its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does. A station on the air is also silent between its turns.
 - The voice starts with the antenna's sector on the station and fine tuning, and comes out of the static with reception quality. After a lock the receiver keeps the signal (`SignalSurvey.followed`): sound then depends on range and frequency only, until the RV leaves range, the frequency changes or the receiver loses power or stands by. A relay station within `SignalSurvey.NEAR_STATION` is followed on its frequency without a lock, whatever the sector or gain. A followed signal wins over another on the same frequency. Bearings, spectrum and waveform still follow the sector. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
+
+### Programmes on the bands
+
+Values live in `signal_profile.tres`; the script defaults hold the same numbers.
+
+- An ordinary site's programme follows from the seed and its id, never from the kind of place: songs taking turns with a machine message, a message alone, morse, a faulty machine repeating one sentence, a show, or only a carrier. Shows have no content yet and only carry their carrier.
+- Every turn is followed by a gap, long after a song and shorter after words, so two songs never follow each other. `songs` is empty: a song's turn is then only its long gap, and the bands are quiet most of the time.
+- A signal always reads the same message. Most are wartime orders or shelter, evacuation and weather records. They never use the player's call letter or the code of a station that exists.
+- `rule_share` of the messages are a survival rule, and one signal within `rule_radius` of the opening always is.
+- `clue_share` are a clue: `survey record`, a real shelter or a station that was abandoned when the run began, and its distance and bearing from the transmitter.
+- One signal in the world, within `roster_radius` of the opening, reads the lost units from one to the number before `DispatchNetwork.unit`, or all 99 when the numbers have started over, then rests as long as after a song.
+- A station reads its demand once at the start of each report. While a giant walks within its broadcast range, `giant_chance` of the reports add its number and its way from the station.
+- A repaired station starts with its report, followed directly by its song's turn, once the player steps outside.
 
 ### Relay coverage
 
@@ -136,6 +149,11 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 - Approved delivery: about 3 s of travel, 1 s of silence, then the door's gap glows dark red for 0.9 s and fades. Put its `OmniLight3D` just behind the leaf's face, without specular or shadows, so it lights the floor and the tube but not the front of the door.
 
 ## Implementation contracts
+
+- `SignalSchedule.at(time)` is pure: the same seed, id and time give the same segment. Its draws use their own `SitePlan.random_for` domains. Station reports hold a fixed `report_slot`, so a changed demand does not move what follows.
+- `SurveyAntenna.programmes` holds the one clock all signals share. It runs without power or a listener, stops only with the game, and is never saved. A receiver that is picked up and mounted again starts a new one.
+- `SignalBulletins` looks up real sites for clues and the guaranteed signals, so the receiver runs it on its worker thread together with the sources.
+- A giant's unit number follows from `SlenderSpeaker.serial`, which the forest spawner takes from the encounter cell.
 
 - Demands are pure functions of the world seed, the station id, the distance from the opening and the known recipes (`RelayDemand.random_for`, versioned by `RelayDemand.VERSION`). They are rebuilt, not saved. `RelayDispatch.set_known_recipes` drops cached demands.
 - `DispatchQuota` reads only the times and points it is given, in `WorldClock.elapsed_seconds` and world XZ. It announces changes through `phase_changed`, `delivered` and `restored`. It also knows which stations are repaired; `RelayDemand.needs_power` only tells how a station started, so ask `DispatchQuota.needs_power` for the current state.

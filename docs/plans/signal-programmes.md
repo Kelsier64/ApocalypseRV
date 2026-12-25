@@ -2,15 +2,14 @@
 
 [計畫總覽](README.md) · [GDD 世界觀](../../GDD.md#世界觀) · [派遣系統](../systems/dispatch.md#supervisor-line-and-station-radio) · [平板](../systems/items.md#survey-tablet)
 
-設計意圖在 GDD「每個頻段自己在播東西」。這裡只寫怎麼做、順序與驗收。音樂由另一個 agent 一首一首製作，每首各有一份 prompt，程式不必等它。先做 `empty_ballroom`、`closed_mall`、`training_tape`、`still_rooms` 四首，使用者聽過再決定留哪些、補哪些。娛樂節目的內容（題目、聲音、曲子、長度）也跟音樂一樣另外逐一討論，這裡只留位置；沒有內容時，抽到的訊號只有載波。
+設計意圖在 GDD「每個頻段自己在播東西」。這裡只寫怎麼做、順序與驗收。音樂由另一個 agent 一首一首製作，每首各有一份 prompt，程式不必等它。先做 `empty_ballroom`、`closed_mall`、`training_tape`、`still_rooms` 四首，使用者聽過再決定留哪些、補哪些。娛樂節目（目前選定猜謎節目與晨間體操）的題目、聲音、曲子與長度也跟音樂一樣另外逐一討論，節目表已經留好位置，沒有內容時抽到的訊號只有載波。
 
 ## 現況
 
-- [SurveyMonitor](../../props/survey_monitor.gd) 只替在線的中繼站播一段循環的站台報告。其他據點只有沙沙聲和調音聲，而且只在操作平板時聽得到。
+- [節目表](../systems/dispatch.md#programmes-on-the-bands)已實作：每個訊號依種子與接收機的時鐘播機器訊息、站台報告、摩斯碼或故障重複，段落之間是真空期。歌單是空的，輪到歌曲時只有真空期，所以頻段大半時間安靜。
 - 行駛中不能展開平板，所以開車時聽到的一定是收起後的聲音。
 - 駕駛座的平板預設開啟 `Audio`，手持平板關閉。
-- 鎖定過一次（或在中繼站附近調到）後，聲音只看距離與頻率；測向仍看扇區。
-- `Station` 匯流排只留約 620 到 2300 Hz 再加失真，適合人聲，會毀掉音樂。站台的聲音另以 `PITCH` 降速播放，音樂不能共用那個播放器。
+- `Station` 與 `Band` 匯流排只留很窄的頻段再加失真，適合人聲，會毀掉音樂。兩者的聲音都降速播放，音樂不能共用那個播放器。
 
 ## 主管只講重要的事
 
@@ -24,44 +23,18 @@
 
 驗收：沒有事件時主管完全不說話；起霧與天黑各提醒一次，不重複；附近沒有巨人時絕不播巨人那句，同一隻不播第二次；配額、需求與打擊的內容不受誤報影響。
 
-## 第 2 階段：節目表
-
-1. 新增純邏輯的節目表類別：輸入世界種子、訊號 ID 與時間，輸出現在是哪一段、播到哪裡、何時結束。用 `SitePlan.random_for` 的獨立 domain 抽選，不碰遊戲的亂數，也不讀據點種類。
-2. 段落分成音樂、機器資訊、娛樂節目、摩斯碼、故障重複、只有載波。普通據點約三分之一有音樂，約十分之一是娛樂節目。在線中繼站輪流播站台報告與歌曲。廢棄站維持只有信標。
-3. 每段後面接真空期，不連播兩首歌。比例、秒數放在一個資源檔，起始值：歌後 3 到 6 分鐘，資訊後 30 秒到 2 分鐘。
-4. 節目時鐘放在接收機上，所有訊號共用，只在這次遊玩中有效，不進存檔。只有遊戲暫停時停住。主管說話時平板靜音，節目照走，講完後從節目當下的位置繼續，不補播也不重來。
-5. 機器資訊用現有詞庫與 [BroadcastSchedule](../../core/audio/broadcast_schedule.gd) 的模板寫法拼出戰時的命令、避難所狀態、撤離路線與預報，不必新錄單字。同一個訊號永遠念同一則。摩斯碼由程式產生。站台報告在每段開始時讀取當下需求。普通頻段的語音走自己的匯流排，頻寬比 `Station` 更窄、更悶，開頭不放識別音。內容見[各頻段念什麼](#各頻段念什麼)。
-6. 玩家修好的第一座站保證先播站台報告，再播一首歌。那座站的節目從玩家走出大樓時開播，否則玩家還在樓裡歌就播完了；開播後跟其他訊號一樣自己走。
-7. 歌單可以是空的：沒有歌時，音樂段落當成真空期，讓這一階段能單獨合併。
-
-驗收：同一種子與時間得到同一段節目；換據點種類不影響抽選；不連播兩首歌；鎖定跨過真空期時，下一段從頭淡入；切走再切回，節目位置有往前走。
-
-### 各頻段念什麼
-
-意圖見 GDD「三種聲音各說一個時間」。機率與距離是起始值，放進資源檔。
-
-- **中繼站報巨人。** 只報世界上已經生成的巨人，距離在該站的廣播範圍內，方位從站算起，每段最多一隻，有巨人時約三分之一的報告會加。例：`warning unit sierra four . status lost . two kilometers west .`。同一隻巨人的編號由牠的種子決定，主管的誤報也用同一個編號，玩家才對得起來。
-- **戰時的過去。** 例：`shelter delta one four . status open . power nominal . bodies three one two .`、`forecast . heavy rain in six hours . evacuation route closed .`、`evacuation of shelter delta one four complete . bodies received zero .`
-- **戰時的命令與紀錄。** 原本主管的例行台詞，單位與站代號由種子決定，站代號避開世界上真實的站。例：`all units . maintain assigned route . do not deviate . repeat . do not deviate . end of message .`、`attention unit oscar two two . proceed to relay station tango four . end of message .`、`all units . maintain vehicle . replacement vehicle not provided .`、`all units . recover materials along assigned route .`、`unit oscar two two . delivery received . commendation one .`、`unit oscar two two . status lost . replacement assigned .`、`all units . resupply arrival in zero days .`、`mission progress nominal . days active nine nine nine nine .`
-- **娛樂節目。** 目前選定猜謎節目與晨間體操，概念見 GDD，內容另外討論。
-- **守則。** 約五分之一的資訊訊號固定念一則守則，沿用主管現有的兩句：`survival rules . do not look at white figures .`、`survival rules . do not light dark figures .`。離開局 6 公里內至少有一個守則訊號。不加「聽到音樂就開車」。
-- **真線索。** 約十分之一的資訊訊號改念線索，用 `survey record` 開頭，跟過去的訊息分得開。只指向詞庫念得出的避難所與廢棄中繼站，距離由種子從真實場址查出，地點保證存在。例：`survey record . shelter delta one four . abandoned . three kilometers east . end of message .`
-- **陣亡名冊。** 種子在離開局一定距離內（先試 15 公里）選定一個普通訊號，整個世界只有它播。編號從一號念到 `DispatchNetwork.unit` 的前一號，念完一輪約三分鐘。編號從 99 繞回 1 時改念完整的 99 個。例：`unit kilo four six . status lost .`
-
-驗收：主管不念守則、例行命令、避難所狀態與路況；開局附近找得到守則訊號；中繼站報出的巨人真的在那個方位；線索指的地點存在，而且不是發訊地點自己；名冊最後一號永遠是玩家的前一號。
-
 ## 第 3 階段：接上音樂
 
 1. 歌曲放在 `assets/audio/signal_music/`，單聲道 OGG、不循環，旁邊的 `README.md` 記來源與授權。工程檔放 `art_source/music/signal_music/`。
 2. 新增音樂專用的匯流排，頻寬比 `Station` 寬（先試 250 到 4000 Hz）並帶輕微失真，送往 `Voice`，跟平板其他聲音一起受 `Effects` 音量控制。
-3. SurveyMonitor 加一個原速的音樂播放器，從節目表給的位置開始播。收訊變差時跟人聲一樣淡出。
+3. 把歌加進 [signal_profile.tres](../../core/audio/signal_profile.tres) 的 `songs`，節目表就會排出歌曲段落（`Segment.song` 是第幾首）。SurveyMonitor 加一個原速的音樂播放器，從節目表給的位置開始播。收訊變差時跟人聲一樣淡出。
 4. 對齊音量：在駕駛座、一般車速下聽得清楚，但巨人的旋律和打擊警報仍蓋得過它。
 
 驗收：調到歌的中間從中間播；主管插播後，平板從節目當下的位置繼續；修好第一座站後走回車上，平板在播報告或歌；離開車廂後聲音變悶並隨距離消失。
 
 ## 第 4 階段：試玩調整
 
-在[中繼站路線試玩場](../../tests/playgrounds/relay_run_playground.tscn)的 Esc → Playground 加上「跳到下一段」與「指定段落種類」，並顯示目前段落與剩餘秒數。請使用者判斷：
+[中繼站路線試玩場](../../tests/playgrounds/relay_run_playground.tscn)的 Esc → Playground 已能跳到下一段、指定段落種類，並顯示目前段落與剩餘秒數。比例與秒數都在 [signal_profile.tres](../../core/audio/signal_profile.tres)。請使用者判斷：
 
 - 真空期會不會太長或太短，歌出現時是否覺得驚喜。
 - 引擎聲下聽不聽得清旋律，會不會跟巨人搞混。
@@ -82,7 +55,7 @@
 
 ## 測試與文件
 
-- 擴充 [test_open_world](../../tests/test_open_world.gd) 的收音段落：節目表的重現性與規則、收起後無雜訊、主管插播後節目往前走。原本「收起平板後繼續播雜訊」與「主管說完後站台從頭播」的斷言要跟著新規則改。
+- 節目表的規則由 [signal_programme_contracts](../../tests/support/signal_programme_contracts.gd) 檢查，平板的播放由 [test_open_world](../../tests/test_open_world.gd) 的收音段落檢查。加入歌曲時，移除「歌單是空的」那條斷言。
 - 改到平板聲音時，另跑 `test_item_player` 與 `test_player_ui_physics`；中繼站報告有動到時再跑 `test_poi_transition_persistence`。
 - 每階段同步更新[派遣系統](../systems/dispatch.md)、[平板](../systems/items.md#survey-tablet)與[聲音說明](../../assets/audio/README.md)。
 

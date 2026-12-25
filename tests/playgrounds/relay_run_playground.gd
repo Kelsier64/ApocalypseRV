@@ -7,6 +7,12 @@ const RUN := &"relay_run"
 const CAPTURES := "res://.godot/relay-run-captures/"
 const STARTER := "Starter RV"
 const EQUIPPED := "RV that can reprint" ## Fabricator, full battery and the materials for one body.
+const SEGMENTS := {
+	"Report (stations only)": SignalSchedule.Kind.REPORT, "Message": SignalSchedule.Kind.MESSAGE,
+	"Song (silent until songs exist)": SignalSchedule.Kind.MUSIC, "Show (carrier until its content exists)": SignalSchedule.Kind.SHOW,
+	"Morse": SignalSchedule.Kind.MORSE, "Faulty machine": SignalSchedule.Kind.FAULT,
+	"Carrier only": SignalSchedule.Kind.CARRIER, "Gap": SignalSchedule.Kind.GAP,
+}
 
 var site: Dictionary
 var plan: Dictionary
@@ -14,6 +20,7 @@ var network: DispatchNetwork
 var player: CharacterBody3D
 var rv: Chassis
 var building: Node3D
+var _ordinary := -1
 
 
 func _enter_tree() -> void:
@@ -70,9 +77,13 @@ func _ready() -> void:
 	controls.note("Weather is held still here. Let it run to see a forecast come true.")
 	controls.button("Let the weather run", func() -> void: $WorldClock.weather_running = true)
 	controls.section("Station radio")
-	controls.note("Aims the roof antenna, tunes a station and turns the dashboard tablet's Audio on. Silence means it is dead or too far.")
+	controls.note("Aims the roof antenna, tunes a signal and turns the dashboard tablet's Audio on. A station that stays silent through a report is dead or too far. Without songs the bands are mostly quiet.")
 	for i in DispatchNetwork.rules().list_size: controls.button("Listen to station %d" % (i + 1), _listen.bind(i))
-	controls.readout("Tablet hears", func() -> String: return network.code(rv.get_node("DashTablet").monitor.station) if not rv.get_node("DashTablet").monitor.station.is_empty() else "no station")
+	controls.button("Listen to the next ordinary signal", _listen_ordinary)
+	controls.button("Skip to the next segment", _skip)
+	controls.choice("Play now", SEGMENTS.keys(), 0, func(index: int) -> void: _play(SEGMENTS.values()[index]), true)
+	controls.readout("Tablet hears", _heard)
+	controls.readout("On the air", _on_air)
 	controls.section("Quota")
 	controls.button("6 hours left", _set_remaining.bind(DispatchNetwork.DUE_SOON))
 	controls.button("5 minutes left", _set_remaining.bind(300.0))
@@ -92,6 +103,7 @@ func _ready() -> void:
 	player.inventory.add_item(ItemNames.FLASHLIGHT, false, "res://props/flashlight.tscn", {"flashlight": {"charge": Flashlight.FULL_CHARGE, "on": false}})
 	player.refresh_inventory()
 	print("RELAY_RUN_READY ", site.id, " ", network.code(site.id), " ", _demand())
+	if "--radio" in OS.get_cmdline_user_args(): await _tune_through()
 	if "--capture" in OS.get_cmdline_user_args(): await _walk()
 
 
@@ -139,8 +151,60 @@ func _visit(id: String, controls: PlaygroundControls) -> void:
 
 
 func _listen(index: int) -> void:
-	if index >= network.list.size(): return
-	var row: Dictionary = network.list[index]
+	if index < network.list.size(): _tune(network.list[index])
+
+
+## Goes through the ordinary signals in range, nearest first.
+func _listen_ordinary() -> void:
+	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
+	var from := Vector2(antenna.global_position.x, antenna.global_position.z)
+	var signals := antenna._sources.filter(func(source: Dictionary) -> bool: return source.has("bulletin") and from.distance_to(source.point) < SignalSurvey.RANGE)
+	signals.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return from.distance_to(a.point) < from.distance_to(b.point))
+	if signals.is_empty(): return
+	_ordinary = (_ordinary + 1) % signals.size()
+	_tune(signals[_ordinary])
+
+
+func _segment() -> SignalSchedule.Segment:
+	return rv.get_node("SurveyAntenna").programmes.now(rv.get_node("DashTablet").monitor.heard, network)
+
+
+## Moves the receiver's clock, and with it every signal.
+func _skip() -> void:
+	var segment := _segment()
+	if segment != null and is_finite(segment.ends): rv.get_node("SurveyAntenna").programmes.clock = segment.ends
+
+
+func _play(kind: SignalSchedule.Kind) -> void:
+	var programmes: SignalProgrammes = rv.get_node("SurveyAntenna").programmes
+	var id: String = rv.get_node("DashTablet").monitor.heard
+	if id.is_empty(): return
+	if kind == SignalSchedule.Kind.GAP:
+		for step in 4: if _segment() != null and _segment().kind != kind: _skip()
+	elif kind != SignalSchedule.Kind.REPORT or network.broadcasting(id):
+		programmes.play(id, kind).begin(programmes.clock, 1 if kind == SignalSchedule.Kind.MUSIC else 0)
+
+
+func _heard() -> String:
+	var id: String = rv.get_node("DashTablet").monitor.heard
+	if id.is_empty(): return "nothing"
+	if not network.code(id).is_empty(): return "station " + network.code(id)
+	var bulletin: Dictionary = rv.get_node("SurveyAntenna").programmes.bulletins.get(id, {})
+	return "ordinary signal, " + (SignalBulletins.Topic.keys()[bulletin.topic] if bulletin.has("topic") else SignalSchedule.Kind.keys()[bulletin.get("programme", 0)]).to_lower()
+
+
+func _on_air() -> String:
+	return _describe(_segment())
+
+
+func _describe(segment: SignalSchedule.Segment) -> String:
+	if segment == null: return "beacon only"
+	var left: float = segment.ends - rv.get_node("SurveyAntenna").programmes.clock
+	return "%s, %s" % [SignalSchedule.Kind.keys()[segment.kind].to_lower(), "%.0f s left" % left if is_finite(left) else "no end"]
+
+
+## Aims the receiver at a list row or a source and puts it on the dash.
+func _tune(row: Dictionary) -> void:
 	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
 	var from := Vector2(antenna.global_position.x, antenna.global_position.z)
 	antenna.survey.frequency = row.frequency
@@ -173,6 +237,23 @@ func _set_final(seconds: float) -> void:
 	var rules := DispatchNetwork.rules()
 	var left := minf(seconds / network.strike_length(), 1.0) * rules.strike_hours
 	_set_remaining((left - rules.strike_hours - rules.warning_hours) * DispatchProfile.HOUR)
+
+
+## Tries every segment on a station and an ordinary signal and prints what the tablet does.
+func _tune_through() -> void:
+	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
+	rv.get_node("DispatchSpeaker").set_enabled(false)
+	await _expect(func() -> bool: return not antenna.frame.is_empty() and not antenna.programmes.bulletins.is_empty(), "the receiver finds its signals")
+	for listen: Callable in [_listen_ordinary, _listen.bind(1), _listen.bind(2)]:
+		listen.call()
+		for name: String in SEGMENTS:
+			_play(SEGMENTS[name])
+			await get_tree().create_timer(SurveyMonitor.TAIL + 0.4).timeout
+			var monitor: SurveyMonitor = rv.get_node("DashTablet").monitor
+			print("RELAY_RADIO %s | %s | %s | playing=%s bus=%s" % [name, _heard(), _on_air(), monitor.voice != null and monitor.voice.playing, monitor.voice.bus if monitor.voice != null else &""])
+		_skip()
+	print("RELAY_RADIO_DONE")
+	get_tree().quit()
 
 
 # Walks the loop by itself and leaves pictures of each step.
@@ -218,7 +299,13 @@ func _walk() -> void:
 	await get_tree().create_timer(6.0).timeout
 	player.global_transform = manager.interior.rooms[1].global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0))
 	await _shoot("hall_after")
+	var programmes: SignalProgrammes = rv.get_node("SurveyAntenna").programmes
+	var indoors := programmes.now(site.id, network) == null
 	await manager.leave()
+	if needed.power:
+		var opening := func() -> bool: return programmes.now(site.id, network) != null and programmes.now(site.id, network).index == 0
+		await _expect(func() -> bool: return indoors and opening.call(), "a repaired station starts its programme once the player is outside")
+		print("RELAY_RUN programme %s at %.1f s" % [_describe(programmes.now(site.id, network)), programmes.clock])
 	await _expect(func() -> bool: return not network.list.is_empty() and network.list.all(func(row: Dictionary) -> bool: return row.id != site.id or needed.power and not row.power), "the list moves on")
 	print("RELAY_RUN list ", before, " -> ", network.list.map(func(row: Dictionary) -> String: return row.code), " quota ", network.quota_text())
 	await get_tree().create_timer(1.0).timeout
