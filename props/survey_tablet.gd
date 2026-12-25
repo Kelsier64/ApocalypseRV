@@ -76,7 +76,7 @@ func refresh() -> void:
 	if live: record.frame = receiver.frame
 	$Visuals/Link.visible = live
 	screen.show_frame(record.frame, live)
-	if listening(): monitor.tune(record.frame, DispatchNetwork.find(receiver), _supervisor_speaking(), is_instance_valid(operator))
+	if listening(): monitor.tune(record.frame, receiver.programmes, DispatchNetwork.find(receiver), _supervisor_speaking(), is_instance_valid(operator))
 	else: monitor.silence()
 
 ## Several tablets can share a receiver, but only one of them plays it.

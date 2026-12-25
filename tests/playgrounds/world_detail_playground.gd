@@ -79,6 +79,30 @@ static func targets(source: WorldField) -> Array[Dictionary]:
 		for pad: Dictionary in plan.pads:
 			if pad.type == "reserve": continue
 			result.append({"name": pad.type, "point": Vector3(pad.x, source.height_at(pad.x, pad.z), pad.z), "radius": float(pad.r)})
+	result.append_array(_tall_grass(source))
+	return result
+
+## The middle of each tile's widest stand of grass taller than a person.
+static func _tall_grass(source: WorldField) -> Array[Dictionary]:
+	const SAMPLES := 12
+	var result: Array[Dictionary] = []
+	for key in OPEN_SITES.spiral(12):
+		var rect := source.tiles.rect(key, source.profile)
+		var step := rect.size.x / SAMPLES
+		var best := Vector2.ZERO
+		var most := 0
+		for row in SAMPLES:
+			for column in SAMPLES:
+				var p := rect.position + Vector2(column + 0.5, row + 0.5) * step
+				var count := 0
+				var weight := GrassStands.suitability(source, p)
+				if source.grass.pattern(p, weight) != GrassStands.Cover.STANDING: continue
+				for i in 16:
+					if source.grass.pattern(p + Vector2.from_angle(i * TAU / 8.0) * (8.0 + i / 8 * 8.0), weight) != GrassStands.Cover.NONE: count += 1
+				if count > most:
+					most = count
+					best = p
+		if most >= 10: result.append({"name": "tall_grass", "point": Vector3(best.x, source.height_at(best.x, best.y), best.y), "radius": 12.0})
 	return result
 
 func _ready() -> void:

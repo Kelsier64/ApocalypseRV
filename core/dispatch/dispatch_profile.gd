@@ -40,6 +40,11 @@ const DAY := 86400.0
 ## How far back inside the edge the HUD regains its lost carrier, so walking along the edge cannot flicker it.
 @export var link_margin := 25.0
 
+@export_group("Reminders")
+## A giant this close to the RV has one chance to be reported as a unit in working order.
+@export var giant_range := 500.0
+@export_range(0.0, 1.0) var giant_chance := 0.3333
+
 @export_group("Rewards")
 ## Recipe ids the crafting station refuses until enough stations are supplied, in the order they open.
 @export var unlocks := PackedStringArray(["battery_large", "engine_upgraded"])

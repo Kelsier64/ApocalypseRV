@@ -139,6 +139,7 @@ func _enter_tree() -> void:
 	rules.drive_hit_speed = STEADY_SPEED
 	rules.list_size = 1 # The supervisor names the next station only.
 	rules.coverage_radius = 0.0 # The giant takes the player right outside a station on the air.
+	rules.giant_chance = 0.0 # The supervisor does not give the staged giant away.
 	rules.unlock_every = SERVED.size() + 2 # Those already served must not open a recipe halfway through.
 	var generator := $WorldGenerator
 	var field := WorldField.new(SEED, generator.profile)

@@ -3,6 +3,7 @@ extends SceneTree
 const Wait := preload("res://tests/support/test_wait.gd")
 const GridPreview := preload("res://tests/playgrounds/grid_streaming_playground.gd")
 const Preview := preload("res://tests/playgrounds/grid_streaming_playground.tscn")
+const Programmes := preload("res://tests/support/signal_programme_contracts.gd")
 var failures: Array[String] = []
 
 func _init() -> void:
@@ -17,6 +18,7 @@ func run() -> void:
 	_trail_edits()
 	_survey_bearings()
 	_survey_visibility()
+	Programmes.verify(check)
 	_continuity()
 	_rebuild()
 	_seams()
@@ -959,7 +961,7 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_key(KEY_R)
 	check(antenna.enabled, "Keyboard can restart the paired receiver")
 
-## A station's voice needs exact tuning and stops for the supervisor.
+## A programme needs exact tuning, stops for the supervisor and waits for nobody.
 func _station_radio(tablet: SurveyTablet) -> void:
 	var network := DispatchNetwork.new()
 	network._field = WorldField.new(42)
@@ -971,47 +973,97 @@ func _station_radio(tablet: SurveyTablet) -> void:
 		network._stations.append({"id": id, "point": Vector2.ZERO, "frequency": 10437})
 		if network.broadcasting(id): online = id
 		else: dead = id
+	var programmes := SignalProgrammes.new(42)
+	var report := _tune_to(programmes, online, network, SignalSchedule.Kind.REPORT)
+	programmes.clock = report.start + SurveyMonitor.FADE * 2.0
 	var monitor := tablet.monitor
 	var frame := {"heard": online, "quality": 1.0, "locked": true, "tone": 0}
-	monitor.tune(frame, network, false, true)
+	monitor.tune(frame, programmes, network, false, true)
 	var clear := monitor.voice.volume_db
 	check(monitor.voice.playing and monitor.voice.bus == SurveyMonitor.BUS and AudioServer.get_bus_index(SurveyMonitor.BUS) > 0, "A tuned station speaks through its own filter")
+	check(is_equal_approx(monitor.voice.get_playback_position(), SurveyMonitor.FADE * 2.0 * SurveyMonitor.PITCH), "Tuning in halfway joins a report where it is")
 	check(monitor.tone.volume_db < monitor.hiss.volume_db, "The voice replaces the tuning tone")
 	var ident := SupervisorVoice.ident(SurveyMonitor.PITCH)
-	check(absf(ident.size() / SurveyMonitor.PITCH - SupervisorVoice.IDENT.data.size()) < 8.0 and monitor.voice.stream.data.slice(0, ident.size()) == ident, "A programme opens with the ident at its own speed")
+	check(absf(ident.size() / SurveyMonitor.PITCH - SupervisorVoice.IDENT.data.size()) < 8.0 and monitor.voice.stream.data.slice(0, ident.size()) == ident, "A report opens with the ident at its own speed")
 	frame.quality = SurveyMonitor.AUDIBLE.x
-	monitor.tune(frame, network, false, true)
+	monitor.tune(frame, programmes, network, false, true)
 	check(monitor.voice.volume_db < clear - 40.0, "Poor tuning buries the voice")
 	frame.quality = 1.0
-	monitor.tune(frame, network, true, true)
+	monitor.tune(frame, programmes, network, true, true)
 	check(not monitor.voice.playing and not monitor.playing() and not monitor.tone.playing, "The station stops while the supervisor speaks")
-	monitor.tune(frame, network, false, true)
-	check(monitor.voice.playing and monitor.voice.get_playback_position() < 0.1, "The station starts over after the supervisor")
+	programmes.clock += 3.0
+	monitor.tune(frame, programmes, network, false, true)
+	check(monitor.voice.playing and is_equal_approx(monitor.voice.get_playback_position(), (programmes.clock - report.start) * SurveyMonitor.PITCH), "The report went on under the supervisor")
 	frame.followed = online
 	frame.heard = ""
 	frame.quality = 0.0
-	monitor.tune(frame, network, false, true)
+	monitor.tune(frame, programmes, network, false, true)
 	check(monitor.voice.playing and is_equal_approx(monitor.voice.volume_db, clear), "A followed station stays clear with the sector turned away")
 	frame.followed = ""
 	frame.quality = 1.0
 	frame.heard = dead
-	monitor.tune(frame, network, false, true)
+	monitor.tune(frame, programmes, network, false, true)
 	check(not monitor.voice.playing and monitor.tone.playing, "A dead station has only its beacon tone")
 	var steady := monitor.tone.volume_db
 	monitor._process(SurveyMonitor.TONE_HOLD * 0.5)
 	check(is_equal_approx(monitor.tone.volume_db, steady), "A fresh lock holds its tone")
 	monitor._process(SurveyMonitor.TONE_HOLD + SurveyMonitor.TONE_FADE)
-	monitor.tune(frame, network, false, true)
+	monitor.tune(frame, programmes, network, false, true)
 	check(monitor.tone.volume_db < steady - 40.0, "The lock tone fades out and stays quiet")
 	frame.gain = 60.0
-	monitor.tune(frame, network, false, true)
+	monitor.tune(frame, programmes, network, false, true)
 	check(is_equal_approx(monitor.tone.volume_db, steady), "Turning a dial brings the tone back")
-	monitor.tune(frame, network, false, false)
+	monitor.tune(frame, programmes, network, false, false)
 	check(not monitor.playing() and not monitor.tone.playing, "A tablet put away is silent without a programme")
 	frame.heard = online
-	monitor.tune(frame, network, false, false)
+	programmes.clock += 2.0
+	monitor.tune(frame, programmes, network, false, false)
 	check(monitor.voice.playing and not monitor.hiss.playing and not monitor.tone.playing, "A tablet put away plays only the programme")
+	check(is_equal_approx(monitor.voice.get_playback_position(), (programmes.clock - report.start) * SurveyMonitor.PITCH), "Coming back to a signal finds it further on")
+	_programme_turns(programmes, monitor, frame, network, dead)
 	network.free()
+
+## Moves the clock to the next segment of a kind on one signal.
+func _tune_to(programmes: SignalProgrammes, id: String, network: DispatchNetwork, kind: SignalSchedule.Kind) -> SignalSchedule.Segment:
+	var segment := programmes.now(id, network)
+	for step in 10:
+		if segment.kind == kind: break
+		programmes.clock = segment.ends
+		segment = programmes.now(id, network)
+	check(segment.kind == kind, "%s comes round" % SignalSchedule.Kind.keys()[kind])
+	return segment
+
+func _programme_turns(programmes: SignalProgrammes, monitor: SurveyMonitor, frame: Dictionary, network: DispatchNetwork, dead: String) -> void:
+	var id := "region:0,0:slot:wild0"
+	programmes.publish([{"id": id, "bulletin": {"programme": SignalSchedule.Kind.MESSAGE, "topic": SignalBulletins.Topic.RULE, "lines": SignalBulletins.rule(42, id, SignalProgrammes.rules())}}])
+	frame.heard = ""
+	frame.followed = id
+	frame.quality = 0.0
+	var gap := _tune_to(programmes, id, network, SignalSchedule.Kind.GAP)
+	programmes.clock = gap.start + SurveyMonitor.TAIL * 2.0
+	monitor.tune(frame, programmes, network, false, false)
+	check(not monitor.playing(), "Between two turns a followed signal is silent")
+	programmes.clock = gap.ends
+	monitor.tune(frame, programmes, network, false, false)
+	check(monitor.voice.playing and monitor.voice.bus == SurveyMonitor.BAND and AudioServer.get_bus_index(SurveyMonitor.BAND) > 0, "The next turn starts by itself, through the narrow filter")
+	check(monitor.voice.get_playback_position() < 0.1 and monitor.voice.volume_db < SurveyMonitor.VOICE_DB - 40.0, "It comes up from its beginning")
+	var ident := SupervisorVoice.IDENT.data
+	check(monitor.voice.stream.data.slice(0, ident.size()) != ident, "An ordinary signal has no ident")
+	for kind: SignalSchedule.Kind in [SignalSchedule.Kind.MORSE, SignalSchedule.Kind.FAULT]:
+		programmes.play(id, kind).begin(programmes.clock - SurveyMonitor.FADE * 2.0)
+		monitor.tune(frame, programmes, network, false, false)
+		check(monitor.voice.playing and monitor.voice.bus == SurveyMonitor.BAND, "%s sounds on the band" % SignalSchedule.Kind.keys()[kind])
+	programmes.play(id, SignalSchedule.Kind.SHOW)
+	monitor.tune(frame, programmes, network, false, false)
+	check(not monitor.playing(), "A show without content only has its carrier")
+	network.dispatch.quota.repaired[dead] = true
+	check(network.broadcasting(dead) and programmes.now(dead, network) == null, "A repaired station waits for the player to step out")
+	programmes.sign_on(network)
+	var first := programmes.now(dead, network)
+	check(first != null and first.kind == SignalSchedule.Kind.REPORT and first.start == programmes.clock, "Outside, it starts with its report")
+	programmes.clock += 5.0
+	programmes.sign_on(network)
+	check(programmes.now(dead, network).start == first.start, "It signs on only once")
 
 func _navigation_glass(tablet: SurveyTablet) -> void:
 	var glass := tablet.screen

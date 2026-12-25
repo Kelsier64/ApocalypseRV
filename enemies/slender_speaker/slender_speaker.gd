@@ -43,6 +43,7 @@ var phase_elapsed := 0.0
 var target_vehicle: Node3D
 var last_seen_position := Vector3.ZERO
 var home_position := Vector3.ZERO
+var serial := 0 ## Seed of its unit number in the network's records.
 ## A staged encounter names the one survivor the giant always knows about, through
 ## cover, at any range and after a failed attack. Null leaves it to its own sight.
 var quarry: Node3D
@@ -173,6 +174,7 @@ const REPOSITION_MAX_RADIUS := 16.0
 
 func _ready() -> void:
 	enable_boarding_visual = false
+	if serial == 0: serial = hash(Vector2i(roundi(global_position.x), roundi(global_position.z)))
 	contact_damage = 0.0
 	super._ready()
 	add_to_group("slender_speaker")
@@ -866,6 +868,7 @@ func encounter_debug_text() -> String:
 func can_see_player(player: Node3D) -> bool:
 	if not is_instance_valid(player) or not WorldEntities.same_world(self, player) or player.get("is_player_dead") == true: return false
 	if is_instance_valid(quarry) and player == quarry: return true
+	if TallGrass.conceals(player): return false
 	# Visible head/shoulders count even when a console hides the chest.
 	# Each posed point still needs the actual speaker cone and an unobstructed ray.
 	for proxy in _seated_contact_proxies(player):

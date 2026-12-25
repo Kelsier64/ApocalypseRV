@@ -1,23 +1,20 @@
 extends RefCounted
 
-static func use_longest_template(schedule: BroadcastSchedule) -> void:
-	schedule.rng.seed = 42
-	var longest := ""
-	for template in schedule.templates:
-		if template.length() > longest.length():
-			longest = template
-	schedule.templates = PackedStringArray([longest])
+## The longest line on the bands.
+static func longest() -> PackedStringArray:
+	var result := ""
+	for line in SignalProgrammes.rules().orders:
+		if line.length() > result.length(): result = line
+	return PackedStringArray([result])
 
 ## A captioned broadcast from a 3D speaker in the player's world, for places with no dispatch equipment.
 static func start_receiver(player: CharacterBody3D) -> AudioStreamPlayer3D:
-	var schedule := preload("res://core/audio/broadcast_schedule.tscn").instantiate() as BroadcastSchedule
-	use_longest_template(schedule)
+	var speech := SupervisorVoice.record(longest())
 	var source := AudioStreamPlayer3D.new()
 	player.add_child(source)
-	source.stream = schedule.draw()
+	source.stream = speech.clip
 	source.play()
-	BroadcastCaptions.show_for(source, schedule.caption)
-	schedule.free()
+	BroadcastCaptions.show_for(source, speech.caption)
 	return source
 
 static func verify(player: CharacterBody3D, source: AudioStreamPlayer3D, check: Callable, manager: PoiInstanceManager = null) -> void:

@@ -43,7 +43,6 @@ var events: Array[String] = []
 var event_index := 0
 var message := "-"
 var preview := AudioStreamPlayer.new()
-var schedule := preload("res://core/audio/broadcast_schedule.tscn").instantiate() as BroadcastSchedule
 
 
 func _ready() -> void:
@@ -56,7 +55,6 @@ func _ready() -> void:
 	rv.get_node("DispatchSpeaker").set_enabled(false)
 	add_child(controls)
 	add_child(preview)
-	add_child(schedule)
 	_build_sources()
 	_build_controls(scenario)
 	# Let the chassis settle on its wheels before placing the player on or in it.
@@ -131,12 +129,12 @@ func _build_controls(scenario: String) -> void:
 	for cue in get_node("/root/Sfx").SCORE:
 		scores.append([String(cue).capitalize(), _score.bind(cue)])
 	controls.buttons(scores)
-	controls.section("Broadcast inserts")
+	controls.section("Supervisor reminders")
 	var speaker := rv.get_node("DispatchSpeaker") as DispatchSpeaker
-	controls.toggle("Automatic RV broadcasts", speaker.enabled, speaker.set_enabled)
+	controls.toggle("RV dispatch speaker", speaker.enabled, speaker.set_enabled)
 	var inserts: Array = []
-	for kind in BroadcastSchedule.Insert.values():
-		inserts.append([BroadcastSchedule.Insert.find_key(kind).capitalize(), _broadcast.bind(kind)])
+	for entry: Array in [["Fog", SupervisorReminders.FOG], ["Night", SupervisorReminders.NIGHT], ["Previous unit", SupervisorReminders.predecessor(DispatchNetwork.unit)]]:
+		inserts.append([entry[0], _broadcast.bind(entry[1])])
 	controls.buttons(inserts)
 	controls.section("RV one-shots")
 	var shots: Array = []
@@ -190,12 +188,13 @@ func _score(cue: StringName) -> void:
 	if sfx.accent(cue, rv): message = cue
 
 
-func _broadcast(kind: int) -> void:
+func _broadcast(line: String) -> void:
 	preview.bus = &"Voice"
 	preview.volume_db = -9.0
-	preview.stream = schedule.play_insert(kind)
+	var speech := SupervisorVoice.record(PackedStringArray([line]), SupervisorVoice.ident())
+	preview.stream = speech.clip
 	preview.play()
-	message = schedule.caption
+	message = speech.caption
 
 
 func _exhaust() -> void:

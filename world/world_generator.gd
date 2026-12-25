@@ -442,6 +442,7 @@ func _spawn_giant_segments(anchor: Vector3) -> void:
 			var giant: Node3D = load(SlenderSpeakerSpawns.SCENE).instantiate()
 			giant.position = container.to_local(spawn_point)
 			giant.set_giant_navigation_map(giant_navigation_map)
+			giant.serial = hash([world_seed, segment])
 			container.add_child(giant)
 			print("SLENDER_SPAWN segment=%s tile=%s distance=%.1fm point=%s" % [segment, entry.key, sqrt(distance_squared), giant.global_position])
 			break
