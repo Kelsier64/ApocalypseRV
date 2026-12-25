@@ -42,6 +42,7 @@
 | Demo 的測向定位 | 開場已記好第一筆方位，但平板的頻率與方位沒有預先調好：不看說明的人會不會在出發前照派遣螢幕調[雷達平板](../systems/items.md#survey-tablet)，並按 Enter 記下第二筆來定出位置；找不找得到第一個左轉和最後的右轉。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Battery ready, before the drive` |
 | 打雷 | 近雷夠不夠嚇人、會不會太亮或太吵；聲音聽不聽得出從哪一側來；一陣一陣的節奏與一兩分鐘的安靜合不合適；車內與室內聽起來夠不夠悶。用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Thunderstorm` 場景，Esc → Playground 按 `Close strike` 等按鈕 |
 | 巨人只追車才奔跑 | 徒步被追時，大步走來夠不夠有壓迫感；衝刺拉得開、體力用完又被追近的節奏好不好；密林裡撞樹減速後會不會太好逃。車子起步與停下時，跑與走的切換自不自然。速度是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `walk_chase_speed` |
+| 巨人砸行駛中的車 | 一塊完整的車板要挨兩拳才掉：第一拳打中後看不看得出車板受損，兩拳之間約五秒的間隔夠不夠有壓迫感；車子剛起步時第一拳會落空，像不像被你甩開，還是像沒打準；加速逃跑時兩拳可能落在不同車板上，會不會覺得牠砸不動車。用 [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) 加 `-- --mode=5` |
 | Demo 結尾的巨人 | 出站後聽不聽得出旋律在 RV 那一側；牠走出霧、橫越去路時像不像剛好走過來；走到一半突然轉頭、不停步就追過來的那一刻嚇不嚇人；從約 48 公尺外開始追，來不來得及反應。距離與秒數在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。開車逃離還沒測過。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
 | 受傷減速、倒退與墜落傷害 | 挨打後和低血量時走路、轉視角會不會太黏或太不明顯，血少時還逃不逃得掉；倒退速度順不順；從屋頂、梯子、土丘跳下和不同車速跳車的扣血合不合理；房車劇烈顛簸時站在車內不應扣血 |
 | 檢查點檔名跟著版本 | 主世界按 F6 再按 F9 能存能讀。檔名現在跟著 `Checkpoint.VERSION`，舊的 `rv_checkpoint_v8.save` 不會再被讀取 |

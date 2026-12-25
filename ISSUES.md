@@ -105,12 +105,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Repeating the check with output captured registered and unregistered the add-on successfully without new block events.
 - **Unknown.** Whether either DLL caused the first failure and whether it recurs after a restart.
 
-## Slender Speaker replays 2, 4 and 5 report an invalid run
+## Slender Speaker bend replay drives off its floor
 
-- **Symptom.** The straight chase, one-panel smash and moving one-panel smash replays end with `"valid":false` and `"broken_panels":0` in `SLENDER_RUNTIME_CHECK`, exit code 1. Modes 3 and 6 pass.
-- **Reproduction.** At 32492839 run `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 --quit-after 2400 res://tests/playgrounds/slender_speaker_playground.tscn -- --mode=5 --headless-check --quit-after-review`, and the same with `--mode=2` or `--mode=4`.
-- **Attempts.** None. The results were the same before and after the December 2026 motion rework.
-- **Unknown.** Whether the replay expectations are out of date or the smash misses the shell.
+- **Symptom.** In replay 3 the RV leaves the 150 m wide playground floor about 16 s in, just after the second smash, and falls until the replay ends at 24 s. The giant searches the edge. The replay still passes, because the chase and both smashes are over by then, but `vehicle_distance` includes the fall.
+- **Reproduction.** `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 --log-file .godot/bend.log --quit-after 2400 res://tests/playgrounds/slender_speaker_playground.tscn -- --mode=3 --headless-check --quit-after-review`, then read the player heights in `SLENDER_RUNTIME_PHASE`.
+- **Attempts.** None.
+- **Unknown.** Whether to widen the floor or steer back; both change the replay's route.
 
 ## Tile Borders Still Part Beside One-Sided Obstacles
 

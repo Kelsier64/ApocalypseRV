@@ -49,7 +49,7 @@ var giant_start := Vector3.ZERO
 var broken_before := 0
 var observer_enabled := false
 var completed := false
-var recovery_started := -1.0
+var last_valid := false
 var previous_yaw := 0.0
 var previous_giant_speed := 0.0
 var fast_yaw_rate := 0.0
@@ -68,6 +68,10 @@ var chassis_review_parked := false
 var chassis_review_gear := 2
 var chassis_review_stop_after_hit := false
 var chassis_hits_after_stop := 0
+## Every finished swing, and the shell panel each landed swing took durability from.
+var smash_swings := 0
+var shell_hits: Array[Dictionary] = []
+var panel_removed_at := -1.0
 
 class SlenderControls extends Node:
 	var playground: Node
@@ -221,7 +225,7 @@ func select_mode(next: int) -> bool:
 	mode = next
 	elapsed = 0.0
 	completed = false
-	recovery_started = -1.0
+	last_valid = false
 	fast_yaw_rate = 0.0
 	near_yaw_rate = 0.0
 	previous_giant_speed = 0.0
@@ -235,6 +239,9 @@ func select_mode(next: int) -> bool:
 	chassis_hits = 0
 	chassis_hits_after_stop = 0
 	chassis_hit_health.clear()
+	smash_swings = 0
+	shell_hits.clear()
+	panel_removed_at = -1.0
 	last_phase = -1
 	phase_seen.clear()
 	execution_seen = false
@@ -399,7 +406,7 @@ func _physics_process(delta: float) -> void:
 	giant_distance = maxf(giant_distance, giant.global_position.distance_to(giant_start))
 	if int(giant.phase) != last_phase:
 		last_phase = int(giant.phase)
-		if giant.phase == SlenderSpeaker.Phase.RECOVER and recovery_started < 0.0: recovery_started = elapsed
+		if giant.phase == SlenderSpeaker.Phase.RECOVER and giant._recovery_source == SlenderSpeaker.Phase.SMASH: smash_swings += 1
 		if mode == 7 and giant.phase == SlenderSpeaker.Phase.RECOVER:
 			print("SLENDER_CHASSIS_REACH ", JSON.stringify({"aim": str(giant._strike_point), "socket": str(giant._bone_position("socket_strike_R")), "shoulder": str(giant._bone_position("upper_arm.R")), "wrist": str(giant._bone_position("hand.R")), "correction": str(giant._strike_correction), "contact": str(giant._strike_contact_collider), "clearance": giant._follow_plan.get("clearance", -1.0), "rv_y": rv.global_position.y}))
 		print("SLENDER_RUNTIME_PHASE t=%.3f phase=%s player=%s contact=%s giant=%s correction=%s hands=%s/%s" % [elapsed, SlenderSpeaker.Phase.keys()[last_phase], player.global_position, player.execution_contact_position(), giant.global_position, giant.grab.correction, giant.visual.bone_world("hand.R").origin, giant.visual.bone_world("hand.L").origin])
@@ -417,7 +424,8 @@ func _physics_process(delta: float) -> void:
 		var steering := .35 if mode == 3 and elapsed > 4.0 and elapsed < 10.0 else 0.0
 		var driving := not (mode == 4 and phase_seen.has(int(SlenderSpeaker.Phase.CONFIRM)))
 		var throttle := clampf(.65 + (18.0 - rv.road_speed()) * .12, 0.0, 1.0)
-		if mode in [6, 7]: throttle = clampf((8.0 - rv.road_speed()) * .8, 0.0, 1.0)
+		# Held at a cruise, the nearest panel stays the same from one swing to the next.
+		if mode in [5, 6, 7]: throttle = clampf((8.0 - rv.road_speed()) * .8, 0.0, 1.0)
 		rv.control_override = {"throttle": throttle, "steering": steering} if driving else {"brake": 1.0}
 		if mode == 7 and chassis_review_parked: rv.control_override = {"brake": 1.0}
 		if mode == 8: rv.control_override = {"brake": 1.0}
@@ -447,7 +455,7 @@ func _physics_process(delta: float) -> void:
 		capture_time += 1.0 / 30.0
 		capture_pending = true
 		_save_frame.call_deferred()
-	if not completed and ((mode == 1 and death_seen and elapsed > 6.5) or (mode == 8 and death_seen and elapsed > 15.0) or (mode in [4, 5] and recovery_started >= 0.0 and elapsed > recovery_started + 2.95) or elapsed > (35.0 if mode == 8 else 24.0 if mode in [2, 3, 7] else 18.0 if mode == 6 else 14.0)):
+	if not completed and ((mode == 1 and death_seen and elapsed > 6.5) or (mode == 8 and death_seen and elapsed > 15.0) or (mode in [4, 5] and panel_removed_at >= 0.0 and elapsed > panel_removed_at + 2.95) or elapsed > (35.0 if mode == 8 else 24.0 if mode in [2, 3, 4, 5, 7] else 18.0 if mode == 6 else 14.0)):
 		completed = true
 		_finish_check()
 
@@ -465,7 +473,39 @@ func _intact_panels() -> int:
 		if node is RVStructurePanel and not node.is_destroyed: total += 1
 	return total
 
+## Smashes that take one intact panel off: a panel survives its first hits.
+func _hits_per_panel(panel: RVStructurePanel) -> int:
+	return ceili(panel.max_health / giant.settings.smash_wall_damage)
+
+## Durability missing from each damaged panel, whatever took it.
+func _shell_damage() -> Dictionary:
+	var damage := {}
+	for node in rv.find_children("*", "RigidBody3D", true, false):
+		if node is RVStructurePanel and node.current_health < node.max_health: damage[node] = node.max_health - node.current_health
+	return damage
+
+## One panel came off, by landed swings on that panel alone; the rest is untouched.
+func _one_panel_smashed() -> bool:
+	if shell_hits.is_empty() or _broken_panels() != broken_before + 1: return false
+	var panel: RVStructurePanel = shell_hits[0].panel
+	return panel.is_destroyed and shell_hits.size() == _hits_per_panel(panel) \
+		and shell_hits.all(func(hit: Dictionary) -> bool: return hit.panel == panel) and _shell_damage().keys() == [panel]
+
+## Every swing of a chase landed, enough of them to remove a panel, and the shell
+## lost exactly what they deal. The nearest panel changes as the RV pulls away, so
+## a chase does not promise that they all fall on the same one.
+func _every_swing_landed() -> bool:
+	if shell_hits.is_empty() or shell_hits.size() != smash_swings: return false
+	var lost := 0.0
+	for amount: float in _shell_damage().values(): lost += amount
+	return shell_hits.size() >= _hits_per_panel(shell_hits[0].panel) \
+		and is_equal_approx(lost, shell_hits.size() * giant.settings.smash_wall_damage)
+
 func _record_attack(collider: Node, _kind: String) -> void:
+	if collider is RVStructurePanel:
+		shell_hits.append({"panel": collider, "time": elapsed, "rv_speed": rv.road_speed()})
+		if collider.is_destroyed and panel_removed_at < 0.0: panel_removed_at = elapsed
+		print("SLENDER_SHELL_HIT ", JSON.stringify({"time": elapsed, "panel": collider.name, "health": collider.current_health, "rv_speed": rv.road_speed()}))
 	if collider != rv: return
 	chassis_hits += 1
 	if chassis_review_stop_after_hit and rv.road_speed() < .25: chassis_hits_after_stop += 1
@@ -479,8 +519,9 @@ func _finish_check() -> void:
 	var valid := NavigationServer3D.map_get_iteration_id(giant_map) > 0
 	if mode == 1: valid = valid and execution_seen and death_seen and music_during_execution and max_player_height > 9.0
 	elif mode in [2, 3]: valid = valid and vehicle_distance > 20.0 and giant_distance > 10.0 and max_giant_speed > 8.0 and max_giant_speed <= giant.settings.chase_speed + .01 and phase_seen.has(int(SlenderSpeaker.Phase.CHASE)) and fast_yaw_rate <= 45.01 and near_yaw_rate <= 90.01
-	elif mode == 4: valid = valid and _broken_panels() == broken_before + 1
-	elif mode == 5: valid = valid and _broken_panels() == broken_before + 1 and moving_attack_distance > 1.0 and moving_recovery_distance > 1.0
+	elif mode == 4: valid = valid and _one_panel_smashed()
+	# The first swing starts beside an RV still pulling away from rest, which may outrun it.
+	elif mode == 5: valid = valid and _one_panel_smashed() and smash_swings <= shell_hits.size() + 1 and moving_attack_distance > 1.0 and moving_recovery_distance > 1.0
 	elif mode == 8:
 		valid = valid and execution_seen and death_seen and music_during_execution and _broken_panels() == broken_before + 1 and vehicle_body_contacts == 0 and vehicle_distance < .25
 		print("SLENDER_PARKED_GRAB_CHECK ", JSON.stringify({"valid": valid, "panels_removed": _broken_panels() - broken_before, "execution": execution_seen, "death": death_seen, "blocked_hands": giant.grab.blocking_hits}))
@@ -490,11 +531,14 @@ func _finish_check() -> void:
 		else: valid = valid and vehicle_distance < .25
 		if chassis_review_stop_after_hit: valid = valid and chassis_hits_after_stop >= 2
 		print("SLENDER_CHASSIS_CHECK ", JSON.stringify({"valid": valid, "hits": chassis_hits, "health_after_hits": chassis_hit_health, "surviving_panels": _intact_panels(), "gear": rv.gear, "parked": chassis_review_parked, "hits_after_stop": chassis_hits_after_stop}))
-	if mode in [2, 5, 6]: valid = valid and vehicle_body_contacts == 0 and _broken_panels() > broken_before and moving_attack_distance > 1.0 and moving_recovery_distance > 1.0
+	if mode == 2: valid = valid and _every_swing_landed()
+	if mode == 6: valid = valid and _broken_panels() > broken_before
+	if mode in [2, 5, 6]: valid = valid and vehicle_body_contacts == 0 and moving_attack_distance > 1.0 and moving_recovery_distance > 1.0
 	if mode == 6:
 		valid = valid and peak_follow_braking <= 2.01 and first_braking_gap > 8.0
 		print("SLENDER_GENTLE_APPROACH ", JSON.stringify({"peak_braking_mps2": peak_follow_braking, "first_braking_gap_m": first_braking_gap}))
-	print("SLENDER_RUNTIME_CHECK ", JSON.stringify({"mode": mode, "valid": valid, "execution": execution_seen, "death": death_seen, "music_during_execution": music_during_execution, "max_player_height": max_player_height, "max_giant_speed": max_giant_speed, "fast_yaw_deg_per_sec": fast_yaw_rate, "near_yaw_deg_per_sec": near_yaw_rate, "vehicle_distance": vehicle_distance, "giant_distance": giant_distance, "broken_panels": _broken_panels(), "phase_seen": phase_seen.keys(), "capture_frames": captured_frames, "vehicle_body_contacts": vehicle_body_contacts, "moving_attack_distance": moving_attack_distance, "moving_recovery_distance": moving_recovery_distance}))
+	last_valid = valid
+	print("SLENDER_RUNTIME_CHECK ", JSON.stringify({"mode": mode, "valid": valid, "execution": execution_seen, "death": death_seen, "music_during_execution": music_during_execution, "max_player_height": max_player_height, "max_giant_speed": max_giant_speed, "fast_yaw_deg_per_sec": fast_yaw_rate, "near_yaw_deg_per_sec": near_yaw_rate, "vehicle_distance": vehicle_distance, "giant_distance": giant_distance, "broken_panels": _broken_panels(), "smash_swings": smash_swings, "shell_hits": shell_hits.size(), "phase_seen": phase_seen.keys(), "capture_frames": captured_frames, "vehicle_body_contacts": vehicle_body_contacts, "moving_attack_distance": moving_attack_distance, "moving_recovery_distance": moving_recovery_distance}))
 	if capture_requested:
 		var file := FileAccess.open(capture_directory.path_join("manifest.json"), FileAccess.WRITE)
 		if file != null:
