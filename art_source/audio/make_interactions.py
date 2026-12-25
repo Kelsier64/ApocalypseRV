@@ -233,14 +233,6 @@ def accents():
         save(name, x)
 
 
-def operators():
-    for name in ("lights", "reply"):
-        raw = np.frombuffer((ROOT/".godot/operator"/(name+".wav")).read_bytes(), "<f4", offset=44)
-        t = time(len(raw)/24000)
-        voice = band(np.interp(t*24000, np.arange(len(raw)), raw), 350, 2950)
-        save(name, np.tanh(2.3*voice) + .035*noise(t, 500, 3300))
-
-
 def movement(folder):
     for c, (step, scrape) in zip("abc", [(3.94, 14.01), (4.56, 16.74), (7.13, 18.94)]):
         save("rung_"+c, mix((0, take(folder, 749712, step, step+.43, tail=.14)),
@@ -291,4 +283,3 @@ if __name__ == "__main__":
     body_and_score(args.previews)
     movement(args.previews)
     machinery(args.previews)
-    operators()

@@ -399,9 +399,8 @@ func check_word_bank() -> void:
 	for kind in schedule.Insert.values():
 		var insert := schedule.play_insert(kind)
 		check(insert != null and insert.get_length() > 0 and not schedule.caption.is_empty(), "Interruption includes audio and caption")
-		check(_has_ident(insert) == schedule.ADVISORIES.has(kind), "Only the machine's interruptions open with the ident")
-		if schedule.ADVISORIES.has(kind):
-			check(bank.missing(WordBank.tokenize(schedule.ADVISORIES[kind])).is_empty(), "Advisory words are banked")
+		check(_has_ident(insert), "Every interruption opens with the ident")
+		check(bank.missing(WordBank.tokenize(schedule.ADVISORIES[kind])).is_empty(), "Advisory words are banked")
 	for draw in 12:
 		var stream := schedule.draw() as AudioStreamWAV
 		check(_has_ident(stream) and not schedule.caption.is_empty(), "Routine broadcasts open with the ident and carry their caption")

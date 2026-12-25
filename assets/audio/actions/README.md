@@ -2,15 +2,12 @@
 
 ## Rebuild
 
-From the [recordings below](#recordings), save each high-quality MP3 preview as `<sound ID>.mp3` in an ignored folder such as `.godot/audio-source/`. Use that same folder as the argument to the renderer. The operator step needs the [dispatch voice installation](../dispatch_voice/README.md#regenerate) and writes two full sentences to `.godot/operator/`.
-
+From the [recordings below](#recordings), save each high-quality MP3 preview as `<sound ID>.mp3` in an ignored folder such as `.godot/audio-source/`. Use that same folder as the argument to the renderer.
 ```console
-node art_source/audio/make_operator.mjs
 uv run art_source/audio/make_interactions.py .godot/audio-source
 ```
 
-[The renderer](../../../art_source/audio/make_interactions.py) uses a private fixed seed and writes mono 44.1 kHz PCM16 clips plus [spatial events](../events/actions/). It filters the recordings, fades their edges and levels the variants with a peak ceiling of −1 dBFS. The fan, flare, rolling, scraping, garage drive and hand tools use WAV forward loops. The operator lines target −20 dBFS RMS alongside the word bank.
-
+[The renderer](../../../art_source/audio/make_interactions.py) uses a private fixed seed and writes mono 44.1 kHz PCM16 clips plus [spatial events](../events/actions/). It filters the recordings, fades their edges and levels the variants with a peak ceiling of −1 dBFS. The fan, flare, rolling, scraping, garage drive and hand tools use WAV forward loops.
 ## Recordings
 
 All the following Freesound recordings use [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The ID is also the source filename without its extension.
@@ -34,7 +31,6 @@ Existing CC0 [RV recordings](../rv/README.md), [wood steps](../player/README.md)
 
 ## Original sounds
 
-- [Operator synthesis](../../../art_source/audio/make_operator.mjs) uses Kokoro-82M v1.0, Apache-2.0, voice `af_heart`. Original dialogue is band limited to 350–2950 Hz and mixed with receiver hiss.
 - UI taps, heartbeat, ignition hiss, fan blades, rolling and scraping textures use filtered noise, impulses and damped resonances.
 - The three score accents share a low, drifting pitch and a detuned fifth. Departure swells as the gate seals, entry adds a descending metallic ring and pursuit starts with a short bass hit.
 

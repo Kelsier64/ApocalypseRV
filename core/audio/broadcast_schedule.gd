@@ -1,13 +1,8 @@
 extends Timer
 class_name BroadcastSchedule
 ## The receiver decides whether a due transmission is audible.
-## The dispatch computer opens every announcement with the network ident; the operators cut in without it.
-const OPERATORS := [
-	preload("res://assets/audio/actions/reply.wav"),
-	preload("res://assets/audio/actions/lights.wav"),
-]
-const OPERATOR_LINES := ["Hello? Can you hear me? Please, say something.", "I switched the lights off. They're still on."]
-enum Insert { REPLY, LIGHTS, ANOMALOUS, FOG, NIGHT }
+## Only the dispatch computer speaks here, never a human voice. Every announcement opens with the network ident.
+enum Insert { ANOMALOUS, FOG, NIGHT }
 const ADVISORIES := {
 	Insert.ANOMALOUS: "attention unit zero zero zero . status nominal . status lost . status nominal .",
 	Insert.FOG: "advisory . fog ahead . remain on route . end of message .",
@@ -73,16 +68,12 @@ func _drawable() -> Array[int]:
 
 static func choose_insert(roll: float, fog: float, daylight: float) -> int:
 	if roll < .02: return Insert.ANOMALOUS
-	if roll < .06: return Insert.REPLY
-	if roll < .10: return Insert.LIGHTS
-	if roll < .32 and fog >= .5: return Insert.FOG
-	if roll < .32 and daylight < .2: return Insert.NIGHT
+	if roll < .24 and fog >= .5: return Insert.FOG
+	if roll < .24 and daylight < .2: return Insert.NIGHT
 	return -1
 
 func play_insert(kind: int) -> AudioStream:
-	if ADVISORIES.has(kind): return announce(WordBank.tokenize(ADVISORIES[kind]))
-	caption = OPERATOR_LINES[kind]
-	return OPERATORS[kind]
+	return announce(WordBank.tokenize(ADVISORIES[kind]))
 
 ## Fills a template's slots from this schedule's own generator, never the gameplay one.
 func fill(template: String) -> PackedStringArray:
