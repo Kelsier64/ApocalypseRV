@@ -12,7 +12,6 @@ const REFRESH := 400.0 ## Metres the RV moves before the stations around it are 
 const FIRST_COMMENDATION := 4812 ## The player's first delivery follows thousands.
 const DUE_SOON := 6.0 * DispatchProfile.HOUR
 const STEP_OUT := 2.5 ## Seconds outdoors before a repaired station's roof names it.
-const REMINDERS := {60.0: "Final strike in 1 minute.", 30.0: "Final strike in 30 seconds."}
 
 static var _rules: DispatchProfile
 static var unit := 47 ## Printed on the HUD; a lost run passes the van on to the next one.
@@ -29,7 +28,6 @@ var _requested := Vector2.INF
 var _next := 0.0
 var strikes := StrikeControl.new()
 var _warned := false
-var _reminded := INF
 var _filed: Dictionary[String, bool] = {} ## Stations whose demand has already been announced.
 var _dead := false
 var records: Array[Dictionary] = [] ## Sites from old survey records, for the survey tablet's map.
@@ -106,11 +104,6 @@ func _process(delta: float) -> void:
 		_warned = true
 		notice("Quota due in %s." % quota_text(), "warn")
 		announced.emit(SupervisorVoice.due(ceili(dispatch.quota.remaining(now()) / DispatchProfile.HOUR)), true)
-	if dispatch.quota.phase == DispatchQuota.Phase.STRIKE:
-		for left: float in REMINDERS:
-			if strike_seconds() > left or _reminded <= left: continue
-			_reminded = left
-			notice(REMINDERS[left], "fault")
 
 
 func _exit_tree() -> void:
@@ -441,8 +434,6 @@ func _phase_changed(phase: DispatchQuota.Phase) -> void:
 			# An extension of an overdue quota has its own notice.
 			if is_equal_approx(dispatch.quota.remaining(now()), rules().quota_seconds()): notice("Quota running. Deliver to any station within %d days." % roundi(rules().quota_days))
 		DispatchQuota.Phase.WARNING: notice("Quota overdue. Deliver immediately.", "warn")
-		DispatchQuota.Phase.STRIKE:
-			_reminded = INF
-			notice("Strike authorized. Final strike in %d minutes." % roundi(strike_length() / 60.0), "fault")
+		DispatchQuota.Phase.STRIKE: notice("Strike authorized.", "fault")
 	if phase in [DispatchQuota.Phase.WARNING, DispatchQuota.Phase.STRIKE]: announced.emit(SupervisorVoice.overdue(self), true)
 	changed.emit()
