@@ -121,6 +121,14 @@ class AssetTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 asset.load_queue(self.repo)
 
+    def test_blender_entries_wait_in_the_queue_but_never_reach_comfyui(self):
+        self.write("props/plain.tscn", "[gd_scene format=3]\n")
+        self.write(asset.QUEUE, QUEUE.replace("props/crate.tscn", "props/plain.tscn", 1).replace("[crate]", '[crate]\nmethod = "blender"'))
+        _, entries = asset.load_queue(self.repo)
+        self.assertEqual(asset.select(entries, ["other"]), ["other"])
+        with self.assertRaisesRegex(ValueError, "Blender"):
+            asset.select(entries, ["crate"])
+
     def test_check_prints_prompts_and_rejects_clipped_images(self):
         style, entries = asset.load_queue(self.repo)
         self.reference("other", box=(0, 10, 90, 90))

@@ -1,6 +1,6 @@
 # Image-to-3D workflow
 
-Turn one reference image into a textured static prop with the local ComfyUI TRELLIS.2 graph. An agent that can generate images runs every step. An agent that cannot asks the user for the images in step 1 and does the rest.
+Turn one reference image into a textured static prop with the local ComfyUI TRELLIS.2 graph. An agent that can generate images runs every step when the user starts the batch. An agent that cannot only adds entries to the list.
 
 The work list is [art_source/image_to_3d.toml](../../art_source/image_to_3d.toml). Each entry holds the scene, finished size, triangle budget and description of one prop, so commands take only the asset name. Run them from the repository root on the GPU machine:
 
@@ -81,14 +81,16 @@ A building style reference is different: show the massing, openings, finishes an
 
 ## Model requests
 
-Queue an object when it is static, has a clear silhouette and tolerates approximate geometry. The comments at the top of the [queue](../../art_source/image_to_3d.toml) explain the fields. Take `size` from the collision that is already in the scene, and never move collision to fit the look. The scene needs a `Node3D` at `Visuals/Model`.
+When work needs a complex model that does not exist, add an entry and move on. Build a simple stand-in with final collision and interaction so the feature works, and make the model later, when the user starts a batch. Tell the user what was added.
+
+The default method suits an object that is static, has a clear silhouette and tolerates approximate geometry. The comments at the top of the [queue](../../art_source/image_to_3d.toml) explain the fields. Take `size` from the collision that is already in the scene, and never move collision to fit the look. The scene needs a `Node3D` at `Visuals/Model`.
 
 Budget about 4,000 to 6,000 triangles for a hand-held prop and 8,000 to 10,000 for a waist-high one. Generation yields about 50,000.
 
-Build these another way:
+Other cases:
 
-- Walls, floors, whole buildings and simple boxes: directly in Godot.
-- Precise openings, mating surfaces, moving parts, glass you see through, and rigs: in [Blender](blender-authoring.md) or Godot. Describe the pivots, sockets and dimensions in the task.
+- Precise openings, mating surfaces, moving parts, glass you see through, and rigs: queue them with `method = "blender"`, and list the parts, pivots, sockets and dimensions in `look`. `check` lists them, `make` and `publish` refuse them. Build them with the [Blender guide](blender-authoring.md) and remove the entry in the same commit.
+- Walls, floors, whole buildings and simple shapes: build them directly, without an entry.
 
 ## When something goes wrong
 

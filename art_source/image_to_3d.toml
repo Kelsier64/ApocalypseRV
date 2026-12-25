@@ -1,11 +1,13 @@
-# Props waiting for a generated model. The workflow is docs/guides/image-to-3d-workflow.md.
-# asset.py publish removes an entry once its model is in the game.
+# Complex models waiting to be made. The workflow is docs/guides/image-to-3d-workflow.md.
+# asset.py publish removes an entry once its model is in the game; remove a Blender entry by hand.
 #
 # [asset_name]                 folder name under art_source/ and assets/models/
 # scene = "props/....tscn"     item scene; everything under its Visuals/Model is replaced
 # size = [X, Y, Z]             finished bounding box in metres, equal to the scene's collision
 # triangles = 5000             runtime budget
 # look = """..."""             what the reference image shows; the shared style is appended
+# method = "blender"           for moving parts, precise openings or see-through glass; look then
+#                              also lists the parts, pivots and sockets. asset.py leaves these alone
 # Optional: origin = "center" or "bottom-center" (default center), offset = [X, Y, Z] when the
 # collision is not centred on the scene origin, rotation_y = degrees that turn the front to +Z.
 

@@ -1,6 +1,6 @@
 ---
 name: comfyui-image-to-3d
-description: Generate, review and integrate textured ApocalypseRV props from reference images with local ComfyUI TRELLIS.2, using the queue in art_source/image_to_3d.toml. Use for static props, decoration, and equipment with clear silhouettes and room for approximate geometry.
+description: Generate, review and integrate textured ApocalypseRV props from reference images with local ComfyUI TRELLIS.2, using the queue in art_source/image_to_3d.toml. Use when a complex model is missing and has to be queued, and to make queued static props, decoration, and equipment.
 ---
 
 # ApocalypseRV Image to 3D
@@ -20,7 +20,7 @@ uv run scripts/comfyui-image-to-3d/scripts/asset.py publish <asset> ...
 ## Reference images
 
 <!-- claude-only: image-tool -->
-Claude cannot generate images. Give the user the prompts that `check` prints and the paths to save to. agy and Codex are paused ([Delegation](../../../CLAUDE.md#delegation)).
+Claude cannot generate images, so its part is the queue: [add an entry](../../../docs/guides/image-to-3d-workflow.md#model-requests), leave a stand-in in the scene, and tell the user. The user hands batches to an agent that can generate images. Run `make` and `publish` only when the user asks for it and the references exist.
 <!-- /claude-only -->
 
 ## Long commands

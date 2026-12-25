@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[3]
 QUEUE = "art_source/image_to_3d.toml"
 ICONS = "core/inventory_item_icons.gd"
 TEXTURE_LIMIT = 512
-FIELDS = {"scene", "size", "triangles", "look", "origin", "offset", "rotation_y"}
+FIELDS = {"scene", "size", "triangles", "look", "origin", "offset", "rotation_y", "method"}
 require = prop.require
 
 
@@ -46,17 +46,22 @@ def load_queue(repo):
         entry.setdefault("origin", "center")
         entry.setdefault("offset", [0, 0, 0])
         entry.setdefault("rotation_y", 0)
+        entry.setdefault("method", "image")
+        require(entry["method"] in ("image", "blender"), where + 'method must be "image" or "blender"')
         require((repo / entry["scene"]).is_file(), where + "scene not found")
         require(len(entry["size"]) == 3 and min(entry["size"]) > 0 and len(entry["offset"]) == 3, where + "size and offset need X, Y, Z in metres")
         require(entry["origin"] in ("center", "bottom-center"), where + "invalid origin")
         require(100 <= entry["triangles"] <= 50000, where + "triangles must be 100-50000")
-        prop.wrapper_bytes((repo / entry["scene"]).read_bytes(), name, entry["offset"])
+        if entry["method"] == "image":
+            prop.wrapper_bytes((repo / entry["scene"]).read_bytes(), name, entry["offset"])
     return style, data
 
 
 def select(entries, names):
     unknown = sorted(set(names) - set(entries))
     require(not unknown, "Not in the queue: " + ", ".join(unknown))
+    manual = [name for name in names if entries[name]["method"] == "blender"]
+    require(not manual, "Build in Blender and remove the entry by hand: " + ", ".join(manual))
     return list(dict.fromkeys(names))
 
 
@@ -296,9 +301,10 @@ def main():
     args = parser.parse_args()
     try:
         style, entries = load_queue(ROOT)
-        names = select(entries, args.assets or list(entries))
+        names = select(entries, args.assets or [name for name in entries if entries[name]["method"] == "image"])
         if args.action == "check":
-            print(json.dumps(check(ROOT, style, entries, names), indent=2, ensure_ascii=False))
+            blender = [name for name in entries if entries[name]["method"] == "blender"]
+            print(json.dumps({**check(ROOT, style, entries, names), "blender": blender}, indent=2, ensure_ascii=False))
         elif args.action == "make":
             require(len(names) == 1 or (args.source is None and args.rotation_y is None), "--source and --rotation-y take one asset")
             return int(make(ROOT, entries, names, args))

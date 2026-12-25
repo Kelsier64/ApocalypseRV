@@ -83,6 +83,7 @@ Route each piece of work by this table. The first row that fits wins; it overrid
 | Design discussion, the user's decisions, the hands-on handoff; edits cheaper to make than to brief; work that depends on this conversation and cannot be briefed in a page | You, here |
 | A result you need this turn: a broad search, a second look at a diff | A Claude subagent (Explore for searches) |
 | A settled, self-contained task with a clear definition of done: feature, bug fix, test, refactor, scene or 3D integration, docs, web research, repo exploration, review | You, here; a Claude session (`start_session`) when the user asks for one |
+| A complex model that is missing, found during other work | The [model queue](docs/guides/image-to-3d-workflow.md#model-requests): add an entry, leave a simple stand-in, tell the user. It is made later, when the user starts a batch |
 | Images: reference images, textures, concept art, icons | You, here: reuse an existing one or ask the user for it; Claude and local ComfyUI cannot generate images |
 
 - **Discuss, then offer once.** Settle a task with the user first. Then ask who does it with one `AskUserQuestion` card, recommendation first, and wait. When the task is also a large change (see Git), put "worktree + PR or `main`" on the same card as a second question. Skip any question the user already answered in this request. One answer covers that task and its follow-up runs.
