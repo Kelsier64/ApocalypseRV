@@ -17,12 +17,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** Standing and wading gaits were rebuilt with longer strides. [crouch_bent.res](assets/animations/player/README.md) has no build script in the repository, so its 34 cm stance travel was left alone.
 - **Unknown.** Whether the bent pose has enough leg reach for a stride at half that cadence.
 
-## Dead Pine Branches Look Stick-Like Up Close
-
-- **Symptom.** Within a few metres, the branches of dead and snapped pines are thin and read as sticks. The user saw this in sand deadwood and accepted it for PR #117.
-- **Reproduction.** Seed 42, a snapped pine (kind 160) stands at (-802.1, -45.6). Run `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/grid_streaming_playground.tscn -- --at=-802,-40` and walk up to it.
-- **Attempts.** The close mesh in [forest_meshes.gd](world/terrain/forest_meshes.gd) has crooked limbs, blunt ends and twig stubs. Thicker pine limbs were not tried.
-
 ## Intermittent Vulkan startup crash during Movie Maker capture
 
 - **Symptom.** One Godot 4.7.2 process exited with signal 11 before printing its Vulkan device or loading the scene. The stack included nvoglv64.dll and vulkan-1.dll.

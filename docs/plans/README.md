@@ -31,6 +31,7 @@
 | 廢棄中繼站的大型損毀 | 開車抵達時看不看得出這站廢棄；輕度的（只缺一角）會不會太不明顯；瓦礫堆踩上去、開車擦過去會不會怪；晚上和陰影裡的破口像不像大樓的一部分。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F11 切換損毀、F5 換下一種 |
 | 中繼站一樓的擺設與動靜 | 大廳像不像倉促的收容所、各功能房夠不夠滿；搬大件和被黑影追時走道會不會卡；漏水聲與閃燈的頻率。用 [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn)，F6 換種子 |
 | 地堡淹水房的深坑避開門到門直線 | 錯開的兩扇門之間直直走過去會不會仍覺得貼著坑緣；深坑變少了一點，還遇不遇得到 |
+| 枯松與斷松的樹枝、樹根接地 | 走到枯松、斷松旁邊抬頭看，樹枝的粗細、接到樹幹的地方、斷口和分枝還像不像插上去的棍子；開車撞倒枯松時會不會頓一下；起伏地上的樹根還有沒有懸空。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 加 `--at=-802,-40` |
 | 地堡陷阱旁的通道 | 蒸汽管、垂線、積水旁繞過去會不會卡；家具前方的空位或地上碎屑看起來像不像擋路 |
 | 地堡入口 | 開車經過時認不認得出是地堡、夜裡靠門燈找不找得到；走進通道、搬大件出來會不會卡到落石、油桶或矮柱；爬上土丘和從牆頂跳下來順不順；不同地點看不看得出差別。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=bunker`，加 `--index=1` 等換一座 |
 | 疊印的追逐 | 聽不聽得出牠在哪、離多遠；門能不能真的救命，直線會不會來不及跑；牠停下來聽的時候夠不夠緊張，蹲著溜不溜得掉；撲過來時躲不躲得掉，被拖進身體看不看得懂；大隻和小隻玩起來差別夠不夠；吵醒後四處遊走會不會太煩；靠太近被發現的距離合不合理；調頭看起來順不順；屍體被融進去、從牠身上冒出來看不看得懂；身體彎過轉角、擠門和上下樓梯看起來順不順；正式地堡裡門框的手印會不會讓人起疑，三分之一的機率合不合適，和 Raker、黑影同時出現會不會太難。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Overprint` 場景 |

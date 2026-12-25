@@ -120,11 +120,84 @@ class Build:
 		return true
 
 	## One continuous limb through several points, for close meshes. Unlike a
-	## chain of stems it has no gaps where it bends.
-	func sweep(points: PackedVector3Array, radii: PackedFloat32Array, tint: Color, sides: int) -> void:
-		if detail != null: wood.set_smooth_group(0)
-		ForestMeshes._sweep(wood, points, radii, tint, sides + (2 if detail != null else 0))
+	## chain of stems it has no gaps where it bends. It stops at the snap height.
+	## Torn limbs end in a slanted splinter of broken wood.
+	func sweep(points: PackedVector3Array, radii: PackedFloat32Array, tint: Color, sides: int, torn := false) -> void:
+		for i in points.size():
+			if points[i].y <= cut: continue
+			if i == 0: return
+			var t := (cut - points[i - 1].y) / (points[i].y - points[i - 1].y)
+			points[i] = points[i - 1].lerp(points[i], t)
+			radii[i] = lerpf(radii[i - 1], radii[i], t)
+			points.resize(i + 1)
+			break
+		if detail != null:
+			wood.set_smooth_group(0)
+			sides += 2
+		var ring := ForestMeshes._sweep(wood, points, radii, tint, sides)
 		wood.set_smooth_group(-1)
+		if not torn: return
+		var end := points[-1]
+		var radius := radii[points.size() - 1]
+		var tip := end + (end - points[-2]).normalized() * radius * detail.randf_range(1.0, 3.2)
+		tip += (ring[detail.randi_range(0, sides - 1)] - end) * 0.6
+		var pale := bark.lightened(0.12) if health == TreeSpecies.Health.BURNT else bark.lerp(BROKEN_WOOD, 0.65)
+		for k in sides:
+			ForestMeshes._triangle(wood, ring[k], tip, ring[(k + 1) % sides], pale.darkened(detail.randf_range(0.0, 0.2)))
+
+	## A dead conifer limb for close views, along the same line as the two
+	## distant stems. It swells into a collar at the trunk surface, thins along
+	## a crooked path, carries side branches and ends in broken wood.
+	func bare_limb(base: Vector3, bend: Vector3, end: Vector3, trunk: float) -> void:
+		var inner := bend - base
+		var length := Vector2(inner.x, inner.z).length()
+		var size := clampf(trunk * 0.5, 0.007, lerpf(0.02, 0.012, base.y))
+		var collar := maxf(size * 1.1, minf(size * 1.9, trunk * 0.8))
+		# Lower limbs are the ones a player stands under. The first ring starts deep
+		# enough inside the trunk that its rim stays hidden.
+		var sides := 3 if base.y < 0.55 else (2 if base.y < 0.78 else 1)
+		var surface := minf(trunk / length, 0.6)
+		var points: PackedVector3Array = [base + inner * surface * 0.5, base + inner * minf(surface + 0.035 / length, 0.75)]
+		var radii: PackedFloat32Array = [collar, size]
+		if sides > 1:
+			points.append(points[1].lerp(bend, detail.randf_range(0.4, 0.6)) + _wander(length * 0.035))
+			radii.append(size * 0.82)
+		points.append(bend)
+		radii.append(size * 0.66)
+		var outer := Vector2(end.x - bend.x, end.z - bend.z).length()
+		points.append(bend.lerp(end, detail.randf_range(0.4, 0.62)) + _wander(outer * 0.09))
+		radii.append(size * 0.44)
+		# Some limbs snapped off thicker, a little short of the distant tip.
+		var short := detail.randf() < 0.3
+		points.append(end.move_toward(points[-1], minf(0.04, end.distance_to(points[-1]) * 0.4)) if short else end)
+		radii.append(size * (0.36 if short else 0.2))
+		sweep(points, radii, bark, sides, true)
+		if health == TreeSpecies.Health.BURNT: return
+		var count := detail.randi_range(2, 3) if sides == 3 else sides
+		var first := 1 if sides > 1 else 0
+		for k in count:
+			# Spread the forks over the limb outside the collar.
+			var at := lerpf(first, points.size() - 1.1, (k + detail.randf_range(0.35, 0.95)) / count)
+			var i := floori(at)
+			_side_branch(points[i].lerp(points[i + 1], at - i), points[i + 1] - points[i], lerpf(radii[i], radii[i + 1], at - i),
+				(length + outer) * detail.randf_range(0.2, 0.34) * (1.2 - 0.6 * at / points.size()), 1.0 if (k + variant) % 2 == 0 else -1.0)
+
+	## A bent side branch from the middle of its parent, some forked once.
+	func _side_branch(from: Vector3, along: Vector3, parent: float, length: float, side: float) -> void:
+		var direction := Vector3(along.x, 0, along.z).normalized().rotated(Vector3.UP, side * detail.randf_range(0.6, 1.1))
+		# Instances stretch height about four times width, so rises stay small.
+		var elbow := from + (direction + Vector3.UP * detail.randf_range(-0.06, 0.04)) * length * detail.randf_range(0.4, 0.6)
+		var onward := direction.rotated(Vector3.UP, -side * detail.randf_range(0.2, 0.6))
+		var tip := elbow + (onward + Vector3.UP * detail.randf_range(-0.02, 0.07)) * length * 0.5
+		var radius := parent * 0.62
+		# One side requested: close detail rounds thin wood to three sides.
+		sweep([from, elbow, tip], [radius, radius * 0.7, radius * 0.25], bark, 1)
+		if detail.randf() < 0.6:
+			var fork := direction.rotated(Vector3.UP, side * detail.randf_range(0.2, 0.7))
+			sweep([elbow, elbow + (fork + Vector3.UP * detail.randf_range(-0.05, 0.03)) * length * 0.38], [radius * 0.5, radius * 0.2], bark, 1)
+
+	func _wander(size: float) -> Vector3:
+		return Vector3(detail.randf_range(-1, 1), detail.randf_range(-0.25, 0.25), detail.randf_range(-1, 1)) * size
 
 	## A limb from a to b with one crook. Without close detail it is straight.
 	## Returns the crook, or a when nothing remains below the snap height.
@@ -257,19 +330,19 @@ static func _pine(build: Build, rng: RandomNumberGenerator, species: TreeSpecies
 		var twist := rng.randf_range(-0.065, 0.065)
 		var shade := build.foliage.darkened(rng.randf_range(0.0, 0.28))
 		if build.health == TreeSpecies.Health.BURNT and i % 3 == 0: continue
+		var trunk := lerpf(radius, radius * 0.594, y / fork.y) if y <= fork.y else lerpf(radius * 0.604, 0.002, inverse_lerp(fork.y, tip.y, y))
 		if stub:
-			build.stem(base, base.lerp(end, 0.42), 0.018, 0.008 if build.bare_detail() else 0.005, build.bark, 3)
+			if build.bare_detail():
+				var snag := base + axis * trunk
+				build.sweep([snag - axis * trunk * 0.5, snag + axis * 0.03, base.lerp(end, 0.42)], [0.032, 0.018, 0.012], build.bark, 3, true)
+			else: build.stem(base, base.lerp(end, 0.42), 0.018, 0.005, build.bark, 3)
 			continue
 		var bend := base.lerp(end, 0.55) - Vector3.UP * reach * bend_shift
 		bend += axis.cross(Vector3.UP) * twist * reach
-		if not build.stem(base, bend, 0.016, 0.009, build.bark, 3): continue
 		if build.bare_detail():
-			# Broken, blunt ends with the stubs of the twigs that held needles.
-			var crook := build.crooked(bend, end, 0.0095, 0.004, build.bark, 3)
-			if crook == bend: continue
-			if build.health != TreeSpecies.Health.BURNT:
-				build.twigs(bend, end, build.detail.randi_range(2, 4), reach * build.reach * 0.2, 0.0045)
+			build.bare_limb(base, bend, end, trunk)
 			continue
+		if not build.stem(base, bend, 0.016, 0.009, build.bark, 3): continue
 		build.stem(bend, end, 0.009, 0.002, build.bark, 3)
 		if build.leaf != null and not build.dying_skips(i):
 			_cluster(build.wood, build.leaf, base, bend, end, axis, reach, drop, shade, i + build.variant * 42, build.distant)
@@ -388,7 +461,8 @@ static func _tube(st: SurfaceTool, a: Vector3, b: Vector3, ra: float, rb: float,
 
 ## A tube through every point with one shared ring per bend. The rings follow
 ## the path without twisting and are round at the tree instance's aspect.
-static func _sweep(st: SurfaceTool, points: PackedVector3Array, radii: PackedFloat32Array, tint: Color, sides: int) -> void:
+## Returns the last ring.
+static func _sweep(st: SurfaceTool, points: PackedVector3Array, radii: PackedFloat32Array, tint: Color, sides: int) -> PackedVector3Array:
 	const ASPECT := Vector3(1, 4, 1)
 	var tangent := Vector3.ZERO
 	var before := PackedVector3Array()
@@ -416,6 +490,7 @@ static func _sweep(st: SurfaceTool, points: PackedVector3Array, radii: PackedFlo
 					st.add_vertex(corners[index])
 			along = next
 		before = ring
+	return before
 
 static func _bough(st: SurfaceTool, a: Vector3, b: Vector3, width: float, tint: Color) -> void:
 	var axis := b - a
