@@ -5,7 +5,11 @@ class_name SlenderSpeakerSettings
 @export var sight_half_angle_degrees := 65.0
 @export var confirm_time := 0.25
 @export var patrol_speed := 4.0
+## Only behind an RV that is driving. It runs for nothing else.
 @export var chase_speed := 45.0 / 3.6 # 45 km/h, in world metres per second.
+## After someone on foot or toward a parked RV: a fast walk, quicker than a
+## player's walk and slower than their sprint.
+@export var walk_chase_speed := 6.5
 @export var acceleration := 2.5
 @export var braking := 6.0
 @export_range(0.0, 1.0) var turn_speed_ratio := 0.45

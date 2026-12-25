@@ -704,7 +704,7 @@ func _sample_gait(delta: float, speed: float) -> void:
 	# The clips share a continuous foot phase. Blend their authored stride
 	# distances as well as their poses so a speed change cannot drop cadence.
 	var previous_blend := _gait_blend
-	_gait_blend = move_toward(_gait_blend, smoothstep(1.0, 3.5, speed) + smoothstep(4.0, 12.0, speed), delta * 2.0)
+	_gait_blend = move_toward(_gait_blend, smoothstep(1.0, 3.5, speed) + smoothstep(settings.walk_chase_speed, 12.0, speed), delta * 2.0)
 	var slower := mini(int(_gait_blend), GAITS.size() - 2)
 	var weight := _gait_blend - slower
 	var stride := lerpf(GAIT_STRIDES[slower], GAIT_STRIDES[slower + 1], weight)
@@ -945,15 +945,16 @@ func _follow_vehicle(delta: float) -> Vector3:
 			var direction: Vector3 = (_follow_plan.surface_point - global_position).slide(Vector3.UP).normalized()
 			rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), deg_to_rad(settings.near_turn_degrees) * delta)
 		return Vector3.ZERO
+	var speed := minf(float(_follow_plan.speed), _hunting_speed())
 	var route_direction: Vector3 = (_follow_plan.navigation_point - global_position).slide(Vector3.UP).normalized()
 	var target_direction: Vector3 = (_follow_plan.surface_point - global_position).slide(Vector3.UP).normalized()
 	if route_direction.dot(target_direction) < -.5:
 		# After sudden braking the slot can be behind us. Back away along the
 		# navigation path while watching the RV, instead of turning out of sight.
-		return _navigate(_follow_plan.navigation_point, float(_follow_plan.speed), delta, .1, _follow_plan.surface_point, false)
+		return _navigate(_follow_plan.navigation_point, speed, delta, .1, _follow_plan.surface_point, false)
 	# The follower already matches a moving slot's speed; its steering lookahead
 	# may leave navigation briefly without being a place to stop.
-	return _navigate(_follow_plan.navigation_point, float(_follow_plan.speed), delta, .1, Vector3.INF, false)
+	return _navigate(_follow_plan.navigation_point, speed, delta, .1, Vector3.INF, false)
 
 func _follow_parked_vehicle(delta: float) -> Vector3:
 	_follow_plan.clear()
@@ -1305,7 +1306,11 @@ func _blend_attack_lower_body(attack_weight: float) -> void:
 	skeleton.force_update_all_bone_transforms()
 
 func _navigate_visible_player(point: Vector3, delta: float) -> Vector3:
-	return _navigate_around_vehicles(point, 12.0, delta)
+	return _navigate_around_vehicles(point, _hunting_speed(), delta)
+
+## It runs only after a driving RV, also while that RV is briefly out of sight.
+func _hunting_speed() -> float:
+	return settings.chase_speed if _encounter_decision.get("mode") == "pursuit" else settings.walk_chase_speed
 
 func _navigate_around_vehicles(point: Vector3, speed: float, delta: float) -> Vector3:
 	# The streamed terrain map does not bake a live RV into its polygons.

@@ -211,7 +211,7 @@ func _hunting_giant_runs_trees_down() -> void:
 	check.call(giant.phase == SlenderSpeaker.Phase.PATROL and giant._route_map == map, "A patrol keeps to the map with the trunks in it")
 	player.global_position = ORIGIN + Vector3(0, 0, -30)
 	_place_giant(Vector3(0, 0, 30))
-	var seen := {"speed": 0.0, "before": 0.0, "after": -1.0, "charged": false}
+	var seen := {"speed": 0.0, "top": 0.0, "before": 0.0, "after": -1.0, "charged": false}
 	var stats := await _simulate(20.0, func() -> bool:
 		if giant.phase == SlenderSpeaker.Phase.CHASE and giant._route_map == charge: seen.charged = true
 		var speed := giant.velocity.slide(Vector3.UP).length()
@@ -219,7 +219,9 @@ func _hunting_giant_runs_trees_down() -> void:
 			seen.before = seen.speed
 			seen.after = speed
 		seen.speed = speed
+		seen.top = maxf(seen.top, speed)
 		return giant.phase == SlenderSpeaker.Phase.GRAB)
+	check.call(seen.top <= giant.settings.walk_chase_speed + .01 and giant._gait_blend <= 1.0, "It walks after someone on foot (%.1f m/s)" % seen.top)
 	check.call(seen.charged, "A hunting giant plans on the map without trunks")
 	check.call(chunk.field.destroyed_trees.size() == 1, "A tree in its way falls")
 	var expected: float = seen.before * giant.settings.tree_speed_retained
