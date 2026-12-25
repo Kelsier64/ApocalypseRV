@@ -19,6 +19,8 @@ const SEED := 2
 const HOME := "region:2,3:slot:relay"
 const STATION := "region:2,2:slot:relay"
 const SERVED: Array[String] = [HOME, "region:3,3:slot:relay"] ## The second is nearer than STATION, on the other road.
+const WITNESS := "region:3,2:slot:relay" ## Its road is where the staged first bearing was taken: far to the side, so the next one crosses it well.
+const SECTOR := 30.0 ## Narrow enough for two bearings to give a fix with room to spare.
 const STAIRS := HOME + ":stairs"
 const BUNKER := HOME + ":bunker"
 ## A real minute is 72 in the game and the sun sets at 18:00, so the giant arrives at dusk, not in the dark.
@@ -155,6 +157,7 @@ func _ready() -> void:
 	for i in 60: await get_tree().physics_frame
 	_stock()
 	_open_quota()
+	await _log_first_bearing()
 	var scenario := PlaygroundControls.scenario(WAKE)
 	running = true
 	match scenario:
@@ -347,6 +350,23 @@ func _open_quota() -> void:
 	quota.deadline = network.now() + QUOTA_HOURS * DispatchProfile.HOUR
 	player.health_bar.feed.lines.clear()
 	network._relist() # Announces STATION.
+
+
+## The last body took one bearing on the station on its way here, and left the receiver tuned and aimed.
+## One more from the first station's yard gives the fix.
+func _log_first_bearing() -> void:
+	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
+	# The receiver starts a new survey once it knows the world.
+	if not await _until(func() -> bool: return antenna.powered and not antenna.frame.is_empty(), 30.0):
+		push_error("FAIL: the survey receiver never came on")
+		return
+	_tune()
+	var from := _site($WorldGenerator.field, WITNESS).connection
+	var survey := antenna.survey
+	survey.azimuth = _azimuth(from)
+	survey.sample(antenna._sources.filter(func(source: Dictionary) -> bool: return source.id == STATION), from, 0.0, antenna.frame.stamp)
+	if not survey.log_bearing(): push_error("FAIL: no first bearing on the station")
+	_tune()
 
 
 func _depart() -> void:
@@ -706,11 +726,39 @@ func _give(path: String) -> void:
 func _tune() -> void:
 	var record := network.station(station.id)
 	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
-	var from := Vector2(antenna.global_position.x, antenna.global_position.z)
 	antenna.survey.frequency = record.frequency
-	antenna.survey.azimuth = wrapf(snappedf(rad_to_deg(Vector2.UP.angle_to(record.point - from)), 5.0), 0, 360)
+	antenna.survey.width = SECTOR
+	antenna.survey.azimuth = _azimuth(Vector2(antenna.global_position.x, antenna.global_position.z))
 	antenna.retune()
 	rv.get_node("DashTablet").refresh()
+
+
+## The receiver's aim at the station, in the steps its controls use.
+func _azimuth(from: Vector2) -> float:
+	return wrapf(snappedf(rad_to_deg(Vector2.UP.angle_to(network.station(station.id).point - from)), 5.0), 0, 360)
+
+
+## The player's part of finding the station: open the tablet in the yard and log once.
+func _take_bearing() -> void:
+	var tablet: SurveyTablet = rv.get_node("DashTablet")
+	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
+	var survey := antenna.survey
+	await _expect(func() -> bool: return antenna.frame.get("can_log", false), "the second bearing can be logged at once (%s)" % antenna.frame.get("hint", ""), 10.0)
+	print("DISPATCH_DEMO %s: one bearing gives no position yet" % ("ok" if not survey.fixes.has(station.id) and antenna.frame.regions.size() == 1 else "FAIL"))
+	print("DISPATCH_DEMO %s: the tablet opens" % ("ok" if tablet.open_panel(player) else "FAIL"))
+	await get_tree().create_timer(0.5).timeout
+	await _shoot("01a_first_bearing")
+	var press := InputEventKey.new()
+	press.keycode = KEY_ENTER
+	press.pressed = true
+	Input.parse_input_event(press)
+	await _expect(func() -> bool: return survey.fixes.has(station.id), "Enter gives the station's position", 5.0)
+	var fix: Dictionary = survey.fixes.get(station.id, {})
+	if not fix.is_empty(): print("DISPATCH_DEMO %s: the station is inside the fix, %.0f m off, +-%.0f m" % ["ok" if fix.point.distance_to(network.station(station.id).point) <= fix.radius else "FAIL", fix.point.distance_to(network.station(station.id).point), fix.radius])
+	await get_tree().create_timer(0.5).timeout
+	await _shoot("01a_fix")
+	for child in player.get_children():
+		if child.get_script() == preload("res://props/survey_panel.gd"): child.close()
 
 
 func _build_curtain() -> void:
@@ -881,6 +929,8 @@ func _drive() -> void:
 	await get_tree().create_timer(3.0).timeout
 	rv.get_node("DriverSeat").interact_hold(player)
 	await _expect(func() -> bool: return is_instance_valid(player.seated_in), "the player sits down", 5.0)
+	await _take_bearing()
+	await _shoot("01b_dashboard")
 	rv.allow_test_controls = true
 	rv.handbrake = false
 	rv.set_engine_running(true)
