@@ -32,6 +32,7 @@ func _run() -> void:
 		for button: Button in panel.find_children("*", "Button", true, false): buttons[button.text] = button
 		await _check_bed_and_hearing()
 		await _check_chase()
+		await _check_pursuit()
 		await _check_touch()
 		await _check_remains()
 		await _check_drowning()
@@ -39,7 +40,7 @@ func _run() -> void:
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	stage.queue_free()
 	await process_frame
-	if failures.is_empty(): print("PASS: Overprint bed, hearing, chase, doorway hold, search, contact, remains, drowning and player steps")
+	if failures.is_empty(): print("PASS: Overprint bed, hearing, chase, doorway hold, pursuit, stairs, search, contact, remains, drowning and player steps")
 	quit(int(not failures.is_empty()))
 
 func _check_bed_and_hearing() -> void:
@@ -98,6 +99,92 @@ func _check_chase() -> void:
 	actor.settings.return_speed = actor.settings.top_speed
 	var home := await WAIT.until(self, func() -> bool: return actor.phase == Phase.ASLEEP, 60000, true)
 	_check(home and actor.global_position.distance_to(bed) < 1.5, "Hearing nothing more, it goes back to its bed")
+
+func _check_pursuit() -> void:
+	var map := bunker.navigation.get_navigation_map()
+	var rules := bunker.noise.rules
+	# A runner leaves the room it sleeps in and goes quiet at the door.
+	_press("Asleep on the deepest floor")
+	var actor: Overprint = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	actor.settings.searches = 0
+	await _ticks(3)
+	var route := NavigationServer3D.map_get_path(map, actor.global_position, _far_room(actor.global_position), true)
+	var trail: Array[Vector3] = []
+	for step in 8: trail.append(actor._ahead(route, 3.0 + step * 1.5))
+	for at in trail:
+		bunker.noise.emit_noise(at, rules.running_loudness)
+		await _ticks(12)
+	var silent := trail[-1]
+	var doorways := actor.doorways_passed
+	await WAIT.until(self, func() -> bool: return actor.phase == Phase.LISTENING, 30000, true)
+	var beyond := actor.global_position.distance_to(silent)
+	_check(actor.phase == Phase.LISTENING and beyond > Overprint.GUESS_BEYOND and actor.doorways_passed > doorways,
+		"Where the footsteps end it runs on through the next doorway (%.1f m)" % beyond)
+	# A machine only fools it once.
+	var machine := _far_room(actor.global_position)
+	actor.settings.listen_seconds = 1000.0
+	bunker.noise.emit_noise(machine, 1000.0)
+	await WAIT.until(self, func() -> bool: return actor.phase == Phase.HUNTING, 5000, true)
+	await WAIT.until(self, func() -> bool: return actor.phase == Phase.LISTENING, 60000, true)
+	_check(actor.global_position.distance_to(machine) < 1.5, "A noise without a trail is searched where it was (%.1f m away)" % actor.global_position.distance_to(machine))
+	bunker.noise.emit_noise(machine, 1000.0)
+	_check(actor.phase == Phase.LISTENING, "The same noise from the empty place no longer fools it")
+	# Stairs carry sound, and nothing is struck at through a wall.
+	var stairs := _stair_ends()
+	_check(not stairs.is_empty(), "The playground bunker has stairs between two floors")
+	if stairs.is_empty(): return
+	player.set_physics_process(false)
+	player.global_position = _away_from(stairs) + Vector3.UP * 0.1
+	hunt._add(Transform3D(Basis.IDENTITY, stairs[0]))
+	actor = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	actor.settings.floor_muffle = 1000.0
+	await _ticks(3)
+	var length := actor._length(NavigationServer3D.map_get_path(map, stairs[0], stairs[1], true))
+	actor._enter(Phase.LISTENING)
+	var loudness := length * 1.05 / actor.settings.hunting_hearing
+	bunker.noise.emit_noise(stairs[1], loudness)
+	_check(actor.phase == Phase.ROUSED, "It hears a noise at the other end of the stairs")
+	var climbed := await WAIT.until(self, func() -> bool: return actor.phase == Phase.LISTENING, 30000, true)
+	_check(climbed and actor.global_position.distance_to(stairs[1]) < 1.5, "It takes the stairs to it (%.1f m away)" % actor.global_position.distance_to(stairs[1]))
+	_press("Asleep on the deepest floor")
+	actor = hunt.actor
+	await _ticks(3)
+	var ahead := -actor.global_basis.z
+	var wall := _wall(actor.global_position + ahead * 1.6 + Vector3.UP, ahead)
+	await _ticks(2)
+	bunker.noise.emit_noise(actor.global_position + ahead * actor.settings.strike_range * 0.8, 1000.0)
+	actor._enter(Phase.HUNTING)
+	await _ticks(10)
+	_check(actor.phase != Phase.STRIKING, "It does not strike at a noise behind a wall")
+	wall.free()
+	player.set_physics_process(true)
+
+func _away_from(places: Array[Vector3]) -> Vector3:
+	var best := Vector3.ZERO
+	var clear := -1.0
+	for index in bunker.rooms.size():
+		var anchor := bunker.navigation_anchor(index)
+		var nearest := places.map(func(at: Vector3) -> float: return at.distance_to(anchor)).min() as float
+		if nearest > clear:
+			clear = nearest
+			best = anchor
+	return best
+
+## The two ends of a way between floors, a few steps clear of the stairs.
+func _stair_ends() -> Array[Vector3]:
+	var map := bunker.navigation.get_navigation_map()
+	for index in bunker.rooms.size():
+		if not "stairs" in bunker.rooms[index].scene_file_path: continue
+		var at := bunker.rooms[index].global_position
+		var ends: Array[Vector3] = []
+		for link: Dictionary in bunker.layout.links:
+			if link.a != index and link.b != index: continue
+			var anchor := bunker.navigation_anchor(link.b if link.a == index else link.a)
+			if ends.is_empty() or bunker.floor_at(anchor) != bunker.floor_at(ends[0]): ends.append(anchor)
+			if ends.size() == 2: return ends
+	return []
 
 func _check_touch() -> void:
 	_press("Asleep on the deepest floor")

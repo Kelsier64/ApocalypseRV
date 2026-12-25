@@ -4,7 +4,7 @@
 [ext_resource type="PackedScene" path="res://enemies/overprint/overprint_visual.tscn" id="2"]
 
 [sub_resource type="CapsuleShape3D" id="core"]
-radius = 0.45
+radius = 0.4
 height = 2.0
 
 [node name="Overprint" type="CharacterBody3D"]

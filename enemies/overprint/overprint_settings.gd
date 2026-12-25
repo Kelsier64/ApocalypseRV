@@ -5,10 +5,18 @@ class_name OverprintSettings
 @export_group("Hearing")
 ## Multiplies the radius of every indoor noise. It hunts by sound alone, so it hears further than a Raker.
 @export var hearing := 2.5
+## The same while it hunts or searches.
+@export var hunting_hearing := 3.5
 ## The same while it sleeps.
 @export var sleeping_hearing := 1.5
 ## Distance added for each floor between it and the noise.
 @export var floor_muffle := 12.0
+## Steps this close in time make a trail, and it runs on along the trail where the sound ends.
+@export var trail_seconds := 1.5
+## Doorways it runs on through before it stops to listen.
+@export var guesses := 2
+## How long it ignores a noise from a place it has found empty.
+@export var machine_seconds := 60.0
 @export_group("Movement")
 @export var top_speed := 9.5
 @export var acceleration := 5.0
@@ -21,10 +29,10 @@ class_name OverprintSettings
 @export_range(0.0, 1.0) var turning_speed := 0.25
 @export_group("Doorways")
 ## Time one doorway holds it, from the first hands through to the shoulders.
-@export var doorway_seconds := 2.0
+@export var doorway_seconds := 1.6
 @export_group("Reactions")
 @export var wake_seconds := 1.8
-@export var react_seconds := 0.7
+@export var react_seconds := 0.4
 @export var listen_seconds := 3.0
 @export var grope_seconds := 4.0
 ## Places it feels out before it gives up and goes back to its bed.

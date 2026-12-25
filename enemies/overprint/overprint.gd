@@ -16,7 +16,19 @@ const SHOULDERS := 1.2
 const DOORWAY_MARGIN := 0.8
 const CHARGE_SPEED := 3.0
 const ARRIVED := 0.8
-const STUCK_SECONDS := 1.0
+const STUCK_SECONDS := 0.5
+## After a stall it follows the bare path for this long, and gives up after this many in a row.
+const DETOUR_SECONDS := 0.8
+const MAX_STALLS := 4
+## Noises closer together than this belong to one runner.
+const TRAIL_STEP := 4.0
+## A noise elsewhere has to be this much louder in its ears to pull it off a fresh trail.
+const DISTRACTION := 0.5
+## How far past a doorway it runs on a guess, and the longest way to one.
+const GUESS_BEYOND := 2.5
+const GUESS_RANGE := 20.0
+## Another noise this close to a place it found empty is the same machine.
+const EMPTY_RADIUS := 1.2
 const SINK_SECONDS := 3.0
 ## After a kill, the lunge lasts this long before it starts on the remains.
 const TAKE_SECONDS := 1.0
@@ -52,11 +64,18 @@ var _heading := Vector3.FORWARD
 var _target := Vector3.ZERO
 var _target_point := Vector3.ZERO # Where the noise really was, before the navmesh.
 var _heard_ago := INF
+var _heard_share := INF # Distance over loudness of that noise. Less is louder.
+var _trail := Vector3.ZERO # Which way the runner it hears is going.
+var _guesses := 0
+## Places it found empty, each with the seconds left before it falls for them again.
+var _empty: Dictionary[Vector3, float] = {}
 var _clock := 0.0
 var _rouse_time := 0.0
 var _searched := 0
 var _strike_wait := 0.0
 var _stuck := 0.0
+var _stalls := 0
+var _detour := 0.0
 ## After a kill it goes back to bed. It hears and kills nothing until it lies there
 ## and the player is out of reach.
 var _fed := false
@@ -139,11 +158,21 @@ func _width_across(room: PoiRoom, across: Vector3) -> float:
 
 func _hear(at: Vector3, loudness: float) -> void:
 	if phase == Phase.DROWNED or _fed or not is_instance_valid(_interior): return
-	var floors := absi(_interior.floor_at(at) - _interior.floor_at(global_position))
-	var distance := (at - global_position).slide(Vector3.UP).length() + floors * settings.floor_muffle
-	if distance > loudness * (settings.sleeping_hearing if phase == Phase.ASLEEP else settings.hearing): return
+	for spot in _empty:
+		if spot.distance_to(at) < EMPTY_RADIUS: return
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) == 0: return
+	var distance := _sound_distance(map, at, loudness * _hearing())
+	if distance > loudness * _hearing(): return
+	var fresh := _heard_ago < settings.trail_seconds
+	var step := at - _target_point
+	if not fresh or step.length() > TRAIL_STEP:
+		if fresh and phase == Phase.HUNTING and not _trail.is_zero_approx() and distance / loudness > _heard_share * DISTRACTION: return
+		_trail = Vector3.ZERO
+	elif step.length() > 0.3:
+		_trail = (_trail + step.normalized()).normalized()
+	_heard_share = distance / loudness
+	_guesses = 0
 	_target_point = at
 	_target = NavigationServer3D.map_get_closest_point(map, at)
 	_heard_ago = 0.0
@@ -154,6 +183,21 @@ func _hear(at: Vector3, loudness: float) -> void:
 		Phase.LISTENING, Phase.GROPING, Phase.FUSING: _rouse(settings.react_seconds)
 		Phase.CREEPING, Phase.RETURNING: _enter(Phase.HUNTING)
 
+func _hearing() -> float:
+	match phase:
+		Phase.ASLEEP: return settings.sleeping_hearing
+		Phase.RETURNING, Phase.FUSING: return settings.hearing
+	return settings.hunting_hearing
+
+## Floors muffle a noise, but a stairwell carries it along the way up or down.
+func _sound_distance(map: RID, at: Vector3, limit: float) -> float:
+	var floors := absi(_interior.floor_at(at) - _interior.floor_at(global_position))
+	var distance := (at - global_position).slide(Vector3.UP).length() + floors * settings.floor_muffle
+	if floors == 0 or distance <= limit: return distance
+	var route := NavigationServer3D.map_get_path(map, global_position, at, true)
+	if route.is_empty() or route[-1].distance_to(at) > 1.0: return distance
+	return minf(distance, _length(route))
+
 func _rouse(seconds: float) -> void:
 	_rouse_time = seconds
 	_enter(Phase.ROUSED)
@@ -162,6 +206,8 @@ func _enter(next: Phase) -> void:
 	phase = next
 	_clock = 0.0
 	_stuck = 0.0
+	_stalls = 0
+	_detour = 0.0
 	_repath = 0.0
 	_path.clear()
 	phase_changed.emit(next)
@@ -177,6 +223,9 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	_heard_ago += delta
 	_strike_wait = maxf(0.0, _strike_wait - delta)
+	for spot: Vector3 in _empty.keys():
+		_empty[spot] -= delta
+		if _empty[spot] <= 0.0: _empty.erase(spot)
 	match phase:
 		Phase.ASLEEP: _rest(delta)
 		Phase.ROUSED:
@@ -209,10 +258,46 @@ func _physics_process(delta: float) -> void:
 func _hunt(delta: float) -> void:
 	var gap := (_target_point - global_position).slide(Vector3.UP)
 	if _strike_wait <= 0.0 and not squeezing() and _heard_ago < 0.6 and gap.length() < settings.strike_range \
-			and absf(_target_point.y - global_position.y) < 1.5 and gap.normalized().dot(_heading) > 0.8:
+			and absf(_target_point.y - global_position.y) < 1.0 and gap.normalized().dot(_heading) > 0.8 \
+			and _remaining() < gap.length() + 1.0 and _open_between(_target_point + Vector3.UP * 0.6):
 		_enter(Phase.STRIKING)
 		return
-	if _travel(_target, settings.top_speed, delta): _enter(Phase.LISTENING)
+	if not _travel(_target, settings.top_speed, delta): return
+	if _run_on(): return
+	if _guesses == 0: _empty[_target_point] = settings.machine_seconds
+	_enter(Phase.LISTENING)
+
+## Where the sound ended it does not stop: it goes through the doorway the runner was making for.
+func _run_on() -> bool:
+	if _trail.is_zero_approx() or _guesses >= settings.guesses: return false
+	var map := get_world_3d().navigation_map
+	var best := 0.0
+	var chosen := {}
+	for door in _doors:
+		if global_position.distance_to(door.at) > GUESS_RANGE: continue
+		var way: Vector3 = door.way if (global_position - door.at).dot(door.way) < 0.0 else -door.way
+		var beyond := NavigationServer3D.map_get_closest_point(map, door.at + way * GUESS_BEYOND)
+		var route := NavigationServer3D.map_get_path(map, global_position, beyond, true)
+		if route.size() < 2 or route[-1].distance_to(beyond) > 0.5: continue
+		var length := _length(route)
+		if length > GUESS_RANGE: continue
+		var score := (_ahead(route, 1.5) - route[0]).normalized().dot(_trail) - length / GUESS_RANGE * 0.6
+		if score <= best: continue
+		best = score
+		chosen = {"to": beyond, "way": way}
+	if chosen.is_empty(): return false
+	_guesses += 1
+	_target = chosen.to
+	_trail = chosen.way
+	_repath = 0.0
+	return true
+
+func _ahead(route: PackedVector3Array, distance: float) -> Vector3:
+	for i in range(1, route.size()):
+		var length := route[i - 1].distance_to(route[i])
+		if length >= distance: return route[i - 1].move_toward(route[i], distance)
+		distance -= length
+	return route[-1]
 
 func _strike(delta: float) -> void:
 	speed = move_toward(speed, 0.0, settings.braking * 0.6 * delta)
@@ -269,10 +354,15 @@ func _travel(goal: Vector3, top: float, delta: float) -> bool:
 	_move(toward, delta)
 	var gained := (global_position - before).slide(Vector3.UP).length()
 	_stuck = _stuck + delta if gained < speed * delta * 0.2 else 0.0
+	_detour = maxf(0.0, _detour - delta)
+	if _detour <= 0.0 and _stuck <= 0.0: _stalls = 0
 	if _stuck > STUCK_SECONDS:
 		_stuck = 0.0
 		_door = {}
-		return true
+		_stalls += 1
+		_detour = DETOUR_SECONDS
+		_repath = 0.0
+		return _stalls >= MAX_STALLS
 	return false
 
 func _move(toward: Vector3, delta: float) -> void:
@@ -281,7 +371,9 @@ func _move(toward: Vector3, delta: float) -> void:
 	velocity.y = -0.5 if is_on_floor() else maxf(-24.0, velocity.y - 18.0 * delta)
 	move_and_slide()
 	for i in get_slide_collision_count():
-		var body := get_slide_collision(i).get_collider() as RigidBody3D
+		var other := get_slide_collision(i).get_collider()
+		if other is Monster: add_collision_exception_with(other) # It rolls over anything alive in its way.
+		var body := other as RigidBody3D
 		if body == null: continue
 		# Loose things never stop the mass. They are thrown clear once and then ignored.
 		body.apply_central_impulse((toward + Vector3.UP * 0.3) * body.mass * maxf(1.5, speed * 0.6))
@@ -304,10 +396,16 @@ func _route(goal: Vector3, delta: float) -> Vector3:
 		_repath = REPATH_INTERVAL
 		_path = NavigationServer3D.map_get_path(map, global_position, goal, true)
 		_path_index = 0
-	while _path_index < _path.size() and (_path[_path_index] - global_position).slide(Vector3.UP).length() < 0.4: _path_index += 1
-	if _path_index >= _path.size(): return Vector3.ZERO
+	# The flight above passes over this one, so a point only counts at its own height.
 	var origin := NavigationServer3D.map_get_closest_point(map, global_position)
-	var steered := _follow.direction(map, _path, _path_index, origin, speed)
+	while _path_index < _path.size() and absf(_path[_path_index].y - global_position.y) < 1.0:
+		var gap := (_path[_path_index] - global_position).slide(Vector3.UP).length()
+		if gap > 0.4: break
+		# Dropping a corner early would steer it straight into the door frame.
+		if gap > 0.1 and _path_index + 1 < _path.size() and not _follow.clear(map, origin, origin.move_toward(_path[_path_index + 1], 1.5)): break
+		_path_index += 1
+	if _path_index >= _path.size(): return Vector3.ZERO
+	var steered := _follow.direction(map, _path, _path_index, origin, speed) if _detour <= 0.0 else Vector3.ZERO
 	return steered if not steered.is_zero_approx() else (_path[_path_index] - global_position).slide(Vector3.UP).normalized()
 
 func _remaining() -> float:

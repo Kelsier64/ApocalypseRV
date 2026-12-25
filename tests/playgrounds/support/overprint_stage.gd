@@ -10,6 +10,8 @@ const TUNING := {
 	"Acceleration (m/s²)": [&"acceleration", 0.5, 8.0, 0.1],
 	"Doorway hold (s)": [&"doorway_seconds", 0.5, 6.0, 0.1],
 	"Hearing (x noise radius)": [&"hearing", 0.5, 5.0, 0.1],
+	"Hearing on the hunt (x noise radius)": [&"hunting_hearing", 0.5, 6.0, 0.1],
+	"Doorways run through on a guess": [&"guesses", 0, 5, 1],
 	"Listening pause (s)": [&"listen_seconds", 0.5, 8.0, 0.5],
 }
 
