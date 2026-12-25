@@ -12,6 +12,10 @@ var previous_yaw := 0.0
 var land_remaining := 0.0
 var airborne_time := 0.0
 var current_clip := ""
+## The armed barrel shakes harder and faster until it goes off: radians, then hertz.
+const FUSE_SHAKE := Vector2(0.05, 0.2)
+const FUSE_SHAKE_RATE := Vector2(5.0, 14.0)
+var _shake_phase := 0.0
 
 func _ready() -> void:
 	actor = get_parent() as BarrelMan
@@ -72,6 +76,7 @@ func _physics_process(delta: float) -> void:
 		_play(clip, 0.0, 0.0)
 		animation_player.seek(fraction * .8 if clip == "rise" else 0.0, true)
 		animation_player.advance(0.0)
+		_shake_barrel(delta)
 		previous_floor = actor.is_on_floor()
 		previous_yaw = actor.rotation.y
 		return
@@ -103,6 +108,17 @@ func _physics_process(delta: float) -> void:
 			var pose := skeleton.get_bone_global_pose(bone)
 			pose.origin.y -= compression
 			skeleton.set_bone_global_pose(bone, pose)
+	_shake_barrel(delta)
+
+func _shake_barrel(delta: float) -> void:
+	var duration := actor.settings.proximity_fuse_duration
+	if actor.proximity_fuse_remaining < 0.0 or duration <= 0.0: return
+	var progress := clampf(1.0 - actor.proximity_fuse_remaining / duration, 0.0, 1.0)
+	_shake_phase += TAU * lerpf(FUSE_SHAKE_RATE.x, FUSE_SHAKE_RATE.y, progress) * delta
+	var tilt := lerpf(FUSE_SHAKE.x, FUSE_SHAKE.y, progress)
+	var pose := skeleton.get_bone_global_pose(barrel_bone)
+	pose.basis = Basis(Vector3.FORWARD, sin(_shake_phase) * tilt) * Basis(Vector3.RIGHT, cos(_shake_phase * 0.7) * tilt * 0.6) * pose.basis
+	skeleton.set_bone_global_pose(barrel_bone, pose)
 
 func get_blast_origin() -> Vector3:
 	if skeleton != null and barrel_bone >= 0:

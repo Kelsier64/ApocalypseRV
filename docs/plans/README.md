@@ -30,6 +30,7 @@
 | 地堡漏水 | 滴水的間隔與音量夠不夠自然、會不會太吵；水波和天花板水漬在手電筒下看不看得清楚；淹水房多處漏水時順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Leaks` |
 | Raker 撲抓 | 正面、背後被抓夠不夠嚇人；被抓離地面甩動時畫面會不會太晃，布娃娃身體自不自然；掙脫後落地順不順；側閃後撲空的動作順不順；狹窄走道裡手肘會不會穿牆。用 [raker_playground](../../tests/playgrounds/raker_playground.tscn) 或在地堡遇到 |
 | RV 換檔 | 調頭時停穩按 T 進倒檔、按 R 回一檔順不順；行進中連按 T 降到一檔後多按一下會打齒，會不會煩；空檔滑行時按 T 不再進一檔，習不習慣。打齒聲本身已確認，在車內聽時音量合不合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |
+| 油桶人的追逐與倒數 | 在室內繞櫃子、繞轉角時牠會不會還是卡住或太容易跟丟；5 公尺開始倒數加上桶身抖動，看不看得出要爆了、來不來得及跑；追到最後看到的位置再縮回油桶夠不夠可怕。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Esc → Playground 的 `Barrel Man` |
 | Demo 地堡的遭遇 | 拿齊物資後 Raker 從隔壁門口現身，照面嚇不嚇人、看不看得清楚；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。油桶人和積水房改到新路線上，看不看得出油桶有異；坑在積水房靠裡側的角落，離兩門之間的直線約 1.6 公尺，淹死會不會覺得不公平。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
 | Demo 的測向定位 | 平板不再預先調好，也沒有第一筆方位：不看說明的人會不會照派遣螢幕的頻率與方位調[雷達平板](../systems/items.md#survey-tablet)，並換個地方再記一次來定出位置；在打擊倒數內來不來得及；找不找得到第一個左轉和最後的右轉。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Battery ready, before the drive` |
 | Demo 結尾的巨人 | 出站後聽不聽得出旋律在 RV 那一側；牠走出霧、橫越去路時像不像只是路過；停下後只有頭轉過來的那一刻嚇不嚇人，停頓夠不夠久；從約 35 公尺外開始追，來不來得及反應。距離與秒數在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。開車逃離還沒測過。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |

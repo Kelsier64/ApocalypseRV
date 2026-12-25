@@ -6,6 +6,13 @@ const BARREL_RADIUS := 0.32959
 const DISGUISED_HEIGHT := 1.0
 const STANDING_HEIGHT := 1.9
 const VEHICLE_SHAPES_CACHE := &"_barrel_vehicle_shapes"
+## Farthest a body surface lies from its origin, for skipping distant candidates.
+const TRIGGER_BODY_REACH := 2.5
+const TRIGGER_VEHICLE_REACH := 10.0
+const TRAIL_ARRIVAL := 0.6
+const STALL_SPEED := 0.4
+const STALL_TIME := 0.5
+const SIDESTEP_TIME := 0.45
 
 @export var settings: BarrelManSettings = BarrelManSettings.new()
 var phase: Phase = Phase.DISGUISED
@@ -27,7 +34,14 @@ var _cached_goal_vehicle: Node3D
 var _vehicle_goal_local := Vector3.ZERO
 ## Negative means unarmed. Once started, target loss cannot cancel the fuse.
 var proximity_fuse_remaining := -1.0
-var _proximity_shape: SphereShape3D
+var _rise_blocked := false
+## Where a target that broke sight is being followed to.
+var _trail_target: Node3D
+var _trail_point := Vector3.INF
+var _path_follow := preload("res://enemies/raker_path_follow.gd").new()
+var _stall_elapsed := 0.0
+var _sidestep_remaining := 0.0
+var _sidestep_direction := Vector3.ZERO
 
 func _ready() -> void:
 	enable_boarding_visual = false
@@ -61,12 +75,14 @@ func _physics_process(delta: float) -> void:
 	var live_target := is_instance_valid(target_player) or is_instance_valid(target_vehicle)
 	if live_target: lost_interest_elapsed = 0.0
 	else: lost_interest_elapsed = minf(settings.lose_interest_time, lost_interest_elapsed + delta)
+	_update_trail(live_target)
 	var desired := Vector3.ZERO
 	match phase:
 		Phase.DISGUISED:
 			if live_target: _set_phase(Phase.RISING)
 		Phase.RISING:
-			if _can_fit_height(STANDING_HEIGHT):
+			_rise_blocked = not _can_fit_height(STANDING_HEIGHT)
+			if not _rise_blocked:
 				phase_elapsed = minf(phase_elapsed + delta, settings.rise_duration)
 				_last_rise_fraction = clampf(phase_elapsed / maxf(settings.rise_duration, 0.001), 0.0, 1.0)
 				_update_collision(lerpf(DISGUISED_HEIGHT, STANDING_HEIGHT, _last_rise_fraction))
@@ -76,13 +92,13 @@ func _physics_process(delta: float) -> void:
 		Phase.CHASE:
 			phase_elapsed = minf(60.0, phase_elapsed + delta)
 			if live_target:
-				var destination := _barrel_destination()
-				var direction := _get_navigation_direction(destination)
-				direction = item_detour.direction(self, destination, direction)
+				var direction := _steer(_barrel_destination(), delta)
 				var speed := settings.chase_speed
 				if is_instance_valid(target_vehicle):
 					speed = clampf(ClimbMath.point_velocity(target_vehicle, target_vehicle.global_position).slide(Vector3.UP).length() + settings.vehicle_speed_margin, settings.chase_speed, settings.vehicle_speed_cap)
 				desired = direction * speed
+			elif _trail_point.is_finite() and lost_interest_elapsed < settings.lose_interest_time:
+				desired = _steer(_trail_point, delta) * settings.chase_speed
 			elif lost_interest_elapsed >= settings.lose_interest_time: _set_phase(Phase.RETRACTING)
 		Phase.RETRACTING:
 			phase_elapsed = minf(phase_elapsed + delta, settings.retract_duration)
@@ -94,7 +110,7 @@ func _physics_process(delta: float) -> void:
 				_set_phase(Phase.RISING)
 				phase_elapsed = fraction * settings.rise_duration
 			elif progress >= 1.0: _set_phase(Phase.DISGUISED)
-	var horizontal := velocity.slide(Vector3.UP).move_toward(desired, settings.acceleration * delta)
+	var horizontal := _turn_toward(velocity.slide(Vector3.UP), desired, delta)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	if not is_on_floor(): velocity.y -= gravity * delta
@@ -103,6 +119,7 @@ func _physics_process(delta: float) -> void:
 	contact_sample_frame = Engine.get_physics_frames()
 	move_and_slide()
 	horizontal_speed = get_real_velocity().slide(Vector3.UP).length()
+	_watch_for_stall(desired, delta)
 	if horizontal.length_squared() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(-horizontal.x, -horizontal.z), minf(1.0, delta * 7.0))
 	for index in get_slide_collision_count():
@@ -110,15 +127,82 @@ func _physics_process(delta: float) -> void:
 		_receive_body_contact(hit.get_collider(), hit.get_normal(), hit.get_position())
 		if is_dead: return
 
+## Follows a target exactly for a moment after it breaks sight, so it cannot be
+## shaken off by stepping round one corner, then heads for where that ended.
+func _update_trail(live_target: bool) -> void:
+	if live_target:
+		_trail_target = target_vehicle if is_instance_valid(target_vehicle) else target_player
+		_trail_point = _barrel_destination()
+		return
+	if not _trail_point.is_finite(): return
+	if not is_instance_valid(_trail_target) or not WorldEntities.same_world(self, _trail_target) or _trail_target.get("is_player_dead") == true \
+			or global_position.distance_to(_trail_target.global_position) > settings.lose_interest_range:
+		_trail_point = Vector3.INF
+		return
+	if lost_interest_elapsed <= settings.unseen_tracking_time:
+		_trail_point = _trail_target.to_global(_vehicle_goal_local) if _trail_target == _cached_goal_vehicle else _trail_target.global_position
+	elif _flat_position(global_position).distance_to(_flat_position(_trail_point)) < TRAIL_ARRIVAL:
+		_trail_point = Vector3.INF
+		lost_interest_elapsed = maxf(lost_interest_elapsed, settings.lose_interest_time - settings.search_pause)
+
+func _steer(destination: Vector3, delta: float) -> Vector3:
+	if _sidestep_remaining > 0.0:
+		_sidestep_remaining -= delta
+		return _sidestep_direction
+	var direction := _get_navigation_direction(destination)
+	if _can_use_navigation():
+		var origin := global_position + Vector3.UP * nav_agent.path_height_offset
+		var rounded := _path_follow.direction(nav_agent.get_navigation_map(), nav_agent.get_current_navigation_path(),
+			nav_agent.get_current_navigation_path_index(), origin, horizontal_speed)
+		if not rounded.is_zero_approx(): direction = rounded
+	return item_detour.direction(self, destination, direction)
+
+## Turns the running direction at a fixed rate and eases off while it is far from
+## the wanted heading. Pure acceleration needs metres of room at full speed.
+func _turn_toward(current: Vector3, desired: Vector3, delta: float) -> Vector3:
+	if not desired.is_zero_approx() and current.length() > STALL_SPEED:
+		var limit := settings.turn_rate * delta
+		current = current.rotated(Vector3.UP, clampf(current.signed_angle_to(desired, Vector3.UP), -limit, limit))
+		desired *= clampf(current.normalized().dot(desired.normalized()), 0.35, 1.0)
+	return current.move_toward(desired, settings.acceleration * delta)
+
+## Navigation does not know loose cargo and similar clutter. When a run stalls
+## against it, step to the clearest side and plan again.
+func _watch_for_stall(desired: Vector3, delta: float) -> void:
+	if desired.is_zero_approx() or horizontal_speed > STALL_SPEED or not is_on_floor():
+		_stall_elapsed = 0.0
+		return
+	_stall_elapsed += delta
+	if _stall_elapsed < STALL_TIME: return
+	_stall_elapsed = 0.0
+	nav_has_target = false
+	var heading := desired.normalized()
+	var side := 1.0 if randf() < 0.5 else -1.0
+	var best := -1.0
+	for degrees: float in [60.0, 100.0, 150.0]:
+		for turn: float in [side, -side]:
+			var option := heading.rotated(Vector3.UP, deg_to_rad(degrees) * turn)
+			var hit := KinematicCollision3D.new()
+			var room := 1.0
+			if test_move(global_transform.translated(Vector3.UP * 0.05), option, hit): room = hit.get_travel().length()
+			if room > best + 0.1:
+				best = room
+				_sidestep_direction = option
+	_sidestep_remaining = SIDESTEP_TIME
+
 func _set_phase(next: Phase) -> void:
 	phase = next
 	phase_elapsed = 0.0
+	_rise_blocked = false
+	_stall_elapsed = 0.0
+	_sidestep_remaining = 0.0
 	if next == Phase.RETRACTING: _last_rise_fraction = clampf((visual_height - 0.5) / 0.9, 0.0, 1.0)
 	elif next == Phase.DISGUISED:
 		visual_height = 0.5
 		_last_rise_fraction = 0.0
 		_remembered_player = null
 		_remembered_vehicle = null
+		_trail_point = Vector3.INF
 		_update_collision(DISGUISED_HEIGHT)
 	elif next == Phase.CHASE:
 		get_node("/root/Sfx").accent(&"chase", self)
@@ -164,10 +248,27 @@ func _refresh_barrel_target() -> void:
 		_cache_vehicle_goal(nearest_vehicle)
 
 func _barrel_line_of_sight(player_or_vehicle: Node3D, vehicle: Node3D = null) -> bool:
-	var destination := _vehicle_surface(vehicle) if is_instance_valid(vehicle) else player_or_vehicle.global_position + Vector3.UP * 0.8
-	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * visual_height, destination, collision_mask, [get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return hit.is_empty() or hit.collider == player_or_vehicle or (is_instance_valid(vehicle) and RVConnection.resolve(hit.collider) == vehicle)
+	if is_instance_valid(vehicle): return _clear_sight(_vehicle_surface(vehicle), player_or_vehicle, vehicle)
+	if _clear_sight(player_or_vehicle.global_position + Vector3.UP * 0.8, player_or_vehicle): return true
+	# Once up, it also sees a standing player's head over low furniture.
+	if phase == Phase.DISGUISED or not player_or_vehicle.has_method("is_crouching") or player_or_vehicle.is_crouching(): return false
+	return _clear_sight(player_or_vehicle.global_position + Vector3.UP * 1.5, player_or_vehicle)
+
+## Loose cargo and other monsters do not hide a target, matching the bunker Raker.
+func _clear_sight(point: Vector3, target: Node3D, vehicle: Node3D = null) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * visual_height, point, collision_mask, [get_rid()])
+	var space := get_world_3d().direct_space_state
+	while true:
+		var hit := space.intersect_ray(query)
+		if hit.is_empty() or hit.collider == target: return true
+		if vehicle != null and RVConnection.resolve(hit.collider) == vehicle: return true
+		var node := hit.collider as Node
+		while node != null and not (node is Monster or node is Item and not node.is_fixed): node = node.get_parent()
+		if node == null: return false
+		var excluded := query.exclude
+		excluded.append(hit.rid)
+		query.exclude = excluded
+	return false
 
 func _barrel_destination() -> Vector3:
 	if is_instance_valid(target_vehicle):
@@ -182,15 +283,7 @@ func _cache_vehicle_goal(rv: Node3D) -> void:
 	_vehicle_goal_local = rv.to_local(_vehicle_surface(rv))
 
 func _vehicle_surface(rv: Node3D) -> Vector3:
-	var shapes: Array[CollisionShape3D] = []
-	if rv.has_meta(VEHICLE_SHAPES_CACHE):
-		shapes = rv.get_meta(VEHICLE_SHAPES_CACHE)
-	else:
-		_collect_vehicle_shapes(rv, shapes)
-		rv.set_meta(VEHICLE_SHAPES_CACHE, shapes)
-		# Invalidate once on hierarchy edits. Door transforms, enabled flags,
-		# and shape resources are read live even when the list is shared.
-		rv.get_tree().tree_changed.connect(rv.remove_meta.bind(VEHICLE_SHAPES_CACHE), CONNECT_ONE_SHOT)
+	var shapes := _vehicle_shapes(rv)
 	var origin := global_position
 	var sample := origin + Vector3.UP * visual_height
 	var nearest := rv.global_position
@@ -208,6 +301,16 @@ func _vehicle_surface(rv: Node3D) -> Vector3:
 			nearest = point
 			distance = candidate_distance
 	return nearest
+
+func _vehicle_shapes(rv: Node3D) -> Array[CollisionShape3D]:
+	if rv.has_meta(VEHICLE_SHAPES_CACHE): return rv.get_meta(VEHICLE_SHAPES_CACHE)
+	var shapes: Array[CollisionShape3D] = []
+	_collect_vehicle_shapes(rv, shapes)
+	rv.set_meta(VEHICLE_SHAPES_CACHE, shapes)
+	# Invalidate once on hierarchy edits. Door transforms, enabled flags,
+	# and shape resources are read live even when the list is shared.
+	rv.get_tree().tree_changed.connect(rv.remove_meta.bind(VEHICLE_SHAPES_CACHE), CONNECT_ONE_SHOT)
+	return shapes
 
 func _collect_vehicle_shapes(node: Node, result: Array[CollisionShape3D]) -> void:
 	if node is Item: return
@@ -264,9 +367,17 @@ func _check_body_contacts() -> void:
 	query.collision_mask = collision_mask
 	query.exclude = [get_rid()]
 	query.margin = 0.003
-	for hit in get_world_3d().direct_space_state.intersect_shape(query, 32):
-		_receive_body_contact(hit.collider, Vector3.ZERO, global_position)
-		if is_dead: return
+	var space := get_world_3d().direct_space_state
+	while true:
+		var hits := space.intersect_shape(query, 32)
+		var excluded := query.exclude
+		for hit in hits:
+			_receive_body_contact(hit.collider, Vector3.ZERO, global_position)
+			if is_dead: return
+			if not excluded.has(hit.rid): excluded.append(hit.rid)
+		# Wall and furniture triangles each fill a slot. Look past those bodies.
+		if hits.size() < 32: return
+		query.exclude = excluded
 
 func _update_proximity_fuse(delta: float) -> void:
 	if is_dead: return
@@ -277,33 +388,34 @@ func _update_proximity_fuse(delta: float) -> void:
 			proximity_fuse_remaining = 0.0
 			detonate()
 		return
-	if settings.proximity_trigger_radius <= 0.0: return
+	# A barrel that cannot stand up under a low shelf still counts down from there.
+	if phase != Phase.CHASE and not (phase == Phase.RISING and _rise_blocked): return
+	if not _trigger_in_range(): return
+	proximity_fuse_remaining = clampf(settings.proximity_fuse_duration, 0.0, 60.0)
+	if proximity_fuse_remaining <= 0.0: detonate()
+
+## Checks the possible victims themselves. An overlap query returns one hit per
+## wall and furniture triangle, so indoors its result limit drops the player.
+func _trigger_in_range() -> bool:
 	var origin := _barrel_blast_origin()
-	if _proximity_shape == null: _proximity_shape = SphereShape3D.new()
-	# Include the exact tuned boundary despite float32 physics transforms.
-	_proximity_shape.radius = settings.proximity_trigger_radius + 0.00001
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = _proximity_shape
-	query.transform = Transform3D(Basis.IDENTITY, origin)
-	query.collision_mask = collision_mask
-	query.exclude = [get_rid()]
-	query.collide_with_areas = false
-	for hit in get_world_3d().direct_space_state.intersect_shape(query, 128):
-		var body := hit.collider as CollisionObject3D
-		if body == null or not WorldEntities.same_world(self, body): continue
-		# Mounted Items and their child bodies never stand in for the vehicle.
-		var owner: Node = body
-		while owner != null and not owner is Item: owner = owner.get_parent()
-		if owner is Item: continue
-		if body.is_in_group(Groups.PLAYER):
-			if body.get("is_player_dead") == true: continue
-		elif RVConnection.resolve(body) == null: continue
-		# Query actual body surfaces and visibility; neither a chassis centre nor
-		# the predictive vehicle probe can start this timer through a wall.
-		if not BarrelExplosion.has_visible_body_surface_in_range(self, body, origin, settings.proximity_trigger_radius): continue
-		proximity_fuse_remaining = clampf(settings.proximity_fuse_duration, 0.0, 60.0)
-		if proximity_fuse_remaining <= 0.0: detonate()
-		return
+	for candidate in get_tree().get_nodes_in_group(Groups.PLAYER):
+		# A seated player is covered by the vehicle around them.
+		if not candidate is CollisionObject3D or not WorldEntities.same_world(self, candidate) or candidate.get("is_player_dead") == true or is_instance_valid(candidate.get("seated_in")): continue
+		if origin.distance_to(candidate.global_position) > settings.player_trigger_radius + TRIGGER_BODY_REACH: continue
+		if BarrelExplosion.has_visible_body_surface_in_range(self, candidate, origin, settings.player_trigger_radius): return true
+	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
+		if not rv is Node3D or not WorldEntities.same_world(self, rv): continue
+		if origin.distance_to(rv.global_position) > settings.vehicle_trigger_radius + TRIGGER_VEHICLE_REACH: continue
+		# Real body surfaces and visibility: neither a chassis centre nor the
+		# predictive vehicle probe can start this timer through a wall.
+		var checked := {}
+		for collision in _vehicle_shapes(rv):
+			if not is_instance_valid(collision) or collision.disabled: continue
+			var body := collision.get_parent() as PhysicsBody3D
+			if body == null or checked.has(body) or body.collision_layer & collision_mask == 0: continue
+			checked[body] = true
+			if BarrelExplosion.has_visible_body_surface_in_range(self, body, origin, settings.vehicle_trigger_radius): return true
+	return false
 
 func _receive_body_contact(body: Object, normal: Vector3, point: Vector3) -> void:
 	if not body is Node3D or not WorldEntities.same_world(self, body) or body is Item: return
@@ -409,5 +521,6 @@ func restore_barrel_state(data: Dictionary) -> void:
 		_last_rise_fraction = minf(1.0, _last_rise_fraction / maxf(remaining, 0.001))
 	target_player = null
 	target_vehicle = null
+	_trail_point = Vector3.INF
 	_target_refresh = 0.0
 	_update_collision(visual_height + 0.5)

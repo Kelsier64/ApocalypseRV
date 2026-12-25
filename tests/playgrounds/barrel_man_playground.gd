@@ -200,7 +200,7 @@ func _select_mode(next: int) -> void:
 	elif mode in [2,3,8]:
 		player = PLAYER.instantiate() as CharacterBody3D
 		actors.add_child(player)
-		player.position = Vector3(2,0,3.4 if mode == 8 else 12.0)
+		player.position = Vector3(2,0,9.0 if mode == 8 else 12.0)
 		monster = _spawn_barrel(Vector3(2,0,0))
 		var ordinary := NORMAL_BARREL.instantiate() as Item
 		actors.add_child(ordinary)

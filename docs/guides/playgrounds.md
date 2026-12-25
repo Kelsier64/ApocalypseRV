@@ -217,7 +217,7 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/barrel-playground.log 
 | F4 | Wheel-drive the production RV into the disguised barrel. This mode disables the monster's AI to isolate actual body contact |
 | F5 | The monster catches the wheel-driven RV from behind and detonates on contact |
 | F7 | Slope and turn route. The production monster follows a marked, non-colliding target up and down slopes, turns left and right, drops, and lands |
-| F8 | The production player walks into the configured range and stops. Shows the countdown and measured time to detonation. Contact can trigger it early |
+| F8 | The production player wakes the barrel, walks into its trigger range and stops. Shows the countdown and measured time to detonation. Contact can trigger it early |
 | F6 / F9 | Save or restore the monster in this showcase using a separate file from the full-world checkpoint |
 | F10 | Wheel-drive the production RV into an ordinary oil-barrel Item for immediate contact detonation. The front-quarter camera shows the blast origin and body damage |
 | F11 | Same wheel-driven sequence as F10 with the production player seated, to check the blast from driver POV |

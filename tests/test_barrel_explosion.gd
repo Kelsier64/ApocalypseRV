@@ -538,6 +538,91 @@ func barrel_man_sounds() -> void:
 	listener.free()
 	MonsterSounds.stop_all(sfx)
 
+func _solid(parent: Node, at: Vector3, shape: Shape3D) -> void:
+	var body := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	body.position = at
+	parent.add_child(body)
+
+func _box_shape(size: Vector3) -> BoxShape3D:
+	var box := BoxShape3D.new()
+	box.size = size
+	return box
+
+## A room with one wall across the middle, open at its +X end.
+func _pursuit_room(player_at: Vector3) -> Dictionary:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	_solid(viewport, Vector3(0, -0.5, 0), _box_shape(Vector3(60, 1, 60)))
+	var player := CharacterBody3D.new()
+	var collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.35
+	capsule.height = 1.8
+	collision.shape = capsule
+	collision.position.y = 0.9
+	player.add_child(collision)
+	player.position = player_at
+	player.add_to_group(Groups.PLAYER)
+	viewport.add_child(player)
+	var monster: BarrelMan = load("res://enemies/barrel_man.tscn").instantiate()
+	monster.settings = monster.settings.duplicate()
+	viewport.add_child(monster)
+	return {"viewport": viewport, "player": player, "monster": monster}
+
+func _until(condition: Callable, seconds: float) -> bool:
+	for tick in ceili(seconds * Engine.physics_ticks_per_second):
+		if condition.call(): return true
+		await physics_frame
+	return condition.call()
+
+func barrel_man_fuse_in_clutter() -> void:
+	var tuning := BarrelManSettings.new()
+	var room := _pursuit_room(Vector3(0, 0, -(tuning.player_trigger_radius + tuning.player_detection_range) * 0.5))
+	var player: CharacterBody3D = room.player
+	var monster: BarrelMan = room.monster
+	# One dense mesh underfoot, like a furnished bunker room, fills any overlap
+	# query that stops at a fixed number of hits.
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * 2.0
+	plane.subdivide_width = 60
+	plane.subdivide_depth = 60
+	_solid(room.viewport, Vector3(0, 0.002, 0), plane.create_trimesh_shape())
+	monster.settings.chase_speed = 0.0
+	check(await _until(func() -> bool: return monster.phase == BarrelMan.Phase.CHASE, 4.0), "Barrel Man wakes for a visible player")
+	await steps(5)
+	check(monster.proximity_fuse_remaining < 0.0, "The countdown waits while the player is outside the trigger radius")
+	player.position.z = -(tuning.vehicle_trigger_radius + tuning.player_trigger_radius) * 0.5
+	check(await _until(func() -> bool: return monster.proximity_fuse_remaining >= 0.0, 0.2), "The countdown starts at the player radius among thousands of nearby triangles")
+	room.viewport.queue_free()
+	await steps()
+
+func barrel_man_keeps_after_hidden_player() -> void:
+	var room := _pursuit_room(Vector3(0, 0, -6))
+	var player: CharacterBody3D = room.player
+	var monster: BarrelMan = room.monster
+	var tuning := monster.settings
+	tuning.player_trigger_radius = 0.0
+	check(await _until(func() -> bool: return monster.phase == BarrelMan.Phase.CHASE, 4.0), "Barrel Man starts a chase")
+	# A wall drops between them, so only the pursuit memory can keep it going.
+	_solid(room.viewport, Vector3(0, 2, 6), _box_shape(Vector3(40, 4, 0.3)))
+	player.position = Vector3(0, 0, 20)
+	check(await _until(func() -> bool: return monster.target_player == null, 1.0), "A wall hides the player")
+	var hidden_at := monster.global_position
+	await _until(func() -> bool: return monster.lost_interest_elapsed > tuning.unseen_tracking_time * 0.8, 2.0)
+	check(monster.phase == BarrelMan.Phase.CHASE and monster.global_position.z > hidden_at.z + 1.0, "It keeps following a player who just broke sight")
+	await _until(func() -> bool: return monster.lost_interest_elapsed > tuning.unseen_tracking_time + 0.1, 2.0)
+	var trail := monster._trail_point
+	player.position = Vector3(20, 0, 20)
+	await steps(10)
+	check(trail.is_finite() and monster._trail_point.is_equal_approx(trail), "After that it no longer knows where the hidden player went")
+	check(await _until(func() -> bool: return monster.phase == BarrelMan.Phase.DISGUISED, tuning.lose_interest_time + tuning.retract_duration + 1.0), "It gives up and turns back into a barrel")
+	room.viewport.queue_free()
+	await steps()
+
 func run() -> void:
 	seed(817303)
 	arena = Node3D.new()
@@ -558,6 +643,8 @@ func run() -> void:
 	await checkpoint_fall_transfer()
 	await cosmetic_lifecycle()
 	await barrel_man_sounds()
+	await barrel_man_fuse_in_clutter()
+	await barrel_man_keeps_after_hidden_player()
 	arena.queue_free()
 	await steps(6)
 	if failures.is_empty(): print("PASS: barrel blast surface geometry, hurt gate, cuts/death order, shields, deduplication, RV rear-contact damage, World3D/Item isolation and cosmetic lifecycle")
