@@ -105,14 +105,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.is_action_pressed("drive_engine_toggle"): rv.set_engine_running(not rv.energy.engine_running)
 			elif event.is_action_pressed("drive_headlights"): rv.headlights_requested = not rv.headlights_requested
 			elif event.is_action_pressed("drive_handbrake"): rv.set_handbrake(not rv.handbrake)
-			elif event.is_action_pressed("drive_gear_reverse"): rv.set_gear(-1)
-			elif event.is_action_pressed("drive_gear_neutral"): rv.set_gear(0)
-			elif event.is_action_pressed("drive_gear_forward"): rv.set_gear(1)
-			elif event.is_action_pressed("drive_gear_up"): rv.shift_gear(1)
-			elif event.is_action_pressed("drive_gear_down"): rv.shift_gear(-1)
+			else: _change_gear(rv, event)
 	if event.is_action_pressed("interact"):
 		exit_seat()
 		get_viewport().set_input_as_handled()
+
+func _change_gear(rv: Chassis, event: InputEvent) -> void:
+	var next := rv.gear
+	if event.is_action_pressed("drive_gear_reverse"): next = -1
+	elif event.is_action_pressed("drive_gear_neutral"): next = 0
+	elif event.is_action_pressed("drive_gear_forward"): next = 1
+	elif event.is_action_pressed("drive_gear_up"): next = rv.next_gear(1)
+	elif event.is_action_pressed("drive_gear_down"): next = rv.next_gear(-1)
+	else: return
+	if next != rv.gear and current_driver.gear_change_misses(): rv.miss_gear()
+	else: rv.set_gear(next)
 
 func exit_seat(forced: bool = false) -> void:
 	if not current_driver:

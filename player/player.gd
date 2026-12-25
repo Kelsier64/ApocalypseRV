@@ -54,6 +54,7 @@ const MAX_SLOTS = PlayerInventory.MAX_SLOTS
 var inventory := PlayerInventory.new()
 var survival := PlayerSurvival.new()
 var sleep := PlayerSleep.new()
+var sanity := PlayerSanity.new()
 var consumables := PlayerConsumables.new()
 var body_state := PlayerBodyState.new()
 var standing_collision_shape: Shape3D
@@ -543,6 +544,7 @@ func exit_ui_mode(keep_held_input := false) -> void:
 
 func complete_world_transition(at: Transform3D) -> void:
 	if sleep.active(): exit_ui_mode()
+	sanity.refresh()
 	recovery.reset()
 	drowning.reset()
 	san_effects.reset()
@@ -1407,8 +1409,11 @@ func recover_san(amount: float) -> void:
 	if survival.san >= PlayerSanEffects.THRESHOLD: san_effects.request_vision_recovery()
 	_update_san_bar()
 
-func hallucinated_driving_input(turn: float, throttle: float) -> Vector2:
-	return san_effects.driving_input(turn, throttle)
+func hallucinated_driving_input(turn: float, throttle: float, braking := false) -> Vector2:
+	return san_effects.driving_input(turn, throttle, braking)
+
+func gear_change_misses() -> bool:
+	return san_effects.gear_misses(survival.san)
 
 func _advance_san_effects(delta: float) -> void:
 	var control := PlayerSanEffects.InputMode.NONE
@@ -1422,7 +1427,8 @@ func _advance_san_effects(delta: float) -> void:
 
 func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 	if PlayerSurvival.simulation_active(self):
-		var ticks := survival.advance(delta, rest_recovery <= 0.0)
+		var ticks := survival.advance(delta)
+		if rest_recovery <= 0.0: sanity.advance(self, delta)
 		for tick in mini(ticks, ceili(current_player_health)):
 			if is_player_dead: break
 			# Starvation neither observes nor changes combat invulnerability.

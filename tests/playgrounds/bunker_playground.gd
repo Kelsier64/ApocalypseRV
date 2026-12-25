@@ -99,6 +99,7 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR, OVERPRINT, HAZARD_SCENARIO, FLOOD_SCENARIO] + FURNITURE_ROOMS.keys() + STAIR_ROOMS.keys()), scenario)
 	controls.readout("Layout seed", func() -> String: return str(seed_value))
+	SanControls.add(controls, player)
 	if scenario != HAZARD_SCENARIO:
 		controls.buttons([
 			["Previous seed", _restart_with_seed.bind(controls, seed_value - 1)],

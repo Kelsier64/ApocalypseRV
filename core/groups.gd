@@ -13,3 +13,6 @@ const PLAYER := "player"
 const MONSTERS := "monsters"
 const LOCAL_LIGHTS := &"local_lights"
 const TALL_GRASS := &"tall_grass"
+## Whatever can hunt the player. Members answer is_pursuing(player).
+const PURSUERS := &"pursuers"
+const CORPSES := &"corpses"

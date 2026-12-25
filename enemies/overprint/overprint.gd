@@ -123,6 +123,7 @@ var _rng := RandomNumberGenerator.new()
 var _soft: Array[RID] = []
 
 func _ready() -> void:
+	add_to_group(Groups.PURSUERS)
 	spine.set_probe(collision_mask, [get_rid()])
 	for node: Node3D in [_anchor, _focus]:
 		node.top_level = true
@@ -132,6 +133,9 @@ func _ready() -> void:
 	var audio := preload("res://enemies/overprint/overprint_audio.gd").new()
 	audio.name = "Audio"
 	add_child(audio)
+
+func is_pursuing(player: Node3D) -> bool:
+	return player == _player and phase in [Phase.HUNTING, Phase.STRIKING, Phase.SEIZING]
 
 ## Call once it stands in the interior. It falls asleep where it is. The layout seed
 ## picks its size, in middles between head and tail, unless one is given.

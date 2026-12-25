@@ -282,6 +282,9 @@ func reset_after_restore() -> void:
 func is_execution_active() -> bool:
 	return grab.has_player() or phase == Phase.GRAB
 
+func is_pursuing(player: Node3D) -> bool:
+	return target_player == player and phase in [Phase.CHASE, Phase.SMASH, Phase.GRAB, Phase.LIFT, Phase.HOLD, Phase.CRUSH]
+
 func can_save() -> bool:
 	return not is_execution_active()
 

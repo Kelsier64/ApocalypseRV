@@ -1,7 +1,6 @@
 extends RefCounted
 class_name PlayerSleep
 
-const SAN_PER_HOUR := 10.0
 const SKIP_DURATION := 4.0
 const HOURS := [1, 3, 6]
 const POSE_COLLISION := Transform3D(Basis.IDENTITY, Vector3(0, 1.0, -0.25))
@@ -45,7 +44,7 @@ func begin(player: Node3D, target: Bed) -> String:
 	if not player.enter_ui_mode(): return "Bed unavailable"
 	bed = target
 	bed.occupant = player
-	clock = _owning_clock(player)
+	clock = owning_clock(player)
 	_entry_local = entry_local
 	_exit_yaw = player.global_rotation.y
 	player.crouching = false
@@ -126,7 +125,7 @@ static func rest_until(player: Node) -> float:
 func recover_amount(delta: float) -> float:
 	# Fall back to the standard day length when resting in a clockless scene.
 	var rate := clock.game_seconds_per_real_second() if _clock_running() else WorldClock.DAY_SECONDS / 1800.0
-	return delta * rate * SAN_PER_HOUR / 3600.0
+	return delta * rate * PlayerSanity.RATES.bed_per_game_hour / 3600.0
 
 func end(player: Node3D) -> void:
 	if not active(): return
@@ -179,7 +178,7 @@ func _volume_clear(player: Node3D, shape: Shape3D, pose: Transform3D) -> bool:
 func _clock_running() -> bool:
 	return is_instance_valid(clock) and clock.running
 
-func _owning_clock(player: Node3D) -> WorldClock:
+static func owning_clock(player: Node) -> WorldClock:
 	var ancestor := player.get_parent()
 	while ancestor != null and not ancestor is Viewport:
 		var candidate := ancestor.get_node_or_null("WorldClock") as WorldClock

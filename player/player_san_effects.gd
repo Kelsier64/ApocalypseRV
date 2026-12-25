@@ -5,6 +5,7 @@ class_name PlayerSanEffects
 signal vision_blink_reopening(severity: float)
 
 enum InputMode { NONE, WALK, DRIVE }
+enum Fault { NONE, THROTTLE, WHEEL }
 enum VisionProfile { NEGATIVE, MONOCHROME, OVERSATURATED, SPACE_WARP, COLOR_SPLIT, TUNNEL_VISION }
 
 const THRESHOLD := 20.0
@@ -12,6 +13,9 @@ const LONG_BLINK_THRESHOLD := 0.0
 const DELAY_RATE := 0.22
 const MISDIRECTION_RATE := 0.27
 const LONG_BLINK_RATE := 0.15
+const RATES := PlayerSanity.RATES
+## A throttle fault waits this long for the driver to lift the pedal.
+const THROTTLE_ARMED_SECONDS := 10.0
 
 var _rng := RandomNumberGenerator.new()
 var _control := InputMode.NONE
@@ -43,6 +47,16 @@ var _misdirection_strength := 0.0
 var _sway_period := 1.0
 var _sway_phase := 0.0
 var _side := 1.0
+## Control faults of a driver at zero SAN and below.
+var _fault := Fault.NONE
+var _fault_wait := -1.0
+var _fault_duration := 0.0
+var _fault_remaining := 0.0
+var _fault_strength := 0.0
+var _fault_side := 1.0
+var _throttle_armed := 0.0
+var _stuck_throttle := 0.0
+var _lifted_from := 0.0
 @onready var _video := get_node("/root/GameSettings")
 
 func _ready() -> void:
@@ -85,7 +99,10 @@ func advance(delta: float, san: float, control: InputMode) -> void:
 	if not long_blinks_enabled: _clear_long_blink()
 	_advance_blink(delta, severity, long_blinks_enabled)
 	_update_vision_grade()
-	_advance_direction(delta, severity)
+	var trouble := control == InputMode.DRIVE and san <= LONG_BLINK_THRESHOLD
+	_advance_direction(delta, severity * RATES.at_debt(RATES.steering_trouble, san) if trouble else severity, severity)
+	if trouble: _advance_fault(delta, san)
+	else: _clear_fault()
 
 func _advance_blink(delta: float, severity: float, long_blinks_enabled: bool, recovered := false) -> void:
 	if _blink_cover_frame >= 0:
@@ -203,21 +220,22 @@ func _clear_vision_grade() -> void:
 		_video.set_san_vision(_vision_viewport, 0, 0.0, 0.0)
 	_vision_viewport = null
 
-func _advance_direction(delta: float, severity: float) -> void:
+## frequency sets how soon an episode starts, severity how long and strong it is.
+func _advance_direction(delta: float, frequency: float, severity: float) -> void:
 	# Exponential wait budgets give each eligible effect a rate set by the
 	# current SAN, even if SAN changes partway through the wait.
 	_delay_remaining = maxf(0.0, _delay_remaining - delta)
 	_misdirection_remaining = maxf(0.0, _misdirection_remaining - delta)
 	if _delay_remaining == 0.0:
 		_pending_input.clear()
-		_delay_wait -= delta * severity * DELAY_RATE
+		_delay_wait -= delta * frequency * DELAY_RATE
 		if _delay_wait <= 0.0:
 			_delay_wait = _roll_wait()
 			_delay_seconds = lerpf(0.42, 0.95, _sample_episode(severity))
 			_delay_remaining = lerpf(2.0, 4.5, _sample_episode(severity))
 			_delayed_input = _last_input
 	if _misdirection_remaining == 0.0:
-		_misdirection_wait -= delta * severity * MISDIRECTION_RATE
+		_misdirection_wait -= delta * frequency * MISDIRECTION_RATE
 		if _misdirection_wait <= 0.0:
 			_misdirection_wait = _roll_wait()
 			_misdirection_duration = lerpf(1.1, 3.4, _sample_episode(severity))
@@ -226,6 +244,39 @@ func _advance_direction(delta: float, severity: float) -> void:
 			_sway_period = _rng.randf_range(0.75, 1.35)
 			_sway_phase = _rng.randf_range(0.0, TAU)
 			_side = -1.0 if _rng.randf() < 0.5 else 1.0
+
+func _advance_fault(delta: float, san: float) -> void:
+	if _fault == Fault.THROTTLE and _stuck_throttle <= 0.0:
+		_throttle_armed -= delta
+		if _throttle_armed <= 0.0: _clear_fault()
+		return
+	if _fault != Fault.NONE:
+		_fault_remaining -= delta
+		if _fault_remaining <= 0.0: _clear_fault()
+		return
+	if _fault_wait < 0.0: _fault_wait = _roll_wait()
+	_fault_wait -= delta / RATES.at_debt(RATES.fault_seconds, san)
+	if _fault_wait <= 0.0: _start_fault(Fault.THROTTLE if _rng.randf() < 0.5 else Fault.WHEEL, san)
+
+func _start_fault(fault: Fault, san: float) -> void:
+	_clear_fault()
+	_fault = fault
+	var span := RATES.stuck_throttle if fault == Fault.THROTTLE else RATES.wheel_pull
+	_fault_duration = _rng.randf_range(span.x, span.y)
+	_fault_remaining = _fault_duration
+	_throttle_armed = THROTTLE_ARMED_SECONDS
+	_fault_strength = lerpf(RATES.wheel_pull_strength.x, RATES.wheel_pull_strength.y, lerpf(_rng.randf(), 1.0, 0.5 * RATES.debt(san)))
+	_fault_side = -1.0 if _rng.randf() < 0.5 else 1.0
+
+func _clear_fault() -> void:
+	_fault = Fault.NONE
+	_fault_wait = -1.0
+	_stuck_throttle = 0.0
+	_lifted_from = 0.0
+
+## Whether this gear change fails to take.
+func gear_misses(san: float) -> bool:
+	return _control == InputMode.DRIVE and san <= LONG_BLINK_THRESHOLD and _rng.randf() < RATES.at_debt(RATES.gear_miss, san)
 
 func _roll_wait() -> float:
 	return -log(maxf(_rng.randf(), 0.000001))
@@ -256,9 +307,29 @@ func walk_direction(input: Vector2) -> Vector2:
 	var pull := _side * _misdirection_weight() * (0.38 + 0.40 * direction.length())
 	return (direction + Vector2(pull, 0.0)).limit_length()
 
-func driving_input(turn: float, throttle: float) -> Vector2:
+## braking says that the driver is on the brake, which ends a stuck throttle at once.
+func driving_input(turn: float, throttle: float, braking := false) -> Vector2:
 	var input := Vector2(turn, throttle)
 	if _control != InputMode.DRIVE: return input
+	return _faulty_input(_drifting_input(input), throttle, braking)
+
+func _faulty_input(applied: Vector2, throttle: float, braking: bool) -> Vector2:
+	match _fault:
+		Fault.THROTTLE:
+			if braking: _clear_fault()
+			elif _stuck_throttle > 0.0: applied.y = maxf(applied.y, _stuck_throttle)
+			elif throttle > 0.0: _lifted_from = throttle
+			elif _lifted_from > 0.0:
+				# The pedal stays where the foot left it.
+				_stuck_throttle = _lifted_from
+				applied.y = _stuck_throttle
+		Fault.WHEEL:
+			var elapsed := _fault_duration - _fault_remaining
+			var hold := smoothstep(0.0, 0.18, elapsed) * smoothstep(0.0, 0.3, _fault_remaining)
+			applied.x = clampf(applied.x + _fault_side * _fault_strength * hold, -1.0, 1.0)
+	return applied
+
+func _drifting_input(input: Vector2) -> Vector2:
 	if _delay_remaining > 0.0 and input.y < _last_input.y:
 		# Easing off the pedal or braking cancels buffered acceleration.
 		_delayed_input.y = minf(_delayed_input.y, input.y)
@@ -308,3 +379,4 @@ func _reset_direction() -> void:
 	_pending_input.clear()
 	_misdirection_wait = _roll_wait()
 	_misdirection_remaining = 0.0
+	_clear_fault()

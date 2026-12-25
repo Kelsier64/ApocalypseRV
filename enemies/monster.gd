@@ -190,6 +190,7 @@ func _ready():
 	platform_floor_layers = 0
 	current_health = max_health
 	add_to_group(Groups.MONSTERS)
+	add_to_group(Groups.PURSUERS)
 	if enable_boarding_visual:
 		var boarding_visual := Node3D.new()
 		boarding_visual.set_script(load("res://enemies/monster_boarding_visual.gd"))
@@ -1545,6 +1546,15 @@ func _get_current_combat_target_node() -> Node3D:
 	if target_node == null or not is_instance_valid(target_node):
 		return null
 	return target_node if CombatTargeting.is_live_target(target_node) else null
+
+## Whether it hunts this player now: on sight, by searching, or through the RV around them.
+func is_pursuing(player: Node3D) -> bool:
+	if is_dead or ai_state == State.WANDER: return false
+	var target := _get_current_combat_target_node()
+	if target == null: return requires_sight and is_instance_valid(_last_seen_target) and _last_seen_target == player
+	if target == player: return true
+	var rv := PlayerSanity.vehicle_around(player)
+	return rv != null and (target == rv or rv.is_ancestor_of(target))
 
 func _pick_new_wander_direction():
 	var angle = randf_range(0, TAU)
