@@ -3,7 +3,7 @@ extends "res://world/world_base.gd"
 ## the bunker below, craft a battery, drive to a dead station under the strike, light it, send the
 ## supply it asks for or leave without, and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
-## the remains, a Barrel Man, a flooded room, everything the player needs and the Raker that waits
+## the remains, a flooded room, everything the player needs and the Raker that waits
 ## outside the loot room once they take any of it, the fallen trees, the deadline and the giant.
 const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
 const OpenSites := preload("res://tests/support/open_sites.gd")
@@ -21,7 +21,8 @@ const SEED := 2
 const HOME := "region:2,3:slot:relay"
 const STATION := "region:2,2:slot:relay"
 const SERVED: Array[String] = [HOME, "region:3,3:slot:relay"] ## The second is nearer than STATION, on the other road.
-const SECTOR := 30.0 ## What the Esc menu's shortcut tunes to. Narrow enough for two bearings to give a fix with room to spare.
+const WITNESS := "region:3,2:slot:relay" ## Its road is where the staged first bearing was taken: far to the side, so the next one crosses it well.
+const SECTOR := 30.0 ## Of the staged first bearing and the Esc menu's shortcut.
 const STAIRS := HOME + ":stairs"
 const BUNKER := HOME + ":bunker"
 ## The bunker the rooms below were picked in. Held here, so a change to the relay buildings never swaps it.
@@ -38,7 +39,7 @@ const KEY_LOOT: Array[String] = ["res://props/scavenge_loot/field_telephone.tscn
 const TELEPHONE_SHORT := 2 ## Electronic scrap the battery needs beyond the least a telephone gives.
 const TORCH := "res://props/flashlight.tscn"
 ## The seed's bunker has one way from the door to the loot, through these in this order.
-const BARREL_ROOM := "r003" ## Holds the remains too.
+const REMAINS_ROOM := "r003"
 const FLOOD_ROOM := "r004"
 ## In the flooded room's own space: a corner well off the straight run between the two doors, which a chased
 ## player cuts across. The placement rules only keep pits off the square lanes from door to centre.
@@ -159,9 +160,9 @@ func _enter_tree() -> void:
 	var generator := $WorldGenerator
 	var field := WorldField.new(SEED, generator.profile)
 	home = _site(field, HOME)
-	home_grounds = RelayGrounds.new(home)
+	home_grounds = field.grounds(home)
 	station = _site(field, STATION)
-	grounds = RelayGrounds.new(station)
+	grounds = field.grounds(station)
 	_plan_trees(field)
 	generator.world_seed = SEED
 	var at_station := PlaygroundControls.scenario(WAKE) in [WALK, LIT]
@@ -208,6 +209,7 @@ func _ready() -> void:
 	for i in 60: await get_tree().physics_frame
 	_stock()
 	_open_quota()
+	await _log_first_bearing()
 	var scenario := PlaygroundControls.scenario(WAKE)
 	running = true
 	match scenario:
@@ -403,6 +405,29 @@ func _open_quota() -> void:
 	network._relist() # Announces STATION.
 
 
+## The last body took one bearing on the station on its way here. The receiver's settings stay as the game leaves
+## them, so the player tunes and aims it. One more bearing from the first station's yard gives the fix.
+func _log_first_bearing() -> void:
+	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
+	# The receiver starts a new survey once it knows the world.
+	if not await _until(func() -> bool: return antenna.powered and not antenna.frame.is_empty(), 30.0):
+		push_error("FAIL: the survey receiver never came on")
+		return
+	var from := _site($WorldGenerator.field, WITNESS).connection
+	var survey := antenna.survey
+	var settings := [survey.frequency, survey.width, survey.azimuth]
+	survey.frequency = network.station(station.id).frequency
+	survey.width = SECTOR
+	survey.azimuth = _azimuth(from)
+	survey.sample(antenna._sources.filter(func(source: Dictionary) -> bool: return source.id == STATION), from, 0.0, antenna.frame.stamp)
+	if not survey.log_bearing(): push_error("FAIL: no first bearing on the station")
+	survey.frequency = settings[0]
+	survey.width = settings[1]
+	survey.azimuth = settings[2]
+	antenna.retune()
+	rv.get_node("DashTablet").refresh()
+
+
 func _depart() -> void:
 	if departed: return
 	departed = true
@@ -458,15 +483,15 @@ func _bind_bunker(inside: PoiInterior) -> void:
 	if raker != null: _hunt() if _hunting else _hold()
 
 
-## Remains and a Barrel Man on the way in, the key loot behind the flooded room.
+## Remains on the way in, the key loot behind the flooded room. The seed's own Barrel Men stay where they are, off that
+## way, for a player who looks around.
 func _stage_bunker(inside: PoiInterior) -> void:
 	_bunker = inside
 	for actor in inside.entities.get_children():
 		if actor is BlackApparition or (actor is Monster and not actor is BarrelMan): actor.queue_free()
 	await get_tree().physics_frame
 	var placement := _placement(inside)
-	_lay_remains(inside, placement, _room(inside, BARREL_ROOM))
-	_move_barrel(inside, placement)
+	_lay_remains(inside, placement, _room(inside, REMAINS_ROOM))
 	if not _place_loot(inside, placement, _room(inside, LOOT_ROOM)): push_error("FAIL: the key loot does not fit")
 	print("DISPATCH_DEMO_BUNKER barrel men=%s pit=%s" % [_barrels(inside).map(func(actor: BarrelMan) -> String: return _room_at(inside, actor.global_position)), inside.floods[0].pit])
 
@@ -491,28 +516,6 @@ func _room_at(inside: PoiInterior, point: Vector3) -> String:
 
 func _barrels(inside: PoiInterior) -> Array:
 	return inside.entities.get_children().filter(func(node: Node) -> bool: return node is BarrelMan and not node.is_queued_for_deletion())
-
-
-## The seed's own Barrel Men stand off the way to the loot. The nearest one moves onto it.
-func _move_barrel(inside: PoiInterior, placement: Placement) -> void:
-	var index := _room(inside, BARREL_ROOM)
-	var barrels := _barrels(inside)
-	if barrels.is_empty():
-		push_error("FAIL: the seed has no Barrel Man")
-		return
-	var goal := inside.rooms[index].global_position
-	barrels.sort_custom(func(a: BarrelMan, b: BarrelMan) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
-	var actor: BarrelMan = barrels[0]
-	var shape: CollisionShape3D = actor.body_collision_shape
-	var bounds: AABB = shape.transform * shape.shape.get_debug_mesh().get_aabb()
-	var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, false)
-	if pose == null:
-		push_error("FAIL: the Barrel Man does not fit")
-		return
-	placement.reserve(pose, bounds)
-	actor.global_transform = pose
-	actor.velocity = Vector3.ZERO
-	actor.reset_physics_interpolation()
 
 
 func _lay_remains(inside: PoiInterior, placement: Placement, index: int) -> void:
@@ -763,11 +766,11 @@ func _give(path: String) -> void:
 	player.refresh_inventory()
 
 
-func _tune() -> void:
+func _tune(width := SECTOR) -> void:
 	var record := network.station(station.id)
 	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
 	antenna.survey.frequency = record.frequency
-	antenna.survey.width = SECTOR
+	antenna.survey.width = width
 	antenna.survey.azimuth = _azimuth(Vector2(antenna.global_position.x, antenna.global_position.z))
 	antenna.retune()
 	rv.get_node("DashTablet").refresh()
@@ -778,27 +781,31 @@ func _azimuth(from: Vector2) -> float:
 	return wrapf(snappedf(rad_to_deg(Vector2.UP.angle_to(network.station(station.id).point - from)), 5.0), 0, 360)
 
 
-## The receiver starts as the game leaves it. The player tunes and aims it from the dispatch screen; here the shortcut does.
+## The player's part of finding the station: tune and aim the receiver from the dispatch screen, then log once in the yard.
 func _take_bearing() -> void:
 	var tablet: SurveyTablet = rv.get_node("DashTablet")
 	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
 	var survey := antenna.survey
 	await _expect(func() -> bool: return antenna.powered and not antenna.frame.is_empty(), "the receiver comes on", 30.0)
 	var fresh := SignalSurvey.new()
-	print("DISPATCH_DEMO %s: the receiver starts untuned, with nothing logged" % ("ok" if survey._tuning() == fresh._tuning() and survey.frequency != network.station(station.id).frequency and antenna.frame.regions.is_empty() else "FAIL"))
-	_tune()
-	await _expect(func() -> bool: return antenna.frame.get("can_log", false), "a bearing on the station can be logged from the yard (%s)" % antenna.frame.get("hint", ""), 10.0)
+	print("DISPATCH_DEMO %s: the receiver starts untuned" % ("ok" if survey._tuning() == fresh._tuning() and survey.frequency != network.station(station.id).frequency else "FAIL"))
+	print("DISPATCH_DEMO %s: one bearing is on file and gives no position yet" % ("ok" if antenna.frame.entries.size() == 1 and antenna.frame.entries[0].count == 1 and not survey.fixes.has(station.id) else "FAIL"))
 	print("DISPATCH_DEMO %s: the tablet opens" % ("ok" if tablet.open_panel(player) else "FAIL"))
+	await get_tree().create_timer(0.5).timeout
+	await _shoot("01a_first_bearing")
+	_tune(survey.width) # A player may leave the sector as it is.
+	await _expect(func() -> bool: return antenna.frame.get("can_log", false), "the second bearing can be logged from the yard (%s)" % antenna.frame.get("hint", ""), 10.0)
 	await get_tree().create_timer(0.5).timeout
 	await _shoot("01a_tuned")
 	var press := InputEventKey.new()
 	press.keycode = KEY_ENTER
 	press.pressed = true
 	Input.parse_input_event(press)
-	await _expect(func() -> bool: return antenna.frame.regions.size() == 1, "Enter logs the bearing", 5.0)
-	print("DISPATCH_DEMO %s: one bearing gives no position yet" % ("ok" if not survey.fixes.has(station.id) else "FAIL"))
+	await _expect(func() -> bool: return survey.fixes.has(station.id), "Enter gives the station's position", 5.0)
+	var fix: Dictionary = survey.fixes.get(station.id, {})
+	if not fix.is_empty(): print("DISPATCH_DEMO %s: the station is inside the fix, %.0f m off, +-%.0f m" % ["ok" if fix.point.distance_to(network.station(station.id).point) <= fix.radius else "FAIL", fix.point.distance_to(network.station(station.id).point), fix.radius])
 	await get_tree().create_timer(0.5).timeout
-	await _shoot("01a_first_bearing")
+	await _shoot("01a_fix")
 	for child in player.get_children():
 		if child.get_script() == preload("res://props/survey_panel.gd"): child.close()
 
@@ -853,7 +860,7 @@ func _walk() -> void:
 		await _expect(func() -> bool: return loot.size() == KEY_LOOT.size(), "the bunker is staged")
 		var pit := _check_bunker()
 		var barrels := _barrels(manager.interior)
-		var trap: BarrelMan = barrels.filter(func(actor: BarrelMan) -> bool: return _room_at(manager.interior, actor.global_position) == BARREL_ROOM)[0]
+		var trap: BarrelMan = barrels[0]
 		await get_tree().create_timer(2.0).timeout
 		player._toggle_flashlight()
 		print("DISPATCH_DEMO %s: the Barrel Man waits in disguise" % ("ok" if trap.phase == BarrelMan.Phase.DISGUISED else "FAIL"))
@@ -987,7 +994,8 @@ func _check_bunker() -> Rect2:
 			var id := _room_at(inside, point)
 			if not id.is_empty() and id not in passed: passed.append(id)
 			dry = dry and not flood.over_pit(flood.to_local(point), 0.25)
-	print("DISPATCH_DEMO %s: the way to the loot passes the Barrel Man's room, then the flood (%s)" % ["ok" if passed.back() == LOOT_ROOM and passed.has(BARREL_ROOM) and passed.find(BARREL_ROOM) < passed.find(FLOOD_ROOM) else "FAIL", passed])
+	print("DISPATCH_DEMO %s: the way to the loot passes the remains, then the flood (%s)" % ["ok" if passed.back() == LOOT_ROOM and passed.has(REMAINS_ROOM) and passed.find(REMAINS_ROOM) < passed.find(FLOOD_ROOM) else "FAIL", passed])
+	print("DISPATCH_DEMO %s: no Barrel Man in a room on that way" % ("ok" if _barrels(inside).all(func(actor: BarrelMan) -> bool: return _room_at(inside, actor.global_position) not in passed) else "FAIL"))
 	print("DISPATCH_DEMO %s: one flooded room, with a pit off that way" % ("ok" if inside.floods.size() == 1 and flood.pit.has_area() and dry else "FAIL"))
 	print("DISPATCH_DEMO %s: no Raker before the loot is taken" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Raker) else "FAIL"))
 	return flood.pit

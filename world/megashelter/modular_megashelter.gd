@@ -2,6 +2,9 @@
 extends Node3D
 class_name ModularMegashelter
 const SURFACE = preload("res://world/megashelter/megashelter_surface.gdshader")
+const RUINED_SURFACE = preload("res://world/megashelter/megashelter_ruined_surface.gdshader")
+const BREAKS = preload("res://world/megashelter/megashelter_break.gdshader")
+const VISUALS := ["Concrete", "SealedPanels", "OldSteel", "BrokenConcrete", "BrokenPanels", "BrokenSteel"]
 const ROOF_PLANT = [preload("res://assets/models/shelter_roof_air_handler/shelter_roof_air_handler.glb"),
 	preload("res://assets/models/shelter_roof_filter_bank/shelter_roof_filter_bank.glb")]
 const DOOR_CORROSION := 0.2 ## Light enough for the doors' plates and beams to read.
@@ -98,26 +101,46 @@ static func _box_arrays() -> Array:
 static func _prepare_visuals(plan: Dictionary, box: Array, bake_meshes := false) -> Dictionary:
 	var surfaces: Array[MegashelterKit.Batch] = []
 	var roof_modules: Array[Dictionary] = []
-	for index in range(3):
+	var bites: Array[Dictionary] = []
+	bites.assign(plan.ruin.get("bites", []))
+	# A ruin keeps the modules its bites reach apart, for the shader that cuts them.
+	for index in range(3 if bites.is_empty() else 6):
 		surfaces.append(MegashelterKit.Batch.new(box))
+	var whole := surfaces.slice(0, 3)
+	var broken := surfaces.slice(3)
 	# Solid backing closes the narrow joints between wall cassettes.
 	for volume_index in range(plan.volumes.size()):
 		var bounds: AABB = plan.volumes[volume_index]
-		surfaces[0].set_appearance(("backing:%d" % volume_index).hash(), bounds.end.y)
-		surfaces[0].add_box(Transform3D.IDENTITY, bounds.get_center(), bounds.size - Vector3(0.02, 0.02, 0.02), 0.62)
+		var backing := whole if MegashelterRuin.reach(bites, bounds) > 1.0 + MegashelterRuin.ROUGH else broken
+		backing[0].set_appearance(("backing:%d" % volume_index).hash(), bounds.end.y)
+		backing[0].add_box(Transform3D.IDENTITY, bounds.get_center(), bounds.size - Vector3(0.02, 0.02, 0.02), 0.62)
 	for module: Dictionary in plan.modules:
-		if module.kind == "roof_plant": roof_modules.append(module)
-		_append_module(surfaces, module, int(plan.seed))
+		if module.kind == "roof_plant":
+			if plan.ruin.get("lost", {}).has(module.id): continue
+			roof_modules.append(module)
+		var target := whole
+		if not bites.is_empty():
+			var extent := MegashelterPlan.module_bounds(module)
+			if MegashelterRuin.swallows(bites, extent): continue
+			if MegashelterRuin.reach(bites, extent) <= 1.0 + MegashelterRuin.ROUGH: target = broken
+		_append_module(target, module, int(plan.seed))
 	# Paving, drains and edge chips use the same three batches as the facade.
 	var forecourt_pose := Transform3D(Basis.IDENTITY,Vector3(plan.access_point.x,0,float(plan.depth)*0.5+5.2))
-	for batch: MegashelterKit.Batch in surfaces: batch.set_appearance(int(plan.seed),0.04)
+	for batch: MegashelterKit.Batch in whole: batch.set_appearance(int(plan.seed),0.04)
 	for piece: Dictionary in MegashelterDetails.forecourt(int(plan.seed)):
-		surfaces[piece.material].add_piece(forecourt_pose,piece)
+		whole[piece.material].add_piece(forecourt_pose,piece)
 	var materials: Array = _surface_materials(plan) if bake_meshes else []
 	var meshes: Array[ArrayMesh] = []
 	if bake_meshes:
-		for batch in surfaces: meshes.append(batch.mesh())
-	return {"surfaces": surfaces, "meshes": meshes, "materials": materials, "roof": roof_modules}
+		for batch in surfaces: meshes.append(batch.mesh() if not batch.vertices.is_empty() else null)
+	var breaks := MegashelterBreaks.arrays(plan)
+	return {"surfaces": surfaces, "meshes": meshes, "materials": materials, "roof": roof_modules,
+		"breaks": _breaks_mesh(breaks) if bake_meshes and not breaks.is_empty() else null, "break_arrays": breaks}
+
+static func _breaks_mesh(arrays: Array) -> ArrayMesh:
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return result
 
 static func _append_module(surfaces: Array[MegashelterKit.Batch], module: Dictionary, seed_value: int) -> void:
 	var pieces := MegashelterKit.pieces(module.kind, module.size, module.variant,module.get("repair_variant",-1))
@@ -169,22 +192,51 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 		material.set_shader_parameter("drain_count", drain_count)
 		material.set_shader_parameter("drain_sources", drains)
 		materials.append(material)
+	if plan.ruin.is_empty(): return materials
+	for index in surface_colors.size():
+		var material: ShaderMaterial = materials[index].duplicate()
+		material.shader = RUINED_SURFACE
+		materials.append(material)
+	var raw := ShaderMaterial.new()
+	raw.shader = BREAKS
+	raw.set_shader_parameter("base_color", surface_colors[0])
+	materials.append(raw)
+	var at := PackedVector3Array()
+	var size := PackedVector3Array()
+	for bite: Dictionary in plan.ruin.bites:
+		at.append(bite.at)
+		size.append(bite.size)
+	at.resize(3)
+	size.resize(3)
+	for material: ShaderMaterial in materials.slice(3):
+		material.set_shader_parameter("bite_count", plan.ruin.bites.size())
+		material.set_shader_parameter("bite_at", at)
+		material.set_shader_parameter("bite_size", size)
 	return materials
 
 func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator = null) -> void:
 	var materials: Array = build.materials if not build.materials.is_empty() else _surface_materials(plan)
 	var meshes: Array[ArrayMesh] = []
 	for index in range(build.surfaces.size()):
-		var mesh: ArrayMesh = build.surfaces[index].mesh() if build.meshes.is_empty() else build.meshes[index]
-		mesh.surface_set_material(0, materials[index])
+		var mesh: ArrayMesh = null
+		if not build.surfaces[index].vertices.is_empty():
+			mesh = build.surfaces[index].mesh() if build.meshes.is_empty() else build.meshes[index]
+			mesh.surface_set_material(0, materials[index])
 		meshes.append(mesh)
 		if chunk != null and index + 1 < build.surfaces.size() and chunk.slice_exhausted(): await chunk._pause()
 	# Commit the complete facade in one frame after the sliced mesh uploads.
 	for index in range(meshes.size()):
+		if meshes[index] == null: continue
 		var visual := MeshInstance3D.new()
-		visual.name = ["Concrete", "SealedPanels", "OldSteel"][index]
+		visual.name = VISUALS[index]
 		visual.mesh = meshes[index]
 		$Visuals.add_child(visual)
+	if not build.break_arrays.is_empty():
+		var breaks := MeshInstance3D.new()
+		breaks.name = "Breaks"
+		breaks.mesh = build.breaks if build.breaks != null else _breaks_mesh(build.break_arrays)
+		breaks.mesh.surface_set_material(0, materials.back())
+		$Visuals.add_child(breaks)
 	for module: Dictionary in build.roof:
 		var wrapper := Node3D.new()
 		wrapper.name = module.id

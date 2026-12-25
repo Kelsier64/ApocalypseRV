@@ -38,8 +38,8 @@ func reuse(other: SitePlanner) -> void:
 	for id in other._grounds:
 		if not _grounds.has(id): _keep_grounds(id, other._grounds[id])
 
-func grounds(site: SitePlan) -> RelayGrounds:
-	if not _grounds.has(site.id): _keep_grounds(site.id, RelayGrounds.new(site))
+func grounds(site: SitePlan, abandoned: bool) -> RelayGrounds:
+	if not _grounds.has(site.id): _keep_grounds(site.id, RelayGrounds.new(site, abandoned))
 	return _grounds[site.id]
 
 func _keep_grounds(id: String, value: RelayGrounds) -> void:
