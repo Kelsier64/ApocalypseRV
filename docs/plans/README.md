@@ -36,7 +36,7 @@
 | Raker 撲抓 | 正面、背後被抓夠不夠嚇人；被抓離地面甩動時畫面會不會太晃，布娃娃身體自不自然；掙脫後落地順不順；側閃後撲空的動作順不順；狹窄走道裡手肘會不會穿牆。用 [raker_playground](../../tests/playgrounds/raker_playground.tscn) 或在地堡遇到 |
 | RV 換檔 | 調頭時停穩按 T 進倒檔、按 R 回一檔順不順；行進中連按 T 降到一檔後多按一下會打齒，會不會煩；空檔滑行時按 T 不再進一檔，習不習慣。打齒聲本身已確認，在車內聽時音量合不合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |
 | 油桶人的追逐與倒數 | 在室內繞櫃子、繞轉角時牠會不會還是卡住或太容易跟丟；5 公尺開始倒數加上桶身抖動，看不看得出要爆了、來不來得及跑；追到最後看到的位置再縮回油桶夠不夠可怕。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Esc → Playground 的 `Barrel Man` |
-| Demo 地堡的遭遇 | 拿走任一件物資後，Raker 站在門外走廊盡頭，走近門口牠才醒來追：轉身時有沒有一眼看到牠、嚇不嚇人，看到牠之後敢不敢回頭拿剩下的；只拿一件就逃，要再下去面對牠一次會不會太煩；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。兩隻油桶人都在主路線外的側房，四處搜的時候不小心撞見夠不夠意外；坑在積水房靠裡側的角落，離兩門之間的直線約 1.6 公尺，淹死會不會覺得不公平。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
+| Demo 地堡的遭遇 | 拿走任一件物資後，Raker 站在門外那間房的另一頭，走近門口牠才醒來追：轉身時有沒有一眼看到牠、嚇不嚇人，看到牠之後敢不敢回頭拿剩下的；只拿一件就逃，要再下去面對牠一次會不會太煩；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。兩隻油桶人都不在主路線上，四處搜的時候不小心撞見夠不夠意外；疊印睡在 B3 樓梯口：走路進去、逃跑時才吵醒牠，兩隻一起追會不會太亂；一路衝刺進去會先吵醒牠，牠會找到物資房來，會不會覺得不公平；B3 值不值得下去看。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
 | Demo 的測向定位 | 開場已記好第一筆方位，但平板的頻率與方位沒有預先調好：不看說明的人會不會在出發前照派遣螢幕調[雷達平板](../systems/items.md#survey-tablet)，並按 Enter 記下第二筆來定出位置；找不找得到第一個左轉和最後的右轉。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Battery ready, before the drive` |
 | 打雷 | 近雷夠不夠嚇人、會不會太亮或太吵；聲音聽不聽得出從哪一側來；一陣一陣的節奏與一兩分鐘的安靜合不合適；車內與室內聽起來夠不夠悶。用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Thunderstorm` 場景，Esc → Playground 按 `Close strike` 等按鈕 |
 | 巨人只追車才奔跑 | 徒步被追時，大步走來夠不夠有壓迫感；衝刺拉得開、體力用完又被追近的節奏好不好；密林裡撞樹減速後會不會太好逃。車子起步與停下時，跑與走的切換自不自然。速度是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `walk_chase_speed` |
@@ -51,7 +51,6 @@
 | 系統文件逐份改寫 | `docs/systems/` 各檔由舊文件合併而成，要逐份對照程式改寫成現況，刪掉日期、版本史與重複段落。一次一份。尚未改寫：`player`、`rv`、`enemies`；重構會動到的 `player`、`rv`、`enemies` 跟著對應的[重構](architecture-refactor.md)切片改 |
 | 存檔重啟 | 2026-11-15 起凍結，規則見[存檔的凍結政策](../systems/saves.md#freeze-policy)。以下任一條件先成立就重啟，一次把所有系統接進存檔：核心循環（開車、搜刮、製作、求生）穩定，或第一次讓別人試玩長時間的版本之前。條件成立時先跟使用者確認 |
 | 統一的遊戲結束畫面 | 判定規則見 [GDD 生命與死亡](../../GDD.md#section-4)：玩家死亡，而且製造台無法啟動列印。動工時把[死亡流程](../../player/body_recovery.gd)的原地復活換成失敗，並把[最終打擊的結尾](../../world/strike/strike_ending.gd)併進同一個畫面。動工前跟使用者確認：開局教學還沒裝好製造台時死亡怎麼算、列印到一半缺電或製造台被毀算不算失敗、佇列已滿時身體要不要插隊 |
-| Demo 地堡改成三層 | 等疊印的 [PR #126](https://github.com/Kelsier64/ApocalypseRV/pull/126) 試玩合併後，改 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.gd)。目標物資與 Raker 在 B2；疊印在 B3，照正常規則醒來與跨樓層追人，可能和 Raker 同時追；至少一隻油桶人，位置不限。B3 純加分，流程不需要下去，所以整座地堡清掉現成電池，免得跳過製作。候選種子 6326：三層，B1 與 B3 各一隻油桶人，B2 有 Raker 與積水房，B3 有帶深坑的積水房，也會抽中疊印；有它自己的積水就拿掉手動加的那間。合併後要重新確認內容，並重挑遺體、物資與 Raker 的位置，確認 Raker 追得上樓梯、逃跑距離與總時間仍合適 |
 | 一般座位與丟物手感 | 尚未製作 |
 | 中繼站鏈 | 依[找路與推進](../../GDD.md#section-9)規劃。[車載雷達](vehicle-radar.md)不標示中繼站身分。中繼站的密度跟著一起調整。另規劃測向接收機的分工。配額、各站需求、派遣螢幕與逾期打擊見[派遣系統](../systems/dispatch.md) |
 | 在線站與廢棄站的室內差異 | 兩種站的家具與物資量目前相同；廢棄站再加積水與塌落的天花板 |
