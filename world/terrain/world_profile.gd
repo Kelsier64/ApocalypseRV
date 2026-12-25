@@ -24,6 +24,10 @@ var terrain_step: float = 3.0
 func opening_shelter_id() -> String:
 	return opening_shelter
 
+## The silhouette family of a relay station, given the one the seed deals. A staged scene may override it.
+func relay_family(_region: Vector2i, dealt: int) -> int:
+	return dealt
+
 ## Seed-independent bounds for a loaded world and a checkpoint profile.
 func validation_error() -> String:
 	if generation_version != CURRENT_GENERATION:

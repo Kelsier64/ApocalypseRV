@@ -6,6 +6,7 @@ extends "res://world/world_base.gd"
 ## the remains, a flooded room, everything the player needs and the Raker that waits
 ## outside the loot room once they take any of it, the fallen trees, the deadline and the giant.
 const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
+const DemoProfile := preload("res://tests/playgrounds/support/dispatch_demo_profile.gd")
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const Floods := preload("res://world/instances/bunker_flood_placement.gd")
@@ -64,6 +65,7 @@ const WARNING_SECONDS := 18.0
 const STRIKE_MINUTES := 5.0
 const LEAVE := 200.0 ## Metres the RV drives before the quota runs out.
 const BLOCK := 110.0 ## Metres of road between the fallen trees and the station's drive.
+const ROUTE_WIDTH := 8.0 ## Metres from the middle of that road within which no Barrel Man waits.
 const LOG_SCALE := 1.9
 const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
 const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or without the delivery. Its melody is already there.
@@ -141,6 +143,7 @@ func _enter_tree() -> void:
 	var equipped := preload("res://rv/new_rv.tscn").instantiate()
 	add_child(equipped)
 	move_child(equipped, place)
+	$WorldGenerator.profile = DemoProfile.new()
 	super._enter_tree()
 	for path in ["StartRun", "WhiteApparitionEncounter", "BlackApparitionEncounter", "CrawlerEncounter"]:
 		var node := get_node_or_null(path)
@@ -255,7 +258,7 @@ func _add_controls() -> void:
 	controls.slider("Strike minutes", 2.0, 8.0, 0.5, STRIKE_MINUTES, func(value: float) -> void:
 		DispatchNetwork.rules().strike_hours = value * 60.0 * network._pace() / DispatchProfile.HOUR)
 	controls.section("Route")
-	controls.toggle("Spike strips and wrecks on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
+	controls.toggle("Spike strips, wrecks and the Barrel Man on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
 	controls.button("Tune the tablet to the station", _tune)
 	controls.button("Bring the giant now", func() -> void: _bring_giant())
 	controls.note("Fixed seed. Light fog, thicker once the station is lit. The RV's battery does not run down. The bunker's own Raker and apparitions and the crawler are removed. The strike and its game over are the game's own.")
@@ -571,7 +574,7 @@ func _hold() -> void:
 	raker.detection_range = 0.0
 
 
-## Two flat tyres or a wreck in the middle of the road would cost more time than the strike leaves.
+## Two flat tyres, a wreck or the seed's Barrel Man in the middle of the road would cost more time than the strike leaves.
 func _clear_road(delta: float) -> void:
 	_sweep -= delta
 	if _sweep > 0.0 or hazards: return
@@ -579,6 +582,21 @@ func _clear_road(delta: float) -> void:
 	for tile in $WorldGenerator.get_children():
 		for node in tile.get_children():
 			if node is TireSpikeStrip or str(node.name).begins_with("RoadWreck"): node.queue_free()
+	# Those beside the route stay, and may run onto it.
+	for actor in get_tree().get_nodes_in_group("monsters"):
+		if not actor is BarrelMan or actor.has_meta(&"off_route") or not WorldEntities.same_world(actor, rv): continue
+		if _off_route(actor.global_position) >= ROUTE_WIDTH: actor.set_meta(&"off_route", true)
+		else:
+			print("DISPATCH_DEMO_ROAD Barrel Man taken off the road at ", actor.global_position)
+			actor.queue_free()
+
+
+## Metres from the road between the two stations.
+func _off_route(at: Vector3) -> float:
+	var point := Vector2(at.x, at.z)
+	var best := INF
+	for i in path.size() - 1: best = minf(best, Geometry2D.get_closest_point_to_segment(point, path[i], path[i + 1]).distance_to(point))
+	return best
 
 
 func _took_something() -> bool:
@@ -930,6 +948,9 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: the RV does not pass within 32 m of the road" % ("ok" if not _passable(1.9, 32.0) else "FAIL"))
 		await _face(trees.origin + Vector3.UP * 0.5, "05_trees", trees_from + trees.basis.x * 5.0 - trees.basis.z * 3.0)
 		var building := await _entrance(station.id)
+		print("DISPATCH_DEMO %s: the dead station looks as staged" % ("ok" if MegashelterPlan.FAMILIES[grounds.plan.family] == DemoProfile.LOOK and building.get_parent_node_3d() != null else "FAIL"))
+		var forecourt := grounds.world(grounds.door + Vector2(0, 36))
+		await _face(building.global_position + Vector3.UP * 16.0, "05b_station", _ground($WorldGenerator.field, forecourt, 0.0))
 		await manager.enter(player, building, station.id, building.get_meta("poi_seed"))
 		await _expect(func() -> bool: return manager.interior != null and manager.interior.station != null, "the station opens")
 		var room := manager.interior.station.room
@@ -1074,6 +1095,8 @@ func _drive() -> void:
 	for part: String in ["CraftingStation", "BatterySocket"]:
 		var device: Item = rv.get_node_or_null(part)
 		print("DISPATCH_DEMO part %s %s" % [part, "gone" if device == null else "health=%.0f lost=%s destroyed=%s parent=%s" % [device.current_health, device.support_lost, device.is_destroyed, device.get_parent().name]])
+	var waiting := get_tree().get_nodes_in_group("monsters").any(func(actor: Node) -> bool: return actor is BarrelMan and WorldEntities.same_world(actor, rv) and _off_route(actor.global_position) < ROUTE_WIDTH)
+	print("DISPATCH_DEMO %s: no Barrel Man stands on the road" % ("ok" if not waiting else "FAIL"))
 	print("DISPATCH_DEMO %s: the dead station is still the one on the list" % ("ok" if _listed() else "FAIL"))
 	print("DISPATCH_DEMO bed: '%s'" % (rv.get_node("CraftingStation").craft_rejection_reason("printed_player") if rv.has_node("CraftingStation") else "gone"))
 	print("DISPATCH_DEMO drive %.0f s, stopped %.0f m from the trees, %.0f m past, health=%.0f, engine=%s" % [elapsed - from, rv.global_position.distance_to(trees.origin), -trees.affine_inverse().basis.z.dot(rv.global_position - trees.origin), player.current_player_health, rv.energy.engine_running])
