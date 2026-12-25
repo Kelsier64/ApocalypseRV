@@ -12,6 +12,42 @@ uniform vec3 raw_color : source_color = vec3(0.21, 0.10, 0.085);
 uniform float layer_height = 0.011;
 uniform float layer_depth : hint_range(0.0, 0.01) = 0.0016;
 
+// The line the body lies along, see overprint_spine.gd. Ground point and headroom, then
+// the direction to the right on the ground with the room to the left and right.
+const int STATIONS = 13;
+const float SPACING = 0.5;
+const float FRONT = -3.0;
+uniform bool bent = false;
+uniform mat4 to_body = mat4(1.0);
+uniform vec4 spine[STATIONS];
+uniform vec4 flank[STATIONS];
+
+// Flesh keeps its shape until it nears the wall, then piles up against it.
+float press(float value, float limit) {
+	float loose = limit * 0.55;
+	return value < loose ? value : loose + (limit - loose) * tanh((value - loose) / (limit - loose));
+}
+
+void vertex() {
+	if (bent) {
+		vec3 body = (to_body * vec4(VERTEX, 1.0)).xyz;
+		vec3 facing = mat3(to_body) * NORMAL;
+		float place = (body.z - FRONT) / SPACING;
+		float held = clamp(place, 0.0, float(STATIONS) - 1.001);
+		int i = int(held);
+		vec4 line = mix(spine[i], spine[i + 1], fract(held));
+		vec4 side = mix(flank[i], flank[i + 1], fract(held));
+		side.xy = normalize(side.xy);
+		vec3 right = vec3(side.x, 0.0, side.y);
+		vec3 back = vec3(-side.y, 0.0, side.x);
+		float x = body.x < 0.0 ? -press(-body.x, side.z) : press(body.x, side.w);
+		vec3 world = line.xyz + right * x + vec3(0.0, press(body.y, line.w), 0.0) + back * (place - held) * SPACING;
+		mat3 to_local = transpose(mat3(MODEL_MATRIX));
+		VERTEX = to_local * (world - MODEL_MATRIX[3].xyz);
+		NORMAL = to_local * (right * facing.x + vec3(0.0, facing.y, 0.0) + back * facing.z);
+	}
+}
+
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }

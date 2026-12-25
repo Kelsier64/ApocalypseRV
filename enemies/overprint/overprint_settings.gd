@@ -1,0 +1,38 @@
+extends Resource
+class_name OverprintSettings
+## Chase tuning for the Overprint. Distances are metres, times are seconds.
+
+@export_group("Hearing")
+## Multiplies the radius of every indoor noise. It hunts by sound alone, so it hears further than a Raker.
+@export var hearing := 2.5
+## The same while it sleeps.
+@export var sleeping_hearing := 1.5
+## Distance added for each floor between it and the noise.
+@export var floor_muffle := 12.0
+@export_group("Movement")
+@export var top_speed := 9.5
+@export var acceleration := 5.0
+@export var braking := 12.0
+@export var creep_speed := 1.6
+@export var return_speed := 2.4
+## Radians per second.
+@export var turn_rate := 3.2
+## Share of its speed left while it faces away from where it wants to go.
+@export_range(0.0, 1.0) var turning_speed := 0.25
+@export_group("Doorways")
+## Time one doorway holds it, from the first hands through to the shoulders.
+@export var doorway_seconds := 2.0
+@export_group("Reactions")
+@export var wake_seconds := 1.8
+@export var react_seconds := 0.7
+@export var listen_seconds := 3.0
+@export var grope_seconds := 4.0
+## Places it feels out before it gives up and goes back to its bed.
+@export var searches := 3
+@export var search_radius := 7.0
+@export_group("Reach")
+@export var strike_range := 3.4
+@export var strike_reach := 0.9
+@export var doorway_reach := 0.6
+@export var grope_reach := 0.35
+@export var strike_wait := 1.2

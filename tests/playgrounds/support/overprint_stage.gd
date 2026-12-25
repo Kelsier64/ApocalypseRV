@@ -1,0 +1,121 @@
+extends Node
+## The Overprint scenario of the bunker playground: one hunter in a generated
+## bunker without other monsters, with its tuning on sliders.
+
+const SCENE := preload("res://enemies/overprint/overprint.tscn")
+const SCRAP := preload("res://props/scrap.tscn")
+const Placement := preload("res://world/instances/interior_content_placement.gd")
+const TUNING := {
+	"Top speed (m/s)": [&"top_speed", 4.0, 14.0, 0.5],
+	"Acceleration (m/s²)": [&"acceleration", 0.5, 8.0, 0.1],
+	"Doorway hold (s)": [&"doorway_seconds", 0.5, 6.0, 0.1],
+	"Hearing (x noise radius)": [&"hearing", 0.5, 5.0, 0.1],
+	"Listening pause (s)": [&"listen_seconds", 0.5, 8.0, 0.5],
+}
+
+var stage: Node3D
+var actor: Overprint
+var settings: OverprintSettings = preload("res://enemies/overprint/overprint_settings.tres").duplicate()
+
+func setup(playground: Node3D, controls: PlaygroundControls) -> void:
+	stage = playground
+	controls.section("Overprint")
+	controls.readout("State", _state)
+	controls.readout("Distance", _distance)
+	controls.buttons([
+		["Asleep nearby", spawn_near],
+		["Asleep on the deepest floor", spawn_in_bed],
+		["Visit it", visit],
+		["Make a noise here", _noise],
+		["Give scrap to throw", _give_scrap],
+	])
+	controls.section("Tuning")
+	for label: String in TUNING:
+		var row: Array = TUNING[label]
+		controls.slider(label, row[1], row[2], row[3], settings.get(row[0]), func(value: float): settings.set(row[0], value))
+	controls.note("Walking and running can be heard, crouching cannot. Any contact kills, and you revive nearby. Placing it again replaces the last one.")
+
+func begin() -> void:
+	_give_scrap()
+	if not spawn_near(): spawn_in_bed()
+
+func _add(pose: Transform3D) -> void:
+	if is_instance_valid(actor): actor.free()
+	actor = SCENE.instantiate()
+	actor.settings = settings
+	stage.inside.entities.add_child(actor)
+	actor.global_transform = pose
+	actor.reset_physics_interpolation()
+	actor.configure(stage.inside, stage.player)
+
+func spawn_in_bed() -> bool:
+	stage.player.close_settings()
+	var bed: Variant = Overprint.find_bed(stage.inside)
+	if bed == null: return false
+	_add(bed)
+	return true
+
+## In another room on this floor, a short walk away.
+func spawn_near() -> bool:
+	stage.player.close_settings()
+	var inside: PoiInterior = stage.inside
+	var from: Vector3 = stage.player.global_position
+	var map := inside.navigation.get_navigation_map()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(inside.layout.seed)
+	var placement := Placement.new(inside, rng)
+	var rooms: Array[Dictionary] = []
+	for index in inside.rooms.size():
+		if inside.room_contains(index, from) or inside.floor_at(inside.rooms[index].global_position) != inside.floor_at(from): continue
+		var route := NavigationServer3D.map_get_path(map, from, inside.navigation_anchor(index), true)
+		var length := 0.0
+		for i in range(1, route.size()): length += route[i - 1].distance_to(route[i])
+		if length > 14.0: rooms.append({"index": index, "length": length})
+	rooms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.length < b.length)
+	for bounds: AABB in [Overprint.BED, Overprint.TIGHT_BED]:
+		for room in rooms:
+			var pose: Variant = placement.floor_pose(room.index, bounds, Vector3.ZERO, true)
+			if pose == null: continue
+			_add(pose)
+			return true
+	return false
+
+func visit() -> bool:
+	if not is_instance_valid(actor): return false
+	var player: CharacterBody3D = stage.player
+	player.close_settings()
+	var map: RID = stage.inside.navigation.get_navigation_map()
+	var ahead := -actor.global_basis.z
+	for turn: float in [0.0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0, PI]:
+		var wish := actor.global_position + ahead.rotated(Vector3.UP, turn) * 5.0
+		var spot := NavigationServer3D.map_get_closest_point(map, wish)
+		if spot.distance_to(actor.global_position) < 3.8: continue
+		var ray := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 1.5, actor.global_position + Vector3.UP * 1.5, 1, [player.get_rid()])
+		if not player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(): continue
+		player.complete_world_transition(Transform3D(Basis.IDENTITY, spot + Vector3.UP * 0.08))
+		player.look_at(Vector3(actor.global_position.x, player.global_position.y, actor.global_position.z))
+		return true
+	return false
+
+func _noise() -> void:
+	stage.player.close_settings()
+	stage.inside.noise.emit_noise(stage.player.global_position, stage.inside.noise.rules.gunshot_loudness)
+
+func _give_scrap() -> void:
+	stage.player.close_settings()
+	for _i in 3:
+		var scrap := SCRAP.instantiate() as Item
+		stage.inside.entities.add_child(scrap)
+		scrap.global_position = stage.player.global_position + Vector3.UP
+		scrap.pickup(stage.player)
+
+func _state() -> String:
+	if not is_instance_valid(actor): return "None in this bunker"
+	var name_now := str(Overprint.Phase.find_key(actor.phase)).capitalize()
+	return "%s%s, %.1f m/s" % [name_now, ", in a doorway" if actor.squeezing() else "", actor.speed]
+
+func _distance() -> String:
+	if not is_instance_valid(actor): return ""
+	var inside: PoiInterior = stage.inside
+	var floors: int = inside.floor_at(actor.global_position) - inside.floor_at(stage.player.global_position)
+	return "%.0f m%s" % [actor.global_position.distance_to(stage.player.global_position), "" if floors == 0 else ", %d floor away" % absi(floors)]

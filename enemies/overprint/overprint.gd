@@ -1,0 +1,366 @@
+extends CharacterBody3D
+class_name Overprint
+## The bunker's hunter: a mass of printed dispatchers that is blind and follows
+## sound. It gathers speed on a straight, jams in every doorway, and kills whatever
+## it touches. The collider stays narrower than a door; the spine carries the body.
+
+const SCENE_PATH := "res://enemies/overprint/overprint.tscn"
+const PathFollow := preload("res://enemies/raker_path_follow.gd")
+const Placement := preload("res://world/instances/interior_content_placement.gd")
+const REPATH_INTERVAL := 0.25
+## Distance from the actor to the leading hands at rest.
+const FRONT := 1.2
+## How far past a doorway the actor gets before the shoulders are through.
+const SHOULDERS := 1.2
+## A doorway only holds the mass when it comes out of somewhere wider.
+const DOORWAY_MARGIN := 0.8
+const CHARGE_SPEED := 3.0
+const ARRIVED := 0.8
+const STUCK_SECONDS := 1.0
+const SINK_SECONDS := 3.0
+const FED_SECONDS := 2.5
+## Bed clearance around the actor, which sits near the front of the mass.
+const BED := AABB(Vector3(-1.5, 0.3, -1.4), Vector3(3.0, 1.9, 5.2))
+const TIGHT_BED := AABB(Vector3(-0.9, 0.3, -0.9), Vector3(1.8, 1.7, 3.4))
+
+enum Phase { ASLEEP, ROUSED, HUNTING, STRIKING, LISTENING, GROPING, CREEPING, RETURNING, DROWNED }
+
+signal phase_changed(phase: Phase)
+signal doorway_entered
+
+@export var settings: OverprintSettings = preload("res://enemies/overprint/overprint_settings.tres")
+
+@onready var visual: OverprintVisual = $Visual
+@onready var _body: CollisionShape3D = $CollisionShape3D
+var phase := Phase.ASLEEP
+var speed := 0.0
+## Doorways the mass has jammed in since it was placed.
+var doorways_passed := 0
+var spine := OverprintSpine.new()
+var _interior: PoiInterior
+var _player: CharacterBody3D
+var _home := Vector3.ZERO
+var _heading := Vector3.FORWARD
+var _target := Vector3.ZERO
+var _target_point := Vector3.ZERO # Where the noise really was, before the navmesh.
+var _heard_ago := INF
+var _clock := 0.0
+var _rouse_time := 0.0
+var _searched := 0
+var _strike_wait := 0.0
+var _stuck := 0.0
+## After a kill it goes back to bed and hears nothing until it lies down.
+var _fed := false
+var _path := PackedVector3Array()
+var _path_index := 0
+var _repath := 0.0
+var _follow := PathFollow.new()
+var _doors: Array[Dictionary] = []
+var _door := {}
+var _door_way := Vector3.ZERO
+var _rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	spine.set_probe(collision_mask, [get_rid()])
+	visual.follow(spine)
+	visual.play(&"sleep", 0.0, 0.0)
+	var audio := preload("res://enemies/overprint/overprint_audio.gd").new()
+	audio.name = "Audio"
+	add_child(audio)
+
+## Call once it stands in the interior. It falls asleep where it is.
+func configure(interior: PoiInterior, player: CharacterBody3D) -> void:
+	_interior = interior
+	_player = player
+	_home = global_position
+	_heading = (-global_basis.z).slide(Vector3.UP).normalized()
+	_rng.seed = ("overprint:%d" % int(interior.layout.seed)).hash()
+	visual.configure(int(interior.layout.seed))
+	_read_doorways()
+	spine.reset(get_world_3d().direct_space_state, global_position, _heading)
+	if not interior.noise.heard.is_connected(_hear):
+		interior.noise.heard.connect(_hear)
+		interior.noise.stepped.connect(_hear)
+
+## A bed on the deepest floor, in a room chosen by the layout seed. Null when no
+## room there has the space.
+static func find_bed(interior: PoiInterior) -> Variant:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("overprint:bed:%d" % int(interior.layout.seed)).hash()
+	var deepest := InteriorLayout.floor_count(interior.layout) - 1
+	var rooms: Array[int] = []
+	for index in range(1, interior.rooms.size()):
+		if interior.floor_at(interior.rooms[index].global_position) == deepest and interior.flood_in(index) == null: rooms.append(index)
+	for i in range(rooms.size() - 1, 0, -1):
+		var other := rng.randi_range(0, i)
+		var swapped := rooms[i]
+		rooms[i] = rooms[other]
+		rooms[other] = swapped
+	var placement := Placement.new(interior, rng)
+	for bounds: AABB in [BED, TIGHT_BED]:
+		for index in rooms:
+			var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, true)
+			if pose != null: return pose
+	return null
+
+func squeezing() -> bool:
+	return not _door.is_empty()
+
+## The place it is heading for or listening at.
+func target() -> Vector3:
+	return _target
+
+func _read_doorways() -> void:
+	_doors.clear()
+	for link: Dictionary in _interior.layout.links:
+		var a := _interior.rooms[link.a]
+		var b := _interior.rooms[link.b]
+		var socket := a.get_socket(StringName(link.sa))
+		if socket == null: continue
+		var pose := a.global_transform * a.socket_transform(socket)
+		_doors.append({"at": pose.origin, "way": -pose.basis.z.normalized(), "across": pose.basis.x.normalized(),
+			"half": socket.opening.x * 0.5, "width_a": _width_across(a, pose.basis.x), "width_b": _width_across(b, pose.basis.x)})
+
+func _width_across(room: PoiRoom, across: Vector3) -> float:
+	var local := (room.global_basis.inverse() * across).abs()
+	return room.footprint.x * local.x + room.footprint.y * local.z
+
+func _hear(at: Vector3, loudness: float) -> void:
+	if phase == Phase.DROWNED or _fed or not is_instance_valid(_interior): return
+	var floors := absi(_interior.floor_at(at) - _interior.floor_at(global_position))
+	var distance := (at - global_position).slide(Vector3.UP).length() + floors * settings.floor_muffle
+	if distance > loudness * (settings.sleeping_hearing if phase == Phase.ASLEEP else settings.hearing): return
+	var map := get_world_3d().navigation_map
+	if NavigationServer3D.map_get_iteration_id(map) == 0: return
+	_target_point = at
+	_target = NavigationServer3D.map_get_closest_point(map, at)
+	_heard_ago = 0.0
+	_searched = 0
+	_repath = 0.0
+	match phase:
+		Phase.ASLEEP: _rouse(settings.wake_seconds)
+		Phase.LISTENING, Phase.GROPING: _rouse(settings.react_seconds)
+		Phase.CREEPING, Phase.RETURNING: _enter(Phase.HUNTING)
+
+func _rouse(seconds: float) -> void:
+	_rouse_time = seconds
+	_enter(Phase.ROUSED)
+
+func _enter(next: Phase) -> void:
+	phase = next
+	_clock = 0.0
+	_stuck = 0.0
+	_repath = 0.0
+	_path.clear()
+	phase_changed.emit(next)
+
+func _physics_process(delta: float) -> void:
+	if phase == Phase.DROWNED:
+		_sink(delta)
+		return
+	if not is_instance_valid(_interior) or not WorldEntities.same_world(self, _player): return
+	var dead: bool = _player.is_player_dead
+	if not dead and not PlayerSurvival.simulation_active(_player): return
+	_clock += delta
+	_heard_ago += delta
+	_strike_wait = maxf(0.0, _strike_wait - delta)
+	match phase:
+		Phase.ASLEEP: _rest(delta)
+		Phase.ROUSED:
+			_rest(delta)
+			_turn(_route(_target, delta), delta)
+			if _clock >= _rouse_time: _enter(Phase.HUNTING)
+		Phase.HUNTING: _hunt(delta)
+		Phase.STRIKING: _strike(delta)
+		Phase.LISTENING:
+			_rest(delta)
+			if _clock >= settings.listen_seconds: _enter(Phase.GROPING)
+		Phase.GROPING:
+			_rest(delta)
+			if _clock >= settings.grope_seconds: _search_on()
+		Phase.CREEPING:
+			if _travel(_target, settings.creep_speed, delta): _enter(Phase.LISTENING)
+		Phase.RETURNING:
+			if _travel(_home, settings.return_speed, delta):
+				_fed = false
+				_enter(Phase.ASLEEP)
+	if phase != Phase.ASLEEP or _clock < 2.0: spine.advance(get_world_3d().direct_space_state, global_position, _heading, delta)
+	look_at(global_position + _heading)
+	_pose()
+	if not dead and not _fed: _touch()
+
+func _hunt(delta: float) -> void:
+	var gap := (_target_point - global_position).slide(Vector3.UP)
+	if _strike_wait <= 0.0 and not squeezing() and _heard_ago < 0.6 and gap.length() < settings.strike_range \
+			and absf(_target_point.y - global_position.y) < 1.5 and gap.normalized().dot(_heading) > 0.8:
+		_enter(Phase.STRIKING)
+		return
+	if _travel(_target, settings.top_speed, delta): _enter(Phase.LISTENING)
+
+func _strike(delta: float) -> void:
+	speed = move_toward(speed, 0.0, settings.braking * 0.6 * delta)
+	_move(_heading, delta)
+	if _fed:
+		if _clock >= FED_SECONDS: _enter(Phase.RETURNING)
+	elif _clock >= visual.clip_length(&"strike"):
+		_strike_wait = settings.strike_wait
+		_enter(Phase.HUNTING if _heard_ago < _clock else Phase.LISTENING)
+
+func _search_on() -> void:
+	_searched += 1
+	if _searched > settings.searches:
+		_enter(Phase.RETURNING)
+		return
+	var map := get_world_3d().navigation_map
+	_target = global_position
+	for _attempt in 12:
+		var wish := global_position + Vector3.FORWARD.rotated(Vector3.UP, _rng.randf() * TAU) * _rng.randf_range(0.4, 1.0) * settings.search_radius
+		var point := NavigationServer3D.map_get_closest_point(map, wish)
+		if absf(point.y - global_position.y) > 0.6 or point.distance_to(global_position) < 2.5: continue
+		var route := NavigationServer3D.map_get_path(map, global_position, point, true)
+		if route.is_empty() or route[-1].distance_to(point) > 0.5 or _length(route) > settings.search_radius * 1.6: continue
+		_target = point
+		break
+	_enter(Phase.CREEPING)
+
+func _length(route: PackedVector3Array) -> float:
+	var total := 0.0
+	for i in range(1, route.size()): total += route[i - 1].distance_to(route[i])
+	return total
+
+## Moves along the route. True once it has arrived or can get no further.
+func _travel(goal: Vector3, top: float, delta: float) -> bool:
+	var toward := _route(goal, delta)
+	var rush := phase == Phase.HUNTING and _over_water(goal)
+	if rush: toward = (goal - global_position).slide(Vector3.UP).normalized()
+	var remaining := (goal - global_position).slide(Vector3.UP).length() if rush or _path.is_empty() else _remaining()
+	if remaining < ARRIVED or toward.is_zero_approx(): return true
+	_turn(toward, delta)
+	_doorway(toward)
+	if not rush: top = minf(top, sqrt(2.0 * settings.braking * maxf(0.0, remaining - ARRIVED)) + 0.6)
+	if squeezing(): top = minf(top, (FRONT + SHOULDERS) / settings.doorway_seconds)
+	else: top *= lerpf(settings.turning_speed, 1.0, maxf(0.0, _heading.dot(toward)))
+	speed = move_toward(speed, top, (settings.acceleration if speed < top else settings.braking * (4.0 if squeezing() else 1.0)) * delta)
+	var before := global_position
+	_move(toward, delta)
+	var gained := (global_position - before).slide(Vector3.UP).length()
+	_stuck = _stuck + delta if gained < speed * delta * 0.2 else 0.0
+	if _stuck > STUCK_SECONDS:
+		_stuck = 0.0
+		_door = {}
+		return true
+	return false
+
+func _move(toward: Vector3, delta: float) -> void:
+	velocity.x = toward.x * speed
+	velocity.z = toward.z * speed
+	velocity.y = -0.5 if is_on_floor() else maxf(-24.0, velocity.y - 18.0 * delta)
+	move_and_slide()
+	for i in get_slide_collision_count():
+		var body := get_slide_collision(i).get_collider() as RigidBody3D
+		if body == null: continue
+		# Loose things never stop the mass. They are thrown clear once and then ignored.
+		body.apply_central_impulse((toward + Vector3.UP * 0.3) * body.mass * maxf(1.5, speed * 0.6))
+		add_collision_exception_with(body)
+
+func _rest(delta: float) -> void:
+	speed = move_toward(speed, 0.0, settings.braking * delta)
+	_move(_heading, delta)
+
+func _turn(toward: Vector3, delta: float) -> void:
+	if toward.is_zero_approx(): return
+	var angle := _heading.signed_angle_to(toward, Vector3.UP)
+	var step := settings.turn_rate * delta
+	_heading = _heading.rotated(Vector3.UP, clampf(angle, -step, step)).normalized()
+
+func _route(goal: Vector3, delta: float) -> Vector3:
+	var map := get_world_3d().navigation_map
+	_repath -= delta
+	if _repath <= 0.0:
+		_repath = REPATH_INTERVAL
+		_path = NavigationServer3D.map_get_path(map, global_position, goal, true)
+		_path_index = 0
+	while _path_index < _path.size() and (_path[_path_index] - global_position).slide(Vector3.UP).length() < 0.4: _path_index += 1
+	if _path_index >= _path.size(): return Vector3.ZERO
+	var origin := NavigationServer3D.map_get_closest_point(map, global_position)
+	var steered := _follow.direction(map, _path, _path_index, origin, speed)
+	return steered if not steered.is_zero_approx() else (_path[_path_index] - global_position).slide(Vector3.UP).normalized()
+
+func _remaining() -> float:
+	if _path_index >= _path.size(): return 0.0
+	var total := global_position.distance_to(_path[_path_index])
+	for i in range(_path_index + 1, _path.size()): total += _path[i - 1].distance_to(_path[i])
+	return total
+
+## Blind, it runs straight at a noise across deep water instead of around it.
+func _over_water(goal: Vector3) -> bool:
+	var flood := _interior.flood_at(global_position)
+	if flood == null or not flood.pit.has_area() or not flood.contains(flood.to_local(goal)): return false
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.7, goal + Vector3.UP * 0.7, collision_mask, [get_rid(), _player.get_rid()])
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+func _doorway(toward: Vector3) -> void:
+	if squeezing():
+		var progress: float = (global_position - _door.at).dot(_door_way)
+		if progress > SHOULDERS or progress < -FRONT - 1.5 or toward.dot(_door_way) < -0.3: _door = {}
+		return
+	for door in _doors:
+		var offset: Vector3 = global_position - door.at
+		if absf(offset.y) > 1.0: continue
+		var way: Vector3 = door.way if toward.dot(door.way) > 0.0 else -door.way
+		var progress: float = offset.dot(way)
+		if progress < -FRONT or progress > 0.0 or toward.dot(way) < 0.5: continue
+		var crossing := offset + toward * (-progress / toward.dot(way))
+		if absf(crossing.dot(door.across)) > door.half: continue
+		var leaving: float = door.width_a if way.dot(door.way) > 0.0 else door.width_b
+		if leaving < door.half * 2.0 + DOORWAY_MARGIN: continue
+		_door = door
+		_door_way = way
+		doorways_passed += 1
+		doorway_entered.emit()
+		return
+
+func _pose() -> void:
+	match phase:
+		Phase.ASLEEP: visual.play(&"sleep", 0.0, 1.2)
+		Phase.ROUSED, Phase.LISTENING: visual.play(&"listen")
+		Phase.GROPING: visual.play(&"feel", 0.0, 0.5)
+		Phase.STRIKING: visual.play(&"strike", 0.0, 0.08)
+		_:
+			if squeezing(): visual.play(&"squeeze", maxf(speed, 0.4))
+			else: visual.play(&"charge" if speed > CHARGE_SPEED else &"crawl", maxf(speed, 0.4), 0.4)
+
+func _reach() -> float:
+	if squeezing(): return settings.doorway_reach
+	if phase == Phase.STRIKING:
+		var share := _clock / visual.clip_length(&"strike")
+		return settings.strike_reach if share > 0.2 and share < 0.75 else 0.0
+	return settings.grope_reach if phase == Phase.GROPING else 0.0
+
+func _touch() -> void:
+	var feet: Vector3 = _player.feet_position()
+	var shape := _player.body_collision_shape.shape as CapsuleShape3D
+	var from := spine.covering(feet, shape.radius, _reach())
+	if not from.is_finite(): return
+	# The walls it presses against still protect whoever is behind them.
+	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.9, feet + Vector3.UP * 0.6, collision_mask, [get_rid(), _player.get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty() and not hit.collider is RigidBody3D: return
+	_fed = true
+	_enter(Phase.STRIKING)
+	_player.kill()
+
+## Called by the flooded room when it goes into the deep water.
+func drown() -> void:
+	if phase == Phase.DROWNED: return
+	_enter(Phase.DROWNED)
+	_body.set_deferred("disabled", true)
+	velocity = Vector3.ZERO
+	speed = 0.0
+
+func _sink(delta: float) -> void:
+	_clock += delta
+	global_position.y -= delta * 1.6
+	spine.drop(delta * 1.6)
+	visual.play(&"feel")
+	if _clock >= SINK_SECONDS: queue_free()

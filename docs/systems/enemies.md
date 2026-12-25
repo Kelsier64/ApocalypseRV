@@ -1,6 +1,6 @@
 # Enemies and Encounters
 
-Encounters with Raker, Barrel Man, Slender Speaker, White apparition, Black apparition, and Reverse Crawler, as well as climbing, target selection, and route pressure. The code is in [enemies/](../../enemies/); route pressure judgment is in [world/deviation_pressure.gd](../../world/deviation_pressure.gd).
+Encounters with Raker, Barrel Man, Slender Speaker, White apparition, Black apparition, Reverse Crawler, and the Overprint, as well as climbing, target selection, and route pressure. The code is in [enemies/](../../enemies/); route pressure judgment is in [world/deviation_pressure.gd](../../world/deviation_pressure.gd).
 
 ## Features
 
@@ -12,6 +12,8 @@ Encounters with Raker, Barrel Man, Slender Speaker, White apparition, Black appa
 | Slender Speaker | Official. Foggy Forest Generation, Visual Search / Memory / Tracking, Car Pursuit and Circumvention, Piece-by-Piece Shell Removal, Reaching Across Car Cabin, Grab and Lift / Execution, Colliding Trees. Currently Invincible | [giant](../../enemies/slender_speaker/slender_speaker.gd), [encounter](../../enemies/slender_speaker/slender_speaker_encounter.gd), [playground](../../tests/playgrounds/slender_speaker_playground.tscn) |
 | Monster Sounds | Official. White apparition, Black apparition, Raker, and Barrel Man's Characteristic Sounds and Slender Speaker Footsteps, Determine When to Reveal Position | [footfalls](../../enemies/monster_footfalls.gd), [monster audio playground](../../tests/playgrounds/monster_audio_playground.tscn) |
 | Reverse Crawler | Crawl horizontally on the back in front of pedestrians on roads or in the wild at night with a flashlight or fog in the day, using the Raker's appearance and sound effects. Getting too close will trigger immediate pursuit, and contact results in death | [Encounter Controller](../../world/crawler_encounter.gd), [Pursuit](../../enemies/crawler.gd), [Playground](../../tests/playgrounds/crawler_encounter_playground.tscn) |
+
+The Overprint is not spawned in the game yet. It runs only in its playground scenario. See [its rules](#overprint).
 
 General monsters will detour around fixed objects. Equipment supports that are destroyed will fall. Giants have a separate damage rule for direct equipment smashing, and the rule that 'general monsters do not actively damage items' cannot be applied to all attacks. Details are in [Monster](../../enemies/monster.gd) and [Giant Smashing](../../enemies/slender_speaker/slender_speaker_parked_attack.gd).
 
@@ -67,6 +69,25 @@ Monsters automatically track the neck, compensating for crouching or attack anim
 
 When Raker is hit by a vehicle, it has a short impact sound, particles, and knockback. If the relative normal approach speed is at least 9 m/s (approximately 32 km/h, adjustable), it switches to a ragdoll roll, and lighter impacts cause staggering for about 0.55 seconds. Survivors who fall down for at least 2.5 seconds, stabilize, and have space around them to stand, will rise in 0.8 seconds, and continue to fall if the space is blocked by the vehicle or low roof. All deaths use ragdoll physics, and the corpses become collectible items, with drop items still only generated once. Climbing and roof support continue to use original collision detection and are not considered as vehicle collisions. Outdoor survivors' fallen poses are saved with check points or locations, and dead corpses are saved separately through the Item process.
 
+### Overprint
+
+The bunker's blind hunter, 3.6 m wide and 5 m long. [Design and remaining work](../plans/overprint.md). Tuning is in [overprint_settings](../../enemies/overprint/overprint_settings.gd).
+
+| Phase | Behavior | Leaves when |
+|---|---|---|
+| Asleep | Lies in a bed on the deepest floor, chosen by the layout seed. Hears less | A noise reaches it |
+| Roused | Turns towards the noise for a moment | Its reaction time ends |
+| Hunting | Follows the route to the latest noise and gathers speed on straights, up to more than a sprinting player | It arrives, gets stuck, or lunges |
+| Striking | Lunges at a fresh noise right in front of it | The clip ends |
+| Listening, groping | Stops dead in silence, then feels out the floor around it | It hears something, or time runs out |
+| Creeping | Crawls to a random spot nearby and listens again | It has searched its set number of places |
+| Returning | Goes back to its bed | It lies down, or hears something |
+
+- **Hearing.** It multiplies the radius of every indoor noise by its own hearing, and each floor in between adds distance. It hears upright walking at close range. Crouching is silent. The latest noise always wins, so any noise can lure it. Light and sight mean nothing to it.
+- **Doorways.** A doorway that leads out of a wider space holds it for `doorway_seconds`, and its speed starts over behind it. Corridor joints as wide as the corridor do not.
+- **Contact.** Touching the body kills, asleep or awake. So do the hands reaching ahead of it in a doorway, a lunge or while groping. Walls still protect the player. After a kill it returns to its bed and neither hears nor kills until it sleeps.
+- **Deep water.** It runs straight at a noise in the same flooded room when nothing solid stands between, so a noise across the pit drowns it. Nothing else can kill it.
+
 ### Slender Speaker
 
 A 15 m tall three-speaker giant rolls once per 1500 m × 1500 m world cell (`SlenderSpeakerSpawns.SEGMENT_LENGTH`), with a 25% chance (`CHANCE`). A successful roll picks one tile inside the cell and tries 24 points there: each must lie outside `SAFE_RADIUS` (1500 m) of the origin, off water and sites, at least 40 m from a road edge, on a slope under 35° and among at least three standing trees within 30 m. At least half of the biome blend must enable `speaker_habitat`, both at the planned point and after navigation projection. The native biomes, sand deadwood, burnt forest, abandoned plantation, dense conifers and open birch grove allow encounters. Bare trunks count. Dust alone cannot trigger a spawn. The giant spawns at a candidate 350–750 m from the player horizontally, with a maximum of one per world. A rolled cell never rolls again; `generated_giant_segments` in the checkpoint keeps the visited cells. In foggy weather, candidates with suitable distance will be preloaded one terrain block ahead, and the normal monsters and resources in that area will be enabled only when entering the normal streaming range.
@@ -108,6 +129,7 @@ Each monster's sound determines when it reveals its position. Single sound uses 
 | White apparition | Not revealed | A faint breath when appearing. While present, it emits a low whisper audible beyond 55 m, the closer the louder and the narrower the sound image for better localization. Fades out 0.4 seconds after disappearance. Unseen White apparition leaves after 6–10 seconds, and the whisper stops simultaneously. |
 | Black apparition | Not revealed, after withdrawal | Only audible within 5 m of breathing during standby. During frenzy, it screams once, and every step during running has localized footstep sound. |
 | Raker | Death and ragdoll state | Footsteps align with footfalls in the gait animation. While wandering, it growls softly or clicks every 5–10 seconds, and every 2.5–5 seconds in pursuit. It growls once when it notices a player on foot. This is audible within about 30 m and pauses during attacks and bites. A windup sound precedes sweeps, door breaks, and foot attacks. A short snarl plays when it reaches to bite. |
+| Overprint | Asleep, and while it listens | A low growl when it hears something from rest. Hands slap the floor faster the faster it moves, a doorway takes the whole weight with a crack, and it growls as it lunges. |
 | Barrel Man | In disguise, when retracting legs | Metal impact once when standing up from camouflage. Leg retraction and standing up again does not replay. During pursuit, each step of the barrel produces a knock and liquid shaking. During self-destruct countdown, the vocal pitch rises from 0.85 to 1.6 |
 | Slender Speaker | Only melody from afar | Footstep sound from walking and running is audible within about 80 m. |
 
@@ -150,6 +172,12 @@ Encounter RNG streams derive from the world seed and stable keys for each encoun
 ### White apparition and Sanity
 
 2026-11-09 Sanity and White apparition. The player's `PlayerSurvival` gains `san`, which decreases from 100 to 0 over 1200 seconds of survival simulation time. Checkpoint and printed body v2 share this field, and existing saved files with omitted data load 100 by default. White apparition spawns based on the world clock's 06:00–18:00 as daytime, accumulating effective outdoor physics time, and retains the countdown when entering indoors. After a daytime spawn, the White apparition samples the ground at a distance of 35–55 meters from the camera, checking for a sphere that covers the dynamic silhouette to ensure the spawn point is completely outside the camera's view frustum. The encounter ends when the silhouette completely leaves the screen after sunset. After appearing, the White apparition chases the player along the ground, moving at 5.5 m/s when directly facing, and 3 m/s otherwise. The pursuit uses grounded sampling and capsule sweeping, and upon contact with the player, it enters the existing death process. Sitting posture is determined by the actual torso, and the vehicle shell and equipment can block contact. After the first pass through the central area of the walking/driving perspective with a stop and head/upper body occlusion check, the SAN is deducted based on the direct line-of-sight distance. When the entire silhouette leaves the screen, it searches for different ground points around the player's position, confirming the landing area is clear, the line of sight is unobstructed, and the entire silhouette is outside the view frustum, then teleports. Each time the player directly faces it, it can trigger again. Continuous occlusion and invisibility have independent timers, and when they reach 3 seconds and 30 seconds respectively, the White apparition hides and resets the appearance waiting time. The White apparition's material is based on the 3D rendered pixel width covered on the model depth, moderately widening the silhouette at a distance while maintaining existing depth occlusion. The encounter only exists in the current outdoor world. See [White apparition Guide](enemies.md#white-apparition).
+
+### Overprint implementation
+
+- [Overprint](../../enemies/overprint/overprint.gd) moves a collider narrower than the navigation agent, so furniture and stairs cannot jam it. Call `configure(interior, player)` once it stands in the interior; `Overprint.find_bed(interior)` gives the seeded bed. Loose rigid bodies are thrown clear on contact and ignored afterwards.
+- [OverprintSpine](../../enemies/overprint/overprint_spine.gd) is the line the body lies along. The rear is towed behind the actor, and each station measures the walls, floor and ceiling around it every physics step. The [shader](../../enemies/overprint/overprint.gdshader) bends the model onto this line and presses it into the measured room. Contact uses the same line, so what kills matches what is drawn. `STATIONS`, `SPACING` and `FRONT` in the shader must match the spine's constants.
+- Checkpoints accept the scene but do not store the actor.
 
 ### Slender Speaker Behavior Implementation
 

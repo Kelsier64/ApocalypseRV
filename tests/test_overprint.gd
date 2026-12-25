@@ -1,0 +1,210 @@
+extends SceneTree
+## The Overprint in the generated bunker its playground scenario builds.
+
+const PLAYGROUND := preload("res://tests/playgrounds/bunker_playground.tscn")
+const WAIT := preload("res://tests/support/test_wait.gd")
+const Phase := Overprint.Phase
+
+var failures: Array[String] = []
+var stage: Node3D
+var hunt: Node
+var bunker: PoiInterior
+var player: CharacterBody3D
+var buttons := {}
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	Engine.set_meta(PlaygroundControls.SCENARIO_META, "Overprint")
+	stage = PLAYGROUND.instantiate()
+	root.add_child(stage)
+	var ready := await WAIT.until(self, func() -> bool: return stage.get("overprint_stage") != null and is_instance_valid(stage.overprint_stage.actor), 30000)
+	_check(ready, "The Overprint playground places its monster")
+	if ready:
+		hunt = stage.overprint_stage
+		bunker = stage.inside
+		player = stage.player
+		for hazard in bunker.hazards: hazard.set_physics_process(false)
+		var panel := VBoxContainer.new()
+		stage.add_child(panel)
+		(stage.get_node("PlaygroundControls") as PlaygroundControls).build(panel)
+		for button: Button in panel.find_children("*", "Button", true, false): buttons[button.text] = button
+		await _check_bed_and_hearing()
+		await _check_chase()
+		await _check_touch()
+		await _check_drowning()
+		await _check_player_steps()
+	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
+	stage.queue_free()
+	await process_frame
+	if failures.is_empty(): print("PASS: Overprint bed, hearing, chase, doorway hold, search, contact, drowning and player steps")
+	quit(int(not failures.is_empty()))
+
+func _check_bed_and_hearing() -> void:
+	var bed: Variant = Overprint.find_bed(bunker)
+	_check(bed != null and bed == Overprint.find_bed(bunker), "One layout always gives the same bed")
+	if bed == null: return
+	_check(bunker.floor_at(bed.origin) == InteriorLayout.floor_count(bunker.layout) - 1, "It sleeps on the deepest floor")
+	_press("Asleep on the deepest floor")
+	var actor: Overprint = hunt.actor
+	var start := actor.global_position
+	await _ticks(30)
+	_check(actor.phase == Phase.ASLEEP and actor.global_position.distance_to(start) < 0.05, "It stays asleep in a silent bunker")
+	var rules := bunker.noise.rules
+	var reach := rules.walking_loudness * actor.settings.sleeping_hearing
+	bunker.noise.emit_step(start + Vector3(reach * 1.2, 0, 0), rules.walking_loudness)
+	_check(actor.phase == Phase.ASLEEP, "Footsteps out of earshot do not wake it")
+	bunker.noise.emit_step(start + Vector3(reach * 0.8, 0, 0), rules.walking_loudness)
+	_check(actor.phase == Phase.ROUSED, "Footsteps close to its bed wake it")
+
+func _check_chase() -> void:
+	_press("Asleep on the deepest floor")
+	var actor: Overprint = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	actor.settings.searches = 0
+	var bed := actor.global_position
+	var goal := _far_room(bed)
+	bunker.noise.emit_noise(goal, 1000.0)
+	_check(actor.phase == Phase.ROUSED, "A loud noise across the floor wakes it")
+	var fastest := 0.0
+	var held := 0
+	var widest := 0.0
+	var reached := false
+	for _tick in Engine.physics_ticks_per_second * 60:
+		await physics_frame
+		fastest = maxf(fastest, actor.speed)
+		if actor.squeezing():
+			held += 1
+			# The frame it stands in leaves it no more than the opening.
+			var sides := actor.spine.room[OverprintSpine.LEAD]
+			if (actor.global_position - actor._door.at).slide(Vector3.UP).length() < 0.2: widest = maxf(widest, sides.x + sides.y)
+		if actor.phase == Phase.LISTENING:
+			reached = true
+			break
+	_check(reached and actor.global_position.distance_to(goal) < 1.5, "It runs to the noise through the bunker (%.1f m away)" % actor.global_position.distance_to(goal))
+	_check(fastest > player.SPRINT_SPEED, "On a straight it is faster than a sprinting player (%.1f m/s)" % fastest)
+	_check(actor.doorways_passed > 0, "The route crosses doorways")
+	if actor.doorways_passed > 0:
+		var each := float(held) / Engine.physics_ticks_per_second / actor.doorways_passed
+		_check(each > actor.settings.doorway_seconds * 0.7 and each < actor.settings.doorway_seconds * 1.6, "Each doorway holds it for about its set time (%.1f s)" % each)
+		_check(widest > 0.0 and widest < OverprintSpine.HALF_WIDTH * 2.0, "The body is pressed into the opening (%.1f m)" % widest)
+	var still := actor.global_position
+	await _ticks(20)
+	_check(actor.global_position.distance_to(still) < 0.6 and actor.speed < 0.1, "It stops dead to listen")
+	actor.settings.listen_seconds = 0.1
+	actor.settings.grope_seconds = 0.1
+	actor.settings.return_speed = actor.settings.top_speed
+	var home := await WAIT.until(self, func() -> bool: return actor.phase == Phase.ASLEEP, 60000, true)
+	_check(home and actor.global_position.distance_to(bed) < 1.5, "Hearing nothing more, it goes back to its bed")
+
+func _check_touch() -> void:
+	_press("Asleep on the deepest floor")
+	var actor: Overprint = hunt.actor
+	await _ticks(3)
+	player.set_physics_process(false)
+	var line := actor.spine
+	var beside := line.points[6] + line.rights[6] * (OverprintSpine.TOUCH_WIDTH + 1.2)
+	player.global_position += beside - player.feet_position()
+	await _ticks(3)
+	_check(not player.is_player_dead, "Standing clear of the body is safe")
+	var wall := _wall(line.points[6] + line.rights[6] * 0.9 + Vector3.UP, line.rights[6])
+	await _ticks(2)
+	player.global_position += line.points[6] + line.rights[6] * 1.3 - player.feet_position()
+	await _ticks(3)
+	_check(not player.is_player_dead, "A wall in between protects the player")
+	wall.free()
+	await _ticks(3)
+	_check(player.is_player_dead, "Touching any part of the body kills")
+	_check(actor.phase == Phase.STRIKING, "It takes whoever touches it")
+	bunker.noise.emit_noise(actor.global_position, 1000.0)
+	_check(actor.phase == Phase.STRIKING, "Fed, it no longer listens")
+	var slept := await WAIT.until(self, func() -> bool: return actor.phase == Phase.ASLEEP, 30000, true)
+	_check(slept, "After a kill it goes back to sleep")
+	player.set_physics_process(true)
+
+func _check_player_steps() -> void:
+	var steps: Array[float] = []
+	bunker.noise.stepped.connect(func(_at: Vector3, loudness: float): steps.append(loudness))
+	player.complete_world_transition(bunker.spawn_transform())
+	await WAIT.until(self, player.is_on_floor, 2000, true)
+	Input.action_press("crouch")
+	await _ticks(10)
+	Input.action_press("move_forward")
+	await _ticks(Engine.physics_ticks_per_second)
+	_check(steps.is_empty(), "Crouch walking gives it nothing to hear")
+	Input.action_release("crouch")
+	await _ticks(Engine.physics_ticks_per_second)
+	Input.action_release("move_forward")
+	_check(not steps.is_empty() and steps[0] == bunker.noise.rules.walking_loudness, "Upright walking can be heard")
+
+func _check_drowning() -> void:
+	for flood in bunker.floods:
+		if not flood.pit.has_area(): continue
+		var ends := _across(flood)
+		if ends.is_empty(): continue
+		player.global_position = bunker.spawn_transform().origin
+		hunt._add(Transform3D(Basis.looking_at((ends[1] - ends[0]).slide(Vector3.UP)), ends[0]))
+		await _ticks(3)
+		bunker.noise.emit_noise(ends[1], 1000.0)
+		var drowned := await WAIT.until(self, func() -> bool: return not is_instance_valid(hunt.actor) or hunt.actor.phase == Phase.DROWNED, 20000, true)
+		_check(drowned, "A noise across the deep water drowns it")
+		var gone := await WAIT.until(self, func() -> bool: return not is_instance_valid(hunt.actor), 20000, true)
+		_check(gone, "The drowned mass is removed")
+		return
+	_check(false, "The playground bunker has a pit with floor on both sides")
+
+## Floor on opposite sides of a pit with nothing solid between them.
+func _across(flood: BunkerFlood) -> Array[Vector3]:
+	var map := bunker.navigation.get_navigation_map()
+	var space := bunker.get_world_3d().direct_space_state
+	var centre := Vector3(flood.pit.get_center().x, 0, flood.pit.get_center().y)
+	for step in 24:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, step * TAU / 24)
+		var ends: Array[Vector3] = []
+		for side: float in [-1.0, 1.0]:
+			for distance: float in [1.6, 2.2, 2.8, 3.4]:
+				var local := centre + way * side * distance
+				if flood.over_pit(local, 0.6): continue
+				var wish := flood.to_global(local)
+				var spot := NavigationServer3D.map_get_closest_point(map, wish)
+				if (spot - wish).slide(Vector3.UP).length() < 0.1 and flood.contains(flood.to_local(spot)):
+					ends.append(spot)
+					break
+		if ends.size() < 2: continue
+		var ray := PhysicsRayQueryParameters3D.create(ends[0] + Vector3.UP * 0.7, ends[1] + Vector3.UP * 0.7, 1)
+		if space.intersect_ray(ray).is_empty(): return ends
+	return []
+
+func _far_room(from: Vector3) -> Vector3:
+	var best := from
+	for index in bunker.rooms.size():
+		var anchor := bunker.navigation_anchor(index)
+		if bunker.flood_in(index) != null or bunker.floor_at(anchor) != bunker.floor_at(from): continue
+		if anchor.distance_to(from) > best.distance_to(from): best = anchor
+	return best
+
+func _wall(at: Vector3, facing: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(4, 3, 0.1)
+	collision.shape = shape
+	body.add_child(collision)
+	bunker.add_child(body)
+	body.look_at_from_position(at, at + facing)
+	return body
+
+func _press(label: String) -> void:
+	if not buttons.has(label):
+		_check(false, "Playground offers " + label)
+		return
+	buttons[label].pressed.emit()
+
+func _ticks(count: int) -> void:
+	for _tick in count: await physics_frame
+
+func _check(ok: bool, message: String) -> void:
+	if ok: return
+	failures.append(message)
+	push_error("FAIL: " + message)

@@ -113,6 +113,7 @@ func _physics_process(delta: float) -> void:
 		# Routes avoid the pit, but a lunge or a shove can still end in it.
 		if swallows(feet):
 			if actor is BlackApparition: actor.queue_free()
+			elif actor is Overprint: actor.drown()
 			elif actor is Monster and not actor.is_dead: actor.die()
 	_water.set_shader_parameter("clock", _clock)
 	if _spray != null and _spray.visible_instance_count > 0: _move_drops()

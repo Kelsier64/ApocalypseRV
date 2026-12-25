@@ -3,7 +3,7 @@
 The bunker's main monster: player bodies printed over each other until they fused. [Design and remaining work](../../../docs/plans/overprint.md).
 
 - `overprint.glb` is generated from the [player v020 model](../player_test_v020/README.md). Rebuild it with [build.py](../../../art_source/overprint/build.py), which poses, fuses, colours and rigs the mass, then [animate.py](../../../art_source/overprint/animate.py), which authors the clips and exports. The first script's `--seed` changes the bodies and their poses.
-- [OverprintVisual](../../../enemies/overprint/overprint_visual.gd) applies the materials and picks modules. The GLB's own materials are only names.
+- [OverprintVisual](../../../enemies/overprint/overprint_visual.gd) applies the materials and picks modules. The GLB's own materials are only names. In play the shader bends the model along [OverprintSpine](../../../enemies/overprint/overprint_spine.gd).
 - Delivered front is +Z, floor at the origin. The visual scene turns it to -Z.
 
 ```console

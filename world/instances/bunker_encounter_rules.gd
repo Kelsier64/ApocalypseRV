@@ -9,6 +9,8 @@ class_name BunkerEncounterRules
 @export var investigate_seconds: float
 ## Loudness is the hearing radius in metres.
 @export var running_loudness: float
+## Walking upright. Crouching is silent.
+@export var walking_loudness: float
 @export var dropped_item_loudness: float
 @export var gunshot_loudness: float
 @export var generator_loudness: float

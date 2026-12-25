@@ -133,9 +133,10 @@ func step(gain_db := 0.0, foot := -1) -> bool:
 	if water is BunkerFlood: water.footfall(boot, player.global_basis.x * (1.0 if foot == 1 else -1.0), player.velocity)
 	# Ankle height, so a step on the cabin floor sits inside the cabin box and routes to Cabin.
 	var at: Vector3 = hit.position + Vector3.UP * SOURCE_HEIGHT
-	if player.get(&"sprinting") and not player.call(&"is_crouching"):
-		var indoor_noise := IndoorNoise.at(player)
-		if indoor_noise != null: indoor_noise.emit_noise(at, indoor_noise.rules.running_loudness)
+	var indoor_noise := IndoorNoise.at(player)
+	if indoor_noise != null and not player.call(&"is_crouching"):
+		if player.get(&"sprinting"): indoor_noise.emit_noise(at, indoor_noise.rules.running_loudness)
+		else: indoor_noise.emit_step(at, indoor_noise.rules.walking_loudness)
 	return get_node("/root/Sfx").play(last_event, player, player.to_local(at), gain_db)
 
 

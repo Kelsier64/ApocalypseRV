@@ -13,10 +13,10 @@ const MAX_MELTED := 3
 ## Speeds the travelling clips were authored for, in metres per second.
 const CLIP_SPEEDS := {&"crawl": 1.6, &"charge": 8.8, &"squeeze": 0.9}
 
-static var _materials := {}
-
 @onready var animation: AnimationPlayer = $Model/AnimationPlayer
 var _parts := {}
+var _materials := {}
+var _spine: OverprintSpine
 
 func _ready() -> void:
 	for mesh: MeshInstance3D in $Model.find_children("OVERPRINT_*", "MeshInstance3D"):
@@ -44,7 +44,26 @@ func play(clip: StringName, speed := 0.0, blend := 0.25) -> void:
 	if speed > 0.0 and CLIP_SPEEDS.has(clip): rate = speed / CLIP_SPEEDS[clip]
 	animation.play(clip, blend, rate)
 
-static func _material(kind: String) -> ShaderMaterial:
+func clip_length(clip: StringName) -> float:
+	return animation.get_animation(clip).length
+
+## Lays the model along a spine from now on. Its bend is drawn, never simulated.
+func follow(spine: OverprintSpine) -> void:
+	_spine = spine
+	for mesh: MeshInstance3D in _parts.values():
+		mesh.extra_cull_margin = 4.0
+		for surface in mesh.mesh.get_surface_count():
+			mesh.get_surface_override_material(surface).set_shader_parameter("to_body", global_transform.affine_inverse() * mesh.global_transform)
+
+func _process(_delta: float) -> void:
+	if _spine == null: return
+	var rows := _spine.rows(Engine.get_physics_interpolation_fraction() if get_tree().physics_interpolation else 1.0)
+	for material: ShaderMaterial in _materials.values():
+		material.set_shader_parameter("spine", rows[0])
+		material.set_shader_parameter("flank", rows[1])
+		material.set_shader_parameter("bent", true)
+
+func _material(kind: String) -> ShaderMaterial:
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = SHADER
