@@ -10,7 +10,7 @@ const CHANCE := 0.25
 const MAX_DAYLIGHT := 0.02
 ## A little dawn is allowed before a walking giant puts its lamp out.
 const LEAVE_DAYLIGHT := 0.15
-const TREE_CLEARANCE := 1.5
+const TREE_CLEARANCE := 0.7
 
 ## Night without fog. The Slender Speaker starts at WorldWeather.FOG_LIGHT, so no
 ## weather suits both.
