@@ -1,7 +1,7 @@
 extends "res://world/world_base.gd"
 ## The ten-minute demo: wake on the print bed outside a station that has had its delivery, search it and
 ## the bunker below, craft a battery, drive to a dead station under the strike, light it, send the
-## supply it asks for and lose the body to the giant on the way back.
+## supply it asks for or leave without, and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
 ## the remains, everything the player needs and one Raker in the bunker, the fallen
 ## trees, the deadline and the giant.
@@ -44,8 +44,7 @@ const LEAVE := 200.0 ## Metres the RV drives before the quota runs out.
 const BLOCK := 110.0 ## Metres of road between the fallen trees and the station's drive.
 const LOG_SCALE := 1.9
 const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
-const GIANT_DELAY := 8.0
-const FORGOTTEN := 180.0 ## The giant waits this long for a player who still has to fetch the supply.
+const GIANT_DELAY := 8.0 ## Seconds after leaving the lit station, with or without the delivery.
 const GIANT_FOG_SHARES: Array[float] = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35] ## Of the fog's reach. The farthest place that fits wins.
 const GIANT_PATIENCE := 15.0 ## Seconds spent waiting for a view with room before it comes from anywhere.
 const AFTERMATH := 3.0 ## Seconds awake in the last body.
@@ -672,8 +671,7 @@ func _process(delta: float) -> void:
 		_enter(Step.RETURN)
 	if step == Step.RETURN:
 		_outside += delta
-		var wait := GIANT_DELAY if network.completed(station.id) else FORGOTTEN
-		if _outside >= wait and not is_instance_valid(giant) and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
+		if _outside >= GIANT_DELAY and not is_instance_valid(giant) and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
 			_unplaced += delta
 			_giant_retry -= delta
 			if _giant_retry <= 0.0:
@@ -902,10 +900,11 @@ func _walk() -> void:
 		var want := network.need(station.id)
 		print("DISPATCH_DEMO %s: the station asks for the supply (%s)" % ["ok" if not want.is_empty() and _holding(want.item) and want.count == 1 else "FAIL", want])
 		await _expect(func() -> bool: return room.awake >= 1.0, "the machine wakes", 20.0)
-		room.port_control.interact(player)
-		await _expect(func() -> bool: return step == Step.DELIVER and network.dispatch.quota.phase == DispatchQuota.Phase.WAITING, "the delivery resets the quota", 10.0)
-		await get_tree().create_timer(1.5).timeout
-		await _shoot("06b_delivery")
+		if "--undelivered" not in OS.get_cmdline_user_args():
+			room.port_control.interact(player)
+			await _expect(func() -> bool: return step == Step.DELIVER and network.dispatch.quota.phase == DispatchQuota.Phase.WAITING, "the delivery resets the quota", 10.0)
+			await get_tree().create_timer(1.5).timeout
+			await _shoot("06b_delivery")
 		await manager.leave()
 	if scenario in [WALK, LIT]:
 		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
