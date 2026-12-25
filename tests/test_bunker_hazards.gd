@@ -3,6 +3,7 @@ extends SceneTree
 const WAIT := preload("res://tests/support/test_wait.gd")
 const PLAYGROUND := preload("res://tests/playgrounds/bunker_playground.tscn")
 const Kind := BunkerHazard.Kind
+const PIT_SEEDS: Array[int] = [9, 57, 97]
 var failed := false
 var stage: Node3D
 var inside: PoiInterior
@@ -153,6 +154,38 @@ func _exercise() -> void:
 				_check(events.has(hazard.get_node("Sound").global_position) and hazard.get_node("Particles").emitting, "Dust falls at its audible noise source")
 
 
+func _check_door_lines(flood: BunkerFlood) -> void:
+	var body := (player.get_node("CollisionShape3D") as CollisionShape3D).shape as CapsuleShape3D
+	var hole := flood.pit_clearance(0.0).grow(body.radius)
+	var doors := PoiFurniturePlacementRules.room_geometry(flood.room).doorways
+	for i in doors.size():
+		for j in range(i + 1, doors.size()):
+			var from := doors[i].pose.origin * Vector3(1, 0, 1)
+			var to := doors[j].pose.origin * Vector3(1, 0, 1)
+			_check(hole.intersects_segment(from, to) == null, "The straight line between two doors stays shallow")
+
+
+## Seeds that used to put a pit across the line between two offset doors.
+func _offset_doors() -> void:
+	var pits := 0
+	for seed_value: int in PIT_SEEDS:
+		var viewport := SubViewport.new()
+		viewport.own_world_3d = true
+		root.add_child(viewport)
+		var built := PoiInterior.new()
+		built.populate_content = false
+		viewport.add_child(built)
+		if await built.build(seed_value):
+			for flood in built.floods:
+				if not flood.pit.has_area(): continue
+				pits += 1
+				_check_door_lines(flood)
+		else: _check(false, "Bunker %d built" % seed_value)
+		viewport.free()
+		await process_frame
+	_check(pits > 0, "Keeping door lines clear still leaves pits")
+
+
 func _flooding() -> void:
 	Engine.set_meta(PlaygroundControls.SCENARIO_META, "Flooded rooms")
 	stage = PLAYGROUND.instantiate()
@@ -173,6 +206,7 @@ func _flooding() -> void:
 		var geometry := PoiFurniturePlacementRules.room_geometry(room)
 		for lane in preload("res://world/instances/bunker_room_furniture.gd").walking_lanes(room, geometry):
 			_check(not lane.intersects(hole), "Walking lanes between doors stay shallow")
+		_check_door_lines(flood)
 		var around := flood.pit_clearance(flood.SETTINGS.pit_margin)
 		around.position.y = 0.03
 		around.size.y = 1.9
@@ -311,6 +345,7 @@ func _flooding() -> void:
 			var top: float = (flood.global_transform.affine_inverse() * actor.global_transform * actor.get_placement_bounds()).end.y
 			_check(top > flood.SETTINGS.flood_depth, "Supplies show above the water")
 	viewport.free()
+	await _offset_doors()
 	stage.free()
 	await process_frame
 

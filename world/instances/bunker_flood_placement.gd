@@ -34,8 +34,20 @@ static func flood_room(inside: Node3D, index: int, rng: RandomNumberGenerator, d
 	inside.floods.append(flood)
 
 
-## Pits stay off the lanes from each door to the room centre, so walking straight
-## through a flooded room is always safe. Returns the claimed room-space boxes.
+## Straight floor-level lines between every pair of doors.
+static func _door_lines(geometry: Rules.RoomGeometry) -> Array[PackedVector3Array]:
+	var lines: Array[PackedVector3Array] = []
+	var doors := geometry.doorways
+	for i in doors.size():
+		for j in range(i + 1, doors.size()):
+			var from := doors[i].pose.origin
+			var to := doors[j].pose.origin
+			lines.append(PackedVector3Array([Vector3(from.x, 0, from.z), Vector3(to.x, 0, to.z)]))
+	return lines
+
+
+## Pits stay off the lanes from each door to the room centre and off the straight
+## lines between doors, so walking straight through a flooded room is always safe. Returns the claimed room-space boxes.
 static func _find_pit(inside: Node3D, index: int, rng: RandomNumberGenerator, found: Array[Rect2]) -> Array[AABB]:
 	var room: PoiRoom = inside.rooms[index]
 	var geometry := Rules.room_geometry(room)
@@ -45,6 +57,7 @@ static func _find_pit(inside: Node3D, index: int, rng: RandomNumberGenerator, fo
 		if part is MeshInstance3D and part.mesh != null and part.name != &"Floor1" and not part.is_queued_for_deletion():
 			var box: AABB = part.transform * part.get_aabb()
 			if box.position.y < 0.05: markings.append(box)
+	var lines := _door_lines(geometry)
 	var below: Array[AABB] = []
 	for other in inside.rooms.size():
 		if other == index: continue
@@ -58,6 +71,8 @@ static func _find_pit(inside: Node3D, index: int, rng: RandomNumberGenerator, fo
 		var pit := Rect2(centre - size * 0.5, size)
 		var hole := AABB(Vector3(pit.position.x, -0.1, pit.position.y), Vector3(size.x, 1.0, size.y))
 		if lanes.any(func(lane: AABB) -> bool: return lane.intersects(hole)): continue
+		var body := hole.grow(Furniture.LANE)
+		if lines.any(func(line: PackedVector3Array) -> bool: return body.intersects_segment(line[0], line[1]) != null): continue
 		if markings.any(func(box: AABB) -> bool: return box.intersects(hole)): continue
 		var walk := pit.grow(SETTINGS.pit_margin)
 		var clearance := AABB(Vector3(walk.position.x, 0.03, walk.position.y), Vector3(walk.size.x, 2.0, walk.size.y))

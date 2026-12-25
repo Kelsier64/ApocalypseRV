@@ -120,14 +120,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** Seeds 1–180 and 250–290 gave 43 blocked bypasses out of 1246 hazards, all in ordinary rooms. The playground uses seed 512, which has none.
 - **Unknown.** Whether the player still has room to pass in each case. [Placement](world/instances/bunker_hazard_placement.gd) tests a candidate's bypass against what is already in the room; whether later pieces respect it was not traced.
 
-## Flood Pits Can Touch the Straight Line Between Two Doors
-
-[GDD](GDD.md) promises that the straight line from door to door in a flooded room is always shallow. The [placement](world/instances/bunker_flood_placement.gd) only keeps pits off `walking_lanes`, which run square from each door and turn to the room centre. Where two doors are offset, the diagonal between them is not covered.
-
-- Reproduce: seed 2, bunker of `region:2,3:slot:relay`, room `r004` (12 × 9 m, doors to `r003` and `r009` offset by 5.4 m). `flood_room` with RNG seeds 1–19 put every pit within 0.7 m of the line between those doors, most within 0.1 m (measured 2026-12-25 at 819484ab).
-- Worked around in the [dispatch demo](tests/playgrounds/dispatch_demo_playground.gd) only, which sets its pit by hand.
-- Unknown: how often ordinary bunkers have such a room, and whether a pit still fits once the diagonals are kept clear.
-
 ## Relay station navigation bake drops overlapping edges
 
 - **Symptom.** Godot logs a navmesh edge merge warning from `_build_step_find_edge_connection_pairs` while building one furnished ground floor. The station builds and its stairs door stays reachable from the entrance.
