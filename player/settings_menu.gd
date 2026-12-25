@@ -452,7 +452,8 @@ func _on_setting_changed(_key: StringName, _value: Variant) -> void:
 
 func _on_save_completed(error: Error) -> void:
 	_retry.visible = error != OK
-	_save_message.text = "Could not save settings (%s). Changes are active. Try saving again." % error_string(error) if error != OK else "Settings save automatically. Use F6 to save game progress."
+	if error != OK: _save_message.text = "Could not save settings (%s). Changes are active. Try saving again." % error_string(error)
+	else: _save_message.text = "Settings save automatically." + (" Use F6 to save game progress." if player is CharacterBody3D else "")
 
 func _update_status() -> void:
 	var tutorial := _tutorial()
