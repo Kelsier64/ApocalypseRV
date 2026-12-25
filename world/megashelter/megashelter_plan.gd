@@ -16,11 +16,12 @@ static func seed_for(seed_value: int, family: int) -> int:
 	return seed_value + posmod(family - seed_value, FAMILIES.size())
 
 ## `family` overrides the seed's own; the profile sizes the stepped family only.
-static func generate(seed_value: int, profile: MegashelterProfile = null, family := -1) -> Dictionary:
+## A `ruined` building has the same masses, broken open by MegashelterRuin.
+static func generate(seed_value: int, profile: MegashelterProfile = null, family := -1, ruined := false) -> Dictionary:
 	var kind := family if family >= 0 else family_of(seed_value)
-	return _stepped(seed_value, profile) if kind == 0 else _massed(seed_value, kind)
+	return _stepped(seed_value, profile, ruined) if kind == 0 else _massed(seed_value, kind, ruined)
 
-static func _stepped(seed_value: int, profile: MegashelterProfile) -> Dictionary:
+static func _stepped(seed_value: int, profile: MegashelterProfile, ruined: bool) -> Dictionary:
 	var settings := profile if profile != null else MegashelterProfile.new()
 	if not settings.validate().is_empty(): return {}
 	var dimensions := _rng(seed_value,"massing")
@@ -95,7 +96,7 @@ static func _stepped(seed_value: int, profile: MegashelterProfile) -> Dictionary
 			var size := Vector3(6.6,2.5,4.6) if equipment == 0 else Vector3(9.6,2,5.6)
 			_add(plan,"roof_plant",Vector3(volume.get_center().x,volume.end.y+0.27,volume.get_center().z+size.z/2),size,0,equipment,true)
 			roof_count += 1
-	return _finish(plan)
+	return _finish(plan,ruined)
 
 static func _begin(seed_value: int, family: int, size: Vector3, entry_x: float, volumes: Array[AABB], rng: RandomNumberGenerator) -> Dictionary:
 	var ground: Array[Rect2] = []
@@ -109,11 +110,11 @@ static func _begin(seed_value: int, family: int, size: Vector3, entry_x: float, 
 		"volumes":volumes,"modules":[],"collision_boxes":volumes.duplicate(),"turned_boxes":[],
 		"footprint":ground,"rounds":[],"overhead":[],"floor_area":0.0,
 		"code_point":Vector3(entry_x,PROFILE.BAND+MegashelterFamilies.CODE,size.z/2+1.0),
-		"code_sill":0.0,"access_point":Vector3(entry_x,0.05,size.z/2+10)}
+		"code_sill":0.0,"ruin":{},"access_point":Vector3(entry_x,0.05,size.z/2+10)}
 
 ## Silo, flak, topheavy and twin: boxes on the grid, round and polygonal bodies,
 ## and the family's own parts.
-static func _massed(seed_value: int, family: int) -> Dictionary:
+static func _massed(seed_value: int, family: int, ruined: bool) -> Dictionary:
 	var massing := MegashelterFamilies.new(family,_rng(seed_value,"family"))
 	var rng := _rng(seed_value,"architecture")
 	var top := 0.0
@@ -147,7 +148,7 @@ static func _massed(seed_value: int, family: int) -> Dictionary:
 				_add(plan,"soffit",Vector3(skirt.get_center().x,volume.position.y-1.1,skirt.end.z),Vector3(skirt.size.x,1.1,skirt.size.z),0,_wear(plan),true)
 	_silo_plant(plan)
 	_roof_plants(plan,rng)
-	return _finish(plan)
+	return _finish(plan,ruined)
 
 ## The box faces nothing else covers. A side breaks its bands only where a
 ## neighbour against that side ends, so the entrance wall keeps whole ones.
@@ -319,7 +320,7 @@ static func _collide(plan: Dictionary, pose: Transform3D, box: AABB) -> void:
 	else: plan.turned_boxes.append({"transform":pose*Transform3D(Basis.IDENTITY,box.get_center()),"size":box.size})
 
 ## Everything around the entrance and at the walls' feet, then the bounds.
-static func _finish(plan: Dictionary) -> Dictionary:
+static func _finish(plan: Dictionary, ruined: bool) -> Dictionary:
 	var seed_value: int = plan.seed
 	var width: float = plan.width
 	var depth: float = plan.depth
@@ -332,6 +333,7 @@ static func _finish(plan: Dictionary) -> Dictionary:
 		boxes.append(AABB(box.position+Vector3(entry_x,0,front),box.size))
 	for x: float in [-7.0,7.0]:
 		_add(plan,"drain",Vector3(entry_x+x,0,front+0.1),Vector3(0.4,12,0.4),0,0,true)
+	if ruined: MegashelterRuin.wreck(plan)
 	_ground_details(plan)
 	_repair_details(plan)
 	var bounds: AABB = volumes[0]
@@ -343,6 +345,9 @@ static func _finish(plan: Dictionary) -> Dictionary:
 			if absf(module.transform.basis.z.x*module.transform.basis.z.z) < 0.001: boxes.append(extent)
 			else: _collide(plan,module.transform,_local_bounds(module))
 	for turned: Dictionary in plan.turned_boxes: bounds = bounds.merge(_turned_bounds(turned))
+	for heap: Dictionary in plan.ruin.get("heaps",[]):
+		var loose: Rect2 = heap.foot.grow(1.6) # Stones around the colliders.
+		bounds = bounds.merge(AABB(Vector3(loose.position.x,0,loose.position.y),Vector3(loose.size.x,1,loose.size.y)))
 	var forecourt_pose := Transform3D(Basis.IDENTITY,Vector3(entry_x,0,depth/2+5.2))
 	for piece: Dictionary in MegashelterDetails.forecourt(seed_value):
 		var pose := forecourt_pose*Transform3D(piece.get("basis",Basis.IDENTITY),piece.center)

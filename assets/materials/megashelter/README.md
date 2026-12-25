@@ -1,6 +1,6 @@
 # Megashelter procedural surfaces
 
-The current [surface shader](../../../world/megashelter/megashelter_surface.gdshader) generates concrete, peeling mineral paint and corroded steel directly from seeded 3D noise. It does not sample albedo images or combine bitmap tiles. [ModularMegashelter](../../../world/megashelter/modular_megashelter.gd) supplies generated coat colours, the stable building seed and real drainage geometry.
+The current [surface shader](../../../world/megashelter/megashelter_surface.gdshaderinc) generates concrete, peeling mineral paint and corroded steel directly from seeded 3D noise. It does not sample albedo images or combine bitmap tiles. [ModularMegashelter](../../../world/megashelter/modular_megashelter.gd) supplies generated coat colours, the stable building seed and real drainage geometry.
 
 All material fields use continuous building-local metres, including corners, adjacent modules and the forecourt. There are no per-module coordinate resets, mirrored images or floor-row sampling changes. Coarse mineral variation and weathering distort a finer peeling field; fine noise roughens its edges and exposed cement. Steel uses a separate corrosion field and dark oxide/rust colours. These are artistic procedural materials, not calibrated scans.
 

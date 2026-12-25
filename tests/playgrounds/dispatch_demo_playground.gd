@@ -159,9 +159,9 @@ func _enter_tree() -> void:
 	var generator := $WorldGenerator
 	var field := WorldField.new(SEED, generator.profile)
 	home = _site(field, HOME)
-	home_grounds = RelayGrounds.new(home)
+	home_grounds = field.grounds(home)
 	station = _site(field, STATION)
-	grounds = RelayGrounds.new(station)
+	grounds = field.grounds(station)
 	_plan_trees(field)
 	generator.world_seed = SEED
 	var at_station := PlaygroundControls.scenario(WAKE) in [WALK, LIT]

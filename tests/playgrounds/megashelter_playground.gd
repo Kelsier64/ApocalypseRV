@@ -1,6 +1,7 @@
 extends Node3D
 ## Exterior authoring and actual wheel-powered parking. Outputs stay in .godot/.
 var seed_value := 42
+var ruined := false ## As a station that starts the run abandoned.
 var plan: Dictionary
 var building: Node3D
 var camera: Camera3D
@@ -19,6 +20,7 @@ func _ready() -> void:
 	get_window().title = "ApocalypseRV - Modular Megashelter"
 	get_window().size = Vector2i(1280, 800)
 	for arg in OS.get_cmdline_user_args():
+		if arg == "--ruined": ruined = true
 		if arg.begins_with("--seed="): seed_value = arg.trim_prefix("--seed=").to_int()
 	var holder := WorldEnvironment.new()
 	holder.name = "WorldEnvironment"
@@ -112,12 +114,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_F8: _kit_view()
 		KEY_F9: _capture("manual")
 		KEY_F10: _drive()
+		KEY_F11:
+			ruined = not ruined
+			_rebuild()
+			_overview()
+			_status()
 
 func _rebuild() -> void:
 	if is_instance_valid(building):
 		remove_child(building)
 		building.free()
-	plan = MegashelterPlan.generate(seed_value)
+	plan = MegashelterPlan.generate(seed_value, null, -1, ruined)
 	var start := Time.get_ticks_usec()
 	building = POIConfig.instantiate_site({"definition_id": "modular_megashelter", "seed": seed_value, "exterior_plan": plan})
 	add_child(building)
@@ -203,7 +210,7 @@ func _forest() -> void:
 	ForestScenery.batch(self, "ReviewBrush", FloraMeshes.ground(0), brush)
 
 func _status() -> void:
-	label.text = "MEGASHELTER / seed %d / %d growth modules / %.0f x %.0f x %.1f m\nF2 exterior  F3 entrance  F4 walk  F5 next seed  F6 seed\nF7 weather/time  F8 kit  F9 capture  F10 parking replay" % [seed_value, plan.growth_steps.size(), plan.width, plan.depth, plan.height]
+	label.text = "MEGASHELTER / seed %d / %d growth modules / %.0f x %.0f x %.1f m\nF2 exterior  F3 entrance  F4 walk  F5 next seed  F6 seed\nF7 weather/time  F8 kit  F9 capture  F10 parking replay  F11 ruin" % [seed_value, plan.growth_steps.size(), plan.width, plan.depth, plan.height]
 
 func _capture(suffix: String) -> void:
 	await RenderingServer.frame_post_draw

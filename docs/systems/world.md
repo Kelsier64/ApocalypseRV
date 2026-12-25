@@ -68,7 +68,7 @@ Each slot keeps a stable ID such as `region:0,0:slot:connected0`. Contents, loot
 - Trees, shrubs and scatter follow the local biome. Within about 15 m of the walls and under an overhanging block trees are smaller. An extra band of undergrowth surrounds the building and lines the court, also in biomes with few trees.
 - On loose sand the station is buried instead. Drifts bank against the walls, deepest on the lee side, and thin sand covers the edges of the paving. Only sparse dry stems grow there beside the biome's own dead trees; leafy shrubs keep off sand and ash.
 - Cracked slabs pave the court and the drive. Slabs lifted by roots lie only outside them.
-- An online station keeps the court nearly clean and burns one lamp under the door canopy at all hours. An abandoned one is dark, with grass across the court and a fallen log and shrubs over the right half of the door. On sand a drift takes the place of the shrubs. The left half always stays walkable. No supplies or enemies are added outside.
+- An online station keeps the court nearly clean and burns one lamp under the door canopy at all hours. An abandoned one is dark, with grass across the court and a fallen log and shrubs over the right half of the door. On sand a drift takes the place of the shrubs. The left half always stays walkable. No supplies or enemies are added outside. An abandoned building is also [broken open](../guides/megashelter-exteriors.md#ruins), with rubble against its walls, and stays so after repair.
 
 ### Road events
 
