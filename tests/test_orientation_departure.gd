@@ -31,7 +31,7 @@ func initial_state() -> bool:
 		if not check(item != null, "Original tutorial stock retains " + role): return false
 		check(item.scene_file_path == scenes[role], "Tutorial role selects its authored loot scene: " + role)
 		check(item.persistent_id == prefix + role and workshop.targets[role] == item.persistent_id, "Tutorial loot retains the existing role identity: " + role)
-		check(item.is_large == (role == "scrap_c"), "Tutorial size matches each loot Item: " + role)
+		check(not item.is_large, "Tutorial loot takes one hand: " + role)
 		var template := load(scenes[role]).instantiate() as Item
 		check(item.scrap_yields == template.scrap_yields, "Tutorial loot retains its scene's material signature: " + role)
 		template.free()

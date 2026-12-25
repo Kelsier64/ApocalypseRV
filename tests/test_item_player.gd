@@ -1129,7 +1129,7 @@ func check_carry_motion() -> void:
 	actor.move_and_slide()
 	check(actor.is_on_floor(), "Carry motion fixture establishes real grounded locomotion")
 	var carry: Node = actor.get_node("Visuals/Carry")
-	for record: Array in [["radio", "res://props/scavenge_loot/broken_shortwave_radio.tscn", false], ["scrap", "res://props/scrap.tscn", false], ["motor", "res://props/scavenge_loot/salvaged_motor.tscn", true], ["flashlight", "res://props/flashlight.tscn", false]]:
+	for record: Array in [["radio", "res://props/scavenge_loot/broken_shortwave_radio.tscn", false], ["scrap", "res://props/scrap.tscn", false], ["motor", "res://props/scavenge_loot/salvaged_motor.tscn", false], ["flashlight", "res://props/flashlight.tscn", false]]:
 		clear_bag()
 		actor.velocity = Vector3.ZERO
 		await steps(15)
@@ -1585,21 +1585,22 @@ func check_first_person_carry() -> void:
 	clear_bag()
 	for path: String in ["res://props/scavenge_loot/salvaged_motor.tscn", "res://props/oil_barrel.tscn"]:
 		var name := path.get_file().get_basename()
-		actor.add_item(name, true, path)
+		var large: bool = name == "oil_barrel"
+		actor.add_item(name, large, path)
 		for pitch: float in [0.0, -.35, .35]:
 			actor.camera.rotation.x = pitch
 			await steps(20)
 			view.update_view()
-			check_carry_frame(name + " pitch=" + str(pitch), true, name != "oil_barrel")
-			check_viewmodel_frame(name + " pitch=" + str(pitch), true)
+			check_carry_frame(name + " pitch=" + str(pitch), large, not large)
+			check_viewmodel_frame(name + " pitch=" + str(pitch), large)
 		actor.camera.rotation.x = 0.0
 		if name == "salvaged_motor":
 			actor.crouching = true
 			actor._apply_body_collision()
 			await steps(45)
 			view.update_view()
-			check_carry_frame("crouched motor", true)
-			check_viewmodel_frame("crouched motor", true)
+			check_carry_frame("crouched motor")
+			check_viewmodel_frame("crouched motor")
 			actor.crouching = false
 			actor._apply_body_collision()
 		clear_bag()
@@ -1921,7 +1922,14 @@ func check_scavenge_selection() -> void:
 func check_scavenge_loot() -> void:
 	check_scavenge_selection()
 	var loot := ["copper_wire_spool", "broken_shortwave_radio", "salvaged_motor", "medical_tin", "industrial_valve", "enamel_kettle",
-		"bent_steel_plate", "broken_pipe_elbow", "rusted_brake_drum", "old_exhaust_muffler", "dented_paint_bucket", "discarded_electric_iron"]
+		"bent_steel_plate", "broken_pipe_elbow", "rusted_brake_drum", "old_exhaust_muffler", "dented_paint_bucket", "discarded_electric_iron",
+		"plastic_water_drum"]
+	# Too big for one hand until remodelled with a grip.
+	for slug in ["circuit_board_rack", "vending_machine_core"]:
+		var bulky := load("res://props/scavenge_loot/%s.tscn" % slug).instantiate() as Item
+		world.add_child(bulky)
+		check(bulky.is_large, "Waist-high salvage still takes two hands: " + slug)
+		bulky.free()
 	var save_path := "res://.godot/test-scavenge-loot.save"
 	var camera_pose: Transform3D = actor.camera.transform
 	ray.set_physics_process(true)
@@ -1938,8 +1946,8 @@ func check_scavenge_loot() -> void:
 		entities.add_child(item)
 		item.global_position = actor.camera.global_position + Vector3(1.5, -0.2, 0)
 		actor.camera.look_at(item.global_position, Vector3.UP)
-		var large: bool = slug == "salvaged_motor"
-		check(item.is_large == large, "Only the salvaged motor requires the large-item slot: " + slug)
+		var large := false
+		check(item.is_large == large, "Scavenge loot takes one hand: " + slug)
 		check(not item.scrap_yields.is_empty(), "Scavenge loot has recycling output outside the tutorial: " + slug)
 		item.condition = 47.0
 		item.set_meta("recycle_result", {ItemNames.METAL_PARTS: 3})

@@ -80,7 +80,7 @@ func _equip(index: int, display_name: String) -> void:
 	actor.inventory.active_slot = 0
 	var key: String = ITEMS[selected]
 	if not key.is_empty():
-		actor.add_item(display_name, key in ["oil_barrel", "engine_standard", "scavenge_loot/salvaged_motor"], "res://props/" + key + ".tscn")
+		actor.add_item(display_name, key in ["oil_barrel", "engine_standard"], "res://props/" + key + ".tscn")
 	else:
 		actor.refresh_inventory()
 	print("PLAYGROUND item=%s" % key)

@@ -28,7 +28,7 @@
 | Extension Cord | 小 | 1 | Electronic Scrap 1–2、Rubber & Plastic 1–2 | |
 | Cleaning Supplies Jug | 小 | 2 | Chemicals 2–3 | |
 | Propane Tank | 小 | 10 | Unrefined Fuel 3–5 | 引爆條件與油桶相同（被車高速撞到、從高處摔落、中槍），爆炸範圍與傷害約油桶的六成；固定在自己車上不會被自車引爆 |
-| Plastic Water Drum | 大 | 8 | Rubber & Plastic 5–7 | |
+| Plastic Water Drum | 小 | 8 | Rubber & Plastic 5–7 | |
 | Field Telephone | 小 | 2 | Electronic Scrap 2–3 | |
 | Empty Ammo Crate | 小 | 3 | Metal Parts 2–3 | 空箱，不含子彈 |
 | Gas Mask | 小 | 1 | Rubber & Plastic 1–2、Chemicals 1 | 不能穿戴 |

@@ -63,10 +63,10 @@
 | Military Radio Pack | res://props/scavenge_loot/military_radio_pack.tscn | 小型 | 6.0 | 60.0 | 否 | — | 4.0–5.0 × Electronic Scrap | 是 | 是 |
 | Old Exhaust Muffler | res://props/scavenge_loot/old_exhaust_muffler.tscn | 小型 | 4.5 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
 | Pharmacy Bottles | res://props/scavenge_loot/pharmacy_bottles.tscn | 小型 | 1.0 | 30.0 | 否 | — | 4.0–5.0 × Chemicals | 是 | 是 |
-| Plastic Water Drum | res://props/scavenge_loot/plastic_water_drum.tscn | 大型 | 8.0 | 70.0 | 否 | — | 5.0–7.0 × Rubber & Plastic | 是 | 是 |
+| Plastic Water Drum | res://props/scavenge_loot/plastic_water_drum.tscn | 小型 | 8.0 | 70.0 | 否 | — | 5.0–7.0 × Rubber & Plastic | 是 | 是 |
 | Propane Tank | res://props/scavenge_loot/propane_tank.tscn | 小型 | 10.0 | 85.0 | 否 | — | 3.0–5.0 × Unrefined Fuel | 是 | 是 |
 | Rusted Brake Drum | res://props/scavenge_loot/rusted_brake_drum.tscn | 小型 | 6.0 | 100.0 | 否 | — | 4.0–5.0 × Metal Parts | 是 | 是 |
-| Salvaged Motor | res://props/scavenge_loot/salvaged_motor.tscn | 大型 | 12.0 | 100.0 | 否 | — | 2.0–3.0 × Electronic Scrap, 5.0–6.0 × Metal Parts | 是 | 是 |
+| Salvaged Motor | res://props/scavenge_loot/salvaged_motor.tscn | 小型 | 12.0 | 100.0 | 否 | — | 2.0–3.0 × Electronic Scrap, 5.0–6.0 × Metal Parts | 是 | 是 |
 | Scrap Metal | res://props/scrap.tscn | 小型 | 1.0 | 100.0 | 否 | — | 3.0–5.0 × Metal Parts | 是 | 是 |
 | Seat Cushion | res://props/scavenge_loot/seat_cushion.tscn | 小型 | 3.0 | 35.0 | 否 | — | 2.0–3.0 × Rubber & Plastic | 是 | 是 |
 | Vending Machine Core | res://props/scavenge_loot/vending_machine_core.tscn | 大型 | 40.0 | 120.0 | 否 | — | 1.0–2.0 × Electronic Scrap, 5.0–7.0 × Metal Parts | 是 | 是 |

@@ -77,7 +77,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 Each piece of named salvage yields materials based on what it is. Wire and radios supply Electronic Scrap, medical tins supply Chemicals, and paint buckets supply Chemicals and Rubber & Plastic. Sites select scenes from [weighted loot tables](poi.md#site-loot-tables). Generic roadside scrap still uses a variant keyed by its spawn location. The [item catalog](item-catalog.md) lists recycling ranges, and the [opening warehouse](opening.md#warehouse-spare-supplies) supplies fixed salvage.
 
 - The Corroded Car Battery and Bald Tire are recyclable props. The Gas Mask is salvage. The Empty Ammo Crate has no ammunition.
-- Plastic Water Drum, Circuit Board Rack, and Vending Machine Core take two hands. A Propane Tank takes one hand and follows the [explosive cargo rules](enemies.md#barrels-and-barrel-man).
+- Circuit Board Rack and Vending Machine Core take two hands: both are about waist height or taller and are candidates for a Blender remodel with a grip. Every other salvage prop, including the Plastic Water Drum and Salvaged Motor, takes one hand. The drum hangs lower through its `carry_offset` so it stays clear of the view. A Propane Tank takes one hand and follows the [explosive cargo rules](enemies.md#barrels-and-barrel-man).
 
 ### Flashlight
 

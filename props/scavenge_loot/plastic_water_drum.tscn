@@ -81,12 +81,13 @@ mass = 8.0
 continuous_cd = true
 script = ExtResource("item")
 definition = ExtResource("definition")
+carry_offset = Vector3(0.06, -0.06, -0.06)
 
 [node name="GripRight" type="Marker3D" parent="."]
-position = Vector3(0.17316, 0.18425, 0.21528)
+position = Vector3(0.1417, 0.18425, 0.1761)
 
 [node name="GripLeft" type="Marker3D" parent="."]
-position = Vector3(-0.17316, 0.18425, 0.21528)
+position = Vector3(-0.1417, 0.18425, 0.1761)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("shape")

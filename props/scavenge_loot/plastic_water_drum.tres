@@ -8,6 +8,6 @@ type_id = "plastic_water_drum"
 display_name = "Plastic Water Drum"
 weight = 8.0
 health = 70.0
-is_large = true
+is_large = false
 requires_rv_connection = false
 scrap_yields = {"Rubber & Plastic": Vector2(5, 7)}
