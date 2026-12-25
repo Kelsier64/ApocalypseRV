@@ -32,6 +32,7 @@ func _run() -> void:
 		(stage.get_node("PlaygroundControls") as PlaygroundControls).build(panel)
 		for button: Button in panel.find_children("*", "Button", true, false): buttons[button.text] = button
 		await _check_bed_and_hearing()
+		await _check_size()
 		await _check_chase()
 		await _check_pursuit()
 		await _check_touch()
@@ -41,7 +42,7 @@ func _run() -> void:
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	stage.queue_free()
 	await process_frame
-	if failures.is_empty(): print("PASS: Overprint bed, hearing, chase, doorway hold, pursuit, stairs, search, contact, remains, drowning and player steps")
+	if failures.is_empty(): print("PASS: Overprint bed, hearing, size, chase, doorway hold, patrol, pursuit, stairs, search, lunge, haul, remains, drowning and player steps")
 	quit(int(not failures.is_empty()))
 
 func _check_bed_and_hearing() -> void:
@@ -55,11 +56,34 @@ func _check_bed_and_hearing() -> void:
 	await _ticks(30)
 	_check(actor.phase == Phase.ASLEEP and actor.global_position.distance_to(start) < 0.05, "It stays asleep in a silent bunker")
 	var rules := bunker.noise.rules
-	var reach := rules.walking_loudness * actor.settings.sleeping_hearing
+	var reach := rules.walking_loudness * actor.sized(actor.settings.sleeping_hearing, actor.settings.size_hearing)
 	bunker.noise.emit_step(start + Vector3(reach * 1.2, 0, 0), rules.walking_loudness)
 	_check(actor.phase == Phase.ASLEEP, "Footsteps out of earshot do not wake it")
 	bunker.noise.emit_step(start + Vector3(reach * 0.8, 0, 0), rules.walking_loudness)
 	_check(actor.phase == Phase.ROUSED, "Footsteps close to its bed wake it")
+
+func _check_size() -> void:
+	var made := {}
+	for size in [0, OverprintVisual.MAX_MIDDLES]:
+		hunt.size = size
+		_press("Asleep on the deepest floor")
+		made[size] = [hunt.actor.spine.body_end, hunt.actor.sized(1.0, hunt.actor.settings.size_speed), hunt.actor.sized(1.0, hunt.actor.settings.size_hearing), hunt.actor.sized(1.0, hunt.actor.settings.size_doorway)]
+		_check(hunt.actor.visual.middles == size, "It is placed at the size asked for")
+		_check(hunt.actor.settings.top_speed * made[size][1] > player.SPRINT_SPEED, "At any size it outruns a sprinting player on a straight")
+	for i in 4: _check(made[0][i] < made[OverprintVisual.MAX_MIDDLES][i], "A big one is longer, faster, hears further and is held longer in doorways (%d)" % i)
+	hunt.size = -1
+	_press("Asleep on the deepest floor")
+	var actor: Overprint = hunt.actor
+	var middles := actor.visual.middles
+	var styles := actor.visual._middle_styles.duplicate()
+	_check(middles <= actor.settings.largest_start, "A seeded one starts small enough to grow")
+	_press("Asleep on the deepest floor")
+	actor = hunt.actor
+	_check(actor.visual.middles == middles and actor.visual._middle_styles == styles, "One layout always gives the same body")
+	var solid := actor.spine.body_end
+	for _i in OverprintVisual.MAX_MIDDLES + 2: actor._grow()
+	_check(actor.visual.middles == OverprintVisual.MAX_MIDDLES and actor.spine.body_end > solid, "It grows up to its limit")
+	await _ticks(3)
 
 func _check_chase() -> void:
 	_press("Asleep on the deepest floor")
@@ -90,16 +114,24 @@ func _check_chase() -> void:
 	_check(actor.doorways_passed > 0, "The route crosses doorways")
 	if actor.doorways_passed > 0:
 		var each := float(held) / Engine.physics_ticks_per_second / actor.doorways_passed
-		_check(each > actor.settings.doorway_seconds * 0.7 and each < actor.settings.doorway_seconds * 1.6, "Each doorway holds it for about its set time (%.1f s)" % each)
+		var hold := actor.sized(actor.settings.doorway_seconds, actor.settings.size_doorway)
+		_check(each > hold * 0.7 and each < hold * 1.6, "Each doorway holds it for about its set time (%.1f s)" % each)
 		_check(widest > 0.0 and widest < OverprintSpine.HALF_WIDTH * 2.0, "The body is pressed into the opening (%.1f m)" % widest)
 	var still := actor.global_position
 	await _ticks(20)
 	_check(actor.global_position.distance_to(still) < 0.6 and actor.speed < 0.1, "It stops dead to listen")
 	actor.settings.listen_seconds = 0.1
 	actor.settings.grope_seconds = 0.1
-	actor.settings.return_speed = actor.settings.top_speed
-	var home := await WAIT.until(self, func() -> bool: return actor.phase == Phase.ASLEEP, 60000, true)
-	_check(home and actor.global_position.distance_to(bed) < 1.5, "Hearing nothing more, it goes back to its bed")
+	var stops: Array[Vector3] = []
+	for _stop in 2:
+		var left := await WAIT.until(self, func() -> bool: return actor.phase == Phase.PATROLLING, 20000, true)
+		var arrived := left and await WAIT.until(self, func() -> bool: return actor.phase != Phase.PATROLLING, 90000, true)
+		_check(arrived and actor.phase == Phase.LISTENING, "Hearing nothing more, it wanders to another room and listens there")
+		stops.append(actor.global_position)
+	_check(stops[0].distance_to(stops[1]) > 3.0 and stops[0].distance_to(still) > 3.0, "Each trip ends in a different room")
+	await WAIT.until(self, func() -> bool: return actor.phase == Phase.PATROLLING, 20000, true)
+	bunker.noise.emit_noise(bed, 1000.0)
+	_check(actor.phase == Phase.HUNTING, "A noise breaks off its round")
 
 func _check_pursuit() -> void:
 	var map := bunker.navigation.get_navigation_map()
@@ -144,7 +176,7 @@ func _check_pursuit() -> void:
 	await _ticks(3)
 	var length := actor._length(NavigationServer3D.map_get_path(map, stairs[0], stairs[1], true))
 	actor._enter(Phase.LISTENING)
-	var loudness := length * 1.05 / actor.settings.hunting_hearing
+	var loudness := length * 1.05 / actor.sized(actor.settings.hunting_hearing, actor.settings.size_hearing)
 	bunker.noise.emit_noise(stairs[1], loudness)
 	_check(actor.phase == Phase.ROUSED, "It hears a noise at the other end of the stairs")
 	var climbed := await WAIT.until(self, func() -> bool: return actor.phase == Phase.LISTENING, 30000, true)
@@ -190,52 +222,68 @@ func _stair_ends() -> Array[Vector3]:
 func _check_touch() -> void:
 	_press("Asleep on the deepest floor")
 	var actor: Overprint = hunt.actor
+	actor.settings = actor.settings.duplicate()
 	await _ticks(3)
 	player.set_physics_process(false)
 	var line := actor.spine
-	var beside := line.points[6] + line.rights[6] * (OverprintSpine.TOUCH_WIDTH + 1.2)
-	player.global_position += beside - player.feet_position()
+	var side := line.rights[6]
+	var on_body := line.points[6]
+	var beside := on_body + side * (OverprintSpine.TOUCH_WIDTH + actor.settings.strike_reach + 1.2)
+	_stand(beside)
 	await _ticks(3)
-	_check(not player.is_player_dead, "Standing clear of the body is safe")
-	var wall := _wall(line.points[6] + line.rights[6] * 0.9 + Vector3.UP, line.rights[6])
+	_check(actor.phase == Phase.ASLEEP, "Standing clear of the body is safe")
+	var wall := _wall(on_body + side * 0.9 + Vector3.UP, side)
 	await _ticks(2)
-	player.global_position += line.points[6] + line.rights[6] * 1.3 - player.feet_position()
+	_stand(on_body + side * 1.3)
 	await _ticks(3)
-	_check(not player.is_player_dead, "A wall in between protects the player")
+	_check(actor.phase == Phase.ASLEEP, "A wall in between protects the player")
 	wall.free()
 	await _ticks(3)
-	_check(player.is_player_dead, "Touching any part of the body kills")
-	_check(actor.phase == Phase.STRIKING, "It takes whoever touches it")
+	_check(actor.phase == Phase.STRIKING and not player.is_player_dead, "Touching the body makes it lunge, and does not kill by itself")
+	_stand(beside)
+	await WAIT.until(self, func() -> bool: return actor.phase != Phase.STRIKING, 5000, true)
+	_check(not player.is_player_dead and actor.phase == Phase.LISTENING, "Stepping out of reach before its arms close escapes the lunge")
+	# Caught, the player is hauled into the body and dies there.
+	line = actor.spine
+	actor.settings.strike_wait = 0.0
+	player.set_physics_process(true)
+	_stand(line.points[6] + line.rights[6] * 1.0)
+	var middles := actor.visual.middles
+	var caught := await WAIT.until(self, func() -> bool: return actor.phase == Phase.SEIZING, 5000, true)
+	_check(caught and player.is_executing() and not player.is_player_dead, "Staying in reach, the player is seized alive")
+	var chest: Vector3 = player.execution_contact_position()
+	var first := chest.distance_to(actor.spine.nearest(chest, true) + Vector3.UP * Overprint.HOLD_HEIGHT)
+	var last := first
+	while actor.phase == Phase.SEIZING:
+		chest = player.execution_contact_position()
+		last = chest.distance_to(actor.spine.nearest(chest, true) + Vector3.UP * Overprint.HOLD_HEIGHT)
+		await physics_frame
+	_check(last < first * 0.6, "It hauls them into the thick of the body (%.2f m to %.2f m)" % [first, last])
+	_check(player.is_player_dead and not player.is_executing(), "They die inside it")
 	bunker.noise.emit_noise(actor.global_position, 1000.0)
-	_check(actor.phase == Phase.STRIKING, "Fed, it no longer listens")
-	var slept := await WAIT.until(self, func() -> bool: return actor.phase == Phase.ASLEEP, 30000, true)
-	_check(slept, "After a kill it goes back to sleep")
+	_check(actor.phase == Phase.FUSING, "Fed, it no longer listens")
+	var left := await WAIT.until(self, func() -> bool: return actor.phase == Phase.PATROLLING, 30000, true)
+	_check(left, "After a kill it wanders off")
 	_check(actor.bodies_joined == 1 and actor.visual._parts["Joined0"].visible, "The body it killed is now part of it")
+	_check(actor.visual.middles == middles + 1, "It has grown by that body")
+	# With no printer to take the order, the player wakes up beside it.
 	var revived := await WAIT.until(self, func() -> bool: return not player.is_player_dead, 20000, true)
 	await _ticks(5)
 	_check(revived and _remains().is_empty(), "The player revives and leaves no second body behind")
-	player.global_position += line.points[6] - player.feet_position()
+	player.set_physics_process(false)
+	_stand(actor.spine.points[6])
+	bunker.noise.emit_noise(actor.global_position, 1000.0)
 	await _ticks(30)
-	_check(not player.is_player_dead, "Reviving against its bed does not kill the player again")
-	player.global_position += beside - player.feet_position()
+	_check(actor.phase == Phase.PATROLLING and not player.is_player_dead, "It spares a player who has just revived beside it")
+	player.global_position = _away_from([actor.global_position]) + Vector3.UP * 0.1
 	await WAIT.until(self, func() -> bool: return not actor._fed, 20000, true)
-	player.global_position += line.points[6] - player.feet_position()
-	await _ticks(3)
-	_check(player.is_player_dead, "Once the player has stepped clear, touching it kills again")
-	# Killed far from its bed, the player does not have to wait until it is back there.
-	actor._home = _far_room(actor.global_position)
-	actor.settings = actor.settings.duplicate()
-	actor.settings.return_speed = 0.5
-	await WAIT.until(self, func() -> bool: return not player.is_player_dead and actor.phase == Phase.RETURNING, 20000, true)
-	player.global_position = _away_from([actor.global_position, actor._home]) + Vector3.UP * 0.1
-	await _ticks(10)
-	bunker.noise.emit_noise(actor._home, 1000.0)
-	_check(actor.phase == Phase.RETURNING, "It spares a player who has just revived")
-	await _ticks(ceili(actor.settings.spare_seconds * Engine.physics_ticks_per_second))
-	_check(actor.phase == Phase.RETURNING, "It is still on its way to bed")
-	bunker.noise.emit_noise(actor._home, 1000.0)
-	_check(actor.phase == Phase.HUNTING, "On its way back it hunts again")
+	bunker.noise.emit_noise(player.global_position, 1000.0)
+	await _ticks(ceili(actor.settings.react_seconds * Engine.physics_ticks_per_second) + 2)
+	_check(actor.phase == Phase.HUNTING, "A moment later it hunts again")
 	player.set_physics_process(true)
+
+func _stand(at: Vector3) -> void:
+	player.global_position += at - player.feet_position()
 
 func _check_remains() -> void:
 	player.complete_world_transition(bunker.spawn_transform())
@@ -245,6 +293,7 @@ func _check_remains() -> void:
 	actor.settings.listen_seconds = 0.2
 	actor.settings.grope_seconds = 0.2
 	await _ticks(3)
+	var middles := actor.visual.middles
 	var player_body: CorpseProp = hunt.leave_remains()
 	player_body.global_position = actor.spine.points[6] + actor.spine.rights[6] * 0.8 + Vector3.UP
 	var held: CorpseProp = hunt.leave_remains()
@@ -252,6 +301,7 @@ func _check_remains() -> void:
 	held.set_held(true)
 	var joined := await WAIT.until(self, func() -> bool: return actor.bodies_joined == 1, 10000, true)
 	_check(joined, "Remains lying against it are fused in, even while it sleeps")
+	_check(actor.visual.middles == middles + 1, "Every body it takes makes it longer")
 	_check(is_instance_valid(held) and held.processing_owner == null, "Remains someone carries are left alone")
 	held.free()
 	var raker: CorpseProp = preload("res://props/corpse.tscn").instantiate()

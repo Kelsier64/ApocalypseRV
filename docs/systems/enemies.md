@@ -71,22 +71,24 @@ When Raker is hit by a vehicle, it has a short impact sound, particles, and knoc
 
 ### Overprint
 
-The bunker's blind hunter, 3.6 m wide and 5 m long. [Design and remaining work](../plans/overprint.md). Tuning is in [overprint_settings](../../enemies/overprint/overprint_settings.gd).
+The bunker's blind hunter, 3.6 m wide and about 5 to 11 m long. [Design and remaining work](../plans/overprint.md). Tuning is in [overprint_settings](../../enemies/overprint/overprint_settings.gd).
 
 | Phase | Behavior | Leaves when |
 |---|---|---|
-| Asleep | Lies in a bed on the deepest floor, chosen by the layout seed. Hears less | A noise reaches it |
+| Asleep | Lies in a bed on the deepest floor, chosen by the layout seed, until it is first woken. Hears less | A noise reaches it, or someone touches it |
 | Roused | Turns towards the noise for a moment | Its reaction time ends |
 | Hunting | Follows the route to the latest noise and gathers speed on straights, up to more than a sprinting player. Where a trail of footsteps ends it runs on through up to `guesses` doorways in the same direction | It arrives, gets stuck, or lunges |
-| Striking | Lunges at a fresh noise right in front of it | The clip ends |
+| Striking | Lunges at a fresh noise right in front of it, or at whoever touches it. Its arms close only in the middle of the clip | It catches the player, or the clip ends |
+| Seizing | Hauls the caught player into its body for `seize_seconds` | The player dies inside it |
 | Listening, groping | Stops dead in silence, then feels out the floor around it | It hears something, or time runs out |
-| Creeping | Crawls to a random spot nearby and listens again | It has searched its set number of places |
+| Creeping | Crawls to a random spot nearby and listens again | It has searched its set number of places and starts to wander |
 | Fusing | Stays with remains it has found while they sink into it | `fuse_seconds` pass, or it hears something |
-| Returning | Goes back to its bed | It lies down, or hears something |
+| Patrolling | Wanders to another room on any floor, listens there, and goes on. It never sleeps again | It hears something, or finds remains |
 
+- **Size.** A head, up to four middles and a tail. The layout seed picks its first size, up to `largest_start` middles, and the shape of every segment. Every body it takes adds a middle. `size_speed`, `size_hearing` and `size_doorway` scale its top speed, hearing and doorway hold from the smallest to the largest: a big one is faster on a straight and hears further, but loses more time in each doorway.
 - **Hearing.** It multiplies the radius of every indoor noise by its own hearing, and each floor in between adds distance. It hears upright walking at close range. Crouching is silent. It hears further while it hunts or searches, and stairs carry noise between floors. The latest noise wins, so any noise can lure it, except that on a fresh trail of footsteps only a much louder one does. A noise from a place it has found empty stops working for a minute. Light and sight mean nothing to it.
 - **Doorways.** A doorway that leads out of a wider space holds it for `doorway_seconds`, and its speed starts over behind it. Corridor joints as wide as the corridor do not.
-- **Contact.** Touching the body kills, asleep or awake, and it lunges in the same moment. So do the hands reaching ahead of it in a doorway, a lunge or while groping. Walls still protect the player. After a kill it leaves for its bed. It neither hears nor kills for `spare_seconds` and until the player is clear of it, which matters only when no printer takes the order and the player revives beside it. After that it hunts again, even on the way back.
+- **Contact.** Touching the body, or the hands reaching ahead of it in a doorway or while groping, sets off a lunge, asleep or awake. Whoever is within `strike_reach` of any part of it while the arms close is seized, cannot struggle free, and dies inside the body as the view goes black. Getting clear before that escapes, and it waits `strike_wait` before the next lunge. Walls still protect the player. After a kill it wanders off. It neither hears nor takes anyone for `spare_seconds` and until the player is clear of it, which matters only when no printer takes the order and the player revives beside it. After that it hunts again.
 - **Remains.** It fuses the dead into itself: the player it has just killed, and any loose player or Raker remains its body or hands reach. While searching it heads for remains nearby first. During a chase it sweeps them up without stopping. The first three player bodies push out of the front, cleaner than the rest. Absorbed remains cannot be recycled, and remains someone carries are left alone.
 - **Deep water.** It runs straight at a noise in the same flooded room when nothing solid stands between, so a noise across the pit drowns it. Nothing else can kill it.
 
@@ -180,7 +182,9 @@ Encounter RNG streams derive from the world seed and stable keys for each encoun
 - [Overprint](../../enemies/overprint/overprint.gd) moves a collider narrower than the navigation agent, so furniture and stairs cannot jam it. Call `configure(interior, player)` once it stands in the interior; `Overprint.find_bed(interior)` gives the seeded bed. Loose rigid bodies are thrown clear on contact and ignored afterwards, and it passes over living monsters.
 - Noises close together in time and place form a trail. Where the trail ends, `_run_on()` picks the doorway whose route starts the way the runner was going. Without a trail it searches the spot, then ignores noises from there for `machine_seconds`. Across floors a noise counts the muffled distance or the walk to it, whichever is shorter.
 - A path point counts as reached only at its own height and once the next leg is clear, because dropping a corner early steers into the door frame. After a stall it follows the bare path, and it gives up after `MAX_STALLS` in a row.
-- [OverprintSpine](../../enemies/overprint/overprint_spine.gd) is the line the body lies along. The rear is towed behind the actor, and each station measures the walls, floor and ceiling around it every physics step. The [shader](../../enemies/overprint/overprint.gdshader) bends the model onto this line and presses it into the measured room. Contact uses the same line, so what kills matches what is drawn. `STATIONS`, `SPACING` and `FRONT` in the shader must match the spine's constants.
+- [OverprintSpine](../../enemies/overprint/overprint_spine.gd) is the line the body lies along. The rear is towed behind the actor, and each station measures the walls, floor and ceiling around it every physics step. The [shader](../../enemies/overprint/overprint.gdshader) bends the model onto this line and presses it into the measured room. Contact uses the same line, so what catches the player matches what is drawn. `set_length()` fits it to the current size, and where a wall is in the way the rear coils aside. `STATIONS`, `SPACING` and `FRONT` in the shader must match `MAX_COUNT` and the spine's other constants.
+- [OverprintVisual](../../enemies/overprint/overprint_visual.gd) builds the segments. Their nodes all stand on the actor; the `along` instance parameter places each one on the spine. `grow()` pushes a new middle out in front of the tail.
+- A catch uses the player's `begin_execution()` hold, whose anchor moves into the mass, then `kill(true)`, which cuts the view to black without the fall. If the hold is refused or breaks off, the player dies at once.
 - Remains are claimed through `processing_owner`, like items in a recycler, so nothing can pick up or save them on the way in. A kill calls the player's `release_death_corpse()`, which also stops the revive from leaving a second body. `bodies_joined` counts player bodies for one actor's lifetime.
 - Checkpoints accept the scene but do not store the actor.
 

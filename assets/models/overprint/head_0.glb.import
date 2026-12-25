@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cdd2sb8mdapff"
-path="res://.godot/imported/overprint.glb-34e8468ff1eee8c57d8ee4491f4b30cd.scn"
+uid="uid://ch62lu01skq1q"
+path="res://.godot/imported/head_0.glb-8530d81249553a2434ef124c1b13afed.scn"
 
 [deps]
 
-source_file="res://assets/models/overprint/overprint.glb"
-dest_files=["res://.godot/imported/overprint.glb-34e8468ff1eee8c57d8ee4491f4b30cd.scn"]
+source_file="res://assets/models/overprint/head_0.glb"
+dest_files=["res://.godot/imported/head_0.glb-8530d81249553a2434ef124c1b13afed.scn"]
 
 [params]
 

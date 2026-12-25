@@ -1,41 +1,107 @@
 extends Node3D
 class_name OverprintVisual
-## The mass of printed dispatchers: its modules, materials and clips. Faces -Z.
+## The mass of printed dispatchers: a head, some middles and a tail, picked by a
+## seed and sunk into each other along the body. It grows by another middle. Only
+## the shader lays the segments along the spine; their nodes all stand on the actor.
 
 const ATLAS := preload("res://assets/models/player_test_v020/player_export_test_v020_PLAYER_BaseColor_512.png")
 const SHADER := preload("res://enemies/overprint/overprint.gdshader")
+const HEADS: Array[PackedScene] = [preload("res://assets/models/overprint/head_0.glb"), preload("res://assets/models/overprint/head_1.glb"), preload("res://assets/models/overprint/head_2.glb")]
+const MIDDLES: Array[PackedScene] = [preload("res://assets/models/overprint/mid_0.glb"), preload("res://assets/models/overprint/mid_1.glb"), preload("res://assets/models/overprint/mid_2.glb")]
+const TAILS: Array[PackedScene] = [preload("res://assets/models/overprint/tail_0.glb"), preload("res://assets/models/overprint/tail_1.glb")]
 const KINDS := {"OVERPRINT_Body": 0, "OVERPRINT_Mask": 1, "OVERPRINT_Core": 2}
-const SHELLS := 5
+const MAX_MIDDLES := 4
+## Distance between two segments. Their cores are about two metres long.
+const PITCH := 1.4
+## How far the solid part of a segment reaches back from its middle.
+const SEGMENT_BACK := 1.0
+## The longest tail trails this far behind its middle.
+const TAIL_BACK := 3.7
 const JOINED := 3
-## Shell groups that have melted into the mass. The rest keep their bodies.
-const MIN_MELTED := 1
-const MAX_MELTED := 3
+const SHELLS := 3
 ## Speeds the travelling clips were authored for, in metres per second.
 const CLIP_SPEEDS := {&"crawl": 1.6, &"charge": 8.8, &"squeeze": 0.9}
-
+## The whole body does these at once. In the others each segment runs behind the one before.
+const TOGETHER: Array[StringName] = [&"listen", &"strike"]
+const CLIP_LAG := 0.31
 ## Share of the strike clip spent coiling, as authored in animate.py.
 const STRIKE_WIND_UP := 0.26
 
-@onready var animation: AnimationPlayer = $Model/AnimationPlayer
+var middles := 0
+## The head's player. The others follow its clips.
+var animation: AnimationPlayer
+## Meshes of the head by module name.
 var _parts := {}
+var _segments: Array[Dictionary] = [] # Head, middles, tail: {meshes, player, at}
+var _middle_styles: Array[int] = []
+var _hidden: Array[int] = [] # The melted shell group of each segment, or SHELLS for none.
 var _materials := {}
 var _spine: OverprintSpine
+var _clip := &""
 
-func _ready() -> void:
-	for mesh: MeshInstance3D in $Model.find_children("OVERPRINT_*", "MeshInstance3D"):
-		_parts[mesh.name.trim_prefix("OVERPRINT_")] = mesh
-		for surface in mesh.mesh.get_surface_count():
-			mesh.set_surface_override_material(surface, _material(mesh.mesh.surface_get_material(surface).resource_name))
-	set_joined(0)
-
-## Picks which bodies are still whole. The same seed always gives the same mass.
-func configure(layout_seed: int) -> void:
+## The same seed always gives the same body.
+func configure(layout_seed: int, size: int) -> void:
+	for segment in _segments: segment.model.free()
+	_segments.clear()
+	_middle_styles.clear()
+	_hidden.clear()
+	_clip = &""
+	middles = size
 	var rng := RandomNumberGenerator.new()
 	rng.seed = layout_seed
-	var whole := range(SHELLS)
-	for _melted in rng.randi_range(MIN_MELTED, MAX_MELTED):
-		whole.remove_at(rng.randi_range(0, whole.size() - 1))
-	for i in SHELLS: _parts["Shell%d" % i].visible = i in whole
+	var head := rng.randi() % HEADS.size()
+	var tail := rng.randi() % TAILS.size()
+	for i in MAX_MIDDLES:
+		var style := rng.randi() % MIDDLES.size()
+		if i > 0 and style == _middle_styles[i - 1]: style = (style + 1) % MIDDLES.size()
+		_middle_styles.append(style)
+	for _i in MAX_MIDDLES + 2: _hidden.append(rng.randi_range(0, SHELLS))
+	_add_segment(HEADS[head], 0.0, 0)
+	for i in middles: _add_segment(MIDDLES[_middle_styles[i]], (i + 1) * PITCH, i + 2)
+	_add_segment(TAILS[tail], (middles + 1) * PITCH, 1)
+	animation = _segments[0].player
+	_parts.clear()
+	for mesh: MeshInstance3D in _segments[0].meshes: _parts[mesh.name.trim_prefix("OVERPRINT_")] = mesh
+	set_joined(0)
+
+func _add_segment(scene: PackedScene, at: float, roll: int) -> Dictionary:
+	var model := scene.instantiate() as Node3D
+	model.rotation.y = PI # The files face +Z.
+	add_child(model)
+	var meshes: Array[MeshInstance3D] = []
+	for mesh: MeshInstance3D in model.find_children("OVERPRINT_*", "MeshInstance3D"):
+		meshes.append(mesh)
+		mesh.extra_cull_margin = OverprintSpine.MAX_LENGTH
+		for surface in mesh.mesh.get_surface_count():
+			var material := _material(mesh.mesh.surface_get_material(surface).resource_name)
+			material.set_shader_parameter("to_body", global_transform.affine_inverse() * mesh.global_transform)
+			mesh.set_surface_override_material(surface, material)
+		if mesh.name == "OVERPRINT_Shell%d" % _hidden[roll]: mesh.hide()
+	var segment := {"model": model, "meshes": meshes, "player": model.get_node("AnimationPlayer"), "at": at}
+	_place(segment, at)
+	_segments.append(segment)
+	return segment
+
+func _place(segment: Dictionary, at: float) -> void:
+	segment.at = at
+	for mesh: MeshInstance3D in segment.meshes: mesh.set_instance_shader_parameter("along", at)
+
+## Where the solid body ends behind the actor's model origin.
+func body_end() -> float:
+	return (middles + 1) * PITCH + SEGMENT_BACK
+
+## Pushes another middle out of the mass in front of the tail. False once it is full grown.
+func grow(seconds: float) -> bool:
+	if middles >= MAX_MIDDLES: return false
+	var tail: Dictionary = _segments.pop_back()
+	middles += 1
+	var segment := _add_segment(MIDDLES[_middle_styles[middles - 1]], middles * PITCH, middles + 1)
+	_segments.append(tail)
+	for mesh: MeshInstance3D in segment.meshes: _rise(mesh, seconds)
+	create_tween().tween_method(func(at: float): _place(tail, at), tail.at, (middles + 1) * PITCH, seconds) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _clip != &"": _start(segment, middles, _clip, 0.0, 1.0)
+	return true
 
 ## Shows how many of the player's own bodies the mass has taken. New ones push out
 ## of it over the given time.
@@ -44,21 +110,25 @@ func set_joined(count: int, seconds := 0.0) -> void:
 		var part: MeshInstance3D = _parts["Joined%d" % i]
 		var emerging := seconds > 0.0 and i < count and not part.visible
 		part.visible = i < count
-		part.set_instance_shader_parameter("risen", 0.0 if emerging else 1.0)
-		if emerging:
-			create_tween().tween_method(func(risen: float): part.set_instance_shader_parameter("risen", risen), 0.0, 1.0, seconds) \
-				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if emerging: _rise(part, seconds)
+
+func _rise(part: MeshInstance3D, seconds: float) -> void:
+	part.set_instance_shader_parameter("risen", 0.0)
+	create_tween().tween_method(func(risen: float): part.set_instance_shader_parameter("risen", risen), 0.0, 1.0, seconds) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 ## Plays a clip. A travelling clip keeps its hands planted at the given ground speed.
 func play(clip: StringName, speed := 0.0, blend := 0.25) -> void:
 	var rate := 1.0
 	if speed > 0.0 and CLIP_SPEEDS.has(clip): rate = speed / CLIP_SPEEDS[clip]
-	animation.play(clip, blend, rate)
+	for i in _segments.size():
+		if clip == _clip: _segments[i].player.play(clip, blend, rate)
+		else: _start(_segments[i], i, clip, blend, rate)
+	_clip = clip
 
-## Strikes at once, for a victim already within reach: the clip without its wind-up.
-func lunge() -> void:
-	animation.play(&"strike", 0.05)
-	animation.seek(clip_length(&"strike") * STRIKE_WIND_UP, true)
+func _start(segment: Dictionary, index: int, clip: StringName, blend: float, rate: float) -> void:
+	segment.player.play(clip, blend, rate)
+	if clip not in TOGETHER: segment.player.seek(fmod(index * CLIP_LAG, 1.0) * clip_length(clip))
 
 func clip_length(clip: StringName) -> float:
 	return animation.get_animation(clip).length
@@ -66,10 +136,6 @@ func clip_length(clip: StringName) -> float:
 ## Lays the model along a spine from now on. Its bend is drawn, never simulated.
 func follow(spine: OverprintSpine) -> void:
 	_spine = spine
-	for mesh: MeshInstance3D in _parts.values():
-		mesh.extra_cull_margin = 4.0
-		for surface in mesh.mesh.get_surface_count():
-			mesh.get_surface_override_material(surface).set_shader_parameter("to_body", global_transform.affine_inverse() * mesh.global_transform)
 
 func _process(_delta: float) -> void:
 	if _spine == null: return
@@ -77,6 +143,7 @@ func _process(_delta: float) -> void:
 	for material: ShaderMaterial in _materials.values():
 		material.set_shader_parameter("spine", rows[0])
 		material.set_shader_parameter("flank", rows[1])
+		material.set_shader_parameter("stations", _spine.count)
 		material.set_shader_parameter("bent", true)
 
 func _material(kind: String) -> ShaderMaterial:

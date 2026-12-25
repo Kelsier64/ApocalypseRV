@@ -1,8 +1,10 @@
 extends CharacterBody3D
 class_name Overprint
 ## The bunker's hunter: a mass of printed dispatchers that is blind and follows
-## sound. It gathers speed on a straight, jams in every doorway, and kills whatever
-## it touches. The collider stays narrower than a door; the spine carries the body.
+## sound. It gathers speed on a straight, jams in every doorway, and lunges at
+## whatever it touches. Who it catches is hauled into the body and killed there. It
+## takes the dead into itself and grows. The collider stays narrower than a door;
+## the spine carries the body.
 
 const SCENE_PATH := "res://enemies/overprint/overprint.tscn"
 const PathFollow := preload("res://enemies/raker_path_follow.gd")
@@ -30,8 +32,14 @@ const GUESS_RANGE := 20.0
 ## Another noise this close to a place it found empty is the same machine.
 const EMPTY_RADIUS := 1.2
 const SINK_SECONDS := 3.0
-## After a kill, the lunge lasts this long before it starts on the remains.
-const TAKE_SECONDS := 1.0
+## Share of the strike clip in which its arms can close on someone.
+const STRIKE_HITS := Vector2(OverprintVisual.STRIKE_WIND_UP, 0.75)
+## Height at which it holds a caught player's chest inside the mass.
+const HOLD_HEIGHT := 1.15
+## A roaming trip is at least this long, and at most this long.
+const PATROL_RANGE := Vector2(8.0, 70.0)
+const PATROL_TRIES := 8
+const PATROL_MEMORY := 4
 const REMAINS_INTERVAL := 0.2
 ## Remains this close to the body are drawn in.
 const REMAINS_GAP := 0.8
@@ -40,11 +48,12 @@ const REMAINS_SPEED := 4.0
 const BED := AABB(Vector3(-1.5, 0.3, -1.4), Vector3(3.0, 1.9, 5.2))
 const TIGHT_BED := AABB(Vector3(-0.9, 0.3, -0.9), Vector3(1.8, 1.7, 3.4))
 
-enum Phase { ASLEEP, ROUSED, HUNTING, STRIKING, LISTENING, GROPING, CREEPING, RETURNING, FUSING, DROWNED }
+enum Phase { ASLEEP, ROUSED, HUNTING, STRIKING, SEIZING, LISTENING, GROPING, CREEPING, PATROLLING, FUSING, DROWNED }
 
 signal phase_changed(phase: Phase)
 signal doorway_entered
 signal remains_claimed
+signal grown
 
 @export var settings: OverprintSettings = preload("res://enemies/overprint/overprint_settings.tres")
 
@@ -59,7 +68,12 @@ var bodies_joined := 0
 var spine := OverprintSpine.new()
 var _interior: PoiInterior
 var _player: CharacterBody3D
-var _home := Vector3.ZERO
+var _anchor := Node3D.new() # Where it holds a caught player's chest.
+var _focus := Node3D.new() # What they are made to look at.
+var _caught_at := Vector3.ZERO
+var _roaming := false
+var _visited: Array[int] = []
+var _unfold := 0.0 # Seconds the body still needs to settle while it lies asleep.
 var _heading := Vector3.FORWARD
 var _target := Vector3.ZERO
 var _target_point := Vector3.ZERO # Where the noise really was, before the navmesh.
@@ -76,9 +90,10 @@ var _strike_wait := 0.0
 var _stuck := 0.0
 var _stalls := 0
 var _detour := 0.0
-## After a kill it leaves for its bed. It hears and kills nothing until the revived
-## player has had a moment and is out of reach.
+## After a kill it hears and takes nobody until a player who revived here has had a
+## moment and is out of reach.
 var _fed := false
+var _taking := false # The body it killed still has to come loose.
 var _spared := 0.0 # Seconds since that player revived.
 ## Remains on their way into the mass, each with the seconds since it was claimed.
 var _claimed: Dictionary[CorpseProp, float] = {}
@@ -94,25 +109,51 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	spine.set_probe(collision_mask, [get_rid()])
+	for node: Node3D in [_anchor, _focus]:
+		node.top_level = true
+		add_child(node)
+	visual.configure(0, 0)
+	_fit_spine()
 	visual.follow(spine)
 	visual.play(&"sleep", 0.0, 0.0)
 	var audio := preload("res://enemies/overprint/overprint_audio.gd").new()
 	audio.name = "Audio"
 	add_child(audio)
 
-## Call once it stands in the interior. It falls asleep where it is.
-func configure(interior: PoiInterior, player: CharacterBody3D) -> void:
+## Call once it stands in the interior. It falls asleep where it is. The layout seed
+## picks its size, in middles between head and tail, unless one is given.
+func configure(interior: PoiInterior, player: CharacterBody3D, size := -1) -> void:
 	_interior = interior
 	_player = player
-	_home = global_position
 	_heading = (-global_basis.z).slide(Vector3.UP).normalized()
 	_rng.seed = ("overprint:%d" % int(interior.layout.seed)).hash()
-	visual.configure(int(interior.layout.seed))
+	if size < 0: size = _rng.randi_range(0, settings.largest_start)
+	visual.configure(int(interior.layout.seed), mini(size, OverprintVisual.MAX_MIDDLES))
+	visual.play(&"sleep", 0.0, 0.0)
+	_fit_spine()
 	_read_doorways()
 	spine.reset(get_world_3d().direct_space_state, global_position, _heading)
 	if not interior.noise.heard.is_connected(_hear):
 		interior.noise.heard.connect(_hear)
 		interior.noise.stepped.connect(_hear)
+
+func _fit_spine() -> void:
+	var solid := visual.body_end()
+	spine.set_length(solid, solid - OverprintVisual.SEGMENT_BACK + OverprintVisual.TAIL_BACK)
+	_unfold = 2.0
+
+## How far it has grown, from 0 for a head and a tail to 1.
+func growth() -> float:
+	return float(visual.middles) / OverprintVisual.MAX_MIDDLES
+
+## A tuning value for its present size. The range holds the shares of the smallest and largest.
+func sized(value: float, size_range: Vector2) -> float:
+	return value * lerpf(size_range.x, size_range.y, growth())
+
+func _grow() -> void:
+	if not visual.grow(settings.fuse_seconds): return
+	_fit_spine()
+	grown.emit()
 
 ## A bed on the deepest floor, in a room chosen by the layout seed. Null when no
 ## room there has the space.
@@ -179,16 +220,17 @@ func _hear(at: Vector3, loudness: float) -> void:
 	_heard_ago = 0.0
 	_searched = 0
 	_repath = 0.0
+	_roaming = false
 	match phase:
 		Phase.ASLEEP: _rouse(settings.wake_seconds)
 		Phase.LISTENING, Phase.GROPING, Phase.FUSING: _rouse(settings.react_seconds)
-		Phase.CREEPING, Phase.RETURNING: _enter(Phase.HUNTING)
+		Phase.CREEPING, Phase.PATROLLING: _enter(Phase.HUNTING)
 
 func _hearing() -> float:
-	match phase:
-		Phase.ASLEEP: return settings.sleeping_hearing
-		Phase.RETURNING, Phase.FUSING: return settings.hearing
-	return settings.hunting_hearing
+	var share := settings.hunting_hearing
+	if phase == Phase.ASLEEP: share = settings.sleeping_hearing
+	elif _roaming or phase in [Phase.PATROLLING, Phase.FUSING]: share = settings.hearing
+	return sized(share, settings.size_hearing)
 
 ## Floors muffle a noise, but a stairwell carries it along the way up or down.
 func _sound_distance(map: RID, at: Vector3, limit: float) -> float:
@@ -235,26 +277,32 @@ func _physics_process(delta: float) -> void:
 			if _clock >= _rouse_time: _enter(Phase.HUNTING)
 		Phase.HUNTING: _hunt(delta)
 		Phase.STRIKING: _strike(delta)
+		Phase.SEIZING: _seize(delta)
 		Phase.LISTENING:
 			_rest(delta)
-			if _clock >= settings.listen_seconds: _enter(Phase.GROPING)
+			if _clock >= settings.listen_seconds:
+				if _roaming: _patrol()
+				else: _enter(Phase.GROPING)
 		Phase.GROPING:
 			_rest(delta)
 			if _clock >= settings.grope_seconds: _search_on()
 		Phase.CREEPING:
 			if _travel(_target, settings.creep_speed, delta): _enter(Phase.LISTENING)
-		Phase.RETURNING:
-			if _travel(_home, settings.return_speed, delta):
-				_enter(Phase.ASLEEP)
+		Phase.PATROLLING:
+			if _travel(_target, settings.patrol_speed, delta): _enter(Phase.LISTENING)
 		Phase.FUSING:
 			_rest(delta)
-			if _clock >= settings.fuse_seconds: _enter(Phase.RETURNING if _fed else Phase.LISTENING)
-	if phase != Phase.ASLEEP or _clock < 2.0: spine.advance(get_world_3d().direct_space_state, global_position, _heading, delta)
+			if _taking: _take()
+			elif _clock >= settings.fuse_seconds and _claimed.is_empty():
+				if _fed: _patrol()
+				else: _enter(Phase.LISTENING)
+	_unfold = maxf(0.0, _unfold - delta)
+	if phase != Phase.ASLEEP or _unfold > 0.0: spine.advance(get_world_3d().direct_space_state, global_position, _heading, delta)
 	look_at(global_position + _heading)
 	_pose()
 	_feel_for_remains(delta)
 	if _fed: _settle(dead, delta)
-	elif not dead: _touch()
+	elif not dead: _feel_player()
 
 func _hunt(delta: float) -> void:
 	var gap := (_target_point - global_position).slide(Vector3.UP)
@@ -263,7 +311,7 @@ func _hunt(delta: float) -> void:
 			and _remaining() < gap.length() + 1.0 and _open_between(_target_point + Vector3.UP * 0.6):
 		_enter(Phase.STRIKING)
 		return
-	if not _travel(_target, settings.top_speed, delta): return
+	if not _travel(_target, sized(settings.top_speed, settings.size_speed), delta): return
 	if _run_on(): return
 	if _guesses == 0: _empty[_target_point] = settings.machine_seconds
 	_enter(Phase.LISTENING)
@@ -300,21 +348,52 @@ func _ahead(route: PackedVector3Array, distance: float) -> Vector3:
 		distance -= length
 	return route[-1]
 
+## It lunges at what it felt or heard. Its arms can close only in the middle of the
+## clip, so whoever is out of reach by then gets away.
 func _strike(delta: float) -> void:
-	speed = move_toward(speed, 0.0, settings.braking * 0.6 * delta)
+	var share := _clock / visual.clip_length(&"strike")
+	if share > STRIKE_HITS.x: speed = move_toward(speed, 0.0, settings.braking * 0.6 * delta)
 	_move(_heading, delta)
-	if _fed:
-		if _clock < TAKE_SECONDS: return
-		_claim(_player.release_death_corpse())
-		_enter(Phase.FUSING)
-	elif _clock >= visual.clip_length(&"strike"):
+	if share >= STRIKE_HITS.x and share <= STRIKE_HITS.y and not _player.is_player_dead and _covers_player(settings.strike_reach):
+		_caught_at = _player.execution_contact_position()
+		_anchor.global_position = _caught_at
+		_aim_hold(0.0)
+		_enter(Phase.SEIZING)
+		if not _player.begin_execution(self, _anchor, _focus): _kill()
+	elif share >= 1.0:
 		_strike_wait = settings.strike_wait
 		_enter(Phase.HUNTING if _heard_ago < _clock else Phase.LISTENING)
+
+## Hauls the caught player into the thick of the body. They die inside it.
+func _seize(delta: float) -> void:
+	speed = move_toward(speed, 0.0, settings.braking * delta)
+	_move(_heading, delta)
+	_aim_hold(minf(_clock / settings.seize_seconds, 1.0))
+	if _clock >= settings.seize_seconds or not _player.is_executing(): _kill()
+
+func _aim_hold(share: float) -> void:
+	var into := spine.nearest(_caught_at, true) + Vector3.UP * HOLD_HEIGHT
+	_anchor.global_position = _caught_at.lerp(into, share * share)
+	var way := (into - _caught_at).slide(Vector3.UP)
+	_focus.global_position = into + (_heading if way.length() < 0.1 else way.normalized()) * 1.5 + Vector3.UP * 0.4
+
+func _kill() -> void:
+	_fed = true
+	_taking = true
+	_player.kill(true)
+	_enter(Phase.FUSING)
+
+## The body can only be taken once it has come loose from the player.
+func _take() -> void:
+	var remains: CorpseProp = _player.release_death_corpse()
+	if remains == null and _player.is_player_dead and _clock < settings.fuse_seconds: return
+	_taking = false
+	_claim(remains)
 
 func _search_on() -> void:
 	_searched += 1
 	if _searched > settings.searches:
-		_enter(Phase.RETURNING)
+		_patrol()
 		return
 	var map := get_world_3d().navigation_map
 	_target = global_position
@@ -333,6 +412,26 @@ func _search_on() -> void:
 		break
 	_enter(Phase.CREEPING)
 
+## Once woken it never goes back to bed. It wanders from room to room and listens in each.
+func _patrol() -> void:
+	_roaming = true
+	_searched = 0
+	var map := get_world_3d().navigation_map
+	for _attempt in PATROL_TRIES:
+		var index := _rng.randi_range(1, _interior.rooms.size() - 1)
+		if index in _visited or _interior.flood_in(index) != null: continue
+		var goal := NavigationServer3D.map_get_closest_point(map, _interior.navigation_anchor(index))
+		var route := NavigationServer3D.map_get_path(map, global_position, goal, true)
+		if route.is_empty() or route[-1].distance_to(goal) > 0.5: continue
+		var length := _length(route)
+		if length < PATROL_RANGE.x or length > PATROL_RANGE.y: continue
+		_visited.append(index)
+		if _visited.size() > PATROL_MEMORY: _visited.pop_front()
+		_target = goal
+		_enter(Phase.PATROLLING)
+		return
+	_enter(Phase.LISTENING)
+
 func _length(route: PackedVector3Array) -> float:
 	var total := 0.0
 	for i in range(1, route.size()): total += route[i - 1].distance_to(route[i])
@@ -348,7 +447,7 @@ func _travel(goal: Vector3, top: float, delta: float) -> bool:
 	_turn(toward, delta)
 	_doorway(toward)
 	if not rush: top = minf(top, sqrt(2.0 * settings.braking * maxf(0.0, remaining - ARRIVED)) + 0.6)
-	if squeezing(): top = minf(top, (FRONT + SHOULDERS) / settings.doorway_seconds)
+	if squeezing(): top = minf(top, (FRONT + SHOULDERS) / sized(settings.doorway_seconds, settings.size_doorway))
 	else: top *= lerpf(settings.turning_speed, 1.0, maxf(0.0, _heading.dot(toward)))
 	speed = move_toward(speed, top, (settings.acceleration if speed < top else settings.braking * (4.0 if squeezing() else 1.0)) * delta)
 	var before := global_position
@@ -447,39 +546,42 @@ func _pose() -> void:
 	match phase:
 		Phase.ASLEEP: visual.play(&"sleep", 0.0, 1.2)
 		Phase.ROUSED, Phase.LISTENING: visual.play(&"listen")
-		Phase.GROPING, Phase.FUSING: visual.play(&"feel", 0.0, 0.5)
+		Phase.FUSING: visual.play(&"seize" if _taking or not _claimed.is_empty() else &"feel", 0.0, 0.5)
+		Phase.GROPING: visual.play(&"feel", 0.0, 0.5)
 		Phase.STRIKING: visual.play(&"strike", 0.0, 0.08)
+		Phase.SEIZING: visual.play(&"seize", 0.0, 0.15)
 		_:
 			if squeezing(): visual.play(&"squeeze", maxf(speed, 0.4))
 			else: visual.play(&"charge" if speed > CHARGE_SPEED else &"crawl", maxf(speed, 0.4), 0.4)
 
 func _reach() -> float:
 	if squeezing(): return settings.doorway_reach
-	if phase == Phase.STRIKING:
-		var share := _clock / visual.clip_length(&"strike")
-		return settings.strike_reach if share > 0.2 and share < 0.75 else 0.0
 	return settings.grope_reach if phase == Phase.GROPING else 0.0
 
 ## The player revives close by, so it stays harmless for a moment and until they step clear.
 func _settle(dead: bool, delta: float) -> void:
-	_spared = 0.0 if dead or phase in [Phase.STRIKING, Phase.FUSING] else _spared + delta
+	_spared = 0.0 if dead or phase == Phase.FUSING else _spared + delta
 	if _spared < settings.spare_seconds: return
 	var shape := _player.body_collision_shape.shape as CapsuleShape3D
 	if not spine.covering(_player.feet_position(), shape.radius + 0.4, 0.0).is_finite(): _fed = false
 
-func _touch() -> void:
+## Asleep or awake, it lunges at whoever its body or a searching hand touches.
+func _feel_player() -> void:
+	if phase in [Phase.STRIKING, Phase.SEIZING] or _strike_wait > 0.0 or not _covers_player(_reach()): return
+	_target_point = _player.feet_position()
+	_heard_ago = 0.0
+	_roaming = false
+	_enter(Phase.STRIKING)
+
+func _covers_player(reach: float) -> bool:
 	var feet: Vector3 = _player.feet_position()
 	var shape := _player.body_collision_shape.shape as CapsuleShape3D
-	var from := spine.covering(feet, shape.radius, _reach())
-	if not from.is_finite(): return
+	var from := spine.covering(feet, shape.radius, reach)
+	if not from.is_finite(): return false
 	# The walls it presses against still protect whoever is behind them.
 	var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.9, feet + Vector3.UP * 0.6, collision_mask, [get_rid(), _player.get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if not hit.is_empty() and not hit.collider is RigidBody3D: return
-	_fed = true
-	_enter(Phase.STRIKING)
-	visual.lunge()
-	_player.kill()
+	return hit.is_empty() or hit.collider is RigidBody3D
 
 func _can_take(remains: CorpseProp) -> bool:
 	return remains.initialized and not remains.held and not remains.is_fixed and not remains.is_being_placed and not remains.presentation_only \
@@ -494,7 +596,7 @@ func _feel_for_remains(delta: float) -> void:
 		if not remains is CorpseProp or not _can_take(remains) or not spine.covering(remains.global_position, REMAINS_GAP, _reach()).is_finite(): continue
 		if not _open_between(remains.global_position + Vector3.UP * 0.4): continue
 		_claim(remains)
-		if phase in [Phase.LISTENING, Phase.GROPING, Phase.CREEPING, Phase.RETURNING, Phase.FUSING]: _enter(Phase.FUSING)
+		if phase in [Phase.LISTENING, Phase.GROPING, Phase.CREEPING, Phase.PATROLLING, Phase.FUSING]: _enter(Phase.FUSING)
 
 func _open_between(at: Vector3) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(spine.nearest(at) + Vector3.UP * 0.9, at, collision_mask, [get_rid(), _player.get_rid()])
@@ -541,9 +643,11 @@ func _fuse(delta: float) -> void:
 		if remains.kind == "player":
 			bodies_joined += 1
 			visual.set_joined(bodies_joined, settings.fuse_seconds)
+		_grow()
 		remains.queue_free()
 
 func _exit_tree() -> void:
+	if is_instance_valid(_player): _player.cancel_execution(self, "owner_removed")
 	# Whatever was halfway in goes with it.
 	for remains in _claimed:
 		if is_instance_valid(remains): remains.queue_free()
@@ -552,6 +656,7 @@ func _exit_tree() -> void:
 ## Called by the flooded room when it goes into the deep water.
 func drown() -> void:
 	if phase == Phase.DROWNED: return
+	_player.cancel_execution(self, "owner_drowned")
 	_enter(Phase.DROWNED)
 	_body.set_deferred("disabled", true)
 	velocity = Vector3.ZERO

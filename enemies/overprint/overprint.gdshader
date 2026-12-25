@@ -14,10 +14,13 @@ uniform float layer_depth : hint_range(0.0, 0.01) = 0.0016;
 
 // The line the body lies along, see overprint_spine.gd. Ground point and headroom, then
 // the direction to the right on the ground with the room to the left and right.
-const int STATIONS = 13;
+const int STATIONS = 32;
 const float SPACING = 0.5;
 const float FRONT = -3.0;
 uniform bool bent = false;
+uniform int stations = 13; // The ones in use.
+// How far behind the actor's model origin this segment lies.
+instance uniform float along = 0.0;
 // How far a newly fused body has pushed out of the core.
 instance uniform float risen : hint_range(0.0, 1.0) = 1.0;
 uniform mat4 to_body = mat4(1.0);
@@ -35,8 +38,9 @@ void vertex() {
 		vec3 body = (to_body * vec4(VERTEX, 1.0)).xyz;
 		vec3 facing = mat3(to_body) * NORMAL;
 		body = mix(vec3(body.x * 0.2, 1.1 + (body.y - 1.1) * 0.2, body.z * 0.2), body, risen);
+		body.z += along;
 		float place = (body.z - FRONT) / SPACING;
-		float held = clamp(place, 0.0, float(STATIONS) - 1.001);
+		float held = clamp(place, 0.0, float(stations) - 1.001);
 		int i = int(held);
 		vec4 line = mix(spine[i], spine[i + 1], fract(held));
 		vec4 side = mix(flank[i], flank[i + 1], fract(held));

@@ -1,6 +1,6 @@
 """Author the Overprint's in-place clips on the rig from build.py and export the GLB.
 
-blender --background --factory-startup <work dir>/overprint.blend --python-exit-code 1 --python art_source/overprint/animate.py -- --glb assets/models/overprint/overprint.glb
+blender --background --factory-startup <work dir>/overprint.blend --python-exit-code 1 --python art_source/overprint/animate.py -- --glb assets/models/overprint/<part>.glb
 Planted hands are solved per frame. In crawl_loop and charge_loop a planted hand moves back at exactly the speed the clip is meant for.
 """
 import argparse, json, math, random, sys
@@ -24,6 +24,7 @@ MASS = {n: ("rcl".index(n[-1]) - 1, "fmb".index(n[-2]) - 1) for n in order if n.
 rng = random.Random(3)
 missed = []  # How far planted hands fall short of their mark, for the printed check.
 dice = {n: [rng.random() for _ in range(6)] for n in order}
+dice.setdefault("reach", [0.0] * 6)  # Only heads have one.
 for limb in limbs:
     limb["points"] = [rest[n].translation.copy() for n in limb["bones"]]
     limb["planted"] = limb["points"][2].z < 0.3 and limb["kind"] in ("walker", "front")
@@ -205,6 +206,17 @@ def strike(u):
     return s
 
 
+def seize(u):
+    """Something is in its arms: they stay closed round it and haul it in."""
+    s = blank(); breathe(s, u, 0.03, 3)
+    haul = 0.5 - 0.5 * math.cos(math.tau * 2 * u)
+    for n, (x, y) in MASS.items(): s["move"][n] += Vector((-0.10 * x, -0.10 * (1 - y) * (1 - haul), -0.04 * haul))
+    for h in heads: s["turn"][h] = (0.22 + 0.08 * wobble(h, u, 1, 2), 0.10 * wobble(h, u, 3), 0.12 * wobble(h, u, 0, 2))
+    walk(s, 0, 1, 0, 0.99, 0); loose(s, u, 0.10, Vector((0.50, -0.55 + 0.45 * haul, -0.85)), 3)
+    s["turn"]["reach"] = (0.10 + 0.10 * haul, 0, -0.30 + 0.12 * haul)
+    return s
+
+
 def gait(speed, step_frames, duty, cycles):
     """A planted hand covers its stroke at the clip's speed."""
     return {"stroke": speed * duty * step_frames / FPS, "duty": duty, "cycles": cycles, "frames": step_frames * cycles}
@@ -212,7 +224,7 @@ def gait(speed, step_frames, duty, cycles):
 
 CRAWL, CHARGE, SQUEEZE = gait(CRAWL_SPEED, 17, 0.62, 4), gait(CHARGE_SPEED, 8, 0.40, 4), gait(SQUEEZE_SPEED, 24, 0.65, 3)
 CLIPS = {"sleep_loop": (sleep, 150), "listen_loop": (listen, 210), "feel_loop": (feel, 120), "crawl_loop": (crawl, CRAWL["frames"]),
-         "charge_loop": (charge, CHARGE["frames"]), "squeeze_loop": (squeeze, SQUEEZE["frames"]), "strike": (strike, 32)}
+         "charge_loop": (charge, CHARGE["frames"]), "squeeze_loop": (squeeze, SQUEEZE["frames"]), "strike": (strike, 32), "seize_loop": (seize, 40)}
 
 
 def bake(name, clip, frames):
