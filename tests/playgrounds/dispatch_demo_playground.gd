@@ -5,6 +5,7 @@ extends "res://world/world_base.gd"
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
 ## the remains, a Barrel Man, a flooded room, everything the player needs and the Raker that comes
 ## once they have it in the bunker, the fallen trees, the deadline and the giant.
+const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const Floods := preload("res://world/instances/bunker_flood_placement.gd")
@@ -61,9 +62,7 @@ const LEAVE := 200.0 ## Metres the RV drives before the quota runs out.
 const BLOCK := 110.0 ## Metres of road between the fallen trees and the station's drive.
 const LOG_SCALE := 1.9
 const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
-const GIANT_DELAY := 8.0 ## Seconds after leaving the lit station, with or without the delivery.
-const GIANT_FOG_SHARES: Array[float] = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35] ## Of the fog's reach. The farthest place that fits wins.
-const GIANT_PATIENCE := 15.0 ## Seconds spent waiting for a view with room before it comes from anywhere.
+const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or without the delivery. Its melody is already there.
 const AFTERMATH := 3.0 ## Seconds awake in the last body.
 const DARK := 4.0
 
@@ -81,6 +80,7 @@ var manager: PoiInstanceManager
 var player: CharacterBody3D
 var rv: Chassis
 var giant: SlenderSpeaker
+var entrance: GiantEntrance ## How the giant comes out of the fog and finds the player.
 var raker: Raker
 var loot: Array[Item] = []
 var times: Dictionary[Step, float] = {}
@@ -98,7 +98,6 @@ var _faced := false ## It has stood off with the player.
 var _chase_gap := INF ## Metres between the two when the player last was in the bunker.
 var _slammed := false
 var _outside := 0.0
-var _unplaced := 0.0 ## Seconds the giant has been due outdoors without a place in view.
 var _giant_retry := 0.0
 var _curtain := CanvasLayer.new()
 var _record := Label.new()
@@ -195,7 +194,7 @@ func _ready() -> void:
 	var clock: WorldClock = $WorldClock
 	clock.weather_running = false
 	clock.set_time(1, HOURS[PlaygroundControls.scenario(WAKE)])
-	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT), true)
+	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_MEDIUM if PlaygroundControls.scenario(WAKE) == LIT else WorldWeather.FOG_LIGHT), true)
 	_build_curtain()
 	_lay_trees()
 	_add_controls()
@@ -252,7 +251,7 @@ func _add_controls() -> void:
 	controls.toggle("Spike strips and wrecks on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
 	controls.button("Tune the tablet to the station", _tune)
 	controls.button("Bring the giant now", func() -> void: _bring_giant())
-	controls.note("Fixed seed and light fog. The RV's battery does not run down. The bunker's own Raker and apparitions and the crawler are removed. The strike and its game over are the game's own.")
+	controls.note("Fixed seed. Light fog, thicker once the station is lit. The RV's battery does not run down. The bunker's own Raker and apparitions and the crawler are removed. The strike and its game over are the game's own.")
 
 
 ## ---- Stage
@@ -653,64 +652,21 @@ func _slam_door(inside: PoiInterior) -> void:
 	if is_instance_valid(door): sfx.play(preload("res://assets/audio/events/raker/growl.tres"), door, Vector3.UP * 1.8, -8.0)
 
 
-## In front of the player's eyes, where the fog thins out, and hunting them from the first moment.
-## `anywhere` gives up on the view for a player who keeps facing walls.
-func _bring_giant(anywhere := false) -> void:
+## Past the fog on the player's way back to the RV. The rest is the entrance's.
+func _bring_giant() -> void:
 	if is_instance_valid(giant) or manager.state != PoiInstanceManager.State.OUTDOOR: return
 	var generator := $WorldGenerator
-	var map: RID = generator.giant_navigation_map
-	var from := player.global_position
-	var camera := get_viewport().get_camera_3d()
-	var ahead := (-camera.global_basis.z).slide(Vector3.UP).normalized()
-	if ahead.is_zero_approx(): ahead = -player.global_basis.z
-	var container := WorldEntities.get_container(generator)
 	var fog := PressureSpawns.effective_fog_end(self)
 	if fog <= 0.0: fog = generator.visibility
-	for share: float in GIANT_FOG_SHARES:
-		for turn: float in [0.0, 6.0, -6.0, 12.0, -12.0, 18.0, -18.0, 24.0, -24.0] + ([60.0, -60.0, 100.0, -100.0, 140.0, -140.0, 180.0] if anywhere else []):
-			var wanted := from + ahead.rotated(Vector3.UP, deg_to_rad(turn)) * fog * share
-			wanted.y = generator.field.height_at(wanted.x, wanted.z)
-			var point := NavigationServer3D.map_get_closest_point(map, wanted)
-			if (point - wanted).slide(Vector3.UP).length() > 6.0: continue
-			var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 4.0, point - Vector3.UP * 4.0, 1)
-			var ground := get_world_3d().direct_space_state.intersect_ray(ray)
-			if ground.is_empty() or not _giant_fits(ground.position): continue
-			if not anywhere and not _giant_shows(camera, ground.position): continue
-			var way := NavigationServer3D.map_get_path(map, point, from, true)
-			if way.is_empty() or way[-1].distance_to(from) > 12.0: continue
-			giant = load(SlenderSpeakerSpawns.SCENE).instantiate()
-			giant.transform = container.global_transform.affine_inverse() * Transform3D(Basis.looking_at((from - ground.position).slide(Vector3.UP).normalized()), ground.position + Vector3.UP * 0.1)
-			giant.set_giant_navigation_map(map)
-			giant.quarry = player
-			container.add_child(giant)
-			giant.add_collision_exception_with($FallenTrees) # It steps over fallen trees, as in the forest.
-			_status = "The giant is %.0f m away" % ground.position.distance_to(from)
-			print("DISPATCH_DEMO_GIANT %.0fm from the player, %s" % [ground.position.distance_to(from), "in view" if _giant_shows(camera, ground.position) else "out of view"])
-			return
-	_status = "No room for the giant in view"
-
-
-## Its head and chest are on the screen with nothing solid in between.
-func _giant_shows(camera: Camera3D, point: Vector3) -> bool:
-	for height: float in [0.9, 0.6]:
-		var part := point + Vector3.UP * SlenderSpeakerSpawns.HEIGHT * height
-		if not camera.is_position_in_frustum(part): return false
-		var query := PhysicsRayQueryParameters3D.create(camera.global_position, part, 1, [player.get_rid()])
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		# From the driver's seat it is seen through the windshield.
-		if not hit.is_empty() and hit.collider != giant and not RVConnection.is_rv(RVConnection.resolve(hit.collider)): return false
-	return true
-
-
-func _giant_fits(point: Vector3) -> bool:
-	var query := PhysicsShapeQueryParameters3D.new()
-	var shape := CapsuleShape3D.new()
-	shape.height = SlenderSpeakerSpawns.HEIGHT
-	shape.radius = SlenderSpeakerSpawns.RADIUS
-	query.shape = shape
-	query.transform.origin = point + Vector3.UP * (SlenderSpeakerSpawns.HEIGHT * 0.5 + 0.2)
-	query.collision_mask = 1
-	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+	var way := (rv.global_position - player.global_position).slide(Vector3.UP)
+	if way.length() < 30.0: way = -get_viewport().get_camera_3d().global_basis.z # Already at the RV.
+	entrance = GiantEntrance.bring(WorldEntities.get_container(generator), generator.giant_navigation_map, player, way, fog)
+	if entrance == null:
+		_status = "No room for the giant yet"
+		return
+	giant = entrance.giant
+	giant.add_collision_exception_with($FallenTrees) # It steps over fallen trees, as in the forest.
+	_status = "The giant is %.0f m away" % entrance.gap()
 
 
 ## ---- Run
@@ -742,7 +698,9 @@ func _process(delta: float) -> void:
 	if inside != null and manager.active_id == STAIRS and _chase_gap < SLAM_GAP and not _slammed: _slam_door(inside)
 	if (step == Step.CHASED or (step == Step.SEARCH and _taken >= 0.0)) and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
 	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and player.global_position.distance_to(trees.origin) < 45.0: _enter(Step.WALK)
-	if step < Step.REPAIR and network.broadcasting(station.id): _enter(Step.REPAIR)
+	if step < Step.REPAIR and network.broadcasting(station.id):
+		_enter(Step.REPAIR)
+		($WorldClock as WorldClock).weather.set_weather(Vector3(0, 0, WorldWeather.FOG_MEDIUM), true) # It closes in while the player is inside.
 	if step in [Step.REPAIR, Step.RETURN] and network.completed(station.id) and not times.has(Step.DELIVER):
 		_outside = 0.0
 		_enter(Step.DELIVER)
@@ -752,12 +710,10 @@ func _process(delta: float) -> void:
 	if step == Step.RETURN:
 		_outside += delta
 		if _outside >= GIANT_DELAY and not is_instance_valid(giant) and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
-			_unplaced += delta
 			_giant_retry -= delta
 			if _giant_retry <= 0.0:
-				_giant_retry = 0.5 # Tries again from wherever the player has turned to.
-				_bring_giant(_unplaced > GIANT_PATIENCE)
-		if is_instance_valid(giant): _unplaced = 0.0
+				_giant_retry = 0.5 # The ground out there may still be streaming in.
+				_bring_giant()
 		_lead_giant()
 		if player.is_player_dead:
 			if is_instance_valid(giant): giant.quarry = null # The next body only hears it.
@@ -787,7 +743,9 @@ func _follow_loot(delta: float, inside: PoiInterior) -> void:
 
 ## While the player is indoors the giant circles its home, so its home comes along.
 func _lead_giant() -> void:
-	if not is_instance_valid(giant) or giant.phase != SlenderSpeaker.Phase.PATROL: return
+	if not is_instance_valid(giant): return
+	entrance.suspended = manager.state != PoiInstanceManager.State.OUTDOOR
+	if entrance.stage != GiantEntrance.Stage.HUNT or giant.phase != SlenderSpeaker.Phase.PATROL: return
 	giant.home_position = player.global_position if manager.active_id.is_empty() else manager.stream_anchor
 
 
@@ -1016,18 +974,28 @@ func _walk() -> void:
 		if scenario == LIT: clock.advance_game_seconds(6.0 * 3600.0, 0.0) # A slow player, long after sunset.
 		print("DISPATCH_DEMO %s: it is not night outside (%.2f daylight, sun %.2f)" % ["ok" if clock.sun_direction().y > 0.0 and clock.sun.light_energy > 0.0 else "FAIL", clock.daylight(), clock.sun.light_energy])
 		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
-		# The camera is never turned toward it: it has to show up where the player already looks.
-		print("DISPATCH_DEMO %s: the giant appears in view" % ("ok" if _giant_shows(player.camera, giant.global_position) else "FAIL"))
-		await _shoot("07_giant_appears")
-		var gap := giant.global_position.distance_to(player.global_position)
-		await _expect(func() -> bool: return giant.target_player == player and giant.target_vehicle == null, "the giant hunts the player, not the RV", 3.0)
-		await get_tree().create_timer(5.0).timeout
-		await _shoot("07b_giant_comes")
-		await _expect(func() -> bool: return giant.global_position.distance_to(player.global_position) < gap * 0.35, "the giant closes in", 40.0)
-		await _shoot("07c_giant_close")
+		print("DISPATCH_DEMO %s: it starts past the fog" % ("ok" if entrance.gap() >= PressureSpawns.effective_fog_end(self) else "FAIL"))
+		# The player turns toward the melody and keeps watching.
+		var watching := func() -> void:
+			if is_instance_valid(giant) and not player.is_player_dead and not giant.grab.has_player():
+				var to := giant.global_position - player.global_position
+				player.rotation.y = atan2(-to.x, -to.z)
+		get_tree().physics_frame.connect(watching)
+		for at: float in [90.0, 75.0, 60.0]:
+			await _expect(func() -> bool: return entrance.gap() < at, "the giant walks to %.0f m" % at, 40.0)
+			await _shoot("07a_giant_walks_%.0f" % at)
+		await _expect(func() -> bool: return entrance.stage == GiantEntrance.Stage.STOP, "the giant stops", 30.0)
+		print("DISPATCH_DEMO %s: it only walked, and close by" % ("ok" if entrance.gap() < 60.0 and giant.target_player == null else "FAIL"))
+		await _expect(func() -> bool: return entrance.stage == GiantEntrance.Stage.LOOK, "the giant looks round", 10.0)
+		await _shoot("07b_giant_stops")
+		await _expect(func() -> bool: return entrance._stared > 0.5, "its head comes to rest on the player", 6.0)
+		await _shoot("07c_giant_stares")
+		await _expect(func() -> bool: return giant.phase == SlenderSpeaker.Phase.CHASE and giant.target_player == player and giant.target_vehicle == null, "the giant hunts the player, not the RV", 6.0)
+		await _expect(func() -> bool: return entrance.gap() < 22.0, "the giant closes in", 20.0)
+		await _shoot("07d_giant_close")
 		await _expect(func() -> bool: return giant.grab.has_player(), "the giant takes the player in its hands", 40.0)
 		await get_tree().create_timer(giant.settings.lift_seconds).timeout
-		await _shoot("07d_giant_holds")
+		await _shoot("07e_giant_holds")
 		await _expect(func() -> bool: return player.is_player_dead, "the giant kills the player", 30.0)
 		await _expect(func() -> bool: return step == Step.OVER, "the reprint ends the demo", 90.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
