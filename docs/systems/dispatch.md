@@ -18,6 +18,7 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Voice | Joins bank words into the lines the terminal and the RV screen speak | [SupervisorVoice](../../world/relay/supervisor_voice.gd) |
 | RV dispatch screen | Craftable device, preinstalled on the left window post of both RV presets | [DispatchScreen](../../equipment/dispatch_screen.gd), [full page](../../equipment/dispatch_screen_ui.gd) |
 | Cab alerts | Tone and message on the [cab speaker](rv.md#onboard-dispatch-speaker) for new demands, a quota about to run out, an overdue quota and a strike | [DispatchSpeaker](../../equipment/dispatch_speaker.gd) |
+| Cab reminders | Fog, darkness, the previous unit and a giant taken for a working unit, once each | [SupervisorReminders](../../world/relay/supervisor_reminders.gd) |
 | Strike | Siren, aiming, rounds, damage, the final strike and what protects from it | [StrikeControl](../../world/strike/strike_control.gd), a child of `DispatchNetwork` |
 | Strike picture | One round: its fall, burst, crater, debris or dud | [StrikeImpact](../../world/strike/strike_impact.gd), [StrikeCrater](../../world/strike/strike_crater.gd) |
 | Game over | Black screen with the supervisor's record, then the next unit in a new world | [StrikeEnding](../../world/strike/strike_ending.gd) |
@@ -51,10 +52,13 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 ### Supervisor line and station radio
 
 - The supervisor has a private line to the cab speaker. It has no frequency and never shows on the spectrum, so tuning cannot lose it. Each station has its own carrier.
-- An alert cuts the routine broadcast. It waits only for a handset reply or the RV screen's reading, and alerts queue in order. A speaker that is off or unpowered drops it; the HUD notice still appears.
+- The supervisor has no routine broadcast; every line follows an event. Quota, demands and strikes are alerts. An alert waits only for a handset reply or the RV screen's reading, and alerts queue in order. A speaker that is off or unpowered drops it; the HUD notice still appears.
 - A station is announced once, when it first comes onto the list. The opening list is not announced. The quota alert comes `DUE_SOON` before the deadline, again after an extension.
-- Routine broadcasts open with the same network ident as the stations. So does the announcement of new demands, which still cuts in. Quota and strike alerts open with their own attention tone instead.
-- Routine broadcasts name only stations on the list and give the supervisor's record of them, which can be stale.
+- The rest are [reminders](../../world/relay/supervisor_reminders.gd). An alert cuts one short and goes ahead of those waiting, and the handset interrupts it. Far outside coverage a reminder loses words; an alert never does.
+  - Fog and darkness are announced once each time they set in. What already holds when a world starts is not.
+  - Once per run, when the RV first moves `leave_radius` from the opening shelter, the supervisor names the unit that had the van before.
+  - Each giant has one roll of `giant_chance`, when it first comes within `giant_range` of the RV, to be reported as a unit in working order. Nothing is said without a giant there. Its number is the one a station may give for it.
+- Reminders and new demands open with the same network ident as the stations. Quota and strike alerts open with their own attention tone instead.
 - A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and takes turns between a report and a song. The report opens with the [network ident](../../assets/audio/dispatch_speaker/README.md) and gives its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does. A station on the air is also silent between its turns.
 - The voice starts with the antenna's sector on the station and fine tuning, and comes out of the static with reception quality. After a lock the receiver keeps the signal (`SignalSurvey.followed`): sound then depends on range and frequency only, until the RV leaves range, the frequency changes or the receiver loses power or stands by. A relay station within `SignalSurvey.NEAR_STATION` is followed on its frequency without a lock, whatever the sector or gain. A followed signal wins over another on the same frequency. Bearings, spectrum and waveform still follow the sector. Its lower pitch and the `Station` audio bus set it apart from the supervisor, who uses the same words.
 

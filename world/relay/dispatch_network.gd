@@ -6,6 +6,7 @@ extends Node
 signal changed ## The list, a station or the quota's phase moved on.
 signal delivered(station_id: String)
 signal announced(lines: PackedStringArray, urgent: bool) ## The supervisor breaks into the cab speaker.
+signal reminded(lines: PackedStringArray) ## A reminder for the cab speaker, which may break up on the way.
 signal corrected(station_id: String) ## A station listed as online turned out to be dead.
 
 const REFRESH := 400.0 ## Metres the RV moves before the stations around it are read again.
@@ -27,6 +28,7 @@ var _center := Vector2.INF
 var _requested := Vector2.INF
 var _next := 0.0
 var strikes := StrikeControl.new()
+var reminders := SupervisorReminders.new()
 var _warned := false
 var _filed: Dictionary[String, bool] = {} ## Stations whose demand has already been announced.
 var _dead := false
@@ -68,6 +70,7 @@ func _process(delta: float) -> void:
 	if _next > 0.0: return
 	_next = 0.5
 	_pay_sign_on(_next)
+	reminders.update(self)
 	var generator := get_parent().get_node_or_null("WorldGenerator")
 	var field: WorldField = generator.get("field") if generator != null else null
 	if field == null: return
@@ -202,17 +205,16 @@ func broadcasting(id: String) -> bool:
 	return wanted != null and not dispatch.quota.needs_power(wanted)
 
 
-## The nearest giant walking this world within `radius` of a point, or null.
-func giant_near(point: Vector2, radius: float) -> Node3D:
-	var nearest: Node3D
-	if not is_inside_tree(): return nearest
+## The giants walking this world within `radius` of a point, nearest first.
+func giants(point: Vector2, radius: float) -> Array[Node3D]:
+	var result: Array[Node3D] = []
+	if not is_inside_tree(): return result
+	var distance := func(giant: Node3D) -> float: return point.distance_to(Vector2(giant.global_position.x, giant.global_position.z))
 	for giant: Node in get_tree().get_nodes_in_group("slender_speaker"):
 		if not "serial" in giant or giant.is_queued_for_deletion() or not WorldEntities.same_world(get_parent() as Node3D, giant): continue
-		var distance := point.distance_to(Vector2(giant.global_position.x, giant.global_position.z))
-		if distance > radius: continue
-		nearest = giant
-		radius = distance
-	return nearest
+		if distance.call(giant) <= radius: result.append(giant)
+	result.sort_custom(func(a: Node3D, b: Node3D) -> bool: return distance.call(a) < distance.call(b))
+	return result
 
 
 ## Metres to the nearest edge of coverage: negative inside, INF while nothing is covered.

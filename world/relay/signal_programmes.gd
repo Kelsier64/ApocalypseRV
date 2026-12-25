@@ -86,8 +86,8 @@ func report(id: String, segment: SignalSchedule.Segment, network: DispatchNetwor
 	if _reports.get(id, {}).get("start") != segment.start:
 		var lines := SupervisorVoice.station_report(network, id)
 		var point: Vector2 = network.station(id).point
-		var giant := network.giant_near(point, SignalSurvey.BROADCAST_RANGE)
-		if giant != null and SignalSchedule.random_for(_seed, id, "giant:%d" % segment.index).randf() < rules().giant_chance:
-			lines.insert(lines.size() - 1, SupervisorVoice.lost_giant(giant, point))
+		var giants := network.giants(point, SignalSurvey.BROADCAST_RANGE)
+		if not giants.is_empty() and SignalSchedule.random_for(_seed, id, "giant:%d" % segment.index).randf() < rules().giant_chance:
+			lines.insert(lines.size() - 1, SupervisorVoice.lost_giant(giants[0], point))
 		_reports[id] = {"start": segment.start, "lines": lines}
 	return _reports[id].lines

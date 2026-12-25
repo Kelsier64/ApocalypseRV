@@ -1,6 +1,7 @@
 extends SceneTree
 
 const CAPTION_LAYOUT := preload("res://tests/support/broadcast_caption_layout.gd")
+const NIGHT: PackedStringArray = [SupervisorReminders.NIGHT]
 
 class TestCoverage extends DispatchNetwork:
 	var strength := 1.0
@@ -39,6 +40,7 @@ func run() -> void:
 	check_word_bank()
 	check_hud_link()
 	check_station_giants()
+	check_reminders()
 	await check_captions()
 	var recipe := RecipeCatalog.find("dispatch_speaker")
 	check(recipe != null and recipe.scene_path == DispatchSpeaker.SCENE, "Fabricator produces the registered speaker")
@@ -66,7 +68,8 @@ func run() -> void:
 			check(not speaker.powered and not speaker.speaker.playing and not speaker.is_fixed, "Destroying the supporting roof drops and silences the receiver")
 		else:
 			speaker.step_work(0.1)
-			speaker.receive()
+			speaker.remind(NIGHT)
+			check(speaker.speaker.playing, "A powered receiver passes on a reminder")
 			speaker.take_damage(speaker.max_health)
 			check(not speaker.powered and not speaker.speaker.playing and not speaker.replying, "Zero health interrupts playback")
 			speaker.key_handset()
@@ -187,7 +190,7 @@ func check_hud_link() -> void:
 	manager.free()
 	network.free()
 
-## The supervisor's private line: alerts cut routine broadcasts, never each other or a reading.
+## The supervisor's private line: alerts cut reminders, never each other or a reading.
 func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
 	var network := DispatchNetwork.new()
 	network.name = "DispatchNetwork"
@@ -199,25 +202,31 @@ func check_inserts(rv: Chassis, unit: DispatchSpeaker) -> void:
 	unit._sample()
 	unit.speaker.stop()
 	unit._finished()
-	unit.receive()
-	var routine := unit.speaker.stream
+	unit.remind(NIGHT)
+	unit.remind(PackedStringArray([SupervisorReminders.FOG]))
+	var reminder := unit.speaker.stream
+	check(_has_ident(reminder) and unit.caption == WordBank.caption(WordBank.tokenize(NIGHT[0])), "A reminder opens with the network ident")
 	network.dispatch.quota.phase_changed.connect(network._phase_changed)
 	network.dispatch.quota.deadline = 0.0
 	network.dispatch.quota.phase = DispatchQuota.Phase.ON_TIME
 	network.dispatch.quota.update(1.0, Vector2.ZERO)
-	check(unit.inserting and unit.speaking() and unit.speaker.stream != routine, "An overdue quota breaks into the routine broadcast")
+	check(unit.inserting and unit.speaking() and unit.speaker.stream != reminder, "An overdue quota breaks into a reminder")
 	var alert := unit.speaker.stream as AudioStreamWAV
 	var lead: PackedByteArray = SupervisorVoice.ALERT.data
 	check(SupervisorVoice.ALERT.format == alert.format and SupervisorVoice.ALERT.mix_rate == alert.mix_rate and alert.data.slice(0, lead.size()) == lead, "An alert opens with the attention tone")
-	unit.receive()
 	check(unit.speaker.stream == alert and unit.key_handset() == "Line busy", "Nothing local cuts an alert short")
 	unit.insert(SupervisorVoice.due(6))
 	check(unit.speaker.stream == alert, "A second alert waits its turn")
 	unit._finished()
 	unit._process(0.0)
-	check(unit.inserting and unit.speaker.stream != alert, "The waiting alert follows")
+	check(unit.inserting and unit.speaker.stream != alert and not _has_ident(unit.speaker.stream), "The waiting alert goes ahead of the waiting reminder")
 	unit._finished()
-	check(not unit.inserting and not unit.schedule.is_stopped(), "Routine broadcasts resume after the alerts")
+	unit._process(0.0)
+	check(unit.inserting and unit.caption == WordBank.caption(WordBank.tokenize(SupervisorReminders.FOG)), "The waiting reminder comes last")
+	unit.speaker.stop()
+	unit._finished()
+	for i in 600: unit._process(1.0)
+	check(not unit.speaking() and not unit.inserting, "Without an event the supervisor says nothing")
 	var screen := rv.get_node("DispatchScreen") as DispatchScreen
 	screen._voice.stream = SupervisorVoice.record(SupervisorVoice.due(6)).clip
 	screen._voice.play()
@@ -298,12 +307,76 @@ func check_station_giants() -> void:
 	giant.free()
 	network.free()
 
+## The supervisor speaks up when something happens, and once.
+func check_reminders() -> void:
+	var rules := DispatchNetwork.rules()
+	var place := Node3D.new()
+	world.add_child(place)
+	var rv := Node3D.new()
+	rv.name = "NewRv"
+	var chassis := Node3D.new()
+	chassis.name = "Chassis"
+	rv.add_child(chassis)
+	place.add_child(rv)
+	var clock := WorldClock.new()
+	clock.name = "WorldClock"
+	clock.running = false
+	place.add_child(clock)
+	var network := DispatchNetwork.new()
+	network.name = "DispatchNetwork"
+	network.set_process(false)
+	network.dispatch = RelayDispatch.new(42, Vector2.ZERO, rules, RelayDirectory.known_recipes(), "")
+	place.add_child(network)
+	var said: Array[String] = []
+	network.reminded.connect(func(lines: PackedStringArray) -> void: said.append(lines[0]))
+	var alerts: Array = []
+	network.announced.connect(func(lines: PackedStringArray, _urgent: bool) -> void: alerts.append(lines))
+	var look := func(times := 4) -> Array[String]:
+		said.clear()
+		for i in times: network.reminders.update(network)
+		return said.duplicate()
+	var dry := Vector3(0, 0, WorldWeather.FOG_NONE)
+	clock.set_time(1, 12)
+	clock.weather.set_weather(dry, true)
+	check(look.call().is_empty(), "In clear daylight the supervisor has nothing to say")
+	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_MEDIUM), true)
+	check(look.call() == [SupervisorReminders.FOG], "Fog is announced once as it sets in: %s" % [said])
+	clock.weather.set_weather(dry, true)
+	check(look.call().is_empty(), "Clearing fog is not news")
+	clock.set_time(1, 23)
+	check(look.call() == [SupervisorReminders.NIGHT], "Darkness is announced once as it falls: %s" % [said])
+	clock.set_time(2, 12)
+	look.call()
+	clock.set_time(2, 23)
+	check(look.call().size() == 1, "The next night has its own reminder")
+	chassis.position = Vector3(rules.leave_radius + 10.0, 0, 0)
+	check(look.call() == [SupervisorReminders.predecessor(DispatchNetwork.unit)], "Leaving the shelter names the unit before this one: %s" % [said])
+	chassis.position = Vector3.ZERO
+	look.call()
+	chassis.position = Vector3(rules.leave_radius + 10.0, 0, 0)
+	check(look.call().is_empty(), "It is said once in a run")
+	var misread := 0
+	var total := 200
+	for number in range(1, total + 1):
+		var giant := Giant.at(chassis.position + Vector3(0, 0, rules.giant_range + 50.0), number)
+		place.add_child(giant)
+		check(look.call(1).is_empty(), "A distant giant is not mentioned")
+		giant.position.z -= 100.0
+		var lines: Array[String] = look.call()
+		check(lines.is_empty() or lines == [SupervisorReminders.misread(giant)], "One giant is reported at most once: %s" % [lines])
+		check(lines.is_empty() or SupervisorVoice.BANK.missing(WordBank.tokenize(lines[0])).is_empty(), "The report is banked")
+		misread += lines.size()
+		giant.free()
+	check(absf(float(misread) / total - rules.giant_chance) < 0.1, "Some giants are taken for working units (%d of %d)" % [misread, total])
+	check(alerts.is_empty(), "Reminders never touch quota, demands or strikes")
+	place.free()
+
 func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	rv.unlimited_power = false
 	rv.current_power = rv.max_power
 	unit.network = coverage
 	unit.step_work(1.0)
-	check(unit.get_status() == "Receiving" and unit.schedule.time_left > 0, "Powered unit schedules the first signal")
+	check(unit.get_status() == "Receiving" and not unit.speaker.playing, "A powered unit waits in silence")
 	check(unit.power_draw < rv.cabin_light_draw, "Receiver draws less power than one cabin light")
 	check(unit.level_db.x < unit.level_db.y and unit.level_db.y < unit.level_db.z, "Three rising volume levels")
 	var mic := unit.get_node("HandsetCollision") as CollisionShape3D
@@ -314,11 +387,11 @@ func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	check(hit.get("collider") == unit and unit.aims_at_handset(hit.position), "A real front-facing ray reaches the handset")
 	unit.use_panel(unit.global_position)
 	check(unit.level == 2, "The default medium position advances to high")
-	unit.receive()
+	unit.remind(NIGHT)
 	unit.cycle_volume()
 	var charge := rv.current_power
 	unit.step_work(1.0)
-	check(not unit.enabled and unit.schedule.is_stopped() and not unit.speaker.playing and charge == rv.current_power, "Off stops sound, timer and draw")
+	check(not unit.enabled and not unit.speaker.playing and charge == rv.current_power, "Off stops sound and draw")
 	unit.use_panel(mic_point)
 	check(not unit.replying, "Switched-off unit only clicks")
 	unit.cycle_volume()
@@ -335,21 +408,21 @@ func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	seed(472)
 	var expected := randi()
 	seed(472)
-	unit.receive()
-	check(unit.speaker.playing and unit.speaker.stream != null, "Plays a scheduled transmission")
+	unit.remind(NIGHT)
+	check(unit.speaker.playing and unit.speaker.stream != null, "Plays a reminder")
 	unit._process(0.1)
 	check(not unit.noise.playing, "A clear line carries no static")
 	coverage.strength = 0.0
 	unit._sample()
 	check(unit.get_status() == "Weak signal" and unit.speaker.playing, "Leaving coverage weakens the line without cutting it")
-	var routine := _lost(unit)
-	check(unit.noise.playing and routine > 0.0 and routine < 0.5, "Far outside coverage a routine broadcast loses some words, not most (%.2f)" % routine)
+	var broken := _lost(unit)
+	check(unit.noise.playing and broken > 0.0 and broken < 0.5, "Far outside coverage a reminder loses some words, not most (%.2f)" % broken)
 	unit.speaker.stop()
 	unit._finished()
 	unit._process(0.1)
 	check(not unit.noise.playing, "The line is silent between messages")
-	unit.receive()
-	check(unit.speaker.playing, "Routine broadcasts still arrive outside coverage")
+	unit.remind(NIGHT)
+	check(unit.speaker.playing, "Reminders still arrive outside coverage")
 	unit.insert(SupervisorVoice.due(6))
 	var alert := _lost(unit)
 	check(unit.inserting and unit.noise.playing and alert == 0.0, "An alert keeps every word over the static")
@@ -358,11 +431,12 @@ func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	check(coverage.sampled_point.is_equal_approx(unit.global_position), "Coverage queries the mounted receiver's position")
 	coverage.strength = 1.0
 	unit._sample()
-	unit.receive()
+	unit.remind(NIGHT)
 	unit.use_panel(mic_point)
 	var first := unit.speaker.stream
-	var first_line := unit.schedule.caption
-	check(unit.replying and first is AudioStreamWAV and first_line == WordBank.caption(WordBank.tokenize(unit.replies[0])), "Handset interrupts the broadcast with a spoken local answer")
+	var first_line := unit.caption
+	check(unit.replying and first is AudioStreamWAV and first_line == WordBank.caption(WordBank.tokenize(unit.replies[0])), "The handset interrupts a reminder with a spoken local answer")
+	check(not _has_ident(first), "Handset replies have no ident")
 	unit.key_handset()
 	check(unit.speaker.stream == first, "Busy handset leaves current reply alone")
 	unit.speaker.stop()
@@ -370,10 +444,10 @@ func check_device(rv: Chassis, unit: DispatchSpeaker) -> void:
 	coverage.strength = 0.0
 	unit._sample()
 	unit.key_handset()
-	check(unit.replying and unit.schedule.caption != first_line, "Distinct alternating local answer works without coverage")
+	check(unit.replying and unit.caption != first_line, "Distinct alternating local answer works without coverage")
 	check(randi() == expected, "Receiver audio and sampling preserve gameplay RNG")
 	unit.detach_from_support()
-	check(not unit.powered and unit.schedule.is_stopped() and not unit.speaker.playing and not unit.noise.playing, "Detaching silences every playback layer")
+	check(not unit.powered and not unit.speaker.playing and not unit.noise.playing, "Detaching silences every playback layer")
 	unit.confirm_placement(unit.global_transform, rv, rv.get_node("RoofFront"))
 	unit.step_work(0.1)
 	unit.key_handset()
@@ -397,8 +471,7 @@ func _lost(unit: DispatchSpeaker) -> float:
 	return float(lost) / steps
 
 func check_word_bank() -> void:
-	var schedule := preload("res://core/audio/broadcast_schedule.tscn").instantiate() as BroadcastSchedule
-	var bank := schedule.voice
+	var bank := SupervisorVoice.BANK
 	check(bank != null and not bank.words.is_empty(), "Broadcasts speak from the generated word bank")
 	var rate := -1
 	var pcm := true
@@ -407,53 +480,21 @@ func check_word_bank() -> void:
 		pcm = pcm and word.format == AudioStreamWAV.FORMAT_16_BITS and not word.stereo and word.mix_rate == rate and not word.data.is_empty()
 	check(pcm, "Every word imports as uncompressed 16-bit mono at one rate")
 	check(bank.missing(PackedStringArray(WordBank.DIGITS + WordBank.LETTERS)).is_empty(), "Bank holds every digit and call letter")
-	schedule.rng.seed = 7
-	for draw in 40:
-		schedule.draw()
-		check(not schedule.caption.begins_with("Relay station") and not "relay station" in schedule.caption, "Without a list the supervisor names no station")
-	schedule.stations.assign([{"code": "K7", "power": false}, {"code": "B2", "power": true}])
-	for template in schedule.templates:
-		if not "{station}" in template: continue
-		var named := WordBank.caption(schedule.fill(template))
-		check("Kilo 7" in named or "Bravo 2" in named, "Routine broadcasts name listed stations: %s" % named)
-		if "{status}" in template: check(("Kilo 7" in named) == ("nominal" in named), "A station's status follows the list")
-	var generated := false
-	for template in schedule.templates:
-		generated = generated or "{" in template
-		for draw in 40:
-			var missing := bank.missing(schedule.fill(template))
-			check(missing.is_empty(), "Template '%s' only uses banked words, missing %s" % [template, missing])
-			if not missing.is_empty(): break
-	check(generated, "At least one broadcast reads generated values")
-	var unit_template := ""
-	for template in schedule.templates: if "{unit}" in template: unit_template = template
-	var units := {}
-	for draw in 12: units[WordBank.caption(schedule.fill(unit_template))] = true
-	check(units.size() > 1, "Unit numbers vary between broadcasts")
+	for line in [SupervisorReminders.FOG, SupervisorReminders.NIGHT, SupervisorReminders.predecessor(DispatchNetwork.unit)]:
+		check(bank.missing(WordBank.tokenize(line)).is_empty(), "Reminder '%s' uses banked words" % line)
+	check(SupervisorReminders.predecessor(1).begins_with("unit kilo nine nine ."), "The unit before the first is the last of the round")
 	var receiver := preload("res://equipment/dispatch_speaker.tscn").instantiate() as DispatchSpeaker
 	for line in receiver.replies: check(bank.missing(WordBank.tokenize(line)).is_empty(), "Handset reply '%s' uses banked words" % line)
 	receiver.free()
 	var tokens := WordBank.tokenize("unit kilo four seven .")
-	var clip := bank.compose(tokens, schedule.word_gap, schedule.stop_gap)
+	var clip := bank.compose(tokens, SupervisorVoice.WORD_GAP, SupervisorVoice.STOP_GAP)
 	var bytes_per_second := rate * 2
-	var expected := 4 * (int(schedule.word_gap * bytes_per_second) & ~1) + (int(schedule.stop_gap * bytes_per_second) & ~1)
+	var expected := 4 * (int(SupervisorVoice.WORD_GAP * bytes_per_second) & ~1) + (int(SupervisorVoice.STOP_GAP * bytes_per_second) & ~1)
 	for token in ["unit", "kilo", "four", "seven"]: expected += bank.words[StringName(token)].data.size()
 	check(clip != null and clip.mix_rate == rate and clip.data.size() == expected, "Words join back to back with fixed gaps")
-	check(schedule.stop_gap > schedule.word_gap, "A sentence break pauses longer than a word break")
+	check(SupervisorVoice.STOP_GAP > SupervisorVoice.WORD_GAP, "A sentence break pauses longer than a word break")
 	check(WordBank.caption(tokens) == "Unit Kilo 47.", "Caption reads call letters and joined digits")
 	check(WordBank.caption(WordBank.tokenize("relay station delta two . end of message .")) == "Relay station Delta 2. End of message.", "Caption keeps sentence case across stops")
-	check(schedule.choose_insert(.2, 1.0, 1.0) == schedule.Insert.FOG, "Fog advisory follows observed weather")
-	check(schedule.choose_insert(.2, 0.0, 1.0) == -1, "Clear daylight skips the fog advisory")
-	for kind in schedule.Insert.values():
-		var insert := schedule.play_insert(kind)
-		check(insert != null and insert.get_length() > 0 and not schedule.caption.is_empty(), "Interruption includes audio and caption")
-		check(_has_ident(insert), "Every interruption opens with the ident")
-		check(bank.missing(WordBank.tokenize(schedule.ADVISORIES[kind])).is_empty(), "Advisory words are banked")
-	for draw in 12:
-		var stream := schedule.draw() as AudioStreamWAV
-		check(_has_ident(stream) and not schedule.caption.is_empty(), "Routine broadcasts open with the ident and carry their caption")
-	check(not _has_ident(schedule.speak(tokens)), "Handset replies have no ident")
-	schedule.free()
 
 func _has_ident(clip: AudioStreamWAV) -> bool:
 	var ident := SupervisorVoice.IDENT
@@ -517,8 +558,7 @@ func check_caption_sources(unit: DispatchSpeaker) -> void:
 	unit.speaker.stop()
 	unit._finished()
 	unit._sample()
-	CAPTION_LAYOUT.use_longest_template(unit.schedule)
-	unit.receive()
+	unit.remind(CAPTION_LAYOUT.longest())
 	await CAPTION_LAYOUT.verify(player, unit.speaker, check)
 	unit.speaker.stop()
 	settings.set_setting(&"captions", false, false)
