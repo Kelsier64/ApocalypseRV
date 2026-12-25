@@ -10,7 +10,7 @@ const WRAP_MAX_DIAMETER := .105
 const PINCH_SMALL_LENGTH := .16
 const PINCH_FLAT_LENGTH := .22
 const PINCH_FLAT_ASPECT := .27
-const FINGER_CLEARANCE := .012
+const FLASHLIGHT_CANT := 1.15 # Radians the fingers lean toward the lens from straight under the barrel.
 
 var actor: CharacterBody3D
 var skeleton: Skeleton3D
@@ -158,9 +158,13 @@ func _physics_process(delta: float) -> void:
 	if carrying and grip_kind == "round":
 		_align_flashlight()
 		var body := item.get_node("Model/Barrel") as MeshInstance3D
-		var box := body.get_aabb()
-		var tube := body.global_transform.translated_local(box.get_center())
-		_pose_flashlight_fingers(tube, maxf(box.size.x, box.size.z) * .5)
+		wrap_tube = body.get_aabb()
+		wrap_axis = Vector3.AXIS_Y
+		wrap_radius = maxf(wrap_tube.size.x, wrap_tube.size.z) * .5
+		# The palm meets the barrel's right side in the right hand, left in the left.
+		var axis := body.global_basis.y.normalized()
+		var outward := body.global_basis.x.normalized() * (1.0 if active_hand == "R" else -1.0)
+		_pose_wrap_digits(Transform3D(Basis(outward, axis, outward.cross(axis)), body.to_global(wrap_tube.get_center())))
 	if carrying and grip_kind == "wrap":
 		_pose_wrap_digits(Transform3D(wrap_frame, item.to_global(wrap_tube.get_center())))
 	if carrying and grip_kind == "flat": _pose_flat_digits(flat_grips[active_hand])
@@ -389,7 +393,11 @@ func _update_item(delta: float, large: bool) -> void:
 		if grip != null:
 			if side == "Right": grip_right = grip.global_position
 			else: grip_left = grip.global_position
-	if active_hand == "L" and grip_kind == "round": grip_left = grip_right
+	if grip_kind == "round":
+		# The barrel follows the view. Its palm side faces out from the body.
+		var view: Basis = actor.camera.get_camera_transform().basis.orthonormalized()
+		var outward := view.x * (1.0 if active_hand == "R" else -1.0)
+		wrap_frame = Basis(outward, -view.z, outward.cross(-view.z))
 
 func _item_hold_pose(delta: float, large: bool) -> Transform3D:
 	if actor.seated_in != null:
@@ -469,24 +477,27 @@ func _item_hold_pose(delta: float, large: bool) -> Transform3D:
 
 func _align_flashlight() -> void:
 	# Follow the full view angle while keeping the handle against the natural palm.
-	# Move the prop, never roll the wrist to force it onto the cylinder.
+	# The wrist already faces the barrel, so only a grabbed arm turns the prop.
 	var hand := skeleton.find_bone("hand_" + active_hand)
 	var delta := skeleton.global_basis * skeleton.get_bone_global_pose(hand).basis * skeleton.get_bone_global_rest(hand).basis.inverse()
 	var frame: Basis = delta * hand_frames[active_hand]
-	var grip := item.get_node("GripRight") as Node3D
+	var grip := item.get_node("GripRight" if active_hand == "R" else "GripLeft") as Node3D
+	var contact := grip_right if active_hand == "R" else grip_left
 	var forward: Vector3 = -actor.camera.get_camera_transform().basis.z.normalized()
 	var aiming_at_face: bool = actor.is_grabbed() and actor.grab_control.keep_flashlight
 	var target: Vector3 = actor.grab_control.captor.grab_face_position() if aiming_at_face else Vector3.ZERO
-	if aiming_at_face: forward = (target - grip_right).normalized()
+	if aiming_at_face: forward = (target - contact).normalized()
 	# At close range the lens is offset from the palm. Refit its direction from
 	# the actual light origin, keeping the grip anchored on every iteration.
 	for iteration in (8 if aiming_at_face else 1):
+		# Local +X points right for either hand, so the switch stays on top. The
+		# right palm meets the +X side of the barrel and the left palm the -X side.
 		var outward := (-frame.z - forward * (-frame.z).dot(forward)).normalized()
 		if outward.length_squared() < .001:
 			outward = Basis.looking_at(forward).x
 		var rotation := Basis(outward, forward, outward.cross(forward))
 		var fitted := rotation * Basis.from_scale(item_hold_transform.basis.get_scale())
-		item.global_transform = Transform3D(fitted, grip_right - fitted * grip.position)
+		item.global_transform = Transform3D(fitted, contact - fitted * grip.position)
 		if aiming_at_face:
 			forward = (target - (item.get_node("Beam") as Node3D).global_position).normalized()
 
@@ -515,74 +526,13 @@ func _update_wrap_frame() -> void:
 	if active_hand == "R": grip_right = contact
 	else: grip_left = contact
 
-func _wrap_hand_basis(side: String, rest: Basis) -> Basis:
+func _wrap_hand_basis(side: String, rest: Basis, cant := .63) -> Basis:
 	var handed := 1.0 if side == "R" else -1.0
 	var target := Basis(wrap_frame.y, wrap_frame.z * -handed, -wrap_frame.x * handed)
 	# Bring the thumb root toward the near side on wide shafts while keeping
 	# the palm normal on the axis and giving each finger room to curl.
-	var cant := .63
 	var wrist := Basis(wrap_frame.x, cant * handed) * target
 	return skeleton.global_basis.inverse() * wrist * (hand_frames[side] as Basis).inverse() * rest
-
-func _pose_flashlight_fingers(tube: Transform3D, barrel_radius: float) -> void:
-	# Solve each knuckle around the actual barrel cross-section. The index and
-	# little finger start at different heights; a shared fist angle clips the tube.
-	var weight := right_weight if active_hand == "R" else left_weight
-	var inverse := tube.affine_inverse()
-	var radius := barrel_radius + FINGER_CLEARANCE
-	var hand := skeleton.find_bone("hand_" + active_hand)
-	var hand_delta := skeleton.get_bone_global_pose(hand).basis * skeleton.get_bone_global_rest(hand).basis.inverse()
-	var frame: Basis = skeleton.global_basis * hand_delta * hand_frames[active_hand]
-	var palm := frame.y.cross(frame.x) * (1.0 if active_hand == "L" else -1.0)
-	var natural_curl := frame.y * cos(.6) + palm * sin(.6)
-	for finger in ["index", "middle", "ring", "pinky"]:
-		var first := skeleton.find_bone(finger + "_01_" + active_hand)
-		var second := skeleton.find_bone(finger + "_02_" + active_hand)
-		var start := inverse * (skeleton.global_transform * skeleton.get_bone_global_pose(first).origin)
-		var joint := inverse * (skeleton.global_transform * skeleton.get_bone_global_pose(second).origin)
-		var length := start.distance_to(joint)
-		var radial := Vector2(start.x, start.z)
-		var distance := maxf(radial.length(), .001)
-		var along := (distance * distance + radius * radius - length * length) / (2.0 * distance)
-		var offset := acos(clampf(along / radius, -1.0, 1.0))
-		# A lowered forearm makes the finger plane oblique to the tube. Allow
-		# contact to slide along its axis instead of forcing both joints to the
-		# same tube height, which can fold the proximal joint through the palm.
-		var contact := Vector3(cos(radial.angle() + offset) * radius, start.y, sin(radial.angle() + offset) * radius)
-		var best_alignment := -INF
-		for sample in 17:
-			var angle := radial.angle() + lerpf(-offset, offset, sample / 16.0)
-			var candidate := Vector3(cos(angle) * radius, start.y, sin(angle) * radius)
-			var axial := sqrt(maxf(0.0, length * length - start.distance_squared_to(candidate)))
-			for sign_y in [-1.0, 1.0]:
-				candidate.y = start.y + axial * sign_y
-				var alignment := (tube.basis * (candidate - start)).normalized().dot(natural_curl)
-				if alignment > best_alignment:
-					best_alignment = alignment
-					contact = candidate
-		_finger_world_direction(first, tube.basis * (contact - start), weight)
-		# The tube tangent can reverse the distal curl when the arm is lowered.
-		# Continue bending in the natural hand plane from the solved knuckle.
-		var proximal := skeleton.global_basis * skeleton.get_bone_global_pose(first).basis.y.normalized()
-		var flex := atan2(proximal.dot(palm), proximal.dot(frame.y)) + .6
-		var direction := inverse.basis * (frame.y * cos(flex) + palm * sin(flex))
-		var second_start := inverse * (skeleton.global_transform * skeleton.get_bone_global_pose(second).origin)
-		var radial_axis := Vector2(second_start.x, second_start.z).normalized()
-		var transverse := Vector2(direction.x, direction.z)
-		var clearance := maxf(Vector2(second_start.x, second_start.z).length(), .001)
-		var inward_limit := sqrt(maxf(0.0, 1.0 - pow((barrel_radius + .001) / clearance, 2.0)))
-		if transverse.length_squared() > .000001 and transverse.normalized().dot(radial_axis) < -inward_limit:
-			# Keep the entire distal direction outside the solid tube. Preserve
-			# its axial component and choose the nearest safe barrel tangent.
-			var tangent := Vector2(-radial_axis.y, radial_axis.x)
-			var tangent_sign := 1.0 if transverse.dot(tangent) >= 0.0 else -1.0
-			transverse = (-radial_axis * inward_limit + tangent * tangent_sign * sqrt(1.0 - inward_limit * inward_limit)) * transverse.length()
-			direction.x = transverse.x
-			direction.z = transverse.y
-		_finger_world_direction(second, tube.basis * direction, weight)
-	var thumb_axis := tube.basis.orthonormalized()
-	_finger_world_direction(skeleton.find_bone("thumb_01_" + active_hand), thumb_axis.y - thumb_axis.x * .25 + thumb_axis.z * .15, weight)
-	_finger_world_direction(skeleton.find_bone("thumb_02_" + active_hand), thumb_axis.y - thumb_axis.x * .15 + thumb_axis.z * .1, weight)
 
 func _pose_flat_digits(grip: FlatGrip) -> void:
 	var hand := skeleton.find_bone("hand_" + active_hand)
@@ -683,8 +633,8 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 	var forearm := skeleton.find_bone("forearm_" + side)
 	var hand := skeleton.find_bone("hand_" + side)
 	var sign_x := 1.0 if side == "R" else -1.0
-	var locked_grip: bool = holding and grip_kind in ["small", "large", "round"] and not (grip_kind == "round" and actor.is_grabbed()) and is_instance_valid(item) and not item.has_method("held_support_center") and not item.has_method("set_held")
-	var fitted_wrist := holding and grip_kind in ["wrap", "flat"]
+	var locked_grip: bool = holding and grip_kind in ["small", "large"] and is_instance_valid(item) and not item.has_method("held_support_center") and not item.has_method("set_held")
+	var fitted_wrist: bool = holding and (grip_kind in ["wrap", "flat"] or (grip_kind == "round" and not actor.is_grabbed()))
 	# Ordinary props retain their initial wrist orientation in the carry frame;
 	# locomotion must not rotate the palm independently of the held surface.
 	# Pistols additionally supply a palm orientation and a forward-facing elbow bend plane.
@@ -696,6 +646,7 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 	var fitted_basis := Basis.IDENTITY
 	if fitted_wrist:
 		if grip_kind == "wrap": fitted_basis = _wrap_hand_basis(side, rest.basis)
+		elif grip_kind == "round": fitted_basis = _wrap_hand_basis(side, rest.basis, FLASHLIGHT_CANT)
 		else: fitted_basis = skeleton.global_basis.inverse() * item.global_basis * flat_grips[side].wrist * source.inverse() * rest.basis
 	var shoulder := skeleton.get_bone_global_pose(upper).origin
 	var elbow := skeleton.get_bone_global_pose(forearm).origin

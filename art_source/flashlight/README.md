@@ -9,7 +9,7 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ble
 
 Use `-- --model <path> --icon <path>` to preview a build outside the delivery paths. Reimport in Godot after a rebuild.
 
-The light points along Godot +Y and the switch faces +Z, which is up in the right hand. The [Godot scene](../../props/flashlight.tscn) depends on these parts:
+The light points along Godot +Y and the switch faces +Z, which is up in either hand. The [Godot scene](../../props/flashlight.tscn) depends on these parts:
 
 | Part | Role |
 |---|---|

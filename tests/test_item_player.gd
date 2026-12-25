@@ -1351,7 +1351,7 @@ func check_packet_contacts(carry: Node, held: Item, note: String) -> void:
 					opposed = minf(opposed, thumb.distance_to(index))
 		check(opposed < .005, "Glove pads oppose across the empty blister seal: %s gap=%.4f" % [note, opposed])
 
-func check_wrap_contacts(carry: Node, held: Item, note: String) -> void:
+func check_wrap_contacts(carry: Node, held: Item, note: String, thumb_direction := Vector3.ZERO) -> void:
 	var rig: Skeleton3D = carry.skeleton
 	var side: String = carry.active_hand
 	var hand := rig.find_bone("hand_" + side)
@@ -1404,7 +1404,9 @@ func check_wrap_contacts(carry: Node, held: Item, note: String) -> void:
 	check(opposition > 120.0, "Skinned thumb tip opposes index across the tube: %s angle=%.1f" % [note, opposition])
 	# Authored sticks may use either end of their local long axis as the top.
 	var up := cylinder_axis if cylinder_axis.dot(actor.global_basis.y) > 0.0 else -cylinder_axis
+	if thumb_direction != Vector3.ZERO: up = thumb_direction
 	check((thumb - thumb_pad).dot(up) > .003, "Skinned thumb points up along the tube from its pad: " + note)
+	if thumb_direction != Vector3.ZERO: return # A level barrel hides its thumb pad from some eye heights.
 	var view: Node = actor.get_node("Visuals/FirstPersonCarry")
 	var eye: Camera3D = view.camera if view.active else actor.camera
 	var toward_eye := (eye.global_position - center).slide(cylinder_axis).normalized()
@@ -1767,9 +1769,34 @@ func check_flashlight_viewmodel() -> void:
 	actor.camera.rotation.x = 0.0
 	await steps(20)
 	check(view.active and absf(actor.to_local(held.global_position).y - level_height) < .02, "Returning to level restores the original flashlight grip height")
+	await check_flashlight_grip()
 	clear_bag()
 	observer.queue_free()
 	await steps()
+
+func check_flashlight_grip() -> void:
+	var carry: Node = actor.get_node("Visuals/Carry")
+	for side: String in ["R", "L"]:
+		if side == "L":
+			actor.body_state.sever(&"right_arm")
+			actor._apply_body_capabilities()
+		for state: String in ["standing", "jogging", "looking down", "crouching"]:
+			actor.velocity = actor.global_basis * Vector3(0, 0, -3) if state == "jogging" else Vector3.ZERO
+			actor.camera.rotation.x = -.65 if state == "looking down" else 0.0
+			actor.crouching = state == "crouching"
+			actor._apply_body_collision()
+			await steps(25)
+			check(carry.active_hand == side, "The remaining hand holds the flashlight: " + side)
+			var lens_direction: Vector3 = actor.held_item_node.global_basis.y.normalized()
+			check_wrap_contacts(carry, actor.held_item_node, "flashlight %s %s" % [side, state], lens_direction)
+			check(actor.held_item_node.global_basis.z.dot(actor.camera.global_basis.y) > .9, "The flashlight switch faces up: %s %s" % [side, state])
+	actor.velocity = Vector3.ZERO
+	actor.crouching = false
+	actor.camera.rotation.x = 0.0
+	actor._apply_body_collision()
+	actor.body_state.reset()
+	actor._apply_body_capabilities()
+	await steps(20)
 
 func check_disposable_lights(wall: StaticBody3D) -> void:
 	clear_bag()

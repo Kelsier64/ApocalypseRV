@@ -31,7 +31,10 @@ floor_placement_origin = Vector3(0, -0.13, 0)
 [node name="Model" parent="." instance=ExtResource("2_model")]
 
 [node name="GripRight" type="Marker3D" parent="."]
-position = Vector3(0.038, -0.068, 0)
+position = Vector3(0.036, -0.068, 0)
+
+[node name="GripLeft" type="Marker3D" parent="."]
+position = Vector3(-0.036, -0.068, 0)
 
 [node name="Beam" type="SpotLight3D" parent="."]
 position = Vector3(0, 0.144, 0)
