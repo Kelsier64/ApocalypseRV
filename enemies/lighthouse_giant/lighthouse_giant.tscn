@@ -1,0 +1,42 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://enemies/lighthouse_giant/lighthouse_giant.gd" id="1"]
+[ext_resource type="PackedScene" path="res://enemies/lighthouse_giant/lighthouse_giant_visual.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://enemies/lighthouse_giant/lighthouse_beam.tscn" id="3"]
+[ext_resource type="Script" path="res://enemies/lighthouse_giant/lighthouse_giant_audio.gd" id="4"]
+
+[sub_resource type="CapsuleShape3D" id="body"]
+radius = 1.1
+height = 15.0
+
+[sub_resource type="CapsuleShape3D" id="impact"]
+radius = 1.15
+height = 15.0
+
+[node name="LighthouseGiant" type="CharacterBody3D" groups=["lighthouse_giant"]]
+script = ExtResource("1")
+monster_name = "Lighthouse Giant"
+max_health = 1000.0
+contact_damage = 0.0
+enable_boarding_visual = false
+floor_snap_length = 0.8
+
+[node name="BodyMesh" parent="." instance=ExtResource("2")]
+
+[node name="Beam" parent="." instance=ExtResource("3")]
+
+[node name="Audio" type="Node3D" parent="."]
+script = ExtResource("4")
+
+[node name="CollisionShape" type="CollisionShape3D" parent="."]
+position = Vector3(0, 7.5, 0)
+shape = SubResource("body")
+
+[node name="HitBox" type="Area3D" parent="."]
+position = Vector3(0, 7.5, 0)
+collision_layer = 0
+collision_mask = 1
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="HitBox"]
+shape = SubResource("impact")
