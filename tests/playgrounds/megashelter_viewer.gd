@@ -23,7 +23,7 @@ func _rebuild() -> void:
 	building = POIConfig.instantiate_site({"definition_id": "modular_megashelter", "seed": seed_value, "exterior_plan": plan})
 	add_child(building)
 	_overview()
-	status.text = "MEGASHELTER / seed %d / %d growth modules\nRMB orbit | MMB pan | Wheel zoom\n1 overall | 2 entrance | 3 roof | F5 next seed | F6 random seed" % [seed_value, plan.growth_steps.size()]
+	status.text = "MEGASHELTER / %s / seed %d / %d growth modules\nRMB orbit | MMB pan | Wheel zoom\n1 overall | 2 entrance | 3 roof | F5 next seed | F6 random seed" % [MegashelterPlan.FAMILIES[plan.family], seed_value, plan.growth_steps.size()]
 
 func _overview() -> void:
 	_set_view(Vector3(float(plan.width) * 0.95, float(plan.height) * 0.4, float(plan.depth) * 0.5 + float(plan.height) * 1.3), Vector3(0, float(plan.height) * 0.44, 0))

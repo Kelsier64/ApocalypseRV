@@ -26,14 +26,17 @@ var plan: Dictionary
 var door: Vector2
 var court: Vector2
 var _walls: Array[Rect2] = []
+var _rounds: Array[Vector3] = [] ## Round and polygonal bodies as (x, y, radius).
+var _overhead: Array[Rect2] = [] ## Decks and heads that trees must not grow into.
 
 func _init(data: SitePlan) -> void:
 	site = data
 	plan = MegashelterPlan.generate(site.spawn_data().seed)
 	door = Vector2(plan.access_point.x, float(plan.depth) * 0.5)
 	court = door + Vector2(0, COURT + 4.0)
-	for volume: AABB in plan.volumes:
-		_walls.append(Rect2(volume.position.x, volume.position.z, volume.size.x, volume.size.z))
+	_walls.assign(plan.footprint)
+	_rounds.assign(plan.rounds)
+	_overhead.assign(plan.overhead)
 
 func local(point: Vector2) -> Vector2:
 	var delta := point - Vector2(site.building.origin.x, site.building.origin.z)
@@ -46,6 +49,7 @@ func world(at: Vector2) -> Vector2:
 func wall(at: Vector2) -> float:
 	var best := INF
 	for rect in _walls: best = minf(best, _outside(rect, at))
+	for body in _rounds: best = minf(best, at.distance_to(Vector2(body.x, body.y)) - body.z)
 	return best - FACADE
 
 ## Metres from the paved court and drive; negative on them.
@@ -63,8 +67,10 @@ func fits(point: Vector2, margin: float, wall_margin: float) -> bool:
 	var at := local(point)
 	return paving(at) >= margin and wall(at) >= wall_margin
 
-## Young growth against the walls, full-sized forest further out.
+## Young growth against the walls and under an overhang, full-sized forest further out.
 func vigor(point: Vector2) -> float:
+	for roof in _overhead:
+		if _outside(roof, local(point)) < 3.0: return 0.42
 	return lerpf(0.42, 1.0, smoothstep(4.0, 15.0, wall(local(point))))
 
 ## Extra undergrowth that hides the clearing even where the biome is bare.

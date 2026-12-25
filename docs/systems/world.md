@@ -55,7 +55,7 @@ Automatic tests: [test_open_world.gd](../../tests/test_open_world.gd), [test_ope
 | Type | Scheduling | Source |
 |---|---|---|
 | Starting shelter | One fixed site at the origin, with its building selected by `WorldProfile.opening_shelter_id()`. Its access road leaves to the north and south | `SitePlanner` opening anchor |
-| Relay station | One per relay group, with a Megashelter [overgrown to its walls](#relay-surroundings). The compass points to the nearest one | `SitePlanner.relay`, [BuildingLocator](../../core/building_locator.gd) |
+| Relay station | One per relay group, with a Megashelter [overgrown to its walls](#relay-surroundings). Neighbouring groups never share a [silhouette family](../guides/megashelter-exteriors.md#silhouette-families). The compass points to the nearest one | `SitePlanner.relay`, `RelayDirectory.silhouette`, [BuildingLocator](../../core/building_locator.gd) |
 | Outpost | A small station beside each relay, connected first | `SitePlanner` |
 | Connected sites | Area budgets per region in independent slots, on a road: fuel stations, walk-ins and bunker entrances | `SitePlanner.spawns` |
 | Wild sites | A separate budget away from roads: shelters, camps and other walk-ins. Wilderness regions have only these | `SitePlanner.spawns` |
@@ -65,7 +65,7 @@ Each slot keeps a stable ID such as `region:0,0:slot:connected0`. Contents, loot
 ### Relay surroundings
 
 - Only the building, a turning court of radius `RelayGrounds.COURT` in front of the door and a drive `RelayGrounds.DRIVE` wide stay open. The RV can turn around on the court with a three-point turn.
-- Trees, shrubs and scatter follow the local biome. Within about 15 m of the walls trees are smaller. An extra band of undergrowth surrounds the building and lines the court, also in biomes with few trees.
+- Trees, shrubs and scatter follow the local biome. Within about 15 m of the walls and under an overhanging block trees are smaller. An extra band of undergrowth surrounds the building and lines the court, also in biomes with few trees.
 - On loose sand the station is buried instead. Drifts bank against the walls, deepest on the lee side, and thin sand covers the edges of the paving. Only sparse dry stems grow there beside the biome's own dead trees; leafy shrubs keep off sand and ash.
 - Cracked slabs pave the court and the drive. Slabs lifted by roots lie only outside them.
 - An online station keeps the court nearly clean and burns one lamp under the door canopy at all hours. An abandoned one is dark, with grass across the court and a fallen log and shrubs over the right half of the door. On sand a drift takes the place of the shrubs. The left half always stays walkable. No supplies or enemies are added outside.

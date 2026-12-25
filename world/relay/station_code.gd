@@ -9,7 +9,6 @@ const CELL := Vector2i(128, 176)
 const PAINT := Color(0.86, 0.83, 0.72)
 const HEIGHT := 4.0 ## Fits the bare wall between the second storey's beams.
 const WIDTH := 3.7 ## Of one character: broad lettering, read from the road.
-const CENTER := 19.9 ## Above the forecourt, clear of the portal canopy and the wall vents.
 
 
 func _init(code: String) -> void:
@@ -23,8 +22,9 @@ func _init(code: String) -> void:
 
 
 ## Where the code goes on a planned shelter: a decal paints along its -Y, here into the wall.
+## The plan keeps it above the forecourt, clear of the portal canopy and the wall vents.
 static func spot(plan: Dictionary) -> Transform3D:
-	return Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(plan.access_point.x, CENTER, float(plan.depth) * 0.5 + 1.0))
+	return Transform3D(Basis(Vector3.RIGHT, PI * 0.5), plan.code_point)
 
 
 static func _stencil(code: String) -> ImageTexture:

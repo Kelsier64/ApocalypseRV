@@ -30,18 +30,20 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 	get_node("Entrance").position = Vector3(plan.access_point.x, 0, float(plan.depth)*0.5 + 3.28)
 	get_node("ReturnPoint").position = plan.access_point
 	set_meta("navigation_solid_geometry", true)
-	for index in range(plan.collision_boxes.size()):
-		var bounds: AABB = plan.collision_boxes[index]
-		var shape := CollisionShape3D.new()
-		shape.name = "Solid%02d" % index
-		var box_shape := BoxShape3D.new()
-		box_shape.size = bounds.size
-		shape.shape = box_shape
-		shape.position = bounds.get_center()
-		shape.set_meta("navigation_solid", true)
-		$Collision.add_child(shape)
+	for bounds: AABB in plan.collision_boxes: _add_solid(Transform3D(Basis.IDENTITY, bounds.get_center()), bounds.size)
+	for turned: Dictionary in plan.turned_boxes: _add_solid(turned.transform, turned.size)
 	if not include_visuals: return
 	_publish_visuals(plan, _prepare_visuals(plan, _box_arrays()))
+
+func _add_solid(pose: Transform3D, size: Vector3) -> void:
+	var shape := CollisionShape3D.new()
+	shape.name = "Solid%02d" % $Collision.get_child_count()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = size
+	shape.shape = box_shape
+	shape.transform = pose
+	shape.set_meta("navigation_solid", true)
+	$Collision.add_child(shape)
 
 ## The relay station's state shows on the roof and at the door.
 func set_online(on: bool) -> void:

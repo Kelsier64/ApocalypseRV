@@ -21,6 +21,7 @@ var front: Vector2
 var parking: Vector2
 var connection: Vector2
 var bounds: AABB
+var family := -1 ## A relay's silhouette in MegashelterPlan.FAMILIES; the planner sets it.
 
 static func random_for(seed_value: int, identity: String, domain: String, version: int) -> RandomNumberGenerator:
 	var random := RandomNumberGenerator.new()
@@ -78,7 +79,9 @@ func grade_at(point: Vector2, source: WorldField, raw: float) -> Vector3:
 	return Vector3(building.origin.y, 1.0 - smoothstep(FLAT, FADE, distance), float(distance < FLAT))
 
 func spawn_data() -> Dictionary:
+	var seed_value: int = rng("interior", INTERIOR_VERSION).randi()
+	if family >= 0: seed_value = MegashelterPlan.seed_for(seed_value, family)
 	return {"id": id, "definition_id": str(definition.definition_id), "plan": self,
 		"kind": "walk_in" if definition.kind == PoiDefinition.Kind.WALK_IN else "entrance",
 		"placement": "off_road" if access == PoiDefinition.Access.WILD else "roadside",
-		"building": building, "bounds": bounds, "seed": rng("interior", INTERIOR_VERSION).randi()}
+		"building": building, "bounds": bounds, "seed": seed_value}

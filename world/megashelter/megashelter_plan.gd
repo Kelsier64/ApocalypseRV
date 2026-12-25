@@ -1,10 +1,26 @@
 extends RefCounted
 class_name MegashelterPlan
-## Seeded frontier growth; no named or preselected building footprints.
+## One of five silhouette families, then seeded growth inside it; no stored
+## building footprints. The stepped family grows here, the others' massing is
+## in MegashelterFamilies. All share these cassettes, details and collision.
 const PROFILE = preload("res://world/megashelter/megashelter_profile.gd")
-const KINDS := ["wall", "rib_wall", "corner", "pier", "beam", "vent", "entrance", "roof", "roof_plant", "drain", "service_spine", "buttress", "service_cabinet", "pipe_manifold", "intake_hood", "wall_salvage", "portal_canopy", "service_fan"]
+const KINDS := ["wall", "rib_wall", "corner", "pier", "beam", "vent", "entrance", "roof", "roof_plant", "drain", "service_spine", "buttress", "service_cabinet", "pipe_manifold", "intake_hood", "wall_salvage", "portal_canopy", "service_fan",
+	"drum", "polygon", "collar", "nest", "soffit", "haunch", "fin", "strut"]
+const FAMILIES := MegashelterFamilies.NAMES
 
-static func generate(seed_value: int, profile: MegashelterProfile = null) -> Dictionary:
+## The seed carries the family, so every caller that knows it gets the same building.
+static func family_of(seed_value: int) -> int:
+	return posmod(seed_value, FAMILIES.size())
+
+static func seed_for(seed_value: int, family: int) -> int:
+	return seed_value + posmod(family - seed_value, FAMILIES.size())
+
+## `family` overrides the seed's own; the profile sizes the stepped family only.
+static func generate(seed_value: int, profile: MegashelterProfile = null, family := -1) -> Dictionary:
+	var kind := family if family >= 0 else family_of(seed_value)
+	return _stepped(seed_value, profile) if kind == 0 else _massed(seed_value, kind)
+
+static func _stepped(seed_value: int, profile: MegashelterProfile) -> Dictionary:
 	var settings := profile if profile != null else MegashelterProfile.new()
 	if not settings.validate().is_empty(): return {}
 	var dimensions := _rng(seed_value,"massing")
@@ -29,11 +45,9 @@ static func generate(seed_value: int, profile: MegashelterProfile = null) -> Dic
 			best = end-start
 			entry_x = -width/2 + (start+end)*2.0
 		start = end
-	var plan := {"version":PROFILE.CONTENT_VERSION,"seed":seed_value,"growth_steps":growth.steps,
-		"width":width,"depth":depth,"height":height,"style":rng.randi_range(0,2),
-		"structure":rng.randi_range(0,4),"rhythm":rng.randi_range(2,4),
-		"volumes":volumes,"modules":[],"collision_boxes":volumes.duplicate(),
-		"access_point":Vector3(entry_x,0.05,depth/2+10)}
+	var plan := _begin(seed_value,0,Vector3(width,height,depth),entry_x,volumes,rng)
+	plan.growth_steps = growth.steps
+	for volume in volumes: plan.floor_area += volume.size.x*volume.size.z
 	# Trace the exposed boundary at each band, including courtyard returns.
 	var y := 0.0
 	while y < height-0.01:
@@ -81,6 +95,199 @@ static func generate(seed_value: int, profile: MegashelterProfile = null) -> Dic
 			var size := Vector3(6.6,2.5,4.6) if equipment == 0 else Vector3(9.6,2,5.6)
 			_add(plan,"roof_plant",Vector3(volume.get_center().x,volume.end.y+0.27,volume.get_center().z+size.z/2),size,0,equipment,true)
 			roof_count += 1
+	return _finish(plan)
+
+static func _begin(seed_value: int, family: int, size: Vector3, entry_x: float, volumes: Array[AABB], rng: RandomNumberGenerator) -> Dictionary:
+	var ground: Array[Rect2] = []
+	for volume in volumes:
+		if volume.position.y < 0.01: ground.append(Rect2(volume.position.x,volume.position.z,volume.size.x,volume.size.z))
+	# `turned_boxes` are colliders rotated about Y: {transform, size}. `rounds` are
+	# ground footprints as (x, z, radius); `overhead` are masses clear of the ground.
+	return {"version":PROFILE.CONTENT_VERSION,"seed":seed_value,"family":family,"growth_steps":[],
+		"width":size.x,"depth":size.z,"height":size.y,"style":rng.randi_range(0,2),
+		"structure":rng.randi_range(0,4),"rhythm":rng.randi_range(2,4),
+		"volumes":volumes,"modules":[],"collision_boxes":volumes.duplicate(),"turned_boxes":[],
+		"footprint":ground,"rounds":[],"overhead":[],"floor_area":0.0,
+		"code_point":Vector3(entry_x,PROFILE.BAND+MegashelterFamilies.CODE,size.z/2+1.0),
+		"code_sill":0.0,"access_point":Vector3(entry_x,0.05,size.z/2+10)}
+
+## Silo, flak, topheavy and twin: boxes on the grid, round and polygonal bodies,
+## and the family's own parts.
+static func _massed(seed_value: int, family: int) -> Dictionary:
+	var massing := MegashelterFamilies.new(family,_rng(seed_value,"family"))
+	var rng := _rng(seed_value,"architecture")
+	var top := 0.0
+	for volume in massing.volumes: top = maxf(top,volume.end.y)
+	var plan := _begin(seed_value,family,Vector3(64,top,MegashelterFamilies.FRONT*2.0),0.0,massing.volumes,rng)
+	plan.growth_steps = massing.annexes
+	plan.floor_area = clampf(massing.floor_area,900.0,2600.0) # The interior was built for this range.
+	plan.code_point = massing.code_at+Vector3(0,0,1.0)
+	# Seen from below, a code on an overhang needs more bare wall under it.
+	if massing.code_at.z > MegashelterFamilies.FRONT: plan.code_sill = 3.0
+	for volume in massing.volumes: _faces(plan,volume,rng)
+	for prism in massing.prisms: _polygon(plan,prism,rng)
+	for drum in massing.drums:
+		var size := Vector3(drum.radius*2.0,drum.height+2.4,drum.radius*2.0)
+		_add(plan,"drum",Vector3(drum.center.x,0,drum.center.y+drum.radius),size,0,0)
+		_round_collision(plan,drum.center,drum.radius*0.985,12,0.0,drum.height)
+		plan.rounds.append(Vector3(drum.center.x,drum.center.y,drum.radius))
+	for strut in massing.struts: _strut(plan,strut)
+	for part in massing.fittings:
+		_add(plan,part.kind,part.at,part.size,part.angle,part.variant,part.solid)
+		if part.kind == "fin":
+			var foot := module_bounds(plan.modules.back())
+			plan.footprint.append(Rect2(foot.position.x,foot.position.z,foot.size.x,foot.size.z))
+	for volume in massing.volumes:
+		if not _covered(massing.volumes,volume):
+			_add(plan,"roof",Vector3(volume.get_center().x,volume.end.y,volume.end.z),Vector3(volume.size.x,0.75,volume.size.z),0,0)
+		if volume.position.y > 0.01:
+			plan.overhead.append(Rect2(volume.position.x,volume.position.z,volume.size.x,volume.size.z))
+			if not _carried(massing.volumes,volume):
+				var skirt := volume.grow(2.1)
+				_add(plan,"soffit",Vector3(skirt.get_center().x,volume.position.y-1.1,skirt.end.z),Vector3(skirt.size.x,1.1,skirt.size.z),0,0,true)
+	_roof_plants(plan,rng)
+	return _finish(plan)
+
+## The box faces nothing else covers. A side breaks its bands only where a
+## neighbour against that side ends, so the entrance wall keeps whole ones.
+static func _faces(plan: Dictionary, volume: AABB, rng: RandomNumberGenerator) -> void:
+	var others: Array[AABB] = []
+	for other: AABB in plan.volumes:
+		if other != volume and other.grow(0.1).intersects(volume): others.append(other)
+	var middle := volume.get_center()
+	for side in range(4):
+		var angle: float = [0.0,PI,PI*0.5,-PI*0.5][side]
+		var basis := Basis(Vector3.UP,angle)
+		var half: float = (volume.size.x if side < 2 else volume.size.z)*0.5
+		var face := middle+basis*Vector3(0,0,(volume.size.z if side < 2 else volume.size.x)*0.5)
+		var strip: AABB = Transform3D(basis,face)*AABB(Vector3(0.1-half,-volume.size.y*0.5,0.1),Vector3(half*2.0-0.2,volume.size.y,1.0))
+		var beside: Array[AABB] = others.filter(func(other: AABB) -> bool: return other.intersects(strip))
+		var y := volume.position.y
+		while y < volume.end.y-0.01:
+			var h := _band(volume,beside,y)
+			var first := -1
+			var count := roundi(half*0.5)
+			for column in range(count+1):
+				var probe := face+basis*Vector3(column*4.0+2.0-half,0,1.0)
+				var open := column < count and not _fills(beside,Vector2(probe.x,probe.z),y,h)
+				if open and first < 0: first = column
+				if not open and first >= 0:
+					var edge := face+basis*Vector3(first*4.0-half,0,0)
+					_facade_run(plan,Vector3(edge.x,y,edge.z),angle,(column-first)*4.0,h,y,rng)
+					first = -1
+			y += h
+	for direction: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(-1,1),Vector2(1,1)]:
+		var corner := Vector2(middle.x+direction.x*volume.size.x*0.5,middle.z+direction.y*volume.size.z*0.5)
+		var y := volume.position.y
+		while y < volume.end.y-0.01:
+			var h := _band(volume,others,y)
+			if not [Vector2.ONE,Vector2(1,-1),Vector2(-1,1)].any(func(turn: Vector2) -> bool: return _fills(others,corner+direction*turn,y,h)):
+				_add(plan,"pier",Vector3(corner.x+direction.x*1.05,y,corner.y+direction.y*1.05+1.1),Vector3(2.2,h,2.2),0,0,true)
+			y += h
+
+static func _band(volume: AABB, others: Array[AABB], y: float) -> float:
+	var h := minf(PROFILE.BAND,volume.end.y-y)
+	for other in others:
+		for edge: float in [other.position.y,other.end.y]:
+			if edge > y+0.01: h = minf(h,edge-y)
+	return h
+
+static func _fills(others: Array[AABB], at: Vector2, y: float, h: float) -> bool:
+	return others.any(func(other: AABB) -> bool:
+		return other.position.y < y+0.01 and other.end.y > y+h-0.01 and Rect2(other.position.x,other.position.z,other.size.x,other.size.z).has_point(at))
+
+## A polygonal body: whole cassettes on every facet, or a plain cast deck.
+static func _polygon(plan: Dictionary, prism: Dictionary, rng: RandomNumberGenerator) -> void:
+	var center: Vector2 = prism.center
+	var sides: int = prism.sides
+	var high: float = prism.high
+	var across: float = prism.apothem*2.0
+	if not prism.faced:
+		_add(plan,"polygon",Vector3(center.x,prism.low,center.y+prism.apothem),Vector3(across,high-prism.low,across),0,sides)
+		_add(plan,"collar",Vector3(center.x,prism.low-3.0,center.y+prism.apothem),Vector3(across,3.0,across),0,sides)
+		_round_collision(plan,center,prism.apothem,sides,prism.low,high)
+		plan.overhead.append(Rect2(center-Vector2.ONE*prism.apothem,Vector2.ONE*across))
+		return
+	_add(plan,"polygon",Vector3(center.x,prism.low,center.y+prism.apothem),Vector3(across,high-prism.low,across),0,sides)
+	_round_collision(plan,center,prism.apothem,sides,prism.low,high)
+	plan.rounds.append(Vector3(center.x,center.y,prism.apothem/cos(PI/sides)))
+	var y: float = prism.low
+	while y < high-0.01:
+		var h := minf(PROFILE.BAND,high-y)
+		for index in range(sides):
+			var angle := TAU*index/sides
+			var basis := Basis(Vector3.UP,angle)
+			_facade_run(plan,Vector3(center.x,y,center.y)+basis*Vector3(-prism.facet*0.5,0,prism.apothem),angle,prism.facet,h,y,rng)
+			# A pier on the vertex closes the wedge between two facades.
+			var corner := Basis(Vector3.UP,angle+PI/sides)
+			_add(plan,"pier",Vector3(center.x,y,center.y)+corner*Vector3(0,0,prism.apothem/cos(PI/sides)+2.5),Vector3(2.4,h,2.9),angle+PI/sides,0,true)
+		y += h
+
+static func _strut(plan: Dictionary, strut: Dictionary) -> void:
+	var from: Vector2 = strut.from
+	var to: Vector2 = strut.to
+	var thick: float = strut.thick
+	var turned := to.x < from.x
+	var size := Vector3(absf(to.x-from.x)+thick,strut.height,thick)
+	_add(plan,"strut",Vector3((from.x+to.x)*0.5,0,from.y+(-thick if turned else thick)*0.5),size,PI if turned else 0.0,0)
+	# Its box would block the ground the leg leans over, so it collides in steps.
+	const STEPS := 6
+	for step in range(STEPS):
+		var x := lerpf(from.x,to.x,(step+0.5)/STEPS)
+		plan.collision_boxes.append(AABB(Vector3(x-thick*0.5,size.y*step/STEPS,from.y-thick*0.5),Vector3(thick,size.y/STEPS,thick)))
+	plan.footprint.append(Rect2(from.x-thick*0.5,from.y-thick*0.5,thick,thick))
+
+## Boxes through opposite facets fill a regular polygon exactly.
+static func _round_collision(plan: Dictionary, center: Vector2, apothem: float, sides: int, low: float, high: float) -> void:
+	for index in range(sides/2):
+		var pose := Transform3D(Basis(Vector3.UP,TAU*index/sides),Vector3(center.x,(low+high)*0.5,center.y))
+		plan.turned_boxes.append({"transform":pose,"size":Vector3(2.0*apothem*tan(PI/sides),high-low,apothem*2.0)})
+
+static func _covered(volumes: Array[AABB], volume: AABB) -> bool:
+	return volumes.any(func(other: AABB) -> bool:
+		return absf(other.position.y-volume.end.y) < 0.01 and other.grow(0.01).encloses(AABB(Vector3(volume.position.x,other.position.y,volume.position.z),Vector3(volume.size.x,0.1,volume.size.z))))
+
+static func _carried(volumes: Array[AABB], volume: AABB) -> bool:
+	return volumes.any(func(other: AABB) -> bool:
+		return absf(other.end.y-volume.position.y) < 0.01 and other.grow(0.01).encloses(AABB(Vector3(volume.position.x,other.end.y-0.1,volume.position.z),Vector3(volume.size.x,0.1,volume.size.z))))
+
+## Air handlers on the roofs that stay clear of everything rising beside them.
+static func _roof_plants(plan: Dictionary, rng: RandomNumberGenerator) -> void:
+	var placed := 0
+	for volume: AABB in plan.volumes:
+		if placed >= 4: break
+		if volume.size.x < 16 or volume.size.z < 12: continue
+		var equipment := rng.randi_range(0,1) if volume.size.x >= 20 and volume.size.z >= 16 else 0
+		var size := Vector3(6.6,2.5,4.6) if equipment == 0 else Vector3(9.6,2,5.6)
+		for slot: Vector2 in [Vector2.ZERO,Vector2(0,-1),Vector2(-1,0),Vector2(1,0),Vector2(-1,-1),Vector2(1,-1)]:
+			var room := Vector2(volume.size.x-size.x,volume.size.z-size.z)*0.5-Vector2.ONE*1.5
+			var at := Vector2(volume.get_center().x,volume.get_center().z)+slot*room
+			var body := AABB(Vector3(at.x-size.x*0.5,volume.end.y+0.27,at.y-size.z*0.5),size)
+			var clear := true
+			for other: AABB in plan.volumes:
+				if other.end.y > body.position.y and other.position.y < body.end.y+1.0 and other.grow(3.3).intersects(body): clear = false
+			for box: AABB in plan.collision_boxes+plan.turned_boxes.map(func(turned: Dictionary) -> AABB: return _turned_bounds(turned)):
+				if box.grow(0.6).intersects(body.grow(-0.01)): clear = false
+			if not clear: continue
+			_add(plan,"roof_plant",Vector3(at.x,body.position.y,at.y+size.z*0.5),size,0,equipment,true)
+			placed += 1
+			break
+
+static func _turned_bounds(turned: Dictionary) -> AABB:
+	return turned.transform*AABB(-turned.size*0.5,turned.size)
+
+## Upright colliders, axis-aligned where the pose allows it.
+static func _collide(plan: Dictionary, pose: Transform3D, box: AABB) -> void:
+	if absf(pose.basis.z.x*pose.basis.z.z) < 0.001: plan.collision_boxes.append(pose*box)
+	else: plan.turned_boxes.append({"transform":pose*Transform3D(Basis.IDENTITY,box.get_center()),"size":box.size})
+
+## Everything around the entrance and at the walls' feet, then the bounds.
+static func _finish(plan: Dictionary) -> Dictionary:
+	var seed_value: int = plan.seed
+	var width: float = plan.width
+	var depth: float = plan.depth
+	var volumes: Array = plan.volumes
+	var entry_x: float = plan.access_point.x
 	var front := depth/2+2.2
 	_add(plan,"entrance",Vector3(entry_x,0,front+3),Vector3(12,9,3),0,int(plan.style))
 	var boxes: Array = plan.collision_boxes
@@ -95,7 +302,10 @@ static func generate(seed_value: int, profile: MegashelterProfile = null) -> Dic
 	for module: Dictionary in plan.modules:
 		var extent := module_bounds(module)
 		bounds = bounds.merge(extent)
-		if module.get("solid",false): boxes.append(extent)
+		if module.get("solid",false):
+			if absf(module.transform.basis.z.x*module.transform.basis.z.z) < 0.001: boxes.append(extent)
+			else: _collide(plan,module.transform,_local_bounds(module))
+	for turned: Dictionary in plan.turned_boxes: bounds = bounds.merge(_turned_bounds(turned))
 	var forecourt_pose := Transform3D(Basis.IDENTITY,Vector3(entry_x,0,depth/2+5.2))
 	for piece: Dictionary in MegashelterDetails.forecourt(seed_value):
 		var pose := forecourt_pose*Transform3D(piece.get("basis",Basis.IDENTITY),piece.center)
@@ -210,7 +420,7 @@ static func _facade_run(plan: Dictionary,edge: Vector3,angle: float,run: float,h
 	_add(plan,"beam",origin+basis*Vector3(run/2,0,-1.6),Vector3(run,maxf(recess,0.2),0.55),angle,2)
 	_add(plan,"beam",origin+basis*Vector3(run/2,h-0.4,0.15),Vector3(run,0.4,2.4),angle,0)
 	# A thin exterior collision strip covers facade thickness without filling courts.
-	plan.collision_boxes.append(Transform3D(basis,origin)*AABB(Vector3(0,0,-2.2),Vector3(run,h,2.4)))
+	_collide(plan,Transform3D(basis,origin),AABB(Vector3(0,0,-2.2),Vector3(run,h,2.4)))
 	var structure := int(plan.structure)
 	if structure == 3:
 		for level: float in [3.0,8.5]:
@@ -233,12 +443,15 @@ static func _facade_run(plan: Dictionary,edge: Vector3,angle: float,run: float,h
 static func _reinforcement_beam(plan: Dictionary, pose: Transform3D, run: float, angle: float) -> void:
 	# Reserve the whole authored 12m x 9m portal, including its frame, rather
 	# than only the access marker. Work in facade coordinates for every facing.
+	# The station code keeps its wall too: a beam below it hides it from the road.
 	var portal := AABB(Vector3(plan.access_point.x-6.2,-0.1,float(plan.depth)/2+2.1),Vector3(12.4,9.2,3.2))
-	var local_portal: AABB = pose.affine_inverse() * portal
+	var code := AABB(plan.code_point+Vector3(-5.5,-1.9-plan.code_sill,0.5),Vector3(11,3.8+plan.code_sill,4))
 	var sections: Array[Vector2] = [Vector2(0,run)]
-	if AABB(Vector3(0,0,-3),Vector3(run,1.3,3)).intersects(local_portal):
-		sections = [Vector2(0,clampf(local_portal.position.x-0.05,0,run)),
-			Vector2(clampf(local_portal.end.x+0.05,0,run),run)]
+	for reserved: AABB in [portal,code]:
+		var local: AABB = pose.affine_inverse() * reserved
+		if AABB(Vector3(0,0,-3),Vector3(run,1.3,3)).intersects(local):
+			sections = [Vector2(0,clampf(local.position.x-0.05,0,run)),
+				Vector2(clampf(local.end.x+0.05,0,run),run)]
 	for section: Vector2 in sections:
 		var length := section.y-section.x
 		if length <= 0.01: continue
@@ -253,10 +466,13 @@ static func _ground_details(plan: Dictionary) -> void:
 	var obstacles: Array[AABB] = []
 	for bounds: AABB in plan.collision_boxes:
 		if bounds.position.y < 8.0: obstacles.append(bounds)
+	for turned: Dictionary in plan.turned_boxes:
+		if _turned_bounds(turned).position.y < 8.0: obstacles.append(_turned_bounds(turned))
 	var anchors: Array[Dictionary] = []
 	for module: Dictionary in plan.modules:
 		if module.get("solid",false) and module.transform.origin.y < 8.0: obstacles.append(module_bounds(module))
-		if module.kind in ["wall","rib_wall"] and module.transform.origin.y < 0.01:
+		# Fixtures keep axis-aligned clearances, so slanted facets carry none.
+		if module.kind in ["wall","rib_wall"] and module.transform.origin.y < 0.01 and absf(module.transform.basis.z.x*module.transform.basis.z.z) < 0.001:
 			anchors.append(module)
 	# Shuffle ties, then favour the entrance-facing facade and its visible returns.
 	for index in range(anchors.size()-1,0,-1):
@@ -342,11 +558,17 @@ static func _repair_details(plan: Dictionary) -> void:
 		if not blocked: module["repair_variant"] = repair_variant
 
 static func module_bounds(module: Dictionary) -> AABB:
+	return _bounds(module,module.transform)
+
+static func _local_bounds(module: Dictionary) -> AABB:
+	return _bounds(module,Transform3D.IDENTITY)
+
+static func _bounds(module: Dictionary, root: Transform3D) -> AABB:
 	var result := AABB()
 	var first := true
 	for piece: Dictionary in MegashelterKit.pieces(module.kind,module.size,module.variant,module.get("repair_variant",-1)):
-		var pose: Transform3D = module.transform*Transform3D(piece.get("basis",Basis.IDENTITY),piece.center)
-		var bounds: AABB = pose*AABB(-piece.size*0.5,piece.size)
+		var pose := root*Transform3D(piece.get("basis",Basis.IDENTITY),piece.center)
+		var bounds := pose*AABB(-piece.size*0.5,piece.size)
 		result = bounds if first else result.merge(bounds)
 		first = false
 	return result

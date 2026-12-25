@@ -1,7 +1,29 @@
 # Abandoned Megashelter Exterior: Outdoor Shell Construction Guide
 
-This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`, content version 7). Generation v19 makes this site an instance entrance. `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies.
+This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`; `MegashelterProfile.CONTENT_VERSION`). The site is an instance entrance. `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies.
+
+## Silhouette families
+
+Every station belongs to one of five families in `MegashelterFamilies.NAMES`. A player should tell them apart through fog, and from the forecourt by the lowest 25 m alone. The family decides what makes the building recognisable. The seed decides everything else.
+
+| Family | Always | Rolled |
+|---|---|---|
+| `stepped` | Blocks of different height grown from the entrance core | [Growth rules](#growth-rules) |
+| `silo` | At least three round stave silos behind a square entrance block, with a taller elevator tower | Three or four columns, one or two rows, radius, equal or stepped heights, conveyor gallery, tower side |
+| `flak` | A squat body under an overhanging deck with four eight-sided gun nests | Square, eight or twelve facets, storeys above the deck |
+| `topheavy` | A slim stem under a much wider block | Bracketed block, inverted steps, or a block slid to one side on leaning legs |
+| `twin` | Two slabs with the entrance between them and open air under at least one bridge | Slab width, depth and heights, one to three bridges, battered fins |
+
+- **Seed carries family.** `MegashelterPlan.family_of(seed)` is the seed modulo five, so every caller with the seed builds the same shell. `seed_for` moves a seed to a given family, and `generate(seed, profile, family)` overrides it. F5 in the viewer therefore steps through the families.
+- **Neighbours differ.** `RelayDirectory.silhouette` deals the families over the relay groups, so none of a station's eight neighbouring groups repeats its family. The world seed shuffles the order.
+- **Annexes.** Low wings grow from a random side or back of the four new bodies, or from an earlier annex. They keep behind the entrance wall and well below the body, so they change the footprint without hiding the family. Under a top-heavy block they stay at the back.
+- **Fixed for the player.** The entrance, canopy, forecourt, roof tower and station code are shared by all families. The turning court stays clear. The code sits above the door, or on the face of the overhanging block, where no beam covers it (`plan.code_point`).
+- **Parts.** Boxes stand on the 4 m grid and take the same cassettes, structure types, repairs and rust as the stepped family. Facets of 12 or 16 m take whole cassettes too. The kit adds `drum`, `polygon`, `collar`, `nest`, `soffit`, `haunch`, `fin` and `strut`.
+
 ## Geometric Specifications
+
+These sizes are the stepped family's. The others may reach the definition's `building_bounds`.
+
 
 - Plan height map uses a 4 m grid, visual building height 4.5 m. Exterior walls are assembled in 13.5 m large blocks, equipment band height 1.4 m and actually recessed.
 - Core components include wall, rib_wall, corner, pier, beam, vent, entrance, roof, along with roof_plant, drain, service_spine, and buttress. Precise structure uses native geometry, roof reuses existing air conditioning and filtration equipment GLB.
@@ -11,7 +33,7 @@ This guide describes the implemented procedural exterior shell of the Abandoned 
 
 ## Growth Rules
 
-First establish the entrance core aligned with the front side, then join up to 240 bounded attempts of new rectangular modules, target module count 4–10, target coverage 48–78%. Each new module shares at least 8 m of joining surface with the parent module. Reject overlaps, out-of-bounds, 4 m narrow gaps, and only corner connections. Stop when target is reached or available space is limited, so not all seeds guarantee reaching the target number. Each wing is grounded, height varies along the parent module. Structure and color use independent random domains.
+These rules grow the stepped family. First establish the entrance core aligned with the front side, then join up to 240 bounded attempts of new rectangular modules, target module count 4–10, target coverage 48–78%. Each new module shares at least 8 m of joining surface with the parent module. Reject overlaps, out-of-bounds, 4 m narrow gaps, and only corner connections. Stop when target is reached or available space is limited, so not all seeds guarantee reaching the target number. Each wing is grounded, height varies along the parent module. Structure and color use independent random domains.
 
 ## Appearance and Assembly
 
@@ -35,7 +57,9 @@ Rust level of wall cover and ground service iron parts is independently selected
 
 Ground attachments avoid physical structures and service groups, only allowing wall-mounted parts to enter the belonging wall's collision skin. Entrance pavement includes threshold, horizontal drainage groove, expansion joint, and damaged edge, visual top surface not exceeding 4 cm above ground, no added walking obstacles. Native decoration and pavement share three material batches, roof configuration remains unchanged.
 
-Planning data includes version, seed, growth_steps, width, depth, height, structure, style, rhythm, volumes, modules, collision_boxes, building_bounds, site_bounds, and access_point. `module_bounds()` The bounding boxes are calculated using actual kit parts and roof assets; `solid` the same bounding boxes from the attachment are added to the collision plan. The rendering end, official POI placement, and neighboring area navigation consume the same planning.
+Planning data includes version, seed, family, growth_steps (annexes in the four new families), width, depth, height, structure, style, rhythm, volumes, modules, collision_boxes, turned_boxes, building_bounds, site_bounds, access_point and code_point. `footprint` and `rounds` are what plants keep clear of, `overhead` is what trees must stay under, and `floor_area` sizes the interior. `module_bounds()` The bounding boxes are calculated using actual kit parts and roof assets; `solid` the same bounding boxes from the attachment are added to the collision plan. The rendering end, official POI placement, and neighboring area navigation consume the same planning.
+
+Colliders are boxes only, because navigation reads boxes. `turned_boxes` are upright boxes rotated about Y: several of them through one centre fill a silo or a polygonal body. A leaning leg collides in steps.
 
 Collision coverage covers the building shell and should not block the outer approach space. Collision boxes and navigation exclusion areas must be verified against the final module dimensions. Closed facades and doors retain physical collision, with an additional PoiEntrance interaction collision and safety ReturnPoint in front of the door. These are connected by the instance manager and are not included in the shell's physical volume plan. This POI uses the OFF_ROAD placement category and INSTANCE_ENTRANCE type, with interior_profile as megashelter.
 
@@ -43,7 +67,7 @@ Collision coverage covers the building shell and should not block the outer appr
 
 Megashelters appear only as [relay stations](../systems/world.md#where-sites-appear), one per relay group. The paving beyond the threshold, the door lamp and the plants around the shell belong to the [relay surroundings](../systems/world.md#relay-surroundings), not to the exterior plan. Official generation and neighboring area navigation share the same site planning. `ModularMegashelter.configure_exterior(plan, include_visuals)` Assemble the scene based on the planning. The navigation end disables visual nodes but uses the same volume, collision, and bounds.
 
-Shell content version is 7. Dimension selection continues to use the original v1 massing RNG domain. Footprint, wing heights, structure, and roof configuration continue to use the v5 RNG domain. Ground attachments use the v7 independent domain. Generation v18 and older save files are restarted under existing policies and do not provide migration. Changes in v19 are for instance integration, and the appearance plan remains v7.
+Dimension selection continues to use the original v1 massing RNG domain. Footprint, wing heights, structure, and roof configuration continue to use the v5 RNG domain. Families, annexes and ground attachments use domains of the current content version. Older saves are rejected by `generation_version`.
 
 ## Frame-by-frame construction and test entrance
 

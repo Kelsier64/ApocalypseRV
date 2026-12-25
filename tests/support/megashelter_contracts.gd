@@ -29,13 +29,16 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 	check.call(wall_detail_totals.lower > 0 and wall_detail_totals.upper > 0 and wall_detail_totals.spalls > 0,"Megashelter sampled facades retain repairs across wall heights and exposed concrete damage")
 	_check_seed_diversity(check)
 	_check_custom_heights(check)
-	for seed_value in range(8): _check_build(PLAN.generate(seed_value),check)
+	_check_families(check)
+	for seed_value in range(10): _check_build(PLAN.generate(seed_value),check)
 
 static func _check_plan(plan: Dictionary, seed_value: int, check: Callable) -> void:
 	var label := "Megashelter seed %d: " % seed_value
-	check.call(plan.version == 7 and plan.seed == seed_value and not plan.has("template") and plan.growth_steps.size() >= 2, label + "versioned plan retains its seed and a grown assembly without a template ID")
+	check.call(plan.version == PLAN.PROFILE.CONTENT_VERSION and plan.seed == seed_value and plan.family == PLAN.family_of(seed_value) and not plan.has("template") and (plan.family != 0 or plan.growth_steps.size() >= 2), label + "versioned plan retains its seed, its family and a grown assembly without a template ID")
+	var stepped: bool = plan.family == 0
 	check.call(plan.structure in range(5) and plan.style in range(3), label + "structural treatment and facade style use separate valid choices")
-	check.call(plan.width in [48.0, 56.0, 64.0] and plan.depth in [32.0, 40.0, 48.0] and plan.height in [54.0, 67.5, 81.0], label + "default dimensions retain the configured envelope choices")
+	var sizes := MegashelterProfile.new()
+	check.call(not stepped or (int(plan.width) in sizes.widths and int(plan.depth) in sizes.depths and plan.height in sizes.heights), label + "default dimensions retain the configured envelope choices")
 	var building: AABB = plan.building_bounds
 	var site: AABB = plan.site_bounds
 	var maximum := POIConfig.definition(&"modular_megashelter").building_bounds
@@ -56,10 +59,14 @@ static func _check_plan(plan: Dictionary, seed_value: int, check: Callable) -> v
 			if lower == volume: continue
 			non_overlapping = non_overlapping and not lower.grow(-0.001).intersects(volume.grow(-0.001))
 			if absf(lower.end.y - volume.position.y) < 0.01 and _contains_xz(lower, volume): contact = true
+			# Overhangs, bridges and galleries hold on to a mass below or beside them.
+			if not stepped and lower.position.y < volume.position.y and lower.grow(0.01).intersects(volume): contact = true
+		# A polygonal deck carries its upper storeys without being a box itself.
+		if plan.family == PLAN.FAMILIES.find(&"flak") and plan.modules.any(func(module: Dictionary) -> bool: return module.kind == "polygon" and absf(module.transform.origin.y + module.size.y - volume.position.y) < 0.01): contact = true
 		supported = supported and contact
 	check.call(enclosed and supported and non_overlapping, label + "closed structural masses meet without overlap, fully support upper footprints and retain complete collision")
-	check.call(_connected_ground_footprint(plan.volumes), label + "structural wings form one connected footprint through shared faces")
-	check.call(footprint_area < float(plan.width * plan.depth) - 0.01, label + "the footprint leaves genuine exterior space instead of filling one rectangular slab")
+	if stepped: check.call(_connected_ground_footprint(plan.volumes), label + "structural wings form one connected footprint through shared faces")
+	if stepped: check.call(footprint_area < float(plan.width * plan.depth) - 0.01, label + "the footprint leaves genuine exterior space instead of filling one rectangular slab")
 	var unique: Dictionary = {}
 	var modules_valid := true
 	var solid_modules_valid := true
@@ -78,17 +85,26 @@ static func _check_plan(plan: Dictionary, seed_value: int, check: Callable) -> v
 			solid_kinds[module.kind] = true
 			solid_modules_valid = solid_modules_valid and module.get("solid", false)
 		if module.get("solid", false):
-			solid_modules_valid = solid_modules_valid and PLAN.module_bounds(module) in plan.collision_boxes
+			solid_modules_valid = solid_modules_valid and _collides(plan, module)
 		unique[id] = true
 	check.call(modules_valid, label + "module identities, transforms and bounds are finite, unique and enclosed")
-	check.call(solid_modules_valid and solid_kinds.has("roof_plant") and solid_kinds.has("drain"), label + "structural fittings and service equipment retain their complete solid module collision envelopes")
+	check.call(solid_modules_valid and (solid_kinds.has("roof_plant") or not stepped) and solid_kinds.has("drain"), label + "structural fittings and service equipment retain their complete solid module collision envelopes")
 	var collision_enclosed := true
 	for box: AABB in plan.collision_boxes:
 		collision_enclosed = collision_enclosed and box.size.x > 0.0 and box.size.y > 0.0 and box.size.z > 0.0 and building.grow(0.01).encloses(box)
+	for turned: Dictionary in plan.turned_boxes:
+		collision_enclosed = collision_enclosed and is_equal_approx(turned.transform.basis.y.y, 1.0) and building.grow(0.01).encloses(turned.transform * AABB(-turned.size * 0.5, turned.size))
 	check.call(collision_enclosed, label + "closed-door collision remains inside declared bounds")
 	_check_facade_and_equipment_clearance(plan, label, check)
 	_check_entrance_clearance(plan, label, check)
 	_check_doors(plan, label, check)
+
+## Axis-aligned parts collide as their bounds, turned ones as an upright box in their own frame.
+static func _collides(plan: Dictionary, module: Dictionary) -> bool:
+	if PLAN.module_bounds(module) in plan.collision_boxes: return true
+	var middle: Vector3 = module.transform * Vector3(0, module.size.y * 0.5, -module.size.z * 0.5)
+	return plan.turned_boxes.any(func(turned: Dictionary) -> bool:
+		return turned.transform.basis.is_equal_approx(module.transform.basis) and AABB(-turned.size * 0.5, turned.size).has_point(turned.transform.affine_inverse() * middle))
 
 static func _check_entrance_clearance(plan: Dictionary, label: String, check: Callable) -> void:
 	var portal := AABB()
@@ -280,6 +296,56 @@ static func _check_detail_geometry(plan: Dictionary, check: Callable) -> void:
 	check.call(corrosion_valid and corrosion_values.size() > 1,"Megashelter facade corrosion varies reproducibly within its declared range")
 	check.call(alpha_valid,"Megashelter steel batches preserve supplied corrosion and leave unmodified steel at zero")
 
+## What each silhouette promises from the road, over the seeds of every family.
+static func _check_families(check: Callable) -> void:
+	for family in PLAN.FAMILIES.size():
+		var name: StringName = PLAN.FAMILIES[family]
+		var shapes := {}
+		var recognisable := true
+		var open := true
+		var readable := true
+		var low := true
+		for sample in 40:
+			var plan: Dictionary = PLAN.generate(PLAN.seed_for(sample * 31, family))
+			shapes[str([plan.volumes, plan.rounds])] = true
+			var ground: Array = plan.volumes.filter(func(volume: AABB) -> bool: return volume.position.y < 0.01)
+			var raised: Array = plan.volumes.filter(func(volume: AABB) -> bool: return volume.position.y > 0.01)
+			match name:
+				&"silo": recognisable = recognisable and plan.rounds.size() >= 3
+				&"flak": recognisable = recognisable and plan.modules.filter(func(module: Dictionary) -> bool: return module.kind == "nest").size() == 4 and not plan.overhead.is_empty()
+				&"topheavy":
+					var widest := 0.0
+					for volume: AABB in raised: widest = maxf(widest, volume.size.x)
+					recognisable = recognisable and widest >= ground[0].size.x * 1.4
+				&"twin": recognisable = recognisable and not raised.is_empty() and raised.all(func(bridge: AABB) -> bool: return bridge.position.y >= ground[2].end.y + 4.5)
+			# Growth stays behind the entrance wall and below the body.
+			if family > 0:
+				for annex: Dictionary in plan.growth_steps:
+					low = low and annex.rect.end.y * 4 < plan.depth * 0.5 and annex.height <= plan.height * 0.4
+			# The RV turns on the court, whatever stands beside or over it.
+			var court := Vector2(plan.access_point.x, plan.depth * 0.5 + RelayGrounds.COURT + 4.0)
+			for rect: Rect2 in plan.footprint:
+				open = open and court.distance_to(court.clamp(rect.position, rect.end)) > RelayGrounds.COURT + 1.0
+			for box: AABB in plan.collision_boxes:
+				if box.position.y < 6.0 and box.end.z > plan.depth * 0.5 + 11.0: open = false
+			# Nothing solid stands between the road and the painted code.
+			var sheet := AABB(plan.code_point + Vector3(-StationCode.WIDTH, -StationCode.HEIGHT * 0.45, 1.6), Vector3(StationCode.WIDTH * 2.0, StationCode.HEIGHT * 0.9, 30))
+			for box: AABB in plan.collision_boxes: readable = readable and not box.intersects(sheet)
+		check.call(recognisable, "Every %s station keeps the features that name its family" % name)
+		check.call(shapes.size() >= 36, "The seed varies %s stations inside the family: %d of 40" % [name, shapes.size()])
+		check.call(low, "Annexes of %s stations stay low and behind the entrance" % name)
+		check.call(open, "The turning court of %s stations stays open" % name)
+		check.call(readable, "The station code of %s stations stays in view" % name)
+	var profile := WorldProfile.new()
+	var side := profile.relay_group_side
+	var apart := true
+	for x in range(-6, 7):
+		for y in range(-6, 7):
+			var own := RelayDirectory.silhouette(42, Vector2i(x, y) * side, profile)
+			for step: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]:
+				apart = apart and own != RelayDirectory.silhouette(42, (Vector2i(x, y) + step) * side, profile)
+	check.call(apart, "Neighbouring relay groups never share a silhouette")
+
 static func _check_custom_heights(check: Callable) -> void:
 	# Valid floor-aligned profiles need not be multiples of a facade band.
 	var profile := MegashelterProfile.new()
@@ -289,7 +355,7 @@ static func _check_custom_heights(check: Callable) -> void:
 		profile.heights = PackedFloat32Array([height])
 		check.call(profile.validate().is_empty(), "Megashelter custom height %.1f is a valid authoring profile" % height)
 		for sample in range(8):
-			var plan: Dictionary = PLAN.generate(42+sample,profile)
+			var plan: Dictionary = PLAN.generate(42+sample,profile,0)
 			_check_facade_and_equipment_clearance(plan, "Megashelter height %.1f sample %d: " % [height, sample], check)
 			_check_entrance_clearance(plan, "Megashelter height %.1f sample %d: " % [height, sample], check)
 
@@ -305,11 +371,12 @@ static func _check_facade_and_equipment_clearance(plan: Dictionary, label: Strin
 			for volume: AABB in plan.volumes:
 				if _contains_xz(volume, AABB(probe, Vector3.ZERO)):
 					backed = backed or volume.end.y + 0.01 >= module.transform.origin.y + module.size.y
+			for body: Vector3 in plan.rounds: backed = backed or Vector2(probe.x, probe.z).distance_to(Vector2(body.x, body.y)) < body.z
 			walls_backed = walls_backed and backed
 		elif module.kind == "roof_plant":
 			var plant: AABB = PLAN.module_bounds(module)
 			for volume: AABB in plan.volumes:
-				if volume.end.y <= plant.position.y: continue
+				if volume.end.y <= plant.position.y or volume.position.y > plant.end.y: continue
 				# Taller wings carry outward facade fittings. Their horizontal
 				# clearance must remain free all the way down to the plant roof.
 				var facade := AABB(volume.position - Vector3(3.15, 0, 3.15), volume.size + Vector3(6.3, 0, 6.3))
@@ -326,7 +393,7 @@ static func _check_seed_diversity(check: Callable) -> void:
 	var counts: Dictionary = {}
 	var combinations: Dictionary = {}
 	for seed_value in range(128):
-		var plan: Dictionary = PLAN.generate(seed_value,profile)
+		var plan: Dictionary = PLAN.generate(seed_value,profile,0)
 		silhouettes[_footprint_signature(plan.volumes)] = true
 		counts[plan.growth_steps.size()] = true
 		combinations[Vector2i(plan.structure,plan.style)] = true
@@ -393,11 +460,12 @@ static func _check_build(plan: Dictionary, check: Callable) -> void:
 		if collision != null: collision.free()
 		return
 	check.call(definition.validate_scene(visual).is_empty() and definition.validate_scene(collision).is_empty(), "Both megashelter build modes satisfy the POI scene contract")
-	check.call(definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and definition.interior_profile == &"megashelter" and definition.placement_modes == PoiDefinition.Placement.OFF_ROAD and definition.enemy_count_range == Vector2i.ZERO and definition.content_version == 7 and definition.content_version == plan.version, "Megashelter is a versioned peaceful wilderness instance entrance")
-	check.call(_collision_snapshot(visual) == _collision_snapshot(collision) and _collision_snapshot(visual).size() == plan.collision_boxes.size(), "Owner and neighbour consume identical complete collision plans")
+	check.call(definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and definition.interior_profile == &"megashelter" and definition.placement_modes == PoiDefinition.Placement.OFF_ROAD and definition.enemy_count_range == Vector2i.ZERO and definition.content_version == plan.version, "Megashelter is a versioned peaceful wilderness instance entrance")
+	check.call(_collision_snapshot(visual) == _collision_snapshot(collision) and _collision_snapshot(visual).size() == plan.collision_boxes.size() + plan.turned_boxes.size(), "Owner and neighbour consume identical complete collision plans")
 	var expected: Array = []
 	for box: AABB in plan.collision_boxes:
 		expected.append([Transform3D(Basis.IDENTITY, box.get_center()), box.size, false, true])
+	for turned: Dictionary in plan.turned_boxes: expected.append([turned.transform, turned.size, false, true])
 	check.call(_collision_snapshot(visual) == expected, "Megashelter physical boxes exactly match their declared plan")
 	check.call(visual.get_meta("navigation_solid_geometry", false) and collision.get_meta("navigation_solid_geometry", false), "Both megashelter factory modes declare closed solid navigation geometry")
 	_check_appearance_metadata(plan, visual, check)

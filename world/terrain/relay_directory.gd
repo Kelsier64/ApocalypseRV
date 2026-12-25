@@ -33,6 +33,20 @@ static func code(id: String, profile: WorldProfile) -> String:
 	var group := Vector2i((Vector2(key) / profile.relay_group_side).floor())
 	return "%s%d" % [LETTERS[posmod(group.x * 7 + 9, LETTERS.length())], posmod(group.y * 3 + 7, 10)]
 
+## The building family of a station. Families are dealt over the relay groups so
+## that none of a group's eight neighbours repeats it; the world seed deals them.
+static func silhouette(world_seed: int, key: Vector2i, profile: WorldProfile) -> int:
+	var group := Vector2i((Vector2(key) / profile.relay_group_side).floor())
+	var random := RandomNumberGenerator.new()
+	random.seed = ("%d:relay:silhouette" % world_seed).hash()
+	var order := range(MegashelterPlan.FAMILIES.size())
+	for index in range(order.size() - 1, 0, -1):
+		var other := random.randi_range(0, index)
+		var swap: int = order[index]
+		order[index] = order[other]
+		order[other] = swap
+	return order[posmod(group.x + group.y * 2, order.size())]
+
 ## The old survey record a repaired station still holds: {id, point, name} of sites around it.
 ## Every place exists; the kind on file is sometimes wrong. Empty when the station has none.
 static func survey_record(field: WorldField, id: String, profile: DispatchProfile) -> Array[Dictionary]:
