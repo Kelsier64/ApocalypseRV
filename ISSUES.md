@@ -37,12 +37,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Two subsequent recordings using the same renderer reached the end of the drive. The final recording released the preview before shutdown and exited cleanly.
 - **Unknown.** The crash has not repeated. The stack has no debug symbols and the role of concurrent processes is unknown.
 
-## RV Equipment Flickers When the Camera Moves
+## RV Body Panels Share Planes
 
-- **Symptom.** Two surfaces share a plane and swap from frame to frame: the lower outer face of the battery bay, the side guards and lower screen edge of the wall terminal, and a small patch on the item box latch.
-- **Reproduction.** At 67c4341e open `rv/new_rv.tscn` in a playground, look at the lower outer edge of the battery bay from about 2 m and strafe slowly.
-- **Tried.** Scanned the parked RV for coplanar faces, then rendered 960 × 540 pans without anti-aliasing. Disabling mesh LOD, or moving the RV from 1.7 km out to the origin, changed nothing. The scrapper's coplanar lips were moved off the wall plane; the faces above still need the same work in Blender. The paint sparkle from textures without mipmaps is fixed (`gltf/embedded_image_handling=2`).
-- **Unknown.** Thin bevels on the cutters, the terminal bezel and the crafting bed grid still alias with anti-aliasing off, which is the default. Night lighting and the driving RV were not checked.
+- **Symptom.** Faces in the RV shell lie in the same plane, so they can swap from frame to frame when the camera moves. The battery bay, wall terminal and item box had the same fault and are fixed. Nobody has reported the shell joints in play.
+- **Reproduction.** On top of 32e78680, compare all visible triangles of `rv/new_rv.tscn` for overlaps closer than 0.08 mm. The largest are the deck against the ladder frame and engine well, the front roof skin against `WallFront/TopFrame`, side panel headers and sills against their pillars, the ends of the `WallFront` stripe against its lower panel, and window glass against its seals.
+- **Tried.** Moving one face by 0.5 to 1 mm stopped the flicker on the equipment.
+- **Unknown.** Which joints a player notices: many share one paint. Thin bevels on the cutters, the terminal bezel and the crafting bed grid still alias with anti-aliasing off, which is the default. Night lighting and the driving RV were not checked.
 
 ## RV Motion Quantization at Distant World Coordinates
 

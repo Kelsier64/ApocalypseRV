@@ -196,11 +196,12 @@ def socket():
         points = [(-.09, .15, sign*.32), (-.083, .19, sign*.28), (-.052, .196, sign*.24),
                   (-.018, .177, sign*.20), (-.024, .15, sign*.1875)]
         m.tube(points, .006, mat)
+    # Bolt heads and faceplate stand 1 mm proud of the frame: flush faces flicker.
     for y in [-.25, .25]:
-        for z in [-.426, .426]: m.bolt((.152, y, z), (1, 0, 0), .009)
+        for z in [-.426, .426]: m.bolt((.153, y, z), (1, 0, 0), .009)
     for y in [-.1, .1]:
-        for z in [-.45, .45]: m.bolt((.152, y, z), (1, 0, 0), .007)
-    m.bevel((.007, .040, .252), (.1565, -.25, 0), .002, 'DarkPolymer')
+        for z in [-.45, .45]: m.bolt((.153, y, z), (1, 0, 0), .007)
+    m.bevel((.007, .040, .252), (.1575, -.251, 0), .002, 'DarkPolymer')
     m.lightning((.161, .2525, -.365), (0, 1, 0), (0, 0, -1), .65)
     return m
 

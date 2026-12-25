@@ -29,5 +29,12 @@ placement, upright text, no physical controls, matching visual/placement/collide
 bounds, centred origin and inward-facing installation. The unified runner passed
 `test_rv_tablet_ui` and `test_item_player`. No manual gameplay walkthrough was
 performed. The sandboxed render logged an unavailable user shader-cache directory;
-no script or shader compilation errors in the final render. Authoring source,
-real UI reference and review outputs are ignored under `.godot/terminal-model/`.
+no script or shader compilation errors in the final render. The
+authoring source was an ignored local file and is lost, so `rv_terminal.glb` is
+the source: import it into Blender to change the model.
+
+Parts that shared a plane were moved apart by at most 0.5 mm directly in the GLB:
+the side slots, rear badge, rear runners and label plate. The rear edge of the two
+upper corner guards moved 2.5 mm so it stays inside the wall sill it is mounted
+against. Bounds and all other data are unchanged. Keep such faces at least 0.3 mm
+apart, or they flicker.
