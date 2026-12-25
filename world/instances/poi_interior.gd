@@ -137,7 +137,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 				return false
 			generators.append(generator)
 			generator.started.connect(_start_floor_power.bind(level))
-		preload("res://world/instances/bunker_flood_placement.gd").furnish(self)
+		_place_floods()
 		preload("res://world/instances/bunker_hazard_placement.gd").furnish(self)
 		for room in rooms:
 			preload("res://world/instances/bunker_services.gd").furnish(room)
@@ -209,6 +209,10 @@ func _start_floor_power(level: int) -> void:
 	_light_floor(level)
 	noise.emit_noise(generators[level].global_position, noise.rules.generator_loudness)
 	refresh_bunker_darkness(level)
+
+## Before the other hazards and the navigation bake. A staged interior may flood more rooms here.
+func _place_floods() -> void:
+	preload("res://world/instances/bunker_flood_placement.gd").furnish(self)
 
 ## The puddle or flooded room that wets these feet.
 func water_at(feet: Vector3) -> Node3D:

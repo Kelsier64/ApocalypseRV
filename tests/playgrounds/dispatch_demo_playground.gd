@@ -3,10 +3,11 @@ extends "res://world/world_base.gd"
 ## the bunker below, craft a battery, drive to a dead station under the strike, light it, send the
 ## supply it asks for or leave without, and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
-## the remains, everything the player needs and one Raker in the bunker, the fallen
-## trees, the deadline and the giant.
+## the remains, a Barrel Man, a flooded room, everything the player needs and the Raker that comes
+## once they have it in the bunker, the fallen trees, the deadline and the giant.
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
+const Floods := preload("res://world/instances/bunker_flood_placement.gd")
 const WAKE := "Wake on the print bed"
 const DRIVE := "Battery ready, before the drive"
 const WALK := "At the fallen trees"
@@ -34,8 +35,15 @@ const SUPPLY := "res://props/repair/duct_tape.tscn"
 const KEY_LOOT: Array[String] = ["res://props/scavenge_loot/field_telephone.tscn", "res://props/scavenge_loot/corroded_car_battery.tscn", SUPPLY, SUPPLY]
 const TELEPHONE_SHORT := 2 ## Electronic scrap the battery needs beyond the least a telephone gives.
 const TORCH := "res://props/flashlight.tscn"
-const LOOT_WALK := 26.0 ## Metres of corridor from the bunker door to the key loot.
-const RAKER_DELAY := 1.2
+## The seed's bunker has one way from the door to the loot, through these in this order.
+const BARREL_ROOM := "r007" ## Holds the remains too: the corridor before it has no floor clear of its doors.
+const FLOOD_ROOM := "r008"
+const PIT_SEED := 17 ## A pit fits without clearing furniture, left of the door the player comes in by.
+const LOOT_ROOM := "r012"
+const RAKER_ROOMS: PackedStringArray = ["r025", "r024", "r031"] ## Behind the loot. The first one out of the player's sight wins.
+const RAKER_DELAY := 1.2 ## Seconds from taking the last of the loot.
+const RAKER_RETRY := 0.5
+const RAKER_GAP := 6.0 ## Never appears nearer than this.
 const QUOTA_HOURS := 10.0
 const HELD_HOURS := 1.0 ## The deadline waits here until the RV leaves.
 const WARNING_SECONDS := 18.0
@@ -72,9 +80,11 @@ var elapsed := 0.0
 var departed := false
 var _staged := false
 var _home_visit: PoiInterior ## The visit already cleared of what belongs in the bunker.
-var _bunker: PoiInterior ## The visit whose loot and Raker are bound.
+var _bunker: PoiInterior ## The visit whose loot and monsters are bound.
 var _loot_ids: Array[String] = [] ## The bunker holds more of the same kinds.
-var _taken := -1.0
+var _taken := -1.0 ## Seconds in the bunker since the last of the loot was taken.
+var _summoned := false
+var _hunting := false ## The Raker knows where the player is until it sees them.
 var _outside := 0.0
 var _unplaced := 0.0 ## Seconds the giant has been due outdoors without a place in view.
 var _giant_retry := 0.0
@@ -83,6 +93,16 @@ var _record := Label.new()
 var _status := ""
 var _sweep := 0.0
 static var hazards := false ## Kept through a restart.
+
+
+## The seed leaves this one-floor bunker dry. Every visit builds the same flood and pit.
+class StagedInterior extends PoiInterior:
+	func _place_floods() -> void:
+		super()
+		if instance_id != BUNKER: return
+		var rng := RandomNumberGenerator.new()
+		rng.seed = PIT_SEED
+		Floods.flood_room(self, rooms.find_custom(func(room: PoiRoom) -> bool: return str(room.name) == FLOOD_ROOM), rng, true)
 
 
 func _enter_tree() -> void:
@@ -149,6 +169,7 @@ func _ready() -> void:
 	rv = $NewRv/Chassis
 	network = $DispatchNetwork
 	manager = $PoiInstances
+	manager.interior_factory = func() -> PoiInterior: return StagedInterior.new()
 	var clock: WorldClock = $WorldClock
 	clock.weather_running = false
 	clock.set_time(1, HOURS[PlaygroundControls.scenario(WAKE)])
@@ -210,7 +231,7 @@ func _add_controls() -> void:
 	controls.toggle("Spike strips and wrecks on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
 	controls.button("Tune the tablet to the station", _tune)
 	controls.button("Bring the giant now", func() -> void: _bring_giant())
-	controls.note("Fixed seed and light fog. The RV's battery does not run down. Other bunker monsters, apparitions and the crawler are removed. The strike and its game over are the game's own.")
+	controls.note("Fixed seed and light fog. The RV's battery does not run down. The bunker's own Raker and apparitions and the crawler are removed. The strike and its game over are the game's own.")
 
 
 ## ---- Stage
@@ -426,70 +447,80 @@ func _bind_bunker(inside: PoiInterior) -> void:
 	loot.assign(inside.entities.get_children().filter(func(node: Node) -> bool: return node is Item and node.persistent_id in _loot_ids))
 	var rakers := inside.entities.get_children().filter(func(node: Node) -> bool: return node is Raker)
 	raker = rakers[0] if not rakers.is_empty() else null
-	if step == Step.SEARCH: _keep_asleep()
+	if raker != null and _hunting: _hunt()
 
 
-## Remains near the door, the key loot further in and a sleeping Raker beyond it.
+## Remains and a Barrel Man on the way in, the key loot behind the flooded room.
 func _stage_bunker(inside: PoiInterior) -> void:
 	_bunker = inside
 	for actor in inside.entities.get_children():
-		if actor is Monster or actor is BlackApparition: actor.queue_free()
+		if actor is BlackApparition or (actor is Monster and not actor is BarrelMan): actor.queue_free()
 	await get_tree().physics_frame
+	var placement := _placement(inside)
+	_lay_remains(inside, placement, _room(inside, BARREL_ROOM))
+	_move_barrel(inside, placement)
+	if not _place_loot(inside, placement, _room(inside, LOOT_ROOM)): push_error("FAIL: the key loot does not fit")
+	print("DISPATCH_DEMO_BUNKER barrel men=%s pit=%s" % [_barrels(inside).map(func(actor: BarrelMan) -> String: return _room_at(inside, actor.global_position)), inside.floods[0].pit])
+
+
+func _placement(inside: PoiInterior) -> Placement:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
-	var placement := Placement.new(inside, rng)
-	var map := inside.navigation.get_navigation_map()
-	var door := inside.navigation_anchor(0)
-	var walk: Dictionary[int, float] = {}
-	for i in range(1, inside.rooms.size()):
-		if inside.floor_at(inside.rooms[i].global_position) != 0: continue
-		var path := NavigationServer3D.map_get_path(map, door, inside.navigation_anchor(i), true)
-		var length := 0.0
-		for j in range(1, path.size()): length += path[j].distance_to(path[j - 1])
-		if not path.is_empty(): walk[i] = length
-	var rooms: Array[int] = []
-	rooms.assign(walk.keys())
-	var near_first := rooms.duplicate()
-	near_first.sort_custom(func(a: int, b: int) -> bool: return walk[a] < walk[b])
-	_lay_remains(inside, placement, near_first)
-	var by_loot := rooms.duplicate()
-	by_loot.sort_custom(func(a: int, b: int) -> bool: return absf(walk[a] - LOOT_WALK) < absf(walk[b] - LOOT_WALK))
-	var loot_room := -1
-	for index: int in by_loot:
-		if _place_loot(inside, placement, index):
-			loot_room = index
-			break
-	if loot_room < 0:
-		push_error("FAIL: the key loot fits nowhere")
+	return Placement.new(inside, rng)
+
+
+func _room(inside: PoiInterior, id: String) -> int:
+	var index := inside.rooms.find_custom(func(room: PoiRoom) -> bool: return str(room.name) == id)
+	if index < 0: push_error("FAIL: the bunker has no room " + id)
+	return index
+
+
+func _room_at(inside: PoiInterior, point: Vector3) -> String:
+	for i in inside.rooms.size():
+		if inside.room_contains(i, point + Vector3.UP * 0.3): return str(inside.rooms[i].name)
+	return ""
+
+
+func _barrels(inside: PoiInterior) -> Array:
+	return inside.entities.get_children().filter(func(node: Node) -> bool: return node is BarrelMan and not node.is_queued_for_deletion())
+
+
+## The seed's own Barrel Men stand off the way to the loot. The nearest one moves onto it.
+func _move_barrel(inside: PoiInterior, placement: Placement) -> void:
+	var index := _room(inside, BARREL_ROOM)
+	var barrels := _barrels(inside)
+	if barrels.is_empty():
+		push_error("FAIL: the seed has no Barrel Man")
 		return
-	# Deeper than the loot, so the way out stays open.
-	var beyond := rooms.filter(func(i: int) -> bool: return i != loot_room)
-	beyond.sort_custom(func(a: int, b: int) -> bool: return _beyond(walk[a] - walk[loot_room]) < _beyond(walk[b] - walk[loot_room]))
-	for index: int in beyond:
-		if _place_raker(inside, placement, index): break
-	if raker == null: push_error("FAIL: the Raker fits nowhere")
-	print("DISPATCH_DEMO_BUNKER loot=%s %.0fm raker=%s" % [inside.rooms[loot_room].name, walk[loot_room], raker])
+	var goal := inside.rooms[index].global_position
+	barrels.sort_custom(func(a: BarrelMan, b: BarrelMan) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
+	var actor: BarrelMan = barrels[0]
+	var shape: CollisionShape3D = actor.body_collision_shape
+	var bounds: AABB = shape.transform * shape.shape.get_debug_mesh().get_aabb()
+	var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, false)
+	if pose == null:
+		push_error("FAIL: the Barrel Man does not fit")
+		return
+	placement.reserve(pose, bounds)
+	actor.global_transform = pose
+	actor.velocity = Vector3.ZERO
+	actor.reset_physics_interpolation()
 
 
-func _beyond(extra: float) -> float:
-	return absf(extra - 12.0) if extra > 0.0 else 1000.0 - extra
-
-
-func _lay_remains(inside: PoiInterior, placement: Placement, rooms: Array) -> void:
+func _lay_remains(inside: PoiInterior, placement: Placement, index: int) -> void:
 	var bounds := AABB(Vector3(-0.5, 0, -1.0), Vector3(1.0, 0.5, 2.0))
-	for index: int in rooms:
-		var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, false)
-		if pose == null: continue
-		placement.reserve(pose, bounds)
-		var remains: CorpseProp = load("res://props/corpse.tscn").instantiate()
-		remains.kind = "player"
-		remains.item_name = "Player remains"
-		remains.body_state.sever(&"left_arm")
-		inside.entities.add_child(remains)
-		remains.scrap_yields[ItemNames.UNKNOWN_MATERIAL] = Vector2.ONE * CorpseProp.PLAYER_ANOMALOUS_YIELD
-		remains.global_transform = pose * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.UP * 0.35)
+	var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, false)
+	if pose == null:
+		push_error("FAIL: the remains do not fit")
 		return
-	push_error("FAIL: the remains fit nowhere")
+	placement.reserve(pose, bounds)
+	var remains: CorpseProp = load("res://props/corpse.tscn").instantiate()
+	remains.kind = "player"
+	remains.item_name = "Player remains"
+	remains.body_state.sever(&"left_arm")
+	inside.entities.add_child(remains)
+	remains.scrap_yields[ItemNames.UNKNOWN_MATERIAL] = Vector2.ONE * CorpseProp.PLAYER_ANOMALOUS_YIELD
+	remains.global_transform = pose * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.UP * 0.35)
 
 
 func _place_loot(inside: PoiInterior, placement: Placement, index: int) -> bool:
@@ -513,22 +544,38 @@ func _place_loot(inside: PoiInterior, placement: Placement, index: int) -> bool:
 	return true
 
 
-func _place_raker(inside: PoiInterior, placement: Placement, index: int) -> bool:
+## Behind the loot and out of sight, so the way out stays open. False while the player can see every place for it.
+func _summon_raker(inside: PoiInterior) -> bool:
 	var actor: Raker = load("res://enemies/raker.tscn").instantiate()
 	var shape := actor.get_node("CollisionShape") as CollisionShape3D
 	var bounds := shape.transform * shape.shape.get_debug_mesh().get_aabb()
-	var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, true)
-	if pose == null:
-		actor.free()
-		return false
-	actor.position = inside.entities.to_local(pose.origin)
-	actor.set_meta("bunker_actor_id", "demo:raker")
-	BunkerContent.configure_monster(actor)
-	inside.entities.add_child(actor)
-	actor.configure_bunker_behavior(inside, index, -1, true)
-	raker = actor
-	_keep_asleep()
-	return true
+	var placement := _placement(inside)
+	for id in RAKER_ROOMS:
+		var index := _room(inside, id)
+		var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, true)
+		if pose == null or _in_sight(pose.origin): continue
+		actor.position = inside.entities.to_local(pose.origin)
+		actor.set_meta("bunker_actor_id", "demo:raker")
+		inside.entities.add_child(actor)
+		actor.configure_bunker_behavior(inside, index, -1, false)
+		raker = actor
+		_summoned = true
+		_hunting = true
+		_hunt()
+		print("DISPATCH_DEMO_RAKER %s %.0fm away" % [id, actor.global_position.distance_to(player.global_position)])
+		return true
+	actor.free()
+	return false
+
+
+## Whether the player could see a Raker standing here, whichever way they look.
+func _in_sight(point: Vector3) -> bool:
+	var eye: Vector3 = player.camera.global_position
+	if eye.distance_to(point) < RAKER_GAP: return true
+	for height: float in [0.3, 1.1, 2.0]:
+		var query := PhysicsRayQueryParameters3D.create(eye, point + Vector3.UP * height, 1, [player.get_rid()])
+		if player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(): return true
+	return false
 
 
 ## Two flat tyres or a wreck in the middle of the road would cost more time than the strike leaves.
@@ -541,16 +588,6 @@ func _clear_road(delta: float) -> void:
 			if node is TireSpikeStrip or str(node.name).begins_with("RoadWreck"): node.queue_free()
 
 
-## Only the last of the needed items brings the Raker: until then it hears and sees nothing. An attack still wakes it.
-func _keep_asleep() -> void:
-	if raker == null: return
-	var deaf: BunkerEncounterRules = raker.bunker_behavior.rules.duplicate()
-	deaf.hearing_height = -1.0
-	deaf.sight_wake_distance = 0.0
-	deaf.flashlight_wake_distance = 0.0
-	raker.bunker_behavior.rules = deaf
-
-
 ## One of each kind; the second roll of tape is a spare.
 func _has_everything() -> bool:
 	return KEY_LOOT.all(func(path: String) -> bool:
@@ -558,12 +595,8 @@ func _has_everything() -> bool:
 		return left.size() < KEY_LOOT.count(path))
 
 
-## Lifting the last of the loot is loud enough to bring the Raker.
-func _wake_raker() -> void:
-	if not is_instance_valid(raker) or manager.interior == null: return
-	raker.bunker_behavior.rules = manager.interior.noise.rules
-	raker.bunker_behavior.dormant = false
-	# It knows where the noise came from until it is close enough to see for itself.
+## Lifting the last of the loot was loud: it knows where the player is until it is close enough to see for itself.
+func _hunt() -> void:
 	raker.requires_sight = false
 	raker.detection_range = 80.0
 	raker.lose_interest_range = 100.0
@@ -659,8 +692,10 @@ func _process(delta: float) -> void:
 	if inside != null and manager.active_id in [HOME, station.id]: _calm(inside)
 	_follow_loot(delta, inside)
 	_clear_road(delta)
-	if is_instance_valid(raker) and not raker.requires_sight and inside != null and _raker_sees(): BunkerContent.configure_monster(raker)
-	if step == Step.CHASED and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
+	if _hunting and is_instance_valid(raker) and inside == _bunker and _raker_sees():
+		_hunting = false
+		BunkerContent.configure_monster(raker)
+	if (step == Step.CHASED or (step == Step.SEARCH and _taken >= 0.0)) and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
 	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and player.global_position.distance_to(trees.origin) < 45.0: _enter(Step.WALK)
 	if step < Step.REPAIR and network.broadcasting(station.id): _enter(Step.REPAIR)
 	if step in [Step.REPAIR, Step.RETURN] and network.completed(station.id) and not times.has(Step.DELIVER):
@@ -691,15 +726,18 @@ func _calm(inside: PoiInterior) -> void:
 		if encounter != null: encounter.queue_free()
 
 
+## In any step: a player who drove off without the tape and came back for it meets the Raker too.
 func _follow_loot(delta: float, inside: PoiInterior) -> void:
-	if step != Step.SEARCH or _loot_ids.is_empty() or inside == null or inside != _bunker: return
+	if _summoned or _loot_ids.is_empty() or inside == null or inside != _bunker: return
 	if _taken < 0.0:
 		if _has_everything(): _taken = 0.0
 		return
 	_taken += delta
-	if _taken < RAKER_DELAY: return
-	_wake_raker()
-	_enter(Step.CHASED)
+	if _taken < RAKER_DELAY or player.is_player_dead: return
+	if not _summon_raker(inside):
+		_taken = RAKER_DELAY - RAKER_RETRY
+		return
+	if step == Step.SEARCH: _enter(Step.CHASED)
 
 
 ## While the player is indoors the giant circles its home, so its home comes along.
@@ -838,31 +876,45 @@ func _walk() -> void:
 		await _expect(func() -> bool: return manager.active_id == STAIRS and manager.state == PoiInstanceManager.State.INDOOR, "the stairs open")
 		await manager.enter_link(&"bunker")
 		await _expect(func() -> bool: return manager.active_id == BUNKER, "the stairs lead to the bunker")
-		await _expect(func() -> bool: return is_instance_valid(raker), "the bunker is staged")
+		await _expect(func() -> bool: return loot.size() == KEY_LOOT.size(), "the bunker is staged")
+		var pit := _check_bunker()
+		var barrels := _barrels(manager.interior)
+		var trap: BarrelMan = barrels.filter(func(actor: BarrelMan) -> bool: return _room_at(manager.interior, actor.global_position) == BARREL_ROOM)[0]
 		await get_tree().create_timer(2.0).timeout
 		player._toggle_flashlight()
+		print("DISPATCH_DEMO %s: the Barrel Man waits in disguise" % ("ok" if trap.phase == BarrelMan.Phase.DISGUISED else "FAIL"))
+		await _face(trap.global_position + Vector3.UP * 0.6, "02_barrel_man")
+		player.global_position = manager.interior.navigation_anchor(0) + Vector3.UP * 0.1
+		trap.detonate()
+		await _expect(func() -> bool: return _barrels(manager.interior).size() == barrels.size() - 1, "the Barrel Man blows up", 5.0)
+		player.current_player_health = player.max_player_health
 		var remains: Node3D = manager.interior.entities.get_children().filter(func(node: Node) -> bool: return node is CorpseProp)[0]
-		await _face(remains.global_position, "02_remains")
+		await _face(remains.global_position, "02b_remains")
+		await _face(manager.interior.floods[0].global_position, "02c_flood")
 		await manager.leave()
 		await manager.enter_link(&"bunker")
-		await _expect(func() -> bool: return manager.interior == _bunker and _loot_ids.all(func(id: String) -> bool: return not id.is_empty()) and loot.size() == KEY_LOOT.size() and is_instance_valid(raker), "going up and back down keeps the loot and the Raker", 10.0)
-		await get_tree().create_timer(RAKER_DELAY + 0.5).timeout
-		print("DISPATCH_DEMO %s: leaving without the loot wakes nothing" % ("ok" if step == Step.SEARCH else "FAIL"))
+		await _expect(func() -> bool: return manager.interior == _bunker and _loot_ids.all(func(id: String) -> bool: return not id.is_empty()) and loot.size() == KEY_LOOT.size(), "going up and back down keeps the loot", 10.0)
+		print("DISPATCH_DEMO %s: the flood and its pit are where they were" % ("ok" if _check_bunker() == pit else "FAIL"))
+		print("DISPATCH_DEMO %s: the blown Barrel Man stays gone, the other stays" % ("ok" if _barrels(manager.interior).size() == barrels.size() - 1 else "FAIL"))
 		await _face(loot[0].global_position, "03_loot")
 		for item in loot.duplicate():
 			if item.scene_file_path != SUPPLY: item.interact(player)
 		await manager.leave()
 		await manager.enter_link(&"bunker")
-		await _expect(func() -> bool: return manager.interior == _bunker and loot.size() == KEY_LOOT.count(SUPPLY) and is_instance_valid(raker), "coming back finds only the tape", 10.0)
-		manager.interior.noise.heard.emit(raker.global_position, 50.0)
+		await _expect(func() -> bool: return manager.interior == _bunker and loot.size() == KEY_LOOT.count(SUPPLY), "coming back finds only the tape", 10.0)
 		await get_tree().create_timer(RAKER_DELAY + 0.5).timeout
-		print("DISPATCH_DEMO %s: the Raker sleeps on without the tape taken" % ("ok" if step == Step.SEARCH and raker.bunker_behavior.dormant else "FAIL"))
+		print("DISPATCH_DEMO %s: no Raker without the tape taken" % ("ok" if step == Step.SEARCH and not is_instance_valid(raker) and not _summoned else "FAIL"))
+		await _face(loot[0].global_position, "03b_tape")
 		for item in loot.duplicate(): item.interact(player)
 		await _expect(func() -> bool: return KEY_LOOT.all(func(path: String) -> bool:
 			return player.inventory.items.filter(func(item: Dictionary) -> bool: return item.scene_path == path).size() >= KEY_LOOT.count(path)), "everything needed is carried out of one room", 5.0)
-		await _expect(func() -> bool: return step == Step.CHASED, "taking the last of the loot wakes the Raker")
-		await _expect(func() -> bool: return is_instance_valid(raker) and raker.global_position.distance_to(player.global_position) < 5.0, "the Raker comes", 25.0)
-		await _face(raker.global_position + Vector3.UP, "04_raker")
+		await _expect(func() -> bool: return step == Step.CHASED and is_instance_valid(raker), "taking the last of the loot brings the Raker")
+		await manager.leave()
+		await manager.enter_link(&"bunker")
+		await _expect(func() -> bool: return manager.interior == _bunker and is_instance_valid(raker) and _hunting and not raker.requires_sight, "the Raker still hunts after a trip upstairs", 10.0)
+		# From the door it has to come through the flooded room and around its pit.
+		await _expect(func() -> bool: return is_instance_valid(raker) and raker.global_position.distance_to(player.global_position) < 5.0, "the Raker comes all the way to the door", 40.0)
+		if is_instance_valid(raker): await _face(raker.global_position + Vector3.UP, "04_raker")
 		player.current_player_health = player.max_player_health
 		await manager.leave()
 		await manager.leave()
@@ -924,6 +976,25 @@ func _walk() -> void:
 		await _expect(func() -> bool: return step == Step.OVER, "the reprint ends the demo", 90.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
 	get_tree().quit()
+
+
+## The way from the door to the loot, on the baked navigation. Returns the pit.
+func _check_bunker() -> Rect2:
+	var inside := manager.interior
+	var flood: BunkerFlood = inside.floods[0]
+	var way := NavigationServer3D.map_get_path(inside.navigation.get_navigation_map(), inside.navigation_anchor(0), loot[0].global_position, true)
+	var passed: Array[String] = []
+	var dry := true
+	for i in range(1, way.size()):
+		for j in ceili(way[i - 1].distance_to(way[i]) / 0.25) + 1:
+			var point := way[i - 1].move_toward(way[i], j * 0.25)
+			var id := _room_at(inside, point)
+			if not id.is_empty() and id not in passed: passed.append(id)
+			dry = dry and not flood.over_pit(flood.to_local(point), 0.25)
+	print("DISPATCH_DEMO %s: the way to the loot passes the Barrel Man's room, then the flood (%s)" % ["ok" if passed.slice(-3) == [BARREL_ROOM, FLOOD_ROOM, LOOT_ROOM] else "FAIL", passed])
+	print("DISPATCH_DEMO %s: one flooded room, with a pit off that way" % ("ok" if inside.floods.size() == 1 and flood.pit.has_area() and dry else "FAIL"))
+	print("DISPATCH_DEMO %s: no Raker before the loot is taken" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Raker) else "FAIL"))
+	return flood.pit
 
 
 func _listed() -> bool:

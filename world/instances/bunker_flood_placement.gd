@@ -18,14 +18,20 @@ static func furnish(inside: Node3D) -> void:
 		rng.seed = ("bunker-floods:%d:%s" % [inside.layout.seed, room.name]).sha256_text().substr(0, 15).hex_to_int()
 		var roomy: bool = minf(room.footprint.x, room.footprint.y) >= SETTINGS.roomy_side
 		if rng.randf() >= (SETTINGS.roomy_flood_chance if roomy else SETTINGS.flood_chance): continue
-		var found: Array[Rect2] = [Rect2()]
-		if roomy and rng.randf() < SETTINGS.pit_chance:
-			var place := _find_pit.bind(inside, index, rng, found)
-			if place.call().is_empty(): Furniture.make_way(room, place)
-		var flood := BunkerFlood.new()
-		inside.add_child(flood)
-		flood.setup(inside, index, found[0], Rules.room_geometry(room).doorways, rng)
-		inside.floods.append(flood)
+		flood_room(inside, index, rng, roomy and rng.randf() < SETTINGS.pit_chance)
+
+
+## The pit is left out where none fits.
+static func flood_room(inside: Node3D, index: int, rng: RandomNumberGenerator, deep: bool) -> void:
+	var room: PoiRoom = inside.rooms[index]
+	var found: Array[Rect2] = [Rect2()]
+	if deep:
+		var place := _find_pit.bind(inside, index, rng, found)
+		if place.call().is_empty(): Furniture.make_way(room, place)
+	var flood := BunkerFlood.new()
+	inside.add_child(flood)
+	flood.setup(inside, index, found[0], Rules.room_geometry(room).doorways, rng)
+	inside.floods.append(flood)
 
 
 ## Pits stay off the lanes from each door to the room centre, so walking straight
