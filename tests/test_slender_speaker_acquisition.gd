@@ -440,6 +440,18 @@ func check_parked_vehicle_sight() -> void:
 	giant._refresh_sight()
 	check(giant._observation.get("vehicle") == chassis and giant._observation.get("vehicle_visible", false)
 		and giant._observation.get("player") == null, "Unoccupied parked production RV is observed on its visible exterior")
+	# A staged encounter names its victim: neither range nor the RV in plain sight matters.
+	check(giant.global_position.distance_to(player.global_position) > giant.settings.sight_range and not giant.can_see_player(player), "Quarry fixture keeps the survivor out of sight")
+	giant.quarry = player
+	clear_sight_memory()
+	giant._refresh_sight()
+	giant._update_encounter(0.0)
+	check(giant.target_player == player and giant.target_vehicle == null and giant._encounter_decision.intent == "ground", "A named quarry is hunted unseen, ahead of a visible empty RV")
+	giant._disengage("fixture")
+	giant._refresh_sight()
+	giant._update_encounter(0.0)
+	check(giant.target_player == player, "A named quarry is taken up again right after a failed engagement")
+	giant.quarry = null
 	var wall := StaticBody3D.new()
 	var wall_shape := CollisionShape3D.new()
 	var wall_box := BoxShape3D.new()

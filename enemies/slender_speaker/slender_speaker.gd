@@ -43,6 +43,9 @@ var phase_elapsed := 0.0
 var target_vehicle: Node3D
 var last_seen_position := Vector3.ZERO
 var home_position := Vector3.ZERO
+## A staged encounter names the one survivor the giant always knows about, through
+## cover, at any range and after a failed attack. Null leaves it to its own sight.
+var quarry: Node3D
 var giant_navigation_map: RID
 ## The same ground without tree trunks, for charging at a target. Optional: the
 ## giant weaves between trees while it is not set.
@@ -862,6 +865,7 @@ func encounter_debug_text() -> String:
 
 func can_see_player(player: Node3D) -> bool:
 	if not is_instance_valid(player) or not WorldEntities.same_world(self, player) or player.get("is_player_dead") == true: return false
+	if is_instance_valid(quarry) and player == quarry: return true
 	# Visible head/shoulders count even when a console hides the chest.
 	# Each posed point still needs the actual speaker cone and an unobstructed ray.
 	for proxy in _seated_contact_proxies(player):
@@ -1232,7 +1236,8 @@ func _disengage(reason: String) -> void:
 	# ignores this target for a while, so plain sight does not restart it.
 	_liveness_reason = "disengaged, " + reason
 	print("SlenderSpeaker liveness: %s" % _liveness_reason)
-	_encounter.disengage(settings)
+	if is_instance_valid(quarry): _encounter.reset()
+	else: _encounter.disengage(settings)
 	_encounter_decision = _encounter.decision.duplicate()
 	_replan(true)
 	target_player = null

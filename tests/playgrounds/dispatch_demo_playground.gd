@@ -46,6 +46,8 @@ const LOG_SCALE := 1.9
 const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
 const GIANT_DELAY := 8.0
 const FORGOTTEN := 180.0 ## The giant waits this long for a player who still has to fetch the supply.
+const GIANT_FOG_SHARES: Array[float] = [0.85, 0.75, 0.65, 0.55, 0.45, 0.35] ## Of the fog's reach. The farthest place that fits wins.
+const GIANT_PATIENCE := 15.0 ## Seconds spent waiting for a view with room before it comes from anywhere.
 const AFTERMATH := 3.0 ## Seconds awake in the last body.
 const DARK := 4.0
 
@@ -75,6 +77,8 @@ var _bunker: PoiInterior ## The visit whose loot and Raker are bound.
 var _loot_ids: Array[String] = [] ## The bunker holds more of the same kinds.
 var _taken := -1.0
 var _outside := 0.0
+var _unplaced := 0.0 ## Seconds the giant has been due outdoors without a place in view.
+var _giant_retry := 0.0
 var _curtain := CanvasLayer.new()
 var _record := Label.new()
 var _status := ""
@@ -206,7 +210,7 @@ func _add_controls() -> void:
 	controls.section("Route")
 	controls.toggle("Spike strips and wrecks on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
 	controls.button("Tune the tablet to the station", _tune)
-	controls.button("Bring the giant now", _bring_giant)
+	controls.button("Bring the giant now", func() -> void: _bring_giant())
 	controls.note("Fixed seed and light fog. The RV's battery does not run down. Other bunker monsters, apparitions and the crawler are removed. The strike and its game over are the game's own.")
 
 
@@ -572,17 +576,22 @@ func _raker_sees() -> bool:
 	return raker.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
-## Between the player and the RV, off to one side and looking away.
-func _bring_giant() -> void:
-	if is_instance_valid(giant): return
+## In front of the player's eyes, where the fog thins out, and hunting them from the first moment.
+## `anywhere` gives up on the view for a player who keeps facing walls.
+func _bring_giant(anywhere := false) -> void:
+	if is_instance_valid(giant) or manager.state != PoiInstanceManager.State.OUTDOOR: return
 	var generator := $WorldGenerator
 	var map: RID = generator.giant_navigation_map
-	var from := player.global_position if manager.active_id.is_empty() else manager.stream_anchor
-	var toward := (rv.global_position - from).slide(Vector3.UP).normalized()
+	var from := player.global_position
+	var camera := get_viewport().get_camera_3d()
+	var ahead := (-camera.global_basis.z).slide(Vector3.UP).normalized()
+	if ahead.is_zero_approx(): ahead = -player.global_basis.z
 	var container := WorldEntities.get_container(generator)
-	for distance: float in [85.0, 70.0, 100.0, 60.0, 115.0, 50.0]:
-		for side: float in [22.0, -22.0, 34.0, -34.0, 10.0, -10.0, 0.0]:
-			var wanted := from + toward * distance + toward.cross(Vector3.UP) * side
+	var fog := PressureSpawns.effective_fog_end(self)
+	if fog <= 0.0: fog = generator.visibility
+	for share: float in GIANT_FOG_SHARES:
+		for turn: float in [0.0, 6.0, -6.0, 12.0, -12.0, 18.0, -18.0, 24.0, -24.0] + ([60.0, -60.0, 100.0, -100.0, 140.0, -140.0, 180.0] if anywhere else []):
+			var wanted := from + ahead.rotated(Vector3.UP, deg_to_rad(turn)) * fog * share
 			wanted.y = generator.field.height_at(wanted.x, wanted.z)
 			var point := NavigationServer3D.map_get_closest_point(map, wanted)
 			if (point - wanted).slide(Vector3.UP).length() > 6.0: continue
@@ -591,14 +600,29 @@ func _bring_giant() -> void:
 			var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 4.0, point - Vector3.UP * 4.0, 1)
 			var ground := get_world_3d().direct_space_state.intersect_ray(ray)
 			if ground.is_empty() or not _giant_fits(ground.position): continue
+			if not anywhere and not _giant_shows(camera, ground.position): continue
 			giant = load(SlenderSpeakerSpawns.SCENE).instantiate()
-			giant.transform = container.global_transform.affine_inverse() * Transform3D(Basis.looking_at(toward), ground.position + Vector3.UP * 0.1)
+			giant.transform = container.global_transform.affine_inverse() * Transform3D(Basis.looking_at((from - ground.position).slide(Vector3.UP).normalized()), ground.position + Vector3.UP * 0.1)
 			giant.set_giant_navigation_map(map)
+			giant.quarry = player
 			container.add_child(giant)
-			print("DISPATCH_DEMO_GIANT %.0fm from the player" % ground.position.distance_to(from))
+			giant.add_collision_exception_with($FallenTrees) # It steps over fallen trees, as in the forest.
+			_status = "The giant is %.0f m away" % ground.position.distance_to(from)
+			print("DISPATCH_DEMO_GIANT %.0fm from the player, %s" % [ground.position.distance_to(from), "in view" if _giant_shows(camera, ground.position) else "out of view"])
 			return
-	_status = "No room for the giant here"
-	print("DISPATCH_DEMO_GIANT found no place")
+	_status = "No room for the giant in view"
+
+
+## Its head and chest are on the screen with nothing solid in between.
+func _giant_shows(camera: Camera3D, point: Vector3) -> bool:
+	for height: float in [0.9, 0.6]:
+		var part := point + Vector3.UP * SlenderSpeakerSpawns.HEIGHT * height
+		if not camera.is_position_in_frustum(part): return false
+		var query := PhysicsRayQueryParameters3D.create(camera.global_position, part, 1, [player.get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		# From the driver's seat it is seen through the windshield.
+		if not hit.is_empty() and hit.collider != giant and not RVConnection.is_rv(RVConnection.resolve(hit.collider)): return false
+	return true
 
 
 func _giant_fits(point: Vector3) -> bool:
@@ -649,11 +673,17 @@ func _process(delta: float) -> void:
 	if step == Step.RETURN:
 		_outside += delta
 		var wait := GIANT_DELAY if network.completed(station.id) else FORGOTTEN
-		if _outside >= wait and not is_instance_valid(giant):
-			_outside = wait - 2.0 # Tries again from wherever the player has walked to.
-			_bring_giant()
+		if _outside >= wait and not is_instance_valid(giant) and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
+			_unplaced += delta
+			_giant_retry -= delta
+			if _giant_retry <= 0.0:
+				_giant_retry = 0.5 # Tries again from wherever the player has turned to.
+				_bring_giant(_unplaced > GIANT_PATIENCE)
+		if is_instance_valid(giant): _unplaced = 0.0
 		_lead_giant()
-		if player.is_player_dead: _finish()
+		if player.is_player_dead:
+			if is_instance_valid(giant): giant.quarry = null # The next body only hears it.
+			_finish()
 
 
 ## The station's own shadow figure would end the demo at random.
@@ -674,7 +704,7 @@ func _follow_loot(delta: float, inside: PoiInterior) -> void:
 	_enter(Step.CHASED)
 
 
-## Until it sees someone the giant circles its home, so its home comes along.
+## While the player is indoors the giant circles its home, so its home comes along.
 func _lead_giant() -> void:
 	if not is_instance_valid(giant) or giant.phase != SlenderSpeaker.Phase.PATROL: return
 	giant.home_position = player.global_position if manager.active_id.is_empty() else manager.stream_anchor
@@ -879,10 +909,19 @@ func _walk() -> void:
 		await manager.leave()
 	if scenario in [WALK, LIT]:
 		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
-		await get_tree().create_timer(4.0).timeout
-		await _expect(func() -> bool: return giant.global_position.distance_to(player.global_position) < 40.0, "the giant closes in", 60.0)
-		await _face(giant.global_position + Vector3.UP * 7.0, "07_giant")
-		await _expect(func() -> bool: return player.is_player_dead, "the giant catches the player", 120.0)
+		# The camera is never turned toward it: it has to show up where the player already looks.
+		print("DISPATCH_DEMO %s: the giant appears in view" % ("ok" if _giant_shows(player.camera, giant.global_position) else "FAIL"))
+		await _shoot("07_giant_appears")
+		var gap := giant.global_position.distance_to(player.global_position)
+		await _expect(func() -> bool: return giant.target_player == player and giant.target_vehicle == null, "the giant hunts the player, not the RV", 3.0)
+		await get_tree().create_timer(5.0).timeout
+		await _shoot("07b_giant_comes")
+		await _expect(func() -> bool: return giant.global_position.distance_to(player.global_position) < gap * 0.35, "the giant closes in", 40.0)
+		await _shoot("07c_giant_close")
+		await _expect(func() -> bool: return giant.grab.has_player(), "the giant takes the player in its hands", 40.0)
+		await get_tree().create_timer(giant.settings.lift_seconds).timeout
+		await _shoot("07d_giant_holds")
+		await _expect(func() -> bool: return player.is_player_dead, "the giant kills the player", 30.0)
 		await _expect(func() -> bool: return step == Step.OVER, "the reprint ends the demo", 90.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
 	get_tree().quit()
