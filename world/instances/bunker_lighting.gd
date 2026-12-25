@@ -118,7 +118,9 @@ static func vary(room: PoiRoom, bunker_seed: int, room_id: String) -> void:
 
 
 ## The pocket follows its lamp when moved, switched or faulty.
+## Only Forward+ has volumetric fog; OpenGL rejects the fog shader.
 static func _clear_air(light: Light3D) -> void:
+	if not ForestFog.supported(): return
 	var pocket := FogVolume.new()
 	pocket.name = "ClearAir"
 	pocket.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID

@@ -10,13 +10,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
-## Bunker lamps load an unsupported fog shader in Compatibility
-
-- **Symptom.** Godot 4.7.2 logs `shader type fog not supported in OpenGL renderer` while building a bunker. The room still renders.
-- **Reproduction.** On Windows at `87aa6dd7` with the water changes, run `uv run scripts/agent/launch-godot.py -- --rendering-method gl_compatibility res://tests/playgrounds/bunker_playground.tscn -- '--scenario=Flooded rooms'` (seed 201).
-- **Attempts.** Compared the same room in Forward+ and Compatibility. Only OpenGL reported the error. The trace points to [BunkerLighting._clear_air](world/instances/bunker_lighting.gd) attaching a fog volume to a lamp during the build.
-- **Unknown.** Whether skipping these volumes in Compatibility would remove all fog errors in the main world.
-
 ## Buttress tips on uneven ground
 
 - **Symptom.** A root tip reaching over the next terrain triangle can float by 2–15 cm.
@@ -82,6 +75,7 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Symptom.** Godot 4.7.2 logs four `Texture with GL ID ... leaked 349524 bytes` errors at shutdown after a native seed-42 caption capture. Both screenshots finish and the process exits with code 0.
 - **Reproduction.** Launch the seed-42 main world on macOS with `--rendering-method gl_compatibility --audio-driver Dummy`. The audit probe placed a production service entrance, captured the carried radio caption outdoors and in the bunker, then freed the world. The probe and logs under `.godot/audit-e/` were not kept; commit `eb5fcad0` recorded the finding.
 - **Tried.** Waiting for navigation, retiring the interior viewport, and freeing the world before quitting still produced the errors. The same capture and cleanup with the default Metal Forward+ renderer exited cleanly.
+- **Also on Windows.** The same four errors appear after the main world runs with `--rendering-method gl_compatibility --quit-after 900` (NVIDIA driver, 2026-12-26).
 - **Unknown.** Which textures remain allocated and whether a regular game exit on Compatibility reproduces the errors.
 
 ## Godot GPU Profiler Overflows the Driver Viewport With Mirrors
