@@ -305,6 +305,8 @@ static func _check_families(check: Callable) -> void:
 		var open := true
 		var readable := true
 		var low := true
+		var fitted := true
+		var plant := 0
 		for sample in 40:
 			var plan: Dictionary = PLAN.generate(PLAN.seed_for(sample * 31, family))
 			shapes[str([plan.volumes, plan.rounds])] = true
@@ -331,6 +333,15 @@ static func _check_families(check: Callable) -> void:
 			# Nothing solid stands between the road and the painted code.
 			var sheet := AABB(plan.code_point + Vector3(-StationCode.WIDTH, -StationCode.HEIGHT * 0.45, 1.6), Vector3(StationCode.WIDTH * 2.0, StationCode.HEIGHT * 0.9, 30))
 			for box: AABB in plan.collision_boxes: readable = readable and not box.intersects(sheet)
+			# Dressing a cast member may not swell the box the player bumps into.
+			for module: Dictionary in plan.modules:
+				if module.kind not in ["soffit", "haunch", "fin", "nest", "silo_chute", "silo_hatch", "silo_riser"]: continue
+				var part := PLAN._local_bounds(module)
+				var room := AABB(Vector3(-module.size.x * 0.5, 0, -module.size.z), module.size)
+				fitted = fitted and room.grow(0.05).encloses(part) and part.grow(0.05).encloses(room)
+				if str(module.kind).begins_with("silo_"): plant += 1
+		check.call(fitted, "Cast members of %s stations fill exactly the box they collide with" % name)
+		check.call((plant >= 80) == (name == &"silo"), "Silos, and only they, carry loading plant at their feet: %d parts" % plant)
 		check.call(recognisable, "Every %s station keeps the features that name its family" % name)
 		check.call(shapes.size() >= 36, "The seed varies %s stations inside the family: %d of 40" % [name, shapes.size()])
 		check.call(low, "Annexes of %s stations stay low and behind the entrance" % name)
@@ -502,9 +513,9 @@ static func _check_appearance_metadata(plan: Dictionary, building: Node3D, check
 		var origin: Vector3 = module.transform.origin
 		ledges[roundi((origin.y + float(module.size.y)) * 1000.0)] = true
 		ledges[roundi(origin.y * 1000.0)] = true
-		if module.kind == "entrance":
-			for piece: Dictionary in KIT.pieces(module.kind, module.size, module.variant,module.get("repair_variant",-1)):
-				ledges[roundi((origin.y + piece.center.y - piece.size.y * 0.5) * 1000.0)] = true
+		for piece: Dictionary in KIT.pieces(module.kind, module.size, module.variant,module.get("repair_variant",-1)):
+			if piece.has("ledge"): ledges[roundi((origin.y + piece.ledge) * 1000.0)] = true
+			if module.kind == "entrance": ledges[roundi((origin.y + piece.center.y - piece.size.y * 0.5) * 1000.0)] = true
 		if module.kind == "drain": expected_drains.append(Vector4(origin.x, origin.y + float(module.size.y), origin.z, origin.y))
 	var variants := {}
 	var valid := true

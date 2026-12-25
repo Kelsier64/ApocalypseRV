@@ -264,6 +264,8 @@ static func pieces(kind: String, size: Vector3, variant: int = 0, repair_variant
 	match kind:
 		"service_cabinet", "pipe_manifold", "intake_hood", "wall_salvage", "portal_canopy", "service_fan":
 			return MegashelterDetails.pieces(kind,size,variant)
+		"soffit", "haunch", "fin", "strut", "nest", "silo_chute", "silo_hatch", "silo_riser":
+			return MegashelterHeavyParts.pieces(kind,size,variant)
 		"buttress":
 			# Stepped concrete feet and deep upper ribs form a readable load path.
 			for level in range(3):
@@ -358,26 +360,6 @@ static func pieces(kind: String, size: Vector3, variant: int = 0, repair_variant
 			# The splay between a polygonal wall and the deck above it.
 			_prism_piece(result,size.y*0.5,size,0,1,variant,size.z)
 			result.back()["low"] = 0.84
-		"nest":
-			_nest(result,size)
-		"soffit":
-			_piece(result,Vector3(0,size.y*0.75,-size.z*0.5),Vector3(size.x,size.y*0.5,size.z),0,2,0.1)
-			for z in range(roundi(size.z/4.0)):
-				_piece(result,Vector3(0,size.y*0.25,-(z+0.5)*size.z/roundi(size.z/4.0)),Vector3(size.x-0.5,size.y*0.5,0.7),0,1,0.05)
-			for x: float in [-1.0,1.0]: _piece(result,Vector3(x*(size.x*0.5-0.45),size.y*0.27,-size.z*0.5),Vector3(0.9,size.y*0.54,size.z),0,0,0.05)
-		"haunch", "fin":
-			# A bracket is deep at the top, a battered fin deep at the foot.
-			var narrow := 0.9 if kind == "haunch" else 1.0
-			var deep := Rect2(-size.x*0.5,-size.z*0.5,size.x,size.z)
-			var slim := Rect2(-size.x*0.5,-size.z*0.5,size.x,narrow)
-			_piece(result,Vector3(0,size.y*0.5,-size.z*0.5),size,0,0,0,"loft")
-			result.back().merge({"low":slim if kind == "haunch" else deep,"high":deep if kind == "haunch" else slim})
-		"strut":
-			# Leans from its foot at -X to its head at +X.
-			var thick := size.z
-			_piece(result,Vector3(0,size.y*0.5,-size.z*0.5),size,0,0,0,"loft")
-			result.back().merge({"low":Rect2(-size.x*0.5,-thick*0.5,thick,thick),"high":Rect2(size.x*0.5-thick,-thick*0.5,thick,thick)})
-			_piece(result,Vector3(-size.x*0.5+thick*0.5,0.5,-size.z*0.5),Vector3(thick+0.9,1.0,thick+0.9),0,2,0.12)
 		"service_spine":
 			_piece(result,Vector3(0,size.y*0.5,-0.5),Vector3(size.x,size.y,1.0),2,2,0.13)
 			for x: float in [-1.05,1.05]:
@@ -407,23 +389,6 @@ static func _drum(parts: Array[Dictionary], size: Vector3) -> void:
 	# A caged ladder climbs the front between two hoop clamps.
 	for x: float in [-0.42,0.42]: _piece(parts,Vector3(x,wall*0.5+1.0,0.05),Vector3(0.1,wall-2.0,0.12),2,1)
 	for rung in range(floori((wall-2.4)/1.5)): _piece(parts,Vector3(0,2.0+rung*1.5,0.05),Vector3(0.84,0.08,0.08),2,2)
-
-## An eight-sided gun nest corbelled out of the wall, with dark embrasures.
-static func _nest(parts: Array[Dictionary], size: Vector3) -> void:
-	const SIDES := 8
-	var corbel := size.y*0.4
-	_prism_piece(parts,corbel*0.5,Vector3(size.x,corbel,size.z),0,1,SIDES,size.z)
-	parts.back()["low"] = 0.42
-	var room := size.y-corbel
-	_prism_piece(parts,corbel+room*0.17,Vector3(size.x,room*0.34,size.z),0,0,SIDES,size.z)
-	_prism_piece(parts,corbel+room*0.44,Vector3(size.x-1.8,room*0.2,size.z-1.8),2,16,SIDES,size.z)
-	_prism_piece(parts,corbel+room*0.63,Vector3(size.x-0.3,room*0.18,size.z-0.3),0,0,SIDES,size.z)
-	_prism_piece(parts,corbel+room*0.86,Vector3(size.x-3.4,room*0.28,size.z-3.4),0,2,SIDES,size.z)
-	# Mullions carry the lid across the slit.
-	for index in range(SIDES):
-		var angle := TAU*(index+0.5)/SIDES
-		var out := Vector3(cos(angle),0,sin(angle))*(size.x*0.5-0.75)/cos(PI/SIDES)
-		_piece(parts,Vector3(out.x,corbel+room*0.44,out.z-size.z*0.5),Vector3(0.9,room*0.22,0.9),0,1,0.05)
 
 static func _prism_piece(parts: Array[Dictionary], y: float, size: Vector3, material: int, shade: int, sides: int, depth: float) -> void:
 	_piece(parts,Vector3(0,y,-depth*0.5),size,material,shade,0,"prism")
