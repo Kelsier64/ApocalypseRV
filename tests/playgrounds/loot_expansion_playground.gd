@@ -179,6 +179,29 @@ func _setup_salvage() -> void:
 	])
 	_spawn_propane_target()
 	print("PLAYGROUND salvage ready")
+	if "--capture" in OS.get_cmdline_user_args(): await _capture_salvage()
+
+## Saves the front counter, the back counter and the large items on the floor, then quits.
+func _capture_salvage() -> void:
+	var folder := "res://.godot/loot-expansion-captures"
+	DirAccess.make_dir_recursive_absolute(folder)
+	var camera := Camera3D.new()
+	add_child(camera)
+	camera.make_current()
+	for frame in Engine.physics_ticks_per_second: await get_tree().physics_frame
+	var views := {
+		"front-counter": [Vector3(0, 1.9, 1.95), Vector3(0, .85, -.65)],
+		"back-counter": [Vector3(0, 2.3, -.4), Vector3(0, .85, -3.15)],
+		"floor": [Vector3(0, 1.75, -3.0), Vector3(0, .45, -5.0)],
+	}
+	for view: String in views:
+		camera.position = views[view][0]
+		camera.look_at(views[view][1])
+		for frame in 2: await RenderingServer.frame_post_draw
+		var path := folder.path_join(view + ".png")
+		get_viewport().get_texture().get_image().save_png(path)
+		print("CAPTURE: " + ProjectSettings.globalize_path(path))
+	get_tree().quit()
 
 func _salvage_item(scene: PackedScene, floor: Vector3) -> Item:
 	var item := scene.instantiate() as Item

@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy"]
 # ///
-"""Prepare single-mesh static GLBs; publish only after visual review. Requires numpy."""
+"""Fit, reduce and deliver single-mesh static GLBs. asset.py drives this; the CLI prepares one GLB by hand."""
 import argparse
 import copy
 import hashlib
@@ -245,46 +245,55 @@ def prepare(a):
     return first
 
 
-def wrapper_bytes(before, asset, hide):
-    text = before.decode('utf-8')
-    require(re.match(r'^\ufeff?\[gd_scene[^\r\n]*\]', text), 'Missing Godot scene header')
-    headers = re.findall(r'(?m)^\[node [^\r\n]*\]', text)
-    require('id="generated_model"' not in text and not any('name="Asset"' in h and 'parent="Visuals/Model"' in h for h in headers),
+def wrapper_bytes(before, asset, offset=(0, 0, 0)):
+    """Swap everything under Visuals/Model for the GLB and drop resources only the old visuals used."""
+    text = before.decode('utf-8-sig').replace('\r\n', '\n')
+    blocks = [block.strip() for block in re.split(r'(?m)^(?=\[)', text) if block.strip()]
+    require(blocks and blocks[0].startswith('[gd_scene'), 'Missing Godot scene header')
+    require(all(re.match(r'\[(gd_scene|ext_resource|sub_resource|node|connection|editable)\b', b) for b in blocks),
+            'Unrecognized scene block; edit this scene by hand')
+    require(not any('id="generated_model"' in b or ('name="Asset"' in b and 'parent="Visuals/Model"' in b) for b in blocks),
             'Already integrated; edit the existing instance directly')
-    heading = '[node name="Model" type="Node3D" parent="Visuals"]'
-    require(text.count(heading) == 1, 'Expected Visuals/Model Node3D wrapper')
-    newline = '\r\n' if '\r\n' in text else '\n'
-    resource = f'[ext_resource type="PackedScene" path="res://assets/models/{asset}/{asset}.glb" id="generated_model"]'
-    text = re.sub(r'^(\ufeff?\[gd_scene[^\r\n]*\])', lambda m: m[0]+newline+newline+resource, text, count=1)
-    # Godot uses load_steps as a hint; keep it correct when the original declares it.
-    text = re.sub(r'^(\ufeff?\[gd_scene[^\r\n]*load_steps=)(\d+)', lambda m: m[1]+str(int(m[2])+1), text, count=1)
-    model_block = re.search(r'(?ms)^'+re.escape(heading)+r'.*?(?=^\[|\Z)', text)
-    require(model_block is not None, 'Missing Model block')
-    tail = model_block.end()
-    separator = '' if text[:tail].endswith(newline+newline) else newline+newline
-    text = text[:tail]+separator+'[node name="Asset" parent="Visuals/Model" instance=ExtResource("generated_model")]'+newline+newline+text[tail:]
-    for name in hide:
-        require(re.fullmatch(r'[A-Za-z0-9_]+', name), 'Invalid graybox child name')
-        pattern = r'(?ms)^\[node name="'+re.escape(name)+r'" [^\r\n]*parent="Visuals/Model"[^\r\n]*\].*?(?=^\[|\Z)'
-        matches = list(re.finditer(pattern, text))
-        require(len(matches) == 1, 'Expected exactly one graybox child: '+name)
-        block = matches[0][0]
-        changed = re.sub(r'(?m)^visible = [^\r\n]+', 'visible = false', block) if re.search(r'(?m)^visible = ', block) else block.replace(newline, newline+'visible = false'+newline, 1)
-        text = text[:matches[0].start()]+changed+text[matches[0].end():]
-    return text.encode('utf-8')
+    models = [i for i, b in enumerate(blocks) if re.match(r'\[node name="Model" type="Node3D" parent="Visuals"[ \]]', b)]
+    require(len(models) == 1, 'Expected one Visuals/Model Node3D')
+    model = blocks[models[0]].split('\n', 1)[0]
+    if any(offset):
+        model += '\nposition = Vector3(' + ', '.join(f'{v:g}' for v in offset) + ')'
+    kept = []
+    for i, block in enumerate(blocks):
+        if i == models[0]:
+            kept += [model, '[node name="Asset" parent="Visuals/Model" instance=ExtResource("generated_model")]']
+        elif not re.match(r'\[node [^\n]*parent="Visuals/Model[/"]', block):
+            kept.append(block)
+    require(not any('Visuals/Model/' in b for b in kept), 'Something still points at the old visuals; edit this scene by hand')
+    kept[0] = re.sub(r' load_steps=\d+', '', kept[0])
+    while True:
+        used = set(re.findall(r'(Ext|Sub)Resource\("([^"]+)"\)', '\n'.join(kept)))
+        def needed(block):
+            match = re.match(r'\[(ext|sub)_resource [^\n]*\bid="([^"]+)"', block)
+            return not match or (match[1].capitalize(), match[2]) in used
+        remaining = [b for b in kept if needed(b)]
+        if len(remaining) == len(kept):
+            break
+        kept = remaining
+    kept.insert(1, f'[ext_resource type="PackedScene" path="res://assets/models/{asset}/{asset}.glb" id="generated_model"]')
+    result = kept[0]
+    for previous, block in zip(kept, kept[1:]):
+        result += ('\n' if previous.startswith('[ext_') and block.startswith('[ext_') else '\n\n') + block
+    result += '\n'
+    return (result.replace('\n', '\r\n') if b'\r\n' in before else result).encode('utf-8')
 
 
-def publish(a):
-    repo = Path(a.repo).resolve(); prepared = Path(a.prepared).resolve()
-    scene = (repo/a.scene).resolve()
+def publish(prepared, scene, repo='.', offset=(0, 0, 0)):
+    """Deliver a reviewed prepare() folder: runtime GLB, editable source, parameters and the scene swap."""
+    repo = Path(repo).resolve(); prepared = Path(prepared).resolve(); scene = (repo/scene).resolve()
     require(scene.is_relative_to(repo) and scene.suffix == '.tscn', 'Scene must be inside repository')
-    before = Path(a.expected_scene).read_bytes()
-    require(scene.read_bytes() == before, 'Wrapper changed since snapshot; preserve new edits')
+    before = scene.read_bytes()
     params = json.loads((prepared/'model_parameters.json').read_text(encoding='utf-8'))
     asset = params['asset']; require(re.fullmatch(r'[a-z][a-z0-9_\-]*', asset), 'Invalid asset name')
     final = (prepared/'final.glb').read_bytes()
     require(sha(final) == params['final_sha256'], 'Prepared model changed; prepare and review again')
-    changed = wrapper_bytes(before, asset, a.hide)
+    changed = wrapper_bytes(before, asset, offset)
     runtime = repo/'assets/models'/asset; source = repo/'art_source'/asset
     require(not runtime.exists() and not (source/'editable').exists() and not (source/'model_parameters.json').exists(),
             'Delivery already exists; use a new asset name or edit explicitly')
@@ -298,7 +307,7 @@ def publish(a):
     (runtime/(asset+'.glb')).write_bytes(final)
     require(scene.read_bytes() == before, 'Wrapper changed during publish; assets saved, scene untouched')
     scene.write_bytes(changed)
-    return {'asset': asset, 'scene': str(scene), 'graybox_retained_hidden': a.hide}
+    return params
 
 
 def main():
@@ -311,13 +320,9 @@ def main():
     p.add_argument('--rotation-y', type=float, default=0, help='Degrees; choose after inspecting source facing')
     p.add_argument('--front', choices=['+X', '-X', '+Z', '-Z'], required=True, help='Intended facing; must verify visually')
     p.add_argument('--gltfpack', help='default: PATH, then .godot/gltfpack-1.3/bin'); p.add_argument('--ratio', type=float); p.add_argument('--error', type=float, default=0.025)
-    p = subs.add_parser('publish', help='Invoke only after art review; retain Visuals/Model and hidden graybox')
-    p.add_argument('--prepared', required=True); p.add_argument('--repo', default='.')
-    p.add_argument('--scene', required=True); p.add_argument('--expected-scene', required=True)
-    p.add_argument('--hide', nargs='+', required=True)
     a = parser.parse_args()
     try:
-        print(json.dumps(prepare(a) if a.command == 'prepare' else publish(a)))
+        print(json.dumps(prepare(a)))
     except (ValueError, KeyError, OSError, struct.error) as exc:
         parser.exit(1, str(exc)+'\n')
 

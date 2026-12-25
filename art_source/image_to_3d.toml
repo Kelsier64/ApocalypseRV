@@ -1,0 +1,140 @@
+# Props waiting for a generated model. The workflow is docs/guides/image-to-3d-workflow.md.
+# asset.py publish removes an entry once its model is in the game.
+#
+# [asset_name]                 folder name under art_source/ and assets/models/
+# scene = "props/....tscn"     item scene; everything under its Visuals/Model is replaced
+# size = [X, Y, Z]             finished bounding box in metres, equal to the scene's collision
+# triangles = 5000             runtime budget
+# look = """..."""             what the reference image shows; the shared style is appended
+# Optional: origin = "center" or "bottom-center" (default center), offset = [X, Y, Z] when the
+# collision is not centred on the scene origin, rotation_y = degrees that turn the front to +Z.
+
+style = """
+One complete object, alone and centred, with clear empty margin on every side. Truly transparent \
+background: no floor, cast shadow, glow, backdrop, frame or second view. Three-quarter view from the \
+front and slightly above, weak perspective, everything in focus. Soft even studio light, so the \
+texture carries no strong highlights or shadows. Realistic worn salvage from an abandoned 1980s \
+industrial region: matte, cold grey, desaturated, with dust, scuffs, chipped paint and restrained \
+rust. Wear is painted on the surface, never loose flakes or debris. Simple sturdy shapes; thin parts \
+are slightly thickened and visibly attached. No readable text, numbers, logos or brand marks; labels \
+are faded and illegible.
+"""
+
+[bald_tire]
+scene = "props/scavenge_loot/bald_tire.tscn"
+size = [0.632, 0.202, 0.632]
+triangles = 5000
+look = """
+A worn-out car tyre lying flat on its side, without a rim, so the open centre hole is visible right \
+through. The tread is worn completely smooth. Cracked dark grey rubber, a thick bead around the \
+hole, dusty sidewalls. Its overall height is about a third of its diameter.
+"""
+
+[circuit_board_rack]
+scene = "props/scavenge_loot/circuit_board_rack.tscn"
+size = [0.661, 0.883, 0.503]
+triangles = 8000
+look = """
+A waist-high free-standing steel equipment rack, open at the front, closed at the back and sides. \
+Shelves hold rows of thick upright circuit boards, seen edge-on, in dull green with dark connectors \
+and small metal pull tabs. A few slots are empty. A plain service panel with a vent grille sits at \
+the bottom. Slightly taller than wide, scratched grey steel frame.
+"""
+
+[cleaning_supplies_jug]
+scene = "props/scavenge_loot/cleaning_supplies_jug.tscn"
+size = [0.242, 0.312, 0.149]
+offset = [0, 0.008, 0]
+triangles = 4000
+look = """
+A plastic cleaning-fluid jug with a moulded carry handle on its right side, an open grip hole, and a \
+short neck with a faded red screw cap on its left. Yellowed ivory plastic, grimy in the seams, with \
+the remains of a torn blue-grey label on the broad front face. Flattened body, wider than deep.
+"""
+
+[cracked_headlight]
+scene = "props/scavenge_loot/cracked_headlight.tscn"
+size = [0.31, 0.193, 0.161]
+triangles = 4500
+look = """
+A rectangular car headlight unit removed from its vehicle. The front is a wide glass lens with \
+painted-on cracks and one missing corner showing a dull metal reflector. Dark plastic housing, a \
+rounded bowl behind it and one stubby electrical connector at the back. Glass is opaque, cloudy and \
+grey, not see-through.
+"""
+
+[empty_ammo_crate]
+scene = "props/scavenge_loot/empty_ammo_crate.tscn"
+size = [0.343, 0.251, 0.2]
+offset = [0, 0.0028, -0.0012]
+triangles = 5000
+look = """
+A small empty military ammunition box with its lid open. The lid stands almost upright, hinged along \
+the long back edge. The inside is clearly hollow and empty, with thick walls. A simple latch sits on \
+the middle of the long front side. Dull sage-green painted steel, bare metal on the rim, rust in the \
+corners, and a worn illegible stencil patch inside the lid.
+"""
+
+[extension_cord]
+scene = "props/scavenge_loot/extension_cord.tscn"
+size = [0.293, 0.094, 0.274]
+triangles = 6000
+look = """
+A heavy-duty extension cord wound into a tight flat round coil lying down, the thick loops pressed \
+against each other with a hole in the middle. One dark strap ties the bundle. The chunky black \
+socket and the plug both rest against the coil, with no loose cable ends. Dirty faded amber cable, \
+about three times as wide as it is high.
+"""
+
+[pharmacy_bottles]
+scene = "props/scavenge_loot/pharmacy_bottles.tscn"
+size = [0.186, 0.132, 0.15]
+offset = [0, -0.0018, 0]
+triangles = 5000
+look = """
+Three closed pharmacy bottles standing in a shallow torn cardboard tray that joins them into one \
+object. Front left: the tallest, amber with a pale cap. Front right: slightly shorter, amber with a \
+dark cap. Behind them near the middle: a small off-white one. Bottles are opaque and dusty with \
+blank peeling labels, close together but not touching.
+"""
+
+[plastic_water_drum]
+scene = "props/scavenge_loot/plastic_water_drum.tscn"
+size = [0.468, 0.737, 0.468]
+triangles = 5000
+look = """
+An upright plastic water drum with four raised horizontal ribs, a slightly narrowed shoulder and a \
+flat dark lid with one small pale screw bung off centre. Faded grey-blue plastic, scuffed white at \
+the ribs, dried dirt around the base. Straight round body, about one and a half times as tall as wide.
+"""
+
+[propane_tank]
+scene = "props/scavenge_loot/propane_tank.tscn"
+size = [0.319, 0.535, 0.319]
+triangles = 5000
+look = """
+An upright portable propane cylinder with domed ends, a welded seam around the middle, a steel foot \
+ring and a thick protective collar on three short posts around a brass valve on top. Grey-green \
+paint, chipped to primer, with rust along the seam and foot ring. Straight and symmetrical.
+"""
+
+[seat_cushion]
+scene = "props/scavenge_loot/seat_cushion.tscn"
+size = [0.48, 0.144, 0.455]
+triangles = 4000
+look = """
+A thick square car-seat cushion lying flat, with rounded corners and soft sagging padding. Grey-blue \
+cloth with a darker centre panel and a few straight pleats running front to back. The front right \
+corner is torn open and shows dirty yellow foam still attached to the cushion.
+"""
+
+[vending_machine_core]
+scene = "props/scavenge_loot/vending_machine_core.tscn"
+size = [0.744, 1.058, 0.555]
+triangles = 9000
+look = """
+The inner mechanism pulled out of a snack vending machine: an open upright steel frame with four \
+sloping trays, each holding a few thick spiral dispenser coils, and some coils missing. A motor box \
+and a dull green control board with relays sit at the base. The trays and coils are empty of \
+products. Bent grey steel, dust and light rust, chest-high and taller than wide.
+"""

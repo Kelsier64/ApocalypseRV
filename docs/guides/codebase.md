@@ -23,7 +23,7 @@ This guide is an entry point for finding files, tracking resource dependencies, 
 
 `world/building_kit/`, `world/poi_kit/`, `world/roadside_kit/`, and `world/roadside_pois/` hold content authoring assets. Assemble new buildings from shared parts in `world/building_kit/`. Definitions, generators, or playgrounds can load scenes dynamically. `rv/legacy/`, `world/art_sample/`, and `assets/materials/style_sample/` still serve as examples or references. The main scene does not reference standalone `tests/*playground.tscn` scenes. Run them directly as described in the [playground guide](playgrounds.md).
 
-Model import usage see [Model Entry](../../assets/models/README.md), source and licensing information are noted in each asset README when needed. Modeling requirements use [Short Prompt](image-to-3d-workflow.md#model-requests), no separate global list maintained.
+Model import usage see [Model Entry](../../assets/models/README.md), source and licensing information are noted in each asset README when needed. Props waiting for a generated model are listed in the [image-to-3D queue](image-to-3d-workflow.md#model-requests).
 
 ## Resources and Save Format
 

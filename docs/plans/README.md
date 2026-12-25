@@ -48,6 +48,7 @@
 | 設定檔統一管理 | 原 GitHub issue #30，只有標題沒有範圍；動工前先跟使用者確認要統一哪些設定 |
 | 植被隨風擺動 | 樹、草與布料不隨風擺動，目前沒有任何擺動著色器，所有植被材質都要改；輕物件也不會被吹動。其他風的延伸方向在 [GDD 第 9 節](../../GDD.md#section-9) |
 | 休眠 RV 不受側風 | 停到休眠的 RV 不跑 `_integrate_forces`，陣風來時不會晃，要等別的東西喚醒它；若試玩覺得停車時該晃，在底盤的物理步依風力喚醒 |
+| 11 件廢料換成生成模型 | 仍是基本形狀拼的廢料，清單、尺寸與外觀描述在 [image_to_3d.toml](../../art_source/image_to_3d.toml)，做法見[影像轉 3D 流程](../guides/image-to-3d-workflow.md)。由使用者交給能生圖的 GPT 製作，新的 `asset.py` 還沒連上 ComfyUI 實際生成過 |
 | 地堡地面入口造型 | 入口外觀是素面的水泥盒加平板門，缺少軍事設施的感覺。動工前需要一張參考圖 |
 | 終端指令 | `spawn`、`list`、`freeze`、`camera thirdperson` 尚未實作 |
 | 建築改用 kit | 既有建築仍各自用 11 套方塊函式（Orbit、Mile End、巨型避難所三套、避難所牆、POI kit、橋等），要逐棟改用[建築 kit](../guides/building-kit.md)並比較前後。Orbit 的青綠金黃配色不符 GDD 的冷灰低飽和，遷移時一併調整 |

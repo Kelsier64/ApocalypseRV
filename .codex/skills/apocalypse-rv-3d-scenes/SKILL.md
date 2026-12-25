@@ -19,7 +19,7 @@ Skip small details that cost a lot of work for little visible gain at play dista
 
 ## New buildings and major visual redesigns
 
-1. Prepare a reference and a style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or follow the [reference-image workflow](../apocalypse-rv-image-to-3d/SKILL.md#1-reference-image). List where the reference views disagree with each other or with the wrapper's dimensions and openings, and settle those points with the user before modeling. Confirm the direction with the user before modeling, reusing any approval already given.
+1. Prepare a reference and a style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or follow the [reference-image workflow](../../../docs/guides/image-to-3d-workflow.md#reference-images). List where the reference views disagree with each other or with the wrapper's dimensions and openings, and settle those points with the user before modeling. Confirm the direction with the user before modeling, reusing any approval already given.
 2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and send the user captures of the massing and routes. Launch a playable blockout with the [playground skill](../apocalypse-rv-playgrounds/SKILL.md) only when a route has to be walked to judge it. Get the user's approval on massing and routes before detailing.
 3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared finishes. Start with the kit's standard dimensions. Review fixed views against the reference and send the user the final captures.
 
@@ -40,7 +40,7 @@ uv run scripts/agent/review-scene.py --scene res://props/engine_repair_kit.tscn 
 
 Inspect bounds, triangles, materials, and the collision probe. Red marks indicate visible geometry with no nearby collision. Blue marks indicate collision with no nearby visuals. Resolve clusters the player or a climbing monster can reach or explain why they are intended. The probe has a 0.25 m match tolerance and a grid spacing of at least 0.25 m. For small props, compare mesh bounds with the collider and inspect the actual support and grip surfaces in Godot. Record out-of-scope scene bugs in `ISSUES.md`.
 
-For Blender assets, use the [Blender review](#blender) below. For image-to-3D candidates, use the [Godot comparison views](../apocalypse-rv-image-to-3d/SKILL.md#3-review). Inspect the integrated asset from the gameplay camera in Godot. Check fit, contact, clipping, materials, and legibility at play distance. Use live interaction when a fixed capture cannot answer the question.
+For Blender assets, use the [Blender review](#blender) below. For image-to-3D candidates, use its [review sheet](../../../docs/guides/image-to-3d-workflow.md#4-review-each-sheet). Inspect the integrated asset from the gameplay camera in Godot. Check fit, contact, clipping, materials, and legibility at play distance. Use live interaction when a fixed capture cannot answer the question.
 
 Open the relevant PNGs with `view_image`.
 

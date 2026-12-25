@@ -55,6 +55,38 @@ func write_json(path: String, value: Dictionary) -> bool:
 	file.store_string(JSON.stringify(value, "\t") + "\n")
 	return true
 
+## Inventory icon: the textured model on a transparent background.
+func save_icon(world: Node3D, extent: float, output: String) -> bool:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(256, 256)
+	viewport.transparent_bg = true
+	viewport.msaa_3d = Viewport.MSAA_4X
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	world.add_child(viewport)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = extent * 1.45
+	camera.near = extent * 0.001
+	camera.far = extent * 20.0
+	camera.environment = Environment.new()
+	camera.environment.background_mode = Environment.BG_CLEAR_COLOR
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	camera.environment.ambient_light_color = Color.WHITE
+	camera.environment.ambient_light_energy = 0.4
+	viewport.add_child(camera)
+	camera.position = Vector3(1, 0.8, 1.4).normalized() * extent * 3.0
+	camera.look_at(Vector3.ZERO, Vector3.UP)
+	camera.current = true
+	for frame in 8:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	DirAccess.make_dir_recursive_absolute(output)
+	if viewport.get_texture().get_image().save_png(output.path_join("icon.png")) != OK:
+		fail("Cannot save icon")
+		return false
+	viewport.queue_free()
+	return true
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 1:
@@ -121,6 +153,8 @@ func run() -> void:
 		world.add_child(camera)
 		var views := {"front": Vector3(0, 0, 1), "side": Vector3(1, 0, 0), "back": Vector3(0, 0, -1), "oblique": Vector3(1, 0.65, 1), "top": Vector3(0, 1, 0.001), "underside": Vector3(0, -1, 0.001)}
 		var output: String = manifest.output.path_join(entry.name)
+		if not await save_icon(world, extent, output):
+			return
 		for mode in ["textured", "clay"]:
 			var out := output.path_join(mode)
 			if DirAccess.make_dir_recursive_absolute(out) != OK:

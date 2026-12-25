@@ -1,7 +1,7 @@
 <!-- codex-only: image-tool -->
-If a new image is needed, use the `imagegen` skill and the Codex ImageGen tool. Keep drafts in the ignored run directory.
+Generate them with the `imagegen` skill and the Codex ImageGen tool, from the prompts that `check` prints. Save each one to the path it names.
 <!-- /codex-only -->
 
 <!-- codex-only: wait -->
-Use a short `exec_command` yield for multi-minute `run` and `wait` commands and poll the returned session.
+Start `make` with a short `exec_command` yield and poll the returned session.
 <!-- /codex-only -->

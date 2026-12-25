@@ -1,192 +1,129 @@
 # Image-to-3D workflow
 
-Each agent uses its own image-to-3D skill. The shared [generation tool](../../scripts/comfyui-image-to-3d/scripts/generate.py) provides `preflight`, `run`, `status`, and `wait`. Use `--help` for arguments.
+Turn one reference image into a textured static prop with the local ComfyUI TRELLIS.2 graph. An agent that can generate images runs every step. An agent that cannot asks the user for the images in step 1 and does the rest.
 
-## Tools
+The work list is [art_source/image_to_3d.toml](../../art_source/image_to_3d.toml). Each entry holds the scene, finished size, triangle budget and description of one prop, so commands take only the asset name. Run them from the repository root on the GPU machine:
 
-| Tool | Use | Location |
-|---|---|---|
-| ComfyUI and TRELLIS.2 weights | Generation | GPU machine, loopback at `http://127.0.0.1:8188` |
-| Python 3.11+, Pillow, numpy | Workflow scripts | [uv](../../README.md#development-tools) |
-| [Godot 4.7.2](https://godotengine.org/download/archive/) | Six-angle review renders | Discovered by the review script |
-| [gltfpack 1.3](https://github.com/zeux/meshoptimizer/releases/tag/v1.3) | Decimation | Extract to the ignored `.godot/gltfpack-1.3/bin/` |
-| Blender (optional) | Repairs, UV unwrapping, baking | Local installation |
+```console
+uv run scripts/comfyui-image-to-3d/scripts/asset.py check
+uv run scripts/comfyui-image-to-3d/scripts/asset.py make <asset> [<asset> ...]
+uv run scripts/comfyui-image-to-3d/scripts/asset.py publish <asset> [<asset> ...]
+```
 
-If a tool is missing, stop and report what needs to be installed. Reuse the installed environment, service, and weights.
+The user approves once, on the reference images. After that, carry the batch through to the game without asking again unless a listed size, scene or description turns out to be wrong.
 
-## Delivery
+## Steps
 
-- Use a fresh `.godot/art-work/<asset>/<run>/` for each run. Keep jobs, histories, candidates, review renders, and logs there, outside Git. Keep the folder for later recovery or review.
-- Commit the runtime model in `assets/models/<asset>/` and the reference image, editable sources, `model_parameters.json`, and a short README in `art_source/<asset>/`. Record the source, prompt ID, parameters, triangle count, and known issues. Include a few representative images when needed.
-- Keep `art_source/`, `*.glb`, and `*.png` eligible for tracking. `.gitignore` cannot remove already tracked files from Git. Check `git diff --cached --stat` before committing to review file counts and sizes.
-- Report the asset name, stage, evidence paths, current status, and remaining issues. Leave unchecked items marked `UNKNOWN`.
+### 1. Make the references
 
-## Model requests
+Run `check`. For every missing image it prints the full prompt, which is the entry's description plus the shared style, and the path to save to. Generate one image per prompt, look at it, and save it there. Change the prompt freely when a result is poor, and put lasting improvements into the entry's `look`.
 
-Use model requests for furniture, props, equipment, and standalone building components. Build whole buildings, shells, walls, floors, roofs, and scene layouts directly in Godot. Build simple objects directly without a request.
+### 2. Get the references approved
 
-For a complex object, write `art_source/<asset>/request.md` and keep the reference images beside it. If the scene needs to work first, build the blockout, collision, and interaction, then replace the visuals. Split large buildings into independently replaceable components with one request per component. Repeated instances share the request. Keep one request per model. Once the model is integrated, delete the request and retain the asset README.
+Run `check` again. It rejects images without real transparency or with something touching the edge, and draws all the accepted ones on one sheet, `.godot/art-work/references.png`. Fix the rejected ones, send the user the sheet and wait for approval. Redo only the ones the user turns down.
 
-Include the following details.
+### 3. Make the models
 
-- **What to build.** Describe the object's purpose and the parts to make.
-- **Placement, dimensions, and orientation.** Identify the scene or visual node, width, height, and depth in meters, origin, and front direction. Say whether dimensions are measured or designed.
-- **Appearance.** Describe the silhouette, colors, materials, and essential details in a short brief suitable for making a reference image. Follow the project's desaturated industrial horror style.
-- **Delivery.** Give the paths for the GLB, textures, and editable source. Replace the appearance while preserving collision, interaction, and existing node interfaces.
-- **Building components.** Identify the parent building, position and orientation relative to the parent node, mating dimensions, and openings to preserve.
-- **Moving parts, sockets, and rigged animation.** When needed, specify names, positions, pivot axes, and movement. Plan these features separately from single-image generation.
+Start ComfyUI if `http://127.0.0.1:8188` is down, then run `make` with every approved asset. It works through them one at a time, up to 30 minutes each, so run it as a long command. For each asset it generates the mesh, limits textures to 512 px, fits the size, reduces the triangles and renders a review sheet. It prints one JSON line per asset with the path to `review.png`.
+
+`make` is safe to repeat. It resumes an interrupted job, reuses a finished mesh, and generates again only when the reference image has changed.
+
+### 4. Review each sheet
+
+Open every `review.png`. It shows the reference, the inventory icon, and six views, each textured and in plain clay. Use the clay row to tell a shape problem from a texture problem.
+
+| What you see | What to do |
+|---|---|
+| The front is not in the `front +Z` view | `make <asset> --rotation-y <90, -90 or 180>`. It takes seconds and does not generate again |
+| The shape looks squashed, or `axis_stretch` is above about 1.5 | Check the rotation first. Otherwise the reference has the wrong proportions: change it |
+| Parts missing, fused, bent or badly skewed | Change the reference so the part is thicker, clearer or simpler, then `make` again |
+| Holes, folds or smeared textures that the raw mesh does not have | Raise `triangles` in the entry, or use [Blender](#when-reduction-fails) |
+| `triangles` far above `budget` | Accept it if the prop is rare on screen. Otherwise use [Blender](#when-reduction-fails) |
+| Small flaws on the back or underside | Accept, and record them with `--note` in step 5 |
+
+After two changed references without a usable shape, stop on that asset, tell the user what fails, and suggest building it in Blender.
+
+### 5. Publish
+
+Run `publish` for the accepted assets. Add `--note "<known issues>"` when there are any. For each asset it:
+
+- writes the runtime model to `assets/models/<asset>/` and the reference, editable mesh, parameters and README to `art_source/<asset>/`
+- replaces everything under the scene's `Visuals/Model` with the model, and keeps the collision, script and every other node
+- replaces the inventory icon when the scene has one
+- removes the entry from the queue, then runs the Godot import
+
+It prints the paths to stage. To redo a published asset, revert its commit, which also brings back the old visuals and the queue entry.
+
+### 6. Check in the game and land
+
+1. Run `uv run scripts/test.py test_item_catalog test_item_player` when items changed.
+2. Capture the props in the game and look at size, ground contact and materials. All scavenge loot stands in one playground:
+
+   ```console
+   uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/loot_expansion_playground.tscn -- --scenario=Salvage --capture
+   ```
+
+   The images go to `.godot/loot-expansion-captures/`. For large carried items, also compare the scene's `GripLeft` and `GripRight` markers with the new surface.
+3. Commit the published paths, push, and send the user the captures with each asset's triangle count, known issues and anything you did not check.
 
 ## Reference images
 
-Look in `art_source/<asset>/` for a suitable reference first. Use the image-generation procedure in the active skill if needed. If the user asked to approve the reference, show it and wait before submitting it to TRELLIS.2.
+These rules are already in the shared style prompt. Use them to judge a result:
 
-Use a PNG with a true transparent background, one complete object, and a three-quarter view with weak perspective. Keep the camera near horizontal for tall objects. Show the outline, feet, holes, joints, and important contact points. Keep the intended colors and material style. Leave out flooring, shadows, background scenery, collages, and orthographic sheets. Thicken thin wires or chains, or plan to model them separately. Put wear in the texture so it does not appear as loose geometry. Follow the [project text rules](../../AGENTS.md#project-rules) for any in-fiction lettering.
+- One complete object on a truly transparent background. No floor, cast shadow, glow, second view or painted checkerboard. Anything visible becomes geometry.
+- Three-quarter view from the front and slightly above with weak perspective. Keep the camera near horizontal for tall objects.
+- Proportions match the entry's `size`. The fit scales each axis separately, so a wrong ratio distorts the prop.
+- Feet, holes, handles and joints are clearly visible. Thin wires, rods and chains are thickened or left out.
+- Wear is painted on the surface, never loose geometry. Lighting is flat, since highlights end up in the texture.
+- No readable text, following the [project text rules](../../AGENTS.md#project-rules).
 
-For a building style reference, show the massing, openings, finishes, and damage. The single-object and alpha requirements apply to TRELLIS.2 inputs.
+A building style reference is different: show the massing, openings, finishes and damage. The single-object and transparency rules do not apply.
 
-Open the image and check that the object is complete and the edges are clean. Check the actual alpha channel with Pillow.
+## Model requests
 
-```console
-uv run --with pillow python -I -c "import sys;from PIL import Image;im=Image.open(sys.argv[1]);a=im.getchannel('A') if 'A' in im.getbands() else None;print(im.size,im.mode,a.getextrema() if a else 'NO ALPHA')" '<reference.png>'
-```
+Queue an object when it is static, has a clear silhouette and tolerates approximate geometry. The comments at the top of the [queue](../../art_source/image_to_3d.toml) explain the fields. Take `size` from the collision that is already in the scene, and never move collision to fit the look. The scene needs a `Node3D` at `Visuals/Model`.
 
-Expect `RGBA` and alpha extrema `(0, 255)`. Fix a painted checkerboard, missing alpha, or a clipped outline before generation. Save the accepted image as `art_source/<asset>/reference.png` and record its source or prompt in the asset README.
+Budget about 4,000 to 6,000 triangles for a hand-held prop and 8,000 to 10,000 for a waist-high one. Generation yields about 50,000.
 
-## Operations
+Build these another way:
 
-Run from the repository root with a fresh directory under `.godot/art-work/`. Supply the same directory to subsequent commands for that job.
+- Walls, floors, whole buildings and simple boxes: directly in Godot.
+- Precise openings, mating surfaces, moving parts, glass you see through, and rigs: in [Blender](blender-authoring.md) or Godot. Describe the pivots, sockets and dimensions in the task.
 
-### Start the service
+## When something goes wrong
 
-Start the installed ComfyUI service on the GPU machine if preflight reports it is down. Keep the backend listening on `http://127.0.0.1:8188`. The installed job API, when used, exposes its health and queue state on loopback at `http://127.0.0.1:8000/health`. When using standalone ComfyUI, pass `--backend http://127.0.0.1:8188` to `preflight`, `submit`, and `run`. Check the local service logs if preflight still fails.
-
-### Step-by-step commands
-
-```console
-uv run scripts/comfyui-image-to-3d/scripts/generate.py preflight                        # nodes, weights, idle queue
-uv run scripts/comfyui-image-to-3d/scripts/generate.py submit --image '<ref.png>' --asset-id '<asset>' --output '.godot/art-work/<asset>/run-01/generation'
-uv run scripts/comfyui-image-to-3d/scripts/generate.py status --output '.godot/art-work/<asset>/run-01/generation'             # check once
-uv run scripts/comfyui-image-to-3d/scripts/generate.py wait --output '.godot/art-work/<asset>/run-01/generation' --timeout 900 # poll until done, then collect
-uv run scripts/comfyui-image-to-3d/scripts/generate.py collect --output '.godot/art-work/<asset>/run-01/generation'            # collect once
-uv run scripts/comfyui-image-to-3d/scripts/generate.py inspect --glb "'.godot/art-work/<asset>/run-01/generation'/raw.glb"     # GLB technical check only
-```
-
-| Exit | Meaning |
+| Message | What to do |
 |---|---|
-| 0 | Command succeeded (`READY`, `SUBMITTED`, `ART_REVIEW_REQUIRED`, …) |
-| 1 | `STOPPED`. Read `error` |
-| 2 | Backend does not know this prompt (`UNKNOWN`) |
-| 3 | Still `RUNNING` or `QUEUED` |
+| Connection refused, missing nodes or weights | Start or repair the local ComfyUI. Never download weights without asking |
+| Queue is busy | Another job is using ComfyUI. Let it finish, then repeat the command |
+| Still generating | Repeat the same `make` command to keep waiting |
+| Submission state unknown | `make` already searched ComfyUI for the lost job. Look at its queue and history. Use `--fresh` only when the job is really gone |
+| ComfyUI no longer knows this job | It was restarted. Use `--fresh` |
+| Missing tool | gltfpack 1.3 belongs on PATH or in `.godot/gltfpack-1.3/bin/`. See the [development tools](../../README.md#development-tools) for Godot and uv |
+| Unsupported mesh or scene | The tool handles one static mesh and one `Visuals/Model`. Integrate that asset by hand |
 
-- `submit` and `run` check that both the API and the ComfyUI queue are idle. They POST at most once per output folder. There is no cross-process lock. Submit one job at a time, and collect `raw.glb` before submitting another. If the shared queue is busy, let other clients' jobs finish.
-- `status`, `wait`, `collect`, and `reconcile` only read the backend and are safe to repeat. Resume the saved job after a wait is interrupted. Collection verifies the saved reference, graph, and client ID. It reuses byte-identical files by SHA and stops on a mismatch while preserving existing files.
-- The scripts leave service startup, shutdown, weight downloads, and graph edits to the operator. `inspect` leaves files untouched. It checks the GLB technically. Topology checks such as duplicate faces and non-manifold edges happen separately.
-- `ART_REVIEW_REQUIRED` means the result is ready for visual review.
+`make` stops the batch when generation fails, so it never piles jobs onto a queue in an unknown state. Work files stay in `.godot/art-work/<asset>/run-NN/`, outside Git: `generation/` holds the raw mesh and job records, and each `fit-NN/` one fitted attempt with its sheet.
 
-### Unknown submission
+The graph is [pinned](../../scripts/comfyui-image-to-3d/assets/trellis-single-1024-50k.json) with seed 42. The same image gives the same mesh, so change the image to get a different one.
 
-On `SUBMISSION_INTENT` or `SUBMISSION_UNKNOWN`, such as after a POST timeout, keep the job folder and stop new submissions. Query the same backend's `/queue` or `/history?max_items=100`. Find the prompt ID matching the `client_id` in `job.json` and `prompt.json`, then run these commands.
+## When reduction fails
 
-```console
-uv run scripts/comfyui-image-to-3d/scripts/generate.py reconcile --output '.godot/art-work/<asset>/run-01/generation' --prompt-id '<prompt-id>'
-uv run scripts/comfyui-image-to-3d/scripts/generate.py wait --output '.godot/art-work/<asset>/run-01/generation'
-```
+`asset.py` reduces with gltfpack and an error limit of 0.025, which can stop above the budget. Raising the limit tends to wreck textures. Instead, work in Blender on a copy of `generation/raw.glb`:
 
-`reconcile` verifies the graph and client ID without submitting new work. If there is no confirmed match, keep the job `UNKNOWN` and report it. `NOT_SUBMITTED`, a failure after upload and before POST, also stops the batch and gets reported.
+1. Voxel remesh, reduce, and unwrap with Smart UV.
+2. Bake color, roughness, metalness and normals from the raw mesh with Cycles, selected to active.
+3. Export one mesh with embedded PNG textures and pass it back with `make <asset> --source <repaired.glb>`.
 
-### Environment problems
+Starting values from the oil barrel (0.85 m, 499,846 down to about 3,000 triangles): 0.0035 m voxels, Smart UV at 66° with margin 0.012, 0.015 m cage, 0.06 m ray distance, 12 px padding. Scale them to the object. A remesh softens thin plates and small holes, and cannot restore missing parts. [bake_alternator.py](../../art_source/alternator/bake_alternator.py) is a working example.
 
-Use the [development tools setup](../../README.md#development-tools) for Python and executable discovery. Review accepts `--godot '<Godot path>'` to use a specific engine.
+## Lower-level tools
 
-## Static prop preparation
+`asset.py` drives three scripts in the same folder. Use them directly for unusual cases and read their `--help`: `generate.py` for single ComfyUI jobs, `prepare_prop.py` for fitting a GLB outside the queue, and `review.py` for comparing candidates against a source in the same coordinate frame.
 
-[prepare_prop.py](../../scripts/comfyui-image-to-3d/scripts/prepare_prop.py) runs offline, requires numpy, and preserves the source GLB. It accepts a single untransformed mesh node, one indexed `TRIANGLES` primitive, float32 `POSITION`, `NORMAL`, and `TEXCOORD_0`, optional `TANGENT`, and embedded PNGs. Use Blender for animation, skins, morphs, extensions, and multi-material models. Preserve those features when preparing the mesh.
-
-### Prepare and review
+After editing any of them, run the offline tests:
 
 ```console
-uv run scripts/comfyui-image-to-3d/scripts/prepare_prop.py prepare --source '.godot/art-work/<asset>/run-01/generation/raw.glb' --output '.godot/art-work/<asset>/run-01/prepared' --asset '<asset>' --size 1.2 2.35 0.72 --origin bottom-center --front +Z --rotation-y 0 --ratio 0.12 --error 0.025
-uv run scripts/comfyui-image-to-3d/scripts/review.py --source '.godot/art-work/<asset>/run-01/prepared/final.glb' --output '.godot/art-work/<asset>/run-01/reviews/final'
+uv run scripts/comfyui-image-to-3d/scripts/test_asset.py
+uv run scripts/comfyui-image-to-3d/scripts/test_client.py
+uv run scripts/comfyui-image-to-3d/scripts/test_prepare_prop.py
 ```
-
-| Flag | Meaning |
-|---|---|
-| `--size X Y Z` | Final bounding box in meters, scaled per axis. Use the same scale factor on all three input dimensions to preserve proportions |
-| `--origin` | `bottom-center` for grounded props or `center` for a centered origin, common for pickups |
-| `--rotation-y` | Degrees, applied before scaling. Decide from the raw front render |
-| `--front` | Records the intended front. Confirm it by eye |
-| `--ratio`, `--error` | gltfpack simplification. Omit `--ratio` to skip it. `--gltfpack` selects the executable |
-
-The new output folder contains `fitted.glb`, `reduced.glb` when decimation runs, `final.glb`, `model_parameters.json` with size, triangles, topology counts, hashes, and generation source, and `editable/` with glTF/BIN and external textures. Normals use the inverse transpose. Collapsed tangents are rebuilt from UVs and orthogonalized. The tool counts topology problems and preserves image bytes.
-
-Open the final textured and clay views and confirm scale, orientation, silhouette, support, and materials. Review the resized GLB as its own `--source`. Reserve `--candidate` for geometry in the same coordinate frame as the source.
-
-### Rescale only
-
-If the shape is right and only scale needs correction, scale it uniformly against characters and the scene. Keep the Godot rigid-body root at scale 1. Adjust the visual node to the intended physical size. When resizing the prop itself, synchronize collision size and placement height with the design. When replacing an existing graybox visual, fit the new visual to the established collision. Check grounding, pickup, and held behavior where applicable. Record the GLB size and final in-scene size separately.
-
-### Publish into a graybox wrapper
-
-Use `publish` for a `Visuals/Model` Node3D without an existing `Asset` instance. Back up the wrapper in the ignored run directory and list the graybox children to hide with `--hide`.
-
-```console
-Copy-Item '<wrapper>.tscn' '.godot/art-work/<asset>/run-01/wrapper.before.tscn'
-uv run scripts/comfyui-image-to-3d/scripts/prepare_prop.py publish --prepared '.godot/art-work/<asset>/run-01/prepared' --scene '<wrapper>.tscn' --expected-scene '.godot/art-work/<asset>/run-01/wrapper.before.tscn' --hide Blockout Panel
-```
-
-The tool checks the backup and the final GLB hash. It preserves line endings, Model properties, node names, and collision. It adds the GLB instance and hides the supplied graybox children. It writes `assets/models/<asset>/<asset>.glb` and `art_source/<asset>/{editable/,model_parameters.json}`, and stops if delivery files already exist or the scene has changed. Add the reference image and README separately. Import in Godot and verify size, origin, orientation, every use site, and related behavior.
-
-Edit other wrappers and already integrated assets directly. Fit the visual to the existing collision.
-
-## Decimation
-
-Set the budget from size, viewing distance, on-screen count, silhouette, and important joints or holes. Skip reduction if the mesh already fits the budget. Briefly explain the retained count when it is higher than usual. Decimation cannot straighten a skewed shape or restore missing features. Keep the raw source and record candidates in `.godot/art-work/<asset>/<run>/`. Commit the runtime asset, sources, and compact parameters.
-
-### Pick a method
-
-| Method | When |
-|---|---|
-| gltfpack 1.3 (`prepare_prop.py --ratio`) | Default. Fast, preserves UVs, normals, and texture bytes |
-| Blender remesh and bake | gltfpack stalls above the budget, creates folds, or damages UVs or textures |
-| Local rebuild or new reference | The structure is wrong. Voxel remeshing also softens thin plates, small holes, and joints |
-
-### gltfpack
-
-Use [gltfpack v1.3](https://github.com/zeux/meshoptimizer/releases/tag/v1.3) on PATH or under `.godot/gltfpack-1.3/bin/`. The executable is an authoring tool. `prepare_prop.py` runs `-si <ratio> -se <error> -sp -sv -noq -kn -km`.
-
-- `-si` sets the fraction of triangles to keep. `-se` sets the algorithmic error threshold, with a default of 0.025. The threshold is unitless.
-- `-sp -sv` allow simplification across attribute seams and update vertex attributes. `-noq` disables quantization. `-kn -km` keep nodes and materials.
-- The error limit can stop reduction above the requested ratio. Check actual `triangles` in `model_parameters.json` before reporting the count. Raising `-se` or using `-sa` can wreck textures or delete all geometry.
-
-Create a standalone candidate in the raw GLB's coordinate frame for a side-by-side comparison with `review.py --candidate`.
-
-Create the ignored candidates folder, then run the comparison.
-
-```console
-gltfpack -i '.godot/art-work/<asset>/run-01/generation/raw.glb' -o '.godot/art-work/<asset>/run-01/candidates/r012.glb' -si 0.12 -se 0.025 -sp -sv -noq -kn -km
-uv run scripts/comfyui-image-to-3d/scripts/generate.py inspect --glb '.godot/art-work/<asset>/run-01/candidates/r012.glb'
-uv run scripts/comfyui-image-to-3d/scripts/review.py --source '.godot/art-work/<asset>/run-01/generation/raw.glb' --candidate '.godot/art-work/<asset>/run-01/candidates/r012.glb' --output '.godot/art-work/<asset>/run-01/reviews/r012'
-```
-
-Check clay silhouettes, thin rods, holes, and material views, even when the command exits 0 or the file is smaller. Compare image SHAs before reporting full texture preservation. `prepare_prop.py` does this automatically.
-
-### Blender remesh and bake
-
-Run Blender 5.2 headless with a script in the work folder. When `blender` is not on PATH, use the path the session context reports.
-
-```console
-blender --background --python '<script.py>'
-```
-
-On a copy, voxel remesh, reduce, unwrap with Smart UV, then bake from the raw high-poly mesh. For the oil barrel, the starting point was a 0.0035 m voxel, Smart UV at 66° with margin 0.012, Cycles selected-to-active, a 0.015 m cage, a 0.06 m ray distance, 12 px padding, and three 1024 maps. Bake color as DIFFUSE with color only. Transfer roughness and metalness through emission, with roughness in G and metallic in B. Scale voxels and cages to the object, taking care with thin plates and fine holes. Verify the final shape with textured and clay renders and use the [shared Blender audit](blender-authoring.md#audit-with-numbers) for mesh checks.
-
-### Measured results
-
-| Object | Result |
-|---|---|
-| Most props (food, service fan, air compressor, scavenge loot) | gltfpack ratio 0.06–0.12 and error 0.025 yielded about 5k–13k faces with texture bytes preserved |
-| Oil can, 0.85 m | Ratio 0.12 and error 0.02 yielded 8,280 faces. Error 0.01 stopped near 11k |
-| Diesel generator | Ratio 0.4 yielded 19,968 faces. Ratio 0.2 stopped at 15,657 due to the error limit |
-| Oil barrel, 499,846 faces | Aggressive direct reduction folded geometry and damaged UVs. A Blender remesh and bake yielded about 3,000 faces with an appearance close to the original |
-
-Use these results as starting points. Results vary by model.
