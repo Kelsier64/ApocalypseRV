@@ -298,6 +298,33 @@ func production_rv_and_item() -> void:
 	shell.queue_free()
 	await clear_effects()
 
+## The service hatch hides the near part of the front wall from the blast.
+func front_impact_breaks_one_panel() -> void:
+	var shell: Node3D = RV.instantiate()
+	shell.position = Vector3(0, 2, 0)
+	arena.add_child(shell)
+	var rv: Chassis = shell.get_node("Chassis")
+	rv.freeze = true
+	await steps(3)
+	var hatch: CollisionShape3D = rv.engine_bay.get_node("Hatch/Collision")
+	var forward := -rv.global_basis.z
+	# The top of a barrel on the road meets the hatch at its lower edge. A moving
+	# RV registers the contact a little before the surfaces touch.
+	var bounds: AABB = hatch.global_transform * hatch.shape.get_debug_mesh().get_aabb()
+	var low := Vector3(hatch.global_position.x, bounds.position.y, hatch.global_position.z)
+	var surface: Vector3 = BarrelExplosion.closest_shape_point(hatch.shape, hatch.global_transform, low + forward * 5.0).point
+	var origin := surface + forward * (BarrelMan.BARREL_RADIUS + 0.1) - rv.global_basis.y * BarrelMan.DISGUISED_HEIGHT * 0.5
+	var panels: Array = rv.find_children("*", "RigidBody3D", true, false).filter(func(node: Node) -> bool: return node is RVStructurePanel)
+	var broken := func() -> Array: return panels.filter(func(panel: RVStructurePanel) -> bool: return panel.is_destroyed).map(func(panel: RVStructurePanel) -> String: return panel.structure_kind + "@" + panel.name)
+	blast(origin).queue_free()
+	check(broken.call().is_empty(), "The hatch shields the front wall from a blast that never touched the RV: %s" % [broken.call()])
+	for panel: RVStructurePanel in panels: panel.set_health(panel.max_health)
+	blast(origin, rv).queue_free()
+	check(broken.call().size() == 1 and rv.to_local(panels.filter(func(panel: RVStructurePanel) -> bool: return panel.is_destroyed)[0].global_position).z < 0.0,
+		"Ramming a barrel breaks exactly one front panel: %s" % [broken.call()])
+	shell.queue_free()
+	await clear_effects()
+
 func propane_cargo() -> void:
 	var scene := load(OilBarrel.PROPANE_TANK_SCENE) as PackedScene
 	var tank := scene.instantiate() as OilBarrel
@@ -639,6 +666,7 @@ func run() -> void:
 	await blast_distances_and_worlds()
 	await shields_and_deduplication()
 	await production_rv_and_item()
+	await front_impact_breaks_one_panel()
 	await propane_cargo()
 	await checkpoint_fall_transfer()
 	await cosmetic_lifecycle()

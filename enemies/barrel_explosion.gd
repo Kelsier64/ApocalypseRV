@@ -28,7 +28,7 @@ static func damage(source: Node3D, origin: Vector3, contacted_rv: Node3D, settin
 		for node: Node in source.get_tree().get_nodes_in_group(group):
 			if node is Node3D and WorldEntities.same_world(source, node): _collect_rids(node, excluded)
 	var players: Array[Dictionary] = []
-	var panels: Array[Dictionary] = []
+	var panels: Dictionary = {}
 	var engines: Dictionary = {}
 	for node: Node in source.get_tree().get_nodes_in_group(Groups.PLAYER):
 		if not node is Node3D or not WorldEntities.same_world(source, node) or not node.has_method("apply_explosion_hit"): continue
@@ -48,25 +48,27 @@ static func damage(source: Node3D, origin: Vector3, contacted_rv: Node3D, settin
 		var sample := _visible_surface(source, node, origin, excluded)
 		var distance: float = sample.get("distance", INF)
 		if distance >= settings.blast_radius: continue
-		panels.append({"node": node, "damage": falloff(distance, settings.shell_full_damage_radius, settings.blast_radius, settings.shell_damage)})
+		_record_nearest(panels, node, distance)
 		var rv: Node3D = node.get_connected_rv()
-		if is_instance_valid(rv) and WorldEntities.same_world(source, rv): _record_engine(engines, rv, distance)
+		if is_instance_valid(rv) and WorldEntities.same_world(source, rv): _record_nearest(engines, rv, distance)
 	for node: Node in source.get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if not node is Chassis or not WorldEntities.same_world(source, node): continue
 		# Include actual chassis and wheel-slot surfaces, stopping at Item/panels.
 		var sample := _visible_surface(source, node, origin, excluded)
-		if sample.get("distance", INF) < settings.blast_radius: _record_engine(engines, node, sample.distance)
+		if sample.get("distance", INF) < settings.blast_radius: _record_nearest(engines, node, sample.distance)
 	if is_instance_valid(contacted_rv) and not _belongs_to_item(contacted_rv) and WorldEntities.same_world(source, contacted_rv):
 		var rv: Node3D = contacted_rv if contacted_rv is Chassis else RVConnection.resolve(contacted_rv)
 		if rv is Chassis and WorldEntities.same_world(source, rv):
 			# The physical-contact caller is stronger evidence than a center ray.
 			# Rear/side/wheel contact always pays the engine once, at contact range.
-			_record_engine(engines, rv, 0.0)
+			_record_nearest(engines, rv, 0.0)
+			var struck := _struck_panel(source, rv, origin, excluded)
+			if not struck.is_empty() and struck.distance < settings.blast_radius: _record_nearest(panels, struck.node, struck.distance)
 	# All distances, visibility and affected targets above belong to one snapshot.
 	for hit in players:
 		if is_instance_valid(hit.node): hit.node.apply_explosion_hit(hit.damage, hit.cuts, hit.impulse)
-	for hit in panels:
-		if is_instance_valid(hit.node): hit.node.take_damage(hit.damage)
+	for hit in panels.values():
+		if is_instance_valid(hit.node): hit.node.take_damage(falloff(hit.distance, settings.shell_full_damage_radius, settings.blast_radius, settings.shell_damage))
 	for hit in engines.values():
 		if is_instance_valid(hit.node): hit.node.take_damage(falloff(hit.distance, settings.shell_full_damage_radius, settings.blast_radius, settings.engine_damage))
 	return true
@@ -76,9 +78,24 @@ static func falloff(distance: float, full_radius: float, radius: float, amount: 
 	if distance <= full_radius: return amount
 	return amount * clampf((radius - distance) / maxf(radius - full_radius, 0.001), 0.0, 1.0)
 
-static func _record_engine(result: Dictionary, rv: Node3D, distance: float) -> void:
-	var id := rv.get_instance_id()
-	if not result.has(id) or result[id].distance > distance: result[id] = {"node": rv, "distance": distance}
+static func _record_nearest(result: Dictionary, node: Node3D, distance: float) -> void:
+	var id := node.get_instance_id()
+	if not result.has(id) or result[id].distance > distance: result[id] = {"node": node, "distance": distance}
+
+## The panel closest to where the vehicle was struck. Its own hull does not
+## shield it there: the service hatch covers the near part of the front wall.
+## Other panels and everything outside the vehicle still do.
+static func _struck_panel(source: Node3D, rv: Chassis, origin: Vector3, excluded: Array[RID]) -> Dictionary:
+	var hull: Array[CollisionObject3D] = []
+	_bodies(rv, hull, false)
+	var open := excluded.duplicate()
+	for body in hull: open.append(body.get_rid())
+	var result: Dictionary = {}
+	for node: Node in source.get_tree().get_nodes_in_group(Groups.MONSTER_DAMAGEABLE):
+		if not node is RVStructurePanel or node.is_destroyed or node.get_connected_rv() != rv: continue
+		var distance: float = _visible_surface(source, node, origin, open).get("distance", INF)
+		if is_finite(distance) and distance < result.get("distance", INF): result = {"node": node, "distance": distance}
+	return result
 
 static func _belongs_to_item(node: Node) -> bool:
 	# An Item may own separate collision bodies (for example a screen/handle).
