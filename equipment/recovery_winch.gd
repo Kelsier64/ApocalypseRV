@@ -96,11 +96,12 @@ func take(player: CharacterBody3D) -> void:
 		release()
 	elif rv.winch != null and rv.winch != self and rv.winch.busy():
 		_message("Retract the other winch first")
-	elif not rv.handbrake or rv.linear_velocity.length() > 0.3:
-		_message("Park and set the handbrake first")
+	elif rv.linear_velocity.length() > 0.3:
+		_message("Stop the vehicle first")
 	elif not rv.has_usable_power():
 		_message("Winch needs battery power")
 	elif player.can_use_hands():
+		rv.set_handbrake(true)
 		rv.winch = self
 		carrier = player
 		_notice_until = 0

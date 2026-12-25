@@ -390,10 +390,9 @@ func _run() -> void:
 	check(rv.exchange_engine(player).contains("Stop the vehicle"), "Moving exchange rejected")
 	rv.linear_velocity = Vector3.ZERO
 	rv.handbrake = false
-	check(rv.exchange_engine(player).contains("parking brake"), "Unbraked exchange rejected")
-	rv.handbrake = true
 	for i in range(5): player.add_item(ItemNames.WHEEL, false, "res://props/wheel.tscn")
 	check(rv.exchange_engine(player).contains("Installed") and rv.get_engine().id == incoming.id and rv.get_engine().health == 257, "Full inventory exchange is atomic")
+	check(rv.handbrake, "Engine service sets the parking brake itself")
 	check_bay_visual(bay, "upgraded")
 	check(player.inventory.active_item().state.engine.id == old_id, "Old engine remains in same slot")
 	check(not player.inventory.select_slot(1), "Large engine prevents slot switching")
@@ -482,7 +481,9 @@ func _run() -> void:
 	var kit := {"id": "test-kit", "condition": 100.0}
 	player.add_item("Engine Repair Kit", false, "res://props/engine_repair_kit.tscn", kit)
 	var repair := RepairOperation.new()
+	rv.handbrake = false
 	repair.step(player, bay, true, 1.5)
+	check(rv.handbrake, "Starting an engine repair sets the parking brake itself")
 	repair.step(player, null, false, 0.1)
 	check(rv.get_engine().health == 0 and player.inventory.items.size() == 1, "Interrupted kit repair consumes nothing")
 	repair.step(player, bay, true, 3.0)

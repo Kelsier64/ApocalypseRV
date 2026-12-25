@@ -183,6 +183,7 @@ func _step_engine(player: Node3D, candidate: Node, delta: float) -> void:
 		repair_item_id = item_id
 		repaired_engine_id = engine_id
 		_original_engine = candidate.installed_engine
+	candidate.rv.set_handbrake(true)
 	progress += delta
 	message = "Repair %.0f%%" % minf(100.0, progress / 3.0 * 100.0)
 	if progress >= 3.0:

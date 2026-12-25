@@ -224,12 +224,16 @@ func _run() -> void:
 	check(ramp_lamp.albedo_color.is_equal_approx(Color("8fe3ad")) and is_zero_approx(ramp_control.get_node("Visuals/Rocker").rotation.x), "Deployed ramp retains its green lamp and neutral rocker without text")
 	ramp_control.sync_state(false, false, false)
 	rear.restore_angles([0.0, 0.0])
-	rv.set_handbrake(true)
+	rv.set_handbrake(false)
+	rv.linear_velocity = Vector3.FORWARD * 2.0
+	check(ramp.interact(player).contains("Stop the vehicle") and not rv.handbrake, "A moving RV refuses the ramp and keeps its brake off")
+	rv.linear_velocity = Vector3.ZERO
 	check(ramp.interact(player).contains("No stable ground") and not ramp.moving, "Ramp interaction refuses unsupported ground")
 	var ground := obstacle(ramp.to_global(Vector3(0.0, -0.9, 3.6)))
 	await physics_frame
 	await physics_frame
 	check(ramp.interact(player).begins_with("Ramp deploying") and ramp.moving, "Ramp deploys on stable ground with the rear doors closed")
+	check(rv.handbrake, "Deploying the ramp sets the parking brake itself")
 	ramp.restore_state({"deployed": false})
 	ground.queue_free()
 	rear.take_damage(100000.0)

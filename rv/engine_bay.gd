@@ -8,7 +8,6 @@ func _ready() -> void:
 func service_reason() -> String:
 	if rv.linear_velocity.length() > 0.5: return "Stop the vehicle first"
 	if rv.energy.engine_running: return "Stop the engine first"
-	if not rv.handbrake: return "Apply the parking brake"
 	if not hatch_open: return "Open the front service hatch first"
 	return ""
 func interact(player: Node3D) -> String:

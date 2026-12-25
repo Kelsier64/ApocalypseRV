@@ -626,14 +626,16 @@ func _survey_map(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	_survey_center_snap(panel)
 	var charge := rv.current_power
 	rv.handbrake = false
-	check(not antenna.start_scan(), "The parking brake is required at the receiver")
-	rv.handbrake = true
+	rv.linear_velocity = Vector3.FORWARD * 2.0
+	check(not antenna.start_scan() and not rv.handbrake, "A moving RV cannot scan and keeps its brake off")
+	rv.linear_velocity = Vector3.ZERO
 	rv.current_power = antenna.SCAN_COST - 1.0
 	check(not antenna.start_scan(), "Insufficient power blocks scanning")
 	rv.current_power = charge
 	_survey_key(KEY_ENTER)
 	check(not antenna.scanning, "Logging a stationary bearing cannot start a paid terrain scan")
 	_survey_key(KEY_S)
+	check(rv.handbrake, "Starting a scan sets the parking brake itself")
 	check(antenna.scanning and is_equal_approx(rv.current_power, charge - antenna.SCAN_COST),
 		"S bills the vehicle immediately on a successful start")
 	antenna.set_enabled(false)
@@ -1007,8 +1009,9 @@ func _survey_kit(stage: Node) -> void:
 	check(not PlacementRules.can_place(antenna, stage.rv, antenna.global_transform), "A bare chassis cannot support the antenna")
 	check(not SurveyAntenna.on_roof(antenna.mount_support, antenna.global_transform.translated_local(Vector3.DOWN)), "Underside of the roof is rejected")
 	stage.rv.handbrake = false
-	check(not tablet.open_panel(stage.driver), "Unbraked driver keeps the unobstructed view")
-	stage.rv.handbrake = true
+	stage.rv.linear_velocity = Vector3.FORWARD * 2.0
+	check(not tablet.open_panel(stage.driver) and not stage.rv.handbrake, "A moving driver keeps the unobstructed view")
+	stage.rv.linear_velocity = Vector3.ZERO
 	var event := InputEventAction.new()
 	event.action = "use_held_item"
 	event.pressed = true
@@ -1036,8 +1039,9 @@ func _survey_kit(stage: Node) -> void:
 	check(portable != null and portable.persistent_id != tablet.persistent_id and not is_same(portable.record, tablet.record), "Slot one contains a distinct portable display")
 	if not portable: return
 	stage.rv.handbrake = false
-	check(not portable.open_panel(stage.driver), "The portable also requires the parking brake")
-	stage.rv.handbrake = true
+	stage.rv.linear_velocity = Vector3.FORWARD * 2.0
+	check(not portable.open_panel(stage.driver) and not stage.rv.handbrake, "The portable stays closed while the RV moves")
+	stage.rv.linear_velocity = Vector3.ZERO
 	check(await Wait.until(self, func(): return portable.live and portable.receiver == antenna, 3000, true), "Both displays pair to the same receiver")
 	tablet.refresh()
 	check(tablet.listening() and tablet.monitor.playing(), "The dash keeps playing after its terminal closes")

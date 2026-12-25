@@ -282,7 +282,7 @@ func page() -> Dictionary:
 		"Equipment: find the scrapper and workbench among the warehouse storage bays, one large item at a time. Board via the side access and fasten them to the rear cabin floor. Keep the walkway, intake and output bed clear. Equipment can be mounted before restoring power.",
 		"Materials: drop small salvage, including the motor, into the installed scrapper intake. Carry the oil barrels to the intake and deposit them as held large items. Wait until materials enter RV storage. Oil barrels supply Unrefined Fuel, and each piece of salvage yields materials based on what it is.",
 		"Gasoline: open the RV's rvctl tablet, choose Crafting, the marked workbench and Gasoline Can. Confirm production (2 Metal Parts + 5 Unrefined Fuel), wait for the physical output and pick it up.",
-		"Bodywork: with the engine off and handbrake applied, open rvctl Structure. Repair %s (2 Metal Parts each). Keep rvctl open until each job finishes." % wall_names,
+		"Bodywork: with the engine off, open rvctl Structure. Repair %s (2 Metal Parts each). Keep rvctl open until each job finishes." % wall_names,
 		"Roof: in rvctl Structure, select the destroyed %s and Rebuild (6 Metal Parts). Clear the construction area and keep rvctl open until completion. Repairs and reconstruction are optional for departure." % roof_name,
 		"Tire: with no tire selected, hold E at the wheel socket to remove %s. Select the spare from the pallet bays and hold E at the same socket to install it." % tire_name,
 		"Fuel: select a completed gasoline can and use the RV fuel port. A successful transfer returns an empty can. You can refuel before completing any repair or equipment reference.",

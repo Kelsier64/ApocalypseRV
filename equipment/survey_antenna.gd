@@ -102,7 +102,7 @@ func _finish() -> void:
 func scan_blocker() -> String:
 	if not powered or not can_operate() or frame.is_empty(): return "Receiver offline"
 	var rv := get_connected_rv() as Chassis
-	if not rv.handbrake or rv.linear_velocity.length() > 0.5: return "Park and set brake"
+	if rv.linear_velocity.length() > 0.5: return "Stop the vehicle"
 	if _worker != null or scanning: return "Receiver busy"
 	if not rv.has_usable_power(SCAN_COST): return "Low battery"
 	return ""
@@ -117,6 +117,7 @@ func start_scan() -> bool:
 	if not consume_rv_power(SCAN_COST):
 		sweep.cancel()
 		return false
+	(get_connected_rv() as Chassis).set_handbrake(true)
 	_sweep = sweep
 	_rings_scanned = 0
 	elapsed = 0.0

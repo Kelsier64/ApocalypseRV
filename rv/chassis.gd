@@ -311,6 +311,7 @@ func exchange_engine(player: Node3D) -> String:
 	var state: Variant = active.get("state", {}).get("engine")
 	if not EngineState.valid(state, false): return "Select an engine item first"
 	if active.get("scene_path", "") != "res://props/engine_" + state.model + ".tscn" or not active.get("is_large", false): return "Invalid engine item data"
+	set_handbrake(true)
 	var incoming := EngineState.new(state)
 	incoming.item_data = ItemState.slot_data(active.state)
 	var old := get_engine()
@@ -332,6 +333,7 @@ func remove_engine(player: Node3D) -> String:
 	if engine == null: return "Engine bay is empty"
 	var item := engine.item()
 	if not player.add_item(item.name, true, item.scene_path, item.state): return "Cannot remove engine: inventory full or already carrying a large item"
+	set_handbrake(true)
 	engine_bay.installed_engine = null
 	feedback(INSTALL_SOUND, engine_bay.position)
 	energy.engine_running = false

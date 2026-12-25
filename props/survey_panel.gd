@@ -251,7 +251,6 @@ func _refresh_scanner() -> void:
 	_scan.disabled = not blocker.is_empty()
 	if antenna.scanning:
 		_progress.text = "SCAN %3d%%" % floori(100.0 * antenna.frame.scan_radius / SurveyAntenna.Terrain.RANGE)
-	elif blocker == "Park and set brake": _progress.text = "Set brake"
 	elif not blocker.is_empty(): _progress.text = blocker
 	elif antenna.scan_status == "Survey complete": _progress.text = "Complete"
 	elif antenna.scan_status == "Scan unavailable": _progress.text = "Unavailable"

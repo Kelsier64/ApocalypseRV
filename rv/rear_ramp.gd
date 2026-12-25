@@ -53,13 +53,15 @@ func _physics_process(delta: float) -> void:
 func exclusions() -> Array[RID]:
 	return [get_rid(), rv.get_rid(), $Control.get_rid()]
 func interact(_player: Node3D) -> String:
-	if rv.linear_velocity.length() > 0.5 or not rv.handbrake: return "Stop the vehicle and apply the parking brake"
+	if rv.linear_velocity.length() > 0.5: return "Stop the vehicle first"
 	if moving:
+		rv.set_handbrake(true)
 		requested_deployed = not requested_deployed
 		rv.feedback(CLANK_SOUND, position)
 		_sync()
 		return "Ramp reversing to deploy" if requested_deployed else "Ramp reversing to stow"
 	if deployed or progress > 0.0:
+		rv.set_handbrake(true)
 		requested_deployed = false
 		moving = true
 		rv.feedback(CLANK_SOUND, position)
@@ -73,6 +75,7 @@ func interact(_player: Node3D) -> String:
 	if absf(next_angle) > deg_to_rad(30): return "Ground height difference too large: ramp slope exceeds 30 degrees"
 	var next_length := local_end.length()
 	if next_length < 3.0 or next_length > 4.3: return "Ground height difference too large: ramp cannot reach the ground"
+	rv.set_handbrake(true)
 	angle = next_angle
 	length = next_length
 	requested_deployed = true
