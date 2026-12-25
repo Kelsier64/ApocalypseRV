@@ -526,7 +526,8 @@ func _audit_model(model: Node3D, room: Node3D) -> void:
 	if _checked_models.has(asset): return
 	_checked_models[asset] = true
 	var pose := model.global_transform.affine_inverse()
-	var meshes := _meshes(model, pose)
+	# Leaked water lies on the floor below a wall fixture. It is not part of the model.
+	var meshes: Array[Piece] = _meshes(model, pose).filter(func(part: Piece) -> bool: return not part.node is BunkerPuddle)
 	var shapes := _shapes(model, pose)
 	var bounds := _bounds(meshes)
 	var bottom_centre := Vector3(bounds.get_center().x, bounds.position.y, bounds.get_center().z)
