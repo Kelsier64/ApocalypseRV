@@ -217,11 +217,23 @@ func _check_touch() -> void:
 	await _ticks(30)
 	_check(not player.is_player_dead, "Reviving against its bed does not kill the player again")
 	player.global_position += beside - player.feet_position()
-	await _ticks(3)
+	await WAIT.until(self, func() -> bool: return not actor._fed, 20000, true)
 	player.global_position += line.points[6] - player.feet_position()
 	await _ticks(3)
 	_check(player.is_player_dead, "Once the player has stepped clear, touching it kills again")
-	await WAIT.until(self, func() -> bool: return not player.is_player_dead, 20000, true)
+	# Killed far from its bed, the player does not have to wait until it is back there.
+	actor._home = _far_room(actor.global_position)
+	actor.settings = actor.settings.duplicate()
+	actor.settings.return_speed = 0.5
+	await WAIT.until(self, func() -> bool: return not player.is_player_dead and actor.phase == Phase.RETURNING, 20000, true)
+	player.global_position = _away_from([actor.global_position, actor._home]) + Vector3.UP * 0.1
+	await _ticks(10)
+	bunker.noise.emit_noise(actor._home, 1000.0)
+	_check(actor.phase == Phase.RETURNING, "It spares a player who has just revived")
+	await _ticks(ceili(actor.settings.spare_seconds * Engine.physics_ticks_per_second))
+	_check(actor.phase == Phase.RETURNING, "It is still on its way to bed")
+	bunker.noise.emit_noise(actor._home, 1000.0)
+	_check(actor.phase == Phase.HUNTING, "On its way back it hunts again")
 	player.set_physics_process(true)
 
 func _check_remains() -> void:

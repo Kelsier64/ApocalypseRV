@@ -125,7 +125,7 @@ func _give_scrap() -> void:
 func _state() -> String:
 	if not is_instance_valid(actor): return "None in this bunker"
 	var name_now := str(Overprint.Phase.find_key(actor.phase)).capitalize()
-	return "%s%s, %.1f m/s" % [name_now, ", in a doorway" if actor.squeezing() else "", actor.speed]
+	return "%s%s%s, %.1f m/s" % [name_now, ", in a doorway" if actor.squeezing() else "", ", sparing you" if actor._fed else "", actor.speed]
 
 func _distance() -> String:
 	if not is_instance_valid(actor): return ""

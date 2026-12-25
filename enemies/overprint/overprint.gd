@@ -76,9 +76,10 @@ var _strike_wait := 0.0
 var _stuck := 0.0
 var _stalls := 0
 var _detour := 0.0
-## After a kill it goes back to bed. It hears and kills nothing until it lies there
-## and the player is out of reach.
+## After a kill it leaves for its bed. It hears and kills nothing until the revived
+## player has had a moment and is out of reach.
 var _fed := false
+var _spared := 0.0 # Seconds since that player revived.
 ## Remains on their way into the mass, each with the seconds since it was claimed.
 var _claimed: Dictionary[CorpseProp, float] = {}
 var _remains_wait := 0.0
@@ -252,7 +253,7 @@ func _physics_process(delta: float) -> void:
 	look_at(global_position + _heading)
 	_pose()
 	_feel_for_remains(delta)
-	if _fed: _settle(dead)
+	if _fed: _settle(dead, delta)
 	elif not dead: _touch()
 
 func _hunt(delta: float) -> void:
@@ -459,9 +460,10 @@ func _reach() -> float:
 		return settings.strike_reach if share > 0.2 and share < 0.75 else 0.0
 	return settings.grope_reach if phase == Phase.GROPING else 0.0
 
-## The player may revive beside the bed, so it stays harmless until they step clear.
-func _settle(dead: bool) -> void:
-	if phase != Phase.ASLEEP or dead: return
+## The player revives close by, so it stays harmless for a moment and until they step clear.
+func _settle(dead: bool, delta: float) -> void:
+	_spared = 0.0 if dead or phase in [Phase.STRIKING, Phase.FUSING] else _spared + delta
+	if _spared < settings.spare_seconds: return
 	var shape := _player.body_collision_shape.shape as CapsuleShape3D
 	if not spine.covering(_player.feet_position(), shape.radius + 0.4, 0.0).is_finite(): _fed = false
 
