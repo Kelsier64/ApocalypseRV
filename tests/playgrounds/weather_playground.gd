@@ -49,6 +49,8 @@ const CROSSWIND_TUNING := [
 ## Playground "Dust style": sheets, clouds and billows on or off; the first
 ## matches the game. The haze and the grit are always on.
 const DUST_STYLES := {"Sheets only": [true, true, false], "Sheets and billows": [true, true, true], "Billows only": [false, false, true], "Haze only": [false, false, false]}
+## Thunderstorm buttons: distance from overhead (0) to the edge of the storm (1).
+const STRIKES := {"Close strike": 0.05, "Strike in view": 0.4, "Distant strike": 0.85}
 ## Agent-only --capture: distances in metres from which to shoot the RV's side.
 const CAPTURE_DISTANCES := [6.0, 12.0, 20.0]
 
@@ -171,9 +173,10 @@ func _build_controls(scenario: String) -> void:
 		_weather = index
 		_apply_weather())
 	if scenario == "Thunderstorm":
-		controls.button("Replay thunder", func() -> void:
-			if clock.weather.sample().y >= WeatherThunder.HEAVY_RAIN:
-				clock.thunder.replay())
+		controls.note("Each button strikes one second later, in front of where you look. Close the menu to see it. Left alone, strikes come in bursts with lulls of a minute or two. Needs heavy rain.")
+		for strike: String in STRIKES:
+			controls.button(strike, func() -> void: _replay_strike(STRIKES[strike]))
+		controls.button("Close strike behind you", func() -> void: _replay_strike(STRIKES["Close strike"], PI))
 	controls.toggle("Natural weather", false, func(on: bool) -> void: clock.weather_running = on)
 	controls.button("Next weather segment", func() -> void:
 		clock.weather.advance(clock.weather.remaining)
@@ -252,6 +255,9 @@ func _dust_tuning_text() -> String:
 ## are separated by semicolons. Without one it shoots the profile as is.
 ## --hour=H sets the time of day first; --dust-style=N picks a DUST_STYLES entry.
 func _capture() -> void:
+	if PlaygroundControls.scenario(SCENARIOS[0]) == "Thunderstorm":
+		await _capture_strikes()
+		return
 	var variants: Array = [[]]
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--dust-tune="):
@@ -278,6 +284,44 @@ func _capture() -> void:
 		player.rotation.y = rv.global_rotation.y + PI
 		await _shoot(folder, index, CAPTURE_DISTANCES.size() + 1)
 	get_tree().quit()
+
+
+## turn is measured from the view, so 0 strikes in front and PI behind.
+func _replay_strike(distance: float, turn := 0.0) -> void:
+	if clock.weather.sample().y < WeatherThunder.HEAVY_RAIN: return
+	var view := -get_viewport().get_camera_3d().global_basis.z
+	clock.thunder.replay(atan2(view.x, view.z) + turn, distance)
+
+
+## Three strikes at each distance at the peak of the flash, then one from behind
+## and one from the cabin, by --hour= or the scenario's dusk.
+func _capture_strikes() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--hour="): clock.set_time(1, argument.trim_prefix("--hour=").to_float())
+	var folder := ProjectSettings.globalize_path("res://.godot/weather-captures")
+	DirAccess.make_dir_recursive_absolute(folder)
+	await get_tree().create_timer(3.0).timeout
+	var shots: Array[Vector2] = []
+	for distance: float in STRIKES.values():
+		for i in range(3): shots.append(Vector2(distance, 0.0))
+	shots.append(Vector2(STRIKES["Close strike"], PI))
+	shots.append(Vector2(STRIKES["Close strike"], 0.5))
+	for i in range(shots.size()):
+		if i == shots.size() - 1:
+			await _place_player("Cabin")
+			await get_tree().create_timer(1.0).timeout
+		_replay_strike(shots[i].x, shots[i].y)
+		while clock.thunder.flash > 0.0: await get_tree().process_frame
+		if i == 0: await _save_frame(folder.path_join("strike_before.png"))
+		while clock.thunder.flash <= 0.0: await get_tree().process_frame
+		await _save_frame(folder.path_join("strike_%02d.png" % i))
+		print("CAPTURE strike %02d distance=%.2f flash=%.2f" % [i, shots[i].x, clock.thunder.flash])
+	get_tree().quit()
+
+
+func _save_frame(path: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(path)
 
 
 func _set_dust_tuning(values: PackedFloat64Array) -> void:

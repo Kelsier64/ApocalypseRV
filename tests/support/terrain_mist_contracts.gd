@@ -167,27 +167,69 @@ static func _check_mist_clock(world: Node3D, check: Callable) -> void:
 static func _check_thunder(clock: WorldClock, check: Callable) -> void:
 	var thunder := clock.thunder
 	clock.weather.set_weather(Vector3(0, 1, 0), true)
-	clock.apply_time(WeatherThunder.INTERVAL.y)
-	check.call(thunder.flash == 0.0 and not thunder.playing, "Light rain stays quiet")
+	clock.apply_time(WeatherThunder.LULL.y)
+	check.call(thunder.flash == 0.0 and not thunder.rolling() and not thunder.bolt.visible and not thunder.light.visible, "Light rain stays quiet")
 	clock.weather.set_weather(Vector3(0, 2, 0), true)
 	clock.apply_time()
 	var baseline := clock.environment.fog_light_color
 	var ambient := clock.environment.ambient_light_energy
 	var segment := clock.weather.capture()
 	clock.apply_time(0.01)
+	var bearing := 1.0
+	thunder.replay(bearing, 0.0)
 	clock.apply_time(thunder.next_strike)
 	check.call(clock.environment.fog_light_color.get_luminance() > baseline.get_luminance()
-		and clock.environment.ambient_light_energy > ambient and not thunder.playing,
+		and clock.environment.ambient_light_energy > ambient and thunder.bolt.visible and not thunder.rolling(),
 		"A heavy rain strike lights the horizon and ground before the sound arrives")
+	var shine := -thunder.light.global_basis.z
+	check.call(thunder.light.visible and thunder.light.shadow_enabled and shine.y < 0.0
+		and Vector2(shine.x, shine.z).normalized().is_equal_approx(-Vector2(sin(bearing), cos(bearing))),
+		"A close strike casts shadows away from its side of the sky")
 	clock.apply_time(WeatherThunder.FLASH_DURATION)
 	check.call(clock.environment.fog_light_color.is_equal_approx(baseline)
-		and is_equal_approx(clock.environment.ambient_light_energy, ambient) and not thunder.playing,
-		"Natural night lighting returns before the thunder roll")
+		and is_equal_approx(clock.environment.ambient_light_energy, ambient)
+		and not thunder.bolt.visible and not thunder.light.visible,
+		"Natural lighting returns after the flash")
+	thunder.replay(bearing, 1.0)
+	clock.apply_time(thunder.next_strike)
+	check.call(thunder.bolt.visible and not thunder.light.visible, "A far strike only lights the clouds")
+	clock.apply_time(WeatherThunder.FLASH_DURATION)
 	check.call(clock.weather.capture() == segment, "Thunder leaves the weather segment and RNG intact")
 	clock.weather.set_weather(Vector3.ZERO, true)
 	clock.apply_time(WeatherThunder.SOUND_DELAY.y)
-	check.call(thunder.playing and thunder.bus == &"Rain" and is_inf(thunder.next_strike),
-		"The delayed roll reaches the rain bus even if the storm has passed")
+	check.call(thunder.rolling() and is_inf(thunder.next_strike),
+		"The delayed roll arrives even if the storm has passed")
+	_check_storm_rhythm(check)
+
+## Natural strikes over a long storm, on instances outside the clock.
+static func _check_storm_rhythm(check: Callable) -> void:
+	var records: Array[Array] = []
+	var near := 0
+	var far := 0
+	var lulls := 0
+	var gaps := 0
+	var peaks_ok := true
+	for run in range(2):
+		var thunder := WeatherThunder.new()
+		thunder.initialize(42)
+		var record := []
+		for i in range(400):
+			thunder._strike_next()
+			var strike: Vector3 = thunder._travelling.pop_back()
+			record.append([strike, thunder.next_strike, thunder.light.basis])
+			var starts := thunder._strokes.map(func(stroke: Vector3) -> float: return stroke.x + stroke.y)
+			peaks_ok = peaks_ok and thunder._strokes.size() <= 3 and starts.max() <= WeatherThunder.FLASH_DURATION
+			if run > 0: continue
+			if strike.z <= WeatherThunder.NEAR: near += 1
+			elif strike.z > LightningBolt.VISIBLE_DISTANCE: far += 1
+			if thunder.next_strike >= WeatherThunder.LULL.x: lulls += 1
+			elif thunder.next_strike <= WeatherThunder.BURST_GAP.y: gaps += 1
+		records.append(record)
+		thunder.free()
+	check.call(records[0] == records[1], "The same seed repeats the same storm")
+	check.call(near > 0 and near < far, "Close strikes happen but stay rarer than far ones (%d near, %d far)" % [near, far])
+	check.call(lulls > 0 and gaps > lulls and lulls + gaps == 400, "Strikes come in bursts with lulls between (%d gaps, %d lulls)" % [gaps, lulls])
+	check.call(peaks_ok, "A flash blinks at most three times and ends within its duration")
 
 static func _check_weather_appearance(clock: WorldClock, check: Callable) -> void:
 	var look := clock.atmosphere
