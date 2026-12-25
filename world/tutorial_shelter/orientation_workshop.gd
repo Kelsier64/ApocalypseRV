@@ -271,6 +271,7 @@ func page() -> Dictionary:
 	var conditions := []
 	var wall_names := "the two damaged sections"
 	var tire_name := "the damaged tire"
+	var roof_name := RVTerminalPresenter.slot_name("roof_1").to_lower()
 	if configured:
 		wall_names = "%s and %s" % [RVTerminalPresenter.slot_name(targets.wall_a), RVTerminalPresenter.slot_name(targets.wall_b)]
 		tire_name = "the %s tire" % TireDynamics.NAMES[targets.wheel_slot].to_lower()
@@ -282,7 +283,7 @@ func page() -> Dictionary:
 		"Materials: drop small salvage into the installed scrapper intake. Carry the motor and oil barrels to the intake and deposit them as held large items. Wait until materials enter RV storage. Oil barrels supply Unrefined Fuel, and each piece of salvage yields materials based on what it is.",
 		"Gasoline: open the RV's rvctl tablet, choose Crafting, the marked workbench and Gasoline Can. Confirm production (2 Metal Parts + 5 Unrefined Fuel), wait for the physical output and pick it up.",
 		"Bodywork: with the engine off and handbrake applied, open rvctl Structure. Repair %s (2 Metal Parts each). Keep rvctl open until each job finishes." % wall_names,
-		"Roof: in rvctl Structure, select destroyed slot roof_1 and Rebuild (6 Metal Parts). Clear the construction area and keep rvctl open until completion. Repairs and reconstruction are optional for departure.",
+		"Roof: in rvctl Structure, select the destroyed %s and Rebuild (6 Metal Parts). Clear the construction area and keep rvctl open until completion. Repairs and reconstruction are optional for departure." % roof_name,
 		"Tire: with no tire selected, hold E at the wheel socket to remove %s. Select the spare from the pallet bays and hold E at the same socket to install it." % tire_name,
 		"Fuel: select a completed gasoline can and use the RV fuel port. A successful transfer returns an empty can. You can refuel before completing any repair or equipment reference.",
 		"Departure: close the maintenance cover and stow the rear ramp. Board the driver's seat, start the engine, select first gear and release the handbrake. Drive towards the exit; its vehicle sensor opens the gate. Clear the exit with the entire RV to begin the journey."]
@@ -300,7 +301,7 @@ func page() -> Dictionary:
 			_condition("recycle", "Optional: recycle the copper spool, radio and first oil barrel", [targets.scrap_a, targets.scrap_b, targets.barrel].all(func(identity): return identity in recycled_ids)),
 			_condition("manufacture", "Optional: manufacture and pick up a gasoline can", not gasoline_id.is_empty() and gasoline_id in output_ids),
 			_condition("walls", "Optional: repair %s" % wall_names, repaired_ids.size() == 2 and wall_ready(targets.wall_a) and wall_ready(targets.wall_b)),
-			_condition("roof", "Optional: rebuild roof_1 to full durability", flags.roof_rebuilt and wall_ready(str(targets.roof_slot))),
+			_condition("roof", "Optional: rebuild the %s to full durability" % roof_name, flags.roof_rebuilt and wall_ready(str(targets.roof_slot))),
 			_condition("wheel", "Optional: replace %s with the spare" % tire_name, flags.wheel_removed and flags.wheel_installed and wheel_ready()),
 			_condition("refuel", "Optional: refuel from manufactured gasoline and receive the empty can", flags.refueled and refuel_amount > 0.0 and not empty_can_id.is_empty())]
 	return {"available": true, "stage": 2, "title": "Workshop field guide / Optional references", "conditions": conditions, "steps": steps, "reference": controls}

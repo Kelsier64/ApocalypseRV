@@ -1,6 +1,10 @@
 extends PanelContainer
 ## Character-cell frames surround native, focusable Godot controls.
-var heading := ""
+var heading := "":
+	set(value):
+		if heading == value: return
+		heading = value
+		queue_redraw()
 var trailing := "":
 	set(value):
 		if trailing == value: return

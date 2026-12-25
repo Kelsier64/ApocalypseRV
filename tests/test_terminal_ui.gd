@@ -58,6 +58,8 @@ func _run() -> void:
 	tablet_ui.enter_shell()
 	tablet_ui.submit_command("help")
 	await _capture("tablet/shell", tablet_ui)
+	tablet_ui.submit_command("rvctl")
+	await _check_lists(tablet_ui, rv)
 	tablet_ui.close_requested.emit()
 	_check(not tablet_ui.visible, "Tablet closes")
 
@@ -105,6 +107,77 @@ func _run() -> void:
 				_check(expected.get(state) == fingerprints[state], "Terminal UI fingerprint differs for " + state + " (" + fingerprints[state] + ")")
 	if failures.is_empty(): print("PASS: tablet and training terminal structural fingerprints")
 	quit(0 if failures.is_empty() else 1)
+
+func _check_lists(ui: CanvasLayer, rv: Chassis) -> void:
+	var recipes := RecipeCatalog.all()
+	var last: RecipeDefinition = recipes.back()
+	var screen: Rect2 = ui._screen.get_global_rect()
+	# Reopening the page keeps the selected recipe in view.
+	ui.select_page("overview")
+	ui.select_page("crafting")
+	for frame in 3: await process_frame
+	_check(_list_shows(ui, "recipe:" + ui.selected_recipe), "Crafting opens with the selected recipe in view")
+	ui._focus_id("recipe:" + last.recipe_id)
+	for frame in 3: await process_frame
+	_check(_list_shows(ui, "recipe:" + last.recipe_id), "The recipe list scrolls to the last recipe")
+	for id in ["craft:add", "craft:cancel"]:
+		_check(screen.encloses(ui.controls[id].get_global_rect()), "Scrolling the recipe list keeps %s on screen" % id)
+	var status: Label = ui.controls["recipe:" + last.recipe_id].get_node("Status")
+	_check(status.text.begins_with("-"), "A recipe without materials lists its shortage")
+	for material: String in last.costs: rv.deposit_materials({material: last.costs[material] * 3}, true)
+	ui._refresh()
+	_check(status.text.is_empty(), "A recipe with enough materials has no shortage")
+	var station: CraftingStation = ui._station()
+	_press_enter(false)
+	_check(station.jobs.size() == 1, "Enter queues the selected recipe")
+	_press_enter(true)
+	_check(station.jobs.size() == 1, "Holding Enter queues only once")
+	var row: Control = ui.controls["recipe:" + last.recipe_id]
+	_click(row, false)
+	_check(station.jobs.size() == 1, "One click only selects a recipe")
+	_click(row, true)
+	_check(station.jobs.size() == 2, "A double-click queues the recipe")
+	station.cancel_jobs()
+
+	ui.select_page("equipment")
+	ui.select_device(station.persistent_id)
+	ui._focus_id("select:" + station.persistent_id)
+	for frame in 3: await process_frame
+	_press_enter(false)
+	_check(not station.enabled, "Enter turns the selected device off")
+	ui.controls["device:toggle"].pressed.emit()
+	_check(station.enabled, "The detail button turns the device back on")
+
+	var slot := "left_1"
+	rv.get_node("StructureSlots").panel(slot).take_damage(1.0)
+	ui.select_page("overview")
+	var index: int = ui.attention.find_custom(func(entry: Dictionary): return entry.get("slot", "") == slot)
+	_check(index >= 0, "Overview lists the damaged body part")
+	if index >= 0: ui.controls["attention:%d" % index].pressed.emit()
+	_check(ui.current_page == "structure" and ui.selected_slot == slot, "A warning opens the part it names")
+
+func _list_shows(ui: CanvasLayer, id: String) -> bool:
+	var row: Control = ui.controls[id]
+	var scroll: Control = row.get_parent().get_parent()
+	return scroll.get_global_rect().grow(1.0).encloses(row.get_global_rect())
+
+func _press_enter(echo: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_ENTER
+	event.physical_keycode = KEY_ENTER
+	event.pressed = true
+	event.echo = echo
+	root.push_input(event)
+
+func _click(control: Control, double_click: bool) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = control.get_global_rect().get_center()
+		event.global_position = event.position
+		event.pressed = pressed
+		event.double_click = double_click and pressed
+		root.push_input(event)
 
 func _check(ok: bool, message: String) -> void:
 	if ok: return

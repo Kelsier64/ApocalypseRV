@@ -3,6 +3,7 @@ class_name RVStructureConstruction
 ## One transactional construction job belongs to the vehicle, not the terminal.
 signal changed
 signal operation_committed(slot: String, operation: String)
+const MAX_SPEED := 0.5
 var job: Dictionary = {}
 var last_message := ""
 var _shape_cache: Dictionary = {}
@@ -33,7 +34,7 @@ func _service_reason(terminal: Node) -> String:
 	if user.has_method("get_player_mode") and user.get_player_mode() != user.PlayerMode.UI: return "Operator has left tablet mode"
 	if not _rv().has_usable_power(): return "Construction requires vehicle power"
 	if _rv().energy.engine_running: return "Stop the engine first"
-	if _rv().linear_velocity.length() > 0.5: return "Vehicle speed must be at or below 0.5 m/s"
+	if _rv().linear_velocity.length() > MAX_SPEED: return "Vehicle speed must be at or below %.1f m/s" % MAX_SPEED
 	return ""
 
 func rejection_reason(terminal: Node, slot: String, operation: String, type: String = "", completing: bool = false) -> String:

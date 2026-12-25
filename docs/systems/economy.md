@@ -43,7 +43,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 - **Standby power**. An operational battery socket and usable battery supply the standby draw (`power_parked_drain_per_second`) even with the RV parked and the engine off.
 - **Operation power**. The recycler and powered crafting jobs draw electricity as work progresses and pause when the next step cannot be paid.
 - **Vehicle Lights**: Headlights, brake lights, reverse lights, interior light strips, and engine compartment work lights consume electricity when on.
-- The Energy page shows actual generation and load rates. See the settlement order below.
+- The Energy page shows actual generation and load rates, the load of each consumer, and how long the battery takes to fill or empty at the current net rate. See the settlement order below.
 
 ### Battery Swap
 
@@ -114,6 +114,10 @@ See the [item catalog](item-catalog.md) for exact recipe costs and durations.
 
 - Long-press E to open the tablet fixed on the vehicle. Opening it consumes a little electricity (`power_cost_per_open`). Even without electricity, it can still be opened, with a low battery warning displayed on the screen.
 - After opening the tablet, it directly enters the `rvctl` management interface, which has five pages: Overview, Energy, Equipment, Crafting, Structure. F1–F5 switch pages, Tab and arrow keys move focus, Enter activates, and it can also be used with a mouse. Esc closes the tablet.
+- **Overview** holds the engine and light switches, lists problems by severity, and shows crafting, recycling and construction progress. A problem marked with an F key opens the page and part that handles it.
+- **Equipment** and **Crafting** pair a scrolling list with a detail panel that stays on screen. One click selects a line. Enter or a double-click runs its main action: switching the device, or adding the recipe to the queue.
+- The recipe list keeps a fixed order. Recipes that lack materials are dimmed and name the first shortage, and unauthorized recipes read `LOCKED`. The workstation selector appears only with more than one station installed.
+- **Structure** shows body panels by position, tires, and the conditions construction needs.
 - Recycling and crafting continue with the tablet closed. Closing it cancels active structure construction.
 - The tablet cannot be destroyed.
 
@@ -143,11 +147,11 @@ Cheating rules:
 
 ### Terminal UI
 
-The RV tablet, training terminal and [Survey Tablet](items.md#survey-tablet) share a theme and a component factory for labels, buttons, panels and scrolling pages. Each UI owns its state and actions. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
+The RV tablet, training terminal and [Survey Tablet](items.md#survey-tablet) share a theme and a component factory for labels, buttons, panels and scrolling pages. Each UI owns its state and actions. The tablet turns off `follow_focus` on its scroll containers and scrolls to the focused control one frame later, because a page shown for the first time has no layout yet. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
 
 ### Energy settlement
 
-- `Chassis` calls `VehicleEnergy.step` each physics step. It accounts for engine fuel, charging, standby draw, equipment `step_work`, and lights in that order.
+- `Chassis` calls `VehicleEnergy.step` each physics step. It accounts for engine fuel, charging, standby draw, equipment `step_work`, and lights in that order. `load_sources` records the rate of each consumer in that step and adds up to `load_rate`. It is display data and is not saved.
 - Devices are sorted by `persistent_id` and take turns working, so the settlement order is the same every time for the same state.
 - `Chassis.current_power` and `max_power` read from the installed `BatteryState`.
 - `Item.consume_rv_power` checks `can_operate` before calling the RV's power service. Built-in loads and some equipment operations call `Chassis.consume_power` directly.

@@ -26,6 +26,8 @@ var fuel_consumption_per_second: float = 0.3
 var power_generation_per_second: float = 1.8
 var generated_rate: float = 0.0
 var load_rate: float = 0.0
+## Charge per second by consumer during the last step: standby, exterior, cabin, service or a device's persistent_id.
+var load_sources: Dictionary[String, float] = {}
 var _consumed: float = 0.0
 
 func has_usable_power(required: float = 0.01) -> bool:
@@ -68,6 +70,7 @@ func restore_charging(data: Dictionary) -> void:
 	recharge_below = data.recharge_below
 	generated_rate = 0.0
 	load_rate = 0.0
+	load_sources.clear()
 
 func charging_status() -> String:
 	var rv: Node = _vehicle.get_ref()
@@ -97,11 +100,15 @@ func _charge(rv: Node, delta: float) -> void:
 	if rv.consume_fuel(full_fuel * generated / full_power):
 		generated_rate = add_power(generated) / delta
 
+func _record_load(source: String, before: float, delta: float) -> void:
+	if _consumed > before: load_sources[source] = (_consumed - before) / delta
+
 func step(rv: Node, drive_intensity: float, delta: float) -> bool:
 	if delta <= 0.0:
 		return engine_running
 	generated_rate = 0.0
 	_consumed = 0.0
+	load_sources.clear()
 	if not rv.has_working_engine():
 		engine_running = false
 	if engine_running:
@@ -117,18 +124,26 @@ func step(rv: Node, drive_intensity: float, delta: float) -> bool:
 	if not consume_power(standby) and battery and battery.condition > 0.0:
 		_consumed += battery.charge
 		battery.charge = 0.0
+	_record_load("standby", 0.0, delta)
 	for device in equipment:
 		if is_instance_valid(device) and device.can_operate() and device.has_method("step_work"):
+			var id: String = device.persistent_id
+			var before := _consumed
 			device.step_work(delta)
+			_record_load(id, before, delta)
 	var lights: float = (0.12 if rv.headlights_requested else 0.0) + (0.04 if rv.handbrake or rv.brake_input > 0.0 else 0.0) + (0.04 if rv.gear < 0 else 0.0)
+	var before_lights := _consumed
 	rv.lamps_powered = has_usable_power(0.000001) and consume_power(lights * delta)
+	_record_load("exterior", before_lights, delta)
 	var strips := 0
 	for device in equipment:
 		if not device.can_operate(): continue
 		if device is CabinLightStrip: strips += 1
 	var available := {"cabin": strips > 0, "service": rv.engine_bay.hatch_open}
 	var draws := {"cabin": rv.cabin_light_draw * strips, "service": rv.service_light_draw}
-	for kind in ["cabin", "service"]:
+	for kind: String in ["cabin", "service"]:
+		var before := _consumed
 		rv.interior_powered[kind] = rv.interior_requested[kind] and available[kind] and has_usable_power(0.000001) and consume_power(draws[kind] * delta)
+		_record_load(kind, before, delta)
 	load_rate = _consumed / delta
 	return engine_running

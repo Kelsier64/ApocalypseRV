@@ -112,7 +112,7 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 	terminal.interact_hold(player)
 	check.call(ui.visible and terminal.current_user == player and ui._owns_session(), "Production terminal opens a valid player session")
 	for material in ItemNames.MATERIALS:
-		check.call(ui._texts["materials"].text.contains(material), "Crafting tablet lists " + material)
+		check.call(ui._texts["material:" + material].text.begins_with(material), "Crafting tablet lists " + material)
 	if ui.visible and ui._owns_session():
 		var chord := InputEventKey.new()
 		chord.keycode = KEY_D
@@ -129,7 +129,7 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 		ui.submit_command("rvctl")
 		check.call(ui.mode == ui.Mode.TUI, "rvctl returns to vehicle controls")
 		ui._refresh()
-		check.call(ui._texts["overview:status"].text.count("UNLIMITED") == 3 and ui._texts["materials"].text.contains("UNLIMITED"), "TUI displays all unlimited flags including materials")
+		check.call(ui._texts["overview:status"].text.count("UNLIMITED") == 3 and ItemNames.MATERIALS.all(func(material: String): return ui._texts["material:" + material].text.contains("UNLIMITED")), "TUI displays all unlimited flags including materials")
 		check.call(ui._texts["overview:status"].text.contains("%.1f / %.1f" % [rv.current_fuel, rv.max_fuel]) and ui._texts["overview:status"].text.contains("%.1f / %.1f" % [rv.current_power, rv.max_power]), "Unlimited UI retains finite fuel and power amounts")
 		terminal._close_ui()
 		terminal.interact_hold(player)

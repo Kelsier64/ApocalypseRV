@@ -7,6 +7,11 @@ const PAGES := ["overview", "energy", "equipment", "crafting", "structure"]
 const PAGE_NAMES := ["Overview", "Energy", "Equipment", "Crafting", "Structure"]
 const COMPONENTS = preload("res://equipment/terminal_components.gd")
 const BUTTON_HOVER := Color("26333c")
+const HINTS := "Arrows Move   Tab Next   Enter Select   Esc Close"
+const LEVEL_COLORS: Array[Color] = [RVTerminalTheme.DIM, RVTerminalTheme.DIM, RVTerminalTheme.WARN, RVTerminalTheme.FAULT]
+const WARNING_PAGES := {"fuel": "energy", "battery": "energy", "tire": "structure"}
+const LOW_HEALTH := 0.7
+const OVERVIEW_CONTROLS := ["engine", "headlights", "cabin", "service"]
 const HISTORY_LIMIT := 100
 const OUTPUT_LIMIT := 500
 
@@ -16,6 +21,7 @@ var connected_rv: Node3D
 var controls: Dictionary = {}
 var slot_controls: Dictionary = {}
 var device_selectors: Dictionary = {}
+var attention: Array[Dictionary] = []
 var selected_recipe := "gasoline"
 var selected_slot := "front"
 var selected_device := ""
@@ -24,6 +30,8 @@ var command_history := PackedStringArray()
 var commands := RVTerminalCommands.new()
 var _pages: Dictionary = {}
 var _texts: Dictionary = {}
+var _row_boxes: Dictionary = {}
+var _frames: Dictionary = {}
 var _grids: Array[GridContainer] = []
 var _nav: Dictionary = {}
 var _devices: Array = []
@@ -39,6 +47,8 @@ var _message := ""
 var _last_construction_message := ""
 var _presentation_revision := 0
 var _device_list: VBoxContainer
+var _attention_list: VBoxContainer
+var _clicked_row := ""
 var _construction_row: HBoxContainer
 @onready var _screen: Control = $Screen
 @onready var _power_warning: Label = $Screen/Margin/Console/PowerWarning
@@ -71,30 +81,109 @@ func _button(parent: Node, id: String, text: String, action: Callable) -> Button
 	controls[id] = button
 	return button
 
-func _toggle(parent: Node, id: String, text: String, action: Callable) -> CheckButton:
+func _setting(parent: Node, text: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	parent.add_child(row)
 	_label(row, "", text)
+	return row
+
+func _toggle(parent: Node, id: String, text: String, action: Callable) -> void:
 	var button := CheckButton.new()
 	button.custom_minimum_size = Vector2(115, 40)
 	button.toggled.connect(action)
-	row.add_child(button)
+	_setting(parent, text).add_child(button)
 	controls[id] = button
 	COMPONENTS.wire_button_focus(button, BUTTON_HOVER)
-	return button
 
-func _number(parent: Node, id: String, text: String, maximum: float, step: float, action: Callable) -> void:
-	var row := HBoxContainer.new()
-	parent.add_child(row)
-	_label(row, "", text)
+func _number(parent: Node, id: String, text: String, maximum: float, step: float, action: Callable, suffix: String = "") -> void:
+	var row := _setting(parent, text)
 	var field := SpinBox.new()
-	field.custom_minimum_size = Vector2(145, 40)
+	field.custom_minimum_size = Vector2(90, 40)
 	field.max_value = maximum
 	field.step = step
+	field.suffix = suffix
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	field.value_changed.connect(action)
 	field.get_line_edit().context_menu_enabled = false
-	row.add_child(field)
+	# The < and > buttons replace the native arrows.
+	var empty := PlaceholderTexture2D.new()
+	empty.size = Vector2.ZERO
+	for icon in ["up", "up_hover", "up_pressed", "up_disabled", "down", "down_hover", "down_pressed", "down_disabled", "updown"]:
+		field.add_theme_icon_override(icon, empty)
+	field.add_theme_constant_override("buttons_width", 0)
+	field.add_theme_constant_override("field_and_buttons_separation", 0)
+	for direction: int in [-1, 1]:
+		var button := COMPONENTS.button(row, "", func(): field.value += direction * field.step, BUTTON_HOVER)
+		button.text = "<" if direction < 0 else ">"
+		button.focus_mode = Control.FOCUS_NONE
+		if direction < 0: row.add_child(field)
 	controls[id] = field
+
+## Fixed name and value lines. _set_rows fills them.
+func _rows(parent: Node, id: String) -> void:
+	_row_boxes[id] = COMPONENTS.column(parent, 2)
+
+## Each line is [name, value, optional color].
+func _set_rows(id: String, lines: Array) -> void:
+	var box: VBoxContainer = _row_boxes[id]
+	while box.get_child_count() < lines.size():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		box.add_child(row)
+		var title := COMPONENTS.label(row, "")
+		title.autowrap_mode = TextServer.AUTOWRAP_OFF
+		title.size_flags_horizontal = Control.SIZE_FILL
+		COMPONENTS.label(row, "").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for index in box.get_child_count():
+		var row: HBoxContainer = box.get_child(index)
+		row.visible = index < lines.size()
+		if not row.visible: continue
+		var line: Array = lines[index]
+		for side in 2:
+			var label: Label = row.get_child(side)
+			label.text = line[side]
+			_tint_label(label, line[2] if line.size() > 2 else RVTerminalTheme.INK)
+
+func _tint_label(label: Label, color: Color) -> void:
+	if label.get_theme_color("font_color") != color: label.add_theme_color_override("font_color", color)
+
+## A panel that fills the height of its column, so only its own list scrolls.
+func _filled_panel(parent: Node, id: String, heading: String, ratio: float = 1.0) -> VBoxContainer:
+	var column := COMPONENTS.panel(parent, heading)
+	var frame: PanelContainer = column.get_parent()
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.size_flags_stretch_ratio = ratio
+	_frames[id] = frame
+	return column
+
+func _scroll(parent: Node, spacing: int = 0) -> VBoxContainer:
+	var scroll := COMPONENTS.scroll_page(parent)
+	# _reveal scrolls after layout. The built-in behavior uses stale positions on a page's first frame.
+	scroll.follow_focus = false
+	return COMPONENTS.column(scroll, spacing)
+
+func _list_row(parent: Node, id: String, text: String, action: Callable) -> Button:
+	var row := COMPONENTS.row(parent, text, action, BUTTON_HOVER)
+	controls[id] = row
+	row.focus_entered.connect(action)
+	row.gui_input.connect(_row_input.bind(id))
+	return row
+
+func _row_input(event: InputEvent, id: String) -> void:
+	if not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT: return
+	if event.double_click and _clicked_row == id:
+		_clicked_row = ""
+		_activate(id)
+	else: _clicked_row = id
+
+## Enter or a double-click runs a list line's main action. One click only selects it.
+func _activate(id: String) -> void:
+	if id.begins_with("recipe:"):
+		select_recipe(id.trim_prefix("recipe:"))
+		_craft()
+	elif id.begins_with("select:"):
+		select_device(id.trim_prefix("select:"))
+		_toggle_device()
 
 func _grid(parent: Node) -> GridContainer:
 	var grid := GridContainer.new()
@@ -107,134 +196,190 @@ func _grid(parent: Node) -> GridContainer:
 	return grid
 
 func _page(id: String) -> VBoxContainer:
-	var scroll := COMPONENTS.scroll_page(_tui)
-	_pages[id] = scroll
-	return COMPONENTS.column(scroll)
+	var body := _scroll(_tui, COMPONENTS.PAGE_SPACING)
+	_pages[id] = body.get_parent()
+	return body
+
+## A page that never scrolls as a whole.
+func _fixed_page(id: String) -> VBoxContainer:
+	var body := COMPONENTS.column(_tui)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pages[id] = body
+	return body
+
+func _split(parent: Node) -> HBoxContainer:
+	var columns := HBoxContainer.new()
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("separation", 16)
+	parent.add_child(columns)
+	return columns
 
 func _build_tui() -> void:
 	var header := HBoxContainer.new()
 	_tui.add_child(header)
 	_label(header, "", "rvctl / VEHICLE CONTROL", RVTerminalTheme.CYAN)
-	_label(header, "telemetry", "", RVTerminalTheme.DIM)
-	var navigation := HFlowContainer.new()
+	_label(header, "telemetry", "", RVTerminalTheme.DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var navigation := HBoxContainer.new()
+	navigation.add_theme_constant_override("separation", 8)
 	_tui.add_child(navigation)
 	for index in PAGES.size():
 		var id: String = PAGES[index]
-		var button := _button(navigation, "page:" + id, "F%d %s" % [index + 1, PAGE_NAMES[index]], func(): select_page(id))
+		var button := _button(navigation, "page:" + id, "", func(): select_page(id))
+		button.text = "F%d %s" % [index + 1, PAGE_NAMES[index]]
+		button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_nav[id] = button
 	_build_overview(_page("overview"))
 	_build_energy(_page("energy"))
-	_build_equipment(_page("equipment"))
-	_build_crafting(_page("crafting"))
+	_build_equipment(_fixed_page("equipment"))
+	_build_crafting(_fixed_page("crafting"))
 	_build_structure(_page("structure"))
 	_construction_row = HBoxContainer.new()
 	_tui.add_child(_construction_row)
 	_label(_construction_row, "construction")
 	_button(_construction_row, "structure:cancel", "Cancel construction", _cancel_construction)
-	_label(_tui, "message", "", RVTerminalTheme.AMBER)
+	var footer := HBoxContainer.new()
+	_tui.add_child(footer)
+	_label(footer, "message", "", RVTerminalTheme.AMBER)
+	var hints := _label(footer, "", HINTS, RVTerminalTheme.DIM)
+	hints.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hints.size_flags_horizontal = Control.SIZE_SHRINK_END
 
 func _build_overview(body: Node) -> void:
-	_label(COMPONENTS.panel(body, "Vehicle status"), "overview:status")
 	var grid := _grid(body)
-	var actions := COMPONENTS.panel(grid, "Quick controls")
-	_button(actions, "engine", "Start engine", _toggle_engine)
+	var vehicle := COMPONENTS.panel(grid, "Vehicle", 0)
+	_label(vehicle, "overview:status")
+	var structure := HBoxContainer.new()
+	structure.add_theme_constant_override("separation", 24)
+	vehicle.add_child(structure)
+	var ready := _label(structure, "overview:structure")
+	ready.autowrap_mode = TextServer.AUTOWRAP_OFF
+	ready.size_flags_horizontal = Control.SIZE_FILL
+	_label(structure, "overview:destroyed")
+	var warnings := COMPONENTS.panel(grid, "Attention", 0)
+	_label(warnings, "warnings", "No faults", RVTerminalTheme.DIM)
+	_attention_list = COMPONENTS.column(warnings, 0)
+	var actions := COMPONENTS.panel(grid, "Controls", 0)
+	var engine := _button(_setting(actions, "Engine"), "engine", "", _toggle_engine)
+	engine.size_flags_horizontal = Control.SIZE_SHRINK_END
+	engine.custom_minimum_size.x = 115
 	_label(actions, "engine:reason", "", RVTerminalTheme.DIM)
 	_toggle(actions, "headlights", "Headlights", func(value: bool): _set_light("headlights", value))
-	_label(actions, "headlights:state", "", RVTerminalTheme.DIM)
-	var attention := COMPONENTS.panel(grid, "Attention")
-	_label(attention, "warnings")
-	_button(attention, "inspect:equipment", "Inspect equipment", func(): select_page("equipment"))
-	_button(attention, "inspect:structure", "Inspect damaged parts", _inspect_structure)
-	_label(COMPONENTS.panel(body, "Body condition"), "overview:structure")
+	_toggle(actions, "cabin", "Cabin lights", func(value: bool): _set_light("cabin", value))
+	_toggle(actions, "service", "Engine bay lamp", func(value: bool): _set_light("service", value))
+	_label(actions, "lights:state", "", RVTerminalTheme.DIM)
+	_rows(COMPONENTS.panel(grid, "In progress"), "work")
 
 func _build_energy(body: Node) -> void:
 	var grid := _grid(body)
-	_label(COMPONENTS.panel(grid, "Power & fuel"), "energy:flow")
-	var settings := COMPONENTS.panel(grid, "Automatic charging")
+	var left := COMPONENTS.column(grid)
+	var right := COMPONENTS.column(grid)
+	var battery := COMPONENTS.panel(left, "Battery")
+	_label(battery, "energy:battery")
+	_rows(battery, "energy:rates")
+	var fuel := COMPONENTS.panel(left, "Fuel", 2)
+	_label(fuel, "energy:fuel")
+	_label(fuel, "energy:reserve", "", RVTerminalTheme.DIM)
+	var settings := COMPONENTS.panel(right, "Charging", 0)
 	_toggle(settings, "charging_enabled", "RV charging", func(value: bool):
 		if _can_write():
 			get_node("/root/Sfx").ui(&"tick")
 			connected_rv.energy.charging_enabled = value
 			if not value: connected_rv.energy.charging = false
 			_refresh())
-	_number(settings, "charging_threshold", "Start below (%)", 100, 5, func(value: float):
-		if _can_write(): connected_rv.energy.recharge_below = value / 100.0)
+	_number(settings, "charging_threshold", "Start below", 100, 5, func(value: float):
+		if _can_write(): connected_rv.energy.recharge_below = value / 100.0, "%")
 	_number(settings, "charging_reserve", "Fuel reserve", 100, 1, func(value: float):
 		if _can_write(): connected_rv.energy.fuel_reserve = value)
-	_label(settings, "charging:state")
+	_label(settings, "charging:state", "", RVTerminalTheme.DIM)
+	_rows(COMPONENTS.panel(right, "Load by source"), "energy:load")
 
 func _build_equipment(body: Node) -> void:
-	var lights := COMPONENTS.panel(body, "Interior lighting")
-	_toggle(lights, "cabin", "Cabin light master", func(value: bool): _set_light("cabin", value))
-	_toggle(lights, "service", "Engine bay service lamp", func(value: bool): _set_light("service", value))
-	_label(lights, "interior:state", "", RVTerminalTheme.DIM)
-	var grid := _grid(body)
-	_device_list = COMPONENTS.panel(grid, "Installed equipment")
-	var detail := COMPONENTS.panel(grid, "Selected equipment")
-	_label(detail, "device:detail")
-	_label(COMPONENTS.panel(body, "Tires"), "tires")
+	var columns := _split(body)
+	_device_list = _scroll(_filled_panel(columns, "devices", "Installed", 1.05))
+	var detail := _filled_panel(columns, "device", "Selected equipment")
+	_rows(_scroll(detail), "device:detail")
+	_button(detail, "device:toggle", "Turn on", _toggle_device)
 
 func _build_crafting(body: Node) -> void:
-	_label(COMPONENTS.panel(body, "Materials"), "materials")
-	var grid := _grid(body)
-	var recipes := COMPONENTS.panel(grid, "Recipes")
+	var materials := GridContainer.new()
+	materials.columns = ItemNames.MATERIALS.size()
+	body.add_child(materials)
+	for material: String in ItemNames.MATERIALS: _label(materials, "material:" + material)
+	var columns := _split(body)
+	var recipes := _scroll(_filled_panel(columns, "recipes", "Recipes", 1.05))
 	for recipe in RecipeCatalog.all():
 		var id: String = recipe.recipe_id
-		var button := _button(recipes, "recipe:" + id, RVTerminalPresenter.recipe_name(recipe), func(): select_recipe(id))
-		button.focus_entered.connect(func(): select_recipe(id))
-	var detail := COMPONENTS.panel(grid, "Recipe & workstation")
+		_list_row(recipes, "recipe:" + id, RVTerminalPresenter.recipe_name(recipe), func(): select_recipe(id))
+	_frames.recipes.trailing = "%d items" % RecipeCatalog.all().size()
+	var side := COMPONENTS.column(columns, 4)
+	var detail := _filled_panel(side, "recipe", "Recipe", 1.25)
 	var selector := OptionButton.new()
 	selector.custom_minimum_size.y = 40
+	selector.clip_text = true
 	detail.add_child(selector)
 	controls["craft:station"] = selector
 	selector.item_selected.connect(func(index: int):
 		_station_id = str(selector.get_item_metadata(index))
 		_refresh())
 	_wire_popup(selector)
-	_label(detail, "recipe:detail")
-	_label(detail, "craft:reason", "", RVTerminalTheme.DIM)
-	_button(detail, "craft:add", "Add to queue", _craft)
-	_label(detail, "queue")
-	_button(detail, "craft:cancel", "Cancel queue / refund materials", _cancel_crafting)
+	_rows(_scroll(detail), "recipe:detail")
+	var action := HBoxContainer.new()
+	detail.add_child(action)
+	_button(action, "craft:add", "Add to queue", _craft).size_flags_horizontal = Control.SIZE_FILL
+	_label(action, "craft:reason", "", RVTerminalTheme.DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var queue := _filled_panel(side, "queue", "Queue", 1.15)
+	_rows(_scroll(queue), "queue")
+	_button(queue, "craft:cancel", "Cancel queue / refund", _cancel_crafting)
 
 func _build_structure(body: Node) -> void:
-	_label(body, "structure:conditions", "", RVTerminalTheme.DIM)
 	var grid := _grid(body)
-	var diagram := COMPONENTS.panel(grid, "Body slots / front at top")
-	_centered_slot_button(diagram, "front")
+	var left := COMPONENTS.column(grid)
+	var right := COMPONENTS.column(grid)
 	var cells := GridContainer.new()
-	cells.columns = 3
+	cells.columns = 4
 	cells.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	diagram.add_child(cells)
+	COMPONENTS.panel(left, "Body").add_child(cells)
+	for title in ["", "LEFT", "ROOF", "RIGHT"]: _cell_label(cells, title)
+	_slot_row(cells, "Front wall", ["", "front", ""])
 	for index in 3:
-		for side in ["left", "roof", "right"]:
-			_slot_button(cells, "%s_%d" % [side, index])
-	_centered_slot_button(diagram, "rear")
-	_label(diagram, "", "LEFT          ROOF          RIGHT\nHP = durability   X = destroyed", RVTerminalTheme.DIM)
-	var detail := COMPONENTS.panel(grid, "Selected part")
-	_label(detail, "structure:detail")
+		_slot_row(cells, ["Front", "Middle", "Rear"][index], ["left_%d" % index, "roof_%d" % index, "right_%d" % index])
+	_slot_row(cells, "Rear doors", ["", "rear", ""])
+	var tires := HBoxContainer.new()
+	tires.add_theme_constant_override("separation", 16)
+	COMPONENTS.panel(left, "Tires").add_child(tires)
+	_rows(tires, "tires:left")
+	_rows(tires, "tires:right")
+	var detail := _filled_panel(right, "slot", "Selected part")
+	_frames.slot.size_flags_vertical = Control.SIZE_FILL
+	_rows(detail, "structure:detail")
 	var selector := OptionButton.new()
 	selector.custom_minimum_size.y = 40
-	detail.add_child(selector)
+	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_setting(detail, "Change type").add_child(selector)
 	controls["structure:type"] = selector
 	selector.item_selected.connect(func(_index: int): _refresh())
 	_wire_popup(selector)
 	for operation in ["repair", "rebuild", "convert"]:
 		_button(detail, "structure:" + operation, operation.capitalize(), func(): _begin_structure(operation))
 		_label(detail, "structure:reason:" + operation, "", RVTerminalTheme.DIM)
+	_rows(COMPONENTS.panel(right, "Work conditions"), "structure:conditions")
+
+func _cell_label(parent: Node, text: String) -> void:
+	_label(parent, "", text, RVTerminalTheme.DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+func _slot_row(parent: Node, title: String, ids: Array) -> void:
+	_cell_label(parent, title)
+	for id: String in ids:
+		if id.is_empty(): _cell_label(parent, "")
+		else: _slot_button(parent, id)
 
 func _slot_button(parent: Node, id: String) -> void:
-	var button := _button(parent, "slot:" + id, id, func(): select_slot(id))
+	var button := _button(parent, "slot:" + id, "", func(): select_slot(id))
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.custom_minimum_size.y = 36
+	button.set_meta(&"compact", true)
 	button.focus_entered.connect(func(): select_slot(id, false))
 	slot_controls[id] = button
-
-func _centered_slot_button(parent: Node, id: String) -> void:
-	var center := CenterContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parent.add_child(center)
-	_slot_button(center, id)
-	slot_controls[id].custom_minimum_size.x = 180
 
 func _wire_popup(selector: OptionButton) -> void:
 	COMPONENTS.wire_button_focus(selector, BUTTON_HOVER)
@@ -281,15 +426,16 @@ func select_page(id: String, focus: bool = true) -> void:
 	if visible and current_page != id and _owns_session(): get_node("/root/Sfx").ui(&"page")
 	_presentation_revision += 1
 	dismiss_popups()
+	if current_page != id: _message = ""
 	current_page = id
 	for page in _pages:
 		_pages[page].visible = page == id
-		var index: int = PAGES.find(page)
-		_nav[page].text = "[ F%d %s%s ]" % [index + 1, PAGE_NAMES[index], " *" if page == id else ""]
+		if page == id: COMPONENTS.tint(_nav[page], RVTerminalTheme.BACKGROUND, RVTerminalTheme.CYAN)
+		else: COMPONENTS.tint(_nav[page], RVTerminalTheme.INK)
 	_refresh()
 	if focus and mode == Mode.TUI:
 		var target: String = {"overview": "engine", "energy": "charging_enabled",
-			"equipment": "cabin", "crafting": "recipe:" + selected_recipe, "structure": "slot:" + selected_slot}[id]
+			"equipment": "select:" + selected_device, "crafting": "recipe:" + selected_recipe, "structure": "slot:" + selected_slot}[id]
 		if not _focus_id(target): _focus_first(_focus_order())
 	if id in ["overview", "energy", "equipment"] and _owns_session():
 		_report_section.call_deferred(id, _presentation_revision, get_parent().current_user)
@@ -351,7 +497,12 @@ func _input(event: InputEvent) -> void:
 	# OptionButton menus own their arrows, Tab and activation keys. Their
 	# separate viewport forwards only the global shortcuts handled above.
 	if _popup_open(): return
-	if event.keycode == KEY_TAB:
+	if event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		var id := _focused_id()
+		if id.begins_with("recipe:") or id.begins_with("select:"):
+			if not event.echo: _activate(id)
+			_handle_event()
+	elif event.keycode == KEY_TAB:
 		_move_focus_order(-1 if event.shift_pressed else 1)
 		_handle_event()
 	elif event.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]:
@@ -380,7 +531,7 @@ func _popup_open() -> bool:
 func _focus_control(id: String) -> Control:
 	var control: Control = controls.get(id)
 	if not is_instance_valid(control) or not control.is_visible_in_tree(): return null
-	if control is BaseButton and control.disabled: return null
+	if control is BaseButton and (control.disabled or control.focus_mode == Control.FOCUS_NONE): return null
 	return control.get_line_edit() if control is SpinBox else control
 
 func _focused_id() -> String:
@@ -394,11 +545,16 @@ func _focus_id(id: String) -> bool:
 	var control := _focus_control(id)
 	if not control: return false
 	control.grab_focus()
-	# Scroll on the next layout pass, including when a newly selected recipe
-	# changes the height of its details or the viewport is narrow.
-	var scroll: ScrollContainer = _pages[current_page]
-	if scroll.is_ancestor_of(control): scroll.ensure_control_visible.call_deferred(control)
+	_reveal(control)
 	return true
+
+func _reveal(control: Control) -> void:
+	# A page or detail that changed this frame has no final layout yet.
+	await get_tree().process_frame
+	if not is_instance_valid(control) or not control.is_visible_in_tree(): return
+	var parent := control.get_parent()
+	while parent != null and not parent is ScrollContainer: parent = parent.get_parent()
+	if parent != null: (parent as ScrollContainer).ensure_control_visible(control)
 
 func _focus_first(ids: Array) -> bool:
 	for id in ids:
@@ -410,11 +566,14 @@ func _recipe_ids() -> Array:
 	for recipe in RecipeCatalog.all(): ids.append("recipe:" + recipe.recipe_id)
 	return ids
 
-func _device_column(toggles: bool) -> Array:
-	var ids: Array = ["cabin", "service"]
-	for id in _device_ids:
-		var key := ("device:" if toggles else "select:") + id
-		if controls.has(key): ids.append(key)
+func _device_rows() -> Array:
+	var ids: Array = []
+	for id in _device_ids: ids.append("select:" + id)
+	return ids
+
+func _attention_rows() -> Array:
+	var ids: Array = []
+	for index in _attention_list.get_child_count(): ids.append("attention:%d" % index)
 	return ids
 
 func _structure_actions() -> Array:
@@ -425,13 +584,9 @@ func _focus_order() -> Array:
 	# disabled/hidden actions. Arrows additionally preserve logical columns.
 	var ids: Array = []
 	match current_page:
-		"overview": ids = ["engine", "headlights", "inspect:equipment", "inspect:structure"]
+		"overview": ids = OVERVIEW_CONTROLS + _attention_rows()
 		"energy": ids = ["charging_enabled", "charging_threshold", "charging_reserve"]
-		"equipment":
-			ids = ["cabin", "service"]
-			for id in _device_ids:
-				ids.append("select:" + id)
-				if controls.has("device:" + id): ids.append("device:" + id)
+		"equipment": ids = _device_rows() + ["device:toggle"]
 		"crafting": ids = _recipe_ids() + ["craft:station", "craft:add", "craft:cancel"]
 		"structure":
 			for id in slot_controls: ids.append("slot:" + id)
@@ -483,11 +638,10 @@ func _move_focus(key: Key) -> void:
 		return
 	match current_page:
 		"overview":
-			if vertical: _move_in_list(_focus_order(), id, direction)
-			else:
-				var pairs := {"engine": "inspect:equipment", "headlights": "inspect:structure", "inspect:equipment": "engine", "inspect:structure": "headlights"}
-				if (direction > 0 and id in ["engine", "headlights"]) or (direction < 0 and id.begins_with("inspect:")):
-					_focus_id(pairs[id])
+			var in_controls := id in OVERVIEW_CONTROLS
+			if vertical: _move_in_list(OVERVIEW_CONTROLS + ["structure:cancel"] if in_controls else _attention_rows(), id, direction)
+			elif in_controls and direction > 0: _focus_first(_attention_rows())
+			elif not in_controls and direction < 0: _focus_first(OVERVIEW_CONTROLS)
 		"energy":
 			if vertical: _move_in_list(_focus_order(), id, direction)
 			elif controls.get(id) is SpinBox:
@@ -495,12 +649,11 @@ func _move_focus(key: Key) -> void:
 				field.apply()
 				field.value += direction * field.step
 		"equipment":
-			if vertical:
-				var column := _device_column(id.begins_with("device:"))
-				column.append("structure:cancel")
-				_move_in_list(column, id, direction)
-			elif direction > 0 and id.begins_with("select:"): _focus_id(id.replace("select:", "device:"))
-			elif direction < 0 and id.begins_with("device:"): _focus_id(id.replace("device:", "select:"))
+			if id.begins_with("select:"):
+				if vertical: _move_in_list(_device_rows(), id, direction)
+				elif direction > 0: _focus_first(["device:toggle", "structure:cancel"])
+			elif vertical: _move_in_list(["device:toggle", "structure:cancel"], id, direction)
+			elif direction < 0: _focus_id("select:" + selected_device)
 		"crafting":
 			var actions: Array = ["craft:station", "craft:add", "craft:cancel", "structure:cancel"]
 			if id.begins_with("recipe:"):
@@ -618,38 +771,12 @@ func _refresh() -> void:
 	var focused_id := _focused_id()
 	_refreshing = true
 	var rv := connected_rv
-	var energy: VehicleEnergy = rv.energy
-	var engine: EngineState = rv.get_engine()
-	var engine_info := "No engine installed"
-	if engine:
-		engine_info = "%s / HP %.0f / %.0f" % [engine.definition().display_name, engine.health, engine.definition().max_health]
-	_text("telemetry", "FUEL %.1f   BATTERY %.1f" % [rv.current_fuel, rv.current_power])
-	_text("overview:status", "ENGINE  %s   %s\nFUEL    %s %5.1f / %.1f%s\nPOWER   %s %5.1f / %.1f%s\nSPEED   %.1f m/s   |   MATERIALS %d / %d%s" % [
-		"RUNNING" if energy.engine_running else "STOPPED", engine_info, _bar(rv.current_fuel, rv.max_fuel), rv.current_fuel, rv.max_fuel, _unlimited(rv.unlimited_fuel),
-		_bar(rv.current_power, rv.max_power), rv.current_power, rv.max_power, _unlimited(rv.unlimited_power), rv.linear_velocity.length(), rv.storage.used(), rv.storage.capacity, _unlimited(rv.unlimited_materials)])
-	controls.engine.text = "[ Stop engine ]" if energy.engine_running else "[ Start engine ]"
-	var engine_reason: String = "" if energy.engine_running else rv.engine_start_reason()
-	controls.engine.disabled = not engine_reason.is_empty()
-	_text("engine:reason", engine_reason)
-	_pressed("headlights", rv.headlights_requested)
-	_text("headlights:state", "Off" if not rv.headlights_requested else ("Powered" if rv.lamps_powered else "Waiting for power"))
-	var warnings := PackedStringArray()
-	for row in RVTerminalPresenter.warnings(rv):
-		if row.level > 0 and row.id != "headlight": warnings.append("%s: %s" % [row.label, row.message])
-	if rv.storage.used() > rv.storage.capacity: warnings.append("Storage full: spend materials before recycling")
-	_text("warnings", "\n".join(warnings))
+	_text("telemetry", "FUEL %.0f   BATTERY %.0f   STORAGE %d/%d" % [rv.current_fuel, rv.current_power, rv.storage.used(), rv.storage.capacity])
 	_refresh_structure()
-	_text("energy:flow", "BATTERY %s\n%.1f / %.1f charge%s\n\nGENERATION +%.2f /s\nLOAD       -%.2f /s\nNET        %+.2f /s\n\nFUEL %.1f / %.1f%s\nStandby load: 0.15 /s" % [
-		_bar(rv.current_power, rv.max_power), rv.current_power, rv.max_power, _unlimited(rv.unlimited_power), energy.generated_rate, energy.load_rate,
-		energy.generated_rate - energy.load_rate, rv.current_fuel, rv.max_fuel, _unlimited(rv.unlimited_fuel)])
-	_pressed("charging_enabled", energy.charging_enabled)
-	_number_value("charging_threshold", energy.recharge_below * 100.0, 100)
-	_number_value("charging_reserve", energy.fuel_reserve, rv.max_fuel)
-	_text("charging:state", energy.charging_status())
-	for kind in ["cabin", "service"]: _pressed(kind, rv.interior_requested[kind])
-	_text("interior:state", "Cabin: %s   |   Service: %s" % [_light_state("cabin"), _light_state("service")])
 	_refresh_devices()
 	_refresh_crafting()
+	_refresh_energy()
+	_refresh_overview()
 	_text("message", _message)
 	_refreshing = false
 	# A completed job or equipment removal can hide/disable the focused
@@ -658,9 +785,194 @@ func _refresh() -> void:
 		var order := _focus_order()
 		var index := order.find(focused_id)
 		if index >= 0: _focus_first(order.slice(index + 1) + _reversed(order.slice(0, index)))
+		elif focused_id.begins_with("attention:"): _focus_first(order)
+
+func _refresh_overview() -> void:
+	var rv := connected_rv
+	var energy: VehicleEnergy = rv.energy
+	var engine: EngineState = rv.get_engine()
+	var engine_name := "No engine installed"
+	var engine_health := "--"
+	if engine:
+		engine_name = engine.definition().display_name
+		engine_health = "%s %5.0f / %.0f" % [_bar(engine.health, engine.definition().max_health, 10), engine.health, engine.definition().max_health]
+	_text("overview:status", "ENGINE   %s   %s\nHEALTH   %s\nFUEL     %s %5.1f / %.1f%s\nBATTERY  %s %5.1f / %.1f%s\nSTORAGE  %s %5d / %d%s" % [
+		"RUNNING" if energy.engine_running else "STOPPED", engine_name, engine_health,
+		_bar(rv.current_fuel, rv.max_fuel, 10), rv.current_fuel, rv.max_fuel, _unlimited(rv.unlimited_fuel),
+		_bar(rv.current_power, rv.max_power, 10), rv.current_power, rv.max_power, _unlimited(rv.unlimited_power),
+		_bar(rv.storage.used(), rv.storage.capacity, 10), rv.storage.used(), rv.storage.capacity, _unlimited(rv.unlimited_materials)])
+	controls.engine.text = "[ Stop ]" if energy.engine_running else "[ Start ]"
+	var engine_reason: String = "" if energy.engine_running else rv.engine_start_reason()
+	controls.engine.disabled = not engine_reason.is_empty()
+	_optional_text("engine:reason", engine_reason)
+	_pressed("headlights", rv.headlights_requested)
+	for kind in ["cabin", "service"]: _pressed(kind, rv.interior_requested[kind])
+	var waiting := PackedStringArray()
+	if rv.headlights_requested and not rv.lamps_powered: waiting.append("Headlights: Waiting for power")
+	for kind: String in ["cabin", "service"]:
+		if rv.interior_requested[kind] and not rv.interior_powered[kind]:
+			waiting.append("%s: %s" % ["Cabin lights" if kind == "cabin" else "Engine bay lamp", _light_state(kind)])
+	_optional_text("lights:state", "\n".join(waiting))
+	_refresh_attention()
+	_refresh_work()
+
+## Problems first by severity. A row with a page opens the place that handles it.
+func _attention_entries() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for row in RVTerminalPresenter.warnings(connected_rv):
+		if row.level <= 0 or row.id == "headlight": continue
+		var message: String = row.message
+		var separator := " | " if " | " in message else ": "
+		entries.append({"level": row.level, "text": message.get_slice(separator, 0),
+			"detail": message.substr(message.find(separator) + separator.length()) if separator in message else "",
+			"page": WARNING_PAGES.get(row.id, "")})
+	if connected_rv.storage.used() > connected_rv.storage.capacity:
+		entries.append({"level": 2, "text": "Storage full", "detail": "Spend materials before recycling", "page": "crafting"})
+	var slots := connected_rv.get_node_or_null("StructureSlots")
+	if slots:
+		var damaged: Array[String] = []
+		for id: String in slot_controls:
+			var part: Node = slots.panel(id)
+			if part.is_destroyed:
+				entries.append({"level": 3, "text": RVTerminalPresenter.slot_name(id) + " destroyed", "page": "structure", "slot": id})
+			elif part.current_health < part.max_health: damaged.append(id)
+		if not damaged.is_empty():
+			entries.append({"level": 2, "text": "%d damaged body part%s" % [damaged.size(), "" if damaged.size() == 1 else "s"], "page": "structure", "slot": damaged[0]})
+	for device in _devices:
+		var fault := _device_fault(device)
+		if not fault.is_empty():
+			entries.append({"level": 2, "text": "%s %s" % [_device_title(device), fault.to_lower()], "page": "equipment", "device": device.persistent_id})
+	var sorted: Array[Dictionary] = []
+	for level in [3, 2, 1]:
+		for entry in entries:
+			if entry.level == level: sorted.append(entry)
+	return sorted
+
+func _refresh_attention() -> void:
+	attention = _attention_entries()
+	_texts["warnings"].visible = attention.is_empty()
+	while _attention_list.get_child_count() < attention.size():
+		var index := _attention_list.get_child_count()
+		var entry_box := COMPONENTS.column(_attention_list, 0)
+		var button := COMPONENTS.row(entry_box, "", _open_attention.bind(index), BUTTON_HOVER)
+		controls["attention:%d" % index] = button
+		var margin := MarginContainer.new()
+		margin.add_theme_constant_override("margin_left", 24)
+		entry_box.add_child(margin)
+		COMPONENTS.label(margin, "", RVTerminalTheme.DIM)
+	for index in _attention_list.get_child_count():
+		var entry_box: VBoxContainer = _attention_list.get_child(index)
+		entry_box.visible = index < attention.size()
+		if not entry_box.visible: continue
+		var entry := attention[index]
+		var button: Button = entry_box.get_child(0)
+		var page: String = entry.page
+		button.text = entry.text
+		button.focus_mode = Control.FOCUS_NONE if page.is_empty() else Control.FOCUS_ALL
+		COMPONENTS.update_row(button, "" if page.is_empty() else "F%d" % (PAGES.find(page) + 1), LEVEL_COLORS[entry.level], RVTerminalTheme.DIM)
+		var detail: Label = entry_box.get_child(1).get_child(0)
+		detail.text = entry.get("detail", "")
+		detail.get_parent().visible = not detail.text.is_empty()
+
+func _open_attention(index: int) -> void:
+	if index >= attention.size(): return
+	var entry := attention[index]
+	if str(entry.page).is_empty(): return
+	if entry.has("slot"): selected_slot = entry.slot
+	if entry.has("device"): selected_device = entry.device
+	select_page(entry.page)
+
+func _refresh_work() -> void:
+	var lines := []
+	var station_found := false
+	for device in _devices:
+		if device is CraftingStation:
+			station_found = true
+			lines.append_array(_queue_rows(device, "Crafting: ", "Next: ") if not device.jobs.is_empty() else [["Crafting", "Idle", RVTerminalTheme.DIM]])
+		elif "props_being_crushed" in device:
+			var count: int = device.props_being_crushed.size()
+			if count == 0: lines.append(["Recycling", "Idle", RVTerminalTheme.DIM])
+			else: lines.append(["Recycling %d / %d" % [count, device.queue_capacity], _bar(device.crush_time - device.props_being_crushed[0].timer, device.crush_time, 10)])
+	if not station_found: lines.push_front(["Crafting", "No workstation", RVTerminalTheme.DIM])
+	var construction := _construction()
+	if construction and construction.is_building():
+		lines.append([construction.job.label, "%s %.1fs" % [_bar(construction.progress(), 1, 10), construction.job.remaining]])
+	else: lines.append(["Construction", "Idle", RVTerminalTheme.DIM])
+	_set_rows("work", lines)
+
+func _queue_rows(station: CraftingStation, first: String = "", rest: String = "") -> Array:
+	var lines := []
+	for index in station.jobs.size():
+		var job: Dictionary = station.jobs[index]
+		var recipe := RecipeCatalog.find(job.recipe)
+		var title := RVTerminalPresenter.recipe_name(recipe)
+		if index > 0: lines.append([rest + title, "%.1fs" % job.remaining, RVTerminalTheme.DIM])
+		elif not station.work_blockage.is_empty(): lines.append([first + title, station.work_blockage, RVTerminalTheme.WARN])
+		else: lines.append([first + title, "%s %.1fs" % [_bar(recipe.duration - job.remaining, recipe.duration, 10), job.remaining]])
+	return lines
+
+func _refresh_energy() -> void:
+	var rv := connected_rv
+	var energy: VehicleEnergy = rv.energy
+	_text("energy:battery", "%s %.1f / %.1f%s" % [_bar(rv.current_power, rv.max_power, 20), rv.current_power, rv.max_power, _unlimited(rv.unlimited_power)])
+	var net := energy.generated_rate - energy.load_rate
+	var remaining := ["Time remaining", "--", RVTerminalTheme.DIM]
+	if not rv.unlimited_power and rv.current_power > 0.0:
+		if net > 0.005 and rv.current_power < rv.max_power: remaining = ["Full in", _duration((rv.max_power - rv.current_power) / net)]
+		elif net < -0.005: remaining = ["Empty in", _duration(rv.current_power / -net), RVTerminalTheme.WARN if rv.current_power / -net < 60.0 else RVTerminalTheme.INK]
+	_set_rows("energy:rates", [["Generation", "%+.2f /s" % energy.generated_rate], ["Load", "%.2f /s" % -energy.load_rate],
+		["Net", "%+.2f /s" % net, RVTerminalTheme.CYAN], remaining])
+	var fuel_bar := _bar(rv.current_fuel, rv.max_fuel, 20)
+	fuel_bar[1 + clampi(int(energy.fuel_reserve / maxf(rv.max_fuel, 0.001) * 20), 0, 19)] = "|"
+	_text("energy:fuel", "%s %.1f / %.1f%s" % [fuel_bar, rv.current_fuel, rv.max_fuel, _unlimited(rv.unlimited_fuel)])
+	_text("energy:reserve", "|  %.0f reserved for driving" % energy.fuel_reserve)
+	_pressed("charging_enabled", energy.charging_enabled)
+	_number_value("charging_threshold", energy.recharge_below * 100.0, 100)
+	_number_value("charging_reserve", energy.fuel_reserve, rv.max_fuel)
+	_text("charging:state", energy.charging_status())
+	var strips := 0
+	for device in _devices:
+		if device is CabinLightStrip and device.can_operate(): strips += 1
+	var lines := []
+	for source: Array in [["standby", "Standby"], ["exterior", "Exterior lights"], ["cabin", "Cabin light strips x%d" % strips], ["service", "Engine bay lamp"]]:
+		var rate: float = energy.load_sources.get(source[0], 0.0)
+		lines.append([source[1], "%.2f /s" % rate] if rate > 0.0 else [source[1], "off", RVTerminalTheme.DIM])
+	for device in _devices:
+		if energy.load_sources.has(device.persistent_id):
+			lines.append([_device_title(device), "%.2f /s" % energy.load_sources[device.persistent_id]])
+	_set_rows("energy:load", lines)
+
+func _duration(seconds: float) -> String:
+	var total := int(seconds)
+	if total >= 360000: return "over 99 h"
+	if total >= 3600: return "%d:%02d:%02d" % [total / 3600, total / 60 % 60, total % 60]
+	return "%d:%02d" % [total / 60, total % 60]
+
+func _optional_text(id: String, value: String) -> void:
+	_text(id, value)
+	_texts[id].visible = not value.is_empty()
 
 func _light_state(kind: String) -> String:
 	return "Powered" if connected_rv.interior_powered[kind] else ("Waiting for power / equipment" if connected_rv.interior_requested[kind] else "Off")
+
+func _toggleable(device: Item) -> bool:
+	return device.has_method("step_work") or device is CabinLightStrip
+
+func _device_fault(device: Item) -> String:
+	if device.is_destroyed or device.current_health <= 0.0: return "DAMAGED"
+	return "DISCONNECTED" if device.enabled and not device.can_operate() else ""
+
+func _device_by_id(id: String) -> Item:
+	for device in _devices:
+		if is_instance_valid(device) and device.persistent_id == id: return device
+	return null
+
+func _toggle_device() -> void:
+	var device := _device_by_id(selected_device)
+	if not _can_write() or device == null or not _toggleable(device): return
+	get_node("/root/Sfx").ui(&"tick")
+	device.set_enabled(not device.enabled)
+	_refresh()
 
 func _refresh_devices() -> void:
 	_devices = connected_rv.get_equipment().duplicate()
@@ -673,60 +985,66 @@ func _refresh_devices() -> void:
 		for child in _device_list.get_children():
 			child.hide()
 			child.queue_free()
-		for id in _device_ids:
-			controls.erase("device:" + id)
-			controls.erase("select:" + id)
+		for id in _device_ids: controls.erase("select:" + id)
 		device_selectors.clear()
 		_device_ids = ids
 		for device in _devices:
 			var id: String = device.persistent_id
-			var row := HBoxContainer.new()
-			_device_list.add_child(row)
-			var button := _button(row, "select:" + id, _device_title(device), func(): select_device(id))
-			button.clip_text = true
-			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			button.tooltip_text = _device_title(device)
-			device_selectors[id] = button
-			button.focus_entered.connect(func(): select_device(id))
-			if device.has_method("step_work") or device is CabinLightStrip:
-				var toggle := _toggle(row, "device:" + id, "", func(value: bool):
-					if _can_write() and is_instance_valid(device):
-						get_node("/root/Sfx").ui(&"tick")
-						device.set_enabled(value)
-						_refresh())
-				toggle.custom_minimum_size.x = 100
-				toggle.focus_entered.connect(func(): select_device(id))
+			device_selectors[id] = _list_row(_device_list, "select:" + id, _device_title(device), func(): select_device(id))
 		if not ids.has(selected_device): selected_device = ids[0] if not ids.is_empty() else ""
-		if focus_id.begins_with("select:") or focus_id.begins_with("device:"):
-			if not _focus_id(focus_id):
-				if ids.is_empty(): _focus_id("service")
-				else:
-					var nearest: String = ids[clampi(old_index, 0, ids.size() - 1)]
-					_focus_first(["device:" + nearest, "select:" + nearest] if focus_id.begins_with("device:") else ["select:" + nearest])
-	var selected: Node = null
-	for device in _devices:
+		_frames.devices.trailing = "%d items" % ids.size()
+		if focus_id.begins_with("select:") and not _focus_id(focus_id) and not ids.is_empty():
+			_focus_id("select:" + ids[clampi(old_index, 0, ids.size() - 1)])
+	for device: Item in _devices:
 		var id: String = device.persistent_id
-		if controls.has("device:" + id): _pressed("device:" + id, device.enabled)
-		if id == selected_device: selected = device
-	if selected:
-		var state: String = "Ready" if selected.can_operate() else ("Disabled" if not selected.enabled else "Disconnected / damaged")
-		var activity := ""
-		if selected is DispatchSpeaker: state = selected.get_status()
-		elif selected is CabinLightStrip: activity = "\nLighting: " + ("Powered" if selected.enabled and selected.can_operate() and connected_rv.interior_powered.cabin else "Off")
-		elif selected is BatterySocket: activity = "\nBattery %.1f / %.1f%s" % [connected_rv.current_power, connected_rv.max_power, _unlimited(connected_rv.unlimited_power)]
-		elif selected is CraftingStation: activity = "\nCraft queue %d / %d" % [selected.jobs.size(), selected.queue_capacity]
-		elif "props_being_crushed" in selected:
-			activity = "\nRecycling queue %d / %d" % [selected.props_being_crushed.size(), selected.queue_capacity]
-			if not selected.props_being_crushed.is_empty(): activity += "\n" + _bar(selected.crush_time - selected.props_being_crushed[0].timer, selected.crush_time)
-		_text("device:detail", "%s\n%s\nHP %s %.0f / %.0f\nMounted to: %s%s" % [_device_title(selected), state,
-			_bar(selected.current_health, selected.max_health), selected.current_health, selected.max_health, _mount_location(selected), activity])
-	else: _text("device:detail", "No installed equipment")
-	var tires := PackedStringArray()
-	var names := ["Front left", "Front right", "Rear left", "Rear right"]
-	for index in 4:
-		var state := "MISSING" if connected_rv.installed_wheels[index] == null else ("FLAT" if connected_rv.wheel_health[index] <= 0 else "%.0f HP" % connected_rv.wheel_health[index])
-		tires.append("%-12s %s %s" % [names[index], _bar(connected_rv.wheel_health[index], 100, 10), state])
-	_text("tires", "\n".join(tires))
+		var fault := _device_fault(device)
+		var parts := PackedStringArray()
+		var color := RVTerminalTheme.INK
+		if not fault.is_empty():
+			parts.append(fault)
+			color = RVTerminalTheme.FAULT
+		elif device.current_health < device.max_health * LOW_HEALTH:
+			parts.append("HP %.0f%%" % (device.current_health / device.max_health * 100.0))
+			color = RVTerminalTheme.WARN
+		if _toggleable(device): parts.append("[ ON  ]" if device.enabled else "[ OFF ]")
+		COMPONENTS.update_row(device_selectors[id], "  ".join(parts), RVTerminalTheme.INK, color, BUTTON_HOVER if id == selected_device else Color.TRANSPARENT)
+	var selected := _device_by_id(selected_device)
+	var toggle: Button = controls["device:toggle"]
+	toggle.visible = selected != null and _toggleable(selected)
+	if selected == null:
+		_frames.device.heading = "Selected equipment"
+		_set_rows("device:detail", [["No installed equipment", ""]])
+		_refresh_tires()
+		return
+	toggle.text = "[ Turn off ]" if selected.enabled else "[ Turn on ]"
+	_frames.device.heading = _device_title(selected)
+	var fault := _device_fault(selected)
+	var state: String = fault.capitalize() if not fault.is_empty() else ("Ready" if selected.enabled else "Disabled")
+	if selected is DispatchSpeaker: state = selected.get_status()
+	var lines := [["Status", state, RVTerminalTheme.INK if fault.is_empty() else RVTerminalTheme.FAULT],
+		["Durability", "%s %.0f / %.0f" % [_bar(selected.current_health, selected.max_health, 14), selected.current_health, selected.max_health]],
+		["Mounted to", _mount_location(selected)]]
+	if selected is CabinLightStrip: lines.append(["Lighting", "Powered" if selected.enabled and selected.can_operate() and connected_rv.interior_powered.cabin else "Off"])
+	elif selected is BatterySocket: lines.append(["Battery", "%.1f / %.1f%s" % [connected_rv.current_power, connected_rv.max_power, _unlimited(connected_rv.unlimited_power)]])
+	elif selected is CraftingStation: lines.append(["Craft queue", "%d / %d" % [selected.jobs.size(), selected.queue_capacity]])
+	elif "props_being_crushed" in selected: lines.append(["Recycling queue", "%d / %d" % [selected.props_being_crushed.size(), selected.queue_capacity]])
+	_set_rows("device:detail", lines)
+	_refresh_tires()
+
+func _refresh_tires() -> void:
+	var sides := [[], []]
+	for index in TireDynamics.NAMES.size():
+		var health: float = connected_rv.wheel_health[index]
+		var value := "%s %3.0f" % [_bar(health, 100, 5), health]
+		var color := RVTerminalTheme.INK
+		if connected_rv.installed_wheels[index] == null: value = "MISSING"
+		elif health <= 0.0: value = "FLAT"
+		if value in ["MISSING", "FLAT"]: color = RVTerminalTheme.FAULT
+		elif health < 30.0: color = RVTerminalTheme.WARN
+		var title: String = TireDynamics.NAMES[index]
+		sides[0 if title.ends_with("left") else 1].append([title, value, color])
+	_set_rows("tires:left", sides[0])
+	_set_rows("tires:right", sides[1])
 
 func _mount_location(device: Item) -> String:
 	var support: Node = device.mount_support
@@ -742,25 +1060,22 @@ func _device_title(device: Item) -> String:
 	return title
 
 func _station() -> CraftingStation:
-	for device in _devices:
-		if is_instance_valid(device) and device is CraftingStation and device.persistent_id == _station_id: return device
-	return null
+	return _device_by_id(_station_id) as CraftingStation
+
+func _shortages(recipe: RecipeDefinition) -> PackedStringArray:
+	var missing := PackedStringArray()
+	if connected_rv.unlimited_materials: return missing
+	for material: String in recipe.costs:
+		var short: int = recipe.costs[material] - connected_rv.get_item_count(material)
+		if short > 0: missing.append("-%d %s" % [short, material])
+	return missing
 
 func _refresh_crafting() -> void:
-	var items: Dictionary = connected_rv.get_all_items()
-	var lines := PackedStringArray()
-	for material: String in ItemNames.MATERIALS:
-		lines.append("%s: %d" % [material, items.get(material, 0)])
-	var keys := items.keys()
-	keys.sort()
-	for key in keys:
-		if key not in ItemNames.MATERIALS: lines.append("%s: %d" % [key, items[key]])
-	_text("materials", ("UNLIMITED materials | " if connected_rv.unlimited_materials else "") + "  |  ".join(lines))
 	var ids := PackedStringArray()
 	for device in _devices:
 		if device is CraftingStation: ids.append(device.persistent_id)
 	var selector: OptionButton = controls["craft:station"]
-	if ids != _station_ids or selector.item_count == 0:
+	if ids != _station_ids:
 		_station_ids = ids
 		selector.clear()
 		for device in _devices:
@@ -768,26 +1083,39 @@ func _refresh_crafting() -> void:
 				selector.add_item("%s %d / %s" % [RVTerminalPresenter.display_name(device), selector.item_count + 1, _mount_location(device)])
 				selector.set_item_metadata(selector.item_count - 1, device.persistent_id)
 		if not ids.has(_station_id): _station_id = ids[0] if not ids.is_empty() else ""
-		if ids.is_empty(): selector.add_item("No workstation installed")
-		else: selector.select(ids.find(_station_id))
-	selector.disabled = ids.is_empty()
+		if not ids.is_empty(): selector.select(ids.find(_station_id))
+	selector.visible = ids.size() > 1
+	var network := DispatchNetwork.find(connected_rv)
+	for entry in RecipeCatalog.all():
+		var missing := _shortages(entry)
+		var status := ""
+		if network != null and not network.authorized(entry.recipe_id): status = "LOCKED"
+		elif not missing.is_empty(): status = missing[0] + (" ..." if missing.size() > 1 else "")
+		COMPONENTS.update_row(controls["recipe:" + entry.recipe_id], status, RVTerminalTheme.INK if status.is_empty() else RVTerminalTheme.DIM,
+			RVTerminalTheme.DIM, BUTTON_HOVER if entry.recipe_id == selected_recipe else Color.TRANSPARENT)
 	var recipe := RecipeCatalog.find(selected_recipe)
-	var costs := PackedStringArray()
-	for key in recipe.costs: costs.append("%s: %d needed / %d owned" % [key, recipe.costs[key], connected_rv.get_item_count(key)])
-	_text("recipe:detail", "%s\n%s\nTime %.1fs   Power %.1f" % [RVTerminalPresenter.recipe_name(recipe), "\n".join(costs), recipe.duration, recipe.power_cost])
+	for material: String in ItemNames.MATERIALS:
+		var owned: int = connected_rv.get_item_count(material)
+		var used: bool = recipe.costs.has(material)
+		var enough: bool = not used or connected_rv.unlimited_materials or owned >= recipe.costs[material]
+		_text("material:" + material, "%s\n%d%s" % [material, owned, _unlimited(connected_rv.unlimited_materials)])
+		_tint_label(_texts["material:" + material], RVTerminalTheme.FAULT if not enough else (RVTerminalTheme.CYAN if used else RVTerminalTheme.DIM))
+	_frames.recipe.heading = RVTerminalPresenter.recipe_name(recipe)
+	var lines := []
+	for material: String in recipe.costs:
+		var owned: int = connected_rv.get_item_count(material)
+		var enough: bool = connected_rv.unlimited_materials or owned >= recipe.costs[material]
+		lines.append([material, "%d needed / %3d owned" % [recipe.costs[material], owned], RVTerminalTheme.INK if enough else RVTerminalTheme.FAULT])
+	lines.append(["Time %.1fs" % recipe.duration, "Power %.1f" % recipe.power_cost, RVTerminalTheme.DIM])
+	_set_rows("recipe:detail", lines)
 	var station := _station()
 	var reason: String = station.craft_rejection_reason(selected_recipe) if station else "Workstation unavailable"
-	_text("craft:reason", reason)
+	_text("craft:reason", reason if not reason.is_empty() else "Enter")
+	_tint_label(_texts["craft:reason"], RVTerminalTheme.DIM if reason.is_empty() else RVTerminalTheme.FAULT)
 	controls["craft:add"].disabled = not reason.is_empty()
 	controls["craft:cancel"].disabled = station == null or station.jobs.is_empty()
-	var queue := PackedStringArray()
-	if station:
-		queue.append("QUEUE %d / %d" % [station.jobs.size(), station.queue_capacity])
-		for job in station.jobs:
-			var queued := RecipeCatalog.find(job.recipe)
-			queue.append("%s  %s %.1fs" % [RVTerminalPresenter.recipe_name(queued), _bar(queued.duration - job.remaining, queued.duration, 10), job.remaining])
-		if not station.last_error.is_empty(): queue.append(station.last_error)
-	_text("queue", "\n".join(queue) if not queue.is_empty() else "Queue unavailable")
+	_frames.queue.heading = "Queue %d / %d" % [station.jobs.size(), station.queue_capacity] if station else "Queue"
+	_set_rows("queue", _queue_rows(station) if station else [["No workstation installed", "", RVTerminalTheme.DIM]])
 
 func _construction() -> RVStructureConstruction:
 	if not is_instance_valid(connected_rv): return null
@@ -801,12 +1129,18 @@ func _refresh_structure() -> void:
 	var destroyed := 0
 	for id in slot_controls:
 		var part: Node = slots.panel(id)
-		if part.is_destroyed: destroyed += 1
-		elif part.current_health < part.max_health: damaged += 1
-		var short_name: String = {"front": "Front", "rear": "Rear"}.get(id, id.replace("left_", "L").replace("right_", "R").replace("roof_", "Roof "))
-		slot_controls[id].text = "[ %s %s ]" % [short_name, "X" if part.is_destroyed else "%.0f" % part.current_health]
-	_text("overview:structure", "%d ready   |   %d damaged   |   %d destroyed" % [11 - damaged - destroyed, damaged, destroyed])
-	_text("structure:conditions", "ENGINE %s   SPEED %.1f / 0.5 m/s   METAL PARTS %d%s" % ["RUNNING" if connected_rv.energy.engine_running else "OFF", connected_rv.linear_velocity.length(), connected_rv.get_item_count(ItemNames.METAL_PARTS), _unlimited(connected_rv.unlimited_materials)])
+		var color := RVTerminalTheme.INK
+		if part.is_destroyed:
+			destroyed += 1
+			color = RVTerminalTheme.FAULT
+		elif part.current_health < part.max_health:
+			damaged += 1
+			color = RVTerminalTheme.WARN
+		slot_controls[id].text = "[  X  ]" if part.is_destroyed else "[ %3.0f ]" % part.current_health
+		COMPONENTS.tint(slot_controls[id], color, BUTTON_HOVER if id == selected_slot else Color.TRANSPARENT)
+	_text("overview:structure", "BODY     %d ready  %d damaged" % [slot_controls.size() - damaged - destroyed, damaged])
+	_text("overview:destroyed", "%d destroyed" % destroyed)
+	_tint_label(_texts["overview:destroyed"], RVTerminalTheme.FAULT if destroyed > 0 else RVTerminalTheme.INK)
 	var target: Node = slots.panel(selected_slot)
 	var selector: OptionButton = controls["structure:type"]
 	if _type_slot != selected_slot:
@@ -816,21 +1150,37 @@ func _refresh_structure() -> void:
 			selector.add_item(RVTerminalPresenter.type_name(type))
 			selector.set_item_metadata(selector.item_count - 1, type)
 			if type == target.definition.type_id: selector.select(selector.item_count - 1)
+	selector.get_parent().visible = selector.item_count > 1
 	var type: String = str(selector.get_selected_metadata())
-	_text("structure:detail", "%s\n%s\nHP %s %.0f / %.0f\n%s" % [RVTerminalPresenter.slot_name(selected_slot), RVTerminalPresenter.type_name(target.definition.type_id),
-		_bar(target.current_health, target.max_health), target.current_health, target.max_health,
-		target.dependent_summary()])
+	_frames.slot.heading = RVTerminalPresenter.slot_name(selected_slot)
+	var attached: PackedStringArray = target.dependent_names()
+	_set_rows("structure:detail", [["Type", RVTerminalPresenter.type_name(target.definition.type_id)],
+		["Durability", "%s %.0f / %.0f" % [_bar(target.current_health, target.max_health, 14), target.current_health, target.max_health], RVTerminalTheme.FAULT if target.is_destroyed else RVTerminalTheme.INK],
+		["Attached", "None" if attached.is_empty() else ", ".join(attached)]])
 	var construction: RVStructureConstruction = slots.construction
+	var cost := 0
 	for operation in ["repair", "rebuild", "convert"]:
+		var button: Button = controls["structure:" + operation]
+		var show_action: bool = target.is_destroyed if operation == "rebuild" else not target.is_destroyed
+		if operation == "convert": show_action = show_action and type != target.definition.type_id
+		button.visible = show_action
+		if not show_action:
+			_optional_text("structure:reason:" + operation, "")
+			continue
 		var chosen: String = "" if operation == "repair" else type
 		var definition: Resource = target.definition if operation == "repair" else RVStructureSlots.definition_for(type)
 		var reason: String = construction.rejection_reason(get_parent(), selected_slot, operation, chosen)
-		var show_action: bool = (operation == "rebuild" and target.is_destroyed) or (operation == "repair" and not target.is_destroyed) or (operation == "convert" and not target.is_destroyed and selector.item_count > 1)
-		controls["structure:" + operation].visible = show_action
-		_texts["structure:reason:" + operation].visible = show_action
-		controls["structure:" + operation].text = "[ %s / %d Metal Parts / %.1fs ]" % [operation.capitalize(), construction.operation_cost(operation, definition), construction.operation_seconds(operation, definition)]
-		controls["structure:" + operation].disabled = not reason.is_empty()
-		_text("structure:reason:" + operation, reason)
+		cost = maxi(cost, construction.operation_cost(operation, definition))
+		button.text = "[ %s / %d Metal Parts / %.1fs ]" % [operation.capitalize(), construction.operation_cost(operation, definition), construction.operation_seconds(operation, definition)]
+		button.disabled = not reason.is_empty()
+		_optional_text("structure:reason:" + operation, reason)
+	var speed: float = connected_rv.linear_velocity.length()
+	var metal: int = connected_rv.get_item_count(ItemNames.METAL_PARTS)
+	_set_rows("structure:conditions", [
+		_condition("Vehicle power", connected_rv.has_usable_power(), "NO POWER"),
+		_condition("Engine off", not connected_rv.energy.engine_running, "RUNNING"),
+		_condition("Speed %.1f / %.1f m/s" % [speed, RVStructureConstruction.MAX_SPEED], speed <= RVStructureConstruction.MAX_SPEED, "TOO FAST"),
+		_condition("Metal Parts %d / %d%s" % [metal, cost, _unlimited(connected_rv.unlimited_materials)], connected_rv.unlimited_materials or metal >= cost, "SHORT")])
 	_construction_row.visible = construction.is_building()
 	if construction.is_building():
 		_text("construction", _bar(construction.progress(), 1, 12) + " " + construction.status_message())
@@ -838,6 +1188,9 @@ func _refresh_structure() -> void:
 	elif construction.last_message != _last_construction_message:
 		_last_construction_message = construction.last_message
 		_message = construction.last_message
+
+func _condition(title: String, met: bool, problem: String) -> Array:
+	return [title, "OK"] if met else [title, problem, RVTerminalTheme.FAULT]
 
 func _can_write() -> bool:
 	return not _refreshing and is_management_active() and _owns_session()
@@ -869,8 +1222,13 @@ func _set_light(kind: String, value: bool) -> void:
 	_refresh()
 
 func _craft() -> void:
+	if not _can_write(): return
 	var station := _station()
-	if not _can_write() or not station: return
+	if station == null:
+		get_node("/root/Sfx").ui(&"reject")
+		_message = "Workstation unavailable"
+		_refresh()
+		return
 	var accepted: bool = station.request_craft(selected_recipe)
 	if not accepted: get_node("/root/Sfx").ui(&"reject")
 	_message = "Queued " + RVTerminalPresenter.recipe_name(RecipeCatalog.find(selected_recipe)) if accepted else station.last_error
@@ -898,15 +1256,6 @@ func _cancel_construction() -> void:
 	get_node("/root/Sfx").ui(&"close")
 	construction.cancel()
 	_refresh()
-
-func _inspect_structure() -> void:
-	var slots := connected_rv.get_node("StructureSlots")
-	for id in slot_controls:
-		var panel: Node = slots.panel(id)
-		if panel.is_destroyed or panel.current_health < panel.max_health:
-			selected_slot = id
-			break
-	select_page("structure")
 
 func _status_lines() -> PackedStringArray:
 	if not is_instance_valid(connected_rv): return PackedStringArray(["RV unavailable"])

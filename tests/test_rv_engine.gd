@@ -195,6 +195,9 @@ func check_session_energy(rv: Chassis) -> void:
 	rv.step_energy_system(1.0, 0.0, 0.0, 1.0)
 	check(rv.energy.engine_running and rv.current_fuel == 0.0 and rv.current_power > 0.0 and rv.energy.generated_rate > 0.0, "Unlimited fuel covers idle, drive and charging below reserve without filling fuel")
 	check(not rv.energy.charging_status().contains("Fuel reserve"), "Charging status honors unlimited fuel below reserve")
+	var listed_load := 0.0
+	for rate: float in rv.energy.load_sources.values(): listed_load += rate
+	check(rv.energy.load_sources.has("standby") and is_equal_approx(listed_load, rv.energy.load_rate), "Load by source adds up to the total load")
 	rv.set_engine_running(false)
 	rv.engine_bay.installed_engine = null
 	check(not rv.set_engine_running(true) and level(rv, "engine") == 3, "Unlimited fuel still requires an installed engine")

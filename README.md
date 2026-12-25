@@ -76,7 +76,7 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Drive | W accelerates, A/D steer, S applies the progressive foot brake, Space toggles the parking brake, and E leaves the seat. Use 1–6 or the scroll wheel to switch held small items. Keep one hand on the wheel |
 | [Survey Tablet](docs/systems/items.md#survey-tablet) in the Open playground | Right-click the held tablet while parked with the handbrake set. Use ↑/↓ to select a setting and ←/→ to tune it. Press Esc or right-click to close |
 | Engine, headlights, gears | B starts or stops the engine and L toggles headlights. Z selects reverse, X neutral, C first, R shifts up, and T shifts down |
-| Interior lighting | The tablet’s Equipment page controls cabin and service lights and individual devices. Overview controls headlights. Hold F to remove or reinstall the interior light strips |
+| Interior lighting | The tablet’s Overview page controls headlights, cabin lights and the engine bay lamp. The Equipment page switches individual devices. Hold F to remove or reinstall the interior light strips |
 | Bed | Stop the RV and press E beside the bed to lie down. Rest restores 10 SAN per game hour. Skip 1, 3, or 6 hours. Press E, Esc, or Get up to stand |
 | Battery | Hold a battery and tap E at the socket to swap it. Hold E to remove it |
 | Replace the engine | Press E at the front to open the service hatch. Stop, turn off the engine, and set the parking brake. Tap E while holding an engine to swap, or hold E to remove |
