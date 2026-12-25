@@ -4,7 +4,7 @@ class_name WorldClock
 signal minute_changed(day: int, hour: int, minute: int)
 const DAY_SECONDS := 86400.0
 const DEFAULT_TIME := 8.0 * 3600.0
-@export_range(1.0, 1440.0) var day_length_minutes := 20.0
+@export_range(1.0, 1440.0) var day_length_minutes := 30.0
 @export var atmosphere: WorldAtmosphereProfile = preload("res://world/world_atmosphere_profile.tres")
 var elapsed_seconds := DEFAULT_TIME
 var running := true

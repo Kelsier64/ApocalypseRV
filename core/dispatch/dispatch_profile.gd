@@ -10,7 +10,7 @@ const DAY := 86400.0
 @export var leave_radius := 250.0
 @export var warning_hours := 2.0
 ## From the authorized strike to the final one: three real minutes at the usual day length.
-@export var strike_hours := 3.6
+@export var strike_hours := 2.4
 ## Added once when a station listed as online turns out to be abandoned.
 @export var stale_extension_hours := 12.0
 ## Added when a battery brings a station online. Only a delivery resets the quota.
