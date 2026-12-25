@@ -92,9 +92,7 @@ func enter(player: Node3D, building: Node3D, id: String, seed_value: int) -> voi
 	var profile: StringName = building.get_meta("poi_interior_profile", &"bunker")
 	var area := 1000.0
 	if profile == &"megashelter" and building is ModularMegashelter:
-		area = 0.0
-		for volume: AABB in building.exterior_plan.get("volumes", []):
-			area += volume.size.x * volume.size.z
+		area = building.exterior_plan.get("floor_area", 0.0)
 	await _load_interior(profile, seed_value, token, null, area)
 	if token == operation and state == State.INDOOR:
 		get_node("/root/Sfx").accent(&"enter", _player)

@@ -75,6 +75,7 @@ func relay(region: RegionPlanner.Region) -> SitePlan:
 	if _relays.has(region.key): return _relays[region.key]
 	if _relays.size() >= LIMIT: _relays.erase(_relays.keys()[0])
 	var result := _place_relay(region)
+	result.family = RelayDirectory.silhouette(regions.world_seed, region.key, profile)
 	_relays[region.key] = result
 	return result
 

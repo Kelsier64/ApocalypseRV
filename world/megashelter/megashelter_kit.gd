@@ -72,6 +72,9 @@ class Batch extends RefCounted:
 			"spall": _spall(pose, piece.center, piece.size, piece.shade)
 			"chip": _chip(pose,piece.center,piece.size,piece.shade,piece.get("chip_variant",0))
 			"paver": _chip(pose,piece.center,piece.size,piece.shade,piece.get("chip_variant",0),true)
+			"prism": _prism(pose,piece)
+			"staves": _staves(pose,piece)
+			"loft": _loft(pose,piece)
 			_: add_box(pose, piece.center, piece.size, piece.shade)
 
 	func _face(pose: Transform3D, center: Vector3, points: Array[Vector3], normal: Vector3, shade: float) -> void:
@@ -158,6 +161,64 @@ class Batch extends RefCounted:
 			var points: Array[Vector3] = []
 			points.assign(ends[index])
 			_face(pose, center, points, normal, shade * 0.92)
+
+	## Upright polygon with one facet towards +Z. `size` spans opposite facets;
+	## `low` and `high` scale the radius at the foot and the top.
+	func _prism(pose: Transform3D, piece: Dictionary) -> void:
+		var sides: int = piece.sides
+		var low: Array[Vector3] = []
+		var high: Array[Vector3] = []
+		for index in range(sides):
+			var angle := TAU*(index+0.5)/sides
+			var out := Vector3(cos(angle)*piece.size.x,0,sin(angle)*piece.size.z)*0.5/cos(PI/sides)
+			low.append(out*float(piece.get("low",1.0))+Vector3(0,-piece.size.y*0.5,0))
+			high.append(out*float(piece.get("high",1.0))+Vector3(0,piece.size.y*0.5,0))
+		for index in range(sides):
+			var next := (index+1)%sides
+			var points: Array[Vector3] = [low[index],low[next],high[next],high[index]]
+			var normal := (high[index]-low[index]).cross(low[next]-low[index]).normalized()
+			if normal.dot(low[index]+low[next]-Vector3(0,low[index].y*2.0,0)) < 0.0: normal = -normal
+			_face(pose,piece.center,points,normal,piece.shade)
+		_face(pose,piece.center,low,Vector3.DOWN,piece.shade*0.8)
+		_face(pose,piece.center,high,Vector3.UP,piece.shade)
+
+	## One course of cast staves: open joints between them, a rounded face across.
+	func _staves(pose: Transform3D, piece: Dictionary) -> void:
+		var sides: int = piece.sides
+		var radius: float = piece.size.x*0.5/cos(PI/sides)
+		var half := Vector2(radius*sin(PI/sides)-0.04,piece.size.y*0.5)
+		_extent = half
+		for index in range(sides):
+			var turn := pose*Transform3D(Basis(Vector3.UP,TAU*index/sides),piece.center)
+			var offset := vertices.size()
+			for corner: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+				vertices.append(turn*Vector3(corner.x*half.x,corner.y*half.y,piece.size.x*0.5))
+				normals.append((turn.basis*Vector3(sin(corner.x*PI/sides),0,cos(corner.x*PI/sides))).normalized())
+				uvs.append(corner*half)
+				appearance.append(_appearance)
+				colors.append(_tint(piece.shade))
+			for corner: int in [0,2,1,0,3,2]: indices.append(offset+corner)
+		_extent = Vector2.ZERO
+
+	## A solid between two rectangles, `low` at the foot and `high` at the top, in
+	## the piece's own X and Z around its centre.
+	func _loft(pose: Transform3D, piece: Dictionary) -> void:
+		var rings: Array[Array] = []
+		for end in range(2):
+			var rect: Rect2 = piece.low if end == 0 else piece.high
+			var y: float = piece.size.y*(end-0.5)
+			rings.append([Vector3(rect.position.x,y,rect.position.y),Vector3(rect.end.x,y,rect.position.y),Vector3(rect.end.x,y,rect.end.y),Vector3(rect.position.x,y,rect.end.y)])
+		var middle: Vector3 = (rings[0][0]+rings[0][2]+rings[1][0]+rings[1][2])*0.25
+		for index in range(4):
+			var next := (index+1)%4
+			var points: Array[Vector3] = [rings[0][index],rings[0][next],rings[1][next],rings[1][index]]
+			var normal := (points[2]-points[0]).cross(points[3]-points[1]).normalized()
+			if normal.dot((points[0]+points[1]+points[2]+points[3])*0.25-middle) < 0.0: normal = -normal
+			_face(pose,piece.center,points,normal,piece.shade)
+		for end in range(2):
+			var cap: Array[Vector3] = []
+			cap.assign(rings[end])
+			_face(pose,piece.center,cap,Vector3.DOWN if end == 0 else Vector3.UP,piece.shade*(0.8 if end == 0 else 1.0))
 
 	func _chip(pose: Transform3D, center: Vector3, size: Vector3, shade: float, variant: int, paving: bool = false) -> void:
 		# Clipped, asymmetric fracture outline; every vertex stays in the piece AABB.
@@ -286,6 +347,37 @@ static func pieces(kind: String, size: Vector3, variant: int = 0, repair_variant
 				_piece(result,Vector3(0,0.5+index*4.5,-0.22),Vector3(0.38,0.12,0.35),2,1,0.025)
 		"entrance":
 			_entrance(result,variant)
+		"drum":
+			_drum(result,size)
+		"polygon":
+			# A cast slab; `variant` is the number of facets.
+			var skin := minf(1.1,size.y*0.3)
+			_prism_piece(result,size.y*0.5,Vector3(size.x-0.7,size.y,size.z-0.7),0,2,variant,size.z)
+			for y: float in [skin*0.5,size.y-skin*0.5]: _prism_piece(result,y,Vector3(size.x,skin,size.z),0,0,variant,size.z)
+		"collar":
+			# The splay between a polygonal wall and the deck above it.
+			_prism_piece(result,size.y*0.5,size,0,1,variant,size.z)
+			result.back()["low"] = 0.84
+		"nest":
+			_nest(result,size)
+		"soffit":
+			_piece(result,Vector3(0,size.y*0.75,-size.z*0.5),Vector3(size.x,size.y*0.5,size.z),0,2,0.1)
+			for z in range(roundi(size.z/4.0)):
+				_piece(result,Vector3(0,size.y*0.25,-(z+0.5)*size.z/roundi(size.z/4.0)),Vector3(size.x-0.5,size.y*0.5,0.7),0,1,0.05)
+			for x: float in [-1.0,1.0]: _piece(result,Vector3(x*(size.x*0.5-0.45),size.y*0.27,-size.z*0.5),Vector3(0.9,size.y*0.54,size.z),0,0,0.05)
+		"haunch", "fin":
+			# A bracket is deep at the top, a battered fin deep at the foot.
+			var narrow := 0.9 if kind == "haunch" else 1.0
+			var deep := Rect2(-size.x*0.5,-size.z*0.5,size.x,size.z)
+			var slim := Rect2(-size.x*0.5,-size.z*0.5,size.x,narrow)
+			_piece(result,Vector3(0,size.y*0.5,-size.z*0.5),size,0,0,0,"loft")
+			result.back().merge({"low":slim if kind == "haunch" else deep,"high":deep if kind == "haunch" else slim})
+		"strut":
+			# Leans from its foot at -X to its head at +X.
+			var thick := size.z
+			_piece(result,Vector3(0,size.y*0.5,-size.z*0.5),size,0,0,0,"loft")
+			result.back().merge({"low":Rect2(-size.x*0.5,-thick*0.5,thick,thick),"high":Rect2(size.x*0.5-thick,-thick*0.5,thick,thick)})
+			_piece(result,Vector3(-size.x*0.5+thick*0.5,0.5,-size.z*0.5),Vector3(thick+0.9,1.0,thick+0.9),0,2,0.12)
 		"service_spine":
 			_piece(result,Vector3(0,size.y*0.5,-0.5),Vector3(size.x,size.y,1.0),2,2,0.13)
 			for x: float in [-1.05,1.05]:
@@ -295,6 +387,47 @@ static func pieces(kind: String, size: Vector3, variant: int = 0, repair_variant
 				_piece(result,Vector3(0,y,0.16),Vector3(2.5,0.18,0.4),2,1,0.035)
 				_piece(result,Vector3(0,minf(size.y-0.6,y+0.7),0.06),Vector3(1.5,0.5,0.14),2,3,0.035)
 	return result
+
+## A stave silo: painted courses on a dark core, steel hoops, a cast foot and a
+## shallow cone. Its courses match the shell's 9 m panels.
+static func _drum(parts: Array[Dictionary], size: Vector3) -> void:
+	const SIDES := 24
+	var wall := size.y-2.4
+	_prism_piece(parts,wall*0.5,Vector3(size.x-0.9,wall,size.z-0.9),0,3,SIDES,size.z)
+	var courses := maxi(1,roundi(wall/9.0))
+	var course := wall/courses
+	for index in range(courses):
+		_piece(parts,Vector3(0,(index+0.5)*course,-size.z*0.5),Vector3(size.x-0.6,course-PANEL_JOINT,size.z-0.6),1,index%4,0,"staves")
+		parts.back()["sides"] = SIDES
+		for hoop: float in [0.28,0.72]: _prism_piece(parts,(index+hoop)*course,Vector3(size.x-0.28,0.3,size.z-0.28),2,1,SIDES,size.z)
+	_prism_piece(parts,0.8,size*Vector3(1,0,1)+Vector3(0,1.6,0),0,2,SIDES,size.z)
+	_prism_piece(parts,wall-0.5,size*Vector3(1,0,1)+Vector3(0,1.0,0),0,0,SIDES,size.z)
+	_prism_piece(parts,wall+1.2,Vector3(size.x-0.4,2.4,size.z-0.4),0,2,SIDES,size.z)
+	parts.back()["high"] = 0.3
+	# A caged ladder climbs the front between two hoop clamps.
+	for x: float in [-0.42,0.42]: _piece(parts,Vector3(x,wall*0.5+1.0,0.05),Vector3(0.1,wall-2.0,0.12),2,1)
+	for rung in range(floori((wall-2.4)/1.5)): _piece(parts,Vector3(0,2.0+rung*1.5,0.05),Vector3(0.84,0.08,0.08),2,2)
+
+## An eight-sided gun nest corbelled out of the wall, with dark embrasures.
+static func _nest(parts: Array[Dictionary], size: Vector3) -> void:
+	const SIDES := 8
+	var corbel := size.y*0.4
+	_prism_piece(parts,corbel*0.5,Vector3(size.x,corbel,size.z),0,1,SIDES,size.z)
+	parts.back()["low"] = 0.42
+	var room := size.y-corbel
+	_prism_piece(parts,corbel+room*0.17,Vector3(size.x,room*0.34,size.z),0,0,SIDES,size.z)
+	_prism_piece(parts,corbel+room*0.44,Vector3(size.x-1.8,room*0.2,size.z-1.8),2,16,SIDES,size.z)
+	_prism_piece(parts,corbel+room*0.63,Vector3(size.x-0.3,room*0.18,size.z-0.3),0,0,SIDES,size.z)
+	_prism_piece(parts,corbel+room*0.86,Vector3(size.x-3.4,room*0.28,size.z-3.4),0,2,SIDES,size.z)
+	# Mullions carry the lid across the slit.
+	for index in range(SIDES):
+		var angle := TAU*(index+0.5)/SIDES
+		var out := Vector3(cos(angle),0,sin(angle))*(size.x*0.5-0.75)/cos(PI/SIDES)
+		_piece(parts,Vector3(out.x,corbel+room*0.44,out.z-size.z*0.5),Vector3(0.9,room*0.22,0.9),0,1,0.05)
+
+static func _prism_piece(parts: Array[Dictionary], y: float, size: Vector3, material: int, shade: int, sides: int, depth: float) -> void:
+	_piece(parts,Vector3(0,y,-depth*0.5),size,material,shade,0,"prism")
+	parts.back()["sides"] = sides
 
 ## Recessed blast doors under a stepped concrete header, with a pedestrian door
 ## in its own bay on the left: growth over a dead station covers the right.
