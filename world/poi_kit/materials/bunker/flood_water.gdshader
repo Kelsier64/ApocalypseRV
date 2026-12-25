@@ -4,7 +4,8 @@ render_mode cull_disabled;
 #include "reflection.gdshaderinc"
 // Water that has stood for decades: a wrinkled grey-green skin over black water,
 // with froth along the walls and an oily shine where the skin is torn.
-// Nothing here depends on how deep the water is, so a pit looks like the floor.
+// Light that gets through a gap in the skin comes back off a shallow floor as a faint
+// brown glow. A pit returns nothing, so there the gap stays black. The skin hides both.
 uniform sampler2D film_noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D fold_noise : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cell_noise : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -24,7 +25,12 @@ uniform vec4 impacts[24];
 uniform float last_kick = -10.0;
 // Where ceiling leaks land, time of arrival, strength.
 uniform vec4 drips[8];
-uniform vec3 water : source_color = vec3(0.085, 0.106, 0.101);
+uniform vec3 water : source_color = vec3(0.045, 0.056, 0.052);
+// What the murk leaves of light from the bed, and how fast depth swallows it, per metre.
+uniform vec3 silt : source_color = vec3(0.74, 0.80, 0.55);
+uniform float bed_glow = 1.5;
+uniform vec3 murk = vec3(9.0, 8.0, 11.0);
+const int BED_TAPS = 7;
 uniform vec3 skin_dark : source_color = vec3(0.14, 0.17, 0.105);
 uniform vec3 skin_pale : source_color = vec3(0.32, 0.36, 0.23);
 uniform vec3 froth_color : source_color = vec3(0.56, 0.51, 0.37);
@@ -42,6 +48,30 @@ float folds(vec2 p) {
 	vec2 q = drift(p);
 	float bunched = smoothstep(0.35, 0.7, texture(film_noise, p * 0.21 + 0.13).r);
 	return texture(fold_noise, q * vec2(0.34, 0.17)).r * mix(0.004, 0.024, bunched) + texture(fold_noise, q.yx * 0.8 + 0.6).r * mix(0.001, 0.004, bunched);
+}
+
+// Light coming back from the bed. Silt drifts in the water, so the view is torn and
+// smeared, and the rim of a pit never shows as a clean line.
+vec3 bed_light(vec2 p, vec2 slope, vec3 surface, float level, mat4 view, mat4 projection, mat4 inverse_projection, mat4 inverse_view) {
+	vec2 torn = vec2(texture(film_noise, p * 0.83 + 0.17).r, texture(film_noise, p * 0.77 + 0.63).r) - 0.5;
+	vec2 fray = vec2(texture(fold_noise, p * 1.1 + 0.4).r, texture(fold_noise, p.yx * 1.2 + 0.7).r) - 0.5;
+	vec2 aside = torn * 0.55 + fray * 0.10 + slope * 0.09;
+	vec3 total = vec3(0.0);
+	float seen = 0.0;
+	for (int i = 0; i < BED_TAPS; i++) {
+		float turn = float(i) * 2.4;
+		vec2 tap = aside + vec2(cos(turn), sin(turn)) * 0.09 * sqrt(float(i) / float(BED_TAPS - 1));
+		vec4 clip = projection * vec4(surface + (view * vec4(tap.x, 0.0, tap.y, 0.0)).xyz, 1.0);
+		vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+		if (clip.w <= 0.0 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) continue;
+		vec3 bed = view_position(uv, textureLod(depth_texture, uv, 0.0).r, inverse_projection);
+		float sunk = level - (inverse_view * vec4(bed, 1.0)).y;
+		// Something standing in the water is not the bed.
+		if (sunk < 0.0) continue;
+		total += textureLod(screen_texture, uv, 1.5).rgb * exp(-murk * sunk);
+		seen += 1.0;
+	}
+	return total / max(seen, 1.0) * silt * bed_glow * mix(0.7, 1.2, texture(film_noise, p * 0.55 + 0.29).r);
 }
 
 void vertex() {
@@ -171,7 +201,7 @@ void fragment() {
 	vec3 color = mix(water, skin_color, skin);
 	color = mix(color, skin_pale, lip * 0.32);
 	color = mix(color, froth_color * mix(0.50, 1.05, smoothstep(0.10, 0.55, beads)), froth * 0.8);
-	float rough = mix(mix(0.16, mix(0.21, 0.33, mottle), skin), 0.30, froth);
+	float rough = mix(mix(0.06, mix(0.21, 0.33, mottle), skin), 0.30, froth);
 	rough = mix(rough, 0.27, agitation);
 	float solid = max(skin, froth);
 
@@ -211,9 +241,13 @@ void fragment() {
 	vec3 ray = reflect(view, NORMAL);
 	// Even a steep ripple must never pick up the floor or the pit below.
 	if (FRONT_FACING && froth < 0.9 && (INV_VIEW_MATRIX * vec4(ray, 0.0)).y > 0.0)
-		mirrored = trace_reflection(VERTEX, ray, MODEL_MATRIX[3].y, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
-	float fresnel = mix(0.33, 0.98, pow(1.0 - facing, 2.0));
+		mirrored = trace_reflection(VERTEX, ray, 0.012 + 0.10 * solid, MODEL_MATRIX[3].y, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+	float fresnel = mix(0.22, 0.98, pow(1.0 - facing, 2.2));
 	EMISSION = mirrored * mix(vec3(1.0), oil * 1.5, oily * 0.25) * fresnel * (1.0 - 0.72 * solid);
-	// Opaque over any bed. Only the line where something breaks the surface is soft.
+	if (FRONT_FACING && solid < 0.99) {
+		EMISSION += bed_light(p, slope, VERTEX, MODEL_MATRIX[3].y, VIEW_MATRIX, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX)
+			* (1.0 - fresnel) * (1.0 - solid);
+	}
+	// Only the line where something breaks the surface is soft.
 	ALPHA = smoothstep(0.0, 0.012, contact);
 }
