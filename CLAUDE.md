@@ -39,7 +39,9 @@ uv run scripts/agent/launch-godot.py --
 uv run scripts/test.py
 ```
 
-The last command imports once, then runs every top-level `tests/test_*.gd` and the main-scene smoke check. It stops at the first failure unless you pass `--keep-going`. Load the `godot-tests` skill before choosing, writing or debugging tests.
+On Windows, every game run you start through the launcher renders on an invisible desktop, so it never covers the user's screen. Only `--background` (a window for the user to play in) and `--editor` are visible. Never start `godot.exe` directly, including for one-off screenshot scripts.
+
+`scripts/test.py` imports once, then runs every top-level `tests/test_*.gd` and the main-scene smoke check. It stops at the first failure unless you pass `--keep-going`. Load the `godot-tests` skill before choosing, writing or debugging tests.
 
 See [development tools](README.md#development-tools) for uv setup and tool discovery. Declare script dependencies inline and keep environments outside the repository.
 
