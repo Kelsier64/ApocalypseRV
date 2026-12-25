@@ -6,7 +6,7 @@ Cream white window frames/roof, deep green body, orange maintenance markings. Na
 
 - `rv/new_rv.tscn`: Fully equipped test vehicle; the main game uses `rv/starter_rv.tscn`. Uses 4 × 12 m chassis and original wheel groove physics.
 - `rv/legacy/new_rv.tscn`: Pre-modified body/seating correspondence, uses current system and equipment.
-- `cockpit.tscn`: Seats, dashboard, steering wheel, gear stick, handbrake, pedals, all attached under DriverSeat.
+- `cockpit.tscn`: Driver's seat, dash with pedals and side console, steering wheel, gear lever and parking lever, all attached under DriverSeat. `SeatedPelvis`, `PedalBrake` and `PedalThrottle` are markers the driving pose reads. [Cockpit meshes and rebuild](../../art_source/rv_cockpit/README.md)
 - `rv/cockpit_visual.gd`: Read-only connected chassis status, updates steering, gear and handbrake; `rv/instrument_cluster.gd` manages physical speedometer/tachometer, fuel and battery gauge, gear window, charging light and eight vehicle status lights, no separate engine or power status system.
 - `wheel.tscn` wraps the shared all-terrain tire and vented steel wheel. The chassis mounts the lug face outboard on both sides. The loose wheel, held item and placement preview use the same mesh. `TireDynamics.visual_scale` sets the inflated and flat dimensions. Four separate rolled wheel housings mount to the chassis. [Wheel and housing source](../../art_source/rv_wheels/README.md)
 - The front panel carries the four-lamp grille, wipers and windshield trim. The replaceable side panels carry the window seals. Lower inspection covers are fixed to the chassis skirts. [Coachwork meshes and rebuild](../../art_source/rv_coachwork/README.md)
@@ -35,7 +35,7 @@ Run `tests/playgrounds/rv_design_workshop.tscn`:
 F2 Appearance, F3 Interior, F4 Enter, F5 Wheel Drive Display, F6 Old Body, F7 Console Overview.
 F5 is the playground authorized chassis input. Official game still uses B/Space/Z X C/R T/W A S D.
 
-Subsequent official GLB can replace the visual sub-scene, retaining the original origin, shape size, Collider, Camera3D and dynamic nodes used by cockpit_visual.gd.
+A replacement cockpit model must keep the origin, shape size, colliders, Camera3D, the pivots `cockpit_visual.gd` turns, and the markers read by [the driving pose](../../player/player_driving_visual.gd).
 
 ## New chassis, engine and lighting indicators
 

@@ -2,264 +2,48 @@
 
 [ext_resource type="Script" path="res://rv/cockpit_visual.gd" id="script"]
 [ext_resource type="Script" path="res://rv/instrument_cluster.gd" id="cluster"]
-[ext_resource type="Material" path="res://rv/visuals/metal.tres" id="metal"]
-[ext_resource type="Material" path="res://rv/visuals/rubber.tres" id="rubber"]
-[ext_resource type="Material" path="res://rv/visuals/teal.tres" id="teal"]
-[ext_resource type="Material" path="res://rv/visuals/orange.tres" id="orange"]
-[ext_resource type="Material" path="res://rv/visuals/dark.tres" id="dark"]
-
-[sub_resource type="BoxMesh" id="m1"]
-size = Vector3(0.43, 0.54, 0.5)
-material = ExtResource("metal")
-
-[sub_resource type="BoxMesh" id="m2"]
-size = Vector3(0.68, 0.2, 0.55)
-material = ExtResource("rubber")
-
-[sub_resource type="BoxMesh" id="m3"]
-size = Vector3(0.68, 0.74, 0.17)
-material = ExtResource("teal")
-
-[sub_resource type="BoxMesh" id="m4"]
-size = Vector3(0.43, 0.23, 0.18)
-material = ExtResource("rubber")
-
-[sub_resource type="BoxMesh" id="m5"]
-size = Vector3(0.04, 0.03, 0.5)
-material = ExtResource("orange")
-
-[sub_resource type="BoxMesh" id="m6"]
-size = Vector3(0.04, 0.03, 0.5)
-material = ExtResource("orange")
-
-[sub_resource type="BoxMesh" id="m7"]
-size = Vector3(1.18, 0.52, 0.47)
-material = ExtResource("teal")
-
-[sub_resource type="BoxMesh" id="m8"]
-size = Vector3(1.36, 0.3, 0.53)
-material = ExtResource("dark")
-
-[sub_resource type="BoxMesh" id="m9"]
-size = Vector3(1.44, 0.065, 0.61)
-material = ExtResource("rubber")
-
-[sub_resource type="TorusMesh" id="m12"]
-inner_radius = 0.205
-outer_radius = 0.24
-rings = 32
-ring_segments = 8
-material = ExtResource("rubber")
-
-[sub_resource type="CylinderMesh" id="m13"]
-top_radius = 0.065
-bottom_radius = 0.065
-height = 0.07
-radial_segments = 24
-material = ExtResource("metal")
-
-[sub_resource type="BoxMesh" id="m14"]
-size = Vector3(0.035, 0.025, 0.18)
-material = ExtResource("metal")
-
-[sub_resource type="BoxMesh" id="m15"]
-size = Vector3(0.035, 0.025, 0.18)
-material = ExtResource("metal")
-
-[sub_resource type="BoxMesh" id="m16"]
-size = Vector3(0.035, 0.025, 0.18)
-material = ExtResource("metal")
-
-[sub_resource type="CylinderMesh" id="m17"]
-top_radius = 0.045
-bottom_radius = 0.045
-height = 0.62
-radial_segments = 24
-material = ExtResource("dark")
-
-[sub_resource type="BoxMesh" id="m18"]
-size = Vector3(0.25, 0.46, 0.82)
-material = ExtResource("teal")
-
-[sub_resource type="BoxMesh" id="m19"]
-size = Vector3(0.2, 0.025, 0.23)
-material = ExtResource("metal")
-
-[sub_resource type="CylinderMesh" id="m20"]
-top_radius = 0.017
-bottom_radius = 0.017
-height = 0.24
-radial_segments = 24
-material = ExtResource("metal")
-
-[sub_resource type="BoxMesh" id="m21"]
-size = Vector3(0.095, 0.07, 0.095)
-material = ExtResource("rubber")
-
-[sub_resource type="BoxMesh" id="m22"]
-size = Vector3(0.035, 0.035, 0.23)
-material = ExtResource("metal")
-
-[sub_resource type="BoxMesh" id="m23"]
-size = Vector3(0.065, 0.065, 0.16)
-material = ExtResource("orange")
-
-[sub_resource type="BoxMesh" id="m24"]
-size = Vector3(0.16, 0.045, 0.15)
-material = ExtResource("metal")
-
-[sub_resource type="BoxMesh" id="m25"]
-size = Vector3(0.1, 0.045, 0.2)
-material = ExtResource("rubber")
-
-[sub_resource type="BoxMesh" id="pedal_arm"]
-size = Vector3(0.045, 0.035, 0.55)
-material = ExtResource("metal")
+[ext_resource type="PackedScene" path="res://assets/models/rv_cockpit/driver_seat.glb" id="seat"]
+[ext_resource type="PackedScene" path="res://assets/models/rv_cockpit/dash.glb" id="dash"]
+[ext_resource type="PackedScene" path="res://assets/models/rv_cockpit/steering_wheel.glb" id="wheel"]
+[ext_resource type="PackedScene" path="res://assets/models/rv_cockpit/gear_lever.glb" id="gear"]
+[ext_resource type="PackedScene" path="res://assets/models/rv_cockpit/parking_lever.glb" id="parking"]
 
 [node name="CockpitVisual" type="Node3D"]
 script = ExtResource("script")
 
-[node name="SeatPedestal" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.27, 0.05)
-mesh = SubResource("m1")
-rotation_degrees = Vector3(0, 0, 0)
+[node name="Seat" parent="." instance=ExtResource("seat")]
 
-[node name="SeatCushion" type="MeshInstance3D" parent="."]
+[node name="Dash" parent="." instance=ExtResource("dash")]
+
+[node name="SeatCushion" type="Node3D" parent="."]
 position = Vector3(0, 0.66, 0.085)
-mesh = SubResource("m2")
-rotation_degrees = Vector3(0, 0, 0)
 
 [node name="SeatedPelvis" type="Marker3D" parent="SeatCushion"]
 position = Vector3(0, 0.26, -0.14)
-
-[node name="SeatBack" type="MeshInstance3D" parent="."]
-position = Vector3(0, 1.1, 0.33)
-mesh = SubResource("m3")
-rotation_degrees = Vector3(8, 0, 0)
-
-[node name="Headrest" type="MeshInstance3D" parent="."]
-position = Vector3(0, 1.49, 0.38)
-mesh = SubResource("m4")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="SeatPipingL" type="MeshInstance3D" parent="."]
-position = Vector3(-0.28, 0.77, 0.085)
-mesh = SubResource("m5")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="SeatPipingR" type="MeshInstance3D" parent="."]
-position = Vector3(0.28, 0.77, 0.085)
-mesh = SubResource("m6")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="ConsoleFoot" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.26, -1.25)
-mesh = SubResource("m7")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="DashHousing" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.82, -1.25)
-mesh = SubResource("m8")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="DashTop" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.998, -1.25)
-mesh = SubResource("m9")
-rotation_degrees = Vector3(0, 0, 0)
 
 [node name="SteeringTilt" type="Node3D" parent="."]
 position = Vector3(0, 1.01, -0.43)
 rotation_degrees = Vector3(68, 0, 0)
 
 [node name="SteeringWheel" type="Node3D" parent="SteeringTilt"]
-position = Vector3(0, 0, 0)
 
-
-[node name="Rim" type="MeshInstance3D" parent="SteeringTilt/SteeringWheel"]
-position = Vector3(0, 0, 0)
-mesh = SubResource("m12")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="Hub" type="MeshInstance3D" parent="SteeringTilt/SteeringWheel"]
-position = Vector3(0, 0, 0)
-mesh = SubResource("m13")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="Spoke0" type="MeshInstance3D" parent="SteeringTilt/SteeringWheel"]
-position = Vector3(0, 0, 0.105)
-mesh = SubResource("m14")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="Spoke120" type="MeshInstance3D" parent="SteeringTilt/SteeringWheel"]
-position = Vector3(0.09093266739736607, 0, -0.05249999999999998)
-mesh = SubResource("m15")
-rotation_degrees = Vector3(0, 120, 0)
-
-[node name="Spoke240" type="MeshInstance3D" parent="SteeringTilt/SteeringWheel"]
-position = Vector3(-0.09093266739736604, 0, -0.05250000000000005)
-mesh = SubResource("m16")
-rotation_degrees = Vector3(0, 240, 0)
-
-[node name="SteeringColumn" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.855, -0.685)
-mesh = SubResource("m17")
-rotation_degrees = Vector3(59, 0, 0)
-
-[node name="SideConsole" type="MeshInstance3D" parent="."]
-position = Vector3(0.48, 0.37, -0.28)
-mesh = SubResource("m18")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="GearGate" type="MeshInstance3D" parent="."]
-position = Vector3(0.48, 0.61, -0.5)
-mesh = SubResource("m19")
-rotation_degrees = Vector3(0, 0, 0)
+[node name="Model" parent="SteeringTilt/SteeringWheel" instance=ExtResource("wheel")]
 
 [node name="GearLever" type="Node3D" parent="."]
 position = Vector3(0.48, 0.62, -0.5)
 
-
-[node name="Shaft" type="MeshInstance3D" parent="GearLever"]
-position = Vector3(0, 0.12, 0)
-mesh = SubResource("m20")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="Knob" type="MeshInstance3D" parent="GearLever"]
-position = Vector3(0, 0.26, 0)
-mesh = SubResource("m21")
-rotation_degrees = Vector3(0, 0, 0)
+[node name="Model" parent="GearLever" instance=ExtResource("gear")]
 
 [node name="ParkingLever" type="Node3D" parent="."]
 position = Vector3(0.48, 0.6, 0.02)
 
+[node name="Model" parent="ParkingLever" instance=ExtResource("parking")]
 
-[node name="Arm" type="MeshInstance3D" parent="ParkingLever"]
-position = Vector3(0, 0, -0.1)
-mesh = SubResource("m22")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="Grip" type="MeshInstance3D" parent="ParkingLever"]
-position = Vector3(0, 0, -0.25)
-mesh = SubResource("m23")
-rotation_degrees = Vector3(0, 0, 0)
-
-[node name="PedalBrake" type="MeshInstance3D" parent="."]
+[node name="PedalBrake" type="Marker3D" parent="."]
 position = Vector3(-0.18, 0.36, -0.53)
-mesh = SubResource("m24")
-rotation_degrees = Vector3(-25, 0, 0)
 
-[node name="PedalThrottle" type="MeshInstance3D" parent="."]
+[node name="PedalThrottle" type="Marker3D" parent="."]
 position = Vector3(0.13, 0.34, -0.55)
-mesh = SubResource("m25")
-rotation_degrees = Vector3(-25, 0, 0)
-
-[node name="BrakePedalArm" type="MeshInstance3D" parent="."]
-position = Vector3(-0.18, 0.33, -0.79)
-mesh = SubResource("pedal_arm")
-
-[node name="ThrottlePedalArm" type="MeshInstance3D" parent="."]
-position = Vector3(0.13, 0.31, -0.81)
-mesh = SubResource("pedal_arm")
 
 [node name="InstrumentCluster" type="Node3D" parent="."]
 position = Vector3(0, 1.10, -0.94)
