@@ -42,6 +42,7 @@
 | 巨人只追車才奔跑 | 徒步被追時，大步走來夠不夠有壓迫感；衝刺拉得開、體力用完又被追近的節奏好不好；密林裡撞樹減速後會不會太好逃。車子起步與停下時，跑與走的切換自不自然。速度是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `walk_chase_speed` |
 | Demo 結尾的巨人 | 出站後聽不聽得出旋律在 RV 那一側；牠走出霧、橫越去路時像不像剛好走過來；走到一半突然轉頭、不停步就追過來的那一刻嚇不嚇人；從約 48 公尺外開始追，來不來得及反應。距離與秒數在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。開車逃離還沒測過。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
 | 受傷減速、倒退與墜落傷害 | 挨打後和低血量時走路、轉視角會不會太黏或太不明顯，血少時還逃不逃得掉；倒退速度順不順；從屋頂、梯子、土丘跳下和不同車速跳車的扣血合不合理；房車劇烈顛簸時站在車內不應扣血 |
+| 檢查點檔名跟著版本 | 主世界按 F6 再按 F9 能存能讀。檔名現在跟著 `Checkpoint.VERSION`，舊的 `rv_checkpoint_v8.save` 不會再被讀取 |
 
 ## 待辦
 

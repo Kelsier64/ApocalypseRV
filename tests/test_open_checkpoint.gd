@@ -34,6 +34,7 @@ func run() -> void:
 	if not check(await world.wait_for_play() and await WAIT.generator_idle(self, generator), "The open main world becomes playable"):
 		await finish(); return
 	var checkpoint: Node = root.get_node("Checkpoint")
+	check(checkpoint.PATH.get_file().get_basename().ends_with("_v%d" % checkpoint.VERSION), "The checkpoint file name follows its version (%s)" % checkpoint.PATH)
 	var field: WorldField = generator.field
 	var site := OPEN_SITES.find(field, func(candidate: Dictionary) -> bool:
 		if candidate.kind != "walk_in" or candidate.building.origin.x > -100.0 or candidate.building.origin.z > -100.0: return false

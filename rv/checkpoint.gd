@@ -1,7 +1,7 @@
 extends Node
 ## Main-world checkpoint. Serialized Variants contain no objects or executable code.
 const VERSION := 10
-const PATH := "user://rv_checkpoint_v8.save"
+const PATH := "user://rv_checkpoint_v%d.save" % VERSION
 const WORLD_SCENE := "res://world/main_world.tscn"
 const ROUTE_PRESSURE = preload("res://world/deviation_pressure.gd")
 var pending: Dictionary = {}

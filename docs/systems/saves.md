@@ -52,7 +52,7 @@ The outdoor Reverse Crawler encounter restarts after loading. Its controller own
 
 ### Incompatible Save
 
-The loader reads the current checkpoint path and rejects version mismatches. A checkpoint file version mismatch prompts a new run. Vehicle snapshot and world generation version mismatches fail data validation. See `VERSION` and `PATH` in [Checkpoint](../../rv/checkpoint.gd), `VERSION` in [VehicleSnapshot](../../rv/vehicle_snapshot.gd), and `CURRENT_GENERATION` in [WorldProfile](../../world/terrain/world_profile.gd).
+The loader reads the current checkpoint path and rejects version mismatches. A checkpoint file version mismatch prompts a new run. Vehicle snapshot and world generation version mismatches fail data validation. The file name in `PATH` is built from `VERSION`, so checkouts of different checkpoint versions do not overwrite each other's files. See `VERSION` and `PATH` in [Checkpoint](../../rv/checkpoint.gd), `VERSION` in [VehicleSnapshot](../../rv/vehicle_snapshot.gd), and `CURRENT_GENERATION` in [WorldProfile](../../world/terrain/world_profile.gd).
 
 ## Implementation contracts
 
