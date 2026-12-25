@@ -21,7 +21,8 @@ const SEED := 2
 const HOME := "region:2,3:slot:relay"
 const STATION := "region:2,2:slot:relay"
 const SERVED: Array[String] = [HOME, "region:3,3:slot:relay"] ## The second is nearer than STATION, on the other road.
-const SECTOR := 30.0 ## What the Esc menu's shortcut tunes to. Narrow enough for two bearings to give a fix with room to spare.
+const WITNESS := "region:3,2:slot:relay" ## Its road is where the staged first bearing was taken: far to the side, so the next one crosses it well.
+const SECTOR := 30.0 ## Of the staged first bearing and the Esc menu's shortcut.
 const STAIRS := HOME + ":stairs"
 const BUNKER := HOME + ":bunker"
 ## The bunker the rooms below were picked in. Held here, so a change to the relay buildings never swaps it.
@@ -208,6 +209,7 @@ func _ready() -> void:
 	for i in 60: await get_tree().physics_frame
 	_stock()
 	_open_quota()
+	await _log_first_bearing()
 	var scenario := PlaygroundControls.scenario(WAKE)
 	running = true
 	match scenario:
@@ -401,6 +403,29 @@ func _open_quota() -> void:
 	quota.deadline = network.now() + QUOTA_HOURS * DispatchProfile.HOUR
 	player.health_bar.feed.lines.clear()
 	network._relist() # Announces STATION.
+
+
+## The last body took one bearing on the station on its way here. The receiver's settings stay as the game leaves
+## them, so the player tunes and aims it. One more bearing from the first station's yard gives the fix.
+func _log_first_bearing() -> void:
+	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
+	# The receiver starts a new survey once it knows the world.
+	if not await _until(func() -> bool: return antenna.powered and not antenna.frame.is_empty(), 30.0):
+		push_error("FAIL: the survey receiver never came on")
+		return
+	var from := _site($WorldGenerator.field, WITNESS).connection
+	var survey := antenna.survey
+	var settings := [survey.frequency, survey.width, survey.azimuth]
+	survey.frequency = network.station(station.id).frequency
+	survey.width = SECTOR
+	survey.azimuth = _azimuth(from)
+	survey.sample(antenna._sources.filter(func(source: Dictionary) -> bool: return source.id == STATION), from, 0.0, antenna.frame.stamp)
+	if not survey.log_bearing(): push_error("FAIL: no first bearing on the station")
+	survey.frequency = settings[0]
+	survey.width = settings[1]
+	survey.azimuth = settings[2]
+	antenna.retune()
+	rv.get_node("DashTablet").refresh()
 
 
 func _depart() -> void:
@@ -741,11 +766,11 @@ func _give(path: String) -> void:
 	player.refresh_inventory()
 
 
-func _tune() -> void:
+func _tune(width := SECTOR) -> void:
 	var record := network.station(station.id)
 	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
 	antenna.survey.frequency = record.frequency
-	antenna.survey.width = SECTOR
+	antenna.survey.width = width
 	antenna.survey.azimuth = _azimuth(Vector2(antenna.global_position.x, antenna.global_position.z))
 	antenna.retune()
 	rv.get_node("DashTablet").refresh()
@@ -756,27 +781,31 @@ func _azimuth(from: Vector2) -> float:
 	return wrapf(snappedf(rad_to_deg(Vector2.UP.angle_to(network.station(station.id).point - from)), 5.0), 0, 360)
 
 
-## The receiver starts as the game leaves it. The player tunes and aims it from the dispatch screen; here the shortcut does.
+## The player's part of finding the station: tune and aim the receiver from the dispatch screen, then log once in the yard.
 func _take_bearing() -> void:
 	var tablet: SurveyTablet = rv.get_node("DashTablet")
 	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
 	var survey := antenna.survey
 	await _expect(func() -> bool: return antenna.powered and not antenna.frame.is_empty(), "the receiver comes on", 30.0)
 	var fresh := SignalSurvey.new()
-	print("DISPATCH_DEMO %s: the receiver starts untuned, with nothing logged" % ("ok" if survey._tuning() == fresh._tuning() and survey.frequency != network.station(station.id).frequency and antenna.frame.regions.is_empty() else "FAIL"))
-	_tune()
-	await _expect(func() -> bool: return antenna.frame.get("can_log", false), "a bearing on the station can be logged from the yard (%s)" % antenna.frame.get("hint", ""), 10.0)
+	print("DISPATCH_DEMO %s: the receiver starts untuned" % ("ok" if survey._tuning() == fresh._tuning() and survey.frequency != network.station(station.id).frequency else "FAIL"))
+	print("DISPATCH_DEMO %s: one bearing is on file and gives no position yet" % ("ok" if antenna.frame.entries.size() == 1 and antenna.frame.entries[0].count == 1 and not survey.fixes.has(station.id) else "FAIL"))
 	print("DISPATCH_DEMO %s: the tablet opens" % ("ok" if tablet.open_panel(player) else "FAIL"))
+	await get_tree().create_timer(0.5).timeout
+	await _shoot("01a_first_bearing")
+	_tune(survey.width) # A player may leave the sector as it is.
+	await _expect(func() -> bool: return antenna.frame.get("can_log", false), "the second bearing can be logged from the yard (%s)" % antenna.frame.get("hint", ""), 10.0)
 	await get_tree().create_timer(0.5).timeout
 	await _shoot("01a_tuned")
 	var press := InputEventKey.new()
 	press.keycode = KEY_ENTER
 	press.pressed = true
 	Input.parse_input_event(press)
-	await _expect(func() -> bool: return antenna.frame.regions.size() == 1, "Enter logs the bearing", 5.0)
-	print("DISPATCH_DEMO %s: one bearing gives no position yet" % ("ok" if not survey.fixes.has(station.id) else "FAIL"))
+	await _expect(func() -> bool: return survey.fixes.has(station.id), "Enter gives the station's position", 5.0)
+	var fix: Dictionary = survey.fixes.get(station.id, {})
+	if not fix.is_empty(): print("DISPATCH_DEMO %s: the station is inside the fix, %.0f m off, +-%.0f m" % ["ok" if fix.point.distance_to(network.station(station.id).point) <= fix.radius else "FAIL", fix.point.distance_to(network.station(station.id).point), fix.radius])
 	await get_tree().create_timer(0.5).timeout
-	await _shoot("01a_first_bearing")
+	await _shoot("01a_fix")
 	for child in player.get_children():
 		if child.get_script() == preload("res://props/survey_panel.gd"): child.close()
 
