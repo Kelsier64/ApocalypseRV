@@ -17,6 +17,14 @@ const SKID_FRICTION := 0.5
 ## Bodies or single collision shapes in this group are fixed firmly enough to
 ## pull against. Standing trees qualify without it.
 const ANCHORS := &"winch_anchor"
+## Where the cable leaves the fairlead rollers. Visual only: reach, line of
+## sight and pull are measured from the origin.
+const EXIT := Vector3(0, -0.05, -0.19)
+## Sizes of the hook and strap models: from the hook's eye to its bowl, round
+## a trunk, and from the trunk's axis to where the shackle holds the bowl.
+const HOOK_LENGTH := 0.152
+const STRAP_RADIUS := 0.25
+const STRAP_REACH := 0.388
 
 var rv: Chassis:
 	get: return get_connected_rv() as Chassis
@@ -79,7 +87,7 @@ func release(reason := "") -> void:
 	length = 0.0
 	$Line.hide()
 	$Strap.hide()
-	$Hook.position = Vector3(0, 0, -0.18)
+	$Hook.transform = Transform3D(Basis.IDENTITY, EXIT)
 	_message(reason)
 
 func take(player: CharacterBody3D) -> void:
@@ -218,15 +226,23 @@ func _pull(delta: float, offset: Vector3, operated: bool) -> void:
 	tension = clampf(stretch * STIFFNESS - speed * 16500.0, 0.0, MAX_FORCE)
 	rv.apply_force(axis * tension, global_position - rv.global_position)
 
+## The cable runs from the fairlead to the hook's eye; the hook pulls in line.
 func _draw_line(end: Vector3) -> void:
-	var line: MeshInstance3D = $Line
-	var local_end := to_local(end)
-	line.visible = true
-	line.position = local_end * 0.5
-	line.basis = Basis(Quaternion(Vector3.UP, local_end.normalized()))
-	line.scale.y = local_end.length()
+	var grip := end
 	var tree := linked() and anchor.get_parent() is ForestTrunks
 	$Strap.visible = tree
 	if tree:
-		$Strap.global_transform = Transform3D(Basis.IDENTITY, end)
-	$Hook.position = local_end - local_end.normalized() * (0.37 if tree else 0.25)
+		# Trunks lean, so the loop centres on the bole at this height, not above its root.
+		var bole := anchor.global_basis.y
+		grip = anchor.global_position + bole * ((end.y - anchor.global_position.y) / bole.y)
+		var back := (global_position - grip).slide(Vector3.UP).normalized()
+		var fit: float = anchor.get_meta("trunk_radius", STRAP_RADIUS) / STRAP_RADIUS
+		$Strap.global_transform = Transform3D(Basis.looking_at(back).scaled_local(Vector3(fit, 1, fit)), grip)
+		grip += back * STRAP_REACH * fit
+	var pull := to_local(grip) - EXIT
+	var axis := pull.normalized()
+	var span := maxf(pull.length() - HOOK_LENGTH, 0.01)
+	$Hook.transform = Transform3D(Basis(Quaternion(Vector3.DOWN, axis)), EXIT + axis * span)
+	var line: MeshInstance3D = $Line
+	line.visible = true
+	line.transform = Transform3D(Basis(Quaternion(Vector3.UP, axis)).scaled_local(Vector3(1, span, 1)), EXIT + axis * span * 0.5)

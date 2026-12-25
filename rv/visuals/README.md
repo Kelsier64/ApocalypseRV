@@ -12,6 +12,7 @@ Cream white window frames/roof, deep green body, orange maintenance markings. Na
 - The front panel carries the four-lamp grille, wipers and windshield trim. The replaceable side panels carry the window seals. Lower inspection covers are fixed to the chassis skirts. [Coachwork meshes and rebuild](../../art_source/rv_coachwork/README.md)
 - `roof.tscn`/`roof_hatch.tscn`: 4 × 4 m standard/left-side opening roof panel visuals, respectively held by `equipment/rv_ceiling.tscn`/`rv_ceiling_hatch.tscn` for collision. Fixed floor grid and collision, frame, seams and bumper are all in `rv/chassis.tscn`.
 - `scrapper.tscn`/`scrapper_roller.tscn`: Recycler's hollow shell, metal lining and two sets of intersecting seven-tooth cutting discs. GLB is located in `assets/models/scrapper/`, can rebuild source and dimensions/materials/verification records see [scrapper author source](../../art_source/scrapper/README.md). Retains five collisions, feeding areas and original CSG rotation axis, active appearance follows original recycling power animation.
+- The winch housing, hook and tree strap are GLBs placed by `equipment/recovery_winch.tscn`. [Winch meshes and rebuild](../../art_source/recovery_winch/README.md)
 - Other same-named scenes: existing equipment's appearance details, does not replace equipment scripts.
 
 ## Model Rules
