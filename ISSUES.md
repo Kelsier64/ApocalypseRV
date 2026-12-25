@@ -24,6 +24,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** The root sinks according to the slope of its own triangle. The test bounds the remaining cases to fewer than 5% of trees and at most 15 cm.
 - **Unknown.** How noticeable those remaining gaps are when walking around a tree.
 
+## Crouched Legs Shuffle Too Fast
+
+- **Symptom.** Crouch walking takes about seven tiny steps a second at `CROUCH_SPEED`. The boots hold the ground, but the legs look hurried and only every third plant is given a sound.
+- **Reproduction.** Run `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/player_animation_playground.tscn -- --crouch` and press F3.
+- **Attempts.** Standing and wading gaits were rebuilt with longer strides. [crouch_bent.res](assets/animations/player/README.md) has no build script in the repository, so its 34 cm stance travel was left alone.
+- **Unknown.** Whether the bent pose has enough leg reach for a stride at half that cadence.
+
 ## Dead Pine Branches Look Stick-Like Up Close
 
 - **Symptom.** Within a few metres, the branches of dead and snapped pines are thin and read as sticks. The user saw this in sand deadwood and accepted it for PR #117.

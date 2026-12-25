@@ -1,8 +1,8 @@
 extends Node
-## The player's own footfalls: one step per stride walked on a floor, chosen by
-## the surface underfoot, louder sprinting and quieter crouched, and a heavier
-## step on landing. Steps play where the sole meets the floor, so Sfx routes them
-## to Cabin or Exterior like any other source. A crawl drags fabric instead of
+## The player's own footfalls: one step as each visible boot lands, chosen by the
+## surface underfoot, louder sprinting and quieter crouched, and a heavier step on
+## landing. Steps play where the sole meets the floor, so Sfx routes them to Cabin
+## or Exterior like any other source. A crawl drags fabric instead of
 ## playing a footfall. Ladder contacts use vertical travel relative to the rails.
 
 const Kind := FootstepSurface.Kind
@@ -17,15 +17,13 @@ const EVENTS := {
 	Kind.METAL: preload("res://assets/audio/events/player/step_metal.tres"),
 	Kind.CONCRETE: preload("res://assets/audio/events/player/step_concrete.tres"),
 }
-## Metres walked between footfalls at each gait.
-const STRIDE := {&"walk": 1.9, &"sprint": 2.6, &"crouch": 1.0}
+## Crouched feet shuffle. Only every third plant takes enough weight to be heard,
+## which also alternates the feet.
+const CROUCH_PLANTS_PER_STEP := 3
 ## Level of each gait against the event's own volume, in dB.
 const GAIN := {&"walk": 0.0, &"sprint": 4.0, &"crouch": -9.0}
 ## Below this ground speed the player is standing still.
 const MOVING_SPEED := 0.4
-## Fraction of a stride already counted when the player starts to move, so the
-## first step lands soon after the first press.
-const START_STRIDE := 0.7
 ## Airborne time before touching down counts as a landing, and its extra level.
 const LANDING_AIR_SECONDS := 0.3
 const LANDING_GAIN := 5.0
@@ -52,7 +50,7 @@ var last_surface: Kind = Kind.CONCRETE
 var last_event: SoundEvent
 var last_gain_db := 0.0
 var steps_taken := 0
-var _travel := 0.0
+var _crouch_plants := 0
 var _air := 0.0
 var _climb_travel := 0.0
 var _crawl_travel := 0.0
@@ -65,6 +63,7 @@ func _ready() -> void:
 	_walking_modes = [script.PlayerMode.NORMAL, script.PlayerMode.PLACING]
 	# Halfway between walking and sprinting: injuries shorten either stride.
 	_sprint_speed = (script.SPEED + script.SPRINT_SPEED) * 0.5
+	player.get_node("Visuals/Locomotion").foot_planted.connect(_on_foot_planted)
 
 
 func _physics_process(delta: float) -> void:
@@ -79,25 +78,27 @@ func _physics_process(delta: float) -> void:
 	else:
 		_crawl_travel = 0.0
 	if not moving_mode or crawling:
-		_travel = STRIDE[&"walk"] * START_STRIDE
 		_air = 0.0
 		return
 	if not player.is_on_floor():
 		_air += delta
 		return
-	var gait := gait()
-	if _air >= LANDING_AIR_SECONDS:
-		step(GAIN[gait] + LANDING_GAIN)
-		_travel = 0.0
+	if _air >= LANDING_AIR_SECONDS: step(GAIN[gait()] + LANDING_GAIN)
 	_air = 0.0
-	var speed := Vector2(player.velocity.x, player.velocity.z).length()
-	if speed < MOVING_SPEED:
-		_travel = STRIDE[gait] * START_STRIDE
-		return
-	_travel += speed * delta
-	if _travel >= STRIDE[gait]:
-		_travel = fmod(_travel, STRIDE[gait])
-		step(GAIN[gait])
+	if gait() != &"crouch" or _ground_speed() < MOVING_SPEED: _crouch_plants = 0
+
+
+func _on_foot_planted(foot: int) -> void:
+	if not _ground_mode() or player.is_crawling() or _ground_speed() < MOVING_SPEED: return
+	var gait := gait()
+	if gait == &"crouch":
+		_crouch_plants += 1
+		if _crouch_plants % CROUCH_PLANTS_PER_STEP != 1: return
+	step(GAIN[gait], foot)
+
+
+func _ground_speed() -> float:
+	return Vector2(player.velocity.x, player.velocity.z).length()
 
 
 func climb(ladder: RVLadder, height: float, distance: float) -> void:
@@ -110,12 +111,15 @@ func climb(ladder: RVLadder, height: float, distance: float) -> void:
 ## The gait that sets stride and level now: walk, sprint or crouch.
 func gait() -> StringName:
 	if player.call(&"is_crouching"): return &"crouch"
-	if Vector2(player.velocity.x, player.velocity.z).length() > _sprint_speed: return &"sprint"
+	var sprint_speed := _sprint_speed
+	if player.standing_water() != null: sprint_speed *= BunkerHazard.SETTINGS.water_stride_scale
+	if _ground_speed() > sprint_speed: return &"sprint"
 	return &"walk"
 
 
-## Plays one footfall on the floor below, if there is one.
-func step(gain_db := 0.0) -> bool:
+## Plays one footfall on the floor below, if there is one. foot is the boot that
+## landed, 0 left and 1 right; without one the feet take turns.
+func step(gain_db := 0.0, foot := -1) -> bool:
 	var hit := _floor()
 	if hit.is_empty(): return false
 	var water: Node3D = player.standing_water()
@@ -123,9 +127,10 @@ func step(gain_db := 0.0) -> bool:
 	last_event = MIRE if water is BunkerFlood else EVENTS[last_surface]
 	last_gain_db = gain_db
 	steps_taken += 1
-	if water is BunkerFlood:
-		var side := 0.12 if steps_taken % 2 == 0 else -0.12
-		water.footfall(hit.position, player.global_basis.x * side, player.velocity)
+	if foot < 0: foot = steps_taken % 2
+	var boot: Vector3 = player.get_node("Visuals/Locomotion").foot_position(foot)
+	boot.y = hit.position.y
+	if water is BunkerFlood: water.footfall(boot, player.global_basis.x * (1.0 if foot == 1 else -1.0), player.velocity)
 	# Ankle height, so a step on the cabin floor sits inside the cabin box and routes to Cabin.
 	var at: Vector3 = hit.position + Vector3.UP * SOURCE_HEIGHT
 	if player.get(&"sprinting") and not player.call(&"is_crouching"):

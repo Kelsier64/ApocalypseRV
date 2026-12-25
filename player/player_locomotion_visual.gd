@@ -1,9 +1,28 @@
 extends Node
-## Presentation of controller-relative velocity. No controller root motion.
+## Presentation of controller-relative velocity. No controller root motion. Cycles
+## play at the speed the body really moves, so planted boots hold the ground, and
+## each plant is announced once for the footstep sound and the water around it.
+
+## A boot meets the ground: 0 is the left foot, 1 the right.
+signal foot_planted(foot: int)
+
 const CLIPS = preload("res://assets/models/player_animations_v021/player_animations_v021.glb")
 const INJURY_CLIPS = preload("res://assets/models/player_dismemberment/player_injury_animations.glb")
 const AUTHORED_CLIMB_SPEED := 2.6
 const LADDER_TRANSITION_POSE_SPEED := 0.6
+## Ground speed each gait was authored at. Keep in step with GAITS in
+## scripts/build_player_animations.py.
+const GAIT_SPEEDS := {"jog": 5.0, "run": 8.0, "wade": 3.1, "wade_run": 4.96}
+## The clip phases at which each boot lands, as [phase, foot].
+const LEFT_THEN_RIGHT := [[0.0, 0], [0.5, 1]]
+const CROUCH_PLANTS := {"crouch/forward": LEFT_THEN_RIGHT, "crouch/back": [[0.3, 0], [0.8, 1]],
+	"crouch/left": LEFT_THEN_RIGHT, "crouch/right": [[0.0, 1], [0.5, 0]]}
+## Walking starts here in the cycle, with a boot about to land.
+const START_PHASE := 0.86
+## A slow push against a wall still steps instead of freezing mid-stride.
+const MIN_GAIT_RATE := 0.35
+## Kerbs and stair edges leave the floor for less than this without breaking stride.
+const STRIDE_AIR_SECONDS := 0.08
 const CROUCH_EYE_DROP := 0.58
 const CROUCH_EYE_FORWARD := 0.12
 @export var crouch_clips: AnimationLibrary = preload("res://assets/animations/player/crouch_bent.res"):
@@ -44,6 +63,7 @@ var _stand_weight := 0.0
 var _stand_eye_from := Vector3.ZERO
 var crouch_eye_drop := 0.0
 var driving := preload("res://player/player_driving_visual.gd").new()
+var _footfalls := MonsterFootfalls.new(_plants())
 
 func _ready() -> void:
 	process_physics_priority = 1 # Observe Player after movement, before pose modifiers.
@@ -149,6 +169,12 @@ func _physics_process(delta: float) -> void:
 		climb_exit_remaining = maxf(0.0, climb_exit_remaining - delta)
 		_advance(delta, 1.0, delta, LADDER_TRANSITION_POSE_SPEED)
 		return
+	var in_stride := air_time < STRIDE_AIR_SECONDS and actor.velocity.y <= 0.2 and _gait_of(current_clip) != ""
+	if not actor.is_on_floor() and in_stride and not actor.in_ui_mode:
+		air_time += delta
+		last_vertical_speed = actor.velocity.y
+		_update_gait(delta)
+		return
 	if not actor.is_on_floor():
 		climb_exit_remaining = 0.0
 		# The controller freezes airborne motion in UI mode. Manual playback
@@ -169,16 +195,43 @@ func _physics_process(delta: float) -> void:
 		landing_remaining = maxf(0.0, landing_remaining - delta)
 		_advance(delta)
 		return
+	_update_gait(delta)
+
+func _update_gait(delta: float) -> void:
 	var local := actor.global_basis.orthonormalized().inverse() * actor.velocity
 	# UI mode returns before controller movement and can retain its last velocity.
 	var speed := 0.0 if actor.in_ui_mode else Vector2(local.x, local.z).length()
-	var clip := "idle"
-	if speed > .12:
-		var direction := "forward" if local.z < 0 else "back"
-		if absf(local.x) > absf(local.z): direction = "right" if local.x > 0 else "left"
-		clip = ("run_" if speed > 6.0 else "jog_") + direction
-	_select(clip)
-	_advance(delta)
+	if speed <= .12:
+		_select("idle")
+		_advance(delta)
+		return
+	var direction := "forward" if local.z < 0 else "back"
+	if absf(local.x) > absf(local.z): direction = "right" if local.x > 0 else "left"
+	var wading: bool = actor.standing_water() != null
+	var walk := "wade" if wading else "jog"
+	var sprint := "wade_run" if wading else "run"
+	var gait: String = sprint if speed > (GAIT_SPEEDS[walk] + GAIT_SPEEDS[sprint]) * .5 else walk
+	_select(gait + "_" + direction)
+	_advance(delta * maxf(speed / GAIT_SPEEDS[gait], MIN_GAIT_RATE), 1.0, delta)
+	_announce_plants()
+
+## The gait a standing cycle belongs to, or "" for any other clip.
+static func _gait_of(clip: String) -> String:
+	var gait := clip.get_slice("_", 0) if not clip.begins_with("wade_run_") else "wade_run"
+	return gait if GAIT_SPEEDS.has(gait) else ""
+
+static func _plants() -> Dictionary:
+	var table := CROUCH_PLANTS.duplicate()
+	for gait: String in GAIT_SPEEDS:
+		for direction in ["forward", "back", "left", "right"]: table[gait + "_" + direction] = LEFT_THEN_RIGHT
+	return table
+
+func _announce_plants() -> void:
+	for foot in _footfalls.advance(current_clip, MonsterFootfalls.player_phase(animation)): foot_planted.emit(foot)
+
+## Where a boot is above the ground now: 0 is the left foot, 1 the right.
+func foot_position(foot: int) -> Vector3:
+	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("foot_R" if foot == 1 else "foot_L")).origin
 
 func _update_climb(delta: float) -> void:
 	var carrier: Node3D = actor.active_climb_rv
@@ -315,8 +368,12 @@ func _clear_pose_offset() -> void:
 func _select(clip: String, blend: float = .16) -> void:
 	if current_clip == clip: return
 	_clear_pose_offset()
+	# Turning or changing pace keeps the leg that is already swinging.
+	var phase := MonsterFootfalls.player_phase(animation) if _gait_of(current_clip) != "" else START_PHASE
 	animation.play(clip if clip.begins_with("crouch/") else "locomotion/" + clip, blend if not current_clip.is_empty() else 0.0)
 	current_clip = clip
+	if _gait_of(clip) != "": animation.seek(phase * animation.current_animation_length)
+	_footfalls.advance(clip, MonsterFootfalls.player_phase(animation))
 
 func _update_crouch(delta: float) -> void:
 	if actor.in_ui_mode: return
@@ -336,6 +393,7 @@ func _update_crouch(delta: float) -> void:
 	var planted_travel := float(crouch_clips.get_meta(&"planted_foot_travel", .42))
 	var rate := 1.0 if clip == "idle" else speed * .6 * .6 / planted_travel
 	_advance(delta * rate, 1.0, delta)
+	if clip != "idle": _announce_plants()
 
 func reset_posture() -> void:
 	# Restores/respawns are discontinuous: do not blend an upright head through

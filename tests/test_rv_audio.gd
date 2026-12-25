@@ -791,6 +791,12 @@ func _check_player_footsteps() -> void:
 	var ticks := Engine.physics_ticks_per_second
 	for i in ticks: await physics_frame
 	check(footsteps.steps_taken == 0, "Standing still makes no footsteps")
+	var locomotion = player.get_node("Visuals/Locomotion")
+	# How far a boot and the body move while that boot stands flat, a few ticks after each plant.
+	var flat := {ticks = {}, from = {}, boot = 0.0, body = 0.0, plants = 0}
+	locomotion.foot_planted.connect(func(foot: int):
+		flat.plants += 1
+		flat.ticks[foot] = 0)
 	var walks := {}
 	for gait in [&"walk", &"sprint", &"crouch"]:
 		if gait == &"sprint": Input.action_press("sprint")
@@ -799,13 +805,24 @@ func _check_player_footsteps() -> void:
 		Input.action_press("move_forward")
 		var start := player.global_position
 		var before: int = footsteps.steps_taken
-		for i in ticks * 2: await physics_frame
+		flat.plants = 0
+		flat.boot = 0.0
+		flat.body = 0.0
+		for i in ticks * 2:
+			await physics_frame
+			for foot: int in flat.ticks.keys():
+				flat.ticks[foot] += 1
+				if flat.ticks[foot] == 3: flat.from[foot] = [locomotion.foot_position(foot), player.global_position]
+				if flat.ticks[foot] != 4 or i < ticks / 2: continue
+				flat.boot += locomotion.foot_position(foot).slide(Vector3.UP).distance_to(flat.from[foot][0].slide(Vector3.UP))
+				flat.body += player.global_position.distance_to(flat.from[foot][1])
 		check(footsteps.gait() == gait, "The %s gait is recognised" % gait)
+		check(flat.body > 0.0 and flat.boot < flat.body * 0.3, "A planted boot holds the ground at a %s (slid %.3f of %.3f m)" % [gait, flat.boot, flat.body])
 		Input.action_release("move_forward")
 		var walked := player.global_position.distance_to(start)
 		var taken: int = footsteps.steps_taken - before
-		var stride: float = footsteps.STRIDE[gait]
-		check(absi(taken - roundi(walked / stride)) <= 1, "%s steps follow the distance walked (%d over %.1f m)" % [gait, taken, walked])
+		var heard: int = flat.plants if gait != &"crouch" else ceili(float(flat.plants) / footsteps.CROUCH_PLANTS_PER_STEP)
+		check(taken > 2 and taken == heard, "%s steps sound as the boots land (%d of %d plants over %.1f m)" % [gait, taken, flat.plants, walked])
 		check(is_equal_approx(footsteps.last_gain_db, footsteps.GAIN[gait]), "%s steps play at their gait level" % gait)
 		check(footsteps.last_surface == FootstepSurface.Kind.CONCRETE, "A plain floor plays concrete steps")
 

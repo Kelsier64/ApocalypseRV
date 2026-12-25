@@ -51,7 +51,7 @@ The following grids/triangles/materials/bone counts are taken from the current r
 | GLB | Grids | Triangles | Materials | Deform Bones | Segments and runtime usage |
 | --- | ---: | ---: | ---: | ---: | --- |
 | [Player v020](../../assets/models/player_test_v020/player_export_test_v020.glb) | 11 | 16,222 | 5 | 41 | production model; 1 segment TEST animation verification, official appearance will remove its library reference |
-| [Player v021](../../assets/models/player_animations_v021/player_animations_v021.glb) | 11 | 16,222 | 5 | 41 | 17 official animations, only extract animations, do not replace v020 grids/skeleton |
+| [Player v021](../../assets/models/player_animations_v021/player_animations_v021.glb) | 11 | 16,222 | 5 | 41 | 25 official animations, only extract animations, do not replace v020 grids/skeleton |
 | [Player Disassembly](../../assets/models/player_dismemberment/player_dismemberment.glb) | 27 | 19,822 | 9 | 41 | 0 segments. Grids for parts and both ends sealed, retain official skeleton/Skin |
 | [Player Injured Animation](../../assets/models/player_dismemberment/player_injury_animations.glb) | 27 | 19,822 | 9 | 41 | 6 segments. Only extract and convert animations to official skeleton |
 | [Raker](../../assets/models/raker/raker.glb) | 1 | 30,242 | 6 | 54 | production model and 41 animations |
@@ -76,7 +76,7 @@ There are two characters using `_L/_R` for left and right bones, determined by t
 
 | Purpose | Player | Raker |
 | --- | --- | --- |
-| Basic Movement | `idle`, `jog_{forward,back,left,right}`, `run_{forward,back,left,right}` | `idle`, `walk`, `chase`, `sprint`, `crouch_idle/walk` |
+| Basic Movement | `idle`, `jog_{forward,back,left,right}`, `run_{forward,back,left,right}`, `wade_{forward,back,left,right}`, `wade_run_{forward,back,left,right}` | `idle`, `walk`, `chase`, `sprint`, `crouch_idle/walk` |
 | Jumping/Landing | `jump_rise/fall/land` | `fall_loop`, `land`, `crouch_land` |
 | Climbing Vehicle | `climb_hold/up/left/right/exit` | `climb_loop`, `hang_idle`, `mantle`, `roof_settle`, `slip_loop` |
 | Combat/Reaction | Being Grabbed, Holding Objects, and Driving are Handled by the Programmatic Pose. No Player Attack Animation is Delivered | `attack_left/right`, `crouch_attack`, `attack_door/down`, `hit_react`, `crouch_hit_react` |
