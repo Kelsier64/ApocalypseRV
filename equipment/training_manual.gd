@@ -1,5 +1,6 @@
 extends RefCounted
 ## Read-only reference shared by the terminal's searchable pages.
+## test_terminal_ui hashes this text: after an edit, update tests/support/terminal_ui_fingerprints.json.
 const ENTRIES := [
 	{"id": "driving", "title": "Driving and parking", "tags": "driver seat throttle brake reverse gears handbrake", "body": "Hold E at the driver's seat to board. B starts or stops the engine; Space toggles the handbrake. W applies throttle, S applies the foot brake, and A/D steer. R shifts up and T shifts down. When stopped, T goes from first to reverse and R goes back. Z selects reverse, X neutral, and C first gear directly. The gears grind if you change direction before stopping. E leaves the seat. Park fully inside the marked bay, stop, apply the handbrake and switch off the engine."},
 	{"id": "battery", "title": "Battery and power", "tags": "charge energy socket exchange swap electricity", "body": "Stop the RV. Select a battery with 1-6 or the mouse wheel, then tap E at the battery socket to install or exchange it. The old battery returns to the same inventory slot. Hold E at the socket to remove its battery; this needs a free inventory slot. The vehicle tablet still works with an empty or missing battery and shows a power warning. Opening it draws 0.2 charge when available. Crafting and construction require vehicle power."},

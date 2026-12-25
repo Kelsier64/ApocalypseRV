@@ -105,13 +105,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** None. The results were the same before and after the December 2026 motion rework.
 - **Unknown.** Whether the replay expectations are out of date or the smash misses the shell.
 
-## Training Manual Fingerprints Fail on main
-
-- **Symptom.** `test_terminal_ui` reports different fingerprints for `training/field_manual` and `training/manual_search`, so the full suite and CI on `main` fail.
-- **Reproduction.** At 1fe9d4e9 run `uv run scripts/test.py --test-filter test_terminal_ui.gd`. CI on 9b79917c reports the same two hashes.
-- **Attempts.** None. The last green CI run on `main` was 20fcbc19. bf4b2ccf, a few commits later, edits the training manual.
-- **Unknown.** Whether the new manual pages were reviewed and only the baseline is stale.
-
 ## Tile Borders Still Part Beside One-Sided Obstacles
 
 - **Symptom.** Where an obstacle stands on one side of a tile border only, the two tiles divide it differently and one shared edge does not join. The Slender Speaker's map is affected most, because its shared edges reach 17.6 m; other monsters' edges reach 4 m.
