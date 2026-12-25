@@ -963,18 +963,18 @@ func _walk() -> void:
 		for at: float in [90.0, 75.0, 60.0]:
 			await _expect(func() -> bool: return entrance.gap() < at, "the giant walks to %.0f m" % at, 40.0)
 			await _shoot("07a_giant_walks_%.0f" % at)
-		await _expect(func() -> bool: return entrance.stage == GiantEntrance.Stage.STOP, "the giant stops", 30.0)
-		print("DISPATCH_DEMO %s: it only walked, and close by" % ("ok" if entrance.gap() < 60.0 and giant.target_player == null else "FAIL"))
-		await _expect(func() -> bool: return entrance.stage == GiantEntrance.Stage.LOOK, "the giant looks round", 10.0)
-		await _shoot("07b_giant_stops")
-		await _expect(func() -> bool: return entrance._stared > 0.5, "its head comes to rest on the player", 6.0)
-		await _shoot("07c_giant_stares")
-		await _expect(func() -> bool: return giant.phase == SlenderSpeaker.Phase.CHASE and giant.target_player == player and giant.target_vehicle == null, "the giant hunts the player, not the RV", 6.0)
+		var pace := [0.0] # A lambda keeps its own copy of a plain number.
+		await _expect(func() -> bool:
+			if entrance.stage == GiantEntrance.Stage.WALK: pace[0] = giant.velocity.length()
+			return entrance.stage == GiantEntrance.Stage.HUNT, "the giant notices the player", 40.0)
+		print("DISPATCH_DEMO %s: close by and in mid-stride (%.0f m, %.1f m/s)" % ["ok" if entrance.gap() < 60.0 and pace[0] > giant.settings.patrol_speed * 0.5 else "FAIL", entrance.gap(), pace[0]])
+		await _expect(func() -> bool: return giant.phase == SlenderSpeaker.Phase.CHASE and giant.target_player == player and giant.target_vehicle == null, "it hunts the player at once, not the RV", 1.0)
+		await _shoot("07b_giant_notices")
 		await _expect(func() -> bool: return entrance.gap() < 22.0, "the giant closes in", 20.0)
-		await _shoot("07d_giant_close")
+		await _shoot("07c_giant_close")
 		await _expect(func() -> bool: return giant.grab.has_player(), "the giant takes the player in its hands", 40.0)
 		await get_tree().create_timer(giant.settings.lift_seconds).timeout
-		await _shoot("07e_giant_holds")
+		await _shoot("07d_giant_holds")
 		await _expect(func() -> bool: return player.is_player_dead, "the giant kills the player", 30.0)
 		await _expect(func() -> bool: return step == Step.OVER, "the reprint ends the demo", 90.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
