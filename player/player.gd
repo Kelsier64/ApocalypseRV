@@ -1536,11 +1536,12 @@ func apply_crash_hit(rv: Chassis, event_id: int, speed_change: float, inherited:
 	return true
 
 ## Lethal contact ignores the ordinary damage cooldown.
-func kill() -> void:
+## sudden cuts the view to black at once, for a death that has already taken it.
+func kill(sudden := false) -> void:
 	if is_player_dead: return
 	current_player_health = 0.0
 	_update_health_bar()
-	_player_die()
+	_player_die(sudden)
 
 ## One explosion owns one hurt-cooldown decision, including all of its cuts.
 ## Capture platform motion before a leg cut can force the player out of a seat.
@@ -1577,7 +1578,7 @@ func _update_health_bar():
 	if health_bar and health_bar.has_method("set_health"):
 		health_bar.set_health(current_player_health, max_player_health)
 
-func _player_die(crash := false):
+func _player_die(sudden := false):
 	if is_player_dead: return
 	san_effects.reset()
 	injury_effects.reset()
@@ -1618,7 +1619,7 @@ func _player_die(crash := false):
 	exit_ui_mode()
 	if is_instance_valid(held_item_node): held_item_node.hide()
 	print(">>> PLAYER DIED! <<<")
-	recovery.begin(crash, sunk)
+	recovery.begin(sudden, sunk)
 	# A hit may arrive while physics queries are being flushed.
 	_begin_death_physics.call_deferred()
 

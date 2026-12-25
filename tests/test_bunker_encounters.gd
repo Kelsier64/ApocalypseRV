@@ -5,6 +5,7 @@ const SEEDS := [1, 2, 4, 11, 13, 22, 42]
 var failures: Array[String] = []
 var species := {}
 var missed_all := false
+var overprints := 0
 
 
 func _init() -> void:
@@ -20,6 +21,7 @@ func check(ok: bool, detail: String) -> void:
 func _run() -> void:
 	for seed_value: int in SEEDS:
 		await _check_seed(seed_value)
+	check(overprints > 0 and overprints < SEEDS.size(), "Some fixed seeds hold an Overprint and some do not")
 	check(species.size() == 2, "Fixed seeds cover Black Apparition and Raker encounters")
 	await _check_barrel_outcome(0.0)
 	await _check_barrel_outcome(1.0)
@@ -45,9 +47,10 @@ func _check_seed(seed_value: int) -> void:
 		_check_navigation(inside, seed_value)
 		_check_actors(inside, seed_value)
 		_check_barrels(inside, seed_value)
+		_check_overprint(inside, seed_value)
 		var saved := inside.snapshot()
 		check(CheckpointSchema.poi_error({"bunker": saved}).is_empty(), "Seed %d serializes valid content" % seed_value)
-		if seed_value in [2, 11]:
+		if seed_value in [2, 11, 22]:
 			inside.free()
 			inside = PoiInterior.new()
 			viewport.add_child(inside)
@@ -106,6 +109,18 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 	check(not inside.has_node("BlackApparitionEncounter"), "Bunkers omit the apparition timer")
 	player.free()
 	missed_all = missed_all or expected == 0
+
+
+func _check_overprint(inside: PoiInterior, seed_value: int) -> void:
+	var found := inside.entities.get_children().filter(func(actor: Node) -> bool: return actor is Overprint)
+	var expected := InteriorContentGenerator.holds_overprint(inside.layout, inside.profile.content_rules)
+	check(found.size() == int(expected), "Seed %d holds an Overprint only when it rolled one" % seed_value)
+	check(inside.has_node("OverprintTraces") == expected, "Seed %d has hand marks only where an Overprint lives" % seed_value)
+	if found.is_empty(): return
+	overprints += 1
+	var deepest := InteriorLayout.floor_count(inside.layout) - 1
+	check(deepest > 0 and inside.floor_at(found[0].global_position) == deepest, "Seed %d beds it down on the deepest of several floors" % seed_value)
+	check(found[0].phase == Overprint.Phase.ASLEEP, "Seed %d leaves it asleep" % seed_value)
 
 
 ## Every barrel stands alone in a room that rolled one, and is what that room rolled.

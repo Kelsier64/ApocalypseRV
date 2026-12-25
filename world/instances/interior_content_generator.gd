@@ -35,6 +35,7 @@ func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) 
 	eligible.sort_custom(func(a: int, b: int) -> bool:
 		return a < b if is_equal_approx(distances[a], distances[b]) else distances[a] > distances[b])
 	var depth := distances[eligible[0]] if not eligible.is_empty() else 0.0
+	_place_overprint()
 	if _rules.jackpot != null and not _place_jackpot(content, eligible): return false
 	if not _rules.encounter_rates.is_empty() and not _place_encounters(distances, depth): return false
 	_place_barrels()
@@ -169,6 +170,25 @@ func encounter_opportunities(distances: Array[float], depth: float) -> Array[Dic
 		var band := _rules.band(distances[index], depth)
 		result.append({"room": index, "band": band, "success": rolls.randf() < _rules.encounter_rates[band]})
 	return result
+
+
+## The hunter of a whole bunker, rolled from its layout alone.
+static func holds_overprint(layout: Dictionary, rules: InteriorContentRules) -> bool:
+	if rules == null or rules.overprint_chance <= 0.0 or InteriorLayout.floor_count(layout) < 2: return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("overprint:chance:%d" % int(layout.seed)).hash()
+	return rng.randf() < rules.overprint_chance
+
+
+## It beds down before anything else is placed, so nothing ends up underneath it.
+func _place_overprint() -> void:
+	if not holds_overprint(_inside.layout, _rules): return
+	var pose: Variant = Overprint.find_bed(_inside)
+	if pose == null: return
+	var enemy: Overprint = load(Overprint.SCENE_PATH).instantiate()
+	_add_enemy(enemy, _prefix + "enemy:overprint", pose)
+	enemy.build(int(_inside.layout.seed))
+	_placement.reserve(pose, Overprint.BED)
 
 
 ## One roll per suitable room: whether a barrel stands there, and whether it is a Barrel Man.

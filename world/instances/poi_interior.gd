@@ -187,6 +187,8 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			refresh_bunker_darkness(level)
 	for actor in entities.get_children():
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
+	# Its marks stay on the door frames even after it is gone.
+	if populate_content and InteriorContentGenerator.holds_overprint(layout, profile.content_rules): OverprintTraces.of(self).furnish(self)
 	_add_map()
 	build_msec = Time.get_ticks_msec() - started
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
@@ -202,7 +204,7 @@ func bind_player(player: CharacterBody3D, field: WorldField, site_seed: int, ent
 		BlackApparitionEncounter.attach_interior(self, player, field, site_seed, entry_count)
 		return
 	for actor in entities.get_children():
-		if actor is BlackApparition: actor.bind_bunker_player(player, self)
+		if actor is BlackApparition or actor is Overprint: actor.bind_bunker_player(player, self)
 
 func _start_floor_power(level: int) -> void:
 	content.powered_floors.append(level)

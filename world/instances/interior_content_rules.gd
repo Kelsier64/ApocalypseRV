@@ -43,6 +43,9 @@ class_name InteriorContentRules
 @export var barrel_scene: PackedScene
 @export var barrel_man_scene: PackedScene
 
+## Chance that an interior of two floors or more holds the Overprint, never more than one.
+@export_range(0.0, 1.0) var overprint_chance := 0.0
+
 
 ## 2 when the room is meant for the item, 0 when it belongs elsewhere, 1 when neutral.
 func room_fit(scene: PackedScene, room_id: StringName) -> int:

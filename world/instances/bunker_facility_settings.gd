@@ -12,6 +12,8 @@ extends Resource
 @export var pa_static_db: float
 @export var broadcast_voice: WordBank
 @export var broadcast_line: String
+## Heard as well where the Overprint lives. Takes the number of units in it.
+@export var count_line: String
 @export var broadcast_db: float
 @export_group("Leaks")
 ## Average seconds between drops, drawn per leak.
