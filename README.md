@@ -22,7 +22,8 @@ uv run scripts/agent/launch-godot.py --```
 
 | Scene | Use |
 |---|---|
-| `world/main_world.tscn` | Production entry point with a two-room tutorial base, the full gameplay loop, and F6/F9 checkpoints |
+| `title/title_screen.tscn` | Default scene: main menu and failure screen. `dispatch unit` starts a run in `main_world.tscn` |
+| `world/main_world.tscn` | Production world, also launchable without the menu, with a two-room tutorial base, the full gameplay loop, and F6/F9 checkpoints |
 | `world/cheat_test_world.tscn` | Current world generation with a single-room garage and unlimited fuel, power, and materials by default. Tutorial and checkpoints are disabled |
 | `world/demo_world.tscn` | Fixed seed 42 and light fog, with unlimited materials and fuel. A Slender Speaker encounter is staged about 60 m after departure. Checkpoints are disabled |
 | `world/test_world.tscn` | Older test world with a setup that differs from a new production run |
@@ -54,7 +55,7 @@ Run `uv run scripts/agent/probe-codex-hooks.py` to create an isolated folder und
 
 ## How to play
 
-A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the tablet’s Crafting page to make fuel and parts.
+Choose `dispatch unit` in the main menu and a difficulty. The menu is a terminal: type `help` for its commands. A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the tablet’s Crafting page to make fuel and parts.
 
 Press B to start the engine, C to select first gear, Space to release the parking brake, and W to accelerate. Leaving the seat leaves the engine and parking brake as set.
 

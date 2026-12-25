@@ -4,7 +4,7 @@ This guide is an entry point for finding files, tracking resource dependencies, 
 
 ## Trace the program from the entry point
 
-`project.godot` points to `world/main_world.tscn` (`test_world.tscn` is reserved for legacy playground), and registers `rv/checkpoint.gd` as Checkpoint autoload. The `ext_resource` in the scene links scripts, sub-scenes, and resources. GDScript will also load resources via `load`/`preload` or scene path. Before modifying paths, check scene references and path strings in the code.
+`project.godot` points to `title/title_screen.tscn`, which starts `world/main_world.tscn` (`test_world.tscn` is reserved for legacy playground), and registers `rv/checkpoint.gd` as Checkpoint autoload. The `ext_resource` in the scene links scripts, sub-scenes, and resources. GDScript will also load resources via `load`/`preload` or scene path. Before modifying paths, check scene references and path strings in the code.
 
 | Directory | Main Responsibility | Entry Example |
 |---|---|---|
@@ -12,6 +12,7 @@ This guide is an entry point for finding files, tracking resource dependencies, 
 | `player/` | Player Movement, Climbing, Interaction, Inventory and Appearance | `player.tscn` |
 | `enemies/` | Raker, Shared Monster Behavior, Target Selection, Pursuit and Attack | `raker.tscn`, `monster.gd` |
 | `props/` | Shared Item Base Class and Ground/Inventory Items | `item.gd`, Item Scene |
+| `title/` | Main Menu, Failure Screen and the Start of a Run | `title_screen.tscn` |
 | `rv/` | Chassis, Tires, Vehicle Condition, Built-in Energy Management, Checkpoints and RV Visuals | `new_rv.tscn`, `chassis.tscn`, `vehicle_energy.gd` |
 | `equipment/` | Item Function Scripts and Scenes, and Independent Vehicle Shell Structure | `scrapper.gd`, `crafting_station.gd`, Each Scene |
 | `world/` | Main World, Terrain Streaming, POI, Building and Interior Generation | `main_world.tscn`, `starting_shelter/`, `terrain/`, `instances/` |

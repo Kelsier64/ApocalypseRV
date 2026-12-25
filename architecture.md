@@ -23,7 +23,7 @@ This document describes the current scene structure, module responsibilities, sh
 
 ## 1. Execution Environment and Scene
 
-Target development/CI version Godot 4.7.2 (fixed by `.godot-version`, runner enforces verification), 60 Hz/Jolt Physics (velocity/position steps each 32), desktop Forward+/Vulkan (Compatibility can be downgraded).[project.godot](project.godot)'s entry is [world/main_world.tscn](world/main_world.tscn), [world/test_world.tscn](world/test_world.tscn) retains legacy test configuration. There is currently no network synchronization or task system. Checkpoint autoload provides main world checkpoints.
+Target development/CI version Godot 4.7.2 (fixed by `.godot-version`, runner enforces verification), 60 Hz/Jolt Physics (velocity/position steps each 32), desktop Forward+/Vulkan (Compatibility can be downgraded).[project.godot](project.godot)'s entry is [title/title_screen.tscn](title/title_screen.tscn), the main menu and [failure screen](docs/systems/title.md), which loads [world/main_world.tscn](world/main_world.tscn); [world/test_world.tscn](world/test_world.tscn) retains legacy test configuration. There is currently no network synchronization or task system. Checkpoint autoload provides main world checkpoints.
 
 Project features are marked as 4.7. Development and CI use 4.7.2 stable.
 

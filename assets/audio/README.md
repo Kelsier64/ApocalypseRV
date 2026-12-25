@@ -28,6 +28,7 @@ Audio is prepared offline. The game selects takes, blends loops and joins record
 | Layer | Source notes |
 | --- | --- |
 | Player, items, UI and short accents | [Movement and actions](actions/README.md), [floor materials](player/README.md) |
+| Title screen | Hum and tick synthesised by [make_title.py](../../art_source/audio/make_title.py); the print head is the fabricator's `x_motor.wav` |
 | Vehicle and devices | [RV](rv/README.md), [fabricator](fabricator/README.md), [scrapper](scrapper/README.md) |
 | Broadcasts | [Receiver](dispatch_speaker/README.md), [word bank](dispatch_voice/README.md) |
 | World | [Ambience](ambience/README.md), [weather and thunder](weather/README.md), [bunker hazards and generator](bunker_hazards/README.md), [dispatch room](dispatch_room/README.md), [strike](strike/README.md) |

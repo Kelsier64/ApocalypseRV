@@ -14,7 +14,7 @@ const DUE_SOON := 6.0 * DispatchProfile.HOUR
 const STEP_OUT := 2.5 ## Seconds outdoors before a repaired station's roof names it.
 
 static var _rules: DispatchProfile
-static var unit := 47 ## Printed on the HUD; a lost run passes the van on to the next one.
+static var unit := UnitHistory.FIRST_UNIT ## Printed on the HUD; a lost run passes the van on to the next one.
 var dispatch: RelayDispatch ## Null until the first survey of the stations returns.
 var deaths := 0 ## Bodies this unit has gone through; each leaves a flat line on every machine wall.
 var list: Array[Dictionary] = [] ## RelayDispatch.board rows with their code and frequency.
@@ -146,6 +146,11 @@ func _publish(found: Variant) -> void:
 func now() -> float:
 	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
 	return clock.elapsed_seconds if clock != null else 0.0
+
+
+func day() -> int:
+	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
+	return clock.day_number() if clock != null else 1
 
 
 func field() -> WorldField:

@@ -218,9 +218,11 @@ func _build() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(spacer)
-	_return = _button("Resume [Esc]", close_menu)
+	var playing := player is CharacterBody3D # The title screen opens the same menu, with its own way out.
+	_status.visible = playing
+	_return = _button("Resume [Esc]" if playing else "Back [Esc]", close_menu)
 	footer.add_child(_return)
-	footer.add_child(_button("Quit Game", _show_quit))
+	if playing: footer.add_child(_button("Quit Game", _show_quit))
 	_build_modal()
 
 func _build_display(page: VBoxContainer) -> void:
@@ -458,6 +460,7 @@ func _update_status() -> void:
 	_restart_stage.disabled = not _restart_stage.visible
 	_skip_tutorial.visible = tutorial != null and tutorial.has_method("can_skip") and tutorial.can_skip()
 	_skip_tutorial.disabled = not _skip_tutorial.visible
+	if not player is CharacterBody3D: return
 	_status.text = "Game running  ·  HP %.0f / %.0f" % [player.current_player_health, player.max_player_health]
 	if is_instance_valid(player.seated_in):
 		var chassis = player.seated_in.get_connected_rv()
