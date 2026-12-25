@@ -948,7 +948,7 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: the RV does not pass within 32 m of the road" % ("ok" if not _passable(1.9, 32.0) else "FAIL"))
 		await _face(trees.origin + Vector3.UP * 0.5, "05_trees", trees_from + trees.basis.x * 5.0 - trees.basis.z * 3.0)
 		var building := await _entrance(station.id)
-		print("DISPATCH_DEMO %s: the dead station looks as staged" % ("ok" if MegashelterPlan.FAMILIES[grounds.plan.family] == DemoProfile.LOOK and building.get_parent_node_3d() != null else "FAIL"))
+		print("DISPATCH_DEMO %s: the dead station looks as staged" % ("ok" if grounds.plan.seed == DemoProfile.BUILDING and building.get_meta("poi_seed") == DemoProfile.BUILDING and grounds.plan.ruin.get("heavy", false) else "FAIL"))
 		var forecourt := grounds.world(grounds.door + Vector2(0, 36))
 		await _face(building.global_position + Vector3.UP * 16.0, "05b_station", _ground($WorldGenerator.field, forecourt, 0.0))
 		await manager.enter(player, building, station.id, building.get_meta("poi_seed"))

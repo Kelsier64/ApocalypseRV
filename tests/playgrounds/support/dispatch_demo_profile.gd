@@ -1,8 +1,9 @@
 extends WorldProfile
-## The production world with another look for the demo's dead station. The seed deals it silos.
+## The production world with a building picked by hand for the demo's dead station: silos, one burst open
+## from the front and one without its top. The seed itself deals silos with a single hole.
 const STATION := Vector2i(2, 2)
-const LOOK := &"flak" ## Any of MegashelterPlan.FAMILIES. The first station is top-heavy.
+const BUILDING := 2096345311
 
 
-func relay_family(region: Vector2i, dealt: int) -> int:
-	return MegashelterPlan.FAMILIES.find(LOOK) if region == STATION else dealt
+func relay_seed(region: Vector2i) -> int:
+	return BUILDING if region == STATION else -1
