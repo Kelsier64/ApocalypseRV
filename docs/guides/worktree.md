@@ -14,7 +14,7 @@ Uncommitted work in the main folder does not come along. If the task depends on 
 
 1. Commit in small steps and rebase onto a fresh `origin/main` often. `GDD.md` and `docs/plans/README.md` change many times a day, so keep edits there short.
 2. Run `git fetch` and `git rebase origin/main`, run the relevant tests, then `git push origin HEAD:main`. If the push is rejected because `main` moved, repeat.
-3. Update the main folder with `git -C <main folder> merge --ff-only origin/main`. If uncommitted or unpushed work there blocks it, leave that work alone and tell the user the main folder is behind.
+3. Update the main folder. A session inside a worktree is refused Git commands on other folders, so first leave with `ExitWorktree` and `action: "keep"`, then run `git merge --ff-only origin/main` in the main folder. If uncommitted or unpushed work there blocks it, leave that work alone and tell the user the main folder is behind.
 
 ## Land through a PR
 
