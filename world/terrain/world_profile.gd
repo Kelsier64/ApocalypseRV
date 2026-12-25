@@ -3,7 +3,7 @@ class_name WorldProfile
 ## The only generation the game builds and the only one a checkpoint may carry.
 ## Distances are in metres. The open world is a function of seed, these settings
 ## and per-domain content versions. `generation_version` only gates checkpoints.
-const CURRENT_GENERATION := 25
+const CURRENT_GENERATION := 26
 const OPENING_SHELTERS := ["orientation_shelter", "starting_shelter"]
 @export var generation_version: int = CURRENT_GENERATION
 var chunk_length: float = 150.0
@@ -23,6 +23,10 @@ var terrain_step: float = 3.0
 
 func opening_shelter_id() -> String:
 	return opening_shelter
+
+## The building seed of a relay station, or -1 for the one the world deals. A staged scene may override it.
+func relay_seed(_region: Vector2i) -> int:
+	return -1
 
 ## Seed-independent bounds for a loaded world and a checkpoint profile.
 func validation_error() -> String:

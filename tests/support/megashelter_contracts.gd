@@ -30,7 +30,10 @@ static func run(tree: SceneTree, world: Node3D, check: Callable) -> void:
 	_check_seed_diversity(check)
 	_check_custom_heights(check)
 	_check_families(check)
+	_check_ruins(ground_kinds,check)
+	_check_fracture(check)
 	for seed_value in range(10): _check_build(PLAN.generate(seed_value),check)
+	for seed_value in range(5): _check_build(PLAN.generate(seed_value,null,-1,true),check)
 
 static func _check_plan(plan: Dictionary, seed_value: int, check: Callable) -> void:
 	var label := "Megashelter seed %d: " % seed_value
@@ -356,6 +359,74 @@ static func _check_families(check: Callable) -> void:
 			for step: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]:
 				apart = apart and own != RelayDirectory.silhouette(42, (Vector2i(x, y) + step) * side, profile)
 	check.call(apart, "Neighbouring relay groups never share a silhouette")
+
+## A ruin is the same building broken open: what the player relies on stays, and
+## the debris leaves the way in, the court and the lot's edge alone.
+static func _check_ruins(ground_kinds: Dictionary, check: Callable) -> void:
+	for family in PLAN.FAMILIES.size():
+		var name: StringName = PLAN.FAMILIES[family]
+		var heavy := 0
+		var facing := 0
+		var heaped := 0
+		var places := {}
+		var same := true
+		var kept := true
+		var clear := true
+		var modelled := true
+		for sample in 40:
+			var seed_value := PLAN.seed_for(sample * 37, family)
+			var whole: Dictionary = PLAN.generate(seed_value)
+			var plan: Dictionary = PLAN.generate(seed_value, null, -1, true)
+			var ruin: Dictionary = plan.ruin
+			var bites: Array[Dictionary] = []
+			bites.assign(ruin.bites)
+			same = same and whole.ruin.is_empty() and plan.volumes == whole.volumes and plan.rounds == whole.rounds and plan.code_point == whole.code_point \
+				and plan.access_point == whole.access_point and AntennaTower.spot(plan) == AntennaTower.spot(whole)
+			if sample < 4:
+				check.call(plan == PLAN.generate(seed_value, null, -1, true), "Ruin seed %d repeats" % seed_value)
+				_check_plan(plan, seed_value, check)
+				_check_ground_details(plan, ground_kinds, check)
+			heavy += int(ruin.heavy)
+			facing += int(bites.any(func(bite: Dictionary) -> bool: return bite.at.z > 0.0))
+			heaped += int(not ruin.heaps.is_empty())
+			kept = kept and not (ruin.heaps.is_empty() and ruin.scree.is_empty())
+			places[str(bites)] = true
+			kept = kept and bites.size() in [1, 2]
+			var mast := AntennaTower.spot(plan).origin
+			for x: float in [-1.0, 0.0, 1.0]:
+				for y: float in [-1.0, 0.0, 1.0]:
+					kept = kept and MegashelterRuin.distance(bites, plan.code_point + Vector3(x * StationCode.WIDTH * 0.5, y * StationCode.HEIGHT * 0.5, 0)) > 0.0
+					kept = kept and MegashelterRuin.distance(bites, plan.access_point + Vector3(x * 6.0, 4.5 + y * 4.0, -8.0)) > 0.0
+					for z: float in [-1.0, 1.0]: kept = kept and MegashelterRuin.distance(bites, mast + Vector3(x * 3.0, y * 3.0 - 3.0, z * 3.0)) > 0.0
+			var front: float = plan.depth * 0.5
+			var court := Vector2(plan.access_point.x, front + RelayGrounds.COURT + 4.0)
+			var lot: AABB = POIConfig.definition(&"modular_megashelter").building_bounds
+			for heap: Dictionary in ruin.heaps:
+				var foot: Rect2 = heap.foot
+				clear = clear and court.distance_to(court.clamp(foot.position, foot.end)) > RelayGrounds.COURT + 1.0 and foot in plan.footprint \
+					and not foot.grow(1.0).intersects(Rect2(plan.access_point.x - 7.0, front, 14.0, 60.0)) \
+					and foot.position.x > lot.position.x and foot.end.x < lot.end.x and foot.position.y > lot.position.z and foot.end.y < lot.end.z
+				for tier: Dictionary in heap.tiers: clear = clear and tier in plan.turned_boxes
+			if sample >= 6: continue
+			var points: PackedVector3Array = MegashelterBreaks.arrays(plan)[Mesh.ARRAY_VERTEX]
+			modelled = modelled and points.size() > 3000 and points.size() < 120000
+			for index in range(0, points.size(), 7): modelled = modelled and points[index].is_finite() and plan.building_bounds.grow(4.0).has_point(points[index])
+		check.call(same, "A ruined %s station keeps its masses, code, door and mast" % name)
+		check.call(kept, "One or two bites of a %s ruin drop debris and spare the mast, the code and the portal" % name)
+		check.call(clear, "Heaps of a %s ruin keep off the way in and the court, and collide as drawn" % name)
+		check.call(modelled, "Broken parts of a %s ruin are modelled inside its bounds" % name)
+		check.call(places.size() >= 38 and heavy >= 22 and heavy < 40 and facing >= 36 and heaped >= 38, "%s ruins vary, mostly break wide open towards the road and drop debris (%d heavy, %d facing, %d with a heap of 40)" % [name, heavy, facing, heaped])
+
+## The shader cuts where the plan says: both copies of the fracture agree.
+static func _check_fracture(check: Callable) -> void:
+	var numbers := RegEx.create_from_string("-?\\d+\\.\\d+")
+	var read := func(path: String, from: String, to: String) -> Array:
+		var text := FileAccess.get_file_as_string(path)
+		var start := text.find(from)
+		return numbers.search_all(text.substr(start, text.find(to, start) - start)).map(func(found: RegExMatch) -> float: return found.get_string().to_float())
+	var shader: Array = read.call("res://world/megashelter/megashelter_bite.gdshaderinc", "float bite_fracture", "}")
+	var script: Array = read.call("res://world/megashelter/megashelter_ruin.gd", "static func fracture", "static func _wave")
+	check.call(shader.size() == 18 and shader == script, "The ruin shader and MegashelterRuin share one fracture")
 
 static func _check_custom_heights(check: Callable) -> void:
 	# Valid floor-aligned profiles need not be multiples of a facade band.

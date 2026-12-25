@@ -38,8 +38,8 @@ func reuse(other: SitePlanner) -> void:
 	for id in other._grounds:
 		if not _grounds.has(id): _keep_grounds(id, other._grounds[id])
 
-func grounds(site: SitePlan) -> RelayGrounds:
-	if not _grounds.has(site.id): _keep_grounds(site.id, RelayGrounds.new(site))
+func grounds(site: SitePlan, abandoned: bool) -> RelayGrounds:
+	if not _grounds.has(site.id): _keep_grounds(site.id, RelayGrounds.new(site, abandoned))
 	return _grounds[site.id]
 
 func _keep_grounds(id: String, value: RelayGrounds) -> void:
@@ -75,7 +75,8 @@ func relay(region: RegionPlanner.Region) -> SitePlan:
 	if _relays.has(region.key): return _relays[region.key]
 	if _relays.size() >= LIMIT: _relays.erase(_relays.keys()[0])
 	var result := _place_relay(region)
-	result.family = RelayDirectory.silhouette(regions.world_seed, region.key, profile)
+	result.staged_seed = profile.relay_seed(region.key)
+	result.family = RelayDirectory.silhouette(regions.world_seed, region.key, profile) if result.staged_seed < 0 else MegashelterPlan.family_of(result.staged_seed)
 	_relays[region.key] = result
 	return result
 

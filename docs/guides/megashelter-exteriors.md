@@ -15,10 +15,19 @@ Every station belongs to one of five families in `MegashelterFamilies.NAMES`. A 
 | `twin` | Two slabs with the entrance between them and open air under at least one bridge | Slab width, depth and heights, one to three bridges, battered fins |
 
 - **Seed carries family.** `MegashelterPlan.family_of(seed)` is the seed modulo five, so every caller with the seed builds the same shell. `seed_for` moves a seed to a given family, and `generate(seed, profile, family)` overrides it. F5 in the viewer therefore steps through the families.
-- **Neighbours differ.** `RelayDirectory.silhouette` deals the families over the relay groups, so none of a station's eight neighbouring groups repeats its family. The world seed shuffles the order.
+- **Neighbours differ.** `RelayDirectory.silhouette` deals the families over the relay groups, so none of a station's eight neighbouring groups repeats its family. The world seed shuffles the order. A staged scene can pick a station's building seed, and with it the family and the ruin, by overriding `WorldProfile.relay_seed`, as the [dispatch demo](../../tests/playgrounds/support/dispatch_demo_profile.gd) does.
 - **Annexes.** Low wings grow from a random side or back of the four new bodies, or from an earlier annex. They keep behind the entrance wall and well below the body, so they change the footprint without hiding the family. Under a top-heavy block they stay at the back.
 - **Fixed for the player.** The entrance, canopy, forecourt, roof tower and station code are shared by all families. The turning court stays clear. The code sits above the door, or on the face of the overhanging block, where no beam covers it (`plan.code_point`).
 - **Parts.** Boxes stand on the 4 m grid and take the same cassettes, structure types, repairs and rust as the stepped family. Facets of 12 or 16 m take whole cassettes too. The kit adds `drum`, `polygon` and `collar`. [MegashelterHeavyParts](../../world/megashelter/megashelter_heavy_parts.gd) builds the large cast members (`nest`, `soffit`, `haunch`, `fin`, `strut`) with coffers, joints, steel plates and broken edges, and the hoppers, service doors and risers that stand at the silos' feet. Each part fills exactly the box it collides with. A piece's `ledge` starts water runs at its own joint. Shade hardly shows on this surface, so draw detail with relief, steel or a recess shade under 0.2.
+
+## Ruins
+
+A station that [starts the run abandoned](../systems/dispatch.md) is a ruin, and no other station is. `RelayGrounds` passes the state to `MegashelterPlan.generate(seed, profile, family, ruined)`; repair never rebuilds the shell.
+
+- **[MegashelterRuin](../../world/megashelter/megashelter_ruin.gd) decides.** It adds one or two bites (rough ellipsoids, `plan.ruin.bites`) and the debris. `HEAVY` is the share that loses a large part; the others lose a corner. Each family breaks where it is recognised: a burst drum, a sheared gun nest, a corner of the overhanging block, a bridge and the top of a tower. Stepped blocks lose a top corner or edge.
+- **What stays.** `_guarded` lists the mast, the station code and the portal, and `LOWEST` keeps the walls near the ground whole. A bite shrinks until it clears them, or moves to another place. Masses, code, door and mast are those of the whole building.
+- **Heaps.** Each heap is a stack of upright boxes in `turned_boxes` and `footprint`, so the RV, people, navigation and plants all keep off it. It stays clear of the court and the way in. Debris on lower roofs is visual only. Colliders above the ground keep the shape of the whole building.
+- **Drawing.** Modules a bite reaches move to three extra batches with [the ruined surface](../../world/megashelter/megashelter_ruined_surface.gdshader), which discards what is missing; swallowed modules are dropped. [MegashelterBreaks](../../world/megashelter/megashelter_breaks.gd) builds the raw sections, floors, columns, bars, empty drums and rubble as one mesh on the worker. The outline is computed twice, in `MegashelterRuin.fracture` and in `megashelter_bite.gdshaderinc`: change both.
 
 ## Geometric Specifications
 
@@ -41,7 +50,7 @@ Structure (five types) and entrance style (three types) are selected independent
 
 Every building rolls its own paint hue from the full circle, but only as a faint cast on grey: `ModularMegashelter._surface_colors` keeps the saturation low, and that is the value to change if a wall reads as coloured. The concrete stays a cold or warm grey, and rust is brown. Walls read as heavy cast concrete: bays taller than 9 m are two stacked panels with an open joint, and each panel has a wide chamfer.
 
-`exterior_shell` in [the surface shader](../../world/megashelter/megashelter_surface.gdshader) adds what only the outside has: shutter lines, tie holes, water and rust running down from the panel tops, and peeling kept to panel edges and wall feet. Panels pass their half size to it through vertex colour (`panel` pieces in `MegashelterKit`). The rooms share the shader without this switch.
+`exterior_shell` in [the surface shader](../../world/megashelter/megashelter_surface.gdshaderinc) adds what only the outside has: shutter lines, tie holes, water and rust running down from the panel tops, and peeling kept to panel edges and wall feet. Panels pass their half size to it through vertex colour (`panel` pieces in `MegashelterKit`). The rooms share the shader without this switch.
 
 Thick columns, service recesses, chamfers, door frames, tracks, reinforcing ribs, hinges, louvers, parapets, and peeling patches are presented with geometry, wear is supplemented by low-resolution shading. Tall concrete columns rise above the roof, and deep horizontal equipment bands separate the large closed wall blocks. Flat walls with stains or fog cannot stand in for that depth. Keep simple silhouette, no yellow exterior walls or warning paint. All configurations can be reproduced by seed.
 
@@ -57,7 +66,7 @@ Rust level of wall cover and ground service iron parts is independently selected
 
 Ground attachments avoid physical structures and service groups, only allowing wall-mounted parts to enter the belonging wall's collision skin. Entrance pavement includes threshold, horizontal drainage groove, expansion joint, and damaged edge, visual top surface not exceeding 4 cm above ground, no added walking obstacles. Native decoration and pavement share three material batches, roof configuration remains unchanged.
 
-Planning data includes version, seed, family, growth_steps (annexes in the four new families), width, depth, height, structure, style, rhythm, volumes, modules, collision_boxes, turned_boxes, building_bounds, site_bounds, access_point and code_point. `footprint` and `rounds` are what plants keep clear of, `overhead` is what trees must stay under, and `floor_area` sizes the interior. `module_bounds()` The bounding boxes are calculated using actual kit parts and roof assets; `solid` the same bounding boxes from the attachment are added to the collision plan. The rendering end, official POI placement, and neighboring area navigation consume the same planning.
+Planning data includes version, seed, family, growth_steps (annexes in the four new families), width, depth, height, structure, style, rhythm, ruin, volumes, modules, collision_boxes, turned_boxes, building_bounds, site_bounds, access_point and code_point. `footprint` and `rounds` are what plants keep clear of, `overhead` is what trees must stay under, and `floor_area` sizes the interior. `module_bounds()` The bounding boxes are calculated using actual kit parts and roof assets; `solid` the same bounding boxes from the attachment are added to the collision plan. The rendering end, official POI placement, and neighboring area navigation consume the same planning.
 
 Colliders are boxes only, because navigation reads boxes. `turned_boxes` are upright boxes rotated about Y: several of them through one centre fill a silo or a polygonal body. A leaning leg collides in steps.
 
@@ -71,7 +80,7 @@ Dimension selection continues to use the original v1 massing RNG domain. Footpri
 
 ## Frame-by-frame construction and test entrance
 
-Pure observation scene: [megashelter_viewer.tscn](../../tests/playgrounds/megashelter_viewer.tscn). Open in Godot and press F6 to run the current scene, default with no fog, fixed sunlight, and no player or world streaming. Right-click and drag to rotate, middle-click to pan, and scroll to zoom; 1 whole building, 2 entrance, 3 roof, F5 next seed, F6 change to a random seed and regrow. The root node Inspector can set the initial `seed_value`. You can also execute `uv run scripts/agent/launch-godot.py --  res://tests/playgrounds/megashelter_viewer.tscn`.
+Pure observation scene: [megashelter_viewer.tscn](../../tests/playgrounds/megashelter_viewer.tscn). Open in Godot and press F6 to run the current scene, default with no fog, fixed sunlight, and no player or world streaming. Right-click and drag to rotate, middle-click to pan, and scroll to zoom; 1 whole building, 2 entrance, 3 roof, F5 next seed, F6 change to a random seed and regrow, F7 show it as a ruin. The root node Inspector can set the initial `seed_value`. You can also execute `uv run scripts/agent/launch-godot.py --  res://tests/playgrounds/megashelter_viewer.tscn`.
 
 
 

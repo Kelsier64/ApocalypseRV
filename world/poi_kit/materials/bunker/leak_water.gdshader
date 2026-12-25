@@ -53,6 +53,6 @@ void fragment() {
 	vec3 ray = reflect(view, NORMAL);
 	if (pooled > 0.0 && (INV_VIEW_MATRIX * vec4(ray, 0.0)).y > 0.0) {
 		float fresnel = mix(0.35, 0.98, pow(1.0 - clamp(dot(-view, NORMAL), 0.0, 1.0), 2.0));
-		EMISSION = trace_reflection(VERTEX, ray, MODEL_MATRIX[3].y, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) * fresnel * pooled / water.a;
+		EMISSION = trace_reflection(VERTEX, ray, 0.03, MODEL_MATRIX[3].y, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) * fresnel * pooled / water.a;
 	}
 }

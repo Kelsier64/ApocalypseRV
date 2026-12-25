@@ -105,7 +105,7 @@ func sites_near(point: Vector3, radius: float) -> Array[Dictionary]:
 	return result
 
 func grounds(site: SitePlan) -> RelayGrounds:
-	return locations.grounds(site)
+	return locations.grounds(site, relay_abandoned(site.id))
 
 ## The relay whose clearing may hold p, or null.
 func grounds_near(p: Vector2) -> RelayGrounds:
