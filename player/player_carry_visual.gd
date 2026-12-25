@@ -157,7 +157,7 @@ func _physics_process(delta: float) -> void:
 	if carrying: _seat_grip_contacts(large and not grabbed)
 	if carrying and grip_kind == "round":
 		_align_flashlight()
-		var body := item.get_node("Body") as MeshInstance3D
+		var body := item.get_node("Model/Barrel") as MeshInstance3D
 		var box := body.get_aabb()
 		var tube := body.global_transform.translated_local(box.get_center())
 		_pose_flashlight_fingers(tube, maxf(box.size.x, box.size.z) * .5)

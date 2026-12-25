@@ -1679,7 +1679,7 @@ func check_flashlight_viewmodel() -> void:
 	var beam: SpotLight3D = held.get_node("Beam")
 	var emitters: Array[Light3D] = []
 	for emitter: Light3D in held.find_children("*", "Light3D", true, false): emitters.append(emitter)
-	var lens := held.get_node("Lens") as MeshInstance3D
+	var lens := held.get_node("Model/Lens") as MeshInstance3D
 	var lens_material := lens.get_active_material(0) as StandardMaterial3D
 	var lens_copy: MeshInstance3D
 	var held_pose := held.global_transform

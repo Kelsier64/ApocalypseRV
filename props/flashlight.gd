@@ -22,7 +22,7 @@ func restore_item_state(state: Dictionary) -> void:
 
 func _ready() -> void:
 	super._ready()
-	var lens := get_node("Lens") as MeshInstance3D
+	var lens := get_node("Model/Lens") as MeshInstance3D
 	_lens_material = lens.get_active_material(0).duplicate() as StandardMaterial3D
 	lens.material_override = _lens_material
 	set_held_active(false)
