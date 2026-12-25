@@ -49,6 +49,8 @@ var ground := 0.0
 var _origin := Transform3D.IDENTITY
 var _surfaces := {}
 var _colliders: Array = []
+## Triangles of solid pieces a box cannot describe, see raked_wall().
+var _solid_faces := PackedVector3Array()
 var _pieces: Array[Dictionary] = []
 var _issues: Array[String] = []
 var _shade := 1.0
@@ -143,6 +145,46 @@ func wall(a: Vector2, b: Vector2, height: float, finish: StringName, options := 
 	if options.has("cap"):
 		var top := _ends(length, thickness, options.get("corner", &"none"), CAP_DEPTH)
 		_strip(pose, top.x, top.y, height, height + 0.08, thickness + CAP_DEPTH * 2.0, 0.0, options.cap, "cap")
+
+
+## A free-standing wall from a to b whose top follows `tops`: (distance from a,
+## height) points in ascending order, two at one distance for a step. For
+## retaining walls and broken ends. options: thickness, base, solid (default true).
+func raked_wall(a: Vector2, b: Vector2, tops: PackedVector2Array, finish: StringName, options := {}) -> void:
+	var thickness: float = options.get("thickness", WALL)
+	var base: float = options.get("base", 0.0)
+	var delta := b - a
+	if delta.length() < 0.05 or tops.size() < 2:
+		_issues.append("Raked wall %s-%s is degenerate" % [a, b])
+		return
+	var dir := delta.normalized()
+	var pose := _origin * Transform3D(Basis(Vector3(dir.x, 0, dir.y), Vector3.UP, Vector3(-dir.y, 0, dir.x)), Vector3(a.x, 0, a.y))
+	_shade = rng.randf_range(0.94, 1.03)
+	var surface := _surface(finish)
+	var half := thickness * 0.5
+	var solid: bool = options.get("solid", true)
+	var face := func(points: Array[Vector3], normal: Vector3) -> void:
+		var placed: Array[Vector3] = []
+		for p in points: placed.append(pose * p)
+		_poly(surface, placed, pose.basis * normal, 0.0)
+		if solid:
+			for i in range(1, placed.size() - 1): _solid_faces.append_array([placed[0], placed[i], placed[i + 1]])
+	var upright := func(x: float, low: float, high: float, side: float) -> void:
+		face.call([Vector3(x, low, -half), Vector3(x, low, half), Vector3(x, high, half), Vector3(x, high, -half)] as Array[Vector3], Vector3(side, 0, 0))
+	upright.call(tops[0].x, base, tops[0].y, -1.0)
+	upright.call(tops[-1].x, base, tops[-1].y, 1.0)
+	for i in tops.size() - 1:
+		var p := tops[i]
+		var q := tops[i + 1]
+		if q.x - p.x < 0.001:
+			if absf(q.y - p.y) > 0.001: upright.call(p.x, minf(p.y, q.y), maxf(p.y, q.y), signf(p.y - q.y))
+			continue
+		for side: float in [-1.0, 1.0]:
+			face.call([Vector3(p.x, base, side * half), Vector3(q.x, base, side * half), Vector3(q.x, q.y, side * half), Vector3(p.x, p.y, side * half)] as Array[Vector3], Vector3(0, 0, side))
+		face.call([Vector3(p.x, p.y, -half), Vector3(q.x, q.y, -half), Vector3(q.x, q.y, half), Vector3(p.x, p.y, half)] as Array[Vector3], Vector3(p.y - q.y, q.x - p.x, 0))
+		var low := minf(p.y, q.y)
+		_record("raked wall", pose * Transform3D(Basis.IDENTITY, Vector3((p.x + q.x) * 0.5, (base + low) * 0.5, 0)),
+			Vector3((q.x - p.x) * 0.5, (low - base) * 0.5, half), 0.0, {"embedded": true})
 
 
 ## Four walls around a plan rectangle (Rect2 in XZ). sides maps &"front" (+Z),
@@ -327,7 +369,7 @@ func build(parent: Node3D, visuals := true, collision := true) -> void:
 		instance.name = "KitMesh"
 		instance.mesh = mesh
 		parent.add_child(instance)
-	if collision and not _colliders.is_empty():
+	if collision and not (_colliders.is_empty() and _solid_faces.is_empty()):
 		var body := StaticBody3D.new()
 		body.name = "KitSolids"
 		for entry: Array in _colliders:
@@ -336,6 +378,13 @@ func build(parent: Node3D, visuals := true, collision := true) -> void:
 			var collider := CollisionShape3D.new()
 			collider.shape = shape
 			collider.transform = entry[0]
+			body.add_child(collider)
+		if not _solid_faces.is_empty():
+			var shape := ConcavePolygonShape3D.new()
+			shape.backface_collision = true
+			shape.set_faces(_solid_faces)
+			var collider := CollisionShape3D.new()
+			collider.shape = shape
 			body.add_child(collider)
 		parent.add_child(body)
 

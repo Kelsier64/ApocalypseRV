@@ -32,7 +32,7 @@ Automatic Testing: [test_poi_transition_persistence.gd](../../tests/test_poi_tra
 
 | Site | Definition ID | Type | Appearance Location | Content |
 |---|---|---|---|---|
-| Bunker Entrance | `maintenance`, `warehouse`, `pump`, `research` | Copy Entrance | Main roadside stop, wilderness | Four appearances, all are random military bunkers |
+| Bunker Entrance | `maintenance`, `warehouse`, `pump`, `research` | Copy Entrance | Main roadside stop, wilderness | One [seeded entrance](#bunker-entrance) for all four, all are random military bunkers |
 | Orbit Large Gas Station | `orbit_plaza` | Walkable | Connected supply slot | Arch height, missing roof, sealed windows, dining seats or snack counter, shelf positions, waiting seats, and rear cargo areas determined by the seed. A breakfast counter always has a food item, and the kitchen, market, dispatch, and receiving areas each draw supplies, with the rear door drawing an oil can separately. |
 | Mile End rural station | `mile_end` | Walkable | Connected supply slot | Store dimensions and furnishing variants follow the site seed. Grocery shelves, the workshop, the refuge, and the outside delivery area have separate loot markers. |
 | Small roadside site | `roadside_<theme>_<0–2>` with themes `wreck`, `camp`, `shed`, `checkpoint`, `cargo`, and `rest` | Walk-in | Roadside or spur. `camp` and `shed` also appear in wild slots | A small amount of supplies. For `shed`, `checkpoint` and `cargo` the seed also decides mirroring, damage, dressing and where the supplies lie (see [seeded sites](../../world/roadside_pois/README.md#seeded-sites)). `cargo` and `shed` may hide a Barrel Man |
@@ -78,6 +78,13 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - Press M to toggle the map, Page Up/Page Down to switch floors. The map only shows visited rooms, connections between rooms, and stairs.
 - When re-entering the same instance, the room configuration, remaining supplies, living monsters, and items left by the player are the same as when leaving. No restocking occurs, and dead monsters do not respawn.
 - Saving is not possible with F6 indoors, see [saves](saves.md#when-saving-and-loading-are-available).
+
+### Bunker entrance
+
+- A grassed mound is cut open at the front. Two retaining wings hold the soil back and lead to a steel blast door, with a caged lamp that always works above it.
+- The site seed draws the mound, the angle and top of each wing, the portal, one of three door types and its paint, the air shafts, an optional radio mast, the guard rail and the damage. One wing may have collapsed and spilled soil and rubble into the cut.
+- The straight way in and the door always stay clear. Players and monsters can walk up the mound. Its soil takes the colour of the ground around it, and sand or ash ground grows dry stems instead of grass.
+- The entrance holds no supplies or monsters.
 
 ### Random military bunker
 
@@ -138,9 +145,16 @@ The bunker layout records up to one retired loop in `collapses`. Its sockets rem
 - Each POI is a `PoiDefinition` resource, registered in `POIConfig.DEFINITIONS`. `kind` determines if it is walkable or a instance entrance, `placement_modes` determines if it can be placed on the roadside, in the wild, or both, and the two fields are unrelated.
 - `POIConfig.GENERATION_IDS` is the selection order for the bunker entrance. Changing the order will make existing seeds select different entrances.
 - `POISpawner.spawn_site` will issue a warning and give up, without returning to the default scene: unregistered ID, definition does not support this placement category, `PoiDefinition.validate` or `validate_scene` has errors, or instance entrance specifies an unregistered indoor profile.
-- `validate_scene` requires `Visuals`, `Collision`, `Furnishings`, and `LootSpawns` layers. Strict definitions disallow collision or loot markers under `Visuals`. Walk-in scenes prohibit transition nodes. Instance entrances require a `PoiEntrance` and return marker.
+- `validate_scene` requires `Visuals`, `Collision`, `Furnishings`, and `LootSpawns` layers. Collision and loot markers are not allowed under `Visuals`. Walk-in scenes prohibit transition nodes. Instance entrances require a `PoiEntrance` and return marker.
 - Only instance entrances register with `PoiInstanceManager`. Their save keys use the stable site ID supplied by the placement plan.
 - `POIConfig.instantiate_site(site, include_visuals)` is shared by outdoor spawning and adjacent chunk navigation. It applies `site.exterior_plan` to the Megashelter, and calls `configure(seed, include_visuals)` on definitions whose `exterior` is `FUEL` or `SEEDED`. Both copies of a site must produce the same collision.
+
+### Bunker entrance assembly
+
+- [BunkerEntrance](../../world/poi_kit/exteriors/bunker_entrance.gd) builds everything in `configure()` and moves `Entrance` and `ReturnPoint` to the drawn door. The terrain cannot be cut, so the mound stands on the level lot and its foot dips below it.
+- The mound is a hollow shell with a mesh collider. Buried decks inside it keep navigation from baking a floor there.
+- [ChunkGenerator](../../world/chunk_generator.gd) calls `dress_ground(field)` after spawning to tint the soil. Only the visible copy is dressed.
+- [bunker_entrance_contracts.gd](../../tests/support/bunker_entrance_contracts.gd) checks the approach, the door's reach from the return point, bounds, matching collision copies and the buried decks.
 
 ### Lifetime of Walkable Scene Locations
 

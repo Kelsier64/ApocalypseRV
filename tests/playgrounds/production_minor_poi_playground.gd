@@ -7,7 +7,8 @@ var minor_site := ""
 func _enter_tree() -> void:
 	# Intentionally bypass the station fixture's Orbit plaza setup.
 	# --index=N picks the Nth nearest roadside walk-in site to the opening, and
-	# --site=roadside_shed_0 (or any prefix) limits the choice to that definition.
+	# --site=roadside_shed_0 (or any prefix) limits the choice to that definition,
+	# and --site=bunker picks bunker entrances instead.
 	set_meta("entity_domain", true)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): minor_seed = arg.trim_prefix("--seed=").to_int()
@@ -34,8 +35,10 @@ func _enter_tree() -> void:
 func _find_site(field: WorldField) -> Dictionary:
 	var seen := [0]
 	return OPEN_SITES.find(field, func(candidate: Dictionary) -> bool:
-		if candidate.kind != "walk_in" or candidate.placement != "roadside" or str(candidate.definition_id) in ["orbit_plaza", "mile_end"]: return false
-		if not str(candidate.definition_id).begins_with(minor_site): return false
+		if candidate.placement != "roadside": return false
+		if minor_site == "bunker":
+			if str(candidate.definition_id) not in POIConfig.GENERATION_IDS: return false
+		elif candidate.kind != "walk_in" or str(candidate.definition_id) in ["orbit_plaza", "mile_end"] or not str(candidate.definition_id).begins_with(minor_site): return false
 		seen[0] += 1
 		return seen[0] > minor_index, 30)
 

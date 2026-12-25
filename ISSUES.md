@@ -132,3 +132,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** Not reproduced. It happened in one headless run of 96 builds on 2026-12-24, before the ground floor was furnished.
 - **Attempts.** The same case built in two later runs of the same 96 cases. `MegashelterInteriorLayout.generate()` returned a layout for seeds 0 to 399 at 800, 1392, 1600 and 2600 m2.
 - **Unknown.** The cause. Other sessions were editing files in the same checkout at the time.
+
+## The bunker round trip replay finds no bunker
+
+- **Symptom.** `poi_instance_playground` logs `FAIL: no starting POI` and its F6, `--replay` and F7 actions do nothing. With `--replay` the scene then stays open.
+- **Reproduction.** At `01bf9a41` with the seeded bunker entrances, run `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/poi_instance_playground.tscn -- --replay`.
+- **Attempts.** [The playground](tests/playgrounds/poi_instance_playground.gd) only accepts an entrance within 1 m of world z -45, and no loaded entrance is there. `production_minor_poi_playground` with `--site=bunker` starts at a real bunker instead, but does not replay the round trip.
+- **Unknown.** Since when it has failed; it was not run on a commit without the new entrances.

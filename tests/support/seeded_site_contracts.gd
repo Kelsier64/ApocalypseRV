@@ -26,7 +26,7 @@ static func run(tree: SceneTree, world: Node3D, check: Callable, seeds: Array = 
 	world.add_child(ground)
 	var checked := 0
 	for definition: PoiDefinition in POIConfig.DEFINITIONS:
-		if definition.exterior != PoiDefinition.Exterior.SEEDED: continue
+		if definition.exterior != PoiDefinition.Exterior.SEEDED or definition.kind != PoiDefinition.Kind.WALK_IN: continue
 		var shapes := {}
 		for seed_value: int in seeds:
 			var label := "%s seed %d: " % [definition.definition_id, seed_value]

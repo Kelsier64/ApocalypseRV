@@ -5,7 +5,7 @@ Current indoor is 16 module random military bunker. Dimensions, interfaces, vers
 - Current room: `rooms/bunker/v2/`, 16 content_version=2 scenes provide footprint, clear_height and complete interfaces. Original content_version=1 room loading support has been removed.
 - Room Assets: `world/instances/catalog/bunker/`, Profile: `world/instances/catalog/bunker.tres`.
 - Base Appearance: `materials/bunker/`, concrete texture uses `assets/materials/poi_kit/` original materials.
-- Outdoor Entrance: `exteriors/service_entrance.tscn` and four inherited scenes, use the same location, entrance, and return point, adding simple military facade.
+- Outdoor Entrance: `exteriors/bunker_entrance.tscn`, assembled from the site seed by [bunker_entrance.gd](exteriors/bunker_entrance.gd). See the [entrance contract](../../docs/systems/poi.md#bunker-entrance).
 - Historical furniture `furniture/shelf.tscn`, `workbench.tscn`, `cabinet.tscn` and fuel_pump are preserved with [Northline Independent Exhibition](../poi_kit/buildings/README.md).
 
 Room retains Visuals/Collision/DoorSockets/Furnishings/Walkway. Furniture origins are at the bottom center of the footprint. Collision excludes replaceable models. `furniture/bunker/` contains v2 furniture and complex object blockouts. PoiLootPoint describes a roll from the caller's RNG using a loot table or authored candidates. BunkerContent draws supplies and caches from depth-band tables and picks one large jackpot for the deepest eligible room. BunkerLighting turns off 60% of the normal module's lighting, entrance and stairs retain lighting.

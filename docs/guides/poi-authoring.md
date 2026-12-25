@@ -22,14 +22,13 @@ Each type of asset creates one [PoiDefinition](../../world/poi_definition.gd) `.
 | `kind` | Copy entrance or direct exploration, both have different validation requirements |
 | `scene_path` | `res://` PackedScene path. Centralized in definition to avoid using different assets for appearance loading and navigation |
 | `content_version` | Asset content version, starts at 1. Not a checkpoint format or terrain generation version |
-| `exterior` | How the site is assembled: `STATIC` scene, `FUEL` station, `RELAY` station, or `SEEDED` small site. `FUEL` and `SEEDED` scenes implement `configure(seed, with_meshes)` |
+| `exterior` | How the site is assembled: `STATIC` scene, `FUEL` station, `RELAY` station, or a `SEEDED` scene (small sites and bunker entrances). `FUEL` and `SEEDED` scenes implement `configure(seed, with_meshes)` |
 | `placement_modes` | Placement category flags `ROADSIDE`, `OFF_ROAD`; can be set simultaneously, separate from `kind` |
 | `building_bounds` | Building local AABB, includes store, canopy, collision and landmark complete occupancy volume |
 | `site_bounds` | Local AABB, includes building and required clear space entrance, backyard, maintenance path. Contains building_bounds |
 | `entrance_path`/`return_path` | Copy entrance only, local PoiEntrance/Marker3D path |
 | `access_paths` | Verifiable local Marker3D path. Direct exploration type must have at least one, covering main entry and exit positions |
 | `interior_profile` | Copy entrance only. Supports `bunker`/`megashelter`; see [Bunker Specifications](bunker-interior.md)/[Megashelter Interior](megashelter-interiors.md) |
-| `legacy_visual_layout` | Only the four existing program appearances can be true, new assets must be false |
 | `enemy_count_range` | WALK_IN candidate quota range, default (0,0), upper limit 2. Non-zero requires providing sufficient and located within site_bounds EnemySpawns/Marker3D. Container, shed, Orbit and Mile End use these quotas to draw Barrel Man. |
 
 Placement category is specified by `placement_modes`'s `ROADSIDE`, `OFF_ROAD` flags, separate from `PoiDefinition.kind` (copy entrance / direct exploration). Two flags can be set simultaneously, no need to duplicate definition or scene. Four bunker entrances, camp, shed support both types. Two shelters only support off-road, other four small POI themes remain roadside. Four bunker entrances roadside positions are independent addresses 49 m from road center, partial land clearing only used for building body placement. Off-road candidates use 3 columns horizontally, each 300 × 900 m grid, need to avoid roads, water bodies, steep slopes and existing POI, placed according to natural ground height and random orientation. Roadside-specific road signs, direction signs and parking area configurations cannot be applied to off-road addresses. Off-road bunkers only partially clear land at building local entrance, do not modify surrounding terrain.
@@ -104,14 +103,12 @@ When changing transition or save logic, run `uv run scripts/test.py --test-filte
 
 | Definition | Type/Access | Current Use |
 |---|---|---|
-| maintenance/warehouse/pump/research | Current Entrance Generation Pool for Copies | Path, display name, and order centralized. Same room profile |
+| maintenance/warehouse/pump/research | Current Entrance Generation Pool for Copies | All four share the [seeded bunker entrance](../systems/poi.md#bunker-entrance) and one room profile |
 | orbit_plaza/mile_end | Connected supply slot | Seed-based gas station, outdoor resources, and barrel man |
 | gas_station | Previously sealed Northline independent exhibition venue | For viewing old scenes |
 | civilian_shelter | WALK_IN, only OFF_ROAD, content v1 | Abandoned small civilian megashelter. Along user outdoor location resources, streaming, and saving |
 | courtyard_shelter | WALK_IN, only OFF_ROAD, content v1 | L-shaped courtyard variant. Along user outdoor location resources, streaming, and saving |
 | modular_megashelter | INSTANCE_ENTRANCE, only OFF_ROAD, shell content v7 | Megashelter single-story indoor, independent copy resources, and exploration saving |
-
-Existing entrances are created by exterior_style.gd in Visuals/BunkerFacade with a simple military facade, using service_entrance's entrance/return point and original footprint. Appearance volume additions do not include collision. The existing definition's legacy_visual_layout flag is temporarily retained, and has not been fully changed to editor-assembled assets. New assets cannot use this exception.
 
 Gas station saves content_version. When changing layout, validate current version, do not maintain old asset or save migration.
 

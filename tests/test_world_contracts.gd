@@ -26,6 +26,7 @@ func run() -> void:
 	await MILE_END_CONTRACTS.run(self, world, check)
 	await preload("res://tests/support/orbit_plaza_contracts.gd").run(self, world, check)
 	await preload("res://tests/support/seeded_site_contracts.gd").run(self, world, check)
+	await preload("res://tests/support/bunker_entrance_contracts.gd").run(self, world, check)
 	BUILDING_LOCATOR_CONTRACTS.run(check)
 	await preload("res://tests/support/building_kit_contracts.gd").run(self, world, check)
 	await _check_roadside_kit_collisions(world)

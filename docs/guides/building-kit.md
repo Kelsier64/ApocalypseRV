@@ -10,6 +10,7 @@ Building appearance uses [BuildingKit](../../world/building_kit/building_kit.gd)
 - Standard dimensions are the constants starting with [building_kit.gd](../../world/building_kit/building_kit.gd): ceiling height, wall thickness, floor thickness, door and window size, sill height, and step height. New buildings first use these dimensions, deviations should have a reason.
 - Wall center line is drawn from a to b, outer side facing `(-d.y, 0, d.x)`. `room()` allows front and back walls to enclose corners, side walls top inside, so corners have no overlapping faces. The `at` of an opening is the distance from the opening center to the wall start.
 - Openings are created using `BuildingKit.door()` and `BuildingKit.window()`; windows can be full glass (with collision), broken windows, or without glass. The kit adds frames and a middle post for wide windows. Windows with a raised sill also get a sill board. The collision clearance for door openings maintains original size.
+- `raked_wall()` draws a free-standing wall whose top follows a list of distance and height points, for retaining walls, steps and broken ends. Its collision is the exact mesh, not a box.
 - Stairs are only drawn for steps. Collision is a slope passing through the middle of the tread, with a solid block below one step lower, so you cannot walk into the stairs from the side. Platform floors need to be added separately.
 - Hanging parts (signs, lights on cables) transmit `hung: true`, otherwise `validate()` will be considered suspended.
 - `validate()` also catches two types of penetration:
@@ -23,7 +24,7 @@ Building appearance uses [BuildingKit](../../world/building_kit/building_kit.gd)
 
 Materials are in [BuildingKitMaterials](../../world/building_kit/building_kit_materials.gd). Each finish is a set of CC0 photo textures plus a color palette color: the shader only takes the lighting details from the photo, color is determined by tint, so all buildings stay within the cold gray low saturation range of [GDD](../../GDD.md#section-7). `keep` allows rust and stains to retain some original color. The shader also adds wall base stains based on building local height, and wear on chamfer edges.
 
-- Built-in finishes: `concrete`, `slab`, `block`, `plaster`, `paint`, `corrugated`, `steel`, `trim`, `tiles`, `wood`, `accent`, `glass`.
+- Built-in finishes: `concrete`, `weathered` (concrete after decades outdoors: runoff streaks, board marks, moss), `slab`, `block`, `plaster`, `paint`, `corrugated`, `steel`, `trim`, `tiles`, `wood`, `accent`, `glass`.
 - When a building needs its own color tone, use `BuildingKitMaterials.register(name, base, tint)` to derive from existing finishes, do not directly modify built-in colors.
 - Texture sources, licensing, and thumbnail processing see [Material Description](../../assets/materials/building_kit/README.md).
 
@@ -50,4 +51,4 @@ The script also compares appearance and collision: shooting rays from above and 
 
 ## Current status
 
-The reference buildings and the [seeded roadside sites](../../world/roadside_pois/README.md#seeded-sites) use the kit. Other buildings still use their own block functions; their migration is in the [backlog](../plans/README.md#待辦).
+The reference buildings, the [seeded roadside sites](../../world/roadside_pois/README.md#seeded-sites) and the [bunker entrance](../systems/poi.md#bunker-entrance) use the kit. Other buildings still use their own block functions; their migration is in the [backlog](../plans/README.md#待辦).

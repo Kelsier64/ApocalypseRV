@@ -354,6 +354,7 @@ func _build_site(site: Dictionary, spawner: POISpawner, include_visuals: bool = 
 	var exterior: Node3D
 	if site.kind in ["entrance", "walk_in"]:
 		exterior = spawner.spawn_site(site, self, include_visuals)
+		if include_visuals and exterior is BunkerEntrance: exterior.dress_ground(field)
 		if exterior != null and site.kind == "walk_in":
 			pending_walk_ins.append(site)
 			var required := WalkInSites.salvage_support_keys(exterior, layout, field.profile)

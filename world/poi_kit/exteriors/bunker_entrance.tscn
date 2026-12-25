@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/exteriors/bunker_entrance.gd" id="site"]
+[ext_resource type="Script" path="res://world/poi_kit/poi_entrance.gd" id="entrance"]
+
+[node name="BunkerEntrance" type="Node3D"]
+script = ExtResource("site")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Collision" type="Node3D" parent="."]
+
+[node name="Furnishings" type="Node3D" parent="."]
+
+[node name="LootSpawns" type="Node3D" parent="."]
+
+[node name="Entrance" type="StaticBody3D" parent="."]
+script = ExtResource("entrance")
+
+[node name="DoorCollision" type="CollisionShape3D" parent="Entrance"]
+
+[node name="ReturnPoint" type="Marker3D" parent="."]

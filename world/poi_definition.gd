@@ -34,8 +34,6 @@ enum Exterior { STATIC, FUEL, RELAY, SEEDED }
 @export var return_path: NodePath = ^"ReturnPoint"
 @export var access_paths: Array[NodePath] = []
 @export var interior_profile: StringName = &"bunker"
-## Existing procedural silhouettes are explicitly grandfathered, not strict assets.
-@export var legacy_visual_layout := false
 ## Loop heard inside the outdoor building, picked for its shell. Null stays silent.
 @export var building_tone: AudioStream
 ## Optional outdoor encounters. Zero preserves existing peaceful walk-in assets.
@@ -109,11 +107,10 @@ func validate_scene(building: Node3D) -> PackedStringArray:
 			errors.append("Missing access marker: " + str(path))
 		elif not site_bounds.has_point(_local_position(building, marker)):
 			errors.append("Access marker outside site bounds: " + str(path))
-	if not legacy_visual_layout:
-		for layer in building.find_children("Visuals", "Node3D", true, false):
-			for node in layer.find_children("*", "", true, false):
-				if node is CollisionObject3D or node is CollisionShape3D or node is PoiLootPoint:
-					errors.append("Visuals must not own collision or loot: " + str(node.name))
+	for layer in building.find_children("Visuals", "Node3D", true, false):
+		for node in layer.find_children("*", "", true, false):
+			if node is CollisionObject3D or node is CollisionShape3D or node is PoiLootPoint:
+				errors.append("Visuals must not own collision or loot: " + str(node.name))
 	for node in building.find_children("*", "Marker3D", true, false):
 		if node is PoiLootPoint: errors.append_array(node.validate())
 	return errors

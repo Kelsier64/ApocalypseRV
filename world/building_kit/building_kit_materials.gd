@@ -24,6 +24,7 @@ const SETS := {
 static var finishes := {
 	&"concrete": {"set": "concrete_wall", "tint": Color("7d8182"), "grime": 0.4, "detail": 0.7},
 	&"slab": {"set": "concrete_floor", "tint": Color("7a7c79"), "grime": 0.2},
+	&"weathered": {"set": "concrete_floor", "tint": Color("73756f"), "grime": 0.45, "weather": 1.0},
 	&"block": {"set": "block_wall", "tint": Color("8e908c"), "grime": 0.45},
 	&"plaster": {"set": "plaster", "tint": Color("9c9b94"), "grime": 0.4, "keep": 0.05},
 	&"paint": {"set": "plaster", "tint": Color("6c7b7a"), "grime": 0.35, "keep": 0.08},
@@ -89,6 +90,7 @@ static func material(finish: StringName) -> Material:
 		shader.set_shader_parameter("roughness_scale", entry.get("rough", 1.0))
 		shader.set_shader_parameter("grime", entry.get("grime", 0.3))
 		shader.set_shader_parameter("detail", entry.get("detail", 1.0))
+		shader.set_shader_parameter("weather", entry.get("weather", 0.0))
 		result = shader
 	_cache[finish] = result
 	return result

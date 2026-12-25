@@ -1,6 +1,5 @@
 extends "res://tests/playgrounds/outdoor_horror_playground.gd"
 ## Opt-in comparison over the production seed-42 route; no saved-world mutation.
-const MAINTENANCE_ART := preload("res://world/art_sample/maintenance_sample.gd")
 var styled := true
 var comparison: Label
 var refresh_time := 0.0
@@ -8,7 +7,6 @@ var materials: Array[Dictionary] = []
 var forest: Array[Dictionary] = []
 var wear: Array[Dictionary] = []
 var lamps: Array[Dictionary] = []
-var buildings: Array[Dictionary] = []
 var terrain: Array[Dictionary] = []
 var baseline_environment: Environment
 var sample_environment: Environment
@@ -97,30 +95,6 @@ func _refresh_assets() -> void:
 		forest.append({"node": node, "base": node.multimesh, "sample": alternate})
 		node.visible = not styled
 		alternate.visible = styled
-	for building in get_tree().get_nodes_in_group("poi_entrances"):
-		if building.has_meta("style_sample") or building.global_position.distance_to(site.building.origin) > 1: continue
-		if building.get("exterior") != "maintenance": continue
-		building.set_meta("style_sample", true)
-		var detail := Node3D.new()
-		detail.name = "StyleSample"
-		detail.set_script(MAINTENANCE_ART)
-		building.add_child(detail)
-		var surface_overrides: Array[Dictionary] = []
-		for mesh in building.get_node("Visuals").find_children("*", "MeshInstance3D", true, false):
-			var source: Material = mesh.get_active_material(0)
-			if source is StandardMaterial3D:
-				var tint: Color = source.albedo_color
-				var kind := "concrete" if str(mesh.name).begins_with("Wall") else "panel"
-				surface_overrides.append({"node": mesh, "base": mesh.material_override, "sample": SampleMaterials.surface(kind, tint.lightened(0.10))})
-		var entry := {"base": building.get_node("Visuals/BunkerFacade"), "sample": detail, "surfaces": surface_overrides}
-		buildings.append(entry)
-		_apply_building(entry)
-
-func _apply_building(entry: Dictionary) -> void:
-	entry.base.visible = not styled
-	entry.sample.visible = styled
-	for surface in entry.surfaces:
-		surface.node.material_override = surface.sample if styled else surface.base
 
 func _forest_cells(source: MultiMeshInstance3D, kind: int, is_brush: bool) -> Node3D:
 	var holder := Node3D.new()
@@ -175,8 +149,6 @@ func apply_style() -> void:
 		if not is_instance_valid(entry.node): continue
 		entry.node.light_energy = 4.2 if styled else float(entry.energy)
 		entry.node.light_color = Color("efe6bc") if styled else entry.color
-	for entry in buildings:
-		if is_instance_valid(entry.sample): _apply_building(entry)
 	comparison.text = "%s | F1 compare | F11 clean image\nSame seed / route / collision | F2 views | F6 RV" % ("STYLE STUDY" if styled else "PREVIOUS ART")
 	print("STYLE SAMPLE: ", "study" if styled else "previous", " forest_batches=", forest.size())
 
