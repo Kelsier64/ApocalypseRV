@@ -52,6 +52,7 @@
 | 檢查點檔名跟著版本 | 主世界按 F6 再按 F9 能存能讀。檔名現在跟著 `Checkpoint.VERSION`，舊的 `rv_checkpoint_v8.save` 不會再被讀取 |
 | 地堡往返測試場 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) 開場就在真實地堡入口前；F7 的外觀視角看不看得到門面，F6 往返後停在戶外、場景不關閉。自動的 `--replay` 已通過，這兩個按鍵沒人按過 |
 | 車上設備貼圖加上 mipmap | 走動、轉頭時看合成台、置物箱、床鋪、駕駛座、絞盤和訓練終端機的烤漆還會不會閃爍；遠看是否糊掉，儀表與螢幕細節是否仍清楚 |
+| 高速爆胎失控 | 爆的那一下夠不夠嚇人（聲音、震動、方向盤被扯）；前輪扯向一側、後輪甩尾分不分得出來；鍵盤反打加鬆油門救不救得回來，會不會太難或太簡單；重踩煞車有沒有明顯更糟；時速 40 公里以下是否只是偏向。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) 加 `--station=7`，Esc → Playground 選輪胎與車速後按 `Run up and burst` |
 
 ## 待辦
 

@@ -51,6 +51,26 @@ extends Resource
 @export var wheel_inertia := 8.0
 @export var wheel_spin_limit := 115.0
 
+@export_group("Blowout")
+## A tyre that bursts below the first speed only drags to its side. From there
+## the loss of control grows up to the second speed, in m/s.
+@export var blowout_min_speed := 12.0
+@export var blowout_full_speed := 25.0
+## Time for a full burst to settle with both pedals up, and how much of that
+## recovery a fully pressed pedal holds back.
+@export var blowout_seconds := 2.2
+@export var blowout_pedal_hold := 0.75
+## Front burst: extra wheel angle toward the burst side, in radians.
+@export var blowout_pull := 0.09
+## Rear burst: share of rear axle grip left.
+@export var blowout_rear_grip := 0.35
+## Drag on the burst corner as a share of its load, and how much full braking
+## adds to that drag and to the steering pull.
+@export var blowout_drag := 0.35
+@export var blowout_brake_gain := 1.0
+## Presentation only: strength of the bang and the jolt to the driver's view, from 0 to 1.
+@export var blowout_jolt := 0.6
+
 @export_group("Open ground")
 ## Zero keeps the highway's accumulated suspension-loss model.
 @export var tire_strike_speed := 0.0

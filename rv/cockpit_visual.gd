@@ -13,7 +13,8 @@ func _process(delta: float) -> void:
 	var gear := rv.gear if connected else 0
 	var parked := rv.handbrake if connected else true
 	# Tilted local +Y points toward the driver: positive rotation is left.
-	var steer := clampf(rv.steering * 3.5, -MAX_STEERING_ANGLE, MAX_STEERING_ANGLE) if connected else 0.0
+	# A front tyre bursting at speed wrenches the wheel toward its side.
+	var steer := clampf((rv.steering + rv.drivetrain.blowout.steering_pull(rv)) * 3.5, -MAX_STEERING_ANGLE, MAX_STEERING_ANGLE) if connected else 0.0
 	_steer_angle = lerp_angle(_steer_angle, steer, minf(delta * 12.0, 1.0))
 	# Gusting crosswind shakes the wheel; the steering input itself is untouched.
 	var shake := 0.0

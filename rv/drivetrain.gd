@@ -6,6 +6,7 @@ var slip_speed := 0.0
 ## How deep each wheel has dug in, from 0 to 1. There is no separate stuck
 ## state: the RV stops when the ruts resist more than the tyres can push.
 var sink := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+var blowout := RVTireBlowout.new()
 
 static func ratio(profile: RVHandlingProfile, gear: int) -> float:
 	if gear == 0: return 0.0
@@ -80,6 +81,8 @@ func step(vehicle: Chassis, field: WorldField, delta: float, parking: bool, enga
 		if loads[i] > 0.0 and vehicle.wheel_health[i] <= 0.0:
 			pull -= signf(vehicle.WHEEL_SLOTS[i].position.x) * profile.flat_alignment * (1.0 if i < 2 else 0.6)
 	pull *= clampf(vehicle.linear_velocity.length() / 4.0, 0.0, 1.0)
+	blowout.step(vehicle, delta)
+	pull += blowout.steering_pull(vehicle)
 	for i in loads.size():
 		var wheel: VehicleWheel3D = vehicle.installed_wheels[i]
 		if wheel == null: continue
@@ -121,7 +124,7 @@ func apply_tire(vehicle: Chassis, field: WorldField, index: int, wheel: VehicleW
 	var surface := RVTireModel.ground(profile, field, point)
 	_dig(profile, index, surface.z, absf(spin[index] * radius) - absf(along), absf(along) * delta, delta)
 	var condition := vehicle.wheel_health[index]
-	var grip := RVTireModel.grip_limit(profile, load, vehicle.mass * 9.8 * 0.25, surface.x * lerpf(1.0, profile.rut_grip, sink[index]), condition)
+	var grip := RVTireModel.grip_limit(profile, load, vehicle.mass * 9.8 * 0.25, surface.x * lerpf(1.0, profile.rut_grip, sink[index]) * blowout.grip(profile, index), condition)
 	var force := RVTireModel.force(profile, slip, grip)
 	var stop_response := profile.wheel_inertia / (radius * radius * maxf(delta, 0.001))
 	var brake_headroom := maxf(0.0, stop_torque - absf(spin[index]) * profile.wheel_inertia / delta) / radius if is_zero_approx(free_spin) else 0.0
@@ -137,6 +140,7 @@ func apply_tire(vehicle: Chassis, field: WorldField, index: int, wheel: VehicleW
 	var tread_force := (force + Vector2(rolling, 0.0)).limit_length(grip)
 	# The rut wall pushes on the wheel itself, so tread grip does not limit it.
 	tread_force.x -= load * profile.rut_drag * sink[index] * clampf(along / profile.rut_crawl_speed, -1.0, 1.0)
+	tread_force.x -= load * blowout.drag(vehicle, index) * clampf(along / 2.0, -1.0, 1.0)
 	vehicle.apply_force(forward * tread_force.x + lateral * tread_force.y, point - vehicle.global_position)
 	# Audio measures the wheel speed retained from the previous contact solve.
 	# The free-spin prediction includes this step's torque before the tire reacts.
