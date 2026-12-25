@@ -64,7 +64,7 @@ SAN runs from 100 down into debt below zero. [PlayerSanity](../../player/player_
 
 - **Falling:** slowest while driving by day, on a floor with power or in a powered station. Faster on foot by day, faster at night, fastest in an unlit bunker. Without a light it falls faster still, and in a bunker each floor down adds to it. Night driving wears it down more with the headlights off, whatever the cabin lights do. These losses stop at zero.
 - **Shocks:** being chased adds a large loss and stops every recovery. The first sight of each corpse costs a fixed amount, the player's own included. It has to be on screen, in range, lit and not behind a wall. Shocks continue into debt.
-- **Recovering up to half:** inside a parked RV with lit cabin and no missing or destroyed shell panel (open doors are fine), and in the dispatch room of an online station. Above half, these places cost next to nothing.
+- **Recovering up to half:** inside a parked RV with lit cabin and no missing or destroyed shell panel (open doors are fine), in the dispatch room of an online station, and in the [camp chair](#camp-chair). Above half, these places cost next to nothing.
 - **Recovering beyond half:** the RV bed, by game hour with an optional skip of 1, 3 or 6 hours, and food.
 
 Looking straight at the White apparition also takes SAN, into debt.
@@ -76,6 +76,10 @@ When SAN is below 20, after normal blink or long eye closure, there is a chance 
 When SAN is 0 or negative, another random long eye closure occurs about 1.5–16 seconds. Long eye closure follows a truncated normal distribution, the lower the SAN, the more the distribution leans towards longer duration, approaching 16 seconds is still very rare. Long eye closure is removed when SAN rises to positive.
 
 At zero and below, a driver also loses control of the RV at times. Input delay and drift start more often, the throttle can stay down for a moment after the foot lifts, the wheel can pull to one side, and a gear change can grind and not take. These get more frequent with debt. The brake and handbrake always work, and braking frees a stuck throttle at once. Random scares also come up faster: `PlayerSanity.strange_event_rate(player)` is the factor. The Black apparition's appearance timer uses it, and new random scares should too. SAN never kills by itself.
+
+### Camp chair
+
+The [camp chair](../../equipment/rest_chair.gd) is a large item that stands on the ground or on the RV floor. Tap E to sit and again to stand. The player can look around while seated, but held items are put away. Sitting restores stamina faster and raises SAN to half, faster than the lit RV does. Above half, sitting neither raises nor lowers it. A hit, a lost chair or a moving RV gets the player up.
 
 When SAN is below 50%, recovery speed gradually slows down, negative values will continue to decrease recovery speed. When full stomach, SAN at 50%, 25%, 0% and −50% recovers 18, 11.25, 9 and 7.2 points per second respectively. When stomach is below 40%, reduce recovery speed by half.
 
@@ -127,4 +131,4 @@ An open tablet or tool box locks movement input, jumps, climbing, item use, and 
 
 `PlayerSurvival` owns the controlled body's satiety, starvation progress, and SAN. `PlayerSanity` samples the situation four times a second and changes SAN on the same gameplay time. Anything that can hunt the player joins `Groups.PURSUERS` and answers `is_pursuing(player)`. Corpses already seen are remembered for the session and not saved. Survival checks tutorial preparation, POI transitions, and checkpoint staging/loading. `PlayerConsumables` tracks the slot, Item ID, and scene for one right-mouse press, validates the same item and the ability to use it, then consumes it before applying effects. The item's trusted scene definition supplies all values. Healing and the coffee bonus advance on player physics time and reset on respawn, body transfer, and checkpoint load. See the [save policy](saves.md#freeze-policy).
 
-
+`RestFurniture` is the shared base of the bed and the chair: fixed, upright, one occupant, and at rest relative to the ground. `PlayerSitting` stands the player only on supported floor with a clear standing volume and an unblocked path from the seat, first where they came from. With no such place the player stays seated. A forced end looks farther, then leaves the player crouching at the seat.

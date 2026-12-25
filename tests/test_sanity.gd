@@ -1,5 +1,5 @@
 extends SceneTree
-## SAN rules by situation, the strain of a whole night or bunker, and driving at zero.
+## SAN rules by situation, the strain of a whole night or bunker, driving at zero, and the rest chair.
 const RATES := PlayerSanity.RATES
 const WAIT := preload("res://tests/support/test_wait.gd")
 const BUNKER := preload("res://tests/playgrounds/bunker_playground.tscn")
@@ -30,7 +30,7 @@ func _run() -> void:
 	await _outdoors()
 	await _bunker()
 	for message in failures: push_error("FAIL: " + message)
-	if failures.is_empty(): print("PASS: SAN by situation, strain over time, driving at zero")
+	if failures.is_empty(): print("PASS: SAN by situation, strain over time, driving at zero, rest chair")
 	quit(int(not failures.is_empty()))
 
 func _outdoors() -> void:
@@ -54,6 +54,8 @@ func _outdoors() -> void:
 	_strange_events()
 	_faults()
 	await _fault_priority()
+	await _chair_on_ground()
+	await _chair_in_vehicle()
 	world.free()
 	await process_frame
 
@@ -270,6 +272,110 @@ func _fault_priority() -> void:
 	rv.set_engine_running(false)
 	rv.set_gear(0)
 	await steps(20)
+
+func _chair(at: Transform3D, parent: Node3D, support: Node3D) -> RestChair:
+	var chair: RestChair = load("res://equipment/rest_chair.tscn").instantiate()
+	world.add_child(chair)
+	var reason := PlacementRules.rejection_reason(chair, support, at)
+	check(reason.is_empty(), "The chair fits its place: " + reason)
+	chair.confirm_placement(at, parent, support)
+	return chair
+
+func _floor_under(point: Vector3) -> Dictionary:
+	return world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(point, point + Vector3.DOWN * 3.0, 1))
+
+func _stand_clear(where: String) -> void:
+	check(player.get_player_mode() == player.PlayerMode.NORMAL, "The player gets up " + where)
+	var pose: Transform3D = player.global_transform * player.standing_collision_transform
+	check(PlayerSleep.volume_clear(player, player.standing_collision_shape, pose), "Nothing overlaps the player who got up " + where)
+
+func _chair_on_ground() -> void:
+	clock.set_time(1, MIDNIGHT)
+	var ground := _floor_under(Vector3(40, 1, -40))
+	var chair := _chair(Transform3D(Basis.IDENTITY, ground.position + Vector3.UP * 0.01), world, ground.collider)
+	player.global_position = Vector3(40, 0.05, -41.2)
+	player.rotation = Vector3(0, PI, 0)
+	player.velocity = Vector3.ZERO
+	await steps(20)
+	check(chair.is_fixed and chair.get_connected_rv() == null, "The chair stands on the ground without an RV")
+	var stamina := _stamina_gain()
+	check(chair.interact(player).is_empty() and player.get_player_mode() == player.PlayerMode.RESTING, "The player sits down")
+	check(not chair.can_pickup(player) and chair.interact(player) != "", "A taken chair stays put")
+	await steps(10)
+	check(player.global_position.distance_to(chair.global_position) < 0.05, "The player stays in the chair")
+	var half := PlayerSanity.ceiling()
+	check(rate(half - 10.0) > RATES.safe_place * 2.0, "The chair restores SAN clearly faster than the lit RV")
+	check(_stamina_gain() > stamina * 1.5, "Sitting restores stamina clearly faster")
+	player.survival.san = half - 5.0
+	for i in 1200: player.sanity.advance(player, 0.25)
+	check(is_equal_approx(player.survival.san, half), "The chair stops at half")
+	player.survival.san = half + 20.0
+	for i in 1200: player.sanity.advance(player, 0.25)
+	check(player.survival.san == half + 20.0, "Above half the chair changes nothing")
+	player.sitting.request_stand()
+	await steps(3)
+	_stand_clear("on the ground")
+	await steps(20)
+	# Closed in on every side: no way out, then the only free side is used.
+	chair.interact(player)
+	var walls: Array[StaticBody3D] = []
+	for pose: Vector3 in [Vector3(0, 1, -0.55), Vector3(0, 1, 0.55), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)]:
+		var wall := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = Vector3(0.06 if pose.x != 0.0 else 1.2, 2, 0.06 if pose.z != 0.0 else 1.2)
+		wall.add_child(shape)
+		wall.position = chair.global_position + pose
+		world.add_child(wall)
+		walls.append(wall)
+	await steps(3)
+	player.sitting.request_stand()
+	await steps(3)
+	check(player.sitting.active(), "Without room to stand the player stays seated")
+	walls.pop_back().free()
+	await steps(3)
+	player.sitting.request_stand()
+	await steps(3)
+	_stand_clear("through the one free side")
+	check(player.global_position.x < chair.global_position.x - 0.5, "The free side is the one used")
+	for wall in walls: wall.free()
+	await steps(3)
+	chair.interact(player)
+	player.damage_cooldown = 0.0
+	player.take_damage(1.0)
+	await steps(4)
+	_stand_clear("after a hit")
+	player.global_position = Vector3(40, 0.05, -41.2)
+	await steps(10)
+	chair.interact(player)
+	chair.free()
+	await steps(3)
+	_stand_clear("when the chair is gone")
+
+func _stamina_gain() -> float:
+	player.survival.san = PlayerSurvival.MAX_SAN
+	player.current_stamina = 0.0
+	player._update_stamina(1.0, false)
+	return player.current_stamina
+
+func _chair_in_vehicle() -> void:
+	var floor_hit := _floor_under(rv.to_global(Vector3(0.0, 1.6, 1.0)))
+	check(ClimbMath.find_rv_ancestor(floor_hit.collider) == rv, "The RV has a floor for the chair")
+	var chair := _chair(Transform3D(rv.global_basis.orthonormalized(), floor_hit.position + Vector3.UP * 0.01), rv, floor_hit.collider)
+	check(chair.get_connected_rv() == rv, "The chair mounts in the RV")
+	player.global_position = floor_hit.position + rv.global_basis * Vector3(0, 0.05, -1.1)
+	player.velocity = Vector3.ZERO
+	await steps(20)
+	var said := chair.interact(player)
+	check(said.is_empty(), "The player sits down in the RV: " + said)
+	await steps(5)
+	rv.interior_powered.cabin = true
+	check(rate(10.0) == RATES.chair, "The chair and the lit cabin do not add up")
+	player.sitting.request_stand()
+	await steps(3)
+	_stand_clear("in the RV")
+	check(PlayerSanity.vehicle_around(player) == rv, "Getting up keeps the player inside the RV")
+	chair.free()
 
 func _bunker() -> void:
 	Engine.set_meta(PlaygroundControls.SCENARIO_META, "Encounter behavior")

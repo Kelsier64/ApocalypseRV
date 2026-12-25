@@ -54,6 +54,7 @@ const MAX_SLOTS = PlayerInventory.MAX_SLOTS
 var inventory := PlayerInventory.new()
 var survival := PlayerSurvival.new()
 var sleep := PlayerSleep.new()
+var sitting := PlayerSitting.new()
 var sanity := PlayerSanity.new()
 var consumables := PlayerConsumables.new()
 var body_state := PlayerBodyState.new()
@@ -485,7 +486,7 @@ func get_player_mode() -> PlayerMode:
 	if is_grabbed(): return PlayerMode.GRABBED
 	if seated_in != null:
 		return PlayerMode.SEATED
-	if sleep.active():
+	if sleep.active() or sitting.active():
 		return PlayerMode.RESTING
 	if in_ui_mode:
 		return PlayerMode.UI
@@ -528,6 +529,7 @@ func enter_ui_mode(freeze_movement := false) -> bool:
 ## passes keep_held_input, so walking and looking continue through the door.
 func exit_ui_mode(keep_held_input := false) -> void:
 	sleep.end(self)
+	sitting.end(self)
 	if keep_held_input:
 		_settings_release_keys.clear()
 		_settings_release_buttons.clear()
@@ -543,7 +545,7 @@ func exit_ui_mode(keep_held_input := false) -> void:
 	_update_inventory_display()
 
 func complete_world_transition(at: Transform3D) -> void:
-	if sleep.active(): exit_ui_mode()
+	if sleep.active() or sitting.active(): exit_ui_mode()
 	sanity.refresh()
 	recovery.reset()
 	drowning.reset()
@@ -755,6 +757,9 @@ func _unhandled_input(event):
 	if sleep.active():
 		sleep.handle_input(self, event)
 		return
+	if sitting.active():
+		sitting.handle_input(self, event)
+		return
 	weapon.handle_input(event)
 	if in_ui_mode or is_player_dead or is_grabbed() or is_gameplay_input_blocked(): return
 	if event.is_action_pressed("use_held_item") and held_item_node is SurveyTablet and get_player_mode() == PlayerMode.NORMAL:
@@ -932,7 +937,7 @@ func _update_stamina(delta: float, sprinting: bool) -> void:
 		var hunger_multiplier := 1.0 if survival.hunger >= 40.0 else 0.5
 		var san_deficit := maxf(0.0, SAN_STAMINA_RECOVERY_THRESHOLD - survival.san)
 		var san_multiplier := lerpf(0.25, 1.0, 25.0 / (25.0 + san_deficit))
-		var recovery_rate := STAMINA_RECOVERY_PER_SECOND * hunger_multiplier * san_multiplier
+		var recovery_rate := STAMINA_RECOVERY_PER_SECOND * hunger_multiplier * san_multiplier * sitting.stamina_factor()
 		current_stamina = minf(MAX_STAMINA, current_stamina + recovery_rate * recovery_time)
 		if stamina_exhausted and current_stamina >= STAMINA_EXHAUSTION_RECOVERY:
 			stamina_exhausted = false
@@ -1442,6 +1447,7 @@ func _physics_process(delta):
 	sprinting = false
 	if not Input.is_action_pressed("sprint"): _sprint_release_required = false
 	var survival_delta := sleep.advance(self, delta)
+	sitting.advance(self, delta)
 	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
 	consumables.advance_healing(self, delta)
 	inventory.advance_terminal_boot(delta)
@@ -1455,7 +1461,7 @@ func _physics_process(delta):
 	if is_player_dead:
 		return
 	crawl_transition_remaining = maxf(0.0, crawl_transition_remaining - delta)
-	var freeze_ui_movement := in_ui_mode and (_ui_freezes_movement or sleep.active() or is_grabbed() or is_cheat_flying())
+	var freeze_ui_movement := sitting.active() or in_ui_mode and (_ui_freezes_movement or sleep.active() or is_grabbed() or is_cheat_flying())
 	if is_instance_valid(seated_in) or freeze_ui_movement or locomotion_state in [LocomotionState.CLIMBING, LocomotionState.FLYING]:
 		_update_stamina(delta, false)
 	if damage_cooldown > 0.0:
@@ -1515,6 +1521,7 @@ func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_lim
 	if damage_cooldown > 0.0: return
 	if not is_finite(amount) or amount <= 0.0: return
 	if sleep.active(): sleep.request_wake()
+	sitting.request_stand()
 	consumables.cancel()
 	damage_cooldown = 0.5  # Half second invincibility after hit
 	_commit_health_loss(amount, cause, severed_limb)
@@ -1587,6 +1594,7 @@ func kill(sudden := false) -> void:
 func apply_explosion_hit(amount: float, limb_count: int = 0, blast_impulse: Vector3 = Vector3.ZERO) -> bool:
 	if is_player_dead or damage_cooldown > 0.0 or not is_finite(amount) or amount <= 0.0 or not blast_impulse.is_finite(): return false
 	if sleep.active(): sleep.request_wake()
+	sitting.request_stand()
 	consumables.cancel()
 	var inherited := velocity
 	if locomotion_state == LocomotionState.CLIMBING:
@@ -1970,6 +1978,9 @@ func _apply_body_collision() -> void:
 	if sleep.active():
 		body_collision_shape.shape = sleep.capsule
 		body_collision_shape.transform = PlayerSleep.POSE_COLLISION
+	elif sitting.active():
+		body_collision_shape.shape = sitting.capsule
+		body_collision_shape.transform = PlayerSitting.POSE_COLLISION
 	elif is_crawling():
 		var capsule := CapsuleShape3D.new()
 		capsule.radius = CRAWL_RADIUS

@@ -1,0 +1,58 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://equipment/rest_chair.gd" id="1"]
+[ext_resource type="Resource" path="res://equipment/rest_chair_definition.tres" id="2"]
+[ext_resource type="PackedScene" path="res://assets/models/rest_chair/rest_chair.glb" id="3"]
+
+[sub_resource type="BoxShape3D" id="Legs"]
+size = Vector3(0.05, 0.4, 0.6)
+
+[sub_resource type="BoxShape3D" id="Seat"]
+size = Vector3(0.62, 0.07, 0.46)
+
+[sub_resource type="BoxShape3D" id="Back"]
+size = Vector3(0.62, 0.53, 0.04)
+
+[sub_resource type="BoxShape3D" id="Arm"]
+size = Vector3(0.05, 0.03, 0.42)
+
+[node name="RestChair" type="RigidBody3D"]
+collision_layer = 3
+script = ExtResource("1")
+definition = ExtResource("2")
+
+[node name="Visuals" parent="." instance=ExtResource("3")]
+
+[node name="LeftLegs" type="CollisionShape3D" parent="."]
+position = Vector3(-0.29, 0.2, 0.035)
+shape = SubResource("Legs")
+
+[node name="RightLegs" type="CollisionShape3D" parent="."]
+position = Vector3(0.29, 0.2, 0.035)
+shape = SubResource("Legs")
+
+[node name="SeatCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.42, -0.04)
+shape = SubResource("Seat")
+
+[node name="BackCollision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.72, 0.2)
+rotation_degrees = Vector3(21.4, 0, 0)
+shape = SubResource("Back")
+
+[node name="LeftArm" type="CollisionShape3D" parent="."]
+position = Vector3(-0.297, 0.652, -0.055)
+shape = SubResource("Arm")
+
+[node name="RightArm" type="CollisionShape3D" parent="."]
+position = Vector3(0.297, 0.652, -0.055)
+shape = SubResource("Arm")
+
+[node name="SitPelvis" type="Marker3D" parent="."]
+position = Vector3(0, 0.52, 0.03)
+
+[node name="SitAnkle" type="Marker3D" parent="."]
+position = Vector3(0.11, 0.09, -0.4)
+
+[node name="SitPalm" type="Marker3D" parent="."]
+position = Vector3(0.297, 0.675, -0.17)

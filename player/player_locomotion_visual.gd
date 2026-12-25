@@ -63,6 +63,7 @@ var _stand_weight := 0.0
 var _stand_eye_from := Vector3.ZERO
 var crouch_eye_drop := 0.0
 var driving := preload("res://player/player_driving_visual.gd").new()
+var sitting := preload("res://player/player_sitting_visual.gd").new()
 var _footfalls := MonsterFootfalls.new(_plants())
 
 func _ready() -> void:
@@ -131,6 +132,13 @@ func _physics_process(delta: float) -> void:
 		else: suspend()
 		return
 	driving.clear(skeleton)
+	if actor.sitting.active() and is_instance_valid(actor.sitting.chair):
+		suspend()
+		current_clip = "sit"
+		crouch_eye_drop = 0.0
+		view_camera.position = camera_rest_position + sitting.settle(actor, skeleton, carry, delta)
+		return
+	sitting.clear(skeleton)
 	if actor.is_grabbed():
 		suspend()
 		return
@@ -401,6 +409,7 @@ func reset_posture() -> void:
 	get_parent().get_node("Carry").clear_pose()
 	get_parent().get_node("LimpBody").reset()
 	driving.clear(skeleton)
+	sitting.clear(skeleton)
 	_clear_pose_offset()
 	current_clip = ""
 	suspended = false

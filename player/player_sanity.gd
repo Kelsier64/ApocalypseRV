@@ -58,7 +58,7 @@ func advance(actor: CharacterBody3D, delta: float) -> void:
 func assess(actor: CharacterBody3D) -> void:
 	causes.clear()
 	chased = _is_chased(actor)
-	var place: Array = _place(actor)
+	var place: Array = ["Rest chair", RATES.chair] if actor.sitting.active() else _place(actor)
 	if place[1] <= 0.0 or not chased: causes.append(place)
 	if chased: causes.append(["Chased", -RATES.chase])
 

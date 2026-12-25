@@ -27,13 +27,13 @@ The editor and game use the same executable. For window automation, check that t
 
 ## SAN playground
 
-Run [san_playground.tscn](../../tests/playgrounds/san_playground.tscn) with `--scenario="Night drive"` or `"Day drive"`:
+Run [san_playground.tscn](../../tests/playgrounds/san_playground.tscn) with `--scenario="Night drive"`, `"Day drive"`, `"Chair in the RV"` or `"Chair on the ground"`:
 
 ```console
 uv run scripts/agent/launch-godot.py --background -- res://tests/playgrounds/san_playground.tscn -- --scenario="Night drive"
 ```
 
-The drives start in the driver seat with the engine running. The Esc menu's Playground tab sets SAN and the hour, shows the current rate with its reasons, and triggers single effects: blinks, input delay, drift and vision changes below 20 SAN, and long blinks, a stuck throttle and a pulling wheel at zero and below. A stuck throttle waits for the driver to lift the pedal. The [bunker playground](../../tests/playgrounds/bunker_playground.tscn) has the same SAN section.
+The drives start in the driver seat with the engine running. The Esc menu's Playground tab sets SAN and the hour, shows the current rate with its reasons, and triggers single effects: blinks, input delay, drift and vision changes below 20 SAN, and long blinks, a stuck throttle and a pulling wheel at zero and below. A stuck throttle waits for the driver to lift the pedal. Add `--capture` to a chair scenario to save a picture under `.godot/san-captures/`. The [bunker playground](../../tests/playgrounds/bunker_playground.tscn) has the same SAN section.
 
 ## Black apparition playground
 

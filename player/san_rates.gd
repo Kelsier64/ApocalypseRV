@@ -21,8 +21,10 @@ extends Resource
 @export var corpse := 5.0 ## Points, once for each corpse seen.
 @export var corpse_distance := 14.0 ## Metres.
 @export_group("Recovering")
-@export_range(0.0, 1.0) var safe_share := 0.5 ## Safe places stop at this share of full SAN.
+@export_range(0.0, 1.0) var safe_share := 0.5 ## Safe places and the chair stop at this share of full SAN.
 @export var safe_place := 1.5 ## Lit cabin of a whole RV, dispatch room of an online station.
+@export var chair := 6.0
+@export var chair_stamina := 2.5 ## Factor on stamina recovery while sitting.
 @export var bed_per_game_hour := 10.0
 @export_group("At zero and below")
 @export var debt_depth := 50.0 ## Points of debt over which the values below move from x to y.
