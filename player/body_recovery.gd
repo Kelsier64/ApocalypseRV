@@ -29,6 +29,7 @@ var elapsed := 0.0
 var _fall_seconds := FALL_SECONDS
 var _death_fade_seconds := DEATH_FADE_SECONDS
 var record: Label
+var remark := "" ## A line of its own on this death's record, set by whatever caused it.
 var shade: ColorRect
 var status: Label
 var stalled := false
@@ -155,7 +156,12 @@ func _type_record() -> void:
 	if watched: return
 	var lost := "Unit Kilo %d. Lost." % DispatchNetwork.unit
 	record.text = lost.left(int(elapsed / TYPING))
-	if elapsed >= APPROVAL_AT: record.text += "\n" + "Reprint approved.".left(int((elapsed - APPROVAL_AT) / TYPING))
+	var approval_at := APPROVAL_AT
+	if not remark.is_empty():
+		var typed := int(elapsed / TYPING) - lost.length()
+		if typed > 0: record.text += "\n" + remark.left(typed)
+		approval_at = maxf(approval_at, (lost.length() + remark.length()) * TYPING + 0.1)
+	if elapsed >= approval_at: record.text += "\n" + "Reprint approved.".left(int((elapsed - approval_at) / TYPING))
 
 func _start_watching() -> void:
 	record.text = ""
@@ -308,6 +314,7 @@ func _hide_hud(view: Viewport) -> void:
 	if view != null: HUDVisibility.set_cinematic(view, true)
 
 func reset() -> void:
+	remark = ""
 	crush.stop()
 	game_settings.set_self_only(self, false)
 	_release_order()

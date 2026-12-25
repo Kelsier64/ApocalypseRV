@@ -55,3 +55,4 @@ barrel_chance = 0.25
 barrel_man_chance = 0.3
 barrel_scene = ExtResource("oil_barrel")
 barrel_man_scene = ExtResource("barrel_man")
+overprint_chance = 0.33

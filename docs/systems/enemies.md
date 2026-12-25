@@ -13,7 +13,7 @@ Encounters with Raker, Barrel Man, Slender Speaker, White apparition, Black appa
 | Monster Sounds | Official. White apparition, Black apparition, Raker, and Barrel Man's Characteristic Sounds and Slender Speaker Footsteps, Determine When to Reveal Position | [footfalls](../../enemies/monster_footfalls.gd), [monster audio playground](../../tests/playgrounds/monster_audio_playground.tscn) |
 | Reverse Crawler | Crawl horizontally on the back in front of pedestrians on roads or in the wild at night with a flashlight or fog in the day, using the Raker's appearance and sound effects. Getting too close will trigger immediate pursuit, and contact results in death | [Encounter Controller](../../world/crawler_encounter.gd), [Pursuit](../../enemies/crawler.gd), [Playground](../../tests/playgrounds/crawler_encounter_playground.tscn) |
 
-The Overprint is not spawned in the game yet. It runs only in its playground scenario. See [its rules](#overprint).
+About a third of the bunkers with two floors or more hold one Overprint, asleep on the deepest floor. The roll depends only on the layout seed, and [bunker content rules](../../world/instances/catalog/bunker/content.tres) set the chance (`overprint_chance`). It comes on top of the other encounters. See [its rules](#overprint).
 
 General monsters will detour around fixed objects. Equipment supports that are destroyed will fall. Giants have a separate damage rule for direct equipment smashing, and the rule that 'general monsters do not actively damage items' cannot be applied to all attacks. Details are in [Monster](../../enemies/monster.gd) and [Giant Smashing](../../enemies/slender_speaker/slender_speaker_parked_attack.gd).
 
@@ -189,7 +189,9 @@ Encounter RNG streams derive from the world seed and stable keys for each encoun
 - [OverprintVisual](../../enemies/overprint/overprint_visual.gd) builds the segments. Their nodes all stand on the actor; the `along` instance parameter places each one on the spine. `grow()` pushes a new middle out in front of the tail.
 - A catch uses the player's `begin_execution()` hold, whose anchor moves into the mass, then `kill(true)`, which cuts the view to black without the fall. `execution_passes_through()` lists the furniture the hold ignores. If the hold is refused or breaks off, the player dies at once.
 - Remains are claimed through `processing_owner`, like items in a recycler, so nothing can pick up or save them on the way in. A kill calls the player's `release_death_corpse()`, which also stops the revive from leaving a second body. `bodies_joined` counts player bodies for one actor's lifetime.
-- Checkpoints accept the scene but do not store the actor.
+- **In a bunker.** [InteriorContentGenerator](../../world/instances/interior_content_generator.gd) beds it down before it places anything else, and `PoiInterior.bind_player()` calls `bind_bunker_player()` on every visit. Between visits `WorldActorSnapshot` keeps `capture_bunker_state()`: size, player bodies, and whether it was ever woken. One that was woken moves at least `RETURN_DISTANCE` from the player, where the bunker has the room, and wanders. A drowned one is not kept. The body's models load with the first one built, not at startup.
+- [OverprintTraces](../../enemies/overprint/overprint_traces.gd) puts hand marks beside doorways on the lowest two floors of its bunker, and at each doorway it squeezes through. The seeded marks return on every visit; the ones it leaves do not.
+- `headcount()` is the supervisor's number of units in it. `BunkerFacility.report_units()` adds a broadcast that reads it out, and a kill puts the corrected number on the death record through `BodyRecovery.remark`.
 
 ### Slender Speaker Behavior Implementation
 

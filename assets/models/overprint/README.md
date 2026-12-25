@@ -4,6 +4,7 @@ The bunker's main monster: player bodies printed over each other until they fuse
 
 - The body is built from segments: `head_0` to `head_2`, `mid_0` to `mid_2`, and `tail_0` to `tail_1`. Each GLB is generated from the [player v020 model](../player_test_v020/README.md). Rebuild it with [build.py](../../../art_source/overprint/build.py), which poses, fuses, colours and rigs the mass, then [animate.py](../../../art_source/overprint/animate.py), which authors the clips and exports. `CORES`, `layout()` and the part number set the shape of a segment.
 - [OverprintVisual](../../../enemies/overprint/overprint_visual.gd) chains the segments, applies the materials and picks modules. The GLB's own materials are only names. In play the shader bends the model along [OverprintSpine](../../../enemies/overprint/overprint_spine.gd).
+- `door_trace.png` holds the hand marks it leaves beside doorways, painted by [door_trace.py](../../../art_source/overprint/door_trace.py).
 - Delivered front is +Z, floor at the origin, with the middle of the segment above it. The visual scene turns it to -Z.
 
 ```console

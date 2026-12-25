@@ -13,7 +13,7 @@
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [物資擴充](loot-expansion.md) | 第 1、2 階段已驗收 | 第 3 階段可修復的野外設備，細節待討論 |
 | [終端風格 HUD](terminal-hud.md) | 第 1–3 階段已驗收，第 4 階段的連線狀態待試玩 | 確認第 5 階段的派遣通知，多人連線訊息留待合作模式 |
-| [疊印](overprint.md) | 模型、動作、追逐與測試場已完成，還沒接進地堡 | 試玩調整數值，再接進地堡 |
+| [疊印](overprint.md) | 已接進地堡，約三分之一的多層地堡會出現 | 試玩調整數值，再換成專屬錄音 |
 | [持物握法原型](hand-grip-archetypes.md) | 圓柱包握、能量棒與藥板捏握、軍糧托握已驗收 | 其餘形狀的捏握與托握 |
 
 ## 待人工驗收
@@ -29,7 +29,7 @@
 | 廢棄中繼站的大型損毀 | 開車抵達時看不看得出這站廢棄；輕度的（只缺一角）會不會太不明顯；瓦礫堆踩上去、開車擦過去會不會怪；晚上和陰影裡的破口像不像大樓的一部分。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F11 切換損毀、F5 換下一種 |
 | 中繼站一樓的擺設與動靜 | 大廳像不像倉促的收容所、各功能房夠不夠滿；搬大件和被黑影追時走道會不會卡；漏水聲與閃燈的頻率。用 [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn)，F6 換種子 |
 | 地堡入口 | 開車經過時認不認得出是地堡、夜裡靠門燈找不找得到；走進通道、搬大件出來會不會卡到落石、油桶或矮柱；爬上土丘和從牆頂跳下來順不順；不同地點看不看得出差別。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=bunker`，加 `--index=1` 等換一座 |
-| 疊印的追逐 | 聽不聽得出牠在哪、離多遠；門能不能真的救命，直線會不會來不及跑；牠停下來聽的時候夠不夠緊張，蹲著溜不溜得掉；撲過來時躲不躲得掉，被拖進身體看不看得懂；大隻和小隻玩起來差別夠不夠；吵醒後四處遊走會不會太煩；靠太近被發現的距離合不合理；調頭看起來順不順；屍體被融進去、從牠身上冒出來看不看得懂；身體彎過轉角、擠門和上下樓梯看起來順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Overprint` 場景 |
+| 疊印的追逐 | 聽不聽得出牠在哪、離多遠；門能不能真的救命，直線會不會來不及跑；牠停下來聽的時候夠不夠緊張，蹲著溜不溜得掉；撲過來時躲不躲得掉，被拖進身體看不看得懂；大隻和小隻玩起來差別夠不夠；吵醒後四處遊走會不會太煩；靠太近被發現的距離合不合理；調頭看起來順不順；屍體被融進去、從牠身上冒出來看不看得懂；身體彎過轉角、擠門和上下樓梯看起來順不順；正式地堡裡門框的手印會不會讓人起疑，三分之一的機率合不合適，和 Raker、黑影同時出現會不會太難。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Overprint` 場景 |
 | 地堡樓梯 | 三種格局上下樓、搬大件轉彎、上樓與下樓時被 Raker 追；欄杆會不會卡人或翻得過去；梯底的雜物會不會礙事，不同種子看不看得出差別。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Stairs` 場景，Esc → Playground 換種子；Raker 要在 `Full bunker` 遇到 |
 | 地堡漏水 | 滴水的間隔與音量夠不夠自然、會不會太吵；水波和天花板水漬在手電筒下看不看得清楚；淹水房多處漏水時順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Leaks` |
 | 淹水房的深坑線索 | 拿手電筒照水面，淺水透出的褐色和深坑的黑分不分得出來，會不會太明顯或根本看不出來；走動時水底的光自不自然；倒影夠不夠清楚。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Next room with deep water` |

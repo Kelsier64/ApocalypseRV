@@ -39,12 +39,13 @@ func _run() -> void:
 		await _check_turning()
 		await _check_touch()
 		await _check_remains()
+		await _check_return()
 		await _check_drowning()
 		await _check_player_steps()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	stage.queue_free()
 	await process_frame
-	if failures.is_empty(): print("PASS: Overprint bed, hearing, size, chase, doorway hold, patrol, pursuit, stairs, search, sensing, turning, lunge, haul, remains, drowning and player steps")
+	if failures.is_empty(): print("PASS: Overprint bed, hearing, size, chase, doorway hold, patrol, pursuit, stairs, search, sensing, turning, lunge, haul, remains, return visits, drowning and player steps")
 	quit(int(not failures.is_empty()))
 
 func _check_bed_and_hearing() -> void:
@@ -342,6 +343,7 @@ func _check_touch() -> void:
 		await physics_frame
 	_check(last < first * 0.6, "It hauls them into the thick of the body (%.2f m to %.2f m)" % [first, last])
 	_check(player.is_player_dead and not player.is_executing(), "They die inside it")
+	_check(player.recovery.remark.contains(str(actor.headcount() + 1)), "The record of the death counts one more unit in it")
 	bunker.noise.emit_noise(actor.global_position, 1000.0)
 	_check(actor.phase == Phase.FUSING, "Fed, it no longer listens")
 	var left := await WAIT.until(self, func() -> bool: return actor.phase == Phase.PATROLLING, 30000, true)
@@ -394,6 +396,42 @@ func _check_remains() -> void:
 	actor._enter(Phase.GROPING)
 	var found := await WAIT.until(self, func() -> bool: return _remains().is_empty(), 30000, true)
 	_check(found and actor.bodies_joined == 1, "Searching, it finds other remains nearby and takes them too")
+
+## Leaving and coming back, as the bunker keeps it between visits.
+func _check_return() -> void:
+	player.complete_world_transition(bunker.spawn_transform())
+	_press("Asleep on the deepest floor")
+	var actor: Overprint = hunt.actor
+	actor.set_meta("bunker_actor_id", "test:overprint")
+	actor._grow()
+	actor.bodies_joined = 2
+	await _ticks(2)
+	var asleep := _revisit(actor)
+	_check(asleep.phase == Phase.ASLEEP and asleep.global_position.distance_to(hunt.actor.global_position) < 0.01, "Never woken, it still sleeps in its bed on the next visit")
+	_check(asleep.visual.middles == actor.visual.middles and asleep.visual._middle_styles.slice(0, actor.visual.middles) == actor.visual._middle_styles.slice(0, actor.visual.middles)
+		and asleep.bodies_joined == 2 and asleep.headcount() == actor.headcount(), "It keeps its body and everyone in it")
+	asleep.free()
+	var remains: CorpseProp = hunt.leave_remains()
+	actor._claim(remains)
+	var kept := actor.capture_bunker_state()
+	_check(kept.size == actor.visual.middles + 1 and kept.joined == 3, "A body it was still taking in when the player left counts as taken")
+	remains.free()
+	actor._claimed.clear()
+	actor._enter(Phase.PATROLLING)
+	player.global_position = actor.global_position + Vector3.UP * 0.1
+	var awake := _revisit(actor)
+	_check(awake.phase == Phase.PATROLLING, "Once woken it is still up on the next visit")
+	_check(awake.global_position.distance_to(player.global_position) > awake.settings.sense * 2.0, "It is not waiting where the player comes in")
+	_check(bunker.facility._events[BunkerFacilityProp.Event.PA_BROADCAST].samples.size() == 2, "The bunker's broadcasts read out how many units it holds")
+	awake.free()
+
+func _revisit(actor: Overprint) -> Overprint:
+	var saved := WorldActorSnapshot.capture(actor)
+	_check(WorldActorSnapshot.validation_error(saved, "actor").is_empty(), "Its state between visits is valid")
+	var back: Overprint = WorldActorSnapshot.restore(saved, bunker.entities)
+	back.global_transform = saved.transform
+	back.bind_bunker_player(player, bunker)
+	return back
 
 func _remains() -> Array[Node]:
 	return bunker.entities.get_children().filter(func(child: Node) -> bool: return child is CorpseProp and not child.is_queued_for_deletion())

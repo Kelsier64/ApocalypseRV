@@ -65,6 +65,8 @@ func begin() -> void:
 
 func _add(pose: Transform3D) -> void:
 	if is_instance_valid(actor): actor.free()
+	for resident in stage.inside.entities.get_children():
+		if resident is Overprint: resident.free() # The bunker's own.
 	actor = SCENE.instantiate()
 	actor.settings = settings
 	stage.inside.entities.add_child(actor)

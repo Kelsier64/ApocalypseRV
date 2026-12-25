@@ -42,6 +42,10 @@ const PATROL_TRIES := 8
 const PATROL_MEMORY := 4
 const REMAINS_INTERVAL := 0.2
 const SENSE_INTERVAL := 0.2
+## Units on the supervisor's record before it takes anyone.
+const FIRST_COUNT := Vector2i(24, 41)
+## A player coming back never finds it closer than this, where the bunker has the room.
+const RETURN_DISTANCE := 30.0
 ## Remains this close to the body are drawn in.
 const REMAINS_GAP := 0.8
 const REMAINS_SPEED := 4.0
@@ -73,6 +77,10 @@ var _anchor := Node3D.new() # Where it holds a caught player's chest.
 var _focus := Node3D.new() # What they are made to look at.
 var _caught_at := Vector3.ZERO
 var _roaming := false
+var _layout_seed := 0
+var _first_count := 0
+var _was_woken := false # On an earlier visit.
+var _traces: OverprintTraces
 var _visited: Array[int] = []
 var _unfold := 0.0 # Seconds the body still needs to settle while it lies asleep.
 var _heading := Vector3.FORWARD
@@ -119,10 +127,8 @@ func _ready() -> void:
 	for node: Node3D in [_anchor, _focus]:
 		node.top_level = true
 		add_child(node)
-	visual.configure(0, 0)
 	_fit_spine()
 	visual.follow(spine)
-	visual.play(&"sleep", 0.0, 0.0)
 	var audio := preload("res://enemies/overprint/overprint_audio.gd").new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -133,14 +139,13 @@ func configure(interior: PoiInterior, player: CharacterBody3D, size := -1) -> vo
 	_interior = interior
 	_player = player
 	_heading = (-global_basis.z).slide(Vector3.UP).normalized()
-	_rng.seed = ("overprint:%d" % int(interior.layout.seed)).hash()
-	if size < 0: size = _rng.randi_range(0, settings.largest_start)
-	visual.configure(int(interior.layout.seed), mini(size, OverprintVisual.MAX_MIDDLES))
-	visual.play(&"sleep", 0.0, 0.0)
+	if size >= 0 or visual.animation == null: build(int(interior.layout.seed), size)
 	_fit_spine()
 	_ignore_furniture()
 	_read_doorways()
 	spine.reset(get_world_3d().direct_space_state, global_position, _heading)
+	_traces = OverprintTraces.of(interior)
+	_report()
 	if not interior.noise.heard.is_connected(_hear):
 		interior.noise.heard.connect(_hear)
 		interior.noise.stepped.connect(_hear)
@@ -157,6 +162,67 @@ func _ignore_furniture() -> void:
 			pieces.append(piece.get_rid())
 	_soft.append_array(pieces)
 	spine.set_probe(collision_mask, [get_rid()], pieces)
+
+## Loads and assembles the body, which the bunker does before the player is let in.
+func build(layout_seed: int, size := -1) -> void:
+	_layout_seed = layout_seed
+	_rng.seed = ("overprint:%d" % layout_seed).hash()
+	_first_count = _rng.randi_range(FIRST_COUNT.x, FIRST_COUNT.y)
+	if size < 0: size = _rng.randi_range(0, settings.largest_start)
+	visual.configure(layout_seed, mini(size, OverprintVisual.MAX_MIDDLES))
+	visual.set_joined(bodies_joined)
+	visual.play(&"sleep", 0.0, 0.0)
+
+## Hands a bunker's own Overprint its player on every visit. One that was woken on an
+## earlier visit has moved on, and is never left waiting at the door.
+func bind_bunker_player(player: CharacterBody3D, interior: PoiInterior) -> void:
+	configure(interior, player)
+	process_mode = Node.PROCESS_MODE_INHERIT
+	if not _was_woken: return
+	_rng.randomize()
+	var map := get_world_3d().navigation_map
+	var best := player.global_position.distance_to(global_position)
+	if best < RETURN_DISTANCE:
+		var rooms := range(1, interior.rooms.size())
+		rooms.shuffle()
+		for index: int in rooms:
+			if interior.flood_in(index) != null: continue
+			var spot := NavigationServer3D.map_get_closest_point(map, interior.navigation_anchor(index))
+			var distance := spot.distance_to(player.global_position)
+			if distance <= best: continue
+			best = distance
+			global_position = spot
+			if best >= RETURN_DISTANCE: break
+		reset_physics_interpolation()
+		spine.reset(get_world_3d().direct_space_state, global_position, _heading)
+	_patrol()
+
+## What the bunker keeps between visits.
+func capture_bunker_state() -> Dictionary:
+	var size := visual.middles
+	var joined := bodies_joined
+	# What is on its way in has been taken off the bunker's own list already.
+	for remains in _claimed:
+		if not is_instance_valid(remains) or remains.is_queued_for_deletion(): continue
+		size += 1
+		joined += int(remains.kind == "player")
+	return {"seed": _layout_seed, "size": mini(size, OverprintVisual.MAX_MIDDLES), "joined": joined, "woken": _was_woken or phase != Phase.ASLEEP}
+
+func restore_bunker_state(state: Dictionary) -> void:
+	bodies_joined = state.joined
+	_was_woken = state.woken
+	build(state.seed, state.size)
+
+static func valid_bunker_state(state: Variant) -> bool:
+	return state is Dictionary and state.size() == 4 and state.get("seed") is int and state.get("size") is int and state.get("joined") is int \
+		and state.get("woken") is bool and state.size >= 0 and state.size <= OverprintVisual.MAX_MIDDLES and state.joined >= 0
+
+## How many units the supervisor still counts in it.
+func headcount() -> int:
+	return _first_count + bodies_joined
+
+func _report() -> void:
+	if _interior.facility != null: _interior.facility.report_units(0 if phase == Phase.DROWNED else headcount())
 
 func _fit_spine() -> void:
 	var solid := visual.body_end()
@@ -205,17 +271,23 @@ func target() -> Vector3:
 	return _target
 
 func _read_doorways() -> void:
-	_doors.clear()
-	for link: Dictionary in _interior.layout.links:
-		var a := _interior.rooms[link.a]
-		var b := _interior.rooms[link.b]
+	_doors = doorways(_interior)
+
+## Every open doorway: the middle of its threshold, the ways through and across it, half
+## its width, and how wide the rooms on both sides are.
+static func doorways(interior: PoiInterior) -> Array[Dictionary]:
+	var doors: Array[Dictionary] = []
+	for link: Dictionary in interior.layout.links:
+		var a := interior.rooms[link.a]
+		var b := interior.rooms[link.b]
 		var socket := a.get_socket(StringName(link.sa))
 		if socket == null: continue
 		var pose := a.global_transform * a.socket_transform(socket)
-		_doors.append({"at": pose.origin, "way": -pose.basis.z.normalized(), "across": pose.basis.x.normalized(),
+		doors.append({"at": pose.origin, "way": -pose.basis.z.normalized(), "across": pose.basis.x.normalized(),
 			"half": socket.opening.x * 0.5, "width_a": _width_across(a, pose.basis.x), "width_b": _width_across(b, pose.basis.x)})
+	return doors
 
-func _width_across(room: PoiRoom, across: Vector3) -> float:
+static func _width_across(room: PoiRoom, across: Vector3) -> float:
 	var local := (room.global_basis.inverse() * across).abs()
 	return room.footprint.x * local.x + room.footprint.y * local.z
 
@@ -430,6 +502,7 @@ func _kill() -> void:
 	_fed = true
 	_taking = true
 	_player.kill(true)
+	_player.recovery.remark = "Record corrected. Units on duty: %d." % (headcount() + 1)
 	_enter(Phase.FUSING)
 
 ## The body can only be taken once it has come loose from the player.
@@ -591,6 +664,7 @@ func _doorway(toward: Vector3) -> void:
 		_door = door
 		_door_way = way
 		doorways_passed += 1
+		_traces.mark(door)
 		doorway_entered.emit()
 		return
 
@@ -710,6 +784,7 @@ func _fuse(delta: float) -> void:
 		if remains.kind == "player":
 			bodies_joined += 1
 			visual.set_joined(bodies_joined, settings.fuse_seconds)
+			_report()
 		_grow()
 		remains.queue_free()
 
@@ -728,6 +803,7 @@ func drown() -> void:
 	_body.set_deferred("disabled", true)
 	velocity = Vector3.ZERO
 	speed = 0.0
+	_report()
 
 func _sink(delta: float) -> void:
 	_clock += delta

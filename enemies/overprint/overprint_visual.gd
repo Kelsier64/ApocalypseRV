@@ -6,9 +6,11 @@ class_name OverprintVisual
 
 const ATLAS := preload("res://assets/models/player_test_v020/player_export_test_v020_PLAYER_BaseColor_512.png")
 const SHADER := preload("res://enemies/overprint/overprint.gdshader")
-const HEADS: Array[PackedScene] = [preload("res://assets/models/overprint/head_0.glb"), preload("res://assets/models/overprint/head_1.glb"), preload("res://assets/models/overprint/head_2.glb")]
-const MIDDLES: Array[PackedScene] = [preload("res://assets/models/overprint/mid_0.glb"), preload("res://assets/models/overprint/mid_1.glb"), preload("res://assets/models/overprint/mid_2.glb")]
-const TAILS: Array[PackedScene] = [preload("res://assets/models/overprint/tail_0.glb"), preload("res://assets/models/overprint/tail_1.glb")]
+## Loaded with the first body and not before, because the script catalogues load this file at startup.
+const SEGMENTS := "res://assets/models/overprint/%s_%d.glb"
+const HEADS := 3
+const MIDDLES := 3
+const TAILS := 2
 const KINDS := {"OVERPRINT_Body": 0, "OVERPRINT_Mask": 1, "OVERPRINT_Core": 2}
 const MAX_MIDDLES := 4
 ## Distance between two segments. Their cores are about two metres long.
@@ -34,6 +36,7 @@ var animation: AnimationPlayer
 var _parts := {}
 var _segments: Array[Dictionary] = [] # Head, middles, tail: {meshes, player, at}
 var _middle_styles: Array[int] = []
+var _middle_scenes: Array[PackedScene] = [] # Kept, so growing never waits for a file.
 var _hidden: Array[int] = [] # The melted shell group of each segment, or SHELLS for none.
 var _materials := {}
 var _spine: OverprintSpine
@@ -49,16 +52,18 @@ func configure(layout_seed: int, size: int) -> void:
 	middles = size
 	var rng := RandomNumberGenerator.new()
 	rng.seed = layout_seed
-	var head := rng.randi() % HEADS.size()
-	var tail := rng.randi() % TAILS.size()
+	var head := rng.randi() % HEADS
+	var tail := rng.randi() % TAILS
 	for i in MAX_MIDDLES:
-		var style := rng.randi() % MIDDLES.size()
-		if i > 0 and style == _middle_styles[i - 1]: style = (style + 1) % MIDDLES.size()
+		var style := rng.randi() % MIDDLES
+		if i > 0 and style == _middle_styles[i - 1]: style = (style + 1) % MIDDLES
 		_middle_styles.append(style)
 	for _i in MAX_MIDDLES + 2: _hidden.append(rng.randi_range(0, SHELLS))
-	_add_segment(HEADS[head], 0.0, 0)
-	for i in middles: _add_segment(MIDDLES[_middle_styles[i]], (i + 1) * PITCH, i + 2)
-	_add_segment(TAILS[tail], (middles + 1) * PITCH, 1)
+	if _middle_scenes.is_empty():
+		for style in MIDDLES: _middle_scenes.append(load(SEGMENTS % ["mid", style]))
+	_add_segment(load(SEGMENTS % ["head", head]), 0.0, 0)
+	for i in middles: _add_segment(_middle_scenes[_middle_styles[i]], (i + 1) * PITCH, i + 2)
+	_add_segment(load(SEGMENTS % ["tail", tail]), (middles + 1) * PITCH, 1)
 	animation = _segments[0].player
 	_parts.clear()
 	for mesh: MeshInstance3D in _segments[0].meshes: _parts[mesh.name.trim_prefix("OVERPRINT_")] = mesh
@@ -95,7 +100,7 @@ func grow(seconds: float) -> bool:
 	if middles >= MAX_MIDDLES: return false
 	var tail: Dictionary = _segments.pop_back()
 	middles += 1
-	var segment := _add_segment(MIDDLES[_middle_styles[middles - 1]], middles * PITCH, middles + 1)
+	var segment := _add_segment(_middle_scenes[_middle_styles[middles - 1]], middles * PITCH, middles + 1)
 	_segments.append(tail)
 	for mesh: MeshInstance3D in segment.meshes: _rise(mesh, seconds)
 	create_tween().tween_method(func(at: float): _place(tail, at), tail.at, (middles + 1) * PITCH, seconds) \

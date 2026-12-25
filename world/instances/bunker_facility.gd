@@ -48,6 +48,13 @@ func trigger(event: BunkerFacilityProp.Event, source: BunkerFacilityProp) -> boo
 	return is_instance_valid(source) and source in sources and source.trigger(event, _events[event])
 
 
+## Broadcasts also read out how many units the supervisor still counts down here.
+func report_units(count: int) -> void:
+	var usual: AudioStream = _events[Event.PA_BROADCAST].samples[0]
+	var line := WordBank.tokenize(settings.count_line % SupervisorVoice.digits(count))
+	_events[Event.PA_BROADCAST].samples = [usual, SupervisorVoice.opened(settings.broadcast_voice.compose(line, 0.07, 0.45))]
+
+
 func _reset_wait() -> void:
 	_remaining = _rng.randf_range(settings.interval_seconds.x, settings.interval_seconds.y)
 

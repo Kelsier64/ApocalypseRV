@@ -21,6 +21,7 @@ pa_static = ExtResource("static")
 pa_static_db = -17.0
 broadcast_voice = ExtResource("voice")
 broadcast_line = "all units . maintain assigned route . do not deviate . end of message ."
+count_line = "attention . record corrected . active units . %s . end of message ."
 broadcast_db = -10.0
 leak_period = Vector2(0.8, 3.4)
 dry_leak_chance = 0.28
