@@ -1741,6 +1741,7 @@ func complete_execution(owner: Node3D) -> bool:
 	# Batch all surviving parts before capabilities/death are evaluated. Head
 	# remains last for detached-head camera/ragdoll handoff, exactly once.
 	_crush_body({"captor": owner, "source": "slender_speaker_execution", "hold_in_mouth": false})
+	recovery.play_crush()
 	return true
 
 func crush_in_scrapper(owner: Node3D) -> bool:

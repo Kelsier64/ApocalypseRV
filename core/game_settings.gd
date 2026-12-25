@@ -49,6 +49,7 @@ var _shadow_trim_preview: Variant = null
 var _preset := 0
 var _applying_preset := false
 var _master_mute_sources: Dictionary[int, bool] = {}
+var _self_only_sources: Dictionary[int, bool] = {}
 var _original_directional_size := 4096
 var _original_directional_filter := 2
 var _original_positional_filter := 2
@@ -207,6 +208,16 @@ func set_temporary_master_mute(source: Node, muted: bool) -> void:
 		_master_mute_sources.erase(id)
 	_apply_master_audio()
 
+func set_self_only(source: Node, enabled: bool) -> void:
+	var id := source.get_instance_id()
+	if _self_only_sources.has(id) == enabled: return
+	if enabled:
+		_self_only_sources[id] = true
+	else:
+		_self_only_sources.erase(id)
+	AudioServer.set_bus_mute(AudioServer.get_bus_index(&"World"), not _self_only_sources.is_empty())
+	_apply_bus_volumes()
+
 func _apply_master_audio() -> void:
 	var master := AudioServer.get_bus_index("Master")
 	if master < 0: return
@@ -214,16 +225,20 @@ func _apply_master_audio() -> void:
 	AudioServer.set_bus_mute(master, volume <= 0.0 or not _master_mute_sources.is_empty())
 	AudioServer.set_bus_volume_db(master, linear_to_db(maxf(0.0001, volume)))
 
-func _apply_global(changed: String = "") -> void:
-	if changed.is_empty() or changed == "max_fps": Engine.max_fps = int(values.max_fps)
-	if changed.is_empty() or changed == "master_volume": _apply_master_audio()
+func _apply_bus_volumes(changed: String = "") -> void:
 	for key: String in AUDIO_BUSES:
 		if not changed.is_empty() and changed != key: continue
 		var volume := float(values[key])
 		for bus_name: StringName in AUDIO_BUSES[key]:
 			var bus := AudioServer.get_bus_index(bus_name)
-			AudioServer.set_bus_mute(bus, volume <= 0.0)
+			var suppressed := not _self_only_sources.is_empty() and bus_name != &"Self"
+			AudioServer.set_bus_mute(bus, suppressed or volume <= 0.0)
 			AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(0.0001, volume)))
+
+func _apply_global(changed: String = "") -> void:
+	if changed.is_empty() or changed == "max_fps": Engine.max_fps = int(values.max_fps)
+	if changed.is_empty() or changed == "master_volume": _apply_master_audio()
+	_apply_bus_volumes(changed)
 	if DisplayServer.get_name() != "headless":
 		if _preview.is_empty() and (changed.is_empty() or changed == "window_mode"):
 			var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if int(values.window_mode) == 1 else DisplayServer.WINDOW_MODE_WINDOWED

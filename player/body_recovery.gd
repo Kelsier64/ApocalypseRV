@@ -34,10 +34,15 @@ var status: Label
 var stalled := false
 var wake_pitch := 0.0
 var hidden_hud: Viewport
+var crush := AudioStreamPlayer.new()
 @onready var player: CharacterBody3D = get_parent()
 @onready var game_settings := get_node("/root/GameSettings")
 
 func _ready() -> void:
+	crush.stream = preload("res://assets/audio/slender_speaker/crush.wav")
+	crush.bus = &"Self"
+	add_child(crush)
+	crush.finished.connect(_finish_crush)
 	layer = 55
 	shade = ColorRect.new()
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -76,6 +81,16 @@ func begin(crash := false, sunk := false) -> void:
 	_hide_hud(get_viewport())
 	_set_shade(1.0 if lost_head else 0.0)
 	set_physics_process(true)
+
+func play_crush() -> void:
+	if watched or phase != Phase.DYING or not shade.visible: return
+	game_settings.set_self_only(self, true)
+	game_settings.set_temporary_master_mute(self, false)
+	crush.play()
+
+func _finish_crush() -> void:
+	game_settings.set_temporary_master_mute(self, not watched)
+	game_settings.set_self_only(self, false)
 
 func _find_station() -> void:
 	station = null
@@ -293,6 +308,8 @@ func _hide_hud(view: Viewport) -> void:
 	if view != null: HUDVisibility.set_cinematic(view, true)
 
 func reset() -> void:
+	crush.stop()
+	game_settings.set_self_only(self, false)
 	_release_order()
 	_end_observation()
 	_hide_hud(null)

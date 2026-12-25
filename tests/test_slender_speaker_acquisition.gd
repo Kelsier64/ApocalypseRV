@@ -585,6 +585,7 @@ func run() -> void:
 	if player.is_executing():
 		var capture_elapsed := 0.0
 		var ground_metrics := pose_metrics()
+		check(not player.recovery.crush.playing, "Capture starts without the fracture cue")
 		while capture_elapsed < 4.0 and player.is_executing():
 			var lifting := giant.phase == SlenderSpeaker.Phase.LIFT
 			giant.phase_elapsed += 1.0 / 60.0
@@ -592,6 +593,12 @@ func run() -> void:
 			if lifting: record_pose(ground_metrics)
 			capture_elapsed += 1.0 / 60.0
 		report_pose("GROUND_LIFT_CONTINUITY", ground_metrics)
+		var cue: AudioStreamPlayer = player.recovery.crush
+		check(player.recovery.shade.visible and cue.playing and cue.bus == &"Self",
+			"The fracture starts on the cut to black")
+		check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"World")) and not AudioServer.is_bus_mute(0),
+			"The crush cuts off the world without muting the fracture")
+		check(not player.complete_execution(giant), "The same execution cannot retrigger the cue")
 		check(player.is_player_dead and absf(capture_elapsed - 3.8) < .018,
 			"Capture-to-crush duration includes a two-second HOLD and finishes at 3.8 seconds within one physics frame")
 		check(giant.patrol_music.playing, "Für Elise keeps playing through capture, lift, hold and crush")
