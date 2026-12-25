@@ -1,6 +1,7 @@
-"""Blender background authoring; reads v020 and writes a separate v021 asset.
+"""Blender background authoring of the player's locomotion clips.
 
-Run: blender -b <player_godot_export_v020.blend> --python scripts/build_player_animations.py
+Run: blender -b art_source/player_animations_v021/player_animations_v021.blend --python scripts/build_player_animations.py
+The saved copy keeps the control rig, so it rebuilds itself in place.
 Only pose animation is authored. Meshes, bind/rest matrices and weights stay intact.
 """
 import bpy
@@ -22,9 +23,12 @@ scene.render.fps = FPS
 bpy.context.preferences.filepaths.save_version = 0
 scene.frame_set(1)
 rig.animation_data_clear()
+for action in [a for a in bpy.data.actions if a.name.startswith('PLAYER_') and a.name != 'PLAYER_RIG_VALIDATION']:
+    bpy.data.actions.remove(action)
 rig.animation_data_create()
 deform = [b.name for b in rig.data.bones if b.use_deform]
-constraints = [(c, c.influence) for p in rig.pose.bones for c in p.constraints]
+# The saved copy stores every control disabled, for playing the baked Actions.
+constraints = [(c, 1.0) for p in rig.pose.bones for c in p.constraints]
 meshes = [o for o in bpy.data.collections['PLAYER_GAME'].all_objects if o.type == 'MESH']
 assert len(meshes) == 11 and len(deform) == 41
 rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
@@ -79,6 +83,54 @@ def place_arm(side, target):
     hand.matrix = matrix
     bpy.context.view_layer.update()
 
+# Ground speed in m/s and cycle length in seconds of each gait. The planted sole
+# travels exactly at that speed, so playback at actual speed / speed never skates.
+# front and back are how far the contact point starts ahead of and ends behind the
+# standing foot. Wading lifts the knees clear of ankle-deep water at the slower
+# speed of water_stride_scale. Keep the speeds in step with GAIT_SPEEDS in
+# player/player_locomotion_visual.gd; test_rv_audio measures the result.
+GAITS = {
+    'jog': dict(speed=5.0, seconds=.7, front=.34, back=.46, lift=.17, heel=40, toe=12, dip=-.15, bounce=.045, lean=7, arm=30, elbow=45),
+    'run': dict(speed=8.0, seconds=.6, front=.36, back=.52, lift=.26, heel=46, toe=10, dip=-.17, bounce=.05, lean=12, arm=42, elbow=70),
+    'wade': dict(speed=3.1, seconds=.8, front=.32, back=.40, lift=.24, heel=30, toe=4, dip=-.14, bounce=.03, lean=9, arm=20, elbow=38),
+    'wade_run': dict(speed=4.96, seconds=.65, front=.34, back=.46, lift=.28, heel=40, toe=6, dip=-.16, bounce=.04, lean=13, arm=34, elbow=58),
+}
+ANKLE_HEIGHT, TOE_AHEAD, HEEL_BEHIND = .145, .15, .06
+
+def smooth(x):
+    x = min(1, max(0, x))
+    return x * x * (3 - 2 * x)
+
+def roll_shift(pitch):
+    """How far the ankle moves forward when the boot rolls over its toe or heel."""
+    pivot = TOE_AHEAD if pitch > 0 else -HEEL_BEHIND
+    angle = math.radians(pitch)
+    return pivot - (pivot * math.cos(angle) - ANKLE_HEIGHT * math.sin(angle))
+
+def foot_path(gait, clip, cycle):
+    """Ankle travel along the walk, sole height and heel-up pitch at a point of one foot's cycle."""
+    g = GAITS[gait]
+    sideways, backwards = clip.endswith(('left', 'right')), clip.endswith('back')
+    front, back, landing, leaving = g['front'], g['back'], -g['toe'], g['heel']
+    if backwards: front, back, landing, leaving = g['back'] * .85, g['front'] * .9, g['heel'] * .5, -g['toe']
+    # The legs would cross on a wider side step.
+    if sideways: front, back, landing, leaving = .15, .15, 0, 0
+    heading = -1 if backwards else 1
+    support = (front + back) / (g['speed'] * g['seconds'])
+    if cycle < support:
+        c = cycle / support
+        pitch = landing * (1 - smooth(c / .25)) + leaving * smooth((c - .45) / .55)
+        along = front - (front + back) * c + heading * roll_shift(pitch)
+        return along, 0, pitch, support
+    u = (cycle - support) / (1 - support)
+    pitch = leaving + (landing - leaving) * smooth(u)
+    start = -back + heading * roll_shift(leaving)
+    end = front + heading * roll_shift(landing)
+    # Leave and meet the ground already moving partly with it.
+    drift = -g['speed'] * g['seconds'] * (1 - support) * (.08 if sideways else .2)
+    along = start + (end - start) * smooth(u) + drift * (u * (1 - u) ** 2 - u * u * (1 - u))
+    return along, g['lift'] * math.sin(math.pi * u) ** 1.5, pitch, support
+
 def author(clip, t):
     for p in rig.pose.bones:
         p.rotation_mode = 'QUATERNION'
@@ -91,10 +143,12 @@ def author(clip, t):
         for c in rig.pose.bones['shin_' + side].constraints: c.influence = 1
         for c in rig.pose.bones['foot_' + side].constraints: c.influence = 1
     phase = t * math.tau
-    running = clip.startswith('run')
     jumping = clip.startswith('jump_')
     climbing = clip.startswith('climb_')
     moving = clip != 'idle' and not jumping and not climbing
+    gait = clip.rsplit('_', 1)[0] if moving else ''
+    # Each arm swings back as the leg on its side reaches forward.
+    swing = math.cos(phase - .3)
     sole_targets = {'L': 0.0, 'R': 0.0}
     sideways = clip.endswith('left') or clip.endswith('right')
     direction = Vector((-1 if clip.endswith('right') else 1, 0, 0)) if sideways else Vector((0, 1 if clip.endswith('back') else -1, 0))
@@ -104,7 +158,7 @@ def author(clip, t):
         if clip == 'jump_rise': elbow = 25 + 20 * (t * t * (3 - 2 * t))
         elif clip == 'jump_fall': elbow = 38 - 10 * (t * t * (3 - 2 * t))
         elif clip == 'jump_land': elbow = 8 + 20 * (1 - t)
-        else: elbow = 60 if running else (40 if moving else 8)
+        else: elbow = GAITS[gait]['elbow'] - 12 * swing * sign if moving else 8
         rotate('forearm_' + side, (1, 0, 0), -elbow)
         # Palms inward, thumbs forward, using wrist roll only.
         # Keep the original forearm animation unchanged.
@@ -178,29 +232,22 @@ def author(clip, t):
         move('CTRL_pelvis', (0, 0, -.014 + .002 * math.sin(phase)))
         rotate('spine_02', (1, 0, 0), .7 * math.sin(phase))
     else:
-        amplitude = .36 if running else .30
-        if sideways: amplitude = .13
-        support = 2 * amplitude / ((8 if running else 5) * .5)
-        dip = -.14 if running else -.11
-        bounce = .065 if running else .045
-        move('CTRL_pelvis', (0, -.035 if running else -.02, dip + bounce * (1 - math.cos(4 * math.pi * (t - support / 2)))))
-        rotate('spine_01', (1, 0, 0), 12 if running else 6)
-        rotate('spine_02', (0, 0, 1), 3 * math.sin(phase))
+        g = GAITS[gait]
+        support = foot_path(gait, clip, 0)[3]
+        lean = g['lean'] * (.25 if clip.endswith('back') else .6 if sideways else 1)
+        move('CTRL_pelvis', (0, -.035 if gait.endswith('run') else -.02, g['dip'] + g['bounce'] * (1 - math.cos(4 * math.pi * (t - support / 2)))))
+        # The hips follow the reaching leg while the shoulders turn against it.
+        hips = 0 if sideways else (5 if clip.endswith('back') else -5) * math.cos(phase)
+        rotate('CTRL_pelvis', (0, 0, 1), hips)
+        rotate('spine_01', (1, 0, 0), lean)
+        rotate('spine_02', (0, 0, 1), 4 * swing - hips)
+        rotate('head', (0, 0, 1), -4 * swing)
         for side, sign in [('L', 1), ('R', -1)]:
-            cycle = (t + (0 if side == 'L' else .5)) % 1
-            # Constant stance travel; smoothly return and lift during swing.
-            support = 2 * amplitude / ((8 if running else 5) * .5)
-            if cycle < support:
-                distance = amplitude * (1 - 2 * cycle / support)
-                lift = 0
-            else:
-                u = (cycle - support) / (1 - support)
-                distance = amplitude * (-math.cos(math.pi * u))
-                lift = (.22 if running else .15) * math.sin(math.pi * u) ** 2
-            offset = direction * distance + Vector((0, 0, lift))
+            along, lift, pitch, _ = foot_path(gait, clip, (t + (0 if side == 'L' else .5)) % 1)
             sole_targets[side] = lift
-            move('CTRL_foot_' + side, offset)
-            rotate('upper_arm_' + side, (1, 0, 0), (38 if running else 28) * math.sin(phase) * sign)
+            rotate('CTRL_foot_' + side, (1, 0, 0), pitch)
+            move('CTRL_foot_' + side, direction * along + Vector((0, 0, lift)))
+            rotate('upper_arm_' + side, (1, 0, 0), g['arm'] * swing * sign)
     bpy.context.view_layer.update()
     # The boot blends ankle and shin weights. Ground its evaluated sole,
     # rather than assuming that an ankle controller implies a flat sole.
@@ -213,9 +260,9 @@ def author(clip, t):
 
 # Directional variants retain forward-facing torso for first-person strafing.
 clips = {'idle': 2.4}
-for gait, seconds in [('jog', .5), ('run', .5)]:
+for gait in GAITS:
     for direction in ['forward', 'back', 'left', 'right']:
-        clips[gait + '_' + direction] = seconds
+        clips[gait + '_' + direction] = GAITS[gait]['seconds']
 clips.update({'jump_rise': .2, 'jump_fall': .2, 'jump_land': .2})
 clips.update({'climb_hold': 1.0, 'climb_up': .4, 'climb_left': .5, 'climb_right': .5, 'climb_exit': .3})
 samples = {}
@@ -259,7 +306,7 @@ for track in rig.animation_data.nla_tracks: track.mute = True
 rig.animation_data.action = bpy.data.actions['PLAYER_idle']
 rig.animation_data.action_slot = rig.animation_data.action.slots[0]
 scene.frame_set(0)
-scene['animation_notes'] = 'Baked deform Actions; original controls retained; constraints disabled while playing baked Actions. Original v020 remains unmodified.'
+scene['animation_notes'] = 'Baked deform Actions; original controls retained; constraints disabled while playing baked Actions.'
 bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE / 'player_animations_v021.blend'))
-(OUT / 'clips.json').write_text(json.dumps({'fps': FPS, 'clips': {n: (len(samples[n])-1)/FPS for n in clips}, 'non_looping_clips': [n for n in clips if n.startswith('jump_') or n == 'climb_exit'], 'deform_bones': deform, 'source': 'player_godot_export_v020.blend'}, indent=2))
+(OUT / 'clips.json').write_text(json.dumps({'fps': FPS, 'clips': {n: (len(samples[n])-1)/FPS for n in clips}, 'non_looping_clips': [n for n in clips if n.startswith('jump_') or n == 'climb_exit'], 'deform_bones': deform, 'source': 'player_animations_v021.blend'}, indent=2))
 print('PLAYER_ANIMATIONS_COMPLETE', flush=True)

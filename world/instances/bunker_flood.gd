@@ -140,15 +140,15 @@ func _tread(actor: Node3D, feet: Vector3) -> void:
 		_ripple(at, 0.32)
 
 
-## The boot landing pushes a wider hole and a stronger wave than the drag.
-func footfall(world_point: Vector3, boot_offset: Vector3, velocity: Vector3) -> void:
-	var local := to_local(world_point + boot_offset)
+## The boot landing pushes a wider hole and a stronger wave than the drag. boot is
+## where it lands and outward points to its side of the body, both in world space.
+func footfall(boot: Vector3, outward: Vector3, velocity: Vector3) -> void:
+	var local := to_local(boot)
 	var motion := global_basis.inverse() * velocity
 	var push := Vector2(motion.x, motion.z)
-	# The sole lands ahead of the hips. Keep the heel inside the shin trail.
-	var at := Vector2(local.x, local.z) + push.limit_length(3.5) * 0.1
+	var at := Vector2(local.x, local.z)
 	# Test the outer edge before the boot widens the gap between the shins.
-	var offset := global_basis.inverse() * boot_offset
+	var offset := global_basis.inverse() * outward
 	var out := Vector2(offset.x, offset.z).normalized()
 	var edge := at + out * TREAD_RADIUS * 0.45
 	_trap_air(edge, 0.021)

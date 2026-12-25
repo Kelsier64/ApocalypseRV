@@ -230,8 +230,15 @@ func _flooding() -> void:
 	player._process_normal_movement(1.0 / Engine.physics_ticks_per_second)
 	Input.action_release("move_right")
 	_check(is_equal_approx(player.velocity.slide(Vector3.UP).length(), player.SPEED * deep.SETTINGS.water_stride_scale), "Flooded floors slow walking")
+	var locomotion := player.get_node("Visuals/Locomotion")
+	_check(is_equal_approx(locomotion.GAIT_SPEEDS.wade, player.SPEED * deep.SETTINGS.water_stride_scale)
+		and is_equal_approx(locomotion.GAIT_SPEEDS.wade_run, player.SPRINT_SPEED * deep.SETTINGS.water_stride_scale), "The wading clips are authored at the speeds water allows")
+	locomotion._update_gait(1.0 / Engine.physics_ticks_per_second)
+	_check(locomotion.current_clip == "wade_right", "Flooded floors use the wading stride")
 	var moving_step := deep._next_ripple
-	steps.step()
+	steps.step(0.0, 1)
+	var landed := deep.to_local(locomotion.foot_position(1))
+	_check(Vector2(deep._ripples[moving_step].x, deep._ripples[moving_step].y).distance_to(Vector2(landed.x, landed.z)) < 0.01, "The wave starts under the boot that landed")
 	var pushes: PackedVector2Array = deep._water.get_shader_parameter("pushes")
 	var local_velocity := deep.global_basis.inverse() * player.velocity
 	_check(pushes[moving_step].is_equal_approx(Vector2(local_velocity.x, local_velocity.z)), "A moving boot pushes water in the direction of travel")

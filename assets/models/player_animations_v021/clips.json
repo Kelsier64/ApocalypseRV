@@ -2,14 +2,22 @@
   "fps": 60,
   "clips": {
     "idle": 2.4,
-    "jog_forward": 0.5,
-    "jog_back": 0.5,
-    "jog_left": 0.5,
-    "jog_right": 0.5,
-    "run_forward": 0.5,
-    "run_back": 0.5,
-    "run_left": 0.5,
-    "run_right": 0.5,
+    "jog_forward": 0.7,
+    "jog_back": 0.7,
+    "jog_left": 0.7,
+    "jog_right": 0.7,
+    "run_forward": 0.6,
+    "run_back": 0.6,
+    "run_left": 0.6,
+    "run_right": 0.6,
+    "wade_forward": 0.8,
+    "wade_back": 0.8,
+    "wade_left": 0.8,
+    "wade_right": 0.8,
+    "wade_run_forward": 0.65,
+    "wade_run_back": 0.65,
+    "wade_run_left": 0.65,
+    "wade_run_right": 0.65,
     "jump_rise": 0.2,
     "jump_fall": 0.2,
     "jump_land": 0.2,
@@ -68,5 +76,5 @@
     "shin_R",
     "foot_R"
   ],
-  "source": "player_godot_export_v020.blend"
+  "source": "player_animations_v021.blend"
 }
