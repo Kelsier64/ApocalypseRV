@@ -142,6 +142,7 @@ func _physics_process(delta: float) -> void:
 		_gaze_time = 0.0
 		return
 	if _touches_player():
+		_player.blame("unknown") # The network has no word for it.
 		_player.kill()
 		_retire()
 		return
@@ -211,10 +212,12 @@ func _chase(camera: Camera3D, delta: float) -> void:
 	_visual.advance_stride((global_position - before).slide(Vector3.UP).length(), delta)
 	for index in get_slide_collision_count():
 		if get_slide_collision(index).get_collider() == _player:
+			_player.blame("unknown") # The network has no word for it.
 			_player.kill()
 			_retire()
 			return
 	if _touches_player():
+		_player.blame("unknown") # The network has no word for it.
 		_player.kill()
 		_retire()
 

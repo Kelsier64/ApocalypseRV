@@ -1,0 +1,63 @@
+class_name RunEnding
+extends CanvasLayer
+## A lost run: picture and sound are cut, the unit goes into the history, and the title screen takes
+## over as the failure screen with the real cause. The lost world is freed before that screen shows.
+
+const TITLE := "res://title/title_screen.tscn"
+const SILENCE := 2.2
+
+static var fresh := false ## The title still has to show this loss.
+static var world_scene := "" ## The scene the lost run was played in, so a playground hands over to itself.
+var cause := ""
+var day := 1
+var age := 0.0
+var _leaving := false
+
+
+## The running one, if this run has already been lost.
+static func begin(player: Node, why: String) -> RunEnding:
+	var root := player.get_tree().root
+	var running := root.get_node_or_null("RunEnding") as RunEnding
+	if running != null: return running
+	var ending := RunEnding.new()
+	ending.name = "RunEnding"
+	ending.cause = why
+	var network := DispatchNetwork.find(player)
+	if network != null: ending.day = network.day()
+	root.add_child(ending)
+	return ending
+
+
+func _ready() -> void:
+	layer = 110
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var shade := ColorRect.new()
+	shade.color = Color.BLACK
+	add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	UnitHistory.lose(cause, day)
+	fresh = true
+	var scene := get_tree().current_scene
+	world_scene = scene.scene_file_path if scene != null else ""
+	# Pausing cuts every sound of the world with the picture.
+	get_tree().paused = true
+
+
+func _process(delta: float) -> void:
+	if _leaving: return
+	age += delta
+	if age >= SILENCE: _hand_over()
+
+
+func _input(_event: InputEvent) -> void:
+	get_viewport().set_input_as_handled()
+
+
+func _hand_over() -> void:
+	_leaving = true
+	var tree := get_tree()
+	var old := tree.current_scene
+	tree.paused = false
+	tree.change_scene_to_file(TITLE)
+	while tree.current_scene == null or tree.current_scene == old: await tree.process_frame
+	queue_free()

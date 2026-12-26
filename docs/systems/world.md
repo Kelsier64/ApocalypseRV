@@ -10,7 +10,7 @@ Code in [world/](../../world/), [world/terrain/](../../world/terrain/) and [worl
 
 | Scene | Purpose | Difference from the production world |
 |---|---|---|
-| [main_world.tscn](../../world/main_world.tscn) | Production entry | Two-room tutorial opening, full outdoor and instance loop, F6/F9 checkpoints |
+| [main_world.tscn](../../world/main_world.tscn) | Production world, started by the [title screen](title.md) | Two-room tutorial opening, full outdoor and instance loop, F6/F9 checkpoints |
 | [demo_world.tscn](../../world/demo_world.tscn) | Quick Demo | Fixed seed, single garage start, fixed light fog and no weather change, infinite materials and fuel. After driving away, arrange one encounter with Slender Speaker on the road ahead. Starting inventory has compass and flashlight |
 | [cheat_test_world.tscn](../../world/cheat_test_world.tscn) | Cheating Test | Single garage start, infinite fuel, electricity and materials |
 | [test_world.tscn](../../world/test_world.tscn) | Standalone test world | Uses `world_base.gd` directly and places starter items on the ground. It has no `StartRun` departure flow |

@@ -84,7 +84,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 - A powered recycler can kill a living player or monster that enters the center of its hopper. The player's limbs can be severed as the ragdoll feeds through, and the remaining torso enters the recycling queue. Material yields come from the remains.
 - It will not trigger if only touching the hopper edge, the disassembly machine is out of power, stopped, or already full.
 - Differences among various monsters: Raker follows the normal death process. Barrel Man still explodes. Slender Speaker is unaffected.
-- After a player is crushed, their backpack is retained and they revive according to the normal process, with the revival location avoiding powered hoppers.
+- After a player is crushed, the normal [death process](player.md#death-and-respawn) follows. Where a player still revives near the remains, the location avoids powered hoppers.
 
 ### Workbench
 

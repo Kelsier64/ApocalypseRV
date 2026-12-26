@@ -1,6 +1,6 @@
 # ApocalypseRV
 
-Single-player first-person survival prototype in Godot 4.7.2: drive an RV, scavenge buildings, craft, and survive monsters that wreck the vehicle. **Procedural generation is the core of the game**: world, roads, POIs, interiors, loot and encounters come from seeds and rules, so prefer generative modules over hand-placed one-off scenes (see [GDD](GDD.md#section-1)). Main scene: `world/main_world.tscn`. This file is the entry point for Claude Code project instructions.
+Single-player first-person survival prototype in Godot 4.7.2: drive an RV, scavenge buildings, craft, and survive monsters that wreck the vehicle. **Procedural generation is the core of the game**: world, roads, POIs, interiors, loot and encounters come from seeds and rules, so prefer generative modules over hand-placed one-off scenes (see [GDD](GDD.md#section-1)). Main scene: `title/title_screen.tscn`, which starts `world/main_world.tscn`. This file is the entry point for Claude Code project instructions.
 
 ## Start Here
 
@@ -17,6 +17,7 @@ Docs lag behind code. [docs/README.md](docs/README.md) is the index: `GDD.md` ho
 | Path | Holds |
 |---|---|
 | `player/`, `enemies/`, `props/` | Actors, interaction, AI, items |
+| `title/` | Main menu, failure screen, start of a run |
 | `rv/`, `equipment/` | Vehicle physics, save checkpoint, mounted devices |
 | `world/` | Terrain streaming, chunks, POIs, buildings, interiors |
 | `core/` | Shared rules and contracts: items, saves, climbing math, placement, settings |

@@ -21,6 +21,9 @@ var poi_spawner := POISpawner.new()
 var layout := ChunkLayout.new()
 var visibility := preload("res://world/world_atmosphere_profile.tres").landscape_end
 var _building := {}
+## Builds the opening window a slice per frame, as streaming does, so the title can keep drawing.
+var gradual_opening := false
+var _opening_keys: Array[Vector2i] = []
 var building: bool:
 	get: return not _building.is_empty()
 var _previous_anchor := Vector3.INF
@@ -88,7 +91,9 @@ func _ready() -> void:
 	print("WORLD v%d seed=%d" % [profile.generation_version, world_seed])
 	SlenderSpeakerSpawns.prepare_visual(self)
 	var initial := layout.window(Vector2i.ZERO, profile) if restore_keys.is_empty() else restore_keys
-	for key in initial: _spawn_chunk(key)
+	if gradual_opening: _opening_keys = initial.duplicate()
+	else:
+		for key in initial: _spawn_chunk(key)
 	if get_parent() != null and not get_parent().has_node("OutdoorPresentation"):
 		var presentation := OutdoorPresentation.new()
 		presentation.name = "OutdoorPresentation"
@@ -158,6 +163,12 @@ func _process(delta: float) -> void:
 	if _cleanup_timer <= 0.0:
 		_cleanup_timer = 0.5
 		_despawn_entities_behind(anchor)
+
+## How much of the opening window stands, 0 to 1.
+func opening_progress() -> float:
+	if _opening_keys.is_empty(): return 1.0
+	var built := active_chunks.filter(func(entry: Dictionary) -> bool: return entry.key in _opening_keys and entry.node.navigation_ready).size()
+	return float(built) / _opening_keys.size()
 
 func completed_scenery_clearance(eye: Vector3) -> float:
 	if profile == null or profile.chunk_length <= 0.0 or not eye.is_finite(): return 0.0

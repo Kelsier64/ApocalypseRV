@@ -501,6 +501,7 @@ func _aim_hold(share: float) -> void:
 func _kill() -> void:
 	_fed = true
 	_taking = true
+	_player.blame("unknown") # The network has no word for it.
 	_player.kill(true)
 	_player.recovery.remark = "Record corrected. Units on duty: %d." % (headcount() + 1)
 	_enter(Phase.FUSING)

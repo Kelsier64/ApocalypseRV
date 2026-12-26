@@ -1144,6 +1144,7 @@ func _execute_attack_on_target(target_data: Dictionary) -> void:
 		return
 	if not boarding.can_attack(self, target_node): return
 
+	if target_node.has_method("blame"): target_node.blame(monster_name.to_lower())
 	target_node.take_damage(contact_damage)
 	var target_type := str(target_data.get("target_type", "target"))
 	var attack_source := _resolve_attack_source_label(target_data)

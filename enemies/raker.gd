@@ -317,6 +317,7 @@ func _tick_strike(delta: float) -> void:
 		strike_resolved = true
 		var victim: Variant = strike_target.get("node")
 		if is_instance_valid(victim) and _strike_still_valid(victim):
+			if victim.has_method("blame"): victim.blame(monster_name.to_lower())
 			victim.take_damage(contact_damage)
 			attack_landed.emit(victim, _resolve_attack_source_label(strike_target))
 	if strike_elapsed >= strike_duration:

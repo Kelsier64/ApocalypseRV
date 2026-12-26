@@ -59,6 +59,7 @@ func _physics_process(delta: float) -> void:
 	var axis := global_basis.inverse() * collider.global_basis.y * (capsule.height / 2 - capsule.radius)
 	var hit: bool = player.standing_water() == self if kind == Kind.WATER else exposure.grow(capsule.radius).intersects_segment(center - axis, center + axis) != null
 	if hit:
+		player.blame("steam" if kind == Kind.STEAM else "electric shock")
 		player.take_damage(SETTINGS.burn_damage if kind == Kind.STEAM else SETTINGS.shock_damage)
 		cooldown = SETTINGS.damage_interval
 

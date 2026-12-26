@@ -54,7 +54,7 @@ func _poll_ready() -> void:
 	ready_for_play.emit()
 
 func _terrain_ready(generator: Node) -> bool:
-	if generator.building or generator.active_chunks.is_empty(): return false
+	if generator.building or generator.active_chunks.is_empty() or generator.opening_progress() < 1.0: return false
 	for chunk in generator.active_chunks:
 		if not is_instance_valid(chunk.node) or not chunk.node.navigation_ready: return false
 	return true

@@ -39,6 +39,7 @@ class Survivor extends CharacterBody3D:
 	func execution_contact_position() -> Vector3:
 		return to_global(Vector3.UP * 1.55)
 
+	func blame(_source: String) -> void: pass
 	func kill() -> void:
 		lethal_contacts += 1
 		is_player_dead = true
