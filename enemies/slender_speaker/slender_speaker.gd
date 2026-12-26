@@ -162,6 +162,8 @@ var _leave_point := Vector3.INF
 var _leave_detours := 0
 var _leave_blocked := false
 const LEAVE_STEP := 30.0
+const OPEN_TURN_ROOM := 6.0 # Metres to the next corner that leave room to walk an arc.
+const OPEN_TURN_PACE := .8 # Share of its turning speed it keeps while the corner is beside it.
 const WATCH_TURN_DEGREES := Vector2(5.0, 40.0) # Stops and starts turning the body after the head.
 const REPOSITION_ARC := 1.75 # About 100 degrees around a ground target.
 const REPOSITION_MIN_RADIUS := 6.0
@@ -331,6 +333,8 @@ func _physics_process(delta: float) -> void:
 				if _navigation_status == "blocked" or _liveness_idle_seconds >= settings.liveness_stall_seconds:
 					_skip_patrol_point(_navigation_status == "blocked")
 		Phase.CONFIRM:
+			# It walks on while the head turns to what it saw.
+			desired = -global_basis.z * velocity.slide(Vector3.UP).length()
 			if not _visible_target: _set_phase(Phase.SEARCH if _encounter_decision.get("intent") == "search" else Phase.PATROL)
 			elif phase_elapsed >= settings.confirm_time:
 				_set_phase(Phase.CHASE)
@@ -351,7 +355,7 @@ func _physics_process(delta: float) -> void:
 		Phase.WATCH: _face_watched(delta)
 		Phase.LEAVE: desired = _walk_out(delta)
 	_body_turn_rate = angle_difference(starting_yaw, rotation.y) / maxf(delta, .000001)
-	if phase in [Phase.PATROL, Phase.CHASE, Phase.SEARCH, Phase.WATCH, Phase.LEAVE]:
+	if phase in [Phase.PATROL, Phase.CONFIRM, Phase.CHASE, Phase.SEARCH, Phase.WATCH, Phase.LEAVE]:
 		var speed := velocity.slide(Vector3.UP).length()
 		_animate_locomotion(delta, speed)
 	_move_swept(desired, delta)
@@ -1438,6 +1442,12 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 	var desired_angle := atan2(-facing_direction.x, -facing_direction.z)
 	var turning := settings.fast_turn_degrees if velocity.slide(Vector3.UP).length() > 7.0 else settings.near_turn_degrees
 	var previous_angle := rotation.y
+	var open_ground := facing_point == Vector3.INF and _parked_move_goal == Vector3.INF and _navigation_recovery_point == Vector3.INF and not is_instance_valid(target_vehicle) and _parked_approach_memory.is_empty()
+	if open_ground:
+		# On open ground fifteen metres of body swing into a turn and out of it.
+		var turn := rad_to_deg(angle_difference(rotation.y, desired_angle))
+		var gained := maxf(0.0, rad_to_deg(_body_turn_rate) * signf(turn)) + settings.turn_acceleration_degrees * delta
+		turning = minf(turning, minf(gained, sqrt(2.0 * settings.turn_acceleration_degrees * absf(turn))))
 	rotation.y = rotate_toward(rotation.y, desired_angle, deg_to_rad(turning) * delta)
 	# Turning demand reduces the target speed even after the body has aligned
 	# with a curved path. Tiny steering corrections retain straight-line pace.
@@ -1445,6 +1455,9 @@ func _navigate(point: Vector3, speed: float, delta: float, arrival_distance := 1
 	var turn_weight := smoothstep(5.0, settings.fast_turn_degrees, yaw_rate)
 	var corner_speed := minf(speed, settings.chase_speed) * lerpf(1.0, settings.turn_speed_ratio, turn_weight)
 	var alignment := maxf(0.0, (-global_basis.z).dot(direction))
+	if open_ground and velocity.slide(Vector3.UP).length() > 1.0 and (next - global_position).slide(Vector3.UP).length() > OPEN_TURN_ROOM:
+		# With room ahead it walks through a turn. Stopping for it broke its stride.
+		alignment = maxf(alignment, OPEN_TURN_PACE * smoothstep(-.9, -.1, (-global_basis.z).dot(direction)))
 	if phase == Phase.CHASE and not _parked_approach_memory.is_empty():
 		# Walk a slow forward arc through corners. The former .8 alignment
 		# gate stopped a quarter turn for over half a second. Retain the strict

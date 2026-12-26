@@ -19,6 +19,8 @@ class_name SlenderSpeakerSettings
 @export_range(0.0, 1.0) var tree_speed_retained := 0.3
 @export var fast_turn_degrees := 45.0
 @export var near_turn_degrees := 90.0
+## How fast a turn on open ground gathers and loses speed, per second.
+@export var turn_acceleration_degrees := 180.0
 @export var head_yaw_degrees := 75.0
 @export var head_pitch_degrees := 20.0
 @export var head_turn_degrees := 120.0

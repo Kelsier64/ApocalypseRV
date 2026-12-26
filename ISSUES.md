@@ -134,3 +134,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** Failed once in a full `uv run scripts/test.py --keep-going` on the `claude/san-rules` branch. The next run of the test alone passed, with no change to the Overprint.
 - **Tried.** One rerun.
 - **Unknown.** Whether it depends on machine load or on that branch.
+
+## Demo Capture Missed the Battery Socket Hint Once
+
+- **Symptom.** `--capture` of the ten-minute demo printed `DISPATCH_DEMO FAIL: it shows: Open: station K7 has no power. Battery socket, dispatch room.` Every other check in the run passed.
+- **Reproduction.** Not reproduced. It happened on top of d96bb7aa in `tests/playgrounds/dispatch_demo_playground.tscn` with `--scenario=At the fallen trees --capture --fixed-fps 60`, while a second capture of `Station supplied` ran from the same folder.
+- **Tried.** The same command run alone passed every check.
+- **Unknown.** Whether the second process caused it, for example through the shared user folder, or the check's timing is loose.

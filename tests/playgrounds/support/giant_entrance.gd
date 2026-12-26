@@ -1,37 +1,30 @@
 extends Node
-## Stages how a Slender Speaker finds the player: in fog too thick to see it, its melody and then its steps
-## come closer. It passes across their way as a huge faint shape, as if it only happened by, notices them in
-## mid-stride and hunts them from then on, wherever they go.
+## Brings a Slender Speaker out of fog too thick to see it: its melody and then its steps come closer, and a huge
+## faint shape walks out, searching. It walks, looks and finds the player by its own rules: all this does is keep
+## its patrol centred on the player while the fog hides it, and let the fog shorten its sight as it does theirs.
+## Once it has found something it hunts the player to the end, because the demo ends in its hands.
 ## The fog hides it until close by, because from afar fifteen metres of giant look like a toy.
-## Child of the giant it leads.
+## Child of the giant it brings.
 const FAR := 110.0 ## Metres off where it starts, so its melody has time to come closer.
 const OUT_OF_SIGHT := 1.03 ## Of the fog's reach: the nearest it may start in thinner fog.
 const START_TURNS: Array[float] = [20.0, 14.0, 26.0, 8.0, 32.0, 40.0, 55.0, 75.0, 100.0, 130.0, 160.0] ## Degrees beside the player's way.
-const PASS_TURNS: Array[float] = [65.0, 55.0, 45.0, 38.0, 30.0, 22.0, 12.0, 0.0] ## Degrees it crosses in front of the player on its walk.
-const PASS_FROM := 45.0 ## Metres off where it turns across. Any earlier and the fog hides the pass from a player who walks on.
-const HALTS: Array[float] = [20.0, 18.0, 23.0] ## Metres from the player where the walk would end.
-const NOTICE := 22.0 ## It notices a player this near who has it in view.
-const NEAR := 18.0 ## And one this near who does not.
-const WALK_LIMIT := 40.0
-const REPLAN := 15.0 ## Metres the player moves before it picks a new place to walk to.
+const SIGHT := 0.75 ## Of the fog's reach: how far it sees. The player sees something this big from farther.
+const PASS := 55.0 ## Degrees beside the player where its first patrol point should lie, so it walks past and not into them.
 const LOST := 160.0 ## A player this far off has driven away. It hunts them from where it is.
 
 enum Stage { WALK, HUNT }
 var stage := Stage.WALK
 var giant: SlenderSpeaker
 var player: CharacterBody3D
-## True while the player is indoors. The walk goes on when they come out. A hunt never ends.
+## True while the player is indoors. It then searches where it is. A hunt never ends.
 var suspended := false:
 	set(value):
 		if suspended == value or stage == Stage.HUNT: return
 		suspended = value
-		giant.settings.patrol_speed = 0.0 if suspended else _game_settings.patrol_speed
+		giant.home_position = giant.global_position
 var _game_settings: SlenderSpeakerSettings
 var _elapsed := 0.0
-var _side := 1.0
-var _goal := Vector3.ZERO
-var _planned_from := Vector3.INF
-var _passing := false
+var _fog := 0.0
 
 
 ## Puts a giant far past the fog beside the player's way. Null while the ground there has not streamed in.
@@ -48,11 +41,12 @@ static func bring(container: Node3D, map: RID, survivor: CharacterBody3D, way: V
 			var entrance := new()
 			entrance.name = "Entrance"
 			entrance.player = survivor
-			entrance._side = -side
+			entrance._fog = fog
 			entrance.giant = load(SlenderSpeakerSpawns.SCENE).instantiate()
 			entrance.giant.transform = container.global_transform.affine_inverse() * Transform3D(Basis.looking_at((from - place).slide(Vector3.UP).normalized()), place + Vector3.UP * 0.1)
 			entrance.giant.set_giant_navigation_map(map)
-			entrance._blind()
+			entrance._shorten_sight()
+			entrance.giant._patrol_index = _first_point(entrance.giant, survivor, map, place, -side)
 			entrance.giant.add_child(entrance)
 			container.add_child(entrance.giant)
 			return entrance
@@ -80,55 +74,40 @@ func _init() -> void:
 
 
 ## Its own sight carries through fog and would find the player long before they can see it.
-func _blind() -> void:
+func _shorten_sight() -> void:
 	_game_settings = giant.settings
 	giant.settings = _game_settings.duplicate()
-	giant.settings.sight_range = 0.0
+	giant.settings.sight_range = _fog * SIGHT
 
 
-## Knowing the player ends the walk by itself: the head snaps round, the body follows and the chase is on.
-func _notice() -> void:
+## The point of its patrol around the player to begin at: across their view, on the side it did not come from.
+static func _first_point(walker: SlenderSpeaker, survivor: Node3D, map: RID, place: Vector3, side: float) -> int:
+	var out := (place - survivor.global_position).slide(Vector3.UP)
+	var best := 0
+	var least := INF
+	walker.home_position = survivor.global_position
+	for index in 24:
+		walker._patrol_index = index
+		var point := walker._patrol_point()
+		var off := absf(rad_to_deg(out.signed_angle_to(point - survivor.global_position, Vector3.UP)) * side - PASS)
+		if off < least and _ground(survivor, map, point).is_finite():
+			least = off
+			best = index
+	return best
+
+
+func _physics_process(delta: float) -> void:
+	if stage == Stage.HUNT: return
+	_elapsed += delta
+	if giant.phase != SlenderSpeaker.Phase.PATROL or gap() > LOST: _hunt()
+	elif not suspended and gap() > _fog: giant.home_position = player.global_position
+
+
+func _hunt() -> void:
 	stage = Stage.HUNT
 	giant.settings = _game_settings
 	giant.quarry = player
 	print("GIANT_ENTRANCE notices %.0fm away after %.0fs, %s" % [gap(), _elapsed, "in view" if shows() else "out of view"])
-
-
-func _physics_process(delta: float) -> void:
-	if stage == Stage.HUNT or suspended: return
-	_elapsed += delta
-	if not _planned_from.is_finite() or player.global_position.distance_to(_planned_from) > REPLAN or (not _passing and gap() <= PASS_FROM): _plan()
-	_lead(_goal)
-	var left := (_goal - giant.global_position).slide(Vector3.UP).length()
-	if left < 3.0 and gap() > HALTS.max() + 3.0: # The player stopped or turned off and is not where it headed.
-		_plan()
-		left = INF
-	if gap() <= NEAR or (gap() <= NOTICE and shows()) or left < 3.0 or _elapsed >= WALK_LIMIT or gap() > LOST: _notice()
-
-
-## A patrol walks to points around its home, so the home moves until the next point is the wanted one.
-func _lead(point: Vector3) -> void:
-	giant.home_position += (point - giant._patrol_point()).slide(Vector3.UP)
-
-
-## Straight for the player while far off. Then a place on the other side of their view, less far across the later it is chosen.
-## Both are measured from where a player on the move will be by then, or it would drift out of their view.
-func _plan() -> void:
-	_planned_from = player.global_position
-	var pace := player.velocity.slide(Vector3.UP)
-	var ahead := player.global_position + pace * maxf(gap() - HALTS[0], 0.0) / (_game_settings.patrol_speed + pace.length())
-	var out := (giant.global_position - ahead).slide(Vector3.UP).normalized()
-	if gap() <= PASS_FROM: _passing = true
-	var share := 0.0 if not _passing else clampf((gap() - HALTS[0]) / (PASS_FROM - HALTS[0]), 0.0, 1.0)
-	_goal = giant.global_position.lerp(player.global_position, 0.6)
-	for turn in PASS_TURNS:
-		for halt in HALTS:
-			var place := _ground(player, giant.giant_navigation_map, ahead + out.rotated(Vector3.UP, deg_to_rad(turn * share * _side)) * halt)
-			if not place.is_finite() or not _clear(place + Vector3.UP * SlenderSpeakerSpawns.HEIGHT * 0.9): continue
-			var route := NavigationServer3D.map_get_path(giant.giant_navigation_map, giant.global_position, place, true)
-			if route.is_empty() or route[-1].distance_to(place) > 3.0: continue
-			_goal = place
-			return
 
 
 func gap() -> float:

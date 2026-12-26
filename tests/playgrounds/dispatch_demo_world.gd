@@ -1113,7 +1113,7 @@ func _walk() -> void:
 				player.rotation.y = atan2(-to.x, -to.z)
 		get_tree().physics_frame.connect(watching)
 		await _shoot("07a_fog")
-		for at: float in [32.0, 27.0]:
+		for at: float in [32.0, 29.0]:
 			await _expect(func() -> bool: return entrance.gap() < at, "the giant walks to %.0f m" % at, 40.0)
 			print("DISPATCH_DEMO %s: it passes unaware, in view" % ("ok" if entrance.stage == GiantEntrance.Stage.WALK and entrance.shows() else "FAIL"))
 			await _shoot("07a_giant_passes_%.0f" % at)

@@ -15,6 +15,9 @@ const COVER_GAP := 2.0
 ## Corners sharper than this are worth slowing down for.
 const CORNER_ANGLE := deg_to_rad(20.0)
 const CORNER_SPEED := 3.0
+## Navigation puts points on every tile seam it crosses. Those this near a
+## straight line are not corners: turning for one swings the body off the line.
+const STRAIGHT := 0.3
 
 var path := PackedVector3Array()
 ## How closely corners are rounded. Smaller after the body caught on something.
@@ -44,9 +47,24 @@ static func covers(map: RID, point: Vector3) -> bool:
 func plan(map: RID, from: Vector3, to: Vector3) -> void:
 	goal = to
 	var start := surface(map, from)
-	path = NavigationServer3D.map_get_path(map, start, surface(map, to), true)
+	path = straighten(NavigationServer3D.map_get_path(map, start, surface(map, to), true))
 	index = 0
 	if path.size() > 1 and _gap(start, from) <= OFF_NAVIGATION: index = 1
+
+## Leaves out every point the straight line between its neighbours nearly touches.
+static func straighten(points: PackedVector3Array) -> PackedVector3Array:
+	if points.size() < 3: return points
+	var kept := PackedVector3Array([points[0]])
+	var last := 0
+	for end in range(2, points.size()):
+		for between in range(last + 1, end):
+			var nearest := Geometry2D.get_closest_point_to_segment(_flat(points[between]), _flat(points[last]), _flat(points[end]))
+			if nearest.distance_to(_flat(points[between])) <= STRAIGHT: continue
+			last = end - 1
+			kept.append(points[last])
+			break
+	kept.append(points[-1])
+	return kept
 
 ## Moves past reached corners and returns the point to walk toward.
 func advance(position: Vector3) -> Vector3:

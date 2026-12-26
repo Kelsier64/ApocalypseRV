@@ -516,6 +516,31 @@ func check_patrol_scan() -> void:
 		check(giant.target_player == player and giant.phase == SlenderSpeaker.Phase.CONFIRM, "The turning head finds a survivor beside the giant")
 	clear_sight_memory()
 
+func check_notice_in_stride() -> void:
+	# Finding someone on a walk must not freeze the legs or stop the body.
+	var settings := giant.settings
+	giant.rotation = Vector3.ZERO
+	reset_player(giant.global_position + Vector3.FORWARD * 60.0)
+	await frames()
+	settle_pose()
+	clear_sight_memory()
+	giant.velocity = Vector3.FORWARD * settings.patrol_speed
+	for i in 30:
+		giant._physics_process(1.0 / 60.0)
+		if giant.phase == SlenderSpeaker.Phase.CONFIRM: break
+	check(giant.phase == SlenderSpeaker.Phase.CONFIRM, "A walking giant finds the survivor ahead of it")
+	var stride := giant._gait_phase
+	var slowest := INF
+	while giant.phase == SlenderSpeaker.Phase.CONFIRM:
+		giant._physics_process(1.0 / 60.0)
+		slowest = minf(slowest, giant.velocity.slide(Vector3.UP).length())
+	check(giant.phase == SlenderSpeaker.Phase.CHASE and not is_equal_approx(giant._gait_phase, stride) and slowest > settings.patrol_speed * .5,
+		"It keeps walking while it makes sure (%.1f m/s at the slowest)" % slowest)
+	giant.velocity = Vector3.ZERO
+	clear_sight_memory()
+	var seams := SlenderSpeaker.Route.straighten(PackedVector3Array([Vector3.ZERO, Vector3(2, 1, .1), Vector3(5, 0, -.1), Vector3(20, 0, 0), Vector3(20, 0, 10)]))
+	check(seams == PackedVector3Array([Vector3.ZERO, Vector3(20, 0, 0), Vector3(20, 0, 10)]), "A route keeps its corners and drops the points along its straight legs")
+
 func check_warning_fade() -> void:
 	var music := giant.patrol_music
 	check(is_zero_approx(music.volume_linear), "A newly spawned loudspeaker starts silent")
@@ -655,6 +680,7 @@ func run() -> void:
 	giant.grab.cancel(giant, "fixture_reset")
 
 	await check_patrol_scan()
+	await check_notice_in_stride()
 
 	vehicle = VEHICLE.instantiate()
 	world.add_child(vehicle)
