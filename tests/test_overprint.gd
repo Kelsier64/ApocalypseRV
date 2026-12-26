@@ -63,12 +63,36 @@ func _check_bed_and_hearing() -> void:
 	_check(actor.phase == Phase.ASLEEP and actor.global_position.distance_to(start) < 0.05, "It stays asleep in a silent bunker")
 	var rules := bunker.noise.rules
 	var reach := rules.walking_loudness * actor.sized(actor.settings.sleeping_hearing, actor.settings.size_hearing)
-	bunker.noise.emit_faint(start + Vector3(reach * 1.2, 0, 0), rules.walking_loudness)
+	var map := bunker.navigation.get_navigation_map()
+	var route := NavigationServer3D.map_get_path(map, start, _far_room(start), true)
+	bunker.noise.emit_faint(actor._ahead(route, reach * 1.2), rules.walking_loudness)
 	_check(actor.phase == Phase.ASLEEP, "Footsteps out of earshot do not wake it")
-	bunker.noise.emit_faint(start + Vector3(reach * 0.8, 0, 0), rules.walking_loudness)
+	bunker.noise.emit_faint(actor._ahead(route, reach * 0.8), rules.walking_loudness)
 	_check(actor.phase == Phase.ROUSED, "Footsteps close to its bed wake it")
+	# The room whose way round is longest against the straight line through the walls.
+	_press("Asleep on the deepest floor")
+	actor = hunt.actor
+	await _ticks(3)
+	var behind := Vector3.INF
+	var straight := 0.0
+	var round := 0.0
+	for index in bunker.rooms.size():
+		var anchor := bunker.navigation_anchor(index)
+		if bunker.flood_in(index) != null or bunker.floor_at(anchor) != bunker.floor_at(start): continue
+		var gap := (anchor - start).slide(Vector3.UP).length()
+		var way := actor._length(NavigationServer3D.map_get_path(map, start, anchor, true))
+		if gap < 3.0 or way / gap <= round / maxf(straight, 0.1) and behind.is_finite(): continue
+		behind = anchor
+		straight = gap
+		round = way
+	_check(round > straight * 1.2, "One room lies behind walls (%.1f m, %.1f m round)" % [straight, round])
+	var ears := actor.sized(actor.settings.sleeping_hearing, actor.settings.size_hearing)
+	bunker.noise.emit_noise(behind, (straight + round) * 0.5 / ears)
+	_check(actor.phase == Phase.ASLEEP, "Asleep it does not hear through walls")
+	bunker.noise.emit_noise(behind, (round + 1.0) / ears)
+	_check(actor.phase == Phase.ROUSED, "It hears what comes round them")
 
-## Lifting the jackpot, the facility, a running Raker and a blast each wake it, and the last also wakes Rakers.
+## Lifting the jackpot, a running Raker and a blast each wake it, and the last also wakes Rakers. The building's own noises do not.
 func _check_wakers() -> void:
 	var rules := bunker.noise.rules
 	var loud: Array[float] = []
@@ -81,6 +105,8 @@ func _check_wakers() -> void:
 		if item is Item and item.persistent_id == bunker.content.cargo_id: cargo = item
 	_check(cargo != null and actor.phase == Phase.ASLEEP, "It sleeps while the jackpot lies there")
 	if cargo == null: return
+	actor.settings = actor.settings.duplicate()
+	actor.settings.sleeping_hearing = 0.0
 	cargo.prepare_pickup()
 	_check(actor.phase == Phase.ROUSED and actor._target_point.distance_to(cargo.global_position) < 0.1, "Lifting the jackpot wakes it, and it knows where")
 	cargo.free()
@@ -91,9 +117,17 @@ func _check_wakers() -> void:
 	actor.settings = actor.settings.duplicate()
 	actor.settings.sleeping_hearing = 100.0
 	_press("Play a broadcast near it")
-	_check(actor.phase == Phase.ROUSED, "A broadcast wakes it")
+	bunker.noise.emit_building(actor.global_position, 1000.0)
+	_check(actor.phase == Phase.ASLEEP, "Broadcasts, steam and dust do not wake it")
+	loud.clear()
+	actor.settings.hunting_hearing = 100.0
+	actor._enter(Phase.LISTENING)
+	_press("Play a broadcast near it")
+	_check(actor.phase == Phase.ROUSED, "Awake it goes after a broadcast")
 	_press("Asleep on the deepest floor")
 	actor = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	actor.settings.sleeping_hearing = 100.0
 	var raker: Raker = preload("res://enemies/raker.tscn").instantiate()
 	raker.process_mode = Node.PROCESS_MODE_DISABLED
 	bunker.entities.add_child(raker)

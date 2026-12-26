@@ -1092,7 +1092,7 @@ func _still_overprint() -> void:
 	if sleeper == null: return
 	sleeper.process_mode = Node.PROCESS_MODE_DISABLED
 	var noise := manager.interior.noise
-	for heard: Signal in [noise.heard, noise.faint]:
+	for heard: Signal in [noise.heard, noise.faint, manager.interior.cargo_lifted]:
 		for link in heard.get_connections():
 			if link.callable.get_object() == sleeper: heard.disconnect(link.callable)
 

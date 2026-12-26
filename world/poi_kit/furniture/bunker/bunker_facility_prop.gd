@@ -123,4 +123,4 @@ func _fall(motion: Tween, visual: MeshInstance3D, sound: SoundEvent, linger: flo
 func _play(sound: SoundEvent, at: Vector3) -> void:
 	get_node("/root/Sfx").play(sound, self, at)
 	var noise := IndoorNoise.at(self)
-	if noise != null: noise.emit_faint(to_global(at), _loudness)
+	if noise != null: noise.emit_building(to_global(at), _loudness, true)

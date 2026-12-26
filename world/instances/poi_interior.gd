@@ -1,6 +1,10 @@
 extends Node3D
 class_name PoiInterior
 ## Geometry comes from the saved manifest; actors belong to this World3D.
+
+## The jackpot has come up off the floor for the first time.
+signal cargo_lifted(position: Vector3)
+
 const PROFILE: InteriorProfile = preload("res://world/instances/catalog/bunker.tres")
 const WALL = preload("res://world/poi_kit/materials/bunker/concrete.tres")
 const CARGO_SCRAPE: SoundEvent = preload("res://assets/audio/events/bunker/cargo_scrape.tres")
@@ -223,6 +227,7 @@ func watch_cargo() -> void:
 func _on_cargo_lifted(item: Item) -> void:
 	get_node("/root/Sfx").play(CARGO_SCRAPE, self, to_local(item.global_position))
 	noise.emit_faint(item.global_position, noise.rules.cargo_loudness)
+	cargo_lifted.emit(item.global_position)
 
 ## Whether the relay station this interior belongs to has power. Other sites have no say in it.
 func _powered() -> bool:
