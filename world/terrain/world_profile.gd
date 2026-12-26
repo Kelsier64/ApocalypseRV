@@ -28,9 +28,9 @@ func opening_shelter_id() -> String:
 func relay_seed(_region: Vector2i) -> int:
 	return -1
 
-## Whether wrecks may close or narrow roads. A staged scene that needs its route open says no.
+## Whether clusters of wrecks narrow or close roads. Paused in play; a method, because the checkpoint stores every variable.
 func road_blockades() -> bool:
-	return true
+	return false
 
 ## Seed-independent bounds for a loaded world and a checkpoint profile.
 func validation_error() -> String:

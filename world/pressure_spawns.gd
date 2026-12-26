@@ -14,9 +14,15 @@ static func giant_present(owner: Node3D) -> bool:
 	if not is_instance_valid(owner) or not owner.is_inside_tree(): return false
 	# Ambient spawning reserves the slot for any nonqueued giant, including
 	# a disabled/restored one. Pressure spawning shares exactly that slot.
-	for actor in owner.get_tree().get_nodes_in_group("slender_speaker"):
-		if actor is Node3D and WorldEntities.same_world(owner, actor) and not actor.is_queued_for_deletion(): return true
-	return false
+	return not giants(owner).is_empty()
+
+## Every living Slender Speaker or lighthouse giant of the owner's world.
+static func giants(owner: Node3D) -> Array[Node3D]:
+	var result: Array[Node3D] = []
+	for group in [&"slender_speaker", LighthouseGiant.GROUP]:
+		for actor in owner.get_tree().get_nodes_in_group(group):
+			if actor is Node3D and WorldEntities.same_world(owner, actor) and not actor.is_queued_for_deletion(): result.append(actor)
+	return result
 
 static func try_spawn_giant(owner: Node3D, sample: Dictionary, rng: RandomNumberGenerator) -> bool:
 	if not is_instance_valid(owner) or not owner.is_inside_tree() or rng == null or giant_present(owner): return false

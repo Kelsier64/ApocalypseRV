@@ -43,6 +43,19 @@ static func _enter(arena: Node3D, manager: PoiInstanceManager, player: Character
 	return building if ok else null
 
 
+## What low SAN does per minute with the player standing at a point.
+static func _san_rate(player: CharacterBody3D, at: Vector3) -> float:
+	var pose := player.global_position
+	var san: float = player.survival.san
+	player.global_position = at
+	player.survival.san = 1.0
+	player.sanity.assess(player)
+	var rate: float = player.sanity.rate(1.0)
+	player.survival.san = san
+	player.global_position = pose
+	return rate
+
+
 static func _hold(player: CharacterBody3D, item: String, scene: String) -> void:
 	player.inventory.items.clear()
 	player.inventory.active_slot = 0
@@ -85,6 +98,8 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	check.call(station.ducts.size() == manager.interior.rooms.size() - 1 and not _airy(station).any(func(on: bool) -> bool: return on), "Every other room has a horn, and no air moves without power")
 	var inside: Vector3 = room.global_transform * Vector3(0, 1, 0)
 	check.call(not room.shelters(inside), "An abandoned dispatch room protects nobody")
+	var dark := _san_rate(player, inside)
+	check.call(dark < 0.0, "An abandoned station wears SAN down")
 	_hold(player, "Bandage", RecipeCatalog.find("bandage").scene_path)
 	station.room.socket_control.interact(player)
 	check.call(not room.charged and player.get_active_item_name() == "Bandage", "The socket leaves other items in the hand")
@@ -109,6 +124,10 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	var horns: AudioStreamPlayer3D = building._tower.horns
 	check.call(horns.playing and horns.stream == said and station.ducts.values().all(func(duct: StationDuct) -> bool: return duct.voice.playing and duct.voice.stream == said), "Every horn in the building and on its roof says it together")
 	check.call(network.online(id) and room.shelters(inside), "The repaired station is online and its dispatch room is safe")
+	check.call(_san_rate(player, inside) > 0.0, "Its dispatch room restores SAN")
+	var hall := manager.interior.navigation_anchor(manager.interior.rooms.find_custom(func(module: PoiRoom) -> bool: return module != room.room))
+	var lit := _san_rate(player, hall)
+	check.call(lit <= 0.0 and lit > dark, "The rest of a powered station hardly wears SAN down")
 	check.call(lamp.visible, "Repairing a station lights its door")
 	quota.restored.disconnect(network._restored)
 	apron.free()

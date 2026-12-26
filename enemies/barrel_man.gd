@@ -190,6 +190,10 @@ func _watch_for_stall(desired: Vector3, delta: float) -> void:
 				_sidestep_direction = option
 	_sidestep_remaining = SIDESTEP_TIME
 
+func is_pursuing(player: Node3D) -> bool:
+	if is_dead or not phase in [Phase.RISING, Phase.CHASE]: return false
+	return target_player == player or is_instance_valid(target_vehicle) and target_vehicle == PlayerSanity.vehicle_around(player)
+
 func _set_phase(next: Phase) -> void:
 	phase = next
 	phase_elapsed = 0.0

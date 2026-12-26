@@ -22,7 +22,8 @@ uv run scripts/agent/launch-godot.py --```
 
 | Scene | Use |
 |---|---|
-| `world/main_world.tscn` | Production entry point with a two-room tutorial base, the full gameplay loop, and F6/F9 checkpoints |
+| `title/title_screen.tscn` | Default scene: main menu and failure screen. `dispatch unit` starts a run in `main_world.tscn` |
+| `world/main_world.tscn` | Production world, also launchable without the menu, with a two-room tutorial base, the full gameplay loop, and F6/F9 checkpoints |
 | `world/cheat_test_world.tscn` | Current world generation with a single-room garage and unlimited fuel, power, and materials by default. Tutorial and checkpoints are disabled |
 | `world/demo_world.tscn` | Fixed seed 42 and light fog, with unlimited materials and fuel. A Slender Speaker encounter is staged about 60 m after departure. Checkpoints are disabled |
 | `world/test_world.tscn` | Older test world with a setup that differs from a new production run |
@@ -54,7 +55,7 @@ Run `uv run scripts/agent/probe-codex-hooks.py` to create an isolated folder und
 
 ## How to play
 
-A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the tablet’s Crafting page to make fuel and parts.
+Choose `dispatch unit` in the main menu and a difficulty. The menu is a terminal: type `help` for its commands. A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the tablet’s Crafting page to make fuel and parts.
 
 Press B to start the engine, C to select first gear, Space to release the parking brake, and W to accelerate. Leaving the seat leaves the engine and parking brake as set.
 
@@ -78,6 +79,7 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Engine, headlights, gears | B starts or stops the engine and L toggles headlights. R shifts up and T shifts down; when stopped, T goes from first to reverse and R goes back. Z selects reverse, X neutral, and C first directly |
 | Interior lighting | The tablet’s Overview page controls headlights, cabin lights and the engine bay lamp. The Equipment page switches individual devices. Hold F to remove or reinstall the interior light strips |
 | Bed | Stop the RV and press E beside the bed to lie down. Rest restores 10 SAN per game hour. Skip 1, 3, or 6 hours. Press E, Esc, or Get up to stand |
+| Camp chair | Put it down in the RV or on level ground and press E to sit. Rest restores stamina faster and SAN up to half. Press E to stand |
 | Battery | Hold a battery and tap E at the socket to swap it. Hold E to remove it |
 | Replace the engine | Press E at the front to open the service hatch. Stop, turn off the engine, and set the parking brake. Tap E while holding an engine to swap, or hold E to remove |
 | Repair the engine | Hold an engine repair kit, aim at the engine in the bay, and hold H for 3 seconds. Uses one kit and restores 150 durability |

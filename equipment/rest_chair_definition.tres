@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+
+[ext_resource type="Script" path="res://core/item_definition.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+type_id = "rest_chair"
+display_name = "Camp Chair"
+weight = 7.0
+health = 60.0
+requires_upright = true
+placement_clearance = Vector3(0.45, 0.85, 0.35)
+clearance_center = Vector3(0, 0.97, -0.06)
+scrap_yields = {"Metal Parts": Vector2(1, 1), "Rubber & Plastic": Vector2(1, 1)}

@@ -27,12 +27,14 @@ func _run() -> void:
 		bunker = stage.inside
 		player = stage.player
 		for hazard in bunker.hazards: hazard.set_physics_process(false)
+		bunker.facility.automatic = false
 		var panel := VBoxContainer.new()
 		stage.add_child(panel)
 		(stage.get_node("PlaygroundControls") as PlaygroundControls).build(panel)
 		for button: Button in panel.find_children("*", "Button", true, false): buttons[button.text] = button
 		await _check_bed_and_hearing()
 		await _check_size()
+		await _check_wakers()
 		await _check_chase()
 		await _check_pursuit()
 		await _check_sense()
@@ -45,7 +47,7 @@ func _run() -> void:
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	stage.queue_free()
 	await process_frame
-	if failures.is_empty(): print("PASS: Overprint bed, hearing, size, chase, doorway hold, patrol, pursuit, stairs, search, sensing, turning, lunge, haul, remains, return visits, drowning and player steps")
+	if failures.is_empty(): print("PASS: Overprint bed, hearing, wakers, size, chase, doorway hold, patrol, pursuit, stairs, search, sensing, turning, lunge, haul, remains, return visits, drowning and player steps")
 	quit(int(not failures.is_empty()))
 
 func _check_bed_and_hearing() -> void:
@@ -53,6 +55,7 @@ func _check_bed_and_hearing() -> void:
 	_check(bed != null and bed == Overprint.find_bed(bunker), "One layout always gives the same bed")
 	if bed == null: return
 	_check(bunker.floor_at(bed.origin) == InteriorLayout.floor_count(bunker.layout) - 1, "It sleeps on the deepest floor")
+	_check(bunker.rooms.any(func(room: PoiRoom) -> bool: return BunkerLighting.is_dark(room) and room.occupancy().has_point(room.to_local(bed.origin + Vector3.UP))), "It sleeps in the dark")
 	_press("Asleep on the deepest floor")
 	var actor: Overprint = hunt.actor
 	var start := actor.global_position
@@ -60,10 +63,98 @@ func _check_bed_and_hearing() -> void:
 	_check(actor.phase == Phase.ASLEEP and actor.global_position.distance_to(start) < 0.05, "It stays asleep in a silent bunker")
 	var rules := bunker.noise.rules
 	var reach := rules.walking_loudness * actor.sized(actor.settings.sleeping_hearing, actor.settings.size_hearing)
-	bunker.noise.emit_step(start + Vector3(reach * 1.2, 0, 0), rules.walking_loudness)
+	var map := bunker.navigation.get_navigation_map()
+	var route := NavigationServer3D.map_get_path(map, start, _far_room(start), true)
+	bunker.noise.emit_faint(actor._ahead(route, reach * 1.2), rules.walking_loudness)
 	_check(actor.phase == Phase.ASLEEP, "Footsteps out of earshot do not wake it")
-	bunker.noise.emit_step(start + Vector3(reach * 0.8, 0, 0), rules.walking_loudness)
+	bunker.noise.emit_faint(actor._ahead(route, reach * 0.8), rules.walking_loudness)
 	_check(actor.phase == Phase.ROUSED, "Footsteps close to its bed wake it")
+	# The room whose way round is longest against the straight line through the walls.
+	_press("Asleep on the deepest floor")
+	actor = hunt.actor
+	await _ticks(3)
+	var behind := Vector3.INF
+	var straight := 0.0
+	var round := 0.0
+	for index in bunker.rooms.size():
+		var anchor := bunker.navigation_anchor(index)
+		if bunker.flood_in(index) != null or bunker.floor_at(anchor) != bunker.floor_at(start): continue
+		var gap := (anchor - start).slide(Vector3.UP).length()
+		var way := actor._length(NavigationServer3D.map_get_path(map, start, anchor, true))
+		if gap < 3.0 or way / gap <= round / maxf(straight, 0.1) and behind.is_finite(): continue
+		behind = anchor
+		straight = gap
+		round = way
+	_check(round > straight * 1.2, "One room lies behind walls (%.1f m, %.1f m round)" % [straight, round])
+	var ears := actor.sized(actor.settings.sleeping_hearing, actor.settings.size_hearing)
+	bunker.noise.emit_noise(behind, (straight + round) * 0.5 / ears)
+	_check(actor.phase == Phase.ASLEEP, "Asleep it does not hear through walls")
+	bunker.noise.emit_noise(behind, (round + 1.0) / ears)
+	_check(actor.phase == Phase.ROUSED, "It hears what comes round them")
+
+## Lifting the jackpot, a running Raker and a blast each wake it, and the last also wakes Rakers. The building's own noises do not.
+func _check_wakers() -> void:
+	var rules := bunker.noise.rules
+	var loud: Array[float] = []
+	var count := func(_at: Vector3, loudness: float) -> void: loud.append(loudness)
+	bunker.noise.heard.connect(count)
+	_press("Asleep by the jackpot")
+	var actor: Overprint = hunt.actor
+	var cargo: Item
+	for item in bunker.entities.get_children():
+		if item is Item and item.persistent_id == bunker.content.cargo_id: cargo = item
+	_check(cargo != null and actor.phase == Phase.ASLEEP, "It sleeps while the jackpot lies there")
+	if cargo == null: return
+	actor.settings = actor.settings.duplicate()
+	actor.settings.sleeping_hearing = 0.0
+	cargo.prepare_pickup()
+	_check(actor.phase == Phase.ROUSED and actor._target_point.distance_to(cargo.global_position) < 0.1, "Lifting the jackpot wakes it, and it knows where")
+	cargo.free()
+	bunker.content.cargo_id = ""
+	bunker.content.cargo_room = ""
+	# Both the jackpot start and entrance can lie on a patrol route. Keep the player
+	# above the bunker until the stairs check places them back on the map.
+	player.set_physics_process(false)
+	player.global_position = bunker.spawn_transform().origin + Vector3.UP * 20.0
+	_press("Asleep on the deepest floor")
+	actor = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	actor.settings.sleeping_hearing = 100.0
+	_press("Play a broadcast near it")
+	bunker.noise.emit_building(actor.global_position, 1000.0)
+	_check(actor.phase == Phase.ASLEEP, "Broadcasts, steam and dust do not wake it")
+	loud.clear()
+	actor.settings.hunting_hearing = 100.0
+	actor._enter(Phase.LISTENING)
+	_press("Play a broadcast near it")
+	_check(actor.phase == Phase.ROUSED, "Awake it goes after a broadcast")
+	_press("Asleep on the deepest floor")
+	actor = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	actor.settings.sleeping_hearing = 100.0
+	var raker: Raker = preload("res://enemies/raker.tscn").instantiate()
+	raker.process_mode = Node.PROCESS_MODE_DISABLED
+	bunker.entities.add_child(raker)
+	raker.global_position = actor.global_position + Vector3(rules.raker_loudness, 0, 0)
+	raker.configure_bunker_behavior(bunker, 1, -1, false)
+	raker.velocity = Vector3.RIGHT
+	raker.bunker_behavior.sound_run(raker, 1.0)
+	_check(actor.phase == Phase.ASLEEP, "A Raker walking its round does not wake it")
+	raker.velocity = Vector3.RIGHT * raker.bunker_behavior.RUN_SPEED * 1.5
+	raker.bunker_behavior.sound_run(raker, 1.0)
+	_check(actor.phase == Phase.ROUSED, "A running Raker wakes it")
+	raker.free()
+	_check(loud.is_empty(), "Rakers hear none of these")
+	_press("Asleep on the deepest floor")
+	actor = hunt.actor
+	var barrel := Node3D.new()
+	bunker.entities.add_child(barrel)
+	barrel.global_position = actor.global_position + Vector3(8, 0, 0)
+	BarrelExplosion.explode(barrel, barrel.global_position + Vector3.UP)
+	_check(loud == [rules.explosion_loudness] and actor.phase == Phase.ROUSED, "A blast is heard by everything and wakes it")
+	barrel.free()
+	bunker.noise.heard.disconnect(count)
+	await _ticks(3)
 
 func _check_size() -> void:
 	var made := {}
@@ -236,11 +327,24 @@ func _stair_ends() -> Array[Vector3]:
 			if ends.size() == 2: return ends
 	return []
 
+## A place along the sleeping body with nothing solid beside it, as far as it senses where the room allows.
+func _beside(actor: Overprint) -> Dictionary:
+	var reach := actor.settings.sleeping_sense
+	while reach > OverprintSpine.TOUCH_WIDTH + 1.0:
+		for i in range(4, actor.spine.body_end):
+			for side: Vector3 in [actor.spine.rights[i], -actor.spine.rights[i]]:
+				var at := actor.spine.points[i]
+				var out := at + side * (reach + 0.5)
+				if absf((out - actor.spine.nearest(out)).slide(Vector3.UP).length() - reach - 0.5) < 0.05 and actor._open_between(out + side * 0.4 + Vector3.UP * 0.6):
+					return {"at": at, "side": side, "reach": reach}
+		reach -= 0.2
+	return {}
+
 ## However quiet, a player close to any part of it is noticed, unless a wall is in the way.
 func _check_sense() -> void:
 	player.set_physics_process(false)
 	for asleep: bool in [true, false]:
-		_press("Asleep on the deepest floor")
+		_press("Asleep nearby") # Its bed may lie in a cramped room.
 		var actor: Overprint = hunt.actor
 		actor.settings = actor.settings.duplicate()
 		actor.settings.listen_seconds = 1000.0
@@ -248,10 +352,14 @@ func _check_sense() -> void:
 		if not asleep: actor._enter(Phase.LISTENING)
 		var calm: Phase = actor.phase
 		_check(actor.settings.sense > actor.settings.sleeping_sense, "Awake it notices further")
-		actor.settings.sense = actor.settings.sleeping_sense # The room beside its bed is only so wide.
-		var reach := actor.settings.sleeping_sense
-		var at := actor.spine.points[6]
-		var side := actor.spine.rights[6]
+		var room := _beside(actor)
+		_check(not room.is_empty(), "There is room to stand beside it")
+		if room.is_empty(): continue
+		var reach: float = room.reach
+		var at: Vector3 = room.at
+		var side: Vector3 = room.side
+		actor.settings.sleeping_sense = reach
+		actor.settings.sense = reach
 		var wait := ceili(Overprint.SENSE_INTERVAL * Engine.physics_ticks_per_second) + 2
 		_stand(at + side * (reach + 0.5))
 		await _ticks(wait)
@@ -263,7 +371,8 @@ func _check_sense() -> void:
 		_check(actor.phase == calm, "It notices nobody through a wall")
 		wall.free()
 		await _ticks(wait)
-		_check(actor.phase == Phase.ROUSED, "A quiet player this close is noticed")
+		if asleep: _check(actor.phase in [Phase.HUNTING, Phase.STRIKING], "Asleep, it comes at once for a quiet player this close")
+		else: _check(actor.phase == Phase.ROUSED, "A quiet player this close is noticed")
 	player.global_position = _away_from([hunt.actor.global_position]) + Vector3.UP * 0.1
 	player.set_physics_process(true)
 
@@ -420,7 +529,9 @@ func _check_return() -> void:
 	actor._enter(Phase.PATROLLING)
 	player.global_position = actor.global_position + Vector3.UP * 0.1
 	var awake := _revisit(actor)
-	_check(awake.phase == Phase.PATROLLING, "Once woken it is still up on the next visit")
+	# Patrol can pause to listen before retrying if no sampled room is in range.
+	_check(awake._roaming and awake.phase in [Phase.PATROLLING, Phase.LISTENING],
+		"Once woken it resumes roaming on the next visit (phase %s)" % Phase.keys()[awake.phase])
 	_check(awake.global_position.distance_to(player.global_position) > awake.settings.sense * 2.0, "It is not waiting where the player comes in")
 	_check(bunker.facility._events[BunkerFacilityProp.Event.PA_BROADCAST].samples.size() == 2, "The bunker's broadcasts read out how many units it holds")
 	awake.free()
@@ -438,7 +549,7 @@ func _remains() -> Array[Node]:
 
 func _check_player_steps() -> void:
 	var steps: Array[float] = []
-	bunker.noise.stepped.connect(func(_at: Vector3, loudness: float): steps.append(loudness))
+	bunker.noise.faint.connect(func(_at: Vector3, loudness: float): steps.append(loudness))
 	player.complete_world_transition(bunker.spawn_transform())
 	await WAIT.until(self, player.is_on_floor, 2000, true)
 	Input.action_press("crouch")

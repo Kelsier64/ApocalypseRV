@@ -4,6 +4,8 @@ class_name ApparitionLightExposure
 ## Callers should throttle this query; exposure casts rays against candidate lights.
 
 const MIN_EFFECTIVE_ILLUMINATION := 0.08
+## Set on a light that never counts, such as the lighthouse giant's beam.
+const IGNORED := &"apparitions_ignore"
 static func active_lights(observer: Node3D) -> Array[Light3D]:
 	var lights: Array[Light3D] = []
 	var tree := observer.get_tree()
@@ -11,7 +13,7 @@ static func active_lights(observer: Node3D) -> Array[Light3D]:
 	if domain == null: domain = tree.root
 	for light: Light3D in tree.get_nodes_in_group(Groups.LOCAL_LIGHTS):
 		if not domain.is_ancestor_of(light) or not light.is_visible_in_tree(): continue
-		if light.has_meta(&"first_person_light_copy"): continue
+		if light.has_meta(&"first_person_light_copy") or light.has_meta(IGNORED): continue
 		if light.light_energy > 0.0 and not light.light_negative and WorldEntities.same_world(observer, light):
 			lights.append(light)
 	return lights

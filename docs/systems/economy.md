@@ -84,7 +84,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 - A powered recycler can kill a living player or monster that enters the center of its hopper. The player's limbs can be severed as the ragdoll feeds through, and the remaining torso enters the recycling queue. Material yields come from the remains.
 - It will not trigger if only touching the hopper edge, the disassembly machine is out of power, stopped, or already full.
 - Differences among various monsters: Raker follows the normal death process. Barrel Man still explodes. Slender Speaker is unaffected.
-- After a player is crushed, their backpack is retained and they revive according to the normal process, with the revival location avoiding powered hoppers.
+- After a player is crushed, the normal [death process](player.md#death-and-respawn) follows. Where a player still revives near the remains, the location avoids powered hoppers.
 
 ### Workbench
 
@@ -101,7 +101,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and electricity cost for each recipe are in their respective `equipment/*_recipe.tres`:
 
 - Fuel and Electricity: Gas canister, battery, large capacity battery
-- Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, [Winch](rv.md#winch-recovery), bed
+- Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, [Winch](rv.md#winch-recovery), bed, [plant pot](items.md#plant-pot)
 - Tools: Flashlight, [Road Flare](../../equipment/road_flare_recipe.tres), electronic compass, wilderness terminal, in-car dispatch speaker
 - Weapons: Handgun, handgun ammunition
 - Medical: [Bandage](../../equipment/bandage_recipe.tres)
@@ -142,6 +142,16 @@ Cheating rules:
 - Resource cheats bypass deductions for the selected resources. Powered equipment still requires a usable battery, and physical items are still consumed.
 - Flight affects the tablet operator. It bypasses gravity and collision and uses no stamina. Death, seating, and world transitions clear flight. Disable it before saving.
 - `time` and `weather` are just changed immediately once, after that, they follow the natural rules.
+
+### Difficulty and supplies
+
+The [loot factor](player.md#difficulty) applies to:
+
+- a site marker's spawn chance (`PoiLootPoint.effective_chance`). A marker stays as authored when it is `guaranteed`, or certain with its own candidates. Chances cap at 1, so easy adds less at small sites (most of their markers are already certain or near it) than in bunkers;
+- the supply budget of bunkers and megashelters. Guaranteed draws, the jackpot and fixed items stay;
+- the chance of a loose oil barrel on a road.
+
+The opening shelter's stock does not change, nor do barrels inside bunkers. The same seed and level give the same supplies. The supervisor only asks for supplies made of materials that hard sites still yield ([test](../../tests/test_difficulty.gd)).
 
 ## Implementation contracts
 

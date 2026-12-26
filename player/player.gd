@@ -54,6 +54,8 @@ const MAX_SLOTS = PlayerInventory.MAX_SLOTS
 var inventory := PlayerInventory.new()
 var survival := PlayerSurvival.new()
 var sleep := PlayerSleep.new()
+var sitting := PlayerSitting.new()
+var sanity := PlayerSanity.new()
 var consumables := PlayerConsumables.new()
 var body_state := PlayerBodyState.new()
 var standing_collision_shape: Shape3D
@@ -89,6 +91,10 @@ signal item_acquired(identity: String, scene_path: String)
 signal item_unmounted(identity: String, rv_id: String)
 var grab_control: Node
 var _execution_crush_in_progress := false
+var death_cause := "" ## What the network files for the last death.
+var _blamed := ""
+var _blamed_at := -1
+const HARM_NAMES := {InjuryEffects.Cause.IMPACT: "injuries", InjuryEffects.Cause.CRASH: "rv", InjuryEffects.Cause.BLAST: "explosion", InjuryEffects.Cause.STARVATION: "hunger"}
 var ragdoll_control: Node
 var death_velocity := Vector3.ZERO
 enum PlayerMode { NORMAL, PLACING, UI, SEATED, DEAD, GRABBED, RESTING }
@@ -484,7 +490,7 @@ func get_player_mode() -> PlayerMode:
 	if is_grabbed(): return PlayerMode.GRABBED
 	if seated_in != null:
 		return PlayerMode.SEATED
-	if sleep.active():
+	if sleep.active() or sitting.active():
 		return PlayerMode.RESTING
 	if in_ui_mode:
 		return PlayerMode.UI
@@ -527,6 +533,7 @@ func enter_ui_mode(freeze_movement := false) -> bool:
 ## passes keep_held_input, so walking and looking continue through the door.
 func exit_ui_mode(keep_held_input := false) -> void:
 	sleep.end(self)
+	sitting.end(self)
 	if keep_held_input:
 		_settings_release_keys.clear()
 		_settings_release_buttons.clear()
@@ -542,7 +549,8 @@ func exit_ui_mode(keep_held_input := false) -> void:
 	_update_inventory_display()
 
 func complete_world_transition(at: Transform3D) -> void:
-	if sleep.active(): exit_ui_mode()
+	if sleep.active() or sitting.active(): exit_ui_mode()
+	sanity.refresh()
 	recovery.reset()
 	drowning.reset()
 	san_effects.reset()
@@ -753,6 +761,9 @@ func _unhandled_input(event):
 	if sleep.active():
 		sleep.handle_input(self, event)
 		return
+	if sitting.active():
+		sitting.handle_input(self, event)
+		return
 	weapon.handle_input(event)
 	if in_ui_mode or is_player_dead or is_grabbed() or is_gameplay_input_blocked(): return
 	if event.is_action_pressed("use_held_item") and held_item_node is SurveyTablet and get_player_mode() == PlayerMode.NORMAL:
@@ -930,7 +941,7 @@ func _update_stamina(delta: float, sprinting: bool) -> void:
 		var hunger_multiplier := 1.0 if survival.hunger >= 40.0 else 0.5
 		var san_deficit := maxf(0.0, SAN_STAMINA_RECOVERY_THRESHOLD - survival.san)
 		var san_multiplier := lerpf(0.25, 1.0, 25.0 / (25.0 + san_deficit))
-		var recovery_rate := STAMINA_RECOVERY_PER_SECOND * hunger_multiplier * san_multiplier
+		var recovery_rate := STAMINA_RECOVERY_PER_SECOND * hunger_multiplier * san_multiplier * sitting.stamina_factor()
 		current_stamina = minf(MAX_STAMINA, current_stamina + recovery_rate * recovery_time)
 		if stamina_exhausted and current_stamina >= STAMINA_EXHAUSTION_RECOVERY:
 			stamina_exhausted = false
@@ -1010,6 +1021,7 @@ func _process_normal_movement(delta: float) -> void:
 	if _departure_profile:
 		_resolve_rv_departure(incoming, delta, fall)
 	elif fall > 0.0:
+		blame("fall")
 		take_damage(fall)
 
 func injury_motion_scale() -> float:
@@ -1089,6 +1101,7 @@ func _resolve_rv_departure(incoming: Vector3, delta: float, fall: float) -> void
 	if damage > 0.0 and not _departure_hit:
 		_departure_hit = true
 		_departure_stagger_remaining = profile.departure_stagger_seconds
+		blame("fall")
 		take_damage(damage)
 
 func _climb_feet() -> Vector3:
@@ -1407,8 +1420,11 @@ func recover_san(amount: float) -> void:
 	if survival.san >= PlayerSanEffects.THRESHOLD: san_effects.request_vision_recovery()
 	_update_san_bar()
 
-func hallucinated_driving_input(turn: float, throttle: float) -> Vector2:
-	return san_effects.driving_input(turn, throttle)
+func hallucinated_driving_input(turn: float, throttle: float, braking := false) -> Vector2:
+	return san_effects.driving_input(turn, throttle, braking)
+
+func gear_change_misses() -> bool:
+	return san_effects.gear_misses(survival.san)
 
 func _advance_san_effects(delta: float) -> void:
 	var control := PlayerSanEffects.InputMode.NONE
@@ -1422,8 +1438,9 @@ func _advance_san_effects(delta: float) -> void:
 
 func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 	if PlayerSurvival.simulation_active(self):
-		var ticks := survival.advance(delta, rest_recovery <= 0.0)
-		for tick in mini(ticks, ceili(current_player_health)):
+		var ticks := survival.advance(delta)
+		if rest_recovery <= 0.0: sanity.advance(self, delta)
+		for tick in mini(ticks, ceili(current_player_health / Difficulty.damage_scale())):
 			if is_player_dead: break
 			# Starvation neither observes nor changes combat invulnerability.
 			consumables.cancel()
@@ -1436,6 +1453,7 @@ func _physics_process(delta):
 	sprinting = false
 	if not Input.is_action_pressed("sprint"): _sprint_release_required = false
 	var survival_delta := sleep.advance(self, delta)
+	sitting.advance(self, delta)
 	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
 	consumables.advance_healing(self, delta)
 	inventory.advance_terminal_boot(delta)
@@ -1449,7 +1467,7 @@ func _physics_process(delta):
 	if is_player_dead:
 		return
 	crawl_transition_remaining = maxf(0.0, crawl_transition_remaining - delta)
-	var freeze_ui_movement := in_ui_mode and (_ui_freezes_movement or sleep.active() or is_grabbed() or is_cheat_flying())
+	var freeze_ui_movement := sitting.active() or in_ui_mode and (_ui_freezes_movement or sleep.active() or is_grabbed() or is_cheat_flying())
 	if is_instance_valid(seated_in) or freeze_ui_movement or locomotion_state in [LocomotionState.CLIMBING, LocomotionState.FLYING]:
 		_update_stamina(delta, false)
 	if damage_cooldown > 0.0:
@@ -1504,22 +1522,32 @@ func feet_position() -> Vector3:
 	return body_collision_shape.global_position - Vector3.UP * (half_axis + capsule.radius)
 
 
+## Names what is about to harm the player. It counts for harm done in the same frame only.
+func blame(source: String) -> void:
+	_blamed = source
+	_blamed_at = Engine.get_process_frames()
+
 func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_limb := false) -> void:
 	if is_player_dead: return
 	if damage_cooldown > 0.0: return
 	if not is_finite(amount) or amount <= 0.0: return
 	if sleep.active(): sleep.request_wake()
+	sitting.request_stand()
 	consumables.cancel()
 	damage_cooldown = 0.5  # Half second invincibility after hit
 	_commit_health_loss(amount, cause, severed_limb)
 	print("Player took ", amount, " damage! HP: ", current_player_health, "/", max_player_health)
 
+## The one way damage reaches health, so difficulty scales it here. kill() and the
+## executions set health directly and stay deaths on every level.
 func _commit_health_loss(amount: float, cause: InjuryEffects.Cause, severed_limb := false) -> void:
+	amount *= Difficulty.damage_scale()
 	var before := current_player_health
 	current_player_health = maxf(0.0, before - amount)
 	if current_player_health < before and interaction != null: interaction.interrupt_field_repair()
 	_update_health_bar()
 	if current_player_health == 0.0:
+		if _blamed_at != Engine.get_process_frames(): blame(HARM_NAMES[cause])
 		_player_die(cause == InjuryEffects.Cause.CRASH)
 	elif current_player_health < before:
 		body_audio.hurt()
@@ -1529,7 +1557,7 @@ func start_cabin_injury_effect(rv: Chassis, speed_change: float) -> bool:
 	if is_player_dead or is_grabbed() or damage_cooldown > 0.0 or (_departure_rv == rv and _departure_hit): return false
 	if not is_instance_valid(seated_in) or ClimbMath.find_rv_ancestor(seated_in) != rv: return false
 	var injury := RVCrashDamage.injury(rv.handling_profile, speed_change, true)
-	var damage: float = injury.get("damage", 0.0)
+	var damage: float = injury.get("damage", 0.0) * Difficulty.damage_scale()
 	var fraction := damage / maxf(max_player_health, 1.0)
 	if damage >= current_player_health or fraction < InjuryEffects.BLACKOUT_THRESHOLD: return false
 	injury_effects.play_hit(fraction, InjuryEffects.Cause.CRASH, false, true)
@@ -1581,6 +1609,7 @@ func kill(sudden := false) -> void:
 func apply_explosion_hit(amount: float, limb_count: int = 0, blast_impulse: Vector3 = Vector3.ZERO) -> bool:
 	if is_player_dead or damage_cooldown > 0.0 or not is_finite(amount) or amount <= 0.0 or not blast_impulse.is_finite(): return false
 	if sleep.active(): sleep.request_wake()
+	sitting.request_stand()
 	consumables.cancel()
 	var inherited := velocity
 	if locomotion_state == LocomotionState.CLIMBING:
@@ -1613,6 +1642,7 @@ func _update_health_bar():
 
 func _player_die(sudden := false):
 	if is_player_dead: return
+	death_cause = _blamed if _blamed_at == Engine.get_process_frames() else HARM_NAMES[InjuryEffects.Cause.IMPACT]
 	san_effects.reset()
 	injury_effects.reset()
 	consumables.cancel()
@@ -1667,7 +1697,7 @@ func _begin_death_physics() -> void:
 	if _death_corpse_released: ragdoll_control.release_body_for_recycling()
 
 func _respawn():
-	if not is_player_dead or recovery.awaiting_print() or recovery.condemned: return
+	if not is_player_dead or recovery.awaiting_print() or recovery.condemned or recovery.lost: return
 	if recovery.phase != recovery.Phase.IDLE and not recovery.attempted: return
 	if ragdoll_control.active:
 		var standing: Vector3 = ragdoll_control.recovery_position()
@@ -1782,6 +1812,7 @@ func crush_in_scrapper(owner: Node3D) -> bool:
 	if is_player_dead or not is_instance_valid(owner) or not WorldEntities.same_world(self, owner) or not owner.has_method("is_powered_feed") or not owner.is_powered_feed(): return false
 	current_player_health = 0.0
 	_update_health_bar()
+	blame("scrapper")
 	_player_die() # Physical collapse first; rollers cut only contacting branches.
 	return true
 
@@ -1814,6 +1845,7 @@ func sever_scrapper_part(part: StringName, owner: Node3D) -> bool:
 	return true
 
 func _crush_body(context: Dictionary) -> void:
+	if context.get("captor") is Monster: blame(context.captor.monster_name.to_lower())
 	_execution_crush_in_progress = true
 	for part: StringName in [&"left_arm", &"right_arm", &"left_leg", &"right_leg", &"head"]:
 		sever_part(part, context)
@@ -1858,6 +1890,7 @@ func apply_grab_clamp(captor: Node3D) -> void:
 func apply_grab_bite(captor: Node3D, fatal: bool) -> void:
 	if not is_grabbed() or grab_control.captor != captor or is_player_dead: return
 	grab_control.bite_impact()
+	if captor is Monster: blame(captor.monster_name.to_lower())
 	consumables.cancel()
 	var head_bite := fatal or not body_state.has_part(&"left_arm")
 	if head_bite:
@@ -1964,6 +1997,9 @@ func _apply_body_collision() -> void:
 	if sleep.active():
 		body_collision_shape.shape = sleep.capsule
 		body_collision_shape.transform = PlayerSleep.POSE_COLLISION
+	elif sitting.active():
+		body_collision_shape.shape = sitting.capsule
+		body_collision_shape.transform = PlayerSitting.POSE_COLLISION
 	elif is_crawling():
 		var capsule := CapsuleShape3D.new()
 		capsule.radius = CRAWL_RADIUS

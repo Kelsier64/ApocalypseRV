@@ -23,7 +23,7 @@ This document describes the current scene structure, module responsibilities, sh
 
 ## 1. Execution Environment and Scene
 
-Target development/CI version Godot 4.7.2 (fixed by `.godot-version`, runner enforces verification), 60 Hz/Jolt Physics (velocity/position steps each 32), desktop Forward+/Vulkan (Compatibility can be downgraded).[project.godot](project.godot)'s entry is [world/main_world.tscn](world/main_world.tscn), [world/test_world.tscn](world/test_world.tscn) retains legacy test configuration. There is currently no network synchronization or task system. Checkpoint autoload provides main world checkpoints.
+Target development/CI version Godot 4.7.2 (fixed by `.godot-version`, runner enforces verification), 60 Hz/Jolt Physics (velocity/position steps each 32), desktop Forward+/Vulkan (Compatibility can be downgraded).[project.godot](project.godot)'s entry is [title/title_screen.tscn](title/title_screen.tscn), the main menu and [failure screen](docs/systems/title.md), which loads [world/main_world.tscn](world/main_world.tscn); [world/test_world.tscn](world/test_world.tscn) retains legacy test configuration. There is currently no network synchronization or task system. Checkpoint autoload provides main world checkpoints.
 
 Project features are marked as 4.7. Development and CI use 4.7.2 stable.
 
@@ -38,6 +38,7 @@ MainWorld
 │       └── PoiInterior     Rooms, corridors, navigation, WorldEntities, indoor player
 ├── WorldClock              Natural weather and combined display fog
 ├── CrawlerEncounter        Reverse Crawler outdoor crossing and pursuit
+├── WindowScareEncounter    Night visit at the RV's windows and its handprints
 ├── DarkAdaptation          Local brightness-based grayscale, view and range settings
 ├── DeviationPressure       Deviation detection, real-time events, additional spawns
 ├── NewRv
@@ -83,7 +84,7 @@ Official RV uses an independent starter_rv configuration, retaining engine, batt
 | Random bunker | [interior_layout.gd](world/instances/interior_layout.gd), [interior_profile.gd](world/instances/interior_profile.gd), [interior_content_generator.gd](world/instances/interior_content_generator.gd) | Profile-based content rules, expandable room types, random 1–3 floors, new visit 30–60 module targets, manifest version 3 and one-time content generation |
 | Monsters | [monster.gd](enemies/monster.gd) | AI, navigation, contact observation, climbing, attack, vehicle collision damage, drop |
 | Select target | [combat_targeting.gd](enemies/combat_targeting.gd) | Candidate sorting, using contact judgment provided by actor |
-| Survival and SAN | [player_survival.gd](player/player_survival.gd), [player_san_effects.gd](player/player_san_effects.gd), [player_consumables.gd](player/player_consumables.gd), [player_sleep.gd](player/player_sleep.gd) | Hunger and SAN simulate time progression, saved by currently controlled body. SAN effects only affect controlled player and their seats. Pressing to eat once only holds one attempt |
+| Survival and SAN | [player_survival.gd](player/player_survival.gd), [player_san_effects.gd](player/player_san_effects.gd), [player_consumables.gd](player/player_consumables.gd), [player_sleep.gd](player/player_sleep.gd), [player_sanity.gd](player/player_sanity.gd), [player_sitting.gd](player/player_sitting.gd) | Hunger and SAN simulate time progression, saved by currently controlled body. SAN effects only affect controlled player and their seats. Pressing to eat once only holds one attempt |
 | Phantom encounter | [white_apparition.gd](enemies/white_apparition/white_apparition.gd), [black_apparition_encounter.gd](world/black_apparition_encounter.gd), [apparition_perception.gd](core/apparition_perception.gd), [apparition_light_exposure.gd](core/apparition_light_exposure.gd) | Transient encounter, belongs to player's current World3D. Line of sight and local lighting judgment share core rules |
 | Relay dispatch | [relay_dispatch.gd](core/dispatch/relay_dispatch.gd), [dispatch_quota.gd](core/dispatch/dispatch_quota.gd), [relay_demand.gd](core/dispatch/relay_demand.gd), [relay_directory.gd](world/terrain/relay_directory.gd) | Pure rules for the quota and station demands. Demands are rebuilt from the seed; [DispatchNetwork](world/relay/dispatch_network.gd) owns the dispatch of the running world |
 | Building positioning | [building_locator.gd](core/building_locator.gd), [electronic_compass.gd](props/electronic_compass.gd) | Find large buildings from generation plan, including unloaded blocks. Compass is a read-only Item, does not save search target |

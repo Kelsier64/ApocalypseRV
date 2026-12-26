@@ -121,6 +121,8 @@ func _check_overprint(inside: PoiInterior, seed_value: int) -> void:
 	var deepest := InteriorLayout.floor_count(inside.layout) - 1
 	check(deepest > 0 and inside.floor_at(found[0].global_position) == deepest, "Seed %d beds it down on the deepest of several floors" % seed_value)
 	check(found[0].phase == Overprint.Phase.ASLEEP, "Seed %d leaves it asleep" % seed_value)
+	check(inside.rooms.any(func(room: PoiRoom) -> bool: return BunkerLighting.is_dark(room) and room.occupancy().has_point(room.to_local(found[0].global_position + Vector3.UP))),
+		"Seed %d hides it in the dark" % seed_value)
 
 
 ## Every barrel stands alone in a room that rolled one, and is what that room rolled.

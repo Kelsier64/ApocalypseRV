@@ -15,6 +15,11 @@ extends Resource
 ## Heard as well where the Overprint lives. Takes the number of units in it.
 @export var count_line: String
 @export var broadcast_db: float
+@export_group("Noise")
+## Hearing radius in metres, as in BunkerEncounterRules. Only the Overprint listens to the facility.
+@export var speaker_loudness: float
+@export var knock_loudness: float
+@export var fall_loudness: float
 @export_group("Leaks")
 ## Average seconds between drops, drawn per leak.
 @export var leak_period: Vector2

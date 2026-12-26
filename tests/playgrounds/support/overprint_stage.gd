@@ -3,6 +3,7 @@ extends Node
 ## bunker without other monsters, with its tuning on sliders.
 
 const SCENE := preload("res://enemies/overprint/overprint.tscn")
+const CARGO := preload("res://props/engine_upgraded.tscn")
 const SCRAP := preload("res://props/scrap.tscn")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const TUNING := {
@@ -39,6 +40,8 @@ func setup(playground: Node3D, controls: PlaygroundControls) -> void:
 	controls.buttons([
 		["Asleep nearby", spawn_near],
 		["Asleep on the deepest floor", spawn_in_bed],
+		["Asleep by the jackpot", spawn_by_jackpot],
+		["Play a broadcast near it", broadcast],
 		["Visit it", visit],
 		["Make a noise here", _noise],
 		["Give scrap to throw", _give_scrap],
@@ -61,6 +64,7 @@ func _physics_process(_delta: float) -> void:
 
 func begin() -> void:
 	_give_scrap()
+	if "--jackpot" in OS.get_cmdline_user_args() and spawn_by_jackpot(): return
 	if not spawn_near(): spawn_in_bed()
 
 func _add(pose: Transform3D) -> void:
@@ -80,6 +84,60 @@ func spawn_in_bed() -> bool:
 	if bed == null: return false
 	_add(bed)
 	return true
+
+## As the bunker's own does it: a jackpot deep down, and the bed in the dark near it.
+## The player starts a few rooms away with the flashlight in hand.
+func spawn_by_jackpot() -> bool:
+	stage.player.close_settings()
+	var inside: PoiInterior = stage.inside
+	for item in inside.entities.get_children():
+		if item is Item and item.persistent_id == inside.content.cargo_id: item.free()
+	var bed: Variant = Overprint.find_bed(inside)
+	if bed == null: return false
+	inside.hide_bed(bed)
+	var placement := Placement.new(inside, RandomNumberGenerator.new())
+	placement.reserve(bed, Overprint.BED)
+	var rooms := InteriorContentGenerator.rooms_near(inside, InteriorContentGenerator.eligible_rooms(inside.layout, inside.profile), bed.origin)
+	var cargo: Item = CARGO.instantiate()
+	cargo.freeze = true
+	for index: int in rooms:
+		var spot: Variant = placement.item_pose(index, cargo, false)
+		if spot == null: continue
+		inside.entities.add_child(cargo)
+		cargo.global_transform = spot
+		inside.content.cargo_id = cargo.persistent_id
+		inside.content.cargo_room = str(inside.layout.rooms[index].id)
+		break
+	if not cargo.is_inside_tree():
+		cargo.free()
+		return false
+	inside.watch_cargo()
+	_add(bed)
+	var deepest := InteriorLayout.floor_count(inside.layout) - 1
+	var map := inside.navigation.get_navigation_map()
+	var best := INF
+	var start := Vector3.INF
+	for index in range(1, inside.rooms.size()):
+		var anchor := inside.navigation_anchor(index)
+		if inside.floor_at(inside.rooms[index].global_position) != deepest or anchor.distance_to(cargo.global_position) < 10.0 \
+				or anchor.distance_to(actor.global_position) < 10.0: continue
+		var route := NavigationServer3D.map_get_path(map, anchor, cargo.global_position, true)
+		var length := 0.0
+		for i in range(1, route.size()): length += route[i - 1].distance_to(route[i])
+		if length < best:
+			best = length
+			start = anchor
+	print("OVERPRINT_JACKPOT: %.1f m from the bed, start %.1f m away" % [cargo.global_position.distance_to(actor.global_position), best])
+	if start.is_finite(): stage.player.complete_world_transition(Transform3D(Basis.IDENTITY, start + Vector3.UP * 0.08))
+	return true
+
+func broadcast() -> bool:
+	stage.player.close_settings()
+	if not is_instance_valid(actor): return false
+	var speakers: Array = stage.inside.facility.sources.filter(func(source: BunkerFacilityProp) -> bool: return source.allows(BunkerFacilityProp.Event.PA_BROADCAST))
+	speakers.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		return a.global_position.distance_squared_to(actor.global_position) < b.global_position.distance_squared_to(actor.global_position))
+	return not speakers.is_empty() and stage.inside.facility.trigger(BunkerFacilityProp.Event.PA_BROADCAST, speakers[0])
 
 ## In another room on this floor, a short walk away.
 func spawn_near() -> bool:

@@ -371,9 +371,6 @@ func check_survival() -> void:
 	var fed_seconds := PlayerSurvival.MAX_HUNGER / PlayerSurvival.DRAIN_PER_SECOND
 	var starvation := PlayerSurvival.STARVATION_SECONDS
 	check(whole.advance(fed_seconds) == 0 and is_zero_approx(whole.hunger), "Hunger reaches zero at its configured depletion time")
-	var sane := PlayerSurvival.new()
-	sane.advance(PlayerSurvival.MAX_SAN / PlayerSurvival.SAN_DRAIN_PER_SECOND)
-	check(is_zero_approx(sane.san), "Passive SAN stops at its configured depletion time")
 	check(whole.advance(starvation - 0.01) == 0 and whole.advance(.01) == 1, "Starvation first damages at its configured interval")
 	var split_ticks := 0
 	for step in 1205: split_ticks += split.advance((fed_seconds + starvation) / 1205.0)
@@ -424,7 +421,7 @@ func check_survival() -> void:
 	actor.survival.reset()
 	var survival_step := 60.0
 	var hunger_drain := survival_step * PlayerSurvival.DRAIN_PER_SECOND
-	var san_drain := survival_step * PlayerSurvival.SAN_DRAIN_PER_SECOND
+	var san_drain := survival_step / 60.0 * PlayerSanity.RATES.day
 	actor._advance_survival(survival_step)
 	check(actor.survival.hunger == PlayerSurvival.MAX_HUNGER, "Preparing tutorial stops hunger")
 	check(actor.survival.san == PlayerSurvival.MAX_SAN, "Preparing tutorial stops passive SAN drain")

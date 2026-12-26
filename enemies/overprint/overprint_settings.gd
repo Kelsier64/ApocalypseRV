@@ -7,8 +7,8 @@ class_name OverprintSettings
 @export var hearing := 2.5
 ## The same while it hunts or searches.
 @export var hunting_hearing := 3.5
-## The same while it sleeps.
-@export var sleeping_hearing := 2.5
+## The same while it sleeps, when walls also muffle: noises on its floor have to come round through the doorways.
+@export var sleeping_hearing := 1.25
 ## Distance added for each floor between it and the noise.
 @export var floor_muffle := 12.0
 ## Steps this close in time make a trail, and it runs on along the trail where the sound ends.
@@ -19,8 +19,8 @@ class_name OverprintSettings
 @export var machine_seconds := 60.0
 ## Distance from the line of its body at which it notices anyone, however quiet. Walls block it.
 @export var sense := 4.0
-## The same while it sleeps.
-@export var sleeping_sense := 2.8
+## The same while it sleeps. It comes for them at once, without the moment a noise takes to wake it.
+@export var sleeping_sense := 3.6
 @export_group("Movement")
 @export var top_speed := 9.5
 @export var acceleration := 5.0

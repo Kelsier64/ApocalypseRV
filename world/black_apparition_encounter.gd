@@ -58,7 +58,7 @@ func _physics_process(delta: float) -> void:
 		_actor = null
 		_delay = _new_delay()
 	if daylight or Perception.player_camera(_domain, player) == null: return
-	_delay -= delta
+	_delay -= delta * PlayerSanity.strange_event_rate(player)
 	if _delay > 0.0: return
 
 	var actor := SCENE.instantiate() as BlackApparition
@@ -72,7 +72,7 @@ func _physics_process(delta: float) -> void:
 		_delay = _rng.randf_range(15.0, 30.0) if _indoors else _rng.randf_range(45.0, 90.0)
 
 func _new_delay() -> float:
-	return _rng.randf_range(60.0, 120.0) if _indoors else _rng.randf_range(300.0, 540.0)
+	return Difficulty.monster_wait(_rng.randf_range(60.0, 120.0) if _indoors else _rng.randf_range(300.0, 540.0))
 
 func _clear() -> void:
 	if is_instance_valid(_actor): _actor.queue_free()

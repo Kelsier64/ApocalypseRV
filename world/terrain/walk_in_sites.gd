@@ -93,7 +93,7 @@ static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 		for i in range(count):
 			var selected := enemies.randi_range(0, points.size() - 1)
 			var point: Marker3D = points.pop_at(selected)
-			if species.randf() >= BarrelManSettings.MINOR_CHANCE: continue
+			if species.randf() >= Difficulty.monster_chance(BarrelManSettings.MINOR_CHANCE): continue
 			var monster: BarrelMan = load(RoadSpawns.BARREL_MAN_SCENE).instantiate()
 			container.add_child(monster)
 			monster.global_transform = point.global_transform

@@ -40,7 +40,9 @@ func advance(delta: float) -> bool:
 	elapsed += delta
 	player.velocity = player.velocity.move_toward(Vector3.DOWN * SETTINGS.sink_speed, DRAG * delta)
 	player.move_and_slide()
-	if elapsed >= SETTINGS.drown_seconds: player.kill()
+	if elapsed >= SETTINGS.drown_seconds:
+		player.blame("drowning")
+		player.kill()
 	return true
 
 

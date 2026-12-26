@@ -59,6 +59,7 @@ func _physics_process(delta: float) -> void:
 	var axis := global_basis.inverse() * collider.global_basis.y * (capsule.height / 2 - capsule.radius)
 	var hit: bool = player.standing_water() == self if kind == Kind.WATER else exposure.grow(capsule.radius).intersects_segment(center - axis, center + axis) != null
 	if hit:
+		player.blame("steam" if kind == Kind.STEAM else "electric shock")
 		player.take_damage(SETTINGS.burn_damage if kind == Kind.STEAM else SETTINGS.shock_damage)
 		cooldown = SETTINGS.damage_interval
 
@@ -87,7 +88,7 @@ func advance() -> void:
 					sound.stream = VENT
 					sound.play()
 					particles.emitting = true
-					inside.noise.emit_noise(sound.global_position, SETTINGS.vent_loudness)
+					inside.noise.emit_building(sound.global_position, SETTINGS.vent_loudness)
 				Phase.VENTING:
 					phase = Phase.IDLE
 					remaining = SETTINGS.steam_period - SETTINGS.warning_seconds - SETTINGS.vent_seconds
@@ -108,7 +109,7 @@ func advance() -> void:
 			remaining = _interval()
 			particles.restart()
 			sound.play()
-			inside.noise.emit_noise(sound.global_position, SETTINGS.dust_loudness)
+			inside.noise.emit_building(sound.global_position, SETTINGS.dust_loudness)
 
 
 ## Any take but the last one played here.

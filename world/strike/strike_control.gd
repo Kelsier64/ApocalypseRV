@@ -35,6 +35,7 @@ const SHOWN := 2.4 ## Seconds the vehicle burns before everything is cut.
 const AWAKE := 0.6 ## Seconds of control in the new body before the last alarm.
 const DENIED_AFTER := 3.0 ## Seconds without a working print before the run is closed.
 const PATIENCE := 45.0
+const CAUSE := "strike"
 
 var network: DispatchNetwork
 var stage := Stage.OFF
@@ -42,7 +43,7 @@ var final := false ## The round on its way is the final one.
 var flight := 0.0 ## Seconds until the round on its way hits.
 var target := Vector2.ZERO
 var rounds: Array[StrikeImpact] = []
-var ending: StrikeEnding
+var ending: RunEnding
 var rng := RandomNumberGenerator.new()
 var _next := 0.0 ## Seconds until the next hit.
 var _grace := 0.0
@@ -365,6 +366,7 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 func _close_unit(player: CharacterBody3D) -> void:
 	player.recovery.condemned = true
 	network.dispatch.quota.lose()
+	player.blame(CAUSE)
 	player.kill()
 	_siren.stop()
 	stage = Stage.REPRINT
@@ -380,14 +382,14 @@ func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 	if _toned:
 		flight -= delta
 		if not is_instance_valid(_home): # Something else has finished the vehicle first.
-			_finish("complete")
+			_finish()
 			return
 		if _outside == null and flight <= OUTSIDE_LEAD: _show_from_outside(player)
 		if _second == null and flight <= StrikeImpact.SEEN:
 			_second = _prepare(Vector2(_home.global_position.x, _home.global_position.z), false, maxf(flight, 0.0))
 			_second.strike_above(_home.global_position + Vector3.DOWN * 1.4) # The fire rises from its mark, so this wraps the hull.
 		if flight <= 0.0 and not _burst: _destroy_home(player)
-		if flight <= -SHOWN: _finish("complete")
+		if flight <= -SHOWN: _finish()
 		return
 	_waited += delta
 	var recovery: Node = player.recovery
@@ -406,7 +408,7 @@ func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 		_open = 0.0
 		return
 	_open += delta
-	if _open >= DENIED_AFTER and (recovery.attempted or _waited >= PATIENCE): _finish("denied")
+	if _open >= DENIED_AFTER and (recovery.attempted or _waited >= PATIENCE): _finish()
 
 
 ## The vehicle that could print is what the last round is for, so its end is watched from outside.
@@ -450,6 +452,7 @@ func _destroy_home(player: CharacterBody3D) -> void:
 	var blast := DispatchNetwork.rules().blast()
 	var origin := _home.global_position + Vector3.UP * 1.2
 	BarrelExplosion.damage(_second, origin, _home, blast)
+	player.blame(CAUSE)
 	player.kill()
 	for panel in _panels():
 		if not panel.is_destroyed: panel.take_damage(panel.current_health)
@@ -457,11 +460,9 @@ func _destroy_home(player: CharacterBody3D) -> void:
 		if device is Item and not device.is_destroyed: device.take_damage(device.current_health)
 
 
-func _finish(outcome: String) -> void:
+func _finish() -> void:
 	_siren.stop()
-	ending = StrikeEnding.new()
-	ending.lines = PackedStringArray(["unit kilo %s ." % SupervisorVoice.digits(DispatchNetwork.unit), "reprint %s ." % outcome])
-	get_tree().root.add_child(ending)
+	ending = RunEnding.begin(_player(), CAUSE)
 
 
 func _prepare(at: Vector2, dud: bool, lead: float) -> StrikeImpact:
@@ -529,6 +530,7 @@ func _crowded(at: Vector3, player: CharacterBody3D) -> bool:
 
 func _harm(source: Node3D, origin: Vector3, rv: Node3D) -> void:
 	var rules := DispatchNetwork.rules()
+	_player().blame(CAUSE)
 	BarrelExplosion.damage(source, origin, rv, rules.blast())
 	for chassis in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if not chassis is Chassis or not WorldEntities.same_world(source, chassis): continue

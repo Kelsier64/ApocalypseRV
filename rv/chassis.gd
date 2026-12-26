@@ -619,7 +619,7 @@ func _physics_process(delta: float) -> void:
 		braking_input = 0.0
 		turn = 0.0
 	elif is_player_driving and not scripted_controls and is_instance_valid(_player_driver) and _player_driver.has_method("hallucinated_driving_input"):
-		var applied: Vector2 = _player_driver.hallucinated_driving_input(turn, throttle if braking_input == 0.0 else 0.0)
+		var applied: Vector2 = _player_driver.hallucinated_driving_input(turn, throttle if braking_input == 0.0 else 0.0, braking_input > 0.0)
 		turn = applied.x
 		throttle = applied.y
 	# A running winch opens the driveline so a gear left in does not brake the pull.
@@ -869,10 +869,16 @@ func set_gear(next: int) -> bool:
 	gear = next
 	return true
 
-## One step up (1) or down (-1) through R-1-2-3-4. Neutral is only selected directly.
+## The gear one step up (1) or down (-1) through R-1-2-3-4. Neutral is only selected directly.
+func next_gear(step: int) -> int:
+	return clampi(gear + step if gear + step != 0 else step, -1, 4)
+
 func shift_gear(step: int) -> bool:
-	var next := gear + step
-	return set_gear(next if next != 0 else step)
+	return set_gear(next_gear(step))
+
+## The lever moves and grinds, and the old gear stays in.
+func miss_gear() -> void:
+	feedback(GEAR_GRIND_SOUND, LEVER_POSITION)
 
 func driver_controls_locked() -> bool:
 	for player in get_tree().get_nodes_in_group(Groups.PLAYER):

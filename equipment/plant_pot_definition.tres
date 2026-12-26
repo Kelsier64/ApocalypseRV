@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="PlantPotDefinition" format=3]
+
+[ext_resource type="Script" path="res://equipment/plant_pot_definition.gd" id="1"]
+[ext_resource type="PackedScene" path="res://props/tomato_seeds.tscn" id="seed"]
+[ext_resource type="PackedScene" path="res://props/food/tomatoes.tscn" id="crop"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/enamel_kettle.tscn" id="kettle"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/plastic_water_drum.tscn" id="drum"]
+
+[resource]
+script = ExtResource("1")
+growth_hours = 20.0
+water_hours = 24.0
+window_reach = 1.5
+lamp_reach = 3.5
+seed_scene = ExtResource("seed")
+crop_scene = ExtResource("crop")
+water_scenes = Array[PackedScene]([ExtResource("kettle"), ExtResource("drum")])
+type_id = "plant_pot"
+display_name = "Plant Pot"
+weight = 5.0
+health = 60.0
+requires_upright = true
+is_large = false
+scrap_yields = {"Rubber & Plastic": Vector2(2, 2)}

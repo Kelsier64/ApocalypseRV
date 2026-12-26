@@ -1,0 +1,109 @@
+class_name TitleShell
+extends RefCounted
+## What the terminal answers. The commands hint at the network's state and never explain it.
+
+const HELD := ["orders", "log", "original"]
+const LOG_SHOWN := 6
+var _screen: TitleScreen
+
+
+func _init(screen: TitleScreen) -> void:
+	_screen = screen
+
+
+func run(command: String) -> void:
+	var words := command.strip_edges().split(" ", false)
+	var beat := _screen.command_beat()
+	if await _answer(beat, words[0], words.slice(1)) and await beat.wait(.06): _screen.prompt()
+
+
+## False when the command left the prompt to something else.
+func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool:
+	var unit := _screen.unit
+	var current := "unit%d" % unit
+	var here := _screen.mode == TitleScreen.Mode.MENU
+	var target := ""
+	for word in words:
+		if not word.begins_with("-"): target = word.trim_prefix("./")
+	var number := target.trim_prefix("unit")
+	var earlier := target.begins_with("unit") and number.is_valid_int() and number.to_int() < unit
+	match command:
+		"help":
+			_screen.say("ls  cat  rm  cp  ps  kill  who  whoami  mail  ping")
+			_screen.say("clear  dispatch  exit")
+		"ls":
+			var files: Array = ["log  orders  ", ["original", &"bad"], "  ", ["unit%d" % (unit - 1), &"dim"]]
+			if here: files.append_array(["  ", [current, &"user"]])
+			_screen.put(files)
+		"cat": _read(target, current, here, earlier)
+		"rm":
+			if target == current and here:
+				if not await _erase(beat): return false
+			elif earlier: _screen.say("rm: %s: already lost" % target)
+			elif target in HELD: _screen.say("rm: cannot remove '%s': Operation not permitted" % target)
+			elif target.is_empty(): _screen.say("rm: nothing to remove")
+			else: _screen.say("rm: cannot remove '%s': No such file or directory" % target)
+		"cp":
+			if here: _screen.say("cp: %s already exists" % current)
+			else: _screen.warn("cp: fabricator: No such device")
+		"ps":
+			_screen.say("  1  dispatch  running")
+			_screen.say(" %d  unit%d    <defunct>" % [unit - 1, unit - 1])
+			_screen.say(" %d  %s    %s" % [unit, current, "waiting" if here else "missing"])
+		"kill":
+			var id := target.to_int() if target.is_valid_int() else 0
+			if target == current or id == unit: _screen.say("kill: %s: not alive yet" % current)
+			elif earlier or id > 1 and id < unit: _screen.say("kill: already dead")
+			else: _screen.say("kill: who?" if target.is_empty() else "kill: Operation not permitted")
+		"who": _screen.say(current + "   tty1")
+		"whoami": _screen.say(current)
+		"mail": _screen.say("No mail.")
+		"ping":
+			if not target.is_empty(): _screen.say("PING " + target)
+			for i in 3:
+				if not await beat.wait(.7): return false
+				_screen.say("No reply.")
+			_screen.say("3 sent, 0 received")
+		"sudo":
+			_screen.say(current + " is not in the sudoers file.")
+			_screen.say("This incident will be reported.")
+			if not await beat.wait(1.2): return false
+			_screen.say("Report: no reply.")
+		"clear": _screen.clear()
+		"dispatch", "./dispatch":
+			if not here:
+				_screen.start()
+				return false
+			_screen.choose_difficulty()
+		"exit", "logout", "quit":
+			_screen.say("logout")
+			_screen.quit()
+			return false
+		_: _screen.say(command.left(36) + ": command not found")
+	return true
+
+
+func _read(target: String, current: String, here: bool, earlier: bool) -> void:
+	if target.is_empty(): _screen.say("cat: nothing to read")
+	elif target == "log":
+		for unit in range(_screen.unit - LOG_SHOWN, _screen.unit):
+			var ending := UnitHistory.ending(unit)
+			_screen.say("unit%d: %s, day %d" % [unit, ending.cause, ending.day])
+	elif target == "orders":
+		_screen.say("Keep the supply line open.")
+		_screen.say("Wait for new orders.")
+	elif target == current and here: _screen.say("cat: %s: Is a body" % current)
+	elif earlier: _screen.say("cat: %s: nothing left to read" % target)
+	else: _screen.say("cat: %s: No such file or directory" % target)
+
+
+## From the head down, and then another one is copied.
+func _erase(beat: TitleBeat) -> bool:
+	while not _screen.paper.is_empty():
+		_screen.paper.pop_back()
+		_screen.printed = _screen.paper.size()
+		if not await beat.wait(.016): return false
+	_screen.events.watching = false
+	if not await beat.wait(.9): return false
+	_screen.warn("cp: unit%d is missing, copying again" % _screen.unit)
+	return await beat.wait(.5) and await _screen.print_body(beat)

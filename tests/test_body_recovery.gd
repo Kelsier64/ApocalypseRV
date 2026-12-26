@@ -69,7 +69,7 @@ func _run() -> void:
 	check(player.recovery.shade.visible and closure > 0.0 and closure < 1.0, "An ordinary death gradually closes the view")
 	check(player.is_player_dead, "Recovery near the remains waits for the view to close")
 	await until(func() -> bool: return not player.is_player_dead, player.recovery.DEATH_FADE_SECONDS + 1.0)
-	check(player.recovery.record.text.is_empty(), "No approval is filed without a print")
+	check(player.recovery.record.story == null, "No approval is filed without a print")
 	check(not player.is_player_dead and station.jobs.is_empty() and player.position.x > 8 and player.global_basis.y.is_equal_approx(Vector3.UP),
 		"Missing materials allow upright recovery near the remains")
 	var remains := WorldEntities.get_container(player).get_children().filter(func(item): return item is CorpseProp and item.kind == "player")
@@ -94,11 +94,21 @@ func _run() -> void:
 	await frames(1)
 	check(AudioServer.is_bus_mute(master), "Changing the volume during the blackout preserves the mute")
 	await seconds(player.recovery.SUDDEN_HOLD + player.recovery.RECORD_SECONDS * 0.8)
-	check(player.recovery.record.text.contains("Kilo %d" % DispatchNetwork.unit) and player.recovery.record.text.ends_with("Reprint approved."), "The black screen files the loss and the approval (%s)" % player.recovery.record.text)
+	var console: DeathConsole = player.recovery.record
+	check(console.visible and console.shows(DeathLog.APPROVED), "The console shows the approval")
+	var printed := PackedStringArray()
+	var widest := 0
+	for line in console.story.lines:
+		var text := ""
+		for part: Array in line.parts: text += part[0]
+		widest = maxi(widest, text.length())
+		printed.append(text)
+	check("\n".join(printed).contains("unit%d: lost" % DispatchNetwork.unit) and console.story.lines[-1].at < console.story.length, "The record files the loss and prints its last line in time")
+	check(widest * DeathConsole.GLYPH.x <= DeathConsole.DRAFT.x, "Every line fits the narrowest console (%d characters)" % widest)
 	check(AudioServer.is_bus_mute(master) and station.jobs.is_empty() and rv.has_materials(recipe.costs), "The record is silent and printing has not started")
 	check(await until(player.recovery.awaiting_print, player.recovery.RECORD_SECONDS), "The order follows the record")
 	check(station.jobs.size() == 1 and station.jobs[0].remaining > recipe.duration * 0.98, "Death places one body order and shows it from the first layer")
-	check(not rv.has_materials(recipe.costs) and player.recovery.record.text.is_empty(), "The order is paid for and the record is gone")
+	check(not rv.has_materials(recipe.costs) and not player.recovery.record.visible, "The order is paid for and the record is gone")
 	await frames(3)
 	check(raker._get_current_combat_target_node() == null and not raker._collect_player_candidates().has(player),
 		"A player awaiting printing is no longer a cached target or candidate")

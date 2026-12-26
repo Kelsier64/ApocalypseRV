@@ -22,6 +22,7 @@ Each system has one file with three sections (Features, Rules and values, and Im
 
 | Document | Scope |
 |---|---|
+| [Title and failure screen](systems/title.md) | Main menu, unit printing, commands, rare events, the start of a run, lost runs and the unit history |
 | [Opening](systems/opening.md) | Two-room tutorial base, disabled RV preparation, garage exit, and departure |
 | [Player](systems/player.md) | Movement, stamina, health and death, dismemberment, hunger, SAN, and body printing |
 | [Items](systems/items.md) | Item contracts, inventory, fixed placement and support, storage, and held items |
@@ -30,7 +31,7 @@ Each system has one file with three sections (Features, Rules and values, and Im
 | [Economy](systems/economy.md) | Fuel, power, materials, salvage, crafting, recipes, and onboard tablet |
 | [World](systems/world.md) | World entry points, generation, roads and terrain, streaming, detail layers, and highway generation |
 | [POI](systems/poi.md) | Gas stations, roadside and off-road sites, bunkers, Megashelters, and instance transitions |
-| [Enemies](systems/enemies.md) | Raker, Barrel Man, Slender Speaker, white apparition, climbing onto the RV, target selection, and route pressure |
+| [Enemies](systems/enemies.md) | Raker, Barrel Man, Slender Speaker, lighthouse giant, white apparition, climbing onto the RV, target selection, and route pressure |
 | [Environment](systems/environment.md) | Day and night, weather, fog, dark adaptation, art direction, HUD, and settings |
 | [Dispatch](systems/dispatch.md) | Supervisor quota, relay station demands, strikes and the supervisor's list |
 | [Saves](systems/saves.md) | F6/F9 checkpoint scope, validation, and freeze policy |

@@ -12,10 +12,11 @@ const PROPS := ["scrap", "oil_barrel", "battery", "battery_large", "wheel", "gas
 	"medical/bandage", "medical/first_aid_kit", "medical/painkillers",
 	"lighting/road_flare", "lighting/chemical_lightstick",
 	"repair/duct_tape", "repair/tire_patch_kit",
+	"tomato_seeds", "food/tomatoes",
 	"food/canned_food", "food/energy_bar", "food/beef_jerky",
 	"food/military_ration", "food/canned_peaches", "food/instant_coffee"]
-const DEVICES := ["survey_antenna", "recovery_winch", "side_door_ladder", "roof_ladder", "cabin_light_strip", "dispatch_speaker", "dispatch_screen", "tablet_screen", "training_terminal", "driver_seat", "crafting_station", "fuel_port", "item_box", "scrapper", "bed"]
-const MONSTERS := ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn", BlackApparition.SCENE_PATH, Overprint.SCENE_PATH]
+const DEVICES := ["survey_antenna", "recovery_winch", "side_door_ladder", "roof_ladder", "cabin_light_strip", "dispatch_speaker", "dispatch_screen", "tablet_screen", "training_terminal", "driver_seat", "crafting_station", "fuel_port", "item_box", "scrapper", "bed", "rest_chair", "plant_pot"]
+const MONSTERS := ["res://enemies/raker.tscn", "res://enemies/crawler.tscn", "res://enemies/reverse_crawler.tscn", "res://enemies/barrel_man.tscn", "res://enemies/slender_speaker/slender_speaker.tscn", "res://enemies/lighthouse_giant/lighthouse_giant.tscn", BlackApparition.SCENE_PATH, Overprint.SCENE_PATH]
 static var _verified: Dictionary = {}
 
 static func item_scene_paths() -> Array[String]:

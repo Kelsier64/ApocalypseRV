@@ -50,7 +50,7 @@ static func segment_at(point: Vector2) -> Vector2i:
 ## delayed encounter when another tile is rebuilt or the player returns.
 static func plan(field: WorldField, segment: Vector2i) -> Dictionary:
 	var rng := field.regions.rng(segment, "slender_speaker_cell")
-	if rng.randf() >= CHANCE: return {"segment": segment, "tile": null, "candidates": []}
+	if rng.randf() >= Difficulty.monster_chance(CHANCE): return {"segment": segment, "tile": null, "candidates": []}
 	var cell := Rect2(segment.x * SEGMENT_LENGTH, -(segment.y + 1) * SEGMENT_LENGTH, SEGMENT_LENGTH, SEGMENT_LENGTH)
 	var anchor := cell.position + Vector2(rng.randf(), rng.randf()) * cell.size
 	var tile := field.tiles.at(Vector3(anchor.x, 0, anchor.y), field.profile)
@@ -66,6 +66,10 @@ static func static_valid(field: WorldField, point: Vector3) -> bool:
 	if not point.is_finite() or Vector2(point.x, point.z).length() < SAFE_RADIUS: return false
 	var sample := field.surface(point.x, point.z)
 	if sample.biome.amount(&"speaker_habitat") < 0.5: return false
+	return ground_valid(field, point, sample)
+
+## Dry, walkable ground with room for a giant, away from roads and sites.
+static func ground_valid(field: WorldField, point: Vector3, sample: Dictionary) -> bool:
 	if is_finite(float(sample.water_height)) or sample.occupied: return false
 	var road: Dictionary = sample.road
 	if road.distance - road.width * 0.5 < 40.0 or field.normal_at(point.x, point.z).y < cos(deg_to_rad(35.0)): return false

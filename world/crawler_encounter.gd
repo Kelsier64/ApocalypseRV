@@ -79,12 +79,13 @@ static func night_index_at(elapsed_seconds: float) -> int:
 
 static func scheduled_night(world_seed: int, night: int) -> bool:
 	if night < 0: return false
-	var shifted_night := night + posmod(world_seed, NIGHTS_PER_ENCOUNTER)
-	var block := floori(shifted_night / float(NIGHTS_PER_ENCOUNTER))
+	var length := maxi(2, roundi(Difficulty.monster_wait(NIGHTS_PER_ENCOUNTER)))
+	var shifted_night := night + posmod(world_seed, length)
+	var block := floori(shifted_night / float(length))
 	var calendar_rng := RandomNumberGenerator.new()
 	calendar_rng.seed = ("reverse-crawler:%d:%d" % [world_seed, block]).hash()
-	# Jitter by one night in each block to keep consecutive chances 2–4 nights apart.
-	return posmod(shifted_night, NIGHTS_PER_ENCOUNTER) == calendar_rng.randi_range(0, 1)
+	# Jitter within each block, never onto its last night, so two chances are never on consecutive nights.
+	return posmod(shifted_night, length) == calendar_rng.randi_range(0, length - 2)
 
 
 func _night_available() -> bool:
@@ -366,6 +367,7 @@ func _pursue_player(camera: Camera3D, player: CharacterBody3D, sees_player: bool
 			_clear()
 			return
 	if crawler.pursue(player, _last_seen, sees_player, delta):
+		player.blame("crawler")
 		player.kill()
 		_clear()
 
