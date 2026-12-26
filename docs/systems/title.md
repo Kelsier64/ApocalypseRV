@@ -31,7 +31,7 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 
 ## Implementation contracts
 
-- The title is `run/main_scene`. It stands alone, without a world. Playgrounds and tests load their world scenes directly and never pass through it.
+- The title is `run/main_scene`. It stands alone, without a world. Playgrounds and tests load their world scenes directly and never pass through it, except the [ten-minute demo](../../tests/playgrounds/dispatch_demo_playground.tscn), which shows the title as a child and names its own world in `RunEnding.world_scene`.
 - `start()` loads the world scene on a thread, adds it below the terminal and sets `WorldGenerator.gradual_opening`, so the opening window builds a slice per frame. The bar shows `opening_progress()`. Everything but the generator, entities, instances and environment is held with `PROCESS_MODE_DISABLED` until the unit wakes; the vehicle is released first so it settles. The title then frees itself.
 - A world loaded any other way (playground, checkpoint, test) still builds its opening window in `_ready`.
 - `RunEnding.begin` is the only way to lose a run and works once per run. `Player.blame(source)` names what is about to do harm; it counts for harm in the same frame, otherwise the kind of injury is filed. What the network cannot identify is `unknown`.
