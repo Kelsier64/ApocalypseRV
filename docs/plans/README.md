@@ -39,6 +39,8 @@
 | 疊印的追逐 | 聽不聽得出牠在哪、離多遠；門能不能真的救命，直線會不會來不及跑；牠停下來聽的時候夠不夠緊張，蹲著溜不溜得掉；撲過來時躲不躲得掉，被拖進身體看不看得懂；大隻和小隻玩起來差別夠不夠；吵醒後四處遊走會不會太煩；靠太近被發現的距離合不合理；調頭看起來順不順；屍體被融進去、從牠身上冒出來看不看得懂；身體彎過轉角、擠門和上下樓梯看起來順不順；正式地堡裡門框的手印會不會讓人起疑，三分之一的機率合不合適，和 Raker、黑影同時出現會不會太難。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Overprint` 場景 |
 | 地堡樓梯 | 三種格局上下樓、搬大件轉彎、上樓與下樓時被 Raker 追；欄杆會不會卡人或翻得過去；梯底的雜物會不會礙事，不同種子看不看得出差別。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Stairs` 場景，Esc → Playground 換種子；Raker 要在 `Full bunker` 遇到 |
 | 地堡漏水 | 滴水的間隔與音量夠不夠自然、會不會太吵；水波和天花板水漬在手電筒下看不看得清楚；淹水房多處漏水時順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Leaks` |
+| 地堡警報 | 遠遠看不看得到紅光、來不來得及停下；蹲下穿過、等它抬頭再走的節奏順不順；警報聲夠不夠嚇人、會不會太吵；Raker 衝向感應器時躲不躲得掉、能不能拿來調虎離山；警報箱找不找得到；每層的數量會不會太煩。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Indoor alarm` 場景 |
+| 地堡漏雨房 | 雨滴、水花與漣漪夠不夠像下雨；水聲夠大但不刺耳，從門外聽得出來；進門後聽不見 Raker 靠近的感覺合不合理、會不會不公平；玩家看不看得懂在裡面可以放心跑；出現機率是否太低。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Rain room` 場景 |
 | 淹水房的深坑線索 | 拿手電筒照水面，淺水透出的褐色和深坑的黑分不分得出來，會不會太明顯或根本看不出來；走動時水底的光自不自然；倒影夠不夠清楚。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Next room with deep water` |
 | Raker 撲抓 | 正面、背後被抓夠不夠嚇人；被抓離地面甩動時畫面會不會太晃，布娃娃身體自不自然；掙脫後落地順不順；側閃後撲空的動作順不順；狹窄走道裡手肘會不會穿牆。用 [raker_playground](../../tests/playgrounds/raker_playground.tscn) 或在地堡遇到 |
 | RV 換檔 | 調頭時停穩按 T 進倒檔、按 R 回一檔順不順；行進中連按 T 降到一檔後多按一下會打齒，會不會煩；空檔滑行時按 T 不再進一檔，習不習慣。打齒聲本身已確認，在車內聽時音量合不合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |
@@ -46,6 +48,7 @@
 | Demo 地堡的遭遇 | 拿走任一件物資後，Raker 站在門外那間房的另一頭，走近門口牠才醒來追：轉身時有沒有一眼看到牠、嚇不嚇人，看到牠之後敢不敢回頭拿剩下的；只拿一件就逃，要再下去面對牠一次會不會太煩；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。兩隻油桶人都不在主路線上，四處搜的時候不小心撞見夠不夠意外；疊印睡在 B3 樓梯口：走路進去、逃跑時才吵醒牠，兩隻一起追會不會太亂；一路衝刺進去會先吵醒牠，牠會找到物資房來，會不會覺得不公平；B3 值不值得下去看。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
 | Demo 的測向定位 | 開場已記好第一筆方位，但平板的頻率與方位沒有預先調好：不看說明的人會不會在出發前照派遣螢幕調[雷達平板](../systems/items.md#survey-tablet)，並按 Enter 記下第二筆來定出位置；找不找得到第一個左轉和最後的右轉。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Battery ready, before the drive` |
 | 打雷 | 近雷夠不夠嚇人、會不會太亮或太吵；聲音聽不聽得出從哪一側來；一陣一陣的節奏與一兩分鐘的安靜合不合適；車內與室內聽起來夠不夠悶。用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Thunderstorm` 場景，Esc → Playground 按 `Close strike` 等按鈕 |
+| 月光與雲 | 晴夜關車燈慢慢開，看不看得清路緣、會不會太亮；雲遮住月亮時夠不夠黑、來不來得及減速或開燈；抬頭看不看得出下一片雲要來；雲飄的快慢順不順。自然天氣大約每四晚只有一晚有超過一分鐘的月光，會不會太少。用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Moonlit drive` 場景，Esc → Playground 的 Moon 區調雲量與亮度 |
 | 巨人只追車才奔跑 | 徒步被追時，大步走來夠不夠有壓迫感；衝刺拉得開、體力用完又被追近的節奏好不好；密林裡撞樹減速後會不會太好逃。車子起步與停下時，跑與走的切換自不自然。速度是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `walk_chase_speed` |
 | 巨人砸行駛中的車 | 一塊完整的車板要挨兩拳才掉：第一拳打中後看不看得出車板受損，兩拳之間約五秒的間隔夠不夠有壓迫感；車子剛起步時第一拳會落空，像不像被你甩開，還是像沒打準；加速逃跑時兩拳可能落在不同車板上，會不會覺得牠砸不動車。用 [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) 加 `-- --mode=5` |
 | Demo 結尾的巨人 | 出站後聽不聽得出旋律在 RV 那一側；牠走出霧、橫越去路時像不像剛好走過來；走到一半突然轉頭、不停步就追過來的那一刻嚇不嚇人；從約 48 公尺外開始追，來不來得及反應。距離與秒數在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。開車逃離還沒測過。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
@@ -58,7 +61,9 @@
 | 地堡往返測試場 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) 開場就在真實地堡入口前；F7 的外觀視角看不看得到門面，F6 往返後停在戶外、場景不關閉。自動的 `--replay` 已通過，這兩個按鍵沒人按過 |
 | 車上設備貼圖加上 mipmap | 走動、轉頭時看合成台、置物箱、床鋪、駕駛座、絞盤和訓練終端機的烤漆還會不會閃爍；遠看是否糊掉，儀表與螢幕細節是否仍清楚 |
 | 高速爆胎失控 | 爆的那一下夠不夠嚇人（聲音、震動、方向盤被扯）；前輪扯向一側、後輪甩尾分不分得出來；鍵盤反打加鬆油門救不救得回來，會不會太難或太簡單；重踩煞車有沒有明顯更糟；時速 40 公里以下是否只是偏向。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) 加 `--station=7`，Esc → Playground 選輪胎與車速後按 `Run up and burst` |
+| 廢車堵路 | 遠遠看不看得出縫在哪、慢慢開過去會不會太擠或太鬆；封死的路上，一檔頂開、絞盤拖開、從草地繞過去三種做法順不順、力道像不像推一台車；大約每公里一群會不會太多；燒毀和翻倒的車、散落的貨物好不好看。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn)，Esc → Playground 選 **Wreck gap** 或 **Blocked road** |
 | 比人高的草 | 草叢從遠處看像不像成片的草原、邊緣與踩過的小徑自不自然；走進去擋視線的程度會不會太煩，貼近鏡頭的草葉會不會怪；蹲在裡面躲巨人有沒有效、好不好懂；沙沙的腳步聲（剪自樹林風聲）像不像草；開車壓過留下的倒伏痕跡。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 的 `--seed=42 --at=215,-702` 直接到草叢邊 |
+| 夜裡的車窗訪客 | 拍窗聲夠不夠輕、聽不聽得出方向；轉頭看到臉時嚇不嚇人、會不會太亮或太暗；退走的速度；早上的手印明不明顯。用 [window_scare_playground](../../tests/playgrounds/window_scare_playground.tscn)：Esc → Playground 選窗，按 Visit 或 Prints only，關選單後轉頭看，再按 Morning 看手印、開 Heavy rain 看它洗掉（先開 Run the clock） |
 
 ## 待辦
 

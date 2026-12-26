@@ -12,19 +12,68 @@ const CABLE := Color("3d3f3d")
 const LAMP_SCENE := preload("res://world/roadside_kit/streetlight.tscn")
 const WARM_WHITE := Color("ffe3bc")
 
-static func plan(world: WorldField, cell: Vector2i, grid: TerrainGrid) -> Dictionary:
+## `planned` is the tile's own scatter and brush, reused when a closed road needs a way around.
+static func plan(world: WorldField, cell: Vector2i, grid: TerrainGrid, planned := {}) -> Dictionary:
 	var bounds := world.tiles.rect(cell, world.profile)
 	var markers: Array[Dictionary] = []
 	var result := {"markers": markers, "poles": [], "lamps": [],
-		"events": {"wrecks": [], "strips": [], "barrels": [], "monsters": [], "monster_scenes": [], "monster_yaws": []}}
-	for road in world.locations.roads_in(bounds.grow(10.0)):
-		if road.use == OpenRoad.Use.TRAIL: continue
-		_furniture(world, road, cell, result)
+		"events": {"wrecks": [], "strips": [], "barrels": [], "monsters": [], "monster_scenes": [], "monster_yaws": [],
+			"blockades": [], "spills": [], "loot": []}}
+	var roads := world.locations.roads_in(bounds.grow(10.0)).filter(func(road: OpenRoad) -> bool: return road.use != OpenRoad.Use.TRAIL)
+	for road: OpenRoad in roads: _furniture(world, road, cell, result)
+	for road: OpenRoad in roads:
+		var places := _blockades(world, road, cell, grid, result, planned)
 		for block in ceili(road.along[-1] / BLOCK):
-			_events(world, road, block, bounds, grid, result.events)
+			_events(world, road, block, bounds, grid, result.events, places)
 	return result
 
-static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2, grid: TerrainGrid, events: Dictionary) -> void:
+## Every blockade near the tile by its station, so the other events leave it room. Composes those the tile owns.
+static func _blockades(world: WorldField, road: OpenRoad, cell: Vector2i, grid: TerrainGrid, result: Dictionary, planned: Dictionary) -> Array[float]:
+	var places: Array[float] = []
+	var near := world.tiles.rect(cell, world.profile).grow(RoadBlockades.SPAN * 0.5 + RoadBlockades.QUIET)
+	for span in ceili(road.along[-1] / RoadBlockades.SPAN):
+		var middle := road.pose_at((span + 0.5) * RoadBlockades.SPAN).origin
+		if not near.has_point(Vector2(middle.x, middle.z)): continue
+		var place := RoadBlockades.slot(world, road, span)
+		if place.is_empty(): continue
+		places.append(place.s)
+		if world.tiles.at(road.pose_at(place.s).origin, world.profile) != cell: continue
+		var made := RoadBlockades.compose(world, road, place, grid, _cover.bind(world, cell, grid, result, planned))
+		if made.is_empty(): continue
+		var events: Dictionary = result.events
+		events.wrecks.append_array(made.wrecks)
+		events.spills.append_array(made.spills)
+		events.loot.append_array(made.loot)
+		events.blockades.append(made)
+		# Whoever left these vehicles here took the marker posts along.
+		var lane := RoadBlockades.sweep(made.line, RoadBlockades.MARGIN)
+		var posts: Array[Dictionary] = result.markers
+		for i in range(posts.size() - 1, -1, -1):
+			var at: Vector3 = posts[i].pose.origin
+			var post := RoadBlockades._box(Vector2(at.x, at.z), Vector2.UP, Vector2.ONE * 0.4)
+			if RoadBlockades._hits(post, lane) or made.wrecks.any(func(wreck: Dictionary) -> bool: return RoadSpawns._footprints_overlap(post, wreck.footprint)):
+				posts.remove_at(i)
+	return places
+
+## Everything solid beside the road near a point: trees, shrubs, rocks and logs, poles and lamps.
+static func _cover(at: Vector2, reach: float, world: WorldField, cell: Vector2i, grid: TerrainGrid, result: Dictionary, planned: Dictionary) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	var add := func(point: Vector3, radius: float) -> void:
+		if at.distance_to(Vector2(point.x, point.z)) < reach + radius: found.append(Vector3(point.x, point.z, radius))
+	for key in [cell] + world.tiles.neighbours(cell):
+		for tree in world.trees(key, grid if key == cell else null): add.call(tree.point, tree.radius)
+	var brush: Array[Transform3D] = planned.get("brush", [] as Array[Transform3D])
+	var scatter: Dictionary = planned.get("scatter", {})
+	if scatter.is_empty(): scatter = ScatterScenery.plan_tile(world, cell, grid, brush)
+	for pose in brush: add.call(pose.origin, 0.4)
+	for layer in ScatterCatalog.layers():
+		if not layer.solid: continue
+		for entry: Dictionary in scatter[layer.id]: add.call(entry.pose.origin, layer.radius * entry.pose.basis.get_scale().x)
+	for pair: Array in result.poles: add.call(pair[0].origin, 0.3)
+	for lamp: Transform3D in result.lamps: add.call(lamp.origin, 0.4)
+	return found
+
+static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2, grid: TerrainGrid, events: Dictionary, blockades: Array[float]) -> void:
 	var id := "road:%d:%s:%d" % [world.world_seed, road.id, block]
 	var wrecks := RoadSpawns._wreck_count(SitePlan.random_for(world.world_seed, id, "wrecks", 1).randf())
 	var slots := ["strip", "barrel", "man"]
@@ -39,6 +88,7 @@ static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2
 		if rng.randf() >= chances[i]: continue
 		var s := block * BLOCK + 15.0 + ((i * 3 + block) % 7) * 20.0 + rng.randf_range(-3.0, 3.0)
 		if s < 45 or s > road.along[-1] - 45 or not road.clear_of_crossings(s, 38): continue
+		if blockades.any(func(place: float) -> bool: return absf(place - s) < RoadBlockades.QUIET): continue
 		var pose := road.pose_at(s)
 		var margin := 2.45 if i >= 3 else 1.3
 		var offset: float = OpenRoad.WIDTH[road.kind] * 0.5 - margin
@@ -64,12 +114,13 @@ static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2
 				events.monster_yaws.append(rng.randf_range(-PI, PI))
 			_:
 				pose.origin += grid.normal * 0.08
-				pose.basis *= Basis(Vector3.UP, rng.randf_range(-0.65, 0.65) - RoadSpawns.WRECK_MODEL_YAW)
+				pose.basis *= Basis(Vector3.UP, rng.randf_range(-0.65, 0.65))
 				var fits := true
 				for corner in RoadSpawns._wreck_footprint(pose):
 					var edge := world.locations.nearest(corner)
 					if edge.get("id") != road.id or edge.distance > edge.width * 0.5: fits = false
-				if fits: events.wrecks.append({"transform": pose, "scene": RoadSpawns.WRECK_SCENE})
+				if fits: events.wrecks.append({"transform": pose, "scene": RoadWreck.SCENES[RoadWreck.Kind.CAR], "id": "%s:%s" % [id, slots[i]],
+					"burnt": SitePlan.random_for(world.world_seed, id, slots[i] + ":looks", 1).randf() < 0.2})
 
 static func _verge(world: WorldField, road: OpenRoad, s: float, offset: float) -> Transform3D:
 	if s < 20 or s > road.along[-1] - 20 or not road.clear_of_crossings(s, 12): return Transform3D.IDENTITY

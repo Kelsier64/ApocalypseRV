@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Script" path="res://world/instances/bunker_alarm_sensor.gd" id="sensor"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/alarm_sensor_case.res" id="case"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/alarm_sensor_head.res" id="head"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/alarm_sensor_lamp.res" id="lamp"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/alarm_sensor.res" id="shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 2
+bounds = AABB(-0.085, 0, -0.06, 0.17, 0.33, 0.171)
+
+[sub_resource type="BoxMesh" id="beam"]
+size = Vector3(0.007, 0.007, 1)
+
+[sub_resource type="SphereMesh" id="dot"]
+radius = 0.014
+height = 0.028
+radial_segments = 12
+rings = 6
+
+[node name="alarm_sensor" type="StaticBody3D"]
+script = ExtResource("sensor")
+metadata/placement = SubResource("placement")
+metadata/mount_height = 1.15
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+mesh = ExtResource("case")
+
+[node name="HousingCollision" type="CollisionShape3D" parent="."]
+shape = ExtResource("shape")
+
+[node name="Lamp" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.2, 0.006)
+mesh = ExtResource("lamp")
+cast_shadow = 0
+
+[node name="Glow" type="OmniLight3D" parent="."]
+position = Vector3(0, 0.2, 0.12)
+omni_range = 1.6
+shadow_enabled = false
+
+[node name="Head" type="Node3D" parent="."]
+position = Vector3(0, 0.1, 0.045)
+
+[node name="Drum" type="MeshInstance3D" parent="Head"]
+mesh = ExtResource("head")
+
+[node name="Beam" type="MeshInstance3D" parent="Head"]
+cast_shadow = 0
+mesh = SubResource("beam")
+
+[node name="Dot" type="MeshInstance3D" parent="Head"]
+cast_shadow = 0
+mesh = SubResource("dot")

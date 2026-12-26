@@ -17,6 +17,7 @@
 [ext_resource type="Script" path="res://world/crawler_encounter.gd" id="25_crawler"]
 
 [ext_resource type="Script" path="res://world/relay/dispatch_network.gd" id="26_dispatch"]
+[ext_resource type="Script" path="res://world/window_scare_encounter.gd" id="27_window_scare"]
 
 [sub_resource type="Resource" id="ProductionProfile"]
 script = ExtResource("19_profile")
@@ -84,4 +85,7 @@ script = ExtResource("24_black_apparition")
 
 [node name="CrawlerEncounter" type="Node3D" parent="."]
 script = ExtResource("25_crawler")
+
+[node name="WindowScareEncounter" type="Node3D" parent="."]
+script = ExtResource("27_window_scare")
 

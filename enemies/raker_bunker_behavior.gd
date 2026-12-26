@@ -32,6 +32,13 @@ func hear(actor: Raker, position: Vector3, loudness: float) -> void:
 	_investigate_at = position
 	_investigate_remaining = rules.investigate_seconds
 
+## An alarm on its floor calls it from any distance. It learns the place, not who set it off.
+func summon(actor: Raker, position: Vector3, seconds: float) -> void:
+	if actor.is_dead or not actor.can_process(): return
+	dormant = false
+	_investigate_at = position
+	_investigate_remaining = seconds
+
 func check_wake(actor: Raker) -> void:
 	if not dormant: return
 	if not actor._collect_player_candidates(rules.sight_wake_distance, true).is_empty():

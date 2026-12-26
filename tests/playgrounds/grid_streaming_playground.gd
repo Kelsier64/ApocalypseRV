@@ -13,6 +13,7 @@ const BOOKMARKS := {
 	"Bridge": Vector2(-3562.519, -1224.025), "Culvert": Vector2(893.23, 1416.285),
 	"Ford": Vector2(-490.814, -5119.628), "Cut": Vector2(-32.875, -3626.505),
 	"Winch": Vector2(88.0, 755.0),
+	"Wreck gap": Vector2(-266.2, -3370.3), "Blocked road": Vector2(1401.2, 1378.3),
 	"Mud": Vector2(134, 396), "Gully": Vector2(-2511, -99), "Shallow line": Vector2(-2495, -99),
 	"County": Vector2(87.19, 649.06), "Dirt": Vector2(-323.7, -199), "Relay road": Vector2(-32, -2363),
 	"Sand edge": Vector2(-850.3, -697.8),
@@ -159,7 +160,7 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	if open:
-		controls.note("Park with the handbrake on and right-click the Survey Tablet. Click a peak. Use left/right to select a digit and up/down to tune. Press Enter at LOCK. Click a log row to recall. B selects Bearing. Drive across the bearing, park and log again. Drag the dial to aim. Press S to scan terrain. C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the winch, stand beside it and hold E to pull. Tap E there to retract.")
+		controls.note("Park with the handbrake on and right-click the Survey Tablet. Click a peak. Use left/right to select a digit and up/down to tune. Press Enter at LOCK. Click a log row to recall. B selects Bearing. Drive across the bearing, park and log again. Drag the dial to aim. Press S to scan terrain. C selects first gear. Space releases the brake. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the winch, stand beside it and hold E to pull. Tap E there to retract. Wreck gap parks before a cluster with a way through, Blocked road before a closed one: push the wrecks in first gear, drag them with the winch, or drive around on the grass.")
 		var instances := PoiInstanceManager.new()
 		instances.name = "PoiInstances"
 		add_child(instances)

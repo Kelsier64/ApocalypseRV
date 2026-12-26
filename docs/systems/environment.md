@@ -7,6 +7,7 @@ Outdoor time, sun, weather, fog, and dark adaptation, plus the Esc settings menu
 | Function | Scope | Source | Playground |
 |---|---|---|---|
 | Time and Sun | Game clock, day and night lighting, date and time on the top right of the screen | [WorldClock](../../world/world_clock.gd) | [day_night](../../tests/playgrounds/day_night_playground.tscn) |
+| Moonlight | Moon disc, drifting cloud that covers it, and dim light on open ground in clear or dry overcast nights | [WorldMoon](../../world/world_moon.gd), [MoonSky](../../world/moon_sky.gd) | [weather](../../tests/playgrounds/weather_playground.tscn), `Moonlit drive` |
 | Weather | Sunny, cloudy, two levels of rain, three levels of fog, naturally changing over time | [WorldWeather](../../world/world_weather.gd) | [weather](../../tests/playgrounds/weather_playground.tscn) |
 | Wind and sand | Four wind tiers, direction, gusts, and biome-dependent dust. Dust tints the sky and reduces visibility. Rain curtains tilt with the wind, and crosswinds push the RV | [WorldWind](../../world/world_wind.gd), [WeatherDust](../../world/weather_dust.gd), [RV crosswind](rv.md#crosswind) | [weather](../../tests/playgrounds/weather_playground.tscn) |
 | Appearance of Fog | Persistent distant fog, weather fog, localized fog in forests | [WorldAtmosphereProfile](../../world/world_atmosphere_profile.gd), [world_atmosphere_profile.tres](../../world/world_atmosphere_profile.tres), [ForestFog](../../world/terrain/forest_fog.gd) | [volumetric_fog](../../tests/playgrounds/volumetric_fog_playground.tscn) |
@@ -26,11 +27,20 @@ Automated coverage includes [checkpoint weather and time](../../tests/test_check
 ### Time
 
 - A day lasts `WorldClock.day_length_minutes` real minutes. A new game starts on day 1 at `DEFAULT_TIME`. The top-right clock displays the day number and 24-hour time.
-- The sun rises at 06:00 and sets at 18:00. Morning and evening light is warm, and there is no natural light at night.
+- The sun rises at 06:00 and sets at 18:00. Morning and evening light is warm, and only the [moon](#moonlight) lights the night.
 - Time continues when the player is in an indoor instance, opening the inventory, or using a tablet.
 - Time and weather stay frozen during tutorial preparation. They resume after the player and the complete RV clear the open exit. See [opening](opening.md#opening-phase).
 - Resting in bed can skip several hours, see [player](player.md). Some monsters only appear during the day or night, see [enemies](enemies.md).
-- There are no seasons or moon phases.
+- There are no seasons or moon phases. The moon is always full.
+
+### Moonlight
+
+- The moon stands opposite the sun: it rises at dusk, is highest at midnight and sets at dawn. With an open sky the road, its markings and the verge can be told apart from the driver's seat with the lights off.
+- Cloud drifts across the moon with the wind. Behind cloud the ground is as dark as without a moon, and only dark adaptation is left. The light needs at least `moon_fade_seconds` to go from full to none, and the cloud that takes it can be seen coming.
+- Each night rolls its own cloudiness from the world seed. `moon_clear_cover` and `moon_overcast_cover` turn the roll into cover in clear weather and under a dry overcast.
+- Rain of light strength and light fog already block the moon completely. Dust dims it like the sun.
+- Moonlight changes neither the haze distance nor the haze color, and adds no ambient light. Shade and rooms without lamps stay dark, apart from the patch that falls through a window or door.
+- Monsters do not react to it. Light exposure reads only the `LOCAL_LIGHTS` group, and encounters read `daylight()`, which ignores the moon.
 
 ### Weather
 
@@ -195,6 +205,15 @@ During the tutorial, the menu provides additional options to restart the stage o
 - `WorldWind.dryness_for` combines moisture and canopy from the full `BiomeMap.BiomeBlend`. `exposure_for` reduces open-air wind by the canopy fraction times `TREE_SHELTER`. `dust_amount` applies speed, dryness and rain thresholds.
 - `WorldClock.wind_at(position)` samples gusts and the local canopy at the vehicle. Graphics and audio use the camera sample. The playground can force a native biome with `landform_override`. Without terrain or an override the wind has full exposure and raises no dust.
 - Dust does not write to the weather's fog amount, Slender Speaker's fog amount judgment is unaffected.
+
+### Moon contracts
+
+- `WorldMoon` is derived from the clock, weather and wind like `WorldWind`. It draws from no RNG and is not saved: after a load or a time jump the night starts again from its seeded clouds.
+- `WorldClock` reuses the sun's node for the moon once the sun is below the horizon, so there is one shadowed directional light at any time. Both lights are at zero when they change places. Code that wants sunlight at night must check `sun_direction().y`, as `WeatherDust` does. The node's volumetric fog energy is zero at night.
+- `WorldMoon.cloud_at` and [moon_sky.gdshader](../../world/moon_sky.gdshader) read the same cloud field with the same formula. Change both together, or the ground will darken without a cloud in the sky.
+- `MoonSky` adds the disc and the lit cloud over the finished haze with the environment's haze range, like `LightningBolt`. Its glow fades out toward the horizon, so distant ground gains no outline.
+- Compatibility shows dim lights far darker than Forward+. `WorldMoon.COMPATIBILITY_GAIN` raises the moon there to match the road seen in Forward+.
+- The only extra pass is one additive quad around the moon, drawn while the moon is up in dry, fogless weather. The shadow pass is the one the sun's node already had.
 
 ### Dust sampling and cost
 
