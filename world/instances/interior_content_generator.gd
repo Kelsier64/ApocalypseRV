@@ -57,7 +57,7 @@ func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) 
 			var footprint: Vector2 = _inside.rooms[index].footprint
 			area += footprint.x * footprint.y
 		var limits := _rules.area_supply_range
-		var budget := clampi(roundi(area / _rules.area_per_supply), limits.x, limits.y)
+		var budget := roundi(clampi(roundi(area / _rules.area_per_supply), limits.x, limits.y) * Difficulty.loot_scale())
 		for slot in budget:
 			var table := _rules.loot_tables[slot % _rules.loot_tables.size()]
 			_place_item(table.roll(_loot), _prefix + "supply:%d" % slot, _rotated(order, slot))
@@ -101,7 +101,7 @@ func _place_band(band: int, rooms: Array) -> void:
 	var room_count := rooms.size()
 	var groups := clampi(ceili(room_count / _rules.rooms_per_supply_group), base.x, base.y)
 	groups += clampi(ceili(room_count / _rules.rooms_per_extra_group), extra.x, extra.y)
-	var budget := roundi(groups * _rules.items_per_group[band] * _rules.supply_budget_scale)
+	var budget := roundi(groups * _rules.items_per_group[band] * _rules.supply_budget_scale * Difficulty.loot_scale())
 	var stash_target := maxi(_rules.minimum_stashes[band], floori(room_count * _rules.stash_fraction))
 	var stash_count := mini(stash_target, budget / 3)
 	var covered := mini(ceili(room_count * _rules.room_coverage), budget - 2 * stash_count)
@@ -168,7 +168,7 @@ func encounter_opportunities(distances: Array[float], depth: float) -> Array[Dic
 	for slot in mini(budget, order.size()):
 		var index: int = order[slot]
 		var band := _rules.band(distances[index], depth)
-		result.append({"room": index, "band": band, "success": rolls.randf() < _rules.encounter_rates[band]})
+		result.append({"room": index, "band": band, "success": rolls.randf() < Difficulty.monster_chance(_rules.encounter_rates[band])})
 	return result
 
 
@@ -177,7 +177,7 @@ static func holds_overprint(layout: Dictionary, rules: InteriorContentRules) -> 
 	if rules == null or rules.overprint_chance <= 0.0 or InteriorLayout.floor_count(layout) < 2: return false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("overprint:chance:%d" % int(layout.seed)).hash()
-	return rng.randf() < rules.overprint_chance
+	return rng.randf() < Difficulty.monster_chance(rules.overprint_chance)
 
 
 ## It beds down before anything else is placed, so nothing ends up underneath it.
@@ -199,7 +199,7 @@ func barrel_rolls() -> Array[Dictionary]:
 		if _inside.rooms[index].room_id not in _rules.barrel_room_ids: continue
 		# Draw both every time so one room's outcome never shifts the next.
 		var present := rolls.randf() < _rules.barrel_chance
-		var mimic := rolls.randf() < _rules.barrel_man_chance
+		var mimic := rolls.randf() < Difficulty.monster_chance(_rules.barrel_man_chance)
 		result.append({"room": index, "present": present, "mimic": present and mimic})
 	return result
 

@@ -72,7 +72,7 @@ func _physics_process(delta: float) -> void:
 		_delay = _rng.randf_range(15.0, 30.0) if _indoors else _rng.randf_range(45.0, 90.0)
 
 func _new_delay() -> float:
-	return _rng.randf_range(60.0, 120.0) if _indoors else _rng.randf_range(300.0, 540.0)
+	return Difficulty.monster_wait(_rng.randf_range(60.0, 120.0) if _indoors else _rng.randf_range(300.0, 540.0))
 
 func _clear() -> void:
 	if is_instance_valid(_actor): _actor.queue_free()

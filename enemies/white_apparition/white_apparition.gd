@@ -69,7 +69,7 @@ func _reset() -> void:
 
 func _enter_hidden() -> void:
 	_phase = Phase.HIDDEN
-	_time_left = _rng.randf_range(15.0, 35.0) * 60.0
+	_time_left = Difficulty.monster_wait(_rng.randf_range(15.0, 35.0) * 60.0)
 	_refresh_elapsed = 0.0
 	_ending_at_dusk = false
 	_gaze_elapsed = 0.0
@@ -121,7 +121,7 @@ func _advance_refresh(camera: Camera3D, delta: float) -> void:
 	_time_left -= delta
 	if _time_left > 0.0: return
 	if _rng.randf() < _refresh_chance(_refresh_elapsed) and _try_emerge(camera): return
-	_time_left = _rng.randf_range(5.0, 15.0) * 60.0
+	_time_left = Difficulty.monster_wait(_rng.randf_range(5.0, 15.0) * 60.0)
 
 static func _refresh_chance(elapsed: float) -> float:
 	if elapsed < 30.0 * 60.0: return 0.1

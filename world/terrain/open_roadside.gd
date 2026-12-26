@@ -28,7 +28,8 @@ static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2
 	var id := "road:%d:%s:%d" % [world.world_seed, road.id, block]
 	var wrecks := RoadSpawns._wreck_count(SitePlan.random_for(world.world_seed, id, "wrecks", 1).randf())
 	var slots := ["strip", "barrel", "man"]
-	var chances := [RoadSpawns.STRIP_CHANCE, RoadSpawns.BARREL_CHANCE, RoadSpawns.BARREL_MAN_CHANCE]
+	var chances := [RoadSpawns.STRIP_CHANCE, Difficulty.loot_chance(RoadSpawns.BARREL_CHANCE),
+		Difficulty.monster_chance(RoadSpawns.BARREL_MAN_CHANCE)]
 	for i in wrecks:
 		slots.append("wreck%d" % i)
 		chances.append(1.0)

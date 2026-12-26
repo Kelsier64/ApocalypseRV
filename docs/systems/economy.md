@@ -143,6 +143,16 @@ Cheating rules:
 - Flight affects the tablet operator. It bypasses gravity and collision and uses no stamina. Death, seating, and world transitions clear flight. Disable it before saving.
 - `time` and `weather` are just changed immediately once, after that, they follow the natural rules.
 
+### Difficulty and supplies
+
+The [loot factor](player.md#difficulty) applies to:
+
+- a site marker's spawn chance (`PoiLootPoint.effective_chance`). A marker stays as authored when it is `guaranteed`, or certain with its own candidates. Chances cap at 1, so easy adds less at small sites (most of their markers are already certain or near it) than in bunkers;
+- the supply budget of bunkers and megashelters. Guaranteed draws, the jackpot and fixed items stay;
+- the chance of a loose oil barrel on a road.
+
+The opening shelter's stock does not change, nor do barrels inside bunkers. The same seed and level give the same supplies. The supervisor only asks for supplies made of materials that hard sites still yield ([test](../../tests/test_difficulty.gd)).
+
 ## Implementation contracts
 
 ### Terminal UI

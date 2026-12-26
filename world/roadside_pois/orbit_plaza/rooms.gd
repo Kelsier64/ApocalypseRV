@@ -257,6 +257,7 @@ func _stock(p: Parts, label: String, at: Vector3, chance: float, table: LootTabl
 	point.point_id = StringName(label)
 	point.transform = p.origin * Transform3D(Basis.IDENTITY,at)
 	point.spawn_chance = chance
+	point.guaranteed = chance >= 1.0
 	point.loot_table = table
 	point.large_salvage_floor_offset = large_floor_offset
 	loot.add_child(point)

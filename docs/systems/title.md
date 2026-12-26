@@ -20,7 +20,7 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 ## Rules and values
 
 - The menu works from the first frame. Arrow keys, mouse and gamepad move it, typing goes to the prompt, and Enter runs a typed command or, with an empty line, the selected item.
-- Dispatching asks for the difficulty first, with normal selected. The failure screen sends the next unit at once on the same difficulty. Nothing scales with the difficulty yet.
+- Dispatching asks for the difficulty first, with normal selected. The failure screen sends the next unit at once on the same difficulty. The level scales [damage, hunger, loot and monster frequency](player.md#difficulty).
 - Checks fail, a substitute is used and the job goes on. A question waits `PROMPT` seconds; a `y` or `n` answers it, and a no is not authorized.
 - Each place on the body can be misprinted, up to `UnitPrint.MOST` in one body. The chance rises with the unit number. A misprint is printed in red and reported when its row is done; a clean body is questioned as well.
 - The title, FATAL COPY ERROR, appears on this screen only. The project keeps its name, because `config/name` decides the `user://` folder. If the player starts a unit before the title has shown, it is shown first.
