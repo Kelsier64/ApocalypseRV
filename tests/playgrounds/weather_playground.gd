@@ -120,6 +120,7 @@ func _ready() -> void:
 	elif scenario == "Moonlit drive":
 		_weather = WEATHERS.keys().find("clear")
 		clock.wind.set_override(WorldWind.BREEZE)
+		clock.atmosphere.moon_enabled = true
 		clock.moon.override_cover = _moon_cover
 	elif scenario == "Deadwood fog":
 		_weather = WEATHERS.keys().find("medium_fog")
@@ -204,6 +205,7 @@ func _build_controls(scenario: String) -> void:
 	controls.readout("Clock", func() -> String: return "Day %d, %02d:%02d" % [clock.day_number(), floori(clock.hour_of_day()), floori(fmod(clock.hour_of_day(), 1.0) * 60.0)])
 	controls.section("Moon")
 	if scenario == "Moonlit drive": controls.note("Starts at 22:00 with the headlights off. Drive slowly by the outline of the road, and look up to see the next cloud coming.")
+	controls.toggle("Moonlight on (off in the game)", clock.atmosphere.moon_enabled, func(on: bool) -> void: clock.atmosphere.moon_enabled = on)
 	controls.choice("Cloud over the moon", PackedStringArray(["Natural", "Set by the slider"]), int(clock.moon.override_cover >= 0.0), func(index: int) -> void:
 		clock.moon.override_cover = _moon_cover if index == 1 else -1.0)
 	controls.slider("Cloud cover", 0.0, 1.0, 0.05, _moon_cover, func(value: float) -> void:
