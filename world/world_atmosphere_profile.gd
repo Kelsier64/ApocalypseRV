@@ -24,6 +24,25 @@ class_name WorldAtmosphereProfile
 ## Share of the sun that lights the mist, so a strong sun does not wash it out.
 @export_range(0.0, 1.0, 0.01) var mist_sun_scattering := 0.5
 
+@export_group("Moonlight")
+## The sun's node lights the ground as the moon after sunset. No ambient light goes
+## with it: shade, walk-in rooms and covered nights stay as dark as without a moon.
+@export_range(0.0, 1.0, 0.005) var moon_energy := 0.1
+@export var moon_color := Color("a9bddb")
+@export_range(0.0, 2.0, 0.01) var moon_disc_energy := 0.75
+@export_range(0.0, 0.5, 0.005) var moon_glow_energy := 0.12
+## Cloud cover of the clearest and the cloudiest night, in clear weather and under
+## a dry overcast. A cover of 1 leaves next to no gap.
+@export var moon_clear_cover := Vector2(0.1, 0.45)
+@export var moon_overcast_cover := Vector2(0.4, 1.0)
+## Width of a cloud's edge, as a share of the cover.
+@export_range(0.01, 0.5, 0.01) var moon_cloud_softness := 0.12
+## The light needs at least this long to go from full to none.
+@export_range(0.1, 60.0, 0.5, "suffix:s") var moon_fade_seconds := 12.0
+## Cloud drift in sky-plane units per game hour, and what each m/s of wind adds.
+@export_range(0.0, 4.0, 0.05) var moon_drift_floor := 0.2
+@export_range(0.0, 0.5, 0.005) var moon_drift_share := 0.025
+
 @export_group("Weather Haze")
 @export_range(0.0, 500.0, 0.5, "suffix:m") var weather_begin := 8.0
 @export_range(1.0, 1000.0, 0.5, "suffix:m") var light_end := 150.0

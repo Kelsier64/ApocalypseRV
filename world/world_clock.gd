@@ -3,6 +3,7 @@ class_name WorldClock
 ## One simulation clock per outdoor world, including time spent inside POIs.
 signal minute_changed(day: int, hour: int, minute: int)
 const DAY_SECONDS := 86400.0
+const HOUR_SECONDS := 3600.0
 const DEFAULT_TIME := 8.0 * 3600.0
 @export_range(1.0, 1440.0) var day_length_minutes := 30.0
 @export var atmosphere: WorldAtmosphereProfile = preload("res://world/world_atmosphere_profile.tres")
@@ -12,6 +13,9 @@ var weather := WorldWeather.new()
 ## Derived from the weather segment and game time; ready after _ready.
 var wind := WorldWind.new()
 var thunder: WeatherThunder
+## Derived like the wind; its light falls through `sun` once the sun is down.
+var moon := WorldMoon.new()
+var _moon_sky: MoonSky
 var _rain: WeatherRain
 ## Presentation samples at the active camera, refreshed by apply_time; never saved.
 ## Visuals and sound read these instead of sampling the wind themselves.
@@ -107,6 +111,9 @@ func _ready() -> void:
 	thunder = WeatherThunder.new()
 	thunder.initialize(world_seed)
 	add_child(thunder)
+	moon.initialize(world_seed)
+	_moon_sky = MoonSky.new()
+	add_child(_moon_sky)
 	var dust_field := WeatherDust.new()
 	dust_field.name = "WeatherDust"
 	dust_field.clock = self
@@ -164,6 +171,7 @@ func hour_of_day() -> float:
 func set_time(day: int, hour: float) -> void:
 	if day < 1 or not is_finite(hour) or hour < 0.0 or hour >= 24.0: return
 	elapsed_seconds = (day - 1) * DAY_SECONDS + hour * 3600.0
+	moon.settle()
 	apply_time()
 	_notify_minute()
 
@@ -188,6 +196,7 @@ func restore(data: Dictionary) -> bool:
 	if not valid_state(data): return false
 	elapsed_seconds = float(data.elapsed_seconds)
 	day_length_minutes = float(data.day_length_minutes)
+	moon.settle()
 	apply_time()
 	_notify_minute()
 	return true
@@ -264,6 +273,16 @@ func apply_time(real_delta: float = 0.0) -> void:
 	sun.light_volumetric_fog_energy = atmosphere.mist_sun_scattering * lerpf(1.0, atmosphere.fog_sun_min_scattering, mist)
 	# The light emits along -Z; the visible disk sits in the opposite direction.
 	sun.global_basis = Basis.looking_at(-direction, Vector3.UP)
+	moon.update(atmosphere, elapsed_seconds, direction, conditions, wind, haze_dust, real_delta)
+	var moon_direction := WorldMoon.direction(direction)
+	if direction.y < 0.0:
+		# One node carries both lights: each is at zero when they change places.
+		sun.light_color = atmosphere.moon_color
+		sun.light_energy = moon.light_energy(atmosphere)
+		# Mist must not glow in moonlight, or it would show what the dark hides.
+		sun.light_volumetric_fog_energy = 0.0
+		sun.global_basis = Basis.looking_at(-moon_direction, Vector3.UP)
+	_moon_sky.present(moon, moon_direction, atmosphere, environment)
 	sky_material.set_shader_parameter("horizon_color", horizon)
 	sky_material.set_shader_parameter("zenith_color", zenith)
 	sky_material.set_shader_parameter("sun_direction", direction)

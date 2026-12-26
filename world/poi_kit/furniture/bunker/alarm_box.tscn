@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://world/poi_kit/poi_furniture_placement.gd" id="placement"]
+[ext_resource type="Script" path="res://world/instances/bunker_alarm_box.gd" id="box"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/alarm_box_case.res" id="case"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/alarm_box_lever.res" id="lever"]
+[ext_resource type="ArrayMesh" path="res://assets/models/bunker_facility_devices/alarm_box_lamp.res" id="lamp"]
+[ext_resource type="Shape3D" path="res://world/poi_kit/furniture/bunker/collision/alarm_box.res" id="shape"]
+
+[sub_resource type="Resource" id="placement"]
+script = ExtResource("placement")
+type = 2
+bounds = AABB(-0.17, 0, -0.07, 0.357, 0.52, 0.159)
+front_clearance = 0.9
+
+[node name="alarm_box" type="StaticBody3D"]
+script = ExtResource("box")
+metadata/placement = SubResource("placement")
+metadata/mount_height = 1.15
+
+[node name="Housing" type="MeshInstance3D" parent="."]
+mesh = ExtResource("case")
+
+[node name="HousingCollision" type="CollisionShape3D" parent="."]
+shape = ExtResource("shape")
+
+[node name="Lamp" type="MeshInstance3D" parent="."]
+position = Vector3(0.004, 0.3, 0.056)
+mesh = ExtResource("lamp")
+cast_shadow = 0
+
+[node name="Glow" type="OmniLight3D" parent="."]
+position = Vector3(0.004, 0.3, 0.17)
+light_color = Color(1, 0.09, 0.05, 1)
+light_energy = 0.3
+omni_range = 1.8
+shadow_enabled = false
+visible = false
+
+[node name="Lever" type="MeshInstance3D" parent="."]
+position = Vector3(0.17, 0.215, 0)
+mesh = ExtResource("lever")

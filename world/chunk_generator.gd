@@ -187,7 +187,7 @@ static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 					decks.append({"road": road, "span": span, "owned": world.tiles.at(center, world.profile) == cell})
 				break
 	result.decks = decks
-	result.roadside = OpenRoadside.plan(world, cell, result.grid)
+	result.roadside = OpenRoadside.plan(world, cell, result.grid, result)
 	return result
 
 static func _load_site_scene(path: String, tree: SceneTree, result: Dictionary) -> void:
@@ -488,6 +488,7 @@ func _build_navigation(gradual: bool = false) -> void:
 		NavigationServer3D.source_geometry_parser_set_callback(parser, Callable())
 		NavigationServer3D.free_rid(parser)
 	_append_water_obstacles(source)
+	_append_wrecks(source)
 	# Closed mesh shells alone can leave terrain navigation underneath them.
 	# Authored solid decorative volumes explicitly remove that interior space.
 	for building in get_children():
@@ -538,6 +539,13 @@ func _build_navigation(gradual: bool = false) -> void:
 	_navigation_source = source
 	_navigation_indices = source.get_indices()
 	_bake_navigation(nav, giant_nav, source)
+
+## Wrecks can move, so the engine's static-body parser passes over them.
+func _append_wrecks(source: NavigationMeshSourceGeometryData3D) -> void:
+	for child in get_children():
+		if not child is RoadWreck or child.is_queued_for_deletion(): continue
+		for shape: CollisionShape3D in child.find_children("*", "CollisionShape3D", false, false):
+			if shape.shape is BoxShape3D: _append_box_faces(source, shape.shape.size, global_transform.affine_inverse() * shape.global_transform)
 
 func _seam_trees(neighbour: Vector2i) -> Array[Dictionary]:
 	return field.trees(neighbour)
@@ -804,7 +812,7 @@ func activate_deferred_actors(spawn_new: bool) -> void:
 	_spawn_road_monsters()
 
 func _spawn_road_monsters() -> void:
-	# The shared once-only latch also owns loose barrels. They must not be
+	# The shared once-only latch also owns loose barrels and the loot of blockades. They must not be
 	# rebuilt with static chunk geometry after pickup, explosion or a rebake.
 	if actors_deferred or not navigation_ready or _road_monsters_spawned or road_spawns.is_empty(): return
 	_road_monsters_spawned = true
@@ -819,13 +827,11 @@ func _spawn_road_monsters() -> void:
 		monster.global_position = point - Vector3.UP * 0.5 if monster is BarrelMan else point
 		var yaws: Array = road_spawns.get("monster_yaws", [])
 		if index < yaws.size(): monster.global_rotation.y = float(yaws[index])
-	var barrels: Array = road_spawns.get("barrels", [])
-	for index in range(barrels.size()):
-		var placement: Dictionary = barrels[index]
-		var barrel: Item = load(placement.scene).instantiate()
-		barrel.restore_item_state({"id": placement.id})
-		container.add_child(barrel)
-		barrel.global_transform = placement.transform
+	for placement: Dictionary in road_spawns.get("barrels", []) + road_spawns.get("loot", []):
+		var item: Item = load(placement.scene).instantiate()
+		item.restore_item_state({"id": placement.id})
+		container.add_child(item)
+		item.global_transform = placement.transform
 
 ## The terrain itself clips the waterline. Own only interior cells, but include
 ## the one-cell halo in both navigation layers' deep-water exclusion spans.

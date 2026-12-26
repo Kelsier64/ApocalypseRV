@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="BunkerAlarmSettings" format=3]
+
+[ext_resource type="Script" path="res://world/instances/bunker_alarm_settings.gd" id="settings"]
+
+[resource]
+script = ExtResource("settings")
+floor_chance = 0.6
+sensors = Vector2i(2, 4)
+clear_run = 1.2
+lane = 0.6
+beam_height = 1.25
+watch_seconds = 5.0
+turn_seconds = 1.1
+away_seconds = 3.5
+away_degrees = 70.0
+sound_seconds = 30.0
+loudness = 35.0
+pulse_seconds = 5.0
+rearm_seconds = 12.0

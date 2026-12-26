@@ -250,7 +250,7 @@ func _clean_fixture() -> void:
 		cleaned_chunks[chunk.get_instance_id()] = true
 		# Only remove encounter props. Preserve terrain, trees, POIs and barriers.
 		for child in chunk.get_children():
-			if child is TireSpikeStrip or child.scene_file_path == RoadSpawns.WRECK_SCENE:
+			if child is TireSpikeStrip or child is RoadWreck:
 				child.queue_free()
 				removed_obstacles += 1
 

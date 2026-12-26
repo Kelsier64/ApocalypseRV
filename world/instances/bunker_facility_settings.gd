@@ -25,3 +25,11 @@ extends Resource
 ## Gap between a flooded room's drops and its furniture.
 @export var flood_leak_clearance: float
 @export var flood_leak_db: float
+@export_group("Rain room")
+## Chance that a bunker with a shallow flooded room has water falling through its whole ceiling.
+@export_range(0.0, 1.0) var rain_chance: float
+## Falling streams per square metre.
+@export var rain_density: float
+@export var rain_db: float
+## The falling water as heard from outside the room.
+@export var rain_wall_db: float

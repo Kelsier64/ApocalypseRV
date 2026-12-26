@@ -5,6 +5,8 @@ class_name WorldGenerator
 var outdoor_sites: Dictionary = {}
 var dormant_items: Dictionary = {}
 var destroyed_trees: Dictionary = {}
+## Set by a checkpoint: boxes that road wrecks must leave free, see WorldField.kept_clear.
+var kept_clear: Array = []
 var generated_keys: Array[Vector2i] = []
 var generated_giant_segments: Array[Vector2i] = []
 var giant_navigation_map := RID()
@@ -82,6 +84,7 @@ func _ready() -> void:
 	giant_navigation_map = _create_giant_map()
 	charge_navigation_map = _create_giant_map()
 	field.destroyed_trees = destroyed_trees
+	field.kept_clear = kept_clear
 	# Thin scenery and independently baked tile edges must not quantize into
 	# the same merge cell. Two distinct terrain detail vertices can be less
 	# than a centimetre apart on the same contour.

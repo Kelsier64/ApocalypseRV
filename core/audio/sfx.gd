@@ -20,6 +20,10 @@ const ENGINE_MASK_DB := -6.0
 const LOUDSPEAKER_MASK_SHARE := 1.0 / 3.0
 ## Outside one-shots keep this share of their panning under full wind masking.
 const WIND_PANNING := 0.4
+## A monster behind loud falling water, and the distances between which that builds up.
+## One close enough to touch is heard as usual.
+const MONSTER_MASK_DB := -30.0
+const MONSTER_MASK_RANGE := Vector2(1.5, 4.0)
 ## Outdoor echo tails play on their own voices, so they never take the pool.
 const MAX_ECHOES := 4
 ## Echo level gained against the direct sound at the event's max distance.
@@ -64,6 +68,8 @@ var _mask := 0.0
 ## How strongly the weather wind masks outside sound where the listener stands,
 ## 0 to 1; WorldWindAudio sets it. It only applies in the outdoor world.
 var wind_masking := 0.0
+## How strongly falling water around the listener covers monsters, 0 to 1. BunkerDownpour sets it.
+var monster_masking := 0.0
 ## Current wind masking after the transition, 0 to 1.
 var _wind := 0.0
 ## Room reverb inserted on Effects while the listener is inside a POI interior.
@@ -97,6 +103,7 @@ func ui(cue: StringName) -> void:
 func accent(cue: StringName, source: Node3D) -> bool:
 	if not listening_to(source): return false
 	if cue == &"chase":
+		if monster_mask_db(source) < MONSTER_MASK_DB * 0.5: return false
 		if _chase_wait > 0.0 or _music.playing: return false
 		var camera := listener_camera()
 		if not camera or camera.global_position.distance_to(source.global_position) > 40.0: return false
@@ -133,6 +140,7 @@ func set_listener_viewport(viewport: Viewport, room: AudioEffectReverb = null, t
 	_listener.audio_listener_enable_3d = true
 	_mask = 0.0
 	_wind = 0.0
+	monster_masking = 0.0
 	for bus_name in _cover: _set_cover(bus_name, 0.0)
 	_set_mask(0.0, 0.0)
 
@@ -152,7 +160,7 @@ func play(event: SoundEvent, source: Node3D, local_position := Vector3.ZERO, gai
 	if event.cooldown_seconds > 0.0: _last_played[id] = now
 	voice.stream = _sample(event)
 	voice.bus = bus_at(at, source.get_world_3d()) if event.occlusion_by_position else event.bus
-	SoundAttenuation.set_level_db(voice, event.volume_db + gain_db)
+	SoundAttenuation.set_level_db(voice, event.volume_db + gain_db + monster_mask_db(source))
 	voice.pitch_scale = 1.0 + _rng.randf_range(-event.pitch_variation, event.pitch_variation)
 	event.attenuation.apply(voice)
 	voice.panning_strength = _panning(voice.bus)
@@ -165,6 +173,15 @@ func play(event: SoundEvent, source: Node3D, local_position := Vector3.ZERO, gai
 	if event.outdoor_echo_db > -80.0 and voice.bus == &"Exterior" and _listener == get_tree().root:
 		_play_echo(voice, event)
 	return true
+
+
+## Level a monster loses behind falling water. Every walking body but the player's is one.
+func monster_mask_db(source: Node3D) -> float:
+	if monster_masking <= 0.0 or not source is CharacterBody3D or source.is_in_group(Groups.PLAYER): return 0.0
+	var camera := listener_camera()
+	if camera == null: return 0.0
+	var away := camera.global_position.distance_to(source.global_position)
+	return MONSTER_MASK_DB * monster_masking * smoothstep(MONSTER_MASK_RANGE.x, MONSTER_MASK_RANGE.y, away)
 
 
 ## Draw uniformly from the other takes, without touching gameplay randomness.

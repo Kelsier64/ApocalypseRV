@@ -17,6 +17,10 @@ var destroyed_trees: Dictionary = {}
 ## Tile -> cell -> direction of tall grass an RV laid flat. Kept for this world
 ## only: checkpoints do not carry it, and loaded RVs press their own ground.
 var pressed_grass: Dictionary[Vector2i, Dictionary] = {}
+## Where the player left the road wrecks they shifted, by wreck ID. Session only.
+var moved_wrecks: Dictionary[String, Transform3D] = {}
+## Oriented boxes ([Transform3D, half extents]) a checkpoint restores things into. No wreck is built there.
+var kept_clear: Array = []
 var regions: RegionPlanner
 var environment: EnvironmentField
 var biomes: BiomeMap

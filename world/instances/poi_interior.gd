@@ -30,6 +30,7 @@ var network: DispatchNetwork ## Set before build; null outside a world.
 var station: RelayStation
 var noise: IndoorNoise
 var generators: Array[BunkerGenerator] = [] # Indexed by floor, starting at the entrance.
+var alarms: Array[BunkerAlarm] = [] # Only floors with sensors.
 var cancelled := false
 var build_timeout_ms := 60000
 var room_count := 0
@@ -161,6 +162,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	# Choose the service door against published geometry before supplies or
 	# restored actors can influence placement on a later visit.
 	if not _add_links(saved.is_empty()): return false
+	if profile_id == &"bunker":
+		_place_alarms()
+		_place_rain()
 	if profile_id in [&"bunker", &"megashelter"]:
 		facility = BunkerFacility.new()
 		facility.name = "Facility"
@@ -170,6 +174,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		# An existing empty interior stays empty. Never populate on reentry.
 		content = saved.content.duplicate(true)
 		if profile_id == &"bunker":
+			for alarm in alarms:
+				alarm.disabled = alarm.level in content.get("silenced_floors", [])
+				if alarm.disabled: alarm.box.show_disabled()
 			for level: int in content.powered_floors:
 				generators[level].running = true
 				_light_floor(level)
@@ -216,6 +223,19 @@ func _start_floor_power(level: int) -> void:
 func _place_floods() -> void:
 	preload("res://world/instances/bunker_flood_placement.gd").furnish(self)
 
+## After the bake, so the corridors keep their routes. A staged interior may insist on sensors here.
+func _place_alarms() -> void:
+	preload("res://world/instances/bunker_alarm_placement.gd").furnish(self)
+
+## After the bake, when rays find the furniture. A staged interior may insist on rain here.
+func _place_rain() -> void:
+	preload("res://world/instances/bunker_rain_placement.gd").furnish(self)
+
+func alarm_on(level: int) -> BunkerAlarm:
+	for alarm in alarms:
+		if alarm.level == level: return alarm
+	return null
+
 ## The puddle or flooded room that wets these feet.
 func water_at(feet: Vector3) -> Node3D:
 	for hazard in hazards:
@@ -236,6 +256,8 @@ func flood_at(point: Vector3) -> BunkerFlood:
 	return null
 
 func _light_floor(level: int) -> void:
+	var alarm := alarm_on(level)
+	if alarm != null: alarm.powered = true
 	for hazard in hazards:
 		if hazard.kind == BunkerHazard.Kind.WATER and hazard.floor_index == level:
 			hazard.powered = true
@@ -408,9 +430,12 @@ func patrol_route(start: Vector3, other: int, target: int) -> PackedVector3Array
 		previous = point
 	return path
 
+## A patrol never walks through a sensor's corridor, or it would keep setting the alarm off.
 func patrol_neighbors(home: int, spawn: Vector3) -> Array[int]:
+	var watched := func(index: int) -> bool: return alarms.any(func(alarm: BunkerAlarm) -> bool: return alarm.watches(index))
+	if watched.call(home): return []
 	return BunkerContent.patrol_neighbors(layout, home).filter(func(neighbor: int) -> bool:
-		return not patrol_route(spawn, home, neighbor).is_empty() \
+		return not watched.call(neighbor) and not patrol_route(spawn, home, neighbor).is_empty() \
 			and not patrol_route(navigation_anchor(neighbor), neighbor, home).is_empty())
 
 func floor_at(point: Vector3) -> int:
