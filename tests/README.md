@@ -27,6 +27,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 
 | Core tests | Main purpose |
 |---|---|
+| [plant_pot](test_plant_pot.gd) | Planting, growth by game time with light and water, window, lamp and rain sources, pause and recovery, harvest, carrying a planted pot, and seed loot tables |
 | [item_catalog](test_item_catalog.gd) | Item names, scene whitelist, icons, recipes, food and loot consistency |
 | [item_player](test_item_player.gd), [item_persistence](test_item_persistence.gd) | Production player pickup and placement, item IDs, ownership, persistence and compass LCD clearance at distant coordinates. With a renderer, `test_item_player` also checks the first frame after equipping the compass |
 | [body_recovery](test_body_recovery.gd) | Revival through fabrication, bodies in underground facilities, queues, insufficient materials, and cancellation when work stops |

@@ -24,6 +24,7 @@
 |---|---|
 | 塑膠水桶與馬達改單手 | 第一人稱拿著水桶（47×74 cm）和馬達走路、蹲下、低頭，會不會擋視線、手是否貼在物品上；地堡室內的馬達現在可能放在家具上，位置合不合理；機架與販賣機芯維持雙手，是否接受或要在 Blender 加握把重做 |
 | 停車操作自動拉手煞車 | 停穩後直接用後坡板、換引擎、修引擎、絞盤、掃描與駕駛座平板，拉煞車的聲音和時機自不自然；開走前要記得放手煞車會不會困擾 |
+| 盆栽 | 種子找不找得到、種一次值不值得佔 RV 的位置；約一天半收成和一天澆一次水的節奏；從植物的樣子看不看得懂缺水；拿著搪瓷水壺澆水不會用完會不會怪；捧著盆栽走路擋不擋視線。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Plant pot 場景 |
 | RV 終端五頁改版 | Crafting 用滾輪、方向鍵、Enter 與雙擊找東西和排佇列順不順；雙擊會不會誤觸；Overview 的警告跳頁好不好懂；燈光開關與輪胎換了頁面後找不找得到 |
 | 棚屋、檢查哨、貨運點重做 | 九種格局從路上看不看得出是什麼地方；進屋、上貨櫃坡道、上瞭望台、鑽進翻覆的貨櫃會不會卡；物資找得到但不會太顯眼；拖車倒進去好不好停。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=roadside_shed_0` 等參數指定格局 |
 | HUD 連線狀態 | 開車離開開局避難所約 1.5 公里，左上角從 LINK OK 變成琥珀色的 NO CARRIER，往回開約 25 公尺後恢復，在邊緣來回不閃爍；進出涵蓋範圍內外的建築時狀態不變。不想開遠路時用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 的 Signal 滑桿 |

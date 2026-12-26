@@ -1,6 +1,6 @@
 extends Node3D
 
-const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair", "Salvage", "Recycler intake"]
+const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair", "Salvage", "Recycler intake", "Plant pot"]
 const APPARITION := preload("res://enemies/black_apparition/black_apparition.tscn")
 const LIGHTS := ["Road Flare", "Chemical Lightstick", "Flashlight"]
 const MEDICINE := [
@@ -19,6 +19,9 @@ const SALVAGE := [
 	"gas_mask", "military_radio_pack", "pharmacy_bottles", "cash_register",
 	"plastic_water_drum", "circuit_board_rack", "vending_machine_core",
 ]
+
+## On the cabin floor beside the side door, in chassis space.
+const PLANT_POT := Vector3(1.5, 0.5, 1.6)
 
 var controls := PlaygroundControls.new()
 var player: CharacterBody3D
@@ -40,6 +43,9 @@ func _ready() -> void:
 		return
 	if scenario == "Recycler intake":
 		await _setup_recycler_intake()
+		return
+	if scenario == "Plant pot":
+		await _setup_plant_pot()
 		return
 	player = PlaygroundStage.player(self, Vector3(0.0, 0.27, 0.0))
 	if scenario == "Lighting":
@@ -142,6 +148,71 @@ func _aim_at_repair(point: Vector3) -> void:
 	player.rotation.y = PI / 2.0
 	player.camera.look_at(point)
 	player.reset_physics_interpolation()
+
+func _setup_plant_pot() -> void:
+	# The clock drives this lot's sun and sky by node name.
+	for child in get_children():
+		if child is WorldEnvironment: child.name = "WorldEnvironment"
+		elif child is DirectionalLight3D: child.name = "DirectionalLight3D"
+	var clock := WorldClock.new()
+	clock.name = "WorldClock"
+	add_child(clock)
+	clock.set_time(1, 11.0)
+	clock.weather.set_weather(Vector3(1, 0, 0), true)
+	var rv := PlaygroundStage.parked_rv(self)
+	for frame in Engine.physics_ticks_per_second: await get_tree().physics_frame
+	var pot := (load("res://equipment/plant_pot.tscn") as PackedScene).instantiate() as PlantPot
+	rv.add_child(pot)
+	pot.confirm_placement(rv.global_transform * Transform3D(Basis.IDENTITY, PLANT_POT), rv, rv)
+	var needs: PlantPotDefinition = pot.definition
+	player = PlaygroundStage.player(self, rv.to_global(PLANT_POT + Vector3(-1.3, 0.05, 0.15)))
+	player.camera.look_at(pot.to_global(PlantPot.PLANT_TOP))
+	player.rotation.y = player.camera.global_rotation.y
+	player.camera.rotation = Vector3(player.camera.rotation.x, 0, 0)
+	player.add_item("Tomato Seeds", false, needs.seed_scene.resource_path)
+	player.add_item("Enamel Kettle", false, needs.water_scenes[0].resource_path)
+	var skip := func(hours: float) -> void:
+		for step in roundi(hours * 6.0): clock.advance_game_seconds(600.0, 0.0)
+	controls.note("Plant with the seeds, water with the kettle, harvest when ripe, all with E. Hold F to lift the pot and mount it elsewhere.")
+	controls.readout("Growth", func(): return "%d%%" % roundi(pot.plant.growth * 100.0) if is_instance_valid(pot) else "Carried")
+	controls.readout("Water", func(): return "%.1f h" % pot.plant.water if is_instance_valid(pot) else "Carried")
+	controls.readout("Light", func(): return "Yes" if is_instance_valid(pot) and pot.plant.lit else "No")
+	controls.buttons([
+		["Skip 1 hour", skip.bind(1.0)],
+		["Skip 6 hours", skip.bind(6.0)],
+		["Dry the soil", func():
+			if is_instance_valid(pot): pot.plant.water = 0.0
+			skip.call(0.2)],
+		["Toggle cabin lights", func(): rv.interior_requested.cabin = not rv.interior_requested.cabin],
+		["Rain", func(): clock.weather.set_weather(Vector3(0, 2, 0), true)],
+		["Clear", func(): clock.weather.set_weather(Vector3(1, 0, 0), true)],
+	])
+	print("PLAYGROUND plant pot ready")
+	if "--capture" in OS.get_cmdline_user_args(): await _capture_plant_pot(pot, rv)
+
+## Saves the ripe and the dry plant in the RV and the seeds in hand, then quits.
+func _capture_plant_pot(pot: PlantPot, rv: Chassis) -> void:
+	var folder := "res://.godot/loot-expansion-captures"
+	DirAccess.make_dir_recursive_absolute(folder)
+	var camera := Camera3D.new()
+	camera.fov = 60.0
+	add_child(camera)
+	for state: Array in [["ripe", 1.0, 20.0], ["growing", 0.6, 20.0], ["dry", 0.6, 0.0], ["seed-in-hand", 0.0, 20.0]]:
+		pot.plant.merge({"planted": state[1] > 0.0, "growth": state[1], "water": state[2]}, true)
+		pot._show_plant()
+		if state[0] == "seed-in-hand":
+			player.camera.rotation.x = -0.2
+			player.camera.make_current()
+		else:
+			camera.global_position = rv.to_global(PLANT_POT + Vector3(-1.15, 1.0, 0.55))
+			camera.look_at(pot.to_global(Vector3(0, 0.28, 0)))
+			camera.make_current()
+		for frame in 40: await get_tree().physics_frame
+		for frame in 2: await RenderingServer.frame_post_draw
+		var path := folder.path_join("plant-pot-%s.png" % state[0])
+		get_viewport().get_texture().get_image().save_png(path)
+		print("CAPTURE: " + ProjectSettings.globalize_path(path))
+	get_tree().quit()
 
 func _setup_salvage() -> void:
 	var rv := PlaygroundStage.parked_rv(self, Vector3(-7.5, 1.6, 0))

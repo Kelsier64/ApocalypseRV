@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://equipment/plant_pot.gd" id="1"]
+[ext_resource type="Resource" path="res://equipment/plant_pot_definition.tres" id="2"]
+[ext_resource type="PackedScene" path="res://assets/models/plant_pot/plant_pot.glb" id="3"]
+
+[sub_resource type="CylinderShape3D" id="Pot"]
+height = 0.19
+radius = 0.148
+
+[node name="PlantPot" type="RigidBody3D"]
+collision_layer = 3
+script = ExtResource("1")
+definition = ExtResource("2")
+carry_offset = Vector3(0.05, -0.16, -0.14)
+
+[node name="Model" parent="." instance=ExtResource("3")]
+
+[node name="GripRight" type="Marker3D" parent="."]
+position = Vector3(0.089, 0.165, 0.111)
+
+[node name="GripLeft" type="Marker3D" parent="."]
+position = Vector3(-0.089, 0.165, 0.111)
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.095, 0)
+shape = SubResource("Pot")
