@@ -1,11 +1,12 @@
 class_name TitleEvents
 extends RefCounted
-## What the printed body does when nobody is typing: small things nobody reports, and once per launch
-## at most one of four rare events. Any key or click ends either and leaves the screen as it was.
+## What is wrong with the printed body: small things nobody reports when nobody is typing, once per launch
+## at most one of four rare events, and now and then a body that is printed wrong. Any key or click ends
+## each of them and leaves the screen as it should be.
 
 enum Lid { OPEN, HALF, SHUT }
 const RARE: Array[StringName] = [&"gone", &"face", &"neck", &"typing"]
-const SMALL: Array[StringName] = [&"tilt", &"blink", &"closer"]
+const SMALL: Array[StringName] = [&"tilt", &"eyes", &"closer"]
 const FIRST_WAIT := 60.0 ## Idle seconds before the minutes that may bring a rare event start to count.
 const MINUTE := 60.0
 const CHANCE := .15 ## For each of those minutes.
@@ -29,7 +30,7 @@ var extra_neck := 0
 var hanging := 0
 var near := 0 ## Columns it stands closer to the border.
 var tilt := 0.0
-var glance := false ## The sly blink: the eyes replace one character each.
+var glance := false ## The eyes are open for a moment.
 var lid := Lid.OPEN
 var waited := 0.0
 var _small := false
@@ -40,6 +41,7 @@ var _beat: TitleBeat
 var _saved: Array[Array] = []
 var _saved_job := ""
 var _saved_title := -1
+var _denying := false ## The log says that a wrong body is right.
 
 
 func _init(screen: TitleScreen) -> void:
@@ -61,6 +63,7 @@ func stand() -> void:
 
 
 func stop_all() -> void:
+	put_right()
 	_end_rare()
 	_end_small()
 
@@ -84,7 +87,7 @@ func idle(delta: float) -> void:
 	if _small: return
 	_until_small -= delta
 	if _until_small > 0.0: return
-	play_small(SMALL.filter(func(kind: StringName) -> bool: return kind != _last_small).pick_random())
+	play_small(SMALL.filter(func(kind: StringName) -> bool: return kind != _last_small and not (watching and kind == &"eyes")).pick_random())
 
 
 ## Columns from the pane's edge to the body: it cannot come closer than this.
@@ -126,21 +129,22 @@ func play_small(kind: StringName) -> void:
 	var beat := _beat
 	match kind:
 		&"closer": _step_closer()
-		&"blink":
-			for i in 2:
-				for step: Array in [[Lid.HALF, .05], [Lid.OPEN, .2], [Lid.HALF, .05]]:
-					lid = step[0]
-					glance = true
-					if not await beat.wait(step[1]): return
-				glance = false
-				if not await beat.wait(.17): return
+		&"eyes":
+			glance = true
+			if not await beat.wait(.9) or not await _blink(beat) or not await beat.wait(.48): return
+			for step: Array in [[Lid.HALF, .13], [Lid.SHUT, .2]]:
+				lid = step[0]
+				if not await beat.wait(step[1]): return
+			glance = false
+			if not await beat.wait(.3): return
 		&"tilt":
 			var side: float = [-TILT, TILT].pick_random()
-			for step: Array in [[0.0, side, 1.3], [side, 0.0, .3]]:
-				for i in 16:
-					_pose(lerpf(step[0], step[1], smoothstep(0.0, 1.0, (i + 1) / 16.0)))
-					if not await beat.wait(.05): return
-				if not await beat.wait(step[2]): return
+			for i in 16:
+				_pose(lerpf(0.0, side, smoothstep(0.0, 1.0, (i + 1) / 16.0)))
+				if not await beat.wait(.05): return
+			if not await beat.wait(1.3): return
+			_pose(0.0) # Back at once, not the way it came.
+			if not await beat.wait(.3): return
 	_end_small()
 
 
@@ -152,6 +156,62 @@ func _end_small() -> void:
 	lid = Lid.OPEN
 	_until_small = randf_range(SMALL_GAP.x, SMALL_GAP.y)
 	if tilt != 0.0: _pose(0.0)
+
+
+func _blink(beat: TitleBeat) -> bool:
+	for step: Array in [[Lid.HALF, .06], [Lid.SHUT, .1], [Lid.HALF, .06], [Lid.OPEN, 0.0]]:
+		lid = step[0]
+		if not await beat.wait(step[1]): return false
+	return true
+
+
+# ---- A wrong body ----
+
+## The job finds nothing wrong with it. It looks back, except on its hands, and then it never was wrong.
+func deny(hurried := false) -> void:
+	_saved = _screen.feed.duplicate()
+	_saved_title = _screen.title_line
+	_denying = true
+	_beat = TitleBeat.new(_screen)
+	_beat.hurry = hurried
+	if await _deny(_beat): put_right()
+
+
+func _deny(beat: TitleBeat) -> bool:
+	if not await beat.wait(.5): return false
+	_screen.warn("cp: no errors found")
+	if not await beat.wait(.15) or not await _screen.confirm(beat, "Accept anyway?"): return false
+	if _screen.body.misprint == &"handstand": return await beat.wait(5.0)
+	if not await beat.wait(2.2): return false
+	lid = Lid.HALF
+	glance = true
+	if not await beat.wait(.09): return false
+	lid = Lid.OPEN
+	if not await beat.wait(2.6) or not await _blink(beat) or not await beat.wait(2.6): return false
+	for step: Array in [[Lid.HALF, .45], [Lid.SHUT, 1.0]]:
+		lid = step[0]
+		if not await beat.wait(step[1]): return false
+	return true
+
+
+## The body is the usual one at once, as far as it is printed, and the log never mentioned it.
+func put_right() -> void:
+	if _screen.body == null or _screen.body.misprint.is_empty(): return
+	var complete := _screen.printed >= _screen.total
+	_screen.body = UnitPrint.new()
+	_screen.total = _screen.body.total()
+	_screen.printed = _screen.total if complete else mini(_screen.printed, _screen.total)
+	var rows := _screen.body.rows.duplicate()
+	rows.reverse()
+	_screen.paper = rows.slice(0, _screen.printed)
+	if not _denying: return
+	_denying = false
+	_beat.alive = false
+	glance = false
+	lid = Lid.OPEN
+	_screen.drop_question()
+	_screen.feed = _saved
+	_screen.title_line = _saved_title
 
 
 # ---- Rare events ----

@@ -24,6 +24,7 @@
 |---|---|
 | SAN 隨處境升降 | 地堡、夜間開車、被追、看到屍體時掉得快慢合不合理；待在亮著燈的 RV 等到一半會不會太慢；SAN 歸零後開車的油門卡住、方向盤偏、換檔失敗會不會太常或太難應付，踩煞車是否都來得及。用 [san_playground](../../tests/playgrounds/san_playground.tscn) 與 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Playground 分頁可設定 SAN 並列出目前速率與原因 |
 | 休息椅 | 搬運、擺進 RV 和放在地上順不順；坐下與站起的視角跳動會不會不舒服；站起的位置合不合理；回復速度值不值得帶一張。用 [san_playground](../../tests/playgrounds/san_playground.tscn) 的 Chair 場景 |
+| 主畫面的印錯與小動靜 | 兩個頭、脖子太長、倒立夠不夠嚇人，結束時瞬間恢復會不會太突然；放著不動時的睜眼與歪頭節奏。用 [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn)，`settings` → Playground 選 |
 | 主世界的失敗流程 | 印不出身體就直接失敗會不會太嚴厲，2.2 秒全黑夠不夠。要從標題畫面派出 unit，在主世界實際死一次 |
 | 難度三檔 | 簡單和困難的傷害、飢餓、物資、怪物頻率手感對不對；簡單時跌落致死高度與非最後一發的打擊直擊不再致死能否接受。傷害與飢餓用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Treatment 情境，Esc → Playground 切換；物資與怪物要從主選單選難度開新局 |
 | 塑膠水桶與馬達改單手 | 第一人稱拿著水桶（47×74 cm）和馬達走路、蹲下、低頭，會不會擋視線、手是否貼在物品上；地堡室內的馬達現在可能放在家具上，位置合不合理；機架與販賣機芯維持雙手，是否接受或要在 Blender 加握把重做 |
@@ -73,7 +74,6 @@
 
 | 項目 | 說明 |
 |---|---|
-| 主畫面的錯印改成恐怖事件 | [GDD 的主選單段落](../../GDD.md#section-4)已改，遊戲還是舊規則：每種錯印 15% 起跳、隨編號上升，標紅並逐條回報。HTML 草稿確認後改 `title/`、測試與[標題系統](../systems/title.md) |
 | 系統文件逐份改寫 | `docs/systems/` 各檔由舊文件合併而成，要逐份對照程式改寫成現況，刪掉日期、版本史與重複段落。一次一份。尚未改寫：`player`、`rv`、`enemies`；重構會動到的 `player`、`rv`、`enemies` 跟著對應的[重構](architecture-refactor.md)切片改 |
 | 存檔重啟 | 2026-11-15 起凍結，規則見[存檔的凍結政策](../systems/saves.md#freeze-policy)。以下任一條件先成立就重啟，一次把所有系統接進存檔：核心循環（開車、搜刮、製作、求生）穩定，或第一次讓別人試玩長時間的版本之前。條件成立時先跟使用者確認 |
 | SAN 20 到 70 的幻覺 | SAN 在 20 到 70 之間時的輕微幻聽與幻覺，尚未製作。隨機驚嚇（例如窗外的人影）的出現速度要乘上 `PlayerSanity.strange_event_rate` |

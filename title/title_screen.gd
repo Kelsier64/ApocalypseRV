@@ -28,7 +28,7 @@ var mode := Mode.MENU
 var clock := 0.0
 var unit := 0 ## The one being printed.
 var body: UnitPrint
-var print_seed := -1 ## Fixes the next print when not negative.
+var misprint := &"roll" ## What comes out wrong in the next bodies: a kind, nothing, or whatever the dice say.
 var world_seed := -1 ## Fixes the world of the next start when not negative.
 var paper: Array[PackedInt32Array] = [] ## What is on the paper so far, from the soles up.
 var printed := 0 ## Rows done.
@@ -180,6 +180,11 @@ func confirm(beat: TitleBeat, question := "Continue?") -> bool:
 	return await beat.wait(.38)
 
 
+## Whoever asked is gone.
+func drop_question() -> void:
+	_asking = false
+
+
 # ---- Sequence ----
 
 func _begin() -> TitleBeat:
@@ -220,6 +225,7 @@ func play(next := mode) -> void:
 ## Skips what is left of the sequence, up to the prompt.
 func hurry() -> void:
 	if _run != null: _run.hurry = true
+	events.put_right()
 
 
 func _copy(beat: TitleBeat) -> bool:
@@ -268,14 +274,17 @@ func _epitaph() -> String:
 	return "unit%d: killed by %s, day %d" % [unit - 1, ending.cause, ending.day]
 
 
-## Prints a new body from the soles up, and stops at every misprint until its question is answered.
+## Prints a new body from the soles up. One that comes out wrong is put right before the job goes on.
 func print_body(beat: TitleBeat) -> bool:
-	body = UnitPrint.new(unit, print_seed if print_seed >= 0 else randi())
+	body = UnitPrint.new(UnitPrint.roll() if misprint == &"roll" else misprint)
 	events.stand()
 	paper.clear()
+	printed = 0
 	total = body.total()
-	for k in total:
-		var row := body.rows[total - 1 - k]
+	while printed < total:
+		var sheet := body
+		var k := printed
+		var row := sheet.rows[total - 1 - k]
 		paper.append(PackedInt32Array())
 		paper[k].resize(UnitPrint.COLUMNS)
 		printed = k + 1
@@ -294,15 +303,11 @@ func print_body(beat: TitleBeat) -> bool:
 				paper[k][i] = row[i]
 				head_column = i
 			if not await beat.wait(.015): return false
-		if not body.notes[total - 1 - k].is_empty():
-			_head.stop()
-			warn("cp: " + body.notes[total - 1 - k])
-			if not await beat.wait(.15) or not await confirm(beat): return false
+			if body != sheet: break # A key put it right, this row included.
 	_head.stop()
-	if body.misprints.is_empty():
-		warn("cp: no errors found")
-		return await beat.wait(.15) and await confirm(beat, "Accept anyway?")
-	return true
+	if body.misprint.is_empty(): return true
+	await events.deny(beat.hurry)
+	return await beat.wait(.7)
 
 
 ## Everything goes silent for the title, until the job continues.
@@ -397,7 +402,9 @@ func _point(at: Vector2) -> void:
 
 func _key(event: InputEventKey) -> bool:
 	if event.keycode in [KEY_SHIFT, KEY_CTRL, KEY_CAPSLOCK]: return false
-	events.disturb()
+	var pressed := String.chr(event.unicode).to_lower() if event.unicode > 0 else ""
+	var answers := _asking and pressed in ["y", "n"]
+	if not answers: events.disturb() # An answer is part of the job.
 	if event.ctrl_pressed:
 		if not shell or event.keycode not in [KEY_C, KEY_L]: return false
 		if event.keycode == KEY_C: feed[-1].append(["^C", &"fg"])
@@ -421,9 +428,8 @@ func _key(event: InputEventKey) -> bool:
 			_type_in(typed.left(-1))
 		_:
 			if event.unicode < 32 or event.unicode > 126: return false
-			var character := String.chr(event.unicode)
-			if _asking and character.to_lower() in ["y", "n"]: _answer = character.to_lower()
-			elif shell and typed.length() < INPUT_LIMIT: _type_in(typed + character)
+			if answers: _answer = pressed
+			elif shell and typed.length() < INPUT_LIMIT: _type_in(typed + String.chr(event.unicode))
 	return true
 
 

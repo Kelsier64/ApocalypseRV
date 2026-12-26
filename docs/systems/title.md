@@ -8,9 +8,9 @@ The game opens on a terminal of the supervisor's network that prints the next un
 |---|---|---|
 | Screen | Sequence, menu, input, sound, and the start of a unit | [TitleScreen](../../title/title_screen.gd), [title_screen.tscn](../../title/title_screen.tscn) |
 | Drawing | Panes, log, body, status bar and the look of every event | [TitleView](../../title/title_view.gd) |
-| Printed body | A figure of characters and its misprints, from a unit number and a seed | [UnitPrint](../../title/unit_print.gd) |
+| Printed body | A figure of characters and its three misprints | [UnitPrint](../../title/unit_print.gd) |
 | Commands | What the prompt answers | [TitleShell](../../title/title_shell.gd) |
-| Events | Three small anomalies and four rare events | [TitleEvents](../../title/title_events.gd) |
+| Events | Three small anomalies, four rare events and the wrong body | [TitleEvents](../../title/title_events.gd) |
 | Lost run | Cuts picture and sound, files the loss, hands over to the screen | [RunEnding](../../title/run_ending.gd) |
 | Unit history | How every lost unit ended | [UnitHistory](../../world/relay/unit_history.gd) |
 | Difficulty | The level chosen for the run | [Difficulty](../../core/difficulty.gd) |
@@ -22,9 +22,10 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 - The menu works from the first frame. Arrow keys, mouse and gamepad move it, typing goes to the prompt, and Enter runs a typed command or, with an empty line, the selected item.
 - Dispatching asks for the difficulty first, with normal selected. The failure screen sends the next unit at once on the same difficulty. The level scales [damage, hunger, loot and monster frequency](player.md#difficulty).
 - Checks fail, a substitute is used and the job goes on. A question waits `PROMPT` seconds; a `y` or `n` answers it, and a no is not authorized.
-- Each place on the body can be misprinted, up to `UnitPrint.MOST` in one body. The chance rises with the unit number. A misprint is printed in red and reported when its row is done; a clean body is questioned as well.
+- Every unit gets the same body, and the log says nothing about it. Printing never goes wrong in the game itself; a wrong body on this screen is only a horror event.
+- A print comes out wrong with `UnitPrint.CHANCE`, whatever the unit number: two heads, a long neck, or a body on its hands. It is printed in the usual colour, and the job reports `cp: no errors found`. The first two then open their eyes. Afterwards, or at any key or click except an answer to the question, the usual body stands there and the log never mentioned it.
 - The title, FATAL COPY ERROR, appears on this screen and on the [console](player.md) that ends the demo, nowhere else. The project keeps its name, because `config/name` decides the `user://` folder. If the player starts a unit before the title has shown, it is shown first.
-- The small anomalies come every `SMALL_GAP` seconds without input. Coming closer lasts until the next body; it can also happen on a key press.
+- The small anomalies are a head that tilts and is back at once, eyes that open, blink and close, and a step closer. They come every `SMALL_GAP` seconds without input. Coming closer lasts until the next body; it can also happen on a key press.
 - A rare event can come once per launch, from the third minute without input, with `CHANCE` for each further minute. Any key or click ends it, puts the log back as it was, and still does its own work. Moving the mouse only restarts the wait.
 - Sound is a machine left running: a hum, a tick for each line and the print head. It stops for the title.
 - On the failure screen the reprint is approved, there is no fabricator, and an empty body prints to 100%.

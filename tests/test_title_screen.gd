@@ -1,7 +1,7 @@
 extends SceneTree
 ## The terminal without a world: prints by seed, the prompt, the menu, and input during the events.
 
-const SEEDS := 60
+const ROLLS := 4000
 var failures: Array[String] = []
 var title: TitleScreen
 
@@ -44,13 +44,14 @@ func _run() -> void:
 	_prints()
 	DispatchNetwork.unit = 60
 	title = preload("res://title/title_screen.tscn").instantiate()
-	title.print_seed = 5
+	title.misprint = &"" # The dice are rolled in _prints; each kind has its turn in _misprints.
 	root.add_child(title)
 	await _sequence()
 	await _menu()
 	await _commands()
 	await _events()
 	await _small()
+	await _misprints()
 	_rare_moment()
 	title.queue_free()
 	await process_frame
@@ -61,26 +62,58 @@ func _run() -> void:
 
 
 func _prints() -> void:
-	var damaged: Array[int] = [0, 0]
+	var usual := UnitPrint.new()
+	check(usual.misprint.is_empty() and usual.rows == UnitPrint.new().rows, "Every unit gets the same body")
+	for kind in UnitPrint.MISPRINTS:
+		var body := UnitPrint.new(kind)
+		check(body.rows != usual.rows, "%s looks wrong" % kind)
+		check(body.rows.all(func(row: PackedInt32Array) -> bool: return row.size() == UnitPrint.COLUMNS), "%s fits its paper" % kind)
+	seed(7)
+	var wrong := 0
 	var kinds: Dictionary[StringName, bool] = {}
-	var units: Array[int] = [UnitHistory.FIRST_UNIT, UnitHistory.FIRST_UNIT + 60]
-	for which in 2:
-		for rolled in SEEDS:
-			var body := UnitPrint.new(units[which], rolled)
-			var again := UnitPrint.new(units[which], rolled)
-			if body.rows != again.rows or body.notes != again.notes or body.misprints != again.misprints:
-				check(false, "Unit %d seed %d prints the same twice" % [units[which], rolled])
-			var notes := Array(body.notes).filter(func(note: String) -> bool: return not note.is_empty())
-			if body.misprints.is_empty() != notes.is_empty() or body.misprints.size() > UnitPrint.MOST:
-				check(false, "Unit %d seed %d reports what went wrong: %s, %s" % [units[which], rolled, body.misprints, notes])
-			if body.rows.size() != body.total() or body.rows.any(func(row: PackedInt32Array) -> bool: return row.size() != UnitPrint.COLUMNS):
-				check(false, "Unit %d seed %d fits its paper" % [units[which], rolled])
-			damaged[which] += body.misprints.size()
-			for kind in body.misprints: kinds[kind] = true
-	check(damaged[1] > damaged[0], "Later units come out worse: %s" % [damaged])
-	check(UnitPrint.chance(units[1]) > UnitPrint.chance(units[0]) and UnitPrint.chance(100000) <= 1.0, "The chance rises and stays a chance")
-	check(kinds.size() == UnitPrint.KINDS.size(), "Every misprint can happen: %s" % [kinds.keys()])
-	check(UnitPrint.new(90, 1).rows != UnitPrint.new(90, 2).rows, "Seeds differ")
+	for i in ROLLS:
+		var kind := UnitPrint.roll()
+		if kind.is_empty(): continue
+		wrong += 1
+		kinds[kind] = true
+	check(absf(float(wrong) / ROLLS - UnitPrint.CHANCE) < UnitPrint.CHANCE * .3, "A wrong body is as rare as intended: %d of %d" % [wrong, ROLLS])
+	check(kinds.size() == UnitPrint.MISPRINTS.size(), "Every misprint can happen: %s" % [kinds.keys()])
+
+
+## Nobody reports a wrong body, and afterwards it never was wrong.
+func _misprints() -> void:
+	var usual := UnitPrint.new().rows.duplicate()
+	usual.reverse()
+	for kind in UnitPrint.MISPRINTS:
+		title.misprint = kind
+		title.play()
+		check(await until(func() -> bool: return title.printed > 20, 30.0) and title.body.misprint == kind, "%s is printed" % kind)
+		key(KEY_DOWN)
+		check(title.body.misprint.is_empty() and title.paper == usual.slice(0, title.printed), "A key puts %s right while it prints" % kind)
+		title.hurry()
+		await until(func() -> bool: return title.shell)
+		check(title.paper == usual and not said().contains("no errors"), "%s ends as the usual body" % kind)
+
+		title.play()
+		await until(func() -> bool: return title._asking, 40.0)
+		check(said().contains("cp: no errors found") and title.body.misprint == kind, "The job finds nothing wrong with %s" % kind)
+		key(KEY_N, "n".unicode_at(0))
+		check(title.body.misprint == kind, "An answer does not end %s" % kind)
+		var looked := false
+		var limit := Time.get_ticks_msec() + 40000
+		while not title.body.misprint.is_empty() and Time.get_ticks_msec() < limit:
+			looked = looked or title.events.glance
+			await process_frame
+		check(looked == (kind != &"handstand"), "%s looks back unless it stands on its hands" % kind)
+		check(title.paper == usual and title.printed == title.total and not title.events.glance, "%s turns into the usual body" % kind)
+		check(not said().contains("no errors") and not title._asking, "The log forgets %s" % kind)
+		title.play()
+		await until(func() -> bool: return title._asking, 40.0)
+		key(KEY_DOWN)
+		check(title.paper == usual and not title._asking and not said().contains("no errors"), "A key during the question ends %s" % kind)
+		title.hurry()
+		check(await until(func() -> bool: return title.shell), "The job goes on after %s" % kind)
+	title.misprint = &""
 
 
 func _sequence() -> void:
@@ -175,6 +208,14 @@ func _small() -> void:
 	title.events._pose(0.0)
 	rows.reverse()
 	check(tilted != rows and title.paper == rows, "The head tilts and straightens")
+	title.events.play_small(&"tilt")
+	await until(func() -> bool: return absf(title.events.tilt) == TitleEvents.TILT)
+	await until(func() -> bool: return absf(title.events.tilt) < TitleEvents.TILT)
+	check(title.events.tilt == 0.0 and title.paper == rows, "Left alone, the head is back at once")
+	title.events.watching = false
+	title.events.play_small(&"eyes")
+	check(title.events.glance, "The eyes open")
+	check(await until(func() -> bool: return title.events.lid == TitleEvents.Lid.SHUT) and await until(func() -> bool: return not title.events.glance), "blink and close")
 	for i in 20: title.events._step_closer()
 	check(title.events.at_border() and title.events.near == title.events.reach(), "It comes closer only as far as the border")
 
