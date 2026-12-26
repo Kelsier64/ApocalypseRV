@@ -127,3 +127,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** Failed once in a full `uv run scripts/test.py --keep-going` on the `claude/san-rules` branch. The next run of the test alone passed, with no change to the Overprint.
 - **Tried.** One rerun.
 - **Unknown.** Whether it depends on machine load or on that branch.
+
+## Godot CI Often Hits Its 30-Minute Limit
+
+- **Symptom.** The `Godot / core` job is cancelled at `timeout-minutes: 30` in [tests.yml](.github/workflows/tests.yml), so the commit gets no full result. Seven of the 25 latest runs on 2026-12-26 ended this way, three of them on `main`. Runs that finish take 19 to 29 minutes.
+- **Reproduction.** Run 51854331683 at d2036300: 61 checks passed, none failed, and the job was cancelled during a check after `test_world_terrain`. The same happened on `main` at 71d1b5f2, 86d73ff7 and 6c5bf3d3. List others with `gh run list --workflow "Godot tests"`.
+- **Tried.** Nothing yet. The slowest checks in that run were `test_world_contracts` (127 s), `test_open_crossings` (124 s), `test_open_world` (111 s) and the import (80 s).
+- **Unknown.** Why the same suite varies by more than ten minutes between runs. Whether splitting the job, caching the import or raising the limit is the better fix.
