@@ -366,7 +366,7 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 	_close_unit(player)
 
 
-## The network has written the unit off. Whatever still runs is only the reprint procedure.
+## The network has written the unit off. The fabricator still prints, because the network cannot stop it.
 func _close_unit(player: CharacterBody3D) -> void:
 	player.recovery.condemned = true
 	network.dispatch.quota.lose()

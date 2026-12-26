@@ -160,6 +160,11 @@ func field() -> WorldField:
 	return _field
 
 
+## From the authorization until a delivery or a repair calls it off. The unit then counts as a deserter.
+func under_strike() -> bool:
+	return dispatch != null and dispatch.quota.under_strike()
+
+
 ## Real seconds until the final strike.
 func strike_seconds() -> float:
 	return maxf(0.0, dispatch.quota.final_at() - now()) / _pace() if dispatch != null and dispatch.quota.overdue() else strike_length()

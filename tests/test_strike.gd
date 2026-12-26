@@ -256,7 +256,8 @@ func _reprint_guard() -> void:
 	await frames(60)
 	check(player.is_player_dead and strikes.stage == StrikeControl.Stage.SIREN and not strikes._siren.playing, "Nothing falls on a dead player and the link is silent")
 	var pacing: Node = player.recovery
-	check(await until(pacing.awaiting_print, pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS), "A body is ordered during the strike")
+	check(await until(func() -> bool: return pacing.record.shows(DeathLog.DENIED), pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS), "The supervisor denies the reprint during a strike, whatever killed the unit")
+	check(await until(pacing.awaiting_print, pacing.RECORD_SECONDS + DeathLog.DENIED_SECONDS), "The fabricator takes the order anyway")
 	station.step_work(recipe.duration)
 	check(await until(func() -> bool: return not player.is_player_dead, 1.0), "The player revives during the strike")
 	player.position = Vector3(60, 1, 0)
@@ -400,7 +401,7 @@ func _final_complete() -> void:
 	_countdown(0.0)
 	check(await until(func() -> bool: return player.is_player_dead, StrikeControl.OUTDOORS + rules.final_lead + 1.0), "The final round kills")
 	var pacing: Node = player.recovery
-	check(await until(func() -> bool: return pacing.awaiting_print(), pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS + 0.5), "The supervisor still approves the reprint")
+	check(await until(func() -> bool: return pacing.awaiting_print(), pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS + DeathLog.DENIED_SECONDS + 0.5), "The fabricator prints although the unit is written off")
 	rv.set_physics_process(true)
 	check(await until(func() -> bool: return not player.is_player_dead, recipe.duration * 1.5), "The body is finished")
 	check(station.jobs.is_empty() and not is_instance_valid(strikes.ending) and not strikes._siren.playing, "Nothing disturbs the print")
@@ -427,5 +428,6 @@ func _final_complete() -> void:
 
 
 func _check_filed(unit: int) -> void:
+	check(RunEnding.denied, "The failure screen has no approval to show")
 	var filed := UnitHistory.ending(unit)
 	check(filed.cause == StrikeControl.CAUSE and filed.day == network.day() and DispatchNetwork.unit == unit + 1, "The strike is filed as the cause and the next unit is up: %s" % filed)

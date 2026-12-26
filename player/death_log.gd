@@ -1,10 +1,12 @@
 class_name DeathLog
 extends RefCounted
 ## One death as the dispatch computer's console prints it: a first error, a flood of them, a cleared
-## screen, then the approval in banner letters. Colors follow journalctl on the Linux console palette.
+## screen, then the verdict in banner letters. Colors follow journalctl on the Linux console palette.
 
 const COLORS: Dictionary[StringName, Color] = {&"fg": Color("aaaaaa"), &"hi": Color.WHITE, &"ok": Color("55ff55"), &"warn": Color("ffff55"), &"bad": Color("ff5555")}
 const APPROVED: Array[String] = ["REPRINT", "APPROVED"]
+const DENIED: Array[String] = ["REPRINT", "DENIED"]
+const DENIED_SECONDS := 2.4 ## Added when the reprint is denied and the fabricator goes ahead anyway.
 const FIRST_GAP := .36 ## Seconds from the first error to the second; each later gap is shorter.
 const GAP_SHRINK := .79
 const FASTEST_GAP := .011
@@ -41,19 +43,21 @@ var _rng := RandomNumberGenerator.new()
 
 
 ## The supervisor files the loss and approves the next body. "remark" is a line from whatever killed the unit.
-## "day_late" keeps the approved body waiting a day for the fabricator.
-static func reprint(lost: int, next: int, restarts: int, seconds: float, remark := "", remark_hold := 0.0, day_late := false) -> DeathLog:
+## "day_late" keeps the approved body waiting a day for the fabricator. "denied" is the verdict under a strike:
+## the supervisor's link to the fabricator is broken, so it can refuse the body but not stop it.
+static func reprint(lost: int, next: int, restarts: int, seconds: float, remark := "", remark_hold := 0.0, day_late := false, denied := false) -> DeathLog:
 	var log_ := DeathLog.new(lost)
 	log_._collapse(log_._body_errors(), FLOOD_LINES)
-	log_._request(next, restarts)
-	if not day_late: log_._find_fabricator(next)
+	log_._request(next, restarts, denied)
+	if not day_late and not denied: log_._find_fabricator(next)
 	if not remark.is_empty(): log_._kernel("dispatch[1]: " + remark, remark_hold, &"hi")
-	log_._approve(next, 1.2)
+	if denied: log_._deny(next, 1.5)
+	else: log_._approve(next, 1.2)
 	if day_late:
 		log_._wait_a_day()
-		log_._find_fabricator(next)
+	if day_late or denied: log_._find_fabricator(next)
 	log_._tag("  OK  ", &"ok", "Started", "reprint@%d.service" % next, "Reprint Unit %d" % next)
-	log_.length = seconds + remark_hold + (WAITS.size() * WAIT_STEP if day_late else 0.0)
+	log_.length = seconds + remark_hold + (WAITS.size() * WAIT_STEP if day_late else 0.0) + (DENIED_SECONDS if denied else 0.0)
 	return log_
 
 
@@ -205,10 +209,13 @@ func _wave(kind: int) -> Array[Dictionary]:
 	return wave
 
 
-## The console is cleared first, so nothing red competes with the approval.
-func _request(next: int, restarts: int) -> void:
+## The console is cleared first, so nothing red competes with the verdict.
+func _request(next: int, restarts: int, denied: bool) -> void:
 	_wipe = true
 	_kernel("dispatch[1]: unit%d.service: Main process exited, code=killed, status=9/KILL" % unit, CALM_STEP)
+	if denied:
+		_kernel("dispatch[1]: unit%d.service: Strike order open, not restarting." % unit, CALM_STEP)
+		return
 	_kernel("dispatch[1]: unit%d.service: Scheduled restart job, restart counter is at %d." % [next, restarts], CALM_STEP)
 	_put([["         Starting ", &"fg"], ["reprint@%d.service" % next, &"hi"], [" - Reprint Unit %d..." % next, &"fg"]], CALM_STEP)
 
@@ -217,6 +224,16 @@ func _approve(next: int, hold: float) -> void:
 	_kernel("dispatch[1]: reprint@%d.service: 1 request, 1 approval" % next, .3)
 	_blank()
 	_banner(APPROVED, &"hi", hold)
+
+
+## The refusal stands alone for a moment. Then the stop order reaches nobody.
+func _deny(next: int, hold: float) -> void:
+	_kernel("dispatch[1]: reprint@%d.service: 1 request, 0 approvals" % next, .3)
+	_blank()
+	_banner(DENIED, &"bad", hold)
+	_kernel("dispatch[1]: fab0: sending stop order", .5)
+	_kernel("dispatch[1]: fab0: control link down, no answer", .4)
+	_tag("FAILED", &"bad", "Failed to stop", "fab0.service", "Body Fabricator", .4)
 
 
 func _find_fabricator(next: int) -> void:

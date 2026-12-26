@@ -249,7 +249,11 @@ func _fail_reprint(beat: TitleBeat) -> bool:
 	if not await beat.wait(.9): return false
 	say(_epitaph())
 	if not await beat.wait(.9): return false
-	ok("Approved reprint.")
+	if RunEnding.denied:
+		failed("Failed to get reprint approval.")
+		if not await beat.wait(.65): return false
+		ok("Using last approval.")
+	else: ok("Approved reprint.")
 	if not await beat.wait(.6): return false
 	put([])
 	if not await type(beat, "cp --force unit%d unit%d" % [unit - 1, unit]): return false

@@ -18,6 +18,7 @@ func _ready() -> void:
 		if argument.begins_with("--misprint="): misprint = StringName(argument.trim_prefix("--misprint="))
 	UnitHistory.entries.assign([{"unit": DispatchNetwork.unit - 1, "cause": "strike", "day": 6}])
 	RunEnding.fresh = active == LOST
+	RunEnding.denied = true # The unit above was lost to a strike.
 	title = preload("res://title/title_screen.tscn").instantiate()
 	title.misprint = misprint
 	add_child(title)

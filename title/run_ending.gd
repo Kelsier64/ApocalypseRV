@@ -7,6 +7,7 @@ const TITLE := "res://title/title_screen.tscn"
 const SILENCE := 2.2
 
 static var fresh := false ## The title still has to show this loss.
+static var denied := false ## The unit was lost under a strike, so its reprint is refused.
 static var world_scene := "" ## The scene the lost run was played in, so a playground hands over to itself.
 var cause := ""
 var day := 1
@@ -24,6 +25,7 @@ static func begin(player: Node, why: String) -> RunEnding:
 	ending.cause = why
 	var network := DispatchNetwork.find(player)
 	if network != null: ending.day = network.day()
+	denied = network != null and network.under_strike()
 	root.add_child(ending)
 	return ending
 

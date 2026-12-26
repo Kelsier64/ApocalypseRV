@@ -28,7 +28,7 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 - The small anomalies are a head that tilts and is back at once, eyes that open, blink and close, and a step closer. They come every `SMALL_GAP` seconds without input. Coming closer lasts until the next body; it can also happen on a key press.
 - A rare event can come once per launch, from the third minute without input, with `CHANCE` for each further minute. Any key or click ends it, puts the log back as it was, and still does its own work. Moving the mouse only restarts the wait.
 - Sound is a machine left running: a hum, a tick for each line and the print head. It stops for the title.
-- On the failure screen the reprint is approved, there is no fabricator, and an empty body prints to 100%.
+- On the failure screen the reprint is approved, there is no fabricator, and an empty body prints to 100%. A unit lost under a strike (`RunEnding.denied`) fails to get approval, and the last approval is used.
 
 ## Implementation contracts
 

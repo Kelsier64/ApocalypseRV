@@ -153,7 +153,7 @@ func _start_record() -> void:
 	_set_shade(1.0)
 	var network := DispatchNetwork.find(player)
 	var unit := DispatchNetwork.unit
-	record.play(DeathLog.reprint(unit, unit, network.deaths if network != null else 1, RECORD_SECONDS, remark, REMARK_SECONDS if not remark.is_empty() else 0.0, day_late))
+	record.play(DeathLog.reprint(unit, unit, network.deaths if network != null else 1, RECORD_SECONDS, remark, REMARK_SECONDS if not remark.is_empty() else 0.0, day_late, network != null and network.under_strike()))
 	record.visible = not watched
 
 func _start_watching() -> void:

@@ -183,4 +183,5 @@ func _hand_over() -> void:
 	check(await until(func() -> bool: return title.shell, 10.0), "It reaches its prompt")
 	var said: PackedStringArray = title.feed.map(func(line: Array) -> String: return "".join(line.map(func(segment: Array) -> String: return segment[0])))
 	check(said.has("unit%d: killed by fall, day 1" % (title.unit - 1)), "It names the real cause: %s" % said)
+	check(said.has("[  OK  ] Approved reprint."), "Without a strike the reprint is approved: %s" % said)
 	check(UnitHistory.path.is_empty(), "A scene that never opened the history leaves the file alone")
