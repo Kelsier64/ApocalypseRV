@@ -1,6 +1,10 @@
 extends RefCounted
 ## Real megashelters visited as relay stations: a repair followed by a delivery, and a delivery to an online one.
 const PROFILE := preload("res://core/dispatch/dispatch_profile.tres")
+const Port := preload("res://tests/support/relay_port.gd")
+const Wait := preload("res://tests/support/test_wait.gd")
+const WRONG := "Canned Food"
+const WRONG_SCENE := "res://props/food/canned_food.tscn"
 const SEED := 913
 
 
@@ -86,7 +90,7 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	check.call(not room.charged and player.get_active_item_name() == "Bandage", "The socket leaves other items in the hand")
 	_hold(player, PROFILE.power_items[0], "res://props/battery.tscn")
 	station.room.port_control.interact(player)
-	check.call(not player.get_active_item_name().is_empty() and room.delivery < 0.0, "A dead port takes nothing")
+	check.call(not player.get_active_item_name().is_empty() and not room.opening, "A dead port stays shut")
 	deadline = quota.deadline
 	station.room.socket_control.interact(player)
 	check.call(room.charged and player.get_active_item_name().is_empty() and network.online(id), "One battery is locked in and brings the station up")
@@ -136,11 +140,9 @@ static func _send_all(tree: SceneTree, player: CharacterBody3D, network: Dispatc
 	for sent in need.count:
 		check.call(not network.completed(id), "The station waits for the full amount")
 		_hold(player, need.item, _scene(need.item))
-		room.port_control.interact(player)
-		check.call(player.get_active_item_name().is_empty() and room.delivery >= 0.0, "The port takes one demanded item at a time")
-		var limit := Engine.get_physics_frames() + 20 * Engine.physics_ticks_per_second
-		while Engine.get_physics_frames() < limit and room.delivery >= 0.0: await tree.physics_frame
-	check.call(network.completed(id) and network.need(id).is_empty(), "The last item completes the delivery")
+		await Port.send(tree, room, player)
+		check.call(player.get_active_item_name().is_empty() and not room.shipments.is_empty(), "The port sends one demanded item at a time")
+	check.call(network.completed(id) and network.need(id).is_empty(), "The last item completes the delivery while it still travels")
 
 
 static func _deliver(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, network: DispatchNetwork, id: String, check: Callable) -> void:
@@ -148,19 +150,142 @@ static func _deliver(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager
 	if building == null: return
 	var station: RelayStation = manager.interior.station
 	var room := station.room
-	var need := network.need(id)
 	check.call(not room.abandoned and room.charged and _lit(manager.interior) > 0, "An online station is lit and already has its battery")
-	var wrong := "Canned Food"
-	_hold(player, wrong, "res://props/battery.tscn")
+	for recipe in PROFILE.demand_recipes:
+		check.call(TubeRun.takes({"scene_path": RecipeCatalog.find(recipe).scene_path}), "The port takes every supply a station can ask for: " + recipe)
+	for big in ["props/wheel", "props/engine_standard", "props/oil_barrel", "props/printed_player", "props/corpse", "props/scavenge_loot/bald_tire", "equipment/crafting_station", "equipment/scrapper", "equipment/bed", "equipment/driver_seat"]:
+		var scene: Item = load("res://%s.tscn" % big).instantiate()
+		check.call(not TubeRun.takes({"scene_path": scene.scene_file_path, "is_large": scene.is_large}), "The port is too small for " + big)
+		scene.free()
+	await _work_hatch(tree, player, network, id, station, check)
+	for dies in [false, true]:
+		building = await _abandon_goods(tree, arena, manager, player, network, id, building, dies, check)
+		if building == null: return
+	station = manager.interior.station
+	room = station.room
+	await _send_several(tree, player, network, id, station, check)
+	var need := {"item": WRONG}
+	_hold(player, need.item, WRONG_SCENE)
+	check.call(room.port_control.interaction_hint(player) in ["Sending", "Locked"], "A supplied station's port says it is shut")
+	await Wait.until(tree, room.hatch_ready, 20000, true)
 	room.port_control.interact(player)
-	check.call(player.get_active_item_name() == wrong and room.delivery < 0.0 and room.speaking, "The supervisor refuses anything it did not ask for")
-	await _send_all(tree, player, network, id, room, check)
-	_hold(player, need.item, _scene(need.item))
+	check.call(not room.opening and not room.shipments.is_empty() and player.get_active_item_name() == need.item, "The hatch stays shut once the last item is on its way")
+	await _answered(tree, station, check)
 	room.port_control.interact(player)
-	check.call(player.get_active_item_name() == need.item, "A station takes only one delivery")
+	check.call(not room.opening and player.get_active_item_name() == need.item, "A station takes only one delivery")
 	for item: String in SupervisorVoice.SPOKEN:
 		check.call(SupervisorVoice.BANK.missing(WordBank.tokenize(SupervisorVoice.SPOKEN[item])).is_empty(), "The supervisor can say " + item)
 	for recipe in PROFILE.demand_recipes:
 		check.call(RecipeCatalog.find(recipe).display_name in SupervisorVoice.SPOKEN, "The supervisor has words for " + recipe)
 	await manager.leave()
 	building.queue_free()
+
+
+static func _aimed(room: DispatchRoom, at: Vector3) -> Object:
+	var eye := room.port.to_global(Vector3(0.1, 1.7, 1.7))
+	var ray := PhysicsRayQueryParameters3D.create(eye, eye + eye.direction_to(at) * 3.0, 3)
+	return room.get_world_3d().direct_space_state.intersect_ray(ray).get("collider")
+
+
+## One item, step by step: nothing leaves the port until the hatch shuts.
+static func _work_hatch(tree: SceneTree, player: CharacterBody3D, network: DispatchNetwork, id: String, station: RelayStation, check: Callable) -> void:
+	var room := station.room
+	var mouth := room.port.to_global(DispatchRoom.MOUTH)
+	var before: int = network.need(id).count
+	_hold(player, "Flashlight", "res://props/flashlight.tscn")
+	player.inventory.items[0].state = {"id": "port-light", "condition": 40.0, "enabled": true, "flashlight": {"charge": 12.5, "on": true}}
+	player.refresh_inventory()
+	check.call(_aimed(room, mouth) in [room.port_control, room.leaf_control], "A shut hatch covers the port")
+	room.mouth_control.interact(player)
+	check.call(room.goods == null, "Nothing goes through a shut hatch")
+	room.port_control.interact(player)
+	room.port_control.interact(player)
+	check.call(room.opening and not room.hatch_open() and player.get_active_item_name() == "Flashlight", "Opening the hatch takes nothing, and a second quick press does not shut it")
+	check.call(await Wait.until(tree, room.hatch_open, 5000, true), "The hatch swings open")
+	await tree.physics_frame
+	await tree.physics_frame
+	check.call(_aimed(room, mouth) == room.mouth_control and _aimed(room, room.leaf_control.to_global(Vector3(0.45, 0, 0.03))) == room.leaf_control, "The opening and the open hatch are separate things to aim at")
+	check.call(player.collision_mask & DispatchRoom.REACH == 0, "The open hatch does not push the player")
+	var hint := room.mouth_control.interaction_hint(player)
+	room.mouth_control.interact(player)
+	room.mouth_control.interact(player)
+	check.call(room.goods != null and player.inventory.items.is_empty(), "The held item goes in, and a second quick press leaves it there")
+	check.call(network.need(id).count == before and room.shipments.is_empty() and not room.speaking, "An item in the open port is not sent, and nobody comments on it")
+	check.call(await Wait.until(tree, room.settled, 5000, true), "The item comes to rest")
+	room.mouth_control.interact(player)
+	var back: Dictionary = player.inventory.active_item()
+	check.call(room.goods == null and back.get("name") == "Flashlight" and back.state.id == "port-light" and is_equal_approx(back.state.flashlight.charge, 12.5) and is_equal_approx(back.state.condition, 40.0), "It comes back out as it went in")
+	_hold(player, network.need(id).item, _scene(network.need(id).item))
+	check.call(room.mouth_control.interaction_hint(player) == hint, "The prompt does not tell a wrong item from the right one")
+	_hold(player, ItemNames.WHEEL, "res://props/wheel.tscn")
+	room.mouth_control.interact(player)
+	check.call(room.goods == null and player.get_active_item_name() == ItemNames.WHEEL, "A wheel stays in the hand")
+	room.leaf_control.interact(player)
+	check.call(not room.opening and room.shipments.is_empty() and player.get_active_item_name() == ItemNames.WHEEL, "Shutting an empty port sends nothing")
+	# The power fails with an item in the open port.
+	await Port.open(tree, room, player)
+	_hold(player, WRONG, WRONG_SCENE)
+	await Port.put(tree, room, player)
+	room.abandon(true)
+	room.port_control.interact(player)
+	check.call(room.opening and room.goods != null and room.shipments.is_empty(), "Without power the hatch does not shut on an item")
+	room.mouth_control.interact(player)
+	check.call(room.goods == null and player.get_active_item_name() == WRONG, "It can still be taken out")
+	room.port_control.interact(player)
+	check.call(not room.opening, "And the empty hatch shuts")
+	await Wait.until(tree, room.hatch_ready, 5000, true)
+	room.port_control.interact(player)
+	check.call(not room.opening, "It stays shut without power")
+	room.abandon(false)
+
+
+## Leaving, or dying and waking in the RV, with an item in the open port.
+static func _abandon_goods(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, network: DispatchNetwork, id: String, building: Node3D, dies: bool, check: Callable) -> Node3D:
+	var room := manager.interior.station.room
+	var before: int = network.need(id).count
+	var item: String = network.need(id).item
+	var left := func() -> int: return manager.interior.entities.get_children().filter(func(node: Node) -> bool: return node is Item and node.item_name == item and manager.interior.station.room.contains(node.global_position)).size()
+	var lying: int = left.call()
+	_hold(player, item, _scene(item))
+	await Port.open(tree, room, player)
+	await Port.put(tree, room, player)
+	check.call(player.inventory.items.is_empty() and room.goods != null, "An item lies in the open port as the player goes")
+	if dies: manager.return_to_print_bed(player)
+	else: await manager.leave()
+	building.queue_free()
+	check.call(network.need(id).count == before, "Goods in an open port are not delivered")
+	building = await _enter(arena, manager, player, id, check)
+	if building == null: return null
+	check.call(left.call() == lying + 1 and manager.interior.station.room.goods == null, "They lie once on the floor by the shut port on the next visit")
+	return building
+
+
+## A wrong and several right items under way together.
+static func _send_several(tree: SceneTree, player: CharacterBody3D, network: DispatchNetwork, id: String, station: RelayStation, check: Callable) -> void:
+	var room := station.room
+	var need := network.need(id)
+	room.hold_tongue()
+	_hold(player, WRONG, WRONG_SCENE)
+	await Port.send(tree, room, player)
+	room.port_control.interact(player)
+	check.call(not room.opening and room.shipments.size() == 1, "The hatch stays shut until the suction has taken the item")
+	check.call(player.inventory.items.is_empty() and network.need(id).count == need.count and not room.speaking, "A wrong item is gone and not counted, and nobody says so yet")
+	_hold(player, need.item, _scene(need.item))
+	await Port.send(tree, room, player)
+	check.call(room.shipments.size() == 2 and room.shipments[0].time > 0.0 and network.need(id).count == need.count - 1, "The next item follows while the first one still travels")
+	check.call(not room.speaking, "The supervisor waits for the last item")
+	await Wait.until(tree, func() -> bool: return room.shipments[-1].time > 0.0, 5000, true)
+	check.call(room.shipments[0].goods != room.shipments[1].goods and room.shipments[0].goods.position.distance_to(room.shipments[1].goods.position) > TubeRun.BORE, "Each has its own place in the tube")
+	await _answered(tree, station, check)
+	var said := room._lines.map(func(line: Dictionary) -> String: return String(line.text).replace("\n", " ").to_lower())
+	check.call(said.any(func(line: String) -> bool: return "refused" in line) and said.any(func(line: String) -> bool: return "demand" in line), "The supervisor refuses the wrong item and reads the demand again: %s" % [said])
+	room.hold_tongue()
+	await _send_all(tree, player, network, id, room, check)
+
+
+static func _answered(tree: SceneTree, station: RelayStation, check: Callable) -> void:
+	var early := [false] # A lambda keeps its own copy of a plain value.
+	var answered := await Wait.until(tree, func() -> bool:
+		early[0] = early[0] or station.room.speaking and not station.room.shipments.is_empty()
+		return station.room.speaking, 30000, true)
+	check.call(answered and not early[0] and station._taken + station._refused == 0, "The supervisor answers once, after the tube is empty")

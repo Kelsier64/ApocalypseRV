@@ -950,7 +950,7 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: the station asks for the supply (%s)" % ["ok" if not want.is_empty() and _holding(want.item) and want.count == 1 else "FAIL", want])
 		await _expect(func() -> bool: return room.awake >= 1.0, "the machine wakes", 20.0)
 		if "--undelivered" not in OS.get_cmdline_user_args():
-			room.port_control.interact(player)
+			await preload("res://tests/support/relay_port.gd").send(get_tree(), room, player)
 			await _expect(func() -> bool: return step == Step.DELIVER and network.dispatch.quota.phase == DispatchQuota.Phase.WAITING, "the delivery resets the quota", 10.0)
 			await get_tree().create_timer(1.5).timeout
 			await _shoot("06b_delivery")

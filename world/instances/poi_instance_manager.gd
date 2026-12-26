@@ -360,6 +360,7 @@ func _commit_interior_snapshot() -> void:
 	# An entering build can be incomplete; keep its previous saved manifest.
 	if active_id.is_empty() or not is_instance_valid(interior) or not is_instance_valid(interior.entities) or interior.layout.is_empty():
 		return
+	if interior.station != null: interior.station.leave_goods()
 	saved_instances[active_id] = interior.snapshot()
 
 func _clear_interior_view() -> void:

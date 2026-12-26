@@ -3,6 +3,7 @@ extends Node3D
 ## get a new list. Starts parked at the relay nearest the opening. Moving on keeps the quota.
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Wait := preload("res://tests/support/test_wait.gd")
+const Port := preload("res://tests/support/relay_port.gd")
 const RUN := &"relay_run"
 const CAPTURES := "res://.godot/relay-run-captures/"
 const STARTER := "Starter RV"
@@ -61,7 +62,7 @@ func _ready() -> void:
 	$WorldClock.weather.set_weather(Vector3.ZERO, true)
 	var controls := PlaygroundControls.new()
 	add_child(controls)
-	controls.note("Read the dispatch screen in the RV, enter the shelter and find the dispatch room. Hold the demanded item at the port, or a battery at the socket of a dark station. A repaired station then asks for a supply.")
+	controls.note("Read the dispatch screen in the RV, enter the shelter and find the dispatch room. Fit a battery in the socket of a dark station. It then asks for a supply: open the port's hatch, put the item in and close the hatch.")
 	controls.scenarios([STARTER, EQUIPPED], PlaygroundControls.scenario(STARTER))
 	if PlaygroundControls.scenario(STARTER) == EQUIPPED:
 		rv.current_power = rv.max_power
@@ -69,6 +70,11 @@ func _ready() -> void:
 	controls.readout("This station", func() -> String: return "%s  %s" % [network.code(site.id), "supplied" if network.completed(site.id) else _demand()])
 	controls.readout("Quota", network.quota_text)
 	controls.button("Give what this station needs", _give)
+	controls.section("Delivery port")
+	controls.note("Look into the open port to put an item in or take it back. Look at the hatch to close it. Leaving the building starts from the forecourt again.")
+	controls.button("Stand at this station's port, with power", _stand_at_port)
+	controls.button("Give one of each: wanted, not wanted, too large", _give_mixed)
+	controls.button("Ask for three", func() -> void: if not network.completed(site.id): network.demand(site.id).count = network.dispatch.quota.received.get(site.id, 0) + 3)
 	controls.section("Drive on")
 	controls.note("Parks at the station on the list. The quota, finished stations and survey records are kept. Every third repaired or supplied station opens a recipe.")
 	for i in DispatchNetwork.rules().list_size: controls.button("Station %d on the list" % (i + 1), _go.bind(i, controls))
@@ -104,6 +110,7 @@ func _ready() -> void:
 	player.refresh_inventory()
 	print("RELAY_RUN_READY ", site.id, " ", network.code(site.id), " ", _demand())
 	if "--radio" in OS.get_cmdline_user_args(): await _tune_through()
+	if "--port" in OS.get_cmdline_user_args(): await _use_port()
 	if "--capture" in OS.get_cmdline_user_args(): await _walk()
 
 
@@ -215,10 +222,33 @@ func _tune(row: Dictionary) -> void:
 	else: tablet.refresh()
 
 
+## Repairs a dark station on the way.
+func _stand_at_port() -> void:
+	var manager: PoiInstanceManager = $PoiInstances
+	if network.need(site.id).get("power", false): network.offer(site.id, DispatchNetwork.rules().power_items[0])
+	if manager.interior == null:
+		for found in get_tree().get_nodes_in_group("poi_entrances"):
+			if found.get_meta("poi_id", "") == site.id: await manager.enter(player, found, site.id, found.get_meta("poi_seed"))
+	if manager.interior == null or manager.interior.station == null: return
+	var room := manager.interior.station.room
+	if room.abandoned: room.come_online()
+	player.global_transform = Transform3D(room.port.global_basis.orthonormalized(), room.port.to_global(Vector3(0.1, 0.1, 1.9)))
+
+
+func _give_mixed() -> void:
+	var need := network.need(site.id)
+	if not need.is_empty() and not need.power: _hand(need.item)
+	_hand("Canned Food")
+	player.add_item(ItemNames.WHEEL, false, "res://props/wheel.tscn")
+
+
 func _give() -> void:
 	var need := network.need(site.id)
 	if need.is_empty(): return
-	var item: String = DispatchNetwork.rules().power_items[0] if need.power else need.item
+	_hand(DispatchNetwork.rules().power_items[0] if need.power else need.item)
+
+
+func _hand(item: String) -> void:
 	for recipe in RecipeCatalog.all():
 		if recipe.display_name != item: continue
 		var scene: Item = load(recipe.scene_path).instantiate()
@@ -256,6 +286,52 @@ func _tune_through() -> void:
 	get_tree().quit()
 
 
+## Sends one item by looking and pressing E, with a picture of the loaded port and of the item in the tube.
+func _use_port() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CAPTURES))
+	await _expect(func() -> bool: return get_tree().get_nodes_in_group("poi_entrances").any(func(found: Node) -> bool: return found.get_meta("poi_id", "") == site.id), "the station streams in")
+	await _stand_at_port()
+	_give()
+	player._set_active_slot(1)
+	player.interaction._control_hints_enabled = true
+	var room: DispatchRoom = $PoiInstances.interior.station.room
+	var mouth := room.port.to_global(DispatchRoom.MOUTH)
+	await _expect(func() -> bool: return room.awake >= 1.0, "the station has power")
+	await _press_at(mouth)
+	await _expect(room.hatch_open, "E opens the hatch")
+	await _press_at(mouth)
+	await _expect(room.settled, "E puts the item in")
+	player._toggle_flashlight() # The next item in the hand.
+	await _shoot("port_loaded")
+	await _press_at(room.leaf_control.to_global(Vector3(0.45, 0, 0.03)))
+	await _expect(func() -> bool: return room.shipments.size() == 1 and room.shipments[0].time > 0.0, "E on the hatch sends it")
+	room.set_process(false)
+	room.shipments[0].time = DispatchRoom.FLIGHT * 0.53
+	room.advance(0.0)
+	player.global_transform = room.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0.2))
+	await _aim_at(room.run.to_global(room.run.at(0.53 * room.run.length).origin))
+	await _shoot("port_tube")
+	print("RELAY_PORT_DONE")
+	get_tree().quit()
+
+
+func _press_at(target: Vector3) -> void:
+	await _aim_at(target)
+	Input.action_press("interact")
+	for i in 3: await get_tree().physics_frame
+	Input.action_release("interact")
+	for i in 3: await get_tree().physics_frame
+
+
+func _aim_at(target: Vector3) -> void:
+	var way: Vector3 = target - player.camera.global_position
+	player.rotation.y = atan2(-way.x, -way.z)
+	await get_tree().physics_frame
+	way = player.camera.global_position.direction_to(target)
+	player.camera.rotation.x = asin(way.y)
+	for i in 3: await get_tree().physics_frame
+
+
 # Walks the loop by itself and leaves pictures of each step.
 
 
@@ -291,8 +367,9 @@ func _walk() -> void:
 	player._set_active_slot(player.inventory.items.size() - 1)
 	var needed := network.need(site.id)
 	print("RELAY_RUN need ", needed)
-	(room.socket_control if needed.power else room.port_control).interact(player)
-	await _expect(func() -> bool: return room.awake >= 1.0 and (needed.power or room.delivery < 0.0), "the station answers")
+	if needed.power: room.socket_control.interact(player)
+	else: await Port.send(get_tree(), room, player)
+	await _expect(func() -> bool: return room.awake >= 1.0 and room.shipments.is_empty(), "the station answers")
 	await get_tree().create_timer(1.0).timeout
 	await _shoot("room_after")
 	await _expect(func() -> bool: return network.broadcasting(site.id) if needed.power else network.completed(site.id), "the repair or delivery counts")
