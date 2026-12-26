@@ -20,6 +20,7 @@ Chassis, driving, tires, engine, body structure, construction, vehicle damage an
 | Crosswind | Weather wind pushes RV sideways, side tilt, gusts make steering wheel vibrate | [wind load](../../rv/wind_load.gd), [weather](../../tests/playgrounds/weather_playground.tscn) |
 | Dispatch speaker | Pre-installed network receiver on the ceiling above the co-driver, supervisor's messages, signal meter and local microphone reply | [equipment](../../equipment/dispatch_speaker.tscn), [playground scene](../../tests/playgrounds/dispatch_speaker_playground.tscn) |
 | Dispatch screen | Pre-installed on the left window post of both RV prefabs. Shows the quota and the nearest relay stations; see [relay stations in play](dispatch.md#relay-stations-in-play) | [equipment](../../equipment/dispatch_screen.tscn), [playground scene](../../tests/playgrounds/relay_run_playground.tscn) |
+| Window visits | On some nights a hand pats a window of the parked RV and a face is against the glass. Harmless; it leaves handprints. See [window visits](#window-visits) | [encounter](../../world/window_scare_encounter.gd), [playground](../../tests/playgrounds/window_scare_playground.tscn) |
 | Lighting, sound and visuals | Official. Headlight, interior / repair lighting, engine and operation feedback, engine appearance vibration. Interior fog and roof rain shield | [lights](../../rv/vehicle_lights.gd), [audio](../../rv/vehicle_audio.gd), [cabin air](../../rv/cabin_air.gd) |
 
 ## Rules and values
@@ -163,6 +164,16 @@ General equipment Q/E rotates 15° each time, Shift fine turn 5°, arrow keys mo
 
 Walls, doors, glass switch material based on health/damage (below 70%)/severe damage (below 30%). Glass cracks only change appearance, door leaf and door frame share HP. No side door steps, tablet selection highlights or water temperature/pressure simulation.
 
+### Window visits
+
+An earlier unit, the player's own body model with its plain faceplate, comes to a window of the RV. The game never explains it. It does no damage, never enters and has no body to find outside.
+
+- **When.** Each night has one seeded draw: a `NIGHT_CHANCE` roll, a time in full dark, and whether it leaves only prints (`PRINTS_ONLY_SHARE`). When the time comes it waits, until first light, for the player to be in the cabin with the RV at `MAX_SPEED` or slower for `SETTLE_SECONDS`, roughly level and with no monster near. At most one visit per night.
+- **What happens.** One soft pat at a window out of the player's view, near ones first. The body is already pressed to the glass. Once the player has it in view it looks back for `LOOK_SECONDS`, then backs off into the dark. Unnoticed, it leaves after `WAIT_SECONDS`. A sleeping player only gets the prints.
+- **Which windows.** Only panes of fitted panels with at least half their durability, on a wall with no missing panel and no open door. A face needs real footing that puts it level with the glass. The windows are about three metres above level ground, so there that means the windscreen from the engine hatch and the side door window from its ladder. A bank beside the RV opens up the side windows. At the other windows it climbs the side and only the hands show over the sill. Water, steep ground and anything in the way rule a place out.
+- **Never seen from outside.** It vanishes at once when the player leaves the cabin, a door on that wall opens, the panel breaks, the RV drives off or day breaks. A window lit by an outside lamp is not used, nor is the windscreen while the headlights are on.
+- **Handprints** stay on that glass, move with a door leaf and go with the panel. Rain washes them off in about one game hour when light and half that when heavy, but not under a roof.
+
 ### Winch recovery
 
 The test RV ([new_rv](../../rv/new_rv.tscn)), which the Open preview also uses, carries a [Winch](../../equipment/recovery_winch.tscn) on the left front bumper. The starter RV has none. It is a two-handed [Item](items.md#fixed-placement). Retract the hook with E before holding F to detach. Tap F to preview on any eligible surface. The hook faces out by default on walls. On horizontal surfaces, rotate it toward the intended pull. Only units connected to the RV can reel in. Several can be installed, but only one cable can be out at a time.
@@ -172,6 +183,8 @@ There is no stuck state. A driven wheel that spins on soft ground digs a rut: th
 The hook holds on standing trunks and on any collision body or single shape in the `winch_anchor` group: outcrops, larger stumps and boulders, power poles, streetlights, bridge rails and piers, car wrecks, the cargo container and fuel station bollards. Shrubs, logs, small rocks and loose items do not hold. Buildings have no anchors apart from the bollards.
 
 Stop the RV. Leave the seat and walk to the winch. Press E at the chosen winch (this sets the handbrake), then E on an anchor within 12 m with a clear line. Walk back to the winch and hold E to reel at 0.5 m/s for 0.8 power/s. The motor releases the handbrake and opens the driveline, so the gear does not matter and the engine can be off. Stand beside the winch and walk along as the RV moves; once reeling, the player may look at the wheels. Letting go, moving out of reach or turning away stops the motor and sets the handbrake. Tap E at the winch to retract the hook. The driver seat has no winch controls and only shows that the line is attached. The [Recovery Jack](../../props/recovery_jack.gd) handles rollovers.
+
+Hooked to a [road wreck](world.md#road-events), the winch drags the wreck instead: the handbrake stays on and the wreck slides to the RV. In first gear the RV can also push wrecks aside. Hitting one follows the normal impact rules, so pushing at a crawl costs next to nothing and speed costs engine and body health.
 
 ### Tree impacts
 
@@ -252,7 +265,7 @@ When parking, the chassis checks speed and at least three wheel static ground co
 
 ### Anchor and cable
 
-[RecoveryWinch](../../equipment/recovery_winch.gd) retains the individual collision shape and the hook point on it. Trunks are strapped at chest height; anything else is hooked where the player aimed. `RecoveryWinch.serve` runs the selected unit, or hands over to another working one. New fixed scenery takes the hook when its body or shape joins `RecoveryWinch.ANCHORS`; a scatter layer opts in with `anchor` and `ScatterScenery.ANCHOR_SIZE` drops small instances. A fresh ray to the selected shape checks the cable path across tile boundaries. Shrubs and broken trunks are ineligible. The link releases on obstruction, power loss, rollover, removal or loss of the anchor. [Player interaction](../../player/player_interact.gd) calls `reel_in` every physics tick while E is held, and the motor stops on the first tick without it. The motor pulls only under tension, at the actual mount, with a 24 kN force limit. A line at full tension stalls the drum, so no extra pull builds up. While the motor runs the hull uses `SKID_FRICTION`, which lets the cable drag a grounded frame; normal friction returns when it stops. The line test excludes the winch itself but includes the vehicle body. Losing support releases the line and drops the item. The drawn cable starts at the fairlead (`EXIT`) and ends at the hook, and a strap sized to the trunk holds the hook on trees; reach, line test and pull are measured from the item's origin. [Winch models and rebuild](../../art_source/recovery_winch/README.md). Neither the link nor the ruts are checkpointed.
+[RecoveryWinch](../../equipment/recovery_winch.gd) retains the individual collision shape and the hook point on it. Trunks are strapped at chest height; anything else is hooked where the player aimed. `RecoveryWinch.serve` runs the selected unit, or hands over to another working one. New fixed scenery takes the hook when its body or shape joins `RecoveryWinch.ANCHORS`; a scatter layer opts in with `anchor` and `ScatterScenery.ANCHOR_SIZE` drops small instances. A fresh ray to the selected shape checks the cable path across tile boundaries. Shrubs and broken trunks are ineligible. The link releases on obstruction, power loss, rollover, removal or loss of the anchor. [Player interaction](../../player/player_interact.gd) calls `reel_in` every physics tick while E is held, and the motor stops on the first tick without it. The motor pulls only under tension, at the actual mount, with a 24 kN force limit. A line at full tension stalls the drum, so no extra pull builds up. While the motor runs the hull uses `SKID_FRICTION`, which lets the cable drag a grounded frame; normal friction returns when it stops. On a `RoadWreck` the motor pulls both ends, leaves the brake and hull friction alone, and measures speed between the two bodies. The line test excludes the winch itself but includes the vehicle body. Losing support releases the line and drops the item. The drawn cable starts at the fairlead (`EXIT`) and ends at the hook, and a strap sized to the trunk holds the hook on trees; reach, line test and pull are measured from the item's origin. [Winch models and rebuild](../../art_source/recovery_winch/README.md). Neither the link nor the ruts are checkpointed.
 
 ### Crosswind Thrust
 
@@ -319,6 +332,14 @@ Driver seat binds seat, steering wheel, dashboard, gear stick, handbrake, and pe
 - On completion or cancellation, both horizontal axes return at 0.65 m/s. Once docked, the lift descends at 0.45 m/s. The printed_player recipe produces a persistent PrintedPlayerBody Item. Press E to swap position, health, limbs, and stamina between the dormant body and the sole production Player. Inventory and controller ownership are not copied. The system checks state and clearance at both locations before switching. ItemState strictly validates saved data.
 
 The fabricator head, carriage and mast each carry a stepper motor loop and a bearing loop. Their local displacement per physics tick sets their individual pitch and level during printing, parking and lowering. The loops fade to silence at rest. Placement previews stay silent. The [audio assets and generator](../../assets/audio/fabricator/README.md) reproduce the smooth mechanical take.
+
+#### Window visits
+
+- [WindowScareEncounter](../../world/window_scare_encounter.gd) is a node of the main world. `nightly_chance(player)` is the only place that sets the odds, so factors on them go there. `plan(field, night)` draws from the `window_scare` stream, and nights are numbered from noon to noon.
+- [RVWindowPanes](../../rv/window_panes.gd) lists panes from the `glass.tres` meshes of the fitted panels and finds footing with physics rays and a clearance capsule. New panel types with that glass join without a list to update.
+- [RVWindowVisitor](../../rv/window_visitor.gd) is a child of the glass in the pane's frame. The front of the faceplate and the skin of the palms, measured from the mesh, decide the pose, so contact stays within a few millimetres of the outer face. It draws only on `PlayerModelVisual.LOCAL_VIEW_LAYER`, which mirrors do not render, and has no collision.
+- [RVWindowPrint](../../rv/window_print.gd) uses a contact mask that [RVWindowHand](../../rv/window_hand.gd) rasterizes from the same hand mesh. Prints and the spent night are session only and reset on load.
+- `force(pane_id, prints_only)` skips the draw, the wait and the player's view for the playground and tests. The rules about glass, footing and darkness still apply.
 
 #### New validation entry
 

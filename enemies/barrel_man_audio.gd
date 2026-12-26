@@ -41,7 +41,7 @@ func _physics_process(_delta: float) -> void:
 	var remaining := actor.proximity_fuse_remaining
 	var duration := actor.settings.proximity_fuse_duration
 	if remaining >= 0.0 and not actor.is_dead and duration > 0.0:
-		fuse.set_level(1.0, lerpf(FUSE_PITCH.x, FUSE_PITCH.y, 1.0 - remaining / duration))
+		fuse.set_level(db_to_linear(get_node("/root/Sfx").monster_mask_db(actor)), lerpf(FUSE_PITCH.x, FUSE_PITCH.y, 1.0 - remaining / duration))
 	else:
 		fuse.set_level(0.0)
 	var visual: Node = actor.get_node_or_null("BodyMesh")

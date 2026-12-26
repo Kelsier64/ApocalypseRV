@@ -25,6 +25,8 @@ uniform vec4 impacts[24];
 uniform float last_kick = -10.0;
 // Where ceiling leaks land, time of arrival, strength.
 uniform vec4 drips[8];
+// Water falling through the whole ceiling, 0 to 1.
+uniform float rain = 0.0;
 uniform vec3 water : source_color = vec3(0.045, 0.056, 0.052);
 // What the murk leaves of light from the bed, and how fast depth swallows it, per metre.
 uniform vec3 silt : source_color = vec3(0.74, 0.80, 0.55);
@@ -41,6 +43,32 @@ varying vec2 transport;
 
 vec2 drift(vec2 p) {
 	return p + (vec2(texture(film_noise, p * 0.19).r, texture(film_noise, p * 0.19 + 0.41).r) - 0.5) * 0.7;
+}
+
+float scatter(vec2 cell) {
+	return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Rings from drops landing all over: every cell of two offset grids takes one at a time.
+vec3 rain_rings(vec2 p) {
+	const float CELL = 0.33;
+	const float LIFE = 0.62;
+	vec3 total = vec3(0.0);
+	for (int layer = 0; layer < 2; layer++) {
+		vec2 q = p / CELL + float(layer) * vec2(13.37, 7.61);
+		vec2 base = floor(q);
+		for (int i = 0; i < 9; i++) {
+			vec2 cell = base + vec2(float(i % 3), float(i / 3)) - 1.0;
+			float beat = clock / LIFE + scatter(cell + 3.7) * 9.0;
+			vec2 drop = cell + floor(beat) * vec2(1.7, 2.3);
+			float age = fract(beat) * LIFE;
+			vec2 at = cell + vec2(scatter(drop), scatter(drop + 31.0));
+			float strength = 0.4 + 0.6 * scatter(drop + 57.0);
+			total += packet((q - at) * CELL, 0.008 + age * 0.5, 0.026 + age * 0.05,
+				strength * 0.0062 * (1.0 - smoothstep(0.0, LIFE, age)));
+		}
+	}
+	return total;
 }
 
 // Wrinkles where the skin has bunched up, in metres.
@@ -139,6 +167,11 @@ void fragment() {
 		wave += ring.xy;
 		churn += abs(ring.z) * 14.0;
 	}
+	if (rain > 0.0) {
+		vec3 ring = rain_rings(plan) * rain;
+		wave += ring.xy;
+		churn += abs(ring.z) * 34.0;
+	}
 	vec2 surge = (MODEL_MATRIX * vec4(wave.x, 0.0, wave.y, 0.0)).xz;
 	vec2 flow = (MODEL_MATRIX * vec4(transport.x, 0.0, transport.y, 0.0)).xz;
 	vec2 p = ground - flow - surge * 0.055;
@@ -151,6 +184,8 @@ void fragment() {
 	float fine = texture(fold_noise, p * 0.9 + 0.2).r;
 	// Thin slicks between rafts of scum still reflect the room.
 	float cover = broad * 0.65 + ragged * 0.35 + (fine - 0.5) * 0.11 + (1.0 - smoothstep(0.0, 0.8, wall)) * 0.17;
+	// Falling water leaves the skin in rags along the walls.
+	cover -= rain * 0.2;
 	float skin = smoothstep(0.49, 0.67, cover);
 	float crest = max(swell.z * 24.0, 0.0) + churn;
 	float trough = max(-swell.z * 48.0, 0.0) + length(surge) * 0.6 + length(flow) * 3.5;

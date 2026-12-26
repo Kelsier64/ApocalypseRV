@@ -28,6 +28,10 @@ func opening_shelter_id() -> String:
 func relay_seed(_region: Vector2i) -> int:
 	return -1
 
+## Whether clusters of wrecks narrow or close roads. Paused in play; a method, because the checkpoint stores every variable.
+func road_blockades() -> bool:
+	return false
+
 ## Seed-independent bounds for a loaded world and a checkpoint profile.
 func validation_error() -> String:
 	if generation_version != CURRENT_GENERATION:

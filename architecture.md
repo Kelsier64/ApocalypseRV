@@ -38,6 +38,7 @@ MainWorld
 │       └── PoiInterior     Rooms, corridors, navigation, WorldEntities, indoor player
 ├── WorldClock              Natural weather and combined display fog
 ├── CrawlerEncounter        Reverse Crawler outdoor crossing and pursuit
+├── WindowScareEncounter    Night visit at the RV's windows and its handprints
 ├── DarkAdaptation          Local brightness-based grayscale, view and range settings
 ├── DeviationPressure       Deviation detection, real-time events, additional spawns
 ├── NewRv

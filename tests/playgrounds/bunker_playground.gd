@@ -22,6 +22,10 @@ const FLOOD_SEED := 8
 const ENCOUNTER_BEHAVIOR := "Encounter behavior"
 const OVERPRINT := "Overprint"
 const OVERPRINT_SEED := 8
+const ALARM := "Indoor alarm"
+const ALARM_SEED := 14
+const RAIN := "Rain room"
+const RAIN_SEED := 13
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const FURNITURE_ROOMS := {
 	"Hall 01 · Command": "hall_01",
@@ -57,6 +61,8 @@ var behavior_actor: CharacterBody3D
 var flood_visit := -1
 var leak_visit := {}
 var overprint_stage: Node
+var alarm_stage: Node
+var rain_stage: Node
 func _ready() -> void:
 	DisplayServer.window_set_title("ApocalypseRV - Bunker Test")
 	var canvas := CanvasLayer.new()
@@ -77,10 +83,12 @@ func _ready() -> void:
 	var scenario := PlaygroundControls.scenario(FULL_BUNKER)
 	if scenario == HAZARD_SCENARIO: seed_value = HAZARD_SEED
 	if scenario == FLOOD_SCENARIO and not Engine.has_meta(SEED_META): seed_value = FLOOD_SEED
+	if scenario == ALARM and not Engine.has_meta(SEED_META): seed_value = ALARM_SEED
+	if scenario == RAIN and not Engine.has_meta(SEED_META): seed_value = RAIN_SEED
 	if scenario == OVERPRINT:
 		if not Engine.has_meta(SEED_META) and not "--seed=" in " ".join(OS.get_cmdline_user_args()): seed_value = OVERPRINT_SEED
 		if inside.target_floors == 0: inside.target_floors = 2
-	inside.populate_content = scenario not in [ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO, FLOOD_SCENARIO, OVERPRINT]
+	inside.populate_content = scenario not in [ENCOUNTER_BEHAVIOR, HAZARD_SCENARIO, FLOOD_SCENARIO, OVERPRINT, ALARM, RAIN]
 	var room_type: String = FURNITURE_ROOMS.get(scenario, "")
 	var fixture := _furniture_fixture(seed_value, room_type) if not room_type.is_empty() else {}
 	if STAIR_ROOMS.has(scenario):
@@ -97,7 +105,7 @@ func _ready() -> void:
 	var controls := PlaygroundControls.new()
 	controls.name = "PlaygroundControls"
 	add_child(controls)
-	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR, OVERPRINT, HAZARD_SCENARIO, FLOOD_SCENARIO] + FURNITURE_ROOMS.keys() + STAIR_ROOMS.keys()), scenario)
+	controls.scenarios(PackedStringArray([FULL_BUNKER, ENCOUNTER_BEHAVIOR, OVERPRINT, ALARM, RAIN, HAZARD_SCENARIO, FLOOD_SCENARIO] + FURNITURE_ROOMS.keys() + STAIR_ROOMS.keys()), scenario)
 	controls.readout("Layout seed", func() -> String: return str(seed_value))
 	if scenario != HAZARD_SCENARIO:
 		controls.buttons([
@@ -136,6 +144,16 @@ func _ready() -> void:
 		overprint_stage.name = "OverprintStage"
 		overprint_stage.setup(self, controls)
 		add_child(overprint_stage)
+	elif scenario == ALARM:
+		alarm_stage = preload("res://tests/playgrounds/support/alarm_stage.gd").new()
+		alarm_stage.name = "AlarmStage"
+		alarm_stage.setup(self, controls)
+		add_child(alarm_stage)
+	elif scenario == RAIN:
+		rain_stage = preload("res://tests/playgrounds/support/rain_stage.gd").new()
+		rain_stage.name = "RainStage"
+		rain_stage.setup(self, controls)
+		add_child(rain_stage)
 	elif scenario == ENCOUNTER_BEHAVIOR:
 		controls.section("Encounter behavior")
 		controls.buttons([
@@ -215,6 +233,8 @@ func _ready() -> void:
 		_equip_flashlight()
 		inside.bind_player(player, null, seed_value, 1)
 		if overprint_stage != null: overprint_stage.begin()
+		if alarm_stage != null: alarm_stage.begin()
+		if rain_stage != null: rain_stage.begin()
 	print("BUNKER_PLAYGROUND: %s seed=%d" % [scenario, seed_value])
 	if "--replay" in OS.get_cmdline_user_args(): _replay.call_deferred()
 

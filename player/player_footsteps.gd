@@ -139,7 +139,7 @@ func step(gain_db := 0.0, foot := -1) -> bool:
 	# Ankle height, so a step on the cabin floor sits inside the cabin box and routes to Cabin.
 	var at: Vector3 = hit.position + Vector3.UP * SOURCE_HEIGHT
 	var indoor_noise := IndoorNoise.at(player)
-	if indoor_noise != null and not player.call(&"is_crouching"):
+	if indoor_noise != null and not player.call(&"is_crouching") and not indoor_noise.covers_steps(at):
 		if player.get(&"sprinting"): indoor_noise.emit_noise(at, indoor_noise.rules.running_loudness)
 		else: indoor_noise.emit_step(at, indoor_noise.rules.walking_loudness)
 	rustling = last_surface != Kind.WATER and TallGrass.stands_at(player, player.global_position)
