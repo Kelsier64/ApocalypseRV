@@ -75,7 +75,7 @@ const AWAKE := 3.0 ## Seconds in the last body before the alarm: enough to notic
 ## The supervisor's open records, for a player who is stuck. One stays on the HUD until its step is done.
 enum Hint { NONE, SUPPLY, RECYCLE, CRAFT, RADAR, POWER }
 ## Seconds without progress before each appears. RADAR also appears as soon as the player drives off without a position.
-const HINT_WAIT := {Hint.SUPPLY: 75.0, Hint.RECYCLE: 60.0, Hint.CRAFT: 60.0, Hint.RADAR: 40.0, Hint.POWER: 45.0}
+const HINT_WAIT := {Hint.SUPPLY: 15.0, Hint.RECYCLE: 10.0, Hint.CRAFT: 10.0, Hint.RADAR: 10.0, Hint.POWER: 45.0}
 const DRIVING_OFF := 2.0 ## m/s
 
 enum Step { WAKE, STATION, SEARCH, CHASED, CRAFT, DRIVE, WALK, REPAIR, DELIVER, RETURN, REPRINT, OVER }
@@ -1221,15 +1221,14 @@ func _entrance(id: String) -> Node3D:
 	return found[0]
 
 
-## Skips the wait. The line has to be up for the step the player is on, and gone once it is done.
+## The line has to come up by itself after its wait for the step the player is on, and gone once it is done.
 func _check_hint(wanted: Hint, shot := "") -> void:
 	await _expect(func() -> bool: return _hint == wanted, "the next hint is %s" % Hint.keys()[wanted], 5.0)
-	_hint_age = INF
 	var feed: Control = player.health_bar.feed
 	if wanted == Hint.NONE:
 		await _expect(func() -> bool: return feed.pinned.is_empty(), "the last hint is gone", 5.0)
 		return
-	await _expect(func() -> bool: return feed.pinned.get("text", "") == _hint_text(wanted), "it shows: " + _hint_text(wanted), 5.0)
+	await _expect(func() -> bool: return feed.pinned.get("text", "") == _hint_text(wanted), "it shows: " + _hint_text(wanted), HINT_WAIT[wanted] + 5.0)
 	await get_tree().create_timer(2.5).timeout
 	await _shoot(shot)
 
