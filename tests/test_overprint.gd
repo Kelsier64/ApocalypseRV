@@ -112,6 +112,10 @@ func _check_wakers() -> void:
 	cargo.free()
 	bunker.content.cargo_id = ""
 	bunker.content.cargo_room = ""
+	# Both the jackpot start and entrance can lie on a patrol route. Keep the player
+	# above the bunker until the stairs check places them back on the map.
+	player.set_physics_process(false)
+	player.global_position = bunker.spawn_transform().origin + Vector3.UP * 20.0
 	_press("Asleep on the deepest floor")
 	actor = hunt.actor
 	actor.settings = actor.settings.duplicate()
