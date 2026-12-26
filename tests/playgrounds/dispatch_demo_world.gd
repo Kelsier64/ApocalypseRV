@@ -70,6 +70,7 @@ const ROUTE_WIDTH := 8.0 ## Metres from the middle of that road within which no 
 const LOG_SCALE := 1.9
 const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
 const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or without the delivery. Its melody is already there.
+const ANNOUNCE := 1.0 ## Seconds with open eyes before the supervisor names STATION.
 const AFTERMATH := 3.0 ## Seconds awake in the last body.
 const CRASH := 0.5 ## The van is smashed around the player, then everything is cut.
 
@@ -223,12 +224,15 @@ func wake() -> void:
 				_give(BATTERY)
 				_give(SUPPLY)
 			_enter(Step.WAKE if scenario == WAKE else Step.CRAFT)
+			_announce_station(player.recovery.WAKE_SECONDS + ANNOUNCE)
 		WALK:
+			_announce_station()
 			_give(BATTERY)
 			_give(SUPPLY)
 			_depart()
 			_enter(Step.WALK)
 		LIT:
+			_announce_station()
 			departed = true
 			network.offer(station.id, ItemNames.BATTERY)
 			network.offer(station.id, network.need(station.id).item)
@@ -407,7 +411,6 @@ func _open_quota() -> void:
 	quota.phase = DispatchQuota.Phase.ON_TIME # Without the opening notice, which counts in days.
 	quota.deadline = network.now() + QUOTA_HOURS * DispatchProfile.HOUR
 	player.health_bar.feed.lines.clear()
-	network._relist() # Announces STATION.
 
 
 ## The last body took one bearing on the station on its way here. The receiver's settings stay as the game leaves
@@ -431,6 +434,12 @@ func _log_first_bearing() -> void:
 	survey.azimuth = settings[2]
 	antenna.retune()
 	rv.get_node("DashTablet").refresh()
+
+
+## Only once the player can hear it: the title mutes the world while it loads, and waking muffles it.
+func _announce_station(delay := 0.0) -> void:
+	if delay > 0.0: await get_tree().create_timer(delay, false).timeout
+	network._relist()
 
 
 func _depart() -> void:
@@ -887,7 +896,7 @@ func _walk() -> void:
 	if scenario == WAKE:
 		await get_tree().create_timer(2.5).timeout
 		await _shoot("01_wake")
-		print("DISPATCH_DEMO %s: the supervisor names the dead station (%s)" % ["ok" if _listed() else "FAIL", network.list])
+		await _expect(_listed, "the supervisor names the dead station", 5.0)
 		var building := await _entrance(HOME)
 		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", rv.global_position + rv.global_basis.x * 5.0)
 		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
