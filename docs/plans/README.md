@@ -51,7 +51,6 @@
 | 巨人只追車才奔跑 | 徒步被追時，大步走來夠不夠有壓迫感；衝刺拉得開、體力用完又被追近的節奏好不好；密林裡撞樹減速後會不會太好逃。車子起步與停下時，跑與走的切換自不自然。速度是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `walk_chase_speed` |
 | 巨人砸行駛中的車 | 一塊完整的車板要挨兩拳才掉：第一拳打中後看不看得出車板受損，兩拳之間約五秒的間隔夠不夠有壓迫感；車子剛起步時第一拳會落空，像不像被你甩開，還是像沒打準；加速逃跑時兩拳可能落在不同車板上，會不會覺得牠砸不動車。用 [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) 加 `-- --mode=5` |
 | Demo 結尾的巨人 | 出站後聽不聽得出旋律在 RV 那一側；牠走出霧、橫越去路時像不像剛好走過來；走到一半突然轉頭、不停步就追過來的那一刻嚇不嚇人；從約 48 公尺外開始追，來不來得及反應。距離與秒數在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。開車逃離還沒測過。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
-| 死亡後的主控台 | 報錯加速的節奏順不順；`REPRINT APPROVED` 停得夠不夠久；連續死幾次會不會嫌長（約 6 秒）；全靜音會不會太空。demo 結尾那聲撞擊聽不聽得懂是車沒了，看到片名時夠不夠有力。用 [player_death_playground](../../tests/playgrounds/player_death_playground.tscn) 按 F7，結尾用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
 | 受傷減速、倒退與墜落傷害 | 挨打後和低血量時走路、轉視角會不會太黏或太不明顯，血少時還逃不逃得掉；倒退速度順不順；從屋頂、梯子、土丘跳下和不同車速跳車的扣血合不合理；房車劇烈顛簸時站在車內不應扣血 |
 | 平板雜訊與調準聲 | 收起平板後沒有節目的地方完全安靜，會不會讓人以為壞了，重新展開有沒有立刻聽到沙沙聲；對準時穩定音停一下再淡掉聽不聽得出已經調到；駕駛座平板一開始就開著聲音會不會嫌吵 |
 | 收聽跟著訊號 | 鎖定中繼站後開車經過、把扇區轉去測別的方向，聲音會不會照播；中繼站 300 公尺內只調頻率就聽到合不合理；離開範圍時突然斷掉會不會突兀 |
