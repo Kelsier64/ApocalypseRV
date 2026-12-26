@@ -62,8 +62,8 @@ func _ready() -> void:
 	process_priority = 100
 
 ## The chance that a night has a visit at all. Every factor on it belongs here.
-static func nightly_chance(_player_node: Node3D) -> float:
-	return NIGHT_CHANCE
+static func nightly_chance(player: Node3D) -> float:
+	return minf(1.0, NIGHT_CHANCE * PlayerSanity.strange_event_rate(player))
 
 ## Nights run from noon to noon, so one night is a single number across midnight.
 static func night_of(elapsed_seconds: float) -> int:

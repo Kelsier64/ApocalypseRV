@@ -202,10 +202,12 @@ func _shock() -> float:
 func _strange_events() -> void:
 	player.survival.san = 1.0
 	check(PlayerSanity.strange_event_rate(player) == 1.0, "Strange events keep their pace above zero")
+	var calm_nights := WindowScareEncounter.nightly_chance(player)
 	player.survival.san = 0.0
 	var at_zero := PlayerSanity.strange_event_rate(player)
 	player.survival.san = -RATES.debt_depth
 	check(at_zero > 1.0 and PlayerSanity.strange_event_rate(player) > at_zero, "They come faster at zero and faster yet in debt")
+	check(WindowScareEncounter.nightly_chance(player) > calm_nights and WindowScareEncounter.nightly_chance(player) <= 1.0, "Someone at the window comes on more nights too")
 
 func _fault_seconds(effects: PlayerSanEffects, san: float) -> float:
 	effects.reset()
