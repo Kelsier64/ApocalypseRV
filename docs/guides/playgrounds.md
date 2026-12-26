@@ -66,7 +66,7 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://t
 | Scene | Purpose and integration | Controls or differences |
 |---|---|---|
 | [main_world](../../world/main_world.tscn) | Production entry point with the current tutorial, departure, and outdoor survival loop | Uses the production controls in the README. Launched directly it skips the menu. |
-| [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn) | [Main menu and failure screen](../systems/title.md) without waiting for the rare moments | `settings` → Playground picks the screen, the unit number and each event. `--unit=N`, `--seed=N`, `"--scenario=Failure screen"`, `--capture` (writes `.godot/title-captures/`). |
+| [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn) | [Main menu and failure screen](../systems/title.md) without waiting for the rare moments | `settings` → Playground picks the screen, the unit number, each event and each misprint. `--unit=N`, `--misprint=heads` (`neck`, `handstand`), `"--scenario=Failure screen"`, `--capture` (writes `.godot/title-captures/`). |
 | [demo_world](../../world/demo_world.tscn) | Demo derived from the main world with the departure flow intact | Fixed light fog, natural weather disabled, and unlimited materials and fuel. Resource balance differs from normal play. |
 | [cheat_test_world](../../world/cheat_test_world.tscn) | Cheat test derived from the main world with the old garage setup | Unlimited fuel, power, and materials by default for free testing. |
 | [test_world](../../world/test_world.tscn) | Standalone world generation and save/load test | Production player, complete RV, and supplies. The updated production tutorial is absent. |

@@ -127,10 +127,10 @@ func _draw_feed() -> void:
 			draw_rect(Rect2(Vector2(column, i - first) * CELL, CELL), COLORS.fg)
 
 
-func _row(row: PackedInt32Array, at: Vector2, eye := false) -> void:
+func _row(row: PackedInt32Array, at: Vector2) -> void:
 	for i in row.size():
 		var cell := row[i]
-		if cell != 0: _glyph(PRINT, DOT, cell & 0xffff, at + Vector2(i * DOT.x, 0), COLORS.eye if eye else COLORS.bad if cell >> 16 else COLORS.fg)
+		if cell != 0: _glyph(PRINT, DOT, cell, at + Vector2(i * DOT.x, 0), COLORS.fg)
 
 
 func _draw_body() -> void:
@@ -144,7 +144,9 @@ func _draw_body() -> void:
 	if screen.body != null and (events.watching or events.glance):
 		var turned := roundi(events.tilt / UnitPrint.CELL.x)
 		var sunk := roundi(UnitPrint.drop(events.tilt) / UnitPrint.CELL.y)
-		_eyes(Vector2(left + (21 + screen.body.shift + turned) * DOT.x, _feet - (screen.total - 4 - sunk + events.extra_neck) * DOT.y))
+		var eyes := Vector2(left + (21 + turned) * DOT.x, _feet - (screen.total - 4 - sunk + events.extra_neck) * DOT.y)
+		_eyes(eyes)
+		if screen.body.misprint == &"heads": _eyes(eyes + Vector2(UnitPrint.SECOND_EYES) * DOT)
 	if events.at_border():
 		for i in 4:
 			for k in 9:
@@ -157,14 +159,13 @@ func _draw_body() -> void:
 		draw_rect(Rect2(_body_left() + screen.head_column * DOT.x, y, DOT.x, 2), COLORS.fg)
 
 
-## Two characters that move to the pointer's side, each in a dark gap. A sly glance leaves the face around them alone.
+## Two characters that move to the pointer's side, each in a dark gap.
 func _eyes(at: Vector2) -> void:
-	var glance := screen.events.glance
-	var lid := screen.events.lid if glance else TitleEvents.Lid.OPEN
+	var lid := screen.events.lid
 	for side: int in [0, 5]:
 		var gap := at + Vector2(side * DOT.x, 0)
 		var eye := gap + Vector2(DOT.x if screen.pointer.x > gap.x + DOT.x else 0.0, 0)
-		draw_rect(Rect2(eye if glance else gap, DOT if glance else Vector2(DOT.x * 2, DOT.y)), COLORS.back)
+		draw_rect(Rect2(gap, Vector2(DOT.x * 2, DOT.y)), COLORS.back)
 		_glyph(PRINT, DOT, "o-_".unicode_at(lid), eye, COLORS.dim if lid == TitleEvents.Lid.SHUT else COLORS.eye)
 
 
@@ -173,11 +174,10 @@ func _draw_hanging() -> void:
 	var events := screen.events
 	var bottom := events.hanging * DOT.y
 	var head := screen.total - UnitPrint.HEAD_ROWS
-	var from := 16 + screen.body.shift
 	draw_set_transform_matrix(Transform2D(Vector2(unit_scale, 0), Vector2(0, -unit_scale), Vector2(226, bottom) * unit_scale))
 	for i in events.hanging:
 		var row := screen.paper[screen.total - 1 - i] if i < UnitPrint.HEAD_ROWS else screen.paper[head - 1]
-		_row(row.slice(maxi(0, from), from + 17), Vector2(maxi(0, -from) * DOT.x, i * DOT.y))
+		_row(row.slice(16, 33), Vector2(0, i * DOT.y))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * unit_scale)
 	if events.looking: _eyes(Vector2(226 + 5 * DOT.x, bottom - 5 * DOT.y))
 
