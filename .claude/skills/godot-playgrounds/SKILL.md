@@ -53,7 +53,7 @@ Use English for all text visible in any ApocalypseRV video delivered to the user
 
 Use this handoff only when the user needs to play.
 
-After pulling changes that add a `class_name`, run `uv run scripts/agent/launch-godot.py -- --headless --import` to refresh the global class cache before launching. A stale cache can cause cascading `Could not find type` errors.
+The launcher imports first when the checkout has classes or assets Godot has not imported, such as after a pull, and says so on stderr. If a log still shows cascading `Could not find type` errors, run `uv run scripts/agent/launch-godot.py -- --headless --import` and read its output.
 
 Launch the relevant scenario from the intended checkout and check the selected state in its log. The launcher prints the game PID and leaves the window open for the user. Close the earlier window before reusing its log path.
 

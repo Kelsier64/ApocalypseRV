@@ -14,6 +14,7 @@ const SPIN_DOWN := 2.2
 var fan_running := false
 var leak: BunkerDrip
 var _busy := false
+var _loudness := 0.0 # Of the cue that is playing, for whatever listens.
 var _fan_speed := 0.0
 var _motor: SoundLoop
 
@@ -77,9 +78,10 @@ func prepare_fan(running: bool) -> bool:
 	return true
 
 
-func trigger(event: Event, sound: SoundEvent) -> bool:
+func trigger(event: Event, sound: SoundEvent, loudness := 0.0) -> bool:
 	if not allows(event): return false
 	_busy = true
+	_loudness = loudness
 	var motion := create_tween()
 	match event:
 		Event.FAN_START, Event.FAN_STOP:
@@ -120,3 +122,5 @@ func _fall(motion: Tween, visual: MeshInstance3D, sound: SoundEvent, linger: flo
 
 func _play(sound: SoundEvent, at: Vector3) -> void:
 	get_node("/root/Sfx").play(sound, self, at)
+	var noise := IndoorNoise.at(self)
+	if noise != null: noise.emit_building(to_global(at), _loudness, true)

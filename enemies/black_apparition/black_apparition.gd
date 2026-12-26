@@ -35,6 +35,7 @@ var _repath_time := 0.0
 var _daylight := false
 
 func _ready() -> void:
+	add_to_group(Groups.PURSUERS)
 	var audio := preload("res://enemies/black_apparition/black_apparition_audio.gd").new()
 	audio.name = "Audio"
 	add_child(audio)
@@ -51,6 +52,9 @@ func configure(player: CharacterBody3D, indoors: bool, encounter_rng: RandomNumb
 	_body.shape = _capsule
 	_body.position.y = _capsule.height * 0.5
 	_visual.scale = Vector3.ONE * factor
+
+func is_pursuing(player: Node3D) -> bool:
+	return phase == Phase.FRENZIED and player == _player
 
 func prepare_bunker_spawn() -> void:
 	placed_in_bunker = true

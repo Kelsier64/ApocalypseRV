@@ -73,7 +73,9 @@ func _exercise() -> void:
 	var panel := VBoxContainer.new()
 	stage.add_child(panel)
 	stage.get_node("PlaygroundControls").build(panel)
-	inside.noise.heard.connect(func(at: Vector3, _radius: float): events.append(at))
+	inside.noise.heard.connect(func(at: Vector3, radius: float):
+		_check(inside.noise.from_building != (radius == inside.noise.rules.generator_loudness), "A hazard sounds as the building's own noise, a started generator does not")
+		events.append(at))
 	for label: String in stage.HAZARD_VISITS:
 		var kind: int = stage.HAZARD_VISITS[label]
 		var matches := inside.hazards.filter(func(h): return h.kind == kind and (kind != Kind.WATER or h.floor_index == 1))

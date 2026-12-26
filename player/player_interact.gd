@@ -112,6 +112,9 @@ func _update_control_hints(obj: Node = null, blocked := false) -> void:
 				_control_hints.hide()
 		player.PlayerMode.NORMAL:
 			_show_on_foot_hints(obj)
+		player.PlayerMode.RESTING:
+			if player.sitting.active(): _control_hints.present(player.sitting.hints())
+			else: _control_hints.hide()
 		_:
 			_control_hints.hide()
 
@@ -127,7 +130,7 @@ func _show_on_foot_hints(obj: Node) -> void:
 	var can_place: bool = not held.is_empty() and player.can_use_hands(2 if held.get("is_large", false) else 1)
 	if not held.is_empty(): bindings["G"] = "Drop"
 	_add_target_hints(obj, bindings, can_place)
-	if is_instance_valid(_winch) and _winch.carrier == player and obj != _winch and obj is StaticBody3D:
+	if is_instance_valid(_winch) and _winch.carrier == player and obj != _winch and (obj is StaticBody3D or obj is RoadWreck):
 		bindings["E"] = "Attach hook"
 	var repair_hint := RepairOperation.field_hint(player, obj)
 	if not repair_hint.is_empty(): bindings["H"] = repair_hint
@@ -168,14 +171,17 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 	if obj is BunkerCache:
 		bindings["E"] = "Hold to search"
 		return
-	if obj is BunkerGenerator or obj is RelayControl:
+	if obj is BunkerGenerator or obj is BunkerAlarmBox or obj is RelayControl:
 		bindings["E"] = obj.interaction_hint(player)
 		return
-	var has_tap := obj is Bed or obj is BatterySocket or (not obj is Item and obj.has_method("interact"))
+	var has_tap := obj is RestFurniture or obj is BatterySocket or (not obj is Item and obj.has_method("interact"))
 	if obj is DispatchSpeaker:
 		bindings["E"] = "Key handset" if obj.aims_at_handset(get_collision_point()) else "Change volume"
 	elif obj is DispatchScreen:
 		bindings["E"] = "Repeat message" if obj.aims_at_key(get_collision_point()) else "Open list"
+	elif obj is PlantPot:
+		var pot_hint: String = obj.interaction_hint(player)
+		if not pot_hint.is_empty(): bindings["E"] = pot_hint
 	elif _held_delivery(obj):
 		bindings["E"] = "Hold to feed item"
 	elif _uses_hold(obj):
@@ -355,7 +361,7 @@ func _invoke(obj: Node, method: String) -> void:
 		_winch = obj
 		_winch.take(player)
 		return
-	if is_instance_valid(_winch) and _winch.carrier == player and obj is StaticBody3D and obj == get_collider():
+	if is_instance_valid(_winch) and _winch.carrier == player and (obj is StaticBody3D or obj is RoadWreck) and obj == get_collider():
 		_winch.attach(RecoveryWinch.target_shape(obj, get_collider_shape()), get_collision_point())
 		return
 	if obj is PrintedPlayerBody:
@@ -385,6 +391,9 @@ func _invoke(obj: Node, method: String) -> void:
 		return
 	if obj is DispatchSpeaker and method == "interact":
 		_show_recovery_result(obj.use_panel(get_collision_point()))
+		return
+	if obj is PlantPot and method == "interact":
+		_show_recovery_result(obj.interact(player))
 		return
 	if obj is DispatchScreen and method == "interact":
 		obj.use_panel(player, get_collision_point())

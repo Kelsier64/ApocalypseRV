@@ -11,6 +11,9 @@ var _next_spawn_attempt_ms := 0
 func _preview_keys(_anchor: Vector3, _current: Vector2i) -> Array[Vector2i]:
 	return []
 
+## The demo stages its one giant itself.
+func _spawn_lighthouse(_anchor: Vector3) -> void: pass
+
 func _spawn_giant_segments(anchor: Vector3) -> void:
 	# This demo owns its single encounter instead of the production random rolls.
 	if _demo_spawned or not get_parent().get("play_ready"): return

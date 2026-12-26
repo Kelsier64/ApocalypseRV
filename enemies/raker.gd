@@ -107,8 +107,9 @@ func _physics_process(delta: float) -> void:
 		stand_off()
 	elif ai_state != State.CHASE:
 		alert_remaining = 0.0
-	if bunker_behavior != null and ai_state != State.WANDER:
-		bunker_behavior.leave_idle()
+	if bunker_behavior != null:
+		if ai_state != State.WANDER: bunker_behavior.leave_idle()
+		bunker_behavior.sound_run(self, delta)
 	if ai_state != State.CHASE or locomotion_state != LocomotionState.NORMAL:
 		pursuit_gait = PursuitGait.STALK
 	if pursuit_gait != PursuitGait.VEHICLE_SPRINT:

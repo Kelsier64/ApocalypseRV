@@ -231,6 +231,11 @@ func drip(point: Vector3, strength: float) -> void:
 	_part(at, DRIP_RADIUS)
 
 
+## Water falls all over this room, from 0 to 1. It rings everywhere and beats the skin apart.
+func rain(amount: float) -> void:
+	_water.set_shader_parameter("rain", amount)
+
+
 func _trap_air(at: Vector2, radius: float) -> void:
 	var point := Vector3(at.x, 0, at.y)
 	if not contains(point) or parting(point) > 0.2: return

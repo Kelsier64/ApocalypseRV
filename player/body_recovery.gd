@@ -7,9 +7,8 @@ const FALL_SECONDS := 1.5 ## The view stays open while the body comes down.
 const DEATH_FADE_SECONDS := 1.5
 const CRASH_FADE_SECONDS := 0.075
 const SUDDEN_HOLD := 1.0 ## Least time from death to the record, for deaths that cut to black.
-const RECORD_SECONDS := 2.0 ## Black and silent; the print is ordered when it ends.
-const APPROVAL_AT := 0.9 ## Into the record.
-const TYPING := 0.02
+const RECORD_SECONDS := 6.2 ## The silent console; the print is ordered when it ends.
+const REMARK_SECONDS := 0.9 ## Added when the record carries a remark.
 const WAKE_SECONDS := 1.5
 var phase := Phase.IDLE
 var waking_in_printed_body := false
@@ -30,7 +29,7 @@ var watched := false
 var elapsed := 0.0
 var _fall_seconds := FALL_SECONDS
 var _death_fade_seconds := DEATH_FADE_SECONDS
-var record: Label
+var record := DeathConsole.new()
 var remark := "" ## A line of its own on this death's record, set by whatever caused it.
 var shade: ColorRect
 var status: Label
@@ -61,14 +60,7 @@ func _ready() -> void:
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.add_theme_constant_override("outline_size", 5)
 	status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	record = Label.new()
-	record.theme = RVTerminalTheme.hud(26)
-	record.add_theme_color_override("font_color", RVTerminalTheme.NET)
-	record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	record.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	record.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(record)
-	record.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hide()
 	set_physics_process(false)
 
@@ -129,18 +121,17 @@ func _physics_process(delta: float) -> void:
 		Phase.DYING:
 			if _death_fade_seconds > 0.0:
 				_set_shade(smoothstep(_fall_seconds, _fall_seconds + _death_fade_seconds, elapsed))
-			if not attempted and elapsed >= maxf(_fall_seconds + _death_fade_seconds, SUDDEN_HOLD):
+			# A fallen body cuts straight to the record. The view only fades out when nothing can print.
+			var closed := elapsed >= maxf(_fall_seconds + _death_fade_seconds, SUDDEN_HOLD)
+			if not attempted and (closed or _fall_seconds > 0.0 and elapsed >= _fall_seconds):
 				_find_station()
-				if station == null:
+				if station != null: _start_record()
+				elif closed:
 					attempted = true
 					if not condemned and _run_ends(): _lose()
-				else:
-					phase = Phase.RECORD
-					elapsed = 0.0
-					_set_shade(1.0)
 		Phase.RECORD:
-			_type_record()
-			if elapsed >= RECORD_SECONDS:
+			record.show_at(elapsed)
+			if record.finished():
 				_place_order()
 				if awaiting_print(): _start_watching()
 				else: _abandon_print()
@@ -152,22 +143,20 @@ func _physics_process(delta: float) -> void:
 				player.camera.rotation.x = lerpf(wake_pitch, -.06, smoothstep(.7, WAKE_SECONDS, elapsed))
 			if elapsed >= WAKE_SECONDS:
 				if waking_in_printed_body:
-					player.health_bar.feed.push("LNK", "Reprint approved. Unit restored.")
+					player.health_bar.feed.push("LNK", "Unit restored.")
 				reset()
 
-func _type_record() -> void:
-	if watched: return
-	var lost := "Unit Kilo %d. Lost." % DispatchNetwork.unit
-	record.text = lost.left(int(elapsed / TYPING))
-	var approval_at := APPROVAL_AT
-	if not remark.is_empty():
-		var typed := int(elapsed / TYPING) - lost.length()
-		if typed > 0: record.text += "\n" + remark.left(typed)
-		approval_at = maxf(approval_at, (lost.length() + remark.length()) * TYPING + 0.1)
-	if elapsed >= approval_at: record.text += "\n" + "Reprint approved.".left(int((elapsed - approval_at) / TYPING))
+func _start_record() -> void:
+	phase = Phase.RECORD
+	elapsed = 0.0
+	_set_shade(1.0)
+	var network := DispatchNetwork.find(player)
+	var unit := DispatchNetwork.unit
+	record.play(DeathLog.reprint(unit, unit, network.deaths if network != null else 1, RECORD_SECONDS, remark, REMARK_SECONDS if not remark.is_empty() else 0.0))
+	record.visible = not watched
 
 func _start_watching() -> void:
-	record.text = ""
+	record.stop()
 	if not is_instance_valid(station) or not station.is_inside_tree():
 		_abandon_print()
 		return
@@ -237,7 +226,7 @@ func _input(event: InputEvent) -> void:
 func _abandon_print() -> void:
 	_release_order()
 	_end_observation()
-	record.text = ""
+	record.stop()
 	phase = Phase.DYING
 	elapsed = maxf(_fall_seconds + _death_fade_seconds, SUDDEN_HOLD)
 	# Another order is placed if anything can still print. Otherwise the run is lost.
@@ -344,7 +333,7 @@ func reset() -> void:
 	_release_order()
 	_end_observation()
 	_hide_hud(null)
-	record.text = ""
+	record.stop()
 	if phase != Phase.IDLE and is_instance_valid(player.injury_effects):
 		player.injury_effects.set_consciousness_muffle(0.0)
 	game_settings.set_temporary_master_mute(self, false)

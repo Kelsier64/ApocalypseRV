@@ -28,7 +28,11 @@ func update(actor: CharacterBody3D, skeleton: Skeleton3D, carry: Node, delta: fl
 	var lean := Basis(skeleton.global_basis.inverse() * seat.global_basis.x, -.055 + sin(phase * 1.7) * .004)
 	carry._set_global_rotation(spine, (lean * base).get_rotation_quaternion(), 1.0)
 	for side in ["L", "R"]:
-		_leg(side, seat, skeleton, carry, rv)
+		var pedal: Node3D = cockpit.get_node("PedalBrake" if side == "L" else "PedalThrottle")
+		var pressure := (rv.brake_input if side == "L" else rv.throttle_input) if rv != null else 0.0
+		# The shoe projects forward of the ankle; flex the foot while pressing.
+		var ankle := pedal.global_position + seat.global_basis * Vector3(0, .10 - pressure * .018, .10)
+		_leg(side, seat.global_basis, ankle, Vector3(0, .5, -1), -.12 + pressure * .18, skeleton, carry)
 	# Grab presentation owns the arms while restrained, preserving the seated legs.
 	if actor.is_grabbed(): return
 	carry.grip_kind = "small"
@@ -37,7 +41,8 @@ func update(actor: CharacterBody3D, skeleton: Skeleton3D, carry: Node, delta: fl
 	if actor.body_state.has_part(&"left_arm"):
 		carry._arm("L", wheel.to_global(Vector3(-.211, .018, -.07)), 1.0)
 
-func _leg(side: String, seat: Node3D, skeleton: Skeleton3D, carry: Node, rv: Chassis) -> void:
+## Bends one leg to an ankle in world space. knee_side points where the knee goes, in the seat's axes.
+func _leg(side: String, seat: Basis, at: Vector3, knee_side: Vector3, flexed: float, skeleton: Skeleton3D, carry: Node) -> void:
 	var thigh := skeleton.find_bone("thigh_" + side)
 	var shin := skeleton.find_bone("shin_" + side)
 	var foot := skeleton.find_bone("foot_" + side)
@@ -46,17 +51,14 @@ func _leg(side: String, seat: Node3D, skeleton: Skeleton3D, carry: Node, rv: Cha
 	var ankle := skeleton.get_bone_global_pose(foot).origin
 	var upper := hip.distance_to(knee)
 	var lower := knee.distance_to(ankle)
-	var pedal: Node3D = seat.get_node("CockpitVisual/PedalBrake" if side == "L" else "CockpitVisual/PedalThrottle")
-	var pressure := (rv.brake_input if side == "L" else rv.throttle_input) if rv != null else 0.0
-	# The shoe projects forward of the ankle; flex the foot while pressing.
-	var target := skeleton.to_local(pedal.global_position + seat.global_basis * Vector3(0, .10 - pressure * .018, .10))
+	var target := skeleton.to_local(at)
 	var axis := (target - hip).normalized()
 	var distance := clampf(hip.distance_to(target), absf(upper - lower) + .001, upper + lower - .003)
-	var pole := skeleton.global_basis.inverse() * seat.global_basis * Vector3(0, .5, -1)
+	var pole := skeleton.global_basis.inverse() * seat * knee_side
 	var bend := (pole - axis * pole.dot(axis)).normalized()
 	var along := (upper * upper - lower * lower + distance * distance) / (2.0 * distance)
 	carry._aim(thigh, shin, hip + axis * along + bend * sqrt(maxf(0, upper * upper - along * along)), 1.0)
 	carry._aim(shin, foot, hip + axis * distance, 1.0)
 	var rest := skeleton.get_bone_global_rest(foot).basis
-	var flex := Basis(skeleton.global_basis.inverse() * seat.global_basis.x, -.12 + pressure * .18)
+	var flex := Basis(skeleton.global_basis.inverse() * seat.x, flexed)
 	carry._set_global_rotation(foot, (flex * rest).get_rotation_quaternion(), 1.0)

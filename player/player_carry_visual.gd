@@ -79,7 +79,7 @@ func _physics_process(delta: float) -> void:
 	var seated: bool = actor.seated_in != null
 	var blocked := false
 	if not seated:
-		blocked = actor.sleep.active() or actor.locomotion_state == actor.LocomotionState.CLIMBING or driver.climb_exit_remaining > 0.0
+		blocked = actor.sleep.active() or actor.sitting.active() or actor.locomotion_state == actor.LocomotionState.CLIMBING or driver.climb_exit_remaining > 0.0
 		blocked = blocked or not actor.can_use_hands() or (actor.is_crawling() and Vector2(actor.velocity.x, actor.velocity.z).length() > .06)
 	var carrying: bool = is_instance_valid(held) and (actor.can_hold_item_while_driving() if seated else not blocked)
 	var drives_right: bool = seated and not grabbed and actor.body_state.has_part(&"right_arm")

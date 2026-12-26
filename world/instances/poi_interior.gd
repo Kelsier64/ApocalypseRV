@@ -1,8 +1,13 @@
 extends Node3D
 class_name PoiInterior
 ## Geometry comes from the saved manifest; actors belong to this World3D.
+
+## The jackpot has come up off the floor for the first time.
+signal cargo_lifted(position: Vector3)
+
 const PROFILE: InteriorProfile = preload("res://world/instances/catalog/bunker.tres")
 const WALL = preload("res://world/poi_kit/materials/bunker/concrete.tres")
+const CARGO_SCRAPE: SoundEvent = preload("res://assets/audio/events/bunker/cargo_scrape.tres")
 const DARK_ADAPTATION_PROFILE: DarkAdaptationProfile = preload("res://world/instances/interior_dark_adaptation.tres")
 const BUNKER_STAIR_ACCESS = preload("res://world/instances/bunker_stair_access.gd")
 const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility_placement.gd")
@@ -30,12 +35,15 @@ var network: DispatchNetwork ## Set before build; null outside a world.
 var station: RelayStation
 var noise: IndoorNoise
 var generators: Array[BunkerGenerator] = [] # Indexed by floor, starting at the entrance.
+var alarms: Array[BunkerAlarm] = [] # Only floors with sensors.
 var cancelled := false
 var build_timeout_ms := 60000
 var room_count := 0
 var target_floors := 0
 var instance_id := ""
 var populate_content := true
+## Where the Overprint of this bunker sleeps at first. Null without one.
+var overprint_bed: Variant
 var content := BunkerContent.empty()
 var explored: Array[String] = []
 var build_msec := 0
@@ -161,15 +169,24 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	# Choose the service door against published geometry before supplies or
 	# restored actors can influence placement on a later visit.
 	if not _add_links(saved.is_empty()): return false
+	if profile_id == &"bunker":
+		_place_alarms()
+		_place_rain()
 	if profile_id in [&"bunker", &"megashelter"]:
 		facility = BunkerFacility.new()
 		facility.name = "Facility"
 		facility.sources = facility_sources
 		add_child(facility)
+	if populate_content and InteriorContentGenerator.holds_overprint(layout, profile.content_rules):
+		overprint_bed = Overprint.find_bed(self)
+		if overprint_bed != null: hide_bed(overprint_bed)
 	if saved.has("actors"):
 		# An existing empty interior stays empty. Never populate on reentry.
 		content = saved.content.duplicate(true)
 		if profile_id == &"bunker":
+			for alarm in alarms:
+				alarm.disabled = alarm.level in content.get("silenced_floors", [])
+				if alarm.disabled: alarm.box.show_disabled()
 			for level: int in content.powered_floors:
 				generators[level].running = true
 				_light_floor(level)
@@ -178,6 +195,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		content = BunkerContent.empty(profile_id)
 		if populate_content and profile.content_rules != null:
 			if not InteriorContentGenerator.new(self).populate(content, facility_sources): return false
+	watch_cargo()
 	if profile_id == &"bunker" and network != null and not DispatchNetwork.station_of(instance_id).is_empty() and _powered():
 		for level in generators.size():
 			if generators[level].running: continue
@@ -193,6 +211,23 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	build_msec = Time.get_ticks_msec() - started
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
 	return true
+
+## The lamps over the Overprint's bed are out. Power brings them back.
+func hide_bed(bed: Transform3D) -> void:
+	for index in rooms.size():
+		var room := rooms[index]
+		if room_contains(index, bed.origin + Vector3.UP * 0.3) and not BunkerLighting.is_dark(room) and room.room_id != &"stairs": BunkerLighting.darken(room)
+
+## The jackpot is too heavy to come up quietly.
+func watch_cargo() -> void:
+	if content.cargo_id.is_empty(): return
+	for actor in entities.get_children():
+		if actor is Item and actor.persistent_id == content.cargo_id: actor.removing.connect(_on_cargo_lifted.bind(actor), CONNECT_ONE_SHOT)
+
+func _on_cargo_lifted(item: Item) -> void:
+	get_node("/root/Sfx").play(CARGO_SCRAPE, self, to_local(item.global_position))
+	noise.emit_faint(item.global_position, noise.rules.cargo_loudness)
+	cargo_lifted.emit(item.global_position)
 
 ## Whether the relay station this interior belongs to has power. Other sites have no say in it.
 func _powered() -> bool:
@@ -216,6 +251,19 @@ func _start_floor_power(level: int) -> void:
 func _place_floods() -> void:
 	preload("res://world/instances/bunker_flood_placement.gd").furnish(self)
 
+## After the bake, so the corridors keep their routes. A staged interior may insist on sensors here.
+func _place_alarms() -> void:
+	preload("res://world/instances/bunker_alarm_placement.gd").furnish(self)
+
+## After the bake, when rays find the furniture. A staged interior may insist on rain here.
+func _place_rain() -> void:
+	preload("res://world/instances/bunker_rain_placement.gd").furnish(self)
+
+func alarm_on(level: int) -> BunkerAlarm:
+	for alarm in alarms:
+		if alarm.level == level: return alarm
+	return null
+
 ## The puddle or flooded room that wets these feet.
 func water_at(feet: Vector3) -> Node3D:
 	for hazard in hazards:
@@ -236,6 +284,8 @@ func flood_at(point: Vector3) -> BunkerFlood:
 	return null
 
 func _light_floor(level: int) -> void:
+	var alarm := alarm_on(level)
+	if alarm != null: alarm.powered = true
 	for hazard in hazards:
 		if hazard.kind == BunkerHazard.Kind.WATER and hazard.floor_index == level:
 			hazard.powered = true
@@ -408,9 +458,12 @@ func patrol_route(start: Vector3, other: int, target: int) -> PackedVector3Array
 		previous = point
 	return path
 
+## A patrol never walks through a sensor's corridor, or it would keep setting the alarm off.
 func patrol_neighbors(home: int, spawn: Vector3) -> Array[int]:
+	var watched := func(index: int) -> bool: return alarms.any(func(alarm: BunkerAlarm) -> bool: return alarm.watches(index))
+	if watched.call(home): return []
 	return BunkerContent.patrol_neighbors(layout, home).filter(func(neighbor: int) -> bool:
-		return not patrol_route(spawn, home, neighbor).is_empty() \
+		return not watched.call(neighbor) and not patrol_route(spawn, home, neighbor).is_empty() \
 			and not patrol_route(navigation_anchor(neighbor), neighbor, home).is_empty())
 
 func floor_at(point: Vector3) -> int:

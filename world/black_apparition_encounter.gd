@@ -58,7 +58,7 @@ func _physics_process(delta: float) -> void:
 		_actor = null
 		_delay = _new_delay()
 	if daylight or Perception.player_camera(_domain, player) == null: return
-	_delay -= delta
+	_delay -= delta * PlayerSanity.strange_event_rate(player)
 	if _delay > 0.0: return
 
 	var actor := SCENE.instantiate() as BlackApparition

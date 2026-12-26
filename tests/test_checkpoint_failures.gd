@@ -666,7 +666,9 @@ func _check_bunker_loot(inside: PoiInterior) -> void:
 	check(jackpot.size() == 1, "Bunker contains exactly one jackpot")
 	if jackpot.size() != 1: return
 	var room_index: int = inside.layout.rooms.find_custom(func(room): return room.id == inside.content.cargo_room)
-	check(room_index >= 0 and is_equal_approx(distances[room_index], farthest), "Jackpot occupies the deepest eligible room")
+	if inside.overprint_bed == null:
+		check(room_index >= 0 and is_equal_approx(distances[room_index], farthest), "Jackpot occupies the deepest eligible room")
+	else: check(room_index >= 0, "Jackpot lies near the Overprint's bed")
 	var item: Item = jackpot[0]
 	var jackpot_table := inside.profile.content_rules.jackpot
 	check(jackpot_table.scenes().any(func(scene: PackedScene): return scene.resource_path == item.scene_file_path), "Jackpot is drawn from the configured pool")

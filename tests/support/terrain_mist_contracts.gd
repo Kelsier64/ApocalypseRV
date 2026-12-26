@@ -5,6 +5,7 @@ const CONTRACTS = preload("res://tests/support/terrain_contracts.gd")
 const WORLD_GENERATOR = preload("res://world/world_generator.gd")
 const ATMOSPHERE = preload("res://world/world_atmosphere_profile.tres")
 const ATMOSPHERE_CONTRACTS = preload("res://tests/support/atmosphere_contracts.gd")
+const MOON_CONTRACTS = preload("res://tests/support/moon_contracts.gd")
 
 class GeneratorStub extends Node:
 	var world_seed := 42
@@ -35,6 +36,7 @@ static func run(world: Node3D, check: Callable) -> void:
 	_check_forest_culling(world, check)
 	_check_forest_detail(world, check)
 	ATMOSPHERE_CONTRACTS.run(world, check)
+	MOON_CONTRACTS.run(world, check)
 
 ## Mist pockets follow the tile, not the order tiles are requested in.
 static func _check_mist_plans(field: WorldField, check: Callable) -> void:

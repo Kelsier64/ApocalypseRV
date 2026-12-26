@@ -45,7 +45,15 @@ func _process(delta: float) -> void:
 
 
 func trigger(event: BunkerFacilityProp.Event, source: BunkerFacilityProp) -> bool:
-	return is_instance_valid(source) and source in sources and source.trigger(event, _events[event])
+	return is_instance_valid(source) and source in sources and source.trigger(event, _events[event], _loudness(event))
+
+
+func _loudness(event: BunkerFacilityProp.Event) -> float:
+	match event:
+		Event.PA_STATIC, Event.PA_BROADCAST: return settings.speaker_loudness
+		Event.PIPE_KNOCK: return settings.knock_loudness
+		Event.FALL: return settings.fall_loudness
+	return 0.0
 
 
 ## Broadcasts also read out how many units the supervisor still counts down here.

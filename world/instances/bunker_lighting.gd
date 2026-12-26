@@ -171,6 +171,21 @@ static func is_dark(room: PoiRoom) -> bool:
 	return room.get_meta(&"bunker_dark", false)
 
 
+## Puts out a finished room's lamps for good. Power brings them back like those of any dark room.
+static func darken(room: PoiRoom) -> void:
+	room.set_meta(&"bunker_dark", true)
+	var visuals := room.get_node("Visuals")
+	for light: Light3D in visuals.find_children("*", "Light3D", true, false):
+		if light.has_meta(&"fault_tween"): (light.get_meta(&"fault_tween") as Tween).kill()
+		light.visible = false
+	for tube: MeshInstance3D in visuals.find_children("LampTube*", "MeshInstance3D", true, false):
+		tube.set_meta(&"powered_material", tube.material_override)
+		tube.material_override = OFF_MATERIAL
+	for fixture in room.get_node("Furnishings").get_children():
+		var screen := fixture.get_node_or_null("Display") as MeshInstance3D
+		if screen != null and screen.material_override is StandardMaterial3D: screen.material_override.emission_enabled = false
+
+
 ## Only previously unlit rooms need switching. Existing faults keep their timers.
 static func restore_power(room: PoiRoom, bunker_seed: int, broken_chance: float) -> void:
 	var visuals := room.get_node("Visuals")
@@ -236,6 +251,7 @@ static func add_faults(room: PoiRoom, bunker_seed: int, room_id: String) -> void
 
 static func _flicker(light: Light3D, set_level: Callable, rng: RandomNumberGenerator, first: bool) -> void:
 	var tween := light.create_tween()
+	light.set_meta(&"fault_tween", tween)
 	tween.tween_interval(rng.randf_range(1.5, 7.0) if first else rng.randf_range(9.0, 23.0))
 	# Short dips followed by a longer outage, like the roadside lamp's burst fault.
 	for i in rng.randi_range(2, 4):

@@ -7,3 +7,8 @@ const BUILDING := 2096345311
 
 func relay_seed(region: Vector2i) -> int:
 	return BUILDING if region == STATION else -1
+
+
+## The strike's deadline leaves no time to clear a road.
+func road_blockades() -> bool:
+	return false

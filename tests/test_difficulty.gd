@@ -57,7 +57,6 @@ func _hunger() -> void:
 		var survival := PlayerSurvival.new()
 		survival.advance(60.0)
 		fallen[level] = PlayerSurvival.MAX_HUNGER - survival.hunger
-		check(is_equal_approx(PlayerSurvival.MAX_SAN - survival.san, 60.0 * PlayerSurvival.SAN_DRAIN_PER_SECOND), "SAN drains the same on every level")
 	check(is_equal_approx(fallen[NORMAL], 60.0 * PlayerSurvival.DRAIN_PER_SECOND), "Normal hunger is unchanged")
 	for level in [EASY, HARD]:
 		check(is_equal_approx(fallen[level], fallen[NORMAL] * Difficulty.PROFILE.hunger[level]), "Hunger follows its factor")
@@ -72,6 +71,10 @@ func _damage() -> void:
 		Difficulty.current = level
 		player.current_player_health = player.max_player_health
 		player.damage_cooldown = 0.0
+		player.survival.san = PlayerSurvival.MAX_SAN
+		player.sanity.advance(player, 60.0)
+		check(is_equal_approx(PlayerSurvival.MAX_SAN - player.survival.san, PlayerSanity.RATES.day),
+			"Daylight SAN loss stays the same on level %d" % level)
 		player.take_damage(hit)
 		check(is_equal_approx(player.max_player_health - player.current_player_health, hit * Difficulty.PROFILE.damage[level]),
 			"Damage follows its factor on level %d" % level)

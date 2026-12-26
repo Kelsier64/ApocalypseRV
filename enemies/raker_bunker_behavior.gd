@@ -1,6 +1,9 @@
 extends RefCounted
 ## Adds bunker standby and patrol to the normal Raker sight and combat loop.
 
+const RUN_SPEED := 2.0
+const STEP_SECONDS := 0.5
+
 var interior: Node3D
 var rules: BunkerEncounterRules
 var home_room: int
@@ -12,6 +15,7 @@ var _patrol_goal := -1
 var _route := PackedVector3Array()
 var _route_index := 0
 var _route_retry := 0.0
+var _step_wait := 0.0
 var _path_follow := preload("res://enemies/raker_path_follow.gd").new()
 
 func _init(inside: Node3D, home: int, neighbor: int, asleep: bool) -> void:
@@ -32,6 +36,13 @@ func hear(actor: Raker, position: Vector3, loudness: float) -> void:
 	_investigate_at = position
 	_investigate_remaining = rules.investigate_seconds
 
+## An alarm on its floor calls it from any distance. It learns the place, not who set it off.
+func summon(actor: Raker, position: Vector3, seconds: float) -> void:
+	if actor.is_dead or not actor.can_process(): return
+	dormant = false
+	_investigate_at = position
+	_investigate_remaining = seconds
+
 func check_wake(actor: Raker) -> void:
 	if not dormant: return
 	if not actor._collect_player_candidates(rules.sight_wake_distance, true).is_empty():
@@ -51,6 +62,13 @@ func check_wake(actor: Raker) -> void:
 		if not near_points.is_empty() and ApparitionLightExposure.is_exposed(actor, near_points, [light]):
 			dormant = false
 			return
+
+## Its feet pound while it runs, close enough together to make a trail.
+func sound_run(actor: Raker, delta: float) -> void:
+	_step_wait -= delta
+	if _step_wait > 0.0 or actor.is_dead or actor.velocity.slide(Vector3.UP).length() < RUN_SPEED: return
+	_step_wait = STEP_SECONDS
+	if not interior.noise.covers_steps(actor.global_position): interior.noise.emit_faint(actor.global_position, rules.raker_loudness)
 
 func leave_idle() -> void:
 	_investigate_remaining = 0.0

@@ -23,7 +23,7 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 - Dispatching asks for the difficulty first, with normal selected. The failure screen sends the next unit at once on the same difficulty. The level scales [damage, hunger, loot and monster frequency](player.md#difficulty).
 - Checks fail, a substitute is used and the job goes on. A question waits `PROMPT` seconds; a `y` or `n` answers it, and a no is not authorized.
 - Each place on the body can be misprinted, up to `UnitPrint.MOST` in one body. The chance rises with the unit number. A misprint is printed in red and reported when its row is done; a clean body is questioned as well.
-- The title, FATAL COPY ERROR, appears on this screen only. The project keeps its name, because `config/name` decides the `user://` folder. If the player starts a unit before the title has shown, it is shown first.
+- The title, FATAL COPY ERROR, appears on this screen and on the [console](player.md) that ends the demo, nowhere else. The project keeps its name, because `config/name` decides the `user://` folder. If the player starts a unit before the title has shown, it is shown first.
 - The small anomalies come every `SMALL_GAP` seconds without input. Coming closer lasts until the next body; it can also happen on a key press.
 - A rare event can come once per launch, from the third minute without input, with `CHANCE` for each further minute. Any key or click ends it, puts the log back as it was, and still does its own work. Moving the mouse only restarts the wait.
 - Sound is a machine left running: a hum, a tick for each line and the print head. It stops for the title.
@@ -31,7 +31,8 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 
 ## Implementation contracts
 
-- The title is `run/main_scene`. It stands alone, without a world. Playgrounds and tests load their world scenes directly and never pass through it.
+- The title is `run/main_scene`. It stands alone, without a world. Playgrounds and tests load their world scenes directly and never pass through it, except the [ten-minute demo](../../tests/playgrounds/dispatch_demo_playground.tscn), which shows the title as a child and names its own world in `RunEnding.world_scene`.
+- A world other than the main one loads under the terminal only if it has a `stage()`. Once its opening window is built, everything but the player runs and `stage()` is awaited before the bar fills; `wake()` is called as the unit wakes. Any other playground is started by a plain scene change.
 - `start()` loads the world scene on a thread, adds it below the terminal and sets `WorldGenerator.gradual_opening`, so the opening window builds a slice per frame. The bar shows `opening_progress()`. Everything but the generator, entities, instances and environment is held with `PROCESS_MODE_DISABLED` until the unit wakes; the vehicle is released first so it settles. The title then frees itself.
 - A world loaded any other way (playground, checkpoint, test) still builds its opening window in `_ready`.
 - `RunEnding.begin` is the only way to lose a run and works once per run. `Player.blame(source)` names what is about to do harm; it counts for harm in the same frame, otherwise the kind of injury is filed. What the network cannot identify is `unknown`.

@@ -424,21 +424,23 @@ func prepare_world(world: Node) -> void:
 	world.get_node("WorldGenerator").outdoor_sites = pending.outdoor_sites.duplicate(true)
 	world.get_node("WorldGenerator").dormant_items = pending.dormant_items.duplicate(true)
 	var ledger: Dictionary = pending.destroyed_trees.duplicate()
-	_clear_trees(pending, profile, ledger)
+	var boxes := _restored_boxes(pending)
+	ForestStands.clear_under(WorldField.new(pending.seed, profile), ledger, boxes)
+	world.get_node("WorldGenerator").kept_clear = boxes
 	world.get_node("WorldGenerator").destroyed_trees = ledger
 	world.get_node("WorldGenerator").generated_keys.assign(pending.generated_keys)
 	world.get_node("WorldGenerator").generated_giant_segments.assign(pending.generated_giant_segments)
 	var pressure := world.get_node_or_null("DeviationPressure")
 	if pressure != null: pressure.restore(pending.route_pressure)
 
-## Clears forest trees whose trunks would stand inside the restored player or
-## any saved vehicle, including vehicles outside the initial load range.
-static func _clear_trees(data: Dictionary, profile: WorldProfile, ledger: Dictionary) -> void:
+## Room for the restored player and every saved vehicle, including vehicles outside the
+## initial load range. Forest trees and road wrecks standing there are left out.
+static func _restored_boxes(data: Dictionary) -> Array:
 	var boxes: Array = [[data.player.transform.translated_local(ForestStands.PLAYER_CENTRE), ForestStands.PLAYER_EXTENTS]]
 	for vehicle: Dictionary in data.vehicles:
 		var pose: Transform3D = vehicle.transform
 		boxes.append([pose.translated_local(ForestStands.VEHICLE_CENTRE), ForestStands.VEHICLE_EXTENTS])
-	ForestStands.clear_under(WorldField.new(data.seed, profile), ledger, boxes)
+	return boxes
 
 func restore_world(world: Node) -> Dictionary:
 	if pending.is_empty(): return {"ok": true}

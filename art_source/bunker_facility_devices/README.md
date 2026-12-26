@@ -17,6 +17,10 @@ Run the Blender builder and Godot packer below with `-- steam_pipe broken_cable 
 
 The floor unit shares the junction box enamel, cast iron and zinc finishes. Its runner-mounted tray supports the engine, finned alternator, battery hatch and tank. To rebuild only this unit, pass `-- generator` as the final arguments to Blender and to the Godot pack script. The packer writes the standby generator mesh and collision in the same directories as the wall devices.
 
+## Alarm
+
+Pass `-- alarm_sensor alarm_box` to the Blender builder and the packer to rebuild the corridor sensor and the floor's switch box. The sensor head and the box lever are separate meshes on their own pivots. [alarm_audio.py](alarm_audio.py) synthesizes the horn loop.
+
 ## 重建順序
 
 從專案根目錄依序執行以下命令。`$godot` 指向專案指定版本的執行檔。

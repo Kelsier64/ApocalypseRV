@@ -1,11 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://world/main_world.tscn" id="1"]
-[ext_resource type="Script" path="res://tests/playgrounds/dispatch_demo_playground.gd" id="2"]
-[ext_resource type="Script" path="res://tests/playgrounds/support/held_dusk_clock.gd" id="3"]
+[ext_resource type="Script" path="res://tests/playgrounds/dispatch_demo_playground.gd" id="1"]
 
-[node name="DispatchDemoPlayground" instance=ExtResource("1")]
-script = ExtResource("2")
-
-[node name="WorldClock" parent="."]
-script = ExtResource("3")
+[node name="DispatchDemoPlayground" type="Node"]
+script = ExtResource("1")

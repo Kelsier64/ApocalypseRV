@@ -2,7 +2,8 @@ class_name RecoveryWinch
 extends Item
 ## The housing's local -Z is the cable exit. Only the selected mounted item
 ## handles the hook and motor. It only pulls: whatever holds the vehicle, mud,
-## a ditch or a slope, resists through the ordinary physics.
+## a ditch or a slope, resists through the ordinary physics. Hooked to a RoadWreck
+## it drags the wreck instead.
 const REACH := 12.0
 const STOP := 1.5
 const RATE := 0.5
@@ -128,7 +129,7 @@ func _readout() -> String:
 	return "WINCH   %.1f m   %.1f kN" % [length, tension / 1000.0]
 
 static func target_shape(body: Object, index: int) -> CollisionShape3D:
-	if not body is StaticBody3D or index < 0: return null
+	if not (body is StaticBody3D or body is RoadWreck) or index < 0: return null
 	if body is ForestTrunks and body.is_shrub: return null
 	var shape := body.shape_owner_get_owner(body.shape_find_owner(index)) as CollisionShape3D
 	if shape == null: return null
@@ -155,7 +156,9 @@ func _clear(shape: CollisionShape3D, end: Vector3) -> bool:
 	if -global_basis.z.dot(offset.normalized()) < 0.3: return false
 	# The hook may sit right on a surface; reach just past it to hit.
 	var hit := _trace(end + offset.normalized() * 0.1)
-	return not hit.is_empty() and hit.collider == body and target_shape(body, hit.shape) == shape
+	if hit.is_empty() or hit.collider != body: return false
+	# A dragged wreck turns, and the line may then touch another part of it.
+	return body is RoadWreck or target_shape(body, hit.shape) == shape
 
 func _trace(end: Vector3) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(global_position, end, 1, [get_rid()])
@@ -208,13 +211,16 @@ func _pull(delta: float, offset: Vector3, operated: bool) -> void:
 	if not operated or rv.freeze:
 		_stop_motor()
 		return
+	# A wreck slides before a parked RV does, so the brake stays on and the wreck comes to the winch.
+	var wreck := anchor.get_parent() as RoadWreck
 	if not reeling():
 		# Take up slack left by driving; keep the stretch of a paused pull.
 		length = clampf(length, offset.length() - MAX_FORCE / STIFFNESS, offset.length())
 		_hauled = rv
-		rv.set_handbrake(false)
-		rv.physics_material_override = PhysicsMaterial.new()
-		rv.physics_material_override.friction = SKID_FRICTION
+		if wreck == null:
+			rv.set_handbrake(false)
+			rv.physics_material_override = PhysicsMaterial.new()
+			rv.physics_material_override.friction = SKID_FRICTION
 	if not consume_rv_power(POWER * delta):
 		release("Winch battery empty")
 		return
@@ -224,8 +230,10 @@ func _pull(delta: float, offset: Vector3, operated: bool) -> void:
 	if stretch <= 0: return
 	var axis := offset.normalized()
 	var speed := ClimbMath.point_velocity(rv, global_position).dot(axis)
+	if wreck != null: speed -= ClimbMath.point_velocity(wreck, _point()).dot(axis)
 	tension = clampf(stretch * STIFFNESS - speed * 16500.0, 0.0, MAX_FORCE)
 	rv.apply_force(axis * tension, global_position - rv.global_position)
+	if wreck != null: wreck.pull(-axis * tension, _point())
 
 ## The cable runs from the fairlead to the hook's eye; the hook pulls in line.
 func _draw_line(end: Vector3) -> void:

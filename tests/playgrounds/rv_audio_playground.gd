@@ -256,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	# Keep long listening comparisons free of starvation hits and passive SAN effects.
 	if is_instance_valid(player):
 		player.survival.nourish(PlayerSurvival.DRAIN_PER_SECOND * delta)
-		player.survival.recover_san(PlayerSurvival.SAN_DRAIN_PER_SECOND * delta)
+		player.survival.recover_san(maxf(0.0, -player.sanity.rate(player.survival.san)) * delta / 60.0)
 	if rain_target == 0 and rain_level == 0: return
 	var camera := get_viewport().get_camera_3d()
 	if not camera: return

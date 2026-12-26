@@ -169,7 +169,8 @@ func _process(delta: float) -> void:
 	var target := smoothstep(0.6 - surge_ease, 0.9 - surge_ease, clock.wind.gust(clock.elapsed_seconds)) * field_share(SHEETS, amount)
 	wall = lerpf(wall, target, 1.0 - exp(-delta / (WALL_RISE if target > wall else WALL_FALL)))
 	var glow_color := clock.environment.fog_light_color
-	if is_instance_valid(clock.sun): glow_color += clock.sun.light_color * clock.sun.light_energy * profile.dust_sun_glow
+	# After sunset the same node carries the moon, which the dust does not scatter.
+	if is_instance_valid(clock.sun) and clock.sun_direction().y > 0.0: glow_color += clock.sun.light_color * clock.sun.light_energy * profile.dust_sun_glow
 	visible_particles = 0
 	for i in range(fields.size()):
 		var field := fields[i]
