@@ -61,6 +61,7 @@
 | 高速爆胎失控 | 爆的那一下夠不夠嚇人（聲音、震動、方向盤被扯）；前輪扯向一側、後輪甩尾分不分得出來；鍵盤反打加鬆油門救不救得回來，會不會太難或太簡單；重踩煞車有沒有明顯更糟；時速 40 公里以下是否只是偏向。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) 加 `--station=7`，Esc → Playground 選輪胎與車速後按 `Run up and burst` |
 | 廢車堵路 | 遠遠看不看得出縫在哪、慢慢開過去會不會太擠或太鬆；封死的路上，一檔頂開、絞盤拖開、從草地繞過去三種做法順不順、力道像不像推一台車；大約每公里一群會不會太多；燒毀和翻倒的車、散落的貨物好不好看。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn)，Esc → Playground 選 **Wreck gap** 或 **Blocked road** |
 | 比人高的草 | 草叢從遠處看像不像成片的草原、邊緣與踩過的小徑自不自然；走進去擋視線的程度會不會太煩，貼近鏡頭的草葉會不會怪；蹲在裡面躲巨人有沒有效、好不好懂；沙沙的腳步聲（剪自樹林風聲）像不像草；開車壓過留下的倒伏痕跡。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 的 `--seed=42 --at=215,-702` 直接到草叢邊 |
+| 夜裡的車窗訪客 | 拍窗聲夠不夠輕、聽不聽得出方向；轉頭看到臉時嚇不嚇人、會不會太亮或太暗；退走的速度；早上的手印明不明顯。用 [window_scare_playground](../../tests/playgrounds/window_scare_playground.tscn)：Esc → Playground 選窗，按 Visit 或 Prints only，關選單後轉頭看，再按 Morning 看手印、開 Heavy rain 看它洗掉（先開 Run the clock） |
 
 ## 待辦
 
