@@ -116,7 +116,9 @@ class StagedInterior extends PoiInterior:
 		return await super(BUNKER_SEED if instance_id == BUNKER else seed_value, saved)
 
 
-func _enter_tree() -> void:
+## Before the title holds the world's nodes, so it holds the ones that stay.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_SCENE_INSTANTIATED: return
 	# The starter RV has neither a recycler nor a print bed.
 	var starter := $NewRv
 	var place := starter.get_index()
@@ -125,13 +127,16 @@ func _enter_tree() -> void:
 	var equipped := preload("res://rv/new_rv.tscn").instantiate()
 	add_child(equipped)
 	move_child(equipped, place)
-	$WorldGenerator.profile = DemoProfile.new()
-	super._enter_tree()
 	for path in ["StartRun", "WhiteApparitionEncounter", "BlackApparitionEncounter", "CrawlerEncounter"]:
 		var node := get_node_or_null(path)
 		if node == null: continue
 		remove_child(node)
 		node.free()
+
+
+func _enter_tree() -> void:
+	$WorldGenerator.profile = DemoProfile.new()
+	super._enter_tree()
 	# This scene's own copy, so the shorter countdown never reaches another world.
 	var rules: DispatchProfile = DispatchNetwork.rules().duplicate()
 	DispatchNetwork._rules = rules
@@ -190,12 +195,24 @@ func _ready() -> void:
 	_build_curtain()
 	_lay_trees()
 	_add_controls()
+	if $WorldGenerator.gradual_opening: # The title covers the loading and calls the rest.
+		_curtain.hide()
+		return
 	if not await wait_for_play(): return
+	await stage()
+	wake()
+
+
+## Everything that takes time, before the player can see it.
+func stage() -> void:
 	await _until(func() -> bool: return network.dispatch != null and not network.list.is_empty(), 30.0)
 	for i in 60: await get_tree().physics_frame
 	_stock()
 	_open_quota()
 	await _log_first_bearing()
+
+
+func wake() -> void:
 	var scenario := PlaygroundControls.scenario(WAKE)
 	running = true
 	match scenario:

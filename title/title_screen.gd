@@ -481,6 +481,7 @@ func start() -> void:
 	var reported := 0
 	var next_report := 0.0
 	var world: Node
+	var staged: Array[bool] = []
 	var progress := 0.0
 	while progress < 1.0 or reported < LOADING.size():
 		if world == null:
@@ -488,13 +489,18 @@ func start() -> void:
 			if ResourceLoader.load_threaded_get_status(scene, stage) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: progress = .1 * stage[0]
 			else:
 				var packed: PackedScene = ResourceLoader.load_threaded_get(scene)
-				if scene != WORLD:
-					# A playground sets its own stage, so it starts the way it would on its own.
+				world = packed.instantiate()
+				if scene != WORLD and not world.has_method("stage"):
+					# This playground starts the way it would on its own.
+					world.free()
 					get_tree().change_scene_to_packed(packed)
 					return
-				world = packed.instantiate()
 				_enter(world)
-		else: progress = 1.0 if world.play_ready else .1 + .89 * world.get_node("WorldGenerator").opening_progress()
+		else:
+			if world.play_ready and staged.is_empty():
+				staged.append(false)
+				_stage(world, staged)
+			progress = 1.0 if true in staged else .1 + .89 * world.get_node("WorldGenerator").opening_progress()
 		if reported < LOADING.size() and progress >= LOADING[reported][0] and clock >= next_report:
 			var line: Array = LOADING[reported]
 			var text: String = line[2] % unit if "%d" in line[2] else line[2]
@@ -539,6 +545,18 @@ func _enter(world: Node) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE # The player has just taken it.
 
 
+## A world with a `stage` of its own sets it here, with everything but the player running.
+func _stage(world: Node, done: Array[bool]) -> void:
+	if world.has_method("stage"):
+		var player := world.get_node("Player")
+		var mode_before := _held[player]
+		_held.erase(player)
+		_release(world, true)
+		_held[player] = mode_before
+		await world.stage()
+	done[0] = true
+
+
 ## Lets the held nodes run again. The vehicle goes first, so it stands on its wheels before the unit wakes.
 func _release(world: Node, everything: bool) -> void:
 	for node: Node in _held.keys():
@@ -552,6 +570,7 @@ func _wake(world: Node) -> void:
 	get_node("/root/GameSettings").set_self_only(self, false)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	world.get_node("Player").recovery.wake()
+	if world.has_method("wake"): world.wake()
 	started.emit(world)
 	queue_free()
 

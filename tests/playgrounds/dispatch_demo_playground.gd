@@ -12,4 +12,6 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred(WORLD)
 		return
 	RunEnding.world_scene = WORLD
-	add_child(preload("res://title/title_screen.tscn").instantiate())
+	var title: TitleScreen = preload("res://title/title_screen.tscn").instantiate()
+	add_child(title)
+	title.started.connect(queue_free.unbind(1)) # The demo loaded under the menu and is the running scene now.
