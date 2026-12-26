@@ -482,6 +482,40 @@ func check_parked_vehicle_sight() -> void:
 		"Parked RV beyond visual range remains undetected")
 	clear_sight_memory()
 
+func check_patrol_scan() -> void:
+	# The head swings while nobody is in sight, and sight goes with it.
+	var settings := giant.settings
+	var cycle := 2.0 * (2.0 * settings.scan_yaw_degrees / settings.scan_turn_degrees + settings.scan_hold_seconds)
+	reset_player(Vector3(1000, 0, 1000))
+	clear_sight_memory()
+	var least := INF
+	var most := -INF
+	for i in ceili(cycle * 1.5 * 60.0):
+		giant._physics_process(1.0 / 60.0)
+		var facing: Vector3 = giant.visual.bone_world("socket_focus").basis.y.slide(Vector3.UP).normalized()
+		var turned := rad_to_deg((-giant.global_basis.z).signed_angle_to(facing, Vector3.UP))
+		least = minf(least, turned)
+		most = maxf(most, turned)
+	check(giant.phase == SlenderSpeaker.Phase.PATROL and most > settings.scan_yaw_degrees * .5 and least < -settings.scan_yaw_degrees * .5,
+		"A patrolling giant turns its head well to both sides (%.0f to %.0f degrees)" % [least, most])
+	for side: float in [1.0, -1.0]:
+		giant.rotation = Vector3.ZERO
+		var aside := deg_to_rad(settings.sight_half_angle_degrees + settings.scan_yaw_degrees * .4) * side
+		reset_player(giant.global_position + Vector3.FORWARD.rotated(Vector3.UP, aside) * 30.0)
+		await frames()
+		settle_pose()
+		giant._sample("idle_play", 0.0)
+		clear_sight_memory()
+		giant._refresh_sight()
+		check(not giant.can_see_player(player), "A survivor beside the giant is out of its sight while it looks ahead")
+		clear_sight_memory()
+		for i in ceili(cycle * 1.5 * 60.0):
+			giant.rotation = Vector3.ZERO # Only the head searches here, not the patrol's turns.
+			giant._physics_process(1.0 / 60.0)
+			if giant.phase != SlenderSpeaker.Phase.PATROL: break
+		check(giant.target_player == player and giant.phase == SlenderSpeaker.Phase.CONFIRM, "The turning head finds a survivor beside the giant")
+	clear_sight_memory()
+
 func check_warning_fade() -> void:
 	var music := giant.patrol_music
 	check(is_zero_approx(music.volume_linear), "A newly spawned loudspeaker starts silent")
@@ -619,6 +653,8 @@ func run() -> void:
 	pose_giant(Vector3(0, 0, 2.1))
 	check(player.is_crawling() and grab(), "Production prone torso and horizontal crawl capsule can be grabbed")
 	giant.grab.cancel(giant, "fixture_reset")
+
+	await check_patrol_scan()
 
 	vehicle = VEHICLE.instantiate()
 	world.add_child(vehicle)

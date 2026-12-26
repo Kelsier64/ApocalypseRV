@@ -3,23 +3,47 @@ extends RefCounted
 var yaw := 0.0
 var pitch := 0.0
 var weight := 0.0
+var _scan_from := 0.0
+var _scan_to := 0.0
+var _scan_elapsed := INF
+var _scan_swings := 0
 
 func reset() -> void:
 	yaw = 0.0
 	pitch = 0.0
 	weight = 0.0
+	_scan_elapsed = INF
 
-func update(actor: SlenderSpeaker, point: Vector3, delta: float) -> void:
+## Yaw of a slow search from side to side: ease across, pause, ease back.
+## Every swing ends somewhere else in the outer part of its side.
+func _scan(settings: SlenderSpeakerSettings, delta: float) -> float:
+	var seconds := absf(_scan_to - _scan_from) / deg_to_rad(settings.scan_turn_degrees)
+	if _scan_elapsed >= seconds + settings.scan_hold_seconds:
+		_scan_from = yaw
+		_scan_swings += 1
+		var reach := lerpf(.65, 1.0, fposmod(_scan_swings * .618034, 1.0))
+		_scan_to = deg_to_rad(settings.scan_yaw_degrees) * reach * (1.0 if _scan_swings % 2 else -1.0)
+		_scan_elapsed = 0.0
+		seconds = absf(_scan_to - _scan_from) / deg_to_rad(settings.scan_turn_degrees)
+	_scan_elapsed += delta
+	return lerpf(_scan_from, _scan_to, smoothstep(0.0, maxf(seconds, .001), _scan_elapsed))
+
+## Looks at the point, or searches from side to side without one, or returns to the authored pose.
+func update(actor: SlenderSpeaker, point: Vector3, delta: float, scanning := false) -> void:
 	if actor.visual == null or not actor.visual.available: return
 	var skeleton: Skeleton3D = actor.visual.skeleton
 	var index := skeleton.find_bone("neck")
 	if index < 0: return
 	var focus: Transform3D = actor.visual.bone_world("socket_focus")
 	var neck := skeleton.global_transform * skeleton.get_bone_global_pose(index)
-	var active := point != Vector3.INF
+	var active := point != Vector3.INF or scanning
 	var target_yaw := 0.0
 	var target_pitch := 0.0
-	if active:
+	if not scanning: _scan_elapsed = INF
+	if scanning:
+		target_yaw = _scan(actor.settings, delta)
+		target_pitch = -deg_to_rad(actor.settings.scan_pitch_degrees)
+	elif active:
 		# Aim from the rotation pivot. The offset eye socket moves with the
 		# head and otherwise feeds its own motion back into close-range aim.
 		var direction := point - neck.origin

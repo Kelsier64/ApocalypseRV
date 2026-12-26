@@ -563,7 +563,7 @@ func _update_head_look(delta: float) -> void:
 			point = _parked_approach_memory.surface_point
 		elif _visible_target or phase in [Phase.SEARCH, Phase.WATCH]:
 			point = last_seen_position
-	_head_look.update(self, point, delta)
+	_head_look.update(self, point, delta, phase in [Phase.PATROL, Phase.LEAVE])
 
 func _set_phase(next: Phase) -> void:
 	_navigation_stall_seconds = 0.0

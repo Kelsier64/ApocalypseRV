@@ -22,6 +22,16 @@ class_name SlenderSpeakerSettings
 @export var head_yaw_degrees := 75.0
 @export var head_pitch_degrees := 20.0
 @export var head_turn_degrees := 120.0
+@export_group("Scan")
+## On a walk with nobody in sight the head swings this far to each side and
+## tilts down this much. Sight follows the head: it finds people farther to the
+## side it faces and misses them on the other.
+@export var scan_yaw_degrees := 50.0
+@export var scan_pitch_degrees := 8.0
+## Average speed of a swing, and the pause at each end of it.
+@export var scan_turn_degrees := 40.0
+@export var scan_hold_seconds := 0.9
+@export_group("")
 @export var search_seconds := 8.0
 @export var cabin_enter_speed := 6.0 / 3.6
 @export var pursuit_enter_speed := 10.0 / 3.6
