@@ -49,6 +49,10 @@ var lamp_power := 1.0
 var giant_navigation_map: RID
 var _seen := {}
 var _clue := Vector3.INF
+var _glance := Vector3.INF
+var _glance_wait := 0.0
+## Last visible position along this RV, in its own frame so the memory travels with it.
+var _cabin_z := INF
 var _sense_wait := 0.0
 var _lost := 0.0
 var _arrived := false
@@ -114,6 +118,8 @@ func set_giant_navigation_map(map: RID) -> void:
 
 func reset_after_restore() -> void:
 	subject = null
+	_cabin_z = INF
+	_glance_wait = 0.0
 	lock = 0.0
 	retiring = false
 	home = global_position
@@ -190,19 +196,18 @@ func _target_points(target: Node3D) -> Array[Vector3]:
 		points.append(target.to_global(local))
 	return points
 
-## Keep the RV as the moving platform, but sight its occupant directly once
-## the last panel is gone. A nearby exit also draws the lamp onto the runner.
+## Keep the RV as the moving platform. A single opening can reveal the occupant.
 func _exposed_sighting(player: Node3D, vehicle: Node3D, lit: bool) -> Dictionary:
 	var aboard := vehicle == subject
-	if aboard and _roof_goal(vehicle) != Vector3.INF: return {}
 	if vehicle != null and not aboard: return {}
 	var chest: Vector3 = player.execution_contact_position()
 	var angle := beam_angle(chest)
 	var in_beam := angle <= settings.beam_half_angle_degrees
 	var nearby := _flat_gap(subject.global_position) < CABIN_INSPECTION_RANGE and _flat_gap(chest) < CABIN_INSPECTION_RANGE
-	if not nearby and not in_beam and not (lit and angle <= settings.notice_lit_degrees): return {}
+	if not nearby and angle > (settings.notice_lit_degrees if lit else settings.notice_dark_degrees): return {}
 	if not can_see(player, chest): return {}
-	return {"target": vehicle if aboard else player, "point": chest, "lit": lit, "beam": in_beam, "player": player, "exposed": true}
+	if aboard: _cabin_z = vehicle.to_local(chest).z
+	return {"target": vehicle if aboard else player, "point": chest, "lit": lit, "beam": in_beam, "player": player, "exposed": not aboard or _open_above(player, chest)}
 
 ## The best sighting now: {} or target, point, lit and beam (inside the light).
 func _look() -> Dictionary:
@@ -211,6 +216,8 @@ func _look() -> Dictionary:
 	var listening := phase in [Phase.PATROL, Phase.INVESTIGATE]
 	var nearest_clue := INF
 	var hunting := phase in [Phase.CHASE, Phase.STOMP, Phase.WATCH, Phase.STAGGER]
+	var glance_due := phase in [Phase.PATROL, Phase.SEARCH] and _glance_wait <= 0.0 and _glance == Vector3.INF
+	if glance_due: _glance_wait = settings.glance_interval
 	var best := {}
 	var nearest := INF
 	for player in get_tree().get_nodes_in_group(Groups.PLAYER):
@@ -224,6 +231,8 @@ func _look() -> Dictionary:
 			var exposed := _exposed_sighting(player, vehicle, lit)
 			if not exposed.is_empty(): return exposed
 		var noise_range := _noise_range(target) if listening else 0.0
+		var peripheral := settings.notice_lit_degrees if lit else settings.notice_dark_degrees
+		var may_glance := glance_due
 		for point in _target_points(target):
 			var distance := beam.global_position.distance_to(point)
 			var heard := distance <= noise_range
@@ -233,7 +242,14 @@ func _look() -> Dictionary:
 			if distance > settings.beam_range: continue
 			var angle := beam_angle(point)
 			var in_beam := angle <= settings.beam_half_angle_degrees
-			if not in_beam and not (lit and (hunting or phase == Phase.INSPECT) and angle <= settings.notice_lit_degrees): continue
+			# One roll per silhouette, not per RV sample or physics tick. Turn
+			# toward a fixed spot nearby, never build lock from the hint itself.
+			if may_glance and not heard and not in_beam and _clear_sight(target, point):
+				may_glance = false
+				if lit or randf() < settings.glance_chance * (1.0 - 0.5 * distance / settings.beam_range):
+					var offset := randf_range(-0.75, 0.75) * settings.beam_half_angle_degrees
+					_glance = beam.global_position + (point - beam.global_position).rotated(Vector3.UP, deg_to_rad(offset))
+			if not in_beam and not ((hunting or phase == Phase.INSPECT) and angle <= peripheral): continue
 			if not in_beam: distance += 1000.0
 			if distance >= nearest or not _clear_sight(target, point): continue
 			nearest = distance
@@ -252,6 +268,13 @@ func _sense() -> void:
 	# A change of target before commitment needs a fresh approach and wind-up.
 	if phase == Phase.STOMP and not _landing_locked and _seen.target != subject:
 		_set_phase(Phase.CHASE)
+	if _seen.target != subject:
+		_cabin_z = INF
+		# A runner just disappeared into the RV. Remember the entry point,
+		# not where they move once hidden behind a panel.
+		if subject == _seen.player and RVConnection.is_rv(_seen.target):
+			var entry: Vector3 = _seen.target.to_local(last_seen)
+			if entry.slide(Vector3.UP).length() < CABIN_INSPECTION_RANGE: _cabin_z = entry.z
 	subject = _seen.target
 	last_seen = _seen.point
 
@@ -262,6 +285,7 @@ func _physics_process(delta: float) -> void:
 	_stagger_wait = maxf(0.0, _stagger_wait - delta)
 	if subject != null and (not is_instance_valid(subject) or not subject.is_inside_tree()): subject = null
 	_sense_wait -= delta
+	_glance_wait -= delta
 	if _sense_wait <= 0.0:
 		_sense_wait = SENSE_SECONDS
 		_coverage.refresh(self)
@@ -291,6 +315,8 @@ func _physics_process(delta: float) -> void:
 
 func _set_phase(next: Phase) -> void:
 	phase = next
+	_glance = Vector3.INF
+	if next == Phase.SEARCH: lock = 0.0
 	phase_elapsed = 0.0
 	_lost = 0.0
 	_arrived = false
@@ -303,10 +329,10 @@ func _update_lock(delta: float) -> void:
 	if phase not in [Phase.PATROL, Phase.INVESTIGATE, Phase.INSPECT, Phase.SEARCH]: return
 	if not _seen.is_empty() and _seen.beam:
 		lock += delta / (settings.lock_lit_seconds if _seen.lit else settings.lock_dark_seconds)
-		if phase == Phase.PATROL or (phase == Phase.INVESTIGATE and _seen.lit):
+		if phase == Phase.SEARCH: lock = maxf(lock, SEARCH_LOCK)
+		if phase != Phase.INSPECT:
 			_held = last_seen
 			_set_phase(Phase.INSPECT)
-		elif phase == Phase.SEARCH and lock < SEARCH_LOCK: lock = SEARCH_LOCK
 		if lock >= 1.0: lock_on(_seen.target)
 	else:
 		lock = maxf(0.0, lock - delta * settings.lock_drain / settings.lock_lit_seconds)
@@ -315,6 +341,7 @@ func _update_lock(delta: float) -> void:
 			_set_phase(Phase.PATROL)
 
 func lock_on(target: Node3D) -> void:
+	if target != subject: _cabin_z = INF
 	subject = target
 	last_seen = _target_points(target)[0]
 	_held = last_seen
@@ -361,10 +388,9 @@ func _investigate(delta: float) -> Vector3:
 		return Vector3.ZERO
 	return _walk_to(last_seen, settings.patrol_speed, delta)
 
-## A light holds the beam; a dark shape only slows the sweep across it.
+## Once the sweep catches a silhouette, hold it even in the dark.
 func _inspect(delta: float) -> void:
-	if not _seen.is_empty() and _seen.lit: _point_lamp(last_seen, settings.follow_lit_degrees, delta)
-	else: _sweep_lamp(settings.dark_sweep_share, delta)
+	_point_lamp(_seen.point if not _seen.is_empty() else last_seen, _follow_rate(), delta)
 
 func _chase(delta: float) -> Vector3:
 	if subject == null or subject.get("is_player_dead") == true:
@@ -462,6 +488,10 @@ func _check_night() -> void:
 # ------------------------------------------------------------------------ lamp
 
 func _sweep_lamp(pace: float, delta: float) -> void:
+	if _glance != Vector3.INF:
+		_turn_lamp(_glance, settings.investigate_degrees, delta)
+		if beam_angle(_glance) < 1.0: _glance = Vector3.INF
+		return
 	var limit := deg_to_rad(settings.sweep_degrees)
 	var rate := deg_to_rad(settings.sweep_speed_degrees) * pace
 	_sweep += _sweep_side * rate * delta
@@ -619,20 +649,23 @@ func _stomp_goal() -> Vector3:
 	# An exit can happen between the last sight check and the commitment frame.
 	var occupant: Node3D = _seen.get("player")
 	if not is_instance_valid(occupant) or vehicle_around(occupant) != subject: return Vector3.INF
-	var roof := _roof_goal(subject)
-	if roof != Vector3.INF: return roof
-	return occupant.execution_contact_position() if _seen.exposed else Vector3.INF
+	if _seen.exposed: return occupant.execution_contact_position()
+	return _roof_goal(subject)
 
 func _roof_goal(rv: Node3D) -> Vector3:
 	var best := Vector3.INF
 	var nearest := INF
 	var slots := rv.get_node_or_null("StructureSlots") as RVStructureSlots
 	if slots == null: return best
+	var preferred_z := _cabin_z
+	if preferred_z == INF:
+		var seat := rv.get_node_or_null("DriverSeat") as Node3D
+		preferred_z = seat.position.z if seat != null else 0.0
 	for slot in RVStructureSlots.layout():
 		if slot.kind != "roof" or slots.occupant(slot.id) == null: continue
 		var middle: Vector3 = rv.global_transform * slot.pose.origin
 		var toward := (global_position - middle).slide(Vector3.UP).limit_length(0.8)
-		var gap := _flat_gap(middle + toward)
+		var gap := absf(slot.pose.origin.z - preferred_z)
 		if gap < nearest:
 			nearest = gap
 			best = middle + toward
@@ -727,9 +760,7 @@ func _impact() -> void:
 		if not WorldEntities.same_world(self, player) or player.get("is_player_dead") == true: continue
 		var chest: Vector3 = player.execution_contact_position()
 		if (chest - _landing).slide(Vector3.UP).length() > settings.stomp_radius or not _open_above(player, chest): continue
-		var cabin := vehicle_around(player)
-		if cabin == null or _roof_goal(cabin) == Vector3.INF: player.kill()
-		else: player.take_damage(settings.stomp_cabin_damage)
+		player.kill()
 		attack_landed.emit(player, "lighthouse_giant_stomp")
 	var struck: Node = contact.get("collider")
 	if struck == null: return
