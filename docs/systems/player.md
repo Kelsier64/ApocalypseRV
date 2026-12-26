@@ -18,6 +18,19 @@ Movement, stamina, health and death, limb loss, hunger, SAN and body printing. C
 
 ## Rules and values
 
+### Difficulty
+
+The level picked at dispatch scales four things and nothing else. [difficulty_profile.tres](../../core/difficulty_profile.tres) holds every factor; normal is 1.
+
+| Scales | Easy | Normal | Hard | Where |
+|---|---|---|---|---|
+| Damage the player takes | 0.6 | 1 | 1.4 | `_commit_health_loss`, including falls, starvation and strike rounds |
+| How fast hunger falls | 0.7 | 1 | 1.3 | `PlayerSurvival.advance` |
+| Supplies generated | 1.35 | 1 | 0.7 | [loot](economy.md#difficulty-and-supplies) |
+| How often monsters appear | 0.65 | 1 | 1.4 | [encounters](enemies.md#difficulty-and-monsters) |
+
+The quota deadline, SAN rates and food values do not change. Scripted deaths (`kill()`, executions, the scrapper, a fatal head bite, the final strike) set health directly and stay deaths. The level is not saved: loading a checkpoint keeps the level of the running game.
+
 ### Death and Respawn
 
 When dead, seat, grab, climbing and interaction are released, ragdoll continues simulation. The viewpoint follows the falling body with an open view for `FALL_SECONDS`. It then cuts to the supervisor's record if a body can be printed, and otherwise darkens and muffles over `DEATH_FADE_SECONDS`. A fatal car crash skips the fall and uses the shorter `CRASH_FADE_SECONDS`. Losing the head cuts the view and world audio immediately. A completed Slender Speaker execution starts [one fracture sound](../../assets/audio/slender_speaker/crush.wav) on the same frame. Only the Self bus remains audible until the clip ends, then Master mutes. Other head loss mutes Master immediately. Both sudden deaths hold the black until `SUDDEN_HOLD` after death. Stepping into a [flooded pit](poi.md) takes control away at once. The body sinks, the view goes murky and the sound dulls below the surface, the player chokes and gurgles until the view closes, and death follows after `drown_seconds` in the [hazard settings](../../world/instances/bunker_hazard_settings.tres). A drowned body also skips the fall. Where a death without a print is [not a loss](#lost-runs), the player revives on the floor beside the pit and the corpse stays in it. [Drowning](../../player/player_drowning.gd) If a nearby manufacturing station can accept the order, the supervisor's record then runs on a muted, full-screen text console for `RECORD_SECONDS`: errors that speed up into a flood, a cleared screen, and `REPRINT APPROVED` in banner letters. [DeathLog](../../player/death_log.gd) writes it anew for each death, with the real unit number and `DispatchNetwork.deaths` as the restart counter, and [DeathConsole](../../player/death_console.gd) draws it. An optional `remark` from whatever killed the unit, such as the [Overprint's](enemies.md#overprint-implementation) corrected headcount, is printed before the approval and adds `REMARK_SECONDS`. Only when it ends does the station deduct materials, queue and consume electricity according to the [Player Body recipe](../../equipment/printed_player_recipe.tres), so the camera sees the print from its first layer and the volume returns to the player's setting. The dispatch quota keeps running throughout. Death in underground facilities can return to surface car manufacturing station.

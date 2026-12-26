@@ -50,7 +50,7 @@ static func segment_at(point: Vector2) -> Vector2i:
 ## delayed encounter when another tile is rebuilt or the player returns.
 static func plan(field: WorldField, segment: Vector2i) -> Dictionary:
 	var rng := field.regions.rng(segment, "slender_speaker_cell")
-	if rng.randf() >= CHANCE: return {"segment": segment, "tile": null, "candidates": []}
+	if rng.randf() >= Difficulty.monster_chance(CHANCE): return {"segment": segment, "tile": null, "candidates": []}
 	var cell := Rect2(segment.x * SEGMENT_LENGTH, -(segment.y + 1) * SEGMENT_LENGTH, SEGMENT_LENGTH, SEGMENT_LENGTH)
 	var anchor := cell.position + Vector2(rng.randf(), rng.randf()) * cell.size
 	var tile := field.tiles.at(Vector3(anchor.x, 0, anchor.y), field.profile)

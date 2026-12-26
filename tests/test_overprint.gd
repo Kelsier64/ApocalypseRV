@@ -112,6 +112,10 @@ func _check_wakers() -> void:
 	cargo.free()
 	bunker.content.cargo_id = ""
 	bunker.content.cargo_room = ""
+	# Both the jackpot start and entrance can lie on a patrol route. Keep the player
+	# above the bunker until the stairs check places them back on the map.
+	player.set_physics_process(false)
+	player.global_position = bunker.spawn_transform().origin + Vector3.UP * 20.0
 	_press("Asleep on the deepest floor")
 	actor = hunt.actor
 	actor.settings = actor.settings.duplicate()
@@ -525,7 +529,9 @@ func _check_return() -> void:
 	actor._enter(Phase.PATROLLING)
 	player.global_position = actor.global_position + Vector3.UP * 0.1
 	var awake := _revisit(actor)
-	_check(awake.phase == Phase.PATROLLING, "Once woken it is still up on the next visit")
+	# Patrol can pause to listen before retrying if no sampled room is in range.
+	_check(awake._roaming and awake.phase in [Phase.PATROLLING, Phase.LISTENING],
+		"Once woken it resumes roaming on the next visit (phase %s)" % Phase.keys()[awake.phase])
 	_check(awake.global_position.distance_to(player.global_position) > awake.settings.sense * 2.0, "It is not waiting where the player comes in")
 	_check(bunker.facility._events[BunkerFacilityProp.Event.PA_BROADCAST].samples.size() == 2, "The bunker's broadcasts read out how many units it holds")
 	awake.free()

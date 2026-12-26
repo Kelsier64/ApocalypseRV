@@ -185,6 +185,10 @@ RV collisions require passing the relative speed at the contact position, surfac
 
 Source: [Monster](../../enemies/monster.gd), [Select Target](../../enemies/combat_targeting.gd), [Raker Scene](../../enemies/raker.tscn), [Player](../../player/player.gd).
 
+### Difficulty and monsters
+
+The [monster factor](player.md#difficulty) multiplies the chance of a Barrel Man (road, site, bunker), a bunker encounter, an Overprint and a forest Slender Speaker cell, and divides the wait of the Black and White apparitions. The Reverse Crawler's calendar block shrinks or grows with it (5, 3 or 2 nights). The route-pressure giant answers the player straying and keeps its timing.
+
 ## Implementation contracts
 
 ### Encounter randomness

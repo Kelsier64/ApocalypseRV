@@ -1440,7 +1440,7 @@ func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 	if PlayerSurvival.simulation_active(self):
 		var ticks := survival.advance(delta)
 		if rest_recovery <= 0.0: sanity.advance(self, delta)
-		for tick in mini(ticks, ceili(current_player_health)):
+		for tick in mini(ticks, ceili(current_player_health / Difficulty.damage_scale())):
 			if is_player_dead: break
 			# Starvation neither observes nor changes combat invulnerability.
 			consumables.cancel()
@@ -1538,7 +1538,10 @@ func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_lim
 	_commit_health_loss(amount, cause, severed_limb)
 	print("Player took ", amount, " damage! HP: ", current_player_health, "/", max_player_health)
 
+## The one way damage reaches health, so difficulty scales it here. kill() and the
+## executions set health directly and stay deaths on every level.
 func _commit_health_loss(amount: float, cause: InjuryEffects.Cause, severed_limb := false) -> void:
+	amount *= Difficulty.damage_scale()
 	var before := current_player_health
 	current_player_health = maxf(0.0, before - amount)
 	if current_player_health < before and interaction != null: interaction.interrupt_field_repair()
@@ -1554,7 +1557,7 @@ func start_cabin_injury_effect(rv: Chassis, speed_change: float) -> bool:
 	if is_player_dead or is_grabbed() or damage_cooldown > 0.0 or (_departure_rv == rv and _departure_hit): return false
 	if not is_instance_valid(seated_in) or ClimbMath.find_rv_ancestor(seated_in) != rv: return false
 	var injury := RVCrashDamage.injury(rv.handling_profile, speed_change, true)
-	var damage: float = injury.get("damage", 0.0)
+	var damage: float = injury.get("damage", 0.0) * Difficulty.damage_scale()
 	var fraction := damage / maxf(max_player_health, 1.0)
 	if damage >= current_player_health or fraction < InjuryEffects.BLACKOUT_THRESHOLD: return false
 	injury_effects.play_hit(fraction, InjuryEffects.Cause.CRASH, false, true)

@@ -20,7 +20,7 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 ## Rules and values
 
 - The menu works from the first frame. Arrow keys, mouse and gamepad move it, typing goes to the prompt, and Enter runs a typed command or, with an empty line, the selected item.
-- Dispatching asks for the difficulty first, with normal selected. The failure screen sends the next unit at once on the same difficulty. Nothing scales with the difficulty yet.
+- Dispatching asks for the difficulty first, with normal selected. The failure screen sends the next unit at once on the same difficulty. The level scales [damage, hunger, loot and monster frequency](player.md#difficulty).
 - Checks fail, a substitute is used and the job goes on. A question waits `PROMPT` seconds; a `y` or `n` answers it, and a no is not authorized.
 - Every unit gets the same body, and the log says nothing about it. Printing never goes wrong in the game itself; a wrong body on this screen is only a horror event.
 - A print comes out wrong with `UnitPrint.CHANCE`, whatever the unit number: two heads, a long neck, or a body on its hands. It is printed in the usual colour, and the job reports `cp: no errors found`. The first two then open their eyes. Afterwards, or at any key or click except an answer to the question, the usual body stands there and the log never mentioned it.

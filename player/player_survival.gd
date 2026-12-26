@@ -41,9 +41,10 @@ func advance(delta: float) -> int:
 	if not is_finite(delta) or delta <= 0.0: return 0
 	var starving_time := delta
 	if hunger > 0.0:
-		var fed_time := hunger / DRAIN_PER_SECOND
+		var drain := DRAIN_PER_SECOND * Difficulty.hunger_scale()
+		var fed_time := hunger / drain
 		if delta + 1e-9 < fed_time:
-			hunger -= DRAIN_PER_SECOND * delta
+			hunger -= drain * delta
 			return 0
 		hunger = 0.0
 		starving_time = maxf(0.0, delta - fed_time)

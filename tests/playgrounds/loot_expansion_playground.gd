@@ -67,6 +67,9 @@ func _ready() -> void:
 	controls.note("Select supplies with 1–3. Hold right mouse to use. Sprint with Shift, or jump with Space, to interrupt a hold.")
 	controls.readout("HP", func(): return "%.1f / %.0f" % [player.current_player_health, player.max_player_health])
 	controls.readout("Stamina", func(): return "%.1f" % player.current_stamina)
+	controls.readout("Food", func(): return "%.1f" % player.survival.hunger)
+	controls.choice("Difficulty", Difficulty.names(), Difficulty.current,
+		func(index: int): Difficulty.current = index as Difficulty.Level)
 	controls.button("Take 10 damage", func(): player.take_damage(10.0))
 
 func _setup_lighting() -> void:
