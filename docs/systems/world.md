@@ -78,7 +78,7 @@ Each slot keeps a stable ID such as `region:0,0:slot:connected0`. Contents, loot
 | Event | Rules | Constants |
 |---|---|---|
 | Abandoned car | 0 to 4 units, most intervals have none. Each unit is independently selected for position and orientation, possibly blocking the entire road | `RoadSpawns` |
-| Blockade | At most one per 300 m, about 0.9 per km of road. A cluster of 2 to 6 vehicles that leaves a winding gap or closes the road | [RoadBlockades](../../world/terrain/road_blockades.gd) |
+| Blockade | At most one per 300 m, about 0.45 per km of road. A cluster of 2 to 6 vehicles that leaves a winding gap or closes the road | [RoadBlockades](../../world/terrain/road_blockades.gd) |
 | Spike strip | At most one, placed across the road surface | `STRIP_CHANCE` |
 | Barrel | At most one, placed in the central area of the road surface, can be picked up | `BARREL_CHANCE` |
 | Barrel Man | At most one, standing near the center of the road surface | `BARREL_MAN_CHANCE` |

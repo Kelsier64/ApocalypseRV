@@ -7,7 +7,7 @@ const Kind := RoadWreck.Kind
 const Lie := RoadWreck.Lie
 ## One draw per stretch keeps two blockades from ever crowding each other.
 const SPAN := 300.0
-const CHANCE := 0.8
+const CHANCE := 0.4
 ## Draws for a closed road. Far fewer come true: most stretches lack level room for one or
 ## turn out to have no way around, which leaves about one blockade in five closed.
 const CLOSED_ROLL := 0.7

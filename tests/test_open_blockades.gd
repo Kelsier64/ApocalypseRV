@@ -127,7 +127,7 @@ func _survey() -> void:
 						if not sites.has(plot.closed) and _whole(world, road, plot, cell): sites[plot.closed] = [world_seed, cell, plot, road]
 	var share := float(closed) / maxi(total, 1)
 	print("BLOCKADES total=", total, " closed=", closed, " share=", share, " road_km=", length / 1000.0, " gap_m=", tightest, "..", widest, " looks=", looks.size(), " ms=", Time.get_ticks_msec() - began)
-	check(total >= 100, "Enough blockades to judge")
+	check(total >= 60, "Enough blockades to judge")
 	check(share > 0.14 and share < 0.27, "About one blockade in five closes the road")
 	check(total / (length / 1000.0) < 1.5, "Most of the road stays free")
 	check(looks.size() >= 6, "Vehicles, resting poses and fire vary")

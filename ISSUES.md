@@ -106,3 +106,17 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** Not reproduced. It happened in one headless run of 96 builds on 2026-12-24, before the ground floor was furnished.
 - **Attempts.** The same case built in two later runs of the same 96 cases. `MegashelterInteriorLayout.generate()` returned a layout for seeds 0 to 399 at 800, 1392, 1600 and 2600 m2.
 - **Unknown.** The cause. Other sessions were editing files in the same checkout at the time.
+
+## Winched Wreck Drags the RV When a Person Stands Between
+
+- **Symptom.** With the winch hooked to a road wreck, a player standing between the wreck and the parked RV stops the wreck. The line then drags the RV about 0.5 m with its handbrake on.
+- **Reproduction.** Open the [grid streaming playground](tests/playgrounds/grid_streaming_playground.tscn), choose Blocked road, park, hook a wreck with the winch and stand in its path while it reels in. Seen in a temporary test while building `RoadWreck`.
+- **Tried.** Nothing yet. `RoadWreck._integrate_forces` holds a wreck that a walking body touches, unless a winch pulled it within the last two physics steps.
+- **Unknown.** Whether the player should be pushed aside, hurt, or make the winch stop.
+
+## Overprint Return Check Failed Once
+
+- **Symptom.** `test_overprint` failed one check: "Once woken it is still up on the next visit".
+- **Reproduction.** Failed once in a full `uv run scripts/test.py --keep-going` on the `claude/san-rules` branch. The next run of the test alone passed, with no change to the Overprint.
+- **Tried.** One rerun.
+- **Unknown.** Whether it depends on machine load or on that branch.
