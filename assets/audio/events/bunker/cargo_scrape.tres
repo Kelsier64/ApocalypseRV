@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SoundEvent" format=3]
+
+[ext_resource type="Script" path="res://core/audio/sound_event.gd" id="script"]
+[ext_resource type="AudioStream" path="res://assets/audio/bunker_hazards/cargo_scrape.wav" id="scrape"]
+
+[resource]
+script = ExtResource("script")
+samples = Array[AudioStream]([ExtResource("scrape")])
+volume_db = -5.0
+pitch_variation = 0.05
+priority = 1

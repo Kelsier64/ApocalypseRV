@@ -36,7 +36,8 @@ func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) 
 		return a < b if is_equal_approx(distances[a], distances[b]) else distances[a] > distances[b])
 	var depth := distances[eligible[0]] if not eligible.is_empty() else 0.0
 	_place_overprint()
-	if _rules.jackpot != null and not _place_jackpot(content, eligible): return false
+	var guarded: Array[int] = eligible if _inside.overprint_bed == null else rooms_near(_inside, eligible, _inside.overprint_bed.origin)
+	if _rules.jackpot != null and not _place_jackpot(content, guarded): return false
 	if not _rules.encounter_rates.is_empty() and not _place_encounters(distances, depth): return false
 	_place_barrels()
 
@@ -180,10 +181,20 @@ static func holds_overprint(layout: Dictionary, rules: InteriorContentRules) -> 
 	return rng.randf() < rules.overprint_chance
 
 
+## Nearest first, with the rooms on the point's own floor ahead of all others.
+static func rooms_near(inside: Node3D, rooms: Array[int], point: Vector3) -> Array[int]:
+	var level: int = inside.floor_at(point)
+	var away := func(index: int) -> float:
+		var at: Vector3 = inside.rooms[index].global_position
+		return absi(inside.floor_at(at) - level) * 1000.0 + (at - point).slide(Vector3.UP).length()
+	var result := rooms.duplicate()
+	result.sort_custom(func(a: int, b: int) -> bool: return away.call(a) < away.call(b))
+	return result
+
+
 ## It beds down before anything else is placed, so nothing ends up underneath it.
 func _place_overprint() -> void:
-	if not holds_overprint(_inside.layout, _rules): return
-	var pose: Variant = Overprint.find_bed(_inside)
+	var pose: Variant = _inside.overprint_bed
 	if pose == null: return
 	var enemy: Overprint = load(Overprint.SCENE_PATH).instantiate()
 	_add_enemy(enemy, _prefix + "enemy:overprint", pose)

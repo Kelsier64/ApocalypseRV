@@ -2,8 +2,8 @@ extends Node
 class_name IndoorNoise
 ## One event per sound in an isolated interior. Loudness is a radius in metres.
 signal heard(position: Vector3, loudness: float)
-## Quiet footsteps. Only something that lives by its ears listens for these.
-signal stepped(position: Vector3, loudness: float)
+## Quiet footsteps, machinery and other monsters. Only something that lives by its ears listens for these.
+signal faint(position: Vector3, loudness: float)
 
 var rules: BunkerEncounterRules
 ## The room with water falling through its ceiling, if this interior has one.
@@ -23,6 +23,6 @@ func emit_noise(position: Vector3, loudness: float) -> void:
 	if position.is_finite() and is_finite(loudness) and loudness > 0.0:
 		heard.emit(position, loudness)
 
-func emit_step(position: Vector3, loudness: float) -> void:
+func emit_faint(position: Vector3, loudness: float) -> void:
 	if position.is_finite() and is_finite(loudness) and loudness > 0.0:
-		stepped.emit(position, loudness)
+		faint.emit(position, loudness)

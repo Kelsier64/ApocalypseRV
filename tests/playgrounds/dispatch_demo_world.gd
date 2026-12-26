@@ -31,6 +31,7 @@ const BUNKER := HOME + ":bunker"
 ## Three floors: the remains, the flood and the loot are on the second. The third is extra, for a player who looks
 ## around, and the seed's own Overprint sleeps right below the stairs to it.
 const BUNKER_SEED := 6326
+const OVERPRINT_BED := Vector3(-1.4, -8.998, 4.4)
 ## A real minute is 72 in the game. held_dusk_clock.gd keeps the sky at dusk, so the giant never arrives in the dark.
 const HOURS := {WAKE: 9, DRIVE: 14, WALK: 16, LIT: 17}
 const STEADY_SPEED := 10.0 ## m/s from which a round rarely hits. Two hits kill the engine.
@@ -480,6 +481,7 @@ func _needed(item: Item) -> bool:
 func _bind_bunker(inside: PoiInterior) -> void:
 	if inside == _bunker: return
 	_bunker = inside
+	_hush(inside)
 	loot.assign(inside.entities.get_children().filter(func(node: Node) -> bool: return node is Item and node.persistent_id in _loot_ids))
 	var rakers := inside.entities.get_children().filter(func(node: Node) -> bool: return node is Raker)
 	raker = rakers[0] if not rakers.is_empty() else null
@@ -490,6 +492,12 @@ func _bind_bunker(inside: PoiInterior) -> void:
 ## are, off that way. No battery lies ready-made on any floor.
 func _stage_bunker(inside: PoiInterior) -> void:
 	_bunker = inside
+	_hush(inside)
+	var sleeper := _overprint(inside)
+	if sleeper != null:
+		sleeper.global_transform = inside.global_transform * Transform3D(Basis.IDENTITY, OVERPRINT_BED)
+		sleeper.reset_physics_interpolation()
+		sleeper.configure(inside, player)
 	for actor in inside.entities.get_children():
 		if actor is BlackApparition or (actor is Monster and not actor is BarrelMan): actor.queue_free()
 		elif actor is Item and DispatchNetwork.powers(actor.item_name): actor.queue_free()
@@ -498,6 +506,14 @@ func _stage_bunker(inside: PoiInterior) -> void:
 	_lay_remains(inside, placement, _room(inside, REMAINS_ROOM))
 	if not _place_loot(inside, placement, _room(inside, LOOT_ROOM)): push_error("FAIL: the key loot does not fit")
 	print("DISPATCH_DEMO_BUNKER barrel men=%s" % [_barrels(inside).map(func(actor: BarrelMan) -> String: return _room_at(inside, actor.global_position))])
+
+
+## Only the player's own noise wakes the Overprint here, never a broadcast, a Barrel Man or the Raker.
+func _hush(inside: PoiInterior) -> void:
+	inside.facility.settings = inside.facility.settings.duplicate()
+	for value: StringName in [&"speaker_loudness", &"knock_loudness", &"fall_loudness"]: inside.facility.settings.set(value, 0.0)
+	inside.noise.rules = inside.noise.rules.duplicate()
+	for value: StringName in [&"explosion_loudness", &"raker_loudness"]: inside.noise.rules.set(value, 0.0)
 
 
 func _placement(inside: PoiInterior) -> Placement:
@@ -1044,7 +1060,7 @@ func _still_overprint() -> void:
 	if sleeper == null: return
 	sleeper.process_mode = Node.PROCESS_MODE_DISABLED
 	var noise := manager.interior.noise
-	for heard: Signal in [noise.heard, noise.stepped]:
+	for heard: Signal in [noise.heard, noise.faint]:
 		for link in heard.get_connections():
 			if link.callable.get_object() == sleeper: heard.disconnect(link.callable)
 

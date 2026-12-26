@@ -115,7 +115,7 @@ func _footsteps() -> void:
 	var rules := inside.noise.rules
 	_check(rain.covers(in_rain) and not rain.covers(dry), "The water covers its own room only")
 	inside.noise.heard.connect(func(_at: Vector3, loudness: float): heard.append(loudness))
-	inside.noise.stepped.connect(func(_at: Vector3, loudness: float): heard.append(loudness))
+	inside.noise.faint.connect(func(_at: Vector3, loudness: float): heard.append(loudness))
 	_check(stage.rain_stage.spawn_raker(true), "A Raker fits near the room")
 	var raker: Raker = stage.rain_stage.raker
 	raker.set_physics_process(false)

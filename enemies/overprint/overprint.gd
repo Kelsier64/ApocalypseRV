@@ -148,7 +148,7 @@ func configure(interior: PoiInterior, player: CharacterBody3D, size := -1) -> vo
 	_report()
 	if not interior.noise.heard.is_connected(_hear):
 		interior.noise.heard.connect(_hear)
-		interior.noise.stepped.connect(_hear)
+		interior.noise.faint.connect(_hear)
 
 ## Its routes still lead round the furniture, but nothing in a room can hold up a body this size.
 func _ignore_furniture() -> void:
@@ -242,25 +242,31 @@ func _grow() -> void:
 	_fit_spine()
 	grown.emit()
 
-## A bed on the deepest floor, in a room chosen by the layout seed. Null when no
-## room there has the space.
+## A bed on the deepest floor, in a dark room chosen by the layout seed. Where no dark
+## room has the space it takes a lit one, for PoiInterior.hide_bed() to darken, and the
+## stairs or a corridor last. Null when no room there has the space.
 static func find_bed(interior: PoiInterior) -> Variant:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("overprint:bed:%d" % int(interior.layout.seed)).hash()
 	var deepest := InteriorLayout.floor_count(interior.layout) - 1
-	var rooms: Array[int] = []
+	var ranks: Array[Array] = [[], [], []]
 	for index in range(1, interior.rooms.size()):
-		if interior.floor_at(interior.rooms[index].global_position) == deepest and interior.flood_in(index) == null: rooms.append(index)
-	for i in range(rooms.size() - 1, 0, -1):
-		var other := rng.randi_range(0, i)
-		var swapped := rooms[i]
-		rooms[i] = rooms[other]
-		rooms[other] = swapped
+		if interior.floor_at(interior.rooms[index].global_position) != deepest or interior.flood_in(index) != null: continue
+		if BunkerLighting.is_dark(interior.rooms[index]): ranks[0].append(index)
+		else: ranks[1 if InteriorLayout.definition(interior.layout, index, interior.profile).role == &"ordinary" else 2].append(index)
 	var placement := Placement.new(interior, rng)
-	for bounds: AABB in [BED, TIGHT_BED]:
-		for index in rooms:
-			var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, true)
-			if pose != null: return pose
+	for rooms in ranks:
+		for i in range(rooms.size() - 1, 0, -1):
+			var other := rng.randi_range(0, i)
+			var swapped: int = rooms[i]
+			rooms[i] = rooms[other]
+			rooms[other] = swapped
+		for bounds: AABB in [BED, TIGHT_BED]:
+			for index: int in rooms:
+				for quarter in 4:
+					var turn := Transform3D(Basis(Vector3.UP, quarter * PI / 2.0), Vector3.ZERO)
+					var pose: Variant = placement.floor_pose(index, turn * bounds, Vector3.ZERO, true)
+					if pose != null: return pose * turn
 	return null
 
 func squeezing() -> bool:
@@ -705,7 +711,9 @@ func _sense_player(delta: float) -> void:
 	elif feet.distance_to(_target_point) > 0.3: _trail = (_trail + (feet - _target_point).normalized()).normalized()
 	_heard_share = 0.0
 	_heard_loudness = _interior.noise.rules.gunshot_loudness
+	var asleep := phase == Phase.ASLEEP
 	_notice(feet)
+	if asleep: _enter(Phase.HUNTING)
 
 ## Asleep or awake, it lunges at whoever its body or a searching hand touches.
 func _feel_player() -> void:

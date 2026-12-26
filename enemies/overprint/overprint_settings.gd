@@ -19,8 +19,8 @@ class_name OverprintSettings
 @export var machine_seconds := 60.0
 ## Distance from the line of its body at which it notices anyone, however quiet. Walls block it.
 @export var sense := 4.0
-## The same while it sleeps.
-@export var sleeping_sense := 2.8
+## The same while it sleeps. It comes for them at once, without the moment a noise takes to wake it.
+@export var sleeping_sense := 3.6
 @export_group("Movement")
 @export var top_speed := 9.5
 @export var acceleration := 5.0
