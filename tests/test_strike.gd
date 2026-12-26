@@ -414,6 +414,13 @@ func _final_complete() -> void:
 	await frames(2)
 	check(not is_instance_valid(station) or station.is_destroyed or station.is_queued_for_deletion(), "The fabricator is destroyed")
 	check(strikes._panels().all(func(panel: Node) -> bool: return panel.is_destroyed), "So is the whole hull")
+	var remains := func() -> Vector3: return player.ragdoll_control.bodies["pelvis"].global_position
+	var clear := func() -> bool:
+		var at: Vector3 = rv.to_local(remains.call())
+		var hull := StrikeControl.HULL
+		return at.y < hull.position.y and not Rect2(hull.position.x, hull.position.z, hull.size.x, hull.size.z).has_point(Vector2(at.x, at.z))
+	check(await until(clear, StrikeControl.SHOWN - 0.5), "The blast throws the body out, and it comes down beside the RV")
+	check(strikes._outside.is_position_in_frustum(remains.call()), "The view from outside shows it there")
 	check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.SHOWN + 0.2), "Then the run is cut")
 	if not is_instance_valid(strikes.ending): return
 	_check_filed(unit)

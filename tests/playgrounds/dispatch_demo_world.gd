@@ -1139,6 +1139,9 @@ func _walk() -> void:
 		await _expect(func() -> bool: return network.strikes._burst, "the last round hits the van", 10.0)
 		await get_tree().create_timer(0.4).timeout
 		await _shoot("09d_van_destroyed")
+		await _expect(func() -> bool: return not StrikeControl.HULL.has_point(rv.to_local(player.ragdoll_control.bodies["pelvis"].global_position)), "the blast throws the player out of the van", 2.0)
+		await get_tree().create_timer(0.8).timeout
+		await _shoot("09e_thrown_out")
 		await _expect(func() -> bool: return step == Step.OVER, "the run ends", 10.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
 	get_tree().quit()

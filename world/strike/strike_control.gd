@@ -31,7 +31,10 @@ const KEEP := 420.0 ## Craters farther from the player are forgotten.
 const PlayerVisual := preload("res://player/player_model_visual.gd")
 const OUTSIDE := Vector2(13.0, 3.2) ## Distance and height of the view of the vehicle's end.
 const OUTSIDE_LEAD := 0.9 ## Seconds before the hit that the view leaves the body.
-const SHOWN := 2.4 ## Seconds the vehicle burns before everything is cut.
+const SHOWN := 3.0 ## Seconds the vehicle burns before everything is cut. The body has landed by then.
+const THROW_UP := 8.0 ## m/s upwards of a body blown out of the vehicle.
+const THROW_LANDS := Vector2(3.2, 5.5) ## Where it comes down: metres beside the line to the view outside, and short of the view.
+const THROW_SPIN := 5.0 ## rad/s
 const AWAKE := 0.6 ## Default of `awake`.
 const DENIED_AFTER := 3.0 ## Seconds without a working print before the run is closed.
 const PATIENCE := 45.0
@@ -452,13 +455,43 @@ func _destroy_home(player: CharacterBody3D) -> void:
 	player.recovery.watched = true
 	var blast := DispatchNetwork.rules().blast()
 	var origin := _home.global_position + Vector3.UP * 1.2
+	var aboard := _vehicle(player) == _home
 	BarrelExplosion.damage(_second, origin, _home, blast)
 	player.blame(CAUSE)
 	player.kill()
+	if aboard: _throw_out(player)
 	for panel in _panels():
 		if not panel.is_destroyed: panel.take_damage(panel.current_health)
 	for device: Node in _home.get_equipment():
 		if device is Item and not device.is_destroyed: device.take_damage(device.current_health)
+
+
+## Nothing holds the body back, so it leaves the fire and comes down in front of the view.
+func _throw_out(player: CharacterBody3D) -> void:
+	var from := player.global_position + Vector3.UP
+	var view := _outside.global_position if is_instance_valid(_outside) else from + _home.global_basis.x * OUTSIDE.x
+	var ahead := (view - from).slide(Vector3.UP)
+	var short := ahead.normalized() * maxf(ahead.length() - THROW_LANDS.y, 3.0)
+	var ignored := _actors()
+	ignored.append(_home.get_rid())
+	for panel in _panels(): ignored.append(panel.get_rid())
+	var way := short
+	var best := -INF
+	for side: float in [1.0, -1.0]:
+		var path := short + ahead.normalized().cross(Vector3.UP) * THROW_LANDS.x * side
+		var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + path, 1, ignored))
+		# A clear way counts first, then the side that lands farther from the hull.
+		var local := _home.to_local(from + path)
+		var score := local.distance_to(local.clamp(HULL.position, HULL.end))
+		if not hit.is_empty(): score -= 100.0 * (1.0 - from.distance_to(hit.position) / path.length())
+		if score <= best: continue
+		best = score
+		way = path
+	var fall: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+	var drop := maxf(from.y - _ground(from.x + way.x, from.z + way.z)[0], 0.0)
+	var seconds := (THROW_UP + sqrt(THROW_UP * THROW_UP + 2.0 * fall * drop)) / fall
+	# The death starts the ragdoll at the end of this frame.
+	player.ragdoll_control.throw.call_deferred(way / seconds + Vector3.UP * THROW_UP, Vector3.UP.cross(way.normalized()) * THROW_SPIN, _home)
 
 
 func _finish() -> void:

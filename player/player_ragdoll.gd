@@ -11,6 +11,7 @@ var bodies: Dictionary = {}
 var links: Array[Dictionary] = []
 var active := false
 var body_released := false
+var thrown := false ## Still on the way up from throw().
 var recovery_anchor := Vector3.INF
 var remaining := 0.0
 var camera_rest := Transform3D.IDENTITY
@@ -71,6 +72,7 @@ func start(inherited_velocity: Vector3) -> void:
 		for bone in skeleton.get_bone_count(): skeleton.set_bone_pose(bone, visible_pose[bone])
 		skeleton.force_update_all_bone_transforms()
 	active = true
+	thrown = false
 	player.get_node("Visuals").set_death_view(true)
 	remaining = RESPAWN_DELAY
 	camera_rest = player.camera.transform
@@ -97,8 +99,25 @@ func start(inherited_velocity: Vector3) -> void:
 	if following_detached_head: _update_camera()
 	set_physics_process(true)
 
+## Hurls the whole body, turning about its middle. Nothing stops it until it comes down again, and `from` never does.
+func throw(velocity: Vector3, spin: Vector3, from: PhysicsBody3D) -> void:
+	if not active or body_released: return
+	thrown = true
+	var middle: Vector3 = bodies["spine_01"].global_position
+	for body: PhysicalBone3D in bodies.values():
+		body.add_collision_exception_with(from)
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.linear_velocity = velocity + spin.cross(body.global_position - middle)
+		body.angular_velocity = spin
+
 func _physics_process(delta: float) -> void:
 	if not active: return
+	if thrown and bodies["spine_01"].linear_velocity.y <= 0.0:
+		thrown = false
+		for body: PhysicalBone3D in bodies.values():
+			body.collision_layer = BODY_LAYER
+			body.collision_mask = 1 | BODY_LAYER
 	_update_camera()
 	remaining -= delta
 	if remaining <= 0.0:
