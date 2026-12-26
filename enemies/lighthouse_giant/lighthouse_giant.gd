@@ -25,6 +25,7 @@ const PAD_FORWARD := 0.22
 const PAD_RADIUS := 0.7
 ## Clear ground kept between the body's axis and an RV's side.
 const VEHICLE_MARGIN := 1.45
+const CABIN_INSPECTION_RANGE := 10.0
 const SENSE_SECONDS := 0.1
 ## A search resumes the hunt sooner than a patrol starts one.
 const SEARCH_LOCK := 0.5
@@ -189,6 +190,20 @@ func _target_points(target: Node3D) -> Array[Vector3]:
 		points.append(target.to_global(local))
 	return points
 
+## Keep the RV as the moving platform, but sight its occupant directly once
+## the last panel is gone. A nearby exit also draws the lamp onto the runner.
+func _exposed_sighting(player: Node3D, vehicle: Node3D, lit: bool) -> Dictionary:
+	var aboard := vehicle == subject
+	if aboard and _roof_goal(vehicle) != Vector3.INF: return {}
+	if vehicle != null and not aboard: return {}
+	var chest: Vector3 = player.execution_contact_position()
+	var angle := beam_angle(chest)
+	var in_beam := angle <= settings.beam_half_angle_degrees
+	var nearby := _flat_gap(subject.global_position) < CABIN_INSPECTION_RANGE and _flat_gap(chest) < CABIN_INSPECTION_RANGE
+	if not nearby and not in_beam and not (lit and angle <= settings.notice_lit_degrees): return {}
+	if not can_see(player, chest): return {}
+	return {"target": vehicle if aboard else player, "point": chest, "lit": lit, "beam": in_beam, "player": player, "exposed": true}
+
 ## The best sighting now: {} or target, point, lit and beam (inside the light).
 func _look() -> Dictionary:
 	_clue = Vector3.INF
@@ -205,6 +220,9 @@ func _look() -> Dictionary:
 		if hunting and is_instance_valid(subject) and target != subject and nearest < INF: continue
 		var light_range := _light_range(target)
 		var lit := light_range > 0.0
+		if hunting and RVConnection.is_rv(subject):
+			var exposed := _exposed_sighting(player, vehicle, lit)
+			if not exposed.is_empty(): return exposed
 		var noise_range := _noise_range(target) if listening else 0.0
 		for point in _target_points(target):
 			var distance := beam.global_position.distance_to(point)
@@ -219,7 +237,7 @@ func _look() -> Dictionary:
 			if not in_beam: distance += 1000.0
 			if distance >= nearest or not _clear_sight(target, point): continue
 			nearest = distance
-			best = {"target": target, "point": point, "lit": lit, "beam": in_beam}
+			best = {"target": target, "point": point, "lit": lit, "beam": in_beam, "player": player, "exposed": false}
 	return best
 
 func _sense() -> void:
@@ -231,6 +249,9 @@ func _sense() -> void:
 		return
 	if _seen.is_empty(): return
 	if phase in [Phase.PATROL, Phase.SEARCH, Phase.INSPECT, Phase.LEAVE] and not _seen.beam: return
+	# A change of target before commitment needs a fresh approach and wind-up.
+	if phase == Phase.STOMP and not _landing_locked and _seen.target != subject:
+		_set_phase(Phase.CHASE)
 	subject = _seen.target
 	last_seen = _seen.point
 
@@ -360,10 +381,11 @@ func _chase(delta: float) -> Vector3:
 	else:
 		_lost = 0.0
 		var goal := _stomp_goal()
+		if goal == Vector3.INF: return _walk_to(last_seen, _hunting_speed(), delta)
 		if _flat_gap(goal) <= settings.stomp_reach:
 			_face_and_stomp(goal, delta)
 			return Vector3.ZERO
-		if RVConnection.is_rv(subject) and _flat_gap(subject.global_position) < 10.0:
+		if RVConnection.is_rv(subject) and _flat_gap(subject.global_position) < CABIN_INSPECTION_RANGE:
 			return _approach_roof(goal, delta)
 	if _flat_gap(last_seen) < 1.0: return Vector3.ZERO
 	return _walk_to(last_seen, _hunting_speed(), delta)
@@ -372,7 +394,7 @@ func _hunting_speed() -> float:
 	return settings.vehicle_chase_speed if subject != null and RVConnection.is_rv(subject) else settings.foot_chase_speed
 
 func _follow_rate() -> float:
-	return settings.follow_lit_degrees if not _seen.is_empty() and _seen.lit else settings.follow_dark_degrees
+	return settings.follow_lit_degrees if not _seen.is_empty() and (_seen.lit or _seen.exposed) else settings.follow_dark_degrees
 
 ## Walks to where it last saw the target and combs the ground around that place.
 func _search(delta: float) -> Vector3:
@@ -594,16 +616,23 @@ func _on_hitbox_body_entered(_body: Node3D) -> void:
 ## Where the foot should come down on the target now.
 func _stomp_goal() -> Vector3:
 	if not RVConnection.is_rv(subject): return subject.global_position
-	var best: Vector3 = subject.global_position
+	# An exit can happen between the last sight check and the commitment frame.
+	var occupant: Node3D = _seen.get("player")
+	if not is_instance_valid(occupant) or vehicle_around(occupant) != subject: return Vector3.INF
+	var roof := _roof_goal(subject)
+	if roof != Vector3.INF: return roof
+	return occupant.execution_contact_position() if _seen.exposed else Vector3.INF
+
+func _roof_goal(rv: Node3D) -> Vector3:
+	var best := Vector3.INF
 	var nearest := INF
-	var slots := subject.get_node_or_null("StructureSlots") as RVStructureSlots
+	var slots := rv.get_node_or_null("StructureSlots") as RVStructureSlots
+	if slots == null: return best
 	for slot in RVStructureSlots.layout():
-		if slot.kind != "roof" or slots == null: continue
-		var panel := slots.occupant(slot.id)
-		# Whole roof first. Once it is gone, the holes show the cabin.
-		var middle: Vector3 = subject.global_transform * slot.pose.origin
+		if slot.kind != "roof" or slots.occupant(slot.id) == null: continue
+		var middle: Vector3 = rv.global_transform * slot.pose.origin
 		var toward := (global_position - middle).slide(Vector3.UP).limit_length(0.8)
-		var gap := _flat_gap(middle + toward) + (100.0 if panel == null or panel.is_destroyed else 0.0)
+		var gap := _flat_gap(middle + toward)
 		if gap < nearest:
 			nearest = gap
 			best = middle + toward
@@ -621,9 +650,23 @@ func _approach_roof(goal: Vector3, delta: float) -> Vector3:
 	var actor := (frame.affine_inverse() * global_position).slide(Vector3.UP)
 	var local := (frame.affine_inverse() * goal).slide(Vector3.UP)
 	var edge := box.grow(VEHICLE_MARGIN)
-	if (actor.z < box.position.z and local.z - edge.position.z <= settings.stomp_reach) or (actor.z > box.end.z and edge.end.z - local.z <= settings.stomp_reach):
+	var from_front := actor.z < box.position.z and local.z - edge.position.z <= settings.stomp_reach
+	var from_back := actor.z > box.end.z and edge.end.z - local.z <= settings.stomp_reach
+	if not _seen.exposed and (from_front or from_back):
 		return _walk_to(goal, _hunting_speed(), delta)
-	local.x = edge.end.x if actor.x >= 0.0 else edge.position.x
+	var right_side := actor.x >= 0.0
+	if edge.end.x - local.x > settings.stomp_reach: right_side = false
+	elif local.x - edge.position.x > settings.stomp_reach: right_side = true
+	local.x = edge.end.x if right_side else edge.position.x
+	# When the driver is only reachable from the far side, clear both
+	# corners of the same end before turning back along the vehicle.
+	if actor.x * local.x < 0.0:
+		var corners := box.grow(VehicleShape.ROUTE_MARGIN)
+		var front := actor.z + local.z < 2.0 * box.get_center().z
+		var across := actor.z <= edge.position.z if front else actor.z >= edge.end.z
+		var via_right := right_side if across else not right_side
+		local.x = corners.end.x if via_right else corners.position.x
+		local.z = corners.position.z if front else corners.end.z
 	var waypoint := shape._route_point(actor, local, box)
 	return _walk_to(frame * waypoint, minf(_hunting_speed(), settings.patrol_speed + subject.linear_velocity.length()), delta)
 
@@ -645,6 +688,9 @@ func _stomp_motion(delta: float) -> Vector3:
 	var motion := Vector3.ZERO
 	if not _landing_locked and subject != null:
 		var goal := _stomp_goal()
+		if goal == Vector3.INF:
+			_set_phase(Phase.CHASE)
+			return Vector3.ZERO
 		var pace := Vector3.ZERO
 		if RVConnection.is_rv(subject):
 			# It walks along with a rolling RV and aims ahead of it, up to its own reach.
@@ -681,7 +727,8 @@ func _impact() -> void:
 		if not WorldEntities.same_world(self, player) or player.get("is_player_dead") == true: continue
 		var chest: Vector3 = player.execution_contact_position()
 		if (chest - _landing).slide(Vector3.UP).length() > settings.stomp_radius or not _open_above(player, chest): continue
-		if vehicle_around(player) == null: player.kill()
+		var cabin := vehicle_around(player)
+		if cabin == null or _roof_goal(cabin) == Vector3.INF: player.kill()
 		else: player.take_damage(settings.stomp_cabin_damage)
 		attack_landed.emit(player, "lighthouse_giant_stomp")
 	var struck: Node = contact.get("collider")

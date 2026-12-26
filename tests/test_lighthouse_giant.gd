@@ -239,6 +239,9 @@ func check_foot_stomp() -> void:
 	check(died < INF, "Standing under it is fatal")
 	check(giant.visual.bone_world("foot.R").origin.slide(Vector3.UP).distance_to(giant._landing.slide(Vector3.UP)) < 0.6, "The foot comes down where the blow lands")
 	giant.free()
+	_replace_player()
+
+func _replace_player() -> void:
 	player.free()
 	player = PLAYER.instantiate()
 	world.add_child(player)
@@ -356,13 +359,51 @@ func check_vehicle() -> void:
 	check(not player.is_player_dead, "The roof saves the driver from the first stomp")
 	check(rv.global_position.y > 0.5 and rv.global_basis.y.y > 0.95, "The RV stays on its wheels")
 	if broken == 1:
-		var next := await until(func() -> bool: return roofs.filter(func(panel) -> bool: return is_instance_valid(panel) and not panel.is_destroyed).size() < roofs.size() - 1, rules.stomp_recovery + rules.stomp_windup + 12.0)
-		check(next < INF, "It moves along the RV to stomp another panel beyond its original reach")
+		var bare := await until(func() -> bool: return giant._roof_goal(rv) == Vector3.INF,
+			roofs.size() * (rules.stomp_recovery + rules.stomp_windup + 12.0))
+		check(bare < INF and not player.is_player_dead, "It clears the entire roof before targeting the driver")
+		if bare < INF: await check_open_cabin(rv)
 	giant.free()
-	rv.get_node("DriverSeat").interact_hold(player)
-	for tick in ticks(1.0): await physics_frame
-	player.set_physics_process(false)
+	_replace_player()
 	shell.free()
+
+func check_open_cabin(rv: Chassis) -> void:
+	var seat := rv.get_node("DriverSeat")
+	var raised := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.STOMP and not giant._landing_locked, 24.0)
+	check(raised < INF, "It walks around to reach the exposed driver")
+	if raised == INF: return
+	await until(func() -> bool: return giant._landing_locked, rules.stomp_windup + 1.0)
+	var landing := giant._landing
+	check((landing - chest()).slide(Vector3.UP).length() < rules.stomp_radius, "The stomp aims at the seated driver")
+	check(giant.beam_angle(chest()) <= rules.beam_half_angle_degrees, "The searchlight follows the driver")
+	# Step into the aisle after the foot has committed.
+	seat.exit_seat()
+	player.global_position = rv.to_global(Vector3(0, 0.6, 0))
+	player.velocity = Vector3.ZERO
+	await until(func() -> bool: return giant._struck, rules.stomp_windup)
+	check(giant._struck and not player.is_player_dead and giant._landing.slide(Vector3.UP).is_equal_approx(landing.slide(Vector3.UP)), "Moving after commitment dodges the cabin stomp")
+	check(LighthouseGiant.vehicle_around(player) == rv, "The dodge stays inside the cabin")
+	var tracked := await until(func() -> bool: return giant.last_seen.distance_to(chest()) < rules.stomp_radius, rules.stomp_recovery)
+	check(tracked < INF, "It finds the new position in the aisle")
+	# Leave on the giant's side before the next swing is committed.
+	var again := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.STOMP and not giant._landing_locked, 12.0)
+	check(again < INF, "It raises its foot over the new spot in the cabin")
+	player.rv_support.clear()
+	player.global_position = rv.global_position.slide(Vector3.UP) + (giant.global_position - rv.global_position).slide(Vector3.UP).normalized() * 6.0
+	player.global_position.y = 0.05
+	var left := await until(func() -> bool: return giant.subject == player, rules.stomp_recovery + 1.0)
+	check(left < INF and giant._hunting_speed() == rules.foot_chase_speed, "The chase leaves the empty vehicle and follows on foot")
+	check(giant.phase == LighthouseGiant.Phase.CHASE, "Leaving before commitment cancels the stomp on the empty RV")
+	# The missed stomp can destroy the seat. Test the lethal hit in the aisle.
+	giant.free()
+	player.global_position = rv.to_global(Vector3(0, 0.6, 0))
+	player.velocity = Vector3.ZERO
+	await until(func() -> bool: return LighthouseGiant.vehicle_around(player) == rv, 1.0)
+	check(LighthouseGiant.vehicle_around(player) == rv, "The survivor is back in the open cabin")
+	await fresh(rv.global_position.slide(Vector3.UP) + Vector3.LEFT * 6.0)
+	giant.lock_on(rv)
+	var died := await until(func() -> bool: return player.is_player_dead, 12.0)
+	check(died < INF, "A direct hit through the missing roof kills the occupant")
 
 func check_coverage() -> void:
 	var network := DispatchNetwork.new()
