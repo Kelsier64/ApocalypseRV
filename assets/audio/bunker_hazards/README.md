@@ -23,6 +23,8 @@ Takes of one sound are matched by A-weighted loudness, and the highest peak in t
 
 `alarm.wav` is synthesized: a motor horn that winds up into each bark, as a seamless loop.
 
+`downpour.wav` is the project's [heavy rain](../weather/README.md), slowed and darkened, under synthesized bubbles.
+
 ## Rebuild
 
 Save each high-quality MP3 preview under its numeric sound ID in an ignored source folder. For example, save the generator as `.godot/audio-source/748274.mp3`. The concrete layers come from the project. Run the renderer from the project root.
@@ -37,10 +39,11 @@ Render the mire sounds after the wades. Only the drowning takes need the source 
 uv run art_source/bunker_facility_devices/mire_audio.py .godot/audio-source
 ```
 
-The alarm needs no source recordings.
+The alarm and the falling water need no source folder.
 
 ```console
 uv run art_source/bunker_facility_devices/alarm_audio.py
+uv run art_source/bunker_facility_devices/downpour_audio.py
 ```
 
 The output is mono 44.1 kHz PCM16. Use `--output .godot/bunker-audition` to render a comparison set. In the [bunker playground](../../../tests/playgrounds/bunker_playground.tscn), choose **Environmental hazards** to hear the sources in place. Visit the standing water before and after starting the B2 generator.

@@ -41,7 +41,7 @@ func _physics_process(delta: float) -> void:
 	var observing := phase == BlackApparition.Phase.OBSERVING and actor.visible
 	# Fade in over a second; stop at once on a rage or retirement.
 	_level = move_toward(_level, 1.0, delta) if observing else 0.0
-	breathing.set_level(_level)
+	breathing.set_level(_level * db_to_linear(get_node("/root/Sfx").monster_mask_db(actor)))
 	var visual: Node = actor.get_node_or_null("Visual")
 	if phase != BlackApparition.Phase.FRENZIED or visual == null or visual.stride_weight() < MIN_STRIDE_WEIGHT:
 		footfalls.advance(&"", 0.0)

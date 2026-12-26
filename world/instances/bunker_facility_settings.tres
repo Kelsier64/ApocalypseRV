@@ -28,3 +28,7 @@ dry_leak_chance = 0.28
 flood_area_per_leak = 32.0
 flood_leak_clearance = 0.15
 flood_leak_db = 4.0
+rain_chance = 0.4
+rain_density = 15.0
+rain_db = -8.0
+rain_wall_db = -13.0

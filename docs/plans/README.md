@@ -38,6 +38,7 @@
 | 地堡樓梯 | 三種格局上下樓、搬大件轉彎、上樓與下樓時被 Raker 追；欄杆會不會卡人或翻得過去；梯底的雜物會不會礙事，不同種子看不看得出差別。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Stairs` 場景，Esc → Playground 換種子；Raker 要在 `Full bunker` 遇到 |
 | 地堡漏水 | 滴水的間隔與音量夠不夠自然、會不會太吵；水波和天花板水漬在手電筒下看不看得清楚；淹水房多處漏水時順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Leaks` |
 | 地堡警報 | 遠遠看不看得到紅光、來不來得及停下；蹲下穿過、等它抬頭再走的節奏順不順；警報聲夠不夠嚇人、會不會太吵；Raker 衝向感應器時躲不躲得掉、能不能拿來調虎離山；警報箱找不找得到；每層的數量會不會太煩。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Indoor alarm` 場景 |
+| 地堡漏雨房 | 雨滴、水花與漣漪夠不夠像下雨；水聲夠大但不刺耳，從門外聽得出來；進門後聽不見 Raker 靠近的感覺合不合理、會不會不公平；玩家看不看得懂在裡面可以放心跑；出現機率是否太低。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Rain room` 場景 |
 | 淹水房的深坑線索 | 拿手電筒照水面，淺水透出的褐色和深坑的黑分不分得出來，會不會太明顯或根本看不出來；走動時水底的光自不自然；倒影夠不夠清楚。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Next room with deep water` |
 | Raker 撲抓 | 正面、背後被抓夠不夠嚇人；被抓離地面甩動時畫面會不會太晃，布娃娃身體自不自然；掙脫後落地順不順；側閃後撲空的動作順不順；狹窄走道裡手肘會不會穿牆。用 [raker_playground](../../tests/playgrounds/raker_playground.tscn) 或在地堡遇到 |
 | RV 換檔 | 調頭時停穩按 T 進倒檔、按 R 回一檔順不順；行進中連按 T 降到一檔後多按一下會打齒，會不會煩；空檔滑行時按 T 不再進一檔，習不習慣。打齒聲本身已確認，在車內聽時音量合不合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |

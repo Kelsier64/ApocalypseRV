@@ -162,7 +162,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	# Choose the service door against published geometry before supplies or
 	# restored actors can influence placement on a later visit.
 	if not _add_links(saved.is_empty()): return false
-	if profile_id == &"bunker": _place_alarms()
+	if profile_id == &"bunker":
+		_place_alarms()
+		_place_rain()
 	if profile_id in [&"bunker", &"megashelter"]:
 		facility = BunkerFacility.new()
 		facility.name = "Facility"
@@ -224,6 +226,10 @@ func _place_floods() -> void:
 ## After the bake, so the corridors keep their routes. A staged interior may insist on sensors here.
 func _place_alarms() -> void:
 	preload("res://world/instances/bunker_alarm_placement.gd").furnish(self)
+
+## After the bake, when rays find the furniture. A staged interior may insist on rain here.
+func _place_rain() -> void:
+	preload("res://world/instances/bunker_rain_placement.gd").furnish(self)
 
 func alarm_on(level: int) -> BunkerAlarm:
 	for alarm in alarms:

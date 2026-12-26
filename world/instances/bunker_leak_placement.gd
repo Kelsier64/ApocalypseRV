@@ -65,7 +65,7 @@ static func _add(inside: Node3D, room: PoiRoom, rng: RandomNumberGenerator, clea
 		if blocked.any(func(box: AABB) -> bool: return box.intersects(column)): continue
 		if inside.leaks.any(func(other: BunkerDrip) -> bool:
 			return other.get_parent() == room and Vector2(other.position.x - floor_point.x, other.position.z - floor_point.z).length() < SPACING): continue
-		var source := _overhead(room, floor_point)
+		var source := overhead(room, floor_point)
 		if source.is_empty(): continue
 		var leak := BunkerDrip.new()
 		leak.name = "Leak"
@@ -80,7 +80,7 @@ static func _add(inside: Node3D, room: PoiRoom, rng: RandomNumberGenerator, clea
 
 
 ## The underside of the lowest ceiling part above a floor point. Empty when a lamp or loose cable is in the way.
-static func _overhead(room: PoiRoom, floor_point: Vector3) -> Dictionary:
+static func overhead(room: PoiRoom, floor_point: Vector3) -> Dictionary:
 	var best := {}
 	var from := floor_point + Vector3.UP * REACH_UP
 	for part in room.get_node("Visuals").get_children():
