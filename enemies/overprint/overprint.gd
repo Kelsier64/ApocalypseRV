@@ -149,6 +149,7 @@ func configure(interior: PoiInterior, player: CharacterBody3D, size := -1) -> vo
 	if not interior.noise.heard.is_connected(_hear):
 		interior.noise.heard.connect(_hear)
 		interior.noise.faint.connect(_hear)
+		interior.cargo_lifted.connect(_on_cargo_lifted)
 
 ## Its routes still lead round the furniture, but nothing in a room can hold up a body this size.
 func _ignore_furniture() -> void:
@@ -299,6 +300,7 @@ static func _width_across(room: PoiRoom, across: Vector3) -> float:
 
 func _hear(at: Vector3, loudness: float) -> void:
 	if phase == Phase.DROWNED or _fed or not is_instance_valid(_interior): return
+	if phase == Phase.ASLEEP and _interior.noise.from_building: return
 	for spot in _empty:
 		if spot.distance_to(at) < EMPTY_RADIUS: return
 	var map := get_world_3d().navigation_map
@@ -319,6 +321,13 @@ func _hear(at: Vector3, loudness: float) -> void:
 		_trail = (_trail + step.normalized()).normalized()
 	_heard_share = distance / loudness
 	_heard_loudness = loudness
+	_notice(at)
+
+## Taking the jackpot always wakes it, wherever the two lie.
+func _on_cargo_lifted(at: Vector3) -> void:
+	if phase != Phase.ASLEEP or NavigationServer3D.map_get_iteration_id(get_world_3d().navigation_map) == 0: return
+	_heard_loudness = _interior.noise.rules.cargo_loudness
+	_heard_share = global_position.distance_to(at) / _heard_loudness
 	_notice(at)
 
 ## Whether a noise it was about to ignore comes from someone running, not from a machine.
@@ -348,10 +357,18 @@ func _hearing() -> float:
 	elif _roaming or phase in [Phase.PATROLLING, Phase.FUSING]: share = settings.hearing
 	return sized(share, settings.size_hearing)
 
-## Floors muffle a noise, but a stairwell carries it along the way up or down.
+## Floors muffle a noise, but a stairwell carries it along the way up or down. Awake it
+## hears through the walls of its own floor. Asleep it hears only what comes round them.
 func _sound_distance(map: RID, at: Vector3, limit: float) -> float:
 	var floors := absi(_interior.floor_at(at) - _interior.floor_at(global_position))
 	var distance := (at - global_position).slide(Vector3.UP).length() + floors * settings.floor_muffle
+	if floors == 0 and phase == Phase.ASLEEP:
+		if distance > limit: return distance
+		# The noise may be above the floor or on a piece of furniture.
+		var foot := NavigationServer3D.map_get_closest_point(map, at)
+		var way := NavigationServer3D.map_get_path(map, global_position, foot, true)
+		if way.is_empty() or way[-1].distance_to(foot) > 1.0: return INF
+		return maxf(distance, _length(way) + (at - foot).slide(Vector3.UP).length())
 	if floors == 0 or distance <= limit: return distance
 	var route := NavigationServer3D.map_get_path(map, global_position, at, true)
 	if route.is_empty() or route[-1].distance_to(at) > 1.0: return distance

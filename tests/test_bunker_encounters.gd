@@ -123,12 +123,6 @@ func _check_overprint(inside: PoiInterior, seed_value: int) -> void:
 	check(found[0].phase == Overprint.Phase.ASLEEP, "Seed %d leaves it asleep" % seed_value)
 	check(inside.rooms.any(func(room: PoiRoom) -> bool: return BunkerLighting.is_dark(room) and room.occupancy().has_point(room.to_local(found[0].global_position + Vector3.UP))),
 		"Seed %d hides it in the dark" % seed_value)
-	var cargo: Array = inside.entities.get_children().filter(func(actor: Node) -> bool: return actor is Item and actor.persistent_id == inside.content.cargo_id)
-	var settings: OverprintSettings = found[0].settings
-	var reach := inside.noise.rules.cargo_loudness * settings.sleeping_hearing * minf(settings.size_hearing.x, settings.size_hearing.y)
-	var gap: Vector3 = cargo[0].global_position - found[0].global_position
-	var floors := absi(inside.floor_at(cargo[0].global_position) - inside.floor_at(found[0].global_position))
-	check(gap.slide(Vector3.UP).length() + floors * settings.floor_muffle < reach, "Seed %d lets even the smallest hear the jackpot being lifted" % seed_value)
 
 
 ## Every barrel stands alone in a room that rolled one, and is what that room rolled.

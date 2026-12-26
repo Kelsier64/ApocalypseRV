@@ -88,7 +88,7 @@ func advance() -> void:
 					sound.stream = VENT
 					sound.play()
 					particles.emitting = true
-					inside.noise.emit_noise(sound.global_position, SETTINGS.vent_loudness)
+					inside.noise.emit_building(sound.global_position, SETTINGS.vent_loudness)
 				Phase.VENTING:
 					phase = Phase.IDLE
 					remaining = SETTINGS.steam_period - SETTINGS.warning_seconds - SETTINGS.vent_seconds
@@ -109,7 +109,7 @@ func advance() -> void:
 			remaining = _interval()
 			particles.restart()
 			sound.play()
-			inside.noise.emit_noise(sound.global_position, SETTINGS.dust_loudness)
+			inside.noise.emit_building(sound.global_position, SETTINGS.dust_loudness)
 
 
 ## Any take but the last one played here.
