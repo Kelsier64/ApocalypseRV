@@ -74,6 +74,12 @@ const ANNOUNCE := 1.0 ## Seconds with open eyes before the supervisor names STAT
 const AFTERMATH := 3.0 ## Seconds awake in the last body.
 const CRASH := 0.5 ## The van is smashed around the player, then everything is cut.
 
+## The supervisor's open records, for a player who is stuck. One stays on the HUD until its step is done.
+enum Hint { NONE, SUPPLY, RECYCLE, CRAFT, RADAR, POWER }
+## Seconds without progress before each appears. RADAR also appears as soon as the player drives off without a position.
+const HINT_WAIT := {Hint.SUPPLY: 75.0, Hint.RECYCLE: 60.0, Hint.CRAFT: 60.0, Hint.RADAR: 40.0, Hint.POWER: 45.0}
+const DRIVING_OFF := 2.0 ## m/s
+
 enum Step { WAKE, STATION, SEARCH, CHASED, CRAFT, DRIVE, WALK, REPAIR, DELIVER, RETURN, REPRINT, OVER }
 var step := Step.WAKE
 var home: SitePlan
@@ -111,6 +117,12 @@ var _console := DeathConsole.new()
 var _status := ""
 var _sweep := 0.0
 static var hazards := false ## Kept through a restart.
+static var hints := true ## Kept through a restart.
+var _hint := Hint.NONE ## What the player needs next, shown or not.
+var _hint_age := 0.0
+var _hint_step := Step.WAKE
+var _salvaged: Dictionary[String, bool] = {} ## The battery's materials the player has carried, by scene.
+var _had_battery := false
 
 
 class StagedInterior extends PoiInterior:
@@ -263,6 +275,10 @@ func _add_controls() -> void:
 	controls.button("Run the quota out now", _depart)
 	controls.slider("Strike minutes", 2.0, 8.0, 0.5, STRIKE_MINUTES, func(value: float) -> void:
 		DispatchNetwork.rules().strike_hours = value * 60.0 * network._pace() / DispatchProfile.HOUR)
+	controls.section("Hints")
+	controls.toggle("Supervisor hints when stuck", hints, func(on: bool) -> void: hints = on)
+	controls.button("Show the current hint now", func() -> void: _hint_age = INF)
+	controls.readout("Current hint", func() -> String: return "%s, %s" % [Hint.keys()[_hint].capitalize(), "shown" if _hint_due() else "waiting"])
 	controls.section("Route")
 	controls.toggle("Spike strips, wrecks and the Barrel Man on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
 	controls.button("Tune the tablet to the station", _tune)
@@ -717,6 +733,7 @@ func _process(delta: float) -> void:
 			_stage_bunker(inside)
 	if inside != null and manager.active_id in [HOME, station.id]: _calm(inside)
 	_follow_loot(inside)
+	_guide(delta)
 	_clear_road(delta)
 	if inside != null and inside == _bunker and _hunting and is_instance_valid(raker) and not raker.is_dead: _drive_raker(delta)
 	elif inside == _bunker or manager.active_id.is_empty(): _chase_gap = INF
@@ -743,6 +760,64 @@ func _process(delta: float) -> void:
 		if player.is_player_dead:
 			if is_instance_valid(giant): giant.quarry = null # The next body only hears it.
 			_finish()
+
+
+## ---- Hints
+
+## A hint waits until the player has made no progress for a while, then stays until its step is done.
+func _guide(delta: float) -> void:
+	for item: Dictionary in player.inventory.items:
+		if DispatchNetwork.powers(item.name): _had_battery = true
+		if item.scene_path in KEY_LOOT and item.scene_path != SUPPLY: _salvaged[item.scene_path] = true
+	var next := _next_hint()
+	if next != _hint:
+		_hint = next
+		_hint_age = 0.0
+	elif not _hint_due():
+		if step != _hint_step: _hint_age = 0.0 # Getting further on their own.
+		elif manager.active_id != BUNKER and not player.is_player_dead: _hint_age += delta
+	_hint_step = step
+	if _hint == Hint.RADAR and rv.linear_velocity.length() > DRIVING_OFF: _hint_age = INF
+	var feed: Control = player.health_bar.feed
+	var chased := _hunting and not manager.active_id.is_empty()
+	if hints and _hint_due() and not chased and not player.is_player_dead: feed.pin("DSP", _hint_text(_hint))
+	else: feed.unpin()
+
+
+func _hint_due() -> bool:
+	return _hint != Hint.NONE and _hint_age >= HINT_WAIT[_hint]
+
+
+## Read from the state of the world, so doing things in another order never leaves a wrong line up.
+func _next_hint() -> Hint:
+	if step >= Step.REPAIR: return Hint.NONE
+	if manager.active_id == station.id: return Hint.POWER
+	var bed: CraftingStation = rv.get_node_or_null("CraftingStation")
+	if _had_battery or (bed != null and bed.jobs.any(func(job: Dictionary) -> bool: return job.recipe == "battery")):
+		var located: bool = rv.has_node("SurveyAntenna") and rv.get_node("SurveyAntenna").survey.fixes.has(station.id)
+		return Hint.NONE if located or step >= Step.WALK else Hint.RADAR
+	if bed != null and bed.craft_rejection_reason("battery").is_empty(): return Hint.CRAFT
+	var recycler := rv.get_node_or_null("Scrapper")
+	if recycler != null and not recycler.props_being_crushed.is_empty(): return Hint.NONE
+	var left := KEY_LOOT.any(func(path: String) -> bool: return path != SUPPLY and not _salvaged.has(path))
+	var carried: bool = player.inventory.items.any(func(item: Dictionary) -> bool: return item.scene_path in _salvaged)
+	if left and (not carried or manager.active_id == BUNKER): return Hint.SUPPLY
+	return Hint.RECYCLE
+
+
+## The supervisor's records are always true here, and it names the devices as the game does.
+func _hint_text(hint: Hint) -> String:
+	var code := network.code(station.id)
+	match hint:
+		Hint.SUPPLY: return "Open: battery materials on record. %s, lower level." % ("Station " + network.code(HOME) if departed else "This station")
+		Hint.RECYCLE: return "Open: field salvage. Feed it to the vehicle recycler."
+		Hint.CRAFT: return "Open: battery. Order it on the vehicle terminal, Crafting page."
+		Hint.RADAR:
+			var row: Array = network.list.filter(func(entry: Dictionary) -> bool: return entry.id == station.id)
+			var bearing := "" if row.is_empty() else str(RelayDispatch.Bearing.keys()[row[0].bearing]) + ", "
+			return "Open: locate station %s. Survey tablet on the dash: aim %s%s MHz, log bearing." % [code, bearing, DispatchNetwork.megahertz(network.station(station.id).frequency)]
+		Hint.POWER: return "Open: station %s has no power. Battery socket, dispatch room." % code
+	return ""
 
 
 ## The station's own shadow figure would end the demo at random.
@@ -860,6 +935,7 @@ func _take_bearing() -> void:
 	var fresh := SignalSurvey.new()
 	print("DISPATCH_DEMO %s: the receiver starts untuned" % ("ok" if survey._tuning() == fresh._tuning() and survey.frequency != network.station(station.id).frequency else "FAIL"))
 	print("DISPATCH_DEMO %s: one bearing is on file and gives no position yet" % ("ok" if antenna.frame.entries.size() == 1 and antenna.frame.entries[0].count == 1 and not survey.fixes.has(station.id) else "FAIL"))
+	await _expect(func() -> bool: return player.health_bar.feed.pinned.get("text", "") == _hint_text(Hint.RADAR), "a player who waits gets the radar hint by itself", HINT_WAIT[Hint.RADAR] + 5.0)
 	print("DISPATCH_DEMO %s: the tablet opens" % ("ok" if tablet.open_panel(player) else "FAIL"))
 	await get_tree().create_timer(0.5).timeout
 	await _shoot("01a_first_bearing")
@@ -876,6 +952,7 @@ func _take_bearing() -> void:
 	if not fix.is_empty(): print("DISPATCH_DEMO %s: the station is inside the fix, %.0f m off, +-%.0f m" % ["ok" if fix.point.distance_to(network.station(station.id).point) <= fix.radius else "FAIL", fix.point.distance_to(network.station(station.id).point), fix.radius])
 	await get_tree().create_timer(0.5).timeout
 	await _shoot("01a_fix")
+	await _check_hint(Hint.NONE)
 	for child in player.get_children():
 		if child.get_script() == preload("res://props/survey_panel.gd"): child.close()
 
@@ -905,6 +982,8 @@ func _walk() -> void:
 		await get_tree().create_timer(2.5).timeout
 		await _shoot("01_wake")
 		await _expect(_listed, "the supervisor names the dead station", 5.0)
+		print("DISPATCH_DEMO %s: no hint for a player who only just woke" % ("ok" if player.health_bar.feed.pinned.is_empty() else "FAIL"))
+		await _check_hint(Hint.SUPPLY, "01a_hint_supply")
 		var building := await _entrance(HOME)
 		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", rv.global_position + rv.global_basis.x * 5.0)
 		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
@@ -980,13 +1059,17 @@ func _walk() -> void:
 		if raker != null and player.is_player_dead: print("DISPATCH_DEMO note: the Raker killed the idle player")
 		var recycler: Node = rv.get_node("Scrapper")
 		print("DISPATCH_DEMO carried ", player.inventory.items.map(func(item: Dictionary) -> String: return item.item_name if item.has("item_name") else str(item)), " recycler=", recycler)
+		await _check_hint(Hint.RECYCLE, "04a_hint_recycle")
 		# What the recycler yields at the least, without the wait.
 		rv.deposit_materials({ItemNames.CHEMICALS: 2, ItemNames.ELECTRONIC_SCRAP: 2})
 		var bed: CraftingStation = rv.get_node("CraftingStation")
+		await _check_hint(Hint.CRAFT, "04b_hint_craft")
 		var made := [false]
 		bed.job_delivered.connect(func(_id: String, _item: Item) -> void: made[0] = true)
 		await _expect(func() -> bool: return not bed.queue_recipe("battery").is_empty(), "the battery can be ordered: " + bed.last_error, 5.0)
 		await _expect(func() -> bool: return made[0], "the battery is printed", 30.0)
+		_had_battery = true # Nobody picks it up here.
+		await _check_hint(Hint.RADAR, "04c_hint_radar")
 		_depart()
 		await _expect(func() -> bool: return network.strikes.stage != StrikeControl.Stage.OFF, "the strike follows the overdue quota", 40.0)
 	elif scenario == DRIVE:
@@ -1001,11 +1084,13 @@ func _walk() -> void:
 		await _face(building.global_position + Vector3.UP * 16.0, "05b_station", _ground($WorldGenerator.field, forecourt, 0.0))
 		await manager.enter(player, building, station.id, building.get_meta("poi_seed"))
 		await _expect(func() -> bool: return manager.interior != null and manager.interior.station != null, "the station opens")
+		await _check_hint(Hint.POWER, "05c_hint_power")
 		var room := manager.interior.station.room
 		player.global_transform = room.room.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 1.6))
 		_holding(ItemNames.BATTERY)
 		room.socket_control.interact(player)
 		await _expect(func() -> bool: return step == Step.REPAIR and network.strikes.stage == StrikeControl.Stage.OFF, "the battery lights the station and ends the strike", 20.0)
+		await _check_hint(Hint.NONE)
 		await get_tree().create_timer(6.0).timeout
 		await _shoot("06_lit_room")
 		var want := network.need(station.id)
@@ -1129,6 +1214,19 @@ func _entrance(id: String) -> Node3D:
 			if node.get_meta("poi_id", "") == id: found[0] = node
 		return found[0] != null, "%s streams in" % id, 60.0)
 	return found[0]
+
+
+## Skips the wait. The line has to be up for the step the player is on, and gone once it is done.
+func _check_hint(wanted: Hint, shot := "") -> void:
+	await _expect(func() -> bool: return _hint == wanted, "the next hint is %s" % Hint.keys()[wanted], 5.0)
+	_hint_age = INF
+	var feed: Control = player.health_bar.feed
+	if wanted == Hint.NONE:
+		await _expect(func() -> bool: return feed.pinned.is_empty(), "the last hint is gone", 5.0)
+		return
+	await _expect(func() -> bool: return feed.pinned.get("text", "") == _hint_text(wanted), "it shows: " + _hint_text(wanted), 5.0)
+	await get_tree().create_timer(2.5).timeout
+	await _shoot(shot)
 
 
 func _expect(done: Callable, what: String, seconds := 30.0) -> void:
