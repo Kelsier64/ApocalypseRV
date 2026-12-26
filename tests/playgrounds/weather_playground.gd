@@ -4,7 +4,7 @@ extends Node3D
 ## and the dust haze, grit and clouds a strong wind raises. Play with the
 ## normal controls; everything else is in the Esc Playground tab.
 
-const SCENARIOS := ["Roadside", "Cabin", "Driver seat", "Dust storm", "Thunderstorm", "Forest to sand", "Deadwood", "Deadwood fog"]
+const SCENARIOS := ["Roadside", "Cabin", "Driver seat", "Dust storm", "Thunderstorm", "Moonlit drive", "Forest to sand", "Deadwood", "Deadwood fog"]
 ## Seed 42, facing the same riverbank. The fog start is inside the spawn
 ## distance band of the natural encounter in cell (3, -5).
 const SAND_ROUTE := {
@@ -39,6 +39,14 @@ const MIST_TUNING := [
 	["Mist torn at (m/s)", &"mist_tear_full", 1.0, 30.0, 0.5],
 	["Mist tear", &"mist_tear", 0.0, 1.0, 0.05],
 ]
+## Moonlight; same row layout as DUST_TUNING.
+const MOON_TUNING := [
+	["Moonlight", &"moon_energy", 0.0, 0.4, 0.005],
+	["Glow in the cloud", &"moon_glow_energy", 0.0, 0.4, 0.005],
+	["Slowest fade (s)", &"moon_fade_seconds", 1.0, 40.0, 1.0],
+	["Cloud drift", &"moon_drift_floor", 0.0, 4.0, 0.05],
+	["Drift per m/s", &"moon_drift_share", 0.0, 0.5, 0.005],
+]
 ## Crosswind rows on the RV handling profile; same row layout as DUST_TUNING.
 const CROSSWIND_TUNING := [
 	["Side area (m²)", &"crosswind_side_area", 0.0, 60.0, 1.0],
@@ -60,6 +68,7 @@ var clock: WorldClock
 var rv: Chassis
 var player: CharacterBody3D
 var _weather := WEATHERS.keys().find(START_WEATHER)
+var _moon_cover := 0.3
 var _metrics_elapsed := 0.0
 var _frames := 0
 var _frame_total := 0.0
@@ -108,6 +117,10 @@ func _ready() -> void:
 	clock.wind.set_override(WorldWind.STRONG)
 	if scenario == "Thunderstorm":
 		_weather = WEATHERS.keys().find("heavy_rain")
+	elif scenario == "Moonlit drive":
+		_weather = WEATHERS.keys().find("clear")
+		clock.wind.set_override(WorldWind.BREEZE)
+		clock.moon.override_cover = _moon_cover
 	elif scenario == "Deadwood fog":
 		_weather = WEATHERS.keys().find("medium_fog")
 		clock.wind.set_override(WorldWind.BREEZE)
@@ -117,6 +130,9 @@ func _ready() -> void:
 		clock.wind.set_override(WorldWind.GALE)
 		clock.landform_override = _driest_landform()
 	_apply_weather()
+	# After the weather, so the night opens with its moonlight already there. On the
+	# default seed the moon stands in a gap at this hour of the second night.
+	if scenario == "Moonlit drive": clock.set_time(2, 22.0)
 	rv.handbrake = true
 	rv.set_gear(0)
 	if scenario != "Deadwood fog":
@@ -125,7 +141,7 @@ func _ready() -> void:
 	await main.wait_for_play()
 	# Let the chassis settle on its wheels before placing the player on or in it.
 	for i in range(Engine.physics_ticks_per_second): await get_tree().physics_frame
-	await _place_player("Driver seat" if scenario in ["Forest to sand", "Deadwood fog"] else scenario)
+	await _place_player("Driver seat" if scenario in ["Moonlit drive", "Forest to sand", "Deadwood fog"] else scenario)
 	if scenario in SAND_ROUTE: print("SAND_ROUTE start=", rv.global_position, " ground=", _landform_text())
 	if "--capture" in OS.get_cmdline_user_args(): _capture()
 
@@ -186,6 +202,18 @@ func _build_controls(scenario: String) -> void:
 	controls.toggle("Clock runs", true, func(on: bool) -> void: clock.running = on)
 	controls.slider("Hour", 0.0, 24.0, 0.25, clock.hour_of_day(), func(hour: float) -> void: clock.set_time(clock.day_number(), fmod(hour, 24.0)))
 	controls.readout("Clock", func() -> String: return "Day %d, %02d:%02d" % [clock.day_number(), floori(clock.hour_of_day()), floori(fmod(clock.hour_of_day(), 1.0) * 60.0)])
+	controls.section("Moon")
+	if scenario == "Moonlit drive": controls.note("Starts at 22:00 with the headlights off. Drive slowly by the outline of the road, and look up to see the next cloud coming.")
+	controls.choice("Cloud over the moon", PackedStringArray(["Natural", "Set by the slider"]), int(clock.moon.override_cover >= 0.0), func(index: int) -> void:
+		clock.moon.override_cover = _moon_cover if index == 1 else -1.0)
+	controls.slider("Cloud cover", 0.0, 1.0, 0.05, _moon_cover, func(value: float) -> void:
+		_moon_cover = value
+		if clock.moon.override_cover >= 0.0: clock.moon.override_cover = value)
+	controls.button("Next night", func() -> void: clock.set_time(clock.day_number() + 1, 22.0))
+	for row: Array in MOON_TUNING:
+		var moon_property: StringName = row[1]
+		controls.slider(row[0], row[2], row[3], row[4], clock.atmosphere.get(moon_property), func(value: float) -> void: clock.atmosphere.set(moon_property, value))
+	controls.readout("Moon", func() -> String: return "%.0f deg up, cover %.2f, open %.2f, light on the ground %.2f" % [rad_to_deg(asin(WorldMoon.direction(clock.sun_direction()).y)), clock.moon.cover, clock.moon.gap, clock.moon.light()])
 	controls.section("Wind")
 	controls.note("Wind starts overridden so weather changes do not reroll it. Landform sets the ground the dust reads, wherever you are. Natural strength follows the weather's fog: medium and heavy fog keep it at a breeze or less. Wind across the RV pushes it toward the lee side and leans it, and gusts shake the steering wheel; drive straight, corner and park across the wind to feel it.")
 	var tiers := PackedStringArray(["Natural"])

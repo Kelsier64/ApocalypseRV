@@ -65,6 +65,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Also on Windows.** The same four errors appear after the main world runs with `--rendering-method gl_compatibility --quit-after 900` (NVIDIA driver, 2026-12-26).
 - **Unknown.** Which textures remain allocated and whether a regular game exit on Compatibility reproduces the errors.
 
+## Compatibility Renders the Outdoor World Darker Than Forward+
+
+- **Symptom.** With `--rendering-method gl_compatibility` the ground from the driver's seat is about 7 times darker at noon than in Forward+, and at night gray dark adaptation adds nothing in that view, while the left mirror shows a flat gray image.
+- **Reproduction.** Run `weather_playground` with `--scenario="Moonlit drive"` and seed 42 in both renderers on Windows (NVIDIA driver, 2026-12-26) and compare 12:00 and a night with full cloud cover. Turning `DarkAdaptation` off changes no measured pixel of the road or verge in Compatibility.
+- **Tried.** Turning the retro filter and shadows off does not close the gap. Moonlight alone is compensated by `WorldMoon.COMPATIBILITY_GAIN`. Remove that gain when this is fixed.
+- **Unknown.** Whether the light pass or the display conversion loses the brightness.
+
 ## Godot GPU Profiler Overflows the Driver Viewport With Mirrors
 
 - **Symptom.** In Godot 4.7.2 Forward+, the per-viewport GPU timer reported about 18 trillion ms for the root viewport when the driver's three mirrors exhausted the default 256-entry timestamp buffer.
