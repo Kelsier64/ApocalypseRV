@@ -64,6 +64,7 @@
 | 收聽跟著訊號 | 鎖定中繼站後開車經過、把扇區轉去測別的方向，聲音會不會照播；中繼站 300 公尺內只調頻率就聽到合不合理；離開範圍時突然斷掉會不會突兀 |
 | 頻段節目表 | **音樂還沒有，輪到歌曲時只有真空期，所以頻段大半時間安靜，不是壞掉。** 真空期（訊息後 30 秒到 2 分鐘、歌曲後 3 到 6 分鐘）會不會太長、真空期對準時知不知道已經調到；普通頻段比中繼站悶、比主管舊，聽不聽得懂；摩斯碼與故障重複會不會煩；線索懂不懂要從發訊地點算方位；名冊念一輪將近五分鐘會不會太久；中繼站偶爾報巨人聽不聽得出是真的。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 的 `Station radio` 可以跳段、指定段落並看剩餘秒數 |
 | 主管只講重要的事 | 沒事時調度喇叭完全安靜，會不會讓人以為壞了；起霧與天黑的提醒時機對不對；離開開局避難所後那句「這台車原本是上一號的」聽不聽得懂；巨人進到 500 公尺內時有三分之一機率被念成正常運作的單位，夠不夠詭異、會不會太常聽到；範圍外提醒斷續得剛不剛好。台詞用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 逐句試聽，時機要在主世界開車才遇得到 |
+| 調度室繳交口的三步操作 | 開艙蓋、放進去、看著艙蓋按 E 關上，順不順手，會不會放完想關卻又拿了回來；開關的速度會不會嫌慢；連送好幾件時的節奏；送錯被吞掉時看不看得懂、會不會太狠；大小限制合不合理。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 的 `Delivery port` |
 | 檢查點檔名跟著版本 | 主世界按 F6 再按 F9 能存能讀。檔名現在跟著 `Checkpoint.VERSION`，舊的 `rv_checkpoint_v8.save` 不會再被讀取 |
 | 地堡往返測試場 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) 開場就在真實地堡入口前；F7 的外觀視角看不看得到門面，F6 往返後停在戶外、場景不關閉。自動的 `--replay` 已通過，這兩個按鍵沒人按過 |
 | 車上設備貼圖加上 mipmap | 走動、轉頭時看合成台、置物箱、床鋪、駕駛座、絞盤和訓練終端機的烤漆還會不會閃爍；遠看是否糊掉，儀表與螢幕細節是否仍清楚 |

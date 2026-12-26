@@ -145,7 +145,8 @@ func _setup_room(controls: PlaygroundControls) -> void:
 	var names := PackedStringArray()
 	for recipe in SUPPLIES.demand_recipes: names.append(RecipeCatalog.find(recipe).display_name)
 	controls.choice("Goods", names, SUPPLIES.demand_recipes.find(goods), func(index: int): _load(SUPPLIES.demand_recipes[index]))
-	controls.button("Send a delivery", func(): station.delivery = 0.0)
+	controls.button("Open or close the hatch", func(): station.close_hatch() if station.opening else station.open_hatch())
+	controls.button("Put the goods in", func(): if station.hatch_open() and station.goods == null: station.put(_goods_scene()))
 	controls.toggle("Abandoned station", false, _abandon)
 	controls.toggle("Flashlight in the dark", true, func(on: bool):
 		torch_wanted = on
@@ -169,7 +170,26 @@ func _abandon(on: bool) -> void:
 
 func _load(recipe: String) -> void:
 	goods = recipe
-	station.load_goods(load(RecipeCatalog.find(recipe).scene_path))
+
+
+func _goods_scene() -> PackedScene:
+	return load(RecipeCatalog.find(goods).scene_path)
+
+
+## Poses the port: shut, open on the goods at 0, or that many seconds after the hatch began to shut.
+func _stage(seconds: float) -> void:
+	station.abandon(station.abandoned) # Drops whatever is on its way.
+	if station.goods: station.take()
+	station.close_hatch()
+	_advance(DispatchRoom.OPENED)
+	if seconds < 0.0: return
+	station.open_hatch()
+	_advance(DispatchRoom.OPENED)
+	station.put(_goods_scene())
+	_advance(DispatchRoom.PUT)
+	if seconds == 0.0: return
+	station.close_hatch()
+	_advance(seconds)
 
 
 func _speak() -> void:
@@ -317,17 +337,17 @@ func _capture_delivery(camera: Camera3D, eye: float) -> void:
 	station.light(true)
 	var port_at := station.port.position
 	var door_at := station.door.position
-	var glow_at := DispatchRoom.LAUNCH + DispatchRoom.FLIGHT + DispatchRoom.SILENCE + DispatchRoom.LIGHT_HOLD * 0.5
-	# name, eye position, target, seconds into the delivery, abandoned, goods
+	var glow_at := DispatchRoom.SUCTION + DispatchRoom.FLIGHT + DispatchRoom.SILENCE + DispatchRoom.LIGHT_HOLD * 0.5
+	# name, eye position, target, seconds as in _stage, abandoned, goods
 	for shot: Array in [
 		["port", Vector3(-0.7, eye, -0.5), port_at + Vector3(0.4, 1.15, 0), -1.0, false],
-		["port_open", Vector3(-0.6, eye, -0.9), port_at + Vector3(0.5, 1.05, 0), (DispatchRoom.OPENED + DispatchRoom.CLOSING) * 0.5, false, "battery"],
-		["port_gasoline", Vector3(-0.6, eye, -0.9), port_at + Vector3(0.5, 1.05, 0), (DispatchRoom.OPENED + DispatchRoom.CLOSING) * 0.5, false, "gasoline"],
-		["tube_west", Vector3(1.0, eye, -0.9), Vector3(-2.3, 2.3, 0.3), DispatchRoom.LAUNCH + 0.15, false],
-		["tube_battery", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), DispatchRoom.LAUNCH + DispatchRoom.FLIGHT * 0.53, false, "battery"],
-		["tube_gasoline", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), DispatchRoom.LAUNCH + DispatchRoom.FLIGHT * 0.53, false, "gasoline"],
-		["tube_bandage", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), DispatchRoom.LAUNCH + DispatchRoom.FLIGHT * 0.53, false, "bandage"],
-		["tube_repair_kit", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), DispatchRoom.LAUNCH + DispatchRoom.FLIGHT * 0.53, false, "engine_repair_kit"],
+		["port_open", Vector3(-0.6, eye, -0.9), port_at + Vector3(0.5, 1.05, 0), 0.0, false, "battery"],
+		["port_gasoline", Vector3(-0.6, eye, -0.9), port_at + Vector3(0.5, 1.05, 0), 0.0, false, "gasoline"],
+		["tube_west", Vector3(1.0, eye, -0.9), Vector3(-2.3, 2.3, 0.3), DispatchRoom.SUCTION + 0.15, false],
+		["tube_battery", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), DispatchRoom.SUCTION + DispatchRoom.FLIGHT * 0.53, false, "battery"],
+		["tube_gasoline", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), DispatchRoom.SUCTION + DispatchRoom.FLIGHT * 0.53, false, "gasoline"],
+		["tube_bandage", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), DispatchRoom.SUCTION + DispatchRoom.FLIGHT * 0.53, false, "bandage"],
+		["tube_repair_kit", Vector3(0.0, eye, 0.2), Vector3(-0.1, 3.1, 1.8), DispatchRoom.SUCTION + DispatchRoom.FLIGHT * 0.53, false, "engine_repair_kit"],
 		["door", Vector3(-0.6, eye, -0.3), Vector3(2.7, 1.6, -0.2), -1.0, false],
 		["door_plate", Vector3(1.3, eye, -0.75), door_at + Vector3(0, 1.5, 0), -1.0, false],
 		["door_lit", Vector3(-0.6, eye, -0.3), Vector3(2.7, 1.6, -0.2), glow_at, false],
@@ -339,21 +359,25 @@ func _capture_delivery(camera: Camera3D, eye: float) -> void:
 		if shot[4] != station.abandoned: _abandon(shot[4])
 		if shot.size() > 5 and shot[5] != goods: _load(shot[5])
 		_aim(camera, shot[1], shot[2])
-		station.delivery = shot[3]
-		_advance(0.0)
+		_stage(shot[3])
 		for i in 20: await get_tree().process_frame
 		await _save(shot[0])
 	_abandon(false)
 	_load("battery")
 	if "--stills" in OS.get_cmdline_user_args(): return
 	# The whole delivery, with the eye following the goods and then resting on the door.
-	station.delivery = 0.0
+	_stage(-1.0)
+	station.open_hatch()
 	var look := port_at + Vector3(0.5, 1.2, 0)
 	var frame := 0
-	while station.delivery >= 0.0:
+	while station.opening or station.goods != null or not station.shipments.is_empty():
+		if station.hatch_open() and station.goods == null: station.put(_goods_scene())
+		elif station.settled(): station.close_hatch()
 		var target := look
-		if station.delivery > DispatchRoom.LAUNCH: target = station.run.at(clampf((station.delivery - DispatchRoom.LAUNCH) / DispatchRoom.FLIGHT, 0.0, 1.0) * station.run.length).origin
-		if station.delivery > DispatchRoom.LAUNCH + DispatchRoom.FLIGHT: target = Vector3(2.7, 1.6, -0.3)
+		if not station.shipments.is_empty():
+			var travel := station.shipments[0].time / DispatchRoom.FLIGHT
+			if travel > 1.0: target = Vector3(2.7, 1.6, -0.3)
+			elif travel > 0.0: target = station.run.at(travel * station.run.length).origin
 		look = look.lerp(target, 0.35)
 		_aim(camera, Vector3(0.2, eye, -0.5), look)
 		await _save("delivery_%03d" % frame)

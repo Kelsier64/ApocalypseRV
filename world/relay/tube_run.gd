@@ -1,6 +1,6 @@
 class_name TubeRun
 extends Node3D
-## Lays the pneumatic tube kit along square corners and sends goods through it.
+## Lays the pneumatic tube kit along square corners and shows goods on their way through it.
 
 const KIT := preload("res://assets/models/dispatch_network/pneumatic_tube.glb")
 const STUCK := preload("res://props/gas_can.tscn")
@@ -8,11 +8,11 @@ const BEND := 0.5 ## Radius of the elbow piece.
 const RADIUS := 0.3 ## At the joints.
 const BORE := 0.215 ## Room for goods inside the glass.
 const CEILING := 0.34 ## From the hanger's centre to its ceiling plate.
+const LONGEST := 0.75 ## Longer goods jam in the elbows.
+## Slim enough for a person to force in, although their boxes say otherwise.
+const SQUEEZED: Array[String] = ["res://props/gas_can.tscn", "res://props/gas_can_empty.tscn"]
 
-var goods: Node3D
-var goods_half := 0.0
-## Small goods tumble end over end; long ones only roll.
-var tumbles := false
+static var _fitting: Dictionary[String, bool] = {}
 var length := 0.0
 var _meshes: Dictionary[StringName, Mesh] = {}
 ## Straights as [start distance, length, from, direction]; bends as [start distance, length, from, direction, next direction].
@@ -39,23 +39,29 @@ func lay(corners: PackedVector3Array, kinds: PackedStringArray, ceiling: float) 
 		length += BEND * PI * 0.5
 
 
-## Puts an item in the tube. Anything wider than the bore shrinks to fit it.
-func load_goods(scene: PackedScene) -> void:
-	if goods: goods.free()
-	goods = fit(scene)
-	goods_half = goods.get_meta(&"half")
-	tumbles = goods.get_meta(&"tumbles")
-	goods.visible = false
-	add_child(goods)
+## Whether an item goes into the tube at all. Two-handed ones never do.
+static func takes(item: Dictionary) -> bool:
+	var path: String = item.get("scene_path", "")
+	if path.is_empty() or item.get("is_large", false): return false
+	if path not in _fitting: _fitting[path] = path in SQUEEZED or _slim(path)
+	return _fitting[path]
 
 
-## The meshes of an item, centred on the origin with its slimmest section across Z.
-static func fit(scene: PackedScene) -> Node3D:
-	var item: Node3D = scene.instantiate()
-	var shown := Node3D.new()
-	var turned := Node3D.new()
-	shown.add_child(turned)
-	var points := PackedVector3Array()
+static func _slim(path: String) -> bool:
+	var item: Node3D = load(path).instantiate()
+	var box := AABB()
+	for part in _parts(item):
+		var bounds: AABB = part[1] * part[0].mesh.get_aabb()
+		box = bounds if box.size == Vector3.ZERO else box.merge(bounds)
+	item.free()
+	var sides := [box.size.x, box.size.y, box.size.z]
+	sides.sort()
+	return sides[2] > 0.0 and sides[1] <= BORE * 2.0 and sides[2] <= LONGEST
+
+
+## The meshes an item shows, each with its place in the item.
+static func _parts(item: Node3D) -> Array[Array]:
+	var parts: Array[Array] = []
 	for source: MeshInstance3D in item.find_children("*", "MeshInstance3D", true, false):
 		if source.mesh == null: continue
 		var pose := Transform3D.IDENTITY
@@ -66,7 +72,21 @@ static func fit(scene: PackedScene) -> Node3D:
 				pose = step.transform * pose
 				visible_part = visible_part and step.visible
 			step = step.get_parent()
-		if not visible_part: continue
+		if visible_part: parts.append([source, pose])
+	return parts
+
+
+## The meshes of an item, centred on the origin with its slimmest section across Z.
+## Anything wider than the bore shrinks to fit it.
+static func fit(scene: PackedScene) -> Node3D:
+	var item: Node3D = scene.instantiate()
+	var shown := Node3D.new()
+	var turned := Node3D.new()
+	shown.add_child(turned)
+	var points := PackedVector3Array()
+	for part in _parts(item):
+		var source: MeshInstance3D = part[0]
+		var pose: Transform3D = part[1]
 		var copy := MeshInstance3D.new()
 		copy.mesh = source.mesh
 		copy.material_override = source.material_override
@@ -93,9 +113,11 @@ static func fit(scene: PackedScene) -> Node3D:
 	return shown
 
 
-## Shows the goods at a distance along the tube, only where glass uncovers them.
-func carry(distance: float) -> void:
-	var reach := BORE if tumbles else goods_half
+## Shows goods from `fit` at a distance along the tube, only where glass uncovers them.
+## Small goods tumble end over end; long ones only roll.
+func carry(goods: Node3D, distance: float) -> void:
+	var tumbles: bool = goods.get_meta(&"tumbles")
+	var reach: float = BORE if tumbles else goods.get_meta(&"half")
 	goods.visible = _windows.any(func(window: Vector2) -> bool:
 		return distance > window.x - reach and distance < window.y + reach)
 	goods.transform = at(distance) * Transform3D(Basis(Vector3.BACK, distance * 1.3) * Basis(Vector3.RIGHT, distance * 2.1 if tumbles else 0.0), Vector3.ZERO)

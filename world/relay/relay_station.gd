@@ -1,6 +1,6 @@
 class_name RelayStation
 extends Node
-## Runs one relay station's dispatch room: takes deliveries and the battery, lets the supervisor
+## Runs one relay station's dispatch room: takes the battery and what the player puts in the port, lets the supervisor
 ## speak through the whole building, and brings its lights and air back when the power returns.
 
 const ROOM_DELAY := 0.55 ## Seconds between rooms as the light spreads.
@@ -14,6 +14,9 @@ var network: DispatchNetwork ## Null where a building is shown without a world.
 var id := ""
 var ducts: Dictionary[PoiRoom, StationDuct] = {} ## Every room but the dispatch room.
 var own_duct: StationDuct ## The dispatch room's, over the machine; the terminal speaks for it.
+var _loaded := {} ## The inventory record lying in the open port.
+var _taken := 0 ## Sent items the supervisor has not answered yet: wanted and unwanted.
+var _refused := 0
 var _present := false
 var _next := 0.0
 
@@ -26,14 +29,16 @@ func setup(interior: Node3D, dispatch_room: DispatchRoom, world_network: Dispatc
 	var online := powered()
 	room.abandon(not online)
 	if online: room.charge(true)
-	room.port_control.used = _deliver
-	room.port_control.hint = _port_hint
+	for control: RelayControl in [room.port_control, room.leaf_control]:
+		control.used = func(_player: Node3D) -> void: _use_hatch()
+		control.hint = func(_player: Node3D) -> String: return _hatch_hint()
+	room.mouth_control.used = _reach_in
+	room.mouth_control.hint = _mouth_hint
 	room.terminal_control.used = func(_player: Node3D) -> void: _repeat()
 	room.terminal_control.hint = func(_player: Node3D) -> String: return "Repeat message" if _awake() else "No power"
 	room.socket_control.used = _install
 	room.socket_control.hint = _socket_hint
 	room.woke.connect(_woke)
-	room.sent.connect(_received)
 	room.spoke.connect(_repeat_aloud)
 	_refresh()
 
@@ -67,6 +72,8 @@ func _process(delta: float) -> void:
 		var health: float = clampf(player.get("current_player_health") / maxf(player.get("max_player_health"), 1.0), 0.0, 1.0)
 		room.beats = lerpf(FAILING, CALM, health)
 	if network != null: room.fallen = network.deaths
+	if not _loaded.is_empty(): DisposableLight.advance_record(_loaded, delta)
+	if _taken + _refused > 0 and room.shipments.is_empty() and not room.speaking: _answer()
 	_next -= delta
 	if _next <= 0.0:
 		_next = 1.0
@@ -90,36 +97,96 @@ func _refresh() -> void:
 	if not room.speaking: room.refresh()
 
 
-func _port_hint(player: Node3D) -> String:
+## Whether the station still waits for a supply. Otherwise its hatch stays shut.
+func _wants() -> bool:
+	if network == null or not _awake(): return false
+	var want := network.need(id)
+	return not want.is_empty() and not want.power
+
+
+func _hatch_hint() -> String:
+	if room.opening and (_loaded.is_empty() or _awake()): return "Close hatch"
 	if not _awake(): return "No power"
-	if room.delivery >= 0.0: return "Sending"
-	return "Send item" if not player.get_active_item_name().is_empty() else "Repeat demand"
+	if not room.hatch_ready() and not room.shipments.is_empty(): return "Sending"
+	return "Open hatch" if _wants() else "Locked"
 
 
-func _deliver(player: Node3D) -> void:
-	if network == null or not _awake() or room.delivery >= 0.0: return
-	var held: String = player.get_active_item_name()
-	if held.is_empty():
-		_repeat()
-		return
-	var scene_path: String = player.inventory.active_item().get("scene_path", "")
-	if scene_path.is_empty() or not network.offer(id, held):
-		room.speak(PackedStringArray(["item refused ."]) + _demand_lines())
-		return
-	player.consume_active_item()
-	room.send(load(scene_path))
+## Nothing here tells whether the item is the right one.
+func _mouth_hint(player: Node3D) -> String:
+	if not _loaded.is_empty(): return "Take item back"
+	if player.get_active_item_name().is_empty(): return "Close hatch"
+	return "Put item in" if TubeRun.takes(player.inventory.active_item()) else "Too large"
+
+
+func _use_hatch() -> void:
+	if room.hatch_open(): _close()
+	elif room.hatch_ready() and _wants(): room.open_hatch()
+
+
+func _reach_in(player: Node3D) -> void:
+	if not room.hatch_open(): return
+	if not _loaded.is_empty(): _take_back(player)
+	elif player.get_active_item_name().is_empty(): _close()
+	elif TubeRun.takes(player.inventory.active_item()):
+		var item: Dictionary = player.inventory.active_item()
+		player.consume_active_item()
+		_loaded = item
+		room.put(load(item.scene_path))
+		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), room.mouth_control, DispatchRoom.MOUTH)
+
+
+func _take_back(player: Node3D) -> void:
+	if not room.settled() or not player.add_item(_loaded.name, _loaded.is_large, _loaded.scene_path, _loaded.state): return
+	_empty_port()
+	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/pickup.tres"), room.mouth_control, DispatchRoom.MOUTH)
+
+
+func _empty_port() -> void:
+	_loaded = {}
+	room.take()
+
+
+## Only this sends an item, and it counts at once: leaving or dying while it travels loses nothing.
+## Without power there is no suction, so an item keeps the hatch open.
+func _close() -> void:
+	if not _loaded.is_empty():
+		if not _awake(): return
+		if network.offer(id, _loaded.name): _taken += 1
+		else: _refused += 1
+		_loaded = {}
+	room.close_hatch()
 	_refresh()
 
 
-func _received() -> void:
-	if network == null: return
-	if network.completed(id):
-		var lines := PackedStringArray(["delivery received .", _commendation()]) + _unlocked()
+## The player is gone. What they left in the open port lies on the floor below it, where the building remembers it.
+func leave_goods() -> void:
+	if _loaded.is_empty(): return
+	var item: Item = load(_loaded.scene_path).instantiate()
+	item.item_name = _loaded.name
+	item.is_large = _loaded.is_large
+	item.restore_item_state(_loaded.state)
+	inside.entities.add_child(item)
+	item.global_transform = Transform3D(room.port.global_basis.orthonormalized(), room.port.to_global(Vector3(0, 0.5, 1.3)))
+	_empty_port()
+
+
+## Once the tube is empty the supervisor answers everything that went through it.
+func _answer() -> void:
+	var done := _taken > 0 and network.completed(id)
+	var lines := PackedStringArray()
+	if _taken > 0 and not done: lines.append("item received .")
+	if _refused > 0: lines.append("item refused .")
+	if done:
+		lines.append_array(PackedStringArray(["delivery received .", _commendation()]))
+		lines.append_array(_unlocked())
 		var weather := network.forecast(id)
 		if not weather.is_empty(): lines.append(weather)
 		lines.append("new demands on file .")
-		room.speak(lines)
-	else: room.speak(PackedStringArray(["item received .", "%s more required ." % SupervisorVoice.digits(network.need(id).count)]))
+	elif _refused > 0: lines.append_array(_demand_lines())
+	else: lines.append("%s more required ." % SupervisorVoice.digits(network.need(id).count))
+	_taken = 0
+	_refused = 0
+	room.speak(lines)
 
 
 func _socket_hint(player: Node3D) -> String:

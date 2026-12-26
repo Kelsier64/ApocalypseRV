@@ -1,13 +1,12 @@
 class_name DispatchRoom
 extends Node3D
 ## The supervisor's equipment in a relay station's dispatch room: the machine wall with its
-## terminal, the delivery port and its tube, the sealed door, the beacon and what the others left.
+## terminal, the delivery port with its hatch and tube, the sealed door, the beacon and what the others left.
 ## It only shows and moves things; the station's state comes from outside.
 ## Lives inside the room module: floor centred, the doorway on +Z, the machine on -Z.
 
 signal woke ## The last relay is up and the terminal is back.
 signal spoke(clip: AudioStream, caption: String) ## The terminal has started to speak.
-signal sent ## The goods have gone and the light behind the door is out again.
 
 const TERMINAL := preload("res://assets/models/dispatch_network/supervisor_terminal.glb")
 const FITTINGS := preload("res://assets/models/dispatch_network/dispatch_fittings.glb")
@@ -45,16 +44,27 @@ const RELAYS := preload("res://assets/audio/dispatch_room/relays.wav")
 
 const BREECH := Vector3(0, 1.03, 0.46) ## Middle of the port's chamber, in its own space.
 const PORT_TOP := Vector3(0, 1.82, 0.36) ## The port's flange, in its own space.
-## Delivery, in seconds: lever, hatch open, hatch closed, lever, launch, into the wall, light behind the door.
+const MOUTH := Vector3(0, 1.03, 0.79) ## Middle of the port's opening, just in front of its face.
+const REACH := 2 ## Physics layer that only the player's hand meets, not their body.
+## The hatch, in seconds: the lever, then the lever and the hatch.
 const LATCH := 0.25
 const OPENED := 0.9
-const CLOSING := 1.4
-const LAUNCH := 2.5
+const PUT := 0.3 ## Pushing an item into the port.
+## A delivery, in seconds: from the hand on the hatch to the suction, out of the port, into the wall, light behind the door.
+const SUCTION := 1.1
+const CLEARED := 0.3
 const FLIGHT := 3.0
 const SILENCE := 1.0
 const LIGHT_HOLD := 0.9
 const LIGHT_FADE := 0.35
-const DELIVERY_END := LAUNCH + FLIGHT + SILENCE + LIGHT_HOLD + LIGHT_FADE + 0.2
+const DELIVERY_END := FLIGHT + SILENCE + LIGHT_HOLD + LIGHT_FADE + 0.2
+
+
+## Goods sent off, from the closing hatch until the light behind the door is out.
+class Shipment:
+	var goods: Node3D ## In the port until the suction, then in the tube.
+	var time := -SUCTION ## Seconds since the suction.
+
 
 var room: PoiRoom
 var hand := 1.0 ## 1 with the port on the left of the entrance, -1 mirrored.
@@ -74,13 +84,17 @@ var speaking := false
 var hush := 0.0
 var beats := 1.15 ## The player's heartbeats per second.
 var fallen := 0 ## Flat lines added beside the player's since the start.
-var delivery := -1.0 ## Seconds since the lever moved, or below zero when idle.
+var opening := false ## Where the hatch is going, or stays.
+var goods: Node3D ## What lies in the port and can still be taken out.
+var shipments: Array[Shipment] = [] ## Oldest first.
 ## The status page: code, state, need (rows of name and count) and quota.
 var status := {"code": "", "state": "", "need": [], "quota": ""}
 
 var socket: Node3D
 var socket_control: RelayControl
 var port_control: RelayControl
+var leaf_control: RelayControl ## The hatch itself, wherever it has swung.
+var mouth_control: RelayControl ## The opening behind the hatch.
 var terminal_control: RelayControl
 var charged := false ## A battery sits locked in the socket.
 
@@ -109,8 +123,8 @@ var _gap_glow := OmniLight3D.new()
 var _needle: StandardMaterial3D
 var _needle_energy: float
 var _port_lens: StandardMaterial3D
-var _goods: PackedScene
-var _placed: Node3D ## The same goods lying in the open port.
+var _swing := 0.0 ## Seconds the hatch has opened, up to OPENED.
+var _put := 0.0 ## Seconds since the goods were put in.
 
 
 ## Whether this station's equipment is laid out in mirror image.
@@ -164,7 +178,8 @@ func advance(delta: float) -> void:
 ## Shows a running or a dead station at once.
 func abandon(on: bool) -> void:
 	abandoned = on
-	delivery = -1.0
+	for shipment in shipments: shipment.goods.free()
+	shipments.clear()
 	awake = 0.0 if on else 1.0
 	hold_tongue()
 	wall.restore(on)
@@ -261,20 +276,46 @@ func refresh() -> void:
 	advance(0.0)
 
 
-## Sends an item through the tube.
-func send(scene: PackedScene) -> void:
-	load_goods(scene)
-	delivery = 0.0
+## Whether the hatch stands open and the hand can reach in.
+func hatch_open() -> bool:
+	return opening and _swing >= OPENED
 
 
-func load_goods(scene: PackedScene) -> void:
-	_goods = scene
-	if run: run.load_goods(scene)
-	if _placed: _placed.free()
-	_placed = TubeRun.fit(scene)
-	_placed.position = BREECH
-	_placed.visible = false
-	port.add_child(_placed)
+## Whether the hatch is shut and nothing sent is still in the port.
+func hatch_ready() -> bool:
+	return not opening and _swing <= 0.0 and (shipments.is_empty() or shipments[-1].time >= CLEARED)
+
+
+func open_hatch() -> void:
+	opening = true
+
+
+func put(scene: PackedScene) -> void:
+	goods = TubeRun.fit(scene)
+	port.add_child(goods)
+	_put = 0.0
+	advance(0.0)
+
+
+## Whether the goods lie still, so that a second press does not pull them out again.
+func settled() -> bool:
+	return goods != null and _put >= PUT
+
+
+func take() -> void:
+	goods.free()
+	goods = null
+
+
+## Shutting the hatch sends whatever lies behind it.
+func close_hatch() -> void:
+	opening = false
+	if goods == null: return
+	var shipment := Shipment.new()
+	shipment.goods = goods
+	goods.position = BREECH
+	shipments.append(shipment)
+	goods = null
 
 
 ## Loudness of the voice at a time into the announcement, 0 to 1.
@@ -336,7 +377,6 @@ func _build() -> void:
 	beacon.rotation.y = PI
 	add_child(beacon)
 	_solid(beacon, Vector3(0, -0.07, 0.085), Vector3(0.33, 0.75, 0.17))
-	load_goods(preload("res://props/battery.tscn"))
 	abandon(false)
 
 
@@ -456,6 +496,10 @@ func _build_delivery() -> void:
 	_gap_glow.position = Vector3(0, 0.45, 0.06)
 	door.add_child(_gap_glow)
 	port_control = RelayControl.attach(port, Vector3(0, 0.95, 0.36), Vector3(0.86, 1.9, 0.72))
+	leaf_control = RelayControl.attach(port.get_node("Hatch"), Vector3(0.33, 0, 0.03), Vector3(0.7, 0.68, 0.2))
+	leaf_control.collision_layer = REACH
+	mouth_control = RelayControl.attach(port, MOUTH, Vector3(0.66, 0.62, 0.06))
+	mouth_control.collision_layer = 0
 	_solid(door, Vector3(0, 1.28, 0.08), Vector3(1.4, 2.56, 0.16))
 	_solid(self, _entry() + Vector3(-0.4 * hand, 0.45, 0), Vector3(0.8, 1.5, 0.6))
 
@@ -520,7 +564,6 @@ func _lay_tube() -> void:
 	kit.free()
 	collar.transform = Transform3D(Basis.looking_at(Vector3.RIGHT * hand), entry)
 	run.add_child(collar)
-	if _goods: run.load_goods(_goods)
 
 
 func _solid(parent: Node3D, at: Vector3, size: Vector3) -> StaticBody3D:
@@ -542,30 +585,47 @@ func _own_material(part: MeshInstance3D) -> StandardMaterial3D:
 
 
 func _advance_delivery(delta: float) -> void:
-	if delivery >= 0.0:
-		var before := delivery
-		delivery += delta
-		for cue: Array in [[LATCH, &"hatch", port], [CLOSING + OPENED - LATCH, &"hatch", port], [LAUNCH, &"suction", port], [LAUNCH + FLIGHT + SILENCE, &"thump", door]]:
-			if before < cue[0] and delivery >= cue[0]: _sound(cue[1], cue[2])
-	if delivery > DELIVERY_END:
-		delivery = -1.0
-		sent.emit()
-	var opened := smoothstep(LATCH, OPENED, delivery) - smoothstep(CLOSING, CLOSING + OPENED - LATCH, delivery)
-	var freed := smoothstep(0.0, LATCH, delivery) - smoothstep(CLOSING + OPENED - LATCH, CLOSING + OPENED, delivery)
-	port.get_node("Hatch").rotation.y = deg_to_rad(-105.0 if hand > 0.0 else -80.0) * opened # Mirrored, it swings toward the machine.
-	port.get_node("Lever").rotation.z = PI * 0.5 * freed
-	var flight := (delivery - LAUNCH) / FLIGHT
-	# Pressure drops while the goods travel and recovers behind the wall.
-	var suction := smoothstep(LAUNCH - 0.2, LAUNCH, delivery) - smoothstep(LAUNCH + FLIGHT, LAUNCH + FLIGHT + 0.6, delivery)
+	_advance_hatch(delta)
+	var suction := 0.0
+	var shine := 0.0
+	var blink := false
+	for shipment: Shipment in shipments.duplicate():
+		var before := shipment.time
+		shipment.time += delta
+		if before < 0.0 and shipment.time >= 0.0:
+			_sound(&"suction", port)
+			shipment.goods.reparent(run, false)
+		var arrival := FLIGHT + SILENCE
+		if before < arrival and shipment.time >= arrival: _sound(&"thump", door)
+		if shipment.time > DELIVERY_END:
+			shipments.erase(shipment)
+			shipment.goods.free()
+			continue
+		var time := shipment.time
+		if time >= 0.0: run.carry(shipment.goods, time / FLIGHT * run.length if time <= FLIGHT else -10.0)
+		# Pressure drops while the goods travel and recovers behind the wall.
+		suction = maxf(suction, smoothstep(-0.2, 0.0, time) - smoothstep(FLIGHT, FLIGHT + 0.6, time))
+		blink = blink or time >= 0.0 and time <= FLIGHT
+		var since := time - arrival
+		shine = maxf(shine, smoothstep(0.0, 0.06, since) - smoothstep(LIGHT_HOLD, LIGHT_HOLD + LIGHT_FADE, since))
 	port.get_node("Needle").rotation.z = deg_to_rad(125.0 if not tube.powered else lerpf(-55.0, 60.0 + 4.0 * sin(clock * 31.0), suction))
 	_needle.emission_energy_multiplier = _needle_energy if tube.powered else 0.0
-	_port_lens.emission_energy_multiplier = 1.0 if tube.powered and (flight < 0.0 or flight > 1.0 or int(delivery / 0.2) % 2 == 0) else 0.0
-	_placed.visible = delivery > OPENED - 0.1 and delivery < LAUNCH
-	run.carry(flight * run.length if flight >= 0.0 and flight <= 1.0 else -10.0)
-	var since := delivery - (LAUNCH + FLIGHT + SILENCE)
-	var shine := smoothstep(0.0, 0.06, since) - smoothstep(LIGHT_HOLD, LIGHT_HOLD + LIGHT_FADE, since)
+	_port_lens.emission_energy_multiplier = 1.0 if tube.powered and (not blink or int(shipments[0].time / 0.2) % 2 == 0) else 0.0
 	_gap.emission_energy_multiplier = _gap_energy * 2.0 * shine
 	_gap_glow.light_energy = 1.6 * shine
+
+
+func _advance_hatch(delta: float) -> void:
+	var before := _swing
+	_swing = move_toward(_swing, OPENED if opening else 0.0, delta)
+	if (before < LATCH and _swing >= LATCH) or (before > LATCH and _swing <= LATCH): _sound(&"hatch", port)
+	var opened := smoothstep(LATCH, OPENED, _swing)
+	port.get_node("Hatch").rotation.y = deg_to_rad(-105.0 if hand > 0.0 else -80.0) * opened # Mirrored, it swings toward the machine.
+	port.get_node("Lever").rotation.z = PI * 0.5 * smoothstep(0.0, LATCH, _swing)
+	mouth_control.collision_layer = REACH if hatch_open() else 0
+	if goods == null: return
+	_put = minf(_put + delta, PUT)
+	goods.position = BREECH + Vector3(0, 0, 0.3 * (1.0 - smoothstep(0.0, PUT, _put)))
 
 
 func _advance_terminal() -> void:
