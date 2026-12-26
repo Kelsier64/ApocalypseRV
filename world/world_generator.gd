@@ -13,6 +13,10 @@ var giant_navigation_map := RID()
 ## Giant ground without tree trunks, on the tiles around each giant only.
 var charge_navigation_map := RID()
 var _giant_plans: Dictionary = {}
+## The lighthouse giant's plans and spent cells, both for the current night only.
+var _lighthouse_plans: Dictionary = {}
+var _lighthouse_spent: Dictionary = {}
+var _lighthouse_night := -1
 var restore_keys: Array[Vector2i] = []
 var restoring_entities: bool = false
 var active_chunks: Array = []
@@ -117,7 +121,9 @@ func _process(delta: float) -> void:
 	if _previous_anchor.is_finite() and delta > 0.0: velocity = (anchor - _previous_anchor) / delta
 	_previous_anchor = anchor
 	_bind_giants()
-	if not restoring_entities: _spawn_giant_segments(anchor)
+	if not restoring_entities:
+		_spawn_giant_segments(anchor)
+		_spawn_lighthouse(anchor)
 	var current := layout.at(anchor, profile)
 	var window := layout.window(current, profile)
 	var pinned := protected_keys(anchor)
@@ -187,8 +193,7 @@ func protected_keys(anchor: Vector3) -> Array[Vector2i]:
 		if not WorldEntities.same_world(self, rv) or rv.is_queued_for_deletion(): continue
 		for key in layout.covering(AABB(rv.global_position, Vector3.ZERO).grow(10.0), profile):
 			if key not in result: result.append(key)
-	for giant in get_tree().get_nodes_in_group("slender_speaker"):
-		if not WorldEntities.same_world(self, giant) or giant.is_queued_for_deletion(): continue
+	for giant in PressureSpawns.giants(self):
 		if SlenderSpeakerSpawns.horizontal_distance_squared(anchor, giant.global_position) > SlenderSpeakerSpawns.ACTIVE_DISTANCE ** 2: continue
 		var center := layout.at(giant.global_position, profile)
 		for key in layout.corridor(layout.at(anchor, profile), center):
@@ -199,10 +204,11 @@ func protected_keys(anchor: Vector3) -> Array[Vector2i]:
 
 func _preview_keys(anchor: Vector3, current: Vector2i) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
-	if not _giant_weather_allows_spawn() or PressureSpawns.giant_present(self): return result
+	var plan_for := _giant_plan_for_key if _giant_weather_allows_spawn() else _lighthouse_plan_for_key
+	if PressureSpawns.giant_present(self): return result
 	var reach := ceili(SlenderSpeakerSpawns.FOREST_MAX_DISTANCE / profile.chunk_length)
 	for key in layout.span(current, current, reach):
-		for point: Vector3 in _giant_plan_for_key(key).get("candidates", []):
+		for point: Vector3 in plan_for.call(key).get("candidates", []):
 			var distance := SlenderSpeakerSpawns.horizontal_distance_squared(anchor, point)
 			if distance < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
 			if _covered(point): continue
@@ -250,7 +256,7 @@ func _spawn_chunk(key: Vector2i, gradual: bool = false, defer_actors: bool = fal
 func _despawn_entities_behind(anchor: Vector3) -> void:
 	for node in get_tree().get_nodes_in_group(Groups.MONSTERS):
 		if not node is Node3D or not WorldEntities.same_world(self, node): continue
-		if node is SlenderSpeaker:
+		if node is SlenderSpeaker or node is LighthouseGiant:
 			if SlenderSpeakerSpawns.horizontal_distance_squared(anchor, node.global_position) > SlenderSpeakerSpawns.ACTIVE_DISTANCE ** 2:
 				node.queue_free()
 		elif (node.global_position - anchor).slide(Vector3.UP).length() > RoadSpawns.SAFE_DISTANCE and not _in_loaded_walk_in(node.global_position):
@@ -355,6 +361,9 @@ func _bind_giants() -> void:
 	if not giant_navigation_map.is_valid(): return
 	var hunting_grounds: Array[Vector2i] = []
 	var kept: Array[Vector2i] = []
+	# The lighthouse giant always walks around trees, so it needs no trunkless ground.
+	for giant in get_tree().get_nodes_in_group(LighthouseGiant.GROUP):
+		if WorldEntities.same_world(self, giant): giant.set_giant_navigation_map(giant_navigation_map)
 	for giant in get_tree().get_nodes_in_group("slender_speaker"):
 		if WorldEntities.same_world(self, giant) and giant.has_method("set_giant_navigation_map"):
 			giant.set_giant_navigation_map(giant_navigation_map)
@@ -406,13 +415,7 @@ func _spawn_giant_segments(anchor: Vector3) -> void:
 		if not entry.node.giant_navigation_ready: continue
 		var plan := _giant_plan_for_key(entry.key)
 		if plan.is_empty(): continue
-		var candidates: Array = plan.candidates
-		# A pinned tile can be loaded well before its encounter is in range.
-		if not candidates.is_empty() and candidates.all(func(point: Vector3): return SlenderSpeakerSpawns.horizontal_distance_squared(point, anchor) > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2): continue
-		var corridor := layout.corridor(layout.at(anchor, profile), entry.key)
-		for active in active_chunks:
-			if active.node.giant_navigation_ready: corridor.erase(active.key)
-		if not corridor.is_empty(): continue
+		if not _giant_approach_ready(plan, entry.key, anchor): continue
 		# Commit the encounter before choosing a location. Every failure is final
 		# for this segment, including an active giant or a too-close player.
 		var segment: Vector2i = plan.segment
@@ -422,30 +425,78 @@ func _spawn_giant_segments(anchor: Vector3) -> void:
 		# replenish a visited segment. Existing/restored actors are unaffected.
 		if not _giant_weather_allows_spawn(): continue
 		if PressureSpawns.giant_present(self): continue
-		for candidate: Vector3 in candidates:
-			var distance_squared := SlenderSpeakerSpawns.horizontal_distance_squared(candidate, anchor)
-			if distance_squared < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance_squared > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
-			if not _valid_giant_point(candidate): continue
-			var nav_point := NavigationServer3D.map_get_closest_point(giant_navigation_map, candidate)
-			if nav_point.distance_to(candidate) > 1.5: continue
-			var spawn_point := nav_point + Vector3.UP * 0.1
-			distance_squared = SlenderSpeakerSpawns.horizontal_distance_squared(spawn_point, anchor)
-			if distance_squared < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance_squared > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
-			if not _valid_giant_point(nav_point): continue
-			var shape := CapsuleShape3D.new()
-			shape.height = SlenderSpeakerSpawns.HEIGHT
-			shape.radius = SlenderSpeakerSpawns.RADIUS
-			var query := PhysicsShapeQueryParameters3D.new()
-			query.shape = shape
-			query.transform.origin = nav_point + Vector3.UP * (SlenderSpeakerSpawns.HEIGHT * 0.5 + 0.12)
-			query.collision_mask = 1
-			if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(): continue
-			var container := WorldEntities.get_container(self)
-			if container == null: break
-			var giant: Node3D = load(SlenderSpeakerSpawns.SCENE).instantiate()
-			giant.position = container.to_local(spawn_point)
-			giant.set_giant_navigation_map(giant_navigation_map)
-			giant.serial = hash([world_seed, segment])
-			container.add_child(giant)
-			print("SLENDER_SPAWN segment=%s tile=%s distance=%.1fm point=%s" % [segment, entry.key, sqrt(distance_squared), giant.global_position])
-			break
+		var giant := _place_giant(SlenderSpeakerSpawns.SCENE, plan.candidates, anchor, _valid_giant_point,
+			func(speaker: Node3D) -> void: speaker.serial = hash([world_seed, segment]))
+		if giant != null:
+			print("SLENDER_SPAWN segment=%s tile=%s distance=%.1fm point=%s" % [segment, entry.key, sqrt(SlenderSpeakerSpawns.horizontal_distance_squared(giant.global_position, anchor)), giant.global_position])
+
+## Whether a planned cell is in range and its giant could walk here on loaded ground.
+func _giant_approach_ready(plan: Dictionary, key: Vector2i, anchor: Vector3) -> bool:
+	# A pinned tile can be loaded well before its encounter is in range.
+	if not plan.candidates.is_empty() and plan.candidates.all(func(point: Vector3): return SlenderSpeakerSpawns.horizontal_distance_squared(point, anchor) > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2): return false
+	var corridor := layout.corridor(layout.at(anchor, profile), key)
+	for active in active_chunks:
+		if active.node.giant_navigation_ready: corridor.erase(active.key)
+	return corridor.is_empty()
+
+## Puts a giant on the first candidate that is far enough, valid and clear, or returns null.
+func _place_giant(scene: String, candidates: Array, anchor: Vector3, valid: Callable, prepare := Callable()) -> Node3D:
+	for candidate: Vector3 in candidates:
+		var distance_squared := SlenderSpeakerSpawns.horizontal_distance_squared(candidate, anchor)
+		if distance_squared < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance_squared > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
+		if not valid.call(candidate): continue
+		var nav_point := NavigationServer3D.map_get_closest_point(giant_navigation_map, candidate)
+		if nav_point.distance_to(candidate) > 1.5: continue
+		var spawn_point := nav_point + Vector3.UP * 0.1
+		distance_squared = SlenderSpeakerSpawns.horizontal_distance_squared(spawn_point, anchor)
+		if distance_squared < SlenderSpeakerSpawns.FOREST_MIN_DISTANCE ** 2 or distance_squared > SlenderSpeakerSpawns.FOREST_MAX_DISTANCE ** 2: continue
+		if not valid.call(nav_point): continue
+		var shape := CapsuleShape3D.new()
+		shape.height = SlenderSpeakerSpawns.HEIGHT
+		shape.radius = SlenderSpeakerSpawns.RADIUS
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = shape
+		query.transform.origin = nav_point + Vector3.UP * (SlenderSpeakerSpawns.HEIGHT * 0.5 + 0.12)
+		query.collision_mask = 1
+		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(): continue
+		var container := WorldEntities.get_container(self)
+		if container == null: return null
+		var giant: Node3D = load(scene).instantiate()
+		giant.position = container.to_local(spawn_point)
+		giant.set_giant_navigation_map(giant_navigation_map)
+		if prepare.is_valid(): prepare.call(giant)
+		container.add_child(giant)
+		return giant
+	return null
+
+func _lighthouse_weather_allows() -> bool:
+	return LighthouseGiantSpawns.weather_allows(get_parent().get_node_or_null("WorldClock") as WorldClock)
+
+## One roll per encounter cell and night, only while the night is clear.
+func _lighthouse_plan_for_key(key: Vector2i) -> Dictionary:
+	if not _lighthouse_weather_allows(): return {}
+	var night := LighthouseGiantSpawns.night_of(get_parent().get_node("WorldClock"))
+	if night != _lighthouse_night:
+		_lighthouse_night = night
+		_lighthouse_plans.clear()
+		_lighthouse_spent.clear()
+	var segment := SlenderSpeakerSpawns.segment_at(layout.rect(key, profile).get_center())
+	if _lighthouse_spent.has(segment): return {}
+	if not _lighthouse_plans.has(segment): _lighthouse_plans[segment] = LighthouseGiantSpawns.plan(field, segment, night)
+	var plan: Dictionary = _lighthouse_plans[segment]
+	return plan if plan.get("tile", null) == key else {}
+
+func _valid_lighthouse_point(point: Vector3) -> bool:
+	return not _covered(point) and LighthouseGiantSpawns.static_valid(field, point) and LighthouseGiantSpawns.clear_of_trees(field, point)
+
+## As for the Slender Speaker, a cell in range is spent whether or not it can place its giant.
+func _spawn_lighthouse(anchor: Vector3) -> void:
+	if not _lighthouse_weather_allows() or not giant_navigation_map.is_valid() or NavigationServer3D.map_get_iteration_id(giant_navigation_map) == 0: return
+	for entry in active_chunks:
+		if not entry.node.giant_navigation_ready: continue
+		var plan := _lighthouse_plan_for_key(entry.key)
+		if plan.is_empty() or not _giant_approach_ready(plan, entry.key, anchor): continue
+		_lighthouse_spent[plan.segment] = true
+		if PressureSpawns.giant_present(self): continue
+		var giant := _place_giant(LighthouseGiantSpawns.SCENE, plan.candidates, anchor, _valid_lighthouse_point)
+		if giant != null: print("LIGHTHOUSE_SPAWN segment=%s night=%d point=%s" % [plan.segment, _lighthouse_night, giant.global_position])

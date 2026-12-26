@@ -2,6 +2,7 @@ extends SceneTree
 ## Grass taller than a person: seeded stands, the ground kept free of it, hiding
 ## from the Slender Speaker, and the track an RV leaves.
 const GIANT := preload("res://enemies/slender_speaker/slender_speaker.tscn")
+const LIGHTHOUSE := preload("res://enemies/lighthouse_giant/lighthouse_giant.tscn")
 const PLAYER := preload("res://player/player.tscn")
 const VEHICLE := preload("res://rv/new_rv.tscn")
 const TERRAIN_HOST := preload("res://tests/support/terrain_host.gd")
@@ -164,6 +165,22 @@ func _live(key: Vector2i) -> void:
 	player.sprinting = false
 	player.crouching = true
 	check(TallGrass.conceals(player) and not giant.can_see_player(player), "Crouching in tall grass hides from the giant")
+	var searchlight: LighthouseGiant = LIGHTHOUSE.instantiate()
+	searchlight.set_physics_process(false)
+	world.add_child(searchlight)
+	searchlight.global_transform = giant.global_transform
+	# Both giants share this place, so the Speaker's body must not block the beam.
+	var solid := giant.collision_layer
+	giant.collision_layer = 0
+	await physics_frame
+	player.crouching = true
+	check(not searchlight.can_see(player, player.execution_contact_position()), "Crouching in tall grass hides from the searchlight")
+	player.crouching = false
+	check(searchlight.can_see(player, player.execution_contact_position()), "The searchlight finds someone standing in tall grass")
+	searchlight.queue_free()
+	giant.collision_layer = solid
+	await physics_frame
+	player.crouching = true
 	giant.quarry = player
 	check(giant.can_see_player(player), "A staged giant that always knows its quarry is not fooled")
 	giant.quarry = null

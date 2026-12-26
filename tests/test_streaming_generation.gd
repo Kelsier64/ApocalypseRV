@@ -319,6 +319,47 @@ static func _encounter_plan(field: WorldField) -> Dictionary:
 					if SlenderSpeakerSpawns.forest_valid(field, point): return plan
 	return {}
 
+## On a clear night the same loaded ground belongs to the lighthouse giant, but
+## never while a Slender Speaker walks it or relay coverage protects it.
+func _check_lighthouse_turn(generator: WorldGenerator, clock: WorldClock, plan: Dictionary, anchor: Vector3) -> void:
+	var speaker := get_first_node_in_group("slender_speaker") as SlenderSpeaker
+	var night_plan := {"segment": plan.segment, "tile": plan.tile, "candidates": plan.candidates}
+	var turn := func() -> Node:
+		generator._lighthouse_night = LighthouseGiantSpawns.night_of(clock)
+		generator._lighthouse_spent.clear()
+		generator._lighthouse_plans[plan.segment] = night_plan
+		generator._spawn_lighthouse(anchor)
+		return get_first_node_in_group(LighthouseGiant.GROUP)
+	check(turn.call() == null and generator._lighthouse_spent.is_empty(), "Fog spends no lighthouse roll")
+	clock.weather.set_weather(Vector3.ZERO, true)
+	check(turn.call() == null and generator._lighthouse_spent.is_empty(), "Daylight spends no lighthouse roll")
+	clock.set_time(clock.day_number(), 23.0)
+	check(turn.call() == null and generator._lighthouse_spent.has(plan.segment), "A living Slender Speaker keeps the lighthouse giant away")
+	speaker.remove_from_group("slender_speaker")
+	var network := DispatchNetwork.new()
+	network.name = "DispatchNetwork"
+	network.set_process(false)
+	var world := generator.get_parent()
+	network.coverage.append(Vector2(speaker.global_position.x, speaker.global_position.z))
+	world.add_child(network)
+	check(turn.call() == null, "No lighthouse giant spawns inside relay coverage")
+	world.remove_child(network)
+	network.free()
+	# The Speaker still stands on the only point, so give the lighthouse the space.
+	var place := speaker.global_position
+	speaker.global_position += Vector3.UP * 400.0
+	PhysicsServer3D.body_set_state(speaker.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, speaker.global_transform)
+	var lighthouse := turn.call() as LighthouseGiant
+	check(lighthouse != null, "A clear night puts one lighthouse giant on the loaded ground")
+	speaker.global_position = place
+	speaker.add_to_group("slender_speaker")
+	if lighthouse != null:
+		check(lighthouse.giant_navigation_map == generator.giant_navigation_map, "It walks the giant ground")
+		check(plan.tile in generator.protected_keys(anchor), "Its ground stays loaded")
+		check(PressureSpawns.giant_present(generator), "It reserves the only giant slot")
+		lighthouse.free()
+	clock.set_time(1, 8.0)
+
 func _check_distant_speaker(world: Node3D) -> void:
 	var profile := WorldProfile.new()
 	var field := WorldField.new(42, profile)
@@ -397,6 +438,7 @@ func _check_distant_speaker(world: Node3D) -> void:
 	generator._despawn_entities_behind(anchor)
 	check(not giant.is_queued_for_deletion() and ordinary.is_queued_for_deletion() and tile in generator.protected_keys(anchor),
 		"The giant keeps its ground beyond ordinary cleanup range while ordinary monsters keep their cutoff")
+	_check_lighthouse_turn(generator, clock, plan, anchor)
 	var player := Node3D.new()
 	player.position = giant.global_position
 	world.add_child(player)
