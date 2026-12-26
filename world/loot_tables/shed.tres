@@ -13,9 +13,10 @@
 [ext_resource type="PackedScene" path="res://props/repair/duct_tape.tscn" id="duct_tape"]
 [ext_resource type="PackedScene" path="res://props/repair/tire_patch_kit.tscn" id="tire_patch_kit"]
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/plastic_water_drum.tscn" id="plastic_water_drum"]
+[ext_resource type="PackedScene" path="res://props/tomato_seeds.tscn" id="tomato_seeds"]
 
 [resource]
 script = ExtResource("table")
 common = Array[PackedScene]([ExtResource("1"), ExtResource("2"), ExtResource("3"), ExtResource("extension_cord"), ExtResource("cleaning_supplies_jug"), ExtResource("bald_tire")])
-uncommon = Array[PackedScene]([ExtResource("4"), ExtResource("5"), ExtResource("duct_tape"), ExtResource("tire_patch_kit"), ExtResource("plastic_water_drum")])
+uncommon = Array[PackedScene]([ExtResource("4"), ExtResource("5"), ExtResource("duct_tape"), ExtResource("tire_patch_kit"), ExtResource("plastic_water_drum"), ExtResource("tomato_seeds")])
 rare = Array[PackedScene]([ExtResource("6")])

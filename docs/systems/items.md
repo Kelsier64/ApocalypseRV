@@ -16,6 +16,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Scavenge loot | Named salvage with its own recycling yields and weighted site availability | [ScavengeLoot](../../core/scavenge_loot.gd), `props/scavenge_loot/` | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Consumables | Hold right mouse to eat, drink, or treat wounds | [PlayerConsumables](../../player/player_consumables.gd), [FoodDefinition](../../core/food_definition.gd), [MedicalDefinition](../../core/medical_definition.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Field repair supplies | Hold H with Duct Tape or a Tire Patch Kit on the matching damaged part | [RepairOperation](../../core/repair_operation.gd), [RV repair rules](rv.md#damage-repair-and-tire-blowout) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
+| Plant pot | Grows one tomato plant in the RV from Tomato Seeds | [PlantPot](../../equipment/plant_pot.gd), [PlantPotDefinition](../../equipment/plant_pot_definition.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
 | Disposable lights | Road Flare and Chemical Lightstick illuminate from the hand or where they land | [DisposableLight](../../props/disposable_light.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Survey Tablet | Preinstalled beside the tachometer in both RV prefabs. Paired portable display and map for the [roof receiver](rv.md#survey-antenna) | [SurveyTablet](../../props/survey_tablet.gd) | [Open](../../tests/playgrounds/grid_streaming_playground.tscn) |
@@ -23,7 +24,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |
 | Pistol and ammunition | Single shots, aiming, and reloading | [player_weapon.gd](../../player/player_weapon.gd), [PistolRules](../../core/pistol_rules.gd) | [pistol](../../tests/playgrounds/pistol_playground.tscn) |
 
-[test_item_player.gd](../../tests/test_item_player.gd) covers pickup, placement, support, and held items. [test_item_persistence.gd](../../tests/test_item_persistence.gd) covers item persistence, and [test_pistol.gd](../../tests/test_pistol.gd) covers the pistol.
+[test_item_player.gd](../../tests/test_item_player.gd) covers pickup, placement, support, and held items. [test_item_persistence.gd](../../tests/test_item_persistence.gd) covers item persistence, [test_pistol.gd](../../tests/test_pistol.gd) covers the pistol, and [test_plant_pot.gd](../../tests/test_plant_pot.gd) covers the plant pot.
 
 ## Rules and values
 
@@ -93,6 +94,16 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 - Right-click a held Road Flare to ignite it. It gives strong red light within about 10 m for 90 seconds, then disappears. Dropping it with G keeps it lit. Putting it away, placing it in RV storage, or picking it up once lit burns it away immediately. Only an unlit flare can be recycled.
 - Right-click a held Chemical Lightstick to snap it. It gives weak green light within about 3 m for 10 minutes of play and can be dropped or placed. Stowing it hides the light while its timer continues. When it runs out, the spent stick can be recycled.
 - Both lights work independently of the flashlight and keep burning in the player's hand during a Raker grab. Their direct light can trigger [black apparition frenzy](enemies.md#white-apparition-and-black-apparition).
+
+### Plant pot
+
+- Craft a Plant Pot, mount it upright anywhere on the RV and press E with Tomato Seeds in hand. The seeds are used up and the soil starts watered. A pot mounted off the RV does not grow anything.
+- The plant grows only while it has both light and water. The [definition](../../equipment/plant_pot_definition.tres) sets the growing hours, how long watered soil lasts and the light distances, in game hours and metres. By a window alone a harvest takes about a day and a half.
+- By day it has light within reach of a window or a missing body panel, or with nothing overhead. At any hour a lit cabin light strip nearby also counts.
+- Press E with an Enamel Kettle or Plastic Water Drum in hand to water it. The container is not used up. Rain waters a pot with nothing overhead, for example on the roof or under an open hatch.
+- Without light or water growth only pauses. The plant never dies and goes on from the same point. It droops while the soil is dry, and wet soil is darker.
+- E on a ripe plant puts one Tomatoes and one Tomato Seeds in the inventory and needs two free slots. Otherwise E on a growing plant says what it lacks.
+- A planted pot can be detached, carried and mounted again. It pauses while it is off the RV. Destroying the pot destroys the plant.
 
 ### Survey tablet
 
@@ -177,6 +188,11 @@ Six slots at the bottom of the screen show the inventory. The selected icon has 
 - Follow the support chain to the bottom. Reject the entire chain if an item in it is being picked up, falling, being destroyed, or a preview, or if the chain loops back to itself.
 - An RV ladder must also have its back in contact with and parallel to the wall.
 - Confirmation rechecks the location, distance, arms, and inventory slot before creating the physical item and removing it from inventory.
+
+### Plant growth
+
+- [PlantPot](../../equipment/plant_pot.gd) settles the elapsed game time on each `WorldClock.minute_changed`, so growth does not depend on frame rate, sleeping or where the player is. Light and rain are sampled once per settlement: one upward ray, distances to the RV's glass panes, and `Chassis.interior_powered`. The pane list is rebuilt after `structure_changed`.
+- The plant record lives in the entity domain under `plants`, keyed by `persistent_id`, so pickup and placement keep it. It is session-only and not in the checkpoint: a pot loaded into a new world is empty.
 
 ### Survey links
 

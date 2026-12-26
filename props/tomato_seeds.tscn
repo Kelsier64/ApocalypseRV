@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/tomato_seeds.tres" id="definition"]
+[ext_resource type="PackedScene" path="res://assets/models/plant_pot/tomato_seeds.glb" id="model"]
+
+[sub_resource type="BoxShape3D" id="collision"]
+size = Vector3(0.076, 0.014, 0.108)
+
+[node name="TomatoSeeds" type="RigidBody3D"]
+mass = 0.05
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+grip_style = 2
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("collision")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Model" parent="Visuals" instance=ExtResource("model")]

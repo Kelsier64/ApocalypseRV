@@ -176,6 +176,9 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 		bindings["E"] = "Key handset" if obj.aims_at_handset(get_collision_point()) else "Change volume"
 	elif obj is DispatchScreen:
 		bindings["E"] = "Repeat message" if obj.aims_at_key(get_collision_point()) else "Open list"
+	elif obj is PlantPot:
+		var pot_hint: String = obj.interaction_hint(player)
+		if not pot_hint.is_empty(): bindings["E"] = pot_hint
 	elif _held_delivery(obj):
 		bindings["E"] = "Hold to feed item"
 	elif _uses_hold(obj):
@@ -385,6 +388,9 @@ func _invoke(obj: Node, method: String) -> void:
 		return
 	if obj is DispatchSpeaker and method == "interact":
 		_show_recovery_result(obj.use_panel(get_collision_point()))
+		return
+	if obj is PlantPot and method == "interact":
+		_show_recovery_result(obj.interact(player))
 		return
 	if obj is DispatchScreen and method == "interact":
 		obj.use_panel(player, get_collision_point())
