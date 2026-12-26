@@ -40,6 +40,17 @@ def select_checks(root, filters, smoke, smoke_only):
     return sorted(selected) + ([SMOKE] if smoke else [])
 
 
+def take_shard(checks, shard):
+    """Every COUNT-th check, so neighbours with similar names and costs spread out."""
+    if shard is None:
+        return checks
+    index, count = shard
+    selected = checks[index - 1::count]
+    if not selected:
+        raise ValueError(f"Shard {index}/{count} holds none of the {len(checks)} selected checks")
+    return selected
+
+
 def terminate_tree(process):
     if os.name == "nt":
         killed = subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
@@ -108,6 +119,8 @@ def run_suite(root, engine, options, checks):
     if not actual.startswith(f"{expected}.stable."):
         raise ValueError(f"Expected Godot {expected}.stable, found {actual}")
     mode = "smoke" if options.smoke_only else "selected" if options.test_filter is not None else "all"
+    if options.shard:
+        mode = "shard-{}-of-{}".format(*options.shard)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")[:-3]
     directory = root / ".godot/test-logs" / f"{stamp}-{mode}-{os.getpid()}"
     directory.mkdir(parents=True)
@@ -167,6 +180,13 @@ def run_suite(root, engine, options, checks):
             print(f"{entry['name']:36} {entry['status']:8} {entry['seconds']:7.2f}")
 
 
+def shard_argument(text):
+    match = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", text)
+    if not match or int(match[1]) > int(match[2]):
+        raise argparse.ArgumentTypeError("use INDEX/COUNT with INDEX from 1 to COUNT, such as 2/3")
+    return int(match[1]), int(match[2])
+
+
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", help="Godot executable (discovered by default)")
@@ -175,6 +195,8 @@ def parse_args(argv=None):
     parser.add_argument("--list", action="store_true", help="List checks without launching Godot")
     parser.add_argument("--smoke", action="store_true", help="Also run main-scene smoke with filtered tests")
     parser.add_argument("--smoke-only", action="store_true")
+    parser.add_argument("--shard", type=shard_argument, metavar="INDEX/COUNT",
+                        help="Run one of COUNT equal parts of the selected checks (CI runs the parts in parallel)")
     parser.add_argument("--skip-import", action="store_true")
     parser.add_argument("--real-time", action="store_true")
     parser.add_argument("--keep-going", action="store_true")
@@ -188,7 +210,7 @@ def main():
     utf8_console()
     options = parse_args()
     try:
-        checks = select_checks(ROOT, options.test_filter, options.smoke, options.smoke_only)
+        checks = take_shard(select_checks(ROOT, options.test_filter, options.smoke, options.smoke_only), options.shard)
         if options.list:
             print("\n".join(name.removesuffix(".gd") for name in checks))
             print(f"Selected {len(checks)} checks. Engine not launched.")

@@ -117,12 +117,27 @@ class RunnerTests(unittest.TestCase):
             with self.subTest(filters=filters), self.assertRaisesRegex(ValueError, message):
                 runner.select_checks(self.root, filters, False, only)
 
+    def test_shards_cover_every_check_once(self):
+        checks = [f"test_{number}.gd" for number in range(7)] + ["main-scene"]
+        self.assertEqual(runner.take_shard(checks, None), checks)
+        for count in (1, 3, 8):
+            parts = [runner.take_shard(checks, (index, count)) for index in range(1, count + 1)]
+            self.assertEqual(sorted(sum(parts, [])), sorted(checks))
+            self.assertLessEqual(max(map(len, parts)) - min(map(len, parts)), 1)
+        with self.assertRaisesRegex(ValueError, "holds none"):
+            runner.take_shard(checks, (9, 9))
+        self.assertEqual(runner.parse_args(["--shard", "2/3"]).shard, (2, 3))
+        for text in ("0/3", "4/3", "2", "a/b"):
+            with self.subTest(text=text), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                runner.parse_args(["--shard", text])
+
     def run_mock(self, mode, *arguments, failure=None):
         (self.root / "mode.txt").write_text(mode)
         root = self.root / ".godot/test-logs"
         before = set(root.glob("*/results.json"))
         args = runner.parse_args(["--timeout-seconds", "3", *arguments])
-        checks = runner.select_checks(self.root, args.test_filter, args.smoke, args.smoke_only)
+        checks = runner.take_shard(
+            runner.select_checks(self.root, args.test_filter, args.smoke, args.smoke_only), args.shard)
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             if failure is None:
@@ -145,6 +160,11 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(report["metadata"]["real_time"])
         self.assertFalse(report["metadata"]["import"])
         self.assertNotIn("--fixed-fps", Path(report["results"][0]["log"]).with_suffix(".args").read_text())
+
+    def test_shard_report(self):
+        report = self.run_mock("pass", "--shard", "1/2")
+        self.assertEqual([row["name"] for row in report["results"]], ["import", "test_alpha", "main-scene"])
+        self.assertEqual(report["metadata"]["mode"], "shard-1-of-2")
 
     def test_stops_on_failures(self):
         for mode, detail, status in [

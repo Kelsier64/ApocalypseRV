@@ -17,10 +17,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tests:
-    name: Godot / core
+  tools:
+    name: Runner and hooks
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
@@ -35,6 +35,23 @@ jobs:
         run: uv run scripts/agent/codex-task.tests.py
       - name: Check Claude hooks and Codex probe
         run: uv run scripts/agent/hooks.tests.py
+
+  # Runner speed varies by half, and the whole suite on one slow machine passed
+  # 30 minutes. Each part imports the project and runs every third check.
+  tests:
+    name: Godot / core ${{ matrix.shard }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: false
       - name: Read pinned Godot version
         id: engine
         run: uv run python -c "import os; from pathlib import Path; output = Path(os.environ['GITHUB_OUTPUT']); version = Path('.godot-version').read_text().strip(); output.write_text('version=' + version + chr(10), encoding='utf-8')"
@@ -46,7 +63,7 @@ jobs:
           use-dotnet: false
       - name: Render world generation review map
         id: worldgen_map
-        if: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'codex/worldgen-') }}
+        if: ${{ matrix.shard == 1 && github.event_name == 'pull_request' && startsWith(github.head_ref, 'codex/worldgen-') }}
         run: |
           uv run scripts/agent/launch-godot.py -- --headless --editor --import --quit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -61,11 +78,11 @@ jobs:
       - name: Import and run core tests and main scene
         if: ${{ !cancelled() && steps.godot_setup.outcome == 'success' }}
         # CI runners are slower than a desktop; keep headroom for world generation.
-        run: uv run scripts/test.py --keep-going --timeout-seconds 480
+        run: uv run scripts/test.py --keep-going --timeout-seconds 480 --shard ${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: godot-test-logs
+          name: godot-test-logs-${{ matrix.shard }}
           path: .godot/test-logs/
           include-hidden-files: true
