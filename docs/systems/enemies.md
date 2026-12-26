@@ -272,7 +272,7 @@ The liveness contract requires patrol, confirmation, pursuit, and search to keep
 ### Lighthouse giant implementation
 
 - The giant uses the Slender Speaker's route, coverage, arm reach and vehicle footprint modules, its body size and its exact giant navigation map, and [WorldGenerator](../../world/world_generator.gd) places both through `_place_giant`. `PressureSpawns.giants` lists both kinds and guards the single slot.
-- Every sight check goes through `LighthouseGiant.can_see(target, point)`. Add a hiding place there and nowhere else.
+- Every sight check goes through `LighthouseGiant.can_see(target, point)`, including crouching in [tall grass](world.md#terrain-features-and-scattering). Add a hiding place there and nowhere else.
 - `shows_light` reads the RV's powered lights and every `Groups.LOCAL_LIGHTS` member under a player.
 - The spot and spill lights carry the `ApparitionLightExposure.IGNORED` mark, so the beam never sets off a black apparition.
 - The shaft and the lens glare are drawn by shaders that ignore the distance fog, because night mist hides everything else beyond about 230 m. Volumetric fog is not involved. The Compatibility renderer uses the same shaders with a stronger colour.

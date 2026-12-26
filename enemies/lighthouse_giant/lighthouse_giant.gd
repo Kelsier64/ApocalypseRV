@@ -126,11 +126,11 @@ func die() -> void: pass
 
 # ---------------------------------------------------------------------- senses
 
-## Every rule about seeing a target goes through here: range and a clear line.
-## A place that hides someone from the beam, such as tall grass, is checked here.
+## Every rule about seeing a target goes through here: range, a clear line and
+## tall grass that hides someone crouching in it.
 func can_see(target: Node3D, point: Vector3) -> bool:
 	var origin := beam.global_position
-	if origin.distance_to(point) > settings.beam_range: return false
+	if origin.distance_to(point) > settings.beam_range or TallGrass.conceals(target): return false
 	var query := PhysicsRayQueryParameters3D.create(origin, point, collision_mask, [get_rid()])
 	query.hit_from_inside = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
