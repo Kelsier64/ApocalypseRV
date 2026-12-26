@@ -7,7 +7,7 @@ Outdoor time, sun, weather, fog, and dark adaptation, plus the Esc settings menu
 | Function | Scope | Source | Playground |
 |---|---|---|---|
 | Time and Sun | Game clock, day and night lighting, date and time on the top right of the screen | [WorldClock](../../world/world_clock.gd) | [day_night](../../tests/playgrounds/day_night_playground.tscn) |
-| Moonlight | Moon disc, drifting cloud that covers it, and dim light on open ground in clear or dry overcast nights | [WorldMoon](../../world/world_moon.gd), [MoonSky](../../world/moon_sky.gd) | [weather](../../tests/playgrounds/weather_playground.tscn), `Moonlit drive` |
+| Moonlight (paused, off in play) | Moon disc, drifting cloud that covers it, and dim light on open ground in clear or dry overcast nights | [WorldMoon](../../world/world_moon.gd), [MoonSky](../../world/moon_sky.gd) | [weather](../../tests/playgrounds/weather_playground.tscn), `Moonlit drive` |
 | Weather | Sunny, cloudy, two levels of rain, three levels of fog, naturally changing over time | [WorldWeather](../../world/world_weather.gd) | [weather](../../tests/playgrounds/weather_playground.tscn) |
 | Wind and sand | Four wind tiers, direction, gusts, and biome-dependent dust. Dust tints the sky and reduces visibility. Rain curtains tilt with the wind, and crosswinds push the RV | [WorldWind](../../world/world_wind.gd), [WeatherDust](../../world/weather_dust.gd), [RV crosswind](rv.md#crosswind) | [weather](../../tests/playgrounds/weather_playground.tscn) |
 | Appearance of Fog | Persistent distant fog, weather fog, localized fog in forests | [WorldAtmosphereProfile](../../world/world_atmosphere_profile.gd), [world_atmosphere_profile.tres](../../world/world_atmosphere_profile.tres), [ForestFog](../../world/terrain/forest_fog.gd) | [volumetric_fog](../../tests/playgrounds/volumetric_fog_playground.tscn) |
@@ -27,13 +27,15 @@ Automated coverage includes [checkpoint weather and time](../../tests/test_check
 ### Time
 
 - A day lasts `WorldClock.day_length_minutes` real minutes. A new game starts on day 1 at `DEFAULT_TIME`. The top-right clock displays the day number and 24-hour time.
-- The sun rises at 06:00 and sets at 18:00. Morning and evening light is warm, and only the [moon](#moonlight) lights the night.
+- The sun rises at 06:00 and sets at 18:00. Morning and evening light is warm, and nothing but lamps and lightning lights the night. The [moon](#moonlight) is paused.
 - Time continues when the player is in an indoor instance, opening the inventory, or using a tablet.
 - Time and weather stay frozen during tutorial preparation. They resume after the player and the complete RV clear the open exit. See [opening](opening.md#opening-phase).
 - Resting in bed can skip several hours, see [player](player.md). Some monsters only appear during the day or night, see [enemies](enemies.md).
 - There are no seasons or moon phases. The moon is always full.
 
 ### Moonlight
+
+Paused since 2026-12-26 because the result was not convincing: `WorldAtmosphereProfile.moon_enabled` is off, so nights have no moon, no moonlit cloud and no moonlight. The `Moonlit drive` scenario turns it on. The rest of this section applies when it is on.
 
 - The moon stands opposite the sun: it rises at dusk, is highest at midnight and sets at dawn. With an open sky the road, its markings and the verge can be told apart from the driver's seat with the lights off.
 - Cloud drifts across the moon with the wind. Behind cloud the ground is as dark as without a moon, and only dark adaptation is left. The light needs at least `moon_fade_seconds` to go from full to none, and the cloud that takes it can be seen coming.

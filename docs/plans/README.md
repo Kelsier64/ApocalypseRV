@@ -47,7 +47,6 @@
 | Demo 地堡的遭遇 | 拿走任一件物資後，Raker 站在門外那間房的另一頭，走近門口牠才醒來追：轉身時有沒有一眼看到牠、嚇不嚇人，看到牠之後敢不敢回頭拿剩下的；只拿一件就逃，要再下去面對牠一次會不會太煩；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。兩隻油桶人都不在主路線上，四處搜的時候不小心撞見夠不夠意外；疊印睡在 B3 樓梯口：走路進去、逃跑時才吵醒牠，兩隻一起追會不會太亂；一路衝刺進去會先吵醒牠，牠會找到物資房來，會不會覺得不公平；B3 值不值得下去看。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
 | Demo 的測向定位 | 開場已記好第一筆方位，但平板的頻率與方位沒有預先調好：不看說明的人會不會在出發前照派遣螢幕調[雷達平板](../systems/items.md#survey-tablet)，並按 Enter 記下第二筆來定出位置；找不找得到第一個左轉和最後的右轉。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Battery ready, before the drive` |
 | 打雷 | 近雷夠不夠嚇人、會不會太亮或太吵；聲音聽不聽得出從哪一側來；一陣一陣的節奏與一兩分鐘的安靜合不合適；車內與室內聽起來夠不夠悶。用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Thunderstorm` 場景，Esc → Playground 按 `Close strike` 等按鈕 |
-| 月光與雲 | 晴夜關車燈慢慢開，看不看得清路緣、會不會太亮；雲遮住月亮時夠不夠黑、來不來得及減速或開燈；抬頭看不看得出下一片雲要來；雲飄的快慢順不順。自然天氣大約每四晚只有一晚有超過一分鐘的月光，會不會太少。用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Moonlit drive` 場景，Esc → Playground 的 Moon 區調雲量與亮度 |
 | 巨人只追車才奔跑 | 徒步被追時，大步走來夠不夠有壓迫感；衝刺拉得開、體力用完又被追近的節奏好不好；密林裡撞樹減速後會不會太好逃。車子起步與停下時，跑與走的切換自不自然。速度是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `walk_chase_speed` |
 | 巨人砸行駛中的車 | 一塊完整的車板要挨兩拳才掉：第一拳打中後看不看得出車板受損，兩拳之間約五秒的間隔夠不夠有壓迫感；車子剛起步時第一拳會落空，像不像被你甩開，還是像沒打準；加速逃跑時兩拳可能落在不同車板上，會不會覺得牠砸不動車。用 [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) 加 `-- --mode=5` |
 | Demo 結尾的巨人 | 出站後聽不聽得出旋律在 RV 那一側；牠走出霧、橫越去路時像不像剛好走過來；走到一半突然轉頭、不停步就追過來的那一刻嚇不嚇人；從約 48 公尺外開始追，來不來得及反應。距離與秒數在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。開車逃離還沒測過。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
@@ -60,7 +59,6 @@
 | 地堡往返測試場 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) 開場就在真實地堡入口前；F7 的外觀視角看不看得到門面，F6 往返後停在戶外、場景不關閉。自動的 `--replay` 已通過，這兩個按鍵沒人按過 |
 | 車上設備貼圖加上 mipmap | 走動、轉頭時看合成台、置物箱、床鋪、駕駛座、絞盤和訓練終端機的烤漆還會不會閃爍；遠看是否糊掉，儀表與螢幕細節是否仍清楚 |
 | 高速爆胎失控 | 爆的那一下夠不夠嚇人（聲音、震動、方向盤被扯）；前輪扯向一側、後輪甩尾分不分得出來；鍵盤反打加鬆油門救不救得回來，會不會太難或太簡單；重踩煞車有沒有明顯更糟；時速 40 公里以下是否只是偏向。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) 加 `--station=7`，Esc → Playground 選輪胎與車速後按 `Run up and burst` |
-| 廢車堵路 | 遠遠看不看得出縫在哪、慢慢開過去會不會太擠或太鬆；封死的路上，一檔頂開、絞盤拖開、從草地繞過去三種做法順不順、力道像不像推一台車；大約每公里一群會不會太多；燒毀和翻倒的車、散落的貨物好不好看。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn)，Esc → Playground 選 **Wreck gap** 或 **Blocked road** |
 | 比人高的草 | 草叢從遠處看像不像成片的草原、邊緣與踩過的小徑自不自然；走進去擋視線的程度會不會太煩，貼近鏡頭的草葉會不會怪；蹲在裡面躲巨人有沒有效、好不好懂；沙沙的腳步聲（剪自樹林風聲）像不像草；開車壓過留下的倒伏痕跡。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 的 `--seed=42 --at=215,-702` 直接到草叢邊 |
 | 夜裡的車窗訪客 | 拍窗聲夠不夠輕、聽不聽得出方向；轉頭看到臉時嚇不嚇人、會不會太亮或太暗；退走的速度；早上的手印明不明顯。用 [window_scare_playground](../../tests/playgrounds/window_scare_playground.tscn)：Esc → Playground 選窗，按 Visit 或 Prints only，關選單後轉頭看，再按 Morning 看手印、開 Heavy rain 看它洗掉（先開 Run the clock） |
 
@@ -78,6 +76,8 @@
 | 在線站與廢棄站的室內差異 | 兩種站的家具與物資量目前相同；廢棄站再加積水與塌落的天花板 |
 | 中繼站的遠景燈與電台情報 | 屋頂紅燈只在世界載入範圍內（約 300 公尺）看得到，要更遠得另做不隨區塊載入的光點。電台念附近的巨人見[頻段節目計畫](signal-programmes.md#各頻段念什麼) |
 | 火箭彈的爆炸特效 | 目前借用油桶的火焰，要做自己的 |
+| 廢車堵路重做 | 2026-12-26 使用者覺得效果不好，先停用。開關是 `WorldProfile.road_blockades()`，規則見[世界系統](../systems/world.md#road-events)。重做前先問使用者哪裡不好。現有版本用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 的 **Wreck gap** 與 **Blocked road** 看 |
+| 月光與雲重做 | 2026-12-26 使用者覺得效果不好，先停用。開關是 `WorldAtmosphereProfile.moon_enabled`，規則見[環境系統](../systems/environment.md#moonlight)。重做前先問使用者哪裡不好。現有版本用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Moonlit drive` 看 |
 | 公路事件 | 斷橋改道、前任派遣員的翻車與黑盒子、會響的電話亭、調度喇叭預告前方不通。現有的廢車、釘帶、油桶與油桶人已接到路段上，見[世界系統](../systems/world.md#road-events) |
 | 設定檔統一管理 | 原 GitHub issue #30，只有標題沒有範圍；動工前先跟使用者確認要統一哪些設定 |
 | 植被隨風擺動 | 樹、草與布料不隨風擺動，目前沒有任何擺動著色器，所有植被材質都要改；輕物件也不會被吹動。其他風的延伸方向在 [GDD 第 9 節](../../GDD.md#section-9) |
