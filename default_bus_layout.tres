@@ -21,20 +21,10 @@ cutoff_hz = 20500.0
 [sub_resource type="AudioEffectLowPassFilter" id="outdoors_muffle"]
 cutoff_hz = 20500.0
 
-[sub_resource type="AudioEffectLowPassFilter" id="exterior_muffle"]
-cutoff_hz = 20500.0
-
-[sub_resource type="AudioEffectLowPassFilter" id="cabin_muffle"]
-cutoff_hz = 20500.0
-
-[sub_resource type="AudioEffectLowPassFilter" id="rain_muffle"]
-cutoff_hz = 16000.0
-
 [sub_resource type="AudioEffectHighPassFilter" id="station_low_cut"]
 cutoff_hz = 620.0
 
 [sub_resource type="AudioEffectDistortion" id="station_grit"]
-mode = 0
 pre_gain = 4.0
 drive = 0.35
 post_gain = -3.0
@@ -46,13 +36,21 @@ cutoff_hz = 2300.0
 cutoff_hz = 500.0
 
 [sub_resource type="AudioEffectDistortion" id="band_grit"]
-mode = 0
 pre_gain = 5.0
 drive = 0.45
 post_gain = -3.0
 
 [sub_resource type="AudioEffectLowPassFilter" id="band_high_cut"]
 cutoff_hz = 1400.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="exterior_muffle"]
+cutoff_hz = 20500.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="cabin_muffle"]
+cutoff_hz = 20500.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="rain_muffle"]
+cutoff_hz = 16000.0
 
 [resource]
 bus/0/effect/0/effect = SubResource("master_limiter")
