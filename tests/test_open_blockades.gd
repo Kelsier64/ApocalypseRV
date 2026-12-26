@@ -5,6 +5,7 @@ const Fixture := preload("res://tests/support/rv_handling_fixture.gd")
 const Wait := preload("res://tests/support/test_wait.gd")
 const Host := preload("res://tests/support/terrain_host.gd")
 const DemoProfile := preload("res://tests/playgrounds/support/dispatch_demo_profile.gd")
+const BlockadeProfile := preload("res://tests/support/blockade_profile.gd")
 const SEEDS := 12
 var failures: Array[String] = []
 ## Ground outline of the production RV around its rear axle, x across and y ahead.
@@ -34,6 +35,10 @@ func run() -> void:
 	for closed: bool in sites: await _drive(closed)
 	if failures.is_empty(): print("PASS: Road blockades: placement, gap width, closed share, way around, pushing, winching, impact damage and both drives")
 	quit(int(not failures.is_empty()))
+
+## The production world with blockades switched on: they are paused in play.
+func _field(world_seed: int) -> WorldField:
+	return WorldField.new(world_seed, BlockadeProfile.new())
 
 func _seconds(seconds: float) -> void:
 	for i in ceili(seconds * Engine.physics_ticks_per_second): await physics_frame
@@ -89,7 +94,7 @@ func _survey() -> void:
 	var widest := 0.0
 	var began := Time.get_ticks_msec()
 	for world_seed in range(1, SEEDS + 1):
-		var world := WorldField.new(world_seed)
+		var world := _field(world_seed)
 		for x in range(-2, 3):
 			for y in range(-2, 3):
 				for road in world.locations.roads(Vector2i(x, y)):
@@ -109,7 +114,7 @@ func _survey() -> void:
 						check(not ids.has(plot.id), "One tile owns a blockade")
 						ids[plot.id] = true
 						total += 1
-						if total % 12 == 1: check(plot == RoadBlockades.compose(WorldField.new(world_seed), road, place, plan.grid,
+						if total % 12 == 1: check(plot == RoadBlockades.compose(_field(world_seed), road, place, plan.grid,
 							OpenRoadside._cover.bind(world, cell, plan.grid, plan.roadside, plan)), "Same seed, same wrecks")
 						for wreck: Dictionary in plot.wrecks:
 							looks[[wreck.kind, wreck.lie, wreck.burnt]] = true
@@ -235,7 +240,7 @@ func _whole(world: WorldField, road: OpenRoad, plot: Dictionary, cell: Vector2i)
 ## The playground bookmarks face a gap and a closed road on seed 42.
 func _bookmarks() -> void:
 	var marks := preload("res://tests/playgrounds/grid_streaming_playground.gd").BOOKMARKS
-	var world := WorldField.new(42)
+	var world := _field(42)
 	for title: String in ["Wreck gap", "Blocked road"]:
 		var at: Vector2 = marks[title]
 		var road := world.road_query(at.x, at.y)
@@ -378,7 +383,7 @@ func _haul() -> void:
 ## A shifted wreck stays where it was left when its tile comes back, and none is built inside a restored vehicle.
 func _ledger() -> void:
 	var stage := _stage()
-	var field := WorldField.new(1)
+	var field := _field(1)
 	var entry := {"transform": Transform3D(Basis.IDENTITY, Vector3(0, 0.02, 0)), "id": "test:wreck", "scene": RoadWreck.SCENES[0]}
 	var data := {"wrecks": [entry], "strips": []}
 	var tile := func() -> RoadWreck:
@@ -423,7 +428,7 @@ func _paths(chunk: ChunkGenerator, plot: Dictionary) -> void:
 ## The production RV over the finished tile: through a gap, or past a closed road.
 func _drive(closed: bool) -> void:
 	var site: Array = sites[closed]
-	var field := WorldField.new(site[0])
+	var field := _field(site[0])
 	var plot: Dictionary = site[2]
 	var line: PackedVector2Array = plot.line
 	var host := Host.new()

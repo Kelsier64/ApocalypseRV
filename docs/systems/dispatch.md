@@ -21,7 +21,7 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Cab reminders | Fog, darkness, the previous unit and a giant taken for a working unit, once each | [SupervisorReminders](../../world/relay/supervisor_reminders.gd) |
 | Strike | Siren, aiming, rounds, damage, the final strike and what protects from it | [StrikeControl](../../world/strike/strike_control.gd), a child of `DispatchNetwork` |
 | Strike picture | One round: its fall, burst, crater, debris or dud | [StrikeImpact](../../world/strike/strike_impact.gd), [StrikeCrater](../../world/strike/strike_crater.gd) |
-| Game over | Black screen with the supervisor's record, then the next unit in a new world | [StrikeEnding](../../world/strike/strike_ending.gd) |
+| Game over | The [failure screen](title.md) with the strike as the cause | [RunEnding](../../title/run_ending.gd) |
 | Radio programmes | What every signal plays and when, with its shares, gaps and wording in one profile. The [survey tablet](items.md#survey-tablet) plays it | [SignalSchedule](../../core/audio/signal_schedule.gd), [signal_profile.tres](../../core/audio/signal_profile.tres), [SignalBulletins](../../world/relay/signal_bulletins.gd), [SignalProgrammes](../../world/relay/signal_programmes.gd), [SurveyMonitor](../../props/survey_monitor.gd) |
 | Outside | Warning lamps and speaking horns on the roof and the station code on the wall | [AntennaTower](../../world/relay/antenna_tower.gd), [StationCode](../../world/relay/station_code.gd) |
 
@@ -78,7 +78,7 @@ Values live in `signal_profile.tres`; the script defaults hold the same numbers.
 ### Relay coverage
 
 - The opening shelter and every station on the air, including a repaired one, cover `coverage_radius` around them. `DispatchNetwork.coverage_gap` gives the distance to the nearest edge, negative inside.
-- No Slender Speaker spawns inside or walks in, and one caught inside by a repair leaves. See [enemies](enemies.md#slender-speaker). Other monsters ignore coverage.
+- No Slender Speaker or lighthouse giant spawns inside or walks in, and one caught inside by a repair leaves. See [enemies](enemies.md#slender-speaker). Other monsters ignore coverage.
 - The supervisor's line weakens across `coverage_fade`, from inside the edge to beyond it (`signal_at`). The [cab speaker](rv.md#onboard-dispatch-speaker) shows it on the meter. Alerts, the quota, strikes and HUD notices work everywhere.
 - The [HUD](environment.md) shows LINK OK inside coverage and NO CARRIER outside (`linked_at`). The carrier drops at the edge and returns `link_margin` inside it, so the edge does not flicker. Inside a building the entry point outdoors decides. Without a network, before the first survey and with the rule off the link stays up, like the speaker's line.
 - A `coverage_radius` of 0 turns the rule off. The ten-minute demo does this, because its giant takes the player outside a repaired station.
@@ -99,8 +99,8 @@ The profile's `Strike` group holds the numbers. A pair runs from the authorizati
 - No round is aimed while a body is printing or for `reprint_grace` after it wakes. The first one afterwards locks as the grace ends, so its alarm accelerates in full during the grace. The siren is silent while the player is dead.
 - The warning wakes a sleeping player, and beds refuse until a delivery or a repair. A sleep skip stops at the deadline.
 - The dispatch screen counts down to the final strike under the plain label `STRIKE`. The HUD notice says only `Strike authorized.`: no text names the final strike or repeats the countdown.
-- **Final strike.** At zero the next round waits until the player has been in the open or in a vehicle for a moment, then follows them. A delivery or a repair still cancels it before it lands. The unit is then written off. The reprint is ordered as usual and runs its whole course. The player wakes and has control for `AWAKE`, then the rapid pairs announce the second round. Just before the hit the view moves outside, and the round destroys the hull and every device of the RV that printed the body, the crafting station included. That is why no further reprint is possible. After `SHOWN` picture and sound are cut. If no body can be printed, or the print stalls, the run ends as denied. If the player is already dead at zero, the first round is skipped.
-- The record reads `Reprint complete.` or `Reprint denied.` The starter RV has no crafting station, so an early loss is always denied. The next unit starts from the opening shelter with a new seed and the next unit number on the HUD.
+- **Final strike.** At zero the next round waits until the player has been in the open or in a vehicle for a moment, then follows them. A delivery or a repair still cancels it before it lands. The unit is then written off. The reprint is ordered as usual and runs its whole course. The player wakes and has control for `AWAKE`, then the rapid pairs announce the second round. Just before the hit the view moves outside, and the round destroys the hull and every device of the RV that printed the body, the crafting station included. That is why no further reprint is possible. After `SHOWN` picture and sound are cut. If no body can be printed, or the print stalls, the run ends there. If the player is already dead at zero, the first round is skipped.
+- Every ending leads to the [failure screen](title.md). The next unit starts from the opening shelter with a new seed and the next unit number on the HUD.
 
 ### Relay stations in play
 
@@ -165,7 +165,7 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 - `StrikeControl` treats a player inside a `PoiInstanceManager` as indoors and uses the manager's `stream_anchor` as their place outdoors.
 - `BodyRecovery.condemned` marks a unit the network has written off. It still wakes from a finished print, but never revives on the spot. `watched` keeps its death from closing the view or taking the camera back.
 - Rounds share `BarrelExplosion.damage` with the oil barrel. `DispatchProfile.blast()` supplies the numbers.
-- `StrikeEnding` lives under the tree root, pauses the tree and stays black until the reloaded scene's `wait_for_play` returns.
+- `StrikeControl` ends the run through `RunEnding.begin`.
 - Bearings treat -Z as north, matching `RegionPlanner` keys.
 - Every whitelisted supply has a recipe made only of scavengeable materials, and a power item can always be crafted. The test also walks six greedy deliveries on several seeds and checks that the list never empties.
 - Where no `DispatchNetwork` is in the tree, a station counts as online and asks for nothing, so interiors can be shown and tested alone.

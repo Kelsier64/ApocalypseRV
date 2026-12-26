@@ -107,8 +107,9 @@ func _physics_process(delta: float) -> void:
 		stand_off()
 	elif ai_state != State.CHASE:
 		alert_remaining = 0.0
-	if bunker_behavior != null and ai_state != State.WANDER:
-		bunker_behavior.leave_idle()
+	if bunker_behavior != null:
+		if ai_state != State.WANDER: bunker_behavior.leave_idle()
+		bunker_behavior.sound_run(self, delta)
 	if ai_state != State.CHASE or locomotion_state != LocomotionState.NORMAL:
 		pursuit_gait = PursuitGait.STALK
 	if pursuit_gait != PursuitGait.VEHICLE_SPRINT:
@@ -317,6 +318,7 @@ func _tick_strike(delta: float) -> void:
 		strike_resolved = true
 		var victim: Variant = strike_target.get("node")
 		if is_instance_valid(victim) and _strike_still_valid(victim):
+			if victim.has_method("blame"): victim.blame(monster_name.to_lower())
 			victim.take_damage(contact_damage)
 			attack_landed.emit(victim, _resolve_attack_source_label(strike_target))
 	if strike_elapsed >= strike_duration:

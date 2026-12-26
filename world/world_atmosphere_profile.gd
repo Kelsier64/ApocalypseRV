@@ -25,6 +25,8 @@ class_name WorldAtmosphereProfile
 @export_range(0.0, 1.0, 0.01) var mist_sun_scattering := 0.5
 
 @export_group("Moonlight")
+## Paused: off in play, where nights have no moon. The weather playground turns it on.
+@export var moon_enabled := false
 ## The sun's node lights the ground as the moon after sunset. No ambient light goes
 ## with it: shade, walk-in rooms and covered nights stay as dark as without a moon.
 @export_range(0.0, 1.0, 0.005) var moon_energy := 0.1

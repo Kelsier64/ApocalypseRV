@@ -200,6 +200,7 @@ func _pursue(delta: float, speed: float) -> void:
 		var hit := move_and_collide(motion, true, safe_margin, true)
 		if hit != null and hit.get_collider() == _player:
 			move_and_collide(motion, false, safe_margin, true)
+			_player.blame("unknown") # The network has no word for it.
 			_player.kill()
 			return
 		if hit == null and ground.is_finite():
@@ -209,6 +210,7 @@ func _pursue(delta: float, speed: float) -> void:
 			break
 
 	if Perception.touching_seated_player(self, _player, _capsule):
+		_player.blame("unknown") # The network has no word for it.
 		_player.kill()
 
 func _step_over_ground_lip(hit: KinematicCollision3D, motion: Vector3) -> bool:
@@ -223,6 +225,7 @@ func _step_over_ground_lip(hit: KinematicCollision3D, motion: Vector3) -> bool:
 	move_and_collide(across)
 	var landing := move_and_collide(Vector3.UP * (motion.y - PURSUIT_STEP_HEIGHT))
 	if landing != null and landing.get_collider() == _player:
+		_player.blame("unknown") # The network has no word for it.
 		_player.kill()
 	return true
 

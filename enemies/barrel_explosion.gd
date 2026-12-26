@@ -6,6 +6,8 @@ class_name BarrelExplosion
 static func explode(source: Node3D, origin: Vector3, contacted_rv: Node3D = null, settings: BarrelManSettings = null, fragment_color := Color.TRANSPARENT) -> void:
 	if settings == null: settings = BarrelManSettings.new()
 	if not damage(source, origin, contacted_rv, settings): return
+	var indoor_noise := IndoorNoise.at(source)
+	if indoor_noise != null: indoor_noise.emit_noise(origin, indoor_noise.rules.explosion_loudness)
 	var container := WorldEntities.get_container(source)
 	if container != null:
 		var effect := preload("res://enemies/barrel_explosion_effect.gd").new()

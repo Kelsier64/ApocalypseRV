@@ -1,5 +1,5 @@
 extends SceneTree
-## Production scene, terrain, navigation and player must all become usable.
+## The title must start a unit, and its world, terrain, navigation and player must all become usable.
 var settings: Node
 var previous_storage_path: String
 var previous_dirty: bool
@@ -18,10 +18,20 @@ func _run() -> void:
 	var isolated_path := "res://.godot/test-logs/main-smoke/preferences.cfg"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(isolated_path.get_base_dir()))
 	settings.storage_path = isolated_path
-	var world: Node3D = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
-	world.get_node("WorldGenerator").world_seed = 42
-	root.add_child(world)
-	current_scene = world
+	var title: TitleScreen = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	title.world_seed = 42
+	root.add_child(title)
+	current_scene = title
+	title.pick(0)
+	if not title.choosing or title.items()[title.selected] != "normal":
+		push_error("FAIL: the title did not offer the difficulties with normal selected")
+		_finish(title, 1)
+		return
+	var awake: Array[Node] = []
+	title.started.connect(func(entered: Node) -> void: awake.append(entered))
+	title.pick(title.selected)
+	while current_scene == title: await process_frame
+	var world: Node3D = current_scene
 	var player: CharacterBody3D = world.get_node("Player")
 	var menu: CanvasLayer = player.get_node("SettingsMenu")
 	if await world.wait_for_play(0):
@@ -29,14 +39,27 @@ func _run() -> void:
 		_finish(world, 1)
 		return
 	_escape()
+	await process_frame
 	if player.settings_open or menu.visible or player.can_open_settings():
 		push_error("FAIL: production settings opened before play readiness")
 		_finish(world, 1)
 		return
+	var clock_before: Dictionary = world.get_node("WorldClock").capture()
 	if not await world.wait_for_play(60000):
 		push_error("FAIL: world.ready_for_play timed out")
 		_finish(world, 1)
 		return
+	if world.get_node("WorldGenerator").active_chunks.size() < world.get_node("WorldGenerator").restore_keys.size():
+		push_error("FAIL: the unit was about to wake in an unfinished opening")
+		_finish(world, 1)
+		return
+	var deadline := Time.get_ticks_msec() + 20000
+	while awake.is_empty() and Time.get_ticks_msec() < deadline: await process_frame
+	if awake != [world] or not world.get_node("WorldClock").can_process() or world.get_node("WorldClock").capture() != clock_before:
+		push_error("FAIL: the unit did not wake in the world the title loaded")
+		_finish(world, 1)
+		return
+	while player.recovery.visible: await process_frame
 	if not await _tutorial_visibility_ready(world):
 		_finish(world, 1)
 		return
@@ -61,7 +84,7 @@ func _run() -> void:
 		push_error("FAIL: ready player cannot move")
 		_finish(world, 1)
 		return
-	print("PASS: WORLD_READY_FOR_PLAY, frozen tutorial visibility, production Escape settings routing and player movement")
+	print("PASS: WORLD_READY_FOR_PLAY from the title, frozen tutorial visibility, production Escape settings routing and player movement")
 	_finish(world, 0)
 
 func _tutorial_visibility_ready(world: Node3D) -> bool:

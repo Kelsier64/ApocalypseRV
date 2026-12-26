@@ -23,11 +23,24 @@ static func run(world: Node3D, check: Callable) -> void:
 	clock.running = false
 	clock.weather_running = false
 	host.add_child(clock)
+	_check_paused(clock, check)
+	clock.atmosphere = clock.atmosphere.duplicate()
+	clock.atmosphere.moon_enabled = true
 	_check_clock(clock, check)
 	_check_limits(clock, check)
 	_check_monsters(clock, check)
 	_check_gradual(clock, check)
 	host.free()
+
+
+## Without the switch the clearest midnight has no moon and no light.
+static func _check_paused(clock: WorldClock, check: Callable) -> void:
+	clock.atmosphere = clock.atmosphere.duplicate()
+	clock.atmosphere.moon_enabled = false
+	clock.weather.set_weather(CLEAR, true)
+	clock.moon.override_cover = 0.0
+	clock.set_time(2, 0.0)
+	check.call(clock.sun.light_energy == 0.0 and not (clock.get_node("MoonSky") as MoonSky).visible, "A switched-off moon neither shows nor lights the ground")
 
 
 static func _check_nights(check: Callable) -> void:

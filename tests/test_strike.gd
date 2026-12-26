@@ -248,10 +248,18 @@ func _reprint_guard() -> void:
 	_countdown(network.strike_length() * 0.6)
 	await frames(2)
 	strikes._next = 0.1
+	var station: CraftingStation = rv.get_node("CraftingStation")
+	rv.inventory.clear()
+	rv.current_power = rv.max_power
+	rv.deposit_materials(recipe.costs)
 	player.kill()
 	await frames(60)
 	check(player.is_player_dead and strikes.stage == StrikeControl.Stage.SIREN and not strikes._siren.playing, "Nothing falls on a dead player and the link is silent")
-	check(await until(func() -> bool: return not player.is_player_dead, 6.0), "The player revives during the strike")
+	var pacing: Node = player.recovery
+	check(await until(pacing.awaiting_print, pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS), "A body is ordered during the strike")
+	station.step_work(recipe.duration)
+	check(await until(func() -> bool: return not player.is_player_dead, 1.0), "The player revives during the strike")
+	player.position = Vector3(60, 1, 0)
 	var left := network.strike_seconds()
 	check(left < network.strike_length() * 0.6 - 2.0 and quota.phase == DispatchQuota.Phase.STRIKE, "The countdown runs on through death")
 	check(await until(_rapid, rules.reprint_grace + rules.strike_lead.x), "The alarm returns after waking")
@@ -375,12 +383,15 @@ func _final_denied() -> void:
 	check(await until(func() -> bool: return player.is_player_dead, rules.final_lead + 1.0), "It follows the player")
 	check(strikes.target.distance_to(Vector2(player.position.x, player.position.z)) < 1.0, "It lands where they are")
 	check(quota.phase == DispatchQuota.Phase.LOST, "The unit is written off")
+	var unit := DispatchNetwork.unit
 	check(await until(func() -> bool: return is_instance_valid(strikes.ending), 12.0), "Without a print the run ends")
 	if not is_instance_valid(strikes.ending): return
-	check(player.is_player_dead and paused and strikes.ending.text == "Unit Kilo %d. Reprint denied." % DispatchNetwork.unit, "The record says so: %s" % strikes.ending.text)
+	check(player.is_player_dead and paused, "Everything stops")
+	_check_filed(unit)
 
 
 func _final_complete() -> void:
+	var unit := DispatchNetwork.unit
 	var station: CraftingStation = rv.get_node("CraftingStation")
 	rv.inventory.clear()
 	rv.current_power = rv.max_power
@@ -405,5 +416,9 @@ func _final_complete() -> void:
 	check(strikes._panels().all(func(panel: Node) -> bool: return panel.is_destroyed), "So is the whole hull")
 	check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.SHOWN + 0.2), "Then the run is cut")
 	if not is_instance_valid(strikes.ending): return
-	check(player.health_bar != null and DispatchNetwork.unit == 47, "The first unit of a session is 47")
-	check(strikes.ending.text == "Unit Kilo %d. Reprint complete." % DispatchNetwork.unit, "The record says so: %s" % strikes.ending.text)
+	_check_filed(unit)
+
+
+func _check_filed(unit: int) -> void:
+	var filed := UnitHistory.ending(unit)
+	check(filed.cause == StrikeControl.CAUSE and filed.day == network.day() and DispatchNetwork.unit == unit + 1, "The strike is filed as the cause and the next unit is up: %s" % filed)

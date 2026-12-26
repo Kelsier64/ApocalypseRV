@@ -101,7 +101,7 @@ func update(profile: WorldAtmosphereProfile, seconds: float, sun_direction: Vect
 	_last_seconds = seconds
 	cover = override_cover * (1.0 + profile.moon_cloud_softness) if override_cover >= 0.0 else cover_for(profile, night_roll(world_seed, night), conditions)
 	var moon := direction(sun_direction)
-	strength = strength_for(profile, moon.y, conditions, dust)
+	strength = strength_for(profile, moon.y, conditions, dust) if profile.moon_enabled else 0.0
 	var open := gap_at(profile, moon)
 	gap = open if _settling else move_toward(gap, open, real_delta / maxf(profile.moon_fade_seconds, 0.1))
 	_settling = false

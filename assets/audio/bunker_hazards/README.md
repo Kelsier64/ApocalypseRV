@@ -23,6 +23,8 @@ Takes of one sound are matched by A-weighted loudness, and the highest peak in t
 
 `alarm.wav` is synthesized: a motor horn that winds up into each bark, as a seamless loop.
 
+`cargo_scrape.wav` is the project's drag loop slowed into two heaves, with a slowed metal hit. [cargo_audio.py](../../../art_source/bunker_facility_devices/cargo_audio.py) renders it.
+
 `downpour.wav` is the project's [heavy rain](../weather/README.md), slowed and darkened, under synthesized bubbles.
 
 ## Rebuild

@@ -79,6 +79,7 @@ func update(actor: SlenderSpeaker, delta: float) -> void:
 		if _contacts.has(key): continue
 		var player: Node = touching[key]
 		var health: float = player.current_player_health
+		player.blame(actor.monster_name.to_lower())
 		player.take_damage(actor.settings.foot_player_damage)
 		if player.current_player_health < health:
 			actor.attack_landed.emit(player, "slender_speaker_foot")

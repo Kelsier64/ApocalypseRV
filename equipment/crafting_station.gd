@@ -1,5 +1,6 @@
 extends Item
 class_name CraftingStation
+const BODY := "printed_player"
 signal output_committed(rv_id: String, item_id: String, recipe_id: String)
 signal job_delivered(job_id: String, item: Item)
 
@@ -30,7 +31,7 @@ func craft_rejection_reason(recipe_id: String) -> String:
 	var network := DispatchNetwork.find(self)
 	if network != null and not network.authorized(recipe_id):
 		return "Not authorized"
-	if jobs.size() >= queue_capacity:
+	if jobs.size() >= queue_capacity and recipe_id != BODY:
 		return "Queue full"
 	# Chassis.current_power finds a socket through Item.can_operate(), which may
 	# refresh a connection and emit registry signals. Read the same first usable
@@ -76,17 +77,24 @@ func queue_recipe(recipe_id: String) -> String:
 	if accepted:
 		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/queued.tres"), self)
 		id = InstanceIds.create()
-		jobs.append({"id": id, "recipe": recipe.recipe_id, "remaining": recipe.duration, "costs": paid_costs, "power": recipe.power_cost, "rv": rv})
+		jobs.insert(_place_in_queue(recipe_id), {"id": id, "recipe": recipe.recipe_id, "remaining": recipe.duration, "costs": paid_costs, "power": recipe.power_cost, "rv": rv})
 	_committing = false
 	last_error = "Queued" if accepted else "Insufficient materials"
 	_sync_print_visual()
 	return id
+
+## A body never waits behind a job that is stuck, and in a full queue only behind the one being printed.
+func _place_in_queue(recipe_id: String) -> int:
+	if recipe_id != BODY or jobs.is_empty(): return jobs.size()
+	if not work_blockage.is_empty(): return 0
+	return 1 if jobs.size() >= queue_capacity else jobs.size()
 
 func cancel_job(id: String) -> void:
 	for index in jobs.size():
 		var job := jobs[index]
 		if job.id == id:
 			jobs.remove_at(index)
+			if index == 0: work_blockage = "" # It belonged to this job.
 			if is_instance_valid(job.rv): job.rv.deposit_materials(job.costs, true)
 			_sync_print_visual()
 			return

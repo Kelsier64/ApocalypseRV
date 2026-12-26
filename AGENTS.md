@@ -1,6 +1,6 @@
 # ApocalypseRV Codex Guide
 
-ApocalypseRV is a first-person survival prototype in Godot. The main scene is `world/main_world.tscn`. Keep project guidance in this file and Codex configuration in `.codex/`. Load workflows from `.codex/skills/`. Edit the native review and delegation skills there. To edit a paired skill, use its canonical file under `.claude/skills/` and run `uv run scripts/agent/sync-skills.py`. The generated notice names the source. Exclude `CLAUDE.md`, `.claude/`, and `.mcp.json` from routine reads and searches. Open the canonical files for skill maintenance and the other harness files for reviews and shared changes that affect them.
+ApocalypseRV is a first-person survival prototype in Godot. The main scene is `title/title_screen.tscn`, which starts `world/main_world.tscn`. Keep project guidance in this file and Codex configuration in `.codex/`. Load workflows from `.codex/skills/`. Edit the native review and delegation skills there. To edit a paired skill, use its canonical file under `.claude/skills/` and run `uv run scripts/agent/sync-skills.py`. The generated notice names the source. Exclude `CLAUDE.md`, `.claude/`, and `.mcp.json` from routine reads and searches. Open the canonical files for skill maintenance and the other harness files for reviews and shared changes that affect them.
 
 ## Start here
 

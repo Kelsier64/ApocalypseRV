@@ -215,6 +215,8 @@ func _ready() -> void:
 		stream.empty = scenario == "Empty"
 		stream.fog = scenario == "Fog"
 	stream.player = probe
+	if open and destination in [BOOKMARKS["Wreck gap"], BOOKMARKS["Blocked road"]]:
+		stream.profile = preload("res://tests/support/blockade_profile.gd").new()
 	if open and destination == BOOKMARKS.Winch: _clear_winch_corridor()
 	add_child(stream)
 	if not await Wait.generator_idle(get_tree(), stream):

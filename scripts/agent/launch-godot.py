@@ -2,6 +2,9 @@
 
 On Windows, foreground runs with --capture or --write-movie render on an invisible desktop, and so does
 every foreground run started by Claude Code except --editor. --background always shows the window.
+
+When the checkout has classes or assets that Godot has not imported yet, such as after a pull, the launcher
+imports them first.
 """
 
 import argparse
@@ -10,6 +13,7 @@ import subprocess
 import sys
 
 import hidden_desktop
+import import_cache
 from tooling import ROOT, godot_console, require_tool, utf8_console
 
 
@@ -20,6 +24,31 @@ def hides_window(engine_args, environment=os.environ):
     # Claude Code sets CLAUDECODE in the shells it starts, not in the user's own terminal.
     from_agent = bool(environment.get("CLAUDECODE")) and not names & {"--editor", "-e"}
     return from_agent or bool(names & {"--capture", "--write-movie"})
+
+
+def refresh_imports(engine, engine_args, root=ROOT):
+    names = {str(argument).split("=", 1)[0] for argument in engine_args}
+    # The editor and --import scan the project themselves, and the last three never open it.
+    if names & {"--import", "--editor", "-e", "--version", "--help", "-h"}:
+        return
+    stale = import_cache.stale_entries(root)
+    if not stale:
+        return
+    print(f"launch-godot: importing first, Godot's cache lacks {summary(stale)}", file=sys.stderr, flush=True)
+    log = root / ".godot/launcher-import.log"
+    log.parent.mkdir(exist_ok=True)
+    with log.open("wb") as output:
+        code = subprocess.call([*engine, "--headless", "--path", root, "--import"],
+                               stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+    if code:
+        raise ValueError(f"the import failed with exit code {code}. See {log}")
+    left = import_cache.stale_entries(root)
+    if left:
+        print(f"launch-godot: the import did not pick up {summary(left)}. See {log}", file=sys.stderr, flush=True)
+
+
+def summary(names):
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
 
 def main():
@@ -39,6 +68,7 @@ def main():
         engine_args = engine_args[1:]
     try:
         engine = require_tool("godot", override=args.godot)
+        refresh_imports([godot_console(engine)], engine_args)
         # The executable with a terminal console is useful for foreground logs.
         if not args.background:
             engine = godot_console(engine)
