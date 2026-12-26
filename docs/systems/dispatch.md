@@ -116,7 +116,7 @@ The profile's `Strike` group holds the numbers. A pair runs from the authorizati
 - The hatch does not open without power or once the station has everything. If the power fails with an item in the open port, the item can be taken out but not sent.
 - An item left in the open port when the player leaves or dies lies on the floor in front of it on the next visit. It is then an ordinary item of the building, so F6 keeps it too.
 - A battery wakes the machine wall in about 4 s, stops the beacon, then lights the other rooms one after another, `ROOM_DELAY` apart. The roof lamps and the [door lamp](world.md#relay-surroundings) come on at once. Bunker power changes on the next visit.
-- The fans start with the lamps, first in the dispatch room. `SIGN_ON` later the building plays its ident, its code and the supervisor's reply, which ends with the station's demand and the quota left. The roof names the station once more, `STEP_OUT` after the player comes outdoors.
+- The fans start with the lamps, first in the dispatch room. `SIGN_ON` later the building plays its ident, its code and the supervisor's reply, which ends with the station's demand and the quota left. The roof names the station once more, `STEP_OUT` after the player comes outdoors. `DispatchNetwork.roof_horns` turns the roof off; the ten-minute demo does this, so the station does not talk over the giant's melody.
 - Everything the terminal says plays at the same time from a horn in every other room and from the roof. Horns also work in rooms whose lamps failed; their air stays off.
 - A station with power always has moving air. A dead one has none.
 - Commendations count from 4812. A repair and a delivery each get one.

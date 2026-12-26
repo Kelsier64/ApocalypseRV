@@ -29,6 +29,7 @@ var _requested := Vector2.INF
 var _next := 0.0
 var strikes := StrikeControl.new()
 var reminders := SupervisorReminders.new()
+var roof_horns := true ## Whether station roofs speak. A staged scene turns it off where another sound must carry.
 var _warned := false
 var _filed: Dictionary[String, bool] = {} ## Stations whose demand has already been announced.
 var _dead := false
@@ -382,6 +383,7 @@ func _show(id: String) -> void:
 
 ## The horns on a station's roof repeat what its terminal says.
 func call_out(id: String, clip: AudioStream, caption: String) -> void:
+	if not roof_horns: return
 	var building: Node3D = _buildings[id].get_ref() if _buildings.has(id) else null
 	if building != null: building.call("call_out", clip, caption)
 

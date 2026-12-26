@@ -198,6 +198,7 @@ func _ready() -> void:
 	player = $Player
 	rv = $NewRv/Chassis
 	network = $DispatchNetwork
+	network.roof_horns = false # They would talk over the giant's melody outside the lit station.
 	manager = $PoiInstances
 	manager.interior_factory = func() -> PoiInterior: return StagedInterior.new()
 	var clock: WorldClock = $WorldClock
@@ -1102,7 +1103,10 @@ func _walk() -> void:
 		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
 		print("DISPATCH_DEMO %s: it starts past the fog" % ("ok" if entrance.gap() >= PressureSpawns.effective_fog_end(self) else "FAIL"))
 		# The player turns toward the melody and keeps watching.
+		var roof: Node3D = network._buildings[station.id].get_ref()
+		var called := [false]
 		var watching := func() -> void:
+			if is_instance_valid(roof) and roof.call("calling_out"): called[0] = true
 			if is_instance_valid(giant) and not player.is_player_dead and not giant.grab.has_player():
 				var to := giant.global_position - player.global_position
 				player.rotation.y = atan2(-to.x, -to.z)
@@ -1110,6 +1114,7 @@ func _walk() -> void:
 		for at: float in [90.0, 75.0, 60.0]:
 			await _expect(func() -> bool: return entrance.gap() < at, "the giant walks to %.0f m" % at, 40.0)
 			await _shoot("07a_giant_walks_%.0f" % at)
+		print("DISPATCH_DEMO %s: the station's roof leaves the melody alone" % ("FAIL" if called[0] else "ok"))
 		var pace := [0.0] # A lambda keeps its own copy of a plain number.
 		await _expect(func() -> bool:
 			if entrance.stage == GiantEntrance.Stage.WALK: pace[0] = giant.velocity.length()
