@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="FoodDefinition" format=3]
+
+[ext_resource type="Script" path="res://core/food_definition.gd" id="definition"]
+
+[resource]
+script = ExtResource("definition")
+type_id = "tomatoes"
+display_name = "Tomatoes"
+weight = 0.4
+health = 20.0
+is_large = false
+requires_rv_connection = false
+scrap_yields = {}
+nutrition = 35.0
+eat_seconds = 2.0

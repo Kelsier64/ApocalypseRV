@@ -19,6 +19,7 @@
 | Fuel inlet | res://equipment/fuel_port.tscn | 大型 | 8.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Interior roof ladder | res://equipment/roof_ladder.tscn | 大型 | 18.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Item storage box | res://equipment/item_box.tscn | 大型 | 30.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
+| Plant Pot | res://equipment/plant_pot.tscn | 小型 | 5.0 | 60.0 | 是 | plant_pot（材料 4 × Rubber & Plastic、耗電 0.6、4.0 秒） | 2.0 × Rubber & Plastic | 是 | 是 |
 | Recycling Scrapper | res://equipment/scrapper.tscn | 大型 | 80.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Side door ladder | res://equipment/side_door_ladder.tscn | 大型 | 12.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Survey Antenna | res://equipment/survey_antenna.tscn | 大型 | 6.0 | 100.0 | 是 | — | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
@@ -36,6 +37,7 @@
 | Energy Bar | res://props/food/energy_bar.tscn | 小型 | 0.08 | 40.0 | 否 | — | — | 是 | 是 |
 | Instant Coffee | res://props/food/instant_coffee.tscn | 小型 | 0.1 | 30.0 | 否 | — | — | 是 | 是 |
 | Military Ration | res://props/food/military_ration.tscn | 小型 | 0.6 | 40.0 | 否 | — | — | 是 | 是 |
+| Tomatoes | res://props/food/tomatoes.tscn | 小型 | 0.4 | 20.0 | 否 | — | — | 是 | 是 |
 
 ## 回收物
 
@@ -99,5 +101,6 @@
 | Standard Engine | res://props/engine_standard.tscn | 大型 | 180.0 | 450.0 | 否 | engine_standard（材料 10 × Electronic Scrap, 30 × Metal Parts、耗電 8.0、20.0 秒） | 2.0–4.0 × Electronic Scrap, 8.0–12.0 × Metal Parts | 是 | 是 |
 | Survey Tablet | res://props/survey_tablet.tscn | 小型 | 0.6 | 100.0 | 否 | — | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Tire Patch Kit | res://props/repair/tire_patch_kit.tscn | 小型 | 1.0 | 30.0 | 否 | tire_patch_kit（材料 1 × Chemicals, 1 × Metal Parts, 3 × Rubber & Plastic、耗電 0.5、3.0 秒） | 1.0–2.0 × Rubber & Plastic | 是 | 是 |
+| Tomato Seeds | res://props/tomato_seeds.tscn | 小型 | 0.05 | 20.0 | 否 | — | — | 是 | 是 |
 | Upgraded Engine | res://props/engine_upgraded.tscn | 大型 | 210.0 | 600.0 | 否 | engine_upgraded（材料 20 × Electronic Scrap, 50 × Metal Parts、耗電 12.0、30.0 秒） | 2.0–4.0 × Electronic Scrap, 8.0–12.0 × Metal Parts | 是 | 是 |
 | Wheel | res://props/wheel.tscn | 小型 | 15.0 | 100.0 | 否 | wheel（材料 8 × Metal Parts, 2 × Rubber & Plastic、耗電 1.2、5.0 秒） | 2.0–3.0 × Metal Parts, 1.0–2.0 × Rubber & Plastic | 是 | 是 |
