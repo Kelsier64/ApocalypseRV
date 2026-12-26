@@ -2,7 +2,7 @@ extends Resource
 class_name LighthouseGiantSettings
 ## Tuning of the lighthouse giant. World generation keeps its own numbers in LighthouseGiantSpawns.
 @export_group("Beam")
-## How far the lamp reaches and the giant sees.
+## How far the lamp reaches and can confirm a target.
 @export var beam_range := 160.0
 ## Half the opening angle of the light itself. A target outside it is not lit.
 @export var beam_half_angle_degrees := 4.0
@@ -13,6 +13,14 @@ class_name LighthouseGiantSettings
 @export var sweep_pitches_degrees: Array[float] = [5.5, 13.0, 26.0]
 ## The sweep slows to this share while an unlit target lies in the beam.
 @export_range(0.0, 1.0) var dark_sweep_share := 0.2
+@export_group("Investigation")
+## Light and sound can draw the lamp before the beam finds anyone.
+@export var headlight_range := 350.0
+@export var cabin_light_range := 200.0
+@export var carried_light_range := 180.0
+@export var engine_range := 120.0
+@export var sprint_range := 40.0
+@export var investigate_degrees := 30.0
 @export_group("Lock-on")
 ## Seconds in the beam before it locks on, with a light on and with every light off.
 @export var lock_lit_seconds := 1.0

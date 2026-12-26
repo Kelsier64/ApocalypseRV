@@ -5,7 +5,7 @@ class_name LighthouseGiant
 ## Unlike the Slender Speaker it is seen first and heard late. It cannot be killed.
 ## It borrows the Speaker's route, relay coverage, footprint and leg reach modules.
 
-enum Phase { PATROL, INSPECT, CHASE, SEARCH, STOMP, STAGGER, WATCH, LEAVE }
+enum Phase { PATROL, INVESTIGATE, INSPECT, CHASE, SEARCH, STOMP, STAGGER, WATCH, LEAVE }
 const Route := preload("res://enemies/slender_speaker/slender_speaker_route.gd")
 const Coverage := preload("res://enemies/slender_speaker/slender_speaker_coverage.gd")
 const LegReach := preload("res://enemies/slender_speaker/slender_speaker_arm_ik.gd")
@@ -47,6 +47,7 @@ var aim_pitch := 0.0
 var lamp_power := 1.0
 var giant_navigation_map: RID
 var _seen := {}
+var _clue := Vector3.INF
 var _sense_wait := 0.0
 var _lost := 0.0
 var _arrived := false
@@ -126,11 +127,14 @@ func die() -> void: pass
 
 # ---------------------------------------------------------------------- senses
 
-## Every rule about seeing a target goes through here: range, a clear line and
-## tall grass that hides someone crouching in it.
+## The beam confirms targets only within reach. A light can be visible
+## farther away, with the same occlusion and tall grass rules.
 func can_see(target: Node3D, point: Vector3) -> bool:
+	return beam.global_position.distance_to(point) <= settings.beam_range and _clear_sight(target, point)
+
+func _clear_sight(target: Node3D, point: Vector3) -> bool:
 	var origin := beam.global_position
-	if origin.distance_to(point) > settings.beam_range or TallGrass.conceals(target): return false
+	if TallGrass.conceals(target): return false
 	var query := PhysicsRayQueryParameters3D.create(origin, point, collision_mask, [get_rid()])
 	query.hit_from_inside = true
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -155,17 +159,26 @@ static func vehicle_around(player: Node3D) -> Node3D:
 ## Whether a target gives itself away: headlights or cabin lights, or any light a
 ## player carries. Brake lights do not count, since no switch turns them off.
 func shows_light(target: Node3D) -> bool:
+	return _light_range(target) > 0.0
+
+func _light_range(target: Node3D) -> float:
 	var carriers: Array[Node] = [target]
 	if RVConnection.is_rv(target):
-		if target.lamps_powered and target.headlights_requested: return true
-		if target.interior_powered.values().any(func(on: bool) -> bool: return on): return true
+		if target.lamps_powered and target.headlights_requested: return settings.headlight_range
+		if target.interior_powered.values().any(func(on: bool) -> bool: return on): return settings.cabin_light_range
 		carriers.clear()
 		for player in get_tree().get_nodes_in_group(Groups.PLAYER):
 			if vehicle_around(player) == target: carriers.append(player)
 	for light: Light3D in get_tree().get_nodes_in_group(Groups.LOCAL_LIGHTS):
 		if light.has_meta(&"first_person_light_copy") or light.light_energy <= 0.0 or not light.is_visible_in_tree(): continue
-		if carriers.any(func(carrier: Node) -> bool: return carrier.is_ancestor_of(light)): return true
-	return false
+		if carriers.any(func(carrier: Node) -> bool: return carrier.is_ancestor_of(light)): return settings.carried_light_range
+	return 0.0
+
+## A sound gives a position even behind a wall, never a confirmed sighting.
+func _noise_range(target: Node3D) -> float:
+	if RVConnection.is_rv(target):
+		return settings.engine_range if target.energy.engine_running else 0.0
+	return settings.sprint_range if target.get("sprinting") else 0.0
 
 func _target_points(target: Node3D) -> Array[Vector3]:
 	if not RVConnection.is_rv(target):
@@ -178,7 +191,10 @@ func _target_points(target: Node3D) -> Array[Vector3]:
 
 ## The best sighting now: {} or target, point, lit and beam (inside the light).
 func _look() -> Dictionary:
+	_clue = Vector3.INF
 	if lamp_power < 0.5: return {}
+	var listening := phase in [Phase.PATROL, Phase.INVESTIGATE]
+	var nearest_clue := INF
 	var hunting := phase in [Phase.CHASE, Phase.STOMP, Phase.WATCH, Phase.STAGGER]
 	var best := {}
 	var nearest := INF
@@ -187,19 +203,32 @@ func _look() -> Dictionary:
 		var vehicle := vehicle_around(player)
 		var target: Node3D = vehicle if vehicle != null else player
 		if hunting and is_instance_valid(subject) and target != subject and nearest < INF: continue
-		var lit := shows_light(target)
+		var light_range := _light_range(target)
+		var lit := light_range > 0.0
+		var noise_range := _noise_range(target) if listening else 0.0
 		for point in _target_points(target):
+			var distance := beam.global_position.distance_to(point)
+			var heard := distance <= noise_range
+			if listening and distance < nearest_clue and (heard or (distance <= light_range and _clear_sight(target, point))):
+				_clue = point
+				nearest_clue = distance
+			if distance > settings.beam_range: continue
 			var angle := beam_angle(point)
 			var in_beam := angle <= settings.beam_half_angle_degrees
 			if not in_beam and not (lit and (hunting or phase == Phase.INSPECT) and angle <= settings.notice_lit_degrees): continue
-			var distance := beam.global_position.distance_to(point) + (0.0 if in_beam else 1000.0)
-			if distance >= nearest or not can_see(target, point): continue
+			if not in_beam: distance += 1000.0
+			if distance >= nearest or not _clear_sight(target, point): continue
 			nearest = distance
 			best = {"target": target, "point": point, "lit": lit, "beam": in_beam}
 	return best
 
 func _sense() -> void:
 	_seen = _look()
+	if _seen.is_empty() and _clue != Vector3.INF:
+		if phase == Phase.PATROL: _set_phase(Phase.INVESTIGATE)
+		last_seen = _clue
+		_lost = 0.0
+		return
 	if _seen.is_empty(): return
 	if phase in [Phase.PATROL, Phase.SEARCH, Phase.INSPECT, Phase.LEAVE] and not _seen.beam: return
 	subject = _seen.target
@@ -224,6 +253,7 @@ func _physics_process(delta: float) -> void:
 	var motion := Vector3.ZERO
 	match phase:
 		Phase.PATROL: motion = _patrol(delta)
+		Phase.INVESTIGATE: motion = _investigate(delta)
 		Phase.INSPECT: _inspect(delta)
 		Phase.CHASE: motion = _chase(delta)
 		Phase.SEARCH: motion = _search(delta)
@@ -249,10 +279,10 @@ func _set_phase(next: Phase) -> void:
 
 ## The beam holds a target it can lock on to, and loses it again outside.
 func _update_lock(delta: float) -> void:
-	if phase not in [Phase.PATROL, Phase.INSPECT, Phase.SEARCH]: return
+	if phase not in [Phase.PATROL, Phase.INVESTIGATE, Phase.INSPECT, Phase.SEARCH]: return
 	if not _seen.is_empty() and _seen.beam:
 		lock += delta / (settings.lock_lit_seconds if _seen.lit else settings.lock_dark_seconds)
-		if phase == Phase.PATROL:
+		if phase == Phase.PATROL or (phase == Phase.INVESTIGATE and _seen.lit):
 			_held = last_seen
 			_set_phase(Phase.INSPECT)
 		elif phase == Phase.SEARCH and lock < SEARCH_LOCK: lock = SEARCH_LOCK
@@ -291,6 +321,25 @@ func _patrol_point() -> Vector3:
 	var angle := float(_patrol_index) * 2.399963
 	return home + Vector3(cos(angle), 0, sin(angle)) * settings.patrol_radius
 
+## Turn first. A distant light draws it closer at walking pace. When the
+## source goes quiet or dark, only the last reported location remains.
+func _investigate(delta: float) -> Vector3:
+	if _clue == Vector3.INF and _seen.is_empty():
+		_lost += delta
+		if _lost >= settings.search_seconds:
+			subject = null
+			_set_phase(Phase.PATROL)
+			return Vector3.ZERO
+	var aim := last_seen
+	if _lost > 0.0:
+		var arc := settings.beam_half_angle_degrees * 2.0 * sin(TAU * _lost / settings.search_seconds)
+		aim = global_position + (last_seen - global_position).rotated(Vector3.UP, deg_to_rad(arc))
+	_turn_lamp(aim, settings.investigate_degrees, delta)
+	if beam_angle(aim) > settings.beam_half_angle_degrees or beam.global_position.distance_to(last_seen) <= settings.beam_range:
+		_turn_body(aim_yaw, delta)
+		return Vector3.ZERO
+	return _walk_to(last_seen, settings.patrol_speed, delta)
+
 ## A light holds the beam; a dark shape only slows the sweep across it.
 func _inspect(delta: float) -> void:
 	if not _seen.is_empty() and _seen.lit: _point_lamp(last_seen, settings.follow_lit_degrees, delta)
@@ -310,7 +359,12 @@ func _chase(delta: float) -> Vector3:
 			return Vector3.ZERO
 	else:
 		_lost = 0.0
-		if _begin_stomp(): return Vector3.ZERO
+		var goal := _stomp_goal()
+		if _flat_gap(goal) <= settings.stomp_reach:
+			_face_and_stomp(goal, delta)
+			return Vector3.ZERO
+		if RVConnection.is_rv(subject) and _flat_gap(subject.global_position) < 10.0:
+			return _approach_roof(goal, delta)
 	if _flat_gap(last_seen) < 1.0: return Vector3.ZERO
 	return _walk_to(last_seen, _hunting_speed(), delta)
 
@@ -404,8 +458,11 @@ func _sweep_lamp(pace: float, delta: float) -> void:
 func _point_lamp(point: Vector3, degrees: float, delta: float) -> void:
 	var reach := beam.global_position.distance_to(point)
 	_held = _held.move_toward(point, deg_to_rad(degrees) * reach * delta)
-	var offset := _held - beam.global_position
-	var step := deg_to_rad(settings.lamp_turn_degrees) * delta
+	_turn_lamp(_held, settings.lamp_turn_degrees, delta)
+
+func _turn_lamp(point: Vector3, degrees: float, delta: float) -> void:
+	var offset := point - beam.global_position
+	var step := deg_to_rad(degrees) * delta
 	aim_yaw = rotate_toward(aim_yaw, atan2(-offset.x, -offset.z), step)
 	aim_pitch = move_toward(aim_pitch, atan2(offset.y, offset.slide(Vector3.UP).length()), step)
 	_sweep = clampf(angle_difference(rotation.y, aim_yaw), -deg_to_rad(settings.sweep_degrees), deg_to_rad(settings.sweep_degrees))
@@ -552,17 +609,32 @@ func _stomp_goal() -> Vector3:
 			best = middle + toward
 	return best
 
-func _begin_stomp() -> bool:
-	var goal := _stomp_goal()
+## Once the near roof breaks the next panel may be unreachable from this
+## end. Walk round the corner to its side rather than pushing into the RV.
+func _approach_roof(goal: Vector3, delta: float) -> Vector3:
+	var right := subject.global_basis.x.slide(Vector3.UP).normalized()
+	if right.length_squared() < 0.5: return _walk_to(last_seen, _hunting_speed(), delta)
+	var frame := Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.UP)), subject.global_position)
+	var shape := VehicleShape.new()
+	shape._refresh_shapes(subject)
+	var box := shape._footprint(frame, true)
+	var actor := (frame.affine_inverse() * global_position).slide(Vector3.UP)
+	var local := (frame.affine_inverse() * goal).slide(Vector3.UP)
+	var edge := box.grow(VEHICLE_MARGIN)
+	if (actor.z < box.position.z and local.z - edge.position.z <= settings.stomp_reach) or (actor.z > box.end.z and edge.end.z - local.z <= settings.stomp_reach):
+		return _walk_to(goal, _hunting_speed(), delta)
+	local.x = edge.end.x if actor.x >= 0.0 else edge.position.x
+	var waypoint := shape._route_point(actor, local, box)
+	return _walk_to(frame * waypoint, minf(_hunting_speed(), settings.patrol_speed + subject.linear_velocity.length()), delta)
+
+func _face_and_stomp(goal: Vector3, delta: float) -> void:
 	var offset := (goal - global_position).slide(Vector3.UP)
-	if offset.length() > settings.stomp_reach: return false
 	if (-global_basis.z).angle_to(offset.normalized()) > deg_to_rad(40.0):
-		_turn_body(atan2(-offset.x, -offset.z), get_physics_process_delta_time())
-		return false
+		_turn_body(atan2(-offset.x, -offset.z), delta)
+		return
 	_landing = goal
 	_landing_locked = false
 	_set_phase(Phase.STOMP)
-	return true
 
 func _stomp_motion(delta: float) -> Vector3:
 	_point_lamp(_landing if _landing_locked else last_seen, settings.follow_lit_degrees, delta)

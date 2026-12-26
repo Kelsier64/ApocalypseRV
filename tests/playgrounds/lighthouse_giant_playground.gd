@@ -239,8 +239,7 @@ func _capture() -> void:
 	rv.get_node("DriverSeat").interact_hold(player)
 	scenario = "Stomp on the RV"
 	rv.headlights_requested = false
-	spawn(9.0)
-	force_lock()
+	spawn(DISTANCES[scenario])
 	for tick in 1200:
 		if giant.phase == LighthouseGiant.Phase.STOMP: break
 		if tick % 60 == 0: print("STATE ", giant.debug_text().replace("\n", " | "), " gap=", giant._flat_gap(rv.global_position))

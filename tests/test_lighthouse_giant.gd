@@ -52,6 +52,7 @@ func run() -> void:
 	player.add_child(torch)
 	check_spawn_rules()
 	await check_lock()
+	await check_investigation()
 	await check_shake_off()
 	await check_foot_stomp()
 	await check_walk()
@@ -140,7 +141,7 @@ func check_lock() -> void:
 		check(giant.subject == player, "It hunts the player it saw")
 	await fresh()
 	var locked := await until(func() -> bool: return giant.lock > 0.0, 2.0, func() -> void: aim(chest(), rules.beam_half_angle_degrees + 6.0))
-	check(locked == INF, "Even a lit player beside the beam is not noticed on patrol")
+	check(locked == INF and giant.phase == LighthouseGiant.Phase.INVESTIGATE, "A light draws attention but never builds lock outside the beam")
 	torch.visible = true
 	await fresh()
 	await until(func() -> bool: return giant.lock > 0.4, 3.0, func() -> void: aim(chest()))
@@ -148,6 +149,39 @@ func check_lock() -> void:
 	var drained := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.PATROL, 5.0)
 	check(drained < INF, "Leaving the beam in time calls off the lock")
 	torch.visible = false
+
+func check_investigation() -> void:
+	player.position = Vector3(rules.carried_light_range + 5.0, 0.05, 0)
+	torch.visible = true
+	await fresh()
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.PATROL, "A distant flashlight is too faint")
+	player.position.x = (rules.carried_light_range + rules.beam_range) * 0.5
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE and giant.subject == null, "An off-axis flashlight beyond beam reach draws the lamp")
+	var approached := await until(func() -> bool: return giant.position.x > 1.0, 180.0 / rules.investigate_degrees + 2.0)
+	check(approached < INF and giant.lock == 0.0, "It turns and approaches without locking from afar")
+	var remembered := giant.last_seen
+	torch.visible = false
+	player.position.x *= -1.0
+	for tick in ticks(0.5): await physics_frame
+	check(giant.last_seen == remembered, "Switching off the light leaves only the old position")
+	var resumed := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.PATROL, rules.search_seconds + 1.0)
+	check(resumed < INF, "A cold trail ends in patrol")
+	player.position = Vector3(rules.sprint_range * 0.7, 0.05, 0)
+	var wall := block(Vector3(1, 24, 10), player.position * 0.5 + Vector3.UP * 12.0)
+	torch.visible = true
+	await fresh()
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.PATROL, "A wall hides a nearby light")
+	torch.visible = false
+	player.sprinting = true
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE, "Running behind cover can still be heard")
+	for tick in ticks(90.0 / rules.investigate_degrees + rules.lock_dark_seconds): await physics_frame
+	check(giant.lock == 0.0 and giant.subject == null, "Sound never confirms a target through a wall")
+	player.sprinting = false
+	wall.free()
 
 func check_shake_off() -> void:
 	# Out of sight behind a wall.
@@ -284,15 +318,32 @@ func check_vehicle() -> void:
 	aim(rv.global_position + Vector3.UP * 1.5)
 	giant._sense()
 	check(giant._seen.get("target") == rv and not giant._seen.lit, "A dark, driven RV in the beam is seen")
-	# Stomp from beside the RV.
-	await fresh(rv.global_position.slide(Vector3.UP) + Vector3(8, 0, 0))
+	var center := rv.global_position.slide(Vector3.UP)
+	await fresh(center + Vector3.RIGHT * rules.engine_range * 0.75)
+	check(rv.set_engine_running(true), "Engine starts for the sound check")
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE and not giant.shows_light(rv), "A dark running RV draws the lamp")
+	rv.set_engine_running(false)
+	rv.interior_requested.cabin = true
+	for tick in 10: await physics_frame
+	await fresh(center + Vector3.RIGHT * (rules.headlight_range + rules.cabin_light_range) * 0.5)
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.PATROL, "Cabin light alone cannot reach that far")
+	rv.headlights_requested = true
+	for tick in 10: await physics_frame
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE and giant.lock == 0.0, "Headlights attract it well beyond beam range")
+	rv.headlights_requested = false
+	# Start beside an occupied RV as in the playground. No scripted aim or lock.
+	var distance: float = preload("res://tests/playgrounds/lighthouse_giant_playground.gd").DISTANCES["Stomp on the RV"]
+	await fresh(center + Vector3.RIGHT * distance)
 	var slots := rv.get_node("StructureSlots") as RVStructureSlots
 	var roofs: Array[RVStructurePanel] = []
 	for slot in RVStructureSlots.layout():
 		if slot.kind == "roof" and slots.occupant(slot.id) != null: roofs.append(slots.occupant(slot.id))
 	var before := roofs.map(func(panel: RVStructurePanel) -> float: return panel.current_health)
-	giant.lock_on(rv)
-	aim(rv.global_position + Vector3.UP * 1.5)
+	var chasing := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE, 180.0 / rules.investigate_degrees + rules.lock_lit_seconds + 1.0)
+	check(chasing < INF and giant.subject == rv, "The cabin light brings the beam down and starts a chase")
 	var struck := await until(func() -> bool: return giant._struck, 12.0)
 	check(struck < INF, "It walks up to a parked RV and stomps")
 	var broken := 0
@@ -304,6 +355,9 @@ func check_vehicle() -> void:
 	check(hurt == 1 and (broken == 1) == (rules.stomp_panel_damage >= before.max()), "One stomp takes one roof panel: %d hurt, %d broken" % [hurt, broken])
 	check(not player.is_player_dead, "The roof saves the driver from the first stomp")
 	check(rv.global_position.y > 0.5 and rv.global_basis.y.y > 0.95, "The RV stays on its wheels")
+	if broken == 1:
+		var next := await until(func() -> bool: return roofs.filter(func(panel) -> bool: return is_instance_valid(panel) and not panel.is_destroyed).size() < roofs.size() - 1, rules.stomp_recovery + rules.stomp_windup + 12.0)
+		check(next < INF, "It moves along the RV to stomp another panel beyond its original reach")
 	giant.free()
 	rv.get_node("DriverSeat").interact_hold(player)
 	for tick in ticks(1.0): await physics_frame
