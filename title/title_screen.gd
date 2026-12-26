@@ -2,8 +2,8 @@ class_name TitleScreen
 extends Node
 ## The main menu, and after a lost run the failure screen: a terminal that prints the next unit.
 ## No world exists behind it. Starting a unit loads one while the terminal keeps working on top.
-## This node owns the sequence, the menu, the input and the start. The shell's answers, the rare
-## events and the drawing are in their own scripts.
+## This node owns the sequence, the menu, the input and the start. The text of its jobs, the shell's
+## answers, the rare events and the drawing are in their own scripts.
 
 signal ticked ## Once per frame, after the clock moved. Every sequence waits on it.
 signal started(world: Node) ## The unit is awake in its world and this screen is gone.
@@ -12,6 +12,11 @@ enum Mode { MENU, LOST }
 const WORLD := "res://world/main_world.tscn"
 const PROMPT := 1.5 ## Seconds a question waits for an answer.
 const TYPING := .028
+const CHECKS := 54 ## Lines the main menu starts with.
+const CHECK_PACE := Vector3(.2, .92, .06) ## Seconds to the second line, how much each later gap shrinks, and the shortest gap.
+const ERROR_PACE := Vector3(.33, .82, .034)
+const CLOSE_PACE := Vector3(.26, .97, .2)
+const HUSH := 1.5 ## Silence before the terminal finds nobody.
 const TITLE_HOLD := 1.0 ## Least time the title shows when the player starts before it appeared.
 const TITLE_WORDS: Array[String] = ["FATAL", "COPY", "ERROR"]
 const TITLE_LETTERS := {"F": [31, 1, 1, 15, 1, 1, 1], "A": [14, 17, 17, 31, 17, 17, 17], "T": [31, 4, 4, 4, 4, 4, 4],
@@ -47,12 +52,15 @@ var black := false
 var starting := false
 var events: TitleEvents
 var commands: TitleShell
+var jobs := TitleJobs.new()
+var recorded := 0 ## Rows of the lost unit's record shown so far.
 var view: TitleView
 var settings: Node
 var _run: TitleBeat
 var title_line := -1 ## Where the finished title starts in the feed.
 var _asking := false
 var _answer := ""
+var _skip := false ## Ends the run of lines being written.
 var _layer := CanvasLayer.new()
 var _hum := AudioStreamPlayer.new()
 var _tick := AudioStreamPlayer.new()
@@ -83,6 +91,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	clock += delta
 	ticked.emit()
+	if _hum.playing: jobs.run(delta, 4 if mode == Mode.LOST else 8)
 	events.idle(delta)
 	view.queue_redraw()
 
@@ -138,11 +147,11 @@ func warn(text: String) -> Array:
 
 
 func ok(text: String) -> Array:
-	return put(["[", ["  OK  ", &"ok"], "] " + text])
+	return put(TitleLog.tagged("  OK  ", &"ok", text))
 
 
 func failed(text: String) -> Array:
-	return put(["[", ["FAILED", &"bad"], "] " + text])
+	return put(TitleLog.tagged("FAILED", &"bad", text))
 
 
 ## A prompt line. Its last segment is what gets typed.
@@ -191,6 +200,7 @@ func _begin() -> TitleBeat:
 	if _run != null: _run.alive = false
 	_run = TitleBeat.new(self)
 	_asking = false
+	cursor = true
 	_head.stop()
 	return _run
 
@@ -210,12 +220,17 @@ func play(next := mode) -> void:
 	shell = false
 	typed = ""
 	title_line = -1
-	job = "wait" if mode == Mode.LOST else "copy"
+	recorded = 0
+	jobs.clear()
 	var beat := _begin()
 	_machine(true)
 	if not await beat.wait(.25): return
-	if not (await _fail_reprint(beat) if mode == Mode.LOST else await _copy(beat)): return
-	if not await beat.wait(.5) or not await _title(beat): return
+	if not (await _lose_unit(beat) if mode == Mode.LOST else await _check(beat)): return
+	if not await _find_nobody(beat) or not await _title(beat): return
+	job = "copy"
+	if mode == Mode.MENU: say("original: not found, using unit%d" % (unit - 1))
+	else: say("approval: " + ("refused, using last approval" if RunEnding.denied else "granted"))
+	if not await beat.wait(.6) or not await type(beat, "cp --force unit%d unit%d" % [unit - 1, unit]) or not await print_body(beat): return
 	job = "approved" if mode == Mode.LOST else "ready"
 	if not await beat.wait(.7): return
 	beat.hurry = false
@@ -228,59 +243,89 @@ func hurry() -> void:
 	events.put_right()
 
 
-func _copy(beat: TitleBeat) -> bool:
-	ok("Started dispatch.")
-	if not await beat.wait(.35): return false
-	for check: Array in [["Failed to receive orders from command.", "Using last order."], ["Failed to reach delivery address.", "Using last address."],
-			["Failed to find original body.", "Using unit %d." % (unit - 1)]]:
-		failed(check[0])
-		if not await beat.wait(.65): return false
-		ok(check[1])
-		if not await beat.wait(.45): return false
-	put([])
-	if not await type(beat, "cp --force unit%d unit%d" % [unit - 1, unit]): return false
-	if not await print_body(beat): return false
-	say(_epitaph())
-	return await beat.wait(.3) and await confirm(beat)
-
-
-func _fail_reprint(beat: TitleBeat) -> bool:
-	say("unit%d: connection lost" % (unit - 1))
-	if not await beat.wait(.9): return false
-	say(_epitaph())
-	if not await beat.wait(.9): return false
-	if RunEnding.denied:
-		failed("Failed to get reprint approval.")
-		if not await beat.wait(.65): return false
-		ok("Using last approval.")
-	else: ok("Approved reprint.")
-	if not await beat.wait(.6): return false
-	put([])
-	if not await type(beat, "cp --force unit%d unit%d" % [unit - 1, unit]): return false
-	for i in 3:
-		warn("cp: fabricator: No such device")
-		if not await beat.wait(.5): return false
-		say("Retrying (%d/3)..." % (i + 1))
-		if not await beat.wait(.7): return false
-	warn("cp: nothing to print with")
-	if not await beat.wait(.15) or not await confirm(beat): return false
-	_head.play()
-	for k in total:
-		printed = k + 1
-		head_column = UnitPrint.COLUMNS - 1 if k % 2 else 0
-		if not await beat.wait(.026): return false
-	_head.stop()
+## Writes lines closer and closer together. A key or a click ends it early.
+func _flood(beat: TitleBeat, lines: Array[Array], pace: Vector3, after := Callable()) -> bool:
+	_skip = false
+	var gap := pace.x
+	for line in lines:
+		put(line)
+		if after.is_valid(): after.call()
+		if not await beat.wait(gap): return false
+		if _skip: break
+		gap = maxf(pace.z, gap * pace.y)
 	return true
 
 
-func _epitaph() -> String:
+func _check(beat: TitleBeat) -> bool:
+	job = "check"
+	return await _flood(beat, TitleLog.checks(CHECKS), CHECK_PACE)
+
+
+## The last death starts like every other one. Then the reprint gets as far as it can, and the unit's file is closed.
+func _lose_unit(beat: TitleBeat) -> bool:
+	var gone := unit - 1
+	job = "lost"
+	if not await _flood(beat, TitleLog.body_errors(gone), ERROR_PACE): return false
+	put([["unit%d: lost" % gone, &"bad"]])
+	if not await beat.wait(.9): return false
+	clear()
+	if not await beat.wait(.35): return false
+	job = "close"
+	var blocked := _blocked()
+	say("unit%d: killed, restart %d" % [gone, RunEnding.record.get("bodies", 1)])
+	if not await beat.wait(.45): return false
+	say("Starting reprint of unit%d..." % gone)
+	if not await beat.wait(.8): return false
+	ok("Found template.")
+	if not await beat.wait(.4): return false
+	if blocked[2]: ok("Found fabricator.")
+	if not await beat.wait(1.0 if blocked[2] else .6): return false
+	failed(blocked[1])
+	if not await beat.wait(.6): return false
+	failed("Failed to reprint unit%d." % gone)
+	if not await beat.wait(1.0): return false
+	put([])
+	var destroyed: bool = RunEnding.record.get("blocked") == &"vehicle"
+	if not await _flood(beat, TitleLog.write_offs(gone, destroyed), CLOSE_PACE, func() -> void: recorded += 1): return false
+	recorded = record_rows().size()
+	return true
+
+
+func _blocked() -> Array:
+	return TitleLog.BLOCKED[RunEnding.record.get("blocked", &"fabricator")]
+
+
+## The lost unit as the menu pane keeps it.
+func record_rows() -> PackedStringArray:
 	var ending := UnitHistory.ending(unit - 1)
-	return "unit%d: killed by %s, day %d" % [unit - 1, ending.cause, ending.day]
+	var rows: PackedStringArray = []
+	for row: Array in [["unit%d" % (unit - 1), "lost"], ["days", ending.day], ["bodies", RunEnding.record.get("bodies", 1)], ["deliveries", RunEnding.record.get("deliveries", 0)],
+			["stations repaired", RunEnding.record.get("repaired", 0)], ["cause", ending.cause], ["reprint", _blocked()[0]]]:
+		rows.append(row[0] + str(row[1]).lpad(24 - row[0].length()))
+	return rows
+
+
+## Everything stops. Nobody is left to report to, and then the log is empty.
+func _find_nobody(beat: TitleBeat, brief := false) -> bool:
+	_machine(false)
+	job = "wait"
+	if not brief and not await beat.wait(HUSH): return false
+	put([])
+	failed("Failed to reach command.")
+	if not brief and not await beat.wait(1.0): return false
+	say(TitleLog.last_contact())
+	if not await beat.wait(.9 if brief else 2.2): return false
+	clear()
+	cursor = false
+	if not await beat.wait(.2 if brief else .6): return false
+	cursor = true
+	return true
 
 
 ## Prints a new body from the soles up. One that comes out wrong is put right before the job goes on.
 func print_body(beat: TitleBeat) -> bool:
-	body = UnitPrint.new(UnitPrint.roll() if misprint == &"roll" else misprint)
+	var wrong := UnitPrint.roll() if misprint == &"roll" else misprint
+	body = UnitPrint.new(wrong if mode == Mode.MENU else &"") # A lost unit is replaced by one just like it.
 	events.stand()
 	paper.clear()
 	printed = 0
@@ -314,9 +359,8 @@ func print_body(beat: TitleBeat) -> bool:
 	return await beat.wait(.7)
 
 
-## Everything goes silent for the title, until the job continues.
+## Stands in the silence, until the job continues.
 func _title(beat: TitleBeat, brief := false) -> bool:
-	_machine(false)
 	put([])
 	title_line = -1
 	var first := feed.size()
@@ -332,10 +376,10 @@ func _title(beat: TitleBeat, brief := false) -> bool:
 	title_line = first
 	put([])
 	if brief: return true
-	if not await confirm(beat): return false
-	say("continuing")
+	if not await beat.wait(.7) or not await confirm(beat): return false
 	_machine(true)
-	return true
+	say("continuing")
+	return await beat.wait(.45)
 
 
 func title_shown() -> bool:
@@ -394,7 +438,8 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		_point(event.position)
 		events.disturb()
-		if event.button_index == MOUSE_BUTTON_LEFT and view.item_at(pointer) >= 0: pick(view.item_at(pointer))
+		if view.item_at(pointer) < 0: _skip = true
+		elif event.button_index == MOUSE_BUTTON_LEFT: pick(view.item_at(pointer))
 	elif event is InputEventKey and event.pressed:
 		if not event.alt_pressed and not event.meta_pressed and _key(event): get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadButton and event.pressed: _pad(event)
@@ -409,6 +454,7 @@ func _key(event: InputEventKey) -> bool:
 	var pressed := String.chr(event.unicode).to_lower() if event.unicode > 0 else ""
 	var answers := _asking and pressed in ["y", "n"]
 	if not answers: events.disturb() # An answer is part of the job.
+	if event.keycode not in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER]: _skip = true
 	if event.ctrl_pressed:
 		if not shell or event.keycode not in [KEY_C, KEY_L]: return false
 		if event.keycode == KEY_C: feed[-1].append(["^C", &"fg"])
@@ -445,6 +491,7 @@ func _pad(event: InputEventJoypadButton) -> void:
 		JOY_BUTTON_A: pick(selected)
 		JOY_BUTTON_B:
 			if choosing: _leave_list()
+			else: _skip = true
 
 
 func _step(by: int) -> void:
@@ -478,12 +525,12 @@ func start() -> void:
 	shell = false
 	choosing = false
 	selected = 0
+	recorded = record_rows().size()
 	var scene := RunEnding.world_scene if not RunEnding.world_scene.is_empty() else WORLD
 	ResourceLoader.load_threaded_request(scene)
 	var beat := _begin()
 	if not title_shown():
-		job = "copy"
-		if not await _title(beat, true) or not await beat.wait(TITLE_HOLD): return
+		if not await _find_nobody(beat, true) or not await _title(beat, true) or not await beat.wait(TITLE_HOLD): return
 	_machine(true)
 	job = "send"
 	if not await type(beat, "dispatch unit%d" % unit): return

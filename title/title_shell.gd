@@ -21,7 +21,6 @@ func run(command: String) -> void:
 func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool:
 	var unit := _screen.unit
 	var current := "unit%d" % unit
-	var here := _screen.mode == TitleScreen.Mode.MENU
 	var target := ""
 	for word in words:
 		if not word.begins_with("-"): target = word.trim_prefix("./")
@@ -32,24 +31,20 @@ func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool
 			_screen.say("ls  cat  rm  cp  ps  kill  who  whoami  mail  ping")
 			_screen.say("clear  dispatch  exit")
 		"ls":
-			var files: Array = ["log  orders  ", ["original", &"bad"], "  ", ["unit%d" % (unit - 1), &"dim"]]
-			if here: files.append_array(["  ", [current, &"user"]])
-			_screen.put(files)
-		"cat": _read(target, current, here, earlier)
+			_screen.put(["log  orders  ", ["original", &"bad"], "  ", ["unit%d" % (unit - 1), &"dim"], "  ", [current, &"user"]])
+		"cat": _read(target, current, earlier)
 		"rm":
-			if target == current and here:
+			if target == current:
 				if not await _erase(beat): return false
 			elif earlier: _screen.say("rm: %s: already lost" % target)
 			elif target in HELD: _screen.say("rm: cannot remove '%s': Operation not permitted" % target)
 			elif target.is_empty(): _screen.say("rm: nothing to remove")
 			else: _screen.say("rm: cannot remove '%s': No such file or directory" % target)
-		"cp":
-			if here: _screen.say("cp: %s already exists" % current)
-			else: _screen.warn("cp: fabricator: No such device")
+		"cp": _screen.say("cp: %s already exists" % current)
 		"ps":
 			_screen.say("  1  dispatch  running")
 			_screen.say(" %d  unit%d    <defunct>" % [unit - 1, unit - 1])
-			_screen.say(" %d  %s    %s" % [unit, current, "waiting" if here else "missing"])
+			_screen.say(" %d  %s    waiting" % [unit, current])
 		"kill":
 			var id := target.to_int() if target.is_valid_int() else 0
 			if target == current or id == unit: _screen.say("kill: %s: not alive yet" % current)
@@ -71,7 +66,7 @@ func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool
 			_screen.say("Report: no reply.")
 		"clear": _screen.clear()
 		"dispatch", "./dispatch":
-			if not here:
+			if _screen.mode == TitleScreen.Mode.LOST:
 				_screen.start()
 				return false
 			_screen.choose_difficulty()
@@ -83,7 +78,7 @@ func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool
 	return true
 
 
-func _read(target: String, current: String, here: bool, earlier: bool) -> void:
+func _read(target: String, current: String, earlier: bool) -> void:
 	if target.is_empty(): _screen.say("cat: nothing to read")
 	elif target == "log":
 		for unit in range(_screen.unit - LOG_SHOWN, _screen.unit):
@@ -92,7 +87,7 @@ func _read(target: String, current: String, here: bool, earlier: bool) -> void:
 	elif target == "orders":
 		_screen.say("Keep the supply line open.")
 		_screen.say("Wait for new orders.")
-	elif target == current and here: _screen.say("cat: %s: Is a body" % current)
+	elif target == current: _screen.say("cat: %s: Is a body" % current)
 	elif earlier: _screen.say("cat: %s: nothing left to read" % target)
 	else: _screen.say("cat: %s: No such file or directory" % target)
 

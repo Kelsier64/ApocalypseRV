@@ -39,7 +39,7 @@ Third-person camera follows the manufacturing station to watch the actual progre
 
 #### Lost runs
 
-The run is lost when the player is dead and no station can print a body: no working station, or not enough power or materials for the order. The cause goes to the [failure screen](title.md). A print in progress is lost only with its station, and another station takes over the order if one can.
+The run is lost when the player is dead and no station can print a body: no working station, or not enough power or materials for the order. The cause and what was missing go to the [failure screen](title.md). A print in progress is lost only with its station, and another station takes over the order if one can.
 
 A death is not a loss, and the player revives at a safe position near the corpse at least `RESPAWN_DELAY` after it, in the opening training before a fabricator has been installed, and in scenes without a `DispatchNetwork` (most playgrounds).
 

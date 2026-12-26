@@ -8,6 +8,7 @@ const SILENCE := 2.2
 
 static var fresh := false ## The title still has to show this loss.
 static var denied := false ## The unit was lost under a strike, so its reprint is refused.
+static var record := {} ## What the unit did, for the failure screen: bodies, deliveries, repaired, and what blocked the reprint.
 static var world_scene := "" ## The scene the lost run was played in, so a playground hands over to itself.
 var cause := ""
 var day := 1
@@ -15,8 +16,8 @@ var age := 0.0
 var _leaving := false
 
 
-## The running one, if this run has already been lost.
-static func begin(player: Node, why: String) -> RunEnding:
+## The running one, if this run has already been lost. "blocked" is a key of TitleLog.BLOCKED where the caller knows better than the stations.
+static func begin(player: Node, why: String, blocked := &"") -> RunEnding:
 	var root := player.get_tree().root
 	var running := root.get_node_or_null("RunEnding") as RunEnding
 	if running != null: return running
@@ -26,6 +27,9 @@ static func begin(player: Node, why: String) -> RunEnding:
 	var network := DispatchNetwork.find(player)
 	if network != null: ending.day = network.day()
 	denied = network != null and network.under_strike()
+	var quota: DispatchQuota = network.dispatch.quota if network != null and network.dispatch != null else null
+	record = {"bodies": maxi(1, network.deaths) if network != null else 1, "deliveries": quota.completed.size() if quota != null else 0,
+		"repaired": quota.repaired.size() if quota != null else 0, "blocked": player.recovery.reprint_blocker() if blocked.is_empty() else blocked}
 	root.add_child(ending)
 	return ending
 

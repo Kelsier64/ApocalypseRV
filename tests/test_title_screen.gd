@@ -42,6 +42,7 @@ func said() -> String:
 
 func _run() -> void:
 	_prints()
+	_lines()
 	DispatchNetwork.unit = 60
 	title = preload("res://title/title_screen.tscn").instantiate()
 	title.misprint = &"" # The dice are rolled in _prints; each kind has its turn in _misprints.
@@ -52,6 +53,7 @@ func _run() -> void:
 	await _events()
 	await _small()
 	await _misprints()
+	await _lost()
 	_rare_moment()
 	title.queue_free()
 	await process_frame
@@ -80,6 +82,49 @@ func _prints() -> void:
 	check(kinds.size() == UnitPrint.MISPRINTS.size(), "Every misprint can happen: %s" % [kinds.keys()])
 
 
+func _width(line: Array) -> int:
+	return "".join(line.map(func(segment: Variant) -> String: return segment if segment is String else segment[0])).length()
+
+
+## Everything the jobs write fits the narrowest log.
+func _lines() -> void:
+	var narrow := TitleView.new().feed_columns
+	var checks := TitleLog.checks(TitleLog.MIX.size() * 20)
+	var good := checks.filter(func(line: Array) -> bool: return line[1][1] == &"ok").size()
+	check(good * 2 == checks.size(), "Half of the checks succeed: %d of %d" % [good, checks.size()])
+	for lines: Array[Array] in [checks, TitleLog.body_errors(999), TitleLog.write_offs(999, true)]:
+		check(not lines.is_empty() and lines.all(func(line: Array) -> bool: return _width(line) <= narrow), "Every line fits the log")
+	for kind in TitleLog.BLOCKED: check(TitleLog.BLOCKED[kind].size() == 3, "%s is complete" % kind)
+
+
+## The failure screen says why nothing was printed, keeps the unit's record, and prints a flawless next unit.
+func _lost() -> void:
+	var last := title.unit - 1
+	UnitHistory.entries.assign([{"unit": last, "cause": "electric shock", "day": 12}])
+	title.misprint = &"heads"
+	for kind in TitleLog.BLOCKED:
+		RunEnding.record = {"bodies": 3, "deliveries": 4, "repaired": 1, "blocked": kind}
+		title.play(TitleScreen.Mode.LOST)
+		check(await until(func() -> bool: return said().contains("heart0: no pulse")), "The last death starts like the others")
+		key(KEY_SPACE, 32)
+		check(await until(func() -> bool: return said().contains("Failed to reprint unit%d." % last)), "The reprint fails: %s" % kind)
+		check(said().contains(TitleLog.BLOCKED[kind][1]) and not said().contains("heart0"), "The real reason stands on an empty log: %s" % said())
+		check(said().contains("Found fabricator.") == TitleLog.BLOCKED[kind][2], "A missing fabricator is not found: %s" % kind)
+		check(await until(func() -> bool: return said().contains("Failed to reach command.")), "Nobody answers")
+		title.hurry()
+		check(await until(func() -> bool: return title.shell), "The failure screen ends at a prompt")
+		var rows := title.record_rows()
+		check(title.recorded == rows.size() and rows[-1].ends_with(TitleLog.BLOCKED[kind][0]) and rows.has("cause     electric shock"), "The record stays: %s" % [rows])
+		check(Array(rows).all(func(row: String) -> bool: return row.length() == 24), "The record is one block: %s" % [rows])
+		check(title.title_shown() and title.printed == title.total and title.body.misprint.is_empty(), "The next unit is printed without a fault")
+	title.misprint = &""
+	UnitHistory.entries.clear()
+	RunEnding.record = {}
+	title.play(TitleScreen.Mode.MENU)
+	title.hurry()
+	await until(func() -> bool: return title.shell)
+
+
 ## Nobody reports a wrong body, and afterwards it never was wrong.
 func _misprints() -> void:
 	var usual := UnitPrint.new().rows.duplicate()
@@ -95,7 +140,7 @@ func _misprints() -> void:
 		check(title.paper == usual and not said().contains("no errors"), "%s ends as the usual body" % kind)
 
 		title.play()
-		await until(func() -> bool: return title._asking, 40.0)
+		await until(func() -> bool: return title.body != null and title._asking, 40.0)
 		check(said().contains("cp: no errors found") and title.body.misprint == kind, "The job finds nothing wrong with %s" % kind)
 		key(KEY_N, "n".unicode_at(0))
 		check(title.body.misprint == kind, "An answer does not end %s" % kind)
@@ -108,7 +153,7 @@ func _misprints() -> void:
 		check(title.paper == usual and title.printed == title.total and not title.events.glance, "%s turns into the usual body" % kind)
 		check(not said().contains("no errors") and not title._asking, "The log forgets %s" % kind)
 		title.play()
-		await until(func() -> bool: return title._asking, 40.0)
+		await until(func() -> bool: return title.body != null and title._asking, 40.0)
 		key(KEY_DOWN)
 		check(title.paper == usual and not title._asking and not said().contains("no errors"), "A key during the question ends %s" % kind)
 		title.hurry()
@@ -117,12 +162,17 @@ func _misprints() -> void:
 
 
 func _sequence() -> void:
+	check(await until(func() -> bool: return title.feed.size() > 3), "The checks run")
+	key(KEY_SPACE, 32)
+	check(await until(func() -> bool: return said().contains("Failed to reach command.")) and title.feed.size() < TitleScreen.CHECKS, "A key skips the rest of them")
+	check(not title._hum.playing, "The machine is silent by then")
+	check(await until(func() -> bool: return title.title_line >= 0, 30.0) and not said().contains("Failed to reach command."), "The log is cleared before the title")
 	check(await until(func() -> bool: return title.printed > 3, 30.0), "The body starts to print")
 	check(not title.shell and title.printed < title.total, "The prompt waits for the job")
 	title.hurry()
 	check(await until(func() -> bool: return title.shell), "The sequence ends at a prompt")
 	check(title.printed == title.total and title.paper.size() == title.body.rows.size(), "The body is complete")
-	check(said().contains("unit59: killed by ") and title.title_shown(), "The last unit is named under the title")
+	check(said().contains("using unit59") and title.title_shown(), "The last unit is named under the title")
 	title.play()
 	check(await until(func() -> bool: return title._asking, 30.0), "The job asks")
 	key(KEY_N, "n".unicode_at(0))

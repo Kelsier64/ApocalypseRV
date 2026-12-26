@@ -19,6 +19,7 @@ func _ready() -> void:
 	UnitHistory.entries.assign([{"unit": DispatchNetwork.unit - 1, "cause": "strike", "day": 6}])
 	RunEnding.fresh = active == LOST
 	RunEnding.denied = true # The unit above was lost to a strike.
+	RunEnding.record = {"bodies": 5, "deliveries": 7, "repaired": 2, "blocked": &"vehicle"}
 	title = preload("res://title/title_screen.tscn").instantiate()
 	title.misprint = misprint
 	add_child(title)
@@ -31,6 +32,8 @@ func _ready() -> void:
 	controls.button("Print another body", _print.bind(&"roll"))
 	controls.buttons([["Two heads", _print.bind(&"heads")], ["Long neck", _print.bind(&"neck")], ["Handstand", _print.bind(&"handstand")]])
 	controls.buttons([["Unit 48", _as_unit.bind(48)], ["Unit 60", _as_unit.bind(60)], ["Unit 90", _as_unit.bind(90)]])
+	controls.section("Lose the unit")
+	controls.buttons([["Strike", _lose.bind("strike", &"vehicle")], ["No power", _lose.bind("raker", &"power")], ["No material", _lose.bind("unknown", &"material")]])
 	controls.section("Once settings close")
 	controls.buttons([["It is gone", _later.bind(true, &"gone")], ["It looks out", _later.bind(true, &"face")],
 		["Still printing", _later.bind(true, &"neck")], ["Someone types", _later.bind(true, &"typing")]])
@@ -48,6 +51,14 @@ func _print(misprint: StringName) -> void:
 	title.settings.menu.close_menu()
 	title.misprint = misprint
 	title.play(TitleScreen.Mode.MENU)
+
+
+func _lose(cause: String, blocked: StringName) -> void:
+	title.settings.menu.close_menu()
+	UnitHistory.entries.assign([{"unit": DispatchNetwork.unit - 1, "cause": cause, "day": 6}])
+	RunEnding.denied = cause == "strike"
+	RunEnding.record.blocked = blocked
+	title.play(TitleScreen.Mode.LOST)
 
 
 func _later(rare: bool, kind: StringName) -> void:
@@ -105,7 +116,7 @@ func _capture() -> void:
 	for kind in UnitPrint.MISPRINTS:
 		title.misprint = kind
 		title.play()
-		await _until(func() -> bool: return title.events.glance or kind == &"handstand" and title._asking)
+		await _until(func() -> bool: return title.events.glance or kind == &"handstand" and title.body != null and title._asking)
 		await _pass(1.0)
 		await _shot("misprint_%s" % kind)
 	await _until(func() -> bool: return title.body.misprint.is_empty())

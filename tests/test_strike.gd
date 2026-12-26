@@ -424,6 +424,7 @@ func _final_complete() -> void:
 	check(strikes._outside.is_position_in_frustum(remains.call()), "The view from outside shows it there")
 	check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.SHOWN + 0.2), "Then the run is cut")
 	if not is_instance_valid(strikes.ending): return
+	check(RunEnding.record.get("blocked") == &"vehicle", "The lost vehicle is why nothing prints: %s" % RunEnding.record)
 	_check_filed(unit)
 
 

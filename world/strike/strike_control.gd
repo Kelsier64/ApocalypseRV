@@ -496,7 +496,7 @@ func _throw_out(player: CharacterBody3D) -> void:
 
 func _finish() -> void:
 	_siren.stop()
-	ending = RunEnding.begin(_player(), CAUSE)
+	ending = RunEnding.begin(_player(), CAUSE, &"vehicle" if _toned else &"") # The last round was for the vehicle.
 
 
 func _prepare(at: Vector2, dud: bool, lead: float) -> StrikeImpact:

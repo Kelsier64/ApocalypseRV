@@ -72,7 +72,7 @@ func stop_all() -> void:
 func disturb() -> void:
 	waited = 0.0
 	stop_all()
-	if _screen.shell and _screen.body != null and randf() < CREEP_CHANCE: _step_closer()
+	if _screen.shell and _screen.mode == TitleScreen.Mode.MENU and randf() < CREEP_CHANCE: _step_closer()
 
 
 func idle(delta: float) -> void:

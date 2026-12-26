@@ -18,6 +18,7 @@ const WAITS: Array[String] = ["1min 30s", "9h 12min", "23h 59min"] ## The fabric
 const WAIT_STEP := .8
 const TAGGED_WAVES: Array[int] = [3, 4, 5]
 const PLAIN_WAVES: Array[int] = [0, 1, 2, 6, 7, 8]
+const SHORT_WAVES: Array[int] = [0, 1, 3, 4, 5, 7] ## Those that still read in the title's narrow log.
 const LETTERS: Dictionary[String, String] = {
 	"A": ".###.|#...#|#...#|#####|#...#|#...#|#...#",
 	"D": "####.|#...#|#...#|#...#|#...#|#...#|####.", "E": "#####|#....|#....|####.|#....|#....|#####",
@@ -138,6 +139,13 @@ func _body_errors() -> Array[Dictionary]:
 		_error("lung0: link down"), _error("lung1: link down"), _depend("brain.service", "Brain"), _depend("balance.service", "Balance"),
 		_depend("eyes.target", "Eyes"), _error("eye0: signal lost"), _error("eye1: signal lost"), _depend("hands.target", "Hands"),
 		_error("spine: bus error, 31 devices not responding")]
+
+
+## The same errors for the failure screen: every death starts with them, the last one too.
+func failure() -> Array[Dictionary]:
+	var errors := _body_errors()
+	for kind in _shuffled(SHORT_WAVES): errors.append_array(_wave(kind))
+	return errors
 
 
 ## One error alone, the next ones closer and closer, then as many as the screen takes.

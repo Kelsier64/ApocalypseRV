@@ -142,10 +142,12 @@ func _power_and_destruction() -> void:
 	station.step_work(0.5)
 	await frames(180)
 	check(player.recovery.stalled and ending() == null and station.jobs.size() == 1, "Losing power during a print only waits")
+	check(player.recovery.reprint_blocker() == &"power", "What it waits for is known: %s" % player.recovery.reprint_blocker())
 	check(player.recovery.status.text.ends_with("Give up this unit"), "Waiting is not forced on the player: %s" % player.recovery.status.text)
 	rv.current_power = rv.max_power
 	station.take_damage(station.current_health)
 	check(await until(func() -> bool: return ending() != null, 5.0), "A destroyed fabricator loses the run")
+	check(RunEnding.record.get("blocked") == &"fabricator", "and is the reason: %s" % RunEnding.record)
 
 
 func _full_queue() -> void:
@@ -182,6 +184,8 @@ func _hand_over() -> void:
 	title.hurry()
 	check(await until(func() -> bool: return title.shell, 10.0), "It reaches its prompt")
 	var said: PackedStringArray = title.feed.map(func(line: Array) -> String: return "".join(line.map(func(segment: Array) -> String: return segment[0])))
-	check(said.has("unit%d: killed by fall, day 1" % (title.unit - 1)), "It names the real cause: %s" % said)
-	check(said.has("[  OK  ] Approved reprint."), "Without a strike the reprint is approved: %s" % said)
+	check(said.has("approval: granted"), "Without a strike the reprint is approved: %s" % said)
+	var record := title.record_rows()
+	check(record.has("cause               fall") and record.has("bodies                 1"), "It names the real cause: %s" % [record])
+	check(record[-1].ends_with(TitleLog.BLOCKED[&"material"][0]), "and what was missing for the next body: %s" % [record])
 	check(UnitHistory.path.is_empty(), "A scene that never opened the history leaves the file alone")

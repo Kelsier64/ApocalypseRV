@@ -14,6 +14,8 @@ const DOT := Vector2(10, 16) ## One character of the figure.
 const MENU_COLUMNS := 26
 const BODY_COLUMNS := 33
 const MENU_TOP := 8
+const RECORD_TOP := 12 ## The lost unit's record, on the failure screen.
+const JOBS_TOP := Vector2i(14, 22) ## The list of jobs, on the main menu and under that record.
 const DRAFT := Vector2(1920, 1080) ## The size the rare events were composed for.
 const DRAFT_FEED := Vector2(448, 944) ## Left edge and width of its middle pane.
 # The one who stands in the log: each part a segment with its thickness, the head and neck first.
@@ -78,6 +80,7 @@ func _draw() -> void:
 	var events := screen.events
 	for column: int in [MENU_COLUMNS, _split]:
 		draw_rect(Rect2(column * CELL.x + 6, 0, 2, _extent.y - CELL.y), COLORS.line)
+	_draw_jobs()
 	if events.hanging > 0: _draw_hanging()
 	_draw_menu()
 	_draw_feed()
@@ -114,6 +117,19 @@ func _draw_menu() -> void:
 			draw_rect(Rect2(Vector2(1, MENU_TOP + i) * CELL, Vector2(24, 1) * CELL), COLORS.fg)
 			_text(1, MENU_TOP + i, "> " + items[i], &"back")
 		else: _text(3, MENU_TOP + i, items[i], &"fg")
+
+
+func _draw_jobs() -> void:
+	var lost := screen.mode == TitleScreen.Mode.LOST
+	if lost:
+		var record := screen.record_rows()
+		for i in screen.recorded: _text(1, RECORD_TOP + i, record[i], &"fg" if i == 0 else &"dim")
+	var copying := screen.body != null and screen.printed < screen.total
+	var rows := screen.jobs.rows(screen.unit if copying else 0, screen.printed)
+	var top := JOBS_TOP.y if lost else JOBS_TOP.x
+	for i in rows.size():
+		# The head that comes down pushes the list away.
+		if (top + i) * CELL.y >= screen.events.hanging * DOT.y: _text(1, top + i, rows[i], &"dim")
 
 
 func _draw_feed() -> void:

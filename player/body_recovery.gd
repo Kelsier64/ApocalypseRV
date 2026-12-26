@@ -88,23 +88,34 @@ func _finish_crush() -> void:
 	game_settings.set_temporary_master_mute(self, not watched)
 	game_settings.set_self_only(self, false)
 
+## Every station of the world the player left its vehicle in, working or not.
+func _stations() -> Array[Node]:
+	interior = player.get_viewport().get_parent() as PoiInstanceManager
+	if interior != null and interior.recovery_home(player) == null: interior = null
+	var domain: Node3D = player if interior == null else interior.recovery_home(player)
+	return get_tree().get_nodes_in_group(Groups.CRAFTING_STATIONS).filter(func(candidate: CraftingStation) -> bool:
+		return not candidate.is_queued_for_deletion() and WorldEntities.same_world(domain, candidate))
+
 func _find_station() -> void:
 	station = null
-	var domain: Node3D = player
-	var origin := player.global_position
-	interior = player.get_viewport().get_parent() as PoiInstanceManager
-	if interior != null and interior.recovery_home(player) != null:
-		domain = interior.recovery_home(player)
-		origin = interior.stream_anchor
-	else:
-		interior = null
+	var candidates := _stations()
+	var origin := player.global_position if interior == null else interior.stream_anchor
 	var closest := INF
-	for candidate: CraftingStation in get_tree().get_nodes_in_group(Groups.CRAFTING_STATIONS):
-		if candidate.is_queued_for_deletion() or not WorldEntities.same_world(domain, candidate): continue
+	for candidate: CraftingStation in candidates:
 		var distance := candidate.global_position.distance_squared_to(origin)
 		if distance < closest and candidate.craft_rejection_reason(RECIPE).is_empty():
 			station = candidate
 			closest = distance
+
+## Why no body can be printed, as a key of TitleLog.BLOCKED. A station that only lacks something counts before a broken one.
+func reprint_blocker() -> StringName:
+	var blocker := &"fabricator"
+	for candidate: CraftingStation in _stations():
+		match candidate.craft_rejection_reason(RECIPE):
+			"": return &"unfinished" # It could print, but the player gave the unit up.
+			"Insufficient battery charge": blocker = &"power"
+			"Insufficient materials": blocker = &"material"
+	return blocker
 
 func _place_order() -> void:
 	attempted = true
