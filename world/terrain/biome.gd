@@ -69,6 +69,8 @@ class_name Biome
 @export_group("Understory")
 ## Woody shrub chance between the trunks.
 @export var understory := 0.2
+## Suitability for stands of grass taller than a person (GrassStands); 0 grows none.
+@export_range(0.0, 1.0) var tall_grass_stands := 0.0
 ## ScatterCatalog layer id to placement multiplier. Missing layers do not grow.
 @export var scatter := {}
 

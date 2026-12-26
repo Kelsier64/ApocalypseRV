@@ -10,6 +10,7 @@
 | `step_dirt_a.wav`–`step_dirt_f.wav` | [Footsteps Dirt Road 1.wav, HenKonen](https://freesound.org/people/HenKonen/sounds/682127/) | Mud, steep slope and rocky terrain footsteps, cut one segment per section |
 | `step_sand_a.wav`–`step_sand_f.wav` | Dirt takes above with generated grain noise | Muffled heel and a granular slide following each recorded impact. Rebuild with `uv run art_source/audio/make_sand_steps.py` |
 | `step_grass_a.wav`–`step_grass_e.wav` | [Hiking Boot Footsteps on Grass, Fission9](https://freesound.org/people/Fission9/sounds/521587/) | Grass footsteps, cut one segment per section |
+| `rustle_grass_a.wav`–`rustle_grass_e.wav` | [gusts in a tree, bruno.auzet](https://freesound.org/people/bruno.auzet/sounds/714265/) | Tall grass brushing the body, cut from the checked-in `tree_rush` gusts. Rebuild with `uv run art_source/audio/make_grass_rustle.py` |
 | `step_wood_a.wav`–`step_wood_e.wav` | [Footsteps on Wooden Floor.aif, ftpalad](https://freesound.org/people/ftpalad/sounds/119914/) | RV cabin and wooden marked floor, cut one segment per section |
 | `step_metal_a.wav`–`step_metal_e.wav` | [Walk on metal floor, iron, tin, pepotx](https://freesound.org/people/pepotx/sounds/466618/) | RV roof and exterior tread iron, cut one segment per section |
 | `step_concrete_a.wav`–`step_concrete_e.wav` | [Footsteps on concrete, florianreichelt](https://freesound.org/people/florianreichelt/sounds/459964/) | Other floors: buildings, bunker and indoor, cut one segment per section |

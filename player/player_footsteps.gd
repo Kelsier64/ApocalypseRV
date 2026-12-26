@@ -34,6 +34,9 @@ const PROBE_BELOW := 0.6
 const SOURCE_HEIGHT := 0.15
 ## A flooded room's skin sucks at the boots; a clean pool only splashes.
 const MIRE := preload("res://assets/audio/events/player/step_mire.tres")
+## Stems taller than the player brush along the body with every step.
+const RUSTLE := preload("res://assets/audio/events/player/rustle_grass.tres")
+const RUSTLE_HEIGHT := 0.9
 const RUNG := preload("res://assets/audio/events/actions/rung.tres")
 const CRAWL := preload("res://assets/audio/events/actions/crawl.tres")
 const RUNG_STRIDE := .52
@@ -50,6 +53,8 @@ var last_surface: Kind = Kind.CONCRETE
 var last_event: SoundEvent
 var last_gain_db := 0.0
 var steps_taken := 0
+## Whether that footfall brushed through standing tall grass.
+var rustling := false
 var _crouch_plants := 0
 var _air := 0.0
 var _climb_travel := 0.0
@@ -137,6 +142,8 @@ func step(gain_db := 0.0, foot := -1) -> bool:
 	if indoor_noise != null and not player.call(&"is_crouching"):
 		if player.get(&"sprinting"): indoor_noise.emit_noise(at, indoor_noise.rules.running_loudness)
 		else: indoor_noise.emit_step(at, indoor_noise.rules.walking_loudness)
+	rustling = last_surface != Kind.WATER and TallGrass.stands_at(player, player.global_position)
+	if rustling: get_node("/root/Sfx").play(RUSTLE, player, Vector3.UP * RUSTLE_HEIGHT, gain_db)
 	return get_node("/root/Sfx").play(last_event, player, player.to_local(at), gain_db)
 
 
