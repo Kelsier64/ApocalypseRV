@@ -29,9 +29,8 @@ const STAIRS := HOME + ":stairs"
 const BUNKER := HOME + ":bunker"
 ## The bunker the rooms below were picked in. Held here, so a change to the relay buildings never swaps it.
 ## Three floors: the remains, the flood and the loot are on the second. The third is extra, for a player who looks
-## around, and the seed's own Overprint sleeps right below the stairs to it.
+## around: the seed's own Overprint sleeps in the second room there, and a Barrel Man waits at the far end.
 const BUNKER_SEED := 6326
-const OVERPRINT_BED := Vector3(-1.4, -8.998, 4.4)
 ## A real minute is 72 in the game. held_dusk_clock.gd keeps the sky at dusk, so the giant never arrives in the dark.
 const HOURS := {WAKE: 9, DRIVE: 14, WALK: 16, LIT: 17}
 const STEADY_SPEED := 10.0 ## m/s from which a round rarely hits. Two hits kill the engine.
@@ -47,6 +46,7 @@ const TORCH := "res://props/flashlight.tscn"
 const REMAINS_ROOM := "r002"
 const FLOOD_ROOM := "r003"
 const LOOT_ROOM := "r020" ## Deep enough that a full sprint runs dry about at the way out.
+const BARREL_ROOM := "r028" ## The room of the third floor farthest from the door.
 const RAKER_ROOM := "r009" ## Its home: the room outside the loot room.
 ## Once anything of the loot is taken, the Raker stands here (in the bunker), facing the loot room: at the far side of
 ## the next room, ahead of a player who turns to leave, and on the other side from the exit.
@@ -498,16 +498,11 @@ func _bind_bunker(inside: PoiInterior) -> void:
 	if raker != null: _hunt() if _hunting else _hold()
 
 
-## Remains on the way in, the key loot behind the flooded room. The seed's own Barrel Men and Overprint stay where they
-## are, off that way. No battery lies ready-made on any floor.
+## Remains on the way in, the key loot behind the flooded room. The seed's own Overprint and upper Barrel Man stay
+## where they are, off that way. The one on the third floor moves to its far end. No battery lies ready-made on any floor.
 func _stage_bunker(inside: PoiInterior) -> void:
 	_bunker = inside
 	_hush(inside)
-	var sleeper := _overprint(inside)
-	if sleeper != null:
-		sleeper.global_transform = inside.global_transform * Transform3D(Basis.IDENTITY, OVERPRINT_BED)
-		sleeper.reset_physics_interpolation()
-		sleeper.configure(inside, player)
 	for actor in inside.entities.get_children():
 		if actor is BlackApparition or (actor is Monster and not actor is BarrelMan): actor.queue_free()
 		elif actor is Item and DispatchNetwork.powers(actor.item_name): actor.queue_free()
@@ -515,6 +510,7 @@ func _stage_bunker(inside: PoiInterior) -> void:
 	var placement := _placement(inside)
 	_lay_remains(inside, placement, _room(inside, REMAINS_ROOM))
 	if not _place_loot(inside, placement, _room(inside, LOOT_ROOM)): push_error("FAIL: the key loot does not fit")
+	_move_barrel_man(inside, placement, _room(inside, BARREL_ROOM))
 	print("DISPATCH_DEMO_BUNKER barrel men=%s" % [_barrels(inside).map(func(actor: BarrelMan) -> String: return _room_at(inside, actor.global_position))])
 
 
@@ -562,6 +558,18 @@ func _lay_remains(inside: PoiInterior, placement: Placement, index: int) -> void
 	inside.entities.add_child(remains)
 	remains.scrap_yields[ItemNames.UNKNOWN_MATERIAL] = Vector2.ONE * CorpseProp.PLAYER_ANOMALOUS_YIELD
 	remains.global_transform = pose * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3.UP * 0.35)
+
+
+func _move_barrel_man(inside: PoiInterior, placement: Placement, index: int) -> void:
+	var bounds := AABB(Vector3(-BarrelMan.BARREL_RADIUS, 0, -BarrelMan.BARREL_RADIUS), Vector3(BarrelMan.BARREL_RADIUS * 2.0, BarrelMan.STANDING_HEIGHT, BarrelMan.BARREL_RADIUS * 2.0))
+	var pose: Variant = placement.floor_pose(index, bounds, Vector3.ZERO, true)
+	var low := _barrels(inside).filter(func(actor: BarrelMan) -> bool: return inside.floor_at(actor.global_position) == 2)
+	if pose == null or low.size() != 1:
+		push_error("FAIL: the third floor's Barrel Man does not fit")
+		return
+	placement.reserve(pose, bounds)
+	low[0].global_transform = pose
+	low[0].reset_physics_interpolation()
 
 
 func _place_loot(inside: PoiInterior, placement: Placement, index: int) -> bool:
@@ -1068,6 +1076,7 @@ func _check_bunker() -> Array[String]:
 	print("DISPATCH_DEMO %s: no ready-made battery on any floor" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Item and DispatchNetwork.powers(node.item_name)) else "FAIL"))
 	var sleeper := _overprint(inside)
 	print("DISPATCH_DEMO %s: the Overprint sleeps on the third floor" % ("ok" if sleeper != null and sleeper.phase == Overprint.Phase.ASLEEP and inside.floor_at(sleeper.global_position) == 2 else "FAIL"))
+	print("DISPATCH_DEMO %s: a Barrel Man waits at the far end of the third floor" % ("ok" if _barrels(inside).any(func(actor: BarrelMan) -> bool: return _room_at(inside, actor.global_position) == BARREL_ROOM) else "FAIL"))
 	return wet
 
 
