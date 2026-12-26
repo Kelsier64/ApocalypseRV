@@ -71,7 +71,7 @@ const LOG_SCALE := 1.9
 const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
 const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or without the delivery. Its melody is already there.
 const AFTERMATH := 3.0 ## Seconds awake in the last body.
-const DARK := 4.0
+const CRASH := 0.5 ## The van is smashed around the player, then everything is cut.
 
 enum Step { WAKE, STATION, SEARCH, CHASED, CRAFT, DRIVE, WALK, REPAIR, DELIVER, RETURN, REPRINT, OVER }
 var step := Step.WAKE
@@ -106,7 +106,7 @@ var _slammed := false
 var _outside := 0.0
 var _giant_retry := 0.0
 var _curtain := CanvasLayer.new()
-var _record := Label.new()
+var _console := DeathConsole.new()
 var _status := ""
 var _sweep := 0.0
 static var hazards := false ## Kept through a restart.
@@ -234,6 +234,7 @@ func wake() -> void:
 			network.offer(station.id, network.need(station.id).item)
 			_enter(Step.RETURN)
 	_curtain.hide()
+	_console.stop()
 	print("DISPATCH_DEMO_READY ", scenario, " materials=", rv.storage.items, " power=", rv.current_power)
 	if "--capture" in OS.get_cmdline_user_args(): await _walk()
 
@@ -762,14 +763,31 @@ func _finish() -> void:
 	await _until(func() -> bool: return not player.is_player_dead and player.recovery.phase == player.recovery.Phase.IDLE, 90.0)
 	await get_tree().create_timer(AFTERMATH).timeout
 	_enter(Step.OVER)
-	_record.text = ""
+	await _smash()
 	_curtain.show()
+	_console.play(DeathLog.lost(DispatchNetwork.unit, DispatchNetwork.unit + 1))
 	get_node("/root/GameSettings").set_temporary_master_mute(self, true)
 	print("DISPATCH_DEMO_OVER ", _reached())
+	while not _console.finished():
+		await get_tree().process_frame
+		_console.show_at(_console.time + get_process_delta_time())
 	if "--capture" in OS.get_cmdline_user_args(): return
-	await get_tree().create_timer(DARK).timeout
 	Engine.set_meta(PlaygroundControls.SCENARIO_META, WAKE)
 	get_tree().change_scene_to_file.call_deferred(ENTRY)
+
+
+## Something destroys the van, and with it the fabricator.
+func _smash() -> void:
+	var crash := AudioStreamPlayer.new()
+	crash.stream = preload("res://assets/audio/rv/crash_heavy_a.wav")
+	add_child(crash)
+	crash.play()
+	var left := CRASH
+	while left > 0.0:
+		player.camera.h_offset = randf_range(-0.06, 0.06)
+		player.camera.v_offset = randf_range(-0.05, 0.05)
+		await get_tree().process_frame
+		left -= get_process_delta_time()
 
 
 func _enter(next: Step) -> void:
@@ -848,17 +866,9 @@ func _take_bearing() -> void:
 func _build_curtain() -> void:
 	_curtain.layer = 90
 	add_child(_curtain)
-	var black := ColorRect.new()
-	black.color = Color.BLACK
-	_curtain.add_child(black)
-	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_record.theme = RVTerminalTheme.hud(26)
-	_record.add_theme_color_override("font_color", RVTerminalTheme.NET)
-	_record.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_record.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_record.text = "Unit Kilo %d. Lost.\nReprint approved." % (DispatchNetwork.unit - 1)
-	_curtain.add_child(_record)
-	_record.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_curtain.add_child(_console)
+	_console.play(DeathLog.reprint(DispatchNetwork.unit - 1, DispatchNetwork.unit, 0, player.recovery.RECORD_SECONDS))
+	_console.show_at(_console.story.length) # Loading waits on the finished approval.
 
 
 func _until(done: Callable, seconds: float) -> bool:
@@ -1019,6 +1029,10 @@ func _walk() -> void:
 		await _shoot("07d_giant_holds")
 		await _expect(func() -> bool: return player.is_player_dead, "the giant kills the player", 30.0)
 		await _expect(func() -> bool: return step == Step.OVER, "the reprint ends the demo", 90.0)
+		await _expect(func() -> bool: return _console.shows(DeathLog.APPROVED), "another body is approved", 15.0)
+		await _shoot("09a_approved")
+		await _expect(func() -> bool: return _console.shows(DeathLog.PANIC), "the console stops on the title", 15.0)
+		await _shoot("09b_title")
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
 	get_tree().quit()
 

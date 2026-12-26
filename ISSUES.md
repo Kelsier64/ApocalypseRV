@@ -57,6 +57,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Fresh processes reproduced the stall at all three distances. The worst median was 7.53 seconds on an RTX 4060 Laptop GPU at the original Windows baseline and 3.81 seconds on an Apple M6 after merging `30761eae`. Timing includes disk read, synchronous candidate creation, navigation readiness and the final actor commit. The candidate's initial terrain bands use the synchronous generation path. The Stage 4 preview branch still reproduced this on the production highway at 180,075 m with a 7.94 second median stall and a 9.07 second maximum over three runs. After the stage 5 switch to the open world, on a Ryzen 7 7800X3D with an RTX 5070 Ti, the median longest frame was 2.31 s (near), 2.52 s (seam) and 2.21 s (far) within 2.5–2.85 s total loads; the highway took 6.9–7.3 s on the same machine.
 - **Unknown.** How the largest interval divides among per-tile construction, scene instantiation and other staging work.
 
+## Player Death Replay Leaks Jolt Bodies at Exit
+
+- **Symptom.** Quitting after the replay prints `RID allocations of type 'P10JoltBody3D' were leaked at exit`. One run leaked 1 body, an earlier one also 6 shapes. The replay itself passes.
+- **Reproduction.** `uv run scripts/agent/launch-godot.py --hidden -- res://tests/playgrounds/player_death_playground.tscn -- --recovery-replay` on Windows, Godot 4.7.2, at 4aa18e61 and with the console death screen.
+- **Attempts.** None.
+- **Unknowns.** Which body leaks, and whether it only happens because the playground quits mid-scene.
+
 ## macOS Compatibility Renderer Logs Texture Leaks at Exit
 
 - **Symptom.** Godot 4.7.2 logs four `Texture with GL ID ... leaked 349524 bytes` errors at shutdown after a native seed-42 caption capture. Both screenshots finish and the process exits with code 0.

@@ -23,7 +23,7 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 - Dispatching asks for the difficulty first, with normal selected. The failure screen sends the next unit at once on the same difficulty. Nothing scales with the difficulty yet.
 - Checks fail, a substitute is used and the job goes on. A question waits `PROMPT` seconds; a `y` or `n` answers it, and a no is not authorized.
 - Each place on the body can be misprinted, up to `UnitPrint.MOST` in one body. The chance rises with the unit number. A misprint is printed in red and reported when its row is done; a clean body is questioned as well.
-- The title, FATAL COPY ERROR, appears on this screen only. The project keeps its name, because `config/name` decides the `user://` folder. If the player starts a unit before the title has shown, it is shown first.
+- The title, FATAL COPY ERROR, appears on this screen and on the [console](player.md) that ends the demo, nowhere else. The project keeps its name, because `config/name` decides the `user://` folder. If the player starts a unit before the title has shown, it is shown first.
 - The small anomalies come every `SMALL_GAP` seconds without input. Coming closer lasts until the next body; it can also happen on a key press.
 - A rare event can come once per launch, from the third minute without input, with `CHANCE` for each further minute. Any key or click ends it, puts the log back as it was, and still does its own work. Moving the mouse only restarts the wait.
 - Sound is a machine left running: a hum, a tick for each line and the print head. It stops for the title.

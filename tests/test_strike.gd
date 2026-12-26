@@ -255,7 +255,8 @@ func _reprint_guard() -> void:
 	player.kill()
 	await frames(60)
 	check(player.is_player_dead and strikes.stage == StrikeControl.Stage.SIREN and not strikes._siren.playing, "Nothing falls on a dead player and the link is silent")
-	check(await until(player.recovery.awaiting_print, 6.0), "A body is ordered during the strike")
+	var pacing: Node = player.recovery
+	check(await until(pacing.awaiting_print, pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS), "A body is ordered during the strike")
 	station.step_work(recipe.duration)
 	check(await until(func() -> bool: return not player.is_player_dead, 1.0), "The player revives during the strike")
 	player.position = Vector3(60, 1, 0)
