@@ -164,6 +164,11 @@ func _full_queue() -> void:
 
 ## Picture and sound are cut first. Then the failure screen names the cause, with the lost world gone.
 func _hand_over() -> void:
+	# A long one-shot that starts right before the cut, as the final strike's blast does.
+	var sfx := root.get_node("Sfx")
+	var heard := [false]
+	root.child_entered_tree.connect(func(node: Node) -> void:
+		if node is RunEnding: heard[0] = sfx.play(preload("res://assets/audio/events/strike/blast.tres"), player), CONNECT_ONE_SHOT)
 	player.blame("fall")
 	player.take_damage(player.current_player_health)
 	check(await until(func() -> bool: return ending() != null, _order_time()), "The run is lost")
@@ -171,6 +176,7 @@ func _hand_over() -> void:
 	var title := current_scene as TitleScreen
 	if title == null: return
 	await frames(3)
+	check(heard[0] and not sfx._voices.any(func(voice: AudioStreamPlayer3D) -> bool: return voice.playing), "Nothing from the lost world sounds over the failure screen")
 	check(not is_instance_valid(world) and not paused and ending() == null, "The lost world is gone")
 	check(title.mode == TitleScreen.Mode.LOST and title.items().has("main menu"), "It offers the next unit and the main menu")
 	title.hurry()

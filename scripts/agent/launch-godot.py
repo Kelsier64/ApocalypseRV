@@ -1,7 +1,8 @@
 """Launch Godot with the discovered executable and forward all engine arguments.
 
 On Windows, foreground runs with --capture or --write-movie render on an invisible desktop, and so does
-every foreground run started by Claude Code except --editor. --background always shows the window.
+every foreground run started by Claude Code except --editor. These runs are silent too, unless --audio-driver
+is given. --background always shows the window.
 
 When the checkout has classes or assets that Godot has not imported yet, such as after a pull, the launcher
 imports them first.
@@ -24,6 +25,14 @@ def hides_window(engine_args, environment=os.environ):
     # Claude Code sets CLAUDECODE in the shells it starts, not in the user's own terminal.
     from_agent = bool(environment.get("CLAUDECODE")) and not names & {"--editor", "-e"}
     return from_agent or bool(names & {"--capture", "--write-movie"})
+
+
+def silenced(engine_args):
+    """Keep a run that nobody can see from being heard. --write-movie records its sound without a driver."""
+    names = {str(argument).split("=", 1)[0] for argument in engine_args}
+    if names & {"--audio-driver", "--write-movie"}:
+        return list(engine_args)
+    return ["--audio-driver", "Dummy", *engine_args]
 
 
 def refresh_imports(engine, engine_args, root=ROOT):
@@ -78,7 +87,7 @@ def main():
                 if os.name == "nt":
                     print("launch-godot: rendering on an invisible desktop; use --background to show the window",
                           file=sys.stderr, flush=True)
-                return hidden_desktop.call(command)
+                return hidden_desktop.call([engine, "--path", ROOT, *silenced(engine_args)])
             return subprocess.call(command)
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    start_new_session=os.name != "nt",
