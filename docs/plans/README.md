@@ -36,7 +36,7 @@
 | 枯松與斷松的樹枝、樹根接地 | 走到枯松、斷松旁邊抬頭看，樹枝的粗細、接到樹幹的地方、斷口和分枝還像不像插上去的棍子；開車撞倒枯松時會不會頓一下；起伏地上的樹根還有沒有懸空。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 加 `--at=-802,-40` |
 | 地堡陷阱旁的通道 | 蒸汽管、垂線、積水旁繞過去會不會卡；家具前方的空位或地上碎屑看起來像不像擋路 |
 | 地堡入口 | 開車經過時認不認得出是地堡、夜裡靠門燈找不找得到；走進通道、搬大件出來會不會卡到落石、油桶或矮柱；爬上土丘和從牆頂跳下來順不順；不同地點看不看得出差別。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=bunker`，加 `--index=1` 等換一座 |
-| 疊印的追逐 | 聽不聽得出牠在哪、離多遠；門能不能真的救命，直線會不會來不及跑；牠停下來聽的時候夠不夠緊張，蹲著溜不溜得掉；撲過來時躲不躲得掉，被拖進身體看不看得懂；大隻和小隻玩起來差別夠不夠；吵醒後四處遊走會不會太煩；靠太近被發現的距離合不合理；睡在暗房守著大獎時，值不值得進去偷；搬起大獎後逃不逃得掉；廣播和零件掉落吵醒牠會不會太頻繁；調頭看起來順不順；屍體被融進去、從牠身上冒出來看不看得懂；身體彎過轉角、擠門和上下樓梯看起來順不順；正式地堡裡門框的手印會不會讓人起疑，三分之一的機率合不合適，和 Raker、黑影同時出現會不會太難。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Overprint` 場景 |
+| 疊印的追逐 | 聽不聽得出牠在哪、離多遠；門能不能真的救命，直線會不會來不及跑；牠停下來聽的時候夠不夠緊張，蹲著溜不溜得掉；撲過來時躲不躲得掉，被拖進身體看不看得懂；大隻和小隻玩起來差別夠不夠；吵醒後四處遊走會不會太煩；靠太近被發現的距離合不合理；調頭看起來順不順；屍體被融進去、從牠身上冒出來看不看得懂；身體彎過轉角、擠門和上下樓梯看起來順不順；正式地堡裡門框的手印會不會讓人起疑，三分之一的機率合不合適，和 Raker、黑影同時出現會不會太難。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Overprint` 場景 |
 | 地堡樓梯 | 三種格局上下樓、搬大件轉彎、上樓與下樓時被 Raker 追；欄杆會不會卡人或翻得過去；梯底的雜物會不會礙事，不同種子看不看得出差別。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Stairs` 場景，Esc → Playground 換種子；Raker 要在 `Full bunker` 遇到 |
 | 地堡漏水 | 滴水的間隔與音量夠不夠自然、會不會太吵；水波和天花板水漬在手電筒下看不看得清楚；淹水房多處漏水時順不順。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Leaks` |
 | 地堡警報 | 遠遠看不看得到紅光、來不來得及停下；蹲下穿過、等它抬頭再走的節奏順不順；警報聲夠不夠嚇人、會不會太吵；Raker 衝向感應器時躲不躲得掉、能不能拿來調虎離山；警報箱找不找得到；每層的數量會不會太煩。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Indoor alarm` 場景 |
