@@ -39,7 +39,9 @@ func _ready() -> void:
 	fresh = true
 	var scene := get_tree().current_scene
 	world_scene = scene.scene_file_path if scene != null else ""
-	# Pausing cuts every sound of the world with the picture.
+	# Pausing cuts every sound of the world with the picture. Sfx outlives that world, so its
+	# one-shots would play on over the failure screen.
+	get_node("/root/Sfx").stop_all()
 	get_tree().paused = true
 
 

@@ -5,10 +5,9 @@ extends "res://world/world_base.gd"
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
 ## the remains, everything the player needs and the Raker that waits outside the loot room once
 ## they take any of it, the fallen trees, the deadline and the giant.
-## dispatch_demo_playground.tscn opens it from the main menu, and its end goes back there.
+## dispatch_demo_playground.tscn opens it from the main menu, and it ends on the game's own failure screen.
 const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
 const DemoProfile := preload("res://tests/playgrounds/support/dispatch_demo_profile.gd")
-const ENTRY := "res://tests/playgrounds/dispatch_demo_playground.tscn"
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const WAKE := "Wake on the print bed"
@@ -71,13 +70,12 @@ const LOG_SCALE := 1.9
 const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
 const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or without the delivery. Its melody is already there.
 const ANNOUNCE := 1.0 ## Seconds with open eyes before the supervisor names STATION.
-const AFTERMATH := 3.0 ## Seconds awake in the last body.
-const CRASH := 0.5 ## The van is smashed around the player, then everything is cut.
+const AWAKE := 3.0 ## Seconds in the last body before the alarm: enough to notice that it is another day.
 
 ## The supervisor's open records, for a player who is stuck. One stays on the HUD until its step is done.
 enum Hint { NONE, SUPPLY, RECYCLE, CRAFT, RADAR, POWER }
 ## Seconds without progress before each appears. RADAR also appears as soon as the player drives off without a position.
-const HINT_WAIT := {Hint.SUPPLY: 75.0, Hint.RECYCLE: 60.0, Hint.CRAFT: 60.0, Hint.RADAR: 40.0, Hint.POWER: 45.0}
+const HINT_WAIT := {Hint.SUPPLY: 15.0, Hint.RECYCLE: 10.0, Hint.CRAFT: 10.0, Hint.RADAR: 10.0, Hint.POWER: 45.0}
 const DRIVING_OFF := 2.0 ## m/s
 
 enum Step { WAKE, STATION, SEARCH, CHASED, CRAFT, DRIVE, WALK, REPAIR, DELIVER, RETURN, REPRINT, OVER }
@@ -849,37 +847,32 @@ func _lead_giant() -> void:
 	giant.home_position = player.global_position if manager.active_id.is_empty() else manager.stream_anchor
 
 
-## The game prints the next body. It opens its eyes, still hears the melody, and everything is cut.
+## The next body is a day late: morning, no giant, and a quota that ran out meanwhile. The final strike skips its
+## first round for a player already dead, so the game itself lets this body wake, destroys the van and ends the run.
 func _finish() -> void:
 	_enter(Step.REPRINT)
-	await _until(func() -> bool: return not player.is_player_dead and player.recovery.phase == player.recovery.Phase.IDLE, 90.0)
-	await get_tree().create_timer(AFTERMATH).timeout
+	Engine.set_meta(PlaygroundControls.SCENARIO_META, WAKE) # The next unit starts from the beginning.
+	var recovery: Node = player.recovery
+	await _until(func() -> bool: return recovery.phase != recovery.Phase.IDLE, 5.0)
+	recovery.day_late = true
+	await _until(func() -> bool: return recovery.phase == recovery.Phase.RECORD, 30.0)
+	_next_day()
+	await _until(func() -> bool: return is_instance_valid(network.strikes.ending), 90.0)
 	_enter(Step.OVER)
-	await _smash()
-	_curtain.show()
-	_console.play(DeathLog.lost(DispatchNetwork.unit, DispatchNetwork.unit + 1))
-	get_node("/root/GameSettings").set_temporary_master_mute(self, true)
 	print("DISPATCH_DEMO_OVER ", _reached())
-	while not _console.finished():
-		await get_tree().process_frame
-		_console.show_at(_console.time + get_process_delta_time())
-	if "--capture" in OS.get_cmdline_user_args(): return
-	Engine.set_meta(PlaygroundControls.SCENARIO_META, WAKE)
-	get_tree().change_scene_to_file.call_deferred(ENTRY)
 
 
-## Something destroys the van, and with it the fabricator.
-func _smash() -> void:
-	var crash := AudioStreamPlayer.new()
-	crash.stream = preload("res://assets/audio/rv/crash_heavy_a.wav")
-	add_child(crash)
-	crash.play()
-	var left := CRASH
-	while left > 0.0:
-		player.camera.h_offset = randf_range(-0.06, 0.06)
-		player.camera.v_offset = randf_range(-0.05, 0.05)
-		await get_tree().process_frame
-		left -= get_process_delta_time()
+## Behind the console.
+func _next_day() -> void:
+	if is_instance_valid(giant): giant.queue_free()
+	var clock: WorldClock = $WorldClock
+	$WorldClock.next_morning()
+	clock.weather.set_weather(Vector3(1, 0, 0), true) # Clear.
+	var rules := DispatchNetwork.rules()
+	var quota := network.dispatch.quota
+	quota.deadline = network.now() - (rules.warning_hours + rules.strike_hours) * DispatchProfile.HOUR
+	quota.phase = DispatchQuota.Phase.FINAL # Without the notices on the way there, which would give it away.
+	network.strikes.awake = AWAKE
 
 
 func _enter(next: Step) -> void:
@@ -1130,11 +1123,26 @@ func _walk() -> void:
 		await get_tree().create_timer(giant.settings.lift_seconds).timeout
 		await _shoot("07d_giant_holds")
 		await _expect(func() -> bool: return player.is_player_dead, "the giant kills the player", 30.0)
-		await _expect(func() -> bool: return step == Step.OVER, "the reprint ends the demo", 90.0)
-		await _expect(func() -> bool: return _console.shows(DeathLog.APPROVED), "another body is approved", 15.0)
-		await _shoot("09a_approved")
-		await _expect(func() -> bool: return _console.shows(DeathLog.PANIC), "the console stops on the title", 15.0)
-		await _shoot("09b_title")
+		var recovery: Node = player.recovery
+		await _expect(func() -> bool: return recovery.record.shows(DeathLog.APPROVED), "another body is approved", 15.0)
+		await get_tree().create_timer(DeathLog.WAITS.size() * DeathLog.WAIT_STEP + 1.2).timeout
+		await _shoot("09a_day_late")
+		await _expect(func() -> bool: return recovery.awaiting_print(), "the body is ordered", 15.0)
+		await get_tree().create_timer(2.0).timeout
+		await _shoot("09b_print")
+		await _expect(func() -> bool: return not player.is_player_dead and recovery.phase == recovery.Phase.IDLE, "the body wakes", 90.0)
+		print("DISPATCH_DEMO %s: it is the next morning, without the giant" % ("ok" if clock.day_number() == 2 and clock.daylight() >= 1.0 and not is_instance_valid(giant) else "FAIL"))
+		print("DISPATCH_DEMO %s: the sky has cleared (sees %.0f m)" % ["ok" if clock.weather.sample().x == 1.0 else "FAIL", PressureSpawns.effective_fog_end(self)])
+		print("DISPATCH_DEMO %s: nothing warns of the strike yet" % ("ok" if not network.strikes._siren.playing else "FAIL"))
+		await get_tree().create_timer(1.0).timeout
+		await _shoot("09c_next_day")
+		await _expect(func() -> bool: return network.strikes._burst, "the last round hits the van", 10.0)
+		await get_tree().create_timer(0.4).timeout
+		await _shoot("09d_van_destroyed")
+		await _expect(func() -> bool: return not StrikeControl.HULL.has_point(rv.to_local(player.ragdoll_control.bodies["pelvis"].global_position)), "the blast throws the player out of the van", 2.0)
+		await get_tree().create_timer(0.8).timeout
+		await _shoot("09e_thrown_out")
+		await _expect(func() -> bool: return step == Step.OVER, "the run ends", 10.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
 	get_tree().quit()
 
@@ -1216,15 +1224,14 @@ func _entrance(id: String) -> Node3D:
 	return found[0]
 
 
-## Skips the wait. The line has to be up for the step the player is on, and gone once it is done.
+## The line has to come up by itself after its wait for the step the player is on, and gone once it is done.
 func _check_hint(wanted: Hint, shot := "") -> void:
 	await _expect(func() -> bool: return _hint == wanted, "the next hint is %s" % Hint.keys()[wanted], 5.0)
-	_hint_age = INF
 	var feed: Control = player.health_bar.feed
 	if wanted == Hint.NONE:
 		await _expect(func() -> bool: return feed.pinned.is_empty(), "the last hint is gone", 5.0)
 		return
-	await _expect(func() -> bool: return feed.pinned.get("text", "") == _hint_text(wanted), "it shows: " + _hint_text(wanted), 5.0)
+	await _expect(func() -> bool: return feed.pinned.get("text", "") == _hint_text(wanted), "it shows: " + _hint_text(wanted), HINT_WAIT[wanted] + 5.0)
 	await get_tree().create_timer(2.5).timeout
 	await _shoot(shot)
 

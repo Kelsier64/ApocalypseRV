@@ -109,5 +109,15 @@ class ImportCheck(unittest.TestCase):
             self.refresh()
 
 
+class HiddenRuns(unittest.TestCase):
+    def test_nobody_hears_a_hidden_run(self):
+        run = ["res://main.tscn", "--", "--capture"]
+        self.assertEqual(launcher.silenced(run), ["--audio-driver", "Dummy", *run])
+
+    def test_sound_that_was_asked_for_stays(self):
+        for run in (["--audio-driver", "WASAPI", "res://main.tscn"], ["--write-movie", "review.avi", "res://main.tscn"]):
+            self.assertEqual(launcher.silenced(run), run)
+
+
 if __name__ == "__main__":
     unittest.main()
