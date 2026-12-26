@@ -1,7 +1,6 @@
 extends RefCounted
 class_name PlayerSleep
 
-const SAN_PER_HOUR := 10.0
 const SKIP_DURATION := 4.0
 const HOURS := [1, 3, 6]
 const POSE_COLLISION := Transform3D(Basis.IDENTITY, Vector3(0, 1.0, -0.25))
@@ -37,7 +36,7 @@ func begin(player: Node3D, target: Bed) -> String:
 	if player.is_crawling() or player.is_crouching() or player.inventory.is_holding_large_item() or not player.is_on_floor():
 		return "Stand beside the bed to rest"
 	var pose: Transform3D = target.get_node("RestPose").global_transform.orthonormalized()
-	if not _volume_clear(player, capsule, pose * POSE_COLLISION):
+	if not volume_clear(player, capsule, pose * POSE_COLLISION):
 		return "Clear the space above the bed"
 	var entry_local := target.to_local(player.global_position)
 	if absf(entry_local.x) < 0.64 and absf(entry_local.z) < 1.35:
@@ -45,7 +44,7 @@ func begin(player: Node3D, target: Bed) -> String:
 	if not player.enter_ui_mode(): return "Bed unavailable"
 	bed = target
 	bed.occupant = player
-	clock = _owning_clock(player)
+	clock = owning_clock(player)
 	_entry_local = entry_local
 	_exit_yaw = player.global_rotation.y
 	player.crouching = false
@@ -87,7 +86,7 @@ func advance(player: Node3D, delta: float) -> float:
 		if not exit.is_finite():
 			var frame := Transform3D(Basis(Vector3.UP, _exit_yaw), player.global_position)
 			var nearby := [Vector3.ZERO, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
-			exit = _find_exit(player, frame, nearby, [player.get_rid()])
+			exit = find_exit(player, frame, nearby, [player.get_rid()], _exit_yaw)
 		_stand_up(player, exit if exit.is_finite() else player.global_position)
 		return delta
 	if rest_until(player) <= 0.0: request_wake()
@@ -126,7 +125,7 @@ static func rest_until(player: Node) -> float:
 func recover_amount(delta: float) -> float:
 	# Fall back to the standard day length when resting in a clockless scene.
 	var rate := clock.game_seconds_per_real_second() if _clock_running() else WorldClock.DAY_SECONDS / 1800.0
-	return delta * rate * SAN_PER_HOUR / 3600.0
+	return delta * rate * PlayerSanity.RATES.bed_per_game_hour / 3600.0
 
 func end(player: Node3D) -> void:
 	if not active(): return
@@ -153,9 +152,10 @@ func _bed_exit(player: Node3D, forced: bool) -> Vector3:
 	var candidates := [_entry_local, Vector3(side * 0.93, 0.0, 0.0), Vector3(side * 0.93, 0.0, -0.65), Vector3(side * 0.93, 0.0, 0.65)]
 	if forced:
 		candidates.append_array([Vector3(-side * 0.93, 0.0, 0.0), Vector3(-side * 0.93, 0.0, -0.65), Vector3(-side * 0.93, 0.0, 0.65)])
-	return _find_exit(player, bed.global_transform, candidates, [player.get_rid(), bed.get_rid()])
+	return find_exit(player, bed.global_transform, candidates, [player.get_rid(), bed.get_rid()], _exit_yaw)
 
-func _find_exit(player: Node3D, frame: Transform3D, candidates: Array, excluded: Array[RID]) -> Vector3:
+## The first candidate, given in frame, with floor below it and room to stand up.
+static func find_exit(player: Node3D, frame: Transform3D, candidates: Array, excluded: Array[RID], yaw: float) -> Vector3:
 	var sole: float = (player.standing_collision_shape as CapsuleShape3D).height * 0.5 - player.standing_collision_transform.origin.y
 	for offset: Vector3 in candidates:
 		var point := frame * offset
@@ -163,12 +163,12 @@ func _find_exit(player: Node3D, frame: Transform3D, candidates: Array, excluded:
 		var ground: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
 		if ground.is_empty() or ground.normal.dot(Vector3.UP) < 0.7: continue
 		var standing: Vector3 = ground.position + Vector3.UP * (sole + 0.025)
-		var pose := Transform3D(Basis(Vector3.UP, _exit_yaw), standing)
-		if _volume_clear(player, player.standing_collision_shape, pose * player.standing_collision_transform):
+		var pose := Transform3D(Basis(Vector3.UP, yaw), standing)
+		if volume_clear(player, player.standing_collision_shape, pose * player.standing_collision_transform):
 			return standing
 	return Vector3.INF
 
-func _volume_clear(player: Node3D, shape: Shape3D, pose: Transform3D) -> bool:
+static func volume_clear(player: Node3D, shape: Shape3D, pose: Transform3D) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.transform = pose
@@ -179,7 +179,7 @@ func _volume_clear(player: Node3D, shape: Shape3D, pose: Transform3D) -> bool:
 func _clock_running() -> bool:
 	return is_instance_valid(clock) and clock.running
 
-func _owning_clock(player: Node3D) -> WorldClock:
+static func owning_clock(player: Node) -> WorldClock:
 	var ancestor := player.get_parent()
 	while ancestor != null and not ancestor is Viewport:
 		var candidate := ancestor.get_node_or_null("WorldClock") as WorldClock

@@ -79,6 +79,7 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Engine, headlights, gears | B starts or stops the engine and L toggles headlights. R shifts up and T shifts down; when stopped, T goes from first to reverse and R goes back. Z selects reverse, X neutral, and C first directly |
 | Interior lighting | The tablet’s Overview page controls headlights, cabin lights and the engine bay lamp. The Equipment page switches individual devices. Hold F to remove or reinstall the interior light strips |
 | Bed | Stop the RV and press E beside the bed to lie down. Rest restores 10 SAN per game hour. Skip 1, 3, or 6 hours. Press E, Esc, or Get up to stand |
+| Camp chair | Put it down in the RV or on level ground and press E to sit. Rest restores stamina faster and SAN up to half. Press E to stand |
 | Battery | Hold a battery and tap E at the socket to swap it. Hold E to remove it |
 | Replace the engine | Press E at the front to open the service hatch. Stop, turn off the engine, and set the parking brake. Tap E while holding an engine to swap, or hold E to remove |
 | Repair the engine | Hold an engine repair kit, aim at the engine in the bay, and hold H for 3 seconds. Uses one kit and restores 150 durability |

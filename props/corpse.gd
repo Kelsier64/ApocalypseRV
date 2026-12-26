@@ -27,6 +27,7 @@ var previous_chest_target := Transform3D.IDENTITY
 
 func _ready() -> void:
 	super._ready()
+	add_to_group(Groups.CORPSES)
 	process_physics_priority = 4
 	_initialize.call_deferred()
 

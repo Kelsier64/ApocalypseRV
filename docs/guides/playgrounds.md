@@ -27,13 +27,15 @@ For a fixed state such as a model, dashboard, lighting, or vehicle condition, us
 
 The editor and game use the same executable. For window automation, check that the game window is in the foreground. Use `--replay` for sustained movement, since brief key presses cannot reproduce it.
 
-## SAN hallucination playground
+## SAN playground
 
-Run [san_playground.tscn](../../tests/playgrounds/san_playground.tscn) in Godot. Press ↑ or ↓ to change SAN by 5 points. Hold either key to keep adjusting. Use F6 to enter an exact value, including negative values. F5 enters or leaves the seat. After sitting, press Space to release the parking brake and drive with WASD. Below 20 SAN, F7 triggers an eye closure, F8 triggers input delay, and F9 triggers direction errors. On foot, use 1 or 2 to select a snack and hold right-click to eat. F10 resets the playground.
+Run [san_playground.tscn](../../tests/playgrounds/san_playground.tscn) with `--scenario="Night drive"`, `"Day drive"`, `"Chair in the RV"` or `"Chair on the ground"`:
 
-Active at the top right shows the current effect and input delay in milliseconds. After pressing F8, change direction repeatedly or release the parking brake and accelerate from the driver seat to feel commands take effect a beat late. Press F9 to see walking or driving gradually drift off course. A strong episode can briefly reverse steering. Each trigger rolls fresh intensity and duration.
+```console
+uv run scripts/agent/launch-godot.py --background -- res://tests/playgrounds/san_playground.tscn -- --scenario="Night drive"
+```
 
-Below 20 SAN, press F4 to blink and randomly switch visual hallucinations when the eyes reopen, or Shift+F4 to preview negative colors, black and white, oversaturation, spatial distortion, color separation, and narrowed vision in order. The remaining seconds appear at the top right. When the countdown ends, Next blink appears. Press F7 to check whether the effect clears or continues when the eyes reopen. At 0 or negative SAN, F11 triggers a prolonged eye closure. Use F6 to compare the frequency and duration of natural episodes at SAN 19, 10, 0, and −30.
+The drives start in the driver seat with the engine running. The Esc menu's Playground tab sets SAN and the hour, shows the current rate with its reasons, and triggers single effects: blinks, input delay, drift and vision changes below 20 SAN, and long blinks, a stuck throttle and a pulling wheel at zero and below. A stuck throttle waits for the driver to lift the pedal. Add `--capture` to a chair scenario to save a picture under `.godot/san-captures/`. The [bunker playground](../../tests/playgrounds/bunker_playground.tscn) has the same SAN section.
 
 ## Black apparition playground
 

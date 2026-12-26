@@ -132,6 +132,11 @@ func can_save() -> bool: return true
 func take_damage(_amount: float) -> void: pass
 func die() -> void: pass
 
+## Searching and watching from the edge of relay coverage do not count.
+func is_pursuing(player: Node3D) -> bool:
+	if not is_instance_valid(subject) or not phase in [Phase.CHASE, Phase.STOMP, Phase.STAGGER]: return false
+	return subject == player or subject == vehicle_around(player)
+
 # ---------------------------------------------------------------------- senses
 
 ## The beam confirms targets only within reach. A light can be visible
