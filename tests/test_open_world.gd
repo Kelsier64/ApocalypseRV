@@ -898,6 +898,16 @@ func _survey_terminal(panel: Node, antenna: SurveyAntenna, rv: Chassis) -> void:
 	check(survey.frequency == carrier + 1, "Wheel edits the digit beneath the cursor")
 	_survey_key(KEY_DOWN)
 	check(survey.frequency == carrier and panel.display.frame.locked, "Arrows fine-tune one digit")
+	wheel.position = transform_chart * point
+	for i: int in [3, 2]:
+		chart.select_digit(i)
+		for pressed: bool in [true, false]:
+			wheel.pressed = pressed
+			root.push_input(wheel, true)
+		check(chart.digit == i and survey.frequency == carrier + chart.PLACES[i], "Wheel over the plot steps the selected digit")
+		_survey_key(KEY_DOWN)
+	chart.select_digit(3)
+	check(survey.frequency == carrier, "Arrows undo the wheel steps")
 	var monitor: SurveyMonitor = panel.tablet.monitor
 	check(panel.tablet.listening() and chart._audio.text == "[ Audio on ]", "The dash starts with its Audio on")
 	_survey_click(chart._audio, chart._audio.size * 0.5)

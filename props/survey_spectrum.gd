@@ -102,8 +102,8 @@ func _gui_input(event: InputEvent) -> void:
 	accept_event()
 	if p.y < PLOT:
 		if wheel:
-			select_digit(3)
-			tuned.emit(snappedi(_frame.frequency, SignalSurvey.COARSE) + wheel * SignalSurvey.COARSE)
+			select_digit(digit)
+			step(wheel)
 		else:
 			_drag = true
 			_seek(p.x)
