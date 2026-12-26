@@ -5,7 +5,6 @@ extends RefCounted
 
 const COLORS: Dictionary[StringName, Color] = {&"fg": Color("aaaaaa"), &"hi": Color.WHITE, &"ok": Color("55ff55"), &"warn": Color("ffff55"), &"bad": Color("ff5555")}
 const APPROVED: Array[String] = ["REPRINT", "APPROVED"]
-const PANIC: Array[String] = ["FATAL COPY", "ERROR"]
 const FIRST_GAP := .36 ## Seconds from the first error to the second; each later gap is shorter.
 const GAP_SHRINK := .79
 const FASTEST_GAP := .011
@@ -13,17 +12,18 @@ const FLOOD_STEP := .0085
 const CALM_STEP := .07
 const BANNER_STEP := .018
 const FLOOD_LINES := 80
+const WAITS: Array[String] = ["1min 30s", "9h 12min", "23h 59min"] ## The fabricator that takes a day to answer.
+const WAIT_STEP := .8
 const TAGGED_WAVES: Array[int] = [3, 4, 5]
 const PLAIN_WAVES: Array[int] = [0, 1, 2, 6, 7, 8]
 const LETTERS: Dictionary[String, String] = {
-	"A": ".###.|#...#|#...#|#####|#...#|#...#|#...#", "C": ".###.|#...#|#....|#....|#....|#...#|.###.",
+	"A": ".###.|#...#|#...#|#####|#...#|#...#|#...#",
 	"D": "####.|#...#|#...#|#...#|#...#|#...#|####.", "E": "#####|#....|#....|####.|#....|#....|#####",
-	"F": "#####|#....|#....|####.|#....|#....|#....", "I": "#####|..#..|..#..|..#..|..#..|..#..|#####",
-	"L": "#....|#....|#....|#....|#....|#....|#####", "N": "#...#|##..#|##..#|#.#.#|#..##|#..##|#...#",
+	"I": "#####|..#..|..#..|..#..|..#..|..#..|#####",
+	"N": "#...#|##..#|##..#|#.#.#|#..##|#..##|#...#",
 	"O": ".###.|#...#|#...#|#...#|#...#|#...#|.###.", "P": "####.|#...#|#...#|####.|#....|#....|#....",
 	"R": "####.|#...#|#...#|####.|#.#..|#..#.|#...#", "T": "#####|..#..|..#..|..#..|..#..|..#..|..#..",
-	"V": "#...#|#...#|#...#|#...#|#...#|.#.#.|..#..", "Y": "#...#|#...#|.#.#.|..#..|..#..|..#..|..#..",
-	" ": "..|..|..|..|..|..|.."}
+	"V": "#...#|#...#|#...#|#...#|#...#|.#.#.|..#.."}
 
 class Line:
 	var at := 0.0 ## Seconds into the log.
@@ -41,37 +41,19 @@ var _rng := RandomNumberGenerator.new()
 
 
 ## The supervisor files the loss and approves the next body. "remark" is a line from whatever killed the unit.
-static func reprint(lost: int, next: int, restarts: int, seconds: float, remark := "", remark_hold := 0.0) -> DeathLog:
+## "day_late" keeps the approved body waiting a day for the fabricator.
+static func reprint(lost: int, next: int, restarts: int, seconds: float, remark := "", remark_hold := 0.0, day_late := false) -> DeathLog:
 	var log_ := DeathLog.new(lost)
 	log_._collapse(log_._body_errors(), FLOOD_LINES)
 	log_._request(next, restarts)
-	log_._tag("  OK  ", &"ok", "Found device", "dev-fab0.device", "Body Fabricator", CALM_STEP)
-	log_._kernel("fab0: template /units/%d loaded" % next, CALM_STEP)
-	log_._kernel("fab0: metal ok, electronics ok, unknown material ok", CALM_STEP)
+	if not day_late: log_._find_fabricator(next)
 	if not remark.is_empty(): log_._kernel("dispatch[1]: " + remark, remark_hold, &"hi")
 	log_._approve(next, 1.2)
+	if day_late:
+		log_._wait_a_day()
+		log_._find_fabricator(next)
 	log_._tag("  OK  ", &"ok", "Started", "reprint@%d.service" % next, "Reprint Unit %d" % next)
-	log_.length = seconds + remark_hold
-	return log_
-
-
-## The same approval with nothing left to print it on, down to the crash that carries the title.
-static func lost(gone: int, next: int) -> DeathLog:
-	var log_ := DeathLog.new(gone)
-	var errors: Array[Dictionary] = [_error("vehicle1: hull breach, all sections"), _error("vehicle-power: battery not responding"),
-		_error("fab0: USB disconnect, device number 2"), _error("vehicle1: no carrier")]
-	errors.append_array(log_._body_errors())
-	log_._collapse(errors, FLOOD_LINES * 3 / 2)
-	log_._request(next, 0)
-	log_._approve(next, 1.0)
-	log_._tag(" TIME ", &"bad", "Timed out waiting for device", "dev-fab0.device", "Body Fabricator", .2)
-	log_._kernel("fab0: no such device, continuing", .5, &"warn")
-	for text in log_._oops(next): log_._kernel(text, .016)
-	log_._kernel("Kernel panic - not syncing: fatal copy error", .25, &"bad")
-	log_._blank()
-	log_._banner(PANIC, &"bad", 2.6)
-	log_._kernel("Rebooting in 3 seconds..", 3.0)
-	log_.length = log_._at
+	log_.length = seconds + remark_hold + (WAITS.size() * WAIT_STEP if day_late else 0.0)
 	return log_
 
 
@@ -237,14 +219,14 @@ func _approve(next: int, hold: float) -> void:
 	_banner(APPROVED, &"hi", hold)
 
 
-func _oops(next: int) -> Array[String]:
-	var code := PackedStringArray()
-	for i in 22: code.append(_hex(2))
-	var none := "0".repeat(16)
-	return ["BUG: unable to handle kernel NULL pointer dereference at " + none, "Oops: 0002 [#1] PREEMPT SMP",
-		"CPU: 0 PID: %d Comm: cp Not tainted 4.19.0-dispatch #1" % next, "Hardware name: Dispatch Vehicle Unit/VCU-2, BIOS 1.04",
-		"RIP: 0010:copy_unit+0x2f/0x90 [fabricator]", "Code: " + " ".join(code), "RSP: 0018:ffff%s EFLAGS: 00010246" % _hex(12),
-		"RAX: %s RBX: ffff%s RCX: %s30" % [none, _hex(12), "0".repeat(14)], "RDX: %s2f RSI: ffff%s RDI: %s" % ["0".repeat(14), _hex(12), none],
-		"RBP: ffff%s R08: ffff%s R09: %s" % [_hex(12), _hex(12), none], "Call Trace:", " fabricator_print+0x1c4/0x310 [fabricator]",
-		" dispatch_reprint+0x88/0x140 [dispatch]", " vfs_write+0xb1/0x1a0", " ksys_write+0x5a/0xd0", " do_syscall_64+0x55/0x110",
-		" entry_SYSCALL_64_after_hwframe+0x44/0xa9", "---[ end trace %s ]---" % _hex(16)]
+func _find_fabricator(next: int) -> void:
+	_tag("  OK  ", &"ok", "Found device", "dev-fab0.device", "Body Fabricator", CALM_STEP)
+	_kernel("fab0: template /units/%d loaded" % next, CALM_STEP)
+	_kernel("fab0: metal ok, electronics ok, unknown material ok", CALM_STEP)
+
+
+## What follows carries the next day's time stamps.
+func _wait_a_day() -> void:
+	for waited in WAITS:
+		_put([["[", &"fg"], ["***   ", &"bad"], ["] A start job is running for ", &"fg"], ["Body Fabricator", &"hi"], [" (%s / no limit)" % waited, &"fg"]], WAIT_STEP)
+	_uptime += WorldClock.DAY_SECONDS

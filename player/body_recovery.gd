@@ -31,6 +31,7 @@ var _fall_seconds := FALL_SECONDS
 var _death_fade_seconds := DEATH_FADE_SECONDS
 var record := DeathConsole.new()
 var remark := "" ## A line of its own on this death's record, set by whatever caused it.
+var day_late := false ## This death's record waits a day for the fabricator.
 var shade: ColorRect
 var status: Label
 var stalled := false
@@ -152,7 +153,7 @@ func _start_record() -> void:
 	_set_shade(1.0)
 	var network := DispatchNetwork.find(player)
 	var unit := DispatchNetwork.unit
-	record.play(DeathLog.reprint(unit, unit, network.deaths if network != null else 1, RECORD_SECONDS, remark, REMARK_SECONDS if not remark.is_empty() else 0.0))
+	record.play(DeathLog.reprint(unit, unit, network.deaths if network != null else 1, RECORD_SECONDS, remark, REMARK_SECONDS if not remark.is_empty() else 0.0, day_late))
 	record.visible = not watched
 
 func _start_watching() -> void:
@@ -328,6 +329,7 @@ func _hide_hud(view: Viewport) -> void:
 
 func reset() -> void:
 	remark = ""
+	day_late = false
 	crush.stop()
 	game_settings.set_self_only(self, false)
 	_release_order()

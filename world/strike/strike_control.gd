@@ -32,7 +32,7 @@ const PlayerVisual := preload("res://player/player_model_visual.gd")
 const OUTSIDE := Vector2(13.0, 3.2) ## Distance and height of the view of the vehicle's end.
 const OUTSIDE_LEAD := 0.9 ## Seconds before the hit that the view leaves the body.
 const SHOWN := 2.4 ## Seconds the vehicle burns before everything is cut.
-const AWAKE := 0.6 ## Seconds of control in the new body before the last alarm.
+const AWAKE := 0.6 ## Default of `awake`.
 const DENIED_AFTER := 3.0 ## Seconds without a working print before the run is closed.
 const PATIENCE := 45.0
 const CAUSE := "strike"
@@ -44,6 +44,7 @@ var flight := 0.0 ## Seconds until the round on its way hits.
 var target := Vector2.ZERO
 var rounds: Array[StrikeImpact] = []
 var ending: RunEnding
+var awake := AWAKE ## Seconds of control in the new body before the last alarm.
 var rng := RandomNumberGenerator.new()
 var _next := 0.0 ## Seconds until the next hit.
 var _grace := 0.0
@@ -395,7 +396,7 @@ func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 	var recovery: Node = player.recovery
 	if not player.is_player_dead:
 		_open = 0.0 if recovery.visible else _open + delta # Hidden once the eyes are open.
-		if _open < AWAKE: return
+		if _open < awake: return
 		_toned = true
 		flight = LAST_CALL
 		if _approach == null: _compose(_along(DispatchNetwork.rules().strike_beat))

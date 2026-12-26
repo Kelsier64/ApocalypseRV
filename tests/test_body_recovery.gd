@@ -105,6 +105,8 @@ func _run() -> void:
 		printed.append(text)
 	check("\n".join(printed).contains("unit%d: lost" % DispatchNetwork.unit) and console.story.lines[-1].at < console.story.length, "The record files the loss and prints its last line in time")
 	check(widest * DeathConsole.GLYPH.x <= DeathConsole.DRAFT.x, "Every line fits the narrowest console (%d characters)" % widest)
+	var late := DeathLog.reprint(1, 1, 1, player.recovery.RECORD_SECONDS, "", 0.0, true)
+	check(late.lines[-1].at < late.length and late.length > console.story.length, "A record that waits a day still prints its last line in time")
 	check(AudioServer.is_bus_mute(master) and station.jobs.is_empty() and rv.has_materials(recipe.costs), "The record is silent and printing has not started")
 	check(await until(player.recovery.awaiting_print, player.recovery.RECORD_SECONDS), "The order follows the record")
 	check(station.jobs.size() == 1 and station.jobs[0].remaining > recipe.duration * 0.98, "Death places one body order and shows it from the first layer")
