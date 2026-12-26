@@ -204,7 +204,7 @@ func _ready() -> void:
 	var clock: WorldClock = $WorldClock
 	clock.weather_running = false
 	clock.set_time(1, HOURS[PlaygroundControls.scenario(WAKE)])
-	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_MEDIUM if PlaygroundControls.scenario(WAKE) == LIT else WorldWeather.FOG_LIGHT), true)
+	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_HEAVY if PlaygroundControls.scenario(WAKE) == LIT else WorldWeather.FOG_LIGHT), true)
 	_build_curtain()
 	_lay_trees()
 	_add_controls()
@@ -282,7 +282,7 @@ func _add_controls() -> void:
 	controls.toggle("Spike strips, wrecks and the Barrel Man on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
 	controls.button("Tune the tablet to the station", _tune)
 	controls.button("Bring the giant now", func() -> void: _bring_giant())
-	controls.note("Fixed seed. Light fog, thicker once the station is lit. The RV's battery does not run down. The bunker's own Raker, apparitions and batteries and the crawler are removed. Its Overprint sleeps on the third floor and follows its own rules. The strike and its game over are the game's own.")
+	controls.note("Fixed seed. Light fog, dense once the station is lit. The RV's battery does not run down. The bunker's own Raker, apparitions and batteries and the crawler are removed. Its Overprint sleeps on the third floor and follows its own rules. The strike and its game over are the game's own.")
 
 
 ## ---- Stage
@@ -741,7 +741,7 @@ func _process(delta: float) -> void:
 	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and player.global_position.distance_to(trees.origin) < 45.0: _enter(Step.WALK)
 	if step < Step.REPAIR and network.broadcasting(station.id):
 		_enter(Step.REPAIR)
-		($WorldClock as WorldClock).weather.set_weather(Vector3(0, 0, WorldWeather.FOG_MEDIUM), true) # It closes in while the player is inside.
+		($WorldClock as WorldClock).weather.set_weather(Vector3(0, 0, WorldWeather.FOG_HEAVY), true) # It closes in while the player is inside and hides the giant until close by.
 	if step in [Step.REPAIR, Step.RETURN] and network.completed(station.id) and not times.has(Step.DELIVER):
 		_outside = 0.0
 		_enter(Step.DELIVER)
@@ -1102,27 +1102,30 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: it is not night outside (%.2f daylight, sun %.2f)" % ["ok" if clock.sun_direction().y > 0.0 and clock.sun.light_energy > 0.0 else "FAIL", clock.daylight(), clock.sun.light_energy])
 		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
 		print("DISPATCH_DEMO %s: it starts past the fog" % ("ok" if entrance.gap() >= PressureSpawns.effective_fog_end(self) else "FAIL"))
-		# The player turns toward the melody and keeps watching.
+		# The player looks along the way back to the RV, and at the giant once it hunts them.
+		var way := rv.global_position - player.global_position
 		var roof: Node3D = network._buildings[station.id].get_ref()
 		var called := [false]
 		var watching := func() -> void:
 			if is_instance_valid(roof) and roof.call("calling_out"): called[0] = true
 			if is_instance_valid(giant) and not player.is_player_dead and not giant.grab.has_player():
-				var to := giant.global_position - player.global_position
+				var to := giant.global_position - player.global_position if entrance.stage == GiantEntrance.Stage.HUNT else way
 				player.rotation.y = atan2(-to.x, -to.z)
 		get_tree().physics_frame.connect(watching)
-		for at: float in [90.0, 75.0, 60.0]:
+		await _shoot("07a_fog")
+		for at: float in [32.0, 27.0]:
 			await _expect(func() -> bool: return entrance.gap() < at, "the giant walks to %.0f m" % at, 40.0)
-			await _shoot("07a_giant_walks_%.0f" % at)
+			print("DISPATCH_DEMO %s: it passes unaware, in view" % ("ok" if entrance.stage == GiantEntrance.Stage.WALK and entrance.shows() else "FAIL"))
+			await _shoot("07a_giant_passes_%.0f" % at)
 		print("DISPATCH_DEMO %s: the station's roof leaves the melody alone" % ("FAIL" if called[0] else "ok"))
 		var pace := [0.0] # A lambda keeps its own copy of a plain number.
 		await _expect(func() -> bool:
 			if entrance.stage == GiantEntrance.Stage.WALK: pace[0] = giant.velocity.length()
 			return entrance.stage == GiantEntrance.Stage.HUNT, "the giant notices the player", 40.0)
-		print("DISPATCH_DEMO %s: close by and in mid-stride (%.0f m, %.1f m/s)" % ["ok" if entrance.gap() < 60.0 and pace[0] > giant.settings.patrol_speed * 0.5 else "FAIL", entrance.gap(), pace[0]])
+		print("DISPATCH_DEMO %s: close by and in mid-stride (%.0f m, %.1f m/s)" % ["ok" if entrance.gap() < PressureSpawns.effective_fog_end(self) and pace[0] > giant.settings.patrol_speed * 0.5 else "FAIL", entrance.gap(), pace[0]])
 		await _expect(func() -> bool: return giant.phase == SlenderSpeaker.Phase.CHASE and giant.target_player == player and giant.target_vehicle == null, "it hunts the player at once, not the RV", 1.0)
 		await _shoot("07b_giant_notices")
-		await _expect(func() -> bool: return entrance.gap() < 22.0, "the giant closes in", 20.0)
+		await _expect(func() -> bool: return entrance.gap() < 15.0, "the giant closes in", 20.0)
 		await _shoot("07c_giant_close")
 		await _expect(func() -> bool: return giant.grab.has_player(), "the giant takes the player in its hands", 40.0)
 		await get_tree().create_timer(giant.settings.lift_seconds).timeout
