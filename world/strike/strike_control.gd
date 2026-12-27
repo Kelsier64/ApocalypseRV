@@ -372,6 +372,17 @@ func _close_unit(player: CharacterBody3D) -> void:
 	network.dispatch.quota.lose()
 	player.blame(CAUSE)
 	player.kill()
+	# A protected operator needs no reprint to identify the vehicle for the last round.
+	if not player.is_player_dead:
+		_home = _vehicle(player)
+		if _home == null:
+			var nearest := INF
+			for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
+				if not rv is Chassis or not WorldEntities.same_world(player, rv): continue
+				var distance := player.global_position.distance_squared_to(rv.global_position)
+				if distance < nearest:
+					nearest = distance
+					_home = rv
 	_siren.stop()
 	stage = Stage.REPRINT
 	_waited = 0.0
@@ -459,7 +470,7 @@ func _destroy_home(player: CharacterBody3D) -> void:
 	BarrelExplosion.damage(_second, origin, _home, blast)
 	player.blame(CAUSE)
 	player.kill()
-	if aboard: _throw_out(player)
+	if aboard and player.is_player_dead: _throw_out(player)
 	for panel in _panels():
 		if not panel.is_destroyed: panel.take_damage(panel.current_health)
 	for device: Node in _home.get_equipment():

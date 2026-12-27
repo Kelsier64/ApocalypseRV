@@ -740,6 +740,16 @@ func _check_sounds() -> void:
 	await _frames(10)
 	_check(presence.playing, "The whisper hangs on a present white apparition")
 	white.suspend_outdoors()
+	var protected := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	world.add_child(protected)
+	protected.god_mode = true
+	white.configure(protected, clock)
+	white._phase = Apparition.Phase.VISIBLE
+	white.show()
+	white._touch_player()
+	_check(not protected.is_player_dead and white._phase == Apparition.Phase.HIDDEN and not white.visible and white._time_left > 0.0, "A protected contact ends the apparition and schedules a fresh encounter")
+	protected.free()
+	player.camera.make_current()
 	await _frames(ceili(WhiteAudio.FADE_OUT_SECONDS * Engine.physics_ticks_per_second) + 4)
 	_check(not presence.playing, "The whisper fades out when the white apparition leaves")
 	white.queue_free()

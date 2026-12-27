@@ -50,6 +50,9 @@ func _run() -> void:
 	await _build()
 	await _final_complete()
 	await _tear_down()
+	await _build()
+	await _final_protected()
+	await _tear_down()
 	for message in failures: push_error(message)
 	if failures.is_empty(): print("PASS: strike siren, rounds, protections, sleep and endings")
 	quit(0 if failures.is_empty() else 1)
@@ -425,6 +428,17 @@ func _final_complete() -> void:
 	check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.SHOWN + 0.2), "Then the run is cut")
 	if not is_instance_valid(strikes.ending): return
 	check(RunEnding.record.get("blocked") == &"vehicle", "The lost vehicle is why nothing prints: %s" % RunEnding.record)
+	_check_filed(unit)
+
+
+func _final_protected() -> void:
+	var unit := DispatchNetwork.unit
+	player.god_mode = true
+	_countdown(0.0)
+	var limit := StrikeControl.OUTDOORS + rules.final_lead + StrikeControl.AWAKE + StrikeControl.LAST_CALL + StrikeControl.SHOWN + 2.0
+	check(await until(func() -> bool: return is_instance_valid(strikes.ending), limit), "Protection cannot save the unit")
+	check(not player.is_player_dead and player.current_player_health == player.max_player_health, "Both rounds spare the body")
+	check(strikes._burst and strikes._home == rv and strikes._panels().all(func(panel: Node) -> bool: return panel.is_destroyed), "The last round still destroys the RV without a reprint")
 	_check_filed(unit)
 
 

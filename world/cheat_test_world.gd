@@ -1,5 +1,5 @@
 extends "res://world/main_world.gd"
-## Latest outdoor generation and the old garage, with `cheat true` defaults.
+## Latest outdoor generation and the old garage, with unlimited resources.
 
 func _ready() -> void:
 	super._ready()

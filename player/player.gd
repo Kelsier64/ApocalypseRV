@@ -140,6 +140,11 @@ var max_player_health: float = 100.0
 var current_player_health: float = 100.0
 var damage_cooldown: float = 0.0
 var is_player_dead: bool = false
+## Run-local body protection. Release both sides of an existing hold immediately.
+var god_mode := false:
+	set(value):
+		god_mode = value
+		if value and is_grabbed(): grab_control.end("god_mode")
 
 # Stamina is spent only by normal movement, not RV climbing or driving.
 var current_stamina: float = MAX_STAMINA
@@ -1438,7 +1443,7 @@ func _advance_san_effects(delta: float) -> void:
 
 func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 	if PlayerSurvival.simulation_active(self):
-		var ticks := survival.advance(delta)
+		var ticks := 0 if god_mode else survival.advance(delta)
 		if rest_recovery <= 0.0: sanity.advance(self, delta)
 		for tick in mini(ticks, ceili(current_player_health / Difficulty.damage_scale())):
 			if is_player_dead: break
@@ -1528,7 +1533,7 @@ func blame(source: String) -> void:
 	_blamed_at = Engine.get_process_frames()
 
 func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_limb := false) -> void:
-	if is_player_dead: return
+	if god_mode or is_player_dead: return
 	if damage_cooldown > 0.0: return
 	if not is_finite(amount) or amount <= 0.0: return
 	if sleep.active(): sleep.request_wake()
@@ -1541,6 +1546,7 @@ func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_lim
 ## The one way damage reaches health, so difficulty scales it here. kill() and the
 ## executions set health directly and stay deaths on every level.
 func _commit_health_loss(amount: float, cause: InjuryEffects.Cause, severed_limb := false) -> void:
+	if god_mode: return
 	amount *= Difficulty.damage_scale()
 	var before := current_player_health
 	current_player_health = maxf(0.0, before - amount)
@@ -1554,7 +1560,7 @@ func _commit_health_loss(amount: float, cause: InjuryEffects.Cause, severed_limb
 		injury_effects.play_hit((before - current_player_health) / maxf(max_player_health, 1.0), cause, severed_limb)
 
 func start_cabin_injury_effect(rv: Chassis, speed_change: float) -> bool:
-	if is_player_dead or is_grabbed() or damage_cooldown > 0.0 or (_departure_rv == rv and _departure_hit): return false
+	if god_mode or is_player_dead or is_grabbed() or damage_cooldown > 0.0 or (_departure_rv == rv and _departure_hit): return false
 	if not is_instance_valid(seated_in) or ClimbMath.find_rv_ancestor(seated_in) != rv: return false
 	var injury := RVCrashDamage.injury(rv.handling_profile, speed_change, true)
 	var damage: float = injury.get("damage", 0.0) * Difficulty.damage_scale()
@@ -1573,7 +1579,7 @@ func apply_crash_hit(rv: Chassis, event_id: int, speed_change: float, inherited:
 	_crash_event = event_id
 	var departure_already_hit := _departure_rv == rv and _departure_hit
 	if _departure_rv == rv: _departure_hit = true
-	var protected := damage_cooldown > 0.0 or departure_already_hit
+	var protected := god_mode or damage_cooldown > 0.0 or departure_already_hit
 	var retain_seat := seated and is_instance_valid(seated_in)
 	var attached := rv_support.rv == rv or active_climb_rv == rv
 	if not retain_seat and (attached or _departure_rv == rv):
@@ -1602,7 +1608,7 @@ func kill(sudden := false) -> void:
 	kill_from(DeathReason.ORDINARY, sudden)
 
 func kill_from(reason: DeathReason, sudden := false) -> void:
-	if is_player_dead: return
+	if god_mode or is_player_dead: return
 	current_player_health = 0.0
 	_update_health_bar()
 	_player_die(sudden, reason)
@@ -1610,7 +1616,7 @@ func kill_from(reason: DeathReason, sudden := false) -> void:
 ## One explosion owns one hurt-cooldown decision, including all of its cuts.
 ## Capture platform motion before a leg cut can force the player out of a seat.
 func apply_explosion_hit(amount: float, limb_count: int = 0, blast_impulse: Vector3 = Vector3.ZERO) -> bool:
-	if is_player_dead or damage_cooldown > 0.0 or not is_finite(amount) or amount <= 0.0 or not blast_impulse.is_finite(): return false
+	if god_mode or is_player_dead or damage_cooldown > 0.0 or not is_finite(amount) or amount <= 0.0 or not blast_impulse.is_finite(): return false
 	if sleep.active(): sleep.request_wake()
 	sitting.request_stand()
 	consumables.cancel()
@@ -1836,7 +1842,7 @@ func cancel_execution(owner: Node3D, reason: String = "cancelled") -> void:
 	if is_executing() and grab_control.captor == owner: grab_control.end(reason)
 
 func complete_execution(owner: Node3D) -> bool:
-	if not is_executing() or grab_control.captor != owner or grab_control.execution_finished or is_player_dead: return false
+	if god_mode or not is_executing() or grab_control.captor != owner or grab_control.execution_finished or is_player_dead: return false
 	grab_control.execution_finished = true
 	# Batch all surviving parts before capabilities/death are evaluated. Head
 	# remains last for detached-head camera/ragdoll handoff, exactly once.
@@ -1845,7 +1851,7 @@ func complete_execution(owner: Node3D) -> bool:
 	return true
 
 func crush_in_scrapper(owner: Node3D) -> bool:
-	if is_player_dead or not is_instance_valid(owner) or not WorldEntities.same_world(self, owner) or not owner.has_method("is_powered_feed") or not owner.is_powered_feed(): return false
+	if god_mode or is_player_dead or not is_instance_valid(owner) or not WorldEntities.same_world(self, owner) or not owner.has_method("is_powered_feed") or not owner.is_powered_feed(): return false
 	current_player_health = 0.0
 	_update_health_bar()
 	blame("scrapper")
@@ -1881,6 +1887,7 @@ func sever_scrapper_part(part: StringName, owner: Node3D) -> bool:
 	return true
 
 func _crush_body(context: Dictionary) -> void:
+	if god_mode: return
 	if context.get("captor") is Monster: blame(context.captor.monster_name.to_lower())
 	_execution_crush_in_progress = true
 	for part: StringName in [&"left_arm", &"right_arm", &"left_leg", &"right_leg", &"head"]:
@@ -1917,14 +1924,14 @@ func grab_contact_origin() -> Vector3:
 
 func apply_grab_clamp(captor: Node3D) -> void:
 	# The teeth close before the tearing damage: a jolt and a first spray.
-	if not is_grabbed() or grab_control.captor != captor or is_player_dead: return
+	if god_mode or not is_grabbed() or grab_control.captor != captor or is_player_dead: return
 	grab_control.bite_clamp()
 	var visuals := get_node_or_null("Visuals")
 	if visuals != null and visuals.has_method("bite_contact"):
 		preload("res://player/player_gore.gd").spawn(self, visuals.bite_contact(captor.grab.bite_part).origin, {"captor": captor, "minor": true})
 
 func apply_grab_bite(captor: Node3D, fatal: bool) -> void:
-	if not is_grabbed() or grab_control.captor != captor or is_player_dead: return
+	if god_mode or not is_grabbed() or grab_control.captor != captor or is_player_dead: return
 	grab_control.bite_impact()
 	if captor is Monster: blame(captor.monster_name.to_lower())
 	consumables.cancel()
@@ -1990,7 +1997,7 @@ func crawl_speed() -> float:
 	return CRAWL_ONE_LEG_SPEED if body_state.has_part(&"left_leg") or body_state.has_part(&"right_leg") else CRAWL_NO_LEGS_SPEED
 
 func sever_part(part: StringName, context: Dictionary = {}) -> bool:
-	if is_player_dead or not PlayerBodyState.PARTS.has(part) or not body_state.has_part(part): return false
+	if god_mode or is_player_dead or not PlayerBodyState.PARTS.has(part) or not body_state.has_part(part): return false
 	consumables.cancel()
 	var was_crawling := is_crawling()
 	var visuals := get_node_or_null("Visuals")

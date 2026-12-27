@@ -5,6 +5,8 @@ extends RefCounted
 const HELD := ["orders", "log", "original"]
 const LOG_SHOWN := 6
 var _screen: TitleScreen
+var pending := {}
+var pending_seed := -1
 
 
 func _init(screen: TitleScreen) -> void:
@@ -27,7 +29,11 @@ func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool
 	var number := target.trim_prefix("unit")
 	var earlier := target.begins_with("unit") and number.is_valid_int() and number.to_int() < unit
 	match command:
+		"cheat": _cheat(words)
 		"help":
+			if words == PackedStringArray(["cheat"]):
+				_screen.say("cheat: command not found")
+				return true
 			_screen.say("ls  cat  rm  cp  ps  kill  who  whoami  mail  ping")
 			_screen.say("clear  settings  dispatch  reboot  exit")
 		"ls":
@@ -77,6 +83,30 @@ func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool
 			return false
 		_: _screen.say(command.left(36) + ": command not found")
 	return true
+
+
+func _cheat(words: PackedStringArray) -> void:
+	var command := CheatCommand.new(words, CheatCommand.TITLE)
+	if not command.error.is_empty():
+		_screen.say("cheat: " + command.error)
+		return
+	if command.setting == "seed":
+		var value := command.values[0]
+		if command.values.size() != 1 or (value != "off" and not _valid_seed(value)):
+			_screen.say("seed: expected number or off")
+			return
+		pending_seed = -1 if value == "off" else value.to_int()
+	for toggle in command.toggles:
+		pending[toggle] = command.enabled(pending.get(toggle, false))
+	for toggle: String in CheatCommand.TITLE:
+		_screen.say("%s: %s" % [toggle, "on" if pending.get(toggle, false) else "off"])
+	_screen.say("seed: " + ("off" if pending_seed < 0 else str(pending_seed)))
+
+
+func _valid_seed(value: String) -> bool:
+	if not value.is_valid_int() or value.left(1) in ["-", "+"]: return false
+	var digits := value.lstrip("0")
+	return digits.length() < 19 or (digits.length() == 19 and digits <= "9223372036854775807")
 
 
 ## True once the unit is on its way. The next unit after a lost one goes out on the same difficulty unless told otherwise.

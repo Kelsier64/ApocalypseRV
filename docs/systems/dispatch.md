@@ -174,7 +174,7 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 - `StrikeControl` treats a player inside a `PoiInstanceManager` as indoors and uses the manager's `stream_anchor` as their place outdoors.
 - `BodyRecovery.condemned` marks a unit the network has written off. It still wakes from a finished print, but never revives on the spot. `watched` keeps its death from closing the view or taking the camera back.
 - Rounds share `BarrelExplosion.damage` with the oil barrel. `DispatchProfile.blast()` supplies the numbers.
-- `StrikeControl` ends the run through `RunEnding.begin`.
+- `StrikeControl` ends the run through `RunEnding.begin`. If god mode prevents the first death, the last round targets the occupied RV or the nearest RV in the same world without waiting for a reprint. The body survives and the unit is still lost.
 - Bearings treat -Z as north, matching `RegionPlanner` keys.
 - Every whitelisted supply has a recipe made only of scavengeable materials, and a power item can always be crafted. The test also walks six greedy deliveries on several seeds and checks that the list never empties.
 - Where no `DispatchNetwork` is in the tree, a station counts as online and asks for nothing, so interiors can be shown and tested alone.

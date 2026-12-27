@@ -269,7 +269,10 @@ func check_single_hand_capture(side: String) -> void:
 	check(player.grab_control.captor == giant and player.camera.current
 		and player.grab_control.execution_observer == null and not player.body_collision_shape.disabled,
 		side + " hand transfers shared ownership and full collision while retaining first-person view during lift")
-	giant.grab.cancel(giant, "fixture_reset")
+	player.god_mode = true
+	check(giant.phase == SlenderSpeaker.Phase.RECOVER and not player.is_grabbed() and player.camera.current, "Protection interrupts the lift for both actors")
+	check(not player.complete_execution(giant) and not player.is_player_dead and player.body_state.has_part(&"head"), "A late crush cannot kill the released player")
+	player.god_mode = false
 
 func check_independent_finger_contact(side: String) -> void:
 	reset_player(Vector3(0, -.249, -2.1))

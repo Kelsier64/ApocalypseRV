@@ -162,7 +162,7 @@ func active() -> bool:
 	return is_instance_valid(captor)
 
 func can_begin() -> bool:
-	return not active() and immunity <= 0 and not player.is_player_dead and player.locomotion_state == player.LocomotionState.NORMAL
+	return not player.god_mode and not active() and immunity <= 0 and not player.is_player_dead and player.locomotion_state == player.LocomotionState.NORMAL
 
 func begin(owner_node: Node3D, count: int) -> bool:
 	if not can_begin() or not is_instance_valid(owner_node): return false
@@ -234,7 +234,7 @@ func _twist(degrees: Vector3, side: float) -> Vector3:
 
 func can_begin_execution() -> bool:
 	# Giant hands can reach crawling, roof-supported and climbing survivors.
-	return not active() and immunity <= 0 and not player.is_player_dead and not player.is_cheat_flying()
+	return not player.god_mode and not active() and immunity <= 0 and not player.is_player_dead and not player.is_cheat_flying()
 
 func begin_execution(owner_node: Node3D, anchor: Node3D, look_target: Node3D) -> bool:
 	if not can_begin_execution() or not is_instance_valid(owner_node) or not is_instance_valid(anchor) or not is_instance_valid(look_target): return false

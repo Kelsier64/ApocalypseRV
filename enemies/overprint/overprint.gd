@@ -526,10 +526,14 @@ func _aim_hold(share: float) -> void:
 	_focus.global_position = into + (_heading if way.length() < 0.1 else way.normalized()) * 1.5 + Vector3.UP * 0.4
 
 func _kill() -> void:
-	_fed = true
-	_taking = true
 	_player.blame("unknown") # The network has no word for it.
 	_player.kill_from(_player.DeathReason.OVERPRINT, true)
+	if not _player.is_player_dead:
+		_strike_wait = settings.strike_wait
+		_enter(Phase.LISTENING)
+		return
+	_fed = true
+	_taking = true
 	_player.recovery.remark = "Record corrected. Units on duty: %d." % (headcount() + 1)
 	_enter(Phase.FUSING)
 

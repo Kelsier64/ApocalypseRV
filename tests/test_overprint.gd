@@ -39,6 +39,7 @@ func _run() -> void:
 		await _check_pursuit()
 		await _check_sense()
 		await _check_turning()
+		await _check_protected()
 		await _check_touch()
 		await _check_remains()
 		await _check_return()
@@ -408,6 +409,23 @@ func _check_turning() -> void:
 			player.set_physics_process(true)
 			return
 	player.set_physics_process(true)
+
+func _check_protected() -> void:
+	_press("Asleep on the deepest floor")
+	var actor: Overprint = hunt.actor
+	await _ticks(3)
+	_stand(actor.spine.points[6] + actor.spine.rights[6])
+	var caught := await WAIT.until(self, func() -> bool: return player.is_executing(), 5000, true)
+	_check(caught, "Execution starts before protection")
+	player.god_mode = true
+	player.grab_control.immunity = 0
+	_check(not player.can_be_executed() and not player.complete_execution(actor), "A released execution cannot complete or start again")
+	await _ticks(3)
+	_check(not player.is_grabbed() and not player.is_gameplay_input_blocked() and player.camera.current, "The player owns input and the view again")
+	_check(not player.is_player_dead and not actor._fed and not actor._taking and actor.phase not in [Phase.SEIZING, Phase.FUSING] and actor._strike_wait > 0, "The Overprint backs off without claiming a body")
+	_check(player.recovery.remark.is_empty() and not player.recovery.shade.is_visible_in_tree(), "No death remark or blackout")
+	player.god_mode = false
+	player.complete_world_transition(bunker.spawn_transform())
 
 func _check_touch() -> void:
 	_press("Asleep on the deepest floor")

@@ -1,5 +1,8 @@
 extends SceneTree
 
+class PoweredFeed extends Node3D:
+	func is_powered_feed() -> bool: return true
+
 const Fixture := preload("res://tests/support/rv_handling_fixture.gd")
 var failures: Array[String] = []
 
@@ -7,6 +10,33 @@ func _initialize() -> void: run.call_deferred()
 
 func check(value: bool, message: String) -> void:
 	if not value: failures.append(message)
+
+func _check_protection(player: CharacterBody3D, vehicle: Chassis) -> void:
+	var health: float = player.current_player_health
+	var saved: Dictionary = player.survival.capture()
+	player.god_mode = true
+	player.take_damage(health)
+	player._commit_health_loss(health, player.InjuryEffects.Cause.STARVATION)
+	player._advance_survival(PlayerSurvival.STARVATION_SECONDS)
+	check(player.survival.hunger == saved.hunger, "Hunger stops")
+	player.survival.hunger = 0.0
+	player.drain_san(PlayerSurvival.MAX_SAN)
+	player._advance_survival(PlayerSurvival.STARVATION_SECONDS, 1.0)
+	check(player.survival.starvation_elapsed == 0 and player.survival.san > 0 and player.survival.san < saved.san, "Starvation stops while SAN loss and recovery work")
+	player.survival.restore(saved)
+	check(not player.apply_explosion_hit(health, PlayerBodyState.PARTS.size()), "A blast cannot cut the protected body")
+	check(not player.apply_crash_hit(vehicle, 0, vehicle.handling_profile.crash_lethal_speed * 2, Vector3.ZERO, false), "A lethal crash cannot injure")
+	var feed := PoweredFeed.new()
+	player.get_parent().add_child(feed)
+	check(not player.crush_in_scrapper(feed), "Powered rollers cannot take the player")
+	feed.free()
+	player.kill()
+	player.kill(true)
+	player._crush_body({})
+	for part: StringName in PlayerBodyState.PARTS:
+		check(not player.sever_part(part) and player.body_state.has_part(part), "Still attached: " + part)
+	check(not player.is_player_dead and player.current_player_health == health and player.damage_cooldown == 0.0, "Protection preserves health and leaves no cooldown")
+	player.god_mode = false
 
 func run() -> void:
 	var world := Node3D.new()
@@ -18,6 +48,7 @@ func run() -> void:
 	var profile := vehicle.handling_profile
 	var player := Fixture.player(world, Vector3(5.0, 1.0, 0.0))
 	await physics_frame
+	_check_protection(player, vehicle)
 	var injury = player.injury_effects
 	player.take_damage(player.max_player_health * injury.BLACKOUT_THRESHOLD * 0.4)
 	check(injury._focus_peak > 0.0 and injury._black_start < 0.0 and injury._ring_start < 0.0, "Light direct damage triggers defocus without blackout or ringing")
@@ -66,6 +97,9 @@ func run() -> void:
 	vehicle.freeze = false
 	seat.interact_hold(driver)
 	for i in 90: await physics_frame
+	driver.god_mode = true
+	check(not driver.start_cabin_injury_effect(vehicle, profile.crash_lethal_speed), "Protected drivers skip pre-impact blackout")
+	driver.god_mode = false
 	vehicle.handbrake = false
 	vehicle.linear_velocity = Vector3.FORWARD * lerpf(profile.crash_sever_speed, profile.crash_lethal_speed, 0.5)
 	var jolt_before_blackout := false

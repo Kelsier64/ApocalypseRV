@@ -1,5 +1,5 @@
 extends SceneTree
-## The terminal without a world: prints by seed, the prompt, the menu, and input during the events.
+## The terminal, its menu and events, and one-shot choices through dispatch.
 
 const ROLLS := 4000
 var failures: Array[String] = []
@@ -61,12 +61,81 @@ func _run() -> void:
 	await _misprints()
 	await _lost()
 	_rare_moment()
-	title.queue_free()
+	await _cheats()
 	await process_frame
 	check(UnitHistory.path.is_empty(), "A title that is not the running game opens no history")
 	for message in failures: push_error(message)
 	if failures.is_empty(): print("PASS: title prints, prompt, menu and events")
 	quit(0 if failures.is_empty() else 1)
+
+
+func _submit(line: String) -> String:
+	title.feed.clear()
+	title.prompt()
+	write_command(line)
+	check(title.typed == line, "Full input fits: " + line)
+	key(KEY_ENTER)
+	check(await until(func() -> bool: return title.shell), "Back at a prompt after " + line)
+	return said().split("\n", true, 1)[1]
+
+
+func _cheats() -> void:
+	check(not (await _submit("help")).contains("cheat"), "Title help hides cheat")
+	check((await _submit("help cheat")).contains("cheat: command not found"), "No hidden help")
+	var clean := await _submit("cheat")
+	for name: String in CheatCommand.TITLE + ["seed"]:
+		check(clean.contains(name + ": off"), "Initial state: " + name)
+	await _submit("cheat fuel power materials god skip on")
+	await _submit("cheat fuel power")
+	var state := await _submit("cheat seed 0")
+	check(state.contains("power: off") and state.contains("fuel: off") and state.contains("god: on") and state.contains("seed: 0"), "Flip several and accept seed zero")
+	for line in ["cheat true", "cheat status", "cheat god false", "cheat god bad", "cheat god god", "cheat seed 1.5", "cheat seed 9223372036854775808", "cheat seed 1 extra"]:
+		await _submit(line)
+		check(await _submit("cheat") == state, "Bad input is atomic: " + line)
+	for line in ["cheat god fly", "cheat time 12:00", "cheat wind gale", "cheat weather fog"]:
+		check((await _submit(line)).contains("not available here"), "RV only: " + line)
+	check((await _submit("cheat off")).contains("seed: 0"), "Off clears toggles only")
+	check(await _submit("cheat seed off") == clean, "Seed off restores default")
+	await _submit("cheat god")
+	await _submit("cheat seed 123")
+	title.commands.run("reboot")
+	title.hurry()
+	check(await until(func() -> bool: return title.shell) and await _submit("cheat") == clean, "Reboot drops pending choices")
+	title.world_seed = 43
+	await _submit("cheat seed 42")
+	await _submit("cheat fuel power materials god skip on")
+	var shell := title.commands
+	var sent: Array[Node] = []
+	title.started.connect(func(world: Node) -> void:
+		check(title.world_seed == 43, "Playground default preserved")
+		sent.append(world))
+	write_command("dispatch --normal")
+	key(KEY_ENTER)
+	if not await until(func() -> bool: return not sent.is_empty(), 60.0):
+		check(false, "Dispatch wakes the world")
+		return
+	var world := sent[0]
+	var rv: Chassis = world.get_node("NewRv/Chassis")
+	var player := world.get_node("Player")
+	var tutorial: OrientationController = world.get_node("StartRun/Tutorial")
+	check(world.get_node("WorldGenerator").world_seed == 42, "One seed overrides the playground default")
+	check(shell.pending.is_empty() and shell.pending_seed < 0, "Dispatch consumed the choices")
+	check(await until(func() -> bool: return tutorial.status == "skipped") and tutorial.inner_gate_unlocked() and tutorial.entry_snapshot.is_empty(), "Same skip as the settings menu")
+	var commands := RVTerminalCommands.new()
+	var context := {"rv": rv, "player": player}
+	var report := "\n".join(commands.execute("cheat", context).lines)
+	check(report.count("UNLIMITED") == 3 and report.contains("God: ON") and report.contains("Time:") and report.contains("Weather:") and report.contains("Wind:"), "RV reads live dispatch state")
+	commands.execute("cheat off", context)
+	check(not player.god_mode and not rv.unlimited_fuel and not rv.unlimited_power and not rv.unlimited_materials, "RV clears dispatch choices")
+	current_scene = null
+	world.queue_free()
+	await process_frame
+	title = preload("res://title/title_screen.tscn").instantiate()
+	root.add_child(title)
+	title.play(TitleScreen.Mode.LOST)
+	title.hurry()
+	check(await _submit("cheat") == clean, "A lost unit leaves nothing for the next dispatch")
+	title.queue_free()
 
 
 func _prints() -> void:

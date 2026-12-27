@@ -32,9 +32,20 @@ func _ready() -> void:
 
 ## Returns true while the water owns the body's movement.
 func advance(delta: float) -> bool:
-	if not active:
+	if not active or player.god_mode:
 		var feet: Vector3 = player.feet_position()
 		var flood := _flood_at(feet)
+		if player.god_mode:
+			reset()
+			if flood != null and flood.swallows(flood.to_local(feet)):
+				var shore: Vector3 = player.ragdoll_control.standing_near(feet)
+				# If all nearby landings are obstructed, surface with movement still free.
+				if not shore.is_finite():
+					shore = player.global_position + Vector3.UP * (flood.global_position.y - feet.y)
+				player.global_position = shore
+				player.velocity.y = 0.0
+				player.reset_physics_interpolation()
+			return false
 		if flood == null or not flood.swallows(flood.to_local(feet)): return false
 		_begin()
 	elapsed += delta

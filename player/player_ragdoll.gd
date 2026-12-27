@@ -210,7 +210,9 @@ func release_body_for_recycling() -> void:
 	body_released = true
 
 func recovery_position() -> Vector3:
-	var center: Vector3 = recovery_anchor if body_released else bodies["pelvis"].global_position
+	return standing_near(recovery_anchor if body_released else bodies["pelvis"].global_position)
+
+func standing_near(center: Vector3) -> Vector3:
 	# Search the floor around a pit, never its bed: reviving there would drown again.
 	var interior := player.get_parent() as PoiInterior
 	var flood: BunkerFlood = interior.flood_at(center) if interior != null else null

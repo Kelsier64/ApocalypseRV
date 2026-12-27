@@ -28,10 +28,10 @@ func _init() -> void:
 	register_command("rvctl", "rvctl", "Open RV controls.", _open_tui)
 	register_command("clear", "clear", "Clear shell output.", _clear)
 	register_command("exit", "exit", "Close the tablet.", _exit)
-	register_command("cheat", "cheat [status|true|false|fuel|power|materials|fly] [true|false|status]", "Read or change session-only RV resources or operator flight. cheat true/false changes resources only.", _cheat, _complete_cheat)
-	register_command("time", "time [set HH:MM [day]]", "Read or immediately set world time (day 1-1000000).", _time, _complete_set)
-	register_command("weather", "weather [set preset]", "Read sample/target or immediately set weather. Use Tab to list presets.", _weather, _complete_weather)
-	register_command("wind", "wind [set calm|breeze|strong|gale|natural]", "Read wind or override its strength until load. natural follows the weather.", _wind, _complete_wind)
+	register_command("cheat", "cheat", "Show available cheats.", _cheat, _complete_cheat)
+	register_command("time", "time", "Read world time.", _time)
+	register_command("weather", "weather", "Read weather sample and target.", _weather)
+	register_command("wind", "wind", "Read wind.", _wind)
 
 func register_command(name: String, usage: String, description: String, handler: Callable, completer: Callable = Callable()) -> bool:
 	if _commands.size() >= MAX_OUTPUT_LINES or not _valid_name(name) or _commands.has(name) or not handler.is_valid() or handler.get_argument_count() != 2:
@@ -151,7 +151,7 @@ func _usage(name: String) -> Dictionary:
 func _matching_names(prefix: String) -> PackedStringArray:
 	var names := PackedStringArray()
 	for name: String in _commands:
-		if name.begins_with(prefix):
+		if name != "cheat" and name.begins_with(prefix):
 			names.append(name)
 	names.sort()
 	return names
@@ -160,7 +160,7 @@ func _help(args: PackedStringArray, _context: Dictionary) -> Dictionary:
 	if args.size() > 1:
 		return _usage("help")
 	if args.size() == 1:
-		if not _commands.has(args[0]):
+		if args[0] == "cheat" or not _commands.has(args[0]):
 			return _error("Unknown command: %s" % args[0])
 		var command: Dictionary = _commands[args[0]]
 		return _result(true, PackedStringArray([command.usage, command.description]))
@@ -218,35 +218,56 @@ func _unlimited(enabled: bool) -> String:
 	return " UNLIMITED" if enabled else ""
 
 func _cheat(args: PackedStringArray, context: Dictionary) -> Dictionary:
-	if not args.is_empty() and args[0] == "fly": return _cheat_fly(args.slice(1), context)
-	var all_flags := args.size() == 1 and args[0] in ["true", "false"]
-	var one_flag := args.size() == 2 and args[0] in ["fuel", "power", "materials"] and args[1] in ["true", "false"]
-	if not (args.is_empty() or (args.size() == 1 and args[0] == "status") or all_flags or one_flag):
-		return _usage("cheat")
-	var rv := _connected_rv(context)
-	if rv == null: return _error("RV unavailable.")
-	if all_flags:
-		for resource in ["fuel", "power", "materials"]: rv.set("unlimited_" + resource, args[0] == "true")
-	elif one_flag: rv.set("unlimited_" + args[0], args[1] == "true")
-	return _result(true, PackedStringArray([
-		"Fuel: %s" % ("UNLIMITED" if rv.unlimited_fuel else "finite"),
-		"Power: %s" % ("UNLIMITED" if rv.unlimited_power else "finite"),
-		"Materials: %s" % ("UNLIMITED" if rv.unlimited_materials else "finite"),
-	]))
-
-func _cheat_fly(args: PackedStringArray, context: Dictionary) -> Dictionary:
-	if args.size() > 1 or (args.size() == 1 and args[0] not in ["true", "false", "status"]): return _usage("cheat")
+	var command := CheatCommand.new(args, CheatCommand.RV)
+	if not command.error.is_empty(): return _error(command.error)
+	match command.setting:
+		"time": return _set_time(command.values, context)
+		"weather": return _set_weather(command.values, context)
+		"wind": return _set_wind(command.values, context)
 	var rv := _connected_rv(context)
 	if rv == null: return _error("RV unavailable.")
 	var player: Variant = context.get("player")
 	if not player is Node3D or not is_instance_valid(player) or player.is_queued_for_deletion() or not player.is_inside_tree() or not player.has_method("set_cheat_flying") or not WorldEntities.same_world(player, rv):
+		player = null
+	if player == null and not command.all_off and ("god" in command.toggles or "fly" in command.toggles):
 		return _error("Terminal operator unavailable.")
-	if args.size() == 1 and args[0] != "status":
-		if not player.set_cheat_flying(args[0] == "true"):
-			return _error("Flight change blocked. Leave seats, grabs and placement; use open space to disable flight.")
-	var flying: bool = player.is_cheat_flying()
-	var lines := PackedStringArray(["Flight: %s" % ("ON" if flying else "OFF")])
-	if flying: lines.append("Close terminal: WASD fly, Space up, Ctrl down, Shift fast. cheat fly false disables in open space.")
+
+	# Flight is the only fallible change. Resolve it before committing anything else.
+	var blocked := false
+	if player != null and "fly" in command.toggles:
+		var flying: bool = player.is_cheat_flying()
+		var desired := command.enabled(flying)
+		if desired != flying and not player.set_cheat_flying(desired):
+			if not command.all_off:
+				return _error("Flight change blocked. Leave seats, grabs and placement. Disable flight in open space.")
+			blocked = true
+	if player != null and "god" in command.toggles:
+		player.god_mode = command.enabled(player.god_mode)
+	for resource: String in CheatCommand.RESOURCES:
+		if resource in command.toggles:
+			var flag := "unlimited_" + resource
+			rv.set(flag, command.enabled(rv.get(flag)))
+
+	var lines := PackedStringArray([
+		"Fuel: %s" % ("UNLIMITED" if rv.unlimited_fuel else "finite"),
+		"Power: %s" % ("UNLIMITED" if rv.unlimited_power else "finite"),
+		"Materials: %s" % ("UNLIMITED" if rv.unlimited_materials else "finite"),
+		"God: " + ("unavailable" if player == null else ("ON" if player.god_mode else "OFF")),
+		"Flight (fly): " + ("unavailable" if player == null else ("ON" if player.is_cheat_flying() else "OFF")),
+	])
+	if blocked: lines.append("Flight stays on. Disable it in open space.")
+	if player != null and player.is_cheat_flying():
+		lines.append("Close terminal: WASD fly, Space up, Ctrl down, Shift fast. cheat fly off disables in open space.")
+	if args.is_empty():
+		lines.append("cheat <toggle>... [on|off]  /  cheat off")
+		var clock := _world_clock(context)
+		if clock == null: lines.append("Time, weather, wind: unavailable")
+		else:
+			lines.append("Time: " + _clock_line(clock))
+			lines.append(_weather_line("Weather", clock.weather.sample()))
+			lines.append(_weather_line("Target", clock.weather.target))
+			lines.append(_wind_line(clock))
+		lines.append("cheat time HH:MM [day]  /  cheat weather <preset>  /  cheat wind <tier|natural>")
 	return _result(true, lines)
 
 func _world_clock(context: Dictionary) -> WorldClock:
@@ -269,56 +290,66 @@ func _digits(value: String) -> bool:
 	return true
 
 func _time(args: PackedStringArray, context: Dictionary) -> Dictionary:
-	if not args.is_empty() and (args.size() < 2 or args.size() > 3 or args[0] != "set"):
-		return _usage("time")
-	var hour := 0
-	var minute := 0
-	var day := 0
-	if not args.is_empty():
-		var stamp := args[1]
-		if stamp.length() != 5 or stamp.substr(2, 1) != ":" or not _digits(stamp.left(2)) or not _digits(stamp.right(2)):
-			return _usage("time")
-		hour = int(stamp.left(2))
-		minute = int(stamp.right(2))
-		if hour > 23 or minute > 59: return _usage("time")
-		if args.size() == 3:
-			if not _digits(args[2]) or args[2].length() > 7: return _usage("time")
-			day = int(args[2])
-			if day < 1 or day > 1000000: return _usage("time")
+	if not args.is_empty(): return _usage("time")
 	var clock := _world_clock(context)
 	if clock == null: return _error("World clock unavailable.")
-	if not args.is_empty():
-		if day == 0: day = clock.day_number()
-		if day < 1 or day > 1000000: return _usage("time")
-		# Keep minute boundaries exact: fractional hours can round just below
-		# the requested minute, including in the clock's minute notification.
-		clock.restore({"elapsed_seconds": (day - 1) * WorldClock.DAY_SECONDS + hour * 3600.0 + minute * 60.0, "day_length_minutes": clock.day_length_minutes})
+	return _result(true, PackedStringArray([_clock_line(clock)]))
+
+func _clock_line(clock: WorldClock) -> String:
 	var minutes := floori(fposmod(clock.elapsed_seconds, WorldClock.DAY_SECONDS) / 60.0)
-	return _result(true, PackedStringArray(["Day %d %02d:%02d" % [clock.day_number(), minutes / 60, minutes % 60]]))
+	return "Day %d %02d:%02d" % [clock.day_number(), minutes / 60, minutes % 60]
+
+func _set_time(args: PackedStringArray, context: Dictionary) -> Dictionary:
+	var usage := "Usage: cheat time HH:MM [day] (day 1-1000000)"
+	if args.size() not in [1, 2]: return _error(usage)
+	var stamp := args[0]
+	if stamp.length() != 5 or stamp.substr(2, 1) != ":" or not _digits(stamp.left(2)) or not _digits(stamp.right(2)):
+		return _error(usage)
+	var hour := int(stamp.left(2))
+	var minute := int(stamp.right(2))
+	if hour > 23 or minute > 59: return _error(usage)
+	var clock := _world_clock(context)
+	if clock == null: return _error("World clock unavailable.")
+	var day := clock.day_number()
+	if args.size() == 2:
+		if not _digits(args[1]) or args[1].length() > 7: return _error(usage)
+		day = int(args[1])
+	if day < 1 or day > 1000000: return _error(usage)
+	# Keep minute boundaries exact, including in the clock's minute notification.
+	clock.restore({"elapsed_seconds": (day - 1) * WorldClock.DAY_SECONDS + hour * 3600.0 + minute * 60.0, "day_length_minutes": clock.day_length_minutes})
+	return _result(true, PackedStringArray([_clock_line(clock)]))
+
+func _set_weather(args: PackedStringArray, context: Dictionary) -> Dictionary:
+	if args.size() != 1 or not WEATHER_PRESETS.has(args[0]): return _error("Usage: cheat weather <preset>")
+	var clock := _world_clock(context)
+	if clock == null: return _error("World clock unavailable.")
+	clock.weather.set_weather(WEATHER_PRESETS[args[0]], true)
+	clock.apply_time()
+	return _weather([], context)
 
 func _weather(args: PackedStringArray, context: Dictionary) -> Dictionary:
-	if not args.is_empty() and (args.size() != 2 or args[0] != "set" or not WEATHER_PRESETS.has(args[1])):
-		return _usage("weather")
+	if not args.is_empty(): return _usage("weather")
 	var clock := _world_clock(context)
 	if clock == null: return _error("World clock unavailable.")
-	if not args.is_empty():
-		clock.weather.set_weather(WEATHER_PRESETS[args[1]], true)
-		clock.apply_time()
 	return _result(true, PackedStringArray([
 		_weather_line("Sample", clock.weather.sample()),
 		_weather_line("Target", clock.weather.target),
 		_wind_line(clock),
 	]))
 
-func _wind(args: PackedStringArray, context: Dictionary) -> Dictionary:
-	var choices := WorldWind.NAMES + ["natural"]
-	if not args.is_empty() and (args.size() != 2 or args[0] != "set" or args[1] not in choices):
-		return _usage("wind")
+func _set_wind(args: PackedStringArray, context: Dictionary) -> Dictionary:
+	if args.size() != 1 or args[0] not in WorldWind.NAMES + ["natural"]:
+		return _error("Usage: cheat wind <calm|breeze|strong|gale|natural>")
 	var clock := _world_clock(context)
 	if clock == null: return _error("World clock unavailable.")
-	if not args.is_empty():
-		clock.wind.set_override(WorldWind.NAMES.find(args[1]))
-		clock.apply_time()
+	clock.wind.set_override(WorldWind.NAMES.find(args[0]))
+	clock.apply_time()
+	return _result(true, PackedStringArray([_wind_line(clock)]))
+
+func _wind(args: PackedStringArray, context: Dictionary) -> Dictionary:
+	if not args.is_empty(): return _usage("wind")
+	var clock := _world_clock(context)
+	if clock == null: return _error("World clock unavailable.")
 	return _result(true, PackedStringArray([_wind_line(clock)]))
 
 func _wind_line(clock: WorldClock) -> String:
@@ -332,37 +363,20 @@ func _weather_line(label: String, value: Vector3) -> String:
 	if value.z > 0.0: conditions.append("light fog" if value.z <= 0.5 else ("medium fog" if value.z <= 1.0 else "heavy fog"))
 	return "%s: %s (clear %.2f, rain %.2f, fog %.2f)" % [label, ", ".join(conditions), value.x, value.y, value.z]
 
-func _complete_options(prefix: String, options: Array) -> PackedStringArray:
-	var result := PackedStringArray()
-	for option: String in options:
-		if option.begins_with(prefix): result.append(option)
-	return result
-
 func _complete_cheat(args: PackedStringArray, _context: Dictionary) -> PackedStringArray:
-	if args.size() == 1:
-		return _complete_options("cheat " + args[0], ["cheat status", "cheat true", "cheat false", "cheat fuel", "cheat power", "cheat materials", "cheat fly"])
-	if args.size() == 2 and args[0] == "fly":
-		return _complete_options("cheat fly " + args[1], ["cheat fly true", "cheat fly false", "cheat fly status"])
-	if args.size() == 2 and args[0] in ["fuel", "power", "materials"]:
-		var prefix := "cheat " + args[0] + " "
-		return _complete_options(prefix + args[1], [prefix + "true", prefix + "false"])
-	return PackedStringArray()
-
-func _complete_set(args: PackedStringArray, _context: Dictionary) -> PackedStringArray:
-	return _complete_options("time " + args[0], ["time set"]) if args.size() == 1 else PackedStringArray()
-
-func _complete_weather(args: PackedStringArray, _context: Dictionary) -> PackedStringArray:
-	if args.size() == 1: return _complete_options("weather " + args[0], ["weather set"])
-	if args.size() == 2 and args[0] == "set":
-		var options: Array = []
-		for preset: String in WEATHER_PRESETS: options.append("weather set " + preset)
-		return _complete_options("weather set " + args[1], options)
-	return PackedStringArray()
-
-func _complete_wind(args: PackedStringArray, _context: Dictionary) -> PackedStringArray:
-	if args.size() == 1: return _complete_options("wind " + args[0], ["wind set"])
-	if args.size() == 2 and args[0] == "set":
-		var options: Array = []
-		for tier: String in WorldWind.NAMES + ["natural"]: options.append("wind set " + tier)
-		return _complete_options("wind set " + args[1], options)
-	return PackedStringArray()
+	var names := args.slice(0, args.size() - 1)
+	var options: Array = []
+	if names.is_empty(): options = CheatCommand.RV + CheatCommand.WORLD + ["off"]
+	elif names == PackedStringArray(["weather"]): options = WEATHER_PRESETS.keys()
+	elif names == PackedStringArray(["wind"]): options = WorldWind.NAMES + ["natural"]
+	else:
+		var command := CheatCommand.new(names, CheatCommand.RV)
+		if command.error.is_empty() and command.setting.is_empty() and command.mode == "flip":
+			for toggle: String in CheatCommand.RV:
+				if toggle not in names: options.append(toggle)
+			options.append_array(["on", "off"])
+	var result := PackedStringArray()
+	var prefix := "cheat " if names.is_empty() else "cheat " + " ".join(names) + " "
+	for option: String in options:
+		if option.begins_with(args[-1]): result.append(prefix + option)
+	return result

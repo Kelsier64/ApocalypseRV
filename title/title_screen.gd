@@ -21,7 +21,7 @@ const TITLE_WORDS: Array[String] = ["FATAL", "COPY", "ERROR"]
 const TITLE_LETTERS := {"F": [31, 1, 1, 15, 1, 1, 1], "A": [14, 17, 17, 31, 17, 17, 17], "T": [31, 4, 4, 4, 4, 4, 4],
 	"L": [1, 1, 1, 1, 1, 1, 31], "C": [14, 17, 1, 1, 1, 17, 14], "O": [14, 17, 17, 17, 17, 17, 14], "P": [15, 17, 17, 15, 1, 1, 1],
 	"Y": [17, 17, 10, 4, 4, 4, 4], "E": [31, 1, 1, 15, 1, 1, 31], "R": [15, 17, 17, 15, 5, 9, 17]}
-const INPUT_LIMIT := 36
+const INPUT_LIMIT := 39
 const FEED_KEPT := 200
 # What the terminal reports once this share of the world has loaded.
 const LOADING: Array[Array] = [[.0, "ok", "Found unit%d."], [.05, "bad", "Failed to load current map."], [.09, "ok", "Using last map."],
@@ -205,6 +205,8 @@ func _begin() -> TitleBeat:
 
 ## Runs from the top. `next` changes between the menu and the failure screen.
 func play(next := mode) -> void:
+	commands.pending.clear()
+	commands.pending_seed = -1
 	mode = next
 	unit = DispatchNetwork.unit
 	events.reset()
@@ -579,8 +581,10 @@ func start() -> void:
 				world = packed.instantiate()
 				if scene != WORLD and not world.has_method("stage"):
 					# This playground starts the way it would on its own.
-					world.free()
-					get_tree().change_scene_to_packed(packed)
+					_set_seed(world)
+					world.ready.connect(_apply_cheats.bind(world, commands.pending.duplicate()), CONNECT_ONE_SHOT)
+					commands.pending.clear()
+					get_tree().change_scene_to_node(world)
 					return
 				_enter(world)
 		else:
@@ -622,7 +626,7 @@ func _enter(world: Node) -> void:
 	world.get_node("Player").drop_backpack_on_death = true
 	_layer.layer = 120
 	world.get_node("WorldGenerator").gradual_opening = true
-	if world_seed >= 0: world.get_node("WorldGenerator").world_seed = world_seed
+	_set_seed(world)
 	for child in world.get_children():
 		if child.name in [&"WorldGenerator", &"WorldEntities", &"PoiInstances", &"WorldEnvironment"]: continue
 		_held[child] = child.process_mode
@@ -659,8 +663,37 @@ func _wake(world: Node) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	world.get_node("Player").recovery.wake()
 	if world.has_method("wake"): world.wake()
+	_apply_cheats(world, commands.pending)
 	started.emit(world)
 	queue_free()
+
+
+func _set_seed(world: Node) -> void:
+	var generator := world.get_node_or_null("WorldGenerator")
+	var chosen := commands.pending_seed if commands.pending_seed >= 0 else world_seed
+	if chosen >= 0 and generator != null and "world_seed" in generator:
+		generator.world_seed = chosen
+	commands.pending_seed = -1
+
+
+static func _apply_cheats(world: Node, pending: Dictionary) -> void:
+	var rv := world.get_node_or_null("NewRv/Chassis") as Chassis
+	var player := world.get_node_or_null("Player")
+	for resource: String in CheatCommand.RESOURCES:
+		if rv != null and pending.has(resource):
+			rv.set("unlimited_" + resource, pending[resource])
+	if player != null and "god_mode" in player and pending.has("god"):
+		player.god_mode = pending.god
+	var skip: bool = pending.get("skip", false)
+	pending.clear()
+	if skip: _skip_when_ready(world.get_node_or_null("StartRun/Tutorial") as OrientationController)
+
+
+static func _skip_when_ready(tutorial: OrientationController) -> void:
+	for frame in 5 * Engine.physics_ticks_per_second:
+		if not is_instance_valid(tutorial) or not tutorial.is_inside_tree() or tutorial.status != "active": return
+		if tutorial.skip_tutorial(): return
+		await tutorial.get_tree().physics_frame
 
 
 func _exit_tree() -> void:

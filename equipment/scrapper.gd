@@ -164,7 +164,7 @@ func _living_overlaps_feed(actor: Node3D) -> bool:
 
 func _queue_living_input(actor: Node3D) -> void:
 	if not is_powered_feed() or not actor.can_process() or not _living_overlaps_feed(actor): return
-	if (actor is Monster and actor.is_dead) or (actor.is_in_group(Groups.PLAYER) and actor.is_player_dead): return
+	if (actor is Monster and actor.is_dead) or (actor.is_in_group(Groups.PLAYER) and (actor.is_player_dead or actor.get("god_mode") == true)): return
 	var id := actor.get_instance_id()
 	if _pending_living.has(id) or props_being_crushed.size() + _pending_living.size() >= queue_capacity: return
 	var claim: Variant = actor.get_meta(LIVING_OWNER) if actor.has_meta(LIVING_OWNER) else null

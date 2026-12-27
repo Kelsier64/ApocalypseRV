@@ -188,7 +188,7 @@ During the tutorial, the menu provides additional options to restart the stage o
 - `apply_time` synthesizes time, weather, fog appearance, and load protection once each, then writes it into the environment. The sky's horizon color and fog color use the same value, otherwise objects completely obscured by fog will show outlines in front of the sky.
 - The clock's processing mode follows the world it belongs to: when the scene tree is paused or the world is disabled (saved world during loading), the clock stops as well.
 - When `running` is false, `_process` refreshes presentation without advancing the clock. That lets the streaming visibility guard update during tutorial preparation. `weather_running` separately controls weather advancement when game time advances.
-- `set_time` is the entry for time adjustment (terminal commands and playground use), and does not redraw weather.
+- Playgrounds can use `set_time`. The RV shell uses `WorldClock.restore` for `cheat time` to preserve exact minute boundaries. Neither redraws weather.
 
 ### Weather and appearance are separated
 

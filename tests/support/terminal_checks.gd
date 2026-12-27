@@ -34,61 +34,69 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 	var clock_before := clock.capture()
 	var weather_before := clock.weather.capture()
 	var children_before := world.get_child_count()
-	for line in ["help", "help cheat", "help time", "help weather", "help wind", "cheat", "cheat status", "status", "time", "weather", "wind"]:
+	for line in ["help", "help time", "help weather", "help wind", "cheat", "status", "time", "weather", "wind"]:
 		check.call(commands.execute(line, context).ok, "Terminal read succeeds: " + line)
-	for line in ["", "che", "cheat ", "cheat p", "cheat power ", "time ", "time set ", "weather ", "weather set ", "weather set heavy_", "wind ", "wind set ", "wind set g"]:
-		commands.completion_candidates(line, context)
-	check.call(commands.completion_candidates("cheat power ", context) == PackedStringArray(["cheat power false", "cheat power true"]), "Cheat completion lists only exact boolean spellings")
-	check.call(commands.completion_candidates("cheat fly ", context) == PackedStringArray(["cheat fly false", "cheat fly status", "cheat fly true"]), "Flight completion lists booleans and read-only status")
-	check.call(commands.execute("cheat fly", context).ok and not player.is_cheat_flying(), "Flight status is read-only")
-	check.call(not commands.execute("cheat fly true", {"rv": rv}).ok and not player.is_cheat_flying(), "Flight requires an explicit operator")
-	check.call(commands.execute("cheat fly true", context).ok and player.is_cheat_flying(), "Flight enables for the connected terminal operator")
-	for line in ["cheat fly TRUE", "cheat fly on", "cheat fly 1", "cheat fly false extra", "cheat unknown true"]:
-		check.call(not commands.execute(line, context).ok and player.is_cheat_flying(), "Malformed flight command is atomic: " + line)
-	check.call(commands.execute("cheat fly false", context).ok and not player.is_cheat_flying(), "Flight disables in clear space")
-	check.call(commands.completion_candidates("weather set heavy_", context) == PackedStringArray(["weather set heavy_fog", "weather set heavy_rain"]), "Weather completion includes heavy fog and rain")
+	var help := "\n".join(commands.execute("help", context).lines)
+	check.call(not help.contains("cheat") and help.contains("time") and help.contains("weather") and help.contains("wind"), "Only reads appear in help")
+	check.call(commands.execute("help cheat", context).lines[0] == "Unknown command: cheat", "Help treats cheat as unknown")
+	for prefix in ["che", "cheat", "help che", "time ", "weather ", "wind "]:
+		check.call(commands.completion_candidates(prefix, context).is_empty(), "Completion hides writes: " + prefix)
+	var options := commands.completion_candidates("cheat ", context)
+	for name: String in CheatCommand.RV + CheatCommand.WORLD + ["off"]:
+		check.call(options.has("cheat " + name), "Argument completion offers " + name)
+	check.call(commands.completion_candidates("cheat power fly o", context) == PackedStringArray(["cheat power fly off", "cheat power fly on"]), "Multiple toggles complete")
+	for line in ["cheat skip", "cheat seed 2", "cheat god skip"]:
+		check.call(commands.execute(line, context).lines[0].contains("not available here"), "Title-only cheat: " + line)
+	for line in ["cheat true", "cheat false", "cheat status", "cheat fuel true", "cheat fly status", "cheat fly false", "time set 00:00", "weather set clear", "wind set gale"]:
+		check.call(not commands.execute(line, context).ok, "Obsolete command rejected: " + line)
+	check.call(not commands.execute("cheat power fly", {"rv": rv}).ok, "Flight requires an operator")
+	check.call(commands.execute("cheat fly", context).ok and player.is_cheat_flying(), "Flight flips on")
+	for line in ["cheat fly TRUE", "cheat fly 1", "cheat fly off extra", "cheat god fly invalid", "cheat fly fly"]:
+		check.call(not commands.execute(line, context).ok and player.is_cheat_flying() and not player.god_mode, "Malformed flight command is atomic: " + line)
+	check.call(commands.execute("cheat fly off", context).ok and not player.is_cheat_flying(), "Flight disables in clear space")
+	check.call(commands.completion_candidates("cheat weather heavy_", context) == PackedStringArray(["cheat weather heavy_fog", "cheat weather heavy_rain"]), "Weather completion includes heavy fog and rain")
 	check.call(clock.capture() == clock_before and clock.weather.capture() == weather_before and world.get_child_count() == children_before and _resources_unchanged(rv, saved), "Help, completion and status preserve resources, time, weather RNG and hierarchy")
 	check.call(_flags(rv) == [saved.fuel_cheat, saved.power_cheat, saved.materials_cheat], "Read-only commands do not change cheats")
-	check.call(commands.execute("cheat true", context).ok and _flags(rv) == [true, true, true], "Cheat true enables all flags on the connected RV")
-	check.call(commands.execute("cheat power false", context).ok and _flags(rv) == [true, false, true], "Individual cheat changes only its resource")
-	for line in ["cheat TRUE", "cheat 1", "cheat on", "cheat fuel False", "cheat power 0", "cheat materials yes", "cheat status true", "cheat true false", "cheat unknown true", "cheat fuel", "cheat fuel true extra"]:
+	check.call(commands.execute("cheat fuel materials power on", context).ok and _flags(rv) == [true, true, true], "One command enables all resources on the connected RV")
+	check.call(commands.execute("cheat power off", context).ok and _flags(rv) == [true, false, true], "Individual cheat changes only its resource")
+	for line in ["cheat TRUE", "cheat 1", "cheat on", "cheat fuel False", "cheat power 0", "cheat materials yes", "cheat status true", "cheat true false", "cheat unknown true", "cheat fuel invalid", "cheat fuel true extra"]:
 		check.call(not commands.execute(line, context).ok and _flags(rv) == [true, false, true], "Malformed cheat is atomic: " + line)
-	for line in ["cheat true; time set 00:00", "weather set clear | exit", "time set $(date)", "time set 12:00\ntime"]:
+	for line in ["cheat true; cheat time 00:00", "cheat weather clear | exit", "cheat time $(date)", "cheat time 12:00\ntime"]:
 		check.call(not commands.execute(line, context).ok and commands.completion_candidates(line, context).is_empty(), "Shell syntax is rejected without evaluation: " + line.replace("\n", " "))
 	check.call(_resources_unchanged(rv, saved), "Cheat commands preserve finite resource values")
-	check.call(commands.execute("cheat false", context).ok and _flags(rv) == [false, false, false], "Cheat false disables all flags")
+	check.call(commands.execute("cheat off", context).ok and _flags(rv) == [false, false, false], "Cheat off disables all flags")
 	for resource in ["fuel", "power", "materials"]:
-		check.call(commands.execute("cheat " + resource + " true", context).ok and rv.get("unlimited_" + resource), "Each resource can be enabled: " + resource)
+		check.call(commands.execute("cheat " + resource + " on", context).ok and rv.get("unlimited_" + resource), "Each resource can be enabled: " + resource)
 	check.call("\n".join(commands.execute("status", context).lines).count("UNLIMITED") == 3, "Shell status marks each unlimited resource")
 	clock.set_time(3, 8.0)
 	clock.deviation_fog = 0.5
 	weather_before = clock.weather.capture()
-	check.call(commands.execute("time set 23:59", context).ok and clock.day_number() == 3 and is_equal_approx(clock.elapsed_seconds, 3 * WorldClock.DAY_SECONDS - 60.0), "Time defaults to current day and applies immediately")
+	check.call(commands.execute("cheat time 23:59", context).ok and clock.day_number() == 3 and is_equal_approx(clock.elapsed_seconds, 3 * WorldClock.DAY_SECONDS - 60.0), "Time defaults to current day and applies immediately")
 	check.call(commands.execute("time", context).lines[0] == "Day 3 23:59", "Time prints day and a padded 24-hour stamp")
-	check.call(commands.execute("time set 00:00 1", context).ok and clock.elapsed_seconds == 0.0, "Time accepts the first minute")
-	check.call(commands.execute("time set 01:05 1", context).ok and commands.execute("time", context).lines[0] == "Day 1 01:05", "Time retains exact minute boundaries without fractional-hour rounding")
-	check.call(commands.execute("time set 23:59 1000000", context).ok and clock.day_number() == 1000000, "Time accepts the last supported day")
+	check.call(commands.execute("cheat time 00:00 1", context).ok and clock.elapsed_seconds == 0.0, "Time accepts the first minute")
+	check.call(commands.execute("cheat time 01:05 1", context).ok and commands.execute("time", context).lines[0] == "Day 1 01:05", "Time retains exact minute boundaries without fractional-hour rounding")
+	check.call(commands.execute("cheat time 23:59 1000000", context).ok and clock.day_number() == 1000000, "Time accepts the last supported day")
 	var time_before := clock.elapsed_seconds
-	for line in ["time set 24:00", "time set 23:60", "time set 1:00", "time set 01:0", "time set -1:00", "time set 01:00 0", "time set 01:00 -1", "time set 01:00 1000001", "time set 01:00 1.5", "time set 01:00 +1", "time set 01:00 99999999999999999999999", "time set", "time 01:00", "time set 01:00 1 extra"]:
+	for line in ["cheat time 24:00", "cheat time 23:60", "cheat time 1:00", "cheat time 01:0", "cheat time -1:00", "cheat time 01:00 0", "cheat time 01:00 -1", "cheat time 01:00 1000001", "cheat time 01:00 1.5", "cheat time 01:00 +1", "cheat time 01:00 99999999999999999999999", "cheat time", "time 01:00", "cheat time 01:00 1 extra"]:
 		check.call(not commands.execute(line, context).ok and clock.elapsed_seconds == time_before, "Malformed time is atomic: " + line)
 	check.call(clock.weather.capture() == weather_before and clock.deviation_fog == 0.5 and not clock.running and not clock.weather_running and _resources_unchanged(rv, saved), "Time jumps do not catch up resources/weather or change staging/deviation policy")
 	for preset: String in RVTerminalCommands.WEATHER_PRESETS:
-		var result := commands.execute("weather set " + preset, context)
+		var result := commands.execute("cheat weather " + preset, context)
 		var expected: Vector3 = RVTerminalCommands.WEATHER_PRESETS[preset]
 		check.call(result.ok and clock.weather.sample().is_equal_approx(expected) and clock.weather.target == expected, "Weather preset immediately sets sample and target: " + preset)
 		check.call(result.lines[0].begins_with("Sample: ") and result.lines[1].begins_with("Target: ") and result.lines[2].begins_with("Wind: "), "Weather reports sample, target and wind in English: " + preset)
 	weather_before = clock.weather.capture()
-	for line in ["weather storm", "weather set", "weather set snow", "weather set CLEAR", "weather set clear extra"]:
+	for line in ["weather storm", "cheat weather", "cheat weather snow", "cheat weather CLEAR", "cheat weather clear extra"]:
 		check.call(not commands.execute(line, context).ok and clock.weather.capture() == weather_before, "Malformed weather is atomic: " + line)
 	check.call(clock.deviation_fog == 0.5 and not clock.running and not clock.weather_running, "Weather changes preserve staging and deviation fog")
-	check.call(commands.completion_candidates("wind set g", context) == PackedStringArray(["wind set gale"]) and commands.completion_candidates("wind set ", context).size() == WorldWind.NAMES.size() + 1, "Wind completion lists every tier and natural")
+	check.call(commands.completion_candidates("cheat wind g", context) == PackedStringArray(["cheat wind gale"]) and commands.completion_candidates("cheat wind ", context).size() == WorldWind.NAMES.size() + 1, "Wind completion lists every tier and natural")
 	for tier in range(WorldWind.NAMES.size()):
-		var result := commands.execute("wind set " + WorldWind.NAMES[tier], context)
+		var result := commands.execute("cheat wind " + WorldWind.NAMES[tier], context)
 		check.call(result.ok and result.lines[0].begins_with("Wind: ") and clock.wind.target_tier() == tier and is_equal_approx(clock.wind.strength(), tier), "Wind override applies immediately: " + WorldWind.NAMES[tier])
 	check.call(clock.weather.capture() == weather_before, "Wind overrides leave the weather capture and RNG untouched")
-	for line in ["wind storm", "wind set", "wind set GALE", "wind set hurricane", "wind set gale extra"]:
+	for line in ["wind storm", "cheat wind", "cheat wind GALE", "cheat wind hurricane", "cheat wind gale extra"]:
 		check.call(not commands.execute(line, context).ok and clock.wind.override_tier == WorldWind.GALE, "Malformed wind is atomic: " + line)
-	check.call(commands.execute("wind set natural", context).ok and clock.wind.override_tier == -1 and clock.wind.target_tier() == clock.wind.natural_tier_for(clock.weather.rng.state, clock.weather.target), "Wind natural returns to the weather segment's tier")
+	check.call(commands.execute("cheat wind natural", context).ok and clock.wind.override_tier == -1 and clock.wind.target_tier() == clock.wind.natural_tier_for(clock.weather.rng.state, clock.weather.target), "Wind natural returns to the weather segment's tier")
 	check.call(staged_clock.wind.override_tier == -1, "Wind commands leave the staged world's wind unchanged")
 	clock.set_time(2, 12.0)
 	var natural_time := clock.elapsed_seconds
@@ -96,17 +104,17 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 	clock.running = true
 	clock.weather_running = true
 	clock.advance(1.0)
-	check.call(clock.elapsed_seconds > natural_time and clock.weather.remaining < remaining, "Time and weather settings preserve subsequent natural progression")
+	check.call(clock.elapsed_seconds > natural_time and clock.weather.remaining < remaining, "Time and cheat weathertings preserve subsequent natural progression")
 	var rng_before := clock.weather.rng.state
 	clock.weather.advance(clock.weather.remaining + WorldWeather.TRANSITION)
 	check.call(clock.weather.rng.state != rng_before and WorldWeather.valid_state(clock.weather.capture()), "Preset weather still selects its next natural conditions")
 	clock.running = false
 	clock.weather_running = false
 	world.remove_child(clock)
-	check.call(not commands.execute("time set 12:00", context).ok and not commands.execute("weather set clear", context).ok, "Missing owning clock rejects mutation instead of selecting the staged clock")
+	check.call(not commands.execute("cheat time 12:00", context).ok and not commands.execute("cheat weather clear", context).ok, "Missing owning clock rejects mutation instead of selecting the staged clock")
 	world.add_child(clock)
 	check.call(staged_clock.capture() == staged_time and staged_clock.weather.capture() == staged_weather, "Commands leave the staged world's clock and weather unchanged")
-	await _flight_motion(world, player, check)
+	await _flight_motion(world, player, rv, check)
 	var terminal: Item = rv.get_node("TabletScreen")
 	var ui: Node = terminal.ui_instance
 	terminal.interact_hold(player)
@@ -135,7 +143,7 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 		terminal.interact_hold(player)
 		check.call(ui.visible and _flags(rv) == [true, true, true], "Closing and reopening the tablet retains session cheats")
 		ui.enter_shell()
-		ui.submit_command("cheat fly true")
+		ui.submit_command("cheat fly on")
 		var flight_position: Vector3 = player.global_position
 		Input.action_press("move_forward")
 		player._physics_process(.25)
@@ -148,14 +156,14 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 		check.call(player.set_cheat_flying(false), "Flight can be disabled after closing the terminal")
 		terminal.interact_hold(player)
 		ui.enter_shell()
-		ui.submit_command("cheat false")
+		ui.submit_command("cheat off")
 		check.call(_flags(rv) == [false, false, false], "Owned shell dispatches cheat mutations")
 		# Leave the UI visible to exercise its ownership guard directly.
 		terminal.current_user = null
 		var history_size: int = ui.command_history.size()
 		time_before = clock.elapsed_seconds
 		weather_before = clock.weather.capture()
-		for line in ["cheat true", "cheat fly true", "time set 00:00 1", "weather set clear"]: ui.submit_command(line)
+		for line in ["cheat fuel materials power on", "cheat fly on", "cheat time 00:00 1", "cheat weather clear"]: ui.submit_command(line)
 		check.call(not player.is_cheat_flying() and _flags(rv) == [false, false, false] and clock.elapsed_seconds == time_before and clock.weather.capture() == weather_before and ui.command_history.size() == history_size, "Shell rejects commands after session ownership is lost")
 		terminal.current_user = player
 	terminal._close_ui()
@@ -215,7 +223,7 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 	staged.queue_free()
 	await tree.process_frame
 
-static func _flight_motion(world: Node3D, player: CharacterBody3D, check: Callable) -> void:
+static func _flight_motion(world: Node3D, player: CharacterBody3D, rv: Chassis, check: Callable) -> void:
 	var saved_transform: Transform3D = player.global_transform
 	var saved_camera: Vector3 = player.camera.rotation
 	var saved_stamina: float = player.current_stamina
@@ -260,6 +268,13 @@ static func _flight_motion(world: Node3D, player: CharacterBody3D, check: Callab
 	player.set_settings_open(false)
 	player._physics_process(0.0)
 	player.global_position = wall.global_position
+	var commands := RVTerminalCommands.new()
+	var context := {"rv": rv, "player": player}
+	commands.execute("cheat god on", context)
+	check.call(not commands.execute("cheat power god fly off", context).ok and rv.unlimited_power and player.god_mode, "Blocked flight rejects every named change")
+	var result := commands.execute("cheat off", context)
+	check.call(result.ok and "\n".join(result.lines).contains("Flight stays on") and player.is_cheat_flying() and not player.god_mode and _flags(rv) == [false, false, false], "Global off reports blocked flight and clears the rest")
+	commands.execute("cheat fuel power materials", context)
 	check.call(not player.set_cheat_flying(false) and player.is_cheat_flying(), "Flight cannot restore collisions inside a solid wall")
 	player.global_position = origin
 	check.call(player.set_cheat_flying(false) and not player.body_collision_shape.disabled and player.velocity == Vector3.ZERO, "Clear flight exit restores the capsule without momentum")

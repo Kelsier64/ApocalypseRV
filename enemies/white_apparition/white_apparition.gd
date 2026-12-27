@@ -200,8 +200,7 @@ func _pursue(delta: float, speed: float) -> void:
 		var hit := move_and_collide(motion, true, safe_margin, true)
 		if hit != null and hit.get_collider() == _player:
 			move_and_collide(motion, false, safe_margin, true)
-			_player.blame("unknown") # The network has no word for it.
-			_player.kill()
+			_touch_player()
 			return
 		if hit == null and ground.is_finite():
 			move_and_collide(motion)
@@ -209,9 +208,13 @@ func _pursue(delta: float, speed: float) -> void:
 		if hit != null and _step_over_ground_lip(hit, motion):
 			break
 
-	if Perception.touching_seated_player(self, _player, _capsule):
-		_player.blame("unknown") # The network has no word for it.
-		_player.kill()
+	if _phase != Phase.HIDDEN and Perception.touching_seated_player(self, _player, _capsule):
+		_touch_player()
+
+func _touch_player() -> void:
+	_player.blame("unknown") # The network has no word for it.
+	_player.kill()
+	if not _player.is_player_dead: _enter_hidden()
 
 func _step_over_ground_lip(hit: KinematicCollision3D, motion: Vector3) -> bool:
 	if hit.get_normal().y < MIN_SUPPORT_NORMAL_Y or not _is_terrain_support(hit.get_collider()): return false
@@ -225,8 +228,7 @@ func _step_over_ground_lip(hit: KinematicCollision3D, motion: Vector3) -> bool:
 	move_and_collide(across)
 	var landing := move_and_collide(Vector3.UP * (motion.y - PURSUIT_STEP_HEIGHT))
 	if landing != null and landing.get_collider() == _player:
-		_player.blame("unknown") # The network has no word for it.
-		_player.kill()
+		_touch_player()
 	return true
 
 static func _san_drain_rate(distance: float) -> float:

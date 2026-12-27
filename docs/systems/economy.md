@@ -131,17 +131,18 @@ Press Ctrl+C or Ctrl+D in the management interface to open the command line. Use
 | `status` | Display the status of this vehicle |
 | `rvctl` | Return to the management interface |
 | `clear`, `exit` | Clear the screen, close the tablet |
-| `cheat` | Toggle infinite fuel, infinite electricity, infinite materials, and flight |
-| `time` | Read or immediately set the game time |
-| `weather` | Read or immediately set the weather. See [environment](environment.md) for presets. |
-| `wind` | Read wind or override its strength until load. `wind set natural` restores weather-driven wind. |
+| `time`, `weather`, `wind` | Read the connected world's clock, weather or wind |
+| `cheat` | Hidden. List states or change [RV and player switches](rv.md#tablet-and-construction) |
+| `cheat time HH:MM [day]` | Set a 24-hour time, optionally on day 1 through 1000000 |
+| `cheat weather <preset>` | Set current and target weather together |
+| `cheat wind <tier>` | Override strength until load. `cheat wind natural` restores weather-driven wind |
 
 Cheating rules:
 
 - Resource cheats apply to the connected RV for the current session. Closing the tablet preserves the flags. Loading a checkpoint or starting a new run clears them.
 - Resource cheats bypass deductions for the selected resources. Powered equipment still requires a usable battery, and physical items are still consumed.
 - Flight affects the tablet operator. It bypasses gravity and collision and uses no stamina. Death, seating, and world transitions clear flight. Disable it before saving.
-- `time` and `weather` are just changed immediately once, after that, they follow the natural rules.
+- After `cheat time` or `cheat weather`, the clock and weather continue normally. Checkpoints retain their resulting values.
 
 ### Difficulty and supplies
 

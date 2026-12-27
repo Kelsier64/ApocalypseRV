@@ -341,6 +341,18 @@ func _flooding() -> void:
 			"Revival stands beside the pit, not in it")
 		var corpses := inside.entities.get_children().filter(func(actor): return actor is CorpseProp)
 		_check(corpses.size() == 1, "The drowned body stays behind")
+	for protected in [true, false]:
+		player.god_mode = protected
+		player.global_position = centre + Vector3.DOWN
+		player.velocity = Vector3.ZERO
+		await physics_frame
+		await physics_frame
+		if not protected:
+			_check(player.drowning.active, "Protection can start mid-drowning")
+			player.god_mode = true
+		_check(await WAIT.until(self, func(): return not deep.over_pit(deep.to_local(player.global_position)) and player.is_on_floor(), 3000), "Protection returns a sinking player to shore")
+		_check(not player.drowning.active and not player.is_gameplay_input_blocked() and not player.is_player_dead, "The pit releases control")
+	player.god_mode = false
 	player.global_position = deep.room.to_global(Vector3.UP * (deep.room.clear_height + 5.0))
 	player.set_physics_process(false)
 	_check(await WAIT.until(self, func(): return is_zero_approx(deep.parting(stood)), 30000), "The skin closes again once nobody treads there")

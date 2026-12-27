@@ -22,6 +22,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
+| 隱藏指令 | 主選單輸入 `cheat god skip on` 後派遣，確認教學已跳過，平板能看到並關閉無敵。試試在牆內輸入 `cheat off`，提示是否說清楚為何仍在飛行。檢查落水與掙脫時的視角和操作 |
 | 中繼站最後一段路 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `--road-end --world-seed=1`，從車道盡頭出發。走到門口是緊張還是無聊？距離合不合適？霧裡找不找得到門？再開 RV 穿過去，越野的代價夠不夠讓人猶豫？ |
 | 中繼站外的鐵絲網與拒馬 | 用同一個測試場加 `--road-end --world-seed=3`（車道盡頭就看得到圍欄）或 `--world-seed=8`（走得比較遠）。被網子擋住時會不會自然沿著找破口，還是覺得卡住；網子擋得住人但 RV 壓得過去，合不合理；拒馬在霧裡像不像黑影、開車會不會太容易撞上；兩種東西會不會太多或太少 |
 | SAN 隨處境升降 | 地堡、夜間開車、被追、看到屍體時掉得快慢合不合理；待在亮著燈的 RV 等到一半會不會太慢；SAN 歸零後開車的油門卡住、方向盤偏、換檔失敗會不會太常或太難應付，踩煞車是否都來得及。用 [san_playground](../../tests/playgrounds/san_playground.tscn) 與 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Playground 分頁可設定 SAN 並列出目前速率與原因 |
@@ -104,7 +105,7 @@
 | 休眠 RV 不受側風 | 停到休眠的 RV 不跑 `_integrate_forces`，陣風來時不會晃，要等別的東西喚醒它；若試玩覺得停車時該晃，在底盤的物理步依風力喚醒 |
 | 複雜模型 | 缺少的複雜模型都登記在同一份清單，有空再整批製作。目前是 11 件仍用基本形狀拼的廢料。清單、尺寸與外觀描述在 [image_to_3d.toml](../../art_source/image_to_3d.toml)，做法見[影像轉 3D 流程](../guides/image-to-3d-workflow.md)。由使用者交給能生圖的 GPT 製作，新的 `asset.py` 還沒連上 ComfyUI 實際生成過 |
 | 地堡地面入口造型 | 入口外觀是素面的水泥盒加平板門，缺少軍事設施的感覺。動工前需要一張參考圖 |
-| 終端指令 | `spawn`、`list`、`freeze`、`camera thirdperson` 尚未實作 |
+| 終端指令 | `cheat spawn`、`list`、`cheat freeze`、`camera thirdperson` 尚未實作 |
 | 建築改用 kit | 既有建築仍各自用 11 套方塊函式（Orbit、Mile End、巨型避難所三套、避難所牆、POI kit、橋等），要逐棟改用[建築 kit](../guides/building-kit.md)並比較前後。Orbit 的青綠金黃配色不符 GDD 的冷灰低飽和，遷移時一併調整 |
 | 建築貼圖重複 | kit 材質以單一照片貼圖平鋪，大面牆看得出重複；需要大尺度的明暗變化或第二層污漬 |
 | 敵人 | 怪物在車內主動拆設備或拆出路線；群體遭遇節奏；場址的怪物刷新規則待重新設計（[GDD 第 9 節](../../GDD.md#section-9)） |

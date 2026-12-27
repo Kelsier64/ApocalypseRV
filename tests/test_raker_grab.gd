@@ -323,6 +323,16 @@ func run() -> void:
 	animation.play("game/idle")
 	animation.advance(0)
 	await physics_frame
+	capture(GrabRules.MIN_PRESSES)
+	player.god_mode = true
+	player.grab_control.immunity = 0
+	check(not player.is_grabbed() and actor.grab.victim == null and not player.can_be_grabbed(), "Protection releases both sides and denies recapture")
+	player.apply_grab_bite(actor, false)
+	player.apply_grab_bite(actor, true)
+	check(not player.is_player_dead and player.body_state.has_part(&"left_arm") and player.body_state.has_part(&"head"), "Neither bite can tear the protected player")
+	player.god_mode = false
+	player.set_physics_process(false)
+	reset()
 	# Every seed draws one immutable count in the approved range.
 	var draws: Dictionary = {}
 	for seed_value in 100:

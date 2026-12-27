@@ -96,27 +96,37 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Hide or show the HUD and inventory | F12 toggles the crosshair, interaction hints, health and stamina, clock, driving instruments, and scene prompts together. Settings and interaction menus remain available |
 | Close the tablet | Press Esc in the TUI or shell. The shell also accepts `exit` |
 
-On the onboard tablet, Ctrl+C or Ctrl+D leaves the management interface for the shell. Booleans accept only lowercase `true` and `false`.
+Type `cheat` at the title prompt to prepare the next dispatch. On the RV tablet, press Ctrl+C or Ctrl+D to reach the shell and change the live settings. Neither terminal lists `cheat` in help. The RV completes arguments with Tab once you type `cheat `.
 
 ```text
-cheat                         # Show the three cheat toggles (also cheat status)
-cheat true                    # Enable all three toggles (cheat false disables them)
-cheat fuel true               # Unlimited fuel
-cheat power true              # Unlimited power with a working battery installed
-cheat materials true          # Unlimited materials for crafting, construction, and ordinary repairs
-cheat fly true                # Fly through walls. Close the terminal with Esc to move
-cheat fly false               # Disable flight in a space with room to stand
-cheat fly status              # Show flight status (also cheat fly)
+cheat                         # List available cheats and their current state
+cheat fuel power              # Flip both switches
+cheat fuel power materials on # Unlimited RV resources
+cheat god on                  # Protect the body and stop hunger
+cheat god fuel off            # Disable just these two
+cheat off                     # Clear all toggles on this terminal
+
+# Title only
+cheat skip on                 # Use Skip Tutorial on dispatch
+cheat seed 42                 # Fix the next world's seed
+cheat seed off                # Use the normal seed choice
+
+# RV only
+cheat fly on                  # Close the terminal with Esc to fly through walls
+cheat fly off                 # Return to solid movement in open space
 time                          # Show the day and time
-time set 18:30                # Set the current day’s time
-time set 08:00 3              # Set the time to day 3 at 08:00
 weather                       # Show current and target weather
-weather set heavy_rain        # Set the weather immediately
-wind                          # Show current wind tier, speed, gusts, and direction
-wind set gale                 # Force a wind tier. Loading restores natural wind
+wind                          # Show wind tier, speed, gusts and direction
+cheat time 18:30              # Change the time today
+cheat time 08:00 3            # Set day 3 at 08:00
+cheat weather heavy_rain      # Apply a preset immediately
+cheat wind gale               # Force a wind tier
+cheat wind natural            # Follow the weather again
 ```
 
-Weather options are `clear`, `overcast`, `rain`, `heavy_rain`, `fog`, `medium_fog`, `heavy_fog`, and `storm`. Wind options are `calm`, `breeze`, `strong`, and `gale`. Use `natural` to clear the override. Cheats apply only to the currently connected RV and reset after loading or starting a new game. See [energy, materials, and crafting](docs/systems/economy.md#terminal-commands) for full rules.
+God mode leaves SAN, equipment damage and quota loss in effect. Run switches can reset on load. A reboot or a new unit starts clean. `cheat off` leaves seed, time, weather and wind settings alone. If flight cannot end safely, it stays on and the other switches turn off.
+
+Weather options are `clear`, `overcast`, `rain`, `heavy_rain`, `fog`, `medium_fog`, `heavy_fog`, and `storm`. Wind options are `calm`, `breeze`, `strong`, and `gale`. Use `natural` to clear the override. See [energy, materials, and crafting](docs/systems/economy.md#terminal-commands) for full rules.
 
 ## Verification
 

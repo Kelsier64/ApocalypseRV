@@ -29,7 +29,11 @@ The level picked at dispatch scales four things and nothing else. [difficulty_pr
 | Supplies generated | 1.35 | 1 | 0.7 | [loot](economy.md#difficulty-and-supplies) |
 | How often monsters appear | 0.65 | 1 | 1.4 | [encounters](enemies.md#difficulty-and-monsters) |
 
-The quota deadline, SAN rates and food values do not change. Scripted deaths (`kill()`, executions, the scrapper, a fatal head bite, the final strike) set health directly and stay deaths. The level is not saved: loading a checkpoint keeps the level of the running game.
+The quota deadline, SAN rates and food values do not change. Difficulty does not scale scripted deaths such as executions, scrapping or a fatal head bite. The level is not saved: loading a checkpoint keeps the level of the running game.
+
+### God mode
+
+The hidden [terminal command](../../README.md) sets `Player.god_mode` for this run. It freezes hunger and starvation at their current values. Existing wounds remain. Impacts, ejection, cabin blackouts, blasts, bites, cuts, crushing, scrapping and scripted kills cannot hurt the body. Turning it on releases grabs and executions, and prevents new ones. Deep water releases control and returns the player to nearby ground. SAN, vehicle and item damage, and the [final strike](dispatch.md#overdue-strike) still apply. The flag is absent from checkpoints.
 
 ### Death and Respawn
 
