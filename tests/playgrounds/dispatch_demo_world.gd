@@ -424,6 +424,7 @@ func _stock() -> void:
 	rv.add_fuel(rv.max_fuel)
 	rv.current_power = rv.max_power
 	rv.unlimited_power = true # Parked devices empty a full battery in under five minutes, before the last print.
+	player.inventory.active_slot = 1 # Wake empty-handed: slots fill from the first, so the flashlight waits in slot 1.
 	_give(TORCH)
 	_socket().max_health = SOCKET_HEALTH
 	_socket().current_health = SOCKET_HEALTH
@@ -1088,6 +1089,7 @@ func _walk() -> void:
 	if scenario == WAKE:
 		await get_tree().create_timer(2.5).timeout
 		await _shoot("01_wake")
+		print("DISPATCH_DEMO %s: the player wakes empty-handed with the flashlight stowed" % ("ok" if player.held_item_node == null and player.inventory.items.any(func(item: Dictionary) -> bool: return item.scene_path == TORCH) else "FAIL"))
 		await _expect(func() -> bool: return _announced and _listed(), "the supervisor names the dead station", 5.0)
 		await _check_hint(Hint.APPROACH, "01a_order_approach")
 		await _check_order_repeats()
@@ -1115,7 +1117,9 @@ func _walk() -> void:
 		var barrels := _barrels(manager.interior)
 		var trap: BarrelMan = barrels.filter(func(actor: BarrelMan) -> bool: return manager.interior.floor_at(actor.global_position) == 0)[0]
 		await get_tree().create_timer(2.0).timeout
+		player._set_active_slot(0)
 		player._toggle_flashlight()
+		print("DISPATCH_DEMO %s: the flashlight comes out of slot 1 and lights" % ("ok" if player.held_item_node is Flashlight and player.held_item_node.switched_on else "FAIL"))
 		print("DISPATCH_DEMO %s: the Barrel Man waits in disguise" % ("ok" if trap.phase == BarrelMan.Phase.DISGUISED else "FAIL"))
 		await _face(trap.global_position + Vector3.UP * 0.6, "02_barrel_man")
 		player.global_position = manager.interior.navigation_anchor(0) + Vector3.UP * 0.1
