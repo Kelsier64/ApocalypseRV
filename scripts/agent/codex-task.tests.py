@@ -92,6 +92,8 @@ class CodexTaskTests(unittest.TestCase):
                     self.assertIn(f"git push -u origin HEAD:refs/heads/codex/{topic}", initial)
                     self.assertIn(f"gh pr create --base main --head codex/{topic}", initial)
                     self.assertIn("PR: URL", initial)
+                command = self.cli_calls[-1]
+                self.assertEqual(command[command.index("--service-tier") + 1], "default")
                 resumed = [*options, "--resume", self.identifier, "--force-resume"]
                 self.assertEqual(self.run_task(f"{landing}-resumed", *resumed, "--landing", landing), initial)
                 command = self.cli_calls[-1]
@@ -100,9 +102,20 @@ class CodexTaskTests(unittest.TestCase):
                 self.assertIn("--approve-for-me", command[:resume])
                 self.assertIn("--add-dir", command[:resume])
                 self.assertNotIn("-c", command)
+                self.assertNotIn("--service-tier", command)
                 other = "main" if landing == "pr" else "pr"
                 self.run_task(f"{landing}-mismatch", *resumed, "--landing", other, error=f"was started with --landing {landing}")
                 self.run_task(f"{landing}-missing", *resumed, error="requires --landing main or --landing pr")
+
+    def test_fast_is_opt_in(self):
+        self.run_task("standard")
+        self.run_task("fast", "--fast")
+        tiers = [command[command.index("--service-tier") + 1] for command in self.cli_calls]
+        self.assertEqual(tiers, ["default", "fast"])
+        self.worktree("fast-resume")
+        options = ["--mode", "write", "--topic", "fast-resume", "--landing", "main"]
+        self.run_task("write", *options)
+        self.run_task("resume", *options, "--resume", self.identifier, "--fast", error="--fast works only on a new run")
 
     def test_requires_landing_and_known_session(self):
         options = ["--mode", "write", "--topic", "fixture-main"]

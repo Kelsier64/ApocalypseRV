@@ -76,6 +76,8 @@ def parse_args(argv):
     parser.add_argument("--model", default="gpt-6.2-sol",
                         help="Default gpt-6.2-sol; gpt-6.3-astra at high replaces sol at xhigh; gpt-6-luna defaults to xhigh effort")
     parser.add_argument("--effort", choices=("medium", "high", "xhigh"))
+    parser.add_argument("--fast", action="store_true",
+                        help="Fast speed, which uses more quota; only when the user asks. New runs only; default is Standard")
     parser.add_argument("--force-resume", action="store_true")
     parser.add_argument("--locate", action="store_true")
     parser.add_argument("--landing", choices=("main", "pr"))
@@ -222,6 +224,9 @@ def cli_args(args, workdir, answer):
             command += ["resume", args.resume]
     else:
         command = ["exec", "-s", "read-only", "-C", str(workdir), "--ephemeral"]
+    if not args.resume:
+        # Explicit, so a Fast setting in the user's config.toml does not apply. Resume rejects this flag.
+        command += ["--service-tier", "fast" if args.fast else "default"]
     return [*command, "--web-search", "live", "--skip-git-repo-check", "-o", str(answer),
             "-m", args.model, "--effort", args.effort, "-"]
 
@@ -239,6 +244,8 @@ def run(args, root, sessions):
             args.resume = validate_resume(args, workdir, session_dir, sessions)
     elif args.landing or args.resume:
         raise ValueError("--landing and --resume are only supported in write mode.")
+    if args.fast and args.resume:
+        raise ValueError("--fast works only on a new run; the CLI cannot set the speed when resuming.")
 
     codex = find_tool("codex", root=root)
     if not codex:
