@@ -23,6 +23,7 @@
 | 項目 | 要看什麼 |
 |---|---|
 | 中繼站最後一段路 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `--road-end --world-seed=1`，從車道盡頭出發。走到門口是緊張還是無聊？距離合不合適？霧裡找不找得到門？再開 RV 穿過去，越野的代價夠不夠讓人猶豫？ |
+| 中繼站外的鐵絲網與拒馬 | 用同一個測試場加 `--road-end --world-seed=3`（車道盡頭就看得到圍欄）或 `--world-seed=8`（走得比較遠）。被網子擋住時會不會自然沿著找破口，還是覺得卡住；網子擋得住人但 RV 壓得過去，合不合理；拒馬在霧裡像不像黑影、開車會不會太容易撞上；兩種東西會不會太多或太少 |
 | SAN 隨處境升降 | 地堡、夜間開車、被追、看到屍體時掉得快慢合不合理；待在亮著燈的 RV 等到一半會不會太慢；SAN 歸零後開車的油門卡住、方向盤偏、換檔失敗會不會太常或太難應付，踩煞車是否都來得及。用 [san_playground](../../tests/playgrounds/san_playground.tscn) 與 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Playground 分頁可設定 SAN 並列出目前速率與原因 |
 | 休息椅 | 搬運、擺進 RV 和放在地上順不順；坐下與站起的視角跳動會不會不舒服；站起的位置合不合理；回復速度值不值得帶一張。用 [san_playground](../../tests/playgrounds/san_playground.tscn) 的 Chair 場景 |
 | 主畫面與失敗畫面的節奏 | 開機檢查的速度看不看得清、夠不夠襯托 `Failed to reach command`；停頓與清空的長短；失敗畫面約 16 秒才出片名會不會太久；看不看得懂為什麼沒能重印。用 [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn)，`settings` → Playground 選原因 |

@@ -27,6 +27,8 @@ var plan: Dictionary
 ## Middle of the door on the front face of the building.
 var door: Vector2
 var court: Vector2
+## Fence and obstacles left around the station.
+var remains: RelayRemains
 var _passage: Transform3D
 var _passage_extents: Vector3
 var _walls: Array[Rect2] = []
@@ -48,6 +50,7 @@ func _init(data: SitePlan, abandoned := false) -> void:
 	_walls.assign(plan.footprint)
 	_rounds.assign(plan.rounds)
 	_overhead.assign(plan.overhead)
+	remains = RelayRemains.new(self)
 
 func local(point: Vector2) -> Vector2:
 	var delta := point - Vector2(site.building.origin.x, site.building.origin.z)
@@ -94,6 +97,7 @@ func fits(point: Vector2, margin: float, wall_margin: float) -> bool:
 ## Check the actual leaning trunk against a standing player swept along
 ## the gap. Small plants and breakable shrubs can grow across that line.
 func blocks_walk(tree: Dictionary) -> bool:
+	if remains.blocks_breach(local(Vector2(tree.point.x, tree.point.z)), tree.radius): return true
 	return site.walk > 0.0 and ForestStands.trunk_overlaps(tree, _passage, _passage_extents)
 
 ## Young growth against the walls and under an overhang, full-sized forest further out.

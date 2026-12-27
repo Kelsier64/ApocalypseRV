@@ -106,6 +106,17 @@ func _walk_views() -> void:
 		"gap": relay.connection.lerp(court, 0.5),
 		"court": court - relay.front * 7.0,
 	}
+	var shots: Array = []
+	var remains := grounds.remains
+	if not remains.breaches.is_empty():
+		var breach := grounds.world(remains.breaches[0])
+		shots.append(["fence", breach + relay.front * 11.0, breach])
+		shots.append(["fence-side", breach + relay.front * 5.0 + relay.right * 9.0, breach])
+	for solid: Node in $WorldGenerator.find_children("HedgehogSolids", "", true, false):
+		var origin: Vector3 = solid.get_child(0).global_position
+		var at := Vector2(origin.x, origin.z)
+		shots.append(["hedgehog", at + relay.front * 4.0 + relay.right * 2.0, at])
+		break
 	var mask := get_viewport().canvas_cull_mask
 	get_viewport().canvas_cull_mask = 0
 	camera.make_current()
@@ -118,6 +129,12 @@ func _walk_views() -> void:
 		camera.look_at(Vector3(target.x, level + (8.0 if view == "gap" else 0.0), target.y))
 		await RenderingServer.frame_post_draw
 		await _capture(view)
+	for shot: Array in shots:
+		var level := relay.building.origin.y
+		camera.global_position = Vector3(shot[1].x, level + 1.7, shot[1].y)
+		camera.look_at(Vector3(shot[2].x, level + 1.0, shot[2].y))
+		await RenderingServer.frame_post_draw
+		await _capture(shot[0])
 	get_viewport().canvas_cull_mask = mask
 
 func _terrain_ready() -> bool:

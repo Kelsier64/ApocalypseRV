@@ -13,6 +13,10 @@ func relay_walks(region: Vector2i) -> bool:
 	return region not in [STATION, Vector2i(2, 3), Vector2i(3, 3), Vector2i(3, 2)]
 
 
+func relay_remains(region: Vector2i) -> bool:
+	return relay_walks(region)
+
+
 ## The strike's deadline leaves no time to clear a road.
 func road_blockades() -> bool:
 	return false

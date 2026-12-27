@@ -117,6 +117,7 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 		if shelter != null: shelter.attach_apron(paving)
 		if gradual and slice_exhausted(): await _pause()
 	FeatureBuilder.build_tile(self, planned.features)
+	RelayRemains.build(self, planned.remains)
 	if gradual and slice_exhausted(): await _pause()
 	await ForestScenery.build_trees(self, world.trees(key, grid), gradual)
 	await ForestScenery.build_brush(self, planned.brush, gradual)
@@ -161,7 +162,8 @@ static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 	result.neighbours = neighbours
 	result.features = world.details(cell)
 	var brush: Array[Transform3D] = []
-	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid, brush)
+	result.remains = RelayRemains.plan_tile(world, cell, result.grid)
+	result.scatter = ScatterScenery.plan_tile(world, cell, result.grid, brush, result.remains.claims)
 	result.brush = brush
 	result.grass = world.grass.plan(world, cell, result.grid)
 	result.aprons = []
@@ -422,7 +424,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	var neighbours := layout.neighbours(key)
 	var nav := NavigationMesh.new()
 	nav.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	nav.geometry_collision_mask &= ~TreeImpact.SHRUB_LAYER
+	nav.geometry_collision_mask &= ~(TreeImpact.SHRUB_LAYER | RelayRemains.LAYER)
 	nav.agent_height = 2.0
 	nav.agent_radius = 0.5
 	nav.agent_max_climb = 0.25

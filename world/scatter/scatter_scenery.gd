@@ -10,9 +10,10 @@ const ANCHOR_SIZE := 1.2
 
 ## Open tiles use only ground layers. Fit a whole number of jitter cells to
 ## each tile on both axes so every candidate has exactly one owner.
-static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid, brush: Array[Transform3D]) -> Dictionary:
+static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid, brush: Array[Transform3D], claims: Array = []) -> Dictionary:
 	var bounds := field.tiles.rect(key, field.profile)
 	var mask := {}
+	for claim: Vector3 in claims: _claim(mask, claim.x, claim.y, claim.z)
 	for tree in field.trees(key, grid): _claim(mask, tree.point.x, tree.point.z, 0.8)
 	_plan_brush(field, key, bounds, grid, mask, brush)
 	var result := {}

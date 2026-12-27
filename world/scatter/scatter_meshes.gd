@@ -22,6 +22,7 @@ const FENCE_WOOD := Color("7d6b54")
 const FENCE_WIRE := Color("59392a")
 const FENCE_SPAN := 3.2
 ## Knock-down props collide as their post alone, not their boards or wires.
+## Chain-link is the exception: its netting stops a person.
 const POSTS := {
 	&"marker_0": AABB(Vector3(-0.08, 0, -0.05), Vector3(0.16, 0.95, 0.1)),
 	&"marker_1": AABB(Vector3(-0.18, 0, -0.11), Vector3(0.36, 0.7, 0.22)),
@@ -32,6 +33,10 @@ const POSTS := {
 	&"fence_1": AABB(Vector3(-0.08, 0, -0.08), Vector3(0.16, 1.3, 0.16)),
 	&"fence_2": AABB(Vector3(-0.08, 0, -0.08), Vector3(0.16, 1.3, 0.16)),
 	&"fence_3": AABB(Vector3(-0.08, 0, -0.08), Vector3(0.16, 1.3, 0.16)),
+	&"chainlink_0": PerimeterMeshes.PANEL,
+	&"chainlink_1": PerimeterMeshes.PANEL,
+	&"chainlink_2": PerimeterMeshes.PANEL,
+	&"chainlink_3": PerimeterMeshes.LONE,
 }
 
 static func mesh(id: StringName) -> Mesh:
@@ -57,6 +62,9 @@ static func mesh(id: StringName) -> Mesh:
 		"marker": result = _marker(variant)
 		"sign": result = _sign(variant)
 		"fence": result = _fence(variant)
+		"chainlink": result = PerimeterMeshes.fence(variant)
+		"chainlink_down": result = PerimeterMeshes.fallen(variant)
+		"hedgehog": result = PerimeterMeshes.hedgehog()
 		_: push_error("Unknown scatter mesh: " + text)
 	cache[id] = result
 	return result

@@ -22,6 +22,7 @@ var parking: Vector2
 var connection: Vector2
 ## A walk moves connection and parking to the road end, leaving the lot intact.
 var walk := 0.0
+var remains := false ## Whether a relay may keep parts of its old perimeter.
 var door_court: Vector2
 var bounds: AABB
 var family := -1 ## A relay's silhouette in MegashelterPlan.FAMILIES; the planner sets it.

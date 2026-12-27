@@ -5,6 +5,7 @@ const Sites := preload("res://tests/support/open_sites.gd")
 
 static func run(check: Callable) -> void:
 	_walks(check)
+	_remains(check)
 	var field := WorldField.new(42)
 	var dispatch := RelayDirectory.dispatch(field, WorldField.DISPATCH)
 	var states := {}
@@ -86,6 +87,105 @@ static func _walks(check: Callable) -> void:
 						check.call(grounds.turnaround(p) >= 0.0 and site.walk_distance(p) >= radius + ForestStands.PLAYER_EXTENTS.x, "Foot passage and turning area clear of solid scatter")
 					elif grounds.soil_weight(p) > 0.0: plants += 1
 	check.call(crossed and soft and trees > 0 and plants > 0, "Walks cross seams and contain yielding soil, trees and undergrowth")
+
+## Remains of the perimeter leave a way through on foot, stop a person where they
+## stand and yield to the RV.
+static func _remains(check: Callable) -> void:
+	const SEEDS := 96
+	var fenced := 0
+	var counts := {}
+	var crossings := 0
+	var built := false
+	for value in SEEDS:
+		var field := WorldField.new(value)
+		var region := field.regions.plan(field.regions.relay_key(Vector2i.ZERO))
+		var site := field.locations.relay(region)
+		var grounds := field.grounds(site)
+		var remains := grounds.remains
+		var again := WorldField.new(value)
+		var copy := again.grounds(again.locations.relay(again.regions.plan(region.key))).remains
+		check.call(copy.pieces == remains.pieces and copy.breaches == remains.breaches and copy.hedgehogs == remains.hedgehogs, "A station's remains repeat from the seed")
+		fenced += int(not remains.pieces.is_empty())
+		counts[remains.hedgehogs.size()] = true
+		check.call(remains.hedgehogs.size() <= RelayRemains.MAX_HEDGEHOGS, "Few hedgehogs per station")
+		for item in remains.hedgehogs:
+			check.call(grounds.gap(item.at) > 1.0 and site.walk_distance(grounds.world(item.at)) > 1.0 and remains.clearance(item.at) > 1.0, "Hedgehogs keep off the drive, the turns, the foot passage and breaches")
+		if not remains.breaches.is_empty():
+			var upright := remains.pieces.filter(func(piece: Dictionary) -> bool: return ScatterMeshes.POSTS.has(piece.mesh) and piece.mesh != &"chainlink_3")
+			check.call(upright.size() >= 2, "Netting still stands beside a breach")
+		if site.walk > 0.0 and not remains.breaches.is_empty() and crossings < 6:
+			crossings += 1
+			check.call(_passable(field, grounds), "A person gets from the road end to the court through the remains (seed %d)" % value)
+		if not built and not remains.pieces.is_empty(): built = _yields(field, site, check)
+	check.call(absf(float(fenced) / SEEDS - RelayRemains.SHARE) < 0.16, "About the planned share of stations kept fence")
+	check.call(counts.size() == RelayRemains.MAX_HEDGEHOGS + 1 and crossings > 2 and built, "The sample holds every hedgehog count, crossed fences and a built one")
+
+static func _remain_tiles(field: WorldField, site: SitePlan) -> Array:
+	var box := AABB(site.building.origin, Vector3.ZERO).expand(Vector3(site.parking.x, site.building.origin.y, site.parking.y))
+	return field.tiles.covering(box.grow(60.0), field.profile)
+
+## Floods the ground between the road end and the court with a person's width.
+static func _passable(field: WorldField, grounds: RelayGrounds) -> bool:
+	const CELL := 0.4
+	var body := ForestStands.PLAYER_EXTENTS.x * 0.5
+	var walls: Array = [] # [from, to, radius] in local ground coordinates.
+	for key in _remain_tiles(field, grounds.site):
+		var tile := ChunkGenerator.plan(field, key)
+		for item: Dictionary in tile.remains.standing:
+			var pose: Transform3D = item.pose
+			var a := grounds.local(Vector2(pose.origin.x, pose.origin.z))
+			var tip := pose * Vector3(0, 0, PerimeterMeshes.SPAN if item.mesh != &"chainlink_3" else 0.0)
+			walls.append([a, grounds.local(Vector2(tip.x, tip.z)), 0.1])
+		for pose: Transform3D in tile.remains.hedgehogs:
+			var at := grounds.local(Vector2(pose.origin.x, pose.origin.z))
+			walls.append([at, at, PerimeterMeshes.BEAM * 0.5])
+		for tree in field.trees(key):
+			var at := grounds.local(Vector2(tree.point.x, tree.point.z))
+			walls.append([at, at, tree.radius])
+		for layer in ScatterCatalog.layers():
+			if not layer.solid: continue
+			for item: Dictionary in tile.scatter[layer.id]:
+				var at := grounds.local(Vector2(item.pose.origin.x, item.pose.origin.z))
+				walls.append([at, at, layer.radius * item.pose.basis.x.length()])
+	var start := grounds.local(grounds.site.connection)
+	var goal := grounds.court
+	var low := start.min(goal) - Vector2(24, 4)
+	var high := start.max(goal) + Vector2(24, 4)
+	var seen := {}
+	var open: Array[Vector2i] = [Vector2i.ZERO]
+	while not open.is_empty():
+		var cell: Vector2i = open.pop_back()
+		var at := start + Vector2(cell) * CELL
+		if seen.has(cell) or at.x < low.x or at.y < low.y or at.x > high.x or at.y > high.y: continue
+		seen[cell] = true
+		if walls.any(func(wall: Array) -> bool: return at.distance_to(Geometry2D.get_closest_point_to_segment(at, wall[0], wall[1])) < wall[2] + body): continue
+		if at.distance_to(goal) < RelayGrounds.COURT: return true
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			# Try the way to the court first.
+			if Vector2(step).dot(goal - start) < 0.0: open.push_front(cell + step)
+			else: open.push_back(cell + step)
+	return false
+
+static func _yields(field: WorldField, site: SitePlan, check: Callable) -> bool:
+	for key in _remain_tiles(field, site):
+		var planned: Dictionary = ChunkGenerator.plan(field, key).remains
+		if planned.standing.is_empty(): continue
+		var chunk := ChunkGenerator.new()
+		chunk.key = key
+		chunk.field = field
+		RelayRemains.build(chunk, planned)
+		var fence := chunk.get_node("RelayFence") as BreakableProps
+		var person: CharacterBody3D = preload("res://player/player.tscn").instantiate()
+		check.call(fence.get_child_count() == planned.standing.size() and fence.collision_layer & person.collision_mask != 0, "Standing netting stops a person")
+		person.free()
+		check.call(fence.collision_layer & 1 == 0 and fence.collision_layer & TreeImpact.SHRUB_LAYER != 0, "Monsters step over the netting and the RV still meets it")
+		check.call(fence.vehicle_speed_retained > TreeImpact.SPEED_RETAINED and fence.vehicle_speed_retained < BreakableProps.SPEED_RETAINED, "A span costs the RV more than a post and less than a tree")
+		var id: String = fence.get_child(0).get_meta("tree_id")
+		check.call(fence.vehicle_tree_impact(0, Vector3.FORWARD * 8.0) and field.destroyed_trees.has(id), "The RV knocks a span down for good")
+		field.destroyed_trees.clear()
+		chunk.free()
+		return true
+	return false
 
 static func _sand(field: WorldField, plan: SitePlan) -> bool:
 	return field.soil_at(plan.center, field.biomes.at(plan.center)).soil[EnvironmentField.Soil.SAND] > 0.6

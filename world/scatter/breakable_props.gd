@@ -2,10 +2,11 @@ extends StaticBody3D
 class_name BreakableProps
 ## Light props (fence posts, marker posts, signs) that a moving RV knocks flat
 ## instead of stopping against. They share the forest's impact contract: only the
-## chassis collides with them, and a destroyed prop stays destroyed in the save.
+## chassis collides with them unless the caller adds a layer, and a destroyed prop stays destroyed in the save.
 const DEBRIS_SECONDS := 8.0
+const SPEED_RETAINED := 0.97
 ## Read by Chassis: each prop costs far less speed and damage than a tree trunk.
-var vehicle_speed_retained := 0.97
+var vehicle_speed_retained := SPEED_RETAINED
 var visuals: Dictionary = {}
 var broken: Dictionary = {}
 
@@ -14,10 +15,12 @@ func _init() -> void:
 	collision_mask = 0
 
 ## items: {"mesh": StringName, "pose": Transform3D}. Poses are in chunk space.
-static func build(chunk: ChunkGenerator, title: String, items: Array[Dictionary]) -> BreakableProps:
+static func build(chunk: ChunkGenerator, title: String, items: Array[Dictionary], layer := TreeImpact.SHRUB_LAYER, retained := SPEED_RETAINED) -> BreakableProps:
 	if items.is_empty(): return null
 	var body := BreakableProps.new()
 	body.name = title
+	body.collision_layer = layer
+	body.vehicle_speed_retained = retained
 	var poses := {}
 	var shapes := {}
 	for item: Dictionary in items:
