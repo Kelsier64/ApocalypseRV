@@ -16,7 +16,7 @@ from tooling import ROOT, find_tool, git, utf8_console
 RESUME_TOKEN_LIMIT = 150_000
 
 # Codex credits per million input, cached input and output tokens at Standard speed, from
-# https://learn.chatgpt.com/docs/pricing (read 2026-12-15). Plan usage divides a model's rate by
+# https://learn.chatgpt.com/docs/pricing (read 2026-12-27). Plan usage divides a model's rate by
 # its PLAN_USAGE_MULTIPLIER: GPT-6.3 Astra gets 3x the plan usage of 6.2 Astra at the same rates,
 # which the user's 5-hour windows on 2026-12-14/15 confirmed.
 CREDIT_RATES = {
@@ -212,20 +212,18 @@ def write_contract(root, workdir, branch, landing):
 
 
 def cli_args(args, workdir, answer):
-    if args.resume:
-        roots = [str(path) for path in [*godot_writable_roots(), workdir]]
-        command = ["exec", "resume", args.resume, "-c", 'sandbox_mode="workspace-write"',
-                   "-c", 'approvals_reviewer="guardian_subagent"',
-                   "-c", f"sandbox_workspace_write.writable_roots={json.dumps(roots, ensure_ascii=False)}"]
-    elif args.mode == "write":
+    if args.mode == "write":
         command = ["exec", "--approve-for-me", "-C", str(workdir)]
         for path in godot_writable_roots():
             path.mkdir(parents=True, exist_ok=True)
             command += ["--add-dir", str(path)]
+        if args.resume:
+            # `exec resume` has no sandbox flags of its own, so they go before the subcommand.
+            command += ["resume", args.resume]
     else:
         command = ["exec", "-s", "read-only", "-C", str(workdir), "--ephemeral"]
-    return [*command, "-c", 'web_search="live"', "--skip-git-repo-check", "-o", str(answer),
-            "-m", args.model, "-c", f'model_reasoning_effort="{args.effort}"', "-"]
+    return [*command, "--web-search", "live", "--skip-git-repo-check", "-o", str(answer),
+            "-m", args.model, "--effort", args.effort, "-"]
 
 
 def run(args, root, sessions):

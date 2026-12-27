@@ -94,7 +94,12 @@ class CodexTaskTests(unittest.TestCase):
                     self.assertIn("PR: URL", initial)
                 resumed = [*options, "--resume", self.identifier, "--force-resume"]
                 self.assertEqual(self.run_task(f"{landing}-resumed", *resumed, "--landing", landing), initial)
-                self.assertEqual(self.cli_calls[-1][1:4], ["exec", "resume", self.identifier])
+                command = self.cli_calls[-1]
+                resume = command.index("resume")
+                self.assertEqual(command[resume + 1], self.identifier)
+                self.assertIn("--approve-for-me", command[:resume])
+                self.assertIn("--add-dir", command[:resume])
+                self.assertNotIn("-c", command)
                 other = "main" if landing == "pr" else "pr"
                 self.run_task(f"{landing}-mismatch", *resumed, "--landing", other, error=f"was started with --landing {landing}")
                 self.run_task(f"{landing}-missing", *resumed, error="requires --landing main or --landing pr")

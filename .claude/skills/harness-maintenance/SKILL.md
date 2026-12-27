@@ -10,7 +10,9 @@ Keep persistent Claude Code guidance in [CLAUDE.md](../../../CLAUDE.md), native 
 
 Follow [Claude delegation](../../../CLAUDE.md#delegation) for the `AskUserQuestion` decision card, the `codex` skill, and `start_session`. Read Codex guidance when shared changes or a delegated task depend on it.
 
-`codex` and `agy` are paused at the user's request. When the user turns one back on, remove its `Skill(...)` deny rule and its `skillOverrides` entry in `.claude/settings.json`, and restore its row in the Delegation table: settled, self-contained tasks go to Codex through the `codex` skill, images go to the `agy` skill.
+`agy` is paused at the user's request. When the user turns it back on, remove its `Skill(agy)` deny rule and its `skillOverrides` entry in `.claude/settings.json`, and send images to the `agy` skill in the Delegation table.
+
+After a Codex CLI update, compare `codex exec --help` with `cli_args` in [codex-task.py](../../../scripts/agent/codex-task.py), run `uv run scripts/agent/codex-task.tests.py`, and look for deprecation warnings at the top of the next run's `codex.log`. The offline tests use a fake CLI and cannot catch a changed flag.
 
 `skillOverrides` also hides account skills this project does not use, to keep them out of the always-loaded skill list. They stay available to the user as slash commands. `includeGitInstructions` is off because the built-in Git instructions contradict the project's Git section.
 <!-- /claude-only -->
