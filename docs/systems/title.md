@@ -39,7 +39,7 @@ Font: [Spleen](../../assets/fonts/spleen/README.md). Tests: [test_title_screen](
 
 ## Implementation contracts
 
-- The title is `run/main_scene`. It stands alone, without a world. Playgrounds and tests load their world scenes directly and never pass through it, except the [ten-minute demo](../../tests/playgrounds/dispatch_demo_playground.tscn), which shows the title as a child and names its own world in `RunEnding.world_scene`.
+- The title is `run/main_scene`. The [exported demo](../guides/demo-release.md) starts in the ten-minute demo instead. It stands alone, without a world. Playgrounds and tests load their world scenes directly and never pass through it, except the [ten-minute demo](../../tests/playgrounds/dispatch_demo_playground.tscn), which shows the title as a child and names its own world in `RunEnding.world_scene`.
 - A world other than the main one loads under the terminal only if it has a `stage()`. Once its opening window is built, everything but the player runs and `stage()` is awaited before the bar fills; `wake()` is called as the unit wakes. Any other playground is started by a plain scene change.
 - `start()` loads the world scene on a thread, adds it below the terminal and sets `WorldGenerator.gradual_opening`, so the opening window builds a slice per frame. The bar shows `opening_progress()`. Everything but the generator, entities, instances and environment is held with `PROCESS_MODE_DISABLED` until the unit wakes; the vehicle is released first so it settles. The title then frees itself.
 - A world loaded any other way (playground, checkpoint, test) still builds its opening window in `_ready`.

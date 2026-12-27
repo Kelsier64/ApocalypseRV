@@ -207,7 +207,7 @@ func _ready() -> void:
 	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_HEAVY if PlaygroundControls.scenario(WAKE) == LIT else WorldWeather.FOG_LIGHT), true)
 	_build_curtain()
 	_lay_trees()
-	_add_controls()
+	if not OS.has_feature("demo"): _add_controls() # The exported demo has no test controls.
 	if $WorldGenerator.gradual_opening: # The title covers the loading and calls the rest.
 		_curtain.hide()
 		return

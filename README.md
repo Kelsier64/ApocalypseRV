@@ -12,6 +12,10 @@ A first-person post-apocalyptic highway survival prototype in Godot 4. Drive an 
 | Authoring workflows, playgrounds, plans, and references | [Documentation index](docs/README.md) |
 | Automated tests | [tests/README.md](tests/README.md) |
 
+## Play the demo
+
+Download the [ten-minute Windows demo](https://github.com/Kelsier64/ApocalypseRV/releases/latest/download/ApocalypseRV-Demo-Windows.zip), extract it and run `ApocalypseRV-Demo.exe`. The [demo release guide](docs/guides/demo-release.md) explains how to build a new one.
+
 ## Launch
 
 Install the Godot version in [.godot-version](.godot-version) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run from the project root.
