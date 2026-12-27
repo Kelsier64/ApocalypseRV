@@ -1,5 +1,5 @@
 extends "res://world/world_base.gd"
-## The ten-minute demo: wake on the print bed outside a station that has had its delivery, search it and
+## The ten-minute demo: wake on the print bed down the road from a station that has had its delivery, search it and
 ## the bunker below, craft a battery, drive to a dead station under the strike, light it, send the
 ## supply it asks for or leave without, and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
@@ -63,7 +63,8 @@ const QUOTA_HOURS := 10.0
 const HELD_HOURS := 1.0 ## The deadline waits here until the RV leaves.
 const WARNING_SECONDS := 18.0
 const STRIKE_MINUTES := 5.0
-const LEAVE := 200.0 ## Metres the RV drives before the quota runs out.
+const START := 180.0 ## Metres of straight road from the RV to the first station's door: only its roof lamps show through the fog.
+const LEAVE := 200.0 ## Metres the RV gets away from that stretch before the quota runs out.
 const BLOCK := 110.0 ## Metres of road between the fallen trees and the station's drive.
 const ROUTE_WIDTH := 8.0 ## Metres from the middle of that road within which no Barrel Man waits.
 const LOG_SCALE := 1.9
@@ -118,6 +119,7 @@ static var hazards := false ## Kept through a restart.
 static var hints := true ## Kept through a restart.
 var _hint := Hint.NONE ## What the player needs next, shown or not.
 var _hint_age := 0.0
+var _nearest := INF ## Metres to the first station's door, the closest the player has been.
 var _hint_step := Step.WAKE
 var _salvaged: Dictionary[String, bool] = {} ## The battery's materials the player has carried, by scene.
 var _had_battery := false
@@ -170,7 +172,10 @@ func _enter_tree() -> void:
 	generator.world_seed = SEED
 	var at_station := PlaygroundControls.scenario(WAKE) in [WALK, LIT]
 	var park := _ground(field, _park(), 1.8)
-	var facing := Vector3(home.front.x, 0, home.front.y)
+	var facing := -Vector3(home.front.x, 0, home.front.y)
+	if PlaygroundControls.scenario(WAKE) == DRIVE: # Driven up to the door and turned around by now.
+		park = _ground(field, home_grounds.world(home_grounds.court), 1.8)
+		facing = -facing
 	if at_station:
 		facing = -trees.basis.z
 		park = _ground(field, Vector2(trees_from.x, trees_from.z), 1.8)
@@ -303,9 +308,15 @@ func _ground(field: WorldField, at: Vector2, above: float) -> Vector3:
 	return Vector3(at.x, field.height_at(at.x, at.y) + above, at.y)
 
 
-## Where the RV starts: the turning court of the first station.
+## Where the RV starts: on the road that runs straight up to the first station's door.
 func _park() -> Vector2:
-	return home_grounds.world(home_grounds.court)
+	return home_grounds.world(home_grounds.door + Vector2(0, START))
+
+
+## Metres from the road between that place and the station's turning court.
+func _off_approach(at: Vector3) -> float:
+	var point := Vector2(at.x, at.z)
+	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, _park(), home_grounds.world(home_grounds.court)))
 
 
 ## Follows the roads from the first station, so the trees lie on the side the player comes from.
@@ -642,10 +653,10 @@ func _clear_road(delta: float) -> void:
 			actor.queue_free()
 
 
-## Metres from the road between the two stations.
+## Metres from the road between the two stations and from the one the player starts on.
 func _off_route(at: Vector3) -> float:
 	var point := Vector2(at.x, at.z)
-	var best := INF
+	var best := _off_approach(at)
 	for i in path.size() - 1: best = minf(best, Geometry2D.get_closest_point_to_segment(point, path[i], path[i + 1]).distance_to(point))
 	return best
 
@@ -720,7 +731,7 @@ func _process(delta: float) -> void:
 	if quota == null: return
 	if not departed:
 		quota.deadline = maxf(quota.deadline, network.now() + HELD_HOURS * DispatchProfile.HOUR)
-		if rv.global_position.slide(Vector3.UP).distance_to(Vector3(_park().x, 0, _park().y)) > LEAVE: _depart()
+		if _off_approach(rv.global_position) > LEAVE: _depart()
 	var inside := manager.interior if manager.state == PoiInstanceManager.State.INDOOR else null
 	if inside != null and manager.active_id == HOME and inside != _home_visit:
 		if step == Step.WAKE: _enter(Step.STATION)
@@ -769,6 +780,11 @@ func _guide(delta: float) -> void:
 	for item: Dictionary in player.inventory.items:
 		if DispatchNetwork.powers(item.name): _had_battery = true
 		if item.scene_path in KEY_LOOT and item.scene_path != SUPPLY: _salvaged[item.scene_path] = true
+	if step == Step.WAKE:
+		var gap := Vector2(player.global_position.x, player.global_position.z).distance_to(home_grounds.world(home_grounds.door))
+		if gap < _nearest - 1.0:
+			_nearest = gap
+			if not _hint_due(): _hint_age = 0.0 # On the way there.
 	var next := _next_hint()
 	if next != _hint:
 		_hint = next
@@ -809,7 +825,7 @@ func _next_hint() -> Hint:
 func _hint_text(hint: Hint) -> String:
 	var code := network.code(station.id)
 	match hint:
-		Hint.SUPPLY: return "Open: battery materials on record. %s, lower level." % ("Station " + network.code(HOME) if departed else "This station")
+		Hint.SUPPLY: return "Open: battery materials on record. %s, lower level." % ("Station " + network.code(HOME) if departed else "This station" if step > Step.WAKE else "Station %s ahead" % network.code(HOME))
 		Hint.RECYCLE: return "Open: field salvage. Feed it to the vehicle recycler."
 		Hint.CRAFT: return "Open: battery. Order it on the vehicle terminal, Crafting page."
 		Hint.RADAR:
@@ -980,7 +996,8 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: no hint for a player who only just woke" % ("ok" if player.health_bar.feed.pinned.is_empty() else "FAIL"))
 		await _check_hint(Hint.SUPPLY, "01a_hint_supply")
 		var building := await _entrance(HOME)
-		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", rv.global_position + rv.global_basis.x * 5.0)
+		await _face(building.global_position + Vector3.UP * 40.0, "01b_ahead", rv.global_position + rv.global_basis.x * 5.0)
+		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", _ground($WorldGenerator.field, home_grounds.world(home_grounds.court), 0.6))
 		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
 		await _expect(func() -> bool: return manager.interior != null and manager.interior == _home_visit, "the first station is cleared")
 		var bare := func() -> bool: return not manager.interior.entities.get_children().any(func(node: Node) -> bool: return node is Item and _needed(node))
