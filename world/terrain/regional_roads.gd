@@ -9,6 +9,9 @@ const CLEAR := 18.0
 const LEAD := 40.0
 const GRID := 54.0
 const LANES := 7
+const JOIN_STEP := 5
+## Keep an interior join even when the outpost is close.
+const MIN_LINK := (2 * JOIN_STEP + 1) * OpenRoad.STEP
 var sites: Array[SitePlan] = []
 var local: Array[OpenRoad] = []
 var arms: Dictionary[Vector2i, OpenRoad] = {}
@@ -37,6 +40,7 @@ func build(world: WorldField, key: Vector2i, lots: Array[SitePlan]) -> void:
 		var a: SitePlan = pending.pop_front()
 		var b: SitePlan = pending.pop_front()
 		var road := OpenRoad.new(a.id + "/" + b.id, tier)
+		road.broken_start = a.walk > 0.0
 		road.line(a.connection, b.connection)
 		road.levels.resize(road.points.size())
 		road.levels.fill(region.grade)
@@ -109,7 +113,7 @@ func _join(id: String, tier: OpenRoad.Kind, start: Vector2, heading: Vector2, he
 	var choices: Array = []
 	for road in local:
 		if road.kind == Kind.DIRT and tier != Kind.DIRT and local.size() > 1: continue
-		for i in range(5, road.points.size() - 5, 5):
+		for i in range(JOIN_STEP, road.points.size() - JOIN_STEP, JOIN_STEP):
 			if not road.clear_of_crossings(road.along[i], 32.0): continue
 			var p := road.points[i]
 			var tangent := road.points[i-1].direction_to(road.points[i+1])
@@ -125,7 +129,7 @@ func _join(id: String, tier: OpenRoad.Kind, start: Vector2, heading: Vector2, he
 func _free(p: Vector2, finish: Vector2, border: bool) -> bool:
 	if not _area.grow(-CLEAR).has_point(p) and not border: return false
 	for lot in _lots:
-		if lot.distance_to(p) < CLEAR: return false
+		if lot.distance_to(p) < CLEAR or lot.walk_distance(p) < CLEAR: return false
 	for road in local:
 		if not road.bounds.grow(CLEAR).has_point(p): continue
 		for i in range(0, road.points.size(), 2):

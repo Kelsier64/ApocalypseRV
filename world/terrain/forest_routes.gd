@@ -132,7 +132,7 @@ func _accept(road: OpenRoad, use: OpenRoad.Use) -> bool:
 	for p in road.points:
 		if not _area.grow(-CLEAR).has_point(p): return false
 		for lot in _lots:
-			if lot.distance_to(p) < CLEAR: return false
+			if lot.distance_to(p) < CLEAR or lot.walk_distance(p) < CLEAR: return false
 	for span in road.crossings:
 		if span.kind >= OpenRoad.Crossing.CULVERT: return false
 	road.use = use

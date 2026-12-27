@@ -13,6 +13,7 @@ const FADE := 16.0
 const STEP := 8.0
 const BROKEN_TRACE := 0.25
 var use := Use.ACCESS
+var broken_start := false
 var id: String
 var kind: Kind
 var points := PackedVector2Array()

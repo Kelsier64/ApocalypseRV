@@ -21,20 +21,22 @@ static func generate(seed_value: int, profile: MegashelterProfile = null, family
 	var kind := family if family >= 0 else family_of(seed_value)
 	return _stepped(seed_value, profile, ruined) if kind == 0 else _massed(seed_value, kind, ruined)
 
-static func _stepped(seed_value: int, profile: MegashelterProfile, ruined: bool) -> Dictionary:
-	var settings := profile if profile != null else MegashelterProfile.new()
-	if not settings.validate().is_empty(): return {}
+## The road planner only needs the entrance wall, even for an unloaded station.
+static func door(seed_value: int) -> Vector2:
+	if family_of(seed_value) != 0: return Vector2(0, MegashelterFamilies.FRONT)
+	var layout := _stepped_layout(seed_value, MegashelterProfile.new())
+	return Vector2(layout.entry_x, layout.depth * 0.5)
+
+static func _stepped_layout(seed_value: int, settings: MegashelterProfile) -> Dictionary:
 	var dimensions := _rng(seed_value,"massing")
 	dimensions.randi_range(0,2) # Preserve dimension choices of existing seeds.
 	var width := float(settings.widths[dimensions.randi_range(0,settings.widths.size()-1)])
 	var depth := float(settings.depths[dimensions.randi_range(0,settings.depths.size()-1)])
 	var height := float(settings.heights[dimensions.randi_range(0,settings.heights.size()-1)])
-	var rng := _rng(seed_value,"architecture")
 	var nx := int(width/4)
 	var nz := int(depth/4)
 	var growth := _grow(nx,nz,height,_rng(seed_value,"growth"))
 	var grid: PackedFloat32Array = growth.grid
-	var volumes := _rectangles(grid,nx,nz,width,depth)
 	var entry_x := 0.0
 	var best := 0
 	var start := 0
@@ -46,7 +48,25 @@ static func _stepped(seed_value: int, profile: MegashelterProfile, ruined: bool)
 			best = end-start
 			entry_x = -width/2 + (start+end)*2.0
 		start = end
-	var plan := _begin(seed_value,0,Vector3(width,height,depth),entry_x,volumes,rng)
+	growth.width = width
+	growth.height = height
+	growth.depth = depth
+	growth.entry_x = entry_x
+	return growth
+
+static func _stepped(seed_value: int, profile: MegashelterProfile, ruined: bool) -> Dictionary:
+	var settings := profile if profile != null else MegashelterProfile.new()
+	if not settings.validate().is_empty(): return {}
+	var growth := _stepped_layout(seed_value, settings)
+	var width: float = growth.width
+	var height: float = growth.height
+	var depth: float = growth.depth
+	var nx := int(width/4)
+	var nz := int(depth/4)
+	var grid: PackedFloat32Array = growth.grid
+	var volumes := _rectangles(grid,nx,nz,width,depth)
+	var rng := _rng(seed_value,"architecture")
+	var plan := _begin(seed_value,0,Vector3(width,height,depth),growth.entry_x,volumes,rng)
 	plan.growth_steps = growth.steps
 	for volume in volumes: plan.floor_area += volume.size.x*volume.size.z
 	# Trace the exposed boundary at each band, including courtyard returns.

@@ -1,15 +1,17 @@
 extends RefCounted
 class_name RelayGrounds
 ## What stays open around one relay station: the building, a turning court at
-## the door and the drive to the road. Plants reclaim the rest of its clearing.
+## the door and either a connected drive or a separate roadside turning area.
 ## Local coordinates are the site's: x along the facade, y (Vector2) out of the
-## door. Grading, road routing and spawn exclusions never read this.
+## door.
 
 ## Clear radius in front of the door, enough for the RV to turn around.
 const COURT := 15.0
+const COURT_OFFSET := COURT + 4.0
 const DRIVE := 8.0
 ## Distance from the station within which its reserved ground may be planted.
-const REACH := 150.0
+const REACH := SitePlanner.MAX_WALK + RegionPlanner.RELAY_RADIUS
+const YARD_REACH := 150.0
 ## Facade cassettes, piers and ground equipment project this far off the mass.
 const FACADE := 2.4
 ## Clear strip in front of the door, spanning the portal.
@@ -25,6 +27,8 @@ var plan: Dictionary
 ## Middle of the door on the front face of the building.
 var door: Vector2
 var court: Vector2
+var _passage: Transform3D
+var _passage_extents: Vector3
 var _walls: Array[Rect2] = []
 var _rounds: Array[Vector3] = [] ## Round and polygonal bodies as (x, y, radius).
 var _overhead: Array[Rect2] = [] ## Decks and heads that trees must not grow into.
@@ -34,7 +38,13 @@ func _init(data: SitePlan, abandoned := false) -> void:
 	site = data
 	plan = MegashelterPlan.generate(site.spawn_data().seed, null, -1, abandoned)
 	door = Vector2(plan.access_point.x, float(plan.depth) * 0.5)
-	court = door + Vector2(0, COURT + 4.0)
+	court = door + Vector2(0, COURT_OFFSET)
+	if site.walk > 0.0:
+		var mid := site.door_court.lerp(site.connection, 0.5)
+		var axis := site.connection - site.door_court
+		_passage = Transform3D(Basis.looking_at(Vector3(axis.x, 0, axis.y)),
+			Vector3(mid.x, site.building.origin.y, mid.y) + ForestStands.PLAYER_CENTRE)
+		_passage_extents = ForestStands.PLAYER_EXTENTS + Vector3.BACK * (axis.length() * 0.5)
 	_walls.assign(plan.footprint)
 	_rounds.assign(plan.rounds)
 	_overhead.assign(plan.overhead)
@@ -55,18 +65,36 @@ func wall(at: Vector2) -> float:
 
 ## Metres from the paved court and drive; negative on them.
 func paving(at: Vector2) -> float:
+	var portal := _outside(Rect2(door.x - PORTAL.x * 0.5, door.y, PORTAL.x, PORTAL.y), at)
+	var apron := minf(at.distance_to(court) - COURT, portal)
+	if site.walk > 0.0: return apron
 	var exit := Vector2(0, site.footprint.end.y)
 	var drive := at.distance_to(Geometry2D.get_closest_point_to_segment(at, court, exit)) - DRIVE * 0.5
-	var portal := _outside(Rect2(door.x - PORTAL.x * 0.5, door.y, PORTAL.x, PORTAL.y), at)
-	return minf(minf(at.distance_to(court) - COURT, drive), portal)
+	return minf(apron, drive)
+
+func turnaround(point: Vector2) -> float:
+	return point.distance_to(site.parking) - COURT if site.walk > 0.0 else INF
+
+## Restore ordinary wet-soil response between the two firm turning areas.
+func soil_weight(point: Vector2) -> float:
+	var side := site.walk_distance(point)
+	if side >= RegionPlanner.CORRIDOR_RADIUS: return 0.0
+	var end := minf(point.distance_to(site.door_court) - COURT, turnaround(point))
+	return smoothstep(0.0, 5.0, end) * (1.0 - smoothstep(DRIVE, RegionPlanner.CORRIDOR_RADIUS, side))
 
 ## Metres from anything that stays open; negative inside it.
 func gap(at: Vector2) -> float:
-	return minf(wall(at), paving(at))
+	return minf(minf(wall(at), paving(at)), turnaround(world(at)))
 
 func fits(point: Vector2, margin: float, wall_margin: float) -> bool:
+	if turnaround(point) < margin: return false
 	var at := local(point)
 	return paving(at) >= margin and wall(at) >= wall_margin
+
+## Check the actual leaning trunk against a standing player swept along
+## the gap. Small plants and breakable shrubs can grow across that line.
+func blocks_walk(tree: Dictionary) -> bool:
+	return site.walk > 0.0 and ForestStands.trunk_overlaps(tree, _passage, _passage_extents)
 
 ## Young growth against the walls and under an overhang, full-sized forest further out.
 func vigor(point: Vector2) -> float:

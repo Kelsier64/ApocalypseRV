@@ -4,7 +4,10 @@ class_name SitePlanner
 ## Each worker owns these caches. The field owns this planner.
 const Role := PoiDefinition.Role
 const Access := PoiDefinition.Access
-const VERSIONS := {"location": 1, "count": 1, "role": 1, "terrain": 1, "definition": 1, "access": 1}
+const VERSIONS := {"location": 1, "count": 1, "role": 1, "terrain": 1, "definition": 1, "access": 1, "relay_walk": 1}
+const NO_WALK_SHARE := 0.2
+const MIN_WALK := 40.0
+const MAX_WALK := 200.0
 const LIMIT := 48
 const REACH := 120.0 # root to furthest corner including grading
 var _owner: WeakRef
@@ -77,8 +80,26 @@ func relay(region: RegionPlanner.Region) -> SitePlan:
 	var result := _place_relay(region)
 	result.staged_seed = profile.relay_seed(region.key)
 	result.family = RelayDirectory.silhouette(regions.world_seed, region.key, profile) if result.staged_seed < 0 else MegashelterPlan.family_of(result.staged_seed)
+	if profile.relay_walks(region.key): _approach(result, region)
 	_relays[region.key] = result
 	return result
+
+func _approach(site: SitePlan, region: RegionPlanner.Region) -> void:
+	var random := _rng(site.id, "relay_walk")
+	if random.randf() < NO_WALK_SHARE: return
+	var distance := random.randf_range(MIN_WALK, MAX_WALK)
+	var local := MegashelterPlan.door(site.spawn_data().seed)
+	var root := Vector2(site.building.origin.x, site.building.origin.z)
+	var door := root + site.right * local.x + site.front * local.y
+	# Intersect the door's radius with the protected centreline. The building
+	# may be offset, and a stepped entrance need not be centred on its wall.
+	var delta := door - region.station
+	var along := delta.dot(site.front) + sqrt(maxf(0.0, distance * distance - delta.dot(site.right) ** 2))
+	var available := region.station.distance_to(_outpost(region).connection) - RegionalRoads.MIN_LINK
+	site.connection = region.station + site.front * minf(along, available)
+	site.parking = site.connection + site.front * RelayGrounds.COURT
+	site.door_court = door + site.front * RelayGrounds.COURT_OFFSET
+	site.walk = door.distance_to(site.connection)
 
 func _place_relay(region: RegionPlanner.Region) -> SitePlan:
 	var id := identity(region.key, "relay")
@@ -340,6 +361,12 @@ func nearest(p: Vector2) -> Dictionary:
 	if not span.is_empty():
 		inset = minf(station - found.along[span.first], found.along[span.last] - station)
 	var trace := 1.0
+	if found.broken_start and station < RelayGrounds.COURT:
+		# Signed distance past the end, including the round segment cap.
+		# Wear breaks the edge up identically for the mesh and tyre probes.
+		var depth := (p - found.points[0]).dot(tangent) + 3.0 * field.wear.get_noise_2dv(p)
+		trace = smoothstep(-4.0, 8.0, depth)
+		edges[found.kind] = maxf(edges[found.kind], OpenRoad.SHOULDER - depth)
 	if found.use == OpenRoad.Use.TRAIL:
 		trace = 1.0 - smoothstep(0.35, 1.0, station / found.along[-1])
 	var wear := 0.0

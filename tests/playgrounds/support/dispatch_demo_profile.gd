@@ -9,6 +9,10 @@ func relay_seed(region: Vector2i) -> int:
 	return BUILDING if region == STATION else -1
 
 
+func relay_walks(region: Vector2i) -> bool:
+	return region not in [STATION, Vector2i(2, 3), Vector2i(3, 3), Vector2i(3, 2)]
+
+
 ## The strike's deadline leaves no time to clear a road.
 func road_blockades() -> bool:
 	return false

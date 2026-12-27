@@ -3,6 +3,7 @@ extends "res://tests/playgrounds/megashelter_playground.gd"
 ## --relay=N picks the Nth nearest Megashelter to the opening (0 = nearest).
 var site: Dictionary
 var play_ready := false
+var road_end := false
 
 func _enter_tree() -> void:
 	# The fixture starts at the site, outside the opening and outdoor encounters.
@@ -16,7 +17,8 @@ func _enter_tree() -> void:
 		if arg.begins_with("--world-seed="): world_seed = arg.trim_prefix("--world-seed=").to_int()
 		if arg.begins_with("--relay="): relay = arg.trim_prefix("--relay=").to_int()
 	var profile: WorldProfile = $WorldGenerator.profile.duplicate()
-	profile.stream_radius = 1
+	road_end = "--road-end" in OS.get_cmdline_user_args()
+	profile.stream_radius = 2 if road_end else 1
 	var field := WorldField.new(world_seed, profile)
 	site = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", relay, 30)
 	if site.is_empty() or site.definition_id != "modular_megashelter":
@@ -29,6 +31,12 @@ func _enter_tree() -> void:
 	$WorldGenerator.profile = profile
 	$Player.transform = site.building * Transform3D(Basis.IDENTITY, plan.access_point + Vector3(7, 0.5, 3))
 	$NewRv.transform = site.building * Transform3D(Basis.IDENTITY, Vector3(plan.access_point.x, 1.8, float(plan.depth) * 0.5 + 19))
+	if road_end:
+		var relay_plan: SitePlan = site.plan
+		var park := relay_plan.parking
+		$NewRv.position = Vector3(park.x, relay_plan.building.origin.y + 1.8, park.y)
+		$Player.position = $NewRv.position + $NewRv.basis * Vector3(4.0, -1.2, -3.0)
+		print("RELAY_ROAD_END walk=", relay_plan.walk, " parking=", park)
 	var reach: AABB = site.bounds.expand($Player.position)
 	$WorldGenerator.restore_keys.assign(ChunkLayout.new().covering(reach, profile, 1))
 	get_tree().node_added.connect(_freeze_enemy)
@@ -43,7 +51,7 @@ func _ready() -> void:
 	clock.running = false
 	clock.weather_running = false
 	clock.set_time(1, 14)
-	clock.weather.set_weather(Vector3.ZERO, true)
+	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT) if road_end else Vector3.ZERO, true)
 	camera = Camera3D.new()
 	camera.far = 450
 	camera.fov = 68
@@ -69,18 +77,48 @@ func _ready() -> void:
 	layer.add_child(label)
 	label.text = "SCHEDULED MEGASHELTER / %s\nF2 exterior  F3 entrance  F4 walk  F9 capture  F10 parking" % site.id
 	play_ready = true
-	_overview()
+	if road_end:
+		label.hide()
+		(player.get("camera") as Camera3D).make_current()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else: _overview()
 	print("SCHEDULED_MEGASHELTER_READY ", site.id, " position=", site.building.origin)
 	if "--capture" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2).timeout
-		await _capture("world")
-		_entrance()
-		await get_tree().create_timer(0.5).timeout
-		await _capture("world-entry")
+		if road_end:
+			await _walk_views()
+		else:
+			await _capture("world")
+			_entrance()
+			await get_tree().create_timer(0.5).timeout
+			await _capture("world-entry")
 		if "--quit-after-review" in OS.get_cmdline_user_args(): get_tree().quit()
 	elif "--replay" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(1.0).timeout
 		_drive()
+
+func _walk_views() -> void:
+	var relay: SitePlan = site.plan
+	var grounds: RelayGrounds = $WorldGenerator.field.grounds(relay)
+	var court := grounds.world(grounds.court)
+	var views := {
+		"road": relay.parking + relay.front * 12.0 - relay.right * 7.0,
+		"gap": relay.connection.lerp(court, 0.5),
+		"court": court - relay.front * 7.0,
+	}
+	var mask := get_viewport().canvas_cull_mask
+	get_viewport().canvas_cull_mask = 0
+	camera.make_current()
+	for view: String in views:
+		var p: Vector2 = views[view]
+		var back := view == "court"
+		var target := relay.connection if back else grounds.world(grounds.door)
+		var level := relay.building.origin.y
+		camera.global_position = Vector3(p.x, level + (8.0 if view == "road" else 2.4), p.y)
+		camera.look_at(Vector3(target.x, level + (8.0 if view == "gap" else 0.0), target.y))
+		await RenderingServer.frame_post_draw
+		await _capture(view)
+	get_viewport().canvas_cull_mask = mask
 
 func _terrain_ready() -> bool:
 	var generator := $WorldGenerator

@@ -31,6 +31,7 @@ func run() -> void:
 		check(snapshot[key] == _snapshot(rebuilt.locations.roads(key)), "Reverse planning order")
 		check(snapshot[key] == _snapshot(world.locations.roads(key)), "Rebuild after eviction")
 	_contacts(world)
+	_walks()
 	_connections(world)
 	_fallback()
 	_valley()
@@ -46,13 +47,65 @@ func _snapshot(roads: Array[OpenRoad]) -> Dictionary:
 	for road in roads: result[road.id] = [road.kind, road.use, road.points, road.levels, road.crossings]
 	return result
 
+func _walks() -> void:
+	const SEEDS := 1024
+	var lengths: Array[float] = []
+	var shortened := 0
+	for value in SEEDS:
+		var world := WorldField.new(value)
+		var key := world.regions.relay_key(Vector2i.ZERO)
+		var region := world.regions.plan(key)
+		var site := world.locations.relay(region)
+		var again := world.scanner_field()
+		var copy := again.locations.relay(again.regions.plan(key))
+		check(copy.connection == site.connection and copy.parking == site.parking and copy.walk == site.walk, "Independent workers agree on the approach")
+		var rng := site.rng("relay_walk", SitePlanner.VERSIONS.relay_walk)
+		var direct := rng.randf() < SitePlanner.NO_WALK_SHARE
+		check(direct == (site.walk == 0.0), "Every relay uses its own walk roll")
+		if direct:
+			check(absf(site.distance_to(site.connection)) < 0.01, "Direct roads still reach the lot")
+			continue
+		var drawn := rng.randf_range(SitePlanner.MIN_WALK, SitePlanner.MAX_WALK)
+		lengths.append(site.walk)
+		var link := site.connection.distance_to(world.locations._outpost(region).connection)
+		check(link >= RegionalRoads.MIN_LINK - 0.01 and site.walk <= drawn + 0.01, "Keep room for an interior junction")
+		if site.walk < drawn - 0.01:
+			shortened += 1
+			check(absf(link - RegionalRoads.MIN_LINK) < 0.01, "Only a close outpost shortens the walk")
+		if value < 32:
+			var roads := world.locations.roads(key)
+			_region(world, key, roads)
+			check(_snapshot(roads) == _snapshot(again.locations.roads(key)), "Walk roads repeat on a fresh field")
+	var direct_count := SEEDS - lengths.size()
+	var share := float(direct_count) / SEEDS
+	var span := SitePlanner.MAX_WALK - SitePlanner.MIN_WALK
+	check(absf(share - SitePlanner.NO_WALK_SHARE) < 0.05, "Direct share follows the planner")
+	check(lengths.min() >= SitePlanner.MIN_WALK - 0.01 and lengths.min() < SitePlanner.MIN_WALK + span * 0.05
+		and lengths.max() > SitePlanner.MAX_WALK - span * 0.05 and lengths.max() <= SitePlanner.MAX_WALK + 0.01, "Short and long walks in range")
+	check(shortened > 0 and shortened < lengths.size(), "Sample includes close and distant outposts")
+	lengths.sort()
+	var mid := lengths.size() >> 1
+	var median := (lengths[mid] + lengths[(lengths.size() - 1) >> 1]) * 0.5
+	print("RELAY_WALKS total=", SEEDS, " direct=", direct_count, " shortened=", shortened,
+		" min/median/max=", [lengths.front(), median, lengths.back()])
+
 func _region(world: WorldField, key: Vector2i, roads: Array[OpenRoad]) -> void:
 	var region := world.regions.plan(key)
 	var net := world.locations.network(key)
 	var ends := []
 	if region.relay:
 		check(not net.local.is_empty() and net.local[0].points[0] == net.sites[0].connection
-			and net.local[0].points[-1] == net.sites[1].connection, "Priority link between actual aprons")
+			and net.local[0].points[-1] == net.sites[1].connection, "Priority link from relay road end to outpost")
+		var site := net.sites[0]
+		if site.walk > 0.0:
+			var first := net.local[0]
+			check(first.points.size() > 2 * RegionalRoads.JOIN_STEP, "Shortened link has an interior join")
+			var end := world.road_query(site.connection.x, site.connection.y)
+			check(end.trace < 1.0 and world.road_query(site.parking.x, site.parking.y).trace == 1.0, "Broken road end beyond firm parking")
+			for other in roads:
+				if other == first: continue
+				for point in other.points:
+					check(site.walk_distance(point) >= RegionalRoads.CLEAR, "Branches leave the walk intact")
 	if region.access == RegionPlanner.Access.WILDERNESS: check(roads.is_empty(), "No borrowing wilderness")
 	for road in roads:
 		check(road.kind != OpenRoad.Kind.TRUNK or region.access == RegionPlanner.Access.TRUNK, "Regional grade permissions")

@@ -119,8 +119,12 @@ func grounds(site: SitePlan) -> RelayGrounds:
 ## The relay whose clearing may hold p, or null.
 func grounds_near(p: Vector2) -> RelayGrounds:
 	var region := regions.plan(regions.at(p))
-	if not region.relay or p.distance_to(region.station) > RelayGrounds.REACH: return null
-	return grounds(locations.relay(region))
+	if not region.relay: return null
+	var distance := p.distance_to(region.station)
+	if distance > RelayGrounds.REACH: return null
+	var site := locations.relay(region)
+	if distance > RelayGrounds.YARD_REACH and site.walk_distance(p) > RelayGrounds.COURT * 2.5: return null
+	return grounds(site)
 
 ## The state a station starts the run with.
 func relay_abandoned(id: String) -> bool:
@@ -167,7 +171,11 @@ func softness(p: Vector2, height: float, road: Dictionary, contact: OpenRoad.Con
 	var amount := maxf(0.5 * loose + 0.5 * mud, bank)
 	if amount <= 0.0: return 0.0
 	var clearance := regions.plan(regions.at(p)).clearance(p)
-	amount *= smoothstep(8.0, 21.0, clearance)
+	var natural := smoothstep(8.0, 21.0, clearance)
+	if natural < 1.0:
+		var relay := grounds_near(p)
+		if relay != null: natural = maxf(natural, relay.soil_weight(p))
+	amount *= natural
 	# Packed tracks drain better. Keep junctions, crossings and their
 	# approaches firm using the same margin as the ruts.
 	if contact == OpenRoad.Contact.DIRT:
@@ -360,15 +368,20 @@ func surface(x: float, z: float) -> Dictionary:
 		sample.reserved = sample.reserved or sample.occupied
 		if site.access in [PoiDefinition.Access.SPUR, PoiDefinition.Access.ROADSIDE]: sample.gravel = grade.y
 		break
-	if sample.reserved and not is_finite(sample.water_height) and road.distance >= road.width * 0.5 + 4.5:
+	if sample.reserved and not is_finite(sample.water_height):
 		var relay := grounds_near(p)
-		if relay != null:
+		if relay != null and road.distance >= (road.width * 0.5 + 4.5) * support:
 			# Still reserved for everything except plants.
 			var gap := relay.gap(relay.local(p))
 			sample.overgrown = gap > 0.0
 			sample.gravel *= 1.0 - smoothstep(0.0, 4.0, gap)
 			var sand := soil_at(p, sample.biome).soil[EnvironmentField.Soil.SAND]
 			if sand > 0.3: sample.height += relay.drift(relay.local(p), relay_abandoned(relay.site.id)) * smoothstep(0.3, 0.6, sand)
+		if relay != null and relay.site.walk > 0.0:
+			var turn := relay.turnaround(p)
+			if turn < 3.0:
+				var worn := 1.0 - smoothstep(-6.0, 3.0, turn + wear.get_noise_2dv(p) * 3.0)
+				sample.gravel = maxf(sample.gravel, 0.65 * worn)
 	var lake := lakes.at(self, p)
 	if lake != null: lake.apply(p, sample)
 	var plan := details(key)

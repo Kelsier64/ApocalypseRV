@@ -20,6 +20,9 @@ var right: Vector2
 var front: Vector2
 var parking: Vector2
 var connection: Vector2
+## A walk moves connection and parking to the road end, leaving the lot intact.
+var walk := 0.0
+var door_court: Vector2
 var bounds: AABB
 var family := -1 ## A relay's silhouette in MegashelterPlan.FAMILIES; the planner sets it.
 var staged_seed := -1 ## Building seed a scene picked by hand, from WorldProfile.relay_seed.
@@ -58,6 +61,10 @@ func distance_to(point: Vector2) -> float:
 	var delta := point - center
 	var d := Vector2(absf(delta.dot(right)), absf(delta.dot(front))) - footprint.size * 0.5
 	return maxf(d.x, d.y)
+
+func walk_distance(point: Vector2) -> float:
+	if walk <= 0.0: return INF
+	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, door_court, connection))
 
 ## Separating axes of the two oriented lots. Never use the navigation AABB
 ## as a placement veto. The planner includes the earthwork margin explicitly.

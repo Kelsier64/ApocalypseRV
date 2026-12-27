@@ -50,6 +50,7 @@ static func _overgrow(field: WorldField, key: Vector2i, grounds: RelayGrounds, g
 			var p := Vector2(col + rng.randf(), row + rng.randf()) * STEP
 			if not bounds.has_point(p): continue
 			var at := grounds.local(p)
+			if grounds.turnaround(p) < 1.6: continue
 			var wall := grounds.wall(at)
 			var paving := grounds.paving(at)
 			var roll := rng.randf()
@@ -252,7 +253,11 @@ static func _consider(field: WorldField, layer: ScatterLayer, layer_rng: RandomN
 		# Solid props stay inside their own tile and clear of roads and sites.
 		if not tile.grow(-footprint - SEAM).has_point(Vector2(x, z)): return
 		if grid.overgrown:
-			if not _clear_of_relay(field, Vector2(x, z), footprint + 2.0, footprint + 1.0): return
+			var p := Vector2(x, z)
+			var relay := field.grounds_near(p)
+			if relay != null:
+				if not relay.fits(p, footprint + 2.0, footprint + 1.0): return
+				if relay.site.walk_distance(p) < footprint + ForestStands.PLAYER_EXTENTS.x: return
 		else:
 			if field.regions.plan(field.regions.at(Vector2(x, z))).clearance(Vector2(x, z)) < footprint + 5.0: return
 			for site in field.locations.touching(field.tiles.at(Vector3(x, 0, z), field.profile)):

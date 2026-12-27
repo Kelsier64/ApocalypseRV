@@ -208,12 +208,12 @@ func plan(key: Vector2i, grid: TerrainGrid = null) -> Array[Dictionary]:
 		var lattice := grid if grid != null else field._tree_grid(point)
 		if not lattice.probe(point.x, point.y) or lattice.barred() or lattice.wet or lattice.normal.y < MAX_SLOPE_COS: continue
 		var vigor := 1.0
-		if lattice.overgrown:
-			var relay := field.grounds_near(point)
-			if relay != null:
-				if not relay.fits(point, 2.5, 4.0): continue
-				vigor = relay.vigor(point)
+		var relay := field.grounds_near(point) if lattice.overgrown else null
+		if relay != null:
+			if not relay.fits(point, 2.5, 4.0): continue
+			vigor = relay.vigor(point)
 		var tree := _tree(point, lattice, stand, candidate[6], candidate[4] >= 0, vigor)
+		if relay != null and relay.blocks_walk(tree): continue
 		tree.lattice = Vector2i(candidate[3], candidate[2])
 		result.append(tree)
 	return result

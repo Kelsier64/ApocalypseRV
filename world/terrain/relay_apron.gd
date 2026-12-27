@@ -21,6 +21,7 @@ static func prepare(grounds: RelayGrounds, abandoned: bool) -> MegashelterKit.Ba
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("relay:apron:%d" % int(grounds.plan.seed)).hash()
 	var end: float = grounds.site.footprint.end.y
+	if grounds.site.walk > 0.0: end = grounds.court.y + RelayGrounds.COURT + 4.0
 	var first := Vector2i(floori(minf(grounds.court.x - 20.0, -8.0) / SLAB), floori(grounds.door.y / SLAB))
 	var last := Vector2i(ceili(maxf(grounds.court.x + 20.0, 8.0) / SLAB), floori(end / SLAB))
 	for row in range(first.y, last.y):

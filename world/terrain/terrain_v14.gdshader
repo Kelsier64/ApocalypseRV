@@ -81,7 +81,7 @@ void fragment() {
 		vec3 clay = mix(vec3(0.185, 0.119, 0.073), vec3(0.071, 0.052, 0.039), soft);
 		ground = mix(ground, clay * grit * (1.0 - wheel * dirt * 0.21), soft * 0.88);
 		vec3 gravel = vec3(0.265, 0.251, 0.213) * grit;
-		ground = mix(ground, gravel, 1.0 - smoothstep(-0.4, 0.45, road.y + 0.55 * broken));
+		ground = mix(ground, gravel, trace * (1.0 - smoothstep(-0.4, 0.45, road.y + 0.55 * broken)));
 		vec3 asphalt = vec3(0.084, 0.083, 0.078) * grit;
 		float aa = max(fwidth(road.w), 0.02);
 		float stripe = 1.0 - smoothstep(0.065 - aa * 0.5, 0.065 + aa * 0.5, abs(road.w));
@@ -89,7 +89,7 @@ void fragment() {
 		float paint = smoothstep(0.09, 0.34, grain) * smoothstep(0.2, 2.3, min(road.y, road.z));
 		asphalt = mix(asphalt, vec3(0.70, 0.53, 0.23), stripe * paint * (1.0 - smoothstep(-2.6, -1.0, road.x)));
 		asphalt = mix(asphalt, vec3(0.68, 0.63, 0.48), line * 0.66 * paint);
-		ground = mix(ground, asphalt, 1.0 - smoothstep(-0.18, 0.16, road.x + 0.19 * broken));
+		ground = mix(ground, asphalt, trace * (1.0 - smoothstep(-0.18, 0.16, road.x + 0.19 * broken)));
 	}
 	ALBEDO = ground;
 	vec3 face = normalize(cross(dFdx(view_position), dFdy(view_position)));
