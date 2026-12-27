@@ -70,7 +70,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 
 ### Entering and exiting instances
 
-- Press E on the door facing the entrance. Players cannot operate during loading, and the screen displays `Preparing <name>...`.
+- Press E at the entrance. Controls are locked while loading. The dispatch demo hides `Preparing <name>...` and `Returning to highway...` during transitions, including linked interiors. It still shows errors.
 - When players are indoors, the outdoor world continues to operate normally: RV continues to consume fuel and electricity, and external threats do not pause. Chunk streaming is centered on the entrance location.
 - Audio follows the active listening world. Interiors provide profile-specific reverb and may supply a room tone.
 - Indoors is another world, and monsters do not cross doors to chase out or in. Encounters with Black apparition indoors are described in [enemies](enemies.md#white-apparition-and-black-apparition).

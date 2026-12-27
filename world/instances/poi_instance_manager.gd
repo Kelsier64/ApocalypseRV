@@ -8,6 +8,7 @@ enum State { OUTDOOR, ENTERING, INDOOR, LEAVING, FAILED }
 var state := State.OUTDOOR
 var operation := 0
 var transition_timeout_ms := 60000
+var show_transition_progress := true
 var _deadline := 0
 var last_error := ""
 var interior_factory: Callable
@@ -86,7 +87,7 @@ func enter(player: Node3D, building: Node3D, id: String, seed_value: int) -> voi
 	active_id = id
 	_route_stack.clear()
 	active_title = str(building.get_meta("poi_title", "MAINTENANCE"))
-	_status.text = "Preparing %s..." % active_title
+	_status.text = "Preparing %s..." % active_title if show_transition_progress else ""
 	await get_tree().process_frame
 	if not _valid_operation(token): return
 	var profile: StringName = building.get_meta("poi_interior_profile", &"bunker")
@@ -151,7 +152,7 @@ func _switch_interior(id: String, profile: StringName, seed_value: int, title: S
 	operation += 1
 	var token := operation
 	_deadline = Time.get_ticks_msec() + transition_timeout_ms
-	_status.text = "Preparing %s..." % title
+	_status.text = "Preparing %s..." % title if show_transition_progress else ""
 	# Let deferred pickups/deaths settle before freezing this instance's manifest.
 	await get_tree().process_frame
 	if not _valid_operation(token): return
@@ -240,7 +241,7 @@ func leave() -> void:
 	operation += 1
 	var token := operation
 	_deadline = Time.get_ticks_msec() + transition_timeout_ms
-	_status.text = "Returning to highway..."
+	_status.text = "Returning to highway..." if show_transition_progress else ""
 	# Capture after deferred deaths/pickups, so an exit cannot resurrect them.
 	await get_tree().process_frame
 	if not _valid_operation(token): return

@@ -200,6 +200,7 @@ func _ready() -> void:
 	network = $DispatchNetwork
 	network.roof_horns = false # They would talk over the giant's melody outside the lit station.
 	manager = $PoiInstances
+	manager.show_transition_progress = false
 	manager.interior_factory = func() -> PoiInterior: return StagedInterior.new()
 	var clock: WorldClock = $WorldClock
 	clock.weather_running = false
