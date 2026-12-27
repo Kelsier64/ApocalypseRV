@@ -17,7 +17,6 @@ const CHECK_PACE := Vector3(.2, .92, .06) ## Seconds to the second line, how muc
 const ERROR_PACE := Vector3(.33, .82, .034)
 const CLOSE_PACE := Vector3(.26, .97, .2)
 const HUSH := 1.5 ## Silence before the terminal finds nobody.
-const TITLE_HOLD := 1.0 ## Least time the title shows when the player starts before it appeared.
 const TITLE_WORDS: Array[String] = ["FATAL", "COPY", "ERROR"]
 const TITLE_LETTERS := {"F": [31, 1, 1, 15, 1, 1, 1], "A": [14, 17, 17, 31, 17, 17, 17], "T": [31, 4, 4, 4, 4, 4, 4],
 	"L": [1, 1, 1, 1, 1, 1, 31], "C": [14, 17, 1, 1, 1, 17, 14], "O": [14, 17, 17, 17, 17, 17, 14], "P": [15, 17, 17, 15, 1, 1, 1],
@@ -43,6 +42,7 @@ var job := ""
 var feed: Array[Array] = [] ## Lines of [text, colour] segments.
 var typed := ""
 var shell := false ## The prompt takes a command.
+var entering := false ## The menu is typing one.
 var cursor := true
 var selected := 0
 var choosing := false ## The difficulty list replaces the menu.
@@ -57,7 +57,6 @@ var recorded := 0 ## Rows of the lost unit's record shown so far.
 var view: TitleView
 var settings: Node
 var _run: TitleBeat
-var title_line := -1 ## Where the finished title starts in the feed.
 var _asking := false
 var _answer := ""
 var _skip := false ## Ends the run of lines being written.
@@ -128,9 +127,7 @@ func put(segments: Array) -> Array:
 	var line: Array = []
 	for segment: Variant in segments: line.append([segment, &"fg"] if segment is String else [segment[0], segment[1]])
 	feed.append(line)
-	if feed.size() > FEED_KEPT:
-		feed.pop_front()
-		title_line -= 1
+	if feed.size() > FEED_KEPT: feed.pop_front()
 	if _hum.playing and clock - _last_tick > .03:
 		_last_tick = clock
 		_tick.pitch_scale = randf_range(.94, 1.06)
@@ -200,6 +197,7 @@ func _begin() -> TitleBeat:
 	if _run != null: _run.alive = false
 	_run = TitleBeat.new(self)
 	_asking = false
+	entering = false
 	cursor = true
 	_head.stop()
 	return _run
@@ -219,7 +217,6 @@ func play(next := mode) -> void:
 	choosing = false
 	shell = false
 	typed = ""
-	title_line = -1
 	recorded = 0
 	jobs.clear()
 	var beat := _begin()
@@ -237,10 +234,17 @@ func play(next := mode) -> void:
 	prompt()
 
 
-## Skips what is left of the sequence, up to the prompt.
+## Finishes what is running at once: the sequence up to its prompt, a command, or the typing of one.
 func hurry() -> void:
 	if _run != null: _run.hurry = true
 	events.put_right()
+	ticked.emit()
+
+
+## Input never waits for a job. A command the menu is still typing is run and finished as well.
+func _reach_prompt() -> void:
+	for i in 2:
+		if not shell and not starting: hurry()
 
 
 ## Writes lines closer and closer together. A key or a click ends it early.
@@ -268,7 +272,7 @@ func _lose_unit(beat: TitleBeat) -> bool:
 	if not await _flood(beat, TitleLog.body_errors(gone), ERROR_PACE): return false
 	put([["unit%d: lost" % gone, &"bad"]])
 	if not await beat.wait(.9): return false
-	clear()
+	feed.clear()
 	if not await beat.wait(.35): return false
 	job = "close"
 	var blocked := _blocked()
@@ -306,18 +310,18 @@ func record_rows() -> PackedStringArray:
 
 
 ## Everything stops. Nobody is left to report to, and then the log is empty.
-func _find_nobody(beat: TitleBeat, brief := false) -> bool:
+func _find_nobody(beat: TitleBeat) -> bool:
 	_machine(false)
 	job = "wait"
-	if not brief and not await beat.wait(HUSH): return false
+	if not await beat.wait(HUSH): return false
 	put([])
 	failed("Failed to reach command.")
-	if not brief and not await beat.wait(1.0): return false
+	if not await beat.wait(1.0): return false
 	say(TitleLog.last_contact())
-	if not await beat.wait(.9 if brief else 2.2): return false
-	clear()
+	if not await beat.wait(2.2): return false
+	feed.clear()
 	cursor = false
-	if not await beat.wait(.2 if brief else .6): return false
+	if not await beat.wait(.6): return false
 	cursor = true
 	return true
 
@@ -360,10 +364,8 @@ func print_body(beat: TitleBeat) -> bool:
 
 
 ## Stands in the silence, until the job continues.
-func _title(beat: TitleBeat, brief := false) -> bool:
+func _title(beat: TitleBeat) -> bool:
 	put([])
-	title_line = -1
-	var first := feed.size()
 	for word in TITLE_WORDS:
 		if word != TITLE_WORDS[0]: put([])
 		for row in 7:
@@ -372,26 +374,32 @@ func _title(beat: TitleBeat, brief := false) -> bool:
 				for bit in 5: text += "██" if TITLE_LETTERS[letter][row] >> bit & 1 else "  "
 				text += "  "
 			put([[text.rstrip(" "), &"bad"]])
-			if not await beat.wait(.014 if brief else .04): return false
-	title_line = first
+			if not await beat.wait(.04): return false
 	put([])
-	if brief: return true
 	if not await beat.wait(.7) or not await confirm(beat): return false
 	_machine(true)
 	say("continuing")
 	return await beat.wait(.45)
 
 
-func title_shown() -> bool:
-	return title_line >= 0 and feed.size() - title_line < view.lines
-
-
 # ---- Menu and input ----
 
+## What the menu offers, and the command each item types. An item without one interrupts, like Ctrl+C.
+func entries() -> Dictionary[String, String]:
+	var list: Dictionary[String, String] = {}
+	if choosing:
+		for level in Difficulty.names(): list[level] = "dispatch unit%d --%s" % [unit, level]
+		list["back"] = ""
+		return list
+	list["dispatch unit %d" % unit] = "dispatch unit%d" % unit
+	if mode == Mode.LOST: list["main menu"] = "reboot"
+	else: list["settings"] = "settings"
+	list["quit"] = "exit"
+	return list
+
+
 func items() -> PackedStringArray:
-	if choosing: return Difficulty.names() + PackedStringArray(["back"])
-	var dispatch := "dispatch unit %d" % unit
-	return [dispatch, "main menu", "quit"] if mode == Mode.LOST else [dispatch, "settings", "quit"]
+	return PackedStringArray(entries().keys())
 
 
 func choose_difficulty() -> void:
@@ -399,26 +407,47 @@ func choose_difficulty() -> void:
 	selected = Difficulty.Level.NORMAL
 
 
+## The menu does nothing by itself: it types the item's command. Picking again while it types finishes the typing.
 func pick(index: int) -> void:
-	selected = index
-	if choosing:
-		if index < Difficulty.Level.size():
-			Difficulty.current = index as Difficulty.Level
-			start()
-		else: _leave_list()
+	if entering:
+		hurry()
 		return
-	match items()[index]:
-		"settings": settings.open()
-		"main menu": play(Mode.MENU)
-		"quit": quit()
-		_:
-			if mode == Mode.LOST: start() # The next unit goes out on the same difficulty.
-			else: choose_difficulty()
+	selected = index
+	var command: String = entries().values()[index]
+	if command.is_empty(): interrupt()
+	else: enter(command)
 
 
-func _leave_list() -> void:
+## Types a command in place of what stands at the prompt and runs it, as the keyboard would.
+func enter(command: String) -> void:
+	_reach_prompt()
+	if not shell: return
+	shell = false
+	var beat := _begin()
+	entering = true
+	_type_in("")
+	for character in command:
+		_type_in(typed + character)
+		if not await beat.wait(TYPING): return
+	if not await beat.wait(.15): return
+	entering = false
+	submit()
+
+
+## The only way anything on this screen is carried out.
+func submit() -> void:
+	shell = false
+	commands.run(typed)
+
+
+## Ctrl+C: drops the typed line and the difficulty list.
+func interrupt() -> void:
+	_reach_prompt()
+	if not shell: return
+	feed[-1].append(["^C", &"fg"])
+	if choosing: selected = 0
 	choosing = false
-	selected = 0
+	prompt()
 
 
 func quit() -> void:
@@ -457,29 +486,31 @@ func _key(event: InputEventKey) -> bool:
 	if event.keycode not in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER]: _skip = true
 	if event.ctrl_pressed:
 		if not shell or event.keycode not in [KEY_C, KEY_L]: return false
-		if event.keycode == KEY_C: feed[-1].append(["^C", &"fg"])
-		else: clear()
-		prompt()
+		if event.keycode == KEY_C: interrupt()
+		else:
+			feed.clear()
+			prompt()
 		return true
 	match event.keycode:
 		KEY_DOWN: _step(1)
 		KEY_UP: _step(-1)
 		KEY_ESCAPE:
 			if not choosing: return false
-			_leave_list()
+			interrupt()
 		KEY_ENTER, KEY_KP_ENTER:
 			if event.echo: return true
-			if shell and not typed.strip_edges().is_empty():
-				shell = false
-				commands.run(typed)
+			if shell and not typed.strip_edges().is_empty(): submit()
 			else: pick(selected)
 		KEY_BACKSPACE:
 			if not shell: return false
 			_type_in(typed.left(-1))
 		_:
 			if event.unicode < 32 or event.unicode > 126: return false
-			if answers: _answer = pressed
-			elif shell and typed.length() < INPUT_LIMIT: _type_in(typed + String.chr(event.unicode))
+			if answers:
+				_answer = pressed
+				return true
+			if event.unicode != 32: _reach_prompt() # Space only skips lines.
+			if shell and typed.length() < INPUT_LIMIT: _type_in(typed + String.chr(event.unicode))
 	return true
 
 
@@ -490,7 +521,7 @@ func _pad(event: InputEventJoypadButton) -> void:
 		JOY_BUTTON_DPAD_UP: _step(-1)
 		JOY_BUTTON_A: pick(selected)
 		JOY_BUTTON_B:
-			if choosing: _leave_list()
+			if choosing: interrupt()
 			else: _skip = true
 
 
@@ -502,11 +533,6 @@ func _step(by: int) -> void:
 func _type_in(text: String) -> void:
 	typed = text
 	feed[-1][4][0] = text
-
-
-func clear() -> void:
-	feed.clear()
-	title_line = -1
 
 
 ## A sequence of its own for a shell command. It ends when the screen starts over.
@@ -529,11 +555,8 @@ func start() -> void:
 	var scene := RunEnding.world_scene if not RunEnding.world_scene.is_empty() else WORLD
 	ResourceLoader.load_threaded_request(scene)
 	var beat := _begin()
-	if not title_shown():
-		if not await _find_nobody(beat, true) or not await _title(beat, true) or not await beat.wait(TITLE_HOLD): return
 	_machine(true)
 	job = "send"
-	if not await type(beat, "dispatch unit%d" % unit): return
 	var meter := put([""])
 	var reported := 0
 	var next_report := 0.0

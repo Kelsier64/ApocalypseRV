@@ -40,6 +40,10 @@ func said() -> String:
 	return "\n".join(lines)
 
 
+func title_shown() -> bool:
+	return said().contains("█")
+
+
 func _run() -> void:
 	_prints()
 	_lines()
@@ -50,6 +54,8 @@ func _run() -> void:
 	await _sequence()
 	await _menu()
 	await _commands()
+	await _interrupted()
+	await _levels()
 	await _events()
 	await _small()
 	await _misprints()
@@ -116,11 +122,13 @@ func _lost() -> void:
 		var rows := title.record_rows()
 		check(title.recorded == rows.size() and rows[-1].ends_with(TitleLog.BLOCKED[kind][0]) and rows.has("cause     electric shock"), "The record stays: %s" % [rows])
 		check(Array(rows).all(func(row: String) -> bool: return row.length() == 24), "The record is one block: %s" % [rows])
-		check(title.title_shown() and title.printed == title.total and title.body.misprint.is_empty(), "The next unit is printed without a fault")
+		check(title_shown() and title.printed == title.total and title.body.misprint.is_empty(), "The next unit is printed without a fault")
 	title.misprint = &""
 	UnitHistory.entries.clear()
 	RunEnding.record = {}
-	title.play(TitleScreen.Mode.MENU)
+	title.pick(title.items().find("main menu"))
+	check(title.mode == TitleScreen.Mode.LOST, "The way back is typed first")
+	check(await until(func() -> bool: return title.mode == TitleScreen.Mode.MENU), "The terminal starts over as the main menu")
 	title.hurry()
 	await until(func() -> bool: return title.shell)
 
@@ -166,13 +174,13 @@ func _sequence() -> void:
 	key(KEY_SPACE, 32)
 	check(await until(func() -> bool: return said().contains("Failed to reach command.")) and title.feed.size() < TitleScreen.CHECKS, "A key skips the rest of them")
 	check(not title._hum.playing, "The machine is silent by then")
-	check(await until(func() -> bool: return title.title_line >= 0, 30.0) and not said().contains("Failed to reach command."), "The log is cleared before the title")
+	check(await until(func() -> bool: return title_shown(), 30.0) and not said().contains("Failed to reach command."), "The log is cleared before the title")
 	check(await until(func() -> bool: return title.printed > 3, 30.0), "The body starts to print")
 	check(not title.shell and title.printed < title.total, "The prompt waits for the job")
 	title.hurry()
 	check(await until(func() -> bool: return title.shell), "The sequence ends at a prompt")
 	check(title.printed == title.total and title.paper.size() == title.body.rows.size(), "The body is complete")
-	check(said().contains("using unit59") and title.title_shown(), "The last unit is named under the title")
+	check(said().contains("using unit59") and title_shown(), "The last unit is named under the title")
 	title.play()
 	check(await until(func() -> bool: return title._asking, 30.0), "The job asks")
 	key(KEY_N, "n".unicode_at(0))
@@ -181,32 +189,45 @@ func _sequence() -> void:
 	await until(func() -> bool: return title.shell)
 
 
+## Every item types its command, and nothing happens before that command runs.
 func _menu() -> void:
 	key(KEY_DOWN)
 	check(title.items()[title.selected] == "settings", "Arrows move the selection")
 	key(KEY_ENTER)
-	check(title.settings.menu.visible, "Settings open")
+	check(title.entering and not title.settings.menu.visible, "The item is typed first")
+	check(await until(func() -> bool: return title.settings.menu.visible) and said().contains("# settings"), "Settings open")
 	title.settings.menu.close_menu()
 	check(not title.settings.menu.visible, "and close")
+	await until(func() -> bool: return title.shell)
 	key(KEY_UP)
 	key(KEY_ENTER)
-	check(title.choosing and title.items()[title.selected] == "normal" and title.items()[-1] == "back", "Dispatching asks for the difficulty, normal first")
+	check(not title.choosing, "The list waits for the command")
+	check(await until(func() -> bool: return title.shell) and said().contains("# dispatch unit60\ndispatch: difficulty not set"), "Dispatching without a difficulty is answered")
+	check(title.choosing and title.items()[title.selected] == "normal" and title.items()[-1] == "back", "and offers the difficulties, normal first")
 	key(KEY_ESCAPE)
-	check(not title.choosing and Difficulty.current == Difficulty.Level.NORMAL, "Escape leaves the list")
+	check(not title.choosing and title.shell and said().contains("^C") and Difficulty.current == Difficulty.Level.NORMAL, "Escape leaves the list")
+	write_command("hal")
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
 	click.position = title.view.item_place(0) * title.view.unit_scale
 	title._input(click)
-	check(title.choosing, "The mouse picks an item")
+	check(title.entering, "The mouse picks an item")
+	title._input(click)
+	check(title.choosing and not said().contains("hal"), "Picking again finishes the typing, in place of what stood there")
+	await until(func() -> bool: return title.shell)
 	title.pick(title.items().size() - 1)
-	check(not title.choosing, "Back returns to the menu")
+	check(not title.choosing and title.shell, "Back returns to the menu")
+	write_command("dispatch")
+	key(KEY_ENTER)
+	check(await until(func() -> bool: return title.shell) and title.choosing, "The typed command does the same as the item")
+	key(KEY_ESCAPE)
 	await process_frame
 
 
 func _commands() -> void:
 	for command: String in ["help", "ls", "cat log", "cat orders", "cat unit60", "cat nothing", "ps", "kill 60", "kill 59", "kill", "who", "whoami",
-			"mail", "ping command", "cp unit59 unit60", "rm unit59", "rm original", "sudo rm unit60", "hello", "./unit60", "clear"]:
+			"mail", "ping command", "cp unit59 unit60", "rm unit59", "rm original", "sudo rm unit60", "hello", "./unit60", "dispatch unit59", "dispatch unit61", "dispatch --brutal", "clear"]:
 		var before := title.feed.size()
 		write_command(command)
 		check(title.typed == command, "The prompt takes '%s'" % command)
@@ -219,6 +240,40 @@ func _commands() -> void:
 	title.play()
 	title.hurry()
 	check(await until(func() -> bool: return title.shell and title.printed == title.total), "and another one is printed")
+
+
+## Input does not wait for the job: what is left of it is there at once.
+func _interrupted() -> void:
+	title.play()
+	await until(func() -> bool: return title.feed.size() > 3)
+	write_command("ls")
+	check(title.shell and title.typed == "ls", "Typing reaches the prompt during the checks")
+	check(title_shown() and title.printed == title.total, "with the title and the body in place")
+	title.play()
+	check(await until(func() -> bool: return title.printed > 3, 40.0), "The body prints again")
+	title.pick(0)
+	check(title.entering and title.printed == title.total, "So does the menu while a body prints")
+	check(await until(func() -> bool: return title.choosing and title.shell), "and its command runs")
+	key(KEY_ESCAPE)
+	write_command("ping command")
+	key(KEY_ENTER)
+	write_command("l")
+	check(title.shell and title.typed == "l" and said().contains("3 sent, 0 received"), "A slow command is finished by typing on")
+	title._type_in("")
+
+
+## Each difficulty is a whole command. The start itself is covered by the main-scene smoke.
+func _levels() -> void:
+	title.choose_difficulty()
+	var commands := title.entries()
+	title.interrupt()
+	title.starting = true # Holds the start back, so no world loads.
+	for level: String in Difficulty.names():
+		title.commands.run(commands[level])
+		check(Difficulty.names()[Difficulty.current] == level, "'%s' sets the difficulty" % commands[level])
+	title.starting = false
+	Difficulty.current = Difficulty.Level.NORMAL
+	title.prompt()
 
 
 func _events() -> void:
@@ -242,8 +297,10 @@ func _events() -> void:
 	await create_timer(0.5).timeout
 	title.selected = 1
 	key(KEY_ENTER)
-	check(title.settings.menu.visible and title.events.rare.is_empty(), "The menu answers at once during an event")
+	check(title.entering and title.events.rare.is_empty(), "The menu answers at once during an event")
+	check(await until(func() -> bool: return title.settings.menu.visible), "and its command runs")
 	title.settings.menu.close_menu()
+	await until(func() -> bool: return title.shell)
 
 
 func _small() -> void:

@@ -40,7 +40,6 @@ var _screen: TitleScreen
 var _beat: TitleBeat
 var _saved: Array[Array] = []
 var _saved_job := ""
-var _saved_title := -1
 var _denying := false ## The log says that a wrong body is right.
 
 
@@ -170,7 +169,6 @@ func _blink(beat: TitleBeat) -> bool:
 ## The job finds nothing wrong with it. It looks back, except on its hands, and then it never was wrong.
 func deny(hurried := false) -> void:
 	_saved = _screen.feed.duplicate()
-	_saved_title = _screen.title_line
 	_denying = true
 	_beat = TitleBeat.new(_screen)
 	_beat.hurry = hurried
@@ -211,7 +209,6 @@ func put_right() -> void:
 	lid = Lid.OPEN
 	_screen.drop_question()
 	_screen.feed = _saved
-	_screen.title_line = _saved_title
 
 
 # ---- Rare events ----
@@ -223,7 +220,6 @@ func play_rare(kind: StringName) -> void:
 	rare = kind
 	_saved = _screen.feed.duplicate()
 	_saved_job = _screen.job
-	_saved_title = _screen.title_line
 	_beat = TitleBeat.new(_screen)
 	var finished := false
 	match kind:
@@ -253,7 +249,6 @@ func _end_rare() -> void:
 	hanging = 0
 	_screen.feed = _saved
 	_screen.job = _saved_job
-	_screen.title_line = _saved_title
 
 
 func _leave(beat: TitleBeat) -> bool:

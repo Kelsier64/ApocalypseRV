@@ -23,6 +23,8 @@ func _run() -> void:
 	root.add_child(title)
 	current_scene = title
 	title.pick(0)
+	var offered := Time.get_ticks_msec() + 10000
+	while not (title.choosing and title.shell) and Time.get_ticks_msec() < offered: await process_frame
 	if not title.choosing or title.items()[title.selected] != "normal":
 		push_error("FAIL: the title did not offer the difficulties with normal selected")
 		_finish(title, 1)

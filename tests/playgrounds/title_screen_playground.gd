@@ -84,10 +84,12 @@ func _capture() -> void:
 	await _shot("print")
 	await _until(func() -> bool: return title.shell)
 	await _shot("title")
+	title.pick(0)
+	await _until(func() -> bool: return title.choosing and title.shell)
+	await _shot("difficulty")
+	title.interrupt()
 	for command in ["help", "ls", "cat orders", "cat unit%d" % title.unit, "cat log", "whoami", "ps", "kill %d" % title.unit, "sudo ls", "hello"]:
-		title.shell = false
-		title.feed[-1][4][0] = command
-		title.commands.run(command)
+		title.enter(command)
 		await _until(func() -> bool: return title.shell)
 	await _shot("shell")
 	title.events.play_small(&"eyes")

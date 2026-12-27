@@ -26,6 +26,7 @@
 | 休息椅 | 搬運、擺進 RV 和放在地上順不順；坐下與站起的視角跳動會不會不舒服；站起的位置合不合理；回復速度值不值得帶一張。用 [san_playground](../../tests/playgrounds/san_playground.tscn) 的 Chair 場景 |
 | 主畫面與失敗畫面的節奏 | 開機檢查的速度看不看得清、夠不夠襯托 `Failed to reach command`；停頓與清空的長短；失敗畫面約 16 秒才出片名會不會太久；看不看得懂為什麼沒能重印。用 [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn)，`settings` → Playground 選原因 |
 | 主畫面的印錯與小動靜 | 兩個頭、脖子太長、倒立夠不夠嚇人，結束時瞬間恢復會不會太突然；放著不動時的睜眼與歪頭節奏。用 [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn)，`settings` → Playground 選 |
+| 主畫面的指令輸入 | 選單自動打字的速度會不會拖慢操作；開場途中打字就快轉會不會誤觸。直接從主畫面試 |
 | 主世界的失敗流程 | 印不出身體就直接失敗會不會太嚴厲，2.2 秒全黑夠不夠。要從標題畫面派出 unit，在主世界實際死一次 |
 | 難度三檔 | 簡單和困難的傷害、飢餓、物資、怪物頻率手感對不對；簡單時跌落致死高度與非最後一發的打擊直擊不再致死能否接受。傷害與飢餓用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Treatment 情境，Esc → Playground 切換；物資與怪物要從主選單選難度開新局 |
 | 塑膠水桶與馬達改單手 | 第一人稱拿著水桶（47×74 cm）和馬達走路、蹲下、低頭，會不會擋視線、手是否貼在物品上；地堡室內的馬達現在可能放在家具上，位置合不合理；機架與販賣機芯維持雙手，是否接受或要在 Blender 加握把重做 |

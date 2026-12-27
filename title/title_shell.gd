@@ -1,6 +1,6 @@
 class_name TitleShell
 extends RefCounted
-## What the terminal answers. The commands hint at the network's state and never explain it.
+## What the terminal answers, and what the menu's items do: each of them types one of these commands. The others hint at the network's state and never explain it.
 
 const HELD := ["orders", "log", "original"]
 const LOG_SHOWN := 6
@@ -29,7 +29,7 @@ func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool
 	match command:
 		"help":
 			_screen.say("ls  cat  rm  cp  ps  kill  who  whoami  mail  ping")
-			_screen.say("clear  dispatch  exit")
+			_screen.say("clear  settings  dispatch  reboot  exit")
 		"ls":
 			_screen.put(["log  orders  ", ["original", &"bad"], "  ", ["unit%d" % (unit - 1), &"dim"], "  ", [current, &"user"]])
 		"cat": _read(target, current, earlier)
@@ -64,18 +64,42 @@ func _answer(beat: TitleBeat, command: String, words: PackedStringArray) -> bool
 			_screen.say("This incident will be reported.")
 			if not await beat.wait(1.2): return false
 			_screen.say("Report: no reply.")
-		"clear": _screen.clear()
+		"clear": _screen.feed.clear()
+		"settings": _screen.settings.open()
 		"dispatch", "./dispatch":
-			if _screen.mode == TitleScreen.Mode.LOST:
-				_screen.start()
-				return false
-			_screen.choose_difficulty()
+			if _dispatch(words, target, earlier): return false
+		"reboot":
+			_screen.play(TitleScreen.Mode.MENU)
+			return false
 		"exit", "logout", "quit":
 			_screen.say("logout")
 			_screen.quit()
 			return false
 		_: _screen.say(command.left(36) + ": command not found")
 	return true
+
+
+## True once the unit is on its way. The next unit after a lost one goes out on the same difficulty unless told otherwise.
+func _dispatch(words: PackedStringArray, target: String, earlier: bool) -> bool:
+	var unit := _screen.unit
+	var levels := Difficulty.names()
+	var level := -1
+	for word in words:
+		if not word.begins_with("-"): continue
+		level = levels.find(word.trim_prefix("--"))
+		if level < 0:
+			_screen.say("dispatch: unknown option '%s'" % word)
+			return false
+	if earlier: _screen.say("dispatch: %s: already lost" % target)
+	elif target not in ["", "unit%d" % unit, str(unit)]: _screen.say("dispatch: %s: no such unit" % target)
+	elif level < 0 and _screen.mode == TitleScreen.Mode.MENU:
+		_screen.say("dispatch: difficulty not set (--%s)" % ", --".join(levels))
+		_screen.choose_difficulty()
+	else:
+		if level >= 0: Difficulty.current = level as Difficulty.Level
+		_screen.start()
+		return true
+	return false
 
 
 func _read(target: String, current: String, earlier: bool) -> void:
