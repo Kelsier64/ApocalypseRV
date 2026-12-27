@@ -1,10 +1,8 @@
-# Industrial item box
+# Item storage box
 
-Hand-authored precision mesh, with the scrapper/fabricator equipment palette: teal painted panels, orange lid guards and catches, dark corner bumpers, steel hardware. The deterministic 512 px PBR textures use the existing [scrapper material source](../../../art_source/scrapper/build_scrapper.py). No generated-image or ComfyUI assets.
+A wartime pressed-steel trunk in worn olive paint: old steel latches, hinges and corner plates, canvas webbing, wood skids and handle grips, and a blank data plate. It matches the camp chair, so it reads as salvaged field gear in the cabin.
 
-- Centre origin, +Y up, catches face -Z. Geometry stays within the original 1.0 x 0.6 x 0.7 m collision envelope; feet reach Y=-0.3 m.
-- 4,424 triangles / five material surfaces, within a 5,000-triangle budget for a metre-wide prop viewed at arm's length. Godot generates additional LODs.
-- GLB contains the original mesh and embedded albedo, metallic/roughness and normal images. Keep import image handling on embedded to avoid duplicate extracted textures.
-- `rv/visuals/item_box.tscn` owns the model instance. The equipment wrapper retains mass, collision, mount and storage behavior; its old primitive visuals and floating label are hidden.
-
-2026-10-11 validation: Godot 4.7.2 Forward+ front/rear renders and the actual `starter_rv.tscn` installation were inspected. Collision size, mass, mounted support and local position assertions passed. Direct `test_rv_shared_storage` and `test_item_services` runs reached PASS, but both logged an unrelated missing `equipment/tablet_ui.tscn` in the concurrent working tree, so they are not clean regression passes. The standard runner was blocked by unrelated unclassified `test_rv_tablet_ui`. No manual gameplay or full suite was performed. The local authoring files are lost, so `item_box.glb` is the source. The carry bar on each end was moved 0.5 mm inward directly in the GLB, because its face shared a plane with its brackets and flickered.
+- Built by [build.py](../../../art_source/item_box/build.py). Rebuild steps are in the [source README](../../../art_source/item_box/README.md).
+- Origin at the centre, +Y up, latches toward -Z. The mesh stays inside the 1.0 x 0.6 x 0.7 m collider and the skids reach Y = -0.3 m.
+- One mesh with one 1024 px baked material, embedded in the GLB.
+- `rv/visuals/item_box.tscn` owns the model instance. The equipment scene keeps mass, collision, mounting and storage.

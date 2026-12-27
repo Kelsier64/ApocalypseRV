@@ -1822,7 +1822,7 @@ func check_disposable_lights(wall: StaticBody3D) -> void:
 	var box := rv.get_node("ItemBox")
 	check(box.interact(actor).is_empty(), "Mounted storage opens through its interaction")
 	var ui: CanvasLayer = box.storage_ui
-	var take := ui.rows.get_child(ui.rows.get_child_count() - 1) as Button
+	var take := ui.storage_grid.get_child(0) as Button
 	var condition: float = rv.stored_items[0].state.condition
 	rv.set_physics_process(true)
 	await steps(2)

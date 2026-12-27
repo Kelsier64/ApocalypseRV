@@ -70,6 +70,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 - Each vehicle has one item store with `Chassis.item_capacity` slots. An item takes one slot and retains its identity, durability, and charge on transfer. A lit Road Flare burns away when deposited.
 - The vehicle owns storage. All item boxes on that vehicle open the same store. Removing or breaking a box leaves the items in storage but temporarily prevents access through that box.
+- The [storage panel](../../equipment/item_storage_ui.gd) shows inventory and RV storage side by side as icon grids. Clicking a cell, or pressing Enter on the focused one, moves that item to the other side. The footer names the item under the pointer with its charge, rounds and durability. An item that cannot move is dimmed, and the footer says why.
 - Opening the box costs no power. A full destination blocks ordinary transfers. Retrieving a large item also requires room for a large item in the inventory.
 - Materials such as metal and electronic scrap are vehicle resource counts that take no item slots. See [economy](economy.md).
 
