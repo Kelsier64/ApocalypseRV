@@ -146,5 +146,12 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 
 - **Symptom.** The foreground console reported leaked `ObjectDB` instances, resources still in use and `Pages in use exist at exit` after `DISPATCH_DEMO_DONE`. The process exited with code 0.
 - **Reproduction.** Observed with Godot 4.7.2 on Windows, seed 2, on top of `976943c6` with the demo orders change. Run `uv run scripts/agent/launch-godot.py -- --fixed-fps 60 res://tests/playgrounds/dispatch_demo_playground.tscn -- '--scenario=Wake on the print bed' --capture` and check the foreground console at shutdown.
-- **Tried.** A second solo capture passed every check and reproduced the shutdown messages, with four leaked `P11JoltShape3D` allocations also reported. The resources were not isolated.
+- **Tried.** A second solo capture passed every check and reproduced the shutdown messages, with four leaked `P11JoltShape3D` allocations also reported. Passing invisible-desktop opening captures reproduced the shutdown messages while verifying the backpack changes. The resources were not isolated.
 - **Unknown.** Which objects remain allocated and whether quitting during regular play reproduces it.
+
+## Headless Demo Capture Misses Cab Order Repeats
+
+- **Symptom.** The opening capture missed the first spoken repeat and the second text-only repeat. The driving capture missed the cab speaker repeat after leaving without a radar fix. Both scenarios reached `DISPATCH_DEMO_DONE`.
+- **Reproduction.** On Windows with Godot 4.7.2 and seed 2, run `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 res://tests/playgrounds/dispatch_demo_playground.tscn -- '--scenario=Wake on the print bed' --capture` on top of `999c1bd1` with the backpack changes. Repeat with `--scenario=Battery ready, before the drive`.
+- **Tried.** Both scenarios passed in invisible-desktop captures before and after the rebase. The headless fallen-trees and station-supplied captures passed after the rebase.
+- **Unknown.** Whether audio playback timing, concurrent load, or another difference in the headless run caused the missed repeats.

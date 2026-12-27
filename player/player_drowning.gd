@@ -42,7 +42,7 @@ func advance(delta: float) -> bool:
 	player.move_and_slide()
 	if elapsed >= SETTINGS.drown_seconds:
 		player.blame("drowning")
-		player.kill()
+		player.kill_from(player.DeathReason.DROWNING)
 	return true
 
 

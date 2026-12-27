@@ -100,6 +100,11 @@ func _attach_playground() -> void:
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page.add_theme_constant_override("separation", 10)
 	scroll.add_child(page)
+	var backpack := CheckButton.new()
+	backpack.text = "Drop backpack on death"
+	backpack.button_pressed = player.drop_backpack_on_death
+	backpack.toggled.connect(func(on: bool) -> void: player.drop_backpack_on_death = on)
+	page.add_child(backpack)
 	controls.build(page)
 	_tabs.current_tab = scroll.get_index()
 

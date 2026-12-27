@@ -535,6 +535,7 @@ func load_snapshot(old_world: Node, data: Dictionary) -> bool:
 	add_child(staging)
 	PhysicsServer3D.space_set_active(staging.find_world_3d().space, false)
 	var candidate: Node3D = load(WORLD_SCENE).instantiate()
+	candidate.get_node("Player").drop_backpack_on_death = player.drop_backpack_on_death
 	candidate.set_meta("checkpoint_staging", true)
 	candidate.set_meta("entity_domain", true)
 	pending = data

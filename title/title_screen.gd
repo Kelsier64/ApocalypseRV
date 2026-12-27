@@ -619,6 +619,7 @@ static func bar(share: float, width: int) -> String:
 
 ## The world builds under the terminal. Its actors, clock and network stand still until the unit wakes.
 func _enter(world: Node) -> void:
+	world.get_node("Player").drop_backpack_on_death = true
 	_layer.layer = 120
 	world.get_node("WorldGenerator").gradual_opening = true
 	if world_seed >= 0: world.get_node("WorldGenerator").world_seed = world_seed

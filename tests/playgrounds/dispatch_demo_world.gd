@@ -211,6 +211,7 @@ func _ready() -> void:
 	super._ready()
 	get_window().title = "ApocalypseRV - Dispatch Demo"
 	player = $Player
+	player.drop_backpack_on_death = true
 	player.interaction.set_control_hints_enabled(true)
 	rv = $NewRv/Chassis
 	var bed: CraftingStation = rv.get_node("CraftingStation")
@@ -1079,6 +1080,7 @@ func _until(done: Callable, seconds: float) -> bool:
 ## ---- Walks the beats by itself, jumping between places, and leaves a picture of each.
 
 func _walk() -> void:
+	if not player.drop_backpack_on_death: push_error("FAIL: dispatch demo must start with death drops on")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CAPTURES))
 	var cab: DispatchSpeaker = rv.get_node("DispatchSpeaker")
 	network.reminded.connect(func(lines: PackedStringArray) -> void:
@@ -1260,6 +1262,7 @@ func _walk() -> void:
 		await get_tree().create_timer(giant.settings.lift_seconds).timeout
 		await _shoot("07d_giant_holds")
 		await _expect(func() -> bool: return player.is_player_dead, "the giant kills the player", 30.0)
+		if not player.inventory.items.is_empty(): push_error("FAIL: the giant's victim keeps the backpack")
 		var recovery: Node = player.recovery
 		await _expect(func() -> bool: return recovery.record.shows(DeathLog.APPROVED), "another body is approved", 15.0)
 		await get_tree().create_timer(DeathLog.WAITS.size() * DeathLog.WAIT_STEP + 1.2).timeout

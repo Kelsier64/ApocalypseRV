@@ -171,8 +171,8 @@ func _interior_revival() -> void:
 	if manager.state != PoiInstanceManager.State.INDOOR:
 		check(false, "Recovery fixture entered the bunker")
 		return
-	player.add_item("Scrap", false, "res://props/scrap.tscn")
-	var inventory: Array = player.inventory.items.duplicate(true)
+	player.drop_backpack_on_death = true
+	player.add_item("Scrap", false, "res://props/scrap.tscn", {"id": "bunker-backpack"})
 	rv.current_power = rv.max_power
 	rv.deposit_materials(recipe.costs)
 	var prior := station.queue_recipe(recipe.recipe_id)
@@ -198,7 +198,7 @@ func _interior_revival() -> void:
 	await frames(2)
 	check(not player.is_player_dead and player.recovery.waking_in_printed_body and player.camera.current, "Completed body owns the waking first-person view")
 	check(manager.state == PoiInstanceManager.State.OUTDOOR and player.get_parent() == world and player.global_position.distance_to(station.spawn_marker.global_position) < 1, "Bunker revival returns to the exterior bed")
-	check(player.inventory.items == inventory and player.current_player_health == player.max_player_health, "The new body has full health and keeps inventory identity")
+	check(player.inventory.items.is_empty() and player.current_player_health == player.max_player_health, "The new body has full health and an empty backpack")
 	var corpses := 0
 	for actor in manager.saved_instances.get("recovery-test", {}).get("actors", []):
 		if actor.scene == "res://props/corpse.tscn": corpses += 1
@@ -207,6 +207,11 @@ func _interior_revival() -> void:
 	await frames(100)
 	check(not player.is_gameplay_input_blocked() and not player.recovery.visible, "Normal input and HUD return after waking")
 	check(player.health_bar.feed.lines.any(func(line): return line.source == "LNK"), "Waking in the printed body posts a link notice")
+	await manager.enter(player, entrance, "recovery-test", 42)
+	check(manager.state == PoiInstanceManager.State.INDOOR and WorldEntities.get_container(player).get_children().any(
+		func(item: Node) -> bool: return item is Item and item.persistent_id == "bunker-backpack"),
+		"The backpack prop is still in the bunker on return")
+	if manager.state == PoiInstanceManager.State.INDOOR: await manager.leave()
 
 func _check_print_ceiling_clearance() -> void:
 	var roof: CollisionShape3D = rv.get_node("RoofMiddle/CollisionRear")

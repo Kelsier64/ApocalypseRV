@@ -52,6 +52,8 @@ var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 const MAX_SLOTS = PlayerInventory.MAX_SLOTS
 var inventory := PlayerInventory.new()
+## Set by the title or dispatch demo for this run. Direct scenes keep inventory.
+var drop_backpack_on_death := false
 var survival := PlayerSurvival.new()
 var sleep := PlayerSleep.new()
 var sitting := PlayerSitting.new()
@@ -97,6 +99,7 @@ var _blamed_at := -1
 const HARM_NAMES := {InjuryEffects.Cause.IMPACT: "injuries", InjuryEffects.Cause.CRASH: "rv", InjuryEffects.Cause.BLAST: "explosion", InjuryEffects.Cause.STARVATION: "hunger"}
 var ragdoll_control: Node
 var death_velocity := Vector3.ZERO
+enum DeathReason { ORDINARY, DROWNING, SCRAPPER, OVERPRINT }
 enum PlayerMode { NORMAL, PLACING, UI, SEATED, DEAD, GRABBED, RESTING }
 var seated_in: Node3D = null
 
@@ -674,9 +677,6 @@ func drop_item():
 	var held_frame := held_item_node.global_transform if is_instance_valid(held_item_node) else Transform3D.IDENTITY
 	var dropping_held_item := is_instance_valid(held_item_node)
 	var dropping_corpse := dropping_held_item and held_item_node is CorpseProp
-	if dropping_corpse:
-		item_data = item_data.duplicate(true)
-		item_data.state = held_item_node.capture_item_state()
 	var scene: PackedScene = load(item_data["scene_path"])
 	if scene == null: return
 	# Restore the world prop only after finalizing the carried light state.
@@ -693,22 +693,22 @@ func drop_item():
 			dropped_item.free()
 			return
 		drop_transform = release.transform
-	var entity_parent: Node = WorldEntities.get_container(self)
-	if entity_parent == null: entity_parent = get_tree().current_scene
-	entity_parent.add_child(dropped_item)
-	dropped_item.global_transform = drop_transform
+	# Keep the original 3 m/s toss; heavy cargo also carries its release frame's motion.
+	var toss := -transform.basis.z * 3.0
+	if dropped_item is OilBarrel or dropping_corpse: toss += _barrel_release_velocity(drop_transform.origin)
+	_spawn_dropped_item(dropped_item, drop_transform, toss, WorldEntities.get_container(self))
 	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), self, camera.position)
-	if dropped_item is Item: dropped_item.listen_for_contacts()
-	var indoor_noise := IndoorNoise.at(self)
-	if indoor_noise != null:
-		indoor_noise.emit_noise(drop_transform.origin, indoor_noise.rules.dropped_item_loudness)
-	if dropped_item is RigidBody3D:
-		# Keep the original 3 m/s toss; cargo also carries the release frame's
-		# world motion, including a moving/turning RV and a recent jump off it.
-		dropped_item.linear_velocity = -transform.basis.z * 3.0
-		if dropped_item is OilBarrel or dropping_corpse:
-			dropped_item.linear_velocity += _barrel_release_velocity(drop_transform.origin)
 	consume_active_item()
+
+func _spawn_dropped_item(prop: Node3D, pose: Transform3D, motion: Vector3, parent: Node3D) -> void:
+	prop.transform = parent.global_transform.affine_inverse() * pose
+	parent.add_child(prop)
+	prop.reset_physics_interpolation()
+	if prop is Item: prop.listen_for_contacts()
+	if prop is RigidBody3D: prop.linear_velocity = motion
+	var indoor_noise := IndoorNoise.at(prop)
+	if indoor_noise != null:
+		indoor_noise.emit_noise(pose.origin, indoor_noise.rules.dropped_item_loudness)
 
 func _barrel_release_velocity(point: Vector3) -> Vector3:
 	if is_instance_valid(seated_in): return ClimbMath.point_velocity(_find_rv_ancestor(seated_in), point)
@@ -1599,10 +1599,13 @@ func apply_crash_hit(rv: Chassis, event_id: int, speed_change: float, inherited:
 ## Lethal contact ignores the ordinary damage cooldown.
 ## sudden cuts the view to black at once, for a death that has already taken it.
 func kill(sudden := false) -> void:
+	kill_from(DeathReason.ORDINARY, sudden)
+
+func kill_from(reason: DeathReason, sudden := false) -> void:
 	if is_player_dead: return
 	current_player_health = 0.0
 	_update_health_bar()
-	_player_die(sudden)
+	_player_die(sudden, reason)
 
 ## One explosion owns one hurt-cooldown decision, including all of its cuts.
 ## Capture platform motion before a leg cut can force the player out of a seat.
@@ -1640,7 +1643,7 @@ func _update_health_bar():
 	if health_bar and health_bar.has_method("set_health"):
 		health_bar.set_health(current_player_health, max_player_health)
 
-func _player_die(sudden := false):
+func _player_die(sudden := false, reason := DeathReason.ORDINARY):
 	if is_player_dead: return
 	death_cause = _blamed if _blamed_at == Engine.get_process_frames() else HARM_NAMES[InjuryEffects.Cause.IMPACT]
 	san_effects.reset()
@@ -1653,12 +1656,30 @@ func _player_die(sudden := false):
 	close_settings()
 	var was_seated := is_instance_valid(seated_in)
 	var death_view: Vector3 = (seated_in.seat_camera.global_basis if was_seated else camera.global_basis).get_euler()
+	var carrier: Node3D = ClimbMath.find_rv_ancestor(seated_in) if was_seated else rv_support.rv
+	if is_instance_valid(active_climb_rv): carrier = active_climb_rv
+	var cabin := not is_instance_valid(active_climb_rv) and carrier is Chassis and Chassis.CABIN.has_point(carrier.to_local(global_position + Vector3.UP * 0.15))
+	var drop_anchor := global_position
+	var released_motion := released_carrier_velocity
 	grab_control.clear_view_recovery()
 	is_player_dead = true
+	var dropped: Array[Dictionary] = []
+	if drop_backpack_on_death and not inventory.items.is_empty():
+		if reason == DeathReason.ORDINARY:
+			_sync_held_item_state()
+			_set_flashlight_off_at(inventory.active_slot)
+			dropped.assign(inventory.items)
+		inventory.items.clear()
+		inventory.active_slot = 0
+		_equip_active_slot()
+		_update_inventory_display()
 	_advance_flashlight(0.0)
 	if is_grabbed(): grab_control.end("death")
 	cancel_equipment_placement()
 	if is_instance_valid(seated_in): seated_in.exit_seat(true)
+	# Use the body's release point unless the forced seat exit left the cabin.
+	if not cabin or Chassis.CABIN.has_point(carrier.to_local(global_position + Vector3.UP * 0.15)):
+		drop_anchor = global_position
 	death_velocity = velocity + grab_control.release_velocity
 	grab_control.release_velocity = Vector3.ZERO
 	if locomotion_state == LocomotionState.CLIMBING:
@@ -1684,7 +1705,22 @@ func _player_die(sudden := false):
 	print(">>> PLAYER DIED! <<<")
 	recovery.begin(sudden, sunk)
 	# A hit may arrive while physics queries are being flushed.
+	if not dropped.is_empty():
+		_drop_death_backpack.call_deferred(dropped, drop_anchor, carrier, cabin, released_motion)
 	_begin_death_physics.call_deferred()
+
+func _drop_death_backpack(entries: Array[Dictionary], anchor: Vector3, carrier: Node3D, cabin: bool, released_motion: Vector3) -> void:
+	var parent := WorldEntities.get_container(self)
+	var layout := preload("res://player/player_death_drops.gd").new(self, anchor, carrier if cabin else null)
+	# Large items have fewer clear poses, so give them first choice.
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.is_large and not b.is_large)
+	for entry in entries:
+		var scene := load(entry.scene_path) as PackedScene
+		var prop := scene.instantiate() as Node3D
+		_restore_prop_state(prop, entry)
+		var pose: Transform3D = layout.place(prop)
+		var motion := ClimbMath.point_velocity(carrier, pose.origin) if is_instance_valid(carrier) else released_motion
+		_spawn_dropped_item(prop, pose, motion, parent)
 
 func _begin_death_physics() -> void:
 	if not is_player_dead: return
@@ -1813,7 +1849,7 @@ func crush_in_scrapper(owner: Node3D) -> bool:
 	current_player_health = 0.0
 	_update_health_bar()
 	blame("scrapper")
-	_player_die() # Physical collapse first; rollers cut only contacting branches.
+	_player_die(false, DeathReason.SCRAPPER) # Rollers cut only contacting branches.
 	return true
 
 func scrapper_contact_part(owner: Node3D) -> StringName:
