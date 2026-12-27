@@ -293,7 +293,7 @@ func _use_port() -> void:
 	await _stand_at_port()
 	_give()
 	player._set_active_slot(1)
-	player.interaction._control_hints_enabled = true
+	player.interaction.set_control_hints_enabled(true)
 	var room: DispatchRoom = $PoiInstances.interior.station.room
 	var mouth := room.port.to_global(DispatchRoom.MOUTH)
 	await _expect(func() -> bool: return room.awake >= 1.0, "the station has power")

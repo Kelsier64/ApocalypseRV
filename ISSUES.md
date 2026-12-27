@@ -135,9 +135,16 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** One rerun.
 - **Unknown.** Whether it depends on machine load or on that branch.
 
-## Demo Capture Missed the Battery Socket Hint Once
+## Demo Capture Missed the Battery Socket Notice Once
 
-- **Symptom.** `--capture` of the ten-minute demo printed `DISPATCH_DEMO FAIL: it shows: Open: station K7 has no power. Battery socket, dispatch room.` Every other check in the run passed.
+- **Symptom.** `--capture` of the ten-minute demo failed the battery socket HUD check once. Every other check in the run passed. The current check looks for `Station K7 requires power. Battery socket, dispatch room.` when the player enters the dead station.
 - **Reproduction.** Not reproduced. It happened on top of d96bb7aa in `tests/playgrounds/dispatch_demo_playground.tscn` with `--scenario=At the fallen trees --capture --fixed-fps 60`, while a second capture of `Station supplied` ran from the same folder.
 - **Tried.** The same command run alone passed every check.
 - **Unknown.** Whether the second process caused it, for example through the shared user folder, or the check's timing is loose.
+
+## Demo Capture Reports Resources Still in Use at Exit
+
+- **Symptom.** The foreground console reported leaked `ObjectDB` instances, resources still in use and `Pages in use exist at exit` after `DISPATCH_DEMO_DONE`. The process exited with code 0.
+- **Reproduction.** Observed with Godot 4.7.2 on Windows, seed 2, on top of `976943c6` with the demo orders change. Run `uv run scripts/agent/launch-godot.py -- --fixed-fps 60 res://tests/playgrounds/dispatch_demo_playground.tscn -- '--scenario=Wake on the print bed' --capture` and check the foreground console at shutdown.
+- **Tried.** A second solo capture passed every check and reproduced the shutdown messages, with four leaked `P11JoltShape3D` allocations also reported. The resources were not isolated.
+- **Unknown.** Which objects remain allocated and whether quitting during regular play reproduces it.

@@ -91,9 +91,12 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if not event.is_action_pressed("toggle_control_hints") or player.is_gameplay_input_blocked(): return
 	if player.get_player_mode() in [player.PlayerMode.UI, player.PlayerMode.DEAD, player.PlayerMode.RESTING]: return
-	_control_hints_enabled = not _control_hints_enabled
-	if not _control_hints_enabled: _control_hints.hide()
+	set_control_hints_enabled(not _control_hints_enabled)
 	get_viewport().set_input_as_handled()
+
+func set_control_hints_enabled(enabled: bool) -> void:
+	_control_hints_enabled = enabled
+	if not enabled: _control_hints.hide()
 
 func _update_control_hints(obj: Node = null, blocked := false) -> void:
 	if not _control_hints_enabled: return

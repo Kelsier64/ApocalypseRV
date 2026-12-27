@@ -19,6 +19,7 @@ CONTROLS
   1-6, mouse wheel   Select item
   G                  Drop item
   Right-click        Use the held item (flashlight, survey tablet)
+  J                  Hide or show the key guide
   Esc                Settings and quit
 
 DRIVING
@@ -48,6 +49,7 @@ DRIVING
   1-6、滾輪          選擇物品
   G                  丟下物品
   滑鼠右鍵           使用手上的物品（手電筒、測繪平板）
+  J                  隱藏或顯示按鍵提示
   Esc                設定與離開
 
 駕駛

@@ -188,6 +188,10 @@ func _say(speech: Dictionary) -> void:
 func speaking() -> bool:
 	return speaker.playing
 
+## A reminder sent now will play immediately instead of going into the queue.
+func ready_for_reminder() -> bool:
+	return powered and not speaking() and not inserting and not replying and _inserts.is_empty() and not _screen_speaking()
+
 func _screen_speaking() -> bool:
 	var rv := get_connected_rv() as Chassis
 	return rv != null and rv.get_equipment().any(func(device: Node) -> bool: return device is DispatchScreen and device.speaking())
