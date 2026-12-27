@@ -189,7 +189,7 @@ func _sequence() -> void:
 	await until(func() -> bool: return title.shell)
 
 
-## Every item types its command, and nothing happens before that command runs.
+## Every item types its command, and nothing happens before that command runs. Dispatching asks for the difficulty first.
 func _menu() -> void:
 	key(KEY_DOWN)
 	check(title.items()[title.selected] == "settings", "Arrows move the selection")
@@ -200,9 +200,9 @@ func _menu() -> void:
 	check(not title.settings.menu.visible, "and close")
 	await until(func() -> bool: return title.shell)
 	key(KEY_UP)
+	var before := said()
 	key(KEY_ENTER)
-	check(not title.choosing, "The list waits for the command")
-	check(await until(func() -> bool: return title.shell) and said().contains("# dispatch unit60\ndispatch: difficulty not set"), "Dispatching without a difficulty is answered")
+	check(title.shell and not title.entering and said() == before, "Dispatching types nothing before the difficulty is picked")
 	check(title.choosing and title.items()[title.selected] == "normal" and title.items()[-1] == "back", "and offers the difficulties, normal first")
 	key(KEY_ESCAPE)
 	check(not title.choosing and title.shell and said().contains("^C") and Difficulty.current == Difficulty.Level.NORMAL, "Escape leaves the list")
@@ -212,15 +212,15 @@ func _menu() -> void:
 	click.pressed = true
 	click.position = title.view.item_place(0) * title.view.unit_scale
 	title._input(click)
-	check(title.entering, "The mouse picks an item")
+	check(title.choosing and title.typed.is_empty() and not said().contains("hal"), "The mouse picks an item, in place of what stood there")
+	click.double_click = true
 	title._input(click)
-	check(title.choosing and not said().contains("hal"), "Picking again finishes the typing, in place of what stood there")
-	await until(func() -> bool: return title.shell)
+	check(title.choosing and not title.entering, "A double click does not pick a difficulty")
 	title.pick(title.items().size() - 1)
 	check(not title.choosing and title.shell, "Back returns to the menu")
 	write_command("dispatch")
 	key(KEY_ENTER)
-	check(await until(func() -> bool: return title.shell) and title.choosing, "The typed command does the same as the item")
+	check(await until(func() -> bool: return title.shell) and title.choosing and said().contains("# dispatch\ndispatch: difficulty not set"), "The typed command without a difficulty is answered and opens the same list")
 	key(KEY_ESCAPE)
 	await process_frame
 
@@ -252,8 +252,7 @@ func _interrupted() -> void:
 	title.play()
 	check(await until(func() -> bool: return title.printed > 3, 40.0), "The body prints again")
 	title.pick(0)
-	check(title.entering and title.printed == title.total, "So does the menu while a body prints")
-	check(await until(func() -> bool: return title.choosing and title.shell), "and its command runs")
+	check(title.choosing and title.shell and title.printed == title.total, "So does the menu while a body prints")
 	key(KEY_ESCAPE)
 	write_command("ping command")
 	key(KEY_ENTER)
@@ -268,6 +267,12 @@ func _levels() -> void:
 	var commands := title.entries()
 	title.interrupt()
 	title.starting = true # Holds the start back, so no world loads.
+	title.choose_difficulty()
+	title.pick(title.selected)
+	check(title.entering, "Picking a difficulty types the command")
+	title.pick(title.selected)
+	check(not title.entering and said().contains("# " + commands["normal"]), "whole, and picking again finishes the typing")
+	title.choosing = false
 	for level: String in Difficulty.names():
 		title.commands.run(commands[level])
 		check(Difficulty.names()[Difficulty.current] == level, "'%s' sets the difficulty" % commands[level])

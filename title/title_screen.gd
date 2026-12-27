@@ -384,14 +384,14 @@ func _title(beat: TitleBeat) -> bool:
 
 # ---- Menu and input ----
 
-## What the menu offers, and the command each item types. An item without one interrupts, like Ctrl+C.
+## What the menu offers, and the command each item types. An item without one opens the difficulty list or, in the list, leaves it like Ctrl+C.
 func entries() -> Dictionary[String, String]:
 	var list: Dictionary[String, String] = {}
 	if choosing:
 		for level in Difficulty.names(): list[level] = "dispatch unit%d --%s" % [unit, level]
 		list["back"] = ""
 		return list
-	list["dispatch unit %d" % unit] = "dispatch unit%d" % unit
+	list["dispatch unit %d" % unit] = "dispatch unit%d" % unit if mode == Mode.LOST else ""
 	if mode == Mode.LOST: list["main menu"] = "reboot"
 	else: list["settings"] = "settings"
 	list["quit"] = "exit"
@@ -407,15 +407,20 @@ func choose_difficulty() -> void:
 	selected = Difficulty.Level.NORMAL
 
 
-## The menu does nothing by itself: it types the item's command. Picking again while it types finishes the typing.
+## The menu does nothing by itself: it types the item's command, once that command is complete. Picking again while it types finishes the typing.
 func pick(index: int) -> void:
 	if entering:
 		hurry()
 		return
 	selected = index
 	var command: String = entries().values()[index]
-	if command.is_empty(): interrupt()
-	else: enter(command)
+	if not command.is_empty(): enter(command)
+	elif choosing: interrupt()
+	else:
+		_reach_prompt()
+		if not shell: return
+		_type_in("")
+		choose_difficulty()
 
 
 ## Types a command in place of what stands at the prompt and runs it, as the keyboard would.
@@ -468,7 +473,9 @@ func _input(event: InputEvent) -> void:
 		_point(event.position)
 		events.disturb()
 		if view.item_at(pointer) < 0: _skip = true
-		elif event.button_index == MOUSE_BUTTON_LEFT: pick(view.item_at(pointer))
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			# The second half of a double click must not pick from the list the first half opened.
+			if entering or not (choosing and event.double_click): pick(view.item_at(pointer))
 	elif event is InputEventKey and event.pressed:
 		if not event.alt_pressed and not event.meta_pressed and _key(event): get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadButton and event.pressed: _pad(event)

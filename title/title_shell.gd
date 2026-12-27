@@ -1,6 +1,6 @@
 class_name TitleShell
 extends RefCounted
-## What the terminal answers, and what the menu's items do: each of them types one of these commands. The others hint at the network's state and never explain it.
+## What the terminal answers, and what the menu's items do: they type these commands. The others hint at the network's state and never explain it.
 
 const HELD := ["orders", "log", "original"]
 const LOG_SHOWN := 6
