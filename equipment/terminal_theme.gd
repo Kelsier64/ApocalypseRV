@@ -10,11 +10,48 @@ const WARN := Color("edb04f")
 const FAULT := Color("e5594b")
 const BORDER := Color("46534e")
 static var cached: Dictionary = {}
+const GROUND := Color(0, 0, 0, .45) ## Behind HUD readings, so bright sky does not wash them out.
+const CELL := Vector2(8, 16) ## One character of bitmap(), in font pixels.
+const ASCENT := 12 ## Font pixels of a cell above the baseline.
+const DOT := 1.3 ## Wanted size of a font pixel in HUD units, before rounding to screen pixels.
+const BITMAP_SHEET := preload("res://assets/fonts/spleen/spleen_8x16.png")
+static var _bitmap: FontFile
 const DIM := Color("8995a6")
 const CYAN := Color("62d8df")
 const AMBER := Color("edc967")
 const GREEN := Color("70dc99")
 const BACKGROUND := Color("101419")
+
+## The console font of the title and death screens. Only its own size, CELL.y, is drawn cleanly.
+static func bitmap() -> Font:
+	if _bitmap != null: return _bitmap
+	var height := int(CELL.y)
+	var page := Vector2i(height, 0)
+	_bitmap = FontFile.new()
+	_bitmap.fixed_size = height
+	_bitmap.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	var image := BITMAP_SHEET.get_image()
+	if image.is_compressed(): image.decompress()
+	image.convert(Image.FORMAT_RGBA8)
+	_bitmap.set_texture_image(0, page, 0, image)
+	_bitmap.set_cache_ascent(0, height, ASCENT)
+	_bitmap.set_cache_descent(0, height, height - ASCENT)
+	for code in range(32, 127):
+		var index := code - 32
+		_bitmap.set_glyph_advance(0, height, code, Vector2(CELL.x, 0))
+		_bitmap.set_glyph_offset(0, page, code, Vector2(0, -ASCENT))
+		_bitmap.set_glyph_size(0, page, code, CELL)
+		_bitmap.set_glyph_uv_rect(0, page, code, Rect2(Vector2(index % 16, floori(index / 16.0)) * CELL, CELL))
+		_bitmap.set_glyph_texture_idx(0, page, code, 0)
+	return _bitmap
+
+## Screen pixels per font pixel on a HUD layer scaled by `factor`. Whole, or strokes come out uneven.
+## Windows too small for the layout shrink the font with everything else.
+static func dot(factor: float) -> float:
+	return factor if factor < 1.0 else maxf(1.0, roundf(factor * DOT))
+
+static func bitmap_filter(factor: float) -> CanvasItem.TextureFilter:
+	return CanvasItem.TEXTURE_FILTER_LINEAR if factor < 1.0 else CanvasItem.TEXTURE_FILTER_NEAREST
 
 static func style(fill: Color, margin: float = 8.0) -> StyleBoxFlat:
 	var result := StyleBoxFlat.new()

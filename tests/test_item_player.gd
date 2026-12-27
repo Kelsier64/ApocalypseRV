@@ -460,6 +460,15 @@ func check_survival() -> void:
 	checkpoint.loading = false
 	actor.drain_san(actor.survival.san)
 	check(actor.health_bar.values[3] == 0, "SAN HUD shows zero")
+	var hud = actor.health_bar
+	hud.set_stamina(0.0, actor.MAX_STAMINA)
+	check(hud._ink(3) == RVTerminalTheme.FAULT and hud._ink(hud.STAMINA) == RVTerminalTheme.INK, "An empty reading turns red, spent stamina does not")
+	hud.set_stamina(0.01, actor.MAX_STAMINA)
+	check(hud.ticks[hud.STAMINA] == 1, "A bar keeps one tick until it is empty")
+	hud.set_stamina(actor.current_stamina, actor.MAX_STAMINA)
+	for factor: float in [1.0, 1.25, 1.5, 2.0, 3.0]:
+		var dot := RVTerminalTheme.dot(factor)
+		check(dot >= 1.0 and dot == roundf(dot), "Console font pixels cover whole screen pixels at HUD scale %s" % factor)
 	actor.drain_san(0.25)
 	actor._advance_survival(1.0)
 	check(actor.survival.san == -0.25 and actor.health_bar.ticks[3] == 0 and actor.health_bar.values[3] == -1, "Hostile loss passes below zero, passive loss preserves debt, and HUD shows the negative value")
