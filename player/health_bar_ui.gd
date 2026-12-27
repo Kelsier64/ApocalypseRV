@@ -8,8 +8,6 @@ const LOW := 40
 const CRITICAL := 20
 const COLUMNS := TICKS + 11 ## Name, brackets, ticks and number.
 const LINE := 17.0
-const PAD := Vector2(6, 4)
-const CORNER := Vector2(12, 13)
 const LINK_SAMPLE := 0.5 ## Seconds between readings of the coverage, as on the cab speaker.
 var panel: Control
 var feed := Feed.new()
@@ -24,7 +22,7 @@ func _ready() -> void:
 	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(screen)
 	panel = Control.new()
-	panel.size = Vector2(COLUMNS * RVTerminalTheme.CELL.x, ROWS.size() * LINE + RVTerminalTheme.CELL.y) + PAD * 2.0
+	panel.size = Vector2(COLUMNS * RVTerminalTheme.CELL.x, ROWS.size() * LINE + RVTerminalTheme.CELL.y) + RVTerminalTheme.PAD * 2.0
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(panel)
 	panel.draw.connect(_draw_panel)
@@ -37,7 +35,7 @@ func _place_panel(_logical_size: Vector2) -> void:
 	var factor := scale.x
 	panel.texture_filter = RVTerminalTheme.bitmap_filter(factor)
 	panel.scale = Vector2.ONE * RVTerminalTheme.dot(factor) / factor
-	panel.position = (CORNER * factor).round() / factor
+	panel.position = (RVTerminalTheme.CORNER * factor).round() / factor
 
 func _process(delta: float) -> void:
 	_link_in -= delta
@@ -64,7 +62,7 @@ func _draw_panel() -> void:
 	var link := link_text()
 	var column := COLUMNS - link.length()
 	if not linked:
-		var at := PAD + Vector2(column * RVTerminalTheme.CELL.x - 2, 0)
+		var at := RVTerminalTheme.PAD + Vector2(column * RVTerminalTheme.CELL.x - 2, 0)
 		panel.draw_rect(Rect2(at, Vector2(link.length() * RVTerminalTheme.CELL.x + 4, RVTerminalTheme.CELL.y)), RVTerminalTheme.WARN)
 	_text(column, 0, link, RVTerminalTheme.NET_DIM if linked else Color.BLACK)
 	for i in ROWS.size():
@@ -76,7 +74,7 @@ func _draw_panel() -> void:
 		_text(COLUMNS - 3, i + 1, "%3d" % values[i], ink)
 
 func _text(column: int, row: int, text: String, ink: Color) -> void:
-	var at := PAD + Vector2(column * RVTerminalTheme.CELL.x, row * LINE + RVTerminalTheme.ASCENT)
+	var at := RVTerminalTheme.PAD + Vector2(column * RVTerminalTheme.CELL.x, row * LINE + RVTerminalTheme.ASCENT)
 	panel.draw_string(RVTerminalTheme.bitmap(), at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(RVTerminalTheme.CELL.y), ink)
 
 func _set_row(index: int, current: float, maximum: float, displayed: int) -> void:

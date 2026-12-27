@@ -88,18 +88,10 @@ func _ready() -> void:
 	layer.layer = 46
 	add_child(layer)
 	HUDVisibility.attach(layer)
-	label = Label.new()
-	label.theme = RVTerminalTheme.hud(16)
-	label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	label.position = Vector2(-224, 18)
-	label.size = Vector2(200, 30)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", 18)
-	label.add_theme_color_override("font_shadow_color", Color.BLACK)
-	label.add_theme_constant_override("shadow_offset_x", 1)
-	label.add_theme_constant_override("shadow_offset_y", 1)
-	layer.add_child(label)
+	label = RVTerminalTheme.bitmap_label("", RVTerminalTheme.INK)
+	var ground := RVTerminalTheme.ground()
+	ground.add_child(label)
+	RVTerminalTheme.right_edge(layer, func(_logical_size: Vector2) -> float: return RVTerminalTheme.CORNER.y).add_child(ground)
 	var generator := get_parent().get_node_or_null("WorldGenerator")
 	var world_seed: int = generator.world_seed if generator != null else 42
 	weather.initialize(world_seed)
@@ -180,7 +172,7 @@ func _notify_minute() -> void:
 	if minute == _last_minute: return
 	_last_minute = minute
 	var hour := (minute % 1440) / 60
-	if is_instance_valid(label): label.text = "DAY %d   %02d:%02d" % [day_number(), hour, minute % 60]
+	if is_instance_valid(label): label.text = "day %d  %02d:%02d" % [day_number(), hour, minute % 60]
 	minute_changed.emit(day_number(), hour, minute % 60)
 
 func capture() -> Dictionary:

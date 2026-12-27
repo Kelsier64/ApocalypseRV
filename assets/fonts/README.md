@@ -6,4 +6,4 @@ Source: [notofonts/noto-fonts, hinted NotoSansMono Regular](https://github.com/n
 
 SHA-256: `d9e2b23d19f8230be7146f409a52b1d23117e635e28f2e2892cf91b7382f325b`.
 
-The font is used locally by the English RV terminal theme. Other game UI keeps its existing theme. The title screen, the death console, the body readings and the key guide use a bitmap font, [Spleen](spleen/README.md).
+The font is used locally by the English RV terminal theme. Other game UI keeps its existing theme. The title screen, the death console, the body readings, the clock and the key guide use a bitmap font, [Spleen](spleen/README.md).

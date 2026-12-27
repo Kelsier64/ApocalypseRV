@@ -26,8 +26,7 @@ Automated coverage includes [checkpoint weather and time](../../tests/test_check
 
 ### Time
 
-- A day lasts `WorldClock.day_length_minutes` real minutes. A new game starts on day 1 at `DEFAULT_TIME`. The top-right clock displays the day number and 24-hour time.
-- The sun rises at 06:00 and sets at 18:00. Morning and evening light is warm, and nothing but lamps and lightning lights the night. The [moon](#moonlight) is paused.
+- A day lasts `WorldClock.day_length_minutes` real minutes. A new game starts on day 1 at `DEFAULT_TIME`.- The sun rises at 06:00 and sets at 18:00. Morning and evening light is warm, and nothing but lamps and lightning lights the night. The [moon](#moonlight) is paused.
 - Time continues when the player is in an indoor instance, opening the inventory, or using a tablet.
 - Time and weather stay frozen during tutorial preparation. They resume after the player and the complete RV clear the open exit. See [opening](opening.md#opening-phase).
 - Resting in bed can skip several hours, see [player](player.md). Some monsters only appear during the day or night, see [enemies](enemies.md).
@@ -176,7 +175,8 @@ During the tutorial, the menu provides additional options to restart the stage o
 - The interface is based on 1280×720 and scales with the window. When the window is very small, the overall size is reduced, but at least 960×540 layout space is retained. Adjusting 3D resolution does not affect the clarity of the interface.
 - [Body readings](../../player/health_bar_ui.gd) print the unit number (`DispatchNetwork.unit`), the link state and four character bars like the print job on the [title screen](title.md). Health, food and SAN turn amber below `LOW` and red at `CRITICAL`; stamina changes too often to warn. A bar keeps one tick until its value is zero, and SAN debt remains numeric with an empty bar. The link state is read every half second from [relay coverage](dispatch.md#relay-coverage) and becomes a filled amber block when the carrier is lost.
 - The [J guide](../../player/control_hints.gd) on the right starts hidden. Rows fit their content without a heading. Keys are filled blocks on the right edge, with the primary action first in amber and Hide last.
-- Both use `RVTerminalTheme.bitmap()`, the [Spleen](../../assets/fonts/spleen/README.md) console font of the title and death screens, on the same `GROUND`. They are laid out in font pixels, and `RVTerminalTheme.dot` picks a whole number of screen pixels for each, so their size steps with the window instead of scaling smoothly. Below 960×540 they shrink with the rest of the layout. Captions, the feed, prompts and the hotbar use the smooth terminal font.
+- The [clock](../../world/world_clock.gd) in the top-right corner shows the day and the 24-hour time.
+- All three use `RVTerminalTheme.bitmap()`, the [Spleen](../../assets/fonts/spleen/README.md) console font of the title and death screens, on the same `GROUND`. They are laid out in font pixels, and `RVTerminalTheme.dot` picks a whole number of screen pixels for each, so their size steps with the window instead of scaling smoothly. Below 960×540 they shrink with the rest of the layout. Captions, the feed, prompts and the hotbar use the smooth terminal font.
 - [HUD feed](../../player/hud_feed.gd) displays up to four timestamped notices above the hotbar. A matching source, severity and message refresh the newest occurrence with a count. Text appears at 60 characters per second and fades over 1.4 seconds after nine seconds by default. A successful F6 posts SYS and waking in a newly printed body posts LNK. Notices are transient and follow the player through interior transfers.
 - Quick access bar see [items](items.md#hotbar).
 

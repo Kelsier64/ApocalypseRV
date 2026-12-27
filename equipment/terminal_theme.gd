@@ -12,7 +12,9 @@ const BORDER := Color("46534e")
 static var cached: Dictionary = {}
 const GROUND := Color(0, 0, 0, .45) ## Behind HUD readings, so bright sky does not wash them out.
 const CELL := Vector2(8, 16) ## One character of bitmap(), in font pixels.
+const PAD := Vector2(6, 4) ## Font pixels between text and the edge of its ground.
 const ASCENT := 12 ## Font pixels of a cell above the baseline.
+const CORNER := Vector2(12, 13) ## HUD units between the readings and the edges of the window.
 const DOT := 1.3 ## Wanted size of a font pixel in HUD units, before rounding to screen pixels.
 const BITMAP_SHEET := preload("res://assets/fonts/spleen/spleen_8x16.png")
 static var _bitmap: FontFile
@@ -52,6 +54,56 @@ static func dot(factor: float) -> float:
 
 static func bitmap_filter(factor: float) -> CanvasItem.TextureFilter:
 	return CanvasItem.TEXTURE_FILTER_LINEAR if factor < 1.0 else CanvasItem.TEXTURE_FILTER_NEAREST
+
+## A row for bitmap() panels that ends at the right margin, laid out in font pixels on whole
+## screen pixels. `top` takes the size of the window in HUD units and returns the height to start at.
+static func right_edge(layer: CanvasLayer, top: Callable) -> HBoxContainer:
+	var screen := Control.new()
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(screen)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(row)
+	var place := func(logical_size: Vector2) -> void:
+		var factor := layer.scale.x
+		var pixel := dot(factor)
+		var right := floorf((logical_size.x - CORNER.x) * factor)
+		var width := floorf(right / pixel)
+		row.texture_filter = bitmap_filter(factor)
+		row.scale = Vector2.ONE * pixel / factor
+		row.position = Vector2(right - width * pixel, roundf(top.call(logical_size) * factor)) / factor
+		row.size = Vector2(width, 0)
+	UILayout.attach(layer, screen).resized.connect(place)
+	place.call(screen.size)
+	return row
+
+static func bitmap_label(text: String, ink: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", bitmap())
+	label.add_theme_font_size_override("font_size", int(CELL.y))
+	label.add_theme_color_override("font_color", ink)
+	return label
+
+static func block(fill: Color, padding: Vector2) -> StyleBoxFlat:
+	var result := StyleBoxFlat.new()
+	result.bg_color = fill
+	result.anti_aliasing = false
+	result.content_margin_left = padding.x
+	result.content_margin_right = padding.x
+	result.content_margin_top = padding.y
+	result.content_margin_bottom = padding.y
+	return result
+
+## The dark ground behind a group of bitmap() text.
+static func ground() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	panel.add_theme_stylebox_override("panel", block(GROUND, PAD))
+	return panel
 
 static func style(fill: Color, margin: float = 8.0) -> StyleBoxFlat:
 	var result := StyleBoxFlat.new()
