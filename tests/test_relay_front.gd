@@ -5,6 +5,7 @@ const TERRAIN_HOST := preload("res://tests/support/terrain_host.gd")
 const PLAYER := preload("res://player/player.tscn")
 const LIGHTHOUSE := preload("res://enemies/lighthouse_giant/lighthouse_giant.tscn")
 const VEHICLE := preload("res://rv/new_rv.tscn")
+const DemoProfile := preload("res://tests/playgrounds/support/dispatch_demo_profile.gd")
 const SEEDS := 96
 var failures: Array[String] = []
 var field: WorldField
@@ -20,6 +21,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_layouts()
+	_staged()
 	if grounds != null: await _live()
 	if failures.is_empty(): print("PASS: relay front")
 	quit(0 if failures.is_empty() else 1)
@@ -73,6 +75,16 @@ func _layouts() -> void:
 	check(covered > dead * 0.8, "Nearly every walk to a dead station has cover (%d of %d)" % [covered, dead])
 	check(craters > kept * 2, "The shelling left craters")
 	check(grounds != null, "The sample holds a dead station behind an old line")
+
+## A staged scene grows grass at a station on the air, by the same rules.
+func _staged() -> void:
+	var world := WorldField.new(2, DemoProfile.new())
+	var site := world.locations.relay(world.regions.plan(DemoProfile.HOME))
+	var at := world.grounds(site)
+	check(not world.relay_abandoned(site.id) and not at.cover.is_empty(), "The demo's first station is on the air and has tall grass")
+	check(not at.remains.breaches.is_empty() and not at.line.live.is_empty(), "Its walk has a breached fence and a live wire")
+	for point in at.line.live: check(not at.covered(point, 0.0), "No live wire hides in the demo's grass")
+	for stand in at.cover: check(site.walk_distance(at.world(Vector2(stand.x, stand.y))) > stand.z, "The demo's grass stands beside the way in")
 
 func _ground(at: Vector2) -> Vector3:
 	var p := grounds.world(at)

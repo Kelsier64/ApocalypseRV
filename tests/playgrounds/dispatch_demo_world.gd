@@ -1056,6 +1056,12 @@ func _walk() -> void:
 		var building := await _entrance(HOME)
 		print("DISPATCH_DEMO %s: a person gets from the road's end to the first door, %.0f m" % ["ok" if _walkable(home) else "FAIL", home.walk])
 		await _face(building.global_position + Vector3.UP * 40.0, "01b_ahead", rv.global_position + rv.global_basis.x * 5.0)
+		var field: WorldField = $WorldGenerator.field
+		var out := home.door_court.direction_to(home.connection)
+		var breach := home_grounds.world(home_grounds.remains.breaches[0])
+		await _face(_ground(field, breach, 1.0), "01b_fence", _ground(field, breach + out * 11.0, 0.0))
+		var stand := home_grounds.world(Vector2(home_grounds.cover[-1].x, home_grounds.cover[-1].y))
+		await _face(_ground(field, stand, 1.2), "01b_grass", _ground(field, stand + out * 14.0, 0.0))
 		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", _ground($WorldGenerator.field, home_grounds.world(home_grounds.court), 0.6))
 		player.global_position = _ground($WorldGenerator.field, home_grounds.world(home_grounds.door + Vector2(0, 4)), 0.6)
 		await _check_hint(Hint.SALVAGE, "01b_order_salvage")

@@ -35,7 +35,8 @@ var remains: RelayRemains
 var line: RelayLine
 var front: RelayFront
 ## Stands of grass taller than a person beside the way to a dead station, as
-## (x, y, radius). Giants walk there, so somewhere has to hide a person.
+## (x, y, radius). Giants walk there, so somewhere has to hide a person. A
+## staged scene may grow or drop them at any station with a walk.
 var cover: Array[Vector3] = []
 var _passage: Transform3D
 var _passage_extents: Vector3
@@ -61,7 +62,7 @@ func _init(data: SitePlan, abandoned := false) -> void:
 	line = RelayLine.new(self)
 	front = RelayFront.new(self)
 	remains = RelayRemains.new(self)
-	if abandoned and site.walk > 0.0 and site.perimeter.get("cover", true): _grow_cover()
+	if site.walk > 0.0 and site.perimeter.get("cover", abandoned): _grow_cover()
 	front.lay(self)
 
 func _grow_cover() -> void:
