@@ -39,6 +39,7 @@ func _run() -> void:
 	await _rounds()
 	await _called_off()
 	await _shelter()
+	await _indoors()
 	await _reprint_guard()
 	await _direct_hits()
 	await _sleep()
@@ -189,8 +190,6 @@ func _rounds() -> void:
 	check(absf(StrikeControl.INCOMING.get_length() - strikes._incoming.get_playback_position() - strikes.flight) < 0.4, "Its sound ends on the hit")
 	await frames(2)
 	check(not strikes._siren.playing and strikes._incoming.playing, "The whistle flies alone outdoors")
-	strikes._alarm(0.0, strikes.flight)
-	check(_rapid() and strikes._approach.get_length() - strikes._siren.get_playback_position() >= strikes.flight, "Where nobody hears the whistle, the top pace lasts until impact")
 	var health: float = player.current_player_health
 	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, rules.strike_lead.x), "The round lands")
 	check(not strikes._siren.playing and not strikes._incoming.playing, "Both warnings stop on impact")
@@ -245,6 +244,56 @@ func _shelter() -> void:
 	_call_off()
 	await frames(2)
 	check(strikes.exposed(player), "Open sky is no cover")
+
+
+## Walls hide the body: no alarm, no new rounds, and a whole warning on the way out.
+func _indoors() -> void:
+	player.position = Vector3(60, 1, 0)
+	var manager := PoiInstanceManager.new()
+	world.add_child(manager)
+	var room := SubViewport.new()
+	room.own_world_3d = true
+	manager.add_child(room)
+	manager.stream_anchor = player.position
+	_countdown(network.strike_length())
+	await frames(3)
+	strikes._next = rules.strike_lead.x + 1.0 # In the acceleration, but not locked yet.
+	check(await until(_rapid, 0.5), "A round is close when the player goes in")
+	player.reparent(room)
+	await frames(2)
+	check(strikes._siren.playing and not _rapid(), "The alarm breaks up at the door")
+	# Headless playback can outlast the game clock, so check that nothing follows the clip.
+	var drop := strikes._siren.stream
+	check(drop != StrikeControl.SIREN and drop.get_length() < rules.strike_beat.y, "In less than one beat")
+	var flying := strikes.rounds.size()
+	var left := network.strike_seconds()
+	var quiet := [true]
+	await until(func() -> bool:
+		quiet[0] = quiet[0] and strikes._siren.stream == drop and strikes.stage == StrikeControl.Stage.SIREN
+		return false, rules.strike_interval.x + rules.strike_lead.x)
+	check(quiet[0] and strikes.rounds.size() == flying, "Nothing sounds and nothing is aimed inside")
+	check(network.strike_seconds() < left - rules.strike_interval.x, "The countdown runs on inside")
+	player.reparent(world)
+	await frames(2)
+	check(strikes._siren.playing and not _rapid(), "Outside the alarm returns at once with an even pair")
+	check(strikes._next > strikes.warning(), "The next round gives its whole warning")
+	strikes.launch(player, false)
+	var aimed := strikes.target
+	var item := strikes._round
+	player.reparent(room)
+	await frames(2)
+	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, rules.strike_lead.x + 0.5), "A round already on its way still lands")
+	check(item._hit and strikes.target == aimed, "Where it was aimed")
+	check(not strikes._siren.playing and not strikes._incoming.playing and not strikes._thud.playing, "Unheard inside")
+	_countdown(0.0)
+	await frames(ceili((StrikeControl.OUTDOORS + 1.0) * 60))
+	check(quota.phase == DispatchQuota.Phase.FINAL and strikes.stage == StrikeControl.Stage.SIREN and not strikes._siren.playing, "The final strike waits in silence")
+	player.reparent(world)
+	await frames(2)
+	check(strikes._siren.playing, "It announces itself outside")
+	_call_off()
+	await frames(2)
+	manager.free()
 
 
 func _reprint_guard() -> void:

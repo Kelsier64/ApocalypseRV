@@ -9,15 +9,15 @@ const SIREN := preload("res://assets/audio/strike/siren.wav")
 const INCOMING := preload("res://assets/audio/strike/incoming.wav")
 const THUD := preload("res://assets/audio/strike/thud.wav")
 const NEAR := preload("res://assets/audio/attenuation/strike.tres")
-const CLOUD := preload("res://enemies/barrel_explosion_effect.gd")
 const STEADY_DB := -22.0 ## The even pairs never change level: the alarm is in the body, so louder only means closer.
 const LOUD_DB := -17.0 ## At the top pace.
 const PAIR := 0.32 ## Closest interval for a whole pair. Tighter ones shorten both notes and the gap.
 const NOTES: Array[Vector2] = [Vector2(0.0, 0.095), Vector2(0.148, 0.127)] ## Start and length of each note in siren.wav.
 const FADE := 0.012 ## Release of a shortened note.
-const PEAK_PAIRS := 4 ## Whole pairs at the top pace before the alarm ends outdoors.
+const PEAK_PAIRS := 4 ## Whole pairs at the top pace before the alarm ends.
+const DROP: Array[float] = [0.045, 0.03] ## Scraps of the low note as the body link breaks up indoors.
 const CABIN_BOOST_DB := 14.0 ## The shell muffles the whistle, yet a driver has to hear it start over the engine.
-const LAST_CALL := 2.0 ## Seconds before a hit that the alarm is loudest, and the whole warning of the second final hit.
+const LAST_CALL := 2.0 ## The whole warning of the second final hit.
 const RESUME := 1.4 ## Silence after a hit.
 const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
 const COVER := 1.5 ## Metres above the head that count as a roof.
@@ -53,7 +53,8 @@ var _next := 0.0 ## Seconds until the next hit.
 var _grace := 0.0
 var _open := 0.0
 var _beat := 0.0
-var _approach: AudioStreamWAV ## The acceleration, then the top pace, long enough to reach the hit.
+var _lost := false ## The player is in a building, where the network cannot place the body.
+var _approach: AudioStreamWAV ## The acceleration, then the top pace, long enough to reach the last hit.
 var _cut: AudioStreamWAV ## The same, ending by itself after PEAK_PAIRS.
 var _whistle := 0.0 ## Seconds before the hit that the whistle starts, fixed for each round to stay on the beat.
 var _run_up := 0.0 ## Seconds of acceleration at the start of _approach.
@@ -102,6 +103,8 @@ func _process(delta: float) -> void:
 		_next = DispatchNetwork.rules().first_round
 		_beat = 0.0
 		_approach = null
+		_lost = indoors(player) != null
+	if stage != Stage.REPRINT and _lost != (indoors(player) != null): _track(not _lost, dead)
 	match stage:
 		Stage.SIREN: _sound_siren(delta, quota, player, dead)
 		Stage.INCOMING: _fly(delta, quota, player)
@@ -121,6 +124,24 @@ func stand_down() -> void:
 	_following = false
 
 
+## Walls hide the body: the alarm breaks off and no round is aimed. Outdoors the alarm returns at once,
+## with a few even pairs and a whole acceleration before the next round.
+func _track(lost: bool, dead: bool) -> void:
+	_lost = lost
+	_siren.stop()
+	if lost:
+		if dead: return
+		_siren.stream = _breaking_up()
+		_siren.volume_db = STEADY_DB
+		_siren.play()
+		return
+	_beat = 0.0
+	if stage != Stage.SIREN: return # A round already on its way keeps its own timing.
+	_approach = null
+	var rules := DispatchNetwork.rules()
+	_next = maxf(_next, maxf(warning(), _along(rules.strike_lead)) + 2.0 * _along(rules.strike_beat))
+
+
 ## 0 at the authorization, 1 at the final strike.
 func progress() -> float:
 	return clampf(1.0 - network.strike_seconds() / maxf(network.strike_length(), 0.001), 0.0, 1.0)
@@ -132,41 +153,43 @@ func _along(pair: Vector2) -> float:
 
 func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, dead: bool) -> void:
 	var rules := DispatchNetwork.rules()
-	if quota.phase == DispatchQuota.Phase.FINAL:
-		if dead:
-			_close_unit(player)
-			return
+	var last := quota.phase == DispatchQuota.Phase.FINAL
+	if last and dead:
+		_close_unit(player)
+		return
+	if _lost:
+		_open = 0.0
+		return
+	if last:
 		_open = _open + delta if exposed(player) else 0.0
-		_alarm(delta, rules.final_lead + OUTDOORS - _open if _open > 0.0 else INF, indoors(player) == null)
+		_alarm(delta, rules.final_lead + OUTDOORS - _open if _open > 0.0 else INF)
 		if _open >= OUTDOORS: launch(player, true)
 		return
 	_next -= delta
 	var lead := _along(rules.strike_lead)
 	if dead: _siren.stop()
 	# No acceleration towards a round the final strike would replace.
-	else: _alarm(delta, _next if network.strike_seconds() > _next else INF, indoors(player) == null)
+	else: _alarm(delta, _next if network.strike_seconds() > _next else INF)
 	if dead or _grace > 0.0: _next = maxf(_next, _grace + lead) # Lock after the grace, yet accelerate towards it in full.
 	elif _next <= lead and network.strike_seconds() > lead: launch(player, false)
 
 
-## Even pairs, then one clip that accelerates to the top pace. Outdoors it ends on a whole pair, rests a
-## few beats and leaves the whistle alone, so its direction is clear. Indoors silence would sound like a
-## delivery, so the alarm runs on.
-func _alarm(delta: float, left: float, outdoors := false) -> void:
+## Even pairs, then one clip that accelerates to the top pace. It ends on a whole pair, rests a few beats
+## and leaves the whistle alone, so its direction is clear.
+func _alarm(delta: float, left: float) -> void:
 	_beat -= delta
 	var rules := DispatchNetwork.rules()
 	var base := _along(rules.strike_beat)
 	if _approach == null: _compose(base)
 	var until_run := left - warning()
 	if until_run <= 0.0:
-		_siren.volume_db = lerpf(STEADY_DB, LOUD_DB, minf(-until_run / _run_up, 1.0)) + 5.0 * clampf(LAST_CALL + 1.0 - left, 0.0, 1.0)
-		var clip := _cut if outdoors else _approach
-		if -until_run >= clip.get_length():
+		_siren.volume_db = lerpf(STEADY_DB, LOUD_DB, minf(-until_run / _run_up, 1.0))
+		if -until_run >= _cut.get_length():
 			# The clip ends by itself on its last whole pair, unless playback has fallen behind.
-			if _siren.stream != clip or left <= _whistle: _siren.stop()
+			if _siren.stream != _cut or left <= _whistle: _siren.stop()
 			return
-		if _siren.stream != clip or not _siren.playing:
-			_siren.stream = clip
+		if _siren.stream != _cut or not _siren.playing:
+			_siren.stream = _cut
 			_siren.play(-until_run)
 		return
 	# Spread the even pairs so the last one leads straight into the acceleration.
@@ -215,20 +238,35 @@ func _clip(data: PackedByteArray) -> AudioStreamWAV:
 ## One pair of PCM16 samples filling `seconds`, at its original pitch.
 func _pair(seconds: float) -> PackedByteArray:
 	var rate := SIREN.mix_rate
-	var fade := int(FADE * rate)
 	var shorten := minf(seconds / PAIR, 1.0)
 	var data := PackedByteArray()
 	for note in NOTES:
 		data.append_array(_silence(roundi(note.x * shorten * rate) * 2 - data.size()))
-		var from := roundi(note.x * rate)
-		var length := int(note.y * shorten * rate)
-		var piece := SIREN.data.slice(from * 2, (from + length) * 2)
-		for i in fade:
-			var at := (length - 1 - i) * 2
-			piece.encode_s16(at, piece.decode_s16(at) * i / fade)
-		data.append_array(piece)
+		data.append_array(_note(note, note.y * shorten))
 	data.append_array(_silence(roundi(seconds * rate) * 2 - data.size()))
 	return data
+
+
+## The first `seconds` of a note, faded out at the end.
+func _note(note: Vector2, seconds: float) -> PackedByteArray:
+	var rate := SIREN.mix_rate
+	var fade := int(FADE * rate)
+	var from := roundi(note.x * rate)
+	var length := int(seconds * rate)
+	var piece := SIREN.data.slice(from * 2, (from + length) * 2)
+	for i in fade:
+		var at := (length - 1 - i) * 2
+		piece.encode_s16(at, piece.decode_s16(at) * i / fade)
+	return piece
+
+
+## A pair whose low note breaks into scraps and never finishes.
+func _breaking_up() -> AudioStreamWAV:
+	var data := _note(NOTES[0], NOTES[0].y)
+	for scrap in DROP:
+		data.append_array(_silence(roundi(scrap * SIREN.mix_rate) * 2))
+		data.append_array(_note(NOTES[1], scrap))
+	return _clip(data)
 
 
 func _silence(bytes: int) -> PackedByteArray:
@@ -316,7 +354,7 @@ func _fly(delta: float, quota: DispatchQuota, player: CharacterBody3D) -> void:
 		if _vehicle(player) != _carrier or flight <= StrikeImpact.SEEN: _commit()
 		else: target = _place(_beside, 0.0)
 	if player.is_player_dead: _siren.stop()
-	elif flight > 0.0: _alarm(delta, flight, indoors(player) == null)
+	elif flight > 0.0 and not _lost: _alarm(delta, flight)
 	_sound_incoming(player)
 	if final and _round == null and flight <= StrikeImpact.SEEN: _round = _prepare(target, false, maxf(flight, 0.0))
 	if flight <= 0.0: _land(quota, player)
@@ -358,7 +396,6 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 		origin = above.point + Vector3.UP * 0.3 # Outside, so whatever it met shields the people under it.
 	item.advance(0.001)
 	if not item.dud: _harm(item, origin, rv)
-	_feel(origin, item.dud, player)
 	_shake(origin, item.dud, player)
 	if not final: return
 	final = false
@@ -622,43 +659,6 @@ func _shake(origin: Vector3, dud: bool, player: CharacterBody3D) -> void:
 		get_node("/root/Sfx").play(RATTLE, rv, rv.to_local(struck))
 
 
-## Indoors a hit is a dull thud and dust off the ceiling.
-func _feel(origin: Vector3, dud: bool, player: CharacterBody3D) -> void:
-	if indoors(player) == null: return
-	var near := 1.0 - clampf(position_of(player).distance_to(origin) / 90.0, 0.0, 1.0)
-	_thud.volume_db = lerpf(-26.0, -9.0, near) - (12.0 if dud else 0.0)
-	_thud.play()
-	if dud: return
-	var head := player.global_position + Vector3.UP * 0.5
-	var query := PhysicsRayQueryParameters3D.create(head, head + Vector3.UP * 9.0, 1, [player.get_rid()])
-	var ceiling := player.get_world_3d().direct_space_state.intersect_ray(query)
-	if ceiling.is_empty(): return
-	var dust := CPUParticles3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.16, 0.16)
-	dust.mesh = quad
-	dust.material_override = CLOUD._cloud_material(Color("8b8576"), 0.5)
-	dust.material_override.set_shader_parameter("heat", 0.0)
-	dust.emitting = false
-	dust.one_shot = true
-	dust.explosiveness = 0.7
-	dust.amount = 60
-	dust.lifetime = 3.0
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	dust.emission_box_extents = Vector3(2.6, 0.02, 2.6)
-	dust.direction = Vector3.DOWN
-	dust.spread = 12.0
-	dust.initial_velocity_max = 0.5
-	dust.gravity = Vector3(0, -1.5, 0)
-	dust.scale_amount_min = 0.4
-	dust.scale_amount_max = 1.6
-	dust.color_ramp = CLOUD._alpha([0.0, 0.55, 0.35, 0.0])
-	dust.finished.connect(dust.queue_free)
-	player.get_parent().add_child(dust)
-	dust.global_position = ceiling.position - Vector3.UP * 0.05
-	dust.emitting = true
-
-
 func _player() -> CharacterBody3D:
 	return get_tree().get_first_node_in_group(Groups.PLAYER) as CharacterBody3D
 
@@ -699,4 +699,4 @@ func _vehicle(player: CharacterBody3D) -> Chassis:
 
 ## Leads a player on foot, or simply walking on would dodge every round.
 func _travel(player: CharacterBody3D) -> Vector3:
-	return Vector3.ZERO if indoors(player) != null else Vector3(player.velocity.x, 0, player.velocity.z)
+	return Vector3(player.velocity.x, 0, player.velocity.z)

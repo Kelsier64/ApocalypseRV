@@ -8,7 +8,7 @@ Sounds of the [overdue strike](../../../docs/systems/dispatch.md#overdue-strike)
 | `incoming.wav` | A round on its way, with a whistle that is clear from the start. It ends on the hit, so playback starts as far from the end as the round has left to fly |
 | `blast.wav` | A sharp report fading into a low rumble. The [blast event](../events/strike/blast.tres) sets the level and outdoor echo |
 | `dud.wav` | A round that only buries itself |
-| `thud.wav` | The same blast filtered through the roof, with a brief rustle of dust. Indoor duds use a quieter playback |
+| `thud.wav` | The same blast filtered through a roof, with a brief rustle of dust. Heard aboard an RV that a round shakes |
 
 ```console
 uv run art_source/audio/make_strike.py
