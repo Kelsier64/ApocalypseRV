@@ -1027,11 +1027,14 @@ func _build_curtain() -> void:
 	_console.show_at(_console.story.length) # Loading waits on the finished approval.
 
 
+## Gives up once `seconds` have passed both on the clock, for loading, and in the game, which a capture may run slower.
 func _until(done: Callable, seconds: float) -> bool:
 	var deadline := Time.get_ticks_msec() + int(seconds * 1000.0)
-	while Time.get_ticks_msec() < deadline:
+	var played := 0.0
+	while Time.get_ticks_msec() < deadline or played < seconds:
 		if done.call(): return true
 		await get_tree().process_frame
+		played += get_process_delta_time()
 	return false
 
 
