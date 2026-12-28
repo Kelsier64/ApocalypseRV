@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://gt4oxqqeq6ri"
+path="res://.godot/imported/scene_filter.glsl-ec4cc27f9fb90f304e3a571e74624d11.res"
+
+[deps]
+
+source_file="res://world/scene_filter.glsl"
+dest_files=["res://.godot/imported/scene_filter.glsl-ec4cc27f9fb90f304e3a571e74624d11.res"]
+
+[params]
+

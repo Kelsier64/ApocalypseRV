@@ -23,6 +23,7 @@
 | 項目 | 要看什麼 |
 |---|---|
 | 隱藏指令 | 主選單輸入 `cheat god skip on` 後派遣，確認教學已跳過，平板能看到並關閉無敵。試試在牆內輸入 `cheat off`，提示是否說清楚為何仍在飛行。檢查落水與掙脫時的視角和操作 |
+| 畫面濾鏡 | Esc → Video 最下面的 Visual Style，切換 Original、Ink、Ink and Layered Fog 並調強度。走路和開車時，霧層邊界會不會像在地上滑動、樹葉線條會不會閃；沙塵、大雨、夜裡開車看不看得清；室內要不要也套用。發售前決定預設值，或拿掉不用的選項 |
 | 中繼站最後一段路 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `--road-end --world-seed=1`，從車道盡頭出發。走到門口是緊張還是無聊？距離合不合適？霧裡找不找得到門？再開 RV 穿過去，越野的代價夠不夠讓人猶豫？ |
 | 中繼站周圍的薄霧 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `'--scenario=Open grassland'`，Playground 分頁可換地形、開關薄霧、調距離。下車後會不會緊張；廢棄站沒有紅燈時，是可怕還是單純迷路；回程找不找得到 RV；開車接近時霧變濃的過程自不自然；風沙看起來像不像。距離在 [world_atmosphere_profile.gd](../../world/world_atmosphere_profile.gd) 的 `relay_*` |
 | 中繼站周圍與公路兩旁的地形 | 用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 走完兩座站之間的路：前路會不會一段一段露出來，還是仍然太空；翻土丘走向站門是緊張還是拖；把 RV 硬開過土丘的代價夠不夠；路旁土坡會不會太常擋住去路、離開公路時找不找得到缺口。坡度與高度在 [relay_earth.gd](../../world/terrain/relay_earth.gd) 和 [world_field.gd](../../world/terrain/world_field.gd) 的 `BANK_*` |

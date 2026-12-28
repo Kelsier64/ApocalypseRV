@@ -131,6 +131,7 @@ If ungenerated terrain is within the player's visible range, fog immediately clo
 - Low-poly models, cold gray, low-saturation green, earth brown, rust colors, and subdued lighting.
 - By default, outdoor 3D render height is capped at 540 pixels and uses retro grading. UI renders at window resolution.
 - No pixel grid, dithering, noise interference, or helmet frame.
+- An optional [scene filter](../../world/scene_filter.gd) adds hard shadows, tone bands and outlines. It is off by default until the look is chosen before release. See [Settings](#settings).
 - Light carries the contrast. A strong sun over a low fill gives daytime ground clear shadows under a darker overcast sky. `overcast_sun_energy`, `clear_sun_energy`, `overcast_ambient_energy` and `clear_ambient_energy` in the atmosphere profile set the balance. `mist_sun_scattering` keeps the sun from washing out the mist.
 - Door lamps, gas station lights and bunker fixtures are bright close up and fall off steeply, so entrances read as focal points and corners stay dark. `BunkerLighting.FIXTURE_GAIN` and `FIXTURE_ATTENUATION` apply this to every bunker and Megashelter room.
 - The RV's green paint stays light enough to read as green on its shaded side.
@@ -144,7 +145,7 @@ Press Esc to open, divided into four pages:
 
 | Page | Content |
 |---|---|
-| Video | Image settings, 3D resolution, anti-aliasing, shadow quality, fog quality. Windowed or full screen, vertical sync, frame rate limit. Retro tones, saturation, display calibration |
+| Video | Image settings, 3D resolution, anti-aliasing, shadow quality, fog quality. Windowed or full screen, vertical sync, frame rate limit. Retro tones, saturation, display calibration. Scene filter, its strength, and whether it applies indoors |
 | Controls | Mouse sensitivity, invert Y-axis, field of view for walking and driving |
 | Audio | Master Volume adjusts the whole mix. Music Volume controls the brief musical cues. Effects Volume controls gameplay sounds, radio, interface feedback and tinnitus. Ambience Volume controls outdoor ambience, weather and room tone. [Broadcast Captions](rv.md#onboard-dispatch-speaker) are off by default. |
 | Key Bindings | Key bindings (only viewable, not modifiable) |
@@ -277,6 +278,8 @@ During the tutorial, the menu provides additional options to restart the stage o
 - When dragging the slider continuously, the save is merged into one. The menu is forced to write upon closing. If the write fails, the menu displays an error and a retry button.
 - Each window that needs to display 3D must call `register_viewport`, including sub-windows of indoor instances. Resolution, anti-aliasing, shadows, and color grading are applied from here.
 - Retro color tone, saturation, and low SAN effects are all handled by the same post-processing shader (`retro.gdshader`), which is drawn on top of 3D and under the interface.
+- The scene filter ([shader](../../world/scene_filter.glsl)) runs on the 3D image after transparent surfaces and before `retro.gdshader`. `GameSettings` attaches it to the current camera of each registered viewport, so it follows camera changes. Mirrors and the night-vision reference are not filtered. It needs the Forward+ renderer.
+- The filter removes the known depth fog from each pixel, inks the surface, then restores the fog, so pale fog keeps its color. Layered Fog only thickens daytime fog, in three steps. The filter must not reveal a shape the plain picture hides: outlines need an existing brightness step, and faint light at night is left alone.
 - Fullscreen is the default. For windowed mode, `UILayout.fitted_window_size` fits the requested size to the usable screen area while preserving its proportions.
 - When the menu is first opened, if there is a node with the `playground_controls` group in the scene tree, an additional page for Playground is created, and the content is filled by the `build(page)` of that node. This node is only placed in the playground ([PlaygroundControls](../../tests/playgrounds/support/playground_controls.gd)), and the menu itself does not depend on the test program.
 

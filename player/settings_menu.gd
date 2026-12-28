@@ -257,6 +257,10 @@ func _build_display(page: VBoxContainer) -> void:
 	_section(page, "Color")
 	_add_toggle(page, &"retro", "Retro Colors", "Gives outdoor areas cooler, muted colors at the same resolution.")
 	_add_slider(page, &"saturation", "Saturation", "0% is grayscale. 100% is the default saturation.", 0.0, 1.5, 0.05, "percent")
+	_section(page, "Visual Style")
+	_add_option(page, &"scene_filter", "Scene Filter", "Ink gives nearby surfaces hard shadows and outlines while fog stays soft. Layered Fog also flattens distant shapes into silhouettes.", ["Original", "Ink", "Ink and Layered Fog"], [0, 1, 2])
+	_add_slider(page, &"filter_strength", "Filter Strength", "Blends the filter with the original picture.", 0.0, 1.0, 0.05, "percent")
+	_add_toggle(page, &"filter_indoors", "Filter Interiors", "Also applies the filter inside buildings and bunkers.")
 
 func _section(page: VBoxContainer, title: String) -> void:
 	var row := HBoxContainer.new()
@@ -339,7 +343,7 @@ func _add_toggle(page: VBoxContainer, key: StringName, title: String, descriptio
 	var row := _row(page, title, description, pair)
 	pair.focus_mode = Control.FOCUS_NONE
 	row.current.hide()
-	controls[key] = {"control": pair, "current": row.current, "reason": row.reason, "buttons": buttons}
+	controls[key] = {"control": pair, "current": row.current, "reason": row.reason, "buttons": buttons, "panel": row.panel}
 
 func _add_slider(page: VBoxContainer, key: StringName, title: String, description: String, minimum: float, maximum: float, step_value: float, format_kind: String = "decimal") -> void:
 	var slider := HSlider.new()
@@ -423,6 +427,12 @@ func _refresh() -> void:
 	else:
 		controls[&"fog_quality"].current.hide()
 	_set_reason(&"fog_quality", "The current renderer does not support volumetric fog." if not volume_supported else "")
+	var filter_supported: bool = settings.supports_scene_filter()
+	controls[&"scene_filter"].control.disabled = not filter_supported
+	_set_reason(&"scene_filter", "The current renderer does not support scene filters." if not filter_supported else "")
+	var filtered: bool = filter_supported and int(settings.get_setting(&"scene_filter")) != 0
+	controls[&"filter_strength"].panel.visible = filtered
+	controls[&"filter_indoors"].panel.visible = filtered
 	_update_resolution_summary()
 	_refreshing = false
 	_on_save_completed(settings.last_save_error)

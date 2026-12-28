@@ -9,6 +9,7 @@ const DEFAULTS := {
 	"render_mode": 0, "render_scale": 1.0, "aa": 0,
 	"shadow_quality": 0, "fog_quality": 2, "retro": true,
 	"shadow_trim": 0.0, "saturation": 1.0,
+	"scene_filter": SceneFilter.Style.ORIGINAL, "filter_strength": 1.0, "filter_indoors": false,
 	"sensitivity": 1.0, "invert_y": false, "walk_fov": 75.0,
 	"drive_fov": 80.0, "master_volume": 1.0,
 	"music_volume": 1.0, "effects_volume": 1.0, "ambience_volume": 1.0,
@@ -16,7 +17,7 @@ const DEFAULTS := {
 }
 const RANGES := {
 	"render_scale": Vector2(0.5, 1.0), "shadow_trim": Vector2(-0.5, 1.5),
-	"saturation": Vector2(0.0, 1.5),
+	"saturation": Vector2(0.0, 1.5), "filter_strength": Vector2(0.0, 1.0),
 	"sensitivity": Vector2(0.25, 2.0), "walk_fov": Vector2(60.0, 100.0),
 	"drive_fov": Vector2(60.0, 100.0), "master_volume": Vector2(0.0, 1.0),
 	"music_volume": Vector2(0.0, 1.0), "effects_volume": Vector2(0.0, 1.0),
@@ -61,6 +62,7 @@ func _ready() -> void:
 	_original_directional_filter = ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality", 2)
 	_original_positional_filter = ProjectSettings.get_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality", 2)
 	load_preferences()
+	RenderingServer.frame_pre_draw.connect(_apply_scene_filters)
 	register_viewport.call_deferred(get_tree().root)
 
 func _fit_startup_window() -> void:
@@ -94,6 +96,7 @@ func _valid(key: String, value: Variant) -> bool:
 	match key:
 		"window_mode", "render_mode": return value in [0, 1]
 		"max_fps": return value in [0, 30, 60, 120, 144]
+		"scene_filter": return value in SceneFilter.Style.values()
 		"aa", "shadow_quality", "fog_quality": return value >= 0 and value <= 3
 	return false
 
@@ -191,6 +194,9 @@ func flush() -> Error:
 	return last_save_error
 
 func supports_volumetric_fog() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
+
+func supports_scene_filter() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
 func supports_vsync_toggle() -> bool:
@@ -310,6 +316,28 @@ func _apply_viewport(id: int) -> void:
 	viewport.positional_shadow_atlas_size = int(entry.atlas) if int(values.shadow_quality) == 0 else (2048 if int(values.shadow_quality) == 1 else 4096)
 	_apply_scene_color(entry)
 
+## Cameras change while driving, watching a cutscene or entering a building, so
+## each viewport's filter looks up its current camera every frame.
+func _apply_scene_filters() -> void:
+	for id: int in _viewports.keys():
+		var entry: Dictionary = _viewports[id]
+		var viewport := entry.viewport.get_ref() as Viewport
+		var filter: SceneFilter = entry.get("filter")
+		if viewport == null: continue
+		var active: bool = int(values.scene_filter) != SceneFilter.Style.ORIGINAL and supports_scene_filter() and (bool(values.filter_indoors) or not entry.indoor)
+		if not active:
+			_drop_filter(entry)
+			continue
+		if filter == null:
+			filter = SceneFilter.new()
+			entry.filter = filter
+		filter.follow(viewport.get_camera_3d(), int(values.scene_filter), float(values.filter_strength))
+
+func _drop_filter(entry: Dictionary) -> void:
+	if not entry.has("filter"): return
+	entry.filter.release()
+	entry.erase("filter")
+
 func _apply_scene_colors() -> void:
 	for entry: Dictionary in _viewports.values(): _apply_scene_color(entry)
 
@@ -376,8 +404,11 @@ func _process(delta: float) -> void:
 		_save_delay -= delta
 		if _save_delay <= 0.0: flush()
 	for id: int in _viewports.keys():
-		if _viewports[id].viewport.get_ref() == null: _viewports.erase(id)
+		if _viewports[id].viewport.get_ref() != null: continue
+		_drop_filter(_viewports[id])
+		_viewports.erase(id)
 
 func _exit_tree() -> void:
 	cancel_window_preview()
 	flush()
+	for id: int in _viewports: _drop_filter(_viewports[id])

@@ -10,6 +10,27 @@ func check(ok: bool, message: String) -> void:
 		failures.append(message)
 		push_error("FAIL: " + message)
 
+## The filter follows the current camera and leaves nothing behind when it is off.
+func check_scene_filter(settings: Node) -> void:
+	check(settings.DEFAULTS.scene_filter == SceneFilter.Style.ORIGINAL, "The original picture is the default")
+	check(not settings.set_setting(&"scene_filter", SceneFilter.Style.size(), false), "An unknown filter style is rejected")
+	var filter := SceneFilter.new()
+	var first := Camera3D.new()
+	var second := Camera3D.new()
+	root.add_child(first)
+	root.add_child(second)
+	filter.follow(first, SceneFilter.Style.INK, 1.0)
+	check(first.compositor != null, "The filter attaches to the current camera")
+	filter.follow(second, SceneFilter.Style.INK_LAYERED, 1.0)
+	check(first.compositor == null and second.compositor != null, "A camera change moves the filter")
+	filter.follow(second, SceneFilter.Style.INK, 0.0)
+	check(second.compositor == null, "Zero strength removes the filter")
+	filter.follow(second, SceneFilter.Style.INK, 1.0)
+	filter.release()
+	check(second.compositor == null, "Releasing the filter clears the camera")
+	first.free()
+	second.free()
+
 func run() -> void:
 	var settings := root.get_node("GameSettings")
 	var directory := "res://.godot/settings-test-%d" % OS.get_process_id()
@@ -36,6 +57,7 @@ func run() -> void:
 		"Retry writes the pending changes after the destination becomes available")
 	check(config.get_value("display", "window_mode") == 0 and config.get_value("audio", "captions"),
 		"Retry persists the rolled-back window mode and pending caption setting")
+	await check_scene_filter(settings)
 	DirAccess.remove_absolute(settings.storage_path)
 	DirAccess.remove_absolute(retry_directory)
 	DirAccess.remove_absolute(path)
