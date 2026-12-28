@@ -26,7 +26,7 @@ const BILLOW_HEIGHT := 14.0
 ## Seconds for a gust wall to build and to clear.
 const WALL_RISE := 0.6
 const WALL_FALL := 1.5
-## Seconds for the dust's travel to follow a change in wind.
+## Seconds for the dust's travel to follow a change in WorldClock.dust_velocity.
 const WIND_RESPONSE := 1.0
 ## Drift wraps at a common multiple of the field widths, keeping floats small.
 const DRIFT_PERIOD := 1440.0
@@ -153,7 +153,7 @@ func _process(delta: float) -> void:
 		if billows != null: billows.visible = false
 		return
 	simulation_time += delta
-	flow = flow.lerp(clock.wind_velocity, 1.0 - exp(-delta / WIND_RESPONSE))
+	flow = flow.lerp(clock.dust_velocity, 1.0 - exp(-delta / WIND_RESPONSE))
 	drift += flow * delta
 	drift.x = fposmod(drift.x, DRIFT_PERIOD)
 	drift.z = fposmod(drift.z, DRIFT_PERIOD)
@@ -167,6 +167,7 @@ func _process(delta: float) -> void:
 	# A storm surge lowers the gust needed, so walls come in waves.
 	var surge_ease := 0.2 * clock.dust_surge
 	var target := smoothstep(0.6 - surge_ease, 0.9 - surge_ease, clock.wind.gust(clock.elapsed_seconds)) * field_share(SHEETS, amount)
+	target = maxf(target, clock.relay_wall)
 	wall = lerpf(wall, target, 1.0 - exp(-delta / (WALL_RISE if target > wall else WALL_FALL)))
 	var glow_color := clock.environment.fog_light_color
 	# After sunset the same node carries the moon, which the dust does not scatter.

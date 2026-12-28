@@ -115,23 +115,41 @@ class_name WorldAtmosphereProfile
 @export_range(0.01, 1.0, 0.01) var dust_volume_end_ratio := 0.45
 
 @export_group("Relay Haze")
-## Where the haze starts and where it hides everything (x to y) on the walk to a
-## relay station (RelayHaze). Trees already cut the view, so a wooded walk stays
-## more open: its trunks should fade one behind the other, not vanish together.
-## The haze goes with the daylight, because a night is dark enough.
-## Apparitions cap their spawn distance at the haze end; keep both above
-## WhiteApparition.SPAWN_MIN.
+## The air around a relay station with a walk (RelayHaze), apart from the weather.
+## Where it starts and where it hides everything (x to y). Trees already cut the
+## view, so a wooded walk stays more open: its trunks should fade one behind the
+## other, not vanish together. It goes with the daylight, because a night is dark
+## enough. Keep both ends above WhiteApparition.SPAWN_MIN after relay_reach_spread,
+## or no apparition can stand in it.
 @export var relay_open := Vector2(3.0, 45.0)
 @export var relay_forest := Vector2(6.0, 75.0)
+## How far a station's own seed moves those distances either way.
+@export_range(0.0, 0.5, 0.01) var relay_reach_spread := 0.12
 ## Mean trunk chance around the walk that counts as open ground and as forest.
 @export var relay_forest_trees := Vector2(0.15, 0.25)
-## Metres from the walk at which the haze is complete and at which it is gone.
-@export var relay_fade := Vector2(25.0, 140.0)
-## Share of the local dust colour in the haze on dry ground. It never darkens the haze.
-@export_range(0.0, 1.0, 0.01) var relay_tint := 0.35
-## Dry ground lifts this much dust into the haze once the wind blows between these speeds.
-@export_range(0.0, 1.0, 0.01) var relay_dust := 0.35
-@export var relay_dust_wind := Vector2(1.5, 5.0)
+## The air fills the station's own ground, its lot and its walk, and this far around it.
+@export_range(0.0, 100.0, 1.0, "suffix:m") var relay_margin := 15.0
+## How far out from that ground it starts to gather, for the shortest walk (x)
+## and the longest (y): a bigger station announces itself earlier.
+@export var relay_lead := Vector2(55.0, 140.0)
+## Mist color, and how much of a clear day's extra brightness the air takes on.
+@export var relay_color := Color("8f9896")
+@export_range(0.0, 1.0, 0.01) var relay_clear_glow := 0.35
+@export_range(0.0, 1.0, 0.01) var relay_rain_dimming := 0.35
+## Mean dryness (WorldWind.dryness_for) of the walk from which sand blows there.
+@export_range(0.0, 1.0, 0.01) var relay_sand_dryness := 0.5
+## Share of the local dust color in the sandy air. It never darkens it.
+@export_range(0.0, 1.0, 0.01) var relay_tint := 0.42
+## Dust and its speed in m/s between the walls (x) and inside one (y).
+@export var relay_dust := Vector2(0.55, 1.0)
+@export var relay_dust_speed := Vector2(5.0, 16.0)
+## Seconds between sand walls, and how long one closes in, stays and clears.
+@export_range(5.0, 600.0, 1.0, "suffix:s") var relay_wall_every := 45.0
+@export var relay_wall_time := Vector3(3.5, 5.0, 6.0)
+## Like relay_open, at the height of a wall.
+@export var relay_wall_reach := Vector2(1.0, 16.0)
+## Wind tier (WorldWind.CALM to GALE) a wall is heard as.
+@export_range(0.0, 3.0, 0.05) var relay_wall_sound := 2.6
 
 @export_group("Streaming Visibility")
 @export_range(0.0, 100.0, 0.5, "suffix:m") var stream_margin := 8.0
@@ -307,11 +325,20 @@ func mist(conditions: Vector3, dust := 0.0, surge := 0.0) -> Dictionary:
 	}
 
 ## Pulls a mist() sample in around a relay station; the nearer haze always wins.
-func relay_mist(sample: Dictionary, amount: float, forest: float) -> void:
-	var reach := relay_open.lerp(relay_forest, clampf(forest, 0.0, 1.0))
+## `scale` is the station's own reach and `wall` a passing sand wall.
+func relay_mist(sample: Dictionary, amount: float, forest: float, scale := 1.0, wall := 0.0) -> void:
+	var reach := (relay_open.lerp(relay_forest, clampf(forest, 0.0, 1.0)) * scale).lerp(relay_wall_reach, clampf(wall, 0.0, 1.0))
 	var near := clampf(amount, 0.0, 1.0)
 	sample.depth_begin = minf(sample.depth_begin, lerpf(sample.depth_begin, reach.x, near))
 	sample.depth_end = minf(sample.depth_end, lerpf(landscape_end, reach.y, near))
+
+## Daylight color of the air around a relay station. The place sets the hue; the
+## sky only makes it a little brighter or darker, so the air never seems to glow.
+func relay_air_color(conditions: Vector3, sand: float, dust: Color) -> Color:
+	var hue := relay_color.lerp(dust * (relay_color.get_luminance() / maxf(dust.get_luminance(), 0.001)), sand * relay_tint)
+	var light := lerpf(overcast_day_color.get_luminance(), clear_day_color.get_luminance(), clampf(conditions.x, 0.0, 1.0) * relay_clear_glow)
+	light *= 1.0 - clampf(conditions.y / 2.0, 0.0, 1.0) * relay_rain_dimming
+	return Color(hue * (light / maxf(hue.get_luminance(), 0.001)), 1.0)
 
 ## All weather keeps an opaque terminal horizon, but its daylight color and
 ## foreground illumination still identify clear skies, cloud cover and fog.

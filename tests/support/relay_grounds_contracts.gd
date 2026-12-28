@@ -147,6 +147,9 @@ static func _haze(check: Callable) -> void:
 	var bare := 0
 	var wooded := 0
 	var direct := 0
+	var sandy := 0
+	var misty := 0
+	var leads: Array[Vector2] = []
 	for value in 40:
 		var field := WorldField.new(value)
 		var site := field.locations.relay(field.regions.plan(field.regions.relay_key(Vector2i.ZERO)))
@@ -164,12 +167,29 @@ static func _haze(check: Callable) -> void:
 		bare += int(forest == 0.0)
 		wooded += int(forest == 1.0)
 		var before := 1.0
-		for i in ceili(look.relay_fade.y / 4.0) + 2:
+		var span := RelayHaze.lead(site, look)
+		leads.append(Vector2(site.walk, span))
+		sandy += int(haze.air.sand)
+		misty += int(not haze.air.sand)
+		var behind := site.center - site.front * site.footprint.size.y * 0.4
+		haze.sample(field, behind, look)
+		covered = covered and is_equal_approx(haze.amount, 1.0)
+		for i in ceili(span / 4.0) + 2:
 			haze.sample(field, site.connection + out * i * 4.0, look)
-			smooth = smooth and haze.amount <= before + 0.001 and before - haze.amount < 0.1
+			smooth = smooth and haze.amount <= before + 0.001 and before - haze.amount < 0.2
 			before = haze.amount
 		clear = clear and before == 0.0
-	check.call(covered, "Haze is complete on the whole walk to a station and keeps one density there")
+	check.call(covered, "Haze fills a station's lot and its whole walk, and keeps one density there")
+	leads.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	check.call(leads.front().y < leads.back().y and range(1, leads.size()).all(func(i: int) -> bool: return leads[i].y >= leads[i - 1].y), "A longer walk gathers its haze from farther out")
+	check.call(sandy > 0 and misty > 0, "Both sandy and misty stations occur (%d, %d)" % [sandy, misty])
+	var passing := 0.0
+	var idle := 0
+	for second in 1800:
+		var wall := RelayHaze.wall(second, 0.37, look)
+		passing = maxf(passing, wall)
+		idle += int(wall == 0.0)
+	check.call(passing > 0.99 and idle > 900, "Sand walls pass at full height and leave clear stretches between them")
 	check.call(clear and direct > 0, "Haze ends before the open road, and a station with a drive to its door has none")
 	check.call(smooth, "Haze closes in gradually on the way to the road end")
 	check.call(bare > 0 and wooded > 0, "Both open and wooded walks occur (%d, %d)" % [bare, wooded])
@@ -181,8 +201,13 @@ static func _haze(check: Callable) -> void:
 		check.call(sample == untouched, "Away from a walk the weather's haze is unchanged")
 		look.relay_mist(sample, 1.0, forest)
 		check.call(is_equal_approx(sample.depth_begin, reach.x) and is_equal_approx(sample.depth_end, reach.y), "On a walk the haze reaches its own distances")
-		check.call(sample.depth_end > WhiteApparition.SPAWN_MIN, "The haze end stays beyond the white apparition's nearest spawn")
+		check.call(sample.depth_end * (1.0 - look.relay_reach_spread) > WhiteApparition.SPAWN_MIN, "The haze end stays beyond the white apparition's nearest spawn")
+		look.relay_mist(sample, 1.0, forest, 1.0, 1.0)
+		check.call(is_equal_approx(sample.depth_end, look.relay_wall_reach.y), "A sand wall closes the view in further")
 	check.call(look.relay_open.y < look.relay_forest.y, "Open ground gets the nearer haze")
+	for conditions: Vector3 in [Vector3.ZERO, Vector3(1, 0, 0), Vector3(0, 2, 0)]:
+		var pale := look.relay_air_color(conditions, 0.0, Color.WHITE)
+		check.call(pale.get_luminance() <= look.day_color(conditions).get_luminance() + 0.01, "A station's air is no brighter than the weather's own haze at %s" % conditions)
 	var dense := look.mist(Vector3(0, 0, WorldWeather.FOG_HEAVY))
 	var heavy: float = dense.depth_end
 	look.relay_mist(dense, 1.0, 1.0)

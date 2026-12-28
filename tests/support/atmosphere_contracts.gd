@@ -288,27 +288,43 @@ static func _check_relay_haze(world: Node3D, check: Callable) -> void:
 	var clock := host.get_node("WorldClock") as WorldClock
 	var ground := Ground.new()
 	ground.name = "WorldGenerator"
+	# The first dry station with a walk, so its sand can be checked too.
 	var site: SitePlan
-	for value in 20:
+	for value in 40:
 		ground.field = WorldField.new(value)
 		site = ground.field.locations.relay(ground.field.regions.plan(ground.field.regions.relay_key(Vector2i.ZERO)))
-		if site.walk > 0.0: break
+		if site.walk > 0.0 and RelayHaze.air_of(ground.field, site, DEFAULT).sand: break
 	host.add_child(ground)
 	var previous := world.get_viewport().get_camera_3d()
 	var camera := Camera3D.new()
 	host.add_child(camera)
 	camera.make_current()
 	var middle := site.door_court.lerp(site.connection, 0.5)
-	var away := site.connection + site.door_court.direction_to(site.connection) * (DEFAULT.relay_fade.y + 1.0)
+	var away := site.connection + site.door_court.direction_to(site.connection) * (RelayHaze.lead(site, DEFAULT) + 1.0)
 	clock.weather.set_weather(Vector3.ZERO, true)
 	clock.wind.set_override(WorldWind.CALM)
 	var weather := clock.weather.capture()
 	camera.global_position = Vector3(middle.x, 0, middle.y)
+	# Between two sand walls, and later inside one.
+	var still := clock.elapsed_seconds
+	var phase := RelayHaze.air_of(ground.field, site, DEFAULT).phase
+	var real := clock.game_seconds_per_real_second()
+	while RelayHaze.wall(clock.elapsed_seconds / real, phase, DEFAULT) > 0.0: clock.elapsed_seconds += real
 	clock.apply_time()
-	var reach := DEFAULT.relay_open.lerp(DEFAULT.relay_forest, clock.relay_haze.forest)
+	var reach := DEFAULT.relay_open.lerp(DEFAULT.relay_forest, clock.relay_haze.forest) * clock.relay_haze.air.reach
 	check.call(site.walk > 0.0 and is_equal_approx(clock.environment.fog_depth_end, reach.y) and is_equal_approx(clock.environment.fog_depth_begin, reach.x), "The clock closes the haze in on the walk to a station")
 	check.call(clock.weather.capture() == weather and clock.effective_visual_weather() == clock.weather.sample(), "The haze of a walk never writes the weather")
-	check.call(is_zero_approx(clock.dust), "Still air lifts no dust on a walk")
+	check.call(clock.dust > 0.0 and clock.haze_dust == 0.0 and clock.dust_velocity.length() > clock.wind_velocity.length(), "A dry station blows its own sand in still air without a dust storm")
+	var bare_end := clock.environment.fog_depth_end
+	while RelayHaze.wall(clock.elapsed_seconds / real, phase, DEFAULT) < 1.0: clock.elapsed_seconds += real * 0.25
+	clock.apply_time()
+	check.call(clock.relay_wall > 0.99 and clock.environment.fog_depth_end < bare_end, "A sand wall closes the clock's haze in")
+	for wet: Vector3 in [Vector3(0, 2, 0), Vector3(0, 0, WorldWeather.FOG_LIGHT)]:
+		clock.weather.set_weather(wet, true)
+		clock.apply_time()
+		check.call(is_zero_approx(clock.dust) and clock.relay_wall == 0.0 and clock.relay_sand == 0.0, "Rain and weather fog lay a station's sand")
+	clock.weather.set_weather(Vector3.ZERO, true)
+	clock.elapsed_seconds = still
 	clock.set_time(1, 0.0)
 	clock.apply_time()
 	check.call(is_equal_approx(clock.environment.fog_depth_end, DEFAULT.mist(Vector3.ZERO).depth_end), "The haze of a walk goes with the daylight")

@@ -6,7 +6,7 @@ var site: Dictionary
 var play_ready := false
 var road_end := false
 ## Walks to judge, by the ground they cross: the world seed whose first relay group has one.
-const WALKS := {"Open grassland": 12, "Canyon": 1, "Birch forest": 65, "Dense conifers": 88, "Burnt forest": 68}
+const WALKS := {"Open grassland": 12, "Canyon": 1, "Marsh": 0, "Birch forest": 65, "Dense conifers": 88, "Burnt forest": 68}
 const WALK_WEATHER := {"Overcast": Vector3.ZERO, "Light fog": Vector3(0, 0, WorldWeather.FOG_LIGHT), "Clear": Vector3(1, 0, 0), "Light rain": Vector3(0, 1, 0)}
 const WALK_HOURS := {"Day": 14.0, "Dusk": 17.5, "Night": 22.0}
 var walk_scenario := ""
@@ -123,7 +123,8 @@ func _build_walk_controls() -> void:
 	# The sliders edit a copy, so Restart returns to the profile's values.
 	clock.atmosphere = clock.atmosphere.duplicate()
 	var look := clock.atmosphere
-	var fade := look.relay_fade
+	var margin := look.relay_margin
+	var lead := look.relay_lead
 	clock.running = true
 	clock.wind.set_override(WorldWind.BREEZE)
 	var controls := PlaygroundControls.new()
@@ -131,11 +132,17 @@ func _build_walk_controls() -> void:
 	controls.scenarios(WALKS.keys(), walk_scenario)
 	controls.note("Leave the RV, walk to the station door and back. Monsters stand still and do not spawn. A dead station has no red light; the compass is not handed out here.")
 	controls.section("Relay haze")
-	controls.toggle("Haze on the walk", true, func(on: bool) -> void: look.relay_fade = fade if on else Vector2(-2.0, -1.0))
+	controls.toggle("Haze on the walk", true, func(on: bool) -> void: 
+		look.relay_margin = margin if on else -2.0
+		look.relay_lead = lead if on else Vector2(-1.0, -1.0))
 	controls.slider("Open ground (m)", 36.0, 230.0, 1.0, look.relay_open.y, func(value: float) -> void: look.relay_open.y = value)
 	controls.slider("Forest (m)", 36.0, 230.0, 1.0, look.relay_forest.y, func(value: float) -> void: look.relay_forest.y = value)
-	controls.slider("Blowing dust", 0.0, 1.0, 0.05, look.relay_dust, func(value: float) -> void: look.relay_dust = value)
-	controls.readout("Now", func() -> String: return "hidden from %d m, haze %.2f, forest %.2f, dust %.2f" % [roundi(clock.environment.fog_depth_end), clock.relay_haze.amount, clock.relay_haze.forest, clock.dust])
+	controls.slider("Starts earlier or later (x)", 0.5, 2.0, 0.1, 1.0, func(value: float) -> void: look.relay_lead = lead * value)
+	controls.section("Sand (dry stations)")
+	controls.slider("Between walls", 0.0, 1.0, 0.05, look.relay_dust.x, func(value: float) -> void: look.relay_dust.x = value)
+	controls.slider("Seconds between walls", 15.0, 180.0, 5.0, look.relay_wall_every, func(value: float) -> void: look.relay_wall_every = value)
+	controls.slider("Sight inside a wall (m)", 5.0, 45.0, 1.0, look.relay_wall_reach.y, func(value: float) -> void: look.relay_wall_reach.y = value)
+	controls.readout("Now", func() -> String: return "%s, hidden from %d m, strength %.2f, wall %.2f" % ["no station air" if clock.relay_haze.air == null else ("sand" if clock.relay_haze.air.sand else "mist"), roundi(clock.environment.fog_depth_end), clock.relay_air, clock.relay_wall])
 	controls.section("Conditions")
 	controls.choice("Weather", PackedStringArray(WALK_WEATHER.keys()), 0, func(index: int) -> void: clock.weather.set_weather(WALK_WEATHER.values()[index], true))
 	controls.choice("Wind", PackedStringArray(WorldWind.DESCRIPTIONS), WorldWind.BREEZE, func(index: int) -> void: clock.wind.set_override(index))

@@ -113,7 +113,9 @@ func _process(delta: float) -> void:
 	var gust := wind.gust(seconds)
 	var exposure := _exposure(seconds)
 	sfx.wind_masking = masking_for(wind.mean_speed() * exposure) if outdoors else 0.0
-	_update_beds(strength, gust, exposure)
+	# A relay station's sand wall is heard as a gust, whatever the weather's wind.
+	var wall := clock.relay_wall
+	_update_beds(maxf(strength, wall * clock.atmosphere.relay_wall_sound), maxf(gust, wall), maxf(exposure, wall))
 	var forest := ambience.canopy if is_instance_valid(ambience) else 0.0
 	if outdoors and _rng.randf() < rush_rate(strength, forest, gust) * delta:
 		play_rush(strength)

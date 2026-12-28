@@ -29,10 +29,14 @@ var dry_haze := 0.0
 ## 0 to 1: the slow swell of a dust storm at the camera (WorldWind.surge).
 var dust_surge := 0.0
 var wind_velocity := Vector3.ZERO
-## Haze on the walk to a relay station, sampled at the camera, and the share of it
-## that takes the local dust colour on dry ground.
+## The air of a relay station's walk, sampled at the camera; how much of it is
+## there by daylight, how sandy it is, and the sand wall passing through it.
 var relay_haze := RelayHaze.new()
+var relay_air := 0.0
 var relay_sand := 0.0
+var relay_wall := 0.0
+## Travel of the blowing dust: the wind, or a station's own drift where that is faster.
+var dust_velocity := Vector3.ZERO
 ## Playground hook: a TerrainLandforms.KINDS index replaces the ground under the camera.
 var landform_override := -1
 var deviation_fog := 0.0
@@ -225,7 +229,7 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var light_mist := minf(conditions.z / WorldWeather.FOG_LIGHT, 1.0)
 	_sample_wind()
 	var profile := atmosphere.mist(conditions, haze_dust, dust_surge)
-	atmosphere.relay_mist(profile, relay_haze.amount * daylight, relay_haze.forest)
+	if relay_haze.air != null: atmosphere.relay_mist(profile, relay_air, relay_haze.forest, relay_haze.air.reach, relay_wall)
 	var wind_speed := wind_velocity.length()
 	mist_drift += wind.direction(elapsed_seconds) * atmosphere.mist_drift_speed(wind_speed) * real_delta
 	mist_torn = atmosphere.mist_torn(wind_speed)
@@ -250,9 +254,11 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var dust_tint := atmosphere.night_mist_color.lerp(dust_color, daylight)
 	horizon = horizon.lerp(dust_tint, dust_mix)
 	zenith = zenith.lerp(horizon, dust_mix * 0.5)
-	# Ash and red rock are darker than the haze; only their hue belongs on the walk.
-	var sand := dust_tint * maxf(1.0, white_mist.get_luminance() / maxf(dust_tint.get_luminance(), 0.001))
-	horizon = horizon.lerp(Color(sand, 1.0), relay_sand * atmosphere.relay_tint * (1.0 - dust_mix))
+	# A station's air has its own color, which weather fog and a real storm replace.
+	var station := atmosphere.night_mist_color.lerp(atmosphere.relay_air_color(conditions, relay_sand, dust_color), daylight)
+	var station_share := relay_air * (1.0 - light_mist) * (1.0 - dust_mix)
+	horizon = horizon.lerp(station, station_share)
+	zenith = zenith.lerp(station, station_share)
 	environment.volumetric_fog_albedo = atmosphere.base_volume_albedo.lerp(atmosphere.white_volume_albedo, profile.white_strength).lerp(dust_color.darkened(0.12), dust_mix)
 	environment.volumetric_fog_density = profile.global_density
 	var local_density: float = profile.local_density * (1.0 - atmosphere.mist_tear * mist_torn)
@@ -298,7 +304,9 @@ func _sample_wind() -> void:
 	if landform_override >= 0 or (camera != null and camera.get_world_3d() == get_viewport().world_3d):
 		biome = biome_at(camera.global_position if camera != null else Vector3.ZERO)
 	_sample_relay_haze(camera if biome != null and landform_override < 0 else null)
+	relay_air = relay_haze.amount * daylight()
 	relay_sand = 0.0
+	relay_wall = 0.0
 	if biome == null:
 		dry_haze = 0.0
 		dust = 0.0
@@ -306,6 +314,7 @@ func _sample_wind() -> void:
 		dust_color = atmosphere.dust_day_color
 		dust_surge = 0.0
 		wind_velocity = wind.velocity(elapsed_seconds)
+		dust_velocity = wind_velocity
 		return
 	wind_velocity = wind.velocity(elapsed_seconds, WorldWind.exposure_for(biome))
 	dust = wind.dust_at(elapsed_seconds, biome)
@@ -313,10 +322,16 @@ func _sample_wind() -> void:
 	dust_color = biome.dust_color()
 	dry_haze = biome.amount(&"dry_haze")
 	dust_surge = wind.surge(elapsed_seconds) if haze_dust > 0.0 else 0.0
-	# The walk to a station on dry ground is dusty in any wind; haze_dust and with
-	# it the sun, the volume and every threshold keep following the weather.
-	relay_sand = relay_haze.amount * smoothstep(WorldWind.DUST_DRY_MIN, WorldWind.DUST_DRY_FULL, WorldWind.dryness_for(biome)) * (1.0 - clampf(weather.sample().y, 0.0, 1.0))
-	dust = maxf(dust, atmosphere.relay_dust * relay_sand * smoothstep(atmosphere.relay_dust_wind.x, atmosphere.relay_dust_wind.y, wind_velocity.length()))
+	dust_velocity = wind_velocity
+	if relay_haze.air == null or not relay_haze.air.sand: return
+	# A dry station blows its own sand in any wind. Rain and weather fog lay it;
+	# haze_dust, and with it the sun and every threshold, keeps following the weather.
+	var conditions := effective_visual_weather()
+	relay_sand = (1.0 - clampf(conditions.y, 0.0, 1.0)) * (1.0 - clampf(conditions.z / WorldWeather.FOG_LIGHT, 0.0, 1.0))
+	relay_wall = RelayHaze.wall(elapsed_seconds / game_seconds_per_real_second(), relay_haze.air.phase, atmosphere) * relay_sand * relay_air
+	dust = maxf(dust, lerpf(atmosphere.relay_dust.x, atmosphere.relay_dust.y, relay_wall) * relay_sand * relay_air)
+	var travel := lerpf(atmosphere.relay_dust_speed.x, atmosphere.relay_dust_speed.y, relay_wall) * relay_sand * relay_air
+	if travel > wind_velocity.length(): dust_velocity = wind.direction(elapsed_seconds) * travel
 
 func _sample_relay_haze(camera: Camera3D) -> void:
 	var generator := get_parent().get_node_or_null("WorldGenerator") if camera != null else null
