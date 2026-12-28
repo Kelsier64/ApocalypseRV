@@ -87,6 +87,15 @@ class_name WorldAtmosphereProfile
 @export var lit_mist_contrast := Vector2(0.0, 2.6)
 ## The same in heavy fog, whose gaps never clear down to the bare ground.
 @export var lit_mist_heavy_contrast := Vector2(0.15, 2.3)
+## The walk to a station has its own density per metre, so a far-reaching forest walk is as thick
+## up close as an open one. Blowing sand and heavy weather fog keep their own, which already veil the near.
+@export_range(0.0, 0.2, 0.001) var lit_mist_station_density := 0.04
+## Gaps never clear completely there, or everything near the player stands in clean air.
+@export var lit_mist_station_contrast := Vector2(0.5, 1.7)
+## Metres from the building over which that mist gathers, and the share left at its walls. The
+## last steps stay thin, or the wall would clear as a whole while the player walks up to it.
+@export_range(1.0, 100.0, 1.0, "suffix:m") var lit_mist_wall_clear := 30.0
+@export_range(0.0, 1.0, 0.05) var lit_mist_wall_share := 0.25
 ## How much brighter the thick of a patch is than its mean, and the gaps darker. Without it
 ## patches vanish against open fog of their own color.
 @export_range(0.0, 1.0, 0.05) var lit_mist_shade := 0.5

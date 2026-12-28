@@ -283,6 +283,10 @@ static func _check_dust_haze(world: Node3D, check: Callable) -> void:
 class Ground extends Node:
 	var field: WorldField
 
+class VolumetricStub extends RefCounted:
+	func volumetric_fog_enabled() -> bool:
+		return true
+
 ## The clock hangs the haze of a station's walk around the camera, by day only.
 static func _check_relay_haze(world: Node3D, check: Callable) -> void:
 	var host := _owner(world, DEFAULT)
@@ -327,6 +331,7 @@ static func _check_relay_haze(world: Node3D, check: Callable) -> void:
 		clock.weather.set_weather(wet, true)
 		clock.apply_time()
 		check.call(is_zero_approx(clock.dust) and clock.relay_wall == 0.0 and clock.relay_sand == 0.0, "Rain and weather fog lay a station's sand")
+	_check_station_mist(clock, check)
 	clock.weather.set_weather(Vector3.ZERO, true)
 	clock.elapsed_seconds = still
 	clock.set_time(1, 0.0)
@@ -340,6 +345,24 @@ static func _check_relay_haze(world: Node3D, check: Callable) -> void:
 	clock.unregister_fog(low)
 	host.free()
 	if previous != null: previous.make_current()
+
+## The body of a mist walk has its own thickness, which sand and heavy weather fog replace.
+static func _check_station_mist(clock: WorldClock, check: Callable) -> void:
+	var settings: Variant = clock.game_settings
+	clock.game_settings = VolumetricStub.new()
+	var body: Array[float] = []
+	var ends: Array[float] = []
+	for sky: Vector3 in [Vector3(0, 0, WorldWeather.FOG_LIGHT), Vector3.ZERO, Vector3(0, 0, WorldWeather.FOG_HEAVY)]:
+		clock.weather.set_weather(sky, true)
+		clock.apply_time()
+		body.append((clock.get_node("WeatherMist") as WeatherMist).material.get_shader_parameter("station_density"))
+		ends.append(clock.environment.fog_depth_end)
+	check.call(is_equal_approx(body[0], DEFAULT.lit_mist_station_density), "A mist walk is as thick up close whatever its reach")
+	check.call(body[1] < body[0] and body[2] < body[0], "Blowing sand and heavy fog keep their own body on a walk")
+	clock.game_settings = settings
+	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT), true)
+	clock.apply_time()
+	check.call(is_equal_approx(clock.environment.fog_depth_end, ends[0]), "The mist on a walk never moves the haze gameplay reads")
 
 static func _check_owners(world: Node3D, check: Callable) -> void:
 	var default_clock := WorldClock.new()

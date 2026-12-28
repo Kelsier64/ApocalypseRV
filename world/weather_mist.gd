@@ -20,7 +20,9 @@ func present(clock: WorldClock, camera: Camera3D, fog: float, weather: float, st
 	var profile := clock.atmosphere
 	var site := clock.relay_haze.site
 	var heavy := smoothstep(WorldWeather.FOG_MEDIUM, WorldWeather.FOG_HEAVY, fog) * weather
-	var densities := Vector2(lerpf(profile.lit_mist_depth, profile.lit_mist_heavy_depth, heavy) / maxf(ends.x, 1.0) * weather, profile.lit_mist_depth / maxf(ends.y, 1.0) * station if site != null else 0.0)
+	# How far a station's mist has its own thickness: not in blowing sand, nor in heavy weather fog, which is thick enough.
+	var own := clock.relay_haze.amount * (1.0 - clock.relay_sand) * (1.0 - heavy)
+	var densities := Vector2(lerpf(profile.lit_mist_depth, profile.lit_mist_heavy_depth, heavy) / maxf(ends.x, 1.0) * weather, lerpf(profile.lit_mist_depth / maxf(ends.y, 1.0), profile.lit_mist_station_density, own) * station if site != null else 0.0)
 	density = maxf(densities.x * lerpf(1.0, profile.lit_mist_heavy_ink, heavy), densities.y * clock.relay_haze.amount)
 	var shown := camera != null and maxf(densities.x, densities.y) > MIN_DENSITY
 	if not shown:
@@ -38,7 +40,10 @@ func present(clock: WorldClock, camera: Camera3D, fog: float, weather: float, st
 	material.set_shader_parameter("weather_density", densities.x)
 	material.set_shader_parameter("station_density", densities.y)
 	material.set_shader_parameter("patch_scale", profile.lit_mist_patches)
-	material.set_shader_parameter("patch_density", profile.lit_mist_contrast.lerp(profile.lit_mist_heavy_contrast, heavy))
+	var patches := profile.lit_mist_contrast.lerp(profile.lit_mist_heavy_contrast, heavy)
+	material.set_shader_parameter("patch_density", patches)
+	material.set_shader_parameter("station_patch", patches.lerp(profile.lit_mist_station_contrast, own))
+	material.set_shader_parameter("wall_clear", Vector2(profile.lit_mist_wall_clear, lerpf(1.0, profile.lit_mist_wall_share, own)))
 	material.set_shader_parameter("patch_shade", profile.lit_mist_shade)
 	material.set_shader_parameter("albedo", Vector3(tint.r, tint.g, tint.b))
 	var sky := clock.environment.fog_light_color.srgb_to_linear() * clock.environment.fog_light_energy * profile.lit_mist_skylight

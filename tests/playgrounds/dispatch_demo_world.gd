@@ -299,6 +299,9 @@ func _add_controls() -> void:
 	controls.toggle("Supervisor orders", hints, func(on: bool) -> void: hints = on)
 	controls.button("Give the current order now", func() -> void: _hint_requested = true)
 	controls.readout("Current order", func() -> String: return Hint.keys()[_hint].capitalize())
+	controls.section("Walk to a station")
+	var look: WorldAtmosphereProfile = $WorldClock.atmosphere
+	controls.slider("Mist up close", 0.0, 0.08, 0.005, look.lit_mist_station_density, func(value: float) -> void: look.lit_mist_station_density = value)
 	controls.section("Route")
 	controls.toggle("Spike strips, wrecks and the Barrel Man on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
 	controls.button("Tune the tablet to the station", _tune)
