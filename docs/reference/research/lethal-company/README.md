@@ -2,6 +2,7 @@
 
 | Study | Question |
 |---|---|
+| [Audio and spatial cues](audio.md) | What can players hear about a monster's distance, intent and route before they see it? |
 | [Building models and entrances](buildings.md) | Which details identify a building from the road and which matter at the door? |
 | [Interior generation and escape routes](interiors.md) | How do room templates, landmarks, loot placement, and return paths interact? |
 | [Rendering and restricted visibility](rendering-visibility.md) | What can players detect, identify, and act on in fog or darkness? |
