@@ -1,13 +1,17 @@
 extends CompositorEffect
 class_name SceneFilter
-## Optional ink look for one viewport. It runs after transparent surfaces and
+## Optional ink look with drifting fog banks for one viewport. It runs after transparent surfaces and
 ## before the canvas grade. GameSettings owns when it is on; it changes no
 ## gameplay state and no fog value.
-enum Style { ORIGINAL, INK_LAYERED, INK_SILHOUETTES }
+enum Style { ORIGINAL, INK_BANKS }
 const SHADER := preload("res://world/scene_filter.glsl")
-const FOG_LAYERS := 3.0
 ## Internal height per pixel of outline width.
 const OUTLINE_HEIGHT := 360.0
+## The banks lie on the ground the camera travels over, not on each bump of it:
+## the camera's usual height above it, and the seconds it takes to follow a slope.
+const EYE_HEIGHT := 1.7
+const GROUND_RESPONSE := 4.0
+const GROUND_JUMP := 20.0
 
 var _device: RenderingDevice
 var _shader: RID
@@ -15,8 +19,9 @@ var _pipeline: RID
 var _sampler: RID
 var _compositor := Compositor.new()
 var _camera: WeakRef
+var _ground := INF
 # Written on the main thread, replaced whole, read by the render thread.
-var _look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0])
+var _look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 
 func _init() -> void:
 	effect_callback_type = CompositorEffect.EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
@@ -47,14 +52,21 @@ func follow(camera: Camera3D, style: Style, strength: float) -> void:
 	if _compositor.compositor_effects.is_empty(): _compositor.compositor_effects = [self]
 	if wanted.compositor != _compositor: wanted.compositor = _compositor
 	var environment := _environment(wanted)
-	var look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0])
+	var look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	if environment != null and environment.fog_enabled:
 		var color := environment.fog_light_color.srgb_to_linear() * environment.fog_light_energy
 		var depth_fog := environment.fog_mode == Environment.FOG_MODE_DEPTH
 		look = PackedFloat32Array([environment.fog_depth_begin, environment.fog_depth_end if depth_fog else 0.0, environment.fog_depth_curve,
-			environment.fog_density, 1.0, color.r, color.g, color.b, 0.0])
+			environment.fog_density, 1.0, color.r, color.g, color.b, 0.0, 0.0, 0.0])
 	look[4] = strength
-	look[8] = FOG_LAYERS if style == Style.INK_LAYERED else 0.0 # 0: silhouettes
+	var clock := WorldClock.find(wanted)
+	if clock != null:
+		look[8] = clock.mist_drift.x
+		look[9] = clock.mist_drift.z
+	var ground := wanted.global_position.y - EYE_HEIGHT
+	if absf(ground - _ground) > GROUND_JUMP or not is_finite(_ground): _ground = ground
+	_ground = lerpf(_ground, ground, 1.0 - exp(-wanted.get_process_delta_time() / GROUND_RESPONSE))
+	look[10] = _ground
 	_look = look
 
 ## Break the reference from the compositor back to this effect.
@@ -81,9 +93,10 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		projection.x.x, projection.y.y, projection.z.x, projection.z.y,
 		projection.z.z, projection.w.z, look[0], look[1],
 		look[5], look[6], look[7], look[3],
-		camera.basis.x.x, camera.basis.y.x, camera.basis.z.x, camera.origin.x,
-		camera.basis.x.z, camera.basis.y.z, camera.basis.z.z, camera.origin.z,
-		look[4], look[8], look[2], maxf(1.0, roundf(size.y / OUTLINE_HEIGHT)),
+		camera.basis.x.x, camera.basis.y.x, camera.basis.z.x, camera.origin.x - look[8],
+		camera.basis.x.y, camera.basis.y.y, camera.basis.z.y, camera.origin.y - look[10],
+		camera.basis.x.z, camera.basis.y.z, camera.basis.z.z, camera.origin.z - look[9],
+		look[4], maxf(1.0, roundf(size.y / OUTLINE_HEIGHT)), look[2], 0.0,
 	]).to_byte_array()
 	# Outlines read neighbouring colors, so write aside and copy the result back.
 	var format := RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
@@ -92,7 +105,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	var color := buffers.get_color_layer(0)
 	var depth := buffers.get_depth_layer(0)
 	_dispatch(color, scratch, depth, push, size)
-	push.encode_float(80, -1.0) # look.x: copy only
+	push.encode_float(96, -1.0) # look.x: copy only
 	_dispatch(scratch, color, depth, push, size)
 
 func _dispatch(source: RID, target: RID, depth: RID, push: PackedByteArray, size: Vector2i) -> void:

@@ -1,9 +1,9 @@
 #[compute]
 #version 450
-// Ink look for a foggy world. The fog on each pixel is known from its depth, so
-// contrast, bands and outlines change the surface and never the fog in front of it.
-// The filter must not reveal anything the plain picture hides. Only the fog layers may
-// step with distance: a step slides over the ground as the RV drives.
+// Ink outlines near the camera and drifting banks of fog further out. The depth fog on
+// each pixel is known, so shadows and outlines change the surface and never the fog in
+// front of it. The filter must not reveal anything the plain picture hides, and nothing
+// in it may step with distance: a step slides over the ground as the camera moves.
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(rgba16f, set = 0, binding = 0) uniform restrict writeonly image2D target_image;
 layout(set = 0, binding = 1) uniform sampler2D depth_texture;
@@ -12,15 +12,24 @@ layout(push_constant, std430) uniform Params {
 	vec4 projection; // P00, P11, P20, P21
 	vec4 range; // P22, P32, fog begin, fog end (end <= 0: exponential fog)
 	vec4 fog; // linear RGB, density
-	vec4 world_x; // camera basis row, origin
-	vec4 world_z;
-	vec4 look; // strength (negative: copy only), fog layers (0: silhouettes), fog curve, outline width in pixels
+	vec4 world_x; // camera basis row, origin less the drift of the banks
+	vec4 world_y; // camera basis row, height above the ground
+	vec4 world_z; // like world_x
+	vec4 look; // strength (negative: copy only), outline width in pixels, fog curve
 } params;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
-const float BANDS = 6.0;
-const float INDOOR_BAND = 0.11; // sRGB brightness per band
 const float SKY = 50000.0;
+// Banks: how thick across a whole view, how much lighter or darker than the fog, how
+// tall, and their size in metres.
+const float BANK_DEPTH = 3.2;
+const float BANK_SHADE = 0.55;
+const float BANK_HEIGHT = 7.0;
+const vec2 BANK_SIZE = vec2(42.0, 15.0);
+const float BANK_START = 6.0; // the ground around the player stays clean
+const vec2 BANK_CLEAR = vec2(110.0, 230.0); // sight in metres over which the banks thin out
+const float BANK_THIN = 0.35;
+const int STEPS = 14;
 
 struct Surface {
 	vec3 bare; // color without its fog
@@ -32,28 +41,36 @@ struct Surface {
 
 float to_srgb(float v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1.0 / 2.4) - 0.055; }
 float to_linear(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-	vec2 i = floor(p), f = fract(p);
+
+float hash(ivec3 cell) {
+	uvec3 v = uvec3(cell) * uvec3(1597334677u, 3812015801u, 2798796415u);
+	uint h = (v.x ^ v.y ^ v.z) * 1597334677u;
+	return float((h ^ (h >> 15)) & 0xffffu) / 65535.0;
+}
+float noise(vec3 p) {
+	ivec3 i = ivec3(floor(p));
+	vec3 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+	vec4 near = vec4(hash(i), hash(i + ivec3(1, 0, 0)), hash(i + ivec3(0, 1, 0)), hash(i + ivec3(1, 1, 0)));
+	vec4 far = vec4(hash(i + ivec3(0, 0, 1)), hash(i + ivec3(1, 0, 1)), hash(i + ivec3(0, 1, 1)), hash(i + ivec3(1, 1, 1)));
+	vec4 plane = mix(near, far, f.z);
+	vec2 line = mix(plane.xz, plane.yw, f.x);
+	return mix(line.x, line.y, f.y);
 }
 
 // The render data's projection already has reverse Z and a flipped Y. Clear depth is the sky.
 vec3 view_at(ivec2 pixel, ivec2 size) {
 	float depth = texelFetch(depth_texture, pixel, 0).r;
-	if (depth <= 0.0) return vec3(0.0, 0.0, -SKY * 2.0);
-	float forward = params.range.y / (depth + params.range.x);
+	float forward = depth <= 0.0 ? SKY * 2.0 : params.range.y / (depth + params.range.x);
 	vec2 ndc = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
 	return vec3((ndc + params.projection.zw) * forward / params.projection.xy, -forward);
 }
 
-float distance_at(ivec2 pixel, ivec2 size) { return length(view_at(pixel, size)); }
+float closeness_at(ivec2 pixel, ivec2 size) { return 1.0 / -view_at(clamp(pixel, ivec2(0), size - 1), size).z; }
 
-Surface surface_at(ivec2 pixel, ivec2 size) {
+Surface surface_of(vec3 scene, float dist) {
 	Surface s;
-	vec3 scene = max(texelFetch(source_texture, pixel, 0).rgb, vec3(0.0));
-	s.dist = distance_at(pixel, size);
+	s.dist = dist;
 	float f = params.range.w > 0.0
 		? pow(smoothstep(params.range.z, params.range.w, s.dist), params.look.z) * params.fog.a
 		: 1.0 - exp(-s.dist * params.fog.a);
@@ -69,97 +86,109 @@ Surface surface_at(ivec2 pixel, ivec2 size) {
 	return s;
 }
 
+// How dark the outline on this pixel is. Edges are drawn on the nearer side of a depth
+// jump, fainter creases where two faces of one body meet. Inverse depth is linear across
+// a flat face, so floors and walls seen at a slant, their dirt and their shadows get none.
+float outline(ivec2 pixel, ivec2 size, vec3 source, float dist, bool enclosed) {
+	int width = int(params.look.y);
+	float here = to_srgb(dot(source, LUMA));
+	float middle = closeness_at(pixel, size);
+	float angle = 2.0 * float(width) / (float(size.y) * abs(params.projection.y));
+	float edge = 0.0;
+	for (int i = 0; i < 2; i++) {
+		ivec2 side = i == 0 ? ivec2(width, 0) : ivec2(0, width);
+		float bend = (closeness_at(pixel + side, size) + closeness_at(pixel - side, size)) / middle - 2.0;
+		float jump = smoothstep(0.08, 0.3, -bend);
+		float crease = 0.4 * smoothstep(0.7, 1.6, abs(bend) / angle) * (1.0 - smoothstep(12.0, 30.0, dist));
+		// The plain picture must already show a step there: fog and darkness hide it.
+		float a = to_srgb(dot(max(texelFetch(source_texture, clamp(pixel + side, ivec2(0), size - 1), 0).rgb, vec3(0.0)), LUMA));
+		float b = to_srgb(dot(max(texelFetch(source_texture, clamp(pixel - side, ivec2(0), size - 1), 0).rgb, vec3(0.0)), LUMA));
+		float step_seen = smoothstep(0.02, enclosed ? 0.05 : 0.10, max(abs(a - here), abs(b - here)));
+		edge = max(edge, max(jump, crease) * step_seen);
+	}
+	return edge;
+}
+
+// Fog banks between the camera and this distance: their cover and their mean thickness.
+// They stand still in the world and drift with the mist. Whatever the depth fog hides
+// and the sky beside it get the same bank, so the banks never draw a hidden shape.
+vec2 banks(vec3 ray, float dist, ivec2 pixel) {
+	float end = params.range.w;
+	float reach = min(dist, end);
+	if (reach <= BANK_START) return vec2(0.0, 0.5);
+	float jitter = fract(52.9829189 * fract(dot(vec2(pixel), vec2(0.06711056, 0.00583715))));
+	vec3 eye = vec3(params.world_x.w, params.world_y.w, params.world_z.w);
+	float body_depth = BANK_DEPTH / end * mix(1.0, BANK_THIN, smoothstep(BANK_CLEAR.x, BANK_CLEAR.y, end));
+	float depth = 0.0, thick = 0.0, weight = 0.0;
+	float from = 0.0;
+	for (int i = 0; i < STEPS; i++) {
+		float to = float(i + 1) / float(STEPS);
+		to = reach * to * to;
+		float at = mix(from, to, jitter);
+		vec3 p = eye + ray * at;
+		float n = noise(p / vec3(BANK_SIZE.x, BANK_SIZE.x * 0.4, BANK_SIZE.x)) * 0.65
+			+ noise(p / vec3(BANK_SIZE.y, BANK_SIZE.y * 0.5, BANK_SIZE.y) + 17.0) * 0.35;
+		float body = smoothstep(0.44, 0.64, n);
+		float low = exp(-max(p.y, 0.0) / BANK_HEIGHT);
+		float density = body * mix(0.15, 1.0, low) * smoothstep(BANK_START, BANK_START * 2.5, at);
+		float seen = (to - from) * exp(-depth);
+		depth += density * (to - from) * body_depth;
+		thick += body * mix(0.5, 1.0, low) * seen;
+		weight += seen;
+		from = to;
+	}
+	return vec2(1.0 - exp(-depth), thick / max(weight, 0.001));
+}
+
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = textureSize(source_texture, 0);
 	if (any(greaterThanEqual(pixel, size))) return;
 	vec4 source = texelFetch(source_texture, pixel, 0);
-	imageStore(target_image, pixel, source);
-	if (params.look.x < 0.0) return;
-	Surface s = surface_at(pixel, size);
-	if (s.dist > SKY) return;
-	// Dust in front of a fully fogged shape is drawn over the open sky too, and the
-	// sky is left alone. Leave the shape alone as well, or it stands out against it.
-	float strength = params.look.x * (1.0 - smoothstep(0.8, 0.98, s.veil));
-	if (strength <= 0.0) return;
-	float f = s.fog;
+	if (params.look.x < 0.0) {
+		imageStore(target_image, pixel, source);
+		return;
+	}
+	vec3 scene = max(source.rgb, vec3(0.0));
+	vec3 view = view_at(pixel, size);
+	float dist = length(view);
 	float haze = dot(params.fog.rgb, LUMA);
-	float night = 1.0 - smoothstep(0.0, 0.05, haze);
+	float day = smoothstep(0.0, 0.05, haze);
 	bool enclosed = params.fog.a <= 0.0;
-	float silhouettes = params.look.y > 0.0 ? 0.0 : 1.0;
-	int width = int(params.look.w);
-	float glow = smoothstep(0.95, 1.4, to_srgb(dot(s.bare, LUMA))); // lamps and beacons keep their light
+	vec3 result = scene;
+	float glow = 0.0; // lamps and beacons keep their light
 
-	// Silhouettes: rub surface detail out of whatever stands in the fog.
-	float flatness = silhouettes * smoothstep(0.12, 0.5, f) * (1.0 - night) * (1.0 - glow);
-	if (flatness > 0.0) {
-		vec3 sum = s.bare;
-		float count = 1.0;
-		for (int i = 0; i < 16; i++) {
-			float angle = float(i) * 2.39996;
-			vec2 offset = vec2(cos(angle), sin(angle)) * sqrt(float(i) + 1.0) * 1.5 * float(width);
-			Surface other = surface_at(clamp(pixel + ivec2(round(offset)), ivec2(0), size - 1), size);
-			if (abs(other.dist - s.dist) > 0.08 * s.dist) continue;
-			sum += min(other.bare, vec3(1.0));
-			count += 1.0;
+	if (dist < SKY) {
+		Surface s = surface_of(scene, dist);
+		float lit = to_srgb(dot(s.bare, LUMA));
+		glow = smoothstep(0.95, 1.4, lit);
+		// Dust in front of a fully fogged shape is drawn over the open sky too, and the
+		// sky gets no ink. Leave the shape alone as well, or it stands out against it.
+		float ink = 1.0 - smoothstep(0.8, 0.98, s.veil);
+		if (ink > 0.0) {
+			// Deeper shadows on a smooth curve: tones cut into bands draw blotches on
+			// sand and concrete. Deep shadow stays readable, and faint light at night
+			// may be lit haze in front of a hidden shape, so both are left alone.
+			float shadow = (1.0 - smoothstep(0.1, 0.42, lit)) * smoothstep(mix(0.16, 0.02, day), mix(0.42, 0.2, day), lit);
+			float deep = lit * (1.0 - (enclosed ? 0.12 : 0.22) * shadow);
+			float gain = lit > 0.0 ? to_linear(deep) / max(to_linear(lit), 0.00001) : 1.0;
+			gain = mix(gain * (1.0 - 0.85 * outline(pixel, size, scene, dist, enclosed)), 1.0, glow);
+			result = mix(scene, params.fog.rgb * s.fog + s.bare * s.clearness * gain, ink);
 		}
-		s.bare = mix(s.bare, sum / count, flatness);
 	}
 
-	float l = to_srgb(dot(s.bare, LUMA));
-	float lit = min(l, 1.0);
-	float t = clamp((lit - 0.32) * 1.7 + 0.27, 0.0, 1.0);
-	float q = t * BANDS;
-	// Bands belong to near surfaces. In fog their edges would wander over hills.
-	float banding = 0.9 * (1.0 - smoothstep(0.1, 0.5, f));
-	float inked = mix(t, (floor(q) + smoothstep(0.35, 0.65, fract(q))) / BANDS, banding);
-	// Only darken, and leave deep shadow readable: the RV body and hands at night.
-	// Night fog is black, so faint light there may be lit haze in front of a
-	// hidden shape. Darkening it would cut that shape out against the sky.
-	vec2 toe = mix(vec2(0.02, 0.22), vec2(0.16, 0.42), night);
-	inked = clamp(inked, lit * mix(1.0, 0.5, smoothstep(toe.x, toe.y, lit)), lit);
-	// Buildings are lit by a few lamps, so most of the picture sits in the dark
-	// tones. Band those finely and leave the drawing to the outlines.
-	if (enclosed) {
-		q = lit / INDOOR_BAND;
-		inked = mix(lit, (floor(q) + smoothstep(0.3, 0.7, fract(q))) * INDOOR_BAND, 0.95);
-		inked = clamp(inked, lit * 0.62, lit);
+	// Black night fog has no banks: they would only cut into the lamp haze.
+	if (params.range.w > 0.0 && !enclosed && day > 0.0) {
+		vec3 ray = view / dist;
+		ray = vec3(dot(params.world_x.xyz, ray), dot(params.world_y.xyz, ray), dot(params.world_z.xyz, ray));
+		vec2 bank = banks(ray, dist, pixel);
+		vec3 excess = max(scene - params.fog.rgb * 1.2, vec3(0.0));
+		glow = max(glow, smoothstep(0.2, 0.8, max(excess.r, max(excess.g, excess.b)) / haze));
+		float shade = 1.0 + BANK_SHADE * (bank.y - 0.35);
+		float cover = bank.x * day * (1.0 - glow);
+		// The shade belongs to the fog in front of the pixel, so near ground keeps its color.
+		float air = smoothstep(0.0, 1.0, min(dist, params.range.w) / params.range.w) * day * (1.0 - glow);
+		result = mix(result, params.fog.rgb, cover) * mix(1.0, shade, air);
 	}
-	float gain = lit > 0.0 ? to_linear(inked) / max(to_linear(lit), 0.00001) : 1.0;
-
-	// Outline where the depth jumps. Seams and panel edges on one surface get a
-	// fainter line, so leaf texture and grain do not sparkle.
-	// The plain picture must already show a step there: fog and darkness hide it.
-	float edge = 0.0;
-	float here = to_srgb(dot(max(source.rgb, vec3(0.0)), LUMA));
-	const ivec2 AROUND[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
-	for (int i = 0; i < 4; i++) {
-		ivec2 other = clamp(pixel + AROUND[i] * width, ivec2(0), size - 1);
-		float gap = (distance_at(other, size) - s.dist) / s.dist;
-		float there = to_srgb(dot(max(texelFetch(source_texture, other, 0).rgb, vec3(0.0)), LUMA));
-		float jump = enclosed ? smoothstep(0.03, 0.12, gap) : smoothstep(0.12, 0.4, gap);
-		edge = max(edge, jump * smoothstep(0.02, enclosed ? 0.05 : 0.10, abs(here - there)));
-		float seam = smoothstep(0.06, 0.16, there - here);
-		if (enclosed) seam = 1.4 * smoothstep(0.14, 0.38, (there - here) / max(there, 0.08));
-		edge = max(edge, 0.55 * (1.0 - flatness) * seam * step(-0.05, gap));
-	}
-	gain = mix(gain * (1.0 - 0.85 * edge), 1.0, glow);
-
-	// Silhouettes also thicken daytime fog a little, smoothly and never less than it is.
-	float fog = f + 0.45 * f * (1.0 - f) * silhouettes * (1.0 - night);
-	if (params.look.y > 0.0) {
-		// Fog layers with torn edges. The noise is fixed to the world, not the screen.
-		vec3 view = view_at(pixel, size);
-		vec2 world = vec2(dot(params.world_x.xyz, view) + params.world_x.w, dot(params.world_z.xyz, view) + params.world_z.w);
-		float n = noise(world * 0.12) * 0.65 + noise(world * 0.45 + 7.0) * 0.35;
-		float level = f * params.look.y + (n - 0.5) * 0.7 * smoothstep(0.0, 0.15, f) * (1.0 - smoothstep(0.85, 1.0, f));
-		float stepped = (floor(level) + smoothstep(0.42, 0.58, fract(level))) / params.look.y;
-		// Layers only thicken the fog, and never close it before it really ends.
-		// Black night fog has no layers: they would only cut into the lamp haze.
-		fog = mix(max(f, min(stepped, 0.5 + 0.5 * f)), f, night);
-	}
-	float keep = mix((1.0 - fog) / max(1.0 - f, 0.04), 1.0, glow);
-	if (fog <= f) keep = 1.0;
-	vec3 result = params.fog.rgb * fog + s.bare * s.clearness * keep * gain;
-	imageStore(target_image, pixel, vec4(mix(source.rgb, result, strength), source.a));
+	imageStore(target_image, pixel, vec4(mix(source.rgb, result, params.look.x), source.a));
 }
