@@ -8,12 +8,13 @@ const LOW := 40
 const CRITICAL := 20
 const COLUMNS := TICKS + 11 ## Name, brackets, ticks and number.
 const LINE := 17.0
-const LINK_SAMPLE := 0.5 ## Seconds between readings of the coverage, as on the cab speaker.
+const LINK_SAMPLE := 0.5 ## Seconds between readings of the day and the coverage, as on the cab speaker.
 var panel: Control
 var feed := Feed.new()
 var values := [100, 100, ceili(PlayerSurvival.MAX_HUNGER), ceili(PlayerSurvival.MAX_SAN)]
 var ticks := [TICKS, TICKS, TICKS, TICKS]
 var linked := true
+var day := 0 ## Zero without a world clock, which leaves the day out.
 var _link_in := 0.0
 
 func _ready() -> void:
@@ -45,9 +46,15 @@ func _process(delta: float) -> void:
 	if player == null: return
 	var network := DispatchNetwork.find(player)
 	var now := network == null or network.linked_at(StrikeControl.position_of(player), linked)
-	if now == linked: return
+	var clock := WorldClock.find(player)
+	var today := clock.day_number() if clock != null else 0
+	if now == linked and today == day: return
 	linked = now
+	day = today
 	panel.queue_redraw()
+
+func day_text() -> String:
+	return "day %d" % day if day > 0 else ""
 
 func link_text() -> String:
 	return "LINK OK" if linked else "NO CARRIER"
@@ -58,7 +65,7 @@ func _ink(row: int) -> Color:
 
 func _draw_panel() -> void:
 	panel.draw_rect(Rect2(Vector2.ZERO, panel.size), RVTerminalTheme.GROUND)
-	_text(0, 0, "unit%d" % DispatchNetwork.unit, RVTerminalTheme.NET)
+	_text(0, 0, day_text(), RVTerminalTheme.NET_DIM)
 	var link := link_text()
 	var column := COLUMNS - link.length()
 	if not linked:

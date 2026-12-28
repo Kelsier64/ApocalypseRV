@@ -25,7 +25,7 @@ func _process(_delta: float) -> void:
 		screen.show_reading("", "", PackedInt32Array(), PackedFloat32Array())
 		return
 
-	var clock := _owning_clock(holder)
+	var clock := WorldClock.find(holder)
 	var day := ""
 	var time := ""
 	if clock != null:
@@ -49,15 +49,5 @@ func _holder() -> CharacterBody3D:
 	while node != null:
 		if node is CharacterBody3D and "held_item_node" in node:
 			return node if node.held_item_node == self and not node.is_player_dead else null
-		node = node.get_parent()
-	return null
-
-func _owning_clock(holder: Node3D) -> WorldClock:
-	# Interior viewports sit under their outdoor world's instance manager.
-	# Walk through them to keep displaying that run's clock indoors.
-	var node: Node = holder
-	while node != null:
-		var clock := node.get_node_or_null("WorldClock") as WorldClock
-		if clock != null: return clock
 		node = node.get_parent()
 	return null

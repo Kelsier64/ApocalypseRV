@@ -1,5 +1,5 @@
 extends Control
-## Transient notices. The game clock stamps events, real seconds pace the text.
+## Transient notices, paced in real seconds. They carry no time: the HUD never tells the hour.
 const MAX_LINES := 4
 const FADE := 1.4
 const RATE := 60.0
@@ -12,16 +12,8 @@ func _ready() -> void:
 	size = Vector2(570, 88)
 	set_process(false)
 
-func _stamp() -> String:
-	var world := get_tree().current_scene
-	var clock := world.get_node_or_null("WorldClock") as WorldClock if world else null
-	if not clock: return ""
-	var minutes := floori(clock.hour_of_day() * 60)
-	return "D%d %02d:%02d" % [clock.day_number(), floori(minutes / 60.0), minutes % 60]
-
 func push(source: String, text: String, severity := "normal", lifetime := 9.0) -> void:
-	var entry := {"source": source, "text": text, "severity": severity, "life": lifetime,
-		"age": 0.0, "count": 1, "stamp": _stamp() if is_inside_tree() else ""}
+	var entry := {"source": source, "text": text, "severity": severity, "life": lifetime, "age": 0.0, "count": 1}
 	for line in lines:
 		if line.source == source and line.text == text and line.severity == severity:
 			entry.count = line.count + 1
@@ -51,7 +43,7 @@ func _draw() -> void:
 		var n := floori(line.age * RATE)
 		var suffix := " ×%d" % line.count if line.count > 1 else ""
 		var shown := text.left(n) + ("█" if n < text.length() + 30 and line.count == 1 else suffix)
-		var prefix: String = ("%s  " % line.stamp if line.stamp else "") + line.source + "  "
+		var prefix: String = line.source + "  "
 		var x := RVTerminalTheme.FONT.get_string_size(prefix, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		var width := RVTerminalTheme.FONT.get_string_size(text + suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		draw_rect(Rect2(0, y - 16, x + width + 22, 21), Color(0, 0, 0, .5 * alpha))

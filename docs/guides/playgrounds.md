@@ -499,7 +499,7 @@ For leaks, choose the **Flooded rooms** scenario, whose default seed has every k
 
 ## Day and night
 
-The production world starts on day 1 at **08:00**, with **30 real minutes per game day**. The date and time appear at the top right. Sun position, shadows, sky, ambient light, and fog color change together. Time continues indoors and stops while SceneTree is paused or a checkpoint load is being prepared. F6/F9 save and restore time, and v6 requires all time fields. Offline time does not count.
+The production world starts on day 1 at **08:00**, with **30 real minutes per game day**. The HUD shows the day at the top left, not the time. Sun position, shadows, sky, ambient light, and fog color change together. Time continues indoors and stops while SceneTree is paused or a checkpoint load is being prepared. F6/F9 save and restore time, and v6 requires all time fields. Offline time does not count.
 
 For a quick look at four times of day, run `uv run scripts/agent/launch-godot.py --  --log-file .godot/day-night.log res://tests/playgrounds/day_night_playground.tscn`. F1 cycles morning, noon, dusk, and night. F12 speeds time up to 1 minute per day. Home stops or resumes time, F2 switches viewpoint, 5 checks the sun disk from above, and F11 hides test text. These time shortcuts are playground-only.
 

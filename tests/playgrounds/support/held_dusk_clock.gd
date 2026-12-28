@@ -18,11 +18,3 @@ func day_number() -> int:
 
 func hour_of_day() -> float:
 	return minf(elapsed_seconds / 3600.0, LAST_HOUR) if held else super()
-
-
-## The corner clock agrees with the sky.
-func _notify_minute() -> void:
-	super()
-	if not held: return
-	var minute := floori(hour_of_day() * 60.0)
-	if is_instance_valid(label): label.text = "DAY 1   %02d:%02d" % [minute / 60, minute % 60]

@@ -93,7 +93,7 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Rear ramp | Press E at the rear control box. The RV must be stopped with its parking brake set and the ground must be suitable. The ramp surface has no collision during animation. Press E at any time to reverse it |
 | Save or load | F6/F9 in the main world. To save, be outdoors and out of the seat with interactions ended and terrain generation complete |
 | Settings | Esc opens or closes display, input, and volume settings. Preferences save separately. The HUD stays sharp |
-| Hide or show the HUD and inventory | F12 toggles the crosshair, interaction hints, health and stamina, clock, driving instruments, and scene prompts together. Settings and interaction menus remain available |
+| Hide or show the HUD and inventory | F12 toggles the crosshair, interaction hints, body readings and day, driving instruments, and scene prompts together. Settings and interaction menus remain available |
 | Close the tablet | Press Esc in the TUI or shell. The shell also accepts `exit` |
 
 Type `cheat` at the title prompt to prepare the next dispatch. On the RV tablet, press Ctrl+C or Ctrl+D to reach the shell and change the live settings. Neither terminal lists `cheat` in help. The RV completes arguments with Tab once you type `cheat `.

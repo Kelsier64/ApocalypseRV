@@ -42,7 +42,6 @@ var mist_torn := 0.0
 var environment: Environment
 var sun: DirectionalLight3D
 var sky_material: ShaderMaterial
-var label: Label
 var _last_minute := -1
 var _stream_visibility := WorldStreamVisibility.new()
 @onready var game_settings = get_node("/root/GameSettings")
@@ -84,14 +83,6 @@ func _ready() -> void:
 	if sun != null:
 		sun.shadow_enabled = true
 		sun.directional_shadow_max_distance = 140.0
-	var layer := CanvasLayer.new()
-	layer.layer = 46
-	add_child(layer)
-	HUDVisibility.attach(layer)
-	label = RVTerminalTheme.bitmap_label("", RVTerminalTheme.INK)
-	var ground := RVTerminalTheme.ground()
-	ground.add_child(label)
-	RVTerminalTheme.right_edge(layer, func(_logical_size: Vector2) -> float: return RVTerminalTheme.CORNER.y).add_child(ground)
 	var generator := get_parent().get_node_or_null("WorldGenerator")
 	var world_seed: int = generator.world_seed if generator != null else 42
 	weather.initialize(world_seed)
@@ -154,6 +145,16 @@ func advance_game_seconds(seconds: float, visual_delta: float) -> void:
 	apply_time(visual_delta)
 	_notify_minute()
 
+## The clock of the world `from` belongs to. Interior viewports sit under their outdoor
+## world's instance manager, so walking up through them finds that run's clock indoors.
+static func find(from: Node) -> WorldClock:
+	var node := from
+	while node != null:
+		var clock := node.get_node_or_null("WorldClock") as WorldClock
+		if clock != null: return clock
+		node = node.get_parent()
+	return null
+
 func day_number() -> int:
 	return floori(elapsed_seconds / DAY_SECONDS) + 1
 
@@ -171,9 +172,7 @@ func _notify_minute() -> void:
 	var minute := floori(elapsed_seconds / 60.0)
 	if minute == _last_minute: return
 	_last_minute = minute
-	var hour := (minute % 1440) / 60
-	if is_instance_valid(label): label.text = "day %d  %02d:%02d" % [day_number(), hour, minute % 60]
-	minute_changed.emit(day_number(), hour, minute % 60)
+	minute_changed.emit(day_number(), (minute % 1440) / 60, minute % 60)
 
 func capture() -> Dictionary:
 	return {"elapsed_seconds": elapsed_seconds, "day_length_minutes": day_length_minutes}

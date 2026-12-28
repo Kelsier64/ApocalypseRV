@@ -131,6 +131,9 @@ func check_field_terminal() -> void:
 		await steps()
 		check(held.screen.values == PackedInt32Array([72, 48, 31, -5]), "The screen reflects four live values, including negative SAN")
 		check(held.screen.day == "DAY 3" and held.screen.time == "23:45", "The terminal displays the owning world's day and time")
+		var hud = actor.health_bar
+		hud._process(hud.LINK_SAMPLE)
+		check(hud.day_text() == "day %d" % clock.day_number(), "The HUD shows the owning world's day")
 		var interior := SubViewport.new()
 		interior.own_world_3d = true
 		world.add_child(interior)
@@ -141,6 +144,8 @@ func check_field_terminal() -> void:
 		actor.current_stamina = 21.0
 		await steps()
 		check(held.screen.day == "DAY 4" and held.screen.time == "00:05", "Indoor time keeps updating across midnight")
+		hud._process(hud.LINK_SAMPLE)
+		check(hud.day_text() == "day %d" % clock.day_number(), "The HUD's day turns over indoors")
 		check(held.screen.values[1] == 21, "Equipped values keep updating inside the interior viewport")
 		actor.reparent(world)
 		interior.queue_free()

@@ -306,7 +306,6 @@ func run() -> void:
 	clock.set_process(false)
 	var weather := clock.get_node_or_null("WeatherRain")
 	if weather != null: weather.process_mode = Node.PROCESS_MODE_DISABLED
-	if is_instance_valid(clock.label): clock.label.get_parent().hide()
 	var stable_state := environment_state(stable_environment)
 	clock.set_time(1, 12)
 	holder.environment = stable_environment
