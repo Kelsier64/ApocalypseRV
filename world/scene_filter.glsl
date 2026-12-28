@@ -27,6 +27,7 @@ struct Surface {
 	float dist;
 	float fog;
 	float clearness;
+	float veil; // the depth fog alone, whatever stands in front of it
 };
 
 float to_srgb(float v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1.0 / 2.4) - 0.055; }
@@ -57,6 +58,7 @@ Surface surface_at(ivec2 pixel, ivec2 size) {
 		? pow(smoothstep(params.range.z, params.range.w, s.dist), params.look.z) * params.fog.a
 		: 1.0 - exp(-s.dist * params.fog.a);
 	f = clamp(f, 0.0, 1.0);
+	s.veil = f;
 	// Glass, wire mesh and rain write no depth. A pixel darker than its fog
 	// has to be nearer than the depth behind it, so it carries less fog.
 	vec3 share = scene / max(params.fog.rgb, vec3(0.0001));
@@ -76,6 +78,10 @@ void main() {
 	if (params.look.x < 0.0) return;
 	Surface s = surface_at(pixel, size);
 	if (s.dist > SKY) return;
+	// Dust in front of a fully fogged shape is drawn over the open sky too, and the
+	// sky is left alone. Leave the shape alone as well, or it stands out against it.
+	float strength = params.look.x * (1.0 - smoothstep(0.8, 0.98, s.veil));
+	if (strength <= 0.0) return;
 	float f = s.fog;
 	float haze = dot(params.fog.rgb, LUMA);
 	float night = 1.0 - smoothstep(0.0, 0.05, haze);
@@ -155,5 +161,5 @@ void main() {
 	float keep = mix((1.0 - fog) / max(1.0 - f, 0.04), 1.0, glow);
 	if (fog <= f) keep = 1.0;
 	vec3 result = params.fog.rgb * fog + s.bare * s.clearness * keep * gain;
-	imageStore(target_image, pixel, vec4(mix(source.rgb, result, params.look.x), source.a));
+	imageStore(target_image, pixel, vec4(mix(source.rgb, result, strength), source.a));
 }
