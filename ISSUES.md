@@ -17,6 +17,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** Standing and wading gaits were rebuilt with longer strides. [crouch_bent.res](assets/animations/player/README.md) has no build script in the repository, so its 34 cm stance travel was left alone.
 - **Unknown.** Whether the bent pose has enough leg reach for a stride at half that cadence.
 
+## Some Playgrounds Fill Only a Corner of the Screen
+
+- **Symptom.** The game starts in fullscreen, but the playground then sets `get_window().size` to a fixed size. The picture stays in the top left corner, about a third of a 4K screen's width.
+- **Reproduction.** Seen in `megashelter_world_playground` at 16f08e82 on a 3840×2160 screen, and fixed there by setting the size only with `--capture`. These set it at start the same way and were not run: `corpse`, `megashelter`, `minor_poi`, `pistol`, `player_animation`, `player_climb_animation`, `player_death`, `player_model`, `production_gas_station` and `world_detail` playgrounds, plus the `player_import_v020` and `player_ragdoll_v020` ones.
+- **Tried.** Nothing on the others yet. The same condition should do where the size only serves captures.
+- **Unknown.** Whether any of their overlays rely on the fixed size.
+
 ## Intermittent Vulkan startup crash during Movie Maker capture
 
 - **Symptom.** One Godot 4.7.2 process exited with signal 11 before printing its Vulkan device or loading the scene. The stack included nvoglv64.dll and vulkan-1.dll.

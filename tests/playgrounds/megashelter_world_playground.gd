@@ -62,7 +62,8 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	if site.is_empty() or site.definition_id != "modular_megashelter": return
 	get_window().title = "ApocalypseRV - Scheduled Megashelter"
-	get_window().size = Vector2i(1280, 800)
+	# Fixed size for comparable pictures only: in fullscreen it fills just a corner.
+	if "--capture" in OS.get_cmdline_user_args(): get_window().size = Vector2i(1280, 800)
 	player = $Player
 	vehicle = $NewRv/Chassis
 	clock = $WorldClock
