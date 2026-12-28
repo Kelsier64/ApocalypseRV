@@ -381,6 +381,12 @@ func nearest(p: Vector2) -> Dictionary:
 	return {"trace": trace, "wear": wear * trace, "station": station, "other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
 		"kind": found.kind, "id": found.id, "direction": tangent, "edges": edges, "rut": rut}
 
+## The road a `nearest()` result near this point refers to.
+func road_named(p: Vector2, id: String) -> OpenRoad:
+	for run: Array in _segments(Vector2i((p / BUCKET).floor())):
+		if run[0].id == id: return run[0]
+	return null
+
 func roads_in(bounds: Rect2) -> Array[OpenRoad]:
 	var result: Array[OpenRoad] = []
 	for key in _keys(bounds):

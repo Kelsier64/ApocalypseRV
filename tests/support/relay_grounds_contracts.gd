@@ -5,6 +5,8 @@ const Sites := preload("res://tests/support/open_sites.gd")
 
 static func run(check: Callable) -> void:
 	_walks(check)
+	_earth(check)
+	_banks(check)
 	_remains(check)
 	var field := WorldField.new(42)
 	var dispatch := RelayDirectory.dispatch(field, WorldField.DISPATCH)
@@ -57,7 +59,9 @@ static func _walks(check: Callable) -> void:
 			for i in steps:
 				var point := start.lerp(target, float(i) / steps)
 				var ground := field.surface(point.x, point.y)
-				check.call(not is_finite(ground.water_height) and absf(ground.height - previous) < 0.4, "Dry, walkable slope all the way to the door")
+				# One step is a metre at most. Drifts lie at the door, not on the walk.
+				var step := RelayEarth.LANE_SLOPE * 1.5 if target == court else 0.4
+				check.call(not is_finite(ground.water_height) and absf(ground.height - previous) < step, "Dry slope to the door that a person walks and the RV climbs")
 				previous = ground.height
 				if target != court or grounds.soil_weight(point) < 0.99: continue
 				check.call(ground.get("overgrown", false) and ground.gravel < 0.01 and OpenRoad.contact(ground.road, ground.height) == OpenRoad.Contact.NONE, "Natural earth in the gap")
@@ -87,6 +91,69 @@ static func _walks(check: Callable) -> void:
 						check.call(grounds.turnaround(p) >= 0.0 and site.walk_distance(p) >= radius + ForestStands.PLAYER_EXTENTS.x, "Foot passage and turning area clear of solid scatter")
 					elif grounds.soil_weight(p) > 0.0: plants += 1
 	check.call(crossed and soft and trees > 0 and plants > 0, "Walks cross seams and contain yielding soil, trees and undergrowth")
+
+## The seed's hills come back around a station, and rises on a long walk hide the
+## door, while everything that has to stay level does.
+static func _earth(check: Callable) -> void:
+	var hills := 0
+	var hidden := 0
+	var long := 0
+	for value in 24:
+		var field := WorldField.new(value)
+		var region := field.regions.plan(field.regions.relay_key(Vector2i.ZERO))
+		var site := field.locations.relay(region)
+		var grounds := field.grounds(site)
+		var fresh := field.scanner_field()
+		var low := INF
+		var high := -INF
+		for i in 48:
+			var p := region.station + Vector2.from_angle(TAU * i / 48.0) * RegionPlanner.RELAY_RADIUS
+			var ground := field.surface(p.x, p.y)
+			low = minf(low, ground.height)
+			high = maxf(high, ground.height)
+			check.call(ground.height == fresh.height_at(p.x, p.y), "Restored ground repeats from the seed")
+			check.call(not is_finite(ground.water_height), "No river enters a station's yard")
+		hills += int(high - low > 4.0)
+		var lot: Rect2 = grounds.plan.footprint[0]
+		for corner: Vector2 in [lot.position, lot.end, Vector2(lot.position.x, lot.end.y), Vector2(lot.end.x, lot.position.y)]:
+			var p := grounds.world(corner)
+			check.call(field.height_at(p.x, p.y) >= region.grade - 0.01, "Walls never stand over a hole")
+		for road in field.locations.network(region.key).local:
+			if not road.id.begins_with(site.id): continue
+			for i in range(2, road.points.size() - 2):
+				var ground := field.surface(road.points[i].x, road.points[i].y)
+				check.call(absf(ground.height - road.levels[i]) < 0.3, "The station's own road stays on its grade")
+		if site.walk < RelayEarth.SPACING.y + RelayGrounds.COURT * 3.0: continue
+		long += 1
+		var length := site.connection.distance_to(site.door_court)
+		var eye := field.height_at(site.connection.x, site.connection.y) + 1.7
+		var blocked := false
+		for i in range(1, int(length)):
+			var p := site.connection.lerp(site.door_court, i / length)
+			blocked = blocked or field.height_at(p.x, p.y) > lerpf(eye, region.grade + 1.0, i / length)
+		hidden += int(blocked)
+	check.call(hills > 18, "Most stations stand in hilly country again")
+	check.call(long > 8 and hidden > long * 0.75, "A rise hides the foot of the door from the end of most long roads (%d of %d)" % [hidden, long])
+
+## Earth banks shut in stretches of ordinary road, with ways out between them.
+static func _banks(check: Callable) -> void:
+	var shut := 0
+	var open := 0
+	for value in [4, 10]:
+		var field := WorldField.new(value)
+		for road in field.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)):
+			if road.use == OpenRoad.Use.TRAIL: continue
+			for i in range(8, road.points.size() - 8, 5):
+				if not road.clear_of_crossings(road.along[i], 20.0): continue
+				var side: Vector2 = road.points[i - 1].direction_to(road.points[i + 1]).orthogonal()
+				for sign: float in [-1.0, 1.0]:
+					var edge: Vector2 = road.points[i] + side * sign * (OpenRoad.WIDTH[road.kind] * 0.5 + 2.0)
+					check.call(field._verge_bank(edge, field.surface(edge.x, edge.y), field.tiles.at(Vector3(edge.x, 0, edge.y), field.profile)) == 0.0, "Banks keep off the road and its shoulder")
+					var top: Vector2 = road.points[i] + side * sign * WorldField.BANK_CREST
+					var bank: float = field._verge_bank(top, field.surface(top.x, top.y), field.tiles.at(Vector3(top.x, 0, top.y), field.profile))
+					shut += int(bank > WorldField.BANK_HEIGHT * 0.6)
+					open += int(bank < WorldField.BANK_HEIGHT * 0.2)
+	check.call(shut > 40 and open > 40, "Roads run between banks and open ground (%d, %d)" % [shut, open])
 
 ## Remains of the perimeter leave a way through on foot, stop a person where they
 ## stand and yield to the RV.

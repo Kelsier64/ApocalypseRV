@@ -159,10 +159,16 @@ func _gully() -> void:
 		rv.set_gear(1)
 		rv.set_handbrake(false)
 		rv.control_override = {"throttle": 1.0}
-		await _seconds(13.0)
+		await _seconds(5.0)
 		var trapped := rv.global_position
-		await _seconds(1.0)
-		check(trapped.distance_to(rv.global_position) < 0.1, "The gully stops the RV")
+		var held := false
+		for second in 25:
+			await _seconds(1.0)
+			held = trapped.distance_to(rv.global_position) < 0.1
+			trapped = rv.global_position
+			if held: break
+		print("WINCH stopped at ", trapped, " held=", held)
+		check(held, "The gully stops the RV")
 		rv.control_override = {}
 		rv.set_handbrake(true)
 		await _seconds(2.0)

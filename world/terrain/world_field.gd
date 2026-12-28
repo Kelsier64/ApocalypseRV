@@ -5,6 +5,9 @@ class_name WorldField
 const RIVER_LEVEL := -5.0
 const FORD_DEPTH := 0.38
 const DISPATCH := preload("res://core/dispatch/dispatch_profile.tres")
+const BANK_FOOT := 8.5
+const BANK_CREST := 15.0
+const BANK_HEIGHT := 3.8
 const NO_ROAD := {"distance": 1.0e8, "width": 0.0}
 var world_seed: int
 var profile: WorldProfile
@@ -36,9 +39,12 @@ var faults := FastNoiseLite.new()
 var swells := FastNoiseLite.new()
 var erosion := FastNoiseLite.new()
 var wear := FastNoiseLite.new()
+var banks := FastNoiseLite.new()
 var soil := FastNoiseLite.new()
 var groves := FastNoiseLite.new()
 var _details: Dictionary[Vector2i, Dictionary] = {}
+var _earth: Dictionary[Vector2i, RelayEarth] = {}
+var _blockades: Dictionary[String, Dictionary] = {}
 var _tutorial_relay := ""
 var _tutorial_known := false
 
@@ -74,6 +80,10 @@ func _init(value: int = 42, settings: WorldProfile = null) -> void:
 	wear.seed = regions.rng(Vector2i.ZERO, "ruts").randi()
 	wear.frequency = 0.098
 	wear.fractal_octaves = 2
+	banks.seed = regions.rng(Vector2i.ZERO, "verge_banks").randi()
+	banks.frequency = 0.011
+	banks.fractal_octaves = 1
+	banks.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	soil.seed = regions.rng(Vector2i.ZERO, "country_5").randi()
 	soil.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	soil.frequency = 0.0045
@@ -174,7 +184,10 @@ func softness(p: Vector2, height: float, road: Dictionary, contact: OpenRoad.Con
 	var natural := smoothstep(8.0, 21.0, clearance)
 	if natural < 1.0:
 		var relay := grounds_near(p)
-		if relay != null: natural = maxf(natural, relay.soil_weight(p))
+		if relay != null:
+			# Rises on the way in drain; the mud stays at their feet and in the hollows.
+			var dry := smoothstep(0.1, 1.0, height - relay.site.building.origin.y)
+			natural = maxf(natural, relay.soil_weight(p) * (1.0 - 0.75 * dry))
 	amount *= natural
 	# Packed tracks drain better. Keep junctions, crossings and their
 	# approaches firm using the same margin as the ruts.
@@ -273,10 +286,12 @@ func terrain(p: Vector2) -> Dictionary:
 	var distance := absf(value) * 500.0
 	var bank := 0.0
 	var water := -INF
+	var flow := 0.0
 	if distance < 154.0:
 		# A second, slower field changes valley reaches between dry cuts,
 		# shallow fords and broad channels without breaking the waterline.
 		var volume := smoothstep(-0.42, 0.52, discharge.get_noise_2d(p.x, p.y))
+		flow = volume
 		var width := lerpf(7.0, 31.0, volume)
 		var bed := RIVER_LEVEL + lerpf(1.4, -2.6, volume)
 		var bank_height := RIVER_LEVEL + 1.7
@@ -287,13 +302,14 @@ func terrain(p: Vector2) -> Dictionary:
 		var rim := smoothstep(width + 7.0, width + 29.0, distance) * (1.0 - smoothstep(width + 34.0, width + 82.0, distance))
 		height += rim * 5.0 * smoothstep(-0.46, 0.32, swell) * volume
 		bank = (1.0 - smoothstep(0.0, 3.5, absf(height - RIVER_LEVEL))) * volume
-	if clearance < 155.0:
-		height = lerpf(region.grade, height, smoothstep(7.0, 155.0, clearance))
+	var natural := height
+	if clearance < RelayEarth.REACH:
+		height = lerpf(region.grade, height, smoothstep(7.0, RelayEarth.REACH, clearance))
 	if height < RIVER_LEVEL: water = RIVER_LEVEL
 	var reserved := clearance < 5.0 or is_finite(water)
 	return {"height": height, "reserved": reserved, "occupied": reserved, "gravel": 0.0,
 		"road": NO_ROAD, "water_height": water, "river_bank": bank, "track": 1.0,
-		"mix": mix, "valley": distance, "clearance": clearance}
+		"mix": mix, "valley": distance, "clearance": clearance, "natural": natural, "flow": flow}
 
 ## Shape the final ground only. Route search, channel levels and site
 ## selection still see the original valley, even after cache eviction.
@@ -310,6 +326,54 @@ func _relief(p: Vector2, sample: Dictionary) -> float:
 	var reach := mix.amount([0.83, 1.12, 0.65, 1.06, 1.16, 0.95])
 	return amount * reach * ((lip * 0.57 - bed * 1.9) * lerpf(0.09, 1.0, gap) + cut * 1.2)
 
+## Earth thrown up beside a road: banks in stretches of some tens of metres with
+## gaps to drive out through. They hide the country until the road opens it.
+func _verge_bank(p: Vector2, sample: Dictionary, key: Vector2i) -> float:
+	var road: Dictionary = sample.road
+	if road.distance <= BANK_FOOT or road.distance >= SitePlanner.RANGE or is_finite(sample.water_height): return 0.0
+	var amount := smoothstep(-0.36, 0.08, banks.get_noise_2dv(p)) * smoothstep(120.0, 220.0, p.length())
+	amount *= smoothstep(12.0, SitePlanner.RANGE, road.other_distance) * smoothstep(34.0, 54.0, road.station) * road.trace
+	# Reaches with water stay open: the driver has to read the banks and the crossing.
+	amount *= smoothstep(RIVER_LEVEL + 0.6, RIVER_LEVEL + 1.3, sample.height) * maxf(1.0 - smoothstep(0.15, 0.3, sample.flow), smoothstep(24.0, 60.0, sample.valley))
+	if amount <= 0.0: return 0.0
+	if profile.road_blockades(): amount *= _way_around(p, road)
+	for site in locations.touching(key): amount *= smoothstep(SitePlan.FLAT, SitePlan.FADE * 1.5, site.distance_to(p))
+	return amount * BANK_HEIGHT * smoothstep(BANK_FOOT, BANK_CREST, road.distance) * (1.0 - smoothstep(BANK_CREST + 1.0, SitePlanner.RANGE, road.distance))
+
+## Banks stay away from a road that wrecks close, so the RV can go around them.
+func _way_around(p: Vector2, road: Dictionary) -> float:
+	var path := locations.road_named(p, road.id)
+	var result := 1.0
+	var middle := floori(road.station / RoadBlockades.SPAN)
+	for span in range(middle - 1, middle + 2):
+		var id := "%s:%d" % [road.id, span]
+		if not _blockades.has(id):
+			if _blockades.size() >= 256: _blockades.erase(_blockades.keys()[0])
+			_blockades[id] = RoadBlockades.slot(self, path, span)
+		var place: Dictionary = _blockades[id]
+		if place.is_empty() or not place.closed: continue
+		result = minf(result, smoothstep(RoadBlockades.CLOSED_REACH + 4.0, RoadBlockades.CLOSED_REACH + 24.0, absf(road.station - place.s)))
+	return result
+
+func _earth_at(p: Vector2) -> RelayEarth:
+	var region := regions.plan(regions.at(p))
+	if not region.relay: return null
+	if not _earth.has(region.key):
+		if _earth.size() >= 16: _earth.erase(_earth.keys()[0])
+		_earth[region.key] = RelayEarth.new(self, region)
+	return _earth[region.key]
+
+## Metres to the nearest pond or field. Each lies inside its own tile.
+func _feature_distance(p: Vector2, key: Vector2i) -> float:
+	var best := INF
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			var plan := details(key + Vector2i(x, y))
+			if plan.is_empty(): continue
+			var rect: Rect2 = plan.rect
+			best = minf(best, p.distance_to(p.clamp(rect.position, rect.end)))
+	return best
+
 func rut_height(p: Vector2, road: Dictionary) -> float:
 	if road.get("wear", 0.0) <= 0.0: return 0.0
 	var d := absf(float(road.rut))
@@ -325,6 +389,9 @@ func surface(x: float, z: float) -> Dictionary:
 	var road := road_query(x, z)
 	sample.road = road
 	var p := Vector2(x, z)
+	if sample.clearance < RelayEarth.REACH and not is_finite(sample.water_height):
+		var earth := _earth_at(p)
+		if earth != null: sample.height += earth.offset(p, sample, road.distance, _feature_distance(p, key))
 	sample.biome = biomes.at(p, sample.mix)
 	# Open ground uses vertex alpha for the surviving trail. Return the
 	# original earth, relief and plant clearance together at the broken end.
@@ -358,11 +425,13 @@ func surface(x: float, z: float) -> Dictionary:
 		sample.river_bank *= 1.0 - blend
 		sample.water_height = RIVER_LEVEL if sample.height < RIVER_LEVEL else -INF
 		sample.reserved = sample.reserved or road.distance < flat * support
+	sample.height += _verge_bank(p, sample, key)
 	for site in locations.touching(key):
 		if site.access == PoiDefinition.Access.FIXED and sample.clearance >= 15.0: continue
 		var grade := site.grade_at(Vector2(x, z), self, sample.height)
 		if grade.y <= 0: continue
-		sample.height = lerpf(sample.height, grade.x, grade.y)
+		# RelayEarth levels a station's ground where the building, court and drive need it.
+		if site.definition.exterior != PoiDefinition.Exterior.RELAY: sample.height = lerpf(sample.height, grade.x, grade.y)
 		if road.get("wear", 0.0) > 0: road.wear *= 1.0 - grade.y
 		sample.occupied = sample.occupied or grade.z > 0
 		sample.reserved = sample.reserved or sample.occupied

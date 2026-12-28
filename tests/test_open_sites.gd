@@ -121,11 +121,14 @@ func _distribution() -> void:
 					if other.center.distance_squared_to(site.center) < (2 * SitePlanner.REACH) ** 2:
 						check(not site.overlaps(other, SitePlan.FADE), "Independent foundations")
 				placed.append(site)
-				for point: Vector2 in [p, site.parking, site.connection, site.center,
-						site.center + site.right * site.footprint.size.x * 0.5 - site.front * site.footprint.size.y * 0.5]:
+				var relay := site.definition.exterior == PoiDefinition.Exterior.RELAY
+				# RelayEarth gives a station's lot back to the hills outside its walls, court and drive.
+				var level: Array[Vector2] = [p, site.parking, site.connection]
+				if not relay: level.append_array([site.center,
+					site.center + site.right * site.footprint.size.x * 0.5 - site.front * site.footprint.size.y * 0.5])
+				for point in level:
 					var ground := world.surface(point.x, point.y)
 					# Sand may bury a relay's lot, but only dusts its parking and approach.
-					var relay := site.definition.exterior == PoiDefinition.Exterior.RELAY
 					var buried := 0.0 if not relay else 0.25 if point in [site.parking, site.connection] else 4.5
 					check(ground.reserved and not is_finite(ground.water_height) and ground.valley >= 72
 						and ground.height > root3.y - 0.001 and ground.height < root3.y + 0.001 + buried, "Flat dry foundation, approach and yard")

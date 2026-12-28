@@ -98,7 +98,11 @@ func fits(point: Vector2, margin: float, wall_margin: float) -> bool:
 ## the gap. Small plants and breakable shrubs can grow across that line.
 func blocks_walk(tree: Dictionary) -> bool:
 	if remains.blocks_breach(local(Vector2(tree.point.x, tree.point.z)), tree.radius): return true
-	return site.walk > 0.0 and ForestStands.trunk_overlaps(tree, _passage, _passage_extents)
+	if site.walk <= 0.0: return false
+	# The way in rises and falls: hold the sweep at the height of the tree's own ground.
+	var sweep := _passage
+	sweep.origin.y = tree.point.y + ForestStands.PLAYER_CENTRE.y
+	return ForestStands.trunk_overlaps(tree, sweep, _passage_extents)
 
 ## Young growth against the walls and under an overhang, full-sized forest further out.
 func vigor(point: Vector2) -> float:
