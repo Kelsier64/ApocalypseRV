@@ -31,6 +31,10 @@ var amount := 0.0
 var forest := 0.0
 ## Air of the nearest station; null away from all of them.
 var air: Air
+## Nearest station in reach, also before its air begins; null when there is none.
+var site: SitePlan
+## Metres outside that station's ground.
+var away := INF
 var _field: WorldField
 var _from := Vector2.INF
 var _sites: Array[SitePlan] = []
@@ -40,6 +44,8 @@ func clear() -> void:
 	amount = 0.0
 	forest = 0.0
 	air = null
+	site = null
+	away = INF
 
 func sample(field: WorldField, point: Vector2, profile: WorldAtmosphereProfile) -> void:
 	clear()
@@ -52,14 +58,18 @@ func sample(field: WorldField, point: Vector2, profile: WorldAtmosphereProfile) 
 		_from = point
 		_sites.clear()
 		for station in field.locations.relays(point, reach + SitePlanner.MAX_WALK + LOOKUP):
-			var site: SitePlan = station.plan
-			if site.walk > 0.0 and outside(site, point) < reach + LOOKUP: _sites.append(site)
-	for site in _sites:
-		var near := 1.0 - smoothstep(profile.relay_margin, lead(site, profile), outside(site, point))
+			var plan: SitePlan = station.plan
+			if plan.walk > 0.0 and outside(plan, point) < reach + LOOKUP: _sites.append(plan)
+	for plan in _sites:
+		var distance := outside(plan, point)
+		if distance < away:
+			away = distance
+			site = plan
+		var near := 1.0 - smoothstep(profile.relay_margin, lead(plan, profile), distance)
 		if near <= amount: continue
 		amount = near
-		if not _airs.has(site.id): _airs[site.id] = air_of(field, site, profile)
-		air = _airs[site.id]
+		if not _airs.has(plan.id): _airs[plan.id] = air_of(field, plan, profile)
+		air = _airs[plan.id]
 		forest = smoothstep(profile.relay_forest_trees.x, profile.relay_forest_trees.y, air.trees)
 
 static func air_of(field: WorldField, site: SitePlan, profile: WorldAtmosphereProfile) -> Air:

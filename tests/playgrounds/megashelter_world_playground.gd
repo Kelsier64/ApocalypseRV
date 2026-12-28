@@ -139,6 +139,8 @@ func _build_walk_controls() -> void:
 	controls.toggle("Haze on the walk", true, func(on: bool) -> void: 
 		look.relay_margin = margin if on else -2.0
 		look.relay_lead = lead if on else Vector2(-1.0, -1.0))
+	var lit := look.lit_mist_depth
+	controls.toggle("Lit mist", true, func(on: bool) -> void: look.lit_mist_depth = lit if on else 0.0)
 	controls.slider("Open ground (m)", 36.0, 230.0, 1.0, look.relay_open.y, func(value: float) -> void: look.relay_open.y = value)
 	controls.slider("Forest (m)", 36.0, 230.0, 1.0, look.relay_forest.y, func(value: float) -> void: look.relay_forest.y = value)
 	controls.slider("Starts earlier or later (x)", 0.5, 2.0, 0.1, 1.0, func(value: float) -> void: look.relay_lead = lead * value)

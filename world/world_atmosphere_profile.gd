@@ -68,6 +68,31 @@ class_name WorldAtmosphereProfile
 @export_range(0.0, 40.0, 0.5, "suffix:m/s") var mist_tear_full := 15.0
 @export_range(0.0, 1.0, 0.01) var mist_tear := 0.85
 
+@export_group("Lit Mist")
+## Weather fog and station air with volumetric fog on (WeatherMist): the near and middle
+## distance is patchy mist that light falls into, and the distance fog closes in behind it.
+## Mean optical depth from the camera to where the distance fog hides everything; 0 turns it off.
+@export_range(0.0, 5.0, 0.05) var lit_mist_depth := 1.3
+## The same in heavy weather fog, whose bright edge would otherwise ring the dark ground nearby.
+@export_range(0.0, 5.0, 0.05) var lit_mist_heavy_depth := 2.2
+## Volumetric range as a share of that distance; a wide view gets less (lit_mist_length).
+@export_range(0.01, 1.0, 0.01) var lit_mist_end_ratio := 0.55
+## Curve of the distance fog behind the mist; higher leaves more of the middle to it.
+@export_range(0.01, 4.0, 0.01) var lit_mist_distance_curve := 1.6
+## Metres across a tile of large, middle and small patches, and gap and patch density against the mean.
+@export var lit_mist_patches := Vector3(170.0, 58.0, 21.0)
+@export var lit_mist_contrast := Vector2(0.2, 2.1)
+## Share of the distance fog's own color inside the mist; the sun and the lamps add the rest.
+@export_range(0.0, 1.0, 0.01) var lit_mist_skylight := 0.75
+@export_range(0.0, 8.0, 0.05) var lit_mist_sunlight := 1.4
+## Above 0 the mist glows towards the light.
+@export_range(-0.9, 0.9, 0.05) var lit_mist_anisotropy := 0.35
+## Metres over which the bank around a station thins out.
+@export_range(1.0, 200.0, 1.0, "suffix:m") var lit_mist_bank_edge := 45.0
+## Metres outside a station's ground over which the volumetric range opens to show its bank.
+## Keep y within relay_lead, the distance at which a station is looked up.
+@export var lit_mist_bank_sight := Vector2(100.0, 140.0)
+
 @export_group("Dust")
 ## Haze at full dust (a gale over bare, dry ground): a faint brown backdrop.
 ## The sheets block the view up close; the haze only shortens the horizon and
@@ -316,6 +341,7 @@ func mist(conditions: Vector3, dust := 0.0, surge := 0.0) -> Dictionary:
 	return {
 		"depth_begin": minf(weather_begin_at, lerpf(weather_begin_at, dust_begin, dust_pull)),
 		"depth_end": minf(weather_end_at, lerpf(landscape_end, dust_end * (1.0 - dust_surge_reach * clampf(surge, 0.0, 1.0)), dust_pull)),
+		"weather_end": weather_end_at,
 		"depth_curve": distance_curve,
 		"white_strength": white_strength,
 		# Dust scattering lets headlights and lamps draw beams in a dust storm.
@@ -327,10 +353,14 @@ func mist(conditions: Vector3, dust := 0.0, surge := 0.0) -> Dictionary:
 ## Pulls a mist() sample in around a relay station; the nearer haze always wins.
 ## `scale` is the station's own reach and `wall` a passing sand wall.
 func relay_mist(sample: Dictionary, amount: float, forest: float, scale := 1.0, wall := 0.0) -> void:
-	var reach := (relay_open.lerp(relay_forest, clampf(forest, 0.0, 1.0)) * scale).lerp(relay_wall_reach, clampf(wall, 0.0, 1.0))
+	var reach := relay_reach(forest, scale).lerp(relay_wall_reach, clampf(wall, 0.0, 1.0))
 	var near := clampf(amount, 0.0, 1.0)
 	sample.depth_begin = minf(sample.depth_begin, lerpf(sample.depth_begin, reach.x, near))
 	sample.depth_end = minf(sample.depth_end, lerpf(landscape_end, reach.y, near))
+
+## Start and end of the haze at a station's own reach, before any sand wall.
+func relay_reach(forest: float, scale := 1.0) -> Vector2:
+	return relay_open.lerp(relay_forest, clampf(forest, 0.0, 1.0)) * scale
 
 ## Daylight color of the air around a relay station. The place sets the hue; the
 ## sky only makes it a little brighter or darker, so the air never seems to glow.
@@ -357,6 +387,16 @@ func mist_drift_speed(wind_speed: float) -> float:
 ## How torn the ground mist is, 0 (still air) to 1, for a local wind speed.
 func mist_torn(wind_speed: float) -> float:
 	return smoothstep(mist_tear_start, maxf(mist_tear_full, mist_tear_start + 0.01), wind_speed)
+
+## The lit mist reaches farther than the plain scattering. The range is measured along the
+## view axis and the haze from the eye: `corner` is how much farther the view's corners look,
+## and past the haze end the mist would draw hidden shapes there.
+func lit_mist_length(depth_end: float, corner := 1.0) -> float:
+	return maxf(0.1, minf(volume_max_length, depth_end * minf(lit_mist_end_ratio, 0.98 / maxf(corner, 1.0))))
+
+static func view_corner(fov: float, aspect: float) -> float:
+	var up := tan(deg_to_rad(fov) * 0.5)
+	return Vector3(1.0, up, up * aspect).length()
 
 func volume_length(depth_end: float, dust := 0.0) -> float:
 	var ratio := lerpf(volume_end_ratio, maxf(volume_end_ratio, dust_volume_end_ratio), clampf(dust, 0.0, 1.0))

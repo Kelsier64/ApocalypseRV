@@ -33,6 +33,7 @@ static func run(world: Node3D, check: Callable) -> void:
 		_check_mist_plans(WorldField.new(seed_value, CONTRACTS.profile()), check)
 	_check_mist_clock(world, check)
 	await _check_streaming_mist_clock(world, check)
+	_check_lit_mist(world, check)
 	_check_forest_culling(world, check)
 	_check_forest_detail(world, check)
 	ATMOSPHERE_CONTRACTS.run(world, check)
@@ -137,8 +138,10 @@ static func _check_mist_clock(world: Node3D, check: Callable) -> void:
 				if conditions == Vector3(1, 0, 0): begin = 64.0
 				if conditions == Vector3(0.5, 1, 0.25): begin = 26.0
 				var end: float = endpoints[conditions.z][1]
-				var curve := 1.0
-				check.call(is_equal_approx(clock.environment.volumetric_fog_length, endpoints[conditions.z][2]), "scattering integrates before opaque distance haze at weather %s / volumetric %s" % [conditions, volumetric])
+				# Lit mist takes over the near and middle distance as weather fog sets in.
+				var lit := clampf(conditions.z / WorldWeather.FOG_LIGHT, 0.0, 1.0) if volumetric else 0.0
+				var curve := lerpf(1.0, ATMOSPHERE.lit_mist_distance_curve, lit)
+				check.call(is_equal_approx(clock.environment.volumetric_fog_length, lerpf(endpoints[conditions.z][2], ATMOSPHERE.lit_mist_length(end), lit)), "scattering integrates before opaque distance haze at weather %s / volumetric %s" % [conditions, volumetric])
 				check.call(is_equal_approx(clock.environment.fog_depth_begin, begin) and is_equal_approx(clock.environment.fog_depth_end, end), "v%d depth mist keeps expected endpoints at weather %s / volumetric %s" % [version, conditions, volumetric])
 				check.call(is_equal_approx(clock.environment.fog_depth_curve, curve), "v%d distance haze retains its expected curve at every quality/weather setting" % version)
 				check.call(is_equal_approx(clock.environment.volumetric_fog_density, expected_global), "v%d global volumetric fog follows its weather contract" % version)
@@ -388,6 +391,54 @@ static func _check_streaming_mist_clock(world: Node3D, check: Callable) -> void:
 		tree.paused = previous_paused
 		camera.clear_current()
 		host.free()
+	if is_instance_valid(previous): previous.make_current()
+
+## Lit mist changes the picture inside the haze, never where the haze ends.
+static func _check_lit_mist(world: Node3D, check: Callable) -> void:
+	var previous := world.get_viewport().get_camera_3d()
+	var host := Node3D.new()
+	host.process_mode = Node.PROCESS_MODE_DISABLED
+	world.add_child(host)
+	var holder := WorldEnvironment.new()
+	holder.name = "WorldEnvironment"
+	holder.environment = Environment.new()
+	host.add_child(holder)
+	var sun := DirectionalLight3D.new()
+	sun.name = "DirectionalLight3D"
+	host.add_child(sun)
+	var camera := Camera3D.new()
+	host.add_child(camera)
+	camera.make_current()
+	var clock := WorldClock.new()
+	clock.running = false
+	clock.weather_running = false
+	host.add_child(clock)
+	var quality := FogSettingsStub.new()
+	clock.game_settings = quality
+	var mist := clock.get_node("WeatherMist") as WeatherMist
+	for fov: float in [60.0, 75.0, 100.0]:
+		for aspect: float in [16.0 / 9.0, 21.0 / 9.0]:
+			var corner := WorldAtmosphereProfile.view_corner(fov, aspect)
+			check.call(ATMOSPHERE.lit_mist_length(38.0, corner) * corner < 38.0, "Lit mist ends inside the opaque haze at the corners of a %d degree view" % roundi(fov))
+	for level: float in [WorldWeather.FOG_LIGHT, WorldWeather.FOG_MEDIUM, WorldWeather.FOG_HEAVY]:
+		clock.weather.set_weather(Vector3(0, 0, level), true)
+		quality.enabled = false
+		clock.set_time(1, 12.0)
+		var plain := Vector2(clock.environment.fog_depth_begin, clock.environment.fog_depth_end)
+		check.call(clock.lit_mist_density() == 0.0 and not clock.environment.volumetric_fog_enabled, "Distance fog alone draws no lit mist at fog %.1f" % level)
+		quality.enabled = true
+		clock.apply_time()
+		check.call(clock.lit_mist_density() > 0.0 and mist.volume.visible and clock.environment.volumetric_fog_enabled, "Weather fog %.1f has a body that light falls into" % level)
+		check.call(plain.is_equal_approx(Vector2(clock.environment.fog_depth_begin, clock.environment.fog_depth_end)), "Lit mist leaves the haze where gameplay reads it at fog %.1f" % level)
+		var day: Vector3 = mist.material.get_shader_parameter("glow")
+		clock.set_time(1, 0.0)
+		var night: Vector3 = mist.material.get_shader_parameter("glow")
+		check.call(day.length() > 0.0 and night.length() < day.length() * 0.01, "Lit mist does not glow by itself at night at fog %.1f" % level)
+	clock.weather.set_weather(Vector3(1, 0, 0), true)
+	clock.apply_time()
+	check.call(clock.lit_mist_density() == 0.0 and not mist.volume.visible, "Clear air away from a station holds no lit mist")
+	camera.clear_current()
+	host.free()
 	if is_instance_valid(previous): previous.make_current()
 
 static func _check_forest_detail(world: Node3D, check: Callable) -> void:

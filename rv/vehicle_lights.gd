@@ -1,6 +1,8 @@
 extends Node3D
 ## Beam strength over the lens glow, so brighter headlights do not flare the lamp faces.
 const HEADLIGHT_BEAM := 3.0
+## Share of the headlights that lights mist and dust, so the driver sees the beams.
+const HEADLIGHT_SCATTER := 1.8
 var rv: Node3D
 var lamps: Dictionary = {}
 func _ready() -> void:
@@ -28,6 +30,7 @@ func _make_lamp(key: String, at: Vector3, tint: Color, beam: bool, rear: bool) -
 	light.spot_angle = 40.0 if beam else 65.0
 	light.light_color = tint
 	light.shadow_enabled = beam
+	if beam: light.light_volumetric_fog_energy = HEADLIGHT_SCATTER
 	add_child(light)
 	lamps[key] = {"material": material, "light": light}
 func _process(_delta: float) -> void:

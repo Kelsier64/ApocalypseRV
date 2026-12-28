@@ -1,0 +1,68 @@
+extends Node3D
+class_name WeatherMist
+## The part of the fog that light falls into: patches fixed to the air, sun and lamp beams,
+## and a bank standing around a relay station. Forward+ with volumetric fog only. WorldClock
+## owns the environment and calls present() from apply_time; the distance fog keeps ending
+## the view, so no gameplay rule reads this.
+const HEIGHT := 90.0
+## Below this nothing is drawn: Godot drops fog this thin.
+const MIN_DENSITY := 0.001
+
+## Mean extinction per metre at the camera, for the scene filter; 0 while nothing is drawn.
+var density := 0.0
+var volume: FogVolume
+var material: ShaderMaterial
+
+## `fog` is the weather's fog level. `weather` and `station` are how much of each air there is, 0 to 1, and `ends` where each
+## hides everything. True while there is something to draw.
+func present(clock: WorldClock, camera: Camera3D, fog: float, weather: float, station: float, ends: Vector2, tint: Color) -> bool:
+	var profile := clock.atmosphere
+	var site := clock.relay_haze.site
+	var densities := Vector2(lerpf(profile.lit_mist_depth, profile.lit_mist_heavy_depth, smoothstep(WorldWeather.FOG_MEDIUM, WorldWeather.FOG_HEAVY, fog)) / maxf(ends.x, 1.0) * weather, profile.lit_mist_depth / maxf(ends.y, 1.0) * station if site != null else 0.0)
+	density = maxf(densities.x, densities.y * clock.relay_haze.amount)
+	var shown := camera != null and maxf(densities.x, densities.y) > MIN_DENSITY
+	if not shown:
+		density = 0.0
+		if volume != null: volume.visible = false
+		return false
+	if volume == null: _build()
+	var radius := clock.environment.volumetric_fog_length * 1.8
+	volume.visible = true
+	volume.size = Vector3(radius * 2.0, HEIGHT, radius * 2.0)
+	volume.global_position = camera.global_position
+	material.set_shader_parameter("camera_center", camera.global_position)
+	material.set_shader_parameter("radius", radius)
+	material.set_shader_parameter("drift", clock.mist_drift)
+	material.set_shader_parameter("weather_density", densities.x)
+	material.set_shader_parameter("station_density", densities.y)
+	material.set_shader_parameter("patch_scale", profile.lit_mist_patches)
+	material.set_shader_parameter("patch_density", profile.lit_mist_contrast)
+	material.set_shader_parameter("albedo", Vector3(tint.r, tint.g, tint.b))
+	var sky := clock.environment.fog_light_color.srgb_to_linear() * clock.environment.fog_light_energy * profile.lit_mist_skylight
+	material.set_shader_parameter("glow", Vector3(sky.r, sky.g, sky.b))
+	if site != null:
+		var half := site.footprint.size * 0.5
+		material.set_shader_parameter("walk", Vector4(site.door_court.x, site.door_court.y, site.connection.x, site.connection.y))
+		material.set_shader_parameter("lot", Vector4(site.center.x, site.center.y, half.x, half.y))
+		material.set_shader_parameter("lot_right", site.right)
+		material.set_shader_parameter("bank_edge", Vector2(profile.relay_margin, profile.relay_margin + profile.lit_mist_bank_edge))
+	return true
+
+func _build() -> void:
+	var noise := NoiseTexture3D.new()
+	noise.seamless = true
+	noise.width = 64
+	noise.height = 64
+	noise.depth = 64
+	noise.noise = FastNoiseLite.new()
+	noise.noise.seed = 7177
+	noise.noise.frequency = 0.045
+	noise.noise.fractal_octaves = 3
+	material = ShaderMaterial.new()
+	material.shader = load("res://world/weather_mist.gdshader")
+	material.set_shader_parameter("noise3d", noise)
+	volume = FogVolume.new()
+	volume.name = "LitMist"
+	volume.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+	volume.material = material
+	add_child(volume)

@@ -235,6 +235,8 @@ func _build_controls(scenario: String) -> void:
 	controls.readout("RV crosswind", func() -> String: return "%.1f kN, lean %.1f deg, wheel shake %.2f" % [rv.wind_load.force.length() / 1000.0, rad_to_deg(asin(clampf(rv.global_basis.x.y, -1.0, 1.0))), rv.wind_load.shake])
 	controls.readout("Dust", func() -> String: return "%.2f with gusts, haze %.2f, haze ends at %d m, surge %.2f, gust wall %.2f" % [clock.dust, clock.haze_dust, roundi(clock.environment.fog_depth_end), clock.dust_surge, (clock.get_node("WeatherDust") as WeatherDust).wall])
 	controls.readout("Ground mist", func() -> String: return "torn %.2f, drifts %.1f m/s" % [clock.mist_torn, clock.atmosphere.mist_drift_speed(clock.wind_velocity.length())])
+	var lit := clock.atmosphere.lit_mist_depth
+	controls.toggle("Lit mist in weather fog", true, func(on: bool) -> void: clock.atmosphere.lit_mist_depth = lit if on else 0.0)
 	controls.section("Ground mist tuning")
 	controls.note("Low white mist banks off the road, only with Forward+ and fog quality on, and only under cloud without fog (Overcast, Rain, Heavy rain). They drift downwind and the wind tears them into wisps. The distance haze never moves with the wind.")
 	for row: Array in MIST_TUNING:

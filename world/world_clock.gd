@@ -17,6 +17,7 @@ var thunder: WeatherThunder
 var moon := WorldMoon.new()
 var _moon_sky: MoonSky
 var _rain: WeatherRain
+var _lit_mist: WeatherMist
 ## Presentation samples at the active camera, refreshed by apply_time; never saved.
 ## Visuals and sound read these instead of sampling the wind themselves.
 ## `dust` follows the gusts (particles); `haze_dust` uses the mean wind, so the
@@ -99,6 +100,9 @@ func _ready() -> void:
 	_rain.name = "WeatherRain"
 	_rain.clock = self
 	add_child(_rain)
+	_lit_mist = WeatherMist.new()
+	_lit_mist.name = "WeatherMist"
+	add_child(_lit_mist)
 	thunder = WeatherThunder.new()
 	thunder.initialize(world_seed)
 	add_child(thunder)
@@ -238,11 +242,13 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var dust_mix: float = lerpf(profile.dust_mix, 1.0, dry_haze * mist)
 	# Quality controls scattering only; all qualities retain the same haze.
 	var has_scattering: bool = profile.global_density > 0.0 or profile.local_density > 0.0
-	environment.volumetric_fog_enabled = volumetric and (has_scattering or keep_volumetric_fog_active)
+	var weather_end: float = profile.weather_end
+	# The nearest haze sets how much of the view the lit mist fills.
+	var lit_volume := volumetric and atmosphere.lit_mist_depth > 0.0
+	var lit_mist := maxf(light_mist, relay_air) if lit_volume else 0.0
 	environment.fog_depth_end = minf(profile.depth_end, _completed_scenery_mist_limit(real_delta))
 	environment.fog_depth_begin = minf(profile.depth_begin, environment.fog_depth_end * atmosphere.fog_begin_limit_ratio)
-	environment.fog_depth_curve = profile.depth_curve
-	environment.volumetric_fog_length = atmosphere.volume_length(environment.fog_depth_end, haze_dust)
+	environment.fog_depth_curve = lerpf(profile.depth_curve, atmosphere.lit_mist_distance_curve, lit_mist)
 	# Weather haze and sky remain native lighting, independent of gray fill.
 	horizon = horizon.lerp(atmosphere.night_mist_color.lerp(atmosphere.fog_horizon_color, daylight), mist)
 	zenith = zenith.lerp(horizon, mist * atmosphere.fog_zenith_blend)
@@ -270,12 +276,23 @@ func apply_time(real_delta: float = 0.0) -> void:
 	horizon = horizon.lerp(WeatherThunder.FLASH_COLOR, thunder.flash * WeatherThunder.SKY_SHARE)
 	zenith = zenith.lerp(WeatherThunder.FLASH_COLOR, thunder.flash * WeatherThunder.SKY_SHARE)
 	environment.fog_light_color = horizon
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var station_end := atmosphere.relay_reach(relay_haze.forest, relay_haze.air.reach if relay_haze.air != null else 1.0).y
+	var bank := daylight if lit_volume and relay_haze.site != null else 0.0
+	var corner := WorldAtmosphereProfile.view_corner(camera.fov, get_viewport().get_visible_rect().size.aspect()) if camera != null else 1.0
+	# Eased, so the plain scattering does not jump when a station comes into reach.
+	var lit_range := maxf(light_mist if lit_volume else 0.0, bank * (1.0 - smoothstep(atmosphere.lit_mist_bank_sight.x, atmosphere.lit_mist_bank_sight.y, relay_haze.away)))
+	environment.volumetric_fog_length = lerpf(atmosphere.volume_length(environment.fog_depth_end, haze_dust), atmosphere.lit_mist_length(environment.fog_depth_end, corner), lit_range)
+	var tint := atmosphere.white_volume_albedo.lerp(dust_color, relay_sand * relay_air * atmosphere.relay_tint)
+	var lit := _lit_mist.present(self, camera, conditions.z, light_mist if lit_volume else 0.0, bank, Vector2(weather_end, station_end), tint)
+	environment.volumetric_fog_enabled = volumetric and (has_scattering or lit or keep_volumetric_fog_active)
+	environment.volumetric_fog_anisotropy = lerpf(atmosphere.volume_anisotropy, atmosphere.lit_mist_anisotropy, lit_mist)
 	environment.ambient_light_color = Color("7a8da5").lerp(Color("9ba9b0"), daylight)
 	environment.ambient_light_energy = (lerpf(atmosphere.overcast_ambient_energy, atmosphere.clear_ambient_energy, clear) - rain * atmosphere.rain_ambient_dimming) * daylight + thunder.flash * WeatherThunder.AMBIENT_ENERGY
 	thunder.present(environment, conditions.z, daylight)
 	sun.light_color = Color("e4ad7d").lerp(Color("dedbcc"), smoothstep(0.0, 0.48, direction.y))
 	sun.light_energy = lerpf(atmosphere.overcast_sun_energy, atmosphere.clear_sun_energy, clear) * smoothstep(0.0, 0.32, direction.y) * (1.0 - rain * atmosphere.rain_sun_dimming) * (1.0 - mist * atmosphere.fog_sun_dimming) * (1.0 - haze_dust * atmosphere.dust_sun_dimming)
-	sun.light_volumetric_fog_energy = atmosphere.mist_sun_scattering * lerpf(1.0, atmosphere.fog_sun_min_scattering, mist)
+	sun.light_volumetric_fog_energy = lerpf(atmosphere.mist_sun_scattering * lerpf(1.0, atmosphere.fog_sun_min_scattering, mist), atmosphere.lit_mist_sunlight, lit_mist)
 	# The light emits along -Z; the visible disk sits in the opposite direction.
 	sun.global_basis = Basis.looking_at(-direction, Vector3.UP)
 	moon.update(atmosphere, elapsed_seconds, direction, conditions, wind, haze_dust, real_delta)
@@ -339,6 +356,10 @@ func _sample_relay_haze(camera: Camera3D) -> void:
 		relay_haze.clear()
 		return
 	relay_haze.sample(generator.field, Vector2(camera.global_position.x, camera.global_position.z), atmosphere)
+
+## Extinction per metre of the lit mist where the camera is.
+func lit_mist_density() -> float:
+	return _lit_mist.density if _lit_mist != null else 0.0
 
 ## A flat playground has no terrain unless a native biome is selected.
 func biome_at(world_position: Vector3) -> BiomeMap.BiomeBlend:

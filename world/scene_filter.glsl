@@ -16,6 +16,7 @@ layout(push_constant, std430) uniform Params {
 	vec4 world_y; // camera basis row, height above the ground
 	vec4 world_z; // like world_x
 	vec4 look; // strength (negative: copy only), outline width in pixels, fog curve, fog layers (0: banks)
+	vec4 mist; // mean extinction per metre of the lit mist, its range in metres
 } params;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -171,10 +172,12 @@ void main() {
 	if (dist < SKY) {
 		Surface s = surface_of(scene, dist);
 		float lit = to_srgb(dot(s.bare, LUMA));
-		glow = smoothstep(0.95, 1.4, lit);
-		// Dust in front of a fully fogged shape is drawn over the open sky too, and the
-		// sky gets no ink. Leave the shape alone as well, or it stands out against it.
+		// Dust or lit mist in front of a fully fogged shape is drawn over the open sky too,
+		// and the sky gets no ink. Leave the shape alone as well, or it stands out against it.
 		float ink = 1.0 - smoothstep(0.8, 0.98, s.veil);
+		glow = smoothstep(0.95, 1.4, lit) * ink;
+		// The lit mist is already in the picture and pales a shape without the depth fog knowing.
+		ink *= exp(-params.mist.x * min(s.dist, params.mist.y));
 		if (ink > 0.0) {
 			// Deeper shadows on a smooth curve: tones cut into bands draw blotches on
 			// sand and concrete. Deep shadow stays readable, and faint light at night
