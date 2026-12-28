@@ -45,6 +45,7 @@ var _dirty := false
 var _save_delay := -1.0
 var _viewports: Dictionary = {}
 var _outdoor_active := true
+var _ground_ink := 0.0
 var _preview: Dictionary = {}
 var _shadow_trim_preview: Variant = null
 var _preset := 0
@@ -199,6 +200,10 @@ func supports_volumetric_fog() -> bool:
 func supports_scene_filter() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
+## How strongly the scene filter draws outdoors; 0 while it is off.
+func scene_filter_strength() -> float:
+	return float(values.filter_strength) if int(values.scene_filter) != SceneFilter.Style.ORIGINAL and supports_scene_filter() else 0.0
+
 func supports_vsync_toggle() -> bool:
 	return RenderingServer.get_current_rendering_method() != "gl_compatibility" and DisplayServer.get_name() != "headless"
 
@@ -319,6 +324,11 @@ func _apply_viewport(id: int) -> void:
 ## Cameras change while driving, watching a cutscene or entering a building, so
 ## each viewport's filter looks up its current camera every frame.
 func _apply_scene_filters() -> void:
+	# The terrain draws the filter's pen marks itself, because only it knows the soil.
+	var ground_ink := scene_filter_strength()
+	if ground_ink != _ground_ink:
+		_ground_ink = ground_ink
+		RenderingServer.global_shader_parameter_set(&"ground_ink", ground_ink)
 	for id: int in _viewports.keys():
 		var entry: Dictionary = _viewports[id]
 		var viewport := entry.viewport.get_ref() as Viewport

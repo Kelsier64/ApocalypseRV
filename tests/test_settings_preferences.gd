@@ -30,6 +30,13 @@ func check_scene_filter(settings: Node) -> void:
 	check(second.compositor == null, "Releasing the filter clears the camera")
 	first.free()
 	second.free()
+	var style: int = settings.get_setting(&"scene_filter")
+	var strength: float = settings.get_setting(&"filter_strength")
+	settings.set_setting(&"scene_filter", SceneFilter.Style.ORIGINAL)
+	check(settings.scene_filter_strength() == 0.0, "The original picture draws no pen marks on the ground")
+	settings.set_setting(&"scene_filter", SceneFilter.Style.INK_BANKS)
+	check(settings.scene_filter_strength() == (strength if settings.supports_scene_filter() else 0.0), "Pen marks follow the filter strength")
+	settings.set_setting(&"scene_filter", style)
 
 func run() -> void:
 	var settings := root.get_node("GameSettings")

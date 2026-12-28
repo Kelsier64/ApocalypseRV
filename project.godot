@@ -197,6 +197,10 @@ renderer/rendering_method.mobile="gl_compatibility"
 
 [shader_globals]
 
+ground_ink={
+"type": "float",
+"value": 0.0
+}
 world_to_cabin={
 "type": "mat4",
 "value": Projection(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 1)

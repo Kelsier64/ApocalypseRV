@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back;
+#include "ground_ink.gdshaderinc"
 uniform sampler2D ground_texture : repeat_enable, filter_linear_mipmap;
 uniform bool open_roads = false;
 uniform bool sand_drift = false;
@@ -62,6 +63,9 @@ void fragment() {
 	float rut = 1.0 - smoothstep(0.3, 0.7, abs(track_distance - 1.25));
 	ground = mix(ground, vec3(0.2, 0.172, 0.135) * mix(0.8, 1.12, grain), mud * 0.88);
 	ground *= 1.0 - rut * mud * 0.32;
+	float paved = 0.0;
+	float worn = mud;
+	float loose = minerals.g;
 	if (open_roads) {
 		float near_edge = min(road.x, min(road.y, road.z));
 		float broken = (grain - 0.22) * 1.4 + (stain - 0.23) * 1.5;
@@ -81,7 +85,9 @@ void fragment() {
 		vec3 clay = mix(vec3(0.185, 0.119, 0.073), vec3(0.071, 0.052, 0.039), soft);
 		ground = mix(ground, clay * grit * (1.0 - wheel * dirt * 0.21), soft * 0.88);
 		vec3 gravel = vec3(0.265, 0.251, 0.213) * grit;
-		ground = mix(ground, gravel, trace * (1.0 - smoothstep(-0.4, 0.45, road.y + 0.55 * broken)));
+		float gravelled = trace * (1.0 - smoothstep(-0.4, 0.45, road.y + 0.55 * broken));
+		ground = mix(ground, gravel, gravelled);
+		loose = max(loose, gravelled);
 		vec3 asphalt = vec3(0.084, 0.083, 0.078) * grit;
 		float aa = max(fwidth(road.w), 0.02);
 		float stripe = 1.0 - smoothstep(0.065 - aa * 0.5, 0.065 + aa * 0.5, abs(road.w));
@@ -89,7 +95,37 @@ void fragment() {
 		float paint = smoothstep(0.09, 0.34, grain) * smoothstep(0.2, 2.3, min(road.y, road.z));
 		asphalt = mix(asphalt, vec3(0.70, 0.53, 0.23), stripe * paint * (1.0 - smoothstep(-2.6, -1.0, road.x)));
 		asphalt = mix(asphalt, vec3(0.68, 0.63, 0.48), line * 0.66 * paint);
-		ground = mix(ground, asphalt, trace * (1.0 - smoothstep(-0.18, 0.16, road.x + 0.19 * broken)));
+		paved = trace * (1.0 - smoothstep(-0.18, 0.16, road.x + 0.19 * broken));
+		ground = mix(ground, asphalt, paved);
+		worn = max(worn, trace * (1.0 - smoothstep(-0.4, 0.45, near_edge + 0.55 * broken)));
+	}
+	if (ground_ink > 0.0) {
+		InkPlane at = InkPlane(p.xz, dFdx(p.xz), dFdy(p.xz), 0.0);
+		at.reach = max(length(at.dx), length(at.dy));
+		float flat_share = 1.0 - smoothstep(0.25, 0.6, slope);
+		// Marks gather in patches with bare ground between them.
+		float patch_share = smoothstep(0.3, 0.62, ink_noise(p.xz * 0.21));
+		float soft_soil = (loam + minerals.r - sand) + minerals.b;
+		float open_soil = (1.0 - rock) * (1.0 - worn);
+		float hard = max(rock, max(paved, minerals.a * (1.0 - worn)));
+		// Damp peat never cracks, and loam only where it has dried out.
+		float dried = smoothstep(0.5, 0.68, ink_noise(p.xz * 0.13 + 30.0)) * (soft_soil - minerals.b) * open_soil;
+		// Skip every kind of mark that this soil does not have.
+		float cracked = max(hard * mix(0.4, 1.0, patch_share), dried * 0.8) * flat_share;
+		float straw = soft_soil * open_soil * flat_share;
+		float stony = (1.0 - paved) * (1.0 - 0.7 * sand) * flat_share;
+		float rippled = sand * open_soil * flat_share * 0.7;
+		float bedded = rock * (1.0 - flat_share);
+		float marks = 0.0;
+		if (cracked > 0.02) marks = ink_cracks(at, 0.95, 0.011) * cracked;
+		if (straw > 0.02) marks = max(marks, ink_straw(at, 0.55, mix(0.12, 0.6, patch_share)) * straw);
+		if (stony > 0.02) marks = max(marks, ink_pebbles(at, 0.62, mix(0.1, 0.32, patch_share) + 0.5 * loose) * stony);
+		// One broken pen line along the lee of each wind ripple.
+		float crest = ink_contours(phase + 0.5 * PI, 0.3);
+		if (rippled > 0.02) marks = max(marks, crest * smoothstep(0.45, 0.7, ink_noise(p.xz * vec2(0.9, 1.3) + 9.0)) * rippled);
+		float bed = ink_contours(p.y * 5.2 + grain * 9.0 + 2.0 * ink_noise(p.xz * 0.7), 0.22);
+		if (bedded > 0.02) marks = max(marks, bed * smoothstep(0.42, 0.66, ink_noise(p.xz * 0.8 + p.y * 1.7)) * bedded);
+		ground *= 1.0 - 0.72 * ground_ink * marks;
 	}
 	ALBEDO = ground;
 	vec3 face = normalize(cross(dFdx(view_position), dFdy(view_position)));
