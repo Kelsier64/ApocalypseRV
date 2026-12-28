@@ -89,7 +89,7 @@ Once the work is on `main` or abandoned, run `git worktree remove .godot/agent-w
 ## Troubleshooting
 
 - `Codex CLI not found` or a sign-in error: the user opens the Codex desktop app and signs in.
-- Usage limit reached: tell the user, take the reset time from the error (or assume 5 hours), keep the computer awake (`request_keep_awake`), and schedule a one-shot `CronCreate` for 5 minutes after the reset. Then resume with a new `--out-dir`, or start fresh past 150k tokens. The approval of the task covers this. The session and the app must stay open. Record the error's exact text here the first time it appears.
+- Usage limit reached: tell the user, take the reset time from the error (or assume 5 hours), keep the computer awake (`request_keep_awake`), and schedule a one-shot `CronCreate` for 5 minutes after the reset. Then resume with a new `--out-dir`, or start fresh past 150k tokens. The approval of the task covers this. The session and the app must stay open. The error reads `ERROR: You’ve hit your usage limit. Upgrade to Pro (…), visit … to purchase more credits or try again at 3:59 AM.`, in local time.
 - `ERROR: Your workspace is out of credits. Add credits to continue.`: there is no reset time, so don't schedule a retry. The user adds credits, or the task comes back to Claude. The worktree and its commits stay intact.
 - A sandbox or approval denial in the report: tell the user the exact command. Never add `--dangerously-bypass-approvals-and-sandbox`.
 - A deprecation warning or rejected flag in `codex.log`: the CLI changed. Fix `cli_args` in the script (last checked with CLI 0.180.0, 2026-12-27).
