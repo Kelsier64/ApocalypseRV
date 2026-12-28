@@ -3,8 +3,9 @@ class_name SceneFilter
 ## Optional ink look for one viewport. It runs after transparent surfaces and
 ## before the canvas grade. GameSettings owns when it is on; it changes no
 ## gameplay state and no fog value.
-enum Style { ORIGINAL, INK, INK_SILHOUETTES }
+enum Style { ORIGINAL, INK_LAYERED, INK_SILHOUETTES }
 const SHADER := preload("res://world/scene_filter.glsl")
+const FOG_LAYERS := 3.0
 ## Internal height per pixel of outline width.
 const OUTLINE_HEIGHT := 360.0
 
@@ -53,7 +54,7 @@ func follow(camera: Camera3D, style: Style, strength: float) -> void:
 		look = PackedFloat32Array([environment.fog_depth_begin, environment.fog_depth_end if depth_fog else 0.0, environment.fog_depth_curve,
 			environment.fog_density, 1.0, color.r, color.g, color.b, 0.0])
 	look[4] = strength
-	look[8] = 1.0 if style == Style.INK_SILHOUETTES else 0.0
+	look[8] = FOG_LAYERS if style == Style.INK_LAYERED else 0.0 # 0: silhouettes
 	_look = look
 
 ## Break the reference from the compositor back to this effect.
@@ -75,10 +76,13 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	if size.x <= 0 or size.y <= 0: return
 	var look := _look
 	var projection := scene.get_cam_projection()
+	var camera := scene.get_cam_transform()
 	var push := PackedFloat32Array([
 		projection.x.x, projection.y.y, projection.z.x, projection.z.y,
 		projection.z.z, projection.w.z, look[0], look[1],
 		look[5], look[6], look[7], look[3],
+		camera.basis.x.x, camera.basis.y.x, camera.basis.z.x, camera.origin.x,
+		camera.basis.x.z, camera.basis.y.z, camera.basis.z.z, camera.origin.z,
 		look[4], look[8], look[2], maxf(1.0, roundf(size.y / OUTLINE_HEIGHT)),
 	]).to_byte_array()
 	# Outlines read neighbouring colors, so write aside and copy the result back.
@@ -88,7 +92,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	var color := buffers.get_color_layer(0)
 	var depth := buffers.get_depth_layer(0)
 	_dispatch(color, scratch, depth, push, size)
-	push.encode_float(48, -1.0) # look.x: copy only
+	push.encode_float(80, -1.0) # look.x: copy only
 	_dispatch(scratch, color, depth, push, size)
 
 func _dispatch(source: RID, target: RID, depth: RID, push: PackedByteArray, size: Vector2i) -> void:

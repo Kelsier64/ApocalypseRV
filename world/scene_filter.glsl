@@ -2,8 +2,8 @@
 #version 450
 // Ink look for a foggy world. The fog on each pixel is known from its depth, so
 // contrast, bands and outlines change the surface and never the fog in front of it.
-// The filter must not reveal anything the plain picture hides, and nothing in it may
-// step with distance: a step would slide over the ground as the RV drives.
+// The filter must not reveal anything the plain picture hides. Only the fog layers may
+// step with distance: a step slides over the ground as the RV drives.
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(rgba16f, set = 0, binding = 0) uniform restrict writeonly image2D target_image;
 layout(set = 0, binding = 1) uniform sampler2D depth_texture;
@@ -12,7 +12,9 @@ layout(push_constant, std430) uniform Params {
 	vec4 projection; // P00, P11, P20, P21
 	vec4 range; // P22, P32, fog begin, fog end (end <= 0: exponential fog)
 	vec4 fog; // linear RGB, density
-	vec4 look; // strength (negative: copy only), silhouettes, fog curve, outline width in pixels
+	vec4 world_x; // camera basis row, origin
+	vec4 world_z;
+	vec4 look; // strength (negative: copy only), fog layers (0: silhouettes), fog curve, outline width in pixels
 } params;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -29,15 +31,23 @@ struct Surface {
 
 float to_srgb(float v) { return v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1.0 / 2.4) - 0.055; }
 float to_linear(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
 
 // The render data's projection already has reverse Z and a flipped Y. Clear depth is the sky.
-float distance_at(ivec2 pixel, ivec2 size) {
+vec3 view_at(ivec2 pixel, ivec2 size) {
 	float depth = texelFetch(depth_texture, pixel, 0).r;
-	if (depth <= 0.0) return SKY * 2.0;
+	if (depth <= 0.0) return vec3(0.0, 0.0, -SKY * 2.0);
 	float forward = params.range.y / (depth + params.range.x);
 	vec2 ndc = (vec2(pixel) + 0.5) / vec2(size) * 2.0 - 1.0;
-	return length(vec3((ndc + params.projection.zw) * forward / params.projection.xy, forward));
+	return vec3((ndc + params.projection.zw) * forward / params.projection.xy, -forward);
 }
+
+float distance_at(ivec2 pixel, ivec2 size) { return length(view_at(pixel, size)); }
 
 Surface surface_at(ivec2 pixel, ivec2 size) {
 	Surface s;
@@ -70,11 +80,12 @@ void main() {
 	float haze = dot(params.fog.rgb, LUMA);
 	float night = 1.0 - smoothstep(0.0, 0.05, haze);
 	bool enclosed = params.fog.a <= 0.0;
+	float silhouettes = params.look.y > 0.0 ? 0.0 : 1.0;
 	int width = int(params.look.w);
 	float glow = smoothstep(0.95, 1.4, to_srgb(dot(s.bare, LUMA))); // lamps and beacons keep their light
 
 	// Silhouettes: rub surface detail out of whatever stands in the fog.
-	float flatness = params.look.y * smoothstep(0.12, 0.5, f) * (1.0 - night) * (1.0 - glow);
+	float flatness = silhouettes * smoothstep(0.12, 0.5, f) * (1.0 - night) * (1.0 - glow);
 	if (flatness > 0.0) {
 		vec3 sum = s.bare;
 		float count = 1.0;
@@ -129,7 +140,18 @@ void main() {
 	gain = mix(gain * (1.0 - 0.85 * edge), 1.0, glow);
 
 	// Silhouettes also thicken daytime fog a little, smoothly and never less than it is.
-	float fog = f + 0.45 * f * (1.0 - f) * params.look.y * (1.0 - night);
+	float fog = f + 0.45 * f * (1.0 - f) * silhouettes * (1.0 - night);
+	if (params.look.y > 0.0) {
+		// Fog layers with torn edges. The noise is fixed to the world, not the screen.
+		vec3 view = view_at(pixel, size);
+		vec2 world = vec2(dot(params.world_x.xyz, view) + params.world_x.w, dot(params.world_z.xyz, view) + params.world_z.w);
+		float n = noise(world * 0.12) * 0.65 + noise(world * 0.45 + 7.0) * 0.35;
+		float level = f * params.look.y + (n - 0.5) * 0.7 * smoothstep(0.0, 0.15, f) * (1.0 - smoothstep(0.85, 1.0, f));
+		float stepped = (floor(level) + smoothstep(0.42, 0.58, fract(level))) / params.look.y;
+		// Layers only thicken the fog, and never close it before it really ends.
+		// Black night fog has no layers: they would only cut into the lamp haze.
+		fog = mix(max(f, min(stepped, 0.5 + 0.5 * f)), f, night);
+	}
 	float keep = mix((1.0 - fog) / max(1.0 - f, 0.04), 1.0, glow);
 	if (fog <= f) keep = 1.0;
 	vec3 result = params.fog.rgb * fog + s.bare * s.clearness * keep * gain;
