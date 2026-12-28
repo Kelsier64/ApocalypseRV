@@ -12,7 +12,7 @@ func check(ok: bool, message: String) -> void:
 
 ## The filter follows the current camera and leaves nothing behind when it is off.
 func check_scene_filter(settings: Node) -> void:
-	check(settings.DEFAULTS.scene_filter == SceneFilter.Style.ORIGINAL, "The original picture is the default")
+	check(settings.DEFAULTS.scene_filter == SceneFilter.Style.INK_BANKS, "Ink and Fog Banks is the default picture")
 	check(not settings.set_setting(&"scene_filter", SceneFilter.Style.size(), false), "An unknown filter style is rejected")
 	var filter := SceneFilter.new()
 	var first := Camera3D.new()

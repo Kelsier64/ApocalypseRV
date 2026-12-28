@@ -1,7 +1,7 @@
 extends CompositorEffect
 class_name SceneFilter
-## Optional ink look with drifting fog banks for one viewport. It runs after transparent surfaces and
-## before the canvas grade. GameSettings owns when it is on; it changes no
+## Ink look with drifting fog banks for one viewport, on unless the player picks
+## the original picture. It runs after transparent surfaces and before the canvas grade. GameSettings owns when it is on; it changes no
 ## gameplay state and no fog value.
 enum Style { ORIGINAL, INK_BANKS }
 const SHADER := preload("res://world/scene_filter.glsl")
