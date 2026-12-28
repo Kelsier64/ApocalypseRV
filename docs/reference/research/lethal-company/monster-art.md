@@ -49,7 +49,7 @@ The inspected color textures for Coil-Head, Eyeless Dog, Forest Keeper, Thumper,
 
 Coil-Head has a pale base with isolated dark marks. Jester uses large purple and yellow panels. Raker spreads gray-brown mottling over much of the skin. Slender Speaker uses separate body and equipment maps, with [clearcoat on oily surfaces](../../../../assets/models/slender_speaker/import_materials.gd). The distribution of contrast explains why equally sized textures can read differently.
 
-The serialized Unity main camera references PlayerScreen at 860 × 520. The installation also contains 620 × 350 and 970 × 580 variants. [ApocalypseRV's automatic scaling](../../../../core/game_settings.gd) caps outdoor 3D rendering at 540 pixels high and uses full viewport resolution indoors. A close indoor encounter can therefore expose much more surface detail than a roadside sighting.
+See [rendering and restricted visibility](rendering-visibility.md) for the camera targets and indoor versus outdoor resolution comparison. A close indoor encounter can therefore expose much more surface detail than a roadside sighting.
 
 The comparison used local asset inspection and existing ApocalypseRV captures. Live Lethal Company camera switching, post-processing, animation timing, and GPU cost were not measured.
 
