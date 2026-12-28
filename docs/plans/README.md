@@ -24,6 +24,7 @@
 |---|---|
 | 隱藏指令 | 主選單輸入 `cheat god skip on` 後派遣，確認教學已跳過，平板能看到並關閉無敵。試試在牆內輸入 `cheat off`，提示是否說清楚為何仍在飛行。檢查落水與掙脫時的視角和操作 |
 | 中繼站最後一段路 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `--road-end --world-seed=1`，從車道盡頭出發。走到門口是緊張還是無聊？距離合不合適？霧裡找不找得到門？再開 RV 穿過去，越野的代價夠不夠讓人猶豫？ |
+| 中繼站周圍的薄霧 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `'--scenario=Open grassland'`，Playground 分頁可換地形、開關薄霧、調距離。下車後會不會緊張；廢棄站沒有紅燈時，是可怕還是單純迷路；回程找不找得到 RV；開車接近時霧變濃的過程自不自然；風沙看起來像不像。距離在 [world_atmosphere_profile.gd](../../world/world_atmosphere_profile.gd) 的 `relay_*` |
 | 中繼站周圍與公路兩旁的地形 | 用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 走完兩座站之間的路：前路會不會一段一段露出來，還是仍然太空；翻土丘走向站門是緊張還是拖；把 RV 硬開過土丘的代價夠不夠；路旁土坡會不會太常擋住去路、離開公路時找不找得到缺口。坡度與高度在 [relay_earth.gd](../../world/terrain/relay_earth.gd) 和 [world_field.gd](../../world/terrain/world_field.gd) 的 `BANK_*` |
 | 中繼站外的鐵絲網與拒馬 | 用同一個測試場加 `--road-end --world-seed=3`（車道盡頭就看得到圍欄）或 `--world-seed=8`（走得比較遠）。被網子擋住時會不會自然沿著找破口，還是覺得卡住；網子擋得住人但 RV 壓得過去，合不合理；拒馬在霧裡像不像黑影、開車會不會太容易撞上；兩種東西會不會太多或太少 |
 | 中繼站外斷掉的電線 | 用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed`：順著電線桿走，路上還會不會空；火花夠不夠早看到、聽到，知不知道不能碰；碰到的傷害夠不夠痛。再用 `At the end of the road`：會不會沿著網子找到被電線桿壓垮的破口，打擊下會不會太煩；修好站出來時，注不注意得到斷線開始冒火花，濃霧裡能不能靠它認路。傷害與間隔沿用 [bunker_hazard_settings.tres](../../world/instances/bunker_hazard_settings.tres)，位置與比例在 [relay_line.gd](../../world/terrain/relay_line.gd) |

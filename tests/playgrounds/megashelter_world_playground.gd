@@ -4,6 +4,11 @@ extends "res://tests/playgrounds/megashelter_playground.gd"
 var site: Dictionary
 var play_ready := false
 var road_end := false
+## Walks to judge, by the ground they cross: the world seed whose first relay group has one.
+const WALKS := {"Open grassland": 12, "Canyon": 1, "Birch forest": 65, "Dense conifers": 88, "Burnt forest": 68}
+const WALK_WEATHER := {"Overcast": Vector3.ZERO, "Light fog": Vector3(0, 0, WorldWeather.FOG_LIGHT), "Clear": Vector3(1, 0, 0), "Light rain": Vector3(0, 1, 0)}
+const WALK_HOURS := {"Day": 14.0, "Dusk": 17.5, "Night": 22.0}
+var walk_scenario := ""
 
 func _enter_tree() -> void:
 	# The fixture starts at the site, outside the opening and outdoor encounters.
@@ -18,9 +23,14 @@ func _enter_tree() -> void:
 		if arg.begins_with("--relay="): relay = arg.trim_prefix("--relay=").to_int()
 	var profile: WorldProfile = $WorldGenerator.profile.duplicate()
 	road_end = "--road-end" in OS.get_cmdline_user_args()
+	walk_scenario = PlaygroundControls.scenario("")
+	if walk_scenario in WALKS:
+		world_seed = WALKS[walk_scenario]
+		road_end = true
 	profile.stream_radius = 2 if road_end else 1
 	var field := WorldField.new(world_seed, profile)
-	site = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", relay, 30)
+	if walk_scenario in WALKS: site = field.locations.relay(field.regions.plan(field.regions.relay_key(Vector2i.ZERO))).spawn_data()
+	else: site = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", relay, 30)
 	if site.is_empty() or site.definition_id != "modular_megashelter":
 		push_error("No seeded Megashelter found near the opening")
 		get_tree().quit(1)
@@ -51,7 +61,8 @@ func _ready() -> void:
 	clock.running = false
 	clock.weather_running = false
 	clock.set_time(1, 14)
-	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT) if road_end else Vector3.ZERO, true)
+	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT) if road_end and walk_scenario not in WALKS else Vector3.ZERO, true)
+	if walk_scenario in WALKS: _build_walk_controls()
 	camera = Camera3D.new()
 	camera.far = 450
 	camera.fov = 68
@@ -70,6 +81,7 @@ func _ready() -> void:
 		push_error("Scheduled megashelter did not stream in")
 		get_tree().quit(1)
 		return
+	if walk_scenario in WALKS: building.set_online(not $WorldGenerator.field.relay_abandoned(site.id))
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	label = Label.new()
@@ -96,6 +108,31 @@ func _ready() -> void:
 	elif "--replay" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(1.0).timeout
 		_drive()
+
+## Everything for judging the walk from the RV to the door lives in the Esc menu.
+func _build_walk_controls() -> void:
+	# The sliders edit a copy, so Restart returns to the profile's values.
+	clock.atmosphere = clock.atmosphere.duplicate()
+	var look := clock.atmosphere
+	var fade := look.relay_fade
+	clock.running = true
+	clock.wind.set_override(WorldWind.BREEZE)
+	var controls := PlaygroundControls.new()
+	add_child(controls)
+	controls.scenarios(WALKS.keys(), walk_scenario)
+	controls.note("Leave the RV, walk to the station door and back. Monsters stand still and do not spawn. A dead station has no red light; the compass is not handed out here.")
+	controls.section("Relay haze")
+	controls.toggle("Haze on the walk", true, func(on: bool) -> void: look.relay_fade = fade if on else Vector2(-2.0, -1.0))
+	controls.slider("Open ground (m)", 36.0, 230.0, 1.0, look.relay_open.y, func(value: float) -> void: look.relay_open.y = value)
+	controls.slider("Forest (m)", 36.0, 230.0, 1.0, look.relay_forest.y, func(value: float) -> void: look.relay_forest.y = value)
+	controls.slider("Blowing dust", 0.0, 1.0, 0.05, look.relay_dust, func(value: float) -> void: look.relay_dust = value)
+	controls.readout("Now", func() -> String: return "hidden from %d m, haze %.2f, forest %.2f, dust %.2f" % [roundi(clock.environment.fog_depth_end), clock.relay_haze.amount, clock.relay_haze.forest, clock.dust])
+	controls.section("Conditions")
+	controls.choice("Weather", PackedStringArray(WALK_WEATHER.keys()), 0, func(index: int) -> void: clock.weather.set_weather(WALK_WEATHER.values()[index], true))
+	controls.choice("Wind", PackedStringArray(WorldWind.DESCRIPTIONS), WorldWind.BREEZE, func(index: int) -> void: clock.wind.set_override(index))
+	controls.choice("Time", PackedStringArray(WALK_HOURS.keys()), 0, func(index: int) -> void: clock.set_time(1, WALK_HOURS.values()[index]))
+	controls.toggle("Station powered", not $WorldGenerator.field.relay_abandoned(site.id), func(on: bool) -> void:
+		if is_instance_valid(building): building.set_online(on))
 
 func _walk_views() -> void:
 	var relay: SitePlan = site.plan

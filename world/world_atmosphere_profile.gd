@@ -114,6 +114,25 @@ class_name WorldAtmosphereProfile
 ## billows show from farther out than the default scattering range.
 @export_range(0.01, 1.0, 0.01) var dust_volume_end_ratio := 0.45
 
+@export_group("Relay Haze")
+## Where the haze starts and where it hides everything (x to y) on the walk to a
+## relay station (RelayHaze). Trees already cut the view, so a wooded walk stays
+## more open: its trunks should fade one behind the other, not vanish together.
+## The haze goes with the daylight, because a night is dark enough.
+## Apparitions cap their spawn distance at the haze end; keep both above
+## WhiteApparition.SPAWN_MIN.
+@export var relay_open := Vector2(3.0, 45.0)
+@export var relay_forest := Vector2(6.0, 75.0)
+## Mean trunk chance around the walk that counts as open ground and as forest.
+@export var relay_forest_trees := Vector2(0.15, 0.25)
+## Metres from the walk at which the haze is complete and at which it is gone.
+@export var relay_fade := Vector2(25.0, 140.0)
+## Share of the local dust colour in the haze on dry ground. It never darkens the haze.
+@export_range(0.0, 1.0, 0.01) var relay_tint := 0.35
+## Dry ground lifts this much dust into the haze once the wind blows between these speeds.
+@export_range(0.0, 1.0, 0.01) var relay_dust := 0.35
+@export var relay_dust_wind := Vector2(1.5, 5.0)
+
 @export_group("Streaming Visibility")
 @export_range(0.0, 100.0, 0.5, "suffix:m") var stream_margin := 8.0
 @export_range(0.0, 100.0, 0.5, "suffix:m/s") var stream_reveal_speed := 20.0
@@ -286,6 +305,13 @@ func mist(conditions: Vector3, dust := 0.0, surge := 0.0) -> Dictionary:
 		"local_density": local_density * volume_weight,
 		"dust_mix": 0.0 if dust_level <= 0.0 else dust_level * dust_level / (dust_level + fog_share),
 	}
+
+## Pulls a mist() sample in around a relay station; the nearer haze always wins.
+func relay_mist(sample: Dictionary, amount: float, forest: float) -> void:
+	var reach := relay_open.lerp(relay_forest, clampf(forest, 0.0, 1.0))
+	var near := clampf(amount, 0.0, 1.0)
+	sample.depth_begin = minf(sample.depth_begin, lerpf(sample.depth_begin, reach.x, near))
+	sample.depth_end = minf(sample.depth_end, lerpf(landscape_end, reach.y, near))
 
 ## All weather keeps an opaque terminal horizon, but its daylight color and
 ## foreground illumination still identify clear skies, cloud cover and fog.

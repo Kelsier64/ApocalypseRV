@@ -29,6 +29,10 @@ var dry_haze := 0.0
 ## 0 to 1: the slow swell of a dust storm at the camera (WorldWind.surge).
 var dust_surge := 0.0
 var wind_velocity := Vector3.ZERO
+## Haze on the walk to a relay station, sampled at the camera, and the share of it
+## that takes the local dust colour on dry ground.
+var relay_haze := RelayHaze.new()
+var relay_sand := 0.0
 ## Playground hook: a TerrainLandforms.KINDS index replaces the ground under the camera.
 var landform_override := -1
 var deviation_fog := 0.0
@@ -221,6 +225,7 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var light_mist := minf(conditions.z / WorldWeather.FOG_LIGHT, 1.0)
 	_sample_wind()
 	var profile := atmosphere.mist(conditions, haze_dust, dust_surge)
+	atmosphere.relay_mist(profile, relay_haze.amount * daylight, relay_haze.forest)
 	var wind_speed := wind_velocity.length()
 	mist_drift += wind.direction(elapsed_seconds) * atmosphere.mist_drift_speed(wind_speed) * real_delta
 	mist_torn = atmosphere.mist_torn(wind_speed)
@@ -245,6 +250,9 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var dust_tint := atmosphere.night_mist_color.lerp(dust_color, daylight)
 	horizon = horizon.lerp(dust_tint, dust_mix)
 	zenith = zenith.lerp(horizon, dust_mix * 0.5)
+	# Ash and red rock are darker than the haze; only their hue belongs on the walk.
+	var sand := dust_tint * maxf(1.0, white_mist.get_luminance() / maxf(dust_tint.get_luminance(), 0.001))
+	horizon = horizon.lerp(Color(sand, 1.0), relay_sand * atmosphere.relay_tint * (1.0 - dust_mix))
 	environment.volumetric_fog_albedo = atmosphere.base_volume_albedo.lerp(atmosphere.white_volume_albedo, profile.white_strength).lerp(dust_color.darkened(0.12), dust_mix)
 	environment.volumetric_fog_density = profile.global_density
 	var local_density: float = profile.local_density * (1.0 - atmosphere.mist_tear * mist_torn)
@@ -289,6 +297,8 @@ func _sample_wind() -> void:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if landform_override >= 0 or (camera != null and camera.get_world_3d() == get_viewport().world_3d):
 		biome = biome_at(camera.global_position if camera != null else Vector3.ZERO)
+	_sample_relay_haze(camera if biome != null and landform_override < 0 else null)
+	relay_sand = 0.0
 	if biome == null:
 		dry_haze = 0.0
 		dust = 0.0
@@ -303,6 +313,17 @@ func _sample_wind() -> void:
 	dust_color = biome.dust_color()
 	dry_haze = biome.amount(&"dry_haze")
 	dust_surge = wind.surge(elapsed_seconds) if haze_dust > 0.0 else 0.0
+	# The walk to a station on dry ground is dusty in any wind; haze_dust and with
+	# it the sun, the volume and every threshold keep following the weather.
+	relay_sand = relay_haze.amount * smoothstep(WorldWind.DUST_DRY_MIN, WorldWind.DUST_DRY_FULL, WorldWind.dryness_for(biome)) * (1.0 - clampf(weather.sample().y, 0.0, 1.0))
+	dust = maxf(dust, atmosphere.relay_dust * relay_sand * smoothstep(atmosphere.relay_dust_wind.x, atmosphere.relay_dust_wind.y, wind_velocity.length()))
+
+func _sample_relay_haze(camera: Camera3D) -> void:
+	var generator := get_parent().get_node_or_null("WorldGenerator") if camera != null else null
+	if generator == null:
+		relay_haze.clear()
+		return
+	relay_haze.sample(generator.field, Vector2(camera.global_position.x, camera.global_position.z), atmosphere)
 
 ## A flat playground has no terrain unless a native biome is selected.
 func biome_at(world_position: Vector3) -> BiomeMap.BiomeBlend:

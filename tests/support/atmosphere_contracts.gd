@@ -13,6 +13,7 @@ static func run(world: Node3D, check: Callable) -> void:
 	_check_weather_presentation(world, check)
 	_check_owners(world, check)
 	_check_dust_haze(world, check)
+	_check_relay_haze(world, check)
 	_check_mist_wind(world, check)
 
 static func _check_profile(check: Callable) -> void:
@@ -277,6 +278,46 @@ static func _check_dust_haze(world: Node3D, check: Callable) -> void:
 	clock.apply_time()
 	check.call(clock.dust == 0.0, "Rain lays the dust")
 	host.free()
+
+class Ground extends Node:
+	var field: WorldField
+
+## The clock hangs the haze of a station's walk around the camera, by day only.
+static func _check_relay_haze(world: Node3D, check: Callable) -> void:
+	var host := _owner(world, DEFAULT)
+	var clock := host.get_node("WorldClock") as WorldClock
+	var ground := Ground.new()
+	ground.name = "WorldGenerator"
+	var site: SitePlan
+	for value in 20:
+		ground.field = WorldField.new(value)
+		site = ground.field.locations.relay(ground.field.regions.plan(ground.field.regions.relay_key(Vector2i.ZERO)))
+		if site.walk > 0.0: break
+	host.add_child(ground)
+	var previous := world.get_viewport().get_camera_3d()
+	var camera := Camera3D.new()
+	host.add_child(camera)
+	camera.make_current()
+	var middle := site.door_court.lerp(site.connection, 0.5)
+	var away := site.connection + site.door_court.direction_to(site.connection) * (DEFAULT.relay_fade.y + 1.0)
+	clock.weather.set_weather(Vector3.ZERO, true)
+	clock.wind.set_override(WorldWind.CALM)
+	var weather := clock.weather.capture()
+	camera.global_position = Vector3(middle.x, 0, middle.y)
+	clock.apply_time()
+	var reach := DEFAULT.relay_open.lerp(DEFAULT.relay_forest, clock.relay_haze.forest)
+	check.call(site.walk > 0.0 and is_equal_approx(clock.environment.fog_depth_end, reach.y) and is_equal_approx(clock.environment.fog_depth_begin, reach.x), "The clock closes the haze in on the walk to a station")
+	check.call(clock.weather.capture() == weather and clock.effective_visual_weather() == clock.weather.sample(), "The haze of a walk never writes the weather")
+	check.call(is_zero_approx(clock.dust), "Still air lifts no dust on a walk")
+	clock.set_time(1, 0.0)
+	clock.apply_time()
+	check.call(is_equal_approx(clock.environment.fog_depth_end, DEFAULT.mist(Vector3.ZERO).depth_end), "The haze of a walk goes with the daylight")
+	clock.set_time(1, 12.0)
+	camera.global_position = Vector3(away.x, 0, away.y)
+	clock.apply_time()
+	check.call(clock.relay_haze.amount == 0.0 and clock.relay_sand == 0.0, "The road to a station keeps the weather's view")
+	host.free()
+	if previous != null: previous.make_current()
 
 static func _check_owners(world: Node3D, check: Callable) -> void:
 	var default_clock := WorldClock.new()
