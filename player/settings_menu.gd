@@ -258,9 +258,9 @@ func _build_display(page: VBoxContainer) -> void:
 	_add_toggle(page, &"retro", "Retro Colors", "Gives outdoor areas cooler, muted colors at the same resolution.")
 	_add_slider(page, &"saturation", "Saturation", "0% is grayscale. 100% is the default saturation.", 0.0, 1.5, 0.05, "percent")
 	_section(page, "Visual Style")
-	_add_option(page, &"scene_filter", "Scene Filter", "Ink gives nearby surfaces hard shadows and outlines while fog stays soft. Layered Fog also flattens distant shapes into silhouettes.", ["Original", "Ink", "Ink and Layered Fog"], [0, 1, 2])
+	_add_option(page, &"scene_filter", "Scene Filter", "Ink gives nearby surfaces hard shadows and outlines while fog stays soft. Silhouettes also rub out detail in distant fog.", ["Original", "Ink", "Ink and Silhouettes"], [0, 1, 2])
 	_add_slider(page, &"filter_strength", "Filter Strength", "Blends the filter with the original picture.", 0.0, 1.0, 0.05, "percent")
-	_add_toggle(page, &"filter_indoors", "Filter Interiors", "Also applies the filter inside buildings and bunkers.")
+	_add_toggle(page, &"filter_interiors", "Filter Interiors", "Also applies the filter inside buildings and bunkers.")
 
 func _section(page: VBoxContainer, title: String) -> void:
 	var row := HBoxContainer.new()
@@ -432,7 +432,7 @@ func _refresh() -> void:
 	_set_reason(&"scene_filter", "The current renderer does not support scene filters." if not filter_supported else "")
 	var filtered: bool = filter_supported and int(settings.get_setting(&"scene_filter")) != 0
 	controls[&"filter_strength"].panel.visible = filtered
-	controls[&"filter_indoors"].panel.visible = filtered
+	controls[&"filter_interiors"].panel.visible = filtered
 	_update_resolution_summary()
 	_refreshing = false
 	_on_save_completed(settings.last_save_error)

@@ -9,7 +9,7 @@ const DEFAULTS := {
 	"render_mode": 0, "render_scale": 1.0, "aa": 0,
 	"shadow_quality": 0, "fog_quality": 2, "retro": true,
 	"shadow_trim": 0.0, "saturation": 1.0,
-	"scene_filter": SceneFilter.Style.ORIGINAL, "filter_strength": 1.0, "filter_indoors": false,
+	"scene_filter": SceneFilter.Style.ORIGINAL, "filter_strength": 1.0, "filter_interiors": true,
 	"sensitivity": 1.0, "invert_y": false, "walk_fov": 75.0,
 	"drive_fov": 80.0, "master_volume": 1.0,
 	"music_volume": 1.0, "effects_volume": 1.0, "ambience_volume": 1.0,
@@ -324,7 +324,7 @@ func _apply_scene_filters() -> void:
 		var viewport := entry.viewport.get_ref() as Viewport
 		var filter: SceneFilter = entry.get("filter")
 		if viewport == null: continue
-		var active: bool = int(values.scene_filter) != SceneFilter.Style.ORIGINAL and supports_scene_filter() and (bool(values.filter_indoors) or not entry.indoor)
+		var active: bool = int(values.scene_filter) != SceneFilter.Style.ORIGINAL and supports_scene_filter() and (bool(values.filter_interiors) or not entry.indoor)
 		if not active:
 			_drop_filter(entry)
 			continue

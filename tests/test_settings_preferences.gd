@@ -21,7 +21,7 @@ func check_scene_filter(settings: Node) -> void:
 	root.add_child(second)
 	filter.follow(first, SceneFilter.Style.INK, 1.0)
 	check(first.compositor != null, "The filter attaches to the current camera")
-	filter.follow(second, SceneFilter.Style.INK_LAYERED, 1.0)
+	filter.follow(second, SceneFilter.Style.INK_SILHOUETTES, 1.0)
 	check(first.compositor == null and second.compositor != null, "A camera change moves the filter")
 	filter.follow(second, SceneFilter.Style.INK, 0.0)
 	check(second.compositor == null, "Zero strength removes the filter")
