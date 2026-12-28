@@ -20,6 +20,9 @@ var content_rules: InteriorContentRules:
 ## Faint looping room sound heard instead of the outdoor ambience while the
 ## player is inside: one of the room_* loops in assets/audio/ambience/.
 @export var room_tone: AudioStream
+## Whether drips and creaks also play around the player now and then. Off where
+## placed fixtures make those sounds, as in the bunkers.
+@export var stray_sounds := true
 
 func room(id: String, version := -1) -> InteriorRoomDefinition:
 	for definition in rooms:

@@ -63,6 +63,7 @@ var _cover: Dictionary[StringName, float] = {&"Exterior": 0.0, &"Cabin": 0.0, &"
 var outdoor_shelter := 0.0
 ## The looping room sound of the interior being listened to; null outdoors.
 var _room_tone: AudioStream
+var _stray_sounds := true
 ## Current engine masking, 0 to 1.
 var _mask := 0.0
 ## How strongly the weather wind masks outside sound where the listener stands,
@@ -114,9 +115,11 @@ func accent(cue: StringName, source: Node3D) -> bool:
 
 
 ## room is the interior's reverb preset and tone its room sound; null outdoors.
-func set_listener_viewport(viewport: Viewport, room: AudioEffectReverb = null, tone: AudioStream = null) -> void:
+## strays allows ambience to add drips and creaks to that tone.
+func set_listener_viewport(viewport: Viewport, room: AudioEffectReverb = null, tone: AudioStream = null, strays := true) -> void:
 	_set_room(room)
 	_room_tone = tone
+	_stray_sounds = strays
 	if _listener == viewport: return
 	_music.stop()
 	_last_played.clear()
@@ -250,6 +253,11 @@ func listening_outdoors() -> bool:
 
 func room_tone() -> AudioStream:
 	return _room_tone
+
+
+## Whether the interior being heard takes drips and creaks with no placed source.
+func stray_sounds() -> bool:
+	return _room_tone != null and _stray_sounds
 
 
 ## How strongly Exterior is masked now, 0 to 1: the larger of engine and wind.

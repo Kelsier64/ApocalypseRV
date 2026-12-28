@@ -12,8 +12,9 @@ const FOG := [WorldWeather.FOG_NONE, WorldWeather.FOG_LIGHT, WorldWeather.FOG_ME
 const RAIN := [0.0, 1.0, 2.0]
 const ROOMS := {
 	"Off": [],
-	"Stairwell": ["res://assets/audio/rooms/corridor.tres", "res://assets/audio/ambience/room_hall.ogg"],
-	"Hall": ["res://assets/audio/rooms/hall.tres", "res://assets/audio/ambience/room_hall.ogg"],
+	"Stairwell": ["res://assets/audio/rooms/corridor.tres", "res://assets/audio/ambience/room_hall.ogg", true],
+	"Hall": ["res://assets/audio/rooms/hall.tres", "res://assets/audio/ambience/room_hall.ogg", true],
+	"Bunker": ["res://assets/audio/rooms/small_room.tres", "res://assets/audio/ambience/room_small.ogg", false],
 }
 const SHELTER_AT := Vector3(12, 0, -8)
 const START_HOUR := 12.0
@@ -287,7 +288,7 @@ func _set_room(index: int) -> void:
 	var sfx := get_node("/root/Sfx")
 	var room: Array = ROOMS.values()[index]
 	if room.is_empty(): sfx.set_listener_viewport(get_tree().root)
-	else: sfx.set_listener_viewport(interior_listener, load(room[0]), load(room[1]))
+	else: sfx.set_listener_viewport(interior_listener, load(room[0]), load(room[1]), room[2])
 
 
 ## An open-sided shed: a solid roof on four posts.

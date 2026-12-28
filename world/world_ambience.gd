@@ -7,7 +7,7 @@ extends Node
 ## Fog and rain make them rarer, and fog also puts them farther away and quieter.
 ## They play on the Outdoors bus, which Sfx muffles in the RV cabin and under a
 ## roof and masks under a revving engine. Interiors with a room tone also play
-## occasional drips or creaks. Bunkers use their own placed sound sources.
+## occasional drips or creaks, except bunkers, whose placed fixtures make them.
 
 const OUTDOOR := {
 	&"crow": preload("res://assets/audio/events/ambience/crow.tres"),
@@ -147,7 +147,7 @@ func play_next() -> bool:
 		gain = clock.atmosphere.ambience_fog_gain_db * fog
 		event = OUTDOOR[last_sound]
 	else:
-		if sfx.room_tone() == null: return false
+		if not sfx.stray_sounds(): return false
 		last_sound = INDOOR.keys()[_rng.randi_range(0, INDOOR.size() - 1)]
 		last_distance = _rng.randf_range(INDOOR_DISTANCE.x, INDOOR_DISTANCE.y)
 		at = camera.global_position + flat * last_distance + Vector3.UP * _rng.randf_range(-1.0, 1.0)

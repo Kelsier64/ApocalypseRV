@@ -182,10 +182,10 @@ func _check_events(bunker: PoiInterior, viewport: SubViewport) -> void:
 	bunker.add_child(camera)
 	camera.current = true
 	var sfx := root.get_node("Sfx")
-	sfx.set_listener_viewport(viewport, bunker.profile.reverb, bunker.profile.room_tone)
+	sfx.set_listener_viewport(viewport, bunker.profile.reverb, bunker.profile.room_tone, bunker.profile.stray_sounds)
 	var ambience := WorldAmbience.new()
 	root.add_child(ambience)
-	_check(not ambience.play_next() and sfx.room_tone() == null, "The bunker uses only its placed sources for ambience")
+	_check(sfx.room_tone() != null and not ambience.play_next(), "The bunker hums, and only its placed sources drip and creak")
 	ambience.free()
 	await _check_flicker(bunker, viewport)
 	for event: BunkerFacilityProp.Event in Event.values():
