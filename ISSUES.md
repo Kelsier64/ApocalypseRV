@@ -138,7 +138,7 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 ## Demo Capture Missed the Battery Socket Notice Once
 
 - **Symptom.** `--capture` of the ten-minute demo failed the battery socket HUD check once. Every other check in the run passed. The current check looks for `Station K7 requires power. Battery socket, dispatch room.` when the player enters the dead station.
-- **Reproduction.** Not reproduced. It happened on top of d96bb7aa in `tests/playgrounds/dispatch_demo_playground.tscn` with `--scenario=At the fallen trees --capture --fixed-fps 60`, while a second capture of `Station supplied` ran from the same folder.
+- **Reproduction.** Not reproduced. It happened on top of d96bb7aa in `tests/playgrounds/dispatch_demo_playground.tscn` with `--scenario=At the end of the road --capture --fixed-fps 60` (then named `At the fallen trees`), while a second capture of `Station supplied` ran from the same folder.
 - **Tried.** The same command run alone passed every check.
 - **Unknown.** Whether the second process caused it, for example through the shared user folder, or the check's timing is loose.
 

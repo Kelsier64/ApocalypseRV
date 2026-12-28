@@ -80,15 +80,17 @@ func relay(region: RegionPlanner.Region) -> SitePlan:
 	var result := _place_relay(region)
 	result.staged_seed = profile.relay_seed(region.key)
 	result.family = RelayDirectory.silhouette(regions.world_seed, region.key, profile) if result.staged_seed < 0 else MegashelterPlan.family_of(result.staged_seed)
-	if profile.relay_walks(region.key): _approach(result, region)
+	_approach(result, region)
 	result.remains = profile.relay_remains(region.key)
 	_relays[region.key] = result
 	return result
 
 func _approach(site: SitePlan, region: RegionPlanner.Region) -> void:
-	var random := _rng(site.id, "relay_walk")
-	if random.randf() < NO_WALK_SHARE: return
-	var distance := random.randf_range(MIN_WALK, MAX_WALK)
+	var distance := profile.relay_walk(region.key)
+	if distance < 0.0:
+		var random := _rng(site.id, "relay_walk")
+		if random.randf() < NO_WALK_SHARE: return
+		distance = random.randf_range(MIN_WALK, MAX_WALK)
 	var local := MegashelterPlan.door(site.spawn_data().seed)
 	var root := Vector2(site.building.origin.x, site.building.origin.z)
 	var door := root + site.right * local.x + site.front * local.y

@@ -1,10 +1,10 @@
 extends "res://world/world_base.gd"
 ## The ten-minute demo: wake on the print bed down the road from a station that has had its delivery, search it and
-## the bunker below, craft a battery, drive to a dead station under the strike, light it, send the
+## the bunker below, craft a battery, drive to a dead station under the strike, walk in from the end of its road, light it, send the
 ## supply it asks for or leave without, and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
 ## the remains, everything the player needs and the Raker that waits outside the loot room once
-## they take any of it, the fallen trees, the deadline and the giant.
+## they take any of it, the deadline and the giant.
 ## dispatch_demo_playground.tscn opens it from the main menu, and it ends on the game's own failure screen.
 const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
 const DemoProfile := preload("res://tests/playgrounds/support/dispatch_demo_profile.gd")
@@ -12,12 +12,12 @@ const OpenSites := preload("res://tests/support/open_sites.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
 const WAKE := "Wake on the print bed"
 const DRIVE := "Battery ready, before the drive"
-const WALK := "At the fallen trees"
+const WALK := "At the end of the road"
 const LIT := "Station supplied"
 const SCENARIOS: PackedStringArray = [WAKE, DRIVE, WALK, LIT]
 const CAPTURES := "res://.godot/dispatch-demo-captures/"
 ## Picked by hand: the seed puts HOME on the air over a bunker, STATION dead and truthfully listed, asking for
-## one roll of tape once repaired, and 1.45 km of road between them.
+## one roll of tape once repaired, and 1.3 km of road between the ends of their roads.
 const SEED := 2
 const HOME := "region:2,3:slot:relay"
 const STATION := "region:2,2:slot:relay"
@@ -63,17 +63,14 @@ const QUOTA_HOURS := 10.0
 const HELD_HOURS := 1.0 ## The deadline waits here until the RV leaves.
 const WARNING_SECONDS := 18.0
 const STRIKE_MINUTES := 5.0
-const START := 180.0 ## Metres of straight road from the RV to the first station's door: only its roof lamps show through the fog.
 const LEAVE := 200.0 ## Metres the RV gets away from that stretch before the quota runs out.
-const BLOCK := 110.0 ## Metres of road between the fallen trees and the station's drive.
+const ROAD_END := 45.0 ## Metres from the way between the dead station's road end and its door within which a player on foot has arrived.
 const ROUTE_WIDTH := 8.0 ## Metres from the middle of that road within which no Barrel Man waits.
-const LOG_SCALE := 1.9
-const PERSON_GAP := 1.5 ## Between two trunks: a person fits, the RV does not.
 const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or without the delivery. Its melody is already there.
 const ANNOUNCE := 1.0 ## Seconds with open eyes before the supervisor names STATION.
 const AWAKE := 3.0 ## Seconds in the last body before the alarm: enough to notice that it is another day.
 
-enum Hint { NONE, APPROACH, SALVAGE, SALVAGE_AWAY, RECYCLE, CRAFT, RADAR, PROCEED, BLOCKED, POWER }
+enum Hint { NONE, APPROACH, SALVAGE, SALVAGE_AWAY, RECYCLE, CRAFT, RADAR, PROCEED, ON_FOOT, POWER }
 const ORDER_REPEAT := 45.0 ## Seconds without progress before a reminder.
 const HOME_DOOR_RANGE := 12.0 ## Metres from the first station's door that count as arriving.
 const RECYCLE_ORDER_RANGE := 10.0 ## Metres from the RV for the recycler order to be heard outdoors.
@@ -85,8 +82,6 @@ var home: SitePlan
 var home_grounds: RelayGrounds
 var station: SitePlan
 var grounds: RelayGrounds
-var trees := Transform3D.IDENTITY ## Middle of the fallen trees, looking along the road to the station.
-var trees_from := Vector3.ZERO
 var path := PackedVector2Array() ## The road from the first station to the dead one.
 var network: DispatchNetwork
 var manager: PoiInstanceManager
@@ -178,17 +173,16 @@ func _enter_tree() -> void:
 	home_grounds = field.grounds(home)
 	station = _site(field, STATION)
 	grounds = field.grounds(station)
-	_plan_trees(field)
+	path = _route(field, home.connection, station.connection)
+	if path.size() < 2: push_error("FAIL: no road between the stations")
 	generator.world_seed = SEED
 	var at_station := PlaygroundControls.scenario(WAKE) in [WALK, LIT]
 	var park := _ground(field, _park(), 1.8)
 	var facing := -Vector3(home.front.x, 0, home.front.y)
-	if PlaygroundControls.scenario(WAKE) == DRIVE: # Driven up to the door and turned around by now.
-		park = _ground(field, home_grounds.world(home_grounds.court), 1.8)
-		facing = -facing
+	if PlaygroundControls.scenario(WAKE) == DRIVE: facing = -facing # Turned around by now.
 	if at_station:
-		facing = -trees.basis.z
-		park = _ground(field, Vector2(trees_from.x, trees_from.z), 1.8)
+		facing = -Vector3(station.front.x, 0, station.front.y)
+		park = _ground(field, station.parking, 1.8)
 	$NewRv.transform = Transform3D(Basis.looking_at(facing), park)
 	$Player.transform = Transform3D(Basis.looking_at(facing), park + facing.cross(Vector3.UP) * 5.0)
 	if PlaygroundControls.scenario(WAKE) == LIT:
@@ -227,7 +221,6 @@ func _ready() -> void:
 	clock.set_time(1, HOURS[PlaygroundControls.scenario(WAKE)])
 	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_HEAVY if PlaygroundControls.scenario(WAKE) == LIT else WorldWeather.FOG_LIGHT), true)
 	_build_curtain()
-	_lay_trees()
 	if not OS.has_feature("demo"): _add_controls() # The exported demo has no test controls.
 	if $WorldGenerator.gradual_opening: # The title covers the loading and calls the rest.
 		_curtain.hide()
@@ -323,31 +316,18 @@ func _ground(field: WorldField, at: Vector2, above: float) -> Vector3:
 	return Vector3(at.x, field.height_at(at.x, at.y) + above, at.y)
 
 
-## Where the RV starts: on the road that runs straight up to the first station's door.
+## Where the RV starts: on the turnaround at the end of the first station's road.
 func _park() -> Vector2:
-	return home_grounds.world(home_grounds.door + Vector2(0, START))
+	return home.parking
 
 
-## Metres from the road between that place and the station's turning court.
+## Metres from the way between that place and the station's turning court.
 func _off_approach(at: Vector3) -> float:
 	var point := Vector2(at.x, at.z)
 	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, _park(), home_grounds.world(home_grounds.court)))
 
 
-## Follows the roads from the first station, so the trees lie on the side the player comes from.
-func _plan_trees(field: WorldField) -> void:
-	path = _route(field, home.connection, station.connection)
-	if path.size() < 2:
-		push_error("FAIL: no road between the stations")
-		return
-	var at := _back_along(path, BLOCK)
-	var ahead := _back_along(path, BLOCK - 6.0)
-	var facing := (ahead - at).normalized()
-	trees = Transform3D(Basis.looking_at(Vector3(facing.x, 0, facing.y)), _ground(field, at, 0.0))
-	var before := _back_along(path, BLOCK + 18.0)
-	trees_from = _ground(field, before, 0.0)
-
-
+## Along the roads.
 func _route(field: WorldField, from: Vector2, to: Vector2) -> PackedVector2Array:
 	const JOIN := 9.0
 	var star := AStar2D.new()
@@ -370,48 +350,6 @@ func _route(field: WorldField, from: Vector2, to: Vector2) -> PackedVector2Array
 			next += 1
 	if next == 0: return PackedVector2Array()
 	return star.get_point_path(star.get_closest_point(from), star.get_closest_point(to))
-
-
-func _back_along(path: PackedVector2Array, distance: float) -> Vector2:
-	for i in range(path.size() - 1, 0, -1):
-		var length := path[i].distance_to(path[i - 1])
-		if length >= distance: return path[i].lerp(path[i - 1], distance / length)
-		distance -= length
-	return path[0]
-
-
-## Two staggered rows of trunks across the road and into the forest on both sides.
-func _lay_trees() -> void:
-	var field: WorldField = $WorldGenerator.field
-	var rng := RandomNumberGenerator.new()
-	rng.seed = SEED
-	var mesh := ScatterMeshes.mesh(&"log_0")
-	var solid := ScatterMeshes.solid(&"log_0")
-	var length := mesh.get_aabb().size.x * LOG_SCALE
-	var body := StaticBody3D.new()
-	body.name = "FallenTrees"
-	add_child(body)
-	for row in 2:
-		for i in range(-2, 3):
-			var across := (i + row * 0.5) * (length + PERSON_GAP)
-			var middle := trees * Vector3(across, 0, row * -4.5 + rng.randf_range(-0.8, 0.8))
-			var side := trees.basis.x.rotated(Vector3.UP, rng.randf_range(-0.16, 0.16)) * (1.0 if rng.randf() < 0.5 else -1.0)
-			var a := middle - side * length * 0.35
-			var b := middle + side * length * 0.35
-			a.y = field.height_at(a.x, a.z)
-			b.y = field.height_at(b.x, b.z)
-			var along := (b - a).normalized()
-			var up := along.cross(Vector3.UP).cross(along).normalized()
-			var pose := Transform3D(Basis(along, up, along.cross(up)).scaled_local(Vector3.ONE * LOG_SCALE), (a + b) * 0.5)
-			var visual := MeshInstance3D.new()
-			visual.mesh = mesh
-			body.add_child(visual)
-			visual.global_transform = pose
-			var shape := CollisionShape3D.new()
-			shape.shape = BoxShape3D.new()
-			shape.shape.size = solid.size * LOG_SCALE
-			body.add_child(shape)
-			shape.global_transform = Transform3D(pose.basis.orthonormalized(), pose * solid.get_center())
 
 
 ## The bodies are for the reprints the game orders itself; the battery lacks only what the bunker holds.
@@ -734,7 +672,6 @@ func _bring_giant() -> void:
 		_status = "No room for the giant yet"
 		return
 	giant = entrance.giant
-	giant.add_collision_exception_with($FallenTrees) # It steps over fallen trees, as in the forest.
 	_status = "The giant is %.0f m away" % entrance.gap()
 
 
@@ -766,7 +703,7 @@ func _process(delta: float) -> void:
 	elif inside == _bunker or manager.active_id.is_empty(): _chase_gap = INF
 	if inside != null and manager.active_id == STAIRS and _chase_gap < SLAM_GAP and not _slammed: _slam_door(inside)
 	if (step == Step.CHASED or (step == Step.SEARCH and not _loot_ids.is_empty() and _took_something())) and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
-	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and player.global_position.distance_to(trees.origin) < 45.0: _enter(Step.WALK)
+	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and station.walk_distance(Vector2(player.global_position.x, player.global_position.z)) < ROAD_END: _enter(Step.WALK)
 	_guide(delta)
 	if step < Step.REPAIR and network.broadcasting(station.id):
 		_enter(Step.REPAIR)
@@ -818,7 +755,7 @@ func _guide(delta: float) -> void:
 	var gap := INF
 	if manager.state == PoiInstanceManager.State.OUTDOOR:
 		if _hint == Hint.APPROACH: gap = _door_gap(home_grounds)
-		if _hint in [Hint.PROCEED, Hint.BLOCKED]: gap = _door_gap(grounds)
+		if _hint in [Hint.PROCEED, Hint.ON_FOOT]: gap = _door_gap(grounds)
 	var closer := gap < _nearest - 1.0
 	if closer: _nearest = gap
 	if closer or step != _hint_step or salvaged != _salvaged.size(): _hint_age = 0.0
@@ -877,7 +814,7 @@ func _next_hint(at_home: bool, listed: bool) -> Hint:
 	if manager.active_id == station.id and manager.state == PoiInstanceManager.State.INDOOR: return Hint.POWER
 	var bed: CraftingStation = rv.get_node_or_null("CraftingStation")
 	if _had_battery or (bed != null and bed.jobs.any(func(job: Dictionary) -> bool: return job.recipe == "battery")):
-		if step == Step.WALK: return Hint.BLOCKED
+		if step == Step.WALK: return Hint.ON_FOOT
 		var located: bool = rv.has_node("SurveyAntenna") and rv.get_node("SurveyAntenna").survey.fixes.has(station.id)
 		if located: return Hint.PROCEED
 		return Hint.RADAR if listed else Hint.NONE
@@ -902,7 +839,7 @@ func _hint_text(hint: Hint, row: Dictionary) -> String:
 		Hint.RADAR:
 			return "Survey station %s. Tablet on the dash: aim %s, %s MHz, log bearing." % [code, RelayDispatch.Bearing.keys()[row.bearing], DispatchNetwork.megahertz(row.frequency)]
 		Hint.PROCEED: return "Station %s located. Proceed." % code
-		Hint.BLOCKED: return "Road blocked. Station %s is ahead. Bring the battery." % code
+		Hint.ON_FOOT: return "Road ends. Station %s is ahead. Bring the battery." % code
 		Hint.POWER: return "Station %s requires power. Battery socket, dispatch room." % code
 	return ""
 
@@ -918,7 +855,7 @@ func _hint_voice(hint: Hint, row: Dictionary) -> String:
 			return "survey station %s . %s . frequency %s point %s ." % [code, SupervisorVoice.BEARINGS[row.bearing],
 				SupervisorVoice.digits(frequency[0].to_int()), SupervisorVoice.digits(frequency[1].to_int())]
 		Hint.PROCEED: return "proceed to station %s ." % code
-		Hint.BLOCKED: return "road blocked ahead . station %s . battery required ." % code
+		Hint.ON_FOOT: return "road ends . station %s ahead . battery required ." % code
 	return ""
 
 
@@ -1096,6 +1033,7 @@ func _walk() -> void:
 		await _check_hint(Hint.APPROACH, "01a_order_approach")
 		await _check_order_repeats()
 		var building := await _entrance(HOME)
+		print("DISPATCH_DEMO %s: a person gets from the road's end to the first door, %.0f m" % ["ok" if _walkable(home) else "FAIL", home.walk])
 		await _face(building.global_position + Vector3.UP * 40.0, "01b_ahead", rv.global_position + rv.global_basis.x * 5.0)
 		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", _ground($WorldGenerator.field, home_grounds.world(home_grounds.court), 0.6))
 		player.global_position = _ground($WorldGenerator.field, home_grounds.world(home_grounds.door + Vector2(0, 4)), 0.6)
@@ -1199,11 +1137,10 @@ func _walk() -> void:
 	elif scenario == DRIVE:
 		await _drive()
 	elif scenario == WALK:
-		await _check_hint(Hint.BLOCKED, "05a_order_blocked")
-		print("DISPATCH_DEMO %s: a person fits between the trees" % ("ok" if _passable(0.45, 14.0) else "FAIL"))
-		print("DISPATCH_DEMO %s: the RV does not pass within 32 m of the road" % ("ok" if not _passable(1.9, 32.0) else "FAIL"))
-		await _face(trees.origin + Vector3.UP * 0.5, "05_trees", trees_from + trees.basis.x * 5.0 - trees.basis.z * 3.0)
+		await _check_hint(Hint.ON_FOOT, "05a_order_on_foot")
 		var building := await _entrance(station.id)
+		print("DISPATCH_DEMO %s: a person gets from the road's end to the door, %.0f m" % ["ok" if _walkable(station) else "FAIL", station.walk])
+		await _face(building.global_position + Vector3.UP * 40.0, "05_road_end", rv.global_position + rv.global_basis.x * 5.0)
 		print("DISPATCH_DEMO %s: the dead station looks as staged" % ("ok" if grounds.plan.seed == DemoProfile.BUILDING and building.get_meta("poi_seed") == DemoProfile.BUILDING and grounds.plan.ruin.get("heavy", false) else "FAIL"))
 		var forecourt := grounds.world(grounds.door + Vector2(0, 36))
 		await _face(building.global_position + Vector3.UP * 16.0, "05b_station", _ground($WorldGenerator.field, forecourt, 0.0))
@@ -1427,7 +1364,7 @@ func _expect(done: Callable, what: String, seconds := 30.0) -> void:
 	print("DISPATCH_DEMO %s: %s" % ["ok" if await _until(done, seconds) else "FAIL", what])
 
 
-## A plain driver on the real road: how long the trip takes and that the trees stop the RV.
+## A plain driver on the real road: how long the trip to the road's end takes.
 func _drive() -> void:
 	await get_tree().create_timer(3.0).timeout
 	rv.get_node("DriverSeat").interact_hold(player)
@@ -1440,6 +1377,7 @@ func _drive() -> void:
 	rv.vehicle_impact.connect(func(kind: String, loss: float, damage: float) -> void:
 		print("DISPATCH_DEMO impact %s loss=%.1f damage=%.0f at=%s by=%s" % [kind, loss, damage, rv.global_position, rv.get_colliding_bodies().map(func(node: Node) -> String: return str(node.get_path()).right(50))]))
 	var next := 0
+	while next < path.size() - 1 and rv.to_local(Vector3(path[next].x, rv.global_position.y, path[next].y)).z > 0.0: next += 1 # The road ends behind the RV.
 	var from := elapsed
 	var stopped := 0.0
 	var limit: float = rv.max_steering
@@ -1466,33 +1404,34 @@ func _drive() -> void:
 	print("DISPATCH_DEMO %s: no Barrel Man stands on the road" % ("ok" if not waiting else "FAIL"))
 	print("DISPATCH_DEMO %s: the dead station is still the one on the list" % ("ok" if _listed() else "FAIL"))
 	print("DISPATCH_DEMO bed: '%s'" % (rv.get_node("CraftingStation").craft_rejection_reason("printed_player") if rv.has_node("CraftingStation") else "gone"))
-	print("DISPATCH_DEMO drive %.0f s, stopped %.0f m from the trees, %.0f m past, health=%.0f, engine=%s" % [elapsed - from, rv.global_position.distance_to(trees.origin), -trees.affine_inverse().basis.z.dot(rv.global_position - trees.origin), player.current_player_health, rv.energy.engine_running])
+	print("DISPATCH_DEMO drive %.0f s, stopped %.0f m from the end of the road, health=%.0f, engine=%s" % [elapsed - from, Vector2(rv.global_position.x, rv.global_position.z).distance_to(station.connection), player.current_player_health, rv.energy.engine_running])
 	await _shoot("08_drive_end")
 
 
-## Whether a body of this radius gets past the fallen trees without leaving the given strip.
-func _passable(radius: float, half_width: float) -> bool:
-	const CELL := 0.3
+## Whether a person gets from the end of the road to the court in front of the door.
+func _walkable(site: SitePlan) -> bool:
+	const CELL := 0.4
+	const HALF_WIDTH := 14.0
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = CylinderShape3D.new()
-	query.shape.radius = radius
+	query.shape.radius = 0.45
 	query.shape.height = 0.8
 	query.exclude = [player.get_rid(), rv.get_rid()]
 	var space := player.get_world_3d().direct_space_state
 	var field: WorldField = $WorldGenerator.field
-	var open: Array[Vector2i] = []
-	for x in range(-int(half_width / CELL), int(half_width / CELL) + 1): open.append(Vector2i(x, 0))
+	var length := site.connection.distance_to(site.door_court)
+	var ahead := site.connection.direction_to(site.door_court)
+	var open: Array[Vector2i] = [Vector2i.ZERO]
 	var seen: Dictionary = {}
 	while not open.is_empty():
 		var cell: Vector2i = open.pop_back()
-		if seen.has(cell) or absf(cell.x * CELL) > half_width or cell.y < 0: continue
+		if seen.has(cell) or absf(cell.x * CELL) > HALF_WIDTH or cell.y < 0: continue
 		seen[cell] = true
-		var at := trees * Vector3(cell.x * CELL, 0, 7.0 - cell.y * CELL)
-		at.y = field.height_at(at.x, at.z) + 1.0
+		if cell.y * CELL >= length: return true
+		var at := _ground(field, site.connection + ahead * cell.y * CELL + ahead.orthogonal() * cell.x * CELL, 1.0)
 		query.transform = Transform3D(Basis.IDENTITY, at)
 		if space.intersect_shape(query, 8).any(func(hit: Dictionary) -> bool: return not RVConnection.is_rv(RVConnection.resolve(hit.collider))): continue
-		if 7.0 - cell.y * CELL < -11.0: return true
-		for step_to: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]: open.append(cell + step_to)
+		for step_to: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]: open.append(cell + step_to)
 	return false
 
 

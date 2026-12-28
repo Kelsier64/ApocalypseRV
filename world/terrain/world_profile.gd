@@ -28,9 +28,9 @@ func opening_shelter_id() -> String:
 func relay_seed(_region: Vector2i) -> int:
 	return -1
 
-## Staged drives can keep a continuous approach without adding checkpoint data.
-func relay_walks(_region: Vector2i) -> bool:
-	return true
+## Metres from a relay station's door to the end of its road, or -1 for the seed's own roll. A staged scene may override it.
+func relay_walk(_region: Vector2i) -> float:
+	return -1.0
 
 ## Whether a station may keep fence and obstacles. Staged scenes can clear theirs.
 func relay_remains(_region: Vector2i) -> bool:
