@@ -26,6 +26,7 @@
 | 中繼站最後一段路 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `--road-end --world-seed=1`，從車道盡頭出發。走到門口是緊張還是無聊？距離合不合適？霧裡找不找得到門？再開 RV 穿過去，越野的代價夠不夠讓人猶豫？ |
 | 中繼站周圍與公路兩旁的地形 | 用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 走完兩座站之間的路：前路會不會一段一段露出來，還是仍然太空；翻土丘走向站門是緊張還是拖；把 RV 硬開過土丘的代價夠不夠；路旁土坡會不會太常擋住去路、離開公路時找不找得到缺口。坡度與高度在 [relay_earth.gd](../../world/terrain/relay_earth.gd) 和 [world_field.gd](../../world/terrain/world_field.gd) 的 `BANK_*` |
 | 中繼站外的鐵絲網與拒馬 | 用同一個測試場加 `--road-end --world-seed=3`（車道盡頭就看得到圍欄）或 `--world-seed=8`（走得比較遠）。被網子擋住時會不會自然沿著找破口，還是覺得卡住；網子擋得住人但 RV 壓得過去，合不合理；拒馬在霧裡像不像黑影、開車會不會太容易撞上；兩種東西會不會太多或太少 |
+| 中繼站外斷掉的電線 | 用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed`：順著電線桿走，路上還會不會空；火花夠不夠早看到、聽到，知不知道不能碰；碰到的傷害夠不夠痛。再用 `At the end of the road`：會不會沿著網子找到被電線桿壓垮的破口，打擊下會不會太煩；修好站出來時，注不注意得到斷線開始冒火花，濃霧裡能不能靠它認路。傷害與間隔沿用 [bunker_hazard_settings.tres](../../world/instances/bunker_hazard_settings.tres)，位置與比例在 [relay_line.gd](../../world/terrain/relay_line.gd) |
 | SAN 隨處境升降 | 地堡、夜間開車、被追、看到屍體時掉得快慢合不合理；待在亮著燈的 RV 等到一半會不會太慢；SAN 歸零後開車的油門卡住、方向盤偏、換檔失敗會不會太常或太難應付，踩煞車是否都來得及。用 [san_playground](../../tests/playgrounds/san_playground.tscn) 與 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Playground 分頁可設定 SAN 並列出目前速率與原因 |
 | 休息椅 | 搬運、擺進 RV 和放在地上順不順；坐下與站起的視角跳動會不會不舒服；站起的位置合不合理；回復速度值不值得帶一張。用 [san_playground](../../tests/playgrounds/san_playground.tscn) 的 Chair 場景 |
 | 主畫面與失敗畫面的節奏 | 開機檢查的速度看不看得清、夠不夠襯托 `Failed to reach command`；停頓與清空的長短；失敗畫面約 16 秒才出片名會不會太久；看不看得懂為什麼沒能重印。用 [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn)，`settings` → Playground 選原因 |
@@ -104,6 +105,7 @@
 | 廢車堵路重做 | 2026-12-26 使用者覺得效果不好，先停用。開關是 `WorldProfile.road_blockades()`，規則見[世界系統](../systems/world.md#road-events)。重做前先問使用者哪裡不好。現有版本用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 的 **Wreck gap** 與 **Blocked road** 看 |
 | 月光與雲重做 | 2026-12-26 使用者覺得效果不好，先停用。開關是 `WorldAtmosphereProfile.moon_enabled`，規則見[環境系統](../systems/environment.md#moonlight)。重做前先問使用者哪裡不好。現有版本用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Moonlit drive` 看 |
 | 公路事件 | 斷橋改道、前任派遣員的翻車與黑盒子、會響的電話亭、調度喇叭預告前方不通。現有的廢車、釘帶、油桶與油桶人已接到路段上，見[世界系統](../systems/world.md#road-events) |
+| 中繼站的舊防線 | 設計見 [GDD 第 9 節](../../GDD.md#section-9)。動工前先測三件事，不行就回來跟使用者討論：地形格距（`WorldProfile.terrain_step`）做不做得出蹲得進去的壕溝；溝壁擋不擋得住落彈的爆炸；擋不擋得住巨人的視線 |
 | 設定檔統一管理 | 原 GitHub issue #30，只有標題沒有範圍；動工前先跟使用者確認要統一哪些設定 |
 | 植被隨風擺動 | 樹、草與布料不隨風擺動，目前沒有任何擺動著色器，所有植被材質都要改；輕物件也不會被吹動。其他風的延伸方向在 [GDD 第 9 節](../../GDD.md#section-9) |
 | 休眠 RV 不受側風 | 停到休眠的 RV 不跑 `_integrate_forces`，陣風來時不會晃，要等別的東西喚醒它；若試玩覺得停車時該晃，在底盤的物理步依風力喚醒 |

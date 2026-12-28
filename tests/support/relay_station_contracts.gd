@@ -25,10 +25,31 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	network.dispatch.quota.update(0.0, Vector2(PROFILE.leave_radius + 1.0, 0))
 	check.call(DispatchNetwork.station_of(live.id + ":stairs:bunker") == live.id and DispatchNetwork.station_of("region:1,2:slot:0").is_empty(),
 		"Nested interiors belong to their relay and other sites to none")
+	await _wire(tree, arena, player, dead.id, false, check)
 	await _repair(tree, arena, manager, player, network, dead.id, check)
+	await _wire(tree, arena, player, dead.id, true, check)
 	await _deliver(tree, arena, manager, player, network, live.id, check)
 	network.free()
 
+
+## The parted wire outside a dead station is harmless until the repair.
+static func _wire(tree: SceneTree, arena: Node3D, player: CharacterBody3D, id: String, powered: bool, check: Callable) -> void:
+	var feet: Vector3 = player.feet_position()
+	var path := PackedVector3Array([feet + Vector3(-2, 0.05, 0), feet + Vector3(2, 0.05, 0)])
+	var wire := LiveWire.SCENE.instantiate() as LiveWire
+	wire.setup({"id": id, "path": path, "drop": PackedVector3Array([path[0] + Vector3.UP * 8.0, path[0]])}, true)
+	var health: float = player.current_player_health
+	player.damage_cooldown = 0.0
+	arena.add_child(wire)
+	check.call(wire.touches(player) and wire.path.size() == 3, "The wire at the player's feet touches them, its far end up the pole does not count")
+	for i in 5: await tree.physics_frame
+	check.call(wire.live == powered, "The wire outside a station carries power only while the station does")
+	check.call((player.current_player_health < health) == powered, "Only a live wire hurts who touches it")
+	player.current_player_health = health
+	player.global_position += Vector3(0, 0, 1.5)
+	check.call(not wire.touches(player), "A step beside the wire is safe")
+	player.global_position -= Vector3(0, 0, 1.5)
+	wire.free()
 
 static func _enter(arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, id: String, check: Callable) -> Node3D:
 	player.inventory.items.clear()

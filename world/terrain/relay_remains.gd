@@ -4,9 +4,13 @@ class_name RelayRemains
 ## with breaches, fallen posts and steel hedgehogs. The layout belongs to the
 ## station and never closes a ring; tiles build the pieces rooted on them. A
 ## standing span stops people and gives way to the RV like other light props.
-const VERSION := 1
-const SHARE := 0.5 ## Stations that kept any fence.
-const SIDE_SHARE := 0.6
+const VERSION := 2
+const SHARE := 0.8 ## Stations that kept any fence.
+const SECOND_SHARE := 0.6 ## Of those, walks with room for a second line across the way in.
+const SIDE_SHARE := 0.8
+const APART := 22.0 ## Between the two lines.
+const RUN_UP := 12.0 ## From the road's end to the nearest line, for the same reason.
+const CLIMB := 0.35 ## Most the last metres before a line may go up: the RV has to reach it with some speed.
 const MAX_HEDGEHOGS := 3
 const SPAN := PerimeterMeshes.SPAN
 const REACH := 5 ## Most spans on either side of the way in.
@@ -23,13 +27,15 @@ var breaches := PackedVector2Array()
 var hedgehogs: Array[Dictionary] = []
 
 func _init(grounds: RelayGrounds) -> void:
-	if not grounds.site.remains: return
 	var rng := grounds.site.rng("relay_remains", VERSION)
-	var fenced := rng.randf() < SHARE
+	var picked := grounds.site.perimeter
+	var fences := 0 if rng.randf() >= SHARE else 2 if rng.randf() < SECOND_SHARE else 1
+	fences = picked.get("fences", fences)
 	var damage := rng.randf_range(0.25, 0.6)
 	var count := rng.randi_range(0, MAX_HEDGEHOGS)
-	if fenced:
-		_front(grounds, rng, damage)
+	count = picked.get("hedgehogs", count)
+	if fences > 0:
+		_front(grounds, rng, damage, fences)
 		for side: float in [-1.0, 1.0]:
 			if rng.randf() < SIDE_SHARE:
 				var start := Vector2(side * FLANK, rng.randf_range(-24.0, 14.0))
@@ -38,7 +44,7 @@ func _init(grounds: RelayGrounds) -> void:
 
 ## Across the way in. A walk has room for the line anywhere between its two
 ## turning areas; a drive passes through the old gate opening.
-func _front(grounds: RelayGrounds, rng: RandomNumberGenerator, damage: float) -> void:
+func _front(grounds: RelayGrounds, rng: RandomNumberGenerator, damage: float, fences: int) -> void:
 	var site := grounds.site
 	if site.walk <= 0.0:
 		var y := site.footprint.end.y + 3.5
@@ -49,14 +55,51 @@ func _front(grounds: RelayGrounds, rng: RandomNumberGenerator, damage: float) ->
 	var end := grounds.local(site.connection)
 	var axis := court.direction_to(end)
 	var near := RelayGrounds.COURT + 4.0
-	var far := court.distance_to(end) - 5.0
+	var far := court.distance_to(end) - RUN_UP
 	if far < near: return
-	var across := axis.orthogonal().rotated(rng.randf_range(-0.16, 0.16))
-	var left := rng.randi_range(3, REACH)
-	var right := rng.randi_range(3, REACH)
-	# Off to one side, so the straight line to the door can meet netting.
-	var breach := rng.randi_range(0, left + right - BREACH)
-	_run(rng, court + axis * rng.randf_range(near, far) - across * left * SPAN, across, left + right, damage, axis, breach)
+	var profile := RelayEarth.walk_profile(site)
+	var length := court.distance_to(end)
+	var line := grounds.line
+	var places := PackedFloat32Array()
+	var side := -1.0 if rng.randf() < 0.5 else 1.0
+	for i in fences:
+		var across := axis.orthogonal().rotated(rng.randf_range(-0.16, 0.16))
+		var left := rng.randi_range(3, REACH)
+		var right := rng.randi_range(3, REACH)
+		var breach := -1
+		var along := -1.0
+		if i == 0 and line.felled.size() == 2:
+			# The pole came down on this line and opened it.
+			var middle := line.felled[0].lerp(line.felled[1], 0.5) - court
+			along = middle.dot(axis)
+			if along < near or along > far: along = -1.0
+			else:
+				var off := (middle - axis * along).dot(across) / SPAN
+				side = signf(off)
+				if side < 0.0: left = REACH
+				else: right = REACH
+				breach = clampi(roundi(left + off - BREACH * 0.5), 0, left + right - BREACH)
+		if breach < 0:
+			# To the side the last breach was not on, so nobody walks straight through both.
+			var half := (left + right) / 2
+			breach = rng.randi_range(0, half - BREACH) if side > 0.0 else rng.randi_range(half, left + right - BREACH)
+			side = -side
+			along = _place(rng, near, far, places, func(s: float) -> bool:
+				if RelayLine.climb(profile, length, s) > CLIMB: return false
+				for j in left + right + 1:
+					var post := court + axis * s + across * (j - left) * SPAN
+					if line.clearance(post) < 2.0 or line.clearance(post + across * SPAN * 0.5) < 2.0: return false
+				return true)
+			if along < 0.0: continue
+		places.append(along)
+		_run(rng, court + axis * along - across * left * SPAN, across, left + right, damage, axis, breach)
+
+## A place along the way in that suits a line, or -1.
+func _place(rng: RandomNumberGenerator, near: float, far: float, taken: PackedFloat32Array, suits: Callable) -> float:
+	for attempt in 24:
+		var at := rng.randf_range(near, far)
+		if Array(taken).all(func(other: float) -> bool: return absf(other - at) >= APART) and suits.call(at): return at
+	return -1.0
 
 func _run(rng: RandomNumberGenerator, start: Vector2, along: Vector2, count: int, damage: float, out: Vector2, breach := -1) -> void:
 	# The cranked arms lean out over whoever wants in. A mesh cannot be mirrored
@@ -102,7 +145,7 @@ func _block(grounds: RelayGrounds, rng: RandomNumberGenerator, count: int) -> vo
 		for attempt in 12:
 			var at := from.lerp(to, rng.randf_range(0.1, 1.0)) + Vector2(rng.randf_range(-15.0, 15.0), rng.randf_range(-2.0, 2.0))
 			if grounds.gap(at) < 2.5 or site.walk_distance(grounds.world(at)) < 2.5: continue
-			if clearance(at) < 3.5 or hedgehogs.any(func(other: Dictionary) -> bool: return at.distance_to(other.at) < 5.0): continue
+			if clearance(at) < 3.5 or grounds.line.clearance(at) < 3.5 or hedgehogs.any(func(other: Dictionary) -> bool: return at.distance_to(other.at) < 5.0): continue
 			hedgehogs.append({"at": at, "yaw": rng.randf_range(-PI, PI), "tilt": rng.randf_range(-0.14, 0.14)})
 			break
 
@@ -122,12 +165,14 @@ func blocks_breach(at: Vector2, radius: float) -> bool:
 ## `claims` are (x, z, radius) circles that scatter must leave free.
 static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid) -> Dictionary:
 	var standing: Array[Dictionary] = []
-	var result := {"standing": standing, "fallen": {}, "hedgehogs": [], "claims": []}
+	var result := {"standing": standing, "fallen": {}, "hedgehogs": [], "claims": [], "line": {}, "abandoned": false}
 	var bounds := field.tiles.rect(key, field.profile)
 	var region := field.regions.plan(field.regions.at(bounds.get_center()))
 	if not region.relay or not bounds.grow(RelayGrounds.REACH + 40.0).has_point(region.station): return result
 	var grounds := field.grounds(field.locations.relay(region))
 	var remains := grounds.remains
+	result.line = RelayLine.plan_tile(field, key, grid, grounds, result.claims)
+	result.abandoned = field.relay_abandoned(grounds.site.id)
 	for breach in remains.breaches:
 		var p := grounds.world(breach)
 		result.claims.append(Vector3(p.x, p.y, BREACH_CLEAR))
@@ -164,6 +209,7 @@ static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid) -> Di
 	return result
 
 static func build(chunk: ChunkGenerator, planned: Dictionary) -> void:
+	if not planned.line.is_empty(): RelayLine.build(chunk, planned.line, planned.abandoned)
 	BreakableProps.build(chunk, "RelayFence", planned.standing, LAYER | TreeImpact.SHRUB_LAYER, SPEED_RETAINED)
 	for id: StringName in planned.fallen:
 		for entry: Dictionary in ForestScenery.batch(chunk, "RelayFence_%s" % id, ScatterMeshes.mesh(id), planned.fallen[id]).values():

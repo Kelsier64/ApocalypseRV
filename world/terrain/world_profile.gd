@@ -3,7 +3,7 @@ class_name WorldProfile
 ## The only generation the game builds and the only one a checkpoint may carry.
 ## Distances are in metres. The open world is a function of seed, these settings
 ## and per-domain content versions. `generation_version` only gates checkpoints.
-const CURRENT_GENERATION := 29
+const CURRENT_GENERATION := 30
 const OPENING_SHELTERS := ["orientation_shelter", "starting_shelter"]
 @export var generation_version: int = CURRENT_GENERATION
 var chunk_length: float = 150.0
@@ -32,9 +32,10 @@ func relay_seed(_region: Vector2i) -> int:
 func relay_walk(_region: Vector2i) -> float:
 	return -1.0
 
-## Whether a station may keep fence and obstacles. Staged scenes can clear theirs.
-func relay_remains(_region: Vector2i) -> bool:
-	return true
+## A staged scene may pick a station's fence lines across the way in ("fences"), "hedgehogs" and power "line".
+## What it leaves out stays with the seed.
+func relay_perimeter(_region: Vector2i) -> Dictionary:
+	return {}
 
 ## Whether clusters of wrecks narrow or close roads. Paused in play; a method, because the checkpoint stores every variable.
 func road_blockades() -> bool:

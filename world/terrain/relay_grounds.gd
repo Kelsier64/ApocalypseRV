@@ -29,6 +29,7 @@ var door: Vector2
 var court: Vector2
 ## Fence and obstacles left around the station.
 var remains: RelayRemains
+var line: RelayLine
 var _passage: Transform3D
 var _passage_extents: Vector3
 var _walls: Array[Rect2] = []
@@ -50,6 +51,7 @@ func _init(data: SitePlan, abandoned := false) -> void:
 	_walls.assign(plan.footprint)
 	_rounds.assign(plan.rounds)
 	_overhead.assign(plan.overhead)
+	line = RelayLine.new(self)
 	remains = RelayRemains.new(self)
 
 func local(point: Vector2) -> Vector2:
@@ -97,7 +99,8 @@ func fits(point: Vector2, margin: float, wall_margin: float) -> bool:
 ## Check the actual leaning trunk against a standing player swept along
 ## the gap. Small plants and breakable shrubs can grow across that line.
 func blocks_walk(tree: Dictionary) -> bool:
-	if remains.blocks_breach(local(Vector2(tree.point.x, tree.point.z)), tree.radius): return true
+	var at := local(Vector2(tree.point.x, tree.point.z))
+	if remains.blocks_breach(at, tree.radius) or line.blocks(at, tree.radius): return true
 	if site.walk <= 0.0: return false
 	# The way in rises and falls: hold the sweep at the height of the tree's own ground.
 	var sweep := _passage

@@ -45,10 +45,20 @@ func _fold(site: SitePlan) -> void:
 	_axis = site.door_court.direction_to(site.connection)
 	var rng := site.rng("walk_earth", 1)
 	_skew = rng.randf_range(-0.3, 0.3)
+	_profile = _rises(_length, rng)
+
+## The walk's profile on its own, for what is placed before the ground is made.
+static func walk_profile(site: SitePlan) -> PackedFloat32Array:
+	var rng := site.rng("walk_earth", 1)
+	rng.randf_range(-0.3, 0.3) # The skew comes first.
+	return _rises(site.door_court.distance_to(site.connection), rng)
+
+static func _rises(length: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var profile := PackedFloat32Array()
 	var first := RelayGrounds.COURT + OPEN
-	var last := _length - ROAD - KNOT
-	_profile.resize(maxi(2, ceili(_length / KNOT) + 1))
-	if last - first < KNOT * 4.0: return
+	var last := length - ROAD - KNOT
+	profile.resize(maxi(2, ceili(length / KNOT) + 1))
+	if last - first < KNOT * 4.0: return profile
 	var count := maxi(1, roundi((last - first) / rng.randf_range(SPACING.x, SPACING.y)))
 	var turns: Array[Vector2] = [Vector2(first, 0.0)]
 	var width := (last - first) / count
@@ -56,22 +66,25 @@ func _fold(site: SitePlan) -> void:
 		if i > 0: turns.append(Vector2(first + width * i, -rng.randf_range(HOLLOWS.x, HOLLOWS.y)))
 		turns.append(Vector2(first + width * (i + rng.randf_range(0.4, 0.6)), rng.randf_range(CRESTS.x, CRESTS.y)))
 	turns.append(Vector2(last, 0.0))
-	var step := _length / (_profile.size() - 1)
-	for i in _profile.size():
+	var step := length / (profile.size() - 1)
+	for i in profile.size():
 		var s := i * step
 		for j in range(1, turns.size()):
 			if s < turns[j - 1].x or s > turns[j].x: continue
-			_profile[i] = lerpf(turns[j - 1].y, turns[j].y, smoothstep(turns[j - 1].x, turns[j].x, s))
+			profile[i] = lerpf(turns[j - 1].y, turns[j].y, smoothstep(turns[j - 1].x, turns[j].x, s))
 	# Smoothstep is half again as steep as its chord.
-	for i in range(1, _profile.size()): _profile[i] = clampf(_profile[i], _profile[i-1] - step * LANE_SLOPE, _profile[i-1] + step * LANE_SLOPE)
-	for i in range(_profile.size() - 2, -1, -1): _profile[i] = clampf(_profile[i], _profile[i+1] - step * LANE_SLOPE, _profile[i+1] + step * LANE_SLOPE)
+	for i in range(1, profile.size()): profile[i] = clampf(profile[i], profile[i-1] - step * LANE_SLOPE, profile[i-1] + step * LANE_SLOPE)
+	for i in range(profile.size() - 2, -1, -1): profile[i] = clampf(profile[i], profile[i+1] - step * LANE_SLOPE, profile[i+1] + step * LANE_SLOPE)
+	return profile
 
 ## Metres above the yard's grade on the way in, at its middle.
 func rise(along: float) -> float:
-	if _profile.is_empty(): return 0.0
-	var at := clampf(along / _length, 0.0, 1.0) * (_profile.size() - 1)
-	var i := mini(floori(at), _profile.size() - 2)
-	return lerpf(_profile[i], _profile[i + 1], at - i)
+	return read(_profile, along / _length) if not _profile.is_empty() else 0.0
+
+static func read(profile: PackedFloat32Array, fraction: float) -> float:
+	var at := clampf(fraction, 0.0, 1.0) * (profile.size() - 1)
+	var i := mini(floori(at), profile.size() - 2)
+	return lerpf(profile[i], profile[i + 1], at - i)
 
 ## How far the ground may leave the planner's height, from what stays level nearby.
 func room(p: Vector2) -> float:

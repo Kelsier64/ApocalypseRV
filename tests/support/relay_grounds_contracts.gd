@@ -8,6 +8,7 @@ static func run(check: Callable) -> void:
 	_earth(check)
 	_banks(check)
 	_remains(check)
+	_lines(check)
 	var field := WorldField.new(42)
 	var dispatch := RelayDirectory.dispatch(field, WorldField.DISPATCH)
 	var states := {}
@@ -155,11 +156,51 @@ static func _banks(check: Callable) -> void:
 					open += int(bank < WorldField.BANK_HEIGHT * 0.2)
 	check.call(shut > 40 and open > 40, "Roads run between banks and open ground (%d, %d)" % [shut, open])
 
+## A power line beside the way in keeps out of the RV's lane, parts once and lays
+## its live end beside the straight way to the door, never on it.
+static func _lines(check: Callable) -> void:
+	const SEEDS := 96
+	var room := 0
+	var kept := 0
+	var opened := 0
+	var built := 0
+	for value in SEEDS:
+		var field := WorldField.new(value)
+		var site := field.locations.relay(field.regions.plan(field.regions.relay_key(Vector2i.ZERO)))
+		var grounds := field.grounds(site)
+		var line := grounds.line
+		if site.walk > 0.0 and site.door_court.distance_to(site.connection) > RelayLine.FIRST + RelayLine.END + RelayLine.SPACING.y: room += 1
+		if line.poles.is_empty():
+			check.call(line.live.is_empty() and line.felled.is_empty(), "Nothing is left of a line that is gone")
+			continue
+		kept += 1
+		for pole in line.poles: check.call(site.walk_distance(grounds.world(pole)) > RelayEarth.LANE and grounds.gap(pole) > 1.0, "Poles leave the RV's lane and both turning areas free")
+		for i in 9: check.call(site.walk_distance(grounds.world(line.felled[0].lerp(line.felled[1], i / 8.0))) > 4.0, "The lying pole leaves room to drive past")
+		for point in line.live: check.call(site.walk_distance(grounds.world(point)) > ForestStands.PLAYER_EXTENTS.x + LiveWire.REACH, "The live wire lies beside the straight way in")
+		for breach in grounds.remains.breaches:
+			for point in line.live: check.call(breach.distance_to(point) > RelayRemains.BREACH_CLEAR, "No breach leads onto the live wire")
+		var under := grounds.remains.breaches.size() > 0 and RelayLine._off(grounds.remains.breaches[0], line.felled[0], line.felled[1]) < RelayRemains.SPAN
+		opened += int(under)
+		if kept > 5: continue
+		var fresh := field.scanner_field()
+		for key in _remain_tiles(field, site):
+			var planned: Dictionary = ChunkGenerator.plan(field, key).remains
+			check.call(planned.line == ChunkGenerator.plan(fresh, key).remains.line, "A station's power line repeats from the seed")
+			for tree in field.trees(key):
+				check.call(not line.blocks(grounds.local(Vector2(tree.point.x, tree.point.z)), tree.radius), "Trunks keep out of the line's cutting")
+			if planned.line.is_empty() or planned.line.live.is_empty(): continue
+			built += 1
+			check.call(planned.line.live.id == site.id, "The live wire knows its station")
+			for x: Array in planned.line.live.spill: check.call(x[1].y - field.height_at(x[1].x, x[1].z) > LiveWire.HIGH, "The other torn wires hang out of reach")
+	check.call(absf(float(kept) / room - RelayLine.SHARE) < 0.16, "About the planned share of longer walks kept a line (%d of %d)" % [kept, room])
+	check.call(opened > 5 and built > 2, "Some lines came down on the fence, and wires get built (%d, %d)" % [opened, built])
+
 ## Remains of the perimeter leave a way through on foot, stop a person where they
 ## stand and yield to the RV.
 static func _remains(check: Callable) -> void:
 	const SEEDS := 96
 	var fenced := 0
+	var doubled := 0
 	var counts := {}
 	var crossings := 0
 	var built := false
@@ -173,6 +214,7 @@ static func _remains(check: Callable) -> void:
 		var copy := again.grounds(again.locations.relay(again.regions.plan(region.key))).remains
 		check.call(copy.pieces == remains.pieces and copy.breaches == remains.breaches and copy.hedgehogs == remains.hedgehogs, "A station's remains repeat from the seed")
 		fenced += int(not remains.pieces.is_empty())
+		doubled += int(remains.breaches.size() == RelayRemains.BREACH * 2)
 		counts[remains.hedgehogs.size()] = true
 		check.call(remains.hedgehogs.size() <= RelayRemains.MAX_HEDGEHOGS, "Few hedgehogs per station")
 		for item in remains.hedgehogs:
@@ -185,6 +227,7 @@ static func _remains(check: Callable) -> void:
 			check.call(_passable(field, grounds), "A person gets from the road end to the court through the remains (seed %d)" % value)
 		if not built and not remains.pieces.is_empty(): built = _yields(field, site, check)
 	check.call(absf(float(fenced) / SEEDS - RelayRemains.SHARE) < 0.16, "About the planned share of stations kept fence")
+	check.call(doubled > SEEDS * 0.15, "Two lines cross many of the longer walks (%d)" % doubled)
 	check.call(counts.size() == RelayRemains.MAX_HEDGEHOGS + 1 and crossings > 2 and built, "The sample holds every hedgehog count, crossed fences and a built one")
 
 static func _remain_tiles(field: WorldField, site: SitePlan) -> Array:
@@ -209,6 +252,10 @@ static func _passable(field: WorldField, grounds: RelayGrounds) -> bool:
 		for tree in field.trees(key):
 			var at := grounds.local(Vector2(tree.point.x, tree.point.z))
 			walls.append([at, at, tree.radius])
+		var line := grounds.line
+		for pole in line.poles: walls.append([pole, pole, 0.2])
+		for path: PackedVector2Array in [line.felled, line.live]:
+			for i in path.size() - 1: walls.append([path[i], path[i + 1], LiveWire.REACH])
 		for layer in ScatterCatalog.layers():
 			if not layer.solid: continue
 			for item: Dictionary in tile.scatter[layer.id]:

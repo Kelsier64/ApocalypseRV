@@ -81,7 +81,7 @@ func relay(region: RegionPlanner.Region) -> SitePlan:
 	result.staged_seed = profile.relay_seed(region.key)
 	result.family = RelayDirectory.silhouette(regions.world_seed, region.key, profile) if result.staged_seed < 0 else MegashelterPlan.family_of(result.staged_seed)
 	_approach(result, region)
-	result.remains = profile.relay_remains(region.key)
+	result.perimeter = profile.relay_perimeter(region.key)
 	_relays[region.key] = result
 	return result
 
