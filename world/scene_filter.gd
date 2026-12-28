@@ -22,7 +22,7 @@ var _compositor := Compositor.new()
 var _camera: WeakRef
 var _ground := INF
 # Written on the main thread, replaced whole, read by the render thread.
-var _look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+var _look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
 
 func _init() -> void:
 	effect_callback_type = CompositorEffect.EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
@@ -53,12 +53,12 @@ func follow(camera: Camera3D, style: Style, strength: float) -> void:
 	if _compositor.compositor_effects.is_empty(): _compositor.compositor_effects = [self]
 	if wanted.compositor != _compositor: wanted.compositor = _compositor
 	var environment := _environment(wanted)
-	var look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+	var look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
 	if environment != null and environment.fog_enabled:
 		var color := environment.fog_light_color.srgb_to_linear() * environment.fog_light_energy
 		var depth_fog := environment.fog_mode == Environment.FOG_MODE_DEPTH
 		look = PackedFloat32Array([environment.fog_depth_begin, environment.fog_depth_end if depth_fog else 0.0, environment.fog_depth_curve,
-			environment.fog_density, 1.0, color.r, color.g, color.b, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+			environment.fog_density, 1.0, color.r, color.g, color.b, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
 	look[4] = strength
 	var clock := WorldClock.find(wanted)
 	if clock != null and style == Style.INK_BANKS: # layers do not drift
@@ -72,6 +72,7 @@ func follow(camera: Camera3D, style: Style, strength: float) -> void:
 	if clock != null and environment == clock.environment:
 		look[12] = clock.lit_mist_density()
 		look[13] = environment.volumetric_fog_length
+		look[14] = clock.filter_banks
 	_look = look
 
 ## Break the reference from the compositor back to this effect.
@@ -102,7 +103,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		camera.basis.x.y, camera.basis.y.y, camera.basis.z.y, camera.origin.y - look[10],
 		camera.basis.x.z, camera.basis.y.z, camera.basis.z.z, camera.origin.z - look[9],
 		look[4], maxf(1.0, roundf(size.y / OUTLINE_HEIGHT)), look[2], look[11],
-		look[12], look[13], 0.0, 0.0,
+		look[12], look[13], look[14], 0.0,
 	]).to_byte_array()
 	# Outlines read neighbouring colors, so write aside and copy the result back.
 	var format := RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT

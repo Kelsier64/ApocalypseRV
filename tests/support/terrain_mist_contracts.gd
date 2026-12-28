@@ -426,9 +426,11 @@ static func _check_lit_mist(world: Node3D, check: Callable) -> void:
 		clock.set_time(1, 12.0)
 		var plain := Vector2(clock.environment.fog_depth_begin, clock.environment.fog_depth_end)
 		check.call(clock.lit_mist_density() == 0.0 and not clock.environment.volumetric_fog_enabled, "Distance fog alone draws no lit mist at fog %.1f" % level)
+		check.call(clock.filter_banks == 1.0, "The scene filter keeps its banks without lit mist at fog %.1f" % level)
 		quality.enabled = true
 		clock.apply_time()
 		check.call(clock.lit_mist_density() > 0.0 and mist.volume.visible and clock.environment.volumetric_fog_enabled, "Weather fog %.1f has a body that light falls into" % level)
+		check.call(is_equal_approx(clock.filter_banks, ATMOSPHERE.lit_mist_filter_banks), "The scene filter thins its banks inside the lit mist at fog %.1f" % level)
 		check.call(plain.is_equal_approx(Vector2(clock.environment.fog_depth_begin, clock.environment.fog_depth_end)), "Lit mist leaves the haze where gameplay reads it at fog %.1f" % level)
 		var day: Vector3 = mist.material.get_shader_parameter("glow")
 		clock.set_time(1, 0.0)

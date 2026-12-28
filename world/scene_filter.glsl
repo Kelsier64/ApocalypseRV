@@ -16,7 +16,7 @@ layout(push_constant, std430) uniform Params {
 	vec4 world_y; // camera basis row, height above the ground
 	vec4 world_z; // like world_x
 	vec4 look; // strength (negative: copy only), outline width in pixels, fog curve, fog layers (0: banks)
-	vec4 mist; // mean extinction per metre of the lit mist, its range in metres
+	vec4 mist; // mean extinction per metre of the lit mist, its range in metres, strength of the banks
 } params;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -119,7 +119,7 @@ vec2 banks(vec3 ray, float dist, ivec2 pixel) {
 	if (reach <= BANK_START) return vec2(0.0, 0.5);
 	float jitter = fract(52.9829189 * fract(dot(vec2(pixel), vec2(0.06711056, 0.00583715))));
 	vec3 eye = vec3(params.world_x.w, params.world_y.w, params.world_z.w);
-	float body_depth = BANK_DEPTH / end * mix(1.0, BANK_THIN, smoothstep(BANK_CLEAR.x, BANK_CLEAR.y, end));
+	float body_depth = params.mist.z * BANK_DEPTH / end * mix(1.0, BANK_THIN, smoothstep(BANK_CLEAR.x, BANK_CLEAR.y, end));
 	float depth = 0.0, thick = 0.0, weight = 0.0;
 	float from = 0.0;
 	for (int i = 0; i < STEPS; i++) {

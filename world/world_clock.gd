@@ -18,6 +18,8 @@ var moon := WorldMoon.new()
 var _moon_sky: MoonSky
 var _rain: WeatherRain
 var _lit_mist: WeatherMist
+## Strength of the scene filter's fog banks here, 0 to 1.
+var filter_banks := 1.0
 ## Presentation samples at the active camera, refreshed by apply_time; never saved.
 ## Visuals and sound read these instead of sampling the wind themselves.
 ## `dust` follows the gusts (particles); `haze_dust` uses the mean wind, so the
@@ -249,6 +251,7 @@ func apply_time(real_delta: float = 0.0) -> void:
 	environment.fog_depth_end = minf(profile.depth_end, _completed_scenery_mist_limit(real_delta))
 	environment.fog_depth_begin = minf(profile.depth_begin, environment.fog_depth_end * atmosphere.fog_begin_limit_ratio)
 	environment.fog_depth_curve = lerpf(profile.depth_curve, atmosphere.lit_mist_distance_curve, lit_mist)
+	filter_banks = lerpf(1.0, atmosphere.lit_mist_filter_banks, lit_mist)
 	# Weather haze and sky remain native lighting, independent of gray fill.
 	horizon = horizon.lerp(atmosphere.night_mist_color.lerp(atmosphere.fog_horizon_color, daylight), mist)
 	zenith = zenith.lerp(horizon, mist * atmosphere.fog_zenith_blend)

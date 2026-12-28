@@ -72,16 +72,20 @@ class_name WorldAtmosphereProfile
 ## Weather fog and station air with volumetric fog on (WeatherMist): the near and middle
 ## distance is patchy mist that light falls into, and the distance fog closes in behind it.
 ## Mean optical depth from the camera to where the distance fog hides everything; 0 turns it off.
-@export_range(0.0, 5.0, 0.05) var lit_mist_depth := 1.3
+## Keep it low: this mist is what veils a wall over the last 15 m, and a thick one clears as the player walks up.
+@export_range(0.0, 5.0, 0.05) var lit_mist_depth := 0.45
 ## The same in heavy weather fog, whose bright edge would otherwise ring the dark ground nearby.
-@export_range(0.0, 5.0, 0.05) var lit_mist_heavy_depth := 2.2
+@export_range(0.0, 5.0, 0.05) var lit_mist_heavy_depth := 0.9
 ## Volumetric range as a share of that distance; a wide view gets less (lit_mist_length).
 @export_range(0.01, 1.0, 0.01) var lit_mist_end_ratio := 0.55
 ## Curve of the distance fog behind the mist; higher leaves more of the middle to it.
-@export_range(0.01, 4.0, 0.01) var lit_mist_distance_curve := 1.6
+@export_range(0.01, 4.0, 0.01) var lit_mist_distance_curve := 2.0
+## Share of the scene filter's fog banks kept where the lit mist is full. Both are patches
+## in the near air; at full strength together they veil a wall right up to the player.
+@export_range(0.0, 1.0, 0.01) var lit_mist_filter_banks := 0.3
 ## Metres across a tile of large, middle and small patches, and gap and patch density against the mean.
 @export var lit_mist_patches := Vector3(170.0, 58.0, 21.0)
-@export var lit_mist_contrast := Vector2(0.2, 2.1)
+@export var lit_mist_contrast := Vector2(0.0, 2.6)
 ## Share of the distance fog's own color inside the mist; the sun and the lamps add the rest.
 @export_range(0.0, 1.0, 0.01) var lit_mist_skylight := 0.75
 @export_range(0.0, 8.0, 0.05) var lit_mist_sunlight := 1.4
