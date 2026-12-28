@@ -8,7 +8,7 @@ The recognizability of Lethal Company cannot be simplified to a 'bodycam filter'
 
 ApocalypseRV completed the previous round of low resolution, aged materials, cold gray fog, and model variants, but it still leans towards a 'low poly prototype with fog and dirt'. The main missing elements are model outlines, lighting composition, structural materials, and close-up presentation. Continuing to add more trees or full-screen noise will improve the visuals only marginally.
 
-The original [Horror Atmosphere Study](lethal-company-horror-atmosphere.md) focused on gameplay and information decay, where 'approaching a damaged monitor or work equipment' is a metaphor for the experience, not evidence that the original work uses bodycam photography or a specific shader.
+The original [Horror Atmosphere Study](horror-atmosphere.md) focused on gameplay and information decay, where 'approaching a damaged monitor or work equipment' is a metaphor for the experience, not evidence that the original work uses bodycam photography or a specific shader.
 
 ## I. Reference Sources and Evidence Boundaries
 
