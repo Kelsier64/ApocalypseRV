@@ -316,7 +316,7 @@ static func _check_relay_haze(world: Node3D, check: Callable) -> void:
 	var real := clock.game_seconds_per_real_second()
 	while RelayHaze.wall(clock.elapsed_seconds / real, phase, DEFAULT) > 0.0: clock.elapsed_seconds += real
 	clock.apply_time()
-	var reach := DEFAULT.relay_open.lerp(DEFAULT.relay_forest, clock.relay_haze.forest) * clock.relay_haze.air.reach
+	var reach := DEFAULT.relay_reach(true)
 	check.call(site.walk > 0.0 and is_equal_approx(clock.environment.fog_depth_end, reach.y) and is_equal_approx(clock.environment.fog_depth_begin, reach.x), "The clock closes the haze in on the walk to a station")
 	check.call(clock.weather.capture() == weather and clock.effective_visual_weather() == clock.weather.sample(), "The haze of a walk never writes the weather")
 	var low := ForestFog.make_material(DEFAULT, 0.5)

@@ -233,7 +233,7 @@ func apply_time(real_delta: float = 0.0) -> void:
 	var light_mist := minf(conditions.z / WorldWeather.FOG_LIGHT, 1.0)
 	_sample_wind()
 	var profile := atmosphere.mist(conditions, haze_dust, dust_surge)
-	if relay_haze.air != null: atmosphere.relay_mist(profile, relay_air, relay_haze.forest, relay_haze.air.reach, relay_wall)
+	if relay_haze.air != null: atmosphere.relay_mist(profile, relay_air, relay_haze.air.sand, relay_wall)
 	var wind_speed := wind_velocity.length()
 	mist_drift += wind.direction(elapsed_seconds) * atmosphere.mist_drift_speed(wind_speed) * real_delta
 	mist_torn = atmosphere.mist_torn(wind_speed)
@@ -277,7 +277,7 @@ func apply_time(real_delta: float = 0.0) -> void:
 	zenith = zenith.lerp(WeatherThunder.FLASH_COLOR, thunder.flash * WeatherThunder.SKY_SHARE)
 	environment.fog_light_color = horizon
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
-	var station_end := atmosphere.relay_reach(relay_haze.forest, relay_haze.air.reach if relay_haze.air != null else 1.0).y
+	var station_end := atmosphere.relay_reach(relay_haze.air != null and relay_haze.air.sand).y
 	var bank := daylight if lit_volume and relay_haze.site != null else 0.0
 	var corner := WorldAtmosphereProfile.view_corner(camera.fov, get_viewport().get_visible_rect().size.aspect()) if camera != null else 1.0
 	# Eased, so the plain scattering does not jump when a station comes into reach.

@@ -6,15 +6,13 @@ class_name RelayHaze
 
 ## A camera this far from the last lookup asks the planner again.
 const LOOKUP := 16.0
-## Samples along the walk and to either side of it that decide what grows there.
+## Samples along the walk and to either side of it that decide whether it is dry.
 const STEPS := 5
 const SIDE := 24.0
 
 ## What a station's surroundings settle once, so its air never changes underway.
 class Air:
-	var trees := 0.0 ## Mean chance of a trunk around the walk.
 	var sand := false ## Blowing sand instead of mist.
-	var reach := 1.0 ## Scales the distance at which everything is hidden.
 	var phase := 0.0 ## Offsets the sand walls between stations.
 
 ## Metres outside a station's ground: its lot and the walk from the road end.
@@ -27,8 +25,6 @@ static func lead(site: SitePlan, profile: WorldAtmosphereProfile) -> float:
 
 ## 0 away from every such station, 1 on its ground, at the last sampled point.
 var amount := 0.0
-## 0 on open ground, 1 where trees already break up the view.
-var forest := 0.0
 ## Air of the nearest station; null away from all of them.
 var air: Air
 ## Nearest station in reach, also before its air begins; null when there is none.
@@ -42,7 +38,6 @@ var _airs: Dictionary[String, Air] = {}
 
 func clear() -> void:
 	amount = 0.0
-	forest = 0.0
 	air = null
 	site = null
 	away = INF
@@ -70,8 +65,6 @@ func sample(field: WorldField, point: Vector2, profile: WorldAtmosphereProfile) 
 		amount = near
 		if not _airs.has(plan.id): _airs[plan.id] = air_of(field, plan, profile)
 		air = _airs[plan.id]
-		forest = smoothstep(profile.relay_forest_trees.x, profile.relay_forest_trees.y, air.trees)
-
 static func air_of(field: WorldField, site: SitePlan, profile: WorldAtmosphereProfile) -> Air:
 	var result := Air.new()
 	var side := site.door_court.direction_to(site.connection).orthogonal() * SIDE
@@ -79,12 +72,10 @@ static func air_of(field: WorldField, site: SitePlan, profile: WorldAtmospherePr
 	for i in STEPS:
 		var middle := site.door_court.lerp(site.connection, float(i) / (STEPS - 1))
 		for at: Vector2 in [middle - side, middle, middle + side]:
-			result.trees += field.tree_chance(at) / (STEPS * 3)
 			dryness += WorldWind.dryness_for(field.biome_at(at)) / (STEPS * 3)
 	result.sand = dryness >= profile.relay_sand_dryness
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([field.world_seed, site.id, "relay_air"])
-	result.reach = 1.0 + random.randf_range(-1.0, 1.0) * profile.relay_reach_spread
 	result.phase = random.randf()
 	return result
 

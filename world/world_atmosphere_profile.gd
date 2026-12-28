@@ -160,17 +160,12 @@ class_name WorldAtmosphereProfile
 
 @export_group("Relay Haze")
 ## The air around a relay station with a walk (RelayHaze), apart from the weather.
-## Where it starts and where it hides everything (x to y). Trees already cut the
-## view, so a wooded walk stays more open: its trunks should fade one behind the
-## other, not vanish together. It goes with the daylight, because a night is dark
-## enough. Keep both ends above WhiteApparition.SPAWN_MIN after relay_reach_spread,
-## or no apparition can stand in it.
-@export var relay_open := Vector2(3.0, 45.0)
-@export var relay_forest := Vector2(6.0, 75.0)
-## How far a station's own seed moves those distances either way.
-@export_range(0.0, 0.5, 0.01) var relay_reach_spread := 0.12
-## Mean trunk chance around the walk that counts as open ground and as forest.
-@export var relay_forest_trees := Vector2(0.15, 0.25)
+## Where it starts and where it hides everything (x to y), in mist and in blowing sand. This is
+## only the floor under the view, for gameplay and for play without volumetric fog; how thick the
+## walk feels is lit_mist_station_density. It goes with the daylight, because a night is dark enough.
+## Keep both ends above WhiteApparition.SPAWN_MIN, or no apparition can stand in it.
+@export var relay_mist_reach := Vector2(6.0, 75.0)
+@export var relay_sand_reach := Vector2(3.0, 45.0)
 ## The air fills the station's own ground, its lot and its walk, and this far around it.
 @export_range(0.0, 100.0, 1.0, "suffix:m") var relay_margin := 15.0
 ## How far out from that ground it starts to gather, for the shortest walk (x)
@@ -190,7 +185,7 @@ class_name WorldAtmosphereProfile
 ## Seconds between sand walls, and how long one closes in, stays and clears.
 @export_range(5.0, 600.0, 1.0, "suffix:s") var relay_wall_every := 45.0
 @export var relay_wall_time := Vector3(3.5, 5.0, 6.0)
-## Like relay_open, at the height of a wall.
+## Like relay_sand_reach, at the height of a wall.
 @export var relay_wall_reach := Vector2(1.0, 16.0)
 ## Wind tier (WorldWind.CALM to GALE) a wall is heard as.
 @export_range(0.0, 3.0, 0.05) var relay_wall_sound := 2.6
@@ -373,15 +368,15 @@ func mist(conditions: Vector3, dust := 0.0, surge := 0.0) -> Dictionary:
 
 ## Pulls a mist() sample in around a relay station; the nearer haze always wins.
 ## `scale` is the station's own reach and `wall` a passing sand wall.
-func relay_mist(sample: Dictionary, amount: float, forest: float, scale := 1.0, wall := 0.0) -> void:
-	var reach := relay_reach(forest, scale).lerp(relay_wall_reach, clampf(wall, 0.0, 1.0))
+func relay_mist(sample: Dictionary, amount: float, sand: bool, wall := 0.0) -> void:
+	var reach := relay_reach(sand).lerp(relay_wall_reach, clampf(wall, 0.0, 1.0))
 	var near := clampf(amount, 0.0, 1.0)
 	sample.depth_begin = minf(sample.depth_begin, lerpf(sample.depth_begin, reach.x, near))
 	sample.depth_end = minf(sample.depth_end, lerpf(landscape_end, reach.y, near))
 
-## Start and end of the haze at a station's own reach, before any sand wall.
-func relay_reach(forest: float, scale := 1.0) -> Vector2:
-	return relay_open.lerp(relay_forest, clampf(forest, 0.0, 1.0)) * scale
+## Start and end of a station's haze, before any sand wall.
+func relay_reach(sand: bool) -> Vector2:
+	return relay_sand_reach if sand else relay_mist_reach
 
 ## Daylight color of the air around a relay station. The place sets the hue; the
 ## sky only makes it a little brighter or darker, so the air never seems to glow.

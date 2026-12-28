@@ -142,8 +142,8 @@ func _build_walk_controls() -> void:
 	var lit := look.lit_mist_depth
 	controls.toggle("Lit mist", true, func(on: bool) -> void: look.lit_mist_depth = lit if on else 0.0)
 	controls.slider("Mist up close", 0.0, 0.08, 0.005, look.lit_mist_station_density, func(value: float) -> void: look.lit_mist_station_density = value)
-	controls.slider("Open ground (m)", 36.0, 230.0, 1.0, look.relay_open.y, func(value: float) -> void: look.relay_open.y = value)
-	controls.slider("Forest (m)", 36.0, 230.0, 1.0, look.relay_forest.y, func(value: float) -> void: look.relay_forest.y = value)
+	controls.slider("Hidden from, mist (m)", 36.0, 230.0, 1.0, look.relay_mist_reach.y, func(value: float) -> void: look.relay_mist_reach.y = value)
+	controls.slider("Hidden from, sand (m)", 36.0, 230.0, 1.0, look.relay_sand_reach.y, func(value: float) -> void: look.relay_sand_reach.y = value)
 	controls.slider("Starts earlier or later (x)", 0.5, 2.0, 0.1, 1.0, func(value: float) -> void: look.relay_lead = lead * value)
 	controls.section("Sand (dry stations)")
 	controls.slider("Between walls", 0.0, 1.0, 0.05, look.relay_dust.x, func(value: float) -> void: look.relay_dust.x = value)
