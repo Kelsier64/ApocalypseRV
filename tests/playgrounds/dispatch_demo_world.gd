@@ -3,7 +3,7 @@ extends "res://world/world_base.gd"
 ## the bunker below, craft a battery, drive to a dead station under the strike, walk in from the end of its road, light it, send the
 ## supply it asks for or leave without, and lose the body to the giant on the way back.
 ## The world, the strike and its game over are the game's own. This scene only sets the stage:
-## the remains, everything the player needs and the Raker that waits outside the loot room once
+## the remains, everything the player needs and the Raker that comes out of the room next door once
 ## they take any of it, the deadline and the giant.
 ## dispatch_demo_playground.tscn opens it from the main menu, and it ends on the game's own failure screen.
 const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
@@ -46,11 +46,17 @@ const REMAINS_ROOM := "r002"
 const FLOOD_ROOM := "r003"
 const LOOT_ROOM := "r020" ## Deep enough that a full sprint runs dry about at the way out.
 const BARREL_ROOM := "r028" ## The room of the third floor farthest from the door.
-const RAKER_ROOM := "r009" ## Its home: the room outside the loot room.
-## Once anything of the loot is taken, the Raker stands here (in the bunker), facing the loot room: at the far side of
-## the next room, ahead of a player who turns to leave, and on the other side from the exit.
+const RAKER_DEN_ROOM := "r032" ## A dead end off the room outside the loot room.
+## The Raker sleeps here (in the bunker) from the start, by the game's own rules: out of sight from the way to the loot,
+## and too far from it to hear a sprint.
+const RAKER_DEN := Vector3(15.6, -4.5, 11.5)
+const RAKER_DOOR := Vector3(9.1, -4.5, 9.6) ## Its way out, which it faces.
+const RAKER_ROOM := "r009" ## The room outside the loot room.
+## Once anything of the loot is taken, the Raker walks out to here (in the bunker): the far side of that room, ahead of a
+## player who turns to leave, and on the other side from the exit.
 const RAKER_SPOT := Vector3(7.1, -4.5, 12.4)
-const RAKER_WAKE := AABB(Vector3(0.1, -5.0, 5.6), Vector3(9.0, 3.0, 8.2)) ## It wakes when the player gets here (in the bunker): the loot room's door side and beyond.
+const RAKER_WALK := 60.0 ## Seconds at most that it keeps trying to get there.
+const RAKER_WAKE := AABB(Vector3(0.1, -5.0, 7.5), Vector3(9.0, 3.0, 6.3)) ## It hunts when the player gets here (in the bunker): the loot room's doorway and beyond.
 const RAKER_STARE := 2.5 ## Seconds at most that it waits, awake, for a player still in the loot room.
 const RAKER_CATCH_UP := 8.5 ## m/s when the player is far ahead, just above their sprint. Close by it keeps the game's own pace.
 const RAKER_PACE_GAP := Vector2(5.0, 10.0) ## Metres to the player between the game's own pace and the catch-up.
@@ -100,7 +106,8 @@ var _home_visit: PoiInterior ## The visit already cleared of what belongs in the
 var _bunker: PoiInterior ## The visit whose loot and monsters are bound.
 var _loot_ids: Array[String] = [] ## The bunker holds more of the same kinds.
 var _stare := 0.0
-var _summoned := false ## The Raker stands in the bunker, blind until it hunts.
+var _called := false ## The Raker has been sent out of its den, blind until it hunts.
+var _faced := false ## It has come into the room outside the loot room, where the player can see it.
 var _hunting := false ## The Raker always knows where the player is.
 var _chase_gap := INF ## Metres between the two when the player last was in the bunker.
 var _slammed := false
@@ -477,7 +484,9 @@ func _bind_bunker(inside: PoiInterior) -> void:
 	loot.assign(inside.entities.get_children().filter(func(node: Node) -> bool: return node is Item and node.persistent_id in _loot_ids))
 	var rakers := inside.entities.get_children().filter(func(node: Node) -> bool: return node is Raker)
 	raker = rakers[0] if not rakers.is_empty() else null
-	if raker != null: _hunt() if _hunting else _hold()
+	if raker == null: return
+	if _hunting: _hunt()
+	elif _called: _send_raker()
 
 
 ## Remains on the way in, the key loot behind the flooded room. The seed's own Overprint and upper Barrel Man stay
@@ -493,6 +502,7 @@ func _stage_bunker(inside: PoiInterior) -> void:
 	_lay_remains(inside, placement, _room(inside, REMAINS_ROOM))
 	if not _place_loot(inside, placement, _room(inside, LOOT_ROOM)): push_error("FAIL: the key loot does not fit")
 	_move_barrel_man(inside, placement, _room(inside, BARREL_ROOM))
+	_lay_raker(inside)
 	print("DISPATCH_DEMO_BUNKER barrel men=%s" % [_barrels(inside).map(func(actor: BarrelMan) -> String: return _room_at(inside, actor.global_position))])
 
 
@@ -575,20 +585,22 @@ func _place_loot(inside: PoiInterior, placement: Placement, index: int) -> bool:
 	return true
 
 
-func _summon_raker(inside: PoiInterior) -> void:
+func _lay_raker(inside: PoiInterior) -> void:
 	raker = load("res://enemies/raker.tscn").instantiate()
-	raker.position = RAKER_SPOT
+	raker.position = RAKER_DEN
+	var door := RAKER_DOOR - RAKER_DEN
+	raker.rotation.y = atan2(-door.x, -door.z)
 	raker.set_meta("bunker_actor_id", "demo:raker")
+	BunkerContent.configure_monster(raker)
 	inside.entities.add_child(raker)
-	raker.configure_bunker_behavior(inside, _room(inside, RAKER_ROOM), -1, false)
-	_summoned = true
-	_hold()
+	raker.configure_bunker_behavior(inside, _room(inside, RAKER_DEN_ROOM), -1, true)
 
 
-## Blind, so it stands still.
-func _hold() -> void:
+## Blind, so it goes to its place and stands there.
+func _send_raker() -> void:
 	raker.requires_sight = true
 	raker.detection_range = 0.0
+	raker.bunker_behavior.summon(raker, _bunker.to_global(RAKER_SPOT), RAKER_WALK)
 
 
 ## Two flat tyres, a wreck or the seed's Barrel Man in the middle of the road would cost more time than the strike leaves.
@@ -627,9 +639,13 @@ func _hunt() -> void:
 	raker.lose_interest_range = 100.0
 
 
-## It stares while the player stays at the loot, and then stays on their heels.
+## It comes out of its den, stares while the player stays at the loot, and then stays on their heels.
 func _drive_raker(delta: float) -> void:
 	_chase_gap = raker.global_position.distance_to(player.global_position)
+	if not _faced:
+		if _room_at(_bunker, raker.global_position) != RAKER_ROOM: return
+		_faced = true
+		if _shows(raker.global_position): raker.stand_off()
 	_stare = _stare - delta if _room_at(_bunker, player.global_position) == LOOT_ROOM else 0.0
 	if _stare > 0.0 and raker.ai_state == Monster.State.CHASE: raker.alert_remaining = maxf(raker.alert_remaining, 0.1)
 	var running_away := player.velocity.slide(Vector3.UP).length() > RUNNING
@@ -697,7 +713,7 @@ func _process(delta: float) -> void:
 			if step <= Step.STATION: _enter(Step.SEARCH)
 			_stage_bunker(inside)
 	if inside != null and manager.active_id in [HOME, station.id]: _calm(inside)
-	_follow_loot(inside)
+	_follow_loot(inside, delta)
 	_clear_road(delta)
 	if inside != null and inside == _bunker and _hunting and is_instance_valid(raker) and not raker.is_dead: _drive_raker(delta)
 	elif inside == _bunker or manager.active_id.is_empty(): _chase_gap = INF
@@ -869,16 +885,24 @@ func _calm(inside: PoiInterior) -> void:
 
 
 ## In any step: a player who drove off without the tape and came back for it meets the Raker too.
-func _follow_loot(inside: PoiInterior) -> void:
+func _follow_loot(inside: PoiInterior, delta: float) -> void:
 	if _hunting or _loot_ids.is_empty() or inside == null or inside != _bunker or player.is_player_dead or not _took_something(): return
-	var at := inside.to_local(player.global_position)
-	var leaving := RAKER_WAKE.has_point(at)
-	if not _summoned and (leaving or not _shows(inside.to_global(RAKER_SPOT))): _summon_raker(inside)
-	if not leaving or not is_instance_valid(raker) or raker.is_dead: return
+	if not is_instance_valid(raker) or raker.is_dead: return
+	var chasing := not _called and raker.ai_state != Monster.State.WANDER # The player woke it before.
+	if not _called:
+		_called = true
+		if not chasing:
+			_send_raker()
+			get_node("/root/Sfx").play(preload("res://assets/audio/events/raker/growl.tres"), raker, Vector3.UP * 2.2)
+	if not chasing and not RAKER_WAKE.has_point(inside.to_local(player.global_position)):
+		if raker.global_position.distance_to(inside.to_global(RAKER_SPOT)) <= raker.nav_target_desired_distance: raker._turn_in_place(player.global_position, delta)
+		return
 	_hunting = true
+	_faced = chasing or _room_at(inside, raker.global_position) == RAKER_ROOM
+	if not _faced: raker.ai_state = Monster.State.CHASE # Nobody would see it stare in its den.
 	_stare = RAKER_STARE
 	_hunt()
-	print("DISPATCH_DEMO_RAKER wakes %.0fm away" % raker.global_position.distance_to(player.global_position))
+	print("DISPATCH_DEMO_RAKER hunts from %.0fm away" % raker.global_position.distance_to(player.global_position))
 	if step == Step.SEARCH: _enter(Step.CHASED)
 
 
@@ -1086,19 +1110,18 @@ func _walk() -> void:
 		await manager.enter_link(&"bunker")
 		_still_overprint()
 		await _expect(func() -> bool: return manager.interior == _bunker and loot.size() == KEY_LOOT.count(SUPPLY), "coming back finds only the tape", 10.0)
-		await get_tree().create_timer(0.5).timeout
-		var waits := func() -> bool: return step == Step.SEARCH and is_instance_valid(raker) and not _hunting and raker.global_position.distance_to(manager.interior.to_global(RAKER_SPOT)) < 0.5
-		print("DISPATCH_DEMO %s: with something taken, the Raker stands in the next room" % ("ok" if waits.call() else "FAIL"))
+		var waits := func() -> bool: return step == Step.SEARCH and is_instance_valid(raker) and not _hunting and raker.global_position.distance_to(manager.interior.to_global(RAKER_SPOT)) < 1.0
+		await _expect(waits, "with something taken, the Raker comes into the next room", 10.0)
 		await _face(loot[0].global_position, "03b_tape")
 		for item in loot.duplicate(): item.interact(player)
 		await _expect(func() -> bool: return KEY_LOOT.all(func(path: String) -> bool:
 			return player.inventory.items.filter(func(item: Dictionary) -> bool: return item.scene_path == path).size() >= KEY_LOOT.count(path)), "everything needed is carried out of one room", 5.0)
 		print("DISPATCH_DEMO %s: it stays there while the player stands at the loot" % ("ok" if waits.call() else "FAIL"))
-		player.global_position = manager.interior.to_global(Vector3(4.6, -4.4, 6.2))
-		player.rotation = Vector3(0, PI, 0) # Towards the door.
+		player.global_position = manager.interior.to_global(Vector3(4.6, -4.4, 7.7)) # In the doorway.
+		player.rotation = Vector3(0, PI, 0)
 		player.camera.rotation = Vector3.ZERO
-		await _expect(func() -> bool: return step == Step.CHASED and is_instance_valid(raker), "walking to the door with the loot wakes the Raker", 2.0)
-		await _expect(func() -> bool: return _hunting and raker.alert_remaining > 0.0 and _shows(raker.global_position), "the Raker wakes ahead of the player and stares", 2.0)
+		await _expect(func() -> bool: return step == Step.CHASED and is_instance_valid(raker), "walking out with the loot starts the Raker's hunt", 2.0)
+		await _expect(func() -> bool: return _hunting and raker.alert_remaining > 0.0 and _shows(raker.global_position), "the Raker stands ahead of the player and stares", 2.0)
 		var chasing := _captured_reminders.size()
 		_hint_requested = true # Even the Playground button must obey the chase.
 		await _shoot("03c_stand_off")
@@ -1246,7 +1269,7 @@ func _check_bunker() -> Array[String]:
 	print("DISPATCH_DEMO %s: no Barrel Man in a room on that way" % ("ok" if _barrels(inside).all(func(actor: BarrelMan) -> bool: return _room_at(inside, actor.global_position) not in passed) else "FAIL"))
 	print("DISPATCH_DEMO %s: that flood is there, and no pit on that way (%s, pits %s)" % ["ok" if FLOOD_ROOM in wet and not pits.any(func(id: String) -> bool: return id in passed) else "FAIL", wet, pits])
 	print("DISPATCH_DEMO %s: the loot is one floor down, with a floor below it" % ("ok" if inside.floor_at(loot[0].global_position) == 1 and InteriorLayout.floor_count(inside.layout) == 3 else "FAIL"))
-	print("DISPATCH_DEMO %s: no Raker before the loot is taken" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Raker) else "FAIL"))
+	print("DISPATCH_DEMO %s: the Raker sleeps in the room next door before the loot is taken" % ("ok" if is_instance_valid(raker) and raker.bunker_behavior.dormant and _room_at(inside, raker.global_position) == RAKER_DEN_ROOM else "FAIL"))
 	print("DISPATCH_DEMO %s: no ready-made battery on any floor" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Item and DispatchNetwork.powers(node.item_name)) else "FAIL"))
 	var sleeper := _overprint(inside)
 	print("DISPATCH_DEMO %s: the Overprint sleeps on the third floor" % ("ok" if sleeper != null and sleeper.phase == Overprint.Phase.ASLEEP and inside.floor_at(sleeper.global_position) == 2 else "FAIL"))
