@@ -1,12 +1,13 @@
 extends CompositorEffect
 class_name SceneFilter
-## Ink look with drifting fog banks for one viewport, on unless the player picks
+## Ink look with drifting fog banks or torn fog layers for one viewport, on unless the player picks
 ## the original picture. It runs after transparent surfaces and before the canvas grade. GameSettings owns when it is on; it changes no
 ## gameplay state and no fog value.
-enum Style { ORIGINAL, INK_BANKS }
+enum Style { ORIGINAL, INK_BANKS, INK_LAYERED }
 const SHADER := preload("res://world/scene_filter.glsl")
 ## Internal height per pixel of outline width.
 const OUTLINE_HEIGHT := 360.0
+const FOG_LAYERS := 3.0
 ## The banks lie on the ground the camera travels over, not on each bump of it:
 ## the camera's usual height above it, and the seconds it takes to follow a slope.
 const EYE_HEIGHT := 1.7
@@ -21,7 +22,7 @@ var _compositor := Compositor.new()
 var _camera: WeakRef
 var _ground := INF
 # Written on the main thread, replaced whole, read by the render thread.
-var _look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+var _look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 
 func _init() -> void:
 	effect_callback_type = CompositorEffect.EFFECT_CALLBACK_TYPE_POST_TRANSPARENT
@@ -52,21 +53,22 @@ func follow(camera: Camera3D, style: Style, strength: float) -> void:
 	if _compositor.compositor_effects.is_empty(): _compositor.compositor_effects = [self]
 	if wanted.compositor != _compositor: wanted.compositor = _compositor
 	var environment := _environment(wanted)
-	var look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+	var look := PackedFloat32Array([0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 	if environment != null and environment.fog_enabled:
 		var color := environment.fog_light_color.srgb_to_linear() * environment.fog_light_energy
 		var depth_fog := environment.fog_mode == Environment.FOG_MODE_DEPTH
 		look = PackedFloat32Array([environment.fog_depth_begin, environment.fog_depth_end if depth_fog else 0.0, environment.fog_depth_curve,
-			environment.fog_density, 1.0, color.r, color.g, color.b, 0.0, 0.0, 0.0])
+			environment.fog_density, 1.0, color.r, color.g, color.b, 0.0, 0.0, 0.0, 0.0])
 	look[4] = strength
 	var clock := WorldClock.find(wanted)
-	if clock != null:
+	if clock != null and style == Style.INK_BANKS: # layers do not drift
 		look[8] = clock.mist_drift.x
 		look[9] = clock.mist_drift.z
 	var ground := wanted.global_position.y - EYE_HEIGHT
 	if absf(ground - _ground) > GROUND_JUMP or not is_finite(_ground): _ground = ground
 	_ground = lerpf(_ground, ground, 1.0 - exp(-wanted.get_process_delta_time() / GROUND_RESPONSE))
 	look[10] = _ground
+	look[11] = FOG_LAYERS if style == Style.INK_LAYERED else 0.0 # 0: banks
 	_look = look
 
 ## Break the reference from the compositor back to this effect.
@@ -96,7 +98,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		camera.basis.x.x, camera.basis.y.x, camera.basis.z.x, camera.origin.x - look[8],
 		camera.basis.x.y, camera.basis.y.y, camera.basis.z.y, camera.origin.y - look[10],
 		camera.basis.x.z, camera.basis.y.z, camera.basis.z.z, camera.origin.z - look[9],
-		look[4], maxf(1.0, roundf(size.y / OUTLINE_HEIGHT)), look[2], 0.0,
+		look[4], maxf(1.0, roundf(size.y / OUTLINE_HEIGHT)), look[2], look[11],
 	]).to_byte_array()
 	# Outlines read neighbouring colors, so write aside and copy the result back.
 	var format := RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT

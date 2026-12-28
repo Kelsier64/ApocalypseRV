@@ -1,9 +1,9 @@
 #[compute]
 #version 450
-// Ink outlines near the camera and drifting banks of fog further out. The depth fog on
+// Ink outlines near the camera, and drifting banks or torn layers of fog further out. The depth fog on
 // each pixel is known, so shadows and outlines change the surface and never the fog in
-// front of it. The filter must not reveal anything the plain picture hides, and nothing
-// in it may step with distance: a step slides over the ground as the camera moves.
+// front of it. The filter must not reveal anything the plain picture hides. Only the fog
+// layers may step with distance: a step slides over the ground as the camera moves.
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(rgba16f, set = 0, binding = 0) uniform restrict writeonly image2D target_image;
 layout(set = 0, binding = 1) uniform sampler2D depth_texture;
@@ -15,7 +15,7 @@ layout(push_constant, std430) uniform Params {
 	vec4 world_x; // camera basis row, origin less the drift of the banks
 	vec4 world_y; // camera basis row, height above the ground
 	vec4 world_z; // like world_x
-	vec4 look; // strength (negative: copy only), outline width in pixels, fog curve
+	vec4 look; // strength (negative: copy only), outline width in pixels, fog curve, fog layers (0: banks)
 } params;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -140,6 +140,16 @@ vec2 banks(vec3 ray, float dist, ivec2 pixel) {
 	return vec2(1.0 - exp(-depth), thick / max(weight, 0.001));
 }
 
+// Fog cut into layers with torn edges. The noise is fixed to the world, not the screen.
+float layered(float f, vec3 view) {
+	vec2 world = vec2(dot(params.world_x.xyz, view) + params.world_x.w, dot(params.world_z.xyz, view) + params.world_z.w);
+	float n = noise(vec3(world * 0.12, 0.0)) * 0.65 + noise(vec3(world * 0.45 + 7.0, 0.0)) * 0.35;
+	float level = f * params.look.w + (n - 0.5) * 0.7 * smoothstep(0.0, 0.15, f) * (1.0 - smoothstep(0.85, 1.0, f));
+	float stepped = (floor(level) + smoothstep(0.42, 0.58, fract(level))) / params.look.w;
+	// Layers only thicken the fog, and never close it before it really ends.
+	return max(f, min(stepped, 0.5 + 0.5 * f));
+}
+
 void main() {
 	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
 	ivec2 size = textureSize(source_texture, 0);
@@ -173,12 +183,16 @@ void main() {
 			float deep = lit * (1.0 - (enclosed ? 0.12 : 0.22) * shadow);
 			float gain = lit > 0.0 ? to_linear(deep) / max(to_linear(lit), 0.00001) : 1.0;
 			gain = mix(gain * (1.0 - 0.85 * outline(pixel, size, scene, dist, enclosed)), 1.0, glow);
-			result = mix(scene, params.fog.rgb * s.fog + s.bare * s.clearness * gain, ink);
+			float fog = s.fog;
+			// Black night fog has no layers: they would only cut into the lamp haze.
+			if (params.look.w > 0.0 && !enclosed) fog = mix(fog, layered(fog, view), day);
+			float keep = fog > s.fog ? mix((1.0 - fog) / s.clearness, 1.0, glow) : 1.0;
+			result = mix(scene, params.fog.rgb * fog + s.bare * s.clearness * keep * gain, ink);
 		}
 	}
 
 	// Black night fog has no banks: they would only cut into the lamp haze.
-	if (params.range.w > 0.0 && !enclosed && day > 0.0) {
+	if (params.look.w <= 0.0 && params.range.w > 0.0 && !enclosed && day > 0.0) {
 		vec3 ray = view / dist;
 		ray = vec3(dot(params.world_x.xyz, ray), dot(params.world_y.xyz, ray), dot(params.world_z.xyz, ray));
 		vec2 bank = banks(ray, dist, pixel);
