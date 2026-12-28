@@ -1,5 +1,5 @@
 extends RefCounted
-## Refine only tiles containing worn dirt. Between tracks each midpoint
+## Refine only tiles containing worn dirt or a relay's trench. Between tracks each midpoint
 ## stays on its original triangle, including the NW-SE cell diagonal.
 ## This keeps shared edges, stream beds and scenery at their old heights.
 
@@ -7,7 +7,7 @@ static func refine(field: WorldField, rows: Array, grid: TerrainGrid, mesh: Surf
 	var active := false
 	for row: Array in rows:
 		for sample: Dictionary in row:
-			if sample.road.get("wear", 0.0) > 0:
+			if sample.road.get("wear", 0.0) > 0 or sample.has("trench"):
 				active = true
 				break
 		if active: break
@@ -34,11 +34,14 @@ static func refine(field: WorldField, rows: Array, grid: TerrainGrid, mesh: Surf
 			if a == b: continue
 			var one: Dictionary = rows[j >> 1][i >> 1].road
 			var two: Dictionary = rows[(j+1) >> 1][(i+1) >> 1].road
-			if one.get("wear", 0.0) <= 0 and two.get("wear", 0.0) <= 0: continue
+			var cut_a: float = rows[j >> 1][i >> 1].get("trench", 0.0)
+			var cut_b: float = rows[(j+1) >> 1][(i+1) >> 1].get("trench", 0.0)
+			if one.get("wear", 0.0) <= 0 and two.get("wear", 0.0) <= 0 and cut_a == 0.0 and cut_b == 0.0: continue
 			var p := Vector2(fine.x0 + i * fine.step_x, z)
 			var offset := Vector2((i & 1) * fine.step_x, -(j & 1) * fine.step_z)
 			var middle := field.surface(p.x, p.y)
-			# Replace only the wear component of the interpolated height.
+			# Replace only the wear and trench components of the interpolated height.
+			fine.heights[index] += middle.get("trench", 0.0) - 0.5 * (cut_a + cut_b)
 			fine.heights[index] += field.rut_height(p, middle.road) - 0.5 * (
 				field.rut_height(p - offset, one) + field.rut_height(p + offset, two))
 			if i < 2 or j < 2 or i >= fine.columns-2 or j >= fine.rows-2: continue

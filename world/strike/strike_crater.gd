@@ -7,6 +7,7 @@ const PIECES := preload("res://assets/models/dispatch_network/strike_debris.glb"
 const GROUND := preload("res://assets/materials/industrial/forest_floor.png")
 const ROAD := Vector3(0.084, 0.083, 0.078)
 const EARTH := Vector3(0.12, 0.115, 0.075)
+const SAND := Vector3(0.22, 0.2, 0.145)
 const MOUTH := 1.95 ## Radius of the drawn hole.
 const CREST := 2.45
 const REACH := 3.7
@@ -150,6 +151,14 @@ func throw(time: float) -> void:
 			var at := rest.origin * part + Vector3.UP * (4.9 * total * total * part * (1.0 - part))
 			var spin := Basis(Vector3(sin(i * 2.4), 0.3, cos(i * 1.7)).normalized(), (1.0 - part) * total * 9.0)
 			batch.mesh.set_instance_transform(i, Transform3D(spin * rest.basis, at))
+
+
+## Years of rain: most of the soot is gone and the pieces have weathered away or sunk in.
+func weather(bare: bool) -> void:
+	if bare: (($Ring as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("cover", SAND)
+	(($Ring as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("char_amount", 0.35)
+	(($Soot as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("soot", 0.3)
+	for batch in _batches: batch.mesh.visible_instance_count = ceili(batch.mesh.instance_count * 0.4)
 
 
 func settle() -> void:

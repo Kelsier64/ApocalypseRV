@@ -258,7 +258,7 @@ static func _consider(field: WorldField, layer: ScatterLayer, layer_rng: RandomN
 			var relay := field.grounds_near(p)
 			if relay != null:
 				if not relay.fits(p, footprint + 2.0, footprint + 1.0): return
-				if relay.site.walk_distance(p) < footprint + ForestStands.PLAYER_EXTENTS.x: return
+				if relay.site.walk_distance(p) < footprint + ForestStands.PLAYER_EXTENTS.x or relay.front.blocks(relay.local(p), footprint): return
 		else:
 			if field.regions.plan(field.regions.at(Vector2(x, z))).clearance(Vector2(x, z)) < footprint + 5.0: return
 			for site in field.locations.touching(field.tiles.at(Vector3(x, 0, z), field.profile)):

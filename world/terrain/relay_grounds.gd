@@ -19,6 +19,9 @@ const PORTAL := Vector2(14.0, 16.0)
 ## Right-hand limit, from the middle of the door, of the way in that growth
 ## over a dead station's door must leave open.
 const PATH_RIGHT := 1.0
+const COVER := Vector2(4.5, 7.0) ## Radii of the stands of tall grass.
+const COVER_SPACING := 45.0
+const COVER_EDGE := 1.2 ## Most their ragged edge reaches beyond the radius.
 ## Same prevailing wind as the drifts at tree roots.
 const WIND := Vector2(0.83, 0.56)
 
@@ -30,6 +33,10 @@ var court: Vector2
 ## Fence and obstacles left around the station.
 var remains: RelayRemains
 var line: RelayLine
+var front: RelayFront
+## Stands of grass taller than a person beside the way to a dead station, as
+## (x, y, radius). Giants walk there, so somewhere has to hide a person.
+var cover: Array[Vector3] = []
 var _passage: Transform3D
 var _passage_extents: Vector3
 var _walls: Array[Rect2] = []
@@ -52,7 +59,33 @@ func _init(data: SitePlan, abandoned := false) -> void:
 	_rounds.assign(plan.rounds)
 	_overhead.assign(plan.overhead)
 	line = RelayLine.new(self)
+	front = RelayFront.new(self)
 	remains = RelayRemains.new(self)
+	if abandoned and site.walk > 0.0 and site.perimeter.get("cover", true): _grow_cover()
+	front.lay(self)
+
+func _grow_cover() -> void:
+	var rng := site.rng("relay_cover", 1)
+	var from := local(site.door_court)
+	var to := local(site.connection)
+	var length := from.distance_to(to)
+	var out := from.direction_to(to).orthogonal() * (-1.0 if rng.randf() < 0.5 else 1.0)
+	var count := clampi(roundi((length - COURT) / COVER_SPACING), 1, 4)
+	for i in count:
+		for attempt in 8:
+			var radius := rng.randf_range(COVER.x, COVER.y)
+			var along := lerpf(COURT, length - COURT * 0.5, (i + rng.randf_range(0.2, 0.8)) / count)
+			var at := from.move_toward(to, along) + out * (radius + rng.randf_range(2.0, 5.0))
+			if gap(at) < radius * 0.7 or front.distance(at) < RelayFront.LIP + 1.0: continue
+			# Nothing that hurts may hide in it.
+			if Array(line.live).any(func(point: Vector2) -> bool: return at.distance_to(point) < radius + 2.0): continue
+			cover.append(Vector3(at.x, at.y, radius))
+			break
+		out = -out
+
+## Whether a stand of tall grass comes this near.
+func covered(at: Vector2, margin: float) -> bool:
+	return cover.any(func(stand: Vector3) -> bool: return at.distance_to(Vector2(stand.x, stand.y)) < stand.z * COVER_EDGE + margin)
 
 func local(point: Vector2) -> Vector2:
 	var delta := point - Vector2(site.building.origin.x, site.building.origin.z)
@@ -100,7 +133,7 @@ func fits(point: Vector2, margin: float, wall_margin: float) -> bool:
 ## the gap. Small plants and breakable shrubs can grow across that line.
 func blocks_walk(tree: Dictionary) -> bool:
 	var at := local(Vector2(tree.point.x, tree.point.z))
-	if remains.blocks_breach(at, tree.radius) or line.blocks(at, tree.radius): return true
+	if remains.blocks_breach(at, tree.radius) or line.blocks(at, tree.radius) or front.blocks(at, tree.radius): return true
 	if site.walk <= 0.0: return false
 	# The way in rises and falls: hold the sweep at the height of the tree's own ground.
 	var sweep := _passage

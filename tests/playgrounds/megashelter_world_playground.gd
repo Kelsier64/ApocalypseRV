@@ -1,6 +1,7 @@
 extends "res://tests/playgrounds/megashelter_playground.gd"
 ## Actual seeded relay site, production terrain, navigation and streaming.
 ## --relay=N picks the Nth nearest Megashelter to the opening (0 = nearest).
+## --old-line picks the nearest from there on with trenches and mines on its walk.
 var site: Dictionary
 var play_ready := false
 var road_end := false
@@ -31,6 +32,13 @@ func _enter_tree() -> void:
 	var field := WorldField.new(world_seed, profile)
 	if walk_scenario in WALKS: site = field.locations.relay(field.regions.plan(field.regions.relay_key(Vector2i.ZERO))).spawn_data()
 	else: site = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", relay, 30)
+	if walk_scenario not in WALKS and "--old-line" in OS.get_cmdline_user_args():
+		for index in range(relay, relay + 24):
+			var other := preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", index, 30)
+			if other.is_empty(): break
+			if field.grounds(other.plan).front.runs.is_empty(): continue
+			site = other
+			break
 	if site.is_empty() or site.definition_id != "modular_megashelter":
 		push_error("No seeded Megashelter found near the opening")
 		get_tree().quit(1)
@@ -154,6 +162,25 @@ func _walk_views() -> void:
 		var at := Vector2(origin.x, origin.z)
 		shots.append(["hedgehog", at + relay.front * 4.0 + relay.right * 2.0, at])
 		break
+	var front := grounds.front
+	if not front.runs.is_empty():
+		var run := front.runs[0]
+		var over := front.runs[1]
+		var across := (relay.connection - relay.door_court).normalized().orthogonal() * front.side
+		var middle := grounds.world(front.filled)
+		shots.append(["trench-in", grounds.world(run[2]), grounds.world(run[1])])
+		shots.append(["trench-over", grounds.world(run[1]) - across * 9.0 + relay.front * 4.0, grounds.world(run[1])])
+		shots.append(["trench-gap", middle + relay.front * 16.0, middle])
+		shots.append(["trench-far", grounds.world(over[2]) + relay.front * 9.0, grounds.world(over[2])])
+		for i in mini(2, front.mines.size()):
+			var mine := grounds.world(front.mines[i])
+			shots.append(["mine-%d" % i, mine + relay.front * (2.2 if i == 0 else 7.0), mine])
+		if not front.craters.is_empty():
+			var hole := grounds.world(front.craters[0])
+			shots.append(["crater", hole + relay.front * 9.0, hole])
+	if not grounds.cover.is_empty():
+		var stand := grounds.world(Vector2(grounds.cover[0].x, grounds.cover[0].y))
+		shots.append(["cover", stand + relay.front * 15.0, stand])
 	var mask := get_viewport().canvas_cull_mask
 	get_viewport().canvas_cull_mask = 0
 	camera.make_current()
@@ -167,9 +194,9 @@ func _walk_views() -> void:
 		await RenderingServer.frame_post_draw
 		await _capture(view)
 	for shot: Array in shots:
-		var level := relay.building.origin.y
-		camera.global_position = Vector3(shot[1].x, level + 1.7, shot[1].y)
-		camera.look_at(Vector3(shot[2].x, level + 1.0, shot[2].y))
+		var field: WorldField = $WorldGenerator.field
+		camera.global_position = Vector3(shot[1].x, field.height_at(shot[1].x, shot[1].y) + 1.7, shot[1].y)
+		camera.look_at(Vector3(shot[2].x, field.height_at(shot[2].x, shot[2].y) + 0.4, shot[2].y))
 		await RenderingServer.frame_post_draw
 		await _capture(shot[0])
 	get_viewport().canvas_cull_mask = mask

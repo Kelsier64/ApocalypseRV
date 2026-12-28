@@ -313,6 +313,7 @@ static func _passable(field: WorldField, grounds: RelayGrounds) -> bool:
 			for item: Dictionary in tile.scatter[layer.id]:
 				var at := grounds.local(Vector2(item.pose.origin.x, item.pose.origin.z))
 				walls.append([at, at, layer.radius * item.pose.basis.x.length()])
+	for mine in grounds.front.mines: walls.append([mine, mine, MineField.TREAD])
 	var start := grounds.local(grounds.site.connection)
 	var goal := grounds.court
 	var low := start.min(goal) - Vector2(24, 4)

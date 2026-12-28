@@ -20,6 +20,8 @@ var destroyed_trees: Dictionary = {}
 ## Tile -> cell -> direction of tall grass an RV laid flat. Kept for this world
 ## only: checkpoints do not carry it, and loaded RVs press their own ground.
 var pressed_grass: Dictionary[Vector2i, Dictionary] = {}
+## Mines that went off, by id. Like pressed grass they last as long as the world does.
+var spent_mines: Dictionary[String, bool] = {}
 ## Where the player left the road wrecks they shifted, by wreck ID. Session only.
 var moved_wrecks: Dictionary[String, Transform3D] = {}
 ## Oriented boxes ([Transform3D, half extents]) a checkpoint restores things into. No wreck is built there.
@@ -451,6 +453,16 @@ func surface(x: float, z: float) -> Dictionary:
 			if turn < 3.0:
 				var worn := 1.0 - smoothstep(-6.0, 3.0, turn + wear.get_noise_2dv(p) * 3.0)
 				sample.gravel = maxf(sample.gravel, 0.65 * worn)
+	if sample.clearance < RelayEarth.REACH and road.distance > 8.0 and not is_finite(sample.water_height):
+		var station := grounds_near(p)
+		var cut := station.front.dig(station.local(p)) if station != null and not station.front.runs.is_empty() else 0.0
+		if cut != 0.0:
+			sample.trench = maxf(cut * smoothstep(8.0, 14.0, road.distance), minf(0.0, RIVER_LEVEL + 1.5 - sample.height))
+			sample.height += sample.trench
+			sample.relief = sample.trench
+			if sample.trench < -0.35: # Plants grow over a stretch that has filled up.
+				sample.reserved = true
+				sample.overgrown = false
 	var lake := lakes.at(self, p)
 	if lake != null: lake.apply(p, sample)
 	var plan := details(key)

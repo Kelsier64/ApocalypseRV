@@ -83,6 +83,7 @@ func plan(field: WorldField, key: Vector2i, grid: TerrainGrid) -> Plan:
 	var weights := {}
 	var result: Plan
 	var sites := field.locations.touching(key)
+	var stands := _relay_stands(field, bounds)
 	var rng := field.regions.rng(key, "tall_grass")
 	var rows: Array[PackedFloat32Array] = []
 	var lows := PackedVector3Array()
@@ -92,14 +93,18 @@ func plan(field: WorldField, key: Vector2i, grid: TerrainGrid) -> Plan:
 			var corner := bounds.position + Vector2(block_column, block_row) * BLOCK * step
 			var reach := BLOCK * step
 			# The noise cannot climb this far within one block.
-			if _stands.get_noise_2dv(corner + Vector2.ONE * reach * 0.5) < THRESHOLD - 0.3: continue
+			var block := Rect2(corner, Vector2.ONE * reach)
+			var near := stands.filter(func(stand: Vector3) -> bool:
+				var at := Vector2(stand.x, stand.y)
+				return at.distance_to(at.clamp(block.position, block.end)) < stand.z * RelayGrounds.COVER_EDGE)
+			if near.is_empty() and _stands.get_noise_2dv(corner + Vector2.ONE * reach * 0.5) < THRESHOLD - 0.3: continue
 			var suited := PackedFloat32Array()
 			for j in 2:
 				for i in 2:
 					var at := Vector2i(block_column + i, block_row + j)
 					if not weights.has(at): weights[at] = suitability(field, bounds.position + Vector2(at) * reach)
 					suited.append(weights[at])
-			if maxf(maxf(suited[0], suited[1]), maxf(suited[2], suited[3])) <= 0.05: continue
+			if near.is_empty() and maxf(maxf(suited[0], suited[1]), maxf(suited[2], suited[3])) <= 0.05: continue
 			for j in BLOCK:
 				for i in BLOCK:
 					var column := block_column * BLOCK + i
@@ -108,7 +113,9 @@ func plan(field: WorldField, key: Vector2i, grid: TerrainGrid) -> Plan:
 					var v := (j + 0.5) / BLOCK
 					var p := bounds.position + Vector2(column + 0.5, row + 0.5) * step
 					var kind := pattern(p, lerpf(lerpf(suited[0], suited[1], u), lerpf(suited[2], suited[3], u), v))
-					if kind == Cover.NONE or not _allowed(field, sites, grid, p): continue
+					var planted := not near.is_empty() and _planted(near, grid, p)
+					if planted: kind = Cover.STANDING
+					elif kind == Cover.NONE or not _allowed(field, sites, grid, p): continue
 					var roll := rng.randf()
 					var offset := Vector2(rng.randf_range(-0.26, 0.26), rng.randf_range(-0.26, 0.26)) * step
 					var height := rng.randf_range(HEIGHT.x, HEIGHT.y)
@@ -148,6 +155,27 @@ func plan(field: WorldField, key: Vector2i, grid: TerrainGrid) -> Plan:
 		batch.buffer = rows[slot]
 		batch.bounds = AABB(lows[slot], highs[slot] - lows[slot]).grow(HEIGHT.y)
 	return result
+
+## The stands beside the way to a dead relay, wherever the soil carries grass at all.
+static func _relay_stands(field: WorldField, bounds: Rect2) -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	var grounds := field.grounds_near(bounds.get_center())
+	if grounds == null:
+		var region := field.regions.plan(field.regions.at(bounds.get_center()))
+		if not region.relay or not bounds.grow(RelayGrounds.REACH).has_point(region.station): return result
+		grounds = field.grounds(field.locations.relay(region))
+	for stand in grounds.cover:
+		var at := grounds.world(Vector2(stand.x, stand.y))
+		if ScatterScenery.bare_soil(field, at): continue
+		result.append(Vector3(at.x, at.y, stand.z))
+	return result
+
+func _planted(stands: Array, grid: TerrainGrid, p: Vector2) -> bool:
+	for stand: Vector3 in stands:
+		var edge := stand.z * (1.0 + (RelayGrounds.COVER_EDGE - 1.0) * _gaps.get_noise_2dv(p * 0.6))
+		if p.distance_to(Vector2(stand.x, stand.y)) > edge: continue
+		return grid.probe(p.x, p.y) and not grid.wet and not grid.barred() and grid.edge >= ROAD_CLEARANCE and grid.normal.y >= NORMAL_MIN
+	return false
 
 static func _allowed(field: WorldField, sites: Array[SitePlan], grid: TerrainGrid, p: Vector2) -> bool:
 	if not grid.probe(p.x, p.y) or grid.wet or grid.reserved or grid.occupied or grid.overgrown: return false

@@ -118,6 +118,7 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 		if gradual and slice_exhausted(): await _pause()
 	FeatureBuilder.build_tile(self, planned.features)
 	RelayRemains.build(self, planned.remains)
+	await RelayFront.build(self, planned.remains.front, gradual)
 	if gradual and slice_exhausted(): await _pause()
 	await ForestScenery.build_trees(self, world.trees(key, grid), gradual)
 	await ForestScenery.build_brush(self, planned.brush, gradual)

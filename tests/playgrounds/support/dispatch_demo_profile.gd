@@ -16,12 +16,13 @@ func relay_walk(region: Vector2i) -> float:
 
 
 ## A live wire lies beside the walk to the first station. The dead one has two lines of fence, one of them under a
-## felled pole, and its wire wakes with the repair. Nothing stands at the two stations whose roads the demo uses.
+## felled pole, and its wire wakes with the repair. No tall grass there: the way back is the chase, not a place to
+## wait. Nothing stands at the two stations whose roads the demo uses.
 func relay_perimeter(region: Vector2i) -> Dictionary:
 	match region:
-		HOME: return {"fences": 0, "hedgehogs": 0, "line": true}
-		STATION: return {"fences": 2, "hedgehogs": 0, "line": true}
-		Vector2i(3, 3), Vector2i(3, 2): return {"fences": 0, "hedgehogs": 0, "line": false}
+		HOME: return {"fences": 0, "hedgehogs": 0, "line": true, "front": false}
+		STATION: return {"fences": 2, "hedgehogs": 0, "line": true, "front": false, "cover": false}
+		Vector2i(3, 3), Vector2i(3, 2): return {"fences": 0, "hedgehogs": 0, "line": false, "front": false, "cover": false}
 	return {}
 
 

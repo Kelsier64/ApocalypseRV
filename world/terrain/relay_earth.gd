@@ -27,6 +27,8 @@ var _profile := PackedFloat32Array() ## Metres above the yard's grade, every KNO
 var _axis: Vector2
 var _length := 0.0
 var _skew := 0.0
+var _lane := LANE
+var _fade := LANE_FADE
 
 func _init(field: WorldField, region: RegionPlanner.Region) -> void:
 	_region = region
@@ -37,6 +39,9 @@ func _init(field: WorldField, region: RegionPlanner.Region) -> void:
 	for other in field.locations.plan(region.key):
 		if other.id != site.id: _sites.append(other)
 	if site.walk > 0.0: _fold(site)
+	if not _grounds.front.runs.is_empty():
+		_fade += RelayFront.LANE - LANE
+		_lane = RelayFront.LANE
 
 ## Seeded rises and hollows across the walk. Every rise hides what lies behind
 ## it, and the limited slope keeps the way open on foot and to the RV.
@@ -109,12 +114,12 @@ func offset(p: Vector2, sample: Dictionary, road: float, feature: float) -> floa
 	var site := _grounds.site
 	if site.walk > 0.0:
 		var side := site.walk_distance(p)
-		if side < LANE_FADE:
+		if side < _fade:
 			var delta := p - site.door_court
 			var along := delta.dot(_axis) + _skew * delta.dot(_axis.orthogonal())
 			# The lane keeps its own gentle ends; the road only has to stay level itself.
 			var lane := minf(open, maxf(0.0, road - ROAD) * SLOPE)
 			var way := clampf(_region.grade + rise(along) - height, -lane, lane)
-			wanted = lerpf(way, limit * tanh(wanted / limit), smoothstep(LANE, LANE_FADE, side))
+			wanted = lerpf(way, limit * tanh(wanted / limit), smoothstep(_lane, _fade, side))
 			return maxf(wanted, minf(0.0, WorldField.RIVER_LEVEL + 2.5 - height))
 	return maxf(limit * tanh(wanted / limit), minf(0.0, WorldField.RIVER_LEVEL + 2.5 - height))
