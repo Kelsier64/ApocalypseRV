@@ -11,6 +11,8 @@ class_name WorldAtmosphereProfile
 @export_range(0.0, 1.0, 0.01) var white_strength := 1.0
 @export var night_mist_color := Color.BLACK
 @export var day_mist_color := Color("c3cbc8")
+## Heavy fog is grayer: less daylight comes through it, and the ground nearby stands in the same light.
+@export var heavy_mist_color := Color("b4bcb9")
 @export var overcast_day_color := Color("879192")
 @export var clear_day_color := Color("d0cbb8")
 @export_range(0.0, 1.0, 0.01) var sky_white_blend := 0.16
@@ -72,20 +74,24 @@ class_name WorldAtmosphereProfile
 ## Weather fog and station air with volumetric fog on (WeatherMist): the near and middle
 ## distance is patchy mist that light falls into, and the distance fog closes in behind it.
 ## Mean optical depth from the camera to where the distance fog hides everything; 0 turns it off.
-## Keep it low: this mist is what veils a wall over the last 15 m, and a thick one clears as the player walks up.
+## Keep it low: this mist veils a wall over the last 15 m, and a thick one clears off it as the player walks up.
 @export_range(0.0, 5.0, 0.05) var lit_mist_depth := 0.45
 ## The same in heavy weather fog, whose bright edge would otherwise ring the dark ground nearby.
-@export_range(0.0, 5.0, 0.05) var lit_mist_heavy_depth := 0.9
+@export_range(0.0, 5.0, 0.05) var lit_mist_heavy_depth := 1.0
 ## Volumetric range as a share of that distance; a wide view gets less (lit_mist_length).
 @export_range(0.01, 1.0, 0.01) var lit_mist_end_ratio := 0.55
 ## Curve of the distance fog behind the mist; higher leaves more of the middle to it.
 @export_range(0.01, 4.0, 0.01) var lit_mist_distance_curve := 2.0
-## Share of the scene filter's fog banks kept where the lit mist is full. Both are patches
-## in the near air; at full strength together they veil a wall right up to the player.
-@export_range(0.0, 1.0, 0.01) var lit_mist_filter_banks := 0.3
 ## Metres across a tile of large, middle and small patches, and gap and patch density against the mean.
 @export var lit_mist_patches := Vector3(170.0, 58.0, 21.0)
 @export var lit_mist_contrast := Vector2(0.0, 2.6)
+## The same in heavy fog, whose gaps never clear down to the bare ground.
+@export var lit_mist_heavy_contrast := Vector2(0.15, 2.3)
+## How much brighter the thick of a patch is than its mean, and the gaps darker. Without it
+## patches vanish against open fog of their own color.
+@export_range(0.0, 1.0, 0.05) var lit_mist_shade := 0.5
+## How much faster ink outlines pale with distance in heavy fog than the mist itself.
+@export_range(1.0, 8.0, 0.1) var lit_mist_heavy_ink := 3.5
 ## Share of the distance fog's own color inside the mist; the sun and the lamps add the rest.
 @export_range(0.0, 1.0, 0.01) var lit_mist_skylight := 0.75
 @export_range(0.0, 8.0, 0.05) var lit_mist_sunlight := 1.4
@@ -283,6 +289,8 @@ class_name WorldAtmosphereProfile
 @export var fog_horizon_color := Color("535c5b")
 @export var fog_zenith_blend := 0.7
 @export var fog_sun_dimming := 0.85
+## Daylight that heavy fog scatters onto everything from all sides, added to the ambient light.
+@export var heavy_fog_ambient := 0.45
 @export var fog_sun_min_scattering := 0.15
 @export var rain_horizon_dimming := 0.2
 @export var rain_zenith_dimming := 0.3
@@ -333,7 +341,7 @@ func mist(conditions: Vector3, dust := 0.0, surge := 0.0) -> Dictionary:
 	var fog := clampf(conditions.z, WorldWeather.FOG_NONE, WorldWeather.FOG_HEAVY)
 	var light := clampf(fog / WorldWeather.FOG_LIGHT, 0.0, 1.0)
 	var medium := clampf((fog - WorldWeather.FOG_LIGHT) / (WorldWeather.FOG_MEDIUM - WorldWeather.FOG_LIGHT), 0.0, 1.0)
-	var heavy := clampf((fog - WorldWeather.FOG_MEDIUM) / (WorldWeather.FOG_HEAVY - WorldWeather.FOG_MEDIUM), 0.0, 1.0)
+	var heavy := heavy_fog(fog)
 	# Local drifting mist fades before the denser weather haze takes over, so
 	# scattering cannot reveal geometry already concealed by distance fog.
 	var volume_weight := (1.0 - clear) * (1.0 - light)
@@ -379,7 +387,11 @@ func relay_air_color(conditions: Vector3, sand: float, dust: Color) -> Color:
 func day_color(conditions: Vector3) -> Color:
 	var clear := clampf(conditions.x, 0.0, 1.0)
 	var light := clampf(conditions.z / WorldWeather.FOG_LIGHT, 0.0, 1.0)
-	return overcast_day_color.lerp(clear_day_color, clear).lerp(day_mist_color, light)
+	return overcast_day_color.lerp(clear_day_color, clear).lerp(day_mist_color, light).lerp(heavy_mist_color, heavy_fog(conditions.z))
+
+## 0 up to medium weather fog, 1 at heavy.
+static func heavy_fog(fog: float) -> float:
+	return clampf((fog - WorldWeather.FOG_MEDIUM) / (WorldWeather.FOG_HEAVY - WorldWeather.FOG_MEDIUM), 0.0, 1.0)
 
 ## Volume depth is view-axis based; keep its integration inside radial haze,
 ## including wide-angle screen corners and a temporarily shortened horizon.

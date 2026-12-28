@@ -1,9 +1,9 @@
 #[compute]
 #version 450
-// Ink outlines near the camera, and drifting banks or torn layers of fog further out. The depth fog on
-// each pixel is known, so shadows and outlines change the surface and never the fog in
-// front of it. The filter must not reveal anything the plain picture hides. Only the fog
-// layers may step with distance: a step slides over the ground as the camera moves.
+// Ink outlines near the camera, and torn layers of fog further out if the player picks them.
+// The depth fog on each pixel is known, so shadows and outlines change the surface and never
+// the fog in front of it. The filter must not reveal anything the plain picture hides. Only
+// the fog layers may step with distance: a step slides over the ground as the camera moves.
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 layout(rgba16f, set = 0, binding = 0) uniform restrict writeonly image2D target_image;
 layout(set = 0, binding = 1) uniform sampler2D depth_texture;
@@ -12,25 +12,14 @@ layout(push_constant, std430) uniform Params {
 	vec4 projection; // P00, P11, P20, P21
 	vec4 range; // P22, P32, fog begin, fog end (end <= 0: exponential fog)
 	vec4 fog; // linear RGB, density
-	vec4 world_x; // camera basis row, origin less the drift of the banks
-	vec4 world_y; // camera basis row, height above the ground
+	vec4 world_x; // camera basis row, origin
 	vec4 world_z; // like world_x
-	vec4 look; // strength (negative: copy only), outline width in pixels, fog curve, fog layers (0: banks)
-	vec4 mist; // mean extinction per metre of the lit mist, its range in metres, strength of the banks
+	vec4 look; // strength (negative: copy only), outline width in pixels, fog curve, fog layers (0: none)
+	vec4 mist; // mean extinction per metre of the lit mist, its range in metres
 } params;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 const float SKY = 50000.0;
-// Banks: how thick across a whole view, how much lighter or darker than the fog, how
-// tall, and their size in metres.
-const float BANK_DEPTH = 3.2;
-const float BANK_SHADE = 0.55;
-const float BANK_HEIGHT = 7.0;
-const vec2 BANK_SIZE = vec2(42.0, 15.0);
-const float BANK_START = 6.0; // the ground around the player stays clean
-const vec2 BANK_CLEAR = vec2(110.0, 230.0); // sight in metres over which the banks thin out
-const float BANK_THIN = 0.35;
-const int STEPS = 14;
 
 struct Surface {
 	vec3 bare; // color without its fog
@@ -110,37 +99,6 @@ float outline(ivec2 pixel, ivec2 size, vec3 source, float dist, bool enclosed) {
 	return edge;
 }
 
-// Fog banks between the camera and this distance: their cover and their mean thickness.
-// They stand still in the world and drift with the mist. Whatever the depth fog hides
-// and the sky beside it get the same bank, so the banks never draw a hidden shape.
-vec2 banks(vec3 ray, float dist, ivec2 pixel) {
-	float end = params.range.w;
-	float reach = min(dist, end);
-	if (reach <= BANK_START) return vec2(0.0, 0.5);
-	float jitter = fract(52.9829189 * fract(dot(vec2(pixel), vec2(0.06711056, 0.00583715))));
-	vec3 eye = vec3(params.world_x.w, params.world_y.w, params.world_z.w);
-	float body_depth = params.mist.z * BANK_DEPTH / end * mix(1.0, BANK_THIN, smoothstep(BANK_CLEAR.x, BANK_CLEAR.y, end));
-	float depth = 0.0, thick = 0.0, weight = 0.0;
-	float from = 0.0;
-	for (int i = 0; i < STEPS; i++) {
-		float to = float(i + 1) / float(STEPS);
-		to = reach * to * to;
-		float at = mix(from, to, jitter);
-		vec3 p = eye + ray * at;
-		float n = noise(p / vec3(BANK_SIZE.x, BANK_SIZE.x * 0.4, BANK_SIZE.x)) * 0.65
-			+ noise(p / vec3(BANK_SIZE.y, BANK_SIZE.y * 0.5, BANK_SIZE.y) + 17.0) * 0.35;
-		float body = smoothstep(0.44, 0.64, n);
-		float low = exp(-max(p.y, 0.0) / BANK_HEIGHT);
-		float density = body * mix(0.15, 1.0, low) * smoothstep(BANK_START, BANK_START * 2.5, at);
-		float seen = (to - from) * exp(-depth);
-		depth += density * (to - from) * body_depth;
-		thick += body * mix(0.5, 1.0, low) * seen;
-		weight += seen;
-		from = to;
-	}
-	return vec2(1.0 - exp(-depth), thick / max(weight, 0.001));
-}
-
 // Fog cut into layers with torn edges. The noise is fixed to the world, not the screen.
 float layered(float f, vec3 view) {
 	vec2 world = vec2(dot(params.world_x.xyz, view) + params.world_x.w, dot(params.world_z.xyz, view) + params.world_z.w);
@@ -167,7 +125,6 @@ void main() {
 	float day = smoothstep(0.0, 0.05, haze);
 	bool enclosed = params.fog.a <= 0.0;
 	vec3 result = scene;
-	float glow = 0.0; // lamps and beacons keep their light
 
 	if (dist < SKY) {
 		Surface s = surface_of(scene, dist);
@@ -175,7 +132,7 @@ void main() {
 		// Dust or lit mist in front of a fully fogged shape is drawn over the open sky too,
 		// and the sky gets no ink. Leave the shape alone as well, or it stands out against it.
 		float ink = 1.0 - smoothstep(0.8, 0.98, s.veil);
-		glow = smoothstep(0.95, 1.4, lit) * ink;
+		float glow = smoothstep(0.95, 1.4, lit) * ink; // lamps and beacons keep their light
 		// The lit mist is already in the picture and pales a shape without the depth fog knowing.
 		ink *= exp(-params.mist.x * min(s.dist, params.mist.y));
 		if (ink > 0.0) {
@@ -194,18 +151,5 @@ void main() {
 		}
 	}
 
-	// Black night fog has no banks: they would only cut into the lamp haze.
-	if (params.look.w <= 0.0 && params.range.w > 0.0 && !enclosed && day > 0.0) {
-		vec3 ray = view / dist;
-		ray = vec3(dot(params.world_x.xyz, ray), dot(params.world_y.xyz, ray), dot(params.world_z.xyz, ray));
-		vec2 bank = banks(ray, dist, pixel);
-		vec3 excess = max(scene - params.fog.rgb * 1.2, vec3(0.0));
-		glow = max(glow, smoothstep(0.2, 0.8, max(excess.r, max(excess.g, excess.b)) / haze));
-		float shade = 1.0 + BANK_SHADE * (bank.y - 0.35);
-		float cover = bank.x * day * (1.0 - glow);
-		// The shade belongs to the fog in front of the pixel, so near ground keeps its color.
-		float air = smoothstep(0.0, 1.0, min(dist, params.range.w) / params.range.w) * day * (1.0 - glow);
-		result = mix(result, params.fog.rgb, cover) * mix(1.0, shade, air);
-	}
 	imageStore(target_image, pixel, vec4(mix(source.rgb, result, params.look.x), source.a));
 }

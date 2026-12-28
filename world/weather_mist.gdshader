@@ -25,6 +25,8 @@ uniform vec3 height_fade = vec3(10.0, 45.0, 0.4);
 uniform vec3 albedo = vec3(0.6);
 // Skylight inside the mist: the color of the distance fog, black at night.
 uniform vec3 glow = vec3(0.0);
+// How much brighter the thick of a patch is than the mean, and the gaps darker, so patches show against open fog too.
+uniform float patch_shade = 0.0;
 
 float outside_station(vec2 p) {
 	vec2 along = walk.zw - walk.xy;
@@ -46,5 +48,5 @@ void fog() {
 	float edge = 1.0 - smoothstep(radius * 0.85, radius, length(p.xz - camera_center.xz));
 	DENSITY = mean * mix(patch_density.x, patch_density.y, body) * high * edge;
 	ALBEDO = albedo;
-	EMISSION = glow;
+	EMISSION = glow * mix(1.0 - patch_shade, 1.0 + patch_shade, body);
 }

@@ -9,7 +9,7 @@ const DEFAULTS := {
 	"render_mode": 0, "render_scale": 1.0, "aa": 0,
 	"shadow_quality": 0, "fog_quality": 2, "retro": true,
 	"shadow_trim": 0.0, "saturation": 1.0,
-	"scene_filter": SceneFilter.Style.INK_BANKS, "filter_strength": 1.0, "filter_interiors": true,
+	"scene_filter": SceneFilter.Style.INK, "filter_strength": 1.0, "filter_interiors": true,
 	"sensitivity": 1.0, "invert_y": false, "walk_fov": 75.0,
 	"drive_fov": 80.0, "master_volume": 1.0,
 	"music_volume": 1.0, "effects_volume": 1.0, "ambience_volume": 1.0,

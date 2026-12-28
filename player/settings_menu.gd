@@ -258,7 +258,7 @@ func _build_display(page: VBoxContainer) -> void:
 	_add_toggle(page, &"retro", "Retro Colors", "Gives outdoor areas cooler, muted colors at the same resolution.")
 	_add_slider(page, &"saturation", "Saturation", "0% is grayscale. 100% is the default saturation.", 0.0, 1.5, 0.05, "percent")
 	_section(page, "Visual Style")
-	_add_option(page, &"scene_filter", "Scene Filter", "Dark outlines, pen marks on the ground and deeper shadows. Fog Banks drift with the wind. Layered Fog cuts the fog into torn layers.", ["Original", "Ink and Fog Banks", "Ink and Layered Fog"], [0, 1, 2])
+	_add_option(page, &"scene_filter", "Scene Filter", "Dark outlines, pen marks on the ground and deeper shadows. Layered Fog also cuts the fog into torn layers.", ["Original", "Ink", "Ink and Layered Fog"], [0, 1, 2])
 	_add_slider(page, &"filter_strength", "Filter Strength", "Blends the filter with the original picture.", 0.0, 1.0, 0.05, "percent")
 	_add_toggle(page, &"filter_interiors", "Filter Interiors", "Also applies the filter inside buildings and bunkers.")
 

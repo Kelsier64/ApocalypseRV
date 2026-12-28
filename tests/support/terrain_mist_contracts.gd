@@ -162,7 +162,7 @@ static func _check_mist_clock(world: Node3D, check: Callable) -> void:
 		var noon := clock.environment.fog_light_color
 		clock.set_time(1, 0.0)
 		var night := clock.environment.fog_light_color
-		var mist_day := clock.atmosphere.day_mist_color
+		var mist_day := clock.atmosphere.heavy_mist_color
 		var mist_night := clock.atmosphere.night_mist_color
 		check.call(noon.is_equal_approx(mist_day) and night.is_equal_approx(mist_night) and night.get_luminance() < noon.get_luminance() * 0.1, "gray-white daylight haze darkens with the native night lighting (noon %s, night %s)" % [noon.to_html(false), night.to_html(false)])
 		host.process_mode = Node.PROCESS_MODE_INHERIT
@@ -426,16 +426,22 @@ static func _check_lit_mist(world: Node3D, check: Callable) -> void:
 		clock.set_time(1, 12.0)
 		var plain := Vector2(clock.environment.fog_depth_begin, clock.environment.fog_depth_end)
 		check.call(clock.lit_mist_density() == 0.0 and not clock.environment.volumetric_fog_enabled, "Distance fog alone draws no lit mist at fog %.1f" % level)
-		check.call(clock.filter_banks == 1.0, "The scene filter keeps its banks without lit mist at fog %.1f" % level)
 		quality.enabled = true
 		clock.apply_time()
 		check.call(clock.lit_mist_density() > 0.0 and mist.volume.visible and clock.environment.volumetric_fog_enabled, "Weather fog %.1f has a body that light falls into" % level)
-		check.call(is_equal_approx(clock.filter_banks, ATMOSPHERE.lit_mist_filter_banks), "The scene filter thins its banks inside the lit mist at fog %.1f" % level)
 		check.call(plain.is_equal_approx(Vector2(clock.environment.fog_depth_begin, clock.environment.fog_depth_end)), "Lit mist leaves the haze where gameplay reads it at fog %.1f" % level)
 		var day: Vector3 = mist.material.get_shader_parameter("glow")
 		clock.set_time(1, 0.0)
 		var night: Vector3 = mist.material.get_shader_parameter("glow")
 		check.call(day.length() > 0.0 and night.length() < day.length() * 0.01, "Lit mist does not glow by itself at night at fog %.1f" % level)
+	# Heavy fog lights the ground from all sides, or it reads as a black floor against a white wall.
+	var ambient := []
+	for level: float in [WorldWeather.FOG_NONE, WorldWeather.FOG_MEDIUM, WorldWeather.FOG_HEAVY]:
+		clock.weather.set_weather(Vector3(0, 0, level), true)
+		clock.set_time(1, 12.0)
+		ambient.append(clock.environment.ambient_light_energy)
+	clock.set_time(1, 0.0)
+	check.call(is_equal_approx(ambient[0], ambient[1]) and ambient[2] > ambient[1] and is_zero_approx(clock.environment.ambient_light_energy), "Only heavy fog by day adds light from all sides")
 	clock.weather.set_weather(Vector3(1, 0, 0), true)
 	clock.apply_time()
 	check.call(clock.lit_mist_density() == 0.0 and not mist.volume.visible, "Clear air away from a station holds no lit mist")

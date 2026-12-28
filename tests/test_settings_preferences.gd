@@ -12,20 +12,20 @@ func check(ok: bool, message: String) -> void:
 
 ## The filter follows the current camera and leaves nothing behind when it is off.
 func check_scene_filter(settings: Node) -> void:
-	check(settings.DEFAULTS.scene_filter == SceneFilter.Style.INK_BANKS, "Ink and Fog Banks is the default picture")
+	check(settings.DEFAULTS.scene_filter == SceneFilter.Style.INK, "Ink is the default picture")
 	check(not settings.set_setting(&"scene_filter", SceneFilter.Style.size(), false), "An unknown filter style is rejected")
 	var filter := SceneFilter.new()
 	var first := Camera3D.new()
 	var second := Camera3D.new()
 	root.add_child(first)
 	root.add_child(second)
-	filter.follow(first, SceneFilter.Style.INK_BANKS, 1.0)
+	filter.follow(first, SceneFilter.Style.INK, 1.0)
 	check(first.compositor != null, "The filter attaches to the current camera")
 	filter.follow(second, SceneFilter.Style.INK_LAYERED, 1.0)
 	check(first.compositor == null and second.compositor != null, "A camera change moves the filter")
-	filter.follow(second, SceneFilter.Style.INK_BANKS, 0.0)
+	filter.follow(second, SceneFilter.Style.INK, 0.0)
 	check(second.compositor == null, "Zero strength removes the filter")
-	filter.follow(second, SceneFilter.Style.INK_BANKS, 1.0)
+	filter.follow(second, SceneFilter.Style.INK, 1.0)
 	filter.release()
 	check(second.compositor == null, "Releasing the filter clears the camera")
 	first.free()
@@ -34,7 +34,7 @@ func check_scene_filter(settings: Node) -> void:
 	var strength: float = settings.get_setting(&"filter_strength")
 	settings.set_setting(&"scene_filter", SceneFilter.Style.ORIGINAL)
 	check(settings.scene_filter_strength() == 0.0, "The original picture draws no pen marks on the ground")
-	settings.set_setting(&"scene_filter", SceneFilter.Style.INK_BANKS)
+	settings.set_setting(&"scene_filter", SceneFilter.Style.INK)
 	check(settings.scene_filter_strength() == (strength if settings.supports_scene_filter() else 0.0), "Pen marks follow the filter strength")
 	settings.set_setting(&"scene_filter", style)
 

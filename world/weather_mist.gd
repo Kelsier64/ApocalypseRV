@@ -8,7 +8,8 @@ const HEIGHT := 90.0
 ## Below this nothing is drawn: Godot drops fog this thin.
 const MIN_DENSITY := 0.001
 
-## Mean extinction per metre at the camera, for the scene filter; 0 while nothing is drawn.
+## How fast ink outlines pale per metre, for the scene filter: the mean extinction at the
+## camera, more in heavy fog; 0 while nothing is drawn.
 var density := 0.0
 var volume: FogVolume
 var material: ShaderMaterial
@@ -18,8 +19,9 @@ var material: ShaderMaterial
 func present(clock: WorldClock, camera: Camera3D, fog: float, weather: float, station: float, ends: Vector2, tint: Color) -> bool:
 	var profile := clock.atmosphere
 	var site := clock.relay_haze.site
-	var densities := Vector2(lerpf(profile.lit_mist_depth, profile.lit_mist_heavy_depth, smoothstep(WorldWeather.FOG_MEDIUM, WorldWeather.FOG_HEAVY, fog)) / maxf(ends.x, 1.0) * weather, profile.lit_mist_depth / maxf(ends.y, 1.0) * station if site != null else 0.0)
-	density = maxf(densities.x, densities.y * clock.relay_haze.amount)
+	var heavy := smoothstep(WorldWeather.FOG_MEDIUM, WorldWeather.FOG_HEAVY, fog) * weather
+	var densities := Vector2(lerpf(profile.lit_mist_depth, profile.lit_mist_heavy_depth, heavy) / maxf(ends.x, 1.0) * weather, profile.lit_mist_depth / maxf(ends.y, 1.0) * station if site != null else 0.0)
+	density = maxf(densities.x * lerpf(1.0, profile.lit_mist_heavy_ink, heavy), densities.y * clock.relay_haze.amount)
 	var shown := camera != null and maxf(densities.x, densities.y) > MIN_DENSITY
 	if not shown:
 		density = 0.0
@@ -36,7 +38,8 @@ func present(clock: WorldClock, camera: Camera3D, fog: float, weather: float, st
 	material.set_shader_parameter("weather_density", densities.x)
 	material.set_shader_parameter("station_density", densities.y)
 	material.set_shader_parameter("patch_scale", profile.lit_mist_patches)
-	material.set_shader_parameter("patch_density", profile.lit_mist_contrast)
+	material.set_shader_parameter("patch_density", profile.lit_mist_contrast.lerp(profile.lit_mist_heavy_contrast, heavy))
+	material.set_shader_parameter("patch_shade", profile.lit_mist_shade)
 	material.set_shader_parameter("albedo", Vector3(tint.r, tint.g, tint.b))
 	var sky := clock.environment.fog_light_color.srgb_to_linear() * clock.environment.fog_light_energy * profile.lit_mist_skylight
 	material.set_shader_parameter("glow", Vector3(sky.r, sky.g, sky.b))

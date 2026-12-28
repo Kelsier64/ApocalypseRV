@@ -46,8 +46,9 @@ static func _check_profile(check: Callable) -> void:
 	custom.overcast_day_color = Color("405060")
 	custom.clear_day_color = Color("c0a080")
 	custom.day_mist_color = Color("e0e8e0")
+	custom.heavy_mist_color = Color("a0a8a0")
 	var halfway_color := Color("405060").lerp(Color("c0a080"), 0.5).lerp(Color("e0e8e0"), 0.5)
-	check.call(custom.day_color(Vector3(0.5, 2, 0.25)).is_equal_approx(halfway_color) and custom.day_color(Vector3(1, 0, 2)).is_equal_approx(Color("e0e8e0")), "Authored day colors blend clear and fog transitions without changing with rainfall")
+	check.call(custom.day_color(Vector3(0.5, 2, 0.25)).is_equal_approx(halfway_color) and custom.day_color(Vector3(1, 0, 1)).is_equal_approx(Color("e0e8e0")) and custom.day_color(Vector3(1, 0, 2)).is_equal_approx(Color("a0a8a0")), "Authored day colors blend clear and fog transitions without changing with rainfall")
 	var bounded := true
 	for clear_weight: float in [0.0, 0.5, 1.0]:
 		var previous_end := INF
@@ -314,6 +315,9 @@ static func _check_relay_haze(world: Node3D, check: Callable) -> void:
 	var reach := DEFAULT.relay_open.lerp(DEFAULT.relay_forest, clock.relay_haze.forest) * clock.relay_haze.air.reach
 	check.call(site.walk > 0.0 and is_equal_approx(clock.environment.fog_depth_end, reach.y) and is_equal_approx(clock.environment.fog_depth_begin, reach.x), "The clock closes the haze in on the walk to a station")
 	check.call(clock.weather.capture() == weather and clock.effective_visual_weather() == clock.weather.sample(), "The haze of a walk never writes the weather")
+	var low := ForestFog.make_material(DEFAULT, 0.5)
+	clock.register_fog(low)
+	check.call(clock.relay_air > 0.99 and is_zero_approx(low.get_shader_parameter("density")), "Low ground mist makes way for a station's own air")
 	check.call(clock.dust > 0.0 and clock.haze_dust == 0.0 and clock.dust_velocity.length() > clock.wind_velocity.length(), "A dry station blows its own sand in still air without a dust storm")
 	var bare_end := clock.environment.fog_depth_end
 	while RelayHaze.wall(clock.elapsed_seconds / real, phase, DEFAULT) < 1.0: clock.elapsed_seconds += real * 0.25
@@ -332,6 +336,8 @@ static func _check_relay_haze(world: Node3D, check: Callable) -> void:
 	camera.global_position = Vector3(away.x, 0, away.y)
 	clock.apply_time()
 	check.call(clock.relay_haze.amount == 0.0 and clock.relay_sand == 0.0, "The road to a station keeps the weather's view")
+	check.call(low.get_shader_parameter("density") > 0.0, "Low ground mist returns away from the station")
+	clock.unregister_fog(low)
 	host.free()
 	if previous != null: previous.make_current()
 

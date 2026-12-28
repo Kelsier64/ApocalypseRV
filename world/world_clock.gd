@@ -18,8 +18,6 @@ var moon := WorldMoon.new()
 var _moon_sky: MoonSky
 var _rain: WeatherRain
 var _lit_mist: WeatherMist
-## Strength of the scene filter's fog banks here, 0 to 1.
-var filter_banks := 1.0
 ## Presentation samples at the active camera, refreshed by apply_time; never saved.
 ## Visuals and sound read these instead of sampling the wind themselves.
 ## `dust` follows the gusts (particles); `haze_dust` uses the mean wind, so the
@@ -251,7 +249,6 @@ func apply_time(real_delta: float = 0.0) -> void:
 	environment.fog_depth_end = minf(profile.depth_end, _completed_scenery_mist_limit(real_delta))
 	environment.fog_depth_begin = minf(profile.depth_begin, environment.fog_depth_end * atmosphere.fog_begin_limit_ratio)
 	environment.fog_depth_curve = lerpf(profile.depth_curve, atmosphere.lit_mist_distance_curve, lit_mist)
-	filter_banks = lerpf(1.0, atmosphere.lit_mist_filter_banks, lit_mist)
 	# Weather haze and sky remain native lighting, independent of gray fill.
 	horizon = horizon.lerp(atmosphere.night_mist_color.lerp(atmosphere.fog_horizon_color, daylight), mist)
 	zenith = zenith.lerp(horizon, mist * atmosphere.fog_zenith_blend)
@@ -270,7 +267,7 @@ func apply_time(real_delta: float = 0.0) -> void:
 	zenith = zenith.lerp(station, station_share)
 	environment.volumetric_fog_albedo = atmosphere.base_volume_albedo.lerp(atmosphere.white_volume_albedo, profile.white_strength).lerp(dust_color.darkened(0.12), dust_mix)
 	environment.volumetric_fog_density = profile.global_density
-	var local_density: float = profile.local_density * (1.0 - atmosphere.mist_tear * mist_torn)
+	var local_density := _ground_mist_density(profile)
 	for material in fog_materials:
 		_apply_fog(material, local_density)
 	# The fogged sky and fully hidden geometry must share one color, or distant
@@ -291,7 +288,7 @@ func apply_time(real_delta: float = 0.0) -> void:
 	environment.volumetric_fog_enabled = volumetric and (has_scattering or lit or keep_volumetric_fog_active)
 	environment.volumetric_fog_anisotropy = lerpf(atmosphere.volume_anisotropy, atmosphere.lit_mist_anisotropy, lit_mist)
 	environment.ambient_light_color = Color("7a8da5").lerp(Color("9ba9b0"), daylight)
-	environment.ambient_light_energy = (lerpf(atmosphere.overcast_ambient_energy, atmosphere.clear_ambient_energy, clear) - rain * atmosphere.rain_ambient_dimming) * daylight + thunder.flash * WeatherThunder.AMBIENT_ENERGY
+	environment.ambient_light_energy = (lerpf(atmosphere.overcast_ambient_energy, atmosphere.clear_ambient_energy, clear) - rain * atmosphere.rain_ambient_dimming + atmosphere.heavy_fog_ambient * atmosphere.heavy_fog(conditions.z)) * daylight + thunder.flash * WeatherThunder.AMBIENT_ENERGY
 	thunder.present(environment, conditions.z, daylight)
 	sun.light_color = Color("e4ad7d").lerp(Color("dedbcc"), smoothstep(0.0, 0.48, direction.y))
 	sun.light_energy = lerpf(atmosphere.overcast_sun_energy, atmosphere.clear_sun_energy, clear) * smoothstep(0.0, 0.32, direction.y) * (1.0 - rain * atmosphere.rain_sun_dimming) * (1.0 - mist * atmosphere.fog_sun_dimming) * (1.0 - haze_dust * atmosphere.dust_sun_dimming)
@@ -386,8 +383,11 @@ func _completed_scenery_mist_limit(real_delta: float) -> float:
 func register_fog(material: ShaderMaterial) -> void:
 	fog_materials.append(material)
 	var conditions := effective_visual_weather()
-	var density: float = atmosphere.mist(conditions).local_density * (1.0 - atmosphere.mist_tear * mist_torn)
-	_apply_fog(material, density)
+	_apply_fog(material, _ground_mist_density(atmosphere.mist(conditions)))
+
+## Wind tears the low ground mist, and a station's own air takes its place, so the two never pile up.
+func _ground_mist_density(sample: Dictionary) -> float:
+	return sample.local_density * (1.0 - atmosphere.mist_tear * mist_torn) * (1.0 - relay_air)
 
 func _apply_fog(material: ShaderMaterial, density: float) -> void:
 	material.set_shader_parameter("density", density)
