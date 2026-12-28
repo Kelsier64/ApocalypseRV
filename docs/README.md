@@ -67,7 +67,7 @@ The [plan index](plans/README.md) lists active plans, implemented work awaiting 
 
 | Location | Contents |
 |---|---|
-| [Lethal Company research](reference/research/lethal-company/README.md) | Rendering, restricted visibility, monster art, visual direction, and horror atmosphere |
+| [Lethal Company research](reference/research/lethal-company/README.md) | Building models, interior layouts, rendering, visibility, monster art, and horror atmosphere |
 | `reference/ref_picture/` | Style reference images supplied by the user |
 | `reference/mockups/` | UI mockups |
 
