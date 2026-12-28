@@ -70,7 +70,7 @@ const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or witho
 const ANNOUNCE := 1.0 ## Seconds with open eyes before the supervisor names STATION.
 const AWAKE := 3.0 ## Seconds in the last body before the alarm: enough to notice that it is another day.
 
-enum Hint { NONE, APPROACH, SALVAGE, SALVAGE_AWAY, RECYCLE, CRAFT, RADAR, PROCEED, ON_FOOT, POWER }
+enum Hint { NONE, APPROACH, SALVAGE, SALVAGE_AWAY, DESCEND, RECYCLE, CRAFT, RADAR, PROCEED, ON_FOOT, POWER }
 const ORDER_REPEAT := 45.0 ## Seconds without progress before a reminder.
 const HOME_DOOR_RANGE := 12.0 ## Metres from the first station's door that count as arriving.
 const RECYCLE_ORDER_RANGE := 10.0 ## Metres from the RV for the recycler order to be heard outdoors.
@@ -824,6 +824,7 @@ func _next_hint(at_home: bool, listed: bool) -> Hint:
 	var left := KEY_LOOT.any(func(path: String) -> bool: return path != SUPPLY and not _salvaged.has(path))
 	var carried: bool = player.inventory.items.any(func(item: Dictionary) -> bool: return item.scene_path in _salvaged)
 	if left and departed and not at_home: return Hint.SALVAGE_AWAY
+	if left and not carried and manager.active_id == HOME and manager.state == PoiInstanceManager.State.INDOOR: return Hint.DESCEND
 	if left and (not carried or manager.active_id == BUNKER): return Hint.SALVAGE if _reached_home else Hint.APPROACH
 	return Hint.RECYCLE if carried and manager.state == PoiInstanceManager.State.OUTDOOR else Hint.NONE
 
@@ -834,6 +835,7 @@ func _hint_text(hint: Hint, row: Dictionary) -> String:
 		Hint.APPROACH: return "Battery required. Proceed to station %s. Follow the red lights." % network.code(HOME)
 		Hint.SALVAGE: return "Recover from this station, lower level: car battery, field telephone."
 		Hint.SALVAGE_AWAY: return "Recover from station %s, lower level: car battery, field telephone." % network.code(HOME)
+		Hint.DESCEND: return "Lower level access: service stairs. Find the steel door."
 		Hint.RECYCLE: return "Return salvage to vehicle. Feed it to the recycler."
 		Hint.CRAFT: return "Materials complete. Order the battery: vehicle terminal, Crafting page."
 		Hint.RADAR:
@@ -1046,9 +1048,11 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: the first station wants nothing more" % ("ok" if network.online(HOME) and network.need(HOME).is_empty() else "FAIL"))
 		print("DISPATCH_DEMO home items ", manager.interior.entities.get_children().map(func(node: Node) -> String: return node.item_name if node is Item else str(node.name)))
 		await _shoot("01c_home_inside")
+		await _check_hint(Hint.DESCEND, "01d_order_descend")
 		await _face(manager.interior.link_doors[&"megashelter_stairwell"].global_position + Vector3.UP, "01e_stairs")
 		await manager.enter_link(&"megashelter_stairwell")
 		await _expect(func() -> bool: return manager.active_id == STAIRS and manager.state == PoiInstanceManager.State.INDOOR, "the stairs open")
+		await _expect(func() -> bool: return _hint == Hint.SALVAGE, "the stairs end the order to find them", 2.0)
 		await manager.enter_link(&"bunker")
 		await _expect(func() -> bool: return manager.active_id == BUNKER, "the stairs lead to the bunker")
 		await _expect(func() -> bool: return loot.size() == KEY_LOOT.size(), "the bunker is staged")
@@ -1319,7 +1323,7 @@ func _check_hint(wanted: Hint, shot := "") -> void:
 	await get_tree().create_timer(2.0).timeout
 	await _shoot(shot)
 	var voice := _hint_voice(wanted, row)
-	if wanted in [Hint.SALVAGE, Hint.SALVAGE_AWAY, Hint.POWER]:
+	if wanted in [Hint.SALVAGE, Hint.SALVAGE_AWAY, Hint.DESCEND, Hint.POWER]:
 		var silent := voice.is_empty() and _captured_reminders.size() == before and not _hint_voice_pending
 		print("DISPATCH_DEMO %s: %s is text only" % ["ok" if silent else "FAIL", Hint.keys()[wanted]])
 		return
