@@ -87,7 +87,13 @@ func _check_room(indoor: bool) -> void:
 	_check(arrived and raker.global_position.distance_to(last_seen) <= raker.nav_target_desired_distance + 0.1,
 		"The local search starts near the remembered point")
 	var memory_ticks := ceili(raker.sight_memory_time * Engine.physics_ticks_per_second)
-	await _ticks(memory_ticks / 2)
+	var pause_ticks := floori(Raker.SNIFF_PAUSE_SECONDS * Engine.physics_ticks_per_second)
+	var stopped_at := raker.global_position
+	await _ticks(pause_ticks - 2)
+	_check(stopped_at.distance_to(raker.global_position) < .01, "It stops to sniff at the last sighting")
+	await _ticks(memory_ticks / 2 - pause_ticks + 2)
+	_check(stopped_at.distance_to(raker.global_position) > raker.nav_target_desired_distance,
+		"It walks the search area after the sniff")
 	_check(raker.ai_state == Monster.State.CHASE, "The Raker searches before giving up")
 	await _ticks(memory_ticks / 2 + 3)
 	_check(raker.ai_state == Monster.State.WANDER, "The Raker returns to wandering after its search time")
@@ -163,6 +169,17 @@ func _check_baked_search() -> void:
 	_check(trace.crossed and trace.hidden, "The Raker goes around the divider without reacquiring the hidden player")
 	_check(reached and raker._sight_search_origin.distance_to(last_seen) <= raker.nav_target_desired_distance + 0.1,
 		"Raker navigates to the last seen point and starts a local search")
+	await _ticks(floori(Raker.SNIFF_PAUSE_SECONDS * Engine.physics_ticks_per_second / 2))
+	_check(raker.searching_nearby() and raker.velocity.slide(Vector3.UP).is_zero_approx(), "The sniff holds still")
+	player.position = last_seen + Vector3.BACK * 4.0
+	# The returning player is behind it. Turning starts before forward movement.
+	var toward := raker.global_position.direction_to(player.position)
+	var facing := (-raker.global_basis.z).dot(toward)
+	await _ticks(1)
+	_check(not raker.searching_nearby() and raker.current_combat_target.get("node") == player
+		and (-raker.global_basis.z).dot(toward) > facing, "A sighting interrupts the sniff on the next tick")
+	await _ticks(floori(Raker.SNIFF_PAUSE_SECONDS * Engine.physics_ticks_per_second / 2) - 3)
+	_check(raker.velocity.dot(toward) > 0.0, "It closes in before the original sniff would have ended")
 	viewport.queue_free()
 	await process_frame
 

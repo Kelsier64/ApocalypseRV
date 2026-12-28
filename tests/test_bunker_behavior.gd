@@ -46,8 +46,11 @@ func _check_wakes() -> void:
 	var actor := _spawn("Spawn dormant Raker") as Raker
 	if actor == null: return
 	var start := actor.global_transform
+	var audio := actor.get_node("Audio")
+	audio.vocal_in = 0.0
 	await _ticks(Engine.physics_ticks_per_second)
 	_check(actor.bunker_behavior.dormant and actor.global_transform == start, "A dormant Raker holds its exact spawn pose")
+	_check(audio.vocal_in == 0.0, "Dormancy keeps even a due patrol vocal silent")
 	var rules := bunker.noise.rules
 	var player_start := player.global_transform
 	var toward := (player_start.origin - start.origin).slide(Vector3.UP).normalized()

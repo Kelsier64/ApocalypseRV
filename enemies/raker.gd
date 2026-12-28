@@ -18,6 +18,8 @@ const PURSUIT_ACCELERATION := 6.0
 const CLOSING_SPEED := 4.6
 ## Length of the alert clip, authored in art_source/raker_motion_v024.
 const ALERT_SECONDS := 0.6
+## Spent inside the existing sight memory window, after reaching the last sighting.
+const SNIFF_PAUSE_SECONDS := 0.8
 ## Off-heading range over which it brakes from full pace to turning in place.
 const TURN_BRAKE_START := deg_to_rad(30.0)
 const TURN_BRAKE_FULL := deg_to_rad(110.0)
@@ -138,6 +140,9 @@ func configure_bunker_behavior(inside: Node3D, home: int, neighbor: int, dormant
 func _hear_indoor_noise(at: Vector3, loudness: float) -> void:
 	bunker_behavior.hear(self, at, loudness)
 
+func searching_nearby() -> bool:
+	return requires_sight and ai_state == State.CHASE and current_combat_target.is_empty() and _sight_search_remaining >= 0.0
+
 func _process_chase(delta: float, destination: Vector3) -> bool:
 	steering_delta = delta
 	if grab.busy() or strike_elapsed >= 0 or reaction_remaining > 0:
@@ -145,6 +150,10 @@ func _process_chase(delta: float, destination: Vector3) -> bool:
 		return false
 	if alert_remaining > 0.0:
 		_turn_in_place(destination, delta)
+		return false
+	if searching_nearby() and sight_memory_time - _sight_search_remaining <= SNIFF_PAUSE_SECONDS:
+		velocity.x = 0.0
+		velocity.z = 0.0
 		return false
 	var configured_speed := move_speed
 	var desired_speed := _chase_speed(_get_current_combat_target_node(), destination)

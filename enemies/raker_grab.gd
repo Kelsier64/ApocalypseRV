@@ -1,4 +1,6 @@
 extends Node
+signal bite_clamped
+
 const GrabRules = preload("res://core/raker_grab_rules.gd")
 ## Authoritative grab clock and outcome. Player owns only input/camera lock.
 enum Phase { NONE, REACH, HOLD, BITE, RELEASE, ESCAPE, MISS }
@@ -176,6 +178,7 @@ func tick(delta: float) -> void:
 		Phase.BITE:
 			if not clamped and elapsed >= BITE_CONTACT:
 				clamped = true
+				bite_clamped.emit()
 				victim.apply_grab_clamp(actor)
 			if not resolved and elapsed >= BITE_DURATION:
 				resolved = true

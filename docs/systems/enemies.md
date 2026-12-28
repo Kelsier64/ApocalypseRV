@@ -58,7 +58,7 @@ Use `godot --path. res://tests/playgrounds/white_apparition_playground.tscn` to 
 
 ### Raker
 
-Bunker Rakers need a clear line of sight to notice players and structures. Walls, floors, ceilings, closed doors, and fixed obstacles block sight. Loose items and other monsters let the sight check pass through. When a target goes out of sight, the Raker walks to its last seen position and searches nearby for the configured `sight_memory_time`. It resumes the chase on sight and goes back to alert standby or its patrol route when the search expires or the target leaves `lose_interest_range`. Outdoor Rakers acquire and pursue targets by distance.
+Bunker Rakers need a clear line of sight to notice players and structures. Walls, floors, ceilings, closed doors, and fixed obstacles block sight. Loose items and other monsters let the sight check pass through. When a target goes out of sight, the Raker heads to its last seen position. It spends the first 0.8 seconds of `sight_memory_time` standing still to sniff, then searches nearby for the remaining time. Reacquisition interrupts even the initial pause. It goes back to alert standby or its patrol route when the search expires or the target leaves `lose_interest_range`. Outdoor Rakers acquire and pursue targets by distance.
 
 Bunker Rakers spawn far from doors in dark rooms. Most hold their spawn pose until they hear a nearby sprint, dropped item, gunshot, generator startup or [alarm](poi.md#random-military-bunker), see a player nearby, receive a direct flashlight beam at close range, or take damage. A Raker can investigate a noise while the player remains hidden. Some Rakers patrol between their spawn room and a connected room on the same floor. The patrol pair and wake state survive return visits. [Bunker behavior tuning](../../world/instances/catalog/bunker/behavior.tres)
 
@@ -149,13 +149,15 @@ Each monster's sound determines when it reveals its position. Single sound uses 
 |---|---|---|
 | White apparition | Not revealed | A faint breath when appearing. While present, it emits a low whisper audible beyond 55 m, the closer the louder and the narrower the sound image for better localization. Fades out 0.4 seconds after disappearance. Unseen White apparition leaves after 6–10 seconds, and the whisper stops simultaneously. |
 | Black apparition | Not revealed, after withdrawal | Only audible within 5 m of breathing during standby. During frenzy, it screams once, and every step during running has localized footstep sound. |
-| Raker | Death and ragdoll state | Footsteps align with footfalls in the gait animation. While wandering, it growls softly or clicks every 5–10 seconds, and every 2.5–5 seconds in pursuit. It growls once when it notices a player on foot. This is audible within about 30 m and pauses during attacks and bites. A windup sound precedes sweeps, door breaks, and foot attacks. A short snarl plays when it reaches to bite. |
+| Raker | Dormant, knocked down, or dead after a final exhale | Foot plants trigger light steps for walking and heavy impacts for running. Patrol growls and clicks are spaced 5–10 seconds apart. A distinct growl marks the stare. During pursuit, throaty breaths quicken from roughly 1.2 to 0.6 seconds apart as the distance closes from 14 to 2.5 m. After sight breaks, distance uses the remembered point. Local search replaces breathing with paired sniffs until reacquisition or loss of interest. |
 | Overprint | Asleep, and while it listens | A low growl when it hears something from rest. Hands slap the floor faster the faster it moves, a doorway takes the whole weight with a crack, and it growls as it lunges. |
 | Barrel Man | In disguise, when retracting legs | Metal impact once when standing up from camouflage. Leg retraction and standing up again does not replay. During pursuit, each step of the barrel produces a knock and liquid shaking. During self-destruct countdown, the vocal pitch rises from 0.85 to 1.6 |
 | Slender Speaker | Only melody from afar | Footstep sound from walking and running is audible within about 80 m. |
 | Lighthouse giant | From afar, where only the beam warns | The lamp hums within about 50 m and each step lands within about 65 m. Raising the foot creaks, the stomp carries farther. It has no melody. |
 
-Attack preparation sound and Black apparition scream have the highest priority. When the sound source pool is full, it takes over the lower priority sound channels. Players inside POI cannot hear monsters outside.
+The Raker interrupts its current vocal for the sweep windup or the shorter grab snarl. Capture adds a sustained growl. A miss snaps the teeth in air. [RakerGrab](../../enemies/raker_grab.gd) emits `bite_clamped` once when the jaw closes, then the release clip cues the tear. Escape and stagger interrupt with a grunt. The [audio node](../../enemies/raker_audio.gd) samples the face or planting foot at onset and the pooled sound follows the actor. Vocals and attack warnings carry about 30 m in the clear.
+
+Attack cues and the Black apparition scream can take over lower priority sound channels when the pool fills. Players inside a POI cannot hear monsters outside.
 
 ### Climbing and ladders
 

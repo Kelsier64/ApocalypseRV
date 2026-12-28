@@ -273,28 +273,65 @@ func check_sounds(animation: AnimationPlayer) -> void:
 	for frame in ceili(animation.current_animation_length * Engine.physics_ticks_per_second) + 2:
 		animation.advance(1.0 / Engine.physics_ticks_per_second)
 		await physics_frame
-		if MonsterSounds.playing(sfx, RakerAudio.STEP) > 0: stepping_frames += 1
+		if MonsterSounds.playing(sfx, RakerAudio.RUN) > 0: stepping_frames += 1
 	check(stepping_frames > 0, "A chasing Raker's gait lands audible footfalls")
 	animation.play("game/idle", 0.0)
 	MonsterSounds.stop_all(sfx)
+	audio._rng.seed = 27
+	actor.requires_sight = true
+	actor.ai_state = Monster.State.CHASE
+	actor.current_combat_target = {"node": player}
+	actor.stand_off()
+	check(MonsterSounds.playing(sfx, RakerAudio.ALERT) == 1, "The stare gets its own warning")
+	actor.alert_remaining = 0.0
+	player.position = actor.position + Vector3.FORWARD * RakerAudio.PANT_DISTANCE.y
+	audio._physics_process(audio.vocal_in + .01)
+	var far_gap: float = audio.vocal_in
+	check(MonsterSounds.playing(sfx, RakerAudio.PANT) == 1, "Breaths follow the warning")
+	actor.current_combat_target = {}
+	actor._last_seen_position = player.position
+	player.position = actor.position + Vector3.FORWARD * RakerAudio.PANT_DISTANCE.x
+	audio._physics_process(far_gap + .01)
+	check(audio.vocal_in > RakerAudio.PANT_SECONDS.x * 1.5, "Hidden movement cannot quicken the chase")
+	actor._sight_search_remaining = actor.sight_memory_time
+	audio._physics_process(.01)
+	check(MonsterSounds.playing(sfx, RakerAudio.SNIFF) == 1 and MonsterSounds.playing(sfx, RakerAudio.PANT) == 0,
+		"Local search replaces the pant with a sniff")
+	actor.current_combat_target = {"node": player}
+	actor._sight_search_remaining = -1.0
+	audio._physics_process(.01)
+	check(MonsterSounds.playing(sfx, RakerAudio.SNIFF) == 0 and MonsterSounds.playing(sfx, RakerAudio.PANT) == 1
+		and audio.vocal_in < far_gap, "Reacquiring nearby immediately resumes faster breathing")
 	actor.attack_started.emit("attack_left", 1.2)
-	check(MonsterSounds.playing(sfx, RakerAudio.WINDUP) == 1, "A sweep starts with its windup tell")
+	check(MonsterSounds.playing(sfx, RakerAudio.WINDUP) == 1 and MonsterSounds.playing(sfx, RakerAudio.PANT) == 0,
+		"A sweep clears breathing for its windup tell")
 	actor.attack_started.emit("grab_stand_reach", Grab.REACH_DURATION)
 	check(MonsterSounds.playing(sfx, RakerAudio.LUNGE) == 1, "A grab reach starts with its lunge tell")
 	actor.attack_started.emit("grab_stand_hold", GrabRules.HOLD_DURATION)
-	check(MonsterSounds.playing(sfx, RakerAudio.WINDUP) == 1 and MonsterSounds.playing(sfx, RakerAudio.LUNGE) == 1,
-		"Later grab phases add no tell")
+	check(MonsterSounds.playing(sfx, RakerAudio.HOLD) == 1 and MonsterSounds.playing(sfx, RakerAudio.LUNGE) == 1,
+		"Capture adds a growl without repeating the tell")
+	actor.attack_started.emit("grab_low_miss", Grab.DURATIONS[Grab.Phase.MISS])
+	check(MonsterSounds.playing(sfx, RakerAudio.SNAP) == 1 and MonsterSounds.playing(sfx, RakerAudio.BITE) == 0,
+		"A missed grab only snaps teeth")
 	check(RakerAudio.WINDUP.priority > RakerAudio.GROWL.priority and RakerAudio.LUNGE.priority > RakerAudio.STEP.priority,
 		"Attack tells outrank vocals and footfalls in a full pool")
 	MonsterSounds.stop_all(sfx)
+	actor.requires_sight = false
+	actor.current_combat_target = {}
 	actor.ai_state = Monster.State.WANDER
+	audio._physics_process(.01)
 	audio.vocal_in = 0.0
 	await physics_frame
 	check(MonsterSounds.playing(sfx, RakerAudio.GROWL) + MonsterSounds.playing(sfx, RakerAudio.CLICK) == 1
 		and audio.vocal_in >= RakerAudio.WANDER_VOCAL_SECONDS.x and audio.vocal_in <= RakerAudio.WANDER_VOCAL_SECONDS.y,
 		"A wandering Raker growls or clicks, then waits a wander interval")
-	MonsterSounds.stop_all(sfx)
+	actor.reaction_started.emit()
+	check(MonsterSounds.playing(sfx, RakerAudio.HURT) == 1, "Stagger interrupts the idle vocal")
 	actor.is_dead = true
+	actor.death_started.emit()
+	check(MonsterSounds.playing(sfx, RakerAudio.DEATH) == 1 and MonsterSounds.playing(sfx, RakerAudio.HURT) == 0,
+		"One dying breath replaces the grunt")
+	MonsterSounds.stop_all(sfx)
 	audio.vocal_in = 0.0
 	await physics_frame
 	check(MonsterSounds.playing(sfx, RakerAudio.GROWL) + MonsterSounds.playing(sfx, RakerAudio.CLICK) == 0, "A dead Raker is silent")
@@ -400,9 +437,13 @@ func run() -> void:
 	key(true)
 	check(player.grab_control.presses==6,"Deadline rejects new presses")
 	check(animation.current_animation == "game/grab_stand_bite" and is_equal_approx(animation.speed_scale, 1.0), "Bite clip plays at gameplay speed")
+	var sfx := root.get_node("Sfx")
+	MonsterSounds.stop_all(sfx)
 	actor.grab.tick(Grab.BITE_CONTACT - .01)
+	check(MonsterSounds.playing(sfx, RakerAudio.BITE) == 0, "No crunch before contact")
 	check(not actor.grab.clamped and player.grab_control.impact_remaining == 0.0, "Lunge has not closed the teeth")
 	actor.grab.tick(.011)
+	check(MonsterSounds.playing(sfx, RakerAudio.BITE) == 1, "Crunch at clamp")
 	check(actor.grab.clamped and player.grab_control.impact_remaining > 0.0, "Clamp jolts the victim")
 	check(player.current_player_health==100 and player.is_grabbed() and player.body_state.has_part(&"left_arm"), "Clamp neither damages nor severs")
 	actor.grab.tick(Grab.BITE_TEAR - .02)
@@ -414,6 +455,7 @@ func run() -> void:
 	check(wrench.call(.3) > .3 and wrench.call(1.3) < -.3 and wrench.call(2.3) > wrench.call(.3), "Wrenches alternate sides and grow")
 	check(Grab.hold_shake(Grab.HOLD_SHAKES[1].x) > .99 and Grab.hold_shake(Grab.HOLD_SHAKES[2].x) < -.99 and is_zero_approx(Grab.hold_shake(GrabRules.HOLD_DURATION - .3)), "The struggle throws the victim both ways and ends before the wind-up")
 	actor.grab.tick(.021)
+	check(MonsterSounds.playing(sfx, RakerAudio.TEAR) == 1, "Tear at release")
 	check(player.current_player_health==50,"Bite bypasses ordinary hurt cooldown")
 	check(not player.body_state.has_part(&"left_arm") and player.body_state.has_part(&"head") and player.body_state.has_part(&"right_arm"),"Wounded contact severs only the left arm")
 	check(player.body_state.has_part(&"left_leg") and player.body_state.has_part(&"right_leg"),"Grab bites never remove legs")
