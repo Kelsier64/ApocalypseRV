@@ -27,6 +27,8 @@ const WIND := Vector2(0.83, 0.56)
 
 var site: SitePlan
 var plan: Dictionary
+## Which kinds of obstacle the seed deals this walk.
+var mix: RelayMix
 ## Middle of the door on the front face of the building.
 var door: Vector2
 var court: Vector2
@@ -34,7 +36,9 @@ var court: Vector2
 var remains: RelayRemains
 var line: RelayLine
 var front: RelayFront
-## Stands of grass taller than a person beside the way to a dead station, as
+var wrecks: RelayWrecks
+var barren := false ## Most of the walk runs over sand or ash.
+## Stands of grass taller than a person beside the way to a dead station, when dealt, as
 ## (x, y, radius). Giants walk there, so somewhere has to hide a person. A
 ## staged scene may grow or drop them at any station with a walk.
 var cover: Array[Vector3] = []
@@ -43,10 +47,13 @@ var _passage_extents: Vector3
 var _walls: Array[Rect2] = []
 var _rounds: Array[Vector3] = [] ## Round and polygonal bodies as (x, y, radius).
 var _overhead: Array[Rect2] = [] ## Decks and heads that trees must not grow into.
+var _bare := Callable() ## Only while the walk is laid out.
 
 ## A station that starts the run abandoned is a ruin, with heaps against its walls.
-func _init(data: SitePlan, abandoned := false) -> void:
+## `bare` tells for a world point whether its soil is too loose for grass.
+func _init(data: SitePlan, abandoned := false, bare := Callable()) -> void:
 	site = data
+	_bare = bare
 	plan = MegashelterPlan.generate(site.spawn_data().seed, null, -1, abandoned)
 	door = Vector2(plan.access_point.x, float(plan.depth) * 0.5)
 	court = door + Vector2(0, COURT_OFFSET)
@@ -59,11 +66,37 @@ func _init(data: SitePlan, abandoned := false) -> void:
 	_walls.assign(plan.footprint)
 	_rounds.assign(plan.rounds)
 	_overhead.assign(plan.overhead)
+	barren = _barren()
+	mix = RelayMix.new(site, abandoned, barren)
 	line = RelayLine.new(self)
 	front = RelayFront.new(self)
 	remains = RelayRemains.new(self)
-	if site.walk > 0.0 and site.perimeter.get("cover", abandoned): _grow_cover()
+	if mix.has(RelayMix.Kind.GRASS): _grow_cover()
 	front.lay(self)
+	# A kind that found no place leaves a walk short, and a wreck fits nearly anywhere.
+	wrecks = RelayWrecks.new(self, mix.has(RelayMix.Kind.WRECK) or carried().size() < RelayMix.LEAST)
+	_bare = Callable() # It holds the world field, which holds these grounds.
+
+func bare_at(at: Vector2) -> bool:
+	return _bare.is_valid() and _bare.call(world(at))
+
+## Whether most of the walk runs over sand or ash.
+func _barren() -> bool:
+	if site.walk <= 0.0: return false
+	var bare := 0
+	for i in 5: bare += int(bare_at(local(site.door_court.lerp(site.connection, 0.2 + i * 0.15))))
+	return bare > 2
+
+## The kinds of obstacle that found a place on the walk.
+func carried() -> Array[RelayMix.Kind]:
+	var result: Array[RelayMix.Kind] = []
+	if site.walk <= 0.0: return result
+	if not line.poles.is_empty(): result.append(RelayMix.Kind.LINE)
+	if not front.runs.is_empty(): result.append(RelayMix.Kind.FRONT)
+	if remains.breaches.size() > RelayRemains.BREACH: result.append(RelayMix.Kind.FENCE)
+	if not cover.is_empty(): result.append(RelayMix.Kind.GRASS)
+	if wrecks != null and not wrecks.items.is_empty(): result.append(RelayMix.Kind.WRECK)
+	return result
 
 func _grow_cover() -> void:
 	var rng := site.rng("relay_cover", 1)
@@ -77,7 +110,7 @@ func _grow_cover() -> void:
 			var radius := rng.randf_range(COVER.x, COVER.y)
 			var along := lerpf(COURT, length - COURT * 0.5, (i + rng.randf_range(0.2, 0.8)) / count)
 			var at := from.move_toward(to, along) + out * (radius + rng.randf_range(2.0, 5.0))
-			if gap(at) < radius * 0.7 or front.distance(at) < RelayFront.LIP + 1.0: continue
+			if gap(at) < radius * 0.7 or front.distance(at) < RelayFront.LIP + 1.0 or bare_at(at): continue
 			# Nothing that hurts may hide in it.
 			if Array(line.live).any(func(point: Vector2) -> bool: return at.distance_to(point) < radius + 2.0): continue
 			cover.append(Vector3(at.x, at.y, radius))
@@ -134,7 +167,7 @@ func fits(point: Vector2, margin: float, wall_margin: float) -> bool:
 ## the gap. Small plants and breakable shrubs can grow across that line.
 func blocks_walk(tree: Dictionary) -> bool:
 	var at := local(Vector2(tree.point.x, tree.point.z))
-	if remains.blocks_breach(at, tree.radius) or line.blocks(at, tree.radius) or front.blocks(at, tree.radius): return true
+	if remains.blocks_breach(at, tree.radius) or line.blocks(at, tree.radius) or front.blocks(at, tree.radius) or wrecks.blocks(at, tree.radius): return true
 	if site.walk <= 0.0: return false
 	# The way in rises and falls: hold the sweep at the height of the tree's own ground.
 	var sweep := _passage

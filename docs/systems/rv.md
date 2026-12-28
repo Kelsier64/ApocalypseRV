@@ -184,7 +184,7 @@ The hook holds on standing trunks and on any collision body or single shape in t
 
 Stop the RV. Leave the seat and walk to the winch. Press E at the chosen winch (this sets the handbrake), then E on an anchor within 12 m with a clear line. Walk back to the winch and hold E to reel at 0.5 m/s for 0.8 power/s. The motor releases the handbrake and opens the driveline, so the gear does not matter and the engine can be off. Stand beside the winch and walk along as the RV moves; once reeling, the player may look at the wheels. Letting go, moving out of reach or turning away stops the motor and sets the handbrake. Tap E at the winch to retract the hook. The driver seat has no winch controls and only shows that the line is attached. The [Recovery Jack](../../props/recovery_jack.gd) handles rollovers.
 
-Hooked to a [road wreck](world.md#road-events), the winch drags the wreck instead: the handbrake stays on and the wreck slides to the RV. In first gear the RV can also push wrecks aside. Hitting one follows the normal impact rules, so pushing at a crawl costs next to nothing and speed costs engine and body health.
+Hooked to a [road wreck](world.md#road-events), the winch drags the wreck instead: the handbrake stays on and the wreck slides to the RV. One sunk in the ground beside a [relay walk](world.md#relay-surroundings) holds like a rock and pulls the RV instead. In first gear the RV can also push wrecks aside. Hitting one follows the normal impact rules, so pushing at a crawl costs next to nothing and speed costs engine and body health.
 
 ### Tree impacts
 

@@ -1,7 +1,7 @@
 extends "res://tests/playgrounds/megashelter_playground.gd"
 ## Actual seeded relay site, production terrain, navigation and streaming.
 ## --relay=N picks the Nth nearest Megashelter to the opening (0 = nearest).
-## --old-line picks the nearest from there on with trenches and mines on its walk.
+## --mix=line,front,fence,grass,wreck picks the nearest from there on whose walk carries everything named.
 var site: Dictionary
 var play_ready := false
 var road_end := false
@@ -24,6 +24,9 @@ func _enter_tree() -> void:
 		if arg.begins_with("--relay="): relay = arg.trim_prefix("--relay=").to_int()
 	var profile: WorldProfile = $WorldGenerator.profile.duplicate()
 	road_end = "--road-end" in OS.get_cmdline_user_args()
+	var mix: Array = []
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--mix="): mix = Array(arg.trim_prefix("--mix=").split(",", false))
 	walk_scenario = PlaygroundControls.scenario("")
 	if walk_scenario in WALKS:
 		world_seed = WALKS[walk_scenario]
@@ -32,11 +35,12 @@ func _enter_tree() -> void:
 	var field := WorldField.new(world_seed, profile)
 	if walk_scenario in WALKS: site = field.locations.relay(field.regions.plan(field.regions.relay_key(Vector2i.ZERO))).spawn_data()
 	else: site = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", relay, 30)
-	if walk_scenario not in WALKS and "--old-line" in OS.get_cmdline_user_args():
+	if walk_scenario not in WALKS and not mix.is_empty():
 		for index in range(relay, relay + 24):
 			var other := preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", index, 30)
 			if other.is_empty(): break
-			if field.grounds(other.plan).front.runs.is_empty(): continue
+			var carried := field.grounds(other.plan).carried()
+			if not mix.all(func(kind: String) -> bool: return RelayMix.Kind.get(kind.to_upper(), -1) in carried): continue
 			site = other
 			break
 	if site.is_empty() or site.definition_id != "modular_megashelter":
@@ -189,6 +193,14 @@ func _walk_views() -> void:
 	if not grounds.cover.is_empty():
 		var stand := grounds.world(Vector2(grounds.cover[0].x, grounds.cover[0].y))
 		shots.append(["cover", stand + relay.front * 15.0, stand])
+	for i in grounds.wrecks.items.size():
+		var item := grounds.wrecks.items[i]
+		var car := grounds.world(item.at)
+		var tail := grounds.world(item.at - item.nose) - car
+		print("RELAY_WRECK ", i, " ", RelayWrecks.Story.keys()[item.story])
+		shots.append(["wreck-%d-far" % i, car + (relay.connection - relay.door_court).normalized() * 24.0, car])
+		shots.append(["wreck-%d" % i, car + tail * 5.5 + tail.orthogonal() * 4.5, car])
+		shots.append(["wreck-%d-side" % i, car - tail * 3.0 + tail.orthogonal() * 6.0, car])
 	var mask := get_viewport().canvas_cull_mask
 	get_viewport().canvas_cull_mask = 0
 	camera.make_current()

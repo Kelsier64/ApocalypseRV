@@ -4,12 +4,11 @@ class_name RelayFront
 ## along it, one that crosses it, mines on the open ground and the craters of the
 ## shelling that ended it. Walking on top means watching for mines; the trench
 ## holds none, hides a crouching person and stops the blast of a near miss, but
-## shows nothing beyond its next bend. Coordinates are the site's, like those of
-## RelayGrounds. The power line and the old line never share a station.
-const VERSION := 1
+## shows nothing beyond its next bend. Where poles stand beside the way in, the
+## long trench runs on the other side and the second one passes between them.
+## Coordinates are the site's, like those of RelayGrounds.
+const VERSION := 2
 const LONG := 95.0 ## Shortest walk with room for it.
-const SHARE := Vector2(0.45, 0.95) ## Of those without a power line, near the start of the run and from FAR on.
-const FAR := 5000.0
 const DEPTH := 1.7
 const FLOOR := 0.8 ## Half widths of the floor and of the mouth.
 const LIP := 3.6
@@ -24,9 +23,12 @@ const LANE := 17.0 ## Half width of the ground that follows the walk's profile, 
 const PER_MINE := 7.0 ## Metres of way in for each mine.
 const MINES := Vector2i(7, 20)
 const SAFE := 2.7 ## Metres mines keep from one winding way that crosses every breach and the filled stretch.
+const CLEAR_OF_WIRE := 2.2 ## Metres the way without mines swings out past a live wire.
 const ROOM := 1.7 ## Metres anything solid keeps from that way.
 const MINE_CLEAR := 0.9
 const CRATERS := Vector2i(4, 8) ## Before uneven ground rules some out.
+const LINE_CLEAR := 1.0 ## Between the lip of a trench and a pole or a wire on the ground.
+const TRIES := 40
 const CRATER_CLEAR := 11.0 ## From a trench, so nobody takes a drawn hollow for cover.
 
 ## Middle lines. The first runs beside the way in, the second crosses it from there.
@@ -55,18 +57,20 @@ func _init(grounds: RelayGrounds) -> void:
 	_axis = _from.direction_to(end)
 	_length = _from.distance_to(end)
 	_rng = site.rng("relay_front", VERSION)
-	var share := lerpf(SHARE.x, SHARE.y, clampf(site.center.length() / FAR, 0.0, 1.0))
-	var kept := _rng.randf() < share and _length >= LONG and grounds.line.poles.is_empty()
-	if site.perimeter.get("front", kept): _dig(grounds)
+	if not grounds.mix.has(RelayMix.Kind.FRONT): return
+	for attempt in TRIES:
+		if _dig(grounds): return
 
 func _at(along: float, aside: float) -> Vector2:
 	return _from + _axis * along + _axis.orthogonal() * side * aside
 
-func _dig(grounds: RelayGrounds) -> void:
-	side = -1.0 if _rng.randf() < 0.5 else 1.0
+func _dig(grounds: RelayGrounds) -> bool:
+	var line := grounds.line
+	var poles := not line.poles.is_empty()
+	side = -line.side if poles else -1.0 if _rng.randf() < 0.5 else 1.0
 	var first := RelayGrounds.COURT + 11.0
 	var last := _length - RelayGrounds.COURT - 11.0
-	cross = lerpf(first, last, _rng.randf_range(0.35, 0.65))
+	cross = lerpf(first, last, _rng.randf_range(0.2, 0.8) if poles else _rng.randf_range(0.35, 0.65))
 	var beside := PackedVector2Array()
 	var out := _rng.randf() < 0.5
 	var along := first
@@ -78,7 +82,7 @@ func _dig(grounds: RelayGrounds) -> void:
 		beside.append(_at(along, BESIDE.y if out else BESIDE.x))
 		out = not out
 		along += _rng.randf_range(BEND.x, BEND.y)
-	if joint < 0 or beside.size() < 3: return
+	if joint < 0 or beside.size() < 3: return false
 	_joint = joint
 	var over := PackedVector2Array([beside[joint]])
 	filled = _at(cross + _rng.randf_range(-1.5, 1.5), _rng.randf_range(-1.5, 1.5))
@@ -86,6 +90,10 @@ func _dig(grounds: RelayGrounds) -> void:
 	var far := _rng.randf_range(12.0, 16.0)
 	over.append(_at(cross + _rng.randf_range(-4.0, 4.0), -far * 0.55 - 2.0))
 	over.append(_at(cross + _rng.randf_range(-5.0, 5.0), -far))
+	if poles:
+		for i in over.size() - 1:
+			for step in 13:
+				if line.clearance(over[i].lerp(over[i + 1], step / 12.0)) < LIP + LINE_CLEAR: return false
 	for run: PackedVector2Array in [beside, over]:
 		runs.append(run)
 		var box := Rect2(run[0], Vector2.ZERO)
@@ -99,6 +107,7 @@ func _dig(grounds: RelayGrounds) -> void:
 	var place := _lengths[0] * (0.25 if joint > beside.size() / 2 else 0.75)
 	_fills = [[place, 0.6], [over[0].distance_to(filled), CROSS]]
 	_board()
+	return true
 
 func _board() -> void:
 	for i in runs.size():
@@ -168,7 +177,7 @@ func lay(grounds: RelayGrounds) -> void:
 	for i in _rng.randi_range(CRATERS.x, CRATERS.y):
 		for attempt in 16:
 			var at := _at(_rng.randf_range(first, last), _rng.randf_range(-19.0, 19.0))
-			if grounds.gap(at) < StrikeCrater.REACH + 1.0 or distance(at) < CRATER_CLEAR or grounds.remains.clearance(at) < StrikeCrater.REACH + 0.6: continue
+			if grounds.gap(at) < StrikeCrater.REACH + 1.0 or distance(at) < CRATER_CLEAR or grounds.remains.clearance(at) < StrikeCrater.REACH + 0.6 or grounds.line.clearance(at) < StrikeCrater.REACH + 0.6: continue
 			if _near(craters, at, StrikeCrater.REACH * 2.0) or grounds.covered(at, StrikeCrater.REACH): continue
 			if grounds.remains.hedgehogs.any(func(item: Dictionary) -> bool: return at.distance_to(item.at) < StrikeCrater.REACH + 1.0): continue
 			craters.append(at)
@@ -179,7 +188,7 @@ func lay(grounds: RelayGrounds) -> void:
 			# A pair watches the filled stretch.
 			var at := _at(_rng.randf_range(first, last), _rng.randf_range(-9.0, 9.0))
 			if i < 2: at = filled + _axis * (_rng.randf_range(5.5, 8.0) * (1.0 if i == 0 else -1.0)) + _axis.orthogonal() * _rng.randf_range(-5.0, 5.0)
-			if grounds.gap(at) < 2.5 or distance(at) < LIP + 0.5 or grounds.remains.clearance(at) < 1.0: continue
+			if grounds.gap(at) < 2.5 or distance(at) < LIP + 0.5 or grounds.remains.clearance(at) < 1.0 or grounds.line.clearance(at) < 2.0: continue
 			if _off_way(at) < SAFE or _near(mines, at, 3.2) or _near(craters, at, StrikeCrater.REACH + 0.6) or grounds.covered(at, 1.5): continue
 			if grounds.remains.hedgehogs.any(func(item: Dictionary) -> bool: return at.distance_to(item.at) < 2.0): continue
 			mines.append(at)
@@ -192,17 +201,21 @@ func _wind(grounds: RelayGrounds) -> void:
 	for i in range(0, breaches.size() - 1, RelayRemains.BREACH):
 		var middle := breaches[i].lerp(breaches[i + 1], 0.5) - _from
 		places.append(Vector2(middle.dot(_axis), middle.dot(_axis.orthogonal() * side)))
+	# Past the live wire on the side of the long trench, where no pole stands.
+	var line := grounds.line
+	for i in range(0, line.live.size(), 4): places.append(Vector2((line.live[i] - _from).dot(_axis), CLEAR_OF_WIRE))
 	places.append(Vector2.ZERO)
 	places.append(Vector2(_length, 0.0))
 	places.sort()
-	var turn := -1.0 if _rng.randf() < 0.5 else 1.0
+	var poles := not line.poles.is_empty()
+	var turn := -1.0 if _rng.randf() < 0.5 and not poles else 1.0
 	for i in places.size():
 		if i > 0:
 			var count := floori((places[i].x - places[i - 1].x) / 22.0)
 			for j in range(1, count + 1):
 				var t := j / float(count + 1)
 				way.append(_at(lerpf(places[i - 1].x, places[i].x, t), lerpf(places[i - 1].y, places[i].y, t) + turn * _rng.randf_range(2.5, 4.5)))
-				turn = -turn
+				if not poles: turn = -turn
 		way.append(_at(places[i].x, places[i].y))
 
 func _off_way(at: Vector2) -> float:

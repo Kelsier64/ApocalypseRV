@@ -32,6 +32,8 @@ static func create(entry: Dictionary, field: WorldField = null) -> RoadWreck:
 	wreck.id = entry.get("id", "")
 	wreck._field = field
 	wreck.mass = MASS[kind]
+	# Sunk into the ground. Nothing shifts it.
+	wreck.freeze = entry.get("stuck", false)
 	wreck.physics_material_override = PhysicsMaterial.new()
 	wreck.physics_material_override.friction = FRICTION
 	wreck.max_contacts_reported = 16

@@ -5,8 +5,7 @@ class_name RelayRemains
 ## station and never closes a ring; tiles build the pieces rooted on them. A
 ## standing span stops people and gives way to the RV like other light props.
 const VERSION := 2
-const SHARE := 0.8 ## Stations that kept any fence.
-const SECOND_SHARE := 0.6 ## Of those, walks with room for a second line across the way in.
+const SHARE := 0.8 ## Stations that kept one line of fence, apart from the walks RelayMix deals two.
 const SIDE_SHARE := 0.8
 const APART := 22.0 ## Between the two lines.
 const RUN_UP := 12.0 ## From the road's end to the nearest line, for the same reason.
@@ -29,7 +28,9 @@ var hedgehogs: Array[Dictionary] = []
 func _init(grounds: RelayGrounds) -> void:
 	var rng := grounds.site.rng("relay_remains", VERSION)
 	var picked := grounds.site.perimeter
-	var fences := 0 if rng.randf() >= SHARE else 2 if rng.randf() < SECOND_SHARE else 1
+	var fences := int(rng.randf() < SHARE)
+	if fences > 0: rng.randf() # RelayMix deals the second line now. The spent draw keeps a fence's layout.
+	if grounds.mix.has(RelayMix.Kind.FENCE): fences = 2
 	fences = picked.get("fences", fences)
 	var damage := rng.randf_range(0.25, 0.6)
 	var count := rng.randi_range(0, MAX_HEDGEHOGS)
@@ -70,7 +71,7 @@ func _front(grounds: RelayGrounds, rng: RandomNumberGenerator, damage: float, fe
 		var right := rng.randi_range(3, REACH)
 		var breach := -1
 		var along := -1.0
-		if i == 0 and line.felled.size() == 2:
+		if i == 0 and line.felled.size() == 2 and front.runs.is_empty():
 			# The pole came down on this line and opened it.
 			var middle := line.felled[0].lerp(line.felled[1], 0.5) - court
 			along = middle.dot(axis)
@@ -87,6 +88,8 @@ func _front(grounds: RelayGrounds, rng: RandomNumberGenerator, damage: float, fe
 			# The long trench passes under one side, so the breach is on the other.
 			if not front.runs.is_empty(): side = 1.0 if across.dot(axis.orthogonal()) * front.side > 0.0 else -1.0
 			breach = rng.randi_range(0, half - BREACH) if side > 0.0 else rng.randi_range(half, left + right - BREACH)
+			# Poles stand on that side, so the way through stays short of them.
+			if not front.runs.is_empty() and not line.poles.is_empty(): breach = clampi(breach, left - BREACH, left)
 			side = -side
 			along = _place(rng, near, far, places, func(s: float) -> bool:
 				if RelayLine.climb(profile, length, s) > CLIMB: return false
@@ -173,7 +176,7 @@ func blocks_breach(at: Vector2, radius: float) -> bool:
 ## `claims` are (x, z, radius) circles that scatter must leave free.
 static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid) -> Dictionary:
 	var standing: Array[Dictionary] = []
-	var result := {"standing": standing, "fallen": {}, "hedgehogs": [], "claims": [], "line": {}, "front": {}, "abandoned": false}
+	var result := {"standing": standing, "fallen": {}, "hedgehogs": [], "claims": [], "line": {}, "front": {}, "wrecks": [], "loot": [], "abandoned": false}
 	var bounds := field.tiles.rect(key, field.profile)
 	var region := field.regions.plan(field.regions.at(bounds.get_center()))
 	if not region.relay or not bounds.grow(RelayGrounds.REACH + 40.0).has_point(region.station): return result
@@ -181,6 +184,7 @@ static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid) -> Di
 	var remains := grounds.remains
 	result.line = RelayLine.plan_tile(field, key, grid, grounds, result.claims)
 	result.front = RelayFront.plan_tile(field, key, grid, grounds, result.claims)
+	result.merge(RelayWrecks.plan_tile(field, key, grid, grounds, result.claims), true)
 	result.abandoned = field.relay_abandoned(grounds.site.id)
 	for breach in remains.breaches:
 		var p := grounds.world(breach)

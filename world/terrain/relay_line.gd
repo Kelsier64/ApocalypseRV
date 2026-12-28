@@ -6,7 +6,6 @@ class_name RelayLine
 ## while its station has power: at once at one on the air, after the repair at a
 ## dead one. Coordinates are the site's, like those of RelayGrounds.
 const VERSION := 1
-const SHARE := 0.55 ## Walks with room for a line that kept one.
 const SPACING := Vector2(23.0, 29.0)
 const SIDE := Vector2(7.5, 9.5) ## Metres from the middle of the way in, clear of the RV's lane.
 const FIRST := RelayGrounds.COURT + 4.0
@@ -21,6 +20,7 @@ const FEED := 8.0 ## Height of the wires on that wall.
 ## Pole feet in order from the building, with the horizontal lean per metre of height.
 var poles := PackedVector2Array()
 var leans := PackedVector2Array()
+var side := 1.0 ## The side of the way in the poles stand on, along the axis' orthogonal.
 var parted := -1 ## The pole whose wire hangs down. The next one is felled.
 var felled := PackedVector2Array() ## Stump and tip of the lying pole.
 var live := PackedVector2Array() ## The live wire on the ground, from below its pole to the tip.
@@ -31,15 +31,15 @@ func _init(grounds: RelayGrounds) -> void:
 	var site := grounds.site
 	if site.walk <= 0.0: return
 	var rng := site.rng("relay_line", VERSION)
-	var kept := rng.randf() < SHARE
-	if not site.perimeter.get("line", kept): return
+	rng.randf() # Dealing moved to RelayMix. The spent draw keeps a line's layout.
+	if not grounds.mix.has(RelayMix.Kind.LINE): return
 	var length := site.door_court.distance_to(site.connection)
 	var spacing := rng.randf_range(SPACING.x, SPACING.y)
 	var count := 1 + floori((length - END - FIRST) / spacing)
 	if count < 2: return
 	var from := grounds.local(site.door_court)
 	var axis := from.direction_to(grounds.local(site.connection))
-	var side := -1.0 if rng.randf() < 0.5 else 1.0
+	side = -1.0 if rng.randf() < 0.5 else 1.0
 	var out := axis.orthogonal() * side
 	for i in count:
 		poles.append(from + axis * (FIRST + i * spacing + rng.randf_range(-1.0, 1.0)) + out * rng.randf_range(SIDE.x, SIDE.y))

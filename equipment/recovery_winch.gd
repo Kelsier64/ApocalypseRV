@@ -213,6 +213,7 @@ func _pull(delta: float, offset: Vector3, operated: bool) -> void:
 		return
 	# A wreck slides before a parked RV does, so the brake stays on and the wreck comes to the winch.
 	var wreck := anchor.get_parent() as RoadWreck
+	if wreck != null and wreck.freeze: wreck = null # Dug in: it holds like a rock.
 	if not reeling():
 		# Take up slack left by driving; keep the stretch of a paused pull.
 		length = clampf(length, offset.length() - MAX_FORCE / STIFFNESS, offset.length())

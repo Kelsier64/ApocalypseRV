@@ -20,9 +20,9 @@ func relay_walk(region: Vector2i) -> float:
 ## the chase, not a place to wait. Nothing stands at the two stations whose roads the demo uses.
 func relay_perimeter(region: Vector2i) -> Dictionary:
 	match region:
-		HOME: return {"fences": 1, "hedgehogs": 0, "line": true, "front": false, "cover": true}
-		STATION: return {"fences": 2, "hedgehogs": 0, "line": true, "front": false, "cover": false}
-		Vector2i(3, 3), Vector2i(3, 2): return {"fences": 0, "hedgehogs": 0, "line": false, "front": false, "cover": false}
+		HOME: return {"fences": 1, "hedgehogs": 0, "line": true, "front": false, "wrecks": 0, "cover": true}
+		STATION: return {"fences": 2, "hedgehogs": 0, "line": true, "front": false, "wrecks": 0, "cover": false}
+		Vector2i(3, 3), Vector2i(3, 2): return {"fences": 0, "hedgehogs": 0, "line": false, "front": false, "wrecks": 0, "cover": false}
 	return {}
 
 

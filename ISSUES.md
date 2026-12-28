@@ -162,3 +162,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** On Windows with Godot 4.7.2 and seed 2, run `uv run scripts/agent/launch-godot.py -- --headless --fixed-fps 60 res://tests/playgrounds/dispatch_demo_playground.tscn -- '--scenario=Wake on the print bed' --capture` on top of `999c1bd1` with the backpack changes. Repeat with `--scenario=Battery ready, before the drive`.
 - **Tried.** Both scenarios passed in invisible-desktop captures before and after the rebase. The headless fallen-trees and station-supplied captures passed after the rebase.
 - **Unknown.** Whether audio playback timing, concurrent load, or another difference in the headless run caused the missed repeats.
+
+## Loose Paving Slabs Hang Above the Ground at a Relay Station
+
+- **Symptom.** Tilted slabs outside the court's paving hang visibly above the sand and cast no shadow.
+- **Reproduction.** On top of f790e1ff, run `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/megashelter_world_playground.tscn -- --road-end --mix=line,wreck --world-seed=7 --capture --quit-after-review` and look at `wreck-0` and `wreck-0-side` in `.godot/`. The station is `region:0,2:slot:relay`.
+- **Tried.** Nothing. [RelayApron](world/terrain/relay_apron.gd) puts every slab at the yard's level, also the lifted ones up to 3.6 m outside the paving, and does not ask for the ground's height there.
+- **Unknown.** How many stations show it.

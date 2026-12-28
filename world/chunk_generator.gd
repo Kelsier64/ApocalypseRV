@@ -191,6 +191,8 @@ static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 				break
 	result.decks = decks
 	result.roadside = OpenRoadside.plan(world, cell, result.grid, result)
+	result.roadside.events.wrecks.append_array(result.remains.wrecks)
+	result.roadside.events.loot.append_array(result.remains.loot)
 	return result
 
 static func _load_site_scene(path: String, tree: SceneTree, result: Dictionary) -> void:
