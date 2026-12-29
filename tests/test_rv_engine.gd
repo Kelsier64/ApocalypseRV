@@ -617,6 +617,23 @@ func _run() -> void:
 	for node in WorldEntities.get_container(world).get_children():
 		if node is Item and node.scene_file_path == "res://props/engine_upgraded.tscn": product = node
 	check(product != null and EngineState.valid(product.capture_item_state().engine, false), "Crafted engine has valid durable state")
+	var working_engine := EngineState.new()
+	rv.engine_bay.installed_engine = working_engine
+	rv.current_fuel = rv.max_fuel
+	check(rv.set_engine_running(true), "Engine can run before the scripted failure")
+	var charge := rv.current_power
+	rv.engine_bay.fail_permanently()
+	check(working_engine.health == 0.0 and not rv.energy.engine_running, "Permanent failure shuts down the running engine")
+	check(rv.current_power == charge and level(rv, "engine") == 3, "Failure keeps battery charge and raises the engine warning")
+	check(not rv.set_engine_running(true) and not rv.step_energy_system(1.0, 0.0, 0.0, 0.1), "Failed engine cannot restart or power the wheels")
+	rv.engine_bay.hatch_open = true
+	rv.engine_bay.repair_health(working_engine.definition().max_health)
+	check(working_engine.health == 0.0, "Permanent failure rejects repairs")
+	player.inventory.items.clear()
+	var replacement := add_engine(player, working_engine.model_id, working_engine.definition().max_health)
+	player.inventory.select_slot(0)
+	check(rv.exchange_engine(player) == rv.engine_start_reason() and rv.get_engine() == working_engine, "Permanent failure rejects an engine replacement")
+	check(player.inventory.active_item().state.engine.id == replacement.id, "Refused exchange leaves the replacement in the player's hands")
 	world.queue_free()
 	await process_frame
 	if failures.is_empty(): print("PASS: default assembly, engine ownership, repair, upgrades, lights and crafting")

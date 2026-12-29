@@ -280,6 +280,8 @@ func restore_comfort(data: Dictionary) -> void:
 	interior_powered = {"cabin": false, "service": false}
 
 func engine_start_reason() -> String:
+	if is_instance_valid(engine_bay) and not engine_bay.permanent_failure_reason.is_empty():
+		return engine_bay.permanent_failure_reason
 	if rollover_state() != Rollover.UPRIGHT: return "RV overturned: recover it before starting the engine"
 	if get_engine() == null: return "No engine installed: use the front engine bay"
 	if not has_working_engine(): return "Engine failed: use an Engine Repair Kit or replace the engine"

@@ -83,6 +83,7 @@ Values live in `signal_profile.tres`; the script defaults hold the same numbers.
 - The supervisor's line weakens across `coverage_fade`, from inside the edge to beyond it (`signal_at`). The [cab speaker](rv.md#onboard-dispatch-speaker) shows it on the meter. Alerts, the quota, strikes and HUD notices work everywhere.
 - The [HUD](environment.md) shows LINK OK inside coverage and NO CARRIER outside (`linked_at`). The carrier drops at the edge and returns `link_margin` inside it, so the edge does not flicker. Inside a building the entry point outdoors decides. Without a network, before the first survey and with the rule off the link stays up, like the speaker's line.
 - A `coverage_radius` of 0 turns the rule off. The ten-minute demo does this, because its giant takes the player outside a repaired station.
+- In the ten-minute demo, successfully spawning its staged Slender Speaker after the player leaves the repaired station fails the RV engine for the rest of the run. The engine loses all durability and the service bay rejects repair or replacement. The battery still powers the fabricator for the final reprint. [Demo world](../../tests/playgrounds/dispatch_demo_world.gd)
 
 ### Overdue strike
 

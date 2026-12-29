@@ -689,6 +689,7 @@ func _bring_giant() -> void:
 		_status = "No room for the giant yet"
 		return
 	giant = entrance.giant
+	rv.engine_bay.fail_permanently()
 	_status = "The giant is %.0f m away" % entrance.gap()
 
 
@@ -1203,6 +1204,8 @@ func _walk() -> void:
 		if scenario == LIT: clock.advance_game_seconds(6.0 * 3600.0, 0.0) # A slow player, long after sunset.
 		print("DISPATCH_DEMO %s: it is not night outside (%.2f daylight, sun %.2f)" % ["ok" if clock.sun_direction().y > 0.0 and clock.sun.light_energy > 0.0 else "FAIL", clock.daylight(), clock.sun.light_energy])
 		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
+		var failed_engine := not rv.has_working_engine() and not rv.energy.engine_running and not rv.set_engine_running(true)
+		print("DISPATCH_DEMO %s: the giant arrives and the RV cannot restart" % ("ok" if failed_engine else "FAIL"))
 		print("DISPATCH_DEMO %s: it starts past the fog" % ("ok" if entrance.gap() >= PressureSpawns.effective_fog_end(self) else "FAIL"))
 		# The player looks along the way back to the RV, and at the giant once it hunts them.
 		var way := rv.global_position - player.global_position
