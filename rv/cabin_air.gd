@@ -1,5 +1,7 @@
 extends Node3D
-## Weather exclusion belongs to the roof, independently of lighting equipment.
+## Weather exclusion belongs to the roof, independently of lighting equipment. The volumes
+## here cancel fog density only. Godot adds up a fog's EMISSION apart from its density, so
+## fog that glows by itself has to stay out of `regions` on its own, as WeatherMist does.
 var clear_air: FogVolume
 var volumes: Array[FogVolume] = []
 var regions: Array[Dictionary] = []
@@ -13,6 +15,7 @@ func _ready() -> void:
 		var transform: Transform3D = child.transform
 		transform.origin += transform.basis * Vector3(0, -roof_size.y * 0.5 - size.y * 0.5, 0)
 		regions.append({"transform": transform, "size": size})
+	add_to_group(Groups.CABIN_AIR)
 	if not ForestFog.supported(): return
 	var air := FogMaterial.new()
 	air.density = -1.0

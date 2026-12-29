@@ -7,6 +7,8 @@ class_name WeatherMist
 const HEIGHT := 90.0
 ## Below this nothing is drawn: Godot drops fog this thin.
 const MIN_DENSITY := 0.001
+## Cabin boxes the shader can keep clear; the RV's three roof panels make six.
+const MAX_CABINS := 16
 
 ## How fast ink outlines pale per metre, for the scene filter: the mean extinction at the
 ## camera, more in heavy fog; 0 while nothing is drawn.
@@ -48,6 +50,7 @@ func present(clock: WorldClock, camera: Camera3D, fog: float, weather: float, st
 	material.set_shader_parameter("albedo", Vector3(tint.r, tint.g, tint.b))
 	var sky := clock.environment.fog_light_color.srgb_to_linear() * clock.environment.fog_light_energy * profile.lit_mist_skylight
 	material.set_shader_parameter("glow", Vector3(sky.r, sky.g, sky.b))
+	_keep_out_of_cabins()
 	if site != null:
 		var half := site.footprint.size * 0.5
 		material.set_shader_parameter("walk", Vector4(site.door_court.x, site.door_court.y, site.connection.x, site.connection.y))
@@ -55,6 +58,24 @@ func present(clock: WorldClock, camera: Camera3D, fog: float, weather: float, st
 		material.set_shader_parameter("lot_right", site.right)
 		material.set_shader_parameter("bank_edge", Vector2(profile.relay_margin, profile.relay_margin + profile.lit_mist_bank_edge))
 	return true
+
+## Hands the shader the boxes under every working RV roof.
+func _keep_out_of_cabins() -> void:
+	var rows: Array[PackedVector4Array] = [PackedVector4Array(), PackedVector4Array(), PackedVector4Array()]
+	var halves := PackedVector3Array()
+	for air: Node3D in get_tree().get_nodes_in_group(Groups.CABIN_AIR):
+		if not air.get_parent().can_operate(): continue
+		for region: Dictionary in air.regions:
+			if halves.size() == MAX_CABINS: break
+			var to_box: Transform3D = (air.global_transform * region.transform).affine_inverse()
+			for axis in 3: rows[axis].append(Vector4(to_box.basis.x[axis], to_box.basis.y[axis], to_box.basis.z[axis], to_box.origin[axis]))
+			halves.append(region.size * 0.5)
+	material.set_shader_parameter("cabin_count", halves.size())
+	for axis in 3:
+		rows[axis].resize(MAX_CABINS)
+		material.set_shader_parameter(["cabin_x", "cabin_y", "cabin_z"][axis], rows[axis])
+	halves.resize(MAX_CABINS)
+	material.set_shader_parameter("cabin_half", halves)
 
 func _build() -> void:
 	var noise := NoiseTexture3D.new()

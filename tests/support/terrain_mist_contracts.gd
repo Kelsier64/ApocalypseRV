@@ -442,6 +442,7 @@ static func _check_lit_mist(world: Node3D, check: Callable) -> void:
 		ambient.append(clock.environment.ambient_light_energy)
 	clock.set_time(1, 0.0)
 	check.call(is_equal_approx(ambient[0], ambient[1]) and ambient[2] > ambient[1] and is_zero_approx(clock.environment.ambient_light_energy), "Only heavy fog by day adds light from all sides")
+	_check_cabin_mist(host, clock, mist, check)
 	clock.weather.set_weather(Vector3(1, 0, 0), true)
 	clock.apply_time()
 	check.call(clock.lit_mist_density() == 0.0 and not mist.volume.visible, "Clear air away from a station holds no lit mist")
@@ -492,3 +493,36 @@ static func _check_forest_detail(world: Node3D, check: Callable) -> void:
 	body.update_detail(edge - step)
 	check.call(batch.mesh == shrub, "Crossing the inner margin restores full foliage")
 	body.free()
+
+class RoofStub extends Node3D:
+	var working := true
+	func can_operate() -> bool: return working
+
+## The lit mist glows, and a CabinAir volume cannot cancel glow, so the mist shader needs every cabin box.
+static func _check_cabin_mist(host: Node3D, clock: WorldClock, mist: WeatherMist, check: Callable) -> void:
+	var roof := RoofStub.new()
+	var solid := CollisionShape3D.new()
+	solid.shape = BoxShape3D.new()
+	solid.shape.size = Vector3(4.0, 0.2, 6.0)
+	roof.add_child(solid)
+	var air := Node3D.new()
+	air.set_script(load("res://rv/cabin_air.gd"))
+	roof.add_child(air)
+	roof.transform = Transform3D(Basis.from_euler(Vector3(0.1, 0.9, -0.05)), Vector3(30.0, 5.0, -12.0))
+	host.add_child(roof)
+	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_MEDIUM), true)
+	clock.set_time(1, 12.0)
+	var count: int = mist.material.get_shader_parameter("cabin_count")
+	var half: Vector3 = mist.material.get_shader_parameter("cabin_half")[0]
+	var rows := ["cabin_x", "cabin_y", "cabin_z"].map(func(row: String) -> Vector4: return mist.material.get_shader_parameter(row)[0])
+	var agrees := true
+	for local: Vector3 in [Vector3(0, -1, 0), Vector3(1.9, -2.5, 2.9), Vector3(-2.2, -1, 0), Vector3(0, 1, 0), Vector3(0, -1, 3.3)]:
+		var world := roof.global_transform * local
+		var point := Vector4(world.x, world.y, world.z, 1.0)
+		var inside := absf(rows[0].dot(point)) <= half.x and absf(rows[1].dot(point)) <= half.y and absf(rows[2].dot(point)) <= half.z
+		agrees = agrees and inside == air.shelters(local)
+	check.call(count == 1 and agrees, "Lit mist stays out of the box under a tilted RV roof")
+	roof.working = false
+	clock.apply_time()
+	check.call(mist.material.get_shader_parameter("cabin_count") == 0, "A broken roof lets the lit mist in")
+	roof.free()

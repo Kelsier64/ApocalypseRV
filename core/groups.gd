@@ -11,6 +11,8 @@ const MONSTER_DAMAGEABLE := "monster_damageable"
 const CRAFTING_STATIONS := "crafting_stations"
 const PLAYER := "player"
 const MONSTERS := "monsters"
+## CabinAir nodes: the sheltered boxes under RV roofs, which the lit mist stays out of.
+const CABIN_AIR := &"cabin_air"
 const LOCAL_LIGHTS := &"local_lights"
 const TALL_GRASS := &"tall_grass"
 ## Whatever can hunt the player. Members answer is_pursuing(player).
