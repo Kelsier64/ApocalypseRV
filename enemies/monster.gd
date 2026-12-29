@@ -456,7 +456,7 @@ func _process_wander(delta: float) -> bool:
 	# Slow shambling speed when wandering
 	var wander_speed = move_speed * 0.4
 	var move_dir = _get_navigation_direction(wander_target_position)
-	move_dir = item_detour.direction(self, wander_target_position, move_dir)
+	move_dir = item_detour.direction(self, wander_target_position, move_dir, _navigation_route())
 	if item_detour.active and move_dir.is_zero_approx():
 		velocity.x = 0.0
 		velocity.z = 0.0
@@ -517,7 +517,8 @@ func _process_chase(_delta: float, destination: Vector3) -> bool:
 		# A remembered point has no live target to route toward or climb after.
 		var direction := Vector3.ZERO
 		if global_position.distance_to(destination) > nav_path_desired_distance:
-			direction = item_detour.direction(self, destination, _get_navigation_direction(destination))
+			direction = _get_navigation_direction(destination)
+			direction = item_detour.direction(self, destination, direction, _navigation_route())
 		velocity.x = direction.x * move_speed
 		velocity.z = direction.z * move_speed
 		_face_movement_direction()
@@ -533,7 +534,7 @@ func _process_chase(_delta: float, destination: Vector3) -> bool:
 	var nav_active = _should_use_navigation_for_chase(can_nav, on_rv_surface, vertical_gap, post_separation_nav_block_remaining)
 	var dir := _resolve_chase_direction(destination, on_rv_surface, nav_active)
 	if not boarding.cabin.active and not on_rv_surface:
-		dir = item_detour.direction(self, destination, dir)
+		dir = item_detour.direction(self, destination, dir, _navigation_route() if nav_active else PackedVector3Array())
 	_debug_nav_log(
 		"chase_state",
 		"nav_active=%s on_rv=%s can_nav=%s vgap=%.2f nav_block=%.2f dir=%s dist=%.2f sep=%s" % [
@@ -1855,6 +1856,14 @@ func _get_navigation_direction(destination: Vector3) -> Vector3:
 	if nav_direction.length_squared() <= 0.0001:
 		return fallback_direction
 	return nav_direction
+
+## The rest of the followed path at the height of this body's origin, or nothing
+## while it steers without one.
+func _navigation_route() -> PackedVector3Array:
+	if fallback_steer_timer > 0.0 or not _can_use_navigation(): return PackedVector3Array()
+	var route := nav_agent.get_current_navigation_path().slice(nav_agent.get_current_navigation_path_index())
+	for index in route.size(): route[index].y -= 0.75
+	return route
 
 func _is_progress_too_small(progress: float, threshold: float) -> bool:
 	return progress < threshold

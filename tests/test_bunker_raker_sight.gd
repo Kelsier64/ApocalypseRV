@@ -2,10 +2,19 @@ extends SceneTree
 
 const RAKER := preload("res://enemies/raker.tscn")
 const TestWait := preload("res://tests/support/test_wait.gd")
+const ItemDetour := preload("res://enemies/item_detour.gd")
 
 class DamageableFixture extends StaticBody3D:
 	func take_damage(_amount: float) -> void:
 		pass
+
+class QuietNoise extends RefCounted:
+	signal heard(at: Vector3, loudness: float)
+	var rules: BunkerEncounterRules = preload("res://world/instances/catalog/bunker/behavior.tres")
+	func covers_steps(_at: Vector3) -> bool: return true
+
+class InteriorFixture extends Node3D:
+	var noise := QuietNoise.new()
 
 var failures: Array[String] = []
 
@@ -18,7 +27,8 @@ func _run() -> void:
 	await _check_room(false)
 	await _check_baked_search()
 	await _check_fixed_item_detour()
-	if failures.is_empty(): print("PASS: bunker Raker sight, last-seen search with baked navigation, outdoor detection and fixed Item detours")
+	for obstacle: StringName in [&"doorway", &"cargo", &"low item", &"bench"]: await _check_obstructed_route(obstacle)
+	if failures.is_empty(): print("PASS: bunker Raker sight, last-seen search with baked navigation, outdoor detection, fixed Item detours and obstructed routes")
 	quit(int(not failures.is_empty()))
 
 func _check_room(indoor: bool) -> void:
@@ -180,6 +190,73 @@ func _check_baked_search() -> void:
 		and (-raker.global_basis.z).dot(toward) > facing, "A sighting interrupts the sniff on the next tick")
 	await _ticks(floori(Raker.SNIFF_PAUSE_SECONDS * Engine.physics_ticks_per_second / 2) - 3)
 	_check(raker.velocity.dot(toward) > 0.0, "It closes in before the original sniff would have ended")
+	viewport.queue_free()
+	await process_frame
+
+
+## Walks to a noise past something the navigation path ignores.
+func _check_obstructed_route(obstacle: StringName) -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var region := NavigationRegion3D.new()
+	var mesh := NavigationMesh.new()
+	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	region.navigation_mesh = mesh
+	viewport.add_child(region)
+	_box(region, StaticBody3D.new(), Vector3.DOWN * 0.5, Vector3(12, 1, 10))
+	var raker := RAKER.instantiate() as Raker
+	var radius: float = (raker.get_node("CollisionShape").shape as CapsuleShape3D).radius
+	var start := Vector3(-3, 0, 0)
+	var goal := Vector3(3, 0, 0)
+	const DOOR := 1.6
+	const WALL := 0.6
+	if obstacle in [&"doorway", &"low item"]:
+		for side: float in [-1.0, 1.0]:
+			_box(region, StaticBody3D.new(), Vector3(0, 2, side * (DOOR + 4.0) * 0.5), Vector3(WALL, 4, 4))
+	match obstacle:
+		&"doorway":
+			# Flush with the wall beside the opening, where the corner is within a stride.
+			start = Vector3(-WALL * 0.5 - radius - 0.01, 0, DOOR * 0.5 + 0.08)
+		&"cargo", &"low item":
+			var item := Item.new()
+			item.freeze = true
+			var size := Vector3(1.2, 1.5, 1.25) if obstacle == &"cargo" else Vector3(0.4, ItemDetour.STEP_OVER * 0.6, DOOR * 0.9)
+			_box(viewport, item, Vector3.UP * size.y * 0.5, size)
+		&"bench":
+			# The bake takes this height for a step, so the path runs over it.
+			mesh.agent_max_climb = 0.5
+			var size := Vector3(0.4, 0.45, 2.0)
+			var bench := _box(region, StaticBody3D.new(), Vector3.UP * size.y * 0.5, size)
+			var placement := preload("res://world/poi_kit/poi_furniture_placement.gd").new()
+			placement.bounds = AABB(-size * 0.5, size)
+			bench.set_meta(&"placement", placement)
+	region.bake_navigation_mesh(false)
+	var map := region.get_navigation_map()
+	var published := await TestWait.until(self, func():
+		return NavigationServer3D.map_get_iteration_id(map) > 0 \
+			and NavigationServer3D.map_get_closest_point_owner(map, start) == region.get_region_rid(), 5000, true)
+	_check(published, "The %s fixture publishes its navigation region" % obstacle)
+	if obstacle == &"doorway":
+		# The agent counts the corner as reached from here, with the wall still ahead.
+		var at_mesh := NavigationServer3D.map_get_closest_point(map, start)
+		var path := NavigationServer3D.map_get_path(map, start, goal, true)
+		var heading: Vector3 = raker.path_follow.direction(map, path, 2, Vector3(start.x, at_mesh.y, start.z), raker.move_speed)
+		_check(path.size() > 2 and heading.z < -0.5, "Beside a doorway it steers for the opening, not the wall (%s on %s)" % [heading, path])
+	var inside := InteriorFixture.new()
+	viewport.add_child(inside)
+	BunkerContent.configure_monster(raker)
+	raker.position = start
+	viewport.add_child(raker)
+	raker.configure_bunker_behavior(inside, 0, -1, false)
+	raker.bunker_behavior.summon(raker, goal, INF)
+	# Twice the time a straight walk takes, plus a turn on the spot.
+	var allowed := (start.distance_to(goal) / raker.move_speed * 2.0 + PI / raker.ground_turn_rate) * 1000.0
+	var trace := {"stalled": false}
+	var arrived := await TestWait.until(self, func() -> bool:
+		trace.stalled = trace.stalled or raker.stall_window_remaining > 0.0 or raker.stuck_cooldown_timer > 0.0
+		return raker.global_position.distance_to(goal) < raker.nav_target_desired_distance + 0.2, int(allowed), true)
+	_check(arrived and not trace.stalled, "The Raker gets past the %s without stalling (at %s)" % [obstacle, raker.global_position])
 	viewport.queue_free()
 	await process_frame
 

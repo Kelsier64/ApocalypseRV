@@ -3,6 +3,8 @@ extends RefCounted
 
 const RUN_SPEED := 2.0
 const STEP_SECONDS := 0.5
+const PROGRESS_DISTANCE := 0.3
+const STALL_SECONDS := 3.0
 
 var interior: Node3D
 var rules: BunkerEncounterRules
@@ -16,6 +18,8 @@ var _route := PackedVector3Array()
 var _route_index := 0
 var _route_retry := 0.0
 var _step_wait := 0.0
+var _progress_at := Vector3.INF
+var _progress_wait := 0.0
 var _path_follow := preload("res://enemies/raker_path_follow.gd").new()
 ## Something drew it off its post, so it has to walk back once nothing holds it.
 var _displaced: bool
@@ -167,6 +171,9 @@ func _move_patrol(actor: Raker, delta: float) -> void:
 	if not _inside_pair(actor.global_position): return
 	_route_retry -= delta
 	if _route_retry > 0.0: return
+	if _stalled(actor, delta):
+		_patrol_goal = home_room if _patrol_goal == patrol_room else patrol_room
+		_route.clear()
 	if _route.is_empty():
 		if _patrol_goal < 0:
 			_patrol_goal = patrol_room if interior.room_contains(home_room, actor.global_position) else home_room
@@ -182,7 +189,9 @@ func _move_patrol(actor: Raker, delta: float) -> void:
 		if offset.length() > (0.15 if _route_index == _route.size() - 1 else actor.nav_path_desired_distance):
 			var heading: Vector3 = _path_follow.direction(interior.navigation.get_navigation_map(), _route, _route_index,
 				actor.global_position + Vector3.UP * actor.nav_agent.path_height_offset, rules.patrol_speed)
-			var direction := (offset.normalized() if heading.is_zero_approx() else heading) * rules.patrol_speed
+			heading = _around_items(actor, offset.normalized() if heading.is_zero_approx() else heading)
+			if _route.is_empty(): return
+			var direction := heading * rules.patrol_speed
 			actor.velocity.x = direction.x
 			actor.velocity.z = direction.z
 			actor._face_movement_direction()
@@ -194,6 +203,25 @@ func _move_patrol(actor: Raker, delta: float) -> void:
 		_route_index += 1
 	_patrol_goal = home_room if _patrol_goal == patrol_room else patrol_room
 	_route.clear()
+
+## Walks around loot on the route. The route is planned again once past it.
+func _around_items(actor: Raker, heading: Vector3) -> Vector3:
+	var ahead := _route.slice(_route_index)
+	for index in ahead.size(): ahead[index].y -= actor.nav_agent.path_height_offset
+	var detouring: bool = actor.item_detour.is_following()
+	heading = actor.item_detour.direction(actor, ahead[-1], heading, ahead)
+	if detouring and not actor.item_detour.is_following(): _route.clear()
+	return heading
+
+## Whether it has stood in one place long enough to give up on this route.
+func _stalled(actor: Raker, delta: float) -> bool:
+	if actor.global_position.distance_to(_progress_at) > PROGRESS_DISTANCE:
+		_progress_at = actor.global_position
+		_progress_wait = 0.0
+	_progress_wait += delta
+	if _progress_wait < STALL_SECONDS: return false
+	_progress_wait = 0.0
+	return true
 
 func _inside_pair(point: Vector3) -> bool:
 	return interior.room_contains(home_room, point) or interior.room_contains(patrol_room, point)
