@@ -7,7 +7,7 @@ description: Build, convert, launch, and check ApocalypseRV Godot playgrounds (t
 
 ## Choose files or play
 
-Send the user a file whenever a file can answer the question. Open a playground for them only when they need to play: driving feel, controls, combat pacing, or a route they must walk, or when they ask for one.
+Send the user a file whenever a file can answer the question. Hand over a playground only when they need to play: driving feel, controls, combat pacing, or a route they must walk, or when they ask for one.
 
 | To judge | Send |
 |---|---|
@@ -49,16 +49,16 @@ Send the files with `SendUserFile`.
 
 Use English for all text visible in any ApocalypseRV video delivered to the user, including titles, subtitles, captions, labels, overlays, and UI shown in the footage. Check the exported video before sharing it.
 
-## Launch for the user
+## Hand over the launch command
 
-Use this handoff only when the user needs to play.
+Use this handoff only when the user needs to play. Give the command and let the user run it. Never open a playground on their screen yourself, even when they ask for a playground.
 
 The launcher imports first when the checkout has classes or assets Godot has not imported, such as after a pull, and says so on stderr. If a log still shows cascading `Could not find type` errors, run `uv run scripts/agent/launch-godot.py -- --headless --import` and read its output.
 
-Launch the relevant scenario from the intended checkout and check the selected state in its log. The launcher prints the game PID and leaves the window open for the user. Close the earlier window before reusing its log path.
+Check the relevant scenario headless or hidden first, as described under Verify, so the command works when the user runs it. `--background` shows the window and returns at once, so use it only in the command you hand over:
 
 ```console
 uv run scripts/agent/launch-godot.py --background -- --log-file .godot/rv-audio-playground.log res://tests/playgrounds/rv_audio_playground.tscn -- '--scenario=Driver seat'
 ```
 
-Give the user a copyable restart command for each relevant scenario and identify the checkout to run it from. Explain what is being checked, what to do in game, what to look or listen for, and what to report. State which behavior you verified and which checks need hands-on play. Add or update one row with the scene, purpose, and scenarios in the [playground guide](../../../docs/guides/playgrounds.md). Keep the control list in the Playground tab.
+Give one copyable command for each relevant scenario and identify the checkout to run it from. Tell the user to close the earlier window before reusing its log path. Explain what is being checked, what to do in game, what to look or listen for, and what to report. State which behavior you verified and which checks need hands-on play. Add or update one row with the scene, purpose, and scenarios in the [playground guide](../../../docs/guides/playgrounds.md). Keep the control list in the Playground tab.
