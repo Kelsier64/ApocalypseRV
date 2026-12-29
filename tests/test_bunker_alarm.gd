@@ -240,6 +240,12 @@ func _monsters() -> void:
 	var walker := _raker(true)
 	var tripped := await WAIT.until(self, func(): return alarm.remaining > 0.0, 20000, true)
 	_check(tripped and alarm.source == sensor, "A Raker that walks through the beam trips it")
+	_settle(0.0)
+	walker.bunker_behavior.leave_idle()
+	walker.ai_state = Monster.State.WANDER
+	walker.global_position = sensor.floor_point()
+	sensor._physics_process(0.0)
+	_check(walker.bunker_behavior.heading_home(walker) and alarm.remaining == 0.0, "On its way home it passes the beam unnoticed")
 	walker.free()
 	_settle(0.0)
 	var mass := preload("res://enemies/overprint/overprint.tscn").instantiate()

@@ -78,7 +78,15 @@ func _check_local_black_apparition() -> void:
 	await _retired("black apparition interior exit")
 	check(manager.saved_instances.get(id, {}) == expected, "Leaving commits active apparition and item states")
 	if not await _enter(id, SEED): return
-	check(manager.interior.snapshot() == expected, "Reentry restores apparitions, including frenzy, and loose actors exactly")
+	var restored := manager.interior.snapshot()
+	var calmed := 0
+	for index in mini(expected.actors.size(), restored.actors.size()):
+		var before: Dictionary = expected.actors[index]
+		if not before.has("apparition") or before.apparition.phase != BlackApparition.Phase.FRENZIED: continue
+		calmed += int(restored.actors[index].get("id") == before.id and restored.actors[index].apparition.phase == BlackApparition.Phase.OBSERVING)
+		restored.actors[index] = before
+	check(calmed == 1, "The apparition that gave chase stands by again on reentry")
+	check(restored == expected, "Reentry restores the other apparitions and loose actors exactly")
 	await manager.leave()
 	await _retired("black apparition interior revisit")
 

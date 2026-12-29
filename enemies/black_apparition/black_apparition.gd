@@ -67,6 +67,8 @@ func bind_bunker_player(player: CharacterBody3D, interior: Node3D) -> void:
 	_player = player
 	_bunker = interior
 	process_mode = Node.PROCESS_MODE_INHERIT
+	# The player got out while it gave chase. It is not left waiting at the door.
+	if phase == Phase.FRENZIED: _return_to_bunker_darkness()
 
 func refresh_bunker_darkness() -> void:
 	if phase == Phase.HIDDEN or not is_instance_valid(_bunker): return

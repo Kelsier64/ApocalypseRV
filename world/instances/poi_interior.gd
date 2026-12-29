@@ -240,6 +240,7 @@ func bind_player(player: CharacterBody3D, field: WorldField, site_seed: int, ent
 		return
 	for actor in entities.get_children():
 		if actor is BlackApparition or actor is Overprint: actor.bind_bunker_player(player, self)
+		elif actor is Raker and actor.bunker_behavior != null: actor.bunker_behavior.clear_entry(actor, player.global_position)
 
 func _start_floor_power(level: int) -> void:
 	content.powered_floors.append(level)
@@ -493,6 +494,16 @@ func bunker_refuge(point: Vector3, bounds: AABB, player_position: Vector3) -> Va
 		if pose != null: return pose
 	return null
 
+## A free corner of a room far from its doors, chosen as when monsters are first placed. Null when there is none.
+func hidden_pose(index: int, monster: Node3D, bounds: AABB) -> Variant:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(layout.seed)
+	var placement := ContentPlacement.new(self, rng)
+	# Monsters have no physics layer for the placement to find.
+	for other in entities.get_children():
+		if other is CharacterBody3D and other != monster: placement.reserve(other.global_transform, bounds)
+	return placement.floor_pose(index, bounds, Vector3.ZERO, true)
+
 ## Call after all fixture states on a floor have been applied.
 func refresh_bunker_darkness(floor_index: int) -> void:
 	for actor in entities.get_children():
@@ -559,6 +570,7 @@ func _restore(actors: Array) -> void:
 		if actor is Raker and data.has("raker_behavior"):
 			var state: Dictionary = data.raker_behavior
 			actor.configure_bunker_behavior(self, state.home, state.patrol, state.dormant)
+			actor.bunker_behavior.revisited = true
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_DISABLED
 		restored.append(actor)
 	WorldActorSnapshot.restore_supports(actors, restored, self)

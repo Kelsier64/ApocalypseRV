@@ -7,6 +7,8 @@ class_name BunkerEncounterRules
 @export var flashlight_wake_distance: float
 @export var hearing_height: float
 @export var investigate_seconds: float
+## On a later visit no awake Raker waits closer than this to where the player comes in.
+@export var entry_clearance: float
 ## Loudness is the hearing radius in metres.
 @export var running_loudness: float
 ## Walking upright. Crouching is silent.

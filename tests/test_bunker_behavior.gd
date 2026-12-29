@@ -34,12 +34,14 @@ func _run() -> void:
 		bunker.noise.heard.connect(func(at: Vector3, loudness: float): noises.append({"at": at, "loudness": loudness}))
 		await _check_wakes()
 		await _check_patrol()
+		await _check_homecoming("Spawn dormant Raker")
+		await _check_homecoming("Spawn patrolling Raker")
 		await _check_apparition()
 		await _check_player_noise()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
 	stage.queue_free()
 	await process_frame
-	if failures.is_empty(): print("PASS: bunker dormancy, wake sources, adjacent patrol, apparition standby and Playground controls")
+	if failures.is_empty(): print("PASS: bunker dormancy, wake sources, adjacent patrol, the way home, a clear entry on revisits, apparition standby and Playground controls")
 	quit(int(not failures.is_empty()))
 
 func _check_wakes() -> void:
@@ -151,6 +153,66 @@ func _check_patrol() -> void:
 	await _ticks(3)
 	_check(actor.current_combat_target.get("node") == player, "Patrolling Raker acquires the player by ordinary indoor sight")
 
+## Drawn to the way in, a Raker leaves it again and is not there on the next visit.
+func _check_homecoming(label: String) -> void:
+	var actor := _spawn(label) as Raker
+	if actor == null: return
+	var behavior := actor.bunker_behavior
+	var rules := bunker.noise.rules
+	var home := behavior.home_room
+	var patrols := behavior.patrol_room >= 0
+	var entry := bunker.spawn_transform().origin
+	var player_start := player.global_transform
+	player.remove_from_group(Groups.PLAYER)
+	behavior.summon(actor, entry, 60.0)
+	var arrived := await WAIT.until(self, func() -> bool: return behavior.heading_home(actor), 30000, true)
+	_check(arrived and actor.global_position.distance_to(entry) < rules.entry_clearance, "%s: the call brings it to the way in" % label)
+	var saved := bunker.snapshot()
+	var distance := actor.global_position.distance_to(bunker.navigation_anchor(home))
+	var back := await WAIT.until(self, func() -> bool: return not behavior.heading_home(actor), int(distance / rules.patrol_speed * 3000.0) + 5000, true)
+	_check(back and (bunker.room_contains(home, actor.global_position) or patrols and bunker.room_contains(behavior.patrol_room, actor.global_position)),
+		"%s: it walks back to its room (at %s)" % [label, actor.global_position])
+	if patrols:
+		var before := actor.global_position
+		await _ticks(Engine.physics_ticks_per_second * 3)
+		_check(actor.global_position.distance_to(before) > 0.5, "It takes up its patrol again")
+	_check(CheckpointSchema.poi_error({"bunker": saved}).is_empty(), "%s: the displaced Raker can be saved" % label)
+	await _check_clear_entry(label, saved)
+	player.add_to_group(Groups.PLAYER)
+	player.global_transform = player_start
+
+func _check_clear_entry(label: String, saved: Dictionary) -> void:
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	root.add_child(viewport)
+	var revisit := PoiInterior.new()
+	viewport.add_child(revisit)
+	var built := await revisit.build(bunker.layout.seed, saved)
+	_check(built, "%s: the bunker opens again" % label)
+	if built:
+		var visitor := CharacterBody3D.new()
+		revisit.add_child(visitor)
+		visitor.global_transform = revisit.spawn_transform()
+		revisit.bind_player(visitor, null, int(revisit.layout.seed), 2)
+		# The stand-in is no real player for them to chase.
+		viewport.process_mode = Node.PROCESS_MODE_DISABLED
+		var actor: CharacterBody3D = null
+		for candidate in revisit.entities.get_children():
+			if candidate is Raker or candidate is BlackApparition: actor = candidate
+		_check(actor != null, "%s: it is still in the bunker" % label)
+		if actor is Raker:
+			var room: int = actor.bunker_behavior.home_room
+			_check(actor.global_position.distance_to(visitor.global_position) >= revisit.noise.rules.entry_clearance,
+				"%s: the way in is clear (%.1f m)" % [label, actor.global_position.distance_to(visitor.global_position)])
+			_check(not actor.bunker_behavior.dormant and revisit.room_contains(room, actor.global_position), "%s: it is awake in a room of its own" % label)
+			_check(CheckpointSchema.poi_error({"bunker": revisit.snapshot()}).is_empty(), "%s: its new place can be saved" % label)
+		elif actor is BlackApparition:
+			var dark := revisit.dark_room_indices(revisit.floor_at(actor.global_position))
+			_check(actor.phase == BlackApparition.Phase.OBSERVING and dark.any(func(index: int) -> bool: return revisit.room_contains(index, actor.global_position)),
+				"%s: it stands by in a dark room again" % label)
+	viewport.queue_free()
+	await process_frame
+
 func _check_apparition() -> void:
 	var actor := _spawn("Spawn standby Black Apparition") as BlackApparition
 	if actor == null: return
@@ -159,6 +221,12 @@ func _check_apparition() -> void:
 	await _ticks(5)
 	_check(actor.phase == BlackApparition.Phase.OBSERVING and actor.global_position == start, "The Black Apparition stands by in its spawn room")
 	actor._frenzy()
+	actor.global_position = NavigationServer3D.map_get_closest_point(bunker.navigation.get_navigation_map(), bunker.spawn_transform().origin)
+	var chasing := bunker.snapshot()
+	actor.global_position = start
+	actor.process_mode = Node.PROCESS_MODE_DISABLED
+	await _check_clear_entry("Black Apparition in mid-chase", chasing)
+	actor.process_mode = Node.PROCESS_MODE_INHERIT
 	player.complete_world_transition(bunker.spawn_transform())
 	# Use a wall to force sight loss while leaving a same-floor refuge.
 	var player_offset := (player.global_position - actor.global_position).slide(Vector3.UP).normalized()

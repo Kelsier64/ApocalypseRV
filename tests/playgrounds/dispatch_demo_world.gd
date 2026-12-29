@@ -604,7 +604,8 @@ func _send_raker() -> void:
 	raker.move_speed = RAKER_STRIDE
 	raker.requires_sight = true
 	raker.detection_range = 0.0
-	raker.bunker_behavior.summon(raker, _bunker.to_global(RAKER_SPOT), RAKER_WALK)
+	raker.bunker_behavior.post = _bunker.to_global(RAKER_SPOT)
+	raker.bunker_behavior.summon(raker, raker.bunker_behavior.post, RAKER_WALK)
 
 
 ## Two flat tyres, a wreck or the seed's Barrel Man in the middle of the road would cost more time than the strike leaves.

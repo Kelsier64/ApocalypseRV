@@ -106,6 +106,7 @@ func _broken() -> bool:
 	for actor in alarm.inside.get_children() + alarm.inside.entities.get_children():
 		if not actor is CharacterBody3D or actor.is_queued_for_deletion(): continue
 		if actor.global_position.distance_squared_to(from) > 36.0 or actor.get("is_dead") == true: continue
+		if actor is Raker and actor.bunker_behavior != null and actor.bunker_behavior.heading_home(actor): continue
 		for child in actor.get_children():
 			if child is CollisionShape3D and not child.disabled and _touches(child, from, to): return true
 	return false
