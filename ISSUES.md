@@ -142,6 +142,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** One rerun.
 - **Unknown.** Whether it depends on machine load or on that branch.
 
+## Demo Survey Order Gives a Frequency That Cannot Lock
+
+- **Symptom.** The ten-minute demo's survey order says 108.5 MHz, but station K7 transmits on 108.55. A player who tunes to the ordered value sees `Fine tune` and cannot log the bearing. `DispatchNetwork.megahertz()` cuts the frequency to one decimal, while `SignalSurvey.LOCK_TOLERANCE` is 0.01 MHz.
+- **Reproduction.** Found by reading the code at 412b7ac3 and comparing the order with the `01a_tuned` capture. Not played. The capture misses it because it tunes to the station's exact frequency. Scenario `Battery ready, before the drive` of `tests/playgrounds/dispatch_demo_playground.tscn`, seed 2.
+- **Attempts.** None. The [demo hints plan](docs/plans/demo-hints.md) leaves the demo's radar on the exact frequency.
+- **Unknown.** Whether the dispatch screen in the main game cuts the value on purpose, so that the player fine-tunes.
+
 ## Demo Capture Missed the Battery Socket Notice Once
 
 - **Symptom.** `--capture` of the ten-minute demo failed the battery socket HUD check once. Every other check in the run passed. The current check looks for `Station K7 requires power. Battery socket, dispatch room.` when the player enters the dead station.
