@@ -13,6 +13,8 @@ const SHAKE_ROLL := 0.022
 @onready var game_settings = get_node("/root/GameSettings")
 
 var current_driver: Node3D = null
+var _has_driven := false
+var _has_shifted_up := false
 var _camera_rest_position := Vector3.ZERO
 var _last_driver_velocity := Vector3.ZERO
 var _inertia_offset := Vector3.ZERO
@@ -118,7 +120,24 @@ func _change_gear(rv: Chassis, event: InputEvent) -> void:
 	elif event.is_action_pressed("drive_gear_up"): next = rv.next_gear(1)
 	elif event.is_action_pressed("drive_gear_down"): next = rv.next_gear(-1)
 	else: return
+	var previous := rv.gear
 	rv.shift_driver_gear(next)
+	if event.is_action_pressed("drive_gear_up") and previous > 0 and rv.gear > previous:
+		_has_shifted_up = true
+
+func driving_hints() -> Dictionary:
+	var rv := get_connected_rv() as Chassis
+	if not rv: return {}
+	if not rv.energy.engine_running:
+		if not _has_driven and rv.engine_start_reason().is_empty(): return {"B": "Start engine"}
+		return {}
+	if _has_driven and not _has_shifted_up and not rv.handbrake and rv.gear > 0 \
+			and rv.next_gear(1) > rv.gear and rv.engine_rpm() >= Chassis.ENGINE_REDLINE_RPM * 0.8:
+		return {"R": "Shift up"}
+	if _has_driven: return {}
+	if rv.handbrake: return {"Space": "Release parking brake"}
+	if rv.gear == 0: return {}
+	return {"W": "Accelerate", "A D": "Steer"}
 
 func exit_seat(forced: bool = false) -> void:
 	if not current_driver:
@@ -238,6 +257,8 @@ func _physics_process(delta: float) -> void:
 		if not rv or not current_driver.can_drive():
 			exit_seat(true)
 			return
+		if rv.gear > 0 and rv.linear_velocity.length() > 1.0 and Input.is_action_pressed("move_forward"):
+			_has_driven = true
 		var motion := rv.global_basis.inverse() * (_last_driver_velocity - rv.linear_velocity)
 		var offset := Vector3.ZERO
 		if _impact_age >= IMPACT_SECONDS and delta > 0.0:

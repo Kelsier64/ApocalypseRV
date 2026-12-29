@@ -37,8 +37,10 @@ const SOCKET_HEALTH := 100000.0 ## The strike must not take the battery the repr
 const BODIES := 3 ## Reprints the RV can pay for at the start.
 const BATTERY := "res://props/battery.tscn"
 const SUPPLY := "res://props/repair/duct_tape.tscn"
+const TELEPHONE := "res://props/scavenge_loot/field_telephone.tscn"
+const CAR_BATTERY := "res://props/scavenge_loot/corroded_car_battery.tscn"
 ## All of it lies in one bunker room. The second roll may go to a repair on the way.
-const KEY_LOOT: Array[String] = ["res://props/scavenge_loot/field_telephone.tscn", "res://props/scavenge_loot/corroded_car_battery.tscn", SUPPLY, SUPPLY]
+const KEY_LOOT: Array[String] = [TELEPHONE, CAR_BATTERY, SUPPLY, SUPPLY]
 const TELEPHONE_SHORT := 2 ## Electronic scrap the battery needs beyond the least a telephone gives.
 const TORCH := "res://props/flashlight.tscn"
 ## The way down to the loot leads through these in this order.
@@ -77,11 +79,14 @@ const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or witho
 const ANNOUNCE := 1.0 ## Seconds with open eyes before the supervisor names STATION.
 const AWAKE := 3.0 ## Seconds in the last body before the alarm: enough to notice that it is another day.
 
-enum Hint { NONE, APPROACH, SALVAGE, SALVAGE_AWAY, DESCEND, RECYCLE, CRAFT, RADAR, PROCEED, ON_FOOT, POWER }
+enum Hint { NONE, APPROACH, DOOR, DESCEND, SALVAGE, FOUND_BATTERY, FOUND_TELEPHONE, SALVAGE_COMPLETE,
+	RECYCLE, CRAFT, TAKE_BATTERY, RADAR, PROCEED, ON_FOOT, POWER, TAPE, RETURN }
 const ORDER_REPEAT := 45.0 ## Seconds without progress before a reminder.
 const HOME_DOOR_RANGE := 12.0 ## Metres from the first station's door that count as arriving.
 const RECYCLE_ORDER_RANGE := 10.0 ## Metres from the RV for the recycler order to be heard outdoors.
 const DRIVING_OFF := 2.0 ## m/s
+const MOVEMENT_LESSON_DISTANCE := 3.0
+const DIRECTIONS := ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
 
 enum Step { WAKE, STATION, SEARCH, CHASED, CRAFT, DRIVE, WALK, REPAIR, DELIVER, RETURN, REPRINT, OVER }
 var step := Step.WAKE
@@ -121,18 +126,19 @@ static var hazards := false ## Kept through a restart.
 static var hints := true ## Kept through a restart.
 var _hint := Hint.NONE ## What the player needs next, shown or not.
 var _hint_age := 0.0
-var _hint_shown := false
 var _hint_repeated := false
 var _hint_voice_pending := false
 var _hint_requested := false
 var _hint_drove_off := false
 var _chased_to_exit := false ## The Raker stays below while the player climbs out.
 var _announced := false
-var _reached_home := false
 var _nearest := INF ## Closest the player has been to the current order's destination.
 var _hint_step := Step.WAKE
 var _salvaged: Dictionary[String, bool] = {} ## The battery's materials the player has carried, by scene.
 var _had_battery := false
+var _printed_battery := false
+var _walked := 0.0
+var _used_flashlight := false
 var _captured_reminders: Array[String] = []
 var _captured_cab_captions: Dictionary[String, String] = {}
 
@@ -213,11 +219,14 @@ func _ready() -> void:
 	get_window().title = "ApocalypseRV - Dispatch Demo"
 	player = $Player
 	player.drop_backpack_on_death = true
+	player.health_bar.feed.accept_dispatch_notices = false
 	player.interaction.set_control_hints_enabled(true)
+	player.interaction.demo_key_hints = _key_hints
 	rv = $NewRv/Chassis
 	var bed: CraftingStation = rv.get_node("CraftingStation")
 	bed.job_delivered.connect(func(_id: String, item: Item) -> void:
-		if DispatchNetwork.powers(item.item_name): _had_battery = true)
+		if DispatchNetwork.powers(item.item_name): _printed_battery = true)
+	rv.get_node("TabletScreen").prepare_terminal = _prepare_terminal
 	network = $DispatchNetwork
 	network.roof_horns = false # They would talk over the giant's melody outside the lit station.
 	manager = $PoiInstances
@@ -304,7 +313,6 @@ func _add_controls() -> void:
 	controls.slider("Mist up close", 0.0, 0.08, 0.005, look.lit_mist_station_density, func(value: float) -> void: look.lit_mist_station_density = value)
 	controls.section("Route")
 	controls.toggle("Spike strips, wrecks and the Barrel Man on the road (after a restart)", hazards, func(on: bool) -> void: hazards = on)
-	controls.button("Tune the tablet to the station", _tune)
 	controls.button("Bring the giant now", func() -> void: _bring_giant())
 	controls.note("Fixed seed. Light fog, dense once the station is lit. The RV's battery does not run down. The bunker's own Raker, apparitions and batteries and the crawler are removed. Its Overprint sleeps on the third floor and follows its own rules. The strike and its game over are the game's own.")
 
@@ -404,8 +412,8 @@ func _open_quota() -> void:
 	player.health_bar.feed.lines.clear()
 
 
-## The last body took one bearing on the station on its way here. The receiver's settings stay as the game leaves
-## them, so the player tunes and aims it. One more bearing from the first station's yard gives the fix.
+## The last body left the receiver tuned to the station and aimed from the previous survey point.
+## The player turns it from the yard and logs the second bearing.
 func _log_first_bearing() -> void:
 	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
 	# The receiver starts a new survey once it knows the world.
@@ -414,17 +422,16 @@ func _log_first_bearing() -> void:
 		return
 	var from := _site($WorldGenerator.field, WITNESS).connection
 	var survey := antenna.survey
-	var settings := [survey.frequency, survey.width, survey.azimuth]
 	survey.frequency = network.station(station.id).frequency
 	survey.width = SECTOR
 	survey.azimuth = _azimuth(from)
 	survey.sample(antenna._sources.filter(func(source: Dictionary) -> bool: return source.id == STATION), from, 0.0, antenna.frame.stamp)
 	if not survey.log_bearing(): push_error("FAIL: no first bearing on the station")
-	survey.frequency = settings[0]
-	survey.width = settings[1]
-	survey.azimuth = settings[2]
 	antenna.retune()
-	rv.get_node("DashTablet").refresh()
+	var tablet: SurveyTablet = rv.get_node("DashTablet")
+	tablet.demo_station_id = station.id
+	tablet.demo_station_code = network.code(station.id)
+	tablet.refresh()
 
 
 ## Only once the player can hear it: the title mutes the world while it loads, and waking muffles it.
@@ -721,8 +728,7 @@ func _process(delta: float) -> void:
 	elif inside == _bunker or manager.active_id.is_empty(): _chase_gap = INF
 	if inside != null and manager.active_id == STAIRS and _chase_gap < SLAM_GAP and not _slammed: _slam_door(inside)
 	if (step == Step.CHASED or (step == Step.SEARCH and not _loot_ids.is_empty() and _took_something())) and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
-	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and station.walk_distance(Vector2(player.global_position.x, player.global_position.z)) < ROAD_END: _enter(Step.WALK)
-	_guide(delta)
+	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and _at_road_end(): _enter(Step.WALK)
 	if step < Step.REPAIR and network.broadcasting(station.id):
 		_enter(Step.REPAIR)
 		($WorldClock as WorldClock).weather.set_weather(Vector3(0, 0, WorldWeather.FOG_HEAVY), true) # It closes in while the player is inside and hides the giant until close by.
@@ -743,6 +749,7 @@ func _process(delta: float) -> void:
 		if player.is_player_dead:
 			if is_instance_valid(giant): giant.quarry = null # The next body only hears it.
 			_finish()
+	_guide(delta)
 
 
 ## ---- Hints
@@ -751,129 +758,160 @@ func _guide(delta: float) -> void:
 	var salvaged := _salvaged.size()
 	for item: Dictionary in player.inventory.items:
 		if DispatchNetwork.powers(item.name): _had_battery = true
-		if item.scene_path in KEY_LOOT and item.scene_path != SUPPLY: _salvaged[item.scene_path] = true
-	var at_home := manager.active_id in [HOME, STAIRS, BUNKER] or (
-		manager.state == PoiInstanceManager.State.OUTDOOR and _door_gap(home_grounds) <= HOME_DOOR_RANGE)
-	_reached_home = _reached_home or at_home
-	var row := _survey_order_row()
-	var next := _next_hint(at_home, not row.is_empty()) if _announced else Hint.NONE
+		if item.scene_path in [CAR_BATTERY, TELEPHONE]: _salvaged[item.scene_path] = true
+	if _walked < MOVEMENT_LESSON_DISTANCE and player.get_player_mode() == player.PlayerMode.NORMAL and not player.is_gameplay_input_blocked():
+		if Input.get_vector("move_left", "move_right", "move_forward", "move_back").length_squared() > 0.0:
+			_walked += player.velocity.slide(Vector3.UP).length() * delta
+	if manager.active_id in [STAIRS, BUNKER] and player.held_item_node is Flashlight and player.held_item_node.switched_on:
+		_used_flashlight = true
+	var feed: Control = player.health_bar.feed
+	var next := _next_hint() if _announced else Hint.NONE
 	if next != _hint:
 		_hint = next
 		_nearest = INF
 		_reset_hint()
+		if _hint == Hint.NONE: feed.clear_order()
+		else: feed.show_order(_hint_text(_hint))
+		_hint_voice_pending = not _hint_voice(_hint).is_empty()
 	if manager.state == PoiInstanceManager.State.OUTDOOR or (is_instance_valid(raker) and raker.is_dead):
 		_chased_to_exit = false
 	elif manager.active_id == BUNKER and _hunting and is_instance_valid(raker):
 		_chased_to_exit = true
-	if not hints or _chased_to_exit or player.is_player_dead or _hint == Hint.NONE:
-		_reset_hint()
+	var giant_chase := manager.state == PoiInstanceManager.State.OUTDOOR and is_instance_valid(giant) \
+		and (giant.phase == SlenderSpeaker.Phase.CHASE or giant.grab.has_player())
+	feed.order_hidden = not hints or _chased_to_exit or giant_chase or player.is_player_dead
+	if feed.order_hidden or _hint == Hint.NONE:
 		_hint_requested = false
 		return
 
 	var gap := INF
 	if manager.state == PoiInstanceManager.State.OUTDOOR:
-		if _hint == Hint.APPROACH: gap = _door_gap(home_grounds)
+		if _hint in [Hint.APPROACH, Hint.FOUND_BATTERY, Hint.FOUND_TELEPHONE]: gap = _door_gap(home_grounds)
+		if _hint in [Hint.SALVAGE_COMPLETE, Hint.RETURN]: gap = player.global_position.distance_to(rv.global_position)
 		if _hint in [Hint.PROCEED, Hint.ON_FOOT]: gap = _door_gap(grounds)
 	var closer := gap < _nearest - 1.0
 	if closer: _nearest = gap
 	if closer or step != _hint_step or salvaged != _salvaged.size(): _hint_age = 0.0
-	elif manager.active_id != BUNKER: _hint_age += delta
+	else: _hint_age += delta
 	_hint_step = step
-	var near_enough := _hint != Hint.RECYCLE or player.global_position.distance_to(rv.global_position) <= RECYCLE_ORDER_RANGE
 	var drove_off := _hint == Hint.RADAR and not _hint_drove_off and rv.linear_velocity.length() > DRIVING_OFF
 	if drove_off: _hint_drove_off = true
-	var due := _hint_age >= ORDER_REPEAT
-	if _hint_requested or (not _hint_shown and near_enough):
-		_show_hint(row, true)
-	elif due or (_hint_shown and drove_off):
-		_show_hint(row, not _hint_repeated)
+	if _hint_requested or (not _hint_repeated and (_hint_age >= ORDER_REPEAT or drove_off)):
+		_hint_voice_pending = not _hint_voice(_hint).is_empty()
 		_hint_repeated = true
 	_hint_requested = false
-	if _hint_voice_pending: _speak_hint(row, near_enough)
+	if _hint_voice_pending: _speak_hint()
 
 
 func _reset_hint() -> void:
-	_hint_shown = false
 	_hint_repeated = false
 	_hint_voice_pending = false
 	_hint_drove_off = false
 	_hint_age = 0.0
 
 
-func _show_hint(row: Dictionary, spoken: bool) -> void:
-	player.health_bar.feed.push("DSP", _hint_text(_hint, row))
-	_hint_shown = true
-	_hint_age = 0.0
-	if spoken and not _hint_voice(_hint, row).is_empty(): _hint_voice_pending = true
-
-
-func _speak_hint(row: Dictionary, near_enough: bool) -> void:
+func _speak_hint() -> void:
 	var cab := rv.get_node_or_null("DispatchSpeaker") as DispatchSpeaker
 	if cab == null or not cab.enabled or not cab.powered:
 		_hint_voice_pending = false
-	elif near_enough and cab.network == network and cab.ready_for_reminder():
+	elif cab.network == network and cab.ready_for_reminder():
 		_hint_voice_pending = false
-		network.reminded.emit(PackedStringArray([_hint_voice(_hint, row)]))
+		network.reminded.emit(PackedStringArray([_hint_voice(_hint)]))
 
 
 func _door_gap(relay: RelayGrounds) -> float:
 	return Vector2(player.global_position.x, player.global_position.z).distance_to(relay.world(relay.door))
 
 
-func _survey_order_row() -> Dictionary:
-	for row: Dictionary in network.list:
-		if row.id == station.id: return row
-	return {}
+func _at_road_end() -> bool:
+	return station.walk_distance(Vector2(player.global_position.x, player.global_position.z)) < ROAD_END
 
 
 ## Read from the state of the world, so doing things in another order never leaves a wrong line up.
-func _next_hint(at_home: bool, listed: bool) -> Hint:
-	if step >= Step.REPAIR or network.broadcasting(station.id): return Hint.NONE
+func _next_hint() -> Hint:
+	if step >= Step.REPRINT: return Hint.NONE
+	if step >= Step.DELIVER: return Hint.RETURN
+	if step == Step.REPAIR: return Hint.TAPE
 	if manager.active_id == station.id and manager.state == PoiInstanceManager.State.INDOOR: return Hint.POWER
+	if step == Step.WALK or (step == Step.DRIVE and _at_road_end()): return Hint.ON_FOOT
+	if _had_battery: return Hint.PROCEED if _located() else Hint.RADAR
+	if _printed_battery: return Hint.TAKE_BATTERY
 	var bed: CraftingStation = rv.get_node_or_null("CraftingStation")
-	if _had_battery or (bed != null and bed.jobs.any(func(job: Dictionary) -> bool: return job.recipe == "battery")):
-		if step == Step.WALK: return Hint.ON_FOOT
-		var located: bool = rv.has_node("SurveyAntenna") and rv.get_node("SurveyAntenna").survey.fixes.has(station.id)
-		if located: return Hint.PROCEED
-		return Hint.RADAR if listed else Hint.NONE
-	if bed != null and bed.craft_rejection_reason("battery").is_empty(): return Hint.CRAFT
-	var recycler := rv.get_node_or_null("Scrapper")
-	if recycler != null and not recycler.props_being_crushed.is_empty(): return Hint.NONE
-	var left := KEY_LOOT.any(func(path: String) -> bool: return path != SUPPLY and not _salvaged.has(path))
-	var carried: bool = player.inventory.items.any(func(item: Dictionary) -> bool: return item.scene_path in _salvaged)
-	if left and departed and not at_home: return Hint.SALVAGE_AWAY
-	if left and not carried and manager.active_id == HOME and manager.state == PoiInstanceManager.State.INDOOR: return Hint.DESCEND
-	if left and (not carried or manager.active_id == BUNKER): return Hint.SALVAGE if _reached_home else Hint.APPROACH
-	return Hint.RECYCLE if carried and manager.state == PoiInstanceManager.State.OUTDOOR else Hint.NONE
+	if bed != null and (bed.craft_rejection_reason("battery").is_empty() or bed.jobs.any(func(job: Dictionary) -> bool: return job.recipe == "battery")):
+		return Hint.CRAFT
+	if _salvaged.size() == 2:
+		if manager.state == PoiInstanceManager.State.OUTDOOR and player.global_position.distance_to(rv.global_position) <= RECYCLE_ORDER_RANGE:
+			return Hint.RECYCLE
+		# Once the player reaches the recycler, keep its order while they move around it.
+		return Hint.RECYCLE if _hint == Hint.RECYCLE else Hint.SALVAGE_COMPLETE
+	if _salvaged.has(CAR_BATTERY): return Hint.FOUND_BATTERY
+	if _salvaged.has(TELEPHONE): return Hint.FOUND_TELEPHONE
+	if manager.active_id in [STAIRS, BUNKER]: return Hint.SALVAGE
+	if manager.active_id == HOME: return Hint.DESCEND
+	if _door_gap(home_grounds) <= HOME_DOOR_RANGE: return Hint.DOOR
+	return Hint.APPROACH
 
 
-func _hint_text(hint: Hint, row: Dictionary) -> String:
+func _located() -> bool:
+	var antenna := rv.get_node_or_null("SurveyAntenna") as SurveyAntenna
+	return antenna != null and antenna.survey.fixes.has(station.id)
+
+
+func _prepare_terminal(ui: Node) -> void:
+	if _hint == Hint.CRAFT:
+		ui.select_recipe("battery")
+		ui.select_page("crafting")
+
+
+func _key_hints(seated: bool) -> Dictionary:
+	if not running or step >= Step.REPRINT: return {}
+	if seated:
+		if step in [Step.DRIVE, Step.WALK] and _at_road_end():
+			return {"S": "Brake"} if rv.linear_velocity.length() > 0.5 else {"E": "Leave seat"}
+		if _had_battery and not _located() and rv.linear_velocity.length() <= 0.5:
+			return {"RMB": "Open radar"}
+		return {}
+	if step == Step.WAKE and _walked < MOVEMENT_LESSON_DISTANCE:
+		return {"W A S D": "Move", "Shift": "Sprint"}
+	if manager.active_id in [STAIRS, BUNKER] and not _used_flashlight:
+		if player.held_item_node is Flashlight: return {"RMB": "Turn on"}
+		if not player.inventory.items.is_empty() and player.inventory.items[0].scene_path == TORCH:
+			return {"1": "Take flashlight"}
+	return {}
+
+
+func _hint_text(hint: Hint) -> String:
 	var code := network.code(station.id)
 	match hint:
-		Hint.APPROACH: return "Battery required. Proceed to station %s. Follow the red lights." % network.code(HOME)
-		Hint.SALVAGE: return "Recover from this station, lower level: car battery, field telephone."
-		Hint.SALVAGE_AWAY: return "Recover from station %s, lower level: car battery, field telephone." % network.code(HOME)
-		Hint.DESCEND: return "Lower level access: service stairs. Find the steel door."
-		Hint.RECYCLE: return "Return salvage to vehicle. Feed it to the recycler."
-		Hint.CRAFT: return "Materials complete. Order the battery: vehicle terminal, Crafting page."
-		Hint.RADAR:
-			return "Survey station %s. Tablet on the dash: aim %s, %s MHz, log bearing." % [code, RelayDispatch.Bearing.keys()[row.bearing], DispatchNetwork.megahertz(row.frequency)]
-		Hint.PROCEED: return "Station %s located. Proceed." % code
+		Hint.APPROACH: return "Station %s needs a battery. Materials are at station %s. Follow the red lights." % [code, network.code(HOME)]
+		Hint.DOOR: return "Recover a car battery and a field telephone from the level below this station."
+		Hint.DESCEND: return "Find the steel door. The service stairs lead to the lower level."
+		Hint.SALVAGE: return "Recover a car battery and a field telephone."
+		Hint.FOUND_BATTERY: return "Car battery recovered. Field telephone still required."
+		Hint.FOUND_TELEPHONE: return "Field telephone recovered. Car battery still required."
+		Hint.SALVAGE_COMPLETE: return "Salvage complete. Return to vehicle."
+		Hint.RECYCLE: return "Drop the salvage into the vehicle recycler."
+		Hint.CRAFT: return "Materials complete. Order a battery at the vehicle terminal, right wall."
+		Hint.TAKE_BATTERY: return "Battery complete. Take it from the print bed."
+		Hint.RADAR: return "Locate station %s. Take the driver's seat and open the radar." % code
+		Hint.PROCEED:
+			var from := Vector2(rv.global_position.x, rv.global_position.z)
+			var target: Vector2 = network.station(station.id).point
+			return "Station %s located, %.1f km %s. Follow the road." % [code, from.distance_to(target) / 1000.0, DIRECTIONS[RelayDispatch.bearing(from, target)]]
 		Hint.ON_FOOT: return "Road ends. Station %s is ahead. Bring the battery." % code
-		Hint.POWER: return "Station %s requires power. Battery socket, dispatch room." % code
+		Hint.POWER: return "Install the battery. Socket is in the dispatch room."
+		Hint.TAPE: return "Station %s requires duct tape. Use the delivery hatch in the dispatch room." % code
+		Hint.RETURN: return "Return to vehicle."
 	return ""
 
 
-func _hint_voice(hint: Hint, row: Dictionary) -> String:
+func _hint_voice(hint: Hint) -> String:
 	var code := SupervisorVoice.code(network.code(station.id))
 	match hint:
 		Hint.APPROACH: return "battery required . proceed to relay station %s . signal light ahead ." % SupervisorVoice.code(network.code(HOME))
-		Hint.RECYCLE: return "return salvage to vehicle ."
+		Hint.SALVAGE_COMPLETE: return "return salvage to vehicle ."
 		Hint.CRAFT: return "materials complete . battery required ."
-		Hint.RADAR:
-			var frequency := DispatchNetwork.megahertz(row.frequency).split(".")
-			return "survey station %s . %s . frequency %s point %s ." % [code, SupervisorVoice.BEARINGS[row.bearing],
-				SupervisorVoice.digits(frequency[0].to_int()), SupervisorVoice.digits(frequency[1].to_int())]
+		Hint.RADAR: return "survey station %s ." % code
 		Hint.PROCEED: return "proceed to station %s ." % code
 		Hint.ON_FOOT: return "road ends . station %s ahead . battery required ." % code
 	return ""
@@ -971,57 +1009,79 @@ func _give(path: String) -> void:
 	player.refresh_inventory()
 
 
-func _tune(width := SECTOR) -> void:
-	var record := network.station(station.id)
-	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
-	antenna.survey.frequency = record.frequency
-	antenna.survey.width = width
-	antenna.survey.azimuth = _azimuth(Vector2(antenna.global_position.x, antenna.global_position.z))
-	antenna.retune()
-	rv.get_node("DashTablet").refresh()
-
-
 ## The receiver's aim at the station, in the steps its controls use.
 func _azimuth(from: Vector2) -> float:
 	return wrapf(snappedf(rad_to_deg(Vector2.UP.angle_to(network.station(station.id).point - from)), 5.0), 0, 360)
 
 
-## The player's part of finding the station: tune and aim the receiver from the dispatch screen, then log once in the yard.
+## The player's part of finding the station: open the radar, turn it and log from the yard.
 func _take_bearing() -> void:
-	var tablet: SurveyTablet = rv.get_node("DashTablet")
 	var antenna: SurveyAntenna = rv.get_node("SurveyAntenna")
 	var survey := antenna.survey
 	await _expect(func() -> bool: return antenna.powered and not antenna.frame.is_empty(), "the receiver comes on", 30.0)
-	var fresh := SignalSurvey.new()
-	print("DISPATCH_DEMO %s: the receiver starts untuned" % ("ok" if survey._tuning() == fresh._tuning() and survey.frequency != network.station(station.id).frequency else "FAIL"))
+	var frequency: int = network.station(station.id).frequency
+	var first := _azimuth(_site($WorldGenerator.field, WITNESS).connection)
+	print("DISPATCH_DEMO %s: the preset is exact, west and unlocked" % (
+		"ok" if survey.frequency == frequency and survey.azimuth == first and not antenna.frame.locked and not antenna.frame.can_log else "FAIL"))
 	print("DISPATCH_DEMO %s: one bearing is on file and gives no position yet" % ("ok" if antenna.frame.entries.size() == 1 and antenna.frame.entries[0].count == 1 and not survey.fixes.has(station.id) else "FAIL"))
 	await _check_hint(Hint.RADAR, "01a_order_survey")
-	var radar_voice := _hint_voice(Hint.RADAR, _survey_order_row())
+	var radar_voice := _hint_voice(Hint.RADAR)
 	var before := _captured_reminders.count(radar_voice)
 	rv.linear_velocity = -rv.global_basis.z * (DRIVING_OFF + 2.0)
 	await _expect(func() -> bool: return _hint_repeated, "driving off repeats the survey order immediately", 2.0)
 	rv.linear_velocity = Vector3.ZERO
 	await _expect(func() -> bool: return _captured_reminders.count(radar_voice) == before + 1,
 		"the driving-off repeat reaches the cab speaker", 20.0)
-	print("DISPATCH_DEMO %s: the tablet opens" % ("ok" if tablet.open_panel(player) else "FAIL"))
+	var open := InputEventAction.new()
+	open.action = "use_held_item"
+	open.pressed = true
+	Input.parse_input_event(open)
+	await _expect(func() -> bool: return player.has_node("SurveyPanel"), "RMB opens the dashboard radar")
+	open.pressed = false
+	Input.parse_input_event(open)
+	var panel := player.get_node_or_null("SurveyPanel")
+	if not is_instance_valid(panel): return
 	await get_tree().create_timer(0.5).timeout
 	await _shoot("01a_first_bearing")
-	_tune(survey.width) # A player may leave the sector as it is.
-	await _expect(func() -> bool: return antenna.frame.get("can_log", false), "the second bearing can be logged from the yard (%s)" % antenna.frame.get("hint", ""), 10.0)
+	await _press_key(KEY_ENTER)
+	print("DISPATCH_DEMO %s: Enter cannot log before locking" % ("ok" if antenna.frame.log_count == 1 else "FAIL"))
+	var south := _azimuth(Vector2(antenna.global_position.x, antenna.global_position.z))
+	for turn in roundi(wrapf(first - south, 0, 360) / 5.0):
+		await _press_key(KEY_LEFT)
+	await _expect(func() -> bool: return survey.frequency == frequency and antenna.frame.locked and antenna.frame.heard == station.id and antenna.frame.can_log,
+		"turning south alone locks the preset signal", 10.0)
 	await get_tree().create_timer(0.5).timeout
 	await _shoot("01a_tuned")
-	var press := InputEventKey.new()
-	press.keycode = KEY_ENTER
-	press.pressed = true
-	Input.parse_input_event(press)
+	await _press_key(KEY_ENTER)
 	await _expect(func() -> bool: return survey.fixes.has(station.id), "Enter gives the station's position", 5.0)
 	var fix: Dictionary = survey.fixes.get(station.id, {})
 	if not fix.is_empty(): print("DISPATCH_DEMO %s: the station is inside the fix, %.0f m off, +-%.0f m" % ["ok" if fix.point.distance_to(network.station(station.id).point) <= fix.radius else "FAIL", fix.point.distance_to(network.station(station.id).point), fix.radius])
 	await get_tree().create_timer(0.5).timeout
 	await _shoot("01a_fix")
-	for child in player.get_children():
-		if child.get_script() == preload("res://props/survey_panel.gd"): child.close()
+	await _press_key(KEY_ESCAPE)
 	await _check_hint(Hint.PROCEED, "01a_order_proceed")
+
+
+func _press_key(key: Key, hold := 0.0) -> void:
+	var press := InputEventKey.new()
+	press.keycode = key
+	press.physical_keycode = key
+	press.pressed = true
+	Input.parse_input_event(press)
+	if hold > 0.0: await get_tree().create_timer(hold).timeout
+	else: await get_tree().process_frame
+	press.pressed = false
+	Input.parse_input_event(press)
+	await get_tree().process_frame
+
+
+func _aim_in_cabin(at: Vector3, from: Vector3) -> void:
+	player.global_position = rv.to_global(from)
+	player.velocity = Vector3.ZERO
+	for i in 8: await get_tree().physics_frame
+	player.look_at(Vector3(at.x, player.global_position.y, at.z))
+	player.camera.look_at(at)
+	player.reset_physics_interpolation()
 
 
 func _build_curtain() -> void:
@@ -1060,10 +1120,16 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: the player wakes empty-handed with the flashlight stowed" % ("ok" if player.held_item_node == null and player.inventory.items.any(func(item: Dictionary) -> bool: return item.scene_path == TORCH) else "FAIL"))
 		await _expect(func() -> bool: return _announced and _listed(), "the supervisor names the dead station", 5.0)
 		await _check_hint(Hint.APPROACH, "01a_order_approach")
+		var duplicate_dsp: bool = player.health_bar.feed.lines.any(func(line: Dictionary) -> bool: return line.source == "DSP")
+		print("DISPATCH_DEMO %s: the order is the only DSP line" % ("FAIL" if duplicate_dsp else "ok"))
 		await _check_order_repeats()
+		await _check_key_guide()
 		var building := await _entrance(HOME)
 		print("DISPATCH_DEMO %s: a person gets from the road's end to the first door, %.0f m" % ["ok" if _walkable(home) else "FAIL", home.walk])
 		await _face(building.global_position + Vector3.UP * 40.0, "01b_ahead", rv.global_position + rv.global_basis.x * 5.0)
+		await _press_key(KEY_W, 2.0)
+		await _expect(func() -> bool: return _walked >= MOVEMENT_LESSON_DISTANCE and not player.interaction._control_hints._bindings.has("W A S D"),
+			"moving dismisses the movement lesson", 2.0)
 		var field: WorldField = $WorldGenerator.field
 		var out := home.door_court.direction_to(home.connection)
 		var breach := home_grounds.world(home_grounds.remains.breaches[0])
@@ -1072,8 +1138,7 @@ func _walk() -> void:
 		await _face(_ground(field, stand, 1.2), "01b_grass", _ground(field, stand + out * 14.0, 0.0))
 		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", _ground($WorldGenerator.field, home_grounds.world(home_grounds.court), 0.6))
 		player.global_position = _ground($WorldGenerator.field, home_grounds.world(home_grounds.door + Vector2(0, 4)), 0.6)
-		await _check_hint(Hint.SALVAGE, "01b_order_salvage")
-		await _check_key_guide()
+		await _check_hint(Hint.DOOR, "01b_order_salvage")
 		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
 		await _expect(func() -> bool: return manager.interior != null and manager.interior == _home_visit, "the first station is cleared")
 		var bare := func() -> bool: return not manager.interior.entities.get_children().any(func(node: Node) -> bool: return node is Item and _needed(node))
@@ -1086,6 +1151,7 @@ func _walk() -> void:
 		await manager.enter_link(&"megashelter_stairwell")
 		await _expect(func() -> bool: return manager.active_id == STAIRS and manager.state == PoiInstanceManager.State.INDOOR, "the stairs open")
 		await _expect(func() -> bool: return _hint == Hint.SALVAGE, "the stairs end the order to find them", 2.0)
+		await _check_hint(Hint.SALVAGE)
 		await manager.enter_link(&"bunker")
 		await _expect(func() -> bool: return manager.active_id == BUNKER, "the stairs lead to the bunker")
 		await _expect(func() -> bool: return loot.size() == KEY_LOOT.size(), "the bunker is staged")
@@ -1094,7 +1160,9 @@ func _walk() -> void:
 		var barrels := _barrels(manager.interior)
 		var trap: BarrelMan = barrels.filter(func(actor: BarrelMan) -> bool: return manager.interior.floor_at(actor.global_position) == 0)[0]
 		await get_tree().create_timer(2.0).timeout
+		await _expect(func() -> bool: return player.interaction._control_hints._bindings.get("1") == "Take flashlight", "the dark bunker teaches the flashlight slot", 2.0)
 		player._set_active_slot(0)
+		await _expect(func() -> bool: return player.interaction._control_hints._bindings.get("RMB") == "Turn on", "equipping the flashlight teaches its switch", 2.0)
 		player._toggle_flashlight()
 		print("DISPATCH_DEMO %s: the flashlight comes out of slot 1 and lights" % ("ok" if player.held_item_node is Flashlight and player.held_item_node.switched_on else "FAIL"))
 		print("DISPATCH_DEMO %s: the Barrel Man waits in disguise" % ("ok" if trap.phase == BarrelMan.Phase.DISGUISED else "FAIL"))
@@ -1114,7 +1182,11 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: the blown Barrel Man stays gone, the other stays" % ("ok" if _barrels(manager.interior).size() == barrels.size() - 1 else "FAIL"))
 		await _face(loot[0].global_position, "03_loot")
 		for item in loot.duplicate():
-			if item.scene_file_path != SUPPLY: item.interact(player)
+			if item.scene_file_path == TELEPHONE: item.interact(player)
+		await _check_hint(Hint.FOUND_TELEPHONE)
+		for item in loot.duplicate():
+			if is_instance_valid(item) and item.scene_file_path == CAR_BATTERY: item.interact(player)
+		await _check_hint(Hint.SALVAGE_COMPLETE)
 		await manager.leave()
 		await manager.enter_link(&"bunker")
 		_still_overprint()
@@ -1132,6 +1204,7 @@ func _walk() -> void:
 		await _expect(func() -> bool: return _hunting and raker.alert_remaining > 0.0 and _shows(raker.global_position), "the Raker stands ahead of the player and stares", 2.0)
 		var chasing := _captured_reminders.size()
 		_hint_requested = true # Even the Playground button must obey the chase.
+		await _expect(func() -> bool: return player.health_bar.feed.order_hidden and not player.health_bar.feed.order.is_empty(), "the Raker chase hides the current order", 2.0)
 		await _shoot("03c_stand_off")
 		await manager.leave()
 		await _expect(func() -> bool: return _slammed, "the Raker runs into the door behind the player", 3.0)
@@ -1146,27 +1219,12 @@ func _walk() -> void:
 		await manager.leave()
 		await manager.leave()
 		await _expect(func() -> bool: return manager.active_id == HOME and manager.interior == _home_visit and bare.call(), "the first station stays bare on the way out", 10.0)
-		print("DISPATCH_DEMO %s: the chase suppresses orders" % ("ok" if not _hint_shown and not _hint_voice_pending and _captured_reminders.size() == chasing else "FAIL"))
+		print("DISPATCH_DEMO %s: the chase suppresses orders" % ("ok" if player.health_bar.feed.order_hidden and _captured_reminders.size() == chasing else "FAIL"))
 		await manager.leave()
 		await _expect(func() -> bool: return step == Step.CRAFT, "back outside")
 		if raker != null and player.is_player_dead: print("DISPATCH_DEMO note: the Raker killed the idle player")
-		var recycler: Node = rv.get_node("Scrapper")
-		print("DISPATCH_DEMO carried ", player.inventory.items.map(func(item: Dictionary) -> String: return item.item_name if item.has("item_name") else str(item)), " recycler=", recycler)
-		await _expect(func() -> bool: return _hint == Hint.RECYCLE and not _hint_shown, "salvage waits while the RV is far away", 2.0)
-		var recycle_text := _hint_text(Hint.RECYCLE, {})
-		await _expect(func() -> bool: return not _order_notice(recycle_text).is_empty(), "salvage gets text after the wait even far from the RV", ORDER_REPEAT + 5.0)
-		print("DISPATCH_DEMO %s: the recycler order has not spoken from far away" % ("ok" if _hint_voice(Hint.RECYCLE, {}) not in _captured_reminders else "FAIL"))
-		player.global_position = rv.global_position + rv.global_basis.x * 5.0
-		await _check_hint(Hint.RECYCLE, "04a_order_recycle")
-		# What the recycler yields at the least, without the wait.
-		rv.deposit_materials({ItemNames.CHEMICALS: 2, ItemNames.ELECTRONIC_SCRAP: 2})
-		var bed: CraftingStation = rv.get_node("CraftingStation")
-		await _check_hint(Hint.CRAFT, "04b_order_craft")
-		var made := [false]
-		bed.job_delivered.connect(func(_id: String, _item: Item) -> void: made[0] = true)
-		await _expect(func() -> bool: return not bed.queue_recipe("battery").is_empty(), "the battery can be ordered: " + bed.last_error, 5.0)
-		await _check_hint(Hint.RADAR, "04c_order_survey")
-		await _expect(func() -> bool: return made[0], "the battery is printed", 30.0)
+		await _check_hint(Hint.SALVAGE_COMPLETE)
+		await _capture_crafting()
 		_depart()
 		await _expect(func() -> bool: return network.strikes.stage != StrikeControl.Stage.OFF, "the strike follows the overdue quota", 40.0)
 	elif scenario == DRIVE:
@@ -1187,7 +1245,7 @@ func _walk() -> void:
 		_holding(ItemNames.BATTERY)
 		room.socket_control.interact(player)
 		await _expect(func() -> bool: return step == Step.REPAIR and network.strikes.stage == StrikeControl.Stage.OFF, "the battery lights the station and ends the strike", 20.0)
-		await _check_hint(Hint.NONE)
+		await _check_hint(Hint.TAPE)
 		await get_tree().create_timer(6.0).timeout
 		await _shoot("06_lit_room")
 		var want := network.need(station.id)
@@ -1196,16 +1254,20 @@ func _walk() -> void:
 		if "--undelivered" not in OS.get_cmdline_user_args():
 			await preload("res://tests/support/relay_port.gd").send(get_tree(), room, player)
 			await _expect(func() -> bool: return step == Step.DELIVER and network.dispatch.quota.phase == DispatchQuota.Phase.WAITING, "the delivery resets the quota", 10.0)
+			await _check_hint(Hint.RETURN)
 			await get_tree().create_timer(1.5).timeout
 			await _shoot("06b_delivery")
 		await manager.leave()
 	if scenario in [WALK, LIT]:
+		await _check_hint(Hint.RETURN)
 		var clock: WorldClock = $WorldClock
 		if scenario == LIT: clock.advance_game_seconds(6.0 * 3600.0, 0.0) # A slow player, long after sunset.
 		print("DISPATCH_DEMO %s: it is not night outside (%.2f daylight, sun %.2f)" % ["ok" if clock.sun_direction().y > 0.0 and clock.sun.light_energy > 0.0 else "FAIL", clock.daylight(), clock.sun.light_energy])
 		await _expect(func() -> bool: return is_instance_valid(giant), "the giant comes", 40.0)
 		var failed_engine := not rv.has_working_engine() and not rv.energy.engine_running and not rv.set_engine_running(true)
 		print("DISPATCH_DEMO %s: the giant arrives and the RV cannot restart" % ("ok" if failed_engine else "FAIL"))
+		await _expect(func() -> bool: return not rv.get_node("DriverSeat").driving_hints().has("B"),
+			"the driving guide omits the unavailable engine start", 2.0)
 		print("DISPATCH_DEMO %s: it starts past the fog" % ("ok" if entrance.gap() >= PressureSpawns.effective_fog_end(self) else "FAIL"))
 		# The player looks along the way back to the RV, and at the giant once it hunts them.
 		var way := rv.global_position - player.global_position
@@ -1229,6 +1291,7 @@ func _walk() -> void:
 			return entrance.stage == GiantEntrance.Stage.HUNT, "the giant notices the player", 40.0)
 		print("DISPATCH_DEMO %s: close by and in mid-stride (%.0f m, %.1f m/s)" % ["ok" if entrance.gap() < PressureSpawns.effective_fog_end(self) and pace[0] > giant.settings.patrol_speed * 0.5 else "FAIL", entrance.gap(), pace[0]])
 		await _expect(func() -> bool: return giant.phase == SlenderSpeaker.Phase.CHASE and giant.target_player == player and giant.target_vehicle == null, "it hunts the player at once, not the RV", 1.0)
+		await _expect(func() -> bool: return player.health_bar.feed.order_hidden and not player.health_bar.feed.order.is_empty(), "the giant chase hides the return order", 2.0)
 		await _shoot("07b_giant_notices")
 		await _expect(func() -> bool: return entrance.gap() < 15.0, "the giant closes in", 20.0)
 		await _shoot("07c_giant_close")
@@ -1245,6 +1308,7 @@ func _walk() -> void:
 		await get_tree().create_timer(2.0).timeout
 		await _shoot("09b_print")
 		await _expect(func() -> bool: return not player.is_player_dead and recovery.phase == recovery.Phase.IDLE, "the body wakes", 90.0)
+		await _check_hint(Hint.NONE)
 		print("DISPATCH_DEMO %s: it is the next morning, without the giant" % ("ok" if clock.day_number() == 2 and clock.daylight() >= 1.0 and not is_instance_valid(giant) else "FAIL"))
 		print("DISPATCH_DEMO %s: the sky has cleared (sees %.0f m)" % ["ok" if clock.weather.sample().x == 1.0 else "FAIL", PressureSpawns.effective_fog_end(self)])
 		print("DISPATCH_DEMO %s: nothing warns of the strike yet" % ("ok" if not network.strikes._siren.playing else "FAIL"))
@@ -1259,6 +1323,46 @@ func _walk() -> void:
 		await _expect(func() -> bool: return step == Step.OVER, "the run ends", 10.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
 	get_tree().quit()
+
+
+func _capture_crafting() -> void:
+	var recycler: Node = rv.get_node("Scrapper")
+	var recycled := [0]
+	recycler.recycle_committed.connect(func(_rv: String, _item: String, _amounts: Dictionary) -> void: recycled[0] += 1)
+	for path in [TELEPHONE, CAR_BATTERY]:
+		var slot: int = player.inventory.items.find_custom(func(item: Dictionary) -> bool: return item.scene_path == path)
+		if slot < 0:
+			push_error("FAIL: salvage missing: " + path)
+			return
+		player._set_active_slot(slot)
+		await _aim_in_cabin(recycler.to_global(Vector3(0, 0.69, 0)), Vector3(0.20, 0.57, -2.2))
+		await _check_hint(Hint.RECYCLE, "04a_order_recycle")
+		await _expect(func() -> bool: return player.interaction._control_hints._bindings.get("G") == "Drop into recycler", "aiming shows the recycler drop key", 2.0)
+		var previous: int = recycled[0]
+		await _press_key(KEY_G)
+		await _expect(func() -> bool: return recycled[0] > previous, "G drops the salvage into the powered recycler", 10.0)
+	player._set_active_slot(player.inventory.items.size()) # An empty slot keeps the aim prompts clear.
+	var radar: SurveyTablet = rv.get_node("DashTablet")
+	await _aim_in_cabin(radar.global_position, Vector3(0.25, 0.57, -3.9))
+	await _expect(func() -> bool: return player.interaction.repair_label.text == "Radar", "aiming names the radar", 2.0)
+	await _shoot("04b_aim_radar")
+	var terminal: Node3D = rv.get_node("TabletScreen")
+	await _aim_in_cabin(terminal.global_position + Vector3.UP * 0.12, Vector3(0.75, 0.57, -3.8))
+	await _check_hint(Hint.CRAFT, "04b_aim_vehicle_terminal")
+	await _expect(func() -> bool: return player.interaction.repair_label.text == "Vehicle Terminal", "aiming names the vehicle terminal", 2.0)
+	await _press_key(KEY_E, 1.2)
+	var ui: Node = terminal.ui_instance
+	await _expect(func() -> bool: return ui.visible and ui.current_page == "crafting" and ui.selected_recipe == "battery", "the terminal opens with the battery selected", 3.0)
+	var bed: CraftingStation = rv.get_node("CraftingStation")
+	var printed: Array[Item] = []
+	bed.job_delivered.connect(func(_id: String, item: Item) -> void: printed.append(item))
+	await _press_key(KEY_ENTER)
+	await _expect(func() -> bool: return not bed.jobs.is_empty() and bed.jobs[0].recipe == "battery", "Enter orders the battery", 2.0)
+	await _press_key(KEY_ESCAPE)
+	await _expect(func() -> bool: return not printed.is_empty(), "the battery is printed", 30.0)
+	await _check_hint(Hint.TAKE_BATTERY)
+	if not printed.is_empty(): printed[0].interact(player)
+	await _check_hint(Hint.RADAR, "04c_order_survey")
 
 
 ## The way from the door to the loot, on the baked navigation. Returns the rooms under water.
@@ -1339,8 +1443,8 @@ func _entrance(id: String) -> Node3D:
 
 
 func _order_notice(order: String) -> Dictionary:
-	for line: Dictionary in player.health_bar.feed.lines:
-		if line.source == "DSP" and line.text == order: return line
+	var feed: Control = player.health_bar.feed
+	if not feed.order_hidden and feed.order.get("text") == order: return feed.order
 	return {}
 
 
@@ -1348,15 +1452,14 @@ func _order_notice(order: String) -> Dictionary:
 func _check_hint(wanted: Hint, shot := "") -> void:
 	var before := _captured_reminders.size()
 	if wanted == Hint.NONE:
-		await _expect(func() -> bool: return _hint == Hint.NONE and not _hint_voice_pending, "no order remains", 2.0)
+		await _expect(func() -> bool: return _hint == Hint.NONE and player.health_bar.feed.order.is_empty(), "no order remains", 2.0)
 		return
-	var row := _survey_order_row()
-	var order := _hint_text(wanted, row)
+	var order := _hint_text(wanted)
 	await _expect(func() -> bool: return _hint == wanted and not _order_notice(order).is_empty(), "order appears: " + order, 5.0)
 	await get_tree().create_timer(2.0).timeout
 	await _shoot(shot)
-	var voice := _hint_voice(wanted, row)
-	if wanted in [Hint.SALVAGE, Hint.SALVAGE_AWAY, Hint.DESCEND, Hint.POWER]:
+	var voice := _hint_voice(wanted)
+	if voice.is_empty():
 		var silent := voice.is_empty() and _captured_reminders.size() == before and not _hint_voice_pending
 		print("DISPATCH_DEMO %s: %s is text only" % ["ok" if silent else "FAIL", Hint.keys()[wanted]])
 		return
@@ -1369,24 +1472,22 @@ func _check_hint(wanted: Hint, shot := "") -> void:
 
 
 func _check_order_repeats() -> void:
-	var order := _hint_text(Hint.APPROACH, {})
-	var voice := _hint_voice(Hint.APPROACH, {})
+	var order := _hint_text(Hint.APPROACH)
+	var voice := _hint_voice(Hint.APPROACH)
 	var before := _captured_reminders.count(voice)
 	var caption := WordBank.caption(WordBank.tokenize(voice))
-	for repeat in [1, 2]:
-		await _expect(func() -> bool: return _order_notice(order).is_empty(), "the order fades", 15.0)
-		await _expect(func() -> bool: return not _order_notice(order).is_empty(), "repeat %d appears" % repeat, ORDER_REPEAT + 5.0)
-		if repeat == 1:
-			await _expect(func() -> bool: return _captured_reminders.count(voice) == before + 1 and _captured_cab_captions.get(voice, "") == caption,
-				"repeat 1 speaks when the cab speaker is free", 20.0)
-		else:
-			await get_tree().create_timer(2.0).timeout
-			print("DISPATCH_DEMO %s: repeat 2 is text only" % ("ok" if _captured_reminders.count(voice) == before + 1 and not _hint_voice_pending else "FAIL"))
+	await get_tree().create_timer(12.0).timeout
+	await _expect(func() -> bool: return _order_notice(order).get("age", 0.0) >= 5.0, "the order dims and stays beyond the notice lifetime", 2.0)
+	await _expect(func() -> bool: return _captured_reminders.count(voice) == before + 1 and _captured_cab_captions.get(voice, "") == caption,
+		"the repeat speaks when the cab speaker is free", ORDER_REPEAT + 5.0)
+	print("DISPATCH_DEMO %s: the same order survives the repeat" % ("ok" if not _order_notice(order).is_empty() else "FAIL"))
 
 
 func _check_key_guide() -> void:
 	var guide: CanvasLayer = player.interaction._control_hints
 	await _expect(func() -> bool: return guide.visible, "the demo starts with the key guide on", 2.0)
+	await _expect(func() -> bool: return guide._bindings.get("W A S D") == "Move" and guide._primary == "W A S D",
+		"movement is the primary wake lesson", 2.0)
 	for shown in [false, true]:
 		var press := InputEventAction.new()
 		press.action = "toggle_control_hints"
@@ -1407,7 +1508,16 @@ func _drive() -> void:
 	rv.get_node("DriverSeat").interact_hold(player)
 	await _expect(func() -> bool: return is_instance_valid(player.seated_in), "the player sits down", 5.0)
 	await _take_bearing()
+	await _expect(func() -> bool: return player.interaction._control_hints._bindings == {"B": "Start engine"}, "the driving guide starts with the engine", 2.0)
+	await _shoot("01b_driver_guide")
+	await _press_key(KEY_B)
+	await _expect(func() -> bool: return player.interaction._control_hints._bindings == {"Space": "Release parking brake"}, "the guide advances to the parking brake", 2.0)
+	await _press_key(KEY_SPACE)
+	await _expect(func() -> bool: return player.interaction._control_hints._bindings == {"W": "Accelerate", "A D": "Steer"}, "the guide advances to acceleration and steering", 2.0)
 	await _shoot("01b_dashboard")
+	await _press_key(KEY_W, 1.5)
+	await _expect(func() -> bool: return -rv.linear_velocity.dot(rv.global_basis.z) > 0.5,
+		"W drives forward from the starting gear", 2.0)
 	rv.allow_test_controls = true
 	rv.handbrake = false
 	rv.set_engine_running(true)
@@ -1442,6 +1552,9 @@ func _drive() -> void:
 	print("DISPATCH_DEMO %s: the dead station is still the one on the list" % ("ok" if _listed() else "FAIL"))
 	print("DISPATCH_DEMO bed: '%s'" % (rv.get_node("CraftingStation").craft_rejection_reason("printed_player") if rv.has_node("CraftingStation") else "gone"))
 	print("DISPATCH_DEMO drive %.0f s, stopped %.0f m from the end of the road, health=%.0f, engine=%s" % [elapsed - from, Vector2(rv.global_position.x, rv.global_position.z).distance_to(station.connection), player.current_player_health, rv.energy.engine_running])
+	await _expect(func() -> bool: return player.interaction._control_hints._bindings == {"S": "Brake"}, "the road end teaches braking", 2.0)
+	await _press_key(KEY_S, 3.0)
+	await _expect(func() -> bool: return player.interaction._control_hints._bindings == {"E": "Leave seat"}, "stopping at the road end teaches leaving the seat", 3.0)
 	await _shoot("08_drive_end")
 
 

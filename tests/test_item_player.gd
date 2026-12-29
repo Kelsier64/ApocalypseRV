@@ -206,16 +206,19 @@ func check_driving_carry() -> void:
 	var toggle := InputEventAction.new()
 	toggle.action = &"toggle_control_hints"
 	toggle.pressed = true
+	var hints = ray._control_hints
+	check(not hints.visible, "The main-game driving guide starts hidden")
 	ray._input(toggle)
 	ray._update_control_hints()
-	var hints = ray._control_hints
-	check(not hints.visible, "Seated driving keeps the optional control hint overlay hidden when J is toggled on")
+	check(hints.visible and hints._bindings == {"B": "Start engine"}, "J shows the next driving key while seated")
 	var previous_size := root.size
 	root.size = Vector2i(960, 540)
 	await steps()
-	check(not hints.visible, "Seated driving keeps the optional control hint overlay hidden in a short window")
+	check(hints.visible and Rect2(Vector2.ZERO, Vector2(root.size)).encloses(hints._layout.get_global_rect()),
+		"The driving guide fits the short window")
 	root.size = previous_size
 	ray._input(toggle)
+	check(not hints.visible, "J hides the driving guide while seated")
 	var carry := actor.get_node("Visuals/Carry")
 	var wheel := seat.get_node("CockpitVisual/SteeringTilt/SteeringWheel") as Node3D
 	await steps(20)
@@ -2083,7 +2086,7 @@ func check_control_hints() -> void:
 	terminal.queue_free()
 	check(actor.add_item("Flashlight", false, "res://props/flashlight.tscn"), "Equip a flashlight for the item guide")
 	await steps()
-	check(hints.visible and hints._bindings == {"G": "Drop", "F": "Place", "RMB": "Toggle"}, "Held flashlight shows only drop, placement and toggle hints")
+	check(hints.visible and hints._bindings == {"G": "Drop", "F": "Place", "RMB": "Turn on"}, "Held flashlight shows drop, placement and its current switch action")
 	var guide: VBoxContainer = hints._layout
 	check(guide.get_child_count() == hints._bindings.size() + 1 and guide.get_child(0).get_child(1).text == "RMB"
 		and guide.get_child(-1).get_child(1).text == "J", "Compact hints lead with the tool and end with Hide without a title")
@@ -2106,7 +2109,7 @@ func check_control_hints() -> void:
 	check(not hints.visible, "Settings temporarily hide hints")
 	menu.close_menu()
 	await steps()
-	check(hints.visible and hints._bindings.get("RMB") == "Toggle", "Closing Settings restores the selected hint state")
+	check(hints.visible and hints._bindings.get("RMB") == "Turn on", "Closing Settings restores the selected hint state")
 	key.pressed = false
 	Input.parse_input_event(key)
 	await steps()

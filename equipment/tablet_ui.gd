@@ -217,7 +217,7 @@ func _split(parent: Node) -> HBoxContainer:
 func _build_tui() -> void:
 	var header := HBoxContainer.new()
 	_tui.add_child(header)
-	_label(header, "", "rvctl / VEHICLE CONTROL", RVTerminalTheme.CYAN)
+	_label(header, "", "rvctl / VEHICLE TERMINAL", RVTerminalTheme.CYAN)
 	_label(header, "telemetry", "", RVTerminalTheme.DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var navigation := HBoxContainer.new()
 	navigation.add_theme_constant_override("separation", 8)

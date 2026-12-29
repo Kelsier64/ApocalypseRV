@@ -59,9 +59,9 @@ Run `uv run scripts/agent/probe-codex-hooks.py` to create an isolated folder und
 
 ## How to play
 
-Choose `dispatch unit` in the main menu and a difficulty. The menu is a terminal: type `help` for its commands. A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the tablet’s Crafting page to make fuel and parts.
+Choose `dispatch unit` in the main menu and a difficulty. The menu is a terminal: type `help` for its commands. A new production run starts in a two-room tutorial base. Activate and take the terminal in reception, repair the disabled RV in the warehouse, and drive through the main door to start the world simulation. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the Vehicle Terminal’s Crafting page to make fuel and parts.
 
-Press B to start the engine, C to select first gear, Space to release the parking brake, and W to accelerate. Leaving the seat leaves the engine and parking brake as set.
+Press B to start the engine, Space to release the parking brake, and W to accelerate. Leaving the seat leaves the engine and parking brake as set.
 
 | Action | Controls |
 |---|---|
@@ -70,7 +70,7 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Climb ladders | Face the rungs empty-handed or holding a small item. W climbs up, S climbs down, and Space detaches. Face the rungs and press S to descend from above. Put down large items first |
 | Pick up items or refuel | Aim and tap E. Hold a gas can to refuel |
 | Enter or leave an instance | Tap E at the steel entrance door. To return, tap E at the EXIT door at B1 ENTRY |
-| Sit, open the tablet, or install/remove a tire | Hold E for about 1 second. To install a tire, hold a Wheel, aim at the wheel slot, stop the RV, and turn off the engine |
+| Sit, open the Vehicle Terminal, or install/remove a tire | Hold E for about 1 second. To install a tire, hold a Wheel, aim at the wheel slot, stop the RV, and turn off the engine |
 | Remove a fixed item | Hold F for about 2 seconds to detach and pick it up. The equipment takes one slot and uses both hands. F does not detach vehicle structure |
 | Fix an item in place | Tap F while holding it. The held model hides during preview. Left-click confirms. Right-click or Esc cancels and restores the held model. R switches between surface alignment and upright placement. Q/E rotate 15°, Shift rotates in 5° steps, and arrow keys move 5 cm |
 | Select or drop an inventory item | 1–6 or scroll wheel to select, G to drop. Large items lock selection |
@@ -79,9 +79,9 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Eat | Select food and hold right-click for 2 seconds. Walking and crouch-walking can continue. Sprinting, jumping, taking damage, or switching actions cancels |
 | Pistol | Craft the pistol and ammunition at a crafting station. Left-click fires one round, hold right-click to aim, and R reloads. A magazine holds 12 rounds. A box holds 24 rounds and occupies one slot |
 | Drive | W drives forward and S drives in reverse. Hold the opposite key to brake to a stop, then release and press it again to change direction. A/D steer, Space toggles the parking brake, and E leaves the seat. Use 1–6 or the scroll wheel to switch held small items. Keep one hand on the wheel |
-| [Survey Tablet](docs/systems/items.md#survey-tablet) in the Open playground | Right-click the held tablet while the RV is stopped. Use ↑/↓ to select a setting and ←/→ to tune it. Press Esc or right-click to close |
+| [Radar](docs/systems/items.md#radar) in the Open playground | Right-click the held tablet while the RV is stopped. Use ↑/↓ to select a setting and ←/→ to tune it. Press Esc or right-click to close |
 | Engine, headlights, gears | B starts or stops the engine and L toggles headlights. R shifts up and T shifts down to first. R also selects first from neutral or reverse. X selects neutral |
-| Interior lighting | The tablet’s Overview page controls headlights, cabin lights and the engine bay lamp. The Equipment page switches individual devices. Hold F to remove or reinstall the interior light strips |
+| Interior lighting | The Vehicle Terminal’s Overview page controls headlights, cabin lights and the engine bay lamp. The Equipment page switches individual devices. Hold F to remove or reinstall the interior light strips |
 | Bed | Stop the RV and press E beside the bed to lie down. Rest restores 10 SAN per game hour. Skip 1, 3, or 6 hours. Press E, Esc, or Get up to stand |
 | Camp chair | Put it down in the RV or on level ground and press E to sit. Rest restores stamina faster and SAN up to half. Press E to stand |
 | Battery | Hold a battery and tap E at the socket to swap it. Hold E to remove it |
@@ -89,14 +89,14 @@ Press B to start the engine, C to select first gear, Space to release the parkin
 | Repair the engine | Hold an engine repair kit, aim at the engine in the bay, and hold H for 3 seconds. Uses one kit and restores 150 durability |
 | Other repairs | Stop and turn off the engine. Aim at equipment or a wheel slot and hold H for 2 seconds to spend 2 metal and restore 60 HP |
 | Field repairs | On a stopped RV, hold Duct Tape and hold H for 3 seconds to add up to 40 HP to an intact panel. Hold a Tire Patch Kit and hold H for 4 seconds to restore a mounted or stationary loose tire, including a flat. The engine can idle |
-| Body structure | Use the tablet’s Structure page for full repairs, rebuilding destroyed panels, and swapping walls and doors |
+| Body structure | Use the Vehicle Terminal’s Structure page for full repairs, rebuilding destroyed panels, and swapping walls and doors |
 | Rear ramp | Press E at the rear control box. The RV must be stopped with its parking brake set and the ground must be suitable. The ramp surface has no collision during animation. Press E at any time to reverse it |
 | Save or load | F6/F9 in the main world. To save, be outdoors and out of the seat with interactions ended and terrain generation complete |
 | Settings | Esc opens or closes display, input, and volume settings. Preferences save separately. The HUD stays sharp |
 | Hide or show the HUD and inventory | F12 toggles the crosshair, interaction hints, body readings and day, driving instruments, and scene prompts together. Settings and interaction menus remain available |
-| Close the tablet | Press Esc in the TUI or shell. The shell also accepts `exit` |
+| Close the Vehicle Terminal | Press Esc in the TUI or shell. The shell also accepts `exit` |
 
-Type `cheat` at the title prompt to prepare the next dispatch. On the RV tablet, press Ctrl+C or Ctrl+D to reach the shell and change the live settings. Neither terminal lists `cheat` in help. The RV completes arguments with Tab once you type `cheat `.
+Type `cheat` at the title prompt to prepare the next dispatch. On the Vehicle Terminal, press Ctrl+C or Ctrl+D to reach the shell and change the live settings. Neither terminal lists `cheat` in help. The RV completes arguments with Tab once you type `cheat `.
 
 ```text
 cheat                         # List available cheats and their current state

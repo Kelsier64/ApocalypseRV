@@ -5,6 +5,7 @@ extends CanvasLayer
 var _guide: PanelContainer
 var _layout: VBoxContainer
 var _bindings: Dictionary = {}
+var _primary := ""
 
 func _ready() -> void:
 	layer = 6
@@ -19,19 +20,21 @@ func _ready() -> void:
 	_layout.add_theme_constant_override("separation", 3)
 	_guide.add_child(_layout)
 
-func present(bindings: Dictionary) -> void:
+func present(bindings: Dictionary, preferred := "") -> void:
 	if bindings.is_empty():
+		_bindings = {}
 		hide()
 		return
 	show()
-	if _bindings == bindings: return
+	if _bindings == bindings and _primary == preferred: return
 	_bindings = bindings
+	_primary = preferred
 	for row in _layout.get_children():
 		_layout.remove_child(row)
 		row.queue_free()
 	# Prefer the aimed interaction, then the active tool. Placement keeps LMB first.
 	var primary: String = bindings.keys()[0]
-	for key in ["E", "Hold E", "LMB", "RMB"]:
+	for key in [preferred, "E", "Hold E", "LMB", "RMB"]:
 		if bindings.has(key):
 			primary = key
 			break

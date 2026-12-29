@@ -81,7 +81,7 @@ func _line(slot: Control, id: String, pos: Vector2, width: float, color: Color) 
 func update_slots(inventory: Array, active_slot := 0, show_detail := true, weapon_data: Dictionary = {}, two_hands := true) -> void:
 	if not slots_container: return
 	var selected: Dictionary = inventory[active_slot] if active_slot >= 0 and active_slot < inventory.size() else {}
-	_detail = str(selected.get("name", ""))
+	_detail = Item.display_label(selected.get("scene_path", ""), selected.get("name", ""))
 	for index in slots_container.get_child_count():
 		var slot := slots_container.get_child(index) as Control
 		var item: Dictionary = inventory[index] if index < inventory.size() else {}

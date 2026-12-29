@@ -4,6 +4,7 @@ signal section_viewed(player: Node3D, section: String)
 
 var ui_instance: Node = null
 var current_user: Node3D = null
+var prepare_terminal: Callable
 @export var power_cost_per_open: float = 0.2
 
 func _ready():
@@ -39,6 +40,7 @@ func interact_hold(player: Node3D):
 	player.body_state_changed.connect(_on_body_state_changed)
 	ui_instance.visible = true
 	ui_instance.on_open()
+	if prepare_terminal.is_valid(): prepare_terminal.call(ui_instance)
 
 func is_management_active() -> bool:
 	return is_instance_valid(ui_instance) and ui_instance.is_management_active()

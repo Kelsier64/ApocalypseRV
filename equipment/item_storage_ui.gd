@@ -197,7 +197,7 @@ func _describe() -> void:
 		deposit = cell.get_parent() == inventory_grid
 		var source: Array = user.inventory.items if deposit else rv.stored_items
 		if cell.get_index() < source.size(): item = source[cell.get_index()]
-	item_name.text = item.get("name", "")
+	item_name.text = Item.display_label(item.get("scene_path", ""), item.get("name", ""))
 	var details := PackedStringArray()
 	if not item.is_empty():
 		var reading := Readout.new(item)

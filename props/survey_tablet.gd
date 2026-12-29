@@ -11,6 +11,8 @@ var receiver: SurveyAntenna
 var live := false
 var monitor: SurveyMonitor
 var operator: Node ## The open terminal, or null while the tablet is put away.
+var demo_station_id := ""
+var demo_station_code := ""
 var _poll := 0.0
 @onready var screen: Control = $Display/Screen
 

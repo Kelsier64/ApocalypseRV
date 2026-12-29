@@ -12,7 +12,6 @@
 | [頻段節目與音樂](signal-programmes.md) | 雜訊、調準聲、收聽跟著訊號、節目表與主管的提醒已實作待試玩。音樂由另一個 agent 製作 | 接上音樂、試玩調整、真人錄音、娛樂節目的內容 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
 | [物資擴充](loot-expansion.md) | 第 1、2 階段已驗收 | 第 3 階段可修復的野外設備，細節待討論 |
-| [Demo 提示改版](demo-hints.md) | 設計與劇本已定案 | 實作指令、按鍵提示、終端改名與簡化雷達 |
 | [終端風格 HUD](terminal-hud.md) | 第 1–3 階段已驗收，第 4 階段的連線狀態待試玩 | 確認第 5 階段的派遣通知，多人連線訊息留待合作模式 |
 | [疊印](overprint.md) | 已接進地堡，約三分之一的多層地堡會出現 | 試玩調整數值，再換成專屬錄音 |
 | [持物握法原型](hand-grip-archetypes.md) | 圓柱包握、能量棒與藥板捏握、軍糧托握已驗收 | 其餘形狀的捏握與托握 |
@@ -68,8 +67,8 @@
 | 油桶人的追逐與倒數 | 在室內繞櫃子、繞轉角時牠會不會還是卡住或太容易跟丟；5 公尺開始倒數加上桶身抖動，看不看得出要爆了、來不來得及跑；追到最後看到的位置再縮回油桶夠不夠可怕。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Esc → Playground 的 `Barrel Man` |
 | Demo 的起點 | RV 停在第一座中繼站的路斷掉的地方，離大門 180 公尺，霧裡只看得到樹林後面塔頂三盞紅燈：醒來後會不會馬上知道要往紅燈走；會用走的還是硬開過去；拿完物資再走回 RV 會不會太遠。距離是 [dispatch_demo_profile.gd](../../tests/playgrounds/support/dispatch_demo_profile.gd) 的 `HOME_WALK`。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
 | Demo 地堡的遭遇 | Raker 睡在淹水房西側通道後的死路，拿物資時沒有動靜，帶著物資走回淹水房時牠才從通道走出來、盯著看、再追：回程遇到牠夠不夠意外、會不會太晚或太像安排好的；進淹水房時有沒有一眼看到牠；衝刺穿過的人只瞥見牠、聽牠從後面追來，夠不夠清楚；沒拿物資就先撞見牠、把牠吵醒，會不會打亂節奏；只拿一件就逃，要再下去面對牠一次會不會太煩；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。兩隻油桶人都不在主路線上，四處搜的時候不小心撞見夠不夠意外；疊印睡在 B3 自然生成的位置（樓梯房的隔壁）：在 B2 只有在樓梯附近衝刺才可能吵醒牠，牠還有沒有存在感，偶爾和 Raker 一起追會不會太亂；一隻油桶人在 B3 最深處，走到底值不值得；B3 值不值得下去看。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
-| Demo 的主管指令 | 聽不聽得懂語音，在 RV 外夠不夠大聲？打開測繪平板時，能不能聽清方位與頻率？停在原地時，重複的指令會不會太煩？只按指令行動能不能完成 Demo？進第一站一樓後，只靠「Find the steel door」找不找得到樓梯間的門？右側按鍵提示會不會擋到畫面？用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn)，Esc → Playground 的 Hints 可以關掉指令或立即下達目前的指令 |
-| Demo 的測向定位 | 開場已記好第一筆方位，但平板的頻率與方位沒有預先調好：不看說明的人會不會在出發前照派遣螢幕調[雷達平板](../systems/items.md#survey-tablet)，並按 Enter 記下第二筆來定出位置；找不找得到第一個左轉和最後的右轉。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Battery ready, before the drive` |
+| Demo 的主管指令 | 用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 從醒來玩到交貨或直接離站：等文字變暗後還看不看得清楚，追逐結束時指令有沒有回來，只看指令能不能找到鋼門、回收材料、製作電池和交膠帶；右側提示有沒有依操作換下一步，按 J 能不能整塊隱藏；瞄準兩個終端時能不能分清 Radar 和 Vehicle Terminal |
+| Demo 的測向定位 | 用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Battery ready, before the drive`：坐上駕駛座、開啟 [Radar](../systems/items.md#radar)，只照畫面轉向南方，確認開場尚未鎖定、鎖定後按 Enter 能定位，按 Esc 關閉後能不能依指令找對路；試開車，確認提示會逐步換成發動、放手煞、油門與轉向，開動後收起，轉速高時提醒升檔，路盡頭提醒煞車與離座 |
 | 打雷 | 近雷夠不夠嚇人、會不會太亮或太吵；聲音聽不聽得出從哪一側來；一陣一陣的節奏與一兩分鐘的安靜合不合適；車內與室內聽起來夠不夠悶。用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 的 `Thunderstorm` 場景，Esc → Playground 按 `Close strike` 等按鈕 |
 | 巨人只追車才奔跑 | 徒步被追時，大步走來夠不夠有壓迫感；衝刺拉得開、體力用完又被追近的節奏好不好；密林裡撞樹減速後會不會太好逃。車子起步與停下時，跑與走的切換自不自然。速度是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `walk_chase_speed` |
 | 巨人邊走邊掃視 | 遠看認不認得出牠在左右找人；牠看另一側時，來不來得及溜過去；側面更容易被發現，會不會覺得不公平。幅度、速度與停頓是 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `scan_` 開頭各值。用 [monster_audio_playground](../../tests/playgrounds/monster_audio_playground.tscn) 的 `Slender Speaker` |

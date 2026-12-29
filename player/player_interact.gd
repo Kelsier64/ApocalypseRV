@@ -4,6 +4,8 @@ const PLACE_HINTS := {
 	"LMB": "Place", "RMB / Esc": "Cancel", "Q / E": "Rotate", "Hold Shift": "Fine rotation",
 	"Arrows": "Nudge", "R": "Switch mode",
 }
+const ACTION_PROMPT_BOTTOM := -170.0
+const TERMINAL_PROMPT_BOTTOM := -122.0
 
 @onready var player = get_parent().get_parent()
 var repair := RepairOperation.new()
@@ -13,6 +15,7 @@ var action_panel: PanelContainer
 var aim_marker: CenterContainer
 var _control_hints_enabled := false
 var _control_hints := preload("res://player/control_hints.gd").new()
+var demo_key_hints: Callable
 var _e_was_pressed := false
 var _f_was_pressed := false
 var _e_target: Node
@@ -62,7 +65,7 @@ func _ready() -> void:
 	action_panel = panel
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	panel.position = Vector2(-380, -170)
+	panel.position = Vector2(-380, ACTION_PROMPT_BOTTOM)
 	panel.size = Vector2(760, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(panel)
@@ -105,7 +108,10 @@ func _update_control_hints(obj: Node = null, blocked := false) -> void:
 		return
 	match player.get_player_mode():
 		player.PlayerMode.SEATED:
-			_control_hints.hide()
+			var bindings := demo_key_hints.call(true) as Dictionary if demo_key_hints.is_valid() else {}
+			if bindings.is_empty() and player.seated_in.has_method("driving_hints"):
+				bindings = player.seated_in.driving_hints()
+			_control_hints.present(bindings, str(bindings.keys().front()) if not bindings.is_empty() else "")
 		player.PlayerMode.PLACING:
 			_control_hints.present(PLACE_HINTS)
 		player.PlayerMode.GRABBED:
@@ -133,6 +139,12 @@ func _show_on_foot_hints(obj: Node) -> void:
 	var can_place: bool = not held.is_empty() and player.can_use_hands(2 if held.get("is_large", false) else 1)
 	if not held.is_empty(): bindings["G"] = "Drop"
 	_add_target_hints(obj, bindings, can_place)
+	var preferred := ""
+	# The intake area can occlude the recycler body along the interaction ray.
+	var recycler := obj.get_parent() if obj is Area3D and obj.name == &"HopperArea" else obj
+	if recycler is Item and recycler.scene_file_path == "res://equipment/scrapper.tscn" and recycler.is_fixed and can_place and not held.get("is_large", false):
+		bindings["G"] = "Drop into recycler"
+		preferred = "G"
 	if is_instance_valid(_winch) and _winch.carrier == player and obj != _winch and (obj is StaticBody3D or obj is RoadWreck):
 		bindings["E"] = "Attach hook"
 	var repair_hint := RepairOperation.field_hint(player, obj)
@@ -140,7 +152,9 @@ func _show_on_foot_hints(obj: Node) -> void:
 	if can_place:
 		if not held.get("is_large", false) and not bindings.has("F"): bindings["F"] = "Place"
 		if player.held_item_node is Flashlight:
-			bindings["RMB"] = "Toggle"
+			bindings["RMB"] = "Turn off" if player.held_item_node.switched_on else "Turn on"
+		elif player.held_item_node is SurveyTablet:
+			bindings["RMB"] = "Open radar"
 		elif player.held_item_node is DisposableLight:
 			var light_hint: String = player.held_item_node.activation_hint()
 			if not light_hint.is_empty(): bindings["RMB"] = light_hint
@@ -151,10 +165,12 @@ func _show_on_foot_hints(obj: Node) -> void:
 		else:
 			var use_hint: String = player.consumables.use_hint(player)
 			if not use_hint.is_empty(): bindings["RMB"] = use_hint
-	if bindings.is_empty():
-		_control_hints.hide()
-	else:
-		_control_hints.present(bindings)
+	if demo_key_hints.is_valid():
+		var lesson: Dictionary = demo_key_hints.call(false)
+		if not lesson.is_empty():
+			bindings.merge(lesson, true)
+			preferred = lesson.keys().front()
+	_control_hints.present(bindings, preferred)
 
 func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void:
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion() or not _can_interact(obj): return
@@ -168,6 +184,14 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 		bindings["E"] = "Retract / hold to reel in" if obj.linked() else ("Retract winch" if obj.busy() else "Take winch hook")
 		if obj.can_pickup(player): bindings["Hold F"] = "Detach"
 		return
+	if obj is Item and obj.is_fixed:
+		match obj.scene_file_path:
+			Item.VEHICLE_TERMINAL_SCENE:
+				bindings["Hold E"] = "Open vehicle terminal"
+				return
+			SurveyTablet.SCENE:
+				bindings["E"] = "Open radar"
+				return
 	if obj is Item and not obj.is_fixed:
 		bindings["E"] = "Pick up (burns out)" if obj.scene_file_path == DisposableLight.FLARE and obj.enabled else "Pick up"
 		return
@@ -241,6 +265,12 @@ func _physics_process(delta: float) -> void:
 		_step_buttons(obj, e_pressed, f_pressed, delta)
 		_step_reel(e_pressed)
 	if repair_label.text.is_empty(): repair_label.text = _recovery_prompt(obj)
+	var terminal_name := _aimed_terminal_name(obj)
+	if repair_label.text.is_empty(): repair_label.text = terminal_name
+	var bottom := TERMINAL_PROMPT_BOTTOM if repair_label.text == terminal_name and not terminal_name.is_empty() else ACTION_PROMPT_BOTTOM
+	if not is_equal_approx(action_panel.offset_bottom, bottom):
+		action_panel.offset_top = bottom - action_panel.size.y
+		action_panel.offset_bottom = bottom
 	repair_label.visible = not repair_label.text.is_empty()
 	action_panel.visible = player.get_player_mode() == player.PlayerMode.NORMAL and (action_progress.visible or repair_label.visible)
 	_update_control_hints(obj)
@@ -425,6 +455,11 @@ func _recovery_prompt(obj: Node) -> String:
 		if not hint.is_empty(): return hint
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion(): return ""
 	if obj is RecoveryJack and obj.is_lifting(): return obj.lift_prompt()
+	return ""
+
+func _aimed_terminal_name(obj: Node) -> String:
+	if obj is Item and obj.is_fixed and obj.scene_file_path in [Item.VEHICLE_TERMINAL_SCENE, SurveyTablet.SCENE]:
+		return Item.display_label(obj.scene_file_path, obj.item_name)
 	return ""
 
 func _show_progress(fraction: float) -> void:

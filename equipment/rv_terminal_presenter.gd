@@ -14,7 +14,7 @@ const ITEM_NAMES := {
 	"printed_player": "Player Body", "fuel_port": "Fuel inlet", "battery_socket": "Battery socket",
 	"item_box": "Item storage box", "roof_ladder": "Interior roof ladder", "side_door_ladder": "Side door ladder",
 	"dispatch_speaker": "Dispatch Speaker", "dispatch_screen": "Dispatch Screen", "cabin_light_strip": "Cabin light strip", "driver_seat": "Driver Seat",
-	"crafting_station": "Crafting Station", "scrapper": "Recycling Scrapper", "tablet_screen": "Tablet Screen",
+	"crafting_station": "Crafting Station", "scrapper": "Recycling Scrapper",
 }
 const SLOT_NAMES := {
 	"right_0": "Right front", "right_1": "Right middle", "right_2": "Right rear",
@@ -31,7 +31,7 @@ static func display_name(node: Node) -> String:
 	if ITEM_NAMES.has(scene_id): return ITEM_NAMES[scene_id]
 	if TYPE_NAMES.has(scene_id): return TYPE_NAMES[scene_id]
 	if node is Item:
-		var display: String = node.item_name
+		var display := Item.display_label(node.scene_file_path, node.item_name)
 		if not display.is_empty(): return display
 	if "equipment_name" in node:
 		var display := str(node.get("equipment_name"))
@@ -43,7 +43,8 @@ static func recipe_name(recipe: RecipeDefinition) -> String:
 	if recipe.scene_path == "res://props/pistol_ammo.tscn":
 		return "%s (%d rounds)" % [recipe.display_name, PistolRules.BOX_CAPACITY]
 	if ITEM_NAMES.has(recipe.recipe_id): return ITEM_NAMES[recipe.recipe_id]
-	return recipe.display_name if not recipe.display_name.is_empty() else _identifier_name(recipe.recipe_id, "Recipe")
+	var display := Item.display_label(recipe.scene_path, recipe.display_name)
+	return display if not display.is_empty() else _identifier_name(recipe.recipe_id, "Recipe")
 
 static func slot_name(id: String) -> String:
 	return SLOT_NAMES.get(id, _identifier_name(id, "Structure slot"))

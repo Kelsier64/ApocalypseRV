@@ -158,7 +158,7 @@ The opening shelter's stock does not change, nor do barrels inside bunkers. The 
 
 ### Terminal UI
 
-The RV tablet, training terminal and [Survey Tablet](items.md#survey-tablet) share a theme and a component factory for labels, buttons, panels and scrolling pages. Each UI owns its state and actions. The tablet turns off `follow_focus` on its scroll containers and scrolls to the focused control one frame later, because a page shown for the first time has no layout yet. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
+The RV tablet, training terminal and [Radar](items.md#radar) share a theme and a component factory for labels, buttons, panels and scrolling pages. Each UI owns its state and actions. The tablet turns off `follow_focus` on its scroll containers and scrolls to the focused control one frame later, because a page shown for the first time has no layout yet. [Component factory](../../equipment/terminal_components.gd) · [Terminal theme](../../equipment/terminal_theme.gd)
 
 ### Energy settlement
 

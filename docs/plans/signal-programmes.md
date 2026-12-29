@@ -1,6 +1,6 @@
 # 頻段節目與音樂
 
-[計畫總覽](README.md) · [GDD 世界觀](../../GDD.md#世界觀) · [派遣系統](../systems/dispatch.md#supervisor-line-and-station-radio) · [平板](../systems/items.md#survey-tablet)
+[計畫總覽](README.md) · [GDD 世界觀](../../GDD.md#世界觀) · [派遣系統](../systems/dispatch.md#supervisor-line-and-station-radio) · [平板](../systems/items.md#radar)
 
 設計意圖在 GDD「每個頻段自己在播東西」。這裡只寫怎麼做、順序與驗收。音樂由另一個 agent 一首一首製作，每首各有一份 prompt，程式不必等它。先做 `empty_ballroom`、`closed_mall`、`training_tape`、`still_rooms` 四首，使用者聽過再決定留哪些、補哪些。娛樂節目（目前選定猜謎節目與晨間體操）的題目、聲音、曲子與長度也跟音樂一樣另外逐一討論，節目表已經留好位置，沒有內容時抽到的訊號只有載波。
 
@@ -46,7 +46,7 @@
 
 - 節目表的規則由 [signal_programme_contracts](../../tests/support/signal_programme_contracts.gd) 檢查，平板的播放由 [test_open_world](../../tests/test_open_world.gd) 的收音段落檢查。加入歌曲時，移除「歌單是空的」那條斷言。
 - 改到平板聲音時，另跑 `test_item_player` 與 `test_player_ui_physics`；中繼站報告有動到時再跑 `test_poi_transition_persistence`。
-- 每階段同步更新[派遣系統](../systems/dispatch.md)、[平板](../systems/items.md#survey-tablet)與[聲音說明](../../assets/audio/README.md)。
+- 每階段同步更新[派遣系統](../systems/dispatch.md)、[平板](../systems/items.md#radar)與[聲音說明](../../assets/audio/README.md)。
 
 ## 不做
 

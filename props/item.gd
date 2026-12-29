@@ -1,6 +1,8 @@
 extends RigidBody3D
 class_name Item
 ## Unified world actor; inventory previews never own world services.
+const VEHICLE_TERMINAL_SCENE := "res://equipment/tablet_screen.tscn"
+const DISPLAY_LABELS := {VEHICLE_TERMINAL_SCENE: "Vehicle Terminal", "res://props/survey_tablet.tscn": "Radar"}
 enum BottomFace { DOWN, UP, FRONT, BACK, LEFT, RIGHT }
 enum GripStyle { AUTO, WRAP, PINCH, PALM }
 @export var item_name: String = "Unknown Item"
@@ -145,7 +147,10 @@ func pickup(player: Node3D) -> String:
 	if scene_file_path.is_empty(): return "Cannot pick up. This item cannot be saved."
 	if not player.add_prop_item(self, scene_file_path): return "Cannot pick up. Free an inventory slot or put down your large item."
 	queue_free()
-	return "Picked up " + item_name
+	return "Picked up " + display_label(scene_file_path, item_name)
+
+static func display_label(path: String, fallback: String) -> String:
+	return DISPLAY_LABELS.get(path, fallback)
 
 func prepare_pickup() -> void:
 	support_lost = true
