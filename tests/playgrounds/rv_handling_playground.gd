@@ -9,7 +9,7 @@ const BLOWOUT_ROAD := 4000.0
 const RANDOM_TIRE := 4
 const BURST_DELAY := 1.5
 const TIPS := [
-	"WASD drive, R/T shift, Space handbrake. Follow the cones or turn right into the circle.",
+	"W forward, S reverse. Hold the other pedal to brake, then press again to turn around. A/D steer, R/T shift, Space handbrake.",
 	"Start from the slope. Switch to chase view to watch the wheels lift.",
 	"Start a sideways slide into the curb. Check the tilt and tire damage afterward.",
 	"Choose a seated or standing occupant, then start the 12 m/s approach.",
@@ -259,6 +259,8 @@ func _setup(mode: int) -> void:
 	station.process_mode = Node.PROCESS_MODE_PAUSABLE
 	station.set_meta("entity_domain", true)
 	add_child(station)
+	var direction_slope := mode == 2 and "--direction-slope" in OS.get_cmdline_user_args()
+	if direction_slope: station.rotation_degrees.x = -10.0
 	var tilt := 1.08 if mode == 3 else 0.0
 	var surface := Fixture.ground(station, tilt)
 	var lot := ((surface.get_child(0) as CollisionShape3D).shape as BoxShape3D)
@@ -300,6 +302,7 @@ func _setup(mode: int) -> void:
 	var walk_spawn := Vector3(4.0, 0.1, 0.0) if mode == 6 else spawn + Vector3(4.0, 0, 0)
 	if mode == 3: walk_spawn = Vector3(0.0, 3.5, spawn.z + 9.0)
 	player = Fixture.player(station, walk_spawn)
+	if direction_slope: player.global_rotation.x = 0.0
 	chase_camera = Camera3D.new()
 	station.add_child(chase_camera)
 	chase_camera.fov = 65.0

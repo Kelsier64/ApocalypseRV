@@ -329,14 +329,23 @@ func _faulty_input(applied: Vector2, throttle: float, braking: bool) -> Vector2:
 			applied.x = clampf(applied.x + _fault_side * _fault_strength * hold, -1.0, 1.0)
 	return applied
 
+## The throttle from the previous direction must not carry into the new gear.
+func clear_driving_throttle() -> void:
+	_limit_delayed_throttle(0.0)
+	_last_input.y = 0.0
+	if _fault == Fault.THROTTLE: _clear_fault()
+
+func _limit_delayed_throttle(throttle: float) -> void:
+	_delayed_input.y = minf(_delayed_input.y, throttle)
+	for index in _pending_input.size():
+		var sample := _pending_input[index]
+		sample.y = minf(sample.y, throttle)
+		_pending_input[index] = sample
+
 func _drifting_input(input: Vector2) -> Vector2:
 	if _delay_remaining > 0.0 and input.y < _last_input.y:
 		# Easing off the pedal or braking cancels buffered acceleration.
-		_delayed_input.y = minf(_delayed_input.y, input.y)
-		for index in _pending_input.size():
-			var sample := _pending_input[index]
-			sample.y = minf(sample.y, input.y)
-			_pending_input[index] = sample
+		_limit_delayed_throttle(input.y)
 	var applied := _delay_input(input)
 	if _misdirection_remaining <= 0.0: return applied
 	var weight := _misdirection_weight()

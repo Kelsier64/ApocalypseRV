@@ -98,7 +98,7 @@ When SAN is below 20, after normal blink or long eye closure, there is a chance 
 
 When SAN is 0 or negative, another random long eye closure occurs about 1.5–16 seconds. Long eye closure follows a truncated normal distribution, the lower the SAN, the more the distribution leans towards longer duration, approaching 16 seconds is still very rare. Long eye closure is removed when SAN rises to positive.
 
-At zero and below, a driver also loses control of the RV at times. Input delay and drift start more often, the throttle can stay down for a moment after the foot lifts, the wheel can pull to one side, and a gear change can grind and not take. These get more frequent with debt. The brake and handbrake always work, and braking frees a stuck throttle at once. Random scares also come up faster: `PlayerSanity.strange_event_rate(player)` is the factor. The Black apparition's appearance timer uses it, and new random scares should too. SAN never kills by itself.
+At zero and below, a driver also loses control of the RV at times. Input delay and drift start more often, the throttle can stay down for a moment after the foot lifts, the wheel can pull to one side, and a single shift attempt can grind and leave the gear unchanged. This also applies to direction changes with S or W. After a miss, the key keeps braking until the driver presses it again. These faults get more frequent with debt. The brake and handbrake always work, and braking frees a stuck throttle at once. Changing the pedal mapping clears buffered throttle from the previous gear. Random scares also come up faster: `PlayerSanity.strange_event_rate(player)` is the factor. The Black apparition's appearance timer uses it, and new random scares should too. SAN never kills by itself.
 
 ### Camp chair
 

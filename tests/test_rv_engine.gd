@@ -166,32 +166,66 @@ func check_direction_shifts(rv: Chassis) -> void:
 		check(not rv.set_gear(-direction) and rv.gear == direction, "Direct shift against motion is rejected")
 		check(rv.set_gear(0) and not rv.set_gear(-direction) and rv.gear == 0, "Neutral is available but cannot bypass the direction interlock")
 		check(rv.set_gear(direction), "RV can reselect a gear that matches its travel direction")
-		check(not rv.shift_gear(-direction) and rv.gear == direction, "Stepping against motion keeps the current gear")
 	rv.linear_velocity = Vector3.ZERO
 	rv.set_gear(previous_gear)
 
-## The seated driver's shift keys walk R-1-2-3-4 and skip neutral.
-func check_shift_keys(rv: Chassis, seat: Item) -> void:
+func check_shift_keys(rv: Chassis) -> void:
 	var previous_gear := rv.gear
+	var sfx := root.get_node("Sfx")
+	# Isolate key feedback from the direct interlock and assembly checks above.
+	for cue in sfx.get_node("SpatialOneShots").get_children(): cue.stop()
+	sfx._last_played.erase(Chassis.GEAR_GRIND_SOUND.get_instance_id())
 	rv.linear_velocity = Vector3.ZERO
 	rv.set_gear(4)
-	for expected in [3, 2, 1, -1, -1]:
-		press_drive_key(seat, &"drive_gear_down")
+	for expected in [3, 2, 1]:
+		tap_drive_key(KEY_T)
 		check(rv.gear == expected, "Shifting down while stopped reaches gear %d" % expected)
-	for expected in [1, 2, 3, 4, 4]:
-		press_drive_key(seat, &"drive_gear_up")
+	rv.linear_velocity = -rv.global_basis.z * 2.0
+	tap_drive_key(KEY_T)
+	check(rv.gear == 1 and not gear_grinding(), "T stops at first, without grinding while moving")
+	rv.linear_velocity = Vector3.ZERO
+	for expected in [2, 3, 4, 4]:
+		tap_drive_key(KEY_R)
 		check(rv.gear == expected, "Shifting up while stopped reaches gear %d" % expected)
-	for action: StringName in [&"drive_gear_down", &"drive_gear_up"]:
-		rv.set_gear(0)
-		press_drive_key(seat, action)
-		check(rv.gear == (1 if action == &"drive_gear_up" else -1), "Neutral shifts straight into a drive gear")
+	tap_drive_key(KEY_X)
+	check(rv.gear == 0, "X directly selects neutral")
+	tap_drive_key(KEY_T)
+	check(rv.gear == 0, "T leaves neutral selected")
+	tap_drive_key(KEY_R)
+	check(rv.gear == 1, "R selects first from neutral")
+	rv.set_gear(-1)
+	tap_drive_key(KEY_T)
+	check(rv.gear == -1 and not gear_grinding(), "T leaves reverse selected without a grind")
+	for cue in sfx.get_node("SpatialOneShots").get_children(): cue.stop()
+	rv.linear_velocity = rv.global_basis.z * 2.0
+	tap_drive_key(KEY_R)
+	check(rv.gear == -1 and gear_grinding(), "R grinds and stays in reverse while rolling backwards")
+	rv.linear_velocity = Vector3.ZERO
+	tap_drive_key(KEY_R)
+	check(rv.gear == 1, "R selects first from reverse at rest")
+	tap_drive_key(KEY_X)
+	drive_key(KEY_S, true)
+	rv._physics_process(1.0 / Engine.physics_ticks_per_second)
+	check(rv.gear == -1 and rv.handbrake and not rv.energy.engine_running and rv.engine_force == 0.0,
+		"S selects reverse from neutral with the engine off and the handbrake set")
+	drive_key(KEY_S, false)
 	rv.set_gear(previous_gear)
 
-func press_drive_key(seat: Item, action: StringName) -> void:
-	var event := InputEventAction.new()
-	event.action = action
-	event.pressed = true
-	seat._unhandled_input(event)
+func gear_grinding() -> bool:
+	for cue in root.get_node("Sfx/SpatialOneShots").get_children():
+		if cue.playing and cue.stream in Chassis.GEAR_GRIND_SOUND.samples: return true
+	return false
+
+func tap_drive_key(key: Key) -> void:
+	drive_key(key, true)
+	drive_key(key, false)
+
+func drive_key(key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 func check_fuel_exhaustion(rv: Chassis) -> void:
 	var fuel_before := rv.current_fuel
@@ -412,7 +446,7 @@ func _run() -> void:
 	var seat: Item = rv.get_node("DriverSeat")
 	seat.interact_hold(player)
 	check(seat.current_driver == player, "Broken engine still permits driving controls and seat access")
-	check_shift_keys(rv, seat)
+	check_shift_keys(rv)
 	var inertia: Array[Vector3] = []
 	var acceleration := Vector3.BACK * 2.0
 	for rate in [60, 120]:

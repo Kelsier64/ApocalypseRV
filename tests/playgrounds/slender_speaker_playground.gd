@@ -620,7 +620,7 @@ func _update_free_play() -> void:
 		observer.global_position = center + Vector3(22, 15, 22)
 		observer.look_at(center)
 	var state: String = SlenderSpeaker.Phase.keys()[int(giant.phase)] if giant_enabled else "Paused"
-	hud.text = "Free Test · Giant %s · Vehicle %.1f km/h\nWASD Move/Drive · Mouse Look · E Exit Seat/Interact · Hold E to Enter Seat\nSpace Handbrake · B Engine · C First Gear · R/T Shift Gears\nF2 Toggle Giant · F6 Observer Camera · F7 Pause · F11 Reset All\nEsc Settings · Ctrl+F12 End Test" % [state, rv.road_speed() * 3.6 if is_instance_valid(rv) else 0.0]
+	hud.text = "Free Test · Giant %s · Vehicle %.1f km/h\nW Forward / S Reverse · Hold to Brake, Press Again to Change Direction · A/D Steer\nE Exit Seat/Interact · Hold E to Enter Seat · Space Handbrake · B Engine · R/T Shift · X Neutral\nF2 Toggle Giant · F6 Observer Camera · F7 Pause · F11 Reset All\nEsc Settings · Ctrl+F12 End Test" % [state, rv.road_speed() * 3.6 if is_instance_valid(rv) else 0.0]
 	hud.text += "\n" + giant.encounter_debug_text()
 	if liveness_review: hud.text += "\nLiveness review: the ledge is visible to the giant but outside its navigation."
 	if player.is_player_dead: hud.text += "\nPlayer is dead: use the usual respawn button or F11 to reset the scene."

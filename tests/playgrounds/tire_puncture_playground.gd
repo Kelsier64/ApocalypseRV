@@ -74,7 +74,9 @@ func _physics_process(delta: float) -> void:
 			rv.handbrake = true
 			print("TIRE_REPLAY hp=%s position=%s" % [rv.wheel_health, rv.global_position])
 	else:
-		rv.control_override = {"throttle": Input.get_action_strength("move_forward"), "brake": Input.get_action_strength("move_back"), "steering": Input.get_action_strength("move_left") - Input.get_action_strength("move_right")}
+		var forward := Input.get_action_strength("move_forward")
+		var backward := Input.get_action_strength("move_back")
+		rv.control_override = {"throttle": backward if rv.gear < 0 else forward, "brake": forward if rv.gear < 0 else backward, "steering": Input.get_action_strength("move_left") - Input.get_action_strength("move_right")}
 
 func _process(_delta: float) -> void:
 	if not is_instance_valid(rv): return
@@ -83,7 +85,7 @@ func _process(_delta: float) -> void:
 	var wheel_readout := PackedStringArray()
 	for slot in TireDynamics.NAMES.size():
 		wheel_readout.append("%s %.0f" % [TireDynamics.NAMES[slot], rv.wheel_health[slot]])
-	label.text = "Tire Puncture Test | F6 Auto-Drive Over Spike Strip | 1–4 Puncture Individual Tires | R Reset\nW/S Throttle/Brake · A/D Steer · Space Handbrake · Z Reverse · X Forward\n%.0f km/h | %s\n%s" % [rv.road_speed() * 3.6, rv.tire_warning(), "  ".join(wheel_readout)]
+	label.text = "Tire Puncture Test | F6 Auto-Drive Over Spike Strip | 1–4 Puncture Individual Tires | R Reset\nW Forward / S Reverse · A/D Steer · Space Handbrake · F7 Reverse Gear · F8 Forward Gear\n%.0f km/h | %s\n%s" % [rv.road_speed() * 3.6, rv.tire_warning(), "  ".join(wheel_readout)]
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo: return
@@ -94,5 +96,5 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			rv.set_engine_running(true)
 			rv.handbrake = not rv.handbrake
-		KEY_Z: rv.gear = -1
-		KEY_X: rv.gear = 2
+		KEY_F7: rv.gear = -1
+		KEY_F8: rv.gear = 2

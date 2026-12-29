@@ -5,6 +5,8 @@ enum Rollover { UPRIGHT, SIDE, INVERTED }
 
 const PARKING_HOLD_MAX_SPEED := 0.5
 const PARKING_HOLD_RESPONSE := 40.0
+const DIRECTION_SHIFT_MAX_SPEED := 0.5
+const DIRECTION_SHIFT_GRACE_SECONDS := 1.0
 const ENGINE_SPEED_WEAR_THRESHOLD := 0.6
 const MIN_ENGINE_SPEED_SCALE := 0.4
 const ENGINE_IDLE_RPM := 750.0
@@ -117,6 +119,8 @@ var max_power: float:
 		if energy.battery: energy.battery.capacity = maxf(value, 0.0)
 var handbrake: bool = true
 var gear: int = 1
+var _pending_direction_gear := 0
+var _direction_shift_grace := 0.0
 var base_mass: float = 3000.0
 var control_override: Dictionary = {}
 @export var allow_test_controls: bool = false
@@ -495,6 +499,7 @@ func _clear_cabin_mask() -> void:
 func set_driving_state(state: bool, driver: Node3D = null) -> void:
 	is_player_driving = state
 	_player_driver = driver if state else null
+	cancel_drive_direction()
 
 func consume_fuel(amount: float) -> bool:
 	if amount < 0.0 or not is_finite(amount):
@@ -607,23 +612,25 @@ func _physics_process(delta: float) -> void:
 	var throttle := 0.0
 	var braking_input := 0.0
 	var turn := 0.0
-	if is_player_driving:
-		throttle = Input.get_action_strength("move_forward")
-		braking_input = Input.get_action_strength("move_back")
-		turn = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
 	var scripted_controls := allow_test_controls and not control_override.is_empty()
-	if scripted_controls:
+	if driver_controls_locked():
+		cancel_drive_direction()
+	elif scripted_controls:
+		cancel_drive_direction()
 		throttle = control_override.get("throttle", 0.0)
 		braking_input = control_override.get("brake", 0.0)
 		turn = control_override.get("steering", 0.0)
-	if driver_controls_locked():
-		throttle = 0.0
-		braking_input = 0.0
-		turn = 0.0
-	elif is_player_driving and not scripted_controls and is_instance_valid(_player_driver) and _player_driver.has_method("hallucinated_driving_input"):
-		var applied: Vector2 = _player_driver.hallucinated_driving_input(turn, throttle if braking_input == 0.0 else 0.0, braking_input > 0.0)
-		turn = applied.x
-		throttle = applied.y
+	elif is_player_driving:
+		var forward := Input.get_action_strength("move_forward")
+		var backward := Input.get_action_strength("move_back")
+		_step_direction_press(delta, forward, backward)
+		throttle = backward if gear < 0 else forward
+		braking_input = forward if gear < 0 else backward
+		turn = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
+		if is_instance_valid(_player_driver) and _player_driver.has_method("hallucinated_driving_input"):
+			var applied: Vector2 = _player_driver.hallucinated_driving_input(turn, throttle if braking_input == 0.0 else 0.0, braking_input > 0.0)
+			turn = applied.x
+			throttle = applied.y
 	# A running winch opens the driveline so a gear left in does not brake the pull.
 	var hauling := winch != null and winch.reeling()
 	var drive_engaged := gear != 0 and not hauling and not handbrake and not drive_blocked() and rollover_state() == Rollover.UPRIGHT
@@ -861,19 +868,59 @@ func _installed_position(device: Node3D) -> Vector3:
 		parent = parent.get_parent() as Node3D
 	return point
 
+func _forward_speed() -> float:
+	return -linear_velocity.dot(global_basis.z.normalized())
+
+## A press while rolling can queue a shift only after this pedal recently held the RV still.
+func request_drive_direction(next: int) -> void:
+	if next != (-1 if gear >= 0 else 1): return
+	_pending_direction_gear = next if absf(_forward_speed()) <= DIRECTION_SHIFT_MAX_SPEED or _direction_shift_grace > 0.0 else 0
+
+func _step_direction_press(delta: float, forward: float, backward: float) -> void:
+	var brake_held := (forward if gear < 0 else backward) > 0.0
+	var stopped := absf(_forward_speed()) <= DIRECTION_SHIFT_MAX_SPEED
+	_direction_shift_grace = DIRECTION_SHIFT_GRACE_SECONDS if stopped and brake_held else maxf(0.0, _direction_shift_grace - delta)
+	if not brake_held or (forward > 0.0 and backward > 0.0):
+		_pending_direction_gear = 0
+	elif _pending_direction_gear != 0 and stopped:
+		var next := _pending_direction_gear
+		_pending_direction_gear = 0
+		shift_driver_gear(next)
+
+func cancel_drive_direction() -> void:
+	_pending_direction_gear = 0
+	_direction_shift_grace = 0.0
+
+func shift_driver_gear(next: int) -> void:
+	if next == gear: return
+	if is_instance_valid(_player_driver) and _player_driver.has_method("gear_change_misses") and _player_driver.gear_change_misses():
+		miss_gear()
+	else:
+		set_gear(next)
+
 func set_gear(next: int) -> bool:
 	next = clampi(next, -1, 4)
-	var forward_speed := -linear_velocity.dot(global_basis.z.normalized())
-	if (next < 0 and forward_speed > 0.5) or (next > 0 and forward_speed < -0.5):
+	var forward_speed := _forward_speed()
+	if (next < 0 and forward_speed > DIRECTION_SHIFT_MAX_SPEED) or (next > 0 and forward_speed < -DIRECTION_SHIFT_MAX_SPEED):
 		if gear != next: feedback(GEAR_GRIND_SOUND, LEVER_POSITION)
 		return false
-	if gear != next: _cue("gear", LEVER_POSITION)
+	if gear != next:
+		_pending_direction_gear = 0
+		if (gear < 0) != (next < 0):
+			_direction_shift_grace = 0.0
+			if is_instance_valid(_player_driver) and _player_driver.has_method("clear_driving_throttle"):
+				_player_driver.clear_driving_throttle()
+				if not allow_test_controls or control_override.is_empty():
+					throttle_input = 0.0
+					_free_rev_pedal = 0.0
+		_cue("gear", LEVER_POSITION)
 	gear = next
 	return true
 
-## The gear one step up (1) or down (-1) through R-1-2-3-4. Neutral is only selected directly.
+## Up enters first from reverse or neutral. Down only steps through the forward gears.
 func next_gear(step: int) -> int:
-	return clampi(gear + step if gear + step != 0 else step, -1, 4)
+	if gear <= 0: return 1 if step > 0 else gear
+	return clampi(gear + step, 1, 4)
 
 func shift_gear(step: int) -> bool:
 	return set_gear(next_gear(step))

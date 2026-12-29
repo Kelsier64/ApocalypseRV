@@ -77,7 +77,7 @@ var in_ui_mode: bool = false
 var _ui_freezes_movement := false
 var settings_open: bool = false
 # Closing settings waits for held controls to be released before gameplay resumes.
-const SETTINGS_GAMEPLAY_KEYS = [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SHIFT, KEY_CTRL, KEY_SPACE, KEY_E, KEY_F, KEY_H, KEY_B, KEY_L, KEY_Z, KEY_X, KEY_C, KEY_R, KEY_T, KEY_Q, KEY_V, KEY_G, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
+const SETTINGS_GAMEPLAY_KEYS = [KEY_W, KEY_A, KEY_S, KEY_D, KEY_SHIFT, KEY_CTRL, KEY_SPACE, KEY_E, KEY_F, KEY_H, KEY_B, KEY_L, KEY_X, KEY_R, KEY_T, KEY_Q, KEY_V, KEY_G, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]
 const SETTINGS_GAMEPLAY_ACTIONS = [&"move_forward", &"move_back", &"move_left", &"move_right", &"sprint", &"crouch", &"jump", &"interact", &"place_equipment", &"use_held_item", &"drop_item", &"repair", &"toggle_placement_mode", &"weapon_fire", &"weapon_reload", &"hotbar_1", &"hotbar_2", &"hotbar_3", &"hotbar_4", &"hotbar_5", &"hotbar_6"]
 var _settings_release_keys: Array[int] = []
 var _settings_release_buttons: Array[int] = []
@@ -429,6 +429,7 @@ func can_open_settings() -> bool:
 func set_settings_open(value: bool) -> void:
 	if settings_open == value: return
 	if value:
+		_cancel_drive_direction()
 		san_effects.suspend()
 		consumables.cancel()
 		weapon.cancel_actions()
@@ -1428,8 +1429,16 @@ func recover_san(amount: float) -> void:
 func hallucinated_driving_input(turn: float, throttle: float, braking := false) -> Vector2:
 	return san_effects.driving_input(turn, throttle, braking)
 
+func clear_driving_throttle() -> void:
+	san_effects.clear_driving_throttle()
+
 func gear_change_misses() -> bool:
 	return san_effects.gear_misses(survival.san)
+
+func _cancel_drive_direction() -> void:
+	if not is_instance_valid(seated_in): return
+	var rv := ClimbMath.find_rv_ancestor(seated_in) as Chassis
+	if rv: rv.cancel_drive_direction()
 
 func _advance_san_effects(delta: float) -> void:
 	var control := PlayerSanEffects.InputMode.NONE
@@ -1804,8 +1813,9 @@ func can_be_grabbed() -> bool:
 	return not is_crawling() and not drowning.active and is_instance_valid(grab_control) and grab_control.can_begin()
 
 func begin_grab(captor: Node3D, required: int) -> bool:
-	if not can_be_grabbed(): return false
-	return grab_control.begin(captor, required)
+	if not can_be_grabbed() or not grab_control.begin(captor, required): return false
+	_cancel_drive_direction()
+	return true
 
 func can_be_executed() -> bool:
 	return is_instance_valid(grab_control) and grab_control.can_begin_execution()

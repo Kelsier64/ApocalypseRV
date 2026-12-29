@@ -405,8 +405,9 @@ func _physics_process(delta: float) -> void:
 	Input.action_press("move_left", maxf(steering, 0.0))
 	Input.action_press("move_right", maxf(-steering, 0.0))
 	var braking := 1.0 if stopping else clampf((speed - desired_speed - 0.1) * 0.8, 0.0, 1.0)
-	Input.action_press("move_forward", 0.0 if braking > 0.0 else clampf(0.2 + (desired_speed - speed) * 0.7, 0.0, 1.0))
-	Input.action_press("move_back", braking)
+	var throttle := 0.0 if braking > 0.0 else clampf(0.2 + (desired_speed - speed) * 0.7, 0.0, 1.0)
+	Input.action_press("move_forward", braking if parking_reverse else throttle)
+	Input.action_press("move_back", throttle if parking_reverse else braking)
 	if parking_reverse:
 		vehicle.gear = -1
 	elif vehicle.gear < 0:

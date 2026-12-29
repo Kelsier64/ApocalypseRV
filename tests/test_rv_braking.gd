@@ -70,9 +70,108 @@ func run() -> void:
 	await check_parking_hold(0.0, 0.0)
 	await check_parking_hold(8.0, 0.0)
 	await check_parking_hold(18.0, 90.0)
+	await check_direction_pedals()
+	await check_direction_on_slope()
 	for failure in failures: push_error("FAIL: " + failure)
 	if failures.is_empty(): print("PASS: progressive wheel braking and parking hold on level ground and slopes")
 	quit(0 if failures.is_empty() else 1)
+
+func pedal_key(key: Key, pressed: bool, echo := false) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = pressed
+	event.echo = echo
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func forward_speed(rv: Chassis) -> float:
+	return -rv.linear_velocity.dot(rv.global_basis.z.normalized())
+
+func drive_until(seconds: float, predicate := Callable()) -> bool:
+	for i in ceili(seconds * Engine.physics_ticks_per_second):
+		if predicate.is_valid() and predicate.call(): return true
+		await physics_frame
+	return predicate.is_valid() and predicate.call()
+
+func seat_driver(rv: Chassis) -> CharacterBody3D:
+	var player := PlaygroundStage.player(current_scene, Vector3(20, 2, 0))
+	await drive_until(2.0)
+	rv.get_node("DriverSeat").interact_hold(player)
+	check(player.seated_in != null, "Direction tests use the production driver seat")
+	return player
+
+func check_direction_pedals() -> void:
+	var rv := spawn_rv(SERVICE_RV, 1.8)
+	await seat_driver(rv)
+	rv.set_gear(1)
+	rv.set_engine_running(true)
+	rv.set_handbrake(false)
+	for direction in [1, -1]:
+		var brake_key := KEY_S if direction > 0 else KEY_W
+		rv.linear_velocity = -rv.global_basis.z * (3.0 * direction)
+		pedal_key(brake_key, true)
+		check(await drive_until(4.0, func() -> bool: return absf(forward_speed(rv)) < 0.15),
+			"The opposite key brakes the RV to a stop in gear %d" % direction)
+		pedal_key(brake_key, true, true)
+		await drive_until(1.2)
+		check(rv.gear == direction and rv.brake_input > 0.0 and rv.engine_force == 0.0,
+			"Holding the brake and key repeat leave gear %d selected" % direction)
+		pedal_key(brake_key, false)
+		await physics_frame
+		var start := rv.global_position
+		var travel: Vector3 = rv.global_basis.z * direction
+		pedal_key(brake_key, true)
+		check(await drive_until(4.0, func() -> bool: return (rv.global_position - start).dot(travel) > 0.5) and rv.gear == -direction,
+			"A second press selects gear %d and drives the RV that way" % -direction)
+		pedal_key(brake_key, false)
+		await physics_frame
+	# The RV can roll backwards in first on a slope. S must still be its brake.
+	rv.linear_velocity = rv.global_basis.z * 2.0
+	pedal_key(KEY_S, true)
+	check(await drive_until(4.0, func() -> bool: return absf(forward_speed(rv)) < 0.15)
+		and rv.gear == 1 and rv.brake_input > 0.0, "S brakes backward travel in first without shifting")
+	pedal_key(KEY_W, true)
+	await drive_until(0.25)
+	check(rv.gear == 1 and rv.brake_input > 0.0 and rv.engine_force == 0.0, "Brake wins with both keys held")
+	pedal_key(KEY_W, false)
+	pedal_key(KEY_S, false)
+	current_scene.free()
+	await process_frame
+
+func check_direction_on_slope() -> void:
+	var rv := spawn_rv(SERVICE_RV, 1.8, deg_to_rad(-10.0))
+	var player := await seat_driver(rv)
+	rv.set_gear(1)
+	rv.set_handbrake(false)
+	var limit := Chassis.DIRECTION_SHIFT_MAX_SPEED
+	check(await drive_until(2.0, func() -> bool: return forward_speed(rv) > limit), "The RV rolls downhill past the shift limit")
+	pedal_key(KEY_S, true)
+	check(await drive_until(4.0, func() -> bool: return absf(forward_speed(rv)) < 0.15) and rv.gear == 1,
+		"The first rolling press on the slope only brakes")
+	pedal_key(KEY_S, false)
+	check(await drive_until(Chassis.DIRECTION_SHIFT_GRACE_SECONDS, func() -> bool: return forward_speed(rv) > limit),
+		"The slope rolls beyond the limit within the grace window")
+	pedal_key(KEY_S, true)
+	await physics_frame
+	check(rv.gear == 1, "The queued slope shift waits for the RV to slow")
+	player.set_settings_open(true)
+	await physics_frame
+	await physics_frame
+	player.set_settings_open(false)
+	pedal_key(KEY_S, false)
+	await drive_until(Chassis.DIRECTION_SHIFT_GRACE_SECONDS + 0.2)
+	pedal_key(KEY_S, true)
+	check(await drive_until(5.0, func() -> bool: return absf(forward_speed(rv)) < 0.15) and rv.gear == 1,
+		"A press after the grace window only brakes")
+	pedal_key(KEY_S, false)
+	check(await drive_until(Chassis.DIRECTION_SHIFT_GRACE_SECONDS, func() -> bool: return forward_speed(rv) > limit),
+		"The slope again rolls beyond the limit within the grace window")
+	pedal_key(KEY_S, true)
+	check(await drive_until(4.0, func() -> bool: return rv.gear == -1),
+		"A recent stop lets the second slope press brake again and then select reverse")
+	pedal_key(KEY_S, false)
+	current_scene.free()
+	await process_frame
 
 func check_parking_hold(slope_degrees: float, heading_degrees: float) -> void:
 	var slope := deg_to_rad(slope_degrees)

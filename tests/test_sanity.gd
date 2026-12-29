@@ -280,6 +280,22 @@ func _fault_priority() -> void:
 	rv._physics_process(1.0 / 60.0)
 	check(rv.steering != 0.0 and rv.brake_input > 0.0, "The wheel pulls to a side and the brake still works")
 	Input.action_release("move_back")
+	rv.linear_velocity = Vector3.ZERO
+	rv.set_gear(-1)
+	rv.set_handbrake(false)
+	effects._start_fault(PlayerSanEffects.Fault.THROTTLE, player.survival.san)
+	pedal_key(KEY_S, true)
+	rv._physics_process(1.0 / Engine.physics_ticks_per_second)
+	pedal_key(KEY_S, false)
+	rv._physics_process(1.0 / Engine.physics_ticks_per_second)
+	check(effects._stuck_throttle > 0.0, "Lifting S can leave the throttle stuck in reverse")
+	rv.linear_velocity = rv.global_basis.z * (2.0 * Chassis.DIRECTION_SHIFT_MAX_SPEED)
+	pedal_key(KEY_W, true)
+	rv._physics_process(rv.throttle_release_seconds)
+	check(rv.gear == -1 and rv.throttle_input == 0.0 and rv.brake_input > 0.0 and effects._stuck_throttle == 0.0,
+		"W brakes in reverse and ends a stuck throttle")
+	pedal_key(KEY_W, false)
+	_direction_shift_faults(effects)
 	effects.reset()
 	player.set_physics_process(true)
 	player.survival.reset()
@@ -287,6 +303,54 @@ func _fault_priority() -> void:
 	rv.set_engine_running(false)
 	rv.set_gear(0)
 	await steps(20)
+
+func pedal_key(key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+func _direction_shift_faults(effects: PlayerSanEffects) -> void:
+	var delta := 1.0 / Engine.physics_ticks_per_second
+	rv.linear_velocity = Vector3.ZERO
+	rv.set_gear(1)
+	# Pick a reproducible RNG state just before a miss.
+	var probe := RandomNumberGenerator.new()
+	probe.seed = 42
+	var before := probe.state
+	while probe.randf() >= RATES.at_debt(RATES.gear_miss, player.survival.san):
+		before = probe.state
+	effects._rng.state = before
+	pedal_key(KEY_S, true)
+	for i in range(Engine.physics_ticks_per_second): rv._physics_process(delta)
+	var grinding := false
+	for cue in root.get_node("Sfx/SpatialOneShots").get_children():
+		if cue.playing and cue.stream in Chassis.GEAR_GRIND_SOUND.samples: grinding = true
+	check(rv.gear == 1 and grinding and rv.brake_input > 0.0 and effects._rng.state == probe.state,
+		"A direction miss grinds once and leaves S on the brake until a new press")
+	pedal_key(KEY_S, false)
+
+	player.survival.san = 10.0
+	effects._delay_seconds = 0.6
+	effects._delay_remaining = 3.0
+	pedal_key(KEY_W, true)
+	rv._physics_process(delta)
+	check(rv.throttle_input == 0.0, "Forward throttle is still buffered before the shift")
+	player._advance_san_effects(0.3)
+	pedal_key(KEY_W, false)
+	pedal_key(KEY_S, true)
+	rv._physics_process(delta)
+	check(rv.gear == -1, "The next press can select reverse after a miss")
+	player._advance_san_effects(0.32)
+	rv._physics_process(delta)
+	check(rv.throttle_input == 0.0, "A delayed forward throttle sample cannot accelerate in reverse")
+	player._advance_san_effects(0.3)
+	rv._physics_process(delta)
+	check(rv.throttle_input > 0.0, "The new reverse throttle is delivered after its own delay")
+	pedal_key(KEY_S, false)
+	rv.linear_velocity = Vector3.ZERO
+	rv.set_handbrake(true)
 
 func _chair(at: Transform3D, parent: Node3D, support: Node3D) -> RestChair:
 	var chair: RestChair = load("res://equipment/rest_chair.tscn").instantiate()
