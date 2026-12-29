@@ -23,7 +23,7 @@
 
 | 項目 | 要看什麼 |
 |---|---|
-| Slender Speaker 追慢車與伸手 | 在 [Slender Speaker playground](../../tests/playgrounds/slender_speaker_playground.tscn) 的自由模式開慢車，確認牠能並肩走、砸車和抓人，身體沒有推擠 RV。加速或在拳頭落下前轉向，確認能閃開。回到停車模式下座，在車廂來回跑，確認牠會拆完同一片車頂、伸手夠快，玩家也有機會閃過。用移動砸車模式確認拳頭碰到車板時，受損的位置看得清楚。 |
+| Slender Speaker 追慢車與伸手 | 在 [Slender Speaker playground](../../tests/playgrounds/slender_speaker_playground.tscn) 的自由模式開慢車，確認牠能並肩走、砸車和抓人，身體沒有推擠 RV。加速或在拳頭落下前轉向，確認能閃開。回到停車模式下座，在車廂來回跑，確認牠會拆完同一片車頂、伸手夠快，玩家也有機會閃過。用移動砸車模式確認拳頭碰到車板時，受損的位置看得清楚。車尾拆開後，拳頭會直接打底盤、扣引擎耐久，看等速行駛時會不會太快被打壞。抓取太難躲時，調 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `cabin_grab_` 開頭各值 |
 | 隱藏指令 | 主選單輸入 `cheat god skip on` 後派遣，確認教學已跳過，平板能看到並關閉無敵。試試在牆內輸入 `cheat off`，提示是否說清楚為何仍在飛行。檢查落水與掙脫時的視角和操作 |
 | 畫面濾鏡 | 預設就是 Ink，只畫描邊和墨線，不加霧；到 Esc → Video 的 Scene Filter 換成 Original 或 Ink and Layered Fog 對照，也可以調強度。Layered Fog 發售前要不要留；一般陰天沒有霧團，會不會太平；近處地面和建築的顏色自不自然；地面的墨線會不會太多、太重，走路和開車時會不會閃；樹葉線條會不會閃；沙塵、大雨、夜裡開車看不看得清；地堡裡的線條和暗處 |
 | 中繼站最後一段路 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `--road-end --world-seed=1`，從車道盡頭出發。走到門口是緊張還是無聊？距離合不合適？霧裡找不找得到門？再開 RV 穿過去，越野的代價夠不夠讓人猶豫？ |
