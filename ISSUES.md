@@ -152,7 +152,7 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 ## Demo Capture Reports Resources Still in Use at Exit
 
 - **Symptom.** The foreground console reported leaked `ObjectDB` instances, resources still in use and `Pages in use exist at exit` after `DISPATCH_DEMO_DONE`. The process exited with code 0.
-- **Reproduction.** Observed with Godot 4.7.2 on Windows, seed 2, on top of `976943c6` with the demo orders change. Run `uv run scripts/agent/launch-godot.py -- --fixed-fps 60 res://tests/playgrounds/dispatch_demo_playground.tscn -- '--scenario=Wake on the print bed' --capture` and check the foreground console at shutdown.
+- **Reproduction.** On Windows at `212c7d7f`, run `uv run scripts/export-demo.py --check` and watch the terminal after the seed-2 `Wake on the print bed` scenario. The shutdown messages appear in the terminal while the scenario log ends at `DISPATCH_DEMO_DONE` and the script reports `PASS`. The project capture also reproduces it with `uv run scripts/agent/launch-godot.py -- --fixed-fps 60 res://tests/playgrounds/dispatch_demo_playground.tscn -- '--scenario=Wake on the print bed' --capture`.
 - **Tried.** A second solo capture passed every check and reproduced the shutdown messages, with four leaked `P11JoltShape3D` allocations also reported. Passing invisible-desktop opening captures reproduced the shutdown messages while verifying the backpack changes. The resources were not isolated.
 - **Unknown.** Which objects remain allocated and whether quitting during regular play reproduces it.
 
