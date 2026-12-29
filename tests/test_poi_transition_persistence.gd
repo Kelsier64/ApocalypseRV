@@ -283,9 +283,13 @@ func _box(center: Vector3, size: Vector3) -> StaticBody3D:
 	return body
 
 
+func _heard_door(event: SoundEvent) -> bool:
+	return root.get_node("Sfx")._voices.any(func(voice): return voice.stream in event.samples)
+
 func _check_blocked_return() -> void:
 	manager.interior_factory = func(): return SmallInterior.new()
 	if not await _enter("blocked-return"): return
+	check(_heard_door(manager.DOOR_OPEN), "Entry plays the door in the new interior")
 	var marker := building.get_node("ReturnPoint") as Marker3D
 	var block := _box(marker.position + Vector3.UP * 3.0, Vector3(2, 6.0, 12))
 	await physics_frame
@@ -299,10 +303,12 @@ func _check_blocked_return() -> void:
 	await physics_frame
 	check(manager.state == PoiInstanceManager.State.INDOOR and player.get_parent() == manager.interior and not player.in_ui_mode,
 		"Blocked return keeps the indoor player in control on the first physics step")
+	check(not _heard_door(manager.DOOR_CLOSE), "Cancelled and blocked exits stay silent")
 	block.queue_free()
 	await physics_frame
 	await physics_frame
 	await manager.leave()
+	check(_heard_door(manager.DOOR_CLOSE), "Successful exit plays the door outdoors")
 	await physics_frame
 	check(player.get_parent() == arena, "Exit can be retried after the return landing clears")
 	var collider := player.get_node("CollisionShape3D") as CollisionShape3D

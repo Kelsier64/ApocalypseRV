@@ -31,6 +31,8 @@ Existing CC0 [RV recordings](../rv/README.md), [wood steps](../player/README.md)
 
 ## Original sounds
 
+- Sound generated a single steel door recording. The latch and closing impact were split, trimmed, faded and peak-levelled as mono 48 kHz `poi_door_open.wav` and `poi_door_close.wav`.
+
 - UI taps, heartbeat, ignition hiss, fan blades, rolling and scraping textures use filtered noise, impulses and damped resonances.
 - The three score accents share a low, drifting pitch and a detuned fifth. Departure swells as the gate seals, entry adds a descending metallic ring and pursuit starts with a short bass hit.
 

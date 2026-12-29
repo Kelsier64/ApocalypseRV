@@ -1,6 +1,9 @@
 extends Node
 class_name PoiInstanceManager
 ## Root world keeps simulating. Only the player changes World3D/viewport.
+const DOOR_OPEN := preload("res://assets/audio/events/actions/poi_door_open.tres")
+const DOOR_CLOSE := preload("res://assets/audio/events/actions/poi_door_close.tres")
+
 var active_id: String = ""
 var interior: PoiInterior
 var viewport: SubViewport
@@ -205,6 +208,7 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 	_room_tone = sound_profile.room_tone
 	_stray_sounds = sound_profile.stray_sounds
 	get_node("/root/Sfx").set_listener_viewport(viewport, _room_reverb, _room_tone, _stray_sounds)
+	_play_door(DOOR_OPEN if at == null else DOOR_CLOSE)
 	_display.texture = viewport.get_texture()
 	_display.show()
 	_release_retained_view()
@@ -255,6 +259,7 @@ func leave() -> void:
 	_player.reparent(_home)
 	_reset_player(landing)
 	_clear_interior_view()
+	_play_door(DOOR_CLOSE)
 	print("POI EXIT: ", active_id)
 	active_id = ""
 	_route_stack.clear()
@@ -262,6 +267,9 @@ func leave() -> void:
 	_player.exit_ui_mode(true)
 	busy = false
 	state = State.OUTDOOR
+
+func _play_door(event: SoundEvent) -> void:
+	get_node("/root/Sfx").play_at(event, _player.global_position + Vector3.UP)
 
 func _safe_return_transform() -> Variant:
 	var space := (_home as Node3D).get_world_3d().direct_space_state

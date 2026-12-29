@@ -73,6 +73,7 @@ Sites in the wilderness are placed based on natural ground height and random ori
 - Press E at the entrance. Controls are locked while loading. The dispatch demo hides `Preparing <name>...` and `Returning to highway...` during transitions, including linked interiors. It still shows errors.
 - When players are indoors, the outdoor world continues to operate normally: RV continues to consume fuel and electricity, and external threats do not pause. Chunk streaming is centered on the entrance location.
 - Audio follows the active listening world. Interiors provide profile-specific reverb and may supply a room tone.
+- After the listener switches worlds, the steel door unlatches on entry and shuts on return, including linked stairwell doors. Cancelled transitions and blocked exits play neither effect.
 - Indoors is another world, and monsters do not cross doors to chase out or in. Encounters with Black apparition indoors are described in [enemies](enemies.md#white-apparition-and-black-apparition).
 - Press E at the interior exit to return outdoors. The manager tries the return marker and a short series of positions outward from it, checking ground and player clearance. It also checks a higher fallback with the same ground and clearance tests. If every landing is blocked, the player stays indoors and can retry the exit.
 - Press M to toggle the map, Page Up/Page Down to switch floors. The map only shows visited rooms, connections between rooms, and stairs.
