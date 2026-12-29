@@ -39,6 +39,20 @@ class_name SlenderSpeakerSettings
 @export var pursuit_enter_speed := 10.0 / 3.6
 @export var cabin_enter_seconds := 0.5
 @export var pursuit_enter_seconds := 0.75
+@export_group("Cabin attacks")
+## Ignore suspension drift when deciding whether to pace the RV.
+@export var cabin_pace_min_speed := 0.25
+@export var cabin_pace_lookahead := 0.6
+@export var cabin_pace_correction := 3.0
+@export var cabin_pace_standoff_band := 2.0
+## Give a briefly occluded survivor a chance to cross back into view.
+@export var cabin_grab_sight_grace := 0.75
+@export var cabin_grab_facing_dot := 0.5
+@export var cabin_grab_tracking_distance := 2.5
+@export var cabin_grab_tracking_speed := 5.0
+@export var cabin_grab_lock_seconds := 0.18
+@export var cabin_grab_dodge_distance := 0.75
+@export_group("")
 @export var smash_windup := 1.8
 @export var smash_lock_seconds := 0.5
 @export var smash_recovery := 3.0

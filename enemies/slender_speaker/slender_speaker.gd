@@ -346,10 +346,14 @@ func _physics_process(delta: float) -> void:
 			elif _encounter_decision.get("intent") != "search": _set_phase(Phase.CHASE)
 			else: desired = _search_encounter(delta)
 		Phase.SMASH:
-			if _moving_smash and _vehicle_is_observed(target_vehicle): desired = _follow_vehicle(delta)
-		Phase.GRAB, Phase.LIFT, Phase.HOLD, Phase.CRUSH: grab.update(self, delta)
+			if _action_context.has("cabin_stance"): desired = _pace_cabin_attack()
+			elif _moving_smash and _vehicle_is_observed(target_vehicle): desired = _follow_vehicle(delta)
+		Phase.GRAB, Phase.LIFT, Phase.HOLD, Phase.CRUSH:
+			if _action_context.has("cabin_stance"): desired = _pace_cabin_attack()
+			else: grab.update(self, delta)
 		Phase.RECOVER:
-			if _moving_smash and _recovery_source == Phase.SMASH and _vehicle_is_observed(target_vehicle): desired = _follow_vehicle(delta)
+			if _action_context.has("cabin_stance"): desired = _pace_cabin_attack()
+			elif _moving_smash and _recovery_source == Phase.SMASH and _vehicle_is_observed(target_vehicle): desired = _follow_vehicle(delta)
 		Phase.STAGGER:
 			if phase_elapsed >= settings.stagger_seconds: _set_phase(Phase.CHASE if _visible_target else Phase.SEARCH)
 		Phase.WATCH: _face_watched(delta)
@@ -361,9 +365,10 @@ func _physics_process(delta: float) -> void:
 	_move_swept(desired, delta)
 	_update_parked_progress(delta)
 	_update_liveness(delta)
-	# Sample after world movement so a moving fist sweeps its complete path,
-	# including this tick's translation, against the locked world impact point.
+	# Sweep moving hands after world movement to include this tick's translation.
 	if phase == Phase.SMASH: _advance_smash(delta)
+	elif phase in [Phase.GRAB, Phase.LIFT, Phase.HOLD, Phase.CRUSH] and _action_context.has("cabin_stance"):
+		grab.update(self, delta)
 	elif phase == Phase.RECOVER:
 		_advance_recovery(delta)
 		if phase_elapsed >= settings.smash_recovery: _set_phase(Phase.CHASE if _visible_target else Phase.SEARCH)
@@ -506,8 +511,9 @@ func _remember_cabin_plan() -> void:
 		"vehicle_id": target_vehicle.get_instance_id(),
 		"occupant_id": occupant.get_instance_id() if is_instance_valid(occupant) else 0,
 		"smash": is_instance_valid(_parked_plan.get("roof")),
+		"alongside": _parked_plan.get("alongside", false),
 	}
-	if _parked_plan.get("turn_in_place", false):
+	if _parked_plan.get("turn_in_place", false) and not _parked_plan.get("pacing", false):
 		# Record the observed place where this reachable survivor or roof
 		# prompted a turn, rather than the RV's drifting waypoint.
 		# Brief cone loss may complete that turn at this fixed point;
@@ -530,7 +536,9 @@ func _search_encounter(delta: float) -> Vector3:
 			return _navigate(_parked_recovery_point, 1.5, delta, .2)
 		_parked_recovery_point = Vector3.INF
 		_parked_recovery_context.clear()
-	if _encounter_decision.get("cabin_memory_attack", false) and _vehicle_is_observed(target_vehicle):
+	var recent_grab_stance: bool = _parked_approach_memory.get("occupant_id", 0) != 0 and not _parked_approach_memory.get("smash", false) \
+		and settings.search_seconds - _parked_approach_remaining < settings.cabin_grab_sight_grace
+	if not recent_grab_stance and _encounter_decision.get("cabin_memory_attack", false) and _vehicle_is_observed(target_vehicle):
 		var inspection := _parked_attack.update(self, target_vehicle, delta, null, _encounter_decision.point)
 		if inspection.get("status") in ["approach", "ready"]:
 			_parked_plan = inspection
@@ -545,6 +553,9 @@ func _search_encounter(delta: float) -> Vector3:
 				if _parked_approach_memory.get("turn_in_place", false) and key in ["navigation_point", "standoff_point"]: continue
 				_parked_approach_memory[key] = frame * (old_frame.affine_inverse() * Vector3(_parked_approach_memory[key]))
 			_parked_approach_memory.route_frame = frame
+			_parked_approach_memory.pacing = _cabin_rv_velocity().length() >= settings.cabin_pace_min_speed
+		else:
+			_parked_approach_memory.pacing = false
 		return _follow_parked_approach(_parked_approach_memory, delta)
 	if _vehicle_is_observed(target_vehicle): return _follow_vehicle(delta)
 	if global_position.slide(Vector3.UP).distance_to(last_seen_position.slide(Vector3.UP)) < 3.0:
@@ -592,7 +603,8 @@ func _set_phase(next: Phase) -> void:
 	phase_elapsed = 0.0
 	_previous_strike.clear()
 	grab.clear_sweep_origins()
-	var moving_attack := _moving_smash and (next == Phase.SMASH or (next == Phase.RECOVER and _recovery_source == Phase.SMASH))
+	var moving_attack := (_moving_smash and (next == Phase.SMASH or (next == Phase.RECOVER and _recovery_source == Phase.SMASH))) \
+		or _action_context.has("cabin_stance")
 	if next in [Phase.SMASH, Phase.GRAB, Phase.LIFT, Phase.HOLD, Phase.CRUSH, Phase.RECOVER, Phase.STAGGER] and not moving_attack:
 		velocity.x = 0.0
 		velocity.z = 0.0
@@ -614,6 +626,8 @@ func _blend_from_pose(start: Array[Transform3D], weight: float) -> void:
 	s.force_update_all_bone_transforms()
 
 func _advance_recovery(delta: float = 0.0) -> void:
+	var walking_grab := _recovery_source != Phase.SMASH and _action_context.has("cabin_stance")
+	if walking_grab: _capture_attack_feet(delta)
 	match _recovery_source:
 		Phase.SMASH:
 			_sample_smash_motion(minf(settings.smash_windup + phase_elapsed, _duration("smash")), delta)
@@ -627,7 +641,7 @@ func _advance_recovery(delta: float = 0.0) -> void:
 			_sample("retract", minf(phase_elapsed, _duration("retract")))
 	var transition_seconds := settings.smash_recovery if _recovery_source == Phase.SMASH and not _strike_obstruction_pose.is_empty() and not _is_smash_vehicle_contact(_strike_contact_collider) else .22
 	_blend_from_pose(_recovery_pose, smoothstep(0.0, transition_seconds, phase_elapsed))
-	if _moving_smash:
+	if _moving_smash or walking_grab:
 		# The authored clip returns to a tall idle. While following a vehicle,
 		# recover into the live gait instead, including its pelvis and torso.
 		_blend_from_pose(_attack_gait_pose, 1.0 - smoothstep(0.0, settings.smash_recovery, phase_elapsed))
@@ -972,20 +986,39 @@ func _follow_parked_vehicle(delta: float) -> Vector3:
 	if _parked_plan.action == "grab":
 		target_player = _parked_plan.occupant
 		grab.begin(self)
-		return Vector3.ZERO
+		return _pace_cabin_attack()
 	if _parked_plan.action == "smash":
 		_begin_smash(_parked_plan.get("smash_kind", "roof"))
-		return Vector3.ZERO
+		return _pace_cabin_attack()
 	return _follow_parked_approach(_parked_plan, delta)
 
+func _cabin_rv_velocity() -> Vector3:
+	return ClimbMath.point_velocity(target_vehicle, global_position).slide(Vector3.UP)
+
+func _pace_cabin_stance(point: Vector3, feedforward: Vector3) -> Vector3:
+	var correction := (point - global_position).slide(Vector3.UP) * settings.cabin_pace_correction
+	return (feedforward + correction).limit_length(settings.patrol_speed)
+
+func _lock_cabin_stance() -> void:
+	if _parked_plan.get("pacing", false) and _vehicle_is_observed(target_vehicle):
+		_action_context.cabin_stance = target_vehicle.to_local(global_position)
+
+func _pace_cabin_attack() -> Vector3:
+	if not _action_context.has("cabin_stance") or not _vehicle_is_observed(target_vehicle): return Vector3.ZERO
+	# A speed increase can pull the RV away before the locked action ends.
+	var feedforward := _cabin_rv_velocity()
+	if feedforward.length() > settings.pursuit_enter_speed: return feedforward.limit_length(settings.pursuit_enter_speed)
+	return _pace_cabin_stance(target_vehicle.to_global(_action_context.cabin_stance), feedforward)
+
 func _follow_parked_approach(plan: Dictionary, delta: float) -> Vector3:
-	if plan.get("rolling_grab", false) or plan.get("turn_in_place", false):
-		# Reach is an observed physical envelope while an unbraked RV drifts.
-		# Complete body facing before starting a real hand sweep. A turn-only
-		# memory contains a fixed observed point and cannot authorize an attack.
-		# Do not route its stationary waypoint out of the inflated shell margin.
+	var pacing: bool = plan.get("pacing", false) and _vehicle_is_observed(target_vehicle)
+	var feedforward := _cabin_rv_velocity() if pacing else Vector3.ZERO
+	if (pacing and plan.get("alongside", false)) or plan.get("turn_in_place", false):
+		# Turn toward the attack area while walking with the observed RV.
+		# A turn-only memory never authorizes an attack.
 		var direction := (Vector3(plan.surface_point) - global_position).slide(Vector3.UP).normalized()
 		rotation.y = rotate_toward(rotation.y, atan2(-direction.x, -direction.z), deg_to_rad(settings.near_turn_degrees) * delta)
+		if pacing: return _pace_cabin_stance(plan.standoff_point, feedforward)
 		return Vector3.ZERO
 	var waypoint: Vector3 = plan.navigation_point
 	if plan.has("route_frame"):
@@ -996,6 +1029,9 @@ func _follow_parked_approach(plan: Dictionary, delta: float) -> Vector3:
 		var local_goal := (frame.affine_inverse() * Vector3(plan.standoff_point)).slide(Vector3.UP)
 		waypoint = frame * _parked_attack._route_point(local_actor, local_goal, plan.route_shell)
 		waypoint.y = global_position.y
+	if pacing:
+		_parked_move_goal = waypoint
+		return _navigate(waypoint + feedforward * settings.cabin_pace_lookahead, settings.patrol_speed, delta, .005, Vector3.INF, false)
 	var gap := global_position.slide(Vector3.UP).distance_to(waypoint.slide(Vector3.UP))
 	var arrival := float(plan.get("arrival_radius", .015))
 	var release := float(plan.get("release_radius", .045))
@@ -1137,7 +1173,7 @@ func _action_budget() -> float:
 	return INF
 
 func _note_effect() -> void:
-	# Damage or a capture proves the current approach works.
+	# Damage, capture or a visible dodge proves the current approach can reach.
 	_liveness_level = 0
 	_liveness_drought_seconds = 0.0
 	_liveness_idle_seconds = 0.0
@@ -1148,7 +1184,9 @@ func _note_effect() -> void:
 func _record_attack_result() -> void:
 	var effect := _attack_effect
 	if phase == Phase.SMASH: effect = effect or not _smash_damaged_item_rids.is_empty()
-	elif phase == Phase.GRAB: effect = effect or not grab.cleared_obstacles.is_empty()
+	elif phase == Phase.GRAB:
+		# A survivor who moves away during a reachable grab is evading it.
+		effect = effect or not grab.cleared_obstacles.is_empty() or _action_context.get("survivor_dodged", false)
 	_attack_effect = false
 	if effect:
 		_note_effect()
@@ -1283,7 +1321,7 @@ func _attack_surface() -> Vector3:
 
 func _capture_attack_feet(delta: float) -> void:
 	_attack_feet.clear()
-	if not _moving_smash or visual == null or visual.get("available") != true: return
+	if not (_moving_smash or _action_context.has("cabin_stance")) or visual == null or visual.get("available") != true: return
 	var speed := velocity.slide(Vector3.UP).length()
 	var clip := "run" if speed >= 8.0 or (_locomotion_clip == "run" and speed > 6.0) else "walk"
 	_locomotion_clip = clip
@@ -1599,10 +1637,12 @@ func _break_contact_tree(hit: KinematicCollision3D) -> bool:
 	return true
 
 func _begin_smash(kind := "vehicle_assault") -> void:
-	_moving_smash = velocity.slide(Vector3.UP).length() > .25 or (is_instance_valid(target_vehicle) and ClimbMath.point_velocity(target_vehicle, target_vehicle.global_position).slide(Vector3.UP).length() > .25)
-	if kind in ["roof", "cabin_memory"]: _moving_smash = false
-	var point: Vector3 = _parked_plan.get("surface_point", _strike_point) if kind in ["roof", "cabin_memory"] else _follow_plan.get("surface_point", _vehicle_surface(target_vehicle) if is_instance_valid(target_vehicle) else _strike_point)
+	var cabin: bool = kind in ["roof", "cabin_memory"]
+	_moving_smash = _parked_plan.get("pacing", false) if cabin else velocity.slide(Vector3.UP).length() > .25 \
+		or (is_instance_valid(target_vehicle) and ClimbMath.point_velocity(target_vehicle, target_vehicle.global_position).slide(Vector3.UP).length() > .25)
+	var point: Vector3 = _parked_plan.get("surface_point", _strike_point) if cabin else _follow_plan.get("surface_point", _vehicle_surface(target_vehicle) if is_instance_valid(target_vehicle) else _strike_point)
 	_action_context = {"kind": kind, "player": target_player, "vehicle": target_vehicle, "point": point, "moving": _moving_smash}
+	if cabin: _lock_cabin_stance()
 	if kind == "roof": _action_context.roof = _parked_plan.get("roof")
 	if is_instance_valid(target_vehicle): _action_context.local_point = target_vehicle.to_local(point)
 	_smash_entry_pose = _capture_pose()
@@ -1627,7 +1667,7 @@ func _advance_smash(delta: float = 0.0) -> void:
 		# Every first collider stops the real hand path, including the chassis.
 		# Once touched, the hand rides that physical surface until impact settles.
 		# Aim remains fixed before contact; this is not a new target selection.
-		if _moving_smash and _is_smash_vehicle_contact(_strike_contact_collider):
+		if _moving_smash and _is_smash_damage_target(_strike_contact_collider) and _is_smash_vehicle_contact(_strike_contact_collider):
 			var contact_socket: Vector3 = _strike_contact_collider.to_global(_strike_panel_socket)
 			var obstruction := sweep_hand(_strike_stopped_socket, contact_socket, .34, [_strike_contact_collider.get_rid()])
 			if not obstruction.is_empty():
@@ -1683,13 +1723,14 @@ func _advance_smash(delta: float = 0.0) -> void:
 		if _is_smash_vehicle_contact(_strike_contact_collider):
 			_strike_panel_socket = _strike_contact_collider.to_local(_strike_stopped_socket)
 			_strike_panel_probe = _strike_contact_collider.to_local(_strike_contact_probe)
+		# A first swept panel contact is the impact. Later obstruction while
+		# holding the pose can end the swing, but cannot undo its damage.
+		if _strike_contact_collider is RVStructurePanel: resolve_smash_hit(_strike_contact_collider)
 		_previous_strike["strike"] = _bone_position("socket_strike_R")
 		if phase_elapsed >= settings.smash_windup:
 			_resolve_stopped_smash()
 			_set_phase(Phase.RECOVER)
 		return
-	if not _strike_resolved and phase_elapsed + 0.000001 >= settings.smash_windup:
-		if not path_hit.is_empty(): resolve_smash_hit(path_hit.get("collider"))
 	_previous_strike["strike"] = current
 	if phase_elapsed >= settings.smash_windup:
 		# Endpoint overlap is still a physical contact; no target proximity hit.
@@ -1782,7 +1823,7 @@ func _is_smash_damage_target(collider: Node) -> bool:
 
 func _finish_grab(blocked: bool) -> void:
 	# No remembered contact or target proximity may turn a missed reach into a grab.
-	if blocked and not _parked_approach_memory.is_empty():
+	if blocked and not _action_context.get("survivor_dodged", false) and not _parked_approach_memory.is_empty():
 		# A blocked attempt must not loop the identical stance/hand path forever.
 		# Replan only after recovery and a fresh observation of the occupant.
 		_parked_attack.invalidate_approach()

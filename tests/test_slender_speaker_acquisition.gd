@@ -789,17 +789,20 @@ func run() -> void:
 	giant.position = Vector3(15.5, 0, 1.5)
 	giant.rotation.y = -PI * .5
 	giant._begin_smash()
-	giant.phase_elapsed = 1.799
+	var panel_damage := giant.settings.smash_wall_damage
+	giant.phase_elapsed = giant.settings.smash_windup - .001
 	giant._advance_smash()
-	check(not supporting_panel.is_destroyed, "No shell damage before complete 1.8 second smash windup")
 	var physical_hit := giant.sweep_hand(Vector3(15.5, 2, 1.5), Vector3(21, 2, 1.5), .2)
 	check(physical_hit.get("collider") == supporting_panel, "Actual production sweep strikes one first valid shell panel away from mounted ladder")
-	giant.phase_elapsed = 1.8
-	check(giant.resolve_smash_hit(physical_hit.get("collider")) and supporting_panel.current_health == supporting_panel.max_health - 60.0, "One real production shell panel takes 60 damage at impact")
+	check(giant._strike_contact_collider == supporting_panel and supporting_panel.current_health == supporting_panel.max_health - panel_damage,
+		"The first physical fist contact damages the wall even before the windup clock ends")
+	giant.phase_elapsed = giant.settings.smash_windup
+	giant._advance_smash()
+	check(supporting_panel.current_health == supporting_panel.max_health - panel_damage, "Settling the same smash cannot damage the wall twice")
 	await frames(3)
 	check(not supporting_panel.is_destroyed and supported_ladder.is_fixed and not supported_ladder.support_lost, "A surviving wall continues supporting its mounted ladder")
 	giant._strike_resolved = false
-	check(giant.resolve_smash_hit(supporting_panel) and supporting_panel.is_destroyed, "A second 60-damage swing destroys the 120-health support wall")
+	check(giant.resolve_smash_hit(supporting_panel) and supporting_panel.is_destroyed, "A second swing destroys the standard support wall")
 	await frames(3)
 	check(supported_ladder.support_lost and not supported_ladder.is_fixed and not supported_ladder.freeze and supported_ladder.get_parent() == WorldEntities.get_container(giant), "Existing mounted equipment support loss drops ladder into WorldEntities")
 	check(supported_ladder.current_health == item_health and next_panel.current_health == next_health, "Equipment and adjacent shell retain health after one-panel smash")

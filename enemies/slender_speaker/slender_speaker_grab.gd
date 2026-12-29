@@ -5,6 +5,7 @@ const ArmIK := preload("res://enemies/slender_speaker/slender_speaker_arm_ik.gd"
 var _grab_contact := Vector3.ZERO
 var _grab_hand_contact := Vector3.ZERO
 var _grab_tracking_origin := Vector3.ZERO
+var _grab_local_origin := Vector3.ZERO
 var _grab_authored_contact := Vector3.ZERO
 var _grab_end_wrists: Dictionary = {}
 var _grab_lift_wrists: Dictionary = {}
@@ -42,13 +43,18 @@ func remember_hand_origin(actor: SlenderSpeaker, side: String) -> void:
 	_remember_hand(actor, side)
 
 func update(actor: SlenderSpeaker, delta: float) -> void:
+	var pacing := actor._action_context.has("cabin_stance")
+	if pacing: actor._capture_attack_feet(delta)
 	match actor.phase:
 		SlenderSpeaker.Phase.GRAB: _advance_reach(actor, delta)
 		SlenderSpeaker.Phase.LIFT, SlenderSpeaker.Phase.HOLD, SlenderSpeaker.Phase.CRUSH: _advance_execution(actor)
+	if pacing: actor._apply_attack_feet()
 
 func begin(actor: SlenderSpeaker) -> void:
 	if not is_instance_valid(actor.target_player): return
 	actor._action_context = {"kind": "grab", "player": actor.target_player, "vehicle": actor.target_vehicle, "point": actor._player_contact(actor.target_player), "moving": false}
+	actor._lock_cabin_stance()
+	actor._action_context.mobile_occupant = actor._parked_plan.get("mobile_occupant", false)
 	actor._action_context.climbing = is_instance_valid(actor.target_player.get("active_climb_rv"))
 	actor._action_context.crawling = actor.target_player.has_method("is_crawling") and actor.target_player.is_crawling()
 	var target_velocity: Vector3 = actor.target_player.get("velocity") if actor.target_player.get("velocity") is Vector3 else Vector3.ZERO
@@ -73,6 +79,7 @@ func begin(actor: SlenderSpeaker) -> void:
 	blocking_hits.clear()
 	_grab_contact = actor._player_contact(actor.target_player)
 	_grab_tracking_origin = _grab_contact
+	if actor._vehicle_is_observed(actor.target_vehicle): _grab_local_origin = actor.target_vehicle.to_local(_grab_contact)
 	_grab_hand_contact = _grab_contact
 	if actor._action_context.crawling:
 		_grab_hand_contact.y = maxf(_grab_contact.y, actor.global_position.y + 0.75)
@@ -138,6 +145,33 @@ func _advance_reach(actor: SlenderSpeaker, delta: float) -> void:
 		if not start_execution(actor) and actor.phase == SlenderSpeaker.Phase.GRAB: actor._set_phase(SlenderSpeaker.Phase.RECOVER)
 		return
 	if actor.phase_elapsed * float(actor._action_context.get("grab_speed_scale", 1.0)) >= actor.settings.grab_windup: actor._finish_grab(not _grab_blocked_bones.is_empty())
+
+func _track_cabin_reach(actor: SlenderSpeaker, delta: float) -> void:
+	var pacing := actor._action_context.has("cabin_stance")
+	var mobile: bool = actor._action_context.mobile_occupant
+	var lock_time := actor.settings.grab_windup - actor.settings.cabin_grab_lock_seconds
+	var tracking := not _grab_locked and actor.phase_elapsed < lock_time
+	if (tracking or mobile) and actor.can_see_player(actor.target_player):
+		var observed := actor._player_contact(actor.target_player)
+		var vehicle_visible := actor._vehicle_is_observed(actor.target_vehicle)
+		var origin: Vector3 = actor.target_vehicle.to_global(_grab_local_origin) if vehicle_visible else _grab_tracking_origin
+		var offset := observed - origin
+		if mobile and offset.slide(Vector3.UP).length() >= actor.settings.cabin_grab_dodge_distance:
+			actor._action_context.survivor_dodged = true
+		if tracking:
+			var contact := origin + offset.limit_length(actor.settings.cabin_grab_tracking_distance)
+			if pacing and vehicle_visible:
+				contact += ClimbMath.point_velocity(actor.target_vehicle, contact) * actor.settings.cabin_grab_lock_seconds
+			if actor._action_context.crawling:
+				contact.y = maxf(contact.y, actor.global_position.y + 0.75)
+			_grab_hand_contact = _grab_hand_contact.move_toward(contact, actor.settings.cabin_grab_tracking_speed * delta)
+			if mobile:
+				var facing := (_grab_hand_contact - actor.global_position).slide(Vector3.UP).normalized()
+				actor.rotation.y = rotate_toward(actor.rotation.y, atan2(-facing.x, -facing.z), deg_to_rad(actor.settings.near_turn_degrees) * delta)
+	_grab_locked = _grab_locked or actor.phase_elapsed >= lock_time
+	# Keep the aimed endpoint in world space as the shoulder walks underneath it.
+	actor._sample("grab", actor.settings.grab_windup)
+	correction = _grab_hand_contact - actor._bone_position("socket_grip_R")
 
 func palm_position(actor: SlenderSpeaker, side: String) -> Vector3:
 	var knuckles := Vector3.ZERO
@@ -231,7 +265,9 @@ func pose_reach(actor: SlenderSpeaker, delta: float = 1.0 / 60.0) -> void:
 	var tracking_speed := actor.settings.ground_running_grab_tracking_speed if running else 2.0
 	var lock_seconds := actor.settings.ground_running_grab_lock_seconds if running else .25
 	var lock_time := actor.settings.grab_windup / speed_scale - lock_seconds
-	if not _grab_locked:
+	if actor._action_context.has("cabin_stance") or actor._action_context.get("mobile_occupant", false):
+		_track_cabin_reach(actor, delta)
+	elif not _grab_locked:
 		# Track only genuinely visible movement, with a finite reach adjustment.
 		# A fleeing or occluded survivor must be able to evade the committed grab.
 		if actor.phase_elapsed < lock_time and actor.can_see_player(actor.target_player):
@@ -335,6 +371,7 @@ func start_execution(actor: SlenderSpeaker) -> bool:
 	if not is_instance_valid(actor.target_player) or actor.execution_anchor == null or actor.execution_focus == null: return false
 	actor.execution_anchor.global_position = actor._player_contact(actor.target_player)
 	_execution_capture_position = actor.execution_anchor.global_position
+	actor._action_context.capture_origin = actor.global_position
 	socket_offset = actor.execution_anchor.global_position - actor._bone_position("socket_grip_R")
 	actor.execution_focus.global_position = actor._focus_position()
 	if not actor.target_player.begin_execution(actor, actor.execution_anchor, actor.execution_focus):
@@ -390,7 +427,12 @@ func _advance_execution(actor: SlenderSpeaker) -> void:
 		# Translate both wrists with the grip, retaining the common bent pose;
 		# the complete player sweep still checks each part of this trajectory.
 		var rise := maxf(0.0, actor.execution_anchor.global_position.y - _execution_capture_position.y)
-		var horizontal := (_execution_capture_position - actor.execution_anchor.global_position).slide(Vector3.UP) * (1.0 - smoothstep(2.75, 3.75, rise))
+		var capture_column := _execution_capture_position
+		if actor._action_context.has("cabin_stance"):
+			# Carry the extraction column with the giant's actual paced motion.
+			# The survivor still sweeps their full shape out of the cabin.
+			capture_column += (actor.global_position - Vector3(actor._action_context.capture_origin)).slide(Vector3.UP)
+		var horizontal := (capture_column - actor.execution_anchor.global_position).slide(Vector3.UP) * (1.0 - smoothstep(2.75, 3.75, rise))
 		for side in ["R", "L"]: actor._correct_hand(side, horizontal)
 		actor.execution_anchor.global_position += horizontal
 		# Blending a stopped hand back into lift can dip the socket a few mm.

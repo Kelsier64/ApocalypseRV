@@ -80,8 +80,8 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 	var frame := Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.UP)), vehicle.global_position)
 	var shell: AABB = _geometry._footprint(frame, true)
 	if shell.size.x <= 0.0 or shell.size.z <= 0.0: return {"status": "invalid"}
-	var roofs := _roof_bounds(vehicle, frame)
-	var all_roofs := roofs
+	var all_roofs := _roof_bounds(vehicle, frame)
+	var roofs := all_roofs
 	has_roof = not roofs.is_empty()
 	if search_point != Vector3.INF:
 		# A remembered cabin point selects only its covering, currently visible
@@ -92,10 +92,13 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 			var box: AABB = entry.box
 			var top := box.get_center()
 			top.y = box.end.y
-			if _covers_horizontal(box, remembered) and box.position.y > remembered.y + .05 and actor.can_see(entry.panel, frame * top):
+			var committed: bool = entry.panel.get_instance_id() == _roof_id
+			if (committed or (_covers_horizontal(box, remembered) and box.position.y > remembered.y + .05)) \
+				and actor.can_see(entry.panel, frame * top):
 				observed_roofs.append(entry)
 		roofs = observed_roofs
-	var point_speed := float(vehicle.road_speed()) if vehicle.has_method("road_speed") else 0.0
+	var point_speed := ClimbMath.point_velocity(vehicle, vehicle.global_position).slide(Vector3.UP).length()
+	var pacing := point_speed >= actor.settings.cabin_pace_min_speed
 	var local_actor := frame.affine_inverse() * actor.global_position
 	local_actor.y = 0.0
 	# Start on the nearest side; retain it while the visible torso is reachable.
@@ -122,17 +125,15 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 			_committed_stance = Vector3.INF
 			_side_seconds = 0.0
 	var selected: Dictionary = {}
-	# Keep the chosen physical panel while the survivor is hidden or remains
-	# beneath it. Fresh sight through an existing opening must release a roof
-	# chosen while hidden; that unrelated panel no longer blocks the grab.
+	# Commit to the physical panel until removal. Movement beneath a different
+	# roof or through an existing opening does not relocate this attack.
 	for entry in roofs:
 		if entry.panel.get_instance_id() != _roof_id: continue
-		var box: AABB = entry.box
-		var covering_occupant := occupant != null and _covers_horizontal(box, local_contact) and box.position.y > local_contact.y + 0.05
-		if occupant == null or covering_occupant:
-			selected = entry
-			break
+		selected = entry
+		break
 	if selected.is_empty() and _roof_id != 0:
+		for entry in all_roofs:
+			if entry.panel.get_instance_id() == _roof_id: return {"status": "waiting"}
 		_roof_id = 0
 		_committed_stance = Vector3.INF
 	if selected.is_empty() and occupant != null:
@@ -167,8 +168,8 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 		# part of that SAME panel; never aim into the union's empty hatch hole.
 		# Keep the original longitudinal area fixed. Feeding the projected top
 		# face back into itself shifts the target on every tick of a pitched RV.
-		var preferred_z := local_contact.z if remembered_attack else (_committed_stance.z - _recovery_offset if _committed_stance != Vector3.INF and _committed_smash \
-			else (local_contact.z if occupant != null else local_actor.z))
+		var preferred_z := _committed_stance.z - _recovery_offset if _committed_stance != Vector3.INF and _committed_smash \
+			else (local_contact.z if occupant != null or remembered_attack else local_actor.z)
 		local_surface = _roof_surface(roof, all_roofs, shell, preferred_z)
 		if local_surface == Vector3.INF:
 			return {"status": "waiting", "reason": "roof_surface_out_of_reach"}
@@ -184,7 +185,7 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 			_committed_stance = Vector3.INF
 	var edge_x := shell.end.x if _side > 0.0 else shell.position.x
 	var clearance := SMASH_CLEARANCE if roof != null else GRAB_CLEARANCE
-	if remembered_attack and _committed_stance != Vector3.INF \
+	if memory_smash and _committed_stance != Vector3.INF \
 		and local_contact.distance_to(_committed_contact) > CONTACT_DRIFT:
 		_committed_stance = Vector3.INF
 	if _committed_stance != Vector3.INF and _committed_smash != smash:
@@ -202,12 +203,10 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 		var surface_shifted := absf(local_surface.x - _committed_surface.x) > 0.20
 		if shell_shifted or roof_shifted or surface_shifted: _committed_stance = Vector3.INF
 	# Only sustained movement outside the attack area changes a grab stance.
-	# Compare the live, visible torso to the original observation; never read
-	# an invisible survivor to keep the area current.
+	# Use the observed torso and the stance's reach envelope.
 	if _committed_stance != Vector3.INF and not smash and occupant != null:
-		var drifted := absf(local_contact.z - _committed_contact.z) > CONTACT_DRIFT
 		var unreachable := _committed_stance.distance_to(local_contact.slide(Vector3.UP)) > GRAB_REACH
-		_outside_seconds = _outside_seconds + maxf(delta, 0.0) if drifted or unreachable else 0.0
+		_outside_seconds = _outside_seconds + maxf(delta, 0.0) if unreachable else 0.0
 		if _outside_seconds >= REPLAN_DELAY and not _traversing:
 			_committed_stance = Vector3.INF
 	if _committed_stance == Vector3.INF:
@@ -236,13 +235,12 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 	var stance_gap := actor.global_position.slide(Vector3.UP).distance_to(standoff_point.slide(Vector3.UP))
 	var gap := actor.global_position.slide(Vector3.UP).distance_to(surface_point.slide(Vector3.UP))
 	var lateral_clearance := (local_actor.x - edge_x) * _side
-	# A released handbrake can keep this observed stance moving slowly along
-	# the RV. The visible torso is already physically reachable from its side;
-	# chasing centimetre arrival forever prevents the body from facing it.
-	# Stop and face the live contact inside this bounded grab envelope. Actual
-	# hand/player sweeps still decide capture, including a survivor rolling away.
+	# Reach from a safe exterior position beside a rolling RV or a cabin
+	# runner. Actual hand/player sweeps still decide capture.
+	var mobile_occupant := occupant != null and not is_instance_valid(occupant.get("seated_in")) and player_in_cabin(occupant, vehicle)
 	var rolling_grab := not smash and point_speed > 0.05 and lateral_clearance >= GRAB_BODY_MARGIN \
 		and gap <= GRAB_REACH and absf(local_actor.z - local_contact.z) <= 1.5
+	var close_grab := not smash and mobile_occupant and lateral_clearance >= GRAB_BODY_MARGIN and gap <= GRAB_REACH
 	# Roof strikes have a physical reach area too. A slowly rolling RV never
 	# holds a four-centimetre waypoint still long enough for an approach/turn.
 	# Finish facing its observed roof once safely alongside it, without chasing
@@ -256,7 +254,7 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 		and absf(lateral_clearance - clearance) <= roof_turn_band \
 		and gap <= SMASH_CLEARANCE + 0.7 and absf(local_actor.z - local_surface.z) <= 1.0
 	_roof_turning = roof_reach
-	var turn_in_place := rolling_grab or roof_reach
+	var turn_in_place := rolling_grab or roof_reach or close_grab
 	var facing_point := surface_point if turn_in_place else frame * _committed_surface
 	var settled := actor._parked_facing_waypoint != Vector3.INF and actor._parked_facing_waypoint.slide(Vector3.UP).distance_to(standoff_point.slide(Vector3.UP)) <= STANCE_RELEASE
 	var attack_radius := STANCE_RELEASE if settled else STANCE_TOLERANCE
@@ -267,7 +265,8 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 	# The capsule must remain outside the shell even within the arrival area.
 	# Alignment is explicit and the authored hand sweep retains final authority.
 	var arrived := turn_in_place or (lateral_stance and stance_gap <= attack_radius)
-	var ready := map_ready and (turn_in_place or not routing) and arrived and actor._facing_dot(facing_point) >= ATTACK_FACING
+	var facing_threshold := actor.settings.cabin_grab_facing_dot if close_grab else ATTACK_FACING
+	var ready := map_ready and (turn_in_place or not routing) and arrived and actor._facing_dot(facing_point) >= facing_threshold
 	ready = ready and gap <= (SMASH_CLEARANCE + 0.7 if smash else GRAB_REACH)
 	if not smash:
 		ready = ready and occupant.has_method("can_be_executed") and occupant.can_be_executed()
@@ -277,7 +276,9 @@ func update(actor: SlenderSpeaker, vehicle: Node3D, delta: float, occupant: Node
 		"vehicle": vehicle, "roof": roof, "occupant": occupant,
 		"surface_point": surface_point, "grab_point": contact if occupant != null else Vector3.ZERO,
 		"facing_point": facing_point,
-		"rolling_grab": rolling_grab,
+		"pacing": pacing,
+		"alongside": map_ready and not routing and stance_gap <= actor.settings.cabin_pace_standoff_band and lateral_clearance >= GRAB_BODY_MARGIN,
+		"mobile_occupant": mobile_occupant,
 		"turn_in_place": turn_in_place,
 		"navigation_point": navigation_point, "standoff_point": standoff_point,
 		"route_frame": frame, "route_shell": shell,
