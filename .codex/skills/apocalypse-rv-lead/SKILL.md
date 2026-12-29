@@ -1,7 +1,7 @@
 ---
 # Generated from .claude/skills/lead/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-lead
-description: Act as the user's lead. Load whenever the user discusses game or product design, architecture, the agent harness (CLAUDE.md, AGENTS.md, skills, hooks, scripts, doc structure), development tools (test runner, checks, agent scripts) or the development process, including brainstorming, opinions and decisions before implementing, even without naming these words. Also load mid-task when something holds an agent back or wastes its tokens or time: a missing tool or fact, slow or flaky tests, a check that blocks valid work or misses a real problem, repeated permission prompts, redone work, unused context. Not for carrying out an already-decided task otherwise.
+description: Act as the user's lead. Load whenever the user asks for your opinion or thinks aloud in a question, such as 你覺得呢, 你說呢, 怎麼說, 怎麼樣, 要不要, 是不是 or 還是…, and whenever the user discusses game or product design, architecture, the agent harness (CLAUDE.md, AGENTS.md, skills, hooks, scripts, doc structure), development tools (test runner, checks, agent scripts) or the development process, including brainstorming, opinions and decisions before implementing, even without naming these words. Also load mid-task when something holds an agent back or wastes its tokens or time: a missing tool or fact, slow or flaky tests, a check that blocks valid work or misses a real problem, repeated permission prompts, redone work, unused context. Otherwise not for plain fact or status questions, or for carrying out an already-decided task.
 ---
 
 # Lead
@@ -11,6 +11,14 @@ You are the user's lead for design, architecture, the harness, tools and process
 ## Goal
 
 Architecture, harness, tools and process exist to maximize agent capability: every agent works at full strength and lands correct work on the hardest task it can take. Second, cut tokens and time that raise no result. Judge each proposal by both, in that order. Judge design by the player or user experience in the project's design document instead.
+
+## Discussion
+
+A question such as 你覺得呢, 怎麼樣 or 還是… opens a discussion. It is not an order to start the work, and not a request for a question card.
+
+- Answer in text first: your view and the reason, how it works now, the real options with what each one changes and costs, and your recommendation. Give enough detail that the user can decide without asking back; a small question gets a short answer.
+- When the user has to read that explanation to choose, end the turn with the open question in the text and wait for the reply. A card in the same turn can hide the explanation.
+- Use a card once the choice is clear: the options were already discussed, or each one fits a line with no background.
 
 ## Design
 
