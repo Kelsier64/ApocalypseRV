@@ -177,7 +177,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		facility.name = "Facility"
 		facility.sources = facility_sources
 		add_child(facility)
-	if populate_content and InteriorContentGenerator.holds_overprint(layout, profile.content_rules):
+	var rules := profile.content_rules
+	var has_overprint := populate_content and rules != null and InteriorContentGenerator.holds_overprint(layout, monster_spawn_chance(rules.overprint_chance))
+	if has_overprint:
 		overprint_bed = Overprint.find_bed(self)
 		if overprint_bed != null: hide_bed(overprint_bed)
 	if saved.has("actors"):
@@ -193,7 +195,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		_restore(saved.actors)
 	else:
 		content = BunkerContent.empty(profile_id)
-		if populate_content and profile.content_rules != null:
+		if populate_content and rules != null:
 			if not InteriorContentGenerator.new(self).populate(content, facility_sources): return false
 	watch_cargo()
 	if profile_id == &"bunker" and network != null and not DispatchNetwork.station_of(instance_id).is_empty() and _powered():
@@ -206,11 +208,15 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	for actor in entities.get_children():
 		if actor is Monster: actor.process_mode = Node.PROCESS_MODE_INHERIT
 	# Its marks stay on the door frames even after it is gone.
-	if populate_content and InteriorContentGenerator.holds_overprint(layout, profile.content_rules): OverprintTraces.of(self).furnish(self)
+	if has_overprint: OverprintTraces.of(self).furnish(self)
 	_add_map()
 	build_msec = Time.get_ticks_msec() - started
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
 	return true
+
+func monster_spawn_chance(base: float) -> float:
+	return Difficulty.monster_chance(base)
+
 
 ## The lamps over the Overprint's bed are out. Power brings them back.
 func hide_bed(bed: Transform3D) -> void:

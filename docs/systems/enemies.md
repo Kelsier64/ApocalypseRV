@@ -14,7 +14,7 @@ Encounters with Raker, Barrel Man, Slender Speaker, the lighthouse giant, White 
 | Monster Sounds | Official. White apparition, Black apparition, Raker, and Barrel Man's Characteristic Sounds and Slender Speaker Footsteps, Determine When to Reveal Position | [footfalls](../../enemies/monster_footfalls.gd), [monster audio playground](../../tests/playgrounds/monster_audio_playground.tscn) |
 | Reverse Crawler | Crawl horizontally on the back in front of pedestrians on roads or in the wild at night with a flashlight or fog in the day, using the Raker's appearance and sound effects. Getting too close will trigger immediate pursuit, and contact results in death | [Encounter Controller](../../world/crawler_encounter.gd), [Pursuit](../../enemies/crawler.gd), [Playground](../../tests/playgrounds/crawler_encounter_playground.tscn) |
 
-About a third of the bunkers with two floors or more hold one Overprint, asleep on the deepest floor. The roll depends only on the layout seed, and [bunker content rules](../../world/instances/catalog/bunker/content.tres) set the chance (`overprint_chance`). It comes on top of the other encounters. See [its rules](#overprint).
+At normal difficulty, about a third of randomly generated bunkers with two floors or more hold one Overprint, asleep on the deepest floor. The layout seed determines the roll, and the difficulty scales the base chance in the bunker content rules (`overprint_chance`). It comes on top of the other encounters. [Bunker content rules](../../world/instances/catalog/bunker/content.tres), [Overprint rules](#overprint)
 
 General monsters will detour around fixed objects. Equipment supports that are destroyed will fall. Giants have a separate damage rule for direct equipment smashing, and the rule that 'general monsters do not actively damage items' cannot be applied to all attacks. Details are in [Monster](../../enemies/monster.gd) and [Giant Smashing](../../enemies/slender_speaker/slender_speaker_parked_attack.gd).
 
@@ -189,7 +189,7 @@ Source: [Monster](../../enemies/monster.gd), [Select Target](../../enemies/comba
 
 ### Difficulty and monsters
 
-The [monster factor](player.md#difficulty) multiplies the chance of a Barrel Man (road, site, bunker), a bunker encounter, an Overprint and a forest Slender Speaker cell, and divides the wait of the Black and White apparitions. The Reverse Crawler's calendar block shrinks or grows with it (5, 3 or 2 nights). The route-pressure giant answers the player straying and keeps its timing.
+The monster factor multiplies the chance of a Barrel Man (road, site, bunker), a bunker encounter, an Overprint and a forest Slender Speaker cell, and divides the wait of the Black and White apparitions. The Reverse Crawler's calendar block shrinks or grows with it (5, 3 or 2 nights). The route-pressure giant answers the player straying and keeps its timing. The Demo bunker has a fixed starting roster at every difficulty. [Difficulty](player.md#difficulty), [Bunker encounters](poi.md#random-military-bunker)
 
 ## Implementation contracts
 

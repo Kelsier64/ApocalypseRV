@@ -169,16 +169,16 @@ func encounter_opportunities(distances: Array[float], depth: float) -> Array[Dic
 	for slot in mini(budget, order.size()):
 		var index: int = order[slot]
 		var band := _rules.band(distances[index], depth)
-		result.append({"room": index, "band": band, "success": rolls.randf() < Difficulty.monster_chance(_rules.encounter_rates[band])})
+		result.append({"room": index, "band": band, "success": rolls.randf() < _inside.monster_spawn_chance(_rules.encounter_rates[band])})
 	return result
 
 
-## The hunter of a whole bunker, rolled from its layout alone.
-static func holds_overprint(layout: Dictionary, rules: InteriorContentRules) -> bool:
-	if rules == null or rules.overprint_chance <= 0.0 or InteriorLayout.floor_count(layout) < 2: return false
+## The hunter of a whole bunker, rolled from its layout seed and effective spawn chance.
+static func holds_overprint(layout: Dictionary, chance: float) -> bool:
+	if chance <= 0.0 or InteriorLayout.floor_count(layout) < 2: return false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("overprint:chance:%d" % int(layout.seed)).hash()
-	return rng.randf() < Difficulty.monster_chance(rules.overprint_chance)
+	return rng.randf() < chance
 
 
 ## Nearest first, with the rooms on the point's own floor ahead of all others.
@@ -210,7 +210,7 @@ func barrel_rolls() -> Array[Dictionary]:
 		if _inside.rooms[index].room_id not in _rules.barrel_room_ids: continue
 		# Draw both every time so one room's outcome never shifts the next.
 		var present := rolls.randf() < _rules.barrel_chance
-		var mimic := rolls.randf() < Difficulty.monster_chance(_rules.barrel_man_chance)
+		var mimic: bool = rolls.randf() < _inside.monster_spawn_chance(_rules.barrel_man_chance)
 		result.append({"room": index, "present": present, "mimic": present and mimic})
 	return result
 

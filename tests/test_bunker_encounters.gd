@@ -113,7 +113,7 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 
 func _check_overprint(inside: PoiInterior, seed_value: int) -> void:
 	var found := inside.entities.get_children().filter(func(actor: Node) -> bool: return actor is Overprint)
-	var expected := InteriorContentGenerator.holds_overprint(inside.layout, inside.profile.content_rules)
+	var expected := InteriorContentGenerator.holds_overprint(inside.layout, Difficulty.monster_chance(inside.profile.content_rules.overprint_chance))
 	check(found.size() == int(expected), "Seed %d holds an Overprint only when it rolled one" % seed_value)
 	check(inside.has_node("OverprintTraces") == expected, "Seed %d has hand marks only where an Overprint lives" % seed_value)
 	if found.is_empty(): return

@@ -147,6 +147,10 @@ class StagedInterior extends PoiInterior:
 	func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		return await super(BUNKER_SEED if instance_id == BUNKER else seed_value, saved)
 
+	## The fixed seed keeps its normal encounter rolls on every difficulty.
+	func monster_spawn_chance(base: float) -> float:
+		return base if instance_id == BUNKER else super(base)
+
 
 ## Before the title holds the world's nodes, so it holds the ones that stay.
 func _notification(what: int) -> void:
@@ -1155,6 +1159,8 @@ func _walk() -> void:
 		await manager.enter_link(&"bunker")
 		await _expect(func() -> bool: return manager.active_id == BUNKER, "the stairs lead to the bunker")
 		await _expect(func() -> bool: return loot.size() == KEY_LOOT.size(), "the bunker is staged")
+		var monsters := manager.interior.entities.get_children().filter(func(actor: Node) -> bool: return actor is Monster or actor is Overprint or actor is BlackApparition)
+		print("DISPATCH_DEMO %s: one Raker, two Barrel Men and one Overprint" % ("ok" if monsters.size() == 4 and _barrels(manager.interior).size() == 2 and _overprint(manager.interior) != null and is_instance_valid(raker) else "FAIL"))
 		var floods := _check_bunker()
 		_still_overprint()
 		var barrels := _barrels(manager.interior)

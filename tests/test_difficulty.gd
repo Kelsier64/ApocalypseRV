@@ -34,6 +34,7 @@ func _run() -> void:
 	_site_points()
 	_monsters()
 	await _bunkers()
+	await _demo_bunker()
 	_hard_guarantee()
 	Difficulty.current = NORMAL
 	if failures.is_empty(): print("PASS: difficulty factors, normal unchanged and the hard supply guarantee")
@@ -176,6 +177,29 @@ func _bunkers() -> void:
 	check(supplies[EASY] > supplies[NORMAL] and supplies[NORMAL] > supplies[HARD], "Bunker supplies follow the level: %s" % supplies)
 	check(encounters[EASY] < encounters[NORMAL] and encounters[NORMAL] < encounters[HARD],
 		"Bunker encounters follow the level: %s" % encounters)
+
+
+func _demo_bunker() -> void:
+	var demo := load("res://tests/playgrounds/dispatch_demo_world.gd")
+	for level in LEVELS:
+		Difficulty.current = level
+		var viewport := SubViewport.new()
+		viewport.own_world_3d = true
+		root.add_child(viewport)
+		var inside: PoiInterior = demo.StagedInterior.new()
+		inside.instance_id = demo.BUNKER
+		viewport.add_child(inside)
+		var built := await inside.build(BUNKER_SEEDS[0])
+		check(built, "The demo bunker builds at difficulty %d" % level)
+		if built:
+			var actors := inside.entities.get_children()
+			check(actors.filter(func(actor: Node) -> bool: return actor is BarrelMan).size() == 2,
+				"The demo bunker generates both Barrel Men at difficulty %d" % level)
+			check(actors.filter(func(actor: Node) -> bool: return actor is Overprint).size() == 1,
+				"The demo bunker generates its Overprint at difficulty %d" % level)
+		check(Difficulty.current == level, "Building the demo bunker keeps the run's selected difficulty")
+		viewport.queue_free()
+		await process_frame
 
 
 ## The list only holds supplies with a known recipe; on hard their materials must still turn up.
