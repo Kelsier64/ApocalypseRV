@@ -2,7 +2,7 @@ class_name CorpseProp
 extends Item
 ## Frozen interaction proxy; the existing anatomical bones own loose/held physics.
 const PLAYER_MODEL = preload("res://assets/models/player_test_v020/player_export_test_v020.glb")
-const RAKER_MODEL = preload("res://assets/models/raker/raker.glb")
+const RAKER_MODEL = preload("res://assets/models/raker/raker_mask.glb")
 const DISMEMBERMENT = preload("res://player/player_dismemberment_visual.gd")
 const PLAYER_ANOMALOUS_YIELD := 10
 var kind := "raker"

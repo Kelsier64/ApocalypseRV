@@ -30,7 +30,7 @@ const BARREL := "res://assets/models/oil_barrel/oil_barrel.glb"
 ## scale is the one the game scene gives the model; fog is the viewing distance.
 var creatures := {
 	"Player": {"model": "res://assets/models/player_test_v020/player_export_test_v020.glb", "clip": "idle", "indoor": true, "fog": 15.0},
-	"Raker": {"model": "res://assets/models/raker/raker.glb", "scale": 1.2, "clip": "idle", "indoor": true},
+	"Raker": {"model": "res://assets/models/raker/raker_mask.glb", "scale": 1.2, "clip": "idle", "indoor": true},
 	"BarrelMan": {"model": "res://assets/models/barrel_man/barrel_man.glb", "clip": "idle", "indoor": true, "fog": 15.0, "close": 1.6},
 	"SlenderSpeaker": {"model": "res://assets/models/slender_speaker/slender_speaker_rigged.glb", "clip": "idle_play", "fog": 45.0, "close": 9.0},
 	"LighthouseGiant": {"model": "res://assets/models/lighthouse_giant/lighthouse_giant.glb", "clip": "idle", "fog": 45.0, "close": 9.0},

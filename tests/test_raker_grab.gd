@@ -83,6 +83,13 @@ func check_grab_clips(animation: AnimationPlayer) -> void:
 	var skeleton: Skeleton3D = actor.get_node("BodyMesh").skeleton
 	var jaw := skeleton.find_bone("jaw")
 	var closed := skeleton.get_bone_rest(jaw).basis.get_rotation_quaternion()
+	var jaw_path := NodePath(str(animation.get_node(animation.root_node).get_path_to(skeleton)) + ":jaw")
+	for clip_name in ["idle", "walk", "chase", "sprint", "alert", "crouch_idle", "crouch_walk"]:
+		var clip := animation.get_animation("game/" + clip_name)
+		var rotation := clip.find_track(jaw_path, Animation.TYPE_ROTATION_3D)
+		if rotation < 0: continue # Godot drops constant rest tracks.
+		for key_index in clip.track_get_key_count(rotation):
+			check(closed.angle_to(clip.track_get_key_value(rotation, key_index)) < .01, "The filter stays closed during " + clip_name)
 	for variant in ["stand", "low", "seat"]:
 		for phase: int in Grab.CLIPS:
 			var clip := animation.get_animation("game/grab_%s_%s" % [variant, Grab.CLIPS[phase]])
@@ -91,7 +98,7 @@ func check_grab_clips(animation: AnimationPlayer) -> void:
 			check(clip.length > Grab.DURATIONS[phase] - .02, "Grab clip %s/%s covers its phase" % [variant, Grab.CLIPS[phase]])
 		var bite := animation.get_animation("game/grab_%s_bite" % variant)
 		if bite == null: continue
-		var track := bite.find_track(NodePath(str(animation.get_node(animation.root_node).get_path_to(skeleton)) + ":jaw"), Animation.TYPE_ROTATION_3D)
+		var track := bite.find_track(jaw_path, Animation.TYPE_ROTATION_3D)
 		check(track >= 0, "Bite clip animates the jaw (%s)" % variant)
 		if track < 0: continue
 		var wound_up := closed.angle_to(bite.rotation_track_interpolate(track, 0.0))
@@ -100,6 +107,13 @@ func check_grab_clips(animation: AnimationPlayer) -> void:
 		var hold_track := hold.find_track(bite.track_get_path(track), Animation.TYPE_ROTATION_3D)
 		check(hold_track >= 0 and absf(closed.angle_to(hold.rotation_track_interpolate(hold_track, GrabRules.HOLD_DURATION)) - wound_up) < deg_to_rad(3), "Hold winds the jaw up into the bite (%s)" % variant)
 		check(wound_up > clamp + deg_to_rad(15) and clamp > deg_to_rad(4), "Jaw snaps from gaping to clamped on flesh at contact (%s)" % variant)
+		var reach := animation.get_animation("game/grab_%s_reach" % variant)
+		var reach_track := reach.find_track(jaw_path, Animation.TYPE_ROTATION_3D)
+		check(reach_track >= 0 and closed.angle_to(reach.rotation_track_interpolate(reach_track, reach.length)) > clamp, "Filter opens during the reach (%s)" % variant)
+		for ending in ["miss", "release", "escape"]:
+			var finish := animation.get_animation("game/grab_%s_%s" % [variant, ending])
+			var end_track := finish.find_track(jaw_path, Animation.TYPE_ROTATION_3D)
+			check(end_track >= 0 and closed.angle_to(finish.rotation_track_interpolate(end_track, finish.length)) < .01, "Filter reseals after %s %s" % [variant, ending])
 
 func check_grab_transitions(animation: AnimationPlayer) -> void:
 	const STEP := 1.0 / 60.0

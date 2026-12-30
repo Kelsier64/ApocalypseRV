@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/raker/raker_mask_SuitWear.png" id="1"]
+
+[resource]
+resource_name = "Quarantine"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.936, 0.926, 0.916, 1)
+albedo_texture = ExtResource("1")
+metallic = 0.02
+roughness = 0.81

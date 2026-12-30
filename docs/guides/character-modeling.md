@@ -1,6 +1,6 @@
 # Characters and monsters
 
-How the player and every monster should look, how one gets made, and the contracts a rigged model must keep in the game. The look standard is a trial version: the Raker redesign is its first use, and its numbers get fixed or corrected from that result.
+How the player and every monster should look, how one gets made, and the contracts a rigged model must keep in the game. The masked Raker is the first close-range example of the look standard. Its 11,824 triangles fit the 6,000–12,000 range.
 
 [Player model](../../assets/models/player_test_v020/README.md) · [Player animations](../../assets/models/player_animations_v021/README.md) · [Player dismemberment](../../assets/models/player_dismemberment/README.md) · [Raker model](../../assets/models/raker/README.md) · [Monster design intent](../../GDD.md#section-8)
 
@@ -78,8 +78,8 @@ Record the triangle, material and bone counts of each character in its asset REA
 | Official Scene | [player.tscn](../../player/player.tscn) | [raker.tscn](../../enemies/raker.tscn) |
 | Appearance Control Entry Point | `Visuals`, managed by [PlayerModelVisual](../../player/player_model_visual.gd) | `BodyMesh`, managed by [raker_visual.gd](../../enemies/raker_visual.gd) |
 | Model/Bone Path | `Visuals/Model/PLAYER_Rig/Skeleton3D` | `BodyMesh/Model`, script downward lookup `Skeleton3D` |
-| Original Neutral Height | 1.60 m | 2.18 m |
-| Integration Transformation | `Visuals` Y=0.25, rotate Y 180°. Model scale=1 | `BodyMesh` Y=0.25; `Model` rotate Y 180°, uniform scale=1.2, display height 2.616 m |
+| Original Neutral Height | 1.60 m | 2.18 m source rig, about 2.20 m to the hood |
+| Integration Transformation | `Visuals` Y=0.25, rotate Y 180°. Model scale=1 | `BodyMesh` Y=0.25; `Model` rotate Y 180°, uniform scale=1.2, about 2.64 m to the hood in rest pose |
 | Standing Collision | Capsule radius=0.40, height=1.50 m, center Y=1.00. Top and bottom Y=0.25/1.75 | Capsule radius=0.40, height=2.616 m, center Y=1.558. Top and bottom Y=0.25/2.866 |
 | Low Posture Collision | Missing leg horizontal capsule radius=0.24 m. With one leg length 1.40, without leg length 0.95 m | Crouching capsule height 1.85 m. Standing up requires actual clearance check |
 | Navigation | Player is controlled by input, scene has no NavigationAgent3D | NavigationAgent3D radius=0.40, height=2.616 m. Inside vehicle uses MonsterCabinRoute |
@@ -101,7 +101,8 @@ The following mesh, triangle, material and bone counts come from the GLB files. 
 | [Player v021](../../assets/models/player_animations_v021/player_animations_v021.glb) | 11 | 16,222 | 5 | 41 | 25 official animations, only extract animations, do not replace v020 grids/skeleton |
 | [Player Disassembly](../../assets/models/player_dismemberment/player_dismemberment.glb) | 27 | 19,822 | 9 | 41 | 0 segments. Grids for parts and both ends sealed, retain official skeleton/Skin |
 | [Player Injured Animation](../../assets/models/player_dismemberment/player_injury_animations.glb) | 27 | 19,822 | 9 | 41 | 6 segments. Only extract and convert animations to official skeleton |
-| [Raker](../../assets/models/raker/raker.glb) | 1 | 34,068 | 6 | 54 | production model and its animations; the Crawler and Reverse Crawler use the same file |
+| [Raker](../../assets/models/raker/raker_mask.glb) | 1 | 11,824 | 3 | 54 | 41 clips, split mask and suit |
+| [Crawler and Reverse Crawler](../../assets/models/raker/raker.glb) | 1 | 34,068 | 6 | 54 | Original v024 rig and mesh, also the source for Raker motion |
 
 Player disassembly's 19,822 faces including sealed parts. Asset README's 16,366 faces are disassembled clothing/body surface subsets, the two statistics ranges are different. First-person copy, shadow copy, and amputations will add additional runtime costs.
 
@@ -111,11 +112,11 @@ Player disassembly's 19,822 faces including sealed parts. Asset README's 16,366 
 | Player v021 | 60 fps baking | [60 fps](../../assets/models/player_animations_v021/player_animations_v021.glb.import), animation optimizer/compression disabled |
 | Player Disassembly | No animation | [30 fps column](../../assets/models/player_dismemberment/player_dismemberment.glb.import) retains import settings, does not represent having 30 fps animation |
 | Player Injured Animation | 60 fps | [60 fps](../../assets/models/player_dismemberment/player_injury_animations.glb.import), animation optimizer/compression disabled |
-| Raker | Asset README records 60 fps baking | [.import is 30 fps](../../assets/models/raker/raker.glb.import), no custom disabled optimizer/compression settings |
+| Raker | 60 fps source clips | [30 fps import](../../assets/models/raker/raker_mask.glb.import) with [vertex color material](../../assets/models/raker/quarantine.tres) |
 
 Animation source sampling, Godot import sampling, and physics tick are managed separately. Project physics is 60 Hz. When replacing assets, retain their respective accepted import settings, necessary adjustments must be re-verified. This document organizes without changing the above settings.
 
-Source location: player original and v020 exported files are in the asset README recorded external `Projects/3d/`; player animations/disassembly sources are in [player_animations_v021](../../art_source/player_animations_v021/player_animations_v021.blend) and [player_dismemberment](../../art_source/player_dismemberment/player_dismemberment.blend); Raker appearance source is [monster_refined_v021](../../art_source/monster_refined_v021/monster_refined_v021.blend), 2026-11-08 nine-segment motion refinement source is [raker_motion_v022](../../art_source/raker_motion_v022/README.md). External file locations are recorded in the README, this round has not checked their existence or content.
+Source location: player original and v020 exported files are in the asset README recorded external `Projects/3d/`; player animations/disassembly sources are in [player_animations_v021](../../art_source/player_animations_v021/player_animations_v021.blend) and [player_dismemberment](../../art_source/player_dismemberment/player_dismemberment.blend). For the Raker, see the [masked model build](../../assets/models/raker/README.md#reconstruction-and-inspection).
 
 ### 4.3 Bone Names and Animation Interface
 

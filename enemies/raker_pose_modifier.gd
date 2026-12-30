@@ -21,13 +21,15 @@ const REACH_COCK := .15 # Share of the reach spent opening the arms.
 const REACH_SWING := Vector3(1.5, .35, 0.0) # Outward and up, fading to contact.
 const MISS_SNAP_SECONDS := .13 # The head follows the dive, then whips round.
 const WHIP_SPEED := PI * 3.5
-# Distance of the mouth from the victim's eyes in a standing grab, in metres: the
+# Distance of the mouth from the victim's eyes in an on-foot grab, in metres: the
 # pounce drives it in, it gnashes up close, then draws back for the bite. The
 # hands clasp the skull behind the eyes, so they frame the face.
 const POUNCE_GAP := .62
 const FACE_GAP := .33
 const WINDUP_GAP := .46
 const FACE_RISE := .05
+# The grille stands 4.3 cm in front of the original mouth at scene scale.
+const MASK_CONTACT_GAP := .12
 const CLASP := .15
 var face_hold := 0.0
 var face_gap := POUNCE_GAP
@@ -141,12 +143,20 @@ func _process_modification_with_delta(delta: float) -> void:
 		bite_pose.clear()
 	if not biting: head_latched = false
 	_cache_contacts(sk)
+	# Keep the breathing accent out of shoulder reach and occlusion checks.
+	if not actor.grab.busy() and not actor.is_dead:
+		var lift: float = actor.get_node("Audio").breath_lift()
+		if lift > 0.0:
+			var chest := sk.find_bone("spine_03")
+			var pose := sk.get_bone_global_pose(chest)
+			pose.basis = Basis(Vector3.LEFT, deg_to_rad(2.0) * lift) * pose.basis
+			_set_global(sk, chest, pose)
 
 func _hold_face(sk: Skeleton3D, delta: float) -> void:
 	# The clip carries the body; the spine then brings the mouth to the same
 	# place in the victim's view at any catching distance.
 	var grab: Node = actor.grab
-	if is_instance_valid(grab.victim) and not actor.crouched and not is_instance_valid(grab.victim.seated_in):
+	if is_instance_valid(grab.victim) and not is_instance_valid(grab.victim.seated_in):
 		if grab.phase == grab.Phase.REACH:
 			last_eye = actor.to_local(grab.update_reach_anchor())
 			var u: float = grab.elapsed / grab.reach_duration
@@ -163,7 +173,13 @@ func _hold_face(sk: Skeleton3D, delta: float) -> void:
 	if face_hold <= 0.0: return
 	var back := -last_eye.slide(Vector3.UP).normalized()
 	var goal := sk.to_local(actor.to_global(last_eye + back * face_gap + Vector3.UP * FACE_RISE))
-	_position_mouth(sk, mouth_position(sk).lerp(goal, face_hold), face_direction(sk))
+	var facing := face_direction(sk)
+	if actor.crouched:
+		# The crouch clip puts the chin above the eyes at close range. Re-aim
+		# from the held position so the neck does not fold into the grille.
+		var at := actor.global_basis * (-back * face_gap - Vector3.UP * FACE_RISE)
+		facing = facing.slerp(at.normalized(), face_hold)
+	_position_mouth(sk, mouth_position(sk).lerp(goal, face_hold), facing)
 
 func _let_go(sk: Skeleton3D, delta: float) -> void:
 	# Ease the hands out of their last grip instead of dropping them in one frame.
@@ -266,7 +282,7 @@ func _solve_face_contact(sk: Skeleton3D, view: Camera3D, weight: float, clearanc
 		# The victim keeps the captured look-up angle. Bring the mouth into that
 		# fixed view instead of forcing the camera to chase a lower contact point.
 		var view_forward := -view.global_basis.z
-		goal = sk.to_local(view.global_position + view_forward * .075)
+		goal = sk.to_local(view.global_position + view_forward * MASK_CONTACT_GAP)
 		var facing := actor.global_basis.inverse() * -view_forward
 		var aim_yaw := clampf(atan2(-facing.x,-facing.z), -PI/2, PI/2)
 		var aim_pitch := clampf(asin(clampf(facing.y,-1,1)), deg_to_rad(-25 if actor.crouched else -65), deg_to_rad(40 if actor.crouched else 30))

@@ -38,6 +38,7 @@ const FEET := ["foot_L", "foot_R"]
 var actor: Raker
 var footfalls := MonsterFootfalls.new(PLANTS)
 var vocal_in := 0.0
+var _breath_length := 0.0
 var _voice := Voice.WANDER
 var _rng := RandomNumberGenerator.new()
 @onready var _sfx := get_node("/root/Sfx")
@@ -81,13 +82,23 @@ func _physics_process(delta: float) -> void:
 			var goal := target.global_position if target != null else actor._last_seen_position
 			var urgency := 1.0 - smoothstep(PANT_DISTANCE.x, PANT_DISTANCE.y, actor.global_position.distance_to(goal))
 			vocal_in = lerpf(PANT_SECONDS.y, PANT_SECONDS.x, urgency) * _rng.randf_range(0.92, 1.08)
+			_breath_length = vocal_in
 			_play(PANT, lerpf(-2.0, 1.0, urgency))
 		Voice.SEARCH:
 			vocal_in = _rng.randf_range(SNIFF_SECONDS.x, SNIFF_SECONDS.y)
+			_breath_length = vocal_in
 			_play(SNIFF)
 		Voice.WANDER:
 			vocal_in = _wander_gap()
 			_play(GROWL if _rng.randf() < 0.6 else CLICK)
+
+
+## One chest movement per audible breath. A sniff ends well before the next one.
+func breath_lift() -> float:
+	if _voice not in [Voice.CHASE, Voice.SEARCH] or _breath_length <= 0.0: return 0.0
+	var duration := .32 if _voice == Voice.SEARCH else _breath_length
+	var t := clampf((_breath_length - vocal_in) / duration, 0.0, 1.0)
+	return smoothstep(0.0, .32, t) * (1.0 - smoothstep(.32, 1.0, t))
 
 
 func _wander_gap() -> float:
@@ -116,6 +127,7 @@ func _quiet() -> void:
 
 
 func _interrupt(event: SoundEvent) -> void:
+	_breath_length = 0.0
 	_sfx.stop_from(actor)
 	_voice = Voice.QUIET
 	_play(event)

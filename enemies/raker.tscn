@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://enemies/raker.gd" id="1"]
-[ext_resource type="PackedScene" path="res://assets/models/raker/raker.glb" id="2"]
+[ext_resource type="PackedScene" path="res://assets/models/raker/raker_mask.glb" id="2"]
 [ext_resource type="Script" path="res://enemies/raker_visual.gd" id="3"]
 
 [sub_resource type="CapsuleShape3D" id="body"]
