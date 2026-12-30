@@ -1,10 +1,57 @@
-# Movable 3D Character Creation and Integration Specification
+# Characters and monsters
 
-Current Check: 2026-10-05. Applicable to official players and Raker, organized based on current worktree scenes, scripts, GLB, and import settings. This document defines common integration principles and individual specifications for each character. Dimensions, bone count, animation sets, and physics configuration are determined by character requirements.
+How the player and every monster should look, how one gets made, and the contracts a rigged model must keep in the game. The look standard is a trial version: the Raker redesign is its first use, and its numbers get fixed or corrected from that result.
 
-[Player Assets](../../assets/models/player_test_v020/README.md) · [Player Animations](../../assets/models/player_animations_v021/README.md) · [Player Disassembly and Injury Animations](../../assets/models/player_dismemberment/README.md) · [Raker Assets](../../assets/models/raker/README.md)
+[Player model](../../assets/models/player_test_v020/README.md) · [Player animations](../../assets/models/player_animations_v021/README.md) · [Player dismemberment](../../assets/models/player_dismemberment/README.md) · [Raker model](../../assets/models/raker/README.md) · [Monster design intent](../../GDD.md#section-8)
 
-## 1. Common Integration Agreement
+## 1. Look standard
+
+The target is the set of [seven monster concepts](../reference/ref_picture/monsters/index.html): faceted forms, one large piece of worn equipment, broad dirty color areas. The [monster art study](../reference/research/lethal-company/monster-art.md) holds the measurements behind the numbers.
+
+| Topic | Everyone | Player | Monsters |
+| --- | --- | --- | --- |
+| Identity | Recognizable from the black silhouette alone, and different from every other one in the lineup | An intact dispatch worker: green uniform, white mask | The wartime department shows at a glance. One large tool, machine or uniform replaces or covers part of the body |
+| Shape | Few large forms, visible flat faces, clear bends at the joints. Detail goes to the head, the hands and whatever attacks | Clean and complete | Exaggerated proportions and some asymmetry |
+| Thin parts | Fingers, straps and cables stay readable at 5 m under the default ink outline, which swallows anything thinner. Merge or thicken them | | |
+| Color | Low saturation, two or three large areas. In grey copies the body stands apart from concrete and from fog | Uniform green, mask white, dark gloves and boots | One skin tone plus one faded equipment color |
+| Surface | Matt. Paint structure and large stains first, then a little wear at edges and joints. No even mottling over the whole body | | Gloss only on small wet or glass parts |
+| Triangles | Set by how close the camera gets | The current model is accepted as it is | 3,000–6,000 in general, 6,000–12,000 when it grabs or bites in the player's face, 5,000–10,000 for a giant |
+
+- Texture size does not decide the style. Record it, and judge the contrast instead.
+- Bunkers render at native resolution and the outdoors at about 540 lines, so an indoor monster gets no help from low resolution.
+- The white and black apparitions and the Overprint have looks of their own and are exempt from the equipment, color and triangle rules.
+- The player model is the reference for color areas. Its triangle count is above the monster range, but dismemberment, animations and the ragdoll depend on it, so it is not up for replacement.
+
+## 2. Making one
+
+Three steps need the user's approval. **A problem with the shape or the idea goes back to step 2 or 3. Never answer it with more surface detail.** After two rejected rounds at one step, go back a step instead of trying a third variation.
+
+1. **Brief.** Half a page: department and job, what the player does about it, where and from how far it is seen, how close it gets, height and collision, and what must survive (skeleton, clips, contact points, sounds). For a replacement, take these from the sections below and the asset README.
+2. **Reference image. The user approves the design.** Write the prompt in the style of the [concept prompts](../reference/ref_picture/monsters/prompts.txt). An agent that cannot generate images gives the user the prompt. The image shows the whole body from a three-quarter front view on plain grey, without text.
+3. **Blockout. The user approves the silhouette.** Large forms only, plain grey, on the final skeleton and at final size. Pose idle, the main movement and the attack, then run the review below with `--model`. Keep it uncommitted until it is approved.
+4. **Final mesh.** Triangles, UVs, skin weights and textures, built by scripts as in the [Blender guide](blender-authoring.md), whose audit checks the triangle budget and the weights.
+5. **Animation and integration.** Movement, attacks, grabs, ragdoll and sounds, following the rest of this document.
+6. **Review. The user approves the result.** Send the lineup and the creature's own images. Then update the asset README and the numbers here.
+
+### Review images
+
+```console
+uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.gd
+uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.gd -- --only=Raker --model=res://assets/models/raker_blockout/raker_blockout.glb --clip=idle
+```
+
+[The script](../../scripts/agent/review_creatures.gd) puts every creature under the same conditions and writes to `.godot/creature-review/`. `--model` shows another imported GLB in place of the creature named by `--only`. Add a new monster to the `creatures` table at the top of the script.
+
+| Image | Question |
+| --- | --- |
+| `lineup.png`, `lineup_black.png` | Does it belong with the others? Can each one be named from its outline? |
+| `<name>_bunker.png`, `_bunker_grey`, `_bunker_540` | Is it clear in the flashlight at 5 m, and does its brightness differ from the wall? |
+| `<name>_fog.png`, `_fog_grey` | Can it be named at a normal outdoor distance in medium fog? |
+| `<name>_close.png` | Do the head and mouth hold up at grab distance? Giants are seen from the ground at 9 m |
+
+The stage leaves out dark adaptation, lit mist, trees and motion. Judge the final model in its real encounter too: note when a player first sees something move, when they can name it, and whether they can still get away.
+
+## 3. Common Integration Agreement
 
 | Item | Current Agreement |
 | --- | --- |
@@ -20,11 +67,11 @@ Current Check: 2026-10-05. Applicable to official players and Raker, organized b
 | Ragdoll | Godot creates `PhysicalBoneSimulator3D`/`PhysicalBone3D`, collision, and joint limits, transferring from current posture and speed. Avoid animation overriding physics bones during simulation |
 | Delivery | GLB, necessary textures, re-constructable Blender source, and asset README. Official files go to `assets/models/`, project internal sources go to `art_source/`, external sources must note path in README |
 
-New characters adopt industrial horror, low saturation, and clear outlines, checked at actual game resolution, fog, and car lights. Polygon count, materials, and bone count need to be recorded per character and measured based on usage context. There is currently no validated unified performance limit for all characters.
+Record the triangle, material and bone counts of each character in its asset README. No performance limit has been measured for characters; the triangle ranges in the [look standard](#1-look-standard) are about style.
 
-## 2. Individual Specifications for Player and Raker
+## 4. Individual Specifications for Player and Raker
 
-### 2.1 Scene, Size, and Collision
+### 4.1 Scene, Size, and Collision
 
 | Item | Player | Raker |
 | --- | --- | --- |
@@ -44,17 +91,17 @@ Player 1.60 m model and 1.50 m capsule are currently integrated configurations, 
 
 Physics source: [Player Ragdoll](../../player/player_ragdoll.gd), [Raker Ragdoll](../../enemies/raker_ragdoll.gd). After corpses are converted to [CorpseProp](../../props/corpse.gd), they have their own collision and transportation configurations, the table only describes the original actor's ragdoll simulation.
 
-### 2.2 Assets and Import Settings
+### 4.2 Assets and Import Settings
 
-The following grids/triangles/materials/bone counts are taken from the current round's actual GLB JSON. These are file content quantities, not representing simultaneously visible faces, draw calls, or performance budget.
+The following mesh, triangle, material and bone counts come from the GLB files. These are file content quantities, not representing simultaneously visible faces, draw calls, or performance budget.
 
-| GLB | Grids | Triangles | Materials | Deform Bones | Segments and runtime usage |
+| GLB | Meshes | Triangles | Materials | Deform Bones | Segments and runtime usage |
 | --- | ---: | ---: | ---: | ---: | --- |
 | [Player v020](../../assets/models/player_test_v020/player_export_test_v020.glb) | 11 | 16,222 | 5 | 41 | production model; 1 segment TEST animation verification, official appearance will remove its library reference |
 | [Player v021](../../assets/models/player_animations_v021/player_animations_v021.glb) | 11 | 16,222 | 5 | 41 | 25 official animations, only extract animations, do not replace v020 grids/skeleton |
 | [Player Disassembly](../../assets/models/player_dismemberment/player_dismemberment.glb) | 27 | 19,822 | 9 | 41 | 0 segments. Grids for parts and both ends sealed, retain official skeleton/Skin |
 | [Player Injured Animation](../../assets/models/player_dismemberment/player_injury_animations.glb) | 27 | 19,822 | 9 | 41 | 6 segments. Only extract and convert animations to official skeleton |
-| [Raker](../../assets/models/raker/raker.glb) | 1 | 30,242 | 6 | 54 | production model and 41 animations |
+| [Raker](../../assets/models/raker/raker.glb) | 1 | 34,068 | 6 | 54 | production model and its animations; the Crawler and Reverse Crawler use the same file |
 
 Player disassembly's 19,822 faces including sealed parts. Asset README's 16,366 faces are disassembled clothing/body surface subsets, the two statistics ranges are different. First-person copy, shadow copy, and amputations will add additional runtime costs.
 
@@ -70,7 +117,7 @@ Animation source sampling, Godot import sampling, and physics tick are managed s
 
 Source location: player original and v020 exported files are in the asset README recorded external `Projects/3d/`; player animations/disassembly sources are in [player_animations_v021](../../art_source/player_animations_v021/player_animations_v021.blend) and [player_dismemberment](../../art_source/player_dismemberment/player_dismemberment.blend); Raker appearance source is [monster_refined_v021](../../art_source/monster_refined_v021/monster_refined_v021.blend), 2026-11-08 nine-segment motion refinement source is [raker_motion_v022](../../art_source/raker_motion_v022/README.md). External file locations are recorded in the README, this round has not checked their existence or content.
 
-### 2.3 Bone Names and Animation Interface
+### 4.3 Bone Names and Animation Interface
 
 There are two characters using `_L/_R` for left and right bones, determined by the character's own left and right. Shared usage names include `root`, `pelvis`, `spine_01/02`, `neck_01/02`, `head`, `clavicle_L/R`, `upper_arm_L/R`, `forearm_L/R`, `hand_L/R`, `thigh_L/R`, `shin_L/R`, `foot_L/R`. Player fingers have two joints. Raker has four fingers with three joints each, thumb with two joints, and also includes `spine_03`, `hump`, `jaw`, `toe_L/R`. Similar bone names do not mean they can be directly swapped for animations or rest pose.
 
@@ -85,7 +132,7 @@ There are two characters using `_L/_R` for left and right bones, determined by t
 
 Player Formal Library is `locomotion`/`injury`; Raker Restores the `game` Library of Each Actor and the `_loop` Name Consumed During Godot Import. GLB Only Animations with the Same Name Will Not Automatically Integrate with State Switching. Raker's Attacks and Bites Are Synchronized by the Character Program and Hit Time, Damage Can Only Be Calculated Once. Detailed Timing See [Raker Asset Description](../../assets/models/raker/README.md).
 
-## 3. Player Five-Cut Interface
+## 5. Player Five-Cut Interface
 
 <a id="player-five-cuts"></a>
 
@@ -109,7 +156,7 @@ Piece Names Are `Part_<part>__*`, Body End `Wound_<part>_*`, Limb End `Cap_<part
 
 Living Five-Part Status Is Preserved in Checkpoints and Across World3D. Limb Loss and Bloodstains Are Temporary Effects. Complete Bodies Are Saved Through CorpseProp with Type, Parts, and 41/54 Bone Local Pose, Not Saving Each Limb Angular Velocity or Temporary Holding. Save Format and Version Are Based on [Current Structure](../../architecture.md) and [CorpseProp](../../props/corpse.gd). Formal Raker Bite Can Cut Left Arm or Head, Other Fixed Cuts Are Triggered by playground.
 
-## 4. Replacement, Addition, and Acceptance
+## 6. Replacement, Addition, and Acceptance
 
 Before Replacing a Model, Confirm Its Character Specifications, Appearance Path, Required Bone Names, Rest Pose, Skin, Animation Names, Sampling Settings, and Ragdoll Size. If Changing Any Interface, Synchronize Adjustments to Appearance, IK, Physics, and Corresponding Tests. Existing Characters Have No Common Resource Configuration or Automatic Bone Mapping, Specification Documents Do Not Represent Direct Plug-and-Play of Any GLB.
 
@@ -119,5 +166,5 @@ Before Replacing a Model, Confirm Its Character Specifications, Appearance Path,
 4. Check Ragdoll/Limb Loss Pose Handover, Speed Inheritance, Collision, Restoration, and Saving. Each Character's Different Physics Configuration Is Verified Separately.
 5. Select Applicable Regressions According to [Test Guide](../../tests/README.md) and Use Unified Runner. Physical and Visual Changes Are Observed in Real Machine According to [playground Guide](playgrounds.md).
 
-Player Import, Formal Model, Frame Skin, Ragdoll, Limb Loss, and Raker Appearance Specific Self-Tests Have Been Removed from Core Automatic List. Currently Retain [Raker Grab](../../tests/test_raker_grab.gd) and [Slender Speaker Grab](../../tests/test_slender_speaker_acquisition.gd) Etc. Behavior Checks. New Character Assets Still Need Self-Check Import, Skin, and Actual Pose, No General Asset Validator Is Available.
+Player Import, Formal Model, Frame Skin, Ragdoll, Limb Loss, and Raker Appearance Specific Self-Tests Have Been Removed from Core Automatic List. Currently Retain [Raker Grab](../../tests/test_raker_grab.gd) and [Slender Speaker Grab](../../tests/test_slender_speaker_acquisition.gd) Etc. Behavior Checks. New characters still need their import, skin and actual poses checked. The [Blender audit](blender-authoring.md#audit-with-numbers) covers geometry and skin weights, and the [review images](#review-images) cover the look.
 

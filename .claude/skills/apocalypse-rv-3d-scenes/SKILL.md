@@ -1,6 +1,6 @@
 ---
 name: apocalypse-rv-3d-scenes
-description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings, POIs, RV parts, equipment, props, meshes, and materials. Use for Blender modeling and renders, graybox replacements, choosing a modeling approach, or text on models.
+description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings, POIs, RV parts, equipment, props, characters, monsters, meshes, and materials. Use for Blender modeling and renders, monster or player models, graybox replacements, choosing a modeling approach, or text on models.
 ---
 
 # ApocalypseRV 3D Scenes
@@ -26,6 +26,10 @@ Skip small details that cost a lot of work for little visible gain at play dista
 <!-- claude-only: approval -->
 Use an `AskUserQuestion` card for each approval gate.
 <!-- /claude-only -->
+
+## Characters and monsters
+
+Read the [character guide](../../../docs/guides/character-modeling.md) before designing, modeling or restyling the player or a monster. It holds the look standard, the steps with the user's three approvals (design, silhouette, result), and the review command that shows every creature under the same light. When the shape or idea is wrong, go back to the reference or the blockout. Do not add surface detail to fix it.
 
 ## Inspect the integrated result
 

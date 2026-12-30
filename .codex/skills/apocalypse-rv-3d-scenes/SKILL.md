@@ -1,7 +1,7 @@
 ---
 # Generated from .claude/skills/apocalypse-rv-3d-scenes/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-3d-scenes
-description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings, POIs, RV parts, equipment, props, meshes, and materials. Use for Blender modeling and renders, graybox replacements, choosing a modeling approach, or text on models.
+description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings, POIs, RV parts, equipment, props, characters, monsters, meshes, and materials. Use for Blender modeling and renders, monster or player models, graybox replacements, choosing a modeling approach, or text on models.
 ---
 
 # ApocalypseRV 3D Scenes
@@ -24,6 +24,10 @@ Skip small details that cost a lot of work for little visible gain at play dista
 2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and send the user captures of the massing and routes. Hand over a playable blockout with the [playground skill](../apocalypse-rv-playgrounds/SKILL.md) only when a route has to be walked to judge it. Get the user's approval on massing and routes before detailing.
 3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared finishes. Start with the kit's standard dimensions. Review fixed views against the reference and send the user the final captures.
 
+
+## Characters and monsters
+
+Read the [character guide](../../../docs/guides/character-modeling.md) before designing, modeling or restyling the player or a monster. It holds the look standard, the steps with the user's three approvals (design, silhouette, result), and the review command that shows every creature under the same light. When the shape or idea is wrong, go back to the reference or the blockout. Do not add surface detail to fix it.
 
 ## Inspect the integrated result
 
