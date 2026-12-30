@@ -2,6 +2,7 @@ extends "res://enemies/monster_model_visual.gd"
 ## Per-actor animation library; imported resources are never mutated.
 const LOOPS := ["idle", "walk", "chase", "sprint", "crouch_idle", "crouch_walk", "climb_loop", "hang_idle", "slip_loop", "fall_loop"]
 var skeleton: Skeleton3D
+var throat: MeshInstance3D
 var pose_modifier: SkeletonModifier3D
 var actor: Raker
 var locked := 0.0
@@ -38,6 +39,7 @@ func _ready() -> void:
 	actor.death_started.connect(_death)
 	actor.alert_started.connect(_alert)
 	skeleton = $Model.find_child("Skeleton3D", true, false)
+	throat = skeleton.find_child("Throat", true, false)
 	pose_modifier = preload("res://enemies/raker_pose_modifier.gd").new()
 	pose_modifier.actor = actor
 	skeleton.add_child(pose_modifier)
@@ -104,8 +106,28 @@ func _death() -> void:
 	locked = 100
 	animation_player.pause()
 
+func _breathe() -> void:
+	var grab := actor.grab
+	var inhale := 0.0
+	match grab.phase:
+		grab.Phase.REACH:
+			inhale = .35 * smoothstep(.35, 1.0, grab.elapsed / grab.reach_duration)
+		grab.Phase.HOLD:
+			# Flare the hooks on capture, exhale through the struggle, then
+			# draw the airway wide as the head pulls back.
+			var t: float = grab.elapsed / grab.GrabRules.HOLD_DURATION
+			inhale = .35 + .35 * smoothstep(0.0, .24, t) - .56 * smoothstep(.24, .73, t)
+			inhale += .86 * smoothstep(.83, 1.0, t)
+		grab.Phase.BITE:
+			inhale = 1.0 - smoothstep(.20, .80, grab.elapsed / grab.BITE_CONTACT)
+		grab.Phase.NONE:
+			inhale = actor.get_node("Audio").breath_lift() * .4
+	if not is_equal_approx(throat.get_blend_shape_value(0), inhale):
+		throat.set_blend_shape_value(0, inhale)
+
 func _process(delta: float) -> void:
 	if actor.is_dead or (actor.ragdoll != null and actor.ragdoll.is_busy()): return
+	_breathe()
 	# The lock also runs down during a grab, or its last pose would freeze for a
 	# second time once the grab is over.
 	locked = maxf(0, locked-delta)

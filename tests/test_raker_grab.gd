@@ -115,6 +115,28 @@ func check_grab_clips(animation: AnimationPlayer) -> void:
 			var end_track := finish.find_track(jaw_path, Animation.TYPE_ROTATION_3D)
 			check(end_track >= 0 and closed.angle_to(finish.rotation_track_interpolate(end_track, finish.length)) < .01, "Filter reseals after %s %s" % [variant, ending])
 
+func check_throat() -> void:
+	const STEP := 1.0 / 60.0
+	var visual := actor.get_node("BodyMesh")
+	var throat: MeshInstance3D = visual.throat
+	var tissue := throat.get_active_material(0) as StandardMaterial3D
+	check(tissue != null and tissue.vertex_color_use_as_albedo, "The imported throat keeps its tissue and tooth colors")
+	capture(GrabRules.MIN_PRESSES)
+	visual._process(STEP)
+	var caught := throat.get_blend_shape_value(0)
+	actor.grab.tick(GrabRules.HOLD_DURATION * .25)
+	visual._process(STEP)
+	check(throat.get_blend_shape_value(0) > caught, "The hooks flare as the Raker lifts its victim")
+	actor.grab.tick(GrabRules.HOLD_DURATION * .5)
+	visual._process(STEP)
+	check(throat.get_blend_shape_value(0) < caught, "The throat exhales during the struggle")
+	actor.grab.tick(GrabRules.HOLD_DURATION * .25)
+	visual._process(STEP)
+	check(throat.get_blend_shape_value(0) > caught, "The airway opens for the lunge")
+	actor.grab.tick(Grab.BITE_CONTACT)
+	visual._process(STEP)
+	check(is_zero_approx(throat.get_blend_shape_value(0)), "The throat contracts by tooth contact")
+
 func check_grab_transitions(animation: AnimationPlayer) -> void:
 	const STEP := 1.0 / 60.0
 	var visual := actor.get_node("BodyMesh")
@@ -639,6 +661,7 @@ func run() -> void:
 	actor.grab.tick(.6)
 	check(actor.grab.phase==Grab.Phase.MISS and not player.is_grabbed(),"Windup rechecks range")
 	check_grab_clips(animation)
+	check_throat()
 	await check_grab_transitions(animation)
 	await check_hoist(animation)
 	await check_alert(animation)

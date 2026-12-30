@@ -1,6 +1,6 @@
 # Characters and monsters
 
-How the player and every monster should look, how one gets made, and the contracts a rigged model must keep in the game. The masked Raker is the first close-range example of the look standard. Its 11,824 triangles fit the 6,000–12,000 range.
+How the player and every monster should look, how one gets made, and the contracts a rigged model must keep in the game. The masked Raker is the first close-range example of the look standard. Its 11,984 triangles fit the 6,000–12,000 range.
 
 [Player model](../../assets/models/player_test_v020/README.md) · [Player animations](../../assets/models/player_animations_v021/README.md) · [Player dismemberment](../../assets/models/player_dismemberment/README.md) · [Raker model](../../assets/models/raker/README.md) · [Monster design intent](../../GDD.md#section-8)
 
@@ -110,7 +110,7 @@ The following mesh, triangle, material and bone counts come from the GLB files. 
 | [Player v021](../../assets/models/player_animations_v021/player_animations_v021.glb) | 11 | 16,222 | 5 | 41 | 25 official animations, only extract animations, do not replace v020 grids/skeleton |
 | [Player Disassembly](../../assets/models/player_dismemberment/player_dismemberment.glb) | 27 | 19,822 | 9 | 41 | 0 segments. Grids for parts and both ends sealed, retain official skeleton/Skin |
 | [Player Injured Animation](../../assets/models/player_dismemberment/player_injury_animations.glb) | 27 | 19,822 | 9 | 41 | 6 segments. Only extract and convert animations to official skeleton |
-| [Raker](../../assets/models/raker/raker_mask.glb) | 1 | 11,824 | 3 | 54 | 41 clips, split mask and suit |
+| [Raker](../../assets/models/raker/raker_mask.glb) | 2 | 11,984 | 4 | 54 | 41 clips, split mask, breathing throat and suit |
 | [Crawler and Reverse Crawler](../../assets/models/raker/raker.glb) | 1 | 34,068 | 6 | 54 | Original v024 rig and mesh, also the source for Raker motion |
 
 Player disassembly's 19,822 faces including sealed parts. Asset README's 16,366 faces are disassembled clothing/body surface subsets, the two statistics ranges are different. First-person copy, shadow copy, and amputations will add additional runtime costs.

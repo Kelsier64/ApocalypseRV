@@ -449,6 +449,7 @@ def hood():
             ring.append(point(p, tint(SUIT, k * (1 + wave * 2)), "head"))
         rings.append(ring)
     loft(rings)
+    face_start = len(verts)
     sweep(
         [
             ((0, y, z), rx, rz, tint(SKIN, k), "head")
@@ -466,6 +467,11 @@ def hood():
         Z,
         0.069,
     )
+    # Clear the palate. The old solid face extended behind the upper
+    # incisors and cut across the airway when the jaw dropped.
+    for p in verts[face_start:]:
+        if p.y < -.08:
+            p.z = max(p.z, MOUTH + .012)
 
 
 def lenses():
@@ -511,6 +517,8 @@ def lenses():
 
 
 MOUTH = 2.013
+THROAT_MATERIAL = 3
+THROAT_TRAVEL = .106  # Jaw drop at the filter, including hinge rotation.
 
 
 def filter_half(s):
@@ -554,7 +562,7 @@ def filter_half(s):
         sweep(
             [
                 ((x, -0.213 - depth, MOUTH + s * z), 0.0035, 0.0036, tint(METAL, k), bone)
-                for z, depth, k in [(0.003, 0.001, 0.52), (length * 0.54, 0.003, 0.8), (length, 0, 0.49)]
+                for z, depth, k in [(0.003, 0.001, 0.52), (length, 0, 0.49)]
             ],
             4,
             material=1,
@@ -562,7 +570,7 @@ def filter_half(s):
     sweep(
         [
             ((x, -0.217, MOUTH + s * 0.0032), 0.004, 0.003, tint(METAL, k), bone)
-            for x, k in [(-0.076, 0.54), (-0.068, 0.94), (0, 0.78), (0.068, 0.98), (0.076, 0.54)]
+            for x, k in [(-0.076, 0.54), (-0.068, 0.94), (0.068, 0.98), (0.076, 0.54)]
         ],
         5,
         Y,
@@ -638,33 +646,61 @@ def maw():
                 ring.append(point((s * x * r, y, MOUTH + z), tint(col, k), mix("head", "jaw", w)))
             rings.append(ring)
         loft(rings)
-    sweep(
-        [
-            ((0, y, MOUTH + z), a, b, DARK, mix("head", "jaw", w))
-            for y, z, a, b, w in [
-                (-0.124, -0.037, 0.06, 0.041, 1),
-                (-0.124, -0.013, 0.083, 0.047, 1),
-                (-0.121, 0, 0.087, 0.052, 0.45),
-                (-0.122, 0.018, 0.084, 0.046, 0),
-                (-0.104, 0.054, 0.061, 0.034, 0),
-            ]
-        ]
-    )
-    sweep(
-        [
-            ((0, y, MOUTH + z), a, b, tint(GUM, k), "jaw")
-            for y, z, a, b, k in [
-                (-0.076, -0.018, 0.035, 0.01, 0.42),
-                (-0.128, -0.012, 0.041, 0.011, 0.66),
-                (-0.147, -0.014, 0.031, 0.008, 0.79),
-                (-0.159, -0.016, 0.018, 0.004, 0.62),
-            ]
-        ],
-        12,
-        X,
-        Z,
-        0.04,
-    )
+
+
+def living_filter():
+    """Pleated throat behind the fangs. Only the throat needs a morph buffer."""
+    dilation = {}
+    rings = []
+    hooks = []
+    # Start inside the cheeks, roll over the wet ridges into a recessed
+    # black airway. Jaw weights unfold the outer skirt with the mouth.
+    # radius, depth, jaw influence amplitude, relief, light, expansion
+    for r, depth, jaw, relief, light, expand in [
+        (.080, .102, .50, .000, .15, .000),
+        (.069, .147, .49, .004, .42, .000),
+        (.046, .146, .25, .014, .84, .006),
+        (.021, .142, .08, .014, .96, .012),
+        (.017, .133, .07, .006, .34, .012),
+        (.013, .113, .05, .000, .04, .009),
+    ]:
+        ring = []
+        for i in range(36):
+            # Twelve unequal, slightly swept folds. The steep edge catches
+            # the flashlight while the valleys stay dark.
+            ridge = (1, .38, 0)[i % 3]
+            a = tau * i / 36 + .045 * sin(i * 1.7) + (.069 - r) * 2
+            radial = X * cos(a) + Z * sin(a)
+            radius = r + relief * (.22 - .4 * ridge + .09 * sin(5 * a))
+            p = radial * radius - Y * (depth + relief * ridge)
+            p.z += MOUTH - .010 - jaw * THROAT_TRAVEL * sin(a)
+            w = mix("head", "jaw", .50 - jaw * sin(a))
+            color = tint((164, 55, 65), light * (.45 + .61 * ridge + .06 * sin(4 * a)))
+            idx = point(p, color, w)
+            dilation[idx] = (radial + Y * .24) * expand
+            ring.append(idx)
+            if len(rings) == 3 and i % 6 == 0:
+                hooks.append((idx, radial))
+        rings.append(ring)
+    loft(rings, material=THROAT_MATERIAL)
+
+    # Each hook rides the crest it grows out of. Evert the tips towards
+    # the viewer on inhalation, then curl them back into the airway.
+    for root, radial in hooks:
+        tangent = Y.cross(radial)
+        hook = []
+        for t, radius, shade in [(0, .0035, .40), (.43, .0027, .85), (.76, .0016, 1), (1, .00025, .78)]:
+            p = verts[root] + radial * (.002 - .012 * t * t) + Y * (.003 - .018 * t + .016 * t * t)
+            ring = []
+            for j in range(4):
+                b = j * pi / 2
+                offset = tangent * cos(b) + (radial * (1 - t) - Y * t) * sin(b)
+                idx = point(p + offset * radius, tint(BONE, shade), weights[root])
+                dilation[idx] = dilation[root] + (radial * .004 - Y * .01) * t
+                ring.append(idx)
+            hook.append(ring)
+        loft(hook, material=THROAT_MATERIAL)
+    return dilation
 
 
 def grime():
@@ -692,7 +728,7 @@ def grime():
     )
 
 
-def export():
+def export(dilation):
     # Keep the v024 skeleton and compressed animation accessors byte for byte.
     # Strip the old mesh and images, retaining only skin and animation data.
     source = SOURCE.read_bytes()
@@ -794,7 +830,12 @@ def export():
                 "name"
             ]
     mesh = bpy.data.meshes.new("Containment")
-    mesh.from_pydata(verts, [], faces)
+    # Shade the folds at full gape. In bind space the jaw compresses
+    # their height, which would give the ridges nearly vertical normals.
+    shading = verts.copy()
+    for i in dilation:
+        shading[i] = verts[i] + Z * (.5 - weights[i]["jaw"]) * THROAT_TRAVEL
+    mesh.from_pydata(shading, [], faces)
     for poly, mat in zip(mesh.polygons, surfaces):
         poly.material_index = mat
     bm = bmesh.new()
@@ -811,10 +852,10 @@ def export():
     g["materials"] = []
     parts = []
     for mat, (name, metal, rough) in enumerate(
-        [("Quarantine", 0.02, 0.81), ("Grille", 0.26, 0.5), ("SmokedGlass", 0.24, 0.16)]
+        [("Quarantine", 0.02, 0.81), ("Grille", 0.26, 0.5), ("SmokedGlass", 0.24, 0.16), ("LivingFilter", 0, 0.29)]
     ):
         pbr = {"baseColorFactor": [0.86, 0.84, 0.82, 1], "metallicFactor": metal, "roughnessFactor": rough}
-        if mat != 2:
+        if mat in (0, 1):
             pbr["baseColorTexture"] = {"index": 0}
         g["materials"].append({"name": name, "pbrMetallicRoughness": pbr})
         points, normals, colors, uv, ids, influence, indices = [], [], [], [], [], [], []
@@ -822,9 +863,11 @@ def export():
         for face in mesh.polygons:
             if face.material_index != mat:
                 continue
-            normal = face.normal
-            axis = max(range(3), key=lambda i: abs(normal[i]))
+            axis = max(range(3), key=lambda i: abs(face.normal[i]))
             for i in face.vertices:
+                normal = face.normal
+                if mat == THROAT_MATERIAL:
+                    normal = normal.lerp(mesh.vertices[i].normal, .78).normalized()
                 key = (i, tuple(round(k, 4) for k in normal))
                 if key not in cache:
                     cache[key] = len(points)
@@ -849,7 +892,18 @@ def export():
             "WEIGHTS_0": attribute(influence, 5126),
         }
         parts.append({"attributes": attrs, "indices": attribute(indices, 5123), "material": mat})
-    g["meshes"] = [{"name": "RakerMask", "primitives": parts}]
+        if mat == THROAT_MATERIAL:
+            deltas = [dilation[i] for i, _normal in cache]
+            parts[-1]["targets"] = [{"POSITION": attribute([(d.x, d.z, -d.y) for d in deltas], 5126, True)}]
+    # Keep the morph local to this small mesh, sharing the original skin.
+    throat = parts.pop(THROAT_MATERIAL)
+    g["meshes"] = [
+        {"name": "RakerMask", "primitives": parts},
+        {"name": "Throat", "primitives": [throat], "weights": [0], "extras": {"targetNames": ["Inhale"]}},
+    ]
+    rig_node = next(n for n in g["nodes"] if n["name"] == "Raker_Rig")
+    rig_node["children"].append(len(g["nodes"]))
+    g["nodes"].append({"name": "Throat", "mesh": 1, "skin": 0})
     g["buffers"] = [{"byteLength": len(blob)}]
     header = json.dumps(g, separators=(",", ":")).encode()
     header += b" " * (-len(header) % 4)
@@ -873,4 +927,4 @@ for side in ("_L", "_R"):
 hood()
 lenses()
 maw()
-export()
+export(living_filter())

@@ -62,7 +62,7 @@
 | 地堡警報 | 遠遠看不看得到紅光、來不來得及停下；蹲下穿過、等它抬頭再走的節奏順不順；警報聲夠不夠嚇人、會不會太吵；Raker 衝向感應器時躲不躲得掉、能不能拿來調虎離山；警報箱找不找得到；每層的數量會不會太煩。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Indoor alarm` 場景 |
 | 地堡漏雨房 | 雨滴、水花與漣漪夠不夠像下雨；水聲夠大但不刺耳，從門外聽得出來；進門後聽不見 Raker 靠近的感覺合不合理、會不會不公平；玩家看不看得懂在裡面可以放心跑；出現機率是否太低。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Rain room` 場景 |
 | 淹水房的深坑線索 | 拿手電筒照水面，淺水透出的褐色和深坑的黑分不分得出來，會不會太明顯或根本看不出來；走動時水底的光自不自然；倒影夠不夠清楚。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Flooded rooms` 場景，Esc → Playground 的 `Next room with deep water` |
-| Raker 面具與防護衣 | 在[地堡](../../tests/playgrounds/bunker_playground.tscn)隔著門框看巡邏、追逐與停步嗅探，確認駝背和爪尖在低光下看得清楚，側照不露牙。用 [Raker 試玩場景](../../tests/playgrounds/raker_playground.tscn)看正面、低姿勢撲抓、咬合、撲空與掙脫，確認裂口、雙手包圍和咬合聲的節奏。另看駕駛座近距離是否穿模。 |
+| Raker 面具與防護衣 | 在[地堡](../../tests/playgrounds/bunker_playground.tscn)隔著門框看巡邏、追逐與停步嗅探，確認駝背和爪尖在低光下看得清楚，側照不露牙。用 [Raker 試玩場景](../../tests/playgrounds/raker_playground.tscn)看正面、低姿勢撲抓、咬合、撲空與掙脫，確認裂口、雙手包圍和咬合聲的節奏。開著手電筒被抓時，留意甩動中能不能看清倒鉤，以及咬下前喉嚨突然張開、收緊的動作。另看駕駛座近距離是否穿模。 |
 | Raker 追逐與撲抓 | 背對牠逃跑時，能不能靠重腳步和越來越急的粗喘聽出方向、距離，會不會聽不見撲抓前兆；繞過轉角後，能不能從嗅探聲聽出牠跟丟了；抓住和咬空好不好分辨。正面、背後被抓夠不夠嚇人；被抓離地面甩動時畫面會不會太晃，布娃娃身體自不自然；掙脫後落地順不順；側閃後撲空的動作順不順；狹窄走道裡手肘會不會穿牆；在地堡裡繞過道具、長凳和門框時順不順，還會不會卡住，跨過地上的矮道具會不會看起來像穿過去。用 [raker_playground](../../tests/playgrounds/raker_playground.tscn) 或在地堡遇到 |
 | Raker 追丟後回房 | 逃出地堡再進來，門口是不是空的、有沒有喘息空間；躲過一次後牠慢慢走回去，來不來得及趁機離開或搜刮，會不會太安全；走回去的路上又撞見牠公不公平。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Encounter behavior`，回訪要在正式遊戲裡試 |
 | RV 換檔 | 煞停後鬆開再按 S 倒車順不順手、倒檔時油門和腳煞車互換會不會搞混、坡上煞停後開始滑動時能不能順利倒車，以及在駕駛座聽到的打齒聲音量是否合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |

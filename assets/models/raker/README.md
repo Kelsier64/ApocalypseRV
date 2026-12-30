@@ -2,7 +2,9 @@
 
 [The Raker](../../../enemies/raker.tscn) and [restored remains](../../../props/corpse.gd) use [raker_mask.glb](raker_mask.glb). [Crawler](../../../enemies/crawler.tscn) and [Reverse Crawler](../../../enemies/reverse_crawler.tscn) keep the unmasked [raker.glb](raker.glb). See the [design reference](../../../docs/reference/ref_picture/monsters/raker-mask.png) and [encounter rules](../../../docs/systems/enemies.md#raker).
 
-The masked model has one skinned mesh, 11,824 triangles, three materials, 54 bones and 41 clips. The single 256 × 256 wear map multiplies the vertex colors. The [Godot import](raker_mask.glb.import) assigns [Quarantine](quarantine.tres) to the suit, exposed skin and mouth. Keep vertex colors enabled or all three render white.
+The masked model has two skinned meshes, 11,984 triangles, four materials, 54 bones and 41 clips. The [Godot import](raker_mask.glb.import) assigns [Quarantine](quarantine.tres) to the suit, exposed skin and gums. The 256 × 256 wear map multiplies their vertex colors. The 596-triangle throat shares the skeleton and uses a separate [wet material](living_filter.tres). Keep vertex colors enabled on both materials.
+
+Only the throat carries the `Inhale` blend shape. Twelve folds stretch between head and jaw, with six hooks rooted on alternating crests. The [visual script](../../../enemies/raker_visual.gd) opens the airway and turns the hooks outward on the grab clock. Preview a live grab to see this motion alongside the jaw clips.
 
 The hood, lenses and upper grille follow the head. The lower grille and lower teeth follow the jaw. Mixed weights stretch the cheeks. The gloves and claws follow each original finger chain. The closed grille hides the teeth during locomotion, tracking and the alert. Grab variants share the standing jaw opening through reach, hold and miss. The lower half rotates and drops as the mouth opens. The bite clamps on flesh, while a miss, escape or release ends fully closed.
 
