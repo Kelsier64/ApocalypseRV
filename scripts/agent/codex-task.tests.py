@@ -117,6 +117,18 @@ class CodexTaskTests(unittest.TestCase):
         self.run_task("write", *options)
         self.run_task("resume", *options, "--resume", self.identifier, "--fast", error="--fast works only on a new run")
 
+    def test_image_mode(self):
+        reference = self.fixture / "reference image.png"
+        reference.write_bytes(b"fixture")
+        sent = self.run_task("image", "--mode", "image", "--image", str(reference))
+        self.assertIn("built-in image_gen tool", sent)
+        command = self.cli_calls[-1]
+        self.assertEqual(command[command.index("-s") + 1], "workspace-write")
+        self.assertEqual(Path(command[command.index("-C") + 1]), (self.fixture / "image").resolve())
+        self.assertEqual(Path(command[command.index("-i") + 1]), reference.resolve())
+        self.run_task("no-image", "--mode", "image", "--image", str(self.fixture / "none.png"), error="image not found")
+        self.run_task("wrong-mode", "--mode", "read", "--image", str(reference), error="only supported in image mode")
+
     def test_requires_landing_and_known_session(self):
         options = ["--mode", "write", "--topic", "fixture-main"]
         self.worktree("fixture-main")

@@ -88,9 +88,9 @@ Route each piece of work by this table. The first row that fits wins; it overrid
 | A settled, self-contained task with a clear definition of done: feature, bug fix, test, refactor, scene or 3D integration, docs, web research, repo exploration, review | Codex (OpenAI, through the `codex` skill) |
 | The same, when the user asks for a Claude session | A Claude session (`start_session`) |
 | A complex model that is missing, found during other work | The [model queue](docs/guides/image-to-3d-workflow.md#model-requests): add an entry, leave a simple stand-in, tell the user. It is made later, when the user starts a batch |
-| Images: reference images, textures, concept art, icons | You, here: reuse an existing one or ask the user for it; Claude and local ComfyUI cannot generate images |
+| Images: reference images, textures, concept art, icons | Reuse an existing one, or generate it with Codex: the `codex` skill's [image mode](.claude/skills/codex/SKILL.md#images). Run it without asking |
 
-- **Discuss, then offer once.** Settle a task with the user first. Then ask who does it with one `AskUserQuestion` card, recommendation first, and wait. When the task is also a large change (see Git), put "PR or `main`" on the same card as a second question. Skip any question the user already answered in this request. One answer covers that task and its follow-up runs.
+- **Discuss, then offer once.** Settle a task with the user first. Then ask who does it with one `AskUserQuestion` card, recommendation first, and wait. When the task is also a large change (see Git), put "PR or `main`" on the same card as a second question. Skip any question the user already answered in this request. One answer covers that task and its follow-up runs. Image runs need no card.
 - **A new task gets a new session.** Send a running or finished session only questions and corrections about its own task. Unrelated work, such as a fix found while reviewing its PR, goes to a fresh session, on that PR's branch when it lands there.
 - **Codex** saves Claude tokens: it works in its own worktree, runs the tests and lands on `origin/main` itself (or opens a PR), and you check only the key points its report flags.
 - **agy is paused.** Do not offer or run it. The [harness-maintenance skill](.claude/skills/harness-maintenance/SKILL.md) says how to turn it back on.

@@ -41,6 +41,11 @@ RESEARCH = """- Use live web search. Do not read or change local files.
 READ = """- Read-only task in this repository. Do not change, stage or commit anything.
 - Back every claim about the code with a file:line reference. Mark guesses as guesses."""
 
+IMAGE = """- Generate every image with the built-in image_gen tool (imagegen skill). Never use its API/CLI fallback or draw a substitute with code. If the tool is missing or refuses, say BLOCKED and quote the error.
+- Attached images are the references the brief describes. Copy each final image into the current directory as PNG under the name the brief gives, and change nothing else on disk.
+- Look at each result. When it misses the brief, change the prompt and try again, once per image and only for a clear miss: every image draws on the plan limits.
+- Report for each image: file name, pixel size, whether it has real transparency, the final prompt, and remaining flaws."""
+
 LAND_PR = """- The user chose worktree + PR. This choice governs landing for this session. Never push to main or merge the PR.
 - When done and verified, commit and fetch origin. Rebase onto a fresh origin/main before the first push. If the topic branch has been pushed before, merge origin/main into it instead of rebasing.
 - Push only the topic branch with git push -u origin HEAD:refs/heads/{branch}. Open the PR with gh pr create --base main --head {branch} and include what changed, test results, and what was not verified. Reuse the URL if that PR is already open. Return the PR URL and leave the worktree in place."""
@@ -68,11 +73,13 @@ WRITE = """- The user approved this delegation in the worktree {workdir} on bran
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("research", "read", "write"), default="research")
+    parser.add_argument("--mode", choices=("research", "read", "write", "image"), default="research")
     parser.add_argument("--brief-file", type=Path)
     parser.add_argument("--out-dir", type=Path)
     parser.add_argument("--topic")
     parser.add_argument("--resume")
+    parser.add_argument("--image", type=Path, action="append", default=[],
+                        help="Reference image or edit target to attach; repeat for more. Image mode only")
     parser.add_argument("--model", default="gpt-6.2-sol",
                         help="Default gpt-6.2-sol; gpt-6.3-astra at high replaces sol at xhigh; gpt-6-luna defaults to xhigh effort")
     parser.add_argument("--effort", choices=("medium", "high", "xhigh"))
@@ -222,6 +229,11 @@ def cli_args(args, workdir, answer):
         if args.resume:
             # `exec resume` has no sandbox flags of its own, so they go before the subcommand.
             command += ["resume", args.resume]
+    elif args.mode == "image":
+        # Keeps the session, unlike the read-only modes, so the usage line works.
+        command = ["exec", "-s", "workspace-write", "-C", str(workdir)]
+        for path in args.image:
+            command += ["-i", str(path.resolve())]
     else:
         command = ["exec", "-s", "read-only", "-C", str(workdir), "--ephemeral"]
     if not args.resume:
@@ -244,6 +256,11 @@ def run(args, root, sessions):
             args.resume = validate_resume(args, workdir, session_dir, sessions)
     elif args.landing or args.resume:
         raise ValueError("--landing and --resume are only supported in write mode.")
+    if args.image and args.mode != "image":
+        raise ValueError("--image is only supported in image mode.")
+    for path in args.image:
+        if not path.is_file():
+            raise ValueError(f"image not found: {path}")
     if args.fast and args.resume:
         raise ValueError("--fast works only on a new run; the CLI cannot set the speed when resuming.")
 
@@ -275,7 +292,7 @@ def run(args, root, sessions):
     elif args.mode == "read":
         workdir, contract = root, READ
     else:
-        workdir, contract = output, RESEARCH
+        workdir, contract = output, IMAGE if args.mode == "image" else RESEARCH
 
     output.mkdir(parents=True, exist_ok=True)
     brief = args.brief_file.read_text(encoding="utf-8-sig").rstrip() + COMMON + "\n" + contract

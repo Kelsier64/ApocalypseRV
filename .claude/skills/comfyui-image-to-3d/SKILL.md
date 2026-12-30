@@ -20,7 +20,7 @@ uv run scripts/comfyui-image-to-3d/scripts/asset.py publish <asset> ...
 ## Reference images
 
 <!-- claude-only: image-tool -->
-Claude cannot generate images, so its part is the queue: [add an entry](../../../docs/guides/image-to-3d-workflow.md#model-requests), leave a stand-in in the scene, and tell the user. The user hands batches to an agent that can generate images. Run `make` and `publish` only when the user asks for it and the references exist.
+Generate them with the `codex` skill's [image mode](../codex/SKILL.md#images), from the prompts that `check` prints. Copy each one to the path it names. Outside a batch the user started, only [add an entry](../../../docs/guides/image-to-3d-workflow.md#model-requests), leave a stand-in in the scene, and tell the user.
 <!-- /claude-only -->
 
 ## Long commands

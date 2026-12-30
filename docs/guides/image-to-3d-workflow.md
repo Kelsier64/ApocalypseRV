@@ -1,6 +1,6 @@
 # Image-to-3D workflow
 
-Turn one reference image into a textured static prop with the local ComfyUI TRELLIS.2 graph. An agent that can generate images runs every step when the user starts the batch. An agent that cannot only adds entries to the list.
+Turn one reference image into a textured static prop with the local ComfyUI TRELLIS.2 graph. The agent runs every step when the user starts the batch: Codex generates the reference images itself, and Claude gets them from Codex. Until then, agents only add entries to the list.
 
 The work list is [art_source/image_to_3d.toml](../../art_source/image_to_3d.toml). Each entry holds the scene, finished size, triangle budget and description of one prop, so commands take only the asset name. Run them from the repository root on the GPU machine:
 

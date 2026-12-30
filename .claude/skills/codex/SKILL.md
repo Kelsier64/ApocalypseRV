@@ -1,6 +1,6 @@
 ---
 name: codex
-description: Delegate a task to OpenAI Codex (GPT) through the Codex desktop app's CLI, so the work runs on the user's ChatGPT quota instead of Claude tokens. Load when a task discussed with the user is settled and you are about to offer Codex, when the user agrees to or asks to "use Codex / GPT / OpenAI", or before briefing, running or checking a Codex run. Fits self-contained tasks — features, bug fixes, tests, refactors, scenes and 3D integration, web research, repo exploration and review. Not for image generation or design decisions that belong to the user.
+description: Delegate a task to OpenAI Codex (GPT) through the Codex desktop app's CLI, so the work runs on the user's ChatGPT quota instead of Claude tokens. Load when a task discussed with the user is settled and you are about to offer Codex, when the user agrees to or asks to "use Codex / GPT / OpenAI", or before briefing, running or checking a Codex run. Also load it before generating or editing any image (reference images, textures, concept art, icons), which Claude cannot do itself. Fits self-contained tasks — features, bug fixes, tests, refactors, scenes and 3D integration, web research, repo exploration and review. Not for design decisions that belong to the user.
 ---
 
 # Codex as a subagent
@@ -11,7 +11,7 @@ Codex has its own harness in this repo (`AGENTS.md`, `.codex/`) with the same ru
 
 ## Ask first
 
-Never start a run on your own initiative. Once the task is settled, follow [Discuss, then offer once](../../../CLAUDE.md#delegation): the card names the task and the mode, and offers Codex or doing it yourself, your recommendation first. A write run also needs the landing choice, `main` or a PR. Use `main` unless the change is large enough to ask about.
+Image runs need no question: the user allowed them for good on 2026-12-31. Never start any other run on your own initiative. Once the task is settled, follow [Discuss, then offer once](../../../CLAUDE.md#delegation): the card names the task and the mode, and offers Codex or doing it yourself, your recommendation first. A write run also needs the landing choice, `main` or a PR. Use `main` unless the change is large enough to ask about.
 
 ## Route
 
@@ -19,6 +19,7 @@ Never start a run on your own initiative. Once the task is settled, follow [Disc
 |---|---|---|
 | Web research, cross-checking a search | `research` | `--out-dir`, read-only, no repo |
 | "Where is X, how does it connect to Y", reviewing a diff or a plan | `read` | the checkout the script belongs to, read-only |
+| Generating or editing [images](#images) | `image` | `--out-dir`, no repo |
 | Feature, bug fix, test, refactor, scene or 3D work, docs | `write` | new worktree `.godot/agent-work/<topic>` on `codex/<topic>`, from `origin/main` |
 
 Split a large task into independent write runs with separate topics and files. Run them in parallel, never two on the same files. A write run does not see unpushed work.
@@ -69,6 +70,19 @@ uv run scripts/agent/codex-task.py --mode write --topic <topic> --landing <main-
 - **Write follow-up:** same `--topic` and `--landing`, `--resume <session id from the header>`, and a brief with only the new instruction. The script refuses to resume past 150k tokens, because every turn resends the session: start a fresh run whose brief quotes the earlier findings. Use `--force-resume` only when that context cannot be briefed.
 - **Read or research follow-up:** a new run that quotes the earlier answer.
 - Codex commits and pushes through escalations that automatic review approves, so a report listing them is normal. Denied reads of the global Git ignore file and a warning about ignored `computer_use` settings are harmless.
+
+## Images
+
+```console
+uv run scripts/agent/codex-task.py --mode image --model gpt-6-luna --brief-file "<scratchpad>/codex-<topic>/brief.md" --out-dir "<scratchpad>/codex-<topic>/run1"
+```
+
+- Generate only what the task at hand needs. The brief gives each image a file name, what it shows, the style, the background (say "truly transparent" when it must be) and what it is for. Repeat the [in-game text rule](../../../CLAUDE.md#hard-rules) in it: Codex works outside the repo and does not see AGENTS.md.
+- Attach references or an image to edit with `--image <path>`, repeated for more. To revise a result, start a new run with that image attached; this mode has no `--resume`.
+- Luna only writes the prompt and calls the image tool, so a stronger model is not needed. Allow 3 to 5 minutes per run.
+- The `usage` credits leave out the images, which draw on the plan limits separately. Watch the 5-hour limit in the header: on 2026-12-31 it rose from 10% to 58% across two runs that made at least four images, though other Codex sessions ran at the same time. Before a batch of more than a few images, tell the user the count.
+- Look at every image yourself with `Read` before using or sending it. A colored fringe around a transparent object can be the viewer ignoring alpha, so measure the alpha before calling it a flaw.
+- Move what the task keeps to its place in the repo, and leave the rest in the scratchpad. The user still approves designs and reference images where a guide says so.
 
 ## Check
 
