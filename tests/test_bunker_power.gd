@@ -74,11 +74,14 @@ func _exercise_power() -> void:
 	var other := _apparition(1)
 	var other_pose := other.global_transform
 	_press("Hold battery")
-	_check(player.get_active_item_name() == ItemNames.BATTERY, "Battery button selects a real inventory battery")
+	generator.interact(player)
+	_check(not generator.running and player.get_active_item_name() == ItemNames.BATTERY, "A battery stays in hand")
+	_press("Hold gasoline can")
+	_check(player.get_active_item_name() == ItemNames.GAS_CAN, "Gasoline button selects a real inventory can")
 	var count: int = player.inventory.items.size()
 	player.interaction._invoke(generator, "interact")
 	_check(generator.running and inside.content.powered_floors == [0] and player.inventory.items.size() == count - 1,
-		"One held battery starts floor B1")
+		"One full gasoline can starts floor B1")
 	_check(noises == [generator.global_position] and not raker.bunker_behavior.dormant, "The generator noise wakes the nearby Raker")
 	_check(generator.starter.playing, "Supplying power starts the generator at its physical source")
 	_check_motor(generator)

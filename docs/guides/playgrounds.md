@@ -481,7 +481,7 @@ In the bunker playground, F1 walks, F2 shows an overview, F3 cuts away the roof,
 
 For a direct jackpot check, run the bunker playground with `--seed=42 --art-inspect --inspect-room=r043`. Use the staged flashlight to find and pick up the full Oil Barrel. Use the main world instance playground to pick up a loose item, leave the bunker through the entrance, and verify that a return visit preserves the remaining loot.
 
-Select **Environmental hazards** for a monster-free production layout at the fixed `HAZARD_SEED`. **Visit steam pipe** starts the warning. **Visit standing water** goes to a B2 pool. Wade before and after using **Visit generator B2**, **Hold battery**, and E at the generator. **Visit hanging wire** takes you to the exposed tip. **Visit collapse** triggers falling dust at the blocked passage. Walk the detour and compare it with the explored map.
+Select **Environmental hazards** for a monster-free production layout at the fixed `HAZARD_SEED`. **Visit steam pipe** starts the warning. **Visit standing water** goes to a B2 pool. Wade before and after using **Visit generator B2**, **Hold gasoline can**, and E at the generator. **Visit hanging wire** takes you to the exposed tip. **Visit collapse** triggers falling dust at the blocked passage. Walk the detour and compare it with the explored map.
 
 Select **Flooded rooms** for a monster-free layout with several flooded rooms. **Next flooded room** steps through them. **Next room with deep water** goes to one with a pit, and the **Deep water** readout shows how far away it is. Walk in to drown.
 
@@ -489,7 +489,7 @@ For Raker sight, launch `bunker_playground.tscn` with `--seed=1` and use Esc →
 
 For encounter behavior, launch with `-- --seed=42` and choose **Encounter behavior** in Esc → Playground. **Spawn dormant Raker** starts with the flashlight off. Try crouching, **Emit noise**, and **Toggle flashlight** from different distances. **Spawn patrolling Raker** lets you track the room changes in the readout before stepping into view. **Spawn standby Black Apparition**, shine the light on it or hold your gaze, then break sight and check that it returns to standby in a dark room. Each spawn replaces the previous fixture.
 
-For floor power, use seed 42 and open Esc → Playground. Choose **Visit generator B1**, then **Hold battery** and press E at the generator. On B2 use **Hold gasoline can**. Check the startup sound, which floors light up, broken tubes, flicker and encounter reactions. Use the production entrance to check a return visit.
+For floor power, use seed 42 and open Esc → Playground. Choose **Visit generator B1**, then **Hold gasoline can** and press E at the generator. Do the same on B2. The generator refuses the battery from **Hold battery**. Check the startup sound, which floors light up, broken tubes, flicker and encounter reactions. Use the production entrance to check a return visit.
 
 For facility life, open Esc → Playground in the seed 42 bunker. Each event button closes the menu and takes you to a source. Listen for the cue's direction, distance, and room tail. Watch the fan spin up or coast to a stop, the PA indicator during static and speech, the pipe collar jolt, and the falling clamp land by the puddle. Walk between rooms to see the tube and its light flicker together. Right-click a held flashlight to inspect a dark room.
 
