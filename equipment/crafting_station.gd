@@ -1,6 +1,7 @@
 extends Item
 class_name CraftingStation
 const BODY := "printed_player"
+enum StrikeHold { NONE, STALLED, COMPLETE }
 signal output_committed(rv_id: String, item_id: String, recipe_id: String)
 signal job_delivered(job_id: String, item: Item)
 
@@ -10,6 +11,7 @@ var last_error: String = ""
 var _committing: bool = false
 var jobs: Array[Dictionary] = []
 var work_blockage := ""
+var strike_hold := StrikeHold.NONE ## The final strike holds work in place until impact.
 @export var queue_capacity: int = 4
 @onready var print_visual: CraftingPrintVisual = $PrintVisual
 
@@ -101,7 +103,7 @@ func cancel_job(id: String) -> void:
 
 func step_work(delta: float) -> void:
 	work_blockage = ""
-	if jobs.is_empty() or not can_operate():
+	if strike_hold != StrikeHold.NONE or jobs.is_empty() or not can_operate():
 		return
 	var job := jobs[0]
 	var recipe := RecipeCatalog.find(job.recipe)
@@ -132,9 +134,10 @@ func step_work(delta: float) -> void:
 			# Remove the committed job before notifying observers, so a synchronous
 			# completion retry cannot print the same job twice.
 			jobs.pop_front()
-			get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/done.tres"), self)
 			output_committed.emit(output_rv.persistent_id, item.persistent_id, recipe.recipe_id)
 			job_delivered.emit(job.id, item)
+			if strike_hold != StrikeHold.COMPLETE:
+				get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/done.tres"), self)
 		else:
 			work_blockage = last_error
 	_sync_print_visual()
@@ -233,6 +236,9 @@ func restore_service_state(state: Dictionary) -> void:
 
 func _sync_print_visual() -> void:
 	if not is_node_ready() or presentation_only: return
+	if strike_hold == StrikeHold.COMPLETE:
+		print_visual.sync_job({}, spawn_marker.transform)
+		return
 	if not jobs.is_empty() and jobs[0].recipe == "printed_player" and not jobs[0].has("crouching"):
 		# Choose once when the job reaches the front. Restores preserve its pose;
 		# later obstructions block delivery rather than changing printed geometry.

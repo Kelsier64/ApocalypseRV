@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## Owns one death's print order and the camera handoff. The station owns all work.
-enum Phase { IDLE, DYING, RECORD, WATCHING, WAKING }
+enum Phase { IDLE, DYING, RECORD, WATCHING, WAKING, FINAL_HOLD }
 const RECIPE := CraftingStation.BODY
 const PlayerVisual = preload("res://player/player_model_visual.gd")
 const FALL_SECONDS := 1.5 ## The view stays open while the body comes down.
@@ -20,8 +20,9 @@ var exterior_shade: ColorRect
 var exterior_status: Label
 var interior: PoiInstanceManager
 var attempted := false ## The order was placed, or nothing could take it.
-## The final strike has closed this unit: it still wakes from a finished print, but never revives beside its remains.
+## The final strike has closed this unit. Its next print is watched through the hit.
 var condemned := false
+var final_body: PrintedPlayerBody
 ## Nothing could print the next body, so the run is over.
 var lost := false
 ## This death is shown from outside, so the view does not close.
@@ -225,7 +226,7 @@ func _update_watch() -> void:
 		status.text = ""
 	if is_instance_valid(exterior_status): exterior_status.text = status.text
 	var closing := 0.0
-	if index == 0 and not stalled:
+	if index == 0 and not stalled and not condemned:
 		closing = 1.0 - smoothstep(0.0, .35, station.jobs[0].remaining)
 	_set_shade(maxf(1.0 - smoothstep(0.0, .45, elapsed), closing))
 
@@ -266,6 +267,15 @@ func _lose() -> void:
 func _on_delivered(id: String, item: Item) -> void:
 	if id != job_id or not item is PrintedPlayerBody: return
 	var body := item as PrintedPlayerBody
+	if condemned:
+		final_body = body
+		station.strike_hold = CraftingStation.StrikeHold.COMPLETE
+		job_id = ""
+		phase = Phase.FINAL_HOLD
+		status.text = ""
+		if is_instance_valid(exterior_status): exterior_status.text = ""
+		_set_shade(0.0)
+		return
 	var target := body.controller_pose(player)
 	var remote := not WorldEntities.same_world(player, body)
 	if not player.is_player_dead or not player.ragdoll_control.active or (remote and (not is_instance_valid(interior) or interior.recovery_home(player) == null)) or not body._destination_clear(player, target):
@@ -291,6 +301,37 @@ func _on_delivered(id: String, item: Item) -> void:
 	wake_pitch = player.camera.rotation.x
 	player.reset_physics_interpolation()
 	body.queue_free()
+
+## Both views are exterior, including when death happened in a separate World3D.
+func hold_for_final_impact() -> void:
+	phase = Phase.FINAL_HOLD
+	watched = true
+	status.text = ""
+	if is_instance_valid(exterior_status): exterior_status.text = ""
+	_set_shade(0.0)
+
+## Put the completed body on the player's ragdoll at impact, without waking the controller.
+func take_final_body() -> bool:
+	if not is_instance_valid(final_body): return false
+	var body := final_body
+	var target := body.controller_pose(player)
+	var remote := not WorldEntities.same_world(player, body)
+	var manager := interior
+	if remote and (not is_instance_valid(manager) or manager.recovery_home(player) == null): return false
+	final_body = null
+	_release_order()
+	_end_observation()
+	player._leave_dead_body()
+	if remote:
+		player.camera.clear_current(false)
+		manager.return_to_print_bed(player)
+	_hide_hud(get_viewport())
+	body.collision_layer = 0
+	body.collision_mask = 0
+	body.hide()
+	player._start_printed_ragdoll(target, body.crouching, body.linear_velocity)
+	body.queue_free()
+	return true
 
 func wake() -> void:
 	_hide_hud(get_viewport())
@@ -326,7 +367,8 @@ func _end_observation() -> void:
 		exterior_layer = null
 		exterior_shade = null
 		exterior_status = null
-		if is_instance_valid(interior): interior.show_recovery_camera(false)
+	if is_instance_valid(interior) and not watched:
+		interior.show_recovery_camera(false)
 		if is_inside_tree(): _hide_hud(get_viewport())
 	interior = null
 	stalled = false
@@ -339,6 +381,7 @@ func _hide_hud(view: Viewport) -> void:
 	if view != null: HUDVisibility.set_cinematic(view, true)
 
 func reset() -> void:
+	final_body = null
 	remark = ""
 	day_late = false
 	crush.stop()

@@ -77,7 +77,7 @@ const ROAD_END := 45.0 ## Metres from the way between the dead station's road en
 const ROUTE_WIDTH := 8.0 ## Metres from the middle of that road within which no Barrel Man waits.
 const GIANT_DELAY := 1.0 ## Seconds after leaving the lit station, with or without the delivery. Its melody is already there.
 const ANNOUNCE := 1.0 ## Seconds with open eyes before the supervisor names STATION.
-const AWAKE := 3.0 ## Seconds in the last body before the alarm: enough to notice that it is another day.
+const DEMO_OUTSIDE_LEAD := 2.0 ## Time to see the clear morning from outside before the RV is hit.
 
 enum Hint { NONE, APPROACH, DOOR, DESCEND, SALVAGE, FOUND_BATTERY, FOUND_TELEPHONE, SALVAGE_COMPLETE,
 	RECYCLE, CRAFT, TAKE_BATTERY, RADAR, PROCEED, ON_FOOT, POWER, TAPE, RETURN }
@@ -960,7 +960,7 @@ func _lead_giant() -> void:
 
 
 ## The next body is a day late: morning, no giant, and a quota that ran out meanwhile. The final strike skips its
-## first round for a player already dead, so the game itself lets this body wake, destroys the van and ends the run.
+## first round for a player already dead, then cuts from the print to the van's destruction.
 func _finish() -> void:
 	_enter(Step.REPRINT)
 	Engine.set_meta(PlaygroundControls.SCENARIO_META, WAKE) # The next unit starts from the beginning.
@@ -979,12 +979,17 @@ func _next_day() -> void:
 	if is_instance_valid(giant): giant.queue_free()
 	var clock: WorldClock = $WorldClock
 	$WorldClock.next_morning()
+	# Clear the station's local mist along with the weather, keeping the stream's horizon fade.
+	var morning := clock.atmosphere.duplicate() as WorldAtmosphereProfile
+	morning.relay_mist_reach = Vector2(morning.clear_begin, morning.landscape_end)
+	morning.lit_mist_depth = 0.0
+	clock.atmosphere = morning
 	clock.weather.set_weather(Vector3(1, 0, 0), true) # Clear.
 	var rules := DispatchNetwork.rules()
 	var quota := network.dispatch.quota
 	quota.deadline = network.now() - (rules.warning_hours + rules.strike_hours) * DispatchProfile.HOUR
 	quota.phase = DispatchQuota.Phase.FINAL # Without the notices on the way there, which would give it away.
-	network.strikes.awake = AWAKE
+	network.strikes.outside_lead = DEMO_OUTSIDE_LEAD
 
 
 func _enter(next: Step) -> void:
@@ -1314,21 +1319,28 @@ func _walk() -> void:
 		await get_tree().create_timer(DeathLog.WAITS.size() * DeathLog.WAIT_STEP + 1.2).timeout
 		await _shoot("09a_day_late")
 		await _expect(func() -> bool: return recovery.awaiting_print(), "the body is ordered", 15.0)
-		await get_tree().create_timer(2.0).timeout
-		await _shoot("09b_print")
-		await _expect(func() -> bool: return not player.is_player_dead and recovery.phase == recovery.Phase.IDLE, "the body wakes", 90.0)
-		await _check_hint(Hint.NONE)
+		var strike := network.strikes
+		var recipe := RecipeCatalog.find(CraftingStation.BODY)
+		await _expect(func() -> bool: return strike._last_round == StrikeControl.LastRound.PRINTING and strike._siren.playing, "the alarm starts with the body", 15.0)
+		await get_tree().create_timer(recipe.duration * 0.5).timeout
+		await _shoot("09b_mid_print")
+		await _expect(func() -> bool: return is_instance_valid(recovery.final_body), "the body finishes without waking", recipe.duration)
+		await _expect(func() -> bool: return player.is_player_dead and not strike._siren.playing and get_viewport().get_camera_3d() == recovery.observer, "the alarm stops on the print view", 1.0)
+		await _expect(func() -> bool: return strike._last_round == StrikeControl.LastRound.FALLING, "the gantry parks before the cut", 5.0)
+		await _shoot("09c_print_done")
+		await _expect(func() -> bool: return is_instance_valid(strike._outside), "the view cuts to the RV", 8.0)
+		print("DISPATCH_DEMO %s: the exterior holds for %.1f s without waking" % ["ok" if player.is_player_dead and is_equal_approx(strike.outside_lead, DEMO_OUTSIDE_LEAD) and absf(strike.flight - DEMO_OUTSIDE_LEAD) < 0.1 and not recovery.shade.visible else "FAIL", strike.flight])
 		print("DISPATCH_DEMO %s: it is the next morning, without the giant" % ("ok" if clock.day_number() == 2 and clock.daylight() >= 1.0 and not is_instance_valid(giant) else "FAIL"))
-		print("DISPATCH_DEMO %s: the sky has cleared (sees %.0f m)" % ["ok" if clock.weather.sample().x == 1.0 else "FAIL", PressureSpawns.effective_fog_end(self)])
-		print("DISPATCH_DEMO %s: nothing warns of the strike yet" % ("ok" if not network.strikes._siren.playing else "FAIL"))
-		await get_tree().create_timer(1.0).timeout
-		await _shoot("09c_next_day")
-		await _expect(func() -> bool: return network.strikes._burst, "the last round hits the van", 10.0)
-		await get_tree().create_timer(0.4).timeout
-		await _shoot("09d_van_destroyed")
+		var clear_begin := minf(clock.atmosphere.clear_begin, clock.environment.fog_depth_end * clock.atmosphere.fog_begin_limit_ratio)
+		var clear := clock.weather.sample() == Vector3(1, 0, 0) and is_equal_approx(clock.environment.fog_depth_begin, clear_begin) and is_zero_approx(clock.lit_mist_density())
+		print("DISPATCH_DEMO %s: the sky has cleared (sees %.0f m)" % ["ok" if clear else "FAIL", PressureSpawns.effective_fog_end(self)])
+		await _shoot("09d_next_day")
+		await _expect(func() -> bool: return strike._burst, "the last round hits the van", DEMO_OUTSIDE_LEAD + 1.0)
+		await get_tree().create_timer(0.15).timeout
+		await _shoot("09e_van_destroyed")
 		await _expect(func() -> bool: return not StrikeControl.HULL.has_point(rv.to_local(player.ragdoll_control.bodies["pelvis"].global_position)), "the blast throws the player out of the van", 2.0)
 		await get_tree().create_timer(0.8).timeout
-		await _shoot("09e_thrown_out")
+		await _shoot("09f_thrown_out")
 		await _expect(func() -> bool: return step == Step.OVER, "the run ends", 10.0)
 	print("DISPATCH_DEMO_DONE ", scenario, " power=", rv.current_power, " / ", _reached())
 	get_tree().quit()

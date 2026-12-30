@@ -5,6 +5,7 @@ extends Node
 ## everything heard, seen and harmed. Times here are real seconds.
 
 enum Stage { OFF, SIREN, INCOMING, REPRINT }
+enum LastRound { WAITING, PRINTING, STALLED, FALLING, HIT }
 const SIREN := preload("res://assets/audio/strike/siren.wav")
 const INCOMING := preload("res://assets/audio/strike/incoming.wav")
 const THUD := preload("res://assets/audio/strike/thud.wav")
@@ -17,7 +18,10 @@ const FADE := 0.012 ## Release of a shortened note.
 const PEAK_PAIRS := 4 ## Whole pairs at the top pace before the alarm ends.
 const DROP: Array[float] = [0.045, 0.03] ## Scraps of the low note as the body link breaks up indoors.
 const CABIN_BOOST_DB := 14.0 ## The shell muffles the whistle, yet a driver has to hear it start over the engine.
-const LAST_CALL := 2.0 ## The whole warning of the second final hit.
+const PRINT_FIRST_GAP := 0.85 ## Seconds between pairs at the start of the body print.
+const PRINT_QUIET_DB := -30.0
+const PRINT_LOUD_DB := -12.0
+const PRINT_SYNC_LIMIT := 0.25 ## Correct the playback cursor after a long frame or a jump in work.
 const RESUME := 1.4 ## Silence after a hit.
 const OUTDOORS := 2.5 ## Seconds in the open before the final round is sent.
 const COVER := 1.5 ## Metres above the head that count as a roof.
@@ -31,11 +35,11 @@ const KEEP := 420.0 ## Craters farther from the player are forgotten.
 const PlayerVisual := preload("res://player/player_model_visual.gd")
 const OUTSIDE := Vector2(13.0, 3.2) ## Distance and height of the view of the vehicle's end.
 const OUTSIDE_LEAD := 0.9 ## Seconds before the hit that the view leaves the body.
+const PARKED_HOLD := 0.25 ## A beat on the finished print after the gantry parks.
 const SHOWN := 3.0 ## Seconds the vehicle burns before everything is cut. The body has landed by then.
 const THROW_UP := 8.0 ## m/s upwards of a body blown out of the vehicle.
 const THROW_LANDS := Vector2(3.2, 5.5) ## Where it comes down: metres beside the line to the view outside, and short of the view.
 const THROW_SPIN := 5.0 ## rad/s
-const AWAKE := 0.6 ## Default of `awake`.
 const DENIED_AFTER := 3.0 ## Seconds without a working print before the run is closed.
 const PATIENCE := 45.0
 const CAUSE := "strike"
@@ -47,19 +51,18 @@ var flight := 0.0 ## Seconds until the round on its way hits.
 var target := Vector2.ZERO
 var rounds: Array[StrikeImpact] = []
 var ending: RunEnding
-var awake := AWAKE ## Seconds of control in the new body before the last alarm.
+var outside_lead := OUTSIDE_LEAD
 var rng := RandomNumberGenerator.new()
 var _next := 0.0 ## Seconds until the next hit.
 var _grace := 0.0
 var _open := 0.0
 var _beat := 0.0
 var _lost := false ## The player is in a building, where the network cannot place the body.
-var _approach: AudioStreamWAV ## The acceleration, then the top pace, long enough to reach the last hit.
-var _cut: AudioStreamWAV ## The same, ending by itself after PEAK_PAIRS.
+var _cut: AudioStreamWAV ## The ordinary warning, ending by itself after PEAK_PAIRS.
 var _whistle := 0.0 ## Seconds before the hit that the whistle starts, fixed for each round to stay on the beat.
-var _run_up := 0.0 ## Seconds of acceleration at the start of _approach.
+var _run_up := 0.0 ## Seconds of acceleration at the start of _cut.
 var _waited := 0.0
-var _toned := false
+var _last_round := LastRound.WAITING
 var _dud := false
 var _following := false ## The round on its way keeps its place beside the vehicle.
 var _carrier: Chassis
@@ -102,7 +105,7 @@ func _process(delta: float) -> void:
 		stage = Stage.SIREN
 		_next = DispatchNetwork.rules().first_round
 		_beat = 0.0
-		_approach = null
+		_cut = null
 		_lost = indoors(player) != null
 	if stage != Stage.REPRINT and _lost != (indoors(player) != null): _track(not _lost, dead)
 	match stage:
@@ -137,7 +140,7 @@ func _track(lost: bool, dead: bool) -> void:
 		return
 	_beat = 0.0
 	if stage != Stage.SIREN: return # A round already on its way keeps its own timing.
-	_approach = null
+	_cut = null
 	var rules := DispatchNetwork.rules()
 	_next = maxf(_next, maxf(warning(), _along(rules.strike_lead)) + 2.0 * _along(rules.strike_beat))
 
@@ -180,7 +183,7 @@ func _alarm(delta: float, left: float) -> void:
 	_beat -= delta
 	var rules := DispatchNetwork.rules()
 	var base := _along(rules.strike_beat)
-	if _approach == null: _compose(base)
+	if _cut == null: _compose(base)
 	var until_run := left - warning()
 	if until_run <= 0.0:
 		_siren.volume_db = lerpf(STEADY_DB, LOUD_DB, minf(-until_run / _run_up, 1.0))
@@ -203,7 +206,7 @@ func _alarm(delta: float, left: float) -> void:
 ## Seconds from the first accelerating pair to the hit.
 func warning() -> float:
 	var rules := DispatchNetwork.rules()
-	if _approach == null: _compose(_along(rules.strike_beat))
+	if _cut == null: _compose(_along(rules.strike_beat))
 	return _whistle + (PEAK_PAIRS + rules.strike_rest) * rules.strike_top_gap + _run_up
 
 
@@ -223,8 +226,41 @@ func _compose(base: float) -> void:
 	for i in PEAK_PAIRS: data.append_array(held)
 	_whistle = _along(rules.strike_whistle)
 	_cut = _clip(data)
-	for i in ceili(_whistle / top) + rules.strike_rest + 1: data.append_array(held)
-	_approach = _clip(data)
+
+
+func _peak_time() -> float:
+	return PEAK_PAIRS * DispatchNetwork.rules().strike_top_gap
+
+
+func _print_ramp(elapsed: float, duration: float) -> float:
+	return clampf(elapsed / maxf(duration - _peak_time(), 0.001), 0.0, 1.0)
+
+
+func _print_pair_gap(elapsed: float, duration: float) -> float:
+	var top := DispatchNetwork.rules().strike_top_gap
+	return PRINT_FIRST_GAP * pow(top / PRINT_FIRST_GAP, _print_ramp(elapsed, duration))
+
+
+## Assemble one sample-accurate sequence on the recipe's work clock. Fit whole pairs before the peak.
+func _compose_print(duration: float) -> AudioStreamWAV:
+	var ramp := maxf(0.0, duration - _peak_time())
+	var gaps: Array[float] = []
+	var elapsed := 0.0
+	while elapsed < ramp:
+		var gap := _print_pair_gap(elapsed, duration)
+		gaps.append(gap)
+		elapsed += gap
+	var data := PackedByteArray()
+	for gap in gaps: data.append_array(_pair(gap * ramp / elapsed))
+	data.append_array(_print_peak())
+	return _clip(data)
+
+
+func _print_peak() -> PackedByteArray:
+	var data := PackedByteArray()
+	var held := _pair(DispatchNetwork.rules().strike_top_gap)
+	for i in PEAK_PAIRS: data.append_array(held)
+	return data
 
 
 func _clip(data: PackedByteArray) -> AudioStreamWAV:
@@ -282,7 +318,7 @@ func launch(player: CharacterBody3D, last: bool) -> void:
 	stage = Stage.INCOMING
 	final = last
 	_open = 0.0
-	if _approach == null: _compose(_along(rules.strike_beat))
+	if _cut == null: _compose(_along(rules.strike_beat))
 	flight = rules.final_lead if last else _along(rules.strike_lead)
 	var origin := position_of(player)
 	if last:
@@ -378,7 +414,7 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 	_incoming.stop()
 	stage = Stage.SIREN
 	_beat = RESUME
-	_approach = null
+	_cut = null
 	_next = _along(DispatchNetwork.rules().strike_interval)
 	var item := _round
 	_round = null
@@ -405,6 +441,7 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 
 ## The network has written the unit off. The fabricator still prints, because the network cannot stop it.
 func _close_unit(player: CharacterBody3D) -> void:
+	_home = null
 	player.recovery.condemned = true
 	network.dispatch.quota.lose()
 	player.blame(CAUSE)
@@ -424,43 +461,88 @@ func _close_unit(player: CharacterBody3D) -> void:
 	stage = Stage.REPRINT
 	_waited = 0.0
 	_open = 0.0
-	_toned = false
+	_last_round = LastRound.WAITING
 	_second = null
 	_burst = false
+	if not player.is_player_dead and is_instance_valid(_home): _send_last_round(0.0)
 
 
-## The reprint runs its whole course: the player wakes, has control for a moment, and is hit again.
+## The final print and the last hit are shown without handing back to the player camera.
 func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
-	if _toned:
+	if _last_round >= LastRound.FALLING:
 		flight -= delta
-		if not is_instance_valid(_home): # Something else has finished the vehicle first.
+		if not is_instance_valid(_home):
 			_finish()
 			return
-		if _outside == null and flight <= OUTSIDE_LEAD: _show_from_outside(player)
+		if flight > 0.0: _incoming.global_position = _home.global_position + Vector3.UP * (2.0 + 14.0 * flight)
+		if _outside == null and flight <= outside_lead:
+			player.recovery.hold_for_final_impact()
+			_show_from_outside(player)
 		if _second == null and flight <= StrikeImpact.SEEN:
 			_second = _prepare(Vector2(_home.global_position.x, _home.global_position.z), false, maxf(flight, 0.0))
 			_second.strike_above(_home.global_position + Vector3.DOWN * 1.4) # The fire rises from its mark, so this wraps the hull.
-		if flight <= 0.0 and not _burst: _destroy_home(player)
+		if flight <= 0.0 and _last_round == LastRound.FALLING: _destroy_home(player)
 		if flight <= -SHOWN: _finish()
 		return
-	_waited += delta
+	if _last_round == LastRound.STALLED:
+		flight -= delta
+		if flight <= 0.0: _send_last_round(0.0)
+		return
 	var recovery: Node = player.recovery
-	if not player.is_player_dead:
-		_open = 0.0 if recovery.visible else _open + delta # Hidden once the eyes are open.
-		if _open < awake: return
-		_toned = true
-		flight = LAST_CALL
-		if _approach == null: _compose(_along(DispatchNetwork.rules().strike_beat))
-		_siren.stream = _approach
-		_siren.volume_db = LOUD_DB + 5.0
-		_siren.play(_run_up)
+	var station := recovery.station as CraftingStation
+	if is_instance_valid(station) and is_instance_valid(recovery.final_body):
+		_siren.stop()
+		_home = RVConnection.resolve(station)
+		if not is_instance_valid(_home): _finish()
+		elif station.get_node("Details").is_parked(): _send_last_round(PARKED_HOLD)
 		return
-	if recovery.awaiting_print() and not recovery.stalled:
-		_home = RVConnection.resolve(recovery.station)
-		_open = 0.0
-		return
+	if is_instance_valid(station) and is_instance_valid(recovery.observer) and not station.jobs.is_empty():
+		var job := station.jobs[0]
+		var blocked := not station.can_operate() or not station.work_blockage.is_empty()
+		if job.id == recovery.job_id:
+			_home = RVConnection.resolve(station)
+			var duration := RecipeCatalog.find(CraftingStation.BODY).duration
+			var elapsed := duration - float(job.remaining)
+			if blocked and elapsed > 0.0 and is_instance_valid(_home):
+				station.strike_hold = CraftingStation.StrikeHold.STALLED
+				_last_round = LastRound.STALLED
+				flight = _peak_time()
+				_siren.stream = _clip(_print_peak())
+				_siren.volume_db = PRINT_LOUD_DB
+				_siren.play()
+				return
+			if not blocked and elapsed > 0.0:
+				_sound_print(elapsed, duration)
+		if not blocked:
+			_open = 0.0
+			return
+	_siren.stop()
+	_waited += delta
 	_open += delta
 	if _open >= DENIED_AFTER and (recovery.attempted or _waited >= PATIENCE): _finish()
+
+
+func _sound_print(elapsed: float, duration: float) -> void:
+	var starting := _last_round != LastRound.PRINTING
+	if starting:
+		_last_round = LastRound.PRINTING
+		_siren.stream = _compose_print(duration)
+	_siren.volume_db = lerpf(PRINT_QUIET_DB, PRINT_LOUD_DB, _print_ramp(elapsed, duration))
+	if elapsed < _siren.stream.get_length() and (starting or absf(_siren.get_playback_position() - elapsed) > PRINT_SYNC_LIMIT):
+		_siren.play(elapsed)
+
+
+func _send_last_round(hold: float) -> void:
+	_siren.stop()
+	if not is_instance_valid(_home):
+		_finish()
+		return
+	_last_round = LastRound.FALLING
+	flight = outside_lead + hold
+	_incoming.global_position = _home.global_position + Vector3.UP * (2.0 + 14.0 * flight)
+	_incoming.bus = &"Effects"
+	_incoming.volume_db = 0.0
+	_incoming.play(maxf(0.0, INCOMING.get_length() - flight))
 
 
 ## The vehicle that could print is what the last round is for, so its end is watched from outside.
@@ -497,17 +579,17 @@ func _panels() -> Array[Node]:
 
 ## Nothing aboard is left that could print another body.
 func _destroy_home(player: CharacterBody3D) -> void:
+	_last_round = LastRound.HIT
 	_burst = true
 	_siren.stop()
-	_second.advance(0.001)
-	player.recovery.watched = true
+	_incoming.stop()
+	_second.advance(maxf(0.0, -_second.time) + 0.001)
 	var blast := DispatchNetwork.rules().blast()
 	var origin := _home.global_position + Vector3.UP * 1.2
-	var aboard := _vehicle(player) == _home
+	var completed: bool = player.recovery.take_final_body()
+	if completed: network.deaths += 1
 	BarrelExplosion.damage(_second, origin, _home, blast)
-	player.blame(CAUSE)
-	player.kill()
-	if aboard and player.is_player_dead: _throw_out(player)
+	if completed: _throw_out(player)
 	for panel in _panels():
 		if not panel.is_destroyed: panel.take_damage(panel.current_health)
 	for device: Node in _home.get_equipment():
@@ -538,13 +620,13 @@ func _throw_out(player: CharacterBody3D) -> void:
 	var fall: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 	var drop := maxf(from.y - _ground(from.x + way.x, from.z + way.z)[0], 0.0)
 	var seconds := (THROW_UP + sqrt(THROW_UP * THROW_UP + 2.0 * fall * drop)) / fall
-	# The death starts the ragdoll at the end of this frame.
-	player.ragdoll_control.throw.call_deferred(way / seconds + Vector3.UP * THROW_UP, Vector3.UP.cross(way.normalized()) * THROW_SPIN, _home)
+	player.ragdoll_control.throw(way / seconds + Vector3.UP * THROW_UP, Vector3.UP.cross(way.normalized()) * THROW_SPIN, _home)
 
 
 func _finish() -> void:
 	_siren.stop()
-	ending = RunEnding.begin(_player(), CAUSE, &"vehicle" if _toned else &"") # The last round was for the vehicle.
+	_incoming.stop()
+	ending = RunEnding.begin(_player(), CAUSE, &"vehicle" if _last_round >= LastRound.FALLING else &"")
 
 
 func _prepare(at: Vector2, dud: bool, lead: float) -> StrikeImpact:

@@ -1763,6 +1763,16 @@ func _leave_dead_body() -> void:
 	if not _death_corpse_released: load("res://props/corpse.gd").leave_player(self)
 	ragdoll_control.stop()
 
+func _start_printed_ragdoll(target: Transform3D, printed_crouching: bool, inherited_velocity: Vector3) -> void:
+	global_transform = target
+	body_state.reset()
+	_death_corpse_released = false
+	crouching = printed_crouching
+	_apply_body_capabilities()
+	get_node("Visuals/Locomotion").reset_posture()
+	reset_physics_interpolation()
+	ragdoll_control.start(inherited_velocity)
+
 func _finish_respawn(printed_crouching: bool) -> void:
 	grab_control.clear_execution_observer()
 	body_state.reset()

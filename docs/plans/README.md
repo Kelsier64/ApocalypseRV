@@ -38,6 +38,7 @@
 | 主畫面與失敗畫面的節奏 | 開機檢查的速度看不看得清、夠不夠襯托 `Failed to reach command`；停頓與清空的長短；失敗畫面約 16 秒才出片名會不會太久；看不看得懂為什麼沒能重印。用 [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn)，`settings` → Playground 選原因 |
 | 主畫面的印錯與小動靜 | 兩個頭、脖子太長、倒立夠不夠嚇人，結束時瞬間恢復會不會太突然；放著不動時的睜眼與歪頭節奏。用 [title_screen_playground](../../tests/playgrounds/title_screen_playground.tscn)，`settings` → Playground 選 |
 | 主畫面的指令輸入 | 選單自動打字的速度會不會拖慢操作；開場途中打字就快轉會不會誤觸。直接從主畫面試 |
+| 最終打擊的最後一印 | 用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn) 的 `RV that can reprint`，Esc → Playground 選 `1 minute to the final strike`，關選單留在室外。聽雙音跟著列印加快、變響後突然停住，看看印頭停回去到切車外是否順、落彈是否來得及看清楚。再玩 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied`，離站等巨人，看看車外多留的一拍夠不夠看出是第二天早上，霧和巨人也都不在了 |
 | 主世界的失敗流程 | 印不出身體就直接失敗會不會太嚴厲，2.2 秒全黑夠不夠。要從標題畫面派出 unit，在主世界實際死一次 |
 | 難度三檔 | 簡單和困難的傷害、飢餓、物資、怪物頻率手感對不對；簡單時跌落致死高度與非最後一發的打擊直擊不再致死能否接受。傷害與飢餓用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Treatment 情境，Esc → Playground 切換；物資與怪物要從主選單選難度開新局 |
 | 塑膠水桶與馬達改單手 | 第一人稱拿著水桶（47×74 cm）和馬達走路、蹲下、低頭，會不會擋視線、手是否貼在物品上；地堡室內的馬達現在可能放在家具上，位置合不合理；機架與販賣機芯維持雙手，是否接受或要在 Blender 加握把重做 |
@@ -75,7 +76,7 @@
 | 巨人砸行駛中的車 | 一塊完整的車板要挨兩拳才掉：第一拳打中後看不看得出車板受損，兩拳之間約五秒的間隔夠不夠有壓迫感；車子剛起步時第一拳會落空，像不像被你甩開，還是像沒打準；加速逃跑時兩拳可能落在不同車板上，會不會覺得牠砸不動車。用 [slender_speaker_playground](../../tests/playgrounds/slender_speaker_playground.tscn) 加 `-- --mode=5` |
 | Demo 廢棄站的最後一段路 | 路在離大門 181 公尺處斷掉，廢棄站沒有亮燈，霧裡看不到大樓：下車後知不知道要往前直走，會不會走偏；打擊下抱著電池走這段會不會太久；硬把 RV 開到門口的話，結尾遇到巨人還夠不夠緊張。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `At the end of the road` |
 | Demo 結尾的巨人 | 出站時霧變濃，只看得到 38 公尺：找不找得到回 RV 的路；看不見巨人時，聽不聽得出旋律和腳步越來越近、從哪一側來；約 35 公尺處的巨大淡影夠不夠嚇人；頭掃過來發現你、邊走邊轉身追來的那一刻順不順；從約 22 到 27 公尺外開始追，來不來得及反應。距離在 [giant_entrance.gd](../../tests/playgrounds/support/giant_entrance.gd) 最上方。回到駕駛座時，確認能從引擎警示看出車子故障，嘗試發動時是否清楚知道開不走。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
-| Demo 結尾的隔天 | 主控台等製造台的三行和跳一天的時間戳，看不看得出過了一天；醒來後約 3 秒（`AWAKE`）夠不夠發現是早上、霧散了、巨人不在，會不會太久而起疑；警報、切到車外、炸車、玩家被炸飛到失敗畫面的節奏順不順，飛得夠不夠遠、看不看得出是自己；知不知道自己為什麼被炸。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
+| Demo 結尾的隔天 | 主控台等製造台的三行和跳一天的時間戳，看不看得出過了一天；房車被炸後，飛出來的身體看不看得出是自己，接失敗畫面時知不知道為什麼結束。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
 | 打擊期間的重印 | REPRINT DENIED 停的那一拍像不像遊戲結束；後面三行看不看得懂主管想關製造台卻連不上；醒來後知不知道打擊還沒解除。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn) 的 `RV that can reprint`，Esc → Playground 按 `Strike` 再按 `Send a round now` |
 | 打擊期間進出建築 | 進門時警報斷掉像不像失去訊號，會不會以為打擊解除了；室內的安靜夠不夠喘息；出門警報恢復時有沒有壓迫感。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 按 `Strike` 再進出中繼站 |
 | 燈塔巨人 | 夜裡遠處的光柱是否醒目，光柱常掃到玩家附近時能否及時避開，開燈 0.7 秒和關燈 1.5 秒的鎖定是否太快，跑出光柱後持續被追能否靠掩護脫身。車頂只破一格時能否看懂牠在瞄準自己、及時閃避或跳車，換位置後牠猜的藏身處是否合理，踩垮車頂的力道、聲音與近處電流聲和腳步聲夠不夠。數值在 [lighthouse_giant_settings.gd](../../enemies/lighthouse_giant/lighthouse_giant_settings.gd)，出現機率在 [lighthouse_giant_spawns.gd](../../world/terrain/lighthouse_giant_spawns.gd)。用 [lighthouse_giant_playground](../../tests/playgrounds/lighthouse_giant_playground.tscn)，Esc → Playground 換場景、距離、燈光與時間 |

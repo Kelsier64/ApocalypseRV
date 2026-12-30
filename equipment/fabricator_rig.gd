@@ -39,6 +39,9 @@ func set_print_pose(tip: Vector3, seeking: bool) -> void:
 func park() -> void:
 	_printing = false
 
+func is_parked() -> bool:
+	return not _printing and Vector2(head.position.x, carriage.position.z).is_equal_approx(Path.PARK) and is_equal_approx(gantry.position.y, _parked_height)
+
 func _apply_height(beam_y: float) -> void:
 	$Gantry.position.y = beam_y
 	var length := beam_y - 0.50

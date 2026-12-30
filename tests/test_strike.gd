@@ -52,6 +52,13 @@ func _run() -> void:
 	await _final_complete()
 	await _tear_down()
 	await _build()
+	await _final_underground()
+	await _tear_down()
+	for stall in [&"queued", &"power", &"output"]:
+		await _build()
+		await _final_stall(stall)
+		await _tear_down()
+	await _build()
 	await _final_protected()
 	await _tear_down()
 	for message in failures: push_error(message)
@@ -141,7 +148,7 @@ func _next_gap() -> float:
 
 
 func _rapid() -> bool:
-	return strikes._siren.playing and strikes._siren.stream in [strikes._approach, strikes._cut]
+	return strikes._siren.playing and strikes._siren.stream == strikes._cut
 
 
 func _until_whistle() -> float:
@@ -152,8 +159,8 @@ func _until_whistle() -> float:
 ## The clip repeats one pair at the top pace from here on.
 func _steady_after(seconds: float) -> bool:
 	var pair := strikes._pair(rules.strike_top_gap)
-	var data := strikes._approach.data
-	var count := roundi((strikes._approach.get_length() - seconds) / rules.strike_top_gap)
+	var data := strikes._cut.data
+	var count := roundi((strikes._cut.get_length() - seconds) / rules.strike_top_gap)
 	for i in count:
 		var from := data.size() - (i + 1) * pair.size()
 		if from < 0 or data.slice(from, from + pair.size()) != pair: return false
@@ -310,8 +317,13 @@ func _reprint_guard() -> void:
 	var pacing: Node = player.recovery
 	check(await until(func() -> bool: return pacing.record.shows(DeathLog.DENIED), pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS), "The supervisor denies the reprint during a strike, whatever killed the unit")
 	check(await until(pacing.awaiting_print, pacing.RECORD_SECONDS + DeathLog.DENIED_SECONDS), "The fabricator takes the order anyway")
-	station.step_work(recipe.duration)
+	station.step_work(recipe.duration * 0.5)
+	await frames(3)
+	check(player.is_player_dead and not strikes._siren.playing, "An ordinary reprint is silent even while the body is printing")
+	station.step_work(station.jobs[0].remaining)
 	check(await until(func() -> bool: return not player.is_player_dead, 1.0), "The player revives during the strike")
+	check(pacing.phase == pacing.Phase.WAKING and root.get_camera_3d() == player.camera, "The ordinary reprint still opens the player's eyes")
+	check(await until(func() -> bool: return not player.is_gameplay_input_blocked(), pacing.WAKE_SECONDS + 0.2), "Ordinary recovery returns control")
 	player.position = Vector3(60, 1, 0)
 	var left := network.strike_seconds()
 	check(left < network.strike_length() * 0.6 - 2.0 and quota.phase == DispatchQuota.Phase.STRIKE, "The countdown runs on through death")
@@ -449,20 +461,53 @@ func _final_complete() -> void:
 	rv.inventory.clear()
 	rv.current_power = rv.max_power
 	rv.deposit_materials(recipe.costs)
+	var prior := station.queue_recipe(recipe.recipe_id)
+	rv.deposit_materials(recipe.costs)
 	player.position = Vector3(60, 1, 0)
 	_countdown(0.0)
 	check(await until(func() -> bool: return player.is_player_dead, StrikeControl.OUTDOORS + rules.final_lead + 1.0), "The final round kills")
 	var pacing: Node = player.recovery
 	check(await until(func() -> bool: return pacing.awaiting_print(), pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS + DeathLog.DENIED_SECONDS + 0.5), "The fabricator prints although the unit is written off")
+	if not pacing.awaiting_print(): return
+	var print_camera: Camera3D = pacing.observer
+	check(await until(func() -> bool: return not pacing.shade.visible, 1.0), "The print view opens after the record")
+	station.step_work(recipe.duration * 0.5)
+	await frames(3)
+	check(station.jobs[0].id == prior and not strikes._siren.playing, "Printing another job ahead of the final body is silent")
+	station.cancel_job(prior)
+	station.step_work(recipe.duration * 0.1)
+	await frames(3)
+	check(strikes._siren.playing and strikes._last_round == StrikeControl.LastRound.PRINTING, "The final body starts the alarm")
+	var quiet := strikes._siren.volume_db
+	var early := recipe.duration - float(station.jobs[0].remaining)
+	var warning_clip := strikes._siren.stream as AudioStreamWAV
+	await frames(10)
+	check(strikes._siren.volume_db == quiet, "A print with unchanged work progress holds its level")
+	station.step_work(station.jobs[0].remaining - strikes._peak_time() * 0.5)
+	await frames(3)
+	var late := recipe.duration - float(station.jobs[0].remaining)
+	check(strikes._siren.volume_db > quiet and is_equal_approx(strikes._siren.volume_db, StrikeControl.PRINT_LOUD_DB), "The alarm grows louder with work and reaches peak level")
+	check(warning_clip != null and absf(warning_clip.get_length() - recipe.duration) < 0.01 and strikes._print_pair_gap(late, recipe.duration) < strikes._print_pair_gap(early, recipe.duration), "One print-length clip accelerates with work")
+	if warning_clip != null:
+		var peak := strikes._print_peak()
+		check(warning_clip.data.slice(warning_clip.data.size() - peak.size()) == peak, "The clip ends with whole pairs at top pace")
+	var uninterrupted := [true]
+	var watch := func() -> void:
+		var view := root.get_camera_3d()
+		uninterrupted[0] = uninterrupted[0] and player.get_player_mode() == player.PlayerMode.DEAD and pacing.phase != pacing.Phase.WAKING and not pacing.shade.visible and root.get_meta("cinematic_hud_hidden", false) and (view == print_camera or view == strikes._outside)
+	process_frame.connect(watch)
 	rv.set_physics_process(true)
-	check(await until(func() -> bool: return not player.is_player_dead, recipe.duration * 1.5), "The body is finished")
-	check(station.jobs.is_empty() and not is_instance_valid(strikes.ending) and not strikes._siren.playing, "Nothing disturbs the print")
-	check(await until(func() -> bool: return not player.is_gameplay_input_blocked() and not player.recovery.visible, 3.0), "The player opens their eyes and has control")
-	check(not is_instance_valid(strikes.ending) and not strikes._siren.playing, "For a moment it looks like another life")
-	check(await until(_rapid, StrikeControl.AWAKE + 0.2), "Then the rapid pairs warn of the last hit")
-	check(await until(func() -> bool: return player.is_player_dead, StrikeControl.LAST_CALL + 0.2), "The second round hits")
+	check(await until(func() -> bool: return is_instance_valid(pacing.final_body), recipe.duration), "The body is finished")
+	await frames(2)
+	check(station.jobs.is_empty() and root.get_camera_3d() == print_camera and not strikes._siren.playing, "The completed body stays on the print view after the alarm stops")
+	check(await until(func() -> bool: return is_instance_valid(strikes._outside), 6.0), "The view cuts outside")
+	check(station.get_node("Details").is_parked() and absf(strikes.flight - StrikeControl.OUTSIDE_LEAD) < 0.06 and not strikes._siren.playing and strikes._incoming.playing, "The gantry is parked and only the falling whistle warns of the hit outside")
+	check(await until(func() -> bool: return strikes._burst, StrikeControl.OUTSIDE_LEAD + 0.2), "The second round hits")
+	check(uninterrupted[0], "The camera never closes or returns to first person and the player never wakes or leaves dead mode")
+	process_frame.disconnect(watch)
 	var second := strikes._second
 	check(is_instance_valid(second) and second._hit and second.bare and not is_instance_valid(strikes.ending), "It bursts in plain view before the cut")
+	if not is_instance_valid(second): return
 	check(second._target.distance_to(rv.global_position) < 2.0 and root.get_camera_3d() == strikes._outside and not player.recovery.shade.visible, "The view from outside shows it hit the RV")
 	await frames(2)
 	check(not is_instance_valid(station) or station.is_destroyed or station.is_queued_for_deletion(), "The fabricator is destroyed")
@@ -480,11 +525,93 @@ func _final_complete() -> void:
 	_check_filed(unit)
 
 
+func _final_stall(stall: StringName) -> void:
+	var station: CraftingStation = rv.get_node("CraftingStation")
+	rv.inventory.clear()
+	rv.current_power = rv.max_power
+	rv.deposit_materials(recipe.costs)
+	if stall == &"queued":
+		station.queue_recipe(recipe.recipe_id)
+		rv.deposit_materials(recipe.costs)
+	player.kill()
+	_countdown(0.0)
+	var recovery: Node = player.recovery
+	check(await until(recovery.awaiting_print, recovery.FALL_SECONDS + recovery.DEATH_FADE_SECONDS + recovery.RECORD_SECONDS + DeathLog.DENIED_SECONDS + 1.0), "The dead unit orders a body at zero")
+	if not recovery.awaiting_print(): return
+	station.step_work(recipe.duration * 0.3)
+	await frames(3)
+	var old_bones: Node3D = player.ragdoll_control.bodies["pelvis"]
+	var blocker: StaticBody3D
+	if stall == &"output":
+		blocker = StaticBody3D.new()
+		var volume := CollisionShape3D.new()
+		volume.shape = BoxShape3D.new()
+		blocker.add_child(volume)
+		world.add_child(blocker)
+		blocker.global_position = station.spawn_marker.global_position + Vector3.UP * 0.5
+		await frames(2)
+		station.step_work(recipe.duration)
+		check(station.work_blockage.begins_with("Output blocked"), "The output itself can stall the final body")
+	else:
+		rv.current_power = 0
+		station.step_work(1.0 / Engine.physics_ticks_per_second)
+	await frames(3)
+	if stall != &"queued":
+		check(strikes._last_round == StrikeControl.LastRound.STALLED and strikes._siren.stream.data == strikes._print_peak() and strikes._siren.volume_db == StrikeControl.PRINT_LOUD_DB, "A started body that stalls jumps straight to loud peak pairs")
+		if blocker != null: blocker.free()
+		rv.current_power = rv.max_power
+		station.step_work(recipe.duration)
+		check(not is_instance_valid(recovery.final_body), "Clearing the blockage after the warning cannot finish the interrupted body")
+		check(await until(func() -> bool: return strikes._burst, strikes._peak_time() + strikes.outside_lead + 0.2), "The stall brings an early hit")
+		check(root.get_camera_3d() == strikes._outside and not recovery.shade.visible and not strikes._siren.playing, "The early hit uses the same open exterior view after the pairs stop")
+		check(player.is_player_dead and player.ragdoll_control.bodies["pelvis"] == old_bones and not player.ragdoll_control.thrown, "An unfinished body is never thrown and the old corpse stays where it fell")
+	else:
+		check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.DENIED_AFTER + 0.2), "A stall in the work ahead ends the run")
+		check(strikes._second == null and not strikes._siren.playing, "A stall ahead of the body gives no second round or alarm")
+
+
+func _final_underground() -> void:
+	var manager := PoiInstanceManager.new()
+	world.add_child(manager)
+	var entrance := Node3D.new()
+	var marker := Marker3D.new()
+	marker.name = "ReturnPoint"
+	entrance.add_child(marker)
+	world.add_child(entrance)
+	manager.interior_factory = func() -> PoiInterior:
+		var room := PoiInterior.new()
+		room.room_count = 2
+		room.target_floors = 1
+		room.populate_content = false
+		return room
+	await manager.enter(player, entrance, "final-strike-test", 42)
+	if manager.state != PoiInstanceManager.State.INDOOR:
+		check(false, "The final strike fixture entered the bunker")
+		return
+	var station: CraftingStation = rv.get_node("CraftingStation")
+	rv.inventory.clear()
+	rv.current_power = rv.max_power
+	rv.deposit_materials(recipe.costs)
+	player.kill()
+	_countdown(0.0)
+	var recovery: Node = player.recovery
+	check(await until(recovery.awaiting_print, recovery.FALL_SECONDS + recovery.DEATH_FADE_SECONDS + recovery.RECORD_SECONDS + DeathLog.DENIED_SECONDS + 1.0), "The indoor death orders a body at the exterior fabricator")
+	if not recovery.awaiting_print(): return
+	check(root.get_camera_3d() == recovery.observer and not manager._display.visible and strikes.rounds.is_empty(), "The indoor death skips the first round and watches the print outdoors")
+	station.step_work(recipe.duration)
+	check(await until(func() -> bool: return strikes._burst, StrikeControl.OUTSIDE_LEAD + 6.0), "The second round hits after an underground death")
+	await frames(2)
+	check(root.get_camera_3d() == strikes._outside and not manager._display.visible and not recovery.shade.visible, "The cut stays outside with no shade")
+	check(manager.state == PoiInstanceManager.State.OUTDOOR and player.is_player_dead and player.get_viewport() == root and player.ragdoll_control.thrown, "Only the dead ragdoll transfers to the RV for the blast")
+	var corpses: int = manager.saved_instances.get("final-strike-test", {}).get("actors", []).filter(func(actor: Dictionary) -> bool: return actor.scene == "res://props/corpse.tscn").size()
+	check(corpses == 1, "The original corpse stays underground")
+
+
 func _final_protected() -> void:
 	var unit := DispatchNetwork.unit
 	player.god_mode = true
 	_countdown(0.0)
-	var limit := StrikeControl.OUTDOORS + rules.final_lead + StrikeControl.AWAKE + StrikeControl.LAST_CALL + StrikeControl.SHOWN + 2.0
+	var limit := StrikeControl.OUTDOORS + rules.final_lead + strikes.outside_lead + StrikeControl.SHOWN + 2.0
 	check(await until(func() -> bool: return is_instance_valid(strikes.ending), limit), "Protection cannot save the unit")
 	check(not player.is_player_dead and player.current_player_health == player.max_player_health, "Both rounds spare the body")
 	check(strikes._burst and strikes._home == rv and strikes._panels().all(func(panel: Node) -> bool: return panel.is_destroyed), "The last round still destroys the RV without a reprint")
