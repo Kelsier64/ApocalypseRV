@@ -51,12 +51,27 @@ func _run() -> void:
 	if failures.is_empty(): print("PASS: Overprint bed, hearing, wakers, size, chase, doorway hold, patrol, pursuit, stairs, search, sensing, turning, lunge, haul, remains, return visits, drowning and player steps")
 	quit(int(not failures.is_empty()))
 
+## The bed of this bunker is in a room with a corner to hide in.
+func _check_out_of_sight(bed: Transform3D) -> void:
+	var beds := OverprintBed.new(bunker)
+	var room := bunker.rooms.find_custom(func(candidate: PoiRoom) -> bool: return bunker.room_contains(bunker.rooms.find(candidate), bed.origin + Vector3.UP * 0.3))
+	var doors := beds.doorways_into(room)
+	var spine := OverprintSpine.new()
+	spine.set_probe(1, [])
+	spine.doorways = Overprint.doorway_middles(Overprint.doorways(bunker))
+	var solid := OverprintVisual.end_of(Overprint.first_size(int(bunker.layout.seed), hunt.settings.largest_start))
+	spine.set_length(solid, OverprintVisual.trail_of(solid))
+	spine.reset(bunker.get_world_3d().direct_space_state, bed.origin, -bed.basis.z)
+	_check(OverprintBed.gap(spine.points, doors) >= OverprintBed.DOOR_GAP, "It sleeps clear of the doorways")
+	_check(beds.seen_from(spine.outline(), doors[0]) < 1.0, "Part of it at least is out of sight from the way in")
+
 func _check_bed_and_hearing() -> void:
 	var bed: Variant = Overprint.find_bed(bunker)
 	_check(bed != null and bed == Overprint.find_bed(bunker), "One layout always gives the same bed")
 	if bed == null: return
 	_check(bunker.floor_at(bed.origin) == InteriorLayout.floor_count(bunker.layout) - 1, "It sleeps on the deepest floor")
 	_check(bunker.rooms.any(func(room: PoiRoom) -> bool: return BunkerLighting.is_dark(room) and room.occupancy().has_point(room.to_local(bed.origin + Vector3.UP))), "It sleeps in the dark")
+	_check_out_of_sight(bed)
 	_press("Asleep on the deepest floor")
 	var actor: Overprint = hunt.actor
 	var start := actor.global_position
@@ -436,9 +451,22 @@ func _check_touch() -> void:
 	await _ticks(3)
 	player.set_physics_process(false)
 	var line := actor.spine
-	var side := line.rights[6]
-	var on_body := line.points[6]
-	var beside := on_body + side * (OverprintSpine.TOUCH_WIDTH + actor.settings.strike_reach + 1.2)
+	# Asleep it coils up, so the check needs the side of it that faces open floor.
+	var reach := OverprintSpine.TOUCH_WIDTH + actor.settings.strike_reach + 1.2
+	var side := Vector3.ZERO
+	var on_body := Vector3.ZERO
+	var widest := 0.0
+	for i in range(OverprintSpine.CORE_START, line.body_end):
+		for way: Vector3 in [line.rights[i], -line.rights[i]]:
+			var spot := line.points[i] + way * reach
+			var sight := PhysicsRayQueryParameters3D.create(line.points[i] + Vector3.UP, spot + way * 0.4 + Vector3.UP, 1)
+			var space := spot.distance_to(line.nearest(spot))
+			if space <= widest or not bunker.get_world_3d().direct_space_state.intersect_ray(sight).is_empty(): continue
+			widest = space
+			side = way
+			on_body = line.points[i]
+	_check(widest > 0.0, "Its bed leaves open floor beside it")
+	var beside := on_body + side * reach
 	_stand(beside)
 	await _ticks(3)
 	_check(actor.phase == Phase.ASLEEP, "Standing clear of the body is safe")

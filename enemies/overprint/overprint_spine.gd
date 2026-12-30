@@ -39,6 +39,11 @@ const RELEASE_RATE := 2.5
 const CENTRE_RATE := 3.0
 const CLIMB_RATE := 6.0
 
+## A sleeping body coils up this far from the middle of a doorway, where the room allows.
+const DOOR_ROOM := 3.6
+
+## Middles of the doorways it keeps out of when it is laid out.
+var doorways := PackedVector3Array()
 ## Stations in use, and the last ones with solid body and with room for a whole body inside.
 var count := 0
 var body_end := 0
@@ -109,6 +114,28 @@ func reset(space: PhysicsDirectSpaceState3D, origin: Vector3, heading: Vector3) 
 		_shifts[i] = 0.0
 	for _step in 40: advance(space, origin, heading, 0.05)
 	_remember()
+
+## Lays the line out without letting the body settle, which is quick enough to try many places.
+func lay(space: PhysicsDirectSpaceState3D, origin: Vector3, heading: Vector3) -> void:
+	_space = space
+	_yaw = _yaw_of(heading)
+	_lay_trail(origin)
+	for i in count:
+		var place := _behind((i - LEAD) * SPACING)
+		points[i] = Vector3(place.x, place.y, place.z)
+		rights[i] = _right(place.w)
+		var from := points[i] + Vector3.UP * PROBE_HEIGHT
+		if i < LEAD: points[i] += heading * minf((LEAD - i) * SPACING, maxf(_clear(from, heading, LEAD * SPACING + 0.3) - 0.3, 0.0))
+		from = points[i] + Vector3.UP * PROBE_HEIGHT
+		room[i] = Vector2(_clear(from, -rights[i], HALF_WIDTH), _clear(from, rights[i], HALF_WIDTH))
+
+## The middle and both sides of every station with body around it. The tail is thin.
+func outline() -> PackedVector3Array:
+	var result := PackedVector3Array()
+	for i in range(BODY_START, count):
+		var sides := room[i].min(Vector2.ONE * (HALF_WIDTH if i <= body_end else HANDS_WIDTH))
+		result.append_array([points[i], points[i] - rights[i] * sides.x, points[i] + rights[i] * sides.y])
+	return result
 
 func advance(space: PhysicsDirectSpaceState3D, origin: Vector3, heading: Vector3, delta: float) -> void:
 	_space = space
@@ -206,9 +233,9 @@ func _lay_trail(origin: Vector3) -> void:
 	for step in ceili(MAX_LENGTH / COIL_STEP):
 		var eye := at + Vector3.UP * PROBE_HEIGHT
 		var chosen := 0.0
-		var space_there := minf(_clear(eye, _back(yaw), 1.6), 1.5)
+		var space_there := _lying_room(eye, yaw)
 		for option: float in [side * 0.5, side, -side * 0.5, -side]:
-			var room_there := minf(_clear(eye, _back(yaw + option * turn), 1.6), 1.5)
+			var room_there := _lying_room(eye, yaw + option * turn)
 			if room_there > space_there + 0.02:
 				space_there = room_there
 				chosen = option
@@ -223,6 +250,19 @@ func _lay_trail(origin: Vector3) -> void:
 	_walked.reverse()
 	_here = origin
 	_here_walked = 0.0
+
+## How far a body being laid out can wind back this way before a wall or a doorway.
+func _lying_room(eye: Vector3, yaw: float) -> float:
+	var way := _back(yaw)
+	var free := minf(_clear(eye, way, 1.6), 1.5)
+	for door in doorways:
+		if absf(door.y + PROBE_HEIGHT - eye.y) > 2.0: continue
+		var to_door := (door - eye).slide(Vector3.UP)
+		var along := to_door.dot(way)
+		if along <= 0.0: continue
+		var beside := to_door.length_squared() - along * along
+		if beside < DOOR_ROOM * DOOR_ROOM: free = minf(free, maxf(along - sqrt(DOOR_ROOM * DOOR_ROOM - beside), 0.0))
+	return free
 
 func _settle_height(i: int, near: float, delta: float) -> void:
 	var from := Vector3(points[i].x, near + PROBE_HEIGHT, points[i].z)

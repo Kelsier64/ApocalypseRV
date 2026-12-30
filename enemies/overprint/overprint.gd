@@ -8,7 +8,6 @@ class_name Overprint
 
 const SCENE_PATH := "res://enemies/overprint/overprint.tscn"
 const PathFollow := preload("res://enemies/raker_path_follow.gd")
-const Placement := preload("res://world/instances/interior_content_placement.gd")
 const REPATH_INTERVAL := 0.25
 ## Distance from the actor to the leading hands at rest.
 const FRONT := 1.2
@@ -159,21 +158,31 @@ func configure(interior: PoiInterior, player: CharacterBody3D, size := -1) -> vo
 func _ignore_furniture() -> void:
 	_soft = [get_rid(), _player.get_rid()]
 	var pieces: Array[RID] = []
-	for room in _interior.rooms:
-		var furnishings := room.get_node_or_null("Furnishings")
-		if furnishings == null: continue
-		for piece in furnishings.find_children("*", "StaticBody3D", true, false):
-			add_collision_exception_with(piece)
-			pieces.append(piece.get_rid())
+	for piece in furniture(_interior):
+		add_collision_exception_with(piece)
+		pieces.append(piece.get_rid())
 	_soft.append_array(pieces)
 	spine.set_probe(collision_mask, [get_rid()], pieces)
+
+static func furniture(interior: PoiInterior) -> Array[StaticBody3D]:
+	var pieces: Array[StaticBody3D] = []
+	for room in interior.rooms:
+		var furnishings := room.get_node_or_null("Furnishings")
+		if furnishings != null: pieces.append_array(furnishings.find_children("*", "StaticBody3D", true, false))
+	return pieces
+
+## Middles the one in this layout starts out with.
+static func first_size(layout_seed: int, largest: int) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("overprint:size:%d" % layout_seed).hash()
+	return rng.randi_range(0, largest)
 
 ## Loads and assembles the body, which the bunker does before the player is let in.
 func build(layout_seed: int, size := -1) -> void:
 	_layout_seed = layout_seed
 	_rng.seed = ("overprint:%d" % layout_seed).hash()
 	_first_count = _rng.randi_range(FIRST_COUNT.x, FIRST_COUNT.y)
-	if size < 0: size = _rng.randi_range(0, settings.largest_start)
+	if size < 0: size = first_size(layout_seed, settings.largest_start)
 	visual.configure(layout_seed, mini(size, OverprintVisual.MAX_MIDDLES))
 	visual.set_joined(bodies_joined)
 	visual.play(&"sleep", 0.0, 0.0)
@@ -231,7 +240,7 @@ func _report() -> void:
 
 func _fit_spine() -> void:
 	var solid := visual.body_end()
-	spine.set_length(solid, solid - OverprintVisual.SEGMENT_BACK + OverprintVisual.TAIL_BACK)
+	spine.set_length(solid, OverprintVisual.trail_of(solid))
 	_unfold = 2.0
 
 ## How far it has grown, from 0 for a head and a tail to 1.
@@ -247,32 +256,9 @@ func _grow() -> void:
 	_fit_spine()
 	grown.emit()
 
-## A bed on the deepest floor, in a dark room chosen by the layout seed. Where no dark
-## room has the space it takes a lit one, for PoiInterior.hide_bed() to darken, and the
-## stairs or a corridor last. Null when no room there has the space.
+## Where the bunker's own sleeps at first. Null where the deepest floor has no room for it.
 static func find_bed(interior: PoiInterior) -> Variant:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = ("overprint:bed:%d" % int(interior.layout.seed)).hash()
-	var deepest := InteriorLayout.floor_count(interior.layout) - 1
-	var ranks: Array[Array] = [[], [], []]
-	for index in range(1, interior.rooms.size()):
-		if interior.floor_at(interior.rooms[index].global_position) != deepest or interior.flood_in(index) != null: continue
-		if BunkerLighting.is_dark(interior.rooms[index]): ranks[0].append(index)
-		else: ranks[1 if InteriorLayout.definition(interior.layout, index, interior.profile).role == &"ordinary" else 2].append(index)
-	var placement := Placement.new(interior, rng)
-	for rooms in ranks:
-		for i in range(rooms.size() - 1, 0, -1):
-			var other := rng.randi_range(0, i)
-			var swapped: int = rooms[i]
-			rooms[i] = rooms[other]
-			rooms[other] = swapped
-		for bounds: AABB in [BED, TIGHT_BED]:
-			for index: int in rooms:
-				for quarter in 4:
-					var turn := Transform3D(Basis(Vector3.UP, quarter * PI / 2.0), Vector3.ZERO)
-					var pose: Variant = placement.floor_pose(index, turn * bounds, Vector3.ZERO, true)
-					if pose != null: return pose * turn
-	return null
+	return OverprintBed.new(interior).find()
 
 func squeezing() -> bool:
 	return not _door.is_empty()
@@ -283,6 +269,7 @@ func target() -> Vector3:
 
 func _read_doorways() -> void:
 	_doors = doorways(_interior)
+	spine.doorways = doorway_middles(_doors)
 
 ## Every open doorway: the middle of its threshold, the ways through and across it, half
 ## its width, and how wide the rooms on both sides are.
@@ -297,6 +284,11 @@ static func doorways(interior: PoiInterior) -> Array[Dictionary]:
 		doors.append({"at": pose.origin, "way": -pose.basis.z.normalized(), "across": pose.basis.x.normalized(),
 			"half": socket.opening.x * 0.5, "width_a": _width_across(a, pose.basis.x), "width_b": _width_across(b, pose.basis.x)})
 	return doors
+
+static func doorway_middles(doors: Array[Dictionary]) -> PackedVector3Array:
+	var middles := PackedVector3Array()
+	for door in doors: middles.append(door.at)
+	return middles
 
 static func _width_across(room: PoiRoom, across: Vector3) -> float:
 	var local := (room.global_basis.inverse() * across).abs()

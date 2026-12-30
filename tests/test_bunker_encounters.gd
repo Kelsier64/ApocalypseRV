@@ -113,8 +113,9 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 
 func _check_overprint(inside: PoiInterior, seed_value: int) -> void:
 	var found := inside.entities.get_children().filter(func(actor: Node) -> bool: return actor is Overprint)
-	var expected := InteriorContentGenerator.holds_overprint(inside.layout, Difficulty.monster_chance(inside.profile.content_rules.overprint_chance))
-	check(found.size() == int(expected), "Seed %d holds an Overprint only when it rolled one" % seed_value)
+	var rolled := InteriorContentGenerator.holds_overprint(inside.layout, Difficulty.monster_chance(inside.profile.content_rules.overprint_chance))
+	var expected := rolled and Overprint.find_bed(inside) != null
+	check(found.size() == int(expected), "Seed %d holds an Overprint only when it rolled one and has room for it" % seed_value)
 	check(inside.has_node("OverprintTraces") == expected, "Seed %d has hand marks only where an Overprint lives" % seed_value)
 	if found.is_empty(): return
 	overprints += 1
@@ -123,6 +124,11 @@ func _check_overprint(inside: PoiInterior, seed_value: int) -> void:
 	check(found[0].phase == Overprint.Phase.ASLEEP, "Seed %d leaves it asleep" % seed_value)
 	check(inside.rooms.any(func(room: PoiRoom) -> bool: return BunkerLighting.is_dark(room) and room.occupancy().has_point(room.to_local(found[0].global_position + Vector3.UP))),
 		"Seed %d hides it in the dark" % seed_value)
+	var beds := OverprintBed.new(inside)
+	for index in inside.rooms.size():
+		if not inside.room_contains(index, found[0].global_position + Vector3.UP * 0.3): continue
+		var gap := OverprintBed.gap(found[0].spine.points, beds.doorways_into(index))
+		check(gap >= OverprintBed.DOOR_GAP, "Seed %d keeps its sleeping body out of the doorways, %.1f m away" % [seed_value, gap])
 
 
 ## Every barrel stands alone in a room that rolled one, and is what that room rolled.

@@ -164,6 +164,20 @@ func floor_pose(index: int, bounds: AABB, anchor: Vector3, hide_away: bool) -> V
 	return null
 
 
+## Every clear spot in a room, in no order, whether or not a path leads there.
+func floor_poses(index: int, bounds: AABB) -> Array[Transform3D]:
+	var room: PoiRoom = inside.rooms[index]
+	var poses: Array[Transform3D] = []
+	for local in _floor_points(index, room, false):
+		var surface := room.to_global(local)
+		var support := _support_height(surface)
+		if not is_finite(support): continue
+		surface.y = support
+		var pose := _grounded_pose(Transform3D(Basis.IDENTITY, surface), Vector3.ZERO)
+		if _clear(pose, bounds): poses.append(pose)
+	return poses
+
+
 func reserve(pose: Transform3D, bounds: AABB) -> void:
 	occupied.append(pose * bounds)
 

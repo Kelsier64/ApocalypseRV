@@ -181,7 +181,8 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	var has_overprint := populate_content and rules != null and InteriorContentGenerator.holds_overprint(layout, monster_spawn_chance(rules.overprint_chance))
 	if has_overprint:
 		overprint_bed = Overprint.find_bed(self)
-		if overprint_bed != null: hide_bed(overprint_bed)
+		has_overprint = overprint_bed != null
+		if has_overprint: hide_bed(overprint_bed)
 	if saved.has("actors"):
 		# An existing empty interior stays empty. Never populate on reentry.
 		content = saved.content.duplicate(true)

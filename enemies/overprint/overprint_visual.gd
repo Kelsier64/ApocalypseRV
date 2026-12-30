@@ -93,7 +93,14 @@ func _place(segment: Dictionary, at: float) -> void:
 
 ## Where the solid body ends behind the actor's model origin.
 func body_end() -> float:
-	return (middles + 1) * PITCH + SEGMENT_BACK
+	return end_of(middles)
+
+static func end_of(middle_count: int) -> float:
+	return (middle_count + 1) * PITCH + SEGMENT_BACK
+
+## How far the tail of a body that ends here trails.
+static func trail_of(solid: float) -> float:
+	return solid - SEGMENT_BACK + TAIL_BACK
 
 ## Pushes another middle out of the mass in front of the tail. False once it is full grown.
 func grow(seconds: float) -> bool:

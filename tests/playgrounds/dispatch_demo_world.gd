@@ -28,7 +28,7 @@ const STAIRS := HOME + ":stairs"
 const BUNKER := HOME + ":bunker"
 ## The bunker the rooms below were picked in. Held here, so a change to the relay buildings never swaps it.
 ## Three floors: the remains, the flood and the loot are on the second. The third is extra, for a player who looks
-## around: the seed's own Overprint sleeps in the second room there, and a Barrel Man waits at the far end.
+## around: the seed's own Overprint sleeps in the fourth room there, and a Barrel Man waits at the far end.
 const BUNKER_SEED := 6326
 ## A real minute is 72 in the game. held_dusk_clock.gd keeps the sky at dusk, so the giant never arrives in the dark.
 const HOURS := {WAKE: 9, DRIVE: 14, WALK: 16, LIT: 17}
