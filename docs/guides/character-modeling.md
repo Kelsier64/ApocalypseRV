@@ -10,10 +10,10 @@ The target is the set of [seven monster concepts](../reference/ref_picture/monst
 
 | Topic | Everyone | Player | Monsters |
 | --- | --- | --- | --- |
-| Identity | Recognizable from the black silhouette alone, and different from every other one in the lineup | An intact dispatch worker: green uniform, white mask | The wartime department shows at a glance. One large tool, machine or uniform replaces or covers part of the body |
+| Identity | Recognizable from the outline alone, and not to be confused with another creature | An intact dispatch worker: green uniform, white mask | The wartime department shows at a glance. One large tool, machine or uniform replaces or covers part of the body |
 | Shape | Few large forms, visible flat faces, clear bends at the joints. Detail goes to the head, the hands and whatever attacks | Clean and complete | Exaggerated proportions and some asymmetry |
 | Thin parts | Fingers, straps and cables stay readable at 5 m under the default ink outline, which swallows anything thinner. Merge or thicken them | | |
-| Color | Low saturation, two or three large areas. In grey copies the body stands apart from concrete and from fog | Uniform green, mask white, dark gloves and boots | One skin tone plus one faded equipment color |
+| Color | Low saturation, two or three large areas. The body is clearly lighter or darker than concrete and than fog | Uniform green, mask white, dark gloves and boots | One skin tone plus one faded equipment color |
 | Surface | Matt. Paint structure and large stains first, then a little wear at edges and joints. No even mottling over the whole body | | Gloss only on small wet or glass parts |
 | Triangles | Set by how close the camera gets | The current model is accepted as it is | 3,000–6,000 in general, 6,000–12,000 when it grabs or bites in the player's face, 5,000–10,000 for a giant |
 
@@ -24,29 +24,28 @@ The target is the set of [seven monster concepts](../reference/ref_picture/monst
 
 ## 2. Making one
 
-Three steps need the user's approval. **A problem with the shape or the idea goes back to step 2 or 3. Never answer it with more surface detail.** After two rejected rounds at one step, go back a step instead of trying a third variation.
+The user approves twice: the design and the blockout. **A problem with the shape or the idea goes back to step 2 or 3. Never answer it with more surface detail.** After two rejected rounds at one step, go back a step instead of trying a third variation.
 
 1. **Brief.** Half a page: department and job, what the player does about it, where and from how far it is seen, how close it gets, height and collision, and what must survive (skeleton, clips, contact points, sounds). For a replacement, take these from the sections below and the asset README.
 2. **Reference image. The user approves the design.** Write the prompt in the style of the [concept prompts](../reference/ref_picture/monsters/prompts.txt). An agent that cannot generate images gives the user the prompt. The image shows the whole body from a three-quarter front view on plain grey, without text.
-3. **Blockout. The user approves the silhouette.** Large forms only, plain grey, on the final skeleton and at final size. Pose idle, the main movement and the attack, then run the review below with `--model`. Keep it uncommitted until it is approved.
+3. **Blockout. The user approves how it looks in the game.** Large forms only, plain grey, on the final skeleton and at final size. Run the review below with `--model` for idle, the main movement and the attack, and send the images. Keep it uncommitted until it is approved.
 4. **Final mesh.** Triangles, UVs, skin weights and textures, built by scripts as in the [Blender guide](blender-authoring.md), whose audit checks the triangle budget and the weights.
 5. **Animation and integration.** Movement, attacks, grabs, ragdoll and sounds, following the rest of this document.
-6. **Review. The user approves the result.** Send the lineup and the creature's own images. Then update the asset README and the numbers here.
+6. **Finish.** Run the review again, land the model and send the images. The user asks for changes if something is off. Update the asset README and the numbers here.
 
 ### Review images
 
 ```console
-uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.gd
+uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.gd -- --only=Raker
 uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.gd -- --only=Raker --model=res://assets/models/raker_blockout/raker_blockout.glb --clip=idle
 ```
 
-[The script](../../scripts/agent/review_creatures.gd) puts every creature under the same conditions and writes to `.godot/creature-review/`. `--model` shows another imported GLB in place of the creature named by `--only`. Add a new monster to the `creatures` table at the top of the script.
+[The script](../../scripts/agent/review_creatures.gd) shows a creature under fixed game-like conditions and writes to `.godot/creature-review/`. Without `--only` it covers all of them. `--model` shows another imported GLB in place of the creature named by `--only`. Add a new monster to the `creatures` table at the top of the script.
 
 | Image | Question |
 | --- | --- |
-| `lineup.png`, `lineup_black.png` | Does it belong with the others? Can each one be named from its outline? |
-| `<name>_bunker.png`, `_bunker_grey`, `_bunker_540` | Is it clear in the flashlight at 5 m, and does its brightness differ from the wall? |
-| `<name>_fog.png`, `_fog_grey` | Can it be named at a normal outdoor distance in medium fog? |
+| `<name>_bunker.png` | Is it clear in the flashlight at 5 m, and does its brightness differ from the wall? |
+| `<name>_fog.png` | Can it be named at a normal outdoor distance in medium fog? |
 | `<name>_close.png` | Do the head and mouth hold up at grab distance? Giants are seen from the ground at 9 m |
 
 The stage leaves out dark adaptation, lit mist, trees and motion. Judge the final model in its real encounter too: note when a player first sees something move, when they can name it, and whether they can still get away.

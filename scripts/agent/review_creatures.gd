@@ -1,24 +1,19 @@
 extends SceneTree
-## Renders the player and monsters under the same fixed conditions, so a new or
-## changed character can be judged against the others. It needs a renderer:
+## Renders the player and monsters the way a player meets them, under fixed
+## conditions. It needs a renderer:
 ##   uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.gd -- --only=Raker
 ## Arguments after the second --:
-##   --only=Raker,Player      limit the shots; the lineup always holds everyone
+##   --only=Raker,Player      default everyone
 ##   --model=res://x.glb      show this model in place of the one named by --only
 ##   --clip=name              pose the --only creature with this clip
 ##   --out=<dir>              default .godot/creature-review
 ##
-## Shots: lineup and its black silhouettes (all scaled to one height), a dark
-## concrete corridor lit by the game flashlight at native resolution and at 540
-## lines, medium weather fog at 540 lines, a face at grab distance, and grey
-## copies for judging brightness contrast. sheet.png has one row per creature,
-## cropped towards the middle; the separate files keep the whole frame.
-## Every shot but the lineup carries the default scene filter. The stage is a
-## stand-in: no dark adaptation, lit mist, trees or held items.
+## Shots: bunker (a dark concrete corridor in the game flashlight, native
+## resolution), fog (medium weather fog at 540 lines) and close (the face at grab
+## distance), all with the default scene filter. The stage is a stand-in: no dark
+## adaptation, lit mist, trees or held items.
 
 const SIZE := Vector2i(1920, 1080)
-const CELL := Vector2i(480, 270)
-const COLUMNS: Array[String] = ["bunker", "bunker_grey", "bunker_540", "fog", "fog_grey", "close"]
 const LOW_LINES := 540.0
 const EYE := 1.6
 const FOV := 75.0
@@ -75,23 +70,11 @@ func run() -> void:
 	if DirAccess.make_dir_recursive_absolute(out) != OK: return fail("Cannot create " + out)
 	_build_view()
 	var report := {}
-	var sheet := Image.create_empty(CELL.x * COLUMNS.size(), CELL.y * only.size(), false, Image.FORMAT_RGB8)
-	await _lineup()
-	for row in only.size():
-		var creature := only[row]
+	for creature in only:
 		var shots: Dictionary = await _creature(creature, report)
-		for column in COLUMNS.size():
-			if not shots.has(COLUMNS[column]): continue
-			var cell: Image = shots[COLUMNS[column]]
-			cell.save_png(out.path_join("%s_%s.png" % [creature.to_snake_case(), COLUMNS[column]]))
-			var zoom: float = {"close": 1.0, "fog": 2.5, "fog_grey": 2.5}.get(COLUMNS[column], 1.8)
-			var crop := Vector2i(Vector2(SIZE) / zoom)
-			cell = cell.get_region(Rect2i((SIZE - crop) / 2, crop))
-			cell.resize(CELL.x, CELL.y, Image.INTERPOLATE_LANCZOS)
-			sheet.blit_rect(cell, Rect2i(Vector2i.ZERO, CELL), Vector2i(column, row) * CELL)
-	sheet.save_png(out.path_join("sheet.png"))
+		for shot: String in shots:
+			shots[shot].save_png(out.path_join("%s_%s.png" % [creature.to_snake_case(), shot]))
 	FileAccess.open(out.path_join("review.json"), FileAccess.WRITE).store_string(JSON.stringify(report, "\t") + "\n")
-	print("Rows: ", ", ".join(only), " | Columns: ", ", ".join(COLUMNS))
 	for creature: String in report: print(creature, ": ", JSON.stringify(report[creature]))
 	print("Images: ", out)
 	if filter: filter.release()
@@ -134,23 +117,13 @@ func _reset(environment: Environment) -> void:
 	view.scaling_3d_scale = 1.0
 
 
-func _shoot(filtered := true) -> Image:
-	if filtered:
-		var defaults: Dictionary = root.get_node("GameSettings").DEFAULTS
-		if filter == null: filter = load("res://world/scene_filter.gd").new()
-		filter.follow(camera, defaults.scene_filter, defaults.filter_strength)
+func _shoot() -> Image:
+	var defaults: Dictionary = root.get_node("GameSettings").DEFAULTS
+	if filter == null: filter = load("res://world/scene_filter.gd").new()
+	filter.follow(camera, defaults.scene_filter, defaults.filter_strength)
 	for i in 8: await process_frame
 	await RenderingServer.frame_post_draw
-	var image := view.get_texture().get_image()
-	image.convert(Image.FORMAT_RGB8)
-	return image
-
-
-func _grey(source: Image) -> Image:
-	var image := source.duplicate() as Image
-	image.convert(Image.FORMAT_L8)
-	image.convert(Image.FORMAT_RGB8)
-	return image
+	return view.get_texture().get_image()
 
 
 func _creature(creature: String, report: Dictionary) -> Dictionary:
@@ -162,10 +135,6 @@ func _creature(creature: String, report: Dictionary) -> Dictionary:
 		camera.position = Vector3(0.0, EYE, INDOOR_DISTANCE)
 		camera.look_at(Vector3(0.0, EYE - 0.2, 0.0))
 		shots.bunker = await _shoot()
-		shots.bunker_grey = _grey(shots.bunker)
-		view.scaling_3d_scale = LOW_LINES / SIZE.y
-		shots.bunker_540 = await _shoot()
-		view.scaling_3d_scale = 1.0
 		_face(actor, setup.get("close", GRAB_DISTANCE))
 		shots.close = await _shoot()
 	if setup.has("fog"):
@@ -174,7 +143,6 @@ func _creature(creature: String, report: Dictionary) -> Dictionary:
 		camera.position = Vector3(0.0, EYE, setup.fog)
 		camera.look_at(Vector3(0.0, maxf(EYE, _bounds(actor).get_center().y), 0.0))
 		shots.fog = await _shoot()
-		shots.fog_grey = _grey(shots.fog)
 		if not shots.has("close"):
 			camera.position = Vector3(0.0, EYE, setup.close)
 			camera.look_at(Vector3(0.0, _bounds(actor).end.y * 0.75, 0.0))
@@ -295,31 +263,6 @@ func _sun(energy: float) -> void:
 	sun.shadow_enabled = true
 	sun.rotation_degrees = Vector3(-50.0, 35.0, 0.0)
 	stage.add_child(sun)
-
-
-func _lineup() -> void:
-	_reset(_daylight(Color("85898a"), 0.6))
-	_sun(1.2)
-	var actors: Array[Node3D] = []
-	for creature: String in creatures:
-		var actor := _spawn(creatures[creature])
-		var bounds := _bounds(actor)
-		actor.scale *= 2.0 / bounds.size.y
-		actor.position = Vector3((actors.size() - (creatures.size() - 1) * 0.5) * 1.5, -bounds.position.y * 2.0 / bounds.size.y, 0.0)
-		actor.rotation.y = deg_to_rad(-25.0)
-		actors.append(actor)
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = maxf(2.4, creatures.size() * 1.6 * SIZE.y / SIZE.x)
-	camera.position = Vector3(0.0, 1.0, 10.0)
-	camera.rotation = Vector3.ZERO
-	var band := Rect2i(0, SIZE.y / 4, SIZE.x, SIZE.y / 2)
-	(await _shoot(false)).get_region(band).save_png(out.path_join("lineup.png"))
-	var black := StandardMaterial3D.new()
-	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	black.albedo_color = Color.BLACK
-	for actor in actors:
-		for mesh: MeshInstance3D in actor.find_children("*", "MeshInstance3D", true, false): mesh.material_override = black
-	(await _shoot(false)).get_region(band).save_png(out.path_join("lineup_black.png"))
 
 
 func _bounds(actor: Node3D) -> AABB:

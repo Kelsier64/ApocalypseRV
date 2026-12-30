@@ -29,7 +29,7 @@ Use an `AskUserQuestion` card for each approval gate.
 
 ## Characters and monsters
 
-Read the [character guide](../../../docs/guides/character-modeling.md) before designing, modeling or restyling the player or a monster. It holds the look standard, the steps with the user's three approvals (design, silhouette, result), and the review command that shows every creature under the same light. When the shape or idea is wrong, go back to the reference or the blockout. Do not add surface detail to fix it.
+Read the [character guide](../../../docs/guides/character-modeling.md) before designing, modeling or restyling the player or a monster. It holds the look standard, the steps with the user's two approvals (design, then the blockout in the game), and the review command for flashlight, fog and close-up images. When the shape or idea is wrong, go back to the reference or the blockout. Do not add surface detail to fix it.
 
 ## Inspect the integrated result
 
