@@ -181,6 +181,13 @@ static func holds_overprint(layout: Dictionary, chance: float) -> bool:
 	return rng.randf() < chance
 
 
+## Whether the one in this layout is already up when the player first comes in.
+static func overprint_awake(layout: Dictionary, share: float) -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("overprint:awake:%d" % int(layout.seed)).hash()
+	return rng.randf() < share
+
+
 ## Nearest first, with the rooms on the point's own floor ahead of all others.
 static func rooms_near(inside: Node3D, rooms: Array[int], point: Vector3) -> Array[int]:
 	var level: int = inside.floor_at(point)
@@ -199,6 +206,7 @@ func _place_overprint() -> void:
 	var enemy: Overprint = load(Overprint.SCENE_PATH).instantiate()
 	_add_enemy(enemy, _prefix + "enemy:overprint", pose)
 	enemy.build(int(_inside.layout.seed))
+	if _inside.overprint_starts_awake(): enemy.start_awake()
 	_placement.reserve(pose, Overprint.BED)
 
 

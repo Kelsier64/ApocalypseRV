@@ -48,6 +48,8 @@ func _exercise_power() -> void:
 	var generator := inside.generators[0]
 	inside.noise.heard.connect(func(at: Vector3, radius: float):
 		if radius == inside.noise.rules.generator_loudness: noises.append(at))
+	var powered: Array[Vector3] = []
+	inside.floor_powered.connect(func(at: Vector3): powered.append(at))
 	_press("Visit generator B1")
 	await physics_frame
 	player.interaction.force_raycast_update()
@@ -85,6 +87,7 @@ func _exercise_power() -> void:
 	_check(noises == [generator.global_position] and not raker.bunker_behavior.dormant, "The generator noise wakes the nearby Raker")
 	_check(generator.starter.playing, "Supplying power starts the generator at its physical source")
 	_check_motor(generator)
+	_check(powered == [generator.global_position], "Starting the generator tells a sleeping Overprint where it stands")
 	_check(noises.size() == 1, "Returning to a running generator adds no AI noise")
 	_check(_lights(inside, 1) == other_floor and other.global_transform == other_pose, "Other-floor lamps and apparition keep their state")
 	var remaining := inside.dark_room_indices(0)

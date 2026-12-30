@@ -4,6 +4,7 @@ class_name PoiInterior
 
 ## The jackpot has come up off the floor for the first time.
 signal cargo_lifted(position: Vector3)
+signal floor_powered(position: Vector3)
 
 const PROFILE: InteriorProfile = preload("res://world/instances/catalog/bunker.tres")
 const WALL = preload("res://world/poi_kit/materials/bunker/concrete.tres")
@@ -218,6 +219,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 func monster_spawn_chance(base: float) -> float:
 	return Difficulty.monster_chance(base)
 
+func overprint_starts_awake() -> bool:
+	return InteriorContentGenerator.overprint_awake(layout, profile.content_rules.overprint_awake_share)
+
 
 ## The lamps over the Overprint's bed are out. Power brings them back.
 func hide_bed(bed: Transform3D) -> void:
@@ -253,6 +257,7 @@ func _start_floor_power(level: int) -> void:
 	content.powered_floors.append(level)
 	_light_floor(level)
 	noise.emit_noise(generators[level].global_position, noise.rules.generator_loudness)
+	floor_powered.emit(generators[level].global_position)
 	refresh_bunker_darkness(level)
 
 ## Before the other hazards and the navigation bake. A staged interior may flood more rooms here.

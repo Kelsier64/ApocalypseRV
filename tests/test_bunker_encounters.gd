@@ -22,6 +22,9 @@ func _run() -> void:
 	for seed_value: int in SEEDS:
 		await _check_seed(seed_value)
 	check(overprints > 0 and overprints < SEEDS.size(), "Some fixed seeds hold an Overprint and some do not")
+	var share: float = PoiInterior.PROFILE.content_rules.overprint_awake_share
+	var up := range(400).filter(func(seed_value: int) -> bool: return InteriorContentGenerator.overprint_awake({"seed": seed_value}, share)).size()
+	check(absf(up / 400.0 - share) < 0.1, "The share of Overprints that start awake follows its setting (%d of 400)" % up)
 	check(species.size() == 2, "Fixed seeds cover Black Apparition and Raker encounters")
 	await _check_barrel_outcome(0.0)
 	await _check_barrel_outcome(1.0)
@@ -45,9 +48,9 @@ func _check_seed(seed_value: int) -> void:
 			var generator := inside.generators[level]
 			check(inside.floor_at(generator.global_position) == level, "The generator belongs to its own floor")
 		_check_navigation(inside, seed_value)
+		_check_overprint(inside, seed_value) # Before the player comes in, when those that are awake move.
 		_check_actors(inside, seed_value)
 		_check_barrels(inside, seed_value)
-		_check_overprint(inside, seed_value)
 		var saved := inside.snapshot()
 		check(CheckpointSchema.poi_error({"bunker": saved}).is_empty(), "Seed %d serializes valid content" % seed_value)
 		if seed_value in [2, 11, 22]:
@@ -107,6 +110,10 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 	inside.add_child(player)
 	inside.bind_player(player, null, int(inside.layout.seed), 1)
 	check(not inside.has_node("BlackApparitionEncounter"), "Bunkers omit the apparition timer")
+	for actor in inside.entities.get_children():
+		if not actor is Overprint: continue
+		var expected_phases := [Overprint.Phase.PATROLLING, Overprint.Phase.LISTENING] if inside.overprint_starts_awake() else [Overprint.Phase.ASLEEP]
+		check(actor.phase in expected_phases, "Seed %d has its Overprint up or asleep as rolled when the player comes in" % seed_value)
 	player.free()
 	missed_all = missed_all or expected == 0
 
@@ -121,7 +128,7 @@ func _check_overprint(inside: PoiInterior, seed_value: int) -> void:
 	overprints += 1
 	var deepest := InteriorLayout.floor_count(inside.layout) - 1
 	check(deepest > 0 and inside.floor_at(found[0].global_position) == deepest, "Seed %d beds it down on the deepest of several floors" % seed_value)
-	check(found[0].phase == Overprint.Phase.ASLEEP, "Seed %d leaves it asleep" % seed_value)
+	check(found[0].capture_bunker_state().woken == inside.overprint_starts_awake(), "Seed %d has it start awake only when it rolled so" % seed_value)
 	check(inside.rooms.any(func(room: PoiRoom) -> bool: return BunkerLighting.is_dark(room) and room.occupancy().has_point(room.to_local(found[0].global_position + Vector3.UP))),
 		"Seed %d hides it in the dark" % seed_value)
 	var beds := OverprintBed.new(inside)

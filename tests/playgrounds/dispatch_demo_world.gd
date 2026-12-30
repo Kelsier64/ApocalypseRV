@@ -151,6 +151,9 @@ class StagedInterior extends PoiInterior:
 	func monster_spawn_chance(base: float) -> float:
 		return base if instance_id == BUNKER else super(base)
 
+	func overprint_starts_awake() -> bool:
+		return instance_id != BUNKER and super()
+
 
 ## Before the title holds the world's nodes, so it holds the ones that stay.
 func _notification(what: int) -> void:
@@ -1409,7 +1412,7 @@ func _still_overprint() -> void:
 	if sleeper == null: return
 	sleeper.process_mode = Node.PROCESS_MODE_DISABLED
 	var noise := manager.interior.noise
-	for heard: Signal in [noise.heard, noise.faint, manager.interior.cargo_lifted]:
+	for heard: Signal in [noise.heard, noise.faint, manager.interior.cargo_lifted, manager.interior.floor_powered]:
 		for link in heard.get_connections():
 			if link.callable.get_object() == sleeper: heard.disconnect(link.callable)
 

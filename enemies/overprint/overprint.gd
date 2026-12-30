@@ -43,8 +43,9 @@ const REMAINS_INTERVAL := 0.2
 const SENSE_INTERVAL := 0.2
 ## Units on the supervisor's record before it takes anyone.
 const FIRST_COUNT := Vector2i(24, 41)
-## A player coming back never finds it closer than this, where the bunker has the room.
-const RETURN_DISTANCE := 30.0
+## A player coming in never finds it a shorter walk away than this, nor on a trip that comes
+## nearer, where the bunker has the room.
+const RETURN_DISTANCE := 45.0
 ## Remains this close to the body are drawn in.
 const REMAINS_GAP := 0.8
 const REMAINS_SPEED := 4.0
@@ -78,7 +79,7 @@ var _caught_at := Vector3.ZERO
 var _roaming := false
 var _layout_seed := 0
 var _first_count := 0
-var _was_woken := false # On an earlier visit.
+var _was_woken := false # On an earlier visit, or up from the start.
 var _traces: OverprintTraces
 var _visited: Array[int] = []
 var _unfold := 0.0 # Seconds the body still needs to settle while it lies asleep.
@@ -152,7 +153,8 @@ func configure(interior: PoiInterior, player: CharacterBody3D, size := -1) -> vo
 	if not interior.noise.heard.is_connected(_hear):
 		interior.noise.heard.connect(_hear)
 		interior.noise.faint.connect(_hear)
-		interior.cargo_lifted.connect(_on_cargo_lifted)
+		interior.cargo_lifted.connect(_wake_to.bind(interior.noise.rules.cargo_loudness))
+		interior.floor_powered.connect(_wake_to.bind(interior.noise.rules.generator_loudness))
 
 ## Its routes still lead round the furniture, but nothing in a room can hold up a body this size.
 func _ignore_furniture() -> void:
@@ -187,29 +189,34 @@ func build(layout_seed: int, size := -1) -> void:
 	visual.set_joined(bodies_joined)
 	visual.play(&"sleep", 0.0, 0.0)
 
-## Hands a bunker's own Overprint its player on every visit. One that was woken on an
-## earlier visit has moved on, and is never left waiting at the door.
+## Has it wander from the first visit on, instead of sleeping until something wakes it.
+func start_awake() -> void:
+	_was_woken = true
+
+## Hands a bunker's own Overprint its player on every visit. One that is up already
+## has moved on, and is never left waiting at the door.
 func bind_bunker_player(player: CharacterBody3D, interior: PoiInterior) -> void:
 	configure(interior, player)
 	process_mode = Node.PROCESS_MODE_INHERIT
 	if not _was_woken: return
 	_rng.randomize()
 	var map := get_world_3d().navigation_map
-	var best := player.global_position.distance_to(global_position)
+	var entry := player.global_position
+	var best := _walk(map, entry, global_position)
 	if best < RETURN_DISTANCE:
 		var rooms := range(1, interior.rooms.size())
 		rooms.shuffle()
 		for index: int in rooms:
 			if interior.flood_in(index) != null: continue
 			var spot := NavigationServer3D.map_get_closest_point(map, interior.navigation_anchor(index))
-			var distance := spot.distance_to(player.global_position)
+			var distance := _walk(map, entry, spot)
 			if distance <= best: continue
 			best = distance
 			global_position = spot
 			if best >= RETURN_DISTANCE: break
 		reset_physics_interpolation()
 		spine.reset(get_world_3d().direct_space_state, global_position, _heading)
-	_patrol()
+	_patrol(entry)
 
 ## What the bunker keeps between visits.
 func capture_bunker_state() -> Dictionary:
@@ -319,10 +326,10 @@ func _hear(at: Vector3, loudness: float) -> void:
 	_heard_loudness = loudness
 	_notice(at)
 
-## Taking the jackpot always wakes it, wherever the two lie.
-func _on_cargo_lifted(at: Vector3) -> void:
+## Taking the jackpot or starting a generator always wakes it, wherever the two lie.
+func _wake_to(at: Vector3, loudness: float) -> void:
 	if phase != Phase.ASLEEP or NavigationServer3D.map_get_iteration_id(get_world_3d().navigation_map) == 0: return
-	_heard_loudness = _interior.noise.rules.cargo_loudness
+	_heard_loudness = loudness
 	_heard_share = global_position.distance_to(at) / _heard_loudness
 	_notice(at)
 
@@ -559,7 +566,8 @@ func _search_on() -> void:
 	_enter(Phase.CREEPING)
 
 ## Once woken it never goes back to bed. It wanders from room to room and listens in each.
-func _patrol() -> void:
+## A trip never comes near the place to avoid.
+func _patrol(avoid := Vector3.INF) -> void:
 	_roaming = true
 	_searched = 0
 	var map := get_world_3d().navigation_map
@@ -571,12 +579,18 @@ func _patrol() -> void:
 		if route.is_empty() or route[-1].distance_to(goal) > 0.5: continue
 		var length := _length(route)
 		if length < PATROL_RANGE.x or length > PATROL_RANGE.y: continue
+		if avoid.is_finite() and Array(route).any(func(at: Vector3) -> bool: return _walk(map, avoid, at) < RETURN_DISTANCE): continue
 		_visited.append(index)
 		if _visited.size() > PATROL_MEMORY: _visited.pop_front()
 		_target = goal
 		_enter(Phase.PATROLLING)
 		return
 	_enter(Phase.LISTENING)
+
+## Metres on foot between two places. Zero where no way leads.
+func _walk(map: RID, from: Vector3, to: Vector3) -> float:
+	var route := NavigationServer3D.map_get_path(map, from, to, true)
+	return 0.0 if route.is_empty() or route[-1].distance_to(to) > 1.0 else _length(route)
 
 func _length(route: PackedVector3Array) -> float:
 	var total := 0.0

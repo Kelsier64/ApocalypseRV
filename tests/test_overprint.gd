@@ -125,6 +125,13 @@ func _check_wakers() -> void:
 	actor.settings.sleeping_hearing = 0.0
 	cargo.prepare_pickup()
 	_check(actor.phase == Phase.ROUSED and actor._target_point.distance_to(cargo.global_position) < 0.1, "Lifting the jackpot wakes it, and it knows where")
+	_press("Asleep on the deepest floor")
+	actor = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	actor.settings.sleeping_hearing = 0.0
+	var generator := bunker.generators[0].global_position
+	bunker.floor_powered.emit(generator)
+	_check(actor.phase == Phase.ROUSED and actor._target_point.distance_to(generator) < 0.1, "Starting a generator wakes it from any floor, and it knows where")
 	cargo.free()
 	bunker.content.cargo_id = ""
 	bunker.content.cargo_room = ""
@@ -578,7 +585,9 @@ func _check_return() -> void:
 	# Patrol can pause to listen before retrying if no sampled room is in range.
 	_check(awake._roaming and awake.phase in [Phase.PATROLLING, Phase.LISTENING],
 		"Once woken it resumes roaming on the next visit (phase %s)" % Phase.keys()[awake.phase])
-	_check(awake.global_position.distance_to(player.global_position) > awake.settings.sense * 2.0, "It is not waiting where the player comes in")
+	var map := bunker.navigation.get_navigation_map()
+	_check(awake._walk(map, player.global_position, awake.global_position) > awake.settings.sense * 2.0, "It is not waiting where the player comes in")
+	_check(awake.phase != Phase.PATROLLING or awake._walk(map, player.global_position, awake.target()) >= Overprint.RETURN_DISTANCE, "Its first trip does not lead to the player")
 	_check(bunker.facility._events[BunkerFacilityProp.Event.PA_BROADCAST].samples.size() == 2, "The bunker's broadcasts read out how many units it holds")
 	awake.free()
 

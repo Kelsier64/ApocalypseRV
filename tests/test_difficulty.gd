@@ -197,6 +197,8 @@ func _demo_bunker() -> void:
 				"The demo bunker generates both Barrel Men at difficulty %d" % level)
 			check(actors.filter(func(actor: Node) -> bool: return actor is Overprint).size() == 1,
 				"The demo bunker generates its Overprint at difficulty %d" % level)
+			check(actors.all(func(actor: Node) -> bool: return not actor is Overprint or not actor.capture_bunker_state().woken),
+				"The demo bunker's Overprint is asleep at difficulty %d" % level)
 		check(Difficulty.current == level, "Building the demo bunker keeps the run's selected difficulty")
 		viewport.queue_free()
 		await process_frame

@@ -45,6 +45,8 @@ class_name InteriorContentRules
 
 ## Chance that an interior of two floors or more holds the Overprint, never more than one.
 @export_range(0.0, 1.0) var overprint_chance := 0.0
+## Share of those that are up and wandering before the first visit instead of asleep in bed.
+@export_range(0.0, 1.0) var overprint_awake_share := 0.0
 
 
 ## 2 when the room is meant for the item, 0 when it belongs elsewhere, 1 when neutral.
