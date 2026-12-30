@@ -10,7 +10,7 @@ For a saved source, place the `.blend` path after `--factory-startup` and before
 
 ## Script structure
 
-- **The script is the source.** Keep build steps as scripts in `art_source/<asset>/` with a rebuild order in its README, so any session can rerun them. Hand edits in the GUI are lost on the next rebuild unless saved into the `.blend` the scripts start from.
+- **The script is the source.** Keep build steps as scripts in `art_source/<asset>/` with a rebuild order in its README, so any session can rerun them. Agents make every change through these scripts, never by hand in the Blender window.
 - **Build per part.** Give every part a name and build it in its own function with explicit dimensions taken from the design size. State how each part meets its neighbour (which faces touch, which joint it hangs on) in a comment or a small table, and position it from that contact, not by eye.
 - **One step per run.** Run a script, read its output, then run the next. On an exception, fix the script from the traceback and rerun the same step; do not rewrite the whole asset.
 
@@ -31,7 +31,7 @@ blender --background --factory-startup 'art_source/<asset>/<asset>.blend' --pyth
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/asset_audit.py -- --glb assets/models/standard_engine/standard_engine.glb --ground -0.4 --budget 18000 --render-dir .godot/art-work/standard_engine/export-01 --strict
 ```
 
-Sizes are in Blender axes (Z up). Pass the expected lowest Z with `--ground` for an offset origin. Use `--self-intersection` for a within-mesh check. The support test uses bounding boxes. Inspect the actual contact surfaces, especially around braces and sockets. For a numeric check alone, replace `--render-dir` with `--output <report.json>`.
+The audit leaves out the sphere that Blender's importer adds to draw a rig's bones. Sizes are in Blender axes (Z up). Pass the expected lowest Z with `--ground` for an offset origin. Use `--self-intersection` for a within-mesh check. The support test uses bounding boxes. Inspect the actual contact surfaces, especially around braces and sockets. For a numeric check alone, replace `--render-dir` with `--output <report.json>`.
 
 Keep asset-specific checks (animation clips, tooth occlusion, finger flexion) in the asset's own script and call `audit()` for the shared part. After changing the audit or renderer, run `blender --background --factory-startup --python-exit-code 1 --python scripts/blender/test_asset_audit.py` and the engine example above in a fresh directory.
 

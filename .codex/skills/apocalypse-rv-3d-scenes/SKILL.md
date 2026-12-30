@@ -27,7 +27,7 @@ Skip small details that cost a lot of work for little visible gain at play dista
 
 ## Characters and monsters
 
-Read the [character guide](../../../docs/guides/character-modeling.md) before designing, modeling or restyling the player or a monster. It holds the look standard, the steps with the user's two approvals (design, then the blockout in the game), and the review command for flashlight, fog and close-up images. When the shape or idea is wrong, go back to the reference or the blockout. Do not add surface detail to fix it.
+Read the [character guide](../../../docs/guides/character-modeling.md) before designing, modeling or restyling the player or a monster. It holds the look standard, the steps with the user's three approvals (design, the blockout in the game, then the motion), and the review commands for images and for a video from the player's view and the side. When the shape or idea is wrong, go back to the reference or the blockout. Do not add surface detail to fix it.
 
 ## Inspect the integrated result
 
@@ -57,7 +57,7 @@ Keep English hints, controls, item names, and status in screen-space UI. The edi
 
 ## Blender
 
-Use the background Blender CLI and `bpy` for modeling, inspection, baking, and export. Read the [authoring guide](../../../docs/guides/blender-authoring.md) first. Use the session context executable when `blender` is off PATH. Keep rebuildable scripts in `art_source/<asset>/` and record their order in the asset README.
+Use the background Blender CLI and `bpy` for all modeling, rigging, animation, inspection, baking, and export. Agents do every model operation; the user only makes key design choices and reviews results, so never ask them to open Blender. Read the [authoring guide](../../../docs/guides/blender-authoring.md) first. Use the session context executable when `blender` is off PATH. Keep rebuildable scripts in `art_source/<asset>/` and record their order in the asset README.
 
 ```console
 blender --background --factory-startup --python-exit-code 1 --python art_source/<asset>/build.py

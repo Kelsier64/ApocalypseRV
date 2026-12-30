@@ -29,13 +29,15 @@ GLTF_MAX_INFLUENCES = 4
 
 
 def meshes(names=None):
-    """Mesh objects by name, or every mesh in the current scene."""
+    """Mesh objects by name, or every mesh in the current scene that is not a bone's display shape."""
     if names:
         missing = [n for n in names if n not in bpy.data.objects]
         if missing:
             raise SystemExit(f"Unknown objects: {missing}")
         return [bpy.data.objects[n] for n in names if bpy.data.objects[n].type == "MESH"]
-    return [o for o in bpy.context.scene.objects if o.type == "MESH"]
+    # The glTF importer adds a unit sphere to draw the bones of every rigged model.
+    shapes = {b.custom_shape for rig in bpy.data.objects if rig.type == "ARMATURE" for b in rig.pose.bones}
+    return [o for o in bpy.context.scene.objects if o.type == "MESH" and o not in shapes]
 
 
 def _evaluated_bmesh(obj):

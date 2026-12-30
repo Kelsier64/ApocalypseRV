@@ -24,13 +24,13 @@ The target is the set of [seven monster concepts](../reference/ref_picture/monst
 
 ## 2. Making one
 
-The user approves twice: the design and the blockout. **A problem with the shape or the idea goes back to step 2 or 3. Never answer it with more surface detail.** After two rejected rounds at one step, go back a step instead of trying a third variation.
+The user makes the key design choices and judges results: they approve the design, the blockout and the motion. Agents do every model operation with scripts and the background Blender CLI. Never ask the user to open Blender or fix a mesh by hand. **A problem with the shape or the idea goes back to step 2 or 3. Never answer it with more surface detail.** After two rejected rounds at one step, go back a step instead of trying a third variation.
 
 1. **Brief.** Half a page: department and job, what the player does about it, where and from how far it is seen, how close it gets, height and collision, and what must survive (skeleton, clips, contact points, sounds). For a replacement, take these from the sections below and the asset README.
 2. **Reference image. The user approves the design.** Write the prompt in the style of the [concept prompts](../reference/ref_picture/monsters/prompts.txt). An agent that cannot generate images gives the user the prompt. The image shows the whole body from a three-quarter front view on plain grey, without text.
-3. **Blockout. The user approves how it looks in the game.** Large forms only, plain grey, on the final skeleton and at final size. Run the review below with `--model` for idle, the main movement and the attack, and send the images. Keep it uncommitted until it is approved.
+3. **Blockout. The user approves how it looks in the game.** Large forms only, plain grey, on the final skeleton and at final size. Send the [review images](#review-images) and a [review video](#review-video) of idle, the main movement and the attack, both with `--model`. Keep it uncommitted until it is approved.
 4. **Final mesh.** Triangles, UVs, skin weights and textures, built by scripts as in the [Blender guide](blender-authoring.md), whose audit checks the triangle budget and the weights.
-5. **Animation and integration.** Movement, attacks, grabs, ragdoll and sounds, following the rest of this document.
+5. **Animation. The user approves the motion.** Send a [review video](#review-video) of every movement and attack before wiring them into the game. Then integrate movement, attacks, grabs, ragdoll and sounds, following the rest of this document.
 6. **Finish.** Run the review again, land the model and send the images. The user asks for changes if something is off. Update the asset README and the numbers here.
 
 ### Review images
@@ -50,6 +50,16 @@ uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.
 
 The stage leaves out dark adaptation, lit mist, trees and motion. Judge the final model in its real encounter too: note when a player first sees something move, when they can name it, and whether they can still get away.
 
+### Review video
+
+```console
+uv run scripts/agent/creature-video.py Raker idle walk@1.13 chase@2.3 attack_left
+```
+
+[The tool](../../scripts/agent/creature-video.py) plays the clips and writes one MP4 to `.godot/creature-review/`. The left half is the player's view in the game's light. The right half is a daylight side view with the player for scale and 1 m floor squares that show sliding feet. A clip with `@<m/s>` walks up to the player at that speed, so pass the speed the game uses. A single action plays at full and then at half speed. `--model` works as above.
+
+The video shows clips alone, without AI, IK, blending or sound. For those, record the finished monster in its playground.
+
 ## 3. Common Integration Agreement
 
 | Item | Current Agreement |
@@ -64,7 +74,7 @@ The stage leaves out dark adaptation, lit mist, trees and motion. Judge the fina
 | Resource Ownership | Animation playback state and damage appearance feedback belong to each actor. Shared resources remain immutable. Raker copies create their own library, players share cached clips, each holds playback state separately |
 | In-Vehicle Support | Players and Monster share `RVSupport`; displacement and vehicle speed inheritance are handled by game code, animations cannot add vehicle speed separately |
 | Ragdoll | Godot creates `PhysicalBoneSimulator3D`/`PhysicalBone3D`, collision, and joint limits, transferring from current posture and speed. Avoid animation overriding physics bones during simulation |
-| Delivery | GLB, necessary textures, re-constructable Blender source, and asset README. Official files go to `assets/models/`, project internal sources go to `art_source/`, external sources must note path in README |
+| Delivery | GLB, necessary textures, scripts that rebuild it from the background Blender CLI, and asset README. Official files go to `assets/models/`, project internal sources go to `art_source/`, external sources must note path in README |
 
 Record the triangle, material and bone counts of each character in its asset README. No performance limit has been measured for characters; the triangle ranges in the [look standard](#1-look-standard) are about style.
 

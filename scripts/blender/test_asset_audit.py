@@ -71,6 +71,14 @@ bpy.ops.object.join()
 report = asset_audit.audit([a], self_intersection=True)
 check(report["objects"][0]["self_intersecting_face_pairs"] > 0, "Finds overlapping parts in one mesh")
 
+reset()
+body = cube("Body", (0, 0, 0.5))
+shape = cube("Icosphere", (0, 0, 0), 2.0)
+bpy.ops.object.armature_add()
+bpy.context.active_object.pose.bones[0].custom_shape = shape
+check(asset_audit.meshes() == [body], "Leaves out the shape that draws a rig's bones")
+check(asset_audit.meshes(["Icosphere"]) == [shape], "Audits a display shape that is asked for by name")
+
 pixels = np.zeros((8, 8, 4), dtype=np.float32)
 pixels[:, :, :3] = 1.0
 check(inspect_frame(pixels) == "empty", "Transparent pixels do not count as geometry")

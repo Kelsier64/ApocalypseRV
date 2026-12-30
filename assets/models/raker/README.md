@@ -52,12 +52,12 @@ Run from the project root with Blender 5.2. The [builder](../../../art_source/ra
 
 ```console
 blender --background --factory-startup --python-exit-code 1 --python art_source/raker_mask/build.py
-blender --background --factory-startup --python-exit-code 1 --python scripts/blender/asset_audit.py -- --glb assets/models/raker/raker_mask.glb --objects Raker_Mesh --budget 12000 --render-dir .godot/art-work/raker/export-01 --strict
+blender --background --factory-startup --python-exit-code 1 --python scripts/blender/asset_audit.py -- --glb assets/models/raker/raker_mask.glb --budget 12000 --render-dir .godot/art-work/raker/export-01 --strict
 uv run scripts/test.py --test-filter test_raker_grab.gd,test_crawler_encounter.gd,test_body_recovery.gd
 uv run scripts/agent/launch-godot.py --hidden -- -s res://scripts/agent/review_creatures.gd -- --only=Raker
 ```
 
-Choose a fresh render directory each time. Select only `Raker_Mesh` because Blender creates an extra rig display sphere. Flat normals and projected UVs split vertices on export. Inspect the closed filter from the front and side, then the held bite and recovery in the [Raker playground](../../../tests/playgrounds/raker_playground.tscn). The [v021 audit](animation_audit.json) applies to the historical mesh only.
+Choose a fresh render directory each time. Flat normals and projected UVs split vertices on export. Inspect the closed filter from the front and side, then the held bite and recovery in the [Raker playground](../../../tests/playgrounds/raker_playground.tscn). The [v021 audit](animation_audit.json) applies to the historical mesh only.
 
 ## Movable neck and bite
 
