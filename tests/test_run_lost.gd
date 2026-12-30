@@ -95,19 +95,16 @@ func _order_time() -> float:
 
 func _unaffordable() -> void:
 	var unit := DispatchNetwork.unit
-	player.current_player_health = 1.0
-	player.damage_cooldown = 0.0
 	var raker := preload("res://enemies/raker.tscn").instantiate() as Raker
 	player.position.y = 0.02
 	raker.position = player.position + Vector3(0, -0.25, 0.8) # Within its reach, as in test_raker_grab.
 	world.add_child(raker)
 	raker.set_physics_process(false)
 	await frames(3)
-	raker.strike_target = raker._build_combat_target(player, "player")
-	raker.strike_direction = -raker.global_basis.z
-	raker.strike_elapsed = 0.0
-	raker.strike_resolved = false
-	raker._tick_strike(raker.strike_contact)
+	raker._execute_attack_on_target(raker._build_combat_target(player, "player"))
+	raker.grab.tick(raker.grab.reach_duration)
+	raker.grab.tick(raker.grab.GrabRules.HOLD_DURATION)
+	raker.grab.tick(raker.grab.BITE_DURATION)
 	check(player.is_player_dead and player.death_cause == raker.monster_name.to_lower(), "The killer is the cause: %s" % player.death_cause)
 	check(ending() == null, "The death itself is still shown")
 	check(await until(func() -> bool: return ending() != null, _order_time()), "Dead with nothing to print from: the run is lost")

@@ -121,8 +121,8 @@ func _run() -> void:
 	check(raker._last_seen_target == null, "Raker discards sight memory of the dead controller")
 	raker._execute_attack_on_target(live_target)
 	raker._physics_process(1.0 / Engine.physics_ticks_per_second)
-	check(raker.target_player != player and raker.strike_target.get("node") != player,
-		"Raker clears dead-player tracking and cannot start a claw strike on it")
+	check(raker.target_player != player and raker.grab.victim != player,
+		"Raker clears dead-player tracking and cannot grab a dead player")
 	check(not AudioServer.is_bus_mute(master) and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(master)), 0.5), "Watching the print restores the configured volume after decapitation")
 	rv.current_power = 0
 	station.step_work(.5)

@@ -598,8 +598,15 @@ func run() -> void:
 	key(true)
 	actor.grab.cancel()
 	check(not player.can_be_grabbed(),"Three-second regrab immunity")
+	actor.attack_timer = 0.0
+	actor._execute_attack_on_target(actor._build_combat_target(player, "player"))
+	check(not actor.grab.busy() and actor.strike_elapsed < 0 and actor.attack_timer == 0.0,
+		"Grab immunity cannot trigger a swing or consume the next grab")
 	player.grab_control._physics_process(3)
 	check(player.can_be_grabbed(),"Immunity expires")
+	actor._execute_attack_on_target(actor._build_combat_target(player, "player"))
+	check(actor.grab.phase == Grab.Phase.REACH and actor.strike_elapsed < 0,
+		"The Raker reaches with both hands as soon as the player is vulnerable")
 	reset()
 	actor.grab.start(player)
 	var wall := StaticBody3D.new()
@@ -630,12 +637,17 @@ func run() -> void:
 	player.body_state.sever(&"right_leg")
 	player._apply_body_capabilities()
 	player.damage_cooldown = 0
-	var crawler_target := {"node": player, "attack_source": "state_attack"}
-	check(not player.can_be_grabbed() and actor._can_attack_combat_target(crawler_target),"Crawler remains a valid ordinary claw target")
-	actor._execute_attack_on_target(crawler_target)
-	check(not actor.grab.busy() and actor.strike_elapsed==0,"Unavailable crawler grab falls back to timed claw strike")
+	var target := actor._build_combat_target(player, "player")
+	actor._execute_attack_on_target(target)
+	check(actor.strike_elapsed < 0, "A crawling player cannot trigger a claw strike")
 	actor._tick_strike(actor.strike_contact)
-	check(player.current_player_health<100 and player.body_state.has_part(&"left_arm"),"Crawler claw contact deals ordinary damage without severing an arm")
+	check(player.current_player_health == 100, "No swipe damage while crawling")
+	reset()
+	player.locomotion_state = player.LocomotionState.CLIMBING
+	actor._try_auto_attack_touching_targets(player, [player])
+	actor._execute_attack_on_target(target)
+	check(actor.strike_elapsed < 0, "Contact and pursuit cannot start a swing against a climber")
+	player.locomotion_state = player.LocomotionState.NORMAL
 	capture(6)
 	actor.take_damage(8)
 	check(not player.is_grabbed() and actor.grab.phase==Grab.Phase.NONE,"8 damage interrupts")

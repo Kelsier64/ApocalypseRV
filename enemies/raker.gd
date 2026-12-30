@@ -291,12 +291,12 @@ func _execute_attack_on_target(data: Dictionary) -> void:
 	var victim: Variant = data.get("node")
 	if not is_instance_valid(victim) or not victim is Node3D or not CombatTargeting.is_live_target(victim) or not victim.has_method("take_damage"): return
 	if not boarding.can_attack(self, victim): return
-	if victim.has_method("can_be_grabbed") and victim.locomotion_state == victim.LocomotionState.NORMAL:
+	if victim.is_in_group(Groups.PLAYER):
+		# Both contact and pursuit come here. Wait out immunity or another
+		# captor without spending the next grab on a structure strike.
 		if locomotion_state == LocomotionState.NORMAL and grab.start(victim):
 			attack_timer = attack_cooldown
-			return
-		# Crawling or otherwise unavailable grab targets still receive the
-		# ordinary timed claw strike and its existing damage cooldown checks.
+		return
 	strike_target = data.duplicate()
 	strike_elapsed = 0
 	strike_resolved = false
@@ -327,7 +327,6 @@ func _tick_strike(delta: float) -> void:
 		strike_resolved = true
 		var victim: Variant = strike_target.get("node")
 		if is_instance_valid(victim) and _strike_still_valid(victim):
-			if victim.has_method("blame"): victim.blame(monster_name.to_lower())
 			victim.take_damage(contact_damage)
 			attack_landed.emit(victim, _resolve_attack_source_label(strike_target))
 	if strike_elapsed >= strike_duration:
@@ -335,7 +334,7 @@ func _tick_strike(delta: float) -> void:
 		strike_target = {}
 
 func _strike_still_valid(victim: Node3D) -> bool:
-	if not is_instance_valid(victim) or victim.is_queued_for_deletion(): return false
+	if not is_instance_valid(victim) or victim.is_queued_for_deletion() or victim.is_in_group(Groups.PLAYER): return false
 	if not WorldEntities.same_world(self, victim) or not boarding.can_attack(self, victim): return false
 	var source := str(strike_target.get("attack_source", ""))
 	if source == "door_breach":
