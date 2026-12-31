@@ -61,9 +61,9 @@ Dizziness preserves direction input and driving operation. Any hit except hunger
 
 ### Model and Animation
 
-Player has used 1.60 m fully skinned model, first-person can see body when looking down, head is hidden in local camera but retains shadow and external view. Added idle, four-direction slow run (5 m/s), fast run (8 m/s) and up/down/landing posture, retained existing operation speed, jump physics and 60 Hz. Connected to ladder stay, climb, descend and top-up hand. Carrying uses arm posture coverage. Crouch, crawling animation and procedural driving posture have been integrated (`player/player_locomotion_visual.gd`, `player/player_driving_visual.gd`).
+The [dispatch uniform](../../assets/models/player_test_v020/README.md) uses the 1.60 m v020 body and its original skeleton. [PlayerModelVisual](../../player/player_model_visual.gd) hides the hood, faceplate, seal and shoulder cape from the local camera. Observers and shadows retain the complete silhouette. The gauntlets and arm bands belong to `PLAYER_Mesh` so the first-person carry view can split them with the hands.
 
-Not found in code, use original text: model height 1.60 m (only exists in assets, code has no corresponding constant).
+[Locomotion](../../player/player_locomotion_visual.gd) supplies standing and crouching movement, jumps, ladder poses and crawling. [Driving](../../player/player_driving_visual.gd) and [carrying](../../player/player_carry_visual.gd) pose the same bones. The live model, [segmented pieces](../../assets/models/player_dismemberment/README.md) and [printed bodies](../../assets/models/fabricator/README.md) share a [rebuild script](../../art_source/dispatcher/README.md) and fabric atlas.
 
 ### Living Limb Loss
 

@@ -35,7 +35,7 @@ def pairs(name, poses):
 pairs("pose_comparison_a.png", [("neutral", "Neutral"), ("side", "Side 60"), ("forward", "Forward 70"), ("elbow", "Elbow 90")])
 pairs("pose_comparison_b.png", [("crouch", "IK crouch"), ("head", "Head turn"), ("fingers", "Fingers"), ("fp_pose", "FP arm pose")])
 result = Image.new("RGB", (1680, 750), "#19212a")
-ImageDraw.Draw(result).text((22, 15), "Blender GLB round trip | 11 meshes / 41 bones / no control bones", fill="white", font=font)
+ImageDraw.Draw(result).text((22, 15), "Blender GLB round trip | 8 meshes / 41 bones / no control bones", fill="white", font=font)
 for i, pose in enumerate(["neutral", "forward", "crouch"]):
     tile(result, OUT / f"roundtrip_{pose}.png", (i * 560, 65, 560, 685), pose)
 result.save(OUT / "roundtrip_comparison.png")

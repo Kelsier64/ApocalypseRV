@@ -15,34 +15,36 @@ doc = json.loads(blob[20:20 + json_length])
 offset = 20 + json_length
 bin_length, bin_type = struct.unpack_from("<II", blob, offset)
 assert bin_type == 0x004E4942
-binary = blob[offset + 8:offset + 8 + bin_length]
+assert offset + 8 + bin_length == length
 nodes = doc["nodes"]
 skins = doc["skins"]
 joint_names = [nodes[i]["name"] for i in skins[0]["joints"]]
 assert len(skins) == 1 and len(joint_names) == 41
 assert not any(n.startswith(("CTRL", "POLE")) for n in joint_names)
 mesh_nodes = [n for n in nodes if "mesh" in n]
-assert len(mesh_nodes) == 11 and all(n.get("skin") == 0 for n in mesh_nodes)
+assert len(mesh_nodes) == 8 and all(n.get("skin") == 0 for n in mesh_nodes)
 assert not doc.get("cameras") and "KHR_lights_punctual" not in doc.get("extensions", {})
-assert len(doc["materials"]) == 5 and len(doc["images"]) == 1
-image_view = doc["bufferViews"][doc["images"][0]["bufferView"]]
-image_bytes = binary[image_view.get("byteOffset", 0):image_view.get("byteOffset", 0) + image_view["byteLength"]]
+assert {m["name"] for m in doc["materials"]} == {
+    "Dispatch_Canvas", "Dispatch_Rubber", "Dispatch_Metal", "Dispatch_Mask_Pure"}
+assert all(m["pbrMetallicRoughness"]["baseColorTexture"]["index"] == 0 for m in doc["materials"])
+assert doc["images"] == [{"uri": "dispatch_fabric.png"}]
+image_bytes = (path.parent / doc["images"][0]["uri"]).read_bytes()
 assert image_bytes[:8] == b"\x89PNG\r\n\x1a\n"
 texture_size = struct.unpack_from(">II", image_bytes, 16)
-assert texture_size == (512, 512)
+assert texture_size == (1024, 1024)
 texture_hash = hashlib.sha256(image_bytes).hexdigest()
-assert texture_hash == "9e7dd3a56fe27e8140b8bb212d5b970701d58b1da77eb881b2a086c28ed31c71"
+assert texture_hash == "dd99b53d719f812610e72920c74ab4e54c6dcef469a63d5c9f51f01300f4e6a7"
 vertices = triangles = surfaces = 0
 for mesh in doc["meshes"]:
     for primitive in mesh["primitives"]:
         attributes = primitive["attributes"]
         assert {"POSITION", "NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"} <= attributes.keys()
         assert "JOINTS_1" not in attributes and "WEIGHTS_1" not in attributes
-        assert not any(k.startswith("COLOR") for k in attributes)
+        assert "COLOR_0" in attributes
         vertices += doc["accessors"][attributes["POSITION"]]["count"]
         triangles += doc["accessors"][primitive["indices"]]["count"] // 3
         surfaces += 1
-assert triangles == 16222
+assert triangles == 17954
 animations = doc.get("animations", [])
 assert len(animations) == 1 and animations[0]["name"] == "TEST_v020_POSE_SAMPLES"
 assert all(channel["target"]["node"] in skins[0]["joints"] for channel in animations[0]["channels"])
@@ -55,13 +57,12 @@ report = {
     "meshes": [n["name"] for n in mesh_nodes], "bones": joint_names,
     "skins": len(skins), "vertices_after_splitting": vertices,
     "triangles": triangles, "primitives": surfaces, "image_count": 1,
-    "texture_dimensions": texture_size, "embedded_texture_sha256": texture_hash,
+    "texture_dimensions": texture_size, "atlas_sha256": texture_hash,
     "materials": doc["materials"], "samplers": doc.get("samplers", []),
     "animation": {"name": animations[0]["name"], "seconds": 8, "channels": len(animations[0]["channels"])},
-    "note": "Source mask factor is 0.9 linear RGB; retained exactly. Runtime converts it to sRGB 0.954687.",
     "pass": True,
 }
 audit_path = ROOT / ".godot/player-v020/glb_audit.json"
 audit_path.parent.mkdir(parents=True, exist_ok=True)
 audit_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-print(f"PASS: GLB / {len(mesh_nodes)} meshes / {len(joint_names)} bones / {triangles} triangles / embedded PNG unchanged")
+print(f"PASS: GLB / {len(mesh_nodes)} meshes / {len(joint_names)} bones / {triangles} triangles / shared dispatch atlas")

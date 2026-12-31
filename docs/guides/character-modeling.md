@@ -106,14 +106,14 @@ The following mesh, triangle, material and bone counts come from the GLB files. 
 
 | GLB | Meshes | Triangles | Materials | Deform Bones | Segments and runtime usage |
 | --- | ---: | ---: | ---: | ---: | --- |
-| [Player v020](../../assets/models/player_test_v020/player_export_test_v020.glb) | 11 | 16,222 | 5 | 41 | production model; 1 segment TEST animation verification, official appearance will remove its library reference |
+| [Player v020](../../assets/models/player_test_v020/player_export_test_v020.glb) | 8 | 17,954 | 4 | 41 | Dispatch uniform. Production removes the TEST validation clip from its instance |
 | [Player v021](../../assets/models/player_animations_v021/player_animations_v021.glb) | 11 | 16,222 | 5 | 41 | 25 official animations, only extract animations, do not replace v020 grids/skeleton |
-| [Player Disassembly](../../assets/models/player_dismemberment/player_dismemberment.glb) | 27 | 19,822 | 9 | 41 | 0 segments. Grids for parts and both ends sealed, retain official skeleton/Skin |
+| [Player Disassembly](../../assets/models/player_dismemberment/player_dismemberment.glb) | 23 | 21,554 | 8 | 41 | Five cuts with both ends sealed. The donor has no animation |
 | [Player Injured Animation](../../assets/models/player_dismemberment/player_injury_animations.glb) | 27 | 19,822 | 9 | 41 | 6 segments. Only extract and convert animations to official skeleton |
 | [Raker](../../assets/models/raker/raker_mask.glb) | 2 | 11,984 | 4 | 54 | 41 clips, split mask, breathing throat and suit |
 | [Crawler and Reverse Crawler](../../assets/models/raker/raker.glb) | 1 | 34,068 | 6 | 54 | Original v024 rig and mesh, also the source for Raker motion |
 
-Player disassembly's 19,822 faces including sealed parts. Asset README's 16,366 faces are disassembled clothing/body surface subsets, the two statistics ranges are different. First-person copy, shadow copy, and amputations will add additional runtime costs.
+The disassembly count includes the wound and limb caps. The animation donors retain their own preview meshes. Only their animation tracks are used in play.
 
 | Assets | Source animation sampling | Godot Import Settings |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Player disassembly's 19,822 faces including sealed parts. Asset README's 16,366 
 
 Animation source sampling, Godot import sampling, and physics tick are managed separately. Project physics is 60 Hz. When replacing assets, retain their respective accepted import settings, necessary adjustments must be re-verified. This document organizes without changing the above settings.
 
-Source location: player original and v020 exported files are in the asset README recorded external `Projects/3d/`; player animations/disassembly sources are in [player_animations_v021](../../art_source/player_animations_v021/player_animations_v021.blend) and [player_dismemberment](../../art_source/player_dismemberment/player_dismemberment.blend). For the Raker, see the [masked model build](../../assets/models/raker/README.md#reconstruction-and-inspection).
+Rebuild the uniform, cut pieces and printed poses with the [dispatcher scripts](../../art_source/dispatcher/README.md). Animation sources live in [player_animations_v021](../../art_source/player_animations_v021/player_animations_v021.blend) and [player_dismemberment](../../art_source/player_dismemberment/player_dismemberment.blend). For the Raker, see the [masked model build](../../assets/models/raker/README.md#reconstruction-and-inspection).
 
 ### 4.3 Bone Names and Animation Interface
 

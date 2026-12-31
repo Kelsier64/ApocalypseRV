@@ -104,7 +104,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_tree().quit()
 
 func describe(title: String) -> void:
-	label.text = "PLAYER v020 | " + title + "\nF1-F8 poses | F9 look down | F10 hands | F11 observer | Space TEST playback | P capture | Esc close\n11 meshes / 41 deform bones / 1.60 m / source materials / no ragdoll"
+	label.text = "PLAYER v020 | " + title + "\nF1-F8 poses | F9 look down | F10 hands | F11 observer | Space TEST playback | P capture | Esc close\n8 meshes / 41 deform bones / 1.60 m / source materials / no ragdoll"
 
 func select_pose(index: int) -> void:
 	playing = false

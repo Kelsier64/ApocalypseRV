@@ -1,11 +1,9 @@
 extends RefCounted
 ## Disposable camera view; the imported mesh, Skin and all bone weights stay intact.
 ## Layer 1: shared accessories/ground; 2: full observer body/head; 3: local body.
-const HEADS := ["PLAYER_Skin_Hood", "PLAYER_Skin_Hood_Lining", "PLAYER_Skin_Hood_Seams", "PLAYER_Skin_Mask", "PLAYER_Skin_MaskStrap"]
-
 static func configure(model: Node3D) -> Dictionary:
 	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		mesh.layers = 2 if String(mesh.name) in HEADS else 1
+		mesh.layers = 2 if mesh.name in PlayerModelVisual.LOCAL_HIDDEN_MESHES else 1
 	var original: MeshInstance3D = model.get_node("PLAYER_Rig/Skeleton3D/PLAYER_Mesh")
 	original.layers = 2
 	var local_mesh := ArrayMesh.new()
