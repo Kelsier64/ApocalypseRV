@@ -12,6 +12,7 @@ func check(ok: bool, message: String) -> void:
 	if not ok and message not in failures: failures.append(message)
 
 func run() -> void:
+	_openings()
 	_profile_contract()
 	_demands()
 	_distribution()
@@ -69,9 +70,9 @@ func _demands() -> void:
 		var y := RelayDemand.create(43, id, near, _known(), PROFILE)
 		if x.state != y.state or x.item != y.item: differs = true
 	check(differs, "The world seed changes station demands")
-	var tutorial := RelayDemand.create(42, "region:1,0:slot:relay", near, _known(), PROFILE, true)
-	check(tutorial.needs_power() and not tutorial.stale, "The tutorial station starts abandoned and listed truthfully")
-	check(tutorial.listed(false, false).power, "The supervisor lists the tutorial station as needing power")
+	var second := RelayDemand.create(42, "region:1,0:slot:relay", near, _known(), PROFILE, true)
+	check(second.needs_power() and not second.stale, "The second station starts abandoned and listed truthfully")
+	check(second.listed(false, false).power, "The supervisor lists the second station as needing power")
 	var items := PROFILE.demand_items(_known())
 	for band in PROFILE.band_counts.size():
 		var distance := 0.0 if band == 0 else PROFILE.band_edges[band - 1] + 1.0
@@ -282,7 +283,7 @@ func _world_runs() -> void:
 	for seed_value: int in SEEDS:
 		var field := WorldField.new(seed_value)
 		var dispatch := RelayDirectory.dispatch(field, PROFILE)
-		check(dispatch.tutorial_id != "", "Seed %d has a relay near the opening" % seed_value)
+		check(dispatch.second_id != "", "Seed %d has a relay near the opening" % seed_value)
 		var rv := dispatch.origin
 		var now := 0.0
 		for step in RUN_LENGTH:
@@ -293,7 +294,7 @@ func _world_runs() -> void:
 			check(list.size() <= PROFILE.list_size, "Seed %d: the list stays short" % seed_value)
 			var first: Dictionary = list[0]
 			if step == 0:
-				check(first.id == dispatch.tutorial_id and first.power, "Seed %d: the first listed station is the abandoned tutorial relay" % seed_value)
+				check(first.id == dispatch.second_id and first.power, "Seed %d: the first listed station is the abandoned second relay" % seed_value)
 			for row: Dictionary in list:
 				check(not dispatch.quota.completed.has(row.id), "Seed %d: supplied stations leave the list" % seed_value)
 				check(row.power or row.item in PROFILE.demand_items(dispatch.known_recipes), "Seed %d: every listed demand can be crafted" % seed_value)
@@ -310,3 +311,72 @@ func _world_runs() -> void:
 			now += DispatchProfile.DAY
 			dispatch.quota.update(now, rv)
 			check(dispatch.quota.phase == DispatchQuota.Phase.WAITING, "Seed %d: the quota waits at the station just supplied" % seed_value)
+
+
+func _openings() -> void:
+	var elapsed := 0
+	var slowest := 0
+	var farthest := 0.0
+	var walks := {}
+	var supplies := {}
+	var seeds := range(-64, 64)
+	for seed_value: int in seeds:
+		var field := WorldField.new(seed_value)
+		var start := Time.get_ticks_usec()
+		var home: SitePlan = field.opening.plan
+		var cost := Time.get_ticks_usec() - start
+		elapsed += cost
+		slowest = maxi(slowest, cost)
+		var dispatch := RelayDirectory.dispatch(field, PROFILE)
+		var other := RelayDirectory.station(field, dispatch.second_id)
+		var park := home.parking
+		var label := "Seed %d: " % seed_value
+		farthest = maxf(farthest, dispatch.origin.length())
+		var grounds := field.grounds(home)
+		var door := grounds.world(grounds.door)
+		walks[roundi(home.walk)] = true
+		check(home.walk > 0 and absf(home.connection.distance_to(door) - home.walk) < 0.01, label + "walk to the real entrance")
+		check(park.distance_to(dispatch.origin) < PROFILE.leave_radius, label + "quota waits at the turnaround")
+		var need := dispatch.demand(RelayDirectory.station(field, home.id))
+		check(not field.relay_abandoned(home.id) and need.state == RelayDemand.State.ONLINE, label + "online at home")
+		var item := dispatch.opening_item()
+		supplies[item] = true
+		check(need.count == 1 and need.item == item and item in PROFILE.demand_items(dispatch.known_recipes)
+			and item not in PROFILE.power_items and item != RecipeCatalog.find("gasoline").display_name
+			and item != RecipeCatalog.find("engine_repair_kit").display_name, label + "one non-repair supply")
+		check(field.relay_abandoned(other.id) and dispatch.demand(other).needs_power() and not dispatch.demand(other).stale, label + "truthful dead station")
+		var board := dispatch.board(RelayDirectory.stations(field, park, PROFILE.list_radius), park)
+		check(board[0].id == other.id and board[0].power, label + "the first order names the second station")
+		var survey := SignalSurvey.new()
+		survey.frequency = other.frequency
+		survey.azimuth = snappedf(rad_to_deg(Vector2.UP.angle_to(other.point - park)), SignalSurvey.BEARING_STEP)
+		var sources := [other]
+		if seed_value in SEEDS or seed_value % 16 == 0:
+			sources = SurveyAntenna.sources(field, park, SignalBulletins.new(field, SignalProgrammes.rules()))
+			for source in sources:
+				if source.has("relay") and not field.relay_abandoned(source.id): source.range = SignalSurvey.BROADCAST_RANGE
+		var frame := survey.sample(sources, park, 0.0, "")
+		check(frame.can_log and frame.followed == other.id, label + "receive the beacon at default gain")
+		var key: Vector2i = RelayDirectory.region_key(home.id)
+		var target: Vector2i = RelayDirectory.region_key(other.id)
+		var road := field.locations.network(key).local[0]
+		check(road.broken_start and road.points[0] == home.connection and road.pose_at(RelayGrounds.COURT).origin.distance_to(
+			Vector3(park.x, home.building.origin.y, park.y)) < 0.01, label + "RV on the road centreline")
+		var path := RelayOpening.route(field, key, target)
+		check(path.size() > 1 and path.front() == key and path.back() == target, label + "road route")
+		for i in range(1, path.size()):
+			var a := path[i - 1]
+			var b := path[i]
+			var arm := field.locations.network(a).arms[b]
+			var reverse := field.locations.network(b).arms[a]
+			check(arm.points[0] == reverse.points[0] and arm.levels[0] == reverse.levels[0]
+				and arm in field.locations.roads(a) and reverse in field.locations.roads(b), label + "joined road surfaces")
+		for direction: Vector2 in [Vector2.ZERO, home.right, -home.right, home.front, -home.front]:
+			var p := park + direction * RelayGrounds.COURT * 0.75
+			var sample := field.surface(p.x, p.y)
+			check(not grounds.fits(p, 0, 0) and sample.reserved and not sample.get("overgrown", false)
+				and not is_finite(sample.water_height) and absf(sample.height - home.building.origin.y) < 0.3, label + "clear dry turning circle")
+		if seed_value in SEEDS:
+			check(RelayOpening.search(WorldField.new(seed_value)) == [key, target], label + "repeatable pair")
+	check(walks.size() > 1 and supplies.size() > 1, "Walks and deliveries vary")
+	print("OPENING seeds=%d farthest=%.1fm mean=%.2fms max=%.2fms" % [seeds.size(), farthest, elapsed * 0.001 / seeds.size(), slowest * 0.001])

@@ -23,7 +23,7 @@ Each system has one file with three sections (Features, Rules and values, and Im
 | Document | Scope |
 |---|---|
 | [Title and failure screen](systems/title.md) | Main menu, unit printing, commands, rare events, the start of a run, lost runs and the unit history |
-| [Opening](systems/opening.md) | Two-room tutorial base, disabled RV preparation, garage exit, and departure |
+| [Opening](systems/opening.md) | Seeded station pair, print-bed wake and first engine start |
 | [Player](systems/player.md) | Movement, stamina, health and death, dismemberment, hunger, SAN, and body printing |
 | [Items](systems/items.md) | Item contracts, inventory, fixed placement and support, storage, and held items |
 | [Item catalog](systems/item-catalog.md) | Generated item stats, recipes, salvage yields, save registrations, and icons |

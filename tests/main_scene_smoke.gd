@@ -62,7 +62,7 @@ func _run() -> void:
 		_finish(world, 1)
 		return
 	while player.recovery.visible: await process_frame
-	if not await _tutorial_visibility_ready(world):
+	if not await _opening_visibility_ready(world):
 		_finish(world, 1)
 		return
 	_escape()
@@ -86,10 +86,10 @@ func _run() -> void:
 		push_error("FAIL: ready player cannot move")
 		_finish(world, 1)
 		return
-	print("PASS: WORLD_READY_FOR_PLAY from the title, frozen tutorial visibility, production Escape settings routing and player movement")
+	print("PASS: WORLD_READY_FOR_PLAY from the title, frozen opening visibility, production Escape settings routing and player movement")
 	_finish(world, 0)
 
-func _tutorial_visibility_ready(world: Node3D) -> bool:
+func _opening_visibility_ready(world: Node3D) -> bool:
 	var clock: WorldClock = world.get_node("WorldClock")
 	var generator := world.get_node("WorldGenerator")
 	var clock_before := clock.capture()
@@ -97,17 +97,19 @@ func _tutorial_visibility_ready(world: Node3D) -> bool:
 	var deadline := Time.get_ticks_msec() + 20000
 	for frame in range(720):
 		if clock.running or clock.weather_running or clock.capture() != clock_before or clock.weather.capture() != weather_before:
-			push_error("FAIL: tutorial visibility recovery advanced frozen time or weather")
+			push_error("FAIL: opening visibility recovery advanced frozen time or weather")
 			return false
 		var camera := world.get_viewport().get_camera_3d()
 		var clearance: float = generator.completed_scenery_clearance(camera.global_position)
-		var weather_cap: float = clock.atmosphere.mist(clock.effective_visual_weather(), clock.haze_dust).depth_end
-		var expected := minf(weather_cap, clampf(clearance - clock.atmosphere.stream_margin, 1.0, clock.atmosphere.landscape_end))
+		var mist := clock.atmosphere.mist(clock.effective_visual_weather(), clock.haze_dust, clock.dust_surge)
+		if clock.relay_haze.air != null:
+			clock.atmosphere.relay_mist(mist, clock.relay_air, clock.relay_haze.air.sand, clock.relay_wall)
+		var expected := minf(mist.depth_end, clampf(clearance - clock.atmosphere.stream_margin, 1.0, clock.atmosphere.landscape_end))
 		if expected > 1.0 and clock.environment.fog_depth_end >= expected - 0.5:
 			return true
 		if Time.get_ticks_msec() >= deadline: break
 		await process_frame
-	push_error("FAIL: ready tutorial retained near streaming fog instead of recovering completed scenery visibility")
+	push_error("FAIL: ready opening retained near streaming fog instead of recovering completed scenery visibility")
 	return false
 
 func _escape() -> void:

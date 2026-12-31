@@ -3,8 +3,8 @@ class_name WorldProfile
 ## The only generation the game builds and the only one a checkpoint may carry.
 ## Distances are in metres. The open world is a function of seed, these settings
 ## and per-domain content versions. `generation_version` only gates checkpoints.
-const CURRENT_GENERATION := 32
-const OPENING_SHELTERS := ["orientation_shelter", "starting_shelter"]
+const CURRENT_GENERATION := 33
+const OPENING_SHELTERS := ["relay", "starting_shelter"]
 @export var generation_version: int = CURRENT_GENERATION
 var chunk_length: float = 150.0
 var terrain_step: float = 3.0
@@ -19,10 +19,14 @@ var terrain_step: float = 3.0
 @export_range(0, 8) var wild_density := 0.85
 @export var biome_tag := "temperate"
 @export var decoration_density: float = 1.0
-@export var opening_shelter: String = "orientation_shelter"
+@export var opening_shelter: String = "relay"
 
 func opening_shelter_id() -> String:
 	return opening_shelter
+
+## A staged world may supply its own two relay regions.
+func opening_pair() -> Array[Vector2i]:
+	return []
 
 ## The building seed of a relay station, or -1 for the one the world deals. A staged scene may override it.
 func relay_seed(_region: Vector2i) -> int:
@@ -50,12 +54,14 @@ func validation_error() -> String:
 		return "stream_radius (expected 1 to 4 tiles)"
 	if region_size < 1200 or region_size > 3000 or relay_group_side < 2 or relay_group_side > 5:
 		return "region_size (expected regions of 1200 to 3000 metres and relay groups of 2 to 5 regions per side)"
+	if opening_shelter_id() == "relay" and region_size > SignalSurvey.RANGE:
+		return "region_size (relay regions must fit the abandoned beacon range)"
 	if not (wilderness_share >= 0 and wilderness_share <= 1 and trunk_share >= 0 and trunk_share <= 1):
 		return "wilderness_share (invalid regional road shares)"
 	if not (connected_density >= 0 and connected_density <= 8 and wild_density >= 0 and wild_density <= 8):
 		return "connected_density (invalid site density)"
 	if not (decoration_density >= 0 and decoration_density <= 10):
 		return "decoration_density (expected 0 to 10)"
-	if opening_shelter_id() not in OPENING_SHELTERS or POIConfig.definition(StringName(opening_shelter_id())) == null:
+	if opening_shelter_id() not in OPENING_SHELTERS:
 		return "opening_shelter (unknown site %s)" % opening_shelter_id()
 	return ""

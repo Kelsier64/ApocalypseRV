@@ -125,7 +125,7 @@ func check_coverage() -> void:
 	var spacing := rules.coverage_radius * 4.0
 	for i in range(1, 9): network._stations.append({"id": "region:%d,0:slot:relay" % i, "point": Vector2(i * spacing, 0), "frequency": 10437})
 	network._map_coverage()
-	check(is_equal_approx(network.coverage_gap(Vector3.ZERO), -rules.coverage_radius), "The opening shelter is covered")
+	check(is_equal_approx(network.coverage_gap(Vector3.ZERO), -rules.coverage_radius), "The opening station is covered")
 	var dead := {}
 	var live := false
 	for station in network._stations:

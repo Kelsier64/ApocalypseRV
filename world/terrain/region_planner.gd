@@ -90,7 +90,7 @@ func center(key: Vector2i) -> Vector2:
 func relay_key(key: Vector2i) -> Vector2i:
 	var side := profile.relay_group_side
 	var start := key - Vector2i(posmod(key.x, side), posmod(key.y, side))
-	# In the origin group the first cell belongs to the opening shelter.
+	# In the origin group the first cell is reserved for worlds with a garage.
 	var slot := rng(start, "relay").randi_range(1 if start == Vector2i.ZERO else 0, side * side - 1)
 	return start + Vector2i(slot % side, floori(float(slot) / side))
 

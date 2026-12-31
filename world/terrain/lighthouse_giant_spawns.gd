@@ -41,7 +41,7 @@ static func plan(field: WorldField, segment: Vector2i, night: int) -> Dictionary
 
 ## Any landscape: dry, walkable ground away from roads and sites.
 static func static_valid(field: WorldField, point: Vector3) -> bool:
-	if not point.is_finite() or Vector2(point.x, point.z).length() < SlenderSpeakerSpawns.SAFE_RADIUS: return false
+	if not point.is_finite() or Vector2(point.x, point.z).distance_to(RelayDirectory.opening_point(field)) < SlenderSpeakerSpawns.SAFE_RADIUS: return false
 	return SlenderSpeakerSpawns.ground_valid(field, point, field.surface(point.x, point.z))
 
 static func clear_of_trees(field: WorldField, point: Vector3) -> bool:

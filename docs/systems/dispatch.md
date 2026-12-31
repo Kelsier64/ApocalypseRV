@@ -9,8 +9,8 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Tuning | Quota length, warning and strike timing, distance bands, item counts, recipe unlocks, survey record and forecast chances, online and stale shares, supply whitelist, list size and radius, relay coverage | [DispatchProfile](../../core/dispatch/dispatch_profile.gd), [dispatch_profile.tres](../../core/dispatch/dispatch_profile.tres) |
 | Station demand | One station's state (online or abandoned, stale), band, listed supply and count | [RelayDemand](../../core/dispatch/relay_demand.gd) |
 | Quota | Countdown, warning, strike, final strike, deliveries, repairs and stale reveals | [DispatchQuota](../../core/dispatch/dispatch_quota.gd) |
-| Supervisor list | Nearest stations that still take a delivery, with a rough bearing | [RelayDispatch](../../core/dispatch/relay_dispatch.gd) |
-| World adapter | Relay records, the opening point and the tutorial relay from a `WorldField` | [RelayDirectory](../../world/terrain/relay_directory.gd) |
+| Supervisor list | The second relay followed by other nearby unsupplied stations, with a rough bearing | [RelayDispatch](../../core/dispatch/relay_dispatch.gd) |
+| World adapter | Relay records, the opening point and the second relay from a `WorldField` | [RelayDirectory](../../world/terrain/relay_directory.gd) |
 | World network | Surveys the relays around the RV on a worker thread, owns the quota and the list, records deliveries, tells buildings their state and code, maps relay coverage, and sends HUD notices | [DispatchNetwork](../../world/relay/dispatch_network.gd), a child of `MainWorld` |
 | Dispatch room | The machine wall, terminal, port, tube, sealed door, battery socket, beacon and light of one room, and their timing | [DispatchRoom](../../world/relay/dispatch_room.gd) |
 | Delivery tube | Which items fit, and the goods on their way through the glass | [TubeRun](../../world/relay/tube_run.gd) |
@@ -41,8 +41,8 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - A repaired station then asks for one supply like an online one, but never for a power item, and stays on the list until it is delivered. A station that was listed as online asks for the supply on that listing.
 - Bands follow the straight distance from the opening, split at `band_edges`. Each band sets the count limit.
 - `online_share` of stations are online. `stale_share` of abandoned stations are listed with a supply until the player reveals them; the first reveal adds `stale_extension_hours` to a running quota and calls off a strike if the new deadline is still ahead.
-- The relay nearest the opening within `tutorial_radius` is always abandoned and listed truthfully.
-- The list holds up to `list_size` unsupplied stations within `list_radius` of the RV, nearest first, each with an eight-point bearing.
+- The [opening pair](opening.md) has two fixed roles. The first station is online and requests one seeded item from `demand_recipes`, excluding power items, `engine_repair_kit` and `gasoline`. The second starts abandoned and its list entry is always truthful.
+- The list holds up to `list_size` unsupplied stations within `list_radius` of the RV, each with an eight-point bearing. The second relay comes first while eligible. The rest sort by distance.
 
 ### Recipes, records and forecasts
 
@@ -59,7 +59,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - A station is announced once, when it first comes onto the list. The opening list is not announced. The quota alert comes `DUE_SOON` before the deadline, again after an extension.
 - The rest are [reminders](../../world/relay/supervisor_reminders.gd). An alert cuts one short and goes ahead of those waiting, and the handset interrupts it. Far outside coverage a reminder loses words; an alert never does.
   - Fog and darkness are announced once each time they set in. What already holds when a world starts is not.
-  - Once per run, when the RV first moves `leave_radius` from the opening shelter, the supervisor names the unit that had the van before.
+  - Once per run, when the RV first moves `leave_radius` from the opening station, the supervisor names the unit that had the van before.
   - Each giant has one roll of `giant_chance`, when it first comes within `giant_range` of the RV, to be reported as a unit in working order. Nothing is said without a giant there. Its number is the one a station may give for it.
 - Reminders and new demands open with the same network ident as the stations. Quota and strike alerts open with their own attention tone instead.
 - A station with power, including a repaired one, carries `SignalSurvey.BROADCAST_RANGE` and takes turns between a report and a song. The report opens with the [network ident](../../assets/audio/dispatch_speaker/README.md) and gives its code, state and remaining demand. A dead station has only its beacon, within the ordinary `RANGE`, also while the list still calls it online. Hearing nothing does not correct the list; arriving does. A station on the air is also silent between its turns.
@@ -80,7 +80,7 @@ Values live in `signal_profile.tres`; the script defaults hold the same numbers.
 
 ### Relay coverage
 
-- The opening shelter and every station on the air, including a repaired one, cover `coverage_radius` around them. `DispatchNetwork.coverage_gap` gives the distance to the nearest edge, negative inside.
+- Every station on the air, including the opening station and repaired stations, covers `coverage_radius` around them. `DispatchNetwork.coverage_gap` gives the distance to the nearest edge, negative inside.
 - No Slender Speaker or lighthouse giant spawns inside or walks in, and one caught inside by a repair leaves. See [enemies](enemies.md#slender-speaker). Other monsters ignore coverage.
 - The supervisor's line weakens across `coverage_fade`, from inside the edge to beyond it (`signal_at`). The [cab speaker](rv.md#onboard-dispatch-speaker) shows it on the meter. Alerts, the quota, strikes and HUD notices work everywhere.
 - The [HUD](environment.md) shows LINK OK inside coverage and NO CARRIER outside (`linked_at`). The carrier drops at the edge and returns `link_margin` inside it, so the edge does not flicker. Inside a building the entry point outdoors decides. Without a network, before the first survey and with the rule off the link stays up, like the speaker's line.
@@ -105,7 +105,7 @@ The profile's `Strike` group holds the numbers. A pair runs from the authorizati
 - The dispatch screen counts down to the final strike under the plain label `STRIKE`. The HUD notice says only `Strike authorized.`: no text names the final strike or repeats the countdown.
 - **Reprints.** From the authorization until a delivery or a repair calls the strike off (`DispatchNetwork.under_strike`), the supervisor denies the reprint of every death, whatever its cause. Its control link to the fabricator is broken, so the stop order gets no answer and the body prints on the usual terms. Only the [record](player.md) and the [failure screen](title.md) differ; cost, power and countdown do not.
 - **Final strike.** At zero the next round waits until the player has been in the open or in a vehicle for a moment, then follows them. A delivery or repair still cancels it before it lands. The unit is then written off and the fabricator takes the order as after any death under a strike. Earlier jobs run in silence. Once the body starts printing, the alarm's pairs grow faster and louder with the job's progress, reach peak pace in the last layers, then stop. The gantry parks, the falling whistle starts, and the camera cuts straight from the finished body to the outside of the RV. The player never wakes. The round destroys the hull and every device aboard, including the fabricator, and [throws the finished body](player.md) through the fire. After `SHOWN` picture and sound cut to the failure sequence. If the body's print stalls after it starts, the alarm jumps to peak pace and the second round hits early, with the same exterior view and no body thrown. An order that can never start, including one stuck behind other work, ends the run without the second round. If the player is already dead at zero, the first round is skipped. The ten-minute demo sets the quota to `FINAL` during the last recovery without the notices and holds the outside view for about 2 s before impact. Other scenes use `OUTSIDE_LEAD` (0.9 s).
-- Every ending leads to the [failure screen](title.md). The next unit starts from the opening shelter with a new seed and the next unit number.
+- Every ending leads to the [failure screen](title.md). The next unit starts on the RV print bed with a new seed and the next unit number.
 
 ### Relay stations in play
 
@@ -171,7 +171,7 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 - `SignalBulletins` looks up real sites for clues and the guaranteed signals, so the receiver runs it on its worker thread together with the sources.
 - A giant's unit number follows from `SlenderSpeaker.serial`, which the forest spawner takes from the encounter cell.
 
-- Demands are pure functions of the world seed, the station id, the distance from the opening and the known recipes (`RelayDemand.random_for`, versioned by `RelayDemand.VERSION`). They are rebuilt, not saved. `RelayDispatch.set_known_recipes` drops cached demands.
+- Demands are pure functions of the world seed, the station id, the opening pair, distance from the first station and known recipes (`RelayDemand.random_for`, versioned by `RelayDemand.VERSION`). They are rebuilt, not saved. `RelayDispatch.set_known_recipes` drops cached demands.
 - `DispatchQuota` reads only the times and points it is given, in `WorldClock.elapsed_seconds` and world XZ. It announces changes through `phase_changed`, `delivered` and `restored`. It also knows which stations are repaired; `RelayDemand.needs_power` only tells how a station started, so ask `DispatchQuota.needs_power` for the current state.
 - `DispatchNetwork` converts the quota's game time to real seconds (`strike_seconds`, `strike_length`); `StrikeControl` works in real seconds and reads the countdown from there. It owns the round in the air, so `stand_down` removes it.
 - `StrikeControl` treats a player inside a `PoiInstanceManager` as indoors. While they are inside it aims nothing; the manager's `stream_anchor` stands for their place outdoors, for a final round already on its way.

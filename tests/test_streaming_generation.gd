@@ -70,7 +70,7 @@ func _check_tile(world: Node3D, key: Vector2i, expect_relay: bool) -> bool:
 			return false
 		var snapshot := FINGERPRINT.capture(chunk)
 		if key == Vector2i.ZERO:
-			check(not chunk.sites.is_empty() and chunk.sites[0].plan is SitePlan, "Capture preserves the opening shelter plan")
+			check(chunk.sites.all(func(site): return site.plan.access != PoiDefinition.Access.FIXED), "No fixed site at the production origin")
 		if expect_relay:
 			check(chunk.get_children().any(func(node): return node is ModularMegashelter), "Relay tile includes the built facade")
 		if gradual:
@@ -266,8 +266,8 @@ func _check_opening_profiles() -> void:
 		check(profile.generation_version == WorldProfile.CURRENT_GENERATION, "Playable scene profiles use the checkpoint generation")
 		check(profile.validation_error().is_empty(), "Playable scene profiles and the default test/playground profile pass validation")
 	var reference := WorldField.new(42, production)
-	check(reference.opening.definition_id == "orientation_shelter" and reference.opening.building.origin == Vector3.ZERO,
-		"The production profile opens at the orientation shelter on the origin")
+	check(reference.opening.definition_id == "modular_megashelter" and reference.opening.plan.walk > 0,
+		"The production profile opens at a relay with a walk")
 	var field := WorldField.new(42, sandbox)
 	var site := field.opening
 	check(site.definition_id == "starting_shelter" and site.building.origin == Vector3.ZERO, "Sandbox puts the old garage at the open-world origin")
@@ -277,8 +277,6 @@ func _check_opening_profiles() -> void:
 		check(sample.reserved and is_equal_approx(sample.height, -0.08), "Old garage and apron retain recessed terrain backing")
 	for point: Vector2 in [Vector2(0, -900), Vector2(1180, -1200), Vector2(-2230, 2100)]:
 		check(_comparable(field.surface(point.x, point.y)) == _comparable(reference.surface(point.x, point.y)), "Sandbox outdoor terrain matches the production profile")
-	check(field.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)).size() == reference.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)).size(),
-		"Sandbox uses the production road network")
 
 ## A surface sample with its landform and biome blend objects replaced by their values.
 static func _comparable(sample: Dictionary) -> Dictionary:

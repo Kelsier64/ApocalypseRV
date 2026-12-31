@@ -182,7 +182,7 @@ func _candidates(key: Vector2i) -> Array[SitePlan]:
 	if _raw.has(key): return _raw[key]
 	var region := regions.plan(key)
 	var result: Array[SitePlan] = []
-	if key == Vector2i.ZERO: result.append(field.opening.plan)
+	if key == Vector2i.ZERO and profile.opening_shelter_id() == "starting_shelter": result.append(field.opening.plan)
 	if region.relay:
 		result.append(relay(region))
 		result.append(_outpost(region))
@@ -209,6 +209,17 @@ func _keys(rect: Rect2) -> Array[Vector2i]:
 	var first := regions.at(Vector2(rect.position.x, rect.end.y))
 	var last := regions.at(Vector2(rect.end.x, rect.position.y))
 	return field.tiles.span(first, last)
+
+## Resolve only regions that might contribute a carrier at the tuned frequency.
+## Rejected lots do not broadcast.
+func tuned_sites(point: Vector2, frequency: int) -> Array[SitePlan]:
+	var result: Array[SitePlan] = []
+	for key in _keys(Rect2(point, Vector2.ZERO).grow(SignalSurvey.RANGE)):
+		for site in _candidates(key):
+			if site.access == Access.FIXED or site.id.ends_with(":relay"): continue
+			if absi(SurveyAntenna.frequency_of(site) - frequency) > SignalSurvey.LOCK_TOLERANCE: continue
+			if site in plan(key): result.append(site)
+	return result
 
 func plan(key: Vector2i) -> Array[SitePlan]:
 	return network(key).sites

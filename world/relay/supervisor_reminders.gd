@@ -10,7 +10,7 @@ const FOG_SETS := Vector2(WorldWeather.FOG_LIGHT * 0.9, WorldWeather.FOG_LIGHT *
 const DARK_SETS := Vector2(0.8, 0.6)
 
 var _on: Dictionary[StringName, bool] = {}
-var _parked := false ## The RV has been seen at the opening shelter.
+var _parked := false ## The RV has been seen at the opening station.
 var _left := false
 var _met: Dictionary[int, bool] = {} ## Giants that have had their one roll.
 

@@ -1,7 +1,6 @@
 extends RefCounted
 class_name ItemState
 ## Canonical, object-free Item data shared by every ownership domain.
-const TERMINAL_BOOT = preload("res://equipment/training_terminal_boot.gd")
 
 static func set_identity(state: Dictionary, identity: String) -> void:
 	state.id = identity
@@ -66,16 +65,7 @@ static func valid_rounds(value: Variant, field: String, minimum: int, maximum: i
 	return value is Dictionary and value.size() == 1 and value.get(field) is int and value[field] >= minimum and value[field] <= maximum
 
 static func valid_training_terminal(value: Variant) -> bool:
-	if not value is Dictionary or not value.get("version") is int: return false
-	if value.version != 2 or value.size() != 9: return false
-	if not value.get("manual_unlocked") is bool or not value.get("completion") is String: return false
-	if value.completion not in ["locked", "completed", "skipped"]: return false
-	if value.manual_unlocked != (value.completion != "locked"): return false
-	for key in ["internal_power", "initialized", "boot_started", "dock_locked"]:
-		if not value.get(key) is bool: return false
-	if not value.internal_power: return false
-	if not VehicleSnapshot._number(value.get("internal_charge")) or value.internal_charge < 0.0 or value.internal_charge > 100.0: return false
-	return TERMINAL_BOOT.valid_progress(value)
+	return value is Dictionary and value.size() == 1 and VehicleSnapshot._number(value.get("internal_charge")) and value.internal_charge >= 0.0 and value.internal_charge <= 100.0
 
 static func valid_service(scene: String, service: Dictionary) -> bool:
 	for key in service:

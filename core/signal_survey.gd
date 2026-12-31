@@ -8,6 +8,7 @@ const MIN_FREQ := 10100
 const MAX_FREQ := 11300
 const COARSE := 10
 const LOCK_TOLERANCE := 1
+const BEARING_STEP := 5.0
 const BINS := 1 + (MAX_FREQ - MIN_FREQ) / COARSE
 const MIN_BASELINE := 28.0
 const MIN_CROSS := 0.12

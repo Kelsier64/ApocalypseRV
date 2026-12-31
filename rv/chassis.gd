@@ -87,6 +87,7 @@ signal fuel_changed(current: float, max_value: float)
 signal power_changed(current: float, max_value: float)
 signal battery_exchanged(socket_id: String, previous_id: String, installed_id: String)
 signal cabin_lights_changed(enabled: bool, source: Node)
+signal engine_started
 signal engine_repair_committed(engine_id: String, kit_id: String)
 signal wheel_removed(slot: int, item_id: String)
 signal wheel_installed(slot: int, item_id: String)
@@ -543,8 +544,11 @@ func set_engine_running(running: bool) -> bool:
 	if running and not engine_start_reason().is_empty():
 		feedback(preload("res://assets/audio/events/actions/start_fail.tres") if has_working_engine() else preload("res://assets/audio/events/rv/blocked.tres"), LEVER_POSITION)
 		return false
-	if running and not energy.engine_running: _cue("start")
+	var starting := running and not energy.engine_running
 	energy.engine_running = running
+	if starting:
+		_cue("start")
+		engine_started.emit()
 	return true
 
 func exchange_battery(player: Node3D, socket: BatterySocket = null) -> bool:

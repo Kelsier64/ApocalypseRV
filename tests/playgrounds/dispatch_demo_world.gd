@@ -269,7 +269,7 @@ func wake() -> void:
 	running = true
 	match scenario:
 		WAKE, DRIVE:
-			_wake_on_bed()
+			player.recovery.wake_on_bed(rv)
 			if scenario == DRIVE:
 				_give(BATTERY)
 				_give(SUPPLY)
@@ -460,30 +460,6 @@ func _depart() -> void:
 
 
 ## The same handover the game makes when a print finishes.
-func _wake_on_bed() -> void:
-	var bed: CraftingStation = rv.get_node("CraftingStation")
-	var body := bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, false, 0, 0) as PrintedPlayerBody
-	if body == null: body = bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, true, 0, 0) as PrintedPlayerBody
-	if body == null:
-		push_error("FAIL: no room on the print bed: " + bed.last_error)
-		return
-	var target := body.controller_pose(player)
-	var nozzle: Vector3 = (bed.get_node("Details/Gantry/Carriage/Head") as Node3D).global_position
-	body.collision_layer = 0
-	body.collision_mask = 0
-	body.hide()
-	player.global_transform = target
-	player._finish_respawn(body.crouching)
-	body.attach_controller_to_floor(player, target, body.linear_velocity)
-	var direction: Vector3 = nozzle - player.camera.global_position
-	player.rotation.y = atan2(-direction.x, -direction.z)
-	player.camera.rotation.x = clampf(atan2(direction.y, Vector2(direction.x, direction.z).length()), -0.85, 0.85)
-	player.recovery.wake_pitch = player.camera.rotation.x
-	player.recovery.waking_in_printed_body = true
-	player.reset_physics_interpolation()
-	body.queue_free()
-
-
 ## Everything the player needs waits in the bunker: nothing up here powers a station, answers its demand or
 ## recycles into what the battery lacks. Coming back up rebuilds the station, so this runs on every visit.
 func _strip_home(inside: PoiInterior) -> void:
@@ -1144,7 +1120,7 @@ func _walk() -> void:
 		await _check_order_repeats()
 		await _check_key_guide()
 		var building := await _entrance(HOME)
-		print("DISPATCH_DEMO %s: a person gets from the road's end to the first door, %.0f m" % ["ok" if _walkable(home) else "FAIL", home.walk])
+		print("DISPATCH_DEMO %s: a person gets from the road's end to the first door, %.0f m" % ["ok" if OpenSites.walkable(home, $WorldGenerator.field, player, rv) else "FAIL", home.walk])
 		await _face(building.global_position + Vector3.UP * 40.0, "01b_ahead", rv.global_position + rv.global_basis.x * 5.0)
 		await _press_key(KEY_W, 2.0)
 		await _expect(func() -> bool: return _walked >= MOVEMENT_LESSON_DISTANCE and not player.interaction._control_hints._bindings.has("W A S D"),
@@ -1253,7 +1229,7 @@ func _walk() -> void:
 	elif scenario == WALK:
 		await _check_hint(Hint.ON_FOOT, "05a_order_on_foot")
 		var building := await _entrance(station.id)
-		print("DISPATCH_DEMO %s: a person gets from the road's end to the door, %.0f m" % ["ok" if _walkable(station) else "FAIL", station.walk])
+		print("DISPATCH_DEMO %s: a person gets from the road's end to the door, %.0f m" % ["ok" if OpenSites.walkable(station, $WorldGenerator.field, player, rv) else "FAIL", station.walk])
 		await _face(building.global_position + Vector3.UP * 40.0, "05_road_end", rv.global_position + rv.global_basis.x * 5.0)
 		print("DISPATCH_DEMO %s: the dead station looks as staged" % ("ok" if grounds.plan.seed == DemoProfile.BUILDING and building.get_meta("poi_seed") == DemoProfile.BUILDING and grounds.plan.ruin.get("heavy", false) else "FAIL"))
 		var forecourt := grounds.world(grounds.door + Vector2(0, 36))
@@ -1596,33 +1572,6 @@ func _drive() -> void:
 	await _press_key(KEY_S, 3.0)
 	await _expect(func() -> bool: return player.interaction._control_hints._bindings == {"E": "Leave seat"}, "stopping at the road end teaches leaving the seat", 3.0)
 	await _shoot("08_drive_end")
-
-
-## Whether a person gets from the end of the road to the court in front of the door.
-func _walkable(site: SitePlan) -> bool:
-	const CELL := 0.4
-	const HALF_WIDTH := 14.0
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = CylinderShape3D.new()
-	query.shape.radius = 0.45
-	query.shape.height = 0.8
-	query.exclude = [player.get_rid(), rv.get_rid()]
-	var space := player.get_world_3d().direct_space_state
-	var field: WorldField = $WorldGenerator.field
-	var length := site.connection.distance_to(site.door_court)
-	var ahead := site.connection.direction_to(site.door_court)
-	var open: Array[Vector2i] = [Vector2i.ZERO]
-	var seen: Dictionary = {}
-	while not open.is_empty():
-		var cell: Vector2i = open.pop_back()
-		if seen.has(cell) or absf(cell.x * CELL) > HALF_WIDTH or cell.y < 0: continue
-		seen[cell] = true
-		if cell.y * CELL >= length: return true
-		var at := _ground(field, site.connection + ahead * cell.y * CELL + ahead.orthogonal() * cell.x * CELL, 1.0)
-		query.transform = Transform3D(Basis.IDENTITY, at)
-		if space.intersect_shape(query, 8).any(func(hit: Dictionary) -> bool: return not RVConnection.is_rv(RVConnection.resolve(hit.collider))): continue
-		for step_to: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]: open.append(cell + step_to)
-	return false
 
 
 func _face(at: Vector3, shot: String, from := Vector3.INF) -> void:

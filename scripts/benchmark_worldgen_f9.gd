@@ -78,14 +78,12 @@ func run() -> void:
 	quit()
 
 func write_fixtures(checkpoint: Node, world: Node3D) -> bool:
-	var data: Dictionary = checkpoint.capture_world(world, false)
+	var data: Dictionary = checkpoint.capture_world(world)
 	if data.is_empty():
 		push_error("Capture failed: " + str(checkpoint.last_error))
 		return false
 	var generator := world.get_node("WorldGenerator")
 	data.start_state.phase = "started"
-	data.start_state.tutorial.status = "skipped"
-	data.start_state.tutorial.departure_started = true
 	# Keep the same starter vehicle, inventory and ownership graph at each destination.
 	var field: WorldField = generator.field
 	for destination: String in TARGETS:

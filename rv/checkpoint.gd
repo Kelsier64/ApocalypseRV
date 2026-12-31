@@ -1,6 +1,6 @@
 extends Node
 ## Main-world checkpoint. Serialized Variants contain no objects or executable code.
-const VERSION := 10
+const VERSION := 11
 const PATH := "user://rv_checkpoint_v%d.save" % VERSION
 const WORLD_SCENE := "res://world/main_world.tscn"
 const ROUTE_PRESSURE = preload("res://world/deviation_pressure.gd")
@@ -50,9 +50,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_tree().get_nodes_in_group(Groups.PLAYER).any(func(player): return player.get("settings_open") == true):
 		return
 	var world := get_tree().current_scene
-	# The F6 orientation playground inherits the complete production world;
-	# its saves still restore the trusted main scene, without review cameras.
-	if world == null or world.scene_file_path not in [WORLD_SCENE, "res://tests/playgrounds/orientation_playground.tscn"]:
+	if world == null or world.scene_file_path != WORLD_SCENE:
 		return
 	if loading: return
 	if event.physical_keycode == KEY_F6:
@@ -76,7 +74,7 @@ func save_world(world: Node, path: String) -> bool:
 	if pressure != null: pressure.resample_next_tick()
 	return true
 
-func capture_world(world: Node, include_retry := true, allow_tutorial_ui := false) -> Dictionary:
+func capture_world(world: Node) -> Dictionary:
 	last_error = {}
 	if loading:
 		_fail("state")
@@ -124,11 +122,12 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 			if not reason.is_empty():
 				_fail("motion", "vehicle", reason)
 				return {}
-			matching_vehicles.append(rv)
+			if rv == world.get_node_or_null("NewRv/Chassis"): matching_vehicles.push_front(rv)
+			else: matching_vehicles.append(rv)
 	if player.has_method("is_placing_equipment") and player.is_placing_equipment():
 		_fail("preview")
 		return {}
-	if player.get_player_mode() != player.PlayerMode.NORMAL and not (allow_tutorial_ui and not include_retry and _orientation_ui_capture_allowed(world, player, start_run)):
+	if player.get_player_mode() != player.PlayerMode.NORMAL:
 		_fail("state")
 		return {}
 	# A carried articulated body may have advanced since the previous frame.
@@ -169,8 +168,8 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 	data["generated_giant_segments"] = generator.generated_giant_segments.duplicate()
 	var pressure := world.get_node_or_null("DeviationPressure")
 	if pressure != null: data["route_pressure"] = pressure.capture()
-	data["world_id"] = "shelter"
-	data["start_state"] = start_run.capture(include_retry)
+	data["world_id"] = "relay"
+	data["start_state"] = start_run.capture()
 	var clock := world.get_node_or_null("WorldClock") as WorldClock
 	if clock != null:
 		data["clock"] = clock.capture()
@@ -180,28 +179,6 @@ func capture_world(world: Node, include_retry := true, allow_tutorial_ui := fals
 		_fail("data", field)
 		return {}
 	return data
-
-func _orientation_ui_capture_allowed(world: Node, player: Node, start_run: Node) -> bool:
-	# Retry entrances may capture a settled native transaction while its read
-	# interface remains open. UI is never serialized and manual saves keep their
-	# ordinary interaction gate; all job/vehicle/placement checks run above.
-	if start_run == null or start_run.phase != "preparing" or player.get("settings_open") == true or player.get_player_mode() != player.PlayerMode.UI: return false
-	var generator := world.get_node_or_null("WorldGenerator")
-	var tutorial := start_run.get_node_or_null("Tutorial")
-	if generator == null or generator.profile.generation_version != WorldProfile.CURRENT_GENERATION or tutorial == null or tutorial.get("status") != "active": return false
-	var item_scripts := ["res://equipment/tablet_screen.gd", "res://equipment/training_terminal.gd"]
-	for item in get_tree().get_nodes_in_group(Groups.ITEMS):
-		if not world.is_ancestor_of(item) or not WorldEntities.same_world(world, item) or item.is_queued_for_deletion(): continue
-		var script: Script = item.get_script()
-		if script == null or script.resource_path not in item_scripts or item.get("current_user") != player: continue
-		var ui: Node = item.get("ui_instance")
-		if is_instance_valid(ui) and ui.get("visible") == true: return true
-	for reader in player.get_children():
-		var script: Script = reader.get_script()
-		if script == null or script.resource_path != "res://equipment/training_terminal_reader.gd" or reader.get("current_user") != player or reader.is_queued_for_deletion(): continue
-		var ui: Node = reader.get("ui_instance")
-		if is_instance_valid(ui) and ui.get("visible") == true and reader.has_method("_user_valid") and reader._user_valid(): return true
-	return false
 
 func _collect_actors(node: Node, result: Array[Dictionary]) -> void:
 	for child in node.get_children():
@@ -243,9 +220,6 @@ func read_checkpoint(path: String) -> Dictionary:
 	return data
 
 func validation_error(data: Dictionary) -> String:
-	return _validation_error(data, true)
-
-func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if not CheckpointSchema.bounded(data, 0, [CheckpointSchema.MAX_ENTRIES]): return "data.size/depth"
 	if not data.get("version") is int or data.version != VERSION: return "version"
 	if not data.has_all(["vehicles", "player", "actors", "seed", "chunk_keys", "poi", "profile", "generation_version", "generated_giant_segments", "route_pressure", "world_id", "start_state", "clock", "weather", "dormant_items", "outdoor_sites", "destroyed_trees", "generated_keys"]): return "data.fields"
@@ -265,16 +239,11 @@ func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if data.profile.generation_version != data.generation_version: return "profile.generation_version"
 	if not SlenderSpeakerSpawns.valid_ledger(data.generated_giant_segments): return "generated_giant_segments"
 	if not ROUTE_PRESSURE.valid_state(data.route_pressure): return "route_pressure"
-	if not data.world_id is String or data.world_id != "shelter": return "world_id"
+	if not data.world_id is String or data.world_id != "relay": return "world_id"
 	var start_state: Variant = data.start_state
 	if not start_state is Dictionary or not start_state.get("version") is int or start_state.version != 1: return "start_state.version"
-	if not start_state.get("phase") is String or start_state.phase not in ["preparing", "started", "sealed"]: return "start_state.phase"
-	if not StartRun.valid_bay_gates(start_state.get("bay_gates"), 1): return "start_state.bay_gates"
-	if not start_state.has("tutorial"): return "start_state.tutorial"
-	var tutorial_error := _tutorial_error(start_state.tutorial, allow_entry)
-	if not tutorial_error.is_empty(): return "start_state.tutorial." + tutorial_error
-	var phase_error := CheckpointSchema.orientation_phase_error(start_state)
-	if not phase_error.is_empty(): return "start_state.tutorial." + phase_error
+	if not start_state.get("phase") is String or start_state.phase not in ["preparing", "started"]: return "start_state.phase"
+	if not StartRun.valid_state(start_state): return "start_state"
 	if not WorldClock.valid_state(data.clock): return "clock"
 	if not WorldWeather.valid_state(data.weather): return "weather"
 	var player: Dictionary = data.player
@@ -317,92 +286,7 @@ func _validation_error(data: Dictionary, allow_entry: bool) -> String:
 	if not outdoor_error.is_empty(): return outdoor_error
 	var poi_error := CheckpointSchema.poi_error(data.poi)
 	if not poi_error.is_empty(): return poi_error
-	# Tutorial references are not Item owners. Retry worlds have their own
-	# independently validated ownership domain and can reuse every live ID.
-	var owned_data := data.duplicate()
-	owned_data.erase("start_state")
-	if not ItemState.unique_ids(owned_data, {}): return "item.id.duplicate"
-	var orientation_error := _orientation_items_error(owned_data, data.start_state.tutorial)
-	if not orientation_error.is_empty(): return "start_state.tutorial." + orientation_error
-	return ""
-
-func _orientation_items_error(owned_data: Dictionary, tutorial: Dictionary) -> String:
-	# The course references one persistent Item owner, including a carried or
-	# dormant terminal. A lost terminal is valid; retry will recover it later.
-	var records: Array[Dictionary] = []
-	_find_item_records(owned_data, tutorial.terminal_id, records)
-	if not records.is_empty():
-		var record := records[0]
-		if record.get("scene", record.get("scene_path", "")) != "res://equipment/training_terminal.tscn": return "terminal_id"
-		var terminal: Dictionary = record.get("state", {}).get("training_terminal", {})
-		if terminal.get("version") != 2: return "terminal_id"
-		if terminal.get("initialized", false) != tutorial.flags.boot_complete: return "flags.boot_complete"
-	if not tutorial.workshop.configured: return ""
-	# References may outlive consumed, recycled or destroyed Items. Any owner
-	# that still exists must retain its actual Item type, wherever it is stored.
-	var scenes := {"scrapper": "res://equipment/scrapper.tscn", "workbench": "res://equipment/crafting_station.tscn",
-		"barrel": "res://props/oil_barrel.tscn",
-		"spare": "res://props/wheel.tscn", "original_wheel": "res://props/wheel.tscn", "socket": "res://rv/battery_socket.tscn",
-		"tablet": "res://equipment/tablet_screen.tscn", "fuel_port": "res://equipment/fuel_port.tscn"}
-	var extra_scenes := {"battery": "res://props/battery.tscn", "engine_kit_a": "res://props/engine_repair_kit.tscn",
-		"engine_kit_b": "res://props/engine_repair_kit.tscn", "barrel_b": "res://props/oil_barrel.tscn",
-		"original_battery": ["res://props/battery.tscn", "res://props/battery_large.tscn"],
-		"engine": ["res://props/engine_standard.tscn", "res://props/engine_upgraded.tscn"]}
-	# Existing current-version saves retain their original scrap scene. New art
-	# accepts only the scene assigned to that role, not arbitrary trusted Items.
-	for letter in OpeningSiteContent.ORIENTATION_SALVAGE:
-		extra_scenes["scrap_" + letter] = ["res://props/scrap.tscn", OpeningSiteContent.ORIENTATION_SALVAGE[letter]]
-	for key in extra_scenes:
-		scenes[key] = extra_scenes[key]
-	for key in scenes:
-		if not _orientation_item_scene(owned_data, tutorial.workshop.targets[key], scenes[key]): return "workshop.targets." + key
-	for key in ["gasoline_id", "empty_can_id"]:
-		var scene := "res://props/gas_can.tscn" if key == "gasoline_id" else "res://props/gas_can_empty.tscn"
-		if not _orientation_item_scene(owned_data, tutorial.workshop[key], scene): return "workshop." + key
-	return ""
-
-func _orientation_item_scene(owned_data: Dictionary, identity: String, scene: Variant) -> bool:
-	if identity.is_empty(): return true
-	var records: Array[Dictionary] = []
-	_find_item_records(owned_data, identity, records)
-	var allowed: Array = scene if scene is Array else [scene]
-	for record in records:
-		if record.get("scene", record.get("scene_path", "")) not in allowed: return false
-	return true
-
-func _find_item_records(value: Variant, identity: String, result: Array[Dictionary]) -> void:
-	if value is Dictionary:
-		if value.get("state") is Dictionary and value.state.get("id") is String and value.state.id == identity:
-			result.append(value)
-		elif value.get("id") is String and value.id == identity:
-			# Installed service parts own their state directly, without an Item
-			# wrapper. Check these identities as well as loose/inventory forms.
-			if value.has_all(["charge", "capacity", "scene_path"]):
-				result.append({"scene": value.scene_path})
-			elif value.has_all(["model", "health"]) and EngineState.valid(value, false):
-				result.append({"scene": "res://props/engine_" + str(value.model) + ".tscn"})
-			elif value.has_all(["installed", "health"]):
-				result.append({"scene": "res://props/wheel.tscn"})
-		for child in value.values(): _find_item_records(child, identity, result)
-	elif value is Array:
-		for child in value: _find_item_records(child, identity, result)
-
-func _tutorial_error(value: Variant, allow_entry: bool) -> String:
-	var state_error := CheckpointSchema.tutorial_error(value)
-	if not state_error.is_empty(): return state_error
-	if not value.has("entry_snapshot"): return ""
-	if not allow_entry: return "entry_snapshot.nested"
-	var entry: Variant = value.entry_snapshot
-	if not entry is Dictionary: return "entry_snapshot"
-	var entry_error := _validation_error(entry, false)
-	if not entry_error.is_empty(): return "entry_snapshot." + entry_error
-	var entry_tutorial: Dictionary = entry.start_state.tutorial
-	for field in ["version", "stage", "terminal_id", "rv_id", "course"]:
-		if entry_tutorial[field] != value[field]: return "entry_snapshot.tutorial." + field
-	if entry_tutorial.workshop.targets != value.workshop.targets: return "entry_snapshot.tutorial.workshop.targets"
-	for field in ["step", "configured"]:
-		if entry_tutorial.workshop[field] != value.workshop[field]: return "entry_snapshot.tutorial.workshop." + field
-	if entry_tutorial.status != "active": return "entry_snapshot.tutorial.status"
+	if not ItemState.unique_ids(data, {}): return "item.id.duplicate"
 	return ""
 
 func prepare_world(world: Node) -> void:
@@ -482,7 +366,12 @@ func restore_world(world: Node) -> Dictionary:
 	var destination := WorldEntities.get_container(world)
 	for actor in container.get_children(): WorldEntities.transfer(actor, destination)
 	for rv in domain.get_children():
-		if rv != container: WorldEntities.transfer(rv, world)
+		if rv == container: continue
+		# Keep the primary chassis at the path used by dispatch and the ignition listener.
+		if rv.persistent_id == data.vehicles[0].id:
+			rv.name = "Chassis"
+			WorldEntities.transfer(rv, world.get_node("NewRv"))
+		else: WorldEntities.transfer(rv, world)
 	staging.free()
 	WorldActorSnapshot.restore_supports(data.actors, restored_actors, world)
 	for chunk in world.get_node("WorldGenerator").active_chunks:
@@ -522,7 +411,7 @@ func load_snapshot(old_world: Node, data: Dictionary) -> bool:
 		message = error_message()
 		label.text = message
 		return false
-	# A caller can retain or mutate its retry dictionary while preparation awaits.
+	# A caller can retain or mutate its snapshot while preparation awaits.
 	# The candidate must apply precisely the data that passed validation.
 	data = data.duplicate(true)
 	loading = true

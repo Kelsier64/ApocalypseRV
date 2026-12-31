@@ -28,7 +28,7 @@ Automated coverage includes [checkpoint weather and time](../../tests/test_check
 
 - A day lasts `WorldClock.day_length_minutes` real minutes. A new game starts on day 1 at `DEFAULT_TIME`.- The sun rises at 06:00 and sets at 18:00. Morning and evening light is warm, and nothing but lamps and lightning lights the night. The [moon](#moonlight) is paused.
 - Time continues when the player is in an indoor instance, opening the inventory, or using a tablet.
-- Time and weather stay frozen during tutorial preparation. They resume after the player and the complete RV clear the open exit. See [opening](opening.md#opening-phase).
+- Time and weather stay frozen during [preparation](opening.md). The first engine start releases both.
 - Resting in bed can skip several hours, see [player](player.md). Some monsters only appear during the day or night, see [enemies](enemies.md).
 - There are no seasons or moon phases. The moon is always full.
 
@@ -54,7 +54,7 @@ Paused since 2026-12-26 because the result was not convincing: `WorldAtmosphereP
 ### Wind
 
 - The tiers are calm, breeze, strong wind, and gale. `WorldWind.TIER_CHANCES` sets the base roll by target fog level. Strong winds and gales are available with no or light fog. Moderate and dense fog allow calm and breeze. Heavy rain can raise the roll one tier through `HEAVY_RAIN_STEP_UP`, capped by the strongest tier allowed for that fog row. Wind blends over the weather transition.
-- The first natural weather segment starts calm. Tutorial preparation freezes progression until departure.
+- The first natural weather segment starts calm. Preparation holds that segment until ignition.
 - Each segment has a base wind direction, which slowly changes over time within the segment, up to `MAX_VEER`. Gusts fluctuate around the average wind speed by `GUST_SPREAD`.
 - Each [biome](world.md#rules-and-values) sets moisture, canopy shelter and dust colour. Bare trunks offer little shelter. Strong winds raise pale dust in sand deadwood even in a basin. Leafy mixed forest and marsh raise little. Dense conifers give more shelter than open birch. Burnt stands raise grey dust and carry deadwood creaks.
 - Sand amount is calculated from local wind speed and aridity, starting from `DUST_LIFT_SPEED` and reaching `DUST_STORM_SPEED` to become a sandstorm. There is no sand in calm weather, except the [station's own](#fog) around a sandy relay. Rain reaching light rain completely removes sand.
@@ -144,7 +144,7 @@ If ungenerated terrain is within the player's visible range, fog immediately clo
 
 ### Settings menu
 
-Menu and terminal actions play on UI, with rapid key and slider ticks limited by [Sfx](../../core/audio/sfx.gd). Music controls only brief accents at shelter departure, successful outdoor-to-interior entry and nearby pursuit. The chase cue requires a source in the listening world within 40 m, a free music player and a 30-second cooldown. The giant's melody stays on the effects mix.
+Menu and terminal actions play on UI, with rapid key and slider ticks limited by [Sfx](../../core/audio/sfx.gd). Music controls only brief accents at garage departure in test worlds, successful outdoor-to-interior entry and nearby pursuit. The chase cue requires a source in the listening world within 40 m, a free music player and a 30-second cooldown. The giant's melody stays on the effects mix.
 
 Press Esc to open, divided into four pages:
 
@@ -174,7 +174,6 @@ The settings menu **does not pause the game**.
 - The menu is unavailable while the player is grabbed or dead, while loading a save, and during instance transitions.
 - When the tablet is open, Esc first closes the tablet. When placing a preview, Esc first cancels the preview.
 
-During the tutorial, the menu provides additional options to restart the stage or skip, see [opening](opening.md#restart-skip-and-manual).
 
 ### HUD
 
@@ -195,7 +194,7 @@ During the tutorial, the menu provides additional options to restart the stage o
 - Each outdoor world has a `WorldClock`. Only it can write outdoor `Environment`, sun, and sky materials. Other systems that want to change the view should modify the inputs the clock reads (weather, route pressure fog, settings), not directly write the environment.
 - `apply_time` synthesizes time, weather, fog appearance, and load protection once each, then writes it into the environment. The sky's horizon color and fog color use the same value, otherwise objects completely obscured by fog will show outlines in front of the sky.
 - The clock's processing mode follows the world it belongs to: when the scene tree is paused or the world is disabled (saved world during loading), the clock stops as well.
-- When `running` is false, `_process` refreshes presentation without advancing the clock. That lets the streaming visibility guard update during tutorial preparation. `weather_running` separately controls weather advancement when game time advances.
+- When `running` is false, `_process` refreshes presentation without advancing the clock. That lets the streaming visibility guard update during preparation. `weather_running` separately controls weather advancement when game time advances.
 - Playgrounds can use `set_time`. The RV shell uses `WorldClock.restore` for `cheat time` to preserve exact minute boundaries. Neither redraws weather.
 
 ### Weather and appearance are separated

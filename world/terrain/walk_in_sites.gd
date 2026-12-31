@@ -72,7 +72,8 @@ static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 	for child in chunk.get_children():
 		if child.get_meta("poi_id", "") == site.id: building = child
 	if building == null: return
-	var starter_site := OpeningSiteContent.populate(building, container, definition.definition_id)
+	var starter_site := definition.definition_id == &"starting_shelter"
+	if starter_site: _spawn_starter_actors(building, container)
 	var barrel_site: bool = definition.barrel_decoy
 	if barrel_site: _spawn_barrel_decoy(building, container, site.id)
 	var offroad: bool = site.get("placement", "roadside") == "off_road"
@@ -83,7 +84,7 @@ static func activate(generator: Node, site: Dictionary, chunk: Node) -> void:
 		if starter_site: continue
 		if not point is PoiLootPoint: continue
 		_spawn_loot(point, rng, container, "outdoor:%s:%s" % [site.id, building.get_path_to(point)])
-	if barrel_site and definition.enemy_count_range.y > 0:
+	if barrel_site and definition.enemy_count_range.y > 0 and not StartRun.quiet(generator.get_parent()):
 		var domain := "offroad" if offroad else "minor"
 		if not definition.content_domain.is_empty(): domain = definition.content_domain
 		var enemies: RandomNumberGenerator = _content_rng(generator, site, domain + "_enemies")
@@ -218,3 +219,30 @@ static func validation_error(data: Dictionary) -> String:
 		var graph_error := WorldActorSnapshot.graph_error(entry.actors)
 		if not graph_error.is_empty(): return "outdoor_sites." + graph_error
 	return ""
+
+static func _spawn_starter_actors(building: Node3D, container: Node) -> void:
+	var scenes := {
+		"StarterEquipment/CraftingStation": "res://equipment/crafting_station.tscn",
+		"StarterEquipment/Scrapper": "res://equipment/scrapper.tscn",
+		"StarterLoot/Flashlight": "res://props/flashlight.tscn",
+		"StarterLoot/Pistol": PistolRules.PISTOL_SCENE,
+		"StarterLoot/PistolAmmo1": PistolRules.AMMO_SCENE,
+		"StarterLoot/PistolAmmo2": PistolRules.AMMO_SCENE,
+		"StarterLoot/Battery": "res://props/battery.tscn",
+		"StarterLoot/GasCan1": "res://props/gas_can.tscn",
+		"StarterLoot/GasCan2": "res://props/gas_can.tscn",
+		"StarterLoot/OilBarrel": "res://props/oil_barrel.tscn",
+		"StarterLoot/Wheel": "res://props/wheel.tscn",
+	}
+	for i in range(1, 7): scenes["StarterLoot/Scrap%d" % i] = "res://props/scrap.tscn"
+	for path in scenes:
+		var point := building.get_node_or_null(NodePath(path)) as Marker3D
+		if point == null:
+			push_error("Starting shelter is missing marker: " + path)
+			continue
+		var actor: Node3D = load(scenes[path]).instantiate()
+		container.add_child(actor)
+		actor.global_transform = point.global_transform
+		if actor is Item:
+			actor.freeze = true
+			actor.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC

@@ -1,26 +1,11 @@
 extends Item
 class_name TrainingTerminal
-## A normal mounted Item. Tutorial progress belongs to this world's StartRun.
+## Mounted and portable readers share the same searchable field manual.
 const UI = preload("res://equipment/training_terminal_ui.gd")
-const BOOT = preload("res://equipment/training_terminal_boot.gd")
 @export var power_cost_per_open: float = 0.2
 var ui_instance: CanvasLayer
 var current_user: Node3D
-var manual_unlocked := false
-var completion := "locked"
-var _portable: Dictionary = BOOT.fresh_state()
-
-func boot_state() -> Dictionary:
-	_portable.manual_unlocked = manual_unlocked
-	_portable.completion = completion
-	return _portable
-
-func has_completed_boot() -> bool:
-	return _portable.initialized and _portable.boot_started and _portable.boot_elapsed == BOOT.DURATION
-
-func start_boot() -> void:
-	if _user_valid() and ui_instance.visible and not _portable.initialized:
-		_portable.boot_started = true
+var _portable := {"internal_charge": 100.0}
 
 func _ready() -> void:
 	super._ready()
@@ -29,14 +14,13 @@ func _ready() -> void:
 	ui_instance.set_script(UI)
 	ui_instance.visible = false
 	add_child(ui_instance)
-	ui_instance.close_requested.connect(_on_close_requested)
-	ui_instance.current_conditions_visible.connect(_conditions_visible)
+	ui_instance.close_requested.connect(_close_ui)
 	availability_changed.connect(_validate_user)
 	removing.connect(_close_ui)
 
 func capture_item_state() -> Dictionary:
 	var state := super.capture_item_state()
-	state["training_terminal"] = boot_state().duplicate(true)
+	state["training_terminal"] = _portable.duplicate(true)
 	return state
 
 func restore_item_state(state: Dictionary) -> void:
@@ -44,37 +28,17 @@ func restore_item_state(state: Dictionary) -> void:
 	if not ItemState.valid_training_terminal(saved): return
 	_close_ui()
 	super.restore_item_state(state)
-	manual_unlocked = saved.manual_unlocked
-	completion = saved.completion
 	_portable = saved.duplicate(true)
 
-func unlock_manual(result: String) -> void:
-	if result not in ["completed", "skipped"]: return
-	manual_unlocked = true
-	completion = result
-	if is_instance_valid(ui_instance): ui_instance.select_page("manual")
-
 func interact(player: Node3D) -> String:
-	if _dock_locked(): return "Terminal dock locked"
 	return pickup(player) if not is_fixed else ""
 
 func pickup(player: Node3D) -> String:
-	if _dock_locked(): return "Initialize the terminal before removing it from its dock."
 	if not can_pickup(player): return "Cannot pick up: item unavailable or inventory full."
 	if scene_file_path.is_empty(): return "Cannot pick up: item has no saved scene."
-	var from_original_dock: bool = is_fixed and is_instance_valid(mount_support) and mount_support.get_meta("training_terminal_dock", "") == persistent_id
-	var controller := tutorial_controller()
 	if not player.add_prop_item(self, scene_file_path): return "Cannot pick up: free an inventory slot first."
-	if from_original_dock and has_completed_boot() and controller != null and controller.has_method("terminal_docked_pickup"):
-		controller.terminal_docked_pickup(persistent_id, player)
 	queue_free()
 	return "Picked up " + item_name
-
-func can_pickup(player: Node3D) -> bool:
-	return not _dock_locked() and super.can_pickup(player)
-
-func _dock_locked() -> bool:
-	return _portable.dock_locked and not manual_unlocked
 
 func can_operate() -> bool:
 	if is_queued_for_deletion() or is_instance_valid(processing_owner): return false
@@ -106,31 +70,9 @@ func interact_hold(player: Node3D) -> void:
 	ui_instance.visible = true
 	ui_instance.on_open()
 
-func tutorial_controller() -> Node:
-	# Stop at this entity domain, including independent POI worlds. Never find
-	# a tutorial through the active scene or another arbitrary world node.
-	var anchor: Node = self
-	while is_instance_valid(anchor):
-		if anchor.has_meta("entity_domain"):
-			var controller := anchor.get_node_or_null("StartRun/Tutorial")
-			if controller != null and controller.has_method("terminal_page") and controller.has_method("conditions_viewed"):
-				return controller
-			return null
-		anchor = anchor.get_parent()
-	return null
-
 func is_management_active() -> bool:
 	# Vehicle structure construction remains exclusively authorized by rvctl.
 	return false
-
-func _conditions_visible(stage: int) -> void:
-	if not _user_valid() or not ui_instance.visible or ui_instance.current_page != "conditions": return
-	var controller := tutorial_controller()
-	if controller == null or controller.get("terminal_id") != persistent_id: return
-	var page: Dictionary = controller.terminal_page()
-	if not page.get("available", false) or page.get("stage", 0) != stage: return
-	controller.conditions_viewed(persistent_id, current_user)
-	ui_instance.refresh()
 
 func _user_valid() -> bool:
 	if not is_instance_valid(current_user) or not current_user.is_inside_tree(): return false
@@ -144,24 +86,8 @@ func _validate_user() -> void:
 func _on_body_state_changed() -> void:
 	_validate_user()
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	_validate_user()
-	_advance_boot(delta)
-
-func _advance_boot(delta: float) -> void:
-	if not _portable.boot_started or _portable.initialized or manual_unlocked: return
-	if not can_operate() or not _has_power(): return
-	if BOOT.advance(_portable, delta):
-		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/switch.tres"), self)
-		var controller := tutorial_controller()
-		if controller != null and controller.has_method("terminal_initialized"):
-			controller.terminal_initialized(self)
-
-func _on_close_requested() -> void:
-	# Esc after Enter skips the rest of the boot: the same transition as a
-	# fully elapsed boot. Forced closes keep booting in the background.
-	_advance_boot(BOOT.DURATION)
-	_close_ui()
 
 func _on_service_stopped() -> void:
 	_close_ui()

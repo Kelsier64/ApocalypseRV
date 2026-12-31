@@ -247,15 +247,9 @@ func _abandon_print() -> void:
 	_set_shade(1.0)
 	player.camera.make_current()
 
-## A dead unit that nothing can print is lost. Two cases still revive near the remains: scenes without a
-## network, and the opening training before its first fabricator is installed.
+## Only worlds with a dispatch network can lose a unit.
 func _run_ends() -> bool:
-	var network := DispatchNetwork.find(player)
-	if network == null: return false
-	var start := network.get_parent().get_node_or_null("StartRun") as StartRun
-	if start == null or not start.tutorial_active(): return true
-	return get_tree().get_nodes_in_group(Groups.CRAFTING_STATIONS).any(func(candidate: CraftingStation) -> bool:
-		return WorldEntities.same_world(network.get_parent(), candidate) and candidate._craft_service_ready(candidate))
+	return DispatchNetwork.find(player) != null
 
 func _lose() -> void:
 	lost = true
@@ -288,6 +282,10 @@ func _on_delivered(id: String, item: Item) -> void:
 	_end_observation()
 	player._leave_dead_body()
 	if remote: manager.return_to_print_bed(player)
+	_take_body(body, target, look_target)
+
+
+func _take_body(body: PrintedPlayerBody, target: Transform3D, look_target: Vector3) -> void:
 	body.collision_layer = 0
 	body.collision_mask = 0
 	body.hide()
@@ -332,6 +330,17 @@ func take_final_body() -> bool:
 	player._start_printed_ragdoll(target, body.crouching, body.linear_velocity)
 	body.queue_free()
 	return true
+
+func wake_on_bed(rv: Chassis) -> void:
+	var bed: CraftingStation = rv.get_node("CraftingStation")
+	var body := bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, false, 0, 0) as PrintedPlayerBody
+	if body == null: body = bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, true, 0, 0) as PrintedPlayerBody
+	if body == null:
+		push_error("FAIL: no room on the print bed: " + bed.last_error)
+		return
+	var target := body.controller_pose(player)
+	var nozzle: Vector3 = (bed.get_node("Details/Gantry/Carriage/Head") as Node3D).global_position
+	_take_body(body, target, nozzle)
 
 func wake() -> void:
 	_hide_hud(get_viewport())

@@ -1,7 +1,7 @@
 extends Resource
 class_name DispatchProfile
 ## Tuning for the supervisor's delivery quota and the relay station demands.
-## Distances are metres in world XZ from the opening shelter; times are game hours.
+## Distances are metres in world XZ from the opening station; times are game hours.
 const HOUR := 3600.0
 const DAY := 86400.0
 
@@ -29,11 +29,9 @@ const DAY := 86400.0
 @export var power_items := PackedStringArray(["Battery", "Large Capacity Battery"])
 @export var list_size := 3
 @export var list_radius := 8000.0
-## The relay nearest the opening within this radius starts abandoned.
-@export var tutorial_radius := 6000.0
 
 @export_group("Coverage")
-## Metres around the opening shelter and every station on the air that no Slender Speaker enters. 0 turns the rule off.
+## Metres around the opening station and every station on the air that no Slender Speaker enters. 0 turns the rule off.
 @export var coverage_radius := 1500.0
 ## The supervisor's line weakens from this far inside the edge to this far beyond it.
 @export var coverage_fade := Vector2(300.0, 900.0)
@@ -120,10 +118,11 @@ func quota_seconds() -> float:
 	return quota_days * DAY
 
 ## Item names of the whitelisted supplies whose recipes the player knows.
-func demand_items(known_recipes: PackedStringArray) -> PackedStringArray:
+func demand_items(known_recipes: PackedStringArray, opening := false) -> PackedStringArray:
 	var result := PackedStringArray()
 	for id in demand_recipes:
 		if id not in known_recipes: continue
+		if opening and id in ["gasoline", "engine_repair_kit"]: continue
 		var recipe := RecipeCatalog.find(id)
-		if recipe != null: result.append(recipe.display_name)
+		if recipe != null and (not opening or recipe.display_name not in power_items): result.append(recipe.display_name)
 	return result

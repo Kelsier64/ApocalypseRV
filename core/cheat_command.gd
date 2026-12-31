@@ -4,7 +4,7 @@ extends RefCounted
 
 const RESOURCES := ["fuel", "power", "materials"]
 const COMMON := RESOURCES + ["god"]
-const TITLE := COMMON + ["skip"]
+const TITLE := COMMON
 const RV := COMMON + ["fly"]
 const WORLD := ["time", "weather", "wind"]
 
@@ -19,7 +19,7 @@ var values := PackedStringArray()
 func _init(args: PackedStringArray, available: Array) -> void:
 	if args.is_empty(): return
 	for word in args:
-		if (word in ["skip", "seed"] and available == RV) or ((word == "fly" or word in WORLD) and available == TITLE):
+		if (word == "seed" and available == RV) or ((word == "fly" or word in WORLD) and available == TITLE):
 			error = word + ": not available here"
 			return
 	if args[0] == "seed" or args[0] in WORLD:

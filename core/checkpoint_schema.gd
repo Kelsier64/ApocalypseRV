@@ -58,17 +58,6 @@ static func profile_error(data: Dictionary) -> String:
 	var geometry_error := profile.validation_error()
 	return "" if geometry_error.is_empty() else "profile." + geometry_error
 
-static func tutorial_error(value: Variant) -> String:
-	return preload("res://world/tutorial_shelter/orientation_controller.gd").validation_error(value)
-
-static func orientation_phase_error(start_state: Dictionary) -> String:
-	var tutorial: Dictionary = start_state.tutorial
-	var phase: String = start_state.phase
-	if tutorial.status == "completed" and phase not in ["started", "sealed"]: return "status.phase"
-	if phase in ["started", "sealed"] and not tutorial.departure_started: return "departure_started.phase"
-	if tutorial.status == "active" and phase in ["started", "sealed"]: return "status.phase"
-	return ""
-
 static func poi_error(value: Variant, path := "poi") -> String:
 	if not value is Dictionary: return path
 	for id in value:

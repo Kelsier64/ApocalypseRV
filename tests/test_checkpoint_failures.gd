@@ -70,6 +70,10 @@ func _run() -> void:
 	var opening_clock := world.get_node("WorldClock") as WorldClock
 	opening_clock.weather.set_weather(Vector3(0.0, 2.0, 0.0), true)
 	check(opening_rv.deposit_materials(materials), "Chassis accepts the new recipe materials")
+	# Supply the loose actor used by malformed-record fixtures, independently of local loot.
+	var prop: Item = load("res://props/scrap.tscn").instantiate()
+	WorldEntities.get_container(world).add_child(prop)
+	prop.global_position = opening_rv.global_position + opening_rv.global_basis.x * 6.0
 	var opening_slots := opening_rv.get_node("StructureSlots") as RVStructureSlots
 	var opening_door := opening_slots.panel("rear") as RVDoor
 	opening_door.restore_angles([-deg_to_rad(100.0), 0.0])
@@ -102,7 +106,7 @@ func _run() -> void:
 	check(checkpoint.capture_world(world).is_empty() and checkpoint.last_error.get("field") == "player", "Checkpoint rejects a collision-free flight position")
 	flying_player.restore_checkpoint_state(saved.player)
 	check(not flying_player.is_cheat_flying() and not flying_player.body_collision_shape.disabled, "Restoring checkpoint clears flight and restores the saved body")
-	_test_orientation_generation(checkpoint, saved)
+	_test_opening_generation(checkpoint, saved)
 	await _test_crouch_checkpoint(checkpoint, world, saved)
 	var wounded := saved.duplicate(true)
 	wounded.player.body.present.left_leg = false
@@ -292,6 +296,8 @@ func _run() -> void:
 	sound.outdoor_echo_db = -12.0
 	checkpoint.vehicle_applier = func(rv: Node3D, data: Dictionary) -> bool:
 		var applied := VehicleSnapshot.apply(rv, data)
+		# Keep powered devices from draining the restored battery before the comparison.
+		rv.set_physics_process(false)
 		check(sfx.play(sound, player), "Old world starts a one-shot immediately before F9 commits")
 		check(sfx._echoes.any(func(voice): return voice.stream == stream and voice.playing), "The old world's echo is playing before commit")
 		return applied
@@ -334,7 +340,8 @@ func _run() -> void:
 		check(restored.mounted_items.size() == saved.vehicles[0].mounted_items.size(), "World transfer retains equipment registry")
 		for device in restored.mounted_items:
 			var source: Array = saved.vehicles[0].mounted_items.filter(func(entry): return entry.state.id == device.state.id)
-			check(source.size() == 1 and device.state.service == source[0].state.service, "World transfer preserves device service " + device.state.id)
+			check(source.size() == 1 and device.state.service == source[0].state.service, "World transfer preserves device service " + str(device.scene))
+		vehicle.set_physics_process(true)
 	var restored_clock := current_scene.get_node("WorldClock") as WorldClock
 	var rain := restored_clock.get_node("WeatherRain") as WeatherRain
 	await process_frame
@@ -361,7 +368,6 @@ func _run() -> void:
 	restored_rv.global_position -= restored_rv.global_basis.x * 2.0
 	await _test_restored_door(restored_rv)
 	check(FileAccess.get_file_as_bytes(fixture_path) == bytes, "Loading never rewrites source")
-	_test_manual_at_retired_site(current_scene)
 	# Finish navigation work before destroying the restored procedural world.
 	# A successful behavior check must also be able to shut down cleanly.
 	if not await WAIT.retired_candidates(self, checkpoint):
@@ -384,30 +390,6 @@ func _run() -> void:
 	await process_frame
 	if failures.is_empty(): print("PASS: checkpoint schema, disk faults, second-vehicle rollback, full-world commit and POI failure recovery")
 	quit(0 if failures.is_empty() else 1)
-
-func _test_manual_at_retired_site(world: Node3D) -> void:
-	var generator: Node = world.get_node("WorldGenerator")
-	var tutorial := world.get_node("StartRun/Tutorial") as OrientationController
-	var terminal := tutorial.designated_terminal()
-	check(terminal != null, "Restored tutorial has its designated terminal")
-	if terminal == null: return
-	var site: Dictionary = {}
-	for key in generator.layout.span(Vector2i.ZERO, Vector2i.ZERO, 6):
-		for candidate in generator.field.locations.spawns(key, true):
-			if candidate.kind == "walk_in" and candidate.id != generator.field.opening.id and site.is_empty(): site = candidate
-	check(not site.is_empty(), "Seed 42 supplies a walk-in site near the opening")
-	if site.is_empty(): return
-	var identity := terminal.persistent_id
-	terminal.detach_from_support()
-	terminal.global_position = site.bounds.get_center()
-	generator.outdoor_sites[site.id] = {"loaded": true, "actors": []}
-	WalkInSites.deactivate(generator, site)
-	check(not is_instance_valid(terminal), "Retiring the open site stores the designated terminal")
-	check(tutorial.skip_tutorial(), "Skip the tutorial while its terminal is dormant at the open site")
-	WalkInSites.activate(generator, site, null)
-	var revisited := tutorial.designated_terminal()
-	check(revisited != null and revisited.persistent_id == identity and revisited.boot_state().completion == "skipped",
-		"Revisiting the open site restores the same terminal with its field manual unlocked")
 
 func _press_checkpoint_key(key: Key) -> void:
 	var event := InputEventKey.new()
@@ -497,7 +479,6 @@ func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
 	var player := world.get_node("Player") as Node3D
 	var field: WorldField = world.get_node("WorldGenerator").field
 	var start := world.get_node("StartRun") as StartRun
-	var tutorial := start.get_node("Tutorial") as OrientationController
 	var original_start := start.capture()
 	var original_pose := player.global_transform
 	var original_pressure := pressure.capture()
@@ -506,9 +487,6 @@ func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
 	var road := ROAD_PROBE.frame(field, RoutePressureState.FOREST_START * 2.0)
 	var delta := 1.0 / Engine.physics_ticks_per_second
 	start.phase = "started"
-	tutorial.status = "skipped"
-	tutorial.departure_authorized = true
-	tutorial.entry_snapshot = {}
 	pressure.restore({})
 	player.global_position = road.origin
 	pressure._physics_process(delta)
@@ -540,9 +518,6 @@ func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
 	pressure.restore(original_pressure)
 	pressure.enabled = false
 	start.phase = original_start.phase
-	tutorial.status = original_start.tutorial.status
-	tutorial.departure_authorized = original_start.tutorial.departure_started
-	tutorial.entry_snapshot = original_start.tutorial.get("entry_snapshot", {})
 
 func _pressure_timing(pressure: DeviationPressure, delta: float) -> Vector3:
 	pressure._physics_process(delta)
@@ -680,27 +655,8 @@ func _check_bunker_loot(inside: PoiInterior) -> void:
 		if actor is Item and actor.scene_file_path == ScavengeLoot.CIRCUIT_BOARD_RACK:
 			check(":band:2:" in actor.persistent_id, "Circuit Board Rack spawns on the floor in the deep bunker band")
 
-func _test_orientation_generation(checkpoint: Node, saved: Dictionary) -> void:
-	check(saved.version == checkpoint.VERSION and saved.generation_version == WorldProfile.CURRENT_GENERATION and saved.world_id == "shelter", "Production capture uses the current checkpoint and terrain identity")
-	var orientation := saved.duplicate(true)
-	orientation.start_state.tutorial.erase("entry_snapshot")
-	orientation.start_state.tutorial.entry_snapshot = orientation.duplicate(true)
-	check(checkpoint.validation_error(orientation).is_empty(), "Current orientation retry entry validates")
-	check(checkpoint.write_checkpoint(fixture_path + ".orientation", orientation), "Current shelter checkpoint writes")
-	var roundtrip: Dictionary = checkpoint.read_checkpoint(fixture_path + ".orientation")
-	check(not roundtrip.is_empty() and roundtrip == orientation, "Current course and retry entry survive disk serialization unchanged")
-	if not roundtrip.is_empty():
-		# Verify prepare wiring off-tree, without another terrain/navigation build.
-		var candidate: Node3D = load("res://world/main_world.tscn").instantiate()
-		checkpoint.pending = roundtrip
-		checkpoint.prepare_world(candidate)
-		checkpoint.pending = {}
-		var generator: Node = candidate.get_node("WorldGenerator")
-		var start_run: StartRun = candidate.get_node("StartRun")
-		check(generator.profile.generation_version == WorldProfile.CURRENT_GENERATION and generator.profile.stream_radius == roundtrip.profile.stream_radius, "Preparation retains the current terrain identity")
-		check(start_run.is_orientation_shelter() and start_run.bay_gate_count() == 1, "Preparation restores the one-gate orientation shelter")
-		check(start_run.get_node("Tutorial").capture() == roundtrip.start_state.tutorial, "Preparation restores the complete current course and retry entry")
-		candidate.free()
+func _test_opening_generation(checkpoint: Node, saved: Dictionary) -> void:
+	check(saved.version == checkpoint.VERSION and saved.generation_version == WorldProfile.CURRENT_GENERATION and saved.world_id == "relay", "Production capture uses the current checkpoint and terrain identity")
 	for field in ["chunk_keys", "generated_keys"]:
 		var invalid := saved.duplicate(true)
 		invalid[field] = [Vector2i(-1, 2)]
@@ -737,35 +693,7 @@ func _test_orientation_generation(checkpoint: Node, saved: Dictionary) -> void:
 		check(checkpoint.validation_error(incomplete) == "profile.fields", "Require current profile field " + key)
 	var wrong_opening := saved.duplicate(true)
 	wrong_opening.profile.opening_shelter = "starting_shelter"
-	check(checkpoint.validation_error(wrong_opening) == "profile.opening_shelter", "Orientation checkpoints reject a different opening shelter")
-	var missing_course := saved.duplicate(true)
-	missing_course.start_state.erase("tutorial")
-	check(checkpoint.validation_error(missing_course) == "start_state.tutorial", "Current checkpoint requires its orientation course")
-	var wrong_gates := saved.duplicate(true)
-	wrong_gates.start_state.bay_gates = [false, false, false, false, false, false, false, false]
-	check(checkpoint.validation_error(wrong_gates) == "start_state.bay_gates", "Reject the old eight-gate course")
-	for version in [1, 2, 3]:
-		var old_course := saved.duplicate(true)
-		old_course.start_state.tutorial.version = version
-		check(not checkpoint.validation_error(old_course).is_empty(), "Reject older orientation course v%d" % version)
-	check(not roundtrip.is_empty() and saved.start_state.tutorial.workshop.version == 3 and roundtrip.start_state.tutorial.workshop == saved.start_state.tutorial.workshop, "Complete current Workshop v3 survives roundtrip")
-	for version in [1, 2]:
-		var old_workshop := saved.duplicate(true)
-		old_workshop.start_state.tutorial.workshop.version = version
-		check(not checkpoint.validation_error(old_workshop).is_empty(), "Reject old workshop v%d" % version)
-	var migration := saved.duplicate(true)
-	migration.start_state.tutorial.workshop["migration_pending"] = true
-	check(not checkpoint.validation_error(migration).is_empty(), "Reject retired workshop migration flags")
-	var nested := orientation.duplicate(true)
-	nested.start_state.tutorial.entry_snapshot.start_state.tutorial.entry_snapshot = saved.duplicate(true)
-	check(checkpoint.validation_error(nested) == "start_state.tutorial.entry_snapshot.start_state.tutorial.entry_snapshot.nested", "Reject recursive retry ownership")
-	var wrong_terminal := saved.duplicate(true)
-	wrong_terminal.start_state.tutorial.erase("entry_snapshot")
-	var wrong_terminal_actor: Dictionary = saved.actors.filter(func(actor): return actor.kind == "item" and actor.scene != "res://equipment/training_terminal.tscn")[0].duplicate(true)
-	wrong_terminal_actor.state.id = "checkpoint-wrong-terminal-item"
-	wrong_terminal.actors.append(wrong_terminal_actor)
-	wrong_terminal.start_state.tutorial.terminal_id = wrong_terminal_actor.state.id
-	check(checkpoint.validation_error(wrong_terminal) == "start_state.tutorial.terminal_id", "Retain orientation Item identity validation")
+	check(checkpoint.validation_error(wrong_opening) == "profile.opening_shelter", "Production checkpoints reject a different opening shelter")
 
 func _test_crouch_checkpoint(checkpoint: Node, world: Node3D, saved: Dictionary) -> void:
 	var actor: CharacterBody3D = world.get_node("Player")
@@ -794,7 +722,9 @@ func _test_crouch_checkpoint(checkpoint: Node, world: Node3D, saved: Dictionary)
 		var incomplete := saved.duplicate(true)
 		incomplete.player.erase(key)
 		check(checkpoint.validation_error(incomplete) == "player." + key, "Current checkpoint requires player " + key)
-	actor.restore_checkpoint_state(saved.player)
+	var standing: Dictionary = saved.player.duplicate(true)
+	standing.crouching = false
+	actor.restore_checkpoint_state(standing)
 	check(not actor.is_crouching() and is_equal_approx(actor.body_collision_shape.shape.height, actor.standing_collision_shape.height), "Current standing checkpoint restores the standing capsule")
 	var injured: Dictionary = saved.player.duplicate(true)
 	injured["crouching"] = true

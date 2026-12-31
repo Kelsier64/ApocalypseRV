@@ -684,16 +684,7 @@ static func _apply_cheats(world: Node, pending: Dictionary) -> void:
 			rv.set("unlimited_" + resource, pending[resource])
 	if player != null and "god_mode" in player and pending.has("god"):
 		player.god_mode = pending.god
-	var skip: bool = pending.get("skip", false)
 	pending.clear()
-	if skip: _skip_when_ready(world.get_node_or_null("StartRun/Tutorial") as OrientationController)
-
-
-static func _skip_when_ready(tutorial: OrientationController) -> void:
-	for frame in 5 * Engine.physics_ticks_per_second:
-		if not is_instance_valid(tutorial) or not tutorial.is_inside_tree() or tutorial.status != "active": return
-		if tutorial.skip_tutorial(): return
-		await tutorial.get_tree().physics_frame
 
 
 func _exit_tree() -> void:

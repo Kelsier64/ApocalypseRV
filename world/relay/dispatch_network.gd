@@ -19,7 +19,7 @@ static var unit := UnitHistory.FIRST_UNIT ## Printed on the title and failure sc
 var dispatch: RelayDispatch ## Null until the first survey of the stations returns.
 var deaths := 0 ## Bodies this unit has gone through; each leaves a flat line on every machine wall.
 var list: Array[Dictionary] = [] ## RelayDispatch.board rows with their code and frequency.
-var coverage := PackedVector2Array() ## The opening shelter and the known stations on the air.
+var coverage := PackedVector2Array() ## The opening station and the known stations on the air.
 var _field: WorldField
 var _private: WorldField
 var _stations: Array[Dictionary] = []
@@ -97,7 +97,7 @@ func _process(delta: float) -> void:
 	if _worker == null and _center.distance_to(point) > REFRESH:
 		_requested = point
 		_worker = Thread.new()
-		if _worker.start(_survey.bind(_private, point, dispatch == null)) != OK: _worker = null
+		if _worker.start(_survey.bind(_private, point)) != OK: _worker = null
 	var player := get_tree().get_first_node_in_group(Groups.PLAYER)
 	var dead: bool = player != null and player.get("is_player_dead") == true
 	if dead and not _dead: deaths += 1
@@ -114,9 +114,9 @@ func _exit_tree() -> void:
 	_join()
 
 
-static func _survey(field: WorldField, point: Vector2, first: bool) -> Dictionary:
+static func _survey(field: WorldField, point: Vector2) -> Dictionary:
 	var stations := RelayDirectory.stations(field, point, rules().list_radius + REFRESH)
-	return {"stations": stations, "tutorial": RelayDirectory.tutorial_id(field, rules()) if first else ""}
+	return {"stations": stations}
 
 
 static func _look_up(field: WorldField, id: String) -> Dictionary:
@@ -138,8 +138,7 @@ func _publish(found: Variant) -> void:
 	_center = _requested
 	_stations = found.stations
 	if dispatch == null:
-		dispatch = RelayDispatch.new(_field.world_seed, RelayDirectory.opening_point(_field), rules(),
-			RelayDirectory.known_recipes(), found.tutorial)
+		dispatch = RelayDirectory.dispatch(_field, rules())
 		dispatch.quota.phase_changed.connect(_phase_changed)
 		dispatch.quota.delivered.connect(_delivered)
 		dispatch.quota.restored.connect(_restored)
@@ -254,7 +253,7 @@ func _map_coverage() -> void:
 	if dispatch == null or rules().coverage_radius <= 0.0: return
 	coverage.append(dispatch.origin)
 	for known in _stations:
-		if broadcasting(known.id): coverage.append(known.point)
+		if known.id != dispatch.opening_id and broadcasting(known.id): coverage.append(known.point)
 
 
 ## Whether a station has had its one delivery. A repair alone is not one.

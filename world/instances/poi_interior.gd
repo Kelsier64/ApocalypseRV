@@ -217,6 +217,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	return true
 
 func monster_spawn_chance(base: float) -> float:
+	if network != null and StartRun.quiet(network.get_parent()):
+		var field := network.field()
+		if field != null and instance_id == field.opening.id: return 0.0
 	return Difficulty.monster_chance(base)
 
 func overprint_starts_awake() -> bool:

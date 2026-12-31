@@ -11,7 +11,6 @@ const DEFINITIONS = [
 	preload("res://world/poi_definitions/orbit_plaza.tres"),
 	preload("res://world/poi_definitions/mile_end.tres"),
 	preload("res://world/poi_definitions/starting_shelter.tres"),
-	preload("res://world/poi_definitions/orientation_shelter.tres"),
 	preload("res://world/poi_definitions/civilian_shelter.tres"),
 	preload("res://world/poi_definitions/courtyard_shelter.tres"),
 	preload("res://world/poi_definitions/modular_megashelter.tres"),

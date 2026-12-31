@@ -4,7 +4,6 @@ class_name PlayerInventory
 
 const MAX_SLOTS := 6
 const MAX_LARGE_ITEMS := 1
-const TERMINAL_BOOT = preload("res://equipment/training_terminal_boot.gd")
 var items: Array[Dictionary] = []
 var active_slot: int = 0
 
@@ -53,15 +52,6 @@ func discard_stowed_flares() -> bool:
 		if selected_item and index < active_slot: active_slot -= 1
 		changed = true
 	return changed
-
-func advance_terminal_boot(delta: float) -> void:
-	for item: Dictionary in items:
-		if item.get("scene_path") != "res://equipment/training_terminal.tscn": continue
-		var state: Dictionary = item.get("state", {})
-		var boot: Dictionary = state.get("training_terminal", {})
-		if not state.get("enabled", true) or state.get("condition", 0.0) <= 0.0: continue
-		if boot.get("manual_unlocked", false) or boot.get("internal_charge", 0.0) <= 0.0: continue
-		TERMINAL_BOOT.advance(boot, delta)
 
 func consume_active() -> bool:
 	if active_item().is_empty():

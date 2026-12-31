@@ -12,61 +12,46 @@ var shelter_site: Dictionary = {}
 var _spawn_applied := false
 var _departure_check := 0.0
 var _status: Label
-var _bay_gates: Array[ShelterGarageGate] = []
-var _bay_gate_states: Array[bool] = []
-const BAY_GATE_COUNT := 1
 
 static func valid_state(data: Variant) -> bool:
-	if not data is Dictionary: return false
-	return data.get("version") is int and data.version == 1 and data.get("phase") is String and data.phase in STABLE_PHASES and (not data.has("bay_gates") or valid_bay_gates(data.bay_gates)) and (not data.has("tutorial") or CheckpointSchema.tutorial_error(data.tutorial).is_empty())
+	return data is Dictionary and data.size() == 2 and data.get("version") == 1 and data.get("phase") in STABLE_PHASES
 
-static func valid_bay_gates(data: Variant, count := BAY_GATE_COUNT) -> bool:
-	return data is Array and data.size() == count and data.all(func(value): return value is bool)
-
-func is_orientation_shelter() -> bool:
-	var generator := get_parent().get_node_or_null("WorldGenerator")
-	return generator != null and generator.profile != null and generator.profile.opening_shelter_id() == "orientation_shelter"
-
-func bay_gate_count() -> int:
-	return BAY_GATE_COUNT
-
-func capture(include_retry := true) -> Dictionary:
-	var data := {"version": 1, "phase": phase}
-	if is_orientation_shelter():
-		_remember_bay_gates()
-		data["bay_gates"] = _bay_gate_states.duplicate()
-		var tutorial := get_node_or_null("Tutorial")
-		if tutorial != null:
-			var progress: Dictionary = tutorial.capture(include_retry)
-			if not progress.is_empty(): data["tutorial"] = progress
-	return data
+func capture() -> Dictionary:
+	return {"version": 1, "phase": phase}
 
 func restore(data: Dictionary) -> void:
 	if not valid_state(data): return
 	phase = data.phase
-	_bay_gate_states.assign(data.get("bay_gates", []))
 	_spawn_applied = true
-	var tutorial := get_node_or_null("Tutorial")
-	if tutorial != null: tutorial.restore(data.get("tutorial", {}))
 	if is_inside_tree():
 		_apply_simulation()
 		_apply_gate()
-		_apply_bay_gates()
-		apply_tutorial_gates()
 		if is_instance_valid(shelter) and shelter.has_node("GarageButton"): shelter.get_node("GarageButton").sync_phase()
+
+## Suppress new enemies during preparation. A garage still uses the gate and its paused actors.
+static func quiet(world: Node) -> bool:
+	var run := world.get_node_or_null("StartRun") as StartRun
+	var generator := world.get_node_or_null("WorldGenerator")
+	return run != null and run.phase == "preparing" and generator != null and generator.profile.opening_shelter_id() == "relay"
+
+func _bind_engine() -> void:
+	var rv := get_node_or_null("../NewRv/Chassis") as Chassis
+	if rv and not rv.engine_started.is_connected(_engine_started):
+		rv.engine_started.connect(_engine_started, CONNECT_ONE_SHOT)
+
+func _engine_started() -> void:
+	if phase == "preparing": _set_phase("started")
 
 func save_block_reason() -> String:
 	if phase in ["opening", "closing"] or (is_instance_valid(gate) and not gate.stable()):
-		return "Wait for the exit gate to stop before saving" if is_orientation_shelter() else "Wait for the garage gate to stop before saving"
-	for bay_gate in _bay_gates:
-		if is_instance_valid(bay_gate) and not bay_gate.stable():
-			return "Wait for all bay gates to stop before saving"
+		return "Wait for the garage gate to stop before saving"
 	return ""
 
 func _ready() -> void:
-	var tutorial := get_node_or_null("Tutorial")
-	if is_orientation_shelter() and tutorial != null:
-		tutorial.progress_changed.connect(apply_tutorial_gates)
+	_apply_simulation()
+	if quiet(get_parent()):
+		_bind_engine()
+		return
 	var layer := CanvasLayer.new()
 	layer.layer = 18
 	add_child(layer)
@@ -77,12 +62,9 @@ func _ready() -> void:
 	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status.visible = false
 	layer.add_child(_status)
-	_apply_simulation()
 
 func bind_shelter(building: Node3D, site: Dictionary) -> void:
 	if is_instance_valid(shelter) and shelter == building: return
-	_remember_bay_gates()
-	_bay_gates.clear()
 	shelter = building
 	shelter_site = site.duplicate(true)
 	var gate_node := building.get_node("GarageGate")
@@ -97,14 +79,6 @@ func bind_shelter(building: Node3D, site: Dictionary) -> void:
 		button.set_script(BUTTON_SCRIPT)
 		button.configure(self)
 	_apply_gate()
-	if site.get("definition_id", "") == "orientation_shelter":
-		for index in range(bay_gate_count()):
-			var bay_gate := building.get_node("Gates/Gate%02d" % (index + 1)) as ShelterGarageGate
-			_bay_gates.append(bay_gate)
-			bay_gate.opened.connect(_remember_bay_gates)
-			bay_gate.closed.connect(_remember_bay_gates)
-		_apply_bay_gates()
-		apply_tutorial_gates()
 	var world := get_parent() as Node3D
 	if not _spawn_applied and world.get("fresh_start") == true:
 		_spawn_applied = true
@@ -115,8 +89,6 @@ func bind_shelter(building: Node3D, site: Dictionary) -> void:
 		rv.angular_velocity = Vector3.ZERO
 
 func unbind_shelter() -> void:
-	_remember_bay_gates()
-	_bay_gates.clear()
 	gate = null
 	shelter = null
 
@@ -125,59 +97,16 @@ func begin_run(player: Node3D) -> String:
 	var world := get_parent() as Node3D
 	if not world.get("play_ready") or not is_instance_valid(gate): return "World is preparing. Please wait."
 	if not world.is_ancestor_of(player) or not WorldEntities.same_world(world, player): return ""
-	if tutorial_active():
-		var reason: String = get_node("Tutorial").departure_block_reason()
-		if not reason.is_empty(): return reason
-	if is_orientation_shelter(): return "Drive the original RV towards the automatic exit"
 	if player.has_method("get_player_mode") and player.get_player_mode() != player.PlayerMode.NORMAL: return "Finish the current interaction first"
 	_set_phase("opening")
 	gate.move_to(true)
 	return "Exit opening."
 
-func _remember_bay_gates() -> void:
-	var count := bay_gate_count()
-	if not valid_bay_gates(_bay_gate_states, count):
-		_bay_gate_states.resize(count)
-		_bay_gate_states.fill(false)
-	if _bay_gates.size() != count: return
-	for index in range(count):
-		var bay_gate := _bay_gates[index]
-		if is_instance_valid(bay_gate) and bay_gate.stable():
-			_bay_gate_states[index] = bay_gate.is_open()
-
-func _apply_bay_gates() -> void:
-	var count := bay_gate_count()
-	if _bay_gates.size() != count: return
-	if not valid_bay_gates(_bay_gate_states, count):
-		_bay_gate_states.resize(count)
-		_bay_gate_states.fill(false)
-	for index in range(count):
-		_bay_gates[index].snap(_bay_gate_states[index])
-
-func tutorial_active() -> bool:
-	return tutorial_enabled() and get_node("Tutorial").status == "active"
-
-func tutorial_enabled() -> bool:
-	var tutorial := get_node_or_null("Tutorial")
-	return is_orientation_shelter() and tutorial != null and tutorial.initialized()
-
-func bay_unlocked(_index: int) -> bool:
-	return tutorial_enabled() and get_node("Tutorial").inner_gate_unlocked()
-
-func apply_tutorial_gates() -> void:
-	if not tutorial_enabled() or _bay_gates.size() != bay_gate_count(): return
-	for index in range(bay_gate_count()):
-		var open := bay_unlocked(index)
-		_bay_gate_states[index] = open
-		if open and _bay_gates[index].target < 0.5: _bay_gates[index].move_to(true)
-		elif not open: _bay_gates[index].snap(false)
-
 func register_actor(actor: Monster) -> void:
 	actor.process_mode = Node.PROCESS_MODE_DISABLED if phase == "preparing" else Node.PROCESS_MODE_INHERIT
 
 func apply_actor_state() -> void:
-	for actor in get_tree().get_nodes_in_group(Groups.MONSTERS):
-		if actor is Monster and get_parent().is_ancestor_of(actor) and WorldEntities.same_world(get_parent(), actor): register_actor(actor)
+	if quiet(get_parent()): _bind_engine()
 	_apply_simulation()
 
 func _apply_simulation() -> void:
@@ -191,10 +120,6 @@ func _apply_simulation() -> void:
 
 func _apply_gate() -> void:
 	if not is_instance_valid(gate): return
-	if is_orientation_shelter() and phase == "preparing":
-		var tutorial := get_node_or_null("Tutorial")
-		gate.snap(tutorial != null and tutorial.get("departure_authorized") == true)
-		return
 	gate.snap(phase in ["opening", "started", "closing"])
 	if phase == "opening":
 		gate.snap(false)
@@ -211,14 +136,9 @@ func _on_opened() -> void:
 
 func _on_closed() -> void:
 	if phase != "closing": return
-	if tutorial_enabled() and not departure_clear():
-		_set_phase("opening")
-		gate.move_to(true)
-		return
 	# A blocked sweep can retry several times. Score only the final closure.
 	get_node("/root/Sfx").accent(&"depart", gate)
 	_set_phase("sealed")
-	if tutorial_active(): get_node("Tutorial").departure_completed()
 
 func _on_obstructed() -> void:
 	if phase == "closing":
@@ -237,13 +157,6 @@ func _clear_obstruction_feedback() -> void:
 	if is_instance_valid(_status): _status.visible = false
 
 func _physics_process(delta: float) -> void:
-	if is_orientation_shelter() and phase == "preparing":
-		var tutorial := get_node_or_null("Tutorial")
-		if tutorial == null or tutorial.get("departure_authorized") != true or not is_instance_valid(gate) or not gate.is_open() or not departure_clear() or not tutorial.departure_block_reason().is_empty(): return
-		# Opening the sensor gate does not end the safe preparation period.
-		# Only the player and the complete RV clearing the exit starts simulation.
-		_set_phase("started")
-		tutorial.departure_completed()
 	if phase != "started" or not is_instance_valid(gate) or not gate.is_open(): return
 	_departure_check -= delta
 	if _departure_check > 0.0: return
@@ -257,9 +170,6 @@ func departure_clear() -> bool:
 	var world := get_parent() as Node3D
 	var player: Node3D = world.get_node_or_null("Player")
 	if player == null or gate.to_local(player.global_position).z < 8.0: return false
-	if tutorial_enabled():
-		var designated: Chassis = get_node("Tutorial").designated_rv()
-		return designated != null and vehicle_clear(designated)
 	var vehicle_seen := false
 	for vehicle in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if not vehicle is Chassis or not world.is_ancestor_of(vehicle) or not WorldEntities.same_world(world, vehicle): continue

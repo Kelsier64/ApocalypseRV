@@ -124,6 +124,9 @@ func check_field_terminal() -> void:
 	var held := actor.held_item_node as FieldTerminal
 	check(held != null and held.persistent_id == state.id, "Equipping keeps the terminal's Item identity")
 	if held != null:
+		var reader: Node = actor.read_held_terminal()
+		check(reader != null and reader.ui_instance.current_page == "manual", "Field Terminal opens the searchable manual without training")
+		if reader != null: reader._close_ui()
 		actor.current_player_health = 72.0
 		actor.current_stamina = 48.0
 		actor.survival.hunger = 31.0
@@ -431,8 +434,8 @@ func check_survival() -> void:
 	var hunger_drain := survival_step * PlayerSurvival.DRAIN_PER_SECOND
 	var san_drain := survival_step / 60.0 * PlayerSanity.RATES.day
 	actor._advance_survival(survival_step)
-	check(actor.survival.hunger == PlayerSurvival.MAX_HUNGER, "Preparing tutorial stops hunger")
-	check(actor.survival.san == PlayerSurvival.MAX_SAN, "Preparing tutorial stops passive SAN drain")
+	check(actor.survival.hunger == PlayerSurvival.MAX_HUNGER, "Preparing opening stops hunger")
+	check(actor.survival.san == PlayerSurvival.MAX_SAN, "Preparing opening stops passive SAN drain")
 	start.phase = "started"
 	actor.in_ui_mode = true
 	actor.settings_open = true
@@ -1962,7 +1965,7 @@ func check_scavenge_loot() -> void:
 		actor.camera.look_at(item.global_position, Vector3.UP)
 		var large := false
 		check(item.is_large == large, "Scavenge loot takes one hand: " + slug)
-		check(not item.scrap_yields.is_empty(), "Scavenge loot has recycling output outside the tutorial: " + slug)
+		check(not item.scrap_yields.is_empty(), "Scavenge loot has recycling output outside the opening: " + slug)
 		item.condition = 47.0
 		item.set_meta("recycle_result", {ItemNames.METAL_PARTS: 3})
 		var state := item.capture_item_state()
@@ -2214,10 +2217,6 @@ func check_forced_bed_exit(chassis: Chassis, bed: Bed) -> void:
 
 func check_display_placement(wall: StaticBody3D, path: String) -> void:
 	var terminal := make_item(path, Vector3(22, 2, 20))
-	if terminal is TrainingTerminal:
-		var boot: Dictionary = terminal.boot_state()
-		boot.boot_started = true
-		TrainingTerminal.BOOT.advance(boot, TrainingTerminal.BOOT.DURATION)
 	var id := terminal.persistent_id
 	check(actor.add_prop_item(terminal, path), "Display can be carried: " + path)
 	terminal.queue_free()
@@ -2277,7 +2276,7 @@ func check_display_placement(wall: StaticBody3D, path: String) -> void:
 	clear_bag()
 	await steps()
 
-func check_held_terminal_boot() -> void:
+func check_held_manual() -> void:
 	var path := "res://equipment/training_terminal.tscn"
 	var terminal := make_item(path, Vector3(22, 2, 20))
 	var state := terminal.capture_item_state()
@@ -2288,20 +2287,16 @@ func check_held_terminal_boot() -> void:
 	Input.parse_input_event(right_mouse_event(false))
 	await steps()
 	if not actor.in_ui_mode:
-		check(false, "Right-click opens a valid uninitialized terminal in the inventory reader")
+		check(false, "Right-click opens a valid field terminal in the inventory reader")
 	else:
 		var reader := actor.get_child(-1)
-		var enter := InputEventKey.new()
-		enter.keycode = KEY_ENTER
-		enter.pressed = true
-		reader.ui_instance._input(enter)
+		check(reader.ui_instance.current_page == "manual" and reader.ui_instance._search.editable, "The portable field manual opens unlocked")
 		reader._close_ui()
-		actor.inventory.advance_terminal_boot(TrainingTerminal.BOOT.DURATION)
 		var saved: Dictionary = actor.inventory.active_item().state
-		check(saved.training_terminal.initialized and ItemState.valid(path, saved), "A portable terminal completes boot in its original inventory record after the reader closes")
+		check(ItemState.valid(path, saved), "A portable reader retains a valid charge record")
 		var invalid := saved.duplicate(true)
-		invalid.training_terminal.boot_elapsed = TrainingTerminal.BOOT.DURATION - 0.01
-		check(not ItemState.valid(path, invalid), "An initialized terminal cannot save with incomplete boot progress")
+		invalid.training_terminal.internal_charge = -1.0
+		check(not ItemState.valid(path, invalid), "A terminal cannot save a negative charge")
 	clear_bag()
 
 func check_terminal_hud() -> void:
@@ -2370,7 +2365,7 @@ func run() -> void:
 	await check_flashlight_viewmodel()
 	await check_disposable_lights(wall)
 	await check_carry_motion()
-	await check_held_terminal_boot()
+	await check_held_manual()
 	for path in ["res://equipment/training_terminal.tscn", SurveyTablet.SCENE]:
 		await check_display_placement(wall, path)
 

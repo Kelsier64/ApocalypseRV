@@ -46,7 +46,7 @@ MainWorld
 │       ├── Wheel_*         VehicleWheel3D, separate wheel slot hitboxes on the chassis
 │       ├── StructureSlots  Fixed cabin structure such as doors, walls, and roof
 │       └── Seats/Slots/Fuel ports/Crate   Installed Items
-└── StartRun                Garage door, preparation/departure/closed states
+└── StartRun                Preparation until first ignition, garage gate in test worlds
 ```
 
 Official RV uses an independent starter_rv configuration, retaining engine, battery, two repair packs, tablet, and complete cockpit. Workbench and disassembler are provided by the starting garage. New_rv is the test configuration: it adds the workbench, disassembler and a front winch, and has no generator.
@@ -193,7 +193,7 @@ Details of each flow are in the corresponding system documents:
 
 | Flow | Document |
 |---|---|
-| Startup, tutorial, and departure | [opening](docs/systems/opening.md) |
+| Station selection, wake and ignition | [opening](docs/systems/opening.md) |
 | World generation, streaming, and road events | [world](docs/systems/world.md) |
 | Sites, bunkers, Megashelters, and instance transitions | [poi](docs/systems/poi.md) |
 | Item placement, support, and warehouse | [items](docs/systems/items.md) |

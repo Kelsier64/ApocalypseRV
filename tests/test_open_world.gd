@@ -87,7 +87,7 @@ func _bounds() -> void:
 			var key := Vector2i(x, y)
 			var region := planner.plan(key)
 			check((region.access == RegionPlanner.Access.WILDERNESS) == (not region.relay and key != Vector2i.ZERO),
-				"Even total wilderness keeps the opening and required local connections")
+				"Even total wilderness keeps the origin trunk and required local connections")
 	check(PlaygroundControls.valid_coordinate("-25.75") and not PlaygroundControls.valid_coordinate("42m")
 		and not PlaygroundControls.valid_coordinate("1e99"), "Preview accepts only finite, bounded coordinates")
 
@@ -1220,10 +1220,10 @@ func _drive(destination: Vector2) -> void:
 	var world := stream.field as WorldField
 	var rv := stage.rv as Chassis
 	if destination.length() < RegionPlanner.OPENING_RADIUS:
-		check(world.opening.building.origin == Vector3.ZERO and stream.outdoor_sites.has(world.opening.id), "Real shelter is active at the origin")
+		check(not stream.outdoor_sites.has("opening"), "Production has no fixed shelter at the origin")
 	else:
 		check(not stream.outdoor_sites.has(world.opening.id), "A remote start skips the opening")
-	check(world.surface(0, 0).height < 0, "Foundation is recessed")
+	check(is_equal_approx(world.surface(0, 0).height, world.terrain(Vector2.ZERO).height), "The origin no longer has a recessed floor")
 	if destination == GridPreview.OPEN_START:
 		await _survey_kit(stage)
 		var point := rv.global_position

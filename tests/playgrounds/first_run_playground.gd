@@ -1,8 +1,8 @@
 extends "res://world/main_world.gd"
-## The real game from the opening shelter with a fixed seed, to judge a whole run instead of one step.
+## The real game from the opening station with a fixed seed, to judge a whole run instead of one step.
 ## Nothing is staged after departure: roads, stations, quota, weather and monsters are the game's own.
 const FULL := "From the start"
-const READY := "RV ready to leave" ## Tutorial skipped, no faults, full tank; the warehouse supplies stay.
+const READY := "RV ready to leave" ## Full tank and charged battery.
 const SEED := 42
 
 var network: DispatchNetwork
@@ -20,25 +20,23 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	var ready := PlaygroundControls.scenario(FULL) == READY
-	if ready: $StartRun/Tutorial.workshop.configured = true # Keeps the lesson from breaking the RV.
 	super._ready()
 	get_window().title = "ApocalypseRV - First Run"
 	network = $DispatchNetwork
 	var controls := PlaygroundControls.new()
 	add_child(controls)
-	controls.note("The real game from the shelter to the second station. Nothing here changes the world after departure.")
+	controls.note("The real game from the opening station to the second station. Nothing here changes the world after departure.")
 	controls.scenarios([FULL, READY], PlaygroundControls.scenario(FULL))
 	controls.section("Progress")
 	controls.readout("World seed", func() -> String: return str($WorldGenerator.world_seed))
 	controls.readout("Stations repaired or supplied", func() -> String: return str(network.dispatch.quota.served()) if network.dispatch != null else "0")
 	controls.readout("Quota", network.quota_text)
-	controls.readout("Nearest station", _nearest)
+	controls.readout("First station on list", _nearest)
 	if not await wait_for_play(): return
 	if ready:
 		var rv: Chassis = $NewRv/Chassis
 		rv.add_fuel(rv.max_fuel)
 		rv.current_power = rv.max_power
-		if not $StartRun/Tutorial.skip_tutorial(): push_error("FAIL: the tutorial could not be skipped")
 	print("FIRST_RUN_READY seed=", $WorldGenerator.world_seed, " scenario=", PlaygroundControls.scenario(FULL))
 
 

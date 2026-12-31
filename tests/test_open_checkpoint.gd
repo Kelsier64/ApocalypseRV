@@ -42,13 +42,11 @@ func run() -> void:
 		return definition != null and not definition.barrel_decoy, 20)
 	if not check(not site.is_empty(), "Seed 42 has a walk-in site at negative X and Z"):
 		await finish(); return
-	# Arrive by snapshot, the same path F9 takes, after a skipped tutorial.
-	var data: Dictionary = checkpoint.capture_world(world, false)
-	if not check(not data.is_empty(), "Capture the opening world (%s)" % checkpoint.last_error):
+	if not await _opening(checkpoint): await finish(); return
+	generator = world.get_node("WorldGenerator")
+	var data: Dictionary = checkpoint.capture_world(world)
+	if not check(not data.is_empty(), "Capture the running world (%s)" % checkpoint.last_error):
 		await finish(); return
-	data.start_state.phase = "started"
-	data.start_state.tutorial.status = "skipped"
-	data.start_state.tutorial.departure_started = true
 	var stand := OPEN_SITES.approach(field, site, 10.0)
 	var parking := OPEN_SITES.approach(field, site, 30.0)
 	data.player.transform = stand.translated(Vector3.UP * 1.2)
@@ -102,6 +100,53 @@ func run() -> void:
 	await _forest(checkpoint)
 	await finish()
 
+func _opening(checkpoint: Node) -> bool:
+	var player := world.get_node("Player")
+	var field: WorldField = world.get_node("WorldGenerator").field
+	var home: SitePlan = field.opening.plan
+	var rv := world.get_node("NewRv/Chassis") as Chassis
+	var clock := world.get_node("WorldClock") as WorldClock
+	var run := world.get_node("StartRun") as StartRun
+	check(player.recovery.waking_in_printed_body and player.inventory.items.is_empty(), "Wake empty on the print bed")
+	check(player.global_position.distance_to(rv.get_node("CraftingStation").global_position) < RelayGrounds.DRIVE, "Wake aboard the RV")
+	check(Vector2(rv.global_position.x, rv.global_position.z).distance_to(home.parking) < 1.0 and rv.global_basis.z.dot(home.building.basis.z) > 0.99, "Park facing the station")
+	check(run.phase == "preparing" and not clock.running and not clock.weather_running, "Preparation freezes the world")
+	check(get_nodes_in_group(Groups.MONSTERS).all(func(actor): return not world.is_ancestor_of(actor)), "No outdoor enemy before ignition")
+	var before := clock.capture()
+	var weather := clock.weather.capture()
+	for frame in Engine.physics_ticks_per_second: await physics_frame
+	check(clock.capture() == before and clock.weather.capture() == weather, "Preparation suspends both clocks")
+	check(OPEN_SITES.walkable(home, field, player, rv), "The approach has a person-sized route through the obstacles")
+	var doors := get_nodes_in_group("poi_entrances").filter(func(node): return node.get_meta("poi_id", "") == home.id)
+	if not check(doors.size() == 1, "The station entrance streams in at the parked RV"): return false
+	var manager := world.get_node("PoiInstances") as PoiInstanceManager
+	await manager.enter(player, doors[0], home.id, doors[0].get_meta("poi_seed"))
+	if not check(manager.interior != null and manager.active_id == home.id, "The opening ground floor is accessible"): return false
+	check(manager.interior.monster_spawn_chance(1.0) == 0.0 and get_nodes_in_group(Groups.MONSTERS).all(
+		func(actor): return not manager.interior.is_ancestor_of(actor)), "Even guaranteed enemies cannot spawn on the opening floor")
+	await manager.leave()
+	for phase in ["preparing", "started"]:
+		# The return marker can be across a tile boundary from the print bed.
+		await physics_frame
+		await physics_frame
+		if not check(await WAIT.generator_idle(self, world.get_node("WorldGenerator")), "Settle at the door"): return false
+		if not check(checkpoint.save_world(world, SAVE_PATH), "Save %s (%s)" % [phase, checkpoint.last_error]): return false
+		if not check(await checkpoint.load_world(world, SAVE_PATH), "Load %s (%s)" % [phase, checkpoint.last_error]): return false
+		if not await settle(checkpoint): return false
+		run = world.get_node("StartRun")
+		clock = world.get_node("WorldClock")
+		rv = world.get_node("NewRv/Chassis")
+		check(run.phase == phase and clock.running == (phase == "started") and clock.weather_running == clock.running, "Restore " + phase)
+		var changes := []
+		run.phase_changed.connect(func(value): changes.append(value))
+		check(rv.set_engine_running(true), "Start the restored RV")
+		rv.set_engine_running(false)
+		check(rv.set_engine_running(true), "Restart the RV")
+		rv.set_engine_running(false)
+		check(changes == (["started"] if phase == "preparing" else []), "Only the first ignition emits a transition")
+		check(run.phase == "started" and clock.running and clock.weather_running, "Stopping never returns to preparation")
+	return true
+
 func _forest(checkpoint: Node) -> void:
 	var generator: Node = world.get_node("WorldGenerator")
 	var field: WorldField = generator.field
@@ -139,7 +184,7 @@ func _forest(checkpoint: Node) -> void:
 	var ids: Array = rebuilt.get_node("ForestTrunks").get_children().map(func(node: Node) -> String: return node.get_meta("tree_id", ""))
 	check(tree_id not in ids and ids.size() == standing - 1, "A knocked tree stays down after driving away and back")
 	# F6 keeps shrubs and signs but not forest trees.
-	var data: Dictionary = checkpoint.capture_world(world, false)
+	var data: Dictionary = checkpoint.capture_world(world)
 	if not check(not data.is_empty(), "Capture the forest world (%s)" % checkpoint.last_error): return
 	check(not data.destroyed_trees.has(tree_id) and data.destroyed_trees.has(shrub_id) and data.destroyed_trees.has(sign_id),
 		"F6 saves shrub and sign destruction but no forest trees")

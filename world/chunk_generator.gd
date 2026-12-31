@@ -471,11 +471,6 @@ func _build_navigation(gradual: bool = false) -> void:
 				if leaf != null:
 					gate_layers[leaf] = leaf.collision_layer
 					leaf.collision_layer = 0
-		elif building.get_meta("poi_definition_id", "") == &"orientation_shelter":
-			for leaf: CollisionObject3D in building.find_children("*", "CollisionObject3D", true, false):
-				if not leaf.get_meta("navigation_movable", false): continue
-				gate_layers[leaf] = leaf.collision_layer
-				leaf.collision_layer = 0
 	var trunks := get_node_or_null("ForestTrunks") as ForestTrunks
 	if trunks == null:
 		NavigationServer3D.parse_source_geometry_data(nav, source, self)
@@ -497,7 +492,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	# Closed mesh shells alone can leave terrain navigation underneath them.
 	# Authored solid decorative volumes explicitly remove that interior space.
 	for building in get_children():
-		if not building.get_meta("navigation_solid_geometry", false) and building.get_meta("poi_definition_id", "") not in [&"starting_shelter", &"tutorial_shelter", &"orientation_shelter"]: continue
+		if not building.get_meta("navigation_solid_geometry", false) and building.get_meta("poi_definition_id", "") != &"starting_shelter": continue
 		for shape in building.find_children("*", "CollisionShape3D", true, false):
 			if shape.get_meta("navigation_solid", false) and shape.shape is BoxShape3D and not shape.disabled:
 				_append_solid_box_obstruction(source, shape.shape.size, global_transform.affine_inverse() * shape.global_transform)
@@ -825,6 +820,7 @@ func _spawn_road_monsters() -> void:
 	var container := WorldEntities.get_container(self)
 	if container == null: return
 	for index in range(road_spawns.monsters.size()):
+		if StartRun.quiet(get_parent().get_parent()): break
 		var point: Vector3 = road_spawns.monsters[index]
 		var path: String = road_spawns.monster_scenes[index]
 		var monster: Node3D = load(path).instantiate()
