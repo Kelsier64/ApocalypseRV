@@ -14,6 +14,7 @@ const FAR := 420.0
 const START_HOUR := 23.0
 const FIELD := Vector2(900, 1100)
 const CAPTURES := "res://.godot/lighthouse-captures"
+const Gallery := preload("support/gallery_capture.gd")
 
 var controls := PlaygroundControls.new()
 var clock: WorldClock
@@ -25,6 +26,7 @@ var scenario := ""
 var running := false
 
 func _ready() -> void:
+	if Gallery.active(): Gallery.prepare(get_window())
 	get_window().title = "ApocalypseRV - Lighthouse giant"
 	set_meta("entity_domain", true)
 	scenario = PlaygroundControls.scenario(SCENARIOS[0])
@@ -42,7 +44,10 @@ func _ready() -> void:
 	spawn(DISTANCES[scenario])
 	_build_controls()
 	running = true
-	if "--capture" in OS.get_cmdline_user_args(): _capture()
+	if Gallery.active():
+		player.set_physics_process(false)
+		await _close_views()
+	elif "--capture" in OS.get_cmdline_user_args(): _capture()
 	elif "--cost" in OS.get_cmdline_user_args(): _measure_cost()
 
 func _exit_tree() -> void:
@@ -184,6 +189,9 @@ func _shot(label: String, from: Vector3, to: Vector3, fov := 60.0) -> void:
 	camera.look_at_from_position(from, to)
 	camera.make_current()
 	for frame in 20: await get_tree().process_frame
+	if Gallery.active():
+		await Gallery.finish(get_window())
+		return
 	for frame in 2:
 		await RenderingServer.frame_pre_draw
 		for layer in get_tree().root.find_children("*", "CanvasLayer", true, false): layer.visible = false
@@ -210,19 +218,7 @@ func _capture() -> void:
 			giant._aim_lamp()
 			await get_tree().physics_frame
 		await _shot(shot[0], Vector3(6, 1.7, 14), Vector3(2, 9, -100))
-	# Close body in the RV's headlights, seen from the ground.
-	rv.headlights_requested = true
-	spawn(24.0)
-	await _wait(1.2)
-	giant.set_physics_process(false)
-	giant.aim_yaw = giant.rotation.y + deg_to_rad(14.0)
-	giant.aim_pitch = deg_to_rad(-22.0)
-	for tick in 40:
-		giant._aim_lamp()
-		await get_tree().physics_frame
-	var at := giant.global_position
-	await _shot("close-body", at + Vector3(9, 1.7, 13), at + Vector3(0, 7.6, 0), 70.0)
-	await _shot("close-side", at + Vector3(17, 5, 3), at + Vector3(0, 7.4, 0), 60.0)
+	await _close_views()
 	# The beam resting on the parked RV from a middle distance.
 	rv.headlights_requested = false
 	spawn(65.0)
@@ -251,6 +247,24 @@ func _capture() -> void:
 		giant.set_physics_process(true)
 	print("CAPTURE DONE")
 	get_tree().quit()
+
+
+## Close body in the RV's headlights, seen from the ground.
+func _close_views() -> void:
+	rv.headlights_requested = true
+	spawn(24.0)
+	await _wait(1.2)
+	giant.set_physics_process(false)
+	giant.aim_yaw = giant.rotation.y + deg_to_rad(14.0)
+	giant.aim_pitch = deg_to_rad(-22.0)
+	for tick in 40:
+		giant._aim_lamp()
+		await get_tree().physics_frame
+	var at := giant.global_position
+	await _shot("close-body", at + Vector3(9, 1.7, 13), at + Vector3(0, 7.6, 0), 70.0)
+	if Gallery.active(): return
+	await _shot("close-side", at + Vector3(17, 5, 3), at + Vector3(0, 7.4, 0), 60.0)
+
 
 ## GPU time of the same view without giants and with one, two and four beams.
 func _measure_cost() -> void:

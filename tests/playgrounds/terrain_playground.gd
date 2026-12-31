@@ -21,6 +21,8 @@ const RIVER_APPROACH := 110.0
 const VALLEY_APPROACH := 260.0
 const STARTER_PROPS := ["OilBarrel", "Scrap", "Scrap2", "Scrap3", "GasolineCan", "SpareBattery", "Flashlight"]
 const WEATHERS := ["clear", "overcast", "fog", "rain"]
+const Gallery := preload("support/gallery_capture.gd")
+const GalleryTerrain := preload("support/gallery_terrain.gd")
 
 var controls := PlaygroundControls.new()
 var main: Node3D
@@ -40,7 +42,12 @@ func _ready() -> void:
 		if argument.begins_with("--seed="): world_seed = argument.trim_prefix("--seed=").to_int()
 	var profile := WorldProfile.new()
 	field = WorldField.new(world_seed, profile)
-	parked = pose_for(field, scenario)
+	var shot := Gallery.option("gallery-shot")
+	if Gallery.active(): Gallery.prepare(get_window(), shot == "driving-hud")
+	if not shot.is_empty() and not shot.begins_with("rv-exterior"):
+		parked = GalleryTerrain.road_pose(field, shot)
+	else:
+		parked = pose_for(field, scenario)
 	var here := field.landform_at(parked.origin.x, parked.origin.z)
 	print("PLAYGROUND scenario=%s seed=%d at=%s kind=%s" % [scenario, world_seed, parked.origin.round(), TerrainLandforms.KINDS[int(here.x)]])
 	main = load("res://world/test_world.tscn").instantiate()
@@ -80,6 +87,7 @@ func _ready() -> void:
 	player.rotation.y = rv.global_rotation.y
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	print("TERRAIN_READY scenario=%s ground=%s" % [scenario, _ground_text()])
+	if Gallery.active(): await GalleryTerrain.shoot(self, shot)
 
 
 ## Road pose where the scenario parks the RV, derived from the seed's plan.

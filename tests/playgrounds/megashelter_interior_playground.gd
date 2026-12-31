@@ -1,5 +1,6 @@
 extends Node3D
 ## Actual exterior/manager/player pipeline; inspection views do not alter gameplay lighting.
+const Gallery := preload("support/gallery_capture.gd")
 var manager: PoiInstanceManager
 var building: Node3D
 var player: CharacterBody3D
@@ -12,6 +13,7 @@ var inspect_index := 0
 var inspection_torch: SpotLight3D
 
 func _ready() -> void:
+	if Gallery.active(): Gallery.prepare(get_window())
 	DisplayServer.window_set_title("ApocalypseRV - Megashelter Interior")
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): seed_value = int(arg.trim_prefix("--seed="))
@@ -46,7 +48,15 @@ func _ready() -> void:
 	status.add_theme_font_size_override("font_size", 16)
 	canvas.add_child(status)
 	await _load_seed()
-	if manager.interior == null: return
+	if manager.interior == null:
+		if Gallery.active(): Gallery.fail(get_tree(), status.text)
+		return
+	if Gallery.active():
+		_inspect(Gallery.option("gallery-room").to_int())
+		status.hide()
+		await get_tree().create_timer(1.0).timeout
+		await Gallery.finish(get_window())
+		return
 	if "--capture" in OS.get_cmdline_user_args(): await _capture()
 	if "--replay" in OS.get_cmdline_user_args(): await _replay()
 

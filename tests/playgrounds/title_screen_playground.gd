@@ -4,11 +4,13 @@ extends Node
 const MENU := "Main menu"
 const LOST := "Failure screen"
 const SHOTS := "res://.godot/title-captures"
+const Gallery := preload("support/gallery_capture.gd")
 
 var title: TitleScreen
 
 
 func _ready() -> void:
+	if Gallery.active(): Gallery.prepare(get_window(), true)
 	get_window().title = "ApocalypseRV - Title Screen"
 	var active := PlaygroundControls.scenario(MENU)
 	DispatchNetwork.unit = 48
@@ -39,7 +41,7 @@ func _ready() -> void:
 		["Still printing", _later.bind(true, &"neck")], ["Someone types", _later.bind(true, &"typing")]])
 	controls.buttons([["Eyes open", _later.bind(false, &"eyes")], ["Head tilt", _later.bind(false, &"tilt")], ["Closer", _later.bind(false, &"closer")]])
 	print("TITLE_PLAYGROUND_READY scenario=", active, " unit=", title.unit)
-	if "--capture" in OS.get_cmdline_user_args(): _capture()
+	if Gallery.active() or "--capture" in OS.get_cmdline_user_args(): _capture()
 
 
 func _as_unit(unit: int) -> void:
@@ -74,6 +76,10 @@ func _pass(seconds: float) -> void:
 
 
 func _capture() -> void:
+	if Gallery.active():
+		await _until(func() -> bool: return title.shell)
+		await Gallery.finish(get_window())
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SHOTS))
 	if title.mode == TitleScreen.Mode.LOST:
 		await _until(func() -> bool: return title.shell)

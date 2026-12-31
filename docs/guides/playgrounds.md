@@ -10,6 +10,8 @@ Playgrounds using the new controls include [rv_audio_playground](../../tests/pla
 
 ## Launch and capture
 
+Use [the gallery tool](../reference/gallery/README.md#refresh) for reference captures so it supplies the `--gallery-shot` and `--gallery-output` arguments.
+
 Launch the scene directly from the project root, outside the editor, and write the log under `.godot/`. See the [complete scene catalog](#complete-scene-catalog-2026-11-02) for the command format. Check the scene script's `_unhandled_input` before trying an unfamiliar key. After exiting, check the log for `ERROR` and `SCRIPT ERROR`.
 
 Before a run, the launcher compares the checkout with Godot's import cache. When a pull or edit brought classes or assets that are not imported yet, it imports them first, which takes about ten seconds, or a minute in a new checkout. The import log is `.godot/launcher-import.log`. A change to import settings alone is not detected; run the launcher with `-- --headless --import` after one.

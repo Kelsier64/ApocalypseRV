@@ -67,6 +67,7 @@ The [plan index](plans/README.md) lists active plans, implemented work awaiting 
 
 | Location | Contents |
 |---|---|
+| [Game reference gallery](reference/gallery/README.md) | Reproducible in-game frames for art style, scale, and lighting |
 | [Lethal Company research](reference/research/lethal-company/README.md) | Building models, interior layouts, rendering, visibility, monster art, and horror atmosphere |
 | `reference/ref_picture/` | Style reference images supplied by the user |
 | `reference/mockups/` | UI mockups |

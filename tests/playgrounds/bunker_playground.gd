@@ -1,4 +1,6 @@
 extends Node3D
+
+const Gallery := preload("support/gallery_capture.gd")
 const Event := BunkerFacilityProp.Event
 const FACILITY_BUTTONS := {
 	"Start fan": Event.FAN_START,
@@ -64,6 +66,7 @@ var overprint_stage: Node
 var alarm_stage: Node
 var rain_stage: Node
 func _ready() -> void:
+	if Gallery.active(): Gallery.prepare(get_window())
 	DisplayServer.window_set_title("ApocalypseRV - Bunker Test")
 	var canvas := CanvasLayer.new()
 	canvas.layer = 25
@@ -237,6 +240,15 @@ func _ready() -> void:
 		if alarm_stage != null: alarm_stage.begin()
 		if rain_stage != null: rain_stage.begin()
 	print("BUNKER_PLAYGROUND: %s seed=%d" % [scenario, seed_value])
+	if Gallery.active():
+		status.hide()
+		if overprint_stage == null or not overprint_stage.visit():
+			Gallery.fail(get_tree(), "could not find a clear view of the Overprint")
+			return
+		player._toggle_flashlight()
+		Gallery.aim(player, overprint_stage.actor.global_position + Vector3.UP * 0.75, 70.0)
+		await Gallery.finish(get_window())
+		return
 	if "--replay" in OS.get_cmdline_user_args(): _replay.call_deferred()
 
 func _furniture_fixture(seed_value: int, room_type: String) -> Dictionary:

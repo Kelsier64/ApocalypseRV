@@ -7,6 +7,7 @@ extends "res://world/world_base.gd"
 ## they take any of it, the deadline and the giant.
 ## dispatch_demo_playground.tscn opens it from the main menu, and it ends on the game's own failure screen.
 const GiantEntrance := preload("res://tests/playgrounds/support/giant_entrance.gd")
+const Gallery := preload("support/gallery_capture.gd")
 const DemoProfile := preload("res://tests/playgrounds/support/dispatch_demo_profile.gd")
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
@@ -225,6 +226,7 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	super._ready()
+	if Gallery.active(): Gallery.prepare(get_window())
 	get_window().title = "ApocalypseRV - Dispatch Demo"
 	player = $Player
 	player.drop_backpack_on_death = true
@@ -290,7 +292,8 @@ func wake() -> void:
 	_curtain.hide()
 	_console.stop()
 	print("DISPATCH_DEMO_READY ", scenario, " materials=", rv.storage.items, " power=", rv.current_power)
-	if "--capture" in OS.get_cmdline_user_args(): await _walk()
+	if Gallery.active(): await _gallery_shot(Gallery.option("gallery-shot"))
+	elif "--capture" in OS.get_cmdline_user_args(): await _walk()
 
 
 func _add_controls() -> void:
@@ -1626,6 +1629,11 @@ func _walkable(site: SitePlan) -> bool:
 
 
 func _face(at: Vector3, shot: String, from := Vector3.INF) -> void:
+	await _frame(at, from)
+	await _shoot(shot)
+
+
+func _frame(at: Vector3, from: Vector3) -> void:
 	var map := player.get_world_3d().navigation_map if from == Vector3.INF else RID()
 	if from.is_finite(): player.global_position = from + Vector3.UP * 0.8
 	elif manager.interior != null:
@@ -1636,7 +1644,73 @@ func _face(at: Vector3, shot: String, from := Vector3.INF) -> void:
 	for i in 20: await get_tree().physics_frame
 	player.look_at(Vector3(at.x, player.global_position.y, at.z))
 	player.camera.look_at(at)
-	await _shoot(shot)
+
+
+func _gallery_shot(shot: String) -> void:
+	var clock: WorldClock = $WorldClock
+	if shot == "slender-speaker":
+		if not await _until(func() -> bool: return is_instance_valid(giant), 40.0):
+			Gallery.fail(get_tree(), "the Slender Speaker did not arrive")
+			return
+		if not await _until(func() -> bool: return entrance.gap() <= 16.0, 40.0):
+			Gallery.fail(get_tree(), "the Slender Speaker did not approach")
+			return
+		var to := giant.global_position - player.global_position
+		player.rotation.y = atan2(-to.x, -to.z) - deg_to_rad(14.0)
+		player.camera.rotation.x = atan2(6.3 + to.y, 16.0)
+		player.camera.fov = 71.0
+	elif shot in ["megashelter-exterior", "dispatch-room"]:
+		var building := await _entrance(station.id)
+		clock.running = false
+		clock.set_time(1, 16.2)
+		clock.weather.set_weather(Vector3(0, 0, 0.5), true)
+		player.camera.fov = 66.0
+		if shot == "megashelter-exterior":
+			_holding(ItemNames.BATTERY)
+			var door := grounds.world(grounds.door + Vector2(-7, 28))
+			await _frame(building.global_position + Vector3.UP * 12.04, _ground($WorldGenerator.field, door, 0))
+			await get_tree().create_timer(1.0).timeout
+		else:
+			await manager.enter(player, building, station.id, building.get_meta("poi_seed"))
+			var room := manager.interior.station.room
+			player.global_transform = room.room.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 1.6))
+			player.camera.rotation = Vector3.ZERO
+			_holding(ItemNames.BATTERY)
+			room.socket_control.interact(player)
+			if not await _until(func() -> bool: return room.awake >= 1.0, 20.0):
+				Gallery.fail(get_tree(), "the dispatch room did not power on")
+				return
+	else:
+		await get_tree().create_timer(2.5).timeout
+		clock.running = false
+		var building := await _entrance(HOME)
+		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
+		await manager.enter_link(&"megashelter_stairwell")
+		await manager.enter_link(&"bunker")
+		if not await _until(func() -> bool: return loot.size() == KEY_LOOT.size(), 10.0):
+			Gallery.fail(get_tree(), "the bunker did not stage")
+			return
+		_still_overprint()
+		var inside := manager.interior
+		var trap: BarrelMan = _barrels(inside).filter(func(actor: BarrelMan) -> bool: return inside.floor_at(actor.global_position) == 0)[0]
+		if shot != "bunker-flooded":
+			player._set_active_slot(0)
+			player._toggle_flashlight()
+		if shot == "barrel-man":
+			await _frame(trap.global_position + Vector3.UP * 0.6, Vector3.INF)
+		else:
+			var pool: Vector3 = inside.rooms[_room(inside, FLOOD_ROOM)].global_position
+			var from := inside.to_global(Vector3(0.6, -4.4, 11.5))
+			var target := pool + Vector3.UP
+			if shot == "raker":
+				raker.set_physics_process(false)
+				raker.global_position = inside.to_global(RAKER_SPOT)
+				raker.look_at(Vector3(from.x, raker.global_position.y, from.z))
+				raker.reset_physics_interpolation()
+				target = raker.global_position + Vector3.UP * 1.1
+			player.camera.fov = 63.0
+			await _frame(target, from)
+	await Gallery.finish(get_window())
 
 
 func _shoot(shot: String) -> void:
