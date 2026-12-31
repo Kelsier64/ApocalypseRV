@@ -112,9 +112,7 @@ Every world starts with a tablet beside the tachometer, preinstalled in both [RV
 
 Aiming at a fixed Radar or Vehicle Terminal shows its name in the HUD. E opens the Radar and holding E opens the Vehicle Terminal. The demo opens the Vehicle Terminal to Crafting with the battery selected during the fabrication order. Enter queues the battery.
 
-The demo Radar starts with one bearing on file, tuned to the station's exact frequency and aimed west from the previous survey. From the yard, turn south with the arrow keys or drag the dial. When the signal locks, press Enter to log the second bearing and locate the station. Press Esc to close.
-
-In the main game, the Radar offers the full survey controls below.
+The demo uses the same full Radar controls as the main game. It starts with one bearing on file, tuned to the station's exact frequency and aimed west from the previous survey. From the yard, turn south with the arrow keys or drag the dial. When the signal locks, press Enter or click Log to record the second bearing and locate the station. Press Esc to close.
 
 The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins, drawn lines, the selected frequency's logged search area and anonymous fixes. The top of the map follows the RV's heading even on the portable. The map spans 320 m across and leaves more room ahead of the RV. Pins and drawn lines are thicker there, with dark edges over dimmed ground, so they stay readable from the driver's seat at the default render scale. Open ground changes colour every 10 m, from grey-purple below zero through brown, ochre and light brown to pale grey above 30 m. Within each tier every metre brightens it one step, from 20% darker to 25% lighter, so 1–2 m banks show as separate shades. Woods stay green with the same steps over a narrower range. A thin contour line marks each 10 m tier edge. Roads and water keep their own colours. Unknown terrain stays dark. The link light goes out and the last map dims when disconnected. Open the terminal to check the timestamp, north, scale, live bearings and receiver controls. The moulded side keys are cosmetic.
 

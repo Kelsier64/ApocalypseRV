@@ -436,8 +436,6 @@ func _log_first_bearing() -> void:
 	if not survey.log_bearing(): push_error("FAIL: no first bearing on the station")
 	antenna.retune()
 	var tablet: SurveyTablet = rv.get_node("DashTablet")
-	tablet.demo_station_id = station.id
-	tablet.demo_station_code = network.code(station.id)
 	tablet.refresh()
 
 
@@ -1059,6 +1057,7 @@ func _take_bearing() -> void:
 	Input.parse_input_event(open)
 	var panel := player.get_node_or_null("SurveyPanel")
 	if not is_instance_valid(panel): return
+	print("DISPATCH_DEMO %s: the full tuning spectrum is visible" % ("ok" if is_instance_valid(panel.spectrum) and panel.spectrum.is_visible_in_tree() else "FAIL"))
 	await get_tree().create_timer(0.5).timeout
 	await _shoot("01a_first_bearing")
 	await _press_key(KEY_ENTER)

@@ -52,13 +52,11 @@ var _vertices: Array[Vector2] = [] # The line being drawn, starting point first.
 var _scan: Button
 var _battery: Label
 var _progress: Label
-var _demo := false
 
 func _ready() -> void:
 	name = "SurveyPanel"
 	layer = 51
 	_seat = actor.seated_in
-	_demo = not tablet.demo_station_id.is_empty()
 	var shade := ColorRect.new()
 	shade.color = Color(0.01, 0.02, 0.03, 0.82)
 	add_child(shade)
@@ -83,29 +81,14 @@ func _ready() -> void:
 	display.expanded = true
 	display.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	plot.add_child(display)
-	display.gui_input.connect(_demo_map_input if _demo else _map_input)
+	display.gui_input.connect(_map_input)
 	display.mouse_exited.connect(_leave_map)
 	get_window().focus_exited.connect(_cancel_gesture)
-	if _demo:
-		_build_demo_controls(body, middle)
-	else:
-		_build_survey_controls(body, middle, plot)
+	_build_survey_controls(body, middle, plot)
 	actor.grab_started.connect(close)
 	tablet.operator = self
 	tablet.refresh()
 	_refresh(true)
-
-func _build_demo_controls(body: Control, middle: Control) -> void:
-	var right := UI.column(middle, 0)
-	right.custom_minimum_size.x = 380
-	_build_tuner(_section(right, "Receiver"))
-	_hint = UI.label(right, "", RVTerminalTheme.AMBER)
-	_hint.custom_minimum_size.y = 66
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 12)
-	body.add_child(bar)
-	_table_line(bar, "Left / Right or drag to turn", RVTerminalTheme.CYAN)
-	_button(bar, "Esc Close", close)
 
 func _build_survey_controls(body: Control, middle: Control, plot: Control) -> void:
 	spectrum = Spectrum.new()
@@ -185,7 +168,6 @@ func _build_header(body: Control) -> void:
 	title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if _demo: return
 	_totals = UI.label(bar, "")
 	_status = UI.label(bar, "")
 	_status.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -214,7 +196,7 @@ func _button(parent: Control, text: String, action: Callable) -> Button:
 	return button
 
 func _build_tuner(parent: Control) -> void:
-	for i in (1 if _demo else DIALS.size()):
+	for i in DIALS.size():
 		var row := PanelContainer.new()
 		_rows.append(row)
 		parent.add_child(row)
@@ -282,8 +264,7 @@ func _refresh_scanner() -> void:
 	else: _progress.text = "%d m  %d s" % [SurveyAntenna.Terrain.RANGE, SurveyAntenna.SCAN_SECONDS]
 
 func _highlight() -> void:
-	if not _demo:
-		_keys.text = "←→ Digit  ↑↓ Tune  0–9 Input  B Receiver" if _selected == TUNING else "↑↓ Select  ←→ Adjust  T Tune  Ctrl+Z Undo"
+	_keys.text = "←→ Digit  ↑↓ Tune  0–9 Input  B Receiver" if _selected == TUNING else "↑↓ Select  ←→ Adjust  T Tune  Ctrl+Z Undo"
 	for i in _rows.size():
 		var selected := i == _selected and tablet.live
 		var fill := RVTerminalTheme.AMBER if selected else Color.TRANSPARENT
@@ -450,12 +431,6 @@ func _map_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP: _zoom(1.0 / ZOOM_STEP)
 			MOUSE_BUTTON_WHEEL_DOWN: _zoom(ZOOM_STEP)
 
-func _demo_map_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		_pressed = event.pressed
-	elif event is InputEventMouseMotion and _pressed and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		_aim(event.position)
-
 func _aim(pixel: Vector2) -> void:
 	if not tablet.live or not is_instance_valid(tablet.receiver): return
 	var angle := rad_to_deg(Vector2.UP.angle_to(pixel - display.center))
@@ -515,7 +490,6 @@ func _adjust(index: int, step: int) -> void:
 func _log_bearing() -> void:
 	tablet.refresh()
 	if not tablet.live: return
-	if _demo and not _demo_can_log(): return
 	if tablet.receiver.survey.log_bearing():
 		_first = 0
 		_retune()
@@ -555,11 +529,6 @@ func _scroll_signals(delta: int) -> void:
 
 func _refresh(first := false) -> void:
 	var f: Dictionary = tablet.record.frame
-	if _demo:
-		if first or display.live != tablet.live: _highlight()
-		display.show_frame(f, tablet.live)
-		_refresh_demo(f)
-		return
 	var chart := tablet.receiver.survey.chart if tablet.live else null
 	if _chart != chart:
 		_cancel_gesture()
@@ -593,20 +562,6 @@ func _refresh(first := false) -> void:
 	_values[0].text = "%03d°" % f.azimuth
 	_values[1].text = "%d°" % f.width
 	_values[2].text = "%d%%" % f.gain
-
-func _demo_can_log() -> bool:
-	var f: Dictionary = tablet.record.frame
-	return tablet.live and f.get("can_log", false) and f.get("heard") == tablet.demo_station_id \
-		and not tablet.receiver.survey.fixes.has(tablet.demo_station_id)
-
-func _refresh_demo(frame: Dictionary) -> void:
-	_values[0].text = "%03d°" % frame.azimuth if not frame.is_empty() else "----"
-	var located := tablet.live and tablet.receiver.survey.fixes.has(tablet.demo_station_id)
-	var ready := _demo_can_log()
-	if located: _hint.text = "Station %s located. Press Esc to close." % tablet.demo_station_code
-	elif ready: _hint.text = "Signal locked. Press Enter to log."
-	else: _hint.text = "Turn the radar south until the signal locks." if tablet.live else "Receiver offline"
-	_hint.add_theme_color_override("font_color", RVTerminalTheme.GREEN if located or ready else RVTerminalTheme.AMBER)
 
 func _update_legend() -> void:
 	var f := display.frame
@@ -652,23 +607,10 @@ func _process(delta: float) -> void:
 	if _link_poll <= 0 or not is_same(display.frame, tablet.record.frame) or display.live != tablet.live:
 		_link_poll = 0.2
 		_refresh()
-	if not _demo: _update_legend()
+	_update_legend()
 
 func _input(event: InputEvent) -> void:
 	if _closing: return
-	if _demo:
-		if event.is_action_pressed("ui_cancel"):
-			close()
-		elif event is InputEventKey and event.pressed:
-			match event.keycode:
-				KEY_LEFT: _adjust(0, -1)
-				KEY_RIGHT: _adjust(0, 1)
-				KEY_ENTER, KEY_KP_ENTER:
-					if not event.echo: _log_bearing()
-				_: return
-		else: return
-		get_viewport().set_input_as_handled()
-		return
 	# Let the plot receive right clicks before the usual item shortcut closes us.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		var pixel: Vector2 = display.get_global_transform_with_canvas().affine_inverse() * event.position
