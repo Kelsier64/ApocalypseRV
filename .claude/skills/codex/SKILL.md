@@ -51,8 +51,8 @@ The user's rule (2026-12-31): use Astra when a smarter model would give a better
 |---|---|
 | Mechanical or bulk work with a clear rule (translation, renames, link fixes), web research, repo lookups | `--model gpt-6-luna` (effort defaults to `xhigh`, the user's choice) |
 | Clear scope, small: well-specified fixes | `--effort medium` (default model `gpt-6.2-sol`) |
-| Clear scope, larger: features with a settled spec, bugs with a known cause, tests, refactors in one system | `--effort high` (default model) |
-| Intelligence affects the result: open-ended design or implementation choices, bugs with an unknown cause, reviews, cross-module or contract changes, procedural generation, save code, Blender-authored 3D assets, or whenever sol already fell short | `--model gpt-6.3-astra --effort high` |
+| Clear scope, larger: features with a settled spec, bugs with a known cause, tests, refactors, cross-module changes with settled interfaces, save code, reviews of a small diff against a spec | `--effort high` (default model) |
+| Intelligence affects the result: open-ended design or implementation choices, bugs with an unknown cause, cross-module changes whose interfaces are not settled, reviews of a large change, architecture or a plan, procedural generation, Blender-authored 3D assets, or whenever sol already fell short | `--model gpt-6.3-astra --effort high` |
 
 - The user allows luna freely because it is cheap. Use `xhigh` on sol or Astra only when the user asks. The runner rejects `low`, `max`, `ultra` and `persistent`; the last three multiply quota use, so only the user can choose them.
 - New runs use Standard speed, whatever `~/.codex/config.toml` says. Pass `--fast` only when the user asks for it: it uses more quota, and the `usage` credits, computed at Standard rates, then read too low. The CLI cannot set the speed on `--resume`.
