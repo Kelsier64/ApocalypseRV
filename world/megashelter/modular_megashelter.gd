@@ -1,6 +1,9 @@
 @tool
 extends Node3D
 class_name ModularMegashelter
+const Floors := preload("res://world/megashelter/relay_floors.gd")
+const Cut := preload("res://world/megashelter/relay_shell_cut.gd")
+var floors: Floors
 const SURFACE = preload("res://world/megashelter/megashelter_surface.gdshader")
 const RUINED_SURFACE = preload("res://world/megashelter/megashelter_ruined_surface.gdshader")
 const BREAKS = preload("res://world/megashelter/megashelter_break.gdshader")
@@ -17,6 +20,13 @@ var _reported := false
 var _apron: RelayApron
 var _code := ""
 
+static func enclosing(actor: Node3D) -> Floors:
+	if actor == null or not actor.is_inside_tree(): return null
+	for block: Floors in actor.get_tree().get_nodes_in_group(&"relay_floors"):
+		if WorldEntities.same_world(block, actor) and block.contains(actor.global_position): return block
+	return null
+
+
 func _ready() -> void:
 	if not _configured: configure_exterior(MegashelterPlan.generate(preview_seed))
 
@@ -28,13 +38,19 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 			get_node(path).remove_child(child)
 			child.free()
 	get_node("AccessPoints/Front").position = plan.access_point
-	# Interactive skin sits in front of the existing closed leaves. It is not
-	# included in the permanent navigation volume or the exterior RNG plan.
-	get_node("Entrance").position = Vector3(plan.access_point.x, 0, float(plan.depth)*0.5 + 3.28)
-	get_node("ReturnPoint").position = plan.access_point
-	set_meta("navigation_solid_geometry", true)
-	for bounds: AABB in plan.collision_boxes: _add_solid(Transform3D(Basis.IDENTITY, bounds.get_center()), bounds.size)
-	for turned: Dictionary in plan.turned_boxes: _add_solid(turned.transform, turned.size)
+	if is_instance_valid(floors): floors.free()
+	floors = Floors.new()
+	floors.assemble(plan)
+	add_child(floors)
+	$Entrance.position = floors.position + Floors.SERVICE
+	$Entrance.rotation.y = PI/2
+	$ReturnPoint.position = $Entrance.position + Vector3(1.6, 0.08, 0)
+	$ReturnPoint.rotation.y = -PI/2
+	var holes := Cut.openings(plan)
+	for bounds: AABB in plan.collision_boxes:
+		for part in Cut.carve(bounds, holes):
+			_add_solid(Transform3D(Basis.IDENTITY, part.get_center()), part.size)
+	for turned: Dictionary in plan.turned_boxes: Cut.add_turned(self, turned, holes)
 	if not include_visuals: return
 	_publish_visuals(plan, _prepare_visuals(plan, _box_arrays()))
 
@@ -191,6 +207,7 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 		material.set_shader_parameter("wear_seed", float(posmod(int(plan.seed), 10000)))
 		material.set_shader_parameter("drain_count", drain_count)
 		material.set_shader_parameter("drain_sources", drains)
+		Cut.bind_shader(material, plan)
 		materials.append(material)
 	if plan.ruin.is_empty(): return materials
 	for index in surface_colors.size():
@@ -209,6 +226,7 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 	at.resize(3)
 	size.resize(3)
 	for material: ShaderMaterial in materials.slice(3):
+		Cut.bind_shader(material, plan)
 		material.set_shader_parameter("bite_count", plan.ruin.bites.size())
 		material.set_shader_parameter("bite_at", at)
 		material.set_shader_parameter("bite_size", size)

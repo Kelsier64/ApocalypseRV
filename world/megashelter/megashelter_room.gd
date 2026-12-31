@@ -3,6 +3,7 @@ extends PoiRoom
 ## Authored structural kit; generated children are disposable, scene properties
 ## and the existing furniture wrappers remain the editing surface.
 @export var function_id := "reception"
+var single_entry := false
 var _built := false
 var _batches: Array[MegashelterKit.Batch] = []
 var _room_visuals: Node3D
@@ -70,7 +71,7 @@ func _build() -> void:
 	_collider(ceiling.position, slab.size)
 	var sides := ["north", "east", "south", "west"]
 	if function_id == "reception": sides = ["north"]
-	elif function_id == "dispatch": sides = ["south"] # The machine, the port and the sealed door take the other walls.
+	elif single_entry or function_id == "dispatch": sides = ["south"] # The machine, the port and the sealed door take the other walls.
 	for side in 4:
 		var side_name: String = ["north", "east", "south", "west"][side]
 		var angle := -PI * 0.5 * side

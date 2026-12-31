@@ -24,7 +24,9 @@ void vertex() {
 	local_position = VERTEX;
 }
 
+#include "relay_shell_cut.gdshaderinc"
 void fragment() {
+	if (relay_opening(local_position)) discard;
 	if (COLOR.b > 0.5 && bite_distance(local_position, UV2.x) + UV2.y < 0.0) discard;
 	// Fine aggregate fades out before it can shimmer in the distance.
 	float close = 1.0 - smoothstep(0.04, 0.3, length(fwidth(local_position)));

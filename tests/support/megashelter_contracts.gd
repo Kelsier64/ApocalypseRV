@@ -542,16 +542,18 @@ static func _check_build(plan: Dictionary, check: Callable) -> void:
 		if collision != null: collision.free()
 		return
 	check.call(definition.validate_scene(visual).is_empty() and definition.validate_scene(collision).is_empty(), "Both megashelter build modes satisfy the POI scene contract")
-	check.call(definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and definition.interior_profile == &"megashelter" and definition.placement_modes == PoiDefinition.Placement.OFF_ROAD and definition.enemy_count_range == Vector2i.ZERO and definition.content_version == plan.version, "Megashelter is a versioned peaceful wilderness instance entrance")
-	check.call(_collision_snapshot(visual) == _collision_snapshot(collision) and _collision_snapshot(visual).size() == plan.collision_boxes.size() + plan.turned_boxes.size(), "Owner and neighbour consume identical complete collision plans")
-	var expected: Array = []
+	check.call(definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and definition.interior_profile == &"megashelter_stairwell" and definition.placement_modes == PoiDefinition.Placement.OFF_ROAD and definition.enemy_count_range == Vector2i.ZERO and definition.content_version == plan.version, "Only the underground route is instanced")
+	check.call(_collision_snapshot(visual) == _collision_snapshot(collision), "Owner and neighbour use identical shell, stair and room collision")
+	var holes := ModularMegashelter.Cut.openings(plan)
+	var expected := []
 	for box: AABB in plan.collision_boxes:
-		expected.append([Transform3D(Basis.IDENTITY, box.get_center()), box.size, false, true])
-	for turned: Dictionary in plan.turned_boxes: expected.append([turned.transform, turned.size, false, true])
-	check.call(_collision_snapshot(visual) == expected, "Megashelter physical boxes exactly match their declared plan")
-	check.call(visual.get_meta("navigation_solid_geometry", false) and collision.get_meta("navigation_solid_geometry", false), "Both megashelter factory modes declare closed solid navigation geometry")
+		for part in ModularMegashelter.Cut.carve(box, holes):
+			expected.append([Transform3D(Basis.IDENTITY, part.get_center()), part.size, false, true])
+	var shell := _collision_snapshot(visual.get_node("Collision"))
+	check.call(shell.slice(0, expected.size()) == expected, "The shell keeps all solids outside the playable openings")
+	check.call(visual.get_meta("navigation_solid_geometry", false) and collision.get_meta("navigation_solid_geometry", false), "Both factories mark the shell for navigation")
 	_check_appearance_metadata(plan, visual, check)
-	check.call(not visual.find_children("*", "MeshInstance3D", true, false).is_empty() and collision.find_children("*", "MeshInstance3D", true, false).is_empty(), "Neighbour factory omits only visual mesh construction")
+	check.call(visual.get_node("Visuals").get_child_count() > 0 and collision.get_node("Visuals").get_child_count() == 0, "Neighbour factory omits the facade")
 	var bounds_ok := true
 	var shapes_solid := true
 	# The relay tower stands on a roof, above the planned building.
@@ -563,9 +565,9 @@ static func _check_build(plan: Dictionary, check: Callable) -> void:
 	for mesh: MeshInstance3D in visual.get_node("Furnishings").find_children("*", "MeshInstance3D", true, false):
 		bounds_ok = bounds_ok and (plan.site_bounds as AABB).grow(0.02).encloses(_local_pose(visual, mesh) * mesh.get_aabb())
 	for shape: CollisionShape3D in visual.find_children("*", "CollisionShape3D", true, false):
-		if shape.get_parent() is PoiEntrance: continue
-		shapes_solid = shapes_solid and shape.shape is BoxShape3D and not shape.disabled and shape.get_meta("navigation_solid", false)
-	check.call(bounds_ok and shapes_solid, "Megashelter rendered extents are enclosed and every static box excludes interior navigation")
+		if shape.get_parent() != visual.get_node("Collision"): continue
+		shapes_solid = shapes_solid and (shape.shape is BoxShape3D or shape.shape is ConvexPolygonShape3D) and not shape.disabled and shape.get_meta("navigation_solid", false)
+	check.call(bounds_ok and shapes_solid, "Megashelter extents are enclosed and its remaining shell is solid")
 	check.call(visual.get_node("LootSpawns").get_child_count() == 0 and visual.find_children("*", "PoiEntrance", true, false).size() == 1 and visual.get_node_or_null("Entrance") is PoiEntrance and visual.get_node_or_null("ReturnPoint") is Marker3D and collision.get_node_or_null("Entrance") is PoiEntrance and collision.get_node_or_null("ReturnPoint") is Marker3D and visual.find_children("*", "PoiLootPoint", true, false).is_empty() and visual.find_children("*", "CharacterBody3D", true, false).is_empty(), "Megashelter exterior has one transition entrance and return marker without outdoor loot or actors")
 	var before := _collision_snapshot(visual)
 	visual.configure_exterior(plan, true)
@@ -618,6 +620,8 @@ static func _collision_snapshot(building: Node3D) -> Array:
 		if shape.get_parent() is PoiEntrance: continue
 		if shape.shape is BoxShape3D:
 			result.append([_local_pose(building, shape), shape.shape.size, shape.disabled, shape.get_meta("navigation_solid", false)])
+		elif shape.shape is ConvexPolygonShape3D:
+			result.append([_local_pose(building, shape), shape.shape.points, shape.disabled])
 	return result
 
 static func _visual_snapshot(building: Node3D) -> Array:

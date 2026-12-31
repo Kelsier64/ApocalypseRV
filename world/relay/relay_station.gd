@@ -8,7 +8,7 @@ const SIGN_ON := 1.6 ## Seconds the first fans run before the building names its
 const CALM := 1.15 ## Heartbeats per second, unhurt and near death.
 const FAILING := 2.4
 
-var inside: Node3D ## The PoiInterior.
+var inside: Node3D ## Physical relay floors or the isolated PoiInterior fixture.
 var room: DispatchRoom
 var network: DispatchNetwork ## Null where a building is shown without a world.
 var id := ""

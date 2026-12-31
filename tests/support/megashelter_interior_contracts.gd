@@ -85,8 +85,10 @@ static func _visit(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, 
 	var plan := MegashelterPlan.generate(913)
 	var site := {"id": "megashelter-persistence", "seed": 913, "definition_id": "modular_megashelter", "placement": "off_road", "building": Transform3D(Basis.IDENTITY, Vector3(250, 0, 0)), "exterior_plan": plan}
 	var building := POISpawner.new().spawn_site(site, arena, false)
-	check.call(building != null and building.get_meta("poi_interior_profile", &"") == &"megashelter", "Production POI spawner assigns the megashelter interior profile")
+	check.call(building != null and building.get_meta("poi_interior_profile", &"") == &"megashelter_stairwell", "Only the service stairs lead to an instance")
 	if building == null: return
+	# Keep the standalone room generator and its checkpoint fixture covered.
+	building.set_meta("poi_interior_profile", &"megashelter")
 	await manager.enter(player, building, site.id, site.seed)
 	check.call(manager.state == PoiInstanceManager.State.INDOOR and manager.interior != null, "Real megashelter enters through the manager: " + manager.last_error)
 	if manager.interior == null: return

@@ -110,7 +110,9 @@ func _ready() -> void:
 	print("SCHEDULED_MEGASHELTER_READY ", site.id, " position=", site.building.origin)
 	if "--capture" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2).timeout
-		if road_end:
+		if "--floors" in OS.get_cmdline_user_args():
+			await _floor_views()
+		elif road_end:
 			await _walk_views()
 		else:
 			await _capture("world")
@@ -223,6 +225,25 @@ func _walk_views() -> void:
 		await RenderingServer.frame_post_draw
 		await _capture(shot[0])
 	get_viewport().canvas_cull_mask = mask
+
+## Review the walk in the scheduled station, with the real terrain, RV and sky.
+func _floor_views() -> void:
+	label.hide()
+	var floors: ModularMegashelter.Floors = building.floors
+	var top := (floors.levels - 1) * MegashelterFamilies.FLOOR
+	camera.make_current()
+	camera.fov = 77
+	for view in [
+		["walk-in", Vector3(-3.85, 1.65, 5.8), Vector3(-3.85, 1.35, -3)],
+		["hall", Vector3(0.6, 1.65, 0.8), Vector3(-3.9, 1.5, -1.4)],
+		["up", Vector3(1.7, 1.65, 1.05), Vector3(3.5, 2.25, -4)],
+		["room", Vector3(-2.9, top + 1.65, 0), Vector3(-2.8, top + 1.25, -5)],
+		["court", Vector3(-3.3, top + 1.65, 0.6), Vector3(-1, 1.2, 17)],
+		["facade", Vector3(-10, top, 25), Vector3(0, 10, 0)]]:
+		camera.look_at_from_position(floors.to_global(view[1]), floors.to_global(view[2]))
+		for i in 12: await RenderingServer.frame_post_draw
+		await _capture(view[0])
+
 
 func _terrain_ready() -> bool:
 	var generator := $WorldGenerator

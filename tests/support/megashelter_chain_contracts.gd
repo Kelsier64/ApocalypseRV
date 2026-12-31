@@ -27,8 +27,10 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	var id := "megashelter-chain"
 	var site := {"id": id, "seed": 913, "definition_id": "modular_megashelter", "placement": "off_road", "building": Transform3D(Basis.IDENTITY, Vector3(350, 0, 0)), "exterior_plan": MegashelterPlan.generate(913)}
 	var building := POISpawner.new().spawn_site(site, arena, false)
-	check.call(building != null, "Chain fixture uses a production megashelter entrance")
+	check.call(building != null, "Chain fixture has a service entrance")
 	if building == null: return
+	# Exercise the nested profile separately from the outdoor stairs route.
+	building.set_meta("poi_interior_profile", &"megashelter")
 	await manager.enter(player, building, id, site.seed)
 	if not _inside(manager, player, id, &"megashelter", check): return
 	var shelter := manager.interior

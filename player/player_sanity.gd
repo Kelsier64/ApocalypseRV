@@ -65,6 +65,11 @@ func assess(actor: CharacterBody3D) -> void:
 func _place(actor: CharacterBody3D) -> Array:
 	var interior := actor.get_parent() as PoiInterior
 	if interior != null: return _indoors(actor, interior)
+	var floors := ModularMegashelter.enclosing(actor)
+	if floors != null and floors.station != null:
+		if floors.station.room.shelters(actor.global_position): return _safe(actor, "Dispatch room")
+		if floors.station.powered(): return ["Station with power", -RATES.calm]
+		return ["Unlit station", -(RATES.bunker_dark if has_light(actor) else RATES.bunker_blind)]
 	var clock := PlayerSleep.owning_clock(actor)
 	var night := 1.0 - clock.daylight() if clock != null else 0.0
 	var rv := vehicle_around(actor)

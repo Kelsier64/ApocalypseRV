@@ -111,7 +111,7 @@ var running := false
 var elapsed := 0.0
 var departed := false
 var _staged := false
-var _home_visit: PoiInterior ## The visit already cleared of what belongs in the bunker.
+var _home_visit: Node3D
 var _bunker: PoiInterior ## The visit whose loot and monsters are bound.
 var _loot_ids: Array[String] = [] ## The bunker holds more of the same kinds.
 var _stare := 0.0
@@ -488,11 +488,15 @@ func _wake_on_bed() -> void:
 
 
 ## Everything the player needs waits in the bunker: nothing up here powers a station, answers its demand or
-## recycles into what the battery lacks. Coming back up rebuilds the station, so this runs on every visit.
-func _strip_home(inside: PoiInterior) -> void:
-	_home_visit = inside
-	for item in inside.entities.get_children():
-		if item is Item and _needed(item): item.queue_free()
+## recycles into what the battery lacks. Only strip stock generated at home.
+func _home_stock() -> Array:
+	return WorldEntities.get_container(self).get_children().filter(func(node: Node) -> bool:
+		return node is Item and node.persistent_id.begins_with(HOME + ":floor-stock:"))
+
+
+func _at_station(id: String) -> bool:
+	var floors := ModularMegashelter.enclosing(player)
+	return floors != null and floors.instance_id == id
 
 
 func _needed(item: Item) -> bool:
@@ -726,22 +730,24 @@ func _process(delta: float) -> void:
 		quota.deadline = maxf(quota.deadline, network.now() + HELD_HOURS * DispatchProfile.HOUR)
 		if _off_approach(rv.global_position) > LEAVE: _depart()
 	var inside := manager.interior if manager.state == PoiInstanceManager.State.INDOOR else null
-	if inside != null and manager.active_id == HOME and inside != _home_visit:
+	var floors := ModularMegashelter.enclosing(player)
+	if floors != null and floors.instance_id == HOME and floors != _home_visit:
 		if step == Step.WAKE: _enter(Step.STATION)
-		_strip_home(inside)
+		_home_visit = floors
+		for item in _home_stock():
+			if _needed(item): item.queue_free()
 	if inside != null and manager.active_id == BUNKER:
 		if _staged: _bind_bunker(inside)
 		else:
 			_staged = true
 			if step <= Step.STATION: _enter(Step.SEARCH)
 			_stage_bunker(inside)
-	if inside != null and manager.active_id in [HOME, station.id]: _calm(inside)
 	_follow_loot(inside)
 	_clear_road(delta)
 	if inside != null and inside == _bunker and _hunting and is_instance_valid(raker) and not raker.is_dead: _drive_raker(delta)
 	elif inside == _bunker or manager.active_id.is_empty(): _chase_gap = INF
 	if inside != null and manager.active_id == STAIRS and _chase_gap < SLAM_GAP and not _slammed: _slam_door(inside)
-	if (step == Step.CHASED or (step == Step.SEARCH and not _loot_ids.is_empty() and _took_something())) and inside == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
+	if (step == Step.CHASED or (step == Step.SEARCH and not _loot_ids.is_empty() and _took_something())) and inside == null and floors == null and manager.active_id.is_empty(): _enter(Step.CRAFT)
 	if step == Step.DRIVE and not is_instance_valid(player.seated_in) and _at_road_end(): _enter(Step.WALK)
 	if step < Step.REPAIR and network.broadcasting(station.id):
 		_enter(Step.REPAIR)
@@ -749,7 +755,7 @@ func _process(delta: float) -> void:
 	if step in [Step.REPAIR, Step.RETURN] and network.completed(station.id) and not times.has(Step.DELIVER):
 		_outside = 0.0
 		_enter(Step.DELIVER)
-	if step in [Step.REPAIR, Step.DELIVER] and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
+	if step in [Step.REPAIR, Step.DELIVER] and floors == null and manager.state == PoiInstanceManager.State.OUTDOOR and not player.is_player_dead:
 		_ready_the_bed()
 		_enter(Step.RETURN)
 	if step == Step.RETURN:
@@ -787,7 +793,7 @@ func _guide(delta: float) -> void:
 		if _hint == Hint.NONE: feed.clear_order()
 		else: feed.show_order(_hint_text(_hint))
 		_hint_voice_pending = _hint != Hint.APPROACH and not _hint_voice(_hint).is_empty() # The briefing ends on it; only the repeat says it again.
-	if manager.state == PoiInstanceManager.State.OUTDOOR or (is_instance_valid(raker) and raker.is_dead):
+	if (manager.state == PoiInstanceManager.State.OUTDOOR and not _at_station(HOME)) or (is_instance_valid(raker) and raker.is_dead):
 		_chased_to_exit = false
 	elif manager.active_id == BUNKER and _hunting and is_instance_valid(raker):
 		_chased_to_exit = true
@@ -848,7 +854,7 @@ func _next_hint() -> Hint:
 	if step >= Step.REPRINT: return Hint.NONE
 	if step >= Step.DELIVER: return Hint.RETURN
 	if step == Step.REPAIR: return Hint.TAPE
-	if manager.active_id == station.id and manager.state == PoiInstanceManager.State.INDOOR: return Hint.POWER
+	if _at_station(station.id): return Hint.POWER
 	if step == Step.WALK or (step == Step.DRIVE and _at_road_end()): return Hint.ON_FOOT
 	if _had_battery: return Hint.PROCEED if _located() else Hint.RADAR
 	if _printed_battery: return Hint.TAKE_BATTERY
@@ -863,7 +869,7 @@ func _next_hint() -> Hint:
 	if _salvaged.has(CAR_BATTERY): return Hint.FOUND_BATTERY
 	if _salvaged.has(TELEPHONE): return Hint.FOUND_TELEPHONE
 	if manager.active_id in [STAIRS, BUNKER]: return Hint.SALVAGE
-	if manager.active_id == HOME: return Hint.DESCEND
+	if _at_station(HOME): return Hint.DESCEND
 	if _door_gap(home_grounds) <= HOME_DOOR_RANGE: return Hint.DOOR
 	return Hint.APPROACH
 
@@ -931,13 +937,6 @@ func _hint_voice(hint: Hint) -> String:
 		Hint.PROCEED: return "proceed to station %s ." % code
 		Hint.ON_FOOT: return "road ends . station %s ahead . battery required ." % code
 	return ""
-
-
-## The station's own shadow figure would end the demo at random.
-func _calm(inside: PoiInterior) -> void:
-	for path in ["BlackApparitionEncounter"]:
-		var encounter := inside.get_node_or_null(path)
-		if encounter != null: encounter.queue_free()
 
 
 ## In any step: a player who drove off without the tape and came back for it meets the Raker too.
@@ -1161,16 +1160,16 @@ func _walk() -> void:
 		await _face(building.global_position + Vector3.UP * 6.0, "01b_home", _ground($WorldGenerator.field, home_grounds.world(home_grounds.court), 0.6))
 		player.global_position = _ground($WorldGenerator.field, home_grounds.world(home_grounds.door + Vector2(0, 4)), 0.6)
 		await _check_hint(Hint.DOOR, "01b_order_salvage")
-		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
-		await _expect(func() -> bool: return manager.interior != null and manager.interior == _home_visit, "the first station is cleared")
-		var bare := func() -> bool: return not manager.interior.entities.get_children().any(func(node: Node) -> bool: return node is Item and _needed(node))
+		player.global_position = building.floors.to_global(Vector3(-3.8, 0.1, 0))
+		await _expect(func() -> bool: return building.floors == _home_visit, "the first station is cleared")
+		var bare := func() -> bool: return not _home_stock().any(func(node: Node) -> bool: return node is Item and _needed(node))
 		await _expect(bare, "the first station holds nothing the player needs", 5.0)
 		print("DISPATCH_DEMO %s: the first station wants nothing more" % ("ok" if network.online(HOME) and network.need(HOME).is_empty() else "FAIL"))
-		print("DISPATCH_DEMO home items ", manager.interior.entities.get_children().map(func(node: Node) -> String: return node.item_name if node is Item else str(node.name)))
+		print("DISPATCH_DEMO home items ", _home_stock().map(func(node: Node) -> String: return node.item_name if node is Item else str(node.name)))
 		await _shoot("01c_home_inside")
 		await _check_hint(Hint.DESCEND, "01d_order_descend")
-		await _face(manager.interior.link_doors[&"megashelter_stairwell"].global_position + Vector3.UP, "01e_stairs")
-		await manager.enter_link(&"megashelter_stairwell")
+		await _face(building.get_node("Entrance").global_position + Vector3.UP, "01e_stairs")
+		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
 		await _expect(func() -> bool: return manager.active_id == STAIRS and manager.state == PoiInstanceManager.State.INDOOR, "the stairs open")
 		await _expect(func() -> bool: return _hint == Hint.SALVAGE, "the stairs end the order to find them", 2.0)
 		await _check_hint(Hint.SALVAGE)
@@ -1242,9 +1241,9 @@ func _walk() -> void:
 		player.current_player_health = player.max_player_health
 		await manager.leave()
 		await manager.leave()
-		await _expect(func() -> bool: return manager.active_id == HOME and manager.interior == _home_visit and bare.call(), "the first station stays bare on the way out", 10.0)
+		await _expect(func() -> bool: return _at_station(HOME) and building.floors == _home_visit and bare.call(), "the first station stays bare on the way out", 10.0)
 		print("DISPATCH_DEMO %s: the chase suppresses orders" % ("ok" if player.health_bar.feed.order_hidden and _captured_reminders.size() == chasing else "FAIL"))
-		await manager.leave()
+		player.global_position = building.to_global(building.exterior_plan.access_point)
 		await _expect(func() -> bool: return step == Step.CRAFT, "back outside")
 		if raker != null and player.is_player_dead: print("DISPATCH_DEMO note: the Raker killed the idle player")
 		await _check_hint(Hint.SALVAGE_COMPLETE)
@@ -1261,10 +1260,10 @@ func _walk() -> void:
 		print("DISPATCH_DEMO %s: the dead station looks as staged" % ("ok" if grounds.plan.seed == DemoProfile.BUILDING and building.get_meta("poi_seed") == DemoProfile.BUILDING and grounds.plan.ruin.get("heavy", false) else "FAIL"))
 		var forecourt := grounds.world(grounds.door + Vector2(0, 36))
 		await _face(building.global_position + Vector3.UP * 16.0, "05b_station", _ground($WorldGenerator.field, forecourt, 0.0))
-		await manager.enter(player, building, station.id, building.get_meta("poi_seed"))
-		await _expect(func() -> bool: return manager.interior != null and manager.interior.station != null, "the station opens")
+		player.global_position = building.floors.to_global(Vector3(-3.8, 0.1, 0))
+		await _expect(func() -> bool: return _at_station(station.id), "the station opens")
 		await _check_hint(Hint.POWER, "05c_order_power")
-		var room := manager.interior.station.room
+		var room: DispatchRoom = building.floors.station.room
 		player.global_transform = room.room.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 1.6))
 		_holding(ItemNames.BATTERY)
 		room.socket_control.interact(player)
@@ -1281,7 +1280,7 @@ func _walk() -> void:
 			await _check_hint(Hint.RETURN)
 			await get_tree().create_timer(1.5).timeout
 			await _shoot("06b_delivery")
-		await manager.leave()
+		player.global_position = building.to_global(building.exterior_plan.access_point)
 	if scenario in [WALK, LIT]:
 		await _check_hint(Hint.RETURN)
 		var clock: WorldClock = $WorldClock

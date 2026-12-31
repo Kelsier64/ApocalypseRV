@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://world/poi_kit/poi_entrance.gd" id="2"]
 
 [sub_resource type="BoxShape3D" id="entrance_shape"]
-size = Vector3(9.2, 5.8, 0.12)
+size = Vector3(1.06, 2.32, 0.12)
 
 [node name="ModularMegashelter" type="Node3D"]
 script = ExtResource("1")
@@ -27,12 +27,12 @@ position = Vector3(0, 0.05, 32)
 
 [node name="Entrance" type="StaticBody3D" parent="."]
 script = ExtResource("2")
-destination_id = &"megashelter"
+destination_id = &"megashelter_stairwell"
 collision_layer = 1
 collision_mask = 0
 
 [node name="Shape" type="CollisionShape3D" parent="Entrance"]
-position = Vector3(0, 2.9, 0)
+position = Vector3(0, 1.16, 0)
 shape = SubResource("entrance_shape")
 
 [node name="ReturnPoint" type="Marker3D" parent="."]

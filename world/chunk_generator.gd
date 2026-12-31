@@ -105,7 +105,9 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	for site in sites:
 		var sliced: bool = gradual and site.plan.definition.exterior == PoiDefinition.Exterior.RELAY
 		var building := _build_site(site, spawner, not sliced)
-		if building is ModularMegashelter: shelters[site.id] = building
+		if building is ModularMegashelter:
+			shelters[site.id] = building
+			road_spawns.loot.append_array(building.floors.loot())
 		if sliced and building != null:
 			var job := _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Relay facade")
 			await building.build_visuals_gradual(self, job)
@@ -499,8 +501,8 @@ func _build_navigation(gradual: bool = false) -> void:
 	for building in get_children():
 		if not building.get_meta("navigation_solid_geometry", false) and building.get_meta("poi_definition_id", "") not in [&"starting_shelter", &"tutorial_shelter", &"orientation_shelter"]: continue
 		for shape in building.find_children("*", "CollisionShape3D", true, false):
-			if shape.get_meta("navigation_solid", false) and shape.shape is BoxShape3D and not shape.disabled:
-				_append_solid_box_obstruction(source, shape.shape.size, global_transform.affine_inverse() * shape.global_transform)
+			if shape.get_meta("navigation_solid", false) and not shape.disabled:
+				_append_solid_obstruction(source, shape.shape, global_transform.affine_inverse() * shape.global_transform)
 	for leaf in gate_layers: leaf.collision_layer = gate_layers[leaf]
 	if gradual: await _pause()
 	await _append_halo(source, bounds, gradual)
@@ -631,10 +633,10 @@ func _append_site_collision(source: NavigationMeshSourceGeometryData3D, node: No
 		if body != null and body.collision_layer & mask:
 			if node.shape is BoxShape3D:
 				_append_box_faces(source, node.shape.size, pose)
-				if node.get_meta("navigation_solid", false):
-					_append_solid_box_obstruction(source, node.shape.size, pose)
 			elif node.shape is ConcavePolygonShape3D:
 				_append_seam_faces(source, node.shape.get_faces(), pose)
+			if node.get_meta("navigation_solid", false):
+				_append_solid_obstruction(source, node.shape, pose)
 	for child in node.get_children():
 		_append_site_collision(source, child, pose * child.transform if child is Node3D else pose, mask)
 
@@ -653,12 +655,21 @@ func _append_seam_faces(source: NavigationMeshSourceGeometryData3D, faces: Packe
 		retained.append(c)
 	if not retained.is_empty(): source.add_faces(retained, Transform3D.IDENTITY)
 
-func _append_solid_box_obstruction(source: NavigationMeshSourceGeometryData3D, size: Vector3, pose: Transform3D) -> void:
-	# These authored volumes are upright boxes; rotation around Y is supported.
+func _append_solid_obstruction(source: NavigationMeshSourceGeometryData3D, shape: Shape3D, pose: Transform3D) -> void:
 	var outline := PackedVector3Array()
-	for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
-		outline.append(pose * (corner * size * 0.5))
-	var bounds := pose * AABB(-size * 0.5, size)
+	var bounds: AABB
+	if shape is BoxShape3D:
+		for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
+			outline.append(pose * (corner * shape.size * 0.5))
+		bounds = pose * AABB(-shape.size * 0.5, shape.size)
+	elif shape is ConvexPolygonShape3D:
+		# Clipped relay shells are vertical prisms with paired bottom/top points.
+		var points: PackedVector3Array = shape.points
+		bounds = AABB(pose * points[0], Vector3.ZERO)
+		for i in range(0, points.size(), 2):
+			outline.append(pose * points[i])
+			bounds = bounds.expand(pose * points[i]).expand(pose * points[i + 1])
+	else: return
 	source.add_projected_obstruction(outline, bounds.position.y - 0.5, bounds.size.y + 1.0, false)
 
 func _append_box_faces(source: NavigationMeshSourceGeometryData3D, size: Vector3, pose: Transform3D) -> void:

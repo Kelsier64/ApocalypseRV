@@ -77,13 +77,9 @@ func _load_seed() -> void:
 		status.text = "FAIL / exterior"
 		running = false
 		return
-	player.complete_world_transition(Transform3D(Basis.IDENTITY, Vector3(plan.access_point.x, 0.1, float(plan.depth)*0.5 + 5.5)))
-	for i in 8: await get_tree().physics_frame
-	# Use the player's ray and actual entrance signal; the manager is not invoked
-	# directly here so the fixture catches an interaction skin hidden in a wall.
-	Input.action_press("interact")
-	for i in 3: await get_tree().physics_frame
-	Input.action_release("interact")
+	# This viewer inspects the standalone room kit. The outdoor walk uses relay_run.
+	building.set_meta("poi_interior_profile", &"megashelter")
+	await manager.enter(player, building, site.id, seed_value)
 	var deadline := Time.get_ticks_msec() + 15000
 	while manager.state != PoiInstanceManager.State.INDOOR and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame

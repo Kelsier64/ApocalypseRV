@@ -44,7 +44,9 @@ void vertex() {
 	local_normal = NORMAL;
 	module_appearance = UV2;
 }
+#include "relay_shell_cut.gdshaderinc"
 void fragment() {
+	if (relay_opening(local_position)) discard;
 #ifdef RUINED
 	if (bite_distance(local_position, 0.0) < 0.0) discard;
 #endif
