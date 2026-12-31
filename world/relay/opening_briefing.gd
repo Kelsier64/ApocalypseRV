@@ -4,6 +4,7 @@ class_name OpeningBriefing
 const CLIP := preload("res://assets/audio/dispatch_speaker/welcome_driver.wav")
 const REPAIR_START := 28.58
 const PARTS_START := 30.61
+const REPEAT := 45.0
 const ORDER := "follow the red lights ."
 const ORDER_START := 32.80
 const ORDER_END := 34.16 # Before the receiver clicks off.

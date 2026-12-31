@@ -1,7 +1,7 @@
 class_name DispatchNetwork
 extends Node
 ## The supervisor's side of one world: which relay stations are up, what they ask for and the
-## running quota. A sibling of WorldGenerator, WorldClock and the RV; nothing here is saved.
+## running quota. A sibling of WorldGenerator, WorldClock and the RV; StartRun restores the opening delivery.
 
 signal changed ## The list, a station or the quota's phase moved on.
 signal delivered(station_id: String)
@@ -9,6 +9,7 @@ signal announced(lines: PackedStringArray, urgent: bool) ## The supervisor break
 signal reminded(lines: PackedStringArray) ## A reminder for the cab speaker, which may break up on the way.
 signal corrected(station_id: String) ## A station listed as online turned out to be dead.
 
+const MIN_CHARGE := 0.01
 const REFRESH := 400.0 ## Metres the RV moves before the stations around it are read again.
 const FIRST_COMMENDATION := 4812 ## The player's first delivery follows thousands.
 const DUE_SOON := 6.0 * DispatchProfile.HOUR
@@ -139,6 +140,10 @@ func _publish(found: Variant) -> void:
 	_stations = found.stations
 	if dispatch == null:
 		dispatch = RelayDirectory.dispatch(_field, rules())
+		var run := get_parent().get_node_or_null("StartRun") as StartRun
+		if run != null and run.home_supplied:
+			dispatch.quota.completed[dispatch.opening_id] = true
+			dispatch.quota.received[dispatch.opening_id] = 1
 		dispatch.quota.phase_changed.connect(_phase_changed)
 		dispatch.quota.delivered.connect(_delivered)
 		dispatch.quota.restored.connect(_restored)
@@ -272,8 +277,11 @@ func need(id: String) -> Dictionary:
 	return {"power": dispatch.quota.needs_power(wanted), "item": wanted.item, "count": dispatch.quota.missing(wanted)}
 
 
-static func powers(item_name: String) -> bool:
-	return item_name in rules().power_items
+static func powers(item: Dictionary) -> bool:
+	if item.get("name", "") not in rules().power_items: return false
+	var state: Dictionary = item.get("state", {})
+	var cell: Dictionary = state.get("battery", {})
+	return state.get("condition", 100.0) > 0.0 and cell.get("condition", 0.0) > 0.0 and cell.get("charge", 0.0) >= MIN_CHARGE
 
 
 ## Items a listed station still waits for.

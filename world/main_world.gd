@@ -1,5 +1,6 @@
 extends "res://world/world_base.gd"
 ## Production world keeps the shared checkpoint/readiness contract.
+var opening: OpeningRun
 var fresh_start := true
 var _initial_placement_done := false
 
@@ -30,11 +31,18 @@ func _enter_tree() -> void:
 
 func wake() -> void:
 	if fresh_start and $WorldGenerator.profile.opening_shelter_id() == "relay":
-		$Player.recovery.wake_on_bed($NewRv/Chassis)
+		$Player.recovery.wake_on_bed($NewRv/Chassis, false)
+		opening.wake()
 
 func _ready() -> void:
 	super._ready()
-	if restore_result.ok: get_node("StartRun").apply_actor_state()
+	if not restore_result.ok: return
+	get_node("StartRun").apply_actor_state()
+	if $WorldGenerator.profile.opening_shelter_id() == "relay":
+		opening = OpeningRun.new()
+		opening.name = "Opening"
+		add_child(opening)
+		opening.setup(self, fresh_start)
 
 func _terrain_ready(generator: Node) -> bool:
 	if not super._terrain_ready(generator): return false

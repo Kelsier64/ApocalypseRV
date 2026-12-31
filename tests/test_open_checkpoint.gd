@@ -10,6 +10,7 @@ const SHUTDOWN_GUARD = preload("res://tests/support/godot_472_shutdown.gd")
 const WAIT = preload("res://tests/support/test_wait.gd")
 const OPEN_SITES = preload("res://tests/support/open_sites.gd")
 const SAVE_PATH := "user://open_checkpoint_test.save"
+const PORT := preload("res://tests/support/relay_port.gd")
 var failures: Array[String] = []
 var world: Node3D
 
@@ -112,11 +113,31 @@ func _opening(checkpoint: Node) -> bool:
 	check(Vector2(rv.global_position.x, rv.global_position.z).distance_to(home.parking) < 1.0 and rv.global_basis.z.dot(home.building.basis.z) > 0.99, "Park facing the station")
 	check(run.phase == "preparing" and not clock.running and not clock.weather_running, "Preparation freezes the world")
 	check(get_nodes_in_group(Groups.MONSTERS).all(func(actor): return not world.is_ancestor_of(actor)), "No outdoor enemy before ignition")
+	var cab := rv.get_node("DispatchSpeaker") as DispatchSpeaker
+	check(rv.current_fuel == 0 and not rv.has_working_engine() and not rv.set_engine_running(true), "A dry, broken van")
+	check(rv.stored_items.size() == 7 and rv.stored_items[0].state.flashlight.charge == Flashlight.FULL_CHARGE / 2, "The driver's box")
+	check(rv.get_equipment().any(func(item): return item is FieldTerminal), "Mounted manual")
+	check(player.health_bar.feed.order.text == OpeningRun.PARTS, "Order visible from wake")
+	check(await WAIT.until(self, func(): return cab.speaking() and cab.speaker.stream == OpeningBriefing.CLIP), "The original tape plays")
 	var before := clock.capture()
 	var weather := clock.weather.capture()
 	for frame in Engine.physics_ticks_per_second: await physics_frame
 	check(clock.capture() == before and clock.weather.capture() == weather, "Preparation suspends both clocks")
 	check(OPEN_SITES.walkable(home, field, player, rv), "The approach has a person-sized route through the obstacles")
+	# Seek past the welcome and leave the cab for the last sentence.
+	player.global_position = rv.to_global(Vector3(4, 0, 0))
+	cab.speaker.seek(OpeningBriefing.ORDER_START)
+	check(rv.has_usable_power() and rv.interior_powered.cabin, "Live cab through the last line")
+	if not check(await WAIT.until(self, func(): return not cab.powered, 45000), "Recording ends outdoors in a blackout"): return false
+	check(rv.energy.battery.condition == 0 and rv.current_power == 0 and not rv.interior_powered.cabin, "The old cell is ruined")
+	check(not rv.get_node("TabletScreen/Details/Display").visible, "Management display goes dark")
+	var network := world.get_node("DispatchNetwork") as DispatchNetwork
+	var cargo := WorldEntities.get_container(world).get_children().filter(func(item):
+		return item is Item and item.item_name == network.dispatch.opening_item() and item.global_position.distance_to(
+			Vector3(home.door_court.x, home.building.origin.y, home.door_court.y)) < RelayGrounds.COURT)
+	if not check(cargo.size() == 1, "Exactly the wanted item by the body"): return false
+	cargo[0].pickup(player)
+	if not check(player.get_active_item_name() == network.need(home.id).item, "Carry the driver's delivery"): return false
 	var doors := get_nodes_in_group("poi_entrances").filter(func(node): return node.get_meta("poi_id", "") == home.id)
 	if not check(doors.size() == 1, "The station entrance streams in at the parked RV"): return false
 	var manager := world.get_node("PoiInstances") as PoiInstanceManager
@@ -124,6 +145,38 @@ func _opening(checkpoint: Node) -> bool:
 	if not check(manager.interior != null and manager.active_id == home.id, "The opening ground floor is accessible"): return false
 	check(manager.interior.monster_spawn_chance(1.0) == 0.0 and get_nodes_in_group(Groups.MONSTERS).all(
 		func(actor): return not manager.interior.is_ancestor_of(actor)), "Even guaranteed enemies cannot spawn on the opening floor")
+	var room := manager.interior.station.room
+	var parts := _parts(manager.interior)
+	if not check(parts.size() == 2 + OpeningSupplies.cans(rv, RelayOpening.drive_length(field)), "All supplies on the first floor"): return false
+	var kit: Item = parts.values().filter(func(item): return item.scene_file_path.ends_with("engine_repair_kit.tscn"))[0]
+	var kit_id := kit.persistent_id
+	for name in [ItemNames.BATTERY, ItemNames.GAS_CAN, kit.item_name]:
+		var part: Item = parts.values().filter(func(item): return item.item_name == name)[0]
+		var id := part.persistent_id
+		var state := part.capture_item_state()
+		part.pickup(player)
+		player.inventory.active_slot = 1
+		player.refresh_inventory()
+		await PORT.send(self, room, player)
+		await physics_frame
+		var returned := _parts(manager.interior)
+		if not check(returned.has(id) and returned[id].capture_item_state() == state
+				and room.shipments.is_empty() and not network.completed(home.id), "The hatch returns the same " + name): return false
+		parts = returned
+	player.inventory.active_slot = 0
+	player.refresh_inventory()
+	await PORT.send(self, room, player)
+	check(network.completed(home.id) and run.phase == "preparing", "Delivery counts before starting")
+	parts[kit_id].pickup(player)
+	parts.erase(kit_id)
+	await manager.leave()
+	await manager.enter(player, doors[0], home.id, doors[0].get_meta("poi_seed"))
+	var again := _parts(manager.interior)
+	check(again.size() == parts.size() and again.has_all(parts.keys()), "Re-entry preserves supplies")
+	for item: Item in again.values():
+		if item.item_name == ItemNames.BATTERY or item.item_name == ItemNames.GAS_CAN and not _has_can(player):
+			item.pickup(player)
+			parts.erase(item.persistent_id)
 	await manager.leave()
 	for phase in ["preparing", "started"]:
 		# The return marker can be across a tile boundary from the print bed.
@@ -139,13 +192,87 @@ func _opening(checkpoint: Node) -> bool:
 		check(run.phase == phase and clock.running == (phase == "started") and clock.weather_running == clock.running, "Restore " + phase)
 		var changes := []
 		run.phase_changed.connect(func(value): changes.append(value))
+		if phase == "preparing":
+			player = world.get_node("Player")
+			manager = world.get_node("PoiInstances")
+			network = world.get_node("DispatchNetwork")
+			cab = rv.get_node("DispatchSpeaker")
+			check(not cab.powered and not cab.speaking(), "F9 does not replay the briefing")
+			if not check(await WAIT.until(self, func(): return network.completed(home.id), 10000), "F9 keeps the first delivery"): return false
+			var door: Node = get_nodes_in_group("poi_entrances").filter(func(node): return node.get_meta("poi_id", "") == home.id)[0]
+			await manager.enter(player, door, home.id, door.get_meta("poi_seed"))
+			var restored := _parts(manager.interior)
+			check(restored.size() == parts.size() and restored.has_all(parts.keys()), "F9 preserves remaining fuel")
+			await manager.leave()
+			if not await _repair(rv, player): return false
+			if not check(rv.remove_battery_to_player(player), "Disconnect the charged cell before ignition"): return false
+			await physics_frame
+			await physics_frame
 		check(rv.set_engine_running(true), "Start the restored RV")
+		if phase == "preparing":
+			var code := network.code(field.opening.second_id)
+			check(player.health_bar.feed.order.text == "Station %s requires power. Locate the station." % code, "Second station on the HUD")
+			for i in 5: await physics_frame
+			check(not cab.powered and run.order_pending, "Unpowered start holds the voice order")
+			player.inventory.active_slot = player.inventory.items.find_custom(DispatchNetwork.powers)
+			player.refresh_inventory()
+			if not check(rv.exchange_battery(player), "Reconnect the working cell"): return false
+			var spoken := WordBank.caption(WordBank.tokenize("survey station %s . battery required ." % SupervisorVoice.code(code)))
+			check(await WAIT.until(self, func(): return cab.caption == spoken, 15000), "Cab orders the same station")
+			var seat := rv.get_node("DriverSeat")
+			seat.interact_hold(player)
+			rv.set_handbrake(false)
+			rv.gear = -1
+			var start := rv.global_position
+			Input.action_press("move_back")
+			check(await WAIT.until(self, func(): return rv.global_position.distance_to(start) > 5.0, 10000, true), "Reverse out along the road")
+			Input.action_release("move_back")
+			rv.set_handbrake(true)
+			await WAIT.until(self, func(): return rv.linear_velocity.length() < 0.3, 5000, true)
+			seat.exit_seat(true)
 		rv.set_engine_running(false)
 		check(rv.set_engine_running(true), "Restart the RV")
 		rv.set_engine_running(false)
 		check(changes == (["started"] if phase == "preparing" else []), "Only the first ignition emits a transition")
 		check(run.phase == "started" and clock.running and clock.weather_running, "Stopping never returns to preparation")
 	return true
+
+func _parts(inside: PoiInterior) -> Dictionary:
+	var items := {}
+	for item in inside.entities.get_children():
+		if item is Item and not item.is_queued_for_deletion() and ":opening:" in item.persistent_id:
+			items[item.persistent_id] = item
+	return items
+
+func _has_can(player: Node) -> bool:
+	return player.inventory.items.any(func(item): return item.name == ItemNames.GAS_CAN)
+
+func _repair(rv: Chassis, player: Node) -> bool:
+	var events := []
+	rv.battery_exchanged.connect(func(_socket, _old, _cell): events.append("battery"))
+	rv.engine_repair_committed.connect(func(_engine, _kit): events.append("engine"))
+	rv.refuel_committed.connect(func(_port, _can, _empty, _amount): events.append("fuel"))
+	for path in ["battery", "engine_repair_kit", "gas_can"]:
+		player.inventory.active_slot = player.inventory.items.find_custom(func(item): return item.scene_path == "res://props/%s.tscn" % path)
+		if not check(player.inventory.active_slot >= 0, "Collected " + path): return false
+		player.refresh_inventory()
+		match path:
+			"battery":
+				rv.get_battery_socket().interact(player)
+				check(rv.has_usable_power() and not DispatchNetwork.powers(player.inventory.active_item()), "Exchange leaves a useless battery")
+			"engine_repair_kit":
+				var hatch := rv.engine_bay.get_node("Hatch")
+				hatch.interact(player)
+				await WAIT.until(self, func(): return hatch.opened, 5000, true)
+				RepairOperation.new().step(player, rv.engine_bay, true, 4.0)
+				hatch.interact(player)
+				await WAIT.until(self, hatch.stable, 5000, true)
+			"gas_can": rv.get_node("FuelPort").interact(player)
+	var antenna := rv.get_node("SurveyAntenna") as SurveyAntenna
+	check(await WAIT.until(self, func(): return antenna.frame.get("log_count") == 2, 15000), "Battery brings back the two bearings")
+	check(await WAIT.until(self, func(): return rv.get_equipment().any(func(item):
+		return item is SurveyTablet and item.live and item.record.frame.get("log_count") == 2), 5000), "Restored dashboard shows the example")
+	return check(events == ["battery", "engine", "fuel"] and rv.has_working_engine() and rv.current_fuel == rv.fuel_per_gas_can, "Real service actions commit in order")
 
 func _forest(checkpoint: Node) -> void:
 	var generator: Node = world.get_node("WorldGenerator")

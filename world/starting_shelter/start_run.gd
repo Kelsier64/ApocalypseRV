@@ -5,6 +5,8 @@ signal phase_changed(phase: String)
 const STABLE_PHASES := ["preparing", "started", "sealed"]
 const GATE_SCRIPT = preload("res://world/starting_shelter/garage_gate.gd")
 const BUTTON_SCRIPT = preload("res://world/starting_shelter/garage_button.gd")
+var home_supplied := false
+var order_pending := false
 var phase := "preparing"
 var gate: ShelterGarageGate
 var shelter: Node3D
@@ -14,14 +16,17 @@ var _departure_check := 0.0
 var _status: Label
 
 static func valid_state(data: Variant) -> bool:
-	return data is Dictionary and data.size() == 2 and data.get("version") == 1 and data.get("phase") in STABLE_PHASES
+	return data is Dictionary and data.size() == 4 and data.get("version") == 2 and data.get("phase") in STABLE_PHASES \
+		and data.get("home_supplied") is bool and data.get("order_pending") is bool
 
 func capture() -> Dictionary:
-	return {"version": 1, "phase": phase}
+	return {"version": 2, "phase": phase, "home_supplied": home_supplied, "order_pending": order_pending}
 
 func restore(data: Dictionary) -> void:
 	if not valid_state(data): return
 	phase = data.phase
+	home_supplied = data.home_supplied
+	order_pending = data.order_pending
 	_spawn_applied = true
 	if is_inside_tree():
 		_apply_simulation()

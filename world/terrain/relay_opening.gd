@@ -73,6 +73,46 @@ static func clear_signal(field: WorldField, home: SitePlan, station: Dictionary)
 	return receives(park, station, sources)
 
 
+## Regional roads are trees. Each branch ends on an existing sampled point,
+## and reciprocal arms share their first point. Walk only the selected arms.
+static func drive_length(field: WorldField) -> float:
+	var path := route(field, RelayDirectory.region_key(field.opening.id), RelayDirectory.region_key(field.opening.second_id))
+	var edges := {}
+	for i in path.size():
+		var network := field.locations.network(path[i])
+		var links := network.local.duplicate()
+		if i > 0: links.append(network.arms[path[i - 1]])
+		if i + 1 < path.size(): links.append(network.arms[path[i + 1]])
+		for link: OpenRoad in links:
+			# The spline's final lerp can round a junction to a neighbouring
+			# float. Rejoin the original centreline sample within two centimetres.
+			var join := link.points[-1]
+			if link != links[0] and not edges.has(join):
+				for key: Vector2 in edges:
+					if key.distance_to(join) < 0.02:
+						join = key
+						break
+			for j in range(1, link.points.size()):
+				var a := link.points[j - 1]
+				var b := join if j == link.points.size() - 1 else link.points[j]
+				if not edges.has(a): edges[a] = []
+				if not edges.has(b): edges[b] = []
+				edges[a].append(b)
+				edges[b].append(a)
+	var start: Vector2 = field.opening.plan.connection
+	var end := field.locations.relay(field.regions.plan(path[-1])).connection
+	var distance := {start: RelayGrounds.COURT} # Include the turn back onto the road.
+	var queue := [start]
+	for point: Vector2 in queue:
+		if point == end: return distance[point]
+		for next: Vector2 in edges[point]:
+			if distance.has(next): continue
+			distance[next] = distance[point] + point.distance_to(next)
+			queue.append(next)
+	push_error("Disconnected opening route")
+	return INF
+
+
 static func route(field: WorldField, start: Vector2i, target: Vector2i) -> Array[Vector2i]:
 	var queue := [start]
 	var depth := {start: 0}

@@ -122,7 +122,9 @@ func demand_items(known_recipes: PackedStringArray, opening := false) -> PackedS
 	var result := PackedStringArray()
 	for id in demand_recipes:
 		if id not in known_recipes: continue
-		if opening and id in ["gasoline", "engine_repair_kit"]: continue
+		# Neither a repair part nor any possible item from the previous driver's box.
+		if opening and id in ["gasoline", "engine_repair_kit", "flashlight", "road_flare", "bandage",
+				"duct_tape", "recovery_jack", "chemical_lightstick", "painkillers", "canned_food", "energy_bar", "gas_can_empty"]: continue
 		var recipe := RecipeCatalog.find(id)
 		if recipe != null and (not opening or recipe.display_name not in power_items): result.append(recipe.display_name)
 	return result

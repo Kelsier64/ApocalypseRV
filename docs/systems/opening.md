@@ -1,12 +1,12 @@
 # Opening
 
-Every production unit wakes on the RV print bed down the road from an online relay. The RV currently works and has fuel. See [the design](../../GDD.md#section-2) and [remaining work](../plans/opening.md).
+Every production unit wakes on the RV print bed down the road from an online relay. The player follows its red lights, finds the previous driver and brings parts back to the stranded RV. See [the design](../../GDD.md#section-2) and [playtest checklist](../plans/README.md).
 
 ## Features
 
 - The [title screen](title.md), a new unit after a loss and a direct launch of [main_world](../../world/main_world.tscn) use the same opening. The station's red tower lights guide the walk through fog.
 - A first delivery takes one item. The supervisor lists a second station that needs power first. The player can tune its carrier and log a bearing from the parked RV.
-- The Field Terminal shows live vitals. Hold it and press RMB to search the manual. All pages are available immediately. The mounted and portable Training Terminal readers use the same [manual](../../equipment/training_manual.gd).
+- The Field Terminal on the right rear wall shows live vitals. Hold it and press RMB to search the manual. All pages are available immediately. The mounted and portable Training Terminal readers use the same [manual](../../equipment/training_manual.gd).
 
 ## Rules and values
 
@@ -15,16 +15,23 @@ Every production unit wakes on the RV print bed down the road from an online rel
 - The opening has a separate road end within `leave_radius` of the building. [Relay grounds](world.md#relay-surroundings) reserve the turning circle, the walking approach, gaps through obstacles and the entrance court. The walk varies by seed.
 - The second relay has a reciprocal route of at most `MAX_BORDERS` region crossings. Both station roads run to their local outposts. An arm joins its local road network and needs a matching arm across the border.
 - [SignalSurvey](../../core/signal_survey.gd) must lock the abandoned beacon at the panel's default gain and sector width, on the nearest bearing step. Matching carriers are sampled with their actual initial ranges.
-- The first demand excludes power items, gasoline and engine repair kits. The second station is abandoned and listed truthfully. See [dispatch](dispatch.md) for distance bands, coverage and quota rules.
+- The first demand excludes power items, gasoline, engine repair kits and all possible box contents. Pistol Ammo and Tire Patch Kit remain. The second station is abandoned and listed truthfully. See [dispatch](dispatch.md) for distance bands, coverage and quota rules.
+
+## Repair and departure
+
+- [OpeningRun](../../world/relay/opening_run.gd) plays the original welcome recording and shows “Replacement parts at the station. Follow the red lights.” The cab stays powered through the recording even if the player leaves. The old battery then loses all charge and condition. Early removal or a checkpoint yields a ruined cell. A powered cab can repeat the last line once after 45 seconds without progress on the approach.
+- The tank is dry and the engine starts at zero durability. One kit restores 150 of 450. The dud side uses cosmetic panel wear. The doors, tires and hull work. Use normal [vehicle service](rv.md). If the print bed has no power and no other bed can take a body order, [death ends the run](player.md).
+- The box holds a half-charged flashlight, canned food, an energy bar, a bandage, a Recovery Jack, an empty gasoline can and one seeded extra from Chemical Lightstick, Road Flare, Duct Tape and Painkillers.
+- [OpeningWalk](../../world/relay/opening_walk.gd) puts a tilted dud on the left of the turnaround. The entrance court holds a fresh crater, carryable player remains and one loose copy of `RelayDispatch.opening_item()`. A delivery counts before ignition. Until ignition this hatch returns service supplies with the usual refusal.
+- [OpeningSupplies](../../world/instances/opening_supplies.gd) reserves reachable spots before ordinary loot rolls. The dispatch room has a charged battery by the machine, storage has one kit on an open shelf and services has full cans by the generator. The last two rooms are guaranteed and lit. Neither the bunker nor tools are needed.
+- Fuel uses the connected road length to the second station, including a turnaround allowance. Budget 25% extra time at 12 m/s, with idle plus drive burn at the standard engine multiplier. Add continuous charging above the fuel reserve only. Round up to whole cans at the chassis fill rate. Carry surplus cans for longer routes.
+- After power returns, the roof receiver samples and logs two bearings on the first station along a seeded approach track ending at the RV. Both wedges remain on its frequency. Sector and Gain stay manual. This example track is independent of the route to the second station.
+- Ignition replaces the HUD order with “Station `<code>` requires power. Locate the station.” The cab says “Survey station `<code>`. Battery required.” once it has power and other speech has finished. The engine can start without a battery.
 
 ## Implementation contracts
 
 - `WorldField.opening` resolves the pair lazily. Workers share cached region keys and build their own site plans. `opening.plan.parking` is the RV centre. The RV faces back along the approach. `opening.id` and `opening.second_id` are stable site IDs. `RelayDirectory.opening_point` uses the building for dispatch, bulletin searches and giant protection.
 - [MainWorld](../../world/main_world.gd) places a fresh vehicle before streaming. The title waits for the wheels to settle. Direct launches wake at world readiness. Both call `BodyRecovery.wake_on_bed`, also used by the [fixed demo](../../tests/playgrounds/dispatch_demo_world.gd) with its own [profile](../../tests/playgrounds/support/dispatch_demo_profile.gd).
 - [StartRun](../../world/starting_shelter/start_run.gd) holds time, weather and outdoor encounters in `preparing`. The opening ground floor has no enemy spawns during preparation. The bunker uses its own instance ID and normal content rules. The first successful engine start emits `phase_changed("started")` once. Stopping the engine leaves the phase unchanged. The quota waits for `leave_radius` independently.
-- [F6/F9](saves.md) restores the phase and vehicle without waking a new body or emitting a start order. The `starting_shelter` profile retains the single-room garage and gate sequence for selected test worlds.
-- [Pair tests](../../tests/test_relay_dispatch.gd) cover seeded selection, reception, roads, parking and demand. [Checkpoint tests](../../tests/test_open_checkpoint.gd) exercise the wake, ground floor, ignition and both saved phases.
-
-## Stage 2
-
-The next change will disable the battery, engine and tank, stock the ground floor with repair supplies and fuel, and place the previous driver's body, crater and dud. Use `RelayDispatch.opening_item()` for the carried supply. Add the worked radar example, the manual aboard the RV, the welcome recording and supervisor orders. Use the phase signal for the order naming the second station and remove the previous-unit reminder then.
+- [F6/F9](saves.md) restores the phase and vehicle without replaying the tape. It remembers the first delivery and any pending cab order. The seed recreates the terrain marks and survey example. The body, cargo and supplies use ordinary item persistence. The `starting_shelter` profile retains the single-room garage and gate sequence for selected test worlds.
+- [Pair tests](../../tests/test_relay_dispatch.gd) cover seeded selection, reception, roads, parking, demand, clearance and survey intersections. [Opening tests](../../tests/test_opening.gd) check cargo, navigable supply positions and fuel. [Checkpoint tests](../../tests/test_open_checkpoint.gd) exercise wake, blackout, delivery, repair, delayed speech, departure and both saved phases.

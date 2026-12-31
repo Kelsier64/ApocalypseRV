@@ -1,6 +1,6 @@
 extends Node
 ## Main-world checkpoint. Serialized Variants contain no objects or executable code.
-const VERSION := 11
+const VERSION := 12
 const PATH := "user://rv_checkpoint_v%d.save" % VERSION
 const WORLD_SCENE := "res://world/main_world.tscn"
 const ROUTE_PRESSURE = preload("res://world/deviation_pressure.gd")
@@ -241,7 +241,7 @@ func validation_error(data: Dictionary) -> String:
 	if not ROUTE_PRESSURE.valid_state(data.route_pressure): return "route_pressure"
 	if not data.world_id is String or data.world_id != "relay": return "world_id"
 	var start_state: Variant = data.start_state
-	if not start_state is Dictionary or not start_state.get("version") is int or start_state.version != 1: return "start_state.version"
+	if not start_state is Dictionary or not start_state.get("version") is int or start_state.version != 2: return "start_state.version"
 	if not start_state.get("phase") is String or start_state.phase not in ["preparing", "started"]: return "start_state.phase"
 	if not StartRun.valid_state(start_state): return "start_state"
 	if not WorldClock.valid_state(data.clock): return "clock"

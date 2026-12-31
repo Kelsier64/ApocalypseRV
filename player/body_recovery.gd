@@ -12,6 +12,7 @@ const REMARK_SECONDS := 0.9 ## Added when the record carries a remark.
 const WAKE_SECONDS := 1.5
 var phase := Phase.IDLE
 var waking_in_printed_body := false
+var _announce_wake := true
 var station: CraftingStation
 var job_id := ""
 var observer: Camera3D
@@ -155,7 +156,7 @@ func _physics_process(delta: float) -> void:
 			if waking_in_printed_body:
 				player.camera.rotation.x = lerpf(wake_pitch, -.06, smoothstep(.7, WAKE_SECONDS, elapsed))
 			if elapsed >= WAKE_SECONDS:
-				if waking_in_printed_body:
+				if waking_in_printed_body and _announce_wake:
 					player.health_bar.feed.push("LNK", "Unit restored.")
 				reset()
 
@@ -331,7 +332,7 @@ func take_final_body() -> bool:
 	body.queue_free()
 	return true
 
-func wake_on_bed(rv: Chassis) -> void:
+func wake_on_bed(rv: Chassis, announce := true) -> void:
 	var bed: CraftingStation = rv.get_node("CraftingStation")
 	var body := bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, false, 0, 0) as PrintedPlayerBody
 	if body == null: body = bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, true, 0, 0) as PrintedPlayerBody
@@ -341,6 +342,7 @@ func wake_on_bed(rv: Chassis) -> void:
 	var target := body.controller_pose(player)
 	var nozzle: Vector3 = (bed.get_node("Details/Gantry/Carriage/Head") as Node3D).global_position
 	_take_body(body, target, nozzle)
+	_announce_wake = announce
 
 func wake() -> void:
 	_hide_hud(get_viewport())
@@ -405,6 +407,7 @@ func reset() -> void:
 	phase = Phase.IDLE
 	attempted = false
 	waking_in_printed_body = false
+	_announce_wake = true
 	elapsed = 0.0
 	hide()
 	set_physics_process(false)

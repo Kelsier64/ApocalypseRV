@@ -1,6 +1,6 @@
 # Saves
 
-F6 saves one checkpoint and F9 loads it. The [relay opening](opening.md) uses checkpoint version 11 and generation 33. Earlier files are incompatible.
+F6 saves one checkpoint and F9 loads it. The [relay opening](opening.md) uses checkpoint version 12 and generation 34. Earlier files are incompatible.
 
 ## Features
 
@@ -40,7 +40,7 @@ The saved fields are based on `Checkpoint.capture_world` and `VehicleSnapshot.ca
 - **Player** includes transform, inventory and selected slot, health, stamina and exhaustion, crouch, body state, hunger, and SAN.
 - **Vehicle** includes transform and linear and angular velocities, engine and gear, handbrake, fuel and capacity, materials and storage capacities, stored items, headlights and comfort settings, charging settings and state, service hatch, rear ramp, structure slots, four wheel slots, and mounted equipment.
 - **World** includes seed and generation profile, active and populated chunk keys, generated giant segments, actors, dormant items, destroyed trees, outdoor sites, saved POI interiors, rear wreck layout, route pressure, clock, and weather.
-- **Opening** stores `start_state` with its version and phase (`preparing` or `started`). The seed and profile reproduce the stations. The first vehicle restores to `NewRv/Chassis` so ignition still works after loading.
+- **Opening** stores `start_state` version 2 with the phase (`preparing` or `started`), first delivery (`home_supplied`) and unsaid ignition order (`order_pending`). Saving during the tape records a dead battery. Loading skips the tape. The seed and profile reproduce the stations. The first vehicle restores to `NewRv/Chassis` so ignition still works after loading.
 
 The active window (`chunk_keys`), first-visit ledger (`generated_keys`) and dormant item dictionary use signed column and row pairs. Keys must be unique. A loaded preview can be absent from the populated ledger and keeps its ordinary actors deferred.
 

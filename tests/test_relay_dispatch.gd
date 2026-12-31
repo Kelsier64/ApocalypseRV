@@ -317,6 +317,10 @@ func _openings() -> void:
 	var elapsed := 0
 	var slowest := 0
 	var farthest := 0.0
+	var far_seed := 0
+	var distances: Array[float] = []
+	var longest := 0.0
+	var long_seed := 0
 	var walks := {}
 	var supplies := {}
 	var seeds := range(-64, 64)
@@ -331,7 +335,30 @@ func _openings() -> void:
 		var other := RelayDirectory.station(field, dispatch.second_id)
 		var park := home.parking
 		var label := "Seed %d: " % seed_value
+		distances.append(dispatch.origin.length())
+		if dispatch.origin.length() > farthest: far_seed = seed_value
 		farthest = maxf(farthest, dispatch.origin.length())
+		var drive := RelayOpening.drive_length(field)
+		if drive > longest:
+			longest = drive
+			long_seed = seed_value
+		check(is_finite(drive) and drive >= home.parking.distance_to(field.locations.relay(field.regions.plan(
+			RelayDirectory.region_key(other.id))).connection) - 0.1, label + "connected road length")
+		var logbook := SignalSurvey.new()
+		OpeningRun.log_example(logbook, field, "D1")
+		var example := logbook.sample([], park, 0.0, "")
+		check(example.log_count == 2 and example.regions.size() == 2 and logbook.fixes.has(home.id)
+			and logbook.frequency == SurveyAntenna.frequency_of(home) and example.trail[-1].distance_to(park) < 0.01,
+			label + "two previous bearings and a track to the van")
+		for sector in example.regions:
+			check(example.trail.has(sector.area[0]) and Geometry2D.is_point_in_polygon(dispatch.origin, sector.area),
+				label + "logged from the track across the opening station")
+		var spots := OpeningWalk.positions(home)
+		for spot in [spots.body, spots.cargo, spots.crater]:
+			check(spot.distance_to(home.door_court) < RelayGrounds.COURT - StrikeCrater.REACH and spot.distance_to(park) > RelayGrounds.COURT,
+				label + "driver and strike in the clear court, beyond all service points and the road")
+		var left := (park - spots.dud as Vector2).dot(home.right)
+		check(left > 5.0 and park.distance_to(spots.dud) < RelayGrounds.COURT, label + "tilted dud clear of shell, front engine, right service side and straight exit")
 		var grounds := field.grounds(home)
 		var door := grounds.world(grounds.door)
 		walks[roundi(home.walk)] = true
@@ -379,4 +406,7 @@ func _openings() -> void:
 		if seed_value in SEEDS:
 			check(RelayOpening.search(WorldField.new(seed_value)) == [key, target], label + "repeatable pair")
 	check(walks.size() > 1 and supplies.size() > 1, "Walks and deliveries vary")
+	distances.sort()
+	print("OPENING median=%.1f p95=%.1f far_seed=%d longest_drive=%.1f seed=%d" % [
+		(distances[63] + distances[64]) * 0.5, distances[ceili(0.95 * distances.size()) - 1], far_seed, longest, long_seed])
 	print("OPENING seeds=%d farthest=%.1fm mean=%.2fms max=%.2fms" % [seeds.size(), farthest, elapsed * 0.001 / seeds.size(), slowest * 0.001])

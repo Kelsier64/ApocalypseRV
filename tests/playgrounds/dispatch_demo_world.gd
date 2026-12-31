@@ -83,7 +83,7 @@ const DEMO_OUTSIDE_LEAD := 2.0 ## Time to see the clear morning from outside bef
 
 enum Hint { NONE, APPROACH, DOOR, DESCEND, SALVAGE, FOUND_BATTERY, FOUND_TELEPHONE, SALVAGE_COMPLETE,
 	RECYCLE, CRAFT, TAKE_BATTERY, RADAR, PROCEED, ON_FOOT, POWER, TAPE, RETURN }
-const ORDER_REPEAT := 45.0 ## Seconds without progress before a reminder.
+const ORDER_REPEAT := OpeningBriefing.REPEAT ## Seconds without progress before a reminder.
 const HOME_DOOR_RANGE := 12.0 ## Metres from the first station's door that count as arriving.
 const RECYCLE_ORDER_RANGE := 10.0 ## Metres from the RV for the recycler order to be heard outdoors.
 const DRIVING_OFF := 2.0 ## m/s
@@ -234,7 +234,9 @@ func _ready() -> void:
 	rv = $NewRv/Chassis
 	var bed: CraftingStation = rv.get_node("CraftingStation")
 	bed.job_delivered.connect(func(_id: String, item: Item) -> void:
-		if DispatchNetwork.powers(item.item_name): _printed_battery = true)
+		if item.item_name in DispatchNetwork.rules().power_items:
+			item.battery.charge = DispatchNetwork.MIN_CHARGE
+			_printed_battery = true)
 	rv.get_node("TabletScreen").prepare_terminal = _prepare_terminal
 	network = $DispatchNetwork
 	network.roof_horns = false # They would talk over the giant's melody outside the lit station.
@@ -469,7 +471,7 @@ func _strip_home(inside: PoiInterior) -> void:
 
 
 func _needed(item: Item) -> bool:
-	return item.scene_file_path == SUPPLY or DispatchNetwork.powers(item.item_name) \
+	return item.scene_file_path == SUPPLY or item.item_name in DispatchNetwork.rules().power_items \
 		or item.scrap_yields.has(ItemNames.CHEMICALS) or item.scrap_yields.has(ItemNames.ELECTRONIC_SCRAP)
 
 
@@ -493,7 +495,7 @@ func _stage_bunker(inside: PoiInterior) -> void:
 	_hush(inside)
 	for actor in inside.entities.get_children():
 		if actor is BlackApparition or (actor is Monster and not actor is BarrelMan): actor.queue_free()
-		elif actor is Item and DispatchNetwork.powers(actor.item_name): actor.queue_free()
+		elif actor is Item and actor.item_name in DispatchNetwork.rules().power_items: actor.queue_free()
 	await get_tree().physics_frame
 	var placement := _placement(inside)
 	_lay_remains(inside, placement, _room(inside, REMAINS_ROOM))
@@ -744,7 +746,7 @@ func _process(delta: float) -> void:
 func _guide(delta: float) -> void:
 	var salvaged := _salvaged.size()
 	for item: Dictionary in player.inventory.items:
-		if DispatchNetwork.powers(item.name): _had_battery = true
+		if DispatchNetwork.powers(item): _had_battery = true
 		if item.scene_path in [CAR_BATTERY, TELEPHONE]: _salvaged[item.scene_path] = true
 	if _walked < MOVEMENT_LESSON_DISTANCE and player.get_player_mode() == player.PlayerMode.NORMAL and not player.is_gameplay_input_blocked():
 		if Input.get_vector("move_left", "move_right", "move_forward", "move_back").length_squared() > 0.0:
@@ -998,6 +1000,7 @@ func _give(path: String) -> void:
 	var item: Item = load(path).instantiate()
 	var label: String = item.definition.display_name if item.definition != null else item.item_name
 	var state := {"flashlight": {"charge": Flashlight.FULL_CHARGE, "on": false}} if path == TORCH else {}
+	if path == BATTERY: state = BatteryState.new().item_state()
 	_status = ("%s added" if player.add_item(label, item.is_large, path, state) else "No room for %s") % label
 	item.free()
 	player.refresh_inventory()
@@ -1388,7 +1391,7 @@ func _check_bunker() -> Array[String]:
 	print("DISPATCH_DEMO %s: that flood is there, and no pit on that way (%s, pits %s)" % ["ok" if FLOOD_ROOM in wet and not pits.any(func(id: String) -> bool: return id in passed) else "FAIL", wet, pits])
 	print("DISPATCH_DEMO %s: the loot is one floor down, with a floor below it" % ("ok" if inside.floor_at(loot[0].global_position) == 1 and InteriorLayout.floor_count(inside.layout) == 3 else "FAIL"))
 	print("DISPATCH_DEMO %s: the Raker sleeps behind the flood before the loot is taken" % ("ok" if is_instance_valid(raker) and raker.bunker_behavior.dormant and _room_at(inside, raker.global_position) == RAKER_DEN_ROOM else "FAIL"))
-	print("DISPATCH_DEMO %s: no ready-made battery on any floor" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Item and DispatchNetwork.powers(node.item_name)) else "FAIL"))
+	print("DISPATCH_DEMO %s: no ready-made battery on any floor" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Item and node.item_name in DispatchNetwork.rules().power_items) else "FAIL"))
 	var sleeper := _overprint(inside)
 	print("DISPATCH_DEMO %s: the Overprint sleeps on the third floor" % ("ok" if sleeper != null and sleeper.phase == Overprint.Phase.ASLEEP and inside.floor_at(sleeper.global_position) == 2 else "FAIL"))
 	print("DISPATCH_DEMO %s: a Barrel Man waits at the far end of the third floor" % ("ok" if _barrels(inside).any(func(actor: BarrelMan) -> bool: return _room_at(inside, actor.global_position) == BARREL_ROOM) else "FAIL"))

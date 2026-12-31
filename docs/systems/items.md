@@ -76,7 +76,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 ### Scavenge loot
 
-Each piece of named salvage yields materials based on what it is. Wire and radios supply Electronic Scrap, medical tins supply Chemicals, and paint buckets supply Chemicals and Rubber & Plastic. Sites select scenes from [weighted loot tables](poi.md#site-loot-tables). Generic roadside scrap still uses a variant keyed by its spawn location. The [item catalog](item-catalog.md) lists recycling ranges, and the [opening warehouse](opening.md#warehouse-spare-supplies) supplies fixed salvage.
+Each piece of named salvage yields materials based on what it is. Wire and radios supply Electronic Scrap, medical tins supply Chemicals, and paint buckets supply Chemicals and Rubber & Plastic. Sites select scenes from [weighted loot tables](poi.md#site-loot-tables). Generic roadside scrap still uses a variant keyed by its spawn location. The [item catalog](item-catalog.md) lists recycling ranges. The [opening station](opening.md) adds repair supplies.
 
 - The Corroded Car Battery and Bald Tire are recyclable props. The Gas Mask is salvage. The Empty Ammo Crate has no ammunition.
 - Circuit Board Rack and Vending Machine Core take two hands: both are about waist height or taller and are candidates for a Blender remodel with a grip. Every other salvage prop, including the Plastic Water Drum and Salvaged Motor, takes one hand. The drum hangs lower through its `carry_offset` so it stays clear of the view. A Propane Tank takes one hand and follows the [explosive cargo rules](enemies.md#barrels-and-barrel-man).
@@ -140,7 +140,7 @@ The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins
 
 ### Field terminal
 
-Press RMB with the Field Terminal in hand to search the [manual](opening.md). Its screen displays health, stamina, hunger, SAN, and the in-game day and time. It uses the outdoor world's clock in indoor instances. Craft it at the workbench, or look in a megashelter or deep bunker.
+Press RMB with the Field Terminal in hand to search the [manual](opening.md). Its screen displays health, stamina, hunger, SAN, and the in-game day and time. It uses the outdoor world's clock in indoor instances. Find one on the RV's right rear wall at the start, craft it at the workbench, or look in a megashelter or deep bunker.
 
 ### Pistol
 
