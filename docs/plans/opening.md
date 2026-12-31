@@ -8,7 +8,7 @@
 
 - **開局地點。** 用一座在線中繼站旁的車道盡頭取代 `orientation_shelter`。離開局最近的站目前一定是廢棄站（見[派遣系統](../systems/dispatch.md)），要改成第一座在線、第二座廢棄。這會改變世界生成，要更新 `generation_version`。
 - **可沿用的部分。** [Demo](../../tests/playgrounds/dispatch_demo_world.gd) 已有在列印床醒來、車停在路的盡頭、主管指令，以及預先寫入一條測向紀錄。
-- **主管簡報。** 詞庫還缺這些字：`supply`、`stations`、`require`、`supplies`、`deliver`、`any`、`every`、`recorded`、`as`、`deserters`、`failure`、`parts`、`follow`、`red`、`lights`、`will`、`live`、`read`、`manual`、`issued`、`advance`。「前任失聯」那句目前在離開開局後才播，要移進簡報。電力要撐到簡報念完才耗盡。
+- **主管簡報。** 詞庫還缺這些字：`will`、`live`、`deliver`、`supplies`、`any`、`every`、`parts`、`issued`、`advance`、`follow`、`red`、`lights`。「前任失聯」那句目前在離開開局後才播，要移進簡報。電力要撐到簡報念完才耗盡。
 - **前任與啞彈。** 遺體、彈坑、他帶的貨，以及插在車外地上的啞彈。啞彈不能擋住車開走的路。
 - **站內保證。** 地面層的電池與引擎維修包、與前任那件貨相符的需求。
 - **雷達範例。** 寫入前任的軌跡和兩筆測向紀錄。
