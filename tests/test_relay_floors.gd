@@ -1,7 +1,6 @@
 extends SceneTree
 ## Walk the player's actual capsule continuously through each type of shell.
 const CHAIN := preload("res://tests/support/megashelter_chain_contracts.gd")
-const CUT := ModularMegashelter.Cut
 var failures: Array[String] = []
 var actor: CharacterBody3D
 var arena := Node3D.new()
@@ -71,13 +70,24 @@ func _visit(seed_value: int, ruined: bool) -> void:
 			check(floors._map.floor_index == floors.levels - 2, label + "can page back down")
 		else:
 			check(not floors._map.visible, label + "hides the map outside")
-		if pass_index == 0 and ruined:
+		if pass_index == 0:
 			var eye := floors.to_global(Vector3(-3.25, route.back().y + 1.6, 0))
 			var space := arena.get_world_3d().direct_space_state
 			var ray := PhysicsRayQueryParameters3D.create(eye, eye + building.global_basis.z * 8, 1, [actor.get_rid()])
-			check(space.intersect_ray(ray).is_empty(), label + "has a clear view through the broken facade")
+			check(space.intersect_ray(ray).is_empty() == ruined, label + "has a clear view only through a broken facade")
 		route.reverse()
-	if not ruined:
+	if ruined:
+		# Repeat the final approach without turning back. A ray alone could
+		# miss a waist-high collider that would keep the player inside.
+		var edge := Vector3(-3.25, route.back().y, 0)
+		actor.global_position = floors.to_global(edge + Vector3.UP * 0.1)
+		for tick in 90:
+			await physics_frame
+			actor.velocity = building.global_basis.z * 4.0 + Vector3.DOWN * 3.0
+			actor.move_and_slide()
+		var feet: Vector3 = floors.to_local(actor.feet_position())
+		check(feet.z > 3.0 and feet.y < edge.y - 1.0 and manager.active_id.is_empty(), label + "allows a fall through the breach")
+	else:
 		await CHAIN._interact_key(self, manager, actor, building.get_node("Entrance"), building.get_node("ReturnPoint").global_transform, true, check)
 		check(manager.active_id == site.id + ":stairs" and manager.interior.profile_id == &"megashelter_stairwell", "The service door alone enters the underground route")
 		await manager.leave()

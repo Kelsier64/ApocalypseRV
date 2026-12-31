@@ -1670,8 +1670,10 @@ func _gallery_shot(shot: String) -> void:
 			await _frame(building.global_position + Vector3.UP * 12.04, _ground($WorldGenerator.field, door, 0))
 			await get_tree().create_timer(1.0).timeout
 		else:
-			await manager.enter(player, building, station.id, building.get_meta("poi_seed"))
-			var room := manager.interior.station.room
+			if not await _until(func() -> bool: return building.floors.station != null, 20.0):
+				Gallery.fail(get_tree(), "the station survey did not finish")
+				return
+			var room: DispatchRoom = building.floors.station.room
 			player.global_transform = room.room.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 1.6))
 			player.camera.rotation = Vector3.ZERO
 			_holding(ItemNames.BATTERY)
@@ -1684,7 +1686,6 @@ func _gallery_shot(shot: String) -> void:
 		clock.running = false
 		var building := await _entrance(HOME)
 		await manager.enter(player, building, HOME, building.get_meta("poi_seed"))
-		await manager.enter_link(&"megashelter_stairwell")
 		await manager.enter_link(&"bunker")
 		if not await _until(func() -> bool: return loot.size() == KEY_LOOT.size(), 10.0):
 			Gallery.fail(get_tree(), "the bunker did not stage")
