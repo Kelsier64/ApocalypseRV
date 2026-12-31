@@ -482,6 +482,19 @@ func check_briefing(unit: DispatchSpeaker) -> void:
 	check(unit.key_handset() == "Line busy", "The handset cannot cut the welcome short")
 	check(OpeningBriefing.caption_at(3.0) == "Welcome, driver!" and OpeningBriefing.caption_at(25.0).is_empty()
 		and OpeningBriefing.caption_at(27.0) == "Driver replacement complete.", "The ident separates the tape and supervisor captions")
+	var demo: AudioStreamWAV = load("res://assets/audio/dispatch_speaker/relay_k7_repair.wav")
+	check(demo.format == clip.format and demo.mix_rate == clip.mix_rate and not demo.stereo, "The demo's repair line can join the recording's samples")
+	var line := SupervisorVoice.IDENT
+	var other := OpeningBriefing.record_with_repair(line, "Other repair.")
+	var after := OpeningBriefing.REPAIR_START + line.get_length()
+	var parts: String = OpeningBriefing.CUES[OpeningBriefing.PARTS_START]
+	check(OpeningBriefing.caption_at(OpeningBriefing.REPAIR_START + 0.01, other.cues) == "Other repair."
+		and OpeningBriefing.caption_at(after - 0.01, other.cues) == "Other repair."
+		and OpeningBriefing.caption_at(after + 0.01, other.cues) == parts, "Another repair line moves the later captions with it")
+	var tail := roundi(OpeningBriefing.PARTS_START * clip.mix_rate) * 2
+	check(other.clip.data.slice(-(clip.data.size() - tail)) == clip.data.slice(tail)
+		and is_equal_approx(other.clip.get_length(), clip.get_length() + after - OpeningBriefing.PARTS_START),
+		"Only the repair line of the recording changes")
 	unit._on_service_stopped()
 	unit.play_briefing()
 	check(not unit.speaking() and not unit.inserting, "Power loss ends the recording and prevents a restart")

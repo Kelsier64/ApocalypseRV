@@ -41,6 +41,7 @@ var replying := false
 ## The supervisor is speaking. It waits only for a reply or the dispatch screen.
 var inserting := false
 var caption := "" ## Last line spoken here.
+var _cues := {} ## Timed captions of the recording that plays, or empty.
 var network: DispatchNetwork
 var _inserts: Array[Dictionary] = [] ## Clips waiting their turn, reminders last.
 var _reminding := false ## What plays is a reminder: it breaks up outside coverage and gives way.
@@ -131,8 +132,8 @@ func _process(delta: float) -> void:
 	$Needle.rotation_degrees.z = lerpf($Needle.rotation_degrees.z, angle, 1.0 - exp(-7.0 * delta))
 	var base := level_db[level] + _exterior_gain()
 	if speaker.playing:
-		if speaker.stream == OpeningBriefing.CLIP:
-			var line := OpeningBriefing.caption_at(speaker.get_playback_position())
+		if not _cues.is_empty():
+			var line := OpeningBriefing.caption_at(speaker.get_playback_position(), _cues)
 			if line != caption:
 				caption = line
 				BroadcastCaptions.show_for(speaker, caption)
@@ -157,8 +158,8 @@ func _exterior_gain() -> float:
 	if vehicle_audio.contains_cabin_point(camera.global_position): return 0.0
 	return -14.0 * vehicle_audio.shell_cover()
 
-func play_briefing() -> void:
-	_queue({"clip": OpeningBriefing.CLIP, "caption": ""}, false)
+func play_briefing(briefing := OpeningBriefing.record()) -> void:
+	_queue(briefing, false)
 
 ## Quota, demands and strikes. Urgent lines open with the attention tone, news with the network ident.
 func insert(lines: PackedStringArray, urgent := true) -> void:
@@ -191,6 +192,7 @@ func _play_insert() -> void:
 
 func _say(speech: Dictionary) -> void:
 	caption = speech.caption
+	_cues = speech.get("cues", {})
 	speaker.stream = speech.clip
 	SoundAttenuation.set_level_db(speaker, level_db[level] + _exterior_gain(), _speaker_cap)
 	speaker.play()

@@ -21,6 +21,8 @@ const CAPTURES := "res://.godot/dispatch-demo-captures/"
 const SEED := 2
 const HOME := "region:2,3:slot:relay"
 const STATION := "region:2,2:slot:relay"
+const RELAY_REPAIR := preload("res://assets/audio/dispatch_speaker/relay_k7_repair.wav") ## Names STATION. The demo's vehicle works.
+const RELAY_REPAIR_TEXT := "Relay K7 repair required."
 const SERVED: Array[String] = [HOME, "region:3,3:slot:relay"] ## The second is nearer than STATION, on the other road.
 const WITNESS := "region:3,2:slot:relay" ## Its road is where the staged first bearing was taken: far to the side, so the next one crosses it well.
 const SECTOR := 30.0 ## Of the staged first bearing and the Esc menu's shortcut.
@@ -445,7 +447,7 @@ func _announce_station(delay := 0.0, brief := false) -> void:
 	if brief: # In place of the news about the station, which the order on screen gives.
 		network._filed[station.id] = true
 		var cab := rv.get_node_or_null("DispatchSpeaker") as DispatchSpeaker
-		if cab != null: cab.play_briefing()
+		if cab != null: cab.play_briefing(OpeningBriefing.record_with_repair(RELAY_REPAIR, RELAY_REPAIR_TEXT))
 	network._relist()
 	_announced = true
 
@@ -1500,9 +1502,12 @@ func _check_hint(wanted: Hint, shot := "") -> void:
 func _check_briefing(cab: DispatchSpeaker) -> void:
 	var order := _hint_text(Hint.APPROACH)
 	await _expect(func() -> bool: return _hint == Hint.APPROACH and not _order_notice(order).is_empty(), "order appears: " + order, 5.0)
-	await _expect(func() -> bool: return cab.speaking() and cab.speaker.stream == OpeningBriefing.CLIP, "the cab plays the welcome recording", 5.0)
+	await _expect(func() -> bool: return cab.speaking() and cab.inserting, "the cab plays the welcome recording", 5.0)
 	await _shoot("01a_order_approach")
 	await _expect(func() -> bool: return cab.caption == "Driver replacement complete.", "the supervisor follows the damaged tape", OpeningBriefing.CLIP.get_length())
+	await _expect(func() -> bool: return cab.caption == RELAY_REPAIR_TEXT, "the supervisor names the relay to repair", 5.0)
+	print("DISPATCH_DEMO %s: the recorded relay is the station on the order" % ("ok" if RELAY_REPAIR_TEXT.contains(network.code(STATION)) else "FAIL"))
+	await _expect(func() -> bool: return cab.caption == "Replacement parts at the station.", "the parts order follows the relay", 5.0)
 	await _expect(func() -> bool: return not cab.speaking(), "the briefing plays to its end", 15.0)
 
 
