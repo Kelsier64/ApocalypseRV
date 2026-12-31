@@ -3,8 +3,8 @@ class_name OpeningBriefing
 
 const CLIP := preload("res://assets/audio/dispatch_speaker/welcome_driver.wav")
 const ORDER := "follow the red lights ."
-const ORDER_START := 34.04
-const ORDER_END := 35.40 # Before the receiver clicks off.
+const ORDER_START := 32.80
+const ORDER_END := 34.16 # Before the receiver clicks off.
 const CUES := {
 	2.54: "Welcome, driver!",
 	4.10: "On behalf of the Emergency Logistics Network,",
@@ -17,7 +17,7 @@ const CUES := {
 	23.756: "",
 	26.541: "Driver replacement complete.",
 	28.58: "Vehicle repair required.",
-	30.61: "Replacement parts available at the nearest relay station.",
+	30.61: "Replacement parts at the station.",
 	ORDER_START: "Follow the red lights.",
 	ORDER_END: "",
 }

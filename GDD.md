@@ -212,7 +212,7 @@ Demo 不放舊防線和廢車，第二段路也不放高草，免得結尾的追
 >
 > Vehicle repair required.
 >
-> Replacement parts available at the nearest relay station.
+> Replacement parts at the station.
 >
 > Follow the red lights.
 
