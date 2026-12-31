@@ -196,7 +196,7 @@ Demo 不放舊防線和廢車，第二段路也不放高草，免得結尾的追
 
 > Attention. Unit Kilo seven. Fabrication complete.
 >
-> Unit Kilo six. Status lost. Vehicle assigned to unit Kilo seven.
+> Unit Kilo six. Status lost. Vehicle assigned to unit Kilo seven. You will live in this vehicle until the mission is complete.
 >
 > Mission. Supply delivery. Relay stations require supplies.
 >
@@ -206,8 +206,11 @@ Demo 不放舊防線和廢車，第二段路也不放高草，免得結尾的追
 >
 > Vehicle status. Battery failure. Engine failure.
 >
-> Replacement parts are at station J4. Follow the red lights.
+> Read the manual in the vehicle. Replacement parts are at station J4.
+>
+> Commendation issued in advance. Follow the red lights.
 
+- **簡報的荒謬來自公文式的客套。** 主管不親切，也不說笑。它照表念出永遠不會完成的任務，玩家什麼都還沒做就先發嘉獎，接著玩家走出去就看到前任的屍體。
 - **前任怎麼死的，不說明。** 他配額逾期，帶著貨徒步衝向中繼站，在門前被炸死。製造台照樣重印他；瞄準 RV 的第二發落在車旁，是一顆啞彈，震壞了車，斜插在外面的地上。主管已經把他登記為損失，所以印完醒來的玩家成了下一號。啞彈只出現在車外，不插在車體上或車內。主管只說他失聯，不提打擊。
 - **雷達讓玩家自己研究。** 第一座站靠紅燈就找得到，前任留下的紀錄是做完的範例。面板的功能一開始就全部開放，頻率已經調好。主管只說要找哪座站，不說怎麼找。按鍵提示照常顯示，操作手冊放在車上。
 - **依種子變化的**有中繼站的外觀、地形與霧、走路的距離、前任倒下的位置，以及站要的貨。
