@@ -68,6 +68,7 @@ func run() -> void:
 			check(not speaker.powered and not speaker.speaker.playing and not speaker.is_fixed, "Destroying the supporting roof drops and silences the receiver")
 		else:
 			speaker.step_work(0.1)
+			check_briefing(speaker)
 			speaker.remind(NIGHT)
 			check(speaker.speaker.playing, "A powered receiver passes on a reminder")
 			speaker.take_damage(speaker.max_health)
@@ -470,6 +471,31 @@ func _lost(unit: DispatchSpeaker) -> float:
 		if unit.speaker.volume_db < level - unit.dropout_depth_db * 0.5: lost += 1
 	return float(lost) / steps
 
+func check_briefing(unit: DispatchSpeaker) -> void:
+	var clip := OpeningBriefing.CLIP
+	var ident := SupervisorVoice.IDENT
+	check(clip.mix_rate == ident.mix_rate and not clip.stereo and clip.format == AudioStreamWAV.FORMAT_16_BITS,
+		"The recorded order can share PCM samples with the reminder ident")
+	unit.play_briefing()
+	check(unit.speaking() and unit.inserting and unit.speaker.stream == clip and unit.caption.is_empty(),
+		"The music starts without an extra ident or a caption revealing the message")
+	check(unit.key_handset() == "Line busy", "The handset cannot cut the welcome short")
+	check(OpeningBriefing.caption_at(3.0) == "Welcome, driver!" and OpeningBriefing.caption_at(25.0).is_empty()
+		and OpeningBriefing.caption_at(27.0) == "Driver replacement complete.", "The ident separates the tape and supervisor captions")
+	unit._on_service_stopped()
+	unit.play_briefing()
+	check(not unit.speaking() and not unit.inserting, "Power loss ends the recording and prevents a restart")
+	unit.step_work(0.1)
+	unit.remind(PackedStringArray([OpeningBriefing.ORDER]))
+	var repeat := unit.speaker.stream as AudioStreamWAV
+	var last := WordBank.caption(WordBank.tokenize(OpeningBriefing.ORDER))
+	check(unit.caption == last and OpeningBriefing.caption_at(OpeningBriefing.ORDER_START) == last, "The reminder repeats the last instruction")
+	check(_has_ident(repeat) and repeat.data.slice(ident.data.size()) == clip.data.slice(
+		roundi(OpeningBriefing.ORDER_START * clip.mix_rate) * 2, roundi(OpeningBriefing.ORDER_END * clip.mix_rate) * 2),
+		"The repeat uses the full sentence from the recording after one ident")
+	unit.speaker.stop()
+	unit._finished()
+
 func check_word_bank() -> void:
 	var bank := SupervisorVoice.BANK
 	check(bank != null and not bank.words.is_empty(), "Broadcasts speak from the generated word bank")
@@ -482,7 +508,6 @@ func check_word_bank() -> void:
 	check(bank.missing(PackedStringArray(WordBank.DIGITS + WordBank.LETTERS)).is_empty(), "Bank holds every digit and call letter")
 	for line in [SupervisorReminders.FOG, SupervisorReminders.NIGHT, SupervisorReminders.predecessor(DispatchNetwork.unit)]:
 		check(bank.missing(WordBank.tokenize(line)).is_empty(), "Reminder '%s' uses banked words" % line)
-	check(bank.missing(WordBank.tokenize(" ".join(SupervisorVoice.BRIEFING))).is_empty(), "The opening briefing uses banked words")
 	check(SupervisorReminders.predecessor(1).begins_with("unit kilo nine nine ."), "The unit before the first is the last of the round")
 	var receiver := preload("res://equipment/dispatch_speaker.tscn").instantiate() as DispatchSpeaker
 	for line in receiver.replies: check(bank.missing(WordBank.tokenize(line)).is_empty(), "Handset reply '%s' uses banked words" % line)

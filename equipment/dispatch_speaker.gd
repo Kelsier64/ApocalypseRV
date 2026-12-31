@@ -1,6 +1,6 @@
 extends Item
 class_name DispatchSpeaker
-## Carries only the supervisor's private line. Relay stations are heard from the survey tablet.
+## Plays the vehicle's welcome recording and the supervisor's private line.
 
 const SCENE := "res://equipment/dispatch_speaker.tscn"
 const KNOB := preload("res://assets/audio/events/dispatch_speaker/knob.tres")
@@ -42,7 +42,7 @@ var replying := false
 var inserting := false
 var caption := "" ## Last line spoken here.
 var network: DispatchNetwork
-var _inserts: Array[Dictionary] = [] ## SupervisorVoice.record clips waiting their turn, reminders last.
+var _inserts: Array[Dictionary] = [] ## Clips waiting their turn, reminders last.
 var _reminding := false ## What plays is a reminder: it breaks up outside coverage and gives way.
 var _reply_index := 0
 var _rng := RandomNumberGenerator.new()
@@ -131,6 +131,11 @@ func _process(delta: float) -> void:
 	$Needle.rotation_degrees.z = lerpf($Needle.rotation_degrees.z, angle, 1.0 - exp(-7.0 * delta))
 	var base := level_db[level] + _exterior_gain()
 	if speaker.playing:
+		if speaker.stream == OpeningBriefing.CLIP:
+			var line := OpeningBriefing.caption_at(speaker.get_playback_position())
+			if line != caption:
+				caption = line
+				BroadcastCaptions.show_for(speaker, caption)
 		_drop_in -= delta
 		if _drop_in <= 0.0:
 			_drop_in = _rng.randf_range(dropout_interval.x, dropout_interval.y)
@@ -152,11 +157,17 @@ func _exterior_gain() -> float:
 	if vehicle_audio.contains_cabin_point(camera.global_position): return 0.0
 	return -14.0 * vehicle_audio.shell_cover()
 
+func play_briefing() -> void:
+	_queue({"clip": OpeningBriefing.CLIP, "caption": ""}, false)
+
 ## Quota, demands and strikes. Urgent lines open with the attention tone, news with the network ident.
 func insert(lines: PackedStringArray, urgent := true) -> void:
 	_queue(SupervisorVoice.record(lines, SupervisorVoice.ALERT.data if urgent else SupervisorVoice.ident()), false)
 
 func remind(lines: PackedStringArray) -> void:
+	if lines.size() == 1 and lines[0] == OpeningBriefing.ORDER:
+		_queue(OpeningBriefing.reminder(), true)
+		return
 	_queue(SupervisorVoice.record(lines, SupervisorVoice.ident()), true)
 
 func _queue(speech: Dictionary, reminder: bool) -> void:

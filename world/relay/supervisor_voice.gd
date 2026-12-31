@@ -13,15 +13,6 @@ const SPOKEN := {
 	"Bandage": "bandage", "Duct Tape": "duct tape", "Tire Patch Kit": "tire patch kit",
 	"Large Capacity Battery": "large capacity battery", "Upgraded Engine": "upgraded engine",
 }
-## What a new unit hears first, whatever its number.
-const BRIEFING: PackedStringArray = [
-	"fabrication complete . welcome .",
-	"the previous driver no longer requires this vehicle .",
-	"you will live in it until the mission is complete . no driver has completed the mission .",
-	"deliver supplies to any relay station every three days .",
-	"replacement parts are at the station ahead .",
-	"follow the red lights .",
-]
 const BEARINGS := ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
 
 

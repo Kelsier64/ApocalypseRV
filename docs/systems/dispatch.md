@@ -17,6 +17,7 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Relay station | Interactions, the supervisor's replies and the lights spreading through one interior | [RelayStation](../../world/relay/relay_station.gd) |
 | Building sound | Air in every shelter room's ceiling duct, and horns that repeat the terminal in every other room | [StationDuct](../../world/relay/station_duct.gd) |
 | Voice | Joins bank words into the lines the terminal and the RV screen speak | [SupervisorVoice](../../world/relay/supervisor_voice.gd) |
+| Opening | Vehicle welcome tape, damage, network ident, supervisor's repair order and timed captions | [OpeningBriefing](../../world/relay/opening_briefing.gd) |
 | RV dispatch screen | Craftable device, preinstalled on the left window post of both RV presets | [DispatchScreen](../../equipment/dispatch_screen.gd), [full page](../../equipment/dispatch_screen_ui.gd) |
 | Cab alerts | Tone and message on the [cab speaker](rv.md#onboard-dispatch-speaker) for new demands, a quota about to run out, an overdue quota and a strike | [DispatchSpeaker](../../equipment/dispatch_speaker.gd) |
 | Cab reminders | Fog, darkness, the previous unit and a giant taken for a working unit, once each | [SupervisorReminders](../../world/relay/supervisor_reminders.gd) |
@@ -53,6 +54,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 ### Supervisor line and station radio
 
 - The supervisor has a private line to the cab speaker. It has no frequency and never shows on the spectrum, so tuning cannot lose it. Each station has its own carrier.
+- On waking in the [demo](../../tests/playgrounds/dispatch_demo_world.gd), the cab plays the vehicle's old welcome tape in place of the first demand announcement. The tape catches on “home”, then the network ident introduces four complete supervisor sentences. A single [recording](../../assets/audio/dispatch_speaker/README.md) goes through the normal alert queue. The first order stays on screen. Its reminder plays the ident and only “Follow the red lights.” The demo still starts with a working RV. The [broken RV opening](../plans/opening.md) is pending.
 - The supervisor has no routine broadcast; every line follows an event. Quota, demands and strikes are alerts. An alert waits only for a handset reply or the RV screen's reading, and alerts queue in order. A speaker that is off or unpowered drops it; the HUD notice still appears.
 - A station is announced once, when it first comes onto the list. The opening list is not announced. The quota alert comes `DUE_SOON` before the deadline, again after an extension.
 - The rest are [reminders](../../world/relay/supervisor_reminders.gd). An alert cuts one short and goes ahead of those waiting, and the handset interrupts it. Far outside coverage a reminder loses words; an alert never does.

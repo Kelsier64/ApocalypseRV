@@ -446,7 +446,8 @@ func _announce_station(delay := 0.0, brief := false) -> void:
 	if delay > 0.0: await get_tree().create_timer(delay, false).timeout
 	if brief: # In place of the news about the station, which the order on screen gives.
 		network._filed[station.id] = true
-		network.announced.emit(SupervisorVoice.BRIEFING, false) # Not a reminder, so weak coverage costs it no words.
+		var cab := rv.get_node_or_null("DispatchSpeaker") as DispatchSpeaker
+		if cab != null: cab.play_briefing()
 	network._relist()
 	_announced = true
 
@@ -920,7 +921,7 @@ func _hint_text(hint: Hint) -> String:
 func _hint_voice(hint: Hint) -> String:
 	var code := SupervisorVoice.code(network.code(station.id))
 	match hint:
-		Hint.APPROACH: return SupervisorVoice.BRIEFING[-1]
+		Hint.APPROACH: return OpeningBriefing.ORDER
 		Hint.SALVAGE_COMPLETE: return "return salvage to vehicle ."
 		Hint.CRAFT: return "materials complete . battery required ."
 		Hint.RADAR: return "survey station %s ." % code
@@ -1135,7 +1136,7 @@ func _walk() -> void:
 		await get_tree().create_timer(2.5).timeout
 		await _shoot("01_wake")
 		print("DISPATCH_DEMO %s: the player wakes empty-handed with the flashlight stowed" % ("ok" if player.held_item_node == null and player.inventory.items.any(func(item: Dictionary) -> bool: return item.scene_path == TORCH) else "FAIL"))
-		await _expect(func() -> bool: return _announced and _listed(), "the supervisor names the dead station", 5.0)
+		await _expect(func() -> bool: return _announced and _listed(), "the order lists the dead station", 5.0)
 		await _check_briefing(cab)
 		var duplicate_dsp: bool = player.health_bar.feed.lines.any(func(line: Dictionary) -> bool: return line.source == "DSP")
 		print("DISPATCH_DEMO %s: the order is the only DSP line" % ("FAIL" if duplicate_dsp else "ok"))
@@ -1500,14 +1501,10 @@ func _check_hint(wanted: Hint, shot := "") -> void:
 func _check_briefing(cab: DispatchSpeaker) -> void:
 	var order := _hint_text(Hint.APPROACH)
 	await _expect(func() -> bool: return _hint == Hint.APPROACH and not _order_notice(order).is_empty(), "order appears: " + order, 5.0)
-	var missing := SupervisorVoice.BANK.missing(WordBank.tokenize(" ".join(SupervisorVoice.BRIEFING)))
-	print("DISPATCH_DEMO %s: the word bank holds the briefing" % ("ok" if missing.is_empty() else "FAIL"))
-	var recording := SupervisorVoice.record(SupervisorVoice.BRIEFING, SupervisorVoice.ident())
-	await _expect(func() -> bool: return cab.speaking() and cab.caption == recording.caption, "cab speaker: " + recording.caption, 10.0)
-	var clip := cab.speaker.stream as AudioStreamWAV
-	print("DISPATCH_DEMO %s: the ident opens the briefing, %.1f s in all" % ["ok" if clip != null and clip.data == recording.clip.data else "FAIL", recording.clip.get_length()])
+	await _expect(func() -> bool: return cab.speaking() and cab.speaker.stream == OpeningBriefing.CLIP, "the cab plays the welcome recording", 5.0)
 	await _shoot("01a_order_approach")
-	await _expect(func() -> bool: return not cab.speaking(), "the briefing plays to its end", recording.clip.get_length() + 5.0)
+	await _expect(func() -> bool: return cab.caption == "Driver replacement complete.", "the supervisor follows the damaged tape", OpeningBriefing.CLIP.get_length())
+	await _expect(func() -> bool: return not cab.speaking(), "the briefing plays to its end", 15.0)
 
 
 func _check_order_repeats() -> void:
