@@ -11,7 +11,7 @@ Codex has its own harness in this repo (`AGENTS.md`, `.codex/`) with the same ru
 
 ## Ask first
 
-Image runs need no question: the user allowed them for good on 2026-12-31. Never start any other run on your own initiative. Once the task is settled, follow [Discuss, then offer once](../../../CLAUDE.md#delegation): the card names the task and the mode, and offers Codex or doing it yourself, your recommendation first. A write run also needs the landing choice, `main` or a PR. Use `main` unless the change is large enough to ask about.
+Image runs need no question: the user allowed them for good on 2026-12-31. Never start any other run on your own initiative. Once the task is settled, follow [Discuss, then offer once](../../../CLAUDE.md#delegation): the card names the task and the mode, and offers Codex or doing it yourself, your recommendation first. Pick the model and effort from [Model and effort](#model-and-effort) before asking: state them with a one-line reason in the text before the card, and repeat them in the Codex option (for example "Codex: gpt-6.2-sol, high"), because the card may hide that text. A write run also needs the landing choice, `main` or a PR. Use `main` unless the change is large enough to ask about.
 
 ## Route
 
