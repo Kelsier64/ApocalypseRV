@@ -482,6 +482,7 @@ func check_word_bank() -> void:
 	check(bank.missing(PackedStringArray(WordBank.DIGITS + WordBank.LETTERS)).is_empty(), "Bank holds every digit and call letter")
 	for line in [SupervisorReminders.FOG, SupervisorReminders.NIGHT, SupervisorReminders.predecessor(DispatchNetwork.unit)]:
 		check(bank.missing(WordBank.tokenize(line)).is_empty(), "Reminder '%s' uses banked words" % line)
+	check(bank.missing(WordBank.tokenize(" ".join(SupervisorVoice.BRIEFING))).is_empty(), "The opening briefing uses banked words")
 	check(SupervisorReminders.predecessor(1).begins_with("unit kilo nine nine ."), "The unit before the first is the last of the round")
 	var receiver := preload("res://equipment/dispatch_speaker.tscn").instantiate() as DispatchSpeaker
 	for line in receiver.replies: check(bank.missing(WordBank.tokenize(line)).is_empty(), "Handset reply '%s' uses banked words" % line)

@@ -56,6 +56,8 @@
     "tire": "Tire", "patch": "Patch", "large": "Large", "capacity": "Capacity", "upgraded": "Upgraded",
     "forecast": "Forecast", "heavy": "Heavy", "rain": "Rain",
     "north": "North", "northeast": "Northeast", "east": "East", "southeast": "Southeast", "south": "South",
-    "southwest": "Southwest", "west": "West", "northwest": "Northwest", "frequency": "Frequency", "point": "Point"
+    "southwest": "Southwest", "west": "West", "northwest": "Northwest", "frequency": "Frequency", "point": "Point",
+    "welcome": "Welcome", "previous": "Previous", "driver": "Driver", "longer": "Longer", "requires": "Requires", "will": "Will", "live": "Liv", "it": "It", "has": "Has",
+    "completed": "Completed", "deliver": "Deliver", "supplies": "Supplies", "any": "Any", "every": "Every", "parts": "Parts", "follow": "Follow", "red": "Red", "lights": "Lights"
   }
 }
