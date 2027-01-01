@@ -27,13 +27,52 @@
 
 ## 分段的命令與紀錄
 
-三到四段已定案，還沒做。意圖見 GDD「戰時的命令還在下」。現在每個訊號永遠只念 [signal_profile](../../core/audio/signal_profile.gd) 裡的一句。
+已定案，還沒做。意圖見 GDD「戰時的命令還在下」。現在每個訊號永遠只念 [signal_profile](../../core/audio/signal_profile.gd) 裡的一句。
 
 - `orders` 與 `past` 改成一組一組的短篇，每組三到四段。同一組的單位編號、避難所代號等欄位只抽一次，各段共用。
-- 同一個訊號永遠播同一組，第一段到最後一段按順序，播完從頭。守則、線索、名冊與摩斯碼不變。
+- 同一個訊號永遠播同一組，第一段到最後一段連著講完，段與段之間停 10 到 20 秒，整組播完再安靜 2 到 4 分鐘，然後從頭。會輪流播歌的訊號也一次講完整組，再輪到歌。守則、線索、名冊與摩斯碼的長度和空檔不變。
 - 故障設備仍取命令的第一句來重複。
-- 段與段之間停多久、各組的句子，還在跟使用者討論。缺的單字補進[詞庫](../../assets/audio/dispatch_voice/README.md)。
 - [節目表測試](../../tests/support/signal_programme_contracts.gd)加上：同組各段的編號一致、順序固定、每個字詞庫都有。
+
+驗收：不換台聽完一組，聽得出是同一件事的經過。試玩時判斷整組後的安靜會不會太久。
+
+### 故事
+
+取代現有的 `orders` 與 `past`。`{unit}`、`{shelter}` 是隨機的字母加兩位數，`{station}` 是不存在的中繼站。語氣已由使用者認可，「不要偏離」以下的各組還沒看過。
+
+| 題材 | 各段 |
+|---|---|
+| 避難所 | `{shelter} . status open . power nominal . bodies three one two .`<br>`{shelter} . status closed . power nominal . bodies three one two .`<br>`{shelter} . status closed . power offline . bodies three one two .`<br>`evacuation of {shelter} complete . bodies received zero .` |
+| 補給 | `all units . resupply arrival in six days .`<br>`all units . resupply arrival in two days .`<br>`all units . resupply arrival in zero days .`<br>`resupply complete . supplies received zero .` |
+| 替換 | `unit {letter} {digit} four . status lost . replacement assigned .`<br>`unit {letter} {digit} five . status lost . replacement assigned .`<br>`unit {letter} {digit} six . status lost . replacement assigned .`<br>`unit {letter} {digit} seven . delivery received . status lost .` |
+| 任務進度 | `mission progress nominal . units active nine six .`<br>`mission progress nominal . units active four one .`<br>`mission progress nominal . units active three .`<br>`mission progress nominal . units active zero .` |
+| 求電池 | `{shelter} . demand received . battery .`<br>`{shelter} . demand denied . power nominal .`<br>`{shelter} . power offline .`<br>`{shelter} . demand completed .` |
+| 沒有回應 | `{unit} . report status .`<br>`{unit} . report status .`<br>`{unit} . no response received . status nominal .` |
+| 沒有車 | `{unit} . vehicle lost .`<br>`{unit} . replacement vehicle denied .`<br>`{unit} . assignment overdue .`<br>`{unit} . delivery received . vehicle not required .` |
+| 天氣 | `forecast . heavy rain in eight hours . evacuation route open .`<br>`forecast . heavy rain in two hours . evacuation route closed .`<br>`forecast . clear . evacuation route open . units active zero .` |
+| 不要偏離 | `all units . maintain assigned route . do not deviate .`<br>`all units . road blocked . maintain assigned route .`<br>`all units . road lost . maintain assigned route .`<br>`all units . route ends . do not deviate .` |
+| 嘉獎 | `{unit} . delivery received . commendation one .`<br>`{unit} . delivery received . commendation two .`<br>`{unit} . status lost . commendation three .`<br>`{unit} . status lost . commendation four .` |
+| 不存在的站 | `{unit} . proceed to {station} .`<br>`{station} . status offline . {unit} . proceed .`<br>`{station} . status abandoned . {unit} . proceed .`<br>`{unit} . arrival overdue .` |
+| 死亡證明 | `{unit} . death report received .`<br>`{unit} . death report unverified . assignment active .`<br>`{unit} . report death immediately .`<br>`{unit} . no report received . death denied .` |
+| 彈藥 | `{unit} . demand received . ammunition .`<br>`{unit} . demand authorized . ammunition .`<br>`{unit} . delivery complete . ammunition box one . ammunition zero .` |
+| 容量 | `{shelter} . capacity two zero zero . bodies one eight zero .`<br>`{shelter} . capacity two zero zero . bodies four five zero .`<br>`{shelter} . capacity two zero zero . entry denied .`<br>`{shelter} . capacity nominal . bodies two zero zero .` |
+| 燈 | `{shelter} . lights offline until evacuation complete .`<br>`{shelter} . evacuation in two days . lights offline .`<br>`{shelter} . evacuation complete . lights restored . bodies zero .` |
+| 有人進來 | `{shelter} . unauthorized entry . level one .`<br>`{shelter} . unauthorized entry . level two .`<br>`{shelter} . unauthorized entry . level three .`<br>`{shelter} . entry authorized .` |
+| 重印 | `{unit} . reprint authorized .`<br>`{unit} . reprint complete . bodies one .`<br>`{unit} . reprint complete . bodies two .`<br>`{unit} . file corrected . bodies one .` |
+| 任務期限 | `all units . mission ends in three zero days .`<br>`all units . mission ends in three zero days .`<br>`all units . mission ends in three zero days . days active nine nine nine nine .` |
+| 維修包 | `{unit} . engine offline . repair kit required .`<br>`{unit} . repair kit authorized . proceed to {station} .`<br>`{unit} . no arrival . repair kit refused .` |
+| 回收 | `all units . recover materials along assigned route .`<br>`all units . recover parts along assigned route .`<br>`all units . recover bodies along assigned route .`<br>`salvage complete . materials restored .` |
+
+### 守則
+
+保留現有兩條，再加下面四條。`off`、`underground`、`run`、`approach`、`unmarked`、`barrels` 要補進[詞庫](../../assets/audio/dispatch_voice/README.md)。怪物的行為改了，守則要跟著改，因為守則永遠是真的。
+
+| 守則 | 根據 |
+|---|---|
+| `survival rules . heavy fog . remain in relay coverage .` | Slender Speaker 不進在線站的涵蓋範圍 |
+| `survival rules . dark hours . all lights off .` | 燈塔巨人會被燈光引來 |
+| `survival rules . underground . do not run .` | 疊印與 Raker 聽得到跑步聲 |
+| `survival rules . do not approach unmarked barrels .` | Barrel Man 偽裝成油桶 |
 
 ## 第 3 階段：接上音樂
 
