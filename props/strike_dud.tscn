@@ -18,8 +18,9 @@ is_large = true
 bottom_face = 2
 floor_placement_origin = Vector3(0, 0, -0.278)
 scrap_yields = {"Chemicals": Vector2(4, 6), "Metal Parts": Vector2(6, 10)}
-hold_rotation = Vector3(0, 0, -32)
-carry_offset = Vector3(0.25, 0.08, 0)
+hold_rotation = Vector3(0, 4, -81)
+grip_style = 4
+carry_offset = Vector3(0, -0.32, 0.255)
 
 [node name="Casing" type="CollisionShape3D" parent="."]
 shape = SubResource("casing")
@@ -39,7 +40,7 @@ position = Vector3(0, -0.96, 0)
 scale = Vector3(0.8, 0.8, 0.8)
 
 [node name="GripRight" type="Marker3D" parent="."]
-position = Vector3(0.16, 0.22, 0.14)
+position = Vector3(0.207, 0.2, 0.08)
 
 [node name="GripLeft" type="Marker3D" parent="."]
-position = Vector3(-0.16, 0.04, 0.14)
+position = Vector3(0.207, -0.24, 0.08)

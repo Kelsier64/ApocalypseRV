@@ -7,7 +7,7 @@ const ITEMS := [
 	"engine_standard", "scavenge_loot/copper_wire_spool", "scavenge_loot/broken_shortwave_radio",
 	"scavenge_loot/salvaged_motor", "scavenge_loot/medical_tin", "scavenge_loot/industrial_valve",
 	"scavenge_loot/enamel_kettle", "tomato_seeds", "food/tomatoes", "pistol_ammo",
-	"repair/duct_tape", "repair/tire_patch_kit", "scavenge_loot/pharmacy_bottles", "",
+	"repair/duct_tape", "repair/tire_patch_kit", "scavenge_loot/pharmacy_bottles", "strike_dud", "",
 ]
 const VIEWS := ["First person", "Observer", "Hands"]
 var actor: CharacterBody3D
@@ -81,7 +81,7 @@ func _equip(index: int, display_name: String) -> void:
 	actor.inventory.active_slot = 0
 	var key: String = ITEMS[selected]
 	if not key.is_empty():
-		actor.add_item(display_name, key in ["oil_barrel", "engine_standard"], "res://props/" + key + ".tscn")
+		actor.add_item(display_name, key in ["oil_barrel", "engine_standard", "strike_dud"], "res://props/" + key + ".tscn")
 	else:
 		actor.refresh_inventory()
 	print("PLAYGROUND item=%s" % key)

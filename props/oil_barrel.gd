@@ -4,6 +4,7 @@ class_name OilBarrel
 const OIL_BARREL_SCENE := "res://props/oil_barrel.tscn"
 const PROPANE_TANK_SCENE := "res://props/scavenge_loot/propane_tank.tscn"
 const STRIKE_DUD_SCENE := "res://props/strike_dud.tscn"
+const RELEASE_REACH := 0.35 ## Metres a cradled load moves off the chest when let go.
 
 @export var vehicle_explosion_speed: float = 6.0
 @export var fall_explosion_height: float = 2.0
@@ -104,6 +105,18 @@ func _receive_body_contact(body: Node, normal: Vector3, point: Vector3) -> bool:
 ## The held preview can clip through a wall. Sweep from the player's side
 ## so the released physical barrel never starts inside or across that wall.
 func find_release_pose(player: CharacterBody3D, desired: Transform3D) -> Dictionary:
+	if grip_style != GripStyle.CRADLE: return _clear_release(player, desired, [get_rid(), player.get_rid()])
+	# A long load rests against the chest, so it has to clear the body too.
+	# Where it does not fit across, it leaves nose first, then upright.
+	var ahead := -player.global_basis.z
+	var clear := desired.translated(ahead * RELEASE_REACH)
+	var nose_first := Transform3D(Basis(Vector3.UP, -PI / 2.0) * desired.basis, clear.origin + ahead * get_placement_bounds().size.y * 0.5)
+	for pose: Transform3D in [clear, nose_first, Transform3D(player.global_basis, clear.origin)]:
+		var release := _clear_release(player, pose, [get_rid()])
+		if not release.is_empty(): return release
+	return {}
+
+func _clear_release(player: CharacterBody3D, desired: Transform3D, final_exclusions: Array[RID]) -> Dictionary:
 	var anchor := desired
 	anchor.origin.x = player.global_position.x
 	anchor.origin.z = player.global_position.z
@@ -121,7 +134,7 @@ func find_release_pose(player: CharacterBody3D, desired: Transform3D) -> Diction
 		fraction = maxf(0.0, fraction - .01 / motion.length())
 	var pose := desired
 	pose.origin = anchor.origin + motion * fraction
-	return {"transform": pose} if _release_pose_clear(space, pose, exclusions) else {}
+	return {"transform": pose} if _release_pose_clear(space, pose, final_exclusions) else {}
 
 func _release_query(child: CollisionShape3D, pose: Transform3D, exclusions: Array[RID]) -> PhysicsShapeQueryParameters3D:
 	var query := PhysicsShapeQueryParameters3D.new()

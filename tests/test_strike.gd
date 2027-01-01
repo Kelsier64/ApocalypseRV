@@ -152,6 +152,7 @@ func _salvage_dud() -> void:
 		and round.crater.visible, "Pull clears the body, mesh and smoke, leaving the crater")
 	player.camera.rotation = Vector3.ZERO
 	await frames(4)
+	await _dud_carry(held)
 	var container := WorldEntities.get_container(world)
 	player.drop_item()
 	var dropped := container.get_children().filter(func(node: Node) -> bool: return node is OilBarrel and node.persistent_id == id)
@@ -189,6 +190,45 @@ func _salvage_dud() -> void:
 	var chemical_gain := rv.get_item_count(ItemNames.CHEMICALS) - chemicals
 	check(metal_gain >= metal_yield.x and metal_gain <= metal_yield.y
 		and chemical_gain >= chemical_yield.x and chemical_gain <= chemical_yield.y, "Recycling deposits both materials inside the scene's ranges")
+
+
+## Both palms lie under the rocket, and it turns to leave where its length does not fit.
+func _dud_carry(held: OilBarrel) -> void:
+	var carry: Node = player.get_node("Visuals/Carry")
+	for side: String in ["R", "L"]:
+		var grip: Vector3 = held.get_node("GripRight" if side == "R" else "GripLeft").global_position
+		var inward: Vector3 = (held.global_position - grip).slide(held.global_basis.y.normalized()).normalized()
+		var palm: Basis = carry.skeleton.global_basis * carry.skeleton.get_bone_global_pose(carry.skeleton.find_bone("hand_" + side)).basis \
+			* carry.skeleton.get_bone_global_rest(carry.skeleton.find_bone("hand_" + side)).basis.inverse() * carry._palm_axes(side)
+		check(carry._palm_position(side).distance_to(grip) < 0.01 and inward.y > 0.7 and palm.z.normalized().dot(inward) > 0.95,
+			"The %s palm supports the dud from below" % side)
+	var cargo := load(OilBarrel.STRIKE_DUD_SCENE).instantiate() as OilBarrel
+	var open: Dictionary = cargo.find_release_pose(player, held.global_transform)
+	check(not open.is_empty() and open.transform.basis.is_equal_approx(held.global_basis), "In the open the dud leaves as it is held")
+	var walls: Array[StaticBody3D] = []
+	for wall: Array in [
+		[Vector3(0.9, 1.5, 0), Vector3(0.2, 3, 6), "nose first between side walls", Vector3.BACK],
+		[Vector3(0, 1.5, 0.7), Vector3(3, 3, 0.2), "nose first past a wall behind", Vector3.ZERO],
+		[Vector3(0, 1.5, -1.2), Vector3(3, 3, 0.2), "upright in a closet", Vector3.UP],
+		[Vector3(0, 1.5, -0.7), Vector3(3, 3, 0.2), "nowhere", Vector3.ZERO],
+	]:
+		for mirror: float in ([1.0, -1.0] if wall[0].x != 0.0 else [1.0]):
+			var body := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			shape.shape = BoxShape3D.new()
+			shape.shape.size = wall[1]
+			body.add_child(shape)
+			world.add_child(body)
+			body.global_position = player.global_position + Vector3(wall[0].x * mirror, wall[0].y, wall[0].z)
+			walls.append(body)
+		await frames(2)
+		var release: Dictionary = cargo.find_release_pose(player, held.global_transform)
+		if wall[2] == "nowhere": check(release.is_empty(), "With no clear pose the dud stays in hand")
+		elif wall[3] != Vector3.ZERO:
+			check(not release.is_empty() and release.transform.basis.y.normalized().dot(wall[3]) > 0.9, "The dud is let go " + wall[2])
+	for body in walls: body.free()
+	cargo.free()
+	await frames(2)
 
 
 ## Sets the countdown to this many real seconds before the final strike.
