@@ -139,6 +139,8 @@ The [carry overlay](../../player/player_carry_visual.gd) classifies ordinary one
 
 The energy bar rests between the thumb and the first two fingers. The painkiller blister uses a two-finger pinch on its empty end seal. The thumb and index oppose across the foil while the other three fingers curl toward the palm. The military ration rests on the palm and four fingers with the thumb over the pouch. The [packet grip](../../player/player_flat_grip.gd) samples the visible faces on equip or a change of hand. Its wrist and fingertip targets follow the held item throughout locomotion.
 
+Small supplies such as the pistol ammo box, duct tape and first aid kit lie on the open palm (CRADLE). The item rests just above the glove's palm, in front of the raised cuff. Each finger closes until it meets the item's bounds, and the thumb takes the nearest clear pose beside it, so no part of the glove enters the item.
+
 The [first-person carry renderer](../../player/player_first_person_carry.gd) uses the same solved skeleton and item nodes through its offset camera. See the [item grip authoring contract](items.md#held-grip-authoring).
 
 ### Equipment UI movement

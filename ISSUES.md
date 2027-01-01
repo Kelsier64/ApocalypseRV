@@ -159,3 +159,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** On top of f790e1ff, run `uv run scripts/agent/launch-godot.py -- res://tests/playgrounds/megashelter_world_playground.tscn -- --road-end --mix=line,wreck --world-seed=7 --capture --quit-after-review` and look at `wreck-0` and `wreck-0-side` in `.godot/`. The station is `region:0,2:slot:relay`.
 - **Tried.** Nothing. [RelayApron](world/terrain/relay_apron.gd) puts every slab at the yard's level, also the lifted ones up to 3.6 m outside the paving, and does not ask for the ground's height there.
 - **Unknown.** How many stations show it.
+
+## Glove Enters Some Held Food
+
+- **Symptom.** The glove's palm, thumb or cuff sinks into three held foods: Tomatoes by up to 12 mm, the Energy Bar by 8 mm and the Military Ration by 6 mm.
+- **Reproduction.** On top of 33cf8944, equip each one in [player_carry_playground](tests/playgrounds/player_carry_playground.tscn) with the Hands camera. The depths came from a temporary script that tested the whole glove as `check_cradle` in [test_item_player.gd](tests/test_item_player.gd) does. Their own check, `check_packet_contacts`, only covers the fingertips.
+- **Tried.** Tomatoes with the CRADLE grip lay on the palm without clipping. This was not kept, because these grips were outside that task.
+- **Unknown.** Whether other items outside the CRADLE grip clip by a visible amount.

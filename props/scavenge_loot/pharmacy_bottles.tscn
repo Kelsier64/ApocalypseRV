@@ -116,6 +116,7 @@ continuous_cd = true
 script = ExtResource("item")
 definition = ExtResource("definition")
 hold_rotation = Vector3(9, -20, -5)
+grip_style = 4
 floor_placement_origin = Vector3(0, -0.0675, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

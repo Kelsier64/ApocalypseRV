@@ -139,10 +139,10 @@ func _physics_process(delta: float) -> void:
 		if not grabbed and not seated and not actor.is_crawling():
 			if grip_style == Item.GripStyle.WRAP:
 				grip_kind = "wrap"
-			elif grip_style in [Item.GripStyle.PINCH, Item.GripStyle.PALM] and item.grip_style != Item.GripStyle.AUTO:
+			elif grip_style in [Item.GripStyle.PINCH, Item.GripStyle.PALM, Item.GripStyle.CRADLE] and item.grip_style != Item.GripStyle.AUTO:
 				grip_kind = "flat"
 				if not flat_grips.has(active_hand):
-					flat_grips[active_hand] = FlatGrip.new(item, item_bounds, _source_meshes(item), active_hand)
+					flat_grips[active_hand] = FlatGrip.new(item, item_bounds, _source_meshes(item), active_hand, _palm_joints(active_hand))
 		if pistol: _update_pistol(delta)
 		else: _update_item(delta, large)
 	if seated:
@@ -167,7 +167,9 @@ func _physics_process(delta: float) -> void:
 		_pose_wrap_digits(Transform3D(Basis(outward, axis, outward.cross(axis)), body.to_global(wrap_tube.get_center())))
 	if carrying and grip_kind == "wrap":
 		_pose_wrap_digits(Transform3D(wrap_frame, item.to_global(wrap_tube.get_center())))
-	if carrying and grip_kind == "flat": _pose_flat_digits(flat_grips[active_hand])
+	if carrying and grip_kind == "flat":
+		if flat_grips[active_hand].cradle.is_empty(): _pose_flat_digits(flat_grips[active_hand])
+		else: _pose_cradle_digits(flat_grips[active_hand])
 	if is_instance_valid(held): held.visible = carrying and not actor.is_placing_equipment()
 
 func _drive_right_arm(wheel_contact: Vector3, holding: bool, delta: float) -> void:
@@ -534,6 +536,38 @@ func _wrap_hand_basis(side: String, rest: Basis, cant := .63) -> Basis:
 	var wrist := Basis(wrap_frame.x, cant * handed) * target
 	return skeleton.global_basis.inverse() * wrist * (hand_frames[side] as Basis).inverse() * rest
 
+## Axes of palm space: toward the thumb, along the fingers, out of the palm.
+func _palm_axes(side: String) -> Basis:
+	var frame: Basis = hand_frames[side]
+	return Basis(frame.x, frame.y, frame.z * (1.0 if side == "R" else -1.0))
+
+## Rest positions of both joints of each digit, in palm space.
+func _palm_joints(side: String) -> Dictionary:
+	var to_palm := _palm_axes(side).inverse()
+	var wrist := skeleton.get_bone_global_rest(skeleton.find_bone("hand_" + side)).origin
+	var middle := skeleton.get_bone_global_rest(skeleton.find_bone("middle_01_" + side)).origin
+	var origin := to_palm * wrist.lerp(middle, .72) + Vector3.BACK * .014
+	var joints := {}
+	for digit: String in ["thumb", "index", "middle", "ring", "pinky"]:
+		var points := []
+		for bone: String in ["_01_", "_02_"]:
+			points.append(to_palm * skeleton.get_bone_global_rest(skeleton.find_bone(digit + bone + side)).origin - origin)
+		joints[digit] = points
+	return joints
+
+func _pose_cradle_digits(grip: FlatGrip) -> void:
+	var hand := skeleton.find_bone("hand_" + active_hand)
+	var hand_delta := skeleton.get_bone_global_pose(hand).basis * skeleton.get_bone_global_rest(hand).basis.inverse()
+	var axes := _palm_axes(active_hand)
+	for digit: String in grip.cradle:
+		var first := skeleton.find_bone(digit + "_01_" + active_hand)
+		var second := skeleton.find_bone(digit + "_02_" + active_hand)
+		var rest := skeleton.get_bone_global_rest(first)
+		var link := skeleton.get_bone_global_rest(second).origin - rest.origin
+		var turn := Basis(Quaternion(link.normalized(), axes * grip.cradle[digit][0]))
+		_set_global_rotation(first, (hand_delta * turn * rest.basis).get_rotation_quaternion(), 1.0)
+		_finger_direction(second, axes * grip.cradle[digit][1], hand_delta, 1.0)
+
 func _pose_flat_digits(grip: FlatGrip) -> void:
 	var hand := skeleton.find_bone("hand_" + active_hand)
 	var hand_delta := skeleton.get_bone_global_pose(hand).basis * skeleton.get_bone_global_rest(hand).basis.inverse()
@@ -550,7 +584,7 @@ func _pose_flat_digits(grip: FlatGrip) -> void:
 		var direction := (tip - start).normalized()
 		var distance := clampf(start.distance_to(tip), absf(proximal - distal) + .0001, proximal + distal - .0001)
 		var along := (proximal * proximal - distal * distal + distance * distance) / (2.0 * distance)
-		var outward := item.global_basis.y if digit == "thumb" else -item.global_basis.y
+		var outward := item.global_basis * grip.up * (1.0 if digit == "thumb" else -1.0)
 		var pole := outward + item.global_basis * grip.radial * (1.4 if digit == "thumb" else .25)
 		var joint := start + direction * along + pole.slide(direction).normalized() * sqrt(maxf(0, proximal * proximal - along * along))
 		var pad := reference.z * handed - (reference.x if digit == "thumb" else Vector3.ZERO)

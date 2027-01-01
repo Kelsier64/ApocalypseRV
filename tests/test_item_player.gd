@@ -6,6 +6,7 @@ var actor: CharacterBody3D
 var ray: RayCast3D
 var entities: Node3D
 var glove_contacts: Dictionary = {}
+var glove_triangles := {}
 
 class CompassGenerator extends Node3D:
 	var field: WorldField
@@ -1244,9 +1245,14 @@ func check_carry_grip_styles() -> void:
 		"lighting/chemical_lightstick": Item.GripStyle.WRAP,
 		"medical/painkillers": Item.GripStyle.PINCH,
 		"food/energy_bar": Item.GripStyle.PINCH,
-		"pistol_ammo": Item.GripStyle.PINCH,
-		"medical/first_aid_kit": Item.GripStyle.PALM,
+		"electronic_compass": Item.GripStyle.PALM,
 		"food/military_ration": Item.GripStyle.PALM,
+		"pistol_ammo": Item.GripStyle.CRADLE,
+		"food/beef_jerky": Item.GripStyle.CRADLE,
+		"repair/duct_tape": Item.GripStyle.CRADLE,
+		"repair/tire_patch_kit": Item.GripStyle.CRADLE,
+		"medical/first_aid_kit": Item.GripStyle.CRADLE,
+		"scavenge_loot/pharmacy_bottles": Item.GripStyle.CRADLE,
 	}
 	check(carry.resolve_grip_style(Item.GripStyle.PALM, AABB(Vector3.ZERO, Vector3(.04, .12, .04))) == Item.GripStyle.PALM, "An explicit grip style overrides automatic classification")
 	for slug: String in records:
@@ -1254,7 +1260,7 @@ func check_carry_grip_styles() -> void:
 		actor.velocity = Vector3.ZERO
 		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
 		check(carry.grip_style == records[slug], "Visible mesh geometry selects the expected grip: " + slug + " actual=" + str(carry.grip_style) + " bounds=" + str(carry.item_bounds.size))
-		if slug == "medical/first_aid_kit":
+		if slug == "electronic_compass":
 			check(carry.grip_kind == "small", "An AUTO palm grip retains its ordinary carry pose")
 			continue
 		var held: Item = actor.held_item_node
@@ -1267,6 +1273,7 @@ func check_carry_grip_styles() -> void:
 			if state == "jogging":
 				check(actor.get_node("Visuals/Locomotion").current_clip == "jog_forward", "Carry fixture samples grounded jogging: " + slug)
 			if records[slug] == Item.GripStyle.WRAP: check_wrap_contacts(carry, held, slug + " " + state)
+			elif records[slug] == Item.GripStyle.CRADLE: check_cradle(carry, held, slug + " " + state)
 			else: check_packet_contacts(carry, held, slug + " " + state)
 		actor.crouching = false
 		actor._apply_body_collision()
@@ -1287,13 +1294,101 @@ func check_carry_grip_styles() -> void:
 	await steps(20)
 	check(carry.active_hand == "L", "A one-armed player uses the left wrap grip")
 	check_wrap_contacts(carry, actor.held_item_node, "left hand")
-	for slug: String in ["food/energy_bar", "pistol_ammo", "medical/painkillers", "food/military_ration"]:
+	for slug: String in ["food/energy_bar", "medical/painkillers", "food/military_ration"]:
 		clear_bag()
 		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
 		await steps(2)
 		check_packet_contacts(carry, actor.held_item_node, slug + " left hand")
+	for slug: String in records:
+		if records[slug] != Item.GripStyle.CRADLE: continue
+		clear_bag()
+		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
+		await steps(2)
+		check_cradle(carry, actor.held_item_node, slug + " left hand")
 	actor.body_state.reset()
 	actor._apply_body_capabilities()
+
+## The item lies on an upturned palm and no part of the glove enters its mesh.
+func check_cradle(carry: Node, held: Item, note: String) -> void:
+	var side: String = carry.active_hand
+	var rig: Skeleton3D = carry.skeleton
+	if not glove_triangles.has(side): glove_triangles[side] = find_glove_triangles(rig, side)
+	check(not glove_triangles[side].is_empty(), "Rendered glove triangles exist: " + side)
+	var hand := rig.find_bone("hand_" + side)
+	var posed := carry_hand(side).basis * rig.get_bone_global_rest(hand).basis.inverse() * (carry.hand_frames[side] as Basis)
+	var palm_normal := posed.z.normalized() if side == "R" else -posed.z.normalized()
+	check(palm_normal.dot(actor.global_basis.y) > .5, "The cradling palm faces up: " + note)
+	check(palm_normal.dot(held.to_global(carry.item_bounds.get_center()) - carry_palm(side)) > 0.0, "The item lies on the palm side of the hand: " + note)
+	var faces := PackedVector3Array()
+	for mesh: MeshInstance3D in carry._source_meshes(held):
+		faces.append_array((held.global_transform.affine_inverse() * mesh.global_transform) * mesh.mesh.get_faces())
+	var nearby: AABB = carry.item_bounds.grow(.02)
+	var gap := INF
+	var depth := 0.0
+	var deepest := ""
+	for triangle: Array in glove_triangles[side]:
+		var corners := []
+		for influences: Array in triangle[1]:
+			var vertex := Vector3.ZERO
+			for influence: Array in influences:
+				vertex += (rig.get_bone_global_pose(influence[0]) * (influence[1] as Vector3)) * float(influence[2])
+			corners.append(held.to_local(rig.to_global(vertex)))
+		# Edges and centers catch a corner of the item poking between vertices.
+		for point: Vector3 in [corners[0], corners[1], corners[2], (corners[0] + corners[1]) * .5, (corners[1] + corners[2]) * .5, (corners[2] + corners[0]) * .5, (corners[0] + corners[1] + corners[2]) / 3.0]:
+			if not nearby.has_point(point): continue
+			var inside: bool = carry.item_bounds.has_point(point)
+			# A ray through a shared edge can miscount, so two must agree.
+			for ray: Vector3 in [Vector3(.123, .97, .211).normalized(), Vector3(-.31, .87, -.17).normalized()]:
+				if not inside: break
+				var crossings := 0
+				for i in range(0, faces.size(), 3):
+					if Geometry3D.ray_intersects_triangle(point, ray, faces[i], faces[i + 1], faces[i + 2]) is Vector3: crossings += 1
+				inside = crossings % 2 == 1
+			if not inside and gap < .006: continue
+			var nearest := INF
+			for i in range(0, faces.size(), 3):
+				nearest = minf(nearest, triangle_distance(point, faces[i], faces[i + 1], faces[i + 2]))
+			gap = minf(gap, nearest)
+			if inside and nearest > depth:
+				depth = nearest
+				deepest = triangle[0]
+	check(depth < .001, "No part of the glove enters the cradled item: %s %s depth=%.4f" % [note, deepest, depth])
+	check(gap < .006, "The cradled item rests on the glove: %s gap=%.4f" % [note, gap])
+
+## Every triangle of one glove and sleeve as [bone, three lists of influences].
+func find_glove_triangles(rig: Skeleton3D, side: String) -> Array:
+	var glove := rig.get_node("PLAYER_Mesh") as MeshInstance3D
+	var skin := glove.skin
+	var parts := ["hand_" + side, "forearm_" + side]
+	for digit: String in ["thumb", "index", "middle", "ring", "pinky"]:
+		parts.append(digit + "_01_" + side)
+		parts.append(digit + "_02_" + side)
+	var result := []
+	for surface in glove.mesh.get_surface_count():
+		var arrays := glove.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for triangle in range(0, indices.size(), 3):
+			var corners := []
+			var main := ""
+			for corner in 3:
+				var vertex := indices[triangle + corner]
+				var influences := []
+				var strongest := 0.0
+				for joint in 4:
+					var weight := weights[vertex * 4 + joint]
+					if weight <= 0.0: continue
+					var bind := bones[vertex * 4 + joint]
+					var bone := rig.find_bone(skin.get_bind_name(bind))
+					influences.append([bone, skin.get_bind_pose(bind) * vertices[vertex], weight])
+					if corner == 0 and weight > strongest:
+						strongest = weight
+						main = rig.get_bone_name(bone)
+				corners.append(influences)
+			if main in parts: result.append([main, corners])
+	return result
 
 func check_packet_contacts(carry: Node, held: Item, note: String) -> void:
 	var side: String = carry.active_hand

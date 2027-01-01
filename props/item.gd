@@ -4,7 +4,7 @@ class_name Item
 const VEHICLE_TERMINAL_SCENE := "res://equipment/tablet_screen.tscn"
 const DISPLAY_LABELS := {VEHICLE_TERMINAL_SCENE: "Vehicle Terminal", "res://props/survey_tablet.tscn": "Radar"}
 enum BottomFace { DOWN, UP, FRONT, BACK, LEFT, RIGHT }
-enum GripStyle { AUTO, WRAP, PINCH, PALM }
+enum GripStyle { AUTO, WRAP, PINCH, PALM, CRADLE }
 @export var item_name: String = "Unknown Item"
 @export var equipment_name: String:
 	get: return item_name

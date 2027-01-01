@@ -7,13 +7,36 @@ var wrist: Basis
 var radial: Vector3
 var tips := {}
 var two_finger_pinch := false
+## The item-local side that faces away from the palm.
+var up := Vector3.UP
+## Joint directions in palm space (thumbward, fingerward, out of the palm) for
+## a box lying on the open palm. Empty for thin packets, which use tips.
+var cradle := {}
 
-func _init(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String) -> void:
-	_fit(item, box, meshes, side)
+## The glove's palm surface and the front of its cuff, in palm space.
+const PALM_HEIGHT := .0145
+const CUFF_FRONT := -.018
+const DIGIT_RADIUS := .0125
+const HAND_LENGTH := .16
+
+func _init(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, joints: Dictionary) -> void:
+	# A packet authored standing up shows its front along +Z. Fit it lying on
+	# its back with the top edge pointing away, then turn the result to match.
+	var turn := Basis.IDENTITY
+	if box.size.z < minf(box.size.x, box.size.y): turn = Basis(Vector3.RIGHT, PI * .5)
+	var laid := Transform3D(turn.inverse(), Vector3.ZERO)
+	if item.grip_style == Item.GripStyle.CRADLE: _fit_cradle(laid * box, side, joints)
+	else: _fit(item, laid * box, meshes, side, laid)
+	up = turn * Vector3.UP
+	palm = turn * palm
+	wrist = turn * wrist
+	radial = turn * radial
+	carry_basis *= turn.inverse()
+	for digit: String in tips: tips[digit] = turn * tips[digit]
 	var marker := item.get_node_or_null("GripRight" if side == "R" else "GripLeft") as Node3D
 	if marker != null: palm = item.to_local(marker.global_position)
 
-func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String) -> void:
+func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, laid: Transform3D) -> void:
 	var pinch := item.grip_style == Item.GripStyle.PINCH
 	var handed := 1.0 if side == "R" else -1.0
 	var forward := Vector3.RIGHT if box.size.x > box.size.z else Vector3.FORWARD
@@ -32,7 +55,7 @@ func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String) ->
 	var triangles := PackedVector3Array()
 	for mesh in meshes:
 		var relative := item.global_transform.affine_inverse() * mesh.global_transform
-		triangles.append_array(relative * mesh.mesh.get_faces())
+		triangles.append_array(laid * relative * mesh.mesh.get_faces())
 	var seal := item.get_node_or_null("PinchContact") as Marker3D
 	if pinch and seal != null:
 		two_finger_pinch = true
@@ -69,9 +92,73 @@ func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String) ->
 		var x := clampf(across + offset.x, -span * .5 + .006, span * .5 - .006)
 		var y := clampf(along + offset.y, -length * .5 + .006, length * .5 - .006)
 		var outward := Vector3.UP if digit == "thumb" else Vector3.DOWN
-		# Reaching over a thick box tilts the thumb, which lowers its broad pad.
-		var skin := .005 + (.003 * smoothstep(.025, .045, box.size.y) if pinch and digit == "thumb" else 0.0)
-		tips[digit] = _face(middle + radial * x + forward * y, outward, box, triangles) + outward * skin
+		tips[digit] = _face(middle + radial * x + forward * y, outward, box, triangles) + outward * .005
+
+func _fit_cradle(box: AABB, side: String, joints: Dictionary) -> void:
+	var handed := 1.0 if side == "R" else -1.0
+	# A small box points its long side along the fingers. A case longer than the
+	# hand lies across it, so its front faces the player.
+	var forward := Vector3.RIGHT if box.size.x > box.size.z and box.size.x < HAND_LENGTH else Vector3.FORWARD
+	radial = forward.cross(Vector3.UP) * handed
+	wrist = Basis(radial, forward, radial.cross(forward))
+	carry_basis = Basis.from_euler(Vector3(deg_to_rad(30), deg_to_rad(8) * handed, 0))
+	if forward == Vector3.RIGHT: carry_basis *= Basis(Vector3.UP, PI * .5)
+	var span := absf(box.size.dot(radial))
+	var length := absf(box.size.dot(forward))
+	var edge := span * .5
+	var resting := AABB(Vector3(edge - span, CUFF_FRONT, PALM_HEIGHT), Vector3(span, length, box.size.y))
+	palm = box.get_center() - radial * (edge - span * .5) - forward * (CUFF_FRONT + length * .5) - Vector3.UP * (PALM_HEIGHT + box.size.y * .5)
+	for digit: String in joints:
+		cradle[digit] = _rest_thumb(resting, joints[digit]) if digit == "thumb" else _curl_finger(resting, joints[digit])
+
+## Close a finger one joint at a time until it meets the box.
+func _curl_finger(box: AABB, joint: Array) -> Array[Vector3]:
+	var start: Vector3 = joint[0]
+	var link: Vector3 = joint[1] - start
+	var flat := Vector3(link.x, link.y, 0).normalized()
+	var bend := func(angle: float) -> Vector3: return flat * cos(angle) + Vector3.BACK * sin(angle)
+	var first := -.35
+	while first < .45 and _clearance(box, start, start + bend.call(first + .03) * link.length()) >= 0.0: first += .03
+	var knuckle: Vector3 = start + bend.call(first) * link.length()
+	var second := first - .35
+	while second < first + 1.2 and _clearance(box, knuckle, knuckle + bend.call(second + .03) * link.length()) >= 0.0: second += .03
+	return [bend.call(first), bend.call(second)]
+
+## Lay the thumb against the near side of the box, as close to rest as possible.
+func _rest_thumb(box: AABB, joint: Array) -> Array[Vector3]:
+	var start: Vector3 = joint[0]
+	var link: Vector3 = joint[1] - start
+	var reach := link.length()
+	var best := INF
+	var result: Array[Vector3] = [link.normalized(), link.normalized()]
+	for lift in range(-10, 71, 10):
+		for spread in range(10, 71, 10):
+			var first := _direction(lift, spread)
+			var knuckle := start + first * reach
+			# The first bone starts inside the palm, so judge its outer half.
+			if _clearance(box, start + first * reach * .4, knuckle) < 0.0: continue
+			for tip_lift in range(maxi(lift - 20, -10), lift + 41, 10):
+				for tip_spread in range(spread - 60, spread + 1, 10):
+					var second := _direction(tip_lift, tip_spread)
+					var gap := _clearance(box, knuckle, knuckle + second * reach)
+					if gap < 0.0: continue
+					var cost := gap * 30.0 + first.angle_to(link) * .5 + second.angle_to(first) * .25
+					if cost >= best: continue
+					best = cost
+					result = [first, second]
+	return result
+
+static func _direction(lift: float, spread: float) -> Vector3:
+	var up := deg_to_rad(lift)
+	var out := deg_to_rad(spread)
+	return Vector3(cos(up) * sin(out), cos(up) * cos(out), sin(up))
+
+static func _clearance(box: AABB, from: Vector3, to: Vector3) -> float:
+	var nearest := INF
+	for sample in 6:
+		var point := from.lerp(to, sample / 5.0)
+		nearest = minf(nearest, point.distance_to(point.clamp(box.position, box.end)))
+	return nearest - DIGIT_RADIUS
 
 func _face(seed: Vector3, outward: Vector3, box: AABB, triangles: PackedVector3Array) -> Vector3:
 	var origin := seed + outward * (box.size.y + .05)
