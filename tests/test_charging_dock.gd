@@ -54,6 +54,7 @@ func run() -> void:
 	actor = PlaygroundStage.player(world, Vector3(6, 0.05, 0))
 	await ticks(Engine.physics_ticks_per_second)
 	rv.set_engine_running(false)
+	await check_preset()
 	await mount_dock()
 	check(dock.can_operate() and dock.docked_item() == null, "A mounted dock works and starts empty")
 
@@ -69,6 +70,30 @@ func run() -> void:
 
 	if failures.is_empty(): print("PASS: charging dock")
 	quit(0 if failures.is_empty() else 1)
+
+## Both preset RVs come with an empty dock on the wall. The other checks mount their own.
+func check_preset() -> void:
+	var starter := (load("res://rv/starter_rv.tscn") as PackedScene).instantiate() as Node3D
+	world.add_child(starter)
+	starter.global_position = Vector3(15, 1.6, 0)
+	await ticks(Engine.physics_ticks_per_second)
+	for vehicle: Chassis in [rv, starter.get_node("Chassis")]:
+		var preset := vehicle.get_node_or_null("ChargingDock") as ChargingDock
+		check(preset != null, "A preset RV has a charging dock")
+		if preset == null: continue
+		check(preset.is_fixed and preset.mount_support == vehicle.get_node("RightRear") and preset.can_operate(), "The preset dock hangs on the wall and works")
+		check(preset.docked_item() == null, "The preset dock starts empty")
+	starter.free()
+	hold_flashlight(0.25)
+	var dock_on_wall := rv.get_node("ChargingDock") as ChargingDock
+	dock_on_wall.interact(actor)
+	var item := dock_on_wall.docked_item() as Flashlight
+	check(item != null, "The preset dock takes a flashlight")
+	await ticks(3)
+	check(item != null and item.charge_share() > 0.25, "The preset dock charges it")
+	if item != null: item.free()
+	dock_on_wall.free()
+	await physics_frame
 
 func check_docking() -> void:
 	clear_hands()

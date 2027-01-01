@@ -50,7 +50,7 @@
 | 絞盤新操作 | 同下一列的測試場。按一下 E 開始、再按一下停，F 收回，順不順；邊收線邊看四周時 8 m 的範圍夠不夠；畫面中央那行字看不看得懂、會不會太吵；鋼索擦到地形時停機會不會太頻繁 |
 | 地錨與 20 m 絞盤 | 用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 加 `--scenario=Gully` 把車開進溝裡，地錨在快捷欄第二格。打五下的時間和敲打聲對不對；用 F 放下再對著它按住 E 順不順；20 m 夠不夠、會不會常被地形擋線；開局就有絞盤會不會讓越野變得沒風險；手上的地錨擋不擋視線 |
 | 停車操作自動拉手煞車 | 停穩後直接用後坡板、換引擎、修引擎、絞盤、掃描與駕駛座平板，拉煞車的聲音和時機自不自然；開走前要記得放手煞車會不會困擾 |
-| 充電座 | 30 秒充滿的節奏、耗電有沒有感覺；裝在牆上好不好放、好不好對準；會不會寧可重做一支手電筒；放在車上哪裡順手；拿在手上擋不擋視線；小燈看不看得出正在充電。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Charging dock 場景 |
+| 充電座 | 30 秒充滿的節奏、耗電有沒有感覺；預裝在道具箱旁的牆上，開局看不看得到、順不順手；自己裝到牆上好不好放、好不好對準；手電筒的電量還有沒有壓力；拿在手上擋不擋視線；小燈看不看得出正在充電。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Charging dock 場景 |
 | 盆栽 | 種子找不找得到、種一次值不值得佔 RV 的位置；約一天半收成和一天澆一次水的節奏；從植物的樣子看不看得懂缺水；拿著搪瓷水壺澆水不會用完會不會怪；捧著盆栽走路擋不擋視線。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Plant pot 場景 |
 | RV 終端五頁改版 | Crafting 用滾輪、方向鍵、Enter 與雙擊找東西和排佇列順不順；雙擊會不會誤觸；Overview 的警告跳頁好不好懂；燈光開關與輪胎換了頁面後找不找得到 |
 | 棚屋、檢查哨、貨運點重做 | 九種格局從路上看不看得出是什麼地方；進屋、上貨櫃坡道、上瞭望台、鑽進翻覆的貨櫃會不會卡；物資找得到但不會太顯眼；拖車倒進去好不好停。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=roadside_shed_0` 等參數指定格局 |

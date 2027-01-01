@@ -22,8 +22,6 @@ const SALVAGE := [
 
 ## On the cabin floor beside the side door, in chassis space.
 const PLANT_POT := Vector3(1.5, 0.5, 1.6)
-## On the right wall behind the side door, in chassis space, turned as placement turns it.
-const WALL_DOCK := Transform3D(Basis(Vector3.UP, Vector3.LEFT, Vector3.BACK), Vector3(1.788, 1.45, 2.5))
 
 var controls := PlaygroundControls.new()
 var player: CharacterBody3D
@@ -225,9 +223,7 @@ func _capture_plant_pot(pot: PlantPot, rv: Chassis) -> void:
 func _setup_charging_dock() -> void:
 	var rv := PlaygroundStage.parked_rv(self)
 	for frame in Engine.physics_ticks_per_second: await get_tree().physics_frame
-	var dock := (load("res://equipment/charging_dock.tscn") as PackedScene).instantiate() as ChargingDock
-	rv.add_child(dock)
-	dock.confirm_placement(rv.global_transform * WALL_DOCK, rv, rv.get_node("RightRear"))
+	var dock := rv.get_node("ChargingDock") as ChargingDock
 	player = PlaygroundStage.player(self, rv.to_global(Vector3(0.75, 0.55, 2.5)))
 	# Aim once the player stands on the cabin floor; the dock is a small target.
 	for frame in 30: await get_tree().physics_frame

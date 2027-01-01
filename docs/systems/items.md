@@ -94,7 +94,7 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 
 ### Charging dock
 
-- Craft it and mount it in the RV, on a wall or lying on a floor or table. It cannot hang upside down. On a wall it lies flat with the supply at the bottom, and the item stands on the supply. E with a rechargeable item in hand lays that item in the dock, and E again takes it back at any charge, which needs a free slot. It holds one item. Only the flashlight is rechargeable so far.
+- Both [preset RVs](opening.md#repair-and-departure) carry an empty one on the right rear wall beside the item box. More can be crafted and mounted in the RV, on a wall or lying on a floor or table. It cannot hang upside down. On a wall it lies flat with the supply at the bottom, and the item stands on the supply. E with a rechargeable item in hand lays that item in the dock, and E again takes it back at any charge, which needs a free slot. It holds one item. Only the flashlight is rechargeable so far.
 - It draws `output_per_second` from the RV battery, with the engine running or not. The item's `recharge_cost()` is the RV charge for a full refill, so cost over output is the full charging time. Charging pauses without vehicle power and stops when full.
 - The amber lamp is lit only while charging. Aiming at the dock shows the item, its charge and `CHARGING`, `FULL` or `NO POWER` in the HUD. The tablet's Energy page lists the draw.
 - Detaching, destroying or losing the support of the dock drops the item with its charge. Nothing else can be placed on the dock.

@@ -18,6 +18,7 @@
 [ext_resource type="PackedScene" path="res://equipment/dispatch_speaker.tscn" id="dispatch"]
 [ext_resource type="PackedScene" path="res://equipment/dispatch_screen.tscn" id="dispatch_screen"]
 [ext_resource type="PackedScene" path="res://equipment/cabin_light_strip.tscn" id="cabin_strip"]
+[ext_resource type="PackedScene" path="res://equipment/charging_dock.tscn" id="charging_dock"]
 
 [ext_resource type="PackedScene" path="res://equipment/recovery_winch.tscn" id="winch"]
 [ext_resource type="PackedScene" path="res://equipment/side_door_ladder.tscn" id="side_ladder"]
@@ -90,6 +91,13 @@ collision_mask = 0
 [node name="Bunk" parent="Chassis" instance=ExtResource("bed")]
 initial_support = NodePath("..")
 position = Vector3(-1.22, 0.5, 3.8)
+freeze = true
+collision_mask = 0
+
+[node name="ChargingDock" parent="Chassis" instance=ExtResource("charging_dock")]
+position = Vector3(1.788, 1.45, 2.5)
+rotation_degrees = Vector3(0, 0, 90)
+initial_support = NodePath("../RightRear")
 freeze = true
 collision_mask = 0
 
