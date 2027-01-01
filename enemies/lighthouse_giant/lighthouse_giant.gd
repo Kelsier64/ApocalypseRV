@@ -190,6 +190,7 @@ func _light_range(target: Node3D) -> float:
 func _noise_range(target: Node3D) -> float:
 	if RVConnection.is_rv(target):
 		return settings.engine_range if target.energy.engine_running else 0.0
+	if target.get("hammering"): return settings.hammer_range
 	return settings.sprint_range if target.get("sprinting") else 0.0
 
 func _target_points(target: Node3D) -> Array[Vector3]:

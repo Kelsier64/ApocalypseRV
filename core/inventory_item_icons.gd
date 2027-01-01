@@ -66,6 +66,7 @@ const ICONS := {
 	"res://props/engine_repair_kit.tscn": preload("res://assets/inventory/engine_repair_kit.png"),
 	"res://equipment/recovery_winch.tscn": preload("res://assets/inventory/recovery_winch.png"),
 	"res://props/recovery_jack.tscn": preload("res://assets/inventory/recovery_jack.png"),
+	"res://props/ground_anchor.tscn": preload("res://assets/inventory/ground_anchor.png"),
 	"res://props/flashlight.tscn": preload("res://assets/inventory/flashlight.png"),
 	"res://props/electronic_compass.tscn": preload("res://assets/inventory/electronic_compass.png"),
 	"res://props/field_terminal.tscn": preload("res://assets/inventory/field_terminal.png"),

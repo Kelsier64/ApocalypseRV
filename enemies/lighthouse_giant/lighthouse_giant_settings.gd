@@ -20,6 +20,7 @@ class_name LighthouseGiantSettings
 @export var cabin_light_range := 200.0
 @export var carried_light_range := 180.0
 @export var engine_range := 120.0
+@export var hammer_range := 90.0
 @export var sprint_range := 40.0
 @export var investigate_degrees := 55.0
 @export_group("Lock-on")

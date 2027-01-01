@@ -1,7 +1,7 @@
 class_name DriverBox
 ## The everyday items the previous driver left in the item box. Every preset RV and the opening share them.
 const ITEMS := ["field_terminal", "flashlight", "food/canned_food", "food/energy_bar", "medical/bandage",
-	"recovery_jack", "gas_can_empty"]
+	"recovery_jack", "ground_anchor", "gas_can_empty"]
 const EXTRAS := ["lighting/chemical_lightstick", "lighting/road_flare", "repair/duct_tape", "medical/painkillers"]
 
 

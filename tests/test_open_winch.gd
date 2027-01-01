@@ -17,6 +17,7 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	_anchors()
 	await _grounded()
+	await _ground_anchor()
 	await _gully()
 	var stage := Preview.instantiate()
 	stage.destination = stage.BOOKMARKS.Winch
@@ -27,7 +28,7 @@ func run() -> void:
 	if ready: await _rescue(stage)
 	stage.queue_free()
 	for i in 10: await process_frame
-	if failures.is_empty(): print("PASS: Winch recovery from mud, a gully and a grounded frame, anchors, reverse escape, free placement, multiple mounts and rear pull")
+	if failures.is_empty(): print("PASS: Winch recovery from mud, a gully and a grounded frame, anchors, the ground anchor, reverse escape, free placement, multiple mounts and rear pull")
 	quit(int(not failures.is_empty()))
 
 func _seconds(seconds: float) -> void:
@@ -143,6 +144,66 @@ func _grounded() -> void:
 	stage.queue_free()
 	await process_frame
 
+func _holds_anchor(player: Node) -> bool:
+	return player.inventory.active_item().get("scene_path") == GroundAnchor.SCENE
+
+func _planted() -> Array[Node]:
+	return get_nodes_in_group(Groups.ITEMS).filter(func(item): return item is GroundAnchor and not item.is_queued_for_deletion())
+
+## Nothing stands in reach of a grounded RV, so the player makes an anchor.
+func _ground_anchor() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	current_scene = stage
+	var ground := Fixture.ground(stage)
+	(ground.get_child(0) as CollisionShape3D).shape.size.x = 2.2
+	var rv := PlaygroundStage.parked_rv(stage, Vector3.UP * 0.6)
+	var player := Fixture.player(stage, Vector3(0, 1.2, 12))
+	await _seconds(2.0)
+	var winch := rv.winch
+	var spot := winch.global_position - rv.global_basis.z.slide(Vector3.UP).normalized() * RecoveryWinch.REACH * 0.8
+	spot = Vector3(0, 0, spot.z)
+	check(player.add_item("Ground Anchor", false, GroundAnchor.SCENE) and _holds_anchor(player), "Carry an anchor")
+	await _aim(player, spot, Vector3(0, 1.7, 1.2))
+	await _key("interact", true)
+	await _seconds(0.5)
+	check(_holds_anchor(player) and _planted().is_empty() and not player.hammering, "Hard ground refuses the anchor")
+	await _key("interact", false)
+	ground.set_meta(FootstepSurface.META, "grass")
+	await _key("interact", true)
+	await _seconds(GroundAnchor.BLOW_SECONDS * 2.0)
+	check(not _holds_anchor(player) and _planted().size() == 1 and player.hammering, "Holding E hammers the anchor in")
+	check(_planted().size() == 1 and not _planted()[0].holds() and not _planted()[0].can_pickup(player), "A half-driven anchor holds nothing")
+	await _key("interact", false)
+	await _seconds(0.1)
+	check(_holds_anchor(player) and _planted().is_empty() and not player.hammering, "Letting go early takes the anchor back")
+	await _key("interact", true)
+	await _seconds(GroundAnchor.BLOWS * GroundAnchor.BLOW_SECONDS + 0.2)
+	await _key("interact", false)
+	check(_planted().size() == 1 and _planted()[0].holds() and not player.hammering, "The last blow seats the anchor")
+	if _planted().size() != 1: return
+	var anchor := _planted()[0] as GroundAnchor
+	winch.take(player)
+	player.interaction._winch = winch
+	await _aim(player, anchor.to_global(GroundAnchor.EYE), Vector3.BACK * 1.2)
+	check(player.interaction.get_collider() == anchor, "Can target the driven anchor")
+	await _tap("interact")
+	check(winch.linked() and winch.anchor.get_parent() == anchor, "E hooks the anchor: " + winch._notice)
+	check(not anchor.can_pickup(player), "A hooked anchor stays in the ground")
+	var start := rv.global_position
+	var seat := anchor.global_transform
+	await _hold(winch, player, 5.0)
+	print("WINCH ground_anchor_m=", start.distance_to(rv.global_position), " line=", winch.length)
+	check(start.distance_to(rv.global_position) > 0.5 and anchor.global_transform == seat, "The anchor holds while the RV moves")
+	winch.release()
+	await _aim(player, anchor.to_global(GroundAnchor.EYE), Vector3.BACK * 1.2)
+	await _key("place_equipment", true)
+	await _seconds(2.2)
+	await _key("place_equipment", false)
+	check(_holds_anchor(player) and _planted().is_empty(), "Hold F takes the anchor back for another pull")
+	stage.queue_free()
+	for i in 10: await process_frame
+
 ## A generated gully stops the RV in both directions. Nothing marks it as stuck.
 func _gully() -> void:
 	var stage := Preview.instantiate()
@@ -174,12 +235,19 @@ func _gully() -> void:
 		await _seconds(2.0)
 		var winch := rv.winch
 		var at := winch.global_position - rv.global_basis.z.slide(Vector3.UP).normalized() * 11.0
-		at.y = stage.stream.field.height_at(at.x, at.z) + 1.15
-		var post := _post(stage, at)
+		at.y = stage.stream.field.height_at(at.x, at.z)
+		player.add_item("Ground Anchor", false, GroundAnchor.SCENE)
+		var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at + Vector3.DOWN * 3.0, 1)
+		var soil := rv.get_world_3d().direct_space_state.intersect_ray(ray)
+		var result := GroundAnchor.begin(player, soil.collider, soil.position, soil.normal)
+		check(result.has("anchor"), "Streamed ground takes an anchor: %s" % result.get("message", ""))
+		if not result.has("anchor"): return
+		var anchor: GroundAnchor = result.anchor
+		while not anchor.drive(1.0 / Engine.physics_ticks_per_second): await physics_frame
 		await _seconds(0.1)
 		winch.take(player)
-		winch.attach(post, at)
-		check(winch.linked(), "A line clears the gully lip")
+		winch.attach(anchor.get_node("Collision"), Vector3.ZERO)
+		check(winch.linked(), "A line to a ground anchor clears the gully lip: " + winch._notice)
 		await _hold(winch, player, 14.0)
 		print("WINCH gully_m=", trapped.distance_to(rv.global_position), " roll=", rv.global_basis.y)
 		check(trapped.distance_to(rv.global_position) > 4.0 and rv.rollover_state() == Chassis.Rollover.UPRIGHT, "The winch pulls the RV up the far bank")

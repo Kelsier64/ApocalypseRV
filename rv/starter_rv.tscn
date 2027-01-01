@@ -19,6 +19,7 @@
 [ext_resource type="PackedScene" path="res://equipment/dispatch_screen.tscn" id="dispatch_screen"]
 [ext_resource type="PackedScene" path="res://equipment/cabin_light_strip.tscn" id="cabin_strip"]
 
+[ext_resource type="PackedScene" path="res://equipment/recovery_winch.tscn" id="winch"]
 [ext_resource type="PackedScene" path="res://equipment/side_door_ladder.tscn" id="side_ladder"]
 [ext_resource type="PackedScene" path="res://equipment/roof_ladder.tscn" id="roof_ladder"]
 [ext_resource type="PackedScene" path="res://equipment/survey_antenna.tscn" id="survey_antenna"]
@@ -133,6 +134,12 @@ rotation_degrees = Vector3(0, 0, 90)
 freeze = true
 collision_mask = 0
 
+
+[node name="Winch" parent="Chassis" instance=ExtResource("winch")]
+initial_support = NodePath("..")
+position = Vector3(-1.31, -0.19, -6.29)
+freeze = true
+collision_mask = 0
 
 [node name="SideDoorLadder" parent="Chassis" instance=ExtResource("side_ladder")]
 position = Vector3(2.142, -0.8, 0)

@@ -26,7 +26,7 @@ static func impact_for(path: String) -> SoundEvent:
 		"corpse", "printed_player", "wheel", "bald_tire", "seat_cushion", "duct_tape", "gas_mask", "tire_patch_kit":
 			return SOFT
 		"oil_barrel", "propane_tank", "gas_can", "gas_can_empty", "enamel_kettle", "medical_tin", \
-		"engine_standard", "engine_upgraded", "recovery_jack", "bent_steel_plate", "broken_pipe_elbow", \
+		"engine_standard", "engine_upgraded", "recovery_jack", "ground_anchor", "bent_steel_plate", "broken_pipe_elbow", \
 		"canned_food", "canned_peaches", "industrial_valve", "old_exhaust_muffler", "rusted_brake_drum", \
 		"scrap", "dented_paint_bucket", "alternator", "salvaged_motor", "empty_ammo_crate":
 			return METAL

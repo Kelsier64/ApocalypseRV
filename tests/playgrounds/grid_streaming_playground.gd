@@ -274,7 +274,8 @@ func _give_portable_tablet(antenna: SurveyAntenna) -> void:
 	if driver.add_item("Survey Tablet", false, SurveyTablet.SCENE):
 		var portable := driver.held_item_node as SurveyTablet
 		portable.pair(antenna)
-		driver.inventory.select_slot(1)
+		driver.add_item("Ground Anchor", false, GroundAnchor.SCENE)
+		driver.inventory.select_slot(2)
 		driver.refresh_inventory()
 
 ## The rescue needs a clear cable line from the winch to one tree ahead and a

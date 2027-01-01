@@ -4,7 +4,7 @@ extends Item
 ## handles the hook and motor. It only pulls: whatever holds the vehicle, mud,
 ## a ditch or a slope, resists through the ordinary physics. Hooked to a RoadWreck
 ## it drags the wreck instead.
-const REACH := 12.0
+const REACH := 20.0
 const STOP := 1.5
 const RATE := 0.5
 const POWER := 0.8
@@ -16,7 +16,7 @@ const STIFFNESS := 32000.0
 ## Let it skid while the motor runs; it grips again once the motor stops.
 const SKID_FRICTION := 0.5
 ## Bodies or single collision shapes in this group are fixed firmly enough to
-## pull against. Standing trees qualify without it.
+## pull against. Standing trees and driven ground anchors qualify without it.
 const ANCHORS := &"winch_anchor"
 ## Where the cable leaves the fairlead rollers. Visual only: reach, line of
 ## sight and pull are measured from the origin.
@@ -128,19 +128,24 @@ func foot_hint(target: Node) -> String:
 func _readout() -> String:
 	return "WINCH   %.1f m   %.1f kN" % [length, tension / 1000.0]
 
+## Whether E offers the carried hook to a body. target_shape() decides if it holds.
+static func takes_hook(body: Object) -> bool:
+	return body is StaticBody3D or body is RoadWreck or (body is GroundAnchor and body.holds())
+
 static func target_shape(body: Object, index: int) -> CollisionShape3D:
-	if not (body is StaticBody3D or body is RoadWreck) or index < 0: return null
+	if not takes_hook(body) or index < 0: return null
 	if body is ForestTrunks and body.is_shrub: return null
 	var shape := body.shape_owner_get_owner(body.shape_find_owner(index)) as CollisionShape3D
 	if shape == null: return null
-	return shape if body is ForestTrunks or body.is_in_group(ANCHORS) or shape.is_in_group(ANCHORS) else null
+	return shape if body is ForestTrunks or body is GroundAnchor or body.is_in_group(ANCHORS) or shape.is_in_group(ANCHORS) else null
 
-## The strap goes round a trunk at chest height. Anything else is hooked where
-## the player aimed.
+## The strap goes round a trunk at chest height and a ground anchor has a ring.
+## Anything else is hooked where the player aimed.
 static func hook_point(shape: CollisionShape3D, aim: Vector3) -> Vector3:
 	var body := shape.get_parent()
 	if body is ForestTrunks:
 		return body.to_global(shape.get_meta("tree_point")) + Vector3.UP * 1.15
+	if body is GroundAnchor: return body.to_global(GroundAnchor.EYE)
 	return aim
 
 func _point() -> Vector3:
@@ -176,7 +181,7 @@ func attach(shape: CollisionShape3D, aim: Vector3) -> void:
 		return
 	var end := hook_point(shape, aim)
 	if not _clear(shape, end):
-		_message("Face the hook toward a clear anchor within 12 m")
+		_message("Face the hook toward a clear anchor within %.0f m" % REACH)
 		return
 	length = global_position.distance_to(end)
 	anchor = shape

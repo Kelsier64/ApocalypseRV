@@ -20,6 +20,8 @@ const FALL_FATAL_HEIGHT := 10.0
 const MAX_STAMINA = 100.0
 const SPRINT_STAMINA_PER_SECOND = 20.0
 var sprinting := false
+## Driving a ground anchor, which carries far in the open.
+var hammering := false
 const JUMP_STAMINA_COST = 15.0
 const STAMINA_RECOVERY_PER_SECOND = 18.0
 const SAN_STAMINA_RECOVERY_THRESHOLD = 50.0
