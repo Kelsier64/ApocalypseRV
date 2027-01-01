@@ -39,7 +39,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 ### Pickup and throwing
 
-- Press E to pick up a loose item and G to throw the selected held item.
+- Press E to pick up a loose item and G to throw the selected held item. Aimed at a relay station's open [delivery port](dispatch.md#relay-stations-in-play), G puts the item in instead.
 - Pickup, release, slot changes and storage transfers sound on success. Thrown items and props released from mounts [track contacts](../../props/item_contact_audio.gd) for soft, hard or metal impacts. Motion relative to the touched surface drives rolling and scraping.
 - Eating, drinking, applying a bandage, using the first aid kit and taking pills each play a distinct cue after [consumption](../../player/player_consumables.gd) succeeds. Interrupted holds stay silent.
 - Flashlights click, lightsticks snap and lit flares hiss while held or dropped.

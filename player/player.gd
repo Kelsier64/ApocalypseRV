@@ -691,6 +691,10 @@ func drop_item():
 	if scene == null: return
 	# Restore the world prop only after finalizing the carried light state.
 	_set_flashlight_off_at(inventory.active_slot)
+	if interaction.put_held_item():
+		inventory.drop_active()
+		refresh_inventory()
+		return
 	var dropped_item = scene.instantiate()
 	_restore_prop_state(dropped_item, item_data)
 	var drop_transform := global_transform

@@ -145,6 +145,9 @@ func _show_on_foot_hints(obj: Node) -> void:
 	if recycler is Item and recycler.scene_file_path == "res://equipment/scrapper.tscn" and recycler.is_fixed and can_place and not held.get("is_large", false):
 		bindings["G"] = "Drop into recycler"
 		preferred = "G"
+	if obj is RelayControl and can_place and obj.takes_held(player):
+		bindings["G"] = "Put item in"
+		preferred = "G"
 	if is_instance_valid(_winch) and _winch.carrier == player and obj != _winch and (obj is StaticBody3D or obj is RoadWreck):
 		bindings["E"] = "Attach hook"
 	var repair_hint := RepairOperation.field_hint(player, obj)
@@ -285,6 +288,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	force_raycast_update()
 	var target: Node = get_collider() if is_colliding() else null
 	_input_edges.append({"key": key, "pressed": event.is_pressed(), "target": weakref(target) if is_instance_valid(target) else null})
+
+## The drop key puts the held item into a port the player aims at. False leaves it to fall.
+func put_held_item() -> bool:
+	force_raycast_update()
+	var port := get_collider() as RelayControl if is_colliding() else null
+	if port == null or not _can_interact(port) or not port.takes_held(player): return false
+	port.put.call(player.inventory.active_item())
+	return true
 
 func cancel_input_gestures() -> void:
 	_reeling = null

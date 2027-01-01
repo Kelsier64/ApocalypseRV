@@ -272,6 +272,7 @@ static func _work_hatch(tree: SceneTree, player: CharacterBody3D, network: Dispa
 	check.call(room.goods == null and player.get_active_item_name() == ItemNames.WHEEL, "A wheel stays in the hand")
 	room.leaf_control.interact(player)
 	check.call(not room.opening and room.shipments.is_empty() and player.get_active_item_name() == ItemNames.WHEEL, "Shutting an empty port sends nothing")
+	await _drop_in(tree, player, network, id, room, check)
 	# The power fails with an item in the open port.
 	await Port.open(tree, room, player)
 	_hold(player, WRONG, WRONG_SCENE)
@@ -287,6 +288,47 @@ static func _work_hatch(tree: SceneTree, player: CharacterBody3D, network: Dispa
 	room.port_control.interact(player)
 	check.call(not room.opening, "It stays shut without power")
 	room.abandon(false)
+
+
+## The drop key puts the held item in from anywhere on the open port, also where the hatch covers the opening.
+static func _drop_in(tree: SceneTree, player: CharacterBody3D, network: DispatchNetwork, id: String, room: DispatchRoom, check: Callable) -> void:
+	var need := network.need(id)
+	var pose := player.global_transform
+	var view: Transform3D = player.camera.transform
+	var on_floor := func() -> Array: return WorldEntities.get_container(player).get_children().filter(func(node: Node) -> bool: return node is Item and node.item_name == need.item)
+	var lying: int = on_floor.call().size()
+	var aim := func(at: Vector3) -> Object:
+		player.global_position = room.port.to_global(Vector3(0.1, 0.1, 1.7))
+		player.camera.look_at(at)
+		player.interaction.force_raycast_update()
+		return player.interaction.get_collider()
+	await Wait.until(tree, room.hatch_ready, 5000, true)
+	await tree.physics_frame
+	await tree.physics_frame
+	_hold(player, need.item, _scene(need.item))
+	player.inventory.add_item(WRONG, false, WRONG_SCENE)
+	check.call(aim.call(room.port.to_global(DispatchRoom.MOUTH)) in [room.port_control, room.leaf_control], "The player faces the shut port")
+	check.call(not room.port_control.takes_held(player), "A shut port does not take the drop key")
+	await Port.open(tree, room, player)
+	var spots := {room.mouth_control: room.port.to_global(DispatchRoom.MOUTH), room.leaf_control: room.leaf_control.to_global(Vector3(0.45, 0, 0.03)),
+		room.port_control: room.port.to_global(Vector3(0.1, 1.6, 0.72))}
+	for control: RelayControl in spots:
+		check.call(aim.call(spots[control]) == control, "The player aims at each part of the open port")
+		player.drop_item()
+		check.call(room.goods != null and player.inventory.active_item().is_empty() and player.inventory.item_count() == 1 and on_floor.call().size() == lying,
+			"The drop key puts the item in and leaves the hand empty")
+		player.drop_item()
+		check.call(player.inventory.item_count() == 1, "A second press drops nothing else")
+		check.call(network.need(id).count == need.count and room.shipments.is_empty(), "The drop key alone sends nothing")
+		await Wait.until(tree, room.settled, 5000, true)
+		room.mouth_control.interact(player)
+		check.call(room.goods == null and player.get_active_item_name() == need.item, "And it comes back out into the same slot")
+	_hold(player, ItemNames.WHEEL, "res://props/wheel.tscn")
+	check.call(not room.mouth_control.takes_held(player), "The drop key does not force a wheel in")
+	room.port_control.interact(player)
+	await Wait.until(tree, room.hatch_ready, 5000, true)
+	player.global_transform = pose
+	player.camera.transform = view
 
 
 ## Leaving, or dying and waking in the RV, with an item in the open port.
