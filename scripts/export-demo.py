@@ -2,7 +2,7 @@
 
 Writes .godot/demo/ApocalypseRV-Demo-Windows.zip. --check then plays every part of the demo in the exported
 program on an invisible desktop, because an export can lack files that the project folder has.
-Needs the export templates of the pinned Godot version, see docs/guides/demo-release.md.
+The export template comes with the project's Godot build, see docs/guides/demo-release.md.
 """
 
 import argparse
@@ -20,6 +20,7 @@ PRESET = "Windows Demo"
 OUTPUT = ROOT / ".godot/demo"
 FOLDER = OUTPUT / "ApocalypseRV-Demo"
 PROGRAM = FOLDER / "ApocalypseRV-Demo.exe"
+TEMPLATE = ROOT / ".godot/engine/template_release.exe"
 ARCHIVE = OUTPUT / "ApocalypseRV-Demo-Windows.zip"
 WORLD = ROOT / "tests/playgrounds/dispatch_demo_world.gd"
 LICENSES = {
@@ -47,6 +48,9 @@ def export(engine):
     if OUTPUT.exists():
         shutil.rmtree(OUTPUT)
     FOLDER.mkdir(parents=True)
+    # The preset points at this copy, because its path cannot leave the project.
+    TEMPLATE.parent.mkdir(exist_ok=True)
+    shutil.copy2(engine.with_name(TEMPLATE.name), TEMPLATE)
     run_engine(engine, OUTPUT / "import.log", "--import")
     run_engine(engine, OUTPUT / "export.log", "--export-release", PRESET, PROGRAM)
     if not PROGRAM.is_file():

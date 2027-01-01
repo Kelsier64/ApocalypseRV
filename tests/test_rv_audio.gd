@@ -720,7 +720,7 @@ func _check_footstep_surfaces(chassis: Chassis) -> void:
 	check(FootstepSurface.classify(chassis, chassis.to_global(Vector3(0, 0.45, 0))) == Kind.WOOD, "The RV cabin floor sounds like wood")
 	check(FootstepSurface.classify(chassis, chassis.to_global(Vector3(0, 2.75, 0))) == Kind.METAL, "The RV roof sounds like sheet metal")
 	# A loose chunk shaped like a streamed one: one ground mesh over a static body.
-	var field := WorldField.new(4242)
+	var field := WorldField.new(42)
 	var chunk := ChunkGenerator.new()
 	chunk.field = field
 	var surface := MeshInstance3D.new()
@@ -731,7 +731,7 @@ func _check_footstep_surfaces(chassis: Chassis) -> void:
 	var trunk: OpenRoad
 	for road in field.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)):
 		if road.kind == OpenRoad.Kind.TRUNK and road.crossings.is_empty() and (trunk == null or road.along[-1] > trunk.along[-1]): trunk = road
-	check(trunk != null, "Seed 4242 has an asphalt trunk road near the origin")
+	check(trunk != null, "Seed 42 has an asphalt trunk road near the origin")
 	if trunk == null:
 		chunk.free()
 		return

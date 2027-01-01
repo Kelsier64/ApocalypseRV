@@ -59,7 +59,7 @@ func geometry() -> void:
 	check(BarrelExplosion.closest_shape_point(capsule, Transform3D.IDENTITY, Vector3(2, 0.9, 0)).point.distance_to(Vector3(2, 0.9, 0)) > 1.7, "Capsule projects to rounded cap rather than AABB corner")
 	var cylinder := CylinderShape3D.new()
 	cylinder.radius = 0.4; cylinder.height = 1.0
-	check(BarrelExplosion.closest_shape_point(cylinder, Transform3D.IDENTITY, Vector3(1, 0, 0)).point == Vector3(0.4, 0, 0), "Cylinder projects to radial surface")
+	check(BarrelExplosion.closest_shape_point(cylinder, Transform3D.IDENTITY, Vector3(1, 0, 0)).point.is_equal_approx(Vector3(0.4, 0, 0)), "Cylinder projects to radial surface")
 	var away := Transform3D(Basis(Vector3.UP, 0.4), Vector3(8, 2, 80))
 	for shape: Shape3D in [capsule, cylinder]:
 		var reach: float = shape.height * 0.5 + shape.radius

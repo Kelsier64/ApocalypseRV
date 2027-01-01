@@ -256,12 +256,14 @@ func _tree(point: Vector2, lattice: TerrainGrid, stand: Stand, draws: PackedFloa
 		bury = lerpf(0.28, 0.42, draws[9]) * height
 	var radius := species.bole_radius * (scale.x + scale.z) * 0.5
 	var length := height * (species.snap_height if health == TreeSpecies.Health.SNAPPED else 1.0)
-	var root := Vector3(point.x, lattice.height - sink(radius, lattice.normal) - bury, point.y)
+	# Snap to a tenth of a millimetre, so the tile grid and a seam neighbour's
+	# lattice samples record the same root and depth whatever the engine precision.
+	var ground := snappedf(lattice.height, 0.0001)
+	var below := snappedf(sink(radius, lattice.normal) + bury, 0.0001)
+	var root := Vector3(point.x, ground - below, point.y)
 	var tint: Color = species.tints[mini(floori(fposmod(draws[1] * 7.31, 1.0) * species.tints.size()), species.tints.size() - 1)] if not species.tints.is_empty() else Color.WHITE
 	var tree := make(root, scale, yaw, _lean_axis(draws[3] + draws[7]), lean, kind, tint, radius, length, health, stand.key)
-	# Both heights round to single precision first, as the root does, so the
-	# tile grid and a seam neighbour's lattice samples record the same depth.
-	tree.bury = Vector3(0.0, lattice.height, 0.0).y - root.y
+	tree.bury = below
 	return tree
 
 static func _lean_axis(value: float) -> Vector3:

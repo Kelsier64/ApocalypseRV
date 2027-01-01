@@ -12,6 +12,7 @@ import sys
 import time
 from datetime import datetime
 
+from agent.engine import check_version
 from agent.tooling import ROOT, git, godot_console, require_tool, utf8_console
 
 SMOKE = "main-scene"
@@ -115,9 +116,7 @@ def run_check(root, engine, log, extra, timeout, pass_pattern):
 
 def run_suite(root, engine, options, checks):
     actual = subprocess.check_output([*engine, "--version"], encoding="utf-8", timeout=10).strip()
-    expected = (root / ".godot-version").read_text(encoding="utf-8").strip()
-    if not actual.startswith(f"{expected}.stable."):
-        raise ValueError(f"Expected Godot {expected}.stable, found {actual}")
+    check_version(root, actual)
     mode = "smoke" if options.smoke_only else "selected" if options.test_filter is not None else "all"
     if options.shard:
         mode = "shard-{}-of-{}".format(*options.shard)

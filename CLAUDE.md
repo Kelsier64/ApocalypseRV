@@ -32,7 +32,7 @@ Placement, reference and cleanup rules: [docs/guides/codebase.md](docs/guides/co
 
 ## Commands
 
-Run these commands from the repository root. The tools discover Godot and use the pinned version for tests. For long test runs, use a background tool call and wait for its exit notification.
+Run these commands from the repository root. The tools download and use the [project's own double-precision Godot build](docs/guides/engine.md), never an official one. For long test runs, use a background tool call and wait for its exit notification.
 
 ```console
 uv run scripts/agent/launch-godot.py -- --editor

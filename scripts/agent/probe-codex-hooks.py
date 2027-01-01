@@ -17,7 +17,7 @@ def prepare(parent):
     # Let an explicitly authorized read delegation use this directory as its root.
     scripts = folder / "scripts/agent"
     scripts.mkdir(parents=True)
-    for name in ("codex-task.py", "tooling.py"):
+    for name in ("codex-task.py", "engine.py", "tooling.py"):
         shutil.copyfile(Path(__file__).with_name(name), scripts / name)
     command = "uv run --no-python-downloads probe.py --event"
     hooks = {}
