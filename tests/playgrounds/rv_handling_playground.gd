@@ -9,7 +9,7 @@ const BLOWOUT_ROAD := 4000.0
 const RANDOM_TIRE := 4
 const BURST_DELAY := 1.5
 const TIPS := [
-	"W forward, S reverse. Hold the other pedal to brake, then press again to turn around. A/D steer, R/T shift, Space handbrake.",
+	"W forward, S reverse. Hold the opposite key to brake and change direction. A/D steer, R/T shift, Space handbrake.",
 	"Start from the slope. Switch to chase view to watch the wheels lift.",
 	"Start a sideways slide into the curb. Check the tilt and tire damage afterward.",
 	"Choose a seated or standing occupant, then start the 12 m/s approach.",

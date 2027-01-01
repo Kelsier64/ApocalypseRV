@@ -290,7 +290,7 @@ func _build_help(page: VBoxContainer) -> void:
 		["Equipment Placement", "Hold F for 2 seconds to move equipment. Left-click to place, right-click or Esc to cancel, and R to toggle surface alignment. Use the tablet to modify the RV structure."],
 		["Placement Adjustments", "Q/E to rotate 15°. Hold Shift for 5° steps. Arrow keys move 5 cm."],
 		["Held Items", "Use 1–6 or the mouse wheel to select and G to drop. Large items lock selection. Right-click to toggle a flashlight or open a portable terminal. Hold right-click to eat, treat wounds, or aim a pistol."],
-		["Driving", "W drives forward, S drives in reverse. Hold the opposite key to brake, then release and press it again to change direction. A/D steer, Space toggles the handbrake and E exits."],
+		["Driving", "W drives forward, S drives in reverse. Hold the opposite key to brake and change direction at low speed. Hold both keys to brake in the current gear. A/D steer, Space toggles the handbrake and E exits."],
 		["Engine, Gears and Lights", "B toggles the engine and L toggles headlights. R shifts up, T shifts down to first and X selects neutral. R also selects first from neutral or reverse."],
 		["Lights and Dashboard", "Use the tablet to control cabin, work and service lights, dashboard brightness and engine camera shake."],
 		["Battery and Engine", "Tap E while holding a part to swap it, or hold E to remove it. Stop and shut off the engine before an engine swap. The parking brake sets itself."],
