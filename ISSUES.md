@@ -31,6 +31,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Two subsequent recordings using the same renderer reached the end of the drive. The final recording released the preview before shutdown and exited cleanly.
 - **Unknown.** The crash has not repeated. The stack has no debug symbols and the role of concurrent processes is unknown.
 
+## Game Froze Waiting for the GPU While Driving
+
+- **Symptom.** The window stopped responding for good and the process used almost no CPU. The log ended without an error. The main thread was inside `vkWaitForFences` in nvoglv64.dll, called with no time limit, and every WorkerThreadPool thread was idle.
+- **Reproduction.** Seen once, at d6d4f318 on Windows 11 with an RTX 5070 Ti and driver 621.14, in `res://tests/playgrounds/dispatch_demo_playground.tscn` (seed 2). It came about seven minutes in, during the DRIVE step, after tile 18,17 had loaded. Not reproduced since.
+- **Tried.** Saved a minidump, all native stacks and the log while it was frozen, in `.godot/hang-20270101/` on that machine. Windows logged no display driver reset, and other Godot processes kept rendering on the same GPU. The main thread's engine frames are godot.exe+0x15c89f4, +0x36dd22, +0x36c690, +0xe9cf97 and +0x175828 in build 4.7.2-double-1, which has no debug symbols.
+- **Unknown.** Why the fence was never signalled. An agent's hidden Godot run had started on the same GPU about 20 seconds before the last log line, and the OBS and AMD capture hooks were loaded in the game. Neither is shown to matter.
+
 ## RV Body Panels Share Planes
 
 - **Symptom.** Faces in the RV shell lie in the same plane, so they can swap from frame to frame when the camera moves. The battery bay, wall terminal and item box had the same fault and are fixed. Nobody has reported the shell joints in play.
