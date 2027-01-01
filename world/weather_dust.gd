@@ -9,7 +9,8 @@ class_name WeatherDust
 ## biome (clock.dust_color) and the sheets scatter some sunlight.
 ## Billows add a volumetric FogVolume of rolling dust (Forward+ with
 ## volumetric fog only); they are off unless show_billows is set. Roof shelter (cover caches and roof shapes) is
-## WeatherRain's; dust adds no rays.
+## WeatherRain's; dust adds no rays. The sheets are wider than the gap between a wall and
+## the seat, so the shader also cuts every pixel inside an RV cabin.
 const GRIT := 0
 const CLOUDS := 1
 const SHEETS := 2
@@ -137,6 +138,14 @@ func _exit_tree() -> void:
 	if is_instance_valid(rain):
 		for material in materials: rain.shelter_materials.erase(material)
 
+## Hands the shaders the whole cabin under every working RV roof.
+func _keep_out_of_cabins() -> void:
+	var boxes: Array[Dictionary] = []
+	for air: Node3D in get_tree().get_nodes_in_group(Groups.CABIN_AIR):
+		if not air.get_parent().can_operate() or not air.cabin.has_volume(): continue
+		boxes.append({"transform": air.global_transform * Transform3D(Basis.IDENTITY, air.cabin.get_center()), "size": air.cabin.size})
+	WeatherMist.keep_out(materials, boxes)
+
 ## Share of the field budget shown at this dust amount.
 static func field_share(field: int, amount: float) -> float:
 	match field:
@@ -172,6 +181,7 @@ func _process(delta: float) -> void:
 	var glow_color := clock.environment.fog_light_color
 	# After sunset the same node carries the moon, which the dust does not scatter.
 	if is_instance_valid(clock.sun) and clock.sun_direction().y > 0.0: glow_color += clock.sun.light_color * clock.sun.light_energy * profile.dust_sun_glow
+	_keep_out_of_cabins()
 	visible_particles = 0
 	for i in range(fields.size()):
 		var field := fields[i]

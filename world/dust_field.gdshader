@@ -40,8 +40,10 @@ uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nea
 varying float visibility;
 varying float opacity;
 varying vec2 cloud_seed;
+varying vec3 world_point;
 
 #include "res://world/weather_shelter.gdshaderinc"
+#include "res://world/cabin_boxes.gdshaderinc"
 
 void vertex() {
 	vec3 seed = MODEL_MATRIX[3].xyz;
@@ -64,7 +66,7 @@ void vertex() {
 	visibility = (1.0 - smoothstep(radius * 0.7, radius, length(point.xz - camera_center.xz)));
 	visibility *= puff ? smoothstep(near_fade, near_fade + fade_span, distance_to_camera) : smoothstep(0.4, 1.2, distance_to_camera);
 	// Unknown cover cells (still filling, or far out) and sheltered points show nothing.
-	if (ground > 50000.0 || under_roof(point)) visibility = 0.0;
+	if (ground > 50000.0 || under_roof(point) || outside_cabins(point, 1.0) <= 0.0) visibility = 0.0;
 	vec3 offset;
 	if (puff) {
 		float size = mix(size_min, size_max, custom.b);
@@ -91,12 +93,15 @@ void vertex() {
 		opacity = mix(0.25, 0.6, custom.a) * density;
 	}
 	cloud_seed = custom.rg;
-	VERTEX = (VIEW_MATRIX * vec4(point + offset, 1.0)).xyz;
+	world_point = point + offset;
+	VERTEX = (VIEW_MATRIX * vec4(world_point, 1.0)).xyz;
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	if (visibility < 0.001) VERTEX = vec3(0.0, 0.0, -0.01);
 }
 
 void fragment() {
+	// A card beside the RV reaches metres through its walls; only the part outside shows.
+	if (outside_cabins(world_point, 1.0) <= 0.0) discard;
 	float shape;
 	if (puff) {
 		vec2 p = UV * 2.0 - 1.0;

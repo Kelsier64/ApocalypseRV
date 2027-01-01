@@ -5,6 +5,9 @@ extends Node3D
 var clear_air: FogVolume
 var volumes: Array[FogVolume] = []
 var regions: Array[Dictionary] = []
+## The box under the whole panel, openings included, in this node's space. Sand blows
+## sideways, so unlike rain and fog it does not drop in through the roof hatch.
+var cabin := AABB()
 func _ready() -> void:
 	# Use the solid roof pieces, rather than the bounds of the whole panel.
 	# An opening must admit both rain and fog, including on a tilted vehicle.
@@ -15,6 +18,8 @@ func _ready() -> void:
 		var transform: Transform3D = child.transform
 		transform.origin += transform.basis * Vector3(0, -roof_size.y * 0.5 - size.y * 0.5, 0)
 		regions.append({"transform": transform, "size": size})
+		var box := transform * AABB(size * -0.5, size)
+		cabin = box if regions.size() == 1 else cabin.merge(box)
 	add_to_group(Groups.CABIN_AIR)
 	if not ForestFog.supported(): return
 	var air := FogMaterial.new()

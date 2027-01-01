@@ -443,6 +443,7 @@ static func _check_lit_mist(world: Node3D, check: Callable) -> void:
 	clock.set_time(1, 0.0)
 	check.call(is_equal_approx(ambient[0], ambient[1]) and ambient[2] > ambient[1] and is_zero_approx(clock.environment.ambient_light_energy), "Only heavy fog by day adds light from all sides")
 	_check_cabin_mist(host, clock, mist, check)
+	_check_cabin_dust(host, clock, check)
 	clock.weather.set_weather(Vector3(1, 0, 0), true)
 	clock.apply_time()
 	check.call(clock.lit_mist_density() == 0.0 and not mist.volume.visible, "Clear air away from a station holds no lit mist")
@@ -497,6 +498,38 @@ static func _check_forest_detail(world: Node3D, check: Callable) -> void:
 class RoofStub extends Node3D:
 	var working := true
 	func can_operate() -> bool: return working
+
+## Blown sand stays out of the whole cabin, including under an open roof hatch.
+static func _check_cabin_dust(host: Node3D, clock: WorldClock, check: Callable) -> void:
+	var roof := RoofStub.new()
+	for side: float in [-1.5, 1.5]:
+		var piece := CollisionShape3D.new()
+		piece.shape = BoxShape3D.new()
+		piece.shape.size = Vector3(1.0, 0.2, 4.0)
+		piece.position.x = side
+		roof.add_child(piece)
+	var air := Node3D.new()
+	air.set_script(load("res://rv/cabin_air.gd"))
+	roof.add_child(air)
+	roof.transform = Transform3D(Basis.from_euler(Vector3(0.1, 0.9, -0.05)), Vector3(30.0, 5.0, -12.0))
+	host.add_child(roof)
+	var dust := clock.get_node("WeatherDust") as WeatherDust
+	dust._keep_out_of_cabins()
+	var kept_out := true
+	for material in dust.materials:
+		var half: Vector3 = material.get_shader_parameter("cabin_half")[0]
+		var rows := ["cabin_x", "cabin_y", "cabin_z"].map(func(row: String) -> Vector4: return material.get_shader_parameter(row)[0])
+		var inside := func(local: Vector3) -> bool:
+			var world := roof.global_transform * local
+			var point := Vector4(world.x, world.y, world.z, 1.0)
+			return absf(rows[0].dot(point)) <= half.x and absf(rows[1].dot(point)) <= half.y and absf(rows[2].dot(point)) <= half.z
+		kept_out = kept_out and material.get_shader_parameter("cabin_count") == 1 and inside.call(Vector3(0, -1, 0)) and inside.call(Vector3(1.9, -2.5, 1.9))
+		kept_out = kept_out and not inside.call(Vector3(2.2, -1, 0)) and not inside.call(Vector3(0, 1, 0))
+	check.call(kept_out and not air.shelters(Vector3(0, -1, 0)), "Blown sand stays out of the whole cabin, also under the open hatch")
+	roof.working = false
+	dust._keep_out_of_cabins()
+	check.call(dust.materials.all(func(material: ShaderMaterial) -> bool: return material.get_shader_parameter("cabin_count") == 0), "A broken roof lets blown sand in")
+	roof.free()
 
 ## The lit mist glows, and a CabinAir volume cannot cancel glow, so the mist shader needs every cabin box.
 static func _check_cabin_mist(host: Node3D, clock: WorldClock, mist: WeatherMist, check: Callable) -> void:

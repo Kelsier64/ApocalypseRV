@@ -31,25 +31,11 @@ uniform vec3 albedo = vec3(0.6);
 uniform vec3 glow = vec3(0.0);
 // How much brighter the thick of a patch is than the mean, and the gaps darker, so patches show against open fog too.
 uniform float patch_shade = 0.0;
-// World to box rows (origin in w) and half sizes of the RV cabins.
-uniform int cabin_count = 0;
-uniform vec4 cabin_x[16];
-uniform vec4 cabin_y[16];
-uniform vec4 cabin_z[16];
-uniform vec3 cabin_half[16];
 // Metres outside a cabin with no mist, and where it is whole again. Godot blurs the fog over
 // several coarse cells, so mist right behind a wall would show on its inside.
 uniform vec2 cabin_skin = vec2(0.5, 1.2);
 
-float outside_cabins(vec3 p) {
-	float nearest = cabin_skin.y;
-	for (int i = 0; i < min(cabin_count, 16); i++) {
-		vec4 point = vec4(p, 1.0);
-		vec3 beyond = abs(vec3(dot(cabin_x[i], point), dot(cabin_y[i], point), dot(cabin_z[i], point))) - cabin_half[i];
-		nearest = min(nearest, length(max(beyond, vec3(0.0))));
-	}
-	return nearest;
-}
+#include "res://world/cabin_boxes.gdshaderinc"
 
 float outside_lot(vec2 p) {
 	vec2 local = p - lot.xy;
@@ -79,7 +65,7 @@ void fog() {
 	float body = smoothstep(0.42, 0.62, n);
 	float high = mix(1.0, height_fade.z, smoothstep(height_fade.x, height_fade.y, p.y - camera_center.y));
 	float edge = 1.0 - smoothstep(radius * 0.85, radius, length(p.xz - camera_center.xz));
-	DENSITY = mean * mix(patches.x, patches.y, body) * high * edge * smoothstep(cabin_skin.x, cabin_skin.y, outside_cabins(p));
+	DENSITY = mean * mix(patches.x, patches.y, body) * high * edge * smoothstep(cabin_skin.x, cabin_skin.y, outside_cabins(p, cabin_skin.y));
 	ALBEDO = albedo;
 	EMISSION = glow * mix(1.0 - patch_shade, 1.0 + patch_shade, body);
 }

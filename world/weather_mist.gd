@@ -61,21 +61,27 @@ func present(clock: WorldClock, camera: Camera3D, fog: float, weather: float, st
 
 ## Hands the shader the boxes under every working RV roof.
 func _keep_out_of_cabins() -> void:
-	var rows: Array[PackedVector4Array] = [PackedVector4Array(), PackedVector4Array(), PackedVector4Array()]
-	var halves := PackedVector3Array()
+	var boxes: Array[Dictionary] = []
 	for air: Node3D in get_tree().get_nodes_in_group(Groups.CABIN_AIR):
 		if not air.get_parent().can_operate(): continue
-		for region: Dictionary in air.regions:
-			if halves.size() == MAX_CABINS: break
-			var to_box: Transform3D = (air.global_transform * region.transform).affine_inverse()
-			for axis in 3: rows[axis].append(Vector4(to_box.basis.x[axis], to_box.basis.y[axis], to_box.basis.z[axis], to_box.origin[axis]))
-			halves.append(region.size * 0.5)
-	material.set_shader_parameter("cabin_count", halves.size())
-	for axis in 3:
-		rows[axis].resize(MAX_CABINS)
-		material.set_shader_parameter(["cabin_x", "cabin_y", "cabin_z"][axis], rows[axis])
+		for region: Dictionary in air.regions: boxes.append({"transform": air.global_transform * region.transform, "size": region.size})
+	keep_out([material], boxes)
+
+## Fills cabin_boxes.gdshaderinc: each box is a world transform and a size.
+static func keep_out(materials: Array[ShaderMaterial], boxes: Array[Dictionary]) -> void:
+	var rows: Array[PackedVector4Array] = [PackedVector4Array(), PackedVector4Array(), PackedVector4Array()]
+	var halves := PackedVector3Array()
+	for box in boxes.slice(0, MAX_CABINS):
+		var to_box: Transform3D = box.transform.affine_inverse()
+		for axis in 3: rows[axis].append(Vector4(to_box.basis.x[axis], to_box.basis.y[axis], to_box.basis.z[axis], to_box.origin[axis]))
+		halves.append(box.size * 0.5)
+	var count := halves.size()
+	for axis in 3: rows[axis].resize(MAX_CABINS)
 	halves.resize(MAX_CABINS)
-	material.set_shader_parameter("cabin_half", halves)
+	for material in materials:
+		material.set_shader_parameter("cabin_count", count)
+		for axis in 3: material.set_shader_parameter(["cabin_x", "cabin_y", "cabin_z"][axis], rows[axis])
+		material.set_shader_parameter("cabin_half", halves)
 
 func _build() -> void:
 	var noise := NoiseTexture3D.new()
