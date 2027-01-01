@@ -1,0 +1,54 @@
+# Builds the project's Godot and publishes it once per release name in scripts/engine/engine.json.
+# To change the engine: raise the number at the end of `release`, push, then copy the SHA-256 from the release
+# notes into engine.json. Tools and CI reject the download until the hash matches.
+name: Godot engine
+on:
+  push:
+    paths:
+      - 'scripts/engine/build.py'
+      - 'scripts/engine/double-precision.patch'
+      - '.github/workflows/engine.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: engine
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          python-version: "3.12"
+          enable-cache: false
+      - name: Look for the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(python -c "import json; print(json.load(open('scripts/engine/engine.json'))['release'])")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if gh release view "$name" > /dev/null 2>&1; then
+            echo "::notice::$name is already published. Raise its number in engine.json to publish a new build."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        if: steps.release.outputs.exists != 'true'
+        run: uv run scripts/engine/build.py --work "$RUNNER_TEMP/engine"
+      - name: Publish
+        if: steps.release.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.release.outputs.name }}
+        # Never the latest release: the README links the demo through releases/latest.
+        run: |
+          cd "$RUNNER_TEMP/engine/output"
+          archive=$(ls *.zip)
+          gh release create "$NAME" "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "Godot build for development ($NAME)" \
+            --notes "Godot with double-precision coordinates, used to develop and export the game. Players do not need it. SHA-256 of $archive: $(sha256sum "$archive" | cut -d' ' -f1)"

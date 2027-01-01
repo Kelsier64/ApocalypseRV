@@ -2,6 +2,7 @@
 
 import contextlib
 import ctypes
+import hashlib
 import importlib.util
 import io
 import json
@@ -10,10 +11,12 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from agent.tooling import find_tool
+from agent import engine
+from agent.tooling import find_tool, require_tool
 
 SPEC = importlib.util.spec_from_file_location("godot_test_runner", Path(__file__).with_name("test.py"))
 runner = importlib.util.module_from_spec(SPEC)
@@ -28,7 +31,7 @@ from pathlib import Path
 
 args = sys.argv[1:]
 if args == ["--version"]:
-    print("4.7.2.stable.runner-self-test")
+    print("4.7.2.stable.double.runner-self-test")
     sys.exit(0)
 log = Path(args[args.index("--log-file") + 1])
 root = Path(args[args.index("--path") + 1])
@@ -98,6 +101,36 @@ class RunnerTests(unittest.TestCase):
     def test_discovers_installer_godot(self):
         with patch.dict(os.environ, {"GODOT_EXE": "", "GODOT4": sys.executable, "GODOT": ""}):
             self.assertEqual(find_tool("godot", root=self.root), Path(sys.executable).resolve())
+
+    def test_rejects_an_official_engine(self):
+        engine.check_version(self.root, "4.7.2.stable.double.custom_build.ed1daf0bf")
+        with self.assertRaisesRegex(ValueError, "project's Godot build"):
+            engine.check_version(self.root, "4.7.2.stable.official.ed1daf0bf")
+
+    @unittest.skipUnless(os.name == "nt", "The project only builds Godot for Windows")
+    def test_downloads_the_project_engine_once(self):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as files:
+            files.writestr("godot.exe", "engine")
+        manifest = {"release": "test-1", "repository": "owner/name", "archive": "engine.zip", "sha256": "0" * 64}
+        path = self.root / engine.MANIFEST
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(manifest))
+        cache = self.root / "cache"
+        none_set = {name: "" for name in ("GODOT_EXE", "GODOT4", "GODOT")}
+        with (patch.dict(os.environ, none_set), contextlib.redirect_stdout(io.StringIO()),
+              patch.object(engine, "home", side_effect=lambda release: cache / release),
+              patch.object(engine.urllib.request, "urlopen",
+                           side_effect=lambda *args, **options: io.BytesIO(archive.getvalue())) as download):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                require_tool("godot", root=self.root)
+            self.assertEqual(list(cache.iterdir()), [])
+            manifest["sha256"] = hashlib.sha256(archive.getvalue()).hexdigest()
+            path.write_text(json.dumps(manifest))
+            self.assertIsNone(find_tool("godot", root=self.root))
+            for _ in range(2):
+                self.assertEqual(require_tool("godot", root=self.root).read_text(), "engine")
+            self.assertEqual(download.call_count, 2)
 
     def test_selection(self):
         cases = [

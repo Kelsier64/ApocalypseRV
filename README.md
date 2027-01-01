@@ -18,7 +18,7 @@ Download the [ten-minute Windows demo](https://github.com/Kelsier64/ApocalypseRV
 
 ## Launch
 
-Install the Godot version in [.godot-version](.godot-version) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Run from the project root.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run from the project root. The first command downloads the [project's own Godot build](docs/guides/engine.md) for 64-bit Windows. Do not use a Godot from the website.
 
 ```console
 uv run scripts/agent/launch-godot.py -- --editor
@@ -42,7 +42,7 @@ The default renderer is Forward+/Vulkan. If the GPU does not support it, add `--
 
 Use `uv run <script.py>` with Python 3.11 or newer. Run `uv python install 3.12` if uv needs an interpreter. Scripts that need packages declare them inline, and uv caches their environments outside the checkout. If application control blocks a generated launcher, use an approved local Python with the declared packages already installed. Run `uv run --python '<approved Python path>' python <script.py>`.
 
-Run `uv run scripts/agent/session-context.py` to see the engine version and the paths found for Godot, Blender, Codex, agy, and FFmpeg. Tools check PATH and standard install locations. Godot discovery also accepts executable paths exported by a CI installer. For a custom path, copy [tools.local.example.json](tools.local.example.json) to the ignored `tools.local.json` and fill in the relevant entry. Paths can be absolute or relative to the checkout. Leave entries empty for discovery. Flags such as `--godot` override the local configuration for a run.
+Run `uv run scripts/agent/session-context.py` to see the engine version and the paths found for Godot, Blender, Codex, agy, and FFmpeg. Tools check PATH and standard install locations, except for Godot, which comes from the [engine build](docs/guides/engine.md) or a path in the `GODOT` environment variable. For a custom path, copy [tools.local.example.json](tools.local.example.json) to the ignored `tools.local.json` and fill in the relevant entry. Paths can be absolute or relative to the checkout. Leave entries empty for discovery. Flags such as `--godot` override the local configuration for a run.
 
 Run `uv run scripts/agent/install-hooks.py` once per trusted clone. It sets the local `core.hooksPath` to `.githooks` for this clone and linked worktrees. It refuses to replace other hooks. The [pre-commit hook](.githooks/pre-commit) checks the actual staged snapshot for every Git client. Ensure uv is on PATH and keep the hook executable. If the installer set this value, undo it with `git config --local --unset core.hooksPath`. On an older worktree without the hook or a clone without setup, run `uv run scripts/agent/check-staged.py` before committing. [CI](.github/workflows/changes.yml) checks the net changes against the PR or push base, including Markdown-only updates.
 
