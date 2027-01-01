@@ -208,6 +208,8 @@ func _dud_carry(held: OilBarrel) -> void:
 	check(not open.is_empty() and open.direction.dot(-player.global_basis.z) > 0.99 and absf(open.transform.basis.y.normalized().dot(player.global_basis.x)) > 0.99,
 		"In the open the dud leaves level, across the front")
 	# Wall distances from the player: front, back, left, right.
+	var loads: Array[OilBarrel] = [cargo]
+	for path: String in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE]: loads.append(load(path).instantiate())
 	for room: Array in [
 		[[0.5, 9.0, 9.0, 9.0], "facing a wall", true],
 		[[9.0, 0.5, 9.0, 9.0], "with a wall behind", true],
@@ -229,39 +231,48 @@ func _dud_carry(held: OilBarrel) -> void:
 		for yaw: float in [0.0, 0.4, 1.1, 1.9, 2.7]:
 			player.global_rotation.y = yaw
 			await frames(1)
-			var release: Dictionary = cargo.find_release_pose(player, Transform3D(Basis(Vector3.UP, yaw), player.global_position) * (Transform3D(Basis.IDENTITY, -player.global_position) * pose))
-			check(release.is_empty() != room[2], "The dud %s %s" % ["can be let go" if room[2] else "stays in hand", room[1]])
-			if release.is_empty(): continue
-			var from: Vector3 = release.transform.origin - player.global_position
-			check(-from.z < room[0][0] and from.z < room[0][1] and -from.x < room[0][2] and from.x < room[0][3], "The dud stays on the player's side of the walls " + room[1])
+			for cargo_load in loads:
+				var release: Dictionary = cargo_load.find_release_pose(player, Transform3D(Basis(Vector3.UP, yaw), player.global_position) * (Transform3D(Basis.IDENTITY, -player.global_position) * pose))
+				# A barrel may still leave against the player, so even the shaft lets it go.
+				if room[2] or cargo_load == cargo:
+					check(release.is_empty() != room[2], "The %s %s %s" % [cargo_load.item_name, "can be let go" if room[2] else "stays in hand", room[1]])
+				if release.is_empty(): continue
+				var from: Vector3 = release.transform.origin - player.global_position
+				check(-from.z < room[0][0] and from.z < room[0][1] and -from.x < room[0][2] and from.x < room[0][3], "The %s stays on the player's side of the walls %s" % [cargo_load.item_name, room[1]])
 		for body in walls: body.free()
 	player.global_rotation.y = 0.0
-	cargo.free()
-	await _dud_in_cabin()
+	for cargo_load in loads: cargo_load.free()
+	await _drops_in_cabin()
 	await frames(2)
 
 
-## Setting the dud down inside the RV always works and never sets it off.
-func _dud_in_cabin() -> void:
+## Setting explosive cargo down inside the RV always works and never sets it off.
+func _drops_in_cabin() -> void:
 	var outside := player.global_transform
 	var item: Dictionary = player.inventory.active_item().duplicate(true)
 	var container := WorldEntities.get_container(world)
-	for i in 8:
-		player.global_transform = Transform3D(Basis(Vector3.UP, i * 1.3), rv.to_global(Vector3(0, Chassis.CABIN.position.y + 0.1, 1.0 + 0.25 * i)))
+	for i in 12:
+		player.consume_active_item()
+		var kind: String = [item.scene_path, OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE][i % 3]
+		player.add_item(kind.get_file(), true, kind)
+		player.global_transform = Transform3D(Basis(Vector3.UP, i * 1.3), rv.to_global(Vector3(0, Chassis.CABIN.position.y + 0.1, 1.0 + 0.16 * i)))
 		player.camera.rotation.x = -0.9 if i % 2 else 0.0
+		player.velocity = Vector3.ZERO # Left over from the spawn fall; a drop inherits it.
+		await process_frame
 		await frames(3)
 		player.drop_item()
 		var loads := container.get_children().filter(func(node: Node) -> bool: return node is OilBarrel)
-		check(loads.size() == 1 and player.inventory.active_item().is_empty(), "G lets the dud go inside the RV")
+		check(loads.size() == 1 and player.inventory.active_item().is_empty(), "G lets %s go inside the RV" % kind.get_file())
 		if loads.is_empty(): break
 		await frames(Engine.physics_ticks_per_second * 3 / 2)
 		var safe := is_instance_valid(loads[0])
-		check(safe, "A dud set down in the RV does not explode")
+		check(safe, "%s set down in the RV does not explode" % kind.get_file())
 		if not safe: break
-		check(Chassis.CABIN.grow(0.1).has_point(rv.to_local(loads[0].global_position)), "The dud stays inside the RV")
+		check(Chassis.CABIN.grow(0.1).has_point(rv.to_local(loads[0].global_position)), "%s stays inside the RV" % kind.get_file())
 		loads[0].free()
-		player.add_item(item.name, true, item.scene_path)
-		player.inventory.items[player.inventory.active_slot].state = item.state.duplicate(true)
+	player.consume_active_item()
+	player.add_item(item.name, true, item.scene_path)
+	player.inventory.items[player.inventory.active_slot].state = item.state.duplicate(true)
 	player.camera.rotation.x = 0.0
 	player.global_transform = outside
 	await frames(4)
