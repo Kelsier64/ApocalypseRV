@@ -3,6 +3,8 @@ class_name WorldField
 ## Pure world-coordinate queries on the infinite plane. Never depends on global
 ## RNG, loaded nodes or chunk load order, including across negative coordinates.
 const RIVER_LEVEL := -5.0
+## Metres beyond a road's shoulder before the ground is as soft as its surroundings.
+const VERGE := 5.0
 const FORD_DEPTH := 0.38
 const DISPATCH := preload("res://core/dispatch/dispatch_profile.tres")
 const BANK_FOOT := 8.5
@@ -175,6 +177,8 @@ func road_query(x: float, z: float) -> Dictionary:
 ## Continuous bearing strength shared by tyre contacts and both mesh densities.
 ## The river cuts below the ordinary terrain floor. Away from its banks, only
 ## low, humid pockets collect enough water to turn loose soil into deep mud.
+## Between roads and wild ground it rises over VERGE, wider than one mesh cell,
+## so the edge of the mud never shows the terrain grid.
 func softness(p: Vector2, height: float, road: Dictionary, contact: OpenRoad.Contact) -> float:
 	if contact in [OpenRoad.Contact.ASPHALT, OpenRoad.Contact.GRAVEL]: return 0.0
 	var low := 1.0 - smoothstep(0.0, 9.0, height)
@@ -201,7 +205,20 @@ func softness(p: Vector2, height: float, road: Dictionary, contact: OpenRoad.Con
 	# approaches firm using the same margin as the ruts.
 	if contact == OpenRoad.Contact.DIRT:
 		amount *= 0.72 * road.get("wear", 0.0)
+	else:
+		amount *= _verge(height, road)
 	return amount
+
+## Packed ground beside a road: 0 at the shoulder, 1 in the open. Ground far
+## below a deck and the lost end of a trail keep their natural strength.
+func _verge(height: float, road: Dictionary) -> float:
+	if not road.has("edges"): return 1.0
+	var edges: Color = road.edges
+	var out := minf(edges.r, minf(edges.g, edges.b)) - OpenRoad.SHOULDER
+	if out <= 0.0 or out >= VERGE: return 1.0
+	var packed := 1.0 - smoothstep(0.5, 2.0, absf(height - float(road.height)))
+	packed *= smoothstep(OpenRoad.BROKEN_TRACE, 2.0 * OpenRoad.BROKEN_TRACE, road.get("trace", 1.0))
+	return lerpf(1.0, smoothstep(0.0, VERGE, out), packed)
 
 func track_data(p: Vector2, sample: Dictionary) -> Color:
 	var contact := OpenRoad.contact(sample.road, sample.height)

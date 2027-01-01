@@ -261,6 +261,15 @@ func _ground(world: WorldField) -> void:
 		if strength > 0.5: expected = Handling.soil_response.lerp(Handling.mud_response, strength * 2.0 - 1.0)
 		check(RVTireModel.response(Handling, world, point).is_equal_approx(expected), "Mud shading agrees with contact")
 	check(extremes.x < 0.3 and extremes.y > 0.9, "Entry from firm ground to deep mud")
+	# A county road through a wet hollow: the mud starts at nothing beside the
+	# shoulder and reaches full depth, so no mesh cell shows a cut edge.
+	var hollow := world.road_query(168.0, 788.0)
+	for side: float in [-1.0, 1.0]:
+		var depths: Array[float] = []
+		for out: float in [0.05, WorldField.VERGE + 0.5]:
+			var at: Vector2 = Vector2(168, 788) + hollow.direction.orthogonal() * side * (hollow.width * 0.5 + OpenRoad.SHOULDER + out)
+			depths.append(world.track_data(at, world.surface(at.x, at.y)).g)
+		check(depths[1] > 0.3 and depths[0] < depths[1] * 0.1, "Mud deepens away from the shoulder")
 	for tag in ["Trunk", "County", "Bridge", "Ford", "Culvert"]:
 		var at: Vector2 = Preview.BOOKMARKS[tag]
 		var road := world.road_query(at.x, at.y)
