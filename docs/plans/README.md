@@ -26,6 +26,7 @@
 | 項目 | 要看什麼 |
 |---|---|
 | 雙精度引擎 | 開車離起點 10 公里以上，看儀錶板、後視鏡和控制台還會不會閃；駕駛、物理和畫面跟以前比有沒有異樣。引擎說明見 [Godot engine build](../guides/engine.md) |
+| 油耗 | 從開局開到第二站，再走一段公路和一段越野。看還會不會常常擔心沒油、撿到汽油罐還有沒有價值，以及開局站裡的罐數夠不夠。數值見[油耗目標](../systems/economy.md#fuel) |
 | 派遣員制服 | 在車內和地堡看列印出的身體與背影，確認白面罩和橙色滾邊融入場景。實際拿手電筒、轉方向盤和攀梯，確認袖口與披肩不遮擋視線。 |
 | Slender Speaker 追慢車與伸手 | 在 [Slender Speaker playground](../../tests/playgrounds/slender_speaker_playground.tscn) 的自由模式開慢車，確認牠能並肩走、砸車和抓人，身體沒有推擠 RV。加速或在拳頭落下前轉向，確認能閃開。回到停車模式下座，在車廂來回跑，確認牠會拆完同一片車頂、伸手夠快，玩家也有機會閃過。用移動砸車模式確認拳頭碰到車板時，受損的位置看得清楚。車尾拆開後，拳頭會直接打底盤、扣引擎耐久，看等速行駛時會不會太快被打壞。抓取太難躲時，調 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `cabin_grab_` 開頭各值 |
 | 隱藏指令 | 主選單輸入 `cheat god on` 後派遣，確認平板能看到並關閉無敵。試試在牆內輸入 `cheat off`，提示是否說清楚為何仍在飛行。檢查落水與掙脫時的視角和操作 |

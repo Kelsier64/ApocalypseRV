@@ -124,9 +124,9 @@ var base_mass: float = 3000.0
 var control_override: Dictionary = {}
 @export var allow_test_controls: bool = false
 
-## Tuned so a full tank covers about 5 km of flat road at full throttle (about 1.7 km off-road).
-@export var fuel_idle_burn_per_second: float = 0.02
-@export var fuel_drive_burn_per_second: float = 0.45
+## Tuned so a full tank covers about 10 km of flat road at full throttle (about 3.4 km off-road).
+@export var fuel_idle_burn_per_second: float = 0.01
+@export var fuel_drive_burn_per_second: float = 0.225
 @export var power_parked_drain_per_second: float = 0.15
 @export var fuel_per_gas_can: float = 30.0
 
