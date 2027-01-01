@@ -355,7 +355,7 @@ func _sample_relay_haze(camera: Camera3D) -> void:
 	if generator == null:
 		relay_haze.clear()
 		return
-	relay_haze.sample(generator.field, Vector2(camera.global_position.x, camera.global_position.z), atmosphere)
+	relay_haze.sample(generator.field, Vector2(camera.global_position.x, camera.global_position.z), atmosphere, camera.global_position.y)
 
 ## Extinction per metre of the lit mist where the camera is.
 func lit_mist_density() -> float:
