@@ -42,7 +42,7 @@
 
 1. **只做筒倉群**，在 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 試玩。它的空間最小也最特別。使用者認可後才繼續。
 2. 做其他四種家族，把 [Demo](../../tests/playgrounds/dispatch_demo_world.gd) 與[開局重做](opening.md)會用到的站接上，移除舊的單層室內。
-3. 五種都完成才合併，正式遊戲裡不混用兩套室內。
+3. 走一個新的 PR，開出來後關掉 PR 135。五種都完成、使用者同意後才合併，正式遊戲裡不混用兩套室內。
 
 ## 試玩時要看
 
