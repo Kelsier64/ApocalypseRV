@@ -48,7 +48,7 @@
 | 主世界的失敗流程 | 印不出身體就直接失敗會不會太嚴厲，2.2 秒全黑夠不夠。要從標題畫面派出 unit，在主世界實際死一次 |
 | 難度三檔 | 簡單和困難的傷害、飢餓、物資、怪物頻率手感對不對；簡單時跌落致死高度與非最後一發的打擊直擊不再致死能否接受。傷害與飢餓用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Treatment 情境，Esc → Playground 切換；物資與怪物要從主選單選難度開新局 |
 | 塑膠水桶與馬達改單手 | 第一人稱拿著水桶（47×74 cm）和馬達走路、蹲下、低頭，會不會擋視線、手是否貼在物品上；地堡室內的馬達現在可能放在家具上，位置合不合理；機架與販賣機芯維持雙手，是否接受或要在 Blender 加握把重做 |
-| 地錨與 20 m 絞盤 | 用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 加 `--scenario=Gully` 把車開進溝裡，地錨在快捷欄第二格。打五下的時間和敲打聲對不對；20 m 夠不夠、會不會常被地形擋線；開局就有絞盤會不會讓越野變得沒風險；手上的地錨擋不擋視線 |
+| 地錨與 20 m 絞盤 | 用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 加 `--scenario=Gully` 把車開進溝裡，地錨在快捷欄第二格。打五下的時間和敲打聲對不對；用 F 放下再對著它按住 E 順不順；20 m 夠不夠、會不會常被地形擋線；開局就有絞盤會不會讓越野變得沒風險；手上的地錨擋不擋視線 |
 | 停車操作自動拉手煞車 | 停穩後直接用後坡板、換引擎、修引擎、絞盤、掃描與駕駛座平板，拉煞車的聲音和時機自不自然；開走前要記得放手煞車會不會困擾 |
 | 充電座 | 30 秒充滿的節奏、耗電有沒有感覺；裝在牆上好不好放、好不好對準；會不會寧可重做一支手電筒；放在車上哪裡順手；拿在手上擋不擋視線；小燈看不看得出正在充電。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Charging dock 場景 |
 | 盆栽 | 種子找不找得到、種一次值不值得佔 RV 的位置；約一天半收成和一天澆一次水的節奏；從植物的樣子看不看得懂缺水；拿著搪瓷水壺澆水不會用完會不會怪；捧著盆栽走路擋不擋視線。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Plant pot 場景 |

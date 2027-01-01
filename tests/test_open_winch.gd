@@ -201,6 +201,37 @@ func _ground_anchor() -> void:
 	await _seconds(2.2)
 	await _key("place_equipment", false)
 	check(_holds_anchor(player) and _planted().is_empty(), "Hold F takes the anchor back for another pull")
+	# Set down with F it only stands there. E hammers it in even with the hook in hand.
+	await _aim(player, spot, Vector3(0, 1.7, 1.2))
+	await _tap("place_equipment")
+	await _seconds(0.2)
+	check(player.placement.commit(player), "F sets the anchor down: " + player.placement.rejection_reason)
+	check(_planted().size() == 1 and not _planted()[0].holds(), "An anchor that only stands there holds nothing")
+	if _planted().size() != 1: return
+	anchor = _planted()[0]
+	var stand := anchor.global_transform
+	winch.take(player)
+	await _aim(player, anchor.to_global(GroundAnchor.EYE), Vector3.BACK * 1.2)
+	check(player.interaction.get_collider() == anchor, "Can target the standing anchor")
+	await _key("interact", true)
+	await _seconds(GroundAnchor.BLOW_SECONDS * 2.0)
+	check(player.hammering and not anchor.can_pickup(player), "Holding E hammers the standing anchor")
+	await _key("interact", false)
+	await _seconds(0.1)
+	check(anchor.global_transform.is_equal_approx(stand) and anchor.is_fixed and not anchor.holds() and not player.hammering, "Letting go early leaves it standing")
+	ground.remove_meta(FootstepSurface.META)
+	await _tap("interact")
+	check(not player.hammering and not anchor.holds(), "Hard ground refuses a standing anchor")
+	ground.set_meta(FootstepSurface.META, "grass")
+	await _aim(player, anchor.to_global(GroundAnchor.EYE), Vector3.BACK * 1.2)
+	await _key("interact", true)
+	await _seconds(GroundAnchor.BLOWS * GroundAnchor.BLOW_SECONDS + 0.2)
+	await _key("interact", false)
+	check(anchor.holds() and anchor.global_position.y < stand.origin.y - GroundAnchor.DEPTH * 0.8 and not winch.linked(), "The standing anchor is driven in where it stood")
+	await _aim(player, anchor.to_global(GroundAnchor.EYE), Vector3.BACK * 1.2)
+	await _tap("interact")
+	check(winch.linked() and winch.anchor.get_parent() == anchor, "The hook goes straight on: " + winch._notice)
+	winch.release()
 	stage.queue_free()
 	for i in 10: await process_frame
 

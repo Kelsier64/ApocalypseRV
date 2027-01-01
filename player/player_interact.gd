@@ -149,10 +149,10 @@ func _show_on_foot_hints(obj: Node) -> void:
 	if obj is RelayControl and can_place and obj.takes_held(player):
 		bindings["G"] = "Put item in"
 		preferred = "G"
-	if _carries_hook():
-		if obj != _winch and RecoveryWinch.takes_hook(obj): bindings["E"] = "Attach hook"
-	elif _can_drive_anchor(obj):
+	if _can_drive_anchor(obj):
 		bindings["E"] = "Hold to drive in anchor"
+	elif _carries_hook() and obj != _winch and RecoveryWinch.takes_hook(obj):
+		bindings["E"] = "Attach hook"
 	var repair_hint := RepairOperation.field_hint(player, obj)
 	if not repair_hint.is_empty(): bindings["H"] = repair_hint
 	if can_place:
@@ -333,7 +333,7 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 		_e_target = e_obj
 		_e_time = 0.0
 		_e_done = false
-		if not _carries_hook() and _can_drive_anchor(e_obj):
+		if _can_drive_anchor(e_obj):
 			_e_done = true
 			_start_anchor(e_obj)
 		elif is_instance_valid(e_obj) and not _uses_hold(e_obj):
@@ -395,11 +395,14 @@ func _step_reel(e_pressed: bool) -> void:
 func _carries_hook() -> bool:
 	return is_instance_valid(_winch) and _winch.carrier == player
 
+## An anchor set down with F can be driven in even with the hook in hand.
 func _can_drive_anchor(obj: Node) -> bool:
-	return not is_instance_valid(_driving) and is_instance_valid(obj) and obj == get_collider() and GroundAnchor.offered(player, obj, get_collision_normal())
+	if is_instance_valid(_driving) or not is_instance_valid(obj) or obj != get_collider(): return false
+	if obj is GroundAnchor: return obj.waiting(player)
+	return not _carries_hook() and GroundAnchor.offered(player, obj, get_collision_normal())
 
-func _start_anchor(ground: StaticBody3D) -> void:
-	var result := GroundAnchor.begin(player, ground, get_collision_point(), get_collision_normal())
+func _start_anchor(target: Node) -> void:
+	var result: Dictionary = target.begin_standing(player) if target is GroundAnchor else GroundAnchor.begin(player, target, get_collision_point(), get_collision_normal())
 	_driving = result.get("anchor")
 	if _driving == null: _show_recovery_result(result.message)
 
