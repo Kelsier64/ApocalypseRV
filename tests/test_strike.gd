@@ -203,32 +203,68 @@ func _dud_carry(held: OilBarrel) -> void:
 		check(carry._palm_position(side).distance_to(grip) < 0.01 and inward.y > 0.7 and palm.z.normalized().dot(inward) > 0.95,
 			"The %s palm supports the dud from below" % side)
 	var cargo := load(OilBarrel.STRIKE_DUD_SCENE).instantiate() as OilBarrel
-	var open: Dictionary = cargo.find_release_pose(player, held.global_transform)
-	check(not open.is_empty() and open.transform.basis.is_equal_approx(held.global_basis), "In the open the dud leaves as it is held")
-	var walls: Array[StaticBody3D] = []
-	for wall: Array in [
-		[Vector3(0.9, 1.5, 0), Vector3(0.2, 3, 6), "nose first between side walls", Vector3.BACK],
-		[Vector3(0, 1.5, 0.7), Vector3(3, 3, 0.2), "nose first past a wall behind", Vector3.ZERO],
-		[Vector3(0, 1.5, -1.2), Vector3(3, 3, 0.2), "upright in a closet", Vector3.UP],
-		[Vector3(0, 1.5, -0.7), Vector3(3, 3, 0.2), "nowhere", Vector3.ZERO],
+	var pose := held.global_transform
+	var open: Dictionary = cargo.find_release_pose(player, pose)
+	check(not open.is_empty() and open.direction.dot(-player.global_basis.z) > 0.99 and absf(open.transform.basis.y.normalized().dot(player.global_basis.x)) > 0.99,
+		"In the open the dud leaves level, across the front")
+	# Wall distances from the player: front, back, left, right.
+	for room: Array in [
+		[[0.5, 9.0, 9.0, 9.0], "facing a wall", true],
+		[[9.0, 0.5, 9.0, 9.0], "with a wall behind", true],
+		[[9.0, 9.0, 0.5, 0.5], "in a narrow corridor", true],
+		[[1.3, 0.5, 0.5, 0.5], "in a closet", true],
+		[[0.5, 0.5, 0.5, 0.5], "in a shaft as narrow as the player", false],
 	]:
-		for mirror: float in ([1.0, -1.0] if wall[0].x != 0.0 else [1.0]):
+		var walls: Array[StaticBody3D] = []
+		for i in 4:
 			var body := StaticBody3D.new()
 			var shape := CollisionShape3D.new()
 			shape.shape = BoxShape3D.new()
-			shape.shape.size = wall[1]
+			shape.shape.size = Vector3(0.2, 4, 20) if i > 1 else Vector3(20, 4, 0.2)
 			body.add_child(shape)
 			world.add_child(body)
-			body.global_position = player.global_position + Vector3(wall[0].x * mirror, wall[0].y, wall[0].z)
+			body.global_position = player.global_position + Vector3.UP * 2.0 + [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT][i] * (room[0][i] + 0.1)
 			walls.append(body)
 		await frames(2)
-		var release: Dictionary = cargo.find_release_pose(player, held.global_transform)
-		if wall[2] == "nowhere": check(release.is_empty(), "With no clear pose the dud stays in hand")
-		elif wall[3] != Vector3.ZERO:
-			check(not release.is_empty() and release.transform.basis.y.normalized().dot(wall[3]) > 0.9, "The dud is let go " + wall[2])
-	for body in walls: body.free()
+		for yaw: float in [0.0, 0.4, 1.1, 1.9, 2.7]:
+			player.global_rotation.y = yaw
+			await frames(1)
+			var release: Dictionary = cargo.find_release_pose(player, Transform3D(Basis(Vector3.UP, yaw), player.global_position) * (Transform3D(Basis.IDENTITY, -player.global_position) * pose))
+			check(release.is_empty() != room[2], "The dud %s %s" % ["can be let go" if room[2] else "stays in hand", room[1]])
+			if release.is_empty(): continue
+			var from: Vector3 = release.transform.origin - player.global_position
+			check(-from.z < room[0][0] and from.z < room[0][1] and -from.x < room[0][2] and from.x < room[0][3], "The dud stays on the player's side of the walls " + room[1])
+		for body in walls: body.free()
+	player.global_rotation.y = 0.0
 	cargo.free()
+	await _dud_in_cabin()
 	await frames(2)
+
+
+## Setting the dud down inside the RV always works and never sets it off.
+func _dud_in_cabin() -> void:
+	var outside := player.global_transform
+	var item: Dictionary = player.inventory.active_item().duplicate(true)
+	var container := WorldEntities.get_container(world)
+	for i in 8:
+		player.global_transform = Transform3D(Basis(Vector3.UP, i * 1.3), rv.to_global(Vector3(0, Chassis.CABIN.position.y + 0.1, 1.0 + 0.25 * i)))
+		player.camera.rotation.x = -0.9 if i % 2 else 0.0
+		await frames(3)
+		player.drop_item()
+		var loads := container.get_children().filter(func(node: Node) -> bool: return node is OilBarrel)
+		check(loads.size() == 1 and player.inventory.active_item().is_empty(), "G lets the dud go inside the RV")
+		if loads.is_empty(): break
+		await frames(Engine.physics_ticks_per_second * 3 / 2)
+		var safe := is_instance_valid(loads[0])
+		check(safe, "A dud set down in the RV does not explode")
+		if not safe: break
+		check(Chassis.CABIN.grow(0.1).has_point(rv.to_local(loads[0].global_position)), "The dud stays inside the RV")
+		loads[0].free()
+		player.add_item(item.name, true, item.scene_path)
+		player.inventory.items[player.inventory.active_slot].state = item.state.duplicate(true)
+	player.camera.rotation.x = 0.0
+	player.global_transform = outside
+	await frames(4)
 
 
 ## Sets the countdown to this many real seconds before the final strike.

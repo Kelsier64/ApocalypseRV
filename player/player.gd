@@ -703,14 +703,16 @@ func drop_item():
 	drop_transform.origin -= transform.basis.z * 1.5
 	drop_transform.origin.y += 1.0
 	if dropping_held_item: drop_transform = held_frame
+	var toss_direction := -transform.basis.z
 	if dropped_item is OilBarrel:
 		var release: Dictionary = dropped_item.find_release_pose(self, drop_transform)
 		if release.is_empty():
 			dropped_item.free()
 			return
 		drop_transform = release.transform
+		toss_direction = release.get("direction", toss_direction)
 	# Keep the original 3 m/s toss; heavy cargo also carries its release frame's motion.
-	var toss := -transform.basis.z * 3.0
+	var toss := toss_direction * 3.0
 	if dropped_item is OilBarrel or dropping_corpse: toss += _barrel_release_velocity(drop_transform.origin)
 	_spawn_dropped_item(dropped_item, drop_transform, toss, WorldEntities.get_container(self))
 	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), self, camera.position)
