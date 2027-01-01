@@ -1,6 +1,7 @@
 extends SceneTree
 ## Real floors of a relay station: layout, routes, supplies, doors, daylight and breaks.
 const Wait := preload("res://tests/support/test_wait.gd")
+const DoorPassage := preload("res://tests/support/door_passage.gd")
 var front := Vector3.ZERO ## In the front yard, before the pedestrian door.
 
 var failures: Array[String] = []
@@ -163,6 +164,8 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	_check_steel(station, places, label)
 	_check_doors(station, label)
 	await _check_push(station, label)
+	var shut_off: PackedStringArray = await DoorPassage.blocked(self, station)
+	check(shut_off.is_empty(), label + "a person gets past every open door: %s" % ", ".join(shut_off))
 	_check_fog(station, places, label)
 	_check_leaves(station, label)
 	_check_shelter(station, places, label)
