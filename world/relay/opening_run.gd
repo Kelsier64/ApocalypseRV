@@ -5,7 +5,6 @@ const PARTS := "Replacement parts at the station. Follow the red lights."
 const TERMINAL := "Take the field terminal from the item box. It tracks the vehicle."
 ## Farther from the RV than this, the player has left without it.
 const TERMINAL_RANGE := 15.0
-const EXTRAS := ["lighting/chemical_lightstick", "lighting/road_flare", "repair/duct_tape", "medical/painkillers"]
 var rv: Chassis:
 	get: return get_parent().get_node("NewRv/Chassis") as Chassis
 var player: CharacterBody3D
@@ -53,21 +52,8 @@ func setup(world: Node, fresh: bool) -> void:
 		rv.get_engine().health = 0.0
 		_cell = LastCharge.new()
 		rv.get_node("BatterySocket").installed_battery = _cell
-		_stock()
+		DriverBox.stock(rv, self, (field.opening.plan as SitePlan).rng("driver_box", 1))
 	world.ready_for_play.connect(_ready_for_play.bind(fresh), CONNECT_ONE_SHOT)
-
-
-func _stock() -> void:
-	var dice := (field.opening.plan as SitePlan).rng("driver_box", 1)
-	for path in ["field_terminal", "flashlight", "food/canned_food", "food/energy_bar", "medical/bandage",
-			"recovery_jack", "gas_can_empty", EXTRAS[dice.randi_range(0, EXTRAS.size() - 1)]]:
-		var prop: Item = load("res://props/%s.tscn" % path).instantiate()
-		prop.presentation_only = true
-		add_child(prop)
-		if prop is Flashlight: prop.charge = Flashlight.FULL_CHARGE * 0.5
-		rv.stored_items.append({"name": prop.item_name, "is_large": prop.is_large,
-			"scene_path": prop.scene_file_path, "state": prop.capture_item_state()})
-		prop.free()
 
 
 func _ready_for_play(fresh: bool) -> void:

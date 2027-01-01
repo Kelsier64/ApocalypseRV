@@ -133,6 +133,7 @@ var control_override: Dictionary = {}
 var headlights_requested: bool = false
 var brake_input: float = 0.0
 var lamps_powered: bool = false
+## Fill the item box as the opening does. The opening turns this off and uses the world seed.
 @export var starter_kits: bool = false
 var engine_bay: Node3D
 var rear_ramp: Node3D
@@ -191,8 +192,9 @@ func _ready() -> void:
 	work_lights.set_script(load("res://rv/work_lighting.gd"))
 	add_child(work_lights)
 	if starter_kits:
-		for i in range(2): stored_items.append({"name": "Engine Repair Kit", "is_large": false, "scene_path": "res://props/engine_repair_kit.tscn", "state": {"id": InstanceIds.create(), "condition": 100.0}})
-		stored_items.append({"name": "Recovery Jack", "is_large": false, "scene_path": RecoveryJack.SCENE, "state": {"id": InstanceIds.create(), "condition": 100.0}})
+		var dice := RandomNumberGenerator.new()
+		dice.seed = 0 # A preset RV always holds the same extra.
+		DriverBox.stock(self, self, dice)
 	engine_bay = get_node("EngineBay")
 	rear_ramp = get_node_or_null("RearRamp")
 	for body in find_children("*", "StaticBody3D", true, false):

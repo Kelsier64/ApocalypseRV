@@ -446,7 +446,7 @@ The front, middle, and rear roof slots are independent and each has 50 kg and 12
 
 ## Complete RV and replaceable engine
 
-The production RV starts with all equipment and a standard engine, a clear central aisle, and two engine repair kits in the item box. The chassis now uses a native mesh frame, with a fixed engine bay beneath the front. Engine failure cuts drive power while the body, battery, storage, brakes, and seats remain usable. The tablet crafts standard and upgraded engines and repair kits. The upgraded engine adds 25% power and 15% engine fuel use.
+The production RV starts with all equipment and a standard engine, a clear central aisle, and [the opening's everyday items](../systems/opening.md#repair-and-departure) in the item box. It holds no engine repair kit. The chassis now uses a native mesh frame, with a fixed engine bay beneath the front. Engine failure cuts drive power while the body, battery, storage, brakes, and seats remain usable. The tablet crafts standard and upgraded engines and repair kits. The upgraded engine adds 25% power and 15% engine fuel use.
 
 The rear ramp lets the player board while carrying a large item. With the ramp extended, the RV cannot pull away but can idle to charge. If there is no safe exit position, a prompt appears and the player stays seated. Dashboard instruments and the HUD show automotive status lights. Headlights, tail lights, brake lights, and reversing lights consume power. Walls, doors, and glass have three visible damage levels.
 
