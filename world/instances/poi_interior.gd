@@ -64,7 +64,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		if saved.layout.profile != str(profile_id): return false
 		layout = saved.layout.duplicate(true)
 	elif profile_id == &"megashelter":
-		layout = MegashelterInteriorLayout.generate(seed_value, exterior_area, profile)
+		layout = MegashelterInteriorLayout.generate(seed_value, exterior_area, profile, is_opening_floor())
 	else:
 		layout = InteriorLayout.generate(seed_value, room_count, profile, target_floors)
 	if layout.is_empty() or not InteriorLayout.validate(layout, profile).is_empty(): return false
@@ -113,8 +113,14 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 			station.setup(self, DispatchRoom.furnish(room, DispatchRoom.mirrored(int(layout.seed))), network)
 			add_child(station)
 		elif profile_id == &"megashelter":
-			MegashelterInteriorLighting.apply(room, definition, str(data.id) in dark_rooms)
-			BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
+			var supply_room := is_opening_floor() and (str(room.room_id).begins_with("storage") or str(room.room_id).begins_with("services"))
+			MegashelterInteriorLighting.apply(room, definition, not supply_room and str(data.id) in dark_rooms)
+			if supply_room:
+				# Reach the wall shelves and the generator aisle even in a wide module.
+				for light: OmniLight3D in room.find_children("*", "OmniLight3D", true, false):
+					light.omni_range = room.footprint.length() * 0.8
+					light.omni_attenuation = 1.15
+			else: BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
 		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
 			BUNKER_STAIRS.apply(room, int(layout.seed), str(data.id))
@@ -216,7 +222,15 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
 	return true
 
+func is_opening_floor() -> bool:
+	if profile_id != &"megashelter" or network == null: return false
+	var opening := network.get_parent().get_node_or_null("Opening") as OpeningRun
+	return opening != null and instance_id == opening.field.opening.id
+
 func monster_spawn_chance(base: float) -> float:
+	if network != null and StartRun.quiet(network.get_parent()):
+		var field := network.field()
+		if field != null and instance_id == field.opening.id: return 0.0
 	return Difficulty.monster_chance(base)
 
 func overprint_starts_awake() -> bool:

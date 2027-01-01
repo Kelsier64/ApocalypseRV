@@ -7,17 +7,19 @@ var world_seed: int
 var origin: Vector2
 var profile: DispatchProfile
 var known_recipes: PackedStringArray
-var tutorial_id: String
+var second_id: String
+var opening_id: String
 var quota: DispatchQuota
 var _demands: Dictionary[String, RelayDemand] = {}
 
 func _init(seed_value: int, opening: Vector2, settings: DispatchProfile, recipes: PackedStringArray,
-		first_station: String) -> void:
+		second_station: String, home := "") -> void:
 	world_seed = seed_value
 	origin = opening
 	profile = settings
 	known_recipes = recipes
-	tutorial_id = first_station
+	second_id = second_station
+	opening_id = home
 	quota = DispatchQuota.new(settings, opening)
 
 func authorized(recipe_id: String) -> bool:
@@ -39,7 +41,7 @@ func demand(station: Dictionary) -> RelayDemand:
 	var id: String = station.id
 	if not _demands.has(id):
 		_demands[id] = RelayDemand.create(world_seed, id, origin.distance_to(station.point),
-			known_recipes, profile, id == tutorial_id)
+			known_recipes, profile, id == second_id, id == opening_id)
 	return _demands[id]
 
 ## North is -Z, matching RegionPlanner keys that grow east and north.
@@ -47,6 +49,10 @@ static func bearing(from: Vector2, to: Vector2) -> Bearing:
 	var delta := to - from
 	var angle := fposmod(atan2(delta.x, -delta.y), TAU)
 	return (roundi(angle / (TAU / 8.0)) % 8) as Bearing
+
+## Stage two places this one supply on the previous driver.
+func opening_item() -> String:
+	return demand({"id": opening_id, "point": origin}).item
 
 ## The supervisor's list: the nearest stations that still take a delivery.
 func board(stations: Array[Dictionary], rv_point: Vector2) -> Array[Dictionary]:
@@ -57,6 +63,8 @@ func board(stations: Array[Dictionary], rv_point: Vector2) -> Array[Dictionary]:
 		if distance > profile.list_radius: continue
 		open.append({"station": station, "distance": distance})
 	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a.station.id == second_id: return b.station.id != second_id
+		if b.station.id == second_id: return false
 		return a.distance < b.distance or (a.distance == b.distance and a.station.id < b.station.id))
 	var result: Array[Dictionary] = []
 	for entry in open.slice(0, profile.list_size):

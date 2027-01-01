@@ -48,14 +48,19 @@ func build(world: WorldField, key: Vector2i, lots: Array[SitePlan]) -> void:
 		sites.append_array([a, b])
 	pending.sort_custom(_before)
 	if local.is_empty() and not pending.is_empty():
-		var first: SitePlan = world.opening.plan if key == Vector2i.ZERO else pending.pop_front()
+		# The trunk keeps its terminus on the origin clearing's north side.
+		# Garage worlds put the apron there. No building is needed to route it.
+		var first: SitePlan = null if key == Vector2i.ZERO else pending.pop_front()
+		var start := first.connection if first else Vector2.UP * POIConfig.definition(&"starting_shelter").site_bounds.end.z
+		var heading := first.front if first else Vector2.UP
+		var grade := first.building.origin.y if first else region.grade
 		for other in pending:
-			var rank := Kind.DIRT if Access.SPUR in [first.access, other.access] else tier
-			var link := _route(first.id + "/" + other.id, rank, first.connection, first.front,
-				first.building.origin.y, other.connection, other.front, other.building.origin.y)
+			var rank := Kind.DIRT if other.access == Access.SPUR or (first and first.access == Access.SPUR) else tier
+			var link := _route((first.id if first else "opening") + "/" + other.id, rank, start, heading,
+				grade, other.connection, other.front, other.building.origin.y)
 			if link == null: continue
 			local.append(link)
-			if first.access != Access.FIXED: sites.append(first)
+			if first: sites.append(first)
 			sites.append(other)
 			break
 	for lot in pending:

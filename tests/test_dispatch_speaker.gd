@@ -125,7 +125,7 @@ func check_coverage() -> void:
 	var spacing := rules.coverage_radius * 4.0
 	for i in range(1, 9): network._stations.append({"id": "region:%d,0:slot:relay" % i, "point": Vector2(i * spacing, 0), "frequency": 10437})
 	network._map_coverage()
-	check(is_equal_approx(network.coverage_gap(Vector3.ZERO), -rules.coverage_radius), "The opening shelter is covered")
+	check(is_equal_approx(network.coverage_gap(Vector3.ZERO), -rules.coverage_radius), "The opening station is covered")
 	var dead := {}
 	var live := false
 	for station in network._stations:
@@ -351,11 +351,7 @@ func check_reminders() -> void:
 	clock.set_time(2, 23)
 	check(look.call().size() == 1, "The next night has its own reminder")
 	chassis.position = Vector3(rules.leave_radius + 10.0, 0, 0)
-	check(look.call() == [SupervisorReminders.predecessor(DispatchNetwork.unit)], "Leaving the shelter names the unit before this one: %s" % [said])
-	chassis.position = Vector3.ZERO
-	look.call()
-	chassis.position = Vector3(rules.leave_radius + 10.0, 0, 0)
-	check(look.call().is_empty(), "It is said once in a run")
+	check(look.call().is_empty(), "Leaving the opening is silent")
 	var misread := 0
 	var total := 200
 	for number in range(1, total + 1):
@@ -519,9 +515,8 @@ func check_word_bank() -> void:
 		pcm = pcm and word.format == AudioStreamWAV.FORMAT_16_BITS and not word.stereo and word.mix_rate == rate and not word.data.is_empty()
 	check(pcm, "Every word imports as uncompressed 16-bit mono at one rate")
 	check(bank.missing(PackedStringArray(WordBank.DIGITS + WordBank.LETTERS)).is_empty(), "Bank holds every digit and call letter")
-	for line in [SupervisorReminders.FOG, SupervisorReminders.NIGHT, SupervisorReminders.predecessor(DispatchNetwork.unit)]:
+	for line in [SupervisorReminders.FOG, SupervisorReminders.NIGHT]:
 		check(bank.missing(WordBank.tokenize(line)).is_empty(), "Reminder '%s' uses banked words" % line)
-	check(SupervisorReminders.predecessor(1).begins_with("unit kilo nine nine ."), "The unit before the first is the last of the round")
 	var receiver := preload("res://equipment/dispatch_speaker.tscn").instantiate() as DispatchSpeaker
 	for line in receiver.replies: check(bank.missing(WordBank.tokenize(line)).is_empty(), "Handset reply '%s' uses banked words" % line)
 	receiver.free()

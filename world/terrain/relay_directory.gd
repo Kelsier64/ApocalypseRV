@@ -75,20 +75,8 @@ static func survey_record(field: WorldField, id: String, profile: DispatchProfil
 	return result
 
 static func opening_point(field: WorldField) -> Vector2:
-	return (field.opening.plan as SitePlan).center
-
-## The relay nearest the opening, which starts abandoned so the first quota
-## teaches crafting a battery, direction finding and repair.
-static func tutorial_id(field: WorldField, profile: DispatchProfile) -> String:
-	var opening := opening_point(field)
-	var best := ""
-	var best_distance := INF
-	for station in stations(field, opening, profile.tutorial_radius):
-		var distance := opening.distance_to(station.point)
-		if distance < best_distance:
-			best = station.id
-			best_distance = distance
-	return best
+	var at: Vector3 = field.opening.building.origin
+	return Vector2(at.x, at.z)
 
 static func known_recipes() -> PackedStringArray:
 	var result := PackedStringArray()
@@ -97,4 +85,4 @@ static func known_recipes() -> PackedStringArray:
 
 static func dispatch(field: WorldField, profile: DispatchProfile) -> RelayDispatch:
 	return RelayDispatch.new(field.world_seed, opening_point(field), profile, known_recipes(),
-		tutorial_id(field, profile))
+		field.opening.get("second_id", ""), field.opening.id)

@@ -14,8 +14,6 @@ var _save_message: Label
 var _retry: Button
 var _reset: Button
 var _return: Button
-var _restart_stage: Button
-var _skip_tutorial: Button
 var _preset: OptionButton
 var _preset_current: Label
 var _resolution_label: Label
@@ -214,12 +212,6 @@ func _build() -> void:
 	content.add_child(footer)
 	_reset = _button("Reset Tab", func(): settings.reset_category(CATEGORIES[_tabs.current_tab]))
 	footer.add_child(_reset)
-	_restart_stage = _button("Restart Stage", _show_restart_stage)
-	_restart_stage.visible = false
-	footer.add_child(_restart_stage)
-	_skip_tutorial = _button("Skip Tutorial", _show_skip_tutorial)
-	_skip_tutorial.visible = false
-	footer.add_child(_skip_tutorial)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(spacer)
@@ -471,11 +463,6 @@ func _on_save_completed(error: Error) -> void:
 	else: _save_message.text = "Settings save automatically." + (" Use F6 to save game progress." if player is CharacterBody3D else "")
 
 func _update_status() -> void:
-	var tutorial := _tutorial()
-	_restart_stage.visible = tutorial != null and tutorial.can_restart()
-	_restart_stage.disabled = not _restart_stage.visible
-	_skip_tutorial.visible = tutorial != null and tutorial.has_method("can_skip") and tutorial.can_skip()
-	_skip_tutorial.disabled = not _skip_tutorial.visible
 	if not player is CharacterBody3D: return
 	_status.text = "Game running  ·  HP %.0f / %.0f" % [player.current_player_health, player.max_player_health]
 	if is_instance_valid(player.seated_in):
@@ -584,31 +571,6 @@ func _show_quit() -> void:
 	_modal_cancel.text = "Cancel"
 	_show_modal()
 
-func _tutorial() -> Node:
-	var anchor: Node = player
-	while anchor != null:
-		if anchor.has_meta("entity_domain"): return anchor.get_node_or_null("StartRun/Tutorial")
-		anchor = anchor.get_parent()
-	return null
-
-func _show_restart_stage() -> void:
-	var tutorial := _tutorial()
-	if tutorial == null or not tutorial.can_restart(): return
-	_modal_kind = "restart_stage"
-	_modal_text.text = "Restart this stage?\nThe world returns to the stage entrance.\nYour manual checkpoint remains unchanged."
-	_modal_accept.text = "Restart Stage"
-	_modal_cancel.text = "Cancel"
-	_show_modal()
-
-func _show_skip_tutorial() -> void:
-	var tutorial := _tutorial()
-	if tutorial == null or not tutorial.has_method("can_skip") or not tutorial.can_skip(): return
-	_modal_kind = "skip_tutorial"
-	_modal_text.text = "Skip the remaining training?\nThe shelter route will open and the field manual will unlock.\nYour training record will be marked Skipped."
-	_modal_accept.text = "Skip Tutorial"
-	_modal_cancel.text = "Cancel"
-	_show_modal()
-
 func _on_window_preview_changed(active: bool) -> void:
 	_refresh()
 	if active and visible:
@@ -631,20 +593,6 @@ func _accept_modal() -> void:
 		settings.cancel_window_preview()
 		settings.flush()
 		get_tree().quit()
-	elif _modal_kind == "restart_stage":
-		var tutorial := _tutorial()
-		if tutorial != null and tutorial.can_restart():
-			var world: Node = tutorial.get_parent().get_parent()
-			var snapshot: Dictionary = tutorial.entry_snapshot.duplicate(true)
-			close_menu()
-			get_node("/root/Checkpoint").call_deferred("load_snapshot", world, snapshot)
-			return
-	elif _modal_kind == "skip_tutorial":
-		var tutorial := _tutorial()
-		if tutorial != null and tutorial.has_method("can_skip") and tutorial.can_skip():
-			close_menu()
-			tutorial.skip_tutorial.call_deferred()
-			return
 	_hide_modal()
 
 func _cancel_modal() -> void:

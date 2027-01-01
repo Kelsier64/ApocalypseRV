@@ -42,7 +42,7 @@
 - **室內生成重寫。** 現在把固定大小的房間拼在一起，不管大樓形狀。牆與樓板要改成能配合輪廓的組件；家具、調度室與混凝土材質沿用。
 - **外殼微調。** 保留五種外觀。筒倉要打通到入口那棟，頭重腳輕的底座與太窄的階梯塊體要加寬。屋頂要補上出口、能走的路和邊緣。
 - **世界生成。** 外殼的規劃會變，要更新 `generation_version`。
-- **移除舊的單層獨立室內**，[Demo](../../tests/playgrounds/dispatch_demo_world.gd) 與[開局重做](opening.md)的站跟著換。
+- **移除舊的單層獨立室內**，[Demo](../../tests/playgrounds/dispatch_demo_world.gd) 與[正式版開局](../systems/opening.md)的站跟著換。
 
 ## 風險
 

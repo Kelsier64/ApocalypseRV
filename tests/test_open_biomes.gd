@@ -251,7 +251,12 @@ func _deadwood() -> void:
 	check(WorldWind.exposure_for(dry) > WorldWind.exposure_for(native), "Bare trunks leave more side wind than a leafy forest")
 	check(WorldWind.dryness_for(dry) > WorldWind.dryness_for(native), "Dry forest lifts more dust")
 	check(dry.amount(&"dry_haze") > native.amount(&"dry_haze"), "Fog is tinted in deadwood")
-	var plan := SlenderSpeakerSpawns.plan(field, Vector2i(3, -5))
+	# This seed's old deadwood fixture now lies beside the opening station.
+	var protected := SlenderSpeakerSpawns.plan(field, Vector2i(3, -5))
+	var tile_center := field.tiles.rect(protected.tile, field.profile).get_center()
+	check(tile_center.distance_to(RelayDirectory.opening_point(field)) < SlenderSpeakerSpawns.SAFE_RADIUS
+		and protected.candidates.is_empty(), "The opening protects nearby deadwood from giants")
+	var plan := SlenderSpeakerSpawns.plan(field, Vector2i(7, 5))
 	var found := false
 	for point: Vector3 in plan.candidates:
 		var p := Vector2(point.x, point.z)

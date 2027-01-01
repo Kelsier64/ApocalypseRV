@@ -784,7 +784,7 @@ func _unhandled_input(event):
 			_activate_disposable_light(held_item_node)
 			get_viewport().set_input_as_handled()
 			return
-		if held_item_node is TrainingTerminal and read_held_terminal() != null:
+		if (held_item_node is TrainingTerminal or held_item_node is FieldTerminal) and read_held_terminal() != null:
 			get_viewport().set_input_as_handled()
 			return
 	
@@ -1470,7 +1470,6 @@ func _physics_process(delta):
 	sitting.advance(self, delta)
 	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
 	consumables.advance_healing(self, delta)
-	inventory.advance_terminal_boot(delta)
 	consumables.advance(self, 0.0)
 	_update_food_bar()
 	# Cover restored/direct inventory changes before applying any carrier motion.

@@ -152,7 +152,7 @@ The [loot factor](player.md#difficulty) applies to:
 - the supply budget of bunkers and megashelters. Guaranteed draws, the jackpot and fixed items stay;
 - the chance of a loose oil barrel on a road.
 
-The opening shelter's stock does not change, nor do barrels inside bunkers. The same seed and level give the same supplies. The supervisor only asks for supplies made of materials that hard sites still yield ([test](../../tests/test_difficulty.gd)).
+Barrels inside bunkers do not change. The same seed and level give the same supplies. The supervisor only asks for supplies made of materials that hard sites still yield ([test](../../tests/test_difficulty.gd)).
 
 ## Implementation contracts
 

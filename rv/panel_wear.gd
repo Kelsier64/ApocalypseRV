@@ -5,6 +5,10 @@ const BURST := preload("res://rv/panel_damage_effect.gd")
 var panel: RVStructurePanel
 var level: int = -1
 var severity := 0.0
+var scuffs := 0.0:
+	set(value):
+		scuffs = value
+		_refresh()
 var surfaces: Array[Dictionary] = []
 var _last_hit_ms := -1000
 
@@ -34,14 +38,15 @@ func _refresh() -> void:
 	for entry in surfaces:
 		var mesh: MeshInstance3D = entry.mesh
 		var material: StandardMaterial3D = entry.material
-		entry.overlay.set_shader_parameter("damage", severity)
+		var visible_wear := severity if entry.glass else maxf(severity, scuffs)
+		entry.overlay.set_shader_parameter("damage", visible_wear)
 		material.next_pass = entry.overlay
 		material.albedo_color = entry.source.albedo_color.lerp(Color(0.22, 0.19, 0.16, entry.source.albedo_color.a), severity * 0.22)
 		material.roughness = lerpf(entry.source.roughness, 0.95, severity)
 		if mesh.material_override != null:
-			mesh.material_override = material if severity > 0.001 else entry.source
+			mesh.material_override = material if visible_wear > 0.001 else entry.source
 		else:
-			mesh.set_surface_override_material(entry.surface, material if severity > 0.001 else entry.original_override)
+			mesh.set_surface_override_material(entry.surface, material if visible_wear > 0.001 else entry.original_override)
 
 func _hit(amount: float) -> void:
 	if amount <= 0.0: return

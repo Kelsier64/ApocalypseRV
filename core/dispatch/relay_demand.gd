@@ -21,21 +21,21 @@ static func random_for(seed_value: int, id: String, domain: String) -> RandomNum
 	return random
 
 ## The state alone, for world generation, which knows no recipes.
-static func rolled_state(seed_value: int, id: String, profile: DispatchProfile, tutorial := false) -> State:
-	if tutorial: return State.ABANDONED
+static func rolled_state(seed_value: int, id: String, profile: DispatchProfile, second := false) -> State:
+	if second: return State.ABANDONED
 	return State.ONLINE if random_for(seed_value, id, "state").randf() < profile.online_share else State.ABANDONED
 
 static func create(seed_value: int, id: String, distance: float, known_recipes: PackedStringArray,
-		profile: DispatchProfile, tutorial := false) -> RelayDemand:
+		profile: DispatchProfile, second := false, opening := false) -> RelayDemand:
 	var result := RelayDemand.new()
 	result.station_id = id
 	result.band = profile.band(distance)
-	result.state = rolled_state(seed_value, id, profile, tutorial)
-	if not tutorial:
+	result.state = State.ONLINE if opening else rolled_state(seed_value, id, profile, second)
+	if not second:
 		var roll := random_for(seed_value, id, "state")
 		roll.randf() # The state's own draw.
 		result.stale = result.state == State.ABANDONED and roll.randf() < profile.stale_share
-	var pool := Array(profile.demand_items(known_recipes))
+	var pool := Array(profile.demand_items(known_recipes, opening))
 	if pool.is_empty(): result.state = State.ABANDONED
 	# The battery already went into the socket; the station asks for something else after it.
 	if result.needs_power(): pool = pool.filter(func(supply: String) -> bool: return supply not in profile.power_items)
@@ -43,7 +43,7 @@ static func create(seed_value: int, id: String, distance: float, known_recipes: 
 	if pool.is_empty(): result.stale = false
 	else:
 		result.item = pool[pick.randi_range(0, pool.size() - 1)]
-		result.count = pick.randi_range(1, profile.band_counts[result.band])
+		result.count = 1 if opening else pick.randi_range(1, profile.band_counts[result.band])
 	return result
 
 ## Abandoned stations first need one battery in their socket. DispatchQuota knows

@@ -7,6 +7,10 @@ const HOME := Vector2i(2, 3)
 const HOME_WALK := 165.0 ## Metres on foot to the first station, where the seed deals 92. The RV turns 15 m behind the road's end, too far to see the building through the fog. The dead station keeps the seed's 181.
 
 
+func opening_pair() -> Array[Vector2i]:
+	return [HOME, STATION]
+
+
 func relay_seed(region: Vector2i) -> int:
 	return BUILDING if region == STATION else -1
 

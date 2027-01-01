@@ -85,7 +85,7 @@ func _cheats() -> void:
 	var clean := await _submit("cheat")
 	for name: String in CheatCommand.TITLE + ["seed"]:
 		check(clean.contains(name + ": off"), "Initial state: " + name)
-	await _submit("cheat fuel power materials god skip on")
+	await _submit("cheat fuel power materials god on")
 	await _submit("cheat fuel power")
 	var state := await _submit("cheat seed 0")
 	check(state.contains("power: off") and state.contains("fuel: off") and state.contains("god: on") and state.contains("seed: 0"), "Flip several and accept seed zero")
@@ -103,7 +103,7 @@ func _cheats() -> void:
 	check(await until(func() -> bool: return title.shell) and await _submit("cheat") == clean, "Reboot drops pending choices")
 	title.world_seed = 43
 	await _submit("cheat seed 42")
-	await _submit("cheat fuel power materials god skip on")
+	await _submit("cheat fuel power materials god on")
 	var shell := title.commands
 	var sent: Array[Node] = []
 	title.started.connect(func(world: Node) -> void:
@@ -117,10 +117,9 @@ func _cheats() -> void:
 	var world := sent[0]
 	var rv: Chassis = world.get_node("NewRv/Chassis")
 	var player := world.get_node("Player")
-	var tutorial: OrientationController = world.get_node("StartRun/Tutorial")
 	check(world.get_node("WorldGenerator").world_seed == 42, "One seed overrides the playground default")
 	check(shell.pending.is_empty() and shell.pending_seed < 0, "Dispatch consumed the choices")
-	check(await until(func() -> bool: return tutorial.status == "skipped") and tutorial.inner_gate_unlocked() and tutorial.entry_snapshot.is_empty(), "Same skip as the settings menu")
+	check(player.recovery.waking_in_printed_body and world.get_node("StartRun").phase == "preparing", "Dispatch wakes on the print bed")
 	var commands := RVTerminalCommands.new()
 	var context := {"rv": rv, "player": player}
 	var report := "\n".join(commands.execute("cheat", context).lines)

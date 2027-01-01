@@ -158,7 +158,7 @@ func _show_on_foot_hints(obj: Node) -> void:
 		elif player.held_item_node is DisposableLight:
 			var light_hint: String = player.held_item_node.activation_hint()
 			if not light_hint.is_empty(): bindings["RMB"] = light_hint
-		elif player.held_item_node is TrainingTerminal:
+		elif player.held_item_node is TrainingTerminal or player.held_item_node is FieldTerminal:
 			bindings["RMB"] = "Read"
 		elif player.weapon.can_use():
 			bindings["RMB"] = "Hold to aim"

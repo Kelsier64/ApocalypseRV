@@ -1,5 +1,6 @@
 extends "res://world/world_base.gd"
 ## Production world keeps the shared checkpoint/readiness contract.
+var opening: OpeningRun
 var fresh_start := true
 var _initial_placement_done := false
 
@@ -16,19 +17,32 @@ func _enter_tree() -> void:
 	generator.resolve_seed()
 	var field := WorldField.new(generator.world_seed, generator.profile)
 	var site := field.opening
-	var opening: String = generator.profile.opening_shelter_id()
-	var orientation := opening == "orientation_shelter"
-	var spawn_z := -41.0 if orientation else -1.0
-	# Set both actors before child ready/physics, while the first chunk is built.
-	get_node("Player").transform = site.building * Transform3D(Basis(Vector3.UP, 0.0 if orientation else -PI / 2.0), Vector3(0 if orientation else -4, 1.5, spawn_z))
-	get_node("NewRv").transform = site.building * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.8, -10.0 if orientation else spawn_z))
-	if orientation:
-		get_node("NewRv/Chassis").current_fuel = 0.0
-		get_node("NewRv/Chassis").starter_kits = false
+	if generator.profile.opening_shelter_id() == "starting_shelter":
+		$Player.transform = site.building * Transform3D(Basis(Vector3.UP, -PI / 2.0), Vector3(-4, 1.5, -1))
+		$NewRv.transform = site.building * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.8, -1))
+		return
+	var home: SitePlan = site.plan
+	var park := Vector3(home.parking.x, home.building.origin.y + 1.8, home.parking.y)
+	var facing := -Vector3(home.front.x, 0, home.front.y)
+	$NewRv.transform = Transform3D(Basis.looking_at(facing), park)
+	$NewRv/Chassis.starter_kits = false
+	$Player.transform = Transform3D(Basis.looking_at(facing), park + facing.cross(Vector3.UP) * 5.0)
+	if not generator.gradual_opening: ready_for_play.connect(wake, CONNECT_ONE_SHOT)
+
+func wake() -> void:
+	if fresh_start and $WorldGenerator.profile.opening_shelter_id() == "relay":
+		$Player.recovery.wake_on_bed($NewRv/Chassis, false)
+		opening.wake()
 
 func _ready() -> void:
 	super._ready()
-	if restore_result.ok: get_node("StartRun").apply_actor_state()
+	if not restore_result.ok: return
+	get_node("StartRun").apply_actor_state()
+	if $WorldGenerator.profile.opening_shelter_id() == "relay":
+		opening = OpeningRun.new()
+		opening.name = "Opening"
+		add_child(opening)
+		opening.setup(self, fresh_start)
 
 func _terrain_ready(generator: Node) -> bool:
 	if not super._terrain_ready(generator): return false

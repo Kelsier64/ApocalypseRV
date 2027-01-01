@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://d0lnuba3je77s" path="res://player/player.tscn" id="3_ar7ra"]
 [ext_resource type="Script" uid="uid://b8qdd1ouhohtu" path="res://world/world_generator.gd" id="9_8hcw6"]
-[ext_resource type="PackedScene" path="res://rv/starter_rv.tscn" id="12_ms8km"]
+[ext_resource type="PackedScene" path="res://rv/new_rv.tscn" id="12_ms8km"]
 [ext_resource type="Script" uid="uid://umrhdcec7hn2" path="res://world/instances/poi_instance_manager.gd" id="14_instances"]
 [ext_resource type="Script" path="res://world/main_world.gd" id="16_root"]
 [ext_resource type="Script" uid="uid://sdl8n0aibbxa" path="res://world/world_clock.gd" id="17_clock"]
@@ -10,7 +10,6 @@
 [ext_resource type="Script" path="res://world/starting_shelter/start_run.gd" id="18_run"]
 [ext_resource type="Script" path="res://world/terrain/world_profile.gd" id="19_profile"]
 [ext_resource type="Script" path="res://world/deviation_pressure.gd" id="20_pressure"]
-[ext_resource type="Script" path="res://world/tutorial_shelter/orientation_controller.gd" id="21_tutorial"]
 [ext_resource type="Script" path="res://world/night_vision_effect.gd" id="22_adaptation"]
 [ext_resource type="Script" path="res://world/white_apparition_encounter.gd" id="23_apparition"]
 [ext_resource type="Script" path="res://world/black_apparition_encounter.gd" id="24_black_apparition"]
@@ -53,9 +52,6 @@ script = ExtResource("14_instances")
 [node name="StartRun" type="Node" parent="."]
 script = ExtResource("18_run")
 
-[node name="Tutorial" type="Node" parent="StartRun"]
-script = ExtResource("21_tutorial")
-
 [node name="WorldGenerator" type="Node3D" parent="." unique_id=876925450]
 script = ExtResource("9_8hcw6")
 player = NodePath("../Player")
@@ -88,4 +84,3 @@ script = ExtResource("25_crawler")
 
 [node name="WindowScareEncounter" type="Node3D" parent="."]
 script = ExtResource("27_window_scare")
-

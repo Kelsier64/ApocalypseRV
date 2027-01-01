@@ -1,6 +1,6 @@
 extends Node3D
 ## The whole dispatch loop in the seeded world: read the list, reach a station, repair or supply it,
-## get a new list. Starts parked at the relay nearest the opening. Moving on keeps the quota.
+## get a new list. Starts parked at the second relay. Moving on keeps the quota.
 const OpenSites := preload("res://tests/support/open_sites.gd")
 const Wait := preload("res://tests/support/test_wait.gd")
 const Port := preload("res://tests/support/relay_port.gd")
@@ -29,22 +29,22 @@ func _enter_tree() -> void:
 		var node := get_node(path)
 		remove_child(node)
 		node.free()
-	if PlaygroundControls.scenario(STARTER) == EQUIPPED:
-		var starter := $NewRv
-		var place := starter.get_index()
-		remove_child(starter)
-		starter.free()
-		var equipped := preload("res://rv/new_rv.tscn").instantiate()
-		add_child(equipped)
-		move_child(equipped, place)
+	if PlaygroundControls.scenario(STARTER) == STARTER:
+		var equipped := $NewRv
+		var place := equipped.get_index()
+		remove_child(equipped)
+		equipped.free()
+		var starter := preload("res://rv/starter_rv.tscn").instantiate()
+		add_child(starter)
+		move_child(starter, place)
 	var world_seed := 42
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--seed="): world_seed = arg.trim_prefix("--seed=").to_int()
 	var profile: WorldProfile = $WorldGenerator.profile
 	var field := WorldField.new(world_seed, profile)
-	var id: String = Engine.get_meta(RUN).station if Engine.has_meta(RUN) else RelayDirectory.tutorial_id(field, DispatchNetwork.rules())
+	var id: String = Engine.get_meta(RUN).station if Engine.has_meta(RUN) else field.opening.second_id
 	var at: Vector2 = RelayDirectory.station(field, id).point
-	site = OpenSites.find(field, func(found: Dictionary) -> bool: return found.id == id, 3, ChunkLayout.new().at(Vector3(at.x, 0, at.y), profile))
+	site = OpenSites.find(field, func(found: Dictionary) -> bool: return found.id == id, 3, ChunkLayout.new().at(Vector3(at.x, 0, at.y), profile), true)
 	plan = site.get("exterior_plan", MegashelterPlan.generate(int(site.seed)))
 	$WorldGenerator.world_seed = world_seed
 	$Player.transform = site.building * Transform3D(Basis.IDENTITY, plan.access_point + Vector3(7, 0.5, 9))

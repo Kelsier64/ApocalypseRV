@@ -7,7 +7,7 @@ class_name MegashelterInteriorLayout
 ## nothing may stand behind the sealed door, and the terminal's light has no shadows.
 const SOLITUDE := 3.5
 
-static func generate(seed_value: int, exterior_area: float, profile: InteriorProfile) -> Dictionary:
+static func generate(seed_value: int, exterior_area: float, profile: InteriorProfile, opening := false) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("megashelter-interior:v1:%d" % seed_value).hash()
 	var large := exterior_area >= 1400.0
@@ -29,6 +29,12 @@ static func generate(seed_value: int, exterior_area: float, profile: InteriorPro
 		var swap: String = functions[i]
 		functions[i] = functions[pick]
 		functions[pick] = swap
+	if opening:
+		for required in ["storage", "services"]:
+			if functions.find(required) < count: continue
+			var replace := count - 1
+			while functions[replace] in ["storage", "services"]: replace -= 1
+			functions[replace] = required
 	for i in count:
 		var room := profile.room(functions[i] + suffix)
 		var ports: Array = []

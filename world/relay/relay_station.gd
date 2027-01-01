@@ -151,14 +151,19 @@ func _empty_port() -> void:
 func _close() -> void:
 	if not _loaded.is_empty():
 		if not _awake(): return
-		if network.offer(id, _loaded.name): _taken += 1
+		if inside.is_opening_floor() and StartRun.quiet(network.get_parent()) and (
+				_loaded.name in DispatchNetwork.rules().power_items or _loaded.name == ItemNames.GAS_CAN
+				or _loaded.name == RecipeCatalog.find("engine_repair_kit").display_name):
+			_refused += 1
+			leave_goods()
+		elif network.offer(id, _loaded.name): _taken += 1
 		else: _refused += 1
 		_loaded = {}
 	room.close_hatch()
 	_refresh()
 
 
-## The player is gone. What they left in the open port lies on the floor below it, where the building remembers it.
+## Abandoned or refused goods land below the port, where the building remembers them.
 func leave_goods() -> void:
 	if _loaded.is_empty(): return
 	var item: Item = load(_loaded.scene_path).instantiate()
@@ -191,13 +196,13 @@ func _answer() -> void:
 
 func _socket_hint(player: Node3D) -> String:
 	if room.charged: return "Locked"
-	return "Insert battery" if DispatchNetwork.powers(player.get_active_item_name()) else "Hold a battery"
+	return "Insert battery" if DispatchNetwork.powers(player.inventory.active_item()) else "Hold a battery"
 
 
 func _install(player: Node3D) -> void:
 	if network == null or room.charged: return
-	var held: String = player.get_active_item_name()
-	if not DispatchNetwork.powers(held) or not network.offer(id, held): return
+	var held: Dictionary = player.inventory.active_item()
+	if not DispatchNetwork.powers(held) or not network.offer(id, held.name): return
 	player.consume_active_item()
 	room.charge()
 	create_tween().tween_callback(room.come_online).set_delay(DispatchRoom.LOCKING + 0.5)

@@ -25,7 +25,7 @@ Total geometry falls from 296,156 to 42,504 triangles. Ratios are 0.08 for the p
 
 All six are normal inventory Items with independent primitive collisions, centred rigid-body origins, and default `Metal Parts` yield 2–5. The drum uses a cylinder; the others use boxes. Handles and holes are visual details, not precise collision openings.
 
-[ScavengeLoot](../../core/scavenge_loot.gd) selects among the six props and legacy scrap using a stable opportunity key, without consuming the existing generation RNG. Fresh world scrap, walk-in POI scrap and bunker supplies use this pool. Existing saved actors keep their scene. Bunker per-instance yields are retained; the opening tutorial's stock and resource totals are unchanged. Variant placement uses its actual bounds so frozen bunker loot rests on the floor and POI variants preserve the authored legacy scrap bottom.
+[ScavengeLoot](../../core/scavenge_loot.gd) selects among the six props and legacy scrap using a stable opportunity key, without consuming the existing generation RNG. Fresh world scrap, walk-in POI scrap and bunker supplies use this pool. Existing saved actors keep their scene. Bunker per-instance yields are retained. Variant placement uses its actual bounds so frozen bunker loot rests on the floor and POI variants preserve the authored legacy scrap bottom.
 
 ## Review and limits
 
@@ -36,7 +36,6 @@ Godot 4.7.2 context renders placed the six production Item scenes at real scale 
 Current automated checks passed:
 
 - `test_item_player.gd`: native E pickup, inventory serialization, carry at three camera pitches, drop and world restoration for all six new Items; fresh POI substitution, bottom alignment, scene catalog, unchanged fuel rolls and bunker recycling RNG. The initial pipe yaw put its held bounds too close to the eye when looking down; the final wrapper uses `hold_rotation = Vector3(-8, 0, 0)` and the suite passes. Final log: `.godot/test-logs/20261027-003713-785-selected-51348/test_item_player.log`.
-- `test_orientation_departure.gd`: production tutorial stock and repair/recycle/departure journey. Log: `.godot/test-logs/20261027-003724-006-selected-14132/test_orientation_departure.log`.
 - A headless fixture dropped each of the six production Items into the installed RV recycler by gravity. All were accepted, shredded and credited exactly once; a pre-decided three-metal return per Item produced 18 total. The fixture starts above the actual hopper shape, below the RV roof. Clean log: `.godot/art-work/recyclable_junk/20261027-01/recycler_verified.log`.
 - Project import and context-render logs contain no script errors; `git diff --check` passes.
 

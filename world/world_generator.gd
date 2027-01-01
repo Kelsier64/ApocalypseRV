@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 	if _previous_anchor.is_finite() and delta > 0.0: velocity = (anchor - _previous_anchor) / delta
 	_previous_anchor = anchor
 	_bind_giants()
-	if not restoring_entities:
+	if not restoring_entities and not StartRun.quiet(get_parent()):
 		_spawn_giant_segments(anchor)
 		_spawn_lighthouse(anchor)
 	var current := layout.at(anchor, profile)
@@ -234,7 +234,7 @@ func _spawn_chunk(key: Vector2i, gradual: bool = false, defer_actors: bool = fal
 	await chunk.generate(field, poi_spawner, gradual)
 	# Only the tile that owns the opening's root builds the shelter.
 	var start_run := get_parent().get_node_or_null("StartRun")
-	if start_run != null and start_run.has_method("bind_shelter"):
+	if start_run != null and profile.opening_shelter_id() == "starting_shelter":
 		for child in chunk.get_children():
 			if child is Node3D and child.get_meta("poi_id", "") == field.opening.id:
 				start_run.bind_shelter(child, field.opening)

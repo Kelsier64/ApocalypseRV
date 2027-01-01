@@ -8,7 +8,7 @@
 
 | 計畫 | 狀態 | 剩餘工作 |
 |---|---|---|
-| [開局重做](opening.md) | 設計已定案，尚未動工 | 以中繼站旁拋錨的 RV 取代兩室避難所 |
+| [正式版開局](../systems/opening.md) | 待試玩 | 請新玩家從列印床醒來。觀察能否在霧中看見紅燈、走進站、找到零件並修好車，是否認出前任的貨並交貨。確認簡報長度、重聽是否厭煩、車外是否聽得清楚。看玩家能否從前任的軌跡和兩筆方位學會測向，自己找到第二站。用種子 6 試手持物與開車時的抖動。 |
 | [中繼站樓層](relay-floors.md) | 設計已定案，使用者決定先不動工。整棟大樓都在真實世界，每座站都能上樓 | 先做一棟高射砲塔，驗證室內夠不夠黑、載入順不順，再做其他四種外觀 |
 | [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與[地形掃描](vehicle-radar.md#地形掃描與地圖下載)，已通過試玩 | [環境收訊、收聽與升級](vehicle-radar.md#後續擴充)。暫緩[從據點下載舊地圖與匯入前任派遣員的行車紀錄](vehicle-radar.md#下載與回收資料) |
 | [頻段節目與音樂](signal-programmes.md) | 雜訊、調準聲、收聽跟著訊號、節目表與主管的提醒已實作待試玩。音樂由另一個 agent 製作 | 接上音樂、試玩調整、真人錄音、娛樂節目的內容 |
@@ -28,7 +28,7 @@
 | 雙精度引擎 | 開車離起點 10 公里以上，看儀錶板、後視鏡和控制台還會不會閃；駕駛、物理和畫面跟以前比有沒有異樣。引擎說明見 [Godot engine build](../guides/engine.md) |
 | 派遣員制服 | 在車內和地堡看列印出的身體與背影，確認白面罩和橙色滾邊融入場景。實際拿手電筒、轉方向盤和攀梯，確認袖口與披肩不遮擋視線。 |
 | Slender Speaker 追慢車與伸手 | 在 [Slender Speaker playground](../../tests/playgrounds/slender_speaker_playground.tscn) 的自由模式開慢車，確認牠能並肩走、砸車和抓人，身體沒有推擠 RV。加速或在拳頭落下前轉向，確認能閃開。回到停車模式下座，在車廂來回跑，確認牠會拆完同一片車頂、伸手夠快，玩家也有機會閃過。用移動砸車模式確認拳頭碰到車板時，受損的位置看得清楚。車尾拆開後，拳頭會直接打底盤、扣引擎耐久，看等速行駛時會不會太快被打壞。抓取太難躲時，調 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `cabin_grab_` 開頭各值 |
-| 隱藏指令 | 主選單輸入 `cheat god skip on` 後派遣，確認教學已跳過，平板能看到並關閉無敵。試試在牆內輸入 `cheat off`，提示是否說清楚為何仍在飛行。檢查落水與掙脫時的視角和操作 |
+| 隱藏指令 | 主選單輸入 `cheat god on` 後派遣，確認平板能看到並關閉無敵。試試在牆內輸入 `cheat off`，提示是否說清楚為何仍在飛行。檢查落水與掙脫時的視角和操作 |
 | 畫面濾鏡 | 預設就是 Ink，只畫描邊和墨線，不加霧；到 Esc → Video 的 Scene Filter 換成 Original 或 Ink and Layered Fog 對照，也可以調強度。Layered Fog 發售前要不要留；一般陰天沒有霧團，會不會太平；近處地面和建築的顏色自不自然；地面的墨線會不會太多、太重，走路和開車時會不會閃；樹葉線條會不會閃；沙塵、大雨、夜裡開車看不看得清；地堡裡的線條和暗處 |
 | 中繼站最後一段路 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `--road-end --world-seed=1`，從車道盡頭出發。走到門口是緊張還是無聊？距離合不合適？霧裡找不找得到門？再開 RV 穿過去，越野的代價夠不夠讓人猶豫？ |
 | 會透光的霧 | 用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `'--scenario=Birch forest'` 或 `'--scenario=Marsh'`，再用 [weather_playground](../../tests/playgrounds/weather_playground.tscn) 加 `'--scenario=Driver seat'` 選霧並調到夜裡。Playground 分頁的 Lit mist 開關可以前後對照。霧還假不假；慢慢走近牆或大樓時，近處的霧是飄過去還是整片褪掉，20 到 30 公尺的大樓會不會太早看清楚；走路和開車時霧團像不像固定在世界裡，會不會閃；朝太陽的方向會不會太亮；夜裡車燈的光束會不會擋住前路；白天濃霧裡地面的亮度自不自然、10 到 25 公尺的怪物還認不認得出來，霧會不會太灰太平。中繼站的路上另外加濃：用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 從 RV 走到站門，近處夠不夠看不清、會不會迷路，靠近大樓時霧變薄自不自然；Playground 分頁的 Mist up close 可以現場調。數值在 [world_atmosphere_profile.gd](../../world/world_atmosphere_profile.gd) 的 `lit_mist_*` |
@@ -52,7 +52,7 @@
 | RV 終端五頁改版 | Crafting 用滾輪、方向鍵、Enter 與雙擊找東西和排佇列順不順；雙擊會不會誤觸；Overview 的警告跳頁好不好懂；燈光開關與輪胎換了頁面後找不找得到 |
 | 棚屋、檢查哨、貨運點重做 | 九種格局從路上看不看得出是什麼地方；進屋、上貨櫃坡道、上瞭望台、鑽進翻覆的貨櫃會不會卡；物資找得到但不會太顯眼；拖車倒進去好不好停。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=roadside_shed_0` 等參數指定格局 |
 | 點陣終端字的 HUD | 左上角讀數（第一行是天數與連線狀態）、右側按鍵提示（按 J 打開）在你的螢幕解析度下字夠不夠大、會不會太搶眼；HUD 不顯示時間後，陰天、起霧和在室內時抓不抓得到天黑，會不會太煩；亮天空和雪地前讀不讀得清；跟還是平滑字型的訊息列、道具欄放在一起會不會突兀。在主世界直接看 |
-| HUD 連線狀態 | 開車離開開局避難所約 1.5 公里，左上角從 LINK OK 變成琥珀底黑字的 NO CARRIER，往回開約 25 公尺後恢復，在邊緣來回不閃爍；進出涵蓋範圍內外的建築時狀態不變。不想開遠路時用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 的 Signal 滑桿 |
+| HUD 連線狀態 | 開車離開開局中繼站約 1.5 公里，左上角從 LINK OK 變成琥珀底黑字的 NO CARRIER，往回開約 25 公尺後恢復，在邊緣來回不閃爍；進出涵蓋範圍內外的建築時狀態不變。不想開遠路時用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 的 Signal 滑桿 |
 | 中繼站的五種外觀 | 開車抵達時一眼分不分得出是哪一種、像不像同一個網路蓋的；房車在雙塔之間和懸空的大樓底下掉頭會不會卡；站代號加了深色底後在陰影裡夠不夠清楚；抬頭看懸挑底面、走到筒倉的出料口和檢修門旁邊，細節夠不夠、會不會卡。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F5 依序換家族 |
 | 廢棄中繼站的大型損毀 | 開車抵達時看不看得出這站廢棄；輕度的（只缺一角）會不會太不明顯；瓦礫堆踩上去、開車擦過去會不會怪；晚上和陰影裡的破口像不像大樓的一部分。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F11 切換損毀、F5 換下一種 |
 | 中繼站一樓的擺設與動靜 | 大廳像不像倉促的收容所、各功能房夠不夠滿；搬大件和被黑影追時走道會不會卡；漏水聲與閃燈的頻率。用 [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn)，F6 換種子 |
@@ -90,7 +90,7 @@
 | 平板雜訊與調準聲 | 收起平板後沒有節目的地方完全安靜，會不會讓人以為壞了，重新展開有沒有立刻聽到沙沙聲；對準時穩定音停一下再淡掉聽不聽得出已經調到；駕駛座平板一開始就開著聲音會不會嫌吵 |
 | 收聽跟著訊號 | 鎖定中繼站後開車經過、把扇區轉去測別的方向，聲音會不會照播；中繼站 300 公尺內只調頻率就聽到合不合理；離開範圍時突然斷掉會不會突兀 |
 | 頻段節目表 | **音樂還沒有，輪到歌曲時只有真空期，所以頻段大半時間安靜，不是壞掉。** 真空期（訊息後 30 秒到 2 分鐘、歌曲後 3 到 6 分鐘）會不會太長、真空期對準時知不知道已經調到；普通頻段比中繼站悶、比主管舊，聽不聽得懂；摩斯碼與故障重複會不會煩；線索懂不懂要從發訊地點算方位；名冊念一輪將近五分鐘會不會太久；中繼站偶爾報巨人聽不聽得出是真的。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 的 `Station radio` 可以跳段、指定段落並看剩餘秒數 |
-| 主管只講重要的事 | 沒事時調度喇叭完全安靜，會不會讓人以為壞了；起霧與天黑的提醒時機對不對；離開開局避難所後那句「這台車原本是上一號的」聽不聽得懂；巨人進到 500 公尺內時有三分之一機率被念成正常運作的單位，夠不夠詭異、會不會太常聽到；範圍外提醒斷續得剛不剛好。台詞用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 逐句試聽，時機要在主世界開車才遇得到 |
+| 主管只講重要的事 | 沒事時調度喇叭完全安靜，會不會讓人以為壞了；起霧與天黑的提醒時機對不對；離開開局中繼站後那句「這台車原本是上一號的」聽不聽得懂；巨人進到 500 公尺內時有三分之一機率被念成正常運作的單位，夠不夠詭異、會不會太常聽到；範圍外提醒斷續得剛不剛好。台詞用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 逐句試聽，時機要在主世界開車才遇得到 |
 | 調度室繳交口的三步操作 | 開艙蓋、放進去、看著艙蓋按 E 關上，順不順手，會不會放完想關卻又拿了回來；開關的速度會不會嫌慢；連送好幾件時的節奏；送錯被吞掉時看不看得懂、會不會太狠；大小限制合不合理。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 的 `Delivery port` |
 | 檢查點檔名跟著版本 | 主世界按 F6 再按 F9 能存能讀。檔名現在跟著 `Checkpoint.VERSION`，舊的 `rv_checkpoint_v8.save` 不會再被讀取 |
 | 地堡往返測試場 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) 開場就在真實地堡入口前；F7 的外觀視角看不看得到門面，F6 往返後停在戶外、場景不關閉。自動的 `--replay` 已通過，這兩個按鍵沒人按過 |
@@ -131,7 +131,6 @@
 | [新怪物提案](monster-concepts.md) | 擔架班、跟腳、歸位員、清道夫、拆卸班、複誦者、點名員。附七張造型參考圖，玩法與製作順序待定 |
 | 敵人 | 怪物在車內主動拆設備或拆出路線；群體遭遇節奏；場址的怪物刷新規則待重新設計（[GDD 第 9 節](../../GDD.md#section-9)） |
 | 描邊 | 尚未決定要不要做。燈光已驗收，決定前先討論樣式 |
-| 教學基地的建築美術 | 階段四的建築美術尚未製作 |
 | 巨型避難所的最終美術 | 可完整自由遊玩，最終美術尚未製作 |
 | 用道具堵門 | 大件道具完全塞死門口時，Raker 會一直頂著卻過不來。尚未決定這算不算玩家的堵門手段，還是牠該把道具撞開 |
 | 地堡危險與 Raker | 尚未決定 Raker 走進帶電積水或蒸汽時會不會受傷，讓玩家能引牠過去 |

@@ -8,6 +8,7 @@ const MIN_FREQ := 10100
 const MAX_FREQ := 11300
 const COARSE := 10
 const LOCK_TOLERANCE := 1
+const BEARING_STEP := 5.0
 const BINS := 1 + (MAX_FREQ - MIN_FREQ) / COARSE
 const MIN_BASELINE := 28.0
 const MIN_CROSS := 0.12
@@ -171,6 +172,8 @@ func sample(sources: Array, origin: Vector2, heading: float, stamp: String) -> D
 	# A signal already being heard wins over another on its frequency.
 	if not still_followed: followed = near if not near.is_empty() else (heard if locked else "")
 	var regions := []
+	for bearing in chart.bearings:
+		if bearing.frequency == frequency: regions.append(bearing)
 	for id in _regions:
 		if fixes.has(id): continue
 		var region: Dictionary = _regions[id]

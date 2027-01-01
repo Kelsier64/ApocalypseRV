@@ -124,6 +124,7 @@ static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2
 					"burnt": SitePlan.random_for(world.world_seed, id, slots[i] + ":looks", 1).randf() < 0.2})
 
 static func _verge(world: WorldField, road: OpenRoad, s: float, offset: float) -> Transform3D:
+	if road.broken_start and s < 2.0 * RelayGrounds.COURT and road.id.begins_with(world.opening.id + "/") and world.profile.opening_pair().is_empty(): return Transform3D.IDENTITY
 	if s < 20 or s > road.along[-1] - 20 or not road.clear_of_crossings(s, 12): return Transform3D.IDENTITY
 	var at := road.pose_at(s)
 	at.origin += at.basis.x * offset

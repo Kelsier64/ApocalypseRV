@@ -47,7 +47,7 @@ func _ready() -> void:
 	controls.section("Dispatch speaker")
 	controls.note("The supervisor only speaks when something happens. Reminders break up outside coverage, alerts never do. Captions: Settings > Audio > Broadcast Captions.")
 	controls.buttons([["Fog", _remind.bind(SupervisorReminders.FOG)], ["Night", _remind.bind(SupervisorReminders.NIGHT)],
-		["Previous unit", _remind.bind(SupervisorReminders.predecessor(DispatchNetwork.unit))], ["Giant misread", _remind.bind("warning unit sierra four . ahead . status nominal .")]])
+		["Giant misread", _remind.bind("warning unit sierra four . ahead . status nominal .")]])
 	controls.readout("Last line", func(): return speaker.caption if is_instance_valid(speaker) and not speaker.caption.is_empty() else "None yet")
 	controls.button("Play an alert", func(): if is_instance_valid(speaker): speaker.insert(SupervisorVoice.due(6)))
 	controls.slider("Signal", 0.0, 1.0, 0.01, 1.0, func(s: float): coverage.strength = s)

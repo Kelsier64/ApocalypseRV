@@ -381,7 +381,7 @@ static func _check_streaming_mist_clock(world: Node3D, check: Callable) -> void:
 		check.call(generator.samples == samples and is_equal_approx(clock.environment.fog_depth_end, 1.0), "disabled checkpoint staging does not sample coverage or reveal scenery")
 		host.process_mode = Node.PROCESS_MODE_INHERIT
 		for frame in range(2): await tree.process_frame
-		check.call(generator.samples > samples and clock.environment.fog_depth_end > 1.0 and clock.capture() == frozen_clock and clock.weather.capture() == frozen_weather and not clock.running and not clock.weather_running, "actual process frames recover visibility while tutorial time and weather remain frozen")
+		check.call(generator.samples > samples and clock.environment.fog_depth_end > 1.0 and clock.capture() == frozen_clock and clock.weather.capture() == frozen_weather and not clock.running and not clock.weather_running, "actual process frames recover visibility while opening time and weather remain frozen")
 		tree.paused = true
 		samples = generator.samples
 		var paused_depth := clock.environment.fog_depth_end

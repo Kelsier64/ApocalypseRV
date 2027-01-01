@@ -6,7 +6,7 @@ const PLAYER := preload("res://player/player.tscn")
 const TRAINING := preload("res://equipment/training_terminal.tscn")
 const SIGNALS := ["pressed", "toggled", "focus_entered", "focus_exited", "value_changed",
 	"item_selected", "text_changed", "text_submitted", "window_input", "resized",
-	"close_requested", "section_presented", "current_conditions_visible"]
+	"close_requested", "section_presented"]
 const PROPERTIES := ["layer", "visible", "heading", "text", "placeholder_text", "tooltip_text",
 	"custom_minimum_size", "size_flags_horizontal", "size_flags_vertical", "mouse_filter",
 	"focus_mode", "alignment", "horizontal_alignment", "vertical_alignment", "autowrap_mode",
@@ -15,17 +15,6 @@ const PROPERTIES := ["layer", "visible", "heading", "text", "placeholder_text", 
 	"value", "min_value", "max_value", "step", "selected", "color"]
 var fingerprints := {}
 var failures: Array[String] = []
-
-class TutorialFixture extends Node:
-	var terminal_id: String
-
-	func terminal_page() -> Dictionary:
-		return {"stage": 1, "title": "Terminal test", "available": true,
-			"conditions": [{"label": "Check the console", "complete": true}],
-			"steps": ["Read the display"], "reference": ["Esc closes the terminal"]}
-
-	func conditions_viewed(_id: String, _player: Node3D) -> void:
-		pass
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -63,31 +52,17 @@ func _run() -> void:
 	tablet_ui.close_requested.emit()
 	_check(not tablet_ui.visible, "Tablet closes")
 
-	var start_run := Node.new()
-	start_run.name = "StartRun"
-	world.add_child(start_run)
-	var tutorial := TutorialFixture.new()
-	tutorial.name = "Tutorial"
-	start_run.add_child(tutorial)
 	var training := TRAINING.instantiate() as TrainingTerminal
 	training.freeze = true
 	training.is_fixed = true
 	world.add_child(training)
-	tutorial.terminal_id = training.persistent_id
 	training.interact_hold(player)
 	var training_ui := training.ui_instance
-	_check(training_ui.visible and training_ui._boot.visible, "Training opens to boot")
-	await _capture("training/boot", training_ui)
-	training.start_boot()
-	training_ui.close_requested.emit()
-	_check(training.has_completed_boot(), "Training finishes boot on close after starting")
-	training.interact_hold(player)
+	_check(training_ui.visible and training_ui.current_page == "manual", "Field Terminal opens directly to its manual")
 	for page in training_ui.PAGE_IDS:
 		training_ui.controls[page].pressed.emit()
 		_check(training_ui.current_page == page, "Training selects " + page)
 		await _capture("training/" + page, training_ui)
-	training.unlock_manual("completed")
-	await _capture("training/field_manual", training_ui)
 	training_ui._search.text = "battery"
 	training_ui._search.text_changed.emit(training_ui._search.text)
 	await _capture("training/manual_search", training_ui)

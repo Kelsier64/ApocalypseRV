@@ -34,7 +34,14 @@ var grass: GrassStands
 var locations: SitePlanner
 var lakes := RegionalLakes.new()
 var tiles := ChunkLayout.new()
-var opening: Dictionary
+## Workers only resolving terrain away from a relay need no route search.
+var opening: Dictionary:
+	get:
+		if opening.is_empty():
+			var pair := RelayOpening.choose(self)
+			opening = locations.relay(regions.plan(pair[0])).spawn_data()
+			opening.second_id = SitePlanner.identity(pair[1], "relay")
+		return opening
 var drainage := FastNoiseLite.new()
 var discharge := FastNoiseLite.new()
 var faults := FastNoiseLite.new()
@@ -47,8 +54,6 @@ var groves := FastNoiseLite.new()
 var _details: Dictionary[Vector2i, Dictionary] = {}
 var _earth: Dictionary[Vector2i, RelayEarth] = {}
 var _blockades: Dictionary[String, Dictionary] = {}
-var _tutorial_relay := ""
-var _tutorial_known := false
 
 func _init(value: int = 42, settings: WorldProfile = null) -> void:
 	world_seed = value
@@ -90,15 +95,18 @@ func _init(value: int = 42, settings: WorldProfile = null) -> void:
 	soil.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	soil.frequency = 0.0045
 	soil.fractal_octaves = 2
+	locations = SitePlanner.new(self)
+	if profile.opening_shelter_id() == "relay": return
 	# Use the authored shelter apron as the exit, facing north. Its building
 	# root is at exactly (0, 0, 0), so four chunks share the same foundation.
 	var frame := Transform3D(Basis(Vector3.BACK, Vector3.UP, Vector3.LEFT), Vector3.FORWARD * 49.0)
-	opening = {"index": 0, "id": "opening", "s": 0.0, "road": frame, "side": 1.0,
+	var garage := {"index": 0, "id": "opening", "s": 0.0, "road": frame, "side": 1.0,
 		"seed": regions.rng(Vector2i.ZERO, "opening").randi(), "placement": "roadside"}
-	WalkInSites.configure(opening, profile.opening_shelter_id())
-	opening.plan = SitePlan.new(value, opening.id, POIConfig.definition_for_site(opening),
+	WalkInSites.configure(garage, profile.opening_shelter_id())
+	garage.plan = SitePlan.new(value, garage.id, POIConfig.definition_for_site(garage),
 		PoiDefinition.Access.FIXED, Vector2.ZERO, Vector2.UP, 0.0)
-	locations = SitePlanner.new(self)
+	opening = garage
+
 
 
 ## Seeded stream for content without a stable site or road identity. Domain
@@ -140,10 +148,8 @@ func grounds_near(p: Vector2) -> RelayGrounds:
 
 ## The state a station starts the run with.
 func relay_abandoned(id: String) -> bool:
-	if not _tutorial_known:
-		_tutorial_relay = RelayDirectory.tutorial_id(self, DISPATCH)
-		_tutorial_known = true
-	return RelayDemand.rolled_state(world_seed, id, DISPATCH, id == _tutorial_relay) == RelayDemand.State.ABANDONED
+	if id == opening.id: return false
+	return RelayDemand.rolled_state(world_seed, id, DISPATCH, id == opening.get("second_id", "")) == RelayDemand.State.ABANDONED
 
 func court_distance(x: float, z: float, site: Dictionary) -> float:
 	return site.plan.distance_to(Vector2(x, z))
@@ -605,30 +611,4 @@ func _starting_shelter_surface(x: float, z: float, height: float) -> Dictionary:
 	if absf(local.x) <= 25.0 and -local.z >= 14.0 and -local.z <= 29.0:
 		height = 0.0
 		reserved = true
-	return {"height": height, "reserved": reserved}
-
-## Keep the orientation shelter floor and apron clear of terrain.
-func _orientation_shelter_surface(x: float, z: float, height: float) -> Dictionary:
-	var site := opening
-	var world_influence: AABB = site.bounds.grow(24.0)
-	if x < world_influence.position.x or x > world_influence.end.x or z < world_influence.position.z or z > world_influence.end.z:
-		return {"height": height, "reserved": false}
-	var point := Vector3(x, 0, z)
-	var local: Vector3 = site.building.affine_inverse() * point
-	var definition := POIConfig.definition_for_site(site)
-	var bounds: AABB = definition.building_bounds
-	var influence: AABB = definition.site_bounds.grow(24.0)
-	if local.x < influence.position.x or local.x > influence.end.x or local.z < influence.position.z or local.z > influence.end.z:
-		return {"height": height, "reserved": false}
-	var distance := WalkInSites.court_distance(point, site)
-	var reserved := distance < 4.0
-	height = _bank_height(height, distance, local, bounds)
-	# Recess the full authored corridor and apron, including a terrain cell
-	# outside their slab edges, so terrain triangles cannot cover the floor.
-	var rear_edge := -46.4
-	var corridor_edge := maxf(absf(local.x) - 20.4, maxf(rear_edge - local.z, local.z - 14.0))
-	var apron_edge := maxf(absf(local.x) - 22.0, maxf(14.0 - local.z, local.z - 44.0))
-	var slab_recess := 1.0 - smoothstep(profile.terrain_step, profile.terrain_step * 2.0, minf(corridor_edge, apron_edge))
-	height = lerpf(height, -0.08, slab_recess)
-	reserved = reserved or slab_recess > 0.0
 	return {"height": height, "reserved": reserved}

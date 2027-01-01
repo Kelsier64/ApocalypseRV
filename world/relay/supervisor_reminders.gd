@@ -1,7 +1,6 @@
 extends RefCounted
 class_name SupervisorReminders
-## What the supervisor says about the world around the RV: fog and darkness as they set in, the unit
-## that had the van before, and now and then a giant it takes for a working unit.
+## What the supervisor says about the world around the RV: fog and darkness as they set in, and now and then a giant it takes for a working unit.
 
 const FOG := "advisory . fog ahead . remain on route . end of message ."
 const NIGHT := "all units . do not leave the road in the dark . end of message ."
@@ -10,8 +9,6 @@ const FOG_SETS := Vector2(WorldWeather.FOG_LIGHT * 0.9, WorldWeather.FOG_LIGHT *
 const DARK_SETS := Vector2(0.8, 0.6)
 
 var _on: Dictionary[StringName, bool] = {}
-var _parked := false ## The RV has been seen at the opening shelter.
-var _left := false
 var _met: Dictionary[int, bool] = {} ## Giants that have had their one roll.
 
 
@@ -22,10 +19,6 @@ func update(network: DispatchNetwork) -> void:
 		if _sets_in(&"night", 1.0 - clock.daylight(), DARK_SETS): _say(network, NIGHT)
 	var point: Variant = network.rv_point()
 	if point == null or network.dispatch == null: return
-	if point.distance_to(network.dispatch.origin) < DispatchNetwork.rules().leave_radius: _parked = true
-	elif _parked and not _left:
-		_left = true
-		_say(network, predecessor(DispatchNetwork.unit))
 	for giant in network.giants(point, DispatchNetwork.rules().giant_range):
 		if _met.has(giant.get_instance_id()): continue
 		_met[giant.get_instance_id()] = true
@@ -43,10 +36,6 @@ func _sets_in(what: StringName, amount: float, limits: Vector2) -> bool:
 
 func _say(network: DispatchNetwork, line: String) -> void:
 	network.reminded.emit(PackedStringArray([line]))
-
-
-static func predecessor(unit: int) -> String:
-	return "unit kilo %s . status lost . vehicle assigned to unit kilo %s ." % [SupervisorVoice.digits(SupervisorVoice.previous_unit(unit)), SupervisorVoice.digits(unit)]
 
 
 ## A real giant, reported as a unit in working order.

@@ -33,7 +33,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 - The inventory has `PlayerInventory.MAX_SLOTS` slots. Each item takes one slot and items cannot stack.
 - Items are small or large. Large items take both hands, and the inventory can hold at most one. Picking it up selects it automatically and locks slot changes until it is thrown, used, or stored.
 - Holding a large item prevents climbing and driving. Receiving one during a climb safely detaches the player and returns them to normal movement.
-- Size comes from `ItemDefinition.is_large` or the scene's exported `is_large` when no definition is supplied. Oil barrels, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the tutorial terminal are small.
+- Size comes from `ItemDefinition.is_large` or the scene's exported `is_large` when no definition is supplied. Oil barrels, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the Training Terminal are small.
 - The inventory bar is hidden while driving.
 
 ### Pickup and throwing
@@ -76,7 +76,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 ### Scavenge loot
 
-Each piece of named salvage yields materials based on what it is. Wire and radios supply Electronic Scrap, medical tins supply Chemicals, and paint buckets supply Chemicals and Rubber & Plastic. Sites select scenes from [weighted loot tables](poi.md#site-loot-tables). Generic roadside scrap still uses a variant keyed by its spawn location. The [item catalog](item-catalog.md) lists recycling ranges, and the [opening warehouse](opening.md#warehouse-spare-supplies) supplies fixed salvage.
+Each piece of named salvage yields materials based on what it is. Wire and radios supply Electronic Scrap, medical tins supply Chemicals, and paint buckets supply Chemicals and Rubber & Plastic. Sites select scenes from [weighted loot tables](poi.md#site-loot-tables). Generic roadside scrap still uses a variant keyed by its spawn location. The [item catalog](item-catalog.md) lists recycling ranges. The [opening station](opening.md) adds repair supplies.
 
 - The Corroded Car Battery and Bald Tire are recyclable props. The Gas Mask is salvage. The Empty Ammo Crate has no ammunition.
 - Circuit Board Rack and Vending Machine Core take two hands: both are about waist height or taller and are candidates for a Blender remodel with a grip. Every other salvage prop, including the Plastic Water Drum and Salvaged Motor, takes one hand. The drum hangs lower through its `carry_offset` so it stays clear of the view. A Propane Tank takes one hand and follows the [explosive cargo rules](enemies.md#barrels-and-barrel-man).
@@ -136,11 +136,11 @@ The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins
 - Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The held compass uses `ElectronicCompass.SIGNAL_RANGE`.
 - The [LCD and bezel](../../props/electronic_compass.tscn) share a transform. The quad's mesh offset keeps the display in front of the bezel.
 - It displays `SCANNING` during a search. It displays `NO SIGNAL` if there is no target in range or the player is in an indoor instance.
-- It uses no power. Get one from the tutorial warehouse, craft it at the workbench, or search deep bunkers.
+- It uses no power. Craft it at the workbench, or search deep bunkers.
 
 ### Field terminal
 
-When selected and held, its screen displays health, stamina, hunger, SAN, and the in-game day and time. It uses the outdoor world's clock in indoor instances. Get one from the tutorial warehouse, craft it at the workbench, or look in a megashelter or deep bunker.
+Press RMB with the Field Terminal in hand to search the [manual](opening.md). Its screen displays health, stamina, hunger, SAN, and the in-game day and time. It uses the outdoor world's clock in indoor instances. Find one on the RV's right rear wall at the start, craft it at the workbench, or look in a megashelter or deep bunker.
 
 ### Pistol
 
@@ -213,7 +213,7 @@ The [survey terminal](../../props/survey_panel.gd), its [spectrum](../../props/s
 ### Adding items
 
 - In `props/` or `equipment/`, create a scene whose root inherits [Item](../../props/item.gd). Use [ItemDefinition](../../core/item_definition.gd) for a new item's name, size, weight, durability, RV connection, and salvage output. Older scenes can keep the node's exported fields. Use a unique English name.
-- Add the scene to `PROPS` or `DEVICES` in [SaveSceneCatalog](../../core/save_scene_catalog.gd). `rv/battery_socket.tscn` has its own registration. Saves and tutorial-stage restarts share this [whitelist](saves.md#scene-whitelist). Body panels are `RVStructurePanel` instances, saved by body slot.
+- Add the scene to `PROPS` or `DEVICES` in [SaveSceneCatalog](../../core/save_scene_catalog.gd). `rv/battery_socket.tscn` has its own registration. Checkpoints use this [whitelist](saves.md#scene-whitelist). Body panels are `RVStructurePanel` instances, saved by body slot.
 - Make a transparent inventory PNG and register it by scene path in `ICONS` in [InventoryItemIcons](../../core/inventory_item_icons.gd).
 - If code checks item identity by name, define a constant in [ItemNames](../../core/item_names.gd). Its value must match the name in the scene.
 - For a craftable item, create a `*_recipe.tres` in `equipment/` and add it to [RecipeCatalog.all()](../../equipment/recipe_catalog.gd). Use a unique recipe ID, a matching output scene and name, and existing material names for costs.

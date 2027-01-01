@@ -4,6 +4,7 @@ const TRAIL_LIMIT := 2048
 const UNDO_LIMIT := 32
 enum Surface { GAP, DIRT, ROAD }
 
+var bearings: Array[Dictionary] = [] ## Previous driver's archived search areas.
 var marks := PackedVector2Array()
 var lines := PackedVector2Array() # Independent endpoint pairs, including connected runs.
 var trail := PackedVector2Array()

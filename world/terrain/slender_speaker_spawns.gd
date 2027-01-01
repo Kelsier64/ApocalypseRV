@@ -5,7 +5,7 @@ class_name SlenderSpeakerSpawns
 const SCENE := "res://enemies/slender_speaker/slender_speaker.tscn"
 const VISUAL_SCENE := preload("res://enemies/slender_speaker/slender_speaker_visual.tscn")
 const SEGMENT_LENGTH := 1500.0
-## No encounter rolls inside this horizontal radius of the opening shelter.
+## No encounter rolls inside this horizontal radius of the opening station.
 const SAFE_RADIUS := 1500.0
 const CHANCE := 0.25
 const FOREST_MIN_DISTANCE := 350.0
@@ -63,7 +63,7 @@ static func plan(field: WorldField, segment: Vector2i) -> Dictionary:
 	return {"segment": segment, "tile": tile, "candidates": candidates}
 
 static func static_valid(field: WorldField, point: Vector3) -> bool:
-	if not point.is_finite() or Vector2(point.x, point.z).length() < SAFE_RADIUS: return false
+	if not point.is_finite() or Vector2(point.x, point.z).distance_to(RelayDirectory.opening_point(field)) < SAFE_RADIUS: return false
 	var sample := field.surface(point.x, point.z)
 	if sample.biome.amount(&"speaker_habitat") < 0.5: return false
 	return ground_valid(field, point, sample)

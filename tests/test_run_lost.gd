@@ -1,12 +1,6 @@
 extends SceneTree
 ## When a death ends the run: nothing can print, and what still counts as able to print.
 
-class Training extends StartRun:
-	func _ready() -> void: pass
-	func _process(_delta: float) -> void: pass
-	func _physics_process(_delta: float) -> void: pass
-	func tutorial_active() -> bool: return true
-
 const FILLER := "battery"
 var failures: Array[String] = []
 var world: Node3D
@@ -41,7 +35,7 @@ func ending() -> RunEnding:
 
 
 func _run() -> void:
-	for scenario: Callable in [_unaffordable, _training, _power_and_destruction, _full_queue, _hand_over]:
+	for scenario: Callable in [_unaffordable, _power_and_destruction, _full_queue, _hand_over]:
 		await _build()
 		await scenario.call()
 		paused = false
@@ -113,22 +107,6 @@ func _unaffordable() -> void:
 	var filed := UnitHistory.ending(unit)
 	check(filed.cause == player.death_cause and filed.day == network.day() and DispatchNetwork.unit == unit + 1, "The unit is filed with its real cause: %s" % filed)
 	check(RunEnding.begin(player, "again") == ending() and DispatchNetwork.unit == unit + 1, "One run is lost once")
-
-
-func _training() -> void:
-	var training := Training.new()
-	training.name = "StartRun"
-	world.add_child(training)
-	station.is_fixed = false
-	player.take_damage(player.current_player_health)
-	check(await until(func() -> bool: return not player.is_player_dead, _order_time()), "Before the first fabricator is installed the trainee gets up again")
-	check(ending() == null and not player.recovery.lost, "and nothing is lost")
-	station.is_fixed = true
-	await frames(120)
-	player.damage_cooldown = 0.0
-	player.take_damage(player.current_player_health, player.InjuryEffects.Cause.STARVATION)
-	check(await until(func() -> bool: return ending() != null, _order_time()), "With it installed the training counts as well")
-	check(player.death_cause == "hunger", "Hunger is named: %s" % player.death_cause)
 
 
 func _power_and_destruction() -> void:

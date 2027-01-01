@@ -133,7 +133,7 @@ func _build_controls(scenario: String) -> void:
 	var speaker := rv.get_node("DispatchSpeaker") as DispatchSpeaker
 	controls.toggle("RV dispatch speaker", speaker.enabled, speaker.set_enabled)
 	var inserts: Array = []
-	for entry: Array in [["Fog", SupervisorReminders.FOG], ["Night", SupervisorReminders.NIGHT], ["Previous unit", SupervisorReminders.predecessor(DispatchNetwork.unit)]]:
+	for entry: Array in [["Fog", SupervisorReminders.FOG], ["Night", SupervisorReminders.NIGHT]]:
 		inserts.append([entry[0], _broadcast.bind(entry[1])])
 	controls.buttons(inserts)
 	controls.section("RV one-shots")

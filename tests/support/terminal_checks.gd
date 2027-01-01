@@ -45,8 +45,7 @@ static func run(world: Node3D, rv: Chassis, player: CharacterBody3D, check: Call
 	for name: String in CheatCommand.RV + CheatCommand.WORLD + ["off"]:
 		check.call(options.has("cheat " + name), "Argument completion offers " + name)
 	check.call(commands.completion_candidates("cheat power fly o", context) == PackedStringArray(["cheat power fly off", "cheat power fly on"]), "Multiple toggles complete")
-	for line in ["cheat skip", "cheat seed 2", "cheat god skip"]:
-		check.call(commands.execute(line, context).lines[0].contains("not available here"), "Title-only cheat: " + line)
+	check.call(commands.execute("cheat seed 2", context).lines[0].contains("not available here"), "The seed is a title-only cheat")
 	for line in ["cheat true", "cheat false", "cheat status", "cheat fuel true", "cheat fly status", "cheat fly false", "time set 00:00", "weather set clear", "wind set gale"]:
 		check.call(not commands.execute(line, context).ok, "Obsolete command rejected: " + line)
 	check.call(not commands.execute("cheat power fly", {"rv": rv}).ok, "Flight requires an operator")

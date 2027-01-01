@@ -125,6 +125,16 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	station.room.socket_control.interact(player)
 	check.call(not room.charged and player.get_active_item_name() == "Bandage", "The socket leaves other items in the hand")
 	_hold(player, PROFILE.power_items[0], "res://props/battery.tscn")
+	var cell := BatteryState.new()
+	for broken in [true, false]:
+		cell.condition = 0.0 if broken else 100.0
+		cell.charge = cell.capacity if broken else 0.0
+		player.inventory.items[0] = cell.item()
+		station.room.socket_control.interact(player)
+		check.call(not room.charged and not player.inventory.items.is_empty(), "A ruined or empty battery stays in hand")
+	cell.charge = DispatchNetwork.MIN_CHARGE
+	player.inventory.items[0] = cell.item()
+	player.refresh_inventory()
 	station.room.port_control.interact(player)
 	check.call(not player.get_active_item_name().is_empty() and not room.opening, "A dead port stays shut")
 	deadline = quota.deadline

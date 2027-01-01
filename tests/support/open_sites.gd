@@ -59,3 +59,29 @@ static func road_pose(field: WorldField, point: Vector2) -> Transform3D:
 		pose.origin.y = field.height_at(pose.origin.x, pose.origin.z)
 		return pose
 	return Transform3D(Basis.IDENTITY, Vector3(point.x, field.height_at(point.x, point.y), point.y))
+
+## Whether a person gets from the end of the road to the court in front of the door.
+static func walkable(site: SitePlan, field: WorldField, player: CharacterBody3D, rv: Chassis) -> bool:
+	const CELL := 0.4
+	const HALF_WIDTH := 14.0
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = CylinderShape3D.new()
+	query.shape.radius = 0.45
+	query.shape.height = 0.8
+	query.exclude = [player.get_rid(), rv.get_rid()]
+	var space := player.get_world_3d().direct_space_state
+	var length := site.connection.distance_to(site.door_court)
+	var ahead := site.connection.direction_to(site.door_court)
+	var open: Array[Vector2i] = [Vector2i.ZERO]
+	var seen: Dictionary = {}
+	while not open.is_empty():
+		var cell: Vector2i = open.pop_back()
+		if seen.has(cell) or absf(cell.x * CELL) > HALF_WIDTH or cell.y < 0: continue
+		seen[cell] = true
+		if cell.y * CELL >= length: return true
+		var point := site.connection + ahead * cell.y * CELL + ahead.orthogonal() * cell.x * CELL
+		var at := Vector3(point.x, field.height_at(point.x, point.y) + 1.0, point.y)
+		query.transform = Transform3D(Basis.IDENTITY, at)
+		if space.intersect_shape(query, 8).any(func(hit: Dictionary) -> bool: return not RVConnection.is_rv(RVConnection.resolve(hit.collider))): continue
+		for step_to: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]: open.append(cell + step_to)
+	return false

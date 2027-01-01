@@ -84,7 +84,7 @@ const DEMO_OUTSIDE_LEAD := 2.0 ## Time to see the clear morning from outside bef
 
 enum Hint { NONE, APPROACH, DOOR, DESCEND, SALVAGE, FOUND_BATTERY, FOUND_TELEPHONE, SALVAGE_COMPLETE,
 	RECYCLE, CRAFT, TAKE_BATTERY, RADAR, PROCEED, ON_FOOT, POWER, TAPE, RETURN }
-const ORDER_REPEAT := 45.0 ## Seconds without progress before a reminder.
+const ORDER_REPEAT := OpeningBriefing.REPEAT ## Seconds without progress before a reminder.
 const HOME_DOOR_RANGE := 12.0 ## Metres from the first station's door that count as arriving.
 const RECYCLE_ORDER_RANGE := 10.0 ## Metres from the RV for the recycler order to be heard outdoors.
 const DRIVING_OFF := 2.0 ## m/s
@@ -236,7 +236,9 @@ func _ready() -> void:
 	rv = $NewRv/Chassis
 	var bed: CraftingStation = rv.get_node("CraftingStation")
 	bed.job_delivered.connect(func(_id: String, item: Item) -> void:
-		if DispatchNetwork.powers(item.item_name): _printed_battery = true)
+		if item.item_name in DispatchNetwork.rules().power_items:
+			item.battery.charge = DispatchNetwork.MIN_CHARGE
+			_printed_battery = true)
 	rv.get_node("TabletScreen").prepare_terminal = _prepare_terminal
 	network = $DispatchNetwork
 	network.roof_horns = false # They would talk over the giant's melody outside the lit station.
@@ -271,7 +273,7 @@ func wake() -> void:
 	running = true
 	match scenario:
 		WAKE, DRIVE:
-			_wake_on_bed()
+			player.recovery.wake_on_bed(rv)
 			if scenario == DRIVE:
 				_give(BATTERY)
 				_give(SUPPLY)
@@ -463,30 +465,6 @@ func _depart() -> void:
 
 
 ## The same handover the game makes when a print finishes.
-func _wake_on_bed() -> void:
-	var bed: CraftingStation = rv.get_node("CraftingStation")
-	var body := bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, false, 0, 0) as PrintedPlayerBody
-	if body == null: body = bed._spawn_item(PrintedPlayerBody.SCENE, {}, 0.0, true, 0, 0) as PrintedPlayerBody
-	if body == null:
-		push_error("FAIL: no room on the print bed: " + bed.last_error)
-		return
-	var target := body.controller_pose(player)
-	var nozzle: Vector3 = (bed.get_node("Details/Gantry/Carriage/Head") as Node3D).global_position
-	body.collision_layer = 0
-	body.collision_mask = 0
-	body.hide()
-	player.global_transform = target
-	player._finish_respawn(body.crouching)
-	body.attach_controller_to_floor(player, target, body.linear_velocity)
-	var direction: Vector3 = nozzle - player.camera.global_position
-	player.rotation.y = atan2(-direction.x, -direction.z)
-	player.camera.rotation.x = clampf(atan2(direction.y, Vector2(direction.x, direction.z).length()), -0.85, 0.85)
-	player.recovery.wake_pitch = player.camera.rotation.x
-	player.recovery.waking_in_printed_body = true
-	player.reset_physics_interpolation()
-	body.queue_free()
-
-
 ## Everything the player needs waits in the bunker: nothing up here powers a station, answers its demand or
 ## recycles into what the battery lacks. Coming back up rebuilds the station, so this runs on every visit.
 func _strip_home(inside: PoiInterior) -> void:
@@ -496,7 +474,7 @@ func _strip_home(inside: PoiInterior) -> void:
 
 
 func _needed(item: Item) -> bool:
-	return item.scene_file_path == SUPPLY or DispatchNetwork.powers(item.item_name) \
+	return item.scene_file_path == SUPPLY or item.item_name in DispatchNetwork.rules().power_items \
 		or item.scrap_yields.has(ItemNames.CHEMICALS) or item.scrap_yields.has(ItemNames.ELECTRONIC_SCRAP)
 
 
@@ -520,7 +498,7 @@ func _stage_bunker(inside: PoiInterior) -> void:
 	_hush(inside)
 	for actor in inside.entities.get_children():
 		if actor is BlackApparition or (actor is Monster and not actor is BarrelMan): actor.queue_free()
-		elif actor is Item and DispatchNetwork.powers(actor.item_name): actor.queue_free()
+		elif actor is Item and actor.item_name in DispatchNetwork.rules().power_items: actor.queue_free()
 	await get_tree().physics_frame
 	var placement := _placement(inside)
 	_lay_remains(inside, placement, _room(inside, REMAINS_ROOM))
@@ -771,7 +749,7 @@ func _process(delta: float) -> void:
 func _guide(delta: float) -> void:
 	var salvaged := _salvaged.size()
 	for item: Dictionary in player.inventory.items:
-		if DispatchNetwork.powers(item.name): _had_battery = true
+		if DispatchNetwork.powers(item): _had_battery = true
 		if item.scene_path in [CAR_BATTERY, TELEPHONE]: _salvaged[item.scene_path] = true
 	if _walked < MOVEMENT_LESSON_DISTANCE and player.get_player_mode() == player.PlayerMode.NORMAL and not player.is_gameplay_input_blocked():
 		if Input.get_vector("move_left", "move_right", "move_forward", "move_back").length_squared() > 0.0:
@@ -1025,6 +1003,7 @@ func _give(path: String) -> void:
 	var item: Item = load(path).instantiate()
 	var label: String = item.definition.display_name if item.definition != null else item.item_name
 	var state := {"flashlight": {"charge": Flashlight.FULL_CHARGE, "on": false}} if path == TORCH else {}
+	if path == BATTERY: state = BatteryState.new().item_state()
 	_status = ("%s added" if player.add_item(label, item.is_large, path, state) else "No room for %s") % label
 	item.free()
 	player.refresh_inventory()
@@ -1147,7 +1126,7 @@ func _walk() -> void:
 		await _check_order_repeats()
 		await _check_key_guide()
 		var building := await _entrance(HOME)
-		print("DISPATCH_DEMO %s: a person gets from the road's end to the first door, %.0f m" % ["ok" if _walkable(home) else "FAIL", home.walk])
+		print("DISPATCH_DEMO %s: a person gets from the road's end to the first door, %.0f m" % ["ok" if OpenSites.walkable(home, $WorldGenerator.field, player, rv) else "FAIL", home.walk])
 		await _face(building.global_position + Vector3.UP * 40.0, "01b_ahead", rv.global_position + rv.global_basis.x * 5.0)
 		await _press_key(KEY_W, 2.0)
 		await _expect(func() -> bool: return _walked >= MOVEMENT_LESSON_DISTANCE and not player.interaction._control_hints._bindings.has("W A S D"),
@@ -1256,7 +1235,7 @@ func _walk() -> void:
 	elif scenario == WALK:
 		await _check_hint(Hint.ON_FOOT, "05a_order_on_foot")
 		var building := await _entrance(station.id)
-		print("DISPATCH_DEMO %s: a person gets from the road's end to the door, %.0f m" % ["ok" if _walkable(station) else "FAIL", station.walk])
+		print("DISPATCH_DEMO %s: a person gets from the road's end to the door, %.0f m" % ["ok" if OpenSites.walkable(station, $WorldGenerator.field, player, rv) else "FAIL", station.walk])
 		await _face(building.global_position + Vector3.UP * 40.0, "05_road_end", rv.global_position + rv.global_basis.x * 5.0)
 		print("DISPATCH_DEMO %s: the dead station looks as staged" % ("ok" if grounds.plan.seed == DemoProfile.BUILDING and building.get_meta("poi_seed") == DemoProfile.BUILDING and grounds.plan.ruin.get("heavy", false) else "FAIL"))
 		var forecourt := grounds.world(grounds.door + Vector2(0, 36))
@@ -1415,7 +1394,7 @@ func _check_bunker() -> Array[String]:
 	print("DISPATCH_DEMO %s: that flood is there, and no pit on that way (%s, pits %s)" % ["ok" if FLOOD_ROOM in wet and not pits.any(func(id: String) -> bool: return id in passed) else "FAIL", wet, pits])
 	print("DISPATCH_DEMO %s: the loot is one floor down, with a floor below it" % ("ok" if inside.floor_at(loot[0].global_position) == 1 and InteriorLayout.floor_count(inside.layout) == 3 else "FAIL"))
 	print("DISPATCH_DEMO %s: the Raker sleeps behind the flood before the loot is taken" % ("ok" if is_instance_valid(raker) and raker.bunker_behavior.dormant and _room_at(inside, raker.global_position) == RAKER_DEN_ROOM else "FAIL"))
-	print("DISPATCH_DEMO %s: no ready-made battery on any floor" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Item and DispatchNetwork.powers(node.item_name)) else "FAIL"))
+	print("DISPATCH_DEMO %s: no ready-made battery on any floor" % ("ok" if not inside.entities.get_children().any(func(node: Node) -> bool: return node is Item and node.item_name in DispatchNetwork.rules().power_items) else "FAIL"))
 	var sleeper := _overprint(inside)
 	print("DISPATCH_DEMO %s: the Overprint sleeps on the third floor" % ("ok" if sleeper != null and sleeper.phase == Overprint.Phase.ASLEEP and inside.floor_at(sleeper.global_position) == 2 else "FAIL"))
 	print("DISPATCH_DEMO %s: a Barrel Man waits at the far end of the third floor" % ("ok" if _barrels(inside).any(func(actor: BarrelMan) -> bool: return _room_at(inside, actor.global_position) == BARREL_ROOM) else "FAIL"))
@@ -1599,33 +1578,6 @@ func _drive() -> void:
 	await _press_key(KEY_S, 3.0)
 	await _expect(func() -> bool: return player.interaction._control_hints._bindings == {"E": "Leave seat"}, "stopping at the road end teaches leaving the seat", 3.0)
 	await _shoot("08_drive_end")
-
-
-## Whether a person gets from the end of the road to the court in front of the door.
-func _walkable(site: SitePlan) -> bool:
-	const CELL := 0.4
-	const HALF_WIDTH := 14.0
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = CylinderShape3D.new()
-	query.shape.radius = 0.45
-	query.shape.height = 0.8
-	query.exclude = [player.get_rid(), rv.get_rid()]
-	var space := player.get_world_3d().direct_space_state
-	var field: WorldField = $WorldGenerator.field
-	var length := site.connection.distance_to(site.door_court)
-	var ahead := site.connection.direction_to(site.door_court)
-	var open: Array[Vector2i] = [Vector2i.ZERO]
-	var seen: Dictionary = {}
-	while not open.is_empty():
-		var cell: Vector2i = open.pop_back()
-		if seen.has(cell) or absf(cell.x * CELL) > HALF_WIDTH or cell.y < 0: continue
-		seen[cell] = true
-		if cell.y * CELL >= length: return true
-		var at := _ground(field, site.connection + ahead * cell.y * CELL + ahead.orthogonal() * cell.x * CELL, 1.0)
-		query.transform = Transform3D(Basis.IDENTITY, at)
-		if space.intersect_shape(query, 8).any(func(hit: Dictionary) -> bool: return not RVConnection.is_rv(RVConnection.resolve(hit.collider))): continue
-		for step_to: Vector2i in [Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN]: open.append(cell + step_to)
-	return false
 
 
 func _face(at: Vector3, shot: String, from := Vector3.INF) -> void:

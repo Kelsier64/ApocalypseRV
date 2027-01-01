@@ -1,7 +1,7 @@
 class_name DispatchNetwork
 extends Node
 ## The supervisor's side of one world: which relay stations are up, what they ask for and the
-## running quota. A sibling of WorldGenerator, WorldClock and the RV; nothing here is saved.
+## running quota. A sibling of WorldGenerator, WorldClock and the RV; StartRun restores the opening delivery.
 
 signal changed ## The list, a station or the quota's phase moved on.
 signal delivered(station_id: String)
@@ -9,6 +9,7 @@ signal announced(lines: PackedStringArray, urgent: bool) ## The supervisor break
 signal reminded(lines: PackedStringArray) ## A reminder for the cab speaker, which may break up on the way.
 signal corrected(station_id: String) ## A station listed as online turned out to be dead.
 
+const MIN_CHARGE := 0.01
 const REFRESH := 400.0 ## Metres the RV moves before the stations around it are read again.
 const FIRST_COMMENDATION := 4812 ## The player's first delivery follows thousands.
 const DUE_SOON := 6.0 * DispatchProfile.HOUR
@@ -19,7 +20,7 @@ static var unit := UnitHistory.FIRST_UNIT ## Printed on the title and failure sc
 var dispatch: RelayDispatch ## Null until the first survey of the stations returns.
 var deaths := 0 ## Bodies this unit has gone through; each leaves a flat line on every machine wall.
 var list: Array[Dictionary] = [] ## RelayDispatch.board rows with their code and frequency.
-var coverage := PackedVector2Array() ## The opening shelter and the known stations on the air.
+var coverage := PackedVector2Array() ## The opening station and the known stations on the air.
 var _field: WorldField
 var _private: WorldField
 var _stations: Array[Dictionary] = []
@@ -97,7 +98,7 @@ func _process(delta: float) -> void:
 	if _worker == null and _center.distance_to(point) > REFRESH:
 		_requested = point
 		_worker = Thread.new()
-		if _worker.start(_survey.bind(_private, point, dispatch == null)) != OK: _worker = null
+		if _worker.start(_survey.bind(_private, point)) != OK: _worker = null
 	var player := get_tree().get_first_node_in_group(Groups.PLAYER)
 	var dead: bool = player != null and player.get("is_player_dead") == true
 	if dead and not _dead: deaths += 1
@@ -114,9 +115,9 @@ func _exit_tree() -> void:
 	_join()
 
 
-static func _survey(field: WorldField, point: Vector2, first: bool) -> Dictionary:
+static func _survey(field: WorldField, point: Vector2) -> Dictionary:
 	var stations := RelayDirectory.stations(field, point, rules().list_radius + REFRESH)
-	return {"stations": stations, "tutorial": RelayDirectory.tutorial_id(field, rules()) if first else ""}
+	return {"stations": stations}
 
 
 static func _look_up(field: WorldField, id: String) -> Dictionary:
@@ -138,8 +139,11 @@ func _publish(found: Variant) -> void:
 	_center = _requested
 	_stations = found.stations
 	if dispatch == null:
-		dispatch = RelayDispatch.new(_field.world_seed, RelayDirectory.opening_point(_field), rules(),
-			RelayDirectory.known_recipes(), found.tutorial)
+		dispatch = RelayDirectory.dispatch(_field, rules())
+		var run := get_parent().get_node_or_null("StartRun") as StartRun
+		if run != null and run.home_supplied:
+			dispatch.quota.completed[dispatch.opening_id] = true
+			dispatch.quota.received[dispatch.opening_id] = 1
 		dispatch.quota.phase_changed.connect(_phase_changed)
 		dispatch.quota.delivered.connect(_delivered)
 		dispatch.quota.restored.connect(_restored)
@@ -254,7 +258,7 @@ func _map_coverage() -> void:
 	if dispatch == null or rules().coverage_radius <= 0.0: return
 	coverage.append(dispatch.origin)
 	for known in _stations:
-		if broadcasting(known.id): coverage.append(known.point)
+		if known.id != dispatch.opening_id and broadcasting(known.id): coverage.append(known.point)
 
 
 ## Whether a station has had its one delivery. A repair alone is not one.
@@ -273,8 +277,11 @@ func need(id: String) -> Dictionary:
 	return {"power": dispatch.quota.needs_power(wanted), "item": wanted.item, "count": dispatch.quota.missing(wanted)}
 
 
-static func powers(item_name: String) -> bool:
-	return item_name in rules().power_items
+static func powers(item: Dictionary) -> bool:
+	if item.get("name", "") not in rules().power_items: return false
+	var state: Dictionary = item.get("state", {})
+	var cell: Dictionary = state.get("battery", {})
+	return state.get("condition", 100.0) > 0.0 and cell.get("condition", 0.0) > 0.0 and cell.get("charge", 0.0) >= MIN_CHARGE
 
 
 ## Items a listed station still waits for.

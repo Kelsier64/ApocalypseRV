@@ -1,6 +1,6 @@
 # Saves
 
-F6 saves one checkpoint and F9 loads it. The current checkpoint and tutorial restart remain supported during the save-development freeze.
+F6 saves one checkpoint and F9 loads it. The [relay opening](opening.md) uses checkpoint version 12 and generation 35. Earlier files are incompatible.
 
 ## Features
 
@@ -12,15 +12,14 @@ F6 saves one checkpoint and F9 loads it. The current checkpoint and tutorial res
 | Items and Monsters in the World | Save and restore one by one, including the support relationships between items | [WorldActorSnapshot](../../core/world_actor_snapshot.gd), [ItemState](../../core/item_state.gd) |
 | Data Validation | Run the same set of checks before saving and after loading | `Checkpoint.validation_error`, [CheckpointSchema](../../core/checkpoint_schema.gd) |
 | Scene Whitelist | Save can only generate registered Item, Monster, and vehicle scenes | [SaveSceneCatalog](../../core/save_scene_catalog.gd) |
-| Tutorial Stage Restart | Settings menu's **Restart this stage** restores an in-memory stage-entry snapshot through the checkpoint loader | [orientation_recovery.gd](../../world/tutorial_shelter/orientation_recovery.gd), [settings_menu.gd](../../player/settings_menu.gd) |
 
-The main checkpoint test is [test_checkpoint_failures.gd](../../tests/test_checkpoint_failures.gd). It covers save failures, rejected data, and saving and loading survival state, crouching, bunker and Megashelter state, and the tutorial. See the respective system files for other coverage.
+The main checkpoint test is [test_checkpoint_failures.gd](../../tests/test_checkpoint_failures.gd). It covers save failures, rejected data, and saving and loading survival state, crouching, and bunker and Megashelter state. [test_open_checkpoint.gd](../../tests/test_open_checkpoint.gd) loads both opening phases. See the respective system files for other coverage.
 
 ## Rules and values
 
 ### When saving and loading are available
 
-F6 and F9 respond in `world/main_world.tscn` and `tests/playgrounds/orientation_playground.tscn` with the Settings menu closed and no load in progress. Loading either scene's checkpoint restores the main world.
+F6 and F9 respond in `world/main_world.tscn` with the Settings menu closed and no load in progress.
 
 Saving is blocked by the following situations, with the reason displayed on the left side of the screen:
 
@@ -31,7 +30,6 @@ Saving is blocked by the following situations, with the reason displayed on the 
 - Cheating flight is enabled.
 - Player is placing an item or device preview.
 - Structure construction is in progress, the engine service hatch is moving, or the rear ramp is moving or blocked.
-- Outbound gate or maintenance area gate is still moving.
 
 Loading requires the player to be outdoors, outside a POI transition, and in normal control.
 
@@ -42,9 +40,9 @@ The saved fields are based on `Checkpoint.capture_world` and `VehicleSnapshot.ca
 - **Player** includes transform, inventory and selected slot, health, stamina and exhaustion, crouch, body state, hunger, and SAN.
 - **Vehicle** includes transform and linear and angular velocities, engine and gear, handbrake, fuel and capacity, materials and storage capacities, stored items, headlights and comfort settings, charging settings and state, service hatch, rear ramp, structure slots, four wheel slots, and mounted equipment.
 - **World** includes seed and generation profile, active and populated chunk keys, generated giant segments, actors, dormant items, destroyed trees, outdoor sites, saved POI interiors, rear wreck layout, route pressure, clock, and weather.
-- **Opening** includes the departure phase, bay gates, and tutorial progress, including the stage-entry snapshot when available.
+- **Opening** stores `start_state` version 2 with the phase (`preparing` or `started`), first delivery (`home_supplied`) and unsaid ignition order (`order_pending`). Saving during the tape records a dead battery. Loading skips the tape. The seed and profile reproduce the stations. The first vehicle restores to `NewRv/Chassis` so ignition still works after loading.
 
-The active window (`chunk_keys`), first-visit ledger (`generated_keys`) and dormant item dictionary use signed column and row pairs. Production validates column zero, bounded rows and unique keys. The same validation applies to nested tutorial snapshots. A loaded preview can be absent from the populated ledger and keeps its ordinary actors deferred.
+The active window (`chunk_keys`), first-visit ledger (`generated_keys`) and dormant item dictionary use signed column and row pairs. Keys must be unique. A loaded preview can be absent from the populated ledger and keeps its ordinary actors deferred.
 
 Destroyed structure slots and empty engine slots stay empty after loading.
 
@@ -66,9 +64,9 @@ The loader reads the current checkpoint path and rejects version mismatches. A c
 ### Loading and Validation
 
 - `read_checkpoint` checks `CheckpointSchema.MAX_BYTES`, decodes a Variant with objects disabled, and bounds the decoded dictionary by depth and `MAX_ENTRIES`. It then checks the checkpoint version and calls `validation_error`.
-- `validation_error` checks required fields, types, ranges, and subrecords and returns the first validation error path. The world ID must be `shelter`, and the snapshot and profile generation versions must agree with `WorldProfile.CURRENT_GENERATION`.
+- `validation_error` checks required fields, types, ranges, and subrecords and returns the first validation error path. The world ID must be `relay`, and the snapshot and profile generation versions must agree with `WorldProfile.CURRENT_GENERATION`.
 - The structure snapshot must match `RVStructureSlots.layout()`. Mounted equipment can reference its own chassis, a known structure slot on that chassis, or another mounted item on the same vehicle.
-- Item owner IDs are unique within each snapshot. The tutorial stage-entry snapshot is a separate ownership domain and can reuse IDs from the live snapshot. `WorldActorSnapshot.graph_error` validates item support graphs.
+- Item owner IDs are unique within each snapshot. `WorldActorSnapshot.graph_error` validates item support graphs.
 - `capture_world` runs the same validation on its own generated data before returning. If invalid, it does not save the file.
 
 ### Loading does not break the current world
@@ -85,10 +83,6 @@ The loader reads the current checkpoint path and rejects version mismatches. A c
 
 The catalog test checks every importable Item and Monster scene. The example driver seat in `rv/legacy/` is excluded. Gas can backups under `art_source/` are outside Godot's import scope.
 
-`OrientationRecovery` captures a settled stage entrance in memory with `Checkpoint.capture_world` and passes that data to `Checkpoint.load_snapshot` on restart. Scene whitelist validation applies to the captured actor and inventory records.
-
-Stage-entry capture can also run while the player owns a visible tutorial terminal, handheld terminal reader, or RV tablet during the active preparation phase. Terrain, placement, grab, and vehicle-operation checks still apply. The UI session is outside the snapshot.
-
 ### Freeze policy
 
-Keep the current F6/F9 checkpoint and its tests working until the [save-development trigger](../plans/README.md#待辦) is met. Leave fields and version constants alone for new features during the freeze. Register every new Item or Monster in `SaveSceneCatalog` for checkpoint and tutorial-stage validation. When save-format work resumes, change the format directly and reject incompatible files.
+Keep the current F6/F9 checkpoint and its tests working until the [save-development trigger](../plans/README.md#待辦) is met. Leave fields and version constants alone for new features during the freeze. Register every new Item or Monster in `SaveSceneCatalog` for checkpoint validation. When save-format work resumes, change the format directly and reject incompatible files.

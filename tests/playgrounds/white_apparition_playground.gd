@@ -5,7 +5,7 @@ const CAPTURE_PATH := CAPTURE_DIRECTORY + "/context.png"
 const CAPTURE_AFTER_PATH := CAPTURE_DIRECTORY + "/context-after.png"
 const Gallery := preload("support/gallery_capture.gd")
 const WORLD_SEED := 42
-## Start on the road nearest this far north of the opening.
+## Start on the road nearest this far north of the origin.
 const ROAD_START := 330.0
 
 enum ReplayStep { WAITING, CAPTURING, PERIPHERAL, REPOSITIONING, LOOK_AWAY }
@@ -34,9 +34,9 @@ func _enter_tree() -> void:
 	var generator := get_node("WorldGenerator")
 	generator.world_seed = WORLD_SEED
 	super._enter_tree()
-	# Start past the tutorial without moving either actor when its band streams in.
+	# Keep the staged encounter position when the terrain becomes ready.
 	fresh_start = false
-	get_node("StartRun").phase = "sealed"
+	get_node("StartRun").phase = "started"
 	var field := WorldField.new(WORLD_SEED, generator.profile)
 	var start := preload("res://tests/support/open_sites.gd").road_pose(field, Vector2(0, -ROAD_START))
 	generator.restore_keys.assign(ChunkLayout.new().window(ChunkLayout.new().at(start.origin, generator.profile), generator.profile))

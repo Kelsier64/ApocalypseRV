@@ -140,7 +140,7 @@ func _process(delta: float) -> void:
 	if running:
 		advance(delta)
 	else:
-		# Tutorial preparation freezes simulation, not camera/scenery visibility.
+		# Opening preparation freezes simulation, not camera/scenery visibility.
 		# Inherit scene processing so pause and disabled staging still stop both.
 		apply_time(delta)
 
