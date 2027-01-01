@@ -52,8 +52,8 @@ static func layers() -> Array[ScatterLayer]:
 	_add(&"fern", {"spacing": 4.5, "density": 0.6, "cluster": 0.9,
 		"road_min": 4.5, "variants": [&"flora_3"], "scale_min": 0.7, "scale_max": 1.5})
 	# What the driver looks at: weeds on the verge, then debris on the road itself.
-	_add(&"verge_weeds", {"pattern": ScatterLayer.Pattern.VERGE, "spacing": 1.6, "per_row": 2, "density": 0.6,
-		"road_min": 0.5, "road_max": 4.0, "variants": [&"weeds_0", &"weeds_1"], "scale_min": 0.7, "scale_max": 1.3})
+	_add(&"verge_weeds", {"pattern": ScatterLayer.Pattern.VERGE, "spacing": 1.6, "per_row": 2, "density": 0.6, "cluster": 1.0, "cluster_offset": Vector2(-150, 90),
+		"road_min": 0.6, "road_max": 11.0, "variants": [&"weeds_0", &"weeds_1"], "scale_min": 0.7, "scale_max": 1.3})
 	_add(&"road_litter", {"pattern": ScatterLayer.Pattern.CARRIAGEWAY, "spacing": 9.0, "density": 0.3, "start": 60.0,
 		"variants": [&"litter_0", &"litter_1", &"litter_2", &"litter_3", &"litter_4"], "scale_min": 0.8, "scale_max": 1.3, "align": 1.0})
 	_add(&"slab_chunks", {"pattern": ScatterLayer.Pattern.CARRIAGEWAY, "tiers": [OpenRoad.Kind.TRUNK], "spacing": 1.5, "density": 0.55, "across": Vector2(0.86, 1.1), "decay_gain": Vector2(0.06, 1.0),

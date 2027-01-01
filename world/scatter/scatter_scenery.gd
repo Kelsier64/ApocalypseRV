@@ -58,7 +58,7 @@ static func _along_roads(field: WorldField, layer: ScatterLayer, grid: TerrainGr
 					var roll := rng.randf()
 					if roll >= chance: continue
 					var side := (-1.0 if pick % 2 else 1.0) * (half * rng.randf_range(layer.across.x, layer.across.y)
-						if layer.pattern == ScatterLayer.Pattern.CARRIAGEWAY else half + rng.randf_range(layer.road_min, layer.road_max))
+						if layer.pattern == ScatterLayer.Pattern.CARRIAGEWAY else half + lerpf(layer.road_max, layer.road_min, sqrt(rng.randf())))
 					var pose := road.pose_at(minf((row + rng.randf()) * layer.spacing, road.along[-1]))
 					var at := pose * Vector3(side, 0, 0)
 					var p := Vector2(at.x, at.z)
