@@ -8,10 +8,10 @@ class_name LighthouseGiantSettings
 @export var beam_half_angle_degrees := 5.5
 ## How far to each side of the body the lamp wanders, and its usual pace.
 @export var sweep_degrees := 100.0
-@export var sweep_speed_degrees := 14.0
+@export var sweep_speed_degrees := 17.0
 ## Each swing takes its own share of that pace, then rests this many seconds.
 @export var sweep_pace_range := Vector2(0.7, 1.4)
-@export var sweep_rest_range := Vector2(0.2, 1.8)
+@export var sweep_rest_range := Vector2(0.2, 1.2)
 ## Downward tilts a swing picks from: far, middle and near ground.
 @export var sweep_pitches_degrees: Array[float] = [5.5, 13.0, 26.0]
 ## Share of patrol swings that end beside a survivor in the open instead of anywhere.
@@ -39,24 +39,25 @@ class_name LighthouseGiantSettings
 ## How far off its first idea of the place can be, to each side.
 @export var clue_error_degrees := 7.0
 ## Turning speed of the lamp while it looks for what it noticed.
-@export var investigate_degrees := 28.0
+@export var investigate_degrees := 36.0
 @export_group("Suspicion")
-## Share of the beam's half angle that counts as lit before the hunt. Its rim grazes people unnoticed.
-@export_range(0.0, 1.0) var beam_core_share := 0.8
-## Seconds a passing beam must rest on someone to make it stop, with and without a light on them.
-@export var suspect_lit_seconds := 0.25
-@export var suspect_dark_seconds := 0.4
+## Share of the beam's half angle that counts as lit before the hunt. Only its faint rim goes unnoticed.
+@export_range(0.0, 1.0) var beam_core_share := 0.95
+## Seconds in a passing beam that make it stop, with and without a light on them. Short enough
+## that a full-speed swing across someone counts.
+@export var suspect_lit_seconds := 0.05
+@export var suspect_dark_seconds := 0.12
 ## Then the lamp glides to a halt and hesitates before it turns back.
 @export var suspect_pause := 0.5
 ## It combs the place where it saw them, and corrects that place only this often.
-@export var suspect_refresh := 2.0
-@export var suspect_comb_degrees := 12.0
+@export var suspect_refresh := 1.5
+@export var suspect_comb_degrees := 16.0
 ## Seconds without a sight before it gives up and patrols on.
-@export var suspect_seconds := 7.0
+@export var suspect_seconds := 9.0
 @export_group("Lock-on")
 ## Seconds a suspect must spend in the beam before the hunt, with a light on and with every light off.
-@export var lock_lit_seconds := 1.0
-@export var lock_dark_seconds := 2.0
+@export var lock_lit_seconds := 0.7
+@export var lock_dark_seconds := 1.5
 ## The lock empties at this share of the lit filling rate outside the beam.
 @export_range(0.0, 1.0) var lock_drain := 0.5
 ## The heavy lamp gathers and loses speed at this rate (degrees per second squared), so it
@@ -89,6 +90,8 @@ class_name LighthouseGiantSettings
 @export var stomp_windup := 1.25
 ## The landing point stops following the target this long before the impact.
 @export var stomp_lock_seconds := 0.35
+## Earlier for someone on foot: walking on gets them killed, stopping or turning as the foot falls saves them.
+@export var stomp_foot_lock_seconds := 0.6
 @export var stomp_recovery := 1.75
 ## Radius of the pad under which someone on foot dies.
 @export var stomp_radius := 1.0

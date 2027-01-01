@@ -172,7 +172,7 @@ func _build_controls() -> void:
 	controls.choice("Weather", PackedStringArray(["Overcast", "Clear", "Heavy rain", "Light fog", "Dense fog"]), 0, func(index: int):
 		clock.weather.set_weather([Vector3.ZERO, Vector3(1, 0, 0), Vector3(0, 2, 0), Vector3(0, 0, WorldWeather.FOG_LIGHT), Vector3(0, 0, WorldWeather.FOG_HEAVY)][index], true))
 	controls.section("Tuning")
-	for row in [["Swings beside a survivor", &"sweep_near_chance", 0.0, 1.0, 0.05], ["Sweep pace (deg/s)", &"sweep_speed_degrees", 5.0, 40.0, 1.0], ["Chase on foot (m/s)", &"foot_chase_speed", 3.0, 9.0, 0.1], ["Chase RV (m/s)", &"vehicle_chase_speed", 5.0, 16.0, 0.5], ["Light view to each side (deg)", &"light_view_degrees", 20.0, 180.0, 5.0], ["Notice, far (s)", &"notice_far_seconds", 0.5, 6.0, 0.1], ["Beam stops on dark (s)", &"suspect_dark_seconds", 0.1, 2.0, 0.05], ["Lock, light on (s)", &"lock_lit_seconds", 0.2, 4.0, 0.1],
+	for row in [["Swings beside a survivor", &"sweep_near_chance", 0.0, 1.0, 0.05], ["Sweep pace (deg/s)", &"sweep_speed_degrees", 5.0, 40.0, 1.0], ["Chase on foot (m/s)", &"foot_chase_speed", 3.0, 9.0, 0.1], ["Chase RV (m/s)", &"vehicle_chase_speed", 5.0, 16.0, 0.5], ["Light view to each side (deg)", &"light_view_degrees", 20.0, 180.0, 5.0], ["Notice, far (s)", &"notice_far_seconds", 0.5, 6.0, 0.1], ["Beam stops on dark (s)", &"suspect_dark_seconds", 0.02, 1.0, 0.02], ["Lock, light on (s)", &"lock_lit_seconds", 0.2, 4.0, 0.1],
 			["Lock, dark (s)", &"lock_dark_seconds", 0.5, 6.0, 0.1], ["Stomp wind-up (s)", &"stomp_windup", 0.6, 2.5, 0.05], ["Roof damage", &"stomp_panel_damage", 20.0, 240.0, 10.0]]:
 		controls.slider(row[0], row[2], row[3], row[4], giant.settings.get(row[1]), func(value: float): giant.settings.set(row[1], value))
 
