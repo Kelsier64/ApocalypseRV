@@ -276,7 +276,7 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 	size.resize(3)
 	stop.resize(3)
 	for material: ShaderMaterial in materials.slice(3):
-		if places != null: StationShellCut.bind(material, places.cuts())
+		if places != null: StationShellCut.bind(material, places.cuts(), places.rooms.filter(func(room: Dictionary) -> bool: return room.torn).size())
 		material.set_shader_parameter("bite_count", count)
 		material.set_shader_parameter("bite_at", at)
 		material.set_shader_parameter("bite_size", size)

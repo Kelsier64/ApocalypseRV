@@ -409,10 +409,12 @@ func _ways_out() -> void:
 		landings.append(exit_level)
 		passages.append({"at": Vector3(shaft.get_center().x, exit_level * RISE, shaft.end.y), "size": Vector3(1.6, 2.6, SKIN + 2.6), "hinge": SKIN + 2.4, "reach": SKIN + FACADE, "rise": ROOF - LIFT})
 
-## Everything hollow inside the shell. The same boxes cut its meshes and its colliders.
+## Everything hollow inside the shell, torn rooms first. The same boxes cut its meshes and its colliders.
 func cuts() -> Array[AABB]:
 	var result: Array[AABB] = []
-	for room in rooms: result.append(box_of(room))
+	for open: bool in [true, false]:
+		for room in rooms:
+			if room.torn == open: result.append(box_of(room))
 	result.append(shaft_box())
 	for passage in passages:
 		var box := AABB(passage.at - Vector3(passage.size.x * 0.5, 0.1, 0), Vector3(passage.size.x, passage.size.y + 0.2, passage.reach))

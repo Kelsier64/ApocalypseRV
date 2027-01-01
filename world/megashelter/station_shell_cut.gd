@@ -4,7 +4,8 @@ class_name StationShellCut
 ## meshes, in station_shell_cut.gdshaderinc, and the colliders.
 const MOST := 32 ## Boxes the shader takes.
 
-static func bind(material: ShaderMaterial, holes: Array[AABB]) -> void:
+## The first `torn` holes are rooms a break runs through.
+static func bind(material: ShaderMaterial, holes: Array[AABB], torn := 0) -> void:
 	var low := PackedVector3Array()
 	var high := PackedVector3Array()
 	for hole in holes.slice(0, MOST):
@@ -13,6 +14,7 @@ static func bind(material: ShaderMaterial, holes: Array[AABB]) -> void:
 	low.resize(MOST)
 	high.resize(MOST)
 	material.set_shader_parameter("cut_count", mini(holes.size(), MOST))
+	material.set_shader_parameter("cut_torn", torn)
 	material.set_shader_parameter("cut_low", low)
 	material.set_shader_parameter("cut_high", high)
 

@@ -27,8 +27,8 @@ void vertex() {
 
 void fragment() {
 	if (COLOR.b > 0.5 && bite_distance(local_position, UV2.x) + UV2.y < 0.0) discard;
-	// Only floors run on through a room; they reach furthest into the bites.
-	if ((COLOR.b < 0.5 || UV2.y < 0.2) && in_station_room(local_position)) discard;
+	// Only floors run on, and only through the torn rooms; they reach furthest into the bites.
+	if (in_whole_station_room(local_position) || ((COLOR.b < 0.5 || UV2.y < 0.2) && in_station_room(local_position))) discard;
 	// Fine aggregate fades out before it can shimmer in the distance.
 	float close = 1.0 - smoothstep(0.04, 0.3, length(fwidth(local_position)));
 	float dust = value_noise(local_position * 0.45);
