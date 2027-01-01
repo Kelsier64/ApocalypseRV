@@ -18,6 +18,7 @@ var _nearest := INF
 var _idle := 0.0
 var _repeated := false
 var _marked := false
+var _released := false ## The player has supplied a station after the opening, so the order is over.
 var _display: MeshInstance3D
 
 ## The last charge lasts only for this playback. Removing or saving it always
@@ -71,13 +72,18 @@ func _stock() -> void:
 
 func _ready_for_play(fresh: bool) -> void:
 	OpeningWalk.place(self, field, fresh)
-	# The management tablet has a static overview decal instead of a powered viewport.
-	_display = rv.get_node_or_null("TabletScreen/Details/Display") as MeshInstance3D
-	if is_instance_valid(_display): _display.visible = rv.has_usable_power()
+	_light_display()
 	_scuff.call_deferred()
 	if not fresh:
 		_awake = true
 		_order()
+
+
+## The management tablet has a static overview decal instead of a powered viewport.
+## A checkpoint replaces the vehicle's mounts after the world is ready, so look again then.
+func _light_display() -> void:
+	if not is_instance_valid(_display): _display = rv.get_node_or_null("TabletScreen/Details/Display") as MeshInstance3D
+	if is_instance_valid(_display): _display.visible = rv.has_usable_power()
 
 
 func _scuff() -> void:
@@ -139,7 +145,7 @@ func _order() -> void:
 func _process(delta: float) -> void:
 	if not _awake or not is_instance_valid(player): return
 	var cab := _speaker()
-	if is_instance_valid(_display): _display.visible = rv.has_usable_power()
+	_light_display()
 	if _briefing:
 		_elapsed += delta
 		if cab != null and cab.powered:
@@ -162,12 +168,15 @@ func _process(delta: float) -> void:
 				break
 	if run.phase == "preparing":
 		_remind(delta, cab)
+	elif _released: return
+	elif network.dispatch != null and not network.dispatch.reached().is_empty():
+		# Any station will do: the second one is an offer, not a gate.
+		_released = true
+		run.order_pending = false
+		player.health_bar.feed.clear_order()
 	elif run.order_pending and rv.has_usable_power() and cab != null and cab.ready_for_reminder():
 		cab.insert(PackedStringArray(["survey station %s . battery required ." % SupervisorVoice.code(_code())]), false)
 		run.order_pending = false
-	if run.phase == "started" and network.dispatch != null and network.online(field.opening.second_id):
-		player.health_bar.feed.clear_order()
-		set_process(false)
 
 
 func _remind(delta: float, cab: DispatchSpeaker) -> void:

@@ -54,8 +54,17 @@ static func bearing(from: Vector2, to: Vector2) -> Bearing:
 func opening_item() -> String:
 	return demand({"id": opening_id, "point": origin}).item
 
-## The supervisor's list: the nearest stations that still take a delivery.
+## Stations the player has repaired or delivered to since leaving the opening one.
+func reached() -> Array[String]:
+	var ids: Array[String] = []
+	for id: String in quota.completed.keys() + quota.repaired.keys():
+		if id != opening_id and id not in ids: ids.append(id)
+	return ids
+
+## The supervisor's list: the nearest stations that still take a delivery. The second
+## station leads it until the player has gone to another one instead.
 func board(stations: Array[Dictionary], rv_point: Vector2) -> Array[Dictionary]:
+	var second_first := reached().all(func(id: String) -> bool: return id == second_id)
 	var open: Array[Dictionary] = []
 	for station in stations:
 		if quota.completed.has(station.id): continue
@@ -63,8 +72,7 @@ func board(stations: Array[Dictionary], rv_point: Vector2) -> Array[Dictionary]:
 		if distance > profile.list_radius: continue
 		open.append({"station": station, "distance": distance})
 	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if a.station.id == second_id: return b.station.id != second_id
-		if b.station.id == second_id: return false
+		if second_first and (a.station.id == second_id) != (b.station.id == second_id): return a.station.id == second_id
 		return a.distance < b.distance or (a.distance == b.distance and a.station.id < b.station.id))
 	var result: Array[Dictionary] = []
 	for entry in open.slice(0, profile.list_size):

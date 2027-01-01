@@ -9,7 +9,7 @@ The supervisor's delivery quota and the relay station demands. Design intent is 
 | Tuning | Quota length, warning and strike timing, distance bands, item counts, recipe unlocks, survey record and forecast chances, online and stale shares, supply whitelist, list size and radius, relay coverage | [DispatchProfile](../../core/dispatch/dispatch_profile.gd), [dispatch_profile.tres](../../core/dispatch/dispatch_profile.tres) |
 | Station demand | One station's state (online or abandoned, stale), band, listed supply and count | [RelayDemand](../../core/dispatch/relay_demand.gd) |
 | Quota | Countdown, warning, strike, final strike, deliveries, repairs and stale reveals | [DispatchQuota](../../core/dispatch/dispatch_quota.gd) |
-| Supervisor list | The second relay followed by other nearby unsupplied stations, with a rough bearing | [RelayDispatch](../../core/dispatch/relay_dispatch.gd) |
+| Supervisor list | Nearby unsupplied stations with a rough bearing, led by the second relay until the player goes to another one | [RelayDispatch](../../core/dispatch/relay_dispatch.gd) |
 | World adapter | Relay records, the opening point and the second relay from a `WorldField` | [RelayDirectory](../../world/terrain/relay_directory.gd) |
 | World network | Surveys the relays around the RV on a worker thread, owns the quota and the list, records deliveries, tells buildings their state and code, maps relay coverage, and sends HUD notices | [DispatchNetwork](../../world/relay/dispatch_network.gd), a child of `MainWorld` |
 | Dispatch room | The machine wall, terminal, port, tube, sealed door, battery socket, beacon and light of one room, and their timing | [DispatchRoom](../../world/relay/dispatch_room.gd) |
@@ -42,7 +42,7 @@ Values live in `dispatch_profile.tres`; the script defaults hold the same number
 - Bands follow the straight distance from the opening, split at `band_edges`. Each band sets the count limit.
 - `online_share` of stations are online. `stale_share` of abandoned stations are listed with a supply until the player reveals them; the first reveal adds `stale_extension_hours` to a running quota and calls off a strike if the new deadline is still ahead.
 - The [opening pair](opening.md) has two fixed roles. The first station is online and requests one seeded item from `demand_recipes`, excluding all possible opening box contents, power items, `engine_repair_kit` and `gasoline`. The second starts abandoned and its list entry is always truthful.
-- The list holds up to `list_size` unsupplied stations within `list_radius` of the RV, each with an eight-point bearing. The second relay comes first while eligible. The rest sort by distance.
+- The list holds up to `list_size` unsupplied stations within `list_radius` of the RV, each with an eight-point bearing. They sort by distance. The second relay comes first until the player repairs or delivers to a station other than the [opening pair](opening.md); after that it has no special place.
 
 ### Recipes, records and forecasts
 

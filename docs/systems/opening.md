@@ -26,7 +26,7 @@ Every production unit wakes on the RV print bed down the road from an online rel
 - [OpeningSupplies](../../world/instances/opening_supplies.gd) reserves reachable spots before ordinary loot rolls. The dispatch room has a charged battery by the machine, storage has one kit on an open shelf and services has full cans by the generator. The last two rooms are guaranteed and lit. Neither the bunker nor tools are needed.
 - Fuel uses the connected road length to the second station, including a turnaround allowance. Budget 25% extra time at 12 m/s, with idle plus drive burn at the standard engine multiplier. Add continuous charging above the fuel reserve only. Round up to whole cans at the chassis fill rate. Carry surplus cans for longer routes.
 - After power returns, the map marks the first station as a fix left by the previous driver, and the receiver is tuned to its frequency. The record holds no track or bearings. Bearing, Sector and Gain stay manual.
-- Ignition replaces the HUD order with “Station `<code>` requires power. Locate the station.” The cab says “Survey station `<code>`. Battery required.” once it has power and other speech has finished. The engine can start without a battery.
+- Ignition replaces the HUD order with “Station `<code>` requires power. Locate the station.” The cab says “Survey station `<code>`. Battery required.” once it has power and other speech has finished. The engine can start without a battery. The order ends once the player repairs or delivers to any station after the opening one (`RelayDispatch.reached`), so the second station can be skipped.
 
 ## Implementation contracts
 

@@ -230,6 +230,21 @@ func _opening(checkpoint: Node) -> bool:
 			rv.set_handbrake(true)
 			await WAIT.until(self, func(): return rv.linear_velocity.length() < 0.3, 5000, true)
 			seat.exit_seat(true)
+			var others := RelayDirectory.stations(field, network.rv_point(), DispatchNetwork.rules().list_radius).filter(
+				func(station): return station.id not in [field.opening.id, field.opening.second_id])
+			if not check(not others.is_empty(), "A third station near the opening"): return false
+			var need := network.demand(others[0].id)
+			if need.needs_power(): network.dispatch.quota.offer(need, DispatchNetwork.rules().power_items[0], others[0].point, network.now())
+			else:
+				for i in need.count: network.dispatch.quota.offer(need, need.item, others[0].point, network.now())
+			check(await WAIT.until(self, func(): return player.health_bar.feed.order.is_empty(), 5000)
+				and not network.online(field.opening.second_id), "Another station clears the order and leaves the second one dead")
+			var display: Node3D = rv.get_node("TabletScreen/Details/Display")
+			if not check(rv.remove_battery_to_player(player), "Disconnect the cell after the order"): return false
+			check(await WAIT.until(self, func(): return not display.visible, 5000), "The management display still follows the power")
+			player.inventory.active_slot = player.inventory.items.find_custom(DispatchNetwork.powers)
+			player.refresh_inventory()
+			if not check(rv.exchange_battery(player), "Reconnect the cell after the order"): return false
 		rv.set_engine_running(false)
 		check(rv.set_engine_running(true), "Restart the RV")
 		rv.set_engine_running(false)

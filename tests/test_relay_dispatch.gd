@@ -19,6 +19,7 @@ func run() -> void:
 	_quota_timeline()
 	_deliveries()
 	_bearing()
+	_second_station()
 	_stencils()
 	_unlocks()
 	_forecast()
@@ -278,6 +279,27 @@ func _bearing() -> void:
 		[Vector2(-100, 0), RelayDispatch.Bearing.W], [Vector2(-100, -100), RelayDispatch.Bearing.NW]]
 	for pair in names:
 		check(RelayDispatch.bearing(Vector2.ZERO, pair[0]) == pair[1], "Bearing %s is %d" % [pair[0], pair[1]])
+
+## The second station leads the list, but any other station releases the player from it.
+func _second_station() -> void:
+	var stations: Array[Dictionary] = []
+	var nearest: Array[String] = []
+	for i in PROFILE.list_size:
+		nearest.append("near:%d" % i)
+		stations.append({"id": nearest[i], "point": Vector2(PROFILE.list_radius * 0.1 * (i + 1), 0)})
+	stations.append({"id": "second", "point": Vector2(PROFILE.list_radius * 0.9, 0)})
+	stations.append({"id": "home", "point": Vector2.ZERO})
+	var dispatch := RelayDispatch.new(42, Vector2.ZERO, PROFILE, _known(), "second", "home")
+	var ids := func() -> Array: return dispatch.board(stations, Vector2.ZERO).map(func(row: Dictionary) -> String: return row.id)
+	dispatch.quota.completed["home"] = true
+	check(dispatch.reached().is_empty() and ids.call()[0] == "second", "The opening delivery keeps the second station first")
+	dispatch.quota.repaired["second"] = true
+	check(dispatch.reached() == ["second"] and ids.call()[0] == "second", "The repaired second station stays first for its delivery")
+	dispatch.quota.repaired.clear()
+	dispatch.quota.repaired[nearest[0]] = true
+	check(dispatch.reached() == [nearest[0]] and ids.call() == nearest, "Going to another station leaves the list sorted by distance alone")
+	dispatch.quota.completed[nearest[0]] = true
+	check(dispatch.reached() == [nearest[0]] and ids.call()[0] == nearest[1], "A station repaired and supplied counts once")
 
 func _world_runs() -> void:
 	for seed_value: int in SEEDS:
