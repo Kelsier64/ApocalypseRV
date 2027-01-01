@@ -39,7 +39,8 @@ func direction(map: RID, path: PackedVector3Array, index: int, origin: Vector3, 
 	var lookahead := clampf(speed * LOOKAHEAD_SECONDS, LOOKAHEAD_RANGE.x, LOOKAHEAD_RANGE.y)
 	# A corner counts as reached from a stride away. While it still hides the
 	# next point, steer around it instead of pushing into the wall.
-	var hidden := index > 0 and (_route[index - 1] - origin).slide(Vector3.UP).length() < CORNER_STRIDE
+	# Between two meshes the path crosses a navigation link, which is followed as it is.
+	var hidden := index > 0 and (_route[index - 1] - origin).slide(Vector3.UP).length() < CORNER_STRIDE and clear(map, _path[index - 1], _path[index])
 	for from: int in ([index, index - 1] if hidden else [index]):
 		for share: float in [1.0, 0.6, 0.3]:
 			var aim := _along(from, ground, lookahead * share)
