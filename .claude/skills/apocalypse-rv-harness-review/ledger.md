@@ -17,7 +17,7 @@ Shared by [Claude](SKILL.md) and [Codex](../../../.codex/skills/apocalypse-rv-ha
 
 | Date | Scope | Proposal | Decision | Reason |
 |---|---|---|---|---|
-| 2026-12-22 | Claude | Cap repeated validation in CLAUDE.md: selected tests once after the last edit, full suite left to CI unless `godot-tests` calls for it | Adopted | [Opus 5.6 guide](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/): the model checks more by default. Its "full suite once at the end" was not copied: a local full run takes 10 to 12 minutes and CI repeats it. |
+| 2026-12-22 | Claude | Cap repeated validation in CLAUDE.md: selected tests once after the last edit, full suite left to CI unless `apocalypse-rv-tests` calls for it | Adopted | [Opus 5.6 guide](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/): the model checks more by default. Its "full suite once at the end" was not copied: a local full run takes 10 to 12 minutes and CI repeats it. |
 | 2026-12-22 | Both | List mismatches between reference views and wrapper dimensions before modeling | Adopted | Same guide: better at reading drawings and finding inconsistencies between them |
 | 2026-12-22 | Claude | Fresh-subagent critique with a blind old/new comparison, two rounds at most, before the final captures of a new building or major redesign | Deferred | Same guide. Try it once on the next new building, then decide whether it goes in the 3D scenes skill. |
 | 2026-12-22 | Claude | Hide unrelated account skills with `skillOverrides`, turn off `includeGitInstructions`, shorten CLAUDE.md and the SessionStart test line | Adopted | A headless session start fell from about 50,800 to 45,900 tokens. Project `enabledPlugins` does not hide account-synced plugins. |

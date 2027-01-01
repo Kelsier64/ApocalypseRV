@@ -12,7 +12,7 @@ The lead owns design decisions, the shared checkout, integration, landing and us
 - Use a read-only agent for independent investigation or review. Give it a narrow question, evidence to check and a stopping condition. A reviewer reports reproducible findings with paths and lines.
 - Parallelize writes only when each task owns distinct files. Reserve shared contracts, generated outputs, imports and final integration for one owner. Serialize dependent changes and avoid simultaneous Godot imports in a checkout.
 - Use only a user-approved worktree or landing choice. For same-checkout helpers, forbid staging, committing, pushing, switching branches or cleaning up other sessions' files. If the user requested isolated work, follow the worktree rules before starting. Never silently create another checkout.
-- Treat an incoming [codex-task.py](../../../scripts/agent/codex-task.py) contract as binding. Preserve its topic, landing choice and session on resume. Do not delegate recursively.
+- Treat an incoming [codex-task.py](../../../.claude/skills/codex/scripts/codex-task.py) contract as binding. Preserve its topic, landing choice and session on resume. Do not delegate recursively.
 
 ## Give each helper a short brief
 

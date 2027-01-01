@@ -17,17 +17,15 @@ task = importlib.import_module("codex-task")
 
 class CodexTaskTests(unittest.TestCase):
     def setUp(self):
-        scratch = task.ROOT / ".godot"
-        scratch.mkdir(exist_ok=True)
-        directory = tempfile.TemporaryDirectory(prefix="codex task fixture ", dir=scratch)
+        directory = tempfile.TemporaryDirectory(prefix="codex task fixture ")
         self.addCleanup(directory.cleanup)
-        self.fixture = Path(directory.name)
+        self.fixture = Path(directory.name).resolve()
         self.root = self.fixture / "repo"
         self.root.mkdir()
+        self.scratch = ".codex-task"
         self.brief = self.fixture / "brief.md"
         self.brief.write_text('Fixture task with "quotes" and 草稿.', encoding="utf-8")
         self.identifier = str(uuid4())
-        self.godot = self.fixture / "Engine Path" / "godot"
         self.sessions = self.fixture / "sessions"
         self.sessions.mkdir()
         self.cli_calls = []
@@ -49,8 +47,7 @@ class CodexTaskTests(unittest.TestCase):
                         log.write(json.dumps({"timestamp": now, **event}) + "\n")
             return subprocess.CompletedProcess(command, 0)
 
-        with (patch.object(task, "find_tool", side_effect=lambda name, **kwargs: self.godot if name == "godot" else "codex"),
-              patch.object(task, "godot_writable_roots", return_value=[self.fixture / "Godot user data"]),
+        with (patch.object(task, "find_codex", return_value="codex"),
               patch.object(task, "git", side_effect=lambda directory, *args: subprocess.CompletedProcess(
                   args, 0, stdout=f"codex/{directory.name}\n")),
               patch.object(task.subprocess, "run", side_effect=fake_cli),
@@ -68,7 +65,7 @@ class CodexTaskTests(unittest.TestCase):
         return (out / "brief-sent.md").read_text(encoding="utf-8")
 
     def worktree(self, topic):
-        directory = self.root / ".godot/agent-work" / topic
+        directory = self.root / self.scratch / "agent-work" / topic
         directory.mkdir(parents=True)
         return directory
 
@@ -79,9 +76,7 @@ class CodexTaskTests(unittest.TestCase):
                 self.worktree(topic)
                 options = ["--mode", "write", "--topic", topic]
                 initial = self.run_task(f"{landing}-initial", *options, "--landing", landing)
-                self.assertIn("uv run scripts/test.py --godot", initial)
-                self.assertIn(str(self.godot), initial)
-                self.assertIn(".codex/skills/apocalypse-rv-tests/SKILL.md", initial)
+                self.assertIn(f"worktree: {self.root / self.scratch / 'agent-work' / topic}", self.output)
                 if landing == "main":
                     self.assertIn("git push origin HEAD:main", initial)
                     self.assertNotIn("gh pr create", initial)
@@ -100,12 +95,40 @@ class CodexTaskTests(unittest.TestCase):
                 resume = command.index("resume")
                 self.assertEqual(command[resume + 1], self.identifier)
                 self.assertIn("--approve-for-me", command[:resume])
-                self.assertIn("--add-dir", command[:resume])
+                self.assertNotIn("--add-dir", command)
                 self.assertNotIn("-c", command)
                 self.assertNotIn("--service-tier", command)
                 other = "main" if landing == "pr" else "pr"
                 self.run_task(f"{landing}-mismatch", *resumed, "--landing", other, error=f"was started with --landing {landing}")
                 self.run_task(f"{landing}-missing", *resumed, error="requires --landing main or --landing pr")
+
+    def test_project_settings(self):
+        self.scratch = "build cache"
+        data = self.fixture / "user data"
+        file = self.root / task.SETTINGS
+        file.parent.mkdir()
+        values = {"codex": "project codex", "scratch": self.scratch, "writable_dirs": [str(data)],
+                  "write_rules": "- Run {the} checks.", "image_rules": "- No text.", "held_changes": "a file format"}
+        file.write_text(f"def settings(root):\n    return {values!r}\n", encoding="utf-8")
+        directory = self.worktree("fixture")
+        options = ["--mode", "write", "--topic", "fixture", "--landing"]
+        sent = self.run_task("main", *options, "main")
+        self.assertIn("- Run {the} checks.\n- The user chose to land directly", sent)
+        self.assertIn("large architecture change, or it would change a file format.", sent)
+        self.assertEqual(self.cli_calls[-1][0], "project codex")
+        self.assertEqual(self.cli_calls[-1][self.cli_calls[-1].index("--add-dir") + 1], str(data))
+        self.assertTrue((directory / self.scratch / "codex-task-sessions" / f"{self.identifier}.landing").is_file())
+        self.assertFalse((self.root / ".codex-task").exists())
+        self.assertIn("a file format that the brief does not say the user approved", self.run_task("pr", *options, "pr"))
+        self.assertIn("- No text.", self.run_task("image", "--mode", "image"))
+        file.write_text("def settings(root):\n    return {'typo': 1}\n", encoding="utf-8")
+        self.run_task("unknown", "--mode", "read", error="unknown settings typo")
+
+    def test_default_scratch_is_ignored(self):
+        directory = self.worktree("fixture")
+        self.run_task("write", "--mode", "write", "--topic", "fixture", "--landing", "main")
+        for checkout in (self.root, directory):
+            self.assertEqual((checkout / ".codex-task/.gitignore").read_text(encoding="utf-8"), "*\n")
 
     def test_fast_is_opt_in(self):
         self.run_task("standard")

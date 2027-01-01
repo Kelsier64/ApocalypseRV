@@ -1,17 +1,27 @@
-"""Run a delegated Codex task and keep its answer, submitted brief, and log."""
+"""Run a delegated Codex task and keep its answer, submitted brief, and log.
+
+The skill folder works in any repository. A project adds its own rules and paths in the
+optional .claude/codex-project.py, described in the skill's Project settings section.
+"""
 
 import argparse
+import importlib.util
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
-from tooling import ROOT, find_tool, git, utf8_console
+from codex_cli import find_codex
+
+# <repository>/.claude/skills/codex/scripts/codex-task.py
+ROOT = Path(__file__).resolve().parents[4]
+SETTINGS = ".claude/codex-project.py"
+DEFAULTS = {"codex": None, "scratch": None, "writable_dirs": (), "write_rules": "", "image_rules": "", "held_changes": ""}
+NOT_FOUND = "Codex CLI not found. Install or open the Codex desktop app, or put codex on PATH."
 
 RESUME_TOKEN_LIMIT = 150_000
 
@@ -33,7 +43,7 @@ Delegation contract (from the agent that sent this task):
 - You are a delegate. The user is not available to answer questions during this run. Make reasonable choices, and list each assumption in your report.
 - End with a final report under 300 words. It is the only part the sending agent reads, so put every result there.
 - Keep turns few: every tool call resends this whole conversation. Start from the files the brief names, batch several reads into one command, and read beyond them only when the task needs it.
-- Run long commands (tests, Godot imports) in the foreground with a timeout long enough for them to finish. Never start one in the background and poll its logs or result files."""
+- Run long commands (tests, builds, imports) in the foreground with a timeout long enough for them to finish. Never start one in the background and poll its logs or result files."""
 
 RESEARCH = """- Use live web search. Do not read or change local files.
 - Report findings as bullets. Give each one a source URL, the source's date when shown, and a short verbatim quote (under 25 words) that supports it. Mark anything you could not confirm as unconfirmed, and name conflicts between sources instead of silently picking one."""
@@ -54,21 +64,18 @@ LAND_MAIN = """- The user chose to land directly on origin/main without a PR.
 - When done and verified: commit, git fetch, rebase onto origin/main, git push origin HEAD:main."""
 
 WRITE = """- The user approved this delegation in the worktree {workdir} on branch {branch}. Do not create other worktrees or switch branches.
-- Follow AGENTS.md: project rules, smallest tests that cover the change, ISSUES.md for problems you leave behind, one topic per commit with only its own paths staged.
-- Test with uv run scripts/test.py --test-filter for the tests that cover the change. Run the full suite at most once, as the last check before committing, and only when the change touches shared code (core/, save or checkpoint code, world generation) or the caller coverage rule below or the brief requires it. When a full run fails, rerun only the failing tests while you fix them.
-- Follow the caller coverage rule in .codex/skills/apocalypse-rv-tests/SKILL.md when changing or removing an interface, including playground callers.
-{godot_contract}
-{landing_contract}
-- Do not push, and report instead, when a relevant test fails, a rebase or merge conflicts, the task needs a design decision or a large architecture change, or it would change a save format or a version constant (generation_version, VERSION){save_hold}.
+- Follow AGENTS.md: project rules, smallest tests that cover the change, one topic per commit with only its own paths staged.
+{write_rules}{landing_contract}
+- Do not push, and report instead, when a relevant test fails, a rebase or merge conflicts, or the task needs a design decision or a large architecture change{held_changes}.
 - Report format:
   Status: {status_options}{pr_report}
   Commits: hash and subject of each
   Changed: files, one line each on what changed
-  Beyond the brief: each behavior you changed that the brief did not ask for (to make tests pass or fix something you found), player-visible changes first (names, values, controls, UI text); otherwise "none"
+  Beyond the brief: each behavior you changed that the brief did not ask for (to make tests pass or fix something you found), user-visible changes first (names, values, controls, UI text); otherwise "none"
   Tests: each command run and its pass/fail result
   Not verified: what still needs checking, including a hands-on checklist for the user when feel or visuals changed
-  Risks: shared contracts, save data or version constants touched; otherwise "none"
-  Assumptions and ISSUES.md entries"""
+  Risks: shared contracts, saved data formats or version constants touched; otherwise "none"
+  Assumptions, and problems you recorded or left behind"""
 
 
 def parse_args(argv):
@@ -190,40 +197,58 @@ def validate_resume(args, workdir, session_dir, sessions):
     return identifier
 
 
-def godot_writable_roots():
-    if os.name == "nt":
-        return [Path(os.environ.get(key) or Path.home() / "AppData" / suffix) / "Godot"
-                for key, suffix in (("APPDATA", "Roaming"), ("LOCALAPPDATA", "Local"))]
-    if sys.platform == "darwin":
-        return [Path.home() / "Library/Application Support/Godot", Path.home() / "Library/Caches/Godot"]
-    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return [data / "godot", cache / "godot"]
-
-# The PR is where the user reviews a save change. Without this, a 2026-12-03 PR run held a
-# content-version bump the user had already approved.
-SAVE_HOLD_PR = (" that the brief does not say the user approved; push an approved one to the topic branch"
-                " and list it under Risks")
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, encoding="utf-8",
+                          errors="replace", check=True)
 
 
-def write_contract(root, workdir, branch, landing):
-    godot = find_tool("godot", root=root)
-    godot_contract = (
-        f"- Godot: {godot}. Use it for direct runs and pass it to uv run scripts/test.py --godot {shlex.quote(str(godot))}."
-        if godot else "- No Godot was found on the host. Report BLOCKED if the task needs Godot."
-    )
-    landing_contract = LAND_PR.format(branch=branch) if landing == "pr" else LAND_MAIN
-    status_options = "PR_READY | BLOCKED | NEEDS_DECISION" if landing == "pr" else "LANDED | BLOCKED | NEEDS_DECISION"
-    return WRITE.format(workdir=workdir, branch=branch, godot_contract=godot_contract,
-                        landing_contract=landing_contract, status_options=status_options,
-                        pr_report="\n  PR: URL (required for PR_READY)" if landing == "pr" else "",
-                        save_hold=SAVE_HOLD_PR if landing == "pr" else "")
+def project_settings(root):
+    path = root / SETTINGS
+    if not path.is_file():
+        return DEFAULTS
+    spec = importlib.util.spec_from_file_location("codex_project", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    values = module.settings(root)
+    unknown = values.keys() - DEFAULTS.keys()
+    if unknown:
+        raise ValueError(f"{SETTINGS}: unknown settings {', '.join(sorted(unknown))}.")
+    return DEFAULTS | values
 
 
-def cli_args(args, workdir, answer):
+def scratch_folder(checkout, settings):
+    """Return the folder for worktrees and session records, which Git must ignore."""
+    if settings["scratch"]:
+        return checkout / settings["scratch"]
+    folder = checkout / ".codex-task"
+    folder.mkdir(exist_ok=True)
+    (folder / ".gitignore").write_text("*\n", encoding="utf-8")
+    return folder
+
+
+def rules(text):
+    return text.strip() + "\n" if text.strip() else ""
+
+
+# The PR is where the user reviews a held change. Without this, a 2026-12-03 PR run held a
+# version bump the user had already approved.
+HOLD_PR = (" that the brief does not say the user approved; push an approved one to the topic branch"
+           " and list it under Risks")
+
+
+def write_contract(settings, workdir, branch, landing):
+    held = f", or it would change {settings['held_changes']}" if settings["held_changes"] else ""
+    return WRITE.format(workdir=workdir, branch=branch, write_rules=rules(settings["write_rules"]),
+                        landing_contract=LAND_PR.format(branch=branch) if landing == "pr" else LAND_MAIN,
+                        held_changes=held + (HOLD_PR if held and landing == "pr" else ""),
+                        status_options=("PR_READY" if landing == "pr" else "LANDED") + " | BLOCKED | NEEDS_DECISION",
+                        pr_report="\n  PR: URL (required for PR_READY)" if landing == "pr" else "")
+
+
+def cli_args(args, workdir, answer, writable_dirs):
     if args.mode == "write":
         command = ["exec", "--approve-for-me", "-C", str(workdir)]
-        for path in godot_writable_roots():
+        for path in map(Path, writable_dirs):
             path.mkdir(parents=True, exist_ok=True)
             command += ["--add-dir", str(path)]
         if args.resume:
@@ -243,15 +268,15 @@ def cli_args(args, workdir, answer):
             "-m", args.model, "--effort", args.effort, "-"]
 
 
-def run(args, root, sessions):
+def run(args, root, sessions, settings):
     if args.mode == "write":
         if not args.landing:
             raise ValueError("write mode requires --landing main or --landing pr, including when resuming.")
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,40}", args.topic or ""):
             raise ValueError("write mode needs --topic: lowercase letters, digits and dashes.")
-        workdir = root / ".godot/agent-work" / args.topic
+        workdir = scratch_folder(root, settings) / "agent-work" / args.topic
         branch = f"codex/{args.topic}"
-        session_dir = workdir / ".godot/codex-task-sessions"
+        session_dir = workdir / (settings["scratch"] or ".codex-task") / "codex-task-sessions"
         if args.resume:
             args.resume = validate_resume(args, workdir, session_dir, sessions)
     elif args.landing or args.resume:
@@ -264,9 +289,9 @@ def run(args, root, sessions):
     if args.fast and args.resume:
         raise ValueError("--fast works only on a new run; the CLI cannot set the speed when resuming.")
 
-    codex = find_tool("codex", root=root)
+    codex = settings["codex"] or find_codex()
     if not codex:
-        raise ValueError("Codex CLI not found. Install or open the Codex desktop app, or put codex on PATH.")
+        raise ValueError(NOT_FOUND)
     if not args.brief_file or not args.brief_file.is_file():
         raise ValueError(f"brief file not found: {args.brief_file}")
     if not args.out_dir:
@@ -285,14 +310,14 @@ def run(args, root, sessions):
         if not workdir.is_dir():
             git(root, "fetch", "--quiet", "origin")
             git(root, "worktree", "add", "--quiet", str(workdir), "-b", branch, "origin/main")
-            print(f"Created worktree {workdir} on {branch} (first Godot run imports from scratch).")
+            print(f"Created worktree {workdir} on {branch}.")
         if git(workdir, "branch", "--show-current").stdout.strip() != branch:
             raise ValueError(f"expected worktree {workdir} on branch {branch}.")
-        contract = write_contract(root, workdir, branch, args.landing)
+        contract = write_contract(settings, workdir, branch, args.landing)
     elif args.mode == "read":
         workdir, contract = root, READ
     else:
-        workdir, contract = output, IMAGE if args.mode == "image" else RESEARCH
+        workdir, contract = output, (IMAGE + "\n" + rules(settings["image_rules"])).rstrip() if args.mode == "image" else RESEARCH
 
     output.mkdir(parents=True, exist_ok=True)
     brief = args.brief_file.read_text(encoding="utf-8-sig").rstrip() + COMMON + "\n" + contract
@@ -301,7 +326,7 @@ def run(args, root, sessions):
     answer, log = output / "answer.md", output / "codex.log"
     started = datetime.now(timezone.utc)
     with sent.open("rb") as prompt, log.open("wb") as transcript:
-        code = subprocess.run([codex, *cli_args(args, workdir, answer)], cwd=workdir,
+        code = subprocess.run([codex, *cli_args(args, workdir, answer, settings["writable_dirs"])], cwd=workdir,
                               stdin=prompt, stdout=transcript, stderr=subprocess.STDOUT).returncode
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
     header = [line for line in lines if line.startswith(("model: ", "reasoning effort: ", "session id: "))]
@@ -309,6 +334,7 @@ def run(args, root, sessions):
                        for line in header if line.startswith("session id: ")), None)
     if args.mode == "write" and not args.resume:
         if identifier:
+            scratch_folder(workdir, settings)
             session_dir.mkdir(parents=True, exist_ok=True)
             (session_dir / f"{identifier}.landing").write_text(args.landing, encoding="utf-8")
         elif not code:
@@ -321,7 +347,7 @@ def run(args, root, sessions):
     except (OSError, ValueError, KeyError, TypeError) as error:
         usage = f"unreadable session log ({error})"
     print(f"Codex {args.mode} | {' | '.join(header)} | tokens used: {tokens} | usage: {usage} "
-          f"| web searches: {searches} | log: {log}")
+          f"| web searches: {searches} | log: {log}" + (f" | worktree: {workdir}" if args.mode == "write" else ""))
     result = answer.read_text(encoding="utf-8") if answer.is_file() else ""
     if code or not result.strip():
         print(f"Codex failed (exit {code}). Last log lines:\n" + "\n".join(lines[-20:]))
@@ -331,17 +357,20 @@ def run(args, root, sessions):
 
 
 def main(argv=None, *, root=ROOT, sessions=None):
-    utf8_console()
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = parse_args(argv)
     try:
+        settings = project_settings(root)
         if args.locate:
-            codex = find_tool("codex", root=root)
+            codex = settings["codex"] or find_codex()
             if codex is None:
-                raise ValueError("Codex CLI not found. Install or open the Codex desktop app, or put codex on PATH.")
+                raise ValueError(NOT_FOUND)
             print(codex)
             return 0
         sessions = sessions or Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "sessions"
-        return run(args, root, sessions)
+        return run(args, root, sessions, settings)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         detail = (getattr(error, "stderr", None) or "").strip()
         print(f"codex-task: {error}" + (f"\n{detail}" if detail else ""), file=sys.stderr)

@@ -1,5 +1,5 @@
 ---
-name: docs-maintenance
+name: apocalypse-rv-docs
 description: Use when editing ApocalypseRV README.md, GDD.md, architecture.md or anything under docs/, when a design is decided or changed in conversation, when a code change alters behavior a document describes, when finishing or starting a plan, or when deciding where a piece of documentation belongs.
 ---
 

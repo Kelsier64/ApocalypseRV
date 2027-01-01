@@ -176,7 +176,7 @@ class HookTests(unittest.TestCase):
     def test_staged_skills_use_index_and_check_deletions(self):
         sources = {f"{CLAUDE}/{old}/SKILL.md": f"---\nname: {old}\ndescription: Fixture\n---\n\nShared text.\n".encode()
                    for old in PAIRS}
-        sources[f"{CLAUDE}/comfyui-image-to-3d/references/profile.md"] = b"# Profile\n"
+        sources[f"{CLAUDE}/apocalypse-rv-image-to-3d/references/profile.md"] = b"# Profile\n"
         for path in NATIVE:
             sources[path] = f"---\nname: {Path(path).parent.name}\ndescription: Native skill\n---\n\nNative body.\n".encode()
         for name, content in (sources | render_skills(sources, sources.__getitem__)).items():
@@ -186,9 +186,9 @@ class HookTests(unittest.TestCase):
         git(self.root, "add", "--", CLAUDE, CODEX)
         git(self.root, "-c", "user.name=Hook fixture", "-c", "user.email=fixture@example.invalid",
             "commit", "--quiet", "-m", "Skill fixtures")
-        canonical = f"{CLAUDE}/godot-tests/SKILL.md"
-        generated = f"{CODEX}/{PAIRS['godot-tests']}/SKILL.md"
-        reference = f"{CODEX}/{PAIRS['comfyui-image-to-3d']}/references/profile.md"
+        canonical = f"{CLAUDE}/apocalypse-rv-tests/SKILL.md"
+        generated = f"{CODEX}/apocalypse-rv-tests/SKILL.md"
+        reference = f"{CODEX}/apocalypse-rv-image-to-3d/references/profile.md"
         source = self.root / canonical
         output = self.root / generated
         original = source.read_bytes()

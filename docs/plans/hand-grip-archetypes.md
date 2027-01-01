@@ -60,7 +60,7 @@
 
 ### 試玩場
 
-把所有食物、藥品和照明物品加進[持物試玩場](../../tests/playgrounds/player_carry_playground.tscn)的 `ITEMS`。這個試玩場目前用 F1–F6 熱鍵切換物品、移動、視角和手部特寫，要改成 Esc 的 Playground 頁（做法見 `godot-playgrounds` skill）。
+把所有食物、藥品和照明物品加進[持物試玩場](../../tests/playgrounds/player_carry_playground.tscn)的 `ITEMS`。這個試玩場目前用 F1–F6 熱鍵切換物品、移動、視角和手部特寫，要改成 Esc 的 Playground 頁（做法見 `apocalypse-rv-playgrounds` skill）。
 
 ### 人工驗收
 

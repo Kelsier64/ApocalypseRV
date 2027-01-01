@@ -1,6 +1,6 @@
 ---
 name: agy
-description: Drive Google Antigravity CLI (agy, Gemini) to generate images — reference images, textures, concept art, icons — which Claude and local ComfyUI cannot. Load before any image generation. Use agy for other work (a review, a second opinion, comparing models) only when the user names agy, Antigravity or Gemini; otherwise reviews and parallel tasks follow the Delegation table in CLAUDE.md. Not for controlling the Antigravity desktop IDE.
+description: Drive Google Antigravity CLI (agy, Gemini) to generate images — reference images, textures, concept art, icons — which Claude cannot. Load before any image generation. Use agy for other work (a review, a second opinion, comparing models) only when the user names agy, Antigravity or Gemini; otherwise reviews and parallel tasks follow the delegation rules in CLAUDE.md. Not for controlling the Antigravity desktop IDE.
 ---
 
 # Antigravity CLI (agy)
@@ -8,11 +8,11 @@ description: Drive Google Antigravity CLI (agy, Gemini) to generate images — r
 agy is a separate agent CLI.
 You drive it in **print mode**: one prompt in, one JSON result out. It runs as a separate agent: it can read and edit files and run commands in its own workspace, so give it scope on purpose.
 
-**Scope.** Its job here is images: follow [reference images](../../../docs/guides/image-to-3d-workflow.md#reference-images) for the tested call (`--mode auto` in an empty folder outside the repo) and the checks on the result. The sections below are the general calling rules. Use the read-only and review patterns only when the user named agy or Gemini for that task.
+**Scope.** Its main job is images: use `--mode auto` in an empty folder outside the repo, and check the result against the project's own rules for images. The sections below are the general calling rules. Use the read-only and review patterns only when the user named agy or Gemini for that task.
 
 ## Locate the binary
 
-Use the agy executable shown on the SessionStart machine line. Run `uv run scripts/agent/session-context.py` if the line is unavailable. In the commands below substitute the displayed path for `<agy executable>`.
+Use the agy path the session context shows, if it shows one. Otherwise look on PATH, then in `%LOCALAPPDATA%\agy\bin\agy.exe` on Windows. In the commands below substitute that path for `<agy executable>`.
 
 ## Core call
 

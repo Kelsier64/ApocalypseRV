@@ -1,5 +1,6 @@
 """Paths, executable discovery, and subprocess conventions for repository tools."""
 
+import importlib.util
 import json
 import os
 import re
@@ -51,10 +52,6 @@ def executable(path):
 def windows_candidates(tool):
     local = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
     program_files = Path(os.environ.get("ProgramFiles") or "C:/Program Files")
-    if tool == "codex":
-        copies = list((local / "OpenAI/Codex/bin").glob("*/codex.exe"))
-        copies += [root / "app/resources/codex.exe" for root in packaged_roots("OpenAI.Codex_")]
-        return sorted(copies, key=modified_time, reverse=True)
     if tool == "blender":
         # The installer keeps one folder per version, such as "Blender 5.2"; prefer the newest.
         return sorted((program_files / "Blender Foundation").glob("Blender */blender.exe"),
@@ -70,24 +67,6 @@ def windows_candidates(tool):
     return paths[tool]
 
 
-def packaged_roots(prefix):
-    # WindowsApps denies directory listing, so a glob there finds nothing; the
-    # per-user package repository names each installed package's folder.
-    import winreg
-    key_path = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages"
-    roots = []
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path) as packages:
-            for index in range(winreg.QueryInfoKey(packages)[0]):
-                name = winreg.EnumKey(packages, index)
-                if name.startswith(prefix):
-                    with winreg.OpenKey(packages, name) as package:
-                        roots.append(Path(winreg.QueryValueEx(package, "PackageRootFolder")[0]))
-    except OSError:
-        pass
-    return roots
-
-
 def modified_time(path):
     try:
         return path.stat().st_mtime
@@ -97,7 +76,6 @@ def modified_time(path):
 
 def mac_candidates(tool):
     bundles = {
-        "codex": ["Codex.app/Contents/Resources/codex"],
         "agy": ["Antigravity.app/Contents/Resources/app/bin/agy",
                 "Antigravity.app/Contents/MacOS/agy"],
         "ffmpeg": [],
@@ -107,6 +85,17 @@ def mac_candidates(tool):
         base / name for base in (Path("/Applications"), Path.home() / "Applications")
         for name in bundles[tool]
     ]
+
+
+def find_codex():
+    """Use the codex skill's own finder, which has to work without this repository."""
+    path = ROOT / ".claude/skills/codex/scripts/codex_cli.py"
+    if not path.is_file():
+        return executable("codex")
+    spec = importlib.util.spec_from_file_location("codex_cli", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.find_codex()
 
 
 def find_tool(tool, *, root=ROOT, override=None):
@@ -121,6 +110,8 @@ def find_tool(tool, *, root=ROOT, override=None):
                 return installed
         # Never an official Godot from PATH: see scripts/engine/build.py.
         return engine.installed(root)
+    if tool == "codex":
+        return find_codex()
     on_path = executable(tool)
     if on_path:
         return on_path

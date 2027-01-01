@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from skill_sync import CLAUDE, CODEX, COMMAND, NATIVE, PAIRS
+from skill_sync import CLAUDE, CODEX, COMMAND, NATIVE, PAIRS, check_portable
 from tooling import ROOT, utf8_console
 
 
@@ -18,15 +18,15 @@ class SkillSyncTests(unittest.TestCase):
         self.root = Path(directory.name)
         self.scripts = self.root / "scripts/agent"
         self.scripts.mkdir(parents=True)
-        for script in ("sync-skills.py", "skill_sync.py", "tooling.py"):
+        for script in ("sync-skills.py", "skill_sync.py", "tooling.py", "engine.py"):
             shutil.copyfile(ROOT / "scripts/agent" / script, self.scripts / script)
         for path in NATIVE:
             self.write(path, f"---\nname: {Path(path).parent.name}\ndescription: Native skill\n---\n\nNative body.\n".encode())
         for old in PAIRS:
             self.write(f"{CLAUDE}/{old}/SKILL.md",
                        f"---\nname: {old}\ndescription: Shared description\n---\n\nShared body.\n".encode())
-        self.source = f"{CLAUDE}/comfyui-image-to-3d"
-        self.target = f"{CODEX}/{PAIRS['comfyui-image-to-3d']}"
+        self.source = f"{CLAUDE}/apocalypse-rv-image-to-3d"
+        self.target = f"{CODEX}/apocalypse-rv-image-to-3d"
 
     def write(self, name, data):
         path = self.root / name
@@ -43,20 +43,20 @@ class SkillSyncTests(unittest.TestCase):
     def test_render_variants_links_and_references(self):
         skill = f"{self.source}/SKILL.md"
         source = (self.root / skill).read_bytes()
-        block = (b"[Tests](../godot-tests/SKILL.md)\n\n"
+        block = (b"[Tests](../apocalypse-rv-tests/SKILL.md)\n\n"
                  b"<!-- claude-only: wait -->\nClaude tool.\n<!-- /claude-only -->\n"
                  b"<!-- claude-only: approval -->\nClaude approval.\n<!-- /claude-only -->\n")
         self.write(skill, (source + block).replace(b"\n", b"\r\n"))
         self.write(f"{self.source}/codex.md", b"<!-- codex-only: wait -->\nCodex tool.\n<!-- /codex-only -->\n")
         self.write(f"{self.source}/references/nested/profile.md",
-                   b"[Tests](../../../godot-tests/SKILL.md#select)\n")
+                   b"[Tests](../../../apocalypse-rv-tests/SKILL.md#select)\n")
         self.write(f"{self.source}/references/attachment.bin", b"\0\r\n\xff")
         self.write(f"{CLAUDE}/agy/SKILL.md", b"Claude only")
         self.run_sync()
         target = (self.root / f"{self.target}/SKILL.md").read_bytes()
         header = f"---\n# Generated from {skill} by `{COMMAND}`.\n".encode()
         self.assertTrue(target.startswith(header))
-        self.assertIn(f"name: {PAIRS['comfyui-image-to-3d']}\ndescription: Shared description\n".encode(), target)
+        self.assertIn(b"name: apocalypse-rv-image-to-3d\ndescription: Shared description\n", target)
         self.assertIn(b"Shared body.\n[Tests](../apocalypse-rv-tests/SKILL.md)\n\nCodex tool.\n", target)
         self.assertNotIn(b"Claude tool.", target)
         self.assertNotIn(b"Claude approval.", target)
@@ -112,6 +112,22 @@ class SkillSyncTests(unittest.TestCase):
         skill.write_bytes(original)
         self.write(f"{self.source}/codex.md", b"<!-- codex-only: unused -->\nCodex tool.\n<!-- /codex-only -->\n")
         self.assertIn("missing claude-only blocks for unused", self.run_sync("--check", code=1))
+
+    def test_unprefixed_skills_hold_no_project_content(self):
+        def problems(text, folder="generic"):
+            path = f"{CLAUDE}/{folder}/SKILL.md"
+            tracked = {path, f"{CLAUDE}/{folder}/notes.md", "core/items.gd", "GOALS.md", "CLAUDE.md"}
+            return check_portable(tracked, lambda name: text.encode() if name == path else b"")
+
+        for text in ("Built for ApocalypseRV.", "Run Godot.", "Read core/items.gd.", "Look in `core/`.", "Update GOALS.md.",
+                     "[Rules](../../../CLAUDE.md#git)", "[Other](../other/SKILL.md)"):
+            with self.subTest(text=text):
+                self.assertIn(f"{CLAUDE}/generic/SKILL.md:1: ", problems(text)[0])
+                self.assertEqual(problems(text, "apocalypse-rv-tests"), [])
+        for text in ("Follow CLAUDE.md.", "[Notes](notes.md#a)", "[Site](https://example.com/core/items.gd)", "The core rules.",
+                     "Use .claude/settings.json and src/main.py."):
+            with self.subTest(text=text):
+                self.assertEqual(problems(text), [])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 ---
-# Generated from .claude/skills/godot-tests/SKILL.md by `uv run scripts/agent/sync-skills.py`.
+# Generated from .claude/skills/apocalypse-rv-tests/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-tests
 description: Select, run, write, and debug ApocalypseRV automated Godot tests (scripts/test.py and tests/test_*.gd), runner logs, and CI failures.
 ---

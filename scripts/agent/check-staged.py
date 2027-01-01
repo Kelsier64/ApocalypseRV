@@ -10,7 +10,7 @@ from pathlib import Path
 
 from docs_check import check_docs
 from edit_policy import WORLD_TEXT, game_file
-from skill_sync import INPUTS as SKILL_INPUTS, TOOLS as SKILL_TOOLS, check_skills
+from skill_sync import INPUTS as SKILL_INPUTS, TOOLS as SKILL_TOOLS, check_portable, check_skills
 from tooling import ROOT, git, git_paths, utf8_console
 
 TOKEN = re.compile(r"""(?:[^ \t\r\n;&|"'<>]+|"[^"]*"|'[^']*')+|[;&|\r\n]+""")
@@ -208,6 +208,7 @@ def check_staged(root, pending, base):
     blocked.extend(doc_problems)
     if changed & SKILL_TOOLS or any(name.startswith(SKILL_INPUTS) for name in changed):
         blocked.extend(check_skills(visible, read_bytes))
+        blocked.extend(check_portable(visible, read_bytes))
     warnings.extend(shared_rule_warnings(root, files, read, pending, base))
     return len(files), blocked, warnings
 

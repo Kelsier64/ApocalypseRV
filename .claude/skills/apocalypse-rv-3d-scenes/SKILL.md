@@ -14,7 +14,7 @@ Skip small details that cost a lot of work for little visible gain at play dista
 ## Choose the geometry
 
 - Use [BuildingKit](../../../world/building_kit/building_kit.gd) for walls, doors, windows, floors, roofs, columns, and stairs. Follow the [building kit guide](../../../docs/guides/building-kit.md) for dimensions, collision, and assembly.
-- Build simple ramps and shells directly in Godot. Use precise native geometry for openings, mating parts, moving joints, interaction, and collision. Use [image to 3D](../comfyui-image-to-3d/SKILL.md) for static props with clear silhouettes and room for approximate shapes.
+- Build simple ramps and shells directly in Godot. Use precise native geometry for openings, mating parts, moving joints, interaction, and collision. Use [image to 3D](../apocalypse-rv-image-to-3d/SKILL.md) for static props with clear silhouettes and room for approximate shapes.
 - When a complex model is missing, do not make it on the spot. Add it to the [model queue](../../../docs/guides/image-to-3d-workflow.md#model-requests), use a simple stand-in with final collision and interaction, and tell the user. Build it now only when the user asks for that model.
 - Split large buildings into replaceable components such as facade sections, entrances, roof equipment, and interior fittings. Assemble them in Godot. Record each component's target node, local placement and orientation, adjoining dimensions, and openings. Reuse one asset for repeated instances.
 - When replacing a graybox, swap the visual and fit it to the existing wrapper, node names, collision, and interaction. Verify axes, origin, scale, placement, and lighting in the scene. Refresh the [inventory icon](../../../docs/systems/items.md#adding-items) when an item’s appearance changes enough for its old icon to be misleading.
@@ -22,7 +22,7 @@ Skip small details that cost a lot of work for little visible gain at play dista
 ## New buildings and major visual redesigns
 
 1. Prepare a reference and a style sheet covering finishes, tints, detail density, and damage. Use the supplied reference or follow the [reference-image workflow](../../../docs/guides/image-to-3d-workflow.md#reference-images). List where the reference views disagree with each other or with the wrapper's dimensions and openings, and settle those points with the user before modeling. Confirm the direction with the user before modeling, reusing any approval already given.
-2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and send the user captures of the massing and routes. Hand over a playable blockout with the [playground skill](../godot-playgrounds/SKILL.md) only when a route has to be walked to judge it. Get the user's approval on massing and routes before detailing.
+2. Block out massing, openings, floors, and circulation with the kit. Run `validate()` and send the user captures of the massing and routes. Hand over a playable blockout with the [playground skill](../apocalypse-rv-playgrounds/SKILL.md) only when a route has to be walked to judge it. Get the user's approval on massing and routes before detailing.
 3. Add detail in the project's cool, low-saturation palette. Derive specific tints with `BuildingKitMaterials.register()` and keep the shared finishes. Start with the kit's standard dimensions. Review fixed views against the reference and send the user the final captures.
 
 <!-- claude-only: approval -->

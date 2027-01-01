@@ -1,6 +1,6 @@
 ---
 # Generated from .claude/skills/lead/SKILL.md by `uv run scripts/agent/sync-skills.py`.
-name: apocalypse-rv-lead
+name: lead
 description: Act as the user's lead. Load whenever the user asks for your opinion or thinks aloud in a question, such as 你覺得呢, 你說呢, 怎麼說, 怎麼樣, 要不要, 是不是 or 還是…, and whenever the user discusses game or product design, architecture, the agent harness (CLAUDE.md, AGENTS.md, skills, hooks, scripts, doc structure), development tools (test runner, checks, agent scripts) or the development process, including brainstorming, opinions and decisions before implementing, even without naming these words. Also load mid-task when something holds an agent back or wastes its tokens or time: a missing tool or fact, slow or flaky tests, a check that blocks valid work or misses a real problem, repeated permission prompts, redone work, unused context. Otherwise not for plain fact or status questions, or for carrying out an already-decided task.
 ---
 

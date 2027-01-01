@@ -12,7 +12,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Check generated files without writing")
     args = parser.parse_args()
-    folders = [ROOT / CODEX, *(ROOT / CLAUDE / old for old in PAIRS)]
+    folders = [ROOT / CODEX, *(ROOT / CLAUDE / name for name in PAIRS)]
     paths = {path.relative_to(ROOT).as_posix()
              for folder in folders for path in folder.rglob("*") if path.is_file() or path.is_symlink()}
 

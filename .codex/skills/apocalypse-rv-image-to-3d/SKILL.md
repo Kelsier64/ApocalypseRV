@@ -1,5 +1,5 @@
 ---
-# Generated from .claude/skills/comfyui-image-to-3d/SKILL.md by `uv run scripts/agent/sync-skills.py`.
+# Generated from .claude/skills/apocalypse-rv-image-to-3d/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-image-to-3d
 description: Generate, review and integrate textured ApocalypseRV props from reference images with local ComfyUI TRELLIS.2, using the queue in art_source/image_to_3d.toml. Use when a complex model is missing and has to be queued, and to make queued static props, decoration, and equipment.
 ---

@@ -1,25 +1,27 @@
 """Render paired skills from the same snapshot used by the staged checks."""
 
+import posixpath
 import re
 from pathlib import PurePosixPath
 
 COMMAND = "uv run scripts/agent/sync-skills.py"
 CLAUDE = ".claude/skills"
 CODEX = ".codex/skills"
-PAIRS = {
-    "godot-tests": "apocalypse-rv-tests",
-    "godot-playgrounds": "apocalypse-rv-playgrounds",
-    "harness-maintenance": "apocalypse-rv-harness",
-    "apocalypse-rv-3d-scenes": "apocalypse-rv-3d-scenes",
-    "comfyui-image-to-3d": "apocalypse-rv-image-to-3d",
-    "docs-maintenance": "apocalypse-rv-docs",
-    "lead": "apocalypse-rv-lead",
-}
+# A skill without this prefix can be copied into another project as it is.
+PREFIX = "apocalypse-rv-"
+PAIRS = (*(PREFIX + name for name in ("tests", "playgrounds", "harness", "3d-scenes", "image-to-3d", "docs")), "lead")
 # These two workflows use Codex-specific tools and have no shared body.
-NATIVE = {f"{CODEX}/apocalypse-rv-{name}/SKILL.md" for name in ("harness-review", "delegation")}
-INPUTS = (f"{CODEX}/", *(f"{CLAUDE}/{name}/" for name in PAIRS))
+NATIVE = {f"{CODEX}/{PREFIX}{name}/SKILL.md" for name in ("harness-review", "delegation")}
+INPUTS = (f"{CODEX}/", f"{CLAUDE}/")
 TOOLS = {"scripts/agent/skill_sync.py", "scripts/agent/sync-skills.py"}
 MARKER = re.compile(r"<!-- (?:((?:claude|codex)-only): ([a-z0-9-]+)|/((?:claude|codex)-only)) -->")
+
+
+PROJECT_NAME = re.compile(r"apocalypse[\s_-]*rv|\bgodot", re.IGNORECASE)
+LINK = re.compile(r"\]\(([^)#\s]+)")
+PATH = re.compile(r"[\w.~-]+(?:/[\w.~-]+)*/?")
+# Every project that uses these skills can have these.
+COMMON_PATHS = re.compile(r"(?:CLAUDE\.md|AGENTS\.md|README\.md|\.gitignore|\.(?:claude|codex)(?:/.*)?)$")
 
 
 def is_markdown(path):
@@ -66,41 +68,33 @@ def markdown(read, path):
         raise ValueError(f"{path}: expected UTF-8") from error
 
 
-def render_markdown(path, read, fragments, topics, *, pair=None):
+def render_markdown(path, read, fragments, topics, *, name=None):
     text = markdown(read, path)
     notice = f"Generated from {path} by `{COMMAND}`."
-    if pair:
-        old, new = pair
+    if name:
         opening, _, rest = text.partition("\n")
         frontmatter, delimiter, text = rest.partition("\n---\n")
-        pattern = rf"(?m)^name: {re.escape(old)}[ \t]*$"
-        frontmatter, count = re.subn(pattern, f"name: {new}", frontmatter)
-        if opening != "---" or not delimiter or count != 1:
-            raise ValueError(f"{path}: expected YAML frontmatter with 'name: {old}'")
+        if opening != "---" or not delimiter or f"name: {name}" not in frontmatter.splitlines():
+            raise ValueError(f"{path}: expected YAML frontmatter with 'name: {name}'")
         header = f"---\n# {notice}\n{frontmatter}\n---\n"
     else:
         header = f"<!-- {notice} -->\n"
     body = []
-    for name, content in sections(text, "claude", path):
-        if name is None:
+    for topic, content in sections(text, "claude", path):
+        if topic is None:
             body.append(content)
         else:
-            if name in topics:
-                raise ValueError(f"{path}: repeated claude-only topic {name!r}")
-            topics.add(name)
-            body.append(fragments.pop(name, ""))
-    rendered = "".join(body)
-    levels = len(PurePosixPath(path).relative_to(CLAUDE).parent.parts)
-    link_prefix = "](" + "../" * levels
-    for old, new in PAIRS.items():
-        rendered = rendered.replace(f"{link_prefix}{old}/", f"{link_prefix}{new}/")
-    return (header + rendered).encode("utf-8")
+            if topic in topics:
+                raise ValueError(f"{path}: repeated claude-only topic {topic!r}")
+            topics.add(topic)
+            body.append(fragments.pop(topic, ""))
+    return (header + "".join(body)).encode("utf-8")
 
 
 def render_skills(paths, read):
     expected = {}
-    for old, new in PAIRS.items():
-        source, target = f"{CLAUDE}/{old}", f"{CODEX}/{new}"
+    for pair in PAIRS:
+        source, target = f"{CLAUDE}/{pair}", f"{CODEX}/{pair}"
         skill = f"{source}/SKILL.md"
         if skill not in paths:
             raise ValueError(f"{skill}: missing canonical skill")
@@ -113,7 +107,7 @@ def render_skills(paths, read):
                     fragments[name] = content
                 elif content.strip():
                     raise ValueError(f"{companion}: put Codex text inside named codex-only blocks")
-        expected[f"{target}/SKILL.md"] = render_markdown(skill, read, fragments, topics, pair=(old, new))
+        expected[f"{target}/SKILL.md"] = render_markdown(skill, read, fragments, topics, name=pair)
         for reference in sorted(path for path in paths if path.startswith(f"{source}/references/")):
             output = target + reference.removeprefix(source)
             expected[output] = (render_markdown(reference, read, fragments, topics) if is_markdown(reference)
@@ -134,6 +128,38 @@ def differences(expected, paths, read):
             data = read(path)
             if (normalize(data) if is_markdown(path) else data) != expected[path]:
                 yield path, "changed"
+
+
+def check_portable(tracked, read):
+    """Report project content in skills whose name promises that they work in any project."""
+    folders = {parent.as_posix() for path in tracked for parent in PurePosixPath(path).parents}
+    problems = []
+    for path in sorted(tracked):
+        parts = path.split("/")
+        if not path.startswith(f"{CLAUDE}/") or len(parts) < 4 or parts[2].startswith(PREFIX):
+            continue
+        home = "/".join(parts[:3])
+        try:
+            lines = normalize(read(path)).decode("utf-8").splitlines()
+        except UnicodeDecodeError:
+            continue
+        for number, line in enumerate(lines, 1):
+            found = [match[0] for match in PROJECT_NAME.finditer(line)]
+            if is_markdown(path):
+                for target in LINK.findall(line):
+                    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), target))
+                    if ":" not in target and not f"{resolved}/".startswith(f"{home}/"):
+                        found.append(target)
+            for token in PATH.findall(line):
+                name = token.rstrip("/.")
+                if (("/" in token or "." in name) and not COMMON_PATHS.match(name)
+                        and (name in tracked or name in folders)):
+                    found.append(token)
+            problems += [f"{path}:{number}: {text!r} belongs to this project" for text in dict.fromkeys(found)]
+    if problems:
+        problems.append(f"Skills without the {PREFIX} prefix must work when copied to another project. Move project content to "
+                        f"CLAUDE.md, AGENTS.md, .claude/codex-project.py or a {PREFIX}* skill.")
+    return problems
 
 
 def check_skills(paths, read):

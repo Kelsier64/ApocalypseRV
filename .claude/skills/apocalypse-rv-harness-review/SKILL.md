@@ -1,6 +1,6 @@
 ---
-name: harness-review
-description: Run Anthropic's prompt audit on this repository's instructions, research the last month of Anthropic guidance and Claude Code features, measure the hooks and scripts the audit skips, and propose prioritized improvements for the user to choose. Run only when the user asks for a harness review, by /harness-review or in words; never on your own initiative, and not for routine harness edits (harness-maintenance) or discussion (lead).
+name: apocalypse-rv-harness-review
+description: Run Anthropic's prompt audit on this repository's instructions, research the last month of Anthropic guidance and Claude Code features, measure the hooks and scripts the audit skips, and propose prioritized improvements for the user to choose. Run only when the user asks for a harness review, by /apocalypse-rv-harness-review or in words; never on your own initiative, and not for routine harness edits (apocalypse-rv-harness) or discussion (lead).
 argument-hint: "[focus, e.g. hooks or skills]"
 ---
 
@@ -29,7 +29,7 @@ While it runs, invoke the bundled `claude-api` skill with the argument `prompt-a
 
 Compare each research finding with the harness as it runs, and measure what the prompt audit does not read: the hooks in `.claude/settings.json` (timings from `uv run scripts/agent/hooks.tests.py`, the output of `uv run scripts/agent/session-context.py`), the checks in `scripts/agent/`, `.mcp.json`, `.codex/config.toml`, `ISSUES.md`, the user's memory index, and the git log of harness fixes. Measure instead of guessing when a finding's value depends on it.
 
-Drop a finding the harness already covers, one that does not fit a solo Godot project with Codex as a second agent, and one whose cost exceeds what it pays. A change to a shared rule must also reach `AGENTS.md`; follow the [harness-maintenance skill](../harness-maintenance/SKILL.md).
+Drop a finding the harness already covers, one that does not fit a solo Godot project with Codex as a second agent, and one whose cost exceeds what it pays. A change to a shared rule must also reach `AGENTS.md`; follow the [apocalypse-rv-harness skill](../apocalypse-rv-harness/SKILL.md).
 
 ## 4. Report
 
@@ -44,4 +44,4 @@ Then one line listing the findings you checked and dropped, with the reason, and
 
 ## 5. Apply and record
 
-Apply the adopted proposals with the harness-maintenance skill, routed by [CLAUDE.md Delegation](../../../CLAUDE.md#delegation); a large change gets the usual PR card. Update only the Claude coverage entry and append rows scoped to Claude or Both. Include the date, the changelog range the research covered and what it left unread, each proposal as adopted, rejected or deferred, and each finding dropped in the audit (Dropped in audit) so later runs skip it, all with one-line reasons. Commit and push per [CLAUDE.md Git](../../../CLAUDE.md#git).
+Apply the adopted proposals with the apocalypse-rv-harness skill, routed by [CLAUDE.md Delegation](../../../CLAUDE.md#delegation); a large change gets the usual PR card. Update only the Claude coverage entry and append rows scoped to Claude or Both. Include the date, the changelog range the research covered and what it left unread, each proposal as adopted, rejected or deferred, and each finding dropped in the audit (Dropped in audit) so later runs skip it, all with one-line reasons. Commit and push per [CLAUDE.md Git](../../../CLAUDE.md#git).

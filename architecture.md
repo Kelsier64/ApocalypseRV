@@ -232,6 +232,6 @@ Structural intentional acceptance or unprocessed limitations. Bugs with unexpect
 
 ## 7. Testing and Conventions
 
-Test entrance, coverage range and CI see [Test Guide](tests/README.md); agent see `godot-tests` skill.
+Test entrance, coverage range and CI see [Test Guide](tests/README.md); agent see `apocalypse-rv-tests` skill.
 
 Follow GDScript tabs, explicit types when feasible, snake_case files/functions, PascalCase class, UPPER_SNAKE_CASE constants. Reuse core contracts. New POI must have valid content, new items need set recycling output, equipment need verify connect/cancel/damage.

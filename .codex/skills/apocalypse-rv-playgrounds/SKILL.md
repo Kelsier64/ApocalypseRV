@@ -1,5 +1,5 @@
 ---
-# Generated from .claude/skills/godot-playgrounds/SKILL.md by `uv run scripts/agent/sync-skills.py`.
+# Generated from .claude/skills/apocalypse-rv-playgrounds/SKILL.md by `uv run scripts/agent/sync-skills.py`.
 name: apocalypse-rv-playgrounds
 description: Build, convert, launch, and check ApocalypseRV Godot playgrounds (tests/playgrounds/, 測試場) when the user has to play something to judge it, such as driving feel, controls, or combat pacing. Also use when capturing screenshots, video, or audio of the game for the user to review.
 ---

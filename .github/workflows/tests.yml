@@ -32,7 +32,10 @@ jobs:
       - name: Check launcher
         run: uv run scripts/agent/launch-godot.tests.py
       - name: Check Codex landing instructions
-        run: uv run scripts/agent/codex-task.tests.py
+        run: |
+          uv run .claude/skills/codex/scripts/codex-task.tests.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv run scripts/agent/codex-project.tests.py
       - name: Check Claude hooks and Codex probe
         run: uv run scripts/agent/hooks.tests.py
 
