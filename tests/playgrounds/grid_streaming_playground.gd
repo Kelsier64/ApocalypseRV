@@ -143,6 +143,14 @@ func _ready() -> void:
 	set_process(false)
 	set_meta("entity_domain", true)
 	var scenario := PlaygroundControls.scenario(SCENARIOS[0])
+	# A bookmark name opens the open world at that landmark.
+	if BOOKMARKS.has(scenario):
+		destination = BOOKMARKS[scenario]
+		scenario = "Open"
+	elif scenario not in SCENARIOS:
+		push_error("Unknown scenario or bookmark: " + scenario)
+		get_tree().quit(1)
+		return
 	print("PLAYGROUND scenario=", scenario)
 	var open := scenario == "Open"
 	stream = WorldGenerator.new() if open else Streamer.new()
@@ -160,7 +168,7 @@ func _ready() -> void:
 	add_child(controls)
 	controls.scenarios(SCENARIOS, scenario)
 	if open:
-		controls.note("Park with the handbrake on and right-click the Radar. Click a peak. Use left/right to select a digit and up/down to tune. Press Enter at LOCK. Click a log row to recall. B selects Bearing. Drive across the bearing, park and log again. Drag the dial to aim. Press S to scan terrain. Space releases the parking brake. Use W to drive forward or S to reverse. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the winch, stand beside it and hold E to pull. Tap E there to retract. Wreck gap parks before a cluster with a way through, Blocked road before a closed one: push the wrecks in first gear, drag them with the winch, or drive around on the grass.")
+		controls.note("Park with the handbrake on and right-click the Radar. Click a peak. Use left/right to select a digit and up/down to tune. Press Enter at LOCK. Click a log row to recall. B selects Bearing. Drive across the bearing, park and log again. Drag the dial to aim. Press S to scan terrain. Space releases the parking brake. Use W to drive forward or S to reverse. At Winch, spin the wheels, park, then use E at the left front bumper and a tree. Return to the winch and press E to pull, again to stop. Hold F there to retract. Wreck gap parks before a cluster with a way through, Blocked road before a closed one: push the wrecks in first gear, drag them with the winch, or drive around on the grass.")
 		var instances := PoiInstanceManager.new()
 		instances.name = "PoiInstances"
 		add_child(instances)
@@ -274,7 +282,8 @@ func _give_portable_tablet(antenna: SurveyAntenna) -> void:
 	if driver.add_item("Survey Tablet", false, SurveyTablet.SCENE):
 		var portable := driver.held_item_node as SurveyTablet
 		portable.pair(antenna)
-		driver.inventory.select_slot(1)
+		driver.add_item("Ground Anchor", false, GroundAnchor.SCENE)
+		driver.inventory.select_slot(2)
 		driver.refresh_inventory()
 
 ## The rescue needs a clear cable line from the winch to one tree ahead and a

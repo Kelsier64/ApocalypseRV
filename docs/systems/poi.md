@@ -47,10 +47,10 @@ After each marker's spawn check, its table draws from common, uncommon, and rare
 
 | Site | Typical contents | Rare finds |
 |---|---|---|
-| Wreck | Brake drums, mufflers, damaged vehicle parts, tire patches and flares | Engine Repair Kit or Winch |
+| Wreck | Brake drums, mufflers, damaged vehicle parts, tire patches, flares and Ground Anchor | Engine Repair Kit or Winch |
 | Camp | Food, household salvage, Propane Tank, Bandage, lightstick, Tomato Seeds and Battery | Flashlight, Painkillers |
 | Checkpoint | Pistol Ammo, radios, field phones, empty ammo crates, Gas Mask, ration and flare | Pistol, Military Radio Pack, First Aid Kit |
-| Shed | Wire, household and vehicle salvage, Wheel, Duct Tape, Tire Patch Kit, Tomato Seeds and Plastic Water Drum | Recovery Jack |
+| Shed | Wire, household and vehicle salvage, Wheel, Duct Tape, Tire Patch Kit, Tomato Seeds, Plastic Water Drum and Ground Anchor | Recovery Jack |
 | Cargo | Metal salvage, empty ammo crates, Gasoline Can, Plastic Water Drum and Propane Tank | Battery |
 | Rest | Coffee, peaches and light salvage, plus a guaranteed Canned Food at the food marker | Flashlight, Painkillers |
 | Civilian shelters | Medical salvage, household items, food, Tomato Seeds and Bandage | First Aid Kit |

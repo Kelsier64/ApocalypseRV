@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/ground_anchor.gd" id="anchor"]
+[ext_resource type="Script" path="res://core/item_definition.gd" id="item"]
+[ext_resource type="PackedScene" path="res://assets/models/ground_anchor/ground_anchor.glb" id="model"]
+
+[sub_resource type="Resource" id="definition"]
+script = ExtResource("item")
+type_id = "ground_anchor"
+display_name = "Ground Anchor"
+weight = 11.0
+health = 200.0
+is_large = false
+requires_rv_connection = false
+scrap_yields = {"Metal Parts": Vector2(4, 6)}
+
+[sub_resource type="BoxShape3D" id="body"]
+size = Vector3(0.28, 0.9, 0.28)
+
+[node name="GroundAnchor" type="RigidBody3D"]
+mass = 11.0
+script = ExtResource("anchor")
+definition = SubResource("definition")
+item_name = "Ground Anchor"
+hold_rotation = Vector3(16, 0, -16)
+carry_offset = Vector3(0.02, -0.12, 0)
+
+[node name="Collision" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.07, 0)
+shape = SubResource("body")
+
+[node name="Model" parent="." instance=ExtResource("model")]
+
+[node name="GripRight" type="Node3D" parent="."]
+position = Vector3(0.045, 0.15, 0)
+
+[node name="GripLeft" type="Node3D" parent="."]
+position = Vector3(-0.045, 0.15, 0)

@@ -298,6 +298,8 @@ func relays(point: Vector2, radius: float) -> Array[Dictionary]:
 ## A sub-tile index limits terrain and tyre queries to short segment runs.
 ## Each entry covers the entire bucket plus the maximum earthwork radius.
 const BUCKET := 50.0
+## Distance past a paved edge that still carries that road for the ground material.
+const PAINT_REACH := 4.5
 const RANGE := 24.0
 var _buckets: Dictionary[Vector2i, Array] = {}
 
@@ -331,6 +333,9 @@ func nearest(p: Vector2) -> Dictionary:
 	var level := 0.0
 	var tangent := Vector2.ZERO
 	var edges := Color(12, 12, 12, 0)
+	var sides := Vector3.ZERO
+	var stations := Vector3.ZERO
+	var owners: Array[OpenRoad] = [null, null, null]
 	var rut := 0.0
 	var sum := 0.0
 	var weight := 0.0
@@ -348,14 +353,24 @@ func nearest(p: Vector2) -> Dictionary:
 		if index < 0: continue
 		var distance := sqrt(dist)
 		var a := road.points[index-1]
-		var axis := road.points[index] - a
-		var t := clampf((p - a).dot(axis) / axis.length_squared(), 0.0, 1.0)
+		var axis := (road.points[index] - a).normalized()
+		var t := clampf((p - a).dot(axis) / a.distance_to(road.points[index]), 0.0, 1.0)
+		if road.tangent(index-1).dot(road.tangent(index)) < 0.99999:
+			var bend := road.curve(p, index)
+			index = clampi(floori(bend.x) + 1, 1, road.points.size() - 1)
+			t = bend.x - (index - 1)
+			axis = road.tangent(index-1).lerp(road.tangent(index), t).normalized()
+			offset = Vector2(bend.y, bend.z)
+			distance = offset.length()
 		var h := lerpf(road.levels[index-1], road.levels[index], t)
 		var edge: float = distance - OpenRoad.WIDTH[road.kind] * 0.5
 		if edge < edges[road.kind]:
 			edges[road.kind] = edge
-			if road.kind == OpenRoad.Kind.TRUNK: edges.a = axis.normalized().cross(offset)
-			if road.kind == OpenRoad.Kind.DIRT: rut = axis.normalized().cross(offset)
+			sides[road.kind] = axis.cross(offset)
+			stations[road.kind] = lerpf(road.along[index-1], road.along[index], t)
+			owners[road.kind] = road
+			if road.kind == OpenRoad.Kind.TRUNK: edges.a = axis.cross(offset)
+			if road.kind == OpenRoad.Kind.DIRT: rut = axis.cross(offset)
 		var w := 1.0 - smoothstep(0.0, 6.0, edge)
 		sum += w * h
 		weight += w
@@ -363,7 +378,7 @@ func nearest(p: Vector2) -> Dictionary:
 			second = best
 			best = distance
 			level = h
-			tangent = axis.normalized()
+			tangent = axis
 			found = road
 			station = lerpf(road.along[index-1], road.along[index], t)
 		else:
@@ -389,7 +404,14 @@ func nearest(p: Vector2) -> Dictionary:
 		for crossing in found.crossings:
 			margin = minf(margin, maxf(found.along[crossing.first] - station, station - found.along[crossing.last]))
 		wear = smoothstep(9.0, 21.0, margin) * smoothstep(8.0, 16.0, second)
-	return {"trace": trace, "wear": wear * trace, "station": station, "other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
+	# What the ground material draws: the top surface, held for a lattice cell past its
+	# edge so no triangle of that surface mixes the metres of two roads.
+	var top := found.kind
+	for kind: int in [OpenRoad.Kind.COUNTY, OpenRoad.Kind.TRUNK]:
+		if edges[kind] < PAINT_REACH: top = kind as OpenRoad.Kind
+	var paint := {"kind": top, "side": sides[top], "station": stations[top], "decay": 0.0}
+	if edges[top] < PAINT_REACH: paint.decay = RoadWear.decay(regions.world_seed, owners[top], paint.station)
+	return {"trace": trace, "wear": wear * trace, "paint": paint, "station": station, "other_distance": second, "crossing": span.get("kind", OpenRoad.Crossing.NONE), "inset": inset, "distance": best, "width": OpenRoad.WIDTH[found.kind], "height": level,
 		"kind": found.kind, "id": found.id, "direction": tangent, "edges": edges, "rut": rut}
 
 ## The road a `nearest()` result near this point refers to.

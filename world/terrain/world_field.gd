@@ -223,9 +223,21 @@ func _verge(height: float, road: Dictionary) -> float:
 	packed *= smoothstep(OpenRoad.BROKEN_TRACE, 2.0 * OpenRoad.BROKEN_TRACE, road.get("trace", 1.0))
 	return lerpf(1.0, smoothstep(0.0, VERGE, out), packed)
 
+## For the terrain shader: signed offset from a loose road's centreline, softness,
+## decay of a paved road or depth of a dirt road's hollows, and metres along the road.
 func track_data(p: Vector2, sample: Dictionary) -> Color:
-	var contact := OpenRoad.contact(sample.road, sample.height)
-	return Color(sample.road.get("rut", 0.0), softness(p, sample.height, sample.road, contact), 0)
+	var road: Dictionary = sample.road
+	var result := Color(0, softness(p, sample.height, road, OpenRoad.contact(road, sample.height)), 0, 0)
+	if not road.has("paint"): return result
+	var paint: Dictionary = road.paint
+	result.r = paint.side if paint.kind == OpenRoad.Kind.COUNTY else road.rut
+	result.b = road.wear * _hollow(p) if paint.kind == OpenRoad.Kind.DIRT else paint.decay
+	result.a = paint.station
+	return result
+
+## Where the surface of a worn dirt road has sunk, 0 to 1.
+func _hollow(p: Vector2) -> float:
+	return smoothstep(0.18, 0.66, wear.get_noise_2dv(p))
 
 ## Rock exposure and dampness for the terrain shader, footsteps and fog.
 ## Raw terrain samples carry no biome and fall back to the landform tables.
@@ -409,8 +421,7 @@ func rut_height(p: Vector2, road: Dictionary) -> float:
 	if road.get("wear", 0.0) <= 0.0: return 0.0
 	var d := absf(float(road.rut))
 	var track := 1.0 - smoothstep(0.15, 1.06, absf(d - 1.55))
-	var grain := wear.get_noise_2dv(p)
-	var hole := smoothstep(0.18, 0.66, grain)
+	var hole := _hollow(p)
 	var heave := 0.083 * wear.get_noise_2dv(p * 0.48)
 	return road.wear * (1.0 - smoothstep(2.35, 3.45, d)) * (heave - track * (0.088 + 0.13 * hole) - 0.105 * hole)
 

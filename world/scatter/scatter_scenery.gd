@@ -5,6 +5,8 @@ class_name ScatterScenery
 ## so adding, removing or retuning a layer never moves another layer's props.
 const MASK_CELL := 8.0
 const SEAM := 4.0
+## How far away debris on the road is still drawn.
+const ROAD_RANGE := 70.0
 ## Collider width in metres from which an anchor layer's instance holds a winch.
 const ANCHOR_SIZE := 1.2
 
@@ -20,7 +22,9 @@ static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid, brush
 	for layer in ScatterCatalog.layers():
 		var placements: Array[Dictionary] = []
 		result[layer.id] = placements
-		if layer.pattern != ScatterLayer.Pattern.GRID: continue
+		if layer.pattern != ScatterLayer.Pattern.GRID:
+			_along_roads(field, layer, grid, bounds, placements)
+			continue
 		var rng := field.regions.rng(key, "scatter_" + String(layer.id))
 		var count := ceili(bounds.size.x / layer.spacing)
 		var step := bounds.size.x / count
@@ -33,6 +37,50 @@ static func plan_tile(field: WorldField, key: Vector2i, grid: TerrainGrid, brush
 		if site.definition.exterior == PoiDefinition.Exterior.RELAY:
 			_overgrow(field, key, field.grounds(site), grid, mask, brush, result)
 	return result
+
+## Rows beside or on every road through the tile. Each candidate owns its stream by
+## road and row, so neighbouring tiles agree on it and only one of them keeps it.
+static func _along_roads(field: WorldField, layer: ScatterLayer, grid: TerrainGrid, bounds: Rect2, placements: Array[Dictionary]) -> void:
+	var seen := {}
+	for road in field.locations.roads_in(bounds):
+		if not road.kind in layer.tiers or seen.has(road.id): continue
+		seen[road.id] = true
+		var half: float = OpenRoad.WIDTH[road.kind] * 0.5
+		var reach := half * layer.across.y if layer.pattern == ScatterLayer.Pattern.CARRIAGEWAY else half + layer.road_max
+		for i in range(1, road.points.size()):
+			if not Rect2(road.points[i-1], Vector2.ZERO).expand(road.points[i]).grow(reach).intersects(bounds): continue
+			for row in range(ceili(road.along[i-1] / layer.spacing), ceili(road.along[i] / layer.spacing)):
+				var decay := RoadWear.decay(field.world_seed, road, row * layer.spacing)
+				var chance := layer.density * field.profile.decoration_density * lerpf(layer.decay_gain.x, layer.decay_gain.y, decay)
+				for pick in 2 * layer.per_row:
+					var rng := RandomNumberGenerator.new()
+					rng.seed = hash([field.world_seed, String(layer.id), road.id, row, pick])
+					var roll := rng.randf()
+					if roll >= chance: continue
+					var side := (-1.0 if pick % 2 else 1.0) * (half * rng.randf_range(layer.across.x, layer.across.y)
+						if layer.pattern == ScatterLayer.Pattern.CARRIAGEWAY else half + rng.randf_range(layer.road_min, layer.road_max))
+					var pose := road.pose_at(minf((row + rng.randf()) * layer.spacing, road.along[-1]))
+					var at := pose * Vector3(side, 0, 0)
+					var p := Vector2(at.x, at.z)
+					if bounds.has_point(p): _consider_roadside(field, layer, rng, roll / chance, grid, road, p, placements)
+
+static func _consider_roadside(field: WorldField, layer: ScatterLayer, rng: RandomNumberGenerator, roll: float, grid: TerrainGrid, road: OpenRoad, p: Vector2, placements: Array[Dictionary]) -> void:
+	if p.length() < layer.start: return
+	var biome := field.biomes.at(p)
+	var chance := 1.0 if layer.everywhere else biome.scatter(layer.id)
+	if layer.cluster > 0.0:
+		var noise := field.clusters.get_noise_2dv(p * 3.0 + layer.cluster_offset)
+		chance *= lerpf(1.0, clampf((noise + 0.30) * 1.8, 0.0, 1.0), layer.cluster)
+	if layer.id in [&"crown_grass", &"crack_weeds", &"verge_weeds"]:
+		var soil := field.soil_at(p, biome).soil
+		chance *= 1.0 - smoothstep(0.2, 0.75, soil[EnvironmentField.Soil.SAND] + soil[EnvironmentField.Soil.ASH])
+	if roll >= chance: return
+	var near := field.locations.nearest(p)
+	# Other roads, decks above the ground and the faded end of a trail stay clear.
+	if near.get("id", "") != road.id or near.other_distance < 9.0 or near.crossing != OpenRoad.Crossing.NONE or near.trace < 0.6: return
+	if not grid.probe(p.x, p.y) or grid.wet or grid.occupied or grid.overgrown or grid.normal.y < layer.normal_min: return
+	placements.append({"pose": _pose(layer, rng, Vector3(p.x, grid.height, p.y), grid.normal, rng.randf_range(layer.scale_min, layer.scale_max)),
+		"variant": rng.randi_range(0, layer.variants.size() - 1)})
 
 ## Undergrowth crowding a relay station, whatever its biome grows elsewhere.
 ## World-aligned cells own their streams, so tiles agree without overlapping.
@@ -211,6 +259,10 @@ static func build_placements(chunk: ChunkGenerator, planned: Dictionary, gradual
 					if seen.has(entry.node): continue
 					seen[entry.node] = true
 					entry.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					# Ankle-high debris is below a pixel long before the fog hides it.
+					if layer.pattern == ScatterLayer.Pattern.CARRIAGEWAY:
+						entry.node.visibility_range_end = ROAD_RANGE + entry.node.multimesh.custom_aabb.size.length() * 0.5
+						entry.node.visibility_range_end_margin = 4.0
 			if gradual and chunk.slice_exhausted(): await chunk._pause()
 	chunk.add_child(body)
 	print("SCATTER tile=%s placements=%d solids=%d" % [chunk.key, total, body.get_child_count()])

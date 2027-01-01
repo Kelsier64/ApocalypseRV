@@ -3,6 +3,7 @@ class_name Flashlight
 
 const FULL_CHARGE := 100.0
 const DRAIN_SECONDS := 300.0
+const RECHARGE_COST := 6.0
 
 var charge: float = FULL_CHARGE
 var switched_on: bool = false
@@ -19,6 +20,15 @@ func restore_item_state(state: Dictionary) -> void:
 	charge = clampf(float(saved.get("charge", FULL_CHARGE)), 0.0, FULL_CHARGE)
 	switched_on = bool(saved.get("on", false)) and charge > 0.0
 	set_held_active(false)
+
+func recharge_cost() -> float:
+	return RECHARGE_COST
+
+func charge_share() -> float:
+	return charge / FULL_CHARGE
+
+func add_charge_share(share: float) -> void:
+	charge = minf(FULL_CHARGE, charge + share * FULL_CHARGE)
 
 func _ready() -> void:
 	super._ready()

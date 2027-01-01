@@ -124,15 +124,16 @@ var base_mass: float = 3000.0
 var control_override: Dictionary = {}
 @export var allow_test_controls: bool = false
 
-## Tuned so a full tank covers about 5 km of flat road at full throttle (about 1.7 km off-road).
-@export var fuel_idle_burn_per_second: float = 0.02
-@export var fuel_drive_burn_per_second: float = 0.45
+## Tuned so a full tank covers about 10 km of flat road at full throttle (about 3.4 km off-road).
+@export var fuel_idle_burn_per_second: float = 0.01
+@export var fuel_drive_burn_per_second: float = 0.225
 @export var power_parked_drain_per_second: float = 0.15
 @export var fuel_per_gas_can: float = 30.0
 
 var headlights_requested: bool = false
 var brake_input: float = 0.0
 var lamps_powered: bool = false
+## Fill the item box as the opening does. The opening turns this off and uses the world seed.
 @export var starter_kits: bool = false
 var engine_bay: Node3D
 var rear_ramp: Node3D
@@ -191,8 +192,9 @@ func _ready() -> void:
 	work_lights.set_script(load("res://rv/work_lighting.gd"))
 	add_child(work_lights)
 	if starter_kits:
-		for i in range(2): stored_items.append({"name": "Engine Repair Kit", "is_large": false, "scene_path": "res://props/engine_repair_kit.tscn", "state": {"id": InstanceIds.create(), "condition": 100.0}})
-		stored_items.append({"name": "Recovery Jack", "is_large": false, "scene_path": RecoveryJack.SCENE, "state": {"id": InstanceIds.create(), "condition": 100.0}})
+		var dice := RandomNumberGenerator.new()
+		dice.seed = 0 # A preset RV always holds the same extra.
+		DriverBox.stock(self, self, dice)
 	engine_bay = get_node("EngineBay")
 	rear_ramp = get_node_or_null("RearRamp")
 	for body in find_children("*", "StaticBody3D", true, false):

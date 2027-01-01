@@ -20,6 +20,8 @@ const FALL_FATAL_HEIGHT := 10.0
 const MAX_STAMINA = 100.0
 const SPRINT_STAMINA_PER_SECOND = 20.0
 var sprinting := false
+## Driving a ground anchor, which carries far in the open.
+var hammering := false
 const JUMP_STAMINA_COST = 15.0
 const STAMINA_RECOVERY_PER_SECOND = 18.0
 const SAN_STAMINA_RECOVERY_THRESHOLD = 50.0
@@ -691,6 +693,10 @@ func drop_item():
 	if scene == null: return
 	# Restore the world prop only after finalizing the carried light state.
 	_set_flashlight_off_at(inventory.active_slot)
+	if interaction.put_held_item():
+		inventory.drop_active()
+		refresh_inventory()
+		return
 	var dropped_item = scene.instantiate()
 	_restore_prop_state(dropped_item, item_data)
 	var drop_transform := global_transform

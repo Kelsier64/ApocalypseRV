@@ -17,6 +17,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Consumables | Hold right mouse to eat, drink, or treat wounds | [PlayerConsumables](../../player/player_consumables.gd), [FoodDefinition](../../core/food_definition.gd), [MedicalDefinition](../../core/medical_definition.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Field repair supplies | Hold H with Duct Tape or a Tire Patch Kit on the matching damaged part | [RepairOperation](../../core/repair_operation.gd), [RV repair rules](rv.md#damage-repair-and-tire-blowout) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Plant pot | Grows one tomato plant in the RV from Tomato Seeds | [PlantPot](../../equipment/plant_pot.gd), [PlantPotDefinition](../../equipment/plant_pot_definition.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
+| Charging dock | Charges one small handheld item from the RV battery | [ChargingDock](../../equipment/charging_dock.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Flashlight | Handheld light with limited battery life | [Flashlight](../../props/flashlight.gd) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
 | Disposable lights | Road Flare and Chemical Lightstick illuminate from the hand or where they land | [DisposableLight](../../props/disposable_light.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Radar | Preinstalled beside the tachometer in both RV prefabs. Paired portable display and map for the [roof receiver](rv.md#survey-antenna) | [SurveyTablet](../../props/survey_tablet.gd) | [Open](../../tests/playgrounds/grid_streaming_playground.tscn) |
@@ -24,7 +25,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Field terminal | Handheld map back to the RV, with the time and the manual | [field_terminal.gd](../../props/field_terminal.gd) | |
 | Pistol and ammunition | Single shots, aiming, and reloading | [player_weapon.gd](../../player/player_weapon.gd), [PistolRules](../../core/pistol_rules.gd) | [pistol](../../tests/playgrounds/pistol_playground.tscn) |
 
-[test_item_player.gd](../../tests/test_item_player.gd) covers pickup, placement, support, and held items. [test_item_persistence.gd](../../tests/test_item_persistence.gd) covers item persistence, [test_pistol.gd](../../tests/test_pistol.gd) covers the pistol, and [test_plant_pot.gd](../../tests/test_plant_pot.gd) covers the plant pot.
+[test_item_player.gd](../../tests/test_item_player.gd) covers pickup, placement, support, and held items. [test_item_persistence.gd](../../tests/test_item_persistence.gd) covers item persistence, [test_pistol.gd](../../tests/test_pistol.gd) covers the pistol, [test_plant_pot.gd](../../tests/test_plant_pot.gd) covers the plant pot, and [test_charging_dock.gd](../../tests/test_charging_dock.gd) covers the charging dock.
 
 ## Rules and values
 
@@ -39,7 +40,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 ### Pickup and throwing
 
-- Press E to pick up a loose item and G to throw the selected held item.
+- Press E to pick up a loose item and G to throw the selected held item. Aimed at a relay station's open [delivery port](dispatch.md#relay-stations-in-play), G puts the item in instead.
 - Pickup, release, slot changes and storage transfers sound on success. Thrown items and props released from mounts [track contacts](../../props/item_contact_audio.gd) for soft, hard or metal impacts. Motion relative to the touched surface drives rolling and scraping.
 - Eating, drinking, applying a bandage, using the first aid kit and taking pills each play a distinct cue after [consumption](../../player/player_consumables.gd) succeeds. Interrupted holds stay silent.
 - Flashlights click, lightsticks snap and lit flares hiss while held or dropped.
@@ -85,11 +86,18 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 ### Flashlight
 
 - Right-click to toggle it while selected and held. The beam originates at the head of the flashlight and follows the player's view as they look up or down. Walls block it, and the spill also lights the fog.
-- The flashlight drains only while held and emitting light. A full battery lasts `Flashlight.DRAIN_SECONDS` seconds. It turns off when empty, and recharging and battery replacement are currently unavailable.
+- The flashlight drains only while held and emitting light. A full battery lasts `Flashlight.DRAIN_SECONDS` seconds. It turns off when empty. Only a [charging dock](#charging-dock) refills it.
 - Switching items, putting it away, throwing it, or storing it turns it off. There is no illumination or drain while using an interface, transitioning, seated, or dead.
 - If grabbed by a monster with the flashlight on, it stays lit and points at the monster. A flashlight that was off stays off.
 - The flashlight is unavailable while the player holds a large item.
 - Craft it at the workbench, find one among the single-room garage starting supplies, or look in camps and deep bunkers.
+
+### Charging dock
+
+- Craft it and mount it in the RV, on a wall or lying on a floor or table. It cannot hang upside down. On a wall it lies flat with the supply at the bottom, and the item stands on the supply. E with a rechargeable item in hand lays that item in the dock, and E again takes it back at any charge, which needs a free slot. It holds one item. Only the flashlight is rechargeable so far.
+- It draws `output_per_second` from the RV battery, with the engine running or not. The item's `recharge_cost()` is the RV charge for a full refill, so cost over output is the full charging time. Charging pauses without vehicle power and stops when full.
+- The amber lamp is lit only while charging. Aiming at the dock shows the item, its charge and `CHARGING`, `FULL` or `NO POWER` in the HUD. The tablet's Energy page lists the draw.
+- Detaching, destroying or losing the support of the dock drops the item with its charge. Nothing else can be placed on the dock.
 
 ### Disposable lights
 
@@ -141,7 +149,7 @@ The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins
 
 ### Field terminal
 
-Hold it to see the on-foot map. Find one on the RV's right rear wall at the start, craft it at the workbench, or look in a megashelter or deep bunker. It uses no power. Press RMB to search the [manual](opening.md).
+Hold it to see the on-foot map. Find one in the RV's item box at the start, craft it at the workbench, or look in a megashelter or deep bunker. It uses no power. Press RMB to search the [manual](opening.md).
 
 - The player stays in the middle of the glass, facing up. `VIEW_M` in the [screen](../../props/field_terminal_screen.gd) is the width it covers, and N marks north. The header shows the outdoor world's time and the distance to the RV.
 - Within `PlayerNavigation.LINK` of the RV, the terminal takes its position, heading and the ground its [roof receiver](rv.md#survey-antenna) has observed. The position needs neither the receiver nor power. Farther out, the marker turns hollow, the header reads LAST RV, and both stay at the last report even if the RV moves. Off the map, the marker becomes an arrow at the edge.
@@ -203,6 +211,11 @@ Six slots at the bottom of the screen show the inventory. The selected icon has 
 - Follow the support chain to the bottom. Reject the entire chain if an item in it is being picked up, falling, being destroyed, or a preview, or if the chain loops back to itself.
 - An RV ladder must also have its back in contact with and parallel to the wall.
 - Confirmation rechecks the location, distance, arms, and inventory slot before creating the physical item and removing it from inventory.
+
+### Rechargeable items
+
+- An `Item` is rechargeable when it overrides `recharge_cost`, `charge_share` and `add_charge_share`. [ChargingDock](../../equipment/charging_dock.gd) uses only these, so a new small item needs no change to the dock. `seat_pose` lays any item on the mat from its placement bounds: centred when the dock is level, against the lowest rim (`TRAY_REACH`) when it is on a wall.
+- The charging item is an ordinary fixed Item whose `mount_support` is the dock. Support loss, item state and checkpoints follow the existing rules, and the dock stores nothing. `ChargingDock.control_for` makes aiming at the item act on the dock.
 
 ### Plant growth
 

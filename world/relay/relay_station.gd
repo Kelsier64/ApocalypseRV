@@ -32,6 +32,9 @@ func setup(interior: Node3D, dispatch_room: DispatchRoom, world_network: Dispatc
 	for control: RelayControl in [room.port_control, room.leaf_control]:
 		control.used = func(_player: Node3D) -> void: _use_hatch()
 		control.hint = func(_player: Node3D) -> String: return _hatch_hint()
+	for control: RelayControl in [room.port_control, room.leaf_control, room.mouth_control]:
+		control.accepts = _takes_held
+		control.put = _load
 	room.mouth_control.used = _reach_in
 	room.mouth_control.hint = _mouth_hint
 	room.terminal_control.used = func(_player: Node3D) -> void: _repeat()
@@ -127,12 +130,21 @@ func _reach_in(player: Node3D) -> void:
 	if not room.hatch_open(): return
 	if not _loaded.is_empty(): _take_back(player)
 	elif player.get_active_item_name().is_empty(): _close()
-	elif TubeRun.takes(player.inventory.active_item()):
+	elif _takes_held(player):
 		var item: Dictionary = player.inventory.active_item()
 		player.consume_active_item()
-		_loaded = item
-		room.put(load(item.scene_path))
-		get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), room.mouth_control, DispatchRoom.MOUTH)
+		_load(item)
+
+
+## Whether the held item can go into the open, empty port, wherever on the port the player aims.
+func _takes_held(player: Node3D) -> bool:
+	return room.hatch_open() and _loaded.is_empty() and TubeRun.takes(player.inventory.active_item())
+
+
+func _load(item: Dictionary) -> void:
+	_loaded = item
+	room.put(load(item.scene_path))
+	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), room.mouth_control, DispatchRoom.MOUTH)
 
 
 func _take_back(player: Node3D) -> void:

@@ -31,6 +31,11 @@ static func monster_chance(base: float) -> float:
 	return minf(1.0, base * PROFILE.monsters[current])
 
 
+## Share of the barrels on roads that are Barrel Men at this level.
+static func barrel_man_share() -> float:
+	return PROFILE.barrel_men[current]
+
+
 ## The wait before a monster appears: more often means a shorter wait.
 static func monster_wait(seconds: float) -> float:
 	return seconds / PROFILE.monsters[current]

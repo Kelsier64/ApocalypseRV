@@ -404,8 +404,9 @@ func _run() -> void:
 	check(not rv.has_node("Generator"), "Charging needs no portable generator")
 	for name in ["CraftingStation", "Scrapper", "TabletScreen", "ItemBox", "FuelPort", "DriverSeat", "Bunk", "Winch"]:
 		check(rv.get_node(name).can_operate(), "Default installed service: " + name)
-	check(rv.stored_items.filter(func(entry: Dictionary) -> bool: return entry.scene_path.ends_with("engine_repair_kit.tscn")).size() == 2, "Starter engine kits")
-	check(rv.stored_items.any(func(entry: Dictionary) -> bool: return entry.scene_path == RecoveryJack.SCENE), "Starter recovery jack")
+	var boxed := rv.stored_items.map(func(entry: Dictionary) -> String: return entry.scene_path.trim_prefix("res://props/").trim_suffix(".tscn"))
+	check(boxed.slice(0, -1) == DriverBox.ITEMS and boxed.back() in DriverBox.EXTRAS, "A preset RV holds the opening's item box")
+	check(rv.stored_items[1].state.flashlight.charge == Flashlight.FULL_CHARGE / 2, "The boxed flashlight is half charged")
 	check(rv.get_node("TabletScreen").mount_support == rv.get_node("RightFront"), "Preinstalled tablet hangs on the right front wall")
 	var bay := rv.engine_bay
 	var starter_engine := rv.get_engine()
@@ -624,11 +625,12 @@ func _run() -> void:
 	rv.current_power = 100
 	check_session_energy(rv)
 	var saved := VehicleSnapshot.capture(rv)
-	var stored_kit: Dictionary = saved.items[0].duplicate(true)
-	saved.items[0].name = "引擎維修包" # Legacy checkpoint fixture.
+	var stored_kit := {"name": "Engine Repair Kit", "is_large": false, "scene_path": "res://props/engine_repair_kit.tscn", "state": {"id": InstanceIds.create(), "condition": 100.0}}
+	saved.items.append(stored_kit.duplicate(true))
+	saved.items.back().name = "引擎維修包" # Legacy checkpoint fixture.
 	check(VehicleSnapshot.validate(saved), "Current vehicle snapshot valid")
 	check(VehicleSnapshot.apply(rv, saved) and rv.get_engine().id == incoming.id and rv.get_engine().health == 150, "Engine save restores identity and condition")
-	check(rv.stored_items[0] == stored_kit and rv.stored_items[0].name == "Engine Repair Kit", "Legacy warehouse name becomes English without changing item state")
+	check(rv.stored_items.back() == stored_kit, "Legacy warehouse name becomes English without changing item state")
 	var bad := saved.duplicate(true)
 	bad.engine_item.health = INF
 	check(not VehicleSnapshot.validate(bad), "Nonfinite engine durability rejected")

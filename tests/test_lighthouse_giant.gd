@@ -190,6 +190,14 @@ func check_investigation() -> void:
 	for tick in ticks(90.0 / rules.investigate_degrees + rules.lock_dark_seconds): await physics_frame
 	check(giant.lock == 0.0 and giant.subject == null, "Sound never confirms a target through a wall")
 	player.sprinting = false
+	player.position = player.position.normalized() * (rules.sprint_range + rules.hammer_range) * 0.5
+	await fresh()
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.PATROL, "Standing still out there is silent")
+	player.hammering = true
+	giant._sense()
+	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE, "Driving a ground anchor carries further than running")
+	player.hammering = false
 	wall.free()
 
 func check_shake_off() -> void:

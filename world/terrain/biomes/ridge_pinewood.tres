@@ -31,7 +31,6 @@ scatter = {
 &"log": 0.12,
 &"outcrop": 0.9,
 &"road_litter": 1.0,
-&"roadside_grass": 0.35,
 &"sapling": 0.2,
 &"scree": 1.0,
 &"shore_reed": 1.0,

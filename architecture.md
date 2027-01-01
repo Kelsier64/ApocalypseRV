@@ -49,7 +49,7 @@ MainWorld
 └── StartRun                Preparation until first ignition, garage gate in test worlds
 ```
 
-Official RV uses an independent starter_rv configuration, retaining engine, battery, two repair packs, tablet, and complete cockpit. Workbench and disassembler are provided by the starting garage. New_rv is the test configuration: it adds the workbench, disassembler and a front winch, and has no generator.
+The main world and most playgrounds use new_rv: engine, battery, tablet, complete cockpit, workbench, disassembler and a front winch, with no generator. The cheat world uses starter_rv, which lacks the workbench and disassembler. Both hold the same item box. The [opening](docs/systems/opening.md#repair-and-departure) then drains and breaks the main world's vehicle.
 
 <a id="section-2"></a>
 

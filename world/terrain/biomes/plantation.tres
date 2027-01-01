@@ -34,7 +34,6 @@ scatter = {
 &"dry_bush": 0.34,
 &"grass": 0.58,
 &"log": 0.76,
-&"roadside_grass": 0.42,
 &"shore_reed": 0.85,
 &"stump": 1.7,
 &"verge_weeds": 0.6

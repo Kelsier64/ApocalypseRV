@@ -178,6 +178,7 @@ func play_cue(kind: String, at: Vector3 = Vector3.INF, strength := 0.5) -> void:
 
 ## Recorded one-shot from a chassis-local point, the engine bay when none is given.
 func play_event(event: SoundEvent, at: Vector3 = Vector3.INF) -> void:
+	if not is_inside_tree(): return # A winch stopped by the world unloading sets the brake too.
 	get_node("/root/Sfx").play(event, rv, at if at.is_finite() else ENGINE_POSITION)
 
 func _process(delta: float) -> void:

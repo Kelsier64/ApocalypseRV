@@ -12,6 +12,7 @@
 | Bed | res://equipment/bed.tscn | 大型 | 24.0 | 120.0 | 是 | rv_bunk（材料 6 × Metal Parts、耗電 2.0、6.0 秒） | 2.0 × Metal Parts | 是 | 是 |
 | Cabin light strip | res://equipment/cabin_light_strip.tscn | 大型 | 1.5 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Camp Chair | res://equipment/rest_chair.tscn | 大型 | 7.0 | 60.0 | 是 | rest_chair（材料 3 × Metal Parts, 2 × Rubber & Plastic、耗電 1.0、4.0 秒） | 1.0 × Metal Parts, 1.0 × Rubber & Plastic | 是 | 是 |
+| Charging Dock | res://equipment/charging_dock.tscn | 小型 | 2.5 | 60.0 | 是 | charging_dock（材料 6 × Electronic Scrap, 4 × Metal Parts, 2 × Rubber & Plastic、耗電 2.0、8.0 秒） | 2.0–3.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Crafting Station | res://equipment/crafting_station.tscn | 大型 | 25.0 | 120.0 | 是 | — | 2.0 × Metal Parts | 是 | 是 |
 | Dispatch Screen | res://equipment/dispatch_screen.tscn | 大型 | 7.5 | 120.0 | 是 | dispatch_screen（材料 3 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 2.0 × Metal Parts | 是 | 是 |
 | Dispatch Speaker | res://equipment/dispatch_speaker.tscn | 大型 | 4.2 | 120.0 | 是 | dispatch_speaker（材料 2 × Electronic Scrap, 2 × Metal Parts、耗電 1.0、4.0 秒） | 2.0 × Metal Parts | 是 | 是 |
@@ -89,6 +90,7 @@
 | Flashlight | res://props/flashlight.tscn | 小型 | 0.5 | 100.0 | 否 | flashlight（材料 2 × Electronic Scrap, 3 × Metal Parts, 1 × Rubber & Plastic、耗電 1.0、3.0 秒） | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Gasoline Can | res://props/gas_can.tscn | 小型 | 5.0 | 100.0 | 否 | gasoline（材料 2 × Metal Parts, 5 × Unrefined Fuel、耗電 0.6、2.0 秒） | 0.0–1.0 × Metal Parts, 1.0–3.0 × Unrefined Fuel | 是 | 是 |
 | Gasoline Can (Empty) | res://props/gas_can_empty.tscn | 小型 | 5.0 | 100.0 | 否 | — | 0.0–1.0 × Metal Parts | 是 | 是 |
+| Ground Anchor | res://props/ground_anchor.tscn | 小型 | 11.0 | 200.0 | 否 | ground_anchor（材料 10 × Metal Parts、耗電 0.0、5.0 秒） | 4.0–6.0 × Metal Parts | 是 | 是 |
 | Large Capacity Battery | res://props/battery_large.tscn | 大型 | 30.0 | 100.0 | 否 | battery_large（材料 4 × Chemicals, 8 × Electronic Scrap, 10 × Metal Parts、耗電 4.0、10.0 秒） | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Metal Parts | 是 | 是 |
 | Oil Barrel | res://props/oil_barrel.tscn | 大型 | 20.0 | 100.0 | 否 | — | 0.0–1.0 × Electronic Scrap, 1.0–4.0 × Metal Parts, 10.0–20.0 × Unrefined Fuel | 是 | 是 |
 | Painkillers | res://props/medical/painkillers.tscn | 小型 | 0.1 | 20.0 | 否 | — | 1.0 × Chemicals | 是 | 是 |

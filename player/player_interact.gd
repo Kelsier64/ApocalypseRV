@@ -29,7 +29,7 @@ var _recovery_message := ""
 var _recovery_message_time := 0.0
 var _lifting_jack: RecoveryJack
 var _winch: RecoveryWinch
-var _reeling: RecoveryWinch
+var _driving: GroundAnchor
 var _driver_panel: PanelContainer
 var _driver_hint: Label
 var _input_edges: Array[Dictionary] = []
@@ -145,7 +145,12 @@ func _show_on_foot_hints(obj: Node) -> void:
 	if recycler is Item and recycler.scene_file_path == "res://equipment/scrapper.tscn" and recycler.is_fixed and can_place and not held.get("is_large", false):
 		bindings["G"] = "Drop into recycler"
 		preferred = "G"
-	if is_instance_valid(_winch) and _winch.carrier == player and obj != _winch and (obj is StaticBody3D or obj is RoadWreck):
+	if obj is RelayControl and can_place and obj.takes_held(player):
+		bindings["G"] = "Put item in"
+		preferred = "G"
+	if _can_drive_anchor(obj):
+		bindings["E"] = "Hold to drive in anchor"
+	elif _carries_hook() and obj != _winch and RecoveryWinch.takes_hook(obj) and _winch.aim_fault(obj, get_collider_shape(), get_collision_point()).is_empty():
 		bindings["E"] = "Attach hook"
 	var repair_hint := RepairOperation.field_hint(player, obj)
 	if not repair_hint.is_empty(): bindings["H"] = repair_hint
@@ -181,8 +186,9 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 		bindings["E"] = "Pick up / hold to lift RV"
 		return
 	if obj is RecoveryWinch and obj.is_fixed:
-		bindings["E"] = "Retract / hold to reel in" if obj.linked() else ("Retract winch" if obj.busy() else "Take winch hook")
-		if obj.can_pickup(player): bindings["Hold F"] = "Detach"
+		bindings["E"] = "Start / stop reeling in" if obj.linked() else ("Put hook back" if obj.busy() else "Take winch hook")
+		if obj.busy(): bindings["Hold F"] = "Retract hook"
+		elif obj.can_pickup(player): bindings["Hold F"] = "Detach"
 		return
 	if obj is Item and obj.is_fixed:
 		match obj.scene_file_path:
@@ -206,9 +212,9 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 		bindings["E"] = "Key handset" if obj.aims_at_handset(get_collision_point()) else "Change volume"
 	elif obj is DispatchScreen:
 		bindings["E"] = "Repeat message" if obj.aims_at_key(get_collision_point()) else "Open list"
-	elif obj is PlantPot:
-		var pot_hint: String = obj.interaction_hint(player)
-		if not pot_hint.is_empty(): bindings["E"] = pot_hint
+	elif obj is PlantPot or obj is ChargingDock:
+		var device_hint: String = obj.interaction_hint(player)
+		if not device_hint.is_empty(): bindings["E"] = device_hint
 	elif _held_delivery(obj):
 		bindings["E"] = "Hold to feed item"
 	elif _uses_hold(obj):
@@ -250,7 +256,7 @@ func _physics_process(delta: float) -> void:
 		return
 	aim_marker.show()
 	target_position = Vector3(0, 0, -3.0)
-	var obj: Node = get_collider() if is_colliding() else null
+	var obj: Node = ChargingDock.control_for(get_collider()) if is_colliding() else null
 	if is_instance_valid(obj) and obj.is_queued_for_deletion(): obj = null
 	action_progress.hide()
 	repair.step(player, obj, repair_pressed and not _repair_release_required, delta)
@@ -263,10 +269,11 @@ func _physics_process(delta: float) -> void:
 		_step_buttons(target, edge.pressed if edge.key == "e" else _e_was_pressed, edge.pressed if edge.key == "f" else _f_was_pressed, 0.0)
 	if player.get_player_mode() == player.PlayerMode.NORMAL:
 		_step_buttons(obj, e_pressed, f_pressed, delta)
-		_step_reel(e_pressed)
+		_step_anchor(e_pressed, delta)
 	if repair_label.text.is_empty(): repair_label.text = _recovery_prompt(obj)
 	var terminal_name := _aimed_terminal_name(obj)
 	if repair_label.text.is_empty(): repair_label.text = terminal_name
+	if repair_label.text.is_empty() and obj is ChargingDock and obj.is_fixed: repair_label.text = obj.readout()
 	var bottom := TERMINAL_PROMPT_BOTTOM if repair_label.text == terminal_name and not terminal_name.is_empty() else ACTION_PROMPT_BOTTOM
 	if not is_equal_approx(action_panel.offset_bottom, bottom):
 		action_panel.offset_top = bottom - action_panel.size.y
@@ -283,11 +290,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := "e" if event.is_action("interact") else ("f" if event.is_action("place_equipment") else "")
 	if key.is_empty(): return
 	force_raycast_update()
-	var target: Node = get_collider() if is_colliding() else null
+	var target: Node = ChargingDock.control_for(get_collider()) if is_colliding() else null
 	_input_edges.append({"key": key, "pressed": event.is_pressed(), "target": weakref(target) if is_instance_valid(target) else null})
 
+## The drop key puts the held item into a port the player aims at. False leaves it to fall.
+func put_held_item() -> bool:
+	force_raycast_update()
+	var port := get_collider() as RelayControl if is_colliding() else null
+	if port == null or not _can_interact(port) or not port.takes_held(player): return false
+	port.put.call(player.inventory.active_item())
+	return true
+
 func cancel_input_gestures() -> void:
-	_reeling = null
+	_stop_anchor()
 	action_progress.hide()
 	repair.step(player, null, false, 0.0)
 	# A repair press made during any input block must be released too, including
@@ -316,16 +331,15 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 		_e_target = e_obj
 		_e_time = 0.0
 		_e_done = false
-		if is_instance_valid(e_obj) and not _uses_hold(e_obj):
+		if _can_drive_anchor(e_obj):
+			_e_done = true
+			_start_anchor(e_obj)
+		elif is_instance_valid(e_obj) and not _uses_hold(e_obj):
 			_e_done = true
 			_invoke(e_obj, "interact")
 	if e_pressed and is_instance_valid(_e_target) and not _e_done:
 		_e_time += delta
-		if _e_target is RecoveryWinch:
-			if _e_time >= RecoveryWinch.HOLD:
-				_e_done = true
-				_reeling = _e_target
-		elif _e_time >= 1.0:
+		if _e_time >= 1.0:
 			_e_done = true
 			if _held_delivery(_e_target):
 				_invoke(_e_target, "accept_held_item")
@@ -351,7 +365,8 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 		_f_time += delta
 		if _f_time >= 2.0 and is_instance_valid(_f_target):
 			_f_done = true
-			_f_target.pickup(player)
+			if _f_target is RecoveryWinch and _f_target.busy(): _f_target.release("Hook retracted")
+			else: _f_target.pickup(player)
 		elif is_instance_valid(_f_target):
 			_show_progress(_f_time / 2.0)
 	if not f_pressed:
@@ -362,15 +377,36 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 	_e_was_pressed = e_pressed
 	_f_was_pressed = f_pressed
 
-## Once started, the operator may watch the wheels and walk along with the RV.
-## Leaving arm's reach or turning away stops the motor like letting go.
-func _step_reel(e_pressed: bool) -> void:
-	if not is_instance_valid(_reeling): return
-	var offset := _reeling.global_position - global_position
-	if not e_pressed or not _reeling.linked() or not player.can_use_hands() or offset.length() > target_position.length() or -global_basis.z.dot(offset.normalized()) < 0.5:
-		_reeling = null
+func _carries_hook() -> bool:
+	return is_instance_valid(_winch) and _winch.carrier == player
+
+## An anchor set down with F can be driven in even with the hook in hand.
+func _can_drive_anchor(obj: Node) -> bool:
+	if is_instance_valid(_driving) or not is_instance_valid(obj) or obj != get_collider(): return false
+	if obj is GroundAnchor: return obj.waiting(player)
+	return not _carries_hook() and GroundAnchor.offered(player, obj, get_collision_normal())
+
+func _start_anchor(target: Node) -> void:
+	var result: Dictionary = target.begin_standing(player) if target is GroundAnchor else GroundAnchor.begin(player, target, get_collision_point(), get_collision_normal())
+	_driving = result.get("anchor")
+	if _driving == null: _show_recovery_result(result.message)
+
+## Hammering goes on while E is held, wherever the player looks.
+func _step_anchor(e_pressed: bool, delta: float) -> void:
+	if not is_instance_valid(_driving): return
+	if not e_pressed or not player.can_use_hands() or _driving.global_position.distance_to(global_position) > target_position.length() + 0.5:
+		_stop_anchor()
 		return
-	_reeling.reel_in(player)
+	player.hammering = true
+	_show_progress(_driving.progress())
+	if _driving.drive(delta):
+		_driving = null
+		player.hammering = false
+
+func _stop_anchor() -> void:
+	player.hammering = false
+	if is_instance_valid(_driving): _driving.abandon(player)
+	_driving = null
 
 func _wheel_install(obj: Node) -> bool:
 	return obj.has_method("install_wheel") and player.get_active_item_name() == ItemNames.WHEEL
@@ -378,7 +414,6 @@ func _wheel_install(obj: Node) -> bool:
 func _uses_hold(obj: Node) -> bool:
 	if obj is RecoveryJack or (obj is Chassis and RecoveryJack.deployment_target(player, obj) == obj): return true
 	if obj is Item and not obj.is_fixed: return false
-	if obj is RecoveryWinch: return obj.linked()
 	return obj.has_method("interact_hold") or _wheel_install(obj) or _held_delivery(obj)
 
 func _held_delivery(obj: Node) -> bool:
@@ -392,9 +427,10 @@ func _invoke(obj: Node, method: String) -> void:
 			_show_recovery_result("Retract the other hook first")
 			return
 		_winch = obj
-		_winch.take(player)
+		if _winch.linked(): _winch.toggle_motor(player)
+		else: _winch.take(player)
 		return
-	if is_instance_valid(_winch) and _winch.carrier == player and (obj is StaticBody3D or obj is RoadWreck) and obj == get_collider():
+	if _carries_hook() and RecoveryWinch.takes_hook(obj) and obj == get_collider():
 		_winch.attach(RecoveryWinch.target_shape(obj, get_collider_shape()), get_collision_point())
 		return
 	if obj is PrintedPlayerBody:
@@ -425,7 +461,7 @@ func _invoke(obj: Node, method: String) -> void:
 	if obj is DispatchSpeaker and method == "interact":
 		_show_recovery_result(obj.use_panel(get_collision_point()))
 		return
-	if obj is PlantPot and method == "interact":
+	if (obj is PlantPot or obj is ChargingDock) and method == "interact":
 		_show_recovery_result(obj.interact(player))
 		return
 	if obj is DispatchScreen and method == "interact":
@@ -451,10 +487,11 @@ func _recovery_prompt(obj: Node) -> String:
 	if obj is RecoveryWinch and obj.is_fixed: return obj.foot_hint(obj)
 	if _recovery_message_time > 0.0: return _recovery_message
 	if is_instance_valid(_winch):
-		var hint := _winch.foot_hint(obj)
+		var hint := _winch.foot_hint(obj, get_collider_shape(), get_collision_point(), get_collision_normal())
 		if not hint.is_empty(): return hint
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion(): return ""
 	if obj is RecoveryJack and obj.is_lifting(): return obj.lift_prompt()
+	if obj is GroundAnchor and obj.waiting(player): return "[Hold E] Drive in"
 	return ""
 
 func _aimed_terminal_name(obj: Node) -> String:

@@ -31,6 +31,7 @@ func run() -> void:
 		check(snapshot[key] == _snapshot(rebuilt.locations.roads(key)), "Reverse planning order")
 		check(snapshot[key] == _snapshot(world.locations.roads(key)), "Rebuild after eviction")
 	_contacts(world)
+	_curves(world)
 	_walks()
 	_connections(world)
 	_fallback()
@@ -46,6 +47,31 @@ func _snapshot(roads: Array[OpenRoad]) -> Dictionary:
 	var result := {}
 	for road in roads: result[road.id] = [road.kind, road.use, road.points, road.levels, road.crossings]
 	return result
+
+## Roads bend between their centreline points, and the surface on top keeps its own
+## metres where another road joins it.
+func _curves(world: WorldField) -> void:
+	var bends := 0
+	var joins := 0
+	for road in world.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)):
+		for i in range(2, road.points.size() - 2):
+			var at := road.points[i]
+			var before := road.points[i-1].direction_to(at)
+			var kink := absf(before.angle_to(at.direction_to(road.points[i+1])))
+			if kink > deg_to_rad(4.0):
+				var a := world.locations.nearest(at - before * 0.05)
+				var b := world.locations.nearest(at + before * 0.05)
+				if a.id == road.id and b.id == road.id:
+					bends += 1
+					check(absf(a.direction.angle_to(b.direction)) < 0.15 * kink, "A bend turns gradually instead of at each centreline point")
+					check(a.distance < 0.1 and b.distance < 0.1, "The curve still passes through every centreline point")
+			if road.kind != OpenRoad.Kind.TRUNK: continue
+			for side: float in [-4.0, 4.0]:
+				var near := world.locations.nearest(at + before.orthogonal() * side)
+				if near.edges.r > 0.0 or near.other_distance > 12.0: continue
+				joins += 1
+				check(near.paint.kind == OpenRoad.Kind.TRUNK, "Asphalt keeps its own markings at a junction")
+	check(bends > 20 and joins > 0, "Bends and junctions sampled")
 
 func _walks() -> void:
 	const SEEDS := 1024
@@ -186,17 +212,33 @@ func _roadside(world: WorldField) -> void:
 	var ids := {}
 	var markers := 0
 	var lamps := 0
+	var fakes := {}
+	var on_road := 0
 	for cell: Vector2i in cells:
 		var rect := world.tiles.rect(cell, world.profile)
 		var terrain := ChunkGenerator._sample_ground(world, rect, [])
 		var plan := OpenRoadside.plan(world, cell, terrain.grid)
 		check(plan == OpenRoadside.plan(world, cell, terrain.grid), "Repeatable road events")
+		var places: Array[Vector3] = []
+		for level: int in Difficulty.Level.values():
+			Difficulty.current = level
+			var leveled: Dictionary = OpenRoadside.plan(world, cell, terrain.grid).events
+			fakes[level] = fakes.get(level, 0) + leveled.monsters.size()
+			var found := _barrel_places(leveled)
+			if level == Difficulty.Level.EASY: places = found
+			else: check(found == places, "Difficulty only changes which barrels are Barrel Men")
+		Difficulty.current = Difficulty.Level.NORMAL
+		for at in places:
+			var q := world.road_query(at.x, at.z)
+			if q.distance <= q.width * 0.5: on_road += 1
 		for slot in counts:
 			for event in plan.events[slot]:
 				var at: Vector3 = event if slot == "monsters" else event.transform.origin
 				var q := world.road_query(at.x, at.z)
 				# Blockade wrecks also stand on the shoulders, see test_open_blockades.
-				var reach: float = OpenRoad.SHOULDER + 1.5 if slot == "wrecks" and event.has("footprint") else 0.0
+				var reach := 0.0
+				if slot == "wrecks" and event.has("footprint"): reach = OpenRoad.SHOULDER + 1.5
+				elif slot in ["barrels", "monsters"]: reach = OpenRoad.SHOULDER
 				check(q.distance <= q.width * 0.5 + reach and q.crossing == OpenRoad.Crossing.NONE, "On-road encounter")
 				check(Vector2(at.x, at.z).length() >= RoadSpawns.SAFE_DISTANCE, "Opening stays safe")
 				check(world.tiles.at(at, world.profile) == cell, "Event has a single tile owner")
@@ -216,10 +258,24 @@ func _roadside(world: WorldField) -> void:
 		markers += plan.markers.size()
 		lamps += plan.lamps.size()
 	for slot in counts: check(counts[slot] > 0, "Encounter coverage " + slot)
+	var barrels: int = counts.barrels + counts.monsters
+	check(on_road < barrels - on_road, "Most barrels stand on the shoulder")
+	# Few barrels fall in this area, so neighbouring levels may tie.
+	check(fakes[Difficulty.Level.EASY] <= fakes[Difficulty.Level.NORMAL] and fakes[Difficulty.Level.NORMAL] <= fakes[Difficulty.Level.HARD] and fakes[Difficulty.Level.EASY] < fakes[Difficulty.Level.HARD],
+		"Harder levels disguise more of the barrels: %s" % fakes)
 	check(markers > 0 and lamps > 0 and not cables.is_empty(), "Roadside furniture and cross-tile wires")
 	for tip: Vector3 in cables:
 		if cells.has(world.tiles.at(tip, world.profile)): check(poles.has(tip), "Cable meets neighbouring pole")
-	print("ROADSIDE ", counts, " tiles=", cells.size(), " markers=", markers, " lamps=", lamps, " cables=", cables.size())
+	print("ROADSIDE ", counts, " on_road=", on_road, " barrel_men=", fakes, " tiles=", cells.size(), " markers=", markers, " lamps=", lamps, " cables=", cables.size())
+
+## Ground points of every barrel in the events, real or not, in a fixed order.
+func _barrel_places(events: Dictionary) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for barrel: Dictionary in events.barrels:
+		found.append((barrel.transform.origin - barrel.transform.basis.y * 0.5).snappedf(0.01))
+	for at: Vector3 in events.monsters: found.append((at - Vector3.UP * 0.5).snappedf(0.01))
+	found.sort()
+	return found
 
 func _contacts(world: WorldField) -> void:
 	var grips := []

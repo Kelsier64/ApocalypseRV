@@ -4,6 +4,8 @@ extends StaticBody3D
 
 var used: Callable ## (player) -> void
 var hint: Callable ## (player) -> String, for the control guide
+var accepts: Callable ## (player) -> bool, whether the drop key puts the held item in here
+var put: Callable ## (item record), only after `accepts`
 
 
 static func attach(parent: Node3D, at: Vector3, size: Vector3) -> RelayControl:
@@ -20,6 +22,10 @@ static func attach(parent: Node3D, at: Vector3, size: Vector3) -> RelayControl:
 
 func interact(player: Node3D) -> void:
 	if used.is_valid(): used.call(player)
+
+
+func takes_held(player: Node3D) -> bool:
+	return accepts.is_valid() and accepts.call(player)
 
 
 func interaction_hint(player: Node3D) -> String:

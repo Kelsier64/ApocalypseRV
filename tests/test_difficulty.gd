@@ -141,7 +141,7 @@ func _monsters() -> void:
 				if SlenderSpeakerSpawns.plan(field, Vector2i(x, y)).tile != null: giants[level] += 1
 		nights[level] = range(300).filter(func(night: int) -> bool: return CrawlerEncounter.scheduled_night(42, night)).size()
 		var factor: float = Difficulty.PROFILE.monsters[level]
-		check(is_equal_approx(Difficulty.monster_chance(RoadSpawns.BARREL_MAN_CHANCE), RoadSpawns.BARREL_MAN_CHANCE * factor), "Road Barrel Men follow the factor")
+		check(is_equal_approx(Difficulty.monster_chance(BarrelManSettings.MINOR_CHANCE), BarrelManSettings.MINOR_CHANCE * factor), "Site Barrel Men follow the factor")
 		check(is_equal_approx(Difficulty.monster_wait(60.0), 60.0 / factor), "Timed apparitions wait less the more often monsters come")
 	for counts: Dictionary in [giants, nights]:
 		check(counts[EASY] < counts[NORMAL] and counts[NORMAL] < counts[HARD], "Encounters follow the level: %s" % counts)

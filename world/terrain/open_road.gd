@@ -20,6 +20,7 @@ var points := PackedVector2Array()
 var levels := PackedFloat32Array()
 var along := PackedFloat32Array()
 var bounds: Rect2
+var _tangents := PackedVector2Array()
 ## Both indices are inclusive. Only structural spans open the ground below.
 var crossings: Array[Dictionary] = []
 
@@ -41,6 +42,43 @@ func pose_at(s: float) -> Transform3D:
 func frame(i: int) -> Transform3D:
 	var tangent := points[maxi(0, i-1)].direction_to(points[mini(i+1, points.size()-1)])
 	return Transform3D(Basis.looking_at(Vector3(tangent.x, 0, tangent.y)), Vector3(points[i].x, levels[i], points[i].y))
+
+## Direction at a point, on the circle through it and its neighbours.
+func tangent(i: int) -> Vector2:
+	if _tangents.size() != points.size():
+		var found := PackedVector2Array()
+		for j in points.size():
+			var back := points[maxi(j - 1, 0)]
+			var ahead := points[mini(j + 1, points.size() - 1)]
+			var way := back.direction_to(points[j]) * points[j].distance_to(ahead) + points[j].direction_to(ahead) * back.distance_to(points[j])
+			found.append(way.normalized() if way != Vector2.ZERO else back.direction_to(ahead))
+		_tangents = found
+	return _tangents[i]
+
+## Where p lies against the curve through the points, starting from its nearest
+## chord i. Returns the position along the points, then the offset from the curve.
+## Without the curve a bend shows every point as a corner.
+func curve(p: Vector2, i: int) -> Vector3:
+	var t := 0.0
+	for attempt in 2:
+		var chord := points[i] - points[i-1]
+		var from := p - points[i-1]
+		var turn := tangent(i) - tangent(i-1)
+		t = from.dot(chord) / chord.length_squared()
+		for step in 2:
+			var rest := from - chord * t
+			var way := tangent(i-1) + turn * t
+			# Inside a tight bend the normals meet; keep the step finite there.
+			t -= rest.dot(way) / minf(rest.dot(turn) - chord.dot(way), -0.2 * chord.length())
+		if attempt == 1: break
+		if t < 0.0 and i > 1: i -= 1
+		elif t > 1.0 and i < points.size() - 1: i += 1
+		else: break
+	t = clampf(t, 0.0, 1.0)
+	var reach := points[i-1].distance_to(points[i])
+	var at := points[i-1].cubic_interpolate(points[i], points[i] - tangent(i-1) * reach * 2.0, points[i-1] + tangent(i) * reach * 2.0, t)
+	var offset := p - at
+	return Vector3(i - 1 + t, offset.x, offset.y)
 
 ## Follow the natural bed for shallow reaches. Reserve a continuous opening
 ## under raised crossings, with at least two approach samples at either end.

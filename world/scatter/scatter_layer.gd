@@ -5,7 +5,7 @@ class_name ScatterLayer
 enum Pattern {
 	GRID, ## Jittered world grid across the whole collision strip.
 	VERGE, ## Rows along both road edges; road_min/road_max are metres past the edge.
-	CARRIAGEWAY, ## Rows on the asphalt itself; flat visual litter only.
+	CARRIAGEWAY, ## Rows on the road surface itself; visual litter without colliders only.
 }
 
 @export var id: StringName
@@ -14,6 +14,14 @@ enum Pattern {
 @export var spacing := 8.0
 ## Candidates per VERGE/CARRIAGEWAY row and side.
 @export var per_row := 1
+## Road surfaces a VERGE/CARRIAGEWAY layer follows.
+@export var tiers: Array[OpenRoad.Kind] = [OpenRoad.Kind.TRUNK, OpenRoad.Kind.COUNTY]
+## Where a CARRIAGEWAY layer lies, from 0 at the centreline to 1 at the edge.
+@export var across := Vector2(0.0, 0.9)
+## Chance multiplier on a sound stretch of road and on a broken one.
+@export var decay_gain := Vector2.ONE
+## Grows in every biome, without a scatter weight of its own.
+@export var everywhere := false
 ## Acceptance chance before landform and cluster weights.
 @export_range(0.0, 1.0) var density := 0.5
 ## 0 spreads evenly; 1 follows the cluster noise completely.
@@ -57,6 +65,6 @@ static func make(layer_id: StringName, values: Dictionary) -> ScatterLayer:
 	layer.id = layer_id
 	for key: String in values:
 		assert(key in layer, "Unknown scatter layer property: " + key)
-		if key == "variants": layer.variants.assign(values[key])
+		if key in ["variants", "tiers"]: layer.get(key).assign(values[key])
 		else: layer.set(key, values[key])
 	return layer

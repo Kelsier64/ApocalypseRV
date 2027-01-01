@@ -127,6 +127,18 @@ func apply_found_state(_identity: String) -> void:
 func capture_service_state() -> Dictionary:
 	return {}
 
+## RV charge that fills this item's own battery. Zero means it cannot be recharged.
+## A rechargeable item overrides these three, and ChargingDock then accepts it.
+func recharge_cost() -> float:
+	return 0.0
+
+## Its battery level from 0 to 1.
+func charge_share() -> float:
+	return 0.0
+
+func add_charge_share(_share: float) -> void:
+	pass
+
 func restore_service_state(_state: Dictionary) -> void:
 	pass
 

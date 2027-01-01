@@ -26,6 +26,7 @@
 | 項目 | 要看什麼 |
 |---|---|
 | 雙精度引擎 | 開車離起點 10 公里以上，看儀錶板、後視鏡和控制台還會不會閃；駕駛、物理和畫面跟以前比有沒有異樣。引擎說明見 [Godot engine build](../guides/engine.md) |
+| 油耗 | 從開局開到第二站，再走一段公路和一段越野。看還會不會常常擔心沒油、撿到汽油罐還有沒有價值，以及開局站裡的罐數夠不夠。數值見[油耗目標](../systems/economy.md#fuel) |
 | 派遣員制服 | 在車內和地堡看列印出的身體與背影，確認白面罩和橙色滾邊融入場景。實際拿手電筒、轉方向盤和攀梯，確認袖口與披肩不遮擋視線。 |
 | Slender Speaker 追慢車與伸手 | 在 [Slender Speaker playground](../../tests/playgrounds/slender_speaker_playground.tscn) 的自由模式開慢車，確認牠能並肩走、砸車和抓人，身體沒有推擠 RV。加速或在拳頭落下前轉向，確認能閃開。回到停車模式下座，在車廂來回跑，確認牠會拆完同一片車頂、伸手夠快，玩家也有機會閃過。用移動砸車模式確認拳頭碰到車板時，受損的位置看得清楚。車尾拆開後，拳頭會直接打底盤、扣引擎耐久，看等速行駛時會不會太快被打壞。抓取太難躲時，調 [slender_speaker_settings.gd](../../enemies/slender_speaker/slender_speaker_settings.gd) 的 `cabin_grab_` 開頭各值 |
 | 隱藏指令 | 主選單輸入 `cheat god on` 後派遣，確認平板能看到並關閉無敵。試試在牆內輸入 `cheat off`，提示是否說清楚為何仍在飛行。檢查落水與掙脫時的視角和操作 |
@@ -47,10 +48,15 @@
 | 主世界的失敗流程 | 印不出身體就直接失敗會不會太嚴厲，2.2 秒全黑夠不夠。要從標題畫面派出 unit，在主世界實際死一次 |
 | 難度三檔 | 簡單和困難的傷害、飢餓、物資、怪物頻率手感對不對；簡單時跌落致死高度與非最後一發的打擊直擊不再致死能否接受。傷害與飢餓用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Treatment 情境，Esc → Playground 切換；物資與怪物要從主選單選難度開新局 |
 | 塑膠水桶與馬達改單手 | 第一人稱拿著水桶（47×74 cm）和馬達走路、蹲下、低頭，會不會擋視線、手是否貼在物品上；地堡室內的馬達現在可能放在家具上，位置合不合理；機架與販賣機芯維持雙手，是否接受或要在 Blender 加握把重做 |
+| 絞盤新操作 | 同下一列的測試場。按一下 E 開始、再按一下停，F 收回，順不順；邊收線邊看四周時 8 m 的範圍夠不夠；畫面中央那行字看不看得懂、會不會太吵；鋼索擦到地形時停機會不會太頻繁 |
+| 地錨與 20 m 絞盤 | 用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 加 `--scenario=Gully` 把車開進溝裡，地錨在快捷欄第二格。打五下的時間和敲打聲對不對；用 F 放下再對著它按住 E 順不順；20 m 夠不夠、會不會常被地形擋線；開局就有絞盤會不會讓越野變得沒風險；手上的地錨擋不擋視線 |
 | 停車操作自動拉手煞車 | 停穩後直接用後坡板、換引擎、修引擎、絞盤、掃描與駕駛座平板，拉煞車的聲音和時機自不自然；開走前要記得放手煞車會不會困擾 |
+| 充電座 | 30 秒充滿的節奏、耗電有沒有感覺；裝在牆上好不好放、好不好對準；會不會寧可重做一支手電筒；放在車上哪裡順手；拿在手上擋不擋視線；小燈看不看得出正在充電。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Charging dock 場景 |
 | 盆栽 | 種子找不找得到、種一次值不值得佔 RV 的位置；約一天半收成和一天澆一次水的節奏；從植物的樣子看不看得懂缺水；拿著搪瓷水壺澆水不會用完會不會怪；捧著盆栽走路擋不擋視線。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Plant pot 場景 |
 | RV 終端五頁改版 | Crafting 用滾輪、方向鍵、Enter 與雙擊找東西和排佇列順不順；雙擊會不會誤觸；Overview 的警告跳頁好不好懂；燈光開關與輪胎換了頁面後找不找得到 |
 | 棚屋、檢查哨、貨運點重做 | 九種格局從路上看不看得出是什麼地方；進屋、上貨櫃坡道、上瞭望台、鑽進翻覆的貨櫃會不會卡；物資找得到但不會太顯眼；拖車倒進去好不好停。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=roadside_shed_0` 等參數指定格局 |
+| 路面材質與雜物 | 正式遊戲裡開過柏油、碎石、泥土三種路。開快時路面細節會不會閃爍；夜裡開頭燈看不看得清標線和路緣；爛路和好路的比例對不對；路上的草和碎塊沒有碰撞，輾過去會不會覺得假。路況分段在 `world/terrain/road_wear.gd` |
+
 | 點陣終端字的 HUD | 左上角讀數（第一行是天數與連線狀態）、右側按鍵提示（按 J 打開）在你的螢幕解析度下字夠不夠大、會不會太搶眼；HUD 不顯示時間後，陰天、起霧和在室內時抓不抓得到天黑，會不會太煩；亮天空和雪地前讀不讀得清；跟還是平滑字型的訊息列、道具欄放在一起會不會突兀。在主世界直接看 |
 | HUD 連線狀態 | 開車離開開局中繼站約 1.5 公里，左上角從 LINK OK 變成琥珀底黑字的 NO CARRIER，往回開約 25 公尺後恢復，在邊緣來回不閃爍；進出涵蓋範圍內外的建築時狀態不變。不想開遠路時用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 的 Signal 滑桿 |
 | 中繼站的五種外觀 | 開車抵達時一眼分不分得出是哪一種、像不像同一個網路蓋的；房車在雙塔之間和懸空的大樓底下掉頭會不會卡；站代號加了深色底後在陰影裡夠不夠清楚；抬頭看懸挑底面、走到筒倉的出料口和檢修門旁邊，細節夠不夠、會不會卡。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F5 依序換家族 |
@@ -72,6 +78,7 @@
 | Raker 追逐與撲抓 | 背對牠逃跑時，能不能靠重腳步和越來越急的粗喘聽出方向、距離，會不會聽不見撲抓前兆；繞過轉角後，能不能從嗅探聲聽出牠跟丟了；抓住和咬空好不好分辨。正面、背後被抓夠不夠嚇人；被抓離地面甩動時畫面會不會太晃，布娃娃身體自不自然；掙脫後落地順不順；側閃後撲空的動作順不順；狹窄走道裡手肘會不會穿牆；在地堡裡繞過道具、長凳和門框時順不順，還會不會卡住，跨過地上的矮道具會不會看起來像穿過去。用 [raker_playground](../../tests/playgrounds/raker_playground.tscn) 或在地堡遇到 |
 | Raker 追丟後回房 | 逃出地堡再進來，門口是不是空的、有沒有喘息空間；躲過一次後牠慢慢走回去，來不來得及趁機離開或搜刮，會不會太安全；走回去的路上又撞見牠公不公平。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Encounter behavior`，回訪要在正式遊戲裡試 |
 | RV 換檔 | 平地和斜坡上按住 W 或 S 從煞車轉為換向是否順手、兩鍵同時按住時是否容易停穩，以及在駕駛座聽到的打齒聲音量是否合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |
+| 路上的油桶 | 大多改到路肩後，開車時看不看得到、會不會想停下來撿；路中間的少數夠不夠閃；油桶人變多後，簡單 15%、普通 30%、困難 40% 的真假比例會不會太煩或太安全；斜坡上真油桶會順著地面微傾、油桶人站得筆直，看不看得出破綻。在正式遊戲開車試 |
 | 油桶人的追逐與倒數 | 在室內繞櫃子、繞轉角時牠會不會還是卡住或太容易跟丟；5 公尺開始倒數加上桶身抖動，看不看得出要爆了、來不來得及跑；追到最後看到的位置再縮回油桶夠不夠可怕。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Esc → Playground 的 `Barrel Man` |
 | Demo 的起點 | RV 停在第一座中繼站的路斷掉的地方，離大門 180 公尺，霧裡只看得到樹林後面塔頂三盞紅燈。聽完歡迎詞和主管接話，會不會把「車輛需要修理」誤當成 Demo 的任務（車仍完好），能不能跟著畫面指令往紅燈走；會用走的還是硬開過去；拿完物資再走回 RV 會不會太遠。距離是 [dispatch_demo_profile.gd](../../tests/playgrounds/support/dispatch_demo_profile.gd) 的 `HOME_WALK`。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
 | Demo 地堡的遭遇 | Raker 睡在淹水房西側通道後的死路，拿物資時沒有動靜，帶著物資走回淹水房時牠才從通道走出來、盯著看、再追：回程遇到牠夠不夠意外、會不會太晚或太像安排好的；進淹水房時有沒有一眼看到牠；衝刺穿過的人只瞥見牠、聽牠從後面追來，夠不夠清楚；沒拿物資就先撞見牠、把牠吵醒，會不會打亂節奏；只拿一件就逃，要再下去面對牠一次會不會太煩；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。兩隻油桶人都不在主路線上，四處搜的時候不小心撞見夠不夠意外；疊印睡在 B3 自然生成的位置（離樓梯約 39 公尺的大房間）：在 B2 怎麼跑都吵不醒牠，只有搬大獎、啟動發電機或下到 B3 才會，牠還有沒有存在感，偶爾和 Raker 一起追會不會太亂；一隻油桶人在 B3 最深處，走到底值不值得；B3 值不值得下去看。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
@@ -92,7 +99,7 @@
 | 收聽跟著訊號 | 鎖定中繼站後開車經過、把扇區轉去測別的方向，聲音會不會照播；中繼站 300 公尺內只調頻率就聽到合不合理；離開範圍時突然斷掉會不會突兀 |
 | 頻段節目表 | **音樂還沒有，輪到歌曲時只有真空期，所以頻段大半時間安靜，不是壞掉。** 真空期（訊息後 30 秒到 2 分鐘、歌曲後 3 到 6 分鐘）會不會太長、真空期對準時知不知道已經調到；普通頻段比中繼站悶、比主管舊，聽不聽得懂；摩斯碼與故障重複會不會煩；線索懂不懂要從發訊地點算方位；名冊念一輪將近五分鐘會不會太久；中繼站偶爾報巨人聽不聽得出是真的。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 的 `Station radio` 可以跳段、指定段落並看剩餘秒數 |
 | 主管只講重要的事 | 沒事時調度喇叭完全安靜，會不會讓人以為壞了；起霧與天黑的提醒時機對不對；離開開局中繼站後那句「這台車原本是上一號的」聽不聽得懂；巨人進到 500 公尺內時有三分之一機率被念成正常運作的單位，夠不夠詭異、會不會太常聽到；範圍外提醒斷續得剛不剛好。台詞用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 逐句試聽，時機要在主世界開車才遇得到 |
-| 調度室繳交口的三步操作 | 開艙蓋、放進去、看著艙蓋按 E 關上，順不順手，會不會放完想關卻又拿了回來；開關的速度會不會嫌慢；連送好幾件時的節奏；送錯被吞掉時看不看得懂、會不會太狠；大小限制合不合理。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 的 `Delivery port` |
+| 調度室繳交口的三步操作 | 開艙蓋、按 G 或 E 放進去、看著艙蓋按 E 關上，順不順手，會不會放完想關卻又拿了回來；開關的速度會不會嫌慢；連送好幾件時的節奏；送錯被吞掉時看不看得懂、會不會太狠；大小限制合不合理。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 的 `Delivery port` |
 | 檢查點檔名跟著版本 | 主世界按 F6 再按 F9 能存能讀。檔名現在跟著 `Checkpoint.VERSION`，舊的 `rv_checkpoint_v8.save` 不會再被讀取 |
 | 地堡往返測試場 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) 開場就在真實地堡入口前；F7 的外觀視角看不看得到門面，F6 往返後停在戶外、場景不關閉。自動的 `--replay` 已通過，這兩個按鍵沒人按過 |
 | 車上設備貼圖加上 mipmap | 走動、轉頭時看合成台、置物箱、床鋪、駕駛座、絞盤和訓練終端機的烤漆還會不會閃爍；遠看是否糊掉，儀表與螢幕細節是否仍清楚 |
@@ -101,7 +108,7 @@
 | 比人高的草 | 草叢從遠處看像不像成片的草原、邊緣與踩過的小徑自不自然；走進去擋視線的程度會不會太煩，貼近鏡頭的草葉會不會怪；蹲在裡面躲巨人有沒有效、好不好懂；沙沙的腳步聲（剪自樹林風聲）像不像草；開車壓過留下的倒伏痕跡。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 的 `--seed=42 --at=215,-702` 直接到草叢邊 |
 | 夜裡的車窗訪客 | 拍窗聲夠不夠輕、聽不聽得出方向；轉頭看到臉時嚇不嚇人、會不會太亮或太暗；退走的速度；早上的手印明不明顯。用 [window_scare_playground](../../tests/playgrounds/window_scare_playground.tscn)：Esc → Playground 選窗，按 Visit 或 Prints only，關選單後轉頭看，再按 Morning 看手印、開 Heavy rain 看它洗掉（先開 Run the clock） |
 | 死亡掉落背包物品 | 回到倒下的地方逐件撿回物品好不好玩，還是太費事；濃霧和黑暗中好不好找；物品會不會散得太遠。從標題畫面派出單位，或在 [派遣試玩版](../../tests/playgrounds/dispatch_demo_playground.tscn) 中確認掉落 |
-| 手持導航終端 | 從主選單開新局。看得懂第一道指令、找得到後牆上的終端嗎；走到中繼站再走回來，只靠它找不找得到 RV；連線距離外的空心標記與 LAST RV 看不看得懂；夜裡和手電筒輪流拿會不會太煩；下車前會不會想先掃描地形；地圖寬 200 公尺夠不夠。數值在 [player_navigation.gd](../../player/player_navigation.gd) 與 [field_terminal_screen.gd](../../props/field_terminal_screen.gd) |
+| 手持導航終端 | 從主選單開新局。看得懂第一道指令、找得到物品箱裡的終端嗎；走到中繼站再走回來，只靠它找不找得到 RV；連線距離外的空心標記與 LAST RV 看不看得懂；夜裡和手電筒輪流拿會不會太煩；下車前會不會想先掃描地形；地圖寬 200 公尺夠不夠。數值在 [player_navigation.gd](../../player/player_navigation.gd) 與 [field_terminal_screen.gd](../../props/field_terminal_screen.gd) |
 
 ## 待辦
 

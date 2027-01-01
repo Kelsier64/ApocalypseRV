@@ -22,7 +22,7 @@ var charging: bool = false
 var fuel_reserve: float = 5.0
 var recharge_below: float = 0.8
 ## Scaled with the engine burn so charge per fuel matches charge per distance driven.
-var fuel_consumption_per_second: float = 0.3
+var fuel_consumption_per_second: float = 0.15
 var power_generation_per_second: float = 1.8
 var generated_rate: float = 0.0
 var load_rate: float = 0.0
