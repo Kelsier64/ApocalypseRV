@@ -43,7 +43,7 @@ Automatic tests: [test_open_world.gd](../../tests/test_open_world.gd), [test_ope
 
 ### Shape of the world
 
-- The world is an endless plane split into square tiles of `WorldProfile.chunk_length` (150 m). Positions have no edge, but there is no floating origin yet, so physics precision drops far from the origin.
+- The world is an endless plane split into square tiles of `WorldProfile.chunk_length` (150 m). Positions have no edge. They are 64-bit numbers in the [project's Godot build](../guides/engine.md), so the RV and its physics behave the same far from the origin. Chunk meshes store 32-bit world coordinates, which round the ground by up to 1 mm at 20 km.
 - Regions of `region_size` (1200 m) carry the landform blend, moisture and road permissions. Every group of `relay_group_side` × `relay_group_side` regions (3 × 3) reserves one region outside the origin region for a relay station, its local network and a small outpost. Each remaining region outside the origin region is roadless wilderness with chance `wilderness_share` (50%).
 - Landforms blend continuously across regions and shape the terrain. Biomes sit on top: 900 m warped patches roll ground cover and woodland separately for each landform. A patch avoids repeating a neighbour's choice when it has several candidates and keeps natives near the origin. Biomes set ground colour, tree species and density, scatter, moisture and rock exposure, ponds and rural features. Neighbouring patches blend across a band about 100 m wide.
 - Sand deadwood covers about 20% of meadow and forest-basin ground outside the origin region (seed 42: 20.3%). Pale sand, dry tufts, sand mounds and bleached drift logs replace grass; trees are dead, snapped or half-buried pines and oaks with no living canopy.
@@ -129,7 +129,6 @@ Scenery only has appearance and collision, no resources or enemies:
 
 - Swimming and water flow
 - Cross-road tunnels and overpasses are planned in the [GDD](../../GDD.md#section-9).
-- A floating origin. Far from the origin physics loses precision; it is planned after the open world switch.
 
 ## Implementation contracts
 

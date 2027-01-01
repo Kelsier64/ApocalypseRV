@@ -397,7 +397,7 @@ func _driving() -> void:
 	check(clear, "A miss keeps the whole hull out of the blast")
 	check(sides.values().min() > 0 and sides.front > sides.rear + sides.left + sides.right, "Misses fall on every side, mostly in front: %s" % sides)
 	check(strikes.hit_chance(0.0) > strikes.hit_chance(rules.drive_hit_speed * 0.5) and strikes.hit_chance(rules.drive_hit_speed * 0.5) > strikes.hit_chance(rules.drive_hit_speed)
-		and strikes.hit_chance(rules.drive_hit_speed * 2.0) == rules.drive_hit_chance.y, "The faster the vehicle, the rarer a hit")
+		and is_equal_approx(strikes.hit_chance(rules.drive_hit_speed * 2.0), rules.drive_hit_chance.y), "The faster the vehicle, the rarer a hit")
 	var chance := rules.drive_hit_chance
 	var seat: Node = rv.get_equipment().filter(func(device: Node) -> bool: return device.has_method("exit_seat"))[0]
 	var roof: RVStructurePanel = rv.get_node("RoofMiddle")

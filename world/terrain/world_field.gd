@@ -289,6 +289,9 @@ func terrain(p: Vector2) -> Dictionary:
 	var value := drainage.get_noise_2d(p.x, p.y)
 	if clearance < 184.0:
 		var center := regions.center(region.key)
+		# Noise is exactly zero on its lattice, which includes the world origin. Only
+		# rounding would pick a side there, so read the slope just west of it.
+		if region.key == Vector2i.ZERO: center.x -= 16.0
 		var side := -1.0 if drainage.get_noise_2d(center.x, center.y) < 0.0 else 1.0
 		value = lerpf(side * 0.38, value, smoothstep(16, 184, clearance))
 	var distance := absf(value) * 500.0

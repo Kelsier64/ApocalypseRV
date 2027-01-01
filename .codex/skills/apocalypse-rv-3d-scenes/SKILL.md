@@ -6,6 +6,8 @@ description: Build, integrate, or review ApocalypseRV Godot 3D scenes, buildings
 
 # ApocalypseRV 3D Scenes
 
+Use the [game reference gallery](../../../docs/reference/gallery/README.md) for the current art style, scale, and lighting.
+
 Review changes in the scene where the player meets them and run the covering checks. Keep small changes to focused checks.
 
 Skip small details that cost a lot of work for little visible gain at play distance, such as tiny fasteners, hidden faces, or minor shading flaws. Spend the effort on silhouette, scale, materials, and anything the player touches. Mention a skipped detail in one line when the user would notice it.

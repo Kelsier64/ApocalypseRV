@@ -589,11 +589,12 @@ func _compare_surfaces(model: Node3D, meshes: Array[Piece], shapes: Array[Piece]
 	for axis in 3:
 		var u := (axis + 1) % 3
 		var v := (axis + 2) % 3
+		# Just off the cell centres, so that no ray grazes a face that lies on the grid.
 		for i in RAY_GRID:
 			for j in RAY_GRID:
 				var from := bounds.position
-				from[u] += bounds.size[u] * (i + 0.5) / RAY_GRID
-				from[v] += bounds.size[v] * (j + 0.5) / RAY_GRID
+				from[u] += bounds.size[u] * (i + 0.507) / RAY_GRID
+				from[v] += bounds.size[v] * (j + 0.507) / RAY_GRID
 				var to := from
 				to[axis] = bounds.end[axis]
 				for reverse in [false, true]:

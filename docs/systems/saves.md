@@ -1,6 +1,6 @@
 # Saves
 
-F6 saves one checkpoint and F9 loads it. The [relay opening](opening.md) uses checkpoint version 12 and generation 34. Earlier files are incompatible.
+F6 saves one checkpoint and F9 loads it. The [relay opening](opening.md) uses checkpoint version 12 and generation 35. Earlier files are incompatible.
 
 ## Features
 

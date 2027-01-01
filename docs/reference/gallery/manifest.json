@@ -1,0 +1,475 @@
+{
+  "shared_sources": [
+    "core/game_settings.gd",
+    "core/hud_visibility.gd"
+  ],
+  "shots": [
+    {
+      "id": "rv-exterior",
+      "title": "Desert roadside at dawn, facing the RV’s front corner.",
+      "scene": "tests/playgrounds/terrain_playground.tscn",
+      "args": [
+        "--seed=42",
+        "--scenario=River"
+      ],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/terrain_playground.tscn",
+        "world/terrain",
+        "world/test_world.tscn",
+        "rv",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "assets/models/rv_coachwork",
+        "assets/models/rv_wheels",
+        "assets/materials/industrial"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "rv-exterior-default",
+      "title": "The same desert view at the game’s default quality.",
+      "scene": "tests/playgrounds/terrain_playground.tscn",
+      "args": [
+        "--seed=42",
+        "--scenario=River"
+      ],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/terrain_playground.tscn",
+        "world/terrain",
+        "world/test_world.tscn",
+        "rv",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "assets/models/rv_coachwork",
+        "assets/models/rv_wheels",
+        "assets/materials/industrial"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "rv-interior",
+      "title": "The RV cabin from the rear, looking toward the driver’s seat.",
+      "scene": "tests/playgrounds/terrain_playground.tscn",
+      "args": [
+        "--seed=42"
+      ],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/terrain_playground.tscn",
+        "world/terrain",
+        "world/test_world.tscn",
+        "rv",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "equipment",
+        "assets/models/rv_coachwork",
+        "assets/models/rv_wheels",
+        "assets/materials/industrial",
+        "assets/models/fabricator",
+        "assets/models/rv_bunk",
+        "assets/models/rv_terminal",
+        "assets/models/scrapper"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "driving-hud",
+      "title": "From the driver’s seat with the gameplay HUD visible.",
+      "scene": "tests/playgrounds/terrain_playground.tscn",
+      "args": [
+        "--seed=42"
+      ],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/terrain_playground.tscn",
+        "world/terrain",
+        "world/test_world.tscn",
+        "rv",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "player/health_bar_ui.gd",
+        "equipment/driver_seat.gd",
+        "assets/models/rv_coachwork",
+        "assets/models/rv_wheels",
+        "assets/materials/industrial",
+        "assets/models/rv_cockpit"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "driving-rain",
+      "title": "Rain across the windshield on a bridge crossing.",
+      "scene": "tests/playgrounds/terrain_playground.tscn",
+      "args": [
+        "--seed=42"
+      ],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/terrain_playground.tscn",
+        "world/terrain",
+        "world/test_world.tscn",
+        "rv",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "world/weather_rain.gd",
+        "equipment/driver_seat.gd",
+        "assets/models/rv_coachwork",
+        "assets/models/rv_wheels",
+        "assets/materials/industrial",
+        "assets/models/rv_cockpit"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "forest-road",
+      "title": "The RV on a forest road in low afternoon light.",
+      "scene": "tests/playgrounds/terrain_playground.tscn",
+      "args": [
+        "--seed=42"
+      ],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/terrain_playground.tscn",
+        "world/terrain",
+        "world/test_world.tscn",
+        "rv",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "assets/models/rv_coachwork",
+        "assets/models/rv_wheels",
+        "assets/materials/industrial"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "dust-storm",
+      "title": "Windblown dust around the parked RV.",
+      "scene": "tests/playgrounds/weather_playground.tscn",
+      "args": [
+        "--seed=42",
+        "--scenario=Dust storm"
+      ],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/weather_playground.tscn",
+        "world/terrain",
+        "world/weather_dust.gd",
+        "world/world_wind.gd",
+        "rv",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "assets/models/rv_coachwork",
+        "assets/models/rv_wheels",
+        "assets/materials/industrial"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "roadside-site",
+      "title": "A roadside shed viewed from its forecourt.",
+      "scene": "tests/playgrounds/production_minor_poi_playground.tscn",
+      "args": [
+        "--seed=0",
+        "--site=roadside_shed_0"
+      ],
+      "seed": 0,
+      "sources": [
+        "tests/playgrounds/production_minor_poi_playground.tscn",
+        "world/roadside_pois",
+        "world/roadside_kit",
+        "world/terrain/site_planner.gd",
+        "tests/playgrounds/production_gas_station_playground.gd",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "world/poi_definitions/roadside_shed_0.tres",
+        "assets/materials/industrial"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "megashelter-exterior",
+      "title": "Relay station K7 from its approach in fog.",
+      "scene": "tests/playgrounds/dispatch_demo_world.tscn",
+      "args": [
+        "--scenario=At the end of the road"
+      ],
+      "seed": 2,
+      "sources": [
+        "tests/playgrounds/dispatch_demo_world.tscn",
+        "world/megashelter",
+        "world/relay",
+        "world/terrain/site_planner.gd",
+        "world/instances/megashelter_interior_layout.gd",
+        "tests/playgrounds/support/dispatch_demo_profile.gd",
+        "tests/playgrounds/support/held_dusk_clock.gd",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "assets/materials/megashelter",
+        "props/battery.tscn"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "megashelter-interior",
+      "title": "A public room inside a generated Megashelter.",
+      "scene": "tests/playgrounds/megashelter_interior_playground.tscn",
+      "args": [
+        "--seed=42",
+        "--gallery-room=0"
+      ],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/megashelter_interior_playground.tscn",
+        "world/megashelter",
+        "world/instances/catalog/megashelter",
+        "world/instances/megashelter_interior_layout.gd",
+        "world/poi_kit",
+        "assets/materials/megashelter"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "bunker-flooded",
+      "title": "A flooded bunker hall with light reflected on the water.",
+      "scene": "tests/playgrounds/dispatch_demo_world.tscn",
+      "args": [],
+      "seed": 2,
+      "sources": [
+        "tests/playgrounds/dispatch_demo_world.tscn",
+        "world/instances/catalog/bunker",
+        "world/instances/bunker_lighting.gd",
+        "world/instances/interior_layout.gd",
+        "world/poi_kit",
+        "assets/models/bunker_fittings"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31",
+      "interior_seed": 6326
+    },
+    {
+      "id": "dispatch-room",
+      "title": "The powered dispatch room at relay station K7.",
+      "scene": "tests/playgrounds/dispatch_demo_world.tscn",
+      "args": [
+        "--scenario=At the end of the road"
+      ],
+      "seed": 2,
+      "sources": [
+        "tests/playgrounds/dispatch_demo_world.tscn",
+        "world/megashelter",
+        "world/relay",
+        "world/terrain/site_planner.gd",
+        "world/instances/megashelter_interior_layout.gd",
+        "tests/playgrounds/support/dispatch_demo_profile.gd",
+        "tests/playgrounds/support/held_dusk_clock.gd",
+        "assets/models/dispatch_network",
+        "assets/materials/dispatch_network"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "raker",
+      "title": "The Raker in a bunker doorway, wearing its torn suit and split mask.",
+      "scene": "tests/playgrounds/dispatch_demo_world.tscn",
+      "args": [],
+      "seed": 2,
+      "sources": [
+        "tests/playgrounds/dispatch_demo_world.tscn",
+        "world/instances/catalog/bunker",
+        "world/instances/bunker_lighting.gd",
+        "world/instances/interior_layout.gd",
+        "world/poi_kit",
+        "assets/models/bunker_fittings",
+        "enemies/raker.gd",
+        "enemies/raker.tscn",
+        "assets/models/raker"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31",
+      "interior_seed": 6326
+    },
+    {
+      "id": "slender-speaker",
+      "title": "The Slender Speaker looming through fog beside the relay road.",
+      "scene": "tests/playgrounds/dispatch_demo_world.tscn",
+      "args": [
+        "--scenario=Station supplied"
+      ],
+      "seed": 2,
+      "sources": [
+        "tests/playgrounds/dispatch_demo_world.tscn",
+        "world/megashelter",
+        "world/relay",
+        "world/terrain/site_planner.gd",
+        "world/instances/megashelter_interior_layout.gd",
+        "tests/playgrounds/support/dispatch_demo_profile.gd",
+        "tests/playgrounds/support/held_dusk_clock.gd",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "enemies/slender_speaker",
+        "tests/playgrounds/support/giant_entrance.gd",
+        "assets/models/slender_speaker"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "barrel-man",
+      "title": "A concealed Barrel Man caught in the flashlight beam.",
+      "scene": "tests/playgrounds/dispatch_demo_world.tscn",
+      "args": [],
+      "seed": 2,
+      "sources": [
+        "tests/playgrounds/dispatch_demo_world.tscn",
+        "world/instances/catalog/bunker",
+        "world/instances/bunker_lighting.gd",
+        "world/instances/interior_layout.gd",
+        "world/poi_kit",
+        "assets/models/bunker_fittings",
+        "enemies/barrel_man.gd",
+        "enemies/barrel_man.tscn",
+        "props/flashlight.tscn"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31",
+      "interior_seed": 6326
+    },
+    {
+      "id": "lighthouse-giant",
+      "title": "The lighthouse giant at night with its searchlight on.",
+      "scene": "tests/playgrounds/lighthouse_giant_playground.tscn",
+      "args": [],
+      "seed": 1941,
+      "sources": [
+        "tests/playgrounds/lighthouse_giant_playground.tscn",
+        "enemies/lighthouse_giant",
+        "world/night_vision_effect.gd",
+        "rv",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "assets/models/rv_coachwork",
+        "assets/models/rv_wheels",
+        "assets/materials/industrial",
+        "assets/models/lighthouse_giant"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "white-apparition",
+      "title": "A White apparition spotted from the road in daylight.",
+      "scene": "tests/playgrounds/white_apparition_playground.tscn",
+      "args": [],
+      "seed": 42,
+      "sources": [
+        "tests/playgrounds/white_apparition_playground.tscn",
+        "world/terrain",
+        "world/white_apparition_encounter.gd",
+        "enemies/white_apparition",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd",
+        "assets/models/white_apparition"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31",
+      "encounter_seed": 2
+    },
+    {
+      "id": "black-apparition",
+      "title": "A Black apparition emerging in a dark room.",
+      "scene": "tests/playgrounds/black_apparition_playground.tscn",
+      "args": [],
+      "seed": null,
+      "sources": [
+        "tests/playgrounds/black_apparition_playground.tscn",
+        "enemies/black_apparition"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "reverse-crawler",
+      "title": "The Reverse Crawler crossing the flashlight beam at night.",
+      "scene": "tests/playgrounds/crawler_encounter_playground.tscn",
+      "args": [
+        "--scenario=Woodland"
+      ],
+      "seed": 218,
+      "sources": [
+        "tests/playgrounds/crawler_encounter_playground.tscn",
+        "world/crawler_encounter.gd",
+        "enemies/crawler.gd",
+        "enemies/reverse_crawler.tscn",
+        "assets/models/raker",
+        "props/flashlight.tscn",
+        "world/world_clock.gd",
+        "world/world_atmosphere_profile.tres",
+        "world/weather_mist.gd"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "overprint",
+      "title": "The Overprint encountered in a bunker.",
+      "scene": "tests/playgrounds/bunker_playground.tscn",
+      "args": [
+        "--scenario=Overprint",
+        "--seed=8"
+      ],
+      "seed": 8,
+      "sources": [
+        "tests/playgrounds/bunker_playground.tscn",
+        "world/instances/catalog/bunker",
+        "world/instances/bunker_lighting.gd",
+        "world/instances/interior_layout.gd",
+        "world/poi_kit",
+        "assets/models/bunker_fittings",
+        "enemies/overprint",
+        "tests/playgrounds/support/overprint_stage.gd",
+        "assets/models/overprint"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    },
+    {
+      "id": "main-menu",
+      "title": "The title screen after the terminal finishes printing.",
+      "scene": "tests/playgrounds/title_screen_playground.tscn",
+      "args": [],
+      "seed": null,
+      "sources": [
+        "tests/playgrounds/title_screen_playground.tscn",
+        "title",
+        "assets/fonts/spleen"
+      ],
+      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
+      "date": "2026-12-31"
+    }
+  ]
+}

@@ -45,6 +45,7 @@ Most system docs have been rewritten against the code paragraph by paragraph. Th
 | [Code and asset layout](guides/codebase.md) | Directory responsibilities, references, and checks before reorganizing or deleting files |
 | [Worktrees and pull requests](guides/worktree.md) | Start, land and clean up a session's own worktree, with or without a PR |
 | [World generation baselines](guides/worldgen-baselines.md) | Fixed-seed regression samples, planning atlas, streaming and cold checkpoint benchmarks |
+| [Godot engine build](guides/engine.md) | The double-precision Godot the project uses: download, coding rules, patch, and upgrades |
 | [Demo release](guides/demo-release.md) | Build the Windows demo, check it, and publish it for players |
 | [Playgrounds](guides/playgrounds.md) | Purpose, scenarios, and launch commands for each playground |
 | [POI authoring](guides/poi-authoring.md) | Authoring and integrating rooms, furniture, and entrances |
@@ -67,6 +68,7 @@ The [plan index](plans/README.md) lists active plans, implemented work awaiting 
 
 | Location | Contents |
 |---|---|
+| [Game reference gallery](reference/gallery/README.md) | Reproducible in-game frames for art style, scale, and lighting |
 | [Lethal Company research](reference/research/lethal-company/README.md) | Building models, interior layouts, rendering, visibility, monster art, and horror atmosphere |
 | `reference/ref_picture/` | Style reference images supplied by the user |
 | `reference/mockups/` | UI mockups |

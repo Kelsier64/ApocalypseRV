@@ -1,5 +1,6 @@
 extends "res://tests/playgrounds/production_gas_station_playground.gd"
 ## Uses the same wheel-driven approach controller as the production station fixture.
+const Gallery := preload("support/gallery_capture.gd")
 var minor_seed := 0
 var minor_index := 0
 var minor_site := ""
@@ -49,7 +50,18 @@ func _ready() -> void:
 	get_window().title = "ApocalypseRV - Production Roadside POI"
 	status.text = "%s / seed %d / index %d\nF2 overview / F3 walk / F5 wheel-driven entry and exit / F7 capture" % [site.definition_id, minor_seed, minor_index]
 	print("PRODUCTION_MINOR_READY ", site.definition_id, " id=", site.id)
-	if "--capture" in OS.get_cmdline_user_args(): await _capture_views()
+	if Gallery.active():
+		Gallery.prepare(get_window())
+		status.hide()
+		$WorldClock.running = false
+		$WorldClock.weather_running = false
+		$WorldClock.set_time(1, 14.0)
+		$WorldClock.weather.set_weather(Vector3.ZERO, true)
+		observer.cull_mask = $Player.camera.cull_mask
+		observer.look_at_from_position(site.building * Vector3(-5, 1.7, 10), site.building * Vector3(0, 1.6, -2))
+		await get_tree().create_timer(2.0).timeout
+		await Gallery.finish(get_window())
+	elif "--capture" in OS.get_cmdline_user_args(): await _capture_views()
 
 ## Overview, the approach and a view from the forecourt, without the interface.
 func _capture_views() -> void:

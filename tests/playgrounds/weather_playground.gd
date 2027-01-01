@@ -61,6 +61,7 @@ const DUST_STYLES := {"Sheets only": [true, true, false], "Sheets and billows": 
 const STRIKES := {"Close strike": 0.05, "Strike in view": 0.4, "Distant strike": 0.85}
 ## Agent-only --capture: distances in metres from which to shoot the RV's side.
 const CAPTURE_DISTANCES := [6.0, 12.0, 20.0]
+const Gallery := preload("support/gallery_capture.gd")
 
 var controls := PlaygroundControls.new()
 var main: Node3D
@@ -76,6 +77,7 @@ var _max_rays := 0
 
 
 func _ready() -> void:
+	if Gallery.active(): Gallery.prepare(get_window())
 	get_window().title = "ApocalypseRV - Weather"
 	var scenario := PlaygroundControls.scenario(SCENARIOS[0])
 	var world_seed := 42
@@ -144,7 +146,12 @@ func _ready() -> void:
 	for i in range(Engine.physics_ticks_per_second): await get_tree().physics_frame
 	await _place_player("Driver seat" if scenario in ["Moonlit drive", "Forest to sand", "Deadwood fog"] else scenario)
 	if scenario in SAND_ROUTE: print("SAND_ROUTE start=", rv.global_position, " ground=", _landform_text())
-	if "--capture" in OS.get_cmdline_user_args(): _capture()
+	if Gallery.active():
+		rv.headlights_requested = true
+		_stand_beside(8.5)
+		await get_tree().create_timer(3.0).timeout
+		await Gallery.finish(get_window())
+	elif "--capture" in OS.get_cmdline_user_args(): _capture()
 
 
 func _place_player(scenario: String) -> void:

@@ -1,0 +1,30 @@
+diff --git a/core/math/random_number_generator.h b/core/math/random_number_generator.h
+index aa21b41..f79ff5e 100644
+--- a/core/math/random_number_generator.h
++++ b/core/math/random_number_generator.h
+@@ -52,8 +52,11 @@ public:
+ 
+ 	_FORCE_INLINE_ uint32_t randi() { return randbase.rand(); }
+ 	_FORCE_INLINE_ real_t randf() { return randbase.randf(); }
+-	_FORCE_INLINE_ real_t randf_range(real_t p_from, real_t p_to) { return randbase.random(p_from, p_to); }
+-	_FORCE_INLINE_ real_t randfn(real_t p_mean = 0.0, real_t p_deviation = 1.0) { return randbase.randfn(p_mean, p_deviation); }
++	_FORCE_INLINE_ real_t randf_range(real_t p_from, real_t p_to) {
++		// Draw as single-precision builds do, so a seed gives the same sequence in both.
++		return randbase.random(float(p_from), float(p_to));
++	}
++	_FORCE_INLINE_ real_t randfn(real_t p_mean = 0.0, real_t p_deviation = 1.0) { return randbase.randfn(float(p_mean), float(p_deviation)); }
+ 	_FORCE_INLINE_ int randi_range(int p_from, int p_to) { return randbase.random(p_from, p_to); }
+ 
+ 	_FORCE_INLINE_ int64_t rand_weighted(const Vector<float> &p_weights) { return randbase.rand_weighted(p_weights); }
+diff --git a/thirdparty/xatlas/xatlas.cpp b/thirdparty/xatlas/xatlas.cpp
+index 5c5c57e..3f24bcd 100644
+--- a/thirdparty/xatlas/xatlas.cpp
++++ b/thirdparty/xatlas/xatlas.cpp
+@@ -33,6 +33,7 @@ https://github.com/brandonpelfrey/Fast-BVH
+ MIT License
+ Copyright (c) 2012 Brandon Pelfrey
+ */
++#include <stdlib.h>
+ #include "xatlas.h"
+ #ifndef XATLAS_C_API
+ #define XATLAS_C_API 0

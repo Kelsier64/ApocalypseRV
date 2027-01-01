@@ -8,6 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+if __package__:
+    from . import engine
+else:
+    import engine
+
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = "tools.local.json"
 
@@ -55,7 +60,6 @@ def windows_candidates(tool):
         return sorted((program_files / "Blender Foundation").glob("Blender */blender.exe"),
                       key=lambda path: tuple(map(int, re.findall(r"\d+", path.parent.name))), reverse=True)
     paths = {
-        "godot": [local / "Programs/Godot/Godot.exe", program_files / "Godot/Godot.exe"],
         "agy": [local / "agy/bin/agy.exe", local / "Programs/Antigravity/bin/agy.exe",
                 program_files / "Google/Antigravity/bin/agy.exe"],
         "ffmpeg": [local / "Microsoft/WinGet/Links/ffmpeg.exe", program_files / "ffmpeg/bin/ffmpeg.exe",
@@ -93,7 +97,6 @@ def modified_time(path):
 
 def mac_candidates(tool):
     bundles = {
-        "godot": ["Godot.app/Contents/MacOS/Godot"],
         "codex": ["Codex.app/Contents/Resources/codex"],
         "agy": ["Antigravity.app/Contents/Resources/app/bin/agy",
                 "Antigravity.app/Contents/MacOS/agy"],
@@ -112,11 +115,12 @@ def find_tool(tool, *, root=ROOT, override=None):
         location = Path(configured).expanduser()
         return executable(root / location) or executable(configured)
     if tool == "godot":
-        # Some CI installers expose an extensionless symlink, even on Windows.
         for variable in ("GODOT_EXE", "GODOT4", "GODOT"):
             installed = executable(os.environ.get(variable))
             if installed:
                 return installed
+        # Never an official Godot from PATH: see scripts/engine/build.py.
+        return engine.installed(root)
     on_path = executable(tool)
     if on_path:
         return on_path
@@ -126,6 +130,11 @@ def find_tool(tool, *, root=ROOT, override=None):
 
 def require_tool(tool, *, root=ROOT, override=None):
     path = find_tool(tool, root=root, override=override)
+    if path is None and tool == "godot" and not override:
+        path = engine.install(root)
+    if path is None and tool == "godot" and not override:
+        raise ValueError("The project's Godot is only built for Windows. Elsewhere, compile the pinned version with "
+                         f"precision=double and scripts/engine/double-precision.patch, then set 'godot' in {CONFIG}.")
     if path is None:
         raise ValueError(f"{override or tool} not found. Add it to PATH or set {tool!r} in {CONFIG}.")
     return path

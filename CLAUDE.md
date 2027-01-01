@@ -32,7 +32,7 @@ Placement, reference and cleanup rules: [docs/guides/codebase.md](docs/guides/co
 
 ## Commands
 
-Run these commands from the repository root. The tools discover Godot and use the pinned version for tests. For long test runs, use a background tool call and wait for its exit notification.
+Run these commands from the repository root. The tools download and use the [project's own double-precision Godot build](docs/guides/engine.md), never an official one. For long test runs, use a background tool call and wait for its exit notification.
 
 ```console
 uv run scripts/agent/launch-godot.py -- --editor
@@ -49,7 +49,7 @@ See [development tools](README.md#development-tools) for uv setup and tool disco
 ## Hard Rules
 
 1. **In-game text.** Use English and only what the player or setting needs. Never put hints, controls, item names or status in the 3D world, including `Label3D`, `TextMesh`, floating, camera-facing, glowing or unshaded text. Essential prompts belong in screen-space UI. World text is allowed only where the fiction demands it (a physical sign, a maker's plate, an instrument screen). Finish it as integrated texture, decal or device-screen art, and never smuggle hints into textures. This applies to reference images and generated assets too.
-2. **Nothing intermediate in Git.** Keep work files, screenshots, recordings, logs, archives and editor backups (`.blend1`) under `.godot/` or another ignored path. Commit only game assets, code, tests, concise docs and at most a few representative evidence images.
+2. **Nothing intermediate in Git.** Keep work files, screenshots, recordings, logs, archives and editor backups (`.blend1`) under `.godot/` or another ignored path. Commit only game assets, code, tests, concise docs and at most a few representative evidence images. The [game reference gallery](docs/reference/gallery/README.md) is the exception for committed screenshots.
 3. **Saves are disposable and frozen.** Change save formats directly, delete old local saves when needed, and remove compatibility branches instead of extending them. Save development has been paused: keep the current F6/F9 checkpoint and its tests working, but do not extend it for new features; their state may reset on load. One exception: register every new Item or Monster scene in `core/save_scene_catalog.gd`, because the tutorial stage restart and the F6 checkpoint share this whitelist and reject any world that holds an unregistered scene.
 4. **Randomness is gameplay; procedural generation is the focus.** Use it for meaningful variation in generation, encounters and loot. Preserve guarantees the player relies on, and use fixed seeds to reproduce a run.
 5. **Tests read their baselines.** Never copy tuning values (energy, colors, speeds, timings) from scenes into tests as literals. Read them from the scene or resource under test, or assert relative behavior.

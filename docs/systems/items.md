@@ -134,7 +134,7 @@ The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins
 ### Electronic compass
 
 - Selecting and holding it starts a search automatically. It displays bearing and horizontal distance to the nearest Megashelter, including those yet to stream in. The held compass uses `ElectronicCompass.SIGNAL_RANGE`.
-- The [LCD and bezel](../../props/electronic_compass.tscn) share a transform. The quad's mesh offset keeps the display in front of the bezel even where world coordinates lose submillimetre precision.
+- The [LCD and bezel](../../props/electronic_compass.tscn) share a transform. The quad's mesh offset keeps the display in front of the bezel.
 - It displays `SCANNING` during a search. It displays `NO SIGNAL` if there is no target in range or the player is in an indoor instance.
 - It uses no power. Craft it at the workbench, or search deep bunkers.
 

@@ -80,6 +80,7 @@ uv run scripts/agent/codex-task.py --mode image --model gpt-6-luna --brief-file 
 
 - Generate only what the task at hand needs. The brief gives each image a file name, what it shows, the style, the background (say "truly transparent" when it must be) and what it is for. Repeat the [in-game text rule](../../../CLAUDE.md#hard-rules) in it: Codex works outside the repo and does not see AGENTS.md.
 - Attach references or an image to edit with `--image <path>`, repeated for more. To revise a result, start a new run with that image attached; this mode has no `--resume`.
+- Attach a frame from the [game reference gallery](../../../docs/reference/gallery/README.md) as a style reference with `--image <path>`.
 - Luna only writes the prompt and calls the image tool, so a stronger model is not needed. Allow 3 to 5 minutes per run.
 - The `usage` credits leave out the images, which draw on the plan limits separately. Watch the 5-hour limit in the header: on 2026-12-31 it rose from 10% to 58% across two runs that made at least four images, though other Codex sessions ran at the same time. Before a batch of more than a few images, tell the user the count.
 - Look at every image yourself with `Read` before using or sending it. A colored fringe around a transparent object can be the viewer ignoring alpha, so measure the alpha before calling it a flaw.

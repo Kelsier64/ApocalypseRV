@@ -4,6 +4,7 @@ extends Node3D
 const SCENARIOS := ["Night", "Woodland", "Fog", "Clear daylight"]
 const Perception := preload("res://core/apparition_perception.gd")
 const FLASHLIGHT := "res://props/flashlight.tscn"
+const Gallery := preload("support/gallery_capture.gd")
 
 var player: CharacterBody3D
 var clock := WorldClock.new()
@@ -14,6 +15,7 @@ var night: bool
 
 
 func _ready() -> void:
+	if Gallery.active(): Gallery.prepare(get_window())
 	get_window().title = "ApocalypseRV - Crawler Encounters"
 	scenario = PlaygroundControls.scenario(SCENARIOS[0])
 	night = scenario in ["Night", "Woodland"]
@@ -44,7 +46,7 @@ func _ready() -> void:
 		if encounter.crawler.pursuing: return "%s pursuing" % encounter.crawler.monster_name
 		return encounter.crawler.monster_name)
 	_replay()
-	if "--capture" in OS.get_cmdline_user_args():
+	if Gallery.active() or "--capture" in OS.get_cmdline_user_args():
 		if night: player._toggle_flashlight()
 		Input.action_press("move_forward")
 		_capture()
@@ -87,6 +89,19 @@ func _capture() -> void:
 			var beam := encounter._active_flashlight_beam(player)
 			if beam == null or not ApparitionLightExposure.is_exposed(encounter, [silhouette], [beam]): continue
 		Input.action_release("move_forward")
+		if Gallery.active():
+			encounter.set_physics_process(false)
+			var away := (player.global_position - silhouette).slide(Vector3.UP).normalized()
+			var from := silhouette + away * 5.0
+			from.y = player.global_position.y
+			await Gallery.stand(player, from, silhouette - Vector3.UP * 0.2, 62.0)
+			if await Gallery.save_frame(get_window()):
+				# Retire the crossing before the hidden renderer shuts down.
+				encounter._clear()
+				$DarkAdaptation.enabled = false
+				for rendered in 2: await RenderingServer.frame_post_draw
+				get_tree().quit()
+			return
 		for rendered in range(2): await RenderingServer.frame_post_draw
 		var dir := "res://.godot/crawler-encounter"
 		DirAccess.make_dir_recursive_absolute(dir)

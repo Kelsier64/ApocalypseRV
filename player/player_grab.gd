@@ -335,7 +335,7 @@ func advance_execution(_delta: float) -> void:
 		query.exclude = exclusions
 		var safe := player.get_world_3d().direct_space_state.cast_motion(query)
 		if safe[0] < .999:
-			var clearance := _execution_lift_wall_clearance(motion, safe)
+			var clearance := _execution_lift_wall_clearance(motion, safe[1])
 			if clearance != Vector3.INF:
 				player.global_position += clearance
 				execution_body_offset += clearance
@@ -362,7 +362,7 @@ func _advance_execution_stand() -> void:
 func is_standing_from_prone() -> bool:
 	return is_executing() and execution_stand_shift != Vector3.ZERO
 
-func _execution_lift_wall_clearance(motion: Vector3, safe: PackedFloat32Array) -> Vector3:
+func _execution_lift_wall_clearance(motion: Vector3, blocked_at: float) -> Vector3:
 	# A rolled side wall can lean into an otherwise clear vertical capture
 	# column. Move the complete body a few millimetres inward, only when both
 	# that lateral move and the subsequent lift clear every actual solid.
@@ -370,7 +370,7 @@ func _execution_lift_wall_clearance(motion: Vector3, safe: PackedFloat32Array) -
 		return Vector3.INF
 	var space := player.get_world_3d().direct_space_state
 	var contact_query := _execution_shape_query(captor)
-	contact_query.transform.origin += motion * minf(1.0, safe[1] + .005)
+	contact_query.transform.origin += motion * minf(1.0, blocked_at + .005)
 	var hit := space.get_rest_info(contact_query)
 	if hit.is_empty(): return Vector3.INF
 	var collider := instance_from_id(int(hit.collider_id)) as RVStructurePanel

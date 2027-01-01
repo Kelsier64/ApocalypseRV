@@ -3,6 +3,7 @@ extends "res://world/main_world.gd"
 const CAPTURE_DIRECTORY := "res://.godot/white_apparition"
 const CAPTURE_PATH := CAPTURE_DIRECTORY + "/context.png"
 const CAPTURE_AFTER_PATH := CAPTURE_DIRECTORY + "/context-after.png"
+const Gallery := preload("support/gallery_capture.gd")
 const WORLD_SEED := 42
 ## Start on the road nearest this far north of the origin.
 const ROAD_START := 330.0
@@ -14,7 +15,7 @@ enum ReplayStep { WAITING, CAPTURING, PERIPHERAL, REPOSITIONING, LOOK_AWAY }
 @onready var status: Label = $PlaygroundHUD/Status
 
 var apparition: WhiteApparition
-var _replay := "--replay" in OS.get_cmdline_user_args()
+var _replay := Gallery.active() or "--replay" in OS.get_cmdline_user_args()
 var _elapsed := 0.0
 var _sighting_requested := false
 var _replay_started := false
@@ -43,6 +44,9 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	super._ready()
+	if Gallery.active():
+		Gallery.prepare(get_window())
+		status.get_parent().hide()
 	remove_meta("checkpoint_staging")
 	get_window().title = "ApocalypseRV - White Apparition Playground"
 	var clock: WorldClock = $WorldClock
@@ -117,6 +121,17 @@ func _begin_reposition() -> void:
 		return
 	print("WHITE_APPARITION_PURSUIT watched_approach=%.2f" % approach)
 	_replay_step = ReplayStep.CAPTURING
+	if Gallery.active():
+		# Keep the confirmed pose close to the road, clear of the trees where it emerged.
+		var at: Vector3 = player.global_position + player.global_basis * Vector3(1.5, 0, -8)
+		at.y = $WorldGenerator.field.height_at(at.x, at.z) + 0.05
+		apparition.set_physics_process(false)
+		apparition.global_position = at
+		apparition.look_at(Vector3(player.global_position.x, at.y, player.global_position.z))
+		apparition.reset_physics_interpolation()
+		Gallery.aim(player, at + Vector3.UP * 1.35, 60.0)
+		await Gallery.finish(get_window())
+		return
 	if not await _save_capture(CAPTURE_PATH): return
 	var camera: Camera3D = player.camera
 	var rect := get_viewport().get_visible_rect()

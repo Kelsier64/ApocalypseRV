@@ -10,6 +10,8 @@ Playgrounds using the new controls include [rv_audio_playground](../../tests/pla
 
 ## Launch and capture
 
+Use [the gallery tool](../reference/gallery/README.md#refresh) for reference captures so it supplies the `--gallery-shot` and `--gallery-output` arguments.
+
 Launch the scene directly from the project root, outside the editor, and write the log under `.godot/`. See the [complete scene catalog](#complete-scene-catalog-2026-11-02) for the command format. Check the scene script's `_unhandled_input` before trying an unfamiliar key. After exiting, check the log for `ERROR` and `SCRIPT ERROR`.
 
 Before a run, the launcher compares the checkout with Godot's import cache. When a pull or edit brought classes or assets that are not imported yet, it imports them first, which takes about ten seconds, or a minute in a new checkout. The import log is `.godot/launcher-import.log`. A change to import settings alone is not detected; run the launcher with `-- --headless --import` after one.
@@ -26,6 +28,24 @@ For a fixed state such as a model, dashboard, lighting, or vehicle condition, us
 - Captures show a fixed frame. Use live play to verify dynamics, feel, and timing. `--replay` scripts vehicle movement. Wheel-driven handling, rollovers, and crowds of monsters still need live play.
 
 The editor and game use the same executable. For window automation, check that the game window is in the foreground. Use `--replay` for sustained movement, since brief key presses cannot reproduce it.
+
+## Promotional shots
+
+[promo-video.py](../../scripts/agent/promo-video.py) films one shot without HUD, with the game's sound, and writes an MP4 to `.godot/promo/`. It needs Blender, which encodes the frames.
+
+```console
+uv run scripts/agent/promo-video.py strike-run
+uv run scripts/agent/promo-video.py station-tour --final
+uv run scripts/agent/promo-video.py strike-run --size 1080x1920 --angle front
+```
+
+- `strike-run` follows a player who carries their own corpse down a road under falling strikes. Its angles are `front`, `side`, `eyes` and `dud`. `station-tour` orbits relay stations from different seeds.
+- Without `--final` the video is a smaller draft at half the frame rate. `--look=game` keeps the default outdoor resolution.
+- [promo_stage](../../tests/playgrounds/promo_stage.tscn) builds the production world around a point, without random actors, and records with the default settings and full rendering quality, whatever the player's own are. A new shot is a script beside [promo_strike_run.gd](../../tests/playgrounds/support/promo_strike_run.gd) with a `film()` method, plus its name in `SHOTS` in both the stage and the tool. Only the frames between `action()` and `cut()` are kept.
+- A shot may bend the rules of play for the picture. Do it in the shot, never in game code.
+- Godot's movie writer ignores `--resolution`. It reads the project's window size after the first scene is created, so the stage overrides that setting in `_init()`.
+
+The shots still to film are in the [plan](../plans/promo-shots.md).
 
 ## SAN playground
 

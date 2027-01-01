@@ -1,6 +1,7 @@
 extends Node3D
 
 const FLASHLIGHT := "res://props/flashlight.tscn"
+const Gallery := preload("support/gallery_capture.gd")
 
 @onready var player = $Player
 @onready var apparition: BlackApparition = $BlackApparition
@@ -14,6 +15,13 @@ func _ready() -> void:
 	player.add_item("Flashlight", false, FLASHLIGHT)
 	apparition.configure(player, true)
 	apparition.emerge($ApparitionStart.global_position, player.camera)
+	if Gallery.active():
+		Gallery.prepare(get_window())
+		$PlaygroundHUD.hide()
+		await Gallery.stand(player, Vector3(0, 0.05, -1), apparition.global_position + Vector3.UP * 1.2, 60.0)
+		await get_tree().create_timer(0.7).timeout
+		player._toggle_flashlight()
+		await Gallery.finish(get_window())
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo: return

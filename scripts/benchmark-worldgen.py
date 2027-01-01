@@ -10,6 +10,7 @@ from statistics import median
 import subprocess
 import sys
 
+from agent.engine import check_version
 from agent.tooling import ROOT, git, godot_console, require_tool, utf8_console
 
 TARGETS = ("near", "seam", "far")
@@ -45,9 +46,7 @@ def save_json(path, data):
 def benchmark(options):
     engine = [str(godot_console(require_tool("godot", override=options.godot)))]
     version = subprocess.check_output([*engine, "--version"], encoding="utf-8", timeout=10).strip()
-    expected = (ROOT / ".godot-version").read_text(encoding="utf-8").strip()
-    if not version.startswith(f"{expected}.stable."):
-        raise ValueError(f"Expected Godot {expected}.stable, found {version}")
+    check_version(ROOT, version)
     if not (ROOT / ".godot/global_script_class_cache.cfg").is_file():
         raise ValueError("Import the project before benchmarking.")
     batch = datetime.now().strftime("%Y%m%d-%H%M%S-%f") + f"-{os.getpid()}"
