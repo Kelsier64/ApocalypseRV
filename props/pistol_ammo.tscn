@@ -22,6 +22,7 @@ script = ExtResource("1")
 definition = SubResource("Definition")
 mass = 0.32
 continuous_cd = true
+grip_style = 2
 
 [node name="Visuals" parent="." instance=ExtResource("3")]
 

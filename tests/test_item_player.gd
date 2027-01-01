@@ -1244,6 +1244,7 @@ func check_carry_grip_styles() -> void:
 		"lighting/chemical_lightstick": Item.GripStyle.WRAP,
 		"medical/painkillers": Item.GripStyle.PINCH,
 		"food/energy_bar": Item.GripStyle.PINCH,
+		"pistol_ammo": Item.GripStyle.PINCH,
 		"medical/first_aid_kit": Item.GripStyle.PALM,
 		"food/military_ration": Item.GripStyle.PALM,
 	}
@@ -1286,7 +1287,7 @@ func check_carry_grip_styles() -> void:
 	await steps(20)
 	check(carry.active_hand == "L", "A one-armed player uses the left wrap grip")
 	check_wrap_contacts(carry, actor.held_item_node, "left hand")
-	for slug: String in ["food/energy_bar", "medical/painkillers", "food/military_ration"]:
+	for slug: String in ["food/energy_bar", "pistol_ammo", "medical/painkillers", "food/military_ration"]:
 		clear_bag()
 		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
 		await steps(2)

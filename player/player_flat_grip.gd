@@ -69,7 +69,9 @@ func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String) ->
 		var x := clampf(across + offset.x, -span * .5 + .006, span * .5 - .006)
 		var y := clampf(along + offset.y, -length * .5 + .006, length * .5 - .006)
 		var outward := Vector3.UP if digit == "thumb" else Vector3.DOWN
-		tips[digit] = _face(middle + radial * x + forward * y, outward, box, triangles) + outward * .005
+		# Reaching over a thick box tilts the thumb, which lowers its broad pad.
+		var skin := .005 + (.003 * smoothstep(.025, .045, box.size.y) if pinch and digit == "thumb" else 0.0)
+		tips[digit] = _face(middle + radial * x + forward * y, outward, box, triangles) + outward * skin
 
 func _face(seed: Vector3, outward: Vector3, box: AABB, triangles: PackedVector3Array) -> Vector3:
 	var origin := seed + outward * (box.size.y + .05)
