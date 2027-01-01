@@ -96,8 +96,8 @@ Each slot keeps a stable ID such as `region:0,0:slot:connected0`. Contents, loot
 | Abandoned car | 0 to 4 units, most intervals have none. Each unit is independently selected for position and orientation, possibly blocking the entire road | `RoadSpawns` |
 | Blockade (paused, off in play) | At most one per 300 m, about 0.45 per km of road. A cluster of 2 to 6 vehicles that leaves a winding gap or closes the road | [RoadBlockades](../../world/terrain/road_blockades.gd) |
 | Spike strip | At most one, placed across the road surface | `STRIP_CHANCE` |
-| Barrel | At most one, placed in the central area of the road surface, can be picked up | `BARREL_CHANCE` |
-| Barrel Man | At most one, standing near the center of the road surface | `BARREL_MAN_CHANCE` |
+| Barrel | At most one, real or a Barrel Man, at the same chance on every difficulty. Most stand on the gravel shoulder on either side, a few on the carriageway. A real one can be picked up | `BARREL_CHANCE`, `BARREL_ON_ROAD_SHARE` |
+| Barrel Man | Replaces a share of those barrels, set by the [difficulty](enemies.md#difficulty-and-monsters). Both kinds use the same places, so the spot gives nothing away. The same seed keeps every barrel in place on all difficulties | `barrel_men` in [difficulty_profile.tres](../../core/difficulty_profile.tres) |
 
 - The first `RoadSpawns.SAFE_DISTANCE` (450 m) around the origin, junctions, crossing approaches and abandoned trails have no road events.
 - Blockades are paused since 2026-12-26 because the result was not convincing. `WorldProfile.road_blockades()` returns false. Tests and the **Wreck gap** and **Blocked road** bookmarks use [BlockadeProfile](../../tests/support/blockade_profile.gd), which turns them on. The abandoned cars above stay and can still be moved. The rules below apply when blockades are on.

@@ -76,9 +76,8 @@ static func _cover(at: Vector2, reach: float, world: WorldField, cell: Vector2i,
 static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2, grid: TerrainGrid, events: Dictionary, blockades: Array[float]) -> void:
 	var id := "road:%d:%s:%d" % [world.world_seed, road.id, block]
 	var wrecks := RoadSpawns._wreck_count(SitePlan.random_for(world.world_seed, id, "wrecks", 1).randf())
-	var slots := ["strip", "barrel", "man"]
-	var chances := [RoadSpawns.STRIP_CHANCE, Difficulty.loot_chance(RoadSpawns.BARREL_CHANCE),
-		Difficulty.monster_chance(RoadSpawns.BARREL_MAN_CHANCE)]
+	var slots := ["strip", "barrel"]
+	var chances := [RoadSpawns.STRIP_CHANCE, RoadSpawns.BARREL_CHANCE]
 	for i in wrecks:
 		slots.append("wreck%d" % i)
 		chances.append(1.0)
@@ -87,18 +86,24 @@ static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2
 	for i in slots.size():
 		var rng := SitePlan.random_for(world.world_seed, id, slots[i], 1)
 		if rng.randf() >= chances[i]: continue
-		var s := block * BLOCK + 15.0 + ((i * 3 + block) % 7) * 20.0 + rng.randf_range(-3.0, 3.0)
+		# Station 2 stays empty. Wrecks start at 3.
+		var station := i if i < 2 else i + 1
+		var s := block * BLOCK + 15.0 + ((station * 3 + block) % 7) * 20.0 + rng.randf_range(-3.0, 3.0)
 		if s < 45 or s > road.along[-1] - 45 or not road.clear_of_crossings(s, 38): continue
 		if blockades.any(func(place: float) -> bool: return absf(place - s) < RoadBlockades.QUIET): continue
 		var pose := road.pose_at(s)
-		var margin := 2.45 if i >= 3 else 1.3
-		var offset: float = OpenRoad.WIDTH[road.kind] * 0.5 - margin
-		pose.origin += pose.basis.x * rng.randf_range(-offset, offset)
+		var half: float = OpenRoad.WIDTH[road.kind] * 0.5
+		var reach := half - (2.45 if i >= 2 else 1.3)
+		var offset := rng.randf_range(-reach, reach)
+		if slots[i] == "barrel" and rng.randf() >= RoadSpawns.BARREL_ON_ROAD_SHARE:
+			reach = half + OpenRoad.SHOULDER
+			offset = (half + OpenRoad.SHOULDER * 0.5 + rng.randf_range(-1.0, 1.0) * RoadSpawns.BARREL_SHOULDER_JITTER) * (1.0 if rng.randf() < 0.5 else -1.0)
+		pose.origin += pose.basis.x * offset
 		var p := Vector2(pose.origin.x, pose.origin.z)
 		if not bounds.grow(-RoadSpawns.SEAM_MARGIN).has_point(p): continue
 		if p.length() < RoadSpawns.SAFE_DISTANCE or not grid.probe(p.x, p.y) or grid.occupied: continue
 		var q := world.locations.nearest(p)
-		if q.get("id") != road.id or q.other_distance < 21.0 or q.distance > q.width * 0.5 - margin: continue
+		if q.get("id") != road.id or q.other_distance < 21.0 or q.distance > reach: continue
 		pose.origin.y = grid.height
 		var right := pose.basis.x.slide(grid.normal).normalized()
 		pose.basis = Basis(right, grid.normal, right.cross(grid.normal))
@@ -107,12 +112,14 @@ static func _events(world: WorldField, road: OpenRoad, block: int, bounds: Rect2
 				pose.origin += grid.normal * 0.04
 				events.strips.append({"transform": pose})
 			"barrel":
-				pose.origin += grid.normal * 0.5
-				events.barrels.append({"transform": pose, "scene": RoadSpawns.OIL_BARREL_SCENE, "id": id + ":barrel"})
-			"man":
-				events.monsters.append(pose.origin + Vector3.UP * 0.5)
-				events.monster_scenes.append(RoadSpawns.BARREL_MAN_SCENE)
-				events.monster_yaws.append(rng.randf_range(-PI, PI))
+				# Its own stream, so a harder level only turns more of the same barrels into Barrel Men.
+				if SitePlan.random_for(world.world_seed, id, "barrel_man", 1).randf() < Difficulty.barrel_man_share():
+					events.monsters.append(pose.origin + Vector3.UP * 0.5)
+					events.monster_scenes.append(RoadSpawns.BARREL_MAN_SCENE)
+					events.monster_yaws.append(rng.randf_range(-PI, PI))
+				else:
+					pose.origin += grid.normal * 0.5
+					events.barrels.append({"transform": pose, "scene": RoadSpawns.OIL_BARREL_SCENE, "id": id + ":barrel"})
 			_:
 				pose.origin += grid.normal * 0.08
 				pose.basis *= Basis(Vector3.UP, rng.randf_range(-0.65, 0.65))

@@ -150,10 +150,9 @@ Cheating rules:
 The [loot factor](player.md#difficulty) applies to:
 
 - a site marker's spawn chance (`PoiLootPoint.effective_chance`). A marker stays as authored when it is `guaranteed`, or certain with its own candidates. Chances cap at 1, so easy adds less at small sites (most of their markers are already certain or near it) than in bunkers;
-- the supply budget of bunkers and megashelters. Guaranteed draws, the jackpot and fixed items stay;
-- the chance of a loose oil barrel on a road.
+- the supply budget of bunkers and megashelters. Guaranteed draws, the jackpot and fixed items stay.
 
-Barrels inside bunkers do not change. The same seed and level give the same supplies. The supervisor only asks for supplies made of materials that hard sites still yield ([test](../../tests/test_difficulty.gd)).
+Barrels inside bunkers do not change. Roads hold the same number of barrels at every level, but [more of them are Barrel Men](enemies.md#difficulty-and-monsters) on harder ones. The same seed and level give the same supplies. The supervisor only asks for supplies made of materials that hard sites still yield ([test](../../tests/test_difficulty.gd)).
 
 ## Implementation contracts
 

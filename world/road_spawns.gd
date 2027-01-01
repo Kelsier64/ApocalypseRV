@@ -3,8 +3,12 @@ class_name RoadSpawns
 ## Pure deterministic road encounters. No loaded-node queries or global RNG.
 const BARREL_MAN_SCENE := "res://enemies/barrel_man.tscn"
 const OIL_BARREL_SCENE := "res://props/oil_barrel.tscn"
+## Any barrel, real or Barrel Man, at every difficulty. `Difficulty.barrel_man_share` decides which.
 const BARREL_CHANCE := 0.20
-const BARREL_MAN_CHANCE := 0.08
+## Share of those barrels on the carriageway. The rest stand on the shoulder.
+const BARREL_ON_ROAD_SHARE := 0.20
+## How far a shoulder barrel strays from the middle of the shoulder.
+const BARREL_SHOULDER_JITTER := 0.4
 const STRIP_CHANCE := 0.15
 const SAFE_DISTANCE := 450.0
 const SEAM_MARGIN := 5.0

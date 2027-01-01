@@ -20,7 +20,7 @@ Movement, stamina, health and death, limb loss, hunger, SAN and body printing. C
 
 ### Difficulty
 
-The level picked at dispatch scales four things and nothing else. [difficulty_profile.tres](../../core/difficulty_profile.tres) holds every factor; normal is 1.
+The level picked at dispatch changes five things and nothing else. [difficulty_profile.tres](../../core/difficulty_profile.tres) holds every value. The first four are factors with normal at 1, the last is a plain share.
 
 | Scales | Easy | Normal | Hard | Where |
 |---|---|---|---|---|
@@ -28,6 +28,7 @@ The level picked at dispatch scales four things and nothing else. [difficulty_pr
 | How fast hunger falls | 0.7 | 1 | 1.3 | `PlayerSurvival.advance` |
 | Supplies generated | 1.35 | 1 | 0.7 | [loot](economy.md#difficulty-and-supplies) |
 | How often monsters appear | 0.65 | 1 | 1.4 | [encounters](enemies.md#difficulty-and-monsters) |
+| Road barrels that are Barrel Men | 15% | 30% | 40% | [road events](world.md#road-events) |
 
 The quota deadline, SAN rates and food values do not change. Difficulty does not scale scripted deaths such as executions, scrapping or a fatal head bite. The level is not saved: loading a checkpoint keeps the level of the running game.
 
