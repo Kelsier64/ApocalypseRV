@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/oil_barrel.gd" id="item"]
+[ext_resource type="PackedScene" path="res://assets/models/dispatch_network/warhead.glb" id="model"]
+
+[sub_resource type="CylinderShape3D" id="casing"]
+height = 1.92
+radius = 0.216
+
+[sub_resource type="BoxShape3D" id="fins"]
+size = Vector3(0.752, 0.516, 0.032)
+
+[node name="StrikeDud" type="RigidBody3D"]
+mass = 20.0
+script = ExtResource("item")
+item_name = "Strike Dud"
+is_large = true
+bottom_face = 2
+floor_placement_origin = Vector3(0, 0, -0.278)
+scrap_yields = {"Chemicals": Vector2(4, 6), "Metal Parts": Vector2(6, 10)}
+hold_rotation = Vector3(0, 0, -32)
+carry_offset = Vector3(0.25, 0.08, 0)
+
+[node name="Casing" type="CollisionShape3D" parent="."]
+shape = SubResource("casing")
+
+[node name="FinsA" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.658, 0)
+rotation = Vector3(0, 0.7853982, 0)
+shape = SubResource("fins")
+
+[node name="FinsB" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.658, 0)
+rotation = Vector3(0, -0.7853982, 0)
+shape = SubResource("fins")
+
+[node name="Rocket" parent="." instance=ExtResource("model")]
+position = Vector3(0, -0.96, 0)
+scale = Vector3(0.8, 0.8, 0.8)
+
+[node name="GripRight" type="Marker3D" parent="."]
+position = Vector3(0.16, 0.22, 0.14)
+
+[node name="GripLeft" type="Marker3D" parent="."]
+position = Vector3(-0.16, 0.04, 0.14)

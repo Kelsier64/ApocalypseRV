@@ -19,6 +19,7 @@ var _road: OpenRoad
 var _seed := 1
 var _place := "Road ahead"
 var _dud := false
+var _salvage_round: StrikeImpact
 
 
 func setup(controls: PlaygroundControls) -> void:
@@ -52,7 +53,12 @@ func setup(controls: PlaygroundControls) -> void:
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	var sky := ["Day", "Overcast"]
 	_set_sky(sky[0], sky[1])
+	_plant_salvage_dud()
 	controls.section("Strike")
+	controls.note("A planted dud stands a few steps ahead. Hold E to pull it, then try G or hold E at the powered recycler.")
+	controls.button("Plant a dud beside the RV", _plant_salvage_dud)
+	controls.button("Give a loaded pistol", func() -> void:
+		player.add_item("Pistol", false, "res://props/pistol.tscn", {"pistol": {"loaded_rounds": PistolRules.MAGAZINE_CAPACITY}}))
 	controls.button("Drop one now", drop)
 	controls.toggle("Next one is a dud", false, func(on: bool): _dud = on)
 	controls.choice("Where", PackedStringArray(PLACES.keys()), 0, func(index: int): _place = PLACES.keys()[index])
@@ -75,11 +81,24 @@ func drop() -> StrikeImpact:
 	var spread := RandomNumberGenerator.new()
 	spread.seed = _seed
 	var at := _frame * Vector3(offset.x + spread.randf_range(-0.8, 0.8), 0, -offset.y - spread.randf_range(-1.5, 1.5))
+	var item := _spawn_round(at, _place != "Verge", _dud)
+	_seed += 1
+	return item
+
+
+func _plant_salvage_dud() -> void:
+	if is_instance_valid(_salvage_round):
+		rounds.erase(_salvage_round)
+		_salvage_round.queue_free()
+	_salvage_round = _spawn_round(_frame * Vector3(3.0, 0, -3.8), true, true)
+	_salvage_round.finish()
+
+
+func _spawn_round(at: Vector3, paved: bool, dud: bool) -> StrikeImpact:
 	var item := StrikeImpact.new()
 	add_child(item)
-	item.setup(_seed, Vector2(at.x, at.z), _place != "Verge", _dud, ground)
+	item.setup(_seed, Vector2(at.x, at.z), paved, dud, ground)
 	rounds.append(item)
-	_seed += 1
 	return item
 
 

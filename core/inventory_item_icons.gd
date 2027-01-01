@@ -56,6 +56,7 @@ const ICONS := {
 	"res://props/scavenge_loot/cash_register.tscn": preload("res://assets/inventory/cash_register.png"),
 	"res://props/scavenge_loot/vending_machine_core.tscn": preload("res://assets/inventory/vending_machine_core.png"),
 	"res://props/oil_barrel.tscn": preload("res://assets/inventory/oil_barrel.png"),
+	"res://props/strike_dud.tscn": preload("res://assets/inventory/strike_dud.png"),
 	"res://props/battery.tscn": preload("res://assets/inventory/battery.png"),
 	"res://props/battery_large.tscn": preload("res://assets/inventory/battery_large.png"),
 	"res://props/wheel.tscn": preload("res://assets/inventory/wheel.png"),

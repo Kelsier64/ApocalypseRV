@@ -10,6 +10,7 @@ const SEEN := 0.42 ## Seconds before the hit that the round and its trail can be
 const LINGER := 3.0 ## Seconds that the trail hangs in the air.
 const TRAIL := SPEED * SEEN ## The whole path on show.
 const SUNK := 0.85 ## Metres of a dud's nose under the ground.
+const ROUND_LENGTH := 2.4
 const BLAST_SCALE := 2.5
 const SET := 3.4 ## Metres the fireball is lowered into the crater.
 const BOOM := preload("res://assets/audio/events/strike/blast.tres")
@@ -24,6 +25,7 @@ var _back: Vector3 ## Unit vector from the target back up the flight path.
 var _target: Vector3
 var _round: Node3D
 var _trail: MeshInstance3D
+var _plume: CPUParticles3D
 var _hit := false
 
 
@@ -192,19 +194,39 @@ func _smoke() -> void:
 	growth.add_point(Vector2(1, 2.6))
 	plume.scale_amount_curve = growth
 	plume.color_ramp = BLAST._alpha([0.0, 0.8, 0.45, 0.0])
-	plume.position = _target + _back * (2.40 - SUNK)
+	plume.position = _target + _back * (ROUND_LENGTH - SUNK)
 	add_child(plume)
+	_plume = plume
 
 
-## A dud is an obstacle: the one part of a strike with a body.
+## Keep the full-size obstacle and its smoke with the crater until the rocket leaves.
 func _stand() -> void:
-	var body := StaticBody3D.new()
+	var body := PlantedStrikeDud.new()
+	body.name = "PlantedDud"
+	body.item_name = "Strike Dud"
+	body.is_large = true
+	body.is_fixed = true
+	body.freeze = true
 	var shape := CollisionShape3D.new()
 	var tube := CylinderShape3D.new()
 	tube.radius = 0.27
-	tube.height = 2.40
+	tube.height = ROUND_LENGTH
 	shape.shape = tube
 	body.add_child(shape)
+	var fins := BoxShape3D.new()
+	fins.size = Vector3(0.94, 0.645, 0.04)
+	for angle in [-PI / 4.0, PI / 4.0]:
+		var fin := CollisionShape3D.new()
+		fin.shape = fins
+		fin.rotation.y = angle
+		fin.position.y = 0.8225
+		body.add_child(fin)
 	_pose()
-	body.transform = _round.transform.translated_local(Vector3.UP * 1.2)
+	body.transform = _round.transform.translated_local(Vector3.UP * ROUND_LENGTH * 0.5)
+	body.removing.connect(_clear_dud, CONNECT_ONE_SHOT)
 	add_child(body)
+
+
+func _clear_dud() -> void:
+	_round.hide()
+	_plume.queue_free()

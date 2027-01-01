@@ -3,6 +3,7 @@ class_name OilBarrel
 ## Explosive cargo shares the same ignition and safe handling rules.
 const OIL_BARREL_SCENE := "res://props/oil_barrel.tscn"
 const PROPANE_TANK_SCENE := "res://props/scavenge_loot/propane_tank.tscn"
+const STRIKE_DUD_SCENE := "res://props/strike_dud.tscn"
 
 @export var vehicle_explosion_speed: float = 6.0
 @export var fall_explosion_height: float = 2.0

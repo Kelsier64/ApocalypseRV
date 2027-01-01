@@ -61,6 +61,9 @@ func _run() -> void:
 	await _build()
 	await _final_protected()
 	await _tear_down()
+	await _build()
+	await _salvage_dud()
+	await _tear_down()
 	for message in failures: push_error(message)
 	if failures.is_empty(): print("PASS: strike siren, rounds, protections, sleep and endings")
 	quit(0 if failures.is_empty() else 1)
@@ -105,6 +108,87 @@ func _tear_down() -> void:
 	current_scene = null
 	world.free()
 	await process_frame
+
+
+func _salvage_dud() -> void:
+	player.set_physics_process(false)
+	player.global_position = Vector3(60, 0, 0)
+	var ray: RayCast3D = player.interaction
+	ray.set_physics_process(false)
+	var round := strikes._prepare(Vector2(60, -2), true, 0.0)
+	round.finish()
+	var planted := round.get_node("PlantedDud") as PlantedStrikeDud
+	var id := planted.persistent_id
+	player.camera.look_at(planted.global_position + planted.global_basis.y * 0.45)
+	await frames(2)
+	ray.force_raycast_update()
+	check(ray.get_collider() == planted, "Aimed interaction ray hits the planted rocket")
+	var duration := PlantedStrikeDud.PULL_TIME
+	ray._step_buttons(planted, true, false, duration * 0.75)
+	check(ray.action_progress.visible and player.inventory.active_item().is_empty(), "Partial pull shows progress and leaves the dud planted")
+	ray._step_buttons(planted, false, false, 0.0)
+	ray._step_buttons(planted, true, false, duration * 0.75)
+	check(not planted.is_queued_for_deletion(), "Releasing E cancels and the next pull starts from zero")
+	ray._step_buttons(planted, false, false, 0.0)
+	player.add_item("Oil Barrel", true, OilBarrel.OIL_BARREL_SCENE)
+	ray._step_buttons(planted, true, false, duration)
+	check(player.inventory.active_item().scene_path == OilBarrel.OIL_BARREL_SCENE and not planted.is_queued_for_deletion(), "A second large item cannot be pulled")
+	ray._step_buttons(planted, false, false, 0.0)
+	player.consume_active_item()
+	var body: Dictionary = player.body_state.capture()
+	player.sever_part(&"left_arm")
+	ray._step_buttons(planted, true, false, duration)
+	check(player.inventory.active_item().is_empty() and not planted.is_queued_for_deletion(), "One arm cannot pull the dud")
+	ray._step_buttons(planted, false, false, 0.0)
+	player.body_state.restore(body)
+	ray._step_buttons(planted, true, false, duration + 0.01)
+	var held := player.held_item_node as OilBarrel
+	check(held != null and held.scene_file_path == OilBarrel.STRIKE_DUD_SCENE and held.is_large, "Completing the pull equips the whole dud")
+	if held == null: return
+	var expected_length := StrikeImpact.ROUND_LENGTH * 0.8
+	check(is_equal_approx(held.get_placement_bounds().size.y, expected_length)
+		and held.get_node("Rocket").scale.is_equal_approx(Vector3.ONE * 0.8), "Dud mesh and collision shrink to 80 percent")
+	check(planted.is_queued_for_deletion() and not round._round.visible and round._plume.is_queued_for_deletion()
+		and round.crater.visible, "Pull clears the body, mesh and smoke, leaving the crater")
+	player.camera.rotation = Vector3.ZERO
+	await frames(4)
+	var container := WorldEntities.get_container(world)
+	player.drop_item()
+	var dropped := container.get_children().filter(func(node: Node) -> bool: return node is OilBarrel and node.persistent_id == id)
+	check(dropped.size() == 1 and player.inventory.active_item().is_empty(), "A normal G toss puts the same dud in WorldEntities")
+	if dropped.is_empty(): return
+	var salvage := dropped[0] as OilBarrel
+	await frames(Engine.physics_ticks_per_second * 2)
+	check(is_instance_valid(salvage), "Normal toss and landing do not ignite the dud")
+	if not is_instance_valid(salvage): return
+	check(salvage.get_node("Rocket").scale.is_equal_approx(Vector3.ONE * 0.8)
+		and is_equal_approx(salvage.get_placement_bounds().size.y, expected_length), "The dropped dud keeps its carry size")
+	player.global_position.x += StrikeControl.KEEP + 10.0
+	strikes._prepare(Vector2(player.global_position.x, 0), false, 1.0)
+	await frames(2)
+	check(not is_instance_valid(round) and is_instance_valid(salvage), "StrikeControl forgetting the crater leaves the recovered dud alone")
+	check(player.add_prop_item(salvage, salvage.scene_file_path), "Recovered dud can be picked up again")
+	salvage.queue_free()
+	var recycler: Item = rv.get_node("Scrapper")
+	rv.current_power = 10.0
+	var metals := rv.get_item_count(ItemNames.METAL_PARTS)
+	var chemicals := rv.get_item_count(ItemNames.CHEMICALS)
+	var yields: Dictionary = player.inventory.active_item().get("state", {}).get("scrap_yields", {})
+	ray._step_buttons(null, false, false, 0.0)
+	ray._step_buttons(recycler, true, false, 1.1)
+	check(recycler.props_being_crushed.size() == 1 and player.inventory.active_item().is_empty(), "Hold E feeds the dud lengthwise into the recycler")
+	if recycler.props_being_crushed.is_empty(): return
+	var input: OilBarrel = recycler.props_being_crushed[0].prop
+	check(recycler.FEED.fits(input, recycler), "An upright dud fits the production recycler opening")
+	input.receive_projectile_hit()
+	check(not input._explosion_queued, "A dud claimed by the recycler cannot ignite")
+	recycler.step_work(recycler.crush_time + 0.1)
+	var metal_yield: Vector2 = yields[ItemNames.METAL_PARTS]
+	var chemical_yield: Vector2 = yields[ItemNames.CHEMICALS]
+	var metal_gain := rv.get_item_count(ItemNames.METAL_PARTS) - metals
+	var chemical_gain := rv.get_item_count(ItemNames.CHEMICALS) - chemicals
+	check(metal_gain >= metal_yield.x and metal_gain <= metal_yield.y
+		and chemical_gain >= chemical_yield.x and chemical_gain <= chemical_yield.y, "Recycling deposits both materials inside the scene's ranges")
 
 
 ## Sets the countdown to this many real seconds before the final strike.

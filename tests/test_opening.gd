@@ -54,6 +54,7 @@ func run() -> void:
 		check(actors.size() == 2 and actors[0] is CorpseProp and actors[0].kind == "player"
 			and actors[1].item_name == network.dispatch.opening_item()
 			and actors[0].position.distance_to(actors[1].position) < 1.0, label + "driver with one requested item")
+		if seed_value == 42: _pull_opening_dud(walk)
 		walk.queue_free()
 		if await inside.build(field.opening.seed):
 			var count := _check_rooms(inside, label)
@@ -74,6 +75,16 @@ func run() -> void:
 	await process_frame
 	if not failed: print("PASS: reachable repair supplies on seeded opening floors")
 	quit(int(failed))
+
+func _pull_opening_dud(walk: Node3D) -> void:
+	var dud := walk.get_node("Dud/PlantedDud") as PlantedStrikeDud
+	var player := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	player.position = dud.position + Vector3(0, 0, 2)
+	walk.add_child(player)
+	player.interaction._step_buttons(dud, true, false, PlantedStrikeDud.PULL_TIME + 0.01)
+	var held := player.held_item_node as OilBarrel
+	check(held != null and held.scene_file_path == OilBarrel.STRIKE_DUD_SCENE and dud.is_queued_for_deletion(),
+		"The guaranteed opening dud can be pulled straight into the player's hands")
 
 func _check_rooms(inside: PoiInterior, label: String) -> int:
 	var placement := Placement.new(inside, RandomNumberGenerator.new())

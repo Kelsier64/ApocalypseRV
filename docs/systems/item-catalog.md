@@ -101,6 +101,7 @@
 | Remains | res://props/corpse.tscn | 大型 | 1.0 | 100.0 | 否 | — | 4.0–6.0 × Unknown Material, 1.0–2.0 × Unrefined Fuel | 是 | 是 |
 | Road Flare | res://props/lighting/road_flare.tscn | 小型 | 0.3 | 25.0 | 否 | road_flare（材料 1 × Chemicals, 1 × Unrefined Fuel、耗電 0.3、2.0 秒） | 0.0–1.0 × Chemicals | 是 | 是 |
 | Standard Engine | res://props/engine_standard.tscn | 大型 | 180.0 | 450.0 | 否 | engine_standard（材料 10 × Electronic Scrap, 30 × Metal Parts、耗電 8.0、20.0 秒） | 2.0–4.0 × Electronic Scrap, 8.0–12.0 × Metal Parts | 是 | 是 |
+| Strike Dud | res://props/strike_dud.tscn | 大型 | 20.0 | 100.0 | 否 | — | 4.0–6.0 × Chemicals, 6.0–10.0 × Metal Parts | 是 | 是 |
 | Survey Tablet | res://props/survey_tablet.tscn | 小型 | 0.6 | 100.0 | 否 | — | 1.0 × Electronic Scrap, 1.0 × Metal Parts | 是 | 是 |
 | Tire Patch Kit | res://props/repair/tire_patch_kit.tscn | 小型 | 1.0 | 30.0 | 否 | tire_patch_kit（材料 1 × Chemicals, 1 × Metal Parts, 3 × Rubber & Plastic、耗電 0.5、3.0 秒） | 1.0–2.0 × Rubber & Plastic | 是 | 是 |
 | Tomato Seeds | res://props/tomato_seeds.tscn | 小型 | 0.05 | 20.0 | 否 | — | — | 是 | 是 |

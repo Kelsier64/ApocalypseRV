@@ -35,7 +35,8 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 - Dropping with G leaves the same slot selected and the player empty-handed. Other items keep their slots, and pickups fill the first free slot.
 - Items are small or large. Large items take both hands, and the inventory can hold at most one. Picking it up selects it automatically and locks slot changes until it is thrown, used, or stored.
 - Holding a large item prevents climbing and driving. Receiving one during a climb safely detaches the player and returns them to normal movement.
-- Size comes from `ItemDefinition.is_large` or the scene's exported `is_large` when no definition is supplied. Oil barrels, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the Training Terminal are small.
+- Size comes from `ItemDefinition.is_large` or the scene's exported `is_large` when no definition is supplied. Oil barrels, Strike Duds, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the Training Terminal are small.
+- [Strike Duds](dispatch.md#overdue-strike) take two usable hands and a free large-item slot. Hold E for `PlantedStrikeDud.PULL_TIME` to equip the rocket. Its recovered size is about 1.9 m by 0.75 m across the fins and stays the same in inventory or in the world. The recycler takes the rocket lengthwise through its normal large-item feed and yields 4–6 Chemicals and 6–10 Metal Parts.
 - The inventory bar is hidden while driving.
 
 ### Pickup and throwing
@@ -163,7 +164,7 @@ Hold it to see the on-foot map. Find one in the RV's item box at the start, craf
 - Craft a Pistol, take one from the single-room garage starting supplies, or look for a rare drop at a roadside checkpoint or in a deep bunker. The checkpoint, mid-bunker, and deep-bunker loot tables also include ammunition.
 - Left-click fires a single shot, holding right-click aims, and R reloads. During placement preview, R still switches the placement mode.
 - `PistolRules` defines magazine capacity, rounds per box, damage, shot interval, range, and reload time. Shots have no penetration or headshot bonus.
-- A direct hit detonates a loose or placed Oil Barrel or Propane Tank.
+- A direct hit detonates a loose or placed Oil Barrel, Propane Tank, or Strike Dud. Planted Strike Duds can also detonate.
 - Each ammo box takes one slot. When reloading finishes, it fills the magazine from boxes in inventory order and removes any empty boxes automatically.
 - Firing takes at least one usable arm. Reloading takes two.
 - Firing is blocked while sprinting, climbing, moving prone, seated, using an interface, in placement preview, or grabbed. These states also interrupt a reload without spending ammunition. The player can fire while prone and stationary.

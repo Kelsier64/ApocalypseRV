@@ -182,7 +182,7 @@ func capture_world(world: Node) -> Dictionary:
 
 func _collect_actors(node: Node, result: Array[Dictionary]) -> void:
 	for child in node.get_children():
-		if child.is_queued_for_deletion() or child.is_in_group(Groups.CHASSIS) or child.is_in_group(Groups.PLAYER) or child is CrawlerEncounter: continue
+		if child.is_queued_for_deletion() or child.is_in_group(Groups.CHASSIS) or child.is_in_group(Groups.PLAYER) or child is CrawlerEncounter or child is StrikeImpact: continue
 		var saved := WorldActorSnapshot.capture(child)
 		if not saved.is_empty(): result.append(saved)
 		elif not (child is Item or child is Monster): _collect_actors(child, result)
@@ -477,7 +477,7 @@ func _remove_gameplay_groups(node: Node) -> void:
 
 func _collect_removable(node: Node, result: Array[Node]) -> void:
 	for child in node.get_children():
-		if child.is_in_group(Groups.PLAYER): continue
+		if child.is_in_group(Groups.PLAYER) or child is StrikeImpact: continue
 		if child is Item or child is Monster or child.is_in_group(Groups.CHASSIS):
 			result.append(child)
 		else:
