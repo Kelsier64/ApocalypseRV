@@ -1169,7 +1169,7 @@ func _survey_kit(stage: Node) -> void:
 		_survey_key(KEY_LEFT)
 		_survey_key(KEY_ESCAPE)
 		await physics_frame
-	_survey_key(KEY_2)
+	_survey_key(KEY_3) # The first empty slot: Open starts with the portable and a ground anchor.
 	await physics_frame
 	check(not stage.driver.held_item_node and tablet.live, "Stowing the portable leaves the dash live")
 	var remote: SurveyTablet = load(SurveyTablet.SCENE).instantiate()
