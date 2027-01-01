@@ -1244,9 +1244,11 @@ func check_carry_grip_styles() -> void:
 		"lighting/road_flare": Item.GripStyle.WRAP,
 		"lighting/chemical_lightstick": Item.GripStyle.WRAP,
 		"medical/painkillers": Item.GripStyle.PINCH,
-		"food/energy_bar": Item.GripStyle.PINCH,
+		"tomato_seeds": Item.GripStyle.PINCH,
 		"electronic_compass": Item.GripStyle.PALM,
-		"food/military_ration": Item.GripStyle.PALM,
+		"food/energy_bar": Item.GripStyle.CRADLE,
+		"food/military_ration": Item.GripStyle.CRADLE,
+		"food/tomatoes": Item.GripStyle.CRADLE,
 		"pistol_ammo": Item.GripStyle.CRADLE,
 		"food/beef_jerky": Item.GripStyle.CRADLE,
 		"repair/duct_tape": Item.GripStyle.CRADLE,
@@ -1294,7 +1296,7 @@ func check_carry_grip_styles() -> void:
 	await steps(20)
 	check(carry.active_hand == "L", "A one-armed player uses the left wrap grip")
 	check_wrap_contacts(carry, actor.held_item_node, "left hand")
-	for slug: String in ["food/energy_bar", "medical/painkillers", "food/military_ration"]:
+	for slug: String in ["tomato_seeds", "medical/painkillers"]:
 		clear_bag()
 		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
 		await steps(2)
@@ -1398,15 +1400,12 @@ func check_packet_contacts(carry: Node, held: Item, note: String) -> void:
 	for mesh: MeshInstance3D in carry._source_meshes(held):
 		var relative := held.global_transform.affine_inverse() * mesh.global_transform
 		faces.append_array(relative * mesh.mesh.get_faces())
-	var pinch := held.grip_style == Item.GripStyle.PINCH
 	var seal := held.get_node_or_null("PinchContact") as Marker3D
 	var pinch_point := Vector3.ZERO
 	if seal:
 		pinch_point = held.to_local(seal.global_position)
 		if side == "L": pinch_point.x = -pinch_point.x
 	var touching_pads := {}
-	if not pinch:
-		check(visible_surface_distance(held, carry_palm(side)) < .01, "Palm supports the ration pouch: " + note)
 	for digit: String in ["thumb", "thumb pad", "index", "middle", "ring", "pinky"]:
 		var outward := Vector3.UP if digit.begins_with("thumb") else Vector3.DOWN
 		var nearest := INF
@@ -1428,7 +1427,7 @@ func check_packet_contacts(carry: Node, held: Item, note: String) -> void:
 				nearest = minf(nearest, absf(distance - .25))
 				if seal and absf(distance - .25) < .005:
 					patch_points.append(Vector2(vertex.x, vertex.z))
-		var spare := pinch and (digit in ["ring", "pinky"] or (seal != null and digit == "middle"))
+		var spare := digit in ["ring", "pinky"] or (seal != null and digit == "middle")
 		check(clearance >= -.002 and (spare or nearest < .008), "Skinned packet finger stays on its side: %s %s gap=%.4f clearance=%.4f" % [note, digit, nearest, clearance])
 		touching_pads[digit] = patch_points
 	if seal:

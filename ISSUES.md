@@ -160,9 +160,9 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Nothing. [RelayApron](world/terrain/relay_apron.gd) puts every slab at the yard's level, also the lifted ones up to 3.6 m outside the paving, and does not ask for the ground's height there.
 - **Unknown.** How many stations show it.
 
-## Glove Enters Some Held Food
+## Glove Enters the Held Tomato Seeds
 
-- **Symptom.** The glove's palm, thumb or cuff sinks into three held foods: Tomatoes by up to 12 mm, the Energy Bar by 8 mm and the Military Ration by 6 mm.
-- **Reproduction.** On top of 33cf8944, equip each one in [player_carry_playground](tests/playgrounds/player_carry_playground.tscn) with the Hands camera. The depths came from a temporary script that tested the whole glove as `check_cradle` in [test_item_player.gd](tests/test_item_player.gd) does. Their own check, `check_packet_contacts`, only covers the fingertips.
-- **Tried.** Tomatoes with the CRADLE grip lay on the palm without clipping. This was not kept, because these grips were outside that task.
-- **Unknown.** Whether other items outside the CRADLE grip clip by a visible amount.
+- **Symptom.** The glove's palm sinks up to 5 mm into the seed packet, which uses the generic PINCH grip.
+- **Reproduction.** On top of 4ed21e79, equip Tomato Seeds in [player_carry_playground](tests/playgrounds/player_carry_playground.tscn) with the Hands camera. To measure it, call `check_cradle` on the packet in [test_item_player.gd](tests/test_item_player.gd). Its regular check, `check_packet_contacts`, only covers the fingertips.
+- **Tried.** Nothing on the seeds. The painkiller blister, the other pinched item, passed the same measurement.
+- **Unknown.** Whether items that keep the ordinary small-item pose clip by a visible amount.

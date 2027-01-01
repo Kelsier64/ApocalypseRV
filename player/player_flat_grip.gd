@@ -1,5 +1,5 @@
 extends RefCounted
-## An authored packet rests label-up on the fingertips or palm. Fit its contacts
+## An authored item is pinched at one end or lies on the open palm. Fit its contacts
 ## once in item space so every animation sample uses the same visible surfaces.
 var carry_basis: Basis
 var palm: Vector3
@@ -10,7 +10,7 @@ var two_finger_pinch := false
 ## The item-local side that faces away from the palm.
 var up := Vector3.UP
 ## Joint directions in palm space (thumbward, fingerward, out of the palm) for
-## a box lying on the open palm. Empty for thin packets, which use tips.
+## an item lying on the open palm. Empty for a pinch, which uses tips.
 var cradle := {}
 
 ## The glove's palm surface and the front of its cuff, in palm space.
@@ -26,7 +26,7 @@ func _init(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, j
 	if box.size.z < minf(box.size.x, box.size.y): turn = Basis(Vector3.RIGHT, PI * .5)
 	var laid := Transform3D(turn.inverse(), Vector3.ZERO)
 	if item.grip_style == Item.GripStyle.CRADLE: _fit_cradle(laid * box, side, joints)
-	else: _fit(item, laid * box, meshes, side, laid)
+	else: _fit_pinch(item, laid * box, meshes, side, laid)
 	up = turn * Vector3.UP
 	palm = turn * palm
 	wrist = turn * wrist
@@ -36,8 +36,7 @@ func _init(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, j
 	var marker := item.get_node_or_null("GripRight" if side == "R" else "GripLeft") as Node3D
 	if marker != null: palm = item.to_local(marker.global_position)
 
-func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, laid: Transform3D) -> void:
-	var pinch := item.grip_style == Item.GripStyle.PINCH
+func _fit_pinch(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, laid: Transform3D) -> void:
 	var handed := 1.0 if side == "R" else -1.0
 	var forward := Vector3.RIGHT if box.size.x > box.size.z else Vector3.FORWARD
 	# Angle the broad face into view and keep the long dimension above the grip.
@@ -48,16 +47,16 @@ func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, la
 	var span := absf(box.size.dot(radial))
 	var length := absf(box.size.dot(forward))
 	var middle := box.get_center()
-	# Support the near end, leaving the rest of the wrapper or pouch visible.
-	var across := -span * .5 + .008 if pinch else span * .5 - minf(span * .48, .033)
-	var along := -length * .5 + (-.009 if pinch else .043)
+	# Support the near end, leaving the rest of the packet visible.
+	var across := -span * .5 + .008
+	var along := -length * .5 - .009
 	var anchor := middle + radial * across + forward * along
 	var triangles := PackedVector3Array()
 	for mesh in meshes:
 		var relative := item.global_transform.affine_inverse() * mesh.global_transform
 		triangles.append_array(laid * relative * mesh.mesh.get_faces())
 	var seal := item.get_node_or_null("PinchContact") as Marker3D
-	if pinch and seal != null:
+	if seal != null:
 		two_finger_pinch = true
 		# Both fingertips oppose at one spot on the clear seal. Leave room for
 		# the bent index behind the foil and the other fingers below its edge.
@@ -72,21 +71,14 @@ func _fit(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, la
 		var index_center := point - radial * .005 - forward * .002
 		tips["index"] = _face(index_center, Vector3.DOWN, box, triangles) + Vector3.DOWN * .003
 		return
-	if pinch:
-		palm = anchor - Vector3.UP * (box.size.y * .5 + .009)
-	else:
-		palm = _face(anchor, Vector3.DOWN, box, triangles) - Vector3.UP * .002
-	var tilt := .78 if pinch else .28
-	var hand_radial := radial * cos(tilt) + Vector3.UP * sin(tilt)
+	palm = anchor - Vector3.UP * (box.size.y * .5 + .009)
+	var hand_radial := radial * cos(.78) + Vector3.UP * sin(.78)
 	wrist = Basis(hand_radial, forward, hand_radial.cross(forward))
 	var offsets := {
-		"thumb": Vector2(.014, .036 if pinch else .045),
+		"thumb": Vector2(.014, .036),
 		"index": Vector2(.012, .065),
-		"middle": Vector2(.001 if pinch else -.004, .076),
+		"middle": Vector2(.001, .076),
 	}
-	if not pinch:
-		offsets["ring"] = Vector2(-.024, .077)
-		offsets["pinky"] = Vector2(-.041, .063)
 	for digit: String in offsets:
 		var offset: Vector2 = offsets[digit]
 		var x := clampf(across + offset.x, -span * .5 + .006, span * .5 - .006)
