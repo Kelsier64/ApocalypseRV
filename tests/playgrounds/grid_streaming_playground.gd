@@ -143,6 +143,14 @@ func _ready() -> void:
 	set_process(false)
 	set_meta("entity_domain", true)
 	var scenario := PlaygroundControls.scenario(SCENARIOS[0])
+	# A bookmark name opens the open world at that landmark.
+	if BOOKMARKS.has(scenario):
+		destination = BOOKMARKS[scenario]
+		scenario = "Open"
+	elif scenario not in SCENARIOS:
+		push_error("Unknown scenario or bookmark: " + scenario)
+		get_tree().quit(1)
+		return
 	print("PLAYGROUND scenario=", scenario)
 	var open := scenario == "Open"
 	stream = WorldGenerator.new() if open else Streamer.new()
