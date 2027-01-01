@@ -36,6 +36,10 @@ func relay_seed(_region: Vector2i) -> int:
 func relay_walk(_region: Vector2i) -> float:
 	return -1.0
 
+## Whether a station keeps the instanced ground floor, as the opening one does. A staged scene may ask for it.
+func relay_instanced(_region: Vector2i) -> bool:
+	return false
+
 ## A staged scene may pick a station's fence lines across the way in ("fences"), "hedgehogs", power "line", the
 ## old "front" of trenches and mines, tall grass for "cover" and the number of "wrecks".
 ## RelayMix deals what it leaves out.

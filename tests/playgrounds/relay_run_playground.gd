@@ -222,15 +222,23 @@ func _tune(row: Dictionary) -> void:
 	else: tablet.refresh()
 
 
+## This station's rooms once they work: its real floors, or the instance the player is in.
+func _inside() -> Node3D:
+	for floors: StationFloors in get_tree().get_nodes_in_group(&"station_floors"):
+		if floors.instance_id == site.id and floors.station != null: return floors
+	var interior: PoiInterior = $PoiInstances.interior
+	return interior if interior != null and interior.station != null else null
+
+
 ## Repairs a dark station on the way.
 func _stand_at_port() -> void:
 	var manager: PoiInstanceManager = $PoiInstances
 	if network.need(site.id).get("power", false): network.offer(site.id, DispatchNetwork.rules().power_items[0])
-	if manager.interior == null:
+	if _inside() == null and manager.interior == null:
 		for found in get_tree().get_nodes_in_group("poi_entrances"):
 			if found.get_meta("poi_id", "") == site.id: await manager.enter(player, found, site.id, found.get_meta("poi_seed"))
-	if manager.interior == null or manager.interior.station == null: return
-	var room := manager.interior.station.room
+	if _inside() == null: return
+	var room: DispatchRoom = _inside().station.room
 	if room.abandoned: room.come_online()
 	player.global_transform = Transform3D(room.port.global_basis.orthonormalized(), room.port.to_global(Vector3(0.1, 0.1, 1.9)))
 
@@ -252,7 +260,7 @@ func _hand(item: String) -> void:
 	for recipe in RecipeCatalog.all():
 		if recipe.display_name != item: continue
 		var scene: Item = load(recipe.scene_path).instantiate()
-		player.inventory.add_item(item, scene.is_large, recipe.scene_path)
+		player.add_item(item, scene.is_large, recipe.scene_path) # With its charge, unlike the bare inventory.
 		scene.free()
 	player.refresh_inventory()
 
@@ -290,11 +298,12 @@ func _tune_through() -> void:
 func _use_port() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CAPTURES))
 	await _expect(func() -> bool: return get_tree().get_nodes_in_group("poi_entrances").any(func(found: Node) -> bool: return found.get_meta("poi_id", "") == site.id), "the station streams in")
+	await _expect(func() -> bool: return StationLayout.supports(plan) == (_inside() != null), "its rooms are ready")
 	await _stand_at_port()
 	_give()
 	player._set_active_slot(1)
 	player.interaction.set_control_hints_enabled(true)
-	var room: DispatchRoom = $PoiInstances.interior.station.room
+	var room: DispatchRoom = _inside().station.room
 	var mouth := room.port.to_global(DispatchRoom.MOUTH)
 	await _expect(func() -> bool: return room.awake >= 1.0, "the station has power")
 	await _press_at(mouth)
@@ -353,10 +362,10 @@ func _walk() -> void:
 	await _look(view, site.building * Vector3(plan.access_point.x, 5.5, plan.depth * 0.5), "outside")
 	view = site.building * Vector3(plan.access_point.x + 16.0, 3.0, plan.depth * 0.5 + 34.0)
 	await _look(view, site.building * Vector3(plan.access_point.x, 14.0, plan.depth * 0.5), "code")
-	await manager.enter(player, building, site.id, building.get_meta("poi_seed"))
-	await _expect(func() -> bool: return manager.interior != null and manager.interior.station != null, "the interior opens with its station")
-	var station := manager.interior.station
-	var room := station.room
+	if not StationLayout.supports(plan): await manager.enter(player, building, site.id, building.get_meta("poi_seed"))
+	await _expect(func() -> bool: return _inside() != null, "the interior opens with its station")
+	var room: DispatchRoom = _inside().station.room
+	var outside := player.global_transform
 	var middle := room.room.global_transform
 	player.global_transform = middle * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 1.6))
 	player._set_active_slot(0)
@@ -364,7 +373,7 @@ func _walk() -> void:
 	await _shoot("room_before")
 	player._toggle_flashlight()
 	_give()
-	player._set_active_slot(player.inventory.items.size() - 1)
+	player._set_active_slot(1)
 	var needed := network.need(site.id)
 	print("RELAY_RUN need ", needed)
 	if needed.power: room.socket_control.interact(player)
@@ -374,11 +383,12 @@ func _walk() -> void:
 	await _shoot("room_after")
 	await _expect(func() -> bool: return network.broadcasting(site.id) if needed.power else network.completed(site.id), "the repair or delivery counts")
 	await get_tree().create_timer(6.0).timeout
-	player.global_transform = manager.interior.rooms[1].global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0))
+	player.global_transform = _inside().rooms[1 if manager.interior != null else 0].global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0))
 	await _shoot("hall_after")
 	var programmes: SignalProgrammes = rv.get_node("SurveyAntenna").programmes
-	var indoors := programmes.now(site.id, network) == null
-	await manager.leave()
+	var indoors := manager.interior == null or programmes.now(site.id, network) == null
+	if manager.interior != null: await manager.leave()
+	else: player.global_transform = outside
 	if needed.power:
 		var opening := func() -> bool: return programmes.now(site.id, network) != null and programmes.now(site.id, network).index == 0
 		await _expect(func() -> bool: return indoors and opening.call(), "a repaired station starts its programme once the player is outside")
