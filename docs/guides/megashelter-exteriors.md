@@ -1,6 +1,6 @@
 # Abandoned Megashelter Exterior: Outdoor Shell Construction Guide
 
-This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`; `MegashelterProfile.CONTENT_VERSION`). In the flak tower the gate's small door opens onto [real floors](../systems/poi.md#real-floors) inside the shell, and `Entrance` is the steel door to the underground. In the other families, and at the opening station, `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies.
+This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`; `MegashelterProfile.CONTENT_VERSION`). In the flak tower, twin towers and stepped blocks the gate's small door opens onto [real floors](../systems/poi.md#real-floors) inside the shell, and `Entrance` is the steel door to the underground. In the other families, and at the opening station, `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies.
 
 ## Silhouette families
 
@@ -8,7 +8,7 @@ Every station belongs to one of five families in `MegashelterFamilies.NAMES`. A 
 
 | Family | Always | Rolled |
 |---|---|---|
-| `stepped` | Blocks of different height grown from the entrance core | [Growth rules](#growth-rules) |
+| `stepped` | A low entrance block with a taller tower behind it and blocks of other heights around them | [Growth rules](#growth-rules) |
 | `silo` | At least three round stave silos behind a square entrance block, with a taller elevator tower | Three or four columns, one or two rows, radius, equal or stepped heights, conveyor gallery, tower side |
 | `flak` | A squat body under an overhanging deck with four eight-sided gun nests | Square, eight or twelve facets, storeys above the deck |
 | `topheavy` | A slim stem under a much wider block | Bracketed block, inverted steps, or a block slid to one side on leaning legs |
@@ -24,7 +24,7 @@ Every station belongs to one of five families in `MegashelterFamilies.NAMES`. A 
 
 A station that [starts the run abandoned](../systems/dispatch.md) is a ruin, and no other station is. `RelayGrounds` passes the state to `MegashelterPlan.generate(seed, profile, family, ruined)`; repair never rebuilds the shell.
 
-- **[MegashelterRuin](../../world/megashelter/megashelter_ruin.gd) decides.** It adds one or two bites (rough ellipsoids, `plan.ruin.bites`) and the debris. `HEAVY` is the share that loses a large part; the others lose a corner. Each family breaks where it is recognised: a burst drum, a sheared gun nest, a corner of the overhanging block, a bridge and the top of a tower. Stepped blocks lose a top corner or edge.
+- **[MegashelterRuin](../../world/megashelter/megashelter_ruin.gd) decides.** It adds one or two bites (rough ellipsoids, `plan.ruin.bites`) and the debris. `HEAVY` is the share that loses a large part; the others lose a corner. Each family breaks where it is recognised: a burst drum, a sheared gun nest, a corner of the overhanging block, a bridge and the top of a tower. Stepped blocks lose a front corner of the entrance block, low enough to see into from the yard.
 - **What stays.** `_guarded` lists the mast, the station code and the portal, and `LOWEST` keeps the walls near the ground whole. A bite shrinks until it clears them, or moves to another place. Masses, code, door and mast are those of the whole building.
 - **Heaps.** Each heap is a stack of upright boxes in `turned_boxes` and `footprint`, so the RV, people, navigation and plants all keep off it. It stays clear of the court and the way in. Debris on lower roofs is visual only. Colliders above the ground keep the shape of the whole building.
 - **Drawing.** Modules a bite reaches move to three extra batches with [the ruined surface](../../world/megashelter/megashelter_ruined_surface.gdshader), which discards what is missing; swallowed modules are dropped. [MegashelterBreaks](../../world/megashelter/megashelter_breaks.gd) builds the raw sections, floors, columns, bars, empty drums and rubble as one mesh on the worker. The outline is computed twice, in `MegashelterRuin.fracture` and in `megashelter_bite.gdshaderinc`: change both.
@@ -36,13 +36,12 @@ These sizes are the stepped family's. The others may reach the definition's `bui
 
 - Plan height map uses a 4 m grid, visual building height 4.5 m. Exterior walls are assembled in 13.5 m large blocks, equipment band height 1.4 m and actually recessed.
 - Core components include wall, rib_wall, corner, pier, beam, vent, entrance, roof, along with roof_plant, drain, service_spine, and buttress. Precise structure uses native geometry, roof reuses existing air conditioning and filtration equipment GLB.
-- Growth Plan: From the entrance core, gradually join new wing sections to existing module sides. Random branches, length, width, offset, and height form the overall building silhouette.
-- Generation Range Width: 48, 56, or 64 m. Depth: 32, 40, or 48 m. Maximum Building Height: 54, 67.5, or 81 m. Actual volume does not need to fill the range. Existing massing random domain retains these dimension choices.
+- Generation Range Width: 48, 56, or 64 m. Depth: 40 or 48 m. Height of the tower: 54, 58.5 or 67.5 m, with the stair house on top. Actual volume does not need to fill the range. Existing massing random domain retains these dimension choices.
 - No windows or window frames are created. Use wall panels and closed facades. The entrance is 12 × 9 × 3 m. Double blast doors fill an opening about 6 × 6 m and stay closed: three thick plates a leaf, with locking beams across the seam. A pedestrian door (1.5 × 2.7 m) stands shut in its own cast bay to the left, the side that [growth over a dead station](../systems/world.md#relay-surroundings) leaves open and the door lamp lights. Its unlit back is sealed, and the reception inside has its doors on the same sides (`LARGE_DOOR_X`, `PEDESTRIAN_DOOR_X`). Everything between the piers stays behind the collider that closes the portal; both doors share the one `Entrance` interaction.
 
 ## Growth Rules
 
-These rules grow the stepped family. First establish the entrance core aligned with the front side, then join up to 240 bounded attempts of new rectangular modules, target module count 4–10, target coverage 48–78%. Each new module shares at least 8 m of joining surface with the parent module. Reject overlaps, out-of-bounds, 4 m narrow gaps, and only corner connections. Stop when target is reached or available space is limited, so not all seeds guarantee reaching the target number. Each wing is grounded, height varies along the parent module. Structure and color use independent random domains.
+These rules grow the stepped family in `MegashelterPlan._grow`. A low block of 7–8 by 4 cells carries the entrance, and a taller tower stands right behind it. The door lies `ENTRY_EDGE` from one side of the low block, which leaves the other front corner free to break. Further blocks join what stands, stay two cells behind the front and are never lower than the entrance block. A stair house of `HOUSE` metres stands on the tower's roof and carries the mast. Every block but the house is grounded. [StationLayout](../../world/megashelter/station_layout.gd) cuts its rooms from these shapes, so a change here needs `test_relay_floors`. Structure and color use independent random domains.
 
 ## Appearance and Assembly
 

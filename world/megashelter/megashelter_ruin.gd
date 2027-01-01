@@ -34,6 +34,7 @@ func _init(target: Dictionary) -> void:
 	var heavy := rng.randf() < HEAVY
 	plan.ruin = {"heavy": heavy, "bites": _bites, "heaps": [] as Array[Dictionary], "scree": [] as Array[Dictionary], "lost": {}}
 	match MegashelterPlan.FAMILIES[plan.family]:
+		&"stepped": _stepped(heavy)
 		&"silo": _silo(heavy)
 		&"flak": _flak(heavy)
 		&"topheavy": _topheavy(heavy)
@@ -73,6 +74,19 @@ static func swallows(bites: Array[Dictionary], box: AABB) -> bool:
 	return false
 
 # --- Where each silhouette breaks -------------------------------------------
+
+func _stepped(heavy: bool) -> void:
+	# The front block loses the corner away from the door, low enough to see from the yard.
+	var block: AABB = plan.volumes[0]
+	var side := signf(block.get_center().x - plan.access_point.x)
+	var corner := Vector3(block.end.x if side > 0.0 else block.position.x, block.end.y, block.end.z)
+	if not heavy: # Below the roof: whoever fell into it there would not get out.
+		_bite(corner - Vector3(0, 9.5, 0), Vector3(8, 6.5, 8), false, true)
+		return
+	if not _bite(corner + Vector3(side * 0.5, -5, -0.5), Vector3(13, 13.5, 13), true, true): return
+	if rng.randf() > 0.8: return
+	for fallen in _corners([plan.volumes[1]]):
+		if _bite(fallen.at - Vector3(0, 2, 0), Vector3(8, 9, 8), false): return
 
 func _silo(heavy: bool) -> void:
 	# A front drum bursts, away from the entrance block that covers the middle ones.
@@ -223,7 +237,7 @@ func _lies(at: Vector2, wide: float) -> bool:
 	var front := float(plan.depth) * 0.5
 	var court := Vector2(plan.access_point.x, front + RelayGrounds.COURT + 4.0)
 	return absf(at.x) + reach_out < 41.0 and at.y + reach_out < 41.0 and at.y - reach_out > -33.0 \
-		and at.distance_to(court) - reach_out > RelayGrounds.COURT + 1.5 and absf(at.x - plan.access_point.x) - reach_out > 7.5
+		and at.distance_to(court) - reach_out > RelayGrounds.COURT + 2.5 and absf(at.x - plan.access_point.x) - reach_out > 7.5
 
 ## Stepped boxes about the upright axis, which the RV, people and navigation all read.
 func _heap(at: Vector2, wide: float, tiers: int) -> void:

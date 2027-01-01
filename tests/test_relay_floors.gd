@@ -1,7 +1,7 @@
 extends SceneTree
 ## Real floors of a relay station: layout, routes, supplies, doors, daylight and breaks.
 const Wait := preload("res://tests/support/test_wait.gd")
-const FRONT := Vector3(-3.85, 0.1, 34) ## In the front yard, before the pedestrian door.
+var front := Vector3.ZERO ## In the front yard, before the pedestrian door.
 
 var failures: Array[String] = []
 
@@ -12,7 +12,7 @@ func check(ok: bool, message: String) -> void:
 
 func run() -> void:
 	_check_other_stations()
-	for family: StringName in [&"flak", &"twin"]: await _check_family(family)
+	for family: StringName in [&"stepped", &"flak", &"twin"]: await _check_family(family)
 	for failure in failures: push_error("FAIL: " + failure)
 	if failures.is_empty(): print("PASS: relay floors: layout, routes, supplies, doors, daylight and breaks")
 	quit(int(not failures.is_empty()))
@@ -55,7 +55,7 @@ func _outline(chosen: int, ruined: bool) -> String:
 	check(upper.size() >= 2 and upper.size() <= 4 + places.torn.size(), label + "two to four storeys can be entered above, plus the break")
 	for level in upper: check(storeys[level] <= (4 if places.bridge.is_empty() or level != places.bridge.level else 7), label + "storey %d stays a few large rooms" % level)
 	for level in places.torn: check(level <= places.exit_level and level in upper, label + "the break is reached from the stairs")
-	if not ruined: check(places.torn.is_empty() and places.passages.size() == (2 if places.bridge.is_empty() else 3), label + "an intact station leads to its roof")
+	if not ruined: check(places.torn.is_empty() and places.passages.size() == (2 if places.bridge.is_empty() and places.terrace.is_empty() else 3), label + "an intact station leads to its roof, and to a balcony or a terrace on the way")
 	if not places.bridge.is_empty():
 		var spans := places.rooms.filter(func(room: Dictionary) -> bool: return room.purpose == &"bridge")
 		check(spans.size() == 1 and spans[0].doors.size() >= 2 and places.stairs.size() == 2 and places.stairs.all(func(flight: Dictionary) -> bool: return places.bridge.level in flight.doors), label + "a bridge joins the stairs of both towers")
@@ -99,7 +99,7 @@ func _check_steel(station: ModularMegashelter, places: StationLayout, label: Str
 func _check_other_stations() -> void:
 	for family in MegashelterPlan.FAMILIES.size():
 		var plan := MegashelterPlan.generate(MegashelterPlan.seed_for(5, family))
-		check(StationLayout.supports(plan) == (MegashelterPlan.FAMILIES[family] in [&"flak", &"twin"]), "Flak and twin towers have real floors so far")
+		check(StationLayout.supports(plan) == (MegashelterPlan.FAMILIES[family] in [&"stepped", &"flak", &"twin"]), "Stepped blocks, flak and twin towers have real floors so far")
 		plan.instanced = true
 		check(StationLayout.of(plan) == null, "The opening station keeps its instance")
 
@@ -119,13 +119,14 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	var label := "Station %d%s: " % [chosen, " in ruins" if ruined else ""]
 	var plan := MegashelterPlan.generate(chosen, null, -1, ruined)
 	var places := StationLayout.of(plan)
+	front = Vector3(plan.access_point.x + StationLayout.ENTRY_X, 0.1, plan.depth * 0.5 + 10.0)
 	var station := POIConfig.instantiate_site({"definition_id": "modular_megashelter", "seed": chosen, "exterior_plan": plan}) as ModularMegashelter
 	root.add_child(station)
 	var yard := StaticBody3D.new()
 	var ground := CollisionShape3D.new()
 	ground.shape = BoxShape3D.new()
 	ground.shape.size = Vector3(30, 1, 30)
-	ground.position = Vector3(0, -0.5, 40)
+	ground.position = Vector3(plan.access_point.x, -0.5, plan.depth * 0.5 + 16.0)
 	yard.add_child(ground)
 	station.add_child(yard)
 	for frame in 3: await physics_frame
@@ -149,17 +150,18 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	region.navigation_mesh = mesh
 	station.add_child(region)
 	var map := region.get_navigation_map()
-	check(await Wait.until(self, func() -> bool: return NavigationServer3D.map_get_closest_point(map, FRONT).distance_to(FRONT) < 1.0, 20000, true), label + "the navigation is ready")
+	check(await Wait.until(self, func() -> bool: return NavigationServer3D.map_get_closest_point(map, front).distance_to(front) < 1.0, 20000, true), label + "the navigation is ready")
 	var goals := {"the steel door": station.get_node("ReturnPoint").position}
 	for room in places.rooms:
 		var middle := Rect2(room.rect).get_center()
 		goals[room.id] = Vector3(middle.x, room.level * StationLayout.RISE + 0.1, middle.y)
 	if places.torn.is_empty(): goals["the roof"] = Vector3(Rect2(places.stairs[-1].rect).get_center().x, places.exit_level * StationLayout.RISE + 0.3, places.stairs[-1].rect.end.y + 8)
+	if places.terrace.has("at"): goals["the terrace"] = places.terrace.at + Vector3(0, 0.3, 6)
 	for at in places.balconies: goals["the balcony"] = at + Vector3(0, 0.1, 1.6)
 	for goal in goals:
 		for back in [false, true]: # Nobody is trapped up there either.
-			var from: Vector3 = goals[goal] if back else FRONT
-			var to: Vector3 = FRONT if back else goals[goal]
+			var from: Vector3 = goals[goal] if back else front
+			var to: Vector3 = front if back else goals[goal]
 			var wanted := NavigationServer3D.map_get_closest_point(map, to)
 			var path := NavigationServer3D.map_get_path(map, from, to, true)
 			check(not path.is_empty() and path[-1].distance_to(wanted) < 2.0 and absf(path[-1].y - to.y) < 1.2, label + "a way leads %s %s" % ["back from" if back else "to", goal])
@@ -211,14 +213,14 @@ func _check_fog(station: ModularMegashelter, places: StationLayout, label: Strin
 		guest.process_mode = Node.PROCESS_MODE_DISABLED
 		if guest is RigidBody3D: guest.freeze = true
 		station.add_child(guest)
-		guest.position = FRONT
+		guest.position = front
 		station.floors._dry_guests()
 		var before := _fogged(guest)
 		check(not before.is_empty(), label + "%s stands in the fog outdoors" % path)
 		guest.position = Vector3(middle.x, 1.0, middle.y)
 		station.floors._dry_guests()
 		check(_fogged(guest).is_empty(), label + "%s loses the fog indoors" % path)
-		guest.position = FRONT
+		guest.position = front
 		station.floors._dry_guests()
 		check(_fogged(guest) == before, label + "%s takes the fog back outdoors" % path)
 		guest.free()
@@ -243,8 +245,8 @@ func _check_shelter(station: ModularMegashelter, places: StationLayout, label: S
 		check(shades.any(func(shade: ReflectionProbe) -> bool: return AABB(shade.position - shade.size * 0.5, shade.size).has_point(inside)) == (not room.torn), label + "daylight stays out of %s only if it is whole" % room.id)
 		check(station.floors.contains(Vector3(middle.x, room.level * StationLayout.RISE + 1.0, middle.y)) == (not room.torn), label + "%s is %s" % [room.id, "open to the sky" if room.torn else "indoors"])
 		check(StationFloors.holding(station, Vector3(middle.x, room.level * StationLayout.RISE + 1.0, middle.y)) == station.floors, label + "what lies in %s belongs to the station" % room.id)
-	check(not station.floors.contains(FRONT), label + "the front yard is outdoors")
-	check(StationFloors.holding(station, FRONT + Vector3(0, 0, 30)) == null, label + "what lies on the road belongs to its own tile")
+	check(not station.floors.contains(front), label + "the front yard is outdoors")
+	check(StationFloors.holding(station, front + Vector3(0, 0, 30)) == null, label + "what lies on the road belongs to its own tile")
 
 ## The collapse stopped on the lowest open floor, so a fall ends where a way leads back.
 func _check_collapse(station: ModularMegashelter, places: StationLayout, map: RID, label: String) -> void:
@@ -260,8 +262,9 @@ func _check_collapse(station: ModularMegashelter, places: StationLayout, map: RI
 			if MegashelterRuin.distance([bite] as Array[Dictionary], top) > 0.0: continue
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 30.0))
 			if hit.is_empty() or hit.normal.y < 0.7: continue
-			var path := NavigationServer3D.map_get_path(map, hit.position, FRONT, true)
-			if not path.is_empty() and path[-1].distance_to(FRONT) < 2.0: back += 1
+			if not station.exterior_plan.volumes.any(func(volume: AABB) -> bool: return Rect2(volume.position.x, volume.position.z, volume.size.x, volume.size.z).has_point(Vector2(top.x, top.z))): continue # Out of the building.
+			var path := NavigationServer3D.map_get_path(map, hit.position, front, true)
+			if not path.is_empty() and path[-1].distance_to(front) < 2.0: back += 1
 			else: lost += 1
 	# A few spots lie behind a parapet, which a monster cannot cross and a person can jump.
 	check(back > 20 and lost <= back * 0.1, label + "a fall in the break ends where a way leads back (%d of %d)" % [back, back + lost])

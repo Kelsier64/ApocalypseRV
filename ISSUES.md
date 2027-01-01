@@ -10,6 +10,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
+## Most Megashelter Roofs Have No Equipment
+
+- **Symptom.** The roofs of silos, flak towers, top-heavy blocks and twin towers never carry air handlers or filters. Only the stepped family does.
+- **Reproduction.** Call `MegashelterPlan.generate` for 30 seeds of each of those families and count the `roof_plant` modules: none.
+- **Tried.** `MegashelterPlan._roof_plants` was called for them, but every candidate overlapped the collider of its own roof. The test is fixed and the call now belongs to the stepped family alone, so the other buildings look as before.
+- **Unknown.** Whether equipment on those roofs would block the way from the stair house to the mast.
+
 ## Crouched Legs Shuffle Too Fast
 
 - **Symptom.** Crouch walking takes about seven tiny steps a second at `CROUCH_SPEED`. The boots hold the ground, but the legs look hurried and only every third plant is given a sound.

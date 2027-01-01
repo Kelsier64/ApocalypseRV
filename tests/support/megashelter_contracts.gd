@@ -68,7 +68,7 @@ static func _check_plan(plan: Dictionary, seed_value: int, check: Callable) -> v
 		if plan.family == PLAN.FAMILIES.find(&"flak") and plan.modules.any(func(module: Dictionary) -> bool: return module.kind == "polygon" and absf(module.transform.origin.y + module.size.y - volume.position.y) < 0.01): contact = true
 		supported = supported and contact
 	check.call(enclosed and supported and non_overlapping, label + "closed structural masses meet without overlap, fully support upper footprints and retain complete collision")
-	if stepped: check.call(_connected_ground_footprint(plan.volumes), label + "structural wings form one connected footprint through shared faces")
+	if stepped: check.call(_connected_ground_footprint(_grounded(plan.volumes)), label + "structural wings form one connected footprint through shared faces")
 	if stepped: check.call(footprint_area < float(plan.width * plan.depth) - 0.01, label + "the footprint leaves genuine exterior space instead of filling one rectangular slab")
 	var unique: Dictionary = {}
 	var modules_valid := true
@@ -476,7 +476,7 @@ static func _check_seed_diversity(check: Callable) -> void:
 	var combinations: Dictionary = {}
 	for seed_value in range(128):
 		var plan: Dictionary = PLAN.generate(seed_value,profile,0)
-		silhouettes[_footprint_signature(plan.volumes)] = true
+		silhouettes[_footprint_signature(_grounded(plan.volumes))] = true
 		counts[plan.growth_steps.size()] = true
 		combinations[Vector2i(plan.structure,plan.style)] = true
 		_check_growth_trace(plan,check)
@@ -503,7 +503,7 @@ static func _check_growth_trace(plan: Dictionary,check: Callable) -> void:
 			valid = valid and ((contact_x >= 2 and (rect.end.y == parent.position.y or rect.position.y == parent.end.y)) or (contact_z >= 2 and (rect.end.x == parent.position.x or rect.position.x == parent.end.x)))
 		for earlier in range(index): valid = valid and not rect.intersects(steps[earlier].rect)
 	var actual_area := 0.0
-	for volume: AABB in plan.volumes: actual_area += volume.size.x*volume.size.z
+	for volume: AABB in _grounded(plan.volumes): actual_area += volume.size.x*volume.size.z
 	check.call(valid and is_equal_approx(expected_area,actual_area),"Each growth module attaches by a full face to an earlier parent and contributes real occupied area")
 	var approach := AABB(plan.access_point+Vector3(-1,0,-1),Vector3(2,3,2))
 	for box: AABB in plan.collision_boxes: valid = valid and not approach.intersects(box)
@@ -647,6 +647,10 @@ static func _local_pose(building: Node3D, child: Node3D) -> Transform3D:
 
 static func _contains_xz(a: AABB, b: AABB) -> bool:
 	return a.position.x <= b.position.x + 0.01 and a.end.x >= b.end.x - 0.01 and a.position.z <= b.position.z + 0.01 and a.end.z >= b.end.z - 0.01
+
+## Without the stair house on the roof.
+static func _grounded(volumes: Array) -> Array:
+	return volumes.filter(func(volume: AABB) -> bool: return volume.position.y < 0.01)
 
 static func _connected_ground_footprint(volumes: Array) -> bool:
 	if volumes.is_empty(): return false

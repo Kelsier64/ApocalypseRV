@@ -9,7 +9,7 @@
 | 計畫 | 狀態 | 剩餘工作 |
 |---|---|---|
 | [正式版開局](../systems/opening.md) | 待試玩 | 請新玩家從列印床醒來。觀察能否在霧中看見紅燈、走進站、找到零件並修好車，是否認出前任的貨並交貨。確認簡報長度、重聽是否厭煩、車外是否聽得清楚。雷達上只標出第一座站，看玩家能否自己學會測向，找到第二站，或看出可以先去別座站；也看玩家會不會因為沒有備用電池而卡在第二站。用種子 6 試手持物與開車時的抖動。 |
-| [中繼站樓層](relay-floors.md) | 整棟大樓都在真實世界，每座站都能上樓。高射砲塔已確認，雙塔連橋已完成、待試玩 | 依試玩結果調整，再做其他三種外觀與開局的站 |
+| [中繼站樓層](relay-floors.md) | 整棟大樓都在真實世界，每座站都能上樓。高射砲塔已確認，雙塔連橋與階梯塊體已完成、待試玩 | 依試玩結果調整，再做筒倉群、頭重腳輕與開局的站 |
 | [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與[地形掃描](vehicle-radar.md#地形掃描與地圖下載)，已通過試玩 | [環境收訊、收聽與升級](vehicle-radar.md#後續擴充)。暫緩[從據點下載舊地圖與匯入前任派遣員的行車紀錄](vehicle-radar.md#下載與回收資料) |
 | [頻段節目與音樂](signal-programmes.md) | 雜訊、調準聲、收聽跟著訊號、節目表與主管的提醒已實作待試玩。音樂由另一個 agent 製作 | [開車時換台](signal-programmes.md#開車時換台)、[分段的命令與紀錄](signal-programmes.md#分段的命令與紀錄)、[娛樂節目](signal-programmes.md#娛樂節目)與[歌曲](signal-programmes.md#歌曲)的提案待使用者確認、接上音樂、試玩調整、真人錄音 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
@@ -62,6 +62,7 @@
 | 中繼站的五種外觀 | 開車抵達時一眼分不分得出是哪一種、像不像同一個網路蓋的；房車在雙塔之間和懸空的大樓底下掉頭會不會卡；站代號加了深色底後在陰影裡夠不夠清楚；抬頭看懸挑底面、走到筒倉的出料口和檢修門旁邊，細節夠不夠、會不會卡。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F5 依序換家族 |
 | 廢棄中繼站的大型損毀 | 開車抵達時看不看得出這站廢棄；輕度的（只缺一角）會不會太不明顯；瓦礫堆踩上去、開車擦過去會不會怪；晚上和陰影裡的破口像不像大樓的一部分。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F11 切換損毀、F5 換下一種 |
 | 雙塔連橋的真實樓層 | 找不找得到過橋的路，過橋那一刻夠不夠有感覺；橋上的陽台、露天的斷橋值不值得停下來看；兩段樓梯加起來會不會太長；每層像不像不同的地方；屋頂或崩壞區夠不夠有感覺；露天橋面會不會太容易摔死。用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `'--scenario=Twin towers online'` 或 `'--scenario=Twin towers broken open'` |
+| 階梯塊體的真實樓層 | 爬到一半走上露台，那一刻有沒有感覺；露台到塔頂那段會不會太長；從前院看不看得到破口、想不想上去；新的外形（低樓在前、高塔在後）好不好看。用 [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) 加 `'--scenario=Stepped blocks online'` 或 `'--scenario=Stepped blocks broken open'` |
 | 中繼站一樓的擺設與動靜 | 大廳像不像倉促的收容所、各功能房夠不夠滿；搬大件和被黑影追時走道會不會卡；漏水聲與閃燈的頻率。用 [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn)，F6 換種子 |
 | 地堡淹水房的深坑避開門到門直線 | 錯開的兩扇門之間直直走過去會不會仍覺得貼著坑緣；深坑變少了一點，還遇不遇得到 |
 | 枯松與斷松的樹枝、樹根接地 | 走到枯松、斷松旁邊抬頭看，樹枝的粗細、接到樹幹的地方、斷口和分枝還像不像插上去的棍子；開車撞倒枯松時會不會頓一下；起伏地上的樹根還有沒有懸空。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 加 `--at=-802,-40` |
