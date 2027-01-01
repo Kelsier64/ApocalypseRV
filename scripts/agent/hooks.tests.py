@@ -221,6 +221,28 @@ class HookTests(unittest.TestCase):
                 self.assert_hook(self.invoke(harness, "commit", payload),
                                  2, f"{reference}: missing generated skill file".encode())
 
+    def test_commit_uses_the_rules_of_its_own_checkout(self):
+        worktree = self.root / "other checkout"
+        git(self.root, "worktree", "add", "--quiet", str(worktree), "-b", "other")
+        foreign = self.root / "foreign"
+        git(self.root, "init", "--quiet", str(foreign))
+        for folder in (worktree, foreign):
+            (folder / "note.md").write_text("[Missing](missing-target.md)\n", encoding="utf-8")
+            git(folder, "add", "--", "note.md")
+
+        def commit(folder):
+            return self.invoke("Claude", "commit", {"cwd": str(folder), "tool_input": {"command": "git commit -m docs"}})
+
+        # A checkout without its own checker still gets this copy's rules.
+        self.assert_hook(commit(worktree), 2, b"BROKEN: note.md -> missing-target.md")
+        self.assert_hook(commit(foreign), 0)
+        checker = worktree / "scripts/agent/check-staged.py"
+        checker.parent.mkdir(parents=True)
+        checker.write_text('import sys\nprint("own rules", file=sys.stderr)\nsys.exit(2)\n', encoding="utf-8")
+        self.assert_hook(commit(worktree), 2, b"own rules")
+        checker.write_text("", encoding="utf-8")
+        self.assert_hook(commit(worktree), 0)
+
     def test_codex_probe_fixture(self):
         probe = importlib.import_module("probe-codex-hooks")
         folder = probe.prepare(self.root)

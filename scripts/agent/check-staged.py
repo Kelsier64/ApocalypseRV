@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -10,13 +11,15 @@ from pathlib import Path
 from docs_check import check_docs
 from edit_policy import WORLD_TEXT, game_file
 from skill_sync import INPUTS as SKILL_INPUTS, TOOLS as SKILL_TOOLS, check_skills
-from tooling import git, git_paths, utf8_console
+from tooling import ROOT, git, git_paths, utf8_console
 
 TOKEN = re.compile(r"""(?:[^ \t\r\n;&|"'<>]+|"[^"]*"|'[^']*')+|[;&|\r\n]+""")
 SEPARATOR = re.compile(r"^[;&|\r\n]+$")
 BACKUP = re.compile(r"\.(blend\d+|log|zip|7z|rar|tmp|bak|orig)$", re.IGNORECASE)
 EVIDENCE = re.compile(r"^docs/.*\.(png|jpe?g|webp|gif|mp4)$", re.IGNORECASE)
 ADDITION = re.compile(r"^\+(?!\+\+)", re.MULTILINE)
+# Set for a checkout's own checker, which then handles only that checkout's commits.
+DELEGATED = "CHECK_STAGED_ROOT"
 SHARED_SECTIONS = {"CLAUDE.md": {"Hard Rules", "Git"}, "AGENTS.md": {"Project rules"}}
 
 
@@ -108,6 +111,30 @@ def repo_root(directory):
     return Path(git(directory, "rev-parse", "--show-toplevel").stdout.rstrip("\n")).resolve()
 
 
+def common_dir(root):
+    return Path(git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.rstrip("\n")).resolve()
+
+
+def delegate(root, payload):
+    """Check a commit in another checkout with that checkout's rules, as its Git hook does.
+
+    Return None when this copy has to check it, otherwise the exit code. The Claude hook always starts the
+    copy in the project folder, whose rules can be older than the change a worktree is committing.
+    """
+    only = os.environ.get(DELEGATED)
+    if only:
+        return None if Path(only) == root else 0
+    if root == ROOT:
+        return None
+    if common_dir(root) != common_dir(ROOT):
+        return 0  # Another repository, where this project's rules do not apply.
+    checker = root / "scripts/agent/check-staged.py"
+    if not checker.is_file():
+        return None
+    return subprocess.run([sys.executable, str(checker), "--hook"], input=payload, cwd=root,
+                          env={**os.environ, DELEGATED: str(root)}).returncode
+
+
 def staged_bytes(root, name):
     return subprocess.check_output(["git", "-C", str(root), "show", f":{name}"])
 
@@ -194,7 +221,8 @@ def main():
     args = parser.parse_args()
     try:
         if args.hook:
-            payload = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
+            raw = sys.stdin.buffer.read()
+            payload = json.loads(raw.decode("utf-8-sig"))
             command = (payload.get("tool_input") or {}).get("command", "")
             cwd = Path(payload.get("cwd") or Path.cwd())
             commits = worktrees_with_commits(command, cwd)
@@ -202,6 +230,10 @@ def main():
             commits = [(Path.cwd(), [], [])]
         for directory, commit_args, additions in commits:
             root = repo_root(directory)
+            if args.hook and (code := delegate(root, raw)) is not None:
+                if code:
+                    return 2
+                continue
             base = ()
             if args.base:
                 base = (git(root, "rev-parse", "--verify", "--end-of-options", args.base + "^{tree}").stdout.strip(),)
