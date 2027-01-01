@@ -1,6 +1,6 @@
 # Opening
 
-Every production unit wakes on the RV print bed down the road from an online relay. The player follows its red lights, finds the previous driver and brings parts back to the stranded RV. See [the design](../../GDD.md#section-2) and [playtest checklist](../plans/README.md).
+Every production unit wakes on the RV print bed down the road from an online relay. The player follows its red lights, finds the previous driver and brings parts back to the stranded RV. See [the design](../../GDD.md#section-2).
 
 ## Features
 

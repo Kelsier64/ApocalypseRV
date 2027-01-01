@@ -59,7 +59,7 @@ Run `uv run scripts/agent/probe-codex-hooks.py` to create an isolated folder und
 
 ## How to play
 
-Choose `dispatch unit` in the main menu and a difficulty. The menu is a terminal: type `help` for its commands. You wake on the print bed in an RV facing a relay station. Follow the red lights through the fog. The engine currently works. Starting it for the first time starts the clock, weather and outdoor encounters. The first station on the supervisor’s list needs a battery. See [the opening](docs/systems/opening.md) for the work still planned. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the Vehicle Terminal’s Crafting page to make fuel and parts.
+Choose `dispatch unit` in the main menu and a difficulty. The menu is a terminal: type `help` for its commands. You wake on the print bed in a broken-down RV near a relay station. Follow the red lights through the fog, and bring back the battery, engine repair kit and gasoline from the station. Starting the engine for the first time starts the clock, weather and outdoor encounters. The supervisor then sends you to a second station, which needs a battery. See [the opening](docs/systems/opening.md) for details. Follow the roads or strike off across country, stop at buildings for supplies, feed items into the recycler for materials, and use the Vehicle Terminal’s Crafting page to make fuel and parts.
 
 Press B to start the engine, Space to release the parking brake, and W to accelerate. Leaving the seat leaves the engine and parking brake as set.
 
