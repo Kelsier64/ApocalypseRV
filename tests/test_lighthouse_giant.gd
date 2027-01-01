@@ -51,6 +51,7 @@ func run() -> void:
 	torch.visible = false
 	player.add_child(torch)
 	check_spawn_rules()
+	check_difficulty()
 	await check_lock()
 	await check_investigation()
 	await check_shake_off()
@@ -97,6 +98,20 @@ func noticed(seconds: float, beside := Vector3.INF, aside := 0.0) -> bool:
 	return await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.INVESTIGATE, seconds, hold) < INF
 
 func chest() -> Vector3: return player.execution_contact_position()
+
+## Easy and hard change its pace, never what a player can count on.
+func check_difficulty() -> void:
+	var levels: Array = Difficulty.Level.values().map(LighthouseGiantSettings.for_difficulty)
+	var normal := LighthouseGiantSettings.new()
+	for value: StringName in LighthouseGiantSettings.DIFFICULTY:
+		check(value in normal, "The giant has a value called %s" % value)
+		check(levels[1].get(value) == normal.get(value), "Normal keeps the plain %s" % value)
+		var steps := [levels[1].get(value) - levels[0].get(value), levels[2].get(value) - levels[1].get(value)]
+		check(steps[0] * steps[1] >= 0.0 and (steps[0] != 0.0 or steps[1] != 0.0), "%s changes one way from easy to hard" % value)
+	for level: LighthouseGiantSettings in levels:
+		check(level.foot_chase_speed > player.SPEED and level.foot_chase_speed < player.SPRINT_SPEED, "It is faster than a walk and slower than a sprint")
+		check((level.stomp_foot_lock_seconds - 0.25) * player.SPEED > level.stomp_radius, "A walker who reacts in a quarter second can stop short of the foot")
+		check(level.stomp_foot_lock_seconds < level.stomp_windup, "The foot is raised before its landing point is fixed")
 
 func check_spawn_rules() -> void:
 	check(SaveSceneCatalog.resolve(LighthouseGiantSpawns.SCENE, "monster") != null, "The checkpoint catalog knows the giant")

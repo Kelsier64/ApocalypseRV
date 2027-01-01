@@ -9,6 +9,7 @@ const SCENARIO_META := &"playground_scenario"
 
 var _rows: Array[Callable] = []
 var _readouts: Array[Array] = []
+var _sliders: Array[Array] = []
 var _page: VBoxContainer
 
 
@@ -94,7 +95,8 @@ func choice(text: String, options: PackedStringArray, selected: int, changed: Ca
 		row.add_child(option))
 
 
-func slider(text: String, minimum: float, maximum: float, step: float, value: float, changed: Callable) -> void:
+## With a source, the slider also follows a value that something else changes, such as a preset.
+func slider(text: String, minimum: float, maximum: float, step: float, value: float, changed: Callable, source := Callable()) -> void:
 	_rows.append(func(page: VBoxContainer):
 		var row := _labelled_row(page, text)
 		var bar := HSlider.new()
@@ -108,6 +110,7 @@ func slider(text: String, minimum: float, maximum: float, step: float, value: fl
 		var shown := _label(str(value), 16)
 		shown.custom_minimum_size.x = 64
 		row.add_child(shown)
+		if source.is_valid(): _sliders.append([bar, shown, source])
 		bar.value_changed.connect(func(next: float):
 			shown.text = str(next)
 			changed.call(next)))
@@ -163,6 +166,10 @@ func _process(_delta: float) -> void:
 
 func _refresh() -> void:
 	for readout_row in _readouts: readout_row[0].text = str(readout_row[1].call())
+	for slider_row in _sliders:
+		var value: float = slider_row[2].call()
+		slider_row[0].set_value_no_signal(value)
+		slider_row[1].text = str(snappedf(value, 0.001))
 
 
 func _labelled_row(page: VBoxContainer, text: String) -> HBoxContainer:

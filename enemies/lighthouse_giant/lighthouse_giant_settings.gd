@@ -1,6 +1,37 @@
 extends Resource
 class_name LighthouseGiantSettings
-## Tuning of the lighthouse giant. World generation keeps its own numbers in LighthouseGiantSpawns.
+## Tuning of the lighthouse giant, at normal difficulty. World generation keeps its own numbers in LighthouseGiantSpawns.
+
+## What easy and hard change, as [easy, hard]. Only its pace differs. The rules a player
+## learns hold at every level: it is blind behind the lamp, every pass of the beam counts
+## and a stomp can be dodged.
+const DIFFICULTY := {
+	&"sweep_speed_degrees": [13.0, 20.0],
+	&"notice_near_seconds": [0.8, 0.35],
+	&"notice_far_seconds": [3.0, 1.4],
+	&"investigate_degrees": [28.0, 48.0],
+	&"suspect_dark_seconds": [0.14, 0.06],
+	&"suspect_pause": [0.7, 0.3],
+	&"suspect_comb_degrees": [14.0, 22.0],
+	&"suspect_seconds": [7.0, 12.0],
+	&"lock_lit_seconds": [1.0, 0.5],
+	&"lock_dark_seconds": [2.2, 1.0],
+	&"foot_chase_speed": [6.2, 7.6],
+	&"vehicle_chase_speed": [11.0, 14.5],
+	&"lose_lit_seconds": [4.5, 8.0],
+	&"lose_dark_seconds": [3.5, 7.0],
+	&"search_seconds": [7.0, 14.0],
+	&"stomp_foot_lock_seconds": [0.75, 0.5],
+	&"stomp_recovery": [2.25, 1.4],
+	&"stomp_panel_damage": [80.0, 120.0],
+}
+
+static func for_difficulty(level: Difficulty.Level) -> LighthouseGiantSettings:
+	var tuned := LighthouseGiantSettings.new()
+	if level == Difficulty.Level.NORMAL: return tuned
+	for value: StringName in DIFFICULTY: tuned.set(value, DIFFICULTY[value][0 if level == Difficulty.Level.EASY else 1])
+	return tuned
+
 @export_group("Beam")
 ## How far the lamp reaches and can confirm a target.
 @export var beam_range := 160.0
