@@ -6,12 +6,20 @@ class_name LighthouseGiantSettings
 @export var beam_range := 160.0
 ## Half the opening angle of the light itself. A target outside it is not lit.
 @export var beam_half_angle_degrees := 5.5
-## Patrol sweep to each side of the body and its pace.
-@export var sweep_degrees := 70.0
+## How far to each side of the body the lamp wanders, and its usual pace.
+@export var sweep_degrees := 100.0
 @export var sweep_speed_degrees := 14.0
-## Downward tilt of successive sweeps: far, middle and near ground.
+## Each swing takes its own share of that pace, then rests this many seconds.
+@export var sweep_pace_range := Vector2(0.7, 1.4)
+@export var sweep_rest_range := Vector2(0.2, 1.8)
+## Downward tilts a swing picks from: far, middle and near ground.
 @export var sweep_pitches_degrees: Array[float] = [5.5, 13.0, 26.0]
-## Chance per glance to aim a patrol sweep near an unobstructed silhouette.
+## Share of patrol swings that end beside a survivor in the open instead of anywhere.
+## The tilt stays random and the end misses them by this many degrees, so only chance
+## puts them in the light.
+@export_range(0.0, 1.0) var sweep_near_chance := 0.45
+@export var sweep_near_miss_degrees := Vector2(7.0, 20.0)
+## While searching for someone it lost: chance per glance to aim at a silhouette.
 @export var glance_interval := 3.0
 @export_range(0.0, 1.0) var glance_chance := 0.9
 @export_group("Investigation")

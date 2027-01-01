@@ -58,9 +58,11 @@ var _lost := 0.0
 var _arrived := false
 ## The spot it holds the beam on. It trails the target at the follow rate.
 var _held := Vector3.ZERO
-var _sweep := 0.0
-var _sweep_side := 1.0
-var _sweep_pass := 0
+## Where this swing of the lamp ends, against the body, and its tilt, pace and rest.
+var _sweep_goal := 0.0
+var _sweep_pitch := 0.0
+var _sweep_pace := 1.0
+var _sweep_rest := 0.0
 var _patrol_index := 0
 var _route := Route.new()
 var _map_iteration := 0
@@ -97,7 +99,9 @@ func _ready() -> void:
 	home = global_position
 	last_seen = global_position
 	aim_yaw = rotation.y
-	aim_pitch = -deg_to_rad(settings.sweep_pitches_degrees[0])
+	_next_swing()
+	aim_yaw += _sweep_goal
+	aim_pitch = _sweep_pitch
 	_clock = _find_clock()
 	visual.sample("idle", 0.0)
 	_aim_lamp()
@@ -222,7 +226,7 @@ func _look() -> Dictionary:
 	var listening := phase in [Phase.PATROL, Phase.INVESTIGATE]
 	var nearest_clue := INF
 	var hunting := phase in [Phase.CHASE, Phase.STOMP, Phase.WATCH, Phase.STAGGER]
-	var glance_due := phase in [Phase.PATROL, Phase.SEARCH] and _glance_wait <= 0.0 and _glance == Vector3.INF
+	var glance_due := phase == Phase.SEARCH and _glance_wait <= 0.0 and _glance == Vector3.INF
 	if glance_due: _glance_wait = settings.glance_interval
 	var best := {}
 	var nearest := INF
@@ -498,18 +502,50 @@ func _sweep_lamp(pace: float, delta: float) -> void:
 		_turn_lamp(_glance, settings.investigate_degrees, delta)
 		if beam_angle(_glance) < 1.0: _glance = Vector3.INF
 		return
+	aim_pitch = move_toward(aim_pitch, _sweep_pitch, deg_to_rad(10.0) * pace * delta)
+	if _sweep_rest > 0.0:
+		_sweep_rest -= delta * pace
+		return
+	# The lamp keeps its own direction while the body turns under it, and hurries only
+	# when that leaves it looking backwards.
+	var at := angle_difference(rotation.y, aim_yaw)
+	var hurry := 2.0 if absf(at) > deg_to_rad(settings.sweep_degrees) + 0.01 else 1.0
+	at = move_toward(at, _sweep_goal, deg_to_rad(settings.sweep_speed_degrees) * _sweep_pace * pace * hurry * delta)
+	aim_yaw = rotation.y + at
+	if is_equal_approx(at, _sweep_goal): _next_swing()
+
+## Picks where the lamp wanders next: anywhere around the front, now and then beside
+## a survivor. It never turns to someone behind it and never aims at anyone.
+func _next_swing() -> void:
 	var limit := deg_to_rad(settings.sweep_degrees)
-	var rate := deg_to_rad(settings.sweep_speed_degrees) * pace
-	_sweep += _sweep_side * rate * delta
-	if absf(_sweep) >= limit:
-		_sweep = signf(_sweep) * limit
-		_sweep_side = -signf(_sweep)
-		_sweep_pass += 1
-	var pitches := settings.sweep_pitches_degrees
-	# Coming back from a chase, the lamp swings to the sweep instead of jumping.
-	var step := maxf(rate, deg_to_rad(settings.sweep_speed_degrees) * pace) * delta
-	aim_yaw = rotate_toward(aim_yaw, rotation.y + _sweep, step + absf(angle_difference(aim_yaw, rotation.y + _sweep)) * minf(1.0, delta * pace))
-	aim_pitch = move_toward(aim_pitch, -deg_to_rad(pitches[_sweep_pass % pitches.size()]), deg_to_rad(10.0) * pace * delta)
+	_sweep_rest = randf_range(settings.sweep_rest_range.x, settings.sweep_rest_range.y)
+	_sweep_pace = randf_range(settings.sweep_pace_range.x, settings.sweep_pace_range.y)
+	_sweep_pitch = -deg_to_rad(settings.sweep_pitches_degrees.pick_random())
+	# At least a third of the arc away, so it keeps travelling instead of fidgeting.
+	_sweep_goal = wrapf(angle_difference(rotation.y, aim_yaw) + randf_range(limit * 2.0 / 3.0, limit * 4.0 / 3.0), -limit, limit)
+	if phase != Phase.PATROL or randf() >= settings.sweep_near_chance: return
+	var bearing := _open_bearing()
+	if absf(bearing) > limit: return
+	var miss := deg_to_rad(randf_range(settings.sweep_near_miss_degrees.x, settings.sweep_near_miss_degrees.y))
+	if randf() < 0.5: miss = -miss
+	# At the end of the arc only the inner side is left.
+	_sweep_goal = bearing + miss if absf(bearing + miss) <= limit else bearing - miss
+
+## Direction of the nearest survivor or occupied RV in plain view, against the body. INF without one.
+func _open_bearing() -> float:
+	var bearing := INF
+	var nearest := settings.beam_range
+	for player in get_tree().get_nodes_in_group(Groups.PLAYER):
+		if not player is Node3D or not WorldEntities.same_world(self, player) or player.get("is_player_dead") == true: continue
+		var vehicle := vehicle_around(player)
+		var target: Node3D = vehicle if vehicle != null else player
+		var point := _target_points(target)[0]
+		var distance := beam.global_position.distance_to(point)
+		if distance >= nearest or not _clear_sight(target, point): continue
+		nearest = distance
+		var offset := point - beam.global_position
+		bearing = angle_difference(rotation.y, atan2(-offset.x, -offset.z))
+	return bearing
 
 ## Holds the beam on a point. Its own walking never costs it the target; only a
 ## target that crosses the beam faster than the follow rate gets out of it.
@@ -523,7 +559,6 @@ func _turn_lamp(point: Vector3, degrees: float, delta: float) -> void:
 	var step := deg_to_rad(degrees) * delta
 	aim_yaw = rotate_toward(aim_yaw, atan2(-offset.x, -offset.z), step)
 	aim_pitch = move_toward(aim_pitch, atan2(offset.y, offset.slide(Vector3.UP).length()), step)
-	_sweep = clampf(angle_difference(rotation.y, aim_yaw), -deg_to_rad(settings.sweep_degrees), deg_to_rad(settings.sweep_degrees))
 
 func _aim_lamp() -> void:
 	beam.place(visual.aim_lamp(beam_direction()), beam_direction(), lamp_power, settings, self)

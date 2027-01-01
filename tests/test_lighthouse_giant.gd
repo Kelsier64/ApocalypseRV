@@ -149,15 +149,41 @@ func check_lock() -> void:
 	var drained := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.PATROL, 5.0)
 	check(drained < INF, "Leaving the beam in time calls off the lock")
 	torch.visible = false
-	# No scripted aim, sound or light. Start well outside the normal sweep.
-	player.position = Vector3(0, 0.05, rules.beam_range * 0.4)
+	await check_patrol_light()
+
+## Patrol light wanders. It favours the surroundings of someone in the open, not the person.
+func check_patrol_light() -> void:
+	player.position = Vector3(0, 0.05, -rules.beam_range * 0.4)
 	seed(1941)
 	await fresh()
-	var glance := await until(func() -> bool: return giant._glance != Vector3.INF, rules.glance_interval * 4.0)
-	check(glance < INF and giant.lock == 0.0, "A silhouette draws a sweep without granting lock")
-	var found := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE,
-		180.0 / rules.investigate_degrees + rules.lock_dark_seconds + 1.0)
-	check(found < INF and giant.subject == player, "The lamp turns, holds and confirms an unlit player")
+	giant.set_physics_process(false)
+	check(rules.sweep_near_chance < 0.5, "Most swings go anywhere")
+	check(rules.sweep_near_miss_degrees.x > rules.beam_half_angle_degrees, "A swing beside someone ends with them outside the light")
+	var chance := rules.sweep_near_chance
+	rules.sweep_near_chance = 1.0
+	var bearing := giant._open_bearing()
+	var misses := func() -> Array:
+		return range(200).map(func(_index: int) -> float:
+			giant._next_swing()
+			return absf(rad_to_deg(giant._sweep_goal - bearing)))
+	var open: Array = misses.call()
+	check(open.min() >= rules.sweep_near_miss_degrees.x - 0.01 and open.max() <= rules.sweep_near_miss_degrees.y + 0.01, "A favoured swing ends beside the player: %.1f to %.1f degrees" % [open.min(), open.max()])
+	giant.rotation.y += bearing + deg_to_rad(rules.sweep_degrees - 1.0)
+	var edge := giant._open_bearing()
+	var inner: Array = range(200).map(func(_index: int) -> float:
+		giant._next_swing()
+		return absf(rad_to_deg(giant._sweep_goal - edge)))
+	check(inner.min() >= rules.sweep_near_miss_degrees.x - 0.01, "Nor does it end on a player at the edge of the arc: %.1f degrees" % inner.min())
+	giant.rotation.y = 0.0
+	var wall := block(Vector3(20, 40, 1), Vector3(0, 20, -rules.beam_range * 0.2))
+	await physics_frame
+	check(misses.call().max() > rules.sweep_near_miss_degrees.y, "Nobody behind cover draws the light")
+	wall.free()
+	rules.sweep_near_chance = chance
+	# No scripted aim, sound or light: only the wandering beam can find them.
+	await fresh()
+	var found := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE, 600.0)
+	check(found < INF and giant.subject == player, "A wandering beam finds, holds and confirms an unlit player in time")
 
 func check_investigation() -> void:
 	player.position = Vector3(rules.carried_light_range + 5.0, 0.05, 0)
