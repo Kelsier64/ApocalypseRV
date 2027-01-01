@@ -201,7 +201,7 @@ func _twin() -> void:
 		else: _mass(-12 - wide, back, -12, front, 0, pair[1])
 		anchors.append(_cells(volumes.back()))
 	var link := DOOR
-	_mass(-12, rng.randi_range(-1, 2) * CELL, 12, FRONT, 0, link)
+	_mass(-12, maxf(rng.randi_range(-2, 0) * CELL, back + CELL), 12, FRONT, 0, link) # Deep enough for the hall and what opens off it.
 	# Bridges keep open air below and above them.
 	var y := link + 2 * FLOOR
 	var bridges := rng.randi_range(1, 3)
@@ -211,6 +211,14 @@ func _twin() -> void:
 		_mass(-12, z, 12, z + 8.0, y, y + thick)
 		y += thick + rng.randi_range(2, 3) * FLOOR
 		bridges -= 1
+	# The stairs of the higher tower come out of a house on its roof. StationLayout leads
+	# them past the lowest bridge, so the house stands a little behind that.
+	var over := volumes[3].position.z
+	var spots: Array[float] = []
+	for cell in range(-7, 7):
+		if cell * CELL >= maxf(back, over - 26.0) and cell * CELL <= over - 10.0: spots.append(cell * CELL)
+	var house := Vector2(volumes[0].position.x + rng.randi_range(0, roundi(wide / CELL) - 3) * CELL, spots[rng.randi_range(0, spots.size() - 1)])
+	_mass(house.x, house.y, house.x + 12.0, house.y + 12.0, tall, tall + FLOOR)
 	_grow(rng.randi_range(2, 4), 3, 0.35 * other)
 	if rng.randf() < 0.5: return
 	# Battered fins up both outer flanks.

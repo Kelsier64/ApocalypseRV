@@ -12,7 +12,7 @@ Every station belongs to one of five families in `MegashelterFamilies.NAMES`. A 
 | `silo` | At least three round stave silos behind a square entrance block, with a taller elevator tower | Three or four columns, one or two rows, radius, equal or stepped heights, conveyor gallery, tower side |
 | `flak` | A squat body under an overhanging deck with four eight-sided gun nests | Square, eight or twelve facets, storeys above the deck |
 | `topheavy` | A slim stem under a much wider block | Bracketed block, inverted steps, or a block slid to one side on leaning legs |
-| `twin` | Two slabs with the entrance between them and open air under at least one bridge | Slab width, depth and heights, one to three bridges, battered fins |
+| `twin` | Two slabs with the entrance between them and open air under at least one bridge | Slab width, depth and heights, one to three bridges, a stair house under the mast, battered fins |
 
 - **Seed carries family.** `MegashelterPlan.family_of(seed)` is the seed modulo five, so every caller with the seed builds the same shell. `seed_for` moves a seed to a given family, and `generate(seed, profile, family)` overrides it. F5 in the viewer therefore steps through the families.
 - **Neighbours differ.** `RelayDirectory.silhouette` deals the families over the relay groups, so none of a station's eight neighbouring groups repeats its family. The world seed shuffles the order. A staged scene can pick a station's building seed, and with it the family and the ruin, by overriding `WorldProfile.relay_seed`, as the [dispatch demo](../../tests/playgrounds/support/dispatch_demo_profile.gd) does.

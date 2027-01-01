@@ -8,7 +8,7 @@ const TREADS := 14
 const WALL := 0.24
 
 ## `door`: what opens off the landing, as a width and height, or nothing.
-func assemble_storey(level: int, top: bool, door: Vector2) -> void:
+func assemble_storey(bottom: bool, top: bool, door: Vector2) -> void:
 	_built = true
 	room_id = &"stairwell"
 	function_id = "stairwell"
@@ -18,7 +18,7 @@ func assemble_storey(level: int, top: bool, door: Vector2) -> void:
 	var half := footprint * 0.5
 	_walls(half, door)
 	_slab(FLIGHT_END, half.y, 0.0)
-	if level == 0: _slab(-half.y, FLIGHT_END, 0.0)
+	if bottom: _slab(-half.y, FLIGHT_END, 0.0)
 	if top:
 		_box(Vector3(0, clear_height + 0.125, 0), Vector3(footprint.x, 0.25, footprint.y), 0, true)
 		_rail(Vector3(FLIGHT_X - WIDTH * 0.5 - 0.1, 0, FLIGHT_END), Vector3(half.x - WALL, 0, FLIGHT_END))
@@ -30,7 +30,7 @@ func assemble_storey(level: int, top: bool, door: Vector2) -> void:
 		_rail(Vector3(-0.45, middle, -FLIGHT_END), Vector3(0.45, middle, -FLIGHT_END))
 		_rail(Vector3(-0.45, StationLayout.RISE, FLIGHT_END), Vector3(0.45, StationLayout.RISE, FLIGHT_END))
 		_piece(Vector3(0, middle + 1.9, -half.y + 0.4), Vector3(1.5, 0.12, 0.3), 2, "bevel")
-	if level == 0: # Nothing reaches under the second flight.
+	if bottom: # Nothing reaches under the second flight.
 		_box(Vector3(-FLIGHT_X, 1.2, 0.3), Vector3(WIDTH + 0.5, 2.4, 0.2), 0, true)
 	_lamp(Vector3(0, minf(clear_height, StationLayout.RISE) - 0.5, half.y - 0.45))
 	_finish_batches()

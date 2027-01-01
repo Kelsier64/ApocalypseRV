@@ -11,11 +11,18 @@ func check(ok: bool, message: String) -> void:
 	if not ok: failures.append(message)
 
 func run() -> void:
+	_check_other_stations()
+	for family: StringName in [&"flak", &"twin"]: await _check_family(family)
+	for failure in failures: push_error("FAIL: " + failure)
+	if failures.is_empty(): print("PASS: relay floors: layout, routes, supplies, doors, daylight and breaks")
+	quit(int(not failures.is_empty()))
+
+func _check_family(family: StringName) -> void:
 	var torn_seeds: Array[int] = []
 	var outlines := {}
 	var steel_rooms := {}
 	for x in 24:
-		var chosen := MegashelterPlan.seed_for(100 + x * 7, MegashelterPlan.FAMILIES.find(&"flak"))
+		var chosen := MegashelterPlan.seed_for(100 + x * 7, MegashelterPlan.FAMILIES.find(family))
 		outlines[_outline(chosen, false)] = true
 		_outline(chosen, true)
 		for ruined: bool in [false, true]: steel_rooms[_steel_room(StationLayout.of(MegashelterPlan.generate(chosen, null, -1, ruined)))] = true
@@ -23,13 +30,9 @@ func run() -> void:
 	check(outlines.size() > 20, "Stations of one family differ inside from seed to seed")
 	check(steel_rooms.size() >= 4 and steel_rooms.has(&""), "The steel door stands in another room or on the landing from seed to seed")
 	check(torn_seeds.size() > 12, "Most heavy ruins have storeys open to the sky")
-	_check_other_stations()
 	_check_supplies(torn_seeds[0])
-	for index in 2: await _check_station(MegashelterPlan.seed_for(100 + index * 7, MegashelterPlan.FAMILIES.find(&"flak")), false)
+	for index in 2: await _check_station(MegashelterPlan.seed_for(100 + index * 7, MegashelterPlan.FAMILIES.find(family)), false)
 	for index in 2: await _check_station(torn_seeds[index], true)
-	for failure in failures: push_error("FAIL: " + failure)
-	if failures.is_empty(): print("PASS: relay floors: layout, routes, supplies, doors, daylight and breaks")
-	quit(int(not failures.is_empty()))
 
 ## Checks one layout and returns what makes it different.
 func _outline(chosen: int, ruined: bool) -> String:
@@ -46,13 +49,18 @@ func _outline(chosen: int, ruined: bool) -> String:
 		check(not room.doors.is_empty(), label + "%s has a door" % room.id)
 		for other in places.rooms:
 			check(other == room or other.level != room.level or not room.rect.intersects(other.rect), label + "%s and %s do not overlap" % [room.id, other.id])
-		check(room.torn == (room.level in places.torn), label + "only the storeys at the break are open")
+		check(room.torn == (room.level in places.torn or room.purpose == &"bridge" and places.bridge.torn), label + "only the storeys at the break are open")
 	check(purposes.has(&"dispatch") and places.rooms.any(func(room: Dictionary) -> bool: return room.level == 0 and str(room.purpose).begins_with("common_hall")), label + "the ground floor keeps its hall and its dispatch room")
 	var upper := storeys.keys().filter(func(level: int) -> bool: return level > 0)
 	check(upper.size() >= 2 and upper.size() <= 4 + places.torn.size(), label + "two to four storeys can be entered above, plus the break")
-	for level in upper: check(storeys[level] <= 4, label + "storey %d stays a few large rooms" % level)
+	for level in upper: check(storeys[level] <= (4 if places.bridge.is_empty() or level != places.bridge.level else 7), label + "storey %d stays a few large rooms" % level)
 	for level in places.torn: check(level <= places.exit_level and level in upper, label + "the break is reached from the stairs")
-	if not ruined: check(places.torn.is_empty() and places.passages.size() == 2, label + "an intact station leads to its roof")
+	if not ruined: check(places.torn.is_empty() and places.passages.size() == (2 if places.bridge.is_empty() else 3), label + "an intact station leads to its roof")
+	if not places.bridge.is_empty():
+		var spans := places.rooms.filter(func(room: Dictionary) -> bool: return room.purpose == &"bridge")
+		check(spans.size() == 1 and spans[0].doors.size() >= 2 and places.stairs.size() == 2 and places.stairs.all(func(flight: Dictionary) -> bool: return places.bridge.level in flight.doors), label + "a bridge joins the stairs of both towers")
+		check(places.balconies.is_empty() == places.bridge.torn, label + "a whole bridge has its balcony")
+		check(places.rooms.any(func(room: Dictionary) -> bool: return room.level == 0 and room.purpose not in [&"common_hall", &"dispatch", &"reception"]), label + "the ground floor has a function room")
 	check(places.cuts().size() <= 32, label + "the shell shader has room for every cut")
 	# What the break draws inside runs on through these, and through nothing else.
 	var torn := places.rooms.filter(func(room: Dictionary) -> bool: return room.torn).map(StationLayout.box_of)
@@ -66,7 +74,7 @@ func _steel_room(places: StationLayout) -> StringName:
 	var inside := Vector2i(floori(places.steel.origin.x), floori(places.steel.origin.z))
 	check(found.size() <= 1, label + "there is one")
 	if found.is_empty():
-		check(places.shaft.has_point(inside), label + "it is on the lowest landing")
+		check(places.stairs[0].rect.has_point(inside), label + "it is on the lowest landing")
 		return &""
 	var room: Dictionary = found[0]
 	check(room.level == 0 and room.purpose != &"dispatch" and room.rect.has_point(inside), label + "it stands in its room on the ground floor")
@@ -91,7 +99,7 @@ func _check_steel(station: ModularMegashelter, places: StationLayout, label: Str
 func _check_other_stations() -> void:
 	for family in MegashelterPlan.FAMILIES.size():
 		var plan := MegashelterPlan.generate(MegashelterPlan.seed_for(5, family))
-		check(StationLayout.supports(plan) == (MegashelterPlan.FAMILIES[family] == &"flak"), "Only flak towers have real floors so far")
+		check(StationLayout.supports(plan) == (MegashelterPlan.FAMILIES[family] in [&"flak", &"twin"]), "Flak and twin towers have real floors so far")
 		plan.instanced = true
 		check(StationLayout.of(plan) == null, "The opening station keeps its instance")
 
@@ -146,7 +154,8 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	for room in places.rooms:
 		var middle := Rect2(room.rect).get_center()
 		goals[room.id] = Vector3(middle.x, room.level * StationLayout.RISE + 0.1, middle.y)
-	if places.torn.is_empty(): goals["the roof"] = Vector3(Rect2(places.shaft).get_center().x, places.exit_level * StationLayout.RISE + 0.3, places.shaft.end.y + 8)
+	if places.torn.is_empty(): goals["the roof"] = Vector3(Rect2(places.stairs[-1].rect).get_center().x, places.exit_level * StationLayout.RISE + 0.3, places.stairs[-1].rect.end.y + 8)
+	for at in places.balconies: goals["the balcony"] = at + Vector3(0, 0.1, 1.6)
 	for goal in goals:
 		for back in [false, true]: # Nobody is trapped up there either.
 			var from: Vector3 = goals[goal] if back else FRONT
@@ -239,7 +248,7 @@ func _check_shelter(station: ModularMegashelter, places: StationLayout, label: S
 
 ## The collapse stopped on the lowest open floor, so a fall ends where a way leads back.
 func _check_collapse(station: ModularMegashelter, places: StationLayout, map: RID, label: String) -> void:
-	var bite: Dictionary = station.exterior_plan.ruin.bites[0]
+	var bite := places.broken
 	var base := places.torn[0] * StationLayout.RISE + StationLayout.LIFT
 	check(is_equal_approx(bite.floor, base), label + "the collapse ends on the lowest open floor")
 	var space := root.get_world_3d().direct_space_state

@@ -38,6 +38,7 @@ const BELONGINGS := [LUGGAGE, BEDROLL, CRATE, CHAIR, RATIONS]
 const ROOMS := {
 	&"reception": {"rows": [[LOCKER, LOCKER]], "extras": [[CHAIR], [LUGGAGE], [CRATE_STACK], [BEDROLL], [CRATE, RATIONS]], "extra_count": Vector2i(2, 3)},
 	&"service_spine": {"rows": [], "extras": [[CHAIR], [LUGGAGE], [CRATE, CRATE], [LOCKER, LOCKER], [RATIONS, RATIONS]], "extra_count": Vector2i(2, 3)},
+	&"bridge": {"rows": [], "extras": [[LUGGAGE], [BEDROLL, LUGGAGE], [CHAIR], [CRATE, CRATE], [LUGGAGE], [CRATE_STACK], [LOCKER, LOCKER], [CAMP_FLOOR]], "extra_count": Vector2i(4, 6)},
 	&"common_hall": {"clusters": [CAMPS, CAMPS, BELONGINGS], "rows": [],
 		"extras": [[CAMP_FLOOR], [CAMP_COT], [CAMP_SCREENED], [CAMP_FLOOR], [BEDROLL, LUGGAGE], [LUGGAGE], [CRATE_STACK, RATIONS], [CHAIR, CRATE]], "extra_count": Vector2i(4, 6),
 		"islands": [CRATE_STACK, LUGGAGE, LUGGAGE, CHAIR], "island_count": Vector2i(1, 2)},

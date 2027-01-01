@@ -22,6 +22,6 @@ float bite_fracture(vec3 p) {
 float bite_distance(vec3 p, float phase) {
 	float nearest = 1000.0;
 	float rough = 0.2 * bite_fracture(p + vec3(phase * 7.3));
-	for (int i = 0; i < bite_count; i++) nearest = min(nearest, max(length((p - bite_at[i]) / bite_size[i]) - 1.0 + rough, (bite_floor[i] - p.y) / bite_size[i].y));
+	for (int i = 0; i < bite_count; i++) nearest = min(nearest, max(length((p - bite_at[i]) / bite_size[i]) - 1.0 + rough, (bite_floor[i] - p.y) / min(bite_size[i].y, 15.0))); // MegashelterRuin.TALL
 	return nearest;
 }

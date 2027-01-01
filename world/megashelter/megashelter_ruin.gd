@@ -44,11 +44,12 @@ func _init(target: Dictionary) -> void:
 
 ## Negative where material is missing; matches megashelter_bite.gdshaderinc.
 const WHOLE := -1000.0 ## The floor of a bite that stops at none.
+const TALL := 15.0 ## In a taller bite the next storey up would count as part of its floor.
 
 static func distance(bites: Array[Dictionary], p: Vector3, phase := 0.0) -> float:
 	var nearest := 1000.0
 	var rough := 0.2 * fracture(p + Vector3.ONE * phase * 7.3)
-	for bite in bites: nearest = minf(nearest, maxf(((p - bite.at) / bite.size).length() - 1.0 + rough, (bite.get("floor", WHOLE) - p.y) / bite.size.y))
+	for bite in bites: nearest = minf(nearest, maxf(((p - bite.at) / bite.size).length() - 1.0 + rough, (bite.get("floor", WHOLE) - p.y) / minf(bite.size.y, TALL)))
 	return nearest
 
 static func fracture(p: Vector3) -> float:
@@ -133,7 +134,7 @@ func _topheavy(heavy: bool) -> void:
 func _twin(heavy: bool) -> void:
 	var bridges: Array[AABB] = []
 	for volume: AABB in plan.volumes:
-		if volume.position.y > 0.01: bridges.append(volume)
+		if volume.position.y > 0.01 and volume.position.x == -12.0: bridges.append(volume)
 	var bridge := bridges[rng.randi_range(0, bridges.size() - 1)]
 	_bite(bridge.get_center() + Vector3(rng.randf_range(-2.5, 2.5), 0, 0), Vector3(6.6 if heavy else 5.4, bridge.size.y * 0.5 + 5.5, 14), false)
 	# The bridge hangs far back, so the tower without the mast loses its outer

@@ -11,6 +11,7 @@ const COLUMN_KEEP := 0.12
 const FLOOR_THICK := 0.45
 const SHELL := 1.3 ## Wall of an empty drum.
 const BAR := 0.09
+const BURIED := -0.35 ## Tilted rubble reaches no further into the ground than the foundation.
 
 var plan: Dictionary
 var bites: Array[Dictionary] = []
@@ -70,6 +71,7 @@ func _within(phase: float, keep: float) -> void:
 	_cut = Vector2(phase, keep)
 
 func _point(p: Vector3, normal: Vector3, deep := 0.0) -> void:
+	p.y = maxf(p.y, BURIED)
 	vertices.append(p)
 	normals.append(normal)
 	colors.append(Color(_tone.r, _tone.g, _tone.b, deep))
@@ -212,10 +214,13 @@ static func prism_of(module: Dictionary) -> Dictionary:
 		"sides": int(module.variant), "low": float(module.transform.origin.y), "high": float(module.transform.origin.y + module.size.y)}
 
 ## What stands of the columns around the breaks above a height, for the colliders.
+## Only for bites that end on a floor; any other ends on `base`.
 static func stumps(source: Dictionary, base: float) -> Array[AABB]:
 	const PIECE := 1.5
 	var broken: Array[Dictionary] = []
 	broken.assign(source.ruin.bites)
+	var lowest := base
+	for bite in broken: lowest = minf(lowest, bite.get("floor", base))
 	var rows: Array[Dictionary] = []
 	for volume: AABB in source.volumes: rows.append({"at": _columns(volume), "low": volume.position.y, "high": volume.end.y})
 	for module: Dictionary in source.modules:
@@ -225,11 +230,11 @@ static func stumps(source: Dictionary, base: float) -> Array[AABB]:
 	var result: Array[AABB] = []
 	for row in rows:
 		for at: Vector2 in row.at:
-			var y := maxf(row.low + 0.2, base)
+			var y := maxf(row.low + 0.2, lowest)
 			while y < row.high - 0.3:
 				var box := AABB(Vector3(at.x - 0.45, y, at.y - 0.45), Vector3(0.9, minf(PIECE, row.high - 0.2 - y), 0.9))
 				var deep := RUIN.distance(broken, box.get_center()) + COLUMN_KEEP
-				if deep > 0.0 and deep < 0.35: result.append(box)
+				if deep > 0.0 and deep < 0.35 and broken.any(func(bite: Dictionary) -> bool: return box.position.y > bite.get("floor", base) - 0.1 and RUIN.distance([bite] as Array[Dictionary], box.get_center()) < 0.35): result.append(box)
 				y += PIECE
 	return result
 

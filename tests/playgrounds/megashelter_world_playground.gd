@@ -10,7 +10,7 @@ const WALKS := {"Open grassland": 12, "Canyon": 1, "Marsh": 0, "Birch forest": 6
 const WALK_WEATHER := {"Overcast": Vector3.ZERO, "Light fog": Vector3(0, 0, WorldWeather.FOG_LIGHT), "Clear": Vector3(1, 0, 0), "Light rain": Vector3(0, 1, 0)}
 const WALK_HOURS := {"Day": 14.0, "Dusk": 17.5, "Night": 22.0}
 ## Stations whose floors stand in the world: the world seed and which relay from the opening.
-const TOWERS := {"Flak tower online": [42, 4], "Flak tower broken open": [42, 5]}
+const TOWERS := {"Flak tower online": [42, 4], "Flak tower broken open": [42, 5], "Twin towers online": [42, 0], "Twin towers broken open": [20, 1]}
 var walk_scenario := ""
 
 func _enter_tree() -> void:
@@ -176,6 +176,7 @@ func _build_tower_controls() -> void:
 	controls.button("Front yard", _jump.bind("yard"))
 	controls.button("Dispatch room stairs", _jump.bind("stairs"))
 	controls.button("Top of the stairs", _jump.bind("top"))
+	controls.button("Bridge of twin towers", _jump.bind("bridge"))
 	controls.button("Steel door to the underground", _jump.bind("steel"))
 	controls.section("Test")
 	controls.button("Raker in the front yard", _spawn_raker)
@@ -198,9 +199,13 @@ func _lay_out_tools() -> void:
 func _jump(place: String) -> void:
 	if not is_instance_valid(building): return
 	var places := StationLayout.of(building.exterior_plan) # The ruined plan of a dead station.
-	var middle := Rect2(places.shaft).get_center()
+	var flight: Dictionary = places.stairs[0 if place == "stairs" else -1]
+	var middle := Rect2(flight.rect).get_center()
 	var at := Vector3(float(plan.access_point.x) + StationLayout.ENTRY_X, 0.5, float(plan.depth) * 0.5 + 8.0)
-	if place != "yard": at = Vector3(middle.x, (0 if place == "stairs" else places.exit_level) * StationLayout.RISE + 0.4, places.shaft.end.y - 1.5)
+	if place != "yard": at = Vector3(middle.x, (0 if place == "stairs" else places.exit_level) * StationLayout.RISE + 0.4, flight.rect.end.y - 1.5)
+	if place == "bridge":
+		if places.bridge.is_empty(): return
+		at = Vector3(-9.0, places.bridge.level * StationLayout.RISE + 0.4, places.bridge.z + 3.0)
 	if place == "steel": at = building.get_node("ReturnPoint").position + Vector3.UP * 0.3
 	player.global_position = site.building * at
 	player.velocity = Vector3.ZERO

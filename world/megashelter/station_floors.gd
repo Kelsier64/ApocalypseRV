@@ -6,6 +6,7 @@ class_name StationFloors
 const Room := preload("res://world/megashelter/station_room.gd")
 const Shaft := preload("res://world/megashelter/station_shaft.gd")
 const Passage := preload("res://world/megashelter/station_passage.gd")
+const Balcony := preload("res://world/megashelter/station_balcony.gd")
 const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
 const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
@@ -68,19 +69,7 @@ func _assemble(plan: Dictionary) -> void:
 	position.y = StationLayout.LIFT
 	layout.seed = plan.seed
 	for data in places.rooms: _build_room(data, plan)
-	var middle := Rect2(places.shaft).get_center()
-	for level in places.exit_level + 1:
-		var storey := Shaft.new()
-		storey.name = "Stairs%d" % level
-		var top := level == places.exit_level
-		var door := StationLayout.DOOR if level in places.landings else Vector2.ZERO
-		if top and places.torn.is_empty(): door = Vector2(1.6, 2.6)
-		storey.assemble_storey(level, top, door)
-		var at := Vector3(middle.x, level * StationLayout.RISE, middle.y)
-		if level == 0 and not places.rooms.any(func(data: Dictionary) -> bool: return data.has("steel")): _add_steel_door(storey, at)
-		_place(storey, at, false)
-		_stairs.append(storey)
-		if door == StationLayout.DOOR: _hang(storey, Transform3D(Basis.IDENTITY, Vector3(0, 0, StationLayout.SHAFT.y * 0.5)), door, level == 0)
+	for flight in places.stairs: _build_stairs(flight)
 	for passage in places.passages:
 		var way := Passage.new()
 		way.name = "Passage%d" % places.passages.find(passage)
@@ -90,9 +79,30 @@ func _assemble(plan: Dictionary) -> void:
 		var door := _hang(way, Transform3D(Basis.IDENTITY, Vector3(0, climb * passage.hinge / passage.size.z, passage.hinge)), Vector2(passage.size.x, passage.size.y - climb), false)
 		_lead_through(way, passage.size.z, climb)
 		_mouths.append({"door": door, "level": passage.at.y})
-	_shade(places.shaft_box())
+	for at in places.balconies:
+		var bay := Balcony.new()
+		bay.name = "Balcony"
+		bay.assemble_balcony(StationLayout.BALCONY)
+		_place(bay, at + Vector3(0, 0, StationLayout.BALCONY.z * 0.5), true)
 	_stock(plan)
 	_indoor.clear()
+
+func _build_stairs(flight: Dictionary) -> void:
+	var middle := Rect2(flight.rect).get_center()
+	var last: bool = flight == places.stairs[-1]
+	for level in range(flight.low, flight.high + 1):
+		var storey := Shaft.new()
+		storey.name = "Stairs%d%s" % [level, "" if flight.low == 0 else "Far"]
+		var top: bool = level == flight.high
+		var door := StationLayout.DOOR if level in flight.doors else Vector2.ZERO
+		if top and last and places.torn.is_empty(): door = Vector2(1.6, 2.6)
+		storey.assemble_storey(level == flight.low, top, door)
+		var at := Vector3(middle.x, level * StationLayout.RISE, middle.y)
+		if level == 0 and not places.rooms.any(func(data: Dictionary) -> bool: return data.has("steel")): _add_steel_door(storey, at)
+		_place(storey, at, false)
+		_stairs.append(storey)
+		if door == StationLayout.DOOR: _hang(storey, Transform3D(Basis.IDENTITY, Vector3(0, 0, StationLayout.SHAFT.y * 0.5)), door, level == 0)
+	_shade(StationLayout.shaft_box(flight))
 
 func _add_steel_door(room: PoiRoom, at: Vector3) -> void:
 	room.call("add_stair_access", Transform3D(places.steel.basis, places.steel.origin - at - Vector3(0, StationLayout.LIFT, 0)))
